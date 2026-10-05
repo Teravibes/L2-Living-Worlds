@@ -62,6 +62,8 @@ The V1 `ModuleContext` surface:
 ```text
 ModuleContext
   companions   bring a saved character into a player's party, run by the party AI (section 3.6)
+  encounters   send a phantom, or a group, after a player to fight them once (section 3.7)
+  duels        duelists that stand at a spot, take duels and challenge players (section 3.8)
   config       generic typed access to the module's own configuration
   events       register game event listeners
   handlers     register item, bypass, voiced, admin, effect, and target handlers
@@ -206,6 +208,50 @@ copy first. Which characters a feature offers and how the player asks for one is
 
 Inside the server a companion is a recruited party member of `PhantomManager` (flag `companion`), so phantom-wide rules
 apply to it: party loot and adena follow `FakePlayerPartyLootShare`, and its kills credit quests to the owner.
+
+## 3.7 Phantom encounters
+
+`context.encounters()` is a platform service for features that send a phantom, or a group of phantoms, after one player
+to fight them once: a roaming ambusher, a rival, a bounty hunter. The platform owns the mechanics and a module owns the
+policy. The platform has no timers, kinds, odds, difficulty or rewards of its own, and the service does nothing until a
+module calls it.
+
+- `available()` tells whether encounters can run (fake players and phantom PvP are both on).
+- `begin(size, style, listener)` starts an encounter and returns a `Group`. The `Style` says how the actors pick their
+  moment (`STRIKE_ON_ARRIVAL`, `ASK_FIRST` with opening lines, or `WAIT_FOR_MOMENT`: until the player stands still or
+  fights a monster), how long they may approach and fight, and what they say if they win. The `Listener` is told when
+  every actor is dead, so the module can pay a reward.
+- `spawn(victim, group, where, level, role, enchant, fixedName)` places one fully geared actor, already pointed at the
+  player. Where, how strong and how many is the module's choice. `group.shrinkTo(n)` corrects the size when some did not fit.
+- `discard(actor)` removes an actor that landed somewhere it must not be. `isTargeted(player)`, `activeCount()` and
+  `isPhantom(player)` let a module keep its own limits.
+
+Inside the server an actor is a recruited-style phantom outside any party. The platform walks it to the player, starts
+the fight, ends it after one fight, and clears everything up. For the duration of the fight the actor is allowed to attack
+that one player even if the player is not flagged (one inert rule in `Player.isAutoAttackable`: it only matches while an
+actor is hunting that exact player). Actors are never flagged red, so no item drops on death.
+
+The first user is the Phantom Encounters module.
+
+## 3.8 Phantom duels
+
+`context.duels()` is a platform service for features built on duels with phantoms: an arena, a training dummy, a
+rival who wants a rematch. The platform owns the mechanics and a module owns the policy. The duel itself is the server's
+own duel system (countdown, nobody dies, HP restored at the end); the platform adds a phantom that can take part.
+
+- `available()` tells whether duelists can run (fake players, phantom PvP and phantom duels are all on).
+- `spawn(where, level, role, enchant, name, classId)` makes a geared phantom that stays where it was put. It does
+  nothing on its own, takes a duel from anyone who asks, and fights it with the same PvP logic as every phantom. A
+  `classId` pins its class (resolved for its level like any named recruit); 0 or less takes any class for the role.
+- `challenge(duelist, target)` sends a duelist to walk up to a player, or another duelist, and ask. It returns `false`
+  when either side is busy or cannot duel right now (out of combat, HP and MP above half, not flagged).
+- `isFree(duelist)`, `isDuelist(player)`, `isPhantom(player)` and `discard(duelist)` complete the set.
+- `addListener(listener)` is told when a one-on-one duel ends, with both players and the `DuelResult`;
+  `ModuleDuels.firstWon(result)` turns that into the winner.
+- `openArena(zone)` opens a PvP zone to duels. The stock rules refuse duels inside any PvP zone; this lifts that for the
+  named zones only, for the whole run. Nothing changes anywhere else.
+
+What a duel is worth, where duelists stand, and when they challenge is the module's.
 
 ## 4. Lifecycle and the levels of removal
 

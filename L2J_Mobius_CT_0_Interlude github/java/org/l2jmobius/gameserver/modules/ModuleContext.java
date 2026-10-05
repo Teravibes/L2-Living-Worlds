@@ -54,6 +54,16 @@ public interface ModuleContext
 	ModuleCompanions companions();
 
 	/**
+	 * @return the encounter surface: sends a phantom, or a group, after a player to fight them once
+	 */
+	ModuleEncounters encounters();
+
+	/**
+	 * @return the duel surface: duelists that stand at a spot, take duels and challenge players, and a result hook
+	 */
+	ModuleDuels duels();
+
+	/**
 	 * @return a logger scoped to this module, so its output is attributable
 	 */
 	Logger logging();

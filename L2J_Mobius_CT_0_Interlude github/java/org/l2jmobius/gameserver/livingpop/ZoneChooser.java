@@ -38,6 +38,10 @@ import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Zone;
 public final class ZoneChooser
 {
 	/** A zone counts as reachable on foot from a town when its center is this close to the town. */
+	/** A zone is in the pool of good choices when it is worth at least this share of the best one to the bot. */
+	public static final double POOL_SHARE = 0.75;
+	/** A bot leaves the zone it is in when another that fits is worth this much more (its worth is under this share of the best). */
+	public static final double STAY_SHARE = 0.7;
 	public static final double WALK_RANGE = 15000;
 	/** Levels past a zone's top a bot keeps hunting there before it counts as outleveled (L2Solo allows about 4). */
 	public static final int OUTLEVEL_SLACK = 4;
@@ -83,18 +87,74 @@ public final class ZoneChooser
 	 * @param occupancy how many bots are in or heading to each zone (the bot itself excluded)
 	 * @param capacity how many bots a zone takes before it counts as full
 	 * @param avoid a zone it is staying away from after dying there, or null
+	 * @param freeTeleport whether the bot's own level is low enough for the gatekeepers to teleport it for free (the server's
+	 *            MaxFreeTeleportLevel); its own level, not {@code level}, which drops while it avoids a zone
+	 * @param hasEscape whether the bot carries a Scroll of Escape. Without one it does not go where there is no way home on foot
+	 *            or by gatekeeper (an island without a town; see {@link #needsEscape})
+	 * @param wary a zone it died in once not long ago, or null
+	 * @param scorer what hunting a zone is worth this bot, in net experience an hour (after the experience its deaths cost), or null to choose by level fit alone; NaN for a zone it cannot judge
 	 */
-	public record Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid)
+	public record Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary, java.util.function.ToDoubleFunction<Zone> scorer)
 	{
+		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary)
+		{
+			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, freeTeleport, hasEscape, wary, null);
+		}
+
+		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape)
+		{
+			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, freeTeleport, hasEscape, null, null);
+		}
+
 		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity)
 		{
-			this(level, race, currentZone, town, budget, occupancy, capacity, null);
+			this(level, race, currentZone, town, budget, occupancy, capacity, null, false, true);
+		}
+
+		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid)
+		{
+			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, false, true);
+		}
+
+		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport)
+		{
+			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, freeTeleport, true);
+		}
+
+		/** @return whether the bot died once in this zone not long ago and should prefer another that fits */
+		boolean warns(Zone zone)
+		{
+			return (wary != null) && wary.equals(zone.name());
 		}
 
 		boolean avoids(Zone zone)
 		{
 			return (avoid != null) && avoid.equals(zone.name());
 		}
+
+		/** @return what the zone is worth this bot, or NaN when there is no scorer or the zone is not one it can judge */
+		double worth(Zone zone)
+		{
+			return (scorer == null) ? Double.NaN : scorer.applyAsDouble(zone);
+		}
+
+		/** @return whether the bot should stay away from this zone because it has no scroll to get back from it */
+		boolean cannotReturnFrom(Zone zone, ZoneCatalog catalog)
+		{
+			return !hasEscape && needsEscape(zone, catalog);
+		}
+	}
+
+	/**
+	 * @param zone a zone
+	 * @param catalog the catalog
+	 * @return whether getting home from the zone takes a Scroll of Escape: no town with shops on its own land, so there is no
+	 *         way back on foot and no gatekeeper there (Devil's Isle)
+	 */
+	public static boolean needsEscape(Zone zone, ZoneCatalog catalog)
+	{
+		final Town home = catalog.nearestShoppingTown(zone.center());
+		return (home == null) || !catalog.sameLand(zone.center(), home.arrival());
 	}
 
 	/**
@@ -118,7 +178,7 @@ public final class ZoneChooser
 			if (zone.isStarter() && zone.starterRace().equals(situation.race()) && (situation.level() <= zone.maxLevel()) && !situation.avoids(zone))
 			{
 				// On foot from a town on their land, by gatekeeper from one across the water (FPC-277).
-				final Choice starter = route(zone, town, catalog);
+				final Choice starter = route(zone, town, catalog, situation.freeTeleport());
 				if ((starter != null) && (starter.fee() <= situation.budget()))
 				{
 					return starter;
@@ -129,9 +189,9 @@ public final class ZoneChooser
 		// Keep the current zone while it still fits (up to OUTLEVEL_SLACK levels past its top) and is not clearly
 		// overcrowded. A zone just at its limit is kept: the bots already there do not all bounce out to another one.
 		final Zone current = situation.currentZone();
-		if ((current != null) && !current.isStarter() && !situation.avoids(current) && (situation.level() >= current.minLevel()) && (situation.level() <= (current.maxLevel() + OUTLEVEL_SLACK)) && !overFull(current, situation))
+		if ((current != null) && !current.isStarter() && !situation.avoids(current) && !situation.warns(current) && !situation.cannotReturnFrom(current, catalog) && (situation.level() >= current.minLevel()) && (situation.level() <= (current.maxLevel() + OUTLEVEL_SLACK)) && !overFull(current, situation) && !clearlyWorse(current, situation, catalog, town))
 		{
-			final Choice stay = route(current, town, catalog);
+			final Choice stay = route(current, town, catalog, situation.freeTeleport());
 			if ((stay != null) && (stay.fee() <= situation.budget()))
 			{
 				return stay;
@@ -142,14 +202,25 @@ public final class ZoneChooser
 		final List<Choice> crowded = new ArrayList<>();
 		for (Zone zone : catalog.zones())
 		{
-			if (zone.isStarter() || !zone.fits(situation.level()) || situation.avoids(zone))
+			if (zone.isStarter() || !zone.fits(situation.level()) || situation.avoids(zone) || situation.cannotReturnFrom(zone, catalog))
 			{
 				continue;
 			}
-			final Choice choice = route(zone, town, catalog);
+			final Choice choice = route(zone, town, catalog, situation.freeTeleport());
 			if ((choice != null) && (choice.fee() <= situation.budget()))
 			{
 				(full(zone, situation) ? crowded : options).add(choice);
+			}
+		}
+		// One death in a zone is a warning: it moves on to another zone that fits when there is one. With none, it stays.
+		if (options.size() > 1)
+		{
+			final List<Choice> others = new ArrayList<>(options);
+			others.removeIf(c -> situation.warns(c.zone()));
+			if (!others.isEmpty())
+			{
+				options.clear();
+				options.addAll(others);
 			}
 		}
 		if (options.isEmpty())
@@ -158,7 +229,7 @@ public final class ZoneChooser
 			// normal way, to the least crowded of them, so a large population spreads out instead of piling up.
 			if (crowded.isEmpty())
 			{
-				return null;
+				return starterFallback(situation, catalog); // fail-safe: nothing fits (say, a race with no newbie grounds in the data)
 			}
 			crowded.sort(Comparator.comparingInt((Choice c) -> occupancy(c.zone(), situation)).thenComparingDouble(c -> fitScore(c.zone(), situation.level())).thenComparingLong(Choice::fee));
 			return crowded.get(0);
@@ -186,10 +257,60 @@ public final class ZoneChooser
 			}
 		}
 
+		// With the zone model: what each zone is worth to this bot (its gear, potions and the deaths it would cost), best first. Zones it cannot judge keep the fit order.
+		final List<Choice> scored = new ArrayList<>();
+		for (Choice option : options)
+		{
+			if (!Double.isNaN(situation.worth(option.zone())))
+			{
+				scored.add(option);
+			}
+		}
+		if (!scored.isEmpty())
+		{
+			scored.sort(Comparator.comparingDouble((Choice c) -> -situation.worth(c.zone())).thenComparingLong(Choice::fee));
+			final double top = situation.worth(scored.get(0).zone());
+			// Only zones that are worth something near the best: a bot is not sent to a zone that earns a fraction of what another does.
+			scored.removeIf(c -> (top > 0.0) && (situation.worth(c.zone()) < (top * POOL_SHARE)));
+			final int worthPool = Math.min(3, scored.size());
+			return scored.get((random == null) ? 0 : random.nextInt(worthPool));
+		}
+
 		// Best fit first: a level about a third of the way into the zone's range (room to grow), then the cheapest trip.
 		options.sort(Comparator.comparingDouble((Choice c) -> fitScore(c.zone(), situation.level())).thenComparingLong(Choice::fee));
 		final int pool = Math.min(3, options.size());
 		return options.get((random == null) ? 0 : random.nextInt(pool));
+	}
+
+	/**
+	 * The last resort for a young bot nothing else suits: the newbie grounds of any race nearest its town that it can still
+	 * use and afford. It runs only when no zone fits at all, so a bot whose race has no grounds of its own (a typo in the
+	 * data, a new race) is never left standing where it is.
+	 * @return the choice, or null when there are no newbie grounds it can use
+	 */
+	private static Choice starterFallback(Situation situation, ZoneCatalog catalog)
+	{
+		Choice nearest = null;
+		double nearestDistance = Double.MAX_VALUE;
+		for (Zone zone : catalog.zones())
+		{
+			if (!zone.isStarter() || (situation.level() > zone.maxLevel()) || situation.avoids(zone))
+			{
+				continue;
+			}
+			final Choice choice = route(zone, situation.town(), catalog, situation.freeTeleport());
+			if ((choice == null) || (choice.fee() > situation.budget()))
+			{
+				continue;
+			}
+			final double distance = zone.center().distance(situation.town().arrival());
+			if (distance < nearestDistance)
+			{
+				nearest = choice;
+				nearestDistance = distance;
+			}
+		}
+		return nearest;
 	}
 
 	/**
@@ -200,6 +321,25 @@ public final class ZoneChooser
 	 * @return the way, or null when the zone cannot be reached from this town
 	 */
 	public static Choice route(Zone zone, Town town, ZoneCatalog catalog)
+	{
+		return cheapest(zone, town, catalog);
+	}
+
+	/**
+	 * The cheapest way from a town to a zone, for a bot that may be low enough in level to teleport for free.
+	 * @param zone the zone
+	 * @param town the town
+	 * @param catalog the catalog (for hops)
+	 * @param freeTeleport true when the gatekeepers charge this bot nothing (it is at or below the server's MaxFreeTeleportLevel)
+	 * @return the way, with no fee when {@code freeTeleport}, or null when the zone cannot be reached from this town
+	 */
+	public static Choice route(Zone zone, Town town, ZoneCatalog catalog, boolean freeTeleport)
+	{
+		final Choice way = cheapest(zone, town, catalog);
+		return (freeTeleport && (way != null) && (way.fee() > 0)) ? new Choice(way.zone(), way.way(), way.viaTown(), 0L, way.arrival()) : way;
+	}
+
+	private static Choice cheapest(Zone zone, Town town, ZoneCatalog catalog)
 	{
 		// Never on foot across water (FPC-277): a zone on another island is reached through the gatekeepers only.
 		final boolean sameLand = catalog.sameLand(zone.center(), town.arrival());
@@ -214,7 +354,7 @@ public final class ZoneChooser
 			// only from that town itself or when no gatekeeper goes there.
 			final Town home = catalog.nearestShoppingTown(zone.center());
 			final boolean homeOnLand = (home != null) && catalog.sameLand(zone.center(), home.arrival());
-			final long fee = !homeOnLand || home.name().equals(town.name()) ? -1L : town.feeTo(home.name());
+			final long fee = !homeOnLand || home.name().equals(town.name()) ? -1L : catalog.feesFrom(town).getOrDefault(home.name(), -1L);
 			if (fee >= 0)
 			{
 				return new Choice(zone, Way.GATEKEEPER, null, fee, home.arrival());
@@ -226,11 +366,14 @@ public final class ZoneChooser
 		{
 			return new Choice(zone, Way.GATEKEEPER, null, direct.fee(), direct.arrival());
 		}
+		// Through any chain of gatekeepers (Gludin Village to Talking Island to Giran, say), the whole trip's fees added up so
+		// the bot knows what it costs before it sets out.
+		final Map<String, Long> fees = catalog.feesFrom(town);
 		Choice best = null;
 		for (Teleport teleport : zone.teleports())
 		{
-			final long hop = town.feeTo(teleport.town());
-			if (hop < 0)
+			final Long hop = fees.get(teleport.town());
+			if (hop == null)
 			{
 				continue;
 			}
@@ -329,6 +472,43 @@ public final class ZoneChooser
 		final Integer count = (situation.occupancy() == null) ? null : situation.occupancy().get(zone.name());
 		final int capacity = situation.capacity();
 		return (capacity > 0) && (count != null) && (count.intValue() >= (capacity + Math.max(1, capacity / 4)));
+	}
+
+	/**
+	 * @return whether the zone it is in earns the bot clearly less than the best zone that fits and that it could actually
+	 *         move to now: reachable, affordable, not full, and near home while it is young (with no scorer, never)
+	 */
+	private static boolean clearlyWorse(Zone current, Situation situation, ZoneCatalog catalog, Town town)
+	{
+		final double here = situation.worth(current);
+		if (Double.isNaN(here))
+		{
+			return false;
+		}
+		final Point home = (situation.level() <= LOCAL_UNTIL_LEVEL) ? home(situation.race(), catalog) : null;
+		double best = Double.NEGATIVE_INFINITY;
+		for (Zone zone : catalog.zones())
+		{
+			if (zone.isStarter() || !zone.fits(situation.level()) || situation.avoids(zone) || situation.cannotReturnFrom(zone, catalog) || ((zone != current) && full(zone, situation)))
+			{
+				continue;
+			}
+			if ((home != null) && (zone.center().distance(home) > LOCAL_RADIUS))
+			{
+				continue;
+			}
+			final Choice choice = route(zone, town, catalog, situation.freeTeleport());
+			if ((choice == null) || (choice.fee() > situation.budget()))
+			{
+				continue;
+			}
+			final double worth = situation.worth(zone);
+			if (!Double.isNaN(worth))
+			{
+				best = Math.max(best, worth);
+			}
+		}
+		return (best > 0.0) && (here < (best * STAY_SHARE));
 	}
 
 	private static double fitScore(Zone zone, int level)

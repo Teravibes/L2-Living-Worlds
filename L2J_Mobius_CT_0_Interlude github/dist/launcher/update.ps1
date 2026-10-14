@@ -32,8 +32,8 @@ $InstallRoot = Split-Path -Parent $LauncherDir                       # folder wi
 $VersionPath = Join-Path $LauncherDir 'version.txt'
 $StopScript  = Join-Path $LauncherDir 'stop.ps1'
 
-# Public repo the update check looks at. Keep in sync with the launcher (Updater.cs).
-$UpdateRepo  = 'pixelplayerone/L2-Living-Worlds'
+# Public release feed the update check reads (GitHub releases API format). Keep in sync with the launcher (Updater.cs).
+$UpdateFeed  = 'https://updates.l2livingworlds.space/releases.json'
 
 function Info($t) { Write-Host "  [info] $t" -ForegroundColor Gray }
 function Ok($t)   { Write-Host "  [ OK ] $t" -ForegroundColor Green }
@@ -80,14 +80,14 @@ if ($installedTag -eq '') {
 }
 
 # ---- query the public releases --------------------------------------------
-Info "Contacting github.com/$UpdateRepo ..."
+Info "Contacting $UpdateFeed ..."
 try {
-    $headers = @{ 'User-Agent' = 'L2-Updater'; 'Accept' = 'application/vnd.github+json' }
-    $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$UpdateRepo/releases" -Headers $headers -TimeoutSec 20
+    $headers = @{ 'User-Agent' = 'L2-Updater' }
+    $releases = Invoke-RestMethod -Uri $UpdateFeed -Headers $headers -TimeoutSec 20
 } catch {
     Die "Could not reach the release server: $($_.Exception.Message)"
 }
-if (-not $releases -or @($releases).Count -eq 0) { Die "No releases are published yet at $UpdateRepo." }
+if (-not $releases -or @($releases).Count -eq 0) { Die "No releases are published yet at $UpdateFeed." }
 
 # Find the newest base version across all (non-draft) releases, then locate the
 # matching '-patch' release, which carries the overlay we actually apply.
@@ -98,7 +98,7 @@ foreach ($rel in @($releases)) {
     if ($b -eq '') { continue }
     if ((Compare-BaseVersion $b $latestBase) -gt 0) { $latestBase = $b }
 }
-if ($latestBase -eq '0') { Die "No usable release tags found at $UpdateRepo." }
+if ($latestBase -eq '0') { Die "No usable release tags found at $UpdateFeed." }
 
 $latestTag = "v$latestBase"
 Info "Latest version:    $latestTag"

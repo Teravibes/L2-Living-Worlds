@@ -148,6 +148,7 @@ public class LivingPopulationManager
 	private final Random _random = new Random();
 	private ScheduledExecutorService _executor;
 	private volatile Thread _resolverThread; // the executor's one thread
+	private Map<String, Integer> _tickOccupancy; // the bots in each zone this resolve tick (resolver thread)
 	private volatile int _targetLevel = 0;
 	private long _nextBirthAt; // when the next wave of new bots is born (resolver thread)
 	private volatile int _populationTarget; // PopulationSize, until the monitor lowers it while running
@@ -1633,6 +1634,18 @@ public class LivingPopulationManager
 		{
 			_raids.recover(_bots); // a raid does not survive a restart: its party goes back to hunting
 		}
+		else
+		{
+			// Raids are off now but some bots were saved mid-raid: they go back to hunting too, or they would never move again.
+			for (ColdBot bot : _bots)
+			{
+				if (ColdLife.RAIDING.equals(bot.getActivity()))
+				{
+					bot.setLeg(null);
+					bot.setActivity(ColdLife.HUNTING);
+				}
+			}
+		}
 
 		// Removals asked for while the server was down, before any new bot is born.
 		_populationTarget = Math.max(0, config.populationSize());
@@ -1993,6 +2006,7 @@ public class LivingPopulationManager
 			}
 		};
 		final Map<String, Integer> occupancy = (travel || (_respawnLimit && combat.enabled())) ? zoneOccupancy() : null;
+		_tickOccupancy = occupancy;
 		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : new MerchantWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep())) : null;
 		_handoff.setLife(life); // hot bots make the same decisions, acted out by their live characters
 		if ((_raids != null) && (life != null) && (_gear != null) && combat.enabled())
@@ -2295,7 +2309,7 @@ public class LivingPopulationManager
 		{
 			skills = ZoneCombat.skillFraction(skillTree(bot.getClassId()), SkillPlanner.decode(bot.getSkills()), level);
 		}
-		final double chosen = ColdLife.weighedPotions(combat, bot, bot.getZone(), level, ColdLife.statsOf(bot, _gear, combat), skills, usesBlessed(bot), ceiling);
+		final double chosen = ColdLife.weighedPotions(combat, bot, bot.getZone(), level, ColdLife.statsOf(bot, _gear, combat), skills, usesBlessed(bot), ceiling, capToZone(combat, bot, Double.POSITIVE_INFINITY, _tickOccupancy)); // no potions for kills the zone's respawns cannot give
 		bot.setPotionUse(chosen);
 		bot.setPotionRate(chosen); // the stock it carries follows it
 		return chosen;
@@ -3052,7 +3066,7 @@ public class LivingPopulationManager
 		}
 		_raidBossesLoaded = true;
 		final List<RaidDirector.BossInfo> bosses = new ArrayList<>();
-		for (NpcTemplate template : NpcData.getInstance().getTemplates(t -> t.isType("RaidBoss") && (t.getLevel() >= config.minLevel()) && (t.getLevel() <= config.maxLevel()) && !config.excluded().contains(t.getId())))
+		for (NpcTemplate template : NpcData.getInstance().getTemplates(t -> t.isType("RaidBoss") && (t.getLevel() >= config.minLevel()) && (t.getLevel() <= config.maxLevel()) && !config.excluded().contains(t.getId()) && !RaidDirector.QUEST_BOSSES.contains(t.getId())))
 		{
 			final org.l2jmobius.gameserver.model.spawns.Spawn spawn = spawns.get(template.getId());
 			if (spawn == null)
@@ -3179,15 +3193,24 @@ public class LivingPopulationManager
 		}
 
 		@Override
-		public void kill(RaidDirector.BossInfo boss)
+		public boolean kill(RaidDirector.BossInfo boss)
 		{
 			final org.l2jmobius.gameserver.model.actor.instance.RaidBoss npc = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getBosses().get(boss.id());
-			if ((npc != null) && !npc.isDead())
+			if ((npc == null) || !open(boss))
 			{
-				// A command kill with no attacker: no drops fall in the world (the party's loot is in the town stock) and the boss manager starts its respawn.
-				// NEEDS A LIVE TEST: that doDie(null) gives no rewards and starts the respawn timer has been read from the code but never run (see MODULE.md, "Needs a live test").
-				ThreadPool.execute(() -> npc.doDie(null));
+				return false; // a player came, or it died: checked again right before the kill
 			}
+			// A command kill with no attacker: no drops fall in the world (the party's loot is in the town stock) and the boss manager starts its respawn.
+			// Its hate and attacker lists are cleared first, so a phantom or bot that hit it earlier is not made its killer and given its drops.
+			// NEEDS A LIVE TEST: that doDie(null) gives no rewards and starts the respawn timer has been read from the code but never run (see MODULE.md, "Needs a live test").
+			npc.clearAggroList();
+			npc.getAttackByList().clear();
+			final boolean died = npc.doDie(null);
+			if (!died)
+			{
+				LOGGER.warning("LivingPopulation: the command kill of raid boss " + boss.name() + " (" + boss.id() + ") did not kill it; the party gets nothing.");
+			}
+			return died;
 		}
 
 		@Override

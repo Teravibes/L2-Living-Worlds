@@ -48,6 +48,13 @@ public final class RaidDirector
 	{
 	}
 
+	/**
+	 * Raid bosses that player quests need killed (Noblesse, Fate's Whisper, the clan reputation and fame quests, Ketra and
+	 * Varka, Skirmish with Orcs, Subjugation of Lizardmen). A command kill runs no quest hooks, so parties always leave these
+	 * alone, whatever RaidExcludeBosses says.
+	 */
+	public static final Set<Integer> QUEST_BOSSES = Set.of(25035, 25051, 25054, 25126, 25140, 25146, 25220, 25223, 25245, 25252, 25255, 25293, 25299, 25302, 25309, 25312, 25322, 25325, 25514, 25523, 25524);
+
 	/** What the director needs from the manager. */
 	public interface Host
 	{
@@ -57,8 +64,12 @@ public final class RaidDirector
 		/** @return whether the boss stands alive in the world with nobody fighting it or near it, so a party may go for it (with sync on) */
 		boolean open(BossInfo boss);
 
-		/** Kills the world's boss with a command kill, so its own respawn timer starts (with sync on). */
-		void kill(BossInfo boss);
+		/**
+		 * Kills the world's boss with a command kill, so its own respawn timer starts (with sync on). It checks again that the
+		 * boss is open, and clears its hate and attacker lists first, so nobody near it gets the boss's real drops.
+		 * @return whether the boss died; if not, the party did not take it
+		 */
+		boolean kill(BossInfo boss);
 
 		/** @return what an item is worth, for splitting the loot */
 		long value(int itemId);
@@ -286,8 +297,14 @@ public final class RaidDirector
 	private void finish(Raid raid, long now, ColdLife.Context life, Host host)
 	{
 		final BossInfo boss = raid.boss();
-		final boolean gone = _config.sync() && !host.open(boss); // killed by a player meanwhile, or a player is at it: the party turns back
-		final boolean won = !gone && (_random.nextDouble() < raid.team().winChance());
+		boolean gone = _config.sync() && !host.open(boss); // killed by a player meanwhile, or a player is at it: the party turns back
+		boolean won = !gone && (_random.nextDouble() < raid.team().winChance());
+		if (won && _config.sync() && !host.kill(boss))
+		{
+			// The world's boss could not be taken at the last moment (a player came, or it died another way): the party turns back with nothing.
+			won = false;
+			gone = true;
+		}
 		// A party that found the boss gone never fought; one that won fought the whole modeled fight; one that wiped fought until its tank fell.
 		final double fightSeconds = gone ? 0.0 : won ? Math.min(raid.team().killSeconds(), 3600.0) : (Math.min(raid.team().killSeconds(), 3600.0) * Math.max(0.1, Math.min(1.0, raid.team().ratio())));
 		if (!won && !gone && (raid.attempt() <= _config.retries()))
@@ -307,11 +324,7 @@ public final class RaidDirector
 		{
 			final List<RaidLoot.Drop> drops = RaidLoot.roll(boss.loot(), org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, _random);
 			loot = RaidLoot.share(drops, size, DropYield.ADENA, drop -> host.value(drop.itemId()) * drop.count(), _random.nextInt(Math.max(1, size)));
-			if (_config.sync())
-			{
-				host.kill(boss); // the world's own respawn timer starts
-			}
-			else
+			if (!_config.sync()) // with sync on the world's boss died above and its own respawn timer runs
 			{
 				_respawnAt.put(boss.id(), now + Math.max(60_000L, boss.delayMs() - boss.randomMs() + (long) (_random.nextDouble() * 2.0 * boss.randomMs())));
 				_dirty = true;

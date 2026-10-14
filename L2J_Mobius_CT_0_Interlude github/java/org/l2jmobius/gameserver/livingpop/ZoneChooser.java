@@ -189,7 +189,7 @@ public final class ZoneChooser
 		// Keep the current zone while it still fits (up to OUTLEVEL_SLACK levels past its top) and is not clearly
 		// overcrowded. A zone just at its limit is kept: the bots already there do not all bounce out to another one.
 		final Zone current = situation.currentZone();
-		if ((current != null) && !current.isStarter() && !situation.avoids(current) && !situation.warns(current) && !situation.cannotReturnFrom(current, catalog) && (situation.level() >= current.minLevel()) && (situation.level() <= (current.maxLevel() + OUTLEVEL_SLACK)) && !overFull(current, situation) && !clearlyWorse(current, situation, catalog))
+		if ((current != null) && !current.isStarter() && !situation.avoids(current) && !situation.warns(current) && !situation.cannotReturnFrom(current, catalog) && (situation.level() >= current.minLevel()) && (situation.level() <= (current.maxLevel() + OUTLEVEL_SLACK)) && !overFull(current, situation) && !clearlyWorse(current, situation, catalog, town))
 		{
 			final Choice stay = route(current, town, catalog, situation.freeTeleport());
 			if ((stay != null) && (stay.fee() <= situation.budget()))
@@ -474,18 +474,31 @@ public final class ZoneChooser
 		return (capacity > 0) && (count != null) && (count.intValue() >= (capacity + Math.max(1, capacity / 4)));
 	}
 
-	/** @return whether the zone it is in earns the bot clearly less than the best zone that fits (with no scorer, never) */
-	private static boolean clearlyWorse(Zone current, Situation situation, ZoneCatalog catalog)
+	/**
+	 * @return whether the zone it is in earns the bot clearly less than the best zone that fits and that it could actually
+	 *         move to now: reachable, affordable, not full, and near home while it is young (with no scorer, never)
+	 */
+	private static boolean clearlyWorse(Zone current, Situation situation, ZoneCatalog catalog, Town town)
 	{
 		final double here = situation.worth(current);
 		if (Double.isNaN(here))
 		{
 			return false;
 		}
+		final Point home = (situation.level() <= LOCAL_UNTIL_LEVEL) ? home(situation.race(), catalog) : null;
 		double best = Double.NEGATIVE_INFINITY;
 		for (Zone zone : catalog.zones())
 		{
-			if (zone.isStarter() || !zone.fits(situation.level()) || situation.avoids(zone) || situation.cannotReturnFrom(zone, catalog))
+			if (zone.isStarter() || !zone.fits(situation.level()) || situation.avoids(zone) || situation.cannotReturnFrom(zone, catalog) || ((zone != current) && full(zone, situation)))
+			{
+				continue;
+			}
+			if ((home != null) && (zone.center().distance(home) > LOCAL_RADIUS))
+			{
+				continue;
+			}
+			final Choice choice = route(zone, town, catalog, situation.freeTeleport());
+			if ((choice == null) || (choice.fee() > situation.budget()))
 			{
 				continue;
 			}

@@ -2901,8 +2901,10 @@ public final class ColdLife
 	 * @param ceiling the most it can afford an hour
 	 * @param skills the share of its skills learned
 	 * @param blessed whether a mage fires blessed spiritshots
+	 * @param killCap the most kills a minute the zone's respawns allow this bot (potions buy no kills past it), or
+	 *            {@link Double#POSITIVE_INFINITY}
 	 */
-	public static double weighedPotions(ZoneCombat combat, ColdBot bot, String zone, int level, ZoneCombat.Stats stats, double skills, boolean blessed, double ceiling)
+	public static double weighedPotions(ZoneCombat combat, ColdBot bot, String zone, int level, ZoneCombat.Stats stats, double skills, boolean blessed, double ceiling, double killCap)
 	{
 		if (ceiling <= 0.0)
 		{
@@ -2914,7 +2916,7 @@ public final class ColdLife
 			return need;
 		}
 		final double perKill = bot.getIncomeRate() / (bot.getKillRate() * 60.0);
-		return PotionPlanner.choose(p -> combat.killsPerMinute(zone, bot.getClassId(), level, stats, skills, 1.0, blessed, p), need, perKill * (1.0 + POTION_EXP_WEIGHT), bot.getPotionPrice());
+		return PotionPlanner.choose(p -> Math.min(killCap, combat.killsPerMinute(zone, bot.getClassId(), level, stats, skills, 1.0, blessed, p)), need, perKill * (1.0 + POTION_EXP_WEIGHT), bot.getPotionPrice());
 	}
 
 	/** @return the most potions an hour this bot drinks: what it can afford once it has earned, else the flat habit for its class */
@@ -2988,7 +2990,7 @@ public final class ColdLife
 		final double lossPerDeath = (ColdRisk.expLossPercent(level) / 100.0) * context.expToNext().applyAsLong(level);
 		final double potions = Math.max(0.0, bot.getPotionRate());
 		final Map<String, Integer> occupancy = context.occupancy();
-		final double cap = combat.respawnCap(zone, ((occupancy == null) ? 0 : occupancy.getOrDefault(zone, 0)) + 1, ZONE_SHARE);
+		final double cap = combat.respawnCap(zone, Math.max(1, (occupancy == null) ? 0 : occupancy.getOrDefault(zone, 0)), ZONE_SHARE); // the count already holds the bot itself
 		return gear ->
 		{
 			final ZoneCombat.Stats stats = statsOf(bot, gear, shop, combat);
@@ -3025,8 +3027,9 @@ public final class ColdLife
 			{
 				return Double.NaN;
 			}
-			final double perHour = (bot.getPotions() > 0) ? weighedPotions(combat, bot, zone.name(), level, stats, 1.0, false, habit) : 0.0;
-			final double kills = Math.max(0.3, Math.min(combat.killsPerMinute(zone.name(), bot.getClassId(), level, stats, 1.0, 1.0, false, perHour), combat.respawnCap(zone.name(), (occupancy == null ? 0 : occupancy.getOrDefault(zone.name(), 0)) + 1, ZONE_SHARE)));
+			final double cap = combat.respawnCap(zone.name(), (occupancy == null ? 0 : occupancy.getOrDefault(zone.name(), 0)) + 1, ZONE_SHARE);
+			final double perHour = (bot.getPotions() > 0) ? weighedPotions(combat, bot, zone.name(), level, stats, 1.0, false, habit, cap) : 0.0;
+			final double kills = Math.max(0.3, Math.min(combat.killsPerMinute(zone.name(), bot.getClassId(), level, stats, 1.0, 1.0, false, perHour), cap));
 			final double rate = combat.deathsPerHour(zone.name(), bot.getClassId(), level, stats);
 			final double deaths = (rate >= 0.0) ? ColdRisk.fromRate(rate, bot.getPotions()).deathsPerHour() : 0.0;
 			return (kills * 60.0 * combat.expPerKill(zone.name())) - (deaths * lossPerDeath);

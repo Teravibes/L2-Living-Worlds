@@ -3,6 +3,7 @@ name: Build one-click pack
 # Builds the self-contained "install nothing" pack in the cloud so you never
 # need JDK or Ant on your own machine. Click "Run workflow" in the Actions tab,
 # wait for it to finish, then download the L2J-Offline-OneClick artifact.
+# Tick "publish" (and give a version) to also ship it to players through the update CDN.
 on:
   # Manual only: run it from the Actions tab with "Run workflow" when you want a
   # fresh pack. It no longer builds automatically on push/merge.
@@ -22,6 +23,14 @@ on:
         default: "11.4.5"
       version:
         description: "Release tag to stamp into the pack (e.g. v0.1.12) so the in-app updater knows its version"
+        required: false
+        default: ""
+      publish:
+        description: "Publish to the update server: upload to R2, update releases.json and announce on Discord (needs a version)"
+        type: boolean
+        default: false
+      notes:
+        description: "Release notes for the launcher news panel and the Discord announcement (only used when publishing)"
         required: false
         default: ""
 
@@ -102,3 +111,45 @@ jobs:
           path: "L2J_Mobius_CT_0_Interlude github/LivingWorld.exe"
           if-no-files-found: warn
           retention-days: 30
+
+  # Publishes the build to the update CDN the launcher reads (see dist/launcher/publish-release.sh).
+  # Runs on the Linux runner after the Windows build. Needs these Actions settings on the repo:
+  #   secrets: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, DISCORD_RELEASE_WEBHOOK (optional)
+  #   variables: R2_BUCKET, UPDATES_BASE_URL (e.g. https://updates.l2livingworlds.space)
+  publish:
+    needs: build-pack
+    if: ${{ inputs.publish == true || inputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the publish script
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: "L2J_Mobius_CT_0_Interlude github/dist/launcher/publish-release.sh"
+          sparse-checkout-cone-mode: false
+
+      - name: Download the build
+        uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Set up Python (for the aws CLI)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the aws CLI
+        run: pip install --quiet awscli
+
+      - name: Publish to R2 and announce
+        env:
+          VERSION: ${{ inputs.version }}
+          NOTES: ${{ inputs.notes }}
+          ASSET_DIR: assets
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          UPDATES_BASE_URL: ${{ vars.UPDATES_BASE_URL }}
+          DISCORD_RELEASE_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+        run: bash "L2J_Mobius_CT_0_Interlude github/dist/launcher/publish-release.sh"

@@ -14,14 +14,15 @@ public sealed record NewsItem(string Title, string Tag, DateTimeOffset? Date, st
 
 public sealed record UpdateInfo(string InstalledTag, string LatestTag);
 
-// News panel + patch/update, both driven by the public GitHub releases feed.
+// News panel + patch/update, both driven by the public releases feed: releases.json on the
+// update CDN, in GitHub's releases API format (written by dist/launcher/publish-release.sh).
 // Releases come in pairs: vX.Y.Z (full pack) and vX.Y.Z-patch (overlay). The
 // news panel shows the full releases; the updater downloads and applies the
 // matching -patch overlay. Faithful port of update.ps1's logic.
 public sealed class Updater
 {
     // Keep in sync with update.ps1.
-    public const string UpdateRepo = "pixelplayerone/L2-Living-Worlds";
+    public const string UpdateFeed = "https://updates.l2livingworlds.space/releases.json";
 
     private readonly LauncherPaths _paths;
 
@@ -33,7 +34,6 @@ public sealed class Updater
     {
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("LivingWorldLauncher");
-        http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return http;
     }
 
@@ -50,7 +50,7 @@ public sealed class Updater
 
     private async Task<JsonElement> FetchReleasesAsync()
     {
-        var json = await Http.GetStringAsync($"https://api.github.com/repos/{UpdateRepo}/releases");
+        var json = await Http.GetStringAsync(UpdateFeed);
         return JsonDocument.Parse(json).RootElement;
     }
 

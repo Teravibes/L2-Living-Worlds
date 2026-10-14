@@ -59,13 +59,25 @@ jobs:
           }
           ant -version
 
+      # A .NET 8 or newer SDK already on the machine can build the launcher (it targets net8.0); only
+      # install one when there is none. Saves a download on self-hosted runners.
+      - name: Check for an installed .NET SDK
+        id: dotnet-check
+        shell: pwsh
+        run: |
+          $sdks = @(dotnet --list-sdks 2>$null) | Where-Object { [int]($_.Split('.')[0]) -ge 8 }
+          if ($sdks) { "Using installed SDK(s): $($sdks -join ', ')"; "found=true" >> $env:GITHUB_OUTPUT }
+          else { "No .NET 8+ SDK installed; setup-dotnet will install one." }
+
       # actions/setup-dotnet installs into Program Files by default, which a self-hosted runner without
       # admin rights cannot write to. Install into the user's profile instead.
       - name: Use a user-writable .NET install folder
+        if: steps.dotnet-check.outputs.found != 'true'
         shell: pwsh
         run: '"DOTNET_INSTALL_DIR=$env:LOCALAPPDATA\Microsoft\dotnet" >> $env:GITHUB_ENV'
 
       - name: Set up .NET SDK 8 (to compile the one-click launcher exe)
+        if: steps.dotnet-check.outputs.found != 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"

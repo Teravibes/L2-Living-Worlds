@@ -1,6 +1,6 @@
 # Bot Siege module: testing sieges with phantom parties
 
-A module (`dist/game/modules/bot-siege`) that registers two GM voiced commands. It edits no stock script: nothing in `MasterHandler` changes, so the other commands are untouched. Set `Enabled = False` in `config/module.ini` (and restart) to turn it off; delete the folder to remove it. The siege logic itself is in the core class `PhantomSiege`, so the server jar must be built from this branch.
+A module (`dist/game/modules/bot-siege`) that registers two GM voiced commands. It edits no stock script: nothing in `MasterHandler` changes, so the other commands are untouched. It ships off: set `Enabled = True` in `config/module.ini` and restart to turn it on. Set it back to `False` (and restart) to turn it off; delete the folder to remove it. The siege logic itself is in the core class `PhantomSiege`, so the server jar must be built from this branch.
 
 For an NPC-owned castle, attackers only. Everything is off until you run the command, and all commands are GM only.
 

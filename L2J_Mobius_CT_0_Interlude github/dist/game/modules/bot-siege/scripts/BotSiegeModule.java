@@ -44,7 +44,7 @@ public class BotSiegeModule implements GameModule
 	@Override
 	public void onEnable(ModuleContext context)
 	{
-		if (!context.config().getBoolean("Enabled", true))
+		if (!context.config().getBoolean("Enabled", false))
 		{
 			return; // Switch off: register nothing, behave as stock.
 		}

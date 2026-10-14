@@ -78,6 +78,7 @@ public final class PlayerRequests
 	private final Map<Long, Long> _lastOpened = new LinkedHashMap<>();
 	private final Map<Long, Spent> _spent = new LinkedHashMap<>();
 	private final Map<Long, Request> _requests = new LinkedHashMap<>();
+	private final Map<Long, Long> _owed = new LinkedHashMap<>(); // advances to give back to players who were offline when their order lapsed
 	private volatile boolean _dirty;
 
 	/** A player makes a request, replacing an earlier one of its own. */
@@ -235,6 +236,30 @@ public final class PlayerRequests
 		return old;
 	}
 
+	/** A player who is offline is owed this much adena back; it is paid when the player is next online. */
+	public synchronized void owe(long playerId, long adena)
+	{
+		if (adena > 0L)
+		{
+			_owed.merge(playerId, adena, Long::sum);
+			_dirty = true;
+		}
+	}
+
+	/** @return the players owed adena, player id to amount */
+	public synchronized Map<Long, Long> owed()
+	{
+		return new LinkedHashMap<>(_owed);
+	}
+
+	/** @return what the player was owed (now paid), or 0 */
+	public synchronized long clearOwed(long playerId)
+	{
+		final Long old = _owed.remove(playerId);
+		_dirty |= old != null;
+		return (old == null) ? 0L : old;
+	}
+
 	public boolean dirty()
 	{
 		return _dirty;
@@ -247,6 +272,10 @@ public final class PlayerRequests
 		for (Map.Entry<Long, Long> opened : _lastOpened.entrySet())
 		{
 			sb.append("C|").append(opened.getKey()).append('|').append(opened.getValue()).append('\n');
+		}
+		for (Map.Entry<Long, Long> owed : _owed.entrySet())
+		{
+			sb.append("R|").append(owed.getKey()).append('|').append(owed.getValue()).append('\n');
 		}
 		for (Spent s : _spent.values())
 		{
@@ -280,6 +309,7 @@ public final class PlayerRequests
 		_requests.clear();
 		_spent.clear();
 		_lastOpened.clear();
+		_owed.clear();
 		if (text == null)
 		{
 			return;
@@ -293,6 +323,11 @@ public final class PlayerRequests
 				if ("C".equals(p[0]))
 				{
 					_lastOpened.put(Long.parseLong(p[1]), Long.parseLong(p[2]));
+					continue;
+				}
+				if ("R".equals(p[0]))
+				{
+					_owed.merge(Long.parseLong(p[1]), Long.parseLong(p[2]), Long::sum);
 					continue;
 				}
 				if ("S".equals(p[0]))

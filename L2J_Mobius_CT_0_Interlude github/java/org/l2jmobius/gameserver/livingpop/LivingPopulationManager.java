@@ -576,9 +576,15 @@ public class LivingPopulationManager
 		@Override
 		public boolean gearPlayerBusy()
 		{
-			if (!_requests.all().isEmpty())
+			// A request holds the hunters back only while its player is online and for its first hour: an absent or slow
+			// player cannot stall everyone's gear, and once the hunters wish again the player can be asked to go ahead.
+			final long now = System.currentTimeMillis();
+			for (PlayerRequests.Request request : _requests.all())
 			{
-				return true;
+				if (((now - request.since()) < REQUEST_BUSY_MS) && (World.getInstance().getPlayer((int) request.playerId()) != null))
+				{
+					return true;
+				}
 			}
 			for (GearOrders.Order order : _gearOrders.orders(GearOrders.State.CRAFTING))
 			{
@@ -661,7 +667,7 @@ public class LivingPopulationManager
 				return null;
 			}
 			final List<String> towns = new ArrayList<>();
-			final GearCrafting.Market market = snapshotMarket(quote.share());
+			final GearCrafting.Market market = snapshotMarket(quote.share(), wish.botId()); // the same look the quote had: a player's own set-aside stock counts as free
 			final Map<Integer, Long> needs = new HashMap<>();
 			recipe.ingredients().forEach((item, count) -> needs.merge(item, (long) count, Long::sum));
 			if (quote.recipeCost() > 0L)
@@ -703,17 +709,25 @@ public class LivingPopulationManager
 					return null;
 				}
 			}
+			if (towns.isEmpty())
+			{
+				towns.add(GearCrafting.C_TOWN); // everything came from the vendors: one stop at the shops in Giran
+			}
+			if (_gearOrders.accept(wish.botId(), quote.price(), advance, craftMs, towns.get(towns.size() - 1), now) == null)
+			{
+				_townStock.restore(receipts); // the wish was dropped meanwhile (cancelled): nothing is bought
+				if (advance > 0L)
+				{
+					payOwner(wish.botId(), advance);
+				}
+				return null;
+			}
 			// Everything is in hand: the owners of what came out of the stock are paid their share of the reference price.
 			for (TownStock.Listing taken : receipts)
 			{
 				payOwner(taken.owner(), taken.count() * GearCrafting.stockPrice(market.referencePrice(taken.itemId()), quote.share()));
 			}
-			if (towns.isEmpty())
-			{
-				towns.add(GearCrafting.C_TOWN); // everything came from the vendors: one stop at the shops in Giran
-			}
-			_gearOrders.accept(wish.botId(), quote.price(), advance, craftMs, towns.get(towns.size() - 1), now);
-			// What she laid out stays on record until the order is paid: if nobody pays, she is refunded and keeps the materials.
+			// What she laid out stays on record until the order is paid: if nobody pays, she keeps the materials.
 			_requests.spend(wish.botId(), quote.outlay(), toLongs(recipe.ingredients()));
 			if (_requests.remove(wish.botId()) != null)
 			{
@@ -1043,15 +1057,16 @@ public class LivingPopulationManager
 	}
 
 	/**
-	 * An order ended without the hunter or player paying for it. The hunter gets its advance back. If a player's order lapsed,
-	 * Sateya is refunded what she laid out and keeps the materials for other crafts; otherwise a piece nobody came for goes to
-	 * a vendor at half its reference price, paid to her.
+	 * An order ended without the hunter or player paying for it. The hunter or player gets its advance back (a player who is
+	 * offline is paid when next online). If the materials are on record, the piece goes back into them and Sateya keeps them
+	 * for other crafts (she paid for them, so nothing more is refunded); otherwise a piece nobody came for goes to a vendor at
+	 * half its reference price, paid to her.
 	 */
 	private void lapse(GearOrders.Order gone, ColdBot merchant)
 	{
 		if (gone.advance() > 0L)
 		{
-			payOwner(gone.botId(), gone.advance());
+			refund(gone.botId(), gone.advance());
 			if (merchant != null)
 			{
 				synchronized (merchant)
@@ -1064,7 +1079,6 @@ public class LivingPopulationManager
 		final PlayerRequests.Spent spent = _requests.settle(gone.botId());
 		if ((spent != null) && (merchant != null))
 		{
-			payOwner(merchant.getId(), spent.outlay());
 			final String town = (gone.town() != null) ? gone.town() : GearCrafting.C_TOWN;
 			spent.mats().forEach((item, count) -> _townStock.add(town, merchant.getId(), item, count));
 			tell(gone.botId(), "You didn't come for your order in time, so I've cancelled it" + ((gone.advance() > 0L) ? " and returned your advance." : "."));
@@ -1076,10 +1090,43 @@ public class LivingPopulationManager
 		}
 	}
 
+	/**
+	 * Gives a hunter or player adena back. A real player who is offline is owed it: the amount is saved with the requests and
+	 * paid when the player is next online.
+	 */
+	private void refund(long id, long adena)
+	{
+		if ((adena <= 0L) || isBotId(id) || (World.getInstance().getPlayer((int) id) != null))
+		{
+			payOwner(id, adena);
+			return;
+		}
+		_requests.owe(id, adena);
+	}
+
+	/** Pays the refunds owed to players who are online again. */
+	private void payOwed()
+	{
+		for (Map.Entry<Long, Long> owed : _requests.owed().entrySet())
+		{
+			final Player player = World.getInstance().getPlayer((int) owed.getKey().longValue());
+			if ((player != null) && player.isOnline())
+			{
+				final long adena = _requests.clearOwed(owed.getKey());
+				if (adena > 0L)
+				{
+					payOwner(owed.getKey(), adena);
+					tell(owed.getKey(), "You weren't around when your order was cancelled, so here are the " + adena + " adena of your advance.");
+				}
+			}
+		}
+	}
+
 	/** Runs out the players' requests and asks a player whether to go ahead when a hunter is held up by what its request set aside. */
 	private void checkRequests()
 	{
 		final long now = System.currentTimeMillis();
+		payOwed();
 		for (PlayerRequests.Request gone : _requests.expire(now))
 		{
 			_gearOrders.clearWish(gone.playerId());
@@ -1134,13 +1181,37 @@ public class LivingPopulationManager
 		final String line = text.trim();
 		final String lower = line.toLowerCase(java.util.Locale.ROOT);
 		final long id = sender.getObjectId();
-		final long now = System.currentTimeMillis();
 		final boolean command = _requests.asked(id) ? (lower.equals("yes") || lower.equals("no") || lower.equals("y") || lower.equals("n")) : (lower.startsWith("craft ") || lower.startsWith("order ") || lower.equals("craft") || lower.equals("cancel") || lower.equals("status") || lower.equals("trade") || lower.equals("pay"));
 		if (!command)
 		{
 			return false;
 		}
 		sender.sendPacket(new CreatureSay(sender, ChatType.WHISPER, "->" + bot.getName(), text));
+		// Answered on the population's own thread, the one that accepts, finishes and lapses orders, so a cancel or a trade
+		// never lands halfway through one of those.
+		final ScheduledExecutorService executor = _executor;
+		if (executor != null)
+		{
+			executor.execute(() ->
+			{
+				try
+				{
+					whisper(sender, bot.getName(), requestAnswer(sender, bot, line, lower));
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: gear request from " + sender.getName() + " failed: " + e.getMessage(), e);
+				}
+			});
+		}
+		return true;
+	}
+
+	/** @return Sateya's answer to a gear trade command (population thread) */
+	private String requestAnswer(Player sender, ColdBot bot, String line, String lower)
+	{
+		final long id = sender.getObjectId();
+		final long now = System.currentTimeMillis();
 		String answer;
 		if (_requests.asked(id))
 		{
@@ -1194,8 +1265,7 @@ public class LivingPopulationManager
 		{
 			answer = playerRequest(sender, line.length() > 6 ? line.substring(6).trim() : "", now);
 		}
-		whisper(sender, bot.getName(), answer);
-		return true;
+		return answer;
 	}
 
 	/** Makes a player's request: sets aside the stock its piece needs and queues it. @return what she says */
@@ -1309,6 +1379,8 @@ public class LivingPopulationManager
 	private static final double TRADE_RANGE = 3000.0;
 	// A player's request goes first in her queue.
 	private static final int PLAYER_PRIORITY = 998;
+	// How long a player's request keeps the hunters' wishes waiting.
+	private static final long REQUEST_BUSY_MS = 60 * 60_000L;
 
 	/**
 	 * @return the unit price a shot sells at in a shop: its production cost plus 1 once the shop holds enough shots for

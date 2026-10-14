@@ -59,6 +59,12 @@ jobs:
           }
           ant -version
 
+      # actions/setup-dotnet installs into Program Files by default, which a self-hosted runner without
+      # admin rights cannot write to. Install into the user's profile instead.
+      - name: Use a user-writable .NET install folder
+        shell: pwsh
+        run: '"DOTNET_INSTALL_DIR=$env:LOCALAPPDATA\Microsoft\dotnet" >> $env:GITHUB_ENV'
+
       - name: Set up .NET SDK 8 (to compile the one-click launcher exe)
         uses: actions/setup-dotnet@v4
         with:
@@ -118,7 +124,7 @@ jobs:
   #   variables: R2_BUCKET, UPDATES_BASE_URL (e.g. https://updates.l2livingworlds.space)
   publish:
     needs: build-pack
-    if: ${{ inputs.publish == true || inputs.publish == 'true' }}
+    if: ${{ success() && (inputs.publish == true || inputs.publish == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out the publish script

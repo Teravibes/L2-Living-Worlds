@@ -36,6 +36,7 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -146,6 +147,7 @@ public class LivingPopulationManager
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
 	private final Random _random = new Random();
 	private ScheduledExecutorService _executor;
+	private volatile Thread _resolverThread; // the executor's one thread
 	private volatile int _targetLevel = 0;
 	private long _nextBirthAt; // when the next wave of new bots is born (resolver thread)
 	private volatile int _populationTarget; // PopulationSize, until the monitor lowers it while running
@@ -389,6 +391,18 @@ public class LivingPopulationManager
 		}
 
 		@Override
+		public boolean suppliesShot(int shotItemId)
+		{
+			final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shotItemId);
+			final ColdBot merchant = merchantBot();
+			if ((recipe == null) || (merchant == null))
+			{
+				return false;
+			}
+			return ((merchant.getRecipes() & ShotCrafting.bit(recipe)) != 0) || (_townStock.count(recipe.saleTown(), shotItemId) > 0L);
+		}
+
+		@Override
 		public long buyBack(int shotItemId, long count)
 		{
 			final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shotItemId);
@@ -401,19 +415,34 @@ public class LivingPopulationManager
 					break;
 				}
 			}
-			if ((recipe == null) || (merchant == null) || (count <= 0L))
+			final MerchantConfig config = _merchant;
+			if ((recipe == null) || (merchant == null) || (config == null) || (count <= 0L))
 			{
 				return -1L;
 			}
-			final long total = count * shotFloor(shotItemId); // what the shop sells at now
-			_townStock.add(recipe.saleTown(), merchant.getId(), shotItemId, count); // onto the shelf, owned by Sateya, whose sales pay her
-			if (!_handoff.chargeHot(merchant.getId(), total))
+			// She buys back at her plain production price, without the shortage markup, and only what she can pay in full:
+			// otherwise the hunter sells to a vendor, so no adena comes from nowhere.
+			final long total = count * ShotCrafting.floorPrice(recipe, config.prices());
+			final long hot = _handoff.hotAdena(merchant.getId());
+			if (hot >= 0L)
+			{
+				if ((hot < total) || !_handoff.chargeHot(merchant.getId(), total))
+				{
+					return -1L;
+				}
+			}
+			else
 			{
 				synchronized (merchant)
 				{
-					merchant.setAdena(Math.max(0L, merchant.getAdena() - total));
+					if (merchant.getAdena() < total)
+					{
+						return -1L;
+					}
+					merchant.setAdena(merchant.getAdena() - total);
 				}
 			}
+			_townStock.add(recipe.saleTown(), merchant.getId(), shotItemId, count); // onto the shelf, owned by Sateya, whose sales pay her
 			syncShopkeepers();
 			return total;
 		}
@@ -1621,6 +1650,7 @@ public class LivingPopulationManager
 		{
 			final Thread thread = new Thread(runnable, "LivingPopulation-Resolver");
 			thread.setDaemon(true);
+			_resolverThread = thread;
 			return thread;
 		});
 		_executor.scheduleWithFixedDelay(this::safeResolveTick, config.resolveIntervalMs(), config.resolveIntervalMs(), TimeUnit.MILLISECONDS);
@@ -2882,6 +2912,21 @@ public class LivingPopulationManager
 		{
 			if (bot.getId() == id)
 			{
+				// A cold bot's adena is read and written by its resolve on the population thread without a lock, so a payment
+				// from another thread (a player buying from a shop) is handed to that thread instead of racing it.
+				final ScheduledExecutorService executor = _executor;
+				if ((executor != null) && (Thread.currentThread() != _resolverThread))
+				{
+					try
+					{
+						executor.execute(() -> payOwner(id, adena));
+						return;
+					}
+					catch (RejectedExecutionException e)
+					{
+						// stopping: pay it here
+					}
+				}
 				synchronized (bot)
 				{
 					bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + adena));

@@ -288,6 +288,15 @@ public final class ColdLife
 		long shotPrice(String town, int shotItemId);
 
 		/**
+		 * @return whether the Merchant supplies this shot: she is in the population and knows its recipe, or her shops hold
+		 *         some. While she does not, hunters buy it from the grocer as before.
+		 */
+		default boolean suppliesShot(int shotItemId)
+		{
+			return true;
+		}
+
+		/**
 		 * Takes D or C shots a bot has outgrown back into the shop that sells them: the shots go onto the shop's shelf and the
 		 * Merchant pays for them at the price the shop sells at now.
 		 * @return the adena the bot is paid, or -1 when these are not the Merchant's shots
@@ -1261,7 +1270,12 @@ public final class ColdLife
 	private static boolean buysShotsInShops(ColdBot bot, Context context)
 	{
 		final Workshop shop = context.workshop();
-		return (shop != null) && (ShotCrafting.byShot(shop.shotFor(bot)) != null);
+		if (shop == null)
+		{
+			return false;
+		}
+		final int shot = shop.shotFor(bot);
+		return (ShotCrafting.byShot(shot) != null) && shop.suppliesShot(shot);
 	}
 
 	/**

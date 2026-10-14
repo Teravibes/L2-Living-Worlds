@@ -20,6 +20,7 @@
  */
 package org.l2jmobius.gameserver.network.clientpackets;
 
+import org.l2jmobius.gameserver.managers.PhantomPartyManager;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.groups.PartyMessageType;
 
@@ -53,6 +54,7 @@ public class RequestOustPartyMember extends ClientPacket
 			}
 			else
 			{
+				PhantomPartyManager.getInstance().onExpelled(player, _name); // Living World: a kicked recruit is let go, not put back (flagged first so its tick never sees it outside the party unflagged)
 				player.getParty().removePartyMember(_name, PartyMessageType.EXPELLED);
 			}
 		}

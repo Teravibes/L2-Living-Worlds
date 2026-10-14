@@ -531,6 +531,7 @@ public class PhantomPartyManager
 		long castSince; // abort a wedged cast instead of freezing the member
 		long travelUntil; // sent ahead to a destination; wait there (don't follow-yank back) until the leader arrives
 		long partyLostAt; // when the member and its owner were first seen in different parties (0 = in the same one); see PARTY_LOST_GRACE
+		boolean expelled; // the leader kicked it from the party window: let it go, never put it back
 		boolean rebuffing; // "rebuff" order: recast the full kit regardless of time left
 		int rebuffIdx; // which buff in the list is next for the current target
 		int rebuffRefusals; // consecutive native refusals of the current rebuff buff (skipped at REBUFF_MAX_REFUSALS)
@@ -948,6 +949,28 @@ public class PhantomPartyManager
 	public boolean isRecruit(Player player)
 	{
 		return (player != null) && _members.containsKey(player.getObjectId());
+	}
+
+	/**
+	 * Called by RequestOustPartyMember just before a leader kicks someone from the party window. A recruit kicked this way is
+	 * let go on its next tick instead of being put back into the party.
+	 * @param leader the party leader who kicked (the recruit's owner, or the leader of the party it is in)
+	 * @param name the name of the kicked member
+	 */
+	public void onExpelled(Player leader, String name)
+	{
+		if ((leader == null) || (name == null))
+		{
+			return;
+		}
+		for (Member m : _members.values())
+		{
+			if (name.equalsIgnoreCase(m.npc.getName()) && ((m.owner == leader) || (leader.isInParty() && (m.npc.getParty() == leader.getParty()))))
+			{
+				m.expelled = true;
+				LOGGER.info("Recruit " + m.npc.getName() + " was kicked from " + leader.getName() + "'s party");
+			}
+		}
 	}
 
 	/**
@@ -2646,6 +2669,12 @@ public class PhantomPartyManager
 		final Player npc = state.npc;
 		final Player owner = state.owner;
 
+		if (!isPartiedWith(state) && state.expelled)
+		{
+			// The leader kicked it: leave as before, without trying to put it back.
+			release(state, false);
+			return false;
+		}
 		if (!isPartiedWith(state))
 		{
 			// Not in its owner's party: put it back if the owner still has one, and only let it go if that does not work for a few seconds.

@@ -41,6 +41,16 @@ public final class LivingSupplies
 		1467, // S
 	};
 
+	private static final int[] BLESSED_SPIRITSHOT_BY_GRADE =
+	{
+		3947, // no grade
+		3948, // D
+		3949, // C
+		3950, // B
+		3951, // A
+		3952, // S
+	};
+
 	private static final int[] SPIRITSHOT_BY_GRADE =
 	{
 		2509, // no grade
@@ -80,6 +90,27 @@ public final class LivingSupplies
 			return (meleeStock <= 0) ? 0 : Math.max(1, meleeStock / 2);
 		}
 		return meleeStock;
+	}
+
+	/**
+	 * How much of a span a stock of shots or potions lasts: the stock over what the span uses at the rate, 0 to 1. A stock used at no rate
+	 * is never short (1); a span with no length counts the stock as there or not.
+	 * @param stock the count held
+	 * @param perHour the count used an hour
+	 * @param hours the length of the span
+	 * @return the share of the span it covers
+	 */
+	public static double coverage(long stock, double perHour, double hours)
+	{
+		if (perHour <= 0.0)
+		{
+			return 1.0;
+		}
+		if (hours <= 0.0)
+		{
+			return (stock > 0L) ? 1.0 : 0.0;
+		}
+		return Math.max(0.0, Math.min(1.0, stock / (perHour * hours)));
 	}
 
 	/**
@@ -162,6 +193,88 @@ public final class LivingSupplies
 		return 5;
 	}
 
+	public static final int GREATER_HEALING_POTION = 1539;
+
+	/** A healing potion: its item and the HP it heals (power a second over its 15 seconds). */
+	public record PotionKind(int itemId, double heal)
+	{
+	}
+
+	private static final PotionKind[] POTION_KINDS =
+	{
+		new PotionKind(LESSER_HEALING_POTION, 120.0),
+		new PotionKind(HEALING_POTION, 360.0),
+		new PotionKind(GREATER_HEALING_POTION, 750.0)
+	};
+
+	/** Seconds between two potions of the same kind (their reuse delay). */
+	private static final double POTION_REUSE_SECONDS = 10.0;
+
+	/**
+	 * @param level bot level
+	 * @return the HP of the potion the cold model counts in: a Lesser Healing Potion below level 20, a Healing Potion from there. The bot's potions are counted in these
+	 */
+	public static double unitHeal(int level)
+	{
+		return (level < 20) ? 120.0 : 360.0;
+	}
+
+	/**
+	 * @param level bot level
+	 * @return the most potions (in units) a bot can drink in an hour, with the biggest potion it uses and the reuse delay
+	 */
+	public static double potionThroughput(int level)
+	{
+		final double biggest = (level < 20) ? POTION_KINDS[0].heal() : POTION_KINDS[POTION_KINDS.length - 1].heal();
+		return (3600.0 / POTION_REUSE_SECONDS) * biggest / unitHeal(level);
+	}
+
+	/**
+	 * Which potion to drink: the one that costs least for the HP it heals, among those that can heal what the bot needs in an
+	 * hour at their reuse delay (a small potion cannot keep up with a big need); when none can, the biggest. Below level 20 only the Lesser potion.
+	 * @param level bot level
+	 * @param unitsPerHour the potions an hour (in units) the bot needs
+	 * @param priceOf the shop price of an item, 0 when unknown
+	 * @return the kind, or null when no price is known
+	 */
+	public static PotionKind bestPotion(int level, double unitsPerHour, java.util.function.IntToLongFunction priceOf)
+	{
+		if (level < 20)
+		{
+			return (priceOf.applyAsLong(POTION_KINDS[0].itemId()) > 0L) ? POTION_KINDS[0] : null;
+		}
+		final double needHp = Math.max(0.0, unitsPerHour) * unitHeal(level);
+		PotionKind best = null;
+		double bestCost = Double.POSITIVE_INFINITY;
+		PotionKind biggest = null;
+		for (PotionKind kind : POTION_KINDS)
+		{
+			final long price = priceOf.applyAsLong(kind.itemId());
+			if (price <= 0L)
+			{
+				continue;
+			}
+			biggest = kind;
+			if (((3600.0 / POTION_REUSE_SECONDS) * kind.heal()) < needHp)
+			{
+				continue;
+			}
+			final double perHp = price / kind.heal();
+			if (perHp < bestCost)
+			{
+				bestCost = perHp;
+				best = kind;
+			}
+		}
+		return (best != null) ? best : biggest;
+	}
+
+	/** @return what one unit of potion (see {@link #unitHeal}) costs when bought as this kind at that shop price: its HP over the potion's, rounded up */
+	public static long unitPrice(PotionKind kind, int level, long price)
+	{
+		return (long) Math.ceil((price * unitHeal(level)) / kind.heal());
+	}
+
 	/**
 	 * @param level the bot level
 	 * @return the healing potion it buys: Lesser Healing Potion below level 20, Healing Potion from 20
@@ -197,5 +310,21 @@ public final class LivingSupplies
 	public static int shotIdFor(int classId, int gearLevel)
 	{
 		return isMystic(classId) ? spiritshotIdFor(gearLevel) : soulshotIdFor(gearLevel);
+	}
+
+	/**
+	 * @param classId the bot's class id
+	 * @param weaponGrade the grade of the weapon it fires them with (0 no grade to 5 S)
+	 * @param blessed whether a mystic fires blessed spiritshots
+	 * @return the shot item id it uses: blessed or plain spiritshots for a mystic, soulshots for everyone else
+	 */
+	public static int shotIdForGrade(int classId, int weaponGrade, boolean blessed)
+	{
+		final int grade = Math.max(0, Math.min(SOULSHOT_BY_GRADE.length - 1, weaponGrade));
+		if (!isMystic(classId))
+		{
+			return SOULSHOT_BY_GRADE[grade];
+		}
+		return blessed ? BLESSED_SPIRITSHOT_BY_GRADE[grade] : SPIRITSHOT_BY_GRADE[grade];
 	}
 }

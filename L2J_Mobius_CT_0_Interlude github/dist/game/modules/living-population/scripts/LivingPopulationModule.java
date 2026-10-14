@@ -20,9 +20,14 @@
  */
 package modules.livingpopulation;
 
+import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.handler.IVoicedCommandHandler;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
+import org.l2jmobius.gameserver.livingpop.RaidDirector;
+import org.l2jmobius.gameserver.livingpop.RaidPlanner;
+import org.l2jmobius.gameserver.livingpop.GearCrafting;
+import org.l2jmobius.gameserver.livingpop.ShotCrafting;
 import org.l2jmobius.gameserver.livingpop.TravelConfig;
 import org.l2jmobius.gameserver.livingpop.ZoneCombat;
 import org.l2jmobius.gameserver.model.actor.Player;
@@ -123,7 +128,8 @@ public class LivingPopulationModule implements GameModule
 			}, //
 			context.config().getBoolean("SkillTraining", true), //
 			context.config().getBoolean("GearSlots", true), //
-			context.config().getBoolean("GearTrade", true));
+			context.config().getBoolean("GearTrade", true), //
+			freeTeleportLevel(context.config().getInt("FreeTeleportLevel", -1)));
 
 		// Zone combat: each cold bot's kill and death rates come from its gear and skills against its zone's monsters.
 		LivingPopulationManager.getInstance().setZoneCombat(new ZoneCombat.Params( //
@@ -161,7 +167,16 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setExtraMonsters(chancesOf(context.config().getString("ZoneExtraMonsterChances", "0.15,0.075,0.04,0.02,0.01")));
 		LivingPopulationManager.getInstance().setRotationWindow(context.config().getInt("ZoneRotationWindowSeconds", 60));
 		LivingPopulationManager.getInstance().setShotModel(context.config().getBoolean("ShotsFromHits", true), context.config().getDouble("MeleeAttackSeconds", 1.4), context.config().getDouble("BowAttackSeconds", 2.4), context.config().getDouble("CastSeconds", 2.2));
-		LivingPopulationManager.getInstance().setTownStockHalfLife(context.config().getDouble("TownStockHalfLifeHours", 6.0));
+		LivingPopulationManager.getInstance().setTownStockHalfLife(context.config().getDouble("TownStockHalfLifeHours", 1.0));
+		LivingPopulationManager.getInstance().setMerchant(context.config().getBoolean("MerchantCrafting", true)
+			? new LivingPopulationManager.MerchantConfig(new ShotCrafting.Prices(context.config().getLong("MerchantSoulOrePrice", 275L), context.config().getLong("MerchantSpiritOrePrice", 440L), context.config().getLong("MerchantDCrystalCost", 596L), context.config().getLong("MerchantCCrystalCost", 2799L)), Math.max(1, context.config().getInt("MerchantCraftMinutes", 30)) * 60_000L, Math.max(0.1, context.config().getDouble("MerchantHoursOfStock", 2.0)), Math.max(1L, context.config().getLong("MerchantMaxCrafts", 100L)), Math.max(1, context.config().getInt("MerchantDemandHours", 6)), Math.max(0.0, context.config().getDouble("MerchantMaxMarkup", 0.5)), context.config().getBoolean("MerchantGearCrafting", true) //
+				? new GearCrafting.Params(Math.max(0L, context.config().getLong("MerchantWorkingCapital", 3_000_000L)), Math.max(0.0, Math.min(1.0, context.config().getDouble("MerchantUpgradeShare", 0.5))), Math.max(1.0, context.config().getDouble("MerchantGearCraftMinutes", 45.0)), Math.max(1L, context.config().getLong("MerchantShopLegSeconds", 120L)) * 1000L, Math.max(0L, context.config().getLong("MerchantMeetMinutes", 20L)) * 60_000L, Math.max(0.1, Math.min(1.0, context.config().getDouble("MerchantStockShareMin", 0.6))), Math.max(0.1, Math.min(1.0, context.config().getDouble("MerchantStockShareMax", 0.8))), Math.max(1L, context.config().getLong("MerchantReadyHours", 6L)) * 3_600_000L, Math.max(1L, context.config().getLong("MerchantWishHours", 24L)) * 3_600_000L, (int) Math.max(1L, context.config().getLong("MerchantGearStreakMin", GearCrafting.STREAK_MIN)), (int) Math.max(1L, context.config().getLong("MerchantGearStreakMax", GearCrafting.STREAK_MAX)), Math.max(1L, context.config().getLong("MerchantGearHuntMinutes", GearCrafting.HUNT_MS / 60_000L)) * 60_000L)
+				: null, Math.max(0L, context.config().getLong("MerchantIsleMinCrafts", 20L)))
+			: null);
+		LivingPopulationManager.getInstance().setRaids(context.config().getBoolean("RaidParties", true)
+			? new RaidDirector.Config(Math.max(1, context.config().getInt("RaidMinLevel", 20)), Math.max(1, context.config().getInt("RaidMaxLevel", 87)), Math.max(0, context.config().getInt("RaidLevelsBelow", 5)), Math.max(0, context.config().getInt("RaidLevelsAbove", 10)), Math.max(1, context.config().getInt("RaidCheckMinutes", 5)) * 60_000L, Math.max(0, context.config().getInt("RaidGatherMinutes", 5)) * 60_000L, Math.max(0, context.config().getInt("RaidCooldownMinutes", 30)) * 60_000L, Math.max(0, context.config().getInt("RaidRetries", 1)),
+				new RaidPlanner.Params(Math.max(2, context.config().getInt("RaidMinParty", 6)), Math.max(2, context.config().getInt("RaidMaxParty", 9)), Math.max(0.0, Math.min(1.0, context.config().getDouble("RaidMinWinChance", 0.8))), 70.0, Math.max(0.1, context.config().getDouble("RaidBossBurst", 1.0)), 1.8, 240.0, Math.max(60.0, context.config().getDouble("RaidMaxFightMinutes", 30.0) * 60.0), Math.max(1.0, context.config().getDouble("RaidBossSkillSeconds", 15.0))), context.config().getBoolean("RaidWorldSync", true), idsOf(context.config().getString("RaidExcludeBosses", "")))
+			: null);
 		LivingPopulationManager.getInstance().setSelfHeal(context.config().getBoolean("SelfHeal", true));
 		LivingPopulationManager.getInstance().setStartingBuffs(context.config().getBoolean("StartingBuffs", true));
 		LivingPopulationManager.getInstance().setRestAndEvasion(context.config().getBoolean("ZoneRest", true), context.config().getBoolean("ZoneEvasion", true));
@@ -181,6 +196,32 @@ public class LivingPopulationModule implements GameModule
 	}
 
 	/** @return the chances in a comma list ("0.15,0.075,..."), each between 0 and 1; a bad entry counts as 0 */
+	/**
+	 * @param configured the FreeTeleportLevel setting: a level, 0 for none, or below 0 to follow the server's MaxFreeTeleportLevel
+	 * @return the highest level the gatekeepers teleport for free
+	 */
+	private static int freeTeleportLevel(int configured)
+	{
+		return (configured < 0) ? PlayerConfig.MAX_FREE_TELEPORT_LEVEL : configured;
+	}
+
+	private static java.util.Set<Integer> idsOf(String list)
+	{
+		final java.util.Set<Integer> ids = new java.util.HashSet<>();
+		for (String part : list.split(","))
+		{
+			try
+			{
+				ids.add(Integer.parseInt(part.trim()));
+			}
+			catch (NumberFormatException e)
+			{
+				// skip a part that is not a number (an empty list gives one empty part)
+			}
+		}
+		return ids;
+	}
+
 	private static double[] chancesOf(String list)
 	{
 		final String[] parts = list.split(",");

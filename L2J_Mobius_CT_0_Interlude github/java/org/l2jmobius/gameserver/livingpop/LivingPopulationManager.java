@@ -56,6 +56,7 @@ import org.l2jmobius.gameserver.data.xml.NpcData;
 import org.l2jmobius.gameserver.data.xml.PlayerTemplateData;
 import org.l2jmobius.gameserver.data.xml.SkillTreeData;
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
+import org.l2jmobius.gameserver.managers.FakePlayerBehaviorManager;
 import org.l2jmobius.gameserver.managers.FakePlayerChatManager;
 import org.l2jmobius.gameserver.managers.FakePlayerStoreFactory;
 import org.l2jmobius.gameserver.managers.PhantomManager;
@@ -65,6 +66,8 @@ import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.modules.Json;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.actor.Npc;
+import org.l2jmobius.gameserver.model.actor.holders.npc.FakePlayerStoreItem;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.actor.holders.npc.DropGroupHolder;
@@ -72,6 +75,7 @@ import org.l2jmobius.gameserver.model.actor.holders.npc.DropHolder;
 import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
 import org.l2jmobius.gameserver.model.actor.templates.PlayerTemplate;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
+import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
@@ -129,7 +133,10 @@ public class LivingPopulationManager
 	private final Map<String, Map<Integer, Double>> _zoneItems = new ConcurrentHashMap<>(); // zone|level|spoiler -> sellable items per kill
 	private final TownStock _townStock = new TownStock(); // the items each town holds (what cold bots hunted and sold there)
 	private final TownStockDao _townStockDao = new TownStockDao();
-	private volatile double _stockHalfLifeHours = 6.0; // unsold town stock: half of it is cleared (paid at the vendor price) in this long
+	private static final Set<Integer> SHOT_ITEMS = Set.of(1463, 1464, 3948, 3949); // a Merchant's shots stay on sale until they sell
+	private volatile MerchantConfig _merchant; // null = Merchants do not craft
+	private final ShotDemand _shotDemand = new ShotDemand(); // shots fired per hour by each town's hunters (what a Merchant produces for)
+	private volatile double _stockHalfLifeHours = 1.0; // unsold town stock: half of it is cleared (paid at the vendor price) in this long
 	private volatile long _lastStockSweep; // when the town stock last cleared, 0 until the first tick
 	private volatile boolean _stockSaving; // false when the saved stock could not be read, so a save never overwrites it
 	private final Map<String, Map<Integer, Double>> _zoneGear = new ConcurrentHashMap<>(); // zone|level|spoiler -> gear drop chances
@@ -249,6 +256,1076 @@ public class LivingPopulationManager
 		_stockHalfLifeHours = Math.max(0.1, hours);
 	}
 
+	/**
+	 * What the Merchant crafts and sells.
+	 * @param prices what the materials cost
+	 * @param craftMs how long it sits on Devil's Isle
+	 * @param hoursOfStock how many hours of demand a batch covers
+	 * @param maxCrafts the most crafts one trip makes
+	 * @param demandHours how many hours of shot demand it averages over
+	 * @param maxMarkup how far above its floor price a shot sells while the shop holds none (0.5 = 50% more)
+	 * @param gear how she runs the gear trade, or null for none
+	 * @param isleMinCrafts the fewest crafts of shots that are worth the trip to Devil's Isle
+	 */
+	public record MerchantConfig(ShotCrafting.Prices prices, long craftMs, double hoursOfStock, long maxCrafts, int demandHours, double maxMarkup, GearCrafting.Params gear, long isleMinCrafts)
+	{
+		public MerchantConfig(ShotCrafting.Prices prices, long craftMs, double hoursOfStock, long maxCrafts, int demandHours, double maxMarkup)
+		{
+			this(prices, craftMs, hoursOfStock, maxCrafts, demandHours, maxMarkup, null, 0L);
+		}
+	}
+
+	/** @param merchant the Merchant's settings, or null for no crafting trips */
+	public void setMerchant(MerchantConfig merchant)
+	{
+		_merchant = merchant;
+		FakePlayerStoreFactory.setShopkeeperItems(shopkeeperItems()); // only her shops sell the Merchant's shots; gear is traded between her and the hunter, never from a shop
+	}
+
+	private volatile RaidDirector.Config _raidConfig; // null = no raid parties
+	private volatile RaidDirector _raids;
+	private boolean _raidBossesLoaded;
+
+	/** @param config the raid party settings, or null for no raids */
+	public void setRaids(RaidDirector.Config config)
+	{
+		_raidConfig = config;
+	}
+
+	private final Map<String, Npc> _shopkeepers = new HashMap<>(); // shop name to its phantom, while it stands in the world
+	private final PlayerRequests _requests = new PlayerRequests(); // what real players asked Sateya for, and what she laid out on their orders (saved)
+	private final Map<Long, long[]> _blocked = new ConcurrentHashMap<>(); // hunters held up by stock a player's request set aside: bot id to {product, time}
+	private final GearOrders _gearOrders = new GearOrders(); // the book of gear orders the hunters and the Merchant share (saved)
+	private volatile List<GearCrafting.Recipe> _gearRecipeList;
+
+	/**
+	 * Keeps the Merchant's two phantom shops in step with the town stock: SatDShots in Gludio sells the D shots and
+	 * SatCShots in Giran the C shots. A shop opens when its town holds shots, takes in what was added, and closes when
+	 * they are gone.
+	 */
+	synchronized void syncShopkeepers()
+	{
+		final ZoneCatalog catalog = _catalog;
+		if ((catalog == null) || (FakePlayerStoreFactory.supply() == null))
+		{
+			return;
+		}
+		FakePlayerStoreFactory.setShopkeeperItems(shopkeeperItems());
+		for (String[] shop : new String[][]
+		{
+			{
+				ShotCrafting.D_SHOP,
+				"Gludio",
+				"shots",
+				"150"
+			},
+			{
+				ShotCrafting.C_SHOP,
+				"Giran",
+				"shots",
+				"150"
+			}
+		})
+		{
+			final ZoneCatalog.Town town = catalog.town(shop[1]);
+			if (town == null)
+			{
+				continue;
+			}
+			final Set<Integer> items = new HashSet<>();
+			for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)
+			{
+				if (recipe.shopName().equals(shop[0]))
+				{
+					items.add(recipe.shotItemId());
+				}
+			}
+			final int offset = Integer.parseInt(shop[3]);
+			final Location where = new Location(town.arrival().x() + offset, town.arrival().y() + offset, town.arrival().z());
+			final List<FakePlayerStoreItem> stock = FakePlayerStoreFactory.generateShopkeeper(new Location(town.arrival().x(), town.arrival().y(), town.arrival().z()), items);
+			final Npc standing = _shopkeepers.get(shop[0]);
+			if ((standing != null) && (!standing.isSpawned() || standing.isDead()))
+			{
+				_shopkeepers.remove(shop[0]);
+			}
+			final Npc npc = _shopkeepers.get(shop[0]);
+			if (npc != null)
+			{
+				FakePlayerBehaviorManager.getInstance().restockShopkeeper(npc, stock);
+			}
+			else if (!stock.isEmpty())
+			{
+				final Npc placed = FakePlayerBehaviorManager.getInstance().placeShopkeeper(where, shop[0], stock);
+				if (placed != null)
+				{
+					_shopkeepers.put(shop[0], placed);
+				}
+			}
+		}
+	}
+
+	/** The Merchant's view of the world: the town stock, the shot demand and its shop. */
+	private final class MerchantWorkshop implements ColdLife.Workshop
+	{
+		private final MerchantConfig _config;
+		private final int _tierStep;
+
+		MerchantWorkshop(MerchantConfig config, int tierStep)
+		{
+			_config = config;
+			_tierStep = tierStep;
+		}
+
+		@Override
+		public int shotFor(ColdBot bot)
+		{
+			return shotOf(bot, _tierStep);
+		}
+
+		@Override
+		public long shotPrice(String town, int shotItemId)
+		{
+			return shotFloor(shotItemId);
+		}
+
+		@Override
+		public long buyBack(int shotItemId, long count)
+		{
+			final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shotItemId);
+			ColdBot merchant = null;
+			for (ColdBot present : _bots)
+			{
+				if (ShotCrafting.MERCHANT.equalsIgnoreCase(present.getName()))
+				{
+					merchant = present;
+					break;
+				}
+			}
+			if ((recipe == null) || (merchant == null) || (count <= 0L))
+			{
+				return -1L;
+			}
+			final long total = count * shotFloor(shotItemId); // what the shop sells at now
+			_townStock.add(recipe.saleTown(), merchant.getId(), shotItemId, count); // onto the shelf, owned by Sateya, whose sales pay her
+			if (!_handoff.chargeHot(merchant.getId(), total))
+			{
+				synchronized (merchant)
+				{
+					merchant.setAdena(Math.max(0L, merchant.getAdena() - total));
+				}
+			}
+			syncShopkeepers();
+			return total;
+		}
+
+		@Override
+		public boolean buyShots(String town, int shotItemId, long count, long unitPrice)
+		{
+			final List<TownStock.Listing> taken = _townStock.take(town, shotItemId, count);
+			if (taken == null)
+			{
+				return false;
+			}
+			final List<Long> shares = TownStock.shares(taken, count * unitPrice);
+			for (int i = 0; i < taken.size(); i++)
+			{
+				payOwner(taken.get(i).owner(), shares.get(i));
+			}
+			return true;
+		}
+
+		@Override
+		public ShotCrafting.Prices prices()
+		{
+			return _config.prices();
+		}
+
+		@Override
+		public Map<Integer, Double> wanted()
+		{
+			final long now = System.currentTimeMillis();
+			final Map<Integer, Double> wanted = new HashMap<>();
+			for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)
+			{
+				wanted.put(recipe.shotItemId(), _shotDemand.perHour(recipe.saleTown(), recipe.shotItemId(), _config.demandHours(), now).wanted());
+			}
+			return wanted;
+		}
+
+		@Override
+		public long onSale(String town, int shotItemId)
+		{
+			return _townStock.count(town, shotItemId);
+		}
+
+		@Override
+		public String recipeTown(int recipeItemId, String preferred)
+		{
+			if (_townStock.count(preferred, recipeItemId) > 0)
+			{
+				return preferred;
+			}
+			for (Map.Entry<String, Map<Integer, Long>> town : _townStock.totals().entrySet())
+			{
+				if (town.getValue().getOrDefault(recipeItemId, 0L) > 0)
+				{
+					return town.getKey();
+				}
+			}
+			return null;
+		}
+
+		@Override
+		public long recipePrice(int recipeItemId)
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(recipeItemId);
+			return (item == null) ? Long.MAX_VALUE : Math.max(1L, item.getReferencePrice());
+		}
+
+		@Override
+		public boolean buyRecipe(String town, int recipeItemId, long price)
+		{
+			final List<TownStock.Listing> taken = _townStock.take(town, recipeItemId, 1);
+			if (taken == null)
+			{
+				return false;
+			}
+			final List<Long> shares = TownStock.shares(taken, price);
+			for (int i = 0; i < taken.size(); i++)
+			{
+				payOwner(taken.get(i).owner(), shares.get(i));
+			}
+			return true;
+		}
+
+		@Override
+		public void list(String town, long owner, int shotItemId, long count)
+		{
+			_townStock.add(town, owner, shotItemId, count);
+			syncShopkeepers();
+		}
+
+		@Override
+		public long craftMs()
+		{
+			return _config.craftMs();
+		}
+
+		@Override
+		public double hoursOfStock()
+		{
+			return _config.hoursOfStock();
+		}
+
+		@Override
+		public long maxCrafts()
+		{
+			return _config.maxCrafts();
+		}
+
+		@Override
+		public GearCrafting.Params gearParams()
+		{
+			return (_gear == null) ? null : _config.gear();
+		}
+
+		@Override
+		public GearCrafting.Market gearMarket(double share)
+		{
+			return (gearParams() == null) ? null : snapshotMarket(share);
+		}
+
+		@Override
+		public GearCrafting.Market gearMarket(double share, long forBot)
+		{
+			return (gearParams() == null) ? null : snapshotMarket(share, forBot);
+		}
+
+		@Override
+		public List<GearCrafting.Recipe> gearRecipes()
+		{
+			return (gearParams() == null) ? List.of() : gearRecipeList();
+		}
+
+		@Override
+		public void gearWish(long botId, int botLevel, int productId, long budget, long now)
+		{
+			final ColdBot merchant = merchantBot();
+			final GearCrafting.Recipe recipe = ((merchant == null) || (gearParams() == null)) ? null : gearRecipeOf(productId);
+			// Only what she can craft now is asked for: a wish nobody can fill is no demand.
+			if ((recipe != null) && GearCrafting.craftable(recipe, merchant.getLevel(), merchant.getGearRecipes(), snapshotMarket(GearCrafting.STOCK_SHARE)))
+			{
+				_gearOrders.wish(botId, botLevel, productId, budget, now);
+				_blocked.remove(botId);
+			}
+			else
+			{
+				_gearOrders.clearWish(botId);
+				// Held up only by stock a player's request has set aside? Remembered, so the player can be asked.
+				if ((recipe != null) && GearCrafting.craftable(recipe, merchant.getLevel(), merchant.getGearRecipes(), snapshotMarket(GearCrafting.STOCK_SHARE, PlayerRequests.ALL_FREE)))
+				{
+					_blocked.put(botId, new long[]
+					{
+						productId,
+						now
+					});
+				}
+			}
+		}
+
+		@Override
+		public boolean gearPlayerBusy()
+		{
+			if (!_requests.all().isEmpty())
+			{
+				return true;
+			}
+			for (GearOrders.Order order : _gearOrders.orders(GearOrders.State.CRAFTING))
+			{
+				if (!isBotId(order.botId()))
+				{
+					return true;
+				}
+			}
+			for (GearOrders.Order order : _gearOrders.orders(GearOrders.State.READY))
+			{
+				if (!isBotId(order.botId()))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+		@Override
+		public ColdBot gearBot(long botId)
+		{
+			for (ColdBot bot : _bots)
+			{
+				if (bot.getId() == botId)
+				{
+					return bot;
+				}
+			}
+			return null;
+		}
+
+		@Override
+		public long gearFunds(long botId)
+		{
+			final long hot = _handoff.hotAdena(botId);
+			if (hot >= 0L)
+			{
+				return hot;
+			}
+			final ColdBot bot = gearBot(botId);
+			if (bot != null)
+			{
+				return bot.getAdena();
+			}
+			final Player player = World.getInstance().getPlayer((int) botId); // a real player asking for a piece
+			return ((player == null) || (_requests.of(botId) == null)) ? -1L : player.getAdena();
+		}
+
+		@Override
+		public void gearClear(long botId)
+		{
+			_gearOrders.clearWish(botId);
+		}
+
+		@Override
+		public GearOrders.Order gearOrder(long botId)
+		{
+			return _gearOrders.of(botId);
+		}
+
+		@Override
+		public List<GearOrders.Order> gearWishes()
+		{
+			return _gearOrders.wishes();
+		}
+
+		@Override
+		public GearOrders.Order gearCrafting()
+		{
+			return _gearOrders.crafting();
+		}
+
+		@Override
+		public List<String> gearAccept(GearOrders.Order wish, GearCrafting.Quote quote, long advance, long craftMs, long now)
+		{
+			final GearCrafting.Recipe recipe = quote.recipe();
+			// The hunter pays its advance first; if it cannot, nothing happens.
+			if ((advance > 0L) && !chargeBot(wish.botId(), advance))
+			{
+				return null;
+			}
+			final List<String> towns = new ArrayList<>();
+			final GearCrafting.Market market = snapshotMarket(quote.share());
+			final Map<Integer, Long> needs = new HashMap<>();
+			recipe.ingredients().forEach((item, count) -> needs.merge(item, (long) count, Long::sum));
+			if (quote.recipeCost() > 0L)
+			{
+				needs.merge(recipe.recipeItemId(), 1L, Long::sum);
+			}
+			final List<TownStock.Listing> receipts = new ArrayList<>();
+			for (Map.Entry<Integer, Long> need : needs.entrySet())
+			{
+				final GearCrafting.Cost cost = GearCrafting.cost(need.getKey(), need.getValue(), market);
+				boolean ok = cost != null;
+				long left = ok ? cost.fromStock() : 0L;
+				for (Map.Entry<String, Map<Integer, Long>> town : ok ? _townStock.totals().entrySet() : Map.<String, Map<Integer, Long>>of().entrySet())
+				{
+					final long here = Math.min(left, town.getValue().getOrDefault(need.getKey(), 0L));
+					if (here < 1L)
+					{
+						continue;
+					}
+					final List<TownStock.Listing> taken = _townStock.take(town.getKey(), need.getKey(), here);
+					if (taken != null)
+					{
+						receipts.addAll(taken);
+						left -= here;
+						if (!towns.contains(town.getKey()))
+						{
+							towns.add(town.getKey());
+						}
+					}
+				}
+				ok &= (left <= 0L) || (market.vendorPrice(need.getKey()) > 0L);
+				if (!ok)
+				{
+					_townStock.restore(receipts); // the stock moved since she planned: nothing is bought
+					if (advance > 0L)
+					{
+						payOwner(wish.botId(), advance);
+					}
+					return null;
+				}
+			}
+			// Everything is in hand: the owners of what came out of the stock are paid their share of the reference price.
+			for (TownStock.Listing taken : receipts)
+			{
+				payOwner(taken.owner(), taken.count() * GearCrafting.stockPrice(market.referencePrice(taken.itemId()), quote.share()));
+			}
+			if (towns.isEmpty())
+			{
+				towns.add(GearCrafting.C_TOWN); // everything came from the vendors: one stop at the shops in Giran
+			}
+			_gearOrders.accept(wish.botId(), quote.price(), advance, craftMs, towns.get(towns.size() - 1), now);
+			// What she laid out stays on record until the order is paid: if nobody pays, she is refunded and keeps the materials.
+			_requests.spend(wish.botId(), quote.outlay(), toLongs(recipe.ingredients()));
+			if (_requests.remove(wish.botId()) != null)
+			{
+				tell(wish.botId(), "I'm done with my last job. I have the materials and I'm starting on yours now: it takes about " + Math.max(1L, craftMs / 60_000L) + " minutes. I'll whisper you when it's ready.");
+			}
+			return towns;
+		}
+
+		@Override
+		public void gearReady(long botId, String town, long now)
+		{
+			final GearOrders.Order order = _gearOrders.ready(botId, town, now);
+			final ColdBot merchant = merchantBot();
+			if ((order != null) && (merchant != null))
+			{
+				final GearCrafting.Recipe recipe = gearRecipeOf(order.productId());
+				// The piece is parked in the town's stock under her name; extra pieces of a craft stay for later orders.
+				_townStock.add(town, merchant.getId(), order.productId(), (recipe == null) ? 1L : recipe.perCraft());
+				if (!isBotId(botId))
+				{
+					final ItemTemplate item = ItemData.getInstance().getTemplate(order.productId());
+					tell(botId, "Your " + ((item == null) ? "piece" : item.getName()) + " is ready in " + town + ". Come to me there within " + (PlayerRequests.HOLD_MS / 60_000L) + " minutes, whisper me 'trade', and bring " + order.due() + " adena.");
+				}
+			}
+		}
+
+		@Override
+		public List<LivingGear.Offer> gearOffers(long botId, String town, LivingGear.Items items)
+		{
+			final GearOrders.Order order = _gearOrders.of(botId);
+			if ((order == null) || (order.state() != GearOrders.State.READY) || !town.equals(order.town()) || (_townStock.count(town, order.productId()) < 1L))
+			{
+				return List.of();
+			}
+			final LivingGear.Piece piece = items.piece(order.productId());
+			return (piece == null) ? List.of() : List.of(new LivingGear.Offer(piece, Math.max(1L, order.due()), true));
+		}
+
+		@Override
+		public boolean gearTrade(long botId, String town, int productId, long paid)
+		{
+			return completeTrade(botId, town, productId, paid);
+		}
+
+		@Override
+		public long isleMinCrafts()
+		{
+			return _config.isleMinCrafts();
+		}
+	}
+
+	/** The one transfer of a trade with Sateya: the piece leaves the stock, she is paid what it owed, the order closes, and what the craft left over is sold. */
+	private boolean completeTrade(long botId, String town, int productId, long paid)
+	{
+		final GearOrders.Order order = _gearOrders.of(botId);
+		if ((order == null) || (order.state() != GearOrders.State.READY) || (order.productId() != productId) || !town.equals(order.town()))
+		{
+			return false;
+		}
+		final List<TownStock.Listing> taken = _townStock.take(town, productId, 1);
+		if (taken == null)
+		{
+			return false;
+		}
+		final List<Long> shares = TownStock.shares(taken, Math.max(0L, paid));
+		for (int i = 0; i < taken.size(); i++)
+		{
+			payOwner(taken.get(i).owner(), shares.get(i));
+		}
+		_gearOrders.remove(botId);
+		_requests.settle(botId);
+		// The pieces of the craft beyond the ones other orders hold are excess once this trade is done: Sateya sells them to a vendor at half their reference price.
+		final long spare = _townStock.count(town, productId) - _gearOrders.ready(productId);
+		final ColdBot merchant = merchantBot();
+		if ((spare > 0L) && (merchant != null) && (_townStock.take(town, productId, spare) != null))
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(productId);
+			payOwner(merchant.getId(), spare * ((item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L)));
+		}
+		return true;
+	}
+
+	/** @return the Merchant, Sateya, or null while she is not in the population */
+	private ColdBot merchantBot()
+	{
+		for (ColdBot present : _bots)
+		{
+			if (ShotCrafting.MERCHANT.equalsIgnoreCase(present.getName()))
+			{
+				return present;
+			}
+		}
+		return null;
+	}
+
+	/** @return what the towns hold and charge now, read once so a decision sees one consistent world */
+	private GearCrafting.Market snapshotMarket(double share)
+	{
+		return snapshotMarket(share, -1L);
+	}
+
+	/**
+	 * @param forPlayer a player whose request's set-aside stock counts as free for this look (its own order), {@link PlayerRequests#ALL_FREE} to count all as free, or -1 to take every request's stock out
+	 * @return what the towns hold and charge now
+	 */
+	private GearCrafting.Market snapshotMarket(double share, long forPlayer)
+	{
+		final Map<Integer, Long> held = new HashMap<>();
+		for (Map<Integer, Long> town : _townStock.totals().values())
+		{
+			town.forEach((item, count) -> held.merge(item, count, Long::sum));
+		}
+		_requests.reserved(forPlayer).forEach((item, count) -> held.computeIfPresent(item, (k, v) -> Math.max(0L, v - count))); // set aside for a player's request
+		final GearCatalog gear = _gear;
+		return new GearCrafting.Market()
+		{
+			@Override
+			public double stockShare()
+			{
+				return share;
+			}
+
+			@Override
+			public long inStock(int itemId)
+			{
+				return held.getOrDefault(itemId, 0L);
+			}
+
+			@Override
+			public long referencePrice(int itemId)
+			{
+				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+				return (item == null) ? 0L : Math.max(0L, item.getReferencePrice());
+			}
+
+			@Override
+			public long vendorPrice(int itemId)
+			{
+				return (gear == null) ? 0L : gear.vendorPrice(itemId);
+			}
+		};
+	}
+
+	/**
+	 * @return every piece of gear the Merchant could craft, from Recipes.xml: wearable by the bots, a D grade or better, with a
+	 *         recipe item, a reference price and ingredients that all have a reference price
+	 */
+	private List<GearCrafting.Recipe> gearRecipeList()
+	{
+		List<GearCrafting.Recipe> list = _gearRecipeList;
+		final GearCatalog gear = _gear;
+		if ((list != null) || (gear == null))
+		{
+			return (list == null) ? List.of() : list;
+		}
+		list = new ArrayList<>();
+		for (org.l2jmobius.gameserver.model.item.recipe.RecipeList recipe : org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().getAllRecipes())
+		{
+			final ItemTemplate product = ItemData.getInstance().getTemplate(recipe.getItemId());
+			final ItemTemplate scroll = ItemData.getInstance().getTemplate(recipe.getRecipeId());
+			if ((product == null) || (scroll == null) || (scroll.getReferencePrice() <= 0) || (product.getReferencePrice() <= 0) || !product.isTradeable() || (product.getCrystalType().ordinal() < 1) || !gear.wearable(product.getId()) || (gear.piece(product.getId()) == null) || gear.piece(product.getId()).shadow())
+			{
+				continue;
+			}
+			final Map<Integer, Integer> ingredients = new java.util.LinkedHashMap<>();
+			boolean priced = true;
+			for (org.l2jmobius.gameserver.data.holders.RecipeHolder part : recipe.getRecipes())
+			{
+				final ItemTemplate item = ItemData.getInstance().getTemplate(part.getItemId());
+				priced &= (item != null) && (item.getReferencePrice() > 0);
+				ingredients.merge(part.getItemId(), part.getQuantity(), Integer::sum);
+			}
+			if (priced && !ingredients.isEmpty())
+			{
+				list.add(new GearCrafting.Recipe(recipe.getRecipeId(), product.getId(), Math.max(1, recipe.getCount()), Map.copyOf(ingredients), product.getCrystalType().ordinal(), recipe.getLevel()));
+			}
+		}
+		list = List.copyOf(list);
+		if (!list.isEmpty())
+		{
+			_gearRecipeList = list;
+		}
+		return list;
+	}
+
+	private GearCrafting.Recipe gearRecipeOf(int productId)
+	{
+		for (GearCrafting.Recipe recipe : gearRecipeList())
+		{
+			if (recipe.productId() == productId)
+			{
+				return recipe;
+			}
+		}
+		return null;
+	}
+
+	/** @return the items no crowd vendor sells: the Merchant's shots, and the gear she parks for a hunter */
+	private Set<Integer> shopkeeperItems()
+	{
+		if (_merchant == null)
+		{
+			return Set.of();
+		}
+		final Set<Integer> items = new HashSet<>(SHOT_ITEMS);
+		if (_merchant.gear() != null)
+		{
+			for (GearCrafting.Recipe recipe : gearRecipeList())
+			{
+				items.add(recipe.productId());
+			}
+		}
+		return items;
+	}
+
+	/** @return the items the town clearing leaves alone: the Merchant's shots and parked gear, and every crafting reagent and recipe (they are never vendored, for now) */
+	private static Map<Integer, Long> toLongs(Map<Integer, Integer> counts)
+	{
+		final Map<Integer, Long> longs = new HashMap<>();
+		counts.forEach((item, count) -> longs.put(item, (long) count));
+		return longs;
+	}
+
+	private boolean isBotId(long id)
+	{
+		for (ColdBot bot : _bots)
+		{
+			if (bot.getId() == id)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Sateya whispers a real player (nothing when it is a bot or offline). */
+	private void tell(long playerId, String text)
+	{
+		for (ColdBot bot : _bots)
+		{
+			if (bot.getId() == playerId)
+			{
+				return; // a hunter, not a player
+			}
+		}
+		whisper(World.getInstance().getPlayer((int) playerId), ShotCrafting.MERCHANT, text);
+	}
+
+	private Set<Integer> keepItems()
+	{
+		final Set<Integer> items = new HashSet<>(shopkeeperItems());
+		if ((_merchant != null) && (_merchant.gear() != null))
+		{
+			for (GearCrafting.Recipe recipe : gearRecipeList())
+			{
+				items.add(recipe.recipeItemId());
+				items.addAll(recipe.ingredients().keySet());
+			}
+		}
+		return items;
+	}
+
+	/** Takes adena from a bot, whether it has a live character or is on its row. @return false when it does not have that much */
+	private boolean chargeBot(long id, long adena)
+	{
+		final long held = _handoff.hotAdena(id);
+		if (held >= 0L)
+		{
+			return (held >= adena) && _handoff.chargeHot(id, adena); // a live character is charged only what it holds
+		}
+		for (ColdBot bot : _bots)
+		{
+			if (bot.getId() == id)
+			{
+				synchronized (bot)
+				{
+					if (bot.getAdena() < adena)
+					{
+						return false;
+					}
+					bot.setAdena(bot.getAdena() - adena);
+					return true;
+				}
+			}
+		}
+		final Player player = World.getInstance().getPlayer((int) id); // a real player
+		if ((player != null) && (adena <= Integer.MAX_VALUE) && (player.getAdena() >= adena))
+		{
+			return player.reduceAdena(ItemProcessType.REWARD, (int) adena, null, true);
+		}
+		return false;
+	}
+
+	/**
+	 * Drops the orders that went stale: a wish nobody refreshed, a craft whose trip was lost, and a finished piece nobody came
+	 * for. A player has an hour from the moment its piece is ready.
+	 */
+	private void expireGearOrders()
+	{
+		final GearCrafting.Params params = (_merchant == null) ? null : _merchant.gear();
+		if (params == null)
+		{
+			return;
+		}
+		final long now = System.currentTimeMillis();
+		final ColdBot merchant = merchantBot();
+		// A player that has not come for its piece in an hour: she is refunded and keeps the materials.
+		for (GearOrders.Order late : _gearOrders.orders(GearOrders.State.READY))
+		{
+			if ((_requests.spent(late.botId()) != null) && ((now - late.at()) > PlayerRequests.HOLD_MS) && !isBotId(late.botId()) && (_gearOrders.remove(late.botId()) != null))
+			{
+				lapse(late, merchant);
+			}
+		}
+		for (GearOrders.Order gone : _gearOrders.expire(now, params.wishMs(), params.readyMs(), 24L * 3_600_000L))
+		{
+			if (gone.state() == GearOrders.State.WISH)
+			{
+				if (_requests.remove(gone.botId()) != null)
+				{
+					tell(gone.botId(), "Your request has waited too long, so I've let it go and released the materials I set aside.");
+				}
+				continue;
+			}
+			lapse(gone, merchant);
+		}
+	}
+
+	/**
+	 * An order ended without the hunter or player paying for it. The hunter gets its advance back. If a player's order lapsed,
+	 * Sateya is refunded what she laid out and keeps the materials for other crafts; otherwise a piece nobody came for goes to
+	 * a vendor at half its reference price, paid to her.
+	 */
+	private void lapse(GearOrders.Order gone, ColdBot merchant)
+	{
+		if (gone.advance() > 0L)
+		{
+			payOwner(gone.botId(), gone.advance());
+			if (merchant != null)
+			{
+				synchronized (merchant)
+				{
+					merchant.setAdena(Math.max(0L, merchant.getAdena() - gone.advance()));
+				}
+			}
+		}
+		final boolean piece = (gone.state() == GearOrders.State.READY) && (gone.town() != null) && (_townStock.take(gone.town(), gone.productId(), 1) != null);
+		final PlayerRequests.Spent spent = _requests.settle(gone.botId());
+		if ((spent != null) && (merchant != null))
+		{
+			payOwner(merchant.getId(), spent.outlay());
+			final String town = (gone.town() != null) ? gone.town() : GearCrafting.C_TOWN;
+			spent.mats().forEach((item, count) -> _townStock.add(town, merchant.getId(), item, count));
+			tell(gone.botId(), "You didn't come for your order in time, so I've cancelled it" + ((gone.advance() > 0L) ? " and returned your advance." : "."));
+		}
+		else if (piece && (merchant != null))
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(gone.productId());
+			payOwner(merchant.getId(), (item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L));
+		}
+	}
+
+	/** Runs out the players' requests and asks a player whether to go ahead when a hunter is held up by what its request set aside. */
+	private void checkRequests()
+	{
+		final long now = System.currentTimeMillis();
+		for (PlayerRequests.Request gone : _requests.expire(now))
+		{
+			_gearOrders.clearWish(gone.playerId());
+			tell(gone.playerId(), "Your request has lapsed, so I've released the materials I set aside.");
+		}
+		_blocked.values().removeIf(entry -> (now - entry[1]) > 30 * 60_000L);
+		final ColdBot merchant = merchantBot();
+		if ((merchant == null) || _blocked.isEmpty())
+		{
+			return;
+		}
+		for (PlayerRequests.Request request : _requests.askable(now))
+		{
+			final GearOrders.Order order = _gearOrders.of(request.playerId());
+			if ((order == null) || (order.state() != GearOrders.State.WISH))
+			{
+				continue;
+			}
+			// A hunter that could be served if this request's stock were free?
+			final GearCrafting.Market free = snapshotMarket(GearCrafting.STOCK_SHARE, request.playerId());
+			for (long[] entry : _blocked.values())
+			{
+				final GearCrafting.Recipe recipe = gearRecipeOf((int) entry[0]);
+				if ((recipe == null) || !GearCrafting.craftable(recipe, merchant.getLevel(), merchant.getGearRecipes(), free))
+				{
+					continue;
+				}
+				final boolean uses = request.mats().containsKey(recipe.recipeItemId()) || recipe.ingredients().keySet().stream().anyMatch(request.mats()::containsKey);
+				if (uses && _requests.ask(request.playerId(), now))
+				{
+					final ItemTemplate item = ItemData.getInstance().getTemplate(request.productId());
+					tell(request.playerId(), "Another buyer wants materials I set aside for your " + ((item == null) ? "order" : item.getName()) + ". Do you want to go ahead with the exchange now? Whisper me 'yes' to continue, or 'no' and I'll release them (I'll take silence as a no in " + (PlayerRequests.ANSWER_MS / 60_000L) + " minutes).");
+					return;
+				}
+			}
+		}
+	}
+
+	private static final String HELP = "I craft gear to order. Whisper me: craft <exact item name or item id> (it has to be the exact name, I can't guess; use the item id if the name has odd characters) (the materials are set aside for you), cancel, status, trade (when I tell you it is ready). One request an hour.";
+
+	/**
+	 * A real player's whisper to Sateya that is a command for her gear trade.
+	 * @return whether it was one (she answered it)
+	 */
+	private boolean handleRequestCommand(Player sender, ColdBot bot, String text)
+	{
+		final GearCrafting.Params params = (_merchant == null) ? null : _merchant.gear();
+		if (params == null)
+		{
+			return false;
+		}
+		final String line = text.trim();
+		final String lower = line.toLowerCase(java.util.Locale.ROOT);
+		final long id = sender.getObjectId();
+		final long now = System.currentTimeMillis();
+		final boolean command = _requests.asked(id) ? (lower.equals("yes") || lower.equals("no") || lower.equals("y") || lower.equals("n")) : (lower.startsWith("craft ") || lower.startsWith("order ") || lower.equals("craft") || lower.equals("cancel") || lower.equals("status") || lower.equals("trade") || lower.equals("pay"));
+		if (!command)
+		{
+			return false;
+		}
+		sender.sendPacket(new CreatureSay(sender, ChatType.WHISPER, "->" + bot.getName(), text));
+		String answer;
+		if (_requests.asked(id))
+		{
+			if (lower.startsWith("y"))
+			{
+				_requests.confirm(id, now);
+				final PlayerRequests.Request request = _requests.of(id);
+				if (request != null)
+				{
+					_gearOrders.wish(id, PLAYER_PRIORITY, request.productId(), sender.getAdena(), now); // first in line now
+				}
+				answer = "Good, I'll start on it as soon as I'm free.";
+			}
+			else
+			{
+				_requests.remove(id);
+				_gearOrders.clearWish(id);
+				answer = "Alright, I've released the materials.";
+			}
+		}
+		else if (lower.equals("cancel"))
+		{
+			final GearOrders.Order order = _gearOrders.of(id);
+			if ((order != null) && (order.state() != GearOrders.State.WISH))
+			{
+				answer = "I've already started yours, so I can't drop it now. Whisper 'status' to see where it is.";
+			}
+			else
+			{
+				_requests.remove(id);
+				_gearOrders.clearWish(id);
+				answer = (order == null) ? "You have no request with me." : "Done, I've released the materials.";
+			}
+		}
+		else if (lower.equals("status"))
+		{
+			final GearOrders.Order order = _gearOrders.of(id);
+			final long wait = _requests.cooldownLeft(id, now);
+			answer = (order == null) ? ("You have nothing with me." + ((wait > 0L) ? (" You can ask for something new in " + (wait / 60_000L + 1L) + " minutes.") : "")) : switch (order.state())
+			{
+				case WISH -> "Your request is in my queue.";
+				case CRAFTING -> "I'm making it now.";
+				case READY -> "It's ready in " + order.town() + ": whisper 'trade' when you are there with " + order.due() + " adena.";
+			};
+		}
+		else if (lower.equals("trade") || lower.equals("pay"))
+		{
+			answer = playerTrade(sender, bot);
+		}
+		else
+		{
+			answer = playerRequest(sender, line.length() > 6 ? line.substring(6).trim() : "", now);
+		}
+		whisper(sender, bot.getName(), answer);
+		return true;
+	}
+
+	/** Makes a player's request: sets aside the stock its piece needs and queues it. @return what she says */
+	private String playerRequest(Player sender, String what, long now)
+	{
+		final long id = sender.getObjectId();
+		final ColdBot merchant = merchantBot();
+		if ((merchant == null) || what.isEmpty())
+		{
+			return HELP;
+		}
+		if ((_requests.of(id) != null) || (_gearOrders.of(id) != null))
+		{
+			return "You already have an order with me. Whisper 'status'.";
+		}
+		final long wait = _requests.cooldownLeft(id, now);
+		if (wait > 0L)
+		{
+			return "I can only take one request from you an hour. Ask me again in " + (wait / 60_000L + 1L) + " minutes.";
+		}
+		GearCrafting.Recipe recipe = null;
+		for (GearCrafting.Recipe candidate : gearRecipeList())
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(candidate.productId());
+			if ((item != null) && (what.equals(String.valueOf(candidate.productId())) || item.getName().equalsIgnoreCase(what)))
+			{
+				recipe = candidate;
+				break;
+			}
+		}
+		if (recipe == null)
+		{
+			return "I can only work from the exact item name, spelled exactly as the game shows it, or its item id; I can't guess. If the name has unusual characters or several items share it, give me the item id instead. I don't know a piece called that.";
+		}
+		final GearCrafting.Market market = snapshotMarket(0.7, id);
+		final GearCrafting.Quote quote = GearCrafting.quote(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, sender.getAdena(), GearCrafting.SURCHARGE_MAX);
+		if (quote == null)
+		{
+			final boolean possible = GearCrafting.quote(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, Long.MAX_VALUE, GearCrafting.SURCHARGE_MAX) != null;
+			_requests.deny(id, now);
+			return (possible ? "That would cost more than you have on you." : "I can't make that right now.") + " You can ask me again in " + (PlayerRequests.DENIED_COOLDOWN_MS / 60_000L) + " minutes.";
+		}
+		final Map<Integer, Long> mats = new HashMap<>();
+		recipe.ingredients().forEach((item, count) -> {
+			final GearCrafting.Cost cost = GearCrafting.cost(item, count, market);
+			if ((cost != null) && (cost.fromStock() > 0L))
+			{
+				mats.put(item, cost.fromStock());
+			}
+		});
+		if (quote.recipeCost() > 0L)
+		{
+			final GearCrafting.Cost cost = GearCrafting.cost(recipe.recipeItemId(), 1L, market);
+			if ((cost != null) && (cost.fromStock() > 0L))
+			{
+				mats.put(recipe.recipeItemId(), cost.fromStock());
+			}
+		}
+		_requests.open(id, sender.getName(), sender.getLevel(), recipe.productId(), mats, now);
+		_gearOrders.wish(id, PLAYER_PRIORITY, recipe.productId(), sender.getAdena(), now); // a player's own request goes ahead of the hunters' queue
+		final boolean busy = (_gearOrders.crafting() != null) || (merchant.getActivity() != null && merchant.getActivity().startsWith("gear_"));
+		return "I can make that for about " + quote.price() + " adena. I've set the materials aside for you. "
+			+ (busy ? "I'm busy with another job right now; I'll message you when I'm done with it and start yours. " : "I'll start as soon as I'm next free and whisper you. ")
+			+ "When it's ready, come to me and whisper 'trade'. Keep the adena on you: I check that you can pay when I start and again when you trade. If you haven't paid within " + (PlayerRequests.HOLD_MS / 60_000L) + " minutes of it being ready, I cancel the order (any advance goes back to you) and keep the materials. Whisper 'cancel' to drop it before I start.";
+	}
+
+	/** The player is with Sateya in the sale town: it pays and takes its piece. @return what she says */
+	private String playerTrade(Player sender, ColdBot bot)
+	{
+		final long id = sender.getObjectId();
+		final GearOrders.Order order = _gearOrders.of(id);
+		if ((order == null) || (order.state() != GearOrders.State.READY) || (_requests.spent(id) == null))
+		{
+			return "Nothing of yours is ready.";
+		}
+		final ColdLife.Context life = _handoff.life();
+		final ZoneCatalog.Town town = (life == null) ? null : life.catalog().town(order.town());
+		if (town == null)
+		{
+			return "Come to " + order.town() + " first, then whisper 'trade'.";
+		}
+		// Within 3000 units of her while she is in the town (her live character if she has one), else of the town's arrival point.
+		ZoneCatalog.Point meet = town.arrival();
+		if (order.town().equals(bot.getTown()))
+		{
+			final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+			meet = (live != null) ? new ZoneCatalog.Point(live.getX(), live.getY(), live.getZ()) : new ZoneCatalog.Point(bot.getX(), bot.getY(), bot.getZ());
+		}
+		if (meet.distance(new ZoneCatalog.Point(sender.getX(), sender.getY(), sender.getZ())) > TRADE_RANGE)
+		{
+			return "Come to " + order.town() + " first (within " + (int) TRADE_RANGE + " of me), then whisper 'trade'.";
+		}
+		if (sender.getAdena() < order.due())
+		{
+			return "You need " + order.due() + " adena for it.";
+		}
+		if (!chargeBot(id, order.due()))
+		{
+			return "I couldn't take the adena. Try again.";
+		}
+		if (!completeTrade(id, order.town(), order.productId(), order.due()))
+		{
+			payOwner(id, order.due());
+			return "I couldn't find your piece. Try again in a moment.";
+		}
+		sender.addItem(ItemProcessType.REWARD, order.productId(), 1, null, true);
+		return "Pleasure doing business. Take care of it.";
+	}
+
+	// How close a player must be to Sateya (or the town's arrival point when she has left it) to trade with her.
+	private static final double TRADE_RANGE = 3000.0;
+	// A player's request goes first in her queue.
+	private static final int PLAYER_PRIORITY = 998;
+
+	/**
+	 * @return the unit price a shot sells at in a shop: its production cost plus 1 once the shop holds enough shots for
+	 *         the demand, and up to {@code maxMarkup} higher while it holds fewer; 0 for any other item
+	 */
+	private long shotFloor(int itemId)
+	{
+		final MerchantConfig merchant = _merchant;
+		final ShotCrafting.Recipe recipe = ShotCrafting.byShot(itemId);
+		if ((merchant == null) || (recipe == null))
+		{
+			return 0L;
+		}
+		final double wanted = _shotDemand.perHour(recipe.saleTown(), itemId, merchant.demandHours(), System.currentTimeMillis()).wanted();
+		return MerchantPlanner.price(ShotCrafting.floorPrice(recipe, merchant.prices()), _townStock.count(recipe.saleTown(), itemId), wanted * merchant.hoursOfStock(), merchant.maxMarkup());
+	}
+
 	public void setBlessedSpiritshots(double damage, double share)
 	{
 		_blessedDamage = damage;
@@ -256,8 +1333,48 @@ public class LivingPopulationManager
 	}
 
 	/** @return whether this bot fires blessed spiritshots: a fixed share of the mages by bot id (a stand-in until a bot's purchases decide it) */
+	/**
+	 * Adds what a bot fired in a span of hunting to its town's shot demand: the shots it had and the shots it needed, of
+	 * the kind its weapon grade and class fire. Nothing before the bot uses shots at all (the newbie reward).
+	 */
+	private void recordShotDemand(ColdBot bot, ZoneCombat combat, ColdEconomy.State before, ColdEconomy.State after, ColdEconomy.Params params, long huntedMs, long now)
+	{
+		if ((huntedMs <= 0) || !after.rewardClaimed())
+		{
+			return;
+		}
+		final long wanted = Math.round(Math.max(0.0, params.killsPerMinute() * params.soulshotsPerKill() * (huntedMs / 60_000.0)));
+		if (wanted <= 0)
+		{
+			return;
+		}
+		// The newbie reward lands before the span's shots are fired, so a bot that just claimed it fires from that stock.
+		final long available = before.soulshots() + (before.rewardClaimed() ? 0L : params.soulshotMilestoneGrant());
+		final int shot = shotOf(bot, combat.tierStep());
+		// Every hunter buys D shots in Gludio and C shots in Giran, so the demand the Merchant reads is funnelled to the town it sells in.
+		final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shot);
+		_shotDemand.record((recipe == null) ? bot.getTown() : recipe.saleTown(), shot, Math.min(wanted, available), wanted, now);
+	}
+
+	/** @return what each town's hunters fire per hour, for the Merchant's production decisions */
+	public ShotDemand shotDemand()
+	{
+		return _shotDemand;
+	}
+
+	/** @return the shot item a bot fires, by its class and the grade of its weapon */
+	private int shotOf(ColdBot bot, int tierStep)
+	{
+		return LivingSupplies.shotIdForGrade(bot.getClassId(), ColdLife.gradesOf(bot, _gear, tierStep)[0], usesBlessed(bot));
+	}
+
 	private boolean usesBlessed(ColdBot bot)
 	{
+		// The Merchant makes blessed spiritshots and soulshots only, so a mage fires blessed ones from D grade on.
+		if ((_merchant != null) && LivingSupplies.isMystic(bot.getClassId()) && (ColdLife.gradesOf(bot, _gear, _config.gearTierLevelStep())[0] >= 1))
+		{
+			return true;
+		}
 		return (_blessedShare > 0.0) && (Math.floorMod(bot.getId() * 2654435761L, 100L) < Math.round(_blessedShare * 100.0));
 	}
 
@@ -361,9 +1478,16 @@ public class LivingPopulationManager
 		}
 
 		_stockSaving = _townStockDao.load(_townStock);
+		loadShotDemand();
+		loadGearOrders();
+		loadRequests();
+		_raids = (_raidConfig == null) ? null : new RaidDirector(_random, _raidConfig);
+		_raidBossesLoaded = false;
+		loadRaidTimers();
+		loadRaidStats();
 		_handoff.setTownStock(_townStock);
 		_lastStockSweep = System.currentTimeMillis(); // downtime does not clear stock
-		FakePlayerStoreFactory.setSupply(new TownShops(_townStock, () -> (_catalog == null) ? List.of() : _catalog.towns(), this::payOwner));
+		FakePlayerStoreFactory.setSupply(new TownShops(_townStock, () -> (_catalog == null) ? List.of() : _catalog.towns(), this::payOwner, this::shotFloor));
 		_dao.ensureColumns(); // add columns a newer module version needs to an older table (no manual migration)
 		final long now = System.currentTimeMillis();
 		final List<ColdBot> loaded = _dao.loadAll();
@@ -404,6 +1528,10 @@ public class LivingPopulationManager
 
 		// The first bots were numbered (Human000 ...): give them real names, characters included.
 		renamePlaceholders(loaded);
+		if (_raids != null)
+		{
+			_raids.recover(_bots); // a raid does not survive a restart: its party goes back to hunting
+		}
 
 		// Removals asked for while the server was down, before any new bot is born.
 		_populationTarget = Math.max(0, config.populationSize());
@@ -469,6 +1597,11 @@ public class LivingPopulationManager
 		{
 			_townStockDao.save(_townStock);
 		}
+		saveShotDemand();
+		saveGearOrders();
+		saveRequests();
+		saveRaidTimers();
+		saveRaidStats();
 		// Clear in-memory state so a later start() reloads cleanly instead of double-loading the population.
 		_bots.clear();
 		_removals.clear();
@@ -486,11 +1619,15 @@ public class LivingPopulationManager
 		// New bots take the starting classes the population has least of and a random name no character uses.
 		final int wanted = Math.max(0, _populationTarget);
 		final int missing = wanted - _bots.size();
-		if (missing <= 0)
+		final boolean needMerchant = (_merchant != null) && (wanted > 0) && _bots.stream().noneMatch(present -> ShotCrafting.MERCHANT.equalsIgnoreCase(present.getName()));
+		final boolean needOwner = (wanted > 0) && _bots.stream().noneMatch(present -> ColdSeedPlan.OWNER.equalsIgnoreCase(present.getName()));
+		final boolean needFriend = (wanted > 0) && _bots.stream().noneMatch(present -> ColdSeedPlan.FRIEND.equalsIgnoreCase(present.getName()));
+		final boolean needZion = (wanted > 0) && _bots.stream().noneMatch(present -> ColdSeedPlan.ZION.equalsIgnoreCase(present.getName()));
+		if ((missing <= 0) && !needMerchant && !needOwner && !needFriend && !needZion)
 		{
 			return;
 		}
-		final int needed = LivingPopulationConfig.birthWave(_config.birthBatch(), _config.birthIntervalMs(), wanted, missing);
+		final int needed = (missing <= 0) ? 0 : LivingPopulationConfig.birthWave(_config.birthBatch(), _config.birthIntervalMs(), wanted, missing);
 		_nextBirthAt = now + _config.birthIntervalMs();
 		final Set<String> existing = new HashSet<>();
 		final Map<Integer, Integer> classes = new HashMap<>();
@@ -499,7 +1636,36 @@ public class LivingPopulationManager
 			existing.add(present.getName().toLowerCase());
 			classes.merge(startingClassOf(present.getClassId()), 1, Integer::sum);
 		}
-		final List<ColdSeedPlan.SeedSpec> specs = ColdSeedPlan.plan(needed, classes, _random, name -> nameTaken(name, existing));
+		final List<ColdSeedPlan.SeedSpec> specs = new ArrayList<>(ColdSeedPlan.plan(needed, classes, _random, name -> nameTaken(name, existing)));
+		// Named bots in the first wave: Sateya the Merchant (a dwarf), aiSateriok (a human Fighter who becomes a Duelist), aiSonOfZion (a man, a Mystic who becomes a Bishop or an Orc Fighter who becomes a Titan) and aiTeras (a dwarf, man or woman by a coin toss, who becomes a spoiler).
+		final List<ColdSeedPlan.SeedSpec> named = new ArrayList<>();
+		if (needMerchant)
+		{
+			named.add(new ColdSeedPlan.SeedSpec("Dwarf", 53, ShotCrafting.MERCHANT));
+		}
+		if (needOwner)
+		{
+			named.add(new ColdSeedPlan.SeedSpec("Human", 0, ColdSeedPlan.OWNER));
+		}
+		if (needZion)
+		{
+			named.add(ColdSeedPlan.zion(_random));
+		}
+		if (needFriend)
+		{
+			named.add(ColdSeedPlan.teras());
+		}
+		for (ColdSeedPlan.SeedSpec spec : named)
+		{
+			if (nameTaken(spec.name(), existing))
+			{
+				LOGGER.warning("LivingPopulation: a character is already named " + spec.name() + ", so that bot cannot be born. Rename the character to let it be.");
+			}
+			else
+			{
+				specs.add(spec);
+			}
+		}
 
 		int created = 0;
 		for (ColdSeedPlan.SeedSpec spec : specs)
@@ -710,15 +1876,42 @@ public class LivingPopulationManager
 			{
 				return LivingPopulationManager.this.prices(level, gearTier, classId);
 			}
+
+			@Override
+			public long vendorPrice(int itemId)
+			{
+				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+				return (item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L);
+			}
+
+			@Override
+			public long listPrice(int itemId)
+			{
+				return price(itemId);
+			}
 		};
 		final Map<String, Integer> occupancy = (travel || (_respawnLimit && combat.enabled())) ? zoneOccupancy() : null;
-		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null) : null;
+		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : new MerchantWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep())) : null;
 		_handoff.setLife(life); // hot bots make the same decisions, acted out by their live characters
+		if ((_raids != null) && (life != null) && (_gear != null) && combat.enabled())
+		{
+			ensureRaidBosses();
+			_raids.tick(now, _bots, life, new RaidHost(combat));
+			for (String alert : _raids.stats().takeAlerts())
+			{
+				LOGGER.warning("LivingPopulation: raid outlier: " + alert);
+			}
+		}
 
 		// Resolve up to resolveBatch due bots, starting from a rotating cursor so a population larger than the batch is
 		// advanced fairly round-robin. (Starting from index 0 every tick would let the first resolveBatch bots, which
 		// become due again by the next tick, monopolize the budget and starve every bot beyond them forever.)
 		final int size = _bots.size();
+		int topLevel = 0;
+		for (ColdBot present : _bots)
+		{
+			topLevel = Math.max(topLevel, present.getLevel());
+		}
 		final int batch = Math.max(1, _config.resolveBatch());
 		int resolved = 0;
 		int examined = 0;
@@ -736,6 +1929,13 @@ public class LivingPopulationManager
 			final long elapsed = Math.max(0L, now - bot.getLastResolvedAt());
 			// With travel on, experience, adena and soulshot use accrue only while hunting (not while traveling or in town).
 			final long huntedMs = (!travel || ColdLife.isHunting(bot.getActivity())) ? elapsed : 0L;
+			// What it can afford to spend on potions an hour: a share of what it last earned, over the price of one.
+			if (travel && (huntedMs > 0))
+			{
+				final long unit = ColdLife.pricesFor(bot, life).potion();
+				bot.setPotionPrice(unit);
+				bot.setPotionCap(ColdLife.potionCapFor(bot, unit));
+			}
 			// This bot's own kill rate: its stats against the average monster of the zone it hunts (the flat rate when the model is off).
 			final java.util.function.IntToDoubleFunction perKillAt = level ->
 			{
@@ -748,6 +1948,7 @@ public class LivingPopulationManager
 				final double zoneExp = _zoneExp ? gapData.expPerKill(bot.getZone()) : -1.0;
 				return (zoneExp > 0.0) ? (zoneExp * rate) : (level * expPerKillUnitPerRate);
 			};
+			final int topLevelNow = topLevel;
 			final IntToLongFunction expPerMinuteForLevel = level ->
 			{
 				final double perKill = perKillAt.applyAsDouble(level);
@@ -759,11 +1960,12 @@ public class LivingPopulationManager
 				final ZoneCombat.PartyOutcome party = partyChoice(combat, bot, level, perKill, soloRate, now, expToNextLevel);
 				final double kills = (party == null) ? soloRate : capToZone(combat, bot, party.killsPerMinute(), occupancy);
 				final double base = Math.max(0.0, perKill * kills * ((party == null) ? 1.0 : party.expShare()));
-				return (long) Math.max(0.0, base * PopulationDirector.pressure(level, targetLevel, directorParams));
+				return (long) Math.max(0.0, base * PopulationDirector.pressure(level, targetLevel, directorParams) * ColdSeedPlan.expBonus(bot.getName(), level, topLevelNow));
 			};
 			final ColdProgression.Progress progress = ColdProgression.resolve(bot.getLevel(), bot.getExpIntoLevel(), huntedMs, maxLevel, expToNextLevel, expPerMinuteForLevel);
 			// The rate at the level it ends the span on drives the span's kills, adena, soulshots and drops (a span is short).
 			final double botKillsPerMinute = ratePerMinute(combat, bot, progress.level(), flatKillsPerMinute, huntedMs, economyParams, occupancy);
+			bot.setKillRate(combat.enabled() ? botKillsPerMinute : 0.0); // the shot stock target follows it
 			// Kills at the modeled kill rate (a monitor counter), and the experience this span added (it earns SP).
 			final double huntKills = botKillsPerMinute * (huntedMs / 60_000.0);
 			final ZoneCombat.PartyOutcome partyNow = partyChoice(combat, bot, progress.level(), perKillAt.applyAsDouble(progress.level()), botKillsPerMinute, now, expToNextLevel);
@@ -800,9 +2002,12 @@ public class LivingPopulationManager
 				// A kill pays from the zone monsters' real drop lists when the catalog has them: adena now, loot sold in town.
 				final DropYield.Yield yield = _travelConfig.dropIncome() ? zoneYield(bot.getZone(), progress.level(), spoils) : null;
 				// A mystic fires spiritshots, at its own rate per kill. A bot's own kill rate (zone combat) replaces the flat one.
-				final ColdEconomy.Params shotParams = economyParams.withSoulshotsPerKill(shotsPerKillOf(combat, bot, progress.level(), economyParams));
+				final double shotsEach = shotsPerKillOf(combat, bot, progress.level(), economyParams);
+				bot.setShotsPerKill(shotsEach); // the shot stock target follows it
+				final ColdEconomy.Params shotParams = economyParams.withSoulshotsPerKill(shotsEach);
 				final ColdEconomy.Params botEconomy = combat.enabled() ? shotParams.withKillsPerMinute(botKillsPerMinute) : shotParams;
 				final ColdEconomy.State after = ColdEconomy.accrue(before, progress.level(), huntedMs, botEconomy, (yield == null) ? -1.0 : (yield.adena() * lootScale), events);
+				recordShotDemand(bot, combat, before, after, botEconomy, huntedMs, now);
 				huntAdena = Math.max(0L, after.adena() - before.adena());
 				if ((yield != null) && (huntedMs > 0))
 				{
@@ -830,6 +2035,11 @@ public class LivingPopulationManager
 						bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + found));
 						huntAdena += found;
 					}
+				}
+				if ((huntedMs > 0) && (yield != null))
+				{
+					// What this stretch earned an hour, kills and loot, whether the loot went to the bot or the town's stock.
+					bot.setIncomeRate(botKillsPerMinute * 60.0 * lootScale * (yield.adena() + yield.loot()));
 				}
 				bot.setAdena(after.adena());
 				bot.setSoulshots(after.soulshots());
@@ -920,13 +2130,13 @@ public class LivingPopulationManager
 	 */
 	private double ratePerMinute(ZoneCombat combat, ColdBot bot, int level, double flat, long huntedMs, ColdEconomy.Params economyParams, Map<String, Integer> occupancy)
 	{
-		final double full = killsPerMinuteOf(combat, bot, level, flat, 1.0);
+		final double full = killsPerMinuteOf(combat, bot, level, flat, 1.0, huntedMs);
 		if (!combat.knows(bot.getZone()))
 		{
 			return full;
 		}
 		final double shots = shotFractionOf(bot, level, full, huntedMs, economyParams);
-		double rate = (shots >= 1.0) ? full : killsPerMinuteOf(combat, bot, level, flat, shots);
+		double rate = (shots >= 1.0) ? full : killsPerMinuteOf(combat, bot, level, flat, shots, huntedMs);
 		if (_respawnLimit && (occupancy != null))
 		{
 			// The zone only supplies so many monsters a minute, and its bots share them.
@@ -954,7 +2164,48 @@ public class LivingPopulationManager
 		return LivingSupplies.isMystic(bot.getClassId()) ? _travelConfig.spiritshotsPerKill() : economyParams.soulshotsPerKill();
 	}
 
-	private double killsPerMinuteOf(ZoneCombat combat, ColdBot bot, int level, double flat, double shotFraction)
+	/** How much of the span the bot's potions cover: its stock over what it drinks (the weighed rate), so a bot that runs dry partway through gets the potion help for part of the span only. */
+	private double potionFractionOf(ZoneCombat combat, ColdBot bot, int level, long huntedMs)
+	{
+		final double needed = potionUseOf(combat, bot, level);
+		return (needed <= 0.0) ? 1.0 : LivingSupplies.coverage(bot.getPotions(), needed, huntedMs / 3_600_000.0);
+	}
+
+	/**
+	 * Potions an hour the bot drinks in its zone, weighed against resting: what its fights cost it, cut to what it can afford, and then the amount whose extra kills
+	 * pay for the potions. None in a party (its healer keeps it up). Kept on the bot for its stock and for the span's drinking.
+	 */
+	private double potionUseOf(ZoneCombat combat, ColdBot bot, int level)
+	{
+		if (bot.getPartyDeathsPerHour() >= 0.0)
+		{
+			bot.setPotionRate(0.0);
+			bot.setPotionUse(0.0);
+			return 0.0;
+		}
+		final double ceiling = potionCeilingOf(bot);
+		if (ceiling <= 0.0)
+		{
+			return 0.0;
+		}
+		double skills = 1.0;
+		if (_travelConfig.skillTraining() && (bot.getSkills() != null))
+		{
+			skills = ZoneCombat.skillFraction(skillTree(bot.getClassId()), SkillPlanner.decode(bot.getSkills()), level);
+		}
+		final double chosen = ColdLife.weighedPotions(combat, bot, bot.getZone(), level, ColdLife.statsOf(bot, _gear, combat), skills, usesBlessed(bot), ceiling);
+		bot.setPotionUse(chosen);
+		bot.setPotionRate(chosen); // the stock it carries follows it
+		return chosen;
+	}
+
+	/** @return the most potions an hour this bot drinks: what it can afford from what it earns, or the flat habit before it has earned */
+	private double potionCeilingOf(ColdBot bot)
+	{
+		return ColdLife.potionCeiling(bot, _travelConfig.potionsPerHour() * LivingSupplies.potionUseFactor(bot.getClassId()));
+	}
+
+	private double killsPerMinuteOf(ZoneCombat combat, ColdBot bot, int level, double flat, double shotFraction, long huntedMs)
 	{
 		if (!combat.knows(bot.getZone()))
 		{
@@ -966,7 +2217,7 @@ public class LivingPopulationManager
 		{
 			skills = ZoneCombat.skillFraction(skillTree(bot.getClassId()), SkillPlanner.decode(bot.getSkills()), level);
 		}
-		return combat.killsPerMinute(bot.getZone(), bot.getClassId(), level, stats, skills, shotFraction, usesBlessed(bot), (bot.getPotions() > 0) ? (_travelConfig.potionsPerHour() * LivingSupplies.potionUseFactor(bot.getClassId())) : 0.0);
+		return combat.killsPerMinute(bot.getZone(), bot.getClassId(), level, stats, skills, shotFraction, usesBlessed(bot), potionUseOf(combat, bot, level) * potionFractionOf(combat, bot, level, huntedMs));
 	}
 
 	/**
@@ -1526,7 +2777,21 @@ public class LivingPopulationManager
 			}
 			Files.write(path, json.getBytes(StandardCharsets.UTF_8));
 			sweepTownStock();
+			checkRequests();
+			expireGearOrders();
+			syncShopkeepers();
 			saveTownStock();
+			saveShotDemand();
+			saveGearOrders();
+			saveRequests();
+			if ((_raids != null) && _raids.dirty())
+			{
+				saveRaidTimers();
+			}
+			if ((_raids != null) && _raids.stats().dirty())
+			{
+				saveRaidStats();
+			}
 		}
 		catch (Exception e)
 		{
@@ -1552,6 +2817,11 @@ public class LivingPopulationManager
 				return;
 			}
 		}
+		final Player player = World.getInstance().getPlayer((int) id); // a real player (a refund, say)
+		if (player != null)
+		{
+			player.addAdena(ItemProcessType.REWARD, (int) Math.min(Integer.MAX_VALUE, Math.max(0L, adena)), null, true);
+		}
 	}
 
 	/** Clears out a share of the unsold town stock for the time since the last sweep and pays the owners the vendor price for it. */
@@ -1565,10 +2835,424 @@ public class LivingPopulationManager
 			return;
 		}
 		final double hours = (now - last) / 3_600_000.0;
-		for (TownStock.Listing gone : _townStock.decay(1.0 - Math.pow(0.5, hours / _stockHalfLifeHours), _random))
+		for (TownStock.Listing gone : _townStock.decay(1.0 - Math.pow(0.5, hours / _stockHalfLifeHours), _random, keepItems()))
 		{
 			final ItemTemplate item = ItemData.getInstance().getTemplate(gone.itemId());
 			payOwner(gone.owner(), gone.count() * ((item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L)));
+		}
+	}
+
+	/** @return the file that keeps the shot demand across restarts, next to the snapshot */
+	private Path shotDemandFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-shotdemand.txt");
+	}
+
+	private Path raidTimersFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-raids.txt");
+	}
+
+	private Path raidStatsFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-raidstats.txt");
+	}
+
+	private void loadRaidStats()
+	{
+		try
+		{
+			if ((_raids != null) && Files.exists(raidStatsFile()))
+			{
+				_raids.stats().decode(Files.readString(raidStatsFile(), StandardCharsets.UTF_8));
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the raid stats: " + e.getMessage(), e);
+		}
+	}
+
+	/** Saves how each boss has gone, and writes it as JSON next to the snapshot for the monitor (most out-of-line bosses first). */
+	private void saveRaidStats()
+	{
+		try
+		{
+			if (_raids != null)
+			{
+				Files.write(raidStatsFile(), _raids.stats().encode().getBytes(StandardCharsets.UTF_8));
+				Files.write(raidStatsFile().resolveSibling("LivingPopulation-raidstats.json"), _raids.stats().toJson().getBytes(StandardCharsets.UTF_8));
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the raid stats: " + e.getMessage(), e);
+		}
+	}
+
+	private void loadRaidTimers()
+	{
+		try
+		{
+			if ((_raids != null) && Files.exists(raidTimersFile()))
+			{
+				_raids.decode(Files.readString(raidTimersFile(), StandardCharsets.UTF_8));
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the raid boss timers: " + e.getMessage(), e);
+		}
+	}
+
+	private void saveRaidTimers()
+	{
+		try
+		{
+			if (_raids != null)
+			{
+				Files.write(raidTimersFile(), _raids.encode(System.currentTimeMillis()).getBytes(StandardCharsets.UTF_8));
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the raid boss timers: " + e.getMessage(), e);
+		}
+	}
+
+	/** Reads the raid bosses of the configured levels from the game data, once: their stats, drops and spawn. */
+	private void ensureRaidBosses()
+	{
+		if (_raidBossesLoaded)
+		{
+			return;
+		}
+		final RaidDirector.Config config = _raidConfig;
+		final Map<Integer, org.l2jmobius.gameserver.model.spawns.Spawn> spawns = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getSpawns();
+		if ((spawns == null) || spawns.isEmpty())
+		{
+			return; // the world has not loaded its bosses yet; look again next tick
+		}
+		_raidBossesLoaded = true;
+		final List<RaidDirector.BossInfo> bosses = new ArrayList<>();
+		for (NpcTemplate template : NpcData.getInstance().getTemplates(t -> t.isType("RaidBoss") && (t.getLevel() >= config.minLevel()) && (t.getLevel() <= config.maxLevel()) && !config.excluded().contains(t.getId())))
+		{
+			final org.l2jmobius.gameserver.model.spawns.Spawn spawn = spawns.get(template.getId());
+			if (spawn == null)
+			{
+				continue;
+			}
+			final List<RaidLoot.Group> groups = new ArrayList<>();
+			if (template.getDropGroups() != null)
+			{
+				for (DropGroupHolder group : template.getDropGroups())
+				{
+					final List<RaidLoot.Entry> entries = new ArrayList<>();
+					for (DropHolder drop : group.getDropList())
+					{
+						entries.add(new RaidLoot.Entry(drop.getItemId(), drop.getChance(), drop.getMin(), drop.getMax()));
+					}
+					groups.add(new RaidLoot.Group(group.getChance(), entries));
+				}
+			}
+			if (template.getDropList() != null)
+			{
+				for (DropHolder drop : template.getDropList())
+				{
+					groups.add(new RaidLoot.Group(drop.getChance(), List.of(new RaidLoot.Entry(drop.getItemId(), 100.0, drop.getMin(), drop.getMax()))));
+				}
+			}
+			final long minMs = spawn.getRespawnMinDelay();
+			final long maxMs = spawn.getRespawnMaxDelay();
+			bosses.add(new RaidDirector.BossInfo(template.getId(), template.getName(), template.getLevel(), template.getBaseHpMax(), template.getBasePDef(), template.getBaseMDef(), template.getBasePAtk(), template.getBaseMAtk(), template.getBasePAtkSpd(), new ZoneCatalog.Point(spawn.getX(), spawn.getY(), spawn.getZ()), (minMs + maxMs) / 2, Math.max(0L, (maxMs - minMs) / 2), groups, template.getExp(), template.getSP(), raidStrikes(template, config.planner().skillSeconds())));
+		}
+		_raids.setBosses(bosses);
+		LOGGER.info("LivingPopulation: " + bosses.size() + " raid bosses of level " + config.minLevel() + " to " + config.maxLevel() + " are open to cold raid parties.");
+	}
+
+	/**
+	 * What hits the party besides the boss's plain attacks: its minions' hits and its damage skills, in attack power (see {@link RaidPlanner.Strike}).
+	 * A minion group counts every minion at its own P.Atk and attack speed; a skill is used once every {@code skillSeconds} (or its reuse, if longer);
+	 * a physical skill adds its power to the boss's P.Atk and a magic one is turned to the same scale with the magic damage formula (91 x sqrt(M.Atk) x power against 70 x P.Atk).
+	 * The minions are taken to be held by the tank and killed first (their HP is part of the work); their own skills are not modeled.
+	 */
+	private static List<RaidPlanner.Strike> raidStrikes(NpcTemplate template, double skillSeconds)
+	{
+		final List<RaidPlanner.Strike> strikes = new ArrayList<>();
+		for (org.l2jmobius.gameserver.model.actor.holders.npc.MinionHolder minion : template.getParameters().getMinionList("Privates"))
+		{
+			final NpcTemplate minionTemplate = NpcData.getInstance().getTemplate(minion.getId());
+			if ((minionTemplate != null) && (minion.getCount() > 0))
+			{
+				strikes.add(new RaidPlanner.Strike(minionTemplate.getBasePAtk(), minion.getCount() * Math.max(0.1, minionTemplate.getBasePAtkSpd() / 500.0), false, minion.getCount() * minionTemplate.getBaseHpMax()));
+			}
+		}
+		for (org.l2jmobius.gameserver.model.skill.Skill skill : template.getSkills().values())
+		{
+			if (skill.isPassive() || !skill.isDamage() || (skill.getPower() <= 0.0))
+			{
+				continue;
+			}
+			final double interval = Math.max(Math.max(1.0, skillSeconds), (skill.getReuseDelay() + skill.getHitTime()) / 1000.0);
+			final double power = skill.isMagic() ? ((91.0 / 70.0) * Math.sqrt(Math.max(1.0, template.getBaseMAtk())) * skill.getPower()) : (template.getBasePAtk() + skill.getPower());
+			strikes.add(new RaidPlanner.Strike(power, 1.0 / interval, skill.isAOE()));
+		}
+		return strikes;
+	}
+
+	/** How close a player may be to a raid boss before cold parties leave it alone (game units). */
+	private static final double RAID_PLAYER_RANGE = 3000.0;
+
+	/** What the raid director needs from the manager. */
+	private final class RaidHost implements RaidDirector.Host
+	{
+		private final ZoneCombat _model;
+
+		RaidHost(ZoneCombat model)
+		{
+			_model = model;
+		}
+
+		@Override
+		public RaidPlanner.Member member(ColdBot bot, RaidDirector.BossInfo boss, ColdLife.Context life)
+		{
+			if (!ColdLife.isHunting(bot.getActivity()) || (bot.getEscapes() < 1L) || ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()))
+			{
+				return null; // a raid is left from hunting, with a Scroll of Escape to come home with
+			}
+			final PlayerTemplate template = PlayerTemplateData.getInstance().getTemplate(bot.getClassId());
+			if (template == null)
+			{
+				return null;
+			}
+			final int level = bot.getLevel();
+			final ZoneCombat.Stats stats = ColdLife.statsOf(bot, life.gear(), _model);
+			final ZoneCombat.ZoneStats zone = new ZoneCombat.ZoneStats(boss.name(), boss.level(), boss.level(), boss.level(), boss.hp(), boss.pDef(), boss.mDef(), boss.pAtk(), boss.mAtk(), 0.0, 1, 0.0, 0.0, 0.0, boss.atkSpeed(), 0.0, 0.0);
+			final double skills = ZoneCombat.skillFraction(skillTree(bot.getClassId()), SkillPlanner.decode(bot.getSkills()), level);
+			final int seat = ZoneCombat.seatOf(bot.getClassId());
+			final boolean fights = (seat == 0) || (seat == 1);
+			// Shots and potions last as long as the stock does at the rate the fight uses them (as in hunting: part of the fight is shot, part is not).
+			final double shotRate = _model.raidShotRate(bot.getClassId(), level);
+			final double shotSeconds = (!bot.isRewardClaimed() || (shotRate <= 0.0)) ? Double.POSITIVE_INFINITY : (Math.max(0L, bot.getSoulshots()) / shotRate);
+			final double potionRate = (seat == 0) ? ((_travelConfig.potionsPerHour() * LivingSupplies.potionUseFactor(bot.getClassId())) / 3600.0) : 0.0; // the team's healer keeps the others up: only the tank drinks
+			final double potionHps = potionRate * ZoneCombat.raidPotionHeal(level);
+			final double potionSeconds = (potionRate <= 0.0) ? 0.0 : (Math.max(0L, bot.getPotions()) / potionRate);
+			final double plain = fights ? _model.raidDps(zone, bot.getClassId(), level, stats, skills, 0.0, usesBlessed(bot)) : 0.0;
+			final double shot = (fights && (shotSeconds > 0.0)) ? _model.raidDps(zone, bot.getClassId(), level, stats, skills, 1.0, usesBlessed(bot)) : plain;
+			final RaidPlanner.Seat role = (seat == 0) ? RaidPlanner.Seat.TANK : (seat == 3) ? RaidPlanner.Seat.HEALER : (seat == 2) ? RaidPlanner.Seat.BUFFER : RaidPlanner.Seat.DAMAGE;
+			return new RaidPlanner.Member(bot.getId(), role, shot, template.getBaseHpMax(level), stats.pDef() * _model.raidDefence(bot.getClassId(), level), (seat == 3) ? _model.raidHealPerSecond(bot.getClassId(), level, stats.attack()) : 0.0, (seat == 2) ? _model.raidBuff(bot.getClassId(), level) : 1.0, plain, shotSeconds, potionHps, potionSeconds);
+		}
+
+		@Override
+		public boolean open(RaidDirector.BossInfo boss)
+		{
+			final org.l2jmobius.gameserver.model.actor.instance.RaidBoss npc = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getBosses().get(boss.id());
+			if ((npc == null) || npc.isDead() || (npc.getRaidStatus() != org.l2jmobius.gameserver.model.actor.enums.npc.RaidBossStatus.ALIVE) || npc.isInCombat())
+			{
+				return false;
+			}
+			for (Player player : World.getInstance().getPlayers())
+			{
+				if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot() && (player.calculateDistance2D(npc) < RAID_PLAYER_RANGE))
+				{
+					return false; // a player is there
+				}
+			}
+			return true;
+		}
+
+		@Override
+		public void kill(RaidDirector.BossInfo boss)
+		{
+			final org.l2jmobius.gameserver.model.actor.instance.RaidBoss npc = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getBosses().get(boss.id());
+			if ((npc != null) && !npc.isDead())
+			{
+				// A command kill with no attacker: no drops fall in the world (the party's loot is in the town stock) and the boss manager starts its respawn.
+				// NEEDS A LIVE TEST: that doDie(null) gives no rewards and starts the respawn timer has been read from the code but never run (see MODULE.md, "Needs a live test").
+				ThreadPool.execute(() -> npc.doDie(null));
+			}
+		}
+
+		@Override
+		public long value(int itemId)
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+			return (item == null) ? 0L : Math.max(0L, item.getReferencePrice());
+		}
+
+		@Override
+		public void stock(String town, long botId, int itemId, long count)
+		{
+			_townStock.add(town, botId, itemId, count);
+		}
+
+		@Override
+		public void supplies(ColdBot bot, double fightSeconds, List<DecisionLog.Event> events)
+		{
+			// Shots as in hunting (none before the newbie reward), recorded as demand of the shop the bot buys them in; potions at the bot's hunting rate.
+			long fired = 0L;
+			if (bot.isRewardClaimed())
+			{
+				final long wanted = Math.round(_model.raidShots(bot.getClassId(), bot.getLevel(), fightSeconds));
+				fired = Math.min(wanted, Math.max(0L, bot.getSoulshots()));
+				if (wanted > 0L)
+				{
+					bot.setSoulshots(Math.max(0L, bot.getSoulshots() - fired));
+					final int shot = shotOf(bot, _model.tierStep());
+					final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shot);
+					if (recipe != null)
+					{
+						_shotDemand.record(recipe.saleTown(), shot, fired, wanted, System.currentTimeMillis());
+					}
+				}
+			}
+			final double expected = (ZoneCombat.seatOf(bot.getClassId()) == 0) ? ((fightSeconds / 3600.0) * _travelConfig.potionsPerHour() * LivingSupplies.potionUseFactor(bot.getClassId())) : 0.0; // only the tank drinks in a raid; the healer keeps the others up
+			long drunk = (long) Math.floor(expected);
+			if (_random.nextDouble() < (expected - drunk))
+			{
+				drunk++;
+			}
+			drunk = Math.min(drunk, Math.max(0L, bot.getPotions()));
+			if (drunk > 0L)
+			{
+				bot.setPotions(bot.getPotions() - drunk);
+			}
+			if ((fired > 0L) || (drunk > 0L))
+			{
+				events.add(new DecisionLog.Event(null, "Used " + DecisionLog.num(fired) + " shots and " + DecisionLog.num(drunk) + " potions in the fight"));
+			}
+		}
+
+		@Override
+		public void save(ColdBot bot)
+		{
+			_dao.update(bot);
+		}
+
+		@Override
+		public void experience(ColdBot bot, long exp, long sp, List<DecisionLog.Event> events)
+		{
+			final ExperienceData experience = ExperienceData.getInstance();
+			final IntToLongFunction toNext = level -> Math.max(1L, experience.getExpForLevel(level + 1) - experience.getExpForLevel(level));
+			final int before = bot.getLevel();
+			final ColdProgression.Progress progress = ColdProgression.resolve(before, bot.getExpIntoLevel(), 60_000L, Math.min(_config.maxLevel(), experience.getMaxLevel()), toNext, level -> exp);
+			bot.setLevel(progress.level());
+			bot.setExpIntoLevel(progress.expIntoLevel());
+			bot.setSp(Math.min(ColdEconomy.MAX_ADENA, bot.getSp() + sp));
+			if (progress.level() > before)
+			{
+				events.add(new DecisionLog.Event(null, "Reached level " + progress.level() + " from the raid"));
+			}
+		}
+	}
+
+	private void loadShotDemand()
+	{
+		try
+		{
+			final Path file = shotDemandFile();
+			if (Files.exists(file))
+			{
+				final int read = _shotDemand.decode(Files.readString(file, StandardCharsets.UTF_8), System.currentTimeMillis());
+				LOGGER.info("LivingPopulation: restored " + read + " shot demand buckets.");
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the shot demand file: " + e.getMessage(), e);
+		}
+	}
+
+	private Path gearOrdersFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-gearorders.txt");
+	}
+
+	private void loadGearOrders()
+	{
+		try
+		{
+			final Path file = gearOrdersFile();
+			if (Files.exists(file))
+			{
+				_gearOrders.decode(Files.readString(file, StandardCharsets.UTF_8));
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the gear orders file: " + e.getMessage(), e);
+		}
+	}
+
+	private Path requestsFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-gearrequests.txt");
+	}
+
+	private void loadRequests()
+	{
+		try
+		{
+			final Path file = requestsFile();
+			if (Files.exists(file))
+			{
+				_requests.decode(Files.readString(file, StandardCharsets.UTF_8));
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the gear requests file: " + e.getMessage(), e);
+		}
+	}
+
+	private void saveRequests()
+	{
+		try
+		{
+			final Path file = requestsFile();
+			if (file.getParent() != null)
+			{
+				Files.createDirectories(file.getParent());
+			}
+			Files.write(file, _requests.encode().getBytes(StandardCharsets.UTF_8));
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the gear requests: " + e.getMessage(), e);
+		}
+	}
+
+	private void saveGearOrders()
+	{
+		try
+		{
+			final Path file = gearOrdersFile();
+			if (file.getParent() != null)
+			{
+				Files.createDirectories(file.getParent());
+			}
+			Files.write(file, _gearOrders.encode().getBytes(StandardCharsets.UTF_8));
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the gear orders: " + e.getMessage(), e);
+		}
+	}
+
+	private void saveShotDemand()
+	{
+		try
+		{
+			final Path file = shotDemandFile();
+			if (file.getParent() != null)
+			{
+				Files.createDirectories(file.getParent());
+			}
+			Files.write(file, _shotDemand.encode(System.currentTimeMillis()).getBytes(StandardCharsets.UTF_8));
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the shot demand: " + e.getMessage(), e);
 		}
 	}
 
@@ -1880,6 +3564,10 @@ public class LivingPopulationManager
 		{
 			return false;
 		}
+		if (ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && handleRequestCommand(sender, bot, text))
+		{
+			return true; // a command for her gear trade: she answered it
+		}
 		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
 		final int level = (live != null) ? live.getLevel() : bot.getLevel();
 		final PlayerClass playerClass = PlayerClass.getPlayerClass((live != null) ? live.getPlayerClass().getId() : bot.getClassId());
@@ -2026,7 +3714,7 @@ public class LivingPopulationManager
 			return;
 		}
 		final ColdLife.Context life = _handoff.life();
-		final LivingPartyTravel travel = new LivingPartyTravel((life == null) ? null : life.catalog(), (life == null) ? 120.0 : life.travel().moveSpeed());
+		final LivingPartyTravel travel = new LivingPartyTravel((life == null) ? null : life.catalog(), (life == null) ? 120.0 : life.travel().moveSpeed(), (life == null) ? 0 : life.travel().freeTeleportLevel());
 		_handoff.setPartied(bot, true);
 		PhantomManager.getInstance().adoptLivingForParty(live);
 		if (!PhantomPartyManager.getInstance().joinFromTownFake(owner, live, lastSeen -> _handoff.setPartied(bot, false), travel))

@@ -20,6 +20,7 @@ package org.l2jmobius.gameserver.livingpop;
 
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.l2jmobius.gameserver.modules.Json;
 
@@ -80,9 +81,25 @@ public class ColdBot
 	// Lifetime hunting counters for the monitor, persisted next to the decision log in stats_json (no schema change).
 	private volatile double _partyDeathFactor; // zone model: the death factor while hunting in the virtual party (0 = hunting alone); not saved
 	private volatile double _partyDeaths = -1.0; // zone model: deaths an hour in the virtual party from the HP model (-1 = none); not saved
+	private volatile double _killRate; // zone model: kills a minute last given (0 = none yet); not saved
+	private volatile double _incomeRate; // adena an hour its hunting last earned, kills and loot together (0 = none yet); not saved
+	private volatile double _potionCap = -1.0; // potions an hour it can afford to drink (-1 = not worked out yet, use the flat habit); not saved
+	private volatile double _potionRate = -1.0; // potions an hour it last needed in its zone (-1 = none yet); not saved
+	private volatile double _potionUse = -1.0; // potions an hour it chose to drink after weighing them against resting (-1 = not worked out yet); not saved
+	private volatile long _potionPrice; // adena one unit of potion costs it now (0 = unknown); not saved
+	private volatile double _shotsPerKill; // zone model: shots a kill takes it with its real skills and shot kind (0 = none yet); not saved
 	private volatile double _kills;
 	private volatile long _adenaEarned;
 	private volatile long _shoppedAt; // when it last finished its errands in town (0 = never), kept with the counters
+	private volatile int _shotItem; // the shot item its soulshot stock is of (0 = not noted yet), kept with the counters
+	private volatile int _gearStreak; // orders done in the current streak
+	private volatile int _gearCap; // orders allowed in the current streak (rolled when it starts, 0 until then)
+	private volatile long _gearRestUntil; // a Merchant: she takes no gear order before this time (the rest after a craft keeps her hunting)
+	private volatile Set<Integer> _gearRecipes = Set.of(); // a Merchant: the recipe items of the gear she has learned to craft
+	private volatile int _recipes; // a Merchant: bits of the shot recipes it has learned (ShotCrafting.bit), kept with the counters
+	private volatile int _carryItem; // a Merchant: the shots it crafted and has yet to put on sale
+	private volatile long _carryCount;
+	private volatile String _carryTown; // where it puts them on sale
 
 	/** @return the death factor of the virtual party the bot hunts in, 0 when it hunts alone (not saved) */
 	public double getPartyDeathFactor()
@@ -94,6 +111,83 @@ public class ColdBot
 	public double getPartyDeathsPerHour()
 	{
 		return _partyDeaths;
+	}
+
+	/** @return the kills a minute the zone model last gave this bot, or 0 before it has one */
+	public double getKillRate()
+	{
+		return _killRate;
+	}
+
+	/** @return the shots a kill last took this bot, with its learned skills and the shot kind it fires, or 0 before it has one */
+	public double getShotsPerKill()
+	{
+		return _shotsPerKill;
+	}
+
+	public void setShotsPerKill(double perKill)
+	{
+		_shotsPerKill = Math.max(0.0, perKill);
+	}
+
+	/** @return adena an hour the last stretch of hunting earned (kills and loot), or 0 before it has one */
+	public double getIncomeRate()
+	{
+		return _incomeRate;
+	}
+
+	public void setIncomeRate(double adenaPerHour)
+	{
+		_incomeRate = Math.max(0.0, adenaPerHour);
+	}
+
+	/** @return potions an hour the bot can afford to drink, or -1 when that has not been worked out (the flat habit applies) */
+	public double getPotionCap()
+	{
+		return _potionCap;
+	}
+
+	public void setPotionCap(double perHour)
+	{
+		_potionCap = (perHour < 0.0) ? -1.0 : perHour;
+	}
+
+	/** @return potions an hour the bot chose to drink after weighing them against resting, or -1 before that has been worked out */
+	public double getPotionUse()
+	{
+		return _potionUse;
+	}
+
+	public void setPotionUse(double perHour)
+	{
+		_potionUse = (perHour < 0.0) ? -1.0 : perHour;
+	}
+
+	/** @return adena one unit of potion costs the bot, or 0 when not known */
+	public long getPotionPrice()
+	{
+		return _potionPrice;
+	}
+
+	public void setPotionPrice(long price)
+	{
+		_potionPrice = Math.max(0L, price);
+	}
+
+	/** @return potions an hour the bot last needed in its zone, or -1 before it has one */
+	public double getPotionRate()
+	{
+		return _potionRate;
+	}
+
+	public void setPotionRate(double perHour)
+	{
+		_potionRate = (perHour < 0.0) ? -1.0 : perHour;
+	}
+
+	public void setKillRate(double killsPerMinute)
+	{
+		_killRate = Math.max(0.0, killsPerMinute);
 	}
 
 	public void setPartyDeaths(double factor, double deathsPerHour)
@@ -499,6 +593,98 @@ public class ColdBot
 		_adenaEarned = Math.min(Long.MAX_VALUE / 2, _adenaEarned + Math.max(0L, adena));
 	}
 
+	/** @return the shot item its stock is of, or 0 */
+	public int getShotItem()
+	{
+		return _shotItem;
+	}
+
+	public void setShotItem(int shotItem)
+	{
+		_shotItem = Math.max(0, shotItem);
+	}
+
+	/** @return bits of the shot recipes this bot has learned */
+	public int getRecipes()
+	{
+		return _recipes;
+	}
+
+	public void setRecipes(int recipes)
+	{
+		_recipes = Math.max(0, recipes);
+	}
+
+	/** @return the recipe items of the gear this bot has learned to craft */
+	public int getGearStreak()
+	{
+		return _gearStreak;
+	}
+
+	public int getGearCap()
+	{
+		return _gearCap;
+	}
+
+	public void setGearStreak(int streak, int cap)
+	{
+		_gearStreak = Math.max(0, streak);
+		_gearCap = Math.max(0, cap);
+	}
+
+	public long getGearRestUntil()
+	{
+		return _gearRestUntil;
+	}
+
+	public void setGearRestUntil(long gearRestUntil)
+	{
+		_gearRestUntil = Math.max(0L, gearRestUntil);
+	}
+
+	public Set<Integer> getGearRecipes()
+	{
+		return _gearRecipes;
+	}
+
+	/** @param recipeItemId a gear recipe item this bot has learned */
+	public synchronized void addGearRecipe(int recipeItemId)
+	{
+		final Set<Integer> next = new java.util.TreeSet<>(_gearRecipes);
+		next.add(recipeItemId);
+		_gearRecipes = Set.copyOf(next);
+	}
+
+	/** @return the shot item a Merchant carries to its shop, or 0 */
+	public int getCarryItem()
+	{
+		return _carryItem;
+	}
+
+	/** @return how many shots it carries */
+	public long getCarryCount()
+	{
+		return _carryCount;
+	}
+
+	/** @return the town it puts them on sale in */
+	public String getCarryTown()
+	{
+		return _carryTown;
+	}
+
+	/**
+	 * @param item the shot item
+	 * @param count how many (0 for nothing)
+	 * @param town where they go on sale
+	 */
+	public void setCarry(int item, long count, String town)
+	{
+		_carryItem = (count > 0L) ? item : 0;
+		_carryCount = Math.max(0L, count);
+		_carryTown = (count > 0L) ? town : null;
+	}
+
 	/** @return when it last finished its errands in town, or 0 */
 	public long getShoppedAt()
 	{
@@ -517,11 +703,11 @@ public class ColdBot
 	public String getStatsJson()
 	{
 		final String decisions = _decisions.toJson();
-		if ((_kills <= 0.0) && (_adenaEarned <= 0L) && (_shoppedAt <= 0L))
+		if ((_kills <= 0.0) && (_adenaEarned <= 0L) && (_shoppedAt <= 0L) && (_recipes == 0) && _gearRecipes.isEmpty() && (_gearRestUntil <= 0L) && (_gearStreak <= 0) && (_carryCount <= 0L) && (_shotItem == 0))
 		{
 			return decisions;
 		}
-		return decisions.substring(0, decisions.length() - 1) + ",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + "}}";
+		return decisions.substring(0, decisions.length() - 1) + ",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + "}}";
 	}
 
 	/**
@@ -534,6 +720,13 @@ public class ColdBot
 		_kills = 0.0;
 		_adenaEarned = 0L;
 		_shoppedAt = 0L;
+		_recipes = 0;
+		_gearRecipes = Set.of();
+		_gearRestUntil = 0L;
+		_gearStreak = 0;
+		_gearCap = 0;
+		_shotItem = 0;
+		setCarry(0, 0L, null);
 		if ((statsJson == null) || statsJson.isBlank())
 		{
 			return;
@@ -554,6 +747,38 @@ public class ColdBot
 				if (counters.get("shoppedAt") instanceof Number shoppedAt)
 				{
 					_shoppedAt = Math.max(0L, shoppedAt.longValue());
+				}
+				if (counters.get("shotItem") instanceof Number shotItem)
+				{
+					_shotItem = Math.max(0, shotItem.intValue());
+				}
+				if (counters.get("recipes") instanceof Number recipes)
+				{
+					_recipes = Math.max(0, recipes.intValue());
+				}
+				if ((counters.get("gearStreak") instanceof Number streak) && (counters.get("gearCap") instanceof Number cap))
+				{
+					setGearStreak(streak.intValue(), cap.intValue());
+				}
+				if (counters.get("gearRest") instanceof Number rest)
+				{
+					_gearRestUntil = Math.max(0L, rest.longValue());
+				}
+				if (counters.get("gearRecipes") instanceof java.util.List<?> list)
+				{
+					final Set<Integer> learned = new java.util.TreeSet<>();
+					for (Object entry : list)
+					{
+						if (entry instanceof Number number)
+						{
+							learned.add(number.intValue());
+						}
+					}
+					_gearRecipes = Set.copyOf(learned);
+				}
+				if ((counters.get("carryItem") instanceof Number item) && (counters.get("carryCount") instanceof Number count) && (counters.get("carryTown") instanceof String town))
+				{
+					setCarry(item.intValue(), count.longValue(), town);
 				}
 			}
 		}

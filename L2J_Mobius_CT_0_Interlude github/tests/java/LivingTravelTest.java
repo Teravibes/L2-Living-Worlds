@@ -25,17 +25,31 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.ColdRisk;
+import org.l2jmobius.gameserver.livingpop.ColdSeedPlan;
 import org.l2jmobius.gameserver.livingpop.DecisionLog;
 import org.l2jmobius.gameserver.livingpop.DropYield;
+import org.l2jmobius.gameserver.livingpop.MerchantPlanner;
+import org.l2jmobius.gameserver.livingpop.GearPlanner;
+import org.l2jmobius.gameserver.livingpop.PotionPlanner;
+import org.l2jmobius.gameserver.livingpop.RaidLoot;
+import org.l2jmobius.gameserver.livingpop.RaidPlanner;
+import org.l2jmobius.gameserver.livingpop.GearCrafting;
+import org.l2jmobius.gameserver.livingpop.GearOrders;
+import org.l2jmobius.gameserver.livingpop.PlayerRequests;
+import org.l2jmobius.gameserver.livingpop.RaidStats;
+import org.l2jmobius.gameserver.livingpop.ShotCrafting;
+import org.l2jmobius.gameserver.livingpop.ShotDemand;
 import org.l2jmobius.gameserver.livingpop.TownStock;
 import org.l2jmobius.gameserver.livingpop.GoalPlanner;
 import org.l2jmobius.gameserver.livingpop.LivingChat;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.LivingRoute;
 import org.l2jmobius.gameserver.livingpop.LivingSupplies;
 import org.l2jmobius.gameserver.livingpop.SkillPlanner;
@@ -84,12 +98,26 @@ public class LivingTravelTest
 		testStarterZone();
 		testDropYield();
 		testTownStock();
+		testShotDemand();
+		testMerchant();
+		testRaids();
+		testRaidStats();
+		testGearCrafting();
+		testGearOrders();
+		testPlayerRequests();
+		testGearStreak();
 		testLootSale();
 		testColdRisk();
 		testColdDeathAndRest();
+		testWaryAfterDeath();
+		testPartyDrinksNoPotions();
+		testGearPayback();
+		testMerchantGearErrand();
 		testLivingChat();
 		testClassPath();
 		testClassChange();
+		testClassChangeFirst();
+		testClassTripSafety();
 		testSkillPlanner();
 		testTrainerVisit();
 		testGearRules();
@@ -191,6 +219,12 @@ public class LivingTravelTest
 		check("then as many potions as fit", tight.potions() == 2L);
 		check("never spends the reserve", (3500L - tight.cost()) >= 2500L);
 
+		// One Scroll of Escape is always bought, from the reserve if it has to be: 450 adena at level 10 is far under the 2500 reserve.
+		final SupplyPlanner.Purchase poorScroll = SupplyPlanner.shop(10, 450L, 0L, 0L, 0L, 1, true, prices(), params);
+		check("a bot under its reserve still buys its first scroll", (poorScroll.escapes() == 1L) && (poorScroll.potions() == 0L) && (poorScroll.soulshots() == 0L) && (poorScroll.cost() == 400L));
+		check("but only the first one from the reserve", SupplyPlanner.shop(10, 900L, 1L, 0L, 0L, 1, true, prices(), params).escapes() == 0L);
+		check("and not what it cannot pay for", SupplyPlanner.shop(10, 300L, 0L, 0L, 0L, 1, true, prices(), params).escapes() == 0L);
+
 		final SupplyPlanner.Purchase rich = SupplyPlanner.shop(20, 500_000L, 2L, 10L, 0L, 1, true, prices(), params);
 		check("an unlocked tier is bought when affordable", rich.upgraded());
 		check("soulshots are topped up to the stock", rich.soulshots() == 2160L);
@@ -266,6 +300,32 @@ public class LivingTravelTest
 		final ZoneChooser.Choice slack = ZoneChooser.choose(new ZoneChooser.Situation(24, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, null, 0), catalog, null);
 		check("keeps it up to four levels past its top", "Near Woods".equals(slack.zone().name()));
 
+		// Fail-safe: a young bot whose race has no newbie grounds of its own still gets somewhere to hunt.
+		final ZoneChooser.Choice lost = ZoneChooser.choose(new ZoneChooser.Situation(5, "Dark Elf", null, alpha, 100_000L, null, 0), catalog, null);
+		check("a race with no newbie grounds falls back to the nearest ones", (lost != null) && "Newbie Field".equals(lost.zone().name()));
+		check("and a high-level bot nothing fits is still left alone", ZoneChooser.choose(new ZoneChooser.Situation(90, "Dark Elf", null, alpha, 100_000L, null, 0), catalog, null) == null);
+
+		// One death is a warning: it moves on to another zone that fits, and stays when nothing else fits.
+		final ZoneChooser.Choice wary = ZoneChooser.choose(new ZoneChooser.Situation(18, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, null, 0, null, false, true, "Near Woods"), catalog, null);
+		check("after one death in a zone it picks another that fits", (wary != null) && !"Near Woods".equals(wary.zone().name()));
+		final ZoneChooser.Choice onlyOne = ZoneChooser.choose(new ZoneChooser.Situation(12, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, null, 0, null, false, true, "Near Woods"), catalog, null);
+		check("but stays when no other zone fits", (onlyOne != null) && "Near Woods".equals(onlyOne.zone().name()));
+		final ZoneChooser.Choice notWary = ZoneChooser.choose(new ZoneChooser.Situation(18, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, null, 0, null, false, true, "Far Hills"), catalog, null);
+		check("a warning about another zone changes nothing", "Near Woods".equals(notWary.zone().name()));
+
+		// With the zone model each zone has a worth to this bot: it goes where it earns most, and stays when its zone is near the best.
+		final java.util.function.ToDoubleFunction<ZoneCatalog.Zone> farBest = z -> "Far Hills".equals(z.name()) ? 1000.0 : 100.0;
+		final java.util.function.ToDoubleFunction<ZoneCatalog.Zone> nearClose = z -> "Far Hills".equals(z.name()) ? 1000.0 : 900.0;
+		final java.util.function.ToDoubleFunction<ZoneCatalog.Zone> unknown = z -> Double.NaN;
+		final ZoneChooser.Choice moves = ZoneChooser.choose(new ZoneChooser.Situation(18, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, null, 0, null, false, true, null, farBest), catalog, null);
+		check("a bot leaves a zone that earns clearly less than another that fits", "Far Hills".equals(moves.zone().name()));
+		final ZoneChooser.Choice stays = ZoneChooser.choose(new ZoneChooser.Situation(18, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, null, 0, null, false, true, null, nearClose), catalog, null);
+		check("and stays when its zone is near the best", "Near Woods".equals(stays.zone().name()));
+		final ZoneChooser.Choice fresh = ZoneChooser.choose(new ZoneChooser.Situation(18, "Elf", null, alpha, 100_000L, null, 0, null, false, true, null, farBest), catalog, null);
+		check("a bot with no zone yet picks the one worth most", "Far Hills".equals(fresh.zone().name()));
+		final ZoneChooser.Choice judged = ZoneChooser.choose(new ZoneChooser.Situation(18, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, null, 0, null, false, true, null, unknown), catalog, null);
+		check("a zone the model cannot judge keeps the level-fit rule", "Near Woods".equals(judged.zone().name()));
+
 		// Level 18 with no zone: Far Hills is the better fit on levels, but it is far from the human newbie grounds.
 		final ZoneChooser.Choice elf = ZoneChooser.choose(new ZoneChooser.Situation(18, "Elf", null, alpha, 100_000L, null, 0), catalog, null);
 		check("without a home any zone that fits best", "Far Hills".equals(elf.zone().name()));
@@ -292,6 +352,17 @@ public class LivingTravelTest
 		final ZoneChooser.Choice spill = ZoneChooser.choose(new ZoneChooser.Situation(21, "Elf", null, alpha, 100_000L, allFull, 8), catalog, null);
 		check("when every zone that fits is full it goes to the least crowded one", (spill != null) && "Beyond".equals(spill.zone().name()));
 		check("but still not to one it cannot afford", ZoneChooser.choose(new ZoneChooser.Situation(21, "Elf", null, alpha, 100L, allFull, 8), catalog, null) == null);
+
+		// Gatekeepers teleport free up to the server's MaxFreeTeleportLevel: a bot at or below it pays nothing, even with no adena.
+		final ZoneChooser.Choice freeFar = ZoneChooser.route(catalog.zone("Far Hills"), alpha, catalog, true);
+		check("a free teleport costs nothing but is still a gatekeeper way", (freeFar.way() == ZoneChooser.Way.GATEKEEPER) && (freeFar.fee() == 0L));
+		final ZoneChooser.Choice freeHop = ZoneChooser.route(catalog.zone("Beyond"), alpha, catalog, true);
+		check("a free hop costs nothing", (freeHop.way() == ZoneChooser.Way.HOP) && "Beta".equals(freeHop.viaTown()) && (freeHop.fee() == 0L));
+		check("not free keeps the fee", ZoneChooser.route(catalog.zone("Far Hills"), alpha, catalog, false).fee() == 2000L);
+		check("a walk stays a walk", ZoneChooser.route(catalog.zone("Near Woods"), alpha, catalog, true).way() == ZoneChooser.Way.WALK);
+		final ZoneChooser.Choice broke = ZoneChooser.choose(new ZoneChooser.Situation(25, "Elf", catalog.zone("Near Woods"), alpha, 0L, null, 0, null, true), catalog, null);
+		check("a free bot with no adena still travels", (broke != null) && (broke.fee() == 0L) && "Beyond".equals(broke.zone().name()));
+		check("a paying bot with no adena does not", ZoneChooser.choose(new ZoneChooser.Situation(25, "Elf", catalog.zone("Near Woods"), alpha, 0L, null, 0, null, false), catalog, null) == null);
 	}
 
 	private static void testTravelLeg()
@@ -304,6 +375,81 @@ public class LivingTravelTest
 		check("a stay does not move", stay.positionAt(250L).equals(new Point(5, 6, 7)));
 		check("round trip through the row text", TravelLeg.decode(walk.encode()).equals(walk));
 		check("bad text gives no leg", (TravelLeg.decode("1,2,3") == null) && (TravelLeg.decode("a,b,c,d,e,f,g,h") == null) && (TravelLeg.decode(null) == null));
+	}
+
+	private static void testGearPayback()
+	{
+		// What a set of gear earns an hour in this made-up zone: the weapon matters a little, the armor a lot, jewelry not at all.
+		final GearPlanner.Valuation armorMatters = worn -> (30.0 * stat(worn, true)) + (200.0 * stat(worn, false));
+		final List<LivingGear.Offer> shopWindow = List.of(new LivingGear.Offer(PIECES.get(11), 2500L, true), new LivingGear.Offer(PIECES.get(22), 4000L, true), new LivingGear.Offer(PIECES.get(41), 1000L, true));
+
+		// Money for one piece only: the old rule buys the weapon (first in shop order), the payback rule buys the chest armor that earns far more.
+		final Map<LivingGear.Slot, Integer> oldWay = gear("weapon:10,chest:20,legs:21");
+		final List<LivingGear.Change> byRule = LivingGear.shop(oldWay, WARRIOR, 25, 4000L, shopWindow, GEAR_ITEMS);
+		check("the stat rule buys the weapon first with money for one piece", !byRule.isEmpty() && (byRule.get(0).slot() == LivingGear.Slot.WEAPON));
+		final Map<LivingGear.Slot, Integer> newWay = gear("weapon:10,chest:20,legs:21");
+		final List<LivingGear.Change> byPayback = GearPlanner.shop(newWay, WARRIOR, 25, 4000L, shopWindow, GEAR_ITEMS, Set.of(), armorMatters, 24.0);
+		check("the payback rule buys the armor that earns the most back", (byPayback.size() == 1) && (byPayback.get(0).slot() == LivingGear.Slot.CHEST) && (byPayback.get(0).piece().itemId() == 22));
+		check("what it replaces is reported and the gear is updated in place", byPayback.get(0).removed().contains(20) && (newWay.get(LivingGear.Slot.CHEST) == 22));
+
+		// With enough money it buys both, the better payback first, and never the ring that changes nothing.
+		final Map<LivingGear.Slot, Integer> rich = gear("weapon:10,chest:20,legs:21");
+		final List<LivingGear.Change> all = GearPlanner.shop(rich, WARRIOR, 25, 100_000L, shopWindow, GEAR_ITEMS, Set.of(), armorMatters, 24.0);
+		check("with the money it buys the armor, then the weapon", (all.size() == 2) && (all.get(0).slot() == LivingGear.Slot.CHEST) && (all.get(1).slot() == LivingGear.Slot.WEAPON));
+		check("it never buys a ring that earns nothing", all.stream().noneMatch(c -> c.slot() == LivingGear.Slot.RING1));
+		final List<LivingGear.Change> oldRich = LivingGear.shop(gear("weapon:10,chest:20,legs:21"), WARRIOR, 25, 100_000L, shopWindow, GEAR_ITEMS);
+		check("the stat rule does buy that ring", oldRich.stream().anyMatch(c -> c.slot() == LivingGear.Slot.RING1));
+
+		// The horizon: a piece that takes longer than that to pay back is not bought.
+		final Map<LivingGear.Slot, Integer> shortHorizon = gear("weapon:10,chest:22,legs:23");
+		check("a weapon that pays back in about eight hours waits with a four hour horizon", GearPlanner.shop(shortHorizon, WARRIOR, 25, 100_000L, shopWindow, GEAR_ITEMS, Set.of(), armorMatters, 4.0).isEmpty());
+		final Map<LivingGear.Slot, Integer> longHorizon = gear("weapon:10,chest:22,legs:23");
+		check("and is bought with a twelve hour horizon", GearPlanner.shop(longHorizon, WARRIOR, 25, 100_000L, shopWindow, GEAR_ITEMS, Set.of(), armorMatters, 12.0).stream().anyMatch(c -> c.slot() == LivingGear.Slot.WEAPON));
+
+		// Slots bought earlier on the visit stay as they are.
+		final Map<LivingGear.Slot, Integer> locked = gear("weapon:10,chest:20,legs:21");
+		check("a locked slot is left alone", GearPlanner.shop(locked, WARRIOR, 25, 100_000L, shopWindow, GEAR_ITEMS, Set.of(LivingGear.Slot.CHEST), armorMatters, 24.0).stream().noneMatch(c -> c.slot() == LivingGear.Slot.CHEST));
+
+		// What it saves up for: the best payback whatever it costs, and nothing when nothing earns its price back.
+		final GearPlanner.Pick wish = GearPlanner.wish(gear("weapon:10,chest:20,legs:21"), WARRIOR, 25, shopWindow, GEAR_ITEMS, armorMatters, 24.0);
+		check("it saves up for the piece with the best payback", (wish != null) && (wish.change().piece().itemId() == 22) && (wish.paybackHours() < 1.0));
+		check("it saves for no ring that would not earn anything", GearPlanner.wish(gear("weapon:10,chest:22,legs:23"), WARRIOR, 25, List.of(new LivingGear.Offer(PIECES.get(41), 1000L, true)), GEAR_ITEMS, armorMatters, 24.0) == null);
+
+		// The sale of the old piece counts toward the cost.
+		final GearPlanner.Valuation weaponOnly = worn -> 10.0 * stat(worn, true);
+		final Map<LivingGear.Slot, Integer> trade = gear("weapon:11");
+		final List<LivingGear.Offer> pricey = List.of(new LivingGear.Offer(PIECES.get(13), 27_500L, true));
+		check("an old piece's sale price lowers the cost (25000 net, 300 an hour is 83 hours)", GearPlanner.wish(trade, WARRIOR, 25, pricey, GEAR_ITEMS, weaponOnly, 80.0) == null);
+		check("and 90 hours accepts it", GearPlanner.wish(trade, WARRIOR, 25, pricey, GEAR_ITEMS, weaponOnly, 90.0) != null);
+		check("with nothing to spend it buys nothing", GearPlanner.shop(gear("weapon:10"), WARRIOR, 25, 0L, shopWindow, GEAR_ITEMS, Set.of(), armorMatters, 24.0).isEmpty());
+	}
+
+	/** The weapon's P.Atk (weapon true) or the P.Def of the armor worn, for the made-up valuation in the gear payback test. */
+	private static double stat(Map<LivingGear.Slot, Integer> worn, boolean weapon)
+	{
+		double total = 0.0;
+		for (Map.Entry<LivingGear.Slot, Integer> entry : worn.entrySet())
+		{
+			final LivingGear.Piece piece = PIECES.get(entry.getValue());
+			if (piece == null)
+			{
+				continue;
+			}
+			total += weapon ? ((entry.getKey() == LivingGear.Slot.WEAPON) ? piece.pAtk() : 0.0) : ((entry.getKey() == LivingGear.Slot.WEAPON) ? 0.0 : piece.pDef());
+		}
+		return total;
+	}
+
+	private static void testPartyDrinksNoPotions() throws Exception
+	{
+		final ColdLife.Context context = context(0);
+		final ColdBot solo = bot(15, "Near Woods", 20_000L, 100L, 2L, 5000);
+		ColdLife.advance(solo, 3_600_000L, 3_600_000L, context, new ArrayList<>());
+		final ColdBot grouped = bot(15, "Near Woods", 20_000L, 100L, 2L, 5000);
+		grouped.setPartyDeaths(1.0, 0.3);
+		ColdLife.advance(grouped, 3_600_000L, 3_600_000L, context, new ArrayList<>());
+		check("a bot hunting alone drinks potions", solo.getPotions() < 100L);
+		check("one in a party keeps them: its healer keeps it up", grouped.getPotions() == 100L);
 	}
 
 	private static void testTownTripWithScroll() throws Exception
@@ -377,7 +523,7 @@ public class LivingTravelTest
 		poor.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
 		events.clear();
 		ColdLife.advance(poor, 1L, 1L, context, events);
-		check("with nothing better it can afford, it goes back to its old zone", ColdLife.TO_ZONE.equals(poor.getActivity()) && "Near Woods".equals(poor.getZone()));
+		check("too poor for a gatekeeper and past its zone, it walks to a zone that fits instead of going back", ColdLife.TO_ZONE.equals(poor.getActivity()) && "Far Hills".equals(poor.getZone()) && events.stream().anyMatch(e -> e.text().contains("on foot")));
 
 		// Too poor for any gatekeeper: it walks, however far, to the nearest zone that fits, instead of waiting in town.
 		final ColdBot broke = bot(21, "Far Hills", 600L, 10L, 2L, 0);
@@ -390,6 +536,29 @@ public class LivingTravelTest
 		ColdLife.advance(broke, 1L, 1L, context, events);
 		check("too poor for a gatekeeper it walks to the nearest fitting zone", ColdLife.TO_ZONE.equals(broke.getActivity()) && "Beyond".equals(broke.getZone()) && (broke.getAdena() == 600L) && (broke.getLeg().to().x() == 121000));
 		check("the walk says why", events.stream().anyMatch(e -> e.text().contains("on foot, as it cannot afford a gatekeeper")));
+
+		// The same bot at or below the server's free-teleport level pays no gatekeeper fee, so 600 adena is enough (and stays in its purse).
+		final ColdLife.Params freeTravel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 4.0, 8, 300_000L, 2500.0, ColdLife.Params.DEFAULT_SPIRITSHOTS_PER_KILL, 40);
+		final ColdLife.Context freeContext = new ColdLife.Context(catalog(), supply(), freeTravel, (level, tier) -> prices(), new HashMap<>(), new Random(7));
+		final ColdBot free = bot(21, "Far Hills", 600L, 10L, 2L, 0);
+		free.setActivity(ColdLife.IN_TOWN);
+		free.setTown("Alpha");
+		free.setLevel(30);
+		free.setGearTier(2);
+		free.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		events.clear();
+		ColdLife.advance(free, 1L, 1L, freeContext, events);
+		check("a free-teleport bot takes the gatekeeper for nothing", ColdLife.TO_ZONE.equals(free.getActivity()) && "Beyond".equals(free.getZone()) && (free.getAdena() == 600L) && events.stream().noneMatch(e -> e.text().contains("on foot, as it cannot afford a gatekeeper")));
+		final ColdBot over = bot(21, "Far Hills", 600L, 10L, 2L, 0);
+		over.setActivity(ColdLife.IN_TOWN);
+		over.setTown("Alpha");
+		over.setLevel(30);
+		over.setGearTier(2);
+		over.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		final ColdLife.Params lowLimit = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 4.0, 8, 300_000L, 2500.0, ColdLife.Params.DEFAULT_SPIRITSHOTS_PER_KILL, 29);
+		events.clear();
+		ColdLife.advance(over, 1L, 1L, new ColdLife.Context(catalog(), supply(), lowLimit, (level, tier) -> prices(), new HashMap<>(), new Random(7)), events);
+		check("one level above the free limit it still pays (here it cannot, so it walks)", events.stream().anyMatch(e -> e.text().contains("on foot, as it cannot afford a gatekeeper")));
 
 		// No zone fits its level at all: it hunts the highest one it has outgrown rather than wait in town (FPC-297).
 		final ColdBot stuck = bot(21, "Far Hills", 600L, 10L, 2L, 0);
@@ -456,6 +625,736 @@ public class LivingTravelTest
 	private static boolean near(double value, double expected)
 	{
 		return Math.abs(value - expected) < 1e-6;
+	}
+
+	private static final long HOUR = 3_600_000L;
+
+	private static final String MERCHANT_XML = "<zones>" //
+		+ "<town name=\"Giran\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/><grocer npcId=\"2\" x=\"0\" y=\"100\" z=\"0\"/><route town=\"Gludio\" fee=\"1000\"/></town>" //
+		+ "<town name=\"Gludio\" x=\"100000\" y=\"0\" z=\"0\"><gatekeeper npcId=\"3\" x=\"100100\" y=\"0\" z=\"0\"/><grocer npcId=\"4\" x=\"100000\" y=\"100\" z=\"0\"/><route town=\"Giran\" fee=\"1000\"/></town>" //
+		+ "<zone name=\"Hunt\" minLevel=\"15\" maxLevel=\"50\"><teleport town=\"Giran\" x=\"5000\" y=\"0\" z=\"0\" fee=\"500\"/><teleport town=\"Gludio\" x=\"105000\" y=\"0\" z=\"0\" fee=\"500\"/><spot x=\"5200\" y=\"0\" z=\"0\"/></zone>" //
+		+ "<zone name=\"Devil's Isle\" minLevel=\"43\" maxLevel=\"48\"><teleport town=\"Giran\" x=\"43408\" y=\"206881\" z=\"-3752\" fee=\"5700\"/><spot x=\"44926\" y=\"206189\" z=\"-3711\"/></zone>" //
+		+ "</zones>";
+
+	private static void testMerchant() throws Exception
+	{
+		final ShotCrafting.Prices prices = ShotCrafting.Prices.standard();
+		final ShotCrafting.Recipe ssD = ShotCrafting.byShot(1463);
+		final ShotCrafting.Recipe ssC = ShotCrafting.byShot(1464);
+		final ShotCrafting.Recipe bspsD = ShotCrafting.byShot(3948);
+		final ShotCrafting.Recipe bspsC = ShotCrafting.byShot(3949);
+		check("a craft costs its ore plus its crystals", (ShotCrafting.craftCost(ssD, prices) == 1421L) && (ShotCrafting.craftCost(ssC, prices) == 6924L) && (ShotCrafting.craftCost(bspsD, prices) == 4712L) && (ShotCrafting.craftCost(bspsC, prices) == 18798L));
+		check("a shot costs 9.1, 14.5, 47.1 and 94.0", Math.abs(ShotCrafting.unitCost(ssD, prices) - 9.109) < 0.01 && Math.abs(ShotCrafting.unitCost(ssC, prices) - 14.546) < 0.01 && Math.abs(ShotCrafting.unitCost(bspsD, prices) - 47.12) < 0.01 && Math.abs(ShotCrafting.unitCost(bspsC, prices) - 93.99) < 0.01);
+		check("it never sells below cost plus 1 adena", (ShotCrafting.floorPrice(ssD, prices) == 11L) && (ShotCrafting.floorPrice(ssC, prices) == 16L) && (ShotCrafting.floorPrice(bspsD, prices) == 49L) && (ShotCrafting.floorPrice(bspsC, prices) == 95L));
+		check("D shots sell in Gludio, C shots in Giran", "Gludio".equals(ssD.saleTown()) && "Gludio".equals(bspsD.saleTown()) && "Giran".equals(ssC.saleTown()) && "Giran".equals(bspsC.saleTown()));
+
+		final int all = ShotCrafting.bit(ssD) | ShotCrafting.bit(ssC) | ShotCrafting.bit(bspsD) | ShotCrafting.bit(bspsC);
+		final Map<Integer, Double> wanted = Map.of(1463, 1000.0, 1464, 500.0, 3948, 100.0, 3949, 50.0);
+		final MerchantPlanner.Plan plan = MerchantPlanner.decide(all, 45, wanted, Map.of(), 2.0, 100L, 10_000_000L, prices);
+		check("D demand is covered before C", plan.recipe() == ssD);
+		check("a batch covers the hours of demand it keeps", (plan.crafts() == 13L) && (plan.shots() == 2028L) && (plan.cost() == 13L * 1421L));
+		check("shots already on sale count against the gap", MerchantPlanner.decide(ssD == null ? 0 : ShotCrafting.bit(ssD), 45, wanted, Map.of(1463, 1900L), 2.0, 100L, 10_000_000L, prices).crafts() == 1L);
+		check("with D covered it turns to C", MerchantPlanner.decide(all, 45, wanted, Map.of(1463, 5000L, 3948, 5000L), 2.0, 100L, 10_000_000L, prices).recipe() == ssC);
+		check("and nothing when all is covered", MerchantPlanner.decide(all, 45, wanted, Map.of(1463, 5000L, 3948, 5000L, 1464, 5000L, 3949, 5000L), 2.0, 100L, 10_000_000L, prices) == null);
+		check("below level 40 it makes no C shots", MerchantPlanner.decide(ShotCrafting.bit(ssC), 39, wanted, Map.of(), 2.0, 100L, 10_000_000L, prices) == null);
+		check("it crafts what its budget pays for", MerchantPlanner.decide(all, 45, wanted, Map.of(), 2.0, 100L, 3000L, prices).crafts() == 2L);
+		check("a trip makes at most its crafts cap", MerchantPlanner.decide(all, 45, Map.of(1463, 1_000_000.0), Map.of(), 2.0, 100L, 100_000_000L, prices).crafts() == 100L);
+		check("it learns the recipe hunters want most that its level allows", MerchantPlanner.recipeToLearn(0, 25, wanted) == ssD);
+		check("a recipe it knows is not learned again", MerchantPlanner.recipeToLearn(ShotCrafting.bit(ssD), 25, wanted) == bspsD);
+		check("C recipes wait for level 40", MerchantPlanner.recipeToLearn(ShotCrafting.bit(ssD) | ShotCrafting.bit(bspsD), 39, wanted) == null);
+
+		check("an empty shop asks the full markup over the floor", MerchantPlanner.price(11L, 0L, 2000.0, 0.5) == 17L);
+		check("the price falls as the shop fills", MerchantPlanner.price(11L, 1000L, 2000.0, 0.5) == 14L);
+		check("a shop with enough for the demand sells at the floor", (MerchantPlanner.price(11L, 2000L, 2000.0, 0.5) == 11L) && (MerchantPlanner.price(11L, 9000L, 2000.0, 0.5) == 11L));
+		check("with no demand it is the floor too", MerchantPlanner.price(11L, 0L, 0.0, 0.5) == 11L);
+
+		// The trip: buys its materials in Giran, sits on the isle, reads a scroll, sells in Gludio.
+		final ZoneCatalog catalog = ZoneCatalog.parse(MERCHANT_XML);
+		final List<String> listed = new ArrayList<>();
+		final Set<Integer> bought = new HashSet<>();
+		final Map<String, Long> shotStock = new HashMap<>();
+		final List<String> sold = new ArrayList<>();
+		final ColdLife.Workshop workshop = new ColdLife.Workshop()
+		{
+			@Override
+			public ShotCrafting.Prices prices()
+			{
+				return ShotCrafting.Prices.standard();
+			}
+
+			@Override
+			public Map<Integer, Double> wanted()
+			{
+				return Map.of(1463, 1000.0);
+			}
+
+			@Override
+			public long onSale(String town, int shotItemId)
+			{
+				return shotStock.getOrDefault(town + ":" + shotItemId, 0L);
+			}
+
+			@Override
+			public int shotFor(ColdBot bot)
+			{
+				return (bot.getLevel() >= 50) ? 1464 : 1463;
+			}
+
+			@Override
+			public long buyBack(int shotItemId, long count)
+			{
+				if ((shotItemId != 1463) && (shotItemId != 1464))
+				{
+					return -1L;
+				}
+				shotStock.merge("Gludio:" + shotItemId, count, Long::sum);
+				return count * 14L;
+			}
+
+			@Override
+			public long shotPrice(String town, int shotItemId)
+			{
+				return 14L;
+			}
+
+			@Override
+			public boolean buyShots(String town, int shotItemId, long count, long unitPrice)
+			{
+				final long held = shotStock.getOrDefault(town + ":" + shotItemId, 0L);
+				if (held < count)
+				{
+					return false;
+				}
+				shotStock.put(town + ":" + shotItemId, held - count);
+				sold.add(town + ":" + shotItemId + ":" + count + ":" + unitPrice);
+				return true;
+			}
+
+			@Override
+			public String recipeTown(int recipeItemId, String preferred)
+			{
+				return (recipeItemId == 1804) && !bought.contains(1804) ? "Giran" : null;
+			}
+
+			@Override
+			public long recipePrice(int recipeItemId)
+			{
+				return 5000L;
+			}
+
+			@Override
+			public boolean buyRecipe(String town, int recipeItemId, long price)
+			{
+				return bought.add(recipeItemId);
+			}
+
+			@Override
+			public void list(String town, long owner, int shotItemId, long count)
+			{
+				listed.add(town + ":" + owner + ":" + shotItemId + ":" + count);
+				shotStock.merge(town + ":" + shotItemId, count, Long::sum); // what she lists is on sale, so the demand is covered
+			}
+
+			@Override
+			public long craftMs()
+			{
+				return 30 * 60_000L;
+			}
+
+			@Override
+			public double hoursOfStock()
+			{
+				return 2.0;
+			}
+
+			@Override
+			public long maxCrafts()
+			{
+				return 100L;
+			}
+		};
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 4.0, 8, 300_000L, 2500.0, 6.0, 40);
+		final ColdLife.Context context = new ColdLife.Context(catalog, supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 0L, null, null, null, null, workshop);
+		final ColdBot merchant = bot(25, "Hunt", 100_000L, 10L, 2L, 0);
+		merchant.setClassId(56);
+		merchant.setName("Sateya");
+		merchant.setTown("Giran");
+		merchant.setActivity(ColdLife.IN_TOWN);
+		merchant.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		long now = runUntil(merchant, 1L, context, log, b -> ColdLife.CRAFTING.equals(b.getActivity()));
+		check("Sateya changes class to Artisan, whatever its id", (ClassPath.next(53, 1L, "Sateya") == 56) && (ClassPath.next(53, 1L, "Other") != -1));
+		check("it learned the recipe from the town's stock", (merchant.getRecipes() & ShotCrafting.bit(ssD)) != 0);
+		check("it carries the shots it will craft to Gludio", (merchant.getCarryItem() == 1463) && (merchant.getCarryCount() == 2028L) && "Gludio".equals(merchant.getCarryTown()));
+		check("it sits on Devil's Isle for the half hour", ColdLife.CRAFTING.equals(merchant.getActivity()) && (merchant.getLeg().durationMs() == 30 * 60_000L) && (merchant.getX() == 43408));
+		check("the gatekeeper to the isle is free at its level", merchant.getAdena() <= (100_000L - 5000L - 18_473L));
+		final long escapes = merchant.getEscapes();
+		now = runUntil(merchant, now, context, log, b -> ColdLife.DELIVERING.equals(b.getActivity()));
+		check("it read a Scroll of Escape to leave", merchant.getEscapes() == (escapes - 1L));
+		check("it heads to Gludio to sell", "Gludio".equals(merchant.getTown()) && listed.isEmpty());
+		runUntil(merchant, now, context, log, b -> !ColdLife.DELIVERING.equals(b.getActivity()));
+		check("the shots go on sale in Gludio under its id", listed.equals(List.of("Gludio:1:1463:2028")) && (merchant.getCarryCount() == 0L));
+		check("then it goes back to hunting", ColdLife.TO_ZONE.equals(merchant.getActivity()));
+
+		// The craft goal: a Merchant who knows her recipes and is well supplied still goes to town when the hunters want
+		// shots nobody has on sale. (Before this goal she kept hunting forever: she only crafted when she was in town for
+		// something else.)
+		shotStock.clear(); // the earlier trip's shots are gone
+		listed.clear();
+		final ColdBot idle = bot(25, "Hunt", 100_000L, 1_000_000L, 5L, 5200);
+		idle.setClassId(56);
+		idle.setName("Sateya");
+		idle.setRecipes(ShotCrafting.bit(ssD));
+		idle.setSoulshots(10_000_000L);
+		idle.setGearTier(9);
+		final List<DecisionLog.Event> idleLog = new ArrayList<>();
+		boolean crafted = false;
+		boolean back = false;
+		int cycles = 0;
+		for (int hour = 1; hour <= 12; hour++)
+		{
+			ColdLife.advance(idle, hour * 3_600_000L, 3_600_000L, context, idleLog);
+			crafted |= ColdLife.CRAFTING.equals(idle.getActivity()) || ColdLife.DELIVERING.equals(idle.getActivity());
+			back |= crafted && ColdLife.HUNTING.equals(idle.getActivity());
+		}
+		for (DecisionLog.Event e : idleLog)
+		{
+			cycles += e.text().startsWith("Decided to go to town: Hunters want") ? 1 : 0;
+		}
+		check("an idle, well-supplied Merchant goes to town to craft what the hunters want", crafted && (idle.getRecipes() != 0));
+		check("she crafts once: shots on sale cover the demand, so she does not loop", (cycles == 1) && listed.contains("Gludio:" + idle.getId() + ":1463:2028"));
+		check("and then she is back hunting", back && ColdLife.HUNTING.equals(idle.getActivity()) && "Hunt".equals(idle.getZone()));
+
+		// Blockers: nothing worth crafting, no money, no scroll for the isle, goods still to sell, or not the Merchant.
+		shotStock.clear();
+		final ColdBot poor = bot(25, "Hunt", 300L, 1_000_000L, 5L, 5200);
+		poor.setClassId(56);
+		poor.setName("Sateya");
+		poor.setRecipes(ShotCrafting.bit(ssD));
+		poor.setSoulshots(10_000_000L);
+		poor.setGearTier(9);
+		final List<DecisionLog.Event> poorLog = new ArrayList<>();
+		ColdLife.advance(poor, 3_600_000L, 3_600_000L, context, poorLog);
+		check("with no money to craft with she keeps hunting", ColdLife.HUNTING.equals(poor.getActivity()) && (poor.getTown() == null));
+
+		shotStock.clear();
+		final ColdBot noRecipe = bot(25, "Hunt", 100_000L, 1_000_000L, 5L, 5200);
+		noRecipe.setClassId(56);
+		noRecipe.setName("Sateya");
+		noRecipe.setSoulshots(10_000_000L);
+		noRecipe.setGearTier(9);
+		bought.add(1804); // the town no longer stocks the recipe she lacks
+		ColdLife.advance(noRecipe, 3_600_000L, 3_600_000L, context, new ArrayList<>());
+		check("with no recipe and none in stock she keeps hunting", ColdLife.HUNTING.equals(noRecipe.getActivity()) && (noRecipe.getTown() == null));
+		bought.remove(1804);
+
+		shotStock.clear();
+		final ColdBot noScroll = bot(25, "Hunt", 100_000L, 1_000_000L, 0L, 5200);
+		noScroll.setClassId(56);
+		noScroll.setName("Sateya");
+		noScroll.setRecipes(ShotCrafting.bit(ssD));
+		noScroll.setSoulshots(10_000_000L);
+		noScroll.setGearTier(9);
+		final List<DecisionLog.Event> noScrollLog = new ArrayList<>();
+		ColdLife.advance(noScroll, 3_600_000L, 3_600_000L, context, noScrollLog);
+		check("without a Scroll of Escape for the isle the craft errand is blocked (and logged as such)", ColdLife.HUNTING.equals(noScroll.getActivity()) && (noScroll.getTown() == null));
+
+		shotStock.clear();
+		final ColdBot carrying = bot(25, "Hunt", 100_000L, 1_000_000L, 5L, 5200);
+		carrying.setClassId(56);
+		carrying.setName("Sateya");
+		carrying.setRecipes(ShotCrafting.bit(ssD));
+		carrying.setSoulshots(10_000_000L);
+		carrying.setGearTier(9);
+		carrying.setCarry(1463, 100L, "Gludio");
+		ColdLife.advance(carrying, 3_600_000L, 3_600_000L, context, new ArrayList<>());
+		check("with unsold goods in her bag she keeps hunting", ColdLife.HUNTING.equals(carrying.getActivity()) && (carrying.getTown() == null));
+
+		shotStock.clear();
+		final ColdBot artisan = bot(25, "Hunt", 100_000L, 1_000_000L, 5L, 5200);
+		artisan.setClassId(56);
+		artisan.setRecipes(ShotCrafting.bit(ssD));
+		artisan.setSoulshots(10_000_000L);
+		artisan.setGearTier(9);
+		ColdLife.advance(artisan, 3_600_000L, 3_600_000L, context, new ArrayList<>());
+		check("an Artisan that is not Sateya never gets a craft errand", ColdLife.HUNTING.equals(artisan.getActivity()) && (artisan.getTown() == null));
+
+		shotStock.clear();
+		final ColdBot control = bot(25, "Hunt", 100_000L, 1_000_000L, 5L, 5200);
+		control.setClassId(56);
+		control.setName("Sateya");
+		control.setRecipes(ShotCrafting.bit(ssD));
+		control.setSoulshots(10_000_000L);
+		control.setGearTier(9);
+		ColdLife.advance(control, 3_600_000L, 3_600_000L, context, new ArrayList<>());
+		check("the control Merchant with the same stock, money and scrolls does set off", ColdLife.CRAFTING.equals(control.getActivity()) || (control.getTown() != null));
+
+		// Priorities: supplies and gear first, then her business, then the trainer.
+		final SupplyPlanner.Prices bookPrices = prices();
+		final GoalPlanner.View base = new GoalPlanner.View(25, 100_000L, 1_000_000L, 10_000_000L, 5L, 9, true, "Hunt", 15, 50, null, null, null, "new skills", null, null, null, null, "shots", null);
+		check("craft beats the trainer", "craft".equals(GoalPlanner.plan(base, bookPrices, supply(), false).chosen().key()));
+		final GoalPlanner.View gear = new GoalPlanner.View(25, 100_000L, 1_000_000L, 10_000_000L, 5L, 9, true, "Hunt", 15, 50, null, null, null, "new skills", null, "better gloves", null, "gloves", "shots", null);
+		check("gear beats craft", "gloves".equals(GoalPlanner.plan(gear, bookPrices, supply(), false).chosen().key()));
+		final GoalPlanner.View dry = new GoalPlanner.View(25, 100_000L, 0L, 10_000_000L, 5L, 9, true, "Hunt", 15, 50, null, null, null, "new skills", null, null, null, null, "shots", null);
+		check("no potions beats craft", "potions".equals(GoalPlanner.plan(dry, bookPrices, supply(), false).chosen().key()));
+		final GoalPlanner.View blocked = new GoalPlanner.View(25, 100_000L, 1_000_000L, 10_000_000L, 5L, 9, true, "Hunt", 15, 50, null, null, null, "new skills", null, null, null, null, "shots", "no scroll");
+		check("a blocked craft errand is passed over for the trainer", "skills".equals(GoalPlanner.plan(blocked, bookPrices, supply(), false).chosen().key()));
+
+		final ColdBot warrior = bot(25, "Hunt", 100_000L, 10L, 2L, 0);
+		warrior.setClassId(56); // an Artisan too, but not the Merchant
+		warrior.setTown("Giran");
+		warrior.setActivity(ColdLife.IN_TOWN);
+		warrior.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		runUntil(warrior, 1L, context, new ArrayList<>(), b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("an Artisan that is not Sateya does not craft", !ColdLife.CRAFTING.equals(warrior.getActivity()) && (warrior.getRecipes() == 0));
+
+		// Nobody else takes the Merchant's decisions: a bot named Sateya that is not yet an Artisan does not craft either,
+		// and a bot with another name never changes into an Artisan by her rule.
+		final ColdBot girl = bot(12, "Hunt", 100_000L, 10L, 2L, 0);
+		girl.setName("Sateya");
+		girl.setClassId(53);
+		girl.setTown("Giran");
+		girl.setActivity(ColdLife.IN_TOWN);
+		girl.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		runUntil(girl, 1L, context, new ArrayList<>(), b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("Sateya as a young Dwarven Fighter keeps hunting", !ColdLife.CRAFTING.equals(girl.getActivity()) && (girl.getRecipes() == 0));
+		int artisans = 0;
+		for (long id = 1; id <= 200; id++)
+		{
+			artisans += (ClassPath.next(53, id, "Dwarf" + id) == 56) ? 1 : 0;
+		}
+		check("other dwarves still pick their class by id, so not all become Artisans", (artisans > 0) && (artisans < 200));
+		check("the Merchant's class path is Artisan then Warsmith", (ClassPath.next(56, 1L, "Sateya") == 57));
+
+		// The Merchant is a Warsmith between levels 40 and 76 and must still craft there.
+		check("Artisan, Warsmith and Maestro all craft", ColdLife.isCrafter(56) && ColdLife.isCrafter(57) && ColdLife.isCrafter(118) && !ColdLife.isCrafter(53) && !ColdLife.isCrafter(58));
+		final ColdBot smith = bot(45, "Hunt", 100_000L, 10L, 2L, 0);
+		smith.setClassId(57);
+		smith.setRecipes(ShotCrafting.bit(ssD));
+		smith.setName("Sateya");
+		smith.setTown("Giran");
+		smith.setActivity(ColdLife.IN_TOWN);
+		smith.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		runUntil(smith, 1L, context, new ArrayList<>(), b -> ColdLife.CRAFTING.equals(b.getActivity()));
+		check("as a Warsmith the Merchant still goes to craft", ColdLife.CRAFTING.equals(smith.getActivity()) && (smith.getCarryCount() > 0L));
+
+		// A hunter that fires D shots buys them only from the shop in Gludio: it goes there, and the shots leave the stock.
+		final ColdBot hunter = bot(25, "Hunt", 100_000L, 10L, 2L, 0);
+		hunter.setSoulshots(0L);
+		hunter.setTown("Giran");
+		hunter.setActivity(ColdLife.IN_TOWN);
+		hunter.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> hunterLog = new ArrayList<>();
+		runUntil(hunter, 1L, context, hunterLog, b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("with the shop empty it does not travel for shots and buys none from the grocer", ColdLife.TO_ZONE.equals(hunter.getActivity()) && (hunter.getSoulshots() == 0L) && sold.isEmpty());
+		shotStock.put("Gludio:1463", 5000L);
+		hunter.setTown("Giran");
+		hunter.setActivity(ColdLife.IN_TOWN);
+		hunter.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		runUntil(hunter, 1L, context, hunterLog, b -> "Gludio".equals(b.getTown()) && !ColdLife.TO_TOWN.equals(b.getActivity()) && !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("with shots in the Gludio shop it goes there and buys them", (hunter.getSoulshots() > 0L) && (sold.size() == 1) && sold.get(0).startsWith("Gludio:1463:") && sold.get(0).endsWith(":14"));
+		check("the shots left the stock", shotStock.get("Gludio:1463") == (5000L - hunter.getSoulshots()));
+		check("and they cost the shop price", hunter.getAdena() <= (100_000L - (hunter.getSoulshots() * 14L)));
+
+		// Old shots are sold to the vendor once the shots a bot fires change.
+		final ColdBot upgrader = bot(25, "Hunt", 10_000L, 10L, 2L, 0);
+		upgrader.setSoulshots(3000L);
+		upgrader.setShotItem(1835);
+		upgrader.setTown("Giran");
+		upgrader.setActivity(ColdLife.IN_TOWN);
+		upgrader.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> upLog = new ArrayList<>();
+		runUntil(upgrader, 1L, context, upLog, b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("its old shots are sold when the shots it fires change", upLog.stream().anyMatch(e -> e.text().startsWith("Sold its 3,000 old shots (item 1835)")) && (upgrader.getShotItem() == 1463));
+		final ColdBot steady = bot(25, "Hunt", 10_000L, 10L, 2L, 0);
+		steady.setSoulshots(3000L);
+		steady.setShotItem(1463);
+		steady.setTown("Giran");
+		steady.setActivity(ColdLife.IN_TOWN);
+		steady.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> steadyLog = new ArrayList<>();
+		runUntil(steady, 1L, context, steadyLog, b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("shots of the grade it fires are kept", steadyLog.stream().noneMatch(e -> e.text().startsWith("Sold its")) && (steady.getSoulshots() >= 3000L));
+
+		// Outgrown D shots go back onto the shop's shelf and the bot is paid the shop price.
+		shotStock.clear();
+		final ColdBot grown = bot(50, "Hunt", 10_000L, 10L, 2L, 0);
+		grown.setSoulshots(1000L);
+		grown.setShotItem(1463);
+		grown.setTown("Giran");
+		grown.setActivity(ColdLife.IN_TOWN);
+		grown.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> grownLog = new ArrayList<>();
+		runUntil(grown, 1L, context, grownLog, b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("outgrown D shots go back to the shop", grownLog.stream().anyMatch(e -> e.text().startsWith("Sold its 1,000 old shots (item 1463) back to the shop in Gludio for 14,000 adena")) && (shotStock.getOrDefault("Gludio:1463", 0L) == 1000L) && (grown.getShotItem() == 1464));
+		check("the bot is paid what the shop charges", grown.getAdena() >= 10_000L);
+
+		// Above the free-teleport level the Merchant still pays no fee between towns (alt and warehouse), only the isle.
+		shotStock.clear();
+		final ColdBot rich = bot(45, "Hunt", 100_000L, 10L, 2L, 0);
+		rich.setClassId(118);
+		rich.setName("Sateya");
+		rich.setRecipes(ShotCrafting.bit(ssD));
+		bought.clear();
+		rich.setTown("Gludio");
+		rich.setActivity(ColdLife.IN_TOWN);
+		rich.setLeg(TravelLeg.stay(new Point(100_000, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> richLog = new ArrayList<>();
+		runUntil(rich, 1L, context, richLog, b -> ColdLife.CRAFTING.equals(b.getActivity()));
+		check("it went to Giran for the materials at no gatekeeper cost", richLog.stream().anyMatch(e -> e.text().contains("Goes to Giran") && e.text().contains("gatekeeper 0 adena")));
+		check("only the gatekeeper to the isle was paid", ColdLife.CRAFTING.equals(rich.getActivity()) && (rich.getAdena() >= (100_000L - 18_473L - 5_700L - 2_000L)));
+
+		check("Sateriok goes Fighter, Warrior, Gladiator, Duelist", (ClassPath.next(0, 7L, "aiSateriok") == 1) && (ClassPath.next(1, 7L, "aiSateriok") == 2) && (ClassPath.next(2, 7L, "aiSateriok") == 88));
+		check("SonOfZion's Mystic goes Cleric, Bishop", (ClassPath.next(10, 5L, "aiSonOfZion") == 15) && (ClassPath.next(15, 5L, "aiSonOfZion") == 16));
+		check("and his Orc Fighter goes Raider, Destroyer, Titan's line", (ClassPath.next(44, 5L, "aiSonOfZion") == 45) && (ClassPath.next(45, 5L, "aiSonOfZion") == 46));
+		int mystics = 0;
+		final Random coin = new Random(11);
+		for (int draw = 0; draw < 200; draw++)
+		{
+			mystics += (ColdSeedPlan.zion(coin).classId() == 10) ? 1 : 0;
+		}
+		check("SonOfZion is a Mystic about half the time and an Orc Fighter the rest", (mystics > 60) && (mystics < 140));
+		check("the named bots earn 30% more while two or more levels below the top", (ColdSeedPlan.expBonus("aiTeras", 30, 40) == 1.3) && (ColdSeedPlan.expBonus("aiSateriok", 37, 40) == 1.3) && (ColdSeedPlan.expBonus("aiSonOfZion", 1, 80) == 1.3));
+		check("within a level of the top they earn the plain rate", (ColdSeedPlan.expBonus("aiTeras", 39, 40) == 1.0) && (ColdSeedPlan.expBonus("aiTeras", 40, 40) == 1.0) && (ColdSeedPlan.expBonus("aiSateriok", 41, 40) == 1.0));
+		check("nobody else gets it", (ColdSeedPlan.expBonus("Sateya", 10, 60) == 1.0) && (ColdSeedPlan.expBonus("Tester", 10, 60) == 1.0));
+		check("the named bots wear their titles", "Dev God".equals(ColdSeedPlan.titleOf("aiSateriok")) && "Bot Torturer".equals(ColdSeedPlan.titleOf("aiSonOfZion")) && "Administrator".equals(ColdSeedPlan.titleOf("aiTeras")) && "The Merchant".equals(ColdSeedPlan.titleOf("Sateya")) && (ColdSeedPlan.titleOf("Tester") == null));
+		check("the named bots carry their titles", "The Admin".equals(ColdSeedPlan.title("aiTeras")) && "Bot Torturer".equals(ColdSeedPlan.title("aiSonOfZion")) && "Dev God".equals(ColdSeedPlan.title("aiSateriok")) && "The Merchant".equals(ColdSeedPlan.title("Sateya")) && (ColdSeedPlan.title("Other") == null));
+		final ColdSeedPlan.SeedSpec teras = ColdSeedPlan.teras();
+		check("Teras is born a Dwarven Fighter", "aiTeras".equals(teras.name()) && "Dwarf".equals(teras.race()) && (teras.classId() == 53));
+		check("and grows up to be a spoiler: Scavenger, Bounty Hunter, Fortune Seeker", (ClassPath.next(53, 9L, "aiTeras") == 54) && (ClassPath.next(54, 9L, "aiTeras") == 55) && (ClassPath.next(55, 9L, "aiTeras") == 117) && LivingSupplies.isSpoiler(117));
+
+		final ColdBot saved = new ColdBot();
+		saved.setStatsJson(merchant.getStatsJson());
+		merchant.setCarry(1463, 500L, "Gludio");
+		merchant.setRecipes(5);
+		saved.setStatsJson(merchant.getStatsJson());
+		check("its recipes and the shots it carries are saved", (saved.getRecipes() == 5) && (saved.getCarryItem() == 1463) && (saved.getCarryCount() == 500L) && "Gludio".equals(saved.getCarryTown()));
+	}
+
+	private static void testRaids()
+	{
+		final RaidPlanner.Params params = RaidPlanner.Params.defaults();
+		final RaidPlanner.Boss boss = new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5);
+		final List<RaidPlanner.Member> pool = new ArrayList<>();
+		pool.add(new RaidPlanner.Member(1, RaidPlanner.Seat.TANK, 100.0, 9000.0, 900.0, 0.0, 1.0));
+		pool.add(new RaidPlanner.Member(2, RaidPlanner.Seat.HEALER, 10.0, 5000.0, 400.0, 600.0, 1.0));
+		pool.add(new RaidPlanner.Member(3, RaidPlanner.Seat.BUFFER, 10.0, 5000.0, 400.0, 0.0, 1.3));
+		for (int i = 0; i < 6; i++)
+		{
+			pool.add(new RaidPlanner.Member(10 + i, RaidPlanner.Seat.DAMAGE, 250.0 - (i * 10), 6000.0, 500.0, 0.0, 1.0));
+		}
+		final RaidPlanner.Team team = RaidPlanner.assemble(boss, pool, params);
+		check("a strong pool makes a team that can win", (team != null) && (team.winChance() >= params.minWinChance()));
+		check("the team is as small as it can be and no smaller than the minimum", (team != null) && (team.members().size() >= params.minSize()) && (team.members().size() <= params.maxSize()));
+		check("it takes the sturdiest tank and the best damage dealers first", (team != null) && team.members().get(0).id() == 1 && team.members().stream().anyMatch(m -> m.id() == 10));
+		check("a boss too tough for the pool waits", RaidPlanner.assemble(new RaidPlanner.Boss(1, 50_000_000.0, 2400.0, 0.5), pool, params) == null);
+		final List<RaidPlanner.Member> noHealer = new ArrayList<>(pool);
+		noHealer.removeIf(m -> m.seat() == RaidPlanner.Seat.HEALER);
+		check("no healer means no raid", RaidPlanner.assemble(boss, noHealer, params) == null);
+		final RaidPlanner.Team weak = RaidPlanner.fight(boss, List.of(pool.get(0), pool.get(1)), params);
+		check("two bots cannot kill it in time", weak.winChance() < 0.5);
+		check("buffers raise the damage and shorten the fight", RaidPlanner.fight(boss, pool, params).killSeconds() < RaidPlanner.fight(boss, noBuffer(pool), params).killSeconds());
+		// The boss's side: minions and skills add damage on the tank, area skills hit everybody.
+		final RaidPlanner.Team base = RaidPlanner.fight(boss, team.members(), params);
+		final RaidPlanner.Team withMinions = RaidPlanner.fight(new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(1500.0, 4.0, false))), team.members(), params);
+		check("minions and skills on the tank shorten how long it lasts", (withMinions.ratio() < base.ratio()) && (withMinions.winChance() < base.winChance()));
+		final RaidPlanner.Team withArea = RaidPlanner.fight(new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(1500.0, 4.0, true))), team.members(), params);
+		check("area skills hurt more than the same skill on the tank alone", withArea.ratio() < RaidPlanner.fight(new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(1500.0, 4.0, false))), team.members(), params).ratio());
+		final RaidPlanner.Team minionsDie = RaidPlanner.fight(new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(1500.0, 4.0, false, 20_000.0))), team.members(), params);
+		check("minions that die hit only until they are dead, so they hurt less than a skill of the same power", minionsDie.ratio() > withMinions.ratio());
+		check("their HP is part of the work", minionsDie.killSeconds() > base.killSeconds());
+		check("a boss whose area skills outrun the healing wipes the team", RaidPlanner.fight(new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(60_000.0, 1.0, true))), team.members(), params).winChance() == 0.0);
+		check("a boss with strikes can leave the pool short of a team", RaidPlanner.assemble(new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(60_000.0, 1.0, true))), pool, params) == null);
+		check("a lower win chance lets the same pool go for it", RaidPlanner.assemble(new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(1500.0, 4.0, false))), pool, new RaidPlanner.Params(params.minSize(), params.maxSize(), 0.0, params.hitScale(), params.burst(), params.buffCap(), params.healSeconds(), params.maxFightSeconds(), params.skillSeconds())) != null);
+		// Shots and potions last as long as the stock: a member with a few shots does its shot damage for a moment, a tank with a few potions heals itself for a moment.
+		final List<RaidPlanner.Member> dry = new ArrayList<>();
+		for (RaidPlanner.Member m : team.members())
+		{
+			dry.add((m.seat() == RaidPlanner.Seat.DAMAGE) ? new RaidPlanner.Member(m.id(), m.seat(), m.dps(), m.hp(), m.pDef(), m.healPerSecond(), m.buff(), m.dps() * 0.5, 5.0, 0.0, 0.0) : m);
+		}
+		check("damage dealers whose shots run out take longer to kill the boss", RaidPlanner.fight(boss, dry, params).killSeconds() > base.killSeconds());
+		final List<RaidPlanner.Member> halfShot = new ArrayList<>();
+		for (RaidPlanner.Member m : team.members())
+		{
+			halfShot.add((m.seat() == RaidPlanner.Seat.DAMAGE) ? new RaidPlanner.Member(m.id(), m.seat(), m.dps(), m.hp(), m.pDef(), m.healPerSecond(), m.buff(), m.dps() * 0.5, base.killSeconds() / 2.0, 0.0, 0.0) : m);
+		}
+		final double mid = RaidPlanner.fight(boss, halfShot, params).killSeconds();
+		check("shots that last half the fight give half the bonus (between the two extremes)", (mid > base.killSeconds()) && (mid < RaidPlanner.fight(boss, dry, params).killSeconds()));
+		final RaidPlanner.Boss heavy = new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(1500.0, 6.0, false)));
+		final List<RaidPlanner.Member> potionTeam = new ArrayList<>();
+		final List<RaidPlanner.Member> fewPotions = new ArrayList<>();
+		for (RaidPlanner.Member m : team.members())
+		{
+			final boolean tank = m.seat() == RaidPlanner.Seat.TANK;
+			potionTeam.add(tank ? new RaidPlanner.Member(m.id(), m.seat(), m.dps(), m.hp(), m.pDef(), m.healPerSecond(), m.buff(), m.plainDps(), m.shotSeconds(), 400.0, 1.0e9) : m);
+			fewPotions.add(tank ? new RaidPlanner.Member(m.id(), m.seat(), m.dps(), m.hp(), m.pDef(), m.healPerSecond(), m.buff(), m.plainDps(), m.shotSeconds(), 400.0, 5.0) : m);
+		}
+		final double none = RaidPlanner.fight(heavy, team.members(), params).ratio();
+		check("potions help the tank while they last", RaidPlanner.fight(heavy, potionTeam, params).ratio() > none);
+		check("a tank with a few potions gets only a little of that", RaidPlanner.fight(heavy, fewPotions, params).ratio() < RaidPlanner.fight(heavy, potionTeam, params).ratio());
+		check("coverage is the share of the span the stock lasts", (LivingSupplies.coverage(30, 60.0, 1.0) == 0.5) && (LivingSupplies.coverage(500, 60.0, 1.0) == 1.0) && (LivingSupplies.coverage(0, 60.0, 1.0) == 0.0) && (LivingSupplies.coverage(0, 0.0, 1.0) == 1.0) && (LivingSupplies.coverage(1, 60.0, 0.0) == 1.0) && (LivingSupplies.coverage(0, 60.0, 0.0) == 0.0));
+		// Loot: the groups roll, and the items are shared evenly.
+		final java.util.Random random = new java.util.Random(7);
+		final List<RaidLoot.Group> groups = List.of(new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(57, 100.0, 1000L, 1000L))), new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(81, 50.0, 1L, 1L), new RaidLoot.Entry(2500, 50.0, 1L, 1L))), new RaidLoot.Group(0.0, List.of(new RaidLoot.Entry(151, 100.0, 1L, 1L))));
+		final List<RaidLoot.Drop> drops = RaidLoot.roll(groups, 1.0, 1.0, random);
+		check("a group at 100 percent always drops one of its items and one at 0 never does", (drops.size() == 2) && drops.stream().noneMatch(d -> d.itemId() == 151));
+		final List<RaidLoot.Drop> many = List.of(new RaidLoot.Drop(57, 1003L), new RaidLoot.Drop(1, 1L), new RaidLoot.Drop(2, 1L), new RaidLoot.Drop(3, 1L), new RaidLoot.Drop(4, 1L), new RaidLoot.Drop(5, 1L), new RaidLoot.Drop(6, 1L));
+		final List<List<RaidLoot.Drop>> shares = RaidLoot.share(many, 3, 57, d -> (d.itemId() == 57) ? d.count() : (d.count() * (d.itemId() == 1 ? 300L : 100L)), 1);
+		long total = 0L;
+		long adena = 0L;
+		long low = Long.MAX_VALUE;
+		long high = 0L;
+		for (List<RaidLoot.Drop> share : shares)
+		{
+			long mine = 0L;
+			for (RaidLoot.Drop drop : share)
+			{
+				mine += (drop.itemId() == 57) ? drop.count() : (drop.count() * (drop.itemId() == 1 ? 300L : 100L));
+				adena += (drop.itemId() == 57) ? drop.count() : 0L;
+			}
+			total += mine;
+			low = Math.min(low, mine);
+			high = Math.max(high, mine);
+		}
+		check("nothing is lost when the loot is shared", (adena == 1003L) && (total == 1003L + 300L + 500L));
+		check("the shares are as even as whole items allow", (high - low) <= 301L);
+		check("every member gets an item", shares.stream().allMatch(s -> s.stream().anyMatch(d -> d.itemId() != 57)));
+	}
+
+	private static GearCrafting.Market market(Map<Integer, Long> stock, Map<Integer, Long> reference, Map<Integer, Long> vendor)
+	{
+		return new GearCrafting.Market()
+		{
+			@Override
+			public long inStock(int itemId)
+			{
+				return stock.getOrDefault(itemId, 0L);
+			}
+
+			@Override
+			public long referencePrice(int itemId)
+			{
+				return reference.getOrDefault(itemId, 0L);
+			}
+
+			@Override
+			public long vendorPrice(int itemId)
+			{
+				return vendor.getOrDefault(itemId, 0L);
+			}
+		};
+	}
+
+	private static GearCrafting.Market sharedMarket(Map<Integer, Long> stock, Map<Integer, Long> reference, Map<Integer, Long> vendor, double share)
+	{
+		return new GearCrafting.Market()
+		{
+			@Override
+			public long inStock(int itemId)
+			{
+				return stock.getOrDefault(itemId, 0L);
+			}
+
+			@Override
+			public long referencePrice(int itemId)
+			{
+				return reference.getOrDefault(itemId, 0L);
+			}
+
+			@Override
+			public long vendorPrice(int itemId)
+			{
+				return vendor.getOrDefault(itemId, 0L);
+			}
+
+			@Override
+			public double stockShare()
+			{
+				return share;
+			}
+		};
+	}
+
+	private static void testGearCrafting()
+	{
+		// A D piece (product 100, recipe 900, Create Item 2) made from 4 of item 1 (reference 100) and 2 of item 2 (reference 500); the piece references 5000.
+		final GearCrafting.Recipe d = new GearCrafting.Recipe(900, 100, 1, Map.of(1, 4, 2, 2), 1, 2);
+		final GearCrafting.Recipe c = new GearCrafting.Recipe(901, 101, 1, Map.of(1, 1), 2, 4);
+		final Map<Integer, Long> reference = Map.of(1, 100L, 2, 500L, 100, 5000L, 101, 9000L, 900, 1000L, 901, 1000L);
+		final Map<Integer, Long> stock = Map.of(1, 10L, 2, 10L, 900, 1L, 901, 1L);
+		final GearCrafting.Market world = market(stock, reference, Map.of());
+
+		check("her Create Item level follows her level", (GearCrafting.craftLevelFor(4) == 0) && (GearCrafting.craftLevelFor(5) == 1) && (GearCrafting.craftLevelFor(20) == 2) && (GearCrafting.craftLevelFor(27) == 2) && (GearCrafting.craftLevelFor(28) == 3) && (GearCrafting.craftLevelFor(43) == 5) && (GearCrafting.craftLevelFor(80) == 9));
+		check("a craft is slow at first and quicker as her level rises, never under a quarter of the base", (GearCrafting.craftMinutes(45.0, 2, 2) > GearCrafting.craftMinutes(45.0, 9, 9)) && (GearCrafting.craftMinutes(45.0, 2, 2) > 30.0) && (GearCrafting.craftMinutes(45.0, 9, 9) >= 11.25 - 1e-9));
+		check("a recipe near her limit takes longer than an easy one", GearCrafting.craftMinutes(45.0, 5, 5) > GearCrafting.craftMinutes(45.0, 1, 5));
+		check("a bot is paid its share of the reference price for stock", (GearCrafting.stockPrice(1000L) == 600L) && (GearCrafting.stockPrice(1000L, 0.8) == 800L) && (GearCrafting.stockPrice(1L) == 1L));
+		check("materials come out of the stock at the rolled share", (GearCrafting.craftCost(d, world) == ((4 * 60L) + (2 * 300L))) && (GearCrafting.craftCost(d, sharedMarket(stock, reference, Map.of(), 0.8)) == ((4 * 80L) + (2 * 400L))));
+		final GearCrafting.Cost mixed = GearCrafting.cost(1, 5L, market(Map.of(1, 2L), reference, Map.of(1, 150L)));
+		check("what the stock lacks comes from a vendor shop", (mixed != null) && (mixed.fromStock() == 2L) && (mixed.adena() == ((2 * 60L) + (3 * 150L))));
+		check("with neither stock nor vendor the material is not to be had", (GearCrafting.cost(1, 5L, market(Map.of(1, 2L), reference, Map.of())) == null) && (GearCrafting.craftCost(d, market(Map.of(1, 10L), reference, Map.of())) == -1L));
+		check("a recipe she knows costs nothing, one in the stock its share of the reference, one nobody has cannot be had", (GearCrafting.recipeCost(d, Set.of(900), world) == 0L) && (GearCrafting.recipeCost(d, Set.of(), world) == 600L) && (GearCrafting.recipeCost(d, Set.of(), market(Map.of(1, 10L, 2, 10L), reference, Map.of())) == -1L));
+
+		final GearCrafting.Quote known = GearCrafting.quote(d, 20, Set.of(900), world, Long.MAX_VALUE, 0.25);
+		check("with the recipe known the price is the materials plus 10%", (known != null) && (known.price() == Math.round(Math.ceil(840 * 1.1))) && (known.surcharge() == 0L) && (known.outlay() == 840L));
+		final GearCrafting.Quote first = GearCrafting.quote(d, 20, Set.of(), world, Long.MAX_VALUE, 0.25);
+		check("the recipe's cost goes into the first sale when the hunter can afford it", (first != null) && (first.surcharge() == 600L) && (first.price() == Math.round(Math.ceil(1440 * 1.1))) && (first.outlay() == 1440L));
+		final GearCrafting.Quote partial = GearCrafting.quote(d, 20, Set.of(), world, 1200L, 0.25);
+		check("else a share of it, so the next crafts bring it back", (partial != null) && (partial.surcharge() == 150L) && (partial.price() == Math.round(Math.ceil(990 * 1.1))));
+		check("and nothing when the hunter cannot pay even that", GearCrafting.quote(d, 20, Set.of(), world, 800L, 0.25) == null);
+		check("she cannot craft a recipe above her Create Item level", (GearCrafting.quote(c, 40, Set.of(), world, Long.MAX_VALUE, 0.25) != null) && (GearCrafting.quote(new GearCrafting.Recipe(901, 101, 1, Map.of(1, 1), 2, 5), 40, Set.of(), world, Long.MAX_VALUE, 0.25) == null) && (GearCrafting.quote(new GearCrafting.Recipe(901, 101, 1, Map.of(1, 1), 2, 5), 43, Set.of(), world, Long.MAX_VALUE, 0.25) != null));
+		check("nor a grade not yet open to her", (GearCrafting.quote(d, 19, Set.of(), world, Long.MAX_VALUE, 0.25) == null) && (GearCrafting.quote(c, 39, Set.of(), world, Long.MAX_VALUE, 0.25) == null));
+		check("nor without a material in the towns or the vendors", !GearCrafting.craftable(d, 30, Set.of(), market(Map.of(1, 10L, 900, 1L), reference, Map.of())));
+		check("nor without a recipe to be had", !GearCrafting.craftable(d, 30, Set.of(), market(Map.of(1, 10L, 2, 10L), reference, Map.of())) && GearCrafting.craftable(d, 30, Set.of(900), market(Map.of(1, 10L, 2, 10L), reference, Map.of())));
+		check("nor a piece that costs more than its reference price", !GearCrafting.craftable(d, 30, Set.of(), market(stock, Map.of(1, 100L, 2, 500L, 100, 800L, 900, 1000L), Map.of())));
+		check("nor a piece a vendor shop already sells for less", !GearCrafting.craftable(d, 30, Set.of(), market(stock, reference, Map.of(100, 900L))) && GearCrafting.craftable(d, 30, Set.of(), market(stock, reference, Map.of(100, 4000L))));
+		check("D gear sells in Gludio, C and better in Giran", d.saleTown().equals("Gludio") && c.saleTown().equals("Giran"));
+	}
+
+	private static void testPlayerRequests()
+	{
+		final PlayerRequests book = new PlayerRequests();
+		final long t0 = 1_000_000L;
+		book.open(7, "Ann", 40, 100, Map.of(1, 5L, 2, 1L), t0);
+		book.open(8, "Bob", 50, 101, Map.of(1, 2L), t0);
+		check("requests set stock aside", (book.reserved(-1L).get(1) == 7L) && (book.reserved(7L).get(1) == 2L) && book.reserved(PlayerRequests.ALL_FREE).isEmpty());
+		check("a request is not asked before 10 minutes", book.askable(t0 + PlayerRequests.ASK_AFTER_MS - 1).isEmpty() && (book.askable(t0 + PlayerRequests.ASK_AFTER_MS).size() == 2));
+		check("one ask, then it waits", book.ask(7, t0 + PlayerRequests.ASK_AFTER_MS) && !book.ask(7, t0 + PlayerRequests.ASK_AFTER_MS + 1) && book.asked(7) && (book.askable(t0 + PlayerRequests.ASK_AFTER_MS).size() == 1));
+		check("a yes confirms it", (book.confirm(7, t0 + PlayerRequests.ASK_AFTER_MS + 1000L) != null) && !book.asked(7) && (book.confirm(8, t0) == null));
+		book.ask(8, t0 + PlayerRequests.ASK_AFTER_MS);
+		final long late = t0 + PlayerRequests.ASK_AFTER_MS + PlayerRequests.ANSWER_MS + 1;
+		check("silence is a no and frees the stock", (book.expire(late).size() == 1) && (book.of(8) == null) && (book.of(7) != null) && (book.reserved(-1L).get(1) == 5L));
+		check("a confirmed request that is never started lapses", book.expire(t0 + PlayerRequests.ASK_AFTER_MS + 1000L + PlayerRequests.CONFIRMED_LIFE_MS + 1).size() == 1);
+		book.deny(31, t0);
+		check("a request she cannot make may be tried again in 5 minutes", (book.cooldownLeft(31, t0) == PlayerRequests.DENIED_COOLDOWN_MS) && (book.cooldownLeft(31, t0 + PlayerRequests.DENIED_COOLDOWN_MS) == 0L));
+		check("one request an hour, even after it lapsed", (book.cooldownLeft(7, t0 + 1000L) > 0L) && (book.cooldownLeft(7, t0 + PlayerRequests.COOLDOWN_MS) == 0L) && (book.cooldownLeft(99, t0) == 0L));
+		book.spend(9, 5000L, Map.of(3, 2L));
+		final PlayerRequests copy = new PlayerRequests();
+		copy.open(5, "Cy", 20, 102, Map.of(4, 1L), t0);
+		copy.spend(9, 5000L, Map.of(3, 2L));
+		final PlayerRequests loaded = new PlayerRequests();
+		loaded.decode(copy.encode());
+		check("requests, what she laid out and the cooldown survive a restart", (loaded.of(5).mats().get(4) == 1L) && (loaded.spent(9).outlay() == 5000L) && (loaded.spent(9).mats().get(3) == 2L) && (loaded.cooldownLeft(5, t0 + 1L) > 0L));
+		check("settling returns what she kept", (loaded.settle(9) != null) && (loaded.spent(9) == null));
+	}
+
+	private static void testGearStreak()
+	{
+		final GearCrafting.Params params = new GearCrafting.Params(0L, 0.5, 45.0, 120_000L, 1_200_000L, 0.6, 0.8, 21_600_000L, 86_400_000L);
+		boolean inRange = true;
+		for (int i = 0; i <= 100; i++)
+		{
+			final int streak = params.streakFor(i / 100.0);
+			inRange &= (streak >= 4) && (streak <= 10);
+		}
+		check("a streak is 4 to 10 orders in a row", inRange && (params.streakFor(0.0) == 4) && (params.streakFor(1.0) == 10));
+		check("she hunts a guaranteed while after it", params.huntMs() == GearCrafting.HUNT_MS);
+	}
+
+	private static void testGearOrders()
+	{
+		final GearOrders book = new GearOrders();
+		book.wish(1L, 30, 100, 5000L, 1000L);
+		book.wish(2L, 55, 101, 9000L, 2000L);
+		book.wish(3L, 41, 100, 7000L, 1500L);
+		book.wish(4L, 55, 102, 9000L, 1000L);
+		final List<GearOrders.Order> wishes = book.wishes();
+		check("the strongest hunter is served first, the oldest first among equals", (wishes.size() == 4) && (wishes.get(0).botId() == 4L) && (wishes.get(1).botId() == 2L) && (wishes.get(2).botId() == 3L) && (wishes.get(3).botId() == 1L));
+		book.wish(1L, 31, 103, 6000L, 3000L);
+		check("a hunter has one wish: a new one replaces the old", (book.wishes().size() == 4) && (book.of(1L).productId() == 103) && (book.of(1L).botLevel() == 31));
+		final GearOrders.Order taken = book.accept(4L, 8000L, 1000L, 600_000L, "Aden", 4000L);
+		check("she takes a wish: it is crafting, with its price, advance and place", (taken != null) && (taken.state() == GearOrders.State.CRAFTING) && (taken.price() == 8000L) && (taken.advance() == 1000L) && (taken.town().equals("Aden")) && (taken.due() == 7000L));
+		check("she crafts one at a time", (book.crafting() != null) && (book.crafting().botId() == 4L) && (book.wishes().size() == 3));
+		book.wish(4L, 55, 999, 1L, 5000L);
+		book.clearWish(4L);
+		check("a wish refreshed or cleared mid craft does not touch the order", (book.of(4L).state() == GearOrders.State.CRAFTING) && (book.of(4L).productId() == 102));
+		check("a wish that is not a wish cannot be taken twice", book.accept(4L, 1L, 0L, 1L, "x", 1L) == null);
+		check("it becomes ready, parked in a town", (book.ready(4L, "Giran", 6000L).state() == GearOrders.State.READY) && (book.ready(102) == 1) && (book.crafting() == null));
+		book.clearWish(2L);
+		check("a hunter that no longer wishes drops its wish", book.of(2L) == null);
+		final GearOrders copy = new GearOrders();
+		copy.decode(book.encode());
+		check("the book is kept across a restart", (copy.of(4L).state() == GearOrders.State.READY) && (copy.of(4L).town().equals("Giran")) && (copy.of(4L).due() == 7000L) && (copy.wishes().size() == 2) && (copy.of(1L).productId() == 103));
+		final List<GearOrders.Order> gone = copy.expire(6000L + 7_000_000L, 5_000_000L, 6_000_000L, 24_000_000L);
+		check("a wish nobody refreshed and a piece nobody came for go stale", (gone.size() == 3) && (copy.of(4L) == null) && (copy.wishes().isEmpty()));
+		check("done is done", (book.remove(4L) != null) && (book.remove(4L) == null));
+	}
+
+	private static void testRaidStats()
+	{
+		final RaidStats stats = new RaidStats(20);
+		for (int i = 0; i < 20; i++)
+		{
+			stats.record(25001, "Greyclaw Kutus", 23, 0.8, false, 6, 300.0, 1.2);
+		}
+		final RaidStats.Line deadly = stats.line(25001);
+		check("it counts the fights, wins and the wins expected", (deadly.attempts() == 20) && (deadly.wins() == 0) && (Math.abs(deadly.expectedWins() - 16.0) < 1e-9));
+		check("20 losses at an 80% chance is an outlier, deadlier than modeled", (deadly.z() < -RaidStats.OUTLIER_Z) && (deadly.flag() != null) && deadly.flag().startsWith("Deadlier"));
+		check("it raises one alert for it", stats.takeAlerts().size() == 1);
+		stats.record(25001, "Greyclaw Kutus", 23, 0.8, false, 6, 300.0, 1.2);
+		check("and does not repeat the alert while it stays an outlier", stats.takeAlerts().isEmpty());
+		final RaidStats fair = new RaidStats(20);
+		for (int i = 0; i < 20; i++)
+		{
+			fair.record(25002, "Fair", 30, 0.8, i % 5 != 0, 7, 400.0, 1.0); // 16 wins in 20, as predicted
+		}
+		check("results as predicted are not flagged", (fair.line(25002).flag() == null) && fair.takeAlerts().isEmpty());
+		final RaidStats few = new RaidStats(20);
+		for (int i = 0; i < 4; i++)
+		{
+			few.record(25003, "Few", 30, 0.8, false, 7, 400.0, 1.0);
+		}
+		check("a few fights are not enough to call an outlier", few.line(25003).flag() == null);
+		final RaidStats easy = new RaidStats(20);
+		for (int i = 0; i < 20; i++)
+		{
+			easy.record(25004, "Easy", 30, 0.3, true, 7, 400.0, 1.0);
+		}
+		check("wins where the model said they would lose is an easier boss than modeled", (easy.line(25004).flag() != null) && easy.line(25004).flag().startsWith("Easier"));
+		check("only the latest fights count: the window slides", (stats.line(25001).recentAttempts() == 20) && (stats.line(25001).attempts() == 21));
+		check("the most out of line boss comes first", stats.lines().get(0).id() == 25001);
+		final RaidStats copy = new RaidStats(20);
+		copy.decode(stats.encode());
+		check("the figures read back from their text", (copy.line(25001) != null) && (copy.line(25001).attempts() == 21) && (copy.line(25001).recentAttempts() == 20) && (copy.line(25001).flag() != null) && "Greyclaw Kutus".equals(copy.line(25001).name()));
+		check("a boss that was already an outlier before a restart does not alert again", copy.takeAlerts().isEmpty() && copy.line(25001).flag() != null);
+		copy.decode("junk\n25009|Bad|x");
+		check("garbage reads as nothing", copy.lines().isEmpty());
+		check("the JSON lists the bosses and their flags", stats.toJson().contains("\"id\":25001") && stats.toJson().contains("\"flag\":\"Deadlier"));
+	}
+
+	private static List<RaidPlanner.Member> noBuffer(List<RaidPlanner.Member> pool)
+	{
+		final List<RaidPlanner.Member> list = new ArrayList<>(pool);
+		list.removeIf(m -> m.seat() == RaidPlanner.Seat.BUFFER);
+		return list;
+	}
+
+	private static void testShotDemand()
+	{
+		final ShotDemand demand = new ShotDemand();
+		// Giran's hunters: 600 shots fired in the first hour, then 900 fired of 1500 wanted in the second.
+		demand.record("Giran", 1463, 600, 600, 0L);
+		demand.record("Giran", 1463, 900, 1500, HOUR + (HOUR / 2));
+		demand.record("Giran", 1464, 100, 100, HOUR + 10L);
+		demand.record("Aden", 1463, 50, 50, HOUR + 10L);
+		final ShotDemand.Rate full = demand.perHour("Giran", 1463, 2, 2 * HOUR - 1L);
+		check("shots fired per hour over a window", (Math.abs(full.fired() - 750.0) < 1e-3) && (Math.abs(full.wanted() - 1050.0) < 1e-3));
+		check("shots wanted but missed are the difference", Math.abs(full.missed() - 300.0) < 1e-3);
+		check("the most recent hour alone", Math.abs(demand.perHour("Giran", 1463, 1, 2 * HOUR - 1L).fired() - 900.0) < 1e-3);
+		check("a town and an item are kept apart", (Math.abs(demand.perHour("Aden", 1463, 2, 2 * HOUR - 1L).fired() - 25.0) < 1e-3) && (demand.perHour("Aden", 1464, 2, 2 * HOUR - 1L).wanted() == 0.0));
+		check("a town lists the shots its hunters use", (demand.town("Giran", 2, 2 * HOUR - 1L).keySet().equals(java.util.Set.of(1463, 1464))) && demand.towns().equals(List.of("Aden", "Giran")));
+		// A restart: saved after 2 hours, back 5 hours later; the downtime is cut out so the rate holds.
+		final ShotDemand restored = new ShotDemand();
+		final int read = restored.decode(demand.encode(2 * HOUR - 1L), 7 * HOUR - 1L);
+		check("a saved demand reads back", read == 4);
+		final ShotDemand.Rate again = restored.perHour("Giran", 1463, 2, 7 * HOUR - 1L);
+		check("downtime does not sag the rate", (Math.abs(again.fired() - 750.0) < 1e-3) && (Math.abs(again.wanted() - 1050.0) < 1e-3));
+		check("garbage decodes to nothing", (new ShotDemand().decode("junk", 0L) == 0) && (new ShotDemand().decode(null, 0L) == 0));
+		final ShotDemand young = new ShotDemand();
+		young.record("Dion", 1463, 300, 300, 0L);
+		check("a younger tracker averages over the time it has run", Math.abs(young.perHour("Dion", 1463, 24, HOUR / 2).fired() - 600.0) < 1e-9);
+		demand.record("Giran", 1463, 5, 3, 3 * HOUR);
+		check("fired never counts above wanted", demand.perHour("Giran", 1463, 1, 3 * HOUR).fired() <= demand.perHour("Giran", 1463, 1, 3 * HOUR).wanted());
+		check("no town means nothing is recorded", new ShotDemand().towns().isEmpty());
 	}
 
 	private static void testTownStock()
@@ -611,6 +1510,204 @@ public class LivingTravelTest
 		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
 		final ColdRisk.Params risk = new ColdRisk.Params(deathsPerHour, 90_000L, restEveryMs, 60_000L, 3_600_000L);
 		return new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), risk, level -> 100_000L);
+	}
+
+	private static void testWaryAfterDeath() throws Exception
+	{
+		final ColdLife.Context context = riskyContext(0.0, 1_000_000_000L);
+		final ColdRisk.Params params = new ColdRisk.Params(0.0, 90_000L, 1_000_000_000L, 60_000L, 3_600_000L);
+		// Level 18 died once in Near Woods (10 to 20); Far Hills (15 to 25) also fits. Leaving town it takes Far Hills.
+		final ColdBot hurt = bot(18, "Near Woods", 100_000L, 10L, 2L, 0);
+		hurt.setRisk(ColdRisk.died(ColdRisk.State.EMPTY, "Near Woods", 0L, params));
+		hurt.setTown("Alpha");
+		hurt.setActivity(ColdLife.IN_TOWN);
+		hurt.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		runUntil(hurt, 1L, context, new ArrayList<>(), b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("a bot that died once in a zone leaves town for another that fits", "Far Hills".equals(hurt.getZone()));
+		// The same bot with no death keeps its zone.
+		final ColdBot fine = bot(18, "Near Woods", 100_000L, 10L, 2L, 0);
+		fine.setTown("Alpha");
+		fine.setActivity(ColdLife.IN_TOWN);
+		fine.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		runUntil(fine, 1L, context, new ArrayList<>(), b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("and one that did not keeps its zone", "Near Woods".equals(fine.getZone()));
+	}
+
+	private static void testMerchantGearErrand() throws Exception
+	{
+		// A D piece (product 100, recipe 900, Create Item 2) she can quote from the town stock; a player (id 7) wishes for it.
+		final GearCrafting.Recipe piece = new GearCrafting.Recipe(900, 100, 1, Map.of(1, 4, 2, 2), 1, 2);
+		final Map<Integer, Long> reference = Map.of(1, 100L, 2, 500L, 100, 5000L, 900, 1000L);
+		final Map<Integer, Long> stock = Map.of(1, 10L, 2, 10L, 900, 1L);
+		final GearOrders book = new GearOrders();
+		final long[] funds = {50_000L};
+		final ColdLife.Workshop shop = new ColdLife.Workshop()
+		{
+			@Override
+			public ShotCrafting.Prices prices()
+			{
+				return ShotCrafting.Prices.standard();
+			}
+
+			@Override
+			public Map<Integer, Double> wanted()
+			{
+				return Map.of(); // the shots need nothing
+			}
+
+			@Override
+			public long onSale(String town, int shotItemId)
+			{
+				return 0L;
+			}
+
+			@Override
+			public int shotFor(ColdBot bot)
+			{
+				return 1463;
+			}
+
+			@Override
+			public long buyBack(int shotItemId, long count)
+			{
+				return -1L;
+			}
+
+			@Override
+			public long shotPrice(String town, int shotItemId)
+			{
+				return 14L;
+			}
+
+			@Override
+			public boolean buyShots(String town, int shotItemId, long count, long unitPrice)
+			{
+				return false;
+			}
+
+			@Override
+			public String recipeTown(int recipeItemId, String preferred)
+			{
+				return null;
+			}
+
+			@Override
+			public long recipePrice(int recipeItemId)
+			{
+				return 5000L;
+			}
+
+			@Override
+			public boolean buyRecipe(String town, int recipeItemId, long price)
+			{
+				return false;
+			}
+
+			@Override
+			public void list(String town, long owner, int shotItemId, long count)
+			{
+			}
+
+			@Override
+			public long craftMs()
+			{
+				return 30 * 60_000L;
+			}
+
+			@Override
+			public double hoursOfStock()
+			{
+				return 2.0;
+			}
+
+			@Override
+			public long maxCrafts()
+			{
+				return 100L;
+			}
+
+			@Override
+			public GearCrafting.Params gearParams()
+			{
+				return new GearCrafting.Params(0L, 0.5, 45.0, 120_000L, 1_200_000L, 0.6, 0.8, 21_600_000L, 86_400_000L);
+			}
+
+			@Override
+			public GearCrafting.Market gearMarket(double share)
+			{
+				return market(stock, reference, Map.of());
+			}
+
+			@Override
+			public List<GearCrafting.Recipe> gearRecipes()
+			{
+				return List.of(piece);
+			}
+
+			@Override
+			public long gearFunds(long botId)
+			{
+				return funds[0];
+			}
+
+			@Override
+			public List<GearOrders.Order> gearWishes()
+			{
+				return book.wishes();
+			}
+
+			@Override
+			public List<String> gearAccept(GearOrders.Order wish, GearCrafting.Quote quote, long advance, long craftMs, long now)
+			{
+				book.accept(wish.botId(), quote.price(), advance, craftMs, "Giran", now);
+				return List.of("Giran");
+			}
+		};
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 4.0, 8, 300_000L, 2500.0, 6.0, 40);
+		final ColdLife.Context context = new ColdLife.Context(ZoneCatalog.parse(MERCHANT_XML), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 0L, null, null, null, null, shop);
+
+		final Supplier<ColdBot> merchant = () ->
+		{
+			final ColdBot sateya = bot(25, "Hunt", 100_000L, 1_000_000L, 5L, 5200);
+			sateya.setClassId(56);
+			sateya.setName("Sateya");
+			sateya.setSoulshots(10_000_000L);
+			sateya.setGearTier(9);
+			return sateya;
+		};
+		// Nobody wishes for anything: she keeps hunting.
+		final ColdBot idle = merchant.get();
+		ColdLife.advance(idle, 3_600_000L, 3_600_000L, context, new ArrayList<>());
+		check("with no wish and nothing to make she keeps hunting", ColdLife.HUNTING.equals(idle.getActivity()) && (idle.getTown() == null));
+		// A player wishes for the piece: she goes to town and takes the order.
+		book.wish(7L, 40, 100, 50_000L, 1000L);
+		final ColdBot taker = merchant.get();
+		final List<DecisionLog.Event> takerLog = new ArrayList<>();
+		for (int hour = 1; (hour <= 3) && (book.crafting() == null); hour++)
+		{
+			ColdLife.advance(taker, hour * 3_600_000L, 3_600_000L, context, takerLog);
+		}
+		check("a wish she can quote sends her to town, and she takes the order", (book.crafting() != null) && (book.crafting().botId() == 7L));
+		check("the plan named the gear order as the reason", takerLog.stream().anyMatch(e -> e.text().contains("A hunter's order for a piece of gear is waiting")));
+		// The hunter can no longer pay: no errand.
+		final GearOrders fresh = new GearOrders();
+		fresh.wish(7L, 40, 100, 50_000L, 1000L);
+		book.decode(fresh.encode());
+		funds[0] = 10L;
+		final ColdBot broke = merchant.get();
+		ColdLife.advance(broke, 3_600_000L, 3_600_000L, context, new ArrayList<>());
+		check("a wish the hunter cannot pay for sends her nowhere", ColdLife.HUNTING.equals(broke.getActivity()) && (broke.getTown() == null));
+		funds[0] = 50_000L;
+		// Goods still to sell: blocked.
+		final ColdBot carrying = merchant.get();
+		carrying.setCarry(1463, 100L, "Gludio");
+		ColdLife.advance(carrying, 3_600_000L, 3_600_000L, context, new ArrayList<>());
+		check("with unsold goods in her bag the gear order waits too", ColdLife.HUNTING.equals(carrying.getActivity()) && (carrying.getTown() == null));
+		// Not the Merchant: never.
+		final ColdBot artisan = merchant.get();
+		artisan.setName("Other");
+		ColdLife.advance(artisan, 3_600_000L, 3_600_000L, context, new ArrayList<>());
+		check("another Artisan never gets the gear errand", ColdLife.HUNTING.equals(artisan.getActivity()) && (artisan.getTown() == null));
 	}
 
 	private static void testLivingChat()
@@ -858,6 +1955,280 @@ public class LivingTravelTest
 		quick.setClassId(18);
 		runUntil(quick, 0L, instant, new ArrayList<>(), b -> (b.getClassId() != 18));
 		check("no quest hunt when its length is 0", (quick.getClassId() == ClassPath.next(18, quick.getId())) && (quick.getQuest() == null));
+
+		// A bot with its class change to do is not eligible for a raid until it is done.
+		final ColdLife.Context classes = classContext();
+		final ColdBot due = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		due.setClassId(18);
+		final ColdBot early = bot(19, "Near Woods", 20_000L, 10L, 2L, 5000);
+		early.setClassId(18);
+		final ColdBot questing = bot(25, "Near Woods", 20_000L, 10L, 2L, 5000);
+		questing.setClassId(18);
+		questing.setQuest(new ClassPath.Quest(ClassPath.Stage.HUNT, ClassPath.next(18, questing.getId()), 1L));
+		final ColdBot done = bot(25, "Near Woods", 20_000L, 10L, 2L, 5000);
+		done.setClassId(ClassPath.next(18, done.getId()));
+		check("a bot due its class change is not eligible for raids", ColdLife.classChangePending(due, classes) && ColdLife.classChangePending(questing, classes));
+		// A bot picked for a raid stocks up first, but buys no gear.
+		final ColdBot raider = bot(40, "Near Woods", 50_000L, 0L, 2L, 0);
+		raider.setSoulshots(0L);
+		raider.setLoot(1_000L);
+		final int tier = raider.getGearTier();
+		final List<DecisionLog.Event> raidLog = new ArrayList<>();
+		ColdLife.prepareForRaid(raider, context(0), raidLog);
+		check("a bot picked for a raid sells its loot and buys potions and shots first", (raider.getLoot() == 0L) && (raider.getPotions() > 0L) && (raider.getSoulshots() > 0L) && raidLog.stream().anyMatch(e -> e.text().startsWith("Stopped at the grocer in Alpha to stock up for the raid")));
+		check("but no gear", raider.getGearTier() == tier);
+		final ColdBot stocked = bot(40, "Near Woods", 50_000L, 15L, 2L, 0);
+		final List<DecisionLog.Event> stockedLog = new ArrayList<>();
+		ColdLife.prepareForRaid(stocked, context(0), stockedLog);
+		check("one that is stocked already buys nothing", stockedLog.isEmpty() && (stocked.getAdena() == 50_000L));
+		check("one before its level, or past its class change, is", !ColdLife.classChangePending(early, classes) && !ColdLife.classChangePending(done, classes) && !ColdLife.classChangePending(due, context(0)));
+		final ColdBot brokeRaider = bot(40, "Near Woods", 0L, 0L, 2L, 0);
+		brokeRaider.setLoot(0L);
+		final ColdBot richRaider = bot(40, "Near Woods", 50_000L, 0L, 2L, 0);
+		final ColdBot stockedRaider = bot(40, "Near Woods", 0L, 15L, 2L, 0);
+		check("a bot with no potions and no money to buy any is not fit for a raid", !ColdLife.canSupplyForRaid(brokeRaider, context(0)));
+		check("one that can afford potions, or has them, is", ColdLife.canSupplyForRaid(richRaider, context(0)) && ColdLife.canSupplyForRaid(stockedRaider, context(0)));
+		final SupplyPlanner.Params flatSupply = context(0).supply().withSoulshotsPerKill(3.0);
+		final long flatTarget = SupplyPlanner.soulshotTarget(true, flatSupply);
+		final long fastTarget = SupplyPlanner.soulshotTarget(true, flatSupply.withKillsPerMinute(flatSupply.killsPerMinute() * 2.0));
+		check("a bot's own kill rate sets its shot stock: a fast killer carries more, none given keeps the flat rate", (fastTarget > flatTarget) && (SupplyPlanner.soulshotTarget(true, flatSupply.withKillsPerMinute(0.0)) == flatTarget));
+		final ColdBot earner = bot(40, "Near Woods", 0L, 0L, 2L, 0);
+		check("a bot that has earned nothing yet has no potion figure and keeps the flat habit", (ColdLife.potionCapFor(earner, 330L) < 0.0) && (ColdLife.potionCeiling(earner, 4.0) == 4.0));
+		earner.setIncomeRate(100_000.0);
+		check("what it can afford to drink is a share of its income over the potion price", Math.abs(ColdLife.potionCapFor(earner, 330L) - ((100_000.0 * ColdLife.POTION_SPEND_SHARE) / 330.0)) < 1e-9);
+		earner.setIncomeRate(5_000_000.0);
+		check("and never past the potion reuse delay", ColdLife.potionCapFor(earner, 330L) == LivingSupplies.potionThroughput(earner.getLevel()));
+		earner.setIncomeRate(1_000.0);
+		earner.setPotionCap(ColdLife.potionCapFor(earner, 330L));
+		check("a poor earner drinks fewer than the flat habit", ColdLife.potionCeiling(earner, 4.0) < 1.0);
+		brokeRaider.setShotsPerKill(-2.0);
+		check("a shots-per-kill figure is never negative", brokeRaider.getShotsPerKill() == 0.0);
+		brokeRaider.setKillRate(-5.0);
+		check("a kill rate is never negative", brokeRaider.getKillRate() == 0.0);
+		final ColdLife.Needs owed = ColdLife.needsOf(due, null, classes, 0L);
+		check("the needs snapshot reports the pending class change that keeps a bot out of raids", owed.classPending() && !owed.anyOpen());
+		check("a bot with no town has no errands", (owed.classErrand()[0] == null) && (owed.craftErrand()[0] == null));
+	}
+
+	/** The whole trip worked out before setting out, potions on the way, a class change that cuts a break short, and zones reached through chains of gatekeepers. */
+	private static void testClassTripSafety() throws Exception
+	{
+		final String master = "ElfHumanFighterChange2";
+		final ZoneCatalog dead = ZoneCatalog.parse(DEAD_END_XML);
+		final ZoneCatalog.Route route = dead.masterRoute(master, dead.town("Dead"));
+		check("the route adds up every hop: Dead to Far through the hub", (route != null) && "Hub".equals(route.first().name()) && "Far".equals(route.last().name()) && (route.fee() == 1200L));
+		check("a town with the master is a free trip", (dead.masterRoute(master, dead.town("Far")).fee() == 0L) && (dead.masterRoute("NoSuchMaster", dead.town("Dead")) == null));
+		check("the fees to every town through any chain", (dead.feesFrom(dead.town("Dead")).get("Far") == 1200L) && (dead.feesFrom(dead.town("Dead")).get("Dead") == 0L) && (dead.feesFrom(dead.town("Dead")).get("Pricey") == 9000L));
+		check("the nearest master it can walk to", "Far".equals(dead.walkableMasterTown(master, dead.town("Dead")).name()));
+
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
+		final long[] quest = new long[]
+		{
+			600_000L,
+			1_200_000L,
+			1_800_000L
+		};
+		final ColdLife.Context context = new ColdLife.Context(dead, supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 0L, quest);
+
+		// Enough for the first hop but not for the whole trip: it must not pay the hub and then sit there; it runs instead.
+		final ColdBot short1 = bot(45, "Dead Hills", 1_000L, 10L, 2L, 6000);
+		short1.setClassId(19);
+		short1.setQuest(new ClassPath.Quest(ClassPath.Stage.TAKE, 20, 0L));
+		final List<DecisionLog.Event> shortLog = new ArrayList<>();
+		runUntil(short1, 0L, context, shortLog, b -> (b.getQuest().stage() == ClassPath.Stage.HUNT));
+		check("it cannot cover the whole trip, so it does not start paying for it", shortLog.stream().noneMatch(e -> e.text().startsWith("Paid the Dead gatekeeper")));
+		check("it runs to the master and takes the quest", shortLog.stream().anyMatch(e -> e.text().contains("so runs to the class master in Far")) && (short1.getQuest().stage() == ClassPath.Stage.HUNT));
+
+		// Enough for the trip with money over: the potions are bought first, and the trip is still paid.
+		final ColdBot rich = bot(45, "Dead Hills", 20_000L, 0L, 2L, 6000);
+		rich.setClassId(19);
+		rich.setQuest(new ClassPath.Quest(ClassPath.Stage.TAKE, 20, 0L));
+		final List<DecisionLog.Event> richLog = new ArrayList<>();
+		runUntil(rich, 0L, context, richLog, b -> (b.getQuest().stage() == ClassPath.Stage.HUNT));
+		check("with money over it shops on the way, holding back the fees", richLog.stream().anyMatch(e -> e.text().startsWith("Shopped in Dead") && e.text().contains("for the way to its class master")) && richLog.stream().anyMatch(e -> e.text().contains("class master in Hub")));
+		check("and still reaches the master by gatekeeper, with potions", richLog.stream().noneMatch(e -> e.text().contains("runs to")) && richLog.stream().anyMatch(e -> e.text().startsWith("Took the quest for Temple Knight from the class master in Far")) && (rich.getPotions() > 0L));
+
+		// A class change that falls due ends a break, a rest or a trip to a zone early.
+		final ColdLife.Context classes = classContext();
+		final ColdBot afk = bot(20, "Near Woods", 20_000L, 10L, 2L, 0);
+		afk.setClassId(18);
+		afk.setActivity(ColdLife.AFK);
+		afk.setTown("Alpha");
+		afk.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 600_000L));
+		final List<DecisionLog.Event> afkLog = new ArrayList<>();
+		ColdLife.advance(afk, 1_000L, 1_000L, classes, afkLog);
+		check("a class change due ends a break early", ColdLife.CLASS_MASTER.equals(afk.getActivity()) && (afk.getQuest() != null) && afkLog.stream().anyMatch(e -> e.text().contains("ends its break early")));
+		final ColdBot rest = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		rest.setClassId(18);
+		rest.setActivity(ColdLife.RESTING);
+		rest.setLeg(TravelLeg.stay(new Point(5000, 0, 0), 0L, 600_000L));
+		final List<DecisionLog.Event> restLog = new ArrayList<>();
+		ColdLife.advance(rest, 1_000L, 1_000L, classes, restLog);
+		check("and a rest", ColdLife.HUNTING.equals(rest.getActivity()) && (rest.getQuest() != null) && restLog.stream().anyMatch(e -> e.text().contains("ends its rest early")));
+		final ColdBot trip = bot(20, "Near Woods", 20_000L, 10L, 2L, 0);
+		trip.setClassId(18);
+		trip.setActivity(ColdLife.TO_ZONE);
+		trip.setLeg(TravelLeg.walk(new Point(0, 0, 0), new Point(5000, 0, 0), 0L, 10.0));
+		final List<DecisionLog.Event> tripLog = new ArrayList<>();
+		ColdLife.advance(trip, 1_000L, 1_000L, classes, tripLog);
+		check("and a trip to a zone", ColdLife.HUNTING.equals(trip.getActivity()) && (trip.getQuest() != null) && tripLog.stream().anyMatch(e -> e.text().contains("ends its trip to Near Woods early")));
+		final ColdBot notDue = bot(19, "Near Woods", 20_000L, 10L, 2L, 0);
+		notDue.setClassId(18);
+		notDue.setActivity(ColdLife.TO_ZONE);
+		notDue.setLeg(TravelLeg.walk(new Point(0, 0, 0), new Point(5000, 0, 0), 0L, 10.0));
+		ColdLife.advance(notDue, 1_000L, 1_000L, classes, new ArrayList<>());
+		check("a class change that is not due leaves the trip alone", ColdLife.TO_ZONE.equals(notDue.getActivity()) && (notDue.getQuest() == null));
+
+		// Back in town after something other than hunting (a raid, a death) with the level for its class change: it sees it at once.
+		final ColdBot returning = bot(20, "Near Woods", 20_000L, 10L, 2L, 0);
+		returning.setClassId(18);
+		returning.setZone(null);
+		returning.setTown("Alpha");
+		returning.setActivity(ColdLife.TO_TOWN);
+		returning.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> returningLog = new ArrayList<>();
+		runUntil(returning, 1L, classes, returningLog, b -> ColdLife.CLASS_MASTER.equals(b.getActivity()));
+		check("a bot back in town with its class change due goes to the master", (returning.getQuest() != null) && ColdLife.CLASS_MASTER.equals(returning.getActivity()) && returningLog.stream().anyMatch(e -> e.text().startsWith("Reached level 20")));
+
+		// Zones through a chain of gatekeepers, the total known before the bot sets out.
+		final ZoneCatalog chain = ZoneCatalog.parse(DEAD_END_XML.replace("</zones>", "<zone name=\"Far Plains\" minLevel=\"40\" maxLevel=\"60\"><teleport town=\"Far\" x=\"205000\" y=\"0\" z=\"0\" fee=\"100\"/><spot x=\"206000\" y=\"0\" z=\"0\"/></zone></zones>"));
+		final ZoneChooser.Choice far = ZoneChooser.route(chain.zone("Far Plains"), chain.town("Dead"), chain);
+		check("a zone two gatekeepers away is reached, with every fee added up", (far != null) && (far.way() == ZoneChooser.Way.HOP) && "Far".equals(far.viaTown()) && (far.fee() == 1300L));
+		check("and a bot that cannot cover all of it does not pick it", ZoneChooser.choose(new ZoneChooser.Situation(50, "Elf", null, chain.town("Dead"), 1_000L, null, 8), chain, null).zone().name().equals("Dead Hills"));
+
+		// Outleveled and broke while hunting: it walks off to a zone that fits rather than overhunt the one it outgrew.
+		final ColdBot stranded = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
+		runUntil(stranded, 0L, context(0), new ArrayList<>(), b -> !"Near Woods".equals(b.getZone()) && ColdLife.HUNTING.equals(b.getActivity()));
+		check("an outleveled bot with no money moves to a zone that fits", "Far Hills".equals(stranded.getZone()) || "Beyond".equals(stranded.getZone()));
+	}
+
+	// A dead-end town (Dead) whose gatekeeper reaches no class master, a hub (Hub) and a far town (Far) with the second masters;
+	// Pricey also has them but costs far more to reach directly than going through the hub.
+	private static final String DEAD_END_XML = "<zones>" //
+		+ "<town name=\"Dead\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/><grocer npcId=\"2\" x=\"0\" y=\"100\" z=\"0\"/><route town=\"Hub\" fee=\"500\"/><route town=\"Pricey\" fee=\"9000\"/></town>" //
+		+ "<town name=\"Hub\" x=\"100000\" y=\"0\" z=\"0\"><gatekeeper npcId=\"3\" x=\"100100\" y=\"0\" z=\"0\"/><grocer npcId=\"4\" x=\"100000\" y=\"100\" z=\"0\"/><route town=\"Dead\" fee=\"500\"/><route town=\"Far\" fee=\"700\"/></town>" //
+		+ "<town name=\"Far\" x=\"200000\" y=\"0\" z=\"0\"><gatekeeper npcId=\"5\" x=\"200100\" y=\"0\" z=\"0\"/><grocer npcId=\"6\" x=\"200000\" y=\"100\" z=\"0\"/><master script=\"ElfHumanFighterChange2\" npcId=\"7\" x=\"200000\" y=\"300\" z=\"0\"/><route town=\"Hub\" fee=\"700\"/></town>" //
+		+ "<town name=\"Pricey\" x=\"300000\" y=\"0\" z=\"0\"><gatekeeper npcId=\"8\" x=\"300100\" y=\"0\" z=\"0\"/><grocer npcId=\"9\" x=\"300000\" y=\"100\" z=\"0\"/><master script=\"ElfHumanFighterChange2\" npcId=\"10\" x=\"300000\" y=\"300\" z=\"0\"/><route town=\"Dead\" fee=\"9000\"/></town>" //
+		+ "<zone name=\"Dead Hills\" minLevel=\"1\" maxLevel=\"80\"><teleport town=\"Dead\" x=\"5000\" y=\"0\" z=\"0\" fee=\"100\"/><spot x=\"6000\" y=\"0\" z=\"0\"/></zone>" //
+		+ "</zones>";
+
+	/** Free for the low levels, the class change before the shopping, a way to every master, and the class change first of all goals. */
+	private static void testClassChangeFirst() throws Exception
+	{
+		// A way to the master through a hub, by the cheapest route.
+		final ZoneCatalog dead = ZoneCatalog.parse(DEAD_END_XML);
+		check("a town with no master near sends it to the hub", "Hub".equals(dead.masterTown("ElfHumanFighterChange2", dead.town("Dead")).name()));
+		check("the hub sends it on", "Far".equals(dead.masterTown("ElfHumanFighterChange2", dead.town("Hub")).name()));
+		check("a town with the master is its own", "Far".equals(dead.masterTown("ElfHumanFighterChange2", dead.town("Far")).name()));
+		check("no master anywhere is null", (dead.masterTown("NoSuchMaster", dead.town("Dead")) == null) && (dead.masterTown(null, dead.town("Dead")) == null));
+		check("a dear direct route loses to a cheap one through the hub", "Hub".equals(dead.masterTown("ElfHumanFighterChange2", dead.town("Dead")).name()));
+
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
+		final long[] quest = new long[]
+		{
+			600_000L,
+			1_200_000L,
+			1_800_000L
+		};
+		final ColdLife.Context deadEnd = new ColdLife.Context(dead, supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 0L, quest);
+		final ColdBot stuck = bot(45, "Dead Hills", 100_000L, 10L, 2L, 6000);
+		stuck.setClassId(19);
+		stuck.setQuest(new ClassPath.Quest(ClassPath.Stage.TAKE, 20, 0L));
+		final List<DecisionLog.Event> deadLog = new ArrayList<>();
+		runUntil(stuck, 0L, deadEnd, deadLog, b -> (b.getQuest().stage() == ClassPath.Stage.HUNT));
+		check("a bot in a dead-end town still reaches a class master, through the hub", (stuck.getQuest().stage() == ClassPath.Stage.HUNT) && deadLog.stream().anyMatch(e -> e.text().contains("class master in Hub")) && deadLog.stream().anyMatch(e -> e.text().startsWith("Took the quest for Temple Knight from the class master in Far")));
+
+		// Free gatekeepers for the low levels: no money needed for the way to the master.
+		final ColdLife.Params freeTravel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0, ColdLife.Params.DEFAULT_SPIRITSHOTS_PER_KILL, 40);
+		final ColdLife.Context free = new ColdLife.Context(catalog(), supply(), freeTravel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 0L, quest);
+		final ColdBot poor = bot(30, "Near Woods", 300L, 10L, 2L, 5000);
+		poor.setClassId(19);
+		poor.setQuest(new ClassPath.Quest(ClassPath.Stage.TAKE, 20, 0L));
+		final List<DecisionLog.Event> freeLog = new ArrayList<>();
+		runUntil(poor, 0L, free, freeLog, b -> (b.getQuest().stage() == ClassPath.Stage.HUNT));
+		check("a low-level bot with almost no adena still goes to the master", (poor.getQuest().stage() == ClassPath.Stage.HUNT) && (poor.getAdena() >= 0L) && freeLog.stream().anyMatch(e -> e.text().contains("(free) to go to the class master in Beta")));
+		final ColdBot payer = bot(45, "Near Woods", 300L, 10L, 2L, 5000);
+		payer.setClassId(19);
+		payer.setQuest(new ClassPath.Quest(ClassPath.Stage.TAKE, 20, 0L));
+		final List<DecisionLog.Event> payerLog = new ArrayList<>();
+		runUntil(payer, 0L, free, payerLog, b -> (b.getQuest().stage() == ClassPath.Stage.HUNT));
+		check("above the free level the same bot cannot pay the gatekeeper, so it runs to the master", payerLog.stream().noneMatch(e -> e.text().startsWith("Paid the")) && payerLog.stream().anyMatch(e -> e.text().contains("so runs to the class master in Beta")) && (payer.getQuest().stage() == ClassPath.Stage.HUNT));
+
+		// Its class change before its shopping: the gatekeeper's fee is not spent on potions first.
+		final ColdLife.Context paid = classContext();
+		final ColdBot shopper = bot(40, "Near Woods", 1_500L, 0L, 0L, 5000);
+		shopper.setClassId(19);
+		shopper.setQuest(new ClassPath.Quest(ClassPath.Stage.TAKE, 20, 0L));
+		runUntil(shopper, 0L, paid, new ArrayList<>(), b -> (b.getQuest().stage() == ClassPath.Stage.HUNT));
+		check("it sees the class master before it shops", shopper.getQuest().stage() == ClassPath.Stage.HUNT);
+
+		// The class change outranks every other goal.
+		final GoalPlanner.View noPotions = new GoalPlanner.View(20, 20_000L, 0L, 5000L, 2L, 2, true, "Near Woods", 10, 20, null, "take the class change quest for Elven Knight", null);
+		check("it outranks a bot with no potions", "class".equals(GoalPlanner.plan(noPotions, prices(), supply()).chosen().key()));
+		final GoalPlanner.View tooWeak = new GoalPlanner.View(5, 20_000L, 10L, 5000L, 2L, 2, true, "Near Woods", 10, 20, "Newbie Field", "take the class change quest for Elven Knight", null);
+		check("and one too low for its zone", "class".equals(GoalPlanner.plan(tooWeak, prices(), supply()).chosen().key()));
+
+		// Every line gets through all three changes on the real map, whatever it earns.
+		final java.nio.file.Path real = java.nio.file.Path.of("dist/game/modules/living-population/data/zones.xml");
+		if (java.nio.file.Files.exists(real))
+		{
+			final ZoneCatalog map = ZoneCatalog.load(real);
+			final TravelConfig config = TravelConfig.defaults();
+			int finished = 0;
+			int runs = 0;
+			for (int base : new int[]
+			{
+				0,
+				10,
+				18,
+				25,
+				31,
+				38,
+				44,
+				49,
+				53
+			})
+			{
+				for (double wealth : new double[]
+				{
+					1.0,
+					10.0
+				})
+				{
+					for (int seed = 1; seed <= 2; seed++)
+					{
+						runs++;
+						final ColdLife.Context life = new ColdLife.Context(map, config.supplyParams(LivingPopulationConfig.defaults()), config.travelParams(), (level, tier) -> prices(), new HashMap<>(), new Random(base * 31L + seed), null, level -> 0L, config.classQuestParams());
+						final ColdBot walker = bot(15, null, 5_000L, 30L, 2L, 0);
+						walker.setId(100 + base);
+						walker.setRace("Human");
+						walker.setClassId(base);
+						ColdLife.adoptStartingZone(walker, map);
+						final List<DecisionLog.Event> noise = new ArrayList<>();
+						long now = 0L;
+						for (int step = 0; (step < 1200) && ((ClassPath.tier(walker.getClassId()) < 3) || (walker.getQuest() != null)); step++)
+						{
+							now += 300_000L;
+							if (ColdLife.isHunting(walker.getActivity()))
+							{
+								walker.setLoot(walker.getLoot() + Math.round(walker.getLevel() * walker.getLevel() * wealth / 12.0));
+								if ((walker.getLevel() < 80) && ((step % 8) == 0))
+								{
+									walker.setLevel(walker.getLevel() + 1);
+								}
+							}
+							ColdLife.advance(walker, now, 300_000L, life, noise);
+							noise.clear();
+						}
+						if ((ClassPath.tier(walker.getClassId()) >= 3) && (walker.getQuest() == null))
+						{
+							finished++;
+						}
+					}
+				}
+			}
+			check("every class line finishes its three class changes on the real map (" + finished + " of " + runs + ")", finished == runs);
+		}
 	}
 
 	/** A small skill tree: a free skill, two levels of one skill, a spellbook skill, an unsold book, and a level 30 one. */
@@ -1236,6 +2607,24 @@ public class LivingTravelTest
 		check("no potion stock gives light classes none either", (LivingSupplies.potionStockFor(10, 0) == 0) && (LivingSupplies.potionStockFor(9, 1) == 1));
 		check("potion use follows the role", (LivingSupplies.potionUseFactor(4) == 1.5) && (LivingSupplies.potionUseFactor(0) == 1.0) && (LivingSupplies.potionUseFactor(10) == 0.5) && (LivingSupplies.potionUseFactor(9) == 0.5));
 
+		// Weighing potions against resting: a bot drinks where the kills it gains pay for the potions, and rests for the rest.
+		final java.util.function.DoubleUnaryOperator flatGain = p -> 2.0 + (6.0 * Math.min(1.0, p / 100.0));
+		final java.util.function.DoubleUnaryOperator fadingGain = p -> 2.0 + (6.0 * Math.sqrt(Math.min(1.0, p / 100.0)));
+		check("potions that pay for themselves are all drunk", PotionPlanner.choose(flatGain, 100.0, 10.0, 20.0) == 100.0);
+		check("potions that cost more than the kills they add are not: the bot rests", PotionPlanner.choose(flatGain, 100.0, 10.0, 100.0) == 0.0);
+		check("with fading returns it drinks some and rests for the rest", PotionPlanner.choose(fadingGain, 100.0, 10.0, 30.0) == 25.0);
+		check("with no value or price known it drinks what it needs, and nothing when it needs none", (PotionPlanner.choose(flatGain, 100.0, 0.0, 30.0) == 100.0) && (PotionPlanner.choose(flatGain, 100.0, 10.0, 0.0) == 100.0) && (PotionPlanner.choose(flatGain, 0.0, 10.0, 30.0) == 0.0));
+
+		// Which potion to drink: the cheapest per HP that keeps up with the need (prices as in the item data: 90 / 330 / 900).
+		final java.util.function.IntToLongFunction shopPrice = id -> (id == 1060) ? 90L : (id == 1061) ? 330L : (id == 1539) ? 900L : 0L;
+		check("a small need takes the potion cheapest for its HP", LivingSupplies.bestPotion(40, 50.0, shopPrice).itemId() == 1060);
+		check("a need the small potion cannot keep up with takes the next", LivingSupplies.bestPotion(40, 200.0, shopPrice).itemId() == 1061);
+		check("a need only the biggest keeps up with takes the Greater potion", LivingSupplies.bestPotion(40, 500.0, shopPrice).itemId() == 1539);
+		check("below level 20 only the Lesser potion", LivingSupplies.bestPotion(12, 500.0, shopPrice).itemId() == 1060);
+		check("no price known gives none", LivingSupplies.bestPotion(40, 50.0, id -> 0L) == null);
+		check("a unit of potion costs the HP it heals over the potion's", (LivingSupplies.unitPrice(LivingSupplies.bestPotion(40, 200.0, shopPrice), 40, 330L) == 330L) && (LivingSupplies.unitPrice(LivingSupplies.bestPotion(40, 50.0, shopPrice), 40, 90L) == 270L) && (LivingSupplies.unitPrice(LivingSupplies.bestPotion(40, 500.0, shopPrice), 40, 900L) == 432L));
+		check("the reuse delay caps the units an hour by the biggest potion", (LivingSupplies.potionThroughput(40) == 750.0) && (LivingSupplies.potionThroughput(12) == 360.0));
+
 		// Mystics fire spiritshots of their grade, at their own rate.
 		check("mystics are told apart from archers", LivingSupplies.isMystic(10) && !LivingSupplies.isMystic(9) && LivingSupplies.isLight(9));
 		check("a mystic buys spiritshots of its grade", (LivingSupplies.shotIdFor(10, 0) == 2509) && (LivingSupplies.shotIdFor(10, 40) == 2511) && (LivingSupplies.shotIdFor(0, 40) == 1464));
@@ -1270,7 +2659,7 @@ public class LivingTravelTest
 		// A bot that picks a zone is counted there at once, so the next one leaving in the same tick sees it.
 		final ColdLife.Context context = context(0);
 		context.occupancy().put("Near Woods", 3);
-		final ColdBot mover = bot(25, "Near Woods", 600L, 10L, 2L, 0);
+		final ColdBot mover = bot(20, "Near Woods", 600L, 10L, 2L, 0);
 		mover.setActivity(ColdLife.IN_TOWN);
 		mover.setTown("Alpha");
 		mover.setGearTier(2);
@@ -1351,6 +2740,16 @@ public class LivingTravelTest
 		check("never on foot to newbie grounds across the water", ZoneChooser.route(catalog.zone("Isle Newbies"), catalog.town("Main"), catalog).way() == ZoneChooser.Way.GATEKEEPER);
 		check("the newbie grounds trip pays the gatekeeper to the island's town", (ZoneChooser.route(catalog.zone("Isle Newbies"), catalog.town("Main"), catalog).fee() == 500L) && ZoneChooser.route(catalog.zone("Isle Newbies"), catalog.town("Main"), catalog).arrival().equals(new Point(0, 0, 0)));
 		check("newbie grounds on the same island are walked to", ZoneChooser.route(catalog.zone("Isle Newbies"), catalog.town("Isle"), catalog).way() == ZoneChooser.Way.WALK);
+
+		// A bot without a Scroll of Escape does not go where there is no way home but the scroll (an island without a town).
+		check("a zone on an island without a town needs a scroll to get home", ZoneChooser.needsEscape(catalog.zone("Rock"), catalog));
+		check("a mainland zone does not", !ZoneChooser.needsEscape(catalog.zone("Shore"), catalog));
+		check("nor do newbie grounds on an island with a town", !ZoneChooser.needsEscape(catalog.zone("Isle Newbies"), catalog));
+		final ZoneChooser.Choice withScroll = ZoneChooser.choose(new ZoneChooser.Situation(35, "Elf", null, catalog.town("Main"), 100_000L, null, 0, null, false, true), catalog, null);
+		check("with a scroll it goes to the island zone", (withScroll != null) && "Rock".equals(withScroll.zone().name()));
+		check("without one it stays away from it", ZoneChooser.choose(new ZoneChooser.Situation(35, "Elf", null, catalog.town("Main"), 100_000L, null, 0, null, false, false), catalog, null) == null);
+		check("and does not go back to it either", ZoneChooser.choose(new ZoneChooser.Situation(35, "Elf", catalog.zone("Rock"), catalog.town("Main"), 100_000L, null, 0, null, false, false), catalog, null) == null);
+		check("a mainland zone needs no scroll", ZoneChooser.choose(new ZoneChooser.Situation(20, "Elf", null, catalog.town("Main"), 100_000L, null, 0, null, false, false), catalog, null) != null);
 
 		// FPC-296: far newbie grounds on the same land go through the gatekeeper to their town, on foot only without one.
 		final ZoneCatalog land = ZoneCatalog.parse(STARTER_XML);

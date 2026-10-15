@@ -45,6 +45,11 @@ public class RequestPledgeCrest extends ClientPacket
 			return;
 		}
 		
+		if (!org.l2jmobius.gameserver.managers.CrestSendTracker.shouldSend(player, 1, _crestId))
+		{
+			return;
+		}
+		
 		player.sendPacket(new PledgeCrest(_crestId));
 	}
 }

@@ -327,12 +327,9 @@ public class BotClanManager implements IXmlReader
 				LOGGER.warning(getClass().getSimpleName() + ": Crest '" + fileName + "' for set '" + crestSet + "' is " + data.length + " bytes (max " + maxBytes + ") - skipping so it can't be rejected by a client.");
 				return 0;
 			}
-			Crest crest = CrestTable.getInstance().findByData(data, crestType);
-			if (crest == null)
-			{
-				crest = CrestTable.getInstance().createCrest(data, crestType);
-			}
-			return (crest != null) ? crest.getId() : 0;
+			// Fixed, in-memory id derived from type + set name: identical on every boot, never written to the DB.
+			final Crest crest = CrestTable.getInstance().registerFixedCrest(crestType.name() + ":" + crestSet, data, crestType);
+			return crest.getId();
 		}
 		catch (Exception e)
 		{
@@ -348,6 +345,36 @@ public class BotClanManager implements IXmlReader
 	public Clan getClanByKey(String key)
 	{
 		return (key == null) ? null : _clansByKey.get(key);
+	}
+
+	/**
+	 * Pushes every bot clan pledge crest and every bot alliance crest to a player once, up front (at enter-world),
+	 * before any phantom referencing them is shown - so the client already holds each crest and never has to request
+	 * the same one dozens of times while phantoms spawn.
+	 */
+	public void sendCrests(Player player)
+	{
+		final java.util.Set<Integer> pledge = new java.util.LinkedHashSet<>();
+		final java.util.Set<Integer> ally = new java.util.LinkedHashSet<>();
+		for (Clan clan : _clanList)
+		{
+			if (clan.getCrestId() != 0)
+			{
+				pledge.add(clan.getCrestId());
+			}
+			if (clan.getAllyCrestId() != 0)
+			{
+				ally.add(clan.getAllyCrestId());
+			}
+		}
+		for (int id : pledge)
+		{
+			player.sendPacket(new org.l2jmobius.gameserver.network.serverpackets.PledgeCrest(id));
+		}
+		for (int id : ally)
+		{
+			player.sendPacket(new org.l2jmobius.gameserver.network.serverpackets.AllyCrest(id));
+		}
 	}
 
 	/** @return a random bot clan, or {@code null} if none are defined. */

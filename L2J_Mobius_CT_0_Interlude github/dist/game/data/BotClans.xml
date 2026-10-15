@@ -33,8 +33,9 @@
 	NOTE ON CRESTS: the Interlude client decodes a clan crest as a DDS (DXT1) texture, not a PNG, and rejects any
 	crest whose dimensions are not powers of two. The .png files under data/crests/<crestSet>/ are the editable
 	design source; the .dds files next to them (padded to the next power of two: 16x16 pledge, 8x16 ally, 32x16
-	large) are what the client renders and what pledgeCrestFile points at. The client shows only the original crest
-	region, so the padding is never seen. Regenerate the .dds files after editing a .png with
+	large) are what the client renders and what pledgeCrestFile points at. The client draws only the bottom 12 rows
+	of the padded texture, so the crest art sits in the bottom 12 rows and the padding on top, where it is never
+	seen. Regenerate the .dds files after editing a .png with
 	tools/crest_png_to_dds.py. The clan name, membership and clan window do not depend on the crest rendering.
 -->
 <list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="./xsd/BotClans.xsd">

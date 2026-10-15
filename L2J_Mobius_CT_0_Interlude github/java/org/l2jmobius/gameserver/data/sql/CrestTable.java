@@ -48,6 +48,7 @@ public class CrestTable
 	public static final int FIXED_CREST_BASE = 40000;
 	public static final int FIXED_CREST_SPAN = 20000;
 	private final Map<Integer, String> _fixedCrestKeys = new ConcurrentHashMap<>();
+	private final Map<Integer, Crest> _fixedCrests = new ConcurrentHashMap<>();
 	
 	protected CrestTable()
 	{
@@ -57,6 +58,9 @@ public class CrestTable
 	public synchronized void load()
 	{
 		_crests.clear();
+		// Project hook (bot clans): fixed crests live only in memory, so put them back after the clear. Otherwise a
+		// crest reload would drop them and the check below would strip the crest from every bot clan.
+		_crests.putAll(_fixedCrests);
 		final Set<Integer> crestsInUse = new HashSet<>();
 		for (Clan clan : ClanTable.getInstance().getClans())
 		{
@@ -174,6 +178,7 @@ public class CrestTable
 		_fixedCrestKeys.put(id, key);
 		final Crest crest = new Crest(id, data, crestType);
 		_crests.put(id, crest);
+		_fixedCrests.put(id, crest);
 		return crest;
 	}
 	

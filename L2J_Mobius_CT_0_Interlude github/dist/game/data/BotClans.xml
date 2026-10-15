@@ -37,35 +37,39 @@
 	of the padded texture, so the crest art sits in the bottom 12 rows and the padding on top, where it is never
 	seen. Regenerate the .dds files after editing a .png with
 	tools/crest_png_to_dds.py. The clan name, membership and clan window do not depend on the crest rendering.
+
+	The clan-NNNN and ally-NNNN sets were imported from BMP crests with tools/crest_import_bmp.py. An ally-NNNN picture
+	is an ally crest (left 8 columns) and a clan crest (right 16 columns) side by side, as the client shows them.
 -->
 <list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="./xsd/BotClans.xsd">
 	<settings recruitClanChance="60" fakePlayerClanChance="47" pledgeCrestFile="pledge_16x12.dds" allyCrestFile="ally_8x12.dds" />
 
-	<clan key="Azure_Dragon" name="AzureDragon" level="5" crestSet="Azure_Dragon" />
-	<clan key="Blood_Raven" name="BloodRaven" level="5" crestSet="Blood_Raven" />
-	<clan key="Crimson_Phoenix" name="CrimsonPhoenix" level="5" crestSet="Crimson_Phoenix" />
-	<clan key="Emerald_Serpent" name="EmeraldSerpent" level="5" crestSet="Emerald_Serpent" />
-	<clan key="Frost_Moon" name="FrostMoon" level="5" crestSet="Frost_Moon" />
-	<clan key="Golden_Lion" name="GoldenLion" level="5" crestSet="Golden_Lion" />
-	<clan key="Iron_Hammer" name="IronHammer" level="5" crestSet="Iron_Hammer" />
-	<clan key="Ivory_Crown" name="IvoryCrown" level="5" crestSet="Ivory_Crown" />
-	<clan key="Obsidian_Eye" name="ObsidianEye" level="5" crestSet="Obsidian_Eye" />
-	<clan key="Silver_Wolf" name="SilverWolf" level="5" crestSet="Silver_Wolf" />
-	<clan key="Sun_Spear" name="SunSpear" level="5" crestSet="Sun_Spear" />
-	<clan key="Violet_Spider" name="VioletSpider" level="5" crestSet="Violet_Spider" />
+	<clan key="Azure_Dragon" name="AzureDragon" level="5" crestSet="ally-0090" />
+	<clan key="Blood_Raven" name="BloodRaven" level="5" crestSet="ally-0052" />
+	<clan key="Crimson_Phoenix" name="CrimsonPhoenix" level="5" crestSet="ally-0042" />
+	<clan key="Emerald_Serpent" name="EmeraldSerpent" level="5" crestSet="clan-0076" />
+	<clan key="Frost_Moon" name="FrostMoon" level="5" crestSet="clan-0074" />
+	<clan key="Golden_Lion" name="GoldenLion" level="5" crestSet="clan-0130" />
+	<clan key="Iron_Hammer" name="IronHammer" level="5" crestSet="clan-0051" />
+	<clan key="Ivory_Crown" name="IvoryCrown" level="5" crestSet="clan-0157" />
+	<clan key="Obsidian_Eye" name="ObsidianEye" level="5" crestSet="clan-0097" />
+	<clan key="Silver_Wolf" name="SilverWolf" level="5" crestSet="clan-0080" />
+	<clan key="Sun_Spear" name="SunSpear" level="5" crestSet="clan-0049" />
+	<clan key="Violet_Spider" name="VioletSpider" level="5" crestSet="clan-0093" />
 
-	<!-- Three alliances of four clans each. The leader's ally crest (data/crests/<leader>/ally_8x12.dds) is shared. -->
-	<alliance name="DragonPact" leader="Azure_Dragon" crestSet="Azure_Dragon">
+	<!-- Three alliances of four clans each. Each alliance and its leader clan share one ally-NNNN set: its ally crest
+	     is the left 8 columns of that picture and the leader's clan crest the right 16, so the leader shows it whole. -->
+	<alliance name="DragonPact" leader="Azure_Dragon" crestSet="ally-0090">
 		<member clan="Emerald_Serpent" />
 		<member clan="Frost_Moon" />
 		<member clan="Silver_Wolf" />
 	</alliance>
-	<alliance name="PhoenixOrder" leader="Crimson_Phoenix" crestSet="Crimson_Phoenix">
+	<alliance name="PhoenixOrder" leader="Crimson_Phoenix" crestSet="ally-0042">
 		<member clan="Golden_Lion" />
 		<member clan="Sun_Spear" />
 		<member clan="Ivory_Crown" />
 	</alliance>
-	<alliance name="RavenCovenant" leader="Blood_Raven" crestSet="Blood_Raven">
+	<alliance name="RavenCovenant" leader="Blood_Raven" crestSet="ally-0052">
 		<member clan="Obsidian_Eye" />
 		<member clan="Iron_Hammer" />
 		<member clan="Violet_Spider" />

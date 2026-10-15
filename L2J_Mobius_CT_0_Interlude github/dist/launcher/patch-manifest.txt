@@ -64,6 +64,7 @@ game/data/PhantomPopulations.xml
 game/data/FakePlayerBehavior.xml
 game/data/BotClans.xml
 game/data/xsd/BotClans.xsd
+# The whole crest library (clan-NNNN and ally-NNNN sets). A directory entry ships every subfolder.
 game/data/crests
 game/data/scripts/handlers/chat/commands/admin/AdminPhantom.java
 game/data/scripts/handlers/MasterHandler.java

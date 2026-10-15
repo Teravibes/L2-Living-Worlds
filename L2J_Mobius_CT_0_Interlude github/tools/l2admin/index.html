@@ -110,6 +110,7 @@
   .bc-in:focus{outline:none;border-color:var(--gold)}
   .bc-thumb{width:32px;height:24px;flex:none;border:1px solid var(--line);border-radius:3px;image-rendering:pixelated;
     background:repeating-conic-gradient(#8883 0% 25%,transparent 0% 50%) 0/10px 10px;background-size:cover}
+  .bc-thumb[data-crest]{background-size:contain;background-repeat:no-repeat;background-position:center}
   .bc-thumb.sm{width:22px;height:16px}
   .bc-thumb.big{width:48px;height:36px}
   .bc-x{cursor:pointer;color:var(--stone);border:1px solid var(--line);border-radius:5px;background:none;
@@ -146,6 +147,9 @@
   .bc-menu-check:hover{background:var(--panel-3)}
   .bc-menu-empty{padding:9px 10px;font-size:12.5px;color:var(--stone);max-width:240px}
   .bc-crest-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;min-width:270px}
+  .bc-pager{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:12.5px;color:var(--stone)}
+  .bc-pager .bc-in{max-width:180px}
+  .bc-pager .grow{flex:1}
   .bc-crest-tile{display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 6px;
     background:none;border:1px solid transparent;border-radius:7px;cursor:pointer;color:var(--ink-soft)}
   .bc-crest-tile:hover{background:var(--panel-3);border-color:var(--line)}
@@ -3932,7 +3936,9 @@ const bcState = {
   dataDir: null, rememberedDir: null, rememberedOk: false,
   fileHandle: null, doc: null, original: "", safe: true, loading: false,
   crestSets: [],      // folder names under crests/
-  crestPrev: {}        // set name -> object URL of its pledge preview (from the .png source)
+  crestPrev: {},       // set name -> object URL of its preview .png, or null once tried with no preview
+  crestsDir: null,     // handle of data/crests/, for loading previews on demand
+  crestPage: 0, crestFilter: ""   // paging and filter of the Crests list
 };
 
 /* ---------- line model ---------- */
@@ -4168,9 +4174,13 @@ function bcRenderEmpty(body){
 }
 
 // A crest thumbnail's inline style, or "" when the set has no preview.
+// Previews load on demand (there can be well over a thousand sets), so each thumbnail carries its set name and
+// gets its image once bcEnsurePreviews has read it.
 function bcThumbStyle(crestSet){
-  const url = bcState.crestPrev[(crestSet || "").trim()];
-  return url ? ' style="background-image:url(&quot;' + url + '&quot;);background-size:cover"' : '';
+  const s = (crestSet || "").trim();
+  const url = bcState.crestPrev[s];
+  return (s ? ' data-crest="' + escapeHtml(s) + '"' : '') +
+    (url ? ' style="background-image:url(&quot;' + url + '&quot;)"' : '');
 }
 
 // Which alliance (if any) a clan key belongs to as leader or member, ignoring `except`. This is the
@@ -4300,17 +4310,12 @@ function bcRender(){
   html += '<div class="bc-sec"><h3>Crests</h3>' +
     '<p class="bc-note">A crest is a DDS (DXT1) texture, made here in the browser from any image. Each set writes ' +
     'pledge (16&times;16), ally (8&times;16), and large (32&times;16) .dds files plus a .png source under ' +
-    'data/crests/&lt;set&gt;/. Changes apply on server restart.</p>';
-  if (!bcState.crestSets.length){
-    html += '<p class="bc-note">No crest sets yet - create one below.</p>';
-  }
-  bcState.crestSets.forEach(s => {
-    html += '<div class="bc-crest-set">' +
-      '<span class="bc-thumb big"' + bcThumbStyle(s) + '></span>' +
-      '<span style="flex:1"><span class="name">' + escapeHtml(s) + '</span><br><span class="files">data/crests/' + escapeHtml(s) + '/</span></span>' +
-      '<button class="bc-x" title="Delete crest set" onclick="bcDeleteCrestSet(\'' + escapeHtml(s) + '\')">Delete</button>' +
-      '</div>';
-  });
+    'data/crests/&lt;set&gt;/. Changes apply on server restart.</p>' +
+    '<div class="bc-pager"><input class="bc-in" placeholder="Filter crest sets" value="' + escapeHtml(bcState.crestFilter) +
+    '" oninput="bcCrestFilterSet(this.value)"><span class="grow"></span><span id="bcCrestPagerInfo"></span>' +
+    '<button class="btn btn-ghost btn-sm" onclick="bcCrestPageGo(-1)">Prev</button>' +
+    '<button class="btn btn-ghost btn-sm" onclick="bcCrestPageGo(1)">Next</button></div>' +
+    '<div id="bcCrestList"></div>';
   html += '<div class="bc-toolbar" style="align-items:center">' +
     '<input id="bcNewSetName" class="bc-in" style="max-width:220px" placeholder="New crest set name">' +
     '<input id="bcNewSetFile" type="file" accept="image/*" class="bc-in" style="max-width:260px">' +
@@ -4318,6 +4323,64 @@ function bcRender(){
     '</div></div>';
 
   body.innerHTML = html;
+  bcRenderCrestList();
+  const used = [];
+  bcClans().forEach(c => used.push((c.attrs.crestSet || "").trim()));
+  bcAlliances().forEach(a => used.push((a.attrs.crestSet || "").trim()));
+  bcEnsurePreviews(used);
+}
+
+/* ---------- crest list paging ---------- */
+const BC_CREST_PAGE_SIZE = 20;
+
+function bcFilterCrestSets(filter){
+  const f = (filter || "").trim().toLowerCase();
+  return f ? bcState.crestSets.filter(s => s.toLowerCase().indexOf(f) >= 0) : bcState.crestSets;
+}
+
+function bcRenderCrestList(){
+  const box = document.getElementById("bcCrestList"); if (!box) return;
+  const sets = bcFilterCrestSets(bcState.crestFilter);
+  const pages = Math.max(1, Math.ceil(sets.length / BC_CREST_PAGE_SIZE));
+  bcState.crestPage = Math.max(0, Math.min(pages - 1, bcState.crestPage));
+  const shown = sets.slice(bcState.crestPage * BC_CREST_PAGE_SIZE, (bcState.crestPage + 1) * BC_CREST_PAGE_SIZE);
+  let html = "";
+  if (!bcState.crestSets.length) html = '<p class="bc-note">No crest sets yet - create one below.</p>';
+  else if (!sets.length) html = '<p class="bc-note">No crest set matches that filter.</p>';
+  shown.forEach(s => {
+    html += '<div class="bc-crest-set">' +
+      '<span class="bc-thumb big"' + bcThumbStyle(s) + '></span>' +
+      '<span style="flex:1"><span class="name">' + escapeHtml(s) + '</span><br><span class="files">data/crests/' + escapeHtml(s) + '/</span></span>' +
+      '<button class="bc-x" title="Delete crest set" onclick="bcDeleteCrestSet(\'' + escapeHtml(s) + '\')">Delete</button>' +
+      '</div>';
+  });
+  box.innerHTML = html;
+  const info = document.getElementById("bcCrestPagerInfo");
+  if (info) info.textContent = "Page " + (bcState.crestPage + 1) + " of " + pages + " (" + sets.length + " set" + (sets.length === 1 ? "" : "s") + ")";
+  bcEnsurePreviews(shown);
+}
+function bcCrestPageGo(d){ bcState.crestPage += d; bcRenderCrestList(); }
+function bcCrestFilterSet(v){ bcState.crestFilter = v; bcState.crestPage = 0; bcRenderCrestList(); }
+
+// Reads the preview .png of each set not tried yet and fills in every thumbnail showing that set. The large crest
+// is preferred because an imported ally set keeps the whole ally plus clan picture there.
+const BC_PREVIEW_FILES = ["pledge_large_24x12.png", "pledge_16x12.png"];
+async function bcEnsurePreviews(names){
+  if (!bcState.crestsDir) return;
+  for (const s of names){
+    if (!s || s in bcState.crestPrev) continue;
+    bcState.crestPrev[s] = null;
+    try{
+      const d = await bcState.crestsDir.getDirectoryHandle(s);
+      for (const fn of BC_PREVIEW_FILES){
+        try{ bcState.crestPrev[s] = URL.createObjectURL(await (await d.getFileHandle(fn)).getFile()); break; }catch(_){}
+      }
+    }catch(_){}
+    const url = bcState.crestPrev[s];
+    if (url) document.querySelectorAll(".bc-thumb[data-crest]").forEach(el => {
+      if (el.dataset.crest === s) el.style.backgroundImage = 'url("' + url + '")';
+    });
+  }
 }
 
 /* ---------- popovers (themed; replace native selects) ---------- */
@@ -4345,23 +4408,46 @@ function bcOpenPopover(anchor){
   return pop;
 }
 
+const BC_PICKER_PAGE_SIZE = 12;
+
 function bcOpenCrestPicker(anchor, current, onPick){
   const pop = bcOpenPopover(anchor);
+  let filter = "", page = Math.max(0, Math.floor(bcState.crestSets.indexOf(current) / BC_PICKER_PAGE_SIZE));
+  const bar = document.createElement("div"); bar.className = "bc-pager";
+  const search = document.createElement("input"); search.className = "bc-in"; search.placeholder = "Filter";
+  const info = document.createElement("span"); info.className = "grow";
+  const prev = document.createElement("button"); prev.type = "button"; prev.className = "btn btn-ghost btn-sm"; prev.textContent = "Prev";
+  const next = document.createElement("button"); next.type = "button"; next.className = "btn btn-ghost btn-sm"; next.textContent = "Next";
+  bar.appendChild(search); bar.appendChild(info); bar.appendChild(prev); bar.appendChild(next);
   const grid = document.createElement("div"); grid.className = "bc-crest-grid";
   const tile = (val, label) => {
     const b = document.createElement("button"); b.type = "button";
     b.className = "bc-crest-tile" + (val === current ? " sel" : "");
     const th = document.createElement("span"); th.className = "bc-thumb";
-    const url = bcState.crestPrev[val];
-    if (url){ th.style.backgroundImage = 'url("' + url + '")'; th.style.backgroundSize = "cover"; }
+    if (val){ th.dataset.crest = val; const url = bcState.crestPrev[val]; if (url) th.style.backgroundImage = 'url("' + url + '")'; }
     const lb = document.createElement("span"); lb.className = "lbl"; lb.textContent = label != null ? label : val;
     b.appendChild(th); b.appendChild(lb);
     b.onclick = () => { bcClosePopover(); onPick(val); };
     grid.appendChild(b);
   };
-  tile("", "(none)");
-  bcState.crestSets.forEach(s => tile(s));
-  pop.appendChild(grid);
+  const draw = () => {
+    const sets = bcFilterCrestSets(filter);
+    const pages = Math.max(1, Math.ceil(sets.length / BC_PICKER_PAGE_SIZE));
+    page = Math.max(0, Math.min(pages - 1, page));
+    const shown = sets.slice(page * BC_PICKER_PAGE_SIZE, (page + 1) * BC_PICKER_PAGE_SIZE);
+    grid.innerHTML = "";
+    if (page === 0 && !filter) tile("", "(none)");
+    shown.forEach(s => tile(s));
+    info.textContent = (page + 1) + " / " + pages;
+    prev.disabled = page === 0; next.disabled = page >= pages - 1;
+    bcEnsurePreviews(shown);
+  };
+  search.oninput = () => { filter = search.value; page = 0; draw(); };
+  prev.onclick = () => { page--; draw(); };
+  next.onclick = () => { page++; draw(); };
+  pop.appendChild(bar); pop.appendChild(grid);
+  draw();
+  search.focus();
 }
 
 function bcClanCrestPick(ev, i){
@@ -4556,14 +4642,17 @@ async function bcMakeCrest(setDir, spec, bmp){
   sctx.drawImage(bmp, 0, 0, spec.w, spec.h);
   const pngBlob = await new Promise(r => sc.toBlob(r, "image/png"));
   await bcWriteFile(setDir, spec.file + ".png", pngBlob);
-  // 2) pad to power-of-two (client requirement), then DXT1-encode. The client draws only the BOTTOM spec.h rows
-  //    of the padded texture, so the art goes at the bottom and the padding on top (edge-replicated, never drawn).
+  await bcWriteDds(setDir, spec, sc);
+}
+
+async function bcWriteDds(setDir, spec, sc){
+  // Pad to power-of-two (client requirement), then DXT1-encode. The client draws only the BOTTOM spec.h rows
+  // of the padded texture, so the art goes at the bottom and the plain black padding on top.
   const top = spec.ph - spec.h;
   const pc = document.createElement("canvas"); pc.width = spec.pw; pc.height = spec.ph;
   const pctx = pc.getContext("2d"); pctx.imageSmoothingEnabled = false;
+  pctx.fillStyle = "#000"; pctx.fillRect(0, 0, spec.pw, spec.ph);
   pctx.drawImage(sc, 0, top);
-  if (spec.pw > spec.w) pctx.drawImage(sc, spec.w-1, 0, 1, spec.h, spec.w, top, spec.pw-spec.w, spec.h);
-  if (top > 0) pctx.drawImage(pc, 0, top, spec.pw, 1, 0, 0, spec.pw, top);
   const id = pctx.getImageData(0, 0, spec.pw, spec.ph).data;
   const dds = bcBuildDds(bcEncodeDxt1(id, spec.pw, spec.ph), spec.pw, spec.ph);
   if (spec.max && dds.length > spec.max) throw new Error(spec.file + ".dds is " + dds.length + " bytes (max " + spec.max + ")");
@@ -4600,19 +4689,13 @@ async function bcDeleteCrestSet(name){
 }
 
 async function bcScanCrestSets(){
-  Object.values(bcState.crestPrev).forEach(u => URL.revokeObjectURL(u));
-  bcState.crestSets = []; bcState.crestPrev = {};
+  Object.values(bcState.crestPrev).forEach(u => { if (u) URL.revokeObjectURL(u); });
+  bcState.crestSets = []; bcState.crestPrev = {}; bcState.crestsDir = null;
   try{
     const crests = await bcState.dataDir.getDirectoryHandle("crests");
     for await (const e of crests.values()) if (e.kind === "directory") bcState.crestSets.push(e.name);
     bcState.crestSets.sort((a,b) => a.localeCompare(b));
-    for (const s of bcState.crestSets){
-      try{
-        const d = await crests.getDirectoryHandle(s);
-        const f = await (await d.getFileHandle("pledge_16x12.png")).getFile();
-        bcState.crestPrev[s] = URL.createObjectURL(f);
-      }catch(_){}
-    }
+    bcState.crestsDir = crests;
   }catch(_){}
 }
 

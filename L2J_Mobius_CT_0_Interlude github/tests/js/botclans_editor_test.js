@@ -22,7 +22,7 @@ const ROOT = path.resolve(__dirname, "..", "..");
 const DATA = path.join(ROOT, "dist", "game", "data");
 const PANEL = path.join(ROOT, "tools", "l2admin", "index.html");
 const BOTCLANS = path.join(DATA, "BotClans.xml");
-const CREST_DDS = path.join(DATA, "crests", "Crimson_Phoenix", "pledge_16x12.dds");
+const CREST_DDS = path.join(DATA, "crests", "clan-0001", "pledge_16x12.dds");
 
 let failures = 0;
 const pass = (msg) => console.log("  ok    " + msg);
@@ -43,7 +43,7 @@ const stubEl = () => {
     textContent:"", value:"", files:[], type:"", checked:false, dataset:{},
     appendChild(c){ el._children.push(c); return c; },
     querySelector(){ return null; }, querySelectorAll:() => [],
-    addEventListener(){}, removeEventListener(){}, remove(){}, contains:() => false,
+    addEventListener(){}, removeEventListener(){}, remove(){}, contains:() => false, focus(){},
     getBoundingClientRect:() => ({ left:0, top:0, right:100, bottom:20, width:100, height:20 }),
     getContext:() => null, onclick:null, onchange:null, firstChild:null
   };
@@ -54,9 +54,10 @@ let bcBodyHtml = "";
 const bcBody = stubEl();
 Object.defineProperty(bcBody, "innerHTML", { get(){ return bcBodyHtml; }, set(v){ bcBodyHtml = v; } });
 const docBody = stubEl();  // popovers are appended here
+const elsById = {};        // other ids keep one stub each, so a later render can be inspected
 const sandbox = {
   window:{ addEventListener(){}, scrollX:0, scrollY:0 },  // no showDirectoryPicker -> FS_OK is false
-  document:{ getElementById:(id) => id === "bcBody" ? bcBody : stubEl(), querySelectorAll:() => [],
+  document:{ getElementById:(id) => id === "bcBody" ? bcBody : (elsById[id] = elsById[id] || stubEl()), querySelectorAll:() => [],
     createElement:() => stubEl(), createTextNode:(t) => ({ nodeType:3, textContent:t }),
     body:docBody, addEventListener(){}, removeEventListener(){},
     documentElement:{ setAttribute(){}, getAttribute:() => "dark" } },
@@ -71,7 +72,8 @@ const api = {};
 new Function(...Object.keys(sandbox), "__api", scriptMatch[1] +
   "\n;Object.assign(__api,{bcParse,bcSerialize,bcState,bcClans,bcAlliances,bcAttrLine," +
   "bcEncBlock,bcRgb565,bc565rgb,bcBuildDds,BC_CREST_SPECS,bcRender,bcClanAllianceOf," +
-  "bcMemberKeys,bcImportFile,bcAllyMembersPick});"
+  "bcMemberKeys,bcImportFile,bcAllyMembersPick,bcRenderCrestList,bcCrestPageGo,bcCrestFilterSet," +
+  "bcOpenCrestPicker,BC_CREST_PAGE_SIZE,BC_PICKER_PAGE_SIZE});"
 )(...Object.values(sandbox), api);
 
 const { bcParse, bcSerialize, bcAttrLine, bcEncBlock, bcBuildDds } = api;
@@ -183,6 +185,32 @@ console.log(">>> render");
   check(bcBodyHtml.includes("bcExport()") && bcBodyHtml.includes("bcImportPick(this)"), "export/import controls are present");
   check(!bcBodyHtml.includes("<select"), "no native <select> (which renders a white popup in dark mode)");
   check(!bcBodyHtml.includes('\\"'), "no stray escaped quotes leaked into the markup");
+}
+
+{
+  // The crest list and the crest picker page through a large library instead of drawing every set.
+  const sets = [];
+  for (let n = 1; n <= 45; n++) sets.push("clan-" + String(n).padStart(4, "0"));
+  api.bcState.crestSets = sets; api.bcState.crestPrev = {}; api.bcState.crestPage = 0; api.bcState.crestFilter = "";
+  api.bcRender();
+  const list = elsById.bcCrestList, info = elsById.bcCrestPagerInfo;
+  const rows = () => (list.innerHTML.match(/class="bc-crest-set"/g) || []).length;
+  check(rows() === api.BC_CREST_PAGE_SIZE, "the crest list shows one page of sets (" + rows() + ")");
+  check(info.textContent === "Page 1 of 3 (45 sets)", "the pager reports the page count (" + info.textContent + ")");
+  api.bcCrestPageGo(1); api.bcCrestPageGo(1); api.bcCrestPageGo(1);
+  check(rows() === 5 && info.textContent.startsWith("Page 3 of 3"), "paging stops on the last page with the remainder");
+  api.bcCrestFilterSet("clan-000");
+  check(rows() === 9 && info.textContent === "Page 1 of 1 (9 sets)", "the filter narrows the list and resets to page 1");
+  api.bcCrestFilterSet("");
+  check(bcBodyHtml.includes('oninput="bcCrestFilterSet(this.value)"') && bcBodyHtml.includes("bcCrestPageGo(1)"), "filter and pager controls are wired");
+  check(!bcBodyHtml.includes("EdgePad") && !bcBodyHtml.includes("bcRebuildAllCrests"), "the crest padding option is gone");
+
+  docBody._children.length = 0;
+  api.bcOpenCrestPicker(stubEl(), "clan-0030", () => {});
+  const pop = docBody._children[docBody._children.length - 1];
+  const grid = pop && pop._children[1];
+  check(!!grid && grid._children.length === api.BC_PICKER_PAGE_SIZE, "the crest picker shows one page of tiles");
+  check(!!grid && grid._children.some(t => t._children[1].textContent === "clan-0030"), "the picker opens on the page holding the current crest");
 }
 
 /* ------------------------------------------------------------------ *

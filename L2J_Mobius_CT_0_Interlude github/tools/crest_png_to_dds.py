@@ -36,8 +36,7 @@ texture (rows 4-15 of a 16-row texture), so the crest art must sit in the bottom
 at the top (rows 0-11) makes the client cut off the top 4 rows of every emblem
 and show the padding as a coloured stripe under it. This was measured in-game
 with a calibration crest (red/green/blue/magenta 4-row bands): red (rows 0-3)
-was not drawn, green, blue and magenta were. The padding is edge-replicated
-(top row copied upward) so DXT1 block compression has no hard seam.
+was not drawn, green, blue and magenta were. The padding is plain black.
 
 Note: the small pledge crest is capped at 256 bytes on the wire
 (RequestSetPledgeCrest, check is `> 256`). A 16x16 DXT1 crest is exactly
@@ -107,8 +106,7 @@ def _pad_pow2(img):
     """The client rejects a crest whose dimensions are not powers of two, so pad
     up to the next power of two (e.g. 16x12 -> 16x16). The client draws only the
     bottom `h` rows of the padded texture, so the art is pasted at the BOTTOM and
-    the padding is added on top (never drawn). Padding is edge-replicated: the
-    art's top row is copied upward, the right column outward."""
+    the padding is added on top (never drawn). The padding is plain black."""
     w, h = img.size
     nw, nh = _next_pow2(w), _next_pow2(h)
     if (nw, nh) == (w, h):
@@ -116,10 +114,6 @@ def _pad_pow2(img):
     top = nh - h
     canvas = Image.new("RGB", (nw, nh))
     canvas.paste(img, (0, top))
-    if nw > w:  # replicate the right column outward
-        canvas.paste(img.crop((w - 1, 0, w, h)).resize((nw - w, h)), (w, top))
-    if top > 0:  # replicate the (now full-width) top art row upward
-        canvas.paste(canvas.crop((0, top, nw, top + 1)).resize((nw, top)), (0, 0))
     return canvas, w, h
 
 

@@ -177,7 +177,7 @@ reads the same **game/data** folder as the Phantom Playstyles tab (open it once 
   `fakePlayerClanChance` / `recruitClanChance` attributes on the file's `<settings>` line (the panel creates that
   line if your file has none). Like the clans themselves, they are read at server boot, so **restart to apply**.
 - **Clans** - add, rename, delete; set each clan's level and pick its crest from a **visual dropdown** that shows
-  every crest set with a thumbnail. The key is the internal id that alliances and `PhantomPopulations.xml`
+  the crest sets with thumbnails, a page at a time, with a filter box. The key is the internal id that alliances and `PhantomPopulations.xml`
   reference; the name is what players see (<= 16 chars, no spaces).
 - **Alliances** - create and delete alliances, pick the leader clan, choose the ally crest from the same visual
   picker, and choose members from a **multi-select dropdown**. That list only offers clans that are still free,
@@ -186,7 +186,9 @@ reads the same **game/data** folder as the Phantom Playstyles tab (open it once 
 - **Crests** - make a crest from **any image** (PNG, BMP, JPG, ...) right in the browser. Each crest set writes
   the three `.dds` (DXT1) textures the client needs - pledge (16x16), ally (8x16), large (32x16) - padded to the
   power-of-two dimensions the client requires, plus a `.png` source you can re-edit later. Delete a set the same
-  way. This replaces running `tools/crest_png_to_dds.py`; no Python needed.
+  way. This replaces running `tools/crest_png_to_dds.py`; no Python needed. The list of sets is paged (20 per
+  page) with a filter box, since the shipped library has well over a thousand sets (`clan-NNNN` and `ally-NNNN`,
+  imported with `tools/crest_import_bmp.py`).
 - **Export / Import** - **Export setup** downloads your clans and alliances as a JSON file to share or back up.
   **Import setup** merges a file back in and **never overwrites what you already have**: a clan or alliance whose
   key or name already exists is skipped, and an imported member that is already in another alliance is dropped, so

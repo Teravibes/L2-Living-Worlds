@@ -4556,12 +4556,14 @@ async function bcMakeCrest(setDir, spec, bmp){
   sctx.drawImage(bmp, 0, 0, spec.w, spec.h);
   const pngBlob = await new Promise(r => sc.toBlob(r, "image/png"));
   await bcWriteFile(setDir, spec.file + ".png", pngBlob);
-  // 2) pad to power-of-two (client requirement), edge-replicating into the padding, then DXT1-encode.
+  // 2) pad to power-of-two (client requirement), then DXT1-encode. The client draws only the BOTTOM spec.h rows
+  //    of the padded texture, so the art goes at the bottom and the padding on top (edge-replicated, never drawn).
+  const top = spec.ph - spec.h;
   const pc = document.createElement("canvas"); pc.width = spec.pw; pc.height = spec.ph;
   const pctx = pc.getContext("2d"); pctx.imageSmoothingEnabled = false;
-  pctx.drawImage(sc, 0, 0);
-  if (spec.pw > spec.w) pctx.drawImage(sc, spec.w-1, 0, 1, spec.h, spec.w, 0, spec.pw-spec.w, spec.h);
-  if (spec.ph > spec.h) pctx.drawImage(pc, 0, spec.h-1, spec.pw, 1, 0, spec.h, spec.pw, spec.ph-spec.h);
+  pctx.drawImage(sc, 0, top);
+  if (spec.pw > spec.w) pctx.drawImage(sc, spec.w-1, 0, 1, spec.h, spec.w, top, spec.pw-spec.w, spec.h);
+  if (top > 0) pctx.drawImage(pc, 0, top, spec.pw, 1, 0, 0, spec.pw, top);
   const id = pctx.getImageData(0, 0, spec.pw, spec.ph).data;
   const dds = bcBuildDds(bcEncodeDxt1(id, spec.pw, spec.ph), spec.pw, spec.ph);
   if (spec.max && dds.length > spec.max) throw new Error(spec.file + ".dds is " + dds.length + " bytes (max " + spec.max + ")");

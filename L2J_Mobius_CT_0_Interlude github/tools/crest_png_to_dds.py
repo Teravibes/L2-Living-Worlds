@@ -28,8 +28,16 @@ Defaults to ../dist/game/data/crests relative to this script.
 
 The client rejects crests whose dimensions are not powers of two, so each
 image is padded up to the next power of two before encoding (16x12 -> 16x16,
-8x12 -> 8x16, 24x12 -> 32x16). The client displays only the original crest
-region, so the edge-replicated padding is never shown.
+8x12 -> 8x16, 24x12 -> 32x16).
+
+The padding goes on TOP. The client draws only the BOTTOM 12 rows of the padded
+texture (rows 4-15 of a 16-row texture), so the crest art must sit in the bottom
+12 rows and the padding in the top rows, where it is never drawn. Putting the art
+at the top (rows 0-11) makes the client cut off the top 4 rows of every emblem
+and show the padding as a coloured stripe under it. This was measured in-game
+with a calibration crest (red/green/blue/magenta 4-row bands): red (rows 0-3)
+was not drawn, green, blue and magenta were. The padding is edge-replicated
+(top row copied upward) so DXT1 block compression has no hard seam.
 
 Note: the small pledge crest is capped at 256 bytes on the wire
 (RequestSetPledgeCrest, check is `> 256`). A 16x16 DXT1 crest is exactly
@@ -97,19 +105,21 @@ def _next_pow2(n):
 
 def _pad_pow2(img):
     """The client rejects a crest whose dimensions are not powers of two, so pad
-    up to the next power of two (e.g. 16x12 -> 16x16). The client displays only
-    the original crest region (the top-left), so the padding is never shown; we
-    edge-replicate into it so DXT1 block compression has no hard seam to bleed."""
+    up to the next power of two (e.g. 16x12 -> 16x16). The client draws only the
+    bottom `h` rows of the padded texture, so the art is pasted at the BOTTOM and
+    the padding is added on top (never drawn). Padding is edge-replicated: the
+    art's top row is copied upward, the right column outward."""
     w, h = img.size
     nw, nh = _next_pow2(w), _next_pow2(h)
     if (nw, nh) == (w, h):
         return img, w, h
+    top = nh - h
     canvas = Image.new("RGB", (nw, nh))
-    canvas.paste(img, (0, 0))
+    canvas.paste(img, (0, top))
     if nw > w:  # replicate the right column outward
-        canvas.paste(img.crop((w - 1, 0, w, h)).resize((nw - w, h)), (w, 0))
-    if nh > h:  # replicate the (now full-width) bottom row downward
-        canvas.paste(canvas.crop((0, h - 1, nw, h)).resize((nw, nh - h)), (0, h))
+        canvas.paste(img.crop((w - 1, 0, w, h)).resize((nw - w, h)), (w, top))
+    if top > 0:  # replicate the (now full-width) top art row upward
+        canvas.paste(canvas.crop((0, top, nw, top + 1)).resize((nw, top)), (0, 0))
     return canvas, w, h
 
 

@@ -44,6 +44,11 @@ public class CrestTable
 	private final Map<Integer, Crest> _crests = new ConcurrentHashMap<>();
 	private final AtomicInteger _nextId = new AtomicInteger(1);
 	
+	/** Project hook (bot clans): fixed crest ids live in [FIXED_CREST_BASE, FIXED_CREST_BASE + FIXED_CREST_SPAN), far above any real crest id and below 65536. */
+	public static final int FIXED_CREST_BASE = 40000;
+	public static final int FIXED_CREST_SPAN = 20000;
+	private final Map<Integer, String> _fixedCrestKeys = new ConcurrentHashMap<>();
+	
 	protected CrestTable()
 	{
 		load();
@@ -142,6 +147,40 @@ public class CrestTable
 	public Crest getCrest(int crestId)
 	{
 		return _crests.get(crestId);
+	}
+	
+	/**
+	 * Project hook (bot clans): registers an in-memory-only crest under a STABLE id derived from {@code key}, so a bot
+	 * clan's crest has the same id on every boot (nothing is written to the database, nothing accumulates, and the
+	 * client never sees an id change meaning something new). Collisions between different keys probe to the next id.
+	 * @param key a stable name such as {@code PLEDGE:Azure_Dragon}
+	 * @param data the crest bytes
+	 * @param crestType the crest type
+	 * @return the registered crest
+	 */
+	public synchronized Crest registerFixedCrest(String key, byte[] data, CrestType crestType)
+	{
+		int offset = Math.floorMod(key.hashCode(), FIXED_CREST_SPAN);
+		while (true)
+		{
+			final String owner = _fixedCrestKeys.get(FIXED_CREST_BASE + offset);
+			if ((owner == null) || owner.equals(key))
+			{
+				break;
+			}
+			offset = (offset + 1) % FIXED_CREST_SPAN;
+		}
+		final int id = FIXED_CREST_BASE + offset;
+		_fixedCrestKeys.put(id, key);
+		final Crest crest = new Crest(id, data, crestType);
+		_crests.put(id, crest);
+		return crest;
+	}
+	
+	/** @return {@code true} if this id is a fixed (bot clan) crest id. */
+	public boolean isFixedCrest(int crestId)
+	{
+		return _fixedCrestKeys.containsKey(crestId);
 	}
 	
 	/**

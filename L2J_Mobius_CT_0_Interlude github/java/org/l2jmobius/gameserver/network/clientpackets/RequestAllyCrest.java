@@ -45,6 +45,11 @@ public class RequestAllyCrest extends ClientPacket
 			return;
 		}
 		
+		if (!org.l2jmobius.gameserver.managers.CrestSendTracker.shouldSend(player, 3, _crestId))
+		{
+			return;
+		}
+		
 		player.sendPacket(new AllyCrest(_crestId));
 	}
 }

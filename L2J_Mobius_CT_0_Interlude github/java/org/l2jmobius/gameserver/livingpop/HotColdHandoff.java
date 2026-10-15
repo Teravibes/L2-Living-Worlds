@@ -32,6 +32,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.l2jmobius.commons.threads.ThreadPool;
+import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
 import org.l2jmobius.gameserver.data.xml.MapRegionData;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
@@ -114,6 +115,9 @@ public class HotColdHandoff
 	private static final double SPAWN_SPREAD_MIN = 80.0;
 	private static final double SPAWN_SPREAD_MAX = 320.0;
 	private static final double SPAWN_STOP_RANGE = 300.0;
+	// A hunting bot that just went hot hunts on for a random 30 to 120 seconds before it may decide on a trip (FPC-312).
+	private static final int PLAN_GRACE_MIN_MS = 30_000;
+	private static final int PLAN_GRACE_MAX_MS = 120_000;
 	// How long past its estimated errand time a live bot may still be walking to the shops before it moves on anyway.
 	private static final long ERRAND_OVERTIME_MS = 180_000L;
 	// A walk that gains no ground for this long is stuck on terrain: the character is placed at its next waypoint.
@@ -142,6 +146,7 @@ public class HotColdHandoff
 		private long _progressAt; // when it last gained ground
 		private long _fightingSince; // when it started fighting back on the road (0 = not fighting)
 		private long _deadSince; // when the live character died (0 = alive)
+		private long _planAfter; // a hunting bot that just went hot keeps hunting until then before it plans a trip (FPC-312)
 		// The planned route of the current walk (FPC-278): its waypoints, the next one, and what it leads to.
 		private List<Point> _route;
 		private int _routeIndex;
@@ -541,9 +546,11 @@ public class HotColdHandoff
 				phantoms.setLivingIdle(player, false);
 				entry._applied = ColdLife.HUNTING;
 			}
-			if (!phantoms.isLivingEngaged(player))
+			// Never plan a trip in the middle of a fight, nor right after going hot: every bot that went hot in one scan
+			// planned in the same tick, so a whole crowd read its Scroll of Escape together in front of the player.
+			if (!phantoms.isLivingEngaged(player) && (now >= entry._planAfter))
 			{
-				step(entry, player, bot, life, now); // never plan a trip in the middle of a fight
+				step(entry, player, bot, life, now);
 			}
 			return;
 		}
@@ -677,7 +684,8 @@ public class HotColdHandoff
 			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after))
 			{
 				// The cast is over, or the gatekeeper was paid: appear at the town's arrival point (the row already moved there).
-				phantoms.livingTeleport(player, bot.getX(), bot.getY(), bot.getZ());
+				final Point arrival = arrivalSpot(bot, new Point(bot.getX(), bot.getY(), bot.getZ()));
+				phantoms.livingTeleport(player, arrival.x(), arrival.y(), arrival.z());
 				teleported = true;
 			}
 			switch (after)
@@ -740,7 +748,8 @@ public class HotColdHandoff
 					if ((leg != null) && (HandoffPolicy.planarDistance(player.getX(), player.getY(), leg.from().x(), leg.from().y()) > TELEPORT_START_RANGE))
 					{
 						// Paid a gatekeeper: teleport to the destination's arrival point, then walk to a hunting spot.
-						phantoms.livingTeleport(player, leg.from().x(), leg.from().y(), leg.from().z());
+						final Point arrival = arrivalSpot(bot, leg.from());
+						phantoms.livingTeleport(player, arrival.x(), arrival.y(), arrival.z());
 						teleported = true;
 					}
 					break;
@@ -1035,7 +1044,8 @@ public class HotColdHandoff
 			return; // no town known: stays down until one is (the catalog always has towns in practice)
 		}
 		bot.getDecisions().addTick(now, events);
-		PhantomManager.getInstance().livingRevive(player, where.x(), where.y(), where.z());
+		final Point stand = arrivalSpot(bot, where);
+		PhantomManager.getInstance().livingRevive(player, stand.x(), stand.y(), stand.z());
 		entry._deadSince = 0;
 		entry._fightingSince = 0;
 		entry._applied = null; // the next step sits it down to recover
@@ -1129,30 +1139,64 @@ public class HotColdHandoff
 	/**
 	 * Where a cold bot appears when it goes hot (FPC-292, FPC-293). A cold bot stands exactly on a shared point: one of
 	 * its zone's few hunting spots, a shop NPC, a class master or the gatekeeper while it runs its errands, or the town's respawn point.
-	 * Every bot there would appear stacked on that point (inside the NPC, in town). A bot at a town stop appears around
-	 * the town's arrival point instead, from where it walks back to the shops; any other bot appears at its own spot
-	 * around where it stands.
+	 * Every bot there would appear stacked on that point (inside the NPC, in town). A bot at a town stop appears at its
+	 * own spot around that stop, already at the shop or the gatekeeper it was visiting (FPC-311), not in the town centre
+	 * from where every bot walked to the same shop; any other bot appears at its own spot around where it stands.
 	 */
 	private Point spawnSpot(ColdBot bot)
 	{
 		final Point here = new Point(bot.getX(), bot.getY(), bot.getZ());
 		final LivingRoute.Terrain terrain = new GeoTerrain(0);
-		final ColdLife.Context life = _life;
-		final Town town = ((life == null) || (bot.getTown() == null)) ? null : life.catalog().town(bot.getTown());
-		if (town != null)
+		final Point stop = townStopAt(bot);
+		if (stop != null)
 		{
-			final List<Point> stops = new ArrayList<>(town.masters().values());
-			stops.add(town.grocer());
-			stops.add(town.gatekeeper());
-			for (Point stop : stops)
-			{
-				if ((stop != null) && (stop.distance(here) <= SPAWN_STOP_RANGE))
-				{
-					return LivingRoute.spread(terrain, bot.getId(), town.arrival(), town.arrival(), SPAWN_SPREAD_MIN, SPAWN_SPREAD_MAX);
-				}
-			}
+			return LivingRoute.spread(terrain, bot.getId(), stop, stop, ERRAND_SPREAD_MIN, ERRAND_SPREAD_MAX);
 		}
 		return LivingRoute.spread(terrain, bot.getId(), here, here, SPAWN_SPREAD_MIN, SPAWN_SPREAD_MAX);
+	}
+
+	/** @return the town stop (a master, the grocer or the gatekeeper) the cold bot stands at, or null when at none */
+	private Point townStopAt(ColdBot bot)
+	{
+		final ColdLife.Context life = _life;
+		final Town town = ((life == null) || (bot.getTown() == null)) ? null : life.catalog().town(bot.getTown());
+		if (town == null)
+		{
+			return null;
+		}
+		final Point here = new Point(bot.getX(), bot.getY(), bot.getZ());
+		final List<Point> stops = new ArrayList<>(town.masters().values());
+		stops.add(town.grocer());
+		stops.add(town.gatekeeper());
+		for (Point stop : stops)
+		{
+			if ((stop != null) && (stop.distance(here) <= SPAWN_STOP_RANGE))
+			{
+				return stop;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * @return the errand a bot going hot at a town stop carries on with: one appearing at the gatekeeper has done its
+	 *         shopping (the grocer is behind it), anywhere else it starts at the grocer (FPC-311)
+	 */
+	private int spawnErrandStep(ColdBot bot)
+	{
+		final ColdLife.Context life = _life;
+		final Town town = ((life == null) || (bot.getTown() == null)) ? null : life.catalog().town(bot.getTown());
+		final Point stop = townStopAt(bot);
+		return ((town != null) && (stop != null) && stop.equals(town.gatekeeper())) ? 2 : 0;
+	}
+
+	/**
+	 * @return this bot's own spot around a point every bot arrives on (a Scroll of Escape or gatekeeper arrival, a revive
+	 *         point), so a wave of arrivals does not land stacked on one spot (FPC-311)
+	 */
+	private static Point arrivalSpot(ColdBot bot, Point point)
+	{
+		return LivingRoute.spread(new GeoTerrain(0), bot.getId(), point, point, SPAWN_SPREAD_MIN, SPAWN_SPREAD_MAX);
 	}
 
 	/** Locks the bot and dispatches its materialization to the game thread. Called on the resolver thread. */
@@ -1187,6 +1231,7 @@ public class HotColdHandoff
 		// With travel on, a bot caught mid-trip or in town arrives idle: the life step drives it from its first tick.
 		final boolean idle = (_life != null) && !ColdLife.isHunting(bot.getActivity());
 		final Point spot = spawnSpot(bot);
+		final int errandStep = spawnErrandStep(bot);
 		final Location location = new Location(spot.x(), spot.y(), spot.z());
 		// With skill training on, it knows only what it learned at its trainer; otherwise every skill of its level.
 		final Map<Integer, Integer> skills = ((_life != null) && (_life.skills() != null)) ? SkillPlanner.decode(bot.getSkills()) : null;
@@ -1222,6 +1267,8 @@ public class HotColdHandoff
 						}
 						final HotEntry entry = new HotEntry(bot);
 						entry._player = phantom;
+						entry._errandStep = errandStep;
+						entry._planAfter = entry._lastNearAt + Rnd.get(PLAN_GRACE_MIN_MS, PLAN_GRACE_MAX_MS);
 						entry._lastNearAt = System.currentTimeMillis();
 						_hot.put(id, entry);
 						_pending.remove(id);

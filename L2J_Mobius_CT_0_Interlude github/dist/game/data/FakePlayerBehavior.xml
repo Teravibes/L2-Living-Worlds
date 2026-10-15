@@ -323,8 +323,10 @@
 	<population name="goddard_crowd" x="147800" y="-56000" z="-2779" radius="550" count="12" minLevel="55" maxLevel="76" profile="mv_town_life" />
 	<population name="goddard_movers" x="147800" y="-56000" z="-2779" radius="1600" count="6" minLevel="55" maxLevel="76" profile="mv_goddard_movers" />
 	<population name="Goddard Sellers" x="147800" y="-56200" z="-2779" radius="380" count="20" minLevel="55" maxLevel="76" profile="mv_town_seller" store="SELL" />
-	<population name="Goddard Buyers" x="148300" y="-56400" z="-2779" radius="350" count="10" minLevel="55" maxLevel="76" profile="mv_town_buyer" store="BUY" />
-	<population name="Goddard Crafters" x="147300" y="-56500" z="-2779" radius="300" count="4" minLevel="55" maxLevel="76" profile="mv_town_crafter" store="CRAFT" />
+	<!-- Buyers and Crafters stood in the doorways of clan halls 49 and 48 (FPC-314). They now centre on the town's own
+	     respawn points on the open square (mapregion/godard_town.xml), at least about 300 from any clan hall door. -->
+	<population name="Goddard Buyers" x="148560" y="-55904" z="-2779" radius="250" count="10" minLevel="55" maxLevel="76" profile="mv_town_buyer" store="BUY" />
+	<population name="Goddard Crafters" x="146832" y="-55904" z="-2779" radius="200" count="4" minLevel="55" maxLevel="76" profile="mv_town_crafter" store="CRAFT" />
 
 	<!-- ============================================================= -->
 	<!-- Rune (lower township) -->

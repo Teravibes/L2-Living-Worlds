@@ -69,6 +69,8 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
+import org.l2jmobius.gameserver.livingpop.SupplyPlanner;
 import org.l2jmobius.gameserver.handler.ItemHandler;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.StatSet;
@@ -228,6 +230,9 @@ public class PhantomManager implements IXmlReader
 	// Arrows handed to an archer so its bow can actually fire (a bow with no ammunition does nothing). Big stack
 	// so a farm session doesn't run dry; the engine auto-equips them into the left hand on the first shot.
 	private static final int ARROW_COUNT = 20000;
+	// A living bot carries what a player would: 2,000 arrows weigh 8,000 to 12,000. Its stock was 20,000, granted twice
+	// on spawn, so 40,000 arrows left it overweight (FPC-310).
+	private static final int LIVING_ARROW_COUNT = 2000;
 	// Recruited party members gear up for real content (unlike the cheap, intentionally-patchy ambient loadout):
 	// a chance the member is an enchanted player, and if so a modest uniform enchant on its weapon + armor.
 	// The chance and +min..+max range are configurable via FakePlayerRecruitEnchant* in FakePlayers.ini.
@@ -3191,17 +3196,17 @@ public class PhantomManager implements IXmlReader
 	{
 		if ((weapon != null) && (soulshots > 0))
 		{
-			final int shotId = mage ? spiritshotIdFor(weapon.getCrystalType()) : soulshotIdFor(weapon.getCrystalType());
-			phantom.getInventory().addItem(ItemProcessType.REWARD, shotId, (int) Math.min(Integer.MAX_VALUE, soulshots), phantom, null);
+			// The shot follows the weapon, as in capture and sync: a mystic with a non-magic weapon was stocked spiritshots,
+			// read back as 0 soulshots, and went to town for shots as soon as it went hot (FPC-312).
+			final boolean magic = (weapon instanceof Weapon) ? ((Weapon) weapon).isMagicWeapon() : mage;
+			final int shotId = magic ? spiritshotIdFor(weapon.getCrystalType()) : soulshotIdFor(weapon.getCrystalType());
+			// A hoard from before the stock cap is trimmed to it, so the live character is never overweight (FPC-310).
+			phantom.getInventory().addItem(ItemProcessType.REWARD, shotId, (int) Math.min(SupplyPlanner.SOULSHOT_MAX_STOCK, soulshots), phantom, null);
 			phantom.addAutoSoulShot(shotId);
 		}
 		if ((weapon instanceof Weapon) && (((Weapon) weapon).getItemType() == WeaponType.BOW))
 		{
-			final ItemTemplate arrow = findArrow(weapon.getCrystalType());
-			if (arrow != null)
-			{
-				phantom.getInventory().addItem(ItemProcessType.REWARD, arrow.getId(), ARROW_COUNT, phantom, null);
-			}
+			topUpLivingArrows(phantom, weapon.getCrystalType());
 		}
 		if (potions > 0)
 		{
@@ -3537,6 +3542,10 @@ public class PhantomManager implements IXmlReader
 		}
 		phantom.getAI().setIntention(Intention.IDLE);
 		phantom.teleToLocation(x, y, GeoEngine.getInstance().getHeight(x, y, z));
+		// A clientless character stays removed from the world until this runs: stock teleToLocation only finishes the
+		// teleport for a detached client. Without it the handoff found no body and sent the bot back to cold (FPC-308).
+		phantom.onTeleported();
+		showLivingLook(phantom);
 	}
 
 	/**
@@ -3979,11 +3988,36 @@ public class PhantomManager implements IXmlReader
 		}
 		if (weapon.getItemType() == WeaponType.BOW)
 		{
-			final ItemTemplate arrow = findArrow(weapon.getCrystalType());
-			if ((arrow != null) && (phantom.getInventory().getInventoryItemCount(arrow.getId(), -1) <= 0))
+			topUpLivingArrows(phantom, weapon.getCrystalType());
+		}
+	}
+
+	/**
+	 * Gives a living bot's bow a carried stack of arrows of its grade: tops it up to {@link #LIVING_ARROW_COUNT} (never
+	 * adds to a full stack) and drops the arrows of other grades, which the new bow cannot fire (FPC-310).
+	 */
+	private static void topUpLivingArrows(Player phantom, CrystalType grade)
+	{
+		final ItemTemplate arrow = findArrow(grade);
+		if (arrow == null)
+		{
+			return;
+		}
+		final List<Integer> otherArrows = new ArrayList<>();
+		for (Item item : phantom.getInventory().getItems())
+		{
+			if ((item != null) && (item.getId() != arrow.getId()) && (item.getItemType() == EtcItemType.ARROW))
 			{
-				phantom.getInventory().addItem(ItemProcessType.REWARD, arrow.getId(), ARROW_COUNT, phantom, null);
+				otherArrows.add(item.getId());
 			}
+		}
+		for (int id : otherArrows)
+		{
+			setLivingItemCount(phantom, id, 0);
+		}
+		if (phantom.getInventory().getInventoryItemCount(arrow.getId(), -1) < LIVING_ARROW_COUNT)
+		{
+			setLivingItemCount(phantom, arrow.getId(), LIVING_ARROW_COUNT);
 		}
 	}
 
@@ -9522,6 +9556,19 @@ public class PhantomManager implements IXmlReader
 				return;
 			}
 		}
+		if (phantom.isSitting())
+		{
+			phantom.standUp(); // a buddy or party member resting when it accepted would sit out the whole duel (FPC-316)
+			return;
+		}
+		if (data.mage && (playStateFor(phantom, data) == null))
+		{
+			// A caster with no playstyle state (a support buddy, or a hunter whose playstyles are off) has nothing for the
+			// mage branch to cast, so it stood still for the whole duel. Attack with the weapon instead: AutoUse still
+			// fires whatever offensive skills it holds at the duel target (FPC-316).
+			engageTarget(phantom, opponent);
+			return;
+		}
 		pvpStandCombat(phantom, data, opponent);
 	}
 
@@ -9802,9 +9849,10 @@ public class PhantomManager implements IXmlReader
 					owner.put(id, phantom);
 					setClaimedMob(data, id);
 				}
-				else if (phantom.calculateDistance2D(monster) < cur.calculateDistance2D(monster))
+				else if (keepsContestedMob(phantom, cur, monster))
 				{
-					// This phantom is closer: it keeps the mob, the previous owner is bumped to re-acquire.
+					// This phantom is already fighting it (or, when both or neither are, is closer): it keeps the mob,
+					// the previous owner is bumped to re-acquire.
 					yieldTarget(cur);
 					final PhantomData curData = _phantoms.get(cur.getObjectId());
 					if (curData != null)
@@ -9863,6 +9911,37 @@ public class PhantomManager implements IXmlReader
 				LOGGER.warning(getClass().getSimpleName() + ": Assign(pass2) error for " + phantom.getName() + ": " + e.getMessage());
 			}
 		}
+	}
+
+	/**
+	 * Two hunters on one mob: the one already fighting it keeps it. Only when both or neither are does the closer one win.
+	 * Bumping the hunter the mob was already hitting sent it to a second mob with the first still on its back, which
+	 * it could not turn to, so it pulled a train of mobs behind it (FPC-313).
+	 * @param challenger the hunter checked this tick
+	 * @param incumbent the hunter that claimed the mob earlier this tick
+	 * @param monster the mob both target
+	 * @return whether the challenger takes the mob
+	 */
+	private static boolean keepsContestedMob(Player challenger, Player incumbent, Monster monster)
+	{
+		final boolean challengerFights = fightsMob(challenger, monster);
+		final boolean incumbentFights = fightsMob(incumbent, monster);
+		if (challengerFights != incumbentFights)
+		{
+			return challengerFights;
+		}
+		return challenger.calculateDistance2D(monster) < incumbent.calculateDistance2D(monster);
+	}
+
+	/** @return whether the mob is on this hunter, or the hunter has already hurt it */
+	private static boolean fightsMob(Player hunter, Monster monster)
+	{
+		if (monster.getTarget() == hunter)
+		{
+			return true;
+		}
+		final AggroInfo info = monster.getAggroList().get(hunter);
+		return (info != null) && (info.getDamage() > 0);
 	}
 
 	/**
@@ -10034,7 +10113,7 @@ public class PhantomManager implements IXmlReader
 			{
 				continue;
 			}
-			if (item.isProtected() && (item.getOwnerId() != phantom.getObjectId()))
+			if (!item.getDropProtection().tryPickUp(phantom)) // isProtected() is the auto-destroy flag, not loot rights (FPC-309)
 			{
 				continue; // someone else's drop-protection window - not ours to take
 			}
@@ -10915,13 +10994,17 @@ public class PhantomManager implements IXmlReader
 		noble.getAI().setIntention(Intention.MOVE_TO, destination);
 	}
 
-	/** A unique, pronounceable character name (reuses the NPC name generator), checked against the DB. */
+	/**
+	 * A unique, pronounceable character name (reuses the NPC name generator), checked against the DB and against the
+	 * living bots, whose cold rows have no character in the DB: a recruit sharing a living bot's name had its invites
+	 * answered by the living bot (FPC-307).
+	 */
 	private String nextName()
 	{
 		for (int attempt = 0; attempt < 50; attempt++)
 		{
 			final String name = FakePlayerAppearanceFactory.generateName();
-			if (!CharInfoTable.getInstance().doesCharNameExist(name))
+			if (!nameTaken(name))
 			{
 				return name;
 			}
@@ -10932,8 +11015,13 @@ public class PhantomManager implements IXmlReader
 		{
 			name = "Phantom" + Rnd.get(100000);
 		}
-		while (CharInfoTable.getInstance().doesCharNameExist(name));
+		while (nameTaken(name));
 		return name;
+	}
+
+	private static boolean nameTaken(String name)
+	{
+		return CharInfoTable.getInstance().doesCharNameExist(name) || LivingPopulationManager.getInstance().hasBotNamed(name);
 	}
 
 	public static PhantomManager getInstance()

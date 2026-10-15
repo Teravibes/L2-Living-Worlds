@@ -37,6 +37,7 @@ import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.Summon;
+import org.l2jmobius.gameserver.model.actor.holders.npc.AggroInfo;
 import org.l2jmobius.gameserver.model.actor.instance.Monster;
 import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.item.Weapon;
@@ -135,7 +136,7 @@ public class AutoPlayTaskManager
 						// Clear target.
 						player.setTarget(null);
 					}
-					else if ((creature.getTarget() == player) || (creature.getTarget() == null))
+					else if ((creature.getTarget() == player) || (creature.getTarget() == null) || keepsHurtMob(player, creature))
 					{
 						// GeoEngine can see target check.
 						if (!GeoEngine.getInstance().canSeeTarget(player, creature))
@@ -226,7 +227,7 @@ public class AutoPlayTaskManager
 						if ((droppedItem == null) //
 							|| (!droppedItem.isSpawned()) //
 							|| AutoPlayConfig.IGNORED_AUTO_PICK_ITEMS.contains(droppedItem.getId()) //
-							|| (droppedItem.isProtected() && (droppedItem.getOwnerId() != player.getObjectId())) // Living World: someone else's drop, do not walk to it (FPC-291)
+							|| !droppedItem.getDropProtection().tryPickUp(player) // Living World: someone else's protected drop, do not walk to it (FPC-291, FPC-309)
 							|| !GeoEngine.getInstance().canMoveToTarget(player.getX(), player.getY(), player.getZ(), droppedItem.getX(), droppedItem.getY(), droppedItem.getZ(), player.getInstanceId()))
 						{
 							continue PICKUP;
@@ -413,6 +414,20 @@ public class AutoPlayTaskManager
 				return;
 			}
 		}
+	}
+	
+	/**
+	 * Living World: a phantom finishes a mob it has already hurt even when the mob turned to someone else (another bot,
+	 * a summon). Picking a fresh nearest mob instead left the first one chasing it, and it pulled a train (FPC-313).
+	 */
+	private static boolean keepsHurtMob(Player player, Creature creature)
+	{
+		if (!(creature instanceof Monster) || !PhantomManager.getInstance().isPhantom(player))
+		{
+			return false;
+		}
+		final AggroInfo info = ((Monster) creature).getAggroList().get(player);
+		return (info != null) && (info.getDamage() > 0);
 	}
 	
 	public static AutoPlayTaskManager getInstance()

@@ -3762,6 +3762,14 @@ public class LivingPopulationManager
 			return false;
 		}
 		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		final Player online = World.getInstance().getPlayer(name);
+		if ((online != null) && (online != live))
+		{
+			// Another character online carries this name (an !lfm recruit, a buddy or a friend phantom). The invite is
+			// meant for that one: the living row only shares its name, and answering for it turned the recruit's
+			// "add me" into a cold-invite refusal (FPC-307).
+			return false;
+		}
 		if ((live != null) && live.isInParty())
 		{
 			if (live.getParty() != owner.getParty())
@@ -3887,6 +3895,12 @@ public class LivingPopulationManager
 		final PlayerClass playerClass = PlayerClass.getPlayerClass((live != null) ? live.getPlayerClass().getId() : bot.getClassId());
 		final String location = (live != null) ? FakePlayerChatManager.nearestLocation(live) : FakePlayerChatManager.nearestLocation(bot.getX(), bot.getY());
 		FakePlayerChatManager.getInstance().handleLivingWhisper(sender, bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown()), text);
+	}
+
+	/** @return {@code true} if a living bot, hot or only a row, already uses this name (case-insensitive). */
+	public boolean hasBotNamed(String name)
+	{
+		return (name != null) && (botNamed(name) != null);
 	}
 
 	private ColdBot botNamed(String name)

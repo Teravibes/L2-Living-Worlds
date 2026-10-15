@@ -26,6 +26,12 @@ package org.l2jmobius.gameserver.livingpop;
  */
 public final class SupplyPlanner
 {
+	/**
+	 * The most soulshots or spiritshots a bot carries, whatever its kill rate: a fast zone asked for tens of thousands, and
+	 * at 3 to 5 weight each that left hot bots overweight (FPC-310). 3,000 weighs 9,000 to 15,000.
+	 */
+	public static final long SOULSHOT_MAX_STOCK = 3000L;
+
 	private SupplyPlanner()
 	{
 	}
@@ -139,7 +145,7 @@ public final class SupplyPlanner
 	/**
 	 * @param rewardClaimed whether the bot has its newbie soulshots (only then does it use soulshots)
 	 * @param params the tuning
-	 * @return how many soulshots the bot likes to carry (0 before it uses them)
+	 * @return how many soulshots the bot likes to carry (0 before it uses them, never above {@link #SOULSHOT_MAX_STOCK})
 	 */
 	public static long soulshotTarget(boolean rewardClaimed, Params params)
 	{
@@ -147,7 +153,7 @@ public final class SupplyPlanner
 		{
 			return 0L;
 		}
-		return Math.max(0L, Math.round(params.killsPerMinute() * params.soulshotsPerKill() * params.soulshotStockMinutes()));
+		return Math.max(0L, Math.min(SOULSHOT_MAX_STOCK, Math.round(params.killsPerMinute() * params.soulshotsPerKill() * params.soulshotStockMinutes())));
 	}
 
 	/**

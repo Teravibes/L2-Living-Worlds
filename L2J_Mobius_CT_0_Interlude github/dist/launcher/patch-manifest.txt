@@ -61,6 +61,7 @@ game/config/Custom/CommunityBoard.ini
 game/data/PhantomPlaystyles.xml
 game/data/xsd/PhantomPlaystyles.xsd
 game/data/PhantomPopulations.xml
+game/data/FakePlayerBehavior.xml
 game/data/BotClans.xml
 game/data/xsd/BotClans.xsd
 game/data/crests

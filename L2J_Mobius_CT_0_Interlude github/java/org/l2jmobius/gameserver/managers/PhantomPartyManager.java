@@ -384,6 +384,8 @@ public class PhantomPartyManager
 	private static final int PULL_GRAB_RANGE = 250; // a multi-pull only chains an extra mob this close to the puller
 	private static final long PULL_TIMEOUT = 12000; // abort a pull run that can't deliver in this long (mob stuck/unreachable)
 	private static final long PULL_INTERVAL = 4000; // rest beat between one pull dying/arriving and the next fetch
+	private static final long PULL_TAG_CONFIRM = 2500; // a tag that put no hate on the puller this long after it fired missed (FPC-315)
+	private static final long PULL_SKIP_MS = 30000; // a mob a run failed to bring home is not pulled again for this long
 	private static final int PULL_RETREAT_HP = 40; // a puller this hurt recovers at camp before heading out again
 	private static final int MAX_PULL_SIZE = 3; // "pull 3" cap - a puller drags at most this many at once
 
@@ -671,6 +673,10 @@ public class PhantomPartyManager
 		boolean hauling; // true while running the load home, so the MOVE_TO isn't re-issued every tick (path stutter)
 		boolean pullTagged; // the current run's ranged opener (tank taunt / nuker tag) has fired - at most once per pull
 		long pullStartedAt; // when the current fetch began, for the stuck/timeout guard
+		long pullTaggedAt; // when the ranged opener fired; no hate on the puller soon after means it missed (FPC-315)
+		boolean tagMissed; // the opener missed or was resisted: body-pull for the rest of this run instead
+		int skipOid; // a mob a run just failed to bring home, left alone until skipUntil so the next run picks another
+		long skipUntil;
 		long nextPullAt; // don't launch the next fetch until this time (the rest beat between pulls)
 
 		Camp(Location anchor)
@@ -3993,14 +3999,24 @@ public class PhantomPartyManager
 
 		// Retire a finished pull run - delivered to camp, the mob died, or the fetch timed out (mob stuck/unreachable) -
 		// and start the rest beat before the next one.
+		// A puller back at camp with a mob that never latched on (the pull missed) also ends the run, and that mob is
+		// skipped for a while: it used to wait out the timeout and then run back to the same mob, forever (FPC-315).
+		final boolean failedRun = isPuller && (camp.pulling != null) && !camp.pulling.isDead() && (camp.pulling.calculateDistance2D(camp.anchor) > CAMP_ENGAGE_RANGE) //
+			&& (((npc.calculateDistance2D(camp.anchor) <= CAMP_ENGAGE_RANGE) && camp.hauling && (camp.pulling.getMostHated() != npc)) || ((now - camp.pullStartedAt) > PULL_TIMEOUT));
 		if (isPuller && (camp.pulling != null) //
 			&& (camp.pulling.isDead() //
 				|| ((npc.calculateDistance2D(camp.anchor) <= CAMP_ENGAGE_RANGE) && (camp.pulling.calculateDistance2D(camp.anchor) <= CAMP_ENGAGE_RANGE)) //
-				|| ((now - camp.pullStartedAt) > PULL_TIMEOUT)))
+				|| failedRun))
 		{
+			if (failedRun)
+			{
+				camp.skipOid = camp.pulling.getObjectId();
+				camp.skipUntil = now + PULL_SKIP_MS;
+			}
 			camp.pulling = null;
 			camp.hauling = false;
 			camp.pullTagged = false;
+			camp.tagMissed = false;
 			camp.nextPullAt = now + PULL_INTERVAL;
 		}
 
@@ -4088,6 +4104,7 @@ public class PhantomPartyManager
 		camp.pulling = prey;
 		camp.hauling = false;
 		camp.pullTagged = false;
+		camp.tagMissed = false;
 		camp.pullStartedAt = now;
 		standIfSitting(npc);
 		npc.setTarget(prey);
@@ -4131,7 +4148,16 @@ public class PhantomPartyManager
 		// camp.pullTagged: once a ranged opener has been thrown, head home IMMEDIATELY even if the tag's hate has not
 		// registered yet this tick - otherwise the body-pull branch below would run a caster INTO melee in that gap
 		// (the "stopped at range, then got dragged onto the mob mid/after cast and died" bug).
-		if ((mobsHating(npc) > 0) || (prey.getMostHated() == npc) || camp.pullTagged)
+		final boolean latched = (mobsHating(npc) > 0) || (prey.getMostHated() == npc);
+		if (!latched && camp.pullTagged && ((System.currentTimeMillis() - camp.pullTaggedAt) > PULL_TAG_CONFIRM))
+		{
+			// The opener went out but nothing hates the puller: it missed or was resisted. Stop running home with nothing
+			// behind it, and body-pull the mob for the rest of this run (FPC-315).
+			camp.pullTagged = false;
+			camp.tagMissed = true;
+			camp.hauling = false;
+		}
+		if (latched || camp.pullTagged)
 		{
 			if (!camp.hauling || !npc.isMoving())
 			{
@@ -4166,7 +4192,7 @@ public class PhantomPartyManager
 	 */
 	private boolean tryPullTag(Member state, Camp camp, Monster prey)
 	{
-		if (camp.pullTagged) // already opened this run - the body-pull carries it home from here
+		if (camp.pullTagged || camp.tagMissed) // already opened this run (or it missed) - the body-pull carries it from here
 		{
 			return false;
 		}
@@ -4191,6 +4217,7 @@ public class PhantomPartyManager
 				if (npc.isCastingNow() || npc.isCastingSimultaneouslyNow())
 				{
 					camp.pullTagged = true;
+					camp.pullTaggedAt = System.currentTimeMillis() + Math.max(0, state.aggression.getHitTime());
 					return true;
 				}
 			}
@@ -4214,6 +4241,7 @@ public class PhantomPartyManager
 		if (npc.isCastingNow() || npc.isCastingSimultaneouslyNow())
 		{
 			camp.pullTagged = true;
+			camp.pullTaggedAt = System.currentTimeMillis() + Math.max(0, action.skill.getHitTime());
 			return true;
 		}
 		return false; // core refused the cast (range/interrupt/target gone) - body-pull this tick, retry the tag next
@@ -4231,6 +4259,10 @@ public class PhantomPartyManager
 			if (mob.isDead() || mob.isRaid() || (mob.getMostHated() == npc) || PhantomManager.isPhantomForbiddenTarget(mob))
 			{
 				continue;
+			}
+			if ((mob.getObjectId() == camp.skipOid) && (System.currentTimeMillis() < camp.skipUntil))
+			{
+				continue; // a run just failed to bring this one home - try another (FPC-315)
 			}
 			if ((mob.calculateDistance2D(camp.anchor) > PULL_SEARCH_RANGE) || isPartyCreature(owner, mob.getMostHated()))
 			{

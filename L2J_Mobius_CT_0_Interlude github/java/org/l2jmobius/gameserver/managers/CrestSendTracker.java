@@ -31,8 +31,6 @@ import org.l2jmobius.gameserver.model.actor.Player;
  */
 public final class CrestSendTracker
 {
-	/** Repeat requests inside this window are ignored; after it a resend is allowed so a lost crest can recover. */
-	private static final long WINDOW_MS = 60_000;
 	private static final Map<Player, Map<Long, Long>> SENT = Collections.synchronizedMap(new WeakHashMap<>());
 	
 	private CrestSendTracker()
@@ -51,18 +49,10 @@ public final class CrestSendTracker
 		{
 			return true;
 		}
-		final long key = (((long) kind) << 32) | (crestId & 0xFFFFFFFFL);
-		final long now = System.currentTimeMillis();
 		final boolean send;
 		synchronized (SENT)
 		{
-			final Map<Long, Long> perPlayer = SENT.computeIfAbsent(player, p -> new HashMap<>());
-			final Long last = perPlayer.get(key);
-			send = (last == null) || ((now - last) > WINDOW_MS);
-			if (send)
-			{
-				perPlayer.put(key, now);
-			}
+			send = CrestRules.resendDue(SENT.computeIfAbsent(player, p -> new HashMap<>()), kind, crestId, System.currentTimeMillis());
 		}
 		return send;
 	}

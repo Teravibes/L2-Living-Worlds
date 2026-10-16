@@ -95,4 +95,14 @@ public final class HandoffPolicy
 	{
 		return (now - lastNearAt) >= graceMs;
 	}
+
+	/**
+	 * @param bornAt the moment the bot went hot (epoch ms), the same value its "last near" time starts from
+	 * @param graceMs how long it keeps hunting before it may plan a trip
+	 * @return the time from which it may plan a trip
+	 */
+	public static long planAfter(long bornAt, long graceMs)
+	{
+		return bornAt + graceMs;
+	}
 }

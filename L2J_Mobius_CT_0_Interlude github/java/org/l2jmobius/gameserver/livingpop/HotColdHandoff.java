@@ -486,11 +486,20 @@ public class HotColdHandoff
 							final long adena = player.getAdena();
 							if ((level != bot.getLevel()) || (into != bot.getExpIntoLevel()) || (adena != bot.getAdena()))
 							{
+								final int oldLevel = bot.getLevel();
+								final long oldInto = bot.getExpIntoLevel();
+								final long oldAdena = bot.getAdena();
 								bot.setLevel(level);
 								bot.setExpIntoLevel(into);
 								bot.setAdena(adena);
 								bot.setUpdatedAt(now);
-								_dao.update(bot);
+								if (!_dao.update(bot))
+								{
+									// Keep the old values so the next scan still sees a difference and saves again.
+									bot.setLevel(oldLevel);
+									bot.setExpIntoLevel(oldInto);
+									bot.setAdena(oldAdena);
+								}
 							}
 						}
 					}
@@ -1268,8 +1277,9 @@ public class HotColdHandoff
 						final HotEntry entry = new HotEntry(bot);
 						entry._player = phantom;
 						entry._errandStep = errandStep;
-						entry._planAfter = entry._lastNearAt + Rnd.get(PLAN_GRACE_MIN_MS, PLAN_GRACE_MAX_MS);
-						entry._lastNearAt = System.currentTimeMillis();
+						final long born = System.currentTimeMillis();
+						entry._lastNearAt = born;
+						entry._planAfter = HandoffPolicy.planAfter(born, Rnd.get(PLAN_GRACE_MIN_MS, PLAN_GRACE_MAX_MS));
 						_hot.put(id, entry);
 						_pending.remove(id);
 						_retryAfter.remove(id);

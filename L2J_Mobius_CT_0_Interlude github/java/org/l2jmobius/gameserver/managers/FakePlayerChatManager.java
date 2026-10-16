@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
@@ -68,7 +69,7 @@ public class FakePlayerChatManager implements IXmlReader
 {
 	private static final Logger LOGGER = Logger.getLogger(FakePlayerChatManager.class.getName());
 	
-	private static final List<FakePlayerChatHolder> MESSAGES = new ArrayList<>();
+	private static final List<FakePlayerChatHolder> MESSAGES = new CopyOnWriteArrayList<>();
 	private static final int MIN_DELAY = 5000;
 	private static final int MAX_DELAY = 15000;
 	// Friend PMs are a direct 1:1 chat, so they use a much shorter "read + react" pause than the ambient

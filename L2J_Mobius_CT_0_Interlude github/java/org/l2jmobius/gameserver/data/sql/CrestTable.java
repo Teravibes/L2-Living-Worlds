@@ -29,6 +29,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.l2jmobius.commons.database.DatabaseFactory;
+import org.l2jmobius.gameserver.managers.CrestRules;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.clan.Crest;
 import org.l2jmobius.gameserver.model.clan.enums.CrestType;
@@ -44,9 +45,6 @@ public class CrestTable
 	private final Map<Integer, Crest> _crests = new ConcurrentHashMap<>();
 	private final AtomicInteger _nextId = new AtomicInteger(1);
 	
-	/** Project hook (bot clans): fixed crest ids live in [FIXED_CREST_BASE, FIXED_CREST_BASE + FIXED_CREST_SPAN), far above any real crest id and below 65536. */
-	public static final int FIXED_CREST_BASE = 40000;
-	public static final int FIXED_CREST_SPAN = 20000;
 	private final Map<Integer, String> _fixedCrestKeys = new ConcurrentHashMap<>();
 	private final Map<Integer, Crest> _fixedCrests = new ConcurrentHashMap<>();
 	
@@ -164,17 +162,7 @@ public class CrestTable
 	 */
 	public synchronized Crest registerFixedCrest(String key, byte[] data, CrestType crestType)
 	{
-		int offset = Math.floorMod(key.hashCode(), FIXED_CREST_SPAN);
-		while (true)
-		{
-			final String owner = _fixedCrestKeys.get(FIXED_CREST_BASE + offset);
-			if ((owner == null) || owner.equals(key))
-			{
-				break;
-			}
-			offset = (offset + 1) % FIXED_CREST_SPAN;
-		}
-		final int id = FIXED_CREST_BASE + offset;
+		final int id = CrestRules.fixedId(key, _fixedCrestKeys);
 		_fixedCrestKeys.put(id, key);
 		final Crest crest = new Crest(id, data, crestType);
 		_crests.put(id, crest);

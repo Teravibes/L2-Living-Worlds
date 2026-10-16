@@ -351,23 +351,34 @@ public class ColdBotDao
 	{
 		try (Connection con = DatabaseFactory.getConnection())
 		{
-			if (bot.getCharId() > 0)
+			// One transaction: the character and the row get the new name together, or neither does.
+			con.setAutoCommit(false);
+			try
 			{
-				try (PreparedStatement ps = con.prepareStatement("UPDATE characters SET char_name=? WHERE charId=? AND account_name=?"))
+				if (bot.getCharId() > 0)
+				{
+					try (PreparedStatement ps = con.prepareStatement("UPDATE characters SET char_name=? WHERE charId=? AND account_name=?"))
+					{
+						ps.setString(1, name);
+						ps.setLong(2, bot.getCharId());
+						ps.setString(3, LIVINGPOP_ACCOUNT);
+						ps.executeUpdate();
+					}
+				}
+				try (PreparedStatement ps = con.prepareStatement("UPDATE " + TABLE + " SET name=? WHERE id=?"))
 				{
 					ps.setString(1, name);
-					ps.setLong(2, bot.getCharId());
-					ps.setString(3, LIVINGPOP_ACCOUNT);
+					ps.setLong(2, bot.getId());
 					ps.executeUpdate();
 				}
+				con.commit();
+				return true;
 			}
-			try (PreparedStatement ps = con.prepareStatement("UPDATE " + TABLE + " SET name=? WHERE id=?"))
+			catch (Exception e)
 			{
-				ps.setString(1, name);
-				ps.setLong(2, bot.getId());
-				ps.executeUpdate();
+				con.rollback();
+				throw e;
 			}
-			return true;
 		}
 		catch (Exception e)
 		{

@@ -71,6 +71,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ColdBotStatus.java"
 	"java/org/l2jmobius/gameserver/livingpop/PopulationDirector.java"
 	"java/org/l2jmobius/gameserver/livingpop/HandoffPolicy.java"
+	"java/org/l2jmobius/gameserver/managers/CrestRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/NeedsEvaluator.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdEconomy.java"
 	"java/org/l2jmobius/gameserver/livingpop/DecisionLog.java"
@@ -128,6 +129,7 @@ JAVA_MAIN_CLASSES=(
 	"ModuleFrameworkTest"
 	"LivingPopulationTest"
 	"LivingTravelTest"
+	"BotAuditRulesTest"
 )
 
 failures=0

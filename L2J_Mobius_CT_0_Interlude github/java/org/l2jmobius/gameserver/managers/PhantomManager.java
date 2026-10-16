@@ -1920,37 +1920,48 @@ public class PhantomManager implements IXmlReader
 		// boot sweep skips it, despawn keeps it, and the friend login-spawn can find it. The in-memory account
 		// can't change (final), so _promoted covers the live instance until it is next reloaded from DB. The
 		// UPDATE is durable: Player.storeMe() never writes account_name, so nothing can revert it.
-		if (!isRegular(phantom))
+		// The promotion and the friendship are written in one transaction, so a failed insert cannot leave a promoted
+		// phantom with no friend row.
+		final boolean promote = !isRegular(phantom);
+		try (Connection con = DatabaseFactory.getConnection())
 		{
-			try (Connection con = DatabaseFactory.getConnection();
-				PreparedStatement ps = con.prepareStatement("UPDATE characters SET account_name=? WHERE charId=?"))
+			con.setAutoCommit(false);
+			try
 			{
-				ps.setString(1, ACCOUNT_NAME_REGULAR);
-				ps.setInt(2, phantom.getObjectId());
-				ps.executeUpdate();
+				if (promote)
+				{
+					try (PreparedStatement ps = con.prepareStatement("UPDATE characters SET account_name=? WHERE charId=?"))
+					{
+						ps.setString(1, ACCOUNT_NAME_REGULAR);
+						ps.setInt(2, phantom.getObjectId());
+						ps.executeUpdate();
+					}
+				}
+				try (PreparedStatement ps = con.prepareStatement("INSERT INTO character_friends (charId, friendId) VALUES (?, ?), (?, ?)"))
+				{
+					ps.setInt(1, player.getObjectId());
+					ps.setInt(2, phantom.getObjectId());
+					ps.setInt(3, phantom.getObjectId());
+					ps.setInt(4, player.getObjectId());
+					ps.execute();
+				}
+				con.commit();
 			}
 			catch (Exception e)
 			{
-				LOGGER.warning(getClass().getSimpleName() + ": Failed to promote phantom " + phantom.getName() + " to regular: " + e.getMessage());
-				return; // without the promotion the friendship row would dangle once the phantom's row is deleted
+				con.rollback();
+				throw e;
 			}
-			_promoted.add(phantom.getObjectId());
-			LOGGER.info(getClass().getSimpleName() + ": Promoted phantom '" + phantom.getName() + "' (charId=" + phantom.getObjectId() + ") to a persistent regular (befriended by " + player.getName() + ").");
-		}
-
-		try (Connection con = DatabaseFactory.getConnection();
-			PreparedStatement ps = con.prepareStatement("INSERT INTO character_friends (charId, friendId) VALUES (?, ?), (?, ?)"))
-		{
-			ps.setInt(1, player.getObjectId());
-			ps.setInt(2, phantom.getObjectId());
-			ps.setInt(3, phantom.getObjectId());
-			ps.setInt(4, player.getObjectId());
-			ps.execute();
 		}
 		catch (Exception e)
 		{
-			LOGGER.warning(getClass().getSimpleName() + ": Failed to persist friendship between " + player.getName() + " and regular " + phantom.getName() + ": " + e.getMessage());
+			LOGGER.warning(getClass().getSimpleName() + ": Failed to befriend regular " + phantom.getName() + " for " + player.getName() + ": " + e.getMessage());
 			return;
+		}
+		if (promote)
+		{
+			_promoted.add(phantom.getObjectId());
+			LOGGER.info(getClass().getSimpleName() + ": Promoted phantom '" + phantom.getName() + "' (charId=" + phantom.getObjectId() + ") to a persistent regular (befriended by " + player.getName() + ").");
 		}
 		player.getFriendList().add(phantom.getObjectId());
 		phantom.getFriendList().add(player.getObjectId());

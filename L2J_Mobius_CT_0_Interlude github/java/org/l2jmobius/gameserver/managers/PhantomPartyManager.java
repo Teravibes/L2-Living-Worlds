@@ -3011,7 +3011,9 @@ public class PhantomPartyManager
 		{
 			rememberSpoiled(state);
 		}
-		if ((state.role == PartyRole.BOUNTY_HUNTER) && !underAttack(npc) && checkForSweepableMobs(state))
+		// A corpse already within Sweeper range is swept at once, like a player would, even with something still hitting the bot;
+		// one it has to walk to waits for a free moment.
+		if ((state.role == PartyRole.BOUNTY_HUNTER) && (!underAttack(npc) || spoiledCorpseInReach(state)) && checkForSweepableMobs(state))
 		{
 			return;
 		}
@@ -3478,6 +3480,25 @@ public class PhantomPartyManager
 		return false;
 	}
 
+	/** @return {@code true} if a corpse this spoiler spoiled is sweepable from where it stands, with no walking */
+	private boolean spoiledCorpseInReach(Member state)
+	{
+		final Player npc = state.npc;
+		final Skill sweeper = npc.getKnownSkill(SWEEPER_SKILL_ID);
+		if ((sweeper == null) || npc.isCastingNow())
+		{
+			return false;
+		}
+		for (Monster monster : state.spoiledSeen)
+		{
+			if (monster.isDead() && monster.isSweepActive() && (npc.calculateDistance2D(monster) <= sweeper.getCastRange()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Remembers the monsters this spoiler has spoiled, every tick of a fight, so their corpses can be swept after the fight moves on. */
 	private void rememberSpoiled(Member state)
 	{
@@ -3570,6 +3591,11 @@ public class PhantomPartyManager
 				 state.targetsToSweep.remove(closestMonsterCorpse);
 				 state.nextMonsterCorpseToSweep = null;
 				 return;
+			 }
+			 if ((state.nextMonsterCorpseToSweep == null) && (npc.calculateDistance2D(closestMonsterCorpse) <= state.sweeper.getCastRange()))
+			 {
+				 state.nextMonsterCorpseToSweep = closestMonsterCorpse; // already in reach: cast now instead of waiting a tick to claim it
+				 state.sweepClaimAt = System.currentTimeMillis();
 			 }
 			 if (state.nextMonsterCorpseToSweep == closestMonsterCorpse)
 			 {

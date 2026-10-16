@@ -383,6 +383,10 @@ public class RequestEnchantItem extends ClientPacket
 			}
 			
 			player.sendInventoryUpdate(iu);
+			if (player.getInventory().getItemByObjectId(item.getObjectId()) == null)
+			{
+				player.sendItemList(true); // The item was crystallized: resend the whole list so the client cannot keep a stale inventory or equipped-slot icon.
+			}
 			player.broadcastUserInfo();
 			player.setActiveEnchantItemId(Player.ID_NONE);
 		}

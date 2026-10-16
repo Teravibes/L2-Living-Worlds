@@ -150,6 +150,8 @@ public final class PhantomSiege
 		}
 		phantom.setIsPendingRevive(true);
 		phantom.teleToLocation(loc, true);
+		phantom.onTeleported(); // a clientless phantom stays invisible and mid-teleport until this runs
+		phantom.broadcastUserInfo();
 		return true;
 	}
 

@@ -2966,6 +2966,13 @@ public class PhantomPartyManager
 		{
 			return;
 		}
+		// A summoner also keeps up the curated buffs it knows on itself and the party. maintainPartyBuffs already leaves a slot
+		// alone when a stronger buff holds it (PhantomBuffs.needsBuff) and when another buffer is landing it (reserveBuff),
+		// so a Prophet's better buffs are never overwritten by the summoner's.
+		if (npc.getPlayerClass().isSummoner() && !npc.isCastingNow() && !npc.isAttackingNow() && !underAttack(npc) && maintainPartyBuffs(state))
+		{
+			return;
+		}
 
 		// SWS/BD: keeping the songs/dances running beats swinging - it's the whole point of the class, and the
 		// 2-minute recast loop is legitimate to maintain mid-fight (unlike 20-minute buffs). Runs in both assist

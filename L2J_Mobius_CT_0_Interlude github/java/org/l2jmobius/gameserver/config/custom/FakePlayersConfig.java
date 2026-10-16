@@ -56,6 +56,19 @@ public class FakePlayersConfig
 	public static int FAKE_PLAYER_RECRUIT_ENCHANT_CHANCE;
 	public static int FAKE_PLAYER_RECRUIT_ENCHANT_MIN;
 	public static int FAKE_PLAYER_RECRUIT_ENCHANT_MAX;
+	// Healer thresholds (HP percent) for recruited party healers and support buddies.
+	public static int PHANTOM_HEALER_PARTY_HP;
+	public static int PHANTOM_HEALER_CRITICAL_HP;
+	public static int PHANTOM_HEALER_SELF_HP;
+	public static int PHANTOM_HEALER_GROUP_HEAL_HP;
+	public static int PHANTOM_HEALER_RAID_HP;
+	public static int PHANTOM_HEALER_RAID_TANK_HP;
+	public static int PHANTOM_BUDDY_OWNER_HEAL_HP;
+	public static int PHANTOM_BUDDY_SELF_HEAL_HP;
+	public static int PHANTOM_BUDDY_CHANT_OF_LIFE_HP;
+	// Recommend back: bots return a player's /evaluate recommendation.
+	public static boolean FAKE_PLAYER_RECOMMEND_BACK;
+	public static int FAKE_PLAYER_RECOMMEND_BACK_CHANCE;
 	public static boolean FAKE_PLAYER_AUTO_HUNTING_ZONES;
 	public static boolean FAKE_PLAYER_MEET_RECALL;
 	public static int FAKE_PLAYER_MEET_RECALL_CAST_SECONDS;
@@ -146,6 +159,17 @@ public class FakePlayersConfig
 		FAKE_PLAYER_RECRUIT_ENCHANT_CHANCE = config.getInt("FakePlayerRecruitEnchantChance", 65);
 		FAKE_PLAYER_RECRUIT_ENCHANT_MIN = config.getInt("FakePlayerRecruitEnchantMin", 3);
 		FAKE_PLAYER_RECRUIT_ENCHANT_MAX = config.getInt("FakePlayerRecruitEnchantMax", 6);
+		PHANTOM_HEALER_PARTY_HP = percent(config.getInt("PhantomHealerPartyHp", 60));
+		PHANTOM_HEALER_CRITICAL_HP = percent(config.getInt("PhantomHealerCriticalHp", 50));
+		PHANTOM_HEALER_SELF_HP = percent(config.getInt("PhantomHealerSelfHp", 45));
+		PHANTOM_HEALER_GROUP_HEAL_HP = percent(config.getInt("PhantomHealerGroupHealHp", 75));
+		PHANTOM_HEALER_RAID_HP = percent(config.getInt("PhantomHealerRaidHp", 80));
+		PHANTOM_HEALER_RAID_TANK_HP = percent(config.getInt("PhantomHealerRaidTankHp", 90));
+		PHANTOM_BUDDY_OWNER_HEAL_HP = percent(config.getInt("PhantomBuddyOwnerHealHp", 50));
+		PHANTOM_BUDDY_SELF_HEAL_HP = percent(config.getInt("PhantomBuddySelfHealHp", 40));
+		PHANTOM_BUDDY_CHANT_OF_LIFE_HP = percent(config.getInt("PhantomBuddyChantOfLifeHp", 80));
+		FAKE_PLAYER_RECOMMEND_BACK = config.getBoolean("FakePlayerRecommendBack", true);
+		FAKE_PLAYER_RECOMMEND_BACK_CHANCE = percent(config.getInt("FakePlayerRecommendBackChance", 100));
 		FAKE_PLAYER_AUTO_HUNTING_ZONES = config.getBoolean("PhantomAutoHuntingZones", true);
 		FAKE_PLAYER_MEET_RECALL = config.getBoolean("FakePlayerMeetRecall", true);
 		FAKE_PLAYER_MEET_RECALL_CAST_SECONDS = Math.max(1, config.getInt("FakePlayerMeetRecallCastSeconds", 4));
@@ -203,5 +227,11 @@ public class FakePlayersConfig
 		TRADE_AD_MAX_ITEMS = Math.max(1, Math.min(3, config.getInt("TradeAdMaxItems", 3)));
 		TRADE_AD_ENCHANT_PRICING = config.getBoolean("TradeAdEnchantPricing", true);
 		TRADE_OFFER_TIMEOUT_SECONDS = Math.max(30, config.getInt("TradeOfferTimeoutSeconds", 180));
+	}
+
+	/** Clamps an HP or chance percent to 0..100. */
+	private static int percent(int value)
+	{
+		return Math.max(0, Math.min(100, value));
 	}
 }

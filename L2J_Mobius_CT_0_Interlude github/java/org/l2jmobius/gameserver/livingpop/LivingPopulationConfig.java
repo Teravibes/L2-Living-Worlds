@@ -44,6 +44,7 @@ package org.l2jmobius.gameserver.livingpop;
  * @param handoffDeactivationRadius the farther radius a player must leave before a hot bot is eligible to cool (hysteresis; must be >= activation)
  * @param handoffCooldownGraceMs how long no real player may be within the deactivation radius before a hot bot cools back
  * @param handoffMaxHotBots the ceiling on how many bots may be hot at once (0 or less: the population size)
+ * @param handoffAllHot whether every bot goes hot while any real player is online, wherever it is (the radii are ignored)
  * @param economyEnabled whether the Phase 4 cold goal/needs economy advances (adena, soulshots, gear tier, goals)
  * @param adenaPerMobLevel adena a level-appropriate kill yields, per mob level
  * @param soulshotMilestoneLevel the level at which the one-time newbie soulshot reward is granted
@@ -64,7 +65,7 @@ package org.l2jmobius.gameserver.livingpop;
  * @param birthIntervalMs the time between waves of new bots, in milliseconds
  * @param levelGoal the level the director pulls the population toward (0 or less: the online players' level)
  */
-public record LivingPopulationConfig(boolean enabled, int populationSize, long resolveIntervalMs, int resolveBatch, double expPerMobLevel, double killsPerMinute, int maxLevel, boolean directorEnabled, int directorBandRadius, double directorMaxCatchUp, double directorSlowdown, double directorCatchUpSlope, boolean handoffEnabled, long handoffIntervalMs, double handoffActivationRadius, double handoffDeactivationRadius, long handoffCooldownGraceMs, int handoffMaxHotBots, boolean economyEnabled, double adenaPerMobLevel, int soulshotMilestoneLevel, long soulshotMilestoneGrant, double soulshotsPerKill, long soulshotRestockThreshold, long soulshotRestockBatch, int soulshotCost, long potionRestockThreshold, long potionRestockBatch, int potionCost, int gearTierLevelStep, long gearUpgradeCost, long snapshotIntervalMs, String snapshotFile, int birthBatch, long birthIntervalMs, int levelGoal)
+public record LivingPopulationConfig(boolean enabled, int populationSize, long resolveIntervalMs, int resolveBatch, double expPerMobLevel, double killsPerMinute, int maxLevel, boolean directorEnabled, int directorBandRadius, double directorMaxCatchUp, double directorSlowdown, double directorCatchUpSlope, boolean handoffEnabled, long handoffIntervalMs, double handoffActivationRadius, double handoffDeactivationRadius, long handoffCooldownGraceMs, int handoffMaxHotBots, boolean handoffAllHot, boolean economyEnabled, double adenaPerMobLevel, int soulshotMilestoneLevel, long soulshotMilestoneGrant, double soulshotsPerKill, long soulshotRestockThreshold, long soulshotRestockBatch, int soulshotCost, long potionRestockThreshold, long potionRestockBatch, int potionCost, int gearTierLevelStep, long gearUpgradeCost, long snapshotIntervalMs, String snapshotFile, int birthBatch, long birthIntervalMs, int levelGoal)
 {
 	/** Waves of new bots grow with the population so that every bot is born within about this long. */
 	public static final long BIRTH_SPREAD_MS = 3L * 60L * 60L * 1000L;
@@ -102,7 +103,7 @@ public record LivingPopulationConfig(boolean enabled, int populationSize, long r
 	/** A conservative default used when the module ships with no ini present. */
 	public static LivingPopulationConfig defaults()
 	{
-		return new LivingPopulationConfig(false, 100, 30_000L, 64, 13.0, 12.0, 80, true, 2, 1.35, 0.85, 0.06, true, 5_000L, 3000.0, 4000.0, 30_000L, 0, true, 5.0, 6, 1000L, 6.0, 500L, 1000L, 12, 100L, 500L, 60, 10, 50_000L, 5_000L, "log/LivingPopulation.json", 10, 1_200_000L, 0);
+		return new LivingPopulationConfig(false, 100, 30_000L, 64, 13.0, 12.0, 80, true, 2, 1.35, 0.85, 0.06, true, 5_000L, 3000.0, 4000.0, 30_000L, 0, false, true, 5.0, 6, 1000L, 6.0, 500L, 1000L, 12, 100L, 500L, 60, 10, 50_000L, 5_000L, "log/LivingPopulation.json", 10, 1_200_000L, 0);
 	}
 
 	/** @return the director tuning as a {@link PopulationDirector.Params} */
@@ -114,7 +115,7 @@ public record LivingPopulationConfig(boolean enabled, int populationSize, long r
 	/** @return the handoff tuning as a {@link HandoffPolicy.Params} (deactivation is clamped to at least activation) */
 	public HandoffPolicy.Params handoffParams()
 	{
-		return new HandoffPolicy.Params(handoffActivationRadius, Math.max(handoffActivationRadius, handoffDeactivationRadius), handoffCooldownGraceMs, effectiveMaxHotBots());
+		return new HandoffPolicy.Params(handoffActivationRadius, Math.max(handoffActivationRadius, handoffDeactivationRadius), handoffCooldownGraceMs, effectiveMaxHotBots(), handoffAllHot);
 	}
 
 	/** @return the economy tuning as a {@link ColdEconomy.Params} (shares the exp model's killsPerMinute) */

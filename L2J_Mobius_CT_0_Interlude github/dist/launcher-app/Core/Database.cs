@@ -98,13 +98,16 @@ public sealed class Database
 
     public void InstallSchemaIfNeeded()
     {
-        if (File.Exists(_paths.MarkerPath))
-        {
-            _log("Database schema already installed.");
-            return;
-        }
+        bool marked = File.Exists(_paths.MarkerPath);
         if (!File.Exists(_mysqlExe))
+        {
+            if (marked)
+            {
+                _log("Database schema already installed.");
+                return;
+            }
             throw new LauncherException($"First-run install needs mysql.exe at {_mysqlExe}. Fix MysqlBin in launcher.ini.");
+        }
 
         var baseArgs = BaseMysqlArgs();
         var dbName = _cfg.Database;
@@ -117,9 +120,31 @@ public sealed class Database
             $"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='{dbName}';"
         }).ToArray());
         if (count.ExitCode != 0)
+        {
+            if (marked)
+            {
+                // Same as before the empty-database check: the game server reports a real connection problem.
+                _log("Database schema already installed (could not count its tables to double-check).");
+                return;
+            }
             throw new LauncherException("Could not connect to the database. Check DB credentials in launcher.ini.");
+        }
 
-        if (int.TryParse(count.StdOut.Trim(), out var tables) && tables > 0)
+        int tables = int.TryParse(count.StdOut.Trim(), out var t) ? t : 0;
+        if (marked)
+        {
+            if (tables > 0)
+            {
+                _log("Database schema already installed.");
+                return;
+            }
+            // The database was emptied or its data folder deleted (a manual wipe) while the
+            // first-run marker stayed behind. Install the schema again instead of starting
+            // the server on an empty database.
+            _log($"Database '{dbName}' is empty although it was installed before (was it deleted?) - installing it again ...");
+            File.Delete(_paths.MarkerPath);
+        }
+        else if (tables > 0)
         {
             _log($"Existing database '{dbName}' detected ({tables} tables) - skipping install to protect your data.");
             File.WriteAllText(_paths.MarkerPath, $"pre-existing db, install skipped {DateTime.Now:s}");
@@ -156,6 +181,24 @@ public sealed class Database
 
         File.WriteAllText(_paths.MarkerPath, $"installed {DateTime.Now:s}");
         _log("Schema installed.");
+    }
+
+    // Wipe server: drops the whole game database and the first-run marker, so the
+    // next InstallSchemaIfNeeded builds a fresh, empty world. The engine must be up.
+    public void DropDatabase()
+    {
+        if (!File.Exists(_mysqlExe))
+            throw new LauncherException($"Wiping the server needs mysql.exe at {_mysqlExe}. Fix MysqlBin in launcher.ini.");
+        var dbName = _cfg.Database;
+        if (string.IsNullOrWhiteSpace(dbName) || dbName.Contains('`'))
+            throw new LauncherException($"The database name '{dbName}' in launcher.ini is not valid.");
+
+        _log($"Dropping database '{dbName}' ...");
+        var drop = Proc.Run(_mysqlExe, BaseMysqlArgs().Concat(new[] { "-e", $"DROP DATABASE IF EXISTS `{dbName}`;" }).ToArray());
+        if (drop.ExitCode != 0)
+            throw new LauncherException("Could not drop the database: " + drop.StdErr.Trim());
+        if (File.Exists(_paths.MarkerPath)) File.Delete(_paths.MarkerPath);
+        _log("Database dropped.");
     }
 
     private string[] BaseMysqlArgs()

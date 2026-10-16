@@ -22,6 +22,8 @@ package org.l2jmobius.gameserver.model.actor.holders.npc;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.l2jmobius.gameserver.model.actor.enums.creature.Race;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
@@ -72,6 +74,39 @@ public class FakePlayerAppearance
 	// FPC-003: guards this store's stock/demand so concurrent buyers/sellers reserve atomically. It is store-specific
 	// and acquired only by the FakePlayer store transaction code, so it introduces no lock-ordering cycle.
 	private final Object _storeLock = new Object();
+	// Recommendations (/evaluate) this bot received while it is in the world, and who gave them. A town bot comes back
+	// as a new bot with a new identity, so these live only as long as this look.
+	private int _recommends = 0;
+	private final Set<Integer> _recommendedBy = ConcurrentHashMap.newKeySet();
+
+	public int getRecommends()
+	{
+		return _recommends;
+	}
+
+	/**
+	 * Records a recommendation from a player, once per player for this bot.
+	 * @param playerObjectId the recommending player
+	 * @return {@code true} if it was counted, {@code false} if this player already recommended this bot or it is at the 255 cap
+	 */
+	public synchronized boolean addRecommendFrom(int playerObjectId)
+	{
+		if ((_recommends >= 255) || !_recommendedBy.add(playerObjectId))
+		{
+			return false;
+		}
+		_recommends++;
+		return true;
+	}
+
+	/**
+	 * @param playerObjectId a player
+	 * @return {@code true} if that player already recommended this bot
+	 */
+	public boolean wasRecommendedBy(int playerObjectId)
+	{
+		return _recommendedBy.contains(playerObjectId);
+	}
 
 	public int getClanId()
 	{

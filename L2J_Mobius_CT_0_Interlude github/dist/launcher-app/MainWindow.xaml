@@ -126,7 +126,7 @@
         </Border.Background>
       </Border>
 
-      <Grid Panel.ZIndex="2" Margin="0">
+      <Grid x:Name="FullView" Panel.ZIndex="2" Margin="0">
         <Grid.RowDefinitions>
           <RowDefinition Height="42"/>
           <RowDefinition Height="*"/>
@@ -139,6 +139,8 @@
                      Foreground="{StaticResource Gold}" FontFamily="Georgia" FontSize="15"/>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button x:Name="MinButton" Width="44" Style="{StaticResource Chrome}" FontSize="16" Content="&#8211;"/>
+            <Button x:Name="CompactButton" Width="44" Style="{StaticResource Chrome}" FontSize="14" Content="&#10063;"
+                    ToolTip="Compact view: server status and Play / Stop only"/>
             <Button x:Name="CloseButton" Width="44" Style="{StaticResource Chrome}" FontSize="14" Content="&#10005;"/>
           </StackPanel>
         </Grid>
@@ -281,6 +283,77 @@
                     Style="{StaticResource Hero}" Background="#33582C" BorderBrush="#4E7B3C"/>
           </Grid>
         </Border>
+      </Grid>
+
+      <!-- Compact view: a small box with the status lights, who is playing, and Play / Stop -->
+      <Grid x:Name="MiniView" Panel.ZIndex="3" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="34"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Grid x:Name="MiniTitleBar" Grid.Row="0" Background="#40000000">
+          <TextBlock Text="LIVING  WORLD" Margin="14,0,0,0" VerticalAlignment="Center"
+                     Foreground="{StaticResource Gold}" FontFamily="Georgia" FontSize="13"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="MiniMinButton" Width="36" Style="{StaticResource Chrome}" FontSize="14" Content="&#8211;"/>
+            <Button x:Name="MiniRestoreButton" Width="36" Style="{StaticResource Chrome}" FontSize="13" Content="&#10063;"
+                    ToolTip="Back to the full launcher"/>
+            <Button x:Name="MiniCloseButton" Width="36" Style="{StaticResource Chrome}" FontSize="12" Content="&#10005;"/>
+          </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" Margin="14,10,14,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Margin="0,2">
+            <Ellipse x:Name="MiniDbDot" Width="9" Height="9" Fill="#555" VerticalAlignment="Center"/>
+            <TextBlock Text="Database" Margin="8,0,0,0" Foreground="{StaticResource Ink}" FontSize="12"/>
+          </StackPanel>
+          <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Margin="0,2">
+            <Ellipse x:Name="MiniLoginDot" Width="9" Height="9" Fill="#555" VerticalAlignment="Center"/>
+            <TextBlock Text="Login server" Margin="8,0,0,0" Foreground="{StaticResource Ink}" FontSize="12"/>
+          </StackPanel>
+          <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Margin="0,2">
+            <Ellipse x:Name="MiniGameDot" Width="9" Height="9" Fill="#555" VerticalAlignment="Center"/>
+            <TextBlock Text="Game server" Margin="8,0,0,0" Foreground="{StaticResource Ink}" FontSize="12"/>
+          </StackPanel>
+          <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,2">
+            <Ellipse x:Name="MiniBrainDot" Width="9" Height="9" Fill="#555" VerticalAlignment="Center"/>
+            <TextBlock Text="FPC brain" Margin="8,0,0,0" Foreground="{StaticResource Ink}" FontSize="12"/>
+          </StackPanel>
+        </Grid>
+
+        <!-- Who is playing: its own card so it reads at a glance -->
+        <Border Grid.Row="2" Margin="14,10,14,0" Padding="12,7" CornerRadius="6"
+                Background="#B3100C08" BorderBrush="{StaticResource GoldDim}" BorderThickness="1">
+          <StackPanel>
+            <TextBlock x:Name="MiniPlayerName" Foreground="{StaticResource InkDim}" FontFamily="Georgia"
+                       FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Text="Nobody is logged in"/>
+            <TextBlock x:Name="MiniPlayerDetail" Foreground="{StaticResource Ink}" FontSize="12.5" Margin="0,2,0,0"
+                       TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+          </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="3" Margin="14,10,14,14" VerticalAlignment="Bottom">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Button x:Name="MiniStopButton" Grid.Column="0" Height="38" Content="Stop" FontSize="15"
+                  Style="{StaticResource Hero}" Background="#4A2422" BorderBrush="#6A3030" IsEnabled="False"/>
+          <Button x:Name="MiniPlayButton" Grid.Column="2" Height="38" Content="PLAY" FontSize="15"
+                  Style="{StaticResource Hero}" Background="#33582C" BorderBrush="#4E7B3C"/>
+        </Grid>
       </Grid>
     </Grid>
   </Border>

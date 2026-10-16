@@ -17,7 +17,7 @@ public sealed record UpdateInfo(string InstalledTag, string LatestTag);
 // News panel + patch/update, both driven by the public releases feed: releases.json on the
 // update CDN, in GitHub's releases API format (written by dist/launcher/publish-release.sh).
 // Releases come in pairs: vX.Y.Z (full pack) and vX.Y.Z-patch (overlay). The
-// news panel shows the full releases; the updater downloads and applies the
+// news panel shows the full releases (and patch-only releases); the updater downloads and applies the
 // matching -patch overlay. Faithful port of update.ps1's logic.
 public sealed class Updater
 {
@@ -54,16 +54,29 @@ public sealed class Updater
         return JsonDocument.Parse(json).RootElement;
     }
 
-    // Full (non-patch, non-draft) releases, newest first, for the news panel.
+    // Releases for the news panel, newest first: every full release, plus a patch
+    // release whose version never got a full release (a patch-only update). A
+    // patch with a matching full release is left out, since the full release
+    // carries the notes for that version.
     public async Task<List<NewsItem>> FetchNewsAsync()
     {
         var releases = await FetchReleasesAsync();
+
+        var fullBases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rel in releases.EnumerateArray())
+        {
+            if (Bool(rel, "draft")) continue;
+            var tag = Str(rel, "tag_name");
+            if (!tag.EndsWith("-patch", StringComparison.OrdinalIgnoreCase))
+                fullBases.Add(BaseVersion(tag));
+        }
+
         var items = new List<NewsItem>();
         foreach (var rel in releases.EnumerateArray())
         {
             if (Bool(rel, "draft")) continue;
             var tag = Str(rel, "tag_name");
-            if (tag.EndsWith("-patch", StringComparison.OrdinalIgnoreCase)) continue;
+            if (tag.EndsWith("-patch", StringComparison.OrdinalIgnoreCase) && fullBases.Contains(BaseVersion(tag))) continue;
 
             var name = Str(rel, "name");
             if (string.IsNullOrWhiteSpace(name)) name = tag;

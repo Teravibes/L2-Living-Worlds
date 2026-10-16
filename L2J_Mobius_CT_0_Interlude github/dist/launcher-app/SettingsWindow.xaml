@@ -157,6 +157,11 @@
             <Button x:Name="ClientBrowse" Grid.Column="2" Style="{StaticResource Btn}" Content="Browse..."/>
           </Grid>
           <CheckBox x:Name="LaunchClientCheck" Content="Launch the game client too (one-click server + game)"/>
+
+          <TextBlock Style="{StaticResource Section}" Text="Start over"/>
+          <TextBlock Style="{StaticResource Field}" TextWrapping="Wrap" Text="Wipe the server to start a fresh world: every character, clan, item and bot's progress is deleted. Settings and configs are kept, and a backup is saved to your Documents folder first."/>
+          <Button x:Name="WipeButton" Style="{StaticResource Btn}" Content="Wipe server..." HorizontalAlignment="Left" Margin="0,4,0,8"
+                  Background="#4A2422" BorderBrush="#6A3030"/>
         </StackPanel>
       </ScrollViewer>
 

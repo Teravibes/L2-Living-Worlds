@@ -41,6 +41,7 @@ import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.commons.util.IXmlReader;
 import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.ai.Intention;
+import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.World;
@@ -76,15 +77,11 @@ public class PhantomBuddyManager implements IXmlReader
 
 	// Fast behaviour tick for engaged (partied) buddies: heal/buff/follow need to feel responsive.
 	private static final long TICK_INTERVAL = 1000;
-	// Heal the owner when below this, the "50% and above" the user asked for. Self-heal a bit lower.
-	private static final int OWNER_HEAL_PERCENT = 50;
-	private static final int SELF_HEAL_PERCENT = 40;
 	// Re-cast a buff when it is missing or has less than this many seconds left, so it never fully drops.
 	private static final int BUFF_REFRESH_SECONDS = 20;
 	// Chant of Life is a short (~10s) HP-regen buff; maintaining it like a normal buff means recasting it
-	// constantly. Treat it as needed only while the target is actually hurt (below this HP%).
+	// constantly. Treat it as needed only while the target is actually hurt (below PhantomBuddyChantOfLifeHp).
 	private static final int CHANT_OF_LIFE_ID = 1229;
-	private static final int CHANT_OF_LIFE_HP_PERCENT = 80;
 	// MP watch: mention it and sit when MP drops to ~the low mark, then stay seated until MP is fully restored
 	// (only stands early if attacked, the owner runs off, or it's ordered up / to heal/buff).
 	private static final int MP_LOW_PERCENT = 30; // whisper "low on mp" and sit at this
@@ -1223,11 +1220,11 @@ public class PhantomBuddyManager implements IXmlReader
 		}
 
 		// 1) Heal the owner up to ~half health, then self if low.
-		if (ownerInRange && !owner.isDead() && (owner.getCurrentHpPercent() < OWNER_HEAL_PERCENT) && tryHeal(state, buddy, owner))
+		if (ownerInRange && !owner.isDead() && (owner.getCurrentHpPercent() < FakePlayersConfig.PHANTOM_BUDDY_OWNER_HEAL_HP) && tryHeal(state, buddy, owner))
 		{
 			return true;
 		}
-		if ((buddy.getCurrentHpPercent() < SELF_HEAL_PERCENT) && tryHeal(state, buddy, buddy))
+		if ((buddy.getCurrentHpPercent() < FakePlayersConfig.PHANTOM_BUDDY_SELF_HEAL_HP) && tryHeal(state, buddy, buddy))
 		{
 			return true;
 		}
@@ -1391,7 +1388,7 @@ public class PhantomBuddyManager implements IXmlReader
 				continue;
 			}
 			// Don't keep re-applying the short Chant of Life on a healthy target; only top it up when hurt.
-			if ((buff.getId() == CHANT_OF_LIFE_ID) && (target.getCurrentHpPercent() >= CHANT_OF_LIFE_HP_PERCENT))
+			if ((buff.getId() == CHANT_OF_LIFE_ID) && (target.getCurrentHpPercent() >= FakePlayersConfig.PHANTOM_BUDDY_CHANT_OF_LIFE_HP))
 			{
 				continue;
 			}
@@ -1484,7 +1481,7 @@ public class PhantomBuddyManager implements IXmlReader
 			{
 				final Skill buff = all.get(state.rebuffIdx);
 				final boolean wanted = PhantomBuffs.wanted(buff.getId(), caster, PhantomBuffs.Tier.LEADER) || (buff.getId() == CHANT_OF_LIFE_ID);
-				final boolean chantNotNeeded = (buff.getId() == CHANT_OF_LIFE_ID) && (target.getCurrentHpPercent() >= CHANT_OF_LIFE_HP_PERCENT);
+				final boolean chantNotNeeded = (buff.getId() == CHANT_OF_LIFE_ID) && (target.getCurrentHpPercent() >= FakePlayersConfig.PHANTOM_BUDDY_CHANT_OF_LIFE_HP);
 				if (!wanted || chantNotNeeded || buddy.isSkillDisabled(buff) || (buddy.getCurrentMp() < buff.getMpConsume()) || !PhantomBuffs.canAffordReagent(buddy, buff))
 				{
 					state.rebuffIdx++; // skip this one

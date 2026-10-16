@@ -34,6 +34,10 @@ public partial class MainWindow : Window
     private bool _statusRefreshRunning;
     private bool _statusRefreshQueued;
 
+    // Compact view: a small box with the status lights, who is playing, and Play / Stop.
+    private const double FullWidth = 1000, FullHeight = 640, MiniWidth = 330, MiniHeight = 236;
+    private bool _compact;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -52,10 +56,17 @@ public partial class MainWindow : Window
         TitleBar.MouseLeftButtonDown += (_, __) => { try { DragMove(); } catch { } };
         MinButton.Click += (_, __) => WindowState = WindowState.Minimized;
         CloseButton.Click += (_, __) => Close();
+        CompactButton.Click += (_, __) => SetCompact(true);
+        MiniTitleBar.MouseLeftButtonDown += (_, __) => { try { DragMove(); } catch { } };
+        MiniMinButton.Click += (_, __) => WindowState = WindowState.Minimized;
+        MiniRestoreButton.Click += (_, __) => SetCompact(false);
+        MiniCloseButton.Click += (_, __) => Close();
 
         // Actions.
         PlayButton.Click += Play_Click;
         StopButton.Click += Stop_Click;
+        MiniPlayButton.Click += Play_Click;
+        MiniStopButton.Click += Stop_Click;
         SettingsButton.Click += Settings_Click;
         UpdateButton.Click += Update_Click;
         ConfigButton.Click += Config_Click;
@@ -102,6 +113,54 @@ public partial class MainWindow : Window
         catch { /* artwork is optional - the gradient still looks fine */ }
     }
 
+    // ---- compact view -----------------------------------------------------
+
+    // Switches between the full launcher and the compact box. The window keeps its
+    // top-left corner, moved back inside the screen's work area if the larger size
+    // would hang off the edge.
+    private void SetCompact(bool compact)
+    {
+        if (compact == _compact) return;
+        _compact = compact;
+        FullView.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        MiniView.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+        Width = compact ? MiniWidth : FullWidth;
+        Height = compact ? MiniHeight : FullHeight;
+
+        var area = SystemParameters.WorkArea;
+        Left = Math.Max(area.Left, Math.Min(Left, area.Right - Width));
+        Top = Math.Max(area.Top, Math.Min(Top, area.Bottom - Height));
+        UpdatePlayerLine();
+    }
+
+    // The compact view's player card: the character's name in gold, with level,
+    // class and play time under it. While the launcher is busy it shows the stage.
+    private void UpdatePlayerLine()
+    {
+        if (!_compact) return;
+        if (_busy)
+        {
+            ShowPlayerCard(StageText.Text, null); // starting, stopping or updating: show what is happening
+            return;
+        }
+        var presence = PlayerPresence.Read(_paths);
+        if (presence == null)
+        {
+            ShowPlayerCard(_gameUp ? "Nobody is logged in" : "The server is not running", null);
+            return;
+        }
+        var time = presence.PlayTime;
+        ShowPlayerCard(presence.Name, presence.LevelAndClass + (time.Length > 0 ? "  \u00B7  playing " + time : ""));
+    }
+
+    private void ShowPlayerCard(string headline, string? detail)
+    {
+        MiniPlayerName.Text = headline;
+        MiniPlayerName.Foreground = (Brush)FindResource(detail != null ? "Gold" : "InkDim");
+        MiniPlayerDetail.Text = detail ?? "";
+        MiniPlayerDetail.Visibility = detail != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     // ---- logging / progress ----------------------------------------------
 
     private void Log(string line)
@@ -114,6 +173,7 @@ public partial class MainWindow : Window
     {
         StageText.Text = text;
         Progress.Value = Math.Clamp(progress, 0, 1);
+        UpdatePlayerLine();
     }
 
     private Action<string> UiLog => s => Dispatcher.Invoke(() => Log(s));
@@ -174,11 +234,87 @@ public partial class MainWindow : Window
 
     // ---- settings ---------------------------------------------------------
 
-    private void Settings_Click(object sender, RoutedEventArgs e)
+    private async void Settings_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new SettingsWindow(_paths) { Owner = this };
         dlg.ShowDialog();
         _cfg = Config.Load(new Ini(_paths.IniPath));
+        if (dlg.WipeRequested)
+            await WipeAsync();
+    }
+
+    // ---- wipe server ------------------------------------------------------
+
+    // Starts the world over: stops the server, saves a backup to Documents, drops
+    // the database and installs a fresh one, and removes the Living Population
+    // files that would otherwise carry over. Settings, configs and modules stay.
+    private async Task WipeAsync()
+    {
+        if (_busy) return;
+        var confirm = MessageBox.Show(
+            "Wipe server deletes everything in this world: every account and character, clans, items, and all bot progress " +
+            "(Living Population bots start over too). Your settings, configs and modules are kept.\n\n" +
+            "A backup is saved to your Documents folder first, so you can bring it all back with Restore progress.\n\nWipe the server?",
+            "Living World Launcher", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (confirm != MessageBoxResult.Yes) return;
+        bool clearMemory = MessageBox.Show(
+            "Also clear what the chat bots remember about your characters (the brain memory)?",
+            "Living World Launcher", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+
+        _cfg = Config.Load(new Ini(_paths.IniPath));
+        var target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            $"LivingWorld-before-wipe-{DateTime.Now:yyyyMMdd-HHmm}.zip");
+        var servers = new Servers(_paths, _cfg, UiLog);
+        var backup = new Backup(_paths, _cfg, UiLog);
+        var db = new Database(_paths, _cfg, UiLog);
+
+        SetBusy(true);
+        LogBox.Clear();
+        try
+        {
+            SetStage("Stopping the server ...", 0.05);
+            await Task.Run(servers.StopAll);
+
+            SetStage("Backing up before the wipe ...", 0.15);
+            bool backedUp = true;
+            try
+            {
+                await Task.Run(() => backup.CreateBackup(target));
+            }
+            catch (Exception ex)
+            {
+                Log("[warn] backup failed: " + ex.Message);
+                backedUp = false;
+                var go = MessageBox.Show(
+                    "The backup could not be made:\n\n" + ex.Message +
+                    "\n\nThis is expected when the database is already broken. Wipe anyway, without a backup?",
+                    "Living World Launcher", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+                if (go != MessageBoxResult.Yes)
+                {
+                    SetStage("Wipe cancelled. Nothing was deleted.", 0);
+                    return;
+                }
+            }
+
+            SetStage("Wiping the database ...", 0.5);
+            await Task.Run(() =>
+            {
+                db.EnsureRunning();
+                db.DropDatabase();
+                UiStage("Installing a fresh database ...", 0.7);
+                db.InstallSchemaIfNeeded();
+                ServerWipe.RemoveRuntimeFiles(_paths, clearMemory, UiLog);
+            });
+
+            SetStage("Server wiped. Press PLAY to start a fresh world.", 1);
+            MessageBox.Show(
+                "The server was wiped. Press PLAY to start a fresh world." +
+                (backedUp ? "\n\nThe old world was backed up to:\n" + target : ""),
+                "Living World Launcher", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (LauncherException ex) { Log("[FAIL] " + ex.Message); SetStage("Wipe failed - see the log.", 0); }
+        catch (Exception ex) { Log("[FAIL] " + ex.Message); SetStage("Wipe failed - see the log.", 0); }
+        finally { SetBusy(false); RefreshStatus(); }
     }
 
     // Opens the config editor (l2admin) in its own in-app WebView2 window, no
@@ -476,12 +612,19 @@ public partial class MainWindow : Window
                 SetDot(LoginDot, LoginState, login);
                 SetDot(GameDot, GameState, game);
                 SetDot(BrainDot, BrainState, brain);
+                MiniDbDot.Fill = DbDot.Fill;
+                MiniLoginDot.Fill = LoginDot.Fill;
+                MiniGameDot.Fill = GameDot.Fill;
+                MiniBrainDot.Fill = BrainDot.Fill;
+                UpdatePlayerLine();
 
                 bool anyServer = login || game || brain;
                 if (!_busy)
                 {
                     PlayButton.IsEnabled = !anyServer;
                     StopButton.IsEnabled = anyServer || File.Exists(_paths.RegistryPath);
+                    MiniPlayButton.IsEnabled = PlayButton.IsEnabled;
+                    MiniStopButton.IsEnabled = StopButton.IsEnabled;
                     if (anyServer && StageText.Text == "Ready to launch.")
                         StageText.Text = "Server is running.";
                 }
@@ -505,6 +648,8 @@ public partial class MainWindow : Window
         _busy = busy;
         PlayButton.IsEnabled = !busy;
         StopButton.IsEnabled = !busy && (_loginUp || _gameUp || File.Exists(_paths.RegistryPath));
+        MiniPlayButton.IsEnabled = PlayButton.IsEnabled;
+        MiniStopButton.IsEnabled = StopButton.IsEnabled;
         SettingsButton.IsEnabled = !busy;
         UpdateButton.IsEnabled = !busy;
         BackupButton.IsEnabled = !busy;

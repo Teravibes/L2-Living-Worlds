@@ -38,8 +38,9 @@ public final class HandoffPolicy
 	 * @param deactivationRadius the wider radius a player must leave before a hot bot may cool (hysteresis)
 	 * @param cooldownGraceMs how long no player may be within the deactivation radius before a hot bot cools
 	 * @param maxHotBots the ceiling on simultaneously hot bots
+	 * @param allHot every bot is hot while any real player is online, wherever it is (the radii are ignored)
 	 */
-	public record Params(double activationRadius, double deactivationRadius, long cooldownGraceMs, int maxHotBots)
+	public record Params(double activationRadius, double deactivationRadius, long cooldownGraceMs, int maxHotBots, boolean allHot)
 	{
 	}
 

@@ -206,7 +206,7 @@ public class FakePlayerInfo extends ServerPacket
 		buffer.writeByte(0); // isInPartyMatchRoom
 		buffer.writeInt(_npc.getAbnormalVisualEffects());
 		buffer.writeByte(0); // _player.getRecomLeft()
-		buffer.writeShort(_fpcHolder.getRecommends()); // Blue value for name (0 = white, 255 = pure blue)
+		buffer.writeShort(_look != null ? _look.getRecommends() : _fpcHolder.getRecommends()); // Blue value for name (0 = white, 255 = pure blue); a generated bot counts its own /evaluate recommendations
 		// FPC-010: the current-class field must match the early base-class field above (line ~118). A generated bot
 		// has no subclass, so its generated class is both its base and active class; writing the shared template's
 		// class here gave the client contradictory class metadata for a generated FakePlayer.

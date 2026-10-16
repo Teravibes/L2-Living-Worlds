@@ -65,8 +65,12 @@ fi
 
 if [ -f "$ASSET_DIR/L2J-Offline-Patch.zip" ]; then
   echo "Uploading $VERSION-patch: L2J-Offline-Patch.zip"
+  # The launcher news panel shows a patch release only when its version has no full release, so a
+  # patch-only update carries the release notes; with no notes it gets the generic line.
+  patch_body="Patch overlay for existing installs of $VERSION and earlier."
+  if [ -n "$NOTES" ]; then patch_body="$NOTES"; fi
   upload "$VERSION-patch" "$ASSET_DIR/L2J-Offline-Patch.zip" \
-    | release "$VERSION-patch" "$VERSION patch" "Patch overlay for existing installs of $VERSION and earlier." > "$WORK/patch.json"
+    | release "$VERSION-patch" "$VERSION patch" "$patch_body" > "$WORK/patch.json"
   new_releases+=("$WORK/patch.json")
 fi
 

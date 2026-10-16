@@ -167,11 +167,6 @@ public class PhantomPartyManager
 	private static final int PARTY_LOOT_SCAN_RANGE = SUPPORT_RANGE;
 	private static final int PARTY_LOOT_PICKUP_RANGE = 40; // ...picking each one up once this close...
 	private static final long PARTY_LOOT_CLAIM_MAX = 6000; // ...and giving up on a drop it could not reach in this long
-	private static final int OWNER_HEAL_PERCENT = 60;
-	private static final int SELF_HEAL_PERCENT = 45;
-	private static final int RAID_HEAL_PERCENT = 80; // under a raid, heal party members pre-emptively at this HP% (boss spikes outrun reactive 60% healing)
-	private static final int RAID_TANK_HEAL_PERCENT = 90; // ...and keep the tank topped this high, since it soaks the boss
-	private static final int CRITICAL_HEAL_PERCENT = 50; // a member this low is an emergency - heal it before topping the tank
 	private static final int RAID_TANK_DANGER_PERCENT = 75; // under a raid a tank this low is healed before a res or recharge starts
 	private static final int BUFF_REFRESH_SECONDS = 20;
 	private static final int CASTER_CAST_RANGE = 650; // a nuker walks IN to within this of the assist target so it nukes from range, never melees
@@ -472,7 +467,6 @@ public class PhantomPartyManager
 		1219, // Greater Group Heal (Bishop 40+)
 		1027 // Group Heal (Cleric)
 	};
-	private static final int GROUP_HEAL_HP_PERCENT = 75; // a member below this HP% counts as "hurt" for a group heal
 	private static final int GROUP_HEAL_MIN_TARGETS = 3; // only worth a slow group heal when at least this many are hurt at once
 
 	// Cheap heals for small top-offs, weakest first - so a 15% tank top-off doesn't burn a Greater Battle Heal.
@@ -7044,7 +7038,7 @@ public class PhantomPartyManager
 		// preferred - a critically low member can die during a slow (5s) cast, so speed wins over a bigger heal - but
 		// if no fast heal is affordable the healer uses whatever heal it can still pay for: a slow or cheap heal beats
 		// letting the member die (the low-MP "healing stops completely" gap).
-		final Player urgent = mostHurtBelow(state, CRITICAL_HEAL_PERCENT);
+		final Player urgent = mostHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
 		if (urgent != null)
 		{
 			Skill emg = emergencyHeal(state);
@@ -7254,7 +7248,7 @@ public class PhantomPartyManager
 		// covered by the emergency single heal above; this fires only at GROUP_HEAL_MIN_TARGETS+ hurt so it isn't wasted
 		// on one dip. A PARTY-target heal resolves the whole party from the caster, so it targets itself.
 		final Skill groupHeal = groupHeal(state);
-		if ((groupHeal != null) && (countHurtBelow(state, GROUP_HEAL_HP_PERCENT) >= GROUP_HEAL_MIN_TARGETS))
+		if ((groupHeal != null) && (countHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_GROUP_HEAL_HP) >= GROUP_HEAL_MIN_TARGETS))
 		{
 			if (!readyToCast(npc))
 			{
@@ -7262,7 +7256,7 @@ public class PhantomPartyManager
 			}
 			if (DEBUG && raid)
 			{
-				dbg("GROUPHEAL " + npc.getName() + " '" + groupHeal.getName() + "' (" + countHurtBelow(state, GROUP_HEAL_HP_PERCENT) + " hurt)");
+				dbg("GROUPHEAL " + npc.getName() + " '" + groupHeal.getName() + "' (" + countHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_GROUP_HEAL_HP) + " hurt)");
 			}
 			npc.setTarget(npc);
 			castManaged(state, groupHeal);
@@ -7273,7 +7267,7 @@ public class PhantomPartyManager
 		// a critically low member is an emergency, otherwise the tank is kept topped, then the most-hurt member.
 		// Outside a raid it's the old behaviour - the most-hurt member below the normal threshold, then self.
 		Player worst = pickHealTarget(state, raid);
-		if ((worst == null) && (npc.getCurrentHpPercent() < SELF_HEAL_PERCENT))
+		if ((worst == null) && (npc.getCurrentHpPercent() < FakePlayersConfig.PHANTOM_HEALER_SELF_HP))
 		{
 			worst = npc;
 		}
@@ -7490,18 +7484,18 @@ public class PhantomPartyManager
 
 	/**
 	 * Chooses who this healer should heal this tick. Under a raid it is pre-emptive and tank-first: an emergency
-	 * (any member below {@link #CRITICAL_HEAL_PERCENT}) is treated as the most-hurt member, otherwise the tank is
-	 * kept topped to {@link #RAID_TANK_HEAL_PERCENT} (it eats the boss), then the most-hurt member below
-	 * {@link #RAID_HEAL_PERCENT}. Outside a raid it's just the most-hurt member below {@link #OWNER_HEAL_PERCENT}.
+	 * (any member below {@link FakePlayersConfig#PHANTOM_HEALER_CRITICAL_HP}) is treated as the most-hurt member, otherwise the tank is
+	 * kept topped to {@link FakePlayersConfig#PHANTOM_HEALER_RAID_TANK_HP} (it eats the boss), then the most-hurt member below
+	 * {@link FakePlayersConfig#PHANTOM_HEALER_RAID_HP}. Outside a raid it's just the most-hurt member below {@link FakePlayersConfig#PHANTOM_HEALER_PARTY_HP}.
 	 */
 	private Player pickHealTarget(Member state, boolean raid)
 	{
 		if (!raid)
 		{
-			return mostHurtBelow(state, OWNER_HEAL_PERCENT);
+			return mostHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_PARTY_HP);
 		}
 		// Emergency first: whoever is critically low, even if it's not the tank, gets the heal now.
-		final Player critical = mostHurtBelow(state, CRITICAL_HEAL_PERCENT);
+		final Player critical = mostHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
 		if (critical != null)
 		{
 			return critical;
@@ -7509,13 +7503,13 @@ public class PhantomPartyManager
 		// Then keep the tank topped so the next boss spike doesn't drop it from comfortable to dead - unless another
 		// healer is already healing it (coordination: don't all stack on the tank and waste heals on overheal).
 		final Player tank = findTank(state);
-		if ((tank != null) && !tank.isDead() && (state.npc.calculateDistance2D(tank) <= SUPPORT_RANGE) && (tank.getCurrentHpPercent() < RAID_TANK_HEAL_PERCENT) //
-			&& !((tank.getCurrentHpPercent() >= CRITICAL_HEAL_PERCENT) && beingHealedByAnother(state, tank)))
+		if ((tank != null) && !tank.isDead() && (state.npc.calculateDistance2D(tank) <= SUPPORT_RANGE) && (tank.getCurrentHpPercent() < FakePlayersConfig.PHANTOM_HEALER_RAID_TANK_HP) //
+			&& !((tank.getCurrentHpPercent() >= FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP) && beingHealedByAnother(state, tank)))
 		{
 			return tank;
 		}
 		// Then the most-hurt of everyone else, pre-emptively (higher threshold than normal farming).
-		return mostHurtBelow(state, RAID_HEAL_PERCENT);
+		return mostHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_RAID_HP);
 	}
 
 	/**
@@ -7539,7 +7533,7 @@ public class PhantomPartyManager
 			{
 				continue;
 			}
-			if ((member.getCurrentHpPercent() >= CRITICAL_HEAL_PERCENT) && beingHealedByAnother(state, member))
+			if ((member.getCurrentHpPercent() >= FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP) && beingHealedByAnother(state, member))
 			{
 				continue; // another healer has this one covered - look for someone else
 			}
@@ -8859,7 +8853,7 @@ public class PhantomPartyManager
 	 */
 	private Skill chooseHeal(Member state, Player target)
 	{
-		if (target.getCurrentHpPercent() <= CRITICAL_HEAL_PERCENT)
+		if (target.getCurrentHpPercent() <= FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP)
 		{
 			return emergencyHeal(state); // dying - fast heal, not a slow big one
 		}

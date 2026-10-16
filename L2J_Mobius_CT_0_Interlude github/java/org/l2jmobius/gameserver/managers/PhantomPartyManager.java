@@ -3516,6 +3516,8 @@ public class PhantomPartyManager
 	private void rememberSpoiled(Member state)
 	{
 		final Player npc = state.npc;
+		// Forget the ones that can no longer be swept first, so the list never fills up with them and stops taking new spoils.
+		state.spoiledSeen.removeIf(monster -> !stillSpoiledFor(npc, monster));
 		for (Monster monster : World.getInstance().getVisibleObjectsInRange(npc, Monster.class, SPOILED_CORPSE_RANGE))
 		{
 			if (!monster.isDead() && (monster.getSpoilerObjectId() == npc.getObjectId()) && (state.spoiledSeen.size() < 32))
@@ -3523,6 +3525,19 @@ public class PhantomPartyManager
 				state.spoiledSeen.add(monster);
 			}
 		}
+	}
+
+	/**
+	 * @return {@code false} once a remembered monster can no longer give this spoiler a sweep: gone from the world, respawned
+	 *         (a respawn clears the spoil), spoiled by someone else, in another instance, out of reach, or a corpse already swept
+	 */
+	private static boolean stillSpoiledFor(Player npc, Monster monster)
+	{
+		if ((World.getInstance().findObject(monster.getObjectId()) == null) || (monster.getSpoilerObjectId() != npc.getObjectId()) || (monster.getInstanceId() != npc.getInstanceId()) || (npc.calculateDistance2D(monster) > SPOILED_CORPSE_RANGE))
+		{
+			return false;
+		}
+		return !monster.isDead() || monster.isSweepActive();
 	}
 
 	private boolean checkForSweepableMobs(Member state)
@@ -3554,15 +3569,15 @@ public class PhantomPartyManager
 			for (Iterator<Monster> it = state.spoiledSeen.iterator(); it.hasNext();)
 			{
 				final Monster monster = it.next();
-				if (!monster.isDead())
+				if (!stillSpoiledFor(npc, monster))
+				{
+					it.remove(); // swept, decayed, respawned, out of reach, or not ours any more
+				}
+				else if (!monster.isDead())
 				{
 					continue; // still alive: keep watching
 				}
-				if (!monster.isSweepActive() || (monster.getSpoilerObjectId() != npc.getObjectId()) || (World.getInstance().findObject(monster.getObjectId()) == null))
-				{
-					it.remove(); // swept, decayed, or not ours any more
-				}
-				else if (!sweepableEntities.contains(monster) && !state.downtime.lootDeferred(monster.getObjectId(), now) && (monster.getInstanceId() == npc.getInstanceId()) && (npc.calculateDistance2D(monster) <= SPOILED_CORPSE_RANGE))
+				else if (!sweepableEntities.contains(monster) && !state.downtime.lootDeferred(monster.getObjectId(), now))
 				{
 					sweepableEntities.add(monster);
 				}

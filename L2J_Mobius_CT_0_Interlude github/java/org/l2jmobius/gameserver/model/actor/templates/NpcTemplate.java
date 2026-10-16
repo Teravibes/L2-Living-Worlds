@@ -918,6 +918,26 @@ public class NpcTemplate extends CreatureTemplate
 		return calculatedDrops;
 	}
 	
+	/**
+	 * @param dropType spoil or death drop
+	 * @param itemId the item
+	 * @param victim the monster
+	 * @return the server rate that multiplies the chance of this item when it has no rate of its own
+	 */
+	private static double ungroupedChanceRate(DropType dropType, int itemId, Creature victim)
+	{
+		if (dropType == DropType.SPOIL)
+		{
+			return RatesConfig.RATE_SPOIL_DROP_CHANCE_MULTIPLIER;
+		}
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		if ((item != null) && item.hasExImmediateEffect())
+		{
+			return RatesConfig.RATE_HERB_DROP_CHANCE_MULTIPLIER;
+		}
+		return victim.isRaid() ? RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER : RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER;
+	}
+	
 	private List<ItemHolder> calculateUngroupedDrops(DropType dropType, Creature victim, Creature killer)
 	{
 		final List<DropHolder> dropList = dropType == DropType.SPOIL ? _dropListSpoil : _dropListDeath;
@@ -970,16 +990,10 @@ public class NpcTemplate extends CreatureTemplate
 				}
 				
 				// finally
+				// An item the server rates already make a sure thing (90% at spoil x7) is an extra drop like a 100% one: it takes no
+				// occurrence and cannot be evicted, otherwise the rarer items push the commonest out and only the rare ones drop.
 				final Float itemChance = RatesConfig.RATE_DROP_CHANCE_BY_ID.get(dropItem.getItemId());
-				if (itemChance != null)
-				{
-					if ((dropItem.getChance() * itemChance) < 100)
-					{
-						dropOccurrenceCounter--;
-						randomDrops.add(drop);
-					}
-				}
-				else if (dropItem.getChance() < 100)
+				if ((dropItem.getChance() * ((itemChance != null) ? itemChance : ungroupedChanceRate(dropType, dropItem.getItemId(), victim))) < 100)
 				{
 					dropOccurrenceCounter--;
 					randomDrops.add(drop);

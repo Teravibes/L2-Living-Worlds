@@ -158,6 +158,9 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/GearOrders.java" \
             "java/org/l2jmobius/gameserver/livingpop/PlayerRequests.java" \
             "java/org/l2jmobius/gameserver/livingpop/ShotDemand.java" \
+            "java/org/l2jmobius/gameserver/managers/CrestRules.java" \
+            "java/org/l2jmobius/gameserver/managers/LootHandoverRules.java" \
+            "java/org/l2jmobius/gameserver/managers/PhantomFightRules.java" \
             tests/java/*.java
           java -cp build/test-classes FakePlayerChatParsingTest
           java -cp build/test-classes FakePlayerStorePricingTest
@@ -168,6 +171,9 @@ jobs:
           java -cp build/test-classes PhantomPvpManagerTest
           java -cp build/test-classes PhantomOlympiadRulesTest
           java -cp build/test-classes PhantomEncounterRulesTest
+          java -cp build/test-classes PhantomFightRulesTest
+          java -cp build/test-classes LootHandoverRulesTest
+          java -cp build/test-classes BotAuditRulesTest
           java -cp build/test-classes TownFakeInviteRulesTest
           java -cp build/test-classes FakePlayerGrudgeRulesTest
           java -cp build/test-classes PhantomSkillFallbackRulesTest

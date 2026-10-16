@@ -3903,6 +3903,59 @@ public class LivingPopulationManager
 		return (name != null) && (botNamed(name) != null);
 	}
 
+	/**
+	 * A player creating a character has priority over a bot for its name: the bot holding the name gets a new one and keeps
+	 * its progress. Not a bot with a custom identity (the Merchant and the named three, whose name is how the code finds
+	 * them), and not one whose character is in the world: those return false and the name stays taken.
+	 * shortcut: a hot bot is only asked to cool, so that one attempt fails; fine while only a solo player creates characters.
+	 * @param name the name the player wants
+	 * @return {@code true} when no bot holds the name any more
+	 */
+	public boolean yieldName(String name)
+	{
+		final ColdBot bot = (name == null) ? null : botNamed(name);
+		if (bot == null)
+		{
+			return true;
+		}
+		if ((ColdSeedPlan.titleOf(bot.getName()) != null) || ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()))
+		{
+			return false;
+		}
+		if (_handoff.isHot(bot.getId()))
+		{
+			_handoff.release(bot.getId());
+			return false;
+		}
+		synchronized (bot)
+		{
+			if (bot.isHotLock() || PhantomManager.getInstance().livingPopulationPhantoms().containsKey(bot.getId()))
+			{
+				return false;
+			}
+			final Set<String> names = new HashSet<>();
+			for (ColdBot other : _bots)
+			{
+				names.add(other.getName().toLowerCase());
+			}
+			final String old = bot.getName();
+			final String fresh = ColdSeedPlan.newName(_random, candidate -> nameTaken(candidate, names) || candidate.equalsIgnoreCase(name));
+			if (!_dao.rename(bot, fresh))
+			{
+				return false;
+			}
+			if (bot.getCharId() > 0)
+			{
+				CharInfoTable.getInstance().removeName((int) bot.getCharId()); // the cache reloads the new name on demand
+			}
+			bot.setName(fresh);
+			bot.getDecisions().add(System.currentTimeMillis(), null, "Renamed from " + old + " to " + fresh + ": a player created a character with that name");
+			_dao.update(bot);
+			LOGGER.info("LivingPopulation: renamed bot " + old + " to " + fresh + " for a new player character.");
+		}
+		return true;
+	}
+
 	private ColdBot botNamed(String name)
 	{
 		for (ColdBot candidate : _bots)

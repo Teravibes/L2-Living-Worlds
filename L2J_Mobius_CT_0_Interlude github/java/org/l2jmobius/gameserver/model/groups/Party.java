@@ -897,8 +897,9 @@ public class Party extends AbstractPlayerGroup
 				final List<Player> realMembers = new ArrayList<>(members.size());
 				for (Player member : members)
 				{
-					// A party companion is a real player's own character run clientless, so it shares XP like a person.
-					if ((member.getClient() != null) || PhantomManager.getInstance().isCompanion(member))
+					// A party companion is a real player's own character run clientless, and a simulation (livingpop) bot is a persistent
+					// character: both share XP like a person. Only the ambient phantoms stay out of the split.
+					if ((member.getClient() != null) || PhantomManager.getInstance().isCompanion(member) || PhantomManager.getInstance().isLivingPopulation(member))
 					{
 						realMembers.add(member);
 					}

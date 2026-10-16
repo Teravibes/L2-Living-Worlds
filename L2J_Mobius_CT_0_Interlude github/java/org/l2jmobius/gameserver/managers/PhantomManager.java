@@ -6402,6 +6402,13 @@ public class PhantomManager implements IXmlReader
 		return ACCOUNT_NAME.equals(accountName) || ACCOUNT_NAME_REGULAR.equals(accountName) || ACCOUNT_NAME_NOBLE.equals(accountName);
 	}
 
+	/** @return {@code true} if the player is the live body of a simulation (livingpop) bot. */
+	public boolean isLivingPopulation(Player player)
+	{
+		final PhantomData data = (player == null) ? null : _phantoms.get(player.getObjectId());
+		return (data != null) && (data.livingBotId > 0);
+	}
+
 	/** @return {@code true} if the player is a live party companion (a real player's own character run by the AI). */
 	public boolean isCompanion(Player player)
 	{

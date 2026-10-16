@@ -29,6 +29,7 @@ import org.l2jmobius.gameserver.model.actor.instance.Door;
 import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.clan.ClanMember;
+import org.l2jmobius.gameserver.model.item.type.WeaponType;
 import org.l2jmobius.gameserver.model.siege.Castle;
 
 /**
@@ -51,6 +52,9 @@ public final class PhantomSiege
 {
 	/** Phantoms we put into a real clan, so teardown can take them out again: phantom object id to clan. */
 	private static final Map<Integer, Clan> JOINED = new ConcurrentHashMap<>();
+	
+	/** How far above a phantom a target must be to count as up on the battlement. */
+	private static final int BATTLEMENT_HEIGHT = 200;
 	
 	private static volatile boolean _targetGuards = false;
 	private static volatile Castle _castle = null;
@@ -102,6 +106,12 @@ public final class PhantomSiege
 			return false;
 		}
 		if ((target instanceof Door door) && (door.getCastle() != castle))
+		{
+			return false;
+		}
+		// A guard up on the battlement is out of a melee phantom's reach: it would run at the wall and swing at nothing. Ranged
+		// phantoms (casters, archers) can still hit it from below, as a player would.
+		if (((target.getZ() - phantom.getZ()) > BATTLEMENT_HEIGHT) && !phantom.getPlayerClass().isMage() && (phantom.getAttackType() != WeaponType.BOW))
 		{
 			return false;
 		}

@@ -16,6 +16,10 @@ public partial class SettingsWindow : Window
     private readonly LauncherPaths _paths;
     private readonly Ini _ini;
 
+    // Set when the player pressed Wipe server. The main window runs the wipe after
+    // this dialog closes, so it can show progress and the log.
+    public bool WipeRequested { get; private set; }
+
     public SettingsWindow(LauncherPaths paths)
     {
         InitializeComponent();
@@ -28,6 +32,7 @@ public partial class SettingsWindow : Window
         BrainSetupButton.Click += BrainSetup_Click;
         SaveButton.Click += Save_Click;
         CancelButton.Click += (_, __) => Close();
+        WipeButton.Click += (_, __) => { WipeRequested = true; Close(); };
 
         var cfg = Config.Load(_ini);
         JavaHomeBox.Text = cfg.JavaHome;

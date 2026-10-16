@@ -383,7 +383,7 @@ public class HotColdHandoff
 				continue;
 			}
 
-			final double nearest = observers.nearest(player.getX(), player.getY(), player.getZ());
+			final double nearest = params.allHot() ? observers.anyone() : observers.nearest(player.getX(), player.getY(), player.getZ());
 			if (_partied.contains(bot.getId()) || HandoffPolicy.isStillWatched(nearest, params.deactivationRadius()))
 			{
 				entry._lastNearAt = now;
@@ -419,6 +419,15 @@ public class HotColdHandoff
 				continue;
 			}
 
+			if (params.allHot())
+			{
+				if (observers.anyone() >= 0.0)
+				{
+					bot.getDecisions().add(now, null, "Going hot: every bot is live while a player is online (HandoffAllHot). Becomes a live character");
+					activate(bot, now);
+				}
+				continue;
+			}
 			final double nearest = observers.nearest(bot.getX(), bot.getY(), bot.getZ());
 			if (HandoffPolicy.shouldActivate(nearest, params.activationRadius()))
 			{
@@ -1918,6 +1927,12 @@ public class HotColdHandoff
 			_ys = ys;
 			_zs = zs;
 			_count = count;
+		}
+
+		/** @return 0 when any real player is online (for HandoffAllHot, where distance does not matter), or -1 when there is none */
+		private double anyone()
+		{
+			return (_count > 0) ? 0.0 : -1.0;
 		}
 
 		/** @return the map distance to the nearest observer on the same level (see {@link #OBSERVER_Z_RANGE}), or -1 when there are none */

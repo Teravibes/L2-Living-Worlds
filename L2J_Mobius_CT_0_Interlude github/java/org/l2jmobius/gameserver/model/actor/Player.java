@@ -1873,7 +1873,8 @@ public class Player extends Playable
 	/**
 	 * Increment the number of recommendation that the Player can give.
 	 */
-	protected void decRecomLeft()
+	// Public for RecommendBackManager: a town bot recommendation spends a credit.
+	public void decRecomLeft()
 	{
 		if (_recomLeft > 0)
 		{

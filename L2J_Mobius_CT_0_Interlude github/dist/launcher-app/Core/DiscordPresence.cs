@@ -23,7 +23,6 @@ public sealed class DiscordPresence : IDisposable
     private const string DefaultClientId = "1553759100238696518";
 
     private const int IntervalMs = 5000;
-    private const long StaleMs = 20000;
 
     private readonly LauncherPaths _paths;
     private readonly Timer _timer;
@@ -38,8 +37,6 @@ public sealed class DiscordPresence : IDisposable
         _paths = paths;
         _timer = new Timer(_ => Tick(), null, 1000, Timeout.Infinite);
     }
-
-    private string PresenceFile => Path.Combine(_paths.GameDir, "presence.json");
 
     private void Tick()
     {
@@ -86,18 +83,12 @@ public sealed class DiscordPresence : IDisposable
     // nobody is logged in or the file is missing or left over from a stopped server.
     private string? ReadActivity()
     {
-        if (!File.Exists(PresenceFile)) return null;
-        using var doc = JsonDocument.Parse(File.ReadAllText(PresenceFile));
-        var root = doc.RootElement;
-        if (!root.TryGetProperty("online", out var online) || !online.GetBoolean()) return null;
-        long updated = root.TryGetProperty("updated", out var u) ? u.GetInt64() : 0;
-        if (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - updated > StaleMs) return null;
-
-        var name = root.GetProperty("name").GetString() ?? "";
-        int level = root.GetProperty("level").GetInt32();
-        var cls = root.TryGetProperty("className", out var c) ? c.GetString() ?? "" : "";
-        long since = root.TryGetProperty("since", out var s) ? s.GetInt64() : 0;
-        if (name.Length == 0) return null;
+        var presence = PlayerPresence.Read(_paths);
+        if (presence == null) return null;
+        var name = presence.Name;
+        var level = presence.Level;
+        var cls = presence.ClassName;
+        long since = presence.SinceMs;
 
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms))

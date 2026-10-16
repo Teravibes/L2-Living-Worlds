@@ -21,6 +21,8 @@
 package org.l2jmobius.gameserver.network.clientpackets;
 
 import org.l2jmobius.gameserver.config.PlayerConfig;
+import org.l2jmobius.gameserver.managers.RecommendBackManager;
+import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
@@ -45,7 +47,14 @@ public class RequestEvaluate extends ClientPacket
 			return;
 		}
 		
-		final Player target = player.getTarget().asPlayer();
+		// Town bots are NPCs; RecommendBackManager takes their recommendation (and an empty target no longer throws).
+		final WorldObject targetObject = player.getTarget();
+		if ((targetObject != null) && targetObject.isNpc() && RecommendBackManager.onEvaluateTownBot(player, targetObject.asNpc()))
+		{
+			return;
+		}
+		
+		final Player target = (targetObject == null) ? null : targetObject.asPlayer();
 		if (target == null)
 		{
 			player.sendPacket(SystemMessageId.SELECT_TARGET);
@@ -89,6 +98,7 @@ public class RequestEvaluate extends ClientPacket
 		}
 		
 		player.giveRecom(target);
+		RecommendBackManager.onPlayerRecommended(player, target); // a phantom recommends back
 		
 		SystemMessage sm = null;
 		sm = new SystemMessage(SystemMessageId.YOU_HAVE_RECOMMENDED_S1_YOU_ARE_AUTHORIZED_TO_MAKE_S2_MORE_RECOMMENDATIONS);

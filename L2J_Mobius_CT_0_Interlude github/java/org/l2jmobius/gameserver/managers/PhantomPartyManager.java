@@ -205,6 +205,7 @@ public class PhantomPartyManager
 	private static final long PARTY_LOST_GRACE = 5000;
 	private static final long BRB_GRACE = 360000;
 	private static final long CORPSE_GRACE = 60000; // keep a fallen member as a raisable corpse this long before despawning it
+	private static final long SIEGE_RESPAWN_MS = 15000; // in a running siege, how long a fallen member waits for a res before going back to its HQ flag
 	private static final int RES_CLAIM_MS = 4500; // one rezzer claims a corpse long enough for the cast/request to land
 	private static final long POST_RES_HOLD_MS = 6500; // after a tank battle-res, hold DPS while it is healed and regains hate
 	private static final int POST_RES_TANK_READY_PERCENT = 85;
@@ -2359,6 +2360,11 @@ public class PhantomPartyManager
 				final Monster boss = engagedRaid(state);
 				dbg("DEATH " + roleLabel(npc) + " '" + npc.getName() + "' died" + ((boss != null) ? (" | boss '" + boss.getName() + "' was hating " + describe(boss.getMostHated())) : ""));
 			}
+			return;
+		}
+		// In a running siege a fallen attacker does not wait out the whole window: after a short one it goes back to its clan's HQ flag.
+		if (((now - state.deadSince) >= SIEGE_RESPAWN_MS) && PhantomSiege.respawnAtFlag(npc))
+		{
 			return;
 		}
 		// Window elapsed, or there's no longer a party/owner to be raised by: let the corpse go.

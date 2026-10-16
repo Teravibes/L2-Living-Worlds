@@ -22,6 +22,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.l2jmobius.gameserver.data.sql.ClanTable;
+import org.l2jmobius.gameserver.data.xml.MapRegionData;
+import org.l2jmobius.gameserver.model.Location;
+import org.l2jmobius.gameserver.model.actor.enums.player.TeleportWhereType;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.instance.Defender;
@@ -108,6 +111,38 @@ public final class PhantomSiege
 		return target.isAutoAttackable(phantom); // the game's own answer: siege state, side, door flags
 	}
 	
+	/**
+	 * Sends a dead siege phantom back to its clan's headquarters flag, the way a player picks "To Siege HQ" on the revive
+	 * window, instead of leaving its corpse to despawn.
+	 * @param phantom the dead phantom
+	 * @return {@code true} if the siege is running and the phantom's clan has a flag, and it is on its way back
+	 */
+	public static boolean respawnAtFlag(Player phantom)
+	{
+		final Castle castle = _castle;
+		if (!isActive() || !phantom.isDead() || (phantom.getClan() == null))
+		{
+			return false;
+		}
+		if (phantom.isPendingRevive())
+		{
+			return true; // already sent, waiting to stand
+		}
+		final java.util.Set<?> flags = castle.getSiege().getFlag(phantom.getClan());
+		if ((flags == null) || flags.isEmpty())
+		{
+			return false;
+		}
+		final Location loc = MapRegionData.getInstance().getTeleToLocation(phantom, TeleportWhereType.SIEGEFLAG);
+		if (loc == null)
+		{
+			return false;
+		}
+		phantom.setIsPendingRevive(true);
+		phantom.teleToLocation(loc, true);
+		return true;
+	}
+
 	/** @return {@code true} while the flag is on and the test siege is running. */
 	public static boolean isActive()
 	{

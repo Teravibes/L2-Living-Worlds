@@ -225,6 +225,8 @@ public class FakePlayerBehaviorManager implements IXmlReader
 		}
 	}
 
+	private static final int STORE_ROOF_HEIGHT = 150; // a vendor spot this far above the town's street level is a roof
+
 	private static class Population
 	{
 		String name;
@@ -241,6 +243,7 @@ public class FakePlayerBehaviorManager implements IXmlReader
 		String storeType; // null, or SELL / BUY / PACKAGE / CRAFT -> seated private-store vendors
 		boolean fullStock; // market hub (e.g. Giran): vendors ignore the level cap and stock every grade
 		final List<Location> polygon = new ArrayList<>(); // optional area; bots spawn inside it instead of a circle
+		int floorZ = Integer.MIN_VALUE; // store towns: the street level, learned once from sample spots (see randomSpawnPoint)
 	}
 
 	private final Map<String, Profile> _profiles = new HashMap<>();
@@ -685,6 +688,32 @@ public class FakePlayerBehaviorManager implements IXmlReader
 	/** A random, geo-valid, ground-snapped spawn point inside a population's circle or drawn area. */
 	private Location randomSpawnPoint(Population population)
 	{
+		if (population.storeType == null)
+		{
+			return sampleSpawnPoint(population);
+		}
+		// A vendor spot inside a building footprint snaps to the roof (the only geodata layer there), so shops end up
+		// on rooftops. Learn the street level once (low quartile of sample spots) and re-roll spots well above it.
+		if (population.floorZ == Integer.MIN_VALUE)
+		{
+			final int[] zs = new int[24];
+			for (int i = 0; i < zs.length; i++)
+			{
+				zs[i] = sampleSpawnPoint(population).getZ();
+			}
+			java.util.Arrays.sort(zs);
+			population.floorZ = zs[zs.length / 4];
+		}
+		Location spot = sampleSpawnPoint(population);
+		for (int i = 0; (i < 12) && (spot.getZ() > (population.floorZ + STORE_ROOF_HEIGHT)); i++)
+		{
+			spot = sampleSpawnPoint(population);
+		}
+		return spot;
+	}
+
+	private Location sampleSpawnPoint(Population population)
+	{
 		final int x;
 		final int y;
 		if (population.polygon.size() >= 3)
@@ -1093,6 +1122,18 @@ public class FakePlayerBehaviorManager implements IXmlReader
 		if (look.getPrivateStoreType() != 0)
 		{
 			FakePlayerStoreManager.refresh(npc, look);
+			// New goods reach a store that is still open too: one line at a time, while it has room and the town has unclaimed goods.
+			if ((look.getPrivateStoreType() != 0) && (FakePlayerStoreFactory.supply() != null) && (look.getStoreItems() != null))
+			{
+				synchronized (look.storeLock())
+				{
+					if (FakePlayerStoreFactory.topUp(population.center, look.getStoreItems()))
+					{
+						look.setStore(look.getPrivateStoreType(), FakePlayerStoreFactory.title(kind, look.getStoreItems()));
+						refreshFakePlayerVisual(npc);
+					}
+				}
+			}
 			return;
 		}
 		if (FakePlayerStoreFactory.supply() == null)

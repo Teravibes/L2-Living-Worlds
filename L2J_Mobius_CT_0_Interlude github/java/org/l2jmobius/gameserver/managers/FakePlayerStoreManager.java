@@ -514,6 +514,7 @@ public class FakePlayerStoreManager
 		if (!remaining.isEmpty())
 		{
 			look.setStoreItems(remaining);
+			FakePlayerStoreFactory.track(remaining); // the new list keeps the goods it sells claimed
 			return;
 		}
 		// Sold out: close the store so it can't be reopened, and drop the sign for everyone nearby.

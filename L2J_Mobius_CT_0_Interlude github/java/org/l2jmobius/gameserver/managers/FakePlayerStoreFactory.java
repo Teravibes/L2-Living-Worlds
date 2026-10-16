@@ -20,11 +20,13 @@
  */
 package org.l2jmobius.gameserver.managers;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.l2jmobius.commons.util.Rnd;
@@ -110,6 +112,7 @@ public class FakePlayerStoreFactory
 
 	private static volatile boolean _built = false;
 	private static volatile FakePlayerStoreSupply _supply; // the goods SELL stores are made from, or null
+	private static final int SUPPLIED_MAX_LINES = 5; // a supplied SELL store holds at most this many different items
 	private static final int MIN_SUPPLY_LINES = 2; // a supplied SELL store needs at least this many different items
 	private static final EnumMap<CrystalType, List<ItemTemplate>> EQUIP = new EnumMap<>(CrystalType.class);
 	private static final EnumMap<CrystalType, List<ItemTemplate>> BULK = new EnumMap<>(CrystalType.class);
@@ -807,6 +810,67 @@ public class FakePlayerStoreFactory
 		return stock;
 	}
 
+	/** The stocks of the vendors that sell the supply's goods; weak, so a vendor that goes takes its claim with it. */
+	private static final ConcurrentLinkedQueue<WeakReference<List<FakePlayerStoreItem>>> SUPPLIED_STOCKS = new ConcurrentLinkedQueue<>();
+
+	/** @param stock a store's lines, now replaced by a new list (a vendor's sold-out lines dropped): keeps its goods claimed */
+	public static void track(List<FakePlayerStoreItem> stock)
+	{
+		SUPPLIED_STOCKS.add(new WeakReference<>(stock));
+	}
+
+	/**
+	 * Adds one line to a supplied store that has room, from goods the supply holds that no other vendor sells.
+	 * @param where where the store stands
+	 * @param stock the store's lines (changed in place)
+	 * @return {@code true} if a line was added
+	 */
+	public static boolean topUp(Location where, List<FakePlayerStoreItem> stock)
+	{
+		final FakePlayerStoreSupply supply = _supply;
+		if ((supply == null) || (stock.size() >= SUPPLIED_MAX_LINES))
+		{
+			return false;
+		}
+		final Set<List<Object>> claimed = claimedGoods();
+		final List<FakePlayerStoreSupply.Offer> offers = new ArrayList<>(supply.offers(where));
+		offers.removeIf(offer -> _shopkeeperItems.contains(offer.itemId()) || (offer.count() <= 0) || ((offer.source() != null) && claimed.contains(List.of(offer.source(), offer.itemId()))));
+		while (!offers.isEmpty())
+		{
+			final FakePlayerStoreSupply.Offer offer = offers.remove(Rnd.get(offers.size()));
+			final ItemTemplate item = ItemData.getInstance().getTemplate(offer.itemId());
+			if (item != null)
+			{
+				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (int) Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), priced(effRef(item.getReferencePrice()), 1.0, 1.4))), offer.source()));
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** @return the (source, item) pairs another vendor already has on sale, so two shops never show the same goods */
+	private static Set<List<Object>> claimedGoods()
+	{
+		final Set<List<Object>> claimed = new HashSet<>();
+		SUPPLIED_STOCKS.removeIf(ref -> ref.get() == null);
+		for (WeakReference<List<FakePlayerStoreItem>> ref : SUPPLIED_STOCKS)
+		{
+			final List<FakePlayerStoreItem> stock = ref.get();
+			if (stock == null)
+			{
+				continue;
+			}
+			for (FakePlayerStoreItem line : new ArrayList<>(stock))
+			{
+				if ((line.getSource() != null) && (line.getCount() > 0))
+				{
+					claimed.add(List.of(line.getSource(), line.getItemId()));
+				}
+			}
+		}
+		return claimed;
+	}
+
 	private static List<FakePlayerStoreItem> generateSell(Location where, int level, boolean fullStock, Set<Integer> excluded)
 	{
 		final FakePlayerStoreSupply supply = _supply;
@@ -816,12 +880,14 @@ public class FakePlayerStoreFactory
 		}
 		final List<FakePlayerStoreSupply.Offer> offers = new ArrayList<>(supply.offers(where));
 		offers.removeIf(offer -> excluded.contains(offer.itemId()));
+		final Set<List<Object>> claimed = claimedGoods();
+		offers.removeIf(offer -> (offer.source() != null) && claimed.contains(List.of(offer.source(), offer.itemId()))); // another vendor already sells it
 		final List<FakePlayerStoreItem> stock = new ArrayList<>();
 		if (offers.size() < MIN_SUPPLY_LINES)
 		{
 			return stock;
 		}
-		final int lines = Rnd.get(MIN_SUPPLY_LINES, 5);
+		final int lines = Rnd.get(MIN_SUPPLY_LINES, SUPPLIED_MAX_LINES);
 		while (!offers.isEmpty() && (stock.size() < lines))
 		{
 			final FakePlayerStoreSupply.Offer offer = offers.remove(Rnd.get(offers.size()));
@@ -831,7 +897,12 @@ public class FakePlayerStoreFactory
 				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (int) Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), priced(effRef(item.getReferencePrice()), 1.0, 1.4))), offer.source()));
 			}
 		}
-		return (stock.size() < MIN_SUPPLY_LINES) ? new ArrayList<>() : stock;
+		if (stock.size() < MIN_SUPPLY_LINES)
+		{
+			return new ArrayList<>();
+		}
+		SUPPLIED_STOCKS.add(new WeakReference<>(stock));
+		return stock;
 	}
 
 	/**

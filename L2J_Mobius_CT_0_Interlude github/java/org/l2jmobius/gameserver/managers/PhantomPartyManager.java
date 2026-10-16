@@ -3002,6 +3002,13 @@ public class PhantomPartyManager
 			return;
 		}
 
+		// Sweep a corpse this spoiler spoiled as soon as nothing is hitting it, even mid-fight: the sweep scan used to run only
+		// once the whole fight was over, and a corpse swept after the party's next pull had already decayed was simply lost.
+		if ((state.role == PartyRole.BOUNTY_HUNTER) && !underAttack(npc) && checkForSweepableMobs(state))
+		{
+			return;
+		}
+
 		// Out of the fight a stance that drains MP (Vicious Stance) goes off; the next fight turns it back on.
 		if (!npc.isInCombat())
 		{

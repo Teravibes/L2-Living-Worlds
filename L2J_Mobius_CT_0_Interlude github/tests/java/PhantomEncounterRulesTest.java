@@ -68,6 +68,10 @@ public class PhantomEncounterRulesTest
 		final EncounterGroup small = new EncounterGroup(4, null, null);
 		small.shrinkTo(2);
 		truth(!small.memberDied() && small.memberDied(), "a shrunken group wipes at its real size");
+		final EncounterGroup partial = new EncounterGroup(4, null, null);
+		partial.actorSpawned();
+		partial.actorSpawned();
+		truth(!partial.memberDied() && partial.memberDied(), "a group that placed only 2 of 4 wipes at 2 without a shrinkTo call");
 		final EncounterGroup solo = new EncounterGroup(0, null, null);
 		truth(solo.memberDied(), "a size-0 group counts as one");
 	}

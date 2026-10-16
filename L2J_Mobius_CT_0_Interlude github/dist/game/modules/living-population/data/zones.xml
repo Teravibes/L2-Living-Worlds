@@ -258,6 +258,7 @@
 	</town>
 	<island name="Talking Island" minX="-131072" maxX="-60000" minY="196608" maxY="270000" />
 	<island name="Devil&apos;s Isle" minX="36000" maxX="56000" minY="196000" maxY="220000" />
+	<island name="Elven Ruins" minX="40000" maxX="54000" minY="238000" maxY="254000" />
 	<zone name="Talking Island newbie grounds" minLevel="1" maxLevel="10" starterRace="Human">
 		<spot x="-81412" y="246563" z="-3596" />
 		<spot x="-95164" y="237296" z="-3348" />
@@ -529,6 +530,31 @@
 		<monster npcId="20043" count="3" />
 		<monster npcId="20335" count="1" />
 		<monster npcId="20358" count="4" />
+	</zone>
+	<zone name="Elven Ruins" minLevel="15" maxLevel="20">
+		<teleport town="Talking Island Village" x="48586" y="248459" z="-6160" fee="830" />
+		<spot x="47033" y="247461" z="-6658" />
+		<spot x="46801" y="242775" z="-6604" />
+		<spot x="42698" y="247710" z="-6456" />
+		<spot x="44126" y="245069" z="-6513" />
+		<spot x="46724" y="245079" z="-6656" />
+		<spot x="45619" y="246693" z="-6612" />
+		<spot x="47930" y="246086" z="-6658" />
+		<spot x="45588" y="244352" z="-6509" />
+		<monster npcId="20056" count="3" />
+		<monster npcId="20100" count="1" />
+		<monster npcId="20102" count="2" />
+		<monster npcId="20104" count="2" />
+		<monster npcId="20109" count="2" />
+		<monster npcId="20112" count="3" />
+		<monster npcId="20114" count="5" />
+		<monster npcId="20115" count="5" />
+		<monster npcId="20117" count="11" />
+		<monster npcId="20118" count="2" />
+		<monster npcId="20378" count="1" />
+		<monster npcId="20404" count="3" />
+		<monster npcId="20462" count="3" />
+		<monster npcId="27016" count="1" />
 	</zone>
 	<zone name="Eastern Mining Zone (Northeastern Shore)" minLevel="17" maxLevel="21">
 		<teleport town="Dwarven Village" x="169008" y="-208272" z="-3496" fee="2400" />

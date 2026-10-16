@@ -1968,6 +1968,7 @@ public class LivingPopulationManager
 		final ZoneCombat combat = _combatRates ? _combat : ZoneCombat.off(); // rates
 		final ZoneCombat gapData = (_expGap || _zoneExp) ? _combat : ZoneCombat.off(); // zone monster levels and exp
 		final int maxLevelGap = RatesConfig.MONSTER_EXP_MAX_LEVEL_DIFFERENCE;
+		ColdLife.setExpGap(_expGap ? maxLevelGap : 0); // a zone whose monsters pay no experience is not worth hunting
 		final double flatKillsPerMinute = Math.max(0.0, _config.killsPerMinute());
 		final double expPerKillUnitPerRate = Math.max(0.0, _config.expPerMobLevel()) * rate; // times a kill rate: experience per mob level per minute
 

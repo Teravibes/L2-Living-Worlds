@@ -130,6 +130,7 @@ public class HotColdHandoff
 	private static final double REVIVE_TOWN_RANGE = 5000.0;
 	// A leg that starts this far from the character begins with a teleport (a gatekeeper), not a walk.
 	private static final double TELEPORT_START_RANGE = 3000.0;
+	private static final double MASTER_JUMP_RANGE = 1500.0; // how near a class master a walking bot is when it jumps the rest of the way
 	// A player further above or below than this (one world region's height) is on another floor or level and cannot see
 	// the bot, however close it is on the map.
 	private static final int OBSERVER_Z_RANGE = World.Z_REGION_SIZE;
@@ -648,7 +649,16 @@ public class HotColdHandoff
 			case ColdLife.TRAINER:
 			{
 				// Walk up to the class master or trainer and talk to it; the change or lesson happens in the step.
-				final boolean there = walkToward(entry, player, leg.to(), now, ERRAND_RANGE);
+				boolean there = walkToward(entry, player, leg.to(), now, ERRAND_RANGE);
+				if (!there && ColdLife.CLASS_MASTER.equals(bot.getActivity()) && (HandoffPolicy.planarDistance(player.getX(), player.getY(), leg.to().x(), leg.to().y()) <= MASTER_JUMP_RANGE))
+				{
+					// Temporary: bots that all head for one class master pile up in a line along the street. Close enough, so it
+					// appears beside the master, does its business and is sent back to the town centre afterwards.
+					final Point spot = arrivalSpot(bot, leg.to());
+					phantoms.livingTeleport(player, spot.x(), spot.y(), spot.z());
+					clearRoute(entry);
+					there = true;
+				}
 				if (leg.done(now) && (there || (now > (leg.endAt() + ERRAND_OVERTIME_MS))))
 				{
 					step(entry, player, bot, life, now);
@@ -690,7 +700,15 @@ public class HotColdHandoff
 		boolean teleported = false;
 		if (!after.equals(before))
 		{
-			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after))
+			final ZoneCatalog.Town masterTown = (ColdLife.CLASS_MASTER.equals(before) && (bot.getTown() != null)) ? life.catalog().town(bot.getTown()) : null;
+			if (masterTown != null)
+			{
+				// Temporary, with the jump to the master: done there, back to the town centre (its arrival point).
+				final Point centre = arrivalSpot(bot, masterTown.arrival());
+				phantoms.livingTeleport(player, centre.x(), centre.y(), centre.z());
+				teleported = true;
+			}
+			else if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after))
 			{
 				// The cast is over, or the gatekeeper was paid: appear at the town's arrival point (the row already moved there).
 				final Point arrival = arrivalSpot(bot, new Point(bot.getX(), bot.getY(), bot.getZ()));

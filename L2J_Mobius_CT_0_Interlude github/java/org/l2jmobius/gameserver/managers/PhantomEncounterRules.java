@@ -105,6 +105,7 @@ public final class PhantomEncounterRules
 	{
 		private final AtomicBoolean _speech = new AtomicBoolean();
 		private final AtomicInteger _dead = new AtomicInteger();
+		private final AtomicInteger _spawned = new AtomicInteger();
 		private volatile int _size;
 		private final AtomicBoolean _winLine = new AtomicBoolean();
 		private final AtomicBoolean _strikeLine = new AtomicBoolean();
@@ -153,7 +154,14 @@ public final class PhantomEncounterRules
 		/** @return {@code true} when this death is the one that wipes the group (every member is now dead). */
 		public boolean memberDied()
 		{
-			return _dead.incrementAndGet() >= _size;
+			final int spawned = _spawned.get(); // actors that really exist: a module that never calls shrinkTo must still get its wipe
+			return _dead.incrementAndGet() >= ((spawned > 0) ? Math.min(_size, spawned) : _size);
+		}
+
+		/** The engine calls this for each actor it spawns into the group. */
+		public void actorSpawned()
+		{
+			_spawned.incrementAndGet();
 		}
 
 		/** @return {@code true} for exactly one caller: the member that gets to talk trash as the fight begins. */

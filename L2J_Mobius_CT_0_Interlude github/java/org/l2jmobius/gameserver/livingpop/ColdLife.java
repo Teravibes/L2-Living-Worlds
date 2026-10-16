@@ -743,7 +743,7 @@ public final class ColdLife
 			{
 				betterZone = choice.zone().name();
 			}
-			else if ((choice == null) && (zone != null) && (bot.getLevel() > (zone.maxLevel() + ZoneChooser.OUTLEVEL_SLACK)))
+			else if ((choice == null) && (zone != null) && (bot.getLevel() > (zone.maxLevel() + (zone.isStarter() ? 0 : ZoneChooser.OUTLEVEL_SLACK)))) // newbie grounds have no slack: the chooser never keeps a bot there past its top
 			{
 				// Outleveled and too poor for any gatekeeper: a zone that fits on its own land is still a walk away.
 				final ZoneChooser.Choice walk = ZoneChooser.walkFallback(situation(bot, zone, town, budget, now, context), catalog);
@@ -920,7 +920,7 @@ public final class ColdLife
 			return false;
 		}
 
-		final long lost = Math.min(bot.getExpIntoLevel(), Math.round(context.expToNext().applyAsLong(bot.getLevel()) * (ColdRisk.expLossPercent(bot.getLevel()) / 100.0)));
+		final long lost = deathExpLoss(bot, context);
 		bot.setExpIntoLevel(bot.getExpIntoLevel() - lost);
 		bot.setDeaths(bot.getDeaths() + 1);
 		final ColdRisk.State after = ColdRisk.died(bot.getRisk(), zone.name(), now, risk);
@@ -1000,9 +1000,15 @@ public final class ColdLife
 		events.add(new DecisionLog.Event(null, "Stopped at the grocer in " + town.name() + " to stock up for the raid: " + describe(bought, bot.getGearTier(), LivingSupplies.isMystic(bot.getClassId())) + " for " + DecisionLog.num(bought.cost()) + " adena"));
 	}
 
+	/** The experience a death costs this bot: the real death rate for its level, never more than it has into the level. */
+	private static long deathExpLoss(ColdBot bot, Context context)
+	{
+		return Math.min(bot.getExpIntoLevel(), Math.round(context.expToNext().applyAsLong(bot.getLevel()) * (ColdRisk.expLossPercent(bot.getLevel()) / 100.0)));
+	}
+
 	static void wipedInRaid(ColdBot bot, String bossName, Context context, List<DecisionLog.Event> events)
 	{
-		final long lost = Math.min(bot.getExpIntoLevel(), Math.round(context.expToNext().applyAsLong(bot.getLevel()) * (ColdRisk.expLossPercent(bot.getLevel()) / 100.0)));
+		final long lost = deathExpLoss(bot, context);
 		bot.setExpIntoLevel(bot.getExpIntoLevel() - lost);
 		bot.setDeaths(bot.getDeaths() + 1);
 		events.add(new DecisionLog.Event(null, "The party wiped on " + bossName + " and it lost " + DecisionLog.num(lost) + " exp. It runs back with the party for another try"));
@@ -1019,7 +1025,7 @@ public final class ColdLife
 	 */
 	static void diedInRaid(ColdBot bot, Town town, String bossName, long now, Context context, List<DecisionLog.Event> events)
 	{
-		final long lost = Math.min(bot.getExpIntoLevel(), Math.round(context.expToNext().applyAsLong(bot.getLevel()) * (ColdRisk.expLossPercent(bot.getLevel()) / 100.0)));
+		final long lost = deathExpLoss(bot, context);
 		bot.setExpIntoLevel(bot.getExpIntoLevel() - lost);
 		bot.setDeaths(bot.getDeaths() + 1);
 		events.add(new DecisionLog.Event(null, "Died fighting " + bossName + " and lost " + DecisionLog.num(lost) + " exp. Recovers in " + town.name()));
@@ -2396,6 +2402,10 @@ public final class ColdLife
 		{
 			return;
 		}
+		if (WISH_CHECKED.size() > 5000)
+		{
+			WISH_CHECKED.values().removeIf(at -> (now - at) >= GEAR_WISH_REFRESH_MS); // an expired entry is the same as none
+		}
 		WISH_CHECKED.put(bot.getId(), now);
 		wishFor(bot, town, context, gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), now);
 	}
@@ -3010,6 +3020,14 @@ public final class ColdLife
 	 *         the deaths without potions); NaN where the model does not know the zone, so the chooser falls back to level fit. Null
 	 *         without a zone model
 	 */
+	private static volatile int _expGap;
+
+	/** The server's limit on the level gap between a bot and its monsters, past which a kill pays no experience (0 = none). */
+	public static void setExpGap(int levels)
+	{
+		_expGap = levels;
+	}
+
 	private static java.util.function.ToDoubleFunction<Zone> zoneWorth(ColdBot bot, Map<String, Integer> occupancy, Context context)
 	{
 		final ZoneCombat combat = context.combat();
@@ -3023,7 +3041,7 @@ public final class ColdLife
 		final double lossPerDeath = (ColdRisk.expLossPercent(level) / 100.0) * context.expToNext().applyAsLong(level);
 		return zone ->
 		{
-			if (!combat.knows(zone.name()) || (combat.expPerKill(zone.name()) <= 0.0))
+			if (!combat.knows(zone.name()) || (combat.expPerKill(zone.name()) <= 0.0) || ZoneCombat.outleveled(level, combat.mobLevel(zone.name()), _expGap))
 			{
 				return Double.NaN;
 			}

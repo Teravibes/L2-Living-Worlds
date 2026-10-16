@@ -7891,6 +7891,7 @@ public class PhantomManager implements IXmlReader
 			data.encounterEscapeChance = Math.min(100, escapeChance);
 			data.encounterEscapeOnRout = escapeOnRout;
 		}
+		group.actorSpawned();
 		data.encounterActor = true; // last: the pvp tick treats it as an encounter actor from here on
 		return actor;
 	}

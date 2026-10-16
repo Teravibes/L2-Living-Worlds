@@ -297,6 +297,13 @@ public class LivingTravelTest
 
 		final ZoneChooser.Choice keep = ZoneChooser.choose(new ZoneChooser.Situation(16, "Elf", catalog.zone("Near Woods"), alpha, 0L, null, 0), catalog, null);
 		check("keeps a zone that still fits", "Near Woods".equals(keep.zone().name()));
+		// Level 22: Far Hills (15-25), Beyond (20-30) and Nowhere fit; Near Woods (10-20) is two levels under. A losing band sends it down; a paying band keeps it.
+		final ZoneChooser.Choice losing = ZoneChooser.choose(new ZoneChooser.Situation(22, "Elf", null, alpha, 100_000L, null, 0, null, false, true, null, zone -> "Near Woods".equals(zone.name()) ? 50.0 : -100.0), catalog, null);
+		check("every zone that fits nets a loss: it retreats to the better zone just below", "Near Woods".equals(losing.zone().name()));
+		final ZoneChooser.Choice paying = ZoneChooser.choose(new ZoneChooser.Situation(22, "Elf", null, alpha, 100_000L, null, 0, null, false, true, null, zone -> "Far Hills".equals(zone.name()) ? 500.0 : 10.0), catalog, null);
+		check("a zone that fits pays: it stays in the band", "Far Hills".equals(paying.zone().name()));
+		final ZoneChooser.Choice deep = ZoneChooser.choose(new ZoneChooser.Situation(30, "Elf", null, alpha, 100_000L, null, 0, null, false, true, null, zone -> "Far Hills".equals(zone.name()) ? 100.0 : -100.0), catalog, null);
+		check("nothing within the slack pays: it looks up to ten levels down", "Far Hills".equals(deep.zone().name()));
 		final ZoneChooser.Choice slack = ZoneChooser.choose(new ZoneChooser.Situation(24, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, null, 0), catalog, null);
 		check("keeps it up to four levels past its top", "Near Woods".equals(slack.zone().name()));
 

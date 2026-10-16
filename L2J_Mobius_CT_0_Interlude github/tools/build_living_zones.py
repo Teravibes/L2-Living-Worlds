@@ -45,6 +45,12 @@ LEVEL_SLACK = 2  # a spawn counts when its level is within the zone range widene
 # Hand-picked leveling zones: (gatekeeper destination name, min level, max level). The name must match a
 # gatekeeper destination in data/teleporters/town exactly. Level ranges follow the monsters actually spawned
 # around each teleport point, rounded to the ranges players know.
+# Zones entered through an NPC after the gatekeeper hop (the gatekeeper drops you outside, the entrance NPC sends you in). The
+# bots go straight to the inside point for the gatekeeper's fee: Siff (30427) charges nothing, so the whole trip costs that fee.
+INSIDE = {
+    "Elven Ruins": (48586, 248459, -6160),  # Siff, "TI Dungeon outside -> inside"; Tiramisa (30429) is the way out
+}
+
 ZONES = [
     # Early levels, near the starting villages
     ("Obelisk of Victory", 6, 12),
@@ -58,6 +64,7 @@ ZONES = [
     ("Abandoned Coal Mines", 12, 17),
     ("Western Mining Zone (Central Shore)", 12, 16),
     ("Fellmere Harvesting Grounds", 14, 18),
+    ("Elven Ruins", 15, 20),
     # 15 to 25
     ("Eastern Mining Zone (Northeastern Shore)", 17, 21),
     ("Windmill Hill", 17, 21),
@@ -131,6 +138,7 @@ STARTER_ZONES = [
 ISLANDS = [
     ("Talking Island", -131072, -60000, 196608, 270000),
     ("Devil's Isle", 36000, 56000, 196000, 220000),
+    ("Elven Ruins", 40000, 54000, 238000, 254000),  # the Talking Island dungeon: only Tiramisa or a scroll gets out
 ]
 
 
@@ -402,6 +410,9 @@ def main():
             problems.append("zone %s: no gatekeeper route" % name)
             continue
         tx, ty, tz, _fee = found[0][1]
+        if name in INSIDE:
+            tx, ty, tz = INSIDE[name]
+            found = [(town, (tx, ty, tz, fee)) for town, (_x, _y, _z, fee) in found]
         spots = pick_spots((tx, ty), spawns, npcs, lo, hi, SPOT_RADIUS)
         if not spots:
             problems.append("zone %s: no monster spawns in its level range" % name)

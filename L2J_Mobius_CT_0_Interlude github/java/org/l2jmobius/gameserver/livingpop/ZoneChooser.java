@@ -45,6 +45,8 @@ public final class ZoneChooser
 	public static final double WALK_RANGE = 15000;
 	/** Levels past a zone's top a bot keeps hunting there before it counts as outleveled (L2Solo allows about 4). */
 	public static final int OUTLEVEL_SLACK = 4;
+	/** The furthest below its level a bot looks for a zone that pays when nothing within {@link #OUTLEVEL_SLACK} does. */
+	public static final int RETREAT_MAX = 10;
 	/** Up to this level a bot prefers zones near its race's home village, like a new player (L2Solo: about 20). */
 	public static final int LOCAL_UNTIL_LEVEL = 20;
 	/** How far from its home village's newbie grounds a zone may be to count as local (L2Solo's starter region). */
@@ -189,7 +191,7 @@ public final class ZoneChooser
 		// Keep the current zone while it still fits (up to OUTLEVEL_SLACK levels past its top) and is not clearly
 		// overcrowded. A zone just at its limit is kept: the bots already there do not all bounce out to another one.
 		final Zone current = situation.currentZone();
-		if ((current != null) && !current.isStarter() && !situation.avoids(current) && !situation.warns(current) && !situation.cannotReturnFrom(current, catalog) && (situation.level() >= current.minLevel()) && (situation.level() <= (current.maxLevel() + OUTLEVEL_SLACK)) && !overFull(current, situation) && !clearlyWorse(current, situation, catalog, town))
+		if ((current != null) && !current.isStarter() && !situation.avoids(current) && !situation.warns(current) && !situation.cannotReturnFrom(current, catalog) && (situation.level() >= current.minLevel()) && (situation.level() <= (current.maxLevel() + OUTLEVEL_SLACK)) && !overFull(current, situation) && !clearlyWorse(current, situation, catalog, town) && !(situation.worth(current) < 0.0))
 		{
 			final Choice stay = route(current, town, catalog, situation.freeTeleport());
 			if ((stay != null) && (stay.fee() <= situation.budget()))
@@ -223,6 +225,7 @@ public final class ZoneChooser
 				options.addAll(others);
 			}
 		}
+		retreatIfLosing(options, situation, catalog, town);
 		if (options.isEmpty())
 		{
 			// The zone limit is a preference, not a wall: when every zone that fits is full, the bot still travels the
@@ -288,6 +291,59 @@ public final class ZoneChooser
 	 * data, a new race) is never left standing where it is.
 	 * @return the choice, or null when there are no newbie grounds it can use
 	 */
+	/**
+	 * When every zone that fits the bot's level nets it a loss (its deaths cost more experience than its kills give: weak gear,
+	 * no potions, a hard class), a zone a few levels below pays better and keeps it alive until it grows into the band. Looks
+	 * down {@link #OUTLEVEL_SLACK} levels first and up to {@link #RETREAT_MAX} only when nothing closer pays; the zone worth already
+	 * drops a zone whose monsters are past the server's experience level gap. Does nothing without zone worths, or while any zone that fits pays.
+	 */
+	private static void retreatIfLosing(List<Choice> options, Situation situation, ZoneCatalog catalog, Town town)
+	{
+		double best = Double.NEGATIVE_INFINITY;
+		boolean known = false;
+		for (Choice option : options)
+		{
+			final double worth = situation.worth(option.zone());
+			if (!Double.isNaN(worth))
+			{
+				known = true;
+				best = Math.max(best, worth);
+			}
+		}
+		if ((!known && !options.isEmpty()) || (best > 0.0))
+		{
+			return;
+		}
+		Choice top = null;
+		for (int depth : new int[] { OUTLEVEL_SLACK, RETREAT_MAX }) // a short step down first; the long one only when nothing close pays
+		{
+			double topWorth = Math.max(0.0, best);
+			for (Zone zone : catalog.zones())
+			{
+				if (zone.isStarter() || zone.fits(situation.level()) || (zone.maxLevel() >= situation.level()) || (zone.maxLevel() < (situation.level() - depth)) || situation.avoids(zone) || situation.cannotReturnFrom(zone, catalog) || full(zone, situation))
+				{
+					continue;
+				}
+				final double worth = situation.worth(zone);
+				final Choice choice = Double.isNaN(worth) ? null : route(zone, town, catalog, situation.freeTeleport());
+				if ((choice != null) && (choice.fee() <= situation.budget()) && (worth > topWorth))
+				{
+					top = choice;
+					topWorth = worth;
+				}
+			}
+			if (top != null)
+			{
+				break;
+			}
+		}
+		if (top != null)
+		{
+			options.clear();
+			options.add(top);
+		}
+	}
+
 	private static Choice starterFallback(Situation situation, ZoneCatalog catalog)
 	{
 		Choice nearest = null;

@@ -26,6 +26,7 @@ ZONE	Western Mining Zone (Central Shore)	12	16	14.5	378	68.2	50.4	39.2	16.7	87.0
 ZONE	Abandoned Coal Mines	12	17	14.4	377	73.8	62.6	36.8	14.8	93.5	8	23	470	3.6	278	5.48	0.0
 ZONE	Frozen Waterfall	13	17	15.0	391	75.3	62.1	38.3	15.5	74.6	2	28	569	4.2	278	4.93	0.0
 ZONE	Fellmere Harvesting Grounds	14	18	15.7	412	76.3	57.6	41.6	17.1	112.6	8	19	571	4.9	278	4.35	0.0
+ZONE	Elven Ruins	15	20	18.4	662	82.5	62.4	55.8	24.4	26.3	8	59	731	7.9	278	2.05	0.0
 ZONE	Spider Nest	17	20	17.5	461	79.0	64.3	50.4	21.8	219.0	8	32	676	4.8	278	4.4	0.0
 ZONE	Eastern Mining Zone (Northeastern Shore)	17	21	19.6	529	84.0	68.3	56.9	23.4	117.0	5	36	708	6.7	278	2.88	0.0
 ZONE	Windmill Hill	17	21	17.3	457	82.5	61.0	47.5	19.6	151.9	8	63	654	4.8	278	4.4	0.0
@@ -81,6 +82,7 @@ ZUNDEAD	Elven Fortress	0.240
 ZUNDEAD	Swampland	0.610
 ZUNDEAD	Abandoned Coal Mines	0.190
 ZUNDEAD	Fellmere Harvesting Grounds	0.020
+ZUNDEAD	Elven Ruins	0.180
 ZUNDEAD	Ruins of Agony	0.750
 ZUNDEAD	Ruins of Despair	0.590
 ZUNDEAD	Mithril Mines	0.180

@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -205,6 +206,7 @@ public class PhantomPartyManager
 	private static final long PARTY_LOST_GRACE = 5000;
 	private static final long BRB_GRACE = 360000;
 	private static final long CORPSE_GRACE = 60000; // keep a fallen member as a raisable corpse this long before despawning it
+	private static final long SIEGE_RESPAWN_MS = 15000; // in a running siege, how long a fallen member waits for a res before going back to its HQ flag
 	private static final int RES_CLAIM_MS = 4500; // one rezzer claims a corpse long enough for the cast/request to land
 	private static final long POST_RES_HOLD_MS = 6500; // after a tank battle-res, hold DPS while it is healed and regains hate
 	private static final int POST_RES_TANK_READY_PERCENT = 85;
@@ -482,6 +484,7 @@ public class PhantomPartyManager
 	private static final int BIG_HEAL_DEFICIT = 35; // missing HP% at/above which the strong heal is worth its MP
     /** AOE radius for phantoms to check for mobs with their respective spoiledByObjectId */
     private static final int DEFAULT_AOE_SWEEP_RADIUS = 600;
+	private static final int SPOILED_CORPSE_RANGE = 1500; // how far a remembered spoiled corpse is still worth walking back to
     private static final int SPOIL_SKILL_ID = 254;
     private static final int SWEEPER_SKILL_ID = 42;
 
@@ -569,6 +572,7 @@ public class PhantomPartyManager
 		boolean fieldSweepingInProcess;
 		Monster nextMonsterCorpseToSweep;
 		List<Monster> targetsToSweep;
+		final Set<Monster> spoiledSeen = new LinkedHashSet<>(); // monsters this spoiler spoiled while alive; swept when they die, however far the fight has moved on
 		Map<Integer, Integer> lootingSessionItems; // Map of Item.getObjectId() to Item.getCount()
 		TradingState tradingState = TradingState.NOT_TRADING;
 		volatile int lootClaimOid; // FakePlayerPartyPickup: the ground drop this member is going for (0 = none), so two members never race for one item
@@ -2361,6 +2365,11 @@ public class PhantomPartyManager
 			}
 			return;
 		}
+		// In a running siege a fallen attacker does not wait out the whole window: after a short one it goes back to its clan's HQ flag.
+		if (((now - state.deadSince) >= SIEGE_RESPAWN_MS) && PhantomSiege.respawnAtFlag(npc))
+		{
+			return;
+		}
 		// Window elapsed, or there's no longer a party/owner to be raised by: let the corpse go.
 		if (((now - state.deadSince) >= CORPSE_GRACE) || !isPartiedWith(state) || (state.owner == null) || !state.owner.isOnline())
 		{
@@ -2966,6 +2975,13 @@ public class PhantomPartyManager
 		{
 			return;
 		}
+		// A summoner also keeps up the curated buffs it knows on itself and the party. maintainPartyBuffs already leaves a slot
+		// alone when a stronger buff holds it (PhantomBuffs.needsBuff) and when another buffer is landing it (reserveBuff),
+		// so a Prophet's better buffs are never overwritten by the summoner's.
+		if (npc.getPlayerClass().isSummoner() && !npc.isCastingNow() && !npc.isAttackingNow() && !underAttack(npc) && maintainPartyBuffs(state))
+		{
+			return;
+		}
 
 		// SWS/BD: keeping the songs/dances running beats swinging - it's the whole point of the class, and the
 		// 2-minute recast loop is legitimate to maintain mid-fight (unlike 20-minute buffs). Runs in both assist
@@ -2999,6 +3015,19 @@ public class PhantomPartyManager
 		if (state.role == PartyRole.BOUNTY_HUNTER && state.fieldSweepingInProcess)
 		{
 			runSweepOnSelectedCorpses(state);
+			return;
+		}
+
+		// Sweep a corpse this spoiler spoiled as soon as nothing is hitting it, even mid-fight: the sweep scan used to run only
+		// once the whole fight was over, and a corpse swept after the party's next pull had already decayed was simply lost.
+		if (state.role == PartyRole.BOUNTY_HUNTER)
+		{
+			rememberSpoiled(state);
+		}
+		// A corpse already within Sweeper range is swept at once, like a player would, even with something still hitting the bot;
+		// one it has to walk to waits for a free moment.
+		if ((state.role == PartyRole.BOUNTY_HUNTER) && (!underAttack(npc) || spoiledCorpseInReach(state)) && checkForSweepableMobs(state))
+		{
 			return;
 		}
 
@@ -3464,10 +3493,56 @@ public class PhantomPartyManager
 		return false;
 	}
 
+	/** @return {@code true} if a corpse this spoiler spoiled is sweepable from where it stands, with no walking */
+	private boolean spoiledCorpseInReach(Member state)
+	{
+		final Player npc = state.npc;
+		final Skill sweeper = npc.getKnownSkill(SWEEPER_SKILL_ID);
+		if ((sweeper == null) || npc.isCastingNow())
+		{
+			return false;
+		}
+		for (Monster monster : state.spoiledSeen)
+		{
+			if (monster.isDead() && monster.isSweepActive() && (npc.calculateDistance2D(monster) <= sweeper.getCastRange()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Remembers the monsters this spoiler has spoiled, every tick of a fight, so their corpses can be swept after the fight moves on. */
+	private void rememberSpoiled(Member state)
+	{
+		final Player npc = state.npc;
+		// Forget the ones that can no longer be swept first, so the list never fills up with them and stops taking new spoils.
+		state.spoiledSeen.removeIf(monster -> !stillSpoiledFor(npc, monster));
+		for (Monster monster : World.getInstance().getVisibleObjectsInRange(npc, Monster.class, SPOILED_CORPSE_RANGE))
+		{
+			if (!monster.isDead() && (monster.getSpoilerObjectId() == npc.getObjectId()) && (state.spoiledSeen.size() < 32))
+			{
+				state.spoiledSeen.add(monster);
+			}
+		}
+	}
+
+	/**
+	 * @return {@code false} once a remembered monster can no longer give this spoiler a sweep: gone from the world, respawned
+	 *         (a respawn clears the spoil), spoiled by someone else, in another instance, out of reach, or a corpse already swept
+	 */
+	private static boolean stillSpoiledFor(Player npc, Monster monster)
+	{
+		if ((World.getInstance().findObject(monster.getObjectId()) == null) || (monster.getSpoilerObjectId() != npc.getObjectId()) || (monster.getInstanceId() != npc.getInstanceId()) || (npc.calculateDistance2D(monster) > SPOILED_CORPSE_RANGE))
+		{
+			return false;
+		}
+		return !monster.isDead() || monster.isSweepActive();
+	}
+
 	private boolean checkForSweepableMobs(Member state)
 	{
 		final Player npc = state.npc;
-
 		if (!state.scavengerKitLookedUp) {
 			state.spoil = npc.getKnownSkill(SPOIL_SKILL_ID);
 			state.sweeper = npc.getKnownSkill(SWEEPER_SKILL_ID);
@@ -3481,12 +3556,32 @@ public class PhantomPartyManager
 		}
 
 		if (!state.fieldSweepingInProcess) {
-			List<Monster> sweepableEntities =
-					World.getInstance().getVisibleObjectsInRange(npc, Monster.class, DEFAULT_AOE_SWEEP_RADIUS)
-							.stream()
-							.filter((monster) -> monster.isDead() && monster.isSweepActive() && monster.getSpoilerObjectId() == npc.getObjectId()
-								&& !state.downtime.lootDeferred(monster.getObjectId(), System.currentTimeMillis()))
-							.collect(Collectors.toCollection(ArrayList::new));
+			final List<Monster> sweepableEntities = new ArrayList<>();
+			for (Monster monster : World.getInstance().getVisibleObjectsInRange(npc, Monster.class, DEFAULT_AOE_SWEEP_RADIUS))
+			{
+				if (monster.isDead() && monster.isSweepActive() && (monster.getSpoilerObjectId() == npc.getObjectId()) && !state.downtime.lootDeferred(monster.getObjectId(), System.currentTimeMillis()))
+				{
+					sweepableEntities.add(monster);
+				}
+			}
+			// Corpses remembered from the fight, even past the scan radius: the party moves on, the corpse stays for its decay time.
+			final long now = System.currentTimeMillis();
+			for (Iterator<Monster> it = state.spoiledSeen.iterator(); it.hasNext();)
+			{
+				final Monster monster = it.next();
+				if (!stillSpoiledFor(npc, monster))
+				{
+					it.remove(); // swept, decayed, respawned, out of reach, or not ours any more
+				}
+				else if (!monster.isDead())
+				{
+					continue; // still alive: keep watching
+				}
+				else if (!sweepableEntities.contains(monster) && !state.downtime.lootDeferred(monster.getObjectId(), now))
+				{
+					sweepableEntities.add(monster);
+				}
+			}
 
 			state.fieldSweepingInProcess = !sweepableEntities.isEmpty();
 			if (state.fieldSweepingInProcess) {
@@ -3524,6 +3619,11 @@ public class PhantomPartyManager
 				 state.targetsToSweep.remove(closestMonsterCorpse);
 				 state.nextMonsterCorpseToSweep = null;
 				 return;
+			 }
+			 if ((state.nextMonsterCorpseToSweep == null) && (npc.calculateDistance2D(closestMonsterCorpse) <= state.sweeper.getCastRange()))
+			 {
+				 state.nextMonsterCorpseToSweep = closestMonsterCorpse; // already in reach: cast now instead of waiting a tick to claim it
+				 state.sweepClaimAt = System.currentTimeMillis();
 			 }
 			 if (state.nextMonsterCorpseToSweep == closestMonsterCorpse)
 			 {

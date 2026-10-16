@@ -1683,6 +1683,9 @@ public class FakePlayerChatManager implements IXmlReader
 		putClassAlias("sws", "swordsinger");
 		putClassAlias("bd", "bladedancer");
 		putClassAlias("spectral", "spectral dancer");
+		// A bare "summoner" names the Warlock line (the Human one); the elf and dark elf lines are asked for by their own names.
+		putClassAlias("summoner", "warlock");
+		putClassAlias("summon", "warlock");
 		// "spoiler" is what players ask for when they want a dwarf: it names the Bounty Hunter (Scavenger) line, and
 		// the level walk resolves it to Scavenger / Bounty Hunter / Fortune Seeker for the party's level. This is the
 		// only way a dwarf now joins as a damage dealer - the generic "dd" pool no longer rolls them (see DPS_RACES).

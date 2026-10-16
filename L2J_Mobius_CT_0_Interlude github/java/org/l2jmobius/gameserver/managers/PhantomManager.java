@@ -360,6 +360,13 @@ public class PhantomManager implements IXmlReader
 	private static final int REST_STAND_PERCENT = 85;
 	private static final int REST_MP_SIT_PERCENT = 30; // sit once MP drops to ~this
 	private static final int REST_MP_STAND_PERCENT = 100; // and stay seated until MP is fully restored
+	private static final int AGGRO_CANDIDATES = 8; // how many of the nearest monsters a hunter weighs by how many aggressive ones they would pull
+	private static final int KITE_TRIGGER_RANGE = 160; // a monster on the mage this close makes it step back
+	private static final int KITE_STEP = 300; // how far one step back goes
+	private static final int KITE_MAX_STEPS = 3; // steps back per monster
+	private static final int KITE_CLEARANCE = 450; // it never steps back to within this of another monster
+	private static final long KITE_PAUSE = 4000; // between steps, so it can cast while the monster closes in
+	private static final long KITE_MOVE_MS = 1500; // how long it runs before casting again
 	private static final int REST_DANGER_RANGE = 700;
 	// A Living Population bot plays like a player: it rests sooner (half HP or MP) whenever nothing is fighting it, even
 	// with passive monsters around, and heals itself with its own heal before it reaches for a potion.
@@ -1223,6 +1230,10 @@ public class PhantomManager implements IXmlReader
 		PhantomPlaystyleEngine.PlayState play; // hunter-owned playstyle runtime (null until this fighter is parked; see parkHunterPlaystyle)
 		boolean playstyleParked; // this fighter's offensive AutoUse was handed to the playstyle engine (restored on teardown/adopt)
 		long nextRetargetAt; // earliest time this hunter may switch target to a fresh attacker again (retaliation hysteresis)
+		long nextKiteAt; // earliest time a hunter mage may step back from its target again
+		long kiteUntil; // while moving back, it casts nothing (a cast would stop the move)
+		int kiteOid; // the monster the steps below were taken against
+		int kiteSteps; // steps back taken from that monster
 		long nextDbgAt; // throttle for the per-tick hunter debug trace (only used while PhantomPartyManager.DEBUG is on)
 		int rearTargetId; // the target a dagger is stepping behind (positionHunterRear); a new target resets rearTries
 		int rearTries; // blocked steps behind rearTargetId so far (gives up at HUNTER_REAR_MAX_TRIES)
@@ -6698,6 +6709,15 @@ public class PhantomManager implements IXmlReader
 					continue; // AutoPlay will pick a target; nothing to position around yet
 				}
 				final Monster focus = (Monster) target;
+				final long kiteNow = System.currentTimeMillis();
+				if (kiteNow < data.kiteUntil)
+				{
+					continue; // still stepping back
+				}
+				if (kiteBack(mage, focus, data, kiteNow))
+				{
+					continue;
+				}
 				positionMage(mage, focus);
 				// Once at casting range, drive the nuke through the engine (offensive AutoUse is parked for a mage with
 				// a playstyle, same as a party caster). Out of range, positionMage is walking it in and this is skipped;
@@ -6801,8 +6821,8 @@ public class PhantomManager implements IXmlReader
 
 	/**
 	 * Holds a mage within casting range so AutoUse can nuke. Walks IN when out of range; once inside range it stands
-	 * and casts and does <b>not</b> back off as the mob closes - a caster that retreats every time its own target
-	 * steps toward it kites indefinitely and wanders into fresh spawns. (Out-of-MP break-off lives in
+	 * and casts and does not back off as the mob closes. The bounded step back between casts lives in {@link #kiteBack}
+	 * (a few steps per monster, so it cannot kite indefinitely into fresh spawns). (Out-of-MP break-off lives in
 	 * {@link #mageCombat} via {@link #retreatMage}.)
 	 */
 	private void positionMage(Player mage, Creature target)
@@ -6832,6 +6852,52 @@ public class PhantomManager implements IXmlReader
 		final Location destination = GeoEngine.getInstance().getValidLocation(mage, new Location(standX, standY, mage.getZ()));
 		mage.setRunning();
 		mage.getAI().setIntention(Intention.MOVE_TO, destination);
+	}
+
+	/**
+	 * Gains distance between casts: a hunter mage with its target in its face steps back, so the monster has to run to it again
+	 * and the mage casts while it comes. Bounded so it cannot kite indefinitely into fresh spawns: a few steps per monster, a
+	 * pause between them, never toward other monsters, and never into a wall.
+	 * @return {@code true} if the mage started stepping back
+	 */
+	private boolean kiteBack(Player mage, Monster focus, PhantomData data, long now)
+	{
+		if ((now < data.nextKiteAt) || (mage.calculateDistance2D(focus) > KITE_TRIGGER_RANGE) || (focus.getTarget() != mage))
+		{
+			return false;
+		}
+		if (data.kiteOid != focus.getObjectId())
+		{
+			data.kiteOid = focus.getObjectId();
+			data.kiteSteps = 0;
+		}
+		if (data.kiteSteps >= KITE_MAX_STEPS)
+		{
+			return false; // stand and cast: it has been given its room
+		}
+		double dx = mage.getX() - focus.getX();
+		double dy = mage.getY() - focus.getY();
+		final double length = Math.max(1, Math.hypot(dx, dy));
+		dx /= length;
+		dy /= length;
+		final Location destination = GeoEngine.getInstance().getValidLocation(mage, new Location(mage.getX() + (int) (dx * KITE_STEP), mage.getY() + (int) (dy * KITE_STEP), mage.getZ()));
+		if (Math.hypot(destination.getX() - mage.getX(), destination.getY() - mage.getY()) < (KITE_STEP / 2))
+		{
+			return false; // a wall behind it: no room to give
+		}
+		for (Monster other : World.getInstance().getVisibleObjectsInRange(mage, Monster.class, KITE_STEP * 3))
+		{
+			if ((other != focus) && !other.isDead() && !isPhantomForbiddenTarget(other) && (Math.hypot(other.getX() - destination.getX(), other.getY() - destination.getY()) < KITE_CLEARANCE))
+			{
+				return false; // it would back into another monster
+			}
+		}
+		data.kiteSteps++;
+		data.nextKiteAt = now + KITE_PAUSE;
+		data.kiteUntil = now + KITE_MOVE_MS;
+		mage.setRunning();
+		mage.getAI().setIntention(Intention.MOVE_TO, destination);
+		return true;
 	}
 
 	/** Kites a mage one short step directly away from the nearest mob so it can break off and rest when OOM. */
@@ -9861,9 +9927,13 @@ public class PhantomManager implements IXmlReader
 				// respects the anti-thrash cooldown and never abandons a near-kill. It goes through the same yield +
 				// owner-claim path as normal hunting, so mob spread and player deference are preserved; fighters engage
 				// now, a mage just takes the target (its tick positions and nukes it).
-				if (FakePlayersConfig.PHANTOM_HUNTER_RETALIATE && (monster.getTarget() != phantom) && (now >= data.nextRetargetAt) && (monster.getCurrentHpPercent() > RETALIATE_NEAR_KILL_PERCENT))
+				// A focus that is already on the hunter is also left for an aggressive attacker: the mob that came for it goes first,
+				// the one it pulled second. That switch only ever runs from a non-aggressive focus to an aggressive attacker, so it
+				// cannot flip back and forth.
+				final boolean focusOnMe = monster.getTarget() == phantom;
+				if (FakePlayersConfig.PHANTOM_HUNTER_RETALIATE && (!focusOnMe || !monster.isAggressive()) && (now >= data.nextRetargetAt) && (monster.getCurrentHpPercent() > RETALIATE_NEAR_KILL_PERCENT))
 				{
-					final Monster attacker = nearestAttacker(phantom, owner, monster);
+					final Monster attacker = nearestAttacker(phantom, owner, monster, focusOnMe);
 					if (attacker != null)
 					{
 						yieldTarget(phantom); // drop the old focus (it was not yet claimed by us this tick)
@@ -10009,14 +10079,24 @@ public class PhantomManager implements IXmlReader
 		return monster.isFakePlayer() || ((monster instanceof Chest) && ((Chest) monster).isBox()) || monster.isQuestMonster();
 	}
 
-	/** @return the nearest live, auto-attackable monster not already claimed this tick (nor fought by a player). */
+	/**
+	 * @return the live, auto-attackable monster a hunter should take next, not already claimed this tick (nor fought by a
+	 *         player): among the few nearest, the one that drags the fewest other aggressive monsters into the fight, so
+	 *         an aggressive monster that is going to come anyway is killed first and a mob inside another's aggro range is
+	 *         left for last. The nearest wins a tie.
+	 */
 	private Monster nearestFreeMonster(Player phantom, Map<Integer, Player> claimed)
 	{
-		Monster best = null;
-		double bestDistance = Double.MAX_VALUE;
+		final List<Monster> nearby = new ArrayList<>();
+		final List<Monster> candidates = new ArrayList<>();
 		for (Monster monster : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, AutoPlayConfig.AUTO_PLAY_LONG_RANGE))
 		{
-			if (monster.isDead() || monster.isAlikeDead() || claimed.containsKey(monster.getObjectId()) || isContestedByPlayer(monster) || isPhantomForbiddenTarget(monster))
+			if (monster.isDead() || monster.isAlikeDead())
+			{
+				continue;
+			}
+			nearby.add(monster);
+			if (claimed.containsKey(monster.getObjectId()) || isContestedByPlayer(monster) || isPhantomForbiddenTarget(monster))
 			{
 				continue;
 			}
@@ -10024,14 +10104,63 @@ public class PhantomManager implements IXmlReader
 			{
 				continue;
 			}
-			final double distance = phantom.calculateDistance2D(monster);
-			if (distance < bestDistance)
+			candidates.add(monster);
+		}
+		candidates.sort(Comparator.comparingDouble(phantom::calculateDistance2D));
+		Monster best = null;
+		int bestPulled = Integer.MAX_VALUE;
+		for (int i = 0; (i < candidates.size()) && (i < AGGRO_CANDIDATES); i++)
+		{
+			final Monster candidate = candidates.get(i);
+			final List<Monster> pulledMobs = aggroPulled(candidate, nearby);
+			if (outmatchedBy(phantom, candidate, pulledMobs))
 			{
-				bestDistance = distance;
-				best = monster;
+				continue; // a fight it would lose: not worth the pull, however near it is
+			}
+			final int pulled = pulledMobs.size();
+			if (pulled < bestPulled) // sorted by distance, so the nearest of equals keeps it
+			{
+				bestPulled = pulled;
+				best = candidate;
 			}
 		}
 		return best;
+	}
+
+	/** @return the OTHER live aggressive monsters that would join a fight with {@code target}: those whose aggro range covers it */
+	private static List<Monster> aggroPulled(Monster target, List<Monster> nearby)
+	{
+		final List<Monster> pulled = new ArrayList<>();
+		for (Monster other : nearby)
+		{
+			if ((other != target) && other.isAggressive() && (other.getAggroRange() > 0) && (other.calculateDistance2D(target) <= other.getAggroRange()))
+			{
+				pulled.add(other);
+			}
+		}
+		return pulled;
+	}
+
+	/**
+	 * @return {@code true} if the hunter would lose a fight with {@code target} and the aggressive monsters that join it: the
+	 *         damage it takes while killing them all (rough P.Atk / M.Atk formulas, no crits or potions) is over its HP budget
+	 */
+	private static boolean outmatchedBy(Player hunter, Monster target, List<Monster> joined)
+	{
+		final List<Monster> group = new ArrayList<>(joined); // the aggressive ones come first: a hunter turns on those that came for it
+		group.add(target);
+		final double[] killTime = new double[group.size()]; // seconds each takes to die at the hunter's damage rate
+		final double[] monsterDps = new double[group.size()];
+		final boolean caster = hunter.getPlayerClass().isMage();
+		for (int i = 0; i < group.size(); i++)
+		{
+			final Monster monster = group.get(i);
+			final double physical = (70 * hunter.getPAtk(monster) * (hunter.getPAtkSpd() / 500)) / Math.max(1, monster.getPDef(hunter));
+			final double magical = caster ? ((91 * Math.sqrt(hunter.getMAtk(monster, null)) * 50 / 3) / Math.max(1, monster.getMDef(hunter, null))) : 0;
+			killTime[i] = monster.getCurrentHp() / Math.max(0.01, Math.max(physical, magical));
+			monsterDps[i] = (70 * monster.getPAtk(hunter) * (monster.getPAtkSpd() / 500)) / Math.max(1, hunter.getPDef(monster));
+		}
+		return PhantomFightRules.outmatched(hunter.getCurrentHp(), 1.0, killTime, monsterDps);
 	}
 
 	/**
@@ -10040,9 +10169,10 @@ public class PhantomManager implements IXmlReader
 	 * already owned by another phantom this tick ({@code claimed}). Free-claim only on purpose - taking a mob a closer
 	 * phantom already owns would require bumping that owner mid-pass, and an attacker on this hunter is almost always
 	 * unclaimed anyway; the acquisition pass handles any residual case next tick.
+	 * @param aggressiveOnly {@code true} to consider only aggressive attackers (the current focus is already on the hunter)
 	 * @return the attacker to switch to, or {@code null} when the hunter should keep its current focus
 	 */
-	private Monster nearestAttacker(Player phantom, Map<Integer, Player> claimed, Monster currentFocus)
+	private Monster nearestAttacker(Player phantom, Map<Integer, Player> claimed, Monster currentFocus, boolean aggressiveOnly)
 	{
 		Monster best = null;
 		double bestDistance = Double.MAX_VALUE;
@@ -10055,6 +10185,10 @@ public class PhantomManager implements IXmlReader
 			if (claimed.containsKey(monster.getObjectId()) || isContestedByPlayer(monster) || !monster.isAutoAttackable(phantom))
 			{
 				continue; // taken by another phantom this tick, a real player's kill, or not attackable
+			}
+			if (aggressiveOnly && !monster.isAggressive())
+			{
+				continue; // the focus is already on the hunter: only an aggressive attacker is worth leaving it for
 			}
 			final double distance = phantom.calculateDistance2D(monster);
 			if (distance < bestDistance)

@@ -283,6 +283,7 @@ public final class PhantomSiege
 			}
 			if (registrar == null)
 			{
+				leaveClans(); // undo the phantoms already joined for earlier clans
 				return "Clan " + clan.getName() + " has no real member online.";
 			}
 			castle.getSiege().registerAttacker(registrar, true);

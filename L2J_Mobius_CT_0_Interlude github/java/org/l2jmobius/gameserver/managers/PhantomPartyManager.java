@@ -436,7 +436,7 @@ public class PhantomPartyManager
 	private static final Pattern TAG_STAY = Pattern.compile("\\[\\[\\s*(STAY|HOLD)\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
 	private static final Pattern TAG_DISBAND = Pattern.compile("\\[\\[\\s*DISBAND\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
 	private static final Pattern TAG_TP = Pattern.compile("\\[\\[\\s*TP\\s*:\\s*([^\\]]+?)\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
-	private static final Pattern TAG_GRACE = Pattern.compile("\\[\\[\\s*GRACE\\s*:\\s*(\\d+)\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
+	private static final Pattern TAG_GRACE = Pattern.compile("\\[\\[\\s*GRACE\\s*:\\s*(\\d{1,3})\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
 	private static final Pattern ANY_TAG = Pattern.compile("\\[\\[[^\\]]*[\\]\\)]{1,2}");
 
 	// FAST heals (2s cast) - the reactive workhorse for emergencies and combat spikes, where cast SPEED beats raw
@@ -574,7 +574,8 @@ public class PhantomPartyManager
 		List<Monster> targetsToSweep;
 		final Set<Monster> spoiledSeen = new LinkedHashSet<>(); // monsters this spoiler spoiled while alive; swept when they die, however far the fight has moved on
 		Map<Integer, Integer> lootingSessionItems; // Map of Item.getObjectId() to Item.getCount()
-		TradingState tradingState = TradingState.NOT_TRADING;
+		LootHandoverRules.State tradingState = LootHandoverRules.State.NOT_TRADING;
+		long tradingSince;
 		volatile int lootClaimOid; // FakePlayerPartyPickup: the ground drop this member is going for (0 = none), so two members never race for one item
 		long lootClaimAt; // ...when it set out, so a drop it can't reach is given up after PARTY_LOOT_CLAIM_MAX
 		final PhantomPartyDowntime.State downtime = new PhantomPartyDowntime.State();
@@ -689,17 +690,9 @@ public class PhantomPartyManager
 		}
 	}
 
-	private enum TradingState
-	{
-		NOT_TRADING,
-		IS_TRADING,
-		FINISHED,
-		CANCELLED;
-	}
-
 	private final ConcurrentHashMap<Integer, Member> _members = new ConcurrentHashMap<>();
-	private CopyOnWriteArrayList<Member> _pendingTrades = new CopyOnWriteArrayList<>();
-	private Member _currentTrading;
+	/** Loot handover queues, one per owner: one owner's "return loot" never touches another's. */
+	private final LootHandoverRules.Queues<Member> _lootQueues = new LootHandoverRules.Queues<>();
 	private final ConcurrentHashMap<Integer, PartyMood> _moods = new ConcurrentHashMap<>();
 	private final ConcurrentHashMap<Integer, Camp> _camps = new ConcurrentHashMap<>();
 	// Raid pull control: "all attack" force-releases an owner's party, but normal tank release is per raid mob/add.
@@ -847,25 +840,44 @@ public class PhantomPartyManager
 
 	private void onPlayerTradeStart(OnPlayerTradeStart event)
 	{
-		Member npc = _members.get(event.getSender().getObjectId());
+		final Member npc = memberOf(event.getSender(), event.getReceiver());
 		if (npc != null) {
-			npc.tradingState = TradingState.IS_TRADING;
+			npc.tradingState = LootHandoverRules.State.IS_TRADING;
+			npc.tradingSince = System.currentTimeMillis();
 		}
 	}
 
 	private void onPlayerTradeFinish(OnPlayerTradeFinish event)
 	{
-		Member npc = _members.get(event.getSender().getObjectId());
+		final Member npc = memberOf(event.getSender(), event.getReceiver());
 		if (npc != null) {
-			npc.tradingState = TradingState.FINISHED;
+			npc.tradingState = LootHandoverRules.State.FINISHED;
 		}
 	}
 
 	private void onPlayerTradeCancel(OnPlayerTradeCancel event)
 	{
-		Member npc = _members.get(event.getReceiver().getObjectId());
+		// Either side can cancel (a party duel starting cancels the recruit's own trade), so look at both players.
+		final Member npc = memberOf(event.getSender(), event.getReceiver());
 		if (npc != null) {
-			npc.tradingState = TradingState.CANCELLED;
+			npc.tradingState = LootHandoverRules.State.CANCELLED;
+		}
+	}
+
+	/** The recruit among the two players of a trade, or null when neither is one. */
+	private Member memberOf(Player a, Player b)
+	{
+		final Member first = (a == null) ? null : _members.get(a.getObjectId());
+		return (first != null) ? first : ((b == null) ? null : _members.get(b.getObjectId()));
+	}
+
+	/** Starts the trade of the member whose turn it is in this owner's queue, if it is not already trading. */
+	private void startNextTrade(Player owner)
+	{
+		final Member head = _lootQueues.head(owner.getObjectId());
+		if ((head != null) && (head.tradingState == LootHandoverRules.State.NOT_TRADING) && (head.lootingSessionItems != null))
+		{
+			PhantomExchangeManager.newInstance().runTrade(head.npc, owner, head.lootingSessionItems);
 		}
 	}
 
@@ -1351,23 +1363,15 @@ public class PhantomPartyManager
 
 		if (containsAny(text, "party return loot", "party hand over loot"))
 		{
-			_pendingTrades = new CopyOnWriteArrayList<>();
-			_members.values().stream()
+			final List<Member> withLoot = _members.values().stream()
 					.filter(member -> member.owner == owner && member.lootingSessionItems != null && !member.lootingSessionItems.isEmpty())
-					.collect(Collectors.toCollection(() -> _pendingTrades));
-			if (_pendingTrades.isEmpty()) {
+					.collect(Collectors.toList());
+			if (withLoot.isEmpty()) {
 				return false;
 			}
 			// first trade can and should be started eagerly
-			_currentTrading = _pendingTrades.getFirst();
-			if (_currentTrading.tradingState == TradingState.NOT_TRADING)
-			{
-				PhantomExchangeManager.newInstance().runTrade(
-						_currentTrading.npc,
-						owner,
-						_currentTrading.lootingSessionItems
-				);
-			}
+			_lootQueues.start(owner.getObjectId(), withLoot);
+			startNextTrade(owner);
 			return true;
 		}
 
@@ -1791,15 +1795,11 @@ public class PhantomPartyManager
 				deliver(state, "nothing to hand over yet, how about a few more mobs then?");
 				return true;
 			}
-			if (addressed && state.tradingState == TradingState.NOT_TRADING)
+			if (addressed && state.tradingState == LootHandoverRules.State.NOT_TRADING)
 			{
-				_currentTrading = state;
+				_lootQueues.start(owner.getObjectId(), List.of(state));
 				deliver(state, "here's your loot mate, have fun with it!");
-				PhantomExchangeManager.newInstance().runTrade(
-						state.npc,
-						owner,
-						spoils
-				);
+				startNextTrade(owner);
 			}
 			return true;
 		}
@@ -2822,38 +2822,39 @@ public class PhantomPartyManager
 			return true;
 		}
 
-		if (_currentTrading == state) {
-			switch (state.tradingState) {
-				case IS_TRADING -> {
-					return true;
-				}
-				case FINISHED -> {
-					state.lootingSessionItems = null;
-					deliver(state, "thank you for your time boss o7");
-					state.tradingState = TradingState.NOT_TRADING;
-					if (_pendingTrades.isEmpty()) {
-						_currentTrading = null;
-					} else {
-						_pendingTrades.removeFirst();
-						_currentTrading = _pendingTrades.isEmpty() ? null : _pendingTrades.getFirst();
-					}
-					if (_currentTrading != null) {
-						if (_currentTrading.tradingState == TradingState.NOT_TRADING)
-						{
-							PhantomExchangeManager.newInstance().runTrade(
-									_currentTrading.npc,
-									owner,
-									_currentTrading.lootingSessionItems
-							);
-						}
-					}
-					return true;
-				}
-				case CANCELLED -> {
-					deliver(state, "not now, got you, back to the grind");
-					state.tradingState = TradingState.NOT_TRADING;
-					return true;
-				}
+		// The trade state is read for every recruit on its own tick, so a finished or cancelled trade is always cleared.
+		switch (LootHandoverRules.step(state.tradingState, state.tradingSince, now))
+		{
+			case WAIT:
+			{
+				return true;
+			}
+			case TIMEOUT:
+			{
+				npc.cancelActiveTrade();
+				state.tradingState = LootHandoverRules.State.NOT_TRADING;
+				_lootQueues.clear(owner.getObjectId());
+				return true;
+			}
+			case FINISH:
+			{
+				state.lootingSessionItems = null;
+				deliver(state, "thank you for your time boss o7");
+				state.tradingState = LootHandoverRules.State.NOT_TRADING;
+				_lootQueues.remove(owner.getObjectId(), state);
+				startNextTrade(owner);
+				return true;
+			}
+			case CANCEL:
+			{
+				deliver(state, "not now, got you, back to the grind");
+				state.tradingState = LootHandoverRules.State.NOT_TRADING;
+				_lootQueues.clear(owner.getObjectId());
+				return true;
+			}
+			default:
+			{
+				break;
 			}
 		}
 
@@ -3386,7 +3387,7 @@ public class PhantomPartyManager
 	private boolean collectLoot(Member state)
 	{
 		final Player npc = state.npc;
-		if (!FakePlayersConfig.FAKE_PLAYER_PARTY_PICKUP || npc.isDead() || (state.tradingState != TradingState.NOT_TRADING) || partyUnderAttack(state))
+		if (!FakePlayersConfig.FAKE_PLAYER_PARTY_PICKUP || npc.isDead() || (state.tradingState != LootHandoverRules.State.NOT_TRADING) || partyUnderAttack(state))
 		{
 			state.lootClaimOid = 0;
 			return false;
@@ -9100,6 +9101,15 @@ public class PhantomPartyManager
 			camp.pulling = null;
 		}
 		_members.remove(npc.getObjectId());
+		if (state.owner != null)
+		{
+			// A released recruit leaves its owner's loot queue, and the next recruit in it takes its turn.
+			final Member next = _lootQueues.remove(state.owner.getObjectId(), state);
+			if ((next != null) && state.owner.isOnline())
+			{
+				startNextTrade(state.owner);
+			}
+		}
 		try
 		{
 			if (npc.isInParty())

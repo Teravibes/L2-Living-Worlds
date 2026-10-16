@@ -2153,7 +2153,7 @@ public class PhantomManager implements IXmlReader
 		{
 			return "Invalid name '" + name + "' (1-16 letters/digits).";
 		}
-		if (CharInfoTable.getInstance().doesCharNameExist(name))
+		if (nameTaken(name))
 		{
 			return "The name '" + name + "' is already taken.";
 		}
@@ -2280,7 +2280,7 @@ public class PhantomManager implements IXmlReader
 					return; // transient (phantom cap): keep the order and retry on a later pass
 				}
 				it.remove();
-				if (CharInfoTable.getInstance().doesCharNameExist(friend.name))
+				if (nameTaken(friend.name))
 				{
 					// Already created on an earlier boot (or the name is simply taken) - the order is permanently
 					// inert. Logged so "nothing happened" is diagnosable from the gameserver log.
@@ -2374,6 +2374,7 @@ public class PhantomManager implements IXmlReader
 		final int groundZ = GeoEngine.getInstance().getHeight(location.getX(), location.getY(), location.getZ());
 		final Location spawnLocation = new Location(location.getX(), location.getY(), groundZ);
 		final BuddyRole role = (population != null) ? population.role : BuddyRole.NONE;
+		Player fresh = null; // a character row this call created, so a failure below can take it back out
 		try
 		{
 			// Maybe use one of this population's fixed "regular" identities so the zone has recurring, recognizable
@@ -2455,6 +2456,10 @@ public class PhantomManager implements IXmlReader
 					LOGGER.warning(getClass().getSimpleName() + ": Player.create returned null (duplicate name / db error?).");
 					return null;
 				}
+				if (regular == null)
+				{
+					fresh = phantom;
+				}
 			}
 
 			// A loaded regular's class/appearance came back from its DB row, so the pre-load roll above is moot -
@@ -2468,6 +2473,7 @@ public class PhantomManager implements IXmlReader
 		catch (Exception e)
 		{
 			LOGGER.warning(getClass().getSimpleName() + ": Failed to spawn phantom: " + e.getMessage());
+			discardHalfMade(fresh);
 			return null;
 		}
 	}
@@ -3884,7 +3890,16 @@ public class PhantomManager implements IXmlReader
 				break;
 			}
 			final LivingGear.Change change = best.get(0);
-			final Item item = phantom.getInventory().getItemByItemId(change.piece().itemId());
+			// The bagged copy: a worn twin of the same id must not be picked, or one item ends up in two slots.
+			Item item = null;
+			for (Item candidate : phantom.getInventory().getItems())
+			{
+				if ((candidate.getId() == change.piece().itemId()) && !candidate.isEquipped())
+				{
+					item = candidate;
+					break;
+				}
+			}
 			if (item == null)
 			{
 				break;
@@ -6045,84 +6060,92 @@ public class PhantomManager implements IXmlReader
 			LOGGER.warning(getClass().getSimpleName() + ": Player.create returned null for party member (duplicate name / db error?).");
 			return null;
 		}
-		phantom.setDietMode(true); // ignore the weight of the potion/shot stack (see createAndSpawn)
-		phantom.setOnlineStatus(true, false);
+		try
+		{
+			phantom.setDietMode(true); // ignore the weight of the potion/shot stack (see createAndSpawn)
+			phantom.setOnlineStatus(true, false);
 
-		if (role.isSupport())
-		{
-			// The phantom was already created from the right support class template (default or override), so
-			// outfitSupport just levels/learns/gears it (no class transfer needed). Resurrection is NOT
-			// force-granted: outfitSupport's learnAllSkills teaches the class's complete tree (parents included),
-			// so any rez-capable class - the Cleric/Oracle line (HEALER) and the Prophet line (BUFFER, which
-			// inherits Cleric's Resurrection) - naturally knows Resurrection once its level qualifies (skill 1016,
-			// learned at 20). A class/level that never learned it simply cannot rez, by design.
-			outfitSupport(phantom, level, role);
-		}
-		else
-		{
-			outfitCombat(phantom, level, role);
-		}
-		if (look != null)
-		{
-			dressAs(phantom, look, mage); // a town fake keeps the gear it was seen wearing
-		}
-		phantom.refreshOverloaded();
-		if (look != null)
-		{
-			// A town fake keeps its own bot clan and title, so the crest over its head does not change.
-			if (look.getClanId() != 0)
+			if (role.isSupport())
 			{
-				BotClanManager.getInstance().attach(phantom, ClanTable.getInstance().getClan(look.getClanId()));
-				phantom.setTitle(look.getTitle());
+				// The phantom was already created from the right support class template (default or override), so
+				// outfitSupport just levels/learns/gears it (no class transfer needed). Resurrection is NOT
+				// force-granted: outfitSupport's learnAllSkills teaches the class's complete tree (parents included),
+				// so any rez-capable class - the Cleric/Oracle line (HEALER) and the Prophet line (BUFFER, which
+				// inherits Cleric's Resurrection) - naturally knows Resurrection once its level qualifies (skill 1016,
+				// learned at 20). A class/level that never learned it simply cannot rez, by design.
+				outfitSupport(phantom, level, role);
 			}
-		}
-		else
-		{
-			// Recruited (LFM) phantoms occasionally belong to a bot clan (BotClans.xml recruitClanChance), so a pickup
-			// group sometimes shows clan crests. Rolled before enterWorld so the first CharInfo already carries it.
-			final int recruitClanChance = BotClanManager.getInstance().getRecruitClanChance();
-			if ((recruitClanChance > 0) && (Rnd.get(100) < recruitClanChance))
+			else
 			{
-				BotClanManager.getInstance().attach(phantom, BotClanManager.getInstance().getRandomClan());
+				outfitCombat(phantom, level, role);
 			}
-		}
-		if (ENCOUNTER_ENCHANT.get() != null)
-		{
-			// Protect encounter gear before publishing the actor to the world. AutoUse targets characters.
-			PhantomEncounterRules.registerActor(phantom.getObjectId());
-			phantom.getAutoPlaySettings().setNextTargetMode(2);
-		}
-		enterWorld(phantom, spawnLocation);
+			if (look != null)
+			{
+				dressAs(phantom, look, mage); // a town fake keeps the gear it was seen wearing
+			}
+			phantom.refreshOverloaded();
+			if (look != null)
+			{
+				// A town fake keeps its own bot clan and title, so the crest over its head does not change.
+				if (look.getClanId() != 0)
+				{
+					BotClanManager.getInstance().attach(phantom, ClanTable.getInstance().getClan(look.getClanId()));
+					phantom.setTitle(look.getTitle());
+				}
+			}
+			else
+			{
+				// Recruited (LFM) phantoms occasionally belong to a bot clan (BotClans.xml recruitClanChance), so a pickup
+				// group sometimes shows clan crests. Rolled before enterWorld so the first CharInfo already carries it.
+				final int recruitClanChance = BotClanManager.getInstance().getRecruitClanChance();
+				if ((recruitClanChance > 0) && (Rnd.get(100) < recruitClanChance))
+				{
+					BotClanManager.getInstance().attach(phantom, BotClanManager.getInstance().getRandomClan());
+				}
+			}
+			if (ENCOUNTER_ENCHANT.get() != null)
+			{
+				// Protect encounter gear before publishing the actor to the world. AutoUse targets characters.
+				PhantomEncounterRules.registerActor(phantom.getObjectId());
+				phantom.getAutoPlaySettings().setNextTargetMode(2);
+			}
+			enterWorld(phantom, spawnLocation);
 
-		// role=NONE + recruited: skips every hunter path; population=null so the proximity deactivate never
-		// touches it. PhantomPartyManager drives it from onMemberSpawned onward.
-		final PhantomData data = new PhantomData(phantom, spawnLocation, null, mage, BuddyRole.NONE);
-		data.recruited = true;
-		_phantoms.put(phantom.getObjectId(), data);
-		attachPvpDamageListener(phantom, data);
+			// role=NONE + recruited: skips every hunter path; population=null so the proximity deactivate never
+			// touches it. PhantomPartyManager drives it from onMemberSpawned onward.
+			final PhantomData data = new PhantomData(phantom, spawnLocation, null, mage, BuddyRole.NONE);
+			data.recruited = true;
+			_phantoms.put(phantom.getObjectId(), data);
+			attachPvpDamageListener(phantom, data);
 
-		// Combat roles fire skills/shots/potions through the native AutoUse task on the party manager's
-		// assigned target. No AutoPlay here: the manager picks the target (assist), not the engine's scanner.
-		if (!role.isSupport())
-		{
-			if (!mage && !phantom.getAutoUseSettings().getAutoActions().contains(AUTO_ATTACK_ACTION))
+			// Combat roles fire skills/shots/potions through the native AutoUse task on the party manager's
+			// assigned target. No AutoPlay here: the manager picks the target (assist), not the engine's scanner.
+			if (!role.isSupport())
 			{
-				phantom.getAutoUseSettings().getAutoActions().add(AUTO_ATTACK_ACTION);
+				if (!mage && !phantom.getAutoUseSettings().getAutoActions().contains(AUTO_ATTACK_ACTION))
+				{
+					phantom.getAutoUseSettings().getAutoActions().add(AUTO_ATTACK_ACTION);
+				}
+				// AutoUse only fires offensive skills while the player "is auto-playing" (see AutoUseTaskManager).
+				// We set the flag without starting the AutoPlay target-scanner: in assist mode PhantomPartyManager
+				// picks the target (the leader's) and AutoUse casts the role's skills + shots on it. Free mode
+				// starts the real scanner via setRecruitHunting.
+				phantom.setAutoPlaying(true);
+				AutoUseTaskManager.getInstance().startAutoUseTask(phantom);
 			}
-			// AutoUse only fires offensive skills while the player "is auto-playing" (see AutoUseTaskManager).
-			// We set the flag without starting the AutoPlay target-scanner: in assist mode PhantomPartyManager
-			// picks the target (the leader's) and AutoUse casts the role's skills + shots on it. Free mode
-			// starts the real scanner via setRecruitHunting.
-			phantom.setAutoPlaying(true);
-			AutoUseTaskManager.getInstance().startAutoUseTask(phantom);
+			startSupervising();
+			LOGGER.info(getClass().getSimpleName() + ": Spawned " + role + " party member '" + phantom.getName() + "' (objId=" + phantom.getObjectId() + ", level " + level + ").");
+			if (PhantomPartyManager.DEBUG)
+			{
+				logLoadout(phantom, role, level);
+			}
+			return phantom;
 		}
-		startSupervising();
-		LOGGER.info(getClass().getSimpleName() + ": Spawned " + role + " party member '" + phantom.getName() + "' (objId=" + phantom.getObjectId() + ", level " + level + ").");
-		if (PhantomPartyManager.DEBUG)
+		catch (RuntimeException e)
 		{
-			logLoadout(phantom, role, level);
+			discardHalfMade(phantom); // don't leave a half-made row behind
+			throw e;
 		}
-		return phantom;
 	}
 
 	/**
@@ -8708,6 +8731,7 @@ public class PhantomManager implements IXmlReader
 				duelist.setCurrentMp(duelist.getMaxMp());
 				duelist.setCurrentCp(duelist.getMaxCp());
 				duelist.teleToLocation(data.home);
+				duelist.onTeleported(); // a clientless player stays decayed and frozen until this runs
 			}
 			return;
 		}
@@ -10622,6 +10646,7 @@ public class PhantomManager implements IXmlReader
 		phantom.setCurrentMp(phantom.getMaxMp());
 		phantom.setCurrentCp(phantom.getMaxCp());
 		phantom.teleToLocation(data.home);
+		phantom.onTeleported(); // a clientless player stays decayed and frozen until this runs
 		phantom.setRunning();
 		data.deadSince = 0;
 		// AutoPlay keeps the player pooled across death; only restart if it somehow dropped out.
@@ -11017,6 +11042,25 @@ public class PhantomManager implements IXmlReader
 	 * living bots, whose cold rows have no character in the DB: a recruit sharing a living bot's name had its invites
 	 * answered by the living bot (FPC-307).
 	 */
+	/** Takes a character that failed to spawn back out of the phantom list, the world and the database. */
+	private void discardHalfMade(Player phantom)
+	{
+		if (phantom == null)
+		{
+			return;
+		}
+		_phantoms.remove(phantom.getObjectId());
+		try
+		{
+			phantom.deleteMe();
+		}
+		catch (Exception ignored)
+		{
+			// best effort; the row delete below is what matters
+		}
+		GameClient.deleteCharByObjId(phantom.getObjectId());
+	}
+
 	private String nextName()
 	{
 		for (int attempt = 0; attempt < 50; attempt++)

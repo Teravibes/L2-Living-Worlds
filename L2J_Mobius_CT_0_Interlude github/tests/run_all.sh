@@ -36,6 +36,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/commons/util/ConfigReader.java"
 	"java/org/l2jmobius/gameserver/config/custom/FakePlayersConfig.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomPvpManager.java"
+	"java/org/l2jmobius/gameserver/managers/LootHandoverRules.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomOlympiadRules.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomEncounterRules.java"
 	"java/org/l2jmobius/gameserver/managers/FakePlayerChatParsing.java"
@@ -105,6 +106,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/LivingChat.java"
 )
 JAVA_MAIN_CLASSES=(
+	"LootHandoverRulesTest"
 	"FakePlayerChatParsingTest"
 	"TradeAdParserTest"
 	"FakePlayerStorePricingTest"

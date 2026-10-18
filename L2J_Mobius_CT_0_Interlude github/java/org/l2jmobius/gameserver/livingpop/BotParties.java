@@ -1,0 +1,320 @@
+/*
+ * Copyright (c) 2013 L2jMobius
+ *
+ * This file is part of the L2J Mobius project.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package org.l2jmobius.gameserver.livingpop;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+/**
+ * Real parties between living bots: who groups with whom, how a party shares its kills, and when a member leaves. Pure
+ * rules (no game objects), so the cold resolver and the tests use the same code; the manager keeps the members' rows.
+ * <p>
+ * A party is two to {@link Params#maxSize} bots hunting the same zone within {@link Params#levelRange} levels of each
+ * other. No roles are needed. Kills are the members' combined damage (their solo kill rates added up), each kill's
+ * experience is shared as the server shares it (its bonus for the member count, split by level squared), each drop by
+ * the member count, and a member's deaths are its own solo rate spread over the party (the monsters hit one member at a
+ * time), lower when a healer is with it.
+ */
+public final class BotParties
+{
+	/** The server's party experience bonus by member count (Party.BONUS_EXP_SP, one member first). */
+	private static final double[] EXP_BONUS = { 1.0, 1.10, 1.20, 1.30, 1.40, 1.50, 2.0, 2.10, 2.20 };
+
+	/**
+	 * Tuning, from the module settings.
+	 * @param enabled whether bots form real parties
+	 * @param levelRange the most levels between a party's lowest and highest member
+	 * @param maxSize the most members
+	 * @param minStayMs the shortest time a member stays before it may leave by its rolled time
+	 * @param maxStayMs the longest
+	 * @param maxDeaths deaths in the party after which a member leaves
+	 * @param healCoverage the share of the damage a healer member heals (it lowers the members' deaths)
+	 */
+	public record Params(boolean enabled, int levelRange, int maxSize, long minStayMs, long maxStayMs, int maxDeaths, double healCoverage)
+	{
+		public static Params defaults()
+		{
+			return new Params(true, 5, 4, 3_600_000L, 3L * 3_600_000L, 2, 0.75);
+		}
+	}
+
+	/**
+	 * A bot as the party rules see it.
+	 * @param id its row id
+	 * @param level its level
+	 * @param zone the zone it hunts, or null when it does not hunt
+	 * @param party its party, 0 for none
+	 * @param healer whether its class heals
+	 * @param wants whether it rolled for a group this time (always true when hunting alone loses it experience)
+	 * @param free whether it may group at all (no player's party, raid, class quest or urgent errand)
+	 */
+	public record Member(long id, int level, String zone, long party, boolean healer, boolean wants, boolean free)
+	{
+	}
+
+	/**
+	 * A bot joining a party.
+	 * @param id the bot
+	 * @param party the party it joins (a new id when the party forms now)
+	 */
+	public record Join(long id, long party)
+	{
+	}
+
+	private BotParties()
+	{
+	}
+
+	/**
+	 * @param members the member count
+	 * @return the server's experience bonus for that many members (1.0 alone)
+	 */
+	public static double expBonus(int members)
+	{
+		return EXP_BONUS[Math.max(0, Math.min(EXP_BONUS.length - 1, members - 1))];
+	}
+
+	/**
+	 * The share of each kill's experience one member gets, as the server gives it: the party's bonus for its size, split by
+	 * level squared. Members within {@link Params#levelRange} are never cut off by the server's level cutoff (20).
+	 * @param level the member's level
+	 * @param levels every member's level, the member's own included
+	 * @return its share (1.0 for a bot alone)
+	 */
+	public static double expShare(int level, int[] levels)
+	{
+		if ((levels == null) || (levels.length <= 1))
+		{
+			return 1.0;
+		}
+		double sum = 0.0;
+		for (int l : levels)
+		{
+			sum += (double) l * l;
+		}
+		return (sum <= 0.0) ? 0.0 : (expBonus(levels.length) * ((double) level * level)) / sum;
+	}
+
+	/**
+	 * @param soloRates every member's own kills a minute alone
+	 * @return the party's kills a minute: their damage added up (before the zone's respawn cap)
+	 */
+	public static double killsPerMinute(double[] soloRates)
+	{
+		double sum = 0.0;
+		for (double rate : soloRates)
+		{
+			sum += Math.max(0.0, rate);
+		}
+		return sum;
+	}
+
+	/**
+	 * A member's deaths an hour in the party: its own rate alone, over the members (the monsters hit one of them at a time),
+	 * and less with a healer member (not counting itself) covering a share of the damage.
+	 * @param soloDeathsPerHour its deaths an hour alone
+	 * @param members the member count
+	 * @param healed whether another member heals
+	 * @param params the tuning
+	 * @return its deaths an hour in the party
+	 */
+	public static double deathsPerHour(double soloDeathsPerHour, int members, boolean healed, Params params)
+	{
+		final double spread = Math.max(0.0, soloDeathsPerHour) / Math.max(1, members);
+		return healed ? (spread * (1.0 - Math.max(0.0, Math.min(1.0, params.healCoverage())))) : spread;
+	}
+
+	/**
+	 * Groups the bots of each zone that want a group: a bot joins a party in its zone with room whose levels stay within
+	 * the range, the closest in level first, or else forms a new one with the free bot nearest its level that also wants a
+	 * group. Bots already in a party, not free or not hunting are left as they are.
+	 * @param bots every bot to consider
+	 * @param nextParty gives a new party id each call
+	 * @param params the tuning
+	 * @return who joins which party, in order
+	 */
+	public static List<Join> form(List<Member> bots, java.util.function.LongSupplier nextParty, Params params)
+	{
+		final List<Join> joins = new ArrayList<>();
+		if (!params.enabled() || (params.maxSize() < 2))
+		{
+			return joins;
+		}
+		final Map<String, List<Member>> byZone = new HashMap<>();
+		for (Member bot : bots)
+		{
+			if (bot.zone() != null)
+			{
+				byZone.computeIfAbsent(bot.zone(), z -> new ArrayList<>()).add(bot);
+			}
+		}
+		for (List<Member> zone : byZone.values())
+		{
+			// The parties of the zone as they stand: levels of their members.
+			final Map<Long, List<Integer>> parties = new HashMap<>();
+			for (Member bot : zone)
+			{
+				if (bot.party() != 0L)
+				{
+					parties.computeIfAbsent(bot.party(), p -> new ArrayList<>()).add(bot.level());
+				}
+			}
+			final List<Member> seekers = new ArrayList<>();
+			for (Member bot : zone)
+			{
+				if ((bot.party() == 0L) && bot.free() && bot.wants())
+				{
+					seekers.add(bot);
+				}
+			}
+			seekers.sort(Comparator.comparingInt(Member::level).thenComparingLong(Member::id));
+			final List<Member> left = new ArrayList<>();
+			for (Member bot : seekers)
+			{
+				long best = 0L;
+				int bestGap = Integer.MAX_VALUE;
+				for (Map.Entry<Long, List<Integer>> party : parties.entrySet())
+				{
+					final List<Integer> levels = party.getValue();
+					if ((levels.size() < params.maxSize()) && fits(levels, bot.level(), params.levelRange()))
+					{
+						final int gap = Math.abs(average(levels) - bot.level());
+						if ((gap < bestGap) || ((gap == bestGap) && (party.getKey() < best)))
+						{
+							best = party.getKey();
+							bestGap = gap;
+						}
+					}
+				}
+				if (best != 0L)
+				{
+					parties.get(best).add(bot.level());
+					joins.add(new Join(bot.id(), best));
+				}
+				else
+				{
+					left.add(bot);
+				}
+			}
+			// The rest pair up, nearest in level first (they are sorted by level), and fill the new party while they fit.
+			for (int i = 0; i < left.size(); i++)
+			{
+				final Member first = left.get(i);
+				if ((i + 1) >= left.size() || ((left.get(i + 1).level() - first.level()) > params.levelRange()))
+				{
+					continue;
+				}
+				final long party = nextParty.getAsLong();
+				final List<Integer> levels = new ArrayList<>(List.of(first.level()));
+				joins.add(new Join(first.id(), party));
+				int j = i + 1;
+				while ((j < left.size()) && (levels.size() < params.maxSize()) && fits(levels, left.get(j).level(), params.levelRange()))
+				{
+					levels.add(left.get(j).level());
+					joins.add(new Join(left.get(j).id(), party));
+					j++;
+				}
+				parties.put(party, levels);
+				i = j - 1;
+			}
+		}
+		return joins;
+	}
+
+	/**
+	 * @param params the tuning
+	 * @param random the dice
+	 * @return how long a new member stays before it leaves by its rolled time
+	 */
+	public static long rollStay(Params params, Random random)
+	{
+		final long min = Math.max(0L, params.minStayMs());
+		final long max = Math.max(min, params.maxStayMs());
+		return min + (long) (random.nextDouble() * (max - min));
+	}
+
+	/**
+	 * Why a member leaves its party now, or null when it stays.
+	 * @param now the time
+	 * @param leaveAt its rolled leave time
+	 * @param deaths its deaths since it joined
+	 * @param levels every member's level now, its own included
+	 * @param urgent the urgent errand it will not put off, or null
+	 * @param params the tuning
+	 * @return the reason, or null
+	 */
+	public static String leaveReason(long now, long leaveAt, int deaths, int[] levels, String urgent, Params params)
+	{
+		if (urgent != null)
+		{
+			return urgent;
+		}
+		if (deaths >= params.maxDeaths())
+		{
+			return "died " + deaths + " times in the party";
+		}
+		if ((levels != null) && (levels.length > 1) && (spread(levels) > params.levelRange()))
+		{
+			return "levels drifted apart (" + spread(levels) + " levels)";
+		}
+		if ((leaveAt > 0L) && (now >= leaveAt))
+		{
+			return "had hunted with them long enough";
+		}
+		return null;
+	}
+
+	private static boolean fits(List<Integer> levels, int level, int range)
+	{
+		int min = level;
+		int max = level;
+		for (int l : levels)
+		{
+			min = Math.min(min, l);
+			max = Math.max(max, l);
+		}
+		return (max - min) <= range;
+	}
+
+	private static int average(List<Integer> levels)
+	{
+		long sum = 0L;
+		for (int l : levels)
+		{
+			sum += l;
+		}
+		return levels.isEmpty() ? 0 : (int) Math.round((double) sum / levels.size());
+	}
+
+	private static int spread(int[] levels)
+	{
+		int min = Integer.MAX_VALUE;
+		int max = Integer.MIN_VALUE;
+		for (int l : levels)
+		{
+			min = Math.min(min, l);
+			max = Math.max(max, l);
+		}
+		return max - min;
+	}
+}

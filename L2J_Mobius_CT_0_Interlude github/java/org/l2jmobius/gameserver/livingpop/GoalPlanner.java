@@ -21,6 +21,7 @@ package org.l2jmobius.gameserver.livingpop;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Chooses what a hunting bot does next, the way L2Solo's needs evaluator does: every possible goal is listed as a
@@ -37,6 +38,9 @@ public final class GoalPlanner
 
 	/** The Merchant's craft errand: below gear (75), soulshots (60) and a zone change (65), above the trainer (50). */
 	public static final int CRAFT_PRIORITY = 55;
+
+	/** A bag nearly full: below a zone change (65) and gear (75), above soulshots (60), so loot is not left lying. */
+	public static final int BAG_PRIORITY = 62;
 
 	private GoalPlanner()
 	{
@@ -96,20 +100,46 @@ public final class GoalPlanner
 	 * @param gearErrand a gear upgrade worth a trip to town (gear kept per slot), or null
 	 * @param gearBlocker why it cannot go yet, or null
 	 * @param gearKey a stable key for that upgrade, for once-per-situation logging
+	 * @param zoneLast the highest level it keeps hunting that zone ({@link ZoneCatalog.Zone#lastLevel()}), or 0 for its
+	 *            top plus {@link ZoneChooser#OUTLEVEL_SLACK}
 	 * @param craftErrand why the Merchant wants a trip to town to learn a recipe or craft shots the hunters want, or null
 	 * @param craftBlocker why she cannot go yet, or null
+	 * @param bagErrand why its bag wants emptying in town (nearly full), or null
+	 * @param bagBlocker why a trip would not help, or null
+	 * @param arrowErrand why an archer wants arrows from town (out, or below a quarter of a batch), or null
+	 * @param arrowBlocker why a trip would not help (it cannot afford a proper amount), or null
+	 * @param arrowsOut whether it has no arrows its bow can fire at all
 	 */
-	public record View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey, String craftErrand, String craftBlocker)
+	public record View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey, int zoneLast, String craftErrand, String craftBlocker, String bagErrand, String bagBlocker, String arrowErrand, String arrowBlocker, boolean arrowsOut)
 	{
-		public View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey)
+		public View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey, int zoneLast, String craftErrand, String craftBlocker, String bagErrand, String bagBlocker)
 		{
-			this(level, adena, potions, soulshots, escapes, gearTier, rewardClaimed, zoneName, zoneMin, zoneMax, betterZone, classErrand, classBlocker, skillErrand, skillBlocker, gearErrand, gearBlocker, gearKey, null, null);
+			this(level, adena, potions, soulshots, escapes, gearTier, rewardClaimed, zoneName, zoneMin, zoneMax, betterZone, classErrand, classBlocker, skillErrand, skillBlocker, gearErrand, gearBlocker, gearKey, zoneLast, craftErrand, craftBlocker, bagErrand, bagBlocker, null, null, false);
 		}
 
+		public View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey, int zoneLast, String craftErrand, String craftBlocker)
+		{
+			this(level, adena, potions, soulshots, escapes, gearTier, rewardClaimed, zoneName, zoneMin, zoneMax, betterZone, classErrand, classBlocker, skillErrand, skillBlocker, gearErrand, gearBlocker, gearKey, zoneLast, craftErrand, craftBlocker, null, null);
+		}
+
+		public View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey, int zoneLast)
+		{
+			this(level, adena, potions, soulshots, escapes, gearTier, rewardClaimed, zoneName, zoneMin, zoneMax, betterZone, classErrand, classBlocker, skillErrand, skillBlocker, gearErrand, gearBlocker, gearKey, zoneLast, null, null);
+		}
+
+		public View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey, String craftErrand, String craftBlocker)
+		{
+			this(level, adena, potions, soulshots, escapes, gearTier, rewardClaimed, zoneName, zoneMin, zoneMax, betterZone, classErrand, classBlocker, skillErrand, skillBlocker, gearErrand, gearBlocker, gearKey, 0, craftErrand, craftBlocker);
+		}
+
+		public View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey)
+		{
+			this(level, adena, potions, soulshots, escapes, gearTier, rewardClaimed, zoneName, zoneMin, zoneMax, betterZone, classErrand, classBlocker, skillErrand, skillBlocker, gearErrand, gearBlocker, gearKey, 0, null, null);
+		}
 
 		public View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker)
 		{
-			this(level, adena, potions, soulshots, escapes, gearTier, rewardClaimed, zoneName, zoneMin, zoneMax, betterZone, classErrand, classBlocker, skillErrand, skillBlocker, null, null, null, null, null);
+			this(level, adena, potions, soulshots, escapes, gearTier, rewardClaimed, zoneName, zoneMin, zoneMax, betterZone, classErrand, classBlocker, skillErrand, skillBlocker, null, null, null, 0, null, null);
 		}
 
 		public View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker)
@@ -194,6 +224,19 @@ public final class GoalPlanner
 			candidates.add(new Candidate(Goal.TOWN, CRAFT_PRIORITY, view.craftErrand(), view.craftBlocker(), "craft"));
 		}
 
+		// A bag nearly full: emptied in town (kept items to the warehouse, the rest sold) before loot has to be left lying.
+		if (view.bagErrand() != null)
+		{
+			candidates.add(new Candidate(Goal.TOWN, BAG_PRIORITY, view.bagErrand(), view.bagBlocker(), "bag"));
+		}
+
+		// Arrows: an archer out of them cannot fight at all, as urgent as running out of potions; below a quarter of a batch it
+		// goes for a refill above soulshots, since an archer without shots still hits but one without arrows does not.
+		if (view.arrowErrand() != null)
+		{
+			candidates.add(new Candidate(Goal.TOWN, view.arrowsOut() ? 80 : 65, view.arrowErrand(), view.arrowBlocker(), "arrows"));
+		}
+
 		// Soulshots: only once the bot uses them, and only for a real batch (at least half its usual stock). Without one it
 		// keeps hunting, without shots if it runs out, and tops them up whenever it is in town for something else.
 		if (SupplyPlanner.soulshotsLow(view.soulshots(), view.rewardClaimed(), params))
@@ -211,7 +254,10 @@ public final class GoalPlanner
 			{
 				candidates.add(new Candidate(Goal.RELOCATE, 85, "Too low for " + view.zoneName() + " (level " + view.level() + ", zone " + view.zoneMin() + " to " + view.zoneMax() + ")", (view.betterZone() != null) ? null : "no better zone it can reach", "weak-" + view.zoneName()));
 			}
-			else if (view.level() > (view.zoneMax() + ZoneChooser.OUTLEVEL_SLACK))
+			// Outgrown once it is more than a few levels above the zone's monsters, where their drops start to fade, and
+			// newbie grounds past their top level (FPC-301). The same limit as the zone chooser's, so it never moves a bot
+			// to a zone it would leave again.
+			else if (view.level() > ((view.zoneLast() > 0) ? view.zoneLast() : (view.zoneMax() + ZoneChooser.OUTLEVEL_SLACK)))
 			{
 				candidates.add(new Candidate(Goal.RELOCATE, 65, "Outleveled " + view.zoneName() + " (level " + view.level() + ", zone " + view.zoneMin() + " to " + view.zoneMax() + ")", (view.betterZone() != null) ? null : "no better zone it can reach yet", "outleveled-" + view.zoneName()));
 			}
@@ -224,6 +270,36 @@ public final class GoalPlanner
 		candidates.add(new Candidate(Goal.HUNT, 35, "Hunting to level up and earn adena", null, "hunt"));
 		candidates.sort(Comparator.comparingInt(Candidate::priority).reversed());
 
+		Candidate chosen = candidates.get(candidates.size() - 1);
+		for (Candidate candidate : candidates)
+		{
+			if (candidate.available())
+			{
+				chosen = candidate;
+				break;
+			}
+		}
+		return new Plan(chosen, List.copyOf(candidates));
+	}
+
+	/** The town errands a bot in a party of living bots leaves it for: running out of supplies, or its class change. */
+	private static final Set<String> URGENT_IN_PARTY = Set.of("potions", "arrows", "class");
+
+	/**
+	 * A plan for a bot hunting in a party of living bots: routine town errands (an optional upgrade, skill training, the
+	 * Merchant's business, a full bag, a soulshot top-up) wait for a break, as a player in a party puts them off. Running
+	 * out of potions or arrows, its class change and a zone it is too low for still win, and make it leave the party.
+	 * @param plan the plan it would make alone
+	 * @return the plan in the party
+	 */
+	public static Plan inParty(Plan plan)
+	{
+		final List<Candidate> candidates = new ArrayList<>();
+		for (Candidate candidate : plan.considered())
+		{
+			final boolean routine = (candidate.goal() == Goal.TOWN) && candidate.available() && !URGENT_IN_PARTY.contains(candidate.key());
+			candidates.add(routine ? new Candidate(candidate.goal(), candidate.priority(), candidate.reason(), "it hunts with its party until a break", candidate.key()) : candidate);
+		}
 		Candidate chosen = candidates.get(candidates.size() - 1);
 		for (Candidate candidate : candidates)
 		{

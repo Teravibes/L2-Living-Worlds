@@ -19,11 +19,13 @@
 package org.l2jmobius.gameserver.livingpop;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -165,6 +167,7 @@ public class HotColdHandoff
 	private final ConcurrentHashMap<Long, HotEntry> _hot = new ConcurrentHashMap<>();
 	// Bots serving in a player's party: they stay live however far from players, and the party drives them (no life step).
 	private final Set<Long> _partied = ConcurrentHashMap.newKeySet();
+	private volatile Map<Long, List<ColdBot>> _parties = Map.of(); // real parties of living bots, from the party pass
 	private final Set<Long> _pending = ConcurrentHashMap.newKeySet();
 	// Transitions back to cold finished by the game thread, handed to the resolver thread to apply. The resolver is the
 	// only thread that changes a bot from hot-locked to cold, so it never races its own writes to that bot.
@@ -360,6 +363,18 @@ public class HotColdHandoff
 
 		final Observers observers = observers();
 
+		// A party of living bots stays hot while any of its hot members is watched: they go hot and cool together.
+		final Set<Long> watchedParties = new HashSet<>();
+		for (HotEntry entry : _hot.values())
+		{
+			final Player player = entry._player;
+			final ColdBot member = entry._bot;
+			if ((player != null) && (member != null) && (member.getParty() != 0L) && (_partied.contains(member.getId()) || HandoffPolicy.isStillWatched(params.allHot() ? observers.anyone() : observers.nearest(player.getX(), player.getY(), player.getZ()), params.deactivationRadius())))
+			{
+				watchedParties.add(member.getParty());
+			}
+		}
+
 		// 1) Cool bots no longer watched, or whose character has left the world for good.
 		for (ColdBot bot : bots)
 		{
@@ -384,7 +399,7 @@ public class HotColdHandoff
 			}
 
 			final double nearest = params.allHot() ? observers.anyone() : observers.nearest(player.getX(), player.getY(), player.getZ());
-			if (_partied.contains(bot.getId()) || HandoffPolicy.isStillWatched(nearest, params.deactivationRadius()))
+			if (_partied.contains(bot.getId()) || HandoffPolicy.isStillWatched(nearest, params.deactivationRadius()) || ((bot.getParty() != 0L) && watchedParties.contains(bot.getParty())))
 			{
 				entry._lastNearAt = now;
 				continue;
@@ -433,6 +448,33 @@ public class HotColdHandoff
 			{
 				bot.getDecisions().add(now, null, "Going hot: a player is " + DecisionLog.num(Math.round(nearest)) + " units away (within " + DecisionLog.num(Math.round(params.activationRadius())) + "). Becomes a live character");
 				activate(bot, now);
+			}
+		}
+
+		// 4) A party of living bots goes hot together: the cold members of a party with a member hot (or on its way) follow it.
+		for (List<ColdBot> members : _parties.values())
+		{
+			if (members.stream().noneMatch(m -> _hot.containsKey(m.getId()) || _pending.contains(m.getId())))
+			{
+				continue;
+			}
+			for (ColdBot member : members)
+			{
+				if ((_hot.size() + _pending.size()) >= params.maxHotBots())
+				{
+					break;
+				}
+				if (member.isHotLock() || _hot.containsKey(member.getId()) || _pending.contains(member.getId()) || _orphans.contains(member.getId()) || ColdLife.staysCold(member, _life))
+				{
+					continue;
+				}
+				final Long retry = _retryAfter.get(member.getId());
+				if ((retry != null) && (now < retry.longValue()))
+				{
+					continue;
+				}
+				member.getDecisions().add(now, null, "Going hot with its party: a member is live. Becomes a live character");
+				activate(member, now);
 			}
 		}
 
@@ -510,6 +552,10 @@ public class HotColdHandoff
 									bot.setExpIntoLevel(oldInto);
 									bot.setAdena(oldAdena);
 								}
+								else
+								{
+									EconomyLedger.get().livePlay(bot, oldAdena, adena, now);
+								}
 							}
 						}
 					}
@@ -518,12 +564,59 @@ public class HotColdHandoff
 						LOGGER.log(Level.FINE, "LivingPopulation: hot-row refresh failed for bot " + bot.getId() + ": " + e.getMessage(), e);
 					}
 				}
+				try
+				{
+					syncLiveParties();
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.FINE, "LivingPopulation: live party sync failed: " + e.getMessage(), e);
+				}
 			}
 			finally
 			{
 				_refreshing.set(false);
 			}
 		});
+	}
+
+	/**
+	 * Makes the live characters of each party of living bots one game party, the member with the lowest id leading, so the
+	 * game shares their experience and loot as it does for players; a hot bot whose row left its party leaves it. Game thread.
+	 */
+	private void syncLiveParties()
+	{
+		final PhantomManager phantoms = PhantomManager.getInstance();
+		final Map<Long, List<HotEntry>> byParty = new TreeMap<>();
+		for (HotEntry entry : _hot.values())
+		{
+			final Player player = entry._player;
+			final ColdBot bot = entry._bot;
+			if ((player == null) || (bot == null) || (World.getInstance().findObject(player.getObjectId()) == null) || _partied.contains(bot.getId()))
+			{
+				continue;
+			}
+			if (bot.getParty() == 0L)
+			{
+				phantoms.livingLeaveParty(player);
+				continue;
+			}
+			byParty.computeIfAbsent(bot.getParty(), p -> new ArrayList<>()).add(entry);
+		}
+		for (List<HotEntry> entries : byParty.values())
+		{
+			entries.sort(Comparator.comparingLong(e -> e._bot.getId()));
+			if (entries.size() < 2)
+			{
+				continue; // its partners are not live (yet): the cold party carries it until they are
+			}
+			final List<Player> players = new ArrayList<>();
+			for (HotEntry entry : entries)
+			{
+				players.add(entry._player);
+			}
+			phantoms.livingFormParty(players);
+		}
 	}
 
 	/**
@@ -693,7 +786,9 @@ public class HotColdHandoff
 		final String before = (bot.getActivity() == null) ? ColdLife.HUNTING : bot.getActivity();
 		final long adena = bot.getAdena();
 		final long soulshots = bot.getSoulshots();
-		final long potions = bot.getPotions();
+		final String potions = bot.encodePotions();
+		final int arrowItem = bot.getArrowItem();
+		final long arrows = bot.getArrows();
 		final long escapes = bot.getEscapes();
 		final int gearTier = bot.getGearTier();
 		final int classId = bot.getClassId();
@@ -823,12 +918,12 @@ public class HotColdHandoff
 		}
 		// Shopping, a gatekeeper fee or a new potion grade for its level: bring the live inventory in line with the row.
 		final int gearTierNow = bot.getGearTier();
-		if ((adena != bot.getAdena()) || (soulshots != bot.getSoulshots()) || (potions != bot.getPotions()) || (escapes != bot.getEscapes()) || (gearTier != gearTierNow))
+		if ((adena != bot.getAdena()) || (soulshots != bot.getSoulshots()) || !potions.equals(bot.encodePotions()) || (arrowItem != bot.getArrowItem()) || (arrows != bot.getArrows()) || (escapes != bot.getEscapes()) || (gearTier != gearTierNow))
 		{
 			final int step = _gearTierLevelStep;
 			final int gearLevel = ((gearTierNow <= 0) || (step <= 0)) ? 0 : Math.min(bot.getLevel(), gearTierNow * step);
 			// A whole-tier upgrade swaps the visible set; with gear kept per slot the pieces were put on above.
-			phantoms.livingSyncSupplies(player, bot.getAdena(), gearLevel, !slots && (gearTier != gearTierNow), bot.getSoulshots(), LivingSupplies.potionIdFor(bot.getLevel()), bot.getPotions(), bot.getEscapes());
+			phantoms.livingSyncSupplies(player, bot.getAdena(), gearLevel, !slots && (gearTier != gearTierNow), bot.getSoulshots(), bot.getPotionKinds(), bot.getArrowItem(), bot.getArrows(), bot.getEscapes());
 		}
 		if (teleported)
 		{
@@ -1132,6 +1227,14 @@ public class HotColdHandoff
 	 * then picks its plans again from where it stands (a new hunting spot for its level) and cools once no one is near.
 	 * Game thread.
 	 */
+	/**
+	 * @param parties the real parties of living bots of two or more, by party id, members by id (set by the party pass)
+	 */
+	public void setParties(Map<Long, List<ColdBot>> parties)
+	{
+		_parties = (parties == null) ? Map.of() : parties;
+	}
+
 	public void setPartied(ColdBot bot, boolean partied)
 	{
 		if (partied)
@@ -1261,9 +1364,10 @@ public class HotColdHandoff
 		// for the level the owned tier corresponds to, never above the bot's real level.
 		final int gearLevel = ((gearTier <= 0) || (step <= 0)) ? 0 : Math.min(level, gearTier * step);
 		final long soulshots = Math.max(0L, bot.getSoulshots());
-		final long potions = Math.max(0L, bot.getPotions());
+		final long[] potions = bot.getPotionKinds();
+		final int arrowId = bot.getArrowItem();
+		final long arrows = Math.max(0L, bot.getArrows());
 		final long escapes = Math.max(0L, bot.getEscapes());
-		final int potionId = LivingSupplies.potionIdFor(level);
 		// With travel on, a bot caught mid-trip or in town arrives idle: the life step drives it from its first tick.
 		final boolean idle = (_life != null) && !ColdLife.isHunting(bot.getActivity());
 		final Point spot = spawnSpot(bot);
@@ -1279,7 +1383,7 @@ public class HotColdHandoff
 		{
 			try
 			{
-				final Player phantom = PhantomManager.getInstance().spawnLivingPopulationPhantom(id, charId, name, classId, level, expIntoLevel, adena, gearLevel, gear, soulshots, potionId, potions, escapes, idle, sp, skills, location);
+				final Player phantom = PhantomManager.getInstance().spawnLivingPopulationPhantom(id, charId, name, classId, level, expIntoLevel, adena, gearLevel, gear, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location);
 				if (phantom == null)
 				{
 					failActivation(generation, bot, "spawn returned null");
@@ -1427,6 +1531,8 @@ public class HotColdHandoff
 							}
 						}
 					}
+					// The items it picked up have left its live bag: save them in the row now, not only once it is gone.
+					inRun(generation, () -> _dao.update(bot));
 				}
 
 				final boolean removed = PhantomManager.getInstance().coolLivingPopulationPhantom(player);
@@ -1554,6 +1660,7 @@ public class HotColdHandoff
 			return false;
 		}
 		player.addAdena(ItemProcessType.REWARD, (int) Math.min(Integer.MAX_VALUE, adena), null, false);
+		EconomyLedger.get().hotAdjust(id, Math.min(Integer.MAX_VALUE, adena)); // recorded by the payer already: not live play
 		return true;
 	}
 
@@ -1583,7 +1690,9 @@ public class HotColdHandoff
 			return false;
 		}
 		final long held = player.getAdena();
-		player.reduceAdena(ItemProcessType.REWARD, (int) Math.max(0L, Math.min(Integer.MAX_VALUE, Math.min(adena, held))), null, false);
+		final long taken = Math.max(0L, Math.min(Integer.MAX_VALUE, Math.min(adena, held)));
+		player.reduceAdena(ItemProcessType.REWARD, (int) taken, null, false);
+		EconomyLedger.get().hotAdjust(id, -taken); // recorded by the charger already: not live play
 		return true;
 	}
 
@@ -1814,6 +1923,7 @@ public class HotColdHandoff
 		final int level = player.getLevel();
 		bot.setLevel(level);
 		bot.setExpIntoLevel(Math.max(0L, player.getExp() - ExperienceData.getInstance().getExpForLevel(level)));
+		EconomyLedger.get().livePlay(bot, bot.getAdena(), player.getAdena(), now);
 		bot.setAdena(player.getAdena()); // capture the shared purse (hot earnings/spends) back to the row
 		if (bot.getSkills() != null)
 		{
@@ -1821,8 +1931,12 @@ public class HotColdHandoff
 		}
 		final long[] consumables = PhantomManager.getInstance().captureLivingConsumables(player);
 		bot.setSoulshots(consumables[0]); // capture what the bot actually used while hot
-		bot.setPotions(consumables[1]);
+		for (int i = 0; i < LivingSupplies.POTION_IDS.length; i++)
+		{
+			bot.setPotionCount(LivingSupplies.POTION_IDS[i], consumables[3 + i]); // each kind it still carries
+		}
 		bot.setEscapes(consumables[2]);
+		bot.setArrows((int) consumables[3 + LivingSupplies.POTION_IDS.length], consumables[4 + LivingSupplies.POTION_IDS.length]);
 		bot.setX(player.getX());
 		bot.setY(player.getY());
 		bot.setZ(player.getZ());
@@ -1845,9 +1959,9 @@ public class HotColdHandoff
 	}
 
 	/**
-	 * With gear kept per slot: the live character puts on the better pieces it picked up, the rest of its loot goes into
-	 * the row's loot (sold on its next town visit, as a cold bot's is) and leaves the bag, and the row records what it
-	 * wears. Game thread, under the bot's monitor.
+	 * With gear kept per slot: the live character puts on the better pieces it picked up, the rest of its loot leaves the
+	 * bag for the row's own bag of items (or, without item storage, the row's loot value), sold or kept on its next town
+	 * visit as a cold bot's is, and the row records what it wears. Game thread, under the bot's monitor.
 	 */
 	private void captureGear(ColdBot bot, Player player, long now)
 	{
@@ -1870,10 +1984,23 @@ public class HotColdHandoff
 			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");
 		}
 		final TownStock townStock = _townStock;
-		if ((townStock != null) && (bot.getTown() != null))
+		if (life.storage() != null)
+		{
+			// What it picked up leaves the live bag for the row's bag, saved with the row right after, so it is counted once.
+			bag.items().forEach((itemId, count) -> bot.getItems().takeIn(itemId, count));
+			if (!bag.items().isEmpty())
+			{
+				ColdLife.refreshWorth(bot, life);
+			}
+		}
+		else if ((townStock != null) && (bot.getTown() != null))
 		{
 			// The items go to the town's stock; their owner is paid when they sell in a shop or the stock clears.
-			bag.items().forEach((itemId, count) -> townStock.add(bot.getTown(), bot.getId(), itemId, count));
+			bag.items().forEach((itemId, count) ->
+			{
+				townStock.add(bot.getTown(), bot.getId(), itemId, count);
+				EconomyLedger.get().move(EconomyLedger.Move.HUNTED, bot.getTown(), itemId, count, 0L, now);
+			});
 		}
 		else if (bag.loot() > 0)
 		{

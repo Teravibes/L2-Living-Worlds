@@ -87,6 +87,16 @@ public class FakePlayerStoreItem
 	}
 
 	/**
+	 * Sets a supplied line to what its supply holds now, up or down (FPC-323): the town's stock of an item grows after
+	 * the line was opened, and only this store may sell it, so the line must grow with it.
+	 * @param held how many the supply holds; a negative count is taken as none
+	 */
+	public void restock(int held)
+	{
+		_count = Math.max(0, held);
+	}
+
+	/**
 	 * Reduces the remaining quantity after a (partial) trade, clamped at zero. A trade always removes a
 	 * positive quantity, so a nonpositive amount is ignored rather than allowed to add stock, and the
 	 * subtraction is done in {@code long} so an extreme amount cannot wrap before it is clamped (FPC-007).

@@ -536,6 +536,31 @@ body.lp-active { overflow-x: hidden; }
 #lpRoot .lp-bar-track { height: 10px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
 #lpRoot .lp-bar-fill { display: block; height: 100%; border-radius: 999px; }
 #lpRoot .lp-bar-row b { text-align: right; color: var(--ink); }
+#lpRoot .lp-view { margin-bottom: 0; }
+#lpRoot .lp-market { flex: 1; overflow: auto; padding: 16px 20px 28px; }
+#lpRoot .lp-market[hidden], #lpRoot .lp-main[hidden], #lpRoot .lp-filters[hidden] { display: none; }
+#lpRoot .lp-mk-head { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
+#lpRoot .lp-mk-head .lp-seg { margin-bottom: 0; }
+#lpRoot .lp-mk-towns { display: flex; gap: 6px; flex-wrap: wrap; }
+#lpRoot .lp-mk-towns button { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line-solid); background: var(--panel-2); color: var(--ink-soft);
+  font: 600 12.5px var(--sans); cursor: pointer; }
+#lpRoot .lp-mk-towns button.active { border-color: var(--gold-bright); color: var(--gold-bright); background: var(--panel-3); }
+#lpRoot .lp-mk-tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin-top: 12px; }
+#lpRoot .lp-mk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 8px 28px; }
+#lpRoot .lp-mk-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#lpRoot .lp-mk-table th { text-align: left; font-weight: 600; color: var(--stone); font-size: 11.5px; letter-spacing: .04em; padding: 5px 8px; border-bottom: 1px solid var(--line-solid); }
+#lpRoot .lp-mk-table td { padding: 5px 8px; border-bottom: 1px solid var(--line); color: var(--ink); }
+#lpRoot .lp-mk-table .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#lpRoot .lp-mk-table tfoot td { font-weight: 700; border-bottom: 0; }
+#lpRoot .lp-mk-table tr.lp-mk-click { cursor: pointer; }
+#lpRoot .lp-mk-table tr.lp-mk-click:hover td { background: var(--panel-2); }
+#lpRoot .lp-mk-tag { margin-left: 6px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line-solid); color: var(--stone); font-size: 10.5px; white-space: nowrap; }
+#lpRoot .lp-mk-good { color: var(--good); }
+#lpRoot .lp-mk-bad { color: var(--ember); }
+#lpRoot .lp-tile b span { display: inline; font-size: inherit; letter-spacing: normal; text-transform: none; color: var(--ink); }
+#lpRoot .lp-tile b span.lp-mk-good { color: var(--good); }
+#lpRoot .lp-tile b span.lp-mk-bad { color: var(--ember); }
+#lpRoot .lp-mk-scroll { max-height: 420px; overflow: auto; }
 @media (max-width: 900px) {
   #lpRoot { height: auto !important; }
   #lpRoot .lp-main { flex-direction: column; }
@@ -1355,7 +1380,7 @@ function buildTabs(){
  * written a snapshot yet: it just says so.
  * ============================================================ */
 const lpState = { source: null, timer: null, data: null, selected: null, cluster: null, rank: "level", side: "bot", sort: "level",
-  logDir: null, picked: new Set(), removing: new Set() };
+  logDir: null, picked: new Set(), removing: new Set(), view: "map", market: null, marketNote: "", mTown: "", mSpan: "day" };
 // World coordinates covered by tools/l2admin/world-map.png (the same calibration the Population tab uses).
 const LP_WORLD = { x1: -134971, y1: -256040, x2: 230737, y2: 258432 };
 // Map colours per bot state. "hunt" includes resting in the field; "town" covers bots in town, AFK in town, or on
@@ -1382,6 +1407,13 @@ function lpCat(b){
   return LP_TOWN_ACTIVITIES.indexOf(String(b.activity)) >= 0 ? "town" : "hunt";
 }
 function lpActivity(b){ const a = String(b.activity || "hunting"); return LP_ACTIVITY_WORDS[a] || a.replace(/_/g, " "); }
+// "1060:40,1061:80" as " (Lesser 40, Healing 80)": the potions a bot holds of each kind.
+function lpPotionKinds(text) {
+  if (!text) return "";
+  const names = { "1060": "Lesser", "1061": "Healing", "1539": "Greater" };
+  const parts = String(text).split(",").map(p => p.split(":")).filter(p => p.length === 2).map(p => (names[p[0]] || ("item " + p[0])) + " " + lpNum(p[1]));
+  return parts.length > 1 ? " (" + parts.join(", ") + ")" : (parts.length === 1 ? " " + parts[0].split(" ")[0] : "");
+}
 function lpNum(v){ return (v == null || v === "") ? "-" : (typeof v === "number" ? v.toLocaleString() : String(v)); }
 // The tab is a full-screen observer: a large map with a side panel (bot card, roster, rankings, overview).
 function lpBuildPanel(){
@@ -1394,6 +1426,7 @@ function lpBuildPanel(){
         lpSwitchHtml("__lp") +
         '<div id="lpStats" class="lp-stats"></div>' +
         '<div class="lp-actions">' +
+          '<div id="lpView" class="lp-seg lp-view" role="group" aria-label="Monitor view"><button data-lp-view="map" class="active">Map</button><button data-lp-view="market">Market</button></div>' +
           '<label class="lp-live" title="Reload the snapshot every 5 seconds"><input type="checkbox" id="lpAuto" checked><span>Live</span></label>' +
           '<button id="lpReload" class="btn btn-ghost lp-btn">Reload</button>' +
           '<button id="lpPick" class="btn btn-ghost lp-btn">Load file</button>' +
@@ -1432,6 +1465,7 @@ function lpBuildPanel(){
           '<div id="lpSide" class="lp-side-body"></div>' +
         '</aside>' +
       '</div>' +
+      '<div id="lpMarket" class="lp-market" hidden></div>' +
     '</div>';
   return sec;
 }
@@ -1454,6 +1488,11 @@ function lpRender(){
   if (tabs && !tabs._wired){
     tabs._wired = true;
     tabs.onclick = ev => { const b = ev.target.closest("button[data-lp-side]"); if (b){ lpState.side = b.dataset.lpSide; lpRenderSide(); } };
+  }
+  const view = document.getElementById("lpView");
+  if (view && !view._wired){
+    view._wired = true;
+    view.onclick = ev => { const b = ev.target.closest("button[data-lp-view]"); if (b) lpSetView(b.dataset.lpView); };
   }
   if (!window._lpResizeWired){ window._lpResizeWired = true; window.addEventListener("resize", lpFitHeight); }
   lpWireFilters();
@@ -1510,6 +1549,7 @@ async function lpRenderFromHandle(fh){
   }catch(err){
     lpSetStatus("Snapshot could not be read or parsed.", true);
   }
+  await lpLoadMarket();
 }
 function lpSetStatus(msg, warn){
   const el = document.getElementById("lpStatus");
@@ -1735,6 +1775,147 @@ function lpOverviewHtml(bots){
     bars("Level band", group(band), bandOrder) +
     bars("Doing now", group(lpActivity));
 }
+// ---- market ----
+// The module writes LivingPopulation-market.json next to the snapshot: the bots' money in and out by kind, the
+// town stock on offer and what moved through it, for the whole server and per town, over the last hour and day.
+const LP_MARKET_FILE = "LivingPopulation-market.json";
+async function lpLoadMarket(){
+  const dir = lpState.logDir;
+  if (!dir){
+    lpState.market = null;
+    lpState.marketNote = "The market file sits next to the snapshot. Open your game folder (top of the page) instead of loading a single file.";
+  } else {
+    try{
+      lpState.market = JSON.parse(await (await (await dir.getFileHandle(LP_MARKET_FILE)).getFile()).text());
+      lpState.marketNote = "";
+    }catch(err){
+      lpState.market = null;
+      lpState.marketNote = (err && err.name === "NotFoundError")
+        ? "No market file yet. A server with this version of the module writes it together with the snapshot."
+        : "The market file could not be read or parsed.";
+    }
+  }
+  if (lpState.view === "market") lpRenderMarket();
+}
+function lpSetView(v){
+  lpState.view = v === "market" ? "market" : "map";
+  const market = lpState.view === "market";
+  document.querySelectorAll("#lpView button").forEach(b => b.classList.toggle("active", b.dataset.lpView === lpState.view));
+  const el = id => document.getElementById(id);
+  if (el("lpMarket")) el("lpMarket").hidden = !market;
+  if (el("lpFilters")) el("lpFilters").hidden = market;
+  const main = document.querySelector("#lpRoot .lp-main");
+  if (main) main.hidden = market;
+  if (market) lpRenderMarket(); else lpFitHeight();
+}
+function lpAdena(v){ return lpNum(Math.round(Number(v) || 0)); }
+function lpSigned(v){
+  const n = Math.round(Number(v) || 0);
+  return '<span class="' + (n > 0 ? "lp-mk-good" : n < 0 ? "lp-mk-bad" : "") + '">' + (n > 0 ? "+" : "") + n.toLocaleString() + '</span>';
+}
+function lpAge(ms){
+  const m = Math.max(0, Math.floor(ms / 60000));
+  if (m < 60) return m + " min";
+  const h = Math.floor(m / 60);
+  if (h < 48) return h + " h " + (m % 60) + " min";
+  return Math.floor(h / 24) + " days " + (h % 24) + " h";
+}
+function lpRenderMarket(){
+  const el = document.getElementById("lpMarket");
+  if (!el || el.hidden) return;
+  const keep = el.scrollTop;
+  // The tables scroll on their own too: keep where each one was, unless another town or span is now shown.
+  const scope = lpState.mTown + ":" + lpState.mSpan;
+  const inner = (el.dataset.lpScope === scope) ? Array.from(el.querySelectorAll(".lp-mk-scroll"), box => box.scrollTop) : [];
+  el.innerHTML = lpMarketHtml(lpState.market);
+  el.dataset.lpScope = scope;
+  el.querySelectorAll(".lp-mk-scroll").forEach((box, i) => { if (inner[i]) box.scrollTop = inner[i]; });
+  el.scrollTop = keep;
+  el.onclick = ev => {
+    const town = ev.target.closest("[data-lp-town]");
+    if (town){ lpState.mTown = town.dataset.lpTown; el.scrollTop = 0; lpRenderMarket(); return; }
+    const span = ev.target.closest("button[data-lp-span]");
+    if (span){ lpState.mSpan = span.dataset.lpSpan; lpRenderMarket(); }
+  };
+}
+function lpMarketHtml(m){
+  if (!m || !m.server) return '<div class="lp-empty lp-empty-big"><div class="lp-empty-glyph">&#9878;</div><strong>No market data</strong>' + escapeHtml(lpState.marketNote || "Waiting for the first market file.") + '</div>';
+  const towns = Array.isArray(m.towns) ? m.towns : [];
+  if (lpState.mTown && !towns.some(t => t.name === lpState.mTown)) lpState.mTown = "";
+  const scope = lpState.mTown ? towns.find(t => t.name === lpState.mTown) : m.server;
+  const span = lpState.mSpan === "hour" ? "hour" : "day";
+  const spanWords = span === "hour" ? "last hour" : "last day";
+  const now = Number(m.generatedAt) || Date.now();
+  const since = Number(m.countingSince) || now;
+  const flows = Array.isArray(m.flows) ? m.flows : [];
+  const moves = Array.isArray(m.moves) ? m.moves : [];
+  const money = (scope[span] || {});
+  const moneyFlows = money.flows || {};
+  const head = '<div class="lp-mk-head">' +
+    '<div class="lp-mk-towns"><button data-lp-town="" class="' + (lpState.mTown ? "" : "active") + '">Whole server</button>' +
+      towns.map(t => '<button data-lp-town="' + escapeHtml(t.name) + '" class="' + (lpState.mTown === t.name ? "active" : "") + '">' + escapeHtml(t.name) + '</button>').join('') + '</div>' +
+    '<div class="lp-seg"><button data-lp-span="hour" class="' + (span === "hour" ? "active" : "") + '">Last hour</button><button data-lp-span="day" class="' + (span === "day" ? "active" : "") + '">Last day</button></div>' +
+    '</div>' +
+    '<p class="lp-muted">Written ' + escapeHtml(new Date(now).toLocaleTimeString()) + '. Counting since ' + escapeHtml(new Date(since).toLocaleString()) +
+      (now - since < (span === "hour" ? 3600000 : 86400000) ? ' (' + lpAge(now - since) + ' ago, so the ' + spanWords + ' is not full yet)' : '') +
+      '. The counters start again when the server restarts.' +
+      (lpState.mTown ? ' Money a bot gets or spends outside a town, like adena from monsters, shows only for the whole server.' : '') + '</p>';
+  const stock = scope.stock || {};
+  const tiles = '<div class="lp-tiles lp-mk-tiles">' +
+    '<div class="lp-tile"><span>Money in</span><b>' + lpAdena(money.in) + '</b></div>' +
+    '<div class="lp-tile"><span>Money out</span><b>' + lpAdena(money.out) + '</b></div>' +
+    '<div class="lp-tile"><span>Net</span><b>' + lpSigned((money.in || 0) - (money.out || 0)) + '</b></div>' +
+    '<div class="lp-tile" title="Only money from or to the game itself, leaving out what bots pay each other"><span>Net from outside</span><b>' + lpSigned((money.externalIn || 0) - (money.externalOut || 0)) + '</b></div>' +
+    '<div class="lp-tile"><span>Items in stock</span><b>' + lpNum(stock.count || 0) + '</b></div>' +
+    '<div class="lp-tile" title="What the stock would fetch from an NPC vendor"><span>Stock value</span><b>' + lpAdena(stock.value) + '</b></div>' +
+    '</div>';
+  const flowTable = (income) => {
+    const rows = flows.filter(f => !!f.income === income).map(f => ({ f, v: Number(moneyFlows[f.key]) || 0 })).filter(r => r.v > 0).sort((a, b) => b.v - a.v);
+    const total = rows.reduce((s, r) => s + r.v, 0);
+    return '<div class="lp-section"><h4>' + (income ? "Money in" : "Money out") + ', ' + spanWords + '</h4>' +
+      (rows.length ? '<table class="lp-mk-table"><thead><tr><th>Kind</th><th class="n">Adena</th><th class="n">Share</th></tr></thead><tbody>' +
+        rows.map(r => '<tr><td>' + escapeHtml(r.f.label) + (r.f.external ? '' : '<span class="lp-mk-tag" title="Moves between bots: it adds no new adena to the server">bot to bot</span>') + '</td>' +
+          '<td class="n">' + lpAdena(r.v) + '</td><td class="n">' + Math.round(100 * r.v / Math.max(1, total)) + '%</td></tr>').join('') +
+        '</tbody><tfoot><tr><td>Total</td><td class="n">' + lpAdena(total) + '</td><td></td></tr></tfoot></table>'
+        : '<p class="lp-muted">Nothing in the ' + spanWords + '.</p>') + '</div>';
+  };
+  const market = (scope.market || {})[span] || {};
+  const moveTable = '<div class="lp-section"><h4>Town stock moves, ' + spanWords + '</h4>' +
+    '<table class="lp-mk-table"><thead><tr><th>Move</th><th class="n">Items</th><th class="n">Adena</th></tr></thead><tbody>' +
+    moves.map(mv => { const r = market[mv.key] || {}; return '<tr><td>' + (mv.in ? "&#8595; " : "&#8593; ") + escapeHtml(mv.label) + '</td><td class="n">' + lpNum(r.count || 0) + '</td><td class="n">' + (r.adena ? lpAdena(r.adena) : "-") + '</td></tr>'; }).join('') +
+    '</tbody></table><p class="lp-muted">&#8595; adds to the stock, &#8593; takes from it. Adena is what changed hands, so loot that hunters add shows none.</p></div>';
+  const moveLabel = {}; moves.forEach(mv => moveLabel[mv.key] = mv.label);
+  const countKey = span === "hour" ? "hourCount" : "dayCount", adenaKey = span === "hour" ? "hourAdena" : "dayAdena";
+  const top = (Array.isArray(scope.top) ? scope.top : []).filter(r => Number(r[countKey]) > 0)
+    .sort((a, b) => (Number(b[adenaKey]) - Number(a[adenaKey])) || (Number(b[countKey]) - Number(a[countKey]))).slice(0, 60);
+  const topTable = '<div class="lp-section"><h4>Items that moved most, ' + spanWords + '</h4>' +
+    (top.length ? '<div class="lp-mk-scroll"><table class="lp-mk-table"><thead><tr><th>Item</th><th>Move</th><th class="n">Count</th><th class="n">Adena</th></tr></thead><tbody>' +
+      top.map(r => '<tr><td>' + escapeHtml(String(r.name)) + '</td><td>' + escapeHtml(moveLabel[r.move] || r.move) + '</td><td class="n">' + lpNum(Number(r[countKey])) + '</td><td class="n">' + (Number(r[adenaKey]) ? lpAdena(r[adenaKey]) : "-") + '</td></tr>').join('') +
+      '</tbody></table></div>' : '<p class="lp-muted">Nothing moved in the ' + spanWords + '.</p>') + '</div>';
+  let extra = "";
+  if (!lpState.mTown){
+    const bands = Array.isArray(m.server.bands) ? m.server.bands : [];
+    extra += '<div class="lp-section"><h4>Bots by level band</h4><table class="lp-mk-table"><thead><tr><th>Levels</th><th class="n">Bots</th><th class="n">Adena held</th><th class="n">Per bot</th>' +
+      '<th class="n">In, ' + spanWords + '</th><th class="n">Out, ' + spanWords + '</th></tr></thead><tbody>' +
+      bands.map(b => { const w = b[span] || {}; return '<tr><td>' + escapeHtml(String(b.band)) + '</td><td class="n">' + lpNum(b.bots || 0) + '</td><td class="n">' + lpAdena(b.adena) + '</td>' +
+        '<td class="n">' + (b.bots ? lpAdena((b.adena || 0) / b.bots) : "-") + '</td><td class="n">' + lpAdena(w.in) + '</td><td class="n">' + lpAdena(w.out) + '</td></tr>'; }).join('') +
+      '</tbody></table></div>';
+    extra += '<div class="lp-section"><h4>Towns</h4>' + (towns.length ? '<table class="lp-mk-table"><thead><tr><th>Town</th><th class="n">Items in stock</th><th class="n">Stock value</th>' +
+      '<th class="n">Sold to players</th><th class="n">Money in</th><th class="n">Money out</th></tr></thead><tbody>' +
+      towns.map(t => { const w = t[span] || {}; const sold = ((t.market || {})[span] || {}).SOLD_TO_PLAYER || {}; const st = t.stock || {};
+        return '<tr class="lp-mk-click" data-lp-town="' + escapeHtml(t.name) + '" title="Open this town"><td>' + escapeHtml(t.name) + '</td><td class="n">' + lpNum(st.count || 0) + '</td><td class="n">' + lpAdena(st.value) + '</td>' +
+          '<td class="n">' + lpNum(sold.count || 0) + '</td><td class="n">' + lpAdena(w.in) + '</td><td class="n">' + lpAdena(w.out) + '</td></tr>'; }).join('') +
+      '</tbody></table>' : '<p class="lp-muted">No town has stock or money moves yet.</p>') + '</div>';
+  } else {
+    const offers = (Array.isArray(scope.offers) ? scope.offers : []).slice().sort((a, b) => (Number(a.since) - Number(b.since)) || (Number(b.count) * Number(b.value) - Number(a.count) * Number(a.value)));
+    extra += '<div class="lp-section"><h4>On offer in ' + escapeHtml(scope.name) + ' (' + lpNum(offers.length) + ' items)</h4>' +
+      (offers.length ? '<div class="lp-mk-scroll"><table class="lp-mk-table"><thead><tr><th>Item</th><th class="n">Count</th><th class="n" title="How many the town trader buys before it stops (Giran has its own, higher caps)">Cap</th><th class="n">Vendor price</th><th class="n">Value</th><th class="n" title="Since the stock of this item was last empty, or since the counters started">Waiting</th></tr></thead><tbody>' +
+        offers.map(o => '<tr><td>' + escapeHtml(String(o.name)) + '</td><td class="n">' + lpNum(Number(o.count)) + '</td><td class="n">' + (o.cap === undefined ? "-" : (Number(o.count) >= Number(o.cap) ? '<b>full</b> (' + lpNum(Number(o.cap)) + ')' : lpNum(Number(o.cap)))) + '</td><td class="n">' + lpAdena(o.value) + '</td>' +
+          '<td class="n">' + lpAdena(Number(o.count) * Number(o.value)) + '</td><td class="n">' + lpAge(now - Number(o.since || now)) + '</td></tr>').join('') +
+        '</tbody></table></div><p class="lp-muted">Longest waiting first. Value is what an NPC vendor would pay.</p>' : '<p class="lp-muted">Nothing on offer.</p>') + '</div>';
+  }
+  return head + tiles + '<div class="lp-mk-grid">' + flowTable(true) + flowTable(false) + '</div>' + extra + '<div class="lp-mk-grid">' + moveTable + topTable + '</div>';
+}
 // ---- removing bots ----
 // The monitor cannot reach the server: it writes a request file next to the snapshot, which the module reads on its
 // next tick (or at its next start). Each bot is named by id and name, so a stale request never removes another bot.
@@ -1866,8 +2047,11 @@ function lpDetailHtml(b){
       ["Doing", lpActivity(b)], ["Goal", b.goal], ["Hunting ground", b.zone], ["Town", b.town], ["Class change", quest]
     ]) + '</div>' +
     '<div class="lp-section"><h4>Supplies</h4>' + kv([
-      ["Soulshots", lpNum(b.soulshots)], ["Potions", lpNum(b.potions)], ["Scrolls of Escape", lpNum(b.escapes)], ["Loot to sell", lpNum(b.loot)]
+      ["Soulshots", lpNum(b.soulshots)], ["Potions", lpNum(b.potions) + lpPotionKinds(b.potionKinds)], ["Arrows", Number(b.arrows) > 0 ? lpNum(b.arrows) : null], ["Party", Number(b.party) > 0 ? ("with other bots (#" + b.party + ")") : null], ["Scrolls of Escape", lpNum(b.escapes)], ["Loot to sell", Number(b.loot) > 0 ? lpNum(b.loot) : null]
     ]) + '</div>' +
+    (Array.isArray(b.carried) ? '<div class="lp-section"><h4>Bag</h4>' + lpItemsHtml(b.carried, "Nothing in its bag.") +
+      (Number(b.itemsWorth) > 0 ? '<p class="lp-muted">What it does not keep sells for about ' + lpNum(b.itemsWorth) + ' adena in town.</p>' : '') + '</div>' : '') +
+    (Array.isArray(b.warehouse) ? '<div class="lp-section"><h4>Warehouse</h4>' + lpItemsHtml(b.warehouse, "Its warehouse is empty.") + '</div>' : '') +
     '<div class="lp-section"><h4>Gear</h4><p class="lp-gear-grade">' + escapeHtml(lpGear(b)) + '</p>' + gearItems + '</div>' +
     ((b.sp != null || b.skills != null) ? '<div class="lp-section"><h4>Skills</h4>' + kv([
       ["SP", lpNum(b.sp)], ["Skills known", (b.skills == null || Number(b.skills) < 0) ? null : lpNum(b.skills)]
@@ -1875,6 +2059,12 @@ function lpDetailHtml(b){
     '<div class="lp-section"><h4>Recent decisions</h4>' + log + '</div>' +
     '<p class="lp-muted lp-pos">Position ' + (b.x != null ? lpNum(b.x) + ", " + lpNum(b.y) + ", " + lpNum(b.z) : "-") + ' &#183; id ' + escapeHtml(String(b.id)) + '</p>' +
   '</div>';
+}
+// A bot's items by name and count, largest stacks first.
+function lpItemsHtml(items, empty){
+  if (!items.length) return '<p class="lp-muted">' + empty + '</p>';
+  const sorted = items.slice().sort((a, b) => Number(b.count) - Number(a.count));
+  return '<dl class="lp-kv lp-gear">' + sorted.map(i => '<dt>' + escapeHtml(String(i.item)) + '</dt><dd>' + lpNum(i.count) + '</dd>').join('') + '</dl>';
 }
 // Gear as the grade its owned tier reaches.
 function lpGear(b){

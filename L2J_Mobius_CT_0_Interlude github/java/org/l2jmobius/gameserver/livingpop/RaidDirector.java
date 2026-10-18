@@ -74,8 +74,11 @@ public final class RaidDirector
 		/** @return what an item is worth, for splitting the loot */
 		long value(int itemId);
 
-		/** Puts items into a town's stock under a bot. */
-		void stock(String town, long botId, int itemId, long count);
+		/**
+		 * Hands a raider its share of an item: into the town's stock under the bot, or, while bots keep real items, sold
+		 * to the town trader at the raid loot price (special loot) or into its bag to sell like other loot.
+		 */
+		void stock(ColdBot bot, String town, int itemId, long count, List<DecisionLog.Event> events);
 
 		/** Adds experience (and SP) to a bot, with the level-ups. */
 		void experience(ColdBot bot, long exp, long sp, List<DecisionLog.Event> events);
@@ -371,10 +374,11 @@ public final class RaidDirector
 						if (drop.itemId() == DropYield.ADENA)
 						{
 							bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + drop.count()));
+							EconomyLedger.get().money(EconomyLedger.Flow.RAID_ADENA, bot, null, drop.count());
 						}
 						else if (town != null)
 						{
-							host.stock(town.name(), bot.getId(), drop.itemId(), drop.count());
+							host.stock(bot, town.name(), drop.itemId(), drop.count(), events);
 						}
 					}
 					host.experience(bot, Math.round(expEach), Math.round(spEach), events);

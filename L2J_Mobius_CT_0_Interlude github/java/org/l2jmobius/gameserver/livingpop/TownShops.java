@@ -40,6 +40,7 @@ public final class TownShops implements FakePlayerStoreSupply
 	private final Supplier<List<ZoneCatalog.Town>> _towns;
 	private final PayOwner _pay;
 	private final IntToLongFunction _floor;
+	private final IntToLongFunction _price;
 
 	/** Pays a bot: the owner's id and the adena. */
 	@FunctionalInterface
@@ -66,10 +67,23 @@ public final class TownShops implements FakePlayerStoreSupply
 	 */
 	public TownShops(TownStock stock, Supplier<List<ZoneCatalog.Town>> towns, PayOwner pay, IntToLongFunction floor)
 	{
+		this(stock, towns, pay, floor, itemId -> 0L);
+	}
+
+	/**
+	 * @param stock the town stock
+	 * @param towns the towns, for finding the nearest one to a shop
+	 * @param pay pays an owner
+	 * @param floor the lowest unit price an item sells at (the Merchant's production cost plus 1), or 0 for the store's own pricing
+	 * @param price the unit price a line asks (below the NPC shop's for an item a shop sells), or 0 for the store's own pricing
+	 */
+	public TownShops(TownStock stock, Supplier<List<ZoneCatalog.Town>> towns, PayOwner pay, IntToLongFunction floor, IntToLongFunction price)
+	{
 		_stock = stock;
 		_towns = towns;
 		_pay = pay;
 		_floor = floor;
+		_price = price;
 	}
 
 	@Override
@@ -80,7 +94,7 @@ public final class TownShops implements FakePlayerStoreSupply
 		final List<Offer> offers = new ArrayList<>();
 		if (items != null)
 		{
-			items.forEach((itemId, count) -> offers.add(new Offer(itemId, (int) Math.min(Integer.MAX_VALUE, count), town, _floor.applyAsLong(itemId))));
+			items.forEach((itemId, count) -> offers.add(new Offer(itemId, (int) Math.min(Integer.MAX_VALUE, count), town, _floor.applyAsLong(itemId), _price.applyAsLong(itemId))));
 		}
 		return offers;
 	}
@@ -103,9 +117,15 @@ public final class TownShops implements FakePlayerStoreSupply
 	{
 		final List<TownStock.Listing> taken = (List<TownStock.Listing>) receipt;
 		final List<Long> shares = TownStock.shares(taken, total);
+		long count = 0L;
 		for (int i = 0; i < taken.size(); i++)
 		{
 			_pay.pay(taken.get(i).owner(), shares.get(i));
+			count += taken.get(i).count();
+		}
+		if (!taken.isEmpty())
+		{
+			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_PLAYER, taken.get(0).town(), taken.get(0).itemId(), count, total); // only a player's purchase reaches a store sale
 		}
 	}
 

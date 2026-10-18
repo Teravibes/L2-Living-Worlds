@@ -71,30 +71,45 @@ public class TownStockDao
 		{
 			return;
 		}
-		try (Connection con = DatabaseFactory.getConnection();
-			PreparedStatement replace = con.prepareStatement("REPLACE INTO living_town_listings (town,owner_id,item_id,quantity) VALUES (?,?,?,?)");
-			PreparedStatement delete = con.prepareStatement("DELETE FROM living_town_listings WHERE town=? AND owner_id=? AND item_id=?"))
+		try (Connection con = DatabaseFactory.getConnection())
 		{
-			for (TownStock.Listing listing : changes)
+			// One transaction: a move to Giran changes two rows, and a save that wrote only one of them would lose or double it.
+			final boolean autoCommit = con.getAutoCommit();
+			con.setAutoCommit(false);
+			try (PreparedStatement replace = con.prepareStatement("REPLACE INTO living_town_listings (town,owner_id,item_id,quantity) VALUES (?,?,?,?)");
+				PreparedStatement delete = con.prepareStatement("DELETE FROM living_town_listings WHERE town=? AND owner_id=? AND item_id=?"))
 			{
-				if (listing.count() > 0)
+				for (TownStock.Listing listing : changes)
 				{
-					replace.setString(1, listing.town());
-					replace.setLong(2, listing.owner());
-					replace.setInt(3, listing.itemId());
-					replace.setLong(4, listing.count());
-					replace.addBatch();
+					if (listing.count() > 0)
+					{
+						replace.setString(1, listing.town());
+						replace.setLong(2, listing.owner());
+						replace.setInt(3, listing.itemId());
+						replace.setLong(4, listing.count());
+						replace.addBatch();
+					}
+					else
+					{
+						delete.setString(1, listing.town());
+						delete.setLong(2, listing.owner());
+						delete.setInt(3, listing.itemId());
+						delete.addBatch();
+					}
 				}
-				else
-				{
-					delete.setString(1, listing.town());
-					delete.setLong(2, listing.owner());
-					delete.setInt(3, listing.itemId());
-					delete.addBatch();
-				}
+				replace.executeBatch();
+				delete.executeBatch();
+				con.commit();
 			}
-			replace.executeBatch();
-			delete.executeBatch();
+			catch (Exception e)
+			{
+				con.rollback();
+				throw e;
+			}
+			finally
+			{
+				con.setAutoCommit(autoCommit);
+			}
 		}
 		catch (Exception e)
 		{

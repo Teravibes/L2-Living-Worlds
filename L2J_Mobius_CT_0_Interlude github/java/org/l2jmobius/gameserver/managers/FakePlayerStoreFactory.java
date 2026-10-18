@@ -730,6 +730,12 @@ public class FakePlayerStoreFactory
 		return FakePlayerStorePricing.effectiveReference(referencePrice, RatesConfig.RATE_FAKE_PLAYER_STORE_PRICE);
 	}
 
+	/** @return the unit price a supply offer asks for itself, never below its lowest price, clamped to a valid positive int */
+	private static int supplyPrice(FakePlayerStoreSupply.Offer offer)
+	{
+		return (int) Math.max(1L, Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), offer.price())));
+	}
+
 	/** referencePrice * random factor in [lo, hi], clamped to a valid positive int. */
 	private static int priced(int referencePrice, double lo, double hi)
 	{
@@ -804,7 +810,7 @@ public class FakePlayerStoreFactory
 			final ItemTemplate item = items.contains(offer.itemId()) ? ItemData.getInstance().getTemplate(offer.itemId()) : null;
 			if ((item != null) && (offer.count() > 0))
 			{
-				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (int) Math.min(Integer.MAX_VALUE, (offer.minPrice() > 0) ? offer.minPrice() : priced(effRef(item.getReferencePrice()), 1.0, 1.4)), offer.source()));
+				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (offer.price() > 0) ? supplyPrice(offer) : (int) Math.min(Integer.MAX_VALUE, (offer.minPrice() > 0) ? offer.minPrice() : priced(effRef(item.getReferencePrice()), 1.0, 1.4)), offer.source()));
 			}
 		}
 		return stock;
@@ -841,7 +847,7 @@ public class FakePlayerStoreFactory
 			final ItemTemplate item = ItemData.getInstance().getTemplate(offer.itemId());
 			if (item != null)
 			{
-				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (int) Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), priced(effRef(item.getReferencePrice()), 1.0, 1.4))), offer.source()));
+				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (offer.price() > 0) ? supplyPrice(offer) : (int) Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), priced(effRef(item.getReferencePrice()), 1.0, 1.4))), offer.source()));
 				return true;
 			}
 		}
@@ -894,7 +900,7 @@ public class FakePlayerStoreFactory
 			final ItemTemplate item = ItemData.getInstance().getTemplate(offer.itemId());
 			if ((item != null) && (offer.count() > 0))
 			{
-				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (int) Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), priced(effRef(item.getReferencePrice()), 1.0, 1.4))), offer.source()));
+				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (offer.price() > 0) ? supplyPrice(offer) : (int) Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), priced(effRef(item.getReferencePrice()), 1.0, 1.4))), offer.source()));
 			}
 		}
 		if (stock.size() < MIN_SUPPLY_LINES)

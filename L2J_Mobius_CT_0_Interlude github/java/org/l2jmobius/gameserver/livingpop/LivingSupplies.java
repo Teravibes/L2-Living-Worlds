@@ -207,6 +207,30 @@ public final class LivingSupplies
 		new PotionKind(GREATER_HEALING_POTION, 750.0)
 	};
 
+	/** The healing potions a bot holds, smallest first: Lesser, Healing and Greater Healing Potion. */
+	public static final int[] POTION_IDS =
+	{
+		LESSER_HEALING_POTION,
+		HEALING_POTION,
+		GREATER_HEALING_POTION
+	};
+
+	/**
+	 * @param itemId a healing potion
+	 * @return the HP it heals, or 0 when it is none of {@link #POTION_IDS}
+	 */
+	public static double healOf(int itemId)
+	{
+		for (PotionKind kind : POTION_KINDS)
+		{
+			if (kind.itemId() == itemId)
+			{
+				return kind.heal();
+			}
+		}
+		return 0.0;
+	}
+
 	/** Seconds between two potions of the same kind (their reuse delay). */
 	private static final double POTION_REUSE_SECONDS = 10.0;
 
@@ -326,5 +350,64 @@ public final class LivingSupplies
 			return SOULSHOT_BY_GRADE[grade];
 		}
 		return blessed ? BLESSED_SPIRITSHOT_BY_GRADE[grade] : SPIRITSHOT_BY_GRADE[grade];
+	}
+
+	/**
+	 * @param itemId an item
+	 * @return whether it is a no grade soulshot, spiritshot or blessed spiritshot (only the NPC vendor buys those back)
+	 */
+	public static boolean noGradeShot(int itemId)
+	{
+		return (itemId == SOULSHOT_BY_GRADE[0]) || (itemId == SPIRITSHOT_BY_GRADE[0]) || (itemId == BLESSED_SPIRITSHOT_BY_GRADE[0]);
+	}
+
+	/** Arrows by bow grade (no grade, D, C, B, A, S): Wooden, Bone, Fine Steel, Silver, Mithril and Shining Arrow. */
+	private static final int[] ARROW_BY_GRADE =
+	{
+		17,
+		1341,
+		1342,
+		1343,
+		1344,
+		1345
+	};
+
+	private static volatile long _arrowBatch = 2000L;
+
+	/**
+	 * @param grade a bow's grade (0 no grade to 5 S)
+	 * @return the arrows it fires
+	 */
+	public static int arrowIdForGrade(int grade)
+	{
+		return ARROW_BY_GRADE[Math.max(0, Math.min(ARROW_BY_GRADE.length - 1, grade))];
+	}
+
+	/**
+	 * @param itemId an item
+	 * @return the grade of the arrows it is (0 no grade to 5 S), or -1 when it is not arrows
+	 */
+	public static int arrowGrade(int itemId)
+	{
+		for (int grade = 0; grade < ARROW_BY_GRADE.length; grade++)
+		{
+			if (ARROW_BY_GRADE[grade] == itemId)
+			{
+				return grade;
+			}
+		}
+		return -1;
+	}
+
+	/** @return how many arrows an archer buys at once (module.ini ArrowBatch) */
+	public static long arrowBatch()
+	{
+		return _arrowBatch;
+	}
+
+	/** @param batch how many arrows an archer buys at once, 100 at least */
+	public static void setArrowBatch(long batch)
+	{
+		_arrowBatch = Math.max(100L, batch);
 	}
 }

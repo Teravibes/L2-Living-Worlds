@@ -206,6 +206,7 @@
 		<gatekeeper npcId="31320" x="43824" y="-47664" z="-800" />
 		<gatekeeper npcId="31698" x="38208" y="-48048" z="899" />
 		<gatekeeper npcId="31699" x="38384" y="-48064" z="-1151" />
+		<grocer npcId="31307" x="45120" y="-47452" z="-796" />
 		<master script="DarkElfChange2" npcId="31324" x="38368" y="-47096" z="-1143" />
 		<master script="DwarfWarehouseChange2" npcId="31314" x="43560" y="-48912" z="-800" />
 		<master script="ElfHumanClericChange2" npcId="31328" x="36476" y="-49032" z="-1104" />
@@ -362,7 +363,7 @@
 		<monster npcId="20533" count="6" />
 		<monster npcId="20539" count="7" />
 	</zone>
-	<zone name="Obelisk of Victory" minLevel="6" maxLevel="12">
+	<zone name="Obelisk of Victory" minLevel="6" maxLevel="12" mobLevel="8.1">
 		<teleport town="Talking Island Village" x="-99586" y="237637" z="-3568" fee="470" />
 		<spot x="-99679" y="235855" z="-3384" />
 		<spot x="-96861" y="242819" z="-3455" />
@@ -383,7 +384,7 @@
 		<monster npcId="20442" count="6" />
 		<monster npcId="27004" count="1" />
 	</zone>
-	<zone name="Talking Island, Western Territory (Northern Area)" minLevel="11" maxLevel="15">
+	<zone name="Talking Island, Western Territory (Northern Area)" minLevel="11" maxLevel="15" mobLevel="13.7">
 		<teleport town="Talking Island Village" x="-106696" y="214691" z="-3424" fee="1000" />
 		<spot x="-108290" y="216342" z="-3092" />
 		<spot x="-101295" y="214147" z="-3135" />
@@ -392,7 +393,7 @@
 		<monster npcId="20101" count="12" />
 		<monster npcId="20103" count="3" />
 	</zone>
-	<zone name="Singing Waterfall" minLevel="11" maxLevel="16">
+	<zone name="Singing Waterfall" minLevel="11" maxLevel="16" mobLevel="13.7">
 		<teleport town="Talking Island Village" x="-111728" y="244330" z="-3448" fee="770" />
 		<spot x="-115895" y="244947" z="-3231" />
 		<spot x="-106707" y="246903" z="-3328" />
@@ -402,7 +403,7 @@
 		<monster npcId="20106" count="3" />
 		<monster npcId="20108" count="3" />
 	</zone>
-	<zone name="Elven Forest" minLevel="10" maxLevel="15">
+	<zone name="Elven Forest" minLevel="10" maxLevel="15" mobLevel="12.4">
 		<teleport town="Elven Village" x="21362" y="51122" z="-3688" fee="710" />
 		<spot x="24917" y="50931" z="-3471" />
 		<spot x="16090" y="52230" z="-3578" />
@@ -419,7 +420,7 @@
 		<monster npcId="20473" count="11" />
 		<monster npcId="27062" count="1" />
 	</zone>
-	<zone name="Elven Fortress" minLevel="10" maxLevel="14">
+	<zone name="Elven Fortress" minLevel="10" maxLevel="14" mobLevel="10.8">
 		<teleport town="Elven Village" x="29294" y="74968" z="-3776" fee="820" />
 		<spot x="25469" y="75045" z="-4096" />
 		<spot x="25435" y="78328" z="-4096" />
@@ -434,7 +435,7 @@
 		<monster npcId="20463" count="2" />
 		<monster npcId="20464" count="2" />
 	</zone>
-	<zone name="Swampland" minLevel="12" maxLevel="16">
+	<zone name="Swampland" minLevel="12" maxLevel="16" mobLevel="13.5">
 		<teleport town="Dark Elf Village" x="-21966" y="40544" z="-3192" fee="1100" />
 		<spot x="-21658" y="41814" z="-3480" />
 		<spot x="-19561" y="35302" z="-3056" />
@@ -451,14 +452,14 @@
 		<monster npcId="20379" count="4" />
 		<monster npcId="20433" count="18" />
 	</zone>
-	<zone name="The Immortal Plateau" minLevel="11" maxLevel="15">
+	<zone name="The Immortal Plateau" minLevel="11" maxLevel="15" mobLevel="13.1">
 		<teleport town="Orc Village" x="-10983" y="-117484" z="-2464" fee="960" />
 		<spot x="-12906" y="-116108" z="-2202" />
 		<monster npcId="20320" count="3" />
 		<monster npcId="20333" count="4" />
 		<monster npcId="20428" count="4" />
 	</zone>
-	<zone name="Frozen Waterfall" minLevel="13" maxLevel="17">
+	<zone name="Frozen Waterfall" minLevel="13" maxLevel="17" mobLevel="15.0">
 		<teleport town="Orc Village" x="8652" y="-139941" z="-1144" fee="1600" />
 		<spot x="11962" y="-140697" z="-1708" />
 		<spot x="7705" y="-136421" z="-822" />
@@ -470,7 +471,7 @@
 		<monster npcId="20478" count="4" />
 		<monster npcId="20479" count="4" />
 	</zone>
-	<zone name="Abandoned Coal Mines" minLevel="12" maxLevel="17">
+	<zone name="Abandoned Coal Mines" minLevel="12" maxLevel="17" mobLevel="14.4">
 		<teleport town="Dwarven Village" x="139714" y="-177456" z="-1536" fee="690" />
 		<spot x="141981" y="-177668" z="366" />
 		<spot x="136230" y="-172676" z="-1777" />
@@ -495,7 +496,7 @@
 		<monster npcId="20540" count="4" />
 		<monster npcId="20541" count="4" />
 	</zone>
-	<zone name="Western Mining Zone (Central Shore)" minLevel="12" maxLevel="16">
+	<zone name="Western Mining Zone (Central Shore)" minLevel="12" maxLevel="16" mobLevel="14.5">
 		<teleport town="Dwarven Village" x="136910" y="-205082" z="-3664" fee="970" />
 		<spot x="136935" y="-202962" z="-3596" />
 		<spot x="136609" y="-209980" z="-3588" />
@@ -511,7 +512,7 @@
 		<monster npcId="20528" count="3" />
 		<monster npcId="20777" count="6" />
 	</zone>
-	<zone name="Fellmere Harvesting Grounds" minLevel="14" maxLevel="18">
+	<zone name="Fellmere Harvesting Grounds" minLevel="14" maxLevel="18" mobLevel="15.7">
 		<teleport town="Gludin Village" x="-63736" y="101522" z="-3552" fee="1400" />
 		<spot x="-64886" y="102715" z="-3563" />
 		<spot x="-65624" y="96522" z="-3633" />
@@ -531,7 +532,7 @@
 		<monster npcId="20335" count="1" />
 		<monster npcId="20358" count="4" />
 	</zone>
-	<zone name="Elven Ruins" minLevel="15" maxLevel="20">
+	<zone name="Elven Ruins" minLevel="15" maxLevel="20" mobLevel="18.4">
 		<teleport town="Talking Island Village" x="48586" y="248459" z="-6160" fee="830" />
 		<spot x="47033" y="247461" z="-6658" />
 		<spot x="46801" y="242775" z="-6604" />
@@ -556,7 +557,7 @@
 		<monster npcId="20462" count="3" />
 		<monster npcId="27016" count="1" />
 	</zone>
-	<zone name="Eastern Mining Zone (Northeastern Shore)" minLevel="17" maxLevel="21">
+	<zone name="Eastern Mining Zone (Northeastern Shore)" minLevel="17" maxLevel="21" mobLevel="19.6">
 		<teleport town="Dwarven Village" x="169008" y="-208272" z="-3496" fee="2400" />
 		<spot x="170849" y="-210394" z="-3540" />
 		<spot x="165632" y="-203549" z="-3592" />
@@ -570,7 +571,7 @@
 		<monster npcId="21128" count="2" />
 		<monster npcId="21129" count="3" />
 	</zone>
-	<zone name="Windmill Hill" minLevel="17" maxLevel="21">
+	<zone name="Windmill Hill" minLevel="17" maxLevel="21" mobLevel="17.3">
 		<teleport town="Gludin Village" x="-75437" y="168800" z="-3632" fee="550" />
 		<spot x="-76234" y="168135" z="-3692" />
 		<spot x="-69660" y="169646" z="-3600" />
@@ -586,7 +587,7 @@
 		<monster npcId="20043" count="11" />
 		<monster npcId="20310" count="3" />
 	</zone>
-	<zone name="Abandoned Camp" minLevel="17" maxLevel="23">
+	<zone name="Abandoned Camp" minLevel="17" maxLevel="23" mobLevel="20.1">
 		<teleport town="Gludin Village" x="-49853" y="147089" z="-2784" fee="1200" />
 		<spot x="-49563" y="146998" z="-2791" />
 		<spot x="-53892" y="143078" z="-3004" />
@@ -606,7 +607,7 @@
 		<monster npcId="20782" count="8" />
 		<monster npcId="27038" count="9" />
 	</zone>
-	<zone name="Ruins of Agony" minLevel="17" maxLevel="22">
+	<zone name="Ruins of Agony" minLevel="17" maxLevel="22" mobLevel="19.5">
 		<teleport town="Gludio" x="-41248" y="122848" z="-2904" fee="790" />
 		<spot x="-42938" y="118889" z="-3559" />
 		<spot x="-41229" y="128177" z="-2882" />
@@ -624,7 +625,7 @@
 		<monster npcId="20060" count="2" />
 		<monster npcId="20359" count="2" />
 	</zone>
-	<zone name="Ruins of Despair" minLevel="18" maxLevel="23">
+	<zone name="Ruins of Despair" minLevel="18" maxLevel="23" mobLevel="20.2">
 		<teleport town="Gludio" x="-19120" y="136816" z="-3752" fee="610" />
 		<spot x="-19449" y="139132" z="-3897" />
 		<spot x="-21040" y="131406" z="-3709" />
@@ -644,7 +645,7 @@
 		<monster npcId="20507" count="7" />
 		<monster npcId="20515" count="1" />
 	</zone>
-	<zone name="Spider Nest" minLevel="17" maxLevel="20">
+	<zone name="Spider Nest" minLevel="17" maxLevel="20" mobLevel="17.5">
 		<teleport town="Dark Elf Village" x="-61095" y="75104" z="-3352" fee="3600" />
 		<spot x="-62282" y="75248" z="-3352" />
 		<spot x="-55294" y="73695" z="-2896" />
@@ -659,7 +660,7 @@
 		<monster npcId="20380" count="7" />
 		<monster npcId="20418" count="11" />
 	</zone>
-	<zone name="Langk Lizardman Dwellings" minLevel="19" maxLevel="24">
+	<zone name="Langk Lizardman Dwellings" minLevel="19" maxLevel="24" mobLevel="20.9">
 		<teleport town="Gludin Village" x="-44763" y="203497" z="-3592" fee="1800" />
 		<spot x="-45364" y="203231" z="-3590" />
 		<spot x="-43758" y="209312" z="-3355" />
@@ -677,7 +678,7 @@
 		<monster npcId="21100" count="12" />
 		<monster npcId="21101" count="3" />
 	</zone>
-	<zone name="The Immortal Plateau, Southern Region" minLevel="19" maxLevel="24">
+	<zone name="The Immortal Plateau, Southern Region" minLevel="19" maxLevel="24" mobLevel="21.7">
 		<teleport town="Orc Village" x="-4190" y="-80040" z="-2696" fee="2000" />
 		<spot x="-2553" y="-77625" z="-2554" />
 		<spot x="896" y="-82915" z="-2608" />
@@ -691,7 +692,7 @@
 		<monster npcId="21123" count="4" />
 		<monster npcId="21257" count="4" />
 	</zone>
-	<zone name="Mithril Mines" minLevel="20" maxLevel="25">
+	<zone name="Mithril Mines" minLevel="20" maxLevel="25" mobLevel="21.8">
 		<teleport town="Dwarven Village" x="171946" y="-173352" z="3440" fee="2200" />
 		<spot x="172618" y="-173812" z="3489" />
 		<spot x="174204" y="-178841" z="1995" />
@@ -711,7 +712,7 @@
 		<monster npcId="21135" count="2" />
 		<monster npcId="21256" count="18" />
 	</zone>
-	<zone name="Windawood Manor" minLevel="21" maxLevel="25">
+	<zone name="Windawood Manor" minLevel="21" maxLevel="25" mobLevel="22.7">
 		<teleport town="Gludio" x="-28327" y="155125" z="-3496" fee="1400" />
 		<spot x="-28210" y="155236" z="-3538" />
 		<spot x="-31370" y="159968" z="-3327" />
@@ -727,7 +728,7 @@
 		<monster npcId="20066" count="1" />
 		<monster npcId="20547" count="12" />
 	</zone>
-	<zone name="Plains of Dion" minLevel="23" maxLevel="27">
+	<zone name="Plains of Dion" minLevel="23" maxLevel="27" mobLevel="25.1">
 		<teleport town="Dion" x="630" y="179184" z="-3720" fee="1500" />
 		<spot x="3204" y="180406" z="-3471" />
 		<spot x="4044" y="174935" z="-3283" />
@@ -736,7 +737,7 @@
 		<monster npcId="20206" count="17" />
 		<monster npcId="20250" count="2" />
 	</zone>
-	<zone name="Orc Barracks" minLevel="24" maxLevel="30">
+	<zone name="Orc Barracks" minLevel="24" maxLevel="30" mobLevel="27.0">
 		<teleport town="Gludin Village" x="-89763" y="105359" z="-3576" fee="1800" />
 		<spot x="-87843" y="104019" z="-3272" />
 		<spot x="-93482" y="108362" z="-3512" />
@@ -755,7 +756,7 @@
 		<monster npcId="20500" count="10" />
 		<monster npcId="20501" count="10" />
 	</zone>
-	<zone name="Forgotten Temple" minLevel="26" maxLevel="30">
+	<zone name="Forgotten Temple" minLevel="26" maxLevel="30" mobLevel="27.7">
 		<teleport town="Gludin Village" x="-53001" y="191425" z="-3568" fee="2000" />
 		<spot x="-55025" y="190369" z="-4473" />
 		<spot x="-55560" y="186347" z="-4811" />
@@ -772,7 +773,7 @@
 		<monster npcId="20615" count="2" />
 		<monster npcId="20616" count="1" />
 	</zone>
-	<zone name="Fortress of Resistance" minLevel="26" maxLevel="31">
+	<zone name="Fortress of Resistance" minLevel="26" maxLevel="31" mobLevel="28.4">
 		<teleport town="Dion" x="47382" y="111278" z="-2104" fee="1700" />
 		<spot x="49114" y="111901" z="-2032" />
 		<spot x="42054" y="108598" z="-520" />
@@ -791,7 +792,7 @@
 		<monster npcId="20756" count="13" />
 		<monster npcId="20757" count="13" />
 	</zone>
-	<zone name="Windy Hill" minLevel="27" maxLevel="31">
+	<zone name="Windy Hill" minLevel="27" maxLevel="31" mobLevel="28.5">
 		<teleport town="Gludin Village" x="-88539" y="83389" z="-2864" fee="2600" />
 		<spot x="-88319" y="83720" z="-3189" />
 		<spot x="-84424" y="79288" z="-3165" />
@@ -806,7 +807,7 @@
 		<monster npcId="21025" count="20" />
 		<monster npcId="21026" count="25" />
 	</zone>
-	<zone name="Crypts of Disgrace" minLevel="28" maxLevel="33">
+	<zone name="Crypts of Disgrace" minLevel="28" maxLevel="33" mobLevel="30.1">
 		<teleport town="Schuttgart" x="47692" y="-115745" z="-3744" fee="1900" />
 		<spot x="49377" y="-118505" z="-4139" />
 		<spot x="48458" y="-110068" z="-2082" />
@@ -823,7 +824,7 @@
 		<monster npcId="22010" count="7" />
 		<monster npcId="22011" count="1" />
 	</zone>
-	<zone name="The Ant Nest" minLevel="28" maxLevel="35">
+	<zone name="The Ant Nest" minLevel="28" maxLevel="35" mobLevel="31.7">
 		<teleport town="Gludio" x="-9959" y="176184" z="-4160" fee="2100" />
 		<spot x="-11102" y="178199" z="-4035" />
 		<spot x="-15169" y="178488" z="-5268" />
@@ -846,7 +847,7 @@
 		<monster npcId="20190" count="1" />
 		<monster npcId="20191" count="3" />
 	</zone>
-	<zone name="Breka&apos;s Stronghold" minLevel="29" maxLevel="35">
+	<zone name="Breka&apos;s Stronghold" minLevel="29" maxLevel="35" mobLevel="31.8">
 		<teleport town="Giran" x="85546" y="131328" z="-3672" fee="1000" />
 		<spot x="82952" y="129589" z="-3452" />
 		<spot x="89649" y="132389" z="-3368" />
@@ -859,7 +860,7 @@
 		<monster npcId="20270" count="3" />
 		<monster npcId="20271" count="2" />
 	</zone>
-	<zone name="Plunderous Plains" minLevel="30" maxLevel="36">
+	<zone name="Plunderous Plains" minLevel="30" maxLevel="36" mobLevel="33.1">
 		<teleport town="Schuttgart" x="111965" y="-154172" z="-1528" fee="1600" />
 		<spot x="109258" y="-154754" z="-2047" />
 		<spot x="117137" y="-156339" z="-1956" />
@@ -877,7 +878,7 @@
 		<monster npcId="22022" count="4" />
 		<monster npcId="22024" count="4" />
 	</zone>
-	<zone name="Cruma Tower" minLevel="35" maxLevel="45">
+	<zone name="Cruma Tower" minLevel="35" maxLevel="45" mobLevel="42.0">
 		<teleport town="Dion" x="17225" y="114173" z="-3440" fee="2300" />
 		<spot x="17606" y="113113" z="-6580" />
 		<spot x="12006" y="116967" z="-12085" />
@@ -903,7 +904,7 @@
 		<monster npcId="29010" count="1" />
 		<monster npcId="29013" count="2" />
 	</zone>
-	<zone name="Bee Hive" minLevel="35" maxLevel="39">
+	<zone name="Bee Hive" minLevel="35" maxLevel="39" mobLevel="36.9">
 		<teleport town="Dion" x="34475" y="188095" z="-2976" fee="2900" />
 		<spot x="33666" y="185926" z="-3069" />
 		<spot x="30854" y="191240" z="-3443" />
@@ -915,7 +916,7 @@
 		<monster npcId="20934" count="10" />
 		<monster npcId="20935" count="14" />
 	</zone>
-	<zone name="Plains of the Lizardmen" minLevel="35" maxLevel="40">
+	<zone name="Plains of the Lizardmen" minLevel="35" maxLevel="40" mobLevel="37.1">
 		<teleport town="Oren" x="87252" y="85514" z="-3056" fee="1900" />
 		<spot x="88256" y="81820" z="-3448" />
 		<spot x="92532" y="88177" z="-3478" />
@@ -931,7 +932,7 @@
 		<monster npcId="20763" count="3" />
 		<monster npcId="20780" count="6" />
 	</zone>
-	<zone name="Field of Whispers" minLevel="35" maxLevel="39">
+	<zone name="Field of Whispers" minLevel="35" maxLevel="39" mobLevel="36.4">
 		<teleport town="Heine" x="74592" y="207656" z="-3032" fee="2300" />
 		<spot x="78453" y="205069" z="-3371" />
 		<spot x="77141" y="212590" z="-3421" />
@@ -941,7 +942,7 @@
 		<monster npcId="20791" count="3" />
 		<monster npcId="20792" count="1" />
 	</zone>
-	<zone name="Field of Silence" minLevel="36" maxLevel="40">
+	<zone name="Field of Silence" minLevel="36" maxLevel="40" mobLevel="37.1">
 		<teleport town="Heine" x="91088" y="182384" z="-3192" fee="2500" />
 		<spot x="88622" y="182815" z="-3558" />
 		<spot x="89877" y="176519" z="-3458" />
@@ -964,7 +965,7 @@
 		<monster npcId="21644" count="8" />
 		<monster npcId="21645" count="2" />
 	</zone>
-	<zone name="Alligator Island" minLevel="39" maxLevel="43">
+	<zone name="Alligator Island" minLevel="39" maxLevel="43" mobLevel="40.5">
 		<teleport town="Heine" x="115583" y="192261" z="-3488" fee="2100" />
 		<spot x="115693" y="188524" z="-3498" />
 		<spot x="111569" y="188613" z="-3510" />
@@ -972,7 +973,7 @@
 		<monster npcId="20135" count="24" />
 		<monster npcId="20804" count="25" />
 	</zone>
-	<zone name="Sea of Spores" minLevel="40" maxLevel="44">
+	<zone name="Sea of Spores" minLevel="40" maxLevel="44" mobLevel="41.2">
 		<teleport town="Oren" x="64328" y="26803" z="-3768" fee="2500" />
 		<spot x="61716" y="27371" z="-3808" />
 		<spot x="62676" y="21142" z="-3908" />
@@ -984,7 +985,7 @@
 		<monster npcId="20557" count="9" />
 		<monster npcId="20558" count="3" />
 	</zone>
-	<zone name="Ivory Tower" minLevel="41" maxLevel="46">
+	<zone name="Ivory Tower" minLevel="41" maxLevel="46" mobLevel="42.3">
 		<teleport town="Oren" x="85391" y="16228" z="-3640" fee="3700" />
 		<spot x="88434" y="18691" z="-5246" />
 		<spot x="83539" y="12457" z="-5284" />
@@ -1002,7 +1003,7 @@
 		<monster npcId="20567" count="10" />
 		<monster npcId="27098" count="8" />
 	</zone>
-	<zone name="Devil&apos;s Isle" minLevel="43" maxLevel="48">
+	<zone name="Devil&apos;s Isle" minLevel="43" maxLevel="48" mobLevel="44.7">
 		<teleport town="Giran" x="43408" y="206881" z="-3752" fee="5700" />
 		<spot x="44926" y="206189" z="-3711" />
 		<spot x="42151" y="212507" z="-3652" />
@@ -1026,7 +1027,7 @@
 		<monster npcId="21616" count="9" />
 		<monster npcId="21619" count="2" />
 	</zone>
-	<zone name="Den of Evil" minLevel="44" maxLevel="50">
+	<zone name="Den of Evil" minLevel="44" maxLevel="50" mobLevel="46.3">
 		<teleport town="Schuttgart" x="68693" y="-110438" z="-1904" fee="3000" />
 		<spot x="69059" y="-112078" z="-1843" />
 		<spot x="63695" y="-107252" z="-2385" />
@@ -1044,7 +1045,7 @@
 		<monster npcId="22048" count="1" />
 		<monster npcId="22049" count="12" />
 	</zone>
-	<zone name="Tanor Canyon" minLevel="46" maxLevel="51">
+	<zone name="Tanor Canyon" minLevel="46" maxLevel="51" mobLevel="48.0">
 		<teleport town="Dion" x="60374" y="164301" z="-2856" fee="3900" />
 		<spot x="61390" y="161619" z="-3079" />
 		<spot x="63371" y="160910" z="-3252" />
@@ -1052,7 +1053,7 @@
 		<monster npcId="20941" count="9" />
 		<monster npcId="20944" count="10" />
 	</zone>
-	<zone name="Enchanted Valley, Southern Region" minLevel="47" maxLevel="52">
+	<zone name="Enchanted Valley, Southern Region" minLevel="47" maxLevel="52" mobLevel="48.3">
 		<teleport town="Hunters Village" x="124904" y="61992" z="-3973" fee="1300" />
 		<spot x="123686" y="59051" z="-4449" />
 		<spot x="124844" y="56045" z="-3412" />
@@ -1062,7 +1063,7 @@
 		<monster npcId="20593" count="3" />
 		<monster npcId="20594" count="3" />
 	</zone>
-	<zone name="Pavel Ruins" minLevel="48" maxLevel="52">
+	<zone name="Pavel Ruins" minLevel="48" maxLevel="52" mobLevel="49.4">
 		<teleport town="Schuttgart" x="91280" y="-117152" z="-3928" fee="2100" />
 		<spot x="89525" y="-118184" z="-3811" />
 		<spot x="95100" y="-121560" z="-4552" />
@@ -1080,7 +1081,7 @@
 		<monster npcId="22057" count="18" />
 		<monster npcId="22060" count="3" />
 	</zone>
-	<zone name="Forest of Mirrors" minLevel="50" maxLevel="60">
+	<zone name="Forest of Mirrors" minLevel="50" maxLevel="60" mobLevel="58.6">
 		<teleport town="Hunters Village" x="142065" y="81300" z="-3000" fee="2000" />
 		<teleport town="Aden" x="142065" y="81300" z="-3000" fee="4400" />
 		<spot x="140783" y="81693" z="-5376" />
@@ -1101,7 +1102,7 @@
 		<monster npcId="21248" count="10" />
 		<monster npcId="21249" count="10" />
 	</zone>
-	<zone name="Outlaw Forest" minLevel="50" maxLevel="56">
+	<zone name="Outlaw Forest" minLevel="50" maxLevel="56" mobLevel="52.9">
 		<teleport town="Oren" x="91539" y="-12204" z="-2440" fee="5200" />
 		<spot x="92657" y="-11703" z="-2538" />
 		<spot x="91755" y="-17769" z="-1978" />
@@ -1118,7 +1119,7 @@
 		<monster npcId="20576" count="15" />
 		<monster npcId="21261" count="7" />
 	</zone>
-	<zone name="Hardin&apos;s Private Academy" minLevel="52" maxLevel="56">
+	<zone name="Hardin&apos;s Private Academy" minLevel="52" maxLevel="56" mobLevel="54.1">
 		<teleport town="Hunters Village" x="105846" y="109762" z="-3170" fee="3400" />
 		<teleport town="Giran" x="105918" y="109759" z="-3170" fee="4400" />
 		<teleport town="Oren" x="105884" y="109744" z="-3170" fee="6100" />
@@ -1134,7 +1135,7 @@
 		<monster npcId="20244" count="6" />
 		<monster npcId="20245" count="3" />
 	</zone>
-	<zone name="Forsaken Plains" minLevel="54" maxLevel="59">
+	<zone name="Forsaken Plains" minLevel="54" maxLevel="59" mobLevel="55.9">
 		<teleport town="Aden" x="168217" y="37990" z="-4072" fee="1900" />
 		<spot x="169043" y="37026" z="-4078" />
 		<spot x="168926" y="43655" z="-4815" />
@@ -1153,7 +1154,7 @@
 		<monster npcId="21021" count="3" />
 		<monster npcId="21022" count="1" />
 	</zone>
-	<zone name="Silent Valley" minLevel="55" maxLevel="61">
+	<zone name="Silent Valley" minLevel="55" maxLevel="61" mobLevel="57.1">
 		<teleport town="Aden" x="170838" y="55776" z="-5280" fee="6100" />
 		<spot x="168436" y="55552" z="-4161" />
 		<spot x="174449" y="55384" z="-4259" />
@@ -1175,7 +1176,7 @@
 		<monster npcId="21022" count="6" />
 		<monster npcId="21058" count="1" />
 	</zone>
-	<zone name="Skyshadow Meadow" minLevel="56" maxLevel="61">
+	<zone name="Skyshadow Meadow" minLevel="56" maxLevel="61" mobLevel="58.4">
 		<teleport town="Oren" x="89914" y="46276" z="-3616" fee="780" />
 		<spot x="91796" y="45515" z="-3568" />
 		<spot x="92804" y="49294" z="-3720" />
@@ -1184,7 +1185,7 @@
 		<monster npcId="20950" count="12" />
 		<monster npcId="20953" count="14" />
 	</zone>
-	<zone name="Seal of Shilen" minLevel="55" maxLevel="63">
+	<zone name="Seal of Shilen" minLevel="55" maxLevel="63" mobLevel="58.1">
 		<teleport town="Aden" x="184742" y="19745" z="-3168" fee="3000" />
 		<spot x="182254" y="18300" z="-3054" />
 		<spot x="188509" y="22646" z="-3618" />
@@ -1204,7 +1205,7 @@
 		<monster npcId="20674" count="9" />
 		<monster npcId="21000" count="14" />
 	</zone>
-	<zone name="Fields of Massacre" minLevel="58" maxLevel="70">
+	<zone name="Fields of Massacre" minLevel="58" maxLevel="70" mobLevel="62.0">
 		<teleport town="Aden" x="183543" y="-14974" z="-2776" fee="6500" />
 		<spot x="182570" y="-14392" z="-4836" />
 		<spot x="188271" y="-18211" z="-1284" />
@@ -1227,7 +1228,7 @@
 		<monster npcId="21010" count="5" />
 		<monster npcId="21229" count="14" />
 	</zone>
-	<zone name="Valley of Saints" minLevel="60" maxLevel="64">
+	<zone name="Valley of Saints" minLevel="60" maxLevel="64" mobLevel="61.0">
 		<teleport town="Rune" x="65307" y="-71445" z="-3688" fee="3800" />
 		<spot x="66918" y="-72319" z="-3644" />
 		<spot x="70602" y="-70396" z="-3652" />
@@ -1240,7 +1241,7 @@
 		<monster npcId="21524" count="7" />
 		<monster npcId="21526" count="6" />
 	</zone>
-	<zone name="Forest of the Dead" minLevel="62" maxLevel="68">
+	<zone name="Forest of the Dead" minLevel="62" maxLevel="68" mobLevel="65.9">
 		<teleport town="Rune" x="52107" y="-54328" z="-3158" fee="1200" />
 		<spot x="52463" y="-54323" z="-3099" />
 		<spot x="48638" y="-59211" z="-2817" />
@@ -1281,7 +1282,7 @@
 		<monster npcId="21577" count="6" />
 		<monster npcId="21596" count="11" />
 	</zone>
-	<zone name="Tower of Insolence" minLevel="64" maxLevel="73">
+	<zone name="Tower of Insolence" minLevel="64" maxLevel="73" mobLevel="68.4">
 		<teleport town="Aden" x="114649" y="11115" z="-5120" fee="4200" />
 		<spot x="114648" y="13646" z="6048" />
 		<spot x="113111" y="16856" z="-584" />
@@ -1326,7 +1327,7 @@
 		<monster npcId="21078" count="2" />
 		<monster npcId="21081" count="1" />
 	</zone>
-	<zone name="Swamp of Screams" minLevel="66" maxLevel="70">
+	<zone name="Swamp of Screams" minLevel="66" maxLevel="70" mobLevel="67.8">
 		<teleport town="Rune" x="69340" y="-50203" z="-3314" fee="3000" />
 		<spot x="72382" y="-50949" z="-2989" />
 		<spot x="71044" y="-44712" z="-3165" />
@@ -1342,7 +1343,7 @@
 		<monster npcId="21511" count="13" />
 		<monster npcId="21512" count="5" />
 	</zone>
-	<zone name="Wall of Argos" minLevel="67" maxLevel="71">
+	<zone name="Wall of Argos" minLevel="67" maxLevel="71" mobLevel="68.4">
 		<teleport town="Goddard" x="164564" y="-48145" z="-3536" fee="2200" />
 		<spot x="166797" y="-46344" z="-3312" />
 		<spot x="167422" y="-49250" z="-3421" />
@@ -1350,7 +1351,7 @@
 		<monster npcId="21294" count="5" />
 		<monster npcId="21295" count="4" />
 	</zone>
-	<zone name="Blazing Swamp" minLevel="70" maxLevel="75">
+	<zone name="Blazing Swamp" minLevel="70" maxLevel="75" mobLevel="72.6">
 		<teleport town="Aden" x="155310" y="-16339" z="-3320" fee="6800" />
 		<spot x="156822" y="-14596" z="-2580" />
 		<spot x="150148" y="-18472" z="-2916" />
@@ -1369,7 +1370,7 @@
 		<monster npcId="21115" count="12" />
 		<monster npcId="21116" count="9" />
 	</zone>
-	<zone name="Hot Springs" minLevel="72" maxLevel="76">
+	<zone name="Hot Springs" minLevel="72" maxLevel="76" mobLevel="74.2">
 		<teleport town="Goddard" x="144880" y="-113468" z="-2560" fee="9300" />
 		<spot x="146876" y="-112050" z="-2238" />
 		<spot x="150575" y="-112019" z="-2118" />
@@ -1383,7 +1384,7 @@
 		<monster npcId="21320" count="11" />
 		<monster npcId="21321" count="3" />
 	</zone>
-	<zone name="Ketra Orc Outpost" minLevel="72" maxLevel="80">
+	<zone name="Ketra Orc Outpost" minLevel="72" maxLevel="80" mobLevel="80.0">
 		<teleport town="Goddard" x="146990" y="-67128" z="-3640" fee="1800" />
 		<spot x="144247" y="-72056" z="-4186" />
 		<monster npcId="21335" count="10" />
@@ -1392,7 +1393,7 @@
 		<monster npcId="21338" count="8" />
 		<monster npcId="21347" count="2" />
 	</zone>
-	<zone name="Varka Silenos Stronghold" minLevel="76" maxLevel="80">
+	<zone name="Varka Silenos Stronghold" minLevel="76" maxLevel="80" mobLevel="77.7">
 		<teleport town="Goddard" x="125740" y="-40864" z="-3736" fee="4200" />
 		<spot x="127666" y="-39744" z="-3506" />
 		<spot x="122802" y="-45844" z="-2970" />
@@ -1414,7 +1415,7 @@
 		<monster npcId="21359" count="2" />
 		<monster npcId="21369" count="6" />
 	</zone>
-	<zone name="Monastery of Silence" minLevel="78" maxLevel="80">
+	<zone name="Monastery of Silence" minLevel="78" maxLevel="80" mobLevel="80.0">
 		<teleport town="Goddard" x="106414" y="-87799" z="-2920" fee="10000" />
 		<teleport town="Rune" x="106414" y="-87799" z="-2920" fee="14000" />
 		<spot x="110036" y="-85164" z="-3402" />

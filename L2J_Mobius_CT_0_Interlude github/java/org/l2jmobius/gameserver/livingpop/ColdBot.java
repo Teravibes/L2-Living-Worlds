@@ -18,6 +18,9 @@
  */
 package org.l2jmobius.gameserver.livingpop;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -63,7 +66,9 @@ public class ColdBot
 	private volatile boolean _hotLock;
 	private volatile long _charId;
 	private volatile long _soulshots;
-	private volatile long _potions;
+	private volatile int _arrowItem; // the arrows it carries for its bow (0 = none)
+	private volatile long _arrows;
+	private final long[] _potionKinds = new long[LivingSupplies.POTION_IDS.length]; // Lesser, Healing and Greater Healing Potions held
 	private volatile int _gearTier;
 	private volatile String _goal;
 	private volatile boolean _rewardClaimed;
@@ -71,7 +76,10 @@ public class ColdBot
 	private volatile String _town;
 	private volatile long _escapes;
 	private volatile TravelLeg _leg;
-	private volatile long _loot;
+	private volatile long _loot; // the old loot value (before items were kept by id): paid out on its next town visit
+	private volatile BotItems _items = new BotItems(); // what it carries and what its warehouse keeps, by item id
+	private volatile long _itemsWorth; // what its unprotected items fetch at the vendor (worked out when they change); not saved
+	private final Set<String> _soldToTrader = new LinkedHashSet<>(); // town and item of trader stock it added since its row was saved; not saved
 	private volatile int _deaths;
 	private volatile ColdRisk.State _risk = ColdRisk.State.EMPTY;
 	private volatile ClassPath.Quest _quest;
@@ -94,6 +102,12 @@ public class ColdBot
 	private volatile int _shotItem; // the shot item its soulshot stock is of (0 = not noted yet), kept with the counters
 	private volatile int _gearStreak; // orders done in the current streak
 	private volatile int _gearCap; // orders allowed in the current streak (rolled when it starts, 0 until then)
+	private volatile long _party; // the real party of living bots it hunts in, 0 for none
+	private volatile long _partyLeaveAt; // when it leaves that party by its rolled time
+	private volatile int _partyDeathsAtJoin; // its deaths when it joined
+	private volatile boolean _wantsParty; // it last wanted a group (not saved)
+	private volatile double _soloKillRate; // its own kills a minute alone (not saved)
+	private volatile double _partyPotionShare; // in a party with no healer: its share of the potions it drinks alone (not saved)
 	private volatile long _gearRestUntil; // a Merchant: she takes no gear order before this time (the rest after a craft keeps her hunting)
 	private volatile Set<Integer> _gearRecipes = Set.of(); // a Merchant: the recipe items of the gear she has learned to craft
 	private volatile int _recipes; // a Merchant: bits of the shot recipes it has learned (ShotCrafting.bit), kept with the counters
@@ -410,15 +424,292 @@ public class ColdBot
 		_soulshots = soulshots;
 	}
 
-	/** @return the abstract healing-potion count the bot holds (Phase 4 economy) */
-	public long getPotions()
+	/**
+	 * @return the potions it holds in units of the potion its level counts in ({@link LivingSupplies#unitHeal}): the HP of
+	 *         every kind it holds over that potion's, rounded up so a last small potion still counts. Reaching level 20
+	 *         changes the unit, not what it holds: 30 Lesser potions count as 10 then.
+	 */
+	public synchronized long getPotions()
 	{
-		return _potions;
+		double hp = 0.0;
+		for (int i = 0; i < _potionKinds.length; i++)
+		{
+			hp += _potionKinds[i] * LivingSupplies.healOf(LivingSupplies.POTION_IDS[i]);
+		}
+		return (long) Math.ceil((hp / LivingSupplies.unitHeal(_level)) - 1e-9);
 	}
 
-	public void setPotions(long potions)
+	/**
+	 * Sets its potions in units ({@link #getPotions}): more adds potions of the kind its level buys, fewer drinks the
+	 * difference, its smallest potions first.
+	 * @param units the units it should hold
+	 */
+	public synchronized void setPotions(long units)
 	{
-		_potions = potions;
+		final long have = getPotions();
+		if (units > have)
+		{
+			addPotions(LivingSupplies.potionIdFor(_level), units - have);
+		}
+		else if (units < have)
+		{
+			drinkPotions(have - units);
+		}
+	}
+
+	/**
+	 * Adds potions of one kind (bought, or carried back from a live character).
+	 * @param itemId the potion ({@link LivingSupplies#POTION_IDS}); anything else is ignored
+	 * @param count how many
+	 */
+	public synchronized void addPotions(int itemId, long count)
+	{
+		final int index = potionIndex(itemId);
+		if ((index >= 0) && (count > 0))
+		{
+			_potionKinds[index] = Math.min(Long.MAX_VALUE / 4, _potionKinds[index] + count);
+		}
+	}
+
+	/**
+	 * Drinks potions worth some units of HP, its smallest potions first (a bot that grew past level 20 drinks up its
+	 * Lesser potions before its bigger ones), whole potions only.
+	 * @param units the units of HP to drink
+	 */
+	public synchronized void drinkPotions(long units)
+	{
+		double left = units * LivingSupplies.unitHeal(_level);
+		for (int i = 0; (i < _potionKinds.length) && (left > 1e-9); i++)
+		{
+			final double heal = LivingSupplies.healOf(LivingSupplies.POTION_IDS[i]);
+			final long drunk = Math.min(_potionKinds[i], (long) Math.ceil((left / heal) - 1e-9));
+			_potionKinds[i] -= drunk;
+			left -= drunk * heal;
+		}
+	}
+
+	/** @return how many of each healing potion it holds, in {@link LivingSupplies#POTION_IDS} order (a copy) */
+	public synchronized long[] getPotionKinds()
+	{
+		return _potionKinds.clone();
+	}
+
+	/**
+	 * @param itemId a potion
+	 * @return how many of that kind it holds
+	 */
+	public synchronized long getPotionCount(int itemId)
+	{
+		final int index = potionIndex(itemId);
+		return (index < 0) ? 0L : _potionKinds[index];
+	}
+
+	/**
+	 * Replaces what it holds of one kind (a live character's count read back as it cools).
+	 * @param itemId the potion
+	 * @param count how many
+	 */
+	public synchronized void setPotionCount(int itemId, long count)
+	{
+		final int index = potionIndex(itemId);
+		if (index >= 0)
+		{
+			_potionKinds[index] = Math.max(0L, count);
+		}
+	}
+
+	/** @return its potions per kind as "itemId:count,itemId:count" (kinds it has none of are left out), for the row */
+	public synchronized String encodePotions()
+	{
+		final StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < _potionKinds.length; i++)
+		{
+			if (_potionKinds[i] > 0)
+			{
+				sb.append((sb.length() == 0) ? "" : ",").append(LivingSupplies.POTION_IDS[i]).append(':').append(_potionKinds[i]);
+			}
+		}
+		return sb.toString();
+	}
+
+	/**
+	 * Reads its potions per kind back from {@link #encodePotions}. A row from before potions were kept per kind has only
+	 * a unit count: those are the kind its level bought, which is what the count meant then.
+	 * @param text the kinds, or null or blank for none
+	 * @param legacyUnits the old unit count, used only when the text is null
+	 */
+	public synchronized void decodePotions(String text, long legacyUnits)
+	{
+		java.util.Arrays.fill(_potionKinds, 0L);
+		if (text == null)
+		{
+			addPotions(LivingSupplies.potionIdFor(_level), Math.max(0L, legacyUnits));
+			return;
+		}
+		for (String part : text.split(","))
+		{
+			final String[] pair = part.trim().split(":");
+			if (pair.length == 2)
+			{
+				try
+				{
+					addPotions(Integer.parseInt(pair[0].trim()), Long.parseLong(pair[1].trim()));
+				}
+				catch (NumberFormatException e)
+				{
+					// an unreadable entry is skipped
+				}
+			}
+		}
+	}
+
+	/** @return the arrows it carries for its bow, by item id (0 when it carries none) */
+	public int getArrowItem()
+	{
+		return _arrowItem;
+	}
+
+	/** @return how many arrows it carries */
+	public long getArrows()
+	{
+		return _arrows;
+	}
+
+	/**
+	 * @param itemId the arrows it carries (0 for none)
+	 * @param count how many
+	 */
+	public synchronized void setArrows(int itemId, long count)
+	{
+		_arrowItem = (count > 0) ? itemId : 0;
+		_arrows = (itemId > 0) ? Math.max(0L, count) : 0L;
+	}
+
+	/** @return its arrows as "itemId:count", or null when it carries none, for the row */
+	public synchronized String encodeArrows()
+	{
+		return ((_arrowItem > 0) && (_arrows > 0)) ? (_arrowItem + ":" + _arrows) : null;
+	}
+
+	/** @param text arrows from {@link #encodeArrows}, or null for none */
+	public synchronized void decodeArrows(String text)
+	{
+		setArrows(0, 0L);
+		final String[] pair = (text == null) ? new String[0] : text.trim().split(":");
+		if (pair.length == 2)
+		{
+			try
+			{
+				setArrows(Integer.parseInt(pair[0].trim()), Long.parseLong(pair[1].trim()));
+			}
+			catch (NumberFormatException e)
+			{
+				// unreadable: no arrows
+			}
+		}
+	}
+
+	/** @return the real party of living bots it hunts in, 0 for none */
+	public long getParty()
+	{
+		return _party;
+	}
+
+	/** @return when it leaves its party by its rolled time (epoch ms), 0 for none */
+	public long getPartyLeaveAt()
+	{
+		return _partyLeaveAt;
+	}
+
+	/** @return its deaths when it joined its party: its deaths since are {@link #getDeaths()} less this */
+	public int getPartyDeathsAtJoin()
+	{
+		return _partyDeathsAtJoin;
+	}
+
+	/**
+	 * Puts it in a real party of living bots, or takes it out (party 0).
+	 * @param party the party
+	 * @param leaveAt when it leaves by its rolled time
+	 */
+	public synchronized void setParty(long party, long leaveAt)
+	{
+		_party = Math.max(0L, party);
+		_partyLeaveAt = (_party == 0L) ? 0L : leaveAt;
+		_partyDeathsAtJoin = (_party == 0L) ? 0 : getDeaths();
+	}
+
+	/** @return its party as "party:leaveAt:deathsAtJoin", or null for none, for the row */
+	public synchronized String encodeParty()
+	{
+		return (_party == 0L) ? null : (_party + ":" + _partyLeaveAt + ":" + _partyDeathsAtJoin);
+	}
+
+	/** @param text a party from {@link #encodeParty}, or null for none */
+	public synchronized void decodeParty(String text)
+	{
+		_party = 0L;
+		_partyLeaveAt = 0L;
+		_partyDeathsAtJoin = 0;
+		final String[] parts = (text == null) ? new String[0] : text.trim().split(":");
+		if (parts.length == 3)
+		{
+			try
+			{
+				_party = Math.max(0L, Long.parseLong(parts[0]));
+				_partyLeaveAt = Long.parseLong(parts[1]);
+				_partyDeathsAtJoin = Integer.parseInt(parts[2]);
+			}
+			catch (NumberFormatException e)
+			{
+				_party = 0L; // unreadable: no party
+			}
+		}
+	}
+
+	/** @return whether it last wanted a group (its roll or its losses alone), set by the resolver (not saved) */
+	public boolean wantsParty()
+	{
+		return _wantsParty;
+	}
+
+	public void setWantsParty(boolean wants)
+	{
+		_wantsParty = wants;
+	}
+
+	/** @return its own kills a minute alone, last worked out by the resolver, for its party's kill rate (not saved) */
+	public double getSoloKillRate()
+	{
+		return _soloKillRate;
+	}
+
+	public void setSoloKillRate(double killsPerMinute)
+	{
+		_soloKillRate = Math.max(0.0, killsPerMinute);
+	}
+
+	/** @return its share of the potions it would drink alone, while in a party of living bots with no healer (1 alone; not saved) */
+	public double getPartyPotionShare()
+	{
+		return _partyPotionShare;
+	}
+
+	public void setPartyPotionShare(double share)
+	{
+		_partyPotionShare = Math.max(0.0, share);
+	}
+
+	private static int potionIndex(int itemId)
+	{
+		for (int i = 0; i < LivingSupplies.POTION_IDS.length; i++)
+		{
+			if (LivingSupplies.POTION_IDS[i] == itemId)
+			{
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	/** @return the bot's abstract gear tier (Phase 4 economy; 0 = starting gear) */
@@ -496,6 +787,52 @@ public class ColdBot
 	public void setLoot(long loot)
 	{
 		_loot = loot;
+	}
+
+	/** @return what it carries and what its warehouse keeps, by item id */
+	public BotItems getItems()
+	{
+		return _items;
+	}
+
+	public void setItems(BotItems items)
+	{
+		_items = (items == null) ? new BotItems() : items;
+	}
+
+	/** @return what its unprotected items fetch at the vendor, as last worked out (0 before then) */
+	public long getItemsWorth()
+	{
+		return _itemsWorth;
+	}
+
+	public void setItemsWorth(long worth)
+	{
+		_itemsWorth = Math.max(0L, worth);
+	}
+
+	/**
+	 * Notes that it sold an item to a town trader, so the next save of its row writes that stock listing in the same step.
+	 * @param town the town
+	 * @param itemId the item
+	 */
+	public void soldToTrader(String town, int itemId)
+	{
+		synchronized (_soldToTrader)
+		{
+			_soldToTrader.add(itemId + ":" + town);
+		}
+	}
+
+	/** @return the trader listings (item id, then town, as "id:town") to save with its row, now cleared */
+	public List<String> takeSoldToTrader()
+	{
+		synchronized (_soldToTrader)
+		{
+			final List<String> sold = new ArrayList<>(_soldToTrader);
+			_soldToTrader.clear();
+			return sold;
+		}
 	}
 
 	/** @return how many times it has died while cold */

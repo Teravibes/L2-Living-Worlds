@@ -21,6 +21,8 @@ import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import org.l2jmobius.gameserver.config.EnchantRates;
+import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.data.holders.RangeChanceHolder;
 
 /**
@@ -58,6 +60,47 @@ public class EnchantItemGroup
 	 * @return chance for success rate for current enchant item group.
 	 */
 	public double getChance(int index)
+	{
+		final double dataChance = getDataChance(index);
+		final int[] rates = getConfigRates();
+		if ((rates == null) || (index >= EnchantRates.ITEM_LEVELS))
+		{
+			return dataChance;
+		}
+		return EnchantRates.override(rates, index, (int) dataChance);
+	}
+	
+	/**
+	 * @return the Player.ini rate list for this group, or {@code null} when the group has none set
+	 */
+	private int[] getConfigRates()
+	{
+		switch (_name)
+		{
+			case "ARMOR_GROUP":
+			{
+				return PlayerConfig.ENCHANT_RATE_ARMOR;
+			}
+			case "FULL_ARMOR_GROUP":
+			{
+				return PlayerConfig.ENCHANT_RATE_FULL_ARMOR;
+			}
+			case "FIGHTER_WEAPON_GROUP":
+			{
+				return PlayerConfig.ENCHANT_RATE_FIGHTER_WEAPON;
+			}
+			case "MAGE_WEAPON_GROUP":
+			{
+				return PlayerConfig.ENCHANT_RATE_MAGE_WEAPON;
+			}
+			default:
+			{
+				return null;
+			}
+		}
+	}
+	
+	private double getDataChance(int index)
 	{
 		if (!_chances.isEmpty())
 		{

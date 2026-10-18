@@ -20,6 +20,8 @@
  */
 package org.l2jmobius.gameserver.model.skill.holders;
 
+import org.l2jmobius.gameserver.config.EnchantRates;
+import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.model.actor.Player;
 
 public class EnchantSkillLearn
@@ -91,7 +93,16 @@ public class EnchantSkillLearn
 		return _exp;
 	}
 	
+	/**
+	 * @param player the player enchanting
+	 * @return the success chance in percent, from Player.ini EnchantSkillRates when set, otherwise from the datapack
+	 */
 	public byte getRate(Player player)
+	{
+		return (byte) EnchantRates.override(PlayerConfig.ES_RATES, EnchantRates.skillStep(_level) - 1, getDataRate(player));
+	}
+	
+	private byte getDataRate(Player player)
 	{
 		switch (player.getLevel())
 		{

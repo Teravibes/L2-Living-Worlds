@@ -7,6 +7,7 @@ name: Java and playstyle editor tests
 on:
   pull_request:
     paths:
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/config/EnchantRates.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerChatParsing.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerStorePricing.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerStoreEligibility.java"
@@ -39,6 +40,7 @@ on:
       - main
       - fix/encounter-preparation
     paths:
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/config/EnchantRates.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerChatParsing.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerStorePricing.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerStoreEligibility.java"
@@ -158,6 +160,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/GearOrders.java" \
             "java/org/l2jmobius/gameserver/livingpop/PlayerRequests.java" \
             "java/org/l2jmobius/gameserver/livingpop/ShotDemand.java" \
+            "java/org/l2jmobius/gameserver/config/EnchantRates.java" \
             "java/org/l2jmobius/gameserver/managers/CrestRules.java" \
             "java/org/l2jmobius/gameserver/managers/LootHandoverRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomFightRules.java" \
@@ -189,6 +192,7 @@ jobs:
           java -cp build/test-classes ModuleFrameworkTest
           java -cp build/test-classes LivingPopulationTest
           java -cp build/test-classes LivingTravelTest
+          java -cp build/test-classes EnchantRatesTest
 
       - name: Set up Node
         uses: actions/setup-node@v4

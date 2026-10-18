@@ -68,6 +68,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/modules/ModuleManifestReader.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingPopulationConfig.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdBot.java"
+	"java/org/l2jmobius/gameserver/livingpop/BotParties.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdProgression.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdSeedPlan.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdBotStatus.java"
@@ -87,9 +88,11 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/LivingRoute.java"
 	"java/org/l2jmobius/gameserver/livingpop/TravelConfig.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdLife.java"
+	"java/org/l2jmobius/gameserver/livingpop/EconomyLedger.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingSupplies.java"
 	"java/org/l2jmobius/gameserver/livingpop/DropYield.java"
 	"java/org/l2jmobius/gameserver/livingpop/TownStock.java"
+	"java/org/l2jmobius/gameserver/livingpop/BotItems.java"
 	"java/org/l2jmobius/gameserver/livingpop/ShotDemand.java"
 	"java/org/l2jmobius/gameserver/livingpop/ShotCrafting.java"
 	"java/org/l2jmobius/gameserver/livingpop/MerchantPlanner.java"
@@ -134,6 +137,8 @@ JAVA_MAIN_CLASSES=(
 	"LivingPopulationTest"
 	"LivingTravelTest"
 	"BotAuditRulesTest"
+	"EconomyLedgerTest"
+	"BotItemsTest"
 )
 
 failures=0

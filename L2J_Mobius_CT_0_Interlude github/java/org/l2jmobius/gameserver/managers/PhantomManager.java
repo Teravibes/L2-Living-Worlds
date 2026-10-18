@@ -101,6 +101,8 @@ import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerLogout
 import org.l2jmobius.gameserver.model.events.listeners.AbstractEventListener;
 import org.l2jmobius.gameserver.model.events.listeners.ConsumerEventListener;
 import org.l2jmobius.gameserver.model.groups.Party;
+import org.l2jmobius.gameserver.model.groups.PartyDistributionType;
+import org.l2jmobius.gameserver.model.groups.PartyMessageType;
 import org.l2jmobius.gameserver.model.item.Armor;
 import org.l2jmobius.gameserver.model.item.EtcItem;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
@@ -230,9 +232,6 @@ public class PhantomManager implements IXmlReader
 	// Arrows handed to an archer so its bow can actually fire (a bow with no ammunition does nothing). Big stack
 	// so a farm session doesn't run dry; the engine auto-equips them into the left hand on the first shot.
 	private static final int ARROW_COUNT = 20000;
-	// A living bot carries what a player would: 2,000 arrows weigh 8,000 to 12,000. Its stock was 20,000, granted twice
-	// on spawn, so 40,000 arrows left it overweight (FPC-310).
-	private static final int LIVING_ARROW_COUNT = 2000;
 	// Recruited party members gear up for real content (unlike the cheap, intentionally-patchy ambient loadout):
 	// a chance the member is an enchanted player, and if so a modest uniform enchant on its weapon + armor.
 	// The chance and +min..+max range are configurable via FakePlayerRecruitEnchant* in FakePlayers.ini.
@@ -371,6 +370,9 @@ public class PhantomManager implements IXmlReader
 	// A Living Population bot plays like a player: it rests sooner (half HP or MP) whenever nothing is fighting it, even
 	// with passive monsters around, and heals itself with its own heal before it reaches for a potion.
 	private static final int LIVING_REST_SIT_PERCENT = 50;
+	// A living bot in a party of living bots walks back to its leader beyond this, and helps with a fight within this.
+	private static final double LIVING_PARTY_FOLLOW_RANGE = 900.0;
+	private static final double LIVING_PARTY_ASSIST_RANGE = 1200.0;
 	private static final int LIVING_REST_MP_SIT_PERCENT = 50;
 	private static final int LIVING_SELF_HEAL_PERCENT = 60;
 	private static final int LIVING_HEALER_POTION_PERCENT = 40; // potions are the backup once it has a heal of its own
@@ -2645,7 +2647,7 @@ public class PhantomManager implements IXmlReader
 	 * @param location where to drop the character
 	 * @return the spawned player, or {@code null} on failure
 	 */
-	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, long soulshots, int potionId, long potions, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location)
+	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location)
 	{
 		if (location == null)
 		{
@@ -2748,7 +2750,7 @@ public class PhantomManager implements IXmlReader
 		{
 			// finishSpawn re-levels a loaded character too when we pass the (higher) cold level: outfit() only ever adds
 			// the experience gap, so this brings a behind character up and never demotes one that is somehow ahead.
-			final LivingLoadout loadout = new LivingLoadout(classId, gearLevel, gear, soulshots, potionId, potions, escapes, idle, sp, skills);
+			final LivingLoadout loadout = new LivingLoadout(classId, gearLevel, gear, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills);
 			final Player result = finishSpawn(phantom, spawnLocation, targetLevel, mage, BuddyRole.NONE, null, loadedRegular, 0, loadout);
 			if (result == null)
 			{
@@ -2976,7 +2978,7 @@ public class PhantomManager implements IXmlReader
 	 * @param sp its SP (used only when {@code skills} is tracked)
 	 * @param skills the skills it has learned (skill id to level), or null to give it every skill of its level
 	 */
-	public record LivingLoadout(int classId, int gearLevel, List<Integer> gear, long soulshots, int potionId, long potions, long escapes, boolean idle, long sp, Map<Integer, Integer> skills)
+	public record LivingLoadout(int classId, int gearLevel, List<Integer> gear, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills)
 	{
 	}
 
@@ -3030,7 +3032,7 @@ public class PhantomManager implements IXmlReader
 			buildGear();
 			weapon = equipGear(phantom, loadout.gearLevel(), mage, roleForClass(phantom.getPlayerClass()), 0);
 		}
-		stockLivingConsumables(phantom, weapon, mage, loadout.soulshots(), loadout.potionId(), loadout.potions(), loadout.escapes());
+		stockLivingConsumables(phantom, weapon, mage, loadout.soulshots(), loadout.potions(), loadout.arrowId(), loadout.arrows(), loadout.escapes());
 
 		phantom.setCurrentHpMp(phantom.getMaxHp(), phantom.getMaxMp());
 		phantom.setCurrentCp(phantom.getMaxCp());
@@ -3216,11 +3218,12 @@ public class PhantomManager implements IXmlReader
 	 * @param weapon its equipped weapon (fixes the shot grade), may be null
 	 * @param mage whether it uses spiritshots
 	 * @param soulshots how many shots to seed
-	 * @param potionId the healing potion it carries
-	 * @param potions how many potions to seed
+	 * @param potions how many of each healing potion to seed, in {@link #LIVING_POTION_IDS} order
+	 * @param arrowId the arrows it carries (0 for none)
+	 * @param arrows how many arrows to seed: its own stock, never a free one
 	 * @param escapes how many Scrolls of Escape to seed
 	 */
-	private void stockLivingConsumables(Player phantom, ItemTemplate weapon, boolean mage, long soulshots, int potionId, long potions, long escapes)
+	private void stockLivingConsumables(Player phantom, ItemTemplate weapon, boolean mage, long soulshots, long[] potions, int arrowId, long arrows, long escapes)
 	{
 		if ((weapon != null) && (soulshots > 0))
 		{
@@ -3232,17 +3235,20 @@ public class PhantomManager implements IXmlReader
 			phantom.getInventory().addItem(ItemProcessType.REWARD, shotId, (int) Math.min(SupplyPlanner.SOULSHOT_MAX_STOCK, soulshots), phantom, null);
 			phantom.addAutoSoulShot(shotId);
 		}
-		if ((weapon instanceof Weapon) && (((Weapon) weapon).getItemType() == WeaponType.BOW))
+		if ((arrowId > 0) && (arrows > 0))
 		{
-			topUpLivingArrows(phantom, weapon.getCrystalType());
+			// The arrows it bought, as many as its row holds: an archer that ran out goes to town for more (FPC-310 capped
+			// the old free stack; there is none now).
+			phantom.getInventory().addItem(ItemProcessType.REWARD, arrowId, (int) Math.min(Integer.MAX_VALUE, arrows), phantom, null);
 		}
-		if (potions > 0)
+		for (int i = 0; (potions != null) && (i < Math.min(potions.length, LIVING_POTION_IDS.length)); i++)
 		{
-			final int id = (potionId > 0) ? potionId : HP_POTION_ID;
-			phantom.getInventory().addItem(ItemProcessType.REWARD, id, (int) Math.min(Integer.MAX_VALUE, potions), phantom, null);
-			phantom.getAutoUseSettings().setAutoPotionItem(id);
-			phantom.getAutoPlaySettings().setAutoPotionPercent(livingPotionPercent(phantom));
+			if (potions[i] > 0)
+			{
+				phantom.getInventory().addItem(ItemProcessType.REWARD, LIVING_POTION_IDS[i], (int) Math.min(Integer.MAX_VALUE, potions[i]), phantom, null);
+			}
 		}
+		livingPickPotion(phantom);
 		if (escapes > 0)
 		{
 			phantom.getInventory().addItem(ItemProcessType.REWARD, LIVING_ESCAPE_ID, (int) Math.min(Integer.MAX_VALUE, escapes), phantom, null);
@@ -3252,8 +3258,9 @@ public class PhantomManager implements IXmlReader
 	/**
 	 * Reads a hot Living Population bot's remaining consumables so the handoff can capture them back to the cold row.
 	 * @param phantom the hot character
-	 * @return a three-element array: [remaining soulshots/spiritshots, remaining healing potions of any kind it carries,
-	 *         remaining Scrolls of Escape]
+	 * @return [remaining soulshots/spiritshots, remaining healing potions of every kind summed, remaining Scrolls of
+	 *         Escape, then each healing potion in {@link #LIVING_POTION_IDS} order, then the arrow id it carries most of
+	 *         and how many (0 and 0 for none)]
 	 */
 	public long[] captureLivingConsumables(Player phantom)
 	{
@@ -3265,17 +3272,31 @@ public class PhantomManager implements IXmlReader
 			shots = phantom.getInventory().getInventoryItemCount(shotId, -1);
 		}
 		long potions = 0;
-		for (int id : LIVING_POTION_IDS)
+		final long[] kinds = new long[LIVING_POTION_IDS.length];
+		for (int i = 0; i < LIVING_POTION_IDS.length; i++)
 		{
-			potions += phantom.getInventory().getInventoryItemCount(id, -1);
+			kinds[i] = phantom.getInventory().getInventoryItemCount(LIVING_POTION_IDS[i], -1);
+			potions += kinds[i];
 		}
 		final long escapes = phantom.getInventory().getInventoryItemCount(LIVING_ESCAPE_ID, -1);
-		return new long[]
+		int arrowId = 0;
+		long arrows = 0;
+		for (Item item : phantom.getInventory().getItems())
 		{
-			shots,
-			potions,
-			escapes
-		};
+			if ((item != null) && (item.getItemType() == EtcItemType.ARROW) && (item.getCount() > arrows))
+			{
+				arrowId = item.getId();
+				arrows = item.getCount();
+			}
+		}
+		final long[] result = new long[5 + kinds.length];
+		result[0] = shots;
+		result[1] = potions;
+		result[2] = escapes;
+		System.arraycopy(kinds, 0, result, 3, kinds.length);
+		result[3 + kinds.length] = arrowId;
+		result[4 + kinds.length] = arrows;
+		return result;
 	}
 
 	/**
@@ -3585,11 +3606,12 @@ public class PhantomManager implements IXmlReader
 	 * @param gearLevel the gear level its owned tier corresponds to (0 keeps the newbie starter)
 	 * @param regear whether its gear tier changed and the visible set must be replaced
 	 * @param soulshots the row's soulshots (or spiritshots)
-	 * @param potionId the healing potion it carries now
-	 * @param potions the row's potions
+	 * @param potions the row's healing potions of each kind, in {@link #LIVING_POTION_IDS} order
+	 * @param arrowId the row's arrows (0 for none)
+	 * @param arrows how many arrows the row holds
 	 * @param escapes the row's Scrolls of Escape
 	 */
-	public void livingSyncSupplies(Player phantom, long adena, int gearLevel, boolean regear, long soulshots, int potionId, long potions, long escapes)
+	public void livingSyncSupplies(Player phantom, long adena, int gearLevel, boolean regear, long soulshots, long[] potions, int arrowId, long arrows, long escapes)
 	{
 		final PhantomData data = _phantoms.get(phantom.getObjectId());
 		final boolean mage = phantom.getPlayerClass().isMage();
@@ -3645,20 +3667,28 @@ public class PhantomManager implements IXmlReader
 			}
 		}
 
-		// Potions: only the kind a player of its level buys; any others it still carried were counted into the row total.
-		final int potion = (potionId > 0) ? potionId : HP_POTION_ID;
-		for (int id : LIVING_POTION_IDS)
+		// Potions: each kind the row holds (it keeps drinking the smaller ones it bought earlier).
+		for (int i = 0; i < LIVING_POTION_IDS.length; i++)
 		{
-			if (id != potion)
+			setLivingItemCount(phantom, LIVING_POTION_IDS[i], ((potions != null) && (i < potions.length)) ? potions[i] : 0L);
+		}
+		livingPickPotion(phantom);
+		// Arrows: the row's stack only; any other arrows (an old grade it sold) go.
+		final List<Integer> otherArrows = new ArrayList<>();
+		for (Item item : phantom.getInventory().getItems())
+		{
+			if ((item != null) && (item.getItemType() == EtcItemType.ARROW) && (item.getId() != arrowId))
 			{
-				setLivingItemCount(phantom, id, 0);
+				otherArrows.add(item.getId());
 			}
 		}
-		setLivingItemCount(phantom, potion, potions);
-		if (potions > 0)
+		for (int id : otherArrows)
 		{
-			phantom.getAutoUseSettings().setAutoPotionItem(potion);
-			phantom.getAutoPlaySettings().setAutoPotionPercent(livingPotionPercent(phantom));
+			setLivingItemCount(phantom, id, 0);
+		}
+		if (arrowId > 0)
+		{
+			setLivingItemCount(phantom, arrowId, arrows);
 		}
 		setLivingItemCount(phantom, LIVING_ESCAPE_ID, escapes);
 
@@ -3990,8 +4020,8 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/**
-	 * After a weapon change: the shots it carries move to the new weapon's grade (same count), and a new bow gets arrows
-	 * of its grade.
+	 * After a weapon change: the shots it carries move to the new weapon's grade (same count), and so do its arrows for a
+	 * new bow (none are added: it buys more in town).
 	 */
 	private void livingWeaponChanged(Player phantom, Weapon before)
 	{
@@ -4023,38 +4053,48 @@ public class PhantomManager implements IXmlReader
 			setLivingItemCount(phantom, shotId, phantom.getInventory().getInventoryItemCount(shotId, -1) + shots);
 			phantom.addAutoSoulShot(shotId);
 		}
-		if (weapon.getItemType() == WeaponType.BOW)
+		final ItemTemplate arrow = (weapon.getItemType() == WeaponType.BOW) ? findArrow(weapon.getCrystalType()) : null;
+		if (arrow != null)
 		{
-			topUpLivingArrows(phantom, weapon.getCrystalType());
+			long arrows = 0;
+			final List<Integer> otherArrows = new ArrayList<>();
+			for (Item item : phantom.getInventory().getItems())
+			{
+				if ((item != null) && (item.getId() != arrow.getId()) && (item.getItemType() == EtcItemType.ARROW))
+				{
+					otherArrows.add(item.getId());
+					arrows += item.getCount();
+				}
+			}
+			for (int id : otherArrows)
+			{
+				setLivingItemCount(phantom, id, 0);
+			}
+			if (arrows > 0)
+			{
+				setLivingItemCount(phantom, arrow.getId(), phantom.getInventory().getInventoryItemCount(arrow.getId(), -1) + arrows);
+			}
 		}
 	}
 
 	/**
-	 * Gives a living bot's bow a carried stack of arrows of its grade: tops it up to {@link #LIVING_ARROW_COUNT} (never
-	 * adds to a full stack) and drops the arrows of other grades, which the new bow cannot fire (FPC-310).
+	 * Points a living bot's auto potion at the smallest healing potion it still carries, as the cold model drinks them
+	 * (the Lesser ones it bought at a low level first). Mobius clears the auto potion once that item runs out, so the
+	 * hunter tick calls this to move on to the next kind.
 	 */
-	private static void topUpLivingArrows(Player phantom, CrystalType grade)
+	private static void livingPickPotion(Player phantom)
 	{
-		final ItemTemplate arrow = findArrow(grade);
-		if (arrow == null)
+		for (int id : LIVING_POTION_IDS)
 		{
-			return;
-		}
-		final List<Integer> otherArrows = new ArrayList<>();
-		for (Item item : phantom.getInventory().getItems())
-		{
-			if ((item != null) && (item.getId() != arrow.getId()) && (item.getItemType() == EtcItemType.ARROW))
+			if (phantom.getInventory().getInventoryItemCount(id, -1) > 0)
 			{
-				otherArrows.add(item.getId());
+				if (phantom.getAutoUseSettings().getAutoPotionItem() != id)
+				{
+					phantom.getAutoUseSettings().setAutoPotionItem(id);
+					phantom.getAutoPlaySettings().setAutoPotionPercent(livingPotionPercent(phantom));
+				}
+				return;
 			}
-		}
-		for (int id : otherArrows)
-		{
-			setLivingItemCount(phantom, id, 0);
-		}
-		if (phantom.getInventory().getInventoryItemCount(arrow.getId(), -1) < LIVING_ARROW_COUNT)
-		{
-			setLivingItemCount(phantom, arrow.getId(), LIVING_ARROW_COUNT);
 		}
 	}
 
@@ -10514,6 +10554,12 @@ public class PhantomManager implements IXmlReader
 				// Alive again / still alive: clear the death stamp.
 				data.deadSince = 0;
 
+				// A living bot that drank its last potion of one kind moves on to the next it carries.
+				if ((data.livingBotId != 0) && (phantom.getAutoUseSettings().getAutoPotionItem() == 0))
+				{
+					livingPickPotion(phantom);
+				}
+
 				// A Living Population bot that is traveling or in town is driven by the module, not by the hunter logic
 				// below (dormancy would restart its auto-hunt, roam would walk it off its route).
 				if (data.livingIdle)
@@ -10581,6 +10627,30 @@ public class PhantomManager implements IXmlReader
 				{
 					PhantomPlaystyleEngine.dropStances(phantom, data.play);
 				}
+				// A living bot in a party of living bots keeps to its leader and joins the leader's fight, as party members do.
+				final Player partyLeader = living ? livingPartyLeader(phantom) : null;
+				if (partyLeader != null)
+				{
+					data.home = partyLeader.getLocation(); // its roaming stays around the leader
+					final WorldObject leaderTarget = partyLeader.getTarget();
+					if (!data.resting && !danger && (phantom.calculateDistance2D(partyLeader) > LIVING_PARTY_FOLLOW_RANGE))
+					{
+						phantom.setRunning();
+						phantom.getAI().setIntention(Intention.MOVE_TO, partyLeader.getLocation());
+						continue;
+					}
+					if (!data.resting && (phantom.getTarget() == null) && (leaderTarget instanceof Monster) && !((Monster) leaderTarget).isDead() && (phantom.calculateDistance2D(leaderTarget) <= LIVING_PARTY_ASSIST_RANGE))
+					{
+						if (data.mage)
+						{
+							phantom.setTarget(leaderTarget); // its auto-hunt casts on the target it is given
+						}
+						else
+						{
+							keepMeleeAttacking(phantom, (Monster) leaderTarget);
+						}
+					}
+				}
 				if (data.resting)
 				{
 					if (danger || ((phantom.getCurrentHpPercent() >= REST_STAND_PERCENT) && (phantom.getCurrentMpPercent() >= REST_MP_STAND_PERCENT)))
@@ -10628,6 +10698,96 @@ public class PhantomManager implements IXmlReader
 			{
 				LOGGER.warning(getClass().getSimpleName() + ": Supervise error for " + phantom.getName() + ": " + e.getMessage());
 			}
+		}
+	}
+
+	/**
+	 * @return the leader of the party of living bots this living bot is a member of, or null when it leads, is alone, or
+	 *         its party is a player's (a player's party follows its own rules in the party manager)
+	 */
+	private Player livingPartyLeader(Player phantom)
+	{
+		final Party party = phantom.getParty();
+		if (party == null)
+		{
+			return null;
+		}
+		final Player leader = party.getLeader();
+		return ((leader == null) || (leader == phantom) || leader.isDead() || !livingOnly(party)) ? null : leader;
+	}
+
+	/** @return whether every member of the party is a living bot (no real player or other phantom in it) */
+	private boolean livingOnly(Party party)
+	{
+		for (Player member : party.getMembers())
+		{
+			final PhantomData other = _phantoms.get(member.getObjectId());
+			if ((other == null) || (other.livingBotId == 0))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Puts hot living bots of one bot party into one game party: the first is its leader, the rest join it, with loot
+	 * shared at random as players often set it. A member already in another party (a player's) is left there. Game thread.
+	 * @param members the hot characters of one bot party, leader first
+	 * @return how many of them are in the leader's party afterwards, the leader included
+	 */
+	public int livingFormParty(List<Player> members)
+	{
+		if (members.size() < 2)
+		{
+			return members.size();
+		}
+		final Player leader = members.get(0);
+		try
+		{
+			if (leader.isInParty() && !livingOnly(leader.getParty()))
+			{
+				return 0; // the leader is in a player's party: no bot party now
+			}
+			if (!leader.isInParty())
+			{
+				leader.setParty(new Party(leader, PartyDistributionType.RANDOM));
+			}
+			for (int i = 1; i < members.size(); i++)
+			{
+				final Player member = members.get(i);
+				if (member.isInParty() && (member.getParty() != leader.getParty()) && livingOnly(member.getParty()))
+				{
+					member.getParty().removePartyMember(member, PartyMessageType.LEFT); // an old bot party it has left
+				}
+				if (member.isInParty())
+				{
+					continue; // already with the leader, or in a player's party
+				}
+				if (leader.getParty().getMemberCount() < 9)
+				{
+					member.joinParty(leader.getParty());
+				}
+			}
+			return leader.isInParty() ? leader.getParty().getMemberCount() : 1;
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning(getClass().getSimpleName() + ": Failed to form a living bot party under " + leader.getName() + ": " + e.getMessage());
+			return 0;
+		}
+	}
+
+	/**
+	 * Takes a hot living bot out of a party of living bots (its row left the bot party). A player's party is left alone.
+	 * @param phantom the hot character
+	 */
+	public void livingLeaveParty(Player phantom)
+	{
+		final Party party = phantom.getParty();
+		if ((party != null) && livingOnly(party)) // a player's party is the party manager's to change
+		{
+			party.removePartyMember(phantom, PartyMessageType.LEFT);
 		}
 	}
 

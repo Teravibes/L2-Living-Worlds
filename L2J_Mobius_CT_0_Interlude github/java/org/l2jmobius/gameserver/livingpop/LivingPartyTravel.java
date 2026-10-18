@@ -75,9 +75,10 @@ public final class LivingPartyTravel implements BiPredicate<Player, Player>
 	 * @param catalog the towns
 	 * @param speed walking speed, units per second
 	 * @param adena what it can spend
+	 * @param level its level (the gatekeepers teleport low levels for free, as for players, FPC-300)
 	 * @return the plan
 	 */
-	public static Plan plan(Point from, Point to, ZoneCatalog catalog, double speed, long adena)
+	public static Plan plan(Point from, Point to, ZoneCatalog catalog, double speed, long adena, int level)
 	{
 		return plan(from, to, catalog, speed, adena, false);
 	}

@@ -86,6 +86,139 @@ next time. The server behaves as stock.
 Delete this module directory. To also discard the stored population, run `sql/remove.sql` by hand; the
 platform never drops the table on its own because it holds bot progress.
 
+## Market view
+
+Once a minute the module also writes `LivingPopulation-market.json` next to the status snapshot. It counts every adena a
+living bot gets or spends, by kind (adena drops, loot and gear sold to NPC vendors, town stock sold to players,
+teleports, supplies, gear, skills, crafting, money paid between bots, and the net change while a bot is live), by
+town and by level band, and what goes into and out of each town's stock, over the last hour and the last day. It
+also lists each town's stock on offer with its vendor value and how long it has waited since it was last sold out.
+Money between bots is marked as such, so it can be told apart from new adena. The counters are saved once a minute
+and at shutdown to `LivingPopulation-ledger.txt` next to the snapshot, and read back on start, so a restart keeps the
+last hour and day (time the server was down still counts as time passed). The l2admin Living Population monitor shows the file in its Market view (the
+Map / Market switch), for the whole server and for each town.
+
+## Bags and warehouses (`BotItems`)
+
+Every living bot keeps what it finds as real items by id: a bag it carries and a warehouse of its own, reachable in
+any town. Both are saved in the bot's row (`carried` and `warehouse` columns, added on start), in the same statement
+as its adena, so items and money are never saved apart.
+
+- **Finding items.** A cold bot's kills roll real items from its zone's drop and spoil lists at this server's rates;
+  adena drops stay adena. A weapon or armor piece it does not put on, and the piece a better drop replaced, go into
+  the bag too. A live bot's pickups leave its live bag for the row's bag each scan, and the row is saved at once, so
+  an item is never counted in both. Its carried items are not put back into its live inventory.
+- **Slots and weight.** The bag has the inventory slots of `Player.ini` (`MaximumSlotsForNoDwarf`,
+  `MaximumSlotsForDwarf`) less one slot per worn piece and five for supplies. It also carries at most
+  `BotItemsLoadPercent` (50, where a player gets the first weight penalty) of the class's weight limit, worked out as the
+  game does (base CON bonus from `data/stats/statBonus.xml` times 69,000 times `AltWeightLimit`), less what its worn
+  gear, potions, shots and scrolls weigh. Adena weighs nothing and is never a bag item: a bot never drops or sells
+  it. The warehouse has `MaximumWarehouseSlotsForNoDwarf` / `MaximumWarehouseSlotsForDwarf` (100 and 120 by default)
+  and no weight limit. A stack uses one slot; every piece of an item that does not stack uses its own.
+- **Trip to empty the bag.** When the bag reaches `BotItemsTownAtPercent` (80) of its slots or its weight, emptying it
+  becomes a reason to go to town, below a zone change and gear but above soulshots. A trip that would free nothing
+  (only kept items and a full warehouse) is not taken.
+- **Protected items.** Gear it can wear within `BotItemsFutureGearLevels` levels that beats what it wears (the best
+  for each slot), and the materials and recipe of the piece it asked Sateya to craft. They are worked out again each
+  time, so an item is released as soon as its reason is gone.
+- **Town visit.** It first puts on any saved piece it can wear now (the piece it takes off goes into the bag), then
+  sells every item it no longer keeps, from the bag and the warehouse: to the town trader (see "Town traders"), or to
+  the NPC vendor at half the reference price. It moves the items it keeps into the warehouse, most valuable first,
+  then the items the trader had no room for. If the warehouse is full, kept items stay in the bag and trader items go
+  to the NPC vendor. An old loot value from before this change is paid out on the same visit.
+- **Full bag before it reaches town.** It leaves its cheapest unprotected item behind for something worth more (an
+  item it keeps always makes room), leaves cheaper loot where it lies, and with only protected items in the bag stops
+  picking up loot until it frees space in town.
+- **Planning.** What its unprotected items will fetch counts toward the purse it plans trips and purchases with, as
+  the loot value did.
+
+The monitor's bot card shows the bag and the warehouse, and the Market view lists trader and vendor sales per item.
+
+## Town traders
+
+With `BotItems` and `TownStockShops` on, each town has a trader that buys the hunters' loot and owns it from then on.
+
+- **Who buys what.** Only the NPC vendor takes no grade weapons, armor and jewelry, no grade shots and arrows once
+  the bot is level 20 (D grade), and items players cannot trade. The trader takes everything else that sells.
+- **Price.** `TraderPricePercent` (120) of the NPC vendor price, so 1.2 times it, paid once. The items go into the
+  town's stock under the trader (`TownStock.TRADER`), and the fake-player SELL vendors of that town sell them. What a
+  player pays for them goes to no bot: the money leaves the economy.
+- **Caps.** The trader buys an item only while the town's stock holds fewer than its cap: `TraderCap` (5) pieces of
+  an item that does not stack, `TraderStackCap` (250) of one that stacks, or the cap `TraderCaps` names for that item.
+  Above the cap the bot keeps the item in its warehouse and offers it again on its next visit; what finds no room in
+  the warehouse goes to the NPC vendor. The caps start low on purpose: raise them when the Market view shows how much
+  really sells.
+- **Raid loot.** Special raid drops sell to the trader at once at `RaidLootPricePercent` (80) percent of their
+  reference price; other raid drops go into the raider's bag (see "Raids").
+- **Store prices.** An item an NPC shop also sells is listed at `TraderShopPriceMin` to `TraderShopPriceMax` (70 to
+  90) percent of the shop's price, so a player has a reason to buy it from a store, and never below what the trader
+  paid. Items no NPC shop sells keep the stores' own prices (1.0 to 1.4 times the reference price).
+- **Saved together.** The bot's row (items and adena) and the trader's listing are written in one transaction, so a
+  crash can neither leave the item in both places nor in neither.
+- **No clearing.** Stock stays until someone buys it. The hourly clearing (`TownStockHalfLifeHours`) runs only while
+  `BotItems` is off.
+- **Rune** now has a grocer (Weber, by the lower gatekeeper), so hunters sell there and its SELL vendors get stock.
+
+### Giran overflow
+
+Every `OverflowMinutes` (60) the traders' surplus moves to `OverflowTown` (Giran) in one step: the sending town loses
+exactly what Giran gains, nobody is paid again, and nothing ever moves back.
+
+- **What a town keeps.** `OverflowReservePercent` (50) percent of its trader cap of every item its hunters can use:
+  all items with no grade (materials, recipes), and graded gear and shots whose grade fits the levels of the zones
+  that sell in that town (the zones whose nearest shopping town it is). With the default caps that is 2 pieces or 125
+  of a stackable. Graded items that fit no local level move on in full: C grade gear sold in Talking Island Village
+  goes to Giran. A bot's own listings count toward the reserve but never move.
+- **Giran's caps.** Giran's trader buys up to `OverflowCap` (20) pieces, `OverflowStackCap` (400) of a stackable, or
+  the cap `OverflowCaps` names, from its own hunters too. Once Giran is full for an item the other towns keep theirs,
+  and their traders stop buying it at their own cap. The biggest surplus moves first.
+- **Saved together.** Both towns' rows are written in one transaction, so a crash cannot lose or double a move. The
+  first move waits a full interval after a start.
+- **Market view.** Transfers show as "Surplus sent to Giran" in the sending town and "Surplus received from other
+  towns" in Giran. Each offer shows its town's cap and is marked full when it reaches it. Giran's waiting times show
+  how long its stock sits.
+
+## Supplies by grade
+
+- **Potions per kind.** A bot holds Lesser, Healing and Greater Healing Potions separately (column `potion_kinds`). The
+  cold model still counts potions in units of the potion its level buys (Lesser below level 20, Healing from 20), so
+  reaching level 20 changes the unit, not what it holds: 30 Lesser potions count as 10 units then. It drinks its
+  smallest potions first and buys the kind its level buys; nothing converts. A live bot carries each kind, its auto
+  potion moves to the next kind when one runs out, and the counts are read back when it cools. A row from before
+  this reads its old count as the kind its level buys.
+- **Arrows.** An archer carries a real stack of arrows for its bow's grade (column `arrows`). In town it tops up to
+  `ArrowBatch` (2000) at the grocer's price once below half a batch, it goes to town for arrows below a quarter
+  (as urgently as for potions when it has none it can fire), and it fires about one an attack. Live archers carry
+  the same stack and get no free arrows; a live bow upgrade moves the arrows it carries to the new grade, as it does
+  with shots. The cost shows under supplies in the Market view.
+- **Old shots and arrows.** When the shots or arrows a bot fires change, the old ones sell to the town trader (D
+  grade and better, while it is under its cap) at 1.2 times the vendor price, and the rest to the NPC vendor. No
+  grade ones go only to the vendor. Sateya buys shots back only when there are no traders. A trader pays 0.6 of
+  what the grocer charges, so buying and reselling never pays.
+
+## Real bot parties
+
+- **Who.** A bot that wants a group (healers always, others by the level chance of `ColdParty`, or once hunting alone
+  is a loss, for example after too many deaths) looks for free bots hunting the same zone within
+  `RealPartyLevelRange` (5) levels. It joins a party with room, or forms one of 2 to `RealPartyMaxSize` (4). No roles
+  are needed. Bots in a player's party, raiding, travelling or on an errand are not free. Most bots stay solo.
+- **Sharing.** Cold, the party kills at its members' own kill rates added up (capped by the zone's respawns). Each
+  kill's experience is shared by the server's party rules: the bonus for the member count, split by level squared.
+  Each drop is shared by the member count. A member's deaths are its own rate spread over the members, lower by
+  `PartyHealCoverage` with a healer among them; without a healer each member drinks its share of the potions.
+- **Errands.** Routine town errands (a gear upgrade, skills, a full bag, a soulshot top-up, the Merchant's business)
+  wait while in a party, and the decision log says so. Running out of potions or arrows, the class change and a zone
+  it is too low for still win: the member leaves the party and goes.
+- **Leaving.** A member also leaves after its rolled stay (`RealPartyStayMinMinutes` to `RealPartyStayMaxMinutes`,
+  60 to 180), after `RealPartyMaxDeaths` (2) deaths in the party, when the levels drift further apart than the range,
+  or when it moves to another zone. A party of one breaks up.
+- **Nobody to party with.** A bot that wants a group and finds nobody keeps the imagined party described under
+  `ColdParty`, and its decision log says "Wanted a party but no free bot ... so it hunts in an imagined party".
+- **Live.** The members go hot and cool together. Their characters form a real game party (random loot), the others
+  follow the leader and join its fight, and the game itself shares exp and loot. A live bot in a bot party answers a
+  player's invite with "already in a pt". The party is saved in the row's `party` column, so it survives restarts.
+- **Off.** `RealParties = False` turns real parties off; the imagined party stays as it was.
+
 ## Removing bots
 
 The l2admin monitor can delete one bot, the ticked bots, or reduce the population to a number (it picks random bots
@@ -145,6 +278,21 @@ keeps it.
 | `RetrySeconds` | How long a bot with no way on waits in town before trying again (at least 30). A bot too poor for a gatekeeper walks to the nearest fitting zone instead. |
 | `WalkToTownWithin` | A town closer than this is walked to even with a Scroll of Escape. |
 | `DropIncome` | Cold kills pay from the zone monsters' real drop lists at this server's rates: adena, plus loot sold at half price on the next town visit. |
+| `BotItems` | Bots keep their loot as real items in a bag and a warehouse each, and sort them on each town visit (see "Bags and warehouses"). False brings back the old loot value sold in one lot. Default `True`; read at start. |
+| `BotItemsFutureGearLevels` | How many levels ahead a bot keeps a piece of gear it cannot wear yet. Default 5. |
+| `BotItemsLoadPercent` | Share of the class's weight limit a bot carries at most, gear and supplies included. Default 50 (the first weight penalty). |
+| `BotItemsTownAtPercent` | How full the bag is (slots or weight) when the bot heads to town to empty it. Default 80. |
+| `TraderPricePercent` | What a town trader pays, in percent of the NPC vendor price (100 at least). Default 120. |
+| `TraderCap` | How many pieces of an item that does not stack a town's stock holds before its trader stops buying it. Default 5. |
+| `TraderStackCap` | The same for an item that stacks. Default 250. |
+| `TraderCaps` | Caps for single items, `itemId:cap,itemId:cap`, over the two above. Default empty. |
+| `OverflowTown` | The town the traders' surplus moves to. Blank for no moves. Default Giran. |
+| `OverflowMinutes` | How often the surplus moves. Default 60. |
+| `OverflowReservePercent` | The share of its trader cap a town keeps of an item its hunters can use. Default 50. |
+| `OverflowCap` / `OverflowStackCap` | The overflow town's trader caps, instead of `TraderCap` and `TraderStackCap`. Default 20 and 400. |
+| `OverflowCaps` | Its caps for single items, `itemId:cap,itemId:cap`. Default empty. |
+| `RaidLootPricePercent` | What the town trader pays for special raid loot, in percent of its reference price. Default 80. |
+| `TraderShopPriceMin` / `TraderShopPriceMax` | What the SELL vendors ask for town stock an NPC shop also sells, in percent of the shop's price (never below what the trader paid). Default 70 and 90. |
 | `ColdDeathsPerHour` / `DeathRecoverSeconds` | How often a cold bot dies in the middle of a fitting zone (riskier at the bottom, without potions, with old gear, as a caster), and how long it recovers in town. |
 | `ZoneCombat` / `ZoneCombatFile` | Zone combat: each cold bot's kills per minute and deaths per hour come from its gear grade and learned skills against the average monster of the zone it hunts in (`data/zone_combat.tsv`, built from the datapack by `tools/combat_sim/build_zone_combat.py`), instead of one flat rate. Calibrated so a well-geared bot in the median zone gets `ColdKillsPerMinute` and `ColdDeathsPerHour`. `False` (or a missing file) keeps the flat rates. |
 | `ColdFightShare` / `SkillDamageFloor` | How much of a kill cycle is actual fighting (the rest, finding mobs and looting, does not depend on gear), and the damage a bot with none of its level's skills does (1.0 with all). |
@@ -184,7 +332,7 @@ keeps it.
 **One list of needs.** `ColdLife.needsOf` reads a bot's errands (class change, skills, gear, the Merchant's craft) and whether a class change is pending in one place; the goal planner and the raid director both read it.
 
 
-Town stock (`TownStock`, table `living_town_listings`): the sellable items bots hunt (cold bots from the zone's drop lists and rates, hot bots from the real items in their bag; weapons and armor are left out of the cold count) go into the stock of the town they sell in, each kept as the hunting bot's own listing, like a back-end auction house. A bot is not paid when items drop. It is paid when they sell, or when the stock clears: every status snapshot, a share of each listing (half of it every `TownStockHalfLifeHours`, default 1, so a bot's unsold drops are vendored within a couple of hours and it can keep going) is vendored and its owner gets the vendor price. The fake-player SELL and PACKAGE vendors within 6000 units of a town's arrival point sell only that town's stock (no rolled goods): a vendor opens a shop once the town has at least two different items for it, checks every 30 seconds, trims its lines as the goods go and closes when they are gone. When a player buys a line, the items leave the stock and the adena goes to the bots they belonged to, split by how many each owned: added to the live character when the bot is in the world, else to its row (the shop price is 1.0 to 1.4 times the reference price, so it pays more than the vendor). BUY, Ancient Adena, craft and chat-arranged deal stores are not changed. With the module off, the SELL and PACKAGE vendors roll their own stock as they did before (shots, materials and gear). The stock is saved with each status snapshot and written to `LivingPopulation-townstock.json` next to it.
+Town stock (`TownStock`, table `living_town_listings`): the sellable items bots hunt (cold bots from the zone's drop lists and rates, hot bots from the real items in their bag; weapons and armor are left out of the cold count) go into the stock of the town they sell in, each kept as the hunting bot's own listing, like a back-end auction house. A bot is not paid when items drop. It is paid when they sell, or, only while `BotItems` is off, when the stock clears: every status snapshot, a share of each listing (half of it every `TownStockHalfLifeHours`, default 1) is vendored and its owner gets the vendor price. With `BotItems` on, hunters sell their loot to the town traders instead (see "Town traders") and the stock is never cleared. The fake-player SELL and PACKAGE vendors within 6000 units of a town's arrival point sell only that town's stock (no rolled goods): a vendor opens a shop once the town has at least two different items for it, checks every 30 seconds, trims its lines as the goods go and closes when they are gone. When a player buys a line, the items leave the stock and the adena goes to the bots they belonged to (to no one for the trader's items), split by how many each owned: added to the live character when the bot is in the world, else to its row (the shop price is 1.0 to 1.4 times the reference price, so it pays more than the vendor). BUY, Ancient Adena, craft and chat-arranged deal stores are not changed. With the module off, the SELL and PACKAGE vendors roll their own stock as they did before (shots, materials and gear). With `BotItems` on (the default), the hunters' loot and raid loot reach the stock through the town traders; the Merchant's goods go in under her own name. `TownStockShops = False` turns the town stock off while the module runs: bots are paid for their loot at once and the vendors roll their own stock again; the saved stock stays in its table for when it is turned back on (read at start, so it needs a restart). The stock is saved with each status snapshot and written to `LivingPopulation-townstock.json` next to it.
 
 The zone combat model (`ZoneCombat`, rotations, zone supply, deaths, experience) is explained in detail in `ZONE_COMBAT.md`.
 
@@ -204,7 +352,7 @@ An Artisan or Warsmith cold bot supplies the D and C soulshots and blessed spiri
 - **Her class path.** She crafts as an Artisan (level 20), a Warsmith (level 40) and a Maestro (level 76). Her class change comes first like any bot's, before her shopping and crafting. After a crafting trip she visits her trainer for any skills that wait, since crafting comes before the trainer in the town errands.
 - **Not yet.** Hunters do not buy from these shops yet (they hunt without shots when out); the Merchant does not drop its trips when it is a live character.
 - **Buying.** A bot that fires D or better shots (blessed spiritshots for mages from D grade on, since only blessed ones are made) buys them only from the shops: at the grocer they are not for sale. When it needs shots and the shop in Gludio (D) or Giran (C) holds a worthwhile batch, it goes there by gatekeeper (the usual fee above the free level), buys what it can afford above its reserve at the shop's price, and the shots leave the stock and the price goes to Sateya. With the shop empty it hunts without shots, as it always has. Stock of earlier-grade shots it holds when its weapon grade rises is not converted.
-- **Outgrown shots.** When the shots a bot fires change (a weapon upgrade, a class change), the shots it still holds are no use. D and C shots go back to the shop that sells them: they leave the bot, go onto the shelf under Sateya's name, the bot is paid the price the shop sells at now, and that adena comes out of Sateya's purse (it cannot go below zero). Any other old shots (no grade and the like) are sold to a vendor at half the reference price. Every sale in SatDShots or SatCShots pays Sateya, whether the shots were her crafts or buy-backs.
+- **Outgrown shots.** With town traders running (`BotItems` on) old shots sell to the trader, see "Supplies by grade". Without them, when the shots a bot fires change (a weapon upgrade, a class change), the shots it still holds are no use. D and C shots go back to the shop that sells them: they leave the bot, go onto the shelf under Sateya's name, the bot is paid the price the shop sells at now, and that adena comes out of Sateya's purse (it cannot go below zero). Any other old shots (no grade and the like) are sold to a vendor at half the reference price. Every sale in SatDShots or SatCShots pays Sateya, whether the shots were her crafts or buy-backs.
 ### Gear crafting (`MerchantGearCrafting`)
 
 Sateya also crafts armor and weapons, on order. It runs after the shots: when the shots need nothing, she turns to the orders. There is no gear shop; the hunter and Sateya meet and trade.
@@ -216,7 +364,7 @@ Sateya also crafts armor and weapons, on order. It runs after the shots: when th
 - **One at a time, and slow.** She crafts one order at a time. A craft takes `MerchantGearCraftMinutes` (45) at Create Item level 1, shorter as the level rises (to a quarter), and longer for a recipe near her limit.
 - **Travel.** She walks the towns that hold the stock (`MerchantShopLegSeconds` a town: the walk to the gatekeeper, the teleport and the shops), with no gatekeeper fee (a level 1 did the walking), crafts in the last of them, then takes the piece to Gludio (D) or Giran (C and better) and waits `MerchantMeetMinutes`. She pays the gatekeeper to Devil's Isle for shots above `FreeTeleportLevel`, so she pays when she levels at 41+.
 - **The trade.** The finished piece is parked in the sale town's stock under her name, reserved for the hunter that ordered it. The hunter sees the order at its next town visit, pays the gatekeeper if it is somewhere else and can still afford what it owes (the price less its advance), goes to the town and buys the piece like any offer: it leaves the stock, she is paid, the order closes. It is one transfer, so two hunters cannot take the same piece. A piece nobody comes for in `MerchantReadyHours` is sold to a vendor at half its reference price and the advance is returned.
-- **Reagents.** The town stock clearing never takes crafting reagents or recipes, her shots, or her parked gear; the clearing never touches those, so the quick clearing of everything else (`TownStockHalfLifeHours` 1) does not starve her.
+- **Reagents.** The town stock clearing (only with `BotItems` off) never takes crafting reagents or recipes, her shots, or her parked gear, so it does not starve her. A finished piece is always taken from her own listing, never a hunter's or the trader's copy of the same item.
 - **Reserves.** She keeps `MerchantWorkingCapital` adena (default 3,000,000) for crafting and shots before she spends any on her own gear or skills, and spends only `MerchantUpgradeShare` (default 0.5) of what is above that plus her usual operating reserve.
 
 - **Staying cold.** Sateya is a live character only while she hunts or walks to her zone: her town business and trips run cold, so a player walking up to her cannot break one. If she is live when she leaves the hunt, she cools.
@@ -230,7 +378,7 @@ Raid bosses are hunted by the cold bots themselves, no bot decides it. Every `Ra
 - **Saved right away**: when a party leaves and when it comes home (win, wipe or turned back), each member's row is written at once, not at its next resolve.
 - **Who is free**: a bot with its class change to do (quest under way, or its level due) is not asked. Its other errands (gear, skills, a zone move) do not hold it back, since a raid is rarer and pays more; it stops at the nearest grocer first and stocks up on potions, shots and scrolls (no gear), as a player would before the fight.
 - **The run**: the party leaves hunting (activity `raiding`, cold the whole time), gathers `RaidGatherMinutes`, walks to the boss and fights. When it ends, every member reads a Scroll of Escape to the nearest town and runs its normal errands there.
-- **The loot** (`RaidLoot`): the boss's real drop list is rolled once at the server's raid rates. Adena is split equally. The items are split as evenly in value as whole items allow, as cooperative players would: the most valuable item goes to whoever holds the least so far. Each member's items go into the town stock under the member's own id, so they sell in the shops and pay the owner. Experience and SP are shared with the party bonus.
+- **The loot** (`RaidLoot`): the boss's real drop list is rolled once at the server's raid rates. Adena is split equally. The items are split as evenly in value as whole items allow, as cooperative players would: the most valuable item goes to whoever holds the least so far. Each member's items go into the town stock under the member's own id, so they sell in the shops and pay the owner. With `BotItems` and `TownStockShops` on, special loot (no NPC shop sells it, and it is D grade or better gear or a recipe, scroll or book) is sold to the trader of the raid's town at once at `RaidLootPricePercent` (80) of its reference price, paid once and over any cap; the rest goes into the member's bag and is sold, stored or kept on its town visit like hunting loot. Experience and SP are shared with the party bonus.
 - **Deaths**: on a win a member dies with a chance that grows as the margin shrinks; on a wipe all die, with the usual experience loss and recovery. A party that wipes goes again once with the same members (`RaidRetries`, each wipe costs every member the usual death); if it wipes again it is disbanded, and each of its members stays out of every raid party, for this boss or another, for `RaidCooldownMinutes` (30). The boss itself can be taken by another party at once.
 - **The world boss** (`RaidWorldSync`, on by default): a party only goes for a boss that stands alive in the world with no player within 3000 units and nobody fighting it, and a win kills the real boss with a command kill, so the server's own respawn timer starts and a player later finds the same state. If a player kills the boss or comes to it while the party is on the way, the party turns back with no loss. A raid does not survive a restart: its party goes back to hunting.
 - **Without the sync** (`RaidWorldSync = False`): the module keeps its own respawn clock (the spawn table's delay and random), saved in `LivingPopulation-raids.txt`, and the boss in the world is never touched.

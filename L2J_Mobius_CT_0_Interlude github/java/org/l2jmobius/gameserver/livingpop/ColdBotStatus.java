@@ -21,6 +21,7 @@ package org.l2jmobius.gameserver.livingpop;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.IntFunction;
 import java.util.function.IntToLongFunction;
 
 /**
@@ -77,6 +78,16 @@ public final class ColdBotStatus
 	 */
 	public static String render(List<ColdBot> bots, int directorTarget, long now, int gearTierLevelStep, Map<Long, List<String[]>> equipment, IntToLongFunction expToNext, int maxLevel)
 	{
+		return render(bots, directorTarget, now, gearTierLevelStep, equipment, expToNext, maxLevel, null);
+	}
+
+	/**
+	 * Renders the snapshot as {@link #render(List, int, long, int, Map, IntToLongFunction, int)} does, with each bot's
+	 * items: what it carries and what its warehouse keeps.
+	 * @param itemName an item's name, or null to leave the items out
+	 */
+	public static String render(List<ColdBot> bots, int directorTarget, long now, int gearTierLevelStep, Map<Long, List<String[]>> equipment, IntToLongFunction expToNext, int maxLevel, IntFunction<String> itemName)
+	{
 		final Map<String, Integer> byRace = new TreeMap<>();
 		final Map<String, Integer> byBand = new TreeMap<>();
 		for (ColdBot bot : bots)
@@ -115,6 +126,10 @@ public final class ColdBotStatus
 			sb.append("\"adena\":").append(bot.getAdena()).append(',');
 			sb.append("\"soulshots\":").append(bot.getSoulshots()).append(',');
 			sb.append("\"potions\":").append(bot.getPotions()).append(',');
+			sb.append("\"potionKinds\":").append(quote(bot.encodePotions())).append(',');
+			sb.append("\"arrowItem\":").append(bot.getArrowItem()).append(',');
+			sb.append("\"arrows\":").append(bot.getArrows()).append(',');
+			sb.append("\"party\":").append(bot.getParty()).append(',');
 			sb.append("\"gearTier\":").append(bot.getGearTier()).append(',');
 			sb.append("\"escapes\":").append(bot.getEscapes()).append(',');
 			sb.append("\"loot\":").append(bot.getLoot()).append(',');
@@ -137,6 +152,15 @@ public final class ColdBotStatus
 					sb.append("{\"slot\":").append(quote(worn.get(item)[0])).append(",\"item\":").append(quote(worn.get(item)[1])).append('}');
 				}
 				sb.append("],");
+			}
+			if (itemName != null)
+			{
+				final BotItems items = bot.getItems();
+				sb.append("\"carried\":");
+				appendItems(sb, items.carried(), itemName);
+				sb.append(",\"warehouse\":");
+				appendItems(sb, items.warehouse(), itemName);
+				sb.append(",\"itemsWorth\":").append(bot.getItemsWorth()).append(',');
 			}
 			sb.append("\"sp\":").append(bot.getSp()).append(',');
 			final Map<Integer, Integer> skills = SkillPlanner.decode(bot.getSkills());
@@ -183,6 +207,23 @@ public final class ColdBotStatus
 
 		final int lower = (level / 10) * 10;
 		return lower + "-" + (lower + 9);
+	}
+
+	private static void appendItems(StringBuilder sb, Map<Integer, Long> items, IntFunction<String> itemName)
+	{
+		sb.append('[');
+		boolean first = true;
+		for (Map.Entry<Integer, Long> entry : items.entrySet())
+		{
+			if (!first)
+			{
+				sb.append(',');
+			}
+			first = false;
+			final String name = itemName.apply(entry.getKey());
+			sb.append("{\"id\":").append(entry.getKey()).append(",\"item\":").append(quote((name == null) ? ("Item " + entry.getKey()) : name)).append(",\"count\":").append(entry.getValue()).append('}');
+		}
+		sb.append(']');
 	}
 
 	private static String countObject(Map<String, Integer> counts)

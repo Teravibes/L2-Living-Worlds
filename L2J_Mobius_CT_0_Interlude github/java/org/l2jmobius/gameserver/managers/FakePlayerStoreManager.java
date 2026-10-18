@@ -458,8 +458,8 @@ public class FakePlayerStoreManager
 	}
 
 	/**
-	 * Cuts an open store's supplied lines down to what the supply still holds, drops its rolled lines when a supply is
-	 * set, and closes the store when nothing is left.
+	 * Sets an open store's supplied lines to what the supply holds now (FPC-323: up as well as down), drops its rolled
+	 * lines when a supply is set, and closes the store when nothing is left.
 	 * @param npc the vendor
 	 * @param look its appearance
 	 */
@@ -477,7 +477,7 @@ public class FakePlayerStoreManager
 				if (entry.getSource() != null)
 				{
 					final int held = (supply == null) ? 0 : supply.available(entry.getSource(), entry.getItemId());
-					entry.decrease(entry.getCount() - held);
+					entry.restock(held); // FPC-323: grows too, as the town's stock of it grows
 				}
 				else if (supply != null)
 				{

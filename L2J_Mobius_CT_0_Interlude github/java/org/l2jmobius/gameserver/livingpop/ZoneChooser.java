@@ -43,7 +43,7 @@ public final class ZoneChooser
 	/** A bot leaves the zone it is in when another that fits is worth this much more (its worth is under this share of the best). */
 	public static final double STAY_SHARE = 0.7;
 	public static final double WALK_RANGE = 15000;
-	/** Levels past a zone's top a bot keeps hunting there before it counts as outleveled (L2Solo allows about 4). */
+	/** Levels past a zone's top a bot keeps hunting there when its monster level is unknown (L2Solo allows about 4). */
 	public static final int OUTLEVEL_SLACK = 4;
 	/** The furthest below its level a bot looks for a zone that pays when nothing within {@link #OUTLEVEL_SLACK} does. */
 	public static final int RETREAT_MAX = 10;
@@ -177,7 +177,9 @@ public final class ZoneChooser
 		// Newbies hunt in their own race's newbie grounds, like new players.
 		for (Zone zone : catalog.zones())
 		{
-			if (zone.isStarter() && zone.starterRace().equals(situation.race()) && (situation.level() <= zone.maxLevel()) && !situation.avoids(zone))
+			// By its own level: while it avoids a zone it picks as if a little lower, which must not send a level 11 or 12
+			// bot back to newbie grounds that end at 10 (FPC-320).
+			if (zone.isStarter() && zone.starterRace().equals(situation.race()) && (ownLevel(situation) <= zone.maxLevel()) && !situation.avoids(zone))
 			{
 				// On foot from a town on their land, by gatekeeper from one across the water (FPC-277).
 				final Choice starter = route(zone, town, catalog, situation.freeTeleport());
@@ -188,10 +190,11 @@ public final class ZoneChooser
 			}
 		}
 
-		// Keep the current zone while it still fits (up to OUTLEVEL_SLACK levels past its top) and is not clearly
-		// overcrowded. A zone just at its limit is kept: the bots already there do not all bounce out to another one.
+		// Keep the current zone until it is outgrown (more than Zone.OUTGROWN_GAP levels above its average monster) and
+		// while it is not clearly overcrowded. A zone just at its limit is kept: the bots already there do not all bounce
+		// out to another one.
 		final Zone current = situation.currentZone();
-		if ((current != null) && !current.isStarter() && !situation.avoids(current) && !situation.warns(current) && !situation.cannotReturnFrom(current, catalog) && (situation.level() >= current.minLevel()) && (situation.level() <= (current.maxLevel() + OUTLEVEL_SLACK)) && !overFull(current, situation) && !clearlyWorse(current, situation, catalog, town) && !(situation.worth(current) < 0.0))
+		if ((current != null) && !current.isStarter() && !situation.avoids(current) && !situation.warns(current) && !situation.cannotReturnFrom(current, catalog) && (situation.level() >= current.minLevel()) && (situation.level() <= current.lastLevel()) && !overFull(current, situation) && !clearlyWorse(current, situation, catalog, town) && !(situation.worth(current) < 0.0))
 		{
 			final Choice stay = route(current, town, catalog, situation.freeTeleport());
 			if ((stay != null) && (stay.fee() <= situation.budget()))
@@ -204,7 +207,7 @@ public final class ZoneChooser
 		final List<Choice> crowded = new ArrayList<>();
 		for (Zone zone : catalog.zones())
 		{
-			if (zone.isStarter() || !zone.fits(situation.level()) || situation.avoids(zone) || situation.cannotReturnFrom(zone, catalog))
+			if (zone.isStarter() || !zone.suits(situation.level()) || situation.avoids(zone) || situation.cannotReturnFrom(zone, catalog))
 			{
 				continue;
 			}
@@ -225,7 +228,7 @@ public final class ZoneChooser
 				options.addAll(others);
 			}
 		}
-		retreatIfLosing(options, situation, catalog, town);
+		retreatIfLosing(options, crowded, situation, catalog, town);
 		if (options.isEmpty())
 		{
 			// The zone limit is a preference, not a wall: when every zone that fits is full, the bot still travels the
@@ -296,12 +299,16 @@ public final class ZoneChooser
 	 * no potions, a hard class), a zone a few levels below pays better and keeps it alive until it grows into the band. Looks
 	 * down {@link #OUTLEVEL_SLACK} levels first and up to {@link #RETREAT_MAX} only when nothing closer pays; the zone worth already
 	 * drops a zone whose monsters are past the server's experience level gap. Does nothing without zone worths, or while any zone that fits pays.
+	 * A full zone that fits and pays counts too: when every such zone is full the bot goes to the least crowded of them, not
+	 * below its level (FPC-319).
 	 */
-	private static void retreatIfLosing(List<Choice> options, Situation situation, ZoneCatalog catalog, Town town)
+	private static void retreatIfLosing(List<Choice> options, List<Choice> crowded, Situation situation, ZoneCatalog catalog, Town town)
 	{
 		double best = Double.NEGATIVE_INFINITY;
 		boolean known = false;
-		for (Choice option : options)
+		final List<Choice> fitting = new ArrayList<>(options);
+		fitting.addAll(crowded);
+		for (Choice option : fitting)
 		{
 			final double worth = situation.worth(option.zone());
 			if (!Double.isNaN(worth))
@@ -310,7 +317,7 @@ public final class ZoneChooser
 				best = Math.max(best, worth);
 			}
 		}
-		if ((!known && !options.isEmpty()) || (best > 0.0))
+		if ((!known && !fitting.isEmpty()) || (best > 0.0))
 		{
 			return;
 		}
@@ -370,7 +377,7 @@ public final class ZoneChooser
 	}
 
 	/**
-	 * The cheapest way from a town to a zone.
+	 * The cheapest way from a town to a zone, at the listed fees.
 	 * @param zone the zone
 	 * @param town the town
 	 * @param catalog the catalog (for hops)
@@ -393,6 +400,16 @@ public final class ZoneChooser
 	{
 		final Choice way = cheapest(zone, town, catalog);
 		return (freeTeleport && (way != null) && (way.fee() > 0)) ? new Choice(way.zone(), way.way(), way.viaTown(), 0L, way.arrival()) : way;
+	}
+
+	/**
+	 * The cheapest way from a town to a zone for a bot of this level: free when the catalog's free teleport level covers it
+	 * (FPC-300), as for a player.
+	 * @param level the bot's own level
+	 */
+	public static Choice route(Zone zone, Town town, ZoneCatalog catalog, int level)
+	{
+		return route(zone, town, catalog, (catalog.freeTeleportLevel() > 0) && (level <= catalog.freeTeleportLevel()));
 	}
 
 	private static Choice cheapest(Zone zone, Town town, ZoneCatalog catalog)
@@ -463,7 +480,7 @@ public final class ZoneChooser
 		for (Zone zone : catalog.zones())
 		{
 			// Never on foot across the sea (FPC-277).
-			if (zone.isStarter() || !zone.fits(situation.level()) || situation.avoids(zone) || !catalog.sameLand(zone.center(), town.arrival()))
+			if (zone.isStarter() || !zone.suits(situation.level()) || situation.avoids(zone) || !catalog.sameLand(zone.center(), town.arrival()))
 			{
 				continue;
 			}
@@ -482,12 +499,12 @@ public final class ZoneChooser
 			// hunt the highest zone it has outgrown rather than wait in town forever (FPC-297).
 			for (Zone zone : catalog.zones())
 			{
-				if (zone.isStarter() || (zone.maxLevel() >= situation.level()) || situation.avoids(zone) || !catalog.sameLand(zone.center(), town.arrival()))
+				if (zone.isStarter() || (top(zone) >= situation.level()) || situation.avoids(zone) || !catalog.sameLand(zone.center(), town.arrival()))
 				{
 					continue;
 				}
 				final double distance = zone.center().distance(town.arrival());
-				if ((best == null) || (zone.maxLevel() > best.maxLevel()) || ((zone.maxLevel() == best.maxLevel()) && (distance < bestDistance)))
+				if ((best == null) || (top(zone) > top(best)) || ((top(zone) == top(best)) && (distance < bestDistance)))
 				{
 					best = zone;
 					bestDistance = distance;
@@ -495,6 +512,12 @@ public final class ZoneChooser
 			}
 		}
 		return (best == null) ? null : new Choice(best, Way.WALK, null, 0L, town.arrival());
+	}
+
+	/** @return the highest level a bot picks this zone at: its top, or less when it is outgrown sooner */
+	private static int top(Zone zone)
+	{
+		return Math.min(zone.maxLevel(), zone.lastLevel());
 	}
 
 	/** The center of the race's newbie grounds, standing in for its home village; null when the race has none. */
@@ -508,6 +531,12 @@ public final class ZoneChooser
 			}
 		}
 		return null;
+	}
+
+	/** @return the bot's own level: {@link Situation#level()} is two lower while it avoids a zone ({@link ColdRisk#AVOID_LEVEL_PENALTY}) */
+	private static int ownLevel(Situation situation)
+	{
+		return (situation.avoid() != null) ? (situation.level() + ColdRisk.AVOID_LEVEL_PENALTY) : situation.level();
 	}
 
 	private static int occupancy(Zone zone, Situation situation)
@@ -545,7 +574,7 @@ public final class ZoneChooser
 		double best = Double.NEGATIVE_INFINITY;
 		for (Zone zone : catalog.zones())
 		{
-			if (zone.isStarter() || !zone.fits(situation.level()) || situation.avoids(zone) || situation.cannotReturnFrom(zone, catalog) || ((zone != current) && full(zone, situation)))
+			if (zone.isStarter() || !zone.suits(situation.level()) || situation.avoids(zone) || situation.cannotReturnFrom(zone, catalog) || ((zone != current) && full(zone, situation)))
 			{
 				continue;
 			}

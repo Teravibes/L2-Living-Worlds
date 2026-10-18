@@ -158,6 +158,9 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/GearOrders.java" \
             "java/org/l2jmobius/gameserver/livingpop/PlayerRequests.java" \
             "java/org/l2jmobius/gameserver/livingpop/ShotDemand.java" \
+            "java/org/l2jmobius/gameserver/livingpop/EconomyLedger.java" \
+            "java/org/l2jmobius/gameserver/livingpop/BotItems.java" \
+            "java/org/l2jmobius/gameserver/livingpop/BotParties.java" \
             "java/org/l2jmobius/gameserver/managers/CrestRules.java" \
             "java/org/l2jmobius/gameserver/managers/LootHandoverRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomFightRules.java" \
@@ -189,6 +192,8 @@ jobs:
           java -cp build/test-classes ModuleFrameworkTest
           java -cp build/test-classes LivingPopulationTest
           java -cp build/test-classes LivingTravelTest
+          java -cp build/test-classes EconomyLedgerTest
+          java -cp build/test-classes BotItemsTest
 
       - name: Set up Node
         uses: actions/setup-node@v4

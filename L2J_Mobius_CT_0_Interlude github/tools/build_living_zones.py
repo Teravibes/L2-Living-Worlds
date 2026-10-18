@@ -340,7 +340,9 @@ def main():
             continue
         pos = positions[npc_id]
         town, arrival = nearest_region(pos)
-        if town in towns and dist(arrival, pos) <= 6000:
+        # A grocer may stand farther from the arrival point than 6000 when it is next to a gatekeeper (Rune's stands
+        # on the lower level, by the gatekeeper there).
+        if town in towns and (dist(arrival, pos) <= 6000 or any(dist(g, pos) <= 3000 for _gk, g in towns[town]["gatekeepers"])):
             towns[town]["grocers"].append((npc_id, pos))
     for npc_id in sorted(masters):
         if npc_id not in positions:
@@ -417,12 +419,16 @@ def main():
         if not spots:
             problems.append("zone %s: no monster spawns in its level range" % name)
             continue
-        lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d">' % (name.replace("'", "&apos;"), lo, hi))
+        monsters = zone_monsters((tx, ty), spawns, npcs, lo, hi, SPOT_RADIUS)
+        # The monsters' average level, weighted by spawn count: bots move on once they are more than 5 levels above it,
+        # where the monsters' drops start to fade (FPC-301).
+        mob_level = sum(npcs[npc_id][0] * count for npc_id, count in monsters.items()) / max(1, sum(monsters.values()))
+        lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d"%s>' % (name.replace("'", "&apos;"), lo, hi, (' mobLevel="%.1f"' % mob_level) if monsters else ""))
         for town, (x, y, z, fee) in sorted(found, key=lambda f: f[1][3]):
             lines.append('\t\t<teleport town="%s" x="%d" y="%d" z="%d" fee="%d" />' % (town, x, y, z, fee))
         for x, y, z in spots:
             lines.append('\t\t<spot x="%d" y="%d" z="%d" />' % (x, y, z))
-        lines.extend(monster_lines(zone_monsters((tx, ty), spawns, npcs, lo, hi, SPOT_RADIUS)))
+        lines.extend(monster_lines(monsters))
         lines.append("\t</zone>")
     lines.append("</zones>")
 

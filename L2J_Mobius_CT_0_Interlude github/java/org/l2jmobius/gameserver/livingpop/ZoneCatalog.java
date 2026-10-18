@@ -147,9 +147,45 @@ public final class ZoneCatalog
 	 * @param teleports the gatekeeper routes into it (empty for newbie grounds, which are reached on foot)
 	 * @param spots real monster spawn points to hunt at (never empty)
 	 * @param monsters the monsters living there, whose real drop lists pay a cold bot (empty in an older catalog)
+	 * @param mobLevel the average level of those monsters, weighted by how many spawn (0 when unknown)
 	 */
-	public record Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters)
+	public record Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel)
 	{
+		/**
+		 * How far above its monsters' average level a bot hunts a zone before it has outgrown it (FPC-301). Past 5 levels
+		 * above a monster its item drops start to fade (Rates.ini DropItemMinLevelDifference), which is also where
+		 * leveling guides say to move on.
+		 */
+		public static final int OUTGROWN_GAP = 5;
+
+		public Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters)
+		{
+			this(name, minLevel, maxLevel, starterRace, teleports, spots, monsters, 0.0);
+		}
+
+		/**
+		 * @return the highest level a bot keeps hunting here: no more than {@link #OUTGROWN_GAP} above the average
+		 *         monster, the top of the range for newbie grounds, and the top plus {@link ZoneChooser#OUTLEVEL_SLACK} when
+		 *         the monster level is unknown
+		 */
+		public int lastLevel()
+		{
+			if (isStarter())
+			{
+				return maxLevel;
+			}
+			return (mobLevel > 0) ? (int) Math.floor(mobLevel + OUTGROWN_GAP) : (maxLevel + ZoneChooser.OUTLEVEL_SLACK);
+		}
+
+		/**
+		 * @param level a bot level
+		 * @return whether a bot of this level would pick this zone: inside its range and not yet outgrown
+		 */
+		public boolean suits(int level)
+		{
+			return fits(level) && (level <= lastLevel());
+		}
+
 		/**
 		 * @param level a bot level
 		 * @return whether the level is inside this zone's range
@@ -191,6 +227,7 @@ public final class ZoneCatalog
 	private final List<Town> _towns;
 	private final List<Zone> _zones;
 	private final List<Island> _islands;
+	private final int _freeTeleportLevel;
 	private final Map<String, Map<String, Long>> feeCache = new ConcurrentHashMap<>();
 
 	public ZoneCatalog(List<Town> towns, List<Zone> zones)
@@ -200,9 +237,44 @@ public final class ZoneCatalog
 
 	public ZoneCatalog(List<Town> towns, List<Zone> zones, List<Island> islands)
 	{
+		this(towns, zones, islands, 0);
+	}
+
+	private ZoneCatalog(List<Town> towns, List<Zone> zones, List<Island> islands, int freeTeleportLevel)
+	{
 		_towns = Collections.unmodifiableList(new ArrayList<>(towns));
 		_zones = Collections.unmodifiableList(new ArrayList<>(zones));
 		_islands = Collections.unmodifiableList(new ArrayList<>(islands));
+		_freeTeleportLevel = Math.max(0, freeTeleportLevel);
+	}
+
+	/**
+	 * @param level the highest level the gatekeepers teleport for free, as for players (MaxFreeTeleportLevel in
+	 *            Player.ini); 0 when everyone pays
+	 * @return this catalog with that rule
+	 */
+	public ZoneCatalog withFreeTeleportLevel(int level)
+	{
+		return new ZoneCatalog(_towns, _zones, _islands, level);
+	}
+
+	/** @return the highest level the gatekeepers teleport for free (0 when everyone pays) */
+	public int freeTeleportLevel()
+	{
+		return _freeTeleportLevel;
+	}
+
+	/**
+	 * What a gatekeeper actually charges a bot, the same as a player of its level: nothing up to the free teleport level
+	 * (FPC-300). Before this bots paid the listed fee at every level, so a level 18 on Talking Island could not afford
+	 * the 18,000 to Gludin that a player of its level pays nothing for, and never left the island.
+	 * @param listed the listed fee, or -1 when there is no such route
+	 * @param level the bot's level
+	 * @return the fee it pays, or -1 when there is no such route
+	 */
+	public long fee(long listed, int level)
+	{
+		return ((listed > 0) && (level <= _freeTeleportLevel)) ? 0L : listed;
 	}
 
 	/** @return an empty catalog (travel is then inert) */
@@ -492,6 +564,36 @@ public final class ZoneCatalog
 	}
 
 	/**
+	 * The levels a town's hunters are: the level range of the zones that have it as their nearest shopping town (from any
+	 * of their spots), so the gear its trader keeps is gear they can use.
+	 * @return town name to {lowest, highest} level, only for towns some zone sells in
+	 */
+	public Map<String, int[]> levelsNear()
+	{
+		final Map<String, int[]> levels = new HashMap<>();
+		for (Zone zone : _zones)
+		{
+			for (Point spot : zone.spots())
+			{
+				final Town town = nearestShoppingTown(spot);
+				if (town != null)
+				{
+					levels.merge(town.name(), new int[]
+					{
+						zone.minLevel(),
+						zone.maxLevel()
+					}, (a, b) -> new int[]
+					{
+						Math.min(a[0], b[0]),
+						Math.max(a[1], b[1])
+					});
+				}
+			}
+		}
+		return levels;
+	}
+
+	/**
 	 * The zone whose nearest spot is closest to a point, used to recognise where a bot is standing (for example after a
 	 * hot bot moved on its own).
 	 * @param at the point
@@ -620,7 +722,8 @@ public final class ZoneCatalog
 					continue; // a zone with nowhere to stand is unusable
 				}
 				final String race = element.getAttribute("starterRace");
-				zones.add(new Zone(element.getAttribute("name"), Integer.parseInt(element.getAttribute("minLevel")), Integer.parseInt(element.getAttribute("maxLevel")), race.isEmpty() ? null : race, List.copyOf(teleports), List.copyOf(spots), List.copyOf(monsters)));
+				final String mobLevel = element.getAttribute("mobLevel");
+				zones.add(new Zone(element.getAttribute("name"), Integer.parseInt(element.getAttribute("minLevel")), Integer.parseInt(element.getAttribute("maxLevel")), race.isEmpty() ? null : race, List.copyOf(teleports), List.copyOf(spots), List.copyOf(monsters), mobLevel.isEmpty() ? 0.0 : Double.parseDouble(mobLevel)));
 			}
 		}
 		return new ZoneCatalog(towns, zones, islands);

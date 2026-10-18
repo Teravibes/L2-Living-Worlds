@@ -20,6 +20,7 @@ package org.l2jmobius.gameserver.livingpop;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -27,14 +28,22 @@ import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntToLongFunction;
+import java.util.function.ToLongBiFunction;
 
 /**
- * The items each town holds, like a back-end auction house: every item belongs to the bot that hunted it, and what a
- * buyer pays goes to that owner. Items leave through shop sales ({@link #take}) and the stock clearing
- * ({@link #decay}). Pure (no game types), so the standalone test lane covers it.
+ * The items each town holds, like a back-end auction house. Loot hunters sold to the town trader belongs to the trader
+ * ({@link #TRADER}): it paid for it once, so a sale pays no one and the money leaves the bot economy. Other items belong
+ * to the bot that put them up (the Merchant's crafts), and what a buyer pays goes to that owner. Items leave through shop
+ * sales ({@link #take}), the traders' surplus moving to Giran ({@link #overflow}) and, only while bots keep loot as a
+ * value instead of items, the stock clearing ({@link #decay}).
+ * Pure (no game types), so the standalone test lane covers it.
  */
 public final class TownStock
 {
+	/** The owner id of what the town traders bought: last in id order, so a sale takes the bots' own listings first. */
+	public static final long TRADER = Long.MAX_VALUE;
+
 	/**
 	 * @param town the town the items are in
 	 * @param owner the id of the bot they belong to
@@ -60,12 +69,14 @@ public final class TownStock
 	 * @param perKill item id to expected count per kill
 	 * @param kills how many kills the span had
 	 * @param random the rounding source
+	 * @return item id to how many were added (empty when none)
 	 */
-	public synchronized void deposit(String town, long owner, Map<Integer, Double> perKill, double kills, Random random)
+	public synchronized Map<Integer, Long> deposit(String town, long owner, Map<Integer, Double> perKill, double kills, Random random)
 	{
+		final Map<Integer, Long> added = new HashMap<>();
 		if ((town == null) || (kills <= 0))
 		{
-			return;
+			return added;
 		}
 		for (Map.Entry<Integer, Double> entry : perKill.entrySet())
 		{
@@ -75,8 +86,10 @@ public final class TownStock
 			if (count > 0)
 			{
 				add(town, owner, entry.getKey(), count);
+				added.merge(entry.getKey(), count, Long::sum);
 			}
 		}
+		return added;
 	}
 
 	/**
@@ -135,6 +148,34 @@ public final class TownStock
 	}
 
 	/**
+	 * Takes items one owner has in a town (the Merchant's own crafted piece), never another owner's copies of it.
+	 * @param town a town
+	 * @param owner the owner
+	 * @param itemId an item
+	 * @param count how many
+	 * @return what was taken, or null when the owner has fewer than that there (nothing is taken then)
+	 */
+	public synchronized List<Listing> take(String town, long owner, int itemId, long count)
+	{
+		final Key key = new Key(town, owner, itemId);
+		final long have = _listings.getOrDefault(key, 0L);
+		if ((count < 1) || (have < count))
+		{
+			return null;
+		}
+		if (have == count)
+		{
+			_listings.remove(key);
+		}
+		else
+		{
+			_listings.put(key, have - count);
+		}
+		_changed.add(key);
+		return new ArrayList<>(List.of(new Listing(town, owner, itemId, count)));
+	}
+
+	/**
 	 * Removes a share of every listing, as the town clearing out its unsold goods: each listing loses its count times
 	 * the fraction, rounded up or down at random.
 	 * @param fraction the share to remove (0 to 1)
@@ -182,6 +223,88 @@ public final class TownStock
 			removed.add(new Listing(listing.town(), listing.owner(), listing.itemId(), count));
 		}
 		return removed;
+	}
+
+	/**
+	 * One move of trader stock to the overflow town.
+	 * @param from the town it left
+	 * @param itemId the item
+	 * @param count how many
+	 */
+	public record Transfer(String from, int itemId, long count)
+	{
+	}
+
+	/**
+	 * Moves the traders' surplus to the overflow town (Giran) in one step: a town keeps its reserve of an item, counting
+	 * every owner's copies, and only trader stock above it moves, up to the room the overflow town has left under its
+	 * cap. What leaves a town is exactly what the overflow town gains; nobody is paid, and nothing moves back. The
+	 * biggest surplus goes first, so a full overflow town takes from the towns that hold the most.
+	 * @param hub the overflow town
+	 * @param reserve how many of an item a town keeps (town, item id)
+	 * @param hubCap how many of an item the overflow town may hold
+	 * @return what moved
+	 */
+	public synchronized List<Transfer> overflow(String hub, ToLongBiFunction<String, Integer> reserve, IntToLongFunction hubCap)
+	{
+		final List<Transfer> surplus = new ArrayList<>();
+		for (Listing listing : listings())
+		{
+			if ((listing.owner() != TRADER) || listing.town().equals(hub))
+			{
+				continue;
+			}
+			final long over = Math.min(listing.count(), count(listing.town(), listing.itemId()) - Math.max(0L, reserve.applyAsLong(listing.town(), listing.itemId())));
+			if (over > 0)
+			{
+				surplus.add(new Transfer(listing.town(), listing.itemId(), over));
+			}
+		}
+		surplus.sort(Comparator.comparingLong(Transfer::count).reversed().thenComparing(Transfer::from).thenComparingInt(Transfer::itemId));
+		final List<Transfer> moved = new ArrayList<>();
+		for (Transfer transfer : surplus)
+		{
+			final long count = Math.min(transfer.count(), hubCap.applyAsLong(transfer.itemId()) - count(hub, transfer.itemId()));
+			if ((count > 0) && (take(transfer.from(), TRADER, transfer.itemId(), count) != null))
+			{
+				add(hub, TRADER, transfer.itemId(), count);
+				moved.add(new Transfer(transfer.from(), transfer.itemId(), count));
+			}
+		}
+		return moved;
+	}
+
+	/** The lowest level of each grade (none, D, C, B, A, S), as in the game. */
+	private static final int[] GRADE_LEVELS =
+	{
+		1,
+		20,
+		40,
+		52,
+		61,
+		76
+	};
+
+	/**
+	 * Whether hunters of a level range can use an item of a grade: no grade always (materials, recipes); a grade when
+	 * its levels (up to the next grade's) overlap the range.
+	 * @param grade the grade (0 none, 1 D up to 5 S)
+	 * @param levels {lowest, highest} hunter level, or null when no hunters sell there
+	 * @return whether it is worth keeping there
+	 */
+	public static boolean gradeFits(int grade, int[] levels)
+	{
+		if (grade <= 0)
+		{
+			return true;
+		}
+		if (levels == null)
+		{
+			return false;
+		}
+		final int from = GRADE_LEVELS[Math.min(grade, GRADE_LEVELS.length - 1)];
+		final int to = ((grade + 1) < GRADE_LEVELS.length) ? (GRADE_LEVELS[grade + 1] - 1) : Integer.MAX_VALUE;
+		return (from <= levels[1]) && (levels[0] <= to);
 	}
 
 	/**
@@ -261,6 +384,29 @@ public final class TownStock
 			left -= share;
 		}
 		return shares;
+	}
+
+	/**
+	 * What a store asks for town stock that an NPC shop also sells: a share of the shop's price, so a player has a reason
+	 * to buy it there, but never below what the trader paid (above the vendor's price), so buying it and selling it to an
+	 * NPC vendor never pays.
+	 * @param shop the NPC shop's price
+	 * @param vendor what the NPC vendor pays for one
+	 * @param traderPercent what the trader paid, in percent of the vendor price
+	 * @param share the share of the shop's price asked (0.7 to 0.9 by default)
+	 * @return the unit price
+	 */
+	public static long shopListPrice(long shop, long vendor, int traderPercent, double share)
+	{
+		final long paid = Math.max(vendor + 1L, (vendor * traderPercent) / 100L);
+		return Math.max(paid, Math.round(shop * share));
+	}
+
+	/** Empties the stock (before it is loaded again). */
+	public synchronized void clear()
+	{
+		_listings.clear();
+		_changed.clear();
 	}
 
 	/** @return whether anything changed since the last save */

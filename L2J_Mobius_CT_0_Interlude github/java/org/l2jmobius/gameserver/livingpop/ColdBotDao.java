@@ -43,13 +43,15 @@ public class ColdBotDao
 {
 	private static final Logger LOGGER = Logger.getLogger(ColdBotDao.class.getName());
 
+	private volatile TownStock _stock; // the town stock, whose trader listings a bot's sale changed are saved with its row; null when the stock is not saved
+
 	private static final String TABLE = "living_population_bots";
 	// The account PhantomManager creates Living Population characters on.
 	private static final String LIVINGPOP_ACCOUNT = "living_population";
 
-	private static final String SELECT_ALL = "SELECT id,name,race,class_id,level,level_exp,sp,adena,region,x,y,z,activity,phase,created_at,updated_at,last_resolved_at,next_resolve_at,hot_lock,char_id,soulshots,potions,gear_tier,goal,reward_claimed,stats_json,zone,town,escapes,leg,loot,deaths,risk,quest,skills,gear FROM " + TABLE;
-	private static final String INSERT = "INSERT INTO " + TABLE + " (name,race,class_id,level,level_exp,sp,adena,region,x,y,z,activity,phase,created_at,updated_at,last_resolved_at,next_resolve_at,hot_lock,char_id,soulshots,potions,gear_tier,goal,reward_claimed,stats_json,zone,town,escapes,leg,loot,deaths,risk,quest,skills,gear) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
-	private static final String UPDATE = "UPDATE " + TABLE + " SET class_id=?,level=?,level_exp=?,sp=?,adena=?,region=?,x=?,y=?,z=?,activity=?,phase=?,updated_at=?,last_resolved_at=?,next_resolve_at=?,hot_lock=?,char_id=?,soulshots=?,potions=?,gear_tier=?,goal=?,reward_claimed=?,stats_json=?,zone=?,town=?,escapes=?,leg=?,loot=?,deaths=?,risk=?,quest=?,skills=?,gear=? WHERE id=?";
+	private static final String SELECT_ALL = "SELECT id,name,race,class_id,level,level_exp,sp,adena,region,x,y,z,activity,phase,created_at,updated_at,last_resolved_at,next_resolve_at,hot_lock,char_id,soulshots,potions,gear_tier,goal,reward_claimed,stats_json,zone,town,escapes,leg,loot,deaths,risk,quest,skills,gear,carried,warehouse,potion_kinds,arrows,party FROM " + TABLE;
+	private static final String INSERT = "INSERT INTO " + TABLE + " (name,race,class_id,level,level_exp,sp,adena,region,x,y,z,activity,phase,created_at,updated_at,last_resolved_at,next_resolve_at,hot_lock,char_id,soulshots,potions,gear_tier,goal,reward_claimed,stats_json,zone,town,escapes,leg,loot,deaths,risk,quest,skills,gear,carried,warehouse,potion_kinds,arrows,party) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+	private static final String UPDATE = "UPDATE " + TABLE + " SET class_id=?,level=?,level_exp=?,sp=?,adena=?,region=?,x=?,y=?,z=?,activity=?,phase=?,updated_at=?,last_resolved_at=?,next_resolve_at=?,hot_lock=?,char_id=?,soulshots=?,potions=?,gear_tier=?,goal=?,reward_claimed=?,stats_json=?,zone=?,town=?,escapes=?,leg=?,loot=?,deaths=?,risk=?,quest=?,skills=?,gear=?,carried=?,warehouse=?,potion_kinds=?,arrows=?,party=? WHERE id=?";
 
 	// Columns added after the table was first created, with their definitions. install.sql creates new tables with all of
 	// them; CREATE TABLE IF NOT EXISTS never alters an existing table, so ensureColumns() adds any that are missing.
@@ -122,6 +124,26 @@ public class ColdBotDao
 		{
 			"gear",
 			"VARCHAR(255) DEFAULT NULL"
+		},
+		{
+			"carried",
+			"TEXT DEFAULT NULL"
+		},
+		{
+			"warehouse",
+			"TEXT DEFAULT NULL"
+		},
+		{
+			"potion_kinds",
+			"VARCHAR(64) DEFAULT NULL"
+		},
+		{
+			"arrows",
+			"VARCHAR(32) DEFAULT NULL"
+		},
+		{
+			"party",
+			"VARCHAR(64) DEFAULT NULL"
 		},
 	};
 
@@ -207,7 +229,7 @@ public class ColdBotDao
 				bot.setHotLock(rs.getBoolean("hot_lock"));
 				bot.setCharId(rs.getLong("char_id"));
 				bot.setSoulshots(rs.getLong("soulshots"));
-				bot.setPotions(rs.getLong("potions"));
+				bot.decodePotions(rs.getString("potion_kinds"), rs.getLong("potions")); // per kind; an older row has only the count
 				bot.setGearTier(rs.getInt("gear_tier"));
 				bot.setGoal(rs.getString("goal"));
 				bot.setRewardClaimed(rs.getBoolean("reward_claimed"));
@@ -222,6 +244,9 @@ public class ColdBotDao
 				bot.setQuest(ClassPath.Quest.decode(rs.getString("quest")));
 				bot.setSkills(rs.getString("skills"));
 				bot.setGear(rs.getString("gear"));
+				bot.setItems(BotItems.decode(rs.getString("carried"), rs.getString("warehouse")));
+				bot.decodeArrows(rs.getString("arrows"));
+				bot.decodeParty(rs.getString("party"));
 				bots.add(bot);
 			}
 		}
@@ -279,6 +304,12 @@ public class ColdBotDao
 			ps.setString(i++, (bot.getQuest() == null) ? null : bot.getQuest().encode());
 			ps.setString(i++, bot.getSkills());
 			ps.setString(i++, bot.getGear());
+			final String[] items = bot.getItems().encode(); // bag and warehouse read together, with the adena above
+			ps.setString(i++, items[0]);
+			ps.setString(i++, items[1]);
+			ps.setString(i++, bot.encodePotions());
+			ps.setString(i++, bot.encodeArrows());
+			ps.setString(i++, bot.encodeParty());
 			ps.executeUpdate();
 			try (ResultSet keys = ps.getGeneratedKeys())
 			{
@@ -388,56 +419,128 @@ public class ColdBotDao
 	}
 
 	/**
-	 * Persists the mutable fields of a resolved bot.
+	 * @param stock the town stock whose trader listings are saved together with the row of the bot that sold to the trader,
+	 *            or null while the stock is not saved
+	 */
+	public void setTownStock(TownStock stock)
+	{
+		_stock = stock;
+	}
+
+	/**
+	 * Persists the mutable fields of a resolved bot. When it sold items to a town trader since its last save, the trader's
+	 * listings for them are written in the same transaction: the items leave the bot and reach the stock together, or not
+	 * at all.
 	 * @param bot the bot to update
 	 * @return true on success
 	 */
 	public boolean update(ColdBot bot)
 	{
+		final TownStock stock = _stock;
+		final List<String> sold = (stock == null) ? List.of() : bot.takeSoldToTrader();
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement ps = con.prepareStatement(UPDATE))
 		{
-			int i = 1;
-			ps.setInt(i++, bot.getClassId());
-			ps.setInt(i++, bot.getLevel());
-			ps.setLong(i++, bot.getExpIntoLevel());
-			ps.setLong(i++, bot.getSp());
-			ps.setLong(i++, bot.getAdena());
-			ps.setString(i++, bot.getRegion());
-			ps.setInt(i++, bot.getX());
-			ps.setInt(i++, bot.getY());
-			ps.setInt(i++, bot.getZ());
-			ps.setString(i++, bot.getActivity());
-			ps.setString(i++, bot.getPhase());
-			ps.setLong(i++, bot.getUpdatedAt());
-			ps.setLong(i++, bot.getLastResolvedAt());
-			ps.setLong(i++, bot.getNextResolveAt());
-			ps.setBoolean(i++, bot.isHotLock());
-			ps.setLong(i++, bot.getCharId());
-			ps.setLong(i++, bot.getSoulshots());
-			ps.setLong(i++, bot.getPotions());
-			ps.setInt(i++, bot.getGearTier());
-			ps.setString(i++, bot.getGoal() == null ? "hunting" : bot.getGoal());
-			ps.setBoolean(i++, bot.isRewardClaimed());
-			ps.setString(i++, bot.getStatsJson());
-			ps.setString(i++, bot.getZone());
-			ps.setString(i++, bot.getTown());
-			ps.setLong(i++, bot.getEscapes());
-			ps.setString(i++, (bot.getLeg() == null) ? null : bot.getLeg().encode());
-			ps.setLong(i++, bot.getLoot());
-			ps.setInt(i++, bot.getDeaths());
-			ps.setString(i++, (bot.getRisk() == ColdRisk.State.EMPTY) ? null : bot.getRisk().encode());
-			ps.setString(i++, (bot.getQuest() == null) ? null : bot.getQuest().encode());
-			ps.setString(i++, bot.getSkills());
-			ps.setString(i++, bot.getGear());
-			ps.setLong(i++, bot.getId());
-			ps.executeUpdate();
+			if (sold.isEmpty())
+			{
+				write(ps, bot);
+				return true;
+			}
+			con.setAutoCommit(false);
+			try
+			{
+				write(ps, bot);
+				saveTrader(con, stock, sold);
+				con.commit();
+			}
+			catch (Exception e)
+			{
+				con.rollback();
+				throw e;
+			}
+			finally
+			{
+				con.setAutoCommit(true);
+			}
 			return true;
 		}
 		catch (Exception e)
 		{
+			sold.forEach(entry -> bot.soldToTrader(entry.substring(entry.indexOf(':') + 1), Integer.parseInt(entry.substring(0, entry.indexOf(':'))))); // written with the next save
 			LOGGER.log(Level.WARNING, "LivingPopulation: failed to update cold bot id " + bot.getId() + ": " + e.getMessage(), e);
 			return false;
+		}
+	}
+
+	/** Fills in and runs the row update. */
+	private static void write(PreparedStatement ps, ColdBot bot) throws Exception
+	{
+		int i = 1;
+		ps.setInt(i++, bot.getClassId());
+		ps.setInt(i++, bot.getLevel());
+		ps.setLong(i++, bot.getExpIntoLevel());
+		ps.setLong(i++, bot.getSp());
+		ps.setLong(i++, bot.getAdena());
+		ps.setString(i++, bot.getRegion());
+		ps.setInt(i++, bot.getX());
+		ps.setInt(i++, bot.getY());
+		ps.setInt(i++, bot.getZ());
+		ps.setString(i++, bot.getActivity());
+		ps.setString(i++, bot.getPhase());
+		ps.setLong(i++, bot.getUpdatedAt());
+		ps.setLong(i++, bot.getLastResolvedAt());
+		ps.setLong(i++, bot.getNextResolveAt());
+		ps.setBoolean(i++, bot.isHotLock());
+		ps.setLong(i++, bot.getCharId());
+		ps.setLong(i++, bot.getSoulshots());
+		ps.setLong(i++, bot.getPotions());
+		ps.setInt(i++, bot.getGearTier());
+		ps.setString(i++, bot.getGoal() == null ? "hunting" : bot.getGoal());
+		ps.setBoolean(i++, bot.isRewardClaimed());
+		ps.setString(i++, bot.getStatsJson());
+		ps.setString(i++, bot.getZone());
+		ps.setString(i++, bot.getTown());
+		ps.setLong(i++, bot.getEscapes());
+		ps.setString(i++, (bot.getLeg() == null) ? null : bot.getLeg().encode());
+		ps.setLong(i++, bot.getLoot());
+		ps.setInt(i++, bot.getDeaths());
+		ps.setString(i++, (bot.getRisk() == ColdRisk.State.EMPTY) ? null : bot.getRisk().encode());
+		ps.setString(i++, (bot.getQuest() == null) ? null : bot.getQuest().encode());
+		ps.setString(i++, bot.getSkills());
+		ps.setString(i++, bot.getGear());
+		final String[] items = bot.getItems().encode(); // bag and warehouse read together, with the adena above
+		ps.setString(i++, items[0]);
+		ps.setString(i++, items[1]);
+		ps.setString(i++, bot.encodePotions());
+		ps.setString(i++, bot.encodeArrows());
+		ps.setString(i++, bot.encodeParty());
+		ps.setLong(i++, bot.getId());
+		ps.executeUpdate();
+	}
+
+	/** Writes the trader's listings a bot's sale changed, with their current counts, on the bot's own connection. */
+	private static void saveTrader(Connection con, TownStock stock, List<String> sold) throws Exception
+	{
+		try (PreparedStatement replace = con.prepareStatement("REPLACE INTO living_town_listings (town,owner_id,item_id,quantity) VALUES (?,?,?,?)");
+			PreparedStatement delete = con.prepareStatement("DELETE FROM living_town_listings WHERE town=? AND owner_id=? AND item_id=?"))
+		{
+			for (String entry : sold)
+			{
+				final int itemId = Integer.parseInt(entry.substring(0, entry.indexOf(':')));
+				final String town = entry.substring(entry.indexOf(':') + 1);
+				final long count = stock.count(town, TownStock.TRADER, itemId);
+				final PreparedStatement ps = (count > 0) ? replace : delete;
+				ps.setString(1, town);
+				ps.setLong(2, TownStock.TRADER);
+				ps.setInt(3, itemId);
+				if (count > 0)
+				{
+					ps.setLong(4, count);
+				}
+				ps.addBatch();
+			}
+			replace.executeBatch();
+			delete.executeBatch();
 		}
 	}
 }

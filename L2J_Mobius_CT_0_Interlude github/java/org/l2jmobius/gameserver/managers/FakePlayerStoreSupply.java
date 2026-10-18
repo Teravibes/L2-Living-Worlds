@@ -36,12 +36,18 @@ public interface FakePlayerStoreSupply
 	 * @param count how many it holds
 	 * @param source what to hand back to the other methods (opaque to the store)
 	 * @param minPrice the lowest unit price the line may be sold at, or 0 for the store's own pricing
+	 * @param price the unit price the supply asks (never below minPrice), or 0 for the store's own pricing
 	 */
-	record Offer(int itemId, int count, Object source, long minPrice)
+	record Offer(int itemId, int count, Object source, long minPrice, long price)
 	{
 		public Offer(int itemId, int count, Object source)
 		{
-			this(itemId, count, source, 0L);
+			this(itemId, count, source, 0L, 0L);
+		}
+
+		public Offer(int itemId, int count, Object source, long minPrice)
+		{
+			this(itemId, count, source, minPrice, 0L);
 		}
 	}
 

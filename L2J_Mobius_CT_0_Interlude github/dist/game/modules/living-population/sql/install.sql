@@ -39,6 +39,11 @@ CREATE TABLE IF NOT EXISTS living_population_bots (
 	quest VARCHAR(64) DEFAULT NULL,
 	skills TEXT DEFAULT NULL,
 	gear VARCHAR(255) DEFAULT NULL,
+	carried TEXT DEFAULT NULL,
+	warehouse TEXT DEFAULT NULL,
+	potion_kinds VARCHAR(64) DEFAULT NULL,
+	arrows VARCHAR(32) DEFAULT NULL,
+	party VARCHAR(64) DEFAULT NULL,
 	PRIMARY KEY (id),
 	UNIQUE KEY uk_living_population_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

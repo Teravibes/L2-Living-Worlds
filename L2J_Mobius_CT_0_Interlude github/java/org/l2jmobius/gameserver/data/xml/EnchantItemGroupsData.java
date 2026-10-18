@@ -32,6 +32,7 @@ import org.l2jmobius.gameserver.data.holders.RangeChanceHolder;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enchant.EnchantItemGroup;
 import org.l2jmobius.gameserver.model.item.enchant.EnchantRateItem;
+import org.l2jmobius.gameserver.model.item.enchant.EnchantScroll;
 import org.l2jmobius.gameserver.model.item.enchant.EnchantScrollGroup;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 
@@ -223,12 +224,30 @@ public class EnchantItemGroupsData implements IXmlReader
 	}
 	
 	/**
+	 * When a Player.ini rate list is set, the highest scroll maxEnchant is also allowed, so items enchanted past the
+	 * file's last chance range are not destroyed as over-enchanted.
+	 */
+	private static int withScrollCap(int derived, boolean listSet)
+	{
+		if (!listSet)
+		{
+			return derived;
+		}
+		int cap = derived;
+		for (EnchantScroll scroll : EnchantItemData.getInstance().getScrolls())
+		{
+			cap = Math.max(cap, scroll.getMaxEnchantLevel());
+		}
+		return cap;
+	}
+	
+	/**
 	 * Gets the maximum weapon enchant level allowed.
 	 * @return the maximum weapon enchant level.
 	 */
 	public int getMaxWeaponEnchant()
 	{
-		return _maxWeaponEnchant;
+		return withScrollCap(_maxWeaponEnchant, PlayerConfig.ENCHANT_RATE_FIGHTER_WEAPON != null || PlayerConfig.ENCHANT_RATE_MAGE_WEAPON != null);
 	}
 	
 	/**
@@ -237,7 +256,7 @@ public class EnchantItemGroupsData implements IXmlReader
 	 */
 	public int getMaxArmorEnchant()
 	{
-		return _maxArmorEnchant;
+		return withScrollCap(_maxArmorEnchant, PlayerConfig.ENCHANT_RATE_ARMOR != null || PlayerConfig.ENCHANT_RATE_FULL_ARMOR != null);
 	}
 	
 	/**
@@ -246,7 +265,7 @@ public class EnchantItemGroupsData implements IXmlReader
 	 */
 	public int getMaxAccessoryEnchant()
 	{
-		return _maxAccessoryEnchant;
+		return withScrollCap(_maxAccessoryEnchant, PlayerConfig.ENCHANT_RATE_ARMOR != null);
 	}
 	
 	public static EnchantItemGroupsData getInstance()

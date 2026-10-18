@@ -62,12 +62,7 @@ public class EnchantItemGroup
 	public double getChance(int index)
 	{
 		final double dataChance = getDataChance(index);
-		final int[] rates = getConfigRates();
-		if ((rates == null) || (index >= EnchantRates.ITEM_LEVELS))
-		{
-			return dataChance;
-		}
-		return EnchantRates.override(rates, index, (int) dataChance);
+		return EnchantRates.itemChance(getConfigRates(), index, (int) dataChance);
 	}
 	
 	/**

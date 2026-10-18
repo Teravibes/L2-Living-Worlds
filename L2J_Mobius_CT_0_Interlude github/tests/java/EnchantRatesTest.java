@@ -77,6 +77,17 @@ public class EnchantRatesTest
 		eq(80, EnchantRates.override(new int[] { 100, 80 }, 1, 66), "list picks its own level");
 		eq(66, EnchantRates.override(new int[] { 100, 80 }, 2, 66), "level past the list keeps the datapack chance");
 		eq(66, EnchantRates.override(new int[] { 100, 80 }, -1, 66), "negative level keeps the datapack chance");
+
+		final int[] full = new int[16];
+		java.util.Arrays.fill(full, 100);
+		full[15] = 40;
+		eq(40, EnchantRates.itemChance(full, 15, 0), "+15 to +16 uses entry 15");
+		eq(40, EnchantRates.itemChance(full, 16, 0), "above +16 repeats the +15 rate");
+		eq(40, EnchantRates.itemChance(full, 29, 0), "far above repeats the +15 rate");
+		eq(100, EnchantRates.itemChance(full, 14, 0), "below +15 is unchanged");
+		eq(0, EnchantRates.itemChance(new int[] { 100, 80 }, 16, 0), "short list leaves high levels on the datapack");
+		eq(7, EnchantRates.itemChance(null, 20, 7), "no setting keeps the datapack");
+		eq(100, EnchantRates.itemChance(new int[] { 100 }, 20, 0), "one number covers high levels");
 	}
 
 	private static void testSkillStep()

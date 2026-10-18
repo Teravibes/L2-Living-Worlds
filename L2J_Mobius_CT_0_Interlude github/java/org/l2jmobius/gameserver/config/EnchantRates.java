@@ -31,7 +31,10 @@ package org.l2jmobius.gameserver.config;
  */
 public final class EnchantRates
 {
-	/** Item enchant levels a rate list can cover: the chance of enchanting from +0 up to and including +15. */
+	/**
+	 * Item enchant levels a rate list can name: the chance of enchanting from +0 up to and including +15. A list with
+	 * all of them also sets every level above, up to the scroll's maxEnchant (the last entry repeats).
+	 */
 	public static final int ITEM_LEVELS = 16;
 	
 	private EnchantRates()
@@ -93,6 +96,24 @@ public final class EnchantRates
 			return rates[0];
 		}
 		return index < rates.length ? rates[index] : dataChance;
+	}
+	
+	/**
+	 * Like {@link #override}, for items. A list that names all {@link #ITEM_LEVELS} levels keeps using its last entry
+	 * (+15 to +16) for every level above, so a raised maxEnchant stays consistent. The scroll's maxEnchant is the cap
+	 * (above it the scroll is refused, which is 0%).
+	 * @param rates the parsed setting, or {@code null} when not set
+	 * @param index the zero based current enchant level
+	 * @param dataChance the chance from the datapack
+	 * @return the chance to use
+	 */
+	public static int itemChance(int[] rates, int index, int dataChance)
+	{
+		if ((rates != null) && (rates.length >= ITEM_LEVELS) && (index >= ITEM_LEVELS))
+		{
+			return rates[ITEM_LEVELS - 1];
+		}
+		return override(rates, index, dataChance);
 	}
 	
 	/**

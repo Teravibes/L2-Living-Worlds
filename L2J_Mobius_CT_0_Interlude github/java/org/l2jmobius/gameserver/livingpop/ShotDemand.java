@@ -192,6 +192,12 @@ public final class ShotDemand
 	 * @param nowMs now
 	 * @return how many buckets were read
 	 */
+	public synchronized void clear()
+	{
+		_buckets.clear();
+		_since = Long.MAX_VALUE;
+	}
+
 	public synchronized int decode(String text, long nowMs)
 	{
 		_buckets.clear();

@@ -409,6 +409,13 @@ public final class TownStock
 		_changed.clear();
 	}
 
+	/** Empties the stock for good: every listing is marked changed, so the next save deletes its rows. */
+	public synchronized void wipe()
+	{
+		_changed.addAll(_listings.keySet());
+		_listings.clear();
+	}
+
 	/** @return whether anything changed since the last save */
 	public synchronized boolean dirty()
 	{

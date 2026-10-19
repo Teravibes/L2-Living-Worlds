@@ -103,6 +103,7 @@ public class LivingTravelTest
 		testStarterZone();
 		testDropYield();
 		testTownStock();
+		testPopulationWipe();
 		testShotDemand();
 		testMerchant();
 		testRaids();
@@ -3664,6 +3665,28 @@ public class LivingTravelTest
 		check("spread spots are not stacked", spots.size() >= 35);
 		check("a bot always gets the same spot", LivingRoute.spread(RIVER, 7, shared, shared, 80, 320).equals(LivingRoute.spread(RIVER, 7, shared, shared, 80, 320)));
 		check("no terrain data keeps the point", LivingRoute.spread(RIVER, 7, new Point(30000, 0, 0), new Point(30000, 0, 0), 80, 320).equals(new Point(30000, 0, 0)));
+	}
+
+	private static void testPopulationWipe()
+	{
+		final TownStock stock = new TownStock();
+		stock.add("Giran", 7L, 1060, 40L);
+		stock.add("Aden", 8L, 1061, 5L);
+		stock.changes(); // as after a save
+		stock.wipe();
+		check("a wiped stock holds nothing", stock.count("Giran", 1060) == 0L && stock.count("Aden", 1061) == 0L);
+		final List<TownStock.Listing> gone = stock.changes();
+		check("a wipe marks every listing so the save deletes its rows", (gone.size() == 2) && gone.stream().allMatch(l -> l.count() == 0L));
+
+		final ShotDemand demand = new ShotDemand();
+		demand.record("Giran", 1463, 10L, 12L, 1_000_000L);
+		demand.clear();
+		check("a cleared shot demand has no history", demand.perHour("Giran", 1463, 24, 2_000_000L).wanted() == 0.0);
+
+		final GearOrders orders = new GearOrders();
+		orders.wish(5L, 40, 100, 1000L, 1L);
+		orders.clear();
+		check("cleared gear orders are empty and marked to save", orders.wishes().isEmpty() && (orders.of(5L) == null) && orders.dirty());
 	}
 
 	private static void check(String label, boolean condition)

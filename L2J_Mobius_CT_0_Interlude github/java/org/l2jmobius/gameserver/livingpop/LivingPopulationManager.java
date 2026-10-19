@@ -165,6 +165,7 @@ public class LivingPopulationManager
 	private volatile int _populationTarget; // PopulationSize, until the monitor lowers it while running
 	// Bots the monitor asked to remove, by id. Each is cooled first if hot, then its row and character are deleted.
 	private final Set<Long> _removals = ConcurrentHashMap.newKeySet();
+	private volatile boolean _resetPending; // a population reset from the monitor: wipe the market once every bot is gone
 	private int _resolveCursor = 0; // round-robin start index for the resolver, so a large population is advanced fairly
 
 	protected LivingPopulationManager()
@@ -4341,6 +4342,18 @@ public class LivingPopulationManager
 				_populationTarget = Math.max(0, size.intValue());
 				LOGGER.info("LivingPopulation: population size set to " + _populationTarget + " from the monitor.");
 			}
+			if (Boolean.TRUE.equals(root.get("resetPopulation")))
+			{
+				for (ColdBot bot : _bots)
+				{
+					if (_removals.add(bot.getId()))
+					{
+						bot.getDecisions().add(System.currentTimeMillis(), null, "Marked for removal: population reset from the monitor");
+					}
+				}
+				_resetPending = true;
+				LOGGER.info("LivingPopulation: population reset requested from the monitor; " + _bots.size() + " bot(s) marked for removal, the market is wiped once they are gone.");
+			}
 			if (root.get("remove") instanceof List<?> list)
 			{
 				final Map<Long, ColdBot> byId = new HashMap<>();
@@ -4380,7 +4393,7 @@ public class LivingPopulationManager
 	 */
 	private void removeRequested()
 	{
-		if (_removals.isEmpty())
+		if (_removals.isEmpty() && !_resetPending)
 		{
 			return;
 		}
@@ -4421,6 +4434,36 @@ public class LivingPopulationManager
 		{
 			LOGGER.info("LivingPopulation: " + removed + " bot(s) removed; " + _bots.size() + " left (target " + _populationTarget + ").");
 		}
+		if (_resetPending && _removals.isEmpty())
+		{
+			wipeMarket();
+		}
+	}
+
+	/**
+	 * The second half of a population reset, once every bot is gone: the money and market counters, the town stock (its
+	 * rows are deleted on the save), the shot demand and the bot gear orders start from nothing. Money owed to real
+	 * players, the players' own gear requests and the raid timers are kept. Births then refill the population.
+	 */
+	private void wipeMarket()
+	{
+		_resetPending = false;
+		EconomyLedger.get().clear();
+		_townStock.wipe();
+		_shotDemand.clear();
+		_gearOrders.clear();
+		saveLedger();
+		saveShotDemand();
+		saveGearOrders();
+		try
+		{
+			saveTownStock();
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the emptied town stock: " + e.getMessage(), e);
+		}
+		LOGGER.info("LivingPopulation: population reset done; the market data starts fresh and births refill the population to " + _populationTarget + ".");
 	}
 
 	/** What each bot wears, for the monitor: a hot bot's live paperdoll, a cold bot's gear kept per slot. */

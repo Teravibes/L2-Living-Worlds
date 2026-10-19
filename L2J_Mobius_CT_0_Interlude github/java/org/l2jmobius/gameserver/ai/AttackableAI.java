@@ -344,6 +344,30 @@ public class AttackableAI extends CreatureAI
 		super.stopAITask();
 	}
 	
+	@Override
+	protected void onActionReadyToAct()
+	{
+		// A landed attack keeps the fight alive, the timeout is only for targets that cannot be reached.
+		if (getIntention() == Intention.ATTACK)
+		{
+			_attackTimeout = MAX_ATTACK_TIMEOUT + GameTimeTaskManager.getInstance().getGameTicks();
+		}
+		
+		super.onActionReadyToAct();
+	}
+	
+	@Override
+	protected void onActionFinishCasting()
+	{
+		// A finished cast keeps the fight alive, the timeout is only for targets that cannot be reached.
+		if (getIntention() == Intention.ATTACK)
+		{
+			_attackTimeout = MAX_ATTACK_TIMEOUT + GameTimeTaskManager.getInstance().getGameTicks();
+		}
+		
+		super.onActionFinishCasting();
+	}
+	
 	/**
 	 * Set the Intention of this CreatureAI and create an AI Task executed every 1s (call onActionThink method) for this Attackable.<br>
 	 * <font color=#FF0000><b><u>Caution</u>: If actor _knowPlayer isn't EMPTY, IDLE will be change in ACTIVE</b></font>

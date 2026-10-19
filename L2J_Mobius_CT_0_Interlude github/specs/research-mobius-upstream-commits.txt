@@ -1,0 +1,94 @@
+snapshot idx 93
+231562ad2f 2026-10-14 MISS A6    R6    fA=0.00 fR=1.00 Test of the Summoner duels start on the summon’s first hit.
+fcd107e163 2026-10-12 MISS A14   R8    fA=0.07 fR=0.88 The getbuffs pages and back buttons work for NPC targets. Contributed by Ja
+153c96c68b 2026-10-12 EMPT A0    R0    fA=- fR=- Dead Orfen no longer teleports and paralyzes players. Contributed by Jankis
+f51234c37c 2026-10-12 MIXE A2    R0    fA=0.50 fR=- Deleting a character also removes its saved summons. Contributed by JankisL
+9fb01cb205 2026-10-10 MIXE A15   R7    fA=0.00 fR=0.43 Raid boss spawn locations corrected and missing raid bosses added.
+fd6c44531d 2026-10-09 MIXE A11   R9    fA=0.00 fR=0.00 Updated to Java 27.
+8931a19ca8 2026-10-09 MIXE A3    R0    fA=0.33 fR=- The html loader refuses paths that leave the html folders.
+1ec1621bfa 2026-10-09 MIXE A37   R95   fA=0.68 fR=1.00 Damage events are built per hit and trigger skills skip missing skills. Tha
+97c1643f18 2026-10-07 MIXE A6    R2    fA=0.33 fR=1.00 Raid bosses can no longer be stunned, rooted or muted, and trait immunity s
+8f131d63ea 2026-10-07 MISS A5    R1    fA=0.00 fR=1.00 A castle owner's fortress capture ends the siege. Contributed by RootShell.
+94b85febe5 2026-10-06 MIXE A28   R47   fA=0.75 fR=1.00 Harmony and Symphony of Noblesse are area attacks powered by element seeds.
+7259c262ec 2026-10-05 MIXE A12   R4    fA=0.33 fR=1.00 NPCs move and cast at their own speeds.
+d47756357e 2026-10-02 MISS A8    R8    fA=0.00 fR=1.00 Diagonal line of sight checks use the direction of each side cell. Contribu
+1a6e382bf7 2026-09-29 MIXE A3    R1    fA=0.33 fR=1.00 The Wishing Potion can be repeated after an abort.
+e02327839c 2026-09-29 MISS A2    R0    fA=0.00 fR=- The Wishing Potion rewards kills of the monsters it summons.
+e5bf66f628 2026-09-27 MISS A23   R13   fA=0.09 fR=1.00 Test of the Reformer checks the skills used on the Nameless Revenant and Cr
+e8876f0775 2026-09-27 MISS A26   R12   fA=0.00 fR=1.00 Elven Ruins spawns Misery Skeletons for Test of the Reformer.
+fc743a0ccb 2026-09-26 MISS A4    R4    fA=0.25 fR=1.00 Dark Elf second class transfer dialogue names Priestess Pupina for the Tria
+3a2967ed29 2026-09-22 MISS A38   R47   fA=0.05 fR=1.00 Testimony of Glory respawns the stage 4 monsters once the previous group is
+2156251167 2026-09-21 MISS A3    R1    fA=0.00 fR=1.00 Taking an equipped quest item clears it from the paperdoll.
+939ecb83a8 2026-09-21 MIXE A3    R3    fA=1.00 fR=1.00 Dark Elf Grand Master Tronix shows the correct class transfer dialogue. Tha
+1bfeca5ce0 2026-09-20 MISS A4    R4    fA=0.25 fR=1.00 Dark Elf second class transfer dialogue names the correct Trial of Duty mas
+3095a64067 2026-09-20 MISS A0    R360  fA=- fR=1.00 Spellbooks, amulets and blueprints do not stack.
+995b830ae1 2026-09-19 MISS A0    R12   fA=- fR=1.00 Elemental seeds stack and do not add elemental power.
+6a93f3a213 2026-09-19 MIXE A4    R1    fA=0.75 fR=1.00 Trial of the Guildsman: Breka Orc and Breka Orc Archer drop Duning's Key. C
+205c9ae58e 2026-09-18 MISS A0    R3    fA=- fR=1.00 Giran grocer does not sell top D jewels.
+3dd020222e 2026-09-18 MISS A4    R0    fA=0.25 fR=- Using up an equipped stack clears it from the paperdoll.
+08aca39e96 2026-09-18 MIXE A3    R0    fA=0.33 fR=- Trades send the full item list to both sides.
+8b3e51b069 2026-09-18 MIXE A3    R0    fA=0.67 fR=- Enchanting equipped rings and earrings refreshes the paperdoll.
+98baac8132 2026-09-18 MISS A6    R5    fA=0.00 fR=1.00 Night fishing works with luminous lures and deceptive fish reverse the acti
+2b91a5d570 2026-09-18 MISS A6    R0    fA=0.17 fR=- Pumping and Reeling are refused before casting when not fishing.
+745a3d794a 2026-09-17 MISS A7    R4    fA=0.00 fR=0.75 Expiring buffs stop only themselves and clear their own timer entry.
+4745e83d0d 2026-09-17 MISS A6    R3    fA=0.00 fR=1.00 Paying an exact adena stack no longer throws and loses the adena.
+440961a4d9 2026-09-17 MISS A0    R1    fA=- fR=1.00 An Elder Sows Seeds no longer deletes the tradable spellbook items on abort
+04192ffbdd 2026-09-17 MISS A2    R2    fA=0.00 fR=1.00 Fishing penalty applies from three levels above Fishing Expertise. Contribu
+8765cf71d6 2026-09-17 MISS A8    R2    fA=0.00 fR=1.00 Enchant sends the unequip and the result inventory updates immediately.
+bf0e27afa3 2026-09-16 MIXE A2    R2    fA=1.00 fR=0.50 Test of the Champion Leto Lizardmen drop fangs and Mouen collects all Ratma
+a0177fe76b 2026-09-16 MIXE A8    R0    fA=0.38 fR=- Crafting no longer shows a ghost copy of the created item.
+022ec2918d 2026-09-15 MISS A1    R1    fA=0.00 fR=1.00 Multisell flood clicks are ignored without closing the open list.
+17cdb423ea 2026-09-15 MIXE A4    R3    fA=0.00 fR=0.00 Territory monsters reset aggro only when beyond their chase range.
+6a45167f75 2026-09-14 MISS A5    R4    fA=0.20 fR=1.00 Craft window counts refresh after the crafted item is added.
+542200d544 2026-09-14 MIXE A13   R1    fA=0.38 fR=1.00 Warehouse Books sort lists only items required to learn class skills.
+c529bd6636 2026-09-14 MISS A67   R67   fA=0.00 fR=1.00 Tutorial level 35 pages use link actions.
+9c1ea0f4a1 2026-09-14 EMPT A0    R0    fA=- fR=- Tutorial level 19 popup shows for dwarves.
+fd5d2a8325 2026-09-14 MIXE A7    R1    fA=0.29 fR=0.00 Skills used during a melee swing wait for the swing to finish.
+8ffb36d96f 2026-09-14 MIXE A10   R0    fA=0.40 fR=- Monsters no longer drop aggro after 2 minutes while still landing hits.
+920af8a928 2026-09-14 MISS A10   R0    fA=0.20 fR=- Seven Signs join bypass validates class, membership, period and seal.
+bef20d4b65 2026-09-14 MIXE A5    R0    fA=0.40 fR=- Joining Dawn bypass now refuses characters without a class transfer.
+86d8385fc0 2026-09-14 MISS A3    R2    fA=0.00 fR=1.00 Joining Dawn is free until the second class transfer.
+fc1bee7127 2026-09-14 MISS A12   R17   fA=0.17 fR=1.00 Seal stone contribution at the limit shows the limit message and never take
+19648eb832 2026-09-14 MISS A2    R1    fA=0.00 fR=1.00 Static skills like recipe books and potions no longer trigger the raid curs
+f5f4ab1c4d 2026-09-14 MISS A7    R0    fA=0.29 fR=- Changing a clan member rank now applies the new privileges right away.
+b0e11d60b6 2026-09-14 MIXE A10   R10   fA=1.00 fR=1.00 Blessed enchant scrolls are not stackable.
+0d240452c2 2026-09-14 MISS A5    R1    fA=0.00 fR=1.00 Added CraftingInCombat config to allow recipe book crafting in combat stanc
+fcdbae62e6 2026-09-14 MIXE A1    R3    fA=0.00 fR=0.67 Item skill reuse starts with the cast instead of when a use is requested.
+cf2e531798 2026-09-13 MISS A13   R1    fA=0.00 fR=1.00 Territory spawned monsters stop returning home to a sibling spawn point.
+43ac8878f5 2026-08-29 MISS A6    R6    fA=0.00 fR=1.00 Spirit of Craftsman quest step no longer lands on a different party member 
+50d450db94 2026-08-25 MISS A9    R9    fA=0.22 fR=1.00 Fantasy Wine stops collecting past the required amount. Contributed by neov
+9be7adbe5a 2026-08-25 MIXE A5    R4    fA=0.40 fR=1.00 Subjugation of Lizardmen rosary drops once the holy symbol is held. Contrib
+e2518ab108 2026-08-22 MISS A6    R0    fA=0.00 fR=- Auto hunt casters walk into range instead of casting at a distant target. C
+b2537693b1 2026-08-16 MIXE A1    R3    fA=1.00 fR=0.67 Echo Crystal exchange no longer blocked by a quest state that never exists.
+bc9d94e560 2026-08-16 MISS A20   R2    fA=0.10 fR=1.00 Melee no longer stalls during move to attack under auto hunt. Contributed b
+55787efe66 2026-08-15 MIXE A75206 R63147 fA=0.63 fR=1.00 Release: August 15th 2026.
+a55a16b013 2026-08-12 MIXE A6    R6    fA=0.67 fR=1.00 Five skills take a quarter of their MP up front instead of the bulk. Contri
+d876dc0cd8 2026-08-11 MIXE A8    R2    fA=0.00 fR=0.00 Spawn aggro delay honours the SetAggressiveTime npc parameter. Contributed 
+30fe05c37d 2026-08-10 MISS A7    R4    fA=0.00 fR=1.00 Admin quest view binds its queries instead of concatenating them. Contribut
+faff738fac 2026-08-07 MIXE A26   R0    fA=0.73 fR=- Field of Whispers day spawns match retail and dead men stay on the ground. 
+f1a08f29ac 2026-08-07 MIXE A6    R26   fA=0.67 fR=1.00 Experience and SP changes refresh the client through UserInfo. Contributed 
+4028832f4e 2026-08-07 MISS A0    R2    fA=- fR=1.00 Queen Ant no longer spawns a second set of minions racing the core spawn. T
+9945bc8a13 2026-08-05 MISS A2    R1    fA=0.00 fR=1.00 Parameterized skill gate reads all three retail probability spellings. Cont
+898c0f04ec 2026-08-05 MISS A38   R2    fA=0.13 fR=1.00 Killing a summon adds hate against its master and SetHate parameters are re
+4f1d717107 2026-08-03 MISS A28   R2    fA=0.29 fR=1.00 Territory spawns wander inside their own territory. Contributed by Altur.
+7bafdccf58 2026-08-02 EMPT A0    R0    fA=- fR=- Altur credited as author of the new spawn group classes.
+479a63d69b 2026-08-02 MIXE A476  R58   fA=0.35 fR=0.98 Spawn groups roll their entries like retail makers. Contributed by Altur.
+e45a417739 2026-08-02 MISS A15   R1    fA=0.00 fR=1.00 Aggro delay after spawn is rolled and gates the clan call. Contributed by A
+42c2fbb9ee 2026-08-02 EMPT A0    R0    fA=- fR=- Addition of .gitattributes file.
+e4d1d8336e 2026-08-01 MISS A8    R7    fA=0.00 fR=1.00 The list_spawns command no longer drops its last parameter. Contributed by 
+56f85308fb 2026-08-01 MISS A0    R38   fA=- fR=1.00 Primeval Isle lost nests hold one dinosaur each. Contributed by Altur.
+7c18c585e1 2026-08-01 MISS A7    R0    fA=0.00 fR=- Retail spawn counts for Isle of Souls and Wasteland. Contributed by Altur.
+596972f1d9 2026-08-01 MISS A727  R727  fA=0.10 fR=1.00 Treasure chests use the retail 120 minute respawn delay. Contributed by Alt
+5166aede70 2026-07-30 MIXE A1    R2    fA=1.00 fR=1.00 Straying Raikel Leos clears its own aggro instead of resetting Orfen. Contr
+495763a213 2026-07-30 MISS A2    R3    fA=0.00 fR=1.00 Queen Ant leashes on her nest zone instead of a radius. Contributed by Altu
+6ff04f0a6e 2026-07-30 MISS A41   R1    fA=0.22 fR=1.00 Attack timeout releases hate and raid minions return to their master. Contr
+da62891da7 2026-07-30 MISS A1    R1    fA=0.00 fR=1.00 Queen Ant no longer wanders and level 85 dragon stat update. Contributed by
+d38c42edda 2026-07-30 MIXE A72   R4    fA=1.00 fR=1.00 Restored Wall of Argos and Primeval Isle spawn lines. Contributed by Altur.
+67352ba987 2026-07-30 MISS A0    R834  fA=- fR=1.00 Removed mimic spawns from the treasure chest list. Contributed by Altur.
+2f88a440b7 2026-07-30 MISS A0    R2    fA=- fR=1.00 Removed duplicate Nos spawn lines in Innadril. Contributed by Altur.
+af83f4c191 2026-07-26 MIXE A12   R4    fA=0.33 fR=1.00 Hot Springs diseases should also trigger when the monster sees a skill used
+61cb3d673d 2026-07-26 MISS A0    R6    fA=- fR=1.00 Territory spawn points should not require line of sight to the territory ce
+58301f361a 2026-07-26 MISS A4    R0    fA=0.00 fR=- Attackable AI should not recast buffs that are already active. Contributed 
+368d1d560b 2026-07-01 MISS A2    R2    fA=0.00 fR=1.00 TeleporterData registerTeleportList with merge into the existing data.
+59097d4d05 2026-06-27 MIXE A162  R873  fA=0.52 fR=1.00 Various spawn cleanups. Thanks to Markenzo.
+6674a60772 2026-06-20 MIXE A5    R8    fA=1.00 fR=1.00 Merged Karin teleport lists. Thanks to Morfiuz.

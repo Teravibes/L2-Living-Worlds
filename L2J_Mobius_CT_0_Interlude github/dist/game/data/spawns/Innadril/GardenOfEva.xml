@@ -155,7 +155,6 @@
 		<npc id="20794" count="2" respawnDelay="94" respawnRandom="30" /> <!-- Blade Stakato -->
 		<npc id="20796" count="1" respawnDelay="94" respawnRandom="30" /> <!-- Blade Stakato Warrior -->
 		<npc id="20793" x="76833" y="248412" z="-8816" heading="13576" respawnDelay="94" respawnRandom="30" /> <!-- Nos -->
-		<npc id="20793" x="76833" y="248412" z="-8816" heading="13576" respawnDelay="94" respawnRandom="30" /> <!-- Nos -->
 		<npc id="20794" x="75910" y="251361" z="-8816" heading="13576" respawnDelay="94" respawnRandom="30" /> <!-- Blade Stakato -->
 	</spawn>
 	<spawn zone="innadrill05_2225_15">
@@ -168,7 +167,6 @@
 		<npc id="20793" count="2" respawnDelay="94" respawnRandom="30" /> <!-- Nos -->
 		<npc id="20793" count="2" respawnDelay="94" respawnRandom="30" /> <!-- Nos -->
 		<npc id="20794" count="2" respawnDelay="94" respawnRandom="30" /> <!-- Blade Stakato -->
-		<npc id="20793" x="78831" y="246914" z="-8816" respawnDelay="94" respawnRandom="30" /> <!-- Nos -->
 		<npc id="20793" x="78831" y="246914" z="-8816" respawnDelay="94" respawnRandom="30" /> <!-- Nos -->
 		<npc id="20794" x="77368" y="247715" z="-8816" respawnDelay="94" respawnRandom="30" /> <!-- Blade Stakato -->
 	</spawn>

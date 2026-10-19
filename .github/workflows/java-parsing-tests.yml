@@ -32,6 +32,9 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/livingpop/**"
       - "L2J_Mobius_CT_0_Interlude github/tests/java/**"
       - "L2J_Mobius_CT_0_Interlude github/tests/js/**"
+      - "L2J_Mobius_CT_0_Interlude github/tools/gen_ini_defaults.py"
+      - "L2J_Mobius_CT_0_Interlude github/dist/game/config/**"
+      - "L2J_Mobius_CT_0_Interlude github/dist/game/modules/living-population/config/**"
       - "L2J_Mobius_CT_0_Interlude github/tools/l2admin/index.html"
       - ".github/workflows/java-parsing-tests.yml"
   push:
@@ -64,6 +67,9 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/livingpop/**"
       - "L2J_Mobius_CT_0_Interlude github/tests/java/**"
       - "L2J_Mobius_CT_0_Interlude github/tests/js/**"
+      - "L2J_Mobius_CT_0_Interlude github/tools/gen_ini_defaults.py"
+      - "L2J_Mobius_CT_0_Interlude github/dist/game/config/**"
+      - "L2J_Mobius_CT_0_Interlude github/dist/game/modules/living-population/config/**"
       - "L2J_Mobius_CT_0_Interlude github/tools/l2admin/index.html"
       - ".github/workflows/java-parsing-tests.yml"
 
@@ -202,3 +208,6 @@ jobs:
 
       - name: Run playstyle editor regression harness
         run: node tests/js/playstyle_editor_test.js
+
+      - name: Check the l2admin shipped .ini defaults are up to date
+        run: python3 tools/gen_ini_defaults.py --check

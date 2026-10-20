@@ -1230,6 +1230,7 @@ public class PhantomManager implements IXmlReader
 		// The module revives this dead Living Population bot in a town like a player (the ad-hoc revive in place stands aside).
 		volatile boolean livingDeathClaimed;
 		PhantomPlaystyleEngine.PlayState play; // hunter-owned playstyle runtime (null until this fighter is parked; see parkHunterPlaystyle)
+		PhantomPlaystyleEngine.PlayState sweepPlay; // cast state for Sweeper when the controller does not own the playstyle (it spoils through AutoUse)
 		boolean playstyleParked; // this fighter's offensive AutoUse was handed to the playstyle engine (restored on teardown/adopt)
 		long nextRetargetAt; // earliest time this hunter may switch target to a fresh attacker again (retaliation hysteresis)
 		long nextKiteAt; // earliest time a hunter mage may step back from its target again
@@ -10248,10 +10249,18 @@ public class PhantomManager implements IXmlReader
 	 */
 	private boolean sweepFieldCorpses(Player phantom, PhantomData data)
 	{
-		if (!FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER || (data.play == null) || !data.play.controllerOwned)
+		if (!FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER)
 		{
 			return false;
 		}
+		// A spoiler whose playstyle the controller does not own still spoils through AutoUse, so it must still sweep:
+		// it gets its own cast state rather than a full play state (that would switch on class recovery for it).
+		final boolean owned = (data.play != null) && data.play.controllerOwned;
+		if (!owned && (data.sweepPlay == null))
+		{
+			data.sweepPlay = new PhantomPlaystyleEngine.PlayState();
+		}
+		final PhantomPlaystyleEngine.PlayState play = owned ? data.play : data.sweepPlay;
 		final int range = underAttack(phantom) ? FIELD_SWEEP_THREAT_RANGE : FIELD_SWEEP_RANGE;
 		final Skill sweeper = phantom.getKnownSkill(FIELD_SWEEP_SKILL_ID);
 		if (sweeper == null)
@@ -10278,7 +10287,7 @@ public class PhantomManager implements IXmlReader
 			return false;
 		}
 		final PhantomPlaystyleEngine.CastAction action = new PhantomPlaystyleEngine.CastAction(sweeper, closest, false, 0, FIELD_SWEEP_SKILL_ID, 1000, 200, 0);
-		final PhantomCombatController.Outcome outcome = PhantomCombatActions.execute(phantom, null, data.play, action, false);
+		final PhantomCombatController.Outcome outcome = PhantomCombatActions.execute(phantom, null, play, action, false);
 		return (outcome == PhantomCombatController.Outcome.STARTED) || (outcome == PhantomCombatController.Outcome.BUSY) || (outcome == PhantomCombatController.Outcome.APPROACHING);
 	}
 

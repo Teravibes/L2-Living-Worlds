@@ -53,7 +53,8 @@ def collect():
 
 
 def block():
-    text = json.dumps(collect(), ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    # One key per line, so two branches that each change a different .ini merge without a conflict in index.html.
+    text = json.dumps(collect(), ensure_ascii=False, indent=0, separators=(",", ":")).replace("</", "<\\/")
     return BEGIN + "const INI_DEFAULTS=" + text + ";" + END
 
 

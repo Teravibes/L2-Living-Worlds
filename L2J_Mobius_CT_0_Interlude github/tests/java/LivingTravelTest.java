@@ -1387,6 +1387,18 @@ public class LivingTravelTest
 		}
 		check("raid loot keeps the server's cap on chance-based drops", (most == 4) && adenaAlways);
 		check("raid loot past a 100 percent rate is not capped", RaidLoot.roll(rich, 2.0, 1.0, 3, new java.util.Random(1)).size() == 11);
+		// A sure group whose item only drops by chance counts toward the cap too: past it, the group gives nothing.
+		final List<RaidLoot.Group> mixed = new ArrayList<>();
+		for (int i = 0; i < 6; i++)
+		{
+			mixed.add(new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(2000 + i, 50.0, 1L, 1L))));
+		}
+		int mixedMost = 0;
+		for (int seed = 0; seed < 200; seed++)
+		{
+			mixedMost = Math.max(mixedMost, RaidLoot.roll(mixed, 1.0, 1.0, 2, new java.util.Random(seed)).size());
+		}
+		check("raid loot caps a chance item inside a sure group", mixedMost == 2);
 		final List<RaidLoot.Drop> many = List.of(new RaidLoot.Drop(57, 1003L), new RaidLoot.Drop(1, 1L), new RaidLoot.Drop(2, 1L), new RaidLoot.Drop(3, 1L), new RaidLoot.Drop(4, 1L), new RaidLoot.Drop(5, 1L), new RaidLoot.Drop(6, 1L));
 		final List<List<RaidLoot.Drop>> shares = RaidLoot.share(many, 3, 57, d -> (d.itemId() == 57) ? d.count() : (d.count() * (d.itemId() == 1 ? 300L : 100L)), 1);
 		long total = 0L;

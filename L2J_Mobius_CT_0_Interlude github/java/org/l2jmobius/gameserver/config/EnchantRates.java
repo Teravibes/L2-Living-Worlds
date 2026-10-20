@@ -104,16 +104,24 @@ public final class EnchantRates
 	 * (above it the scroll is refused, which is 0%).
 	 * @param rates the parsed setting, or {@code null} when not set
 	 * @param index the zero based current enchant level
-	 * @param dataChance the chance from the datapack
+	 * @param dataChance the chance from the datapack, kept as it is (fractions included) when the setting does not cover the level
 	 * @return the chance to use
 	 */
-	public static int itemChance(int[] rates, int index, int dataChance)
+	public static double itemChance(int[] rates, int index, double dataChance)
 	{
-		if ((rates != null) && (rates.length >= ITEM_LEVELS) && (index >= ITEM_LEVELS))
+		if ((rates == null) || (index < 0))
+		{
+			return dataChance;
+		}
+		if ((rates.length >= ITEM_LEVELS) && (index >= ITEM_LEVELS))
 		{
 			return rates[ITEM_LEVELS - 1];
 		}
-		return override(rates, index, dataChance);
+		if (rates.length == 1)
+		{
+			return rates[0];
+		}
+		return index < rates.length ? rates[index] : dataChance;
 	}
 	
 	/**

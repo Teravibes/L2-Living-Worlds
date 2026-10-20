@@ -62,7 +62,7 @@ public class EnchantItemGroup
 	public double getChance(int index)
 	{
 		final double dataChance = getDataChance(index);
-		return EnchantRates.itemChance(getConfigRates(), index, (int) dataChance);
+		return EnchantRates.itemChance(getConfigRates(), index, dataChance);
 	}
 	
 	/**

@@ -81,13 +81,15 @@ public class EnchantRatesTest
 		final int[] full = new int[16];
 		java.util.Arrays.fill(full, 100);
 		full[15] = 40;
-		eq(40, EnchantRates.itemChance(full, 15, 0), "+15 to +16 uses entry 15");
-		eq(40, EnchantRates.itemChance(full, 16, 0), "above +16 repeats the +15 rate");
-		eq(40, EnchantRates.itemChance(full, 29, 0), "far above repeats the +15 rate");
-		eq(100, EnchantRates.itemChance(full, 14, 0), "below +15 is unchanged");
-		eq(0, EnchantRates.itemChance(new int[] { 100, 80 }, 16, 0), "short list leaves high levels on the datapack");
-		eq(7, EnchantRates.itemChance(null, 20, 7), "no setting keeps the datapack");
-		eq(100, EnchantRates.itemChance(new int[] { 100 }, 20, 0), "one number covers high levels");
+		eq(40, (long) EnchantRates.itemChance(full, 15, 0), "+15 to +16 uses entry 15");
+		eq(40, (long) EnchantRates.itemChance(full, 16, 0), "above +16 repeats the +15 rate");
+		eq(40, (long) EnchantRates.itemChance(full, 29, 0), "far above repeats the +15 rate");
+		eq(100, (long) EnchantRates.itemChance(full, 14, 0), "below +15 is unchanged");
+		eq(0, (long) EnchantRates.itemChance(new int[] { 100, 80 }, 16, 0), "short list leaves high levels on the datapack");
+		eq(7, (long) EnchantRates.itemChance(null, 20, 7), "no setting keeps the datapack");
+		eq(100, (long) EnchantRates.itemChance(new int[] { 100 }, 20, 0), "one number covers high levels");
+		eq(665, Math.round(EnchantRates.itemChance(null, 3, 66.5) * 10), "a fractional datapack chance is kept");
+		eq(665, Math.round(EnchantRates.itemChance(new int[] { 100, 80 }, 5, 66.5) * 10), "a fractional chance past a short list is kept");
 	}
 
 	private static void testSkillStep()

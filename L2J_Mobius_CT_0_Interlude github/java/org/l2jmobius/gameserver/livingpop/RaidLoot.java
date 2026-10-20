@@ -83,10 +83,6 @@ public final class RaidLoot
 		for (Group group : groups)
 		{
 			final double groupChance = Math.min(100.0, group.chance() * chanceMultiplier);
-			if ((groupChance < 100.0) && (chanceDrops >= maxChanceDrops))
-			{
-				continue; // the cap is reached: only the sure drops still come
-			}
 			if (random.nextDouble() * 100.0 >= groupChance)
 			{
 				continue;
@@ -102,12 +98,18 @@ public final class RaidLoot
 				pick -= entry.chance();
 				if (pick < 0.0)
 				{
+					// The cap is checked per item, as the server does: a sure group can still hold an item that only drops by chance.
+					final boolean chance = (groupChance * entry.chance() / 100.0) < 100.0;
+					if (chance && (chanceDrops >= maxChanceDrops))
+					{
+						break; // the cap is reached: only the sure drops still come
+					}
 					final long span = Math.max(0L, entry.max() - entry.min());
 					final long count = Math.round((entry.min() + (long) (random.nextDouble() * (span + 1))) * amountMultiplier);
 					if (count > 0L)
 					{
 						drops.add(new Drop(entry.itemId(), count));
-						if ((groupChance * entry.chance() / 100.0) < 100.0)
+						if (chance)
 						{
 							chanceDrops++;
 						}

@@ -219,6 +219,15 @@ else
 	fi
 fi
 
+# ---- l2admin shipped defaults ---------------------------------------------
+echo
+echo ">>> l2admin: shipped .ini defaults are up to date"
+if python3 tools/gen_ini_defaults.py --check; then
+	record "l2admin ini defaults" 0
+else
+	record "l2admin ini defaults" 1
+fi
+
 # ---- Python brain tests ---------------------------------------------------
 echo
 echo ">>> Python: brain regression tests"

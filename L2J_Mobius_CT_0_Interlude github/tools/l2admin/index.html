@@ -2715,11 +2715,11 @@ const state = {
 "ZonesFile":"modules/living-population/data/zones.xml"
 }
 };/*INI_DEFAULTS_END*/
-// A setting with no default written in PANELS takes the shipped value (blank when the shipped file has no such key),
-// so every setting can be reset.
+// A setting with no default written in PANELS takes the shipped value. A key the shipped file does not have keeps no
+// default and is never reset: a blank value is not the server's default (a blank boolean reads as False).
 for (const p of PANELS) for (const fd of p.fields){
-  const d = fd.key && INI_DEFAULTS[p.file] && INI_DEFAULTS[p.file][fd.key];
-  if (fd.default == null && fd.key && INI_DEFAULTS[p.file]) fd.default = (d != null) ? d : "";  // not shipped: blank
+  const d = INI_DEFAULTS[p.file];
+  if (fd.default == null && fd.key && d && Object.prototype.hasOwnProperty.call(d, fd.key)) fd.default = d[fd.key];
 }
 const FS_OK = ("showDirectoryPicker" in window);
 
@@ -4171,11 +4171,12 @@ function sameVal(cur, def){
   return a !== null && (isBoolVal(a) && isBoolVal(b) ? a.toLowerCase() === b.toLowerCase() : a === b);
 }
 // The [key, default] pairs of a file's keys that differ from the shipped default. A key the shipped file does not have
-// resets to blank; a file the project does not ship is left alone.
+// is left alone (an old or custom key has no known default, and blank is not the server's default); a file the project
+// does not ship is left alone too.
 function fileResets(name){
   const d = INI_DEFAULTS[name], f = state.files[name];
   if (!d || !f) return [];
-  return Object.keys(f.keyIndex).map(k => [k, (k in d) ? d[k] : ""]).filter(([k, def]) => !sameVal(getVal(name, k), def));
+  return Object.keys(f.keyIndex).filter(k => Object.prototype.hasOwnProperty.call(d, k)).map(k => [k, d[k]]).filter(([k, def]) => !sameVal(getVal(name, k), def));
 }
 function applyResets(name, list){ list.forEach(([key, def]) => setVal(name, key, def)); }
 function resetPage(p){

@@ -1387,6 +1387,167 @@ public class LivingPopulationManager
 		return list;
 	}
 
+	private volatile Map<Integer, GearSources.Entry> _gearSources;
+	private final AtomicBoolean _gearSourcesBuilding = new AtomicBoolean();
+
+	/**
+	 * The gear plan if it is built; else starts building it in the background (it reads every item and npc, too long for a
+	 * player's packet thread) and returns null, so the board can say it is coming.
+	 * @return the plan, or null while it is being built
+	 */
+	public Map<Integer, GearSources.Entry> gearSourcesOrBuild()
+	{
+		final Map<Integer, GearSources.Entry> table = _gearSources;
+		if ((table == null) && _gearSourcesBuilding.compareAndSet(false, true))
+		{
+			ThreadPool.execute(() ->
+			{
+				try
+				{
+					gearSources();
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: could not build the Work Orders gear plan: " + e.getMessage(), e);
+				}
+				finally
+				{
+					_gearSourcesBuilding.set(false);
+				}
+			});
+		}
+		return table;
+	}
+
+	/**
+	 * The server gear plan for the Work Orders board: every tradeable B grade or better weapon and armor piece that can be
+	 * had, and the recipes for them, each with its sources (town vendors, crafts, monster drops and spoils, raid bosses).
+	 * Built once on first use from the item, recipe, npc and buylist data. Quests are not read.
+	 * @return item id to its entry; items with no source are left out
+	 */
+	public Map<Integer, GearSources.Entry> gearSources()
+	{
+		Map<Integer, GearSources.Entry> table = _gearSources;
+		if (table != null)
+		{
+			return table;
+		}
+		// Without gear slots there is no catalog; one made here gives the vendor prices and the shadow check all the same.
+		final GearCatalog gear = (_gear != null) ? _gear : new GearCatalog(false, 0);
+		final Map<Integer, Integer> grades = new HashMap<>(); // item -> grade, 0 for a recipe
+		for (ItemTemplate item : ItemData.getInstance().getAllItems())
+		{
+			if ((item != null) && (item.isWeapon() || item.isArmor()) && (item.getCrystalType().ordinal() >= 3) && item.isTradeable() && ((gear.piece(item.getId()) == null) || !gear.piece(item.getId()).shadow()))
+			{
+				grades.put(item.getId(), item.getCrystalType().ordinal());
+			}
+		}
+		final Map<Integer, List<GearSources.Source>> sources = new HashMap<>();
+		final Map<Integer, Integer> recipes = new HashMap<>();
+		// shortcut: ingredients at reference price; the price book (phase 2) replaces this, and items priced 0 show as "no price".
+		final IntToLongFunction referencePrice = id ->
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(id);
+			return (item == null) ? 0L : item.getReferencePrice();
+		};
+		for (org.l2jmobius.gameserver.model.item.recipe.RecipeList recipe : org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().getAllRecipes())
+		{
+			final ItemTemplate scroll = ItemData.getInstance().getTemplate(recipe.getRecipeId());
+			if ((scroll == null) || !grades.containsKey(recipe.getItemId()))
+			{
+				continue;
+			}
+			final Map<Integer, Integer> ingredients = new HashMap<>();
+			for (org.l2jmobius.gameserver.data.holders.RecipeHolder part : recipe.getRecipes())
+			{
+				ingredients.merge(part.getItemId(), part.getQuantity(), Integer::sum);
+			}
+			final long cost = GearSources.craftCost(ingredients, recipe.getCount(), recipe.getSuccessRate(), referencePrice);
+			sources.computeIfAbsent(recipe.getItemId(), k -> new ArrayList<>()).add(new GearSources.Source(GearSources.Kind.CRAFT, scroll.getName(), recipe.getLevel(), recipe.getSuccessRate() / 100.0, cost, recipe.getRecipeId()));
+			recipes.put(recipe.getRecipeId(), 0);
+		}
+		grades.putAll(recipes);
+		for (int itemId : grades.keySet())
+		{
+			final long price = gear.vendorPrice(itemId);
+			if (price > 0)
+			{
+				sources.computeIfAbsent(itemId, k -> new ArrayList<>()).add(new GearSources.Source(GearSources.Kind.SHOP, "Town vendor", 0, 1.0, price, 0));
+			}
+		}
+		// Exchanges (multisell): Pushkin's dual swords, Mammon's unsealing and the like. Adena counts at 1 each.
+		for (org.l2jmobius.gameserver.model.multisell.ListContainer list : org.l2jmobius.gameserver.data.xml.MultisellData.getInstance().getLists())
+		{
+			final NpcTemplate npc = list.getNpcsAllowed().isEmpty() ? null : NpcData.getInstance().getTemplate(list.getNpcsAllowed().iterator().next());
+			for (org.l2jmobius.gameserver.model.multisell.Entry exchange : list.getEntries())
+			{
+				final Map<Integer, Integer> takes = new java.util.LinkedHashMap<>();
+				for (org.l2jmobius.gameserver.model.multisell.Ingredient part : exchange.getIngredients())
+				{
+					takes.merge(part.getItemId(), part.getItemCount(), Integer::sum);
+				}
+				final StringBuilder where = new StringBuilder((npc == null) ? "Exchange" : npc.getName()).append(':');
+				for (Map.Entry<Integer, Integer> part : takes.entrySet())
+				{
+					final ItemTemplate item = ItemData.getInstance().getTemplate(part.getKey());
+					where.append(' ').append(part.getValue()).append(" x ").append((item == null) ? ("item " + part.getKey()) : item.getName()).append(',');
+				}
+				where.setLength(where.length() - 1);
+				final long cost = GearSources.craftCost(takes, 1, 100, id -> (id == DropYield.ADENA) ? 1L : referencePrice.applyAsLong(id));
+				for (org.l2jmobius.gameserver.model.multisell.Ingredient product : exchange.getProducts())
+				{
+					if (grades.containsKey(product.getItemId()))
+					{
+						sources.computeIfAbsent(product.getItemId(), k -> new ArrayList<>()).add(new GearSources.Source(GearSources.Kind.EXCHANGE, where.toString(), 0, 1.0, cost, 0));
+					}
+				}
+			}
+		}
+		final Map<Integer, String> zoneOf = new HashMap<>();
+		for (ZoneCatalog.Zone zone : _catalog.zones())
+		{
+			for (ZoneCatalog.Monster monster : zone.monsters())
+			{
+				zoneOf.putIfAbsent(monster.npcId(), zone.name());
+			}
+		}
+		final DropYield.Rates rates = dropRates();
+		final DropYield.Rates raidRates = raidDropRates();
+		final DropYield.Items items = dropItems(null);
+		for (NpcTemplate npc : NpcData.getInstance().getTemplates(t -> (t.getDropGroups() != null) || (t.getDropList() != null) || (t.getSpoilList() != null)))
+		{
+			final int level = npc.getLevel();
+			final boolean raid = npc.isType("RaidBoss") || npc.isType("GrandBoss");
+			final String zone = zoneOf.get(npc.getId());
+			// Monsters nobody hunts the usual way are marked: chests need a key, rift invaders the Dimensional Rift, beasts feeding.
+			final String kind = npc.isType("Chest") ? " [chest]" : (npc.isType("RiftInvader") ? " [rift]" : (npc.isType("FeedableBeast") ? " [fed beast]" : ""));
+			final String where = ((zone == null) ? npc.getName() : (npc.getName() + " (" + zone + ")")) + kind;
+			for (Map.Entry<Integer, Double> drop : DropYield.chances(deathDrops(npc), List.of(), false, level, level, raid ? raidRates : rates, items).entrySet())
+			{
+				if (grades.containsKey(drop.getKey()))
+				{
+					sources.computeIfAbsent(drop.getKey(), k -> new ArrayList<>()).add(new GearSources.Source(raid ? GearSources.Kind.RAID : GearSources.Kind.DROP, where, level, drop.getValue(), 0L, 0));
+				}
+			}
+			for (Map.Entry<Integer, Double> spoil : DropYield.chances(List.of(), spoilDrops(npc), true, level, level, rates, items).entrySet())
+			{
+				if (grades.containsKey(spoil.getKey()))
+				{
+					sources.computeIfAbsent(spoil.getKey(), k -> new ArrayList<>()).add(new GearSources.Source(GearSources.Kind.SPOIL, where, level, spoil.getValue(), 0L, 0));
+				}
+			}
+		}
+		table = new HashMap<>();
+		for (Map.Entry<Integer, List<GearSources.Source>> entry : sources.entrySet())
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(entry.getKey());
+			table.put(entry.getKey(), new GearSources.Entry(entry.getKey(), item.getName(), grades.get(entry.getKey()), GearSources.ranked(entry.getValue())));
+		}
+		table = Map.copyOf(table);
+		_gearSources = table;
+		return table;
+	}
+
 	private GearCrafting.Recipe gearRecipeOf(int productId)
 	{
 		for (GearCrafting.Recipe recipe : gearRecipeList())
@@ -3455,6 +3616,13 @@ public class LivingPopulationManager
 	private static DropYield.Rates dropRates()
 	{
 		return new DropYield.Rates(RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_AMOUNT_MULTIPLIER, (RatesConfig.RATE_DROP_CHANCE_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_CHANCE_BY_ID, (RatesConfig.RATE_DROP_AMOUNT_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_AMOUNT_BY_ID, RatesConfig.DROP_MAX_OCCURRENCES_NORMAL, new DropYield.Gap(RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE), new DropYield.Gap(RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE));
+	}
+
+	/** The server's drop rates for raid and grand bosses: their own chance multiplier and drop cap per kill. */
+	private static DropYield.Rates raidDropRates()
+	{
+		final DropYield.Rates rates = dropRates();
+		return new DropYield.Rates(RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, rates.spoilChance(), rates.spoilAmount(), rates.chanceById(), rates.amountById(), RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, rates.adenaGap(), rates.itemGap());
 	}
 
 	/**

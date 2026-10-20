@@ -20,7 +20,15 @@
  */
 package modules.livingpopulation;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+
 import org.l2jmobius.gameserver.config.PlayerConfig;
+import org.l2jmobius.gameserver.handler.CommunityBoardHandler;
+import org.l2jmobius.gameserver.handler.IParseBoardHandler;
 import org.l2jmobius.gameserver.handler.IVoicedCommandHandler;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
@@ -29,6 +37,7 @@ import org.l2jmobius.gameserver.livingpop.RaidDirector;
 import org.l2jmobius.gameserver.livingpop.RaidPlanner;
 import org.l2jmobius.gameserver.livingpop.BotParties;
 import org.l2jmobius.gameserver.livingpop.GearCrafting;
+import org.l2jmobius.gameserver.livingpop.GearSources;
 import org.l2jmobius.gameserver.livingpop.ShotCrafting;
 import org.l2jmobius.gameserver.livingpop.TravelConfig;
 import org.l2jmobius.gameserver.livingpop.ZoneCombat;
@@ -204,6 +213,19 @@ public class LivingPopulationModule implements GameModule
 			context.config().getBoolean("ZoneExp", true));
 		LivingPopulationManager.getInstance().start(config, travel);
 		context.handlers().registerVoicedCommand(new LivingPopulationStatusCommand());
+		if (context.config().getBoolean("WorkOrders", true))
+		{
+			try
+			{
+				context.handlers().registerBoard(new WorkOrdersBoard());
+				context.handlers().registerBoardTab("Work Orders", WorkOrdersBoard.COMMAND);
+			}
+			catch (IllegalStateException e)
+			{
+				// The population already runs: losing the tab must not fail the whole module.
+				context.logging().warning("Work Orders board not added: " + e.getMessage());
+			}
+		}
 		context.logging().info("Living Population module enabled: " + LivingPopulationManager.getInstance().statusText());
 	}
 
@@ -250,6 +272,190 @@ public class LivingPopulationModule implements GameModule
 			}
 		}
 		return chances;
+	}
+
+	/**
+	 * Work Orders, read-only: the server gear plan on the Community Board. A grade page lists every B, A or S piece with
+	 * its best source; an item page lists all its sources, and a craft links to its recipe's own sources.
+	 */
+	private static class WorkOrdersBoard implements IParseBoardHandler
+	{
+		static final String COMMAND = "_bbsworkorders";
+		private static final int ROWS = 15;
+		private static final int PER_KIND = 6;
+		private static final String[] GRADES =
+		{
+			"",
+			"",
+			"",
+			"B",
+			"A",
+			"S"
+		};
+
+		@Override
+		public boolean onCommand(String command, Player player)
+		{
+			final String[] args = command.substring(COMMAND.length()).trim().split("\\s+");
+			final Map<Integer, GearSources.Entry> table = LivingPopulationManager.getInstance().gearSourcesOrBuild();
+			if (table == null)
+			{
+				CommunityBoardHandler.separateAndSend("<html><body><br><center>Work Orders is being put together from the server data. Open it again in a few seconds.</center></body></html>", player);
+				return true;
+			}
+			final StringBuilder html = new StringBuilder("<html><body><br><center><table width=610><tr><td><font color=\"LEVEL\">Work Orders</font> - how each B grade or better piece can be had on this server</td></tr><tr><td>");
+			for (int grade = 3; grade <= 5; grade++)
+			{
+				html.append("<a action=\"bypass ").append(COMMAND).append(' ').append(grade).append(" 0\">").append(GRADES[grade]).append(" grade</a> &nbsp; ");
+			}
+			html.append("</td></tr></table><br>");
+			if ((args.length == 2) && args[0].equals("item"))
+			{
+				itemPage(html, table, number(args[1], 0));
+			}
+			else
+			{
+				gradePage(html, table, Math.max(3, Math.min(5, number(args[0], 3))), (args.length > 1) ? number(args[1], 0) : 0);
+			}
+			CommunityBoardHandler.separateAndSend(html.append("</center></body></html>").toString(), player);
+			return true;
+		}
+
+		private static void gradePage(StringBuilder html, Map<Integer, GearSources.Entry> table, int grade, int page)
+		{
+			final List<GearSources.Entry> entries = new ArrayList<>();
+			for (GearSources.Entry entry : table.values())
+			{
+				if (entry.grade() == grade)
+				{
+					entries.add(entry);
+				}
+			}
+			entries.sort(Comparator.comparing(GearSources.Entry::name));
+			final int pages = Math.max(1, (entries.size() + ROWS - 1) / ROWS);
+			final int shown = Math.max(0, Math.min(pages - 1, page));
+			html.append("<table width=610><tr><td width=250>").append(GRADES[grade]).append(" grade: ").append(entries.size()).append(" pieces</td><td width=360>Best of each kind</td></tr>");
+			for (GearSources.Entry entry : entries.subList(shown * ROWS, Math.min(entries.size(), (shown + 1) * ROWS)))
+			{
+				html.append("<tr><td><a action=\"bypass ").append(COMMAND).append(" item ").append(entry.itemId()).append("\">").append(clean(entry.name())).append("</a></td><td>").append(summary(entry)).append("</td></tr>");
+			}
+			html.append("</table><br>");
+			if (shown > 0)
+			{
+				html.append("<a action=\"bypass ").append(COMMAND).append(' ').append(grade).append(' ').append(shown - 1).append("\">Previous</a> &nbsp; ");
+			}
+			html.append("Page ").append(shown + 1).append(" of ").append(pages);
+			if (shown < (pages - 1))
+			{
+				html.append(" &nbsp; <a action=\"bypass ").append(COMMAND).append(' ').append(grade).append(' ').append(shown + 1).append("\">Next</a>");
+			}
+		}
+
+		private static void itemPage(StringBuilder html, Map<Integer, GearSources.Entry> table, int itemId)
+		{
+			final GearSources.Entry entry = table.get(itemId);
+			if (entry == null)
+			{
+				html.append("No known source for this item.");
+				return;
+			}
+			html.append("<table width=610><tr><td><font color=\"LEVEL\">").append(clean(entry.name())).append("</font> (").append(entry.grade() > 0 ? GRADES[entry.grade()] + " grade" : "recipe").append(")</td></tr>");
+			// A few of each kind, so a piece many monsters drop still shows its raid bosses.
+			final Map<GearSources.Kind, Integer> shown = new EnumMap<>(GearSources.Kind.class);
+			for (GearSources.Source source : entry.sources())
+			{
+				final int count = shown.merge(source.kind(), 1, Integer::sum);
+				if (count > PER_KIND)
+				{
+					continue;
+				}
+				html.append("<tr><td>").append(describe(source));
+				if (source.kind() == GearSources.Kind.CRAFT)
+				{
+					html.append(table.containsKey(source.recipeItemId()) ? " - <a action=\"bypass " + COMMAND + " item " + source.recipeItemId() + "\">where to find the recipe</a>" : " - no drop, spoil, raid, shop or exchange source for the recipe (it may be a quest reward)");
+				}
+				html.append("</td></tr>");
+			}
+			for (Map.Entry<GearSources.Kind, Integer> kind : shown.entrySet())
+			{
+				if (kind.getValue() > PER_KIND)
+				{
+					html.append("<tr><td>... and ").append(kind.getValue() - PER_KIND).append(" more ").append(kind.getKey().name().toLowerCase()).append(" sources</td></tr>");
+				}
+			}
+			html.append("</table><br><a action=\"bypass ").append(COMMAND).append(' ').append(Math.max(3, entry.grade())).append(" 0\">Back</a>");
+		}
+
+		/** @return the best source of each kind, short: "Craft 60% | Drop 0.01% | Raid 3.7%" */
+		private static String summary(GearSources.Entry entry)
+		{
+			final StringBuilder text = new StringBuilder();
+			GearSources.Kind last = null;
+			for (GearSources.Source source : entry.sources())
+			{
+				if (source.kind() == last)
+				{
+					continue; // ranked by kind, best first, so the first of each kind is its best
+				}
+				last = source.kind();
+				text.append((text.length() > 0) ? " | " : "");
+				text.append(switch (source.kind())
+				{
+					case SHOP -> "Shop " + String.format("%,d", source.cost());
+					case CRAFT -> "Craft " + percent(source.chance());
+					case EXCHANGE -> "Exchange";
+					case DROP -> "Drop " + percent(source.chance());
+					case SPOIL -> "Spoil " + percent(source.chance());
+					case RAID -> "Raid " + percent(source.chance());
+				});
+			}
+			return text.toString();
+		}
+
+		private static String describe(GearSources.Source source)
+		{
+			return switch (source.kind())
+			{
+				case SHOP -> "Shop: " + String.format("%,d", source.cost()) + " adena";
+				case CRAFT -> "Craft: " + clean(source.where()) + ", " + percent(source.chance()) + " success, craft level " + source.level() + ", materials " + ((source.cost() < 0) ? "partly unpriced" : String.format("~%,d", source.cost()));
+				case EXCHANGE -> "Exchange at " + clean(source.where());
+				case DROP -> "Drop " + percent(source.chance()) + ": Lv" + source.level() + " " + clean(source.where());
+				case SPOIL -> "Spoil " + percent(source.chance()) + ": Lv" + source.level() + " " + clean(source.where());
+				case RAID -> "Raid " + percent(source.chance()) + ": Lv" + source.level() + " " + clean(source.where());
+			};
+		}
+
+		private static String percent(double chance)
+		{
+			final double p = chance * 100.0;
+			return String.format((p >= 1) ? "%.1f%%" : ((p >= 0.01) ? "%.2f%%" : "%.4f%%"), p);
+		}
+
+		private static String clean(String text)
+		{
+			return (text == null) ? "" : text.replaceAll("[<>\"]", "");
+		}
+
+		private static int number(String text, int fallback)
+		{
+			try
+			{
+				return Integer.parseInt(text);
+			}
+			catch (NumberFormatException e)
+			{
+				return fallback;
+			}
+		}
+
+		@Override
+		public String[] getCommandList()
+		{
+			return new String[]
+			{
+				COMMAND
+			};
+		}
 	}
 
 	private static class LivingPopulationStatusCommand implements IVoicedCommandHandler

@@ -41,6 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
@@ -2802,7 +2803,7 @@ public class PhantomManager implements IXmlReader
 		}
 		catch (Exception e)
 		{
-			LOGGER.warning(getClass().getSimpleName() + ": Failed to spawn living-population bot " + livingBotId + ": " + e.getMessage());
+			LOGGER.log(Level.WARNING, getClass().getSimpleName() + ": Failed to spawn living-population bot " + livingBotId, e);
 			if (!loadedRegular)
 			{
 				GameClient.deleteCharByObjId(phantom.getObjectId());
@@ -11050,7 +11051,7 @@ public class PhantomManager implements IXmlReader
 		}
 		catch (Exception e)
 		{
-			LOGGER.warning(getClass().getSimpleName() + ": Failed to create Olympiad noble '" + noble.getName() + "': " + e.getMessage());
+			LOGGER.log(Level.WARNING, getClass().getSimpleName() + ": Failed to create Olympiad noble '" + noble.getName() + "'", e);
 			_phantoms.remove(noble.getObjectId());
 			try
 			{
@@ -11090,11 +11091,12 @@ public class PhantomManager implements IXmlReader
 		}
 		try
 		{
-			return spawnOlympian(noble, location, noble.getLevel(), true);
+			// A row left at a low level (e.g. by a failed creation) is brought up to the roster minimum, not logged in as a level 1.
+			return spawnOlympian(noble, location, Math.max(noble.getLevel(), org.l2jmobius.gameserver.config.custom.PhantomOlympiadConfig.PHANTOM_OLYMPIAD_MIN_LEVEL), true);
 		}
 		catch (Exception e)
 		{
-			LOGGER.warning(getClass().getSimpleName() + ": Failed to log in Olympiad noble '" + noble.getName() + "': " + e.getMessage());
+			LOGGER.log(Level.WARNING, getClass().getSimpleName() + ": Failed to log in Olympiad noble '" + noble.getName() + "'", e);
 			return null;
 		}
 	}

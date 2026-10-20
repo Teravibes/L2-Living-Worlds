@@ -37,6 +37,7 @@ import org.l2jmobius.gameserver.livingpop.DecisionLog;
 import org.l2jmobius.gameserver.livingpop.DropYield;
 import org.l2jmobius.gameserver.livingpop.MerchantPlanner;
 import org.l2jmobius.gameserver.livingpop.GearPlanner;
+import org.l2jmobius.gameserver.livingpop.GearSources;
 import org.l2jmobius.gameserver.livingpop.PotionPlanner;
 import org.l2jmobius.gameserver.livingpop.RaidLoot;
 import org.l2jmobius.gameserver.livingpop.RaidPlanner;
@@ -88,6 +89,7 @@ public class LivingTravelTest
 	public static void main(String[] args) throws Exception
 	{
 		testCatalogParse();
+		testGearSources();
 		testSupplies();
 		testSuppliesByGrade();
 		testBotParties();
@@ -3664,6 +3666,20 @@ public class LivingTravelTest
 		check("spread spots are not stacked", spots.size() >= 35);
 		check("a bot always gets the same spot", LivingRoute.spread(RIVER, 7, shared, shared, 80, 320).equals(LivingRoute.spread(RIVER, 7, shared, shared, 80, 320)));
 		check("no terrain data keeps the point", LivingRoute.spread(RIVER, 7, new Point(30000, 0, 0), new Point(30000, 0, 0), 80, 320).equals(new Point(30000, 0, 0)));
+	}
+
+	private static void testGearSources()
+	{
+		// A 60% craft of 2 x 100 + 1 x 300 makes one piece for 500 / 0.6; an unpriced ingredient leaves it unpriced.
+		check("craft cost counts failures", GearSources.craftCost(Map.of(1, 2, 2, 1), 1, 60, id -> (id == 1) ? 100L : 300L) == 833L);
+		check("craft cost unpriced", GearSources.craftCost(Map.of(1, 1, 3, 1), 1, 100, id -> (id == 3) ? 0L : 100L) == -1L);
+		final List<GearSources.Source> ranked = GearSources.ranked(List.of( //
+			new GearSources.Source(GearSources.Kind.DROP, "rare", 50, 0.0001, 0, 0), //
+			new GearSources.Source(GearSources.Kind.CRAFT, "unpriced", 7, 1.0, -1, 9), //
+			new GearSources.Source(GearSources.Kind.DROP, "common", 50, 0.01, 0, 0), //
+			new GearSources.Source(GearSources.Kind.CRAFT, "priced", 7, 0.6, 5000, 8), //
+			new GearSources.Source(GearSources.Kind.SHOP, "vendor", 0, 1.0, 900000, 0)));
+		check("sources ranked", ranked.get(0).kind() == GearSources.Kind.SHOP && ranked.get(1).where().equals("priced") && ranked.get(2).where().equals("unpriced") && ranked.get(3).where().equals("common") && ranked.get(4).where().equals("rare"));
 	}
 
 	private static void check(String label, boolean condition)

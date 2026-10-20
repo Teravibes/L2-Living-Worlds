@@ -240,6 +240,7 @@ keeps it.
 | Key | Meaning |
 |---|---|
 | `Enabled` | Master on/off switch (default `True`). |
+| `WorkOrders` | Adds the read-only Work Orders tab to the Community Board (see "Work Orders"). Default `True`. |
 | `PopulationSize` | Target number of bots (default 100). Raising it adds bots on the next start; lowering it removes none. |
 | `BirthBatch` | Fewest new bots born per wave while the population grows (0 = all at once). Default 10. A large population gets bigger waves so all bots arrive within about three hours. |
 | `BirthIntervalMinutes` | Minutes between waves of new bots. Default 20. |
@@ -335,6 +336,17 @@ keeps it.
 Town stock (`TownStock`, table `living_town_listings`): the sellable items bots hunt (cold bots from the zone's drop lists and rates, hot bots from the real items in their bag; weapons and armor are left out of the cold count) go into the stock of the town they sell in, each kept as the hunting bot's own listing, like a back-end auction house. A bot is not paid when items drop. It is paid when they sell, or, only while `BotItems` is off, when the stock clears: every status snapshot, a share of each listing (half of it every `TownStockHalfLifeHours`, default 1) is vendored and its owner gets the vendor price. With `BotItems` on, hunters sell their loot to the town traders instead (see "Town traders") and the stock is never cleared. The fake-player SELL and PACKAGE vendors within 6000 units of a town's arrival point sell only that town's stock (no rolled goods): a vendor opens a shop once the town has at least two different items for it, checks every 30 seconds, trims its lines as the goods go and closes when they are gone. When a player buys a line, the items leave the stock and the adena goes to the bots they belonged to (to no one for the trader's items), split by how many each owned: added to the live character when the bot is in the world, else to its row (the shop price is 1.0 to 1.4 times the reference price, so it pays more than the vendor). BUY, Ancient Adena, craft and chat-arranged deal stores are not changed. With the module off, the SELL and PACKAGE vendors roll their own stock as they did before (shots, materials and gear). With `BotItems` on (the default), the hunters' loot and raid loot reach the stock through the town traders; the Merchant's goods go in under her own name. `TownStockShops = False` turns the town stock off while the module runs: bots are paid for their loot at once and the vendors roll their own stock again; the saved stock stays in its table for when it is turned back on (read at start, so it needs a restart). The stock is saved with each status snapshot and written to `LivingPopulation-townstock.json` next to it.
 
 The zone combat model (`ZoneCombat`, rotations, zone supply, deaths, experience) is explained in detail in `ZONE_COMBAT.md`.
+
+## Work Orders
+
+A Community Board tab (`_bbsworkorders`) that shows the server gear plan: every tradeable B, A and S weapon and armor
+piece that can be had, with its sources, read from the server's own data on first open (`GearSources`, built by
+`LivingPopulationManager.gearSources`). A grade page lists the pieces with their best source; a piece's page lists
+all of them: town vendors with their price, crafts with the recipe's success rate, craft level and expected material
+cost per piece (ingredients at reference price, divided by the success rate, since a failed craft eats the
+materials), monster drops and spoils with their chance per kill at the server's rates and the monster's zone, and raid
+bosses. A craft links to its recipe's own sources. Quests are not read. Read-only: nothing here changes what bots do;
+it is the first step of the CraftManager (wanted items and bounties come later).
 
 ## Merchant (shot crafting)
 

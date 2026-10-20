@@ -512,12 +512,14 @@ public class PhantomManager implements IXmlReader
 	private static final long DISPERSE_DURATION = 4500;
 	private static final double DISPERSE_MIN_RADIUS_PCT = 0.55;
 	// Caster looting: after a kill a mage walks to the corpse so it can reach the drop (it can't from cast range);
-	// the walk ends on arrival or after the cap.
+	// the walk ends on arrival or after the cap. The cap bounds the whole post-kill phase (sweep, walk, pickup): looting
+	// ends as soon as nothing reachable is left, so the cap is only a safety stop for drops it can never get.
 	private static final int LOOT_WALK_RANGE = 180;
-	private static final long LOOT_WALK_MAX = 6000;
+	private static final long LOOT_WALK_MAX = 20000;
 	// Post-kill looting: the hunt loop collects drops itself (the native AutoPlay pickup only fires when a phantom
 	// has no target, which the hunt loop almost never lets happen). Scan radius for reachable drops around the
-	// phantom, and the distance within which it stops moving and picks one up.
+	// phantom and around the last kill (a caster loots from cast range), and the distance within which it stops moving and
+	// picks one up.
 	private static final int LOOT_SCAN_RANGE = 250;
 	private static final int LOOT_PICKUP_RANGE = 40;
 	private static final int FIELD_SWEEP_SKILL_ID = 42;
@@ -9917,7 +9919,7 @@ public class PhantomManager implements IXmlReader
 						continue; // corpse work owns the same bounded post-kill window before pickup or a fresh pull
 					}
 					final boolean enRoute = data.mage && ((data.lastMobX != 0) || (data.lastMobY != 0)) && (Math.hypot(phantom.getX() - data.lastMobX, phantom.getY() - data.lastMobY) > LOOT_WALK_RANGE);
-					final boolean looting = grabLoot(phantom);
+					final boolean looting = grabLoot(phantom, data);
 					if ((!enRoute && !looting && (now >= data.huntPauseUntil)) || (now >= data.lootCapAt))
 					{
 						data.huntPauseUntil = 0;
@@ -10316,19 +10318,26 @@ public class PhantomManager implements IXmlReader
 	 * @return {@code true} while it is still handling a drop (moving toward one or having just picked one up), so the
 	 *         caller keeps the loot window open; {@code false} when nothing pickable is in range.
 	 */
-	private boolean grabLoot(Player phantom)
+	private boolean grabLoot(Player phantom, PhantomData data)
 	{
 		if (!phantom.isInventoryUnder90(false))
 		{
 			return false;
 		}
+		// Drops lie around the corpse, which can be a cast range away: scan far enough to cover both spots.
+		final boolean corpseKnown = (data.lastMobX != 0) || (data.lastMobY != 0);
+		final double toCorpse = corpseKnown ? Math.hypot(phantom.getX() - data.lastMobX, phantom.getY() - data.lastMobY) : 0;
 		Item best = null;
 		double bestDistance = Double.MAX_VALUE;
-		for (Item item : World.getInstance().getVisibleObjectsInRange(phantom, Item.class, LOOT_SCAN_RANGE))
+		for (Item item : World.getInstance().getVisibleObjectsInRange(phantom, Item.class, (int) Math.min(LOOT_SCAN_RANGE + toCorpse, LOOT_SCAN_RANGE * 6)))
 		{
 			if ((item == null) || !item.isSpawned() || AutoPlayConfig.IGNORED_AUTO_PICK_ITEMS.contains(item.getId()))
 			{
 				continue;
+			}
+			if ((phantom.calculateDistance2D(item) > LOOT_SCAN_RANGE) && (!corpseKnown || (Math.hypot(item.getX() - data.lastMobX, item.getY() - data.lastMobY) > LOOT_SCAN_RANGE)))
+			{
+				continue; // near neither the phantom nor its last kill: not its drop
 			}
 			if (!item.getDropProtection().tryPickUp(phantom)) // isProtected() is the auto-destroy flag, not loot rights (FPC-309)
 			{

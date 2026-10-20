@@ -1749,7 +1749,7 @@ public class Formulas
 			return 0;
 		}
 		
-		return creature.calcStat(Stat.FALL, (fallHeight * creature.getMaxHp()) / 1000, null, null);
+		return creature.calcStat(Stat.FALL, (fallHeight * creature.getMaxHp()) / 1000, null, null) * (GeneralConfig.FALLING_DAMAGE_MULTIPLIER / 100.0);
 	}
 	
 	public static boolean calcBlowSuccess(Creature creature, Creature target, Skill skill)

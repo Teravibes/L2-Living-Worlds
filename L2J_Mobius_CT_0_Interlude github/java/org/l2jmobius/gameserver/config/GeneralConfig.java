@@ -175,6 +175,7 @@ public class GeneralConfig
 	public static boolean CORRECT_PRICES;
 	public static long MULTISELL_AMOUNT_LIMIT;
 	public static boolean ENABLE_FALLING_DAMAGE;
+	public static int FALLING_DAMAGE_MULTIPLIER;
 	public static boolean DEBUFF_DURATION_USES_RESISTS;
 	
 	public static void load(String baseConfigPath)
@@ -343,6 +344,7 @@ public class GeneralConfig
 		CORRECT_PRICES = config.getBoolean("CorrectPrices", true);
 		MULTISELL_AMOUNT_LIMIT = config.getLong("MultisellAmountLimit", 10000);
 		ENABLE_FALLING_DAMAGE = config.getBoolean("EnableFallingDamage", true);
+		FALLING_DAMAGE_MULTIPLIER = Math.max(0, config.getInt("FallingDamageMultiplier", 100));
 		DEBUFF_DURATION_USES_RESISTS = config.getBoolean("DebuffDurationUsesResists", false);
 	}
 }

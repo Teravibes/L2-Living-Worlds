@@ -182,7 +182,12 @@ public class RequestExEnchantSkill extends ClientPacket
 		{
 			if (PlayerConfig.ES_KEEP_LEVEL_ON_FAIL)
 			{
-				// The skill stays at the level it had before this attempt.
+				// The skill stays at the level it had before this attempt, so the attempt costs its SP and experience as a
+				// success does: otherwise a failure would cost nothing and retrying would make every enchant a sure one.
+				player.getStat().removeExpAndSp(requiredExp, requiredSp);
+				final StatusUpdate su = new StatusUpdate(player.getObjectId());
+				su.addAttribute(StatusUpdate.SP, (int) player.getSp());
+				player.sendPacket(su);
 				player.sendMessage("Skill enchant failed. The skill keeps its current enchant level.");
 			}
 			else

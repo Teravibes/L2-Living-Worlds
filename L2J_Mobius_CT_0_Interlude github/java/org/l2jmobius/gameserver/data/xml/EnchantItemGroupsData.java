@@ -224,19 +224,20 @@ public class EnchantItemGroupsData implements IXmlReader
 	}
 	
 	/**
-	 * When a Player.ini rate list is set, the highest scroll maxEnchant is also allowed, so items enchanted past the
-	 * file's last chance range are not destroyed as over-enchanted.
+	 * The over-enchant cap also allows the highest maxEnchant a scroll sets in EnchantItemData.xml, since a scroll can take an
+	 * item up to it. It does not depend on the Player.ini rate lists, so clearing a list later never turns items that were
+	 * enchanted with it into over-enchanted ones. A scroll without its own maxEnchant (the 65535 default) sets no cap here.
 	 */
-	private static int withScrollCap(int derived, boolean listSet)
+	private static int withScrollCap(int derived)
 	{
-		if (!listSet)
-		{
-			return derived;
-		}
 		int cap = derived;
 		for (EnchantScroll scroll : EnchantItemData.getInstance().getScrolls())
 		{
-			cap = Math.max(cap, scroll.getMaxEnchantLevel());
+			final int max = scroll.getMaxEnchantLevel();
+			if ((max > 0) && (max < 65535))
+			{
+				cap = Math.max(cap, max);
+			}
 		}
 		return cap;
 	}
@@ -247,7 +248,7 @@ public class EnchantItemGroupsData implements IXmlReader
 	 */
 	public int getMaxWeaponEnchant()
 	{
-		return withScrollCap(_maxWeaponEnchant, PlayerConfig.ENCHANT_RATE_FIGHTER_WEAPON != null || PlayerConfig.ENCHANT_RATE_MAGE_WEAPON != null);
+		return withScrollCap(_maxWeaponEnchant);
 	}
 	
 	/**
@@ -256,7 +257,7 @@ public class EnchantItemGroupsData implements IXmlReader
 	 */
 	public int getMaxArmorEnchant()
 	{
-		return withScrollCap(_maxArmorEnchant, PlayerConfig.ENCHANT_RATE_ARMOR != null || PlayerConfig.ENCHANT_RATE_FULL_ARMOR != null);
+		return withScrollCap(_maxArmorEnchant);
 	}
 	
 	/**
@@ -265,7 +266,7 @@ public class EnchantItemGroupsData implements IXmlReader
 	 */
 	public int getMaxAccessoryEnchant()
 	{
-		return withScrollCap(_maxAccessoryEnchant, PlayerConfig.ENCHANT_RATE_ARMOR != null);
+		return withScrollCap(_maxAccessoryEnchant);
 	}
 	
 	public static EnchantItemGroupsData getInstance()

@@ -1366,8 +1366,24 @@ public class LivingTravelTest
 		// Loot: the groups roll, and the items are shared evenly.
 		final java.util.Random random = new java.util.Random(7);
 		final List<RaidLoot.Group> groups = List.of(new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(57, 100.0, 1000L, 1000L))), new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(81, 50.0, 1L, 1L), new RaidLoot.Entry(2500, 50.0, 1L, 1L))), new RaidLoot.Group(0.0, List.of(new RaidLoot.Entry(151, 100.0, 1L, 1L))));
-		final List<RaidLoot.Drop> drops = RaidLoot.roll(groups, 1.0, 1.0, random);
+		final List<RaidLoot.Drop> drops = RaidLoot.roll(groups, 1.0, 1.0, 7, random);
 		check("a group at 100 percent always drops one of its items and one at 0 never does", (drops.size() == 2) && drops.stream().noneMatch(d -> d.itemId() == 151));
+		// Ten sure-to-roll groups of a 50% item each: only the cap's worth of chance-based drops come, the sure adena still does.
+		final List<RaidLoot.Group> rich = new ArrayList<>(List.of(new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(57, 100.0, 5L, 5L)))));
+		for (int i = 0; i < 10; i++)
+		{
+			rich.add(new RaidLoot.Group(50.0, List.of(new RaidLoot.Entry(1000 + i, 100.0, 1L, 1L))));
+		}
+		int most = 0;
+		boolean adenaAlways = true;
+		for (int seed = 0; seed < 200; seed++)
+		{
+			final List<RaidLoot.Drop> capped = RaidLoot.roll(rich, 1.0, 1.0, 3, new java.util.Random(seed));
+			most = Math.max(most, capped.size());
+			adenaAlways &= capped.stream().anyMatch(d -> d.itemId() == 57);
+		}
+		check("raid loot keeps the server's cap on chance-based drops", (most == 4) && adenaAlways);
+		check("raid loot past a 100 percent rate is not capped", RaidLoot.roll(rich, 2.0, 1.0, 3, new java.util.Random(1)).size() == 11);
 		final List<RaidLoot.Drop> many = List.of(new RaidLoot.Drop(57, 1003L), new RaidLoot.Drop(1, 1L), new RaidLoot.Drop(2, 1L), new RaidLoot.Drop(3, 1L), new RaidLoot.Drop(4, 1L), new RaidLoot.Drop(5, 1L), new RaidLoot.Drop(6, 1L));
 		final List<List<RaidLoot.Drop>> shares = RaidLoot.share(many, 3, 57, d -> (d.itemId() == 57) ? d.count() : (d.count() * (d.itemId() == 1 ? 300L : 100L)), 1);
 		long total = 0L;

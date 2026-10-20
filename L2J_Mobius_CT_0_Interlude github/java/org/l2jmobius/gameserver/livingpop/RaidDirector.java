@@ -325,7 +325,7 @@ public final class RaidDirector
 		List<List<RaidLoot.Drop>> loot = null;
 		if (won)
 		{
-			final List<RaidLoot.Drop> drops = RaidLoot.roll(boss.loot(), org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, _random);
+			final List<RaidLoot.Drop> drops = RaidLoot.roll(boss.loot(), org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, _random);
 			loot = RaidLoot.share(drops, size, DropYield.ADENA, drop -> host.value(drop.itemId()) * drop.count(), _random.nextInt(Math.max(1, size)));
 			if (!_config.sync()) // with sync on the world's boss died above and its own respawn timer runs
 			{

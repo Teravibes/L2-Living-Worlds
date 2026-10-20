@@ -3678,8 +3678,9 @@ public class LivingTravelTest
 			new GearSources.Source(GearSources.Kind.CRAFT, "unpriced", 7, 1.0, -1, 9), //
 			new GearSources.Source(GearSources.Kind.DROP, "common", 50, 0.01, 0, 0), //
 			new GearSources.Source(GearSources.Kind.CRAFT, "priced", 7, 0.6, 5000, 8), //
-			new GearSources.Source(GearSources.Kind.SHOP, "vendor", 0, 1.0, 900000, 0)));
-		check("sources ranked", ranked.get(0).kind() == GearSources.Kind.SHOP && ranked.get(1).where().equals("priced") && ranked.get(2).where().equals("unpriced") && ranked.get(3).where().equals("common") && ranked.get(4).where().equals("rare"));
+			new GearSources.Source(GearSources.Kind.SHOP, "vendor", 0, 1.0, 900000, 0), //
+			new GearSources.Source(GearSources.Kind.EXCHANGE, "pushkin", 0, 1.0, 400000, 0)));
+		check("sources ranked", ranked.get(0).kind() == GearSources.Kind.SHOP && ranked.get(1).where().equals("priced") && ranked.get(2).where().equals("unpriced") && ranked.get(3).where().equals("pushkin") && ranked.get(4).where().equals("common") && ranked.get(5).where().equals("rare"));
 	}
 
 	private static void check(String label, boolean condition)

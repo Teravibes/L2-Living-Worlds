@@ -367,7 +367,7 @@ public class LivingPopulationModule implements GameModule
 				html.append("<tr><td>").append(describe(source));
 				if (source.kind() == GearSources.Kind.CRAFT)
 				{
-					html.append(table.containsKey(source.recipeItemId()) ? " - <a action=\"bypass " + COMMAND + " item " + source.recipeItemId() + "\">where to find the recipe</a>" : " - no known source for the recipe");
+					html.append(table.containsKey(source.recipeItemId()) ? " - <a action=\"bypass " + COMMAND + " item " + source.recipeItemId() + "\">where to find the recipe</a>" : " - no drop, spoil, raid, shop or exchange source for the recipe (it may be a quest reward)");
 				}
 				html.append("</td></tr>");
 			}
@@ -398,6 +398,7 @@ public class LivingPopulationModule implements GameModule
 				{
 					case SHOP -> "Shop " + String.format("%,d", source.cost());
 					case CRAFT -> "Craft " + percent(source.chance());
+					case EXCHANGE -> "Exchange";
 					case DROP -> "Drop " + percent(source.chance());
 					case SPOIL -> "Spoil " + percent(source.chance());
 					case RAID -> "Raid " + percent(source.chance());
@@ -412,6 +413,7 @@ public class LivingPopulationModule implements GameModule
 			{
 				case SHOP -> "Shop: " + String.format("%,d", source.cost()) + " adena";
 				case CRAFT -> "Craft: " + clean(source.where()) + ", " + percent(source.chance()) + " success, craft level " + source.level() + ", materials " + ((source.cost() < 0) ? "partly unpriced" : String.format("~%,d", source.cost()));
+				case EXCHANGE -> "Exchange at " + clean(source.where());
 				case DROP -> "Drop " + percent(source.chance()) + ": Lv" + source.level() + " " + clean(source.where());
 				case SPOIL -> "Spoil " + percent(source.chance()) + ": Lv" + source.level() + " " + clean(source.where());
 				case RAID -> "Raid " + percent(source.chance()) + ": Lv" + source.level() + " " + clean(source.where());

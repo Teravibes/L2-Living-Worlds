@@ -344,8 +344,10 @@ piece that can be had, with its sources, read from the server's own data on firs
 `LivingPopulationManager.gearSources`). A grade page lists the pieces with their best source; a piece's page lists
 all of them: town vendors with their price, crafts with the recipe's success rate, craft level and expected material
 cost per piece (ingredients at reference price, divided by the success rate, since a failed craft eats the
-materials), monster drops and spoils with their chance per kill at the server's rates and the monster's zone, and raid
-bosses. A craft links to its recipe's own sources. Quests are not read. Read-only: nothing here changes what bots do;
+materials), exchanges (multisell: Pushkin's dual swords, Mammon's unsealing) with what they take, monster drops and
+spoils with their chance per kill at the server's rates and the monster's zone, and raid bosses at the raid drop rates.
+Chests, Dimensional Rift invaders and feedable beasts are marked, since nobody hunts them the usual way. A craft links to
+its recipe's own sources. Quests are not read, so a recipe with no other source is shown as a possible quest reward. Read-only: nothing here changes what bots do;
 it is the first step of the CraftManager (wanted items and bounties come later).
 
 ## Merchant (shot crafting)

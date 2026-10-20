@@ -1413,6 +1413,12 @@ public class LivingPopulationManager
 		}
 		final Map<Integer, List<GearSources.Source>> sources = new HashMap<>();
 		final Map<Integer, Integer> recipes = new HashMap<>();
+		// shortcut: ingredients at reference price; the price book (phase 2) replaces this, and items priced 0 show as "no price".
+		final IntToLongFunction referencePrice = id ->
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(id);
+			return (item == null) ? 0L : item.getReferencePrice();
+		};
 		for (org.l2jmobius.gameserver.model.item.recipe.RecipeList recipe : org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().getAllRecipes())
 		{
 			final ItemTemplate scroll = ItemData.getInstance().getTemplate(recipe.getRecipeId());
@@ -1425,12 +1431,7 @@ public class LivingPopulationManager
 			{
 				ingredients.merge(part.getItemId(), part.getQuantity(), Integer::sum);
 			}
-			// shortcut: ingredients at reference price; the price book (phase 2) replaces this, and items priced 0 show as "no price".
-			final long cost = GearSources.craftCost(ingredients, recipe.getCount(), recipe.getSuccessRate(), id ->
-			{
-				final ItemTemplate item = ItemData.getInstance().getTemplate(id);
-				return (item == null) ? 0L : item.getReferencePrice();
-			});
+			final long cost = GearSources.craftCost(ingredients, recipe.getCount(), recipe.getSuccessRate(), referencePrice);
 			sources.computeIfAbsent(recipe.getItemId(), k -> new ArrayList<>()).add(new GearSources.Source(GearSources.Kind.CRAFT, scroll.getName(), recipe.getLevel(), recipe.getSuccessRate() / 100.0, cost, recipe.getRecipeId()));
 			recipes.put(recipe.getRecipeId(), 0);
 		}
@@ -1443,6 +1444,34 @@ public class LivingPopulationManager
 				if (price > 0)
 				{
 					sources.computeIfAbsent(itemId, k -> new ArrayList<>()).add(new GearSources.Source(GearSources.Kind.SHOP, "Town vendor", 0, 1.0, price, 0));
+				}
+			}
+		}
+		// Exchanges (multisell): Pushkin's dual swords, Mammon's unsealing and the like. Adena counts at 1 each.
+		for (org.l2jmobius.gameserver.model.multisell.ListContainer list : org.l2jmobius.gameserver.data.xml.MultisellData.getInstance().getLists())
+		{
+			final NpcTemplate npc = list.getNpcsAllowed().isEmpty() ? null : NpcData.getInstance().getTemplate(list.getNpcsAllowed().iterator().next());
+			for (org.l2jmobius.gameserver.model.multisell.Entry exchange : list.getEntries())
+			{
+				final Map<Integer, Integer> takes = new java.util.LinkedHashMap<>();
+				for (org.l2jmobius.gameserver.model.multisell.Ingredient part : exchange.getIngredients())
+				{
+					takes.merge(part.getItemId(), part.getItemCount(), Integer::sum);
+				}
+				final StringBuilder where = new StringBuilder((npc == null) ? "Exchange" : npc.getName()).append(':');
+				for (Map.Entry<Integer, Integer> part : takes.entrySet())
+				{
+					final ItemTemplate item = ItemData.getInstance().getTemplate(part.getKey());
+					where.append(' ').append(part.getValue()).append(" x ").append((item == null) ? ("item " + part.getKey()) : item.getName()).append(',');
+				}
+				where.setLength(where.length() - 1);
+				final long cost = GearSources.craftCost(takes, 1, 100, id -> (id == DropYield.ADENA) ? 1L : referencePrice.applyAsLong(id));
+				for (org.l2jmobius.gameserver.model.multisell.Ingredient product : exchange.getProducts())
+				{
+					if (grades.containsKey(product.getItemId()))
+					{
+						sources.computeIfAbsent(product.getItemId(), k -> new ArrayList<>()).add(new GearSources.Source(GearSources.Kind.EXCHANGE, where.toString(), 0, 1.0, cost, 0));
+					}
 				}
 			}
 		}
@@ -1462,7 +1491,9 @@ public class LivingPopulationManager
 			final int level = npc.getLevel();
 			final boolean raid = npc.isType("RaidBoss") || npc.isType("GrandBoss");
 			final String zone = zoneOf.get(npc.getId());
-			final String where = (zone == null) ? npc.getName() : (npc.getName() + " (" + zone + ")");
+			// Monsters nobody hunts the usual way are marked: chests need a key, rift invaders the Dimensional Rift, beasts feeding.
+			final String kind = npc.isType("Chest") ? " [chest]" : (npc.isType("RiftInvader") ? " [rift]" : (npc.isType("FeedableBeast") ? " [fed beast]" : ""));
+			final String where = ((zone == null) ? npc.getName() : (npc.getName() + " (" + zone + ")")) + kind;
 			for (Map.Entry<Integer, Double> drop : DropYield.chances(deathDrops(npc), List.of(), false, level, level, raid ? raidRates : rates, items).entrySet())
 			{
 				if (grades.containsKey(drop.getKey()))

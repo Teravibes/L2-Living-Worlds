@@ -36,6 +36,7 @@ public final class GearSources
 	{
 		SHOP,
 		CRAFT,
+		EXCHANGE,
 		DROP,
 		SPOIL,
 		RAID
@@ -44,10 +45,10 @@ public final class GearSources
 	/**
 	 * One way to get an item.
 	 * @param kind how
-	 * @param where the vendor, recipe or monster (with its zone when known)
+	 * @param where the vendor, recipe, exchange (its npc and what it takes) or monster (with its zone when known)
 	 * @param level the monster's level, or the recipe's craft level
 	 * @param chance per kill for drops, spoils and raids; the success rate for a craft; 1 for a shop
-	 * @param cost the shop price, or what one craft's materials cost per piece; 0 when not counted, -1 when an ingredient has no price
+	 * @param cost the shop price, what one craft's materials cost per piece, or what an exchange takes; 0 when not counted, -1 when an ingredient has no price
 	 * @param recipeItemId the recipe item for a craft, else 0
 	 */
 	public record Source(Kind kind, String where, int level, double chance, long cost, int recipeItemId)
@@ -65,8 +66,8 @@ public final class GearSources
 	{
 	}
 
-	// shortcut: ranks within a kind only (shop and craft by cost, the rest by chance); kinds are not compared with each other until the CraftManager prices bot-hours.
-	private static final Comparator<Source> RANK = Comparator.comparing(Source::kind).thenComparingLong(s -> ((s.kind() == Kind.SHOP) || (s.kind() == Kind.CRAFT)) ? ((s.cost() < 0) ? Long.MAX_VALUE : s.cost()) : 0L).thenComparing(Comparator.comparingDouble(Source::chance).reversed());
+	// shortcut: ranks within a kind only (shop, craft and exchange by cost, the rest by chance); kinds are not compared with each other until the CraftManager prices bot-hours.
+	private static final Comparator<Source> RANK = Comparator.comparing(Source::kind).thenComparingLong(s -> ((s.kind() == Kind.SHOP) || (s.kind() == Kind.CRAFT) || (s.kind() == Kind.EXCHANGE)) ? ((s.cost() < 0) ? Long.MAX_VALUE : s.cost()) : 0L).thenComparing(Comparator.comparingDouble(Source::chance).reversed());
 
 	private GearSources()
 	{
@@ -74,7 +75,7 @@ public final class GearSources
 
 	/**
 	 * @param sources the sources of one item
-	 * @return them ranked: by kind, then the cheaper shop or craft first, then the likelier drop first
+	 * @return them ranked: by kind, then the cheaper shop, craft or exchange first, then the likelier drop first
 	 */
 	public static List<Source> ranked(List<Source> sources)
 	{

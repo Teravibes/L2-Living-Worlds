@@ -2286,8 +2286,10 @@ public class LivingPopulationManager
 			}
 		}
 
-		// Removals asked for while the server was down, before any new bot is born.
+		// Removals asked for while the server was down, before any new bot is born. A reset the server stopped in the
+		// middle of carries on first.
 		_populationTarget = Math.max(0, config.populationSize());
+		resumeReset();
 		readRequests();
 		removeRequested();
 
@@ -4481,6 +4483,70 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** @return the file that marks a population reset under way (the ids of the bots it removes), next to the snapshot */
+	private Path resetFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-reset.txt");
+	}
+
+	/** Records a reset under way, so a restart before it is done carries on with it instead of skipping the market wipe. */
+	private void saveResetMarker()
+	{
+		final StringBuilder text = new StringBuilder();
+		for (long id : _resetBotIds)
+		{
+			text.append(id).append('\n');
+		}
+		final Path file = resetFile();
+		try
+		{
+			final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.writeString(temp, text.toString(), StandardCharsets.UTF_8);
+			Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the reset marker " + file + " (a restart before the reset is done would skip the market wipe): " + e.getMessage(), e);
+		}
+	}
+
+	/**
+	 * At start, carries on with a reset the server stopped in the middle of: the bots of the reset already deleted are read
+	 * back from the marker (so their gear orders are still told apart from the players'), and every bot still here is
+	 * marked again. No bot was born during the reset, so every bot still here belongs to it.
+	 */
+	private void resumeReset()
+	{
+		final Path file = resetFile();
+		if (!Files.exists(file))
+		{
+			return;
+		}
+		try
+		{
+			for (String line : Files.readAllLines(file, StandardCharsets.UTF_8))
+			{
+				final String id = line.trim();
+				if (!id.isEmpty())
+				{
+					_resetBotIds.add(Long.parseLong(id));
+				}
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the reset marker " + file + "; the reset carries on with the bots still here: " + e.getMessage(), e);
+		}
+		for (ColdBot bot : _bots)
+		{
+			_resetBotIds.add(bot.getId());
+			_removals.add(bot.getId());
+		}
+		_resetPending = true;
+		saveResetMarker();
+		LOGGER.info("LivingPopulation: a population reset was under way when the server stopped; it carries on with " + _bots.size() + " bot(s) left to remove.");
+	}
+
 	/** @return the monitor's request file, next to the snapshot */
 	private Path requestFile()
 	{
@@ -4532,6 +4598,7 @@ public class LivingPopulationManager
 					}
 				}
 				_resetPending = true;
+				saveResetMarker();
 				LOGGER.info("LivingPopulation: population reset requested from the monitor; " + _bots.size() + " bot(s) marked for removal, the market is wiped once they are gone.");
 			}
 			if (root.get("remove") instanceof List<?> list)
@@ -4637,7 +4704,6 @@ public class LivingPopulationManager
 	 */
 	private void wipeMarket()
 	{
-		_resetPending = false;
 		// A player's request is an order in the same book, and its materials or finished piece sit in the stock wiped below,
 		// so the requests are cancelled too: an advance the player paid comes back, and the player is told. The advance is
 		// paid when Sateya starts crafting, and that is also when the request leaves the open requests, so every player
@@ -4661,12 +4727,13 @@ public class LivingPopulationManager
 			final long advance = (order == null) ? 0L : order.advance();
 			if (advance > 0L)
 			{
-				refund(playerId, advance); // paid now when online, else owed and paid at the next login (cancelAll keeps it)
+				// Owed first and paid once everything is saved (below, or at the next login): a stop in the middle of the wipe
+				// then never pays an advance twice, and the owed amount is saved with the cancelled requests (cancelAll keeps it).
+				_requests.owe(playerId, advance);
 			}
 			_requests.settle(playerId);
-			tell(playerId, "The world was reset, so I've cancelled your craft " + ((order != null) && (order.state() != GearOrders.State.WISH) ? "order" : "request") + ((advance > 0L) ? " and returned your advance." : ".") + " You can ask me again now.");
+			tell(playerId, "The world was reset, so I've cancelled your craft " + ((order != null) && (order.state() != GearOrders.State.WISH) ? "order" : "request") + ((advance > 0L) ? " and your advance comes back to you." : ".") + " You can ask me again now.");
 		}
-		_resetBotIds.clear();
 		_requests.cancelAll();
 		EconomyLedger.get().clear();
 		_townStock.wipe();
@@ -4674,8 +4741,8 @@ public class LivingPopulationManager
 		_gearOrders.clear();
 		saveLedger();
 		saveShotDemand();
+		saveRequests(); // before the orders: what is owed to players is on disk before their orders are gone
 		saveGearOrders();
-		saveRequests();
 		try
 		{
 			saveTownStock();
@@ -4684,6 +4751,18 @@ public class LivingPopulationManager
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the emptied town stock: " + e.getMessage(), e);
 		}
+		// Done only once everything is saved: a stop before this point carries the reset on at the next start.
+		_resetBotIds.clear();
+		_resetPending = false;
+		try
+		{
+			Files.deleteIfExists(resetFile());
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not delete the reset marker " + resetFile() + "; delete it by hand or the next start wipes the market again: " + e.getMessage(), e);
+		}
+		payOwed(); // the advances of the players online now; the others are paid at their next login
 		LOGGER.info("LivingPopulation: population reset done; the market data starts fresh and births refill the population to " + _populationTarget + ".");
 	}
 

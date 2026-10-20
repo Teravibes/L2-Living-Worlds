@@ -213,12 +213,14 @@ public class RequestExEnchantSkill extends ClientPacket
 		player.updateUserInfo();
 		player.sendSkillList();
 		
-		// Update all the shortcuts to this skill.
+		// Update all the shortcuts to this skill, at the level the player now has (a failure that keeps the level leaves it
+		// below the level that was attempted).
+		final int shortcutLevel = player.getSkillLevel(_skillId);
 		for (Shortcut sc : player.getAllShortcuts())
 		{
 			if ((sc.getId() == _skillId) && (sc.getType() == ShortcutType.SKILL))
 			{
-				final Shortcut newsc = new Shortcut(sc.getSlot(), sc.getPage(), sc.getType(), sc.getId(), _skillLevel);
+				final Shortcut newsc = new Shortcut(sc.getSlot(), sc.getPage(), sc.getType(), sc.getId(), shortcutLevel);
 				player.sendPacket(new ShortcutRegister(newsc));
 				player.registerShortcut(newsc);
 			}

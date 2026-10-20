@@ -170,6 +170,13 @@ public final class GearOrders
 		return order;
 	}
 
+	/** Drops every order (a population reset). */
+	public synchronized void clear()
+	{
+		_dirty |= !_orders.isEmpty();
+		_orders.clear();
+	}
+
 	/** The order is done or cancelled. @return the order that was removed, or null */
 	public synchronized Order remove(long botId)
 	{

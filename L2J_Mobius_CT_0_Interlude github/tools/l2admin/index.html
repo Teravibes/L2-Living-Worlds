@@ -3357,6 +3357,7 @@ function lpRenderSide(){
     if (t.closest("#lpDeletePicked")){ lpConfirmRemove([...lpState.picked].map(id => byId[id]).filter(Boolean)); return; }
     if (t.closest("#lpDeleteBot")){ const b = byId[String(lpState.selected)]; if (b) lpConfirmRemove([b]); return; }
     if (t.closest("#lpReduceGo")){ lpConfirmReduce(); return; }
+    if (t.closest("#lpResetGo")){ lpConfirmReset(); return; }
     const rank = t.closest("button[data-lp-rank]");
     if (rank){ lpState.rank = rank.dataset.lpRank; lpRenderSide(); return; }
     const sort = t.closest("button[data-lp-sort]");
@@ -3446,7 +3447,9 @@ function lpOverviewHtml(bots){
   const reduce = '<div class="lp-section"><h4>Number of bots</h4>' +
     '<p class="lp-muted">' + lpNum(all) + ' bots now' + (lpTargetSize() != null ? ', set to ' + lpNum(lpTargetSize()) : '') + '. To have fewer, pick a number: that many random bots are chosen for you to check before anything is removed.</p>' +
     '<div class="lp-reduce"><input id="lpReduceTo" type="number" min="0" max="' + all + '" placeholder="' + Math.max(0, all - 1) + '">' +
-    '<button id="lpReduceGo" class="btn btn-ghost lp-btn lp-danger">Reduce</button></div></div>';
+    '<button id="lpReduceGo" class="btn btn-ghost lp-btn lp-danger">Reduce</button></div>' +
+    '<p class="lp-muted" style="margin-top:12px">Start over: delete every bot and wipe the market data. New bots are born until the population is full again.</p>' +
+    '<button id="lpResetGo" class="btn btn-ghost lp-btn lp-danger">Reset population</button></div>';
   return reduce + '<div class="lp-empty" style="text-align:left;margin-top:0">' + lpNum(bots.length) + ' bots shown.</div>' +
     bars("State", group(lpCat), Object.keys(LP_CATS), k => LP_CATS[k].color, k => LP_CATS[k].label) +
     bars("Race", group(b => String(b.race))) +
@@ -3603,7 +3606,7 @@ function lpTargetSize(){
   const n = parseInt(v, 10);
   return Number.isFinite(n) ? n : null;
 }
-async function lpWriteRequest(bots, populationSize){
+async function lpWriteRequest(bots, populationSize, reset){
   const dir = lpState.logDir;
   if (!dir){ toast("Open your game folder first (top of the page), so the monitor can reach the server's log folder.", true); return false; }
   const req = { remove: [] };
@@ -3611,10 +3614,12 @@ async function lpWriteRequest(bots, populationSize){
     const old = JSON.parse(await (await (await dir.getFileHandle(LP_REQ_FILE)).getFile()).text());
     if (Array.isArray(old.remove)) req.remove = old.remove;
     if (old.populationSize != null) req.populationSize = old.populationSize;
+    if (old.resetPopulation === true) req.resetPopulation = true;
   }catch(_){ /* no request waiting */ }
   const have = new Set(req.remove.map(r => String(r.id)));
   bots.forEach(b => { if (!have.has(String(b.id))) req.remove.push({ id: Number(b.id), name: String(b.name) }); });
   if (populationSize != null) req.populationSize = populationSize;
+  if (reset) req.resetPopulation = true;
   const fh = await dir.getFileHandle(LP_REQ_FILE, { create: true });
   const w = await fh.createWritable();
   await w.write(JSON.stringify(req));
@@ -3663,6 +3668,25 @@ function lpConfirmRemove(bots){
     '<p class="muted">Unticked, new level 1 bots are born to take their place.</p>';
   psModal(bots.length === 1 ? "Delete " + bots[0].name + "?" : "Delete " + bots.length + " bots?", body, null,
     mask => { lpRemove(bots, mask.querySelector("#lpLower").checked); }, "Delete");
+}
+// Delete every bot and wipe the market data. Typed confirmation, because it cannot be undone.
+function lpConfirmReset(){
+  const all = lpBots().length;
+  psModal("Reset the whole population?",
+    '<p>This deletes <b>all ' + lpNum(all) + ' bots</b>, their characters and everything they own, and wipes the market data: ' +
+    'the money and market counters, the town stock, the shot demand and the gear orders, and cancels players\' craft requests to Sateya (with any advance refunded). It cannot be undone.</p>' +
+    '<p>New level 1 bots are then born until the population is full again. Money owed to real players and the raid timers are kept.</p>' +
+    '<p>Type <b>RESET</b> to confirm:</p><input id="lpResetType" type="text" autocomplete="off" placeholder="RESET">',
+    null,
+    mask => {
+      if (mask.querySelector("#lpResetType").value.trim() !== "RESET"){ toast("Type RESET to confirm.", true); return false; }
+      (async () => {
+        if (!(await lpWriteRequest([], null, true))) return;
+        lpBots().forEach(b => lpState.removing.add(String(b.id)));
+        toast("Reset requested. Every bot is removed and the market wiped on the server's next tick (or its next start).");
+        lpRenderSide();
+      })();
+    }, "Reset everything");
 }
 function lpConfirmReduce(){
   const all = lpBots().filter(b => !lpState.removing.has(String(b.id)));

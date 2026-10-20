@@ -105,6 +105,7 @@ public class LivingTravelTest
 		testStarterZone();
 		testDropYield();
 		testTownStock();
+		testPopulationWipe();
 		testShotDemand();
 		testMerchant();
 		testRaids();
@@ -3697,6 +3698,34 @@ public class LivingTravelTest
 			new GearSources.Source(GearSources.Kind.SHOP, "vendor", 0, 1.0, 900000, 0), //
 			new GearSources.Source(GearSources.Kind.EXCHANGE, "pushkin", 0, 1.0, 400000, 0)));
 		check("sources ranked", ranked.get(0).kind() == GearSources.Kind.SHOP && ranked.get(1).where().equals("priced") && ranked.get(2).where().equals("unpriced") && ranked.get(3).where().equals("pushkin") && ranked.get(4).where().equals("common") && ranked.get(5).where().equals("rare"));
+	}
+
+	private static void testPopulationWipe()
+	{
+		final TownStock stock = new TownStock();
+		stock.add("Giran", 7L, 1060, 40L);
+		stock.add("Aden", 8L, 1061, 5L);
+		stock.changes(); // as after a save
+		stock.wipe();
+		check("a wiped stock holds nothing", stock.count("Giran", 1060) == 0L && stock.count("Aden", 1061) == 0L);
+		final List<TownStock.Listing> gone = stock.changes();
+		check("a wipe marks every listing so the save deletes its rows", (gone.size() == 2) && gone.stream().allMatch(l -> l.count() == 0L));
+
+		final ShotDemand demand = new ShotDemand();
+		demand.record("Giran", 1463, 10L, 12L, 1_000_000L);
+		demand.clear();
+		check("a cleared shot demand has no history", demand.perHour("Giran", 1463, 24, 2_000_000L).wanted() == 0.0);
+
+		final GearOrders orders = new GearOrders();
+		orders.wish(5L, 40, 100, 1000L, 1L);
+		orders.clear();
+		check("cleared gear orders are empty and marked to save", orders.wishes().isEmpty() && (orders.of(5L) == null) && orders.dirty());
+
+		final PlayerRequests requests = new PlayerRequests();
+		requests.open(9L, "Player", 52, 100, Map.of(1, 2L), 1L);
+		requests.owe(9L, 500L);
+		requests.cancelAll();
+		check("a reset cancels player requests and their cooldown but keeps what is owed", requests.all().isEmpty() && (requests.cooldownLeft(9L, 2L) == 0L) && (requests.owed().getOrDefault(9L, 0L) == 500L));
 	}
 
 	private static void check(String label, boolean condition)

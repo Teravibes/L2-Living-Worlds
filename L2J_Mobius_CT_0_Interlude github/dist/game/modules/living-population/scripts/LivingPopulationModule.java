@@ -297,7 +297,12 @@ public class LivingPopulationModule implements GameModule
 		public boolean onCommand(String command, Player player)
 		{
 			final String[] args = command.substring(COMMAND.length()).trim().split("\\s+");
-			final Map<Integer, GearSources.Entry> table = LivingPopulationManager.getInstance().gearSources();
+			final Map<Integer, GearSources.Entry> table = LivingPopulationManager.getInstance().gearSourcesOrBuild();
+			if (table == null)
+			{
+				CommunityBoardHandler.separateAndSend("<html><body><br><center>Work Orders is being put together from the server data. Open it again in a few seconds.</center></body></html>", player);
+				return true;
+			}
 			final StringBuilder html = new StringBuilder("<html><body><br><center><table width=610><tr><td><font color=\"LEVEL\">Work Orders</font> - how each B grade or better piece can be had on this server</td></tr><tr><td>");
 			for (int grade = 3; grade <= 5; grade++)
 			{

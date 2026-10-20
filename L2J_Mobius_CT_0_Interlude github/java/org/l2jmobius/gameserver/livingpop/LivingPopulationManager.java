@@ -1388,6 +1388,36 @@ public class LivingPopulationManager
 	}
 
 	private volatile Map<Integer, GearSources.Entry> _gearSources;
+	private final AtomicBoolean _gearSourcesBuilding = new AtomicBoolean();
+
+	/**
+	 * The gear plan if it is built; else starts building it in the background (it reads every item and npc, too long for a
+	 * player's packet thread) and returns null, so the board can say it is coming.
+	 * @return the plan, or null while it is being built
+	 */
+	public Map<Integer, GearSources.Entry> gearSourcesOrBuild()
+	{
+		final Map<Integer, GearSources.Entry> table = _gearSources;
+		if ((table == null) && _gearSourcesBuilding.compareAndSet(false, true))
+		{
+			ThreadPool.execute(() ->
+			{
+				try
+				{
+					gearSources();
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: could not build the Work Orders gear plan: " + e.getMessage(), e);
+				}
+				finally
+				{
+					_gearSourcesBuilding.set(false);
+				}
+			});
+		}
+		return table;
+	}
 
 	/**
 	 * The server gear plan for the Work Orders board: every tradeable B grade or better weapon and armor piece that can be
@@ -1402,11 +1432,12 @@ public class LivingPopulationManager
 		{
 			return table;
 		}
-		final GearCatalog gear = _gear;
+		// Without gear slots there is no catalog; one made here gives the vendor prices and the shadow check all the same.
+		final GearCatalog gear = (_gear != null) ? _gear : new GearCatalog(false, 0);
 		final Map<Integer, Integer> grades = new HashMap<>(); // item -> grade, 0 for a recipe
 		for (ItemTemplate item : ItemData.getInstance().getAllItems())
 		{
-			if ((item != null) && (item.isWeapon() || item.isArmor()) && (item.getCrystalType().ordinal() >= 3) && item.isTradeable() && ((gear == null) || (gear.piece(item.getId()) == null) || !gear.piece(item.getId()).shadow()))
+			if ((item != null) && (item.isWeapon() || item.isArmor()) && (item.getCrystalType().ordinal() >= 3) && item.isTradeable() && ((gear.piece(item.getId()) == null) || !gear.piece(item.getId()).shadow()))
 			{
 				grades.put(item.getId(), item.getCrystalType().ordinal());
 			}
@@ -1436,15 +1467,12 @@ public class LivingPopulationManager
 			recipes.put(recipe.getRecipeId(), 0);
 		}
 		grades.putAll(recipes);
-		if (gear != null)
+		for (int itemId : grades.keySet())
 		{
-			for (int itemId : grades.keySet())
+			final long price = gear.vendorPrice(itemId);
+			if (price > 0)
 			{
-				final long price = gear.vendorPrice(itemId);
-				if (price > 0)
-				{
-					sources.computeIfAbsent(itemId, k -> new ArrayList<>()).add(new GearSources.Source(GearSources.Kind.SHOP, "Town vendor", 0, 1.0, price, 0));
-				}
+				sources.computeIfAbsent(itemId, k -> new ArrayList<>()).add(new GearSources.Source(GearSources.Kind.SHOP, "Town vendor", 0, 1.0, price, 0));
 			}
 		}
 		// Exchanges (multisell): Pushkin's dual swords, Mammon's unsealing and the like. Adena counts at 1 each.

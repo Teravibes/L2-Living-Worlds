@@ -3718,6 +3718,9 @@ public class LivingTravelTest
 
 		final GearOrders orders = new GearOrders();
 		orders.wish(5L, 40, 100, 1000L, 1L);
+		orders.wish(6L, 52, 101, 1000L, 1L);
+		orders.accept(6L, 900L, 300L, 60_000L, "Giran", 2L);
+		check("every order is listed for a reset, a crafting one with its advance included", (orders.all().size() == 2) && orders.all().stream().anyMatch(o -> (o.botId() == 6L) && (o.state() == GearOrders.State.CRAFTING) && (o.advance() == 300L)));
 		orders.clear();
 		check("cleared gear orders are empty and marked to save", orders.wishes().isEmpty() && (orders.of(5L) == null) && orders.dirty());
 

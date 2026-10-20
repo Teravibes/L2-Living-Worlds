@@ -28,6 +28,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -166,6 +167,12 @@ public class LivingPopulationManager
 	// Bots the monitor asked to remove, by id. Each is cooled first if hot, then its row and character are deleted.
 	private final Set<Long> _removals = ConcurrentHashMap.newKeySet();
 	private volatile boolean _resetPending; // a population reset from the monitor: wipe the market once every bot is gone
+	// The bots that existed when the reset was asked for: once they are deleted their ids no longer tell a hunter's gear
+	// order from a player's, so the market wipe reads them from here.
+	private final Set<Long> _resetBotIds = ConcurrentHashMap.newKeySet();
+	// Most bots deleted per resolver tick (a reset of a large population is spread over several ticks rather than holding
+	// the resolver thread on thousands of character deletions at once).
+	private static final int REMOVALS_PER_TICK = 100;
 	private int _resolveCursor = 0; // round-robin start index for the resolver, so a large population is advanced fairly
 
 	protected LivingPopulationManager()
@@ -2287,7 +2294,11 @@ public class LivingPopulationManager
 		// Reconcile the population toward the configured target: seed any bots missing to reach it. This covers the first
 		// run (nothing loaded) and a later increase of PopulationSize. Reducing the target does not delete existing bots
 		// (they hold persistent progression); shrinking is an explicit admin action, not a silent side effect of config.
-		seed(now);
+		// A population reset waits for its last bot to go and the market wipe before any new bot is born.
+		if (!_resetPending)
+		{
+			seed(now);
+		}
 
 		LOGGER.info("LivingPopulation: started with " + _bots.size() + " cold bot(s).");
 
@@ -2559,9 +2570,9 @@ public class LivingPopulationManager
 		final long now = System.currentTimeMillis();
 		readRequests();
 		removeRequested();
-		if (now >= _nextBirthAt)
+		if ((now >= _nextBirthAt) && !_resetPending)
 		{
-			seed(now); // the next wave of new bots, while the population is below its target
+			seed(now); // the next wave of new bots, while the population is below its target (not during a reset)
 		}
 
 		// Follow the server and model real hunting: honor its XP rate, use its real experience table for the per-level
@@ -4514,6 +4525,7 @@ public class LivingPopulationManager
 			{
 				for (ColdBot bot : _bots)
 				{
+					_resetBotIds.add(bot.getId());
 					if (_removals.add(bot.getId()))
 					{
 						bot.getDecisions().add(System.currentTimeMillis(), null, "Marked for removal: population reset from the monitor");
@@ -4569,6 +4581,10 @@ public class LivingPopulationManager
 		int removed = 0;
 		for (ColdBot bot : new ArrayList<>(_bots))
 		{
+			if (removed >= REMOVALS_PER_TICK)
+			{
+				break; // the rest go on the next ticks
+			}
 			final long id = bot.getId();
 			if (!_removals.contains(id))
 			{
@@ -4597,7 +4613,12 @@ public class LivingPopulationManager
 			LOGGER.info("LivingPopulation: removed bot '" + bot.getName() + "' (level " + bot.getLevel() + ") and its character.");
 		}
 		// Ids of bots that no longer exist are dropped.
-		_removals.removeIf(id -> _bots.stream().noneMatch(bot -> bot.getId() == id));
+		final Set<Long> present = new HashSet<>();
+		for (ColdBot bot : _bots)
+		{
+			present.add(bot.getId());
+		}
+		_removals.removeIf(id -> !present.contains(id));
 		if (removed > 0)
 		{
 			LOGGER.info("LivingPopulation: " + removed + " bot(s) removed; " + _bots.size() + " left (target " + _populationTarget + ").");
@@ -4618,17 +4639,34 @@ public class LivingPopulationManager
 	{
 		_resetPending = false;
 		// A player's request is an order in the same book, and its materials or finished piece sit in the stock wiped below,
-		// so the requests are cancelled too: an advance the player paid comes back, and the player is told.
+		// so the requests are cancelled too: an advance the player paid comes back, and the player is told. The advance is
+		// paid when Sateya starts crafting, and that is also when the request leaves the open requests, so every player
+		// order is read from the order book in any state (wish, crafting or ready), plus the open requests that have no
+		// order yet. The orders of the deleted hunters need nothing: their bots are gone.
+		final Set<Long> players = new LinkedHashSet<>();
+		for (GearOrders.Order order : _gearOrders.all())
+		{
+			if (!_resetBotIds.contains(order.botId()))
+			{
+				players.add(order.botId());
+			}
+		}
 		for (PlayerRequests.Request request : _requests.all())
 		{
-			final GearOrders.Order order = _gearOrders.of(request.playerId());
+			players.add(request.playerId());
+		}
+		for (long playerId : players)
+		{
+			final GearOrders.Order order = _gearOrders.of(playerId);
 			final long advance = (order == null) ? 0L : order.advance();
 			if (advance > 0L)
 			{
-				refund(request.playerId(), advance);
+				refund(playerId, advance); // paid now when online, else owed and paid at the next login (cancelAll keeps it)
 			}
-			tell(request.playerId(), "The world was reset, so I've cancelled your craft request" + ((advance > 0L) ? " and returned your advance." : ".") + " You can ask me again now.");
+			_requests.settle(playerId);
+			tell(playerId, "The world was reset, so I've cancelled your craft " + ((order != null) && (order.state() != GearOrders.State.WISH) ? "order" : "request") + ((advance > 0L) ? " and returned your advance." : ".") + " You can ask me again now.");
 		}
+		_resetBotIds.clear();
 		_requests.cancelAll();
 		EconomyLedger.get().clear();
 		_townStock.wipe();

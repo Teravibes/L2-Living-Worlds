@@ -170,6 +170,12 @@ public final class GearOrders
 		return order;
 	}
 
+	/** @return every order in any state (a population reset settles them) */
+	public synchronized List<Order> all()
+	{
+		return new ArrayList<>(_orders.values());
+	}
+
 	/** Drops every order (a population reset). */
 	public synchronized void clear()
 	{

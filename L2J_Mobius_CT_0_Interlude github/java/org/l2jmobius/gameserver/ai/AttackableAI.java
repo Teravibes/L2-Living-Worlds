@@ -1357,7 +1357,9 @@ public class AttackableAI extends CreatureAI
 			{
 				final Skill shortRangeSkill = shortRangeSkills.get(Rnd.get(shortRangeSkills.size()));
 				final int castRange = shortRangeSkill.getCastRange();
-				if (((castRange < 1) || (npc.calculateDistance3D(mostHate) < castRange)) && checkSkillCastConditions(npc, shortRangeSkill) && allowsParameterizedCast(npc, shortRangeSkill, mostHate))
+				// Cast range is measured edge to edge (plus both collision radii), as the heal branch above and the movement-disabled branch do;
+				// centre to centre a melee monster stopped at attack range never came within a 40 cast range, so most short-range skills never fired.
+				if (((castRange < 1) || (npc.calculateDistance3D(mostHate) < (castRange + combinedCollision))) && checkSkillCastConditions(npc, shortRangeSkill) && allowsParameterizedCast(npc, shortRangeSkill, mostHate))
 				{
 					clientStopMoving(null);
 					npc.setTarget(mostHate);
@@ -1372,7 +1374,7 @@ public class AttackableAI extends CreatureAI
 			{
 				final Skill longRangeSkill = longRangeSkills.get(Rnd.get(longRangeSkills.size()));
 				final int castRange = longRangeSkill.getCastRange();
-				if (((castRange < 1) || (npc.calculateDistance3D(mostHate) < castRange)) && checkSkillCastConditions(npc, longRangeSkill) && allowsParameterizedCast(npc, longRangeSkill, mostHate))
+				if (((castRange < 1) || (npc.calculateDistance3D(mostHate) < (castRange + combinedCollision))) && checkSkillCastConditions(npc, longRangeSkill) && allowsParameterizedCast(npc, longRangeSkill, mostHate))
 				{
 					clientStopMoving(null);
 					npc.setTarget(mostHate);

@@ -168,7 +168,7 @@
 	</playstyle>
 
 	<!-- Orc Mystic (49) -> shaman roots (overlord/warcryer). No plain bolt - its damage is the HP-drain plus the Chill Flame / Venom damage-over-time (DEBUFF entries: a DoT has no direct hit, so a ROTATION entry never fires);
-	     Venom is its early durable-target poison. Soul Cry (toggle), Chant of Battle (party buff) and the
+	     Venom is its early durable-target poison. Soul Cry is kept on as a STANCE (below); Chant of Battle (party buff) and the
 	     fear/sleep CC are deliberately left to upkeep / the manager. -->
 	<playstyle name="Orc Mystic (base)" classIds="49">
 		<!-- Soul Cry is the mystic's only damage before Life Drain at 7 (+4.5 P.Atk at level 1, 1 MP a second): without it a level 1 mystic

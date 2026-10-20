@@ -22,6 +22,7 @@ package modules.livingpopulation;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
@@ -214,8 +215,16 @@ public class LivingPopulationModule implements GameModule
 		context.handlers().registerVoicedCommand(new LivingPopulationStatusCommand());
 		if (context.config().getBoolean("WorkOrders", true))
 		{
-			context.handlers().registerBoard(new WorkOrdersBoard());
-			context.handlers().registerBoardTab("Work Orders", WorkOrdersBoard.COMMAND);
+			try
+			{
+				context.handlers().registerBoard(new WorkOrdersBoard());
+				context.handlers().registerBoardTab("Work Orders", WorkOrdersBoard.COMMAND);
+			}
+			catch (IllegalStateException e)
+			{
+				// The population already runs: losing the tab must not fail the whole module.
+				context.logging().warning("Work Orders board not added: " + e.getMessage());
+			}
 		}
 		context.logging().info("Living Population module enabled: " + LivingPopulationManager.getInstance().statusText());
 	}
@@ -273,6 +282,7 @@ public class LivingPopulationModule implements GameModule
 	{
 		static final String COMMAND = "_bbsworkorders";
 		private static final int ROWS = 15;
+		private static final int PER_KIND = 6;
 		private static final String[] GRADES =
 		{
 			"",
@@ -319,10 +329,10 @@ public class LivingPopulationModule implements GameModule
 			entries.sort(Comparator.comparing(GearSources.Entry::name));
 			final int pages = Math.max(1, (entries.size() + ROWS - 1) / ROWS);
 			final int shown = Math.max(0, Math.min(pages - 1, page));
-			html.append("<table width=610><tr><td width=250>").append(GRADES[grade]).append(" grade: ").append(entries.size()).append(" pieces</td><td width=360>Best source</td></tr>");
+			html.append("<table width=610><tr><td width=250>").append(GRADES[grade]).append(" grade: ").append(entries.size()).append(" pieces</td><td width=360>Best of each kind</td></tr>");
 			for (GearSources.Entry entry : entries.subList(shown * ROWS, Math.min(entries.size(), (shown + 1) * ROWS)))
 			{
-				html.append("<tr><td><a action=\"bypass ").append(COMMAND).append(" item ").append(entry.itemId()).append("\">").append(clean(entry.name())).append("</a></td><td>").append(describe(entry.sources().get(0))).append("</td></tr>");
+				html.append("<tr><td><a action=\"bypass ").append(COMMAND).append(" item ").append(entry.itemId()).append("\">").append(clean(entry.name())).append("</a></td><td>").append(summary(entry)).append("</td></tr>");
 			}
 			html.append("</table><br>");
 			if (shown > 0)
@@ -345,13 +355,14 @@ public class LivingPopulationModule implements GameModule
 				return;
 			}
 			html.append("<table width=610><tr><td><font color=\"LEVEL\">").append(clean(entry.name())).append("</font> (").append(entry.grade() > 0 ? GRADES[entry.grade()] + " grade" : "recipe").append(")</td></tr>");
-			int lines = 0;
+			// A few of each kind, so a piece many monsters drop still shows its raid bosses.
+			final Map<GearSources.Kind, Integer> shown = new EnumMap<>(GearSources.Kind.class);
 			for (GearSources.Source source : entry.sources())
 			{
-				if (++lines > 20)
+				final int count = shown.merge(source.kind(), 1, Integer::sum);
+				if (count > PER_KIND)
 				{
-					html.append("<tr><td>... and ").append(entry.sources().size() - 20).append(" more</td></tr>");
-					break;
+					continue;
 				}
 				html.append("<tr><td>").append(describe(source));
 				if (source.kind() == GearSources.Kind.CRAFT)
@@ -360,7 +371,39 @@ public class LivingPopulationModule implements GameModule
 				}
 				html.append("</td></tr>");
 			}
+			for (Map.Entry<GearSources.Kind, Integer> kind : shown.entrySet())
+			{
+				if (kind.getValue() > PER_KIND)
+				{
+					html.append("<tr><td>... and ").append(kind.getValue() - PER_KIND).append(" more ").append(kind.getKey().name().toLowerCase()).append(" sources</td></tr>");
+				}
+			}
 			html.append("</table><br><a action=\"bypass ").append(COMMAND).append(' ').append(Math.max(3, entry.grade())).append(" 0\">Back</a>");
+		}
+
+		/** @return the best source of each kind, short: "Craft 60% | Drop 0.01% | Raid 3.7%" */
+		private static String summary(GearSources.Entry entry)
+		{
+			final StringBuilder text = new StringBuilder();
+			GearSources.Kind last = null;
+			for (GearSources.Source source : entry.sources())
+			{
+				if (source.kind() == last)
+				{
+					continue; // ranked by kind, best first, so the first of each kind is its best
+				}
+				last = source.kind();
+				text.append((text.length() > 0) ? " | " : "");
+				text.append(switch (source.kind())
+				{
+					case SHOP -> "Shop " + String.format("%,d", source.cost());
+					case CRAFT -> "Craft " + percent(source.chance());
+					case DROP -> "Drop " + percent(source.chance());
+					case SPOIL -> "Spoil " + percent(source.chance());
+					case RAID -> "Raid " + percent(source.chance());
+				});
+			}
+			return text.toString();
 		}
 
 		private static String describe(GearSources.Source source)

@@ -1455,6 +1455,7 @@ public class LivingPopulationManager
 			}
 		}
 		final DropYield.Rates rates = dropRates();
+		final DropYield.Rates raidRates = raidDropRates();
 		final DropYield.Items items = dropItems(null);
 		for (NpcTemplate npc : NpcData.getInstance().getTemplates(t -> (t.getDropGroups() != null) || (t.getDropList() != null) || (t.getSpoilList() != null)))
 		{
@@ -1462,7 +1463,7 @@ public class LivingPopulationManager
 			final boolean raid = npc.isType("RaidBoss") || npc.isType("GrandBoss");
 			final String zone = zoneOf.get(npc.getId());
 			final String where = (zone == null) ? npc.getName() : (npc.getName() + " (" + zone + ")");
-			for (Map.Entry<Integer, Double> drop : DropYield.chances(deathDrops(npc), List.of(), false, level, level, rates, items).entrySet())
+			for (Map.Entry<Integer, Double> drop : DropYield.chances(deathDrops(npc), List.of(), false, level, level, raid ? raidRates : rates, items).entrySet())
 			{
 				if (grades.containsKey(drop.getKey()))
 				{
@@ -3556,6 +3557,13 @@ public class LivingPopulationManager
 	private static DropYield.Rates dropRates()
 	{
 		return new DropYield.Rates(RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_AMOUNT_MULTIPLIER, (RatesConfig.RATE_DROP_CHANCE_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_CHANCE_BY_ID, (RatesConfig.RATE_DROP_AMOUNT_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_AMOUNT_BY_ID, RatesConfig.DROP_MAX_OCCURRENCES_NORMAL, new DropYield.Gap(RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE), new DropYield.Gap(RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE));
+	}
+
+	/** The server's drop rates for raid and grand bosses: their own chance multiplier and drop cap per kill. */
+	private static DropYield.Rates raidDropRates()
+	{
+		final DropYield.Rates rates = dropRates();
+		return new DropYield.Rates(RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, rates.spoilChance(), rates.spoilAmount(), rates.chanceById(), rates.amountById(), RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, rates.adenaGap(), rates.itemGap());
 	}
 
 	/**

@@ -83,6 +83,9 @@ public class PhantomOlympiadManager
 	// Real players seen in a match: objectId -> 0 while in the match, or the time they left it.
 	private final Map<Integer, Long> _ownerMatchState = new ConcurrentHashMap<>();
 	private long _nextSignUpPass = 0;
+	// After a failed noble creation, wait before the next one instead of creating and deleting a row every tick.
+	private long _createRetryAt = 0;
+	private static final long CREATE_RETRY_MS = 60000;
 	private boolean _started = false;
 
 	protected PhantomOlympiadManager()
@@ -192,9 +195,14 @@ public class PhantomOlympiadManager
 		{
 			return false;
 		}
+		if (System.currentTimeMillis() < _createRetryAt)
+		{
+			return false;
+		}
 		final Player noble = PhantomManager.getInstance().createOlympiadNoble(classId, level, location);
 		if (noble == null)
 		{
+			_createRetryAt = System.currentTimeMillis() + CREATE_RETRY_MS;
 			return false;
 		}
 		_roster.put(noble.getObjectId(), classId);

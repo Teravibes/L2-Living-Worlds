@@ -842,12 +842,13 @@ public abstract class Creature extends WorldObject
 			setHeading(heading);
 		}
 		
-		// Allow recall of the detached characters.
+		// Allow recall of the detached characters, and finish the teleport of a clientless one (a phantom or bot):
+		// no client will ever send the arrival, so a boss script or admin teleport would leave it invisible for good.
 		if (isPlayer())
 		{
 			final Player player = asPlayer();
 			final GameClient client = player.getClient();
-			if ((client != null) && client.isDetached())
+			if ((client == null) || client.isDetached())
 			{
 				onTeleported();
 			}

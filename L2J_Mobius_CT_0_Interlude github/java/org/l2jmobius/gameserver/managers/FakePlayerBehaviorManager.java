@@ -714,6 +714,25 @@ public class FakePlayerBehaviorManager implements IXmlReader
 
 	private Location sampleSpawnPoint(Population population)
 	{
+		// In a layered town (Rune) part of the circle covers buildings whose only geodata layer is the roof, and the
+		// ground snap puts the bot up there. Reroll a spot far above or below the ground at the population's center.
+		final int centerZ = GeoEngine.getInstance().getHeight(population.center.getX(), population.center.getY(), population.center.getZ());
+		Location loc = null;
+		for (int attempt = 0; attempt < 10; attempt++)
+		{
+			loc = sampleSpawnPointOnce(population);
+			if (Math.abs(loc.getZ() - centerZ) <= SPAWN_MAX_HEIGHT_DIFF)
+			{
+				return loc;
+			}
+		}
+		return new Location(population.center.getX(), population.center.getY(), centerZ); // nothing on the street level: stand at the center
+	}
+
+	private static final int SPAWN_MAX_HEIGHT_DIFF = 250; // town slopes stay within ~210 of the center; Rune's roofs are 250+ above it
+
+	private Location sampleSpawnPointOnce(Population population)
+	{
 		final int x;
 		final int y;
 		if (population.polygon.size() >= 3)

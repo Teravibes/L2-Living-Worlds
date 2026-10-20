@@ -41,6 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
@@ -512,12 +513,14 @@ public class PhantomManager implements IXmlReader
 	private static final long DISPERSE_DURATION = 4500;
 	private static final double DISPERSE_MIN_RADIUS_PCT = 0.55;
 	// Caster looting: after a kill a mage walks to the corpse so it can reach the drop (it can't from cast range);
-	// the walk ends on arrival or after the cap.
+	// the walk ends on arrival or after the cap. The cap bounds the whole post-kill phase (sweep, walk, pickup): looting
+	// ends as soon as nothing reachable is left, so the cap is only a safety stop for drops it can never get.
 	private static final int LOOT_WALK_RANGE = 180;
-	private static final long LOOT_WALK_MAX = 6000;
+	private static final long LOOT_WALK_MAX = 20000;
 	// Post-kill looting: the hunt loop collects drops itself (the native AutoPlay pickup only fires when a phantom
 	// has no target, which the hunt loop almost never lets happen). Scan radius for reachable drops around the
-	// phantom, and the distance within which it stops moving and picks one up.
+	// phantom and around the last kill (a caster loots from cast range), and the distance within which it stops moving and
+	// picks one up.
 	private static final int LOOT_SCAN_RANGE = 250;
 	private static final int LOOT_PICKUP_RANGE = 40;
 	private static final int FIELD_SWEEP_SKILL_ID = 42;
@@ -1230,6 +1233,7 @@ public class PhantomManager implements IXmlReader
 		// The module revives this dead Living Population bot in a town like a player (the ad-hoc revive in place stands aside).
 		volatile boolean livingDeathClaimed;
 		PhantomPlaystyleEngine.PlayState play; // hunter-owned playstyle runtime (null until this fighter is parked; see parkHunterPlaystyle)
+		PhantomPlaystyleEngine.PlayState sweepPlay; // cast state for Sweeper when the controller does not own the playstyle (it spoils through AutoUse)
 		boolean playstyleParked; // this fighter's offensive AutoUse was handed to the playstyle engine (restored on teardown/adopt)
 		long nextRetargetAt; // earliest time this hunter may switch target to a fresh attacker again (retaliation hysteresis)
 		long nextKiteAt; // earliest time a hunter mage may step back from its target again
@@ -2799,7 +2803,7 @@ public class PhantomManager implements IXmlReader
 		}
 		catch (Exception e)
 		{
-			LOGGER.warning(getClass().getSimpleName() + ": Failed to spawn living-population bot " + livingBotId + ": " + e.getMessage());
+			LOGGER.log(Level.WARNING, getClass().getSimpleName() + ": Failed to spawn living-population bot " + livingBotId, e);
 			if (!loadedRegular)
 			{
 				GameClient.deleteCharByObjId(phantom.getObjectId());
@@ -9917,7 +9921,7 @@ public class PhantomManager implements IXmlReader
 						continue; // corpse work owns the same bounded post-kill window before pickup or a fresh pull
 					}
 					final boolean enRoute = data.mage && ((data.lastMobX != 0) || (data.lastMobY != 0)) && (Math.hypot(phantom.getX() - data.lastMobX, phantom.getY() - data.lastMobY) > LOOT_WALK_RANGE);
-					final boolean looting = grabLoot(phantom);
+					final boolean looting = grabLoot(phantom, data);
 					if ((!enRoute && !looting && (now >= data.huntPauseUntil)) || (now >= data.lootCapAt))
 					{
 						data.huntPauseUntil = 0;
@@ -10248,10 +10252,18 @@ public class PhantomManager implements IXmlReader
 	 */
 	private boolean sweepFieldCorpses(Player phantom, PhantomData data)
 	{
-		if (!FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER || (data.play == null) || !data.play.controllerOwned)
+		if (!FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER)
 		{
 			return false;
 		}
+		// A spoiler whose playstyle the controller does not own still spoils through AutoUse, so it must still sweep:
+		// it gets its own cast state rather than a full play state (that would switch on class recovery for it).
+		final boolean owned = (data.play != null) && data.play.controllerOwned;
+		if (!owned && (data.sweepPlay == null))
+		{
+			data.sweepPlay = new PhantomPlaystyleEngine.PlayState();
+		}
+		final PhantomPlaystyleEngine.PlayState play = owned ? data.play : data.sweepPlay;
 		final int range = underAttack(phantom) ? FIELD_SWEEP_THREAT_RANGE : FIELD_SWEEP_RANGE;
 		final Skill sweeper = phantom.getKnownSkill(FIELD_SWEEP_SKILL_ID);
 		if (sweeper == null)
@@ -10278,7 +10290,7 @@ public class PhantomManager implements IXmlReader
 			return false;
 		}
 		final PhantomPlaystyleEngine.CastAction action = new PhantomPlaystyleEngine.CastAction(sweeper, closest, false, 0, FIELD_SWEEP_SKILL_ID, 1000, 200, 0);
-		final PhantomCombatController.Outcome outcome = PhantomCombatActions.execute(phantom, null, data.play, action, false);
+		final PhantomCombatController.Outcome outcome = PhantomCombatActions.execute(phantom, null, play, action, false);
 		return (outcome == PhantomCombatController.Outcome.STARTED) || (outcome == PhantomCombatController.Outcome.BUSY) || (outcome == PhantomCombatController.Outcome.APPROACHING);
 	}
 
@@ -10316,19 +10328,26 @@ public class PhantomManager implements IXmlReader
 	 * @return {@code true} while it is still handling a drop (moving toward one or having just picked one up), so the
 	 *         caller keeps the loot window open; {@code false} when nothing pickable is in range.
 	 */
-	private boolean grabLoot(Player phantom)
+	private boolean grabLoot(Player phantom, PhantomData data)
 	{
 		if (!phantom.isInventoryUnder90(false))
 		{
 			return false;
 		}
+		// Drops lie around the corpse, which can be a cast range away: scan far enough to cover both spots.
+		final boolean corpseKnown = (data.lastMobX != 0) || (data.lastMobY != 0);
+		final double toCorpse = corpseKnown ? Math.hypot(phantom.getX() - data.lastMobX, phantom.getY() - data.lastMobY) : 0;
 		Item best = null;
 		double bestDistance = Double.MAX_VALUE;
-		for (Item item : World.getInstance().getVisibleObjectsInRange(phantom, Item.class, LOOT_SCAN_RANGE))
+		for (Item item : World.getInstance().getVisibleObjectsInRange(phantom, Item.class, (int) Math.min(LOOT_SCAN_RANGE + toCorpse, LOOT_SCAN_RANGE * 6)))
 		{
 			if ((item == null) || !item.isSpawned() || AutoPlayConfig.IGNORED_AUTO_PICK_ITEMS.contains(item.getId()))
 			{
 				continue;
+			}
+			if ((phantom.calculateDistance2D(item) > LOOT_SCAN_RANGE) && (!corpseKnown || (Math.hypot(item.getX() - data.lastMobX, item.getY() - data.lastMobY) > LOOT_SCAN_RANGE)))
+			{
+				continue; // near neither the phantom nor its last kill: not its drop
 			}
 			if (!item.getDropProtection().tryPickUp(phantom)) // isProtected() is the auto-destroy flag, not loot rights (FPC-309)
 			{
@@ -11032,7 +11051,7 @@ public class PhantomManager implements IXmlReader
 		}
 		catch (Exception e)
 		{
-			LOGGER.warning(getClass().getSimpleName() + ": Failed to create Olympiad noble '" + noble.getName() + "': " + e.getMessage());
+			LOGGER.log(Level.WARNING, getClass().getSimpleName() + ": Failed to create Olympiad noble '" + noble.getName() + "'", e);
 			_phantoms.remove(noble.getObjectId());
 			try
 			{
@@ -11072,11 +11091,12 @@ public class PhantomManager implements IXmlReader
 		}
 		try
 		{
-			return spawnOlympian(noble, location, noble.getLevel(), true);
+			// A row left at a low level (e.g. by a failed creation) is brought up to the roster minimum, not logged in as a level 1.
+			return spawnOlympian(noble, location, Math.max(noble.getLevel(), org.l2jmobius.gameserver.config.custom.PhantomOlympiadConfig.PHANTOM_OLYMPIAD_MIN_LEVEL), true);
 		}
 		catch (Exception e)
 		{
-			LOGGER.warning(getClass().getSimpleName() + ": Failed to log in Olympiad noble '" + noble.getName() + "': " + e.getMessage());
+			LOGGER.log(Level.WARNING, getClass().getSimpleName() + ": Failed to log in Olympiad noble '" + noble.getName() + "'", e);
 			return null;
 		}
 	}

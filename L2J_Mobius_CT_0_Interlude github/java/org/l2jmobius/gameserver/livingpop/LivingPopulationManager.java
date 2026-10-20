@@ -4442,12 +4442,26 @@ public class LivingPopulationManager
 
 	/**
 	 * The second half of a population reset, once every bot is gone: the money and market counters, the town stock (its
-	 * rows are deleted on the save), the shot demand and the bot gear orders start from nothing. Money owed to real
-	 * players, the players' own gear requests and the raid timers are kept. Births then refill the population.
+	 * rows are deleted on the save), the shot demand, the gear orders and the players' craft requests start from nothing
+	 * (an advance a player paid is refunded). Money owed to real players and the raid timers are kept. Births then refill
+	 * the population.
 	 */
 	private void wipeMarket()
 	{
 		_resetPending = false;
+		// A player's request is an order in the same book, and its materials or finished piece sit in the stock wiped below,
+		// so the requests are cancelled too: an advance the player paid comes back, and the player is told.
+		for (PlayerRequests.Request request : _requests.all())
+		{
+			final GearOrders.Order order = _gearOrders.of(request.playerId());
+			final long advance = (order == null) ? 0L : order.advance();
+			if (advance > 0L)
+			{
+				refund(request.playerId(), advance);
+			}
+			tell(request.playerId(), "The world was reset, so I've cancelled your craft request" + ((advance > 0L) ? " and returned your advance." : ".") + " You can ask me again now.");
+		}
+		_requests.cancelAll();
 		EconomyLedger.get().clear();
 		_townStock.wipe();
 		_shotDemand.clear();
@@ -4455,6 +4469,7 @@ public class LivingPopulationManager
 		saveLedger();
 		saveShotDemand();
 		saveGearOrders();
+		saveRequests();
 		try
 		{
 			saveTownStock();

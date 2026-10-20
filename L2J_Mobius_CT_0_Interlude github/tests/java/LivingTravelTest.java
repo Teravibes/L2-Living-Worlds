@@ -3687,6 +3687,12 @@ public class LivingTravelTest
 		orders.wish(5L, 40, 100, 1000L, 1L);
 		orders.clear();
 		check("cleared gear orders are empty and marked to save", orders.wishes().isEmpty() && (orders.of(5L) == null) && orders.dirty());
+
+		final PlayerRequests requests = new PlayerRequests();
+		requests.open(9L, "Player", 52, 100, Map.of(1, 2L), 1L);
+		requests.owe(9L, 500L);
+		requests.cancelAll();
+		check("a reset cancels player requests and their cooldown but keeps what is owed", requests.all().isEmpty() && (requests.cooldownLeft(9L, 2L) == 0L) && (requests.owed().getOrDefault(9L, 0L) == 500L));
 	}
 
 	private static void check(String label, boolean condition)

@@ -1996,7 +1996,7 @@ function lpConfirmReset(){
   const all = lpBots().length;
   psModal("Reset the whole population?",
     '<p>This deletes <b>all ' + lpNum(all) + ' bots</b>, their characters and everything they own, and wipes the market data: ' +
-    'the money and market counters, the town stock and the shot demand. It cannot be undone.</p>' +
+    'the money and market counters, the town stock, the shot demand and the gear orders, and cancels players\' craft requests to Sateya (with any advance refunded). It cannot be undone.</p>' +
     '<p>New level 1 bots are then born until the population is full again. Money owed to real players and the raid timers are kept.</p>' +
     '<p>Type <b>RESET</b> to confirm:</p><input id="lpResetType" type="text" autocomplete="off" placeholder="RESET">',
     null,

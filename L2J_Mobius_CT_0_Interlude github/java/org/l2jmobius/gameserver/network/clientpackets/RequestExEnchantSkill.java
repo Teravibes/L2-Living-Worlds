@@ -180,14 +180,22 @@ public class RequestExEnchantSkill extends ClientPacket
 		}
 		else
 		{
-			if (skill.getLevel() > 100)
+			if (PlayerConfig.ES_KEEP_LEVEL_ON_FAIL)
 			{
-				_skillLevel = baseLevel;
-				player.addSkill(SkillData.getInstance().getSkill(_skillId, _skillLevel), true);
-				player.sendSkillList();
+				// The skill stays at the level it had before this attempt.
+				player.sendMessage("Skill enchant failed. The skill keeps its current enchant level.");
 			}
-			
-			player.sendPacket(SystemMessageId.SKILL_ENCHANT_FAILED_THE_SKILL_WILL_BE_INITIALIZED);
+			else
+			{
+				if (skill.getLevel() > 100)
+				{
+					_skillLevel = baseLevel;
+					player.addSkill(SkillData.getInstance().getSkill(_skillId, _skillLevel), true);
+					player.sendSkillList();
+				}
+				
+				player.sendPacket(SystemMessageId.SKILL_ENCHANT_FAILED_THE_SKILL_WILL_BE_INITIALIZED);
+			}
 			
 			if (GeneralConfig.LOG_SKILL_ENCHANTS)
 			{

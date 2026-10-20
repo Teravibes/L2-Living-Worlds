@@ -35,6 +35,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/commons/time/TimeUtil.java"
 	"java/org/l2jmobius/commons/util/ConfigReader.java"
 	"java/org/l2jmobius/gameserver/config/custom/FakePlayersConfig.java"
+	"java/org/l2jmobius/gameserver/config/EnchantRates.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomPvpManager.java"
 	"java/org/l2jmobius/gameserver/managers/LootHandoverRules.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomOlympiadRules.java"
@@ -140,6 +141,7 @@ JAVA_MAIN_CLASSES=(
 	"BotAuditRulesTest"
 	"EconomyLedgerTest"
 	"BotItemsTest"
+	"EnchantRatesTest"
 )
 
 failures=0

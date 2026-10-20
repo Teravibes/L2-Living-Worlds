@@ -84,6 +84,12 @@ public class PlayerConfig
 	public static boolean CALCULATE_DISTANCE_BOW_DAMAGE;
 	public static boolean LIFE_CRYSTAL_NEEDED;
 	public static boolean ES_SP_BOOK_NEEDED;
+	public static int[] ES_RATES;
+	public static boolean ES_KEEP_LEVEL_ON_FAIL;
+	public static int[] ENCHANT_RATE_ARMOR;
+	public static int[] ENCHANT_RATE_FULL_ARMOR;
+	public static int[] ENCHANT_RATE_FIGHTER_WEAPON;
+	public static int[] ENCHANT_RATE_MAGE_WEAPON;
 	public static boolean DIVINE_SP_BOOK_NEEDED;
 	public static boolean ALT_GAME_SKILL_LEARN;
 	public static boolean ALT_GAME_SUBCLASS_WITHOUT_QUESTS;
@@ -325,6 +331,12 @@ public class PlayerConfig
 		CALCULATE_DISTANCE_BOW_DAMAGE = config.getBoolean("DistanceBowDamage", false);
 		LIFE_CRYSTAL_NEEDED = config.getBoolean("LifeCrystalNeeded", true);
 		ES_SP_BOOK_NEEDED = config.getBoolean("EnchantSkillSpBookNeeded", true);
+		ES_RATES = EnchantRates.parse(config.getString("EnchantSkillRates", ""));
+		ES_KEEP_LEVEL_ON_FAIL = config.getBoolean("EnchantSkillKeepLevelOnFail", false);
+		ENCHANT_RATE_ARMOR = EnchantRates.parse(config.getString("EnchantRateArmor", ""));
+		ENCHANT_RATE_FULL_ARMOR = EnchantRates.parse(config.getString("EnchantRateFullArmor", ""));
+		ENCHANT_RATE_FIGHTER_WEAPON = EnchantRates.parse(config.getString("EnchantRateFighterWeapon", ""));
+		ENCHANT_RATE_MAGE_WEAPON = EnchantRates.parse(config.getString("EnchantRateMageWeapon", ""));
 		DIVINE_SP_BOOK_NEEDED = config.getBoolean("DivineInspirationSpBookNeeded", true);
 		ALT_GAME_SKILL_LEARN = config.getBoolean("AltGameSkillLearn", false);
 		ALT_GAME_SUBCLASS_WITHOUT_QUESTS = config.getBoolean("AltSubClassWithoutQuests", false);

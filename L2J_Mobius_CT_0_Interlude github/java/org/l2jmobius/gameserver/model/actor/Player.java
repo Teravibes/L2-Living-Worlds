@@ -10999,6 +10999,10 @@ public class Player extends Playable
 	@Override
 	public synchronized void onTeleported()
 	{
+		if (!isTeleporting())
+		{
+			return; // already arrived: a phantom's own call after teleToLocation finished it must not repeat the arrival
+		}
 		super.onTeleported();
 		
 		setLastServerPosition(getX(), getY(), getZ());

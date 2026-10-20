@@ -155,6 +155,12 @@ public class AutoPlayTaskManager
 						// We take granted that mage classes do not auto hit.
 						if (isMageCaster(player))
 						{
+							// A caster out of range would otherwise stand still casting at a target it never approaches.
+							if ((player.calculateDistance2D(creature) > 900) && !player.isMoving() && player.hasAI() && !player.isDisabled())
+							{
+								player.getAI().setIntention(Intention.MOVE_TO, creature);
+							}
+							
 							continue PLAY;
 						}
 						
@@ -175,8 +181,16 @@ public class AutoPlayTaskManager
 									player.getAI().setIntention(Intention.ATTACK, creature);
 								}
 							}
-							else if (creature.hasAI() && !creature.getAI().isAutoAttacking())
+							else
 							{
+								// Re-submitting the same attack revalidates a move to target that stalled.
+								player.getAI().setIntention(Intention.ATTACK, creature);
+								if (player.isAttackingNow() || player.isCastingNow() || player.isMoving())
+								{
+									IDLE_COUNT.remove(player);
+									continue PLAY;
+								}
+								
 								final Weapon weapon = player.getActiveWeaponItem();
 								if (weapon != null)
 								{
@@ -318,6 +332,12 @@ public class AutoPlayTaskManager
 					// We take granted that mage classes do not auto hit.
 					if (isMageCaster(player))
 					{
+						// A caster out of range would otherwise stand still casting at a target it never approaches.
+						if ((player.calculateDistance2D(creature) > 900) && !player.isMoving() && player.hasAI() && !player.isDisabled())
+						{
+							player.getAI().setIntention(Intention.MOVE_TO, creature);
+						}
+						
 						continue PLAY;
 					}
 					

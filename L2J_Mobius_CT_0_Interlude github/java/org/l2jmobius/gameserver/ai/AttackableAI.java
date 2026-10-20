@@ -36,6 +36,7 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.managers.DimensionalRiftManager;
 import org.l2jmobius.gameserver.managers.FakePlayerBehaviorManager;
 import org.l2jmobius.gameserver.managers.ItemsOnGroundManager;
+import org.l2jmobius.gameserver.managers.ZoneManager;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.World;
@@ -72,6 +73,8 @@ import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
 import org.l2jmobius.gameserver.model.skill.targets.TargetType;
 import org.l2jmobius.gameserver.model.spawns.Spawn;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
+import org.l2jmobius.gameserver.model.zone.type.BossZone;
+import org.l2jmobius.gameserver.model.zone.type.NpcSpawnTerritory;
 import org.l2jmobius.gameserver.taskmanagers.AttackableThinkTaskManager;
 import org.l2jmobius.gameserver.taskmanagers.GameTimeTaskManager;
 import org.l2jmobius.gameserver.util.LocationUtil;
@@ -115,8 +118,11 @@ public class AttackableAI extends CreatureAI
 	protected static final int FEAR_TICKS = 5;
 	private static final int RANDOM_WALK_RATE = 30; // confirmed
 	private static final int MAX_ATTACK_TIMEOUT = 1200; // int ticks, i.e. 2min
+	private static final int WANDER_ATTEMPTS = 3;
 	private static final int SKILL_PROBABILITY_SCALE = 10000;
 	private static final int MAX_PARAMETERIZED_SKILL_SLOTS = 6;
+	private static final int MINION_LEASH_INTERVAL = 120000; // Retail raid minion territory check runs every 120 seconds.
+	private static final int MINION_LEASH_OFFSET = 100; // Retail raid minion is placed on a random point around its master.
 	
 	/** The delay after which the attacked is stopped. */
 	private int _attackTimeout;
@@ -125,6 +131,8 @@ public class AttackableAI extends CreatureAI
 	/** The flag used to indicate that a thinking action is in progress, to prevent recursive thinking. */
 	private boolean _thinking;
 	private int _chaosTime = 0;
+	/** The time of the next raid minion territory check. */
+	private long _minionLeashTime;
 	
 	// Fear parameters
 	private int _fearTime;
@@ -138,7 +146,7 @@ public class AttackableAI extends CreatureAI
 	{
 		super(creature);
 		_attackTimeout = Integer.MAX_VALUE;
-		_globalAggro = -10; // 10 seconds timeout of ATTACK after respawn
+		rollGlobalAggro();
 	}
 	
 	/**
@@ -344,6 +352,30 @@ public class AttackableAI extends CreatureAI
 		super.stopAITask();
 	}
 	
+	@Override
+	protected void onActionReadyToAct()
+	{
+		// A landed attack keeps the fight alive, the timeout is only for targets that cannot be reached.
+		if (getIntention() == Intention.ATTACK)
+		{
+			_attackTimeout = MAX_ATTACK_TIMEOUT + GameTimeTaskManager.getInstance().getGameTicks();
+		}
+		
+		super.onActionReadyToAct();
+	}
+	
+	@Override
+	protected void onActionFinishCasting()
+	{
+		// A finished cast keeps the fight alive, the timeout is only for targets that cannot be reached.
+		if (getIntention() == Intention.ATTACK)
+		{
+			_attackTimeout = MAX_ATTACK_TIMEOUT + GameTimeTaskManager.getInstance().getGameTicks();
+		}
+		
+		super.onActionFinishCasting();
+	}
+	
 	/**
 	 * Set the Intention of this CreatureAI and create an AI Task executed every 1s (call onActionThink method) for this Attackable.<br>
 	 * <font color=#FF0000><b><u>Caution</u>: If actor _knowPlayer isn't EMPTY, IDLE will be change in ACTIVE</b></font>
@@ -366,7 +398,7 @@ public class AttackableAI extends CreatureAI
 				{
 					intention = Intention.ACTIVE;
 				}
-				else if ((npc.getSpawn() != null) && !npc.isInsideRadius3D(npc.getSpawn().getLocation(), NpcConfig.MAX_DRIFT_RANGE + NpcConfig.MAX_DRIFT_RANGE))
+				else if ((npc.getSpawn() != null) && ((npc.getSpawn().getSpawnTerritory() != null) ? !npc.getSpawn().getSpawnTerritory().isInsideZone(npc.getX(), npc.getY()) : !npc.isInsideRadius3D(npc.getSpawn().getLocation(), NpcConfig.MAX_DRIFT_RANGE + NpcConfig.MAX_DRIFT_RANGE)))
 				{
 					intention = Intention.ACTIVE;
 				}
@@ -653,7 +685,7 @@ public class AttackableAI extends CreatureAI
 		}
 		
 		// Order this attackable to return to its spawn because there's no target to attack
-		if (!npc.isWalker() && (npc.getSpawn() != null) && (npc.calculateDistance2D(npc.getSpawn()) > NpcConfig.MAX_DRIFT_RANGE) && ((getTarget() == null) || getTarget().isInvisible() || (getTarget().isPlayer() && !NpcConfig.ATTACKABLES_CAMP_PLAYER_CORPSES && getTarget().asPlayer().isAlikeDead())))
+		if (!npc.isWalker() && (npc.getSpawn() != null) && ((npc.getSpawn().getSpawnTerritory() != null) ? !npc.getSpawn().getSpawnTerritory().isInsideZone(npc.getX(), npc.getY()) : (npc.calculateDistance2D(npc.getSpawn()) > NpcConfig.MAX_DRIFT_RANGE)) && ((getTarget() == null) || getTarget().isInvisible() || (getTarget().isPlayer() && !NpcConfig.ATTACKABLES_CAMP_PLAYER_CORPSES && getTarget().asPlayer().isAlikeDead())))
 		{
 			npc.setWalking();
 			npc.returnHome();
@@ -707,6 +739,12 @@ public class AttackableAI extends CreatureAI
 			{
 				for (Skill sk : npc.getTemplate().getAISkills(AISkillScope.BUFF))
 				{
+					// Skip buffs that are already active.
+					if (npc.isAffectedBySkill(sk.getId()))
+					{
+						continue;
+					}
+					
 					// Only consider skills if we have enough MP.
 					if (npc.getCurrentMp() <= sk.getMpConsume())
 					{
@@ -733,6 +771,12 @@ public class AttackableAI extends CreatureAI
 		{
 			for (Skill sk : npc.getTemplate().getAISkills(AISkillScope.BUFF))
 			{
+				// Skip buffs that are already active.
+				if (npc.isAffectedBySkill(sk.getId()))
+				{
+					continue;
+				}
+				
 				// Only consider skills if we have enough MP.
 				if (npc.getCurrentMp() <= sk.getMpConsume())
 				{
@@ -750,6 +794,35 @@ public class AttackableAI extends CreatureAI
 				
 				npc.setTarget(npc);
 				npc.doCast(sk);
+				return;
+			}
+			
+			// A territory spawn has no fixed home, the Spawn location holds the point rolled for the last NPC of the group.
+			final NpcSpawnTerritory spawnTerritory = npc.getSpawn().getSpawnTerritory();
+			if (spawnTerritory != null)
+			{
+				// Near a territory border most offsets fall outside, so give the roll a few attempts before giving up.
+				for (int i = 0; i < WANDER_ATTEMPTS; i++)
+				{
+					final int deltaX = Rnd.get(NpcConfig.MAX_DRIFT_RANGE * 2); // x
+					int deltaY = Rnd.get(deltaX, NpcConfig.MAX_DRIFT_RANGE * 2); // distance
+					deltaY = (int) Math.sqrt((deltaY * deltaY) - (deltaX * deltaX)); // y
+					final int x2 = (deltaX + npc.getX()) - NpcConfig.MAX_DRIFT_RANGE;
+					final int y2 = (deltaY + npc.getY()) - NpcConfig.MAX_DRIFT_RANGE;
+					if (!spawnTerritory.isInsideZone(x2, y2))
+					{
+						continue;
+					}
+					
+					// Move the actor to Location (x,y,z) server side AND client side by sending Server->Client packet MoveToLocation (broadcast)
+					final Location moveLoc = _actor.isFlying() ? new Location(x2, y2, npc.getZ()) : GeoEngine.getInstance().getValidLocation(npc.getX(), npc.getY(), npc.getZ(), x2, y2, npc.getZ(), npc.getInstanceId());
+					if (spawnTerritory.isInsideZone(moveLoc.getX(), moveLoc.getY()))
+					{
+						moveTo(moveLoc.getX(), moveLoc.getY(), moveLoc.getZ());
+						break;
+					}
+				}
+				
 				return;
 			}
 			
@@ -776,6 +849,28 @@ public class AttackableAI extends CreatureAI
 	}
 	
 	/**
+	 * A territory spawn keeps a single location that every npc of the group shares, and Spawn.initializeNpc re-rolls
+	 * it on each respawn, so it names the sibling that spawned last rather than this npc and cannot anchor a distance check.<br>
+	 * Zone membership is the only stable test for those, the same one shouldPromoteIdleToActive already uses.
+	 * @param npc the npc to test
+	 * @param spawn the spawn the npc belongs to
+	 * @return {@code true} if the npc has strayed outside the area it is meant to hold
+	 */
+	private static boolean hasStrayedFromSpawn(Attackable npc, Spawn spawn)
+	{
+		final int range = spawn.getChaseRange() > 0 ? Math.max(NpcConfig.MAX_DRIFT_RANGE, spawn.getChaseRange()) : npc.isRaid() ? NpcConfig.AGGRO_DISTANCE_CHECK_RAID_RANGE : NpcConfig.AGGRO_DISTANCE_CHECK_RANGE;
+		final boolean outOfRange = npc.calculateDistance2D(spawn.getLocation()) > range;
+		final NpcSpawnTerritory territory = spawn.getSpawnTerritory();
+		if (territory != null)
+		{
+			// Leaving the territory alone is not straying, the chase range still applies.
+			return outOfRange && !territory.isInsideZone(npc.getX(), npc.getY());
+		}
+		
+		return outOfRange;
+	}
+	
+	/**
 	 * Manage AI attack thinks of a Attackable (called by onActionThink).<br>
 	 * <br>
 	 * <b><u>Actions</u>:</b>
@@ -797,7 +892,7 @@ public class AttackableAI extends CreatureAI
 		if (NpcConfig.AGGRO_DISTANCE_CHECK_ENABLED && npc.isMonster() && !npc.isWalker() && !(npc instanceof GrandBoss))
 		{
 			final Spawn spawn = npc.getSpawn();
-			if ((spawn != null) && (npc.calculateDistance2D(spawn.getLocation()) > (spawn.getChaseRange() > 0 ? Math.max(NpcConfig.MAX_DRIFT_RANGE, spawn.getChaseRange()) : npc.isRaid() ? NpcConfig.AGGRO_DISTANCE_CHECK_RAID_RANGE : NpcConfig.AGGRO_DISTANCE_CHECK_RANGE)))
+			if ((spawn != null) && hasStrayedFromSpawn(npc, spawn))
 			{
 				if ((NpcConfig.AGGRO_DISTANCE_CHECK_RAIDS || !npc.isRaid()) && (NpcConfig.AGGRO_DISTANCE_CHECK_INSTANCES || (npc.getInstanceId() == 0)))
 				{
@@ -896,11 +991,16 @@ public class AttackableAI extends CreatureAI
 		
 		if (_attackTimeout < GameTimeTaskManager.getInstance().getGameTicks())
 		{
+			// Remember the combat state, the intention change below clears it.
+			final boolean wasInCombat = npc.isInCombat();
+			
 			// Set the AI Intention to ACTIVE
 			setIntention(Intention.ACTIVE);
 			
 			// Lose target and walk to spawn.
 			setTarget(null);
+			npc.clearAggroList();
+			npc.getAttackByList().clear();
 			
 			if (!_actor.isFakePlayer())
 			{
@@ -908,7 +1008,7 @@ public class AttackableAI extends CreatureAI
 			}
 			
 			// Monster teleport to spawn
-			if (npc.isMonster() && (npc.getSpawn() != null) && (npc.getInstanceId() == 0) && (npc.isInCombat() || World.getInstance().getVisibleObjects(npc, Player.class).isEmpty()))
+			if (npc.isMonster() && (npc.getSpawn() != null) && (npc.getInstanceId() == 0) && (wasInCombat || World.getInstance().getVisibleObjects(npc, Player.class).isEmpty()))
 			{
 				npc.teleToLocation(npc.getSpawn(), false);
 			}
@@ -1257,7 +1357,9 @@ public class AttackableAI extends CreatureAI
 			{
 				final Skill shortRangeSkill = shortRangeSkills.get(Rnd.get(shortRangeSkills.size()));
 				final int castRange = shortRangeSkill.getCastRange();
-				if (((castRange < 1) || (npc.calculateDistance3D(mostHate) < castRange)) && checkSkillCastConditions(npc, shortRangeSkill) && allowsParameterizedCast(npc, shortRangeSkill, mostHate))
+				// Cast range is measured edge to edge (plus both collision radii), as the heal branch above and the movement-disabled branch do;
+				// centre to centre a melee monster stopped at attack range never came within a 40 cast range, so most short-range skills never fired.
+				if (((castRange < 1) || (npc.calculateDistance3D(mostHate) < (castRange + combinedCollision))) && checkSkillCastConditions(npc, shortRangeSkill) && allowsParameterizedCast(npc, shortRangeSkill, mostHate))
 				{
 					clientStopMoving(null);
 					npc.setTarget(mostHate);
@@ -1272,7 +1374,7 @@ public class AttackableAI extends CreatureAI
 			{
 				final Skill longRangeSkill = longRangeSkills.get(Rnd.get(longRangeSkills.size()));
 				final int castRange = longRangeSkill.getCastRange();
-				if (((castRange < 1) || (npc.calculateDistance3D(mostHate) < castRange)) && checkSkillCastConditions(npc, longRangeSkill) && allowsParameterizedCast(npc, longRangeSkill, mostHate))
+				if (((castRange < 1) || (npc.calculateDistance3D(mostHate) < (castRange + combinedCollision))) && checkSkillCastConditions(npc, longRangeSkill) && allowsParameterizedCast(npc, longRangeSkill, mostHate))
 				{
 					clientStopMoving(null);
 					npc.setTarget(mostHate);
@@ -2349,6 +2451,9 @@ public class AttackableAI extends CreatureAI
 		
 		try
 		{
+			// Send raid minions back to their master when they were dragged out of the master territory.
+			checkMinionLeash();
+			
 			// Manage AI thinks of a Attackable
 			switch (getIntention())
 			{
@@ -2378,6 +2483,69 @@ public class AttackableAI extends CreatureAI
 			// Stop thinking action
 			_thinking = false;
 		}
+	}
+	
+	/**
+	 * Sends a raid minion back to its master when it was dragged out of the master territory.<br>
+	 * A minion that is outside of the territory, while its master is still alive and while it is standing still, is teleported next to its master and loses all aggro.<br>
+	 * The check runs every 120 seconds, the first one 120 seconds after the minion started to think.
+	 */
+	private void checkMinionLeash()
+	{
+		if (!(getActiveChar() instanceof Monster npc) || !npc.isRaidMinion() || npc.isDead() || npc.isMoving())
+		{
+			return;
+		}
+		
+		final long currentTime = System.currentTimeMillis();
+		if (_minionLeashTime == 0)
+		{
+			_minionLeashTime = currentTime + MINION_LEASH_INTERVAL;
+			return;
+		}
+		
+		if (_minionLeashTime > currentTime)
+		{
+			return;
+		}
+		
+		_minionLeashTime = currentTime + MINION_LEASH_INTERVAL;
+		
+		final Monster master = npc.getLeader();
+		if ((master == null) || master.isDead() || isInsideMasterTerritory(npc, master))
+		{
+			return;
+		}
+		
+		npc.clearAggroList();
+		npc.getAttackByList().clear();
+		npc.teleToLocation(master, MINION_LEASH_OFFSET);
+	}
+	
+	/**
+	 * @param npc the raid minion.
+	 * @param master the master of the raid minion.
+	 * @return {@code true} if the minion is inside the territory of its master or if no territory could be resolved, {@code false} otherwise.
+	 */
+	private boolean isInsideMasterTerritory(Attackable npc, Attackable master)
+	{
+		final Spawn masterSpawn = master.getSpawn();
+		if (masterSpawn != null)
+		{
+			final NpcSpawnTerritory territory = masterSpawn.getSpawnTerritory();
+			if (territory != null)
+			{
+				return territory.isInsideZone(npc.getX(), npc.getY(), npc.getZ());
+			}
+		}
+		
+		final BossZone bossZone = ZoneManager.getInstance().getZone(master, BossZone.class);
+		if (bossZone != null)
+		{
+			return bossZone.isInsideZone(npc.getX(), npc.getY(), npc.getZ());
+		}
+		
+		return true;
 	}
 	
 	/**
@@ -2474,6 +2642,12 @@ public class AttackableAI extends CreatureAI
 					{
 						// Don't call dead npcs, npcs without ai or npcs which are too far away.
 						if (nearby.isDead() || !nearby.hasAI() || (Math.abs(finalTarget.getZ() - nearby.getZ()) > 600))
+						{
+							return;
+						}
+						
+						// Don't call npcs spawned within the last 7 seconds.
+						if ((System.currentTimeMillis() - nearby.getSpawnTime()) < 7000)
 						{
 							return;
 						}
@@ -2598,6 +2772,28 @@ public class AttackableAI extends CreatureAI
 		super.onIntentionActive();
 	}
 	
+	/**
+	 * Rolls the timeout of ATTACK that follows a spawn, three to seven seconds by default.
+	 * SetAggressiveTime overrides it per npc: zero acquires on sight, a positive value gates for that many seconds.
+	 */
+	public void rollGlobalAggro()
+	{
+		final int aggressiveTime = getActiveChar().getTemplate().getParameters().getInt("SetAggressiveTime", -1);
+		if (aggressiveTime == 0)
+		{
+			_globalAggro = 0;
+		}
+		else if (aggressiveTime > 0)
+		{
+			// The counter is tested on the tick that raises it, so it is set one past the wanted delay.
+			_globalAggro = -(aggressiveTime + 1);
+		}
+		else
+		{
+			_globalAggro = -(Rnd.get(5) + 4);
+		}
+	}
+	
 	public void setGlobalAggro(int value)
 	{
 		_globalAggro = value;
@@ -2656,7 +2852,8 @@ public class AttackableAI extends CreatureAI
 	private boolean passesParameterizedGates(int slot, StatSet params, Attackable caster, Creature target)
 	{
 		final String prefix = "Skill0" + slot + "_";
-		final int probability = params.getInt(prefix + "Probablity", 0);
+		// Retail AI classes spell this parameter three different ways, all present in npcdata.
+		final int probability = params.getInt(prefix + "Probablity", params.getInt(prefix + "Probability", params.getInt(prefix + "Prob", 0)));
 		final boolean checksDistance = params.getInt(prefix + "Check_Dist", 0) == 1;
 		final int highHp = params.getInt(prefix + "HighHP", 0);
 

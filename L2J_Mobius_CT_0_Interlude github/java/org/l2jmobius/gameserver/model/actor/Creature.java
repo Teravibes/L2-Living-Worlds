@@ -298,11 +298,6 @@ public abstract class Creature extends WorldObject
 	/** A list containing the dropped items of this fake player. */
 	private final List<Item> _fakePlayerDrops = new CopyOnWriteArrayList<>();
 	
-	private OnCreatureAttack _onCreatureAttack = null;
-	private OnCreatureAttacked _onCreatureAttacked = null;
-	private OnCreatureDamageDealt _onCreatureDamageDealt = null;
-	private OnCreatureDamageReceived _onCreatureDamageReceived = null;
-	private OnCreatureAttackAvoid _onCreatureAttackAvoid = null;
 	private OnCreatureSkillUse _onCreatureSkillUse = null;
 	
 	/**
@@ -1017,14 +1012,7 @@ public abstract class Creature extends WorldObject
 			// Notify to scripts
 			if (EventDispatcher.getInstance().hasListener(EventType.ON_CREATURE_ATTACK, this))
 			{
-				if (_onCreatureAttack == null)
-				{
-					_onCreatureAttack = new OnCreatureAttack();
-				}
-				
-				_onCreatureAttack.setAttacker(this);
-				_onCreatureAttack.setTarget(target);
-				final TerminateReturn attackReturn = EventDispatcher.getInstance().notifyEvent(_onCreatureAttack, this, TerminateReturn.class);
+				final TerminateReturn attackReturn = EventDispatcher.getInstance().notifyEvent(new OnCreatureAttack(this, target), this, TerminateReturn.class);
 				if ((attackReturn != null) && attackReturn.terminate())
 				{
 					getAI().setIntention(Intention.ACTIVE);
@@ -1035,14 +1023,7 @@ public abstract class Creature extends WorldObject
 			
 			if (EventDispatcher.getInstance().hasListener(EventType.ON_CREATURE_ATTACKED, target))
 			{
-				if (_onCreatureAttacked == null)
-				{
-					_onCreatureAttacked = new OnCreatureAttacked();
-				}
-				
-				_onCreatureAttacked.setAttacker(this);
-				_onCreatureAttacked.setTarget(target);
-				final TerminateReturn attackedReturn = EventDispatcher.getInstance().notifyEvent(_onCreatureAttacked, target, TerminateReturn.class);
+				final TerminateReturn attackedReturn = EventDispatcher.getInstance().notifyEvent(new OnCreatureAttacked(this, target), target, TerminateReturn.class);
 				if ((attackedReturn != null) && attackedReturn.terminate())
 				{
 					getAI().setIntention(Intention.ACTIVE);
@@ -2523,6 +2504,12 @@ public abstract class Creature extends WorldObject
 							return;
 						}
 						
+						// Don't call npcs spawned within the last 7 seconds.
+						if ((System.currentTimeMillis() - called.getSpawnTime()) < 7000)
+						{
+							return;
+						}
+						
 						// Don't call npcs who are already doing some action (e.g. attacking, casting).
 						if ((called.getAI().getIntention() != Intention.IDLE) && (called.getAI().getIntention() != Intention.ACTIVE))
 						{
@@ -2613,11 +2600,6 @@ public abstract class Creature extends WorldObject
 		// Enable AI.
 		_disabledAI = false;
 		
-		_onCreatureAttack = null;
-		_onCreatureAttacked = null;
-		_onCreatureDamageDealt = null;
-		_onCreatureDamageReceived = null;
-		_onCreatureAttackAvoid = null;
 		_onCreatureSkillUse = null;
 		
 		return super.decayMe();
@@ -4759,7 +4741,10 @@ public abstract class Creature extends WorldObject
 			// If no distance to go through, the movement is canceled
 			if ((distance < 1) && ((GeoEngineConfig.PATHFINDING > 0) || isPlayable()))
 			{
-				if (isSummon())
+				// An attack or cast already in flight has to survive this, cancelling it is what strands melee.
+				final Intention intention = hasAI() ? getAI().getIntention() : null;
+				final boolean pendingTargetAction = (intention == Intention.ATTACK) || (intention == Intention.CAST);
+				if (isSummon() && !pendingTargetAction)
 				{
 					// Do not break following owner.
 					if (getAI().getFollowTarget() != asPlayer())
@@ -4768,7 +4753,7 @@ public abstract class Creature extends WorldObject
 						getAI().setIntention(Intention.IDLE);
 					}
 				}
-				else
+				else if (!pendingTargetAction)
 				{
 					getAI().setIntention(Intention.IDLE);
 				}
@@ -6152,13 +6137,14 @@ public abstract class Creature extends WorldObject
 								if ((npcTarget == skillTarget) || (npc == skillTarget))
 								{
 									final Creature originalCaster = isSummon() ? this : player;
-									attackable.addDamageHate(originalCaster, 0, (skillEffectPoint * 150) / (attackable.getLevel() + 7));
+									attackable.addDamageHate(originalCaster, 0, (long) (((skillEffectPoint * 150) / (attackable.getLevel() + 7)) * attackable.getHateRatio(originalCaster)));
 								}
 							}
 						}
 						
 						// Players which are 9 levels above a Raid Boss and cast a skill nearby, are silenced with the Raid Curse skill.
-						if (!NpcConfig.RAID_DISABLE_CURSE && attackable.isRaid() && attackable.giveRaidCurse() && attackable.isInCombat() && ((player.getLevel() - attackable.getLevel()) > 8))
+						// Static skills (recipe books, potions and other item skills) are not casting.
+						if (!NpcConfig.RAID_DISABLE_CURSE && !skill.isStatic() && attackable.isRaid() && attackable.giveRaidCurse() && attackable.isInCombat() && ((player.getLevel() - attackable.getLevel()) > 8))
 						{
 							player.abortAttack();
 							player.abortCast();
@@ -6885,34 +6871,12 @@ public abstract class Creature extends WorldObject
 		
 		if ((attacker != null) && EventDispatcher.getInstance().hasListener(EventType.ON_CREATURE_DAMAGE_DEALT, attacker))
 		{
-			if (_onCreatureDamageDealt == null)
-			{
-				_onCreatureDamageDealt = new OnCreatureDamageDealt();
-			}
-			
-			_onCreatureDamageDealt.setAttacker(attacker);
-			_onCreatureDamageDealt.setTarget(this);
-			_onCreatureDamageDealt.setDamage(damage);
-			_onCreatureDamageDealt.setSkill(skill);
-			_onCreatureDamageDealt.setCritical(critical);
-			_onCreatureDamageDealt.setDamageOverTime(damageOverTime);
-			EventDispatcher.getInstance().notifyEvent(_onCreatureDamageDealt, attacker);
+			EventDispatcher.getInstance().notifyEvent(new OnCreatureDamageDealt(attacker, this, damage, skill, critical, damageOverTime), attacker);
 		}
 		
 		if (EventDispatcher.getInstance().hasListener(EventType.ON_CREATURE_DAMAGE_RECEIVED, this))
 		{
-			if (_onCreatureDamageReceived == null)
-			{
-				_onCreatureDamageReceived = new OnCreatureDamageReceived();
-			}
-			
-			_onCreatureDamageReceived.setAttacker(attacker);
-			_onCreatureDamageReceived.setTarget(this);
-			_onCreatureDamageReceived.setDamage(damage);
-			_onCreatureDamageReceived.setSkill(skill);
-			_onCreatureDamageReceived.setCritical(critical);
-			_onCreatureDamageReceived.setDamageOverTime(damageOverTime);
-			EventDispatcher.getInstance().notifyEventAsync(_onCreatureDamageReceived, this);
+			EventDispatcher.getInstance().notifyEventAsync(new OnCreatureDamageReceived(attacker, this, damage, skill, critical, damageOverTime), this);
 		}
 	}
 	
@@ -6925,15 +6889,7 @@ public abstract class Creature extends WorldObject
 	{
 		if (EventDispatcher.getInstance().hasListener(EventType.ON_CREATURE_ATTACK_AVOID, target))
 		{
-			if (_onCreatureAttackAvoid == null)
-			{
-				_onCreatureAttackAvoid = new OnCreatureAttackAvoid();
-			}
-			
-			_onCreatureAttackAvoid.setAttacker(this);
-			_onCreatureAttackAvoid.setTarget(target);
-			_onCreatureAttackAvoid.setDamageOverTime(isDot);
-			EventDispatcher.getInstance().notifyEvent(_onCreatureAttackAvoid, target);
+			EventDispatcher.getInstance().notifyEvent(new OnCreatureAttackAvoid(this, target, isDot), target);
 		}
 	}
 	

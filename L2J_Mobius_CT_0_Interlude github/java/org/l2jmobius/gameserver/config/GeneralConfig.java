@@ -116,6 +116,7 @@ public class GeneralConfig
 	public static boolean ALLOW_BOAT;
 	public static int BOAT_BROADCAST_RADIUS;
 	public static boolean ALLOW_CURSED_WEAPONS;
+	public static int CURSED_WEAPON_DROP_RATE;
 	public static boolean ALLOW_PARTY_IN_SAME_EVENT;
 	public static boolean SERVER_NEWS;
 	public static boolean ENABLE_COMMUNITY_BOARD;
@@ -268,6 +269,7 @@ public class GeneralConfig
 		ALLOW_BOAT = config.getBoolean("AllowBoat", true);
 		BOAT_BROADCAST_RADIUS = config.getInt("BoatBroadcastRadius", 20000);
 		ALLOW_CURSED_WEAPONS = config.getBoolean("AllowCursedWeapons", true);
+		CURSED_WEAPON_DROP_RATE = config.getInt("CursedWeaponDropRate", -1);
 		ALLOW_PARTY_IN_SAME_EVENT = config.getBoolean("AllowPartyInSameEvent", true);
 		SERVER_NEWS = config.getBoolean("ShowServerNews", false);
 		ENABLE_COMMUNITY_BOARD = config.getBoolean("EnableCommunityBoard", true);

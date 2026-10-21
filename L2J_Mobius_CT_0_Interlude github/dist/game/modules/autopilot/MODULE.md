@@ -21,3 +21,9 @@ post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery
   resting, spreading out, kiting back, post-kill breather, picking up loot, fighting or going for X with its level and
   HP, roaming, looking for a target), with your HP/MP, the last skill used and whether the class playstyle or plain
   AutoUse picks the skills. `ShowStatus` turns it off. Needs `PhantomManager.autopilotStatus` (same branch).
+
+## 0.4.0
+- Party leader waits for its party: with a party, the autopilot leader starts no new pull (it holds after the
+  post-kill breather and does not roam) while a living member nearer than 4000 is farther than 900 away, or below
+  60% HP or 30% MP. The status line says who it is waiting for and why. Members still follow and assist through the
+  party AI (alts via `.alt`, recruits), in the default Assist stance. Constants `AUTOPILOT_PARTY_*` in PhantomManager.

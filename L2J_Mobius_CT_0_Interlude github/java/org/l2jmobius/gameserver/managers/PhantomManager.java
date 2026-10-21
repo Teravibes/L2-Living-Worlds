@@ -373,6 +373,12 @@ public class PhantomManager implements IXmlReader
 	private static final int LIVING_REST_SIT_PERCENT = 50;
 	// A living bot in a party of living bots walks back to its leader beyond this, and helps with a fight within this.
 	private static final double LIVING_PARTY_FOLLOW_RANGE = 900.0;
+	// Autopilot leader with a party: it starts no new pull while a member is farther than this (but nearer than the
+	// ignore range: a member that teleported away is not waited for) or is below these HP / MP percents.
+	private static final double AUTOPILOT_PARTY_WAIT_RANGE = 900.0;
+	private static final double AUTOPILOT_PARTY_IGNORE_RANGE = 4000.0;
+	private static final int AUTOPILOT_PARTY_HP_PERCENT = 60;
+	private static final int AUTOPILOT_PARTY_MP_PERCENT = 30;
 	private static final double LIVING_PARTY_ASSIST_RANGE = 1200.0;
 	private static final int LIVING_REST_MP_SIT_PERCENT = 50;
 	private static final int LIVING_SELF_HEAL_PERCENT = 60;
@@ -6570,6 +6576,45 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/**
+	 * Why an autopilot leader should hold before its next pull, or null when it may go: a party member (alive, not
+	 * teleported far away) that is out of range or low on HP or MP. Always null for anything but an autopilot leader.
+	 */
+	private static String autopilotPartyWait(PhantomData data)
+	{
+		final Player leader = data.player;
+		final Party party = data.autopilot ? leader.getParty() : null;
+		if (party == null)
+		{
+			return null;
+		}
+		for (Player member : party.getMembers())
+		{
+			if ((member == leader) || member.isDead())
+			{
+				continue;
+			}
+			final double distance = member.calculateDistance2D(leader);
+			if (distance > AUTOPILOT_PARTY_IGNORE_RANGE)
+			{
+				continue;
+			}
+			if (distance > AUTOPILOT_PARTY_WAIT_RANGE)
+			{
+				return member.getName() + " catching up";
+			}
+			if (member.getCurrentHpPercent() < AUTOPILOT_PARTY_HP_PERCENT)
+			{
+				return member.getName() + " low on HP (" + (int) member.getCurrentHpPercent() + "%)";
+			}
+			if (member.getCurrentMpPercent() < AUTOPILOT_PARTY_MP_PERCENT)
+			{
+				return member.getName() + " low on MP (" + (int) member.getCurrentMpPercent() + "%)";
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * One line on what the field-hunter logic is doing with an autopilot character right now, read from the same state
 	 * its ticks decide on (rest, breather, kiting, class recovery, loot, target, roam), plus the last skill it used and
 	 * whether the class playstyle or plain AutoUse picks its skills. For the on-screen autopilot status.
@@ -6604,6 +6649,10 @@ public class PhantomManager implements IXmlReader
 		{
 			doing = "Kiting back" + ((mob != null) ? " from " + mob.getName() : "");
 		}
+		else if ((data.huntPauseUntil > 0) && (autopilotPartyWait(data) != null))
+		{
+			doing = "Waiting for the party: " + autopilotPartyWait(data);
+		}
 		else if (data.huntPauseUntil > now)
 		{
 			doing = "Post-kill breather, collecting loot";
@@ -6615,6 +6664,10 @@ public class PhantomManager implements IXmlReader
 		else if (mob != null)
 		{
 			doing = (player.isInCombat() ? "Fighting " : "Going for ") + mob.getName() + " (Lv " + mob.getLevel() + ", " + (int) mob.getCurrentHpPercent() + "% HP)";
+		}
+		else if (autopilotPartyWait(data) != null)
+		{
+			doing = "Waiting for the party: " + autopilotPartyWait(data);
 		}
 		else if (player.isMoving())
 		{
@@ -10045,7 +10098,7 @@ public class PhantomManager implements IXmlReader
 					}
 					final boolean enRoute = data.mage && ((data.lastMobX != 0) || (data.lastMobY != 0)) && (Math.hypot(phantom.getX() - data.lastMobX, phantom.getY() - data.lastMobY) > LOOT_WALK_RANGE);
 					final boolean looting = grabLoot(phantom, data);
-					if ((!enRoute && !looting && (now >= data.huntPauseUntil)) || (now >= data.lootCapAt))
+					if (((!enRoute && !looting && (now >= data.huntPauseUntil)) || (now >= data.lootCapAt)) && (autopilotPartyWait(data) == null))
 					{
 						data.huntPauseUntil = 0;
 						enableAutoHunt(phantom, data.mage, data);
@@ -10857,7 +10910,10 @@ public class PhantomManager implements IXmlReader
 				else if (!data.resting && !danger && (phantom.getTarget() == null))
 				{
 					data.idleTargetTicks = 0;
-					roam(phantom, data);
+					if (autopilotPartyWait(data) == null)
+					{
+						roam(phantom, data); // an autopilot leader stays put while its party catches up or recovers
+					}
 				}
 			}
 			catch (Exception e)

@@ -27,6 +27,9 @@
 # never walk across the water). It is already listed in the Living Population block below.
 # Upstream L2J Mobius backports (spawns, item, skill and NPC stats, boss and quest scripts, raid boss html).
 # Existing databases get the raid boss spawn fix from the server itself at the next start (RaidBossSpawnFixes).
+# The fresh-install raid boss SQL ships too, so a launcher "wipe server" rebuilds the database with the fixed spawns.
+db_installer/sql/game/raidboss_spawnlist.sql
+db_installer/sql/raidboss_spawnlist_fix_2026-10.sql
 game/data/html/admin/teleports/raid/raid_30.htm
 game/data/html/admin/teleports/raid/raid_40.htm
 game/data/scripts/ai/areas/HotSprings/HotSprings.java

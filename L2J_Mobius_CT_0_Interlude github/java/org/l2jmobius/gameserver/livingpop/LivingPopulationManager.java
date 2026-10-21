@@ -1785,7 +1785,7 @@ public class LivingPopulationManager
 		// Exchanges (multisell): Pushkin's dual swords, Mammon's unsealing and the like. Adena counts at 1 each.
 		for (org.l2jmobius.gameserver.model.multisell.ListContainer list : org.l2jmobius.gameserver.data.xml.MultisellData.getInstance().getLists())
 		{
-			final NpcTemplate npc = list.getNpcsAllowed().isEmpty() ? null : NpcData.getInstance().getTemplate(list.getNpcsAllowed().iterator().next());
+			final NpcTemplate npc = ((list.getNpcsAllowed() == null) || list.getNpcsAllowed().isEmpty()) ? null : NpcData.getInstance().getTemplate(list.getNpcsAllowed().iterator().next()); // lists open to any npc have no set
 			for (org.l2jmobius.gameserver.model.multisell.Entry exchange : list.getEntries())
 			{
 				final Map<Integer, Integer> takes = new java.util.LinkedHashMap<>();

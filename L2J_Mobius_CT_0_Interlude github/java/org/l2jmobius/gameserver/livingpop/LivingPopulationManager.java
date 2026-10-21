@@ -1895,6 +1895,10 @@ public class LivingPopulationManager
 
 	private boolean isBotId(long id)
 	{
+		if ((id < 0) && (_handoff.pilotRow(id) != null))
+		{
+			return true; // an autopilot lives as a bot: its orders and refunds go the bots' way
+		}
 		for (ColdBot bot : _bots)
 		{
 			if (bot.getId() == id)
@@ -5585,7 +5589,19 @@ public class LivingPopulationManager
 	 */
 	public void unpilot(Player player)
 	{
-		if (_handoff.detachPilot(-player.getObjectId()) != null)
+		final long id = -player.getObjectId();
+		if (_handoff.pilotRow(id) != null)
+		{
+			// Its gear order and wish end with it (the row is gone after this); the order lapses the normal way while the
+			// character is still hot, so an advance is refunded to it.
+			_gearOrders.clearWish(id);
+			final GearOrders.Order gone = _gearOrders.remove(id);
+			if (gone != null)
+			{
+				lapse(gone, botById(gone.crafter()));
+			}
+		}
+		if (_handoff.detachPilot(id) != null)
 		{
 			PhantomManager.getInstance().setAutopilotLiving(player, 0L);
 		}

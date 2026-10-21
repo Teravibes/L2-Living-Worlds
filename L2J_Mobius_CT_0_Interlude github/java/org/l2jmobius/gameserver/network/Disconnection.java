@@ -116,7 +116,14 @@ public class Disconnection
 			{
 				// Autopilot (testing tool): hand the character back first, so what its bot bag holds is back in the
 				// inventory before the save below.
-				PhantomManager.getInstance().stopAutopilot(_player);
+				try
+				{
+					PhantomManager.getInstance().stopAutopilot(_player);
+				}
+				catch (Exception e)
+				{
+					LOGGER.warning(getClass().getSimpleName() + ": Autopilot hand-back failed for " + _player.getName() + ": " + e.getMessage());
+				}
 				_player.storeMe();
 				
 				if (_player.isOnline())

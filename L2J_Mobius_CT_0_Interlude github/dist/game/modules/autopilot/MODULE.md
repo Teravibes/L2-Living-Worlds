@@ -77,9 +77,11 @@ post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery
 - Kept: an autopilot is never cooled (cooling saves and deletes the character), Artisans, Warsmiths, Maestros and characters with subclasses fall back to the plain hunter, and client teleports finish normally.
 
 ### Known issues (accepted, not worked around)
-- **A crash or a hard kill of the server loses the bot bag.** The autopilot's row lives only in memory. Normal logout and server stop give it back.
-- **Server stop:** if the server saves your character before Living Population stops, the bot bag given back afterwards may not be saved.
-- **Crafting orders:** an order your autopilot posts uses its in-memory row id. How Sateya fills or refunds it for a character that is not in the bot list was not traced.
-- **Items it listed in a town shop** (if any path lists rather than sells to the trader) and are unsold when you stop stay in the town stock under the autopilot's id, and their sale pays no one.
+- **A crash or a hard kill of the server loses the bot bag.** The autopilot's row lives only in memory. Logout, character select, a kick and a normal server stop all give it back before the save.
+- **Offline-play / offline-trade mode:** if the client drops into offline mode, the autopilot keeps running with no client. The bag is only given back at server stop.
+- **Item stack limits:** bag items come back as normal items, so a full inventory can push some onto the ground.
+- **Stopping clears the character's auto-use skills and buffs:** all of them, not only those the autopilot set.
+- **Crafting orders:** the autopilot posts gear orders like any hunter, and only Merchant Sateya fills them. An order still open when you stop lapses the normal way (any advance is refunded to you). The advance and the trade are paid with your character's real adena.
 - **Economy numbers:** the economy ledger counts the autopilot's money like a bot's.
 - **Gatekeeper or Scroll of Escape teleports** with your real client have not been tested in game.
+- 0.5.2 review fixes: a failed hand-back never skips the logout save; the autopilot's orders and refunds are handled as a bot's (before, a refund could be lost and one open order stalled every hunter's crafting); its last trader sales are committed when it stops; a lost bag is logged.

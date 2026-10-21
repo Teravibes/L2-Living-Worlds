@@ -512,6 +512,7 @@ public class HotColdHandoff
 					{
 						if ((bot != null) && _pilots.contains(bot.getId()) && ((player == null) || (World.getInstance().getPlayer(player.getObjectId()) == null)))
 						{
+							commitPilotSales(bot);
 							_pilots.remove(bot.getId()); // its player logged out: nothing left to drive
 							_hot.remove(bot.getId(), entry);
 						}
@@ -544,13 +545,7 @@ public class HotColdHandoff
 								}
 								else
 								{
-									// An autopilot row is not saved, so its sales to the trader go into the town's stock here, as a
-									// bot's row save does.
-									bot.takeSoldToTrader();
-									if (_townStock != null)
-									{
-										_townStock.commitSales(bot.getId());
-									}
+									commitPilotSales(bot);
 								}
 								continue;
 							}
@@ -1332,7 +1327,12 @@ public class HotColdHandoff
 		final ColdBot bot = entry._bot;
 		synchronized (bot)
 		{
-			if ((player != null) && (World.getInstance().findObject(player.getObjectId()) != null))
+			commitPilotSales(bot);
+			if ((player == null) || (World.getInstance().findObject(player.getObjectId()) == null))
+			{
+				LOGGER.warning("LivingPopulation: autopilot " + bot.getName() + " left the world before its bot bag could be given back (" + bot.getItems().carried().size() + " kinds of items lost).");
+			}
+			else
 			{
 				final Map<Integer, Long> back = new TreeMap<>(bot.getItems().carried());
 				bot.getItems().warehouse().forEach((itemId, count) -> back.merge(itemId, count, Long::sum));
@@ -1340,6 +1340,16 @@ public class HotColdHandoff
 			}
 		}
 		return bot;
+	}
+
+	/** An autopilot row is never saved, so its sales to the trader go into the town's stock here, as a bot's row save does. */
+	private void commitPilotSales(ColdBot bot)
+	{
+		bot.takeSoldToTrader();
+		if (_townStock != null)
+		{
+			_townStock.commitSales(bot.getId());
+		}
 	}
 
 	/** @return the row the autopilot of this id plays, or null */

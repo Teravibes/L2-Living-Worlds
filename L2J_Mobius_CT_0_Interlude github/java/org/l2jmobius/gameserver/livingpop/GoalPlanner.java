@@ -38,6 +38,8 @@ public final class GoalPlanner
 
 	/** The Merchant's craft errand: below gear (75), soulshots (60) and a zone change (65), above the trainer (50). */
 	public static final int CRAFT_PRIORITY = 55;
+	/** A mid-hunt move from a zone that still fits but went bad (crowded, unsafe, pays far less): above hunting, below town errands. */
+	public static final int MOVE_PRIORITY = 45;
 
 	/** A bag nearly full: below a zone change (65) and gear (75), above soulshots (60), so loot is not left lying. */
 	public static final int BAG_PRIORITY = 62;
@@ -109,9 +111,15 @@ public final class GoalPlanner
 	 * @param arrowErrand why an archer wants arrows from town (out, or below a quarter of a batch), or null
 	 * @param arrowBlocker why a trip would not help (it cannot afford a proper amount), or null
 	 * @param arrowsOut whether it has no arrows its bow can fire at all
+	 * @param moveReason why it would leave a zone that still fits for {@code betterZone} (died there, crowded, pays far less), or null
 	 */
-	public record View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey, int zoneLast, String craftErrand, String craftBlocker, String bagErrand, String bagBlocker, String arrowErrand, String arrowBlocker, boolean arrowsOut)
+	public record View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey, int zoneLast, String craftErrand, String craftBlocker, String bagErrand, String bagBlocker, String arrowErrand, String arrowBlocker, boolean arrowsOut, String moveReason)
 	{
+		public View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey, int zoneLast, String craftErrand, String craftBlocker, String bagErrand, String bagBlocker, String arrowErrand, String arrowBlocker, boolean arrowsOut)
+		{
+			this(level, adena, potions, soulshots, escapes, gearTier, rewardClaimed, zoneName, zoneMin, zoneMax, betterZone, classErrand, classBlocker, skillErrand, skillBlocker, gearErrand, gearBlocker, gearKey, zoneLast, craftErrand, craftBlocker, bagErrand, bagBlocker, arrowErrand, arrowBlocker, arrowsOut, null);
+		}
+
 		public View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey, int zoneLast, String craftErrand, String craftBlocker, String bagErrand, String bagBlocker)
 		{
 			this(level, adena, potions, soulshots, escapes, gearTier, rewardClaimed, zoneName, zoneMin, zoneMax, betterZone, classErrand, classBlocker, skillErrand, skillBlocker, gearErrand, gearBlocker, gearKey, zoneLast, craftErrand, craftBlocker, bagErrand, bagBlocker, null, null, false);
@@ -261,6 +269,11 @@ public final class GoalPlanner
 			{
 				candidates.add(new Candidate(Goal.RELOCATE, 65, "Outleveled " + view.zoneName() + " (level " + view.level() + ", zone " + view.zoneMin() + " to " + view.zoneMax() + ")", (view.betterZone() != null) ? null : "no better zone it can reach yet", "outleveled-" + view.zoneName()));
 			}
+			// Mid-hunt, a zone that still fits but went bad: it moves on, as a player leaves a spot that stopped paying.
+			else if ((view.moveReason() != null) && (view.betterZone() != null) && !view.betterZone().equals(view.zoneName()))
+			{
+				candidates.add(new Candidate(Goal.RELOCATE, MOVE_PRIORITY, "Leaves " + view.zoneName() + " for " + view.betterZone() + ": " + view.moveReason(), null, "move-" + view.zoneName() + "-" + view.betterZone()));
+			}
 		}
 		else if (view.betterZone() != null)
 		{
@@ -297,7 +310,8 @@ public final class GoalPlanner
 		final List<Candidate> candidates = new ArrayList<>();
 		for (Candidate candidate : plan.considered())
 		{
-			final boolean routine = (candidate.goal() == Goal.TOWN) && candidate.available() && !URGENT_IN_PARTY.contains(candidate.key());
+			// A mid-hunt move waits too: the party picked its zone together.
+			final boolean routine = (((candidate.goal() == Goal.TOWN) && !URGENT_IN_PARTY.contains(candidate.key())) || candidate.key().startsWith("move-")) && candidate.available();
 			candidates.add(routine ? new Candidate(candidate.goal(), candidate.priority(), candidate.reason(), "it hunts with its party until a break", candidate.key()) : candidate);
 		}
 		Candidate chosen = candidates.get(candidates.size() - 1);

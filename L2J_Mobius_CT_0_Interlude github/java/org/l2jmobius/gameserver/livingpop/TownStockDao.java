@@ -66,6 +66,14 @@ public class TownStockDao
 	 */
 	public void save(TownStock stock)
 	{
+		synchronized (stock)
+		{
+			saveLocked(stock);
+		}
+	}
+
+	private void saveLocked(TownStock stock)
+	{
 		final List<TownStock.Listing> changes = stock.changes();
 		if (changes.isEmpty())
 		{

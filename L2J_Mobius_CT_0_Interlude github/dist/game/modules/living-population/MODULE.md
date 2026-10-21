@@ -219,6 +219,47 @@ exactly what Giran gains, nobody is paid again, and nothing ever moves back.
   player's invite with "already in a pt". The party is saved in the row's `party` column, so it survives restarts.
 - **Off.** `RealParties = False` turns real parties off; the imagined party stays as it was.
 
+## Crafters, crystals and goals
+
+- **Every crafter.** Every Artisan, Warsmith and Maestro bot crafts at its own level, not only Sateya. Each picks a
+  trade for life from its id: shots only, gear only, or both (`CrafterTrades`, weights, default even). Sateya always
+  makes both. Shot crafters count the shots on sale plus the ones other crafters are still making or carrying, so
+  they do not all fill the same demand; their shots sell in Sateya's shot shops. Gear crafters take hunters' orders
+  one crafter an order, one craft at a time; a real player's request stays with Sateya. The monitor shows the trade.
+- **Crystallizing.** A crafter breaks gear down at the grades its Crystallize skill allows (Artisan D from 20,
+  Warsmith and Maestro C 40, B 52, A 60, S 70). On a town visit it crystallizes the loot pieces whose crystals are
+  worth more than the piece sold as it is (the trader price, or the vendor price when the trader takes no more), and
+  the outgrown pieces it takes off for better ones. Never the pieces of the high end sets of each grade
+  (`CrystallizeProtectedSets`: Brigandine, Manticore, Elven Mithril; Full Plate, Drake, Divine, Karmian, Plated
+  Leather; Blue Wolf, Doom; Majestic, Nightmare; the three S sets), gear it keeps for itself, an order's materials,
+  or wanted items. It keeps `CrafterCrystalKeep` (500) crystals of each grade it can use and sells the rest. By the
+  game's prices crystals are worth about 20% more than the piece at every grade, so the protected list is what keeps
+  the sets on the market. A crafter never buys a piece to crystallize it, so there is no buy and break loop.
+- **Own crystals in crafts.** A crafter's own crystals go into its shots and gear first and cost it nothing; the
+  decision log says how many. With `CrystalFallback = True` the crystals it lacks for shots are still bought at the
+  fixed production price; with `False`, shots are made only from crystals crafters made themselves.
+- **Farming for a goal.** A hunter short of the adena for the gear it wants (or its next grade's piece) compares the
+  zone it levels best in with the zone that pays it the most adena an hour: its drops and, for a spoiler, its spoils
+  at their sale value. When farming gets it there `FarmFasterBy` (1.5) times sooner and the goal is at least
+  `FarmMinHours` (1) away, it farms there until it can buy, then goes back to leveling. It never farms a zone where it
+  loses experience. `FarmForGoals = False` turns it off. The monitor row shows `saving`, `savingGap` and `farming`.
+- **Saving for the next grade.** `GradeSaveLevels` (3) levels before its next grade (20, 40, 52, 61, 76) a hunter
+  holds back the price of the first piece it will want at that grade, and buys no other gear with it.
+- **Leaving a zone that went bad.** Mid-hunt, a bot leaves a zone that still fits its level when it died there not
+  long ago, it is crowded (a quarter over the zone limit), it loses experience there, or another zone it can reach
+  pays it far better (under 70% of the best). The planner says which (priority 45, below town errands). In a party
+  the move waits for a break.
+- **Wanted list.** A gear crafter that lacks materials or the recipe for a piece a hunter wishes for posts a want in
+  its town (`WantedList`). A hunter on its own with no goal of its own takes it up and hunts the zone that fits it and
+  drops the most of it. The town traders take wanted items past their usual cap, and what they buy fills the want.
+  As many hunters chase a want as it takes to bring it in within `WantedTargetHours` (4) at their pace, up to
+  `WantedMaxChasers` (5): 600 Varnish gets several, 3 Animal Bones one. A want runs out about twice its expected time
+  after its first hunter (at most `WantedMaxHours`, 24, also when nobody can chase it) and is not posted again for
+  that long. Wants are kept in memory; after a restart the crafters post again what they still lack.
+- **Live bots.** A living bot hunting in the world leaves monsters more than 5 levels above it and ones farther than
+  3000 from the spot it hunts alone, and takes monsters more than 8 levels below it only when nothing closer to its
+  level is there.
+
 ## Removing bots
 
 The l2admin monitor can delete one bot, the ticked bots, or reduce the population to a number (it picks random bots

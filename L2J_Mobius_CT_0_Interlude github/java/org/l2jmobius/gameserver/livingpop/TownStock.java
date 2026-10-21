@@ -59,6 +59,7 @@ public final class TownStock
 	}
 
 	private final Map<Key, Long> _listings = new ConcurrentHashMap<>();
+	private final Map<Long, Map<Key, Long>> _pendingSales = new HashMap<>();
 	private final Set<Key> _changed = new HashSet<>(); // FPC-303: listings changed or emptied since the last save
 
 	/**
@@ -103,6 +104,39 @@ public final class TownStock
 		final Key key = new Key(town, owner, itemId);
 		_listings.merge(key, count, Long::sum);
 		_changed.add(key);
+	}
+
+	/** Reserves a deposit without exposing it to buyers or independent stock saves. */
+	public synchronized void stageSale(long botId, String town, int itemId, long count)
+	{
+		_pendingSales.computeIfAbsent(botId, id -> new HashMap<>()).merge(new Key(town, TRADER, itemId), count, Long::sum);
+	}
+
+	/** The seller's uncommitted quantity, for its bot-row transaction. */
+	public synchronized long pendingSale(long botId, String town, int itemId)
+	{
+		return _pendingSales.getOrDefault(botId, Map.of()).getOrDefault(new Key(town, TRADER, itemId), 0L);
+	}
+
+	/** Published stock plus every seller's reserved deposits, for trader caps. */
+	public synchronized long reservedCount(String town, int itemId)
+	{
+		long count = count(town, itemId);
+		for (Map<Key, Long> pending : _pendingSales.values())
+		{
+			count += pending.getOrDefault(new Key(town, TRADER, itemId), 0L);
+		}
+		return count;
+	}
+
+	/** Called under this stock's monitor, only after the seller transaction commits. */
+	public synchronized void commitSales(long botId)
+	{
+		final Map<Key, Long> pending = _pendingSales.remove(botId);
+		if (pending != null)
+		{
+			pending.forEach((key, count) -> add(key.town(), key.owner(), key.itemId(), count));
+		}
 	}
 
 	/**
@@ -406,6 +440,7 @@ public final class TownStock
 	public synchronized void clear()
 	{
 		_listings.clear();
+		_pendingSales.clear();
 		_changed.clear();
 	}
 

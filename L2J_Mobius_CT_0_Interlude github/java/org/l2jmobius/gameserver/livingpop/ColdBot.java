@@ -105,8 +105,13 @@ public class ColdBot
 	private volatile long _party; // the real party of living bots it hunts in, 0 for none
 	private volatile long _partyLeaveAt; // when it leaves that party by its rolled time
 	private volatile int _partyDeathsAtJoin; // its deaths when it joined
+	private volatile String _craftTrade; // what it crafts (shots, gear, both), null when it does not; set by the manager for the monitor, not saved
+	private volatile String _saving; // what it saves up for (a piece of gear, its next grade), null for nothing; worked out again on each look, not saved
+	private volatile long _savingGap; // the adena it still lacks for it
+	private volatile String _farming; // the zone it farms adena in for its goal instead of leveling, null while it levels; not saved
+	private volatile long _gradeReserve; // adena it holds back from gear for its next grade's piece, a few levels before it; not saved
 	private volatile boolean _wantsParty; // it last wanted a group (not saved)
-	private volatile double _soloKillRate; // its own kills a minute alone (not saved)
+	private volatile double _soloKillRate = -1.0; // its own kills a minute alone (not saved)
 	private volatile double _partyPotionShare; // in a party with no healer: its share of the potions it drinks alone (not saved)
 	private volatile long _gearRestUntil; // a Merchant: she takes no gear order before this time (the rest after a craft keeps her hunting)
 	private volatile Set<Integer> _gearRecipes = Set.of(); // a Merchant: the recipe items of the gear she has learned to craft
@@ -607,6 +612,64 @@ public class ColdBot
 				// unreadable: no arrows
 			}
 		}
+	}
+
+	/** @return what it crafts (shots, gear, both), or null when it does not craft */
+	public String getCraftTrade()
+	{
+		return _craftTrade;
+	}
+
+	/** @param trade what it crafts, or null */
+	public void setCraftTrade(String trade)
+	{
+		_craftTrade = trade;
+	}
+
+	/** @return what it saves up for, or null */
+	public String getSaving()
+	{
+		return _saving;
+	}
+
+	/** @return the adena it still lacks for what it saves up for (0 when nothing) */
+	public long getSavingGap()
+	{
+		return (_saving == null) ? 0L : _savingGap;
+	}
+
+	/**
+	 * @param what what it saves up for, or null for nothing
+	 * @param gap the adena it still lacks
+	 */
+	public void setSaving(String what, long gap)
+	{
+		_saving = ((what == null) || (gap <= 0L)) ? null : what;
+		_savingGap = Math.max(0L, gap);
+	}
+
+	/** @return the adena it holds back from gear for the piece of its next grade (0 when it is not that close yet) */
+	public long getGradeReserve()
+	{
+		return _gradeReserve;
+	}
+
+	/** @param adena the adena it holds back from gear for the piece of its next grade */
+	public void setGradeReserve(long adena)
+	{
+		_gradeReserve = Math.max(0L, adena);
+	}
+
+	/** @return the zone it farms adena in for its goal, or null while it levels */
+	public String getFarming()
+	{
+		return _farming;
+	}
+
+	/** @param zone the zone it farms adena in for its goal, or null */
+	public void setFarming(String zone)
+	{
+		_farming = zone;
 	}
 
 	/** @return the real party of living bots it hunts in, 0 for none */

@@ -36,10 +36,14 @@ import org.l2jmobius.gameserver.livingpop.LivingSupplies;
 import org.l2jmobius.gameserver.livingpop.RaidDirector;
 import org.l2jmobius.gameserver.livingpop.RaidPlanner;
 import org.l2jmobius.gameserver.livingpop.BotParties;
+import org.l2jmobius.gameserver.livingpop.ColdLife;
+import org.l2jmobius.gameserver.livingpop.Crafters;
+import org.l2jmobius.gameserver.livingpop.GoalRoute;
 import org.l2jmobius.gameserver.livingpop.GearCrafting;
 import org.l2jmobius.gameserver.livingpop.GearSources;
 import org.l2jmobius.gameserver.livingpop.ShotCrafting;
 import org.l2jmobius.gameserver.livingpop.TravelConfig;
+import org.l2jmobius.gameserver.livingpop.WantedList;
 import org.l2jmobius.gameserver.livingpop.ZoneCombat;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.modules.GameModule;
@@ -189,6 +193,10 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setOverflow(new LivingPopulationManager.OverflowConfig(overflowTown.isEmpty() ? null : overflowTown, Math.max(1, context.config().getInt("OverflowMinutes", 60)), Math.max(0, Math.min(100, context.config().getInt("OverflowReservePercent", 50))), Math.max(0L, context.config().getLong("OverflowCap", 20L)), Math.max(0L, context.config().getLong("OverflowStackCap", 400L)), LivingPopulationManager.TraderConfig.parseCaps(context.config().getString("OverflowCaps", ""))));
 		LivingPopulationManager.getInstance().setRaidLootPrice(context.config().getInt("RaidLootPricePercent", 80));
 		LivingPopulationManager.getInstance().setShopPrices(context.config().getInt("TraderShopPriceMin", 70), context.config().getInt("TraderShopPriceMax", 90));
+		LivingPopulationManager.getInstance().setCrafterTrades(Crafters.Weights.parse(context.config().getString("CrafterTrades", "shots:1,gear:1,both:1")));
+		ColdLife.setGoals(new GoalRoute.Params(context.config().getBoolean("FarmForGoals", true), Math.max(1.0, context.config().getDouble("FarmFasterBy", 1.5)), Math.max(0.0, context.config().getDouble("FarmMinHours", 1.0))), context.config().getInt("GradeSaveLevels", 3));
+		LivingPopulationManager.getInstance().setWanted(new WantedList.Params(context.config().getBoolean("WantedList", true), Math.max(0.1, context.config().getDouble("WantedTargetHours", 4.0)), Math.max(1, context.config().getInt("WantedMaxChasers", 5)), Math.max(1.0, context.config().getDouble("WantedMaxHours", 24.0))));
+		LivingPopulationManager.getInstance().setCrystallize(idsOf(context.config().getString("CrystallizeProtectedSets", "352,395,437,356,401,442,439,398,358,2391,2398,2381,2392,2399,2383,2395,2409,374,2394,2408,6373,6379,6383")), Math.max(0L, context.config().getLong("CrafterCrystalKeep", 500L)), context.config().getBoolean("CrystalFallback", true));
 		LivingPopulationManager.getInstance().setMerchant(context.config().getBoolean("MerchantCrafting", true)
 			? new LivingPopulationManager.MerchantConfig(new ShotCrafting.Prices(context.config().getLong("MerchantSoulOrePrice", 275L), context.config().getLong("MerchantSpiritOrePrice", 440L), context.config().getLong("MerchantDCrystalCost", 596L), context.config().getLong("MerchantCCrystalCost", 2799L)), Math.max(1, context.config().getInt("MerchantCraftMinutes", 30)) * 60_000L, Math.max(0.1, context.config().getDouble("MerchantHoursOfStock", 2.0)), Math.max(1L, context.config().getLong("MerchantMaxCrafts", 100L)), Math.max(1, context.config().getInt("MerchantDemandHours", 6)), Math.max(0.0, context.config().getDouble("MerchantMaxMarkup", 0.5)), context.config().getBoolean("MerchantGearCrafting", true) //
 				? new GearCrafting.Params(Math.max(0L, context.config().getLong("MerchantWorkingCapital", 3_000_000L)), Math.max(0.0, Math.min(1.0, context.config().getDouble("MerchantUpgradeShare", 0.5))), Math.max(1.0, context.config().getDouble("MerchantGearCraftMinutes", 45.0)), Math.max(1L, context.config().getLong("MerchantShopLegSeconds", 120L)) * 1000L, Math.max(0L, context.config().getLong("MerchantMeetMinutes", 20L)) * 60_000L, Math.max(0.1, Math.min(1.0, context.config().getDouble("MerchantStockShareMin", 0.6))), Math.max(0.1, Math.min(1.0, context.config().getDouble("MerchantStockShareMax", 0.8))), Math.max(1L, context.config().getLong("MerchantReadyHours", 6L)) * 3_600_000L, Math.max(1L, context.config().getLong("MerchantWishHours", 24L)) * 3_600_000L, (int) Math.max(1L, context.config().getLong("MerchantGearStreakMin", GearCrafting.STREAK_MIN)), (int) Math.max(1L, context.config().getLong("MerchantGearStreakMax", GearCrafting.STREAK_MAX)), Math.max(1L, context.config().getLong("MerchantGearHuntMinutes", GearCrafting.HUNT_MS / 60_000L)) * 60_000L)

@@ -708,8 +708,8 @@
 		<skill id="424" name="War Frenzy"        use="STANCE"   when="PVP" />
 		<skill id="422" name="Polearm Accuracy"  use="STANCE"   when="PVP" />
 		<skill id="340" name="Riposte Stance"    use="STANCE"   when="PVP,TARGET_FIGHTER" />
-		<!-- The Warsmith line learns Spoil too (Artisan, lv10) - same reasoning as Fortune Seeker. -->
-		<skill id="254" name="Spoil"        use="DEBUFF"   when="NOT_SPOILED" />
+		<!-- Inherited Spoil 1 has magic level 10 and never improves on this line; retire it after level 25. -->
+		<skill id="254" name="Spoil"        use="DEBUFF"   when="NOT_SPOILED" maxLevel="25" />
 		<skill id="260" name="Hammer Crush" use="CONTROL"  when="DEBUFF_MISSING" paceMs="5000" />
 		<skill id="362" name="Armor Crush"  use="ROTATION" when="ALWAYS" />
 		<skill id="347" name="Earthquake"   use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />

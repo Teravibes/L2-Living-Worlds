@@ -32,6 +32,8 @@ import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.ColdRisk;
+import org.l2jmobius.gameserver.livingpop.Crafters;
+import org.l2jmobius.gameserver.livingpop.Crystallizer;
 import org.l2jmobius.gameserver.livingpop.ColdSeedPlan;
 import org.l2jmobius.gameserver.livingpop.DecisionLog;
 import org.l2jmobius.gameserver.livingpop.DropYield;
@@ -48,7 +50,9 @@ import org.l2jmobius.gameserver.livingpop.RaidStats;
 import org.l2jmobius.gameserver.livingpop.ShotCrafting;
 import org.l2jmobius.gameserver.livingpop.ShotDemand;
 import org.l2jmobius.gameserver.livingpop.TownStock;
+import org.l2jmobius.gameserver.livingpop.WantedList;
 import org.l2jmobius.gameserver.livingpop.GoalPlanner;
+import org.l2jmobius.gameserver.livingpop.GoalRoute;
 import org.l2jmobius.gameserver.livingpop.LivingChat;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
@@ -88,6 +92,7 @@ public class LivingTravelTest
 
 	public static void main(String[] args) throws Exception
 	{
+		testSaleReservationsAndAmmo();
 		testCatalogParse();
 		testGearSources();
 		testSupplies();
@@ -121,6 +126,11 @@ public class LivingTravelTest
 		testPartyDrinksNoPotions();
 		testGearPayback();
 		testMerchantGearErrand();
+		testCrafters();
+		testCrystallizer();
+		testCrystallizePass();
+		testGoalRoute();
+		testWantedList();
 		testLivingChat();
 		testClassPath();
 		testClassChange();
@@ -1562,16 +1572,24 @@ public class LivingTravelTest
 		check("the strongest hunter is served first, the oldest first among equals", (wishes.size() == 4) && (wishes.get(0).botId() == 4L) && (wishes.get(1).botId() == 2L) && (wishes.get(2).botId() == 3L) && (wishes.get(3).botId() == 1L));
 		book.wish(1L, 31, 103, 6000L, 3000L);
 		check("a hunter has one wish: a new one replaces the old", (book.wishes().size() == 4) && (book.of(1L).productId() == 103) && (book.of(1L).botLevel() == 31));
-		final GearOrders.Order taken = book.accept(4L, 8000L, 1000L, 600_000L, "Aden", 4000L);
+		final GearOrders.Order taken = book.accept(4L, 9L, 8000L, 1000L, 600_000L, "Aden", 4000L);
 		check("she takes a wish: it is crafting, with its price, advance and place", (taken != null) && (taken.state() == GearOrders.State.CRAFTING) && (taken.price() == 8000L) && (taken.advance() == 1000L) && (taken.town().equals("Aden")) && (taken.due() == 7000L));
-		check("she crafts one at a time", (book.crafting() != null) && (book.crafting().botId() == 4L) && (book.wishes().size() == 3));
+		check("she crafts one at a time", (book.crafting(9L) != null) && (book.crafting(9L).botId() == 4L) && (book.wishes().size() == 3));
 		book.wish(4L, 55, 999, 1L, 5000L);
 		book.clearWish(4L);
 		check("a wish refreshed or cleared mid craft does not touch the order", (book.of(4L).state() == GearOrders.State.CRAFTING) && (book.of(4L).productId() == 102));
-		check("a wish that is not a wish cannot be taken twice", book.accept(4L, 1L, 0L, 1L, "x", 1L) == null);
-		check("it becomes ready, parked in a town", (book.ready(4L, "Giran", 6000L).state() == GearOrders.State.READY) && (book.ready(102) == 1) && (book.crafting() == null));
+		check("a wish that is not a wish cannot be taken twice", book.accept(4L, 8L, 1L, 0L, 1L, "x", 1L) == null);
+		check("it becomes ready, parked in a town", (book.ready(4L, "Giran", 6000L).state() == GearOrders.State.READY) && (book.ready(102) == 1) && (book.crafting(9L) == null));
 		book.clearWish(2L);
 		check("a hunter that no longer wishes drops its wish", book.of(2L) == null);
+		book.wish(5L, 20, 104, 100L, 1000L);
+		check("a crafter never takes its own wish", book.accept(5L, 5L, 1L, 0L, 1L, "x", 1L) == null);
+		book.clearWish(5L);
+		final GearOrders legacy = new GearOrders();
+		legacy.decode("12|40|100|5000|CRAFTING|6000|0|Giran|60000|1000\n");
+		check("an order saved before orders had a crafter has none", (legacy.of(12L) != null) && (legacy.of(12L).crafter() == 0L) && (legacy.crafting(9L) == null));
+		legacy.adopt(9L);
+		check("and goes to the Merchant", (legacy.crafting(9L) != null) && (legacy.crafting(9L).botId() == 12L));
 		final GearOrders copy = new GearOrders();
 		copy.decode(book.encode());
 		check("the book is kept across a restart", (copy.of(4L).state() == GearOrders.State.READY) && (copy.of(4L).town().equals("Giran")) && (copy.of(4L).due() == 7000L) && (copy.wishes().size() == 2) && (copy.of(1L).productId() == 103));
@@ -1974,10 +1992,28 @@ public class LivingTravelTest
 			}
 
 			@Override
-			public List<String> gearAccept(GearOrders.Order wish, GearCrafting.Quote quote, long advance, long craftMs, long now)
+			public ColdBot gearBot(long botId)
 			{
-				book.accept(wish.botId(), quote.price(), advance, craftMs, "Giran", now);
-				return List.of("Giran");
+				if (botId != 8L)
+				{
+					return null; // id 7 is a real player
+				}
+				final ColdBot hunter = bot(40, "Hunt", 50_000L, 100L, 5L, 5200);
+				hunter.setId(8);
+				return hunter;
+			}
+
+			@Override
+			public Crafters.Trade trade(ColdBot bot)
+			{
+				return "Other".equals(bot.getName()) ? Crafters.Trade.GEAR : "Shots".equals(bot.getName()) ? Crafters.Trade.SHOTS : ColdLife.Workshop.super.trade(bot);
+			}
+
+			@Override
+			public ColdLife.GearAccepted gearAccept(ColdBot crafter, GearOrders.Order wish, GearCrafting.Quote quote, long advance, long craftMs, long now)
+			{
+				book.accept(wish.botId(), crafter.getId(), quote.price(), advance, craftMs, "Giran", now);
+				return new ColdLife.GearAccepted(List.of("Giran"), 0L);
 			}
 		};
 		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 4.0, 8, 300_000L, 2500.0, 6.0, 40);
@@ -2000,11 +2036,11 @@ public class LivingTravelTest
 		book.wish(7L, 40, 100, 50_000L, 1000L);
 		final ColdBot taker = merchant.get();
 		final List<DecisionLog.Event> takerLog = new ArrayList<>();
-		for (int hour = 1; (hour <= 3) && (book.crafting() == null); hour++)
+		for (int hour = 1; (hour <= 3) && (book.crafting(taker.getId()) == null); hour++)
 		{
 			ColdLife.advance(taker, hour * 3_600_000L, 3_600_000L, context, takerLog);
 		}
-		check("a wish she can quote sends her to town, and she takes the order", (book.crafting() != null) && (book.crafting().botId() == 7L));
+		check("a wish she can quote sends her to town, and she takes the order", (book.crafting(taker.getId()) != null) && (book.crafting(taker.getId()).botId() == 7L));
 		check("the plan named the gear order as the reason", takerLog.stream().anyMatch(e -> e.text().contains("A hunter's order for a piece of gear is waiting")));
 		// The hunter can no longer pay: no errand.
 		final GearOrders fresh = new GearOrders();
@@ -2024,7 +2060,277 @@ public class LivingTravelTest
 		final ColdBot artisan = merchant.get();
 		artisan.setName("Other");
 		ColdLife.advance(artisan, 3_600_000L, 3_600_000L, context, new ArrayList<>());
-		check("another Artisan never gets the gear errand", ColdLife.HUNTING.equals(artisan.getActivity()) && (artisan.getTown() == null));
+		check("another Artisan never takes a real player's request (players deal with Sateya)", ColdLife.HUNTING.equals(artisan.getActivity()) && (artisan.getTown() == null));
+		// A hunter's wish: any gear crafter may take it, and only one does.
+		book.wish(8L, 40, 100, 50_000L, 1000L);
+		final ColdBot shotsOnly = merchant.get();
+		shotsOnly.setName("Shots");
+		shotsOnly.setId(20);
+		ColdLife.advance(shotsOnly, 3_600_000L, 3_600_000L, context, new ArrayList<>());
+		check("a crafter that only makes shots leaves gear orders alone", (book.of(8L).state() == GearOrders.State.WISH) && ColdLife.HUNTING.equals(shotsOnly.getActivity()));
+		final ColdBot other = merchant.get();
+		other.setName("Other");
+		other.setId(21);
+		for (int hour = 1; (hour <= 3) && (book.crafting(21L) == null); hour++)
+		{
+			ColdLife.advance(other, hour * 3_600_000L, 3_600_000L, context, new ArrayList<>());
+		}
+		check("another Artisan that makes gear takes a hunter's order", (book.crafting(21L) != null) && (book.crafting(21L).botId() == 8L) && (book.of(8L).crafter() == 21L));
+		check("one crafter an order: the wish is gone from the book", book.wishes().stream().noneMatch(w -> w.botId() == 8L) && (book.accept(8L, 22L, 1L, 0L, 1L, "x", 1L) == null));
+		check("each crafter crafts its own orders", (book.crafting(22L) == null) && (book.open(21L) == 1) && (book.open(22L) == 0));
+	}
+
+	private static void testCrystallizer()
+	{
+		check("an Artisan crystallizes D from 20, a Warsmith C at 40, B 52, A 60, S 70", (Crystallizer.grade(56, 19) == 0) && (Crystallizer.grade(56, 20) == 1) && (Crystallizer.grade(56, 60) == 1) && (Crystallizer.grade(57, 40) == 2) && (Crystallizer.grade(57, 52) == 3) && (Crystallizer.grade(118, 60) == 4) && (Crystallizer.grade(118, 70) == 5) && (Crystallizer.grade(53, 70) == 0));
+		check("the crystal items by grade", (Crystallizer.Yield.crystalItem(1) == 1458) && (Crystallizer.Yield.crystalItem(5) == 1462) && (Crystallizer.Yield.crystalItem(0) == 0) && (Crystallizer.crystalGrade(1459) == 2) && (Crystallizer.crystalGrade(57) == 0));
+		final Crystallizer.Items items = new Crystallizer.Items()
+		{
+			@Override
+			public Crystallizer.Yield yield(int itemId)
+			{
+				return switch (itemId)
+				{
+					case 100 -> new Crystallizer.Yield(1, 100); // a D piece of 100 crystals
+					case 101 -> new Crystallizer.Yield(1, 100); // a protected D piece
+					case 102 -> new Crystallizer.Yield(2, 50); // a C piece
+					default -> null;
+				};
+			}
+
+			@Override
+			public boolean isProtected(int itemId)
+			{
+				return itemId == 101;
+			}
+		};
+		final Map<Integer, Long> held = Map.of(100, 3L, 101, 1L, 102, 1L, 57, 10L);
+		final Map<Integer, Long> chosen = Crystallizer.choose(held, Map.of(100, 1L), 2, items, id -> 30_000L, crystal -> 325L);
+		check("it breaks down what it does not keep, never a protected piece or junk", chosen.equals(Map.of(100, 2L)));
+		check("only above its grade it stops", Crystallizer.choose(held, Map.of(), 1, items, id -> 0L, crystal -> 325L).equals(Map.of(100, 3L)));
+		check("never when the piece is worth more as it is", Crystallizer.choose(held, Map.of(), 5, items, id -> 32_500L, crystal -> 325L).isEmpty() && !Crystallizer.worthIt(new Crystallizer.Yield(1, 100), 32_500L, 325L) && Crystallizer.worthIt(new Crystallizer.Yield(1, 100), 32_499L, 325L));
+		check("the crystals they make", Crystallizer.crystals(Map.of(100, 2L, 102, 1L), items).equals(Map.of(1458, 200L, 1459, 50L)));
+
+		// Shots from its own crystals: those crafts cost only the ore, and with the fallback off it makes no more than they cover.
+		final ShotCrafting.Recipe ssD = ShotCrafting.byShot(1463);
+		final ShotCrafting.Prices prices = ShotCrafting.Prices.standard();
+		final Map<Integer, Double> wanted = Map.of(1463, 1000.0);
+		final MerchantPlanner.Plan mixed = MerchantPlanner.decide(ShotCrafting.bit(ssD), 45, wanted, Map.of(), 2.0, 100L, 10_000_000L, prices, Map.of(1458, 5L), true);
+		check("its own crystals go in first and cost nothing", (mixed.crafts() == 13L) && (mixed.ownCrystals() == 5L) && (mixed.cost() == ((5L * 825L) + (8L * 1421L))) && (mixed.crystalItem() == 1458));
+		final MerchantPlanner.Plan own = MerchantPlanner.decide(ShotCrafting.bit(ssD), 45, wanted, Map.of(), 2.0, 100L, 10_000_000L, prices, Map.of(1458, 5L), false);
+		check("without the fallback it crafts only what its crystals cover", (own.crafts() == 5L) && (own.ownCrystals() == 5L) && (own.cost() == (5L * 825L)));
+		check("and nothing without crystals", MerchantPlanner.decide(ShotCrafting.bit(ssD), 45, wanted, Map.of(), 2.0, 100L, 10_000_000L, prices, Map.of(), false) == null);
+	}
+
+	private static void testWantedList()
+	{
+		final int varnish = 1865;
+		final int bone = 1872;
+		final long hour = 3_600_000L;
+		final WantedList list = new WantedList();
+		final WantedList.Entry big = list.want("Giran", varnish, 500, 900L, 600L, 0L);
+		list.want("Giran", bone, 500, 900L, 3L, 0L);
+		check("a crafter posts what it lacks", (big != null) && (list.entries().size() == 2) && (list.remaining(varnish) == 600L));
+		check("posting again does not stack it up", (list.want("Giran", varnish, 500, 900L, 600L, 0L) == big) && (list.remaining(varnish) == 600L));
+		// One hunter brings in 30 Varnish an hour: 600 in 4 hours takes 5 of them; 3 bones at 2 an hour take one.
+		final java.util.function.IntToDoubleFunction pace = item -> (item == varnish) ? 30.0 : (item == bone) ? 2.0 : 0.0;
+		final WantedList.Entry first = list.chase(1L, pace, 0L);
+		check("the first hunter takes the oldest want it can find", (first == big) && (big.needed() == 5) && big.chasers().equals(Set.of(1L)));
+		check("its time is about twice what the chasers should take", big.deadline() == (8L * hour));
+		for (long hunter = 2; hunter <= 5; hunter++)
+		{
+			list.chase(hunter, pace, 0L);
+		}
+		check("as many chase it as it takes, and no more", (big.chasers().size() == 5) && (list.chase(6L, pace, 0L).itemId() == bone));
+		check("the next goes to the small want, one is enough", (list.chase(7L, pace, 0L) == null) && (list.chasing(6L).needed() == 1));
+		check("a hunter keeps the want it has", list.chase(1L, pace, 0L) == big);
+		check("a hunter that cannot find it takes nothing", list.chase(8L, item -> 0.0, 0L) == null);
+		check("the crafter does not chase its own want", list.chase(900L, pace, 0L) == null);
+
+		list.fill(varnish, 550L);
+		check("what the traders buy fills it", (big.remaining() == 50L) && list.isWanted(varnish));
+		final List<WantedList.Entry> done = list.fill(varnish, 80L);
+		check("a filled want is dropped and its hunters are free", done.contains(big) && !list.isWanted(varnish) && (list.chasing(1L) == null));
+
+		final List<WantedList.Entry> gone = list.expire(25L * hour);
+		check("a want out of time is dropped", (gone.size() == 1) && list.entries().isEmpty() && (list.chasing(6L) == null));
+		check("and not posted again for a while", (list.want("Giran", bone, 500, 900L, 3L, 26L * hour) == null) && (list.want("Giran", bone, 500, 900L, 3L, 50L * hour) != null));
+		list.withdraw(500);
+		check("a want goes when the piece no longer lacks it", list.entries().isEmpty());
+		list.setParams(new WantedList.Params(false, 4.0, 5, 24.0));
+		check("switched off, nothing is posted", list.want("Giran", varnish, 500, 900L, 10L, 60L * hour) == null);
+
+		// What a crafter lacks: materials no stock or vendor has, and an unknown recipe nobody holds.
+		final GearCrafting.Recipe recipe = new GearCrafting.Recipe(2950, 500, 1, Map.of(varnish, 20, bone, 5, 1864, 10), 1, 1);
+		final GearCrafting.Market market = new GearCrafting.Market()
+		{
+			@Override
+			public long inStock(int itemId)
+			{
+				return (itemId == varnish) ? 5L : 0L;
+			}
+
+			@Override
+			public long referencePrice(int itemId)
+			{
+				return 100L;
+			}
+
+			@Override
+			public long vendorPrice(int itemId)
+			{
+				return (itemId == 1864) ? 50L : 0L;
+			}
+		};
+		final Map<Integer, Long> lacking = GearCrafting.missing(recipe, 30, Set.of(), market);
+		check("it lacks the materials short in stock and the recipe", (lacking != null) && lacking.equals(Map.of(2950, 1L, varnish, 15L, bone, 5L)));
+		check("below the piece's level or grade it posts nothing", GearCrafting.missing(recipe, 10, Set.of(), market) == null);
+	}
+
+	private static void testGoalRoute() throws Exception
+	{
+		final GoalRoute.Params params = GoalRoute.Params.defaults();
+		final GoalRoute.Option level = new GoalRoute.Option("Levels", 1000.0, 1000.0);
+		final GoalRoute.Option pays = new GoalRoute.Option("Pays", 200.0, 3000.0);
+		final GoalRoute.Route farm = GoalRoute.decide(5000L, List.of(level, pays), params);
+		check("a goal far off and a zone that pays three times more: it farms there", farm.farm() && "Pays".equals(farm.farmZone()) && "Levels".equals(farm.levelZone()) && (Math.abs(farm.hoursLeveling() - 5.0) < 1e-9));
+		check("a goal under an hour away while leveling: it keeps leveling", !GoalRoute.decide(500L, List.of(level, pays), params).farm());
+		check("nothing to save for: it levels", !GoalRoute.decide(0L, List.of(level, pays), params).farm());
+		check("never a zone where it loses experience", !GoalRoute.decide(5000L, List.of(level, new GoalRoute.Option("Deadly", -1.0, 9000.0)), params).farm());
+		check("a zone only a little better is not worth the move", !GoalRoute.decide(5000L, List.of(level, new GoalRoute.Option("Bit more", 900.0, 1400.0)), params).farm());
+		check("switched off, it always levels", !GoalRoute.decide(5000L, List.of(level, pays), new GoalRoute.Params(false, 1.5, 1.0)).farm());
+
+		// Mid-hunt: a zone that still fits but got crowded is left, and the planner says why.
+		final ZoneCatalog catalog = catalog();
+		final ZoneCatalog.Town alpha = catalog.town("Alpha");
+		final Map<String, Integer> busy = new HashMap<>();
+		busy.put("Far Hills", 10);
+		final ZoneChooser.Situation crowded = new ZoneChooser.Situation(21, "Elf", catalog.zone("Far Hills"), alpha, 100_000L, busy, 8);
+		final ZoneChooser.Choice away = ZoneChooser.choose(crowded, catalog, null);
+		check("a crowded zone that still fits is left mid-hunt", (away != null) && !"Far Hills".equals(away.zone().name()) && ZoneChooser.leaveReason(crowded, catalog).startsWith("it is crowded"));
+		check("a zone at its limit is kept, with no reason to leave", ZoneChooser.leaveReason(new ZoneChooser.Situation(21, "Elf", catalog.zone("Far Hills"), alpha, 100_000L, Map.of("Far Hills", 8), 8), catalog) == null);
+		final SupplyPlanner.Params supply = supply();
+		final GoalPlanner.Plan move = GoalPlanner.plan(new GoalPlanner.View(21, 1_000_000L, 1000L, 50_000L, 5L, 2, true, "Far Hills", 15, 25, "Beyond", null, null, null, null, null, null, null, 0, null, null, null, null, null, null, false, "it is crowded (10 bots for 8)"), prices(), supply);
+		check("the planner moves it on", (move.chosen().goal() == GoalPlanner.Goal.RELOCATE) && move.chosen().reason().equals("Leaves Far Hills for Beyond: it is crowded (10 bots for 8)"));
+		check("in a party the move waits for a break", GoalPlanner.inParty(move).chosen().goal() == GoalPlanner.Goal.HUNT);
+	}
+
+	/** A crafter on a town visit breaks down the gear worth more as crystals, keeps the protected piece, and sells the rest. */
+	private static void testCrystallizePass() throws Exception
+	{
+		final ColdLife.Context base = storageContext(20, null);
+		final ColdLife.Storage plain = base.storage();
+		final ColdLife.Storage storage = new ColdLife.Storage()
+		{
+			@Override
+			public BotItems.Catalog catalog()
+			{
+				return new BotItems.Catalog()
+				{
+					@Override
+					public long vendorPrice(int itemId)
+					{
+						return (itemId == 1458) ? 325L : plain.catalog().vendorPrice(itemId);
+					}
+
+					@Override
+					public boolean stackable(int itemId)
+					{
+						return plain.catalog().stackable(itemId);
+					}
+				};
+			}
+
+			@Override
+			public int carryLimit(ColdBot bot)
+			{
+				return plain.carryLimit(bot);
+			}
+
+			@Override
+			public int warehouseLimit(ColdBot bot)
+			{
+				return plain.warehouseLimit(bot);
+			}
+
+			@Override
+			public String name(int itemId)
+			{
+				return (itemId == 1458) ? "Crystal: D-Grade" : plain.name(itemId);
+			}
+
+			@Override
+			public int futureGearLevels()
+			{
+				return 0;
+			}
+
+			@Override
+			public Crystallizer.Items crystalItems()
+			{
+				return new Crystallizer.Items()
+				{
+					@Override
+					public Crystallizer.Yield yield(int itemId)
+					{
+						return ((itemId == 12) || (itemId == 50)) ? new Crystallizer.Yield(1, 10) : null;
+					}
+
+					@Override
+					public boolean isProtected(int itemId)
+					{
+						return itemId == 50;
+					}
+				};
+			}
+
+			@Override
+			public long crystalKeep()
+			{
+				return 4L;
+			}
+		};
+		final ColdLife.Context context = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), base.gear(), base.combat(), null, storage);
+		final ZoneCatalog.Town alpha = context.catalog().town("Alpha");
+
+		// The Bow sells for 2,000 but makes 10 crystals worth 3,250: broken down. The Helmet (50) is protected: sold as it is.
+		final ColdBot crafter = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
+		crafter.setClassId(56);
+		crafter.getItems().takeIn(12, 1L);
+		crafter.getItems().takeIn(50, 1L);
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		final long paid = ColdLife.sellItems(crafter, alpha, context, log);
+		check("a crafter crystallizes what is worth more as crystals", log.stream().anyMatch(e -> e.text().equals("Crystallized Bow into 10 Crystal: D-Grade: worth more as crystals than sold as they are")));
+		check("keeps the crystals it can use and sells the rest, the protected piece as it is", (crafter.getItems().held().getOrDefault(1458, 0L) == 4L) && !crafter.getItems().held().containsKey(12) && !crafter.getItems().held().containsKey(50) && (paid == ((6L * 325L) + 750L)));
+
+		// A hunter of another class never crystallizes.
+		final ColdBot hunter = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
+		hunter.setClassId(53);
+		hunter.getItems().takeIn(12, 1L);
+		final long sold = ColdLife.sellItems(hunter, alpha, context, new ArrayList<>());
+		check("other classes sell the piece as it is", (sold == 2000L) && hunter.getItems().held().isEmpty());
+	}
+
+	private static void testCrafters()
+	{
+		final Crafters.Weights even = Crafters.Weights.defaults();
+		check("only the Artisan line crafts", (Crafters.tradeOf(53, 1L, false, even) == null) && (Crafters.tradeOf(56, 1L, false, even) != null) && (Crafters.tradeOf(57, 1L, false, even) != null) && (Crafters.tradeOf(118, 1L, false, even) != null));
+		check("Sateya makes both", Crafters.tradeOf(57, 1L, true, Crafters.Weights.parse("shots:1,gear:0,both:0")) == Crafters.Trade.BOTH);
+		check("a crafter keeps its trade", Crafters.tradeOf(56, 4242L, false, even) == Crafters.tradeOf(57, 4242L, false, even));
+		final Map<Crafters.Trade, Integer> picks = new HashMap<>();
+		for (long id = 1; id <= 3000; id++)
+		{
+			picks.merge(Crafters.tradeOf(56, id, false, even), 1, Integer::sum);
+		}
+		check("even weights share the trades out", (picks.getOrDefault(Crafters.Trade.SHOTS, 0) > 850) && (picks.getOrDefault(Crafters.Trade.GEAR, 0) > 850) && (picks.getOrDefault(Crafters.Trade.BOTH, 0) > 850));
+		boolean onlyGear = true;
+		for (long id = 1; id <= 500; id++)
+		{
+			onlyGear &= Crafters.tradeOf(56, id, false, Crafters.Weights.parse("shots:0, gear:2, both:0")) == Crafters.Trade.GEAR;
+		}
+		check("a weight of 0 means nobody picks that trade", onlyGear);
+		check("an unreadable part keeps its default", Crafters.Weights.parse("shots:x,gear").equals(Crafters.Weights.defaults()));
+		check("what each trade makes", Crafters.Trade.SHOTS.shots() && !Crafters.Trade.SHOTS.gear() && Crafters.Trade.GEAR.gear() && !Crafters.Trade.GEAR.shots() && Crafters.Trade.BOTH.shots() && Crafters.Trade.BOTH.gear());
 	}
 
 	private static void testLivingChat()
@@ -3731,16 +4037,55 @@ public class LivingTravelTest
 		final GearOrders orders = new GearOrders();
 		orders.wish(5L, 40, 100, 1000L, 1L);
 		orders.wish(6L, 52, 101, 1000L, 1L);
-		orders.accept(6L, 900L, 300L, 60_000L, "Giran", 2L);
+		orders.accept(6L, 1L, 900L, 300L, 60_000L, "Giran", 2L);
 		check("every order is listed for a reset, a crafting one with its advance included", (orders.all().size() == 2) && orders.all().stream().anyMatch(o -> (o.botId() == 6L) && (o.state() == GearOrders.State.CRAFTING) && (o.advance() == 300L)));
 		orders.clear();
 		check("cleared gear orders are empty and marked to save", orders.wishes().isEmpty() && (orders.of(5L) == null) && orders.dirty());
+
+		final WantedList wanted = new WantedList();
+		wanted.want("Giran", 1864, 100, 1L, 10L, 1L);
+		wanted.clear();
+		check("a cleared wanted list holds nothing", wanted.entries().isEmpty() && (wanted.remaining(1864) == 0L));
 
 		final PlayerRequests requests = new PlayerRequests();
 		requests.open(9L, "Player", 52, 100, Map.of(1, 2L), 1L);
 		requests.owe(9L, 500L);
 		requests.cancelAll();
 		check("a reset cancels player requests and their cooldown but keeps what is owed", requests.all().isEmpty() && (requests.cooldownLeft(9L, 2L) == 0L) && (requests.owed().getOrDefault(9L, 0L) == 500L));
+	}
+
+	private static void testSaleReservationsAndAmmo()
+	{
+		final TownStock stock = new TownStock();
+		stock.add("Giran", TownStock.TRADER, 100, 7);
+		stock.clean();
+		stock.stageSale(1, "Giran", 100, 10);
+		stock.stageSale(2, "Giran", 100, 20);
+		check("pending sales reserve trader capacity", stock.reservedCount("Giran", 100) == 37);
+		check("pending sales are hidden from shops", stock.count("Giran", 100) == 7);
+		check("stock-only saves cannot publish pending sales", stock.changes().isEmpty());
+		check("pending sales cannot be purchased", stock.take("Giran", 100, 8) == null);
+		stock.commitSales(1);
+		check("one commit publishes only that seller", stock.count("Giran", 100) == 17);
+		check("second seller remains reserved", stock.reservedCount("Giran", 100) == 37);
+		stock.commitSales(1);
+		check("repeated commit cannot duplicate stock", stock.count("Giran", 100) == 17);
+		stock.commitSales(2);
+		check("both commits conserve deposits", stock.count("Giran", 100) == 37);
+		final ColdBot bot = new ColdBot();
+		bot.setArrows(17, 0);
+		check("empty archer earns no solo kills", ColdLife.arrowRate(bot, 17, 12, 60_000, 4) == 0);
+		bot.setArrows(17, 20);
+		check("wrong arrow grade earns no solo kills", ColdLife.arrowRate(bot, 1341, 12, 60_000, 4) == 0);
+		check("partial stock limits one minute of bow kills", ColdLife.arrowRate(bot, 17, 12, 60_000, 4) == 5);
+		check("partial stock limits longer spans", ColdLife.arrowRate(bot, 17, 12, 120_000, 4) == 2.5);
+		check("ammo does not speed up combat", ColdLife.arrowRate(bot, 17, 2, 60_000, 4) == 2);
+		check("non-bow combat needs no arrows", ColdLife.arrowRate(bot, 0, 12, 60_000, 4) == 12);
+		ColdLife.useArrows(bot, 5, 4);
+		check("limited kills consume exactly the available arrows", bot.getArrows() == 0);
+		check("unrated party member has its own sentinel", bot.getSoloKillRate() < 0);
+		bot.setSoloKillRate(0);
+		check("zero party contribution remains a measured rate", bot.getSoloKillRate() == 0);
 	}
 
 	private static void check(String label, boolean condition)

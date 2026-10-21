@@ -25,6 +25,39 @@ public final class PhantomFightRules
 	/** The share of its current HP a hunter will spend on one fight. */
 	public static final double HP_BUDGET = 0.8;
 
+	/** A living bot hunting live leaves monsters more than this many levels above it alone: too dangerous for what they pay. */
+	public static final int LIVING_LEVELS_ABOVE = 5;
+	/** ... and more than this many levels below it, which pay it next to nothing, while anything closer to its level is there. */
+	public static final int LIVING_LEVELS_BELOW = 8;
+	/** ... and monsters farther than this from the spot it hunts, so it stays in its zone instead of wandering off. */
+	public static final double LIVING_HUNT_RADIUS = 3000;
+
+	/** How a monster suits a living bot hunting live. */
+	public enum LivingFit
+	{
+		/** Near its level and in its zone: it takes it. */
+		FITS,
+		/** In its zone but far below its level: taken only when nothing fits. */
+		LOW,
+		/** Far above its level or out of its zone: never taken on its own. */
+		NEVER
+	}
+
+	/**
+	 * @param botLevel the bot's level
+	 * @param mobLevel the monster's level
+	 * @param fromHome how far the monster is from the spot the bot hunts around
+	 * @return how the monster suits it
+	 */
+	public static LivingFit livingFit(int botLevel, int mobLevel, double fromHome)
+	{
+		if ((fromHome > LIVING_HUNT_RADIUS) || (mobLevel > (botLevel + LIVING_LEVELS_ABOVE)))
+		{
+			return LivingFit.NEVER;
+		}
+		return (mobLevel < (botLevel - LIVING_LEVELS_BELOW)) ? LivingFit.LOW : LivingFit.FITS;
+	}
+
 	private PhantomFightRules()
 	{
 	}

@@ -104,7 +104,10 @@ public final class EconomyLedger
 		SOLD_TO_BOT(false, "Bought by bots"),
 		CLEARED(false, "Cleared from stock"),
 		SENT_TO_HUB(false, "Surplus sent to Giran"),
-		VENDORED(false, "Sold to NPC vendors");
+		VENDORED(false, "Sold to NPC vendors"),
+		CRYSTALLIZED(false, "Gear crystallized by crafters"),
+		CRYSTALS_MADE(true, "Crystals made by crafters"),
+		CRYSTALS_USED(false, "Crystals used in crafts");
 
 		private final boolean _in;
 		private final String _label;

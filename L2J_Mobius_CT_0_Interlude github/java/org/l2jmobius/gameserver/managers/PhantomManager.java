@@ -3263,8 +3263,8 @@ public class PhantomManager implements IXmlReader
 	 * Reads a hot Living Population bot's remaining consumables so the handoff can capture them back to the cold row.
 	 * @param phantom the hot character
 	 * @return [remaining soulshots/spiritshots, remaining healing potions of every kind summed, remaining Scrolls of
-	 *         Escape, then each healing potion in {@link #LIVING_POTION_IDS} order, then the arrow id it carries most of
-	 *         and how many (0 and 0 for none)]
+	 *         Escape, then each healing potion in {@link #LIVING_POTION_IDS} order, then the matching arrow id
+	 *         and how many (0 and 0 for none), then the equipped weapon's shot item id]
 	 */
 	public long[] captureLivingConsumables(Player phantom)
 	{
@@ -3287,19 +3287,20 @@ public class PhantomManager implements IXmlReader
 		long arrows = 0;
 		for (Item item : phantom.getInventory().getItems())
 		{
-			if ((item != null) && (item.getItemType() == EtcItemType.ARROW) && (item.getCount() > arrows))
+			if ((item != null) && (item.getItemType() == EtcItemType.ARROW) && isLivingSupply(phantom, item) && (item.getCount() > arrows))
 			{
 				arrowId = item.getId();
 				arrows = item.getCount();
 			}
 		}
-		final long[] result = new long[5 + kinds.length];
+		final long[] result = new long[6 + kinds.length];
 		result[0] = shots;
 		result[1] = potions;
 		result[2] = escapes;
 		System.arraycopy(kinds, 0, result, 3, kinds.length);
 		result[3 + kinds.length] = arrowId;
 		result[4 + kinds.length] = arrows;
+		result[5 + kinds.length] = (weapon == null) ? 0 : (weapon.isMagicWeapon() ? spiritshotIdFor(weapon.getCrystalType()) : soulshotIdFor(weapon.getCrystalType()));
 		return result;
 	}
 
@@ -3644,7 +3645,7 @@ public class PhantomManager implements IXmlReader
 			phantom.reduceAdena(ItemProcessType.REWARD, currentAdena - targetAdena, null, false);
 		}
 
-		// Shots follow the equipped weapon's grade; drop any other grade (left over from before an upgrade).
+		// Bag capture already saved unused grades; remove their live copies after town shopping.
 		final Weapon weapon = phantom.getActiveWeaponItem();
 		final int shotId = (weapon == null) ? 0 : (weapon.isMagicWeapon() ? spiritshotIdFor(weapon.getCrystalType()) : soulshotIdFor(weapon.getCrystalType()));
 		for (CrystalType grade : CrystalType.values())
@@ -3677,7 +3678,7 @@ public class PhantomManager implements IXmlReader
 			setLivingItemCount(phantom, LIVING_POTION_IDS[i], ((potions != null) && (i < potions.length)) ? potions[i] : 0L);
 		}
 		livingPickPotion(phantom);
-		// Arrows: the row's stack only; any other arrows (an old grade it sold) go.
+		// Bag capture already saved other grades, or the row sold its previous stack.
 		final List<Integer> otherArrows = new ArrayList<>();
 		for (Item item : phantom.getInventory().getItems())
 		{
@@ -3967,7 +3968,7 @@ public class PhantomManager implements IXmlReader
 		{
 			for (Item item : new ArrayList<>(phantom.getInventory().getItems()))
 			{
-				if (item.isEquipped() || (item.getId() == Inventory.ADENA_ID) || item.isQuestItem() || !item.getTemplate().isSellable() || (item.getTemplate().getReferencePrice() <= 0) || isLivingSupply(item))
+				if (item.isEquipped() || (item.getId() == Inventory.ADENA_ID) || item.isQuestItem() || !item.getTemplate().isSellable() || (item.getTemplate().getReferencePrice() <= 0) || isLivingSupply(phantom, item))
 				{
 					continue;
 				}
@@ -3985,7 +3986,7 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/** Whether an item is one of the supplies a living bot keeps: shots, potions, Scrolls of Escape, arrows. */
-	private static boolean isLivingSupply(Item item)
+	private static boolean isLivingSupply(Player phantom, Item item)
 	{
 		final int id = item.getId();
 		if (id == LIVING_ESCAPE_ID)
@@ -3999,14 +4000,14 @@ public class PhantomManager implements IXmlReader
 				return true;
 			}
 		}
-		for (CrystalType grade : CrystalType.values())
+		final Weapon weapon = phantom.getActiveWeaponItem();
+		if (weapon == null)
 		{
-			if ((id == soulshotIdFor(grade)) || (id == spiritshotIdFor(grade)))
-			{
-				return true;
-			}
+			return false;
 		}
-		return (item.getTemplate() instanceof EtcItem) && (((EtcItem) item.getTemplate()).getItemType() == EtcItemType.ARROW);
+		final int shotId = weapon.isMagicWeapon() ? spiritshotIdFor(weapon.getCrystalType()) : soulshotIdFor(weapon.getCrystalType());
+		final ItemTemplate arrow = (weapon.getItemType() == WeaponType.BOW) ? findArrow(weapon.getCrystalType()) : null;
+		return (id == shotId) || ((arrow != null) && (id == arrow.getId()));
 	}
 
 	/** The paperdoll slot of a gear slot, or -1 for the weapon (which simply replaces). */
@@ -4023,10 +4024,7 @@ public class PhantomManager implements IXmlReader
 		};
 	}
 
-	/**
-	 * After a weapon change: the shots it carries move to the new weapon's grade (same count), and so do its arrows for a
-	 * new bow (none are added: it buys more in town).
-	 */
+	/** Keeps supply item IDs after a weapon change; old grades are sold on the next town trip. */
 	private void livingWeaponChanged(Player phantom, Weapon before)
 	{
 		final Weapon weapon = phantom.getActiveWeaponItem();
@@ -4035,7 +4033,6 @@ public class PhantomManager implements IXmlReader
 			return;
 		}
 		final int shotId = weapon.isMagicWeapon() ? spiritshotIdFor(weapon.getCrystalType()) : soulshotIdFor(weapon.getCrystalType());
-		long shots = 0;
 		for (CrystalType grade : CrystalType.values())
 		{
 			for (int id : new int[]
@@ -4046,37 +4043,19 @@ public class PhantomManager implements IXmlReader
 			{
 				if ((id > 0) && (id != shotId))
 				{
-					shots += phantom.getInventory().getInventoryItemCount(id, -1);
 					phantom.removeAutoSoulShot(id);
-					setLivingItemCount(phantom, id, 0);
 				}
 			}
 		}
-		if ((shotId > 0) && (shots > 0))
+		if ((shotId > 0) && (phantom.getInventory().getInventoryItemCount(shotId, -1) > 0))
 		{
-			setLivingItemCount(phantom, shotId, phantom.getInventory().getInventoryItemCount(shotId, -1) + shots);
 			phantom.addAutoSoulShot(shotId);
 		}
-		final ItemTemplate arrow = (weapon.getItemType() == WeaponType.BOW) ? findArrow(weapon.getCrystalType()) : null;
-		if (arrow != null)
+		for (Item item : new ArrayList<>(phantom.getInventory().getItems()))
 		{
-			long arrows = 0;
-			final List<Integer> otherArrows = new ArrayList<>();
-			for (Item item : phantom.getInventory().getItems())
+			if (item.isEquipped() && (item.getItemType() == EtcItemType.ARROW) && !isLivingSupply(phantom, item))
 			{
-				if ((item != null) && (item.getId() != arrow.getId()) && (item.getItemType() == EtcItemType.ARROW))
-				{
-					otherArrows.add(item.getId());
-					arrows += item.getCount();
-				}
-			}
-			for (int id : otherArrows)
-			{
-				setLivingItemCount(phantom, id, 0);
-			}
-			if (arrows > 0)
-			{
-				setLivingItemCount(phantom, arrow.getId(), phantom.getInventory().getInventoryItemCount(arrow.getId(), -1) + arrows);
+				phantom.getInventory().unEquipItemInSlot(item.getLocationSlot());
 			}
 		}
 	}
@@ -5416,18 +5395,34 @@ public class PhantomManager implements IXmlReader
 		}
 	}
 
+	/** Whether this phantom can make use of Spoil at its level and in its current service. */
+	public static boolean canUseSpoil(Player phantom)
+	{
+		return PhantomSkillFallbackRules.spoilAllowed(phantom.getPlayerClass().getId(), phantom.getLevel(), PhantomPartyManager.getInstance().isRecruit(phantom), roleForClass(phantom.getPlayerClass()) == PartyRole.BOUNTY_HUNTER);
+	}
+
+	private static void pruneSpoilAutoUse(Player phantom)
+	{
+		if (phantom.getAutoUseSettings().getAutoSkills().contains(254) && !canUseSpoil(phantom))
+		{
+			phantom.getAutoUseSettings().getAutoSkills().remove(Integer.valueOf(254));
+			phantom.getAutoUseSettings().resetSkillOrder();
+		}
+	}
+
 	/**
 	 * Registers the phantom's own learned skills with the native auto-use system: self-buffs go to the
 	 * auto-buff list (recast when they drop), offensive actives go to the auto-skill list (cast on the
-	 * current target in combat). Classification is by skill metadata, so it is Interlude-data-driven and
-	 * needs no hard-coded skill ids.
+	 * current target in combat). Classification follows skill metadata, with Spoil eligibility checked
+	 * separately because crafters keep only its first level.
 	 */
 	private void registerAutoSkills(Player phantom)
 	{
+		pruneSpoilAutoUse(phantom);
 		final AutoUseSettingsHolder autoUse = phantom.getAutoUseSettings();
 		for (Skill skill : phantom.getAllSkills())
 		{
-			if (skill.isPassive() || skill.isToggle())
+			if (skill.isPassive() || skill.isToggle() || ((skill.getId() == 254) && !canUseSpoil(phantom)))
 			{
 				continue;
 			}
@@ -10131,6 +10126,10 @@ public class PhantomManager implements IXmlReader
 	 */
 	private Monster nearestFreeMonster(Player phantom, Map<Integer, Player> claimed)
 	{
+		// A living bot hunts near its level and stays in its zone; far-below monsters only when nothing else is there.
+		final PhantomData data = _phantoms.get(phantom.getObjectId());
+		final Location home = ((data != null) && (data.livingBotId > 0) && !data.recruited) ? data.home : null;
+		final List<Monster> low = new ArrayList<>();
 		final List<Monster> nearby = new ArrayList<>();
 		final List<Monster> candidates = new ArrayList<>();
 		for (Monster monster : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, AutoPlayConfig.AUTO_PLAY_LONG_RANGE))
@@ -10148,7 +10147,19 @@ public class PhantomManager implements IXmlReader
 			{
 				continue;
 			}
-			candidates.add(monster);
+			final PhantomFightRules.LivingFit fit = (home == null) ? PhantomFightRules.LivingFit.FITS : PhantomFightRules.livingFit(phantom.getLevel(), monster.getLevel(), monster.calculateDistance2D(home));
+			if (fit == PhantomFightRules.LivingFit.FITS)
+			{
+				candidates.add(monster);
+			}
+			else if (fit == PhantomFightRules.LivingFit.LOW)
+			{
+				low.add(monster);
+			}
+		}
+		if (candidates.isEmpty())
+		{
+			candidates.addAll(low);
 		}
 		candidates.sort(Comparator.comparingDouble(phantom::calculateDistance2D));
 		Monster best = null;
@@ -10509,6 +10520,8 @@ public class PhantomManager implements IXmlReader
 					_phantoms.remove(phantom.getObjectId());
 					continue;
 				}
+
+				pruneSpoilAutoUse(phantom);
 
 				// Olympiad roster nobles are driven by PhantomOlympiadManager's tick (serviceOlympian): no hunt, rest,
 				// roam, dormancy or respawn here.

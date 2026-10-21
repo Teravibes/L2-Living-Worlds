@@ -56,6 +56,13 @@ public final class PhantomSkillFallbackRules
 		return NEVER_CAST.clone();
 	}
 
+	/** Crafters retain only Spoil 1; recruited non-sweepers cannot finish its economic loop. */
+	public static boolean spoilAllowed(int classId, int level, boolean recruited, boolean sweeperRole)
+	{
+		final boolean crafter = (classId == 56) || (classId == 57) || (classId == 118);
+		return (!crafter || (level <= 25)) && (!recruited || sweeperRole);
+	}
+
 	/** A skill the server rejected is not tried again for this long (a bad weapon, a lost target, a failed condition). */
 	public static final long REJECT_BACKOFF_MS = 2000;
 

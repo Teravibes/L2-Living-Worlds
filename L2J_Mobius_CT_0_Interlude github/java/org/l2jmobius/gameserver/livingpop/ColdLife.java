@@ -309,6 +309,42 @@ public final class ColdLife
 		default void toTrader(ColdBot bot, String town, int itemId, long count)
 		{
 		}
+
+		/**
+		 * @param zone a zone
+		 * @param level the hunter's level
+		 * @param spoiler whether it spoils its kills
+		 * @return the adena a kill there brings in, its adena and its other drops (and spoils) at their sale value, or NaN when
+		 *         the zone has no drop data
+		 */
+		default double incomePerKill(String zone, int level, boolean spoiler)
+		{
+			return Double.NaN;
+		}
+
+		/** @return how many of an item a kill in a zone brings in (drops and, for a spoiler, spoils), or NaN without drop data */
+		default double itemsPerKill(String zone, int level, boolean spoiler, int itemId)
+		{
+			return Double.NaN;
+		}
+
+		/** @return the item it hunts for a crafter's wanted list, or 0 when it chases nothing */
+		default int chasing(ColdBot bot)
+		{
+			return 0;
+		}
+
+		/** @return what a crafter knows about breaking gear down (yields, the protected list), or null when nobody crystallizes */
+		default Crystallizer.Items crystalItems()
+		{
+			return null;
+		}
+
+		/** @return how many crystals of each grade it can use a crafter keeps for its own crafts (the rest sells) */
+		default long crystalKeep()
+		{
+			return 0L;
+		}
 	}
 
 	/**
@@ -319,6 +355,15 @@ public final class ColdLife
 	{
 		/** @return what the materials cost */
 		ShotCrafting.Prices prices();
+
+		/**
+		 * @return whether a crafter buys the crystals it does not hold at the fixed production price (CrystalFallback); when
+		 *         off, crafts use only crystals made by crystallizing gear
+		 */
+		default boolean crystalFallback()
+		{
+			return true;
+		}
 
 		/** @return shot item id to the shots hunters want an hour, in every town together */
 		Map<Integer, Double> wanted();
@@ -436,17 +481,39 @@ public final class ColdLife
 			return List.of();
 		}
 
-		/** @return the order she is crafting now, or null (she crafts one at a time) */
-		default GearOrders.Order gearCrafting()
+		/** @return the order a crafter is crafting now, or null (each crafts one at a time) */
+		default GearOrders.Order gearCrafting(long crafter)
 		{
 			return null;
 		}
 
 		/**
-		 * She takes a wish: the materials and the recipe leave the towns' stock and the vendors (the owners are paid), and the hunter pays its advance.
-		 * @return the towns the buying took her to (the last is where she crafts), or null when the stock moved and nothing was bought
+		 * @return what this bot chooses to craft, or null when it does not craft. Every Artisan line bot crafts; the default
+		 *         reads the trade from its id with even weights (the manager reads the weights from the settings)
 		 */
-		default List<String> gearAccept(GearOrders.Order wish, GearCrafting.Quote quote, long advance, long craftMs, long now)
+		default Crafters.Trade trade(ColdBot bot)
+		{
+			return Crafters.tradeOf(bot.getClassId(), bot.getId(), ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()), Crafters.Weights.defaults());
+		}
+
+		/** @return the shots of this kind other crafters are making or carrying to sell now (not yet on sale), so two crafters do not fill the same demand */
+		default long inFlight(int shotItemId, long exceptBot)
+		{
+			return 0L;
+		}
+
+		/** @return the name of the crafter with this id, for the decision log */
+		default String crafterName(long crafterId)
+		{
+			return ShotCrafting.MERCHANT;
+		}
+
+		/**
+		 * A crafter takes a wish: the crystals it made itself go in first, the rest of the materials and the recipe leave the
+		 * towns' stock and the vendors (the owners are paid), and the hunter pays its advance.
+		 * @return the towns the buying took her to and what its own crystals saved, or null when the stock moved and nothing was bought
+		 */
+		default GearAccepted gearAccept(ColdBot crafter, GearOrders.Order wish, GearCrafting.Quote quote, long advance, long craftMs, long now)
 		{
 			return null;
 		}
@@ -803,13 +870,31 @@ public final class ColdLife
 		refreshWish(bot, town, now, context);
 		progressClassQuest(bot, now, context, events);
 		String betterZone = null;
+		String moveReason = null;
 		if (town != null)
 		{
 			final long budget = SupplyPlanner.spendable(purse(bot), context.supply().reserveFloor());
-			final ZoneChooser.Choice choice = ZoneChooser.choose(situation(bot, zone, town, budget, now, context), catalog, null);
+			final String farmedBefore = bot.getFarming();
+			final ZoneChooser.Situation here = situation(bot, zone, town, budget, now, context);
+			final ZoneChooser.Choice choice = ZoneChooser.choose(here, catalog, null);
 			if ((choice != null) && ((zone == null) || !choice.zone().name().equals(zone.name())))
 			{
 				betterZone = choice.zone().name();
+				moveReason = ZoneChooser.leaveReason(here, catalog);
+				final int wanted = (context.storage() == null) ? 0 : context.storage().chasing(bot);
+				if ((moveReason != null) && (wanted > 0) && (bot.getFarming() == null))
+				{
+					final String name = context.storage().name(wanted);
+					moveReason = "it hunts " + ((name == null) ? ("item " + wanted) : name) + " there for a crafter's wanted list";
+				}
+				else if ((moveReason != null) && (bot.getFarming() != null))
+				{
+					moveReason = "it farms adena there for " + bot.getSaving() + " (" + DecisionLog.num(bot.getSavingGap()) + " adena short), faster than leveling would earn it";
+				}
+				else if ((moveReason != null) && (farmedBefore != null) && (zone != null) && farmedBefore.equals(zone.name()))
+				{
+					moveReason = "it is done farming adena for its goal and goes back to leveling";
+				}
 			}
 			else if ((choice == null) && (zone != null) && (bot.getLevel() > zone.lastLevel()))
 			{
@@ -831,7 +916,7 @@ public final class ColdLife
 		final String[] craftErrand = needs.craftErrand();
 		final String[] bagErrand = bagErrand(bot, context);
 		final String[] arrowErrand = arrowErrand(bot, context);
-		final GoalPlanner.View view = new GoalPlanner.View(bot.getLevel(), purse(bot), bot.getPotions(), bot.getSoulshots(), bot.getEscapes(), bot.getGearTier(), bot.isRewardClaimed(), (zone == null) ? null : zone.name(), (zone == null) ? 0 : zone.minLevel(), (zone == null) ? 0 : zone.maxLevel(), betterZone, classErrand[0], classErrand[1], skillErrand[0], skillErrand[1], gearErrand[0], gearErrand[1], gearErrand[2], (zone == null) ? 0 : zone.lastLevel(), craftErrand[0], craftErrand[1], bagErrand[0], bagErrand[1], arrowErrand[0], arrowErrand[1], (arrowErrand[0] != null) && ((bot.getArrows() == 0L) || (bot.getArrowItem() != arrowFor(bot, context))));
+		final GoalPlanner.View view = new GoalPlanner.View(bot.getLevel(), purse(bot), bot.getPotions(), bot.getSoulshots(), bot.getEscapes(), bot.getGearTier(), bot.isRewardClaimed(), (zone == null) ? null : zone.name(), (zone == null) ? 0 : zone.minLevel(), (zone == null) ? 0 : zone.maxLevel(), betterZone, classErrand[0], classErrand[1], skillErrand[0], skillErrand[1], gearErrand[0], gearErrand[1], gearErrand[2], (zone == null) ? 0 : zone.lastLevel(), craftErrand[0], craftErrand[1], bagErrand[0], bagErrand[1], arrowErrand[0], arrowErrand[1], (arrowErrand[0] != null) && ((bot.getArrows() == 0L) || (bot.getArrowItem() != arrowFor(bot, context))), moveReason);
 		final GoalPlanner.Plan alone = GoalPlanner.plan(view, prices, supplyFor(bot, context), LivingSupplies.isMystic(bot.getClassId()));
 		final GoalPlanner.Plan plan = (bot.getParty() != 0L) ? GoalPlanner.inParty(alone) : alone; // routine errands wait while it hunts with a party
 		bot.setGoal(goalLabel(plan.chosen().goal()));
@@ -1376,14 +1461,32 @@ public final class ColdLife
 	 */
 	static int arrowFor(ColdBot bot, Context context)
 	{
-		final GearShop shop = context.gear();
+		return arrowFor(bot, context.gear(), context.supply().gearTierLevelStep());
+	}
+
+	/** Limits bow hunting to matching arrows actually carried over this span. */
+	public static double arrowRate(ColdBot bot, int requiredArrow, double rate, long huntedMs, double attacksPerKill)
+	{
+		if (requiredArrow == 0)
+		{
+			return rate;
+		}
+		if ((bot.getArrowItem() != requiredArrow) || (bot.getArrows() <= 0))
+		{
+			return 0.0;
+		}
+		return (huntedMs <= 0) ? rate : Math.min(rate, bot.getArrows() / Math.max(1.0, attacksPerKill) / (huntedMs / 60_000.0));
+	}
+
+	static int arrowFor(ColdBot bot, GearShop shop, int tierStep)
+	{
 		if ((shop != null) && (bot.getGear() != null))
 		{
 			final Integer weapon = gearOf(bot).get(LivingGear.Slot.WEAPON);
 			final LivingGear.Piece piece = (weapon == null) ? null : shop.items().piece(weapon);
 			return ((piece != null) && "BOW".equals(piece.type())) ? LivingSupplies.arrowIdForGrade(piece.grade()) : 0;
 		}
-		return (ZoneCombat.roleOf(bot.getClassId()) == ZoneCombat.Role.BOW) ? LivingSupplies.arrowIdForGrade(gradesOf(bot, null, context.supply().gearTierLevelStep())[0]) : 0;
+		return (ZoneCombat.roleOf(bot.getClassId()) == ZoneCombat.Role.BOW) ? LivingSupplies.arrowIdForGrade(gradesOf(bot, null, tierStep)[0]) : 0;
 	}
 
 	/**
@@ -1573,8 +1676,8 @@ public final class ColdLife
 	}
 
 	/**
-	 * The Merchant does her town business and crafting trips cold, so a player walking up to her cannot break a trip in the
-	 * middle. She is only a live character while she hunts or walks to her hunting zone.
+	 * A crafter does its town business and crafting trips cold, so a player walking up to it cannot break a trip in the
+	 * middle. It is only a live character while it hunts or walks to its hunting zone.
 	 * @param bot a bot
 	 * @param context the life context
 	 * @return whether the bot has to be cold now
@@ -1585,7 +1688,7 @@ public final class ColdLife
 		{
 			return true; // a raid party is cold from gathering to the last drop
 		}
-		if ((context == null) || (context.workshop() == null) || !isCrafter(bot.getClassId()) || !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()))
+		if (tradeOf(bot, context) == null)
 		{
 			return false;
 		}
@@ -1604,30 +1707,27 @@ public final class ColdLife
 	{
 		final String[] errand = new String[2];
 		final Workshop shop = context.workshop();
-		if ((shop == null) || (town == null) || !isMerchant(bot))
+		final Crafters.Trade trade = tradeOf(bot, context);
+		if ((shop == null) || (town == null) || (trade == null))
 		{
 			return errand;
 		}
 		final long reserve = context.supply().reserveFloor();
-		final Map<Integer, Double> wanted = shop.wanted();
+		final Map<Integer, Double> wanted = trade.shots() ? shop.wanted() : Map.of();
 		final ShotCrafting.Recipe learn = MerchantPlanner.recipeToLearn(bot.getRecipes(), bot.getLevel(), wanted);
 		final boolean learnable = (learn != null) && (bot.getAdena() >= (shop.recipePrice(learn.recipeItemId()) + reserve)) && (shop.recipeTown(learn.recipeItemId(), town.name()) != null);
 		final Zone isle = context.catalog().zone(CRAFT_ZONE);
 		final ZoneCatalog.Teleport way = (isle == null) ? null : isle.teleportFrom(MATERIALS_TOWN);
 		final boolean canIsle = (way != null) && (bot.getEscapes() >= SupplyPlanner.MIN_ESCAPES);
 		final long fee = (!canIsle || freeTeleport(bot, context)) ? 0L : way.fee();
-		final Map<Integer, Long> held = new HashMap<>();
-		for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)
-		{
-			held.put(recipe.shotItemId(), shop.onSale(recipe.saleTown(), recipe.shotItemId()));
-		}
-		final MerchantPlanner.Plan plan = MerchantPlanner.decide(bot.getRecipes(), bot.getLevel(), wanted, held, shop.hoursOfStock(), shop.maxCrafts(), bot.getAdena() - reserve - fee, shop.prices());
-		final boolean gearWork = !learnable && (plan == null) && gearWorkPending(bot, shop, now, reserve, context);
+		final Map<Integer, Long> held = heldShots(bot, shop);
+		final MerchantPlanner.Plan plan = MerchantPlanner.decide(bot.getRecipes(), bot.getLevel(), wanted, held, shop.hoursOfStock(), shop.maxCrafts(), bot.getAdena() - reserve - fee, shop.prices(), ownCrystals(bot, context), shop.crystalFallback());
+		final boolean gearWork = !learnable && (plan == null) && trade.gear() && gearWorkPending(bot, shop, now, reserve, context);
 		if (!learnable && (plan == null) && !gearWork)
 		{
-			return errand; // nothing worth crafting: no errand, she keeps hunting
+			return errand; // nothing worth crafting: no errand, it keeps hunting
 		}
-		errand[0] = gearWork ? "A hunter's order for a piece of gear is waiting for her" : (plan != null) ? ("Hunters want shot " + plan.recipe().shotItemId() + " and she can make " + DecisionLog.num(plan.shots()) + " of it") : ("The recipe for shot " + learn.shotItemId() + " is in stock");
+		errand[0] = gearWork ? "A hunter's order for a piece of gear is waiting" : (plan != null) ? ("Hunters want shot " + plan.recipe().shotItemId() + " and she can make " + DecisionLog.num(plan.shots()) + " of it") : ("The recipe for shot " + learn.shotItemId() + " is in stock");
 		if (bot.getCarryCount() > 0L)
 		{
 			errand[1] = "she is still carrying goods to sell";
@@ -1639,10 +1739,68 @@ public final class ColdLife
 		return errand;
 	}
 
-	/** @return whether this class can craft the dwarven shot recipes (Artisan, Warsmith and Maestro: the Merchant's whole class path); only the Merchant, Sateya, does */
+	/** @return whether this class can craft (Artisan, Warsmith and Maestro: the Merchant's whole class path) */
 	public static boolean isCrafter(int classId)
 	{
-		return (classId == 56) || (classId == 57) || (classId == 118);
+		return Crafters.isCrafter(classId);
+	}
+
+	/** @return the D and C crystals in its bag it may put into shots (it made them by crystallizing gear) */
+	private static Map<Integer, Long> ownCrystals(ColdBot bot, Context context)
+	{
+		if ((context.storage() == null) || bot.getItems().isEmpty())
+		{
+			return Map.of();
+		}
+		final Map<Integer, Long> held = bot.getItems().held();
+		final Map<Integer, Long> own = new HashMap<>();
+		for (int grade = 1; grade <= 2; grade++)
+		{
+			final int crystal = Crystallizer.Yield.crystalItem(grade);
+			final long count = held.getOrDefault(crystal, 0L);
+			if (count > 0L)
+			{
+				own.put(crystal, count);
+			}
+		}
+		return own;
+	}
+
+	/** @return whether it took the plan's own crystals out of its bag (always true when the plan uses none) */
+	private static boolean useOwnCrystals(ColdBot bot, MerchantPlanner.Plan plan, String town, List<DecisionLog.Event> events)
+	{
+		if (plan.ownCrystals() <= 0L)
+		{
+			return true;
+		}
+		if (!bot.getItems().remove(plan.crystalItem(), plan.ownCrystals()))
+		{
+			return false; // not held after all: craft nothing rather than make crystals out of thin air
+		}
+		EconomyLedger.get().move(EconomyLedger.Move.CRYSTALS_USED, town, plan.crystalItem(), plan.ownCrystals(), 0L);
+		events.add(new DecisionLog.Event(null, "Used " + DecisionLog.num(plan.ownCrystals()) + " of its own crystals (item " + plan.crystalItem() + ") for the shots"));
+		return true;
+	}
+
+	/** @return what this bot crafts, or null when it does not (not of the Artisan line, or no workshop) */
+	private static Crafters.Trade tradeOf(ColdBot bot, Context context)
+	{
+		final Workshop shop = (context == null) ? null : context.workshop();
+		return (shop == null) ? null : shop.trade(bot);
+	}
+
+	/**
+	 * @return the shots of each kind already on their way to the shops: on sale in their sale town, plus what other crafters
+	 *         are making or carrying, so crafters share out the hunters' demand instead of all making the same shots
+	 */
+	private static Map<Integer, Long> heldShots(ColdBot bot, Workshop shop)
+	{
+		final Map<Integer, Long> held = new HashMap<>();
+		for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)
+		{
+			held.put(recipe.shotItemId(), shop.onSale(recipe.saleTown(), recipe.shotItemId()) + Math.max(0L, shop.inFlight(recipe.shotItemId(), bot.getId())));
+		}
+		return held;
 	}
 
 	/**
@@ -1653,12 +1811,13 @@ public final class ColdLife
 	private static boolean craftTrip(ColdBot bot, Town town, long now, Context context, List<DecisionLog.Event> events)
 	{
 		final Workshop shop = context.workshop();
-		if ((shop == null) || !isCrafter(bot.getClassId()) || !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) || (bot.getCarryCount() > 0L))
+		final Crafters.Trade trade = tradeOf(bot, context);
+		if ((shop == null) || (trade == null) || (bot.getCarryCount() > 0L))
 		{
 			return false;
 		}
 		final long reserve = context.supply().reserveFloor();
-		final Map<Integer, Double> wanted = shop.wanted();
+		final Map<Integer, Double> wanted = trade.shots() ? shop.wanted() : Map.of();
 		final ShotCrafting.Recipe learn = MerchantPlanner.recipeToLearn(bot.getRecipes(), bot.getLevel(), wanted);
 		if (learn != null)
 		{
@@ -1685,18 +1844,18 @@ public final class ColdLife
 		// Without a way to the isle or a scroll to leave it, only a small batch (crafted on the spot) is possible.
 		final boolean canIsle = (way != null) && (bot.getEscapes() >= SupplyPlanner.MIN_ESCAPES);
 		final long fee = (!canIsle || freeTeleport(bot, context)) ? 0L : way.fee();
-		final Map<Integer, Long> held = new HashMap<>();
-		for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)
-		{
-			held.put(recipe.shotItemId(), shop.onSale(recipe.saleTown(), recipe.shotItemId()));
-		}
-		final MerchantPlanner.Plan plan = MerchantPlanner.decide(bot.getRecipes(), bot.getLevel(), wanted, held, shop.hoursOfStock(), shop.maxCrafts(), bot.getAdena() - reserve - fee, shop.prices());
+		final Map<Integer, Long> held = heldShots(bot, shop);
+		final MerchantPlanner.Plan plan = MerchantPlanner.decide(bot.getRecipes(), bot.getLevel(), wanted, held, shop.hoursOfStock(), shop.maxCrafts(), bot.getAdena() - reserve - fee, shop.prices(), ownCrystals(bot, context), shop.crystalFallback());
 		if (plan == null)
 		{
-			return gearTrip(bot, town, now, context, events, reserve);
+			return trade.gear() && gearTrip(bot, town, now, context, events, reserve);
 		}
 		if (plan.crafts() < shop.isleMinCrafts())
 		{
+			if (!useOwnCrystals(bot, plan, town.name(), events))
+			{
+				return false;
+			}
 			bot.setAdena(bot.getAdena() - plan.cost());
 			EconomyLedger.get().money(EconomyLedger.Flow.CRAFT_MATERIALS, bot, town.name(), plan.cost());
 			return craftInTown(bot, town, now, context, events, plan.recipe().shotItemId(), plan.shots(), plan.recipe().saleTown(), "shots", plan.cost());
@@ -1709,6 +1868,10 @@ public final class ColdLife
 		{
 			return hop(bot, town, MATERIALS_TOWN, "the materials for " + DecisionLog.num(plan.shots()) + " shots", now, context, events);
 		}
+		if (!useOwnCrystals(bot, plan, town.name(), events))
+		{
+			return false;
+		}
 		bot.setAdena(bot.getAdena() - plan.cost() - fee);
 		EconomyLedger.get().money(EconomyLedger.Flow.CRAFT_MATERIALS, bot, town.name(), plan.cost());
 		EconomyLedger.get().money(EconomyLedger.Flow.TELEPORTS, bot, town.name(), fee);
@@ -1719,6 +1882,24 @@ public final class ColdLife
 		bot.setLeg(TravelLeg.stay(way.arrival(), now, shop.craftMs()));
 		events.add(new DecisionLog.Event(null, "Bought the materials for " + DecisionLog.num(plan.shots()) + " shots (shot " + plan.recipe().shotItemId() + ") in " + town.name() + " for " + DecisionLog.num(plan.cost()) + " adena. Off to " + CRAFT_ZONE + " to craft them"));
 		return true;
+	}
+
+	/**
+	 * @return whether this crafter may take this wish: never its own, and a real player's request only goes to the Merchant,
+	 *         who is the one players whisper
+	 */
+	private static boolean mayTake(ColdBot bot, GearOrders.Order wish, Workshop shop)
+	{
+		return (wish.botId() != bot.getId()) && (isMerchant(bot) || (shop.gearBot(wish.botId()) != null));
+	}
+
+	/**
+	 * What taking a wish came to.
+	 * @param towns the towns the buying took the crafter to (the last is where it crafts)
+	 * @param saved the adena its own crystals saved on the materials (they cost it nothing)
+	 */
+	public record GearAccepted(List<String> towns, long saved)
+	{
 	}
 
 	/** A gear wish she can quote now: the recipe, the quote and the advance the hunter has to put up. */
@@ -1783,7 +1964,7 @@ public final class ColdLife
 		{
 			return false;
 		}
-		if (shop.gearCrafting() != null)
+		if (shop.gearCrafting(bot.getId()) != null)
 		{
 			return true;
 		}
@@ -1794,7 +1975,7 @@ public final class ColdLife
 		final double surchargeShare = (GearCrafting.SURCHARGE_MIN + GearCrafting.SURCHARGE_MAX) / 2.0;
 		for (GearOrders.Order wish : shop.gearWishes())
 		{
-			if (resting && (shop.gearBot(wish.botId()) != null))
+			if ((resting && (shop.gearBot(wish.botId()) != null)) || !mayTake(bot, wish, shop))
 			{
 				continue;
 			}
@@ -1822,7 +2003,7 @@ public final class ColdLife
 		{
 			return false;
 		}
-		final GearOrders.Order active = shop.gearCrafting();
+		final GearOrders.Order active = shop.gearCrafting(bot.getId());
 		if (active != null)
 		{
 			// An order of hers is in the book as crafting but she is idle (a restart or a lost trip): the materials are bought, so she takes the craft up where it stood.
@@ -1840,7 +2021,7 @@ public final class ColdLife
 		final long levelFund = (lesson == null) ? 0L : Math.max(0L, lesson.adena());
 		for (GearOrders.Order wish : shop.gearWishes())
 		{
-			if (resting && (shop.gearBot(wish.botId()) != null))
+			if ((resting && (shop.gearBot(wish.botId()) != null)) || !mayTake(bot, wish, shop))
 			{
 				continue;
 			}
@@ -1855,13 +2036,19 @@ public final class ColdLife
 			final GearCrafting.Quote quote = offer.quote();
 			final long advance = offer.advance();
 			final long craftMs = Math.round(GearCrafting.craftMinutes(params.craftBaseMinutes(), recipe.craftLevel(), GearCrafting.craftLevelFor(bot.getLevel())) * 60_000.0);
-			final List<String> towns = shop.gearAccept(wish, quote, advance, craftMs, now);
-			if (towns == null)
+			final GearAccepted accepted = shop.gearAccept(bot, wish, quote, advance, craftMs, now);
+			if ((accepted == null) || accepted.towns().isEmpty())
 			{
 				continue; // the stock moved or the hunter could no longer pay: next order
 			}
-			bot.setAdena(Math.max(0L, bot.getAdena() - quote.outlay() + advance));
-			EconomyLedger.get().money(EconomyLedger.Flow.CRAFT_MATERIALS, bot, town.name(), quote.outlay());
+			final List<String> towns = accepted.towns();
+			final long spent = Math.max(0L, quote.outlay() - accepted.saved());
+			bot.setAdena(Math.max(0L, bot.getAdena() - spent + advance));
+			EconomyLedger.get().money(EconomyLedger.Flow.CRAFT_MATERIALS, bot, town.name(), spent);
+			if (accepted.saved() > 0L)
+			{
+				events.add(new DecisionLog.Event(null, "Put its own crystals into the piece, saving " + DecisionLog.num(accepted.saved()) + " adena on materials"));
+			}
 			EconomyLedger.get().money(EconomyLedger.Flow.BOT_TRADE_IN, bot, town.name(), advance);
 			if (quote.recipeCost() > 0L)
 			{
@@ -1894,7 +2081,7 @@ public final class ColdLife
 	private static void beginGearCraft(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{
 		final Workshop shop = context.workshop();
-		final GearOrders.Order order = (shop == null) ? null : shop.gearCrafting();
+		final GearOrders.Order order = (shop == null) ? null : shop.gearCrafting(bot.getId());
 		if (order == null)
 		{
 			leaveTown(bot, now, context, events); // the order is gone (cancelled or lost): back to hunting
@@ -1915,7 +2102,7 @@ public final class ColdLife
 	private static void finishGearCraft(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{
 		final Workshop shop = context.workshop();
-		final GearOrders.Order order = (shop == null) ? null : shop.gearCrafting();
+		final GearOrders.Order order = (shop == null) ? null : shop.gearCrafting(bot.getId());
 		if (order == null)
 		{
 			leaveTown(bot, now, context, events);
@@ -2534,7 +2721,7 @@ public final class ColdLife
 			final LivingGear.Piece piece = shop.items().piece(order.productId());
 			return new String[]
 			{
-				"Its " + ((piece == null) ? ("item " + order.productId()) : piece.name()) + " is ready: meets " + ShotCrafting.MERCHANT + " in " + order.town() + " for " + DecisionLog.num(order.due()) + " adena",
+				"Its " + ((piece == null) ? ("item " + order.productId()) : piece.name()) + " is ready: meets " + made.crafterName(order.crafter()) + " in " + order.town() + " for " + DecisionLog.num(order.due()) + " adena",
 				null,
 				"gear-" + order.productId()
 			};
@@ -2547,7 +2734,11 @@ public final class ColdLife
 		final long escapesLeft = usesEscape(bot, town, context) ? (bot.getEscapes() - 1) : bot.getEscapes();
 		final SupplyPlanner.Purchase supplies = SupplyPlanner.shop(bot.getLevel(), purse(bot), Math.max(0L, escapesLeft), bot.getPotions(), bot.getSoulshots(), bot.getGearTier(), bot.isRewardClaimed(), prices, supply);
 		final long adena = Math.max(0L, purse(bot) - supplies.cost());
-		final long budget = upgradeBudget(bot, adena, context);
+		final long full = upgradeBudget(bot, adena, context);
+		// A few levels before its next grade it holds back the price of that grade's piece: no gear bought now eats it.
+		final LivingGear.Change ahead = nextGradeWish(bot, shop, offers);
+		bot.setGradeReserve((ahead == null) ? 0L : ahead.price());
+		final long budget = Math.max(0L, full - bot.getGradeReserve());
 		final GearPlanner.Valuation value = gearValue(bot, context);
 		final List<LivingGear.Change> affordable = shopPieces(bot, context, gearOf(bot), fit, budget, offers, shop.items(), Set.of());
 		// Filling an empty slot is always an upgrade, so on its own it is only worth the trip for a piece that costs more
@@ -2557,6 +2748,7 @@ public final class ColdLife
 		{
 			if (!change.removed().isEmpty() || (change.price() >= tripCost))
 			{
+				bot.setSaving(null, 0L);
 				return new String[]
 				{
 					"Can afford a better " + change.slot().label() + ": " + change.piece().name() + " for " + DecisionLog.num(change.price()) + " adena",
@@ -2567,19 +2759,48 @@ public final class ColdLife
 		}
 		if (!affordable.isEmpty())
 		{
+			saveForGrade(bot, ahead, full);
 			return new String[3]; // only small pieces it can afford: it buys them on its next visit, no trip of their own
 		}
 		final LivingGear.Change wish = wishOf(gearOf(bot), fit, bot.getLevel(), offers, shop.items(), value, (value == null) ? 0.0 : gearHorizon(bot, context));
 		if (wish == null)
 		{
+			saveForGrade(bot, ahead, full);
 			return new String[3];
 		}
+		bot.setSaving(wish.piece().name(), wish.price() - budget);
 		return new String[]
 		{
 			"Wants a better " + wish.slot().label() + ": " + wish.piece().name(),
 			"it costs " + DecisionLog.num(wish.price()) + " and it can spend " + DecisionLog.num(budget),
 			"gear-" + wish.piece().itemId()
 		};
+	}
+
+	/**
+	 * @return the piece it will want first at its next grade, when that grade is at most {@link #_gradeSaveLevels} levels
+	 *         away and the piece is of that grade, or null
+	 */
+	private static LivingGear.Change nextGradeWish(ColdBot bot, GearShop shop, List<LivingGear.Offer> offers)
+	{
+		final int next = LivingGear.nextGradeLevel(bot.getLevel());
+		if ((_gradeSaveLevels <= 0) || (next <= 0) || (bot.getLevel() < (next - _gradeSaveLevels)))
+		{
+			return null;
+		}
+		final LivingGear.Change wish = LivingGear.wish(gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), next), next, offers, shop.items());
+		return ((wish == null) || (wish.piece().grade() < LivingGear.allowedGrade(next))) ? null : wish;
+	}
+
+	/** It saves up for its next grade's piece, or for nothing when that is not near. */
+	private static void saveForGrade(ColdBot bot, LivingGear.Change ahead, long budget)
+	{
+		if (ahead == null)
+		{
+			bot.setSaving(null, 0L);
+			return;
+		}
+		bot.setSaving(ahead.piece().name() + " at level " + LivingGear.nextGradeLevel(bot.getLevel()), ahead.price() - budget);
 	}
 
 	/** @return the town's offers with the piece the Merchant has made for this hunter, when it is parked here (at what it still owes) */
@@ -2730,7 +2951,7 @@ public final class ColdLife
 		bot.setTown(dest.name());
 		bot.setActivity(TO_TOWN);
 		bot.setLeg(TravelLeg.stay(dest.arrival(), now, context.travel().escapeCastMs()));
-		events.add(new DecisionLog.Event(null, "Goes to " + dest.name() + " to meet " + ShotCrafting.MERCHANT + " for its item " + order.productId() + " (gatekeeper " + DecisionLog.num(fee) + " adena)"));
+		events.add(new DecisionLog.Event(null, "Goes to " + dest.name() + " to meet " + workshop.crafterName(order.crafter()) + " for its item " + order.productId() + " (gatekeeper " + DecisionLog.num(fee) + " adena)"));
 		return true;
 	}
 
@@ -2758,6 +2979,7 @@ public final class ColdLife
 		long adena = bot.getAdena();
 		final Workshop workshop = context.workshop();
 		final List<String> old = new ArrayList<>();
+		final List<String> broke = new ArrayList<>();
 		// A slot filled on this visit is not shopped again, so it never buys a piece and sells it a round later.
 		final Set<LivingGear.Slot> locked = EnumSet.noneOf(LivingGear.Slot.class);
 		long sold = 0;
@@ -2769,8 +2991,11 @@ public final class ColdLife
 			// In the town where its piece waits, its own money for the piece is free to spend; anywhere else it stays spoken for.
 			final GearOrders.Order mine = (workshop == null) ? null : workshop.gearOrder(bot.getId());
 			final boolean paying = (mine != null) && (mine.state() == GearOrders.State.READY) && town.name().equals(mine.town());
-			final long budget = paying ? rawUpgradeBudget(bot, cash, context) : upgradeBudget(bot, cash, context);
 			final List<LivingGear.Offer> offers = withCrafted(offersIn(shop, town), bot, workshop, town, shop);
+			// Worked out again here, at the level it has now: on reaching the grade the reserve is free to spend on it.
+			final LivingGear.Change ahead = nextGradeWish(bot, shop, offers);
+			bot.setGradeReserve((ahead == null) ? 0L : ahead.price());
+			final long budget = Math.max(0L, (paying ? rawUpgradeBudget(bot, cash, context) : upgradeBudget(bot, cash, context)) - bot.getGradeReserve());
 			final List<LivingGear.Change> bought = shopPieces(bot, context, gear, fit, budget, offers, shop.items(), locked);
 			if (bought.isEmpty())
 			{
@@ -2788,7 +3013,11 @@ public final class ColdLife
 				for (int itemId : change.removed())
 				{
 					final LivingGear.Piece piece = shop.items().piece(itemId);
-					if (piece != null)
+					if ((piece != null) && crystallizeOld(bot, itemId, piece.sellPrice(), town, context))
+					{
+						broke.add(piece.name()); // a crafter breaks its outgrown piece down when the crystals are worth more
+					}
+					else if (piece != null)
 					{
 						old.add(piece.name());
 						sold += piece.sellPrice();
@@ -2798,6 +3027,10 @@ public final class ColdLife
 			}
 		}
 		wishFor(bot, town, context, gear, fit, now);
+		if (!broke.isEmpty())
+		{
+			events.add(new DecisionLog.Event(null, "Crystallized its old " + String.join(", ", broke) + ": worth more as crystals than sold to the vendor"));
+		}
 		if (old.isEmpty() && (adena == bot.getAdena()))
 		{
 			return;
@@ -2969,6 +3202,19 @@ public final class ColdLife
 				}
 			}
 		}
+		// A crafter keeps the crystals it can use in its own crafts, up to its reserve: only the spare ones sell.
+		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());
+		if ((grade > 0) && (storage.crystalKeep() > 0L))
+		{
+			for (Map.Entry<Integer, Long> entry : held.entrySet())
+			{
+				final int crystal = Crystallizer.crystalGrade(entry.getKey());
+				if ((crystal > 0) && (crystal <= grade))
+				{
+					keep.merge(entry.getKey(), Math.min(entry.getValue(), storage.crystalKeep()), Long::sum);
+				}
+			}
+		}
 		return keep;
 	}
 
@@ -3112,6 +3358,7 @@ public final class ColdLife
 			return paid;
 		}
 		wearSaved(bot, context, events);
+		crystallize(bot, town, context, events);
 		final BotItems.Catalog catalog = storage.catalog();
 		final BotItems.Visit visit = bot.getItems().visit(keep(bot, context), storage.warehouseLimit(bot), catalog, storage.market(bot, town.name()));
 		long traded = 0;
@@ -3170,6 +3417,77 @@ public final class ColdLife
 		}
 		refreshWorth(bot, context); // what it kept for the trader still counts
 		return paid;
+	}
+
+	/**
+	 * A crafter breaks down, on its town visit, the gear in its bag and warehouse that is worth more as crystals: drops it
+	 * will not wear, and pieces the trader takes no more of (then the piece is only worth the NPC vendor's price). Gear it
+	 * keeps for itself, an order's materials and the sets on the protected list are never crystallized.
+	 */
+	private static void crystallize(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final Storage storage = context.storage();
+		final Crystallizer.Items items = (storage == null) ? null : storage.crystalItems();
+		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());
+		if ((items == null) || (grade < 1) || bot.getItems().isEmpty())
+		{
+			return;
+		}
+		final BotItems.Catalog catalog = storage.catalog();
+		final BotItems.Market market = storage.market(bot, town.name());
+		final IntToLongFunction value = itemId -> ((market != null) && !market.vendorOnly(itemId) && (market.room(itemId) > 0L)) ? storage.traderPrice(itemId) : catalog.vendorPrice(itemId);
+		final Map<Integer, Long> chosen = Crystallizer.choose(bot.getItems().held(), keep(bot, context), grade, items, value, value);
+		if (chosen.isEmpty())
+		{
+			return;
+		}
+		final Map<Integer, Long> broken = new TreeMap<>();
+		for (Map.Entry<Integer, Long> entry : chosen.entrySet())
+		{
+			if (bot.getItems().remove(entry.getKey(), entry.getValue()))
+			{
+				broken.put(entry.getKey(), entry.getValue());
+				EconomyLedger.get().move(EconomyLedger.Move.CRYSTALLIZED, town.name(), entry.getKey(), entry.getValue(), 0L);
+			}
+		}
+		final Map<Integer, Long> crystals = Crystallizer.crystals(broken, items);
+		crystals.forEach((crystal, count) ->
+		{
+			bot.getItems().takeIn(crystal, count);
+			EconomyLedger.get().move(EconomyLedger.Move.CRYSTALS_MADE, town.name(), crystal, count, 0L);
+		});
+		if (!crystals.isEmpty())
+		{
+			events.add(new DecisionLog.Event(null, "Crystallized " + describe(broken, storage) + " into " + describe(crystals, storage) + ": worth more as crystals than sold as they are"));
+		}
+	}
+
+	/**
+	 * A crafter's outgrown piece, taken off for a better one: broken down into crystals (which go into its bag) when that is
+	 * worth more than the vendor pays for it. It bought the piece to wear, not to break down, so only its sale value counts.
+	 * @return whether it was crystallized
+	 */
+	private static boolean crystallizeOld(ColdBot bot, int itemId, long sellPrice, Town town, Context context)
+	{
+		final Storage storage = context.storage();
+		final Crystallizer.Items items = (storage == null) ? null : storage.crystalItems();
+		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());
+		final Crystallizer.Yield yield = (items == null) ? null : items.yield(itemId);
+		if ((yield == null) || (grade < yield.grade()) || items.isProtected(itemId))
+		{
+			return false;
+		}
+		final BotItems.Market market = storage.market(bot, town.name());
+		final int crystal = yield.crystalItem();
+		final long value = ((market != null) && (market.room(crystal) > 0L)) ? storage.traderPrice(crystal) : storage.catalog().vendorPrice(crystal);
+		if (!Crystallizer.worthIt(yield, sellPrice, value))
+		{
+			return false;
+		}
+		bot.getItems().takeIn(crystal, yield.crystals());
+		EconomyLedger.get().move(EconomyLedger.Move.CRYSTALLIZED, town.name(), itemId, 1L, 0L);
+		EconomyLedger.get().move(EconomyLedger.Move.CRYSTALS_MADE, town.name(), crystal, yield.crystals(), 0L);
+		return true;
 	}
 
 	/** Puts on the saved pieces it can wear now and that beat what it wears; what it takes off goes into its bag. */
@@ -3617,6 +3935,19 @@ public final class ColdLife
 	 *         without a zone model
 	 */
 	private static volatile int _expGap;
+	private static volatile GoalRoute.Params _goalRoute = GoalRoute.Params.defaults();
+	private static volatile int _gradeSaveLevels = 3;
+
+	/**
+	 * @param route when a hunter farms adena for what it saves up for instead of leveling (FarmForGoals and its tuning)
+	 * @param gradeSaveLevels how many levels before its next grade a hunter holds back the price of that grade's piece from
+	 *            other gear (GradeSaveLevels, 0 = never)
+	 */
+	public static void setGoals(GoalRoute.Params route, int gradeSaveLevels)
+	{
+		_goalRoute = (route == null) ? GoalRoute.Params.defaults() : route;
+		_gradeSaveLevels = Math.max(0, gradeSaveLevels);
+	}
 
 	/** The server's limit on the level gap between a bot and its monsters, past which a kill pays no experience (0 = none). */
 	public static void setExpGap(int levels)
@@ -3635,19 +3966,83 @@ public final class ColdLife
 		final ZoneCombat.Stats stats = statsOf(bot, context.gear(), combat);
 		final double habit = potionCeiling(bot, context.travel().potionsPerHour() * LivingSupplies.potionUseFactor(bot.getClassId()));
 		final double lossPerDeath = (ColdRisk.expLossPercent(level) / 100.0) * context.expToNext().applyAsLong(level);
-		return zone ->
+		final java.util.function.ToDoubleFunction<Zone> kills = zone ->
+		{
+			final double cap = combat.respawnCap(zone.name(), (occupancy == null ? 0 : occupancy.getOrDefault(zone.name(), 0)) + 1, ZONE_SHARE);
+			final double perHour = (bot.getPotions() > 0) ? weighedPotions(combat, bot, zone.name(), level, stats, 1.0, false, habit, cap) : 0.0;
+			return Math.max(0.3, Math.min(combat.killsPerMinute(zone.name(), bot.getClassId(), level, stats, 1.0, 1.0, false, perHour), cap));
+		};
+		final java.util.function.ToDoubleFunction<Zone> exp = zone ->
 		{
 			if (!combat.knows(zone.name()) || (combat.expPerKill(zone.name()) <= 0.0) || ZoneCombat.outleveled(level, combat.mobLevel(zone.name()), _expGap))
 			{
 				return Double.NaN;
 			}
-			final double cap = combat.respawnCap(zone.name(), (occupancy == null ? 0 : occupancy.getOrDefault(zone.name(), 0)) + 1, ZONE_SHARE);
-			final double perHour = (bot.getPotions() > 0) ? weighedPotions(combat, bot, zone.name(), level, stats, 1.0, false, habit, cap) : 0.0;
-			final double kills = Math.max(0.3, Math.min(combat.killsPerMinute(zone.name(), bot.getClassId(), level, stats, 1.0, 1.0, false, perHour), cap));
 			final double rate = combat.deathsPerHour(zone.name(), bot.getClassId(), level, stats);
 			final double deaths = (rate >= 0.0) ? ColdRisk.fromRate(rate, bot.getPotions()).deathsPerHour() : 0.0;
-			return (kills * 60.0 * combat.expPerKill(zone.name())) - (deaths * lossPerDeath);
+			return (kills.applyAsDouble(zone) * 60.0 * combat.expPerKill(zone.name())) - (deaths * lossPerDeath);
 		};
+		// Saving up for something it cannot afford: when a zone that pays more adena gets it there clearly sooner, it farms there.
+		final GoalRoute.Route route = goalRoute(bot, context, exp, kills);
+		bot.setFarming(route.farm() ? route.farmZone() : null);
+		final Storage storage = context.storage();
+		final boolean spoiler = LivingSupplies.isSpoiler(bot.getClassId());
+		final int wanted = (route.farm() || (storage == null)) ? 0 : storage.chasing(bot);
+		if (wanted > 0)
+		{
+			// It hunts an item a crafter wanted-listed: the zone that drops the most of it an hour, never one it loses experience in.
+			return zone ->
+			{
+				final double gain = exp.applyAsDouble(zone);
+				if (Double.isNaN(gain) || (gain < 0.0))
+				{
+					return gain;
+				}
+				final double found = storage.itemsPerKill(zone.name(), level, spoiler, wanted);
+				return Double.isNaN(found) ? Double.NaN : (kills.applyAsDouble(zone) * 60.0 * found);
+			};
+		}
+		if (!route.farm())
+		{
+			return exp;
+		}
+		return zone ->
+		{
+			final double gain = exp.applyAsDouble(zone);
+			if (Double.isNaN(gain) || (gain < 0.0))
+			{
+				return gain; // a zone it cannot judge, or one where it loses experience, is never farmed
+			}
+			final double income = storage.incomePerKill(zone.name(), level, spoiler);
+			return Double.isNaN(income) ? Double.NaN : (kills.applyAsDouble(zone) * 60.0 * income);
+		};
+	}
+
+	/** @return how it gets to what it saves up for: leveling, or farming the zone that pays the most adena an hour */
+	private static GoalRoute.Route goalRoute(ColdBot bot, Context context, java.util.function.ToDoubleFunction<Zone> exp, java.util.function.ToDoubleFunction<Zone> kills)
+	{
+		final GoalRoute.Params params = _goalRoute;
+		final Storage storage = context.storage();
+		if (!params.enabled() || (storage == null) || (bot.getSavingGap() <= 0L) || isMerchant(bot))
+		{
+			return GoalRoute.Route.LEVEL;
+		}
+		final boolean spoiler = LivingSupplies.isSpoiler(bot.getClassId());
+		final List<GoalRoute.Option> options = new ArrayList<>();
+		for (Zone zone : context.catalog().zones())
+		{
+			if (zone.isStarter() || !zone.suits(bot.getLevel()))
+			{
+				continue;
+			}
+			final double gain = exp.applyAsDouble(zone);
+			final double income = storage.incomePerKill(zone.name(), bot.getLevel(), spoiler);
+			if (!Double.isNaN(gain) && !Double.isNaN(income))
+			{
+				options.add(new GoalRoute.Option(zone.name(), gain, kills.applyAsDouble(zone) * 60.0 * income));
+			}
+		}
+		return GoalRoute.decide(bot.getSavingGap(), options, params);
 	}
 
 	private static String planKey(GoalPlanner.Plan plan)

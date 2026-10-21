@@ -2574,6 +2574,10 @@ const state = {
 "ColdPotionsPerHour":"4",
 "ColdResolveBatch":"64",
 "ColdResolveIntervalSeconds":"30",
+"CrafterCrystalKeep":"500",
+"CrafterTrades":"shots:1,gear:1,both:1",
+"CrystalFallback":"True",
+"CrystallizeProtectedSets":"352,395,437,356,401,442,439,398,358,2391,2398,2381,2392,2399,2383,2395,2409,374,2394,2408,6373,6379,6383",
 "DeathRecoverSeconds":"90",
 "DirectorBandRadius":"2",
 "DirectorCatchUpSlope":"0.06",
@@ -2588,11 +2592,15 @@ const state = {
 "EscapeCastSeconds":"20",
 "EscapeStock":"2",
 "ExpLevelGap":"True",
+"FarmFasterBy":"1.5",
+"FarmForGoals":"True",
+"FarmMinHours":"1.0",
 "FreeTeleportLevel":"-1",
 "GearSlots":"True",
 "GearTierLevelStep":"10",
 "GearTrade":"True",
 "GearUpgradeCost":"50000",
+"GradeSaveLevels":"3",
 "HandoffActivationRadius":"3000",
 "HandoffAllHot":"False",
 "HandoffCheckSeconds":"5",
@@ -2709,6 +2717,10 @@ const state = {
 "TraderStackCap":"250",
 "TravelEnabled":"True",
 "WalkToTownWithin":"2500",
+"WantedList":"True",
+"WantedMaxChasers":"5",
+"WantedMaxHours":"24.0",
+"WantedTargetHours":"4.0",
 "WorkOrders":"True",
 "ZoneCapacity":"16",
 "ZoneCombat":"True",
@@ -3759,7 +3771,7 @@ function lpDetailHtml(b){
       ["Doing", lpActivity(b)], ["Goal", b.goal], ["Hunting ground", b.zone], ["Town", b.town], ["Class change", quest]
     ]) + '</div>' +
     '<div class="lp-section"><h4>Supplies</h4>' + kv([
-      ["Soulshots", lpNum(b.soulshots)], ["Potions", lpNum(b.potions) + lpPotionKinds(b.potionKinds)], ["Arrows", Number(b.arrows) > 0 ? lpNum(b.arrows) : null], ["Party", Number(b.party) > 0 ? ("with other bots (#" + b.party + ")") : null], ["Scrolls of Escape", lpNum(b.escapes)], ["Loot to sell", Number(b.loot) > 0 ? lpNum(b.loot) : null]
+      ["Soulshots", lpNum(b.soulshots)], ["Potions", lpNum(b.potions) + lpPotionKinds(b.potionKinds)], ["Arrows", Number(b.arrows) > 0 ? lpNum(b.arrows) : null], ["Party", Number(b.party) > 0 ? ("with other bots (#" + b.party + ")") : null], ["Crafts", b.craftTrade ? ({ shots: "shots", gear: "gear", both: "shots and gear" }[b.craftTrade] || b.craftTrade) : null], ["Scrolls of Escape", lpNum(b.escapes)], ["Loot to sell", Number(b.loot) > 0 ? lpNum(b.loot) : null]
     ]) + '</div>' +
     (Array.isArray(b.carried) ? '<div class="lp-section"><h4>Bag</h4>' + lpItemsHtml(b.carried, "Nothing in its bag.") +
       (Number(b.itemsWorth) > 0 ? '<p class="lp-muted">What it does not keep sells for about ' + lpNum(b.itemsWorth) + ' adena in town.</p>' : '') + '</div>' : '') +

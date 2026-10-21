@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../dist/launcher-app/Core/ServerCenter.cs" Link="ServerCenter.cs"/>
+    <Compile Include="../../dist/launcher-app/Core/LauncherPaths.cs" Link="LauncherPaths.cs"/>
+    <Compile Include="../../dist/launcher-app/ServerCenterWindow.xaml.cs" Link="ServerCenterWindow.xaml.cs"/>
+    <Page Include="../../dist/launcher-app/ServerCenterWindow.xaml" Link="ServerCenterWindow.xaml"/>
+  </ItemGroup>
+</Project>

@@ -6,7 +6,7 @@
 # can unzip it over their install to update without touching their database.
 #
 # Rules:
-#   - libs\GameServer.jar is ALWAYS included automatically - do NOT list it.
+#   - libs\GameServer.jar and libs\LoginServer.jar are ALWAYS included automatically - do NOT list them.
 #   - Blank lines and lines starting with # are ignored.
 #   - Forward or back slashes are both fine.
 #   - Do NOT list files a tester may have customized (e.g. game\config\*.ini,

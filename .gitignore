@@ -3,6 +3,12 @@ __pycache__/
 /L2J_Mobius_CT_0_Interlude github/.env
 /L2J_Mobius_CT_0_Interlude github/.venv
 /build/
+
+# Generated .NET launcher and test build output
+/L2J_Mobius_CT_0_Interlude github/dist/launcher-app/bin/
+/L2J_Mobius_CT_0_Interlude github/dist/launcher-app/obj/
+/L2J_Mobius_CT_0_Interlude github/tests/**/bin/
+/L2J_Mobius_CT_0_Interlude github/tests/**/obj/
 /L2J_Mobius_CT_0_Interlude github/memory/fpc_memory.json
 
 # wrangler files
@@ -16,3 +22,5 @@ __pycache__/
 .idea
 /out
 /L2J_Mobius_CT_0_Interlude github/dist/game/presence.json*
+/L2J_Mobius_CT_0_Interlude github/dist/game/log/server-center*
+/L2J_Mobius_CT_0_Interlude github/dist/login/log/server-center*

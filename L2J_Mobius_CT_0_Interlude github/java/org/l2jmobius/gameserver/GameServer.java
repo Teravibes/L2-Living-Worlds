@@ -182,6 +182,7 @@ public class GameServer
 	
 	public GameServer() throws Exception
 	{
+		org.l2jmobius.commons.ui.ServerCenterBridge.prepare();
 		System.out.println("=== Living Worlds Server ===");
 
 		GameServerLaunchArgs gameServerLaunchArgs = GameServerLaunchArgumentsParser.parse();
@@ -203,6 +204,8 @@ public class GameServer
 		{
 			LogManager.getLogManager().readConfiguration(is);
 		}
+
+		org.l2jmobius.commons.ui.ServerCenterBridge.start();
 
 		// Initialize config
 		ConfigLoader.init(gameServerLaunchArgs.baseConfigPath());
@@ -476,6 +479,7 @@ public class GameServer
 		
 		LoginServerThread.getInstance().start();
 		
+		org.l2jmobius.gameserver.ui.ServerCenterMetrics.ready();
 		Toolkit.getDefaultToolkit().beep();
 	}
 	

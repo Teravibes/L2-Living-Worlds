@@ -93,14 +93,17 @@ public class LoginServer
 	 */
 	private LoginServer()
 	{
+		org.l2jmobius.commons.ui.ServerCenterBridge.prepare();
 		_loginServerLaunchArgs = LoginServerLaunchArgumentsParser.parse();
 		
 		initializeInterfaceLayer();
 		initializeLoggingLayer();
+		org.l2jmobius.commons.ui.ServerCenterBridge.start();
 		initializeCoreServices();
 		initializeSecurityAndBans();
 		configureScheduledRestart();
 		initializeNetworkListeners();
+		org.l2jmobius.commons.ui.ServerCenterBridge.ready(null);
 	}
 	
 	/**

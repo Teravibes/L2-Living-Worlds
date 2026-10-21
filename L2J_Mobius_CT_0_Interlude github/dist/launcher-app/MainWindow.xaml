@@ -251,7 +251,10 @@
                   <RowDefinition Height="Auto"/>
                   <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                <TextBlock Grid.Row="0" Text="LOG" Foreground="{StaticResource GoldDim}" FontSize="12" FontWeight="Bold" Margin="0,0,0,6"/>
+                <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                  <Button x:Name="ServerCenterButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="Server center" Padding="8,3" HorizontalAlignment="Right"/>
+                  <TextBlock Text="LOG" Foreground="{StaticResource GoldDim}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center"/>
+                </DockPanel>
                 <TextBox x:Name="LogBox" Grid.Row="1" Background="Transparent" Foreground="#B7C7A6"
                          BorderThickness="0" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
                          VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>

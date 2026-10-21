@@ -1450,7 +1450,7 @@ public class Formulas
 			return false;
 		}
 		
-		// Backport of upstream L2J Mobius CT_0 (commit 5ddd6ff, 2026-10-14): Interlude cubic sub-skills keep their land chance in activateRate
+		// Backport of upstream L2J Mobius CT_0 (calcCubicSkillSuccess as upstream has it in October 2026): Interlude cubic sub-skills keep their land chance in activateRate
 		// (no skill-level power), so the old power-only base rate made Viper, Poltergeist, Binding, Aqua, Spark and Attractive cubics never land.
 		final int activateRate = skill.getActivateRate();
 		if ((activateRate == -1) || (activateRate > 99) || (skill.getBasicProperty() == BaseStat.NONE))

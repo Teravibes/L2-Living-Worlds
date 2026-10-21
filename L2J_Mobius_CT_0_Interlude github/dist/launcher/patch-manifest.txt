@@ -25,6 +25,66 @@
 # ---- current release -------------------------------------------------------
 # This release also changes game/modules/living-population/data/zones.xml (islands, so living bots
 # never walk across the water). It is already listed in the Living Population block below.
+# Upstream L2J Mobius backports (spawns, item, skill and NPC stats, boss and quest scripts, raid boss html).
+# Existing databases get the raid boss spawn fix from the server itself at the next start (RaidBossSpawnFixes).
+game/data/html/admin/teleports/raid/raid_30.htm
+game/data/html/admin/teleports/raid/raid_40.htm
+game/data/scripts/ai/areas/HotSprings/HotSprings.java
+game/data/scripts/ai/bosses/Orfen/Orfen.java
+game/data/scripts/ai/bosses/QueenAnt/QueenAnt.java
+game/data/scripts/custom/RaidbossInfo/level50.htm
+game/data/scripts/handlers/items/ItemSkillsTemplate.java
+game/data/scripts/handlers/skill/effects/PhysicalMute.java
+game/data/scripts/handlers/skill/effects/Stun.java
+game/data/scripts/quests/Q00103_SpiritOfCraftsman/Q00103_SpiritOfCraftsman.java
+game/data/scripts/quests/Q00216_TrialOfTheGuildsman/Q00216_TrialOfTheGuildsman.java
+game/data/scripts/quests/Q00220_TestimonyOfGlory/Q00220_TestimonyOfGlory.java
+game/data/scripts/quests/Q00227_TestOfTheReformer/Q00227_TestOfTheReformer.java
+game/data/scripts/quests/Q00334_TheWishingPotion/Q00334_TheWishingPotion.java
+game/data/scripts/quests/Q00340_SubjugationOfLizardmen/Q00340_SubjugationOfLizardmen.java
+game/data/scripts/quests/Q00370_AnElderSowsSeeds/Q00370_AnElderSowsSeeds.java
+game/data/scripts/quests/Q00379_FantasyWine/Q00379_FantasyWine.java
+game/data/spawns/Gludio/Wasteland.xml
+game/data/spawns/Goddard/ImperialTomb.xml
+game/data/spawns/Goddard/WallOfArgos.xml
+game/data/spawns/Innadril/FieldOfWhispers.xml
+game/data/spawns/Innadril/GardenOfEva.xml
+game/data/spawns/Others/21_25.xml
+game/data/spawns/Others/TreasureBoxes.xml
+game/data/spawns/Rune/PrimevalIsle.xml
+game/data/spawns/TalkingIsland/TalkingIslandMonsters.xml
+game/data/stats/items/01000-01099.xml
+game/data/stats/items/01100-01199.xml
+game/data/stats/items/01200-01299.xml
+game/data/stats/items/01300-01399.xml
+game/data/stats/items/01400-01499.xml
+game/data/stats/items/01500-01599.xml
+game/data/stats/items/01600-01699.xml
+game/data/stats/items/01800-01899.xml
+game/data/stats/items/03000-03099.xml
+game/data/stats/items/03100-03199.xml
+game/data/stats/items/03400-03499.xml
+game/data/stats/items/03900-03999.xml
+game/data/stats/items/04200-04299.xml
+game/data/stats/items/04900-04999.xml
+game/data/stats/items/05000-05099.xml
+game/data/stats/items/05800-05899.xml
+game/data/stats/items/06300-06399.xml
+game/data/stats/items/06500-06599.xml
+game/data/stats/items/06600-06699.xml
+game/data/stats/items/07600-07699.xml
+game/data/stats/items/07800-07899.xml
+game/data/stats/items/08300-08399.xml
+game/data/stats/items/08400-08499.xml
+game/data/stats/items/08600-08699.xml
+game/data/stats/items/08800-08899.xml
+game/data/stats/items/08900-08999.xml
+game/data/stats/npcs/20000-20099.xml
+game/data/stats/npcs/20200-20299.xml
+game/data/stats/npcs/29000-29099.xml
+game/data/stats/skills/01200-01299.xml
+game/data/stats/skills/01400-01499.xml
+game/data/zones/custom_boss.xml
 game/data/scripts/quests/Q00223_TestOfTheChampion/Q00223_TestOfTheChampion.java
 game/data/html/admin/rates.htm
 game/data/scripts/handlers/chat/commands/admin/AdminRates.java

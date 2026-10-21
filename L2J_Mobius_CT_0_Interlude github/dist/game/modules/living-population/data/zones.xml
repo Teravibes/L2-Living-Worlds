@@ -276,7 +276,7 @@
 		<monster npcId="20121" count="17" />
 		<monster npcId="20130" count="16" />
 		<monster npcId="20131" count="13" />
-		<monster npcId="20132" count="4" />
+		<monster npcId="20132" count="2" />
 		<monster npcId="20326" count="11" />
 		<monster npcId="20432" count="8" />
 		<monster npcId="20442" count="18" />
@@ -363,7 +363,7 @@
 		<monster npcId="20533" count="6" />
 		<monster npcId="20539" count="7" />
 	</zone>
-	<zone name="Obelisk of Victory" minLevel="6" maxLevel="12" mobLevel="8.1">
+	<zone name="Obelisk of Victory" minLevel="6" maxLevel="12" mobLevel="7.9">
 		<teleport town="Talking Island Village" x="-99586" y="237637" z="-3568" fee="470" />
 		<spot x="-99679" y="235855" z="-3384" />
 		<spot x="-96861" y="242819" z="-3455" />
@@ -377,7 +377,7 @@
 		<monster npcId="20120" count="4" />
 		<monster npcId="20130" count="7" />
 		<monster npcId="20131" count="10" />
-		<monster npcId="20132" count="22" />
+		<monster npcId="20132" count="11" />
 		<monster npcId="20326" count="5" />
 		<monster npcId="20342" count="5" />
 		<monster npcId="20343" count="9" />
@@ -532,16 +532,17 @@
 		<monster npcId="20335" count="1" />
 		<monster npcId="20358" count="4" />
 	</zone>
-	<zone name="Elven Ruins" minLevel="15" maxLevel="20" mobLevel="18.4">
+	<zone name="Elven Ruins" minLevel="15" maxLevel="20" mobLevel="18.2">
 		<teleport town="Talking Island Village" x="48586" y="248459" z="-6160" fee="830" />
 		<spot x="47033" y="247461" z="-6658" />
 		<spot x="46801" y="242775" z="-6604" />
-		<spot x="42698" y="247710" z="-6456" />
-		<spot x="44126" y="245069" z="-6513" />
-		<spot x="46724" y="245079" z="-6656" />
-		<spot x="45619" y="246693" z="-6612" />
-		<spot x="47930" y="246086" z="-6658" />
-		<spot x="45588" y="244352" z="-6509" />
+		<spot x="42971" y="247243" z="-6513" />
+		<spot x="45046" y="245580" z="-6663" />
+		<spot x="47814" y="245554" z="-6658" />
+		<spot x="45952" y="244326" z="-6509" />
+		<spot x="44164" y="246571" z="-6458" />
+		<spot x="46685" y="246253" z="-6662" />
+		<monster npcId="20022" count="2" />
 		<monster npcId="20056" count="3" />
 		<monster npcId="20100" count="1" />
 		<monster npcId="20102" count="2" />
@@ -550,7 +551,7 @@
 		<monster npcId="20112" count="3" />
 		<monster npcId="20114" count="5" />
 		<monster npcId="20115" count="5" />
-		<monster npcId="20117" count="11" />
+		<monster npcId="20117" count="10" />
 		<monster npcId="20118" count="2" />
 		<monster npcId="20378" count="1" />
 		<monster npcId="20404" count="3" />
@@ -824,7 +825,7 @@
 		<monster npcId="22010" count="7" />
 		<monster npcId="22011" count="1" />
 	</zone>
-	<zone name="The Ant Nest" minLevel="28" maxLevel="35" mobLevel="31.7">
+	<zone name="The Ant Nest" minLevel="28" maxLevel="35" mobLevel="29.9">
 		<teleport town="Gludio" x="-9959" y="176184" z="-4160" fee="2100" />
 		<spot x="-11102" y="178199" z="-4035" />
 		<spot x="-15169" y="178488" z="-5268" />
@@ -837,13 +838,13 @@
 		<monster npcId="20068" count="2" />
 		<monster npcId="20070" count="6" />
 		<monster npcId="20072" count="7" />
-		<monster npcId="20075" count="11" />
-		<monster npcId="20079" count="17" />
-		<monster npcId="20080" count="15" />
-		<monster npcId="20081" count="8" />
-		<monster npcId="20082" count="19" />
-		<monster npcId="20084" count="20" />
-		<monster npcId="20086" count="20" />
+		<monster npcId="20075" count="5" />
+		<monster npcId="20079" count="5" />
+		<monster npcId="20080" count="3" />
+		<monster npcId="20081" count="2" />
+		<monster npcId="20082" count="3" />
+		<monster npcId="20084" count="3" />
+		<monster npcId="20086" count="3" />
 		<monster npcId="20190" count="1" />
 		<monster npcId="20191" count="3" />
 	</zone>

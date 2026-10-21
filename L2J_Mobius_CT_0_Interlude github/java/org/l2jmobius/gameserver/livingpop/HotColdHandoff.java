@@ -542,6 +542,16 @@ public class HotColdHandoff
 								{
 									_dao.update(bot);
 								}
+								else
+								{
+									// An autopilot row is not saved, so its sales to the trader go into the town's stock here, as a
+									// bot's row save does.
+									bot.takeSoldToTrader();
+									if (_townStock != null)
+									{
+										_townStock.commitSales(bot.getId());
+									}
+								}
 								continue;
 							}
 							final int level = player.getLevel();
@@ -2059,10 +2069,9 @@ public class HotColdHandoff
 		{
 			return;
 		}
-		if (_pilots.contains(bot.getId()) || (World.getInstance().findObject(player.getObjectId()) == null))
+		if (World.getInstance().findObject(player.getObjectId()) == null)
 		{
-			// An autopilot keeps its loot in its own bag (nothing to lose on logout or a crash); otherwise the character left
-			// the world outside the simulation: only read what it wears, do not touch its bag.
+			// Left the world outside the simulation: only read what it wears, do not touch its bag.
 			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
 			return;
 		}

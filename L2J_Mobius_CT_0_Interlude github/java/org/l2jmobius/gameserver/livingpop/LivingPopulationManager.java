@@ -1277,10 +1277,6 @@ public class LivingPopulationManager
 		@Override
 		public void gearWish(long botId, int botLevel, int productId, long budget, long now)
 		{
-			if (botId < 0)
-			{
-				return; // an autopilot (a real player's character) posts no crafting orders
-			}
 			final GearCrafting.Recipe recipe = (gearParams() == null) ? null : gearRecipeOf(productId);
 			// Only what a gear crafter (not the wisher itself) can craft now is asked for: a wish nobody can fill is no demand.
 			final GearCrafting.Market market = (recipe == null) ? null : snapshotMarket(GearCrafting.STOCK_SHARE);

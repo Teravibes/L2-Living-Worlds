@@ -69,3 +69,17 @@ post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery
 - Logging out or a server stop now lets go of the autopilot cleanly (no leftover hot entry).
 - Gatekeeper and Scroll of Escape teleports let your client finish the teleport itself.
 - `.watch`: dying while watching puts your normal visibility back, and it no longer re-teleports while you are still loading in.
+
+## 0.5.2 (runs the real hot-bot code; known issues listed, not worked around)
+- Back to the real hot-bot path: loot moves into the bot bag and is sold to the town trader on town trips, as a hot living bot's is, and the autopilot posts crafting orders like any hunter. The 0.5.1 changes that diverged from that are removed.
+- Its trader sales now reach the town's stock. A bot's sales go there when its row is saved, but the autopilot's row is never saved, so before this they were lost from the economy.
+- Logging out (or going to character select) hands the character back BEFORE the save, so the bot bag is in your inventory when it is saved.
+- Kept: an autopilot is never cooled (cooling saves and deletes the character), Artisans, Warsmiths, Maestros and characters with subclasses fall back to the plain hunter, and client teleports finish normally.
+
+### Known issues (accepted, not worked around)
+- **A crash or a hard kill of the server loses the bot bag.** The autopilot's row lives only in memory. Normal logout and server stop give it back.
+- **Server stop:** if the server saves your character before Living Population stops, the bot bag given back afterwards may not be saved.
+- **Crafting orders:** an order your autopilot posts uses its in-memory row id. How Sateya fills or refunds it for a character that is not in the bot list was not traced.
+- **Items it listed in a town shop** (if any path lists rather than sells to the trader) and are unsold when you stop stay in the town stock under the autopilot's id, and their sale pays no one.
+- **Economy numbers:** the economy ledger counts the autopilot's money like a bot's.
+- **Gatekeeper or Scroll of Escape teleports** with your real client have not been tested in game.

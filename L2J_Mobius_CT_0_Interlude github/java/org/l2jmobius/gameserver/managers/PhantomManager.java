@@ -6570,6 +6570,65 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/**
+	 * One line on what the field-hunter logic is doing with an autopilot character right now, read from the same state
+	 * its ticks decide on (rest, breather, kiting, class recovery, loot, target, roam), plus the last skill it used and
+	 * whether the class playstyle or plain AutoUse picks its skills. For the on-screen autopilot status.
+	 * @return the status line, or {@code null} if the player is not on autopilot
+	 */
+	public String autopilotStatus(Player player)
+	{
+		final PhantomData data = (player == null) ? null : _phantoms.get(player.getObjectId());
+		if ((data == null) || !data.autopilot)
+		{
+			return null;
+		}
+		final long now = System.currentTimeMillis();
+		final int hp = (int) player.getCurrentHpPercent();
+		final int mp = (int) player.getCurrentMpPercent();
+		final WorldObject target = player.getTarget();
+		final Monster mob = ((target instanceof Monster) && !((Monster) target).isDead()) ? (Monster) target : null;
+		final String doing;
+		if (data.classRecovering)
+		{
+			doing = "Class recovery (safe sustain)";
+		}
+		else if (data.resting)
+		{
+			doing = "Resting until HP " + REST_STAND_PERCENT + "% and MP " + REST_MP_STAND_PERCENT + "%";
+		}
+		else if (data.dispersing)
+		{
+			doing = "Spreading out before hunting";
+		}
+		else if (data.kiteUntil > now)
+		{
+			doing = "Kiting back" + ((mob != null) ? " from " + mob.getName() : "");
+		}
+		else if (data.huntPauseUntil > now)
+		{
+			doing = "Post-kill breather, collecting loot";
+		}
+		else if (player.getAI().getIntention() == Intention.PICK_UP)
+		{
+			doing = "Picking up loot";
+		}
+		else if (mob != null)
+		{
+			doing = (player.isInCombat() ? "Fighting " : "Going for ") + mob.getName() + " (Lv " + mob.getLevel() + ", " + (int) mob.getCurrentHpPercent() + "% HP)";
+		}
+		else if (player.isMoving())
+		{
+			doing = "Roaming: nothing in reach";
+		}
+		else
+		{
+			doing = "Looking for a target";
+		}
+		final Skill last = player.getLastSkillCast();
+		return doing + "  |  HP " + hp + "% MP " + mp + "%" + ((last != null) ? "  |  last skill: " + last.getName() : "") + "  |  " + (data.playstyleParked ? "class playstyle" : "AutoUse") + (data.mage ? ", caster" : "");
+	}
+
+	/**
 	 * Switches a companion's own soulshots and/or spiritshots (matching its weapon grade; both for a caster that also
 	 * melees) and its best healing potion to
 	 * auto-use. Runtime settings only: nothing is added to its inventory.

@@ -15,3 +15,9 @@ post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery
 
 ## 0.2.0
 - Rewritten on the real hot-bot logic (0.1.0 was a simple standalone loop in the L2LW_Sat_Modules repo).
+
+## 0.3.0
+- On-screen status: the bot's current decision as white text at the top of the screen every second (class recovery,
+  resting, spreading out, kiting back, post-kill breather, picking up loot, fighting or going for X with its level and
+  HP, roaming, looking for a target), with your HP/MP, the last skill used and whether the class playstyle or plain
+  AutoUse picks the skills. `ShowStatus` turns it off. Needs `PhantomManager.autopilotStatus` (same branch).

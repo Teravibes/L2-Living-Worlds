@@ -7,7 +7,7 @@ post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery
 - Needs the core change on branch `feature/autopilot` (`PhantomManager.startAutopilot/stopAutopilot/isAutopilot`):
   rebuild the server; the module alone does nothing on an older GameServer.jar (it will not compile).
 - Your shots and best healing potion are switched to auto-use if you carry them. Nothing is added to your inventory.
-- Hands control back when you click to move or use the movement keys, teleport, log out, or type `.autopilot` again.
+- Hands control back when you click to move (keyboard movement does not), teleport, log out, or type `.autopilot` again.
   It stops by itself when you die (you are not revived). The camera, windows and selecting a target do not stop it.
 - While on, you count as a phantom everywhere (`PhantomManager.isPhantom`): bot-only rules apply to you, and modules
   that ignore bot kills (Interlude+) do not count your kills. It never starts PvP.
@@ -27,3 +27,16 @@ post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery
   post-kill breather and does not roam) while a living member nearer than 4000 is farther than 900 away, or below
   60% HP or 30% MP. The status line says who it is waiting for and why. Members still follow and assist through the
   party AI (alts via `.alt`, recruits), in the default Assist stance. Constants `AUTOPILOT_PARTY_*` in PhantomManager.
+
+## 0.4.1 (fixes from an independent review)
+- Critical: `//phantom clear` and `//phantom reload` despawn every phantom and delete non-persistent ones from the
+  database; an autopilot character is now handed back instead (`despawn` checks `autopilot`), never removed or deleted.
+- A friend's party invite or whisper treated the autopilot character as a befriended bot (adopted it as a recruit /
+  answered with the bot brain). It is now invited like a player and the whisper reaches you.
+- A party member on autopilot keeps its share of drops and adena (`Party.isLootEligible`).
+- The leader's party wait is capped at one minute past the loot window, so an AFK member cannot freeze it.
+- Turning autopilot off stands you up if you were resting; a tick holding stale state cannot restart the hunt after off.
+- `GmOnly` now defaults to True. Docs: only a mouse click to move hands control back, not keyboard movement.
+- Still true while on: you count as a phantom (Interlude+ ignores your kills; summon crystals, Olympiad and server
+  metrics treat you as a bot); your AutoUse skills, buffs and actions are cleared when it stops (players have none of
+  their own on Interlude); the shots and potion auto-use it turned on stay on.

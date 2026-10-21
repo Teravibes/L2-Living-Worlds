@@ -111,7 +111,7 @@ public class RequestJoinParty extends ClientPacket
 		// Befriended regular phantom (friend tier): invite it like a person - it accepts server-side and is
 		// adopted with the full recruited-member party AI, returning to idle friend life when the party ends.
 		// Gated on the requester's friend list, so a stranger's phantom stays "offline" to everyone else.
-		if (PhantomManager.getInstance().isPhantom(target) && requestor.getFriendList().contains(target.getObjectId()))
+		if (PhantomManager.getInstance().isPhantom(target) && !PhantomManager.getInstance().isAutopilot(target) && requestor.getFriendList().contains(target.getObjectId()))
 		{
 			final SystemMessage invited = new SystemMessage(SystemMessageId.YOU_HAVE_INVITED_S1_TO_YOUR_PARTY);
 			invited.addString(target.getName());

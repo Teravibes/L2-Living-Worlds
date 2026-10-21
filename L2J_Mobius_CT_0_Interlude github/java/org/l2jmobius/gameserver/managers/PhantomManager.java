@@ -379,6 +379,7 @@ public class PhantomManager implements IXmlReader
 	private static final double AUTOPILOT_PARTY_IGNORE_RANGE = 4000.0;
 	private static final int AUTOPILOT_PARTY_HP_PERCENT = 60;
 	private static final int AUTOPILOT_PARTY_MP_PERCENT = 30;
+	private static final long AUTOPILOT_PARTY_MAX_WAIT_MS = 60000; // never waits longer than this for an AFK or stuck member
 	private static final double LIVING_PARTY_ASSIST_RANGE = 1200.0;
 	private static final int LIVING_REST_MP_SIT_PERCENT = 50;
 	private static final int LIVING_SELF_HEAL_PERCENT = 60;
@@ -5459,6 +5460,10 @@ public class PhantomManager implements IXmlReader
 	 */
 	private void enableAutoHunt(Player phantom, boolean mage, PhantomData data)
 	{
+		if (data.autopilot && (_phantoms.get(phantom.getObjectId()) != data))
+		{
+			return; // autopilot was turned off while a tick still held this record
+		}
 		final AutoPlaySettingsHolder settings = phantom.getAutoPlaySettings();
 		settings.setNextTargetMode(TARGET_MODE_MONSTER);
 		// Long-range search so they actively seek mobs across the zone (short range left them standing idle
@@ -5868,6 +5873,11 @@ public class PhantomManager implements IXmlReader
 		if (data.companion)
 		{
 			despawnCompanion(data); // a real player's own character: saved, never deleted
+			return;
+		}
+		if (data.autopilot)
+		{
+			stopAutopilot(data.player); // a real player's own character on autopilot: handed back, never removed or deleted
 			return;
 		}
 		// isRegular (not a raw account check) so a phantom promoted THIS session - whose final in-memory
@@ -6358,9 +6368,9 @@ public class PhantomManager implements IXmlReader
 	public PartyRole adoptFriendForParty(Player friend)
 	{
 		final PhantomData data = (friend == null) ? null : _phantoms.get(friend.getObjectId());
-		if (data == null)
+		if ((data == null) || data.autopilot)
 		{
-			return null;
+			return null; // an autopilot character is a real player: it is invited like one, never adopted as a bot
 		}
 		final PartyRole role = roleForClass(friend.getPlayerClass());
 		if (data.recruited)
@@ -6562,6 +6572,10 @@ public class PhantomManager implements IXmlReader
 		autoUse.getAutoActions().remove(Integer.valueOf(AUTO_ATTACK_ACTION));
 		if (!player.isDead())
 		{
+			if (player.isSitting())
+			{
+				player.standUp();
+			}
 			player.getAI().setIntention(Intention.ACTIVE);
 		}
 		LOGGER.info(getClass().getSimpleName() + ": Autopilot off for '" + player.getName() + "'.");
@@ -10098,7 +10112,7 @@ public class PhantomManager implements IXmlReader
 					}
 					final boolean enRoute = data.mage && ((data.lastMobX != 0) || (data.lastMobY != 0)) && (Math.hypot(phantom.getX() - data.lastMobX, phantom.getY() - data.lastMobY) > LOOT_WALK_RANGE);
 					final boolean looting = grabLoot(phantom, data);
-					if (((!enRoute && !looting && (now >= data.huntPauseUntil)) || (now >= data.lootCapAt)) && (autopilotPartyWait(data) == null))
+					if (((!enRoute && !looting && (now >= data.huntPauseUntil)) || (now >= data.lootCapAt)) && ((autopilotPartyWait(data) == null) || (now >= (data.lootCapAt + AUTOPILOT_PARTY_MAX_WAIT_MS))))
 					{
 						data.huntPauseUntil = 0;
 						enableAutoHunt(phantom, data.mage, data);

@@ -18,7 +18,7 @@ import org.l2jmobius.gameserver.network.serverpackets.ExShowScreenMessage;
 
 /**
  * {@code .autopilot}: the hot-bot field-hunter logic in {@link PhantomManager} plays your own character around where you
- * stand, exactly as it plays a field phantom of your class. Clicking to move (or the movement keys) hands control back;
+ * stand, exactly as it plays a field phantom of your class. Clicking to move hands control back (keyboard movement does not);
  * the camera, windows and selecting a target do not. Teleporting or logging out also stops it; dying stops it in the core.
  */
 public class AutopilotModule implements GameModule
@@ -33,7 +33,7 @@ public class AutopilotModule implements GameModule
 		{
 			return;
 		}
-		final boolean gmOnly = context.config().getBoolean("GmOnly", false);
+		final boolean gmOnly = context.config().getBoolean("GmOnly", true);
 		if (context.config().getBoolean("ShowStatus", true))
 		{
 			// The bot's current decision as white text at the top of the screen, like the Invasion and Survival timers.

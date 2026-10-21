@@ -1225,6 +1225,7 @@ public class PhantomManager implements IXmlReader
 		int lastMobY;
 		volatile boolean buddyEngaged; // buddy is partied/claimed by a player: skip the proximity despawn (grace)
 		volatile boolean recruited; // recruited combat party member: PhantomPartyManager owns it; skip ALL hunter logic
+		volatile boolean autopilot; // a real player's own character on autopilot: hunts like a field phantom, never revived, never starts PvP
 		int friendOwnerId; // objectId of the real player this regular was login-spawned to accompany (0 = not a friend spawn)
 		volatile long livingBotId; // id of the Living Population cold row this phantom materializes (0 = not a living-population bot)
 		// Living Population travel or town visit (walking, casting a Scroll of Escape, shopping, AFK): the module drives the
@@ -6501,6 +6502,74 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/**
+	 * Autopilot (testing tool): hands a real, online player's own character to the field-hunter logic, so it hunts exactly
+	 * like a hot field phantom around where it stands: the AutoPlay scanner, target deconfliction and post-kill breathers,
+	 * the mage casting/kiting tick, rest and roam, class recovery and the class playstyle engine. Nothing is added to its
+	 * inventory; its shots and best healing potion are switched to auto-use when it carries them. It never starts PvP and
+	 * is released (not revived) when it dies. While on autopilot it counts as a phantom ({@link #isPhantom}).
+	 * @param player the player's character, online
+	 * @return {@code false} if it cannot start (dead, Olympiad, private store) or this manager already drives it
+	 */
+	public boolean startAutopilot(Player player)
+	{
+		if ((player == null) || player.isDead() || player.isInOlympiadMode() || player.isInStoreMode() || _phantoms.containsKey(player.getObjectId()))
+		{
+			return false;
+		}
+		final boolean mage = roleForClass(player.getPlayerClass()).mage;
+		armCompanionSupplies(player, mage);
+		registerAutoSkills(player);
+		final PhantomData data = new PhantomData(player, player.getLocation(), null, mage, BuddyRole.NONE);
+		data.autopilot = true;
+		_phantoms.put(player.getObjectId(), data);
+		if (player.isSitting())
+		{
+			player.standUp();
+		}
+		player.setRunning();
+		enableAutoHunt(player, mage, data);
+		startSupervising();
+		LOGGER.info(getClass().getSimpleName() + ": Autopilot on for '" + player.getName() + "' (" + player.getPlayerClass() + ", level " + player.getLevel() + (mage ? ", mage" : "") + ").");
+		return true;
+	}
+
+	/**
+	 * Hands an autopilot character back to its player: the hunter logic lets go, AutoPlay and AutoUse stop and the auto
+	 * skills, buffs and auto-attack it was given are cleared (its shot and potion auto-use stay on).
+	 * @return {@code false} if the player was not on autopilot
+	 */
+	public boolean stopAutopilot(Player player)
+	{
+		final PhantomData data = (player == null) ? null : _phantoms.get(player.getObjectId());
+		if ((data == null) || !data.autopilot)
+		{
+			return false;
+		}
+		_phantoms.remove(player.getObjectId());
+		unparkHunterPlaystyle(player, data);
+		setClaimedMob(data, 0);
+		AutoPlayTaskManager.getInstance().stopAutoPlay(player);
+		AutoUseTaskManager.getInstance().stopAutoUseTask(player);
+		final AutoUseSettingsHolder autoUse = player.getAutoUseSettings();
+		autoUse.getAutoSkills().clear();
+		autoUse.getAutoBuffs().clear();
+		autoUse.getAutoActions().remove(Integer.valueOf(AUTO_ATTACK_ACTION));
+		if (!player.isDead())
+		{
+			player.getAI().setIntention(Intention.ACTIVE);
+		}
+		LOGGER.info(getClass().getSimpleName() + ": Autopilot off for '" + player.getName() + "'.");
+		return true;
+	}
+
+	/** @return {@code true} if the player's own character is on autopilot */
+	public boolean isAutopilot(Player player)
+	{
+		final PhantomData data = (player == null) ? null : _phantoms.get(player.getObjectId());
+		return (data != null) && data.autopilot;
+	}
+
+	/**
 	 * Switches a companion's own soulshots and/or spiritshots (matching its weapon grade; both for a caster that also
 	 * melees) and its best healing potion to
 	 * auto-use. Runtime settings only: nothing is added to its inventory.
@@ -7047,9 +7116,9 @@ public class PhantomManager implements IXmlReader
 					resetSpotObservation(data);
 				}
 			}
-			if (data.olympian)
+			if (data.olympian || data.autopilot)
 			{
-				continue; // an Olympiad noble fights only in its matches, driven by serviceOlympian
+				continue; // an Olympiad noble fights only in its matches, driven by serviceOlympian; an autopilot never starts PvP
 			}
 			try
 			{
@@ -10546,6 +10615,12 @@ public class PhantomManager implements IXmlReader
 					continue;
 				}
 
+				if (phantom.isDead() && data.autopilot)
+				{
+					stopAutopilot(phantom);
+					phantom.sendMessage("Autopilot off: you died.");
+					continue;
+				}
 				if (phantom.isDead())
 				{
 					if (data.deadSince == 0)

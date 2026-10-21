@@ -176,7 +176,7 @@ public final class LivingPartyTravel implements BiPredicate<Player, Player>
 	{
 		_plan = plan(point(bot), point(leader), _catalog, _speed, bot.getAdena(), (_freeLevel > 0) && (bot.getLevel() <= _freeLevel));
 		_toGatekeeper = _plan.teleports();
-		_lastStepAt = System.currentTimeMillis();
+		_lastStepAt = LivingClock.now();
 		return _plan;
 	}
 
@@ -187,7 +187,7 @@ public final class LivingPartyTravel implements BiPredicate<Player, Player>
 	@Override
 	public boolean test(Player bot, Player leader)
 	{
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now();
 		final double distance = bot.calculateDistance2D(leader);
 		if (distance <= ARRIVE_RANGE)
 		{

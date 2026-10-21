@@ -459,6 +459,12 @@ None of the raid code has run on a server yet. The first thing to check is the c
 - **A streak, then hunting**: she does 4 to 10 orders in a row (rolled for each streak: `MerchantGearStreakMin`/`Max`), then hunts for at least `MerchantGearHuntMinutes` (120) before the next order, so she never crafts all the time. A craft cut short by a restart is picked up again.
 - **Money**: a hunter's money for an open order is spoken for (it cannot spend it elsewhere), the hunter's means are checked again when she decides, a hunter that cannot pay is skipped for the next, and a live hunter is charged only what it holds. Her lesson money stays out of what she lays out on a craft. Pieces of a craft beyond the ones other orders hold are sold to a vendor at half their reference price when the trade is done.
 
+## Sim speed (testing)
+`SimSpeed` (1 to 20, default 1) runs the cold simulation that many times faster than real time; the GM command `.livingpop speed N` changes it live until the next restart, and `.livingpop speed` shows it. It is a test tool for watching the cold population and the economy play out: hunting, leveling, travel, crafts, orders, new bot waves and raids with `RaidWorldSync = False` all speed up. Experience rates, drops and the combat model are unchanged, so an hour of sim time gives the same results at any speed.
+- Every time the simulation reads or stores comes from one clock (`LivingClock`). Above speed 1 the clock is stepped: each resolver tick moves it forward by exactly `ColdResolveIntervalSeconds`, and ticks come `SimSpeed` times as often. A bot's span per tick is the same as at speed 1, so results stay comparable. A server that cannot keep up runs slower than asked; every minute the log says how fast it really ran.
+- Above speed 1 no bot goes hot: the hot/cold handoff and party invites to bots are off. Bots that were already hot stay frozen until the speed is back to 1. Raids with `RaidWorldSync = True` still wait for the server's real boss respawns.
+- A faster run leaves the clock ahead of real time for good, so times stored during the run never land in the future. The offset is saved in `LivingPopulation-clock.txt` next to the snapshot file. It belongs to this database: copy them together, or the bots wait until real time catches up. Test servers only.
+
 ## Named bots
 
 Titles: Sateya "The Merchant", aiSateriok "Dev God", aiSonOfZion "Bot Torturer", aiTeras "Administrator" (shown while they are live characters).

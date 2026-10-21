@@ -30,6 +30,7 @@ import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.handler.CommunityBoardHandler;
 import org.l2jmobius.gameserver.handler.IParseBoardHandler;
 import org.l2jmobius.gameserver.handler.IVoicedCommandHandler;
+import org.l2jmobius.gameserver.livingpop.LivingClock;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.LivingSupplies;
@@ -219,6 +220,7 @@ public class LivingPopulationModule implements GameModule
 			Math.max(0.0, Math.min(1.0, context.config().getDouble("RespawnUsableShare", 0.5))), //
 			context.config().getBoolean("AggroPulls", true) ? Math.max(0.0, context.config().getDouble("AggroPullRisk", 1.0)) : 0.0, //
 			context.config().getBoolean("ZoneExp", true));
+		LivingClock.setSpeed(context.config().getInt("SimSpeed", 1)); // before start: the clock file is restored at this speed
 		LivingPopulationManager.getInstance().start(config, travel);
 		context.handlers().registerVoicedCommand(new LivingPopulationStatusCommand());
 		if (context.config().getBoolean("WorkOrders", true))
@@ -508,6 +510,25 @@ public class LivingPopulationModule implements GameModule
 
 			// ".livingpop" alone gives the population overview; ".livingpop <name>" shows one bot and its recent decisions.
 			final String name = (params == null) ? "" : params.trim();
+			// ".livingpop speed" shows the sim speed; ".livingpop speed N" sets it until the next restart (SimSpeed in module.ini).
+			if (name.toLowerCase().startsWith("speed ") || name.equalsIgnoreCase("speed"))
+			{
+				final String value = name.substring(5).trim();
+				if (!value.isEmpty())
+				{
+					try
+					{
+						LivingClock.setSpeed(Integer.parseInt(value));
+					}
+					catch (NumberFormatException e)
+					{
+						player.sendMessage("Usage: .livingpop speed <1-" + LivingClock.MAX_SPEED + ">");
+						return true;
+					}
+				}
+				player.sendMessage("Cold simulation speed: " + LivingClock.speed() + "x" + ((LivingClock.speed() > 1) ? " (bots do not go hot; the change starts with the next resolver tick)." : "."));
+				return true;
+			}
 			if (name.isEmpty())
 			{
 				player.sendMessage(LivingPopulationManager.getInstance().statusText());

@@ -499,7 +499,7 @@ public class HotColdHandoff
 		{
 			try
 			{
-				final long now = System.currentTimeMillis();
+				final long now = LivingClock.now();
 				final ColdLife.Context life = _life;
 				for (HotEntry entry : _hot.values())
 				{
@@ -1254,12 +1254,12 @@ public class HotColdHandoff
 				entry._applied = null;
 				entry._fightingSince = 0;
 				clearRoute(entry);
-				resetProgress(entry, System.currentTimeMillis());
+				resetProgress(entry, LivingClock.now());
 			}
 			bot.setActivity(ColdLife.HUNTING);
 			bot.setLeg(null);
 			bot.setZone(null); // far from its old spot now: the next step picks a zone for where it stands
-			bot.getDecisions().add(System.currentTimeMillis(), null, "Left the party. Back to its own plans");
+			bot.getDecisions().add(LivingClock.now(), null, "Left the party. Back to its own plans");
 		}
 	}
 
@@ -1408,7 +1408,7 @@ public class HotColdHandoff
 						final HotEntry entry = new HotEntry(bot);
 						entry._player = phantom;
 						entry._errandStep = errandStep;
-						final long born = System.currentTimeMillis();
+						final long born = LivingClock.now();
 						entry._lastNearAt = born;
 						entry._planAfter = HandoffPolicy.planAfter(born, Rnd.get(PLAN_GRACE_MIN_MS, PLAN_GRACE_MAX_MS));
 						_hot.put(id, entry);
@@ -1451,9 +1451,9 @@ public class HotColdHandoff
 		{
 			bot.setPhase("cold");
 			bot.setHotLock(false);
-			bot.getDecisions().add(System.currentTimeMillis(), null, "Could not go hot (" + reason + "). Stays cold and retries in " + (SPAWN_RETRY_BACKOFF_MS / 1000L) + "s");
+			bot.getDecisions().add(LivingClock.now(), null, "Could not go hot (" + reason + "). Stays cold and retries in " + (SPAWN_RETRY_BACKOFF_MS / 1000L) + "s");
 			_dao.update(bot);
-			_retryAfter.put(bot.getId(), System.currentTimeMillis() + SPAWN_RETRY_BACKOFF_MS);
+			_retryAfter.put(bot.getId(), LivingClock.now() + SPAWN_RETRY_BACKOFF_MS);
 			_pending.remove(bot.getId());
 		}));
 	}
@@ -1518,12 +1518,12 @@ public class HotColdHandoff
 				{
 					synchronized (bot)
 					{
-						capture(bot, player, System.currentTimeMillis()); // the shared purse, shots, potions and scrolls
+						capture(bot, player, LivingClock.now()); // the shared purse, shots, potions and scrolls
 						final ColdLife.Context life = _life;
 						if (player.isDead() && (life != null))
 						{
 							// Died and left sight before standing up: the row recovers in a town, as if it had pressed "to village".
-							final long at = System.currentTimeMillis();
+							final long at = LivingClock.now();
 							final List<DecisionLog.Event> events = new ArrayList<>();
 							if (ColdLife.diedHot(bot, townPointFor(player, life), at, life, events) != null)
 							{
@@ -1559,9 +1559,9 @@ public class HotColdHandoff
 				{
 					bot.setPhase("cold");
 					bot.setUpdatedAt(now);
-					bot.setLastResolvedAt(System.currentTimeMillis()); // do not credit offline-style catch-up for hot time
+					bot.setLastResolvedAt(LivingClock.now()); // do not credit offline-style catch-up for hot time
 					bot.setHotLock(false);
-					bot.getDecisions().add(System.currentTimeMillis(), null, "Cooled back to cold: " + why + ". Kept " + carried(bot));
+					bot.getDecisions().add(LivingClock.now(), null, "Cooled back to cold: " + why + ". Kept " + carried(bot));
 					_dao.update(bot);
 				}));
 			}
@@ -1591,7 +1591,7 @@ public class HotColdHandoff
 				// The object has left the world index but we still hold the reference; its cached stats are readable.
 				synchronized (bot)
 				{
-					capture(bot, player, System.currentTimeMillis());
+					capture(bot, player, LivingClock.now());
 				}
 			}
 			catch (Exception e)
@@ -1610,10 +1610,10 @@ public class HotColdHandoff
 			complete(() -> inRun(generation, () ->
 			{
 				bot.setPhase("cold");
-				bot.setUpdatedAt(System.currentTimeMillis());
-				bot.setLastResolvedAt(System.currentTimeMillis());
+				bot.setUpdatedAt(LivingClock.now());
+				bot.setLastResolvedAt(LivingClock.now());
 				bot.setHotLock(false);
-				bot.getDecisions().add(System.currentTimeMillis(), null, "Its live character left the world outside the simulation. Back to cold with " + carried(bot));
+				bot.getDecisions().add(LivingClock.now(), null, "Its live character left the world outside the simulation. Back to cold with " + carried(bot));
 				_dao.update(bot);
 			}));
 			LOGGER.info("LivingPopulation: hot bot " + bot.getId() + " left the world; captured and released to cold.");
@@ -1632,7 +1632,7 @@ public class HotColdHandoff
 		{
 			return false;
 		}
-		cool(entry._bot, entry._player, System.currentTimeMillis());
+		cool(entry._bot, entry._player, LivingClock.now());
 		return true;
 	}
 
@@ -1830,10 +1830,10 @@ public class HotColdHandoff
 				if (bot != null)
 				{
 					bot.setPhase("cold");
-					bot.setUpdatedAt(System.currentTimeMillis());
-					bot.setLastResolvedAt(System.currentTimeMillis());
+					bot.setUpdatedAt(LivingClock.now());
+					bot.setLastResolvedAt(LivingClock.now());
 					bot.setHotLock(false);
-					bot.getDecisions().add(System.currentTimeMillis(), null, "Its unowned character is gone. Back to cold with " + carried(bot));
+					bot.getDecisions().add(LivingClock.now(), null, "Its unowned character is gone. Back to cold with " + carried(bot));
 					_dao.update(bot);
 				}
 			}));
@@ -1873,7 +1873,7 @@ public class HotColdHandoff
 					{
 						synchronized (bot)
 						{
-							capture(bot, player, System.currentTimeMillis());
+							capture(bot, player, LivingClock.now());
 						}
 					}
 				}
@@ -1883,11 +1883,11 @@ public class HotColdHandoff
 					bot.setPhase("cold");
 					// Re-anchor the resolve clock so a resolver tick racing this shutdown cannot cold-simulate the whole
 					// hot span again from a stale lastResolvedAt (which still points before activation).
-					bot.setLastResolvedAt(System.currentTimeMillis());
+					bot.setLastResolvedAt(LivingClock.now());
 					if (removed)
 					{
 						bot.setHotLock(false); // only once the character is verified gone
-						bot.getDecisions().add(System.currentTimeMillis(), null, "Cooled back to cold: the simulation is stopping. Kept " + carried(bot));
+						bot.getDecisions().add(LivingClock.now(), null, "Cooled back to cold: the simulation is stopping. Kept " + carried(bot));
 					}
 					else
 					{

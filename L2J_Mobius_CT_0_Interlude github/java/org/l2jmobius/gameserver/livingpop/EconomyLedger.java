@@ -217,7 +217,7 @@ public final class EconomyLedger
 	{
 		if (bot != null)
 		{
-			money(flow, bot.getLevel(), (town != null) ? town : bot.getTown(), adena, System.currentTimeMillis());
+			money(flow, bot.getLevel(), (town != null) ? town : bot.getTown(), adena, LivingClock.now());
 		}
 	}
 
@@ -244,7 +244,7 @@ public final class EconomyLedger
 	/** {@link #move(Move, String, int, long, long, long)} at the current time. */
 	public void move(Move move, String town, int itemId, long count, long adena)
 	{
-		move(move, town, itemId, count, adena, System.currentTimeMillis());
+		move(move, town, itemId, count, adena, LivingClock.now());
 	}
 
 	/**

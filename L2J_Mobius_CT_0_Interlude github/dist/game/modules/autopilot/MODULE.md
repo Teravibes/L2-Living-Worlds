@@ -40,3 +40,10 @@ post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery
 - Still true while on: you count as a phantom (Interlude+ ignores your kills; summon crystals, Olympiad and server
   metrics treat you as a bot); your AutoUse skills, buffs and actions are cleared when it stops (players have none of
   their own on Interlude); the shots and potion auto-use it turned on stay on.
+
+## 0.4.2
+- Fixed: the hunter logic's "defer to a real player fighting this monster" rule counted the autopilot character
+  itself, so it dropped every monster the moment the monster turned on it or it landed a hit (stuttering on the way in,
+  switching targets before the kill), skipped monsters coming at it when picking a target, and never retaliated.
+  `isContestedByPlayer` now ignores the hunter and its own party. Ordinary phantoms have no client, so nothing changes
+  for them.

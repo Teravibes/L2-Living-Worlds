@@ -10144,7 +10144,7 @@ public class PhantomManager implements IXmlReader
 				}
 				final Monster monster = (Monster) target;
 				// Always defer to a real player fighting this monster.
-				if (isContestedByPlayer(monster))
+				if (isContestedByPlayer(monster, phantom))
 				{
 					noteKillSteal(data, monster, System.currentTimeMillis());
 					yieldTarget(phantom);
@@ -10334,7 +10334,7 @@ public class PhantomManager implements IXmlReader
 				continue;
 			}
 			nearby.add(monster);
-			if (claimed.containsKey(monster.getObjectId()) || isContestedByPlayer(monster) || isPhantomForbiddenTarget(monster))
+			if (claimed.containsKey(monster.getObjectId()) || isContestedByPlayer(monster, phantom) || isPhantomForbiddenTarget(monster))
 			{
 				continue;
 			}
@@ -10432,7 +10432,7 @@ public class PhantomManager implements IXmlReader
 			{
 				continue; // only a live OTHER mob that is actually on this phantom
 			}
-			if (claimed.containsKey(monster.getObjectId()) || isContestedByPlayer(monster) || !monster.isAutoAttackable(phantom))
+			if (claimed.containsKey(monster.getObjectId()) || isContestedByPlayer(monster, phantom) || !monster.isAutoAttackable(phantom))
 			{
 				continue; // taken by another phantom this tick, a real player's kill, or not attackable
 			}
@@ -10638,11 +10638,14 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/** @return {@code true} if a real, client-connected player is fighting this monster (phantoms must defer). */
-	private static boolean isContestedByPlayer(Monster monster)
+	private static boolean isContestedByPlayer(Monster monster, Player hunter)
 	{
-		// Phantoms/offline players have no client; only a genuine player counts as "the player is hitting it".
+		// Phantoms/offline players have no client; only a genuine player counts as "the player is hitting it". The hunter
+		// itself and its own party never count: an autopilot hunter IS a real player, and deferring to itself made it drop
+		// every mob the moment the mob turned on it or it landed a hit (an ordinary phantom has no client, so for it this
+		// changes nothing).
 		final WorldObject monsterTarget = monster.getTarget();
-		if ((monsterTarget instanceof Player) && !((Player) monsterTarget).isInOfflineMode())
+		if ((monsterTarget instanceof Player) && !((Player) monsterTarget).isInOfflineMode() && !isOwnSide(hunter, (Player) monsterTarget))
 		{
 			return true;
 		}
@@ -10650,12 +10653,18 @@ public class PhantomManager implements IXmlReader
 		// also honour the aggro list: if any real player has put damage/hate on it, the phantom yields.
 		for (Creature attacker : monster.getAggroList().keySet())
 		{
-			if (attacker.isPlayer() && !attacker.asPlayer().isInOfflineMode())
+			if (attacker.isPlayer() && !attacker.asPlayer().isInOfflineMode() && !isOwnSide(hunter, attacker.asPlayer()))
 			{
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/** @return whether this player is the hunter itself or a member of the hunter's party */
+	private static boolean isOwnSide(Player hunter, Player player)
+	{
+		return (player == hunter) || ((hunter.getParty() != null) && hunter.getParty().containsPlayer(player));
 	}
 
 	/** Drops a phantom's current target and stops its attack so AutoPlay re-selects a free monster. */

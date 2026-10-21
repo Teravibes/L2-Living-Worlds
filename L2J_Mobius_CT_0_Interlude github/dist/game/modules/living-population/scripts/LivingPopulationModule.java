@@ -407,30 +407,49 @@ public class LivingPopulationModule implements GameModule
 				}
 				last = source.kind();
 				text.append((text.length() > 0) ? " | " : "");
-				text.append(switch (source.kind())
-				{
-					case SHOP -> "Shop " + String.format("%,d", source.cost());
-					case CRAFT -> "Craft " + percent(source.chance());
-					case EXCHANGE -> "Exchange";
-					case DROP -> "Drop " + percent(source.chance());
-					case SPOIL -> "Spoil " + percent(source.chance());
-					case RAID -> "Raid " + percent(source.chance());
-				});
+				text.append(brief(source));
 			}
 			return text.toString();
 		}
 
 		private static String describe(GearSources.Source source)
 		{
-			return switch (source.kind())
+			// Module scripts compile at Java 8 source level (ScriptExecutor), so no switch expressions here.
+			switch (source.kind())
 			{
-				case SHOP -> "Shop: " + String.format("%,d", source.cost()) + " adena";
-				case CRAFT -> "Craft: " + clean(source.where()) + ", " + percent(source.chance()) + " success, craft level " + source.level() + ", materials " + ((source.cost() < 0) ? "partly unpriced" : String.format("~%,d", source.cost()));
-				case EXCHANGE -> "Exchange at " + clean(source.where());
-				case DROP -> "Drop " + percent(source.chance()) + ": Lv" + source.level() + " " + clean(source.where());
-				case SPOIL -> "Spoil " + percent(source.chance()) + ": Lv" + source.level() + " " + clean(source.where());
-				case RAID -> "Raid " + percent(source.chance()) + ": Lv" + source.level() + " " + clean(source.where());
-			};
+				case SHOP:
+					return "Shop: " + String.format("%,d", source.cost()) + " adena";
+				case CRAFT:
+					return "Craft: " + clean(source.where()) + ", " + percent(source.chance()) + " success, craft level " + source.level() + ", materials " + ((source.cost() < 0) ? "partly unpriced" : String.format("~%,d", source.cost()));
+				case EXCHANGE:
+					return "Exchange at " + clean(source.where());
+				case DROP:
+					return "Drop " + percent(source.chance()) + ": Lv" + source.level() + " " + clean(source.where());
+				case SPOIL:
+					return "Spoil " + percent(source.chance()) + ": Lv" + source.level() + " " + clean(source.where());
+				default:
+					return "Raid " + percent(source.chance()) + ": Lv" + source.level() + " " + clean(source.where());
+			}
+		}
+
+		/** @return one source in a few words, for the grade page summary */
+		private static String brief(GearSources.Source source)
+		{
+			switch (source.kind())
+			{
+				case SHOP:
+					return "Shop " + String.format("%,d", source.cost());
+				case CRAFT:
+					return "Craft " + percent(source.chance());
+				case EXCHANGE:
+					return "Exchange";
+				case DROP:
+					return "Drop " + percent(source.chance());
+				case SPOIL:
+					return "Spoil " + percent(source.chance());
+				default:
+					return "Raid " + percent(source.chance());
+			}
 		}
 
 		private static String percent(double chance)

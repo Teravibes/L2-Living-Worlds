@@ -47,3 +47,9 @@ post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery
   switching targets before the kill), skipped monsters coming at it when picking a target, and never retaliated.
   `isContestedByPlayer` now ignores the hunter and its own party. Ordinary phantoms have no client, so nothing changes
   for them.
+
+## 0.4.3
+- Adding an autopilot character as a friend no longer runs the bot path. That path accepted on your behalf and moved the character to the bot account. It now sends the normal friend dialog.
+- Duels: a challenge to an autopilot character, from a player or from a bot, now shows you the normal duel dialog. Before, the bot logic answered and spoke for you.
+- Recommending an autopilot character no longer makes it recommend back on its own.
+- A party bot's "summon me" order now treats an autopilot character as a real player.

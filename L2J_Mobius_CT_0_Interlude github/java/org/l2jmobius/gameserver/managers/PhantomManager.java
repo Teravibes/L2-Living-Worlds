@@ -9592,7 +9592,7 @@ public class PhantomManager implements IXmlReader
 	 */
 	public boolean answerDuelChallenge(Player challenger, Player target)
 	{
-		if ((challenger == null) || (target == null) || !isPhantom(target))
+		if ((challenger == null) || (target == null) || !isPhantom(target) || isAutopilot(target))
 		{
 			return false;
 		}
@@ -9778,7 +9778,7 @@ public class PhantomManager implements IXmlReader
 		}
 		sayNearby(phantom, DUEL_CHALLENGE_LINES);
 		final PhantomData other = _phantoms.get(opponent.getObjectId());
-		if (other != null)
+		if ((other != null) && !other.autopilot)
 		{
 			// Phantom versus phantom: the opponent has no client either, so it answers right here.
 			// Reserve the opponent first (FPC-114), so it cannot be booked by another challenge or engagement meanwhile.
@@ -9999,7 +9999,7 @@ public class PhantomManager implements IXmlReader
 				_duelTargetCooldownUntil.remove(p.getObjectId(), until); // stale entry; prune it
 			}
 			final PhantomData other = _phantoms.get(p.getObjectId());
-			if (other != null)
+			if ((other != null) && !other.autopilot) // an autopilot character is a real player: it gets the normal dialog
 			{
 				// Another phantom: only when phantoms may fight each other, only an idle field hunter, and only with a
 				// real player close enough to see it.

@@ -1214,7 +1214,7 @@ public class HotColdHandoff
 	 */
 	public void activateForParty(ColdBot bot, long now)
 	{
-		if (bot.isHotLock() || _hot.containsKey(bot.getId()) || _pending.contains(bot.getId()) || _orphans.contains(bot.getId()) || ColdLife.staysCold(bot, _life))
+		if (bot.isHotLock() || _hot.containsKey(bot.getId()) || _pending.contains(bot.getId()) || _orphans.contains(bot.getId()) || ColdLife.staysCold(bot, _life) || (LivingClock.speed() > 1))
 		{
 			return;
 		}

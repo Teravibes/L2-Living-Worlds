@@ -2617,7 +2617,8 @@ public class LivingPopulationManager
 		});
 		_speedWindowAt = System.currentTimeMillis();
 		_speedWindowSim = LivingClock.now();
-		scheduleResolve(config.resolveIntervalMs());
+		_speedWindowSpeed = LivingClock.speed();
+		scheduleResolve(_executor, config.resolveIntervalMs());
 		if (LivingClock.speed() > 1)
 		{
 			LOGGER.info("LivingPopulation: the cold simulation runs at " + LivingClock.speed() + "x (SimSpeed). Bots do not go hot at this speed.");
@@ -2673,7 +2674,10 @@ public class LivingPopulationManager
 		saveRequests();
 		saveRaidTimers();
 		saveRaidStats();
-		saveClock();
+		if (_started.get())
+		{
+			saveClock(); // a population that never started has no clock of its own to save
+		}
 		// Clear in-memory state so a later start() reloads cleanly instead of double-loading the population.
 		_bots.clear();
 		_removals.clear();
@@ -2865,21 +2869,38 @@ public class LivingPopulationManager
 		return null;
 	}
 
+	/**
+	 * The GM command's speed change. Raising it above 1 is refused while bots are live: above speed 1 nothing cools them.
+	 * @param speed the wanted speed
+	 * @return the answer for the GM
+	 */
+	public String setSimSpeed(int speed)
+	{
+		final int hot = _handoff.hotCount();
+		if ((speed > 1) && (LivingClock.speed() == 1) && (hot > 0))
+		{
+			return hot + " bot(s) are live (hot). Move away so they cool back to cold, then try again. Speed stays 1x.";
+		}
+		final int now = LivingClock.setSpeed(speed);
+		return "Cold simulation speed: " + now + "x" + ((now > 1) ? " (bots do not go hot; it starts with the next resolver tick)." : ".");
+	}
+
 	/** Real time and sim time at the start of the current achieved-speed window (resolver thread). */
 	private long _speedWindowAt;
 	private long _speedWindowSim;
+	private int _speedWindowSpeed;
 	private static final long SPEED_LOG_MS = 60_000L;
 
-	private void scheduleResolve(long delayMs)
+	/** Schedules the next tick on the executor this loop was started on (never one a later start made). */
+	private void scheduleResolve(ScheduledExecutorService executor, long delayMs)
 	{
-		final ScheduledExecutorService executor = _executor;
 		if ((executor == null) || executor.isShutdown())
 		{
 			return;
 		}
 		try
 		{
-			executor.schedule(this::resolveLoop, Math.max(1L, delayMs), TimeUnit.MILLISECONDS);
+			executor.schedule(() -> resolveLoop(executor), Math.max(1L, delayMs), TimeUnit.MILLISECONDS);
 		}
 		catch (RejectedExecutionException e)
 		{
@@ -2892,15 +2913,25 @@ public class LivingPopulationManager
 	 * Faster, each tick first moves the sim clock by exactly one interval and the next starts an interval / speed later,
 	 * so every bot's span stays as long as at speed 1; a server that cannot keep up just runs slower than asked.
 	 */
-	private void resolveLoop()
+	private void resolveLoop(ScheduledExecutorService executor)
 	{
 		final long started = System.currentTimeMillis();
 		final long interval = _config.resolveIntervalMs();
 		final int speed = LivingClock.speed();
 		LivingClock.step(interval);
 		safeResolveTick();
+		if (speed > 1)
+		{
+			saveClock(); // every tick: the module has no shutdown hook, so a restart reads what the last tick left
+		}
 		final long real = System.currentTimeMillis();
-		if ((real - _speedWindowAt) >= SPEED_LOG_MS)
+		if (speed != _speedWindowSpeed)
+		{
+			_speedWindowAt = real; // a new speed starts a new window
+			_speedWindowSim = LivingClock.now();
+			_speedWindowSpeed = speed;
+		}
+		else if ((real - _speedWindowAt) >= SPEED_LOG_MS)
 		{
 			final long sim = LivingClock.now();
 			if (speed > 1)
@@ -2910,7 +2941,7 @@ public class LivingPopulationManager
 			_speedWindowAt = real;
 			_speedWindowSim = sim;
 		}
-		scheduleResolve((speed > 1) ? ((interval / speed) - (real - started)) : interval);
+		scheduleResolve(executor, (speed > 1) ? ((interval / speed) - (real - started)) : interval);
 	}
 
 	private void safeResolveTick()
@@ -4091,6 +4122,7 @@ public class LivingPopulationManager
 
 	private void safeSnapshotTick()
 	{
+		saveClock(); // first, on its own: a failure further down must not skip it
 		try
 		{
 			final ExperienceData experience = ExperienceData.getInstance();
@@ -4128,7 +4160,6 @@ public class LivingPopulationManager
 			{
 				saveRaidStats();
 			}
-			saveClock();
 		}
 		catch (Exception e)
 		{
@@ -5405,9 +5436,9 @@ public class LivingPopulationManager
 	 */
 	public boolean onPartyInvite(Player owner, String name)
 	{
-		if ((_executor == null) || (owner == null) || (name == null) || (LivingClock.speed() > 1))
+		if ((_executor == null) || (owner == null) || (name == null))
 		{
-			return false; // above speed 1 no bot goes hot, so none can join a party
+			return false;
 		}
 		final ColdBot bot = botNamed(name);
 		if (bot == null)
@@ -5422,6 +5453,11 @@ public class LivingPopulationManager
 			// meant for that one: the living row only shares its name, and answering for it turned the recruit's
 			// "add me" into a cold-invite refusal (FPC-307).
 			return false;
+		}
+		if (LivingClock.speed() > 1)
+		{
+			owner.sendMessage("Bots do not join parties while the cold simulation runs at " + LivingClock.speed() + "x.");
+			return true; // above speed 1 no bot goes hot, so none can join a party
 		}
 		if ((live != null) && live.isInParty())
 		{

@@ -514,19 +514,19 @@ public class LivingPopulationModule implements GameModule
 			if (name.toLowerCase().startsWith("speed ") || name.equalsIgnoreCase("speed"))
 			{
 				final String value = name.substring(5).trim();
-				if (!value.isEmpty())
+				if (value.isEmpty())
 				{
-					try
-					{
-						LivingClock.setSpeed(Integer.parseInt(value));
-					}
-					catch (NumberFormatException e)
-					{
-						player.sendMessage("Usage: .livingpop speed <1-" + LivingClock.MAX_SPEED + ">");
-						return true;
-					}
+					player.sendMessage("Cold simulation speed: " + LivingClock.speed() + "x.");
+					return true;
 				}
-				player.sendMessage("Cold simulation speed: " + LivingClock.speed() + "x" + ((LivingClock.speed() > 1) ? " (bots do not go hot; the change starts with the next resolver tick)." : "."));
+				try
+				{
+					player.sendMessage(LivingPopulationManager.getInstance().setSimSpeed(Integer.parseInt(value)));
+				}
+				catch (NumberFormatException e)
+				{
+					player.sendMessage("Usage: .livingpop speed <1-" + LivingClock.MAX_SPEED + ">");
+				}
 				return true;
 			}
 			if (name.isEmpty())

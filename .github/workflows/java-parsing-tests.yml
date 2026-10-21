@@ -7,6 +7,7 @@ name: Java and playstyle editor tests
 on:
   pull_request:
     paths:
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/config/EnchantRates.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerChatParsing.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerStorePricing.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerStoreEligibility.java"
@@ -32,6 +33,9 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/livingpop/**"
       - "L2J_Mobius_CT_0_Interlude github/tests/java/**"
       - "L2J_Mobius_CT_0_Interlude github/tests/js/**"
+      - "L2J_Mobius_CT_0_Interlude github/tools/gen_ini_defaults.py"
+      - "L2J_Mobius_CT_0_Interlude github/dist/game/config/**"
+      - "L2J_Mobius_CT_0_Interlude github/dist/game/modules/living-population/config/**"
       - "L2J_Mobius_CT_0_Interlude github/tools/l2admin/index.html"
       - ".github/workflows/java-parsing-tests.yml"
   push:
@@ -39,6 +43,7 @@ on:
       - main
       - fix/encounter-preparation
     paths:
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/config/EnchantRates.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerChatParsing.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerStorePricing.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerStoreEligibility.java"
@@ -64,6 +69,9 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/livingpop/**"
       - "L2J_Mobius_CT_0_Interlude github/tests/java/**"
       - "L2J_Mobius_CT_0_Interlude github/tests/js/**"
+      - "L2J_Mobius_CT_0_Interlude github/tools/gen_ini_defaults.py"
+      - "L2J_Mobius_CT_0_Interlude github/dist/game/config/**"
+      - "L2J_Mobius_CT_0_Interlude github/dist/game/modules/living-population/config/**"
       - "L2J_Mobius_CT_0_Interlude github/tools/l2admin/index.html"
       - ".github/workflows/java-parsing-tests.yml"
 
@@ -133,6 +141,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/ZoneCatalog.java" \
             "java/org/l2jmobius/gameserver/livingpop/PotionPlanner.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearPlanner.java" \
+            "java/org/l2jmobius/gameserver/livingpop/GearSources.java" \
             "java/org/l2jmobius/gameserver/livingpop/SupplyPlanner.java" \
             "java/org/l2jmobius/gameserver/livingpop/GoalPlanner.java" \
             "java/org/l2jmobius/gameserver/livingpop/ZoneChooser.java" \
@@ -161,6 +170,11 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/EconomyLedger.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotItems.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotParties.java" \
+            "java/org/l2jmobius/gameserver/livingpop/Crafters.java" \
+            "java/org/l2jmobius/gameserver/livingpop/Crystallizer.java" \
+            "java/org/l2jmobius/gameserver/livingpop/GoalRoute.java" \
+            "java/org/l2jmobius/gameserver/livingpop/WantedList.java" \
+            "java/org/l2jmobius/gameserver/config/EnchantRates.java" \
             "java/org/l2jmobius/gameserver/managers/CrestRules.java" \
             "java/org/l2jmobius/gameserver/managers/LootHandoverRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomFightRules.java" \
@@ -194,6 +208,7 @@ jobs:
           java -cp build/test-classes LivingTravelTest
           java -cp build/test-classes EconomyLedgerTest
           java -cp build/test-classes BotItemsTest
+          java -cp build/test-classes EnchantRatesTest
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -202,3 +217,6 @@ jobs:
 
       - name: Run playstyle editor regression harness
         run: node tests/js/playstyle_editor_test.js
+
+      - name: Check the l2admin shipped .ini defaults are up to date
+        run: python3 tools/gen_ini_defaults.py --check

@@ -130,6 +130,10 @@ public final class ColdBotStatus
 			sb.append("\"arrowItem\":").append(bot.getArrowItem()).append(',');
 			sb.append("\"arrows\":").append(bot.getArrows()).append(',');
 			sb.append("\"party\":").append(bot.getParty()).append(',');
+			sb.append("\"craftTrade\":").append(quote(bot.getCraftTrade())).append(',');
+			sb.append("\"saving\":").append(quote(bot.getSaving())).append(',');
+			sb.append("\"savingGap\":").append(bot.getSavingGap()).append(',');
+			sb.append("\"farming\":").append(quote(bot.getFarming())).append(',');
 			sb.append("\"gearTier\":").append(bot.getGearTier()).append(',');
 			sb.append("\"escapes\":").append(bot.getEscapes()).append(',');
 			sb.append("\"loot\":").append(bot.getLoot()).append(',');

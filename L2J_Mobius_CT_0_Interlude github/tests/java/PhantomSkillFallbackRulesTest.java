@@ -43,6 +43,19 @@ public class PhantomSkillFallbackRulesTest
 		truth(!PhantomSkillFallbackRules.neverCast(1), "Triple Slash may be cast");
 		truth(!PhantomSkillFallbackRules.neverCast(402), "Arrest may be cast");
 
+		for (int classId : new int[] {56, 57, 118})
+		{
+			truth(PhantomSkillFallbackRules.spoilAllowed(classId, 25, false, false), "crafter solo Spoil remains usable through 25");
+			truth(!PhantomSkillFallbackRules.spoilAllowed(classId, 26, false, false), "crafter solo Spoil retires at 26");
+			truth(!PhantomSkillFallbackRules.spoilAllowed(classId, 80, false, false), "endgame crafter never retries Spoil 1");
+			truth(!PhantomSkillFallbackRules.spoilAllowed(classId, 20, true, false), "recruited crafter does not Spoil without sweeping");
+		}
+		for (int classId : new int[] {54, 55, 117})
+		{
+			truth(PhantomSkillFallbackRules.spoilAllowed(classId, 80, false, true), "solo spoiler progression is unchanged");
+			truth(PhantomSkillFallbackRules.spoilAllowed(classId, 80, true, true), "party spoiler progression is unchanged");
+		}
+
 		final long now = 50_000;
 		truth(!PhantomSkillFallbackRules.backedOff(0, now), "never rejected: free");
 		truth(PhantomSkillFallbackRules.backedOff(now - 500, now), "rejected half a second ago: resting");

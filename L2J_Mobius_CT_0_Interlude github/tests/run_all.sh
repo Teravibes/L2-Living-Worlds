@@ -35,6 +35,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/commons/time/TimeUtil.java"
 	"java/org/l2jmobius/commons/util/ConfigReader.java"
 	"java/org/l2jmobius/gameserver/config/custom/FakePlayersConfig.java"
+	"java/org/l2jmobius/gameserver/config/EnchantRates.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomPvpManager.java"
 	"java/org/l2jmobius/gameserver/managers/LootHandoverRules.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomOlympiadRules.java"
@@ -69,6 +70,10 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/LivingPopulationConfig.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdBot.java"
 	"java/org/l2jmobius/gameserver/livingpop/BotParties.java"
+	"java/org/l2jmobius/gameserver/livingpop/Crafters.java"
+	"java/org/l2jmobius/gameserver/livingpop/Crystallizer.java"
+	"java/org/l2jmobius/gameserver/livingpop/GoalRoute.java"
+	"java/org/l2jmobius/gameserver/livingpop/WantedList.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdProgression.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdSeedPlan.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdBotStatus.java"
@@ -81,6 +86,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ZoneCatalog.java"
 	"java/org/l2jmobius/gameserver/livingpop/PotionPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/GearPlanner.java"
+	"java/org/l2jmobius/gameserver/livingpop/GearSources.java"
 	"java/org/l2jmobius/gameserver/livingpop/SupplyPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/GoalPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/ZoneChooser.java"
@@ -139,6 +145,7 @@ JAVA_MAIN_CLASSES=(
 	"BotAuditRulesTest"
 	"EconomyLedgerTest"
 	"BotItemsTest"
+	"EnchantRatesTest"
 )
 
 failures=0
@@ -216,6 +223,15 @@ else
 	else
 		record "js native bridge" 1
 	fi
+fi
+
+# ---- l2admin shipped defaults ---------------------------------------------
+echo
+echo ">>> l2admin: shipped .ini defaults are up to date"
+if python3 tools/gen_ini_defaults.py --check; then
+	record "l2admin ini defaults" 0
+else
+	record "l2admin ini defaults" 1
 fi
 
 # ---- Python brain tests ---------------------------------------------------

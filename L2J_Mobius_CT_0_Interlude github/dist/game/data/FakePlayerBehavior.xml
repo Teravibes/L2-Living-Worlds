@@ -269,11 +269,11 @@
 	     winnings for adena (AABUY) or buy some Ancient Adena to spend at the Mammon merchants (AASELL). -->
 	<population name="Giran Ancient Adena Sellers" x="82094" y="148147" z="-3000" radius="300" count="3" minLevel="25" maxLevel="60" profile="mv_giran_sellers" store="AASELL" fullStock="true" />
 	<population name="Giran Ancient Adena Buyers" x="81434" y="148096" z="-3000" radius="300" count="3" minLevel="25" maxLevel="60" profile="mv_giran_buyers" store="AABUY" fullStock="true" />
-	<population name="Gludio Sellers" x="-14411" y="123749" z="-3000" radius="100" count="5" minLevel="1" maxLevel="20" profile="mv_gludio_sellers" store="SELL" />
+	<population name="Gludio Sellers" x="-14411" y="123749" z="-3000" radius="350" count="20" minLevel="1" maxLevel="20" profile="mv_gludio_sellers" store="SELL" />
 	<population name="Gludio Store hopper" x="-14411" y="123703" z="-3000" radius="100" count="1" minLevel="1" maxLevel="25" profile="mv_gludio_store_hopper" />
 	<population name="Dion Village Runner" x="15580" y="142894" z="-3000" radius="100" count="1" minLevel="1" maxLevel="40" profile="mv_dion_village_runner" route="Dion_village_run" />
-	<population name="Dion Sellers" x="19204" y="145606" z="-3000" radius="100" count="5" minLevel="20" maxLevel="40" profile="mv_dion_sellers" store="SELL" />
-	<population name="Dion Sellers GK" x="15636" y="142960" z="-3000" radius="100" count="7" minLevel="20" maxLevel="40" profile="mv_dion_sellers_gk" store="SELL" />
+	<population name="Dion Sellers" x="19204" y="145606" z="-3000" radius="300" count="12" minLevel="20" maxLevel="40" profile="mv_dion_sellers" store="SELL" />
+	<population name="Dion Sellers GK" x="15636" y="142960" z="-3000" radius="250" count="10" minLevel="20" maxLevel="40" profile="mv_dion_sellers_gk" store="SELL" />
 	<population name="new_population" x="15602" y="142940" z="-3000" radius="100" count="6" minLevel="25" maxLevel="40" profile="mv_new_population" />
 
 	<!-- ============================================================= -->
@@ -388,7 +388,7 @@
 	<!-- Gludin Village (Human) -->
 	<population name="gludin_crowd" x="-82800" y="150800" z="-3000" radius="400" count="8" minLevel="1" maxLevel="30" profile="mv_town_life" race="HUMAN" />
 	<population name="gludin_tour" x="-82800" y="150800" z="-3000" radius="1000" count="3" minLevel="1" maxLevel="30" profile="mv_gludin_tour" race="HUMAN" />
-	<population name="Gludin Sellers" x="-82700" y="150850" z="-3000" radius="300" count="10" minLevel="1" maxLevel="30" profile="mv_town_seller" store="SELL" race="HUMAN" />
+	<population name="Gludin Sellers" x="-82700" y="150850" z="-3000" radius="350" count="15" minLevel="1" maxLevel="30" profile="mv_town_seller" store="SELL" race="HUMAN" />
 	<population name="Gludin Buyers" x="-83100" y="150650" z="-3000" radius="280" count="5" minLevel="1" maxLevel="30" profile="mv_town_buyer" store="BUY" race="HUMAN" />
 
 	<default profile="loiter"/>

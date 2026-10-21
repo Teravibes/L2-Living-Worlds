@@ -62,11 +62,6 @@ public class NpcSpawnTerritory
 	{
 		int count = 0; // Prevent infinite loop.
 		Location location;
-		
-		final Location centerPoint = _territory.getCenterPoint();
-		final int centerX = centerPoint.getX();
-		final int centerY = centerPoint.getY();
-		final int centerZ = centerPoint.getZ();
 		int randomX;
 		int randomY;
 		int randomZ;
@@ -89,11 +84,6 @@ public class NpcSpawnTerritory
 				}
 				
 				if (GeoEngine.getInstance().getHeight(randomX, randomY, randomZ) > _territory.getHighZ())
-				{
-					continue;
-				}
-				
-				if (!GeoEngine.getInstance().canSeeTarget(randomX, randomY, randomZ, centerX, centerY, centerZ, 0))
 				{
 					continue;
 				}
@@ -134,11 +124,6 @@ public class NpcSpawnTerritory
 				continue;
 			}
 			
-			if (!GeoEngine.getInstance().canSeeTarget(randomX, randomY, randomZ, centerX, centerY, centerZ, 0))
-			{
-				continue;
-			}
-			
 			return location;
 		}
 		
@@ -148,6 +133,35 @@ public class NpcSpawnTerritory
 	public boolean isInsideZone(int x, int y, int z)
 	{
 		return _territory.isInsideZone(x, y, z);
+	}
+	
+	/**
+	 * Tests containment on the XY plane only, ignoring the Z band.<br>
+	 * Banned territories are excluded, like getRandomPoint does.
+	 * @param x
+	 * @param y
+	 * @return {@code true} if the point lies inside the territory polygon
+	 */
+	public boolean isInsideZone(int x, int y)
+	{
+		final int z = _territory.getLowZ();
+		if (!_territory.isInsideZone(x, y, z))
+		{
+			return false;
+		}
+		
+		if (_bannedTerritories != null)
+		{
+			for (ZoneForm territory : _bannedTerritories)
+			{
+				if (territory.isInsideZone(x, y, z))
+				{
+					return false;
+				}
+			}
+		}
+		
+		return true;
 	}
 	
 	public int getHighZ()

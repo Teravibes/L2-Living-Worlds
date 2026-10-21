@@ -528,6 +528,44 @@ public class PhantomPreparationIntegrationTest
 		check(!(boolean) serve.invoke(allocate(PhantomPartyManager.class), member), "full party service waits on blocked Summon Friend target");
 		check(get(member, memberType, "summonFor") == target && caster.getTarget() == null && !caster.isCastingNow() && ((java.util.Map<?, ?>) get(caster, Creature.class, "_reuseTimeStampsSkills")).isEmpty(), "blocked service preserves request without cast target or reuse");
 	}
+	@SuppressWarnings("unchecked")
+	private static void crafterSpoil() throws Exception
+	{
+		final Player crafter = player(99001, 56);
+		set(crafter, Player.class, "_autoUseSettings", new org.l2jmobius.gameserver.model.actor.holders.player.AutoUseSettingsHolder());
+		final Skill spoil = skill(254);
+		set(spoil, Skill.class, "_operateType", org.l2jmobius.gameserver.model.skill.SkillOperateType.A1);
+		set(spoil, Skill.class, "_effectPoint", -100);
+		set(spoil, Skill.class, "_targetType", TargetType.ONE);
+		set(crafter, Creature.class, "_skills", new ConcurrentHashMap<>(java.util.Map.of(254, spoil)));
+		final PhantomManager manager = allocate(PhantomManager.class);
+		for (boolean controller : new boolean[] {false, true})
+		{
+			FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER = controller;
+			set(crafter.getStat(), org.l2jmobius.gameserver.model.actor.stat.CreatureStat.class, "_level", (byte) 25);
+			invoke(manager, "registerAutoSkills", new Class<?>[] {Player.class}, crafter);
+			check(crafter.getAutoUseSettings().getAutoSkills().contains(254), "solo Artisan retains Spoil at 25, controller=" + controller);
+			set(crafter.getStat(), org.l2jmobius.gameserver.model.actor.stat.CreatureStat.class, "_level", (byte) 26);
+			invoke(manager, "registerAutoSkills", new Class<?>[] {Player.class}, crafter);
+			check(!crafter.getAutoUseSettings().getAutoSkills().contains(254), "Artisan registration removes retired Spoil, controller=" + controller);
+			crafter.getAutoUseSettings().getAutoSkills().add(254);
+			Method prune = PhantomManager.class.getDeclaredMethod("pruneSpoilAutoUse", Player.class); prune.setAccessible(true); prune.invoke(null, crafter);
+			check(!crafter.getAutoUseSettings().getAutoSkills().contains(254), "restored Spoil is pruned after leveling, controller=" + controller);
+		}
+		final var members = (java.util.Map<Integer, Object>) get(PhantomPartyManager.getInstance(), PhantomPartyManager.class, "_members");
+		final Class<?> memberType = Class.forName(PhantomPartyManager.class.getName() + "$Member");
+		members.put(crafter.getObjectId(), allocate(memberType));
+		try
+		{
+			set(crafter.getStat(), org.l2jmobius.gameserver.model.actor.stat.CreatureStat.class, "_level", (byte) 20);
+			check(!PhantomManager.canUseSpoil(crafter), "recruited Artisan cannot select Spoil without a sweep routine");
+			set(crafter.getTemplate(), PlayerTemplate.class, "_playerClass", PlayerClass.getPlayerClass(117));
+			set(crafter.getStat(), org.l2jmobius.gameserver.model.actor.stat.CreatureStat.class, "_level", (byte) 80);
+			check(PhantomManager.canUseSpoil(crafter), "recruited Fortune Seeker retains Spoil");
+		}
+		finally { members.remove(crafter.getObjectId()); }
+	}
+
 	public static void main(String[] args) throws Exception
 	{
 		if (args.length > 0) { summonFriendPreflight(); if (failures > 0) { throw new AssertionError("preflight regressions"); } return; }
@@ -537,6 +575,7 @@ public class PhantomPreparationIntegrationTest
 		fullServicePreparationClock();
 		summonFriendPreflight();
 		supportServitorUtility();
+		crafterSpoil();
 		System.out.println("PhantomPreparationIntegrationTest: " + checks + " checks, " + failures + " failures");
 		if (failures > 0) { throw new AssertionError("preparation regressions"); }
 	}

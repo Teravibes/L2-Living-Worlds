@@ -1929,7 +1929,9 @@ public class HotColdHandoff
 		{
 			bot.setSp(player.getSp()); // SP earned for real, spent only at the trainer (the row's skills are the source of truth)
 		}
+		captureGear(bot, player, now); // upgrades first, then capture supplies matching the resulting weapon
 		final long[] consumables = PhantomManager.getInstance().captureLivingConsumables(player);
+		bot.setShotItem((int) consumables[5 + LivingSupplies.POTION_IDS.length]);
 		bot.setSoulshots(consumables[0]); // capture what the bot actually used while hot
 		for (int i = 0; i < LivingSupplies.POTION_IDS.length; i++)
 		{
@@ -1940,7 +1942,6 @@ public class HotColdHandoff
 		bot.setX(player.getX());
 		bot.setY(player.getY());
 		bot.setZ(player.getZ());
-		captureGear(bot, player, now);
 
 		final TravelLeg leg = bot.getLeg();
 		if ((leg != null) && !ColdLife.isHunting(bot.getActivity()))

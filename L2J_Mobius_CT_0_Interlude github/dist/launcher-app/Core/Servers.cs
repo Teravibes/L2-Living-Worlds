@@ -52,7 +52,7 @@ public sealed class Servers
 
         var cfgPath = Path.Combine(workDir, "java.cfg");
         var jvmParams = File.Exists(cfgPath) ? File.ReadAllText(cfgPath).Trim() : "";
-        var args = $"{jvmParams} -jar \"{jarRelative}\"".Trim();
+        var args = $"{jvmParams} -Djava.awt.headless=true -Dlivingworld.serverCenter=true -jar \"{jarRelative}\"".Trim();
 
         _log($"Launching {name} ...");
         var process = Proc.StartHidden(serverExe, args, workDir);

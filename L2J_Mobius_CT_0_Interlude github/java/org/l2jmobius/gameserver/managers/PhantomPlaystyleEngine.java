@@ -280,7 +280,7 @@ public class PhantomPlaystyleEngine
 				continue;
 			}
 			// Outside its authored level window (a level 80 archer has outgrown Power Shot).
-			if (!entry.appliesAt(level))
+			if (!entry.appliesAt(level) || ((entry.skillId == 254) && !PhantomManager.canUseSpoil(npc)))
 			{
 				continue;
 			}

@@ -114,6 +114,18 @@ public final class PlayerRequests
 		return new ArrayList<>(_requests.values());
 	}
 
+	/**
+	 * Cancels every request (a population reset): the requests, what Sateya laid out on them and the cooldowns go, so the
+	 * players may ask again at once. Money owed to players is kept.
+	 */
+	public synchronized void cancelAll()
+	{
+		_dirty |= !_requests.isEmpty() || !_spent.isEmpty() || !_lastOpened.isEmpty();
+		_requests.clear();
+		_spent.clear();
+		_lastOpened.clear();
+	}
+
 	/** The request is cancelled or filled; what it set aside is free. @return the request, or null */
 	public synchronized Request remove(long playerId)
 	{

@@ -15,6 +15,12 @@ public class PhantomFightRulesTest
 		check(PhantomFightRules.outmatched(180, 10, new double[] { 100, 100 }, new double[] { 5, 5 }), "150 taken against 180 HP is over the 80% budget");
 		check(PhantomFightRules.outmatched(1000, 0, new double[] { 100 }, new double[] { 5 }), "a hunter that deals no damage loses");
 		check(!PhantomFightRules.outmatched(1000, 0, new double[] {}, new double[] {}), "no monsters, no fight to lose");
+		// A living bot hunting live: near its level and near its spot only; far below only when nothing else is there.
+		check(PhantomFightRules.livingFit(30, 33, 500) == PhantomFightRules.LivingFit.FITS, "a monster a little above it, near its spot, fits");
+		check(PhantomFightRules.livingFit(30, 36, 500) == PhantomFightRules.LivingFit.NEVER, "six levels above is left alone");
+		check(PhantomFightRules.livingFit(30, 21, 500) == PhantomFightRules.LivingFit.LOW, "nine levels below is only a fallback");
+		check(PhantomFightRules.livingFit(30, 22, 500) == PhantomFightRules.LivingFit.FITS, "eight levels below still fits");
+		check(PhantomFightRules.livingFit(30, 30, 3500) == PhantomFightRules.LivingFit.NEVER, "a monster outside its zone is left alone");
 		System.out.println(failures == 0 ? "OK" : "FAILED");
 		System.exit(failures == 0 ? 0 : 1);
 	}

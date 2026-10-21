@@ -219,6 +219,47 @@ exactly what Giran gains, nobody is paid again, and nothing ever moves back.
   player's invite with "already in a pt". The party is saved in the row's `party` column, so it survives restarts.
 - **Off.** `RealParties = False` turns real parties off; the imagined party stays as it was.
 
+## Crafters, crystals and goals
+
+- **Every crafter.** Every Artisan, Warsmith and Maestro bot crafts at its own level, not only Sateya. Each picks a
+  trade for life from its id: shots only, gear only, or both (`CrafterTrades`, weights, default even). Sateya always
+  makes both. Shot crafters count the shots on sale plus the ones other crafters are still making or carrying, so
+  they do not all fill the same demand; their shots sell in Sateya's shot shops. Gear crafters take hunters' orders
+  one crafter an order, one craft at a time; a real player's request stays with Sateya. The monitor shows the trade.
+- **Crystallizing.** A crafter breaks gear down at the grades its Crystallize skill allows (Artisan D from 20,
+  Warsmith and Maestro C 40, B 52, A 60, S 70). On a town visit it crystallizes the loot pieces whose crystals are
+  worth more than the piece sold as it is (the trader price, or the vendor price when the trader takes no more), and
+  the outgrown pieces it takes off for better ones. Never the pieces of the high end sets of each grade
+  (`CrystallizeProtectedSets`: Brigandine, Manticore, Elven Mithril; Full Plate, Drake, Divine, Karmian, Plated
+  Leather; Blue Wolf, Doom; Majestic, Nightmare; the three S sets), gear it keeps for itself, an order's materials,
+  or wanted items. It keeps `CrafterCrystalKeep` (500) crystals of each grade it can use and sells the rest. By the
+  game's prices crystals are worth about 20% more than the piece at every grade, so the protected list is what keeps
+  the sets on the market. A crafter never buys a piece to crystallize it, so there is no buy and break loop.
+- **Own crystals in crafts.** A crafter's own crystals go into its shots and gear first and cost it nothing; the
+  decision log says how many. With `CrystalFallback = True` the crystals it lacks for shots are still bought at the
+  fixed production price; with `False`, shots are made only from crystals crafters made themselves.
+- **Farming for a goal.** A hunter short of the adena for the gear it wants (or its next grade's piece) compares the
+  zone it levels best in with the zone that pays it the most adena an hour: its drops and, for a spoiler, its spoils
+  at their sale value. When farming gets it there `FarmFasterBy` (1.5) times sooner and the goal is at least
+  `FarmMinHours` (1) away, it farms there until it can buy, then goes back to leveling. It never farms a zone where it
+  loses experience. `FarmForGoals = False` turns it off. The monitor row shows `saving`, `savingGap` and `farming`.
+- **Saving for the next grade.** `GradeSaveLevels` (3) levels before its next grade (20, 40, 52, 61, 76) a hunter
+  holds back the price of the first piece it will want at that grade, and buys no other gear with it.
+- **Leaving a zone that went bad.** Mid-hunt, a bot leaves a zone that still fits its level when it died there not
+  long ago, it is crowded (a quarter over the zone limit), it loses experience there, or another zone it can reach
+  pays it far better (under 70% of the best). The planner says which (priority 45, below town errands). In a party
+  the move waits for a break.
+- **Wanted list.** A gear crafter that lacks materials or the recipe for a piece a hunter wishes for posts a want in
+  its town (`WantedList`). A hunter on its own with no goal of its own takes it up and hunts the zone that fits it and
+  drops the most of it. The town traders take wanted items past their usual cap, and what they buy fills the want.
+  As many hunters chase a want as it takes to bring it in within `WantedTargetHours` (4) at their pace, up to
+  `WantedMaxChasers` (5): 600 Varnish gets several, 3 Animal Bones one. A want runs out about twice its expected time
+  after its first hunter (at most `WantedMaxHours`, 24, also when nobody can chase it) and is not posted again for
+  that long. Wants are kept in memory; after a restart the crafters post again what they still lack.
+- **Live bots.** A living bot hunting in the world leaves monsters more than 5 levels above it and ones farther than
+  3000 from the spot it hunts alone, and takes monsters more than 8 levels below it only when nothing closer to its
+  level is there.
+
 ## Removing bots
 
 The l2admin monitor can delete one bot, the ticked bots, or reduce the population to a number (it picks random bots
@@ -240,6 +281,7 @@ keeps it.
 | Key | Meaning |
 |---|---|
 | `Enabled` | Master on/off switch (default `True`). |
+| `WorkOrders` | Adds the read-only Work Orders tab to the Community Board (see "Work Orders"). Default `True`. |
 | `PopulationSize` | Target number of bots (default 100). Raising it adds bots on the next start; lowering it removes none. |
 | `BirthBatch` | Fewest new bots born per wave while the population grows (0 = all at once). Default 10. A large population gets bigger waves so all bots arrive within about three hours. |
 | `BirthIntervalMinutes` | Minutes between waves of new bots. Default 20. |
@@ -335,6 +377,19 @@ keeps it.
 Town stock (`TownStock`, table `living_town_listings`): the sellable items bots hunt (cold bots from the zone's drop lists and rates, hot bots from the real items in their bag; weapons and armor are left out of the cold count) go into the stock of the town they sell in, each kept as the hunting bot's own listing, like a back-end auction house. A bot is not paid when items drop. It is paid when they sell, or, only while `BotItems` is off, when the stock clears: every status snapshot, a share of each listing (half of it every `TownStockHalfLifeHours`, default 1) is vendored and its owner gets the vendor price. With `BotItems` on, hunters sell their loot to the town traders instead (see "Town traders") and the stock is never cleared. The fake-player SELL and PACKAGE vendors within 6000 units of a town's arrival point sell only that town's stock (no rolled goods): a vendor opens a shop once the town has at least two different items for it, checks every 30 seconds, trims its lines as the goods go and closes when they are gone. When a player buys a line, the items leave the stock and the adena goes to the bots they belonged to (to no one for the trader's items), split by how many each owned: added to the live character when the bot is in the world, else to its row (the shop price is 1.0 to 1.4 times the reference price, so it pays more than the vendor). BUY, Ancient Adena, craft and chat-arranged deal stores are not changed. With the module off, the SELL and PACKAGE vendors roll their own stock as they did before (shots, materials and gear). With `BotItems` on (the default), the hunters' loot and raid loot reach the stock through the town traders; the Merchant's goods go in under her own name. `TownStockShops = False` turns the town stock off while the module runs: bots are paid for their loot at once and the vendors roll their own stock again; the saved stock stays in its table for when it is turned back on (read at start, so it needs a restart). The stock is saved with each status snapshot and written to `LivingPopulation-townstock.json` next to it.
 
 The zone combat model (`ZoneCombat`, rotations, zone supply, deaths, experience) is explained in detail in `ZONE_COMBAT.md`.
+
+## Work Orders
+
+A Community Board tab (`_bbsworkorders`) that shows the server gear plan: every tradeable B, A and S weapon and armor
+piece that can be had, with its sources, read from the server's own data on first open (`GearSources`, built by
+`LivingPopulationManager.gearSources`). A grade page lists the pieces with their best source; a piece's page lists
+all of them: town vendors with their price, crafts with the recipe's success rate, craft level and expected material
+cost per piece (ingredients at reference price, divided by the success rate, since a failed craft eats the
+materials), exchanges (multisell: Pushkin's dual swords, Mammon's unsealing) with what they take, monster drops and
+spoils with their chance per kill at the server's rates and the monster's zone, and raid bosses at the raid drop rates.
+Chests, Dimensional Rift invaders and feedable beasts are marked, since nobody hunts them the usual way. A craft links to
+its recipe's own sources. Quests are not read, so a recipe with no other source is shown as a possible quest reward. Read-only: nothing here changes what bots do;
+it is the first step of the CraftManager (wanted items and bounties come later).
 
 ## Merchant (shot crafting)
 

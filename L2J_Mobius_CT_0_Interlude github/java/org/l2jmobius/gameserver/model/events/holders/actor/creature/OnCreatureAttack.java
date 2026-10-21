@@ -26,11 +26,13 @@ import org.l2jmobius.gameserver.model.events.holders.IBaseEvent;
  */
 public class OnCreatureAttack implements IBaseEvent
 {
-	private Creature _attacker;
-	private Creature _target;
+	private final Creature _attacker;
+	private final Creature _target;
 	
-	public OnCreatureAttack()
+	public OnCreatureAttack(Creature attacker, Creature target)
 	{
+		_attacker = attacker;
+		_target = target;
 	}
 	
 	public Creature getAttacker()
@@ -38,19 +40,9 @@ public class OnCreatureAttack implements IBaseEvent
 		return _attacker;
 	}
 	
-	public synchronized void setAttacker(Creature attacker)
-	{
-		_attacker = attacker;
-	}
-	
 	public Creature getTarget()
 	{
 		return _target;
-	}
-	
-	public synchronized void setTarget(Creature target)
-	{
-		_target = target;
 	}
 	
 	@Override

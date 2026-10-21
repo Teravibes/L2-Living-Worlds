@@ -1867,7 +1867,7 @@ public class PhantomPartyManager
 
 	private void setFree(Member state, boolean free)
 	{
-		if (FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER)
+		if (FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER || (state.role != PartyRole.BOUNTY_HUNTER))
 		{
 			state.npc.getAutoUseSettings().getAutoSkills().removeIf(id -> (id == SPOIL_SKILL_ID) || (id == SWEEPER_SKILL_ID) || (id == 302));
 		}

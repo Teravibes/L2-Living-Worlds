@@ -156,11 +156,15 @@ public class Formulas
 		std[Stat.POWER_ATTACK_SPEED.ordinal()] = new Calculator();
 		std[Stat.POWER_ATTACK_SPEED.ordinal()].addFunc(FuncPAtkSpeed.getInstance());
 		
-		std[Stat.MAGIC_ATTACK_SPEED.ordinal()] = new Calculator();
-		std[Stat.MAGIC_ATTACK_SPEED.ordinal()].addFunc(FuncMAtkSpeed.getInstance());
-		
-		std[Stat.MOVE_SPEED.ordinal()] = new Calculator();
-		std[Stat.MOVE_SPEED.ordinal()].addFunc(FuncMoveSpeed.getInstance());
+		// NPC casting and movement speeds are used as defined, unless the WIT and DEX bonuses are enabled for them.
+		if (!NpcConfig.NPC_SPEEDS_WITHOUT_STAT_BONUS)
+		{
+			std[Stat.MAGIC_ATTACK_SPEED.ordinal()] = new Calculator();
+			std[Stat.MAGIC_ATTACK_SPEED.ordinal()].addFunc(FuncMAtkSpeed.getInstance());
+			
+			std[Stat.MOVE_SPEED.ordinal()] = new Calculator();
+			std[Stat.MOVE_SPEED.ordinal()].addFunc(FuncMoveSpeed.getInstance());
+		}
 		
 		return std;
 	}
@@ -1446,8 +1450,16 @@ public class Formulas
 			return false;
 		}
 		
+		// Backport of upstream L2J Mobius CT_0 (calcCubicSkillSuccess as upstream has it in October 2026): Interlude cubic sub-skills keep their land chance in activateRate
+		// (no skill-level power), so the old power-only base rate made Viper, Poltergeist, Binding, Aqua, Spark and Attractive cubics never land.
+		final int activateRate = skill.getActivateRate();
+		if ((activateRate == -1) || (activateRate > 99) || (skill.getBasicProperty() == BaseStat.NONE))
+		{
+			return true;
+		}
+		
 		// Calculate BaseRate.
-		final double baseRate = skill.getPower();
+		final double baseRate = activateRate > 0 ? activateRate : skill.getPower();
 		final double statMod = skill.getBasicProperty().calcBonus(target);
 		double rate = (baseRate / statMod);
 		
@@ -1749,7 +1761,7 @@ public class Formulas
 			return 0;
 		}
 		
-		return creature.calcStat(Stat.FALL, (fallHeight * creature.getMaxHp()) / 1000, null, null);
+		return creature.calcStat(Stat.FALL, (fallHeight * creature.getMaxHp()) / 1000, null, null) * (GeneralConfig.FALLING_DAMAGE_MULTIPLIER / 100.0);
 	}
 	
 	public static boolean calcBlowSuccess(Creature creature, Creature target, Skill skill)

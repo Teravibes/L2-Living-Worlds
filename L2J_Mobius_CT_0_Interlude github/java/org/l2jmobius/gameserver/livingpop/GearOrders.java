@@ -25,10 +25,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The book of gear orders that the hunters and the Merchant share. A hunter that wishes for a piece she can craft puts a
- * wish in the book; she works through the wishes strongest hunter first (the highest level gets the first grab at her
- * time and at the materials), turns one into an order she crafts and, when the piece is ready, parks it in a town for the
- * hunter to come and trade for. A wish stays in the book until it is filled or goes stale, so demand does not vanish
+ * The book of gear orders that the hunters and the crafters share. A hunter that wishes for a piece a crafter can craft
+ * puts a wish in the book; the crafters work through the wishes strongest hunter first (the highest level gets the first
+ * grab at their time and at the materials), and the first crafter to take a wish turns it into its own order: one crafter
+ * an order, each crafting one at a time. When the piece is ready it is parked in a town for the hunter to come and trade for. A wish stays in the book until it is filled or goes stale, so demand does not vanish
  * while she crafts. Pure (no game types), so the standalone test lane covers it. {@link #encode} and {@link #decode} keep it
  * across a restart.
  */
@@ -56,9 +56,15 @@ public final class GearOrders
 	 * @param town the town the finished piece is parked in (READY)
 	 * @param craftMs how long she crafts it (CRAFTING)
 	 * @param at when the order last changed state or was refreshed
+	 * @param crafter the crafter that took it (0 while it is a wish)
 	 */
-	public record Order(long botId, int botLevel, int productId, long budget, State state, long price, long advance, String town, long craftMs, long at)
+	public record Order(long botId, int botLevel, int productId, long budget, State state, long price, long advance, String town, long craftMs, long at, long crafter)
 	{
+		public Order(long botId, int botLevel, int productId, long budget, State state, long price, long advance, String town, long craftMs, long at)
+		{
+			this(botId, botLevel, productId, budget, state, price, advance, town, craftMs, at, 0L);
+		}
+
 		/** @return what the hunter still owes when it comes for the piece */
 		public long due()
 		{
@@ -138,19 +144,59 @@ public final class GearOrders
 		return count;
 	}
 
+	/** @return how many orders for a piece one crafter has ready (its own pieces parked for their hunters) */
+	public synchronized int ready(int productId, long crafter)
+	{
+		int count = 0;
+		for (Order order : _orders.values())
+		{
+			count += ((order.state() == State.READY) && (order.productId() == productId) && (order.crafter() == crafter)) ? 1 : 0;
+		}
+		return count;
+	}
+
+	/** @return how many orders a crafter has taken and not yet handed over (crafting or ready) */
+	public synchronized int open(long crafter)
+	{
+		int count = 0;
+		for (Order order : _orders.values())
+		{
+			count += ((order.state() != State.WISH) && (order.crafter() == crafter)) ? 1 : 0;
+		}
+		return count;
+	}
+
 	/**
-	 * She takes the wish and starts crafting it.
-	 * @param route the last town of her buying trip (where she crafts)
-	 * @return the order, or null when there was no wish
+	 * Gives the orders taken before orders had a crafter (saved by an older version, when only the Merchant crafted) to her.
+	 * @param crafter the Merchant
 	 */
-	public synchronized Order accept(long botId, long price, long advance, long craftMs, String route, long now)
+	public synchronized void adopt(long crafter)
+	{
+		for (Map.Entry<Long, Order> entry : _orders.entrySet())
+		{
+			final Order o = entry.getValue();
+			if ((o.state() != State.WISH) && (o.crafter() == 0L))
+			{
+				entry.setValue(new Order(o.botId(), o.botLevel(), o.productId(), o.budget(), o.state(), o.price(), o.advance(), o.town(), o.craftMs(), o.at(), crafter));
+				_dirty = true;
+			}
+		}
+	}
+
+	/**
+	 * A crafter takes the wish and starts crafting it. Only one crafter gets it: the wish is gone once it is taken.
+	 * @param crafter the crafter
+	 * @param route the last town of its buying trip (where it crafts)
+	 * @return the order, or null when there was no wish (another crafter took it, or it was dropped)
+	 */
+	public synchronized Order accept(long botId, long crafter, long price, long advance, long craftMs, String route, long now)
 	{
 		final Order old = _orders.get(botId);
-		if ((old == null) || (old.state() != State.WISH))
+		if ((old == null) || (old.state() != State.WISH) || (crafter == botId))
 		{
 			return null;
 		}
-		final Order order = new Order(botId, old.botLevel(), old.productId(), old.budget(), State.CRAFTING, price, advance, route, craftMs, now);
+		final Order order = new Order(botId, old.botLevel(), old.productId(), old.budget(), State.CRAFTING, price, advance, route, craftMs, now, crafter);
 		_orders.put(botId, order);
 		_dirty = true;
 		return order;
@@ -164,10 +210,23 @@ public final class GearOrders
 		{
 			return null;
 		}
-		final Order order = new Order(botId, old.botLevel(), old.productId(), old.budget(), State.READY, old.price(), old.advance(), town, 0L, now);
+		final Order order = new Order(botId, old.botLevel(), old.productId(), old.budget(), State.READY, old.price(), old.advance(), town, 0L, now, old.crafter());
 		_orders.put(botId, order);
 		_dirty = true;
 		return order;
+	}
+
+	/** @return every order in any state (a population reset settles them) */
+	public synchronized List<Order> all()
+	{
+		return new ArrayList<>(_orders.values());
+	}
+
+	/** Drops every order (a population reset). */
+	public synchronized void clear()
+	{
+		_dirty |= !_orders.isEmpty();
+		_orders.clear();
 	}
 
 	/** The order is done or cancelled. @return the order that was removed, or null */
@@ -193,12 +252,12 @@ public final class GearOrders
 		return list;
 	}
 
-	/** @return the order Sateya is crafting now, or null (she crafts one at a time) */
-	public synchronized Order crafting()
+	/** @return the order a crafter is crafting now, or null (each crafts one at a time) */
+	public synchronized Order crafting(long crafter)
 	{
 		for (Order order : _orders.values())
 		{
-			if (order.state() == State.CRAFTING)
+			if ((order.state() == State.CRAFTING) && (order.crafter() == crafter))
 			{
 				return order;
 			}
@@ -240,7 +299,7 @@ public final class GearOrders
 		final StringBuilder sb = new StringBuilder();
 		for (Order o : _orders.values())
 		{
-			sb.append(o.botId()).append('|').append(o.botLevel()).append('|').append(o.productId()).append('|').append(o.budget()).append('|').append(o.state()).append('|').append(o.price()).append('|').append(o.advance()).append('|').append((o.town() == null) ? "" : o.town()).append('|').append(o.craftMs()).append('|').append(o.at()).append('\n');
+			sb.append(o.botId()).append('|').append(o.botLevel()).append('|').append(o.productId()).append('|').append(o.budget()).append('|').append(o.state()).append('|').append(o.price()).append('|').append(o.advance()).append('|').append((o.town() == null) ? "" : o.town()).append('|').append(o.craftMs()).append('|').append(o.at()).append('|').append(o.crafter()).append('\n');
 		}
 		_dirty = false;
 		return sb.toString();
@@ -260,7 +319,7 @@ public final class GearOrders
 			{
 				final String[] p = line.split("\\|", -1);
 				final long botId = Long.parseLong(p[0]);
-				_orders.put(botId, new Order(botId, Integer.parseInt(p[1]), Integer.parseInt(p[2]), Long.parseLong(p[3]), State.valueOf(p[4]), Long.parseLong(p[5]), Long.parseLong(p[6]), p[7].isEmpty() ? null : p[7], Long.parseLong(p[8]), Long.parseLong(p[9])));
+				_orders.put(botId, new Order(botId, Integer.parseInt(p[1]), Integer.parseInt(p[2]), Long.parseLong(p[3]), State.valueOf(p[4]), Long.parseLong(p[5]), Long.parseLong(p[6]), p[7].isEmpty() ? null : p[7], Long.parseLong(p[8]), Long.parseLong(p[9]), (p.length > 10) ? Long.parseLong(p[10]) : 0L));
 			}
 			catch (RuntimeException e)
 			{

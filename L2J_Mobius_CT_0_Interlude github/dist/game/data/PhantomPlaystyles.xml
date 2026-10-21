@@ -78,7 +78,7 @@
 	  Sleep (1069), Dryad Root (1201), Resurrection (1016), heals, songs and dances. The party manager
 	  casts them with its own threat/survival/CC/support logic.
 	- Toggles and stances (Arcane Power, Parry Stance...): only toggles listed with use="STANCE" are ever
-	  turned on (so far the daggers' Vicious Stance); the rest are still unused (FPC-133).
+	  turned on (the daggers' Vicious Stance, the Orc Mystic and Shaman's Soul Cry); the rest are still unused (FPC-133).
 	- Sweeper, Force Meditation and Pain of Sagittarius: dedicated corpse/downtime owners.
 	  Provoke uses native effect-point hate only on guarded existing Warlord packs.
 	  Cubic upkeep stays in the party knight manager.
@@ -168,9 +168,12 @@
 	</playstyle>
 
 	<!-- Orc Mystic (49) -> shaman roots (overlord/warcryer). No plain bolt - its damage is the HP-drain plus the Chill Flame / Venom damage-over-time (DEBUFF entries: a DoT has no direct hit, so a ROTATION entry never fires);
-	     Venom is its early durable-target poison. Soul Cry (toggle), Chant of Battle (party buff) and the
+	     Venom is its early durable-target poison. Soul Cry is kept on as a STANCE (below); Chant of Battle (party buff) and the
 	     fear/sleep CC are deliberately left to upkeep / the manager. -->
 	<playstyle name="Orc Mystic (base)" classIds="49">
+		<!-- Soul Cry is the mystic's only damage before Life Drain at 7 (+4.5 P.Atk at level 1, 1 MP a second): without it a level 1 mystic
+		     needs about 15 s per Gremlin and dies in about one fight in five; with it about 7 s and never (cold fight sim, ColdTactics). -->
+		<skill id="1001" name="Soul Cry"    use="STANCE"   when="ALWAYS" />
 		<skill id="1095" name="Venom"       use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
 		<skill id="1100" name="Chill Flame" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
 		<skill id="1090" name="Life Drain"  use="ROTATION" when="MP_ABOVE" mpAbove="30" />
@@ -220,6 +223,8 @@
 	     before it; Venom is a separate poison that stacks. Life Drain is the direct filler. Fear, Madness, Dreaming
 	     Spirit and the Seals are left to upkeep / the manager, as for the Orc Mystic. -->
 	<playstyle name="Orc Shaman (1st class)" classIds="50">
+		<!-- The Shaman still melees between buffs (isWarcryerLine), so it keeps Soul Cry on too. -->
+		<skill id="1001" name="Soul Cry"    use="STANCE"   when="ALWAYS" />
 		<skill id="1107" name="Frost Flame" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
 		<skill id="1100" name="Chill Flame" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
 		<skill id="1095" name="Venom"       use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
@@ -703,8 +708,8 @@
 		<skill id="424" name="War Frenzy"        use="STANCE"   when="PVP" />
 		<skill id="422" name="Polearm Accuracy"  use="STANCE"   when="PVP" />
 		<skill id="340" name="Riposte Stance"    use="STANCE"   when="PVP,TARGET_FIGHTER" />
-		<!-- The Warsmith line learns Spoil too (Artisan, lv10) - same reasoning as Fortune Seeker. -->
-		<skill id="254" name="Spoil"        use="DEBUFF"   when="NOT_SPOILED" />
+		<!-- Inherited Spoil 1 has magic level 10 and never improves on this line; retire it after level 25. -->
+		<skill id="254" name="Spoil"        use="DEBUFF"   when="NOT_SPOILED" maxLevel="25" />
 		<skill id="260" name="Hammer Crush" use="CONTROL"  when="DEBUFF_MISSING" paceMs="5000" />
 		<skill id="362" name="Armor Crush"  use="ROTATION" when="ALWAYS" />
 		<skill id="347" name="Earthquake"   use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />

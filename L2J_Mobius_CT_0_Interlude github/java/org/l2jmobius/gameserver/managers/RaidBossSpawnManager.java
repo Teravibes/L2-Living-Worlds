@@ -78,6 +78,9 @@ public class RaidBossSpawnManager
 		_storedInfo.clear();
 		_schedules.clear();
 		
+		// Project hook: one-off raid boss spawn fixes for databases installed before they shipped.
+		RaidBossSpawnFixes.apply();
+		
 		try (Connection con = DatabaseFactory.getConnection();
 			Statement s = con.createStatement();
 			ResultSet rs = s.executeQuery("SELECT * FROM raidboss_spawnlist ORDER BY boss_id"))

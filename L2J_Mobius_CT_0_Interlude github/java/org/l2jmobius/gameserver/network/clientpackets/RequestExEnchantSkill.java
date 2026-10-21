@@ -180,14 +180,27 @@ public class RequestExEnchantSkill extends ClientPacket
 		}
 		else
 		{
-			if (skill.getLevel() > 100)
+			if (PlayerConfig.ES_KEEP_LEVEL_ON_FAIL)
 			{
-				_skillLevel = baseLevel;
-				player.addSkill(SkillData.getInstance().getSkill(_skillId, _skillLevel), true);
-				player.sendSkillList();
+				// The skill stays at the level it had before this attempt, so the attempt costs its SP and experience as a
+				// success does: otherwise a failure would cost nothing and retrying would make every enchant a sure one.
+				player.getStat().removeExpAndSp(requiredExp, requiredSp);
+				final StatusUpdate su = new StatusUpdate(player.getObjectId());
+				su.addAttribute(StatusUpdate.SP, (int) player.getSp());
+				player.sendPacket(su);
+				player.sendMessage("Skill enchant failed. The skill keeps its current enchant level.");
 			}
-			
-			player.sendPacket(SystemMessageId.SKILL_ENCHANT_FAILED_THE_SKILL_WILL_BE_INITIALIZED);
+			else
+			{
+				if (skill.getLevel() > 100)
+				{
+					_skillLevel = baseLevel;
+					player.addSkill(SkillData.getInstance().getSkill(_skillId, _skillLevel), true);
+					player.sendSkillList();
+				}
+				
+				player.sendPacket(SystemMessageId.SKILL_ENCHANT_FAILED_THE_SKILL_WILL_BE_INITIALIZED);
+			}
 			
 			if (GeneralConfig.LOG_SKILL_ENCHANTS)
 			{
@@ -200,12 +213,14 @@ public class RequestExEnchantSkill extends ClientPacket
 		player.updateUserInfo();
 		player.sendSkillList();
 		
-		// Update all the shortcuts to this skill.
+		// Update all the shortcuts to this skill, at the level the player now has (a failure that keeps the level leaves it
+		// below the level that was attempted).
+		final int shortcutLevel = player.getSkillLevel(_skillId);
 		for (Shortcut sc : player.getAllShortcuts())
 		{
 			if ((sc.getId() == _skillId) && (sc.getType() == ShortcutType.SKILL))
 			{
-				final Shortcut newsc = new Shortcut(sc.getSlot(), sc.getPage(), sc.getType(), sc.getId(), _skillLevel);
+				final Shortcut newsc = new Shortcut(sc.getSlot(), sc.getPage(), sc.getType(), sc.getId(), shortcutLevel);
 				player.sendPacket(new ShortcutRegister(newsc));
 				player.registerShortcut(newsc);
 			}

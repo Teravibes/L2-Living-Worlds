@@ -437,6 +437,14 @@ public class ColdBotDao
 	public boolean update(ColdBot bot)
 	{
 		final TownStock stock = _stock;
+		synchronized ((stock == null) ? this : stock)
+		{
+			return updateLocked(bot, stock);
+		}
+	}
+
+	private boolean updateLocked(ColdBot bot, TownStock stock)
+	{
 		final List<String> sold = (stock == null) ? List.of() : bot.takeSoldToTrader();
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement ps = con.prepareStatement(UPDATE))
@@ -450,8 +458,9 @@ public class ColdBotDao
 			try
 			{
 				write(ps, bot);
-				saveTrader(con, stock, sold);
+				saveTrader(con, stock, bot.getId(), sold);
 				con.commit();
+				stock.commitSales(bot.getId());
 			}
 			catch (Exception e)
 			{
@@ -519,7 +528,7 @@ public class ColdBotDao
 	}
 
 	/** Writes the trader's listings a bot's sale changed, with their current counts, on the bot's own connection. */
-	private static void saveTrader(Connection con, TownStock stock, List<String> sold) throws Exception
+	private static void saveTrader(Connection con, TownStock stock, long botId, List<String> sold) throws Exception
 	{
 		try (PreparedStatement replace = con.prepareStatement("REPLACE INTO living_town_listings (town,owner_id,item_id,quantity) VALUES (?,?,?,?)");
 			PreparedStatement delete = con.prepareStatement("DELETE FROM living_town_listings WHERE town=? AND owner_id=? AND item_id=?"))
@@ -528,7 +537,7 @@ public class ColdBotDao
 			{
 				final int itemId = Integer.parseInt(entry.substring(0, entry.indexOf(':')));
 				final String town = entry.substring(entry.indexOf(':') + 1);
-				final long count = stock.count(town, TownStock.TRADER, itemId);
+				final long count = stock.count(town, TownStock.TRADER, itemId) + stock.pendingSale(botId, town, itemId);
 				final PreparedStatement ps = (count > 0) ? replace : delete;
 				ps.setString(1, town);
 				ps.setLong(2, TownStock.TRADER);

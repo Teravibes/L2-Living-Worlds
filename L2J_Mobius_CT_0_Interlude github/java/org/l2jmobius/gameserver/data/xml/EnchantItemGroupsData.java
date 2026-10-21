@@ -32,6 +32,7 @@ import org.l2jmobius.gameserver.data.holders.RangeChanceHolder;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enchant.EnchantItemGroup;
 import org.l2jmobius.gameserver.model.item.enchant.EnchantRateItem;
+import org.l2jmobius.gameserver.model.item.enchant.EnchantScroll;
 import org.l2jmobius.gameserver.model.item.enchant.EnchantScrollGroup;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 
@@ -223,12 +224,31 @@ public class EnchantItemGroupsData implements IXmlReader
 	}
 	
 	/**
+	 * The over-enchant cap also allows the highest maxEnchant a scroll sets in EnchantItemData.xml, since a scroll can take an
+	 * item up to it. It does not depend on the Player.ini rate lists, so clearing a list later never turns items that were
+	 * enchanted with it into over-enchanted ones. A scroll without its own maxEnchant (the 65535 default) sets no cap here.
+	 */
+	private static int withScrollCap(int derived)
+	{
+		int cap = derived;
+		for (EnchantScroll scroll : EnchantItemData.getInstance().getScrolls())
+		{
+			final int max = scroll.getMaxEnchantLevel();
+			if ((max > 0) && (max < 65535))
+			{
+				cap = Math.max(cap, max);
+			}
+		}
+		return cap;
+	}
+	
+	/**
 	 * Gets the maximum weapon enchant level allowed.
 	 * @return the maximum weapon enchant level.
 	 */
 	public int getMaxWeaponEnchant()
 	{
-		return _maxWeaponEnchant;
+		return withScrollCap(_maxWeaponEnchant);
 	}
 	
 	/**
@@ -237,7 +257,7 @@ public class EnchantItemGroupsData implements IXmlReader
 	 */
 	public int getMaxArmorEnchant()
 	{
-		return _maxArmorEnchant;
+		return withScrollCap(_maxArmorEnchant);
 	}
 	
 	/**
@@ -246,7 +266,7 @@ public class EnchantItemGroupsData implements IXmlReader
 	 */
 	public int getMaxAccessoryEnchant()
 	{
-		return _maxAccessoryEnchant;
+		return withScrollCap(_maxAccessoryEnchant);
 	}
 	
 	public static EnchantItemGroupsData getInstance()

@@ -172,7 +172,7 @@ public class SignsPriest extends Npc
 							break;
 						}
 					}
-					else if ((cabal == SevenSigns.CABAL_DAWN) && FeatureConfig.ALT_GAME_CASTLE_DAWN) // dawn
+					else if ((cabal == SevenSigns.CABAL_DAWN) && FeatureConfig.ALT_GAME_CASTLE_DAWN && (player.getPlayerClass().level() >= 2)) // dawn
 					{
 						// clans without castle need to pay participation fee
 						final Clan clan = player.getClan();
@@ -214,6 +214,48 @@ public class SignsPriest extends Npc
 				case 4: // Join a Cabal - SevenSigns 4 [0]1 x
 				{
 					final int newSeal = Integer.parseInt(command.substring(15));
+					
+					// The join dialog refuses characters without a class transfer, a direct bypass has to refuse them as well.
+					if (player.getPlayerClass().level() == 0)
+					{
+						if (this instanceof DawnPriest)
+						{
+							showChatWindow(player, 33, "dawn_firstclass", false);
+						}
+						else
+						{
+							showChatWindow(player, 33, "dusk_firstclass", false);
+						}
+						return;
+					}
+					
+					// A crafted join has to match what the priest offers, its own side and one of the three seals.
+					if ((newSeal < SevenSigns.SEAL_AVARICE) || (newSeal > SevenSigns.SEAL_STRIFE) || (cabal != ((this instanceof DawnPriest) ? SevenSigns.CABAL_DAWN : SevenSigns.CABAL_DUSK)))
+					{
+						return;
+					}
+					
+					// Joining is only offered during the competition period.
+					if (!SevenSigns.getInstance().isCompetitionPeriod())
+					{
+						showChatWindow(player);
+						return;
+					}
+					
+					// A member rejoining would switch sides and keep the contribution score.
+					if (SevenSigns.getInstance().getPlayerCabal(player.getObjectId()) != SevenSigns.CABAL_NULL)
+					{
+						if (this instanceof DawnPriest)
+						{
+							showChatWindow(player, 33, "dawn_member", false);
+						}
+						else
+						{
+							showChatWindow(player, 33, "dusk_member", false);
+						}
+						return;
+					}
+					
 					if (player.getPlayerClass().level() >= 1)
 					{
 						// even if in htmls is said that ally can have castle too, but it is not
@@ -225,7 +267,8 @@ public class SignsPriest extends Npc
 						}
 						
 						// If the player is trying to join the Lords of Dawn, check if they are carrying a Lord's certificate. If not then try to take the required amount of adena instead.
-						if (FeatureConfig.ALT_GAME_CASTLE_DAWN && (cabal == SevenSigns.CABAL_DAWN))
+						// The fee only applies after the second class transfer, the castle restriction on Dusk still applies after the first (C3 retail).
+						if (FeatureConfig.ALT_GAME_CASTLE_DAWN && (cabal == SevenSigns.CABAL_DAWN) && (player.getPlayerClass().level() >= 2))
 						{
 							boolean allowJoinDawn = false;
 							if ((clan != null) && (clan.getCastleId() > 0))
@@ -311,12 +354,6 @@ public class SignsPriest extends Npc
 				case 21:
 				{
 					final int contribStoneId = Integer.parseInt(command.substring(14, 18));
-					final Item contribBlueStones = player.getInventory().getItemByItemId(SevenSigns.SEAL_STONE_BLUE_ID);
-					final Item contribGreenStones = player.getInventory().getItemByItemId(SevenSigns.SEAL_STONE_GREEN_ID);
-					final Item contribRedStones = player.getInventory().getItemByItemId(SevenSigns.SEAL_STONE_RED_ID);
-					final int contribBlueStoneCount = contribBlueStones == null ? 0 : contribBlueStones.getCount();
-					final int contribGreenStoneCount = contribGreenStones == null ? 0 : contribGreenStones.getCount();
-					final int contribRedStoneCount = contribRedStones == null ? 0 : contribRedStones.getCount();
 					int score = SevenSigns.getInstance().getPlayerContribScore(player.getObjectId());
 					int contributionCount = 0;
 					boolean contribStonesFound = false;
@@ -345,29 +382,17 @@ public class SignsPriest extends Npc
 					{
 						case SevenSigns.SEAL_STONE_BLUE_ID:
 						{
-							blueContrib = (FeatureConfig.ALT_MAXIMUM_PLAYER_CONTRIB - score) / SevenSigns.BLUE_CONTRIB_POINTS;
-							if (blueContrib > contribBlueStoneCount)
-							{
-								blueContrib = contributionCount;
-							}
+							blueContrib = Math.min(contributionCount, (FeatureConfig.ALT_MAXIMUM_PLAYER_CONTRIB - score) / SevenSigns.BLUE_CONTRIB_POINTS);
 							break;
 						}
 						case SevenSigns.SEAL_STONE_GREEN_ID:
 						{
-							greenContrib = (FeatureConfig.ALT_MAXIMUM_PLAYER_CONTRIB - score) / SevenSigns.GREEN_CONTRIB_POINTS;
-							if (greenContrib > contribGreenStoneCount)
-							{
-								greenContrib = contributionCount;
-							}
+							greenContrib = Math.min(contributionCount, (FeatureConfig.ALT_MAXIMUM_PLAYER_CONTRIB - score) / SevenSigns.GREEN_CONTRIB_POINTS);
 							break;
 						}
 						case SevenSigns.SEAL_STONE_RED_ID:
 						{
-							redContrib = (FeatureConfig.ALT_MAXIMUM_PLAYER_CONTRIB - score) / SevenSigns.RED_CONTRIB_POINTS;
-							if (redContrib > contribRedStoneCount)
-							{
-								redContrib = contributionCount;
-							}
+							redContrib = Math.min(contributionCount, (FeatureConfig.ALT_MAXIMUM_PLAYER_CONTRIB - score) / SevenSigns.RED_CONTRIB_POINTS);
 							break;
 						}
 					}
@@ -399,7 +424,12 @@ public class SignsPriest extends Npc
 						player.sendPacket(msg);
 					}
 					
-					if (!contribStonesFound)
+					if ((contributionCount > 0) && ((redContrib + greenContrib + blueContrib) <= 0))
+					{
+						// A requested amount that does not fit under the contribution limit.
+						player.sendPacket(SystemMessageId.CONTRIBUTION_LEVEL_HAS_EXCEEDED_THE_LIMIT_YOU_MAY_NOT_CONTINUE);
+					}
+					else if (!contribStonesFound)
 					{
 						if (this instanceof DawnPriest)
 						{
@@ -440,7 +470,7 @@ public class SignsPriest extends Npc
 					final int redStoneCount = redStones == null ? 0 : redStones.getCount();
 					int contribScore = SevenSigns.getInstance().getPlayerContribScore(player.getObjectId());
 					boolean stonesFound = false;
-					if (contribScore == FeatureConfig.ALT_MAXIMUM_PLAYER_CONTRIB)
+					if (contribScore >= FeatureConfig.ALT_MAXIMUM_PLAYER_CONTRIB)
 					{
 						player.sendPacket(SystemMessageId.CONTRIBUTION_LEVEL_HAS_EXCEEDED_THE_LIMIT_YOU_MAY_NOT_CONTINUE);
 					}
@@ -530,7 +560,12 @@ public class SignsPriest extends Npc
 									player.sendPacket(msg);
 								}
 								
-								if (!stonesFound)
+								if (!stonesFound && ((redStoneCount + greenStoneCount + blueStoneCount) > 0))
+								{
+									// Stones are carried, but none fit under the contribution limit.
+									player.sendPacket(SystemMessageId.CONTRIBUTION_LEVEL_HAS_EXCEEDED_THE_LIMIT_YOU_MAY_NOT_CONTINUE);
+								}
+								else if (!stonesFound)
 								{
 									if (this instanceof DawnPriest)
 									{

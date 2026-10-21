@@ -28,6 +28,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -145,6 +146,7 @@ public class LivingPopulationManager
 	private final TownStockDao _townStockDao = new TownStockDao();
 	private static final Set<Integer> SHOT_ITEMS = Set.of(1463, 1464, 3948, 3949); // a Merchant's shots stay on sale until they sell
 	private volatile MerchantConfig _merchant; // null = Merchants do not craft
+	private volatile Crafters.Weights _crafterWeights = Crafters.Weights.defaults(); // CrafterTrades: how the Artisan line bots share out shots and gear
 	private final ShotDemand _shotDemand = new ShotDemand(); // shots fired per hour by each town's hunters (what a Merchant produces for)
 	private volatile double _stockHalfLifeHours = 1.0; // unsold town stock: half of it is cleared (paid at the vendor price) in this long
 	private volatile long _lastStockSweep; // when the town stock last cleared, 0 until the first tick
@@ -165,6 +167,13 @@ public class LivingPopulationManager
 	private volatile int _populationTarget; // PopulationSize, until the monitor lowers it while running
 	// Bots the monitor asked to remove, by id. Each is cooled first if hot, then its row and character are deleted.
 	private final Set<Long> _removals = ConcurrentHashMap.newKeySet();
+	private volatile boolean _resetPending; // a population reset from the monitor: wipe the market once every bot is gone
+	// The bots that existed when the reset was asked for: once they are deleted their ids no longer tell a hunter's gear
+	// order from a player's, so the market wipe reads them from here.
+	private final Set<Long> _resetBotIds = ConcurrentHashMap.newKeySet();
+	// Most bots deleted per resolver tick (a reset of a large population is spread over several ticks rather than holding
+	// the resolver thread on thousands of character deletions at once).
+	private static final int REMOVALS_PER_TICK = 100;
 	private int _resolveCursor = 0; // round-robin start index for the resolver, so a large population is advanced fairly
 
 	protected LivingPopulationManager()
@@ -459,6 +468,133 @@ public class LivingPopulationManager
 		return ((overflow.hub() != null) && overflow.hub().equals(town)) ? overflow.capOf(itemId, stackable) : _traders.capOf(itemId, stackable);
 	}
 
+	private volatile Set<Integer> _crystalProtectedChests = Set.of(); // CrystallizeProtectedSets: the chest item of every set never crystallized
+	private volatile Set<Integer> _crystalProtected; // every piece of those sets, worked out on first use
+	private volatile long _crystalKeep = 500L; // CrafterCrystalKeep: crystals of each grade a crafter keeps for its own crafts
+	private volatile boolean _crystalFallback = true; // CrystalFallback: crystals a crafter lacks are bought at the fixed production price
+
+	/**
+	 * @param protectedChests the chest item of each armor set that is never crystallized (all its pieces are protected)
+	 * @param keep how many crystals of each grade it can use a crafter keeps
+	 * @param fallback whether crystals a crafter lacks for shots are bought at the fixed production price
+	 */
+	public void setCrystallize(Set<Integer> protectedChests, long keep, boolean fallback)
+	{
+		_crystalFallback = fallback;
+		_crystalProtectedChests = (protectedChests == null) ? Set.of() : Set.copyOf(protectedChests);
+		_crystalProtected = null;
+		_crystalKeep = Math.max(0L, keep);
+	}
+
+	/** @param params how crafters post what they lack and how many hunters chase it (Wanted* in module.ini) */
+	public void setWanted(WantedList.Params params)
+	{
+		_wanted.setParams(params);
+	}
+
+	/** @return the open wants, oldest first, for the monitor */
+	public List<WantedList.Entry> wanted()
+	{
+		return _wanted.entries();
+	}
+
+	/**
+	 * A hunter takes up a crafter's want, keeps chasing the one it has, or lets it go. Only a hunter on its own with no goal
+	 * of its own to save for chases, and only an item a zone that fits its level drops.
+	 */
+	private void assignWanted(ColdBot bot, int level, long now, List<DecisionLog.Event> events)
+	{
+		final boolean free = (_storage != null) && _townStockShops && ColdLife.isHunting(bot.getActivity()) && (bot.getParty() == 0L) && (bot.getSavingGap() <= 0L) && (tradeOf(bot) == null);
+		if (!free)
+		{
+			_wanted.release(bot.getId());
+			return;
+		}
+		final WantedList.Entry before = _wanted.chasing(bot.getId());
+		final boolean spoiler = LivingSupplies.isSpoiler(bot.getClassId());
+		final double killsPerHour = Math.max(0.3, bot.getKillRate()) * 60.0;
+		final WantedList.Entry entry = _wanted.chase(bot.getId(), itemId ->
+		{
+			double best = 0.0;
+			for (ZoneCatalog.Zone zone : _catalog.zones())
+			{
+				if (!zone.isStarter() && zone.suits(level))
+				{
+					best = Math.max(best, zoneItems(zone.name(), level, spoiler).getOrDefault(itemId, 0.0));
+				}
+			}
+			return best * killsPerHour;
+		}, now);
+		if ((entry != null) && (entry != before))
+		{
+			final ColdBot crafter = botById(entry.wantedBy());
+			final ItemTemplate item = ItemData.getInstance().getTemplate(entry.itemId());
+			events.add(new DecisionLog.Event(null, "Took up a want posted in " + entry.town() + ": " + DecisionLog.num(entry.remaining()) + " " + ((item == null) ? ("item " + entry.itemId()) : item.getName()) + " for " + ((crafter == null) ? "a crafter" : crafter.getName()) + " (" + entry.chasers().size() + " of " + entry.needed() + " hunters on it)"));
+		}
+	}
+
+	/** A crafter posts what keeps it from crafting a piece a hunter wishes for, so hunters bring it in. */
+	private void postWants(GearCrafting.Recipe recipe, long wisher, GearCrafting.Market market, long now)
+	{
+		for (ColdBot crafter : _bots)
+		{
+			final Crafters.Trade trade = tradeOf(crafter);
+			if ((trade == null) || !trade.gear() || (crafter.getId() == wisher) || (!isBotId(wisher) && !ShotCrafting.MERCHANT.equalsIgnoreCase(crafter.getName())))
+			{
+				continue;
+			}
+			final Map<Integer, Long> lacking = GearCrafting.missing(recipe, crafter.getLevel(), crafter.getGearRecipes(), market);
+			if ((lacking == null) || lacking.isEmpty())
+			{
+				continue;
+			}
+			final String town = (crafter.getTown() != null) ? crafter.getTown() : GearCrafting.C_TOWN;
+			final List<String> posted = new ArrayList<>();
+			lacking.forEach((itemId, count) ->
+			{
+				final boolean fresh = _wanted.entries().stream().noneMatch(e -> (e.productId() == recipe.productId()) && (e.itemId() == itemId));
+				if ((_wanted.want(town, itemId, recipe.productId(), crafter.getId(), count, now) != null) && fresh)
+				{
+					final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+					posted.add(DecisionLog.num(count) + " " + ((item == null) ? ("item " + itemId) : item.getName()));
+				}
+			});
+			if (!posted.isEmpty())
+			{
+				crafter.getDecisions().add(now, null, "Posted a want in " + town + " for " + String.join(", ", posted) + ": what it lacks to craft item " + recipe.productId() + " for a hunter");
+			}
+			return; // one crafter posts it, not every one of them
+		}
+	}
+
+	/** @return every piece of the protected sets: chest, legs, head, gloves, feet and shield, from the server's armor sets */
+	private Set<Integer> crystalProtected()
+	{
+		Set<Integer> pieces = _crystalProtected;
+		if (pieces != null)
+		{
+			return pieces;
+		}
+		final Set<Integer> all = new HashSet<>();
+		for (int chest : _crystalProtectedChests)
+		{
+			all.add(chest);
+			final org.l2jmobius.gameserver.data.holders.ArmorSet set = org.l2jmobius.gameserver.data.xml.ArmorSetData.getInstance().getSet(chest);
+			if (set != null)
+			{
+				all.addAll(set.getLegs());
+				all.addAll(set.getHead());
+				all.addAll(set.getGloves());
+				all.addAll(set.getFeet());
+				all.addAll(set.getShieldIds());
+			}
+		}
+		all.remove(0);
+		pieces = Set.copyOf(all);
+		_crystalProtected = pieces;
+		return pieces;
+	}
+
 	public void setBotItems(boolean on, int futureGearLevels, int loadPercent, int townAtPercent)
 	{
 		_storage = on ? new ItemStorage(Math.max(0, futureGearLevels), Math.max(1, Math.min(100, loadPercent)), Math.max(1, Math.min(100, townAtPercent)) / 100.0) : null;
@@ -647,7 +783,8 @@ public class LivingPopulationManager
 				@Override
 				public long room(int itemId)
 				{
-					return Math.max(0L, traderCap(town, itemId, _catalog.stackable(itemId)) - _townStock.count(town, itemId));
+					// A wanted item is taken past the usual cap, as many as the crafters still want.
+					return Math.max(Math.max(0L, traderCap(town, itemId, _catalog.stackable(itemId)) - _townStock.reservedCount(town, itemId)), _wanted.remaining(itemId));
 				}
 
 				@Override
@@ -678,10 +815,77 @@ public class LivingPopulationManager
 		}
 
 		@Override
+		public Crystallizer.Items crystalItems()
+		{
+			return new Crystallizer.Items()
+			{
+				@Override
+				public Crystallizer.Yield yield(int itemId)
+				{
+					final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+					if ((item == null) || !item.isEquipable() || item.isQuestItem() || (item.getCrystalType() == CrystalType.NONE) || (item.getCrystalCount() <= 0))
+					{
+						return null;
+					}
+					final int grade = item.getCrystalType().ordinal(); // D 1 to S 5
+					return ((grade < 1) || (grade > 5)) ? null : new Crystallizer.Yield(grade, item.getCrystalCount());
+				}
+
+				@Override
+				public boolean isProtected(int itemId)
+				{
+					return crystalProtected().contains(itemId) || _wanted.isWanted(itemId); // a crafter wants it as it is
+				}
+			};
+		}
+
+		@Override
+		public long crystalKeep()
+		{
+			return _crystalKeep;
+		}
+
+		@Override
+		public double incomePerKill(String zone, int level, boolean spoiler)
+		{
+			final DropYield.Yield yield = _travelConfig.dropIncome() ? zoneYield(zone, level, spoiler) : null;
+			return (yield == null) ? Double.NaN : (yield.adena() + yield.loot());
+		}
+
+		@Override
 		public void toTrader(ColdBot bot, String town, int itemId, long count)
 		{
-			_townStock.add(town, TownStock.TRADER, itemId, count);
+			if (_stockSaving)
+			{
+				_townStock.stageSale(bot.getId(), town, itemId, count);
+			}
+			else
+			{
+				_townStock.add(town, TownStock.TRADER, itemId, count);
+			}
 			bot.soldToTrader(town, itemId); // its row save writes this listing in the same step
+			for (WantedList.Entry filled : _wanted.fill(itemId, count))
+			{
+				final ColdBot crafter = botById(filled.wantedBy());
+				if (crafter != null)
+				{
+					crafter.getDecisions().add(System.currentTimeMillis(), null, "Its want for " + DecisionLog.num(filled.filled()) + " of item " + filled.itemId() + " is filled: the hunters brought them to the traders");
+				}
+			}
+		}
+
+		@Override
+		public double itemsPerKill(String zone, int level, boolean spoiler, int itemId)
+		{
+			final Map<Integer, Double> items = zoneItems(zone, level, spoiler);
+			return items.isEmpty() ? Double.NaN : items.getOrDefault(itemId, 0.0);
+		}
+
+		@Override
+		public int chasing(ColdBot bot)
+		{
+			final WantedList.Entry entry = _wanted.chasing(bot.getId());
+			return (entry == null) ? 0 : entry.itemId();
 		}
 
 		private static boolean dwarf(ColdBot bot)
@@ -709,6 +913,18 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** @param weights how the Artisan line bots share out the trades (shots only, gear only, both) */
+	public void setCrafterTrades(Crafters.Weights weights)
+	{
+		_crafterWeights = (weights == null) ? Crafters.Weights.defaults() : weights;
+	}
+
+	/** @return what this bot crafts, or null when it does not craft (crafting off, or not of the Artisan line) */
+	Crafters.Trade tradeOf(ColdBot bot)
+	{
+		return (_merchant == null) ? null : Crafters.tradeOf(bot.getClassId(), bot.getId(), ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()), _crafterWeights);
+	}
+
 	/** @param merchant the Merchant's settings, or null for no crafting trips */
 	public void setMerchant(MerchantConfig merchant)
 	{
@@ -730,6 +946,7 @@ public class LivingPopulationManager
 	private final PlayerRequests _requests = new PlayerRequests(); // what real players asked Sateya for, and what she laid out on their orders (saved)
 	private final Map<Long, long[]> _blocked = new ConcurrentHashMap<>(); // hunters held up by stock a player's request set aside: bot id to {product, time}
 	private final GearOrders _gearOrders = new GearOrders(); // the book of gear orders the hunters and the Merchant share (saved)
+	private final WantedList _wanted = new WantedList(); // what the crafters lack, for the hunters to find (in memory)
 	private volatile List<GearCrafting.Recipe> _gearRecipeList;
 
 	/**
@@ -826,12 +1043,50 @@ public class LivingPopulationManager
 		public boolean suppliesShot(int shotItemId)
 		{
 			final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shotItemId);
-			final ColdBot merchant = merchantBot();
-			if ((recipe == null) || (merchant == null))
+			if (recipe == null)
 			{
 				return false;
 			}
-			return ((merchant.getRecipes() & ShotCrafting.bit(recipe)) != 0) || (_townStock.count(recipe.saleTown(), shotItemId) > 0L);
+			if (_townStock.count(recipe.saleTown(), shotItemId) > 0L)
+			{
+				return true;
+			}
+			for (ColdBot crafter : _bots)
+			{
+				final Crafters.Trade trade = tradeOf(crafter);
+				if ((trade != null) && trade.shots() && ((crafter.getRecipes() & ShotCrafting.bit(recipe)) != 0))
+				{
+					return true; // a crafter that knows the recipe supplies it
+				}
+			}
+			return false;
+		}
+
+		@Override
+		public Crafters.Trade trade(ColdBot bot)
+		{
+			return tradeOf(bot);
+		}
+
+		@Override
+		public long inFlight(int shotItemId, long exceptBot)
+		{
+			long count = 0L;
+			for (ColdBot crafter : _bots)
+			{
+				if ((crafter.getId() != exceptBot) && (crafter.getCarryItem() == shotItemId) && (crafter.getCarryCount() > 0L))
+				{
+					count += crafter.getCarryCount();
+				}
+			}
+			return count;
+		}
+
+		@Override
+		public String crafterName(long crafterId)
+		{
+			final ColdBot crafter = botById(crafterId);
+			return (crafter == null) ? ShotCrafting.MERCHANT : crafter.getName();
 		}
 
 		@Override
@@ -902,6 +1157,12 @@ public class LivingPopulationManager
 		public ShotCrafting.Prices prices()
 		{
 			return _config.prices();
+		}
+
+		@Override
+		public boolean crystalFallback()
+		{
+			return _crystalFallback;
 		}
 
 		@Override
@@ -1016,19 +1277,24 @@ public class LivingPopulationManager
 		@Override
 		public void gearWish(long botId, int botLevel, int productId, long budget, long now)
 		{
-			final ColdBot merchant = merchantBot();
-			final GearCrafting.Recipe recipe = ((merchant == null) || (gearParams() == null)) ? null : gearRecipeOf(productId);
-			// Only what she can craft now is asked for: a wish nobody can fill is no demand.
-			if ((recipe != null) && GearCrafting.craftable(recipe, merchant.getLevel(), merchant.getGearRecipes(), snapshotMarket(GearCrafting.STOCK_SHARE)))
+			final GearCrafting.Recipe recipe = (gearParams() == null) ? null : gearRecipeOf(productId);
+			// Only what a gear crafter (not the wisher itself) can craft now is asked for: a wish nobody can fill is no demand.
+			final GearCrafting.Market market = (recipe == null) ? null : snapshotMarket(GearCrafting.STOCK_SHARE);
+			if ((recipe != null) && anyCrafterCan(recipe, botId, market))
 			{
 				_gearOrders.wish(botId, botLevel, productId, budget, now);
 				_blocked.remove(botId);
+				_wanted.withdraw(productId); // nothing is lacking for it any more
 			}
 			else
 			{
 				_gearOrders.clearWish(botId);
+				if (recipe != null)
+				{
+					postWants(recipe, botId, market, now); // lacking materials or the recipe: a crafter asks the hunters for them
+				}
 				// Held up only by stock a player's request has set aside? Remembered, so the player can be asked.
-				if ((recipe != null) && GearCrafting.craftable(recipe, merchant.getLevel(), merchant.getGearRecipes(), snapshotMarket(GearCrafting.STOCK_SHARE, PlayerRequests.ALL_FREE)))
+				if ((recipe != null) && anyCrafterCan(recipe, botId, snapshotMarket(GearCrafting.STOCK_SHARE, PlayerRequests.ALL_FREE)))
 				{
 					_blocked.put(botId, new long[]
 					{
@@ -1118,13 +1384,13 @@ public class LivingPopulationManager
 		}
 
 		@Override
-		public GearOrders.Order gearCrafting()
+		public GearOrders.Order gearCrafting(long crafter)
 		{
-			return _gearOrders.crafting();
+			return _gearOrders.crafting(crafter);
 		}
 
 		@Override
-		public List<String> gearAccept(GearOrders.Order wish, GearCrafting.Quote quote, long advance, long craftMs, long now)
+		public ColdLife.GearAccepted gearAccept(ColdBot crafter, GearOrders.Order wish, GearCrafting.Quote quote, long advance, long craftMs, long now)
 		{
 			final GearCrafting.Recipe recipe = quote.recipe();
 			// The hunter pays its advance first; if it cannot, nothing happens.
@@ -1140,9 +1406,32 @@ public class LivingPopulationManager
 			{
 				needs.merge(recipe.recipeItemId(), 1L, Long::sum);
 			}
+			// The crystals it made by crystallizing go in first: taken out of its bag now, put back if the order falls through.
+			final Map<Integer, Long> ownCrystals = new HashMap<>();
+			long saved = 0L;
+			if (_storage != null)
+			{
+				final Map<Integer, Long> bag = crafter.getItems().held();
+				for (Map.Entry<Integer, Long> need : needs.entrySet())
+				{
+					final long own = (Crystallizer.crystalGrade(need.getKey()) > 0) ? Math.min(need.getValue(), bag.getOrDefault(need.getKey(), 0L)) : 0L;
+					final GearCrafting.Cost whole = (own > 0L) ? GearCrafting.cost(need.getKey(), need.getValue(), market) : null;
+					final GearCrafting.Cost rest = (whole == null) ? null : GearCrafting.cost(need.getKey(), need.getValue() - own, market);
+					if ((rest != null) && crafter.getItems().remove(need.getKey(), own))
+					{
+						ownCrystals.put(need.getKey(), own);
+						saved += Math.max(0L, whole.adena() - rest.adena());
+						need.setValue(need.getValue() - own);
+					}
+				}
+			}
 			final List<TownStock.Listing> receipts = new ArrayList<>();
 			for (Map.Entry<Integer, Long> need : needs.entrySet())
 			{
+				if (need.getValue() <= 0L)
+				{
+					continue; // all of it from its own crystals
+				}
 				final GearCrafting.Cost cost = GearCrafting.cost(need.getKey(), need.getValue(), market);
 				boolean ok = cost != null;
 				long left = ok ? cost.fromStock() : 0L;
@@ -1168,6 +1457,7 @@ public class LivingPopulationManager
 				if (!ok)
 				{
 					_townStock.restore(receipts); // the stock moved since she planned: nothing is bought
+					ownCrystals.forEach((item, count) -> crafter.getItems().takeIn(item, count));
 					if (advance > 0L)
 					{
 						payOwner(wish.botId(), advance, EconomyLedger.Flow.REFUNDS, null);
@@ -1179,9 +1469,10 @@ public class LivingPopulationManager
 			{
 				towns.add(GearCrafting.C_TOWN); // everything came from the vendors: one stop at the shops in Giran
 			}
-			if (_gearOrders.accept(wish.botId(), quote.price(), advance, craftMs, towns.get(towns.size() - 1), now) == null)
+			if (_gearOrders.accept(wish.botId(), crafter.getId(), quote.price(), advance, craftMs, towns.get(towns.size() - 1), now) == null)
 			{
 				_townStock.restore(receipts); // the wish was dropped meanwhile (cancelled): nothing is bought
+				ownCrystals.forEach((item, count) -> crafter.getItems().takeIn(item, count));
 				if (advance > 0L)
 				{
 					payOwner(wish.botId(), advance, EconomyLedger.Flow.REFUNDS, null);
@@ -1195,25 +1486,25 @@ public class LivingPopulationManager
 				payOwner(taken.owner(), paid, EconomyLedger.Flow.BOT_TRADE_IN, taken.town());
 				EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, taken.town(), taken.itemId(), taken.count(), paid);
 			}
+			ownCrystals.forEach((item, count) -> EconomyLedger.get().move(EconomyLedger.Move.CRYSTALS_USED, towns.get(towns.size() - 1), item, count, 0L));
 			// What she laid out stays on record until the order is paid: if nobody pays, she keeps the materials.
 			_requests.spend(wish.botId(), quote.outlay(), toLongs(recipe.ingredients()));
 			if (_requests.remove(wish.botId()) != null)
 			{
 				tell(wish.botId(), "I'm done with my last job. I have the materials and I'm starting on yours now: it takes about " + Math.max(1L, craftMs / 60_000L) + " minutes. I'll whisper you when it's ready.");
 			}
-			return towns;
+			return new ColdLife.GearAccepted(towns, saved);
 		}
 
 		@Override
 		public void gearReady(long botId, String town, long now)
 		{
 			final GearOrders.Order order = _gearOrders.ready(botId, town, now);
-			final ColdBot merchant = merchantBot();
-			if ((order != null) && (merchant != null))
+			if ((order != null) && (order.crafter() != 0L))
 			{
 				final GearCrafting.Recipe recipe = gearRecipeOf(order.productId());
-				// The piece is parked in the town's stock under her name; extra pieces of a craft stay for later orders.
-				_townStock.add(town, merchant.getId(), order.productId(), (recipe == null) ? 1L : recipe.perCraft());
+				// The piece is parked in the town's stock under its crafter's name; extra pieces of a craft stay for later orders.
+				_townStock.add(town, order.crafter(), order.productId(), (recipe == null) ? 1L : recipe.perCraft());
 				EconomyLedger.get().move(EconomyLedger.Move.CRAFTED, town, order.productId(), (recipe == null) ? 1L : recipe.perCraft(), 0L);
 				if (!isBotId(botId))
 				{
@@ -1227,8 +1518,7 @@ public class LivingPopulationManager
 		public List<LivingGear.Offer> gearOffers(long botId, String town, LivingGear.Items items)
 		{
 			final GearOrders.Order order = _gearOrders.of(botId);
-			final ColdBot merchant = merchantBot();
-			if ((order == null) || (merchant == null) || (order.state() != GearOrders.State.READY) || !town.equals(order.town()) || (_townStock.count(town, merchant.getId(), order.productId()) < 1L))
+			if ((order == null) || (order.state() != GearOrders.State.READY) || !town.equals(order.town()) || (_townStock.count(town, order.crafter(), order.productId()) < 1L))
 			{
 				return List.of();
 			}
@@ -1257,8 +1547,8 @@ public class LivingPopulationManager
 		{
 			return false;
 		}
-		final ColdBot crafter = merchantBot();
-		final List<TownStock.Listing> taken = (crafter == null) ? null : _townStock.take(town, crafter.getId(), productId, 1); // her own piece, never a hunter's or the trader's copy of it
+		final long crafter = order.crafter();
+		final List<TownStock.Listing> taken = (crafter == 0L) ? null : _townStock.take(town, crafter, productId, 1); // the crafter's own piece, never a hunter's or the trader's copy of it
 		if (taken == null)
 		{
 			return false;
@@ -1271,17 +1561,34 @@ public class LivingPopulationManager
 		EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, productId, 1L, Math.max(0L, paid));
 		_gearOrders.remove(botId);
 		_requests.settle(botId);
-		// The pieces of the craft beyond the ones other orders hold are excess once this trade is done: Sateya sells them to a vendor at half their reference price.
-		final ColdBot merchant = merchantBot();
-		final long spare = (merchant == null) ? 0L : (_townStock.count(town, merchant.getId(), productId) - _gearOrders.ready(productId));
-		if ((spare > 0L) && (_townStock.take(town, merchant.getId(), productId, spare) != null))
+		// The pieces of the craft beyond the ones its other orders hold are excess once this trade is done: the crafter sells them to a vendor at half their reference price.
+		final long spare = _townStock.count(town, crafter, productId) - _gearOrders.ready(productId, crafter);
+		if ((spare > 0L) && (_townStock.take(town, crafter, productId, spare) != null))
 		{
 			final ItemTemplate item = ItemData.getInstance().getTemplate(productId);
 			final long value = spare * ((item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L));
-			payOwner(merchant.getId(), value, EconomyLedger.Flow.VENDOR_SALES, town);
+			payOwner(crafter, value, EconomyLedger.Flow.VENDOR_SALES, town);
 			EconomyLedger.get().move(EconomyLedger.Move.VENDORED, town, productId, spare, value);
 		}
 		return true;
+	}
+
+	/**
+	 * @param recipe a gear recipe
+	 * @param wisher the hunter that wants the piece (it never crafts its own order)
+	 * @return whether a gear crafter in the population can craft it now, at its own craft level and with the recipes it knows
+	 */
+	private boolean anyCrafterCan(GearCrafting.Recipe recipe, long wisher, GearCrafting.Market market)
+	{
+		for (ColdBot crafter : _bots)
+		{
+			final Crafters.Trade trade = tradeOf(crafter);
+			if ((trade != null) && trade.gear() && (crafter.getId() != wisher) && (isBotId(wisher) || ShotCrafting.MERCHANT.equalsIgnoreCase(crafter.getName())) && GearCrafting.craftable(recipe, crafter.getLevel(), crafter.getGearRecipes(), market))
+			{
+				return true; // a player's request is only for the Merchant
+			}
+		}
+		return false;
 	}
 
 	/** @return the Merchant, Sateya, or null while she is not in the population */
@@ -1385,6 +1692,167 @@ public class LivingPopulationManager
 			_gearRecipeList = list;
 		}
 		return list;
+	}
+
+	private volatile Map<Integer, GearSources.Entry> _gearSources;
+	private final AtomicBoolean _gearSourcesBuilding = new AtomicBoolean();
+
+	/**
+	 * The gear plan if it is built; else starts building it in the background (it reads every item and npc, too long for a
+	 * player's packet thread) and returns null, so the board can say it is coming.
+	 * @return the plan, or null while it is being built
+	 */
+	public Map<Integer, GearSources.Entry> gearSourcesOrBuild()
+	{
+		final Map<Integer, GearSources.Entry> table = _gearSources;
+		if ((table == null) && _gearSourcesBuilding.compareAndSet(false, true))
+		{
+			ThreadPool.execute(() ->
+			{
+				try
+				{
+					gearSources();
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: could not build the Work Orders gear plan: " + e.getMessage(), e);
+				}
+				finally
+				{
+					_gearSourcesBuilding.set(false);
+				}
+			});
+		}
+		return table;
+	}
+
+	/**
+	 * The server gear plan for the Work Orders board: every tradeable B grade or better weapon and armor piece that can be
+	 * had, and the recipes for them, each with its sources (town vendors, crafts, monster drops and spoils, raid bosses).
+	 * Built once on first use from the item, recipe, npc and buylist data. Quests are not read.
+	 * @return item id to its entry; items with no source are left out
+	 */
+	public Map<Integer, GearSources.Entry> gearSources()
+	{
+		Map<Integer, GearSources.Entry> table = _gearSources;
+		if (table != null)
+		{
+			return table;
+		}
+		// Without gear slots there is no catalog; one made here gives the vendor prices and the shadow check all the same.
+		final GearCatalog gear = (_gear != null) ? _gear : new GearCatalog(false, 0);
+		final Map<Integer, Integer> grades = new HashMap<>(); // item -> grade, 0 for a recipe
+		for (ItemTemplate item : ItemData.getInstance().getAllItems())
+		{
+			if ((item != null) && (item.isWeapon() || item.isArmor()) && (item.getCrystalType().ordinal() >= 3) && item.isTradeable() && ((gear.piece(item.getId()) == null) || !gear.piece(item.getId()).shadow()))
+			{
+				grades.put(item.getId(), item.getCrystalType().ordinal());
+			}
+		}
+		final Map<Integer, List<GearSources.Source>> sources = new HashMap<>();
+		final Map<Integer, Integer> recipes = new HashMap<>();
+		// shortcut: ingredients at reference price; the price book (phase 2) replaces this, and items priced 0 show as "no price".
+		final IntToLongFunction referencePrice = id ->
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(id);
+			return (item == null) ? 0L : item.getReferencePrice();
+		};
+		for (org.l2jmobius.gameserver.model.item.recipe.RecipeList recipe : org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().getAllRecipes())
+		{
+			final ItemTemplate scroll = ItemData.getInstance().getTemplate(recipe.getRecipeId());
+			if ((scroll == null) || !grades.containsKey(recipe.getItemId()))
+			{
+				continue;
+			}
+			final Map<Integer, Integer> ingredients = new HashMap<>();
+			for (org.l2jmobius.gameserver.data.holders.RecipeHolder part : recipe.getRecipes())
+			{
+				ingredients.merge(part.getItemId(), part.getQuantity(), Integer::sum);
+			}
+			final long cost = GearSources.craftCost(ingredients, recipe.getCount(), recipe.getSuccessRate(), referencePrice);
+			sources.computeIfAbsent(recipe.getItemId(), k -> new ArrayList<>()).add(new GearSources.Source(GearSources.Kind.CRAFT, scroll.getName(), recipe.getLevel(), recipe.getSuccessRate() / 100.0, cost, recipe.getRecipeId()));
+			recipes.put(recipe.getRecipeId(), 0);
+		}
+		grades.putAll(recipes);
+		for (int itemId : grades.keySet())
+		{
+			final long price = gear.vendorPrice(itemId);
+			if (price > 0)
+			{
+				sources.computeIfAbsent(itemId, k -> new ArrayList<>()).add(new GearSources.Source(GearSources.Kind.SHOP, "Town vendor", 0, 1.0, price, 0));
+			}
+		}
+		// Exchanges (multisell): Pushkin's dual swords, Mammon's unsealing and the like. Adena counts at 1 each.
+		for (org.l2jmobius.gameserver.model.multisell.ListContainer list : org.l2jmobius.gameserver.data.xml.MultisellData.getInstance().getLists())
+		{
+			final NpcTemplate npc = ((list.getNpcsAllowed() == null) || list.getNpcsAllowed().isEmpty()) ? null : NpcData.getInstance().getTemplate(list.getNpcsAllowed().iterator().next()); // lists open to any npc have no set
+			for (org.l2jmobius.gameserver.model.multisell.Entry exchange : list.getEntries())
+			{
+				final Map<Integer, Integer> takes = new java.util.LinkedHashMap<>();
+				for (org.l2jmobius.gameserver.model.multisell.Ingredient part : exchange.getIngredients())
+				{
+					takes.merge(part.getItemId(), part.getItemCount(), Integer::sum);
+				}
+				final StringBuilder where = new StringBuilder((npc == null) ? "Exchange" : npc.getName()).append(':');
+				for (Map.Entry<Integer, Integer> part : takes.entrySet())
+				{
+					final ItemTemplate item = ItemData.getInstance().getTemplate(part.getKey());
+					where.append(' ').append(part.getValue()).append(" x ").append((item == null) ? ("item " + part.getKey()) : item.getName()).append(',');
+				}
+				where.setLength(where.length() - 1);
+				final long cost = GearSources.craftCost(takes, 1, 100, id -> (id == DropYield.ADENA) ? 1L : referencePrice.applyAsLong(id));
+				for (org.l2jmobius.gameserver.model.multisell.Ingredient product : exchange.getProducts())
+				{
+					if (grades.containsKey(product.getItemId()))
+					{
+						sources.computeIfAbsent(product.getItemId(), k -> new ArrayList<>()).add(new GearSources.Source(GearSources.Kind.EXCHANGE, where.toString(), 0, 1.0, cost, 0));
+					}
+				}
+			}
+		}
+		final Map<Integer, String> zoneOf = new HashMap<>();
+		for (ZoneCatalog.Zone zone : _catalog.zones())
+		{
+			for (ZoneCatalog.Monster monster : zone.monsters())
+			{
+				zoneOf.putIfAbsent(monster.npcId(), zone.name());
+			}
+		}
+		final DropYield.Rates rates = dropRates();
+		final DropYield.Rates raidRates = raidDropRates();
+		final DropYield.Items items = dropItems(null);
+		for (NpcTemplate npc : NpcData.getInstance().getTemplates(t -> (t.getDropGroups() != null) || (t.getDropList() != null) || (t.getSpoilList() != null)))
+		{
+			final int level = npc.getLevel();
+			final boolean raid = npc.isType("RaidBoss") || npc.isType("GrandBoss");
+			final String zone = zoneOf.get(npc.getId());
+			// Monsters nobody hunts the usual way are marked: chests need a key, rift invaders the Dimensional Rift, beasts feeding.
+			final String kind = npc.isType("Chest") ? " [chest]" : (npc.isType("RiftInvader") ? " [rift]" : (npc.isType("FeedableBeast") ? " [fed beast]" : ""));
+			final String where = ((zone == null) ? npc.getName() : (npc.getName() + " (" + zone + ")")) + kind;
+			for (Map.Entry<Integer, Double> drop : DropYield.chances(deathDrops(npc), List.of(), false, level, level, raid ? raidRates : rates, items).entrySet())
+			{
+				if (grades.containsKey(drop.getKey()))
+				{
+					sources.computeIfAbsent(drop.getKey(), k -> new ArrayList<>()).add(new GearSources.Source(raid ? GearSources.Kind.RAID : GearSources.Kind.DROP, where, level, drop.getValue(), 0L, 0));
+				}
+			}
+			for (Map.Entry<Integer, Double> spoil : DropYield.chances(List.of(), spoilDrops(npc), true, level, level, rates, items).entrySet())
+			{
+				if (grades.containsKey(spoil.getKey()))
+				{
+					sources.computeIfAbsent(spoil.getKey(), k -> new ArrayList<>()).add(new GearSources.Source(GearSources.Kind.SPOIL, where, level, spoil.getValue(), 0L, 0));
+				}
+			}
+		}
+		table = new HashMap<>();
+		for (Map.Entry<Integer, List<GearSources.Source>> entry : sources.entrySet())
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(entry.getKey());
+			table.put(entry.getKey(), new GearSources.Entry(entry.getKey(), item.getName(), grades.get(entry.getKey()), GearSources.ranked(entry.getValue())));
+		}
+		table = Map.copyOf(table);
+		_gearSources = table;
+		return table;
 	}
 
 	private GearCrafting.Recipe gearRecipeOf(int productId)
@@ -1514,12 +1982,16 @@ public class LivingPopulationManager
 		}
 		final long now = System.currentTimeMillis();
 		final ColdBot merchant = merchantBot();
+		if (merchant != null)
+		{
+			_gearOrders.adopt(merchant.getId()); // orders saved before orders had a crafter were all hers
+		}
 		// A player that has not come for its piece in an hour: she is refunded and keeps the materials.
 		for (GearOrders.Order late : _gearOrders.orders(GearOrders.State.READY))
 		{
 			if ((_requests.spent(late.botId()) != null) && ((now - late.at()) > PlayerRequests.HOLD_MS) && !isBotId(late.botId()) && (_gearOrders.remove(late.botId()) != null))
 			{
-				lapse(late, merchant);
+				lapse(late, botById(late.crafter()));
 			}
 		}
 		for (GearOrders.Order gone : _gearOrders.expire(now, params.wishMs(), params.readyMs(), 24L * 3_600_000L))
@@ -1532,7 +2004,7 @@ public class LivingPopulationManager
 				}
 				continue;
 			}
-			lapse(gone, merchant);
+			lapse(gone, botById(gone.crafter()));
 		}
 	}
 
@@ -1813,7 +2285,7 @@ public class LivingPopulationManager
 		}
 		_requests.open(id, sender.getName(), sender.getLevel(), recipe.productId(), mats, now);
 		_gearOrders.wish(id, PLAYER_PRIORITY, recipe.productId(), sender.getAdena(), now); // a player's own request goes ahead of the hunters' queue
-		final boolean busy = (_gearOrders.crafting() != null) || (merchant.getActivity() != null && merchant.getActivity().startsWith("gear_"));
+		final boolean busy = (_gearOrders.crafting(merchant.getId()) != null) || (merchant.getActivity() != null && merchant.getActivity().startsWith("gear_"));
 		return "I can make that for about " + quote.price() + " adena. I've set the materials aside for you. "
 			+ (busy ? "I'm busy with another job right now; I'll message you when I'm done with it and start yours. " : "I'll start as soon as I'm next free and whisper you. ")
 			+ "When it's ready, come to me and whisper 'trade'. Keep the adena on you: I check that you can pay when I start and again when you trade. If you haven't paid within " + (PlayerRequests.HOLD_MS / 60_000L) + " minutes of it being ready, I cancel the order (any advance goes back to you) and keep the materials. Whisper 'cancel' to drop it before I start.";
@@ -2117,15 +2589,21 @@ public class LivingPopulationManager
 			}
 		}
 
-		// Removals asked for while the server was down, before any new bot is born.
+		// Removals asked for while the server was down, before any new bot is born. A reset the server stopped in the
+		// middle of carries on first.
 		_populationTarget = Math.max(0, config.populationSize());
+		resumeReset();
 		readRequests();
 		removeRequested();
 
 		// Reconcile the population toward the configured target: seed any bots missing to reach it. This covers the first
 		// run (nothing loaded) and a later increase of PopulationSize. Reducing the target does not delete existing bots
 		// (they hold persistent progression); shrinking is an explicit admin action, not a silent side effect of config.
-		seed(now);
+		// A population reset waits for its last bot to go and the market wipe before any new bot is born.
+		if (!_resetPending)
+		{
+			seed(now);
+		}
 
 		LOGGER.info("LivingPopulation: started with " + _bots.size() + " cold bot(s).");
 
@@ -2397,9 +2875,9 @@ public class LivingPopulationManager
 		final long now = System.currentTimeMillis();
 		readRequests();
 		removeRequested();
-		if (now >= _nextBirthAt)
+		if ((now >= _nextBirthAt) && !_resetPending)
 		{
-			seed(now); // the next wave of new bots, while the population is below its target
+			seed(now); // the next wave of new bots, while the population is below its target (not during a reset)
 		}
 
 		// Follow the server and model real hunting: honor its XP rate, use its real experience table for the per-level
@@ -2603,7 +3081,7 @@ public class LivingPopulationManager
 				final double shotsEach = shotsPerKillOf(combat, bot, progress.level(), economyParams);
 				bot.setShotsPerKill(shotsEach); // the shot stock target follows it
 				final ColdEconomy.Params shotParams = economyParams.withSoulshotsPerKill(shotsEach);
-				final ColdEconomy.Params botEconomy = combat.enabled() ? shotParams.withKillsPerMinute(botKillsPerMinute) : shotParams;
+				final ColdEconomy.Params botEconomy = shotParams.withKillsPerMinute(botKillsPerMinute);
 				final ColdEconomy.State after = ColdEconomy.accrue(before, progress.level(), huntedMs, botEconomy, (yield == null) ? -1.0 : (yield.adena() * lootScale), events);
 				recordShotDemand(bot, combat, before, after, botEconomy, huntedMs, now);
 				huntAdena = Math.max(0L, after.adena() - before.adena());
@@ -2653,6 +3131,7 @@ public class LivingPopulationManager
 				bot.setAdena(after.adena());
 				bot.setSoulshots(after.soulshots());
 				bot.setRewardClaimed(after.rewardClaimed());
+				assignWanted(bot, bot.getLevel(), now, events);
 				ColdLife.advance(bot, now, elapsed, life, events);
 			}
 			else if (economy)
@@ -2764,7 +3243,8 @@ public class LivingPopulationManager
 			final ColdBot member = members.get(i);
 			final boolean self = member == bot;
 			levels[i] = self ? level : member.getLevel();
-			rates[i] = self ? soloKills : ((member.getSoloKillRate() > 0.0) ? member.getSoloKillRate() : soloKills); // a partner not rated yet counts at the bot's own pace
+			rates[i] = self ? soloKills : ((member.getSoloKillRate() >= 0.0) ? member.getSoloKillRate() : soloKills); // a partner not rated yet counts at the bot's own pace
+			rates[i] = ammoRate(member, rates[i], 0L, 1.0);
 			healed |= !self && ZoneCombat.isHealer(member.getClassId());
 			spoils |= LivingSupplies.isSpoiler(member.getClassId());
 		}
@@ -2906,7 +3386,7 @@ public class LivingPopulationManager
 		final double full = killsPerMinuteOf(combat, bot, level, flat, 1.0, huntedMs);
 		if (!combat.knows(bot.getZone()))
 		{
-			return full;
+			return ammoRate(bot, full, huntedMs, (economyParams == null) ? 1.0 : shotsPerKillOf(combat, bot, level, economyParams));
 		}
 		final double shots = shotFractionOf(bot, level, full, huntedMs, economyParams);
 		double rate = (shots >= 1.0) ? full : killsPerMinuteOf(combat, bot, level, flat, shots, huntedMs);
@@ -2915,7 +3395,12 @@ public class LivingPopulationManager
 			// The zone only supplies so many monsters a minute, and its bots share them.
 			rate = Math.min(rate, Math.max(MIN_RESPAWN_RATE, combat.respawnCap(bot.getZone(), occupancy.getOrDefault(bot.getZone(), 1), _respawnShare)));
 		}
-		return rate;
+		return ammoRate(bot, rate, huntedMs, (economyParams == null) ? 1.0 : shotsPerKillOf(combat, bot, level, economyParams));
+	}
+
+	private double ammoRate(ColdBot bot, double rate, long huntedMs, double attacksPerKill)
+	{
+		return (!_travel || !_config.economyEnabled()) ? rate : ColdLife.arrowRate(bot, ColdLife.arrowFor(bot, _gear, _config.gearTierLevelStep()), rate, huntedMs, attacksPerKill);
 	}
 
 	/** @return the shots a kill takes this bot: its hits per kill in the zone model, or the flat setting (mystics have their own) when that is off or the zone unknown */
@@ -3457,6 +3942,13 @@ public class LivingPopulationManager
 		return new DropYield.Rates(RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_AMOUNT_MULTIPLIER, (RatesConfig.RATE_DROP_CHANCE_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_CHANCE_BY_ID, (RatesConfig.RATE_DROP_AMOUNT_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_AMOUNT_BY_ID, RatesConfig.DROP_MAX_OCCURRENCES_NORMAL, new DropYield.Gap(RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE), new DropYield.Gap(RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE));
 	}
 
+	/** The server's drop rates for raid and grand bosses: their own chance multiplier and drop cap per kill. */
+	private static DropYield.Rates raidDropRates()
+	{
+		final DropYield.Rates rates = dropRates();
+		return new DropYield.Rates(RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, rates.spoilChance(), rates.spoilAmount(), rates.chanceById(), rates.amountById(), RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, rates.adenaGap(), rates.itemGap());
+	}
+
 	/**
 	 * Shop prices as a player gets them: half the item's reference price, nothing for quest or unsellable items.
 	 * @param gear when set, weapons and armor are worth nothing here (they are rolled one by one instead)
@@ -3542,6 +4034,11 @@ public class LivingPopulationManager
 		try
 		{
 			final ExperienceData experience = ExperienceData.getInstance();
+			for (ColdBot bot : _bots)
+			{
+				final Crafters.Trade trade = tradeOf(bot);
+				bot.setCraftTrade((trade == null) ? null : trade.name().toLowerCase());
+			}
 			final String json = ColdBotStatus.render(_bots, _targetLevel, System.currentTimeMillis(), _config.gearTierLevelStep(), equipment(), level -> Math.max(1L, experience.getExpForLevel(level + 1) - experience.getExpForLevel(level)), _config.maxLevel(), itemId ->
 			{
 				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
@@ -4008,7 +4505,14 @@ public class LivingPopulationManager
 			// Special loot: the town trader buys it at once, over any cap, at the raid loot price; paid once, saved with the bot's row.
 			final long unit = (Math.max(0L, item.getReferencePrice()) * _raidLootPercent) / 100L;
 			final long adena = Math.min(ColdEconomy.MAX_ADENA, unit * count);
-			_townStock.add(town, TownStock.TRADER, itemId, count);
+			if (_stockSaving)
+			{
+				_townStock.stageSale(bot.getId(), town, itemId, count);
+			}
+			else
+			{
+				_townStock.add(town, TownStock.TRADER, itemId, count);
+			}
 			bot.soldToTrader(town, itemId);
 			bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + adena));
 			EconomyLedger.get().money(EconomyLedger.Flow.TRADER_SALES, bot, town, adena);
@@ -4301,6 +4805,70 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** @return the file that marks a population reset under way (the ids of the bots it removes), next to the snapshot */
+	private Path resetFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-reset.txt");
+	}
+
+	/** Records a reset under way, so a restart before it is done carries on with it instead of skipping the market wipe. */
+	private void saveResetMarker()
+	{
+		final StringBuilder text = new StringBuilder();
+		for (long id : _resetBotIds)
+		{
+			text.append(id).append('\n');
+		}
+		final Path file = resetFile();
+		try
+		{
+			final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.writeString(temp, text.toString(), StandardCharsets.UTF_8);
+			Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the reset marker " + file + " (a restart before the reset is done would skip the market wipe): " + e.getMessage(), e);
+		}
+	}
+
+	/**
+	 * At start, carries on with a reset the server stopped in the middle of: the bots of the reset already deleted are read
+	 * back from the marker (so their gear orders are still told apart from the players'), and every bot still here is
+	 * marked again. No bot was born during the reset, so every bot still here belongs to it.
+	 */
+	private void resumeReset()
+	{
+		final Path file = resetFile();
+		if (!Files.exists(file))
+		{
+			return;
+		}
+		try
+		{
+			for (String line : Files.readAllLines(file, StandardCharsets.UTF_8))
+			{
+				final String id = line.trim();
+				if (!id.isEmpty())
+				{
+					_resetBotIds.add(Long.parseLong(id));
+				}
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the reset marker " + file + "; the reset carries on with the bots still here: " + e.getMessage(), e);
+		}
+		for (ColdBot bot : _bots)
+		{
+			_resetBotIds.add(bot.getId());
+			_removals.add(bot.getId());
+		}
+		_resetPending = true;
+		saveResetMarker();
+		LOGGER.info("LivingPopulation: a population reset was under way when the server stopped; it carries on with " + _bots.size() + " bot(s) left to remove.");
+	}
+
 	/** @return the monitor's request file, next to the snapshot */
 	private Path requestFile()
 	{
@@ -4341,6 +4909,20 @@ public class LivingPopulationManager
 				_populationTarget = Math.max(0, size.intValue());
 				LOGGER.info("LivingPopulation: population size set to " + _populationTarget + " from the monitor.");
 			}
+			if (Boolean.TRUE.equals(root.get("resetPopulation")))
+			{
+				for (ColdBot bot : _bots)
+				{
+					_resetBotIds.add(bot.getId());
+					if (_removals.add(bot.getId()))
+					{
+						bot.getDecisions().add(System.currentTimeMillis(), null, "Marked for removal: population reset from the monitor");
+					}
+				}
+				_resetPending = true;
+				saveResetMarker();
+				LOGGER.info("LivingPopulation: population reset requested from the monitor; " + _bots.size() + " bot(s) marked for removal, the market is wiped once they are gone.");
+			}
 			if (root.get("remove") instanceof List<?> list)
 			{
 				final Map<Long, ColdBot> byId = new HashMap<>();
@@ -4380,7 +4962,7 @@ public class LivingPopulationManager
 	 */
 	private void removeRequested()
 	{
-		if (_removals.isEmpty())
+		if (_removals.isEmpty() && !_resetPending)
 		{
 			return;
 		}
@@ -4388,6 +4970,10 @@ public class LivingPopulationManager
 		int removed = 0;
 		for (ColdBot bot : new ArrayList<>(_bots))
 		{
+			if (removed >= REMOVALS_PER_TICK)
+			{
+				break; // the rest go on the next ticks
+			}
 			final long id = bot.getId();
 			if (!_removals.contains(id))
 			{
@@ -4416,11 +5002,91 @@ public class LivingPopulationManager
 			LOGGER.info("LivingPopulation: removed bot '" + bot.getName() + "' (level " + bot.getLevel() + ") and its character.");
 		}
 		// Ids of bots that no longer exist are dropped.
-		_removals.removeIf(id -> _bots.stream().noneMatch(bot -> bot.getId() == id));
+		final Set<Long> present = new HashSet<>();
+		for (ColdBot bot : _bots)
+		{
+			present.add(bot.getId());
+		}
+		_removals.removeIf(id -> !present.contains(id));
 		if (removed > 0)
 		{
 			LOGGER.info("LivingPopulation: " + removed + " bot(s) removed; " + _bots.size() + " left (target " + _populationTarget + ").");
 		}
+		if (_resetPending && _removals.isEmpty())
+		{
+			wipeMarket();
+		}
+	}
+
+	/**
+	 * The second half of a population reset, once every bot is gone: the money and market counters, the town stock (its
+	 * rows are deleted on the save), the shot demand, the gear orders and the players' craft requests start from nothing
+	 * (an advance a player paid is refunded). Money owed to real players and the raid timers are kept. Births then refill
+	 * the population.
+	 */
+	private void wipeMarket()
+	{
+		// A player's request is an order in the same book, and its materials or finished piece sit in the stock wiped below,
+		// so the requests are cancelled too: an advance the player paid comes back, and the player is told. The advance is
+		// paid when Sateya starts crafting, and that is also when the request leaves the open requests, so every player
+		// order is read from the order book in any state (wish, crafting or ready), plus the open requests that have no
+		// order yet. The orders of the deleted hunters need nothing: their bots are gone.
+		final Set<Long> players = new LinkedHashSet<>();
+		for (GearOrders.Order order : _gearOrders.all())
+		{
+			if (!_resetBotIds.contains(order.botId()))
+			{
+				players.add(order.botId());
+			}
+		}
+		for (PlayerRequests.Request request : _requests.all())
+		{
+			players.add(request.playerId());
+		}
+		for (long playerId : players)
+		{
+			final GearOrders.Order order = _gearOrders.of(playerId);
+			final long advance = (order == null) ? 0L : order.advance();
+			if (advance > 0L)
+			{
+				// Owed first and paid once everything is saved (below, or at the next login): a stop in the middle of the wipe
+				// then never pays an advance twice, and the owed amount is saved with the cancelled requests (cancelAll keeps it).
+				_requests.owe(playerId, advance);
+			}
+			_requests.settle(playerId);
+			tell(playerId, "The world was reset, so I've cancelled your craft " + ((order != null) && (order.state() != GearOrders.State.WISH) ? "order" : "request") + ((advance > 0L) ? " and your advance comes back to you." : ".") + " You can ask me again now.");
+		}
+		_requests.cancelAll();
+		EconomyLedger.get().clear();
+		_townStock.wipe();
+		_shotDemand.clear();
+		_gearOrders.clear();
+		_wanted.clear(); // the crafters that posted these are gone
+		saveLedger();
+		saveShotDemand();
+		saveRequests(); // before the orders: what is owed to players is on disk before their orders are gone
+		saveGearOrders();
+		try
+		{
+			saveTownStock();
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the emptied town stock: " + e.getMessage(), e);
+		}
+		// Done only once everything is saved: a stop before this point carries the reset on at the next start.
+		_resetBotIds.clear();
+		_resetPending = false;
+		try
+		{
+			Files.deleteIfExists(resetFile());
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not delete the reset marker " + resetFile() + "; delete it by hand or the next start wipes the market again: " + e.getMessage(), e);
+		}
+		payOwed(); // the advances of the players online now; the others are paid at their next login
+		LOGGER.info("LivingPopulation: population reset done; the market data starts fresh and births refill the population to " + _populationTarget + ".");
 	}
 
 	/** What each bot wears, for the monitor: a hot bot's live paperdoll, a cold bot's gear kept per slot. */

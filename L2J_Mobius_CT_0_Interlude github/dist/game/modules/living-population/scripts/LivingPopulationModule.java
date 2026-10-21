@@ -20,7 +20,15 @@
  */
 package modules.livingpopulation;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+
 import org.l2jmobius.gameserver.config.PlayerConfig;
+import org.l2jmobius.gameserver.handler.CommunityBoardHandler;
+import org.l2jmobius.gameserver.handler.IParseBoardHandler;
 import org.l2jmobius.gameserver.handler.IVoicedCommandHandler;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
@@ -28,9 +36,14 @@ import org.l2jmobius.gameserver.livingpop.LivingSupplies;
 import org.l2jmobius.gameserver.livingpop.RaidDirector;
 import org.l2jmobius.gameserver.livingpop.RaidPlanner;
 import org.l2jmobius.gameserver.livingpop.BotParties;
+import org.l2jmobius.gameserver.livingpop.ColdLife;
+import org.l2jmobius.gameserver.livingpop.Crafters;
+import org.l2jmobius.gameserver.livingpop.GoalRoute;
 import org.l2jmobius.gameserver.livingpop.GearCrafting;
+import org.l2jmobius.gameserver.livingpop.GearSources;
 import org.l2jmobius.gameserver.livingpop.ShotCrafting;
 import org.l2jmobius.gameserver.livingpop.TravelConfig;
+import org.l2jmobius.gameserver.livingpop.WantedList;
 import org.l2jmobius.gameserver.livingpop.ZoneCombat;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.modules.GameModule;
@@ -180,6 +193,10 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setOverflow(new LivingPopulationManager.OverflowConfig(overflowTown.isEmpty() ? null : overflowTown, Math.max(1, context.config().getInt("OverflowMinutes", 60)), Math.max(0, Math.min(100, context.config().getInt("OverflowReservePercent", 50))), Math.max(0L, context.config().getLong("OverflowCap", 20L)), Math.max(0L, context.config().getLong("OverflowStackCap", 400L)), LivingPopulationManager.TraderConfig.parseCaps(context.config().getString("OverflowCaps", ""))));
 		LivingPopulationManager.getInstance().setRaidLootPrice(context.config().getInt("RaidLootPricePercent", 80));
 		LivingPopulationManager.getInstance().setShopPrices(context.config().getInt("TraderShopPriceMin", 70), context.config().getInt("TraderShopPriceMax", 90));
+		LivingPopulationManager.getInstance().setCrafterTrades(Crafters.Weights.parse(context.config().getString("CrafterTrades", "shots:1,gear:1,both:1")));
+		ColdLife.setGoals(new GoalRoute.Params(context.config().getBoolean("FarmForGoals", true), Math.max(1.0, context.config().getDouble("FarmFasterBy", 1.5)), Math.max(0.0, context.config().getDouble("FarmMinHours", 1.0))), context.config().getInt("GradeSaveLevels", 3));
+		LivingPopulationManager.getInstance().setWanted(new WantedList.Params(context.config().getBoolean("WantedList", true), Math.max(0.1, context.config().getDouble("WantedTargetHours", 4.0)), Math.max(1, context.config().getInt("WantedMaxChasers", 5)), Math.max(1.0, context.config().getDouble("WantedMaxHours", 24.0))));
+		LivingPopulationManager.getInstance().setCrystallize(idsOf(context.config().getString("CrystallizeProtectedSets", "352,395,437,356,401,442,439,398,358,2391,2398,2381,2392,2399,2383,2395,2409,374,2394,2408,6373,6379,6383")), Math.max(0L, context.config().getLong("CrafterCrystalKeep", 500L)), context.config().getBoolean("CrystalFallback", true));
 		LivingPopulationManager.getInstance().setMerchant(context.config().getBoolean("MerchantCrafting", true)
 			? new LivingPopulationManager.MerchantConfig(new ShotCrafting.Prices(context.config().getLong("MerchantSoulOrePrice", 275L), context.config().getLong("MerchantSpiritOrePrice", 440L), context.config().getLong("MerchantDCrystalCost", 596L), context.config().getLong("MerchantCCrystalCost", 2799L)), Math.max(1, context.config().getInt("MerchantCraftMinutes", 30)) * 60_000L, Math.max(0.1, context.config().getDouble("MerchantHoursOfStock", 2.0)), Math.max(1L, context.config().getLong("MerchantMaxCrafts", 100L)), Math.max(1, context.config().getInt("MerchantDemandHours", 6)), Math.max(0.0, context.config().getDouble("MerchantMaxMarkup", 0.5)), context.config().getBoolean("MerchantGearCrafting", true) //
 				? new GearCrafting.Params(Math.max(0L, context.config().getLong("MerchantWorkingCapital", 3_000_000L)), Math.max(0.0, Math.min(1.0, context.config().getDouble("MerchantUpgradeShare", 0.5))), Math.max(1.0, context.config().getDouble("MerchantGearCraftMinutes", 45.0)), Math.max(1L, context.config().getLong("MerchantShopLegSeconds", 120L)) * 1000L, Math.max(0L, context.config().getLong("MerchantMeetMinutes", 20L)) * 60_000L, Math.max(0.1, Math.min(1.0, context.config().getDouble("MerchantStockShareMin", 0.6))), Math.max(0.1, Math.min(1.0, context.config().getDouble("MerchantStockShareMax", 0.8))), Math.max(1L, context.config().getLong("MerchantReadyHours", 6L)) * 3_600_000L, Math.max(1L, context.config().getLong("MerchantWishHours", 24L)) * 3_600_000L, (int) Math.max(1L, context.config().getLong("MerchantGearStreakMin", GearCrafting.STREAK_MIN)), (int) Math.max(1L, context.config().getLong("MerchantGearStreakMax", GearCrafting.STREAK_MAX)), Math.max(1L, context.config().getLong("MerchantGearHuntMinutes", GearCrafting.HUNT_MS / 60_000L)) * 60_000L)
@@ -204,6 +221,19 @@ public class LivingPopulationModule implements GameModule
 			context.config().getBoolean("ZoneExp", true));
 		LivingPopulationManager.getInstance().start(config, travel);
 		context.handlers().registerVoicedCommand(new LivingPopulationStatusCommand());
+		if (context.config().getBoolean("WorkOrders", true))
+		{
+			try
+			{
+				context.handlers().registerBoard(new WorkOrdersBoard());
+				context.handlers().registerBoardTab("Work Orders", WorkOrdersBoard.COMMAND);
+			}
+			catch (IllegalStateException e)
+			{
+				// The population already runs: losing the tab must not fail the whole module.
+				context.logging().warning("Work Orders board not added: " + e.getMessage());
+			}
+		}
 		context.logging().info("Living Population module enabled: " + LivingPopulationManager.getInstance().statusText());
 	}
 
@@ -250,6 +280,209 @@ public class LivingPopulationModule implements GameModule
 			}
 		}
 		return chances;
+	}
+
+	/**
+	 * Work Orders, read-only: the server gear plan on the Community Board. A grade page lists every B, A or S piece with
+	 * its best source; an item page lists all its sources, and a craft links to its recipe's own sources.
+	 */
+	private static class WorkOrdersBoard implements IParseBoardHandler
+	{
+		static final String COMMAND = "_bbsworkorders";
+		private static final int ROWS = 15;
+		private static final int PER_KIND = 6;
+		private static final String[] GRADES =
+		{
+			"",
+			"",
+			"",
+			"B",
+			"A",
+			"S"
+		};
+
+		@Override
+		public boolean onCommand(String command, Player player)
+		{
+			final String[] args = command.substring(COMMAND.length()).trim().split("\\s+");
+			final Map<Integer, GearSources.Entry> table = LivingPopulationManager.getInstance().gearSourcesOrBuild();
+			if (table == null)
+			{
+				CommunityBoardHandler.separateAndSend("<html><body><br><center>Work Orders is being put together from the server data. Open it again in a few seconds.</center></body></html>", player);
+				return true;
+			}
+			final StringBuilder html = new StringBuilder("<html><body><br><center><table width=610><tr><td><font color=\"LEVEL\">Work Orders</font> - how each B grade or better piece can be had on this server</td></tr><tr><td>");
+			for (int grade = 3; grade <= 5; grade++)
+			{
+				html.append("<a action=\"bypass ").append(COMMAND).append(' ').append(grade).append(" 0\">").append(GRADES[grade]).append(" grade</a> &nbsp; ");
+			}
+			html.append("</td></tr></table><br>");
+			if ((args.length == 2) && args[0].equals("item"))
+			{
+				itemPage(html, table, number(args[1], 0));
+			}
+			else
+			{
+				gradePage(html, table, Math.max(3, Math.min(5, number(args[0], 3))), (args.length > 1) ? number(args[1], 0) : 0);
+			}
+			CommunityBoardHandler.separateAndSend(html.append("</center></body></html>").toString(), player);
+			return true;
+		}
+
+		private static void gradePage(StringBuilder html, Map<Integer, GearSources.Entry> table, int grade, int page)
+		{
+			final List<GearSources.Entry> entries = new ArrayList<>();
+			for (GearSources.Entry entry : table.values())
+			{
+				if (entry.grade() == grade)
+				{
+					entries.add(entry);
+				}
+			}
+			entries.sort(Comparator.comparing(GearSources.Entry::name));
+			final int pages = Math.max(1, (entries.size() + ROWS - 1) / ROWS);
+			final int shown = Math.max(0, Math.min(pages - 1, page));
+			html.append("<table width=610><tr><td width=250>").append(GRADES[grade]).append(" grade: ").append(entries.size()).append(" pieces</td><td width=360>Best of each kind</td></tr>");
+			for (GearSources.Entry entry : entries.subList(shown * ROWS, Math.min(entries.size(), (shown + 1) * ROWS)))
+			{
+				html.append("<tr><td><a action=\"bypass ").append(COMMAND).append(" item ").append(entry.itemId()).append("\">").append(clean(entry.name())).append("</a></td><td>").append(summary(entry)).append("</td></tr>");
+			}
+			html.append("</table><br>");
+			if (shown > 0)
+			{
+				html.append("<a action=\"bypass ").append(COMMAND).append(' ').append(grade).append(' ').append(shown - 1).append("\">Previous</a> &nbsp; ");
+			}
+			html.append("Page ").append(shown + 1).append(" of ").append(pages);
+			if (shown < (pages - 1))
+			{
+				html.append(" &nbsp; <a action=\"bypass ").append(COMMAND).append(' ').append(grade).append(' ').append(shown + 1).append("\">Next</a>");
+			}
+		}
+
+		private static void itemPage(StringBuilder html, Map<Integer, GearSources.Entry> table, int itemId)
+		{
+			final GearSources.Entry entry = table.get(itemId);
+			if (entry == null)
+			{
+				html.append("No known source for this item.");
+				return;
+			}
+			html.append("<table width=610><tr><td><font color=\"LEVEL\">").append(clean(entry.name())).append("</font> (").append(entry.grade() > 0 ? GRADES[entry.grade()] + " grade" : "recipe").append(")</td></tr>");
+			// A few of each kind, so a piece many monsters drop still shows its raid bosses.
+			final Map<GearSources.Kind, Integer> shown = new EnumMap<>(GearSources.Kind.class);
+			for (GearSources.Source source : entry.sources())
+			{
+				final int count = shown.merge(source.kind(), 1, Integer::sum);
+				if (count > PER_KIND)
+				{
+					continue;
+				}
+				html.append("<tr><td>").append(describe(source));
+				if (source.kind() == GearSources.Kind.CRAFT)
+				{
+					html.append(table.containsKey(source.recipeItemId()) ? " - <a action=\"bypass " + COMMAND + " item " + source.recipeItemId() + "\">where to find the recipe</a>" : " - no drop, spoil, raid, shop or exchange source for the recipe (it may be a quest reward)");
+				}
+				html.append("</td></tr>");
+			}
+			for (Map.Entry<GearSources.Kind, Integer> kind : shown.entrySet())
+			{
+				if (kind.getValue() > PER_KIND)
+				{
+					html.append("<tr><td>... and ").append(kind.getValue() - PER_KIND).append(" more ").append(kind.getKey().name().toLowerCase()).append(" sources</td></tr>");
+				}
+			}
+			html.append("</table><br><a action=\"bypass ").append(COMMAND).append(' ').append(Math.max(3, entry.grade())).append(" 0\">Back</a>");
+		}
+
+		/** @return the best source of each kind, short: "Craft 60% | Drop 0.01% | Raid 3.7%" */
+		private static String summary(GearSources.Entry entry)
+		{
+			final StringBuilder text = new StringBuilder();
+			GearSources.Kind last = null;
+			for (GearSources.Source source : entry.sources())
+			{
+				if (source.kind() == last)
+				{
+					continue; // ranked by kind, best first, so the first of each kind is its best
+				}
+				last = source.kind();
+				text.append((text.length() > 0) ? " | " : "");
+				text.append(brief(source));
+			}
+			return text.toString();
+		}
+
+		private static String describe(GearSources.Source source)
+		{
+			// Module scripts compile at Java 8 source level (ScriptExecutor), so no switch expressions here.
+			switch (source.kind())
+			{
+				case SHOP:
+					return "Shop: " + String.format("%,d", source.cost()) + " adena";
+				case CRAFT:
+					return "Craft: " + clean(source.where()) + ", " + percent(source.chance()) + " success, craft level " + source.level() + ", materials " + ((source.cost() < 0) ? "partly unpriced" : String.format("~%,d", source.cost()));
+				case EXCHANGE:
+					return "Exchange at " + clean(source.where());
+				case DROP:
+					return "Drop " + percent(source.chance()) + ": Lv" + source.level() + " " + clean(source.where());
+				case SPOIL:
+					return "Spoil " + percent(source.chance()) + ": Lv" + source.level() + " " + clean(source.where());
+				default:
+					return "Raid " + percent(source.chance()) + ": Lv" + source.level() + " " + clean(source.where());
+			}
+		}
+
+		/** @return one source in a few words, for the grade page summary */
+		private static String brief(GearSources.Source source)
+		{
+			switch (source.kind())
+			{
+				case SHOP:
+					return "Shop " + String.format("%,d", source.cost());
+				case CRAFT:
+					return "Craft " + percent(source.chance());
+				case EXCHANGE:
+					return "Exchange";
+				case DROP:
+					return "Drop " + percent(source.chance());
+				case SPOIL:
+					return "Spoil " + percent(source.chance());
+				default:
+					return "Raid " + percent(source.chance());
+			}
+		}
+
+		private static String percent(double chance)
+		{
+			final double p = chance * 100.0;
+			return String.format((p >= 1) ? "%.1f%%" : ((p >= 0.01) ? "%.2f%%" : "%.4f%%"), p);
+		}
+
+		private static String clean(String text)
+		{
+			return (text == null) ? "" : text.replaceAll("[<>\"]", "");
+		}
+
+		private static int number(String text, int fallback)
+		{
+			try
+			{
+				return Integer.parseInt(text);
+			}
+			catch (NumberFormatException e)
+			{
+				return fallback;
+			}
+		}
+
+		@Override
+		public String[] getCommandList()
+		{
+			return new String[]
+			{
+				COMMAND
+			};
+		}
 	}
 
 	private static class LivingPopulationStatusCommand implements IVoicedCommandHandler

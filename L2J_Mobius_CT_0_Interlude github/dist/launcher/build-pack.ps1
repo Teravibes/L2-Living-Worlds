@@ -332,8 +332,8 @@ if ($wantFull) {
 # A tiny companion zip holding ONLY the files that changed this release, for
 # testers who already installed the full pack: they unzip it OVER their install
 # to update without touching their database. The file list lives in
-# patch-manifest.txt (paths relative to the pack root); libs\GameServer.jar is
-# always included, since any code change rebuilds it. No manifest => no patch.
+# patch-manifest.txt (paths relative to the pack root); both server JARs are
+# always included, including shared bridge changes. No manifest => no patch.
 if (-not $wantPatch) {
     Info "full only: skipping the incremental patch zip."
 } elseif (Test-Path $manifestPath) {
@@ -341,9 +341,9 @@ if (-not $wantPatch) {
     $patchRoot = Join-Path $Staging 'patch'
     New-Item -ItemType Directory -Path $patchRoot -Force | Out-Null
 
-    # The freshly built server jar is always part of a patch, and so is the stamped
+    # Both freshly built server JARs are always part of a patch, and so is the stamped
     # version file (so a manual overlay update also bumps the recorded version).
-    $entries = @('libs\GameServer.jar', 'launcher\version.txt')
+    $entries = @('libs\GameServer.jar', 'libs\LoginServer.jar', 'launcher\version.txt')
     foreach ($line in (Get-Content $manifestPath)) {
         $rel = $line.Trim()
         if ($rel -eq '' -or $rel.StartsWith('#')) { continue }

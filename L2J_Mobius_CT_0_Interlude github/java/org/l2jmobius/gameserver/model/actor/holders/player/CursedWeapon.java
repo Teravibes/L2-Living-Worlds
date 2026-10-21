@@ -30,6 +30,7 @@ import java.util.logging.Logger;
 import org.l2jmobius.commons.database.DatabaseFactory;
 import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.commons.util.Rnd;
+import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.data.xml.SkillData;
 import org.l2jmobius.gameserver.managers.CursedWeaponsManager;
 import org.l2jmobius.gameserver.model.Location;
@@ -328,7 +329,7 @@ public class CursedWeapon
 	
 	public boolean checkDrop(Attackable attackable, Player player)
 	{
-		if (Rnd.get(100000) < _dropRate)
+		if (Rnd.get(100000) < ((GeneralConfig.CURSED_WEAPON_DROP_RATE >= 0) ? GeneralConfig.CURSED_WEAPON_DROP_RATE : _dropRate))
 		{
 			// Drop the item
 			dropIt(attackable, player);

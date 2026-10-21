@@ -67,15 +67,23 @@ public final class RaidLoot
 	 * @param groups the groups; an ungrouped entry is a group of its own with chance 100 and the entry's chance as its item chance of 100
 	 * @param chanceMultiplier the server's raid drop chance rate
 	 * @param amountMultiplier the server's raid drop amount rate
+	 * @param maxChanceDrops the server's cap on chance-based drops per raid kill (DropMaxOccurrencesRaidboss); 0 or less drops nothing, as on the server
 	 * @param random the dice
 	 * @return the items dropped, adena included
 	 */
-	public static List<Drop> roll(List<Group> groups, double chanceMultiplier, double amountMultiplier, Random random)
+	public static List<Drop> roll(List<Group> groups, double chanceMultiplier, double amountMultiplier, int maxChanceDrops, Random random)
 	{
 		final List<Drop> drops = new ArrayList<>();
+		if (maxChanceDrops <= 0)
+		{
+			return drops;
+		}
+		// shortcut: a drop counts toward the cap when its group chance times its item chance is under 100%, close to the server's per-item test (which uses the running total within the group); exact once raid loot is rolled by the server itself.
+		int chanceDrops = 0;
 		for (Group group : groups)
 		{
-			if (random.nextDouble() * 100.0 >= Math.min(100.0, group.chance() * chanceMultiplier))
+			final double groupChance = Math.min(100.0, group.chance() * chanceMultiplier);
+			if (random.nextDouble() * 100.0 >= groupChance)
 			{
 				continue;
 			}
@@ -90,11 +98,21 @@ public final class RaidLoot
 				pick -= entry.chance();
 				if (pick < 0.0)
 				{
+					// The cap is checked per item, as the server does: a sure group can still hold an item that only drops by chance.
+					final boolean chance = (groupChance * entry.chance() / 100.0) < 100.0;
+					if (chance && (chanceDrops >= maxChanceDrops))
+					{
+						break; // the cap is reached: only the sure drops still come
+					}
 					final long span = Math.max(0L, entry.max() - entry.min());
 					final long count = Math.round((entry.min() + (long) (random.nextDouble() * (span + 1))) * amountMultiplier);
 					if (count > 0L)
 					{
 						drops.add(new Drop(entry.itemId(), count));
+						if (chance)
+						{
+							chanceDrops++;
+						}
 					}
 					break;
 				}

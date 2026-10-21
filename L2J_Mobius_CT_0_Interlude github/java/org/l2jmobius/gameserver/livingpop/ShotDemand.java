@@ -186,6 +186,13 @@ public final class ShotDemand
 		return sb.toString();
 	}
 
+	/** Forgets everything recorded (a population reset). */
+	public synchronized void clear()
+	{
+		_buckets.clear();
+		_since = Long.MAX_VALUE;
+	}
+
 	/**
 	 * Replaces what is recorded with text from {@link #encode}. Whole hours of downtime are cut out of the history. Lines that cannot be read are skipped.
 	 * @param text the text

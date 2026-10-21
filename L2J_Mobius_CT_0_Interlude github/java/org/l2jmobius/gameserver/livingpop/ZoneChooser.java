@@ -551,6 +551,39 @@ public final class ZoneChooser
 		return (situation.capacity() > 0) && (count != null) && (count.intValue() >= situation.capacity());
 	}
 
+	/**
+	 * Why a bot would leave a zone that still fits its level in the middle of a hunt, the way a player moves on from a spot
+	 * that went bad: it died there not long ago, it got crowded, it loses experience there, or another zone it can reach
+	 * pays it far better (for one farming adena, in adena). Outgrowing a zone is not one: the planner has its own reasons for that.
+	 * @return the reason in plain words, or null when it has none to leave
+	 */
+	public static String leaveReason(Situation situation, ZoneCatalog catalog)
+	{
+		final Zone current = situation.currentZone();
+		final Town town = situation.town();
+		if ((current == null) || (town == null) || current.isStarter() || (situation.level() < current.minLevel()) || (situation.level() > current.lastLevel()))
+		{
+			return null;
+		}
+		if (situation.warns(current) || situation.avoids(current))
+		{
+			return "it died there not long ago";
+		}
+		if (overFull(current, situation))
+		{
+			return "it is crowded (" + occupancy(current, situation) + " bots for " + situation.capacity() + ")";
+		}
+		if (situation.worth(current) < 0.0)
+		{
+			return "it loses more experience there than it earns";
+		}
+		if (clearlyWorse(current, situation, catalog, town))
+		{
+			return "another zone it can reach pays it far better";
+		}
+		return null;
+	}
+
 	/** @return whether a zone is clearly over its limit: a quarter more bots than it takes, and at least one more */
 	private static boolean overFull(Zone zone, Situation situation)
 	{

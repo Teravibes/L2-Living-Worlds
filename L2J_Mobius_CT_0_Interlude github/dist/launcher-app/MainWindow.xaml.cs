@@ -24,6 +24,7 @@ public partial class MainWindow : Window
     private static readonly SolidColorBrush DotOff = new(Color.FromRgb(0x5A, 0x55, 0x4C));
 
     private bool _busy;
+    private ServerCenterWindow? _serverCenter;
     private UpdateInfo? _pendingUpdate;
 
     // Last port probe results, so UI code can read server state without probing
@@ -71,6 +72,7 @@ public partial class MainWindow : Window
         UpdateButton.Click += Update_Click;
         ConfigButton.Click += Config_Click;
         ModulesButton.Click += Modules_Click;
+        ServerCenterButton.Click += (_, _) => OpenServerCenter();
         BackupButton.Click += Backup_Click;
         RestoreButton.Click += Restore_Click;
 
@@ -188,6 +190,7 @@ public partial class MainWindow : Window
         LogBox.Clear();
         _cfg = Config.Load(new Ini(_paths.IniPath));
         var boot = new Boot(_paths, _cfg, UiLog, UiStage);
+        OpenServerCenter();
         try
         {
             await Task.Run(boot.Run);
@@ -229,6 +232,21 @@ public partial class MainWindow : Window
         {
             SetBusy(false);
             RefreshStatus();
+        }
+    }
+
+    private void OpenServerCenter()
+    {
+        if (_serverCenter == null)
+        {
+            _serverCenter = new ServerCenterWindow(_paths) { Owner = this };
+            _serverCenter.Closed += (_, _) => _serverCenter = null;
+            _serverCenter.Show();
+        }
+        else
+        {
+            if (_serverCenter.WindowState == WindowState.Minimized) _serverCenter.WindowState = WindowState.Normal;
+            _serverCenter.Activate();
         }
     }
 

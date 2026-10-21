@@ -241,6 +241,33 @@ public final class GearCrafting
 		return total;
 	}
 
+	/**
+	 * What keeps her from crafting a piece she is able to make: the materials no stock or vendor has enough of, and the
+	 * recipe when she does not know it and nobody has it. What she can wanted-list for the hunters to find.
+	 * @return item id to how many she lacks (empty when nothing is lacking), or null when her level or grade does not allow the piece
+	 */
+	public static Map<Integer, Long> missing(Recipe recipe, int level, Set<Integer> known, Market market)
+	{
+		if ((recipe.grade() < 1) || (recipe.grade() > LivingSupplies.gradeFor(level)) || (recipe.craftLevel() > craftLevelFor(level)))
+		{
+			return null;
+		}
+		final Map<Integer, Long> lacking = new java.util.TreeMap<>();
+		if (recipeCost(recipe, known, market) < 0L)
+		{
+			lacking.put(recipe.recipeItemId(), 1L);
+		}
+		for (Map.Entry<Integer, Integer> ingredient : recipe.ingredients().entrySet())
+		{
+			if (cost(ingredient.getKey(), ingredient.getValue(), market) == null)
+			{
+				final long have = (market.referencePrice(ingredient.getKey()) > 0L) ? Math.max(0L, market.inStock(ingredient.getKey())) : 0L; // stock without a price is not sold to her
+				lacking.merge(ingredient.getKey(), Math.max(1L, ingredient.getValue() - have), Long::sum);
+			}
+		}
+		return lacking;
+	}
+
 	/** @return the adena her recipe costs: 0 when she knows it, -1 when no stock or vendor has it */
 	public static long recipeCost(Recipe recipe, Set<Integer> known, Market market)
 	{

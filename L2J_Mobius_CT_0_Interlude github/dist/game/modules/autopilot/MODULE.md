@@ -61,3 +61,11 @@ post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery
 - `.autopilot` now plays your character as a hot **Living Population bot**. The life step the hot living bots run decides, and the character acts it out: it hunts, leaves a zone once it has outgrown it, travels (walking, gatekeeper, Scroll of Escape), shops in town, trains, changes class, and goes back to town after dying. Your character gets an in-memory bot record: it is never saved, never cooled and never deleted. On stop, whatever it moved into its bot bag comes back to your inventory. It spends your adena, sells loot and swaps gear like a bot, so use a test character. It needs Living Population running with travel on; otherwise it falls back to the plain hunter and says why.
 - `.autopilot spot` is the old mode: the plain field hunter around the spot where you started it.
 - `.watch <name>` follows a real living bot while you are hidden and cannot be hurt, so the bot stays live in front of you. A cold bot is woken by standing at its spot. The status line shows what it is doing. `.watch` again, or a click to move, stops it.
+
+## 0.5.1 (fixes from the independent review)
+- A living autopilot is never cooled: cooling would have saved your character and removed it from the world. Before this fix, a dwarf Artisan, Warsmith or Maestro triggered it on its first town trip.
+- Artisans, Warsmiths and Maestros, and characters with subclasses, fall back to the plain hunter. The Merchant's crafting trade and the class master's base-class change are not made for a real character.
+- Loot stays in your own bag. Nothing moves into a bot bag, so nothing can be lost on logout, server stop or a crash. Your autopilot posts no crafting orders.
+- Logging out or a server stop now lets go of the autopilot cleanly (no leftover hot entry).
+- Gatekeeper and Scroll of Escape teleports let your client finish the teleport itself.
+- `.watch`: dying while watching puts your normal visibility back, and it no longer re-teleports while you are still loading in.

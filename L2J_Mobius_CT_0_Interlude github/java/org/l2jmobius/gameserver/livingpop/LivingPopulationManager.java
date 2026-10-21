@@ -1277,6 +1277,10 @@ public class LivingPopulationManager
 		@Override
 		public void gearWish(long botId, int botLevel, int productId, long budget, long now)
 		{
+			if (botId < 0)
+			{
+				return; // an autopilot (a real player's character) posts no crafting orders
+			}
 			final GearCrafting.Recipe recipe = (gearParams() == null) ? null : gearRecipeOf(productId);
 			// Only what a gear crafter (not the wisher itself) can craft now is asked for: a wish nobody can fill is no demand.
 			final GearCrafting.Market market = (recipe == null) ? null : snapshotMarket(GearCrafting.STOCK_SHARE);
@@ -5511,6 +5515,14 @@ public class LivingPopulationManager
 		if (!_started.get() || !_travel || (_handoff.life() == null))
 		{
 			return "Living Population is not running with travel on.";
+		}
+		if (Crafters.isCrafter(player.getPlayerClass().getId()))
+		{
+			return "an Artisan, Warsmith or Maestro would run the Merchant's crafting trade, which is not made for a real character";
+		}
+		if (player.getTotalSubClasses() > 0)
+		{
+			return "a character with subclasses would have its base class changed at the class master";
 		}
 		final ColdLife.Context life = _handoff.life();
 		final long now = System.currentTimeMillis();

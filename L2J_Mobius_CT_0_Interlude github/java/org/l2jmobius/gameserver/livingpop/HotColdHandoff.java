@@ -510,6 +510,11 @@ public class HotColdHandoff
 					final ColdBot bot = entry._bot;
 					if ((player == null) || (bot == null) || (World.getInstance().findObject(player.getObjectId()) == null))
 					{
+						if ((bot != null) && _pilots.contains(bot.getId()) && ((player == null) || (World.getInstance().getPlayer(player.getObjectId()) == null)))
+						{
+							_pilots.remove(bot.getId()); // its player logged out: nothing left to drive
+							_hot.remove(bot.getId(), entry);
+						}
 						continue;
 					}
 					try
@@ -651,7 +656,7 @@ public class HotColdHandoff
 		entry._deadSince = 0;
 		final String activity = (bot.getActivity() == null) ? ColdLife.HUNTING : bot.getActivity();
 
-		if (ColdLife.staysCold(bot, life))
+		if (!_pilots.contains(bot.getId()) && ColdLife.staysCold(bot, life))
 		{
 			cool(bot, player, now); // the Merchant does her town business and trips cold, so nobody breaks one
 			return;
@@ -1279,17 +1284,20 @@ public class HotColdHandoff
 	 */
 	public boolean attachPilot(ColdBot bot, Player player)
 	{
-		if (_stopped || (_life == null))
-		{
-			return false;
-		}
 		final HotEntry entry = new HotEntry(bot);
 		entry._player = player;
 		final long now = System.currentTimeMillis();
 		entry._lastNearAt = now;
 		entry._planAfter = now;
-		_pilots.add(bot.getId());
-		_hot.put(bot.getId(), entry);
+		synchronized (_runLock)
+		{
+			if (_stopped || (_life == null))
+			{
+				return false;
+			}
+			_pilots.add(bot.getId());
+			_hot.put(bot.getId(), entry);
+		}
 		return true;
 	}
 
@@ -1573,6 +1581,10 @@ public class HotColdHandoff
 	/** Captures the hot character's progress back into the row and despawns it, keeping the persistent character. */
 	private void cool(ColdBot bot, Player player, long now)
 	{
+		if (_pilots.contains(bot.getId()))
+		{
+			return; // a real player's character on autopilot: never cooled
+		}
 		final HotEntry existing = _hot.remove(bot.getId()); // eager: no second cool can be scheduled for this bot
 		final long generation = _generation.get(); // this run's token: the task below must not join a later run
 		ThreadPool.execute(() ->
@@ -1695,7 +1707,7 @@ public class HotColdHandoff
 	public boolean release(long id)
 	{
 		final HotEntry entry = _hot.get(id);
-		if ((entry == null) || (entry._player == null) || (entry._bot == null))
+		if ((entry == null) || (entry._player == null) || (entry._bot == null) || _pilots.contains(id))
 		{
 			return false;
 		}
@@ -1927,10 +1939,12 @@ public class HotColdHandoff
 			{
 				continue;
 			}
-			if (_pilots.remove(id))
+			if (_pilots.contains(id))
 			{
+				_hot.put(id, entry); // detachPilot takes it out and gives the bag back
 				final Player pilot = entry._player;
-				ThreadPool.execute(() -> PhantomManager.getInstance().stopAutopilot(pilot)); // a real player's character: handed back, never cooled
+				detachPilot(id);
+				PhantomManager.getInstance().stopAutopilot(pilot); // a real player's character: handed back, never cooled
 				continue;
 			}
 			final Player player = entry._player;
@@ -2045,9 +2059,10 @@ public class HotColdHandoff
 		{
 			return;
 		}
-		if (World.getInstance().findObject(player.getObjectId()) == null)
+		if (_pilots.contains(bot.getId()) || (World.getInstance().findObject(player.getObjectId()) == null))
 		{
-			// Left the world outside the simulation: only read what it wears, do not touch its bag.
+			// An autopilot keeps its loot in its own bag (nothing to lose on logout or a crash); otherwise the character left
+			// the world outside the simulation: only read what it wears, do not touch its bag.
 			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
 			return;
 		}

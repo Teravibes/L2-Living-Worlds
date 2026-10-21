@@ -3606,7 +3606,11 @@ public class PhantomManager implements IXmlReader
 		phantom.teleToLocation(x, y, GeoEngine.getInstance().getHeight(x, y, z));
 		// A clientless character stays removed from the world until this runs: stock teleToLocation only finishes the
 		// teleport for a detached client. Without it the handoff found no body and sent the bot back to cold (FPC-308).
-		phantom.onTeleported();
+		// An autopilot has a real client, which finishes the teleport itself once it has loaded.
+		if (!isAutopilot(phantom))
+		{
+			phantom.onTeleported();
+		}
 		showLivingLook(phantom);
 	}
 
@@ -10771,6 +10775,10 @@ public class PhantomManager implements IXmlReader
 					if (data.duelPhase == DUEL_ASKED)
 					{
 						releaseDuelRequest(phantom, resolvePvpTarget(data)); // FPC-113: no open challenge from a phantom that is gone
+					}
+					if (data.autopilot)
+					{
+						stopAutopilot(phantom); // a real player who logged out: let go of it the normal way (and of its living-bot entry)
 					}
 					_phantoms.remove(phantom.getObjectId());
 					continue;

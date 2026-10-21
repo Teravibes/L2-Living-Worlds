@@ -218,10 +218,19 @@ public class AutopilotModule implements GameModule
 		for (Map.Entry<Integer, Watch> entry : _watches.entrySet())
 		{
 			final Player watcher = World.getInstance().getPlayer(entry.getKey());
-			if ((watcher == null) || watcher.isDead())
+			if (watcher == null)
 			{
 				_watches.remove(entry.getKey());
 				continue;
+			}
+			if (watcher.isDead())
+			{
+				unwatch(watcher, "Watch off: you died.");
+				continue;
+			}
+			if (watcher.isTeleporting())
+			{
+				continue; // still loading in from the last jump
 			}
 			try
 			{

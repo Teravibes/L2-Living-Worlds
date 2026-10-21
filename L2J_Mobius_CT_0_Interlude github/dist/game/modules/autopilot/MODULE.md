@@ -56,3 +56,8 @@ post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery
 
 ## 0.4.4
 - Fixes the leader stuttering in a party. Drops from party members' kills were left on the ground: auto-play kept walking to them, and the hunter logic kept handing out a new target. Now no new target is handed out while auto-play has loot to pick up. This applies to every hunter bot, not only autopilot.
+
+## 0.5.0
+- `.autopilot` now plays your character as a hot **Living Population bot**. The life step the hot living bots run decides, and the character acts it out: it hunts, leaves a zone once it has outgrown it, travels (walking, gatekeeper, Scroll of Escape), shops in town, trains, changes class, and goes back to town after dying. Your character gets an in-memory bot record: it is never saved, never cooled and never deleted. On stop, whatever it moved into its bot bag comes back to your inventory. It spends your adena, sells loot and swaps gear like a bot, so use a test character. It needs Living Population running with travel on; otherwise it falls back to the plain hunter and says why.
+- `.autopilot spot` is the old mode: the plain field hunter around the spot where you started it.
+- `.watch <name>` follows a real living bot while you are hidden and cannot be hurt, so the bot stays live in front of you. A cold bot is woken by standing at its spot. The status line shows what it is doing. `.watch` again, or a click to move, stops it.

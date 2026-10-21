@@ -169,6 +169,9 @@ public class HotColdHandoff
 	private final Set<Long> _partied = ConcurrentHashMap.newKeySet();
 	private volatile Map<Long, List<ColdBot>> _parties = Map.of(); // real parties of living bots, from the party pass
 	private final Set<Long> _pending = ConcurrentHashMap.newKeySet();
+	// Autopilot (testing tool): real players' own characters run by the hot life step. Their rows are in memory only
+	// (negative ids), never in the population list, so nothing cools, saves, adopts or deletes them.
+	private final Set<Long> _pilots = ConcurrentHashMap.newKeySet();
 	// Transitions back to cold finished by the game thread, handed to the resolver thread to apply. The resolver is the
 	// only thread that changes a bot from hot-locked to cold, so it never races its own writes to that bot.
 	private final ConcurrentLinkedQueue<Runnable> _completions = new ConcurrentLinkedQueue<>();
@@ -530,7 +533,10 @@ public class HotColdHandoff
 									live(entry, player, bot, life, now);
 								}
 								bot.setUpdatedAt(now);
-								_dao.update(bot);
+								if (!_pilots.contains(bot.getId()))
+								{
+									_dao.update(bot);
+								}
 								continue;
 							}
 							final int level = player.getLevel();
@@ -592,9 +598,9 @@ public class HotColdHandoff
 		{
 			final Player player = entry._player;
 			final ColdBot bot = entry._bot;
-			if ((player == null) || (bot == null) || (World.getInstance().findObject(player.getObjectId()) == null) || _partied.contains(bot.getId()))
+			if ((player == null) || (bot == null) || (World.getInstance().findObject(player.getObjectId()) == null) || _partied.contains(bot.getId()) || _pilots.contains(bot.getId()))
 			{
-				continue;
+				continue; // an autopilot keeps the party its player made
 			}
 			if (bot.getParty() == 0L)
 			{
@@ -1264,6 +1270,67 @@ public class HotColdHandoff
 	}
 
 	/** @return the travel world for hot bots, or null while travel is off */
+	/**
+	 * Autopilot (testing tool): from now on the hot life step drives this real player's character with this in-memory row,
+	 * exactly as it drives a hot living bot. Game thread.
+	 * @param bot the row (negative id, not in the population list)
+	 * @param player the character, already on autopilot
+	 * @return {@code false} when the handoff is not running
+	 */
+	public boolean attachPilot(ColdBot bot, Player player)
+	{
+		if (_stopped || (_life == null))
+		{
+			return false;
+		}
+		final HotEntry entry = new HotEntry(bot);
+		entry._player = player;
+		final long now = System.currentTimeMillis();
+		entry._lastNearAt = now;
+		entry._planAfter = now;
+		_pilots.add(bot.getId());
+		_hot.put(bot.getId(), entry);
+		return true;
+	}
+
+	/**
+	 * Autopilot (testing tool): lets go of a real player's character and gives back, as real items, what the life step
+	 * moved from its bag into the row's bag (and warehouse). Game thread.
+	 * @param id the row id
+	 * @return the row, or null when it was not an autopilot
+	 */
+	public ColdBot detachPilot(long id)
+	{
+		if (!_pilots.remove(id))
+		{
+			return null;
+		}
+		final HotEntry entry = _hot.remove(id);
+		if (entry == null)
+		{
+			return null;
+		}
+		final Player player = entry._player;
+		final ColdBot bot = entry._bot;
+		synchronized (bot)
+		{
+			if ((player != null) && (World.getInstance().findObject(player.getObjectId()) != null))
+			{
+				final Map<Integer, Long> back = new TreeMap<>(bot.getItems().carried());
+				bot.getItems().warehouse().forEach((itemId, count) -> back.merge(itemId, count, Long::sum));
+				back.forEach((itemId, count) -> player.addItem(ItemProcessType.REWARD, itemId, (int) Math.min(Integer.MAX_VALUE, count), null, true));
+			}
+		}
+		return bot;
+	}
+
+	/** @return the row the autopilot of this id plays, or null */
+	public ColdBot pilotRow(long id)
+	{
+		final HotEntry entry = _pilots.contains(id) ? _hot.get(id) : null;
+		return (entry == null) ? null : entry._bot;
+	}
+
 	public ColdLife.Context life()
 	{
 		return _life;
@@ -1858,6 +1925,12 @@ public class HotColdHandoff
 			final HotEntry entry = _hot.remove(id);
 			if ((entry == null) || (entry._player == null))
 			{
+				continue;
+			}
+			if (_pilots.remove(id))
+			{
+				final Player pilot = entry._player;
+				ThreadPool.execute(() -> PhantomManager.getInstance().stopAutopilot(pilot)); // a real player's character: handed back, never cooled
 				continue;
 			}
 			final Player player = entry._player;

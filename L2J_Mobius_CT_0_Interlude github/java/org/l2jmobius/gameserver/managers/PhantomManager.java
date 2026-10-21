@@ -6561,6 +6561,10 @@ public class PhantomManager implements IXmlReader
 		{
 			return false;
 		}
+		if (data.livingBotId != 0)
+		{
+			LivingPopulationManager.getInstance().unpilot(player); // gives back what its bot bag holds
+		}
 		_phantoms.remove(player.getObjectId());
 		unparkHunterPlaystyle(player, data);
 		setClaimedMob(data, 0);
@@ -6579,6 +6583,27 @@ public class PhantomManager implements IXmlReader
 			player.getAI().setIntention(Intention.ACTIVE);
 		}
 		LOGGER.info(getClass().getSimpleName() + ": Autopilot off for '" + player.getName() + "'.");
+		return true;
+	}
+
+	/**
+	 * Tags an autopilot character as living as a Living Population bot (the hot life step drives it), or clears the tag.
+	 * @param player the character
+	 * @param botId its in-memory row id (negative), or 0 to clear
+	 * @return {@code false} if the player is not on autopilot
+	 */
+	public boolean setAutopilotLiving(Player player, long botId)
+	{
+		final PhantomData data = (player == null) ? null : _phantoms.get(player.getObjectId());
+		if ((data == null) || !data.autopilot)
+		{
+			return false;
+		}
+		data.livingBotId = botId;
+		if ((botId == 0) && data.livingIdle)
+		{
+			data.livingIdle = false;
+		}
 		return true;
 	}
 
@@ -6646,8 +6671,13 @@ public class PhantomManager implements IXmlReader
 		final int mp = (int) player.getCurrentMpPercent();
 		final WorldObject target = player.getTarget();
 		final Monster mob = ((target instanceof Monster) && !((Monster) target).isDead()) ? (Monster) target : null;
+		final String living = (data.livingBotId != 0) ? LivingPopulationManager.getInstance().pilotStatus(player) : null;
 		final String doing;
-		if (data.classRecovering)
+		if (data.livingIdle && (living != null))
+		{
+			doing = "Living bot: " + living; // the life step drives it (travel, town, trainer); the hunter logic waits
+		}
+		else if (data.classRecovering)
 		{
 			doing = "Class recovery (safe sustain)";
 		}
@@ -6692,7 +6722,7 @@ public class PhantomManager implements IXmlReader
 			doing = "Looking for a target";
 		}
 		final Skill last = player.getLastSkillCast();
-		return doing + "  |  HP " + hp + "% MP " + mp + "%" + ((last != null) ? "  |  last skill: " + last.getName() : "") + "  |  " + (data.playstyleParked ? "class playstyle" : "AutoUse") + (data.mage ? ", caster" : "");
+		return ((living != null) && !data.livingIdle ? ("[Living: " + living + "]  ") : "") + doing + "  |  HP " + hp + "% MP " + mp + "%" + ((last != null) ? "  |  last skill: " + last.getName() : "") + "  |  " + (data.playstyleParked ? "class playstyle" : "AutoUse") + (data.mage ? ", caster" : "");
 	}
 
 	/**
@@ -10327,7 +10357,7 @@ public class PhantomManager implements IXmlReader
 	{
 		// A living bot hunts near its level and stays in its zone; far-below monsters only when nothing else is there.
 		final PhantomData data = _phantoms.get(phantom.getObjectId());
-		final Location home = ((data != null) && (data.livingBotId > 0) && !data.recruited) ? data.home : null;
+		final Location home = ((data != null) && (data.livingBotId != 0) && !data.recruited) ? data.home : null;
 		final List<Monster> low = new ArrayList<>();
 		final List<Monster> nearby = new ArrayList<>();
 		final List<Monster> candidates = new ArrayList<>();
@@ -10771,7 +10801,7 @@ public class PhantomManager implements IXmlReader
 					continue;
 				}
 
-				if (phantom.isDead() && data.autopilot)
+				if (phantom.isDead() && data.autopilot && (data.livingBotId == 0))
 				{
 					stopAutopilot(phantom);
 					phantom.sendMessage("Autopilot off: you died.");

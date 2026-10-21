@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.commons.util.Rnd;
+import org.l2jmobius.gameserver.ai.Action;
 import org.l2jmobius.gameserver.ai.CreatureAI;
 import org.l2jmobius.gameserver.ai.Intention;
 import org.l2jmobius.gameserver.model.WorldObject;
@@ -132,6 +133,17 @@ public class CreatureFollowTaskManager
 						}
 						
 						ai.moveToPawn(followTarget, followRange);
+						// GeoEngine can reject or truncate a route without ever raising ARRIVED.
+						//  Revalidate rather than leave the action waiting on an event that never comes.
+						if (!creature.isMoving() && ((ai.getIntention() == Intention.ATTACK) || (ai.getIntention() == Intention.CAST)))
+						{
+							ai.notifyAction(Action.ARRIVED);
+						}
+					}
+					else if (!creature.isMoving() && ((ai.getIntention() == Intention.ATTACK) || (ai.getIntention() == Intention.CAST)))
+					{
+						// This task can observe arrival before the movement manager does.
+						ai.notifyAction(Action.ARRIVED);
 					}
 				}
 				else

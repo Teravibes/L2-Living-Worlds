@@ -53,3 +53,6 @@ post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery
 - Duels: a challenge to an autopilot character, from a player or from a bot, now shows you the normal duel dialog. Before, the bot logic answered and spoke for you.
 - Recommending an autopilot character no longer makes it recommend back on its own.
 - A party bot's "summon me" order now treats an autopilot character as a real player.
+
+## 0.4.4
+- Fixes the leader stuttering in a party. Drops from party members' kills were left on the ground: auto-play kept walking to them, and the hunter logic kept handing out a new target. Now no new target is handed out while auto-play has loot to pick up. This applies to every hunter bot, not only autopilot.

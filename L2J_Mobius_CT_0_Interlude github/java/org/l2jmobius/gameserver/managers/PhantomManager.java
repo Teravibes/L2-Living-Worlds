@@ -10240,6 +10240,10 @@ public class PhantomManager implements IXmlReader
 				{
 					continue;
 				}
+				if (autoPlayWillLoot(phantom))
+				{
+					continue; // let AutoPlay finish picking up (e.g. a party member's drops); a new target here made the two fight every tick
+				}
 				final Monster mob = nearestFreeMonster(phantom, owner);
 				if (mob != null)
 				{
@@ -10668,6 +10672,23 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/** Drops a phantom's current target and stops its attack so AutoPlay re-selects a free monster. */
+	/** @return whether AutoPlay's own pickup pass has a drop to walk to (same rules as its pickup block). */
+	private static boolean autoPlayWillLoot(Player phantom)
+	{
+		if (!phantom.getAutoPlaySettings().doPickup() || !phantom.isInventoryUnder90(false))
+		{
+			return false;
+		}
+		for (Item item : World.getInstance().getVisibleObjectsInRange(phantom, Item.class, 200))
+		{
+			if ((item != null) && item.isSpawned() && !AutoPlayConfig.IGNORED_AUTO_PICK_ITEMS.contains(item.getId()) && item.getDropProtection().tryPickUp(phantom) && GeoEngine.getInstance().canMoveToTarget(phantom.getX(), phantom.getY(), phantom.getZ(), item.getX(), item.getY(), item.getZ(), phantom.getInstanceId()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private void yieldTarget(Player phantom)
 	{
 		if (phantom.getAI().getIntention() == Intention.ATTACK)

@@ -1,7 +1,7 @@
 {
   "id": "autopilot",
   "name": "Autopilot",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "apiVersion": "1",
   "entrypoint": "modules.autopilot.AutopilotModule",
   "description": "Testing tool: .autopilot lets the hot-bot field-hunter logic play your own character where you stand, so you can watch how bots of your class hunt, rest, kite and use skills. Click to move to take back control.",

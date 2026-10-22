@@ -25,8 +25,8 @@ import org.l2jmobius.gameserver.network.serverpackets.ExShowScreenMessage;
  * hot living bots run): it hunts, leaves a zone it has outgrown, goes to town, shops, trains and changes class. It spends
  * and changes the character like a bot, so use a test character. {@code .autopilot spot} only hunts around where you
  * stand (the plain field hunter). Clicking to move, the command again, or logging out hands control back.</li>
- * <li>{@code .watch <name>}: you follow a real living bot, hidden and unhurt, so it stays live and you see what it does.
- * {@code .watch} alone or a click to move stops it.</li>
+ * <li>{@code .follow <name>}: you follow a real living bot, hidden and unhurt, so it stays live and you see what it does.
+ * {@code .follow} alone or a click to move stops it.</li>
  * </ul>
  */
 public class AutopilotModule implements GameModule
@@ -73,7 +73,7 @@ public class AutopilotModule implements GameModule
 					player.sendMessage("Autopilot: GM only (GmOnly = True in config/module.ini).");
 					return true;
 				}
-				if ("watch".equals(command))
+				if ("follow".equals(command))
 				{
 					watch(player, (params == null) ? "" : params.trim());
 				}
@@ -90,7 +90,7 @@ public class AutopilotModule implements GameModule
 				return new String[]
 				{
 					"autopilot",
-					"watch"
+					"follow"
 				};
 			}
 		});
@@ -98,7 +98,7 @@ public class AutopilotModule implements GameModule
 		context.events().<OnPlayerMoveRequest> onGlobal(EventType.ON_PLAYER_MOVE_REQUEST, e ->
 		{
 			stop(e.getPlayer(), "Autopilot off: you took control.");
-			unwatch(e.getPlayer(), "Watch off: you moved.");
+			unwatch(e.getPlayer(), "Follow off: you moved.");
 		});
 		context.events().<OnCreatureTeleported> onGlobal(EventType.ON_CREATURE_TELEPORTED, e ->
 		{
@@ -113,7 +113,7 @@ public class AutopilotModule implements GameModule
 			stop(e.getPlayer(), null);
 			unwatch(e.getPlayer(), null);
 		});
-		context.logging().info("Autopilot enabled: .autopilot, .watch" + (gmOnly ? " (GM only)." : "."));
+		context.logging().info("Autopilot enabled: .autopilot, .follow" + (gmOnly ? " (GM only)." : "."));
 	}
 
 	private void autopilot(Player player, boolean spot)
@@ -126,7 +126,7 @@ public class AutopilotModule implements GameModule
 		}
 		if (_watches.containsKey(player.getObjectId()))
 		{
-			player.sendMessage("Stop watching first (.watch).");
+			player.sendMessage("Stop following first (.follow).");
 			return;
 		}
 		if (!manager.startAutopilot(player))
@@ -149,13 +149,13 @@ public class AutopilotModule implements GameModule
 
 	private void watch(Player player, String name)
 	{
-		if (unwatch(player, "Watch off."))
+		if (unwatch(player, "Follow off."))
 		{
 			return;
 		}
 		if (name.isEmpty())
 		{
-			player.sendMessage("Usage: .watch <living bot name>. Type .watch again to stop.");
+			player.sendMessage("Usage: .follow <living bot name>. Type .follow again to stop.");
 			return;
 		}
 		if (PhantomManager.getInstance().isAutopilot(player))
@@ -174,7 +174,7 @@ public class AutopilotModule implements GameModule
 		player.setInvul(true);
 		player.broadcastUserInfo();
 		player.setRunning();
-		player.sendMessage("Watching " + bot.name() + ": you follow it hidden and cannot be hurt. Type .watch or click to move to stop.");
+		player.sendMessage("Following " + bot.name() + ": you are hidden and cannot be hurt. Type .follow or click to move to stop.");
 	}
 
 	/** @return whether the player was watching */
@@ -225,7 +225,7 @@ public class AutopilotModule implements GameModule
 			}
 			if (watcher.isDead())
 			{
-				unwatch(watcher, "Watch off: you died.");
+				unwatch(watcher, "Follow off: you died.");
 				continue;
 			}
 			if (watcher.isTeleporting())
@@ -238,7 +238,7 @@ public class AutopilotModule implements GameModule
 			}
 			catch (RuntimeException e)
 			{
-				unwatch(watcher, "Watch off: " + e.getMessage());
+				unwatch(watcher, "Follow off: " + e.getMessage());
 			}
 		}
 	}
@@ -249,7 +249,7 @@ public class AutopilotModule implements GameModule
 		final LivingPopulationManager.Watched bot = LivingPopulationManager.getInstance().watched(watch.name);
 		if (bot == null)
 		{
-			unwatch(watcher, "Watch off: " + watch.name + " is gone.");
+			unwatch(watcher, "Follow off: " + watch.name + " is gone.");
 			return;
 		}
 		final Player live = World.getInstance().getPlayer(bot.name());
@@ -273,7 +273,7 @@ public class AutopilotModule implements GameModule
 		}
 		if (showStatus)
 		{
-			final String line = "Watching " + bot.name() + " (level " + (hot ? live.getLevel() : bot.level()) + "): " + bot.doing() + (hot ? "" : "  |  cold, waiting for it to go live");
+			final String line = "Following " + bot.name() + " (level " + (hot ? live.getLevel() : bot.level()) + "): " + bot.doing() + (hot ? "" : "  |  cold, waiting for it to go live");
 			watcher.sendPacket(new ExShowScreenMessage(line, ExShowScreenMessage.TOP_CENTER, 1500));
 		}
 	}

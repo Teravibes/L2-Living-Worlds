@@ -60,7 +60,7 @@ post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery
 ## 0.5.0
 - `.autopilot` now plays your character as a hot **Living Population bot**. The life step the hot living bots run decides, and the character acts it out: it hunts, leaves a zone once it has outgrown it, travels (walking, gatekeeper, Scroll of Escape), shops in town, trains, changes class, and goes back to town after dying. Your character gets an in-memory bot record: it is never saved, never cooled and never deleted. On stop, whatever it moved into its bot bag comes back to your inventory. It spends your adena, sells loot and swaps gear like a bot, so use a test character. It needs Living Population running with travel on; otherwise it falls back to the plain hunter and says why.
 - `.autopilot spot` is the old mode: the plain field hunter around the spot where you started it.
-- `.watch <name>` follows a real living bot while you are hidden and cannot be hurt, so the bot stays live in front of you. A cold bot is woken by standing at its spot. The status line shows what it is doing. `.watch` again, or a click to move, stops it.
+- `.follow <name>` follows a real living bot while you are hidden and cannot be hurt, so the bot stays live in front of you. A cold bot is woken by standing at its spot. The status line shows what it is doing. `.follow` again, or a click to move, stops it.
 
 ## 0.5.1 (fixes from the independent review)
 - A living autopilot is never cooled: cooling would have saved your character and removed it from the world. Before this fix, a dwarf Artisan, Warsmith or Maestro triggered it on its first town trip.
@@ -85,3 +85,6 @@ post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery
 - **Economy numbers:** the economy ledger counts the autopilot's money like a bot's.
 - **Gatekeeper or Scroll of Escape teleports** with your real client have not been tested in game.
 - 0.5.2 review fixes: a failed hand-back never skips the logout save; the autopilot's orders and refunds are handled as a bot's (before, a refund could be lost and one open order stalled every hunter's crafting); its last trader sales are committed when it stops; a lost bag is logged.
+
+## 0.5.3
+- `.watch` is renamed `.follow` (the Living Population's `.livingpop watch` shows a bot's decisions in chat; `.follow` is the camera that follows it).

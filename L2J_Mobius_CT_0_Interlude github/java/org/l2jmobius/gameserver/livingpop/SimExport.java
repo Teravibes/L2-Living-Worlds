@@ -30,6 +30,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.IntFunction;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 
@@ -37,21 +38,26 @@ import java.util.logging.Logger;
  * Analysis export (the {@code AnalysisExport} setting): every decision any bot logs, one JSON line each, and a state sample
  * of every bot every few sim minutes, one CSV row each. Both use the simulation's clock, so a faster run ({@code SimSpeed})
  * gives sim-time curves. Files sit next to the snapshot file; each is moved to a {@code .1} copy when it passes the size cap.
+ * A new run ({@link #newRun}: a fresh or reset population, or the GM command) moves the files of the last run into
+ * {@code LivingPopulation-runs/<sim time>/}, so every file pair holds one run.
  * Decisions are queued by whatever thread logs them and written by the resolver thread.
  */
 public final class SimExport implements DecisionLog.Sink
 {
 	/** The CSV header of the state samples. */
-	public static final String SAMPLE_HEADER = "t,sim,id,name,class,level,exp_into_level,adena,activity,zone,town,gear_tier,soulshots,escapes,deaths,kills,adena_earned,items_worth,phase";
+	public static final String SAMPLE_HEADER = "t,sim,id,name,class,class_name,level,exp_into_level,adena,activity,zone,town,gear_tier,soulshots,escapes,deaths,kills,adena_earned,items_worth,phase";
 	/** Decisions waiting beyond this many are dropped (nothing is writing them). */
 	public static final int MAX_PENDING = 200_000;
 
 	private static final Logger LOGGER = Logger.getLogger(SimExport.class.getName());
 	private static final DateTimeFormatter SIM_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US).withZone(ZoneOffset.UTC);
+	private static final DateTimeFormatter RUN_NAME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmm", Locale.US).withZone(ZoneOffset.UTC);
 	private static final long RETRY_MS = 60_000L;
 
 	private final Path _decisions;
 	private final Path _samples;
+	private final Path _runs;
+	private final IntFunction<String> _className;
 	private final long _sampleMs;
 	private final long _maxBytes;
 	private final ConcurrentLinkedQueue<String> _pending = new ConcurrentLinkedQueue<>();
@@ -65,11 +71,14 @@ public final class SimExport implements DecisionLog.Sink
 	 * @param folder where the files go
 	 * @param sampleMs sim time between two state samples
 	 * @param maxBytes the size at which a file is moved to its .1 copy
+	 * @param className a class id's display name (null: the id)
 	 */
-	public SimExport(Path folder, long sampleMs, long maxBytes)
+	public SimExport(Path folder, long sampleMs, long maxBytes, IntFunction<String> className)
 	{
 		_decisions = folder.resolve("LivingPopulation-decisions.jsonl");
 		_samples = folder.resolve("LivingPopulation-samples.csv");
+		_runs = folder.resolve("LivingPopulation-runs");
+		_className = (className != null) ? className : String::valueOf;
 		_sampleMs = Math.max(60_000L, sampleMs);
 		_maxBytes = Math.max(1_000_000L, maxBytes);
 	}
@@ -87,7 +96,7 @@ public final class SimExport implements DecisionLog.Sink
 			}
 			return;
 		}
-		_pending.add(decisionLine(bot, at, key, text));
+		_pending.add(decisionLine(bot, className(bot), at, key, text));
 	}
 
 	/**
@@ -130,10 +139,15 @@ public final class SimExport implements DecisionLog.Sink
 			final StringBuilder sb = new StringBuilder(bots.size() * 120);
 			for (ColdBot bot : bots)
 			{
-				sb.append(sampleRow(bot, now)).append('\n');
+				sb.append(sampleRow(bot, className(bot), now)).append('\n');
 			}
 			append(_samples, sb.toString(), SAMPLE_HEADER + "\n");
 		}
+		drainDecisions();
+	}
+
+	private void drainDecisions() throws IOException
+	{
 		if (!_pending.isEmpty())
 		{
 			final StringBuilder sb = new StringBuilder();
@@ -144,6 +158,58 @@ public final class SimExport implements DecisionLog.Sink
 				sb.append(line).append('\n');
 			}
 			append(_decisions, sb.toString(), null);
+		}
+	}
+
+	private String className(ColdBot bot)
+	{
+		try
+		{
+			final String name = _className.apply(bot.getClassId());
+			return (name != null) ? name : String.valueOf(bot.getClassId());
+		}
+		catch (RuntimeException e)
+		{
+			return String.valueOf(bot.getClassId());
+		}
+	}
+
+	/**
+	 * Starts a new run: the last run's files (and their .1 copies) move to {@code LivingPopulation-runs/<sim time>/}, and
+	 * the next tick samples at once. Nothing moves when there are no files. Resolver thread, or before it starts.
+	 * @param now the sim time, which names the folder
+	 * @return the folder the files went to, or null when there was nothing to move
+	 */
+	public Path newRun(long now)
+	{
+		_nextSampleAt = 0L;
+		try
+		{
+			drainDecisions(); // decisions made before the new run belong to the last one
+			Path target = null;
+			for (Path file : List.of(_samples, _decisions, _samples.resolveSibling(_samples.getFileName() + ".1"), _decisions.resolveSibling(_decisions.getFileName() + ".1")))
+			{
+				if (!Files.exists(file))
+				{
+					continue;
+				}
+				if (target == null)
+				{
+					target = _runs.resolve(RUN_NAME.format(Instant.ofEpochMilli(now)));
+					for (int i = 2; Files.exists(target); i++)
+					{
+						target = _runs.resolve(RUN_NAME.format(Instant.ofEpochMilli(now)) + "-" + i);
+					}
+					Files.createDirectories(target);
+				}
+				Files.move(file, target.resolve(file.getFileName()));
+			}
+			return target;
+		}
+		catch (IOException | RuntimeException e)
+		{
+			LOGGER.warning("LivingPopulation: analysis export could not archive the last run (" + e.getMessage() + "); the new run is appended to the same files.");
+			return null;
 		}
 	}
 
@@ -167,24 +233,26 @@ public final class SimExport implements DecisionLog.Sink
 
 	/**
 	 * @param bot the bot
+	 * @param className its class's display name
 	 * @param at the sim time
 	 * @param key the situation key or null
 	 * @param text the decision
 	 * @return one JSON line
 	 */
-	public static String decisionLine(ColdBot bot, long at, String key, String text)
+	public static String decisionLine(ColdBot bot, String className, long at, String key, String text)
 	{
-		return "{\"t\":" + at + ",\"sim\":" + ColdBotStatus.quote(SIM_TIME.format(Instant.ofEpochMilli(at))) + ",\"id\":" + bot.getId() + ",\"name\":" + ColdBotStatus.quote(bot.getName()) + ",\"class\":" + bot.getClassId() + ",\"level\":" + bot.getLevel() + ",\"activity\":" + ColdBotStatus.quote(bot.getActivity()) + ",\"zone\":" + ColdBotStatus.quote(bot.getZone()) + ",\"town\":" + ColdBotStatus.quote(bot.getTown()) + ",\"adena\":" + bot.getAdena() + ",\"key\":" + ColdBotStatus.quote(key) + ",\"text\":" + ColdBotStatus.quote(text) + "}";
+		return "{\"t\":" + at + ",\"sim\":" + ColdBotStatus.quote(SIM_TIME.format(Instant.ofEpochMilli(at))) + ",\"id\":" + bot.getId() + ",\"name\":" + ColdBotStatus.quote(bot.getName()) + ",\"class\":" + bot.getClassId() + ",\"class_name\":" + ColdBotStatus.quote(className) + ",\"level\":" + bot.getLevel() + ",\"activity\":" + ColdBotStatus.quote(bot.getActivity()) + ",\"zone\":" + ColdBotStatus.quote(bot.getZone()) + ",\"town\":" + ColdBotStatus.quote(bot.getTown()) + ",\"adena\":" + bot.getAdena() + ",\"key\":" + ColdBotStatus.quote(key) + ",\"text\":" + ColdBotStatus.quote(text) + "}";
 	}
 
 	/**
 	 * @param bot the bot
+	 * @param className its class's display name
 	 * @param at the sim time
 	 * @return one CSV row matching {@link #SAMPLE_HEADER}
 	 */
-	public static String sampleRow(ColdBot bot, long at)
+	public static String sampleRow(ColdBot bot, String className, long at)
 	{
-		return at + "," + SIM_TIME.format(Instant.ofEpochMilli(at)) + "," + bot.getId() + "," + csv(bot.getName()) + "," + bot.getClassId() + "," + bot.getLevel() + "," + bot.getExpIntoLevel() + "," + bot.getAdena() + "," + csv(bot.getActivity()) + "," + csv(bot.getZone()) + "," + csv(bot.getTown()) + "," + bot.getGearTier() + "," + bot.getSoulshots() + "," + bot.getEscapes() + "," + bot.getDeaths() + "," + String.format(Locale.US, "%.1f", bot.getKills()) + "," + bot.getAdenaEarned() + "," + bot.getItemsWorth() + "," + csv(bot.getPhase());
+		return at + "," + SIM_TIME.format(Instant.ofEpochMilli(at)) + "," + bot.getId() + "," + csv(bot.getName()) + "," + bot.getClassId() + "," + csv(className) + "," + bot.getLevel() + "," + bot.getExpIntoLevel() + "," + bot.getAdena() + "," + csv(bot.getActivity()) + "," + csv(bot.getZone()) + "," + csv(bot.getTown()) + "," + bot.getGearTier() + "," + bot.getSoulshots() + "," + bot.getEscapes() + "," + bot.getDeaths() + "," + String.format(Locale.US, "%.1f", bot.getKills()) + "," + bot.getAdenaEarned() + "," + bot.getItemsWorth() + "," + csv(bot.getPhase());
 	}
 
 	/**

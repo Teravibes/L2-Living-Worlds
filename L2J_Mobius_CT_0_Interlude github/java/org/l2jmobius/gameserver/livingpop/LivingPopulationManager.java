@@ -299,6 +299,49 @@ public class LivingPopulationManager
 	private long _exportMaxBytes;
 	private volatile SimExport _export; // written by start and stop, read by the resolver thread
 
+	/** @return a class id's display name, or null when it is not a known class */
+	private static String className(int classId)
+	{
+		final org.l2jmobius.gameserver.model.actor.holders.player.ClassInfoHolder info = org.l2jmobius.gameserver.data.xml.ClassListData.getInstance().getClass(classId);
+		return (info == null) ? null : info.getClassName();
+	}
+
+	/** Moves the analysis files of the last run aside (fresh or reset population). Resolver thread or start. */
+	private void newAnalysisRun()
+	{
+		final SimExport export = _export;
+		if (export != null)
+		{
+			final Path moved = export.newRun(LivingClock.now());
+			if (moved != null)
+			{
+				LOGGER.info("LivingPopulation: analysis export starts a new run; the last run's files are in " + moved + ".");
+			}
+		}
+	}
+
+	/**
+	 * GM command: starts a new analysis run now (the last run's files move to LivingPopulation-runs).
+	 * @return the answer for the GM
+	 */
+	public String startAnalysisRun()
+	{
+		final ScheduledExecutorService executor = _executor;
+		if ((_export == null) || (executor == null))
+		{
+			return "The analysis export is off (AnalysisExport in module.ini).";
+		}
+		try
+		{
+			executor.execute(this::newAnalysisRun);
+		}
+		catch (RejectedExecutionException e)
+		{
+			return "The simulation is stopping.";
+		}
+		return "New analysis run started: the last run's files move to LivingPopulation-runs next to the snapshot file.";
+	}
+
 	/**
 	 * The analysis export (decisions and state samples to files next to the snapshot file).
 	 * @param on whether to export
@@ -2528,7 +2571,7 @@ public class LivingPopulationManager
 
 		loadClock(); // before anything reads the clock: a clock run faster earlier must not go backwards
 		final Path exportFolder = Path.of(_config.snapshotFile()).toAbsolutePath().getParent();
-		_export = (_exportOn && (exportFolder != null)) ? new SimExport(exportFolder, _exportSampleMs, _exportMaxBytes) : null;
+		_export = (_exportOn && (exportFolder != null)) ? new SimExport(exportFolder, _exportSampleMs, _exportMaxBytes, LivingPopulationManager::className) : null;
 		DecisionLog.setSink(_export);
 		if (_export != null)
 		{
@@ -2568,6 +2611,10 @@ public class LivingPopulationManager
 			LOGGER.severe("LivingPopulation: could not read the bot table; the simulation is NOT started. Check the database and restart.");
 			_started.set(false);
 			return;
+		}
+		if (loaded.isEmpty())
+		{
+			newAnalysisRun(); // a fresh population is a new run
 		}
 		for (ColdBot bot : loaded)
 		{
@@ -5251,6 +5298,7 @@ public class LivingPopulationManager
 		// Done only once everything is saved: a stop before this point carries the reset on at the next start.
 		_resetBotIds.clear();
 		_resetPending = false;
+		newAnalysisRun(); // the reset population is a new run
 		try
 		{
 			Files.deleteIfExists(resetFile());

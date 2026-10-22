@@ -56,14 +56,15 @@ public class SimExportTest
 		eq("\"say \"\"hi\"\"\"", SimExport.csv("say \"hi\""), "quotes inside a field are doubled");
 		eq("", SimExport.csv(null), "null is an empty field");
 
-		final String row = SimExport.sampleRow(bot, 1_000_000L);
+		final String row = SimExport.sampleRow(bot, "Warlord", 1_000_000L);
 		eq(SimExport.SAMPLE_HEADER.split(",").length, splitCsv(row).size(), "a sample row has one field per header column, even with a comma in the zone");
 
 		@SuppressWarnings("unchecked")
-		final Map<String, Object> line = (Map<String, Object>) Json.parse(SimExport.decisionLine(bot, 1_000_000L, null, "Chose \"X\" because\nreasons"));
+		final Map<String, Object> line = (Map<String, Object>) Json.parse(SimExport.decisionLine(bot, "Warlord", 1_000_000L, null, "Chose \"X\" because\nreasons"));
 		eq("Tester", line.get("name"), "a decision line carries the bot's name");
 		eq("Chose \"X\" because\nreasons", line.get("text"), "the text survives quotes and line breaks");
 		eq("hunting", line.get("activity"), "and its activity");
+		eq("Warlord", line.get("class_name"), "and its class name");
 		truth(line.containsKey("key") && (line.get("key") == null), "a one-off decision has a null key");
 
 		final List<String> seen = new ArrayList<>();
@@ -78,7 +79,7 @@ public class SimExportTest
 		eq("Tester:first", seen.get(0), "with the bot that made it");
 
 		final Path folder = Files.createTempDirectory("simexport");
-		final SimExport export = new SimExport(folder, 600_000L, 50_000_000L);
+		final SimExport export = new SimExport(folder, 600_000L, 50_000_000L, id -> (id == 0) ? "Human Fighter" : null);
 		DecisionLog.setSink(export);
 		bot.getDecisions().add(10L, null, "went hunting");
 		export.tick(List.of(bot), 10L);
@@ -92,9 +93,23 @@ public class SimExportTest
 		final List<String> decisions = Files.readAllLines(folder.resolve("LivingPopulation-decisions.jsonl"));
 		eq(2, decisions.size(), "every queued decision is written once");
 		truth(decisions.get(1).contains("went to town"), "in the order they were made");
+		truth(samples.get(1).contains(",Human Fighter,"), "a sample names the bot's class");
+
+		DecisionLog.setSink(export);
+		bot.getDecisions().add(600_020L, null, "last words of the old run");
+		DecisionLog.setSink(null);
+		final Path archived = export.newRun(1_200_000L);
+		truth((archived != null) && Files.exists(archived.resolve("LivingPopulation-samples.csv")), "a new run moves the last run's files into LivingPopulation-runs");
+		truth(Files.readString(archived.resolve("LivingPopulation-decisions.jsonl")).contains("last words of the old run"), "decisions queued before the new run go to the old run's file");
+		truth(!Files.exists(folder.resolve("LivingPopulation-samples.csv")), "and the new run starts with no files");
+		export.tick(List.of(bot), 1_200_001L);
+		eq(2, Files.readAllLines(folder.resolve("LivingPopulation-samples.csv")).size(), "the new run samples at once, with its own header");
+		final Path second = export.newRun(1_200_002L);
+		truth((second != null) && !second.equals(archived) && Files.exists(archived.resolve("LivingPopulation-samples.csv")), "a second run in the same minute gets its own folder; the first is kept");
+		eq(null, export.newRun(1_200_003L), "with no files there is nothing to move");
 
 		final Path notAFolder = Files.createTempFile("simexport", ".txt");
-		final SimExport broken = new SimExport(notAFolder, 600_000L, 50_000_000L);
+		final SimExport broken = new SimExport(notAFolder, 600_000L, 50_000_000L, null);
 		boolean threw = false;
 		try
 		{

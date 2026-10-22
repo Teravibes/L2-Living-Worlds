@@ -530,6 +530,12 @@ public class LivingPopulationModule implements GameModule
 				}
 				return true;
 			}
+			// ".livingpop newrun" moves the analysis export's files aside so the next test starts clean.
+			if (name.equalsIgnoreCase("newrun"))
+			{
+				player.sendMessage(LivingPopulationManager.getInstance().startAnalysisRun());
+				return true;
+			}
 			if (name.isEmpty())
 			{
 				player.sendMessage(LivingPopulationManager.getInstance().statusText());

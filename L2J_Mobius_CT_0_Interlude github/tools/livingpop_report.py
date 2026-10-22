@@ -4,7 +4,8 @@ Reads LivingPopulation-samples.csv and LivingPopulation-decisions.jsonl (plus th
 the snapshot file, and prints a Markdown report: leveling per class, where the time goes, deaths by zone, money by level,
 bots that look stuck, and the most frequent decisions. All times are sim time (UTC).
 
-The files are appended across restarts. Move or delete them between separate test runs, or the report mixes the runs.
+A fresh or reset population (or the GM command .livingpop newrun) moves the last run's files into
+LivingPopulation-runs/<sim time>/; point the script at one of those folders to report on an older run.
 
     python livingpop_report.py <folder> [--out report.md] [--bot NAME] [--stuck-hours 3] [--max-level 80]
 
@@ -93,10 +94,11 @@ def report(samples, decisions, stuck_hours, max_level):
     for rows in bots.values():
         first, last = rows[0], rows[-1]
         hours = (last["t"] - first["t"]) / HOUR
-        final_levels[last["class"]].append(last["level"])
+        cls = last.get("class_name") or str(last["class"])
+        final_levels[cls].append(last["level"])
         if hours >= 1:
-            per_class[last["class"]].append((last["level"] - first["level"]) / hours)
-    out.append("\n## Leveling by class (class id at the last sample)")
+            per_class[cls].append((last["level"] - first["level"]) / hours)
+    out.append("\n## Leveling by class (class at the last sample)")
     out.append(table(["class", "bots", "median level now", "max level", "median levels / sim hour"], [
         (cls, len(final_levels[cls]), statistics.median(final_levels[cls]), max(final_levels[cls]), f"{statistics.median(per_class[cls]):.2f}" if per_class[cls] else "-")
         for cls in sorted(final_levels)]))

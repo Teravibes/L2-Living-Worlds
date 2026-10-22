@@ -56,6 +56,7 @@ import org.l2jmobius.gameserver.model.events.holders.actor.playable.OnPlayableEx
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerAugment;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerBypass;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerChat;
+import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerCraft;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerCreate;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerDelete;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerDlgAnswer;
@@ -215,6 +216,7 @@ public enum EventType
 	ON_PLAYER_LOGIN(OnPlayerLogin.class, void.class),
 	ON_PLAYER_LOGOUT(OnPlayerLogout.class, void.class),
 	ON_PLAYER_QUEST_COMPLETE(OnPlayerQuestComplete.class, void.class),
+	ON_PLAYER_CRAFT(OnPlayerCraft.class, void.class), // Living World
 	ON_PLAYER_PK_CHANGED(OnPlayerPKChanged.class, void.class),
 	ON_PLAYER_PRESS_TUTORIAL_MARK(OnPlayerPressTutorialMark.class, void.class),
 	ON_PLAYER_MOVE_REQUEST(OnPlayerMoveRequest.class, void.class, TerminateReturn.class),

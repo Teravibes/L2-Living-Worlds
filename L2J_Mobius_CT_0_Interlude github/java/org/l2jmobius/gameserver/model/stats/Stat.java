@@ -72,6 +72,7 @@ public enum Stat
 	PVE_BOW_DMG("pveBowDmg"),
 	PVE_BOW_SKILL_DMG("pveBowSkillsDmg"),
 	PVE_MAGICAL_DMG("pveMagicalDmg"),
+	PVE_DAMAGE_TAKEN("pveDamageTaken"), // Living World: multiplies damage a playable takes from monsters (the stat sees the monster)
 	
 	// ATTACK & DEFENCE RATES
 	EVASION_RATE("rEvas"),

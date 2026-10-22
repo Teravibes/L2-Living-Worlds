@@ -25,6 +25,7 @@ import org.l2jmobius.gameserver.config.RatesConfig;
 import org.l2jmobius.gameserver.data.holders.PetLevelData;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
 import org.l2jmobius.gameserver.data.xml.PetDataTable;
+import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.holders.player.SubClassHolder;
 import org.l2jmobius.gameserver.model.actor.instance.Pet;
@@ -873,6 +874,16 @@ public class PlayerStat extends PlayableStat
 	public double getBonusDropRateMultiplier()
 	{
 		return 1 + (calcStat(Stat.BONUS_DROP_RATE, 0, null, null) / 100);
+	}
+	
+	/**
+	 * Living World: the bonus drop rate on this victim (bonuses may depend on the monster).
+	 * @param victim the monster whose drops are rolled
+	 * @return the multiplier
+	 */
+	public double getBonusDropRateMultiplier(Creature victim)
+	{
+		return 1 + (calcStat(Stat.BONUS_DROP_RATE, 0, victim, null) / 100);
 	}
 	
 	public double getBonusSpoilRateMultiplier()

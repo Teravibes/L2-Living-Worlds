@@ -817,6 +817,11 @@ public class Formulas
 			}
 		}
 		
+		if (attacker.isAttackable() && target.isPlayable())
+		{
+			damage *= target.calcStat(Stat.PVE_DAMAGE_TAKEN, 1, attacker, skill); // Living World: damage taken from monsters, which can depend on the monster
+		}
+		
 		return damage;
 	}
 	
@@ -941,6 +946,11 @@ public class Formulas
 			{
 				damage *= ClassBalanceConfig.PVE_MAGICAL_SKILL_DAMAGE_MULTIPLIERS[attackerPlayer.getPlayerClass().getId()];
 			}
+		}
+		
+		if (attacker.isAttackable() && target.isPlayable())
+		{
+			damage *= target.calcStat(Stat.PVE_DAMAGE_TAKEN, 1, attacker, skill); // Living World: damage taken from monsters, which can depend on the monster
 		}
 		
 		return damage;

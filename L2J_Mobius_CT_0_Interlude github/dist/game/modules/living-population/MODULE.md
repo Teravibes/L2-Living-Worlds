@@ -462,7 +462,7 @@ None of the raid code has run on a server yet. The first thing to check is the c
 ## Live bot test tools (GM commands)
 - `.livingpop watch <name>`: that bot's decisions appear in your chat as it makes them (its last few first). `.livingpop watch off` stops every watch. Watches end when you log out.
 - `.livingpop goto <name>`: teleports you to the bot (its live character when hot, else where its row places it). Near it, the handoff makes a cold bot hot as usual.
-- `.livingpop hot <name>`: keeps the bot live wherever you are, going hot where it stands if it is cold (needs `HandoffEnabled`, speed 1). `.livingpop cold <name>` lets it go and cools it now; a pin also ends whenever the bot cools some other way.
+- `.livingpop hot <name>`: keeps the bot live wherever you are, going hot where it stands if it is cold (needs `HandoffEnabled`, speed 1). A kept-live bot also stays awake (hunting) with no player near, where other live bots park. `.livingpop cold <name>` lets it go and cools it now; a pin also ends whenever the bot cools some other way.
 - Stuck watchdog (`HotStuckSeconds`, default 180, 0 = off): a live bot that has not moved, gained experience or changed activity for that long is logged once as "Stuck?" with its position, activity and target, in the server log and in its decision log (so a watch and the analysis export show it). Resting, crafting, waiting to trade, town errands, the class master and trainer, dead bots and party members are left out; a fight that keeps wearing its target down counts as progress.
 
 ## Sim speed (testing)

@@ -169,6 +169,9 @@ public enum Stat
 	P_BUY_LIM("privateBuyLimit"),
 	REC_D_LIM("dwarfRecipeLimit"),
 	REC_C_LIM("commonRecipeLimit"),
+	CRAFT_RATE("craftRate"), // Living World: + percent points of craft success
+	CRAFT_MP_COST("craftMpCost"), // Living World: multiplies the MP a craft costs
+	CRAFT_DOUBLE("craftDouble"), // Living World: percent chance a successful craft makes twice the items
 	
 	// C4 Stats
 	PHYSICAL_MP_CONSUME_RATE("physicalMpConsumeRate"),

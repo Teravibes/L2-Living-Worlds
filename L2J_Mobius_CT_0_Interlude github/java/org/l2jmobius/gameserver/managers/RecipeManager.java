@@ -395,7 +395,8 @@ public class RecipeManager
 			_items = listItems(true); // this line actually takes materials from inventory
 			if (_items != null)
 			{
-				if (Rnd.get(100) < _recipeList.getSuccessRate())
+				// Living World: CRAFT_RATE adds percent points of success.
+				if (Rnd.get(100) < Math.min(100, _recipeList.getSuccessRate() + (int) _player.calcStat(Stat.CRAFT_RATE, 0, null, null)))
 				{
 					rewardPlayer();
 					updateMakeInfo(true);
@@ -524,7 +525,8 @@ public class RecipeManager
 			boolean ret = true;
 			for (RecipeStatHolder statUse : _recipeList.getStatUse())
 			{
-				final double modifiedValue = statUse.getValue() / _creationPasses;
+				// Living World: CRAFT_MP_COST multiplies the MP a craft costs.
+				final double modifiedValue = (statUse.getValue() / _creationPasses) * ((statUse.getType() == StatType.MP) ? Math.max(0, _player.calcStat(Stat.CRAFT_MP_COST, 1, null, null)) : 1);
 				if (statUse.getType() == StatType.HP)
 				{
 					// we do not want to kill the player, so its CurrentHP must be greater than the reduce value
@@ -648,7 +650,8 @@ public class RecipeManager
 		private void rewardPlayer()
 		{
 			final int itemId = _recipeList.getItemId();
-			final int itemCount = _recipeList.getCount();
+			// Living World: CRAFT_DOUBLE is the percent chance of twice the items.
+			final int itemCount = _recipeList.getCount() * ((Rnd.get(100) < _player.calcStat(Stat.CRAFT_DOUBLE, 0, null, null)) ? 2 : 1);
 			final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
 			_target.getInventory().addItem(ItemProcessType.CRAFT, itemId, itemCount, _target, _player);
 			

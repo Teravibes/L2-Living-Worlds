@@ -819,7 +819,7 @@ public class Formulas
 		
 		if (attacker.isAttackable() && target.isPlayable())
 		{
-			damage *= target.calcStat(Stat.PVE_DAMAGE_TAKEN, 1, attacker, skill); // Living World: damage taken from monsters, which can depend on the monster
+			damage *= Math.max(0.1, target.calcStat(Stat.PVE_DAMAGE_TAKEN, 1, attacker, skill)); // Living World: damage taken from monsters, which can depend on the monster (never below 10%)
 		}
 		
 		return damage;
@@ -950,7 +950,7 @@ public class Formulas
 		
 		if (attacker.isAttackable() && target.isPlayable())
 		{
-			damage *= target.calcStat(Stat.PVE_DAMAGE_TAKEN, 1, attacker, skill); // Living World: damage taken from monsters, which can depend on the monster
+			damage *= Math.max(0.1, target.calcStat(Stat.PVE_DAMAGE_TAKEN, 1, attacker, skill)); // Living World: damage taken from monsters, which can depend on the monster (never below 10%)
 		}
 		
 		return damage;

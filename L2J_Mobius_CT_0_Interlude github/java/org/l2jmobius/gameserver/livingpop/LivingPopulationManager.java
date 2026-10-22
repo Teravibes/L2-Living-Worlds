@@ -450,6 +450,15 @@ public class LivingPopulationManager
 		_handoff.setStuckSeconds(seconds);
 	}
 
+	/**
+	 * @param botId a bot id
+	 * @return whether a GM keeps this bot live (".livingpop hot")
+	 */
+	public boolean isPinned(long botId)
+	{
+		return _handoff.isPinned(botId);
+	}
+
 	/** @return a class id's display name, or null when it is not a known class */
 	private static String className(int classId)
 	{

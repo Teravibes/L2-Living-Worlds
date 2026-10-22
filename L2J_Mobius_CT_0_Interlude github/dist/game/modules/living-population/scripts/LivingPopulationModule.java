@@ -221,6 +221,7 @@ public class LivingPopulationModule implements GameModule
 			context.config().getBoolean("AggroPulls", true) ? Math.max(0.0, context.config().getDouble("AggroPullRisk", 1.0)) : 0.0, //
 			context.config().getBoolean("ZoneExp", true));
 		LivingPopulationManager.getInstance().setAnalysisExport(context.config().getBoolean("AnalysisExport", false), context.config().getInt("AnalysisSampleMinutes", 10), context.config().getInt("AnalysisMaxMb", 50));
+		LivingPopulationManager.getInstance().setHotStuckSeconds(context.config().getInt("HotStuckSeconds", 180));
 		LivingClock.setSpeed(context.config().getInt("SimSpeed", 1)); // before start: the clock file is restored at this speed
 		LivingPopulationManager.getInstance().start(config, travel);
 		context.handlers().registerVoicedCommand(new LivingPopulationStatusCommand());
@@ -527,6 +528,42 @@ public class LivingPopulationModule implements GameModule
 				catch (NumberFormatException e)
 				{
 					player.sendMessage("Usage: .livingpop speed <1-" + LivingClock.MAX_SPEED + ">");
+				}
+				return true;
+			}
+			// Test tools: ".livingpop watch <name>" / "watch off", "goto <name>", "hot <name>", "cold <name>".
+			final String lower = name.toLowerCase();
+			final int space = name.indexOf(' ');
+			final String arg = (space < 0) ? "" : name.substring(space + 1).trim();
+			if (lower.startsWith("watch ") || lower.startsWith("goto ") || lower.startsWith("hot ") || lower.startsWith("cold "))
+			{
+				if (arg.isEmpty())
+				{
+					player.sendMessage("Usage: .livingpop watch <name> | watch off | goto <name> | hot <name> | cold <name>");
+					return true;
+				}
+				final LivingPopulationManager manager = LivingPopulationManager.getInstance();
+				if (lower.startsWith("watch "))
+				{
+					if (arg.equalsIgnoreCase("off"))
+					{
+						player.sendMessage(manager.unwatch(player));
+					}
+					else
+					{
+						for (String line : manager.watchBot(player, arg))
+						{
+							player.sendMessage(line);
+						}
+					}
+				}
+				else if (lower.startsWith("goto "))
+				{
+					player.sendMessage(manager.gotoBot(player, arg));
+				}
+				else
+				{
+					player.sendMessage(manager.setBotHot(player, arg, lower.startsWith("hot ")));
 				}
 				return true;
 			}

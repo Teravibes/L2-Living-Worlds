@@ -88,7 +88,14 @@ public class LivingScenariosModule implements GameModule
 			LOGGER.info("SCENARIOS DONE " + _passed + "/" + _results.size() + " passed");
 			if (shutdown)
 			{
-				Shutdown.getInstance().startShutdown(null, 0, false);
+				try
+				{
+					Shutdown.getInstance().startShutdown(null, 0, false);
+				}
+				catch (RuntimeException e)
+				{
+					LOGGER.severe("SCENARIO shutdown failed: " + e);
+				}
 			}
 		}, "LivingScenarios");
 		runner.setDaemon(true);
@@ -102,6 +109,8 @@ public class LivingScenariosModule implements GameModule
 
 		// 1. population starts
 		// (a new bot picks its zone on its first resolve, so wait for one that hunts somewhere)
+		// The clock starts once bots exist, so a slow server start does not count against the scenario.
+		waitFor(600, () -> manager.botCount() > 0);
 		final boolean population = check("population starts", 120, () -> pick(manager) != null, () -> manager.botCount() + " bot(s)");
 
 		// 2. a cold hunting bot goes live on request
@@ -152,11 +161,20 @@ public class LivingScenariosModule implements GameModule
 			final long resolvedStart = newestResolve(manager);
 			final String refused = manager.setSimSpeed(10);
 			final long realStart = System.currentTimeMillis();
-			Thread.sleep(60_000L);
-			final double simMinutes = (LivingClock.now() - simStart) / 60_000.0;
-			final double realMinutes = (System.currentTimeMillis() - realStart) / 60_000.0;
-			final boolean resolved = newestResolve(manager) > resolvedStart;
-			manager.setSimSpeed(1);
+			final double simMinutes;
+			final double realMinutes;
+			final boolean resolved;
+			try
+			{
+				Thread.sleep(90_000L); // the first fast tick can be up to one resolve interval (30 s) away
+				simMinutes = (LivingClock.now() - simStart) / 60_000.0;
+				realMinutes = (System.currentTimeMillis() - realStart) / 60_000.0;
+				resolved = newestResolve(manager) > resolvedStart;
+			}
+			finally
+			{
+				manager.setSimSpeed(1);
+			}
 			record("sim clock runs faster", (simMinutes >= 5.0) && resolved, (int) Math.round(realMinutes * 60), String.format(Locale.US, "%.1f sim minutes in %.1f real, bots resolved %s (%s)", simMinutes, realMinutes, resolved, refused));
 		}
 		else
@@ -169,12 +187,12 @@ public class LivingScenariosModule implements GameModule
 		check("analysis export writes", 90, () -> lines(samples) > 1, () -> samples.toAbsolutePath() + " lines " + lines(samples) + " (AnalysisExport on?)");
 	}
 
-	/** @return a cold bot hunting in a zone (not the Merchant, who never goes live), or null */
+	/** @return a cold bot hunting alone in a zone (not in a party, which follows its leader; not the Merchant, who never goes live), or null */
 	private static ColdBot pick(LivingPopulationManager manager)
 	{
 		for (ColdBot candidate : manager.bots())
 		{
-			if (!candidate.isHotLock() && ColdLife.isHunting(candidate.getActivity()) && (candidate.getZone() != null) && !"Sateya".equalsIgnoreCase(candidate.getName()))
+			if (!candidate.isHotLock() && ColdLife.HUNTING.equals(candidate.getActivity()) && (candidate.getZone() != null) && (candidate.getParty() == 0L) && !"Sateya".equalsIgnoreCase(candidate.getName()))
 			{
 				return candidate;
 			}
@@ -207,6 +225,16 @@ public class LivingScenariosModule implements GameModule
 		catch (Exception e)
 		{
 			return 0;
+		}
+	}
+
+	/** Polls once a second until the condition holds or the time runs out, without recording anything. */
+	private static void waitFor(int seconds, BooleanSupplier condition) throws InterruptedException
+	{
+		final long start = System.currentTimeMillis();
+		while (!condition.getAsBoolean() && ((System.currentTimeMillis() - start) < (seconds * 1000L)))
+		{
+			Thread.sleep(1000L);
 		}
 	}
 

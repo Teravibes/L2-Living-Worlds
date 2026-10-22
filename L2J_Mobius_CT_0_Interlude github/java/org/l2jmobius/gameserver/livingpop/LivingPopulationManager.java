@@ -423,8 +423,16 @@ public class LivingPopulationManager
 		{
 			executor.execute(() ->
 			{
-				final String why = hot ? _handoff.pin(bot, LivingClock.now()) : _handoff.unpin(bot);
-				gm.sendMessage((why == null) ? (bot.getName() + (hot ? " is kept live until \".livingpop cold " + bot.getName() + "\"." : " is let go and cools.")) : (bot.getName() + ": " + why + "."));
+				try
+				{
+					final String why = hot ? _handoff.pin(bot, LivingClock.now()) : _handoff.unpin(bot);
+					gm.sendMessage((why == null) ? (bot.getName() + (hot ? " is kept live until \".livingpop cold " + bot.getName() + "\"." : " is let go and cools (it goes live again while a player is near).")) : (bot.getName() + ": " + why + "."));
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: " + (hot ? "hot" : "cold") + " " + bot.getName() + " failed: " + e.getMessage(), e);
+					gm.sendMessage(bot.getName() + ": that failed, see the server log.");
+				}
 			});
 		}
 		catch (RejectedExecutionException e)

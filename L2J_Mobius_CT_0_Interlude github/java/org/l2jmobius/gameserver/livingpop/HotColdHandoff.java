@@ -163,6 +163,7 @@ public class HotColdHandoff
 		private long _watchExp;
 		private String _watchActivity;
 		private boolean _watchLogged;
+		private double _watchTargetHp;
 
 		private HotEntry(ColdBot bot)
 		{
@@ -379,7 +380,7 @@ public class HotColdHandoff
 		{
 			final Player player = entry._player;
 			final ColdBot member = entry._bot;
-			if ((player != null) && (member != null) && (member.getParty() != 0L) && (_partied.contains(member.getId()) || HandoffPolicy.isStillWatched(params.allHot() ? observers.anyone() : observers.nearest(player.getX(), player.getY(), player.getZ()), params.deactivationRadius())))
+			if ((player != null) && (member != null) && (member.getParty() != 0L) && (_partied.contains(member.getId()) || _pinned.contains(member.getId()) || HandoffPolicy.isStillWatched(params.allHot() ? observers.anyone() : observers.nearest(player.getX(), player.getY(), player.getZ()), params.deactivationRadius())))
 			{
 				watchedParties.add(member.getParty());
 			}
@@ -505,7 +506,7 @@ public class HotColdHandoff
 	}
 
 	/** Activities in which a live bot rightly stands still for a while (resting, crafting, waiting to trade, dead). */
-	private static final Set<String> STILL_ACTIVITIES = Set.of(ColdLife.RESTING, ColdLife.CRAFTING, ColdLife.GEAR_CRAFT, ColdLife.GEAR_MEET, ColdLife.AFK, ColdLife.DEAD);
+	private static final Set<String> STILL_ACTIVITIES = Set.of(ColdLife.RESTING, ColdLife.CRAFTING, ColdLife.GEAR_CRAFT, ColdLife.GEAR_MEET, ColdLife.AFK, ColdLife.DEAD, ColdLife.IN_TOWN, ColdLife.CLASS_MASTER, ColdLife.TRAINER);
 	private static final int STUCK_MOVE = 100; // units: moving less than this does not count as moving
 
 	/**
@@ -525,15 +526,17 @@ public class HotColdHandoff
 		{
 			final Player player = entry._player;
 			final ColdBot bot = entry._bot;
-			if ((player == null) || (bot == null) || _partied.contains(bot.getId()))
+			if ((player == null) || (bot == null) || _partied.contains(bot.getId()) || (bot.getParty() != 0L))
 			{
-				continue;
+				continue; // a party member follows its leader, who may rightly stand still
 			}
 			final String activity = bot.getActivity();
+			final org.l2jmobius.gameserver.model.WorldObject aim = player.getTarget();
+			final double targetHp = ((aim != null) && aim.isCreature()) ? ((org.l2jmobius.gameserver.model.actor.Creature) aim).getCurrentHp() : -1;
 			final boolean still = player.isDead() || player.isSitting() || ((activity != null) && STILL_ACTIVITIES.contains(activity));
 			final long dx = player.getX() - entry._watchX;
 			final long dy = player.getY() - entry._watchY;
-			final boolean changed = (entry._watchSince == 0) || still || (((dx * dx) + (dy * dy)) > ((long) STUCK_MOVE * STUCK_MOVE)) || (player.getExp() != entry._watchExp) || !java.util.Objects.equals(activity, entry._watchActivity);
+			final boolean changed = (entry._watchSince == 0) || still || (((dx * dx) + (dy * dy)) > ((long) STUCK_MOVE * STUCK_MOVE)) || (player.getExp() != entry._watchExp) || (targetHp != entry._watchTargetHp) || !java.util.Objects.equals(activity, entry._watchActivity); // a long fight wears its target down
 			if (changed)
 			{
 				entry._watchSince = now;
@@ -541,6 +544,7 @@ public class HotColdHandoff
 				entry._watchY = player.getY();
 				entry._watchExp = player.getExp();
 				entry._watchActivity = activity;
+				entry._watchTargetHp = targetHp;
 				entry._watchLogged = false;
 				continue;
 			}
@@ -563,9 +567,14 @@ public class HotColdHandoff
 	 */
 	public String pin(ColdBot bot, long now)
 	{
-		if (_params == null)
+		final HandoffPolicy.Params params = _params;
+		if (params == null)
 		{
 			return "the hot/cold handoff is off (HandoffEnabled)";
+		}
+		if (_stopped)
+		{
+			return "the simulation is stopping";
 		}
 		if (_hot.containsKey(bot.getId()) || _pending.contains(bot.getId()))
 		{
@@ -575,6 +584,10 @@ public class HotColdHandoff
 		if (bot.isHotLock() || _orphans.contains(bot.getId()) || ColdLife.staysCold(bot, _life))
 		{
 			return "it stays cold for now (busy, or it never goes hot)";
+		}
+		if ((_hot.size() + _pending.size()) >= params.maxHotBots())
+		{
+			return "the live bot limit is reached (HandoffMaxHotBots)";
 		}
 		_pinned.add(bot.getId());
 		bot.getDecisions().add(now, null, "Going hot: a GM asked to keep it live. Becomes a live character where it is");
@@ -596,7 +609,7 @@ public class HotColdHandoff
 		}
 		if (!_hot.containsKey(bot.getId()))
 		{
-			return _pending.contains(bot.getId()) ? "it is still going hot; it cools by itself when no player is near" : null;
+			return _pending.contains(bot.getId()) ? "it is still going hot; it cools by itself when no player is near" : "it is not live";
 		}
 		release(bot.getId());
 		return null;

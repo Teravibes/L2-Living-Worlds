@@ -535,6 +535,11 @@ public class LivingPopulationModule implements GameModule
 			final String lower = name.toLowerCase();
 			final int space = name.indexOf(' ');
 			final String arg = (space < 0) ? "" : name.substring(space + 1).trim();
+			if (lower.equals("watch") || lower.equals("goto") || lower.equals("hot") || lower.equals("cold"))
+			{
+				player.sendMessage("Usage: .livingpop watch <name> | watch off | goto <name> | hot <name> | cold <name>");
+				return true;
+			}
 			if (lower.startsWith("watch ") || lower.startsWith("goto ") || lower.startsWith("hot ") || lower.startsWith("cold "))
 			{
 				if (arg.isEmpty())

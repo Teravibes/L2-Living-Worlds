@@ -537,7 +537,7 @@ public class LivingPopulationModule implements GameModule
 			{
 				return null;
 			}
-			final Player player = creature.isPlayer() ? creature.asPlayer() : (creature.isSummon() ? creature.getActingPlayer() : null);
+			final Player player = creature.isPlayer() ? creature.asPlayer() : (creature.isSummon() ? creature.asSummon().getOwner() : null);
 			return ((player != null) && PhantomManager.getInstance().isLivingPopulation(player)) ? player : null;
 		}
 
@@ -571,7 +571,7 @@ public class LivingPopulationModule implements GameModule
 			{
 				fight._last = System.currentTimeMillis();
 				final long damage = Math.round(event.getDamage());
-				if (botIsHit)
+				if (!botHits)
 				{
 					fight._taken += damage;
 					return;

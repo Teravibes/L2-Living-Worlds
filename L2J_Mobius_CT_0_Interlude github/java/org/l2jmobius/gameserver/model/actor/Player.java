@@ -9435,7 +9435,8 @@ public class Player extends Playable
 	 */
 	public boolean isBoardWarehouseOpen()
 	{
-		return (_boardWarehouseUntil > System.currentTimeMillis()) && (getActiveWarehouse() == getWarehouse());
+		// The same state a warehouse NPC would refuse: dead, sitting, casting, trading, fighting or in a PvP, siege or jail zone.
+		return (_boardWarehouseUntil > System.currentTimeMillis()) && (getActiveWarehouse() == getWarehouse()) && !isAlikeDead() && !isSitting() && !isCastingNow() && !isInStoreMode() && !isInOlympiadMode() && !AttackStanceTaskManager.getInstance().hasAttackStanceTask(this) && !isInsideZone(ZoneId.PVP) && !isInsideZone(ZoneId.SIEGE) && !isInsideZone(ZoneId.JAIL);
 	}
 	
 	/**

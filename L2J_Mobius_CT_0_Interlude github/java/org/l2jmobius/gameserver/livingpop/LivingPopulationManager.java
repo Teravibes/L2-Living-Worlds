@@ -485,6 +485,15 @@ public class LivingPopulationManager
 		export.fight(SimExport.fightLine(LivingClock.now(), bot.getName(), (className != null) ? className : String.valueOf(bot.getPlayerClass().getId()), bot.getLevel(), (row != null) ? row.getZone() : null, target.getId(), target.getName(), target.getLevel(), seconds, dealt, taken, hits, crits, skills, bot.getCurrentHp() / Math.max(1.0, bot.getMaxHp())));
 	}
 
+	/**
+	 * @param botId a bot id
+	 * @return whether a GM keeps this bot live (".livingpop hot")
+	 */
+	public boolean isPinned(long botId)
+	{
+		return _handoff.isPinned(botId);
+	}
+
 	/** @return a class id's display name, or null when it is not a known class */
 	private static String className(int classId)
 	{

@@ -533,7 +533,7 @@ public class HotColdHandoff
 			final String activity = bot.getActivity();
 			final org.l2jmobius.gameserver.model.WorldObject aim = player.getTarget();
 			final double targetHp = ((aim != null) && aim.isCreature()) ? ((org.l2jmobius.gameserver.model.actor.Creature) aim).getCurrentHp() : -1;
-			final boolean still = player.isDead() || player.isSitting() || ((activity != null) && STILL_ACTIVITIES.contains(activity));
+			final boolean still = player.isDead() || player.isSitting() || ((activity != null) && STILL_ACTIVITIES.contains(activity)) || org.l2jmobius.gameserver.managers.PhantomManager.getInstance().isDormant(player); // dormant: no player near, rightly parked
 			final long dx = player.getX() - entry._watchX;
 			final long dy = player.getY() - entry._watchY;
 			final boolean changed = (entry._watchSince == 0) || still || (((dx * dx) + (dy * dy)) > ((long) STUCK_MOVE * STUCK_MOVE)) || (player.getExp() != entry._watchExp) || (targetHp != entry._watchTargetHp) || !java.util.Objects.equals(activity, entry._watchActivity); // a long fight wears its target down

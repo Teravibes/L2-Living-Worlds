@@ -523,15 +523,22 @@ public class LivingPopulationModule implements GameModule
 		}
 
 		private final ConcurrentHashMap<Long, Fight> _fights = new ConcurrentHashMap<>();
+		private volatile long _nextPrune;
 
 		private static long key(Player bot, Creature monster)
 		{
 			return (((long) bot.getObjectId()) << 32) | (monster.getObjectId() & 0xFFFFFFFFL);
 		}
 
-		private static boolean living(Creature creature)
+		/** @return the live bot behind this creature (itself, or the owner of its summon), or null */
+		private static Player livingBot(Creature creature)
 		{
-			return (creature != null) && creature.isPlayer() && PhantomManager.getInstance().isLivingPopulation(creature.asPlayer());
+			if (creature == null)
+			{
+				return null;
+			}
+			final Player player = creature.isPlayer() ? creature.asPlayer() : (creature.isSummon() ? creature.getActingPlayer() : null);
+			return ((player != null) && PhantomManager.getInstance().isLivingPopulation(player)) ? player : null;
 		}
 
 		void onDamage(OnCreatureDamageDealt event)
@@ -542,20 +549,24 @@ public class LivingPopulationModule implements GameModule
 			{
 				return;
 			}
-			final boolean botHits = target.isAttackable() && living(attacker);
-			final boolean botIsHit = attacker.isAttackable() && living(target);
-			if (!botHits && !botIsHit)
+			final Player hitter = target.isAttackable() ? livingBot(attacker) : null;
+			final Player hit = (hitter == null) && attacker.isAttackable() ? livingBot(target) : null;
+			if ((hitter == null) && (hit == null))
 			{
 				return;
 			}
-			final Player bot = botHits ? attacker.asPlayer() : target.asPlayer();
+			final boolean botHits = hitter != null;
+			final Player bot = botHits ? hitter : hit;
 			final Creature monster = botHits ? target : attacker;
-			if (_fights.size() > 500)
+			final long now = System.currentTimeMillis();
+			if ((_fights.size() > 500) && (now >= _nextPrune))
 			{
-				final long cut = System.currentTimeMillis() - STALE_MS;
+				_nextPrune = now + 30_000L; // a scan at most every 30 s
+				final long cut = now - STALE_MS;
 				_fights.values().removeIf(fight -> fight._last < cut);
 			}
-			final Fight fight = _fights.computeIfAbsent(key(bot, monster), k -> new Fight());
+			// A spawn reuses its monster's object id, so a fight left without a kill must not run into the next one.
+			final Fight fight = _fights.compute(key(bot, monster), (k, old) -> ((old == null) || ((now - old._last) > STALE_MS)) ? new Fight() : old);
 			synchronized (fight)
 			{
 				fight._last = System.currentTimeMillis();
@@ -604,13 +615,20 @@ public class LivingPopulationModule implements GameModule
 				{
 					continue;
 				}
-				synchronized (fight)
+				try
 				{
-					if (fight._dealt <= 0)
+					synchronized (fight)
 					{
-						continue; // it only took hits from this monster: not its fight
+						if (fight._dealt <= 0)
+						{
+							continue; // it only took hits from this monster: not its fight
+						}
+						LivingPopulationManager.getInstance().recordFight(object.asPlayer(), monster, (fight._last - fight._start) / 1000.0, fight._dealt, fight._taken, fight._hits, fight._crits, fight._skills);
 					}
-					LivingPopulationManager.getInstance().recordFight(object.asPlayer(), monster, (fight._last - fight._start) / 1000.0, fight._dealt, fight._taken, fight._hits, fight._crits, fight._skills);
+				}
+				catch (RuntimeException e)
+				{
+					// one bot's line must not keep the others' fights from being written
 				}
 			}
 		}

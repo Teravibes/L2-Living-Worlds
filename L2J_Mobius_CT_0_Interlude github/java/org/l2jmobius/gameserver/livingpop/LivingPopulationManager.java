@@ -405,6 +405,18 @@ public class LivingPopulationManager
 	 */
 	public String setBotHot(Player gm, String name, boolean hot)
 	{
+		return setBotHot(name, hot, gm::sendMessage);
+	}
+
+	/**
+	 * Keeps a bot live (hot) wherever players are, or lets it go and cools it (the GM command and the scenario tests).
+	 * @param name the bot's name
+	 * @param hot true to keep it live, false to cool it
+	 * @param reply told the result once the resolver has done it
+	 * @return the answer now
+	 */
+	public String setBotHot(String name, boolean hot, java.util.function.Consumer<String> reply)
+	{
 		final ColdBot bot = botNamed(name);
 		if (bot == null)
 		{
@@ -426,12 +438,12 @@ public class LivingPopulationManager
 				try
 				{
 					final String why = hot ? _handoff.pin(bot, LivingClock.now()) : _handoff.unpin(bot);
-					gm.sendMessage((why == null) ? (bot.getName() + (hot ? " is kept live until \".livingpop cold " + bot.getName() + "\"." : " is let go and cools (it goes live again while a player is near).")) : (bot.getName() + ": " + why + "."));
+					reply.accept((why == null) ? (bot.getName() + (hot ? " is kept live until \".livingpop cold " + bot.getName() + "\"." : " is let go and cools (it goes live again while a player is near).")) : (bot.getName() + ": " + why + "."));
 				}
 				catch (Exception e)
 				{
 					LOGGER.log(Level.WARNING, "LivingPopulation: " + (hot ? "hot" : "cold") + " " + bot.getName() + " failed: " + e.getMessage(), e);
-					gm.sendMessage(bot.getName() + ": that failed, see the server log.");
+					reply.accept(bot.getName() + ": that failed, see the server log.");
 				}
 			});
 		}
@@ -5621,6 +5633,12 @@ public class LivingPopulationManager
 			lines.add(clock.format(new Date(entry.at())) + " " + entry.text());
 		}
 		return lines;
+	}
+
+	/** @return the population, read only (it changes as bots are born and removed) */
+	public List<ColdBot> bots()
+	{
+		return java.util.Collections.unmodifiableList(_bots);
 	}
 
 	/**

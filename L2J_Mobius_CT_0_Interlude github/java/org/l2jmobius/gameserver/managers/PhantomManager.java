@@ -1213,7 +1213,7 @@ public class PhantomManager implements IXmlReader
 		final boolean mage; // pure caster: needs the mage combat tick to position/kite it
 		final BuddyRole role; // NONE for hunters; otherwise this is an idle support buddy (see PhantomBuddyManager)
 		long deadSince; // 0 while alive
-		boolean dormant; // auto-hunt paused because no real player is near
+		volatile boolean dormant; // auto-hunt paused because no real player is near (read by the living sim's watchdog)
 		boolean resting; // sitting to regenerate HP/MP
 		int idleTargetTicks; // stuck with a target but no movement/attack/cast
 		boolean dispersing; // initial fan-out before hunting begins
@@ -3346,6 +3346,7 @@ public class PhantomManager implements IXmlReader
 			{
 				phantom.standUp();
 			}
+			data.dormant = false; // it hunts again from here; the next tick parks it if no player is near
 			data.home = new Location(phantom.getX(), phantom.getY(), phantom.getZ()); // hunt, roam and revive around here now
 			phantom.setRunning();
 			enableAutoHunt(phantom, data.mage, data);

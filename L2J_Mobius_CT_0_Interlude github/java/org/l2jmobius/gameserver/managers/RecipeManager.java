@@ -45,6 +45,9 @@ import org.l2jmobius.gameserver.model.item.recipe.RecipeList;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.skill.CommonSkill;
 import org.l2jmobius.gameserver.model.skill.Skill;
+import org.l2jmobius.gameserver.model.events.EventDispatcher;
+import org.l2jmobius.gameserver.model.events.EventType;
+import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerCraft;
 import org.l2jmobius.gameserver.model.stats.Stat;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.ActionFailed;
@@ -395,8 +398,14 @@ public class RecipeManager
 			_items = listItems(true); // this line actually takes materials from inventory
 			if (_items != null)
 			{
-				// Living World: CRAFT_RATE adds percent points of success.
-				if (Rnd.get(100) < Math.min(100, _recipeList.getSuccessRate() + (int) _player.calcStat(Stat.CRAFT_RATE, 0, null, null)))
+				// Living World: CRAFT_RATE adds percent points of success, and so does the account's mastery of this recipe
+				// (account variable CraftMastery "recipeId:points,...", kept by a module).
+				final boolean success = Rnd.get(100) < Math.min(100, _recipeList.getSuccessRate() + (int) _player.calcStat(Stat.CRAFT_RATE, 0, null, null) + masteryPoints(_player, _recipeList.getId()));
+				if (EventDispatcher.getInstance().hasListener(EventType.ON_PLAYER_CRAFT, _player))
+				{
+					EventDispatcher.getInstance().notifyEventAsync(new OnPlayerCraft(_player, _recipeList.getId(), success), _player);
+				}
+				if (success)
 				{
 					rewardPlayer();
 					updateMakeInfo(true);
@@ -753,5 +762,36 @@ public class RecipeManager
 	private static class SingletonHolder
 	{
 		protected static final RecipeManager INSTANCE = new RecipeManager();
+	}
+	
+	/**
+	 * Living World: the account's success bonus for a recipe from the CraftMastery account variable ("recipeId:points,...").
+	 * @param player the crafter
+	 * @param recipeId the recipe list id
+	 * @return the bonus points, 0 when none
+	 */
+	static int masteryPoints(Player player, int recipeId)
+	{
+		final String text = player.getAccountVariables().getString("CraftMastery", "");
+		if (text.isEmpty())
+		{
+			return 0;
+		}
+		final String key = recipeId + ":";
+		for (String part : text.split(","))
+		{
+			if (part.startsWith(key))
+			{
+				try
+				{
+					return Math.max(0, Integer.parseInt(part.substring(key.length())));
+				}
+				catch (NumberFormatException e)
+				{
+					return 0;
+				}
+			}
+		}
+		return 0;
 	}
 }

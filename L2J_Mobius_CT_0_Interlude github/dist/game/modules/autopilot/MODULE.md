@@ -4,7 +4,7 @@ Testing tool. `.autopilot` hands your own character to the hot-bot field-hunter 
 exactly like a field phantom of your class around where you stand: the AutoPlay scanner, target deconfliction and
 post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery and the class playstyle engine.
 
-- Needs the core change on branch `feature/autopilot` (`PhantomManager.startAutopilot/stopAutopilot/isAutopilot`):
+- Needs the core change that ships with it (`PhantomManager.startAutopilot/stopAutopilot/isAutopilot`):
   rebuild the server; the module alone does nothing on an older GameServer.jar (it will not compile).
 - Your shots and best healing potion are switched to auto-use if you carry them. Nothing is added to your inventory.
 - Hands control back when you click to move (keyboard movement does not), teleport, log out, or type `.autopilot` again.

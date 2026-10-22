@@ -591,6 +591,9 @@ public class Player extends Playable
 	/** The Npc corresponding to the last Folk which one the player talked. */
 	private Npc _lastFolkNpc = null;
 	
+	/** Until when (ms) the private warehouse opened from the Community Board may be used without a warehouse NPC. */
+	private volatile long _boardWarehouseUntil = 0;
+	
 	/** Last NPC Id talked on a quest */
 	private int _questNpcObject = 0;
 	
@@ -9416,6 +9419,23 @@ public class Player extends Playable
 	public Npc getLastFolkNPC()
 	{
 		return _lastFolkNpc;
+	}
+	
+	/**
+	 * Lets the private warehouse opened from the Community Board (an earned service) be used without a warehouse NPC.
+	 * @param until the time (ms) the permission ends; 0 ends it
+	 */
+	public void setBoardWarehouseUntil(long until)
+	{
+		_boardWarehouseUntil = until;
+	}
+	
+	/**
+	 * @return true while the private warehouse opened from the Community Board is in use
+	 */
+	public boolean isBoardWarehouseOpen()
+	{
+		return (_boardWarehouseUntil > System.currentTimeMillis()) && (getActiveWarehouse() == getWarehouse());
 	}
 	
 	/**

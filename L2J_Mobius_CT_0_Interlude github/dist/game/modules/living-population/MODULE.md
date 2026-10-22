@@ -465,6 +465,12 @@ None of the raid code has run on a server yet. The first thing to check is the c
 - Above speed 1 no bot goes hot: the hot/cold handoff and party invites to bots are off. Raising the speed live is refused while bots are hot (move away so they cool first). Raids with `RaidWorldSync = True` still wait for the server's real boss respawns.
 - A faster run leaves the clock ahead of real time for good, so times stored during the run never land in the future. The offset is saved in `LivingPopulation-clock.txt` next to the snapshot file. It belongs to this database: copy them together, or the bots wait until real time catches up. Test servers only.
 
+## Analysis export (testing)
+`AnalysisExport = True` writes two files next to the snapshot file, in sim time (so they pair with `SimSpeed`):
+- `LivingPopulation-decisions.jsonl`: every decision any bot logs, one JSON line each (sim time, bot, class, level, activity, zone, town, adena, situation key, text). This is the full history; a bot's row still keeps only its last 20.
+- `LivingPopulation-samples.csv`: a row per bot every `AnalysisSampleMinutes` sim minutes (level, exp, adena, activity, zone, town, gear tier, soulshots, escapes, deaths, kills, adena earned, items worth).
+A file past `AnalysisMaxMb` is moved to a `.1` copy. `tools/livingpop_report.py <folder>` turns them into a Markdown report (leveling per class, where the time goes, deaths by zone, money by level band, bots that look stuck, the most frequent decisions); `--bot NAME` prints one bot's timeline.
+
 ## Named bots
 
 Titles: Sateya "The Merchant", aiSateriok "Dev God", aiSonOfZion "Bot Torturer", aiTeras "Administrator" (shown while they are live characters).

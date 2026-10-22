@@ -294,6 +294,24 @@ public class LivingPopulationManager
 		_townStockShops = on;
 	}
 
+	private boolean _exportOn;
+	private long _exportSampleMs;
+	private long _exportMaxBytes;
+	private SimExport _export; // resolver thread
+
+	/**
+	 * The analysis export (decisions and state samples to files next to the snapshot file).
+	 * @param on whether to export
+	 * @param sampleMinutes sim minutes between two state samples
+	 * @param maxMb the size in MB at which a file is moved to its .1 copy
+	 */
+	public void setAnalysisExport(boolean on, int sampleMinutes, int maxMb)
+	{
+		_exportOn = on;
+		_exportSampleMs = Math.max(1, sampleMinutes) * 60_000L;
+		_exportMaxBytes = Math.max(1, maxMb) * 1_000_000L;
+	}
+
 	/**
 	 * @param on true: bots keep what they find as real items, in a bag and a warehouse each; false: the old loot value,
 	 *            sold in one lot on the next town visit (read at start)
@@ -2509,6 +2527,13 @@ public class LivingPopulationManager
 		}
 
 		loadClock(); // before anything reads the clock: a clock run faster earlier must not go backwards
+		final Path exportFolder = Path.of(_config.snapshotFile()).toAbsolutePath().getParent();
+		_export = (_exportOn && (exportFolder != null)) ? new SimExport(exportFolder, _exportSampleMs, _exportMaxBytes) : null;
+		DecisionLog.setSink(_export);
+		if (_export != null)
+		{
+			LOGGER.info("LivingPopulation: analysis export on: decisions and a state sample every " + (_exportSampleMs / 60_000L) + " sim minute(s) go to " + exportFolder + ".");
+		}
 		_townStock.clear(); // a restart of the module reloads the saved stock instead of adding it twice
 		_lastStockSweep = LivingClock.now(); // downtime does not clear stock
 		if (_townStockShops)
@@ -2920,6 +2945,18 @@ public class LivingPopulationManager
 		final int speed = LivingClock.speed();
 		LivingClock.step(interval);
 		safeResolveTick();
+		final SimExport export = _export;
+		if (export != null)
+		{
+			try
+			{
+				export.tick(_bots, LivingClock.now());
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: analysis export failed: " + e.getMessage(), e);
+			}
+		}
 		if (speed > 1)
 		{
 			saveClock(); // every tick: the module has no shutdown hook, so a restart reads what the last tick left

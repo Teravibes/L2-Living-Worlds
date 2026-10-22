@@ -25,6 +25,7 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.handler.CommunityBoardHandler;
@@ -46,7 +47,13 @@ import org.l2jmobius.gameserver.livingpop.ShotCrafting;
 import org.l2jmobius.gameserver.livingpop.TravelConfig;
 import org.l2jmobius.gameserver.livingpop.WantedList;
 import org.l2jmobius.gameserver.livingpop.ZoneCombat;
+import org.l2jmobius.gameserver.managers.PhantomManager;
+import org.l2jmobius.gameserver.model.actor.Creature;
+import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.events.EventType;
+import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDamageDealt;
+import org.l2jmobius.gameserver.model.events.holders.actor.npc.attackable.OnAttackableKill;
 import org.l2jmobius.gameserver.modules.GameModule;
 import org.l2jmobius.gameserver.modules.ModuleContext;
 
@@ -225,6 +232,12 @@ public class LivingPopulationModule implements GameModule
 		LivingClock.setSpeed(context.config().getInt("SimSpeed", 1)); // before start: the clock file is restored at this speed
 		LivingPopulationManager.getInstance().start(config, travel);
 		context.handlers().registerVoicedCommand(new LivingPopulationStatusCommand());
+		if (context.config().getBoolean("AnalysisExport", false) && context.config().getBoolean("FightLog", false))
+		{
+			final FightLog fights = new FightLog();
+			context.events().onGlobal(EventType.ON_CREATURE_DAMAGE_DEALT, (OnCreatureDamageDealt event) -> fights.onDamage(event));
+			context.events().onGlobal(EventType.ON_ATTACKABLE_KILL, (OnAttackableKill event) -> fights.onKill(event));
+		}
 		if (context.config().getBoolean("WorkOrders", true))
 		{
 			try
@@ -486,6 +499,120 @@ public class LivingPopulationModule implements GameModule
 			{
 				COMMAND
 			};
+		}
+	}
+
+	/**
+	 * FightLog: each fight of a live (hot) living bot against a monster, from the first hit either way to the kill: damage
+	 * dealt and taken, hits, crits and skills used, written by the analysis export to LivingPopulation-fights.jsonl.
+	 * Listens to every hit in the world while on, so it is a test setting (FightLog, off by default).
+	 */
+	private static class FightLog
+	{
+		private static final long STALE_MS = 300_000L; // a fight with no hit for this long was left (fled, died, lost)
+
+		private static class Fight
+		{
+			private final long _start = System.currentTimeMillis();
+			private long _last = _start;
+			private long _dealt;
+			private long _taken;
+			private int _hits;
+			private int _crits;
+			private final Map<String, Integer> _skills = new java.util.TreeMap<>();
+		}
+
+		private final ConcurrentHashMap<Long, Fight> _fights = new ConcurrentHashMap<>();
+
+		private static long key(Player bot, Creature monster)
+		{
+			return (((long) bot.getObjectId()) << 32) | (monster.getObjectId() & 0xFFFFFFFFL);
+		}
+
+		private static boolean living(Creature creature)
+		{
+			return (creature != null) && creature.isPlayer() && PhantomManager.getInstance().isLivingPopulation(creature.asPlayer());
+		}
+
+		void onDamage(OnCreatureDamageDealt event)
+		{
+			final Creature attacker = event.getAttacker();
+			final Creature target = event.getTarget();
+			if ((attacker == null) || (target == null))
+			{
+				return;
+			}
+			final boolean botHits = target.isAttackable() && living(attacker);
+			final boolean botIsHit = attacker.isAttackable() && living(target);
+			if (!botHits && !botIsHit)
+			{
+				return;
+			}
+			final Player bot = botHits ? attacker.asPlayer() : target.asPlayer();
+			final Creature monster = botHits ? target : attacker;
+			if (_fights.size() > 500)
+			{
+				final long cut = System.currentTimeMillis() - STALE_MS;
+				_fights.values().removeIf(fight -> fight._last < cut);
+			}
+			final Fight fight = _fights.computeIfAbsent(key(bot, monster), k -> new Fight());
+			synchronized (fight)
+			{
+				fight._last = System.currentTimeMillis();
+				final long damage = Math.round(event.getDamage());
+				if (botIsHit)
+				{
+					fight._taken += damage;
+					return;
+				}
+				fight._dealt += damage;
+				fight._hits++;
+				if (event.isCritical())
+				{
+					fight._crits++;
+				}
+				if (event.getSkill() != null)
+				{
+					final String name = event.getSkill().getName();
+					final Integer count = fight._skills.get(name);
+					fight._skills.put(name, (count == null) ? 1 : (count + 1));
+				}
+			}
+		}
+
+		void onKill(OnAttackableKill event)
+		{
+			final Npc monster = event.getTarget();
+			if ((monster == null) || _fights.isEmpty())
+			{
+				return;
+			}
+			final int id = monster.getObjectId();
+			for (Map.Entry<Long, Fight> entry : _fights.entrySet())
+			{
+				if ((int) (entry.getKey() & 0xFFFFFFFFL) != id)
+				{
+					continue;
+				}
+				final Fight fight = _fights.remove(entry.getKey());
+				if (fight == null)
+				{
+					continue;
+				}
+				final org.l2jmobius.gameserver.model.WorldObject object = org.l2jmobius.gameserver.model.World.getInstance().findObject((int) (entry.getKey() >>> 32));
+				if ((object == null) || !object.isPlayer())
+				{
+					continue;
+				}
+				synchronized (fight)
+				{
+					if (fight._dealt <= 0)
+					{
+						continue; // it only took hits from this monster: not its fight
+					}
+					LivingPopulationManager.getInstance().recordFight(object.asPlayer(), monster, (fight._last - fight._start) / 1000.0, fight._dealt, fight._taken, fight._hits, fight._crits, fight._skills);
+				}
+			}
 		}
 	}
 

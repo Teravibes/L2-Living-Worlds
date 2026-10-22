@@ -56,7 +56,7 @@ public class SimExportTest
 		eq("\"say \"\"hi\"\"\"", SimExport.csv("say \"hi\""), "quotes inside a field are doubled");
 		eq("", SimExport.csv(null), "null is an empty field");
 
-		final String row = SimExport.sampleRow(bot, "Warlord", 1_000_000L);
+		final String row = SimExport.sampleRow(bot, "Warlord", 999L, 1_000_000L);
 		eq(SimExport.SAMPLE_HEADER.split(",").length, splitCsv(row).size(), "a sample row has one field per header column, even with a comma in the zone");
 
 		@SuppressWarnings("unchecked")
@@ -79,7 +79,7 @@ public class SimExportTest
 		eq("Tester:first", seen.get(0), "with the bot that made it");
 
 		final Path folder = Files.createTempDirectory("simexport");
-		final SimExport export = new SimExport(folder, 600_000L, 50_000_000L, id -> (id == 0) ? "Human Fighter" : null);
+		final SimExport export = new SimExport(folder, 600_000L, 50_000_000L, id -> (id == 0) ? "Human Fighter" : null, level -> level * 1000L);
 		DecisionLog.setSink(export);
 		bot.getDecisions().add(10L, null, "went hunting");
 		export.tick(List.of(bot), 10L);
@@ -93,7 +93,15 @@ public class SimExportTest
 		final List<String> decisions = Files.readAllLines(folder.resolve("LivingPopulation-decisions.jsonl"));
 		eq(2, decisions.size(), "every queued decision is written once");
 		truth(decisions.get(1).contains("went to town"), "in the order they were made");
-		truth(samples.get(1).contains(",Human Fighter,"), "a sample names the bot's class");
+		truth(samples.get(1).contains(",Human Fighter,23,0,23000,"), "a sample names the bot's class and its total experience");
+
+		@SuppressWarnings("unchecked")
+		final Map<String, Object> fight = (Map<String, Object>) Json.parse(SimExport.fightLine(5L, "Tester", "Warlord", 23, null, 20001, "Gremlin \"big\"", 22, 12.34, 900L, 150L, 7, 2, new java.util.TreeMap<>(Map.of("Power Strike", 3, "Mortal Blow", 1)), 0.5));
+		eq("Gremlin \"big\"", fight.get("npc_name"), "a fight line is valid JSON with the monster's name");
+		truth(String.valueOf(fight.get("skills")).contains("Power Strike"), "and the skills used");
+		export.fight(SimExport.fightLine(6L, "Tester", "Warlord", 23, "Ruins", 1, "Rat", 1, 1.0, 10L, 0L, 1, 0, new java.util.TreeMap<>(), 1.0));
+		export.tick(List.of(bot), 600_011L);
+		eq(1, Files.readAllLines(folder.resolve("LivingPopulation-fights.jsonl")).size(), "a queued fight is written to the fights file");
 
 		DecisionLog.setSink(export);
 		bot.getDecisions().add(600_020L, null, "last words of the old run");
@@ -101,6 +109,7 @@ public class SimExportTest
 		final Path archived = export.newRun(1_200_000L);
 		truth((archived != null) && Files.exists(archived.resolve("LivingPopulation-samples.csv")), "a new run moves the last run's files into LivingPopulation-runs");
 		truth(Files.readString(archived.resolve("LivingPopulation-decisions.jsonl")).contains("last words of the old run"), "decisions queued before the new run go to the old run's file");
+		truth(Files.exists(archived.resolve("LivingPopulation-fights.jsonl")), "the fights file moves with the run");
 		truth(!Files.exists(folder.resolve("LivingPopulation-samples.csv")), "and the new run starts with no files");
 		export.tick(List.of(bot), 1_200_001L);
 		eq(2, Files.readAllLines(folder.resolve("LivingPopulation-samples.csv")).size(), "the new run samples at once, with its own header");
@@ -109,14 +118,14 @@ public class SimExportTest
 		eq(null, export.newRun(1_200_003L), "with no files there is nothing to move");
 
 		final Path blocked = Files.createTempDirectory("simexport-blocked");
-		final SimExport stuck = new SimExport(blocked, 600_000L, 50_000_000L, null);
+		final SimExport stuck = new SimExport(blocked, 600_000L, 50_000_000L, null, null);
 		stuck.tick(List.of(bot), 1L);
 		Files.writeString(blocked.resolve("LivingPopulation-runs"), "a file where the runs folder should be");
 		eq(null, stuck.newRun(2L), "a run that cannot be archived reports nothing moved");
 		truth(Files.exists(blocked.resolve("LivingPopulation-samples.csv")), "and leaves the live files where they were");
 
 		final Path notAFolder = Files.createTempFile("simexport", ".txt");
-		final SimExport broken = new SimExport(notAFolder, 600_000L, 50_000_000L, null);
+		final SimExport broken = new SimExport(notAFolder, 600_000L, 50_000_000L, null, null);
 		boolean threw = false;
 		try
 		{

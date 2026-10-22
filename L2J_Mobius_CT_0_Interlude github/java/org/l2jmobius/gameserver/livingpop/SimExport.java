@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.IntFunction;
+import java.util.function.IntToLongFunction;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 
@@ -45,7 +46,7 @@ import java.util.logging.Logger;
 public final class SimExport implements DecisionLog.Sink
 {
 	/** The CSV header of the state samples. */
-	public static final String SAMPLE_HEADER = "t,sim,id,name,class,class_name,level,exp_into_level,adena,activity,zone,town,gear_tier,soulshots,escapes,deaths,kills,adena_earned,items_worth,phase";
+	public static final String SAMPLE_HEADER = "t,sim,id,name,class,class_name,level,exp_into_level,exp_total,adena,activity,zone,town,gear_tier,soulshots,escapes,deaths,kills,adena_earned,items_worth,phase";
 	/** Decisions waiting beyond this many are dropped (nothing is writing them). */
 	public static final int MAX_PENDING = 200_000;
 
@@ -55,12 +56,15 @@ public final class SimExport implements DecisionLog.Sink
 	private static final long RETRY_MS = 60_000L;
 
 	private final Path _decisions;
+	private final Path _fights;
+	private final IntToLongFunction _expForLevel;
 	private final Path _samples;
 	private final Path _runs;
 	private final IntFunction<String> _className;
 	private final long _sampleMs;
 	private final long _maxBytes;
 	private final ConcurrentLinkedQueue<String> _pending = new ConcurrentLinkedQueue<>();
+	private final ConcurrentLinkedQueue<String> _fightPending = new ConcurrentLinkedQueue<>();
 	private final AtomicInteger _pendingCount = new AtomicInteger();
 	private long _nextSampleAt;
 	private long _retryAt; // real time: after a failed write, nothing is tried before this
@@ -72,10 +76,13 @@ public final class SimExport implements DecisionLog.Sink
 	 * @param sampleMs sim time between two state samples
 	 * @param maxBytes the size at which a file is moved to its .1 copy
 	 * @param className a class id's display name (null: the id)
+	 * @param expForLevel the total experience at the start of a level (null: 0), for the exp_total column
 	 */
-	public SimExport(Path folder, long sampleMs, long maxBytes, IntFunction<String> className)
+	public SimExport(Path folder, long sampleMs, long maxBytes, IntFunction<String> className, IntToLongFunction expForLevel)
 	{
 		_decisions = folder.resolve("LivingPopulation-decisions.jsonl");
+		_fights = folder.resolve("LivingPopulation-fights.jsonl");
+		_expForLevel = (expForLevel != null) ? expForLevel : level -> 0L;
 		_samples = folder.resolve("LivingPopulation-samples.csv");
 		_runs = folder.resolve("LivingPopulation-runs");
 		_className = (className != null) ? className : String::valueOf;
@@ -100,6 +107,20 @@ public final class SimExport implements DecisionLog.Sink
 	}
 
 	/**
+	 * Queues one finished fight of a live bot (a JSON line from {@link #fightLine}). Any thread.
+	 * @param line the line
+	 */
+	public void fight(String line)
+	{
+		if (_pendingCount.incrementAndGet() > MAX_PENDING)
+		{
+			_pendingCount.decrementAndGet();
+			return;
+		}
+		_fightPending.add(line);
+	}
+
+	/**
 	 * Samples every bot when a sample is due, then writes the queued decisions. Resolver thread. A failed write is logged
 	 * once (again only when the error changes) and nothing is tried for a minute; decisions queued meanwhile are dropped.
 	 * @param bots the population
@@ -110,6 +131,7 @@ public final class SimExport implements DecisionLog.Sink
 		if (System.currentTimeMillis() < _retryAt)
 		{
 			_pending.clear();
+			_fightPending.clear();
 			_pendingCount.set(0);
 			return;
 		}
@@ -139,7 +161,7 @@ public final class SimExport implements DecisionLog.Sink
 			final StringBuilder sb = new StringBuilder(bots.size() * 120);
 			for (ColdBot bot : bots)
 			{
-				sb.append(sampleRow(bot, className(bot), now)).append('\n');
+				sb.append(sampleRow(bot, className(bot), expTotal(bot), now)).append('\n');
 			}
 			append(_samples, sb.toString(), SAMPLE_HEADER + "\n");
 		}
@@ -148,16 +170,34 @@ public final class SimExport implements DecisionLog.Sink
 
 	private void drainDecisions() throws IOException
 	{
-		if (!_pending.isEmpty())
+		drain(_pending, _decisions);
+		drain(_fightPending, _fights);
+	}
+
+	private void drain(ConcurrentLinkedQueue<String> queue, Path file) throws IOException
+	{
+		if (!queue.isEmpty())
 		{
 			final StringBuilder sb = new StringBuilder();
 			String line;
-			while ((line = _pending.poll()) != null)
+			while ((line = queue.poll()) != null)
 			{
 				_pendingCount.decrementAndGet();
 				sb.append(line).append('\n');
 			}
-			append(_decisions, sb.toString(), null);
+			append(file, sb.toString(), null);
+		}
+	}
+
+	private long expTotal(ColdBot bot)
+	{
+		try
+		{
+			return _expForLevel.applyAsLong(bot.getLevel()) + bot.getExpIntoLevel();
+		}
+		catch (RuntimeException e)
+		{
+			return bot.getExpIntoLevel();
 		}
 	}
 
@@ -188,7 +228,7 @@ public final class SimExport implements DecisionLog.Sink
 		{
 			drainDecisions(); // decisions made before the new run belong to the last one
 			Path target = null;
-			for (Path file : List.of(_samples, _decisions, _samples.resolveSibling(_samples.getFileName() + ".1"), _decisions.resolveSibling(_decisions.getFileName() + ".1")))
+			for (Path file : List.of(_samples, _decisions, _fights, _samples.resolveSibling(_samples.getFileName() + ".1"), _decisions.resolveSibling(_decisions.getFileName() + ".1"), _fights.resolveSibling(_fights.getFileName() + ".1")))
 			{
 				if (!Files.exists(file))
 				{
@@ -287,12 +327,47 @@ public final class SimExport implements DecisionLog.Sink
 	/**
 	 * @param bot the bot
 	 * @param className its class's display name
+	 * @param expTotal its total experience
 	 * @param at the sim time
 	 * @return one CSV row matching {@link #SAMPLE_HEADER}
 	 */
-	public static String sampleRow(ColdBot bot, String className, long at)
+	public static String sampleRow(ColdBot bot, String className, long expTotal, long at)
 	{
-		return at + "," + SIM_TIME.format(Instant.ofEpochMilli(at)) + "," + bot.getId() + "," + csv(bot.getName()) + "," + bot.getClassId() + "," + csv(className) + "," + bot.getLevel() + "," + bot.getExpIntoLevel() + "," + bot.getAdena() + "," + csv(bot.getActivity()) + "," + csv(bot.getZone()) + "," + csv(bot.getTown()) + "," + bot.getGearTier() + "," + bot.getSoulshots() + "," + bot.getEscapes() + "," + bot.getDeaths() + "," + String.format(Locale.US, "%.1f", bot.getKills()) + "," + bot.getAdenaEarned() + "," + bot.getItemsWorth() + "," + csv(bot.getPhase());
+		return at + "," + SIM_TIME.format(Instant.ofEpochMilli(at)) + "," + bot.getId() + "," + csv(bot.getName()) + "," + bot.getClassId() + "," + csv(className) + "," + bot.getLevel() + "," + bot.getExpIntoLevel() + "," + expTotal + "," + bot.getAdena() + "," + csv(bot.getActivity()) + "," + csv(bot.getZone()) + "," + csv(bot.getTown()) + "," + bot.getGearTier() + "," + bot.getSoulshots() + "," + bot.getEscapes() + "," + bot.getDeaths() + "," + String.format(Locale.US, "%.1f", bot.getKills()) + "," + bot.getAdenaEarned() + "," + bot.getItemsWorth() + "," + csv(bot.getPhase());
+	}
+
+	/**
+	 * One finished fight of a live bot, as a JSON line.
+	 * @param at the sim time it ended
+	 * @param bot the bot's name
+	 * @param className its class
+	 * @param level its level
+	 * @param zone the zone its row hunts (null when unknown)
+	 * @param npcId the monster's npc id
+	 * @param npcName the monster's name
+	 * @param npcLevel the monster's level
+	 * @param seconds from the first hit either way to the kill
+	 * @param dealt damage the bot dealt the monster
+	 * @param taken damage the monster dealt the bot
+	 * @param hits the bot's hits
+	 * @param crits how many were critical
+	 * @param skills skill name to uses (hits by skill; plain attacks are not counted)
+	 * @param hpLeft the bot's HP share at the kill, 0 to 1
+	 * @return one JSON line
+	 */
+	public static String fightLine(long at, String bot, String className, int level, String zone, int npcId, String npcName, int npcLevel, double seconds, long dealt, long taken, int hits, int crits, java.util.Map<String, Integer> skills, double hpLeft)
+	{
+		final StringBuilder sb = new StringBuilder(256);
+		sb.append("{\"t\":").append(at).append(",\"sim\":").append(ColdBotStatus.quote(SIM_TIME.format(Instant.ofEpochMilli(at)))).append(",\"name\":").append(ColdBotStatus.quote(bot)).append(",\"class_name\":").append(ColdBotStatus.quote(className)).append(",\"level\":").append(level).append(",\"zone\":").append(ColdBotStatus.quote(zone));
+		sb.append(",\"npc\":").append(npcId).append(",\"npc_name\":").append(ColdBotStatus.quote(npcName)).append(",\"npc_level\":").append(npcLevel).append(",\"seconds\":").append(String.format(Locale.US, "%.1f", seconds));
+		sb.append(",\"dealt\":").append(dealt).append(",\"taken\":").append(taken).append(",\"hits\":").append(hits).append(",\"crits\":").append(crits).append(",\"hp_left\":").append(String.format(Locale.US, "%.2f", hpLeft)).append(",\"skills\":{");
+		boolean first = true;
+		for (java.util.Map.Entry<String, Integer> skill : skills.entrySet())
+		{
+			sb.append(first ? "" : ",").append(ColdBotStatus.quote(skill.getKey())).append(':').append(skill.getValue());
+			first = false;
+		}
+		return sb.append("}}").toString();
 	}
 
 	/**

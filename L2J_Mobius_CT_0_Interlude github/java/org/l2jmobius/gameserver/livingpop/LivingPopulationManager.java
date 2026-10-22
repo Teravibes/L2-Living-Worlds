@@ -450,6 +450,29 @@ public class LivingPopulationManager
 		_handoff.setStuckSeconds(seconds);
 	}
 
+	/**
+	 * Records one finished fight of a live bot in the analysis export (the module's FightLog). Any thread; quick.
+	 * @param bot the bot's live character
+	 * @param target the monster
+	 * @param seconds from the first hit either way to the kill
+	 * @param dealt damage the bot dealt
+	 * @param taken damage the monster dealt the bot
+	 * @param hits the bot's hits
+	 * @param crits critical hits among them
+	 * @param skills skill name to uses
+	 */
+	public void recordFight(Player bot, org.l2jmobius.gameserver.model.actor.Npc target, double seconds, long dealt, long taken, int hits, int crits, Map<String, Integer> skills)
+	{
+		final SimExport export = _export;
+		if ((export == null) || (bot == null) || (target == null))
+		{
+			return;
+		}
+		final ColdBot row = botNamed(bot.getName());
+		final String className = className(bot.getPlayerClass().getId());
+		export.fight(SimExport.fightLine(LivingClock.now(), bot.getName(), (className != null) ? className : String.valueOf(bot.getPlayerClass().getId()), bot.getLevel(), (row != null) ? row.getZone() : null, target.getId(), target.getName(), target.getLevel(), seconds, dealt, taken, hits, crits, skills, bot.getCurrentHp() / Math.max(1.0, bot.getMaxHp())));
+	}
+
 	/** @return a class id's display name, or null when it is not a known class */
 	private static String className(int classId)
 	{
@@ -2726,7 +2749,7 @@ public class LivingPopulationManager
 
 		loadClock(); // before anything reads the clock: a clock run faster earlier must not go backwards
 		final Path exportFolder = Path.of(_config.snapshotFile()).toAbsolutePath().getParent();
-		_export = (_exportOn && (exportFolder != null)) ? new SimExport(exportFolder, _exportSampleMs, _exportMaxBytes, LivingPopulationManager::className) : null;
+		_export = (_exportOn && (exportFolder != null)) ? new SimExport(exportFolder, _exportSampleMs, _exportMaxBytes, LivingPopulationManager::className, level -> ExperienceData.getInstance().getExpForLevel(level)) : null;
 		DecisionLog.setSink(this::onDecision); // the analysis export and GMs watching a bot
 		if ((_export != null) && _export.olderSamplesFile())
 		{

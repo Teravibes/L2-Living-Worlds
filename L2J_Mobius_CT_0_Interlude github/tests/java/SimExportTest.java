@@ -108,6 +108,13 @@ public class SimExportTest
 		truth((second != null) && !second.equals(archived) && Files.exists(archived.resolve("LivingPopulation-samples.csv")), "a second run in the same minute gets its own folder; the first is kept");
 		eq(null, export.newRun(1_200_003L), "with no files there is nothing to move");
 
+		final Path blocked = Files.createTempDirectory("simexport-blocked");
+		final SimExport stuck = new SimExport(blocked, 600_000L, 50_000_000L, null);
+		stuck.tick(List.of(bot), 1L);
+		Files.writeString(blocked.resolve("LivingPopulation-runs"), "a file where the runs folder should be");
+		eq(null, stuck.newRun(2L), "a run that cannot be archived reports nothing moved");
+		truth(Files.exists(blocked.resolve("LivingPopulation-samples.csv")), "and leaves the live files where they were");
+
 		final Path notAFolder = Files.createTempFile("simexport", ".txt");
 		final SimExport broken = new SimExport(notAFolder, 600_000L, 50_000_000L, null);
 		boolean threw = false;

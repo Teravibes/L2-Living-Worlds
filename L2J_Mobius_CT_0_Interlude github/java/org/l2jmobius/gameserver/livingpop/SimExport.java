@@ -183,6 +183,7 @@ public final class SimExport implements DecisionLog.Sink
 	public Path newRun(long now)
 	{
 		_nextSampleAt = 0L;
+		final List<Path[]> moved = new java.util.ArrayList<>();
 		try
 		{
 			drainDecisions(); // decisions made before the new run belong to the last one
@@ -202,14 +203,53 @@ public final class SimExport implements DecisionLog.Sink
 					}
 					Files.createDirectories(target);
 				}
-				Files.move(file, target.resolve(file.getFileName()));
+				final Path to = target.resolve(file.getFileName());
+				Files.move(file, to);
+				moved.add(new Path[]
+				{
+					file,
+					to
+				});
 			}
 			return target;
 		}
 		catch (IOException | RuntimeException e)
 		{
+			// All or nothing: a run split between its folder and the live files would mix two runs.
+			for (Path[] pair : moved)
+			{
+				try
+				{
+					Files.move(pair[1], pair[0]);
+				}
+				catch (IOException | RuntimeException again)
+				{
+					LOGGER.warning("LivingPopulation: analysis export could not move " + pair[1] + " back to " + pair[0] + ".");
+				}
+			}
 			LOGGER.warning("LivingPopulation: analysis export could not archive the last run (" + e.getMessage() + "); the new run is appended to the same files.");
 			return null;
+		}
+	}
+
+	/** @return whether a samples file from an older version (another header) is in the way, so a new run should start */
+	public boolean olderSamplesFile()
+	{
+		try
+		{
+			if (!Files.exists(_samples))
+			{
+				return false;
+			}
+			try (java.io.BufferedReader reader = Files.newBufferedReader(_samples, StandardCharsets.UTF_8))
+			{
+				final String first = reader.readLine();
+				return (first != null) && !SAMPLE_HEADER.equals(first);
+			}
+		}
+		catch (IOException | RuntimeException e)
+		{
+			return false;
 		}
 	}
 

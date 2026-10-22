@@ -159,7 +159,7 @@ public class LivingPopulationManager
 	private final Map<String, Double> _spRatios = new ConcurrentHashMap<>(); // zone -> SP earned per experience point
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
 	private final Random _random = new Random();
-	private ScheduledExecutorService _executor;
+	private volatile ScheduledExecutorService _executor; // read by game threads (GM command, invites)
 	private volatile Thread _resolverThread; // the executor's one thread
 	private Map<String, Integer> _tickOccupancy; // the bots in each zone this resolve tick (resolver thread)
 	private volatile int _targetLevel = 0;
@@ -327,7 +327,11 @@ public class LivingPopulationManager
 	public String startAnalysisRun()
 	{
 		final ScheduledExecutorService executor = _executor;
-		if ((_export == null) || (executor == null))
+		if (executor == null)
+		{
+			return "The simulation is not running.";
+		}
+		if (_export == null)
 		{
 			return "The analysis export is off (AnalysisExport in module.ini).";
 		}
@@ -339,7 +343,7 @@ public class LivingPopulationManager
 		{
 			return "The simulation is stopping.";
 		}
-		return "New analysis run started: the last run's files move to LivingPopulation-runs next to the snapshot file.";
+		return "New analysis run started: the last run's files move to LivingPopulation-runs next to the snapshot file (the server log says where, or why not).";
 	}
 
 	/**
@@ -2573,6 +2577,10 @@ public class LivingPopulationManager
 		final Path exportFolder = Path.of(_config.snapshotFile()).toAbsolutePath().getParent();
 		_export = (_exportOn && (exportFolder != null)) ? new SimExport(exportFolder, _exportSampleMs, _exportMaxBytes, LivingPopulationManager::className) : null;
 		DecisionLog.setSink(_export);
+		if ((_export != null) && _export.olderSamplesFile())
+		{
+			newAnalysisRun(); // rows in a new column order must not go under an old header
+		}
 		if (_export != null)
 		{
 			LOGGER.info("LivingPopulation: analysis export on: decisions and a state sample every " + (_exportSampleMs / 60_000L) + " sim minute(s) go to " + exportFolder + ".");

@@ -5,7 +5,9 @@ and the cold sim behave in the world as they should. Off by default; never enabl
 
 Run it with `tests/run_scenarios.sh` (Linux, Java 25 and MariaDB; it installs them if missing, loads a fresh database
 on the first run, builds the core, switches this module on for the run and back off, and prints the results). The
-results are in `dist/game/log/living-scenarios.json` and as `SCENARIO PASS/FAIL` lines in the server log.
+results are in `dist/game/log/living-scenarios.json` and as `SCENARIO PASS/FAIL` lines in the server log. `FRESH=1 bash tests/run_scenarios.sh` starts from a new database (a new population); otherwise the bots of the last run carry on.
+
+First runs (Oct 21 2026, in Claude's sandbox): the first run failed "live bot fights": a bot kept live with no player near went dormant (field phantoms park their auto-hunt when no real player is within 4500), which `.livingpop hot` now prevents. After the fix all 7 passed in about 8 minutes.
 
 ## Scenarios
 1. **population starts**: within 2 minutes of the server starting there is a cold bot hunting in a zone.

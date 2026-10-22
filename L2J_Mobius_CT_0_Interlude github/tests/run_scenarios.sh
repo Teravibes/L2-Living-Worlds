@@ -4,6 +4,7 @@
 # living-scenarios module (plus the analysis export) on for this run only, starts the server, waits for the scenarios to
 # finish and the server to stop, prints the results and puts the configs back.
 #   bash tests/run_scenarios.sh [timeout seconds, default 900]
+# FRESH=1 drops and reloads the test database first (a new population); otherwise the bots of the last run carry on.
 set -u
 PROJECT="$(cd "$(dirname "$0")/.." && pwd)"
 TIMEOUT="${1:-900}"
@@ -25,6 +26,10 @@ if ! mysqladmin -uroot status >/dev/null 2>&1; then
 	for _ in $(seq 1 60); do mysqladmin -uroot status >/dev/null 2>&1 && break; sleep 1; done
 fi
 mysqladmin -uroot status >/dev/null 2>&1 || { echo "MariaDB did not start"; exit 1; }
+if [ "${FRESH:-0}" = "1" ]; then
+	mysql -uroot -e "DROP DATABASE IF EXISTS l2jmobiusinterlude" 2>/dev/null
+	rm -f "$PROJECT"/dist/game/log/LivingPopulation-*
+fi
 if ! mysql -uroot -e "use l2jmobiusinterlude" 2>/dev/null; then
 	mysql -uroot -e "CREATE DATABASE l2jmobiusinterlude; ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('');" || exit 1
 	for f in "$PROJECT"/dist/db_installer/sql/game/*.sql; do mysql -uroot l2jmobiusinterlude < "$f" || { echo "could not load $f"; exit 1; }; done

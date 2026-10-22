@@ -8,11 +8,15 @@ decisions. All times are sim time (UTC).
 A fresh or reset population (or the GM command .livingpop newrun) moves the last run's files into
 LivingPopulation-runs/<sim time>/; point the script at one of those folders to report on an older run.
 
-    python livingpop_report.py <folder> [--out report.md] [--bot NAME] [--stuck-hours 3] [--max-level 80]
+    python livingpop_report.py <folder> [--out report.md] [--html report.html] [--bot NAME] [--stuck-hours 3] [--max-level 80]
+
+--html writes the same report as one page with charts (level over time by class, adena over time, where the time goes,
+deaths by zone) that opens offline in any browser.
 
 --bot NAME prints that bot's decisions and samples as a timeline instead.
 """
 import argparse
+import html
 import csv
 import json
 import re
@@ -165,12 +169,12 @@ def report(samples, decisions, stuck_hours, max_level, fights=()):
     spans = defaultdict(lambda: {"hours": 0.0, "exp": 0, "deaths": 0, "adena": 0})
     for rows in bots.values():
         for prev, cur in zip(rows, rows[1:]):
-            if (prev["activity"], prev["zone"], prev["phase"]) != (cur["activity"], cur["zone"], cur["phase"]) or cur["activity"] not in ("", "hunting"):
+            if (prev["activity"], prev["zone"], prev.get("phase")) != (cur["activity"], cur["zone"], cur.get("phase")) or cur["activity"] not in ("", "hunting"):
                 continue
             if cur["t"] - prev["t"] > 2 * interval or prev["exp_total"] is None or cur["exp_total"] is None:
                 continue
             band = (cur["level"] // 5) * 5
-            span = spans[(cur["zone"] or "-", band, cur["phase"] or "cold")]
+            span = spans[(cur["zone"] or "-", band, cur.get("phase") or "cold")]
             span["hours"] += (cur["t"] - prev["t"]) / HOUR
             span["exp"] += cur["exp_total"] - prev["exp_total"]
             span["deaths"] += max(0, cur["deaths"] - prev["deaths"])
@@ -230,10 +234,122 @@ def timeline(samples, decisions, name, fights=()):
     return "\n".join(f"{sim}  {kind:8}  {text}" for _, sim, kind, text in events)
 
 
+PALETTE = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#edc948", "#b07aa1", "#ff9da7", "#9c755f", "#bab0ac"]
+
+
+def line_chart(title, series, y_label):
+    """series: name -> [(x hours, y)]; an inline SVG with a legend."""
+    points = [p for pts in series.values() for p in pts]
+    if not points:
+        return ""
+    w, h, left, bottom, top, right = 760, 300, 60, 34, 16, 170
+    x_max = max(p[0] for p in points) or 1
+    y_max = max(p[1] for p in points) or 1
+    sx = lambda x: left + (w - left - right) * x / x_max
+    sy = lambda y: top + (h - top - bottom) * (1 - y / y_max)
+    parts = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="{html.escape(title)}">']
+    for i in range(5):
+        y = y_max * i / 4
+        parts.append(f'<line class="grid" x1="{left}" x2="{w - right}" y1="{sy(y):.1f}" y2="{sy(y):.1f}"/><text class="tick" x="{left - 6}" y="{sy(y) + 4:.1f}" text-anchor="end">{y:,.0f}</text>')
+    for i in range(5):
+        x = x_max * i / 4
+        parts.append(f'<text class="tick" x="{sx(x):.1f}" y="{h - bottom + 16}" text-anchor="middle">{round(x, 1):g}h</text>')
+    for i, (name, pts) in enumerate(sorted(series.items())):
+        color = PALETTE[i % len(PALETTE)]
+        path = " ".join(f"{sx(x):.1f},{sy(y):.1f}" for x, y in sorted(pts))
+        parts.append(f'<polyline fill="none" stroke="{color}" stroke-width="2" points="{path}"/>')
+        ly = top + 14 + i * 18
+        if i < 14:
+            parts.append(f'<rect x="{w - right + 12}" y="{ly - 9}" width="10" height="10" fill="{color}"/><text class="legend" x="{w - right + 28}" y="{ly}">{html.escape(name)}</text>')
+    parts.append(f'<text class="tick" x="{left}" y="{top - 4}">{html.escape(y_label)}</text></svg>')
+    return f"<figure><figcaption>{html.escape(title)}</figcaption>{''.join(parts)}</figure>"
+
+
+def bar_chart(title, items, unit=""):
+    """items: [(label, value)] as horizontal bars."""
+    items = [(label, value) for label, value in items if value > 0][:15]
+    if not items:
+        return ""
+    w, row, left = 760, 22, 230
+    h = row * len(items) + 10
+    top_value = max(v for _, v in items)
+    parts = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="{html.escape(title)}">']
+    for i, (label, value) in enumerate(items):
+        y = 5 + i * row
+        width = (w - left - 90) * value / top_value
+        parts.append(f'<text class="legend" x="{left - 8}" y="{y + 14}" text-anchor="end">{html.escape(str(label))[:34]}</text><rect x="{left}" y="{y + 3}" width="{width:.1f}" height="{row - 8}" fill="{PALETTE[0]}"/><text class="tick" x="{left + width + 6:.1f}" y="{y + 14}">{(f"{value:,.1f}" if isinstance(value, float) else f"{value:,}")}{unit}</text>')
+    parts.append("</svg>")
+    return f"<figure><figcaption>{html.escape(title)}</figcaption>{''.join(parts)}</figure>"
+
+
+def charts(samples):
+    if not samples:
+        return ""
+    start = samples[0]["t"]
+    level = defaultdict(lambda: defaultdict(list))
+    adena = defaultdict(list)
+    for row in samples:
+        hours = round((row["t"] - start) / HOUR, 2)
+        level[row.get("class_name") or str(row["class"])][hours].append(row["level"])
+        adena[hours].append(row["adena"])
+    level_series = {cls: [(x, statistics.median(v)) for x, v in by_time.items()] for cls, by_time in level.items()}
+    adena_series = {"median adena": [(x, statistics.median(v)) for x, v in adena.items()]}
+    activities = Counter(row["activity"] or "-" for row in samples)
+    total = sum(activities.values())
+    deaths = Counter()
+    for rows in by_bot(samples).values():
+        for prev, cur in zip(rows, rows[1:]):
+            deaths[cur["zone"] or "-"] += max(0, cur["deaths"] - prev["deaths"])
+    return "".join([
+        line_chart("Median level by class over sim time", level_series, "level"),
+        line_chart("Median adena over sim time", adena_series, "adena"),
+        bar_chart("Where the time goes (share of samples)", [(a, 100 * n / total) for a, n in activities.most_common()], "%"),
+        bar_chart("Deaths by zone", deaths.most_common()),
+    ])
+
+
+def to_html(markdown, chart_html):
+    """The Markdown report (headings, tables, paragraphs) as one page, with the charts after the title."""
+    body, rows = [], []
+
+    def flush():
+        if rows:
+            head, *rest = rows
+            body.append("<table><thead><tr>" + "".join(f"<th>{html.escape(c)}</th>" for c in head) + "</tr></thead><tbody>" + "".join("<tr>" + "".join(f"<td>{html.escape(c)}</td>" for c in r) + "</tr>" for r in rest) + "</tbody></table>")
+            rows.clear()
+
+    for line in markdown.splitlines():
+        if line.startswith("|"):
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            if not all(set(c) <= {"-"} for c in cells):
+                rows.append(cells)
+            continue
+        flush()
+        if line.startswith("# "):
+            body.append(f"<h1>{html.escape(line[2:])}</h1>")
+        elif line.startswith("## "):
+            if chart_html:
+                body.append(chart_html)
+                chart_html = ""
+            body.append(f"<h2>{html.escape(line[3:])}</h2>")
+        elif line.strip():
+            body.append(f"<p>{html.escape(line)}</p>")
+    flush()
+    style = """:root{--bg:#fff;--fg:#1d1d1f;--muted:#6b6b70;--line:#e3e3e8;--head:#f4f4f7}
+@media (prefers-color-scheme:dark){:root{--bg:#18181b;--fg:#ececf0;--muted:#a0a0aa;--line:#33333a;--head:#222228}}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif;max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:24px}h2{font-size:18px;margin-top:28px}p{color:var(--muted)}
+table{border-collapse:collapse;width:100%;overflow-x:auto;display:block}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;white-space:nowrap}th{background:var(--head)}
+figure{margin:20px 0}figcaption{font-weight:600;margin-bottom:6px}svg{width:100%;height:auto}
+.grid{stroke:var(--line)}.tick{fill:var(--muted);font-size:11px}.legend{fill:var(--fg);font-size:12px}"""
+    return f"<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Living Population run report</title><style>{style}</style></head><body>{''.join(body)}</body></html>"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=Path, help="the folder with LivingPopulation-samples.csv and -decisions.jsonl")
     parser.add_argument("--out", type=Path, help="write the report to this file instead of the screen")
+    parser.add_argument("--html", type=Path, help="also write the report as a page with charts")
     parser.add_argument("--bot", help="print one bot's timeline instead of the report")
     parser.add_argument("--stuck-hours", type=float, default=3.0, help="sim hours without change that count as stuck (default 3)")
     parser.add_argument("--max-level", type=int, default=80, help="the level cap; bots there are not counted as stuck (default 80)")
@@ -241,10 +357,13 @@ def main():
     samples, decisions = load_samples(args.folder), load_decisions(args.folder)
     fights = load_decisions(args.folder, "LivingPopulation-fights.jsonl")
     text = timeline(samples, decisions, args.bot, fights) if args.bot else report(samples, decisions, args.stuck_hours, args.max_level, fights)
+    if args.html and not args.bot:
+        args.html.write_text(to_html(text, charts(samples)), encoding="utf-8")
+        print(f"Wrote {args.html}")
     if args.out:
         args.out.write_text(text + "\n", encoding="utf-8")
         print(f"Wrote {args.out}")
-    else:
+    elif not args.html:
         sys.stdout.reconfigure(encoding="utf-8")
         print(text)
 

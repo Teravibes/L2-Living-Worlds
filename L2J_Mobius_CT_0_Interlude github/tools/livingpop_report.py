@@ -2,9 +2,11 @@
 
 Reads LivingPopulation-samples.csv and LivingPopulation-decisions.jsonl (plus their .1 copies) from the folder that holds
 the snapshot file, and prints a Markdown report: leveling per class, where the time goes, deaths by zone, money by level,
-bots that look stuck, and the most frequent decisions. All times are sim time.
+bots that look stuck, and the most frequent decisions. All times are sim time (UTC).
 
-    python livingpop_report.py <folder> [--out report.md] [--bot NAME] [--stuck-hours 3]
+The files are appended across restarts. Move or delete them between separate test runs, or the report mixes the runs.
+
+    python livingpop_report.py <folder> [--out report.md] [--bot NAME] [--stuck-hours 3] [--max-level 80]
 
 --bot NAME prints that bot's decisions and samples as a timeline instead.
 """
@@ -35,8 +37,10 @@ def load_samples(folder):
                     for key in ("id", "class", "level", "exp_into_level", "adena", "gear_tier", "soulshots", "escapes", "deaths", "adena_earned", "items_worth"):
                         row[key] = int(row[key] or 0)
                     row["kills"] = float(row["kills"] or 0)
-                except (KeyError, ValueError):
+                except (KeyError, ValueError, TypeError):
                     continue  # a row cut off by a crash or rotation
+                if not row.get("name"):
+                    continue
                 rows.append(row)
     rows.sort(key=lambda r: (r["t"], r["id"]))
     return rows
@@ -74,7 +78,7 @@ def by_bot(samples):
     return bots
 
 
-def report(samples, decisions, stuck_hours):
+def report(samples, decisions, stuck_hours, max_level):
     out = []
     if not samples:
         return "No samples found. Is AnalysisExport = True, and has the server run for a sample interval?"
@@ -134,8 +138,12 @@ def report(samples, decisions, stuck_hours):
 
     # Stuck: same activity and place, and no experience gained, for stuck_hours or more at the end of the run.
     stuck = []
+    gaps = sorted(b["t"] - a["t"] for rows in bots.values() for a, b in zip(rows, rows[1:]))
+    interval = gaps[len(gaps) // 2] if gaps else 0
     for rows in bots.values():
         last = rows[-1]
+        if (last["t"] < end - 2 * interval) or (last["level"] >= max_level):
+            continue  # removed during the run, or at the level cap where no experience is expected
         place = (last["activity"], last["zone"], last["town"], last["level"], last["exp_into_level"])
         since = last["t"]
         for row in reversed(rows):
@@ -175,9 +183,10 @@ def main():
     parser.add_argument("--out", type=Path, help="write the report to this file instead of the screen")
     parser.add_argument("--bot", help="print one bot's timeline instead of the report")
     parser.add_argument("--stuck-hours", type=float, default=3.0, help="sim hours without change that count as stuck (default 3)")
+    parser.add_argument("--max-level", type=int, default=80, help="the level cap; bots there are not counted as stuck (default 80)")
     args = parser.parse_args()
     samples, decisions = load_samples(args.folder), load_decisions(args.folder)
-    text = timeline(samples, decisions, args.bot) if args.bot else report(samples, decisions, args.stuck_hours)
+    text = timeline(samples, decisions, args.bot) if args.bot else report(samples, decisions, args.stuck_hours, args.max_level)
     if args.out:
         args.out.write_text(text + "\n", encoding="utf-8")
         print(f"Wrote {args.out}")

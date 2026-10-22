@@ -25,11 +25,13 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
-import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Logger;
 
 /**
  * Analysis export (the {@code AnalysisExport} setting): every decision any bot logs, one JSON line each, and a state sample
@@ -40,16 +42,24 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 public final class SimExport implements DecisionLog.Sink
 {
 	/** The CSV header of the state samples. */
-	public static final String SAMPLE_HEADER = "t,sim,id,name,class,level,exp_into_level,adena,activity,zone,town,gear_tier,soulshots,escapes,deaths,kills,adena_earned,items_worth";
+	public static final String SAMPLE_HEADER = "t,sim,id,name,class,level,exp_into_level,adena,activity,zone,town,gear_tier,soulshots,escapes,deaths,kills,adena_earned,items_worth,phase";
+	/** Decisions waiting beyond this many are dropped (nothing is writing them). */
+	public static final int MAX_PENDING = 200_000;
 
-	private static final DateTimeFormatter SIM_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US).withZone(ZoneId.systemDefault());
+	private static final Logger LOGGER = Logger.getLogger(SimExport.class.getName());
+	private static final DateTimeFormatter SIM_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US).withZone(ZoneOffset.UTC);
+	private static final long RETRY_MS = 60_000L;
 
 	private final Path _decisions;
 	private final Path _samples;
 	private final long _sampleMs;
 	private final long _maxBytes;
 	private final ConcurrentLinkedQueue<String> _pending = new ConcurrentLinkedQueue<>();
+	private final AtomicInteger _pendingCount = new AtomicInteger();
 	private long _nextSampleAt;
+	private long _retryAt; // real time: after a failed write, nothing is tried before this
+	private String _lastError;
+	private boolean _dropLogged;
 
 	/**
 	 * @param folder where the files go
@@ -67,16 +77,52 @@ public final class SimExport implements DecisionLog.Sink
 	@Override
 	public void decision(ColdBot bot, long at, String key, String text)
 	{
+		if (_pendingCount.incrementAndGet() > MAX_PENDING)
+		{
+			_pendingCount.decrementAndGet();
+			if (!_dropLogged)
+			{
+				_dropLogged = true;
+				LOGGER.warning("LivingPopulation: analysis export is not being written; new decisions are dropped.");
+			}
+			return;
+		}
 		_pending.add(decisionLine(bot, at, key, text));
 	}
 
 	/**
-	 * Samples every bot when a sample is due, then writes the queued decisions. Resolver thread.
+	 * Samples every bot when a sample is due, then writes the queued decisions. Resolver thread. A failed write is logged
+	 * once (again only when the error changes) and nothing is tried for a minute; decisions queued meanwhile are dropped.
 	 * @param bots the population
 	 * @param now the sim time
-	 * @throws IOException when a file cannot be written
 	 */
-	public void tick(List<ColdBot> bots, long now) throws IOException
+	public void tick(List<ColdBot> bots, long now)
+	{
+		if (System.currentTimeMillis() < _retryAt)
+		{
+			_pending.clear();
+			_pendingCount.set(0);
+			return;
+		}
+		try
+		{
+			write(bots, now);
+			_lastError = null;
+			_dropLogged = false;
+		}
+		catch (IOException | RuntimeException e)
+		{
+			_retryAt = System.currentTimeMillis() + RETRY_MS;
+			final String error = String.valueOf(e.getMessage());
+			if (!error.equals(_lastError))
+			{
+				_lastError = error;
+				LOGGER.warning("LivingPopulation: analysis export could not write (" + e.getClass().getSimpleName() + ": " + error + "); trying again in a minute.");
+			}
+		}
+	}
+
+	private void write(List<ColdBot> bots, long now) throws IOException
 	{
 		if (now >= _nextSampleAt)
 		{
@@ -94,6 +140,7 @@ public final class SimExport implements DecisionLog.Sink
 			String line;
 			while ((line = _pending.poll()) != null)
 			{
+				_pendingCount.decrementAndGet();
 				sb.append(line).append('\n');
 			}
 			append(_decisions, sb.toString(), null);
@@ -137,7 +184,7 @@ public final class SimExport implements DecisionLog.Sink
 	 */
 	public static String sampleRow(ColdBot bot, long at)
 	{
-		return at + "," + SIM_TIME.format(Instant.ofEpochMilli(at)) + "," + bot.getId() + "," + csv(bot.getName()) + "," + bot.getClassId() + "," + bot.getLevel() + "," + bot.getExpIntoLevel() + "," + bot.getAdena() + "," + csv(bot.getActivity()) + "," + csv(bot.getZone()) + "," + csv(bot.getTown()) + "," + bot.getGearTier() + "," + bot.getSoulshots() + "," + bot.getEscapes() + "," + bot.getDeaths() + "," + String.format(Locale.US, "%.1f", bot.getKills()) + "," + bot.getAdenaEarned() + "," + bot.getItemsWorth();
+		return at + "," + SIM_TIME.format(Instant.ofEpochMilli(at)) + "," + bot.getId() + "," + csv(bot.getName()) + "," + bot.getClassId() + "," + bot.getLevel() + "," + bot.getExpIntoLevel() + "," + bot.getAdena() + "," + csv(bot.getActivity()) + "," + csv(bot.getZone()) + "," + csv(bot.getTown()) + "," + bot.getGearTier() + "," + bot.getSoulshots() + "," + bot.getEscapes() + "," + bot.getDeaths() + "," + String.format(Locale.US, "%.1f", bot.getKills()) + "," + bot.getAdenaEarned() + "," + bot.getItemsWorth() + "," + csv(bot.getPhase());
 	}
 
 	/**

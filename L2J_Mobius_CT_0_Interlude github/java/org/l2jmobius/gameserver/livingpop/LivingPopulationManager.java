@@ -297,7 +297,7 @@ public class LivingPopulationManager
 	private boolean _exportOn;
 	private long _exportSampleMs;
 	private long _exportMaxBytes;
-	private SimExport _export; // resolver thread
+	private volatile SimExport _export; // written by start and stop, read by the resolver thread
 
 	/**
 	 * The analysis export (decisions and state samples to files next to the snapshot file).
@@ -2685,6 +2685,8 @@ public class LivingPopulationManager
 			}
 			_executor = null;
 		}
+		DecisionLog.setSink(null); // nothing writes the export once the resolver is stopped
+		_export = null;
 		_handoff.shutdown();
 		_handoff.setLife(null);
 		_handoff.setTownStock(null);
@@ -2948,14 +2950,7 @@ public class LivingPopulationManager
 		final SimExport export = _export;
 		if (export != null)
 		{
-			try
-			{
-				export.tick(_bots, LivingClock.now());
-			}
-			catch (Exception e)
-			{
-				LOGGER.log(Level.WARNING, "LivingPopulation: analysis export failed: " + e.getMessage(), e);
-			}
+			export.tick(_bots, LivingClock.now()); // logs its own failures, once
 		}
 		if (speed > 1)
 		{

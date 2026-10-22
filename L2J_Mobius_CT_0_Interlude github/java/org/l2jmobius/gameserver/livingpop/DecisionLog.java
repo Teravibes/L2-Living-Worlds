@@ -136,7 +136,14 @@ public final class DecisionLog
 		final Sink sink = _sink;
 		if ((sink != null) && (_owner != null))
 		{
-			sink.decision(_owner, at, key, text);
+			try
+			{
+				sink.decision(_owner, at, key, text);
+			}
+			catch (RuntimeException e)
+			{
+				// the export must never break the bot that made the decision
+			}
 		}
 	}
 

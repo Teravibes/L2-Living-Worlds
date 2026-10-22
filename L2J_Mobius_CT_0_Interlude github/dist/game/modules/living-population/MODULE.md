@@ -469,7 +469,7 @@ None of the raid code has run on a server yet. The first thing to check is the c
 `AnalysisExport = True` writes two files next to the snapshot file, in sim time (so they pair with `SimSpeed`):
 - `LivingPopulation-decisions.jsonl`: every decision any bot logs, one JSON line each (sim time, bot, class, level, activity, zone, town, adena, situation key, text). This is the full history; a bot's row still keeps only its last 20.
 - `LivingPopulation-samples.csv`: a row per bot every `AnalysisSampleMinutes` sim minutes (level, exp, adena, activity, zone, town, gear tier, soulshots, escapes, deaths, kills, adena earned, items worth).
-A file past `AnalysisMaxMb` is moved to a `.1` copy. `tools/livingpop_report.py <folder>` turns them into a Markdown report (leveling per class, where the time goes, deaths by zone, money by level band, bots that look stuck, the most frequent decisions); `--bot NAME` prints one bot's timeline.
+A file past `AnalysisMaxMb` is moved to a `.1` copy. The files are appended across restarts: move or delete them between separate test runs. Times are sim time in UTC; a bot's "Born" line has id 0 (it is written before the bot gets its id), so match on the name. `tools/livingpop_report.py <folder>` turns them into a Markdown report (leveling per class, where the time goes, deaths by zone, money by level band, bots that look stuck, the most frequent decisions); `--bot NAME` prints one bot's timeline.
 
 ## Named bots
 

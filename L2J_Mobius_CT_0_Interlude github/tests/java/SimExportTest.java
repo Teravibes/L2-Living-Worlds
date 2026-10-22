@@ -93,6 +93,21 @@ public class SimExportTest
 		eq(2, decisions.size(), "every queued decision is written once");
 		truth(decisions.get(1).contains("went to town"), "in the order they were made");
 
+		final Path notAFolder = Files.createTempFile("simexport", ".txt");
+		final SimExport broken = new SimExport(notAFolder, 600_000L, 50_000_000L);
+		boolean threw = false;
+		try
+		{
+			broken.decision(bot, 1L, null, "queued");
+			broken.tick(List.of(bot), 1L);
+			broken.tick(List.of(bot), 2L);
+		}
+		catch (RuntimeException e)
+		{
+			threw = true;
+		}
+		truth(!threw, "an unwritable folder never throws out of tick (it logs once and waits a minute)");
+
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
 		if (failures > 0)

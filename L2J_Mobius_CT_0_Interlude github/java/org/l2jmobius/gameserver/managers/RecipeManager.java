@@ -711,7 +711,7 @@ public class RecipeManager
 				final int recipeLevel = _recipeList.getLevel();
 				if (_exp < 0)
 				{
-					_exp = template.getReferencePrice() * itemCount;
+					_exp = template.getReferencePrice() * _recipeList.getCount(); // Living World: a double craft does not double the exp
 					_exp /= recipeLevel;
 				}
 				

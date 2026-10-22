@@ -437,21 +437,21 @@ public class AutoPlayTaskManager
 	}
 	
 	/**
-	 * Living World: a phantom finishes a mob it has already hurt even when the mob turned to someone else (another bot,
-	 * a summon). Picking a fresh nearest mob instead left the first one chasing it, and it pulled a train (FPC-313).
-	 */
-	/**
-	 * A monster fighting a member of the player's own party is the party's fight, not someone else's: the player keeps it
-	 * as its target and may pick it, instead of dropping it the moment a party member pulls its aggro (which made party
-	 * bots stop, re-target and stutter on the way in).
+	 * A monster fighting a living member of the player's own party is the party's fight, not someone else's: the player
+	 * keeps it as its target and may pick it, instead of dropping it the moment a party member pulls its aggro (which made
+	 * party bots stop, re-target and stutter on the way in).
 	 */
 	private static boolean fightsOwnParty(Player player, Creature creature)
 	{
 		final WorldObject fighting = creature.getTarget();
 		final Party party = player.getParty();
-		return (party != null) && (fighting != null) && fighting.isPlayer() && party.containsPlayer(fighting.asPlayer());
+		return (party != null) && (fighting != null) && fighting.isPlayer() && !fighting.asPlayer().isDead() && party.containsPlayer(fighting.asPlayer());
 	}
 
+	/**
+	 * Living World: a phantom finishes a mob it has already hurt even when the mob turned to someone else (another bot,
+	 * a summon). Picking a fresh nearest mob instead left the first one chasing it, and it pulled a train (FPC-313).
+	 */
 	private static boolean keepsHurtMob(Player player, Creature creature)
 	{
 		if (!(creature instanceof Monster) || !PhantomManager.getInstance().isPhantom(player))

@@ -667,7 +667,9 @@ public class FakePlayerBehaviorManager implements IXmlReader
 
 	/**
 	 * Gives a named vendor its current stock, opening its store when it had closed on selling out and closing it when the
-	 * stock is empty.
+	 * stock is empty. A line still sold at the same price keeps its object id and only takes the new count, so a buyer
+	 * with the store window open can still buy from it, and the bot is only re-sent to nearby players when its store
+	 * opens, closes or changes its sign (FPC-344).
 	 * @param npc the vendor from {@link #placeShopkeeper}
 	 * @param stock what it sells now
 	 */
@@ -678,19 +680,20 @@ public class FakePlayerBehaviorManager implements IXmlReader
 		{
 			return;
 		}
+		final boolean changed;
 		synchronized (look.storeLock())
 		{
-			look.setStoreItems(stock);
-			if (stock.isEmpty())
-			{
-				look.setStore(0, "");
-			}
-			else
-			{
-				look.setStore(PrivateStoreType.SELL.getId(), FakePlayerStoreFactory.title("SELL", stock));
-			}
+			final List<FakePlayerStoreItem> lines = FakePlayerStoreFactory.carryOver(look.getStoreItems(), stock);
+			final int storeType = lines.isEmpty() ? 0 : PrivateStoreType.SELL.getId();
+			final String title = lines.isEmpty() ? "" : FakePlayerStoreFactory.title("SELL", lines);
+			changed = (look.getPrivateStoreType() != storeType) || !title.equals(look.getStoreMessage());
+			look.setStoreItems(lines);
+			look.setStore(storeType, title);
 		}
-		refreshFakePlayerVisual(npc);
+		if (changed)
+		{
+			refreshFakePlayerVisual(npc);
+		}
 	}
 
 	/** Removes a named vendor. */

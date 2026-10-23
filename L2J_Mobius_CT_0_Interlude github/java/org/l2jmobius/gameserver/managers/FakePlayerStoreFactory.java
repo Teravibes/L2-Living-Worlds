@@ -26,6 +26,7 @@ import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -854,6 +855,41 @@ public class FakePlayerStoreFactory
 			}
 		}
 		return stock;
+	}
+
+	/**
+	 * Carries a store's open lines over into its new stock: a new line for the same item, enchant, price and source takes
+	 * the open line's place with the new count, so it keeps its object id and a buyer who has the store window open can
+	 * still buy it (FPC-344). Other new lines are used as they are, and open lines no longer sold are dropped.
+	 * @param open the store's lines now
+	 * @param fresh the new stock
+	 * @return the store's new lines, in the order of the new stock
+	 */
+	public static List<FakePlayerStoreItem> carryOver(List<FakePlayerStoreItem> open, List<FakePlayerStoreItem> fresh)
+	{
+		final List<FakePlayerStoreItem> lines = new ArrayList<>(fresh.size());
+		for (FakePlayerStoreItem line : fresh)
+		{
+			FakePlayerStoreItem kept = null;
+			for (FakePlayerStoreItem old : open)
+			{
+				if ((old.getItemId() == line.getItemId()) && (old.getEnchant() == line.getEnchant()) && (old.getPrice() == line.getPrice()) && Objects.equals(old.getSource(), line.getSource()) && !lines.contains(old))
+				{
+					kept = old;
+					break;
+				}
+			}
+			if (kept != null)
+			{
+				kept.restock(line.getCount());
+				lines.add(kept);
+			}
+			else
+			{
+				lines.add(line);
+			}
+		}
+		return lines;
 	}
 
 	/** The stocks of the vendors that sell the supply's goods; weak, so a vendor that goes takes its claim with it. */

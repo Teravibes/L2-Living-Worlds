@@ -557,6 +557,7 @@ public class Formulas
 		if (isPvE)
 		{
 			pvpBonus *= ClassBalanceConfig.PVE_BLOW_SKILL_DAMAGE_MULTIPLIERS[attacker.asPlayer().getPlayerClass().getId()];
+			pvpBonus *= attacker.calcStat(Stat.PVE_PHYSICAL_DMG, 1, target, skill); // Living World: blows take the PvE damage stat like other physical skills
 		}
 		
 		if (attacker.isAttackable() && target.isPlayable())
@@ -624,6 +625,11 @@ public class Formulas
 			// Defense bonuses in PvP fight
 			defence *= target.calcStat(Stat.PVP_PHYS_SKILL_DEF, 1, null, null);
 			defence *= ClassBalanceConfig.PVP_PHYSICAL_SKILL_DEFENCE_MULTIPLIERS[target.asPlayer().getPlayerClass().getId()];
+		}
+		
+		if (isPvE)
+		{
+			pvpBonus *= attacker.calcStat(Stat.PVE_PHYSICAL_DMG, 1, target, skill); // Living World: backstabs take the PvE damage stat like other physical skills
 		}
 		
 		// Initial damage
@@ -786,16 +792,16 @@ public class Formulas
 			{
 				if (skill != null)
 				{
-					damage *= attacker.calcStat(Stat.PVE_BOW_SKILL_DMG, 1, null, null);
+					damage *= attacker.calcStat(Stat.PVE_BOW_SKILL_DMG, 1, target, skill);
 				}
 				else
 				{
-					damage *= attacker.calcStat(Stat.PVE_BOW_DMG, 1, null, null);
+					damage *= attacker.calcStat(Stat.PVE_BOW_DMG, 1, target, skill);
 				}
 			}
 			else
 			{
-				damage *= attacker.calcStat(Stat.PVE_PHYSICAL_DMG, 1, null, null);
+				damage *= attacker.calcStat(Stat.PVE_PHYSICAL_DMG, 1, target, skill);
 				
 				if (attacker.isPlayable())
 				{
@@ -809,6 +815,11 @@ public class Formulas
 					}
 				}
 			}
+		}
+		
+		if (attacker.isAttackable() && target.isPlayable())
+		{
+			damage *= Math.max(0.1, target.calcStat(Stat.PVE_DAMAGE_TAKEN, 1, attacker, skill)); // Living World: damage taken from monsters, which can depend on the monster (never below 10%)
 		}
 		
 		return damage;
@@ -928,13 +939,18 @@ public class Formulas
 		
 		if (target.isAttackable())
 		{
-			damage *= attacker.calcStat(Stat.PVE_MAGICAL_DMG, 1, null, null);
+			damage *= attacker.calcStat(Stat.PVE_MAGICAL_DMG, 1, target, skill);
 			
 			final Player attackerPlayer = attacker.asPlayer();
 			if (attackerPlayer != null)
 			{
 				damage *= ClassBalanceConfig.PVE_MAGICAL_SKILL_DAMAGE_MULTIPLIERS[attackerPlayer.getPlayerClass().getId()];
 			}
+		}
+		
+		if (attacker.isAttackable() && target.isPlayable())
+		{
+			damage *= Math.max(0.1, target.calcStat(Stat.PVE_DAMAGE_TAKEN, 1, attacker, skill)); // Living World: damage taken from monsters, which can depend on the monster (never below 10%)
 		}
 		
 		return damage;
@@ -1013,7 +1029,7 @@ public class Formulas
 		damage *= calcAttributeBonus(owner, target, skill);
 		if (target.isAttackable())
 		{
-			damage *= owner.calcStat(Stat.PVE_MAGICAL_DMG, 1, null, null);
+			damage *= owner.calcStat(Stat.PVE_MAGICAL_DMG, 1, target, skill);
 			damage *= ClassBalanceConfig.PVE_MAGICAL_SKILL_DAMAGE_MULTIPLIERS[owner.getPlayerClass().getId()];
 		}
 		
@@ -1529,7 +1545,7 @@ public class Formulas
 		
 		if (target.isAttackable())
 		{
-			damage *= attacker.calcStat(Stat.PVE_MAGICAL_DMG, 1, null, null);
+			damage *= attacker.calcStat(Stat.PVE_MAGICAL_DMG, 1, target, skill);
 			
 			final Player attackerPlayer = attacker.asPlayer();
 			if (attackerPlayer != null)

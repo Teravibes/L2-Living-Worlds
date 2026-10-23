@@ -26,6 +26,9 @@ import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import org.l2jmobius.gameserver.model.events.EventDispatcher;
+import org.l2jmobius.gameserver.model.events.EventType;
+import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerQuestComplete;
 import org.l2jmobius.gameserver.cache.HtmCache;
 import org.l2jmobius.gameserver.managers.ScriptManager;
 import org.l2jmobius.gameserver.model.actor.Creature;
@@ -667,10 +670,15 @@ public class QuestState
 	 */
 	public void exitQuest(QuestType type, boolean playExitQuest)
 	{
+		final boolean started = isStarted();
 		exitQuest(type);
 		if (playExitQuest)
 		{
 			_player.sendPacket(QuestSound.ITEMSOUND_QUEST_FINISH.getPacket());
+			if (started && (type == QuestType.REPEATABLE))
+			{
+				notifyComplete(true); // a one-time or daily quest already told on completion
+			}
 		}
 	}
 	
@@ -703,9 +711,19 @@ public class QuestState
 		else
 		{
 			setState(State.COMPLETED);
+			notifyComplete(false);
 		}
 		
 		_vars = null;
+	}
+
+	/** Tells listeners the quest was turned in (a repeatable one only when it ends with the quest-finish sound). */
+	private void notifyComplete(boolean repeatable)
+	{
+		if (EventDispatcher.getInstance().hasListener(EventType.ON_PLAYER_QUEST_COMPLETE, _player))
+		{
+			EventDispatcher.getInstance().notifyEventAsync(new OnPlayerQuestComplete(_player, getQuest().getId(), _questName, repeatable), _player);
+		}
 	}
 	
 	/**
@@ -719,10 +737,15 @@ public class QuestState
 	 */
 	public void exitQuest(boolean repeatable, boolean playExitQuest)
 	{
+		final boolean started = isStarted();
 		exitQuest(repeatable);
 		if (playExitQuest)
 		{
 			_player.sendPacket(QuestSound.ITEMSOUND_QUEST_FINISH.getPacket());
+			if (started && repeatable)
+			{
+				notifyComplete(true); // the finish sound marks a turn-in; an abort or a quit has none
+			}
 		}
 	}
 	

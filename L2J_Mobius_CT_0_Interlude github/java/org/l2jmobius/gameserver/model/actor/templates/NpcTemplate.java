@@ -801,7 +801,7 @@ public class NpcTemplate extends CreatureTemplate
 						}
 						
 						// bonus drop rate effect
-						rateChance *= player.getStat().getBonusDropRateMultiplier();
+						rateChance *= player.getStat().getBonusDropRateMultiplier(victim);
 					}
 					
 					// only use total chance on x1, custom rates break this logic because total chance is more than 100%
@@ -1183,7 +1183,7 @@ public class NpcTemplate extends CreatureTemplate
 					}
 					
 					// bonus drop rate effect
-					rateChance *= player.getStat().getBonusDropRateMultiplier();
+					rateChance *= player.getStat().getBonusDropRateMultiplier(victim);
 				}
 				
 				// calculate if item will drop

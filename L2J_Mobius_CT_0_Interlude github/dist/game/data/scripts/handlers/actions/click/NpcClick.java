@@ -31,8 +31,10 @@ import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.creature.InstanceType;
 import org.l2jmobius.gameserver.model.actor.holders.npc.FakePlayerAppearance;
+import org.l2jmobius.gameserver.model.events.Containers;
 import org.l2jmobius.gameserver.model.events.EventDispatcher;
 import org.l2jmobius.gameserver.model.events.EventType;
+import org.l2jmobius.gameserver.model.events.ListenersContainer;
 import org.l2jmobius.gameserver.model.events.holders.actor.npc.OnNpcFirstTalk;
 import org.l2jmobius.gameserver.network.serverpackets.MoveToPawn;
 
@@ -135,11 +137,17 @@ public class NpcClick implements IActionClickHandler
 					
 					if (npc.hasListener(EventType.ON_NPC_FIRST_TALK))
 					{
-						EventDispatcher.getInstance().notifyEventAsync(new OnNpcFirstTalk(npc, player), npc);
+						EventDispatcher.getInstance().notifyEventAsync(new OnNpcFirstTalk(npc, player), npc); // global listeners hear it too
 					}
 					else
 					{
 						npc.showChatWindow(player);
+						// Living World: global listeners (Interlude+ Journey's named NPCs) hear every talk, even with an NPC
+						// that has no script of its own. The event goes to the global scope only, so no NPC script runs.
+						if (Containers.Global().hasListener(EventType.ON_NPC_FIRST_TALK))
+						{
+							EventDispatcher.getInstance().notifyEventAsync(new OnNpcFirstTalk(npc, player), (ListenersContainer) null); // no local scope: the global listeners only, once
+						}
 					}
 					
 					if (PlayerConfig.PLAYER_MOVEMENT_BLOCK_TIME > 0)

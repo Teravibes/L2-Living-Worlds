@@ -56,6 +56,7 @@ import org.l2jmobius.gameserver.model.events.holders.actor.playable.OnPlayableEx
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerAugment;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerBypass;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerChat;
+import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerCraft;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerCreate;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerDelete;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerDlgAnswer;
@@ -68,6 +69,7 @@ import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerKarmaC
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerLevelChanged;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerLogin;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerLogout;
+import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerQuestComplete;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerMoveRequest;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerPKChanged;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerPressTutorialMark;
@@ -213,6 +215,8 @@ public enum EventType
 	ON_PLAYER_LEVEL_CHANGED(OnPlayerLevelChanged.class, void.class),
 	ON_PLAYER_LOGIN(OnPlayerLogin.class, void.class),
 	ON_PLAYER_LOGOUT(OnPlayerLogout.class, void.class),
+	ON_PLAYER_QUEST_COMPLETE(OnPlayerQuestComplete.class, void.class),
+	ON_PLAYER_CRAFT(OnPlayerCraft.class, void.class), // Living World
 	ON_PLAYER_PK_CHANGED(OnPlayerPKChanged.class, void.class),
 	ON_PLAYER_PRESS_TUTORIAL_MARK(OnPlayerPressTutorialMark.class, void.class),
 	ON_PLAYER_MOVE_REQUEST(OnPlayerMoveRequest.class, void.class, TerminateReturn.class),

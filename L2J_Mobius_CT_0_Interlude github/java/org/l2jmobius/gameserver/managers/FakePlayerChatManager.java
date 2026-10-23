@@ -858,7 +858,14 @@ public class FakePlayerChatManager implements IXmlReader
 	{
 		final Resolution r = new Resolution();
 		final String raw = piece.replaceAll("[0-9]+(k|kk)?", " ").replaceAll("[^a-zA-Z ]", " ").trim();
-		// Stage 1: ask the AI to turn shorthand ("ssd") into a plain item name; fall back to the raw words.
+		// Stage 0: the player typed an item's whole name: take it as written. The brain's reading could turn it into a
+		// different item (Blue Wolf Breastplate read as Blue Wolf Breastplate Part).
+		r.item = FakePlayerStoreFactory.findExactItemByName(raw);
+		if (r.item != null)
+		{
+			return r;
+		}
+		// Stage 1: ask the AI to turn shorthand ("ssd") or a typo into a plain item name; fall back to the raw words.
 		final String aiName = askBrainItem(adText);
 		// Stage 2: ground whatever we got to a real datapack item (deterministic search).
 		if (aiName != null)

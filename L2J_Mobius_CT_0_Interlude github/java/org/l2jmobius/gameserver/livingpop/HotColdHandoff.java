@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,8 +37,11 @@ import java.util.logging.Logger;
 import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
+import org.l2jmobius.gameserver.data.SpawnTable;
 import org.l2jmobius.gameserver.data.xml.MapRegionData;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
+import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
+import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
 import org.l2jmobius.gameserver.managers.PhantomManager;
@@ -49,6 +53,7 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.player.TeleportWhereType;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.model.spawns.Spawn;
 import org.l2jmobius.gameserver.model.zone.type.WaterZone;
 
 /**
@@ -112,6 +117,57 @@ public class HotColdHandoff
 	private static final double ERRAND_SPREAD_MIN = 50.0;
 	private static final double ERRAND_SPREAD_MAX = 110.0;
 	private static final double ERRAND_SPOT_RANGE = 40.0;
+	// A spot this far above the street at an errand stop is a roof or a wall top: around Talking Island's grocery some
+	// points have no street layer in the geodata at all, only the roof 200 to 300 above it.
+	private static final int ROOF_RISE = 120;
+	// A live bot this close to an errand stop and on a roof above it is put back on the street.
+	private static final double ROOF_CHECK_RANGE = 600.0;
+	// A bot stands this far in front of an NPC, on the side it faces (its spawn heading): the customer side of a counter
+	// (FPC-333). The first distance with street under it is used; every town NPC has one (checked on the shipped geodata).
+	private static final int[] FRONT_DISTANCES =
+	{
+		80,
+		100,
+		120,
+		140,
+		160,
+		60
+	};
+	// Each bot stands up to this far to the side of the NPC's front spot, so several at one NPC stand in a row before the
+	// counter instead of on one point.
+	private static final double FRONT_SIDE_SPREAD = 60.0;
+	// A front spot more than this above or below the NPC is not on its floor.
+	private static final int FRONT_LEVEL_RANGE = 64;
+	// Each bot walks a town walk up to this far beside its points (its own direction at every point), so a group of bots
+	// heading for the same shop spreads over the street instead of walking in single file.
+	private static final double WALK_SPREAD = 80.0;
+	// A town walk ends at a walk point with a clear straight way to the bot's spot within this range (FPC-333).
+	private static final double CLEAR_WAY_RANGE = 1500.0;
+	// A bot without a town walk yet (still far from the town's walks) plans one again this often.
+	private static final long TOWN_WALK_REPLAN_MS = 5_000L;
+	// The way from a walk's last point to the spot may be at most this many times the straight line (plus 100).
+	private static final double CLEAR_WAY_DETOUR = 1.5;
+	// At each NPC in town a live bot stands a random 5 to 40 seconds before it moves on, so a group that arrived together
+	// leaves one by one instead of all at once.
+	private static final int DWELL_MIN_MS = 5_000;
+	private static final int DWELL_MAX_MS = 40_000;
+	// On some visits a bot first stops at another NPC of the town (a class master or trainer) on its way to the grocer.
+	private static final int SIDE_STOP_PERCENT = 35;
+	// On some town walks a bot stops for a few seconds at one of the walk points, as a player looking around.
+	private static final int WALK_PAUSE_PERCENT = 30;
+	private static final int WALK_PAUSE_MIN_MS = 2_000;
+	private static final int WALK_PAUSE_MAX_MS = 6_000;
+	// A bot with this long still to wait in town (AFK, or no way on it can afford yet) does not stand at the gatekeeper:
+	// it strolls between places within LOITER_RANGE of it, stays a random 20 to 60 seconds at each (sitting down at some),
+	// and walks back to the gatekeeper LOITER_RETURN_MS before its wait is over.
+	private static final long LOITER_START_MS = 60_000L;
+	private static final long LOITER_RETURN_MS = 40_000L;
+	private static final double LOITER_RANGE = 1200.0;
+	private static final int LOITER_STAY_MIN_MS = 20_000;
+	private static final int LOITER_STAY_MAX_MS = 60_000;
+	private static final int LOITER_SIT_PERCENT = 30;
+	// Spawn headings of the town NPCs, by the stop point (the NPC's spawn position); -1 when none is known.
+	private static final Map<Point, Integer> STOP_HEADINGS = new ConcurrentHashMap<>();
 	// A bot going hot appears this far from the shared point it stood on cold, and one standing within
 	// SPAWN_STOP_RANGE of a shop or gatekeeper appears around the town's arrival point instead (FPC-292, FPC-293).
 	private static final double SPAWN_SPREAD_MIN = 80.0;
@@ -128,11 +184,12 @@ public class HotColdHandoff
 	private static final long FIGHT_LIMIT_MS = 90_000L;
 	// A dead live bot lies this long before it stands up in a town, like a player pressing "to village".
 	private static final long REVIVE_DELAY_MS = 15_000L;
+	// A live bot looks through its bag for better pieces it picked up this often, out of a fight (not only when it cools).
+	private static final long WEAR_CHECK_MS = 60_000L;
 	// The server's "to village" point is used when a town with shops is this close to it; otherwise the bot wakes at that town.
 	private static final double REVIVE_TOWN_RANGE = 5000.0;
 	// A leg that starts this far from the character begins with a teleport (a gatekeeper), not a walk.
 	private static final double TELEPORT_START_RANGE = 3000.0;
-	private static final double MASTER_JUMP_RANGE = 1500.0; // how near a class master a walking bot is when it jumps the rest of the way
 	// A player further above or below than this (one world region's height) is on another floor or level and cannot see
 	// the bot, however close it is on the map.
 	private static final int OBSERVER_Z_RANGE = World.Z_REGION_SIZE;
@@ -149,6 +206,7 @@ public class HotColdHandoff
 		private long _progressAt; // when it last gained ground
 		private long _fightingSince; // when it started fighting back on the road (0 = not fighting)
 		private long _deadSince; // when the live character died (0 = alive)
+		private long _wearCheckAt; // when it next looks through its bag for better pieces to put on
 		private long _planAfter; // a hunting bot that just went hot keeps hunting until then before it plans a trip (FPC-312)
 		// The planned route of the current walk (FPC-278): its waypoints, the next one, and what it leads to.
 		private List<Point> _route;
@@ -156,6 +214,25 @@ public class HotColdHandoff
 		private Point _routeTarget;
 		private boolean _routeFailed; // no route could be planned from here: the straight walk is used until it moves on
 		private boolean _replanned; // stuck once on this route and planned again; stuck again places it at its next waypoint
+		// The town walk being followed (FPC-333): street points to its spot at an NPC, the next one, and the spot.
+		private List<Point> _townWalk;
+		private int _townWalkIndex;
+		private Point _townWalkTarget;
+		private long _townWalkPlannedAt;
+		private int _townWalkPause; // the walk point it stops at for a moment (-1 = none on this walk)
+		private long _townWalkPauseUntil;
+		// This town visit (FPC-334): its own seed for the spots it stands at, an NPC it stops at first, how long it stands
+		// at the NPC it is at, and where it strolls while it waits.
+		private long _visitSeed;
+		private Point _sideStop;
+		private long _dwellUntil;
+		private Point _loiterSpot;
+		private long _loiterSince;
+		private long _loiterUntil;
+		private boolean _loiterSat;
+		// Leaving town by gatekeeper: the town whose gatekeeper it walks to before it teleports, and since when.
+		private String _gatekeeperTown;
+		private long _gatekeeperSince;
 
 		private HotEntry(ColdBot bot)
 		{
@@ -189,6 +266,7 @@ public class HotColdHandoff
 	private volatile boolean _stopped;
 	private volatile ColdLife.Context _life; // Phase 5 travel for hot bots; null when travel is off
 	private volatile TownStock _townStock; // where the items of a hot bot's loot are kept, or null
+	private volatile TownWalks _townWalks = TownWalks.none(); // the street walks through each town (FPC-333)
 	private final AtomicBoolean _refreshing = new AtomicBoolean(); // one hot refresh at a time, never overlapping
 
 	public HotColdHandoff(ColdBotDao dao)
@@ -219,6 +297,15 @@ public class HotColdHandoff
 	{
 		_params = params;
 		_gearTierLevelStep = gearTierLevelStep;
+	}
+
+	/**
+	 * Sets the street walks the live bots follow through the towns (FPC-333).
+	 * @param walks the walks, or null for none (bots walk straight to the shops as before)
+	 */
+	public void setTownWalks(TownWalks walks)
+	{
+		_townWalks = (walks == null) ? TownWalks.none() : walks;
 	}
 
 	/**
@@ -525,6 +612,11 @@ public class HotColdHandoff
 							if (life != null)
 							{
 								capture(bot, player, now);
+								if ((now >= entry._wearCheckAt) && !player.isDead() && !PhantomManager.getInstance().isLivingEngaged(player))
+								{
+									entry._wearCheckAt = now + WEAR_CHECK_MS;
+									wearPickedUp(bot, player, now); // party members too, whose life step the party runs
+								}
 								if (!_partied.contains(bot.getId()))
 								{
 									live(entry, player, bot, life, now);
@@ -710,10 +802,11 @@ public class HotColdHandoff
 			{
 				phantoms.livingCastEscape(player, (int) Math.min(Integer.MAX_VALUE, leg.durationMs())); // reads the scroll again
 			}
-			if (ColdLife.AFK.equals(activity) || ColdLife.RESTING.equals(activity) || ColdLife.DEAD.equals(activity) || ColdLife.CRAFTING.equals(activity))
+			if ((ColdLife.AFK.equals(activity) && !strollsInTown(bot, life)) || ColdLife.RESTING.equals(activity) || ColdLife.DEAD.equals(activity) || ColdLife.CRAFTING.equals(activity))
 			{
 				phantoms.livingSit(player, true); // AFK, resting, or back on its feet in town after dying while cold
 			}
+			newVisit(entry, bot, life);
 			resetProgress(entry, now);
 			entry._applied = activity;
 		}
@@ -728,6 +821,19 @@ public class HotColdHandoff
 			case ColdLife.WALKING_TO_TOWN:
 			case ColdLife.TO_ZONE:
 			{
+				if ((entry._gatekeeperTown != null) && ColdLife.TO_ZONE.equals(activity) && teleportPending(player, leg))
+				{
+					// Leaving by gatekeeper: walk up to it first, then teleport (it vanished from the trainer's room before).
+					final Town town = life.catalog().town(entry._gatekeeperTown);
+					final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
+					final Point spot = (town == null) ? null : frontSpot(seed(entry, bot), town.gatekeeper(), terrain);
+					if ((spot == null) || standingAt(player, spot, terrain) || walkInTown(entry, player, bot, entry._gatekeeperTown, spot, now, ERRAND_SPOT_RANGE) || ((now - entry._gatekeeperSince) > ERRAND_OVERTIME_MS))
+					{
+						teleportOut(entry, player, bot, leg);
+					}
+					break;
+				}
+				entry._gatekeeperTown = null;
 				if (walkToward(entry, player, leg.to(), now, ARRIVE_RANGE))
 				{
 					// Arrived: close the leg now whatever its estimated time said, and take the next decision.
@@ -741,7 +847,18 @@ public class HotColdHandoff
 				runErrands(entry, player, bot, life, now);
 				// A live bot shops only once it has actually walked to the grocer and the gatekeeper (the timer is the
 				// cold estimate; streets are longer than a straight line), with an overtime cap so it can never hang.
-				if (leg.done(now) && ((entry._errandStep >= 2) || (now > (leg.endAt() + ERRAND_OVERTIME_MS))))
+				final boolean ready = (entry._errandStep >= 2) && waitInTown(entry, player, bot, life, leg, now, false);
+				if (leg.done(now) && (ready || (now > (leg.endAt() + ERRAND_OVERTIME_MS))))
+				{
+					step(entry, player, bot, life, now);
+				}
+				break;
+			}
+			case ColdLife.AFK:
+			{
+				// AFK in town: strolls off and sits down somewhere near the gatekeeper, and is back there when the break ends.
+				final boolean ready = !strollsInTown(bot, life) || waitInTown(entry, player, bot, life, leg, now, true);
+				if (leg.done(now) && (ready || (now > (leg.endAt() + ERRAND_OVERTIME_MS))))
 				{
 					step(entry, player, bot, life, now);
 				}
@@ -750,18 +867,14 @@ public class HotColdHandoff
 			case ColdLife.CLASS_MASTER:
 			case ColdLife.TRAINER:
 			{
-				// Walk up to the class master or trainer and talk to it; the change or lesson happens in the step.
-				boolean there = walkToward(entry, player, leg.to(), now, ERRAND_RANGE);
-				if (!there && ColdLife.CLASS_MASTER.equals(bot.getActivity()) && (HandoffPolicy.planarDistance(player.getX(), player.getY(), leg.to().x(), leg.to().y()) <= MASTER_JUMP_RANGE))
-				{
-					// Temporary: bots that all head for one class master pile up in a line along the street. Close enough, so it
-					// appears beside the master, does its business and is sent back to the town centre afterwards.
-					final Point spot = arrivalSpot(bot, leg.to());
-					phantoms.livingTeleport(player, spot.x(), spot.y(), spot.z());
-					clearRoute(entry);
-					there = true;
-				}
-				if (leg.done(now) && (there || (now > (leg.endAt() + ERRAND_OVERTIME_MS))))
+				// Walk up to the class master or trainer along the town's streets and stand in front of it; the change or lesson
+				// happens in the step. Each bot has its own place before the NPC, so a crowd at one master does not queue in a line
+				// along the street (FPC-333; this replaces the jump to the master).
+				final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
+				final Point front = frontSpot(seed(entry, bot), leg.to(), terrain);
+				final boolean there = standingAt(player, front, terrain) || walkInTown(entry, player, bot, front, now, ERRAND_SPOT_RANGE);
+				final boolean done = dwelled(entry, there, now);
+				if (leg.done(now) && (done || (now > (leg.endAt() + ERRAND_OVERTIME_MS))))
 				{
 					step(entry, player, bot, life, now);
 				}
@@ -769,7 +882,7 @@ public class HotColdHandoff
 			}
 			default:
 			{
-				// Casting the scroll, AFK, or paying the gatekeeper to the class master's town: stay put until the time is up.
+				// Casting the scroll, or paying the gatekeeper to the class master's town: stay put until the time is up.
 				if (leg.done(now))
 				{
 					step(entry, player, bot, life, now);
@@ -784,6 +897,7 @@ public class HotColdHandoff
 	{
 		final PhantomManager phantoms = PhantomManager.getInstance();
 		final String before = (bot.getActivity() == null) ? ColdLife.HUNTING : bot.getActivity();
+		final String townBefore = bot.getTown();
 		final long adena = bot.getAdena();
 		final long soulshots = bot.getSoulshots();
 		final String potions = bot.encodePotions();
@@ -804,15 +918,10 @@ public class HotColdHandoff
 		boolean teleported = false;
 		if (!after.equals(before))
 		{
-			final ZoneCatalog.Town masterTown = (ColdLife.CLASS_MASTER.equals(before) && (bot.getTown() != null)) ? life.catalog().town(bot.getTown()) : null;
-			if (masterTown != null)
-			{
-				// Temporary, with the jump to the master: done there, back to the town centre (its arrival point).
-				final Point centre = arrivalSpot(bot, masterTown.arrival());
-				phantoms.livingTeleport(player, centre.x(), centre.y(), centre.z());
-				teleported = true;
-			}
-			else if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after))
+			entry._townWalkTarget = null; // a new errand plans its own town walk
+			standUp(player, entry);
+			newVisit(entry, bot, life);
+			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after))
 			{
 				// The cast is over, or the gatekeeper was paid: appear at the town's arrival point (the row already moved there).
 				final Point arrival = arrivalSpot(bot, new Point(bot.getX(), bot.getY(), bot.getZ()));
@@ -851,6 +960,14 @@ public class HotColdHandoff
 					break;
 				}
 				case ColdLife.AFK:
+				{
+					phantoms.setLivingIdle(player, true);
+					if (!strollsInTown(bot, life))
+					{
+						phantoms.livingSit(player, true);
+					}
+					break;
+				}
 				case ColdLife.RESTING:
 				case ColdLife.DEAD:
 				{
@@ -876,12 +993,22 @@ public class HotColdHandoff
 				case ColdLife.TO_ZONE:
 				{
 					phantoms.livingSit(player, false);
-					if ((leg != null) && (HandoffPolicy.planarDistance(player.getX(), player.getY(), leg.from().x(), leg.from().y()) > TELEPORT_START_RANGE))
+					if ((leg != null) && teleportPending(player, leg))
 					{
-						// Paid a gatekeeper: teleport to the destination's arrival point, then walk to a hunting spot.
-						final Point arrival = arrivalSpot(bot, leg.from());
-						phantoms.livingTeleport(player, arrival.x(), arrival.y(), arrival.z());
-						teleported = true;
+						final Town from = (townBefore == null) ? null : life.catalog().town(townBefore);
+						if ((from != null) && (from.gatekeeper() != null))
+						{
+							// Paid a gatekeeper in town: it walks up to the gatekeeper first and teleports there (the live step).
+							entry._gatekeeperTown = from.name();
+							entry._gatekeeperSince = now;
+						}
+						else
+						{
+							// Paid a gatekeeper: teleport to the destination's arrival point, then walk to a hunting spot.
+							final Point arrival = arrivalSpot(bot, leg.from());
+							phantoms.livingTeleport(player, arrival.x(), arrival.y(), arrival.z());
+							teleported = true;
+						}
 					}
 					break;
 				}
@@ -928,12 +1055,16 @@ public class HotColdHandoff
 		if (teleported)
 		{
 			clearRoute(entry); // a route planned before the teleport starts somewhere else
+			entry._townWalkTarget = null;
 			// Teleported away from whoever was watching: let the next scan cool it at once if nobody is near the new spot.
 			entry._lastNearAt = 0L;
 		}
 	}
 
-	/** In town: walk to the grocer, then to the gatekeeper, pausing at each while the errand timer runs. */
+	/**
+	 * In town: walk to the grocer, then to the gatekeeper, standing a while at the grocer. On some visits it first stops at
+	 * another NPC of the town on the way.
+	 */
 	private void runErrands(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
 		final Town town = life.catalog().town(bot.getTown());
@@ -941,34 +1072,494 @@ public class HotColdHandoff
 		{
 			return;
 		}
-		final Point stop = (entry._errandStep == 0) ? town.grocer() : town.gatekeeper();
+		final boolean side = (entry._errandStep == 0) && (entry._sideStop != null);
+		final Point stop = side ? entry._sideStop : (entry._errandStep == 0) ? town.grocer() : town.gatekeeper();
 		if (stop == null)
 		{
 			entry._errandStep++;
 			return;
 		}
-		// Its own spot around the stop; once near the stop it is also there when it stands still (the spot may be behind
-		// a counter or a wall, as far as the path lets it go).
-		final Point spot = errandSpot(bot, stop);
-		final boolean standingNear = !player.isMoving() && (HandoffPolicy.planarDistance(player.getX(), player.getY(), stop.x(), stop.y()) <= ERRAND_RANGE);
-		// The same walking as on the road: an arrival point can be thousands of units from the shops (Dwarven Village).
-		if (standingNear || walkToward(entry, player, spot, now, ERRAND_SPOT_RANGE))
+		// Its own spot in front of the NPC; once near that spot it is also there when it stands still.
+		final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
+		final Point spot = frontSpot(seed(entry, bot), stop, terrain);
+		if (onRoof(player, stop, terrain))
 		{
-			entry._errandStep++;
+			// Up on a roof near the shops (an older walk ended up there): back down at its spot, like a stuck walk.
+			PhantomManager.getInstance().livingTeleport(player, spot.x(), spot.y(), spot.z());
+			clearRoute(entry);
+			entry._townWalkTarget = null;
+			resetProgress(entry, now);
+			return;
+		}
+		final boolean standingNear = standingAt(player, spot, terrain);
+		// Along the town's streets (an arrival point can be thousands of units from the shops, as in the Dwarven Village).
+		// It stands its while at the grocer and a side stop; at the gatekeeper the wait in town takes over.
+		final boolean there = standingNear || walkInTown(entry, player, bot, spot, now, ERRAND_SPOT_RANGE);
+		if (there && ((entry._errandStep == 1) || dwelled(entry, true, now)))
+		{
+			if (side)
+			{
+				entry._sideStop = null;
+			}
+			else
+			{
+				if (entry._errandStep == 0)
+				{
+					// At the grocer: a bot with a death penalty buys its Scroll: Recovery here (FPC-338).
+					PhantomManager.getInstance().livingBuyRecoveryScroll(player);
+				}
+				entry._errandStep++;
+			}
+			entry._dwellUntil = 0L;
 			resetProgress(entry, now);
 		}
 	}
 
+	/** @return whether the bot is in a town with a gatekeeper, where it strolls about while it waits instead of standing still */
+	private static boolean strollsInTown(ColdBot bot, ColdLife.Context life)
+	{
+		final Town town = (bot.getTown() == null) ? null : life.catalog().town(bot.getTown());
+		return (town != null) && (town.gatekeeper() != null);
+	}
+
+	/** @return the town's class masters and trainers (guild masters), each once */
+	private static List<Point> guildNpcs(Town town)
+	{
+		final Set<Point> npcs = new LinkedHashSet<>(town.masters().values());
+		npcs.addAll(town.trainers().values());
+		return new ArrayList<>(npcs);
+	}
+
+	/** @return whether the leg starts far from the character: a gatekeeper trip it has not teleported on yet */
+	private static boolean teleportPending(Player player, TravelLeg leg)
+	{
+		return HandoffPolicy.planarDistance(player.getX(), player.getY(), leg.from().x(), leg.from().y()) > TELEPORT_START_RANGE;
+	}
+
+	/** At the gatekeeper on its way out of town: teleports to the destination's arrival point, then walks to its hunting spot. */
+	private static void teleportOut(HotEntry entry, Player player, ColdBot bot, TravelLeg leg)
+	{
+		final Point arrival = arrivalSpot(bot, leg.from());
+		PhantomManager.getInstance().livingTeleport(player, arrival.x(), arrival.y(), arrival.z());
+		entry._gatekeeperTown = null;
+		clearRoute(entry);
+		entry._townWalkTarget = null;
+		// Teleported away from whoever was watching: let the next scan cool it at once if nobody is near the new spot.
+		entry._lastNearAt = 0L;
+	}
+
+	/** @return the seed of this bot's spots on this town visit: its own, and new on every visit */
+	private static long seed(HotEntry entry, ColdBot bot)
+	{
+		return bot.getId() ^ entry._visitSeed;
+	}
+
+	/**
+	 * Starts a new town visit (or errand) for the live character: new spots of its own at the NPCs and along the walks, so
+	 * it does not stand in the same place every visit, and on some visits a class master or trainer it stops at before the grocer.
+	 */
+	private static void newVisit(HotEntry entry, ColdBot bot, ColdLife.Context life)
+	{
+		entry._visitSeed = Rnd.nextLong();
+		entry._sideStop = null;
+		entry._dwellUntil = 0L;
+		entry._loiterSpot = null;
+		entry._loiterUntil = 0L;
+		entry._gatekeeperTown = null;
+		final Town town = (bot.getTown() == null) ? null : life.catalog().town(bot.getTown());
+		if ((town == null) || !ColdLife.IN_TOWN.equals(bot.getActivity()) || (town.grocer() == null) || (Rnd.get(100) >= SIDE_STOP_PERCENT))
+		{
+			return;
+		}
+		final List<Point> near = new ArrayList<>();
+		for (Point master : guildNpcs(town))
+		{
+			if (HandoffPolicy.planarDistance(master.x(), master.y(), town.grocer().x(), town.grocer().y()) <= LOITER_RANGE)
+			{
+				near.add(master);
+			}
+		}
+		if (!near.isEmpty())
+		{
+			entry._sideStop = near.get(Rnd.get(near.size()));
+		}
+	}
+
+	/** @return whether a bot at its place has stood there its while: a random 5 to 40 seconds from when it got there */
+	private static boolean dwelled(HotEntry entry, boolean there, long now)
+	{
+		if (!there)
+		{
+			return false;
+		}
+		if (entry._dwellUntil == 0L)
+		{
+			entry._dwellUntil = now + Rnd.get(DWELL_MIN_MS, DWELL_MAX_MS);
+		}
+		return now >= entry._dwellUntil;
+	}
+
+	/** Stands the character up if it sat down while it strolled about town. */
+	private static void standUp(Player player, HotEntry entry)
+	{
+		if (entry._loiterSat)
+		{
+			PhantomManager.getInstance().livingSit(player, false);
+			entry._loiterSat = false;
+		}
+	}
+
+	/**
+	 * A live bot that has done its errands and waits in town (AFK, or no way on it can afford yet). With a long wait ahead
+	 * it strolls between places near the gatekeeper, staying a while at each and sitting down at some (AFK: it sits at the
+	 * first one), and it is back at its own spot at the gatekeeper before the wait is over. A short wait it spends there.
+	 * @return whether it stands at its spot at the gatekeeper and has stood there its while, so it may go on
+	 */
+	private boolean waitInTown(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, TravelLeg leg, long now, boolean afk)
+	{
+		final Town town = (bot.getTown() == null) ? null : life.catalog().town(bot.getTown());
+		if ((town == null) || (town.gatekeeper() == null))
+		{
+			return true;
+		}
+		final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
+		final long left = leg.endAt() - now;
+		final boolean stood = afk || ((entry._dwellUntil > 0L) && (now >= entry._dwellUntil));
+		if ((entry._loiterSpot == null) && stood && (left > LOITER_START_MS))
+		{
+			entry._loiterSpot = loiterSpot(entry, player, bot, town, terrain);
+			entry._loiterSince = now;
+			entry._loiterUntil = 0L;
+		}
+		if (entry._loiterSpot != null)
+		{
+			if (left > LOITER_RETURN_MS)
+			{
+				final boolean arrived = standingAt(player, entry._loiterSpot, terrain) || walkInTown(entry, player, bot, entry._loiterSpot, now, ERRAND_SPOT_RANGE);
+				if (arrived && (entry._loiterUntil == 0L))
+				{
+					entry._loiterUntil = afk ? (leg.endAt() - LOITER_RETURN_MS) : (now + Rnd.get(LOITER_STAY_MIN_MS, LOITER_STAY_MAX_MS));
+					if (afk || (Rnd.get(100) < LOITER_SIT_PERCENT))
+					{
+						PhantomManager.getInstance().livingSit(player, true);
+						entry._loiterSat = true;
+					}
+				}
+				else if ((arrived && (now >= entry._loiterUntil)) || (!arrived && ((now - entry._loiterSince) > LOITER_STAY_MAX_MS)))
+				{
+					standUp(player, entry);
+					entry._loiterSpot = null; // on to the next place (or one it could not get to): picked on the next tick
+				}
+				return false;
+			}
+			standUp(player, entry);
+			entry._loiterSpot = null;
+			entry._dwellUntil = 0L; // back at the gatekeeper it stands its while again
+		}
+		final Point spot = frontSpot(seed(entry, bot), town.gatekeeper(), terrain);
+		final boolean there = standingAt(player, spot, terrain) || walkInTown(entry, player, bot, spot, now, ERRAND_SPOT_RANGE);
+		return dwelled(entry, there, now);
+	}
+
+	/**
+	 * @return a place near the town's gatekeeper for a waiting bot to stroll to: a street point of the town's walks, or
+	 *         its own spot in front of the grocer or a class master, not where it stands now
+	 */
+	private Point loiterSpot(HotEntry entry, Player player, ColdBot bot, Town town, GeoTerrain terrain)
+	{
+		final Point gatekeeper = town.gatekeeper();
+		final long seed = seed(entry, bot);
+		final List<Point> places = new ArrayList<>();
+		for (Point point : _townWalks.pointsNear(town.name(), gatekeeper, LOITER_RANGE))
+		{
+			places.add(loosen(seed + places.size(), List.of(point), terrain).get(0));
+		}
+		final List<Point> npcs = guildNpcs(town);
+		if (town.grocer() != null)
+		{
+			npcs.add(town.grocer());
+		}
+		for (Point npc : npcs)
+		{
+			if (HandoffPolicy.planarDistance(npc.x(), npc.y(), gatekeeper.x(), gatekeeper.y()) <= LOITER_RANGE)
+			{
+				places.add(frontSpot(seed + places.size(), npc, terrain));
+			}
+		}
+		final List<Point> away = new ArrayList<>();
+		for (Point place : places)
+		{
+			if (HandoffPolicy.planarDistance(player.getX(), player.getY(), place.x(), place.y()) > ERRAND_RANGE)
+			{
+				away.add(place);
+			}
+		}
+		if (away.isEmpty())
+		{
+			return frontSpot(Rnd.nextLong(), gatekeeper, terrain); // nothing else near: another place at the gatekeeper
+		}
+		return away.get(Rnd.get(away.size()));
+	}
+
+	/**
+	 * Walks a live bot to a spot in town along the town's street walks ({@link TownWalks}): to the walk point nearest the
+	 * spot, then the last short stretch to the spot itself. A town without walks, or a bot too far from them, walks
+	 * straight there as before. While on a walk a stuck bot is never placed ahead: a placement inside a town can land it
+	 * behind a wall or outside the town wall, so it plans the stretch again instead (the errand overtime still moves it on).
+	 * @return whether it has arrived at the spot
+	 */
+	private boolean walkInTown(HotEntry entry, Player player, ColdBot bot, Point target, long now, double arriveRange)
+	{
+		return walkInTown(entry, player, bot, bot.getTown(), target, now, arriveRange);
+	}
+
+	/**
+	 * As {@link #walkInTown(HotEntry, Player, ColdBot, Point, long, double)}, on the walks of a given town (a bot leaving
+	 * town no longer has one on its row).
+	 */
+	private boolean walkInTown(HotEntry entry, Player player, ColdBot bot, String townName, Point target, long now, double arriveRange)
+	{
+		// Planned once per spot; while there is no walk yet (the bot is still far from the town's walks, as from the Dwarven
+		// Village arrival point) it is planned again every few seconds as the bot comes closer.
+		if (!target.equals(entry._townWalkTarget) || (((entry._townWalk == null) || entry._townWalk.isEmpty()) && ((now - entry._townWalkPlannedAt) >= TOWN_WALK_REPLAN_MS)))
+		{
+			entry._townWalkTarget = target;
+			entry._townWalkPlannedAt = now;
+			final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
+			entry._townWalk = loosen(seed(entry, bot), _townWalks.route(townName, new Point(player.getX(), player.getY(), player.getZ()), target, point -> clearWay(terrain, point, target)), terrain);
+			entry._townWalkIndex = 0;
+			// Now and then it stops for a moment at a point along the way.
+			entry._townWalkPause = ((entry._townWalk.size() >= 3) && (Rnd.get(100) < WALK_PAUSE_PERCENT)) ? Rnd.get(1, entry._townWalk.size() - 2) : -1;
+			entry._townWalkPauseUntil = 0L;
+		}
+		final List<Point> walk = entry._townWalk;
+		final boolean onWalk = (walk != null) && !walk.isEmpty();
+		while (onWalk && (entry._townWalkIndex < walk.size()))
+		{
+			if (!walkToward(entry, player, walk.get(entry._townWalkIndex), now, ROUTE_POINT_RANGE, false))
+			{
+				return false;
+			}
+			if (entry._townWalkIndex == entry._townWalkPause)
+			{
+				if (entry._townWalkPauseUntil == 0L)
+				{
+					entry._townWalkPauseUntil = now + Rnd.get(WALK_PAUSE_MIN_MS, WALK_PAUSE_MAX_MS);
+				}
+				if (now < entry._townWalkPauseUntil)
+				{
+					return false;
+				}
+				entry._townWalkPause = -1;
+			}
+			entry._townWalkIndex++;
+		}
+		return walkToward(entry, player, target, now, arriveRange, !onWalk);
+	}
+
+	/**
+	 * @return whether a character has a short way from one point to the other: close enough, and walkable straight or
+	 *         along a path at most half as long again as the straight line (a way round a corner or a counter, not round
+	 *         the whole building to a door on its far side)
+	 */
+	private static boolean clearWay(GeoTerrain terrain, Point from, Point to)
+	{
+		final double straight = HandoffPolicy.planarDistance(from.x(), from.y(), to.x(), to.y());
+		if (straight > CLEAR_WAY_RANGE)
+		{
+			return false;
+		}
+		if (terrain.canWalk(from.x(), from.y(), from.z(), to.x(), to.y(), to.z()))
+		{
+			return true;
+		}
+		final List<GeoLocation> path = PathFinding.getInstance().findPath(from.x(), from.y(), from.z(), to.x(), to.y(), to.z(), terrain._instanceId, true);
+		if ((path == null) || (path.size() < 2))
+		{
+			return false;
+		}
+		double length = 0;
+		int x = from.x();
+		int y = from.y();
+		for (GeoLocation step : path)
+		{
+			length += HandoffPolicy.planarDistance(x, y, step.getX(), step.getY());
+			x = step.getX();
+			y = step.getY();
+		}
+		return length <= ((straight * CLEAR_WAY_DETOUR) + 100);
+	}
+
+	/** @return whether a standing character counts as at its spot: near it, on its level, and with no wall between */
+	private static boolean standingAt(Player player, Point spot, LivingRoute.Terrain terrain)
+	{
+		return !player.isMoving() && (HandoffPolicy.planarDistance(player.getX(), player.getY(), spot.x(), spot.y()) <= ERRAND_RANGE) && (Math.abs(player.getZ() - spot.z()) <= ROOF_RISE) && terrain.canWalk(player.getX(), player.getY(), player.getZ(), spot.x(), spot.y(), spot.z());
+	}
+
+	/**
+	 * @return the walk with each point moved up to {@link #WALK_SPREAD} in a direction of the bot's own, so bots on one
+	 *         walk go along the street loosely side by side instead of in single file over the same points; a moved point
+	 *         that leaves the street (another level, water, or not walkable from the walk point) stays where it was
+	 */
+	static List<Point> loosen(long seed, List<Point> walk, LivingRoute.Terrain terrain)
+	{
+		if (walk.isEmpty())
+		{
+			return walk;
+		}
+		final List<Point> out = new ArrayList<>(walk.size());
+		for (int i = 0; i < walk.size(); i++)
+		{
+			final Point point = walk.get(i);
+			final long mixed = ((seed * 0x9E3779B97F4A7C15L) + (i * 0xC2B2AE3D27D4EB4FL)) ^ (seed >>> 17);
+			final double angle = ((mixed >>> 11) & 0xFFFF) * ((2 * Math.PI) / 0x10000);
+			final double radius = (((mixed >>> 33) & 0xFF) / 255.0) * WALK_SPREAD;
+			final int x = (int) Math.round(point.x() + (Math.cos(angle) * radius));
+			final int y = (int) Math.round(point.y() + (Math.sin(angle) * radius));
+			if (terrain.known(x, y))
+			{
+				final int z = terrain.height(x, y, point.z());
+				if ((Math.abs(z - point.z()) <= FRONT_LEVEL_RANGE) && !terrain.water(x, y, z) && terrain.canWalk(point.x(), point.y(), point.z(), x, y, z))
+				{
+					out.add(new Point(x, y, z));
+					continue;
+				}
+			}
+			out.add(point);
+		}
+		return out;
+	}
+
+	/**
+	 * @return where a bot stands at a town NPC: in front of it, on the side it faces (its spawn heading), at its own place
+	 *         to the side so several bots stand in a row before the counter; the first distance in front with street
+	 *         under it is used. An NPC without a known heading, or with no street in front, falls back to
+	 *         {@link #errandSpot}.
+	 */
+	private static Point frontSpot(long seed, Point stop, LivingRoute.Terrain terrain)
+	{
+		final int heading = stopHeading(stop);
+		if ((heading < 0) || !terrain.known(stop.x(), stop.y()))
+		{
+			return errandSpot(seed, stop, terrain);
+		}
+		final double angle = heading * ((2 * Math.PI) / 0x10000);
+		final long mixed = (seed * 0x9E3779B97F4A7C15L) ^ (seed >>> 17);
+		final double side = (((((mixed >>> 11) & 0xFF) / 255.0) * 2) - 1) * FRONT_SIDE_SPREAD;
+		for (int distance : FRONT_DISTANCES)
+		{
+			final int x = (int) Math.round(stop.x() + (Math.cos(angle) * distance));
+			final int y = (int) Math.round(stop.y() + (Math.sin(angle) * distance));
+			if (!terrain.known(x, y))
+			{
+				continue;
+			}
+			final int z = terrain.height(x, y, stop.z());
+			if ((Math.abs(z - stop.z()) > FRONT_LEVEL_RANGE) || terrain.water(x, y, z))
+			{
+				continue;
+			}
+			// Its own place along the counter: full step to the side, half, or the middle, whichever stays on the street.
+			for (double share : new double[]
+			{
+				1.0,
+				0.5
+			})
+			{
+				final int sx = (int) Math.round(x - (Math.sin(angle) * side * share));
+				final int sy = (int) Math.round(y + (Math.cos(angle) * side * share));
+				if (!terrain.known(sx, sy))
+				{
+					continue;
+				}
+				final int sz = terrain.height(sx, sy, z);
+				if ((Math.abs(sz - stop.z()) <= FRONT_LEVEL_RANGE) && !terrain.water(sx, sy, sz) && terrain.canWalk(x, y, z, sx, sy, sz) && terrain.canWalk(sx, sy, sz, x, y, z))
+				{
+					return new Point(sx, sy, sz);
+				}
+			}
+			return new Point(x, y, z);
+		}
+		return errandSpot(seed, stop, terrain);
+	}
+
+	/** @return the spawn heading of the NPC standing at a town stop (looked up once per stop), or -1 when none is known */
+	private static int stopHeading(Point stop)
+	{
+		return STOP_HEADINGS.computeIfAbsent(stop, point ->
+		{
+			for (Set<Spawn> spawns : SpawnTable.getInstance().getSpawnTable().values())
+			{
+				for (Spawn spawn : spawns)
+				{
+					if ((Math.abs(spawn.getX() - point.x()) <= 16) && (Math.abs(spawn.getY() - point.y()) <= 16) && (Math.abs(spawn.getZ() - point.z()) <= 64))
+					{
+						final int heading = spawn.getHeading();
+						return ((heading >= 0) && (heading < 0x10000)) ? heading : -1;
+					}
+				}
+			}
+			return -1;
+		});
+	}
+
 	/**
 	 * @return where around a town errand stop this bot stands: the same spot every visit, at its own angle and distance
-	 *         from the stop
+	 *         from the stop, on the street. A spot on a roof or a wall top (no street layer under it) or in water is
+	 *         turned a further eighth around, up to eight times, and when none fits the bot stands at the stop itself.
 	 */
-	static Point errandSpot(ColdBot bot, Point stop)
+	static Point errandSpot(long seed, Point stop, LivingRoute.Terrain terrain)
 	{
-		final long mixed = (bot.getId() * 0x9E3779B97F4A7C15L) ^ (bot.getId() >>> 17);
+		final long mixed = (seed * 0x9E3779B97F4A7C15L) ^ (seed >>> 17);
 		final double angle = ((mixed >>> 11) & 0xFFFF) * ((2 * Math.PI) / 0x10000);
 		final double radius = ERRAND_SPREAD_MIN + ((((mixed >>> 33) & 0xFF) / 255.0) * (ERRAND_SPREAD_MAX - ERRAND_SPREAD_MIN));
-		return new Point((int) Math.round(stop.x() + (Math.cos(angle) * radius)), (int) Math.round(stop.y() + (Math.sin(angle) * radius)), stop.z());
+		if (!terrain.known(stop.x(), stop.y()))
+		{
+			return new Point((int) Math.round(stop.x() + (Math.cos(angle) * radius)), (int) Math.round(stop.y() + (Math.sin(angle) * radius)), stop.z());
+		}
+		for (int attempt = 0; attempt < 8; attempt++)
+		{
+			final double turn = angle + (attempt * (Math.PI / 4));
+			final int x = (int) Math.round(stop.x() + (Math.cos(turn) * radius));
+			final int y = (int) Math.round(stop.y() + (Math.sin(turn) * radius));
+			if (!terrain.known(x, y))
+			{
+				continue;
+			}
+			final int z = terrain.height(x, y, stop.z());
+			if ((Math.abs(z - stop.z()) <= ROOF_RISE) && !terrain.water(x, y, z))
+			{
+				return new Point(x, y, z);
+			}
+		}
+		return new Point(stop.x(), stop.y(), terrain.height(stop.x(), stop.y(), stop.z()));
+	}
+
+	/**
+	 * @return whether the character stands on a roof near an errand stop: well above the stop, with a street layer at the
+	 *         stop's height under it (an upper street, as in Rune, has none, so it never counts)
+	 */
+	static boolean onRoof(Player player, Point stop, LivingRoute.Terrain terrain)
+	{
+		if ((player.getZ() - stop.z()) <= ROOF_RISE)
+		{
+			return false;
+		}
+		if ((HandoffPolicy.planarDistance(player.getX(), player.getY(), stop.x(), stop.y()) > ROOF_CHECK_RANGE) || !terrain.known(player.getX(), player.getY()))
+		{
+			return false;
+		}
+		return Math.abs(terrain.height(player.getX(), player.getY(), stop.z()) - stop.z()) <= ROOF_RISE;
+	}
+
+	/**
+	 * @return whether a move or a placement at this point would lift the character up a wall: a point that is more than
+	 *         a roof's height above it and closer than it is high, which no slope or stair climbs
+	 */
+	private static boolean upWall(Player player, LivingRoute.Terrain terrain, int x, int y, int z)
+	{
+		final int rise = terrain.height(x, y, z) - player.getZ();
+		return (rise > ROOF_RISE) && (rise > HandoffPolicy.planarDistance(player.getX(), player.getY(), x, y));
 	}
 
 	/**
@@ -982,6 +1573,15 @@ public class HotColdHandoff
 	 * @return whether it has arrived
 	 */
 	private boolean walkToward(HotEntry entry, Player player, Point target, long now, double arriveRange)
+	{
+		return walkToward(entry, player, target, now, arriveRange, true);
+	}
+
+	/**
+	 * As {@link #walkToward(HotEntry, Player, Point, long, double)}.
+	 * @param mayHop whether a walk that stays stuck may place the character ahead (never inside a town walk)
+	 */
+	private boolean walkToward(HotEntry entry, Player player, Point target, long now, double arriveRange, boolean mayHop)
 	{
 		final double distance = HandoffPolicy.planarDistance(player.getX(), player.getY(), target.x(), target.y());
 		if (distance <= arriveRange)
@@ -1011,13 +1611,13 @@ public class HotColdHandoff
 		}
 		if (entry._route != null)
 		{
-			return followRoute(entry, player, terrain, now);
+			return followRoute(entry, player, terrain, now, mayHop);
 		}
-		return walkStraight(entry, player, target, distance, terrain, now);
+		return walkStraight(entry, player, target, distance, terrain, now, mayHop);
 	}
 
 	/** One tick along the planned route. */
-	private boolean followRoute(HotEntry entry, Player player, GeoTerrain terrain, long now)
+	private boolean followRoute(HotEntry entry, Player player, GeoTerrain terrain, long now, boolean mayHop)
 	{
 		final PhantomManager phantoms = PhantomManager.getInstance();
 		Point next = entry._route.get(entry._routeIndex);
@@ -1055,7 +1655,7 @@ public class HotColdHandoff
 			else
 			{
 				entry._replanned = false;
-				if (!terrain.water(next.x(), next.y(), next.z()))
+				if (mayHop && !terrain.water(next.x(), next.y(), next.z()) && !upWall(player, terrain, next.x(), next.y(), next.z()))
 				{
 					phantoms.livingTeleport(player, next.x(), next.y(), next.z());
 				}
@@ -1068,7 +1668,7 @@ public class HotColdHandoff
 		{
 			return false;
 		}
-		if (!phantoms.livingMoveTo(player, next.x(), next.y(), next.z()))
+		if (upWall(player, terrain, next.x(), next.y(), next.z()) || !phantoms.livingMoveTo(player, next.x(), next.y(), next.z()))
 		{
 			entry._route = null; // the stretch cannot be walked after all (a door, a moved obstacle): plan again
 		}
@@ -1076,7 +1676,7 @@ public class HotColdHandoff
 	}
 
 	/** The walk used where there is no terrain data to plan a route on. */
-	private boolean walkStraight(HotEntry entry, Player player, Point target, double distance, GeoTerrain terrain, long now)
+	private boolean walkStraight(HotEntry entry, Player player, Point target, double distance, GeoTerrain terrain, long now, boolean mayHop)
 	{
 		if (distance < (entry._bestDistance - 50.0))
 		{
@@ -1086,7 +1686,7 @@ public class HotColdHandoff
 		if ((now - entry._progressAt) > STUCK_MS)
 		{
 			final Point hop = waypoint(player, target, distance, WAYPOINT_STEP, 0.0);
-			if (!terrain.water(hop.x(), hop.y(), terrain.height(hop.x(), hop.y(), hop.z())))
+			if (mayHop && !terrain.water(hop.x(), hop.y(), terrain.height(hop.x(), hop.y(), hop.z())) && !upWall(player, terrain, hop.x(), hop.y(), hop.z()))
 			{
 				PhantomManager.getInstance().livingTeleport(player, hop.x(), hop.y(), hop.z());
 			}
@@ -1099,7 +1699,7 @@ public class HotColdHandoff
 			return false;
 		}
 		final PhantomManager phantoms = PhantomManager.getInstance();
-		if ((distance <= DIRECT_WALK_RANGE) && phantoms.livingMoveTo(player, target.x(), target.y(), target.z()))
+		if ((distance <= DIRECT_WALK_RANGE) && !upWall(player, terrain, target.x(), target.y(), target.z()) && phantoms.livingMoveTo(player, target.x(), target.y(), target.z()))
 		{
 			return false;
 		}
@@ -1108,7 +1708,7 @@ public class HotColdHandoff
 			for (double turn : WAYPOINT_TURNS)
 			{
 				final Point hop = waypoint(player, target, distance, step, turn);
-				if (phantoms.livingMoveTo(player, hop.x(), hop.y(), hop.z()))
+				if (!upWall(player, terrain, hop.x(), hop.y(), hop.z()) && phantoms.livingMoveTo(player, hop.x(), hop.y(), hop.z()))
 				{
 					return false;
 				}
@@ -1181,6 +1781,7 @@ public class HotColdHandoff
 		entry._fightingSince = 0;
 		entry._applied = null; // the next step sits it down to recover
 		clearRoute(entry);
+		entry._townWalkTarget = null;
 		resetProgress(entry, now);
 	}
 
@@ -1304,7 +1905,7 @@ public class HotColdHandoff
 			return null;
 		}
 		final Point here = new Point(bot.getX(), bot.getY(), bot.getZ());
-		final List<Point> stops = new ArrayList<>(town.masters().values());
+		final List<Point> stops = guildNpcs(town);
 		stops.add(town.grocer());
 		stops.add(town.gatekeeper());
 		for (Point stop : stops)
@@ -1952,11 +2553,46 @@ public class HotColdHandoff
 			{
 				bot.setLeg(new TravelLeg(here, here, leg.startAt(), leg.endAt()));
 			}
+			else if (ColdLife.TO_ZONE.equals(bot.getActivity()) && (HandoffPolicy.planarDistance(here.x(), here.y(), leg.from().x(), leg.from().y()) > TELEPORT_START_RANGE))
+			{
+				// Still walking up to the gatekeeper: the trip begins with the teleport, so it keeps its start and its time.
+			}
+			else if (ColdLife.CLASS_MASTER.equals(bot.getActivity()) || ColdLife.TRAINER.equals(bot.getActivity()))
+			{
+				// The visit keeps its end time: the bot stands before the NPC, never on it, so a walk re-timed from here to the
+				// NPC would always end a moment from now and the visit (and its overtime) would never be over.
+				bot.setLeg(new TravelLeg(here, leg.to(), leg.startAt(), leg.endAt()));
+			}
 			else
 			{
 				bot.setLeg(TravelLeg.walk(here, leg.to(), now, life.travel().moveSpeed()));
 			}
 		}
+	}
+
+	/**
+	 * While live: puts on the better pieces it picked up (a ring, a helmet) without waiting until it cools, and records
+	 * what it wears on the row. The rest of the bag is left alone; it is sorted when the bot cools (captureGear).
+	 */
+	private void wearPickedUp(ColdBot bot, Player player, long now)
+	{
+		final ColdLife.Context life = _life;
+		final ColdLife.GearShop shop = (life == null) ? null : life.gear();
+		if ((shop == null) || (bot.getGear() == null) || (World.getInstance().findObject(player.getObjectId()) == null))
+		{
+			return;
+		}
+		final LivingGear.Fit fit = ColdLife.fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, shop.items(), shop::wearable, false);
+		if (bag.worn().isEmpty())
+		{
+			return;
+		}
+		for (LivingGear.Change change : bag.worn())
+		{
+			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");
+		}
+		ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
 	}
 
 	/**

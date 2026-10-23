@@ -25,6 +25,8 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -448,6 +450,45 @@ public class FakePlayerStoreFactory
 	}
 
 	/**
+	 * The tradeable item whose whole name is exactly the phrase, ignoring case, punctuation and spacing ("blue wolf
+	 * breastplate" is Blue Wolf Breastplate, never Blue Wolf Breastplate Part). Used before the brain's reading, which can
+	 * turn a correctly typed name into a different item.
+	 * @param phrase the words naming the item
+	 * @return the item, or {@code null} when no allowed item has exactly that name
+	 */
+	public static ItemTemplate findExactItemByName(String phrase)
+	{
+		final String wanted = plainName(phrase);
+		if (wanted.isEmpty())
+		{
+			return null;
+		}
+		for (ItemTemplate item : ItemData.getInstance().getAllItems())
+		{
+			if ((item == null) || (item.getId() == ADENA_ID) || (item.getId() == ANCIENT_ADENA_ID) || !FakePlayerStoreEligibility.isAllowed(item.getId()))
+			{
+				continue;
+			}
+			final int price = item.getReferencePrice();
+			if ((price <= 0) || (price > 200_000_000) || !item.isTradeable() || !item.isSellable() || item.isQuestItem())
+			{
+				continue;
+			}
+			if (wanted.equals(plainName(item.getName())))
+			{
+				return item;
+			}
+		}
+		return null;
+	}
+
+	/** A name in lower case letters with single spaces between words, digits and punctuation dropped. */
+	static String plainName(String name)
+	{
+		return (name == null) ? "" : name.toLowerCase(Locale.ROOT).replaceAll("[^a-z]+", " ").trim();
+	}
+
+	/**
 	 * Items that match a phrase equally well as the best match, best first (at most {@code limit}). More than one
 	 * entry means the phrase is ambiguous and the bot should ask which one was meant.
 	 * @param phrase the words naming the item
@@ -814,6 +855,41 @@ public class FakePlayerStoreFactory
 			}
 		}
 		return stock;
+	}
+
+	/**
+	 * Carries a store's open lines over into its new stock: a new line for the same item, enchant, price and source takes
+	 * the open line's place with the new count, so it keeps its object id and a buyer who has the store window open can
+	 * still buy it (FPC-344). Other new lines are used as they are, and open lines no longer sold are dropped.
+	 * @param open the store's lines now
+	 * @param fresh the new stock
+	 * @return the store's new lines, in the order of the new stock
+	 */
+	public static List<FakePlayerStoreItem> carryOver(List<FakePlayerStoreItem> open, List<FakePlayerStoreItem> fresh)
+	{
+		final List<FakePlayerStoreItem> lines = new ArrayList<>(fresh.size());
+		for (FakePlayerStoreItem line : fresh)
+		{
+			FakePlayerStoreItem kept = null;
+			for (FakePlayerStoreItem old : open)
+			{
+				if ((old.getItemId() == line.getItemId()) && (old.getEnchant() == line.getEnchant()) && (old.getPrice() == line.getPrice()) && Objects.equals(old.getSource(), line.getSource()) && !lines.contains(old))
+				{
+					kept = old;
+					break;
+				}
+			}
+			if (kept != null)
+			{
+				kept.restock(line.getCount());
+				lines.add(kept);
+			}
+			else
+			{
+				lines.add(line);
+			}
+		}
+		return lines;
 	}
 
 	/** The stocks of the vendors that sell the supply's goods; weak, so a vendor that goes takes its claim with it. */

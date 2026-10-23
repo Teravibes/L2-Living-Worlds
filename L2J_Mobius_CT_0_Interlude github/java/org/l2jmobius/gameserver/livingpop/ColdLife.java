@@ -673,7 +673,7 @@ public final class ColdLife
 				finishClassMaster(bot, now, context, events);
 				// Class masters also teach skills: learn what the (new) class can, when this one is its trainer.
 				final Town town = context.catalog().town(bot.getTown());
-				if ((town != null) && (town.master(ClassPath.trainer(bot.getClassId())) != null))
+				if ((town != null) && ((town.trainer(bot.getClassId()) != null) || (town.master(ClassPath.trainer(bot.getClassId())) != null)))
 				{
 					learnSkills(bot, town, context, events);
 				}
@@ -2314,7 +2314,7 @@ public final class ColdLife
 		return new String[]
 		{
 			reason,
-			masterBlocker(ClassPath.trainer(bot.getClassId()), "trainer", bot, town, context)
+			((town != null) && (town.trainer(bot.getClassId()) != null)) ? null : masterBlocker(ClassPath.trainer(bot.getClassId()), "trainer", bot, town, context)
 		};
 	}
 
@@ -2446,12 +2446,28 @@ public final class ColdLife
 		{
 			return false;
 		}
+		// A guild master in this town that teaches its class (every village has them for its races): it learns here.
+		final Point local = town.trainer(bot.getClassId());
+		if (local != null)
+		{
+			walkToMaster(bot, local, TRAINER, now, context);
+			return true;
+		}
 		final String trainer = ClassPath.trainer(bot.getClassId());
 		if ((town.master(trainer) == null) && (lesson.learned().size() < SKILL_TRIP_MIN))
 		{
 			return false; // a skill or two can wait for a visit to a town with its trainer
 		}
 		return visitMaster(bot, town, trainer, TRAINER, "trainer", now, context, events);
+	}
+
+	/** Sets the bot walking to a master or trainer in its town, as {@code activity}, with the stop there. */
+	private static void walkToMaster(ColdBot bot, Point master, String activity, long now, Context context)
+	{
+		final Point from = point(bot);
+		final long walk = TravelLeg.walk(from, master, 0L, context.travel().moveSpeed()).durationMs();
+		bot.setActivity(activity);
+		bot.setLeg(new TravelLeg(from, master, now, now + walk + context.travel().errandStopMs()));
 	}
 
 	/**
@@ -2464,10 +2480,7 @@ public final class ColdLife
 		final Point master = town.master(script);
 		if (master != null)
 		{
-			final Point from = point(bot);
-			final long walk = TravelLeg.walk(from, master, 0L, context.travel().moveSpeed()).durationMs();
-			bot.setActivity(activity);
-			bot.setLeg(new TravelLeg(from, master, now, now + walk + context.travel().errandStopMs()));
+			walkToMaster(bot, master, activity, now, context);
 			return true;
 		}
 		// The whole trip is worked out first: what every hop costs, whether the purse covers it, and if not whether it can run.

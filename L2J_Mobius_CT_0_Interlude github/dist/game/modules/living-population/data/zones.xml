@@ -7,6 +7,15 @@
 		<master script="DwarfBlacksmithChange2" npcId="30847" x="150337" y="28398" z="-2246" />
 		<master script="DwarfWarehouseChange2" npcId="30845" x="148960" y="26145" z="-2218" />
 		<master script="OrcChange2" npcId="30865" x="144512" y="25696" z="-2125" />
+		<trainer npcId="30843" x="148859" y="27258" z="-2216" classes="53,54,55" />
+		<trainer npcId="30844" x="148155" y="26254" z="-2217" classes="53,54,55" />
+		<trainer npcId="30846" x="150608" y="28510" z="-2247" classes="53,56,57" />
+		<trainer npcId="30850" x="148960" y="25120" z="-2121" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30851" x="149216" y="25648" z="-2121" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30852" x="148960" y="25408" z="-2121" classes="18,19,20,21,22,23,24" />
+		<trainer npcId="30853" x="149488" y="25504" z="-2121" classes="18,19,20,21,22,23,24" />
+		<trainer npcId="30866" x="144496" y="25360" z="-2124" classes="44,45,46,47,48" />
+		<trainer npcId="30867" x="143856" y="25696" z="-2125" classes="49,50,51,52" />
 		<route town="Dion" fee="52000" />
 		<route town="Giran" fee="13000" />
 		<route town="Gludio" fee="56000" />
@@ -20,6 +29,10 @@
 	<town name="Dark Elf Village" x="12501" y="16768" z="-4500">
 		<gatekeeper npcId="30134" x="9670" y="15537" z="-4568" />
 		<grocer npcId="30137" x="11951" y="15661" z="-4554" />
+		<trainer npcId="30143" x="11283" y="14226" z="-4240" classes="31,32,33,34,35,36,37" />
+		<trainer npcId="30144" x="10344" y="14445" z="-4240" classes="38,39,40,41,42,43" />
+		<trainer npcId="30145" x="11258" y="14431" z="-4240" classes="38,39,40,41,42,43" />
+		<trainer npcId="30360" x="10447" y="14620" z="-4240" classes="31,32,33,34,35,36,37" />
 		<route town="Dwarven Village" fee="22000" />
 		<route town="Gludio" fee="10000" />
 		<route town="Orc Village" fee="13000" />
@@ -34,6 +47,21 @@
 		<master script="ElfHumanFighterChange1" npcId="30066" x="19516" y="144772" z="-3088" />
 		<master script="ElfHumanWizardChange1" npcId="30070" x="15795" y="142347" z="-2680" />
 		<master script="OrcChange1" npcId="30508" x="19932" y="143232" z="-3040" />
+		<trainer npcId="30057" x="20777" y="144971" z="-3068" classes="53,54,55" />
+		<trainer npcId="30058" x="20750" y="144432" z="-3068" classes="53,54,55" />
+		<trainer npcId="30064" x="19708" y="144780" z="-3088" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30065" x="19725" y="144567" z="-3088" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30067" x="16269" y="142461" z="-2688" classes="10,15,16,17" />
+		<trainer npcId="30068" x="16456" y="142447" z="-2688" classes="25,29,30" />
+		<trainer npcId="30069" x="16236" y="142153" z="-2688" classes="10,11,12,13,14" />
+		<trainer npcId="30458" x="19737" y="143122" z="-3028" classes="53,56,57" />
+		<trainer npcId="30459" x="19696" y="144336" z="-3088" classes="18,19,20,21,22,23,24" />
+		<trainer npcId="30460" x="19472" y="144334" z="-3088" classes="18,19,20,21,22,23,24" />
+		<trainer npcId="30461" x="16427" y="142131" z="-2688" classes="25,26,27,28" />
+		<trainer npcId="30463" x="17384" y="146605" z="-3085" classes="31,32,33,34,35,36,37" />
+		<trainer npcId="30464" x="17280" y="146944" z="-3085" classes="38,39,40,41,42,43" />
+		<trainer npcId="30509" x="20050" y="143308" z="-3040" classes="44,45,46,47,48" />
+		<trainer npcId="30510" x="19924" y="143196" z="-3040" classes="49,50,51,52" />
 		<route town="Aden" fee="52000" />
 		<route town="Giran" fee="6800" />
 		<route town="Gludio" fee="3400" />
@@ -46,6 +74,12 @@
 	<town name="Dwarven Village" x="116176" y="-182448" z="-1400">
 		<gatekeeper npcId="30540" x="115072" y="-178176" z="-880" />
 		<grocer npcId="30519" x="116268" y="-177524" z="-880" />
+		<trainer npcId="30516" x="115741" y="-181645" z="-1320" classes="53,54,55,56,57" />
+		<trainer npcId="30520" x="115205" y="-180024" z="-872" classes="53,54,55" />
+		<trainer npcId="30521" x="114716" y="-180018" z="-872" classes="53,54,55" />
+		<trainer npcId="30522" x="114832" y="-179520" z="-856" classes="53,54,55" />
+		<trainer npcId="30526" x="115315" y="-182155" z="-1440" classes="53,56,57" />
+		<trainer npcId="30527" x="115271" y="-182692" z="-1440" classes="53,56,57" />
 		<route town="Dark Elf Village" fee="22000" />
 		<route town="Elven Village" fee="23000" />
 		<route town="Gludio" fee="32000" />
@@ -56,6 +90,10 @@
 	<town name="Elven Village" x="45487" y="49767" z="-2950">
 		<gatekeeper npcId="30146" x="46926" y="51511" z="-2976" />
 		<grocer npcId="30150" x="42766" y="50037" z="-2984" />
+		<trainer npcId="30155" x="45725" y="52105" z="-2792" classes="18,19,20,21,22,23,24" />
+		<trainer npcId="30156" x="44823" y="52414" z="-2792" classes="18,19,20,21,22,23,24" />
+		<trainer npcId="30157" x="45000" y="52101" z="-2792" classes="25,26,27,28" />
+		<trainer npcId="30158" x="45919" y="52414" z="-2792" classes="25,29,30" />
 		<route town="Dwarven Village" fee="23000" />
 		<route town="Gludio" fee="9200" />
 		<route town="Orc Village" fee="18000" />
@@ -71,6 +109,29 @@
 		<master script="ElfHumanFighterChange2" npcId="30109" x="85655" y="146471" z="-3399" />
 		<master script="ElfHumanWizardChange2" npcId="30115" x="85823" y="153248" z="-3494" />
 		<master script="OrcChange2" npcId="30513" x="80420" y="144499" z="-3536" />
+		<trainer npcId="30103" x="83264" y="146602" z="-3464" classes="53,54,55" />
+		<trainer npcId="30104" x="83263" y="146736" z="-3464" classes="53,54,55" />
+		<trainer npcId="30105" x="85505" y="146208" z="-3399" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30106" x="85234" y="146634" z="-3399" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30107" x="85502" y="146752" z="-3399" classes="18,19,20,21,22,23,24" />
+		<trainer npcId="30108" x="85055" y="146560" z="-3399" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30110" x="85289" y="153341" z="-3494" classes="10,11,12,13,14" />
+		<trainer npcId="30111" x="86359" y="152970" z="-3494" classes="10,11,12,13,14" />
+		<trainer npcId="30112" x="86362" y="153337" z="-3494" classes="25,26,27,28" />
+		<trainer npcId="30113" x="85253" y="153153" z="-3494" classes="25,26,27,28" />
+		<trainer npcId="30114" x="85297" y="152963" z="-3494" classes="10,11,12,13,14" />
+		<trainer npcId="30116" x="86912" y="148802" z="-3392" classes="10,15,16,17" />
+		<trainer npcId="30117" x="86472" y="148848" z="-3392" classes="10,15,16,17" />
+		<trainer npcId="30118" x="86485" y="148384" z="-3392" classes="10,15,16,17" />
+		<trainer npcId="30119" x="85828" y="148894" z="-3392" classes="25,29,30" />
+		<trainer npcId="30300" x="77458" y="148169" z="-3595" classes="53,56,57" />
+		<trainer npcId="30471" x="77712" y="148288" z="-3595" classes="53,56,57" />
+		<trainer npcId="30472" x="85231" y="146328" z="-3399" classes="18,19,20,21,22,23,24" />
+		<trainer npcId="30473" x="85829" y="148365" z="-3392" classes="25,29,30" />
+		<trainer npcId="30475" x="78766" y="149239" z="-3596" classes="31,32,33,34,35,36,37" />
+		<trainer npcId="30476" x="78928" y="149041" z="-3596" classes="38,39,40,41,42,43" />
+		<trainer npcId="30514" x="80464" y="144368" z="-3533" classes="44,45,46,47,48" />
+		<trainer npcId="30515" x="80464" y="144592" z="-3529" classes="49,50,51,52" />
 		<route town="Aden" fee="13000" />
 		<route town="Dion" fee="6800" />
 		<route town="Giran Harbor" fee="5200" />
@@ -95,6 +156,22 @@
 		<master script="ElfHumanFighterChange1" npcId="30373" x="-81688" y="149350" z="-3125" />
 		<master script="ElfHumanWizardChange1" npcId="30037" x="-78982" y="150830" z="-3033" />
 		<master script="OrcChange1" npcId="30500" x="-80386" y="153282" z="-3176" />
+		<trainer npcId="30010" x="-81861" y="149197" z="-3125" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30014" x="-82212" y="149197" z="-3125" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30022" x="-79256" y="150676" z="-3043" classes="10,15,16,17" />
+		<trainer npcId="30034" x="-79559" y="150661" z="-3043" classes="10,11,12,13,14" />
+		<trainer npcId="30210" x="-81857" y="153545" z="-3171" classes="53,54,55" />
+		<trainer npcId="30316" x="-81966" y="153547" z="-3170" classes="53,54,55" />
+		<trainer npcId="30317" x="-83172" y="155483" z="-3174" classes="53,56,57" />
+		<trainer npcId="30320" x="-80752" y="149776" z="-3044" classes="53,54,55" />
+		<trainer npcId="30369" x="-81864" y="149502" z="-3125" classes="18,19,20,21,22,23,24" />
+		<trainer npcId="30374" x="-82211" y="149504" z="-3125" classes="18,19,20,21,22,23,24" />
+		<trainer npcId="30375" x="-79274" y="150966" z="-3031" classes="25,29,30" />
+		<trainer npcId="30376" x="-79557" y="150982" z="-3043" classes="25,26,27,28" />
+		<trainer npcId="30377" x="-84642" y="149630" z="-3127" classes="38,39,40,41,42,43" />
+		<trainer npcId="30378" x="-84661" y="149989" z="-3127" classes="31,32,33,34,35,36,37" />
+		<trainer npcId="30501" x="-80448" y="153408" z="-3176" classes="44,45,46,47,48" />
+		<trainer npcId="30502" x="-80448" y="153208" z="-3176" classes="49,50,51,52" />
 		<route town="Dark Elf Village" fee="16000" />
 		<route town="Dwarven Village" fee="38000" />
 		<route town="Elven Village" fee="16000" />
@@ -111,6 +188,21 @@
 		<master script="ElfHumanFighterChange1" npcId="30288" x="-13579" y="123017" z="-3103" />
 		<master script="ElfHumanWizardChange1" npcId="30289" x="-12784" y="121709" z="-2952" />
 		<master script="OrcChange1" npcId="30505" x="-12823" y="124887" z="-3126" />
+		<trainer npcId="30030" x="-13269" y="121884" z="-2966" classes="10,15,16,17" />
+		<trainer npcId="30255" x="-13132" y="124988" z="-3118" classes="53,54,55" />
+		<trainer npcId="30293" x="-13487" y="121541" z="-2966" classes="25,29,30" />
+		<trainer npcId="30298" x="-15349" y="124763" z="-3113" classes="53,56,57" />
+		<trainer npcId="30322" x="-13049" y="124737" z="-3118" classes="53,54,55" />
+		<trainer npcId="30325" x="-13419" y="123068" z="-3104" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30326" x="-13691" y="123068" z="-3103" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30327" x="-13440" y="122643" z="-3103" classes="18,19,20,21,22,23,24" />
+		<trainer npcId="30328" x="-13693" y="122583" z="-3103" classes="18,19,20,21,22,23,24" />
+		<trainer npcId="30329" x="-12791" y="123259" z="-3102" classes="31,32,33,34,35,36,37" />
+		<trainer npcId="30330" x="-12503" y="123054" z="-3102" classes="38,39,40,41,42,43" />
+		<trainer npcId="30344" x="-13269" y="121540" z="-2966" classes="10,11,12,13,14" />
+		<trainer npcId="30345" x="-13487" y="121884" z="-2960" classes="25,26,27,28" />
+		<trainer npcId="30506" x="-12788" y="124764" z="-3126" classes="44,45,46,47,48" />
+		<trainer npcId="30507" x="-12788" y="124976" z="-3117" classes="49,50,51,52" />
 		<route town="Aden" fee="56000" />
 		<route town="Dark Elf Village" fee="10000" />
 		<route town="Dion" fee="3400" />
@@ -135,6 +227,21 @@
 		<master script="ElfHumanFighterChange2" npcId="31276" x="148880" y="-52608" z="-2736" />
 		<master script="ElfHumanWizardChange2" npcId="31755" x="146553" y="-52608" z="-2760" />
 		<master script="OrcChange2" npcId="31288" x="144204" y="-55780" z="-2960" />
+		<trainer npcId="31267" x="146440" y="-57500" z="-2965" classes="53,54,55,56,57,117,118" />
+		<trainer npcId="31268" x="146412" y="-57484" z="-2965" classes="53,54,55,56,57,117,118" />
+		<trainer npcId="31270" x="146172" y="-57380" z="-2965" classes="53,54,55,56,57,117,118" />
+		<trainer npcId="31271" x="146396" y="-58696" z="-2976" classes="53,54,55,56,57,117,118" />
+		<trainer npcId="31277" x="149008" y="-52560" z="-2736" classes="0,1,2,3,4,5,6,7,8,9,88,89,90,91,92,93" />
+		<trainer npcId="31278" x="148736" y="-52560" z="-2736" classes="18,19,20,21,22,23,24,99,100,101,102" />
+		<trainer npcId="31280" x="148048" y="-52416" z="-2736" classes="10,11,12,13,14,15,16,17,25,26,27,28,29,30,94,95,96,97,98,103,104,105" />
+		<trainer npcId="31281" x="147376" y="-52416" z="-2736" classes="10,11,12,13,14,15,16,17,25,26,27,28,29,30,94,95,96,97,98,103,104,105" />
+		<trainer npcId="31282" x="146688" y="-52576" z="-2736" classes="10,11,12,13,14,15,16,17,94,95,96,97,98" />
+		<trainer npcId="31283" x="146416" y="-52564" z="-2736" classes="25,26,27,28,29,30,103,104,105" />
+		<trainer npcId="31286" x="144808" y="-54732" z="-2965" classes="31,32,33,34,35,36,37,106,107,108,109" />
+		<trainer npcId="31287" x="145168" y="-54880" z="-2965" classes="38,39,40,41,42,43,110,111,112" />
+		<trainer npcId="31289" x="144228" y="-55720" z="-2960" classes="44,45,46,47,48,113,114" />
+		<trainer npcId="31290" x="144256" y="-55824" z="-2960" classes="49,50,51,52,115,116" />
+		<trainer npcId="31583" x="146428" y="-58880" z="-2976" classes="53,54,55,56,57,117,118" />
 		<route town="Aden" fee="8100" />
 		<route town="Dion" fee="71000" />
 		<route town="Giran" fee="63000" />
@@ -151,6 +258,15 @@
 		<master script="DwarfWarehouseChange2" npcId="30894" x="109627" y="220168" z="-3520" />
 		<master script="ElfHumanClericChange2" npcId="30905" x="111385" y="216821" z="-3458" />
 		<master script="OrcChange2" npcId="30913" x="108683" y="218942" z="-3674" />
+		<trainer npcId="30895" x="109623" y="220091" z="-3520" classes="53,54,55" />
+		<trainer npcId="30896" x="109625" y="220238" z="-3520" classes="53,54,55" />
+		<trainer npcId="30898" x="107763" y="218725" z="-3659" classes="53,56,57" />
+		<trainer npcId="30906" x="111226" y="216994" z="-3458" classes="10,15,16,17" />
+		<trainer npcId="30907" x="111221" y="217236" z="-3458" classes="10,11,12,13,14" />
+		<trainer npcId="30908" x="111548" y="217133" z="-3458" classes="25,29,30" />
+		<trainer npcId="30909" x="111549" y="217381" z="-3458" classes="25,26,27,28" />
+		<trainer npcId="30914" x="108656" y="219056" z="-3676" classes="44,45,46,47,48" />
+		<trainer npcId="30915" x="108652" y="218856" z="-3676" classes="49,50,51,52" />
 		<route town="Aden" fee="59000" />
 		<route town="Dion" fee="12000" />
 		<route town="Giran" fee="7600" />
@@ -170,12 +286,31 @@
 		<master script="ElfHumanFighterChange2" npcId="30689" x="119673" y="77618" z="-2243" />
 		<master script="ElfHumanWizardChange2" npcId="30694" x="119043" y="78586" z="-2158" />
 		<master script="OrcChange2" npcId="30704" x="120100" y="74739" z="-2372" />
+		<trainer npcId="30232" x="115271" y="76705" z="-2650" classes="53,54,55" />
+		<trainer npcId="30686" x="115435" y="76541" z="-2649" classes="53,54,55" />
+		<trainer npcId="30688" x="117613" y="75310" z="-2648" classes="53,56,57" />
+		<trainer npcId="30690" x="119472" y="77835" z="-2243" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30691" x="119249" y="77663" z="-2243" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30692" x="119892" y="77284" z="-2243" classes="18,19,20,21,22,23,24" />
+		<trainer npcId="30693" x="119727" y="77137" z="-2243" classes="18,19,20,21,22,23,24" />
+		<trainer npcId="30695" x="119156" y="78356" z="-2158" classes="10,11,12,13,14" />
+		<trainer npcId="30696" x="118890" y="78104" z="-2158" classes="10,11,12,13,14" />
+		<trainer npcId="30697" x="118887" y="78752" z="-2158" classes="25,26,27,28" />
+		<trainer npcId="30698" x="118571" y="78513" z="-2158" classes="25,29,30" />
+		<trainer npcId="30700" x="120251" y="76247" z="-2260" classes="31,32,33,34,35,36,37" />
+		<trainer npcId="30701" x="120180" y="75807" z="-2260" classes="38,39,40,41,42,43" />
+		<trainer npcId="30705" x="120079" y="74847" z="-2374" classes="44,45,46,47,48" />
+		<trainer npcId="30706" x="120039" y="74650" z="-2374" classes="49,50,51,52" />
 		<route town="Aden" fee="5900" />
 		<route town="Oren" fee="4100" />
 	</town>
 	<town name="Orc Village" x="-44316" y="-113136" z="-80">
 		<gatekeeper npcId="30576" x="-45264" y="-112512" z="-240" />
 		<grocer npcId="30561" x="-43950" y="-115457" z="-194" />
+		<trainer npcId="30569" x="-45952" y="-114784" z="-200" classes="44,45,46,47,48" />
+		<trainer npcId="30570" x="-45952" y="-114496" z="-200" classes="44,45,46,47,48" />
+		<trainer npcId="30571" x="-45863" y="-112621" z="-200" classes="49,50,51,52" />
+		<trainer npcId="30572" x="-45864" y="-112540" z="-200" classes="49,50,51,52" />
 		<route town="Dark Elf Village" fee="13000" />
 		<route town="Dwarven Village" fee="17000" />
 		<route town="Elven Village" fee="18000" />
@@ -192,6 +327,21 @@
 		<master script="ElfHumanClericChange2" npcId="30191" x="83634" y="52927" z="-1443" />
 		<master script="ElfHumanFighterChange2" npcId="30187" x="79183" y="56947" z="-1510" />
 		<master script="OrcChange2" npcId="30681" x="83760" y="56096" z="-1523" />
+		<trainer npcId="30182" x="81318" y="54995" z="-1508" classes="53,54,55" />
+		<trainer npcId="30183" x="81777" y="55123" z="-1506" classes="53,54,55" />
+		<trainer npcId="30184" x="79077" y="56694" z="-1510" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30185" x="79706" y="56914" z="-1510" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30186" x="79448" y="57053" z="-1510" classes="18,19,20,21,22,23,24" />
+		<trainer npcId="30188" x="83469" y="53215" z="-1454" classes="10,15,16,17" />
+		<trainer npcId="30189" x="83469" y="53398" z="-1454" classes="25,26,27,28" />
+		<trainer npcId="30190" x="83785" y="53398" z="-1454" classes="10,11,12,13,14" />
+		<trainer npcId="30192" x="83477" y="54912" z="-1509" classes="31,32,33,34,35,36,37" />
+		<trainer npcId="30194" x="82930" y="54911" z="-1509" classes="38,39,40,41,42,43" />
+		<trainer npcId="30678" x="83684" y="55631" z="-1509" classes="53,56,57" />
+		<trainer npcId="30679" x="79213" y="56423" z="-1510" classes="18,19,20,21,22,23,24" />
+		<trainer npcId="30680" x="83785" y="53215" z="-1454" classes="25,29,30" />
+		<trainer npcId="30682" x="83712" y="56000" z="-1523" classes="49,50,51,52" />
+		<trainer npcId="30683" x="83676" y="56144" z="-1520" classes="44,45,46,47,48" />
 		<route town="Aden" fee="6900" />
 		<route town="Dion" fee="33000" />
 		<route town="Giran" fee="9400" />
@@ -213,6 +363,20 @@
 		<master script="ElfHumanFighterChange2" npcId="31321" x="38368" y="-46912" z="-1131" />
 		<master script="ElfHumanWizardChange2" npcId="31331" x="36256" y="-49536" z="-1104" />
 		<master script="OrcChange2" npcId="31326" x="38368" y="-46728" z="-1143" />
+		<trainer npcId="31311" x="43556" y="-48592" z="-800" classes="53,54,55,56,57,117,118" />
+		<trainer npcId="31312" x="43348" y="-48444" z="-800" classes="53,54,55,56,57,117,118" />
+		<trainer npcId="31313" x="43308" y="-48444" z="-800" classes="53,54,55,56,57,117,118" />
+		<trainer npcId="31315" x="43556" y="-48640" z="-800" classes="53,54,55,56,57,117,118" />
+		<trainer npcId="31322" x="38060" y="-46920" z="-1143" classes="0,1,2,3,4,5,6,7,8,9,88,89,90,91,92,93" />
+		<trainer npcId="31323" x="37240" y="-46916" z="-1143" classes="18,19,20,21,22,23,24,99,100,101,102" />
+		<trainer npcId="31325" x="36832" y="-46916" z="-1143" classes="31,32,33,34,35,36,37,106,107,108,109" />
+		<trainer npcId="31327" x="37648" y="-46920" z="-1135" classes="44,45,46,47,48,113,114" />
+		<trainer npcId="31329" x="36528" y="-49024" z="-1104" classes="10,11,12,13,14,15,16,17,94,95,96,97,98" />
+		<trainer npcId="31330" x="36448" y="-49072" z="-1104" classes="25,26,27,28,29,30,103,104,105" />
+		<trainer npcId="31332" x="36336" y="-49904" z="-1104" classes="10,11,12,13,14,15,16,17,94,95,96,97,98" />
+		<trainer npcId="31333" x="36548" y="-50064" z="-1104" classes="25,26,27,28,29,30,103,104,105" />
+		<trainer npcId="31335" x="38512" y="-49552" z="-1105" classes="38,39,40,41,42,43,110,111,112" />
+		<trainer npcId="31337" x="38220" y="-49012" z="-1105" classes="49,50,51,52,115,116" />
 		<route town="Aden" fee="37000" />
 		<route town="Dion" fee="57000" />
 		<route town="Giran" fee="59000" />
@@ -237,6 +401,22 @@
 		<master script="ElfHumanWizardChange2" npcId="31996" x="88470" y="-145080" z="-1293" />
 		<master script="OrcChange1" npcId="32097" x="89964" y="-143221" z="-1527" />
 		<master script="OrcChange2" npcId="31977" x="89959" y="-143257" z="-1527" />
+		<trainer npcId="31956" x="88626" y="-141206" z="-1527" classes="53,54,55,117" />
+		<trainer npcId="31957" x="88663" y="-141231" z="-1527" classes="53,54,55,117" />
+		<trainer npcId="31959" x="88904" y="-141324" z="-1527" classes="53,54,55,117" />
+		<trainer npcId="31960" x="88467" y="-139841" z="-1533" classes="53,56,57,118" />
+		<trainer npcId="31966" x="86058" y="-145067" z="-1293" classes="0,1,2,3,4,5,6,7,8,9,89,90,91,92,93" />
+		<trainer npcId="31967" x="86336" y="-145078" z="-1293" classes="18,19,20,21,22,23,24,99,100,101,102" />
+		<trainer npcId="31969" x="87721" y="-146230" z="-1293" classes="10,11,12,13,14,15,16,17,94,95,96,97,98" />
+		<trainer npcId="31970" x="86988" y="-146216" z="-1293" classes="25,26,27,28,29,30" />
+		<trainer npcId="31971" x="88374" y="-145081" z="-1293" classes="25,26,27,28,29,103,104,105" />
+		<trainer npcId="31972" x="88660" y="-145083" z="-1293" classes="25,26,27,28,29,30,103,104,105" />
+		<trainer npcId="31975" x="90313" y="-141801" z="-1527" classes="31,32,33,34,35,36,37,106,107,108,109" />
+		<trainer npcId="31976" x="90388" y="-142185" z="-1527" classes="38,39,40,41,42,43,110,111,112" />
+		<trainer npcId="31978" x="90000" y="-143286" z="-1527" classes="44,45,46,47,48,113,114" />
+		<trainer npcId="31979" x="89986" y="-143186" z="-1527" classes="49,50,51,52,115,116" />
+		<trainer npcId="31990" x="88447" y="-139675" z="-1533" classes="53,56,118" />
+		<trainer npcId="32098" x="88571" y="-145073" z="-1293" classes="10,11,12,13,14,15,16,17,94,95,96,97" />
 		<route town="Aden" fee="53000" />
 		<route town="Dion" fee="88000" />
 		<route town="Dwarven Village" fee="4400" />
@@ -251,6 +431,13 @@
 	<town name="Talking Island Village" x="-83990" y="243336" z="-3700">
 		<gatekeeper npcId="30006" x="-84108" y="244604" z="-3728" />
 		<grocer npcId="30004" x="-84204" y="240403" z="-3720" />
+		<trainer npcId="30027" x="-83020" y="242553" z="-3720" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30028" x="-82809" y="242751" z="-3720" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30029" x="-83175" y="243065" z="-3720" classes="0,1,2,3,4,5,6,7,8,9" />
+		<trainer npcId="30032" x="-84981" y="244764" z="-3720" classes="10,15,16,17" />
+		<trainer npcId="30033" x="-84729" y="245001" z="-3720" classes="10,11,12,13,14" />
+		<trainer npcId="30035" x="-84965" y="245222" z="-3720" classes="10,11,12,13,14" />
+		<trainer npcId="30036" x="-85186" y="245001" z="-3720" classes="10,15,16,17" />
 		<route town="Dark Elf Village" fee="24000" />
 		<route town="Dwarven Village" fee="46000" />
 		<route town="Elven Village" fee="23000" />

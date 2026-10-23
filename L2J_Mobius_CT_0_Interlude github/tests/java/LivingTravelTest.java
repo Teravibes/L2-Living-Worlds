@@ -38,6 +38,7 @@ import org.l2jmobius.gameserver.livingpop.ColdSeedPlan;
 import org.l2jmobius.gameserver.livingpop.DecisionLog;
 import org.l2jmobius.gameserver.livingpop.DropYield;
 import org.l2jmobius.gameserver.livingpop.MerchantPlanner;
+import org.l2jmobius.gameserver.livingpop.TownWalks;
 import org.l2jmobius.gameserver.livingpop.GearPlanner;
 import org.l2jmobius.gameserver.livingpop.GearSources;
 import org.l2jmobius.gameserver.livingpop.PotionPlanner;
@@ -150,6 +151,7 @@ public class LivingTravelTest
 		testIslands();
 		testGiranOverflow();
 		testRouteOverBridge();
+		testTownWalks();
 		testFreeTeleports();
 
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
@@ -2954,6 +2956,25 @@ public class LivingTravelTest
 		few.setSp(1000L);
 		ColdLife.advance(few, 0L, 0L, context, new ArrayList<>());
 		check("one skill waits for the next town visit", ColdLife.HUNTING.equals(few.getActivity()));
+
+		// FPC-335: a guild master in its own town teaches it there; it does not travel to a class master's town for skills.
+		final String alphaMaster = "<master script=\"ElfHumanFighterChange1\" npcId=\"4\" x=\"0\" y=\"300\" z=\"0\"/>";
+		check("the test town has its class master", XML.contains(alphaMaster));
+		final ZoneCatalog guild = ZoneCatalog.parse(XML.replace(alphaMaster, "<trainer npcId=\"6\" x=\"0\" y=\"900\" z=\"0\" classes=\"18,19\"/>"));
+		final ZoneCatalog.Town alpha = guild.town("Alpha");
+		check("trainers are read by class", alpha.trainer(18).equals(new Point(0, 900, 0)) && (alpha.trainer(31) == null) && alpha.masters().isEmpty());
+		final ColdLife.Context home = new ColdLife.Context(guild, supply(), context.travel(), (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 0L, null, classId -> TREE);
+		final ColdBot local = bot(12, "Near Woods", 20_000L, 10L, 2L, 5000);
+		local.setClassId(18);
+		local.setSkills("");
+		local.setSp(1000L);
+		final List<DecisionLog.Event> localLog = new ArrayList<>();
+		ColdLife.advance(local, 0L, 0L, home, localLog);
+		check("skills waiting with a trainer at home send it to town", ColdLife.ESCAPING.equals(local.getActivity()));
+		now = runUntil(local, 0L, home, localLog, b -> ColdLife.TRAINER.equals(b.getActivity()) || ColdLife.TO_TOWN.equals(b.getActivity()));
+		check("it walks to the guild master in its town", ColdLife.TRAINER.equals(local.getActivity()) && (local.getLeg().to().y() == 900) && "Alpha".equals(local.getTown()));
+		runUntil(local, now, home, localLog, b -> !ColdLife.TRAINER.equals(b.getActivity()));
+		check("and learns there", "100:1,101:2,102:1,104:1".equals(local.getSkills()) && localLog.stream().anyMatch(e -> e.text().startsWith("Learned 5 skill levels from its trainer in Alpha")));
 	}
 
 	private static LivingGear.Piece weapon(int id, String name, int grade, String type, boolean magic, boolean twoHanded, int pAtk, int mAtk, long sell)
@@ -3952,6 +3973,86 @@ public class LivingTravelTest
 			return (y >= 3000) && (y <= 3200);
 		}
 	};
+
+	/** FPC-333: live bots follow a town's street walks to the shops. */
+	private static void testTownWalks() throws Exception
+	{
+		// Two walks from the town centre: one east then north to a grocer, one west to a gatekeeper. They share the centre.
+		final TownWalks walks = TownWalks.parse("<list><town name=\"Town\">" //
+			+ "<walk npcs=\"1\"><point x=\"0\" y=\"0\" z=\"0\" /><point x=\"1000\" y=\"0\" z=\"0\" /><point x=\"1000\" y=\"1000\" z=\"0\" /></walk>" //
+			+ "<walk npcs=\"2\"><point x=\"50\" y=\"50\" z=\"0\" /><point x=\"-1000\" y=\"0\" z=\"0\" /></walk>" //
+			+ "</town></list>");
+		check("one town has walks", walks.towns() == 1);
+		check("all five points are read", walks.points("Town") == 5);
+		// FPC-334: a bot waiting in town strolls to walk points near the gatekeeper.
+		check("the walk points near a place are found", walks.pointsNear("Town", new Point(-1000, 0, 0), 1100).equals(List.of(new Point(0, 0, 0), new Point(50, 50, 0), new Point(-1000, 0, 0))));
+		check("no walk points near a place far from the walks", walks.pointsNear("Town", new Point(9000, 9000, 0), 1100).isEmpty() && walks.pointsNear("Nowhere", new Point(0, 0, 0), 1100).isEmpty());
+		// From the gatekeeper side to the grocer: back to the centre, across to the other walk, round the corner.
+		final List<Point> toGrocer = walks.route("Town", new Point(-1000, 0, 0), new Point(1050, 1100, 0));
+		check("the walk to the grocer goes through the centre and round the corner", toGrocer.equals(List.of(new Point(-1000, 0, 0), new Point(50, 50, 0), new Point(0, 0, 0), new Point(1000, 0, 0), new Point(1000, 1000, 0))));
+		// A bot joining halfway along a walk does not go back to the walk point behind it.
+		final List<Point> joined = walks.route("Town", new Point(600, 20, 0), new Point(1050, 1100, 0));
+		check("a bot halfway along a walk goes on from there", joined.equals(List.of(new Point(1000, 0, 0), new Point(1000, 1000, 0))));
+		check("a bot already by the shop walks straight to it", walks.route("Town", new Point(1040, 1080, 0), new Point(1050, 1100, 0)).isEmpty());
+		check("a town without walks walks straight", walks.route("Elsewhere", new Point(0, 0, 0), new Point(1000, 1000, 0)).isEmpty());
+		check("a bot far outside the town walks as before", walks.route("Town", new Point(9000, 9000, 0), new Point(1000, 1000, 0)).isEmpty());
+		check("a target far from every walk is reached as before", walks.route("Town", new Point(0, 0, 0), new Point(6000, 0, 0)).isEmpty());
+		// Points on another level (an upper street) are never joined to the street below.
+		final TownWalks levels = TownWalks.parse("<list><town name=\"Up\">" //
+			+ "<walk npcs=\"1\"><point x=\"0\" y=\"0\" z=\"0\" /><point x=\"1000\" y=\"0\" z=\"0\" /></walk>" //
+			+ "<walk npcs=\"2\"><point x=\"1000\" y=\"100\" z=\"500\" /><point x=\"2000\" y=\"100\" z=\"500\" /></walk>" //
+			+ "</town></list>");
+		// Streets on two levels are never joined: a bot below heads for the upper walk's nearest point (the engine finds the
+		// stairs) instead of following its own street toward a point it cannot reach.
+		check("streets on two levels are not joined", levels.route("Up", new Point(0, 0, 0), new Point(2050, 100, 500)).equals(List.of(new Point(1000, 100, 500), new Point(2000, 100, 500))));
+		// A walk ends at a walk point with a clear way to the target: here the corner point has a wall to the shop, so the walk
+		// ends one point earlier; with no clear way from any point there is no walk at all.
+		final Point shop = new Point(1050, 1100, 0);
+		final List<Point> clear = walks.route("Town", new Point(-1000, 0, 0), shop, point -> point.equals(new Point(1000, 0, 0)));
+		check("a walk ends at the point with a clear way to the shop", clear.get(clear.size() - 1).equals(new Point(1000, 0, 0)));
+		check("no clear way from any walk point gives no walk", walks.route("Town", new Point(-1000, 0, 0), shop, point -> false).isEmpty());
+		check("no file gives no walks", TownWalks.load(java.nio.file.Path.of("no-such-town-walks.xml")).towns() == 0);
+
+		// The shipped walks: every town with walks has its grocer and gatekeeper within reach of a walk point.
+		final java.nio.file.Path real = java.nio.file.Path.of("dist/game/modules/living-population/data/town_walks.xml");
+		final java.nio.file.Path zones = java.nio.file.Path.of("dist/game/modules/living-population/data/zones.xml");
+		if (java.nio.file.Files.exists(real) && java.nio.file.Files.exists(zones))
+		{
+			final TownWalks shipped = TownWalks.load(real);
+			final ZoneCatalog map = ZoneCatalog.load(zones);
+			check("the shipped walks cover the main towns", shipped.towns() >= 15);
+			int served = 0;
+			int stops = 0;
+			for (ZoneCatalog.Town town : map.towns())
+			{
+				if (shipped.points(town.name()) == 0)
+				{
+					continue;
+				}
+				for (Point stop : new Point[]
+				{
+					town.grocer(),
+					town.gatekeeper()
+				})
+				{
+					if (stop == null)
+					{
+						continue;
+					}
+					stops++;
+					// A bot walks in from the arrival point; one arriving far away has come this close when it plans again.
+					final double far = town.arrival().distance(stop);
+					final double share = (far > 2500) ? (2500 / far) : 1.0;
+					final Point from = new Point((int) (stop.x() + ((town.arrival().x() - stop.x()) * share)), (int) (stop.y() + ((town.arrival().y() - stop.y()) * share)), town.arrival().z());
+					if (!shipped.route(town.name(), from, stop).isEmpty())
+					{
+						served++;
+					}
+				}
+			}
+			check("most shops are reached along the streets from the arrival point (" + served + "/" + stops + ")", (stops > 0) && (served >= (stops * 0.8)));
+		}
+	}
 
 	private static void testRouteOverBridge()
 	{

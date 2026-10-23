@@ -92,7 +92,15 @@ public class WorldRegion
 					final Spawn spawn = mob.getSpawn();
 					if ((spawn != null) && (mob.calculateDistance2D(spawn) > NpcConfig.MAX_DRIFT_RANGE))
 					{
-						mob.teleToLocation(spawn);
+						// Project hook (FPC-336): teleport outside this region's lock. A direct teleport here enters another
+						// region's synchronized addVisibleObject while holding this one, which can deadlock two regions.
+						ThreadPool.execute(() ->
+						{
+							if (!mob.isDead() && mob.isSpawned())
+							{
+								mob.teleToLocation(spawn);
+							}
+						});
 					}
 					
 					// Stop the AI tasks.

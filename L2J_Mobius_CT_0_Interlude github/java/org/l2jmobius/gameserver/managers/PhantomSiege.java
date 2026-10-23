@@ -23,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.MapRegionData;
+import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.actor.enums.player.TeleportWhereType;
 import org.l2jmobius.gameserver.model.actor.Creature;
@@ -153,6 +154,51 @@ public final class PhantomSiege
 		phantom.onTeleported(); // a clientless phantom stays invisible and mid-teleport until this runs
 		phantom.broadcastUserInfo();
 		return true;
+	}
+
+	/**
+	 * Where a melee member stands to hit a castle door: right in front of the door's face on its own side, spread a little
+	 * along the door by its object id (still within reach of the door's middle, which the attack range is measured to). A door's middle lies inside the door's own geodata
+	 * block, so walking to the door itself finds no path and the member stalls or wiggles (siege gates report).
+	 * @param phantom the member
+	 * @param door the door
+	 * @param reach its attack reach to the door's middle (attack range plus both collision radii)
+	 * @return the spot on the ground, or {@code null} when the door has no usable shape
+	 */
+	public static Location doorApproachSpot(Player phantom, Door door, int reach)
+	{
+		// The door's long side: the longer of its first two edges.
+		final double ax = door.getX(1) - door.getX(0);
+		final double ay = door.getY(1) - door.getY(0);
+		final double bx = door.getX(2) - door.getX(1);
+		final double by = door.getY(2) - door.getY(1);
+		final boolean firstLong = Math.hypot(ax, ay) >= Math.hypot(bx, by);
+		final double lx = firstLong ? ax : bx;
+		final double ly = firstLong ? ay : by;
+		final double length = Math.hypot(lx, ly);
+		if (length < 1)
+		{
+			return null;
+		}
+		final double ux = lx / length;
+		final double uy = ly / length;
+		// The face normal, pointing to the member's side.
+		double nx = -uy;
+		double ny = ux;
+		final double cx = door.getX();
+		final double cy = door.getY();
+		if ((((phantom.getX() - cx) * nx) + ((phantom.getY() - cy) * ny)) < 0)
+		{
+			nx = -nx;
+			ny = -ny;
+		}
+		final double out = door.getTemplate().getCollisionRadius() + phantom.getTemplate().getCollisionRadius() + 10;
+		final double side = Math.max(0, Math.min(length / 2, Math.sqrt(Math.max(0, (reach * reach) - (out * out)))) - 10);
+		final double spread = side * (((phantom.getObjectId() % 5) - 2) / 2.0);
+		final int x = (int) (cx + (nx * out) + (ux * spread));
+		final int y = (int) (cy + (ny * out) + (uy * spread));
+		// The ground there; the walk itself is path-found, so walls between here and the spot are walked around.
+		return new Location(x, y, GeoEngine.getInstance().getHeight(x, y, phantom.getZ()));
 	}
 
 	/** @return {@code true} while the flag is on and the test siege is running. */

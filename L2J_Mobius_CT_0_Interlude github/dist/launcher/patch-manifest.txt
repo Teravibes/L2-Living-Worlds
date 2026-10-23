@@ -188,3 +188,5 @@ launcher/stop.ps1
 # these open (e.g. launcher.ico as its window icon), so overwriting them mid-update
 # fails with a file-in-use error and aborts the whole patch. Ship changed launcher
 # assets in the full pack instead.
+# Interlude plus hooks: the NPC click handler fires the global first-talk event, so it ships with the core jar.
+game/data/scripts/handlers/actions/click/NpcClick.java

@@ -4607,6 +4607,7 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 	 */
 	public static void giveAdena(Player player, int count, boolean applyRates)
 	{
+		QuestState.markRewarded(player);
 		if (applyRates)
 		{
 			rewardItems(player, Inventory.ADENA_ID, count);
@@ -4635,6 +4636,7 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 	 */
 	public static void rewardItems(Player player, int itemId, int countValue)
 	{
+		QuestState.markRewarded(player);
 		if (countValue <= 0)
 		{
 			return;
@@ -5069,6 +5071,7 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 	 */
 	public static void addExpAndSp(Player player, long exp, int sp)
 	{
+		QuestState.markRewarded(player);
 		long addExp = exp;
 		int addSp = sp;
 		

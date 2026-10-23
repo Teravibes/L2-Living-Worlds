@@ -84,7 +84,12 @@ post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery
 - **Crafting orders:** the autopilot posts gear orders like any hunter, and only Merchant Sateya fills them. An order still open when you stop lapses the normal way (any advance is refunded to you). The advance and the trade are paid with your character's real adena.
 - **Economy numbers:** the economy ledger counts the autopilot's money like a bot's.
 - **Gatekeeper or Scroll of Escape teleports** with your real client have not been tested in game.
+- **Other shot grades and spare arrow stacks:** the supply sync keeps only the shots for the equipped weapon and one arrow stack on the character; shots of other grades and other arrows it carries are removed on the first sync (as for a hot bot, but an autopilot has no bag capture that saves them first). Bank them before starting.
 - 0.5.2 review fixes: a failed hand-back never skips the logout save; the autopilot's orders and refunds are handled as a bot's (before, a refund could be lost and one open order stalled every hunter's crafting); its last trader sales are committed when it stops; a lost bag is logged.
 
 ## 0.5.3
 - `.watch` is renamed `.follow` (the Living Population's `.livingpop watch` shows a bot's decisions in chat; `.follow` is the camera that follows it).
+
+## 0.5.4
+- Party wait refills: once a member drops below 60% HP or 30% MP, the leader waits until that member is back to 85% HP and full MP (a hunter's own stand-up levels), at most 5 minutes; before, it let go at exactly 30% MP, so mages never refilled. The 60-second cap still applies to members catching up.
+- The autopilot's bot record starts with the shots, potions, Scrolls of Escape and arrows the character carries, so its first decision is no longer a restock trip (and the first supply sync no longer empties the character's stacks).

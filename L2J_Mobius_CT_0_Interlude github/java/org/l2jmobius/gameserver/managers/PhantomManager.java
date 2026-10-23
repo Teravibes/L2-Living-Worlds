@@ -379,7 +379,11 @@ public class PhantomManager implements IXmlReader
 	private static final double AUTOPILOT_PARTY_IGNORE_RANGE = 4000.0;
 	private static final int AUTOPILOT_PARTY_HP_PERCENT = 60;
 	private static final int AUTOPILOT_PARTY_MP_PERCENT = 30;
-	private static final long AUTOPILOT_PARTY_MAX_WAIT_MS = 60000; // never waits longer than this for an AFK or stuck member
+	private static final long AUTOPILOT_PARTY_MAX_WAIT_MS = 60000; // never waits longer than this for an AFK or stuck member to catch up
+	// Once a member dips below those percents, the leader keeps waiting until it is back to REST_STAND_PERCENT HP and
+	// REST_MP_STAND_PERCENT MP (a hunter's own stand-up levels), so a mage gets a real refill, not a release at 30%,
+	// but never longer than this (a member taking damage or with an MP-draining toggle may never get there).
+	private static final long AUTOPILOT_PARTY_MAX_RECOVER_MS = 300000;
 	private static final double LIVING_PARTY_ASSIST_RANGE = 1200.0;
 	private static final int LIVING_REST_MP_SIT_PERCENT = 50;
 	private static final int LIVING_SELF_HEAL_PERCENT = 60;
@@ -1227,6 +1231,8 @@ public class PhantomManager implements IXmlReader
 		long disperseUntil; // when dispersal ends and the auto-hunt starts
 		long huntPauseUntil; // post-kill breather: minimum pause (also the loot-collect window) until this time (0 = hunting)
 		long lootCapAt; // hard cap on the post-kill loot phase, so a phantom never chases unreachable loot forever
+		volatile int partyRecoverOid; // autopilot leader: the party member it waits on to recover HP/MP (0 = none)
+		volatile long partyRecoverSince; // when that wait began
 		int claimedOid; // object id of the monster this phantom currently owns (0 = none)
 		int lastMobX; // last known position of the engaged mob, so a caster can walk to the loot after a kill
 		int lastMobY;
@@ -6630,6 +6636,22 @@ public class PhantomManager implements IXmlReader
 		{
 			return null;
 		}
+		final int recovering = data.partyRecoverOid;
+		if ((recovering != 0) && ((System.currentTimeMillis() - data.partyRecoverSince) < AUTOPILOT_PARTY_MAX_RECOVER_MS))
+		{
+			for (Player member : party.getMembers())
+			{
+				if ((member.getObjectId() == recovering) && !member.isDead() && (member.calculateDistance2D(leader) <= AUTOPILOT_PARTY_IGNORE_RANGE) && ((member.getCurrentHpPercent() < REST_STAND_PERCENT) || (member.getCurrentMpPercent() < REST_MP_STAND_PERCENT)))
+				{
+					return member.getName() + " recovering (HP " + (int) member.getCurrentHpPercent() + "%, MP " + (int) member.getCurrentMpPercent() + "%)";
+				}
+			}
+			data.partyRecoverOid = 0; // recovered, dead, gone far or left the party
+		}
+		else if (recovering != 0)
+		{
+			data.partyRecoverOid = 0; // waited long enough; a member that dips low again starts a new wait
+		}
 		for (Player member : party.getMembers())
 		{
 			if ((member == leader) || member.isDead())
@@ -6645,13 +6667,11 @@ public class PhantomManager implements IXmlReader
 			{
 				return member.getName() + " catching up";
 			}
-			if (member.getCurrentHpPercent() < AUTOPILOT_PARTY_HP_PERCENT)
+			if ((member.getCurrentHpPercent() < AUTOPILOT_PARTY_HP_PERCENT) || (member.getCurrentMpPercent() < AUTOPILOT_PARTY_MP_PERCENT))
 			{
-				return member.getName() + " low on HP (" + (int) member.getCurrentHpPercent() + "%)";
-			}
-			if (member.getCurrentMpPercent() < AUTOPILOT_PARTY_MP_PERCENT)
-			{
-				return member.getName() + " low on MP (" + (int) member.getCurrentMpPercent() + "%)";
+				data.partyRecoverSince = System.currentTimeMillis();
+				data.partyRecoverOid = member.getObjectId();
+				return member.getName() + " recovering (HP " + (int) member.getCurrentHpPercent() + "%, MP " + (int) member.getCurrentMpPercent() + "%)";
 			}
 		}
 		return null;
@@ -10146,7 +10166,7 @@ public class PhantomManager implements IXmlReader
 					}
 					final boolean enRoute = data.mage && ((data.lastMobX != 0) || (data.lastMobY != 0)) && (Math.hypot(phantom.getX() - data.lastMobX, phantom.getY() - data.lastMobY) > LOOT_WALK_RANGE);
 					final boolean looting = grabLoot(phantom, data);
-					if (((!enRoute && !looting && (now >= data.huntPauseUntil)) || (now >= data.lootCapAt)) && ((autopilotPartyWait(data) == null) || (now >= (data.lootCapAt + AUTOPILOT_PARTY_MAX_WAIT_MS))))
+					if (((!enRoute && !looting && (now >= data.huntPauseUntil)) || (now >= data.lootCapAt)) && ((autopilotPartyWait(data) == null) || ((data.partyRecoverOid == 0) && (now >= (data.lootCapAt + AUTOPILOT_PARTY_MAX_WAIT_MS)))))
 					{
 						data.huntPauseUntil = 0;
 						enableAutoHunt(phantom, data.mage, data);

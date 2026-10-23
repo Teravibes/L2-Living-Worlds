@@ -5574,6 +5574,9 @@ public class LivingPopulationManager
 		{
 			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), life.gear());
 		}
+		// What it carries now, so its first decision is not a restock trip it does not need (and the first supply sync
+		// does not overwrite the character's real stacks with an empty row).
+		HotColdHandoff.captureSupplies(bot, player);
 		bot.getDecisions().add(now, null, "Autopilot: " + player.getName() + " lives as a hot living bot from here" + ((bot.getZone() != null) ? (", in " + bot.getZone()) : ""));
 		if (!PhantomManager.getInstance().setAutopilotLiving(player, bot.getId()) || !_handoff.attachPilot(bot, player))
 		{

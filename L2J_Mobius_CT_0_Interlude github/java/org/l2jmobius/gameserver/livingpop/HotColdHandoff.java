@@ -1342,6 +1342,20 @@ public class HotColdHandoff
 		return bot;
 	}
 
+	/** Copies the shots (for its weapon), potions of each kind, Scrolls of Escape and arrows the character carries into its row. */
+	static void captureSupplies(ColdBot bot, Player player)
+	{
+		final long[] consumables = PhantomManager.getInstance().captureLivingConsumables(player);
+		bot.setShotItem((int) consumables[5 + LivingSupplies.POTION_IDS.length]);
+		bot.setSoulshots(consumables[0]); // capture what the bot actually used while hot
+		for (int i = 0; i < LivingSupplies.POTION_IDS.length; i++)
+		{
+			bot.setPotionCount(LivingSupplies.POTION_IDS[i], consumables[3 + i]); // each kind it still carries
+		}
+		bot.setEscapes(consumables[2]);
+		bot.setArrows((int) consumables[3 + LivingSupplies.POTION_IDS.length], consumables[4 + LivingSupplies.POTION_IDS.length]);
+	}
+
 	/** An autopilot row is never saved, so its sales to the trader go into the town's stock here, as a bot's row save does. */
 	private void commitPilotSales(ColdBot bot)
 	{
@@ -2037,15 +2051,7 @@ public class HotColdHandoff
 			bot.setSp(player.getSp()); // SP earned for real, spent only at the trainer (the row's skills are the source of truth)
 		}
 		captureGear(bot, player, now); // upgrades first, then capture supplies matching the resulting weapon
-		final long[] consumables = PhantomManager.getInstance().captureLivingConsumables(player);
-		bot.setShotItem((int) consumables[5 + LivingSupplies.POTION_IDS.length]);
-		bot.setSoulshots(consumables[0]); // capture what the bot actually used while hot
-		for (int i = 0; i < LivingSupplies.POTION_IDS.length; i++)
-		{
-			bot.setPotionCount(LivingSupplies.POTION_IDS[i], consumables[3 + i]); // each kind it still carries
-		}
-		bot.setEscapes(consumables[2]);
-		bot.setArrows((int) consumables[3 + LivingSupplies.POTION_IDS.length], consumables[4 + LivingSupplies.POTION_IDS.length]);
+		captureSupplies(bot, player);
 		bot.setX(player.getX());
 		bot.setY(player.getY());
 		bot.setZ(player.getZ());

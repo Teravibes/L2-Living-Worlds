@@ -24,12 +24,16 @@ import java.util.Calendar;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.logging.Level;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
 import org.l2jmobius.gameserver.cache.HtmCache;
 import org.l2jmobius.gameserver.managers.ScriptManager;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.events.EventDispatcher;
+import org.l2jmobius.gameserver.model.events.EventType;
+import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerQuestComplete;
 import org.l2jmobius.gameserver.network.serverpackets.ExShowQuestMark;
 import org.l2jmobius.gameserver.network.serverpackets.PlaySound;
 import org.l2jmobius.gameserver.network.serverpackets.QuestList;
@@ -45,6 +49,10 @@ import org.l2jmobius.gameserver.network.serverpackets.TutorialShowQuestionMark;
 public class QuestState
 {
 	protected static final Logger LOGGER = Logger.getLogger(QuestState.class.getName());
+	
+	/** Players a quest paid in the last moment, by object id (see {@link #markRewarded(Player)}). */
+	private static final Map<Integer, Long> JUST_REWARDED = new ConcurrentHashMap<>();
+	private static final long REWARD_WINDOW_MS = 2000;
 	
 	// Constants
 	private static final String COND_VAR = "cond";
@@ -667,10 +675,15 @@ public class QuestState
 	 */
 	public void exitQuest(QuestType type, boolean playExitQuest)
 	{
+		final boolean started = isStarted();
 		exitQuest(type);
 		if (playExitQuest)
 		{
 			_player.sendPacket(QuestSound.ITEMSOUND_QUEST_FINISH.getPacket());
+			if (started && (type == QuestType.REPEATABLE) && wasJustRewarded(_player))
+			{
+				notifyComplete(true); // a one-time or daily quest already told on completion
+			}
 		}
 	}
 	
@@ -703,9 +716,37 @@ public class QuestState
 		else
 		{
 			setState(State.COMPLETED);
+			notifyComplete(false);
 		}
 		
 		_vars = null;
+	}
+
+	/**
+	 * Notes that a quest just paid the player (adena, items or exp), so a repeatable exit with the finish sound right after it counts as a turn-in.
+	 * @param player the rewarded player
+	 */
+	static void markRewarded(Player player)
+	{
+		if (player != null)
+		{
+			JUST_REWARDED.put(player.getObjectId(), System.currentTimeMillis());
+		}
+	}
+	
+	private static boolean wasJustRewarded(Player player)
+	{
+		final Long time = JUST_REWARDED.remove(player.getObjectId());
+		return (time != null) && ((System.currentTimeMillis() - time) <= REWARD_WINDOW_MS);
+	}
+	
+	/** Tells listeners the quest was turned in (a repeatable one only when it pays out and ends with the quest-finish sound). */
+	private void notifyComplete(boolean repeatable)
+	{
+		if (EventDispatcher.getInstance().hasListener(EventType.ON_PLAYER_QUEST_COMPLETE, _player))
+		{
+			EventDispatcher.getInstance().notifyEventAsync(new OnPlayerQuestComplete(_player, getQuest().getId(), _questName, repeatable), _player);
+		}
 	}
 	
 	/**
@@ -719,10 +760,15 @@ public class QuestState
 	 */
 	public void exitQuest(boolean repeatable, boolean playExitQuest)
 	{
+		final boolean started = isStarted();
 		exitQuest(repeatable);
 		if (playExitQuest)
 		{
 			_player.sendPacket(QuestSound.ITEMSOUND_QUEST_FINISH.getPacket());
+			if (started && repeatable && wasJustRewarded(_player))
+			{
+				notifyComplete(true); // a turn-in pays out first; an abort, a quit or a failed test plays the sound with no reward
+			}
 		}
 	}
 	

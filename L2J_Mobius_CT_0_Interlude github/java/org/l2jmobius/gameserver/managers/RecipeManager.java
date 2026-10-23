@@ -36,6 +36,9 @@ import org.l2jmobius.gameserver.data.holders.RecipeStatHolder;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.data.xml.RecipeData;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.events.EventDispatcher;
+import org.l2jmobius.gameserver.model.events.EventType;
+import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerCraft;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
@@ -395,7 +398,14 @@ public class RecipeManager
 			_items = listItems(true); // this line actually takes materials from inventory
 			if (_items != null)
 			{
-				if (Rnd.get(100) < _recipeList.getSuccessRate())
+				// Living World: CRAFT_RATE adds percent points of success, and so does the account's mastery of this recipe
+				// (account variable CraftMastery "recipeId:points,...", kept by a module).
+				final boolean success = Rnd.get(100) < Math.min(100, _recipeList.getSuccessRate() + (int) _player.calcStat(Stat.CRAFT_RATE, 0, null, null) + masteryPoints(_player, _recipeList.getId()));
+				if (EventDispatcher.getInstance().hasListener(EventType.ON_PLAYER_CRAFT, _player))
+				{
+					EventDispatcher.getInstance().notifyEventAsync(new OnPlayerCraft(_player, _recipeList.getId(), success), _player);
+				}
+				if (success)
 				{
 					rewardPlayer();
 					updateMakeInfo(true);
@@ -524,7 +534,8 @@ public class RecipeManager
 			boolean ret = true;
 			for (RecipeStatHolder statUse : _recipeList.getStatUse())
 			{
-				final double modifiedValue = statUse.getValue() / _creationPasses;
+				// Living World: CRAFT_MP_COST multiplies the MP a craft costs.
+				final double modifiedValue = (statUse.getValue() / _creationPasses) * ((statUse.getType() == StatType.MP) ? Math.max(0, _player.calcStat(Stat.CRAFT_MP_COST, 1, null, null)) : 1);
 				if (statUse.getType() == StatType.HP)
 				{
 					// we do not want to kill the player, so its CurrentHP must be greater than the reduce value
@@ -648,7 +659,8 @@ public class RecipeManager
 		private void rewardPlayer()
 		{
 			final int itemId = _recipeList.getItemId();
-			final int itemCount = _recipeList.getCount();
+			// Living World: CRAFT_DOUBLE is the percent chance of twice the items.
+			final int itemCount = _recipeList.getCount() * ((Rnd.get(100) < _player.calcStat(Stat.CRAFT_DOUBLE, 0, null, null)) ? 2 : 1);
 			final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
 			_target.getInventory().addItem(ItemProcessType.CRAFT, itemId, itemCount, _target, _player);
 			
@@ -708,7 +720,7 @@ public class RecipeManager
 				final int recipeLevel = _recipeList.getLevel();
 				if (_exp < 0)
 				{
-					_exp = template.getReferencePrice() * itemCount;
+					_exp = template.getReferencePrice() * _recipeList.getCount(); // Living World: a double craft does not double the exp
 					_exp /= recipeLevel;
 				}
 				
@@ -750,5 +762,36 @@ public class RecipeManager
 	private static class SingletonHolder
 	{
 		protected static final RecipeManager INSTANCE = new RecipeManager();
+	}
+	
+	/**
+	 * Living World: the account's success bonus for a recipe from the CraftMastery account variable ("recipeId:points,...").
+	 * @param player the crafter
+	 * @param recipeId the recipe list id
+	 * @return the bonus points, 0 when none
+	 */
+	static int masteryPoints(Player player, int recipeId)
+	{
+		final String text = player.getAccountVariables().getString("CraftMastery", "");
+		if (text.isEmpty())
+		{
+			return 0;
+		}
+		final String key = recipeId + ":";
+		for (String part : text.split(","))
+		{
+			if (part.startsWith(key))
+			{
+				try
+				{
+					return Math.max(0, Integer.parseInt(part.substring(key.length())));
+				}
+				catch (NumberFormatException e)
+				{
+					return 0;
+				}
+			}
+		}
+		return 0;
 	}
 }

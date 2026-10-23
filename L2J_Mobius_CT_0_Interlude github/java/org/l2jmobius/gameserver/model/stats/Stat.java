@@ -72,6 +72,7 @@ public enum Stat
 	PVE_BOW_DMG("pveBowDmg"),
 	PVE_BOW_SKILL_DMG("pveBowSkillsDmg"),
 	PVE_MAGICAL_DMG("pveMagicalDmg"),
+	PVE_DAMAGE_TAKEN("pveDamageTaken"), // Living World: multiplies damage a playable takes from monsters (the stat sees the monster)
 	
 	// ATTACK & DEFENCE RATES
 	EVASION_RATE("rEvas"),
@@ -169,6 +170,9 @@ public enum Stat
 	P_BUY_LIM("privateBuyLimit"),
 	REC_D_LIM("dwarfRecipeLimit"),
 	REC_C_LIM("commonRecipeLimit"),
+	CRAFT_RATE("craftRate"), // Living World: + percent points of craft success
+	CRAFT_MP_COST("craftMpCost"), // Living World: multiplies the MP a craft costs
+	CRAFT_DOUBLE("craftDouble"), // Living World: percent chance a successful craft makes twice the items
 	
 	// C4 Stats
 	PHYSICAL_MP_CONSUME_RATE("physicalMpConsumeRate"),

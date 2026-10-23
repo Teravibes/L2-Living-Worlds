@@ -3677,7 +3677,10 @@ public class PhantomManager implements IXmlReader
 				if ((id > 0) && (id != shotId))
 				{
 					phantom.removeAutoSoulShot(id);
-					setLivingItemCount(phantom, id, 0);
+					if ((data == null) || !data.autopilot) // an autopilot's other grades are the player's own: left alone
+					{
+						setLivingItemCount(phantom, id, 0);
+					}
 				}
 			}
 		}
@@ -3707,7 +3710,10 @@ public class PhantomManager implements IXmlReader
 		}
 		for (int id : otherArrows)
 		{
-			setLivingItemCount(phantom, id, 0);
+			if ((data == null) || !data.autopilot) // an autopilot's spare arrows are the player's own: left alone
+			{
+				setLivingItemCount(phantom, id, 0);
+			}
 		}
 		if (arrowId > 0)
 		{

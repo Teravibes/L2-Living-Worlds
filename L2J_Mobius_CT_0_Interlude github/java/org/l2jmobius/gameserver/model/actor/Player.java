@@ -114,6 +114,7 @@ import org.l2jmobius.gameserver.managers.InstanceManager;
 import org.l2jmobius.gameserver.managers.ItemManager;
 import org.l2jmobius.gameserver.managers.ItemsOnGroundManager;
 import org.l2jmobius.gameserver.managers.PhantomEncounterRules;
+import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.managers.PunishmentManager;
 import org.l2jmobius.gameserver.managers.RecipeManager;
 import org.l2jmobius.gameserver.managers.ScriptManager;
@@ -7626,6 +7627,17 @@ public class Player extends Playable
 			String limit = String.valueOf(AntiFeedManager.getInstance().getLimit(this, DualboxCheckConfig.DUALBOX_CHECK_MAX_OFFLINEPLAY_PER_IP));
 			sendMessage("Only " + limit + " offline players allowed per IP.");
 			return;
+		}
+		
+		// Autopilot (testing tool): hand the character back first, as a logout does, so it does not keep running with
+		// no client and its bot bag is back in the inventory.
+		try
+		{
+			PhantomManager.getInstance().stopAutopilot(this);
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning("Autopilot hand-back failed for " + getName() + ": " + e.getMessage());
 		}
 		
 		AntiFeedManager.getInstance().removePlayer(AntiFeedManager.GAME_ID, this);

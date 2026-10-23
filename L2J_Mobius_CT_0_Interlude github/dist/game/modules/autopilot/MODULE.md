@@ -78,13 +78,11 @@ post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery
 
 ### Known issues (accepted, not worked around)
 - **A crash or a hard kill of the server loses the bot bag.** The autopilot's row lives only in memory. Logout, character select, a kick and a normal server stop all give it back before the save.
-- **Offline-play / offline-trade mode:** if the client drops into offline mode, the autopilot keeps running with no client. The bag is only given back at server stop.
 - **Item stack limits:** bag items come back as normal items, so a full inventory can push some onto the ground.
 - **Stopping clears the character's auto-use skills and buffs:** all of them, not only those the autopilot set.
 - **Crafting orders:** the autopilot posts gear orders like any hunter, and only Merchant Sateya fills them. An order still open when you stop lapses the normal way (any advance is refunded to you). The advance and the trade are paid with your character's real adena.
 - **Economy numbers:** the economy ledger counts the autopilot's money like a bot's.
 - **Gatekeeper or Scroll of Escape teleports** with your real client have not been tested in game.
-- **Other shot grades and spare arrow stacks:** the supply sync keeps only the shots for the equipped weapon and one arrow stack on the character; shots of other grades and other arrows it carries are removed on the first sync (as for a hot bot, but an autopilot has no bag capture that saves them first). Bank them before starting.
 - 0.5.2 review fixes: a failed hand-back never skips the logout save; the autopilot's orders and refunds are handled as a bot's (before, a refund could be lost and one open order stalled every hunter's crafting); its last trader sales are committed when it stops; a lost bag is logged.
 
 ## 0.5.3
@@ -93,3 +91,7 @@ post-kill breathers, the mage casting/kiting tick, rest and roam, class recovery
 ## 0.5.4
 - Party wait refills: once a member drops below 60% HP or 30% MP, the leader waits until that member is back to 85% HP and full MP (a hunter's own stand-up levels), at most 5 minutes; before, it let go at exactly 30% MP, so mages never refilled. The 60-second cap still applies to members catching up.
 - The autopilot's bot record starts with the shots, potions, Scrolls of Escape and arrows the character carries, so its first decision is no longer a restock trip (and the first supply sync no longer empties the character's stacks).
+
+## 0.5.5
+- Going into offline trade or offline play hands the character back first, as a logout does: the autopilot no longer keeps running with no client, and the bot bag is back in the inventory.
+- The supply sync no longer removes an autopilot character's shots of other grades or spare arrow stacks (they are the player's own); bots are unchanged.

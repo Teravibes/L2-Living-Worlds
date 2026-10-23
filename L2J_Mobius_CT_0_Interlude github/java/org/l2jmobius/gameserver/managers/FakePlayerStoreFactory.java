@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -445,6 +446,45 @@ public class FakePlayerStoreFactory
 	{
 		final List<ItemTemplate> ranked = rankItems(phrase, allowedOnly, 1);
 		return ranked.isEmpty() ? null : ranked.get(0);
+	}
+
+	/**
+	 * The tradeable item whose whole name is exactly the phrase, ignoring case, punctuation and spacing ("blue wolf
+	 * breastplate" is Blue Wolf Breastplate, never Blue Wolf Breastplate Part). Used before the brain's reading, which can
+	 * turn a correctly typed name into a different item.
+	 * @param phrase the words naming the item
+	 * @return the item, or {@code null} when no allowed item has exactly that name
+	 */
+	public static ItemTemplate findExactItemByName(String phrase)
+	{
+		final String wanted = plainName(phrase);
+		if (wanted.isEmpty())
+		{
+			return null;
+		}
+		for (ItemTemplate item : ItemData.getInstance().getAllItems())
+		{
+			if ((item == null) || (item.getId() == ADENA_ID) || (item.getId() == ANCIENT_ADENA_ID) || !FakePlayerStoreEligibility.isAllowed(item.getId()))
+			{
+				continue;
+			}
+			final int price = item.getReferencePrice();
+			if ((price <= 0) || (price > 200_000_000) || !item.isTradeable() || !item.isSellable() || item.isQuestItem())
+			{
+				continue;
+			}
+			if (wanted.equals(plainName(item.getName())))
+			{
+				return item;
+			}
+		}
+		return null;
+	}
+
+	/** A name in lower case letters with single spaces between words, digits and punctuation dropped. */
+	static String plainName(String name)
+	{
+		return (name == null) ? "" : name.toLowerCase(Locale.ROOT).replaceAll("[^a-z]+", " ").trim();
 	}
 
 	/**

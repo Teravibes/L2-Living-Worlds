@@ -18,6 +18,8 @@ maintainer) with the server's own data, so every coordinate is real:
 - the islands (ISLANDS below) are hand-placed boxes; bots never walk across the water to or from one,
 - each town's class masters come from the village master scripts (data/scripts/village_master/*Change*), one per
   script, placed from data/spawns. They change a bot's class and teach its skills.
+- each town's trainers are the NPCs data/SkillLearn.xml lets teach skills (the guild masters in every village and
+  town), placed from data/spawns, with the classes each teaches. A bot learns its skills from one in the town it is in.
 
 Edit ZONES to change which zones bots use or their level ranges, then re-run:
 
@@ -268,6 +270,16 @@ def class_masters():
     return masters
 
 
+def skill_trainers():
+    """npc id -> the class ids it teaches skills to, from data/SkillLearn.xml (as the game server reads it)."""
+    trainers = {}
+    for npc in ET.parse(os.path.join(DATA, "SkillLearn.xml")).getroot().iter("npc"):
+        classes = sorted(int(c.text) for c in npc.iter("classId"))
+        if classes:
+            trainers[int(npc.get("id"))] = classes
+    return trainers
+
+
 def dist(a, b):
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
@@ -316,6 +328,7 @@ def main():
     regions = load_regions()
     grocers = grocer_ids()
     masters = class_masters()
+    trainers = skill_trainers()
 
     def nearest_region(point):
         return min(regions, key=lambda r: dist(r[1], point))
@@ -333,7 +346,7 @@ def main():
         town, arrival = nearest_region(pos)
         if dist(arrival, pos) > 6000:
             continue
-        entry = towns.setdefault(town, {"arrival": arrival, "gatekeepers": [], "grocers": [], "masters": {}})
+        entry = towns.setdefault(town, {"arrival": arrival, "gatekeepers": [], "grocers": [], "masters": {}, "trainers": []})
         entry["gatekeepers"].append((npc_id, pos))
     for npc_id in sorted(grocers):
         if npc_id not in positions:
@@ -351,6 +364,13 @@ def main():
         town, arrival = nearest_region(pos)
         if town in towns and dist(arrival, pos) <= 6000:
             towns[town]["masters"].setdefault(masters[npc_id], (npc_id, pos))
+    for npc_id in sorted(trainers):
+        if npc_id not in positions:
+            continue
+        pos = positions[npc_id]
+        town, arrival = nearest_region(pos)
+        if town in towns and dist(arrival, pos) <= 6000:
+            towns[town]["trainers"].append((npc_id, pos, trainers[npc_id]))
 
     def routes_to(destination):
         found = []
@@ -376,6 +396,8 @@ def main():
         for script in sorted(entry["masters"]):
             npc_id, (x, y, z) = entry["masters"][script]
             lines.append('\t\t<master script="%s" npcId="%d" x="%d" y="%d" z="%d" />' % (script, npc_id, x, y, z))
+        for npc_id, (x, y, z), classes in entry["trainers"]:
+            lines.append('\t\t<trainer npcId="%d" x="%d" y="%d" z="%d" classes="%s" />' % (npc_id, x, y, z, ",".join(str(c) for c in classes)))
         # Gatekeeper routes to other towns (a destination counts as a town when it lands near that town's arrival).
         hops = {}
         for npc_id, _pos in entry["gatekeepers"]:

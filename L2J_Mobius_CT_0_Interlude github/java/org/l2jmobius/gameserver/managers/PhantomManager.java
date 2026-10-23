@@ -72,6 +72,7 @@ import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.SupplyPlanner;
+import org.l2jmobius.gameserver.handler.IItemHandler;
 import org.l2jmobius.gameserver.handler.ItemHandler;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.StatSet;
@@ -3985,13 +3986,13 @@ public class PhantomManager implements IXmlReader
 		return new LivingBag(List.copyOf(worn), loot, sold, soldItems);
 	}
 
-	/** Whether an item is one of the supplies a living bot keeps: shots, potions, Scrolls of Escape, arrows. */
+	/** Whether an item is one of the supplies a living bot keeps: shots, potions, Scrolls of Escape and Recovery, arrows. */
 	private static boolean isLivingSupply(Player phantom, Item item)
 	{
 		final int id = item.getId();
-		if (id == LIVING_ESCAPE_ID)
+		if ((id == LIVING_ESCAPE_ID) || ((id >= 8594) && (id <= 8599)))
 		{
-			return true;
+			return true; // Scrolls of Escape, and Scrolls: Recovery for a death penalty (FPC-338)
 		}
 		for (int potion : LIVING_POTION_IDS)
 		{
@@ -9942,6 +9943,16 @@ public class PhantomManager implements IXmlReader
 					}
 				}
 
+				// A kill it never claimed (the stock auto hunt picked the monster between ticks, or it hit a mob another
+				// hunter owned): still take the breather and pick up the drops, which used to stay on the ground (skipping
+				// adena report). Drop protection keeps it off drops that are not its own.
+				if ((target instanceof Monster) && ((Monster) target).isDead() && (phantom.calculateDistance2D(target) <= LOOT_SCAN_RANGE * 3))
+				{
+					data.lastMobX = target.getX();
+					data.lastMobY = target.getY();
+					beginHuntPause(phantom, data, now);
+					continue;
+				}
 				if (!liveMonster)
 				{
 					needsTarget.add(data);
@@ -10144,6 +10155,12 @@ public class PhantomManager implements IXmlReader
 				continue;
 			}
 			if (!monster.isAutoAttackable(phantom) || !GeoEngine.getInstance().canSeeTarget(phantom, monster))
+			{
+				continue;
+			}
+			// Only a monster it can walk to, as stock auto play picks them: one up a cliff or behind a fence it sees but
+			// cannot reach left it running into the wall (combat pathing report).
+			if ((Math.abs(phantom.getZ() - monster.getZ()) >= 800) || !GeoEngine.getInstance().canMoveToTarget(phantom.getX(), phantom.getY(), phantom.getZ(), monster.getX(), monster.getY(), monster.getZ(), phantom.getInstanceId()))
 			{
 				continue;
 			}
@@ -10473,6 +10490,99 @@ public class PhantomManager implements IXmlReader
 		phantom.setTarget(null);
 	}
 
+	/**
+	 * Uses a carried Scroll: Recovery that fits the bot's level when it has a death penalty. The scroll's own skill
+	 * checks the level band, chaotic state and reuse, so a refused use just leaves the scroll for later. A sitting
+	 * bot waits until it stands, so this never fights the town and rest logic that sat it down.
+	 * @param phantom the living bot
+	 * @return {@code true} when a scroll was used this tick
+	 */
+	private boolean livingRecoverDeathPenalty(Player phantom)
+	{
+		if ((phantom.getDeathPenaltyBuffLevel() <= 0) || phantom.isDead() || phantom.isSitting() || (phantom.getKarma() > 0) || phantom.isCastingNow())
+		{
+			return false;
+		}
+		final int scrollId = recoveryScrollFor(phantom.getLevel());
+		final Item scroll = phantom.getInventory().getItemByItemId(scrollId);
+		if ((scroll == null) || (scroll.getCount() <= 0) || (scroll.getEtcItem() == null) || (phantom.getItemRemainingReuseTime(scroll.getObjectId()) > 0))
+		{
+			return false;
+		}
+		final IItemHandler handler = ItemHandler.getInstance().getHandler(scroll.getEtcItem());
+		if (handler == null)
+		{
+			return false;
+		}
+		try
+		{
+			return handler.onItemUse(phantom, scroll, false);
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning(PhantomManager.class.getSimpleName() + ": Recovery scroll failed: " + e.getMessage());
+			return false;
+		}
+	}
+
+	/**
+	 * At the grocer: a living bot with a death penalty and no Scroll: Recovery for its level buys one at the grocer's
+	 * price, when it can afford it. The supervise loop reads it once the bot stands out of danger.
+	 * @param phantom the living bot
+	 * @return {@code true} when it bought a scroll
+	 */
+	public boolean livingBuyRecoveryScroll(Player phantom)
+	{
+		if ((phantom == null) || (phantom.getDeathPenaltyBuffLevel() <= 0) || phantom.isDead() || (phantom.getKarma() > 0))
+		{
+			return false;
+		}
+		final int scrollId = recoveryScrollFor(phantom.getLevel());
+		final Item carried = phantom.getInventory().getItemByItemId(scrollId);
+		if ((carried != null) && (carried.getCount() > 0))
+		{
+			return false;
+		}
+		final ItemTemplate template = ItemData.getInstance().getTemplate(scrollId);
+		final long price = (template == null) ? 0 : template.getReferencePrice();
+		if ((price <= 0) || (phantom.getAdena() < price))
+		{
+			return false;
+		}
+		if (!phantom.reduceAdena(ItemProcessType.BUY, (int) price, null, false))
+		{
+			return false;
+		}
+		phantom.getInventory().addItem(ItemProcessType.BUY, scrollId, 1, phantom, null);
+		return true;
+	}
+
+	/** The Scroll: Recovery grade a character of this level can read (8594 no grade up to S grade 8599). */
+	static int recoveryScrollFor(int level)
+	{
+		if (level <= 19)
+		{
+			return 8594;
+		}
+		if (level <= 39)
+		{
+			return 8595;
+		}
+		if (level <= 51)
+		{
+			return 8596;
+		}
+		if (level <= 60)
+		{
+			return 8597;
+		}
+		if (level <= 75)
+		{
+			return 8598;
+		}
+		return 8599;
+	}
+
 	private void supervise()
 	{
 		final long now = System.currentTimeMillis();
@@ -10658,6 +10768,11 @@ public class PhantomManager implements IXmlReader
 				if (!phantom.isInCombat())
 				{
 					PhantomPlaystyleEngine.dropStances(phantom, data.play);
+				}
+				// A living bot lifts its death penalty with a Scroll: Recovery it carries, once it is out of danger.
+				if (living && !danger && !data.resting && livingRecoverDeathPenalty(phantom))
+				{
+					continue;
 				}
 				// A living bot in a party of living bots keeps to its leader and joins the leader's fight, as party members do.
 				final Player partyLeader = living ? livingPartyLeader(phantom) : null;
@@ -11233,6 +11348,8 @@ public class PhantomManager implements IXmlReader
 				if (!data.olyInMatch)
 				{
 					data.olyInMatch = true;
+					// Checks the "Olympiad bug after update" report: where the noble really is when its match starts.
+					LOGGER.info(getClass().getSimpleName() + ": Olympiad noble " + noble.getName() + " match start at " + noble.getX() + ", " + noble.getY() + ", " + noble.getZ() + " (spawned " + noble.isSpawned() + ", teleporting " + noble.isTeleporting() + ", region " + (noble.getWorldRegion() != null) + ", online " + noble.isOnline() + ").");
 					prepareOlympiadFight(noble, data);
 				}
 				final Player opponent = (noble.isDead() || !noble.isOlympiadStart()) ? null : olympiadOpponent(noble);

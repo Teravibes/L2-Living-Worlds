@@ -69,9 +69,26 @@ public final class ZoneCatalog
 	 * @param grocer the grocer's position (sells potions, soulshots and scrolls), or null when the town has none
 	 * @param routes gatekeeper fees to other towns, by town name
 	 * @param masters the class masters here (who change classes and teach skills), by their class-change script name
+	 * @param trainers the NPCs here that teach skills (the guild masters, {@code SkillLearn.xml}), by each class they teach
 	 */
-	public record Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters)
+	public record Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers)
 	{
+		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters)
+		{
+			this(name, arrival, gatekeeper, grocer, routes, masters, Map.of());
+		}
+
+		/**
+		 * @param classId a class
+		 * @return where a trainer that teaches this class its skills stands here (a third class learns from its second
+		 *         class's trainers, as in the game), or null when this town has none
+		 */
+		public Point trainer(int classId)
+		{
+			final Point point = trainers.get(classId);
+			return ((point == null) && (ClassPath.tier(classId) == 3)) ? trainers.get(ClassPath.parent(classId)) : point;
+		}
+
 		/**
 		 * @param script a class-change script name ({@link ClassPath#master})
 		 * @return where that master stands here, or null when this town has none
@@ -671,11 +688,23 @@ public final class ZoneCatalog
 				Point grocer = null;
 				final Map<String, Long> routes = new LinkedHashMap<>();
 				final Map<String, Point> masters = new LinkedHashMap<>();
+				final Map<Integer, Point> trainers = new LinkedHashMap<>();
 				for (Element child : elements(element))
 				{
 					if ("master".equals(child.getTagName()))
 					{
 						masters.putIfAbsent(child.getAttribute("script"), point(child));
+						continue;
+					}
+					if ("trainer".equals(child.getTagName()))
+					{
+						for (String classId : child.getAttribute("classes").split(","))
+						{
+							if (!classId.isBlank())
+							{
+								trainers.putIfAbsent(Integer.parseInt(classId.trim()), point(child));
+							}
+						}
 						continue;
 					}
 					if ("gatekeeper".equals(child.getTagName()) && (gatekeeper == null))
@@ -691,7 +720,7 @@ public final class ZoneCatalog
 						routes.put(child.getAttribute("town"), Long.parseLong(child.getAttribute("fee")));
 					}
 				}
-				towns.add(new Town(element.getAttribute("name"), point(element), gatekeeper, grocer, Map.copyOf(routes), Map.copyOf(masters)));
+				towns.add(new Town(element.getAttribute("name"), point(element), gatekeeper, grocer, Map.copyOf(routes), Map.copyOf(masters), Map.copyOf(trainers)));
 			}
 			else if ("island".equals(element.getTagName()))
 			{

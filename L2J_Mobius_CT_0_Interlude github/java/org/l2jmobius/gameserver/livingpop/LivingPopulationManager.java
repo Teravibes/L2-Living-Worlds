@@ -2471,6 +2471,27 @@ public class LivingPopulationManager
 			{
 				LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + _travelConfig.zonesFile() + ": " + e.getMessage() + "; bots keep restocking in place.", e);
 			}
+			// The street walks through the towns, next to the catalog (FPC-333). Without them live bots walk straight to the shops.
+			final Path walksFile = Path.of(_travelConfig.zonesFile()).resolveSibling("town_walks.xml");
+			if (!Files.isRegularFile(walksFile))
+			{
+				_handoff.setTownWalks(null); // an optional file: no street walks shipped yet
+				LOGGER.info("LivingPopulation: no street walks (" + walksFile.getFileName() + "); live bots walk straight to the shops.");
+			}
+			else
+			{
+				try
+				{
+					final TownWalks walks = TownWalks.load(walksFile);
+					_handoff.setTownWalks(walks);
+					LOGGER.info("LivingPopulation: loaded street walks for " + walks.towns() + " towns.");
+				}
+				catch (Exception e)
+				{
+					_handoff.setTownWalks(null);
+					LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + walksFile + ": " + e.getMessage() + "; live bots walk straight to the shops.", e);
+				}
+			}
 		}
 
 		_gear = (_travel && _travelConfig.gearSlots()) ? new GearCatalog(_travelConfig.gearTrade(), config.gearTierLevelStep()) : null;

@@ -64,6 +64,7 @@ import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.instance.Cubic;
 import org.l2jmobius.gameserver.model.actor.instance.Defender;
+import org.l2jmobius.gameserver.model.actor.instance.Door;
 import org.l2jmobius.gameserver.model.actor.instance.Monster;
 import org.l2jmobius.gameserver.model.events.Containers;
 import org.l2jmobius.gameserver.model.events.EventType;
@@ -3756,6 +3757,21 @@ public class PhantomPartyManager
 			if (tryPlaystyle(state, target))
 			{
 				return true;
+			}
+		}
+		if (target instanceof Door door)
+		{
+			// Walk up to the door's face first: a path to the door itself ends inside it, so the attack never closes in.
+			final int reach = npc.getPhysicalAttackRange() + npc.getTemplate().getCollisionRadius() + door.getTemplate().getCollisionRadius();
+			if (npc.calculateDistance2D(door) > reach)
+			{
+				final Location spot = PhantomSiege.doorApproachSpot(npc, door, reach);
+				if ((spot != null) && (npc.calculateDistance2D(spot) > 30))
+				{
+					npc.setRunning();
+					npc.getAI().setIntention(Intention.MOVE_TO, spot);
+					return true;
+				}
 			}
 		}
 		keepSwinging(state, target);

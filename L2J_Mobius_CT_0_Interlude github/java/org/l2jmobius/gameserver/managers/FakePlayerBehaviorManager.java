@@ -37,6 +37,7 @@ import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.ai.Intention;
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
 import org.l2jmobius.gameserver.data.xml.FakePlayerData;
+import org.l2jmobius.gameserver.data.xml.NpcData;
 import org.l2jmobius.gameserver.data.xml.RouteData;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.model.Location;
@@ -431,19 +432,33 @@ public class FakePlayerBehaviorManager implements IXmlReader
 	 * group center so clusters stay tight, and registered with the behavior FSM. If no populations are
 	 * defined it falls back to a single group of {@code FakePlayerDeployCount} bots at {@link #DEPLOY_CENTER}.
 	 */
-	private void deploy()
+	/**
+	 * Resolves the base template id shared by all generated bots: the configured one, else the first fake player template.
+	 * @return {@code true} when a usable template id was found
+	 */
+	private boolean resolveBaseId()
 	{
-		// All generated bots share one base template; their look is overridden per-instance.
-		_baseId = FakePlayersConfig.FAKE_PLAYER_BASE_NPC_ID;
-		if (_baseId <= 0)
+		int baseId = FakePlayersConfig.FAKE_PLAYER_BASE_NPC_ID;
+		if ((baseId <= 0) || (NpcData.getInstance().getTemplate(baseId) == null))
 		{
 			final List<Integer> templateIds = new ArrayList<>(FakePlayerData.getInstance().getFakePlayerIds());
 			if (templateIds.isEmpty())
 			{
-				LOGGER.warning(getClass().getSimpleName() + ": No fake player templates found - cannot deploy bots.");
-				return;
+				return false;
 			}
-			_baseId = templateIds.get(0);
+			baseId = templateIds.get(0);
+		}
+		_baseId = baseId;
+		return NpcData.getInstance().getTemplate(baseId) != null;
+	}
+
+	private void deploy()
+	{
+		// All generated bots share one base template; their look is overridden per-instance.
+		if (!resolveBaseId())
+		{
+			LOGGER.warning(getClass().getSimpleName() + ": No fake player templates found - cannot deploy bots.");
+			return;
 		}
 
 		int deployed = 0;
@@ -766,6 +781,12 @@ public class FakePlayerBehaviorManager implements IXmlReader
 	 */
 	private Npc placeBot(Location loc, int heading, FakePlayerAppearance look, BotState state)
 	{
+		// Named shopkeepers can be placed before (or without) a deploy, so the base template may not be resolved yet.
+		if (((_baseId <= 0) || (NpcData.getInstance().getTemplate(_baseId) == null)) && !resolveBaseId())
+		{
+			LOGGER.warning(getClass().getSimpleName() + ": No fake player base template - cannot place " + look.getName() + ".");
+			return null;
+		}
 		final Spawn spawn;
 		try
 		{

@@ -38,6 +38,7 @@ import org.l2jmobius.gameserver.livingpop.ColdSeedPlan;
 import org.l2jmobius.gameserver.livingpop.DecisionLog;
 import org.l2jmobius.gameserver.livingpop.DropYield;
 import org.l2jmobius.gameserver.livingpop.MerchantPlanner;
+import org.l2jmobius.gameserver.livingpop.TownErrands;
 import org.l2jmobius.gameserver.livingpop.TownWalks;
 import org.l2jmobius.gameserver.livingpop.GearPlanner;
 import org.l2jmobius.gameserver.livingpop.GearSources;
@@ -152,6 +153,7 @@ public class LivingTravelTest
 		testGiranOverflow();
 		testRouteOverBridge();
 		testTownWalks();
+		testTownErrands();
 		testFreeTeleports();
 
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
@@ -3975,6 +3977,89 @@ public class LivingTravelTest
 	};
 
 	/** FPC-333: live bots follow a town's street walks to the shops. */
+	private static void testTownErrands() throws Exception
+	{
+		// FPC-349: each town visit has its own order of stops, the grocer on most visits and the gatekeeper last.
+		final Point grocer = new Point(0, 0, 0);
+		final Point gatekeeper = new Point(800, 0, 0);
+		final Point weapons = new Point(0, 600, 0);
+		final Point warehouse = new Point(-600, 0, 0);
+		final Point master = new Point(0, -900, 0);
+		final Point far = new Point(9000, 0, 0);
+		final ZoneCatalog.Town town = new ZoneCatalog.Town("Town", new Point(0, 0, 0), gatekeeper, grocer, Map.of(), Map.of("master", master), Map.of(), List.of(weapons, warehouse, far, grocer));
+		check("the extra stops are the shops and masters near the grocer, without the grocer", new java.util.HashSet<>(TownErrands.extras(town)).equals(java.util.Set.of(weapons, warehouse, master)));
+		// A shop far from the grocer but near the gatekeeper counts too (Talking Island's weapon shop and warehouse).
+		final Point byGate = new Point(3500, 0, 0);
+		final ZoneCatalog.Town spread = new ZoneCatalog.Town("Spread", grocer, gatekeeper, grocer, Map.of(), Map.of(), Map.of(), List.of(byGate, far));
+		check("a shop near the gatekeeper is an extra stop", TownErrands.extras(spread).equals(List.of(byGate)));
+		final java.util.Random random = new java.util.Random(7);
+		final java.util.Set<Point> firsts = new java.util.HashSet<>();
+		final int[] sizes = new int[5];
+		int grocerVisits = 0;
+		boolean valid = true;
+		for (int i = 0; i < 2000; i++)
+		{
+			final List<Point> plan = TownErrands.plan(town, random);
+			valid &= (plan.size() >= 2) && plan.get(plan.size() - 1).equals(gatekeeper) && (plan.indexOf(gatekeeper) == (plan.size() - 1)) && !plan.contains(far) && (new java.util.HashSet<>(plan).size() == plan.size());
+			grocerVisits += plan.contains(grocer) ? 1 : 0;
+			firsts.add(plan.get(0));
+			sizes[plan.size()]++;
+		}
+		check("every plan has a stop before the gatekeeper, no far shop, no stop twice, and the gatekeeper last", valid);
+		check("most visits go to the grocer, some skip it (" + grocerVisits + ")", (grocerVisits > 1050) && (grocerVisits < 1350));
+		check("bots set off to different first stops", firsts.equals(java.util.Set.of(grocer, weapons, warehouse, master)));
+		check("visits have one to three stops before the gatekeeper", (sizes[2] > 200) && (sizes[3] > 600) && (sizes[4] > 300) && ((sizes[2] + sizes[3] + sizes[4]) == 2000));
+		boolean always = true;
+		for (int i = 0; i < 200; i++)
+		{
+			always &= TownErrands.plan(new ZoneCatalog.Town("Small", grocer, gatekeeper, grocer, Map.of(), Map.of()), random).equals(List.of(grocer, gatekeeper));
+		}
+		check("a town with nothing but the grocer always visits the grocer", always);
+		check("no town gives no stops", TownErrands.plan(null, random).isEmpty());
+
+		// Two streets of nearly the same length round a block: the plain walk always takes the shorter one, while visit seeds
+		// send bots both ways.
+		final TownWalks block = TownWalks.parse("<list><town name=\"Block\">" //
+			+ "<walk><point x=\"0\" y=\"0\" z=\"0\" /><point x=\"500\" y=\"480\" z=\"0\" /><point x=\"1000\" y=\"0\" z=\"0\" /></walk>" //
+			+ "<walk><point x=\"0\" y=\"0\" z=\"0\" /><point x=\"500\" y=\"-500\" z=\"0\" /><point x=\"1000\" y=\"0\" z=\"0\" /></walk>" //
+			+ "</town></list>");
+		final Point from = new Point(-50, 0, 0);
+		final Point to = new Point(1060, 0, 0);
+		check("the plain walk takes the shorter street", block.route("Block", from, to).contains(new Point(500, 480, 0)) && block.route("Block", from, to, point -> true, 0L).equals(block.route("Block", from, to)));
+		int north = 0;
+		int south = 0;
+		for (long seed = 1; seed <= 200; seed++)
+		{
+			final List<Point> walk = block.route("Block", from, to, point -> true, seed);
+			north += walk.contains(new Point(500, 480, 0)) ? 1 : 0;
+			south += walk.contains(new Point(500, -500, 0)) ? 1 : 0;
+		}
+		check("visit seeds send bots down both streets", (north > 40) && (south > 40) && ((north + south) == 200));
+		check("the same seed takes the same street", block.route("Block", from, to, point -> true, 42L).equals(block.route("Block", from, to, point -> true, 42L)));
+
+		// The shipped catalog: every town with a grocer gets plans with it, and most towns have shops to look in.
+		final java.nio.file.Path zones = java.nio.file.Path.of("dist/game/modules/living-population/data/zones.xml");
+		if (java.nio.file.Files.exists(zones))
+		{
+			final ZoneCatalog map = ZoneCatalog.load(zones);
+			int withShops = 0;
+			boolean stops = true;
+			for (ZoneCatalog.Town each : map.towns())
+			{
+				withShops += TownErrands.extras(each).isEmpty() ? 0 : 1;
+				for (int i = 0; i < 50; i++)
+				{
+					final List<Point> plan = TownErrands.plan(each, random);
+					stops &= (each.grocer() == null) || (plan.size() >= ((each.gatekeeper() == null) ? 1 : 2));
+				}
+			}
+			check("every shipped town plan has a shop before the gatekeeper", stops);
+			check("most shipped towns have shops near the grocer (" + withShops + ")", withShops >= 14);
+			final ZoneCatalog.Town island = map.town("Talking Island Village");
+			check("Talking Island's weapon shop and warehouse are extra stops", (island != null) && TownErrands.extras(island).contains(new Point(-86385, 243267, -3717)) && TownErrands.extras(island).contains(new Point(-81512, 243424, -3712)) && (TownErrands.extras(island).size() >= 10));
+		}
+	}
+
 	private static void testTownWalks() throws Exception
 	{
 		// Two walks from the town centre: one east then north to a grocer, one west to a gatekeeper. They share the centre.

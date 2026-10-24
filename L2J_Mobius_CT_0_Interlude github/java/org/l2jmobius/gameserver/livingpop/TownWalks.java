@@ -64,6 +64,8 @@ public final class TownWalks
 	public static final double TARGET_RANGE = 1500.0;
 	/** How many of the walk points nearest a target are tried for a clear way to it. */
 	public static final int GOAL_CANDIDATES = 12;
+	/** With a seed, each street link counts as up to this much longer (0.4 = 40%), the same both ways. */
+	public static final double STREET_NOISE = 0.4;
 
 	private static final TownWalks NONE = new TownWalks(Map.of());
 
@@ -143,6 +145,21 @@ public final class TownWalks
 	 */
 	public List<Point> route(String town, Point from, Point target, Predicate<Point> reaches)
 	{
+		return route(town, from, target, reaches, 0L);
+	}
+
+	/**
+	 * As {@link #route(String, Point, Point, Predicate)}, with each street link made up to {@link #STREET_NOISE} longer by
+	 * a seed of the bot's visit, so bots going to the same NPC take different streets where the town has more than one way.
+	 * @param town the town name, as in {@code zones.xml}
+	 * @param from where the bot stands
+	 * @param target where it goes (its spot at an NPC)
+	 * @param reaches whether a point has a clear straight way to the target (the geodata on the server)
+	 * @param seed the visit's seed (0 for the plain shortest way)
+	 * @return as {@link #route(String, Point, Point)}
+	 */
+	public List<Point> route(String town, Point from, Point target, Predicate<Point> reaches, long seed)
+	{
 		final Network network = (town == null) ? null : _towns.get(town);
 		if ((network == null) || (from == null) || (target == null))
 		{
@@ -166,7 +183,7 @@ public final class TownWalks
 		{
 			return List.of();
 		}
-		final List<Integer> path = network.path(start, goal);
+		final List<Integer> path = network.path(start, goal, seed);
 		if (path.isEmpty())
 		{
 			return List.of();
@@ -318,8 +335,11 @@ public final class TownWalks
 			return seen;
 		}
 
-		/** @return the shortest chain of points from one to the other along the links, both included, or empty */
-		List<Integer> path(int from, int to)
+		/**
+		 * @param seed 0 for the shortest chain, otherwise the seed that makes each link up to {@link #STREET_NOISE} longer
+		 * @return the shortest chain of points from one to the other along the links, both included, or empty
+		 */
+		List<Integer> path(int from, int to, long seed)
 		{
 			final double[] cost = new double[points.length];
 			final int[] parent = new int[points.length];
@@ -346,7 +366,7 @@ public final class TownWalks
 				}
 				for (int link : links[node])
 				{
-					final double next = cost[node] + points[node].distance(points[link]);
+					final double next = cost[node] + (points[node].distance(points[link]) * noise(seed, node, link));
 					if (next < cost[link])
 					{
 						cost[link] = next;
@@ -370,6 +390,20 @@ public final class TownWalks
 			}
 			return path;
 		}
+	}
+
+	/** @return how much longer a link counts for this seed: 1 without a seed, else 1 to 1 + {@link #STREET_NOISE}, the same both ways */
+	static double noise(long seed, int a, int b)
+	{
+		if (seed == 0L)
+		{
+			return 1.0;
+		}
+		long mixed = (seed * 0x9E3779B97F4A7C15L) ^ (((long) Math.min(a, b) << 32) | Math.max(a, b));
+		mixed ^= mixed >>> 31;
+		mixed *= 0xBF58476D1CE4E5B9L;
+		mixed ^= mixed >>> 29;
+		return 1.0 + (STREET_NOISE * ((mixed >>> 11) * 0x1.0p-53));
 	}
 
 	/**

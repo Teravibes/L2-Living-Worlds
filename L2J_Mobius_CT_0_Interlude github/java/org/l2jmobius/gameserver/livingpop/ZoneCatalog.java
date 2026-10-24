@@ -70,12 +70,19 @@ public final class ZoneCatalog
 	 * @param routes gatekeeper fees to other towns, by town name
 	 * @param masters the class masters here (who change classes and teach skills), by their class-change script name
 	 * @param trainers the NPCs here that teach skills (the guild masters, {@code SkillLearn.xml}), by each class they teach
+	 * @param shops the town's other shops (traders, warehouse keepers, blacksmiths, more grocers), which a bot looks in on
+	 *            some visits besides the grocer
 	 */
-	public record Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers)
+	public record Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops)
 	{
 		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters)
 		{
-			this(name, arrival, gatekeeper, grocer, routes, masters, Map.of());
+			this(name, arrival, gatekeeper, grocer, routes, masters, Map.of(), List.of());
+		}
+
+		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers)
+		{
+			this(name, arrival, gatekeeper, grocer, routes, masters, trainers, List.of());
 		}
 
 		/**
@@ -689,8 +696,14 @@ public final class ZoneCatalog
 				final Map<String, Long> routes = new LinkedHashMap<>();
 				final Map<String, Point> masters = new LinkedHashMap<>();
 				final Map<Integer, Point> trainers = new LinkedHashMap<>();
+				final List<Point> shops = new ArrayList<>();
 				for (Element child : elements(element))
 				{
+					if ("shop".equals(child.getTagName()))
+					{
+						shops.add(point(child));
+						continue;
+					}
 					if ("master".equals(child.getTagName()))
 					{
 						masters.putIfAbsent(child.getAttribute("script"), point(child));
@@ -711,16 +724,23 @@ public final class ZoneCatalog
 					{
 						gatekeeper = point(child);
 					}
-					else if ("grocer".equals(child.getTagName()) && (grocer == null))
+					else if ("grocer".equals(child.getTagName()))
 					{
-						grocer = point(child);
+						if (grocer == null)
+						{
+							grocer = point(child);
+						}
+						else
+						{
+							shops.add(point(child)); // a second grocer is one more shop to look in
+						}
 					}
 					else if ("route".equals(child.getTagName()))
 					{
 						routes.put(child.getAttribute("town"), Long.parseLong(child.getAttribute("fee")));
 					}
 				}
-				towns.add(new Town(element.getAttribute("name"), point(element), gatekeeper, grocer, Map.copyOf(routes), Map.copyOf(masters), Map.copyOf(trainers)));
+				towns.add(new Town(element.getAttribute("name"), point(element), gatekeeper, grocer, Map.copyOf(routes), Map.copyOf(masters), Map.copyOf(trainers), List.copyOf(shops)));
 			}
 			else if ("island".equals(element.getTagName()))
 			{

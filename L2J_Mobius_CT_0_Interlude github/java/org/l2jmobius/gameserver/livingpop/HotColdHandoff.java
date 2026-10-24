@@ -124,7 +124,9 @@ public class HotColdHandoff
 	// A live bot this close to an errand stop and on a roof above it is put back on the street.
 	private static final double ROOF_CHECK_RANGE = 600.0;
 	// A bot stands this far in front of an NPC, on the side it faces (its spawn heading): the customer side of a counter
-	// (FPC-333). The first distance with street under it is used; every town NPC has one (checked on the shipped geodata).
+	// (FPC-333). Each bot starts at its own one of the first FRONT_DEPTHS distances and takes the first with street under
+	// it from there, so bots at one NPC stand at different depths (FPC-350); every town NPC has one (checked on the
+	// shipped geodata).
 	private static final int[] FRONT_DISTANCES =
 	{
 		80,
@@ -134,9 +136,21 @@ public class HotColdHandoff
 		160,
 		60
 	};
-	// Each bot stands up to this far to the side of the NPC's front spot, so several at one NPC stand in a row before the
-	// counter instead of on one point.
-	private static final double FRONT_SIDE_SPREAD = 60.0;
+	// How many of the FRONT_DISTANCES a bot may start from (the last one, close to the NPC, is only a fallback).
+	private static final int FRONT_DEPTHS = 5;
+	// Each bot stands up to this far to the side of the NPC's front spot, so several at one NPC stand spread before the
+	// counter instead of on one point. A side blocked by a wall is mirrored to the other side before the bot falls back to
+	// the middle (FPC-350: at the Dark Elf Village grocer one side is wall, so half the bots stood on one point).
+	private static final double FRONT_SIDE_SPREAD = 120.0;
+	private static final double[] FRONT_SIDE_SHARES =
+	{
+		1.0,
+		-1.0,
+		0.5,
+		-0.5,
+		0.25,
+		-0.25
+	};
 	// A front spot more than this above or below the NPC is not on its floor.
 	private static final int FRONT_LEVEL_RANGE = 64;
 	// Each bot walks a town walk up to this far beside its points (its own direction at every point), so a group of bots
@@ -1485,8 +1499,8 @@ public class HotColdHandoff
 
 	/**
 	 * @return where a bot stands at a town NPC: in front of it, on the side it faces (its spawn heading), at its own place
-	 *         to the side so several bots stand in a row before the counter; the first distance in front with street
-	 *         under it is used. An NPC without a known heading, or with no street in front, falls back to
+	 *         to the side and at its own depth so several bots stand spread before the counter; the first distance in
+	 *         front with street under it, from the bot's own start, is used. An NPC without a known heading, or with no street in front, falls back to
 	 *         {@link #errandSpot}.
 	 */
 	private static Point frontSpot(long seed, Point stop, LivingRoute.Terrain terrain)
@@ -1499,8 +1513,10 @@ public class HotColdHandoff
 		final double angle = heading * ((2 * Math.PI) / 0x10000);
 		final long mixed = (seed * 0x9E3779B97F4A7C15L) ^ (seed >>> 17);
 		final double side = (((((mixed >>> 11) & 0xFF) / 255.0) * 2) - 1) * FRONT_SIDE_SPREAD;
-		for (int distance : FRONT_DISTANCES)
+		final int start = (int) ((mixed >>> 23) % FRONT_DEPTHS);
+		for (int index = 0; index < FRONT_DISTANCES.length; index++)
 		{
+			final int distance = FRONT_DISTANCES[(index < FRONT_DEPTHS) ? ((start + index) % FRONT_DEPTHS) : index];
 			final int x = (int) Math.round(stop.x() + (Math.cos(angle) * distance));
 			final int y = (int) Math.round(stop.y() + (Math.sin(angle) * distance));
 			if (!terrain.known(x, y))
@@ -1512,12 +1528,9 @@ public class HotColdHandoff
 			{
 				continue;
 			}
-			// Its own place along the counter: full step to the side, half, or the middle, whichever stays on the street.
-			for (double share : new double[]
-			{
-				1.0,
-				0.5
-			})
+			// Its own place along the counter: full step to its side, the same on the other side, then smaller steps, or
+			// the middle, whichever stays on the street.
+			for (double share : FRONT_SIDE_SHARES)
 			{
 				final int sx = (int) Math.round(x - (Math.sin(angle) * side * share));
 				final int sy = (int) Math.round(y + (Math.cos(angle) * side * share));

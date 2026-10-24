@@ -1225,7 +1225,7 @@ public class PhantomManager implements IXmlReader
 		final boolean mage; // pure caster: needs the mage combat tick to position/kite it
 		final BuddyRole role; // NONE for hunters; otherwise this is an idle support buddy (see PhantomBuddyManager)
 		long deadSince; // 0 while alive
-		boolean dormant; // auto-hunt paused because no real player is near
+		volatile boolean dormant; // auto-hunt paused because no real player is near (read by the living sim's watchdog)
 		boolean resting; // sitting to regenerate HP/MP
 		int idleTargetTicks; // stuck with a target but no movement/attack/cast
 		boolean dispersing; // initial fan-out before hunting begins
@@ -3361,6 +3361,7 @@ public class PhantomManager implements IXmlReader
 			{
 				phantom.standUp();
 			}
+			data.dormant = false; // it hunts again from here; the next tick parks it if no player is near
 			data.home = new Location(phantom.getX(), phantom.getY(), phantom.getZ()); // hunt, roam and revive around here now
 			phantom.setRunning();
 			enableAutoHunt(phantom, data.mage, data);
@@ -6518,6 +6519,13 @@ public class PhantomManager implements IXmlReader
 	public static boolean isBotAccount(String accountName)
 	{
 		return ACCOUNT_NAME.equals(accountName) || ACCOUNT_NAME_REGULAR.equals(accountName) || ACCOUNT_NAME_NOBLE.equals(accountName);
+	}
+
+	/** @return {@code true} if the phantom's auto-hunt is paused because no real player is near */
+	public boolean isDormant(Player player)
+	{
+		final PhantomData data = (player == null) ? null : _phantoms.get(player.getObjectId());
+		return (data != null) && data.dormant;
 	}
 
 	/** @return {@code true} if the player is the live body of a simulation (livingpop) bot. */
@@ -11004,8 +11012,9 @@ public class PhantomManager implements IXmlReader
 					continue;
 				}
 
-				// Proximity dormancy: only compute the auto-hunt while a real player is near (hysteresis).
-				final double nearest = nearestObserverDistance(phantom, observers);
+				// Proximity dormancy: only compute the auto-hunt while a real player is near (hysteresis). A living bot a GM
+				// keeps live (".livingpop hot") stays awake wherever players are: it is live to be watched or tested.
+				final double nearest = ((data.livingBotId != 0) && LivingPopulationManager.getInstance().isPinned(data.livingBotId)) ? 0 : nearestObserverDistance(phantom, observers);
 				if (data.dormant)
 				{
 					if (nearest <= WAKE_RANGE)

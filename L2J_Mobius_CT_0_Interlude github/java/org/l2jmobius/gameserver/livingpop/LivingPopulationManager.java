@@ -300,6 +300,201 @@ public class LivingPopulationManager
 	private long _exportMaxBytes;
 	private volatile SimExport _export; // written by start and stop, read by the resolver thread
 
+	// GMs watching a bot (".livingpop watch"): bot id -> GM object ids. Read by whatever thread logs a decision.
+	private final ConcurrentHashMap<Long, Set<Integer>> _watchers = new ConcurrentHashMap<>();
+
+	/** Every bot decision: to the analysis export when on, and to the GMs watching that bot. Keep it quick (no IO). */
+	private void onDecision(ColdBot bot, long at, String key, String text)
+	{
+		final SimExport export = _export;
+		if (export != null)
+		{
+			export.decision(bot, at, key, text);
+		}
+		if (_watchers.isEmpty())
+		{
+			return;
+		}
+		final Set<Integer> gms = _watchers.get(bot.getId());
+		if (gms == null)
+		{
+			return;
+		}
+		for (Integer id : gms)
+		{
+			final Player gm = World.getInstance().getPlayer(id);
+			if ((gm == null) || !gm.isOnline())
+			{
+				gms.remove(id); // logged out: stop watching for them
+				continue;
+			}
+			gm.sendMessage("[" + bot.getName() + "] " + text);
+		}
+	}
+
+	/**
+	 * GM tool: shows this bot's decisions to the GM as they are made.
+	 * @param gm the GM
+	 * @param name the bot's name
+	 * @return the lines to show
+	 */
+	public List<String> watchBot(Player gm, String name)
+	{
+		final ColdBot bot = botNamed(name);
+		if (bot == null)
+		{
+			return List.of("No bot named " + name + ".");
+		}
+		_watchers.computeIfAbsent(bot.getId(), id -> ConcurrentHashMap.newKeySet()).add(gm.getObjectId());
+		final List<String> lines = new ArrayList<>();
+		lines.add("Watching " + bot.getName() + ": its decisions appear here as it makes them. \".livingpop watch off\" stops.");
+		lines.addAll(botDetailLines(bot.getName(), 5));
+		return lines;
+	}
+
+	/**
+	 * GM tool: stops every watch of this GM.
+	 * @param gm the GM
+	 * @return the answer
+	 */
+	public String unwatch(Player gm)
+	{
+		int stopped = 0;
+		for (Map.Entry<Long, Set<Integer>> entry : _watchers.entrySet())
+		{
+			if (entry.getValue().remove(gm.getObjectId()))
+			{
+				stopped++;
+			}
+		}
+		_watchers.values().removeIf(Set::isEmpty);
+		return (stopped == 0) ? "You are not watching any bot." : ("Stopped watching " + stopped + " bot(s).");
+	}
+
+	/**
+	 * GM tool: teleports the GM to a bot (its live character when hot, else where its row says it is). Near it, the
+	 * handoff makes a cold bot hot as usual.
+	 * @param gm the GM
+	 * @param name the bot's name
+	 * @return the answer
+	 */
+	public String gotoBot(Player gm, String name)
+	{
+		final ColdBot bot = botNamed(name);
+		if (bot == null)
+		{
+			return "No bot named " + name + ".";
+		}
+		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		final int x = (live != null) ? live.getX() : bot.getX();
+		final int y = (live != null) ? live.getY() : bot.getY();
+		final int z = (live != null) ? live.getZ() : org.l2jmobius.gameserver.geoengine.GeoEngine.getInstance().getHeight(bot.getX(), bot.getY(), bot.getZ());
+		if ((x == 0) && (y == 0))
+		{
+			return bot.getName() + " has no position yet.";
+		}
+		gm.teleToLocation(new Location(x, y, z));
+		return "Teleported to " + bot.getName() + " (" + ((live != null) ? "live" : "cold, " + bot.getActivity()) + ").";
+	}
+
+	/**
+	 * GM tool: keeps a bot live (hot) wherever you are, or lets it go and cools it.
+	 * @param gm the GM, told the result
+	 * @param name the bot's name
+	 * @param hot true to keep it live, false to cool it
+	 * @return the answer now (the result follows when the resolver has done it)
+	 */
+	public String setBotHot(Player gm, String name, boolean hot)
+	{
+		return setBotHot(name, hot, gm::sendMessage);
+	}
+
+	/**
+	 * Keeps a bot live (hot) wherever players are, or lets it go and cools it (the GM command and the scenario tests).
+	 * @param name the bot's name
+	 * @param hot true to keep it live, false to cool it
+	 * @param reply told the result once the resolver has done it
+	 * @return the answer now
+	 */
+	public String setBotHot(String name, boolean hot, java.util.function.Consumer<String> reply)
+	{
+		final ColdBot bot = botNamed(name);
+		if (bot == null)
+		{
+			return "No bot named " + name + ".";
+		}
+		if (hot && (LivingClock.speed() > 1))
+		{
+			return "Bots do not go hot while the cold simulation runs at " + LivingClock.speed() + "x.";
+		}
+		final ScheduledExecutorService executor = _executor;
+		if (executor == null)
+		{
+			return "The simulation is not running.";
+		}
+		try
+		{
+			executor.execute(() ->
+			{
+				try
+				{
+					final String why = hot ? _handoff.pin(bot, LivingClock.now()) : _handoff.unpin(bot);
+					reply.accept((why == null) ? (bot.getName() + (hot ? " is kept live until \".livingpop cold " + bot.getName() + "\"." : " is let go and cools (it goes live again while a player is near).")) : (bot.getName() + ": " + why + "."));
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: " + (hot ? "hot" : "cold") + " " + bot.getName() + " failed: " + e.getMessage(), e);
+					reply.accept(bot.getName() + ": that failed, see the server log.");
+				}
+			});
+		}
+		catch (RejectedExecutionException e)
+		{
+			return "The simulation is stopping.";
+		}
+		return hot ? ("Making " + bot.getName() + " live...") : ("Cooling " + bot.getName() + "...");
+	}
+
+	/**
+	 * @param seconds how long a hot bot may stand without progress before the stuck watchdog logs it (0 = off)
+	 */
+	public void setHotStuckSeconds(int seconds)
+	{
+		_handoff.setStuckSeconds(seconds);
+	}
+
+	/**
+	 * Records one finished fight of a live bot in the analysis export (the module's FightLog). Any thread; quick.
+	 * @param bot the bot's live character
+	 * @param target the monster
+	 * @param seconds from the first hit either way to the kill
+	 * @param dealt damage the bot dealt
+	 * @param taken damage the monster dealt the bot
+	 * @param hits the bot's hits
+	 * @param crits critical hits among them
+	 * @param skills skill name to uses
+	 */
+	public void recordFight(Player bot, org.l2jmobius.gameserver.model.actor.Npc target, double seconds, long dealt, long taken, int hits, int crits, Map<String, Integer> skills)
+	{
+		final SimExport export = _export;
+		if ((export == null) || (bot == null) || (target == null))
+		{
+			return;
+		}
+		final ColdBot row = botNamed(bot.getName());
+		final String className = className(bot.getPlayerClass().getId());
+		export.fight(SimExport.fightLine(LivingClock.now(), bot.getName(), (className != null) ? className : String.valueOf(bot.getPlayerClass().getId()), bot.getLevel(), (row != null) ? row.getZone() : null, target.getId(), target.getName(), target.getLevel(), seconds, dealt, taken, hits, crits, skills, bot.getCurrentHp() / Math.max(1.0, bot.getMaxHp())));
+	}
+
+	/**
+	 * @param botId a bot id
+	 * @return whether a GM keeps this bot live (".livingpop hot")
+	 */
+	public boolean isPinned(long botId)
+	{
+		return _handoff.isPinned(botId);
+	}
+
 	/** @return a class id's display name, or null when it is not a known class */
 	private static String className(int classId)
 	{
@@ -2601,8 +2796,8 @@ public class LivingPopulationManager
 
 		loadClock(); // before anything reads the clock: a clock run faster earlier must not go backwards
 		final Path exportFolder = Path.of(_config.snapshotFile()).toAbsolutePath().getParent();
-		_export = (_exportOn && (exportFolder != null)) ? new SimExport(exportFolder, _exportSampleMs, _exportMaxBytes, LivingPopulationManager::className) : null;
-		DecisionLog.setSink(_export);
+		_export = (_exportOn && (exportFolder != null)) ? new SimExport(exportFolder, _exportSampleMs, _exportMaxBytes, LivingPopulationManager::className, level -> ExperienceData.getInstance().getExpForLevel(level)) : null;
+		DecisionLog.setSink(this::onDecision); // the analysis export and GMs watching a bot
 		if ((_export != null) && _export.olderSamplesFile())
 		{
 			newAnalysisRun(); // rows in a new column order must not go under an old header
@@ -5487,6 +5682,12 @@ public class LivingPopulationManager
 			lines.add(clock.format(new Date(entry.at())) + " " + entry.text());
 		}
 		return lines;
+	}
+
+	/** @return the population, read only (it changes as bots are born and removed) */
+	public List<ColdBot> bots()
+	{
+		return java.util.Collections.unmodifiableList(_bots);
 	}
 
 	/**

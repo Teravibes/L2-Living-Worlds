@@ -252,6 +252,14 @@ public class HotColdHandoff
 		// Leaving town by gatekeeper: the town whose gatekeeper it walks to before it teleports, and since when.
 		private String _gatekeeperTown;
 		private long _gatekeeperSince;
+		// Stuck watchdog, touched only by the resolver thread's tick: the last time anything changed, and what it was.
+		private long _watchSince;
+		private int _watchX;
+		private int _watchY;
+		private long _watchExp;
+		private String _watchActivity;
+		private boolean _watchLogged;
+		private double _watchTargetHp;
 
 		private HotEntry(ColdBot bot)
 		{
@@ -263,6 +271,9 @@ public class HotColdHandoff
 	private final ConcurrentHashMap<Long, HotEntry> _hot = new ConcurrentHashMap<>();
 	// Bots serving in a player's party: they stay live however far from players, and the party drives them (no life step).
 	private final Set<Long> _partied = ConcurrentHashMap.newKeySet();
+	// Bots a GM kept live with ".livingpop hot": they stay hot however far from players until ".livingpop cold".
+	private final Set<Long> _pinned = ConcurrentHashMap.newKeySet();
+	private volatile long _stuckMs; // the stuck watchdog's threshold; 0 = off
 	private volatile Map<Long, List<ColdBot>> _parties = Map.of(); // real parties of living bots, from the party pass
 	private final Set<Long> _pending = ConcurrentHashMap.newKeySet();
 	// Autopilot (testing tool): real players' own characters run by the hot life step. Their rows are in memory only
@@ -479,7 +490,7 @@ public class HotColdHandoff
 		{
 			final Player player = entry._player;
 			final ColdBot member = entry._bot;
-			if ((player != null) && (member != null) && (member.getParty() != 0L) && (_partied.contains(member.getId()) || HandoffPolicy.isStillWatched(params.allHot() ? observers.anyone() : observers.nearest(player.getX(), player.getY(), player.getZ()), params.deactivationRadius())))
+			if ((player != null) && (member != null) && (member.getParty() != 0L) && (_partied.contains(member.getId()) || _pinned.contains(member.getId()) || HandoffPolicy.isStillWatched(params.allHot() ? observers.anyone() : observers.nearest(player.getX(), player.getY(), player.getZ()), params.deactivationRadius())))
 			{
 				watchedParties.add(member.getParty());
 			}
@@ -509,7 +520,7 @@ public class HotColdHandoff
 			}
 
 			final double nearest = params.allHot() ? observers.anyone() : observers.nearest(player.getX(), player.getY(), player.getZ());
-			if (_partied.contains(bot.getId()) || HandoffPolicy.isStillWatched(nearest, params.deactivationRadius()) || ((bot.getParty() != 0L) && watchedParties.contains(bot.getParty())))
+			if (_partied.contains(bot.getId()) || _pinned.contains(bot.getId()) || HandoffPolicy.isStillWatched(nearest, params.deactivationRadius()) || ((bot.getParty() != 0L) && watchedParties.contains(bot.getParty())))
 			{
 				entry._lastNearAt = now;
 				continue;
@@ -588,9 +599,136 @@ public class HotColdHandoff
 			}
 		}
 
+		watchForStuck(now);
+
 		// Keep hot bots' monitoring rows roughly current so the .livingpop status, the JSON snapshot and the monitor tab
 		// reflect a watched bot's leveling while it is hot, not only after it cools.
 		refreshHotRows();
+	}
+
+	/**
+	 * @param seconds how long a hot bot may go without moving, gaining experience or changing activity before the stuck
+	 *            watchdog logs it; 0 turns the watchdog off
+	 */
+	public void setStuckSeconds(int seconds)
+	{
+		_stuckMs = Math.max(0, seconds) * 1000L;
+	}
+
+	/** Activities in which a live bot rightly stands still for a while (resting, crafting, waiting to trade, dead). */
+	private static final Set<String> STILL_ACTIVITIES = Set.of(ColdLife.RESTING, ColdLife.CRAFTING, ColdLife.GEAR_CRAFT, ColdLife.GEAR_MEET, ColdLife.AFK, ColdLife.DEAD, ColdLife.IN_TOWN, ColdLife.CLASS_MASTER, ColdLife.TRAINER);
+	private static final int STUCK_MOVE = 100; // units: moving less than this does not count as moving
+
+	/**
+	 * The stuck watchdog: a hot bot (not in a player's party) that has not moved, gained experience or changed activity for
+	 * the threshold is logged once, with where it stands and what it targets, until something changes again. Resolver
+	 * thread; reads the live characters' positions as the rest of the tick does.
+	 * @param now the sim time
+	 */
+	private void watchForStuck(long now)
+	{
+		final long threshold = _stuckMs;
+		if (threshold <= 0)
+		{
+			return;
+		}
+		for (HotEntry entry : _hot.values())
+		{
+			final Player player = entry._player;
+			final ColdBot bot = entry._bot;
+			if ((player == null) || (bot == null) || _partied.contains(bot.getId()) || (bot.getParty() != 0L))
+			{
+				continue; // a party member follows its leader, who may rightly stand still
+			}
+			final String activity = bot.getActivity();
+			final org.l2jmobius.gameserver.model.WorldObject aim = player.getTarget();
+			final double targetHp = ((aim != null) && aim.isCreature()) ? ((org.l2jmobius.gameserver.model.actor.Creature) aim).getCurrentHp() : -1;
+			final boolean still = player.isDead() || player.isSitting() || ((activity != null) && STILL_ACTIVITIES.contains(activity)) || org.l2jmobius.gameserver.managers.PhantomManager.getInstance().isDormant(player); // dormant: no player near, rightly parked
+			final long dx = player.getX() - entry._watchX;
+			final long dy = player.getY() - entry._watchY;
+			final boolean changed = (entry._watchSince == 0) || still || (((dx * dx) + (dy * dy)) > ((long) STUCK_MOVE * STUCK_MOVE)) || (player.getExp() != entry._watchExp) || (targetHp != entry._watchTargetHp) || !java.util.Objects.equals(activity, entry._watchActivity); // a long fight wears its target down
+			if (changed)
+			{
+				entry._watchSince = now;
+				entry._watchX = player.getX();
+				entry._watchY = player.getY();
+				entry._watchExp = player.getExp();
+				entry._watchActivity = activity;
+				entry._watchTargetHp = targetHp;
+				entry._watchLogged = false;
+				continue;
+			}
+			if (!entry._watchLogged && ((now - entry._watchSince) >= threshold))
+			{
+				entry._watchLogged = true;
+				final org.l2jmobius.gameserver.model.WorldObject target = player.getTarget();
+				final String text = "Stuck? No movement, experience or activity change for " + ((now - entry._watchSince) / 1000L) + "s while " + activity + " at " + player.getX() + "," + player.getY() + "," + player.getZ() + ", target " + ((target == null) ? "none" : target.getName());
+				bot.getDecisions().add(now, null, text);
+				LOGGER.warning("LivingPopulation: hot bot " + bot.getName() + ": " + text);
+			}
+		}
+	}
+
+	/**
+	 * GM tool: keeps a bot live wherever players are, making it hot where it stands if it is cold. Resolver thread.
+	 * @param bot the bot
+	 * @param now the sim time
+	 * @return null when done, else why not
+	 */
+	public String pin(ColdBot bot, long now)
+	{
+		final HandoffPolicy.Params params = _params;
+		if (params == null)
+		{
+			return "the hot/cold handoff is off (HandoffEnabled)";
+		}
+		if (_stopped)
+		{
+			return "the simulation is stopping";
+		}
+		if (_hot.containsKey(bot.getId()) || _pending.contains(bot.getId()))
+		{
+			_pinned.add(bot.getId());
+			return null;
+		}
+		if (bot.isHotLock() || _orphans.contains(bot.getId()) || ColdLife.staysCold(bot, _life))
+		{
+			return "it stays cold for now (busy, or it never goes hot)";
+		}
+		if ((_hot.size() + _pending.size()) >= params.maxHotBots())
+		{
+			return "the live bot limit is reached (HandoffMaxHotBots)";
+		}
+		_pinned.add(bot.getId());
+		bot.getDecisions().add(now, null, "Going hot: a GM asked to keep it live. Becomes a live character where it is");
+		activate(bot, now);
+		return null;
+	}
+
+	/**
+	 * GM tool: lets a pinned bot go and cools it now if it is live. Resolver thread.
+	 * @param bot the bot
+	 * @return null when done, else why not
+	 */
+	public String unpin(ColdBot bot)
+	{
+		_pinned.remove(bot.getId());
+		if (_partied.contains(bot.getId()))
+		{
+			return "it is in a player's party; it cools when it leaves the party";
+		}
+		if (!_hot.containsKey(bot.getId()))
+		{
+			return _pending.contains(bot.getId()) ? "it is still going hot; it cools by itself when no player is near" : "it is not live";
+		}
+		release(bot.getId());
+		return null;
+	}
+
+	/** @return whether a GM keeps this bot live */
+	public boolean isPinned(long id)
+	{
+		return _pinned.contains(id);
 	}
 
 	/**
@@ -2251,6 +2389,7 @@ public class HotColdHandoff
 			_dao.update(bot);
 			_retryAfter.put(bot.getId(), LivingClock.now() + SPAWN_RETRY_BACKOFF_MS);
 			_pending.remove(bot.getId());
+			_pinned.remove(bot.getId()); // a GM's pin is for this attempt only
 		}));
 	}
 
@@ -2307,6 +2446,7 @@ public class HotColdHandoff
 			return; // a real player's character on autopilot: never cooled
 		}
 		final HotEntry existing = _hot.remove(bot.getId()); // eager: no second cool can be scheduled for this bot
+		_pinned.remove(bot.getId()); // a pin lasts until the bot cools, however that happens
 		final long generation = _generation.get(); // this run's token: the task below must not join a later run
 		ThreadPool.execute(() ->
 		{
@@ -2382,6 +2522,7 @@ public class HotColdHandoff
 	 */
 	private void releaseGone(ColdBot bot, Player player)
 	{
+		_pinned.remove(bot.getId());
 		_hot.remove(bot.getId());
 		final long generation = _generation.get(); // this run's token: the task below must not join a later run
 		ThreadPool.execute(() ->
@@ -2653,6 +2794,7 @@ public class HotColdHandoff
 			_generation.incrementAndGet(); // invalidate any activation dispatched in this run but not yet completed
 		}
 		drainCompletions(); // transitions queued for the resolver, which has stopped: apply them here
+		_pinned.clear();
 		for (Long id : _hot.keySet())
 		{
 			final HotEntry entry = _hot.remove(id);

@@ -1977,7 +1977,7 @@ public class HotColdHandoff
 	{
 		final HotEntry entry = new HotEntry(bot);
 		entry._player = player;
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now();
 		entry._lastNearAt = now;
 		entry._planAfter = now;
 		synchronized (_runLock)

@@ -5787,6 +5787,10 @@ public class LivingPopulationManager
 		{
 			return "Living Population is not running with travel on.";
 		}
+		if (LivingClock.speed() > 1)
+		{
+			return "the cold simulation runs at " + LivingClock.speed() + "x (SimSpeed), where no living bot goes hot; set it back to 1 first";
+		}
 		if (Crafters.isCrafter(player.getPlayerClass().getId()))
 		{
 			return "an Artisan, Warsmith or Maestro would run the Merchant's crafting trade, which is not made for a real character";
@@ -5796,7 +5800,7 @@ public class LivingPopulationManager
 			return "a character with subclasses would have its base class changed at the class master";
 		}
 		final ColdLife.Context life = _handoff.life();
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now();
 		final ColdBot bot = new ColdBot();
 		bot.setId(-player.getObjectId());
 		bot.setCharId(player.getObjectId());

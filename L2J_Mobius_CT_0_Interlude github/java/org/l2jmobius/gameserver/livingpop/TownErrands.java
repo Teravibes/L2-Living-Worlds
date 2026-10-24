@@ -30,7 +30,7 @@ import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
 
 /**
  * The stops of one town visit by a live bot: most visits include the grocer, and most one or two more of the town's
- * shops, class masters or trainers near it, all in a random order, with the gatekeeper last. Every visit has at least one
+ * shops, class masters or trainers near it or the gatekeeper, all in a random order, with the gatekeeper last. Every visit has at least one
  * stop before the gatekeeper when the town has any. Bots that come into town together then head for different NPCs along
  * different streets instead of all crowding the grocer. Only the walk changes: what a bot buys and sells is settled at
  * the end of the visit wherever it walked. Pure.
@@ -39,8 +39,12 @@ public final class TownErrands
 {
 	/** Of every 100 visits this many go to the grocer. */
 	public static final int GROCER_PERCENT = 60;
-	/** Other stops are chosen among the town's NPCs this close to its grocer (or its gatekeeper when it has no grocer). */
-	public static final double EXTRA_RANGE = 2000.0;
+	/**
+	 * Other stops are chosen among the town's NPCs this close to its grocer or its gatekeeper. Talking Island's grocer
+	 * stands at the north edge of the village, 3600 from the weapon shop and 4000 from the warehouse, so a range around the
+	 * grocer alone left one trader next door, and every bot walked grocer to gatekeeper in one convoy.
+	 */
+	public static final double EXTRA_RANGE = 3500.0;
 	/** Of every 100 visits: this many have no other stop, up to {@link #TWO_EXTRAS_FROM} have one, and the rest have two. */
 	public static final int NO_EXTRA_PERCENT = 25;
 	public static final int TWO_EXTRAS_FROM = 70;
@@ -82,11 +86,10 @@ public final class TownErrands
 		return Collections.unmodifiableList(stops);
 	}
 
-	/** @return the town's shops, class masters and trainers near its grocer (or gatekeeper), each once, without those two */
+	/** @return the town's shops, class masters and trainers near its grocer or gatekeeper, each once, without those two */
 	public static List<Point> extras(Town town)
 	{
-		final Point center = (town.grocer() != null) ? town.grocer() : town.gatekeeper();
-		if (center == null)
+		if ((town.grocer() == null) && (town.gatekeeper() == null))
 		{
 			return new ArrayList<>();
 		}
@@ -98,7 +101,7 @@ public final class TownErrands
 		final List<Point> near = new ArrayList<>();
 		for (Point point : all)
 		{
-			if (point.distance(center) <= EXTRA_RANGE)
+			if (((town.grocer() != null) && (point.distance(town.grocer()) <= EXTRA_RANGE)) || ((town.gatekeeper() != null) && (point.distance(town.gatekeeper()) <= EXTRA_RANGE)))
 			{
 				near.add(point);
 			}

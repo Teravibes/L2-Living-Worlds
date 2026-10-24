@@ -395,7 +395,9 @@ def main():
             continue
         pos = positions[npc_id]
         town, arrival = nearest_region(pos)
-        if town in towns and dist(arrival, pos) <= 6000:
+        # Like the grocer, a shop may stand farther than 6000 from the arrival point when it is next to the gatekeeper or the
+        # grocer (Rune's traders stand on the lower level with both).
+        if town in towns and (dist(arrival, pos) <= 6000 or any(dist(g, pos) <= 3000 for _id, g in towns[town]["gatekeepers"] + towns[town]["grocers"])):
             towns[town]["shops"].append((npc_id, pos))
 
     def routes_to(destination):

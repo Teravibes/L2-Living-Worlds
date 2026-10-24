@@ -3988,6 +3988,10 @@ public class LivingTravelTest
 		final Point far = new Point(9000, 0, 0);
 		final ZoneCatalog.Town town = new ZoneCatalog.Town("Town", new Point(0, 0, 0), gatekeeper, grocer, Map.of(), Map.of("master", master), Map.of(), List.of(weapons, warehouse, far, grocer));
 		check("the extra stops are the shops and masters near the grocer, without the grocer", new java.util.HashSet<>(TownErrands.extras(town)).equals(java.util.Set.of(weapons, warehouse, master)));
+		// A shop far from the grocer but near the gatekeeper counts too (Talking Island's weapon shop and warehouse).
+		final Point byGate = new Point(3500, 0, 0);
+		final ZoneCatalog.Town spread = new ZoneCatalog.Town("Spread", grocer, gatekeeper, grocer, Map.of(), Map.of(), Map.of(), List.of(byGate, far));
+		check("a shop near the gatekeeper is an extra stop", TownErrands.extras(spread).equals(List.of(byGate)));
 		final java.util.Random random = new java.util.Random(7);
 		final java.util.Set<Point> firsts = new java.util.HashSet<>();
 		final int[] sizes = new int[5];
@@ -4051,6 +4055,8 @@ public class LivingTravelTest
 			}
 			check("every shipped town plan has a shop before the gatekeeper", stops);
 			check("most shipped towns have shops near the grocer (" + withShops + ")", withShops >= 14);
+			final ZoneCatalog.Town island = map.town("Talking Island Village");
+			check("Talking Island's weapon shop and warehouse are extra stops", (island != null) && TownErrands.extras(island).contains(new Point(-86385, 243267, -3717)) && TownErrands.extras(island).contains(new Point(-81512, 243424, -3712)) && (TownErrands.extras(island).size() >= 10));
 		}
 	}
 

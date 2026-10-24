@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
@@ -151,8 +152,11 @@ public class HotColdHandoff
 	// leaves one by one instead of all at once.
 	private static final int DWELL_MIN_MS = 5_000;
 	private static final int DWELL_MAX_MS = 40_000;
-	// On some visits a bot first stops at another NPC of the town (a class master or trainer) on its way to the grocer.
-	private static final int SIDE_STOP_PERCENT = 35;
+	// A live bot that comes into town looks around for a random 0 to this many milliseconds before its first errand, so a
+	// group that arrives together sets off one by one (the order of its stops is its own, see TownErrands).
+	private static final int ERRAND_START_MAX_MS = 15_000;
+	// The errand step of a bot that has done its errands in town (it waits by the gatekeeper).
+	private static final int ERRANDS_DONE = Integer.MAX_VALUE;
 	// On some town walks a bot stops for a few seconds at one of the walk points, as a player looking around.
 	private static final int WALK_PAUSE_PERCENT = 30;
 	private static final int WALK_PAUSE_MIN_MS = 2_000;
@@ -201,7 +205,7 @@ public class HotColdHandoff
 		private volatile long _lastNearAt;
 		// Hot travel state, touched only by the life step on the game thread (under the bot's monitor).
 		private String _applied; // the activity the live character was last put into (null until the first life step)
-		private int _errandStep; // in town: 0 heading to the grocer, 1 to the gatekeeper, 2 done
+		private int _errandStep; // in town: the stop of _errands it heads for (ERRANDS_DONE when it has done them)
 		private double _bestDistance = Double.MAX_VALUE; // closest it has come to the current walk target
 		private long _progressAt; // when it last gained ground
 		private long _fightingSince; // when it started fighting back on the road (0 = not fighting)
@@ -221,10 +225,11 @@ public class HotColdHandoff
 		private long _townWalkPlannedAt;
 		private int _townWalkPause; // the walk point it stops at for a moment (-1 = none on this walk)
 		private long _townWalkPauseUntil;
-		// This town visit (FPC-334): its own seed for the spots it stands at, an NPC it stops at first, how long it stands
-		// at the NPC it is at, and where it strolls while it waits.
+		// This town visit (FPC-334): its own seed for the spots it stands at, the NPCs it visits in order (FPC-349) and when
+		// it sets off to the first, how long it stands at the NPC it is at, and where it strolls while it waits.
 		private long _visitSeed;
-		private Point _sideStop;
+		private List<Point> _errands = List.of();
+		private long _errandsAfter;
 		private long _dwellUntil;
 		private Point _loiterSpot;
 		private long _loiterSince;
@@ -908,7 +913,7 @@ public class HotColdHandoff
 				runErrands(entry, player, bot, life, now);
 				// A live bot shops only once it has actually walked to the grocer and the gatekeeper (the timer is the
 				// cold estimate; streets are longer than a straight line), with an overtime cap so it can never hang.
-				final boolean ready = (entry._errandStep >= 2) && waitInTown(entry, player, bot, life, leg, now, false);
+				final boolean ready = errandsDone(entry) && waitInTown(entry, player, bot, life, leg, now, false);
 				if (leg.done(now) && (ready || (now > (leg.endAt() + ERRAND_OVERTIME_MS))))
 				{
 					step(entry, player, bot, life, now);
@@ -1041,6 +1046,7 @@ public class HotColdHandoff
 					phantoms.setLivingIdle(player, true);
 					phantoms.livingSit(player, false);
 					entry._errandStep = 0;
+					entry._errandsAfter = now + Rnd.get(0, ERRAND_START_MAX_MS);
 					break;
 				}
 				case ColdLife.CLASS_MASTER:
@@ -1084,7 +1090,7 @@ public class HotColdHandoff
 		}
 		else if (ColdLife.IN_TOWN.equals(after))
 		{
-			entry._errandStep = 2; // could not afford a way on yet: waits by the gatekeeper
+			entry._errandStep = ERRANDS_DONE; // could not afford a way on yet: waits by the gatekeeper
 		}
 
 		// Changed class at the class master: the live character takes the new class, its skills and its rotation.
@@ -1113,6 +1119,18 @@ public class HotColdHandoff
 			// A whole-tier upgrade swaps the visible set; with gear kept per slot the pieces were put on above.
 			phantoms.livingSyncSupplies(player, bot.getAdena(), gearLevel, !slots && (gearTier != gearTierNow), bot.getSoulshots(), bot.getPotionKinds(), bot.getArrowItem(), bot.getArrows(), bot.getEscapes());
 		}
+		// Done shopping in town (the town visit or the class master visit is over, see ColdLife.finishErrands): a bot with a
+		// death penalty buys its Scroll: Recovery with the rest of its shopping (FPC-338), whichever NPCs it walked to on
+		// the way (FPC-349). The row pays for it too, so the next supply sync does not hand the adena back.
+		final Town shopTown = (townBefore == null) ? null : life.catalog().town(townBefore);
+		if ((ColdLife.IN_TOWN.equals(before) || ColdLife.CLASS_MASTER.equals(before)) && (shopTown != null) && shopTown.hasGrocer())
+		{
+			final long purse = player.getAdena();
+			if (phantoms.livingBuyRecoveryScroll(player))
+			{
+				bot.setAdena(Math.max(0L, bot.getAdena() - Math.max(0L, purse - player.getAdena())));
+			}
+		}
 		if (teleported)
 		{
 			clearRoute(entry); // a route planned before the teleport starts somewhere else
@@ -1123,23 +1141,18 @@ public class HotColdHandoff
 	}
 
 	/**
-	 * In town: walk to the grocer, then to the gatekeeper, standing a while at the grocer. On some visits it first stops at
-	 * another NPC of the town on the way.
+	 * In town: walk to each stop of this visit in turn (the grocer or other shops, masters and trainers, in its own order,
+	 * then the gatekeeper), standing a while at each before the gatekeeper (FPC-349). What it buys and sells is settled at
+	 * the end of the visit, wherever it walked.
 	 */
 	private void runErrands(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
 		final Town town = life.catalog().town(bot.getTown());
-		if ((town == null) || (entry._errandStep >= 2))
+		if ((town == null) || errandsDone(entry) || (now < entry._errandsAfter))
 		{
 			return;
 		}
-		final boolean side = (entry._errandStep == 0) && (entry._sideStop != null);
-		final Point stop = side ? entry._sideStop : (entry._errandStep == 0) ? town.grocer() : town.gatekeeper();
-		if (stop == null)
-		{
-			entry._errandStep++;
-			return;
-		}
+		final Point stop = entry._errands.get(entry._errandStep);
 		// Its own spot in front of the NPC; once near that spot it is also there when it stands still.
 		final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
 		final Point spot = frontSpot(seed(entry, bot), stop, terrain);
@@ -1154,26 +1167,20 @@ public class HotColdHandoff
 		}
 		final boolean standingNear = standingAt(player, spot, terrain);
 		// Along the town's streets (an arrival point can be thousands of units from the shops, as in the Dwarven Village).
-		// It stands its while at the grocer and a side stop; at the gatekeeper the wait in town takes over.
+		// It stands its while at each stop; at the gatekeeper the wait in town takes over.
 		final boolean there = standingNear || walkInTown(entry, player, bot, spot, now, ERRAND_SPOT_RANGE);
-		if (there && ((entry._errandStep == 1) || dwelled(entry, true, now)))
+		if (there && (stop.equals(town.gatekeeper()) || dwelled(entry, true, now)))
 		{
-			if (side)
-			{
-				entry._sideStop = null;
-			}
-			else
-			{
-				if (entry._errandStep == 0)
-				{
-					// At the grocer: a bot with a death penalty buys its Scroll: Recovery here (FPC-338).
-					PhantomManager.getInstance().livingBuyRecoveryScroll(player);
-				}
-				entry._errandStep++;
-			}
+			entry._errandStep++;
 			entry._dwellUntil = 0L;
 			resetProgress(entry, now);
 		}
+	}
+
+	/** @return whether the live bot has been to every stop of its town visit */
+	private static boolean errandsDone(HotEntry entry)
+	{
+		return entry._errandStep >= entry._errands.size();
 	}
 
 	/** @return whether the bot is in a town with a gatekeeper, where it strolls about while it waits instead of standing still */
@@ -1217,33 +1224,18 @@ public class HotColdHandoff
 
 	/**
 	 * Starts a new town visit (or errand) for the live character: new spots of its own at the NPCs and along the walks, so
-	 * it does not stand in the same place every visit, and on some visits a class master or trainer it stops at before the grocer.
+	 * it does not stand in the same place every visit, and in town the NPCs it visits this time, in its own order.
 	 */
 	private static void newVisit(HotEntry entry, ColdBot bot, ColdLife.Context life)
 	{
 		entry._visitSeed = Rnd.nextLong();
-		entry._sideStop = null;
+		entry._errandsAfter = 0L;
 		entry._dwellUntil = 0L;
 		entry._loiterSpot = null;
 		entry._loiterUntil = 0L;
 		entry._gatekeeperTown = null;
 		final Town town = (bot.getTown() == null) ? null : life.catalog().town(bot.getTown());
-		if ((town == null) || !ColdLife.IN_TOWN.equals(bot.getActivity()) || (town.grocer() == null) || (Rnd.get(100) >= SIDE_STOP_PERCENT))
-		{
-			return;
-		}
-		final List<Point> near = new ArrayList<>();
-		for (Point master : guildNpcs(town))
-		{
-			if (HandoffPolicy.planarDistance(master.x(), master.y(), town.grocer().x(), town.grocer().y()) <= LOITER_RANGE)
-			{
-				near.add(master);
-			}
-		}
-		if (!near.isEmpty())
-		{
-			entry._sideStop = near.get(Rnd.get(near.size()));
-		}
+		entry._errands = ColdLife.IN_TOWN.equals(bot.getActivity()) ? TownErrands.plan(town, ThreadLocalRandom.current()) : List.of();
 	}
 
 	/** @return whether a bot at its place has stood there its while: a random 5 to 40 seconds from when it got there */
@@ -1387,7 +1379,7 @@ public class HotColdHandoff
 			entry._townWalkTarget = target;
 			entry._townWalkPlannedAt = now;
 			final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
-			entry._townWalk = loosen(seed(entry, bot), _townWalks.route(townName, new Point(player.getX(), player.getY(), player.getZ()), target, point -> clearWay(terrain, point, target)), terrain);
+			entry._townWalk = loosen(seed(entry, bot), _townWalks.route(townName, new Point(player.getX(), player.getY(), player.getZ()), target, point -> clearWay(terrain, point, target), seed(entry, bot)), terrain);
 			entry._townWalkIndex = 0;
 			// Now and then it stops for a moment at a point along the way.
 			entry._townWalkPause = ((entry._townWalk.size() >= 3) && (Rnd.get(100) < WALK_PAUSE_PERCENT)) ? Rnd.get(1, entry._townWalk.size() - 2) : -1;
@@ -2008,7 +2000,7 @@ public class HotColdHandoff
 		final ColdLife.Context life = _life;
 		final Town town = ((life == null) || (bot.getTown() == null)) ? null : life.catalog().town(bot.getTown());
 		final Point stop = townStopAt(bot);
-		return ((town != null) && (stop != null) && stop.equals(town.gatekeeper())) ? 2 : 0;
+		return ((town != null) && (stop != null) && stop.equals(town.gatekeeper())) ? ERRANDS_DONE : 0;
 	}
 
 	/**

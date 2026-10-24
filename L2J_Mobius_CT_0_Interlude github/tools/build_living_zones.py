@@ -20,6 +20,9 @@ maintainer) with the server's own data, so every coordinate is real:
   script, placed from data/spawns. They change a bot's class and teach its skills.
 - each town's trainers are the NPCs data/SkillLearn.xml lets teach skills (the guild masters in every village and
   town), placed from data/spawns, with the classes each teaches. A bot learns its skills from one in the town it is in.
+- each town's other shops (traders, warehouse keepers, blacksmiths and the like, by their title in data/stats/npcs,
+  see SHOP_TITLES) are placed from data/spawns. A bot visits one or two of them on some town visits, in a random order
+  with the grocer, so bots do not all walk the same way.
 
 Edit ZONES to change which zones bots use or their level ranges, then re-run:
 
@@ -151,6 +154,21 @@ def load_npcs():
         for match in re.finditer(r'<npc id="(\d+)" level="(\d+)" type="(\w+)" name="([^"]*)"', open(path, encoding="utf-8").read()):
             npcs[int(match.group(1))] = (int(match.group(2)), match.group(3), match.group(4))
     return npcs
+
+
+# NPC titles of the town shops a bot may look in on a town visit besides the grocer (castle and manor merchants carry
+# their town's name as a title and are left out).
+SHOP_TITLES = ("Trader", "Weapons Trader", "Armor Trader", "Jeweler", "Magic Trader", "Grocer", "Warehouse Keeper",
+               "Blacksmith", "Spellbook Seller", "Mineral Trader", "Amulet Seller")
+
+
+def load_titles():
+    """npc id -> title, for the NPCs that have one."""
+    titles = {}
+    for path in glob.glob(os.path.join(DATA, "stats", "npcs", "*.xml")):
+        for match in re.finditer(r'<npc id="(\d+)"[^>]* title="([^"]*)"', open(path, encoding="utf-8").read()):
+            titles[int(match.group(1))] = match.group(2)
+    return titles
 
 
 def load_spawns(npcs):
@@ -329,6 +347,7 @@ def main():
     grocers = grocer_ids()
     masters = class_masters()
     trainers = skill_trainers()
+    titles = load_titles()
 
     def nearest_region(point):
         return min(regions, key=lambda r: dist(r[1], point))
@@ -346,7 +365,7 @@ def main():
         town, arrival = nearest_region(pos)
         if dist(arrival, pos) > 6000:
             continue
-        entry = towns.setdefault(town, {"arrival": arrival, "gatekeepers": [], "grocers": [], "masters": {}, "trainers": []})
+        entry = towns.setdefault(town, {"arrival": arrival, "gatekeepers": [], "grocers": [], "masters": {}, "trainers": [], "shops": []})
         entry["gatekeepers"].append((npc_id, pos))
     for npc_id in sorted(grocers):
         if npc_id not in positions:
@@ -371,6 +390,13 @@ def main():
         town, arrival = nearest_region(pos)
         if town in towns and dist(arrival, pos) <= 6000:
             towns[town]["trainers"].append((npc_id, pos, trainers[npc_id]))
+    for npc_id in sorted(titles):
+        if titles[npc_id] not in SHOP_TITLES or npc_id in grocers or npc_id in masters or npc_id in trainers or npc_id in gatekeepers or npc_id not in positions:
+            continue
+        pos = positions[npc_id]
+        town, arrival = nearest_region(pos)
+        if town in towns and dist(arrival, pos) <= 6000:
+            towns[town]["shops"].append((npc_id, pos))
 
     def routes_to(destination):
         found = []
@@ -398,6 +424,8 @@ def main():
             lines.append('\t\t<master script="%s" npcId="%d" x="%d" y="%d" z="%d" />' % (script, npc_id, x, y, z))
         for npc_id, (x, y, z), classes in entry["trainers"]:
             lines.append('\t\t<trainer npcId="%d" x="%d" y="%d" z="%d" classes="%s" />' % (npc_id, x, y, z, ",".join(str(c) for c in classes)))
+        for npc_id, (x, y, z) in entry["shops"]:
+            lines.append('\t\t<shop npcId="%d" x="%d" y="%d" z="%d" />' % (npc_id, x, y, z))
         # Gatekeeper routes to other towns (a destination counts as a town when it lands near that town's arrival).
         hops = {}
         for npc_id, _pos in entry["gatekeepers"]:

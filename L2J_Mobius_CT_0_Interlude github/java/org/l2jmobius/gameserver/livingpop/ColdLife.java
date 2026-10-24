@@ -2876,32 +2876,48 @@ public final class ColdLife
 	}
 
 	/**
-	 * What a bot buys with this money: the pieces that earn their price back soonest within the time they are worth, best first
-	 * ({@link GearPlanner}); and once nothing is left to buy or save for on that count, whatever else is a good upgrade by the stat rule
-	 * ({@link LivingGear#shop}), since the money has no other use. So the pieces that matter come first and jewelry the model sees no use
-	 * in comes last, but a bot is never held back from gearing up by a piece that pays back slowly. Without a valuation, the stat rule alone.
+	 * What a bot buys with this money. First the gear milestone (FPC-354): a weapon or armor slot below the grade its level
+	 * allows is filled with the cheapest piece of that grade, or a D bridge, it can afford ({@link LivingGear#fillGaps}). While
+	 * a gap is left that it cannot afford yet, it buys nothing else and saves for it. Once the milestone is met, the pieces that
+	 * earn their price back soonest ({@link GearPlanner}), then, with what is left, any other good upgrade it can afford by the
+	 * stat rule (FPC-351). Without a valuation, the stat rule after the milestone.
 	 * @param gear what it wears; updated in place
 	 * @return what it bought, in order
 	 */
 	private static List<LivingGear.Change> shopPieces(ColdBot bot, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Set<LivingGear.Slot> locked)
 	{
+		final List<LivingGear.Change> bought = new ArrayList<>(LivingGear.fillGaps(gear, fit, bot.getLevel(), budget, offers, items, locked));
+		long left = budget;
+		final Set<LivingGear.Slot> filled = EnumSet.noneOf(LivingGear.Slot.class);
+		filled.addAll(locked);
+		for (LivingGear.Change change : bought)
+		{
+			left -= change.price();
+			filled.add(change.slot());
+		}
+		left = Math.max(0L, left);
+		if (LivingGear.gapWish(gear, fit, bot.getLevel(), offers, items, filled) != null)
+		{
+			return bought; // it saves for the gap it cannot close yet
+		}
 		final GearPlanner.Valuation value = gearValue(bot, context);
 		if (value == null)
 		{
-			return LivingGear.shop(gear, fit, bot.getLevel(), budget, offers, items, locked);
+			bought.addAll(LivingGear.shop(gear, fit, bot.getLevel(), left, offers, items, filled));
+			return bought;
 		}
-		final double horizon = gearHorizon(bot, context);
-		final List<LivingGear.Change> ranked = GearPlanner.shop(gear, fit, bot.getLevel(), budget, offers, items, locked, value, horizon);
-		if (!ranked.isEmpty() || (GearPlanner.wish(gear, fit, bot.getLevel(), offers, items, value, horizon) != null))
-		{
-			return ranked; // it buys what pays back, or saves for what would
-		}
-		return LivingGear.shop(gear, fit, bot.getLevel(), budget, offers, items, locked);
+		bought.addAll(GearPlanner.shopThenFill(gear, fit, bot.getLevel(), left, offers, items, filled, value, gearHorizon(bot, context)));
+		return bought;
 	}
 
-	/** The piece a bot saves up for: the one that earns its price back soonest when the model can value gear; when none does (or without a valuation), the first good upgrade by the stat rule. */
+	/** The piece a bot saves up for: the cheapest piece closing its first milestone gap; else the one that earns its price back soonest when the model can value gear; when none does (or without a valuation), the first good upgrade by the stat rule. */
 	private static LivingGear.Change wishOf(Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, int level, List<LivingGear.Offer> offers, LivingGear.Items items, GearPlanner.Valuation value, double horizon)
 	{
+		final LivingGear.Change gap = LivingGear.gapWish(gear, fit, level, offers, items, Set.of());
+		if (gap != null)
+		{
+			return gap; // the gear milestone comes first (FPC-354)
+		}
 		if (value == null)
 		{
 			return LivingGear.wish(gear, fit, level, offers, items);
@@ -3503,6 +3519,106 @@ public final class ColdLife
 		return true;
 	}
 
+	/**
+	 * @param bot a bot
+	 * @param itemId a piece of gear
+	 * @param context the world
+	 * @return how much the piece beats what the bot wears in the slot it would go to, when it would put it on now; 0 when
+	 *         it would not (not its class, above its grade, no better, or no gear kept per slot)
+	 */
+	public static int wearGain(ColdBot bot, int itemId, Context context)
+	{
+		final GearShop shop = context.gear();
+		if ((shop == null) || (bot.getGear() == null) || !shop.wearable(itemId))
+		{
+			return 0;
+		}
+		final LivingGear.Piece piece = shop.items().piece(itemId);
+		if (piece == null)
+		{
+			return 0;
+		}
+		final List<LivingGear.Change> worn = LivingGear.wearDrops(gearOf(bot), List.of(piece), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), bot.getLevel(), shop.items());
+		return worn.isEmpty() ? 0 : Math.max(0, worn.get(0).gain());
+	}
+
+	/**
+	 * Hands each piece of gear in the loot to the member who would put it on and gains the most from it, as players roll for
+	 * a piece they need (FPC-353). A piece its owner already wants stays with it; a piece nobody can use stays where the
+	 * even split put it, to be sold.
+	 * @param loot per member, the drops (moved in place)
+	 * @param members the members, in the same order
+	 * @param life the world
+	 */
+	public static void fitRaidGear(List<List<RaidLoot.Drop>> loot, List<ColdBot> members, ColdLife.Context life)
+	{
+		for (int owner = 0; owner < loot.size(); owner++)
+		{
+			final List<RaidLoot.Drop> mine = loot.get(owner);
+			for (int k = mine.size() - 1; k >= 0; k--)
+			{
+				final RaidLoot.Drop drop = mine.get(k);
+				if ((drop.itemId() == DropYield.ADENA) || (ColdLife.wearGain(members.get(owner), drop.itemId(), life) > 0))
+				{
+					continue;
+				}
+				int best = -1;
+				int bestGain = 0;
+				for (int i = 0; i < members.size(); i++)
+				{
+					final int gain = (i == owner) ? 0 : ColdLife.wearGain(members.get(i), drop.itemId(), life);
+					if (gain > bestGain)
+					{
+						best = i;
+						bestGain = gain;
+					}
+				}
+				if (best >= 0)
+				{
+					mine.remove(k);
+					loot.get(best).add(drop);
+				}
+			}
+		}
+	}
+
+	/**
+	 * Puts on a piece of raid loot when it beats what the bot wears (FPC-353): the piece it takes off goes into its bag (or,
+	 * without item storage, to its loot value) to sell or keep on its town visit like any find.
+	 * @return whether it put the piece on
+	 */
+	public static boolean wearRaidPiece(ColdBot bot, int itemId, Context context, List<DecisionLog.Event> events)
+	{
+		if (wearGain(bot, itemId, context) <= 0)
+		{
+			return false;
+		}
+		final GearShop shop = context.gear();
+		final LivingGear.Items items = shop.items();
+		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		final List<LivingGear.Change> worn = LivingGear.wearDrops(gear, List.of(items.piece(itemId)), fit, bot.getLevel(), items);
+		if (worn.isEmpty())
+		{
+			return false;
+		}
+		for (int removed : worn.get(0).removed())
+		{
+			if (context.storage() != null)
+			{
+				bot.getItems().takeIn(removed, 1L);
+			}
+			else
+			{
+				final LivingGear.Piece old = items.piece(removed);
+				bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + ((old == null) ? 0L : old.sellPrice())));
+			}
+		}
+		setGear(bot, gear, shop);
+		events.add(new DecisionLog.Event(null, "Took " + LivingGear.describe(worn.get(0), fit) + " from the raid and put it on"));
+		return true;
+	}
+
 	/** Puts on the saved pieces it can wear now and that beat what it wears; what it takes off goes into its bag. */
 	private static void wearSaved(ColdBot bot, Context context, List<DecisionLog.Event> events)
 	{
@@ -3949,7 +4065,7 @@ public final class ColdLife
 	 */
 	private static volatile int _expGap;
 	private static volatile GoalRoute.Params _goalRoute = GoalRoute.Params.defaults();
-	private static volatile int _gradeSaveLevels = 3;
+	private static volatile int _gradeSaveLevels = 0;
 
 	/**
 	 * @param route when a hunter farms adena for what it saves up for instead of leveling (FarmForGoals and its tuning)

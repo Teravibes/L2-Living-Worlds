@@ -452,6 +452,133 @@ public final class LivingGear
 		return bought;
 	}
 
+	/** The slots a gear milestone covers, in the order they are filled: weapon, then body armor, then the shield. */
+	public static final List<Slot> MILESTONE_ORDER = List.of(Slot.WEAPON, Slot.CHEST, Slot.LEGS, Slot.HEAD, Slot.GLOVES, Slot.FEET, Slot.SHIELD);
+
+	/**
+	 * The gear milestone (FPC-354), as players gear up: from level 20 a bot owes itself a D grade weapon and armor, from 40
+	 * C grade, and so on. A weapon or armor slot that is empty or below the grade its level allows is a gap. For a gap the
+	 * bot looks at the pieces of that grade, and, while the slot is still below D, the D and better pieces up to that grade
+	 * too (a D piece is the bridge to the next grade). Jewelry is never a gap.
+	 * @return the offers that close this slot's gap, or an empty list when the slot has none (or nothing for sale closes it)
+	 */
+	private static List<Offer> gapOffers(Map<Slot, Integer> gear, Slot slot, Fit fit, int level, List<Offer> offers, Items items)
+	{
+		final int allowed = allowedGrade(level);
+		final List<Offer> closing = new ArrayList<>();
+		if (allowed <= 0)
+		{
+			return closing; // no grade yet: nothing to owe
+		}
+		final Integer wornId = gear.get(slot);
+		if ((slot == Slot.LEGS) && (gear.get(Slot.CHEST) != null))
+		{
+			final Piece chest = items.piece(gear.get(Slot.CHEST));
+			if ((chest != null) && chest.fullBody())
+			{
+				return closing; // a full-body armor covers the legs: the chest slot owes for both
+			}
+		}
+		final int worn = (worth(wornId, fit, items) > 0) ? grade(wornId, items) : -1; // empty or unusable: owes everything
+		if (worn >= allowed)
+		{
+			return closing;
+		}
+		for (Offer offer : offers)
+		{
+			final int grade = offer.piece().grade();
+			final boolean closes = (grade == allowed) || ((worn < 1) && (grade >= 1) && (grade <= allowed));
+			if (closes && (offer.piece().kind() == slot.kind()) && (offer.price() > 0) && (target(gear, offer.piece(), fit, level, items) == slot))
+			{
+				closing.add(offer);
+			}
+		}
+		return closing;
+	}
+
+	/**
+	 * Closes the gaps of the gear milestone it can afford, slot by slot in {@link #MILESTONE_ORDER}: for each gap the piece of
+	 * the full grade if it can afford one (the cheapest, then the better), else the cheapest D bridge it can afford. A gap it
+	 * cannot afford does not stop the next one (an unfunded weapon never holds back armor it can buy).
+	 * @param gear what it wears; updated in place
+	 * @param locked slots it does not shop for
+	 * @return what it bought, in order
+	 */
+	public static List<Change> fillGaps(Map<Slot, Integer> gear, Fit fit, int level, long budget, List<Offer> offers, Items items, Set<Slot> locked)
+	{
+		final List<Change> bought = new ArrayList<>();
+		long left = Math.max(0L, budget);
+		final int allowed = allowedGrade(level);
+		for (Slot slot : MILESTONE_ORDER)
+		{
+			if (locked.contains(slot))
+			{
+				continue;
+			}
+			Offer best = null;
+			for (Offer offer : gapOffers(gear, slot, fit, level, offers, items))
+			{
+				if (offer.price() > left)
+				{
+					continue;
+				}
+				if ((best == null) || ((offer.piece().grade() == allowed) && (best.piece().grade() != allowed)) || ((offer.piece().grade() == best.piece().grade()) && cheaperGap(offer, best, gear, slot, fit, items)))
+				{
+					best = offer;
+				}
+			}
+			if (best != null)
+			{
+				left -= best.price();
+				final int gain = gain(gear, slot, best.piece(), fit, items);
+				bought.add(new Change(slot, best.piece(), best.price(), best.shop(), gain, true, put(gear, slot, best.piece(), items)));
+			}
+		}
+		return bought;
+	}
+
+	/**
+	 * What a bot with a gap it cannot close yet saves for: the cheapest piece that closes its first gap in
+	 * {@link #MILESTONE_ORDER}, whatever it costs. Null when its gear meets the milestone.
+	 * @param locked slots it does not shop for
+	 * @return the piece and its slot, or null
+	 */
+	public static Change gapWish(Map<Slot, Integer> gear, Fit fit, int level, List<Offer> offers, Items items, Set<Slot> locked)
+	{
+		for (Slot slot : MILESTONE_ORDER)
+		{
+			if (locked.contains(slot))
+			{
+				continue;
+			}
+			Offer cheapest = null;
+			for (Offer offer : gapOffers(gear, slot, fit, level, offers, items))
+			{
+				if ((cheapest == null) || cheaperGap(offer, cheapest, gear, slot, fit, items))
+				{
+					cheapest = offer;
+				}
+			}
+			if (cheapest != null)
+			{
+				return new Change(slot, cheapest.piece(), cheapest.price(), cheapest.shop(), gain(gear, slot, cheapest.piece(), fit, items), true, List.of());
+			}
+		}
+		return null;
+	}
+
+	/** Between two pieces closing the same gap: the cheaper, then the better, then as {@link #better}. */
+	private static boolean cheaperGap(Offer offer, Offer than, Map<Slot, Integer> gear, Slot slot, Fit fit, Items items)
+	{
+		if (offer.price() != than.price())
+		{
+			return offer.price() < than.price();
+		}
+		final int one = gain(gear, slot, offer.piece(), fit, items);
+		final int two = gain(gear, slot, than.piece(), fit, items);
+		return (one != two) ? (one > two) : better(offer, than);
+	}
+
 	/**
 	 * The upgrade a bot wants most but cannot afford yet: the first slot in {@link #SHOP_ORDER} with a good upgrade on
 	 * sale, at its cheapest good offer. Used to say what it is saving up for.

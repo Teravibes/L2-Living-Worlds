@@ -2876,27 +2876,48 @@ public final class ColdLife
 	}
 
 	/**
-	 * What a bot buys with this money: first the pieces that earn their price back soonest within the time they are worth
-	 * ({@link GearPlanner}), then, with what is left, any other good upgrade it can afford by the stat rule
-	 * ({@link LivingGear#shop}) in the slots the first pass did not fill. So the pieces that matter come first, but a bot is
-	 * never held back from gearing up within its grade by a piece that pays back slowly or by one it cannot afford yet
-	 * (FPC-351). Without a valuation, the stat rule alone.
+	 * What a bot buys with this money. First the gear milestone (FPC-354): a weapon or armor slot below the grade its level
+	 * allows is filled with the cheapest piece of that grade, or a D bridge, it can afford ({@link LivingGear#fillGaps}). While
+	 * a gap is left that it cannot afford yet, it buys nothing else and saves for it. Once the milestone is met, the pieces that
+	 * earn their price back soonest ({@link GearPlanner}), then, with what is left, any other good upgrade it can afford by the
+	 * stat rule (FPC-351). Without a valuation, the stat rule after the milestone.
 	 * @param gear what it wears; updated in place
 	 * @return what it bought, in order
 	 */
 	private static List<LivingGear.Change> shopPieces(ColdBot bot, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Set<LivingGear.Slot> locked)
 	{
+		final List<LivingGear.Change> bought = new ArrayList<>(LivingGear.fillGaps(gear, fit, bot.getLevel(), budget, offers, items, locked));
+		long left = budget;
+		final Set<LivingGear.Slot> filled = EnumSet.noneOf(LivingGear.Slot.class);
+		filled.addAll(locked);
+		for (LivingGear.Change change : bought)
+		{
+			left -= change.price();
+			filled.add(change.slot());
+		}
+		left = Math.max(0L, left);
+		if (LivingGear.gapWish(gear, fit, bot.getLevel(), offers, items, filled) != null)
+		{
+			return bought; // it saves for the gap it cannot close yet
+		}
 		final GearPlanner.Valuation value = gearValue(bot, context);
 		if (value == null)
 		{
-			return LivingGear.shop(gear, fit, bot.getLevel(), budget, offers, items, locked);
+			bought.addAll(LivingGear.shop(gear, fit, bot.getLevel(), left, offers, items, filled));
+			return bought;
 		}
-		return GearPlanner.shopThenFill(gear, fit, bot.getLevel(), budget, offers, items, locked, value, gearHorizon(bot, context));
+		bought.addAll(GearPlanner.shopThenFill(gear, fit, bot.getLevel(), left, offers, items, filled, value, gearHorizon(bot, context)));
+		return bought;
 	}
 
-	/** The piece a bot saves up for: the one that earns its price back soonest when the model can value gear; when none does (or without a valuation), the first good upgrade by the stat rule. */
+	/** The piece a bot saves up for: the cheapest piece closing its first milestone gap; else the one that earns its price back soonest when the model can value gear; when none does (or without a valuation), the first good upgrade by the stat rule. */
 	private static LivingGear.Change wishOf(Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, int level, List<LivingGear.Offer> offers, LivingGear.Items items, GearPlanner.Valuation value, double horizon)
 	{
+		final LivingGear.Change gap = LivingGear.gapWish(gear, fit, level, offers, items, Set.of());
+		if (gap != null)
+		{
+			return gap; // the gear milestone comes first (FPC-354)
+		}
 		if (value == null)
 		{
 			return LivingGear.wish(gear, fit, level, offers, items);

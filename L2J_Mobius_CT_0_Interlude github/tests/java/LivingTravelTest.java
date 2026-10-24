@@ -128,6 +128,7 @@ public class LivingTravelTest
 		testPartyDrinksNoPotions();
 		testGearPayback();
 		testGearFillAfterPayback();
+		testGearMilestone();
 		testMerchantGearErrand();
 		testCrafters();
 		testCrystallizer();
@@ -711,6 +712,46 @@ public class LivingTravelTest
 		check("an old piece's sale price lowers the cost (25000 net, 300 an hour is 83 hours)", GearPlanner.wish(trade, WARRIOR, 25, pricey, GEAR_ITEMS, weaponOnly, 80.0) == null);
 		check("and 90 hours accepts it", GearPlanner.wish(trade, WARRIOR, 25, pricey, GEAR_ITEMS, weaponOnly, 90.0) != null);
 		check("with nothing to spend it buys nothing", GearPlanner.shop(gear("weapon:10"), WARRIOR, 25, 0L, shopWindow, GEAR_ITEMS, Set.of(), armorMatters, 24.0).isEmpty());
+	}
+
+	/** FPC-354: from level 20 a bot owes itself D grade weapon and armor, weapon first, and saves for a gap it cannot afford. */
+	private static void testGearMilestone()
+	{
+		final LivingGear.Piece chestD = new LivingGear.Piece(60, "Chest of D", LivingGear.Kind.CHEST, 1, "HEAVY", false, false, false, 0, 0, 45, 0, 8000L);
+		final Map<Integer, LivingGear.Piece> all = new HashMap<>(PIECES);
+		all.put(60, chestD);
+		final LivingGear.Piece chestC = new LivingGear.Piece(61, "Chest of C", LivingGear.Kind.CHEST, 2, "HEAVY", false, false, false, 0, 0, 70, 0, 90_000L);
+		all.put(61, chestC);
+		final LivingGear.Items items = all::get;
+		final List<LivingGear.Offer> window = List.of(new LivingGear.Offer(PIECES.get(11), 2500L, true), new LivingGear.Offer(PIECES.get(13), 25_000L, true), new LivingGear.Offer(chestD, 16_000L, true), new LivingGear.Offer(PIECES.get(41), 1000L, true), new LivingGear.Offer(chestC, 400_000L, false));
+
+		// Below 20 nothing is owed.
+		check("below level 20 there is no milestone", LivingGear.gapWish(gear("weapon:10,chest:22,legs:23"), WARRIOR, 15, window, items, Set.of()) == null);
+
+		// At 25 with a no-grade sword: the D sword is owed first and saved for; a better no-grade sword is not bought instead.
+		final LivingGear.Change wish = LivingGear.gapWish(gear("weapon:10,chest:22,legs:23"), WARRIOR, 25, window, items, Set.of());
+		check("at level 25 it owes itself the D sword first", (wish != null) && (wish.slot() == LivingGear.Slot.WEAPON) && (wish.piece().itemId() == 13));
+		final Map<LivingGear.Slot, Integer> poor = gear("weapon:10,chest:22,legs:23");
+		check("with too little money it closes no gap", LivingGear.fillGaps(poor, WARRIOR, 25, 10_000L, window, items, Set.of()).isEmpty());
+
+		// An unfunded weapon does not hold back armor it can buy.
+		final Map<LivingGear.Slot, Integer> armorFirst = gear("weapon:10,chest:22,legs:23");
+		final List<LivingGear.Change> armor = LivingGear.fillGaps(armorFirst, WARRIOR, 25, 20_000L, window, items, Set.of());
+		check("it buys the D chest it can afford while the sword waits", (armor.size() == 1) && (armor.get(0).piece().itemId() == 60) && (armorFirst.get(LivingGear.Slot.WEAPON) == 10));
+
+		// With the money for both, weapon first.
+		final List<LivingGear.Change> both = LivingGear.fillGaps(gear("weapon:10,chest:22,legs:23"), WARRIOR, 25, 50_000L, window, items, Set.of());
+		check("with the money it closes the weapon gap first, then the chest", (both.size() == 2) && (both.get(0).slot() == LivingGear.Slot.WEAPON) && (both.get(1).piece().itemId() == 60));
+		check("jewelry is never a gap", both.stream().noneMatch(c -> c.slot() == LivingGear.Slot.RING1));
+
+		// At 40 a no-grade chest gets the cheap D bridge when the C chest is out of reach; a D chest then owes the C chest.
+		final List<LivingGear.Change> bridge = LivingGear.fillGaps(gear("weapon:13,chest:22"), WARRIOR, 40, 30_000L, window, items, Set.of());
+		check("at level 40 the D chest is the bridge it can afford", (bridge.size() == 1) && (bridge.get(0).piece().itemId() == 60));
+		final List<LivingGear.Change> full = LivingGear.fillGaps(gear("weapon:13,chest:22"), WARRIOR, 40, 500_000L, window, items, Set.of());
+		check("with the money it buys the C chest straight away", (full.size() == 1) && (full.get(0).piece().itemId() == 61));
+		final LivingGear.Change next = LivingGear.gapWish(gear("weapon:13,chest:60"), WARRIOR, 40, window, items, Set.of());
+		check("a D chest at level 40 saves for the C chest", (next != null) && (next.piece().itemId() == 61));
+		check("a locked slot is no gap this visit", LivingGear.gapWish(gear("weapon:13,chest:60"), WARRIOR, 40, window, items, Set.of(LivingGear.Slot.CHEST)) == null);
 	}
 
 	/** FPC-351: after the payback picks, the money left buys any other good upgrade it can afford, within its grade. */

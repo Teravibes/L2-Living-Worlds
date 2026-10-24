@@ -97,6 +97,8 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/TravelConfig.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdLife.java"
 	"java/org/l2jmobius/gameserver/livingpop/EconomyLedger.java"
+	"java/org/l2jmobius/gameserver/livingpop/LivingClock.java"
+	"java/org/l2jmobius/gameserver/livingpop/SimExport.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingSupplies.java"
 	"java/org/l2jmobius/gameserver/livingpop/DropYield.java"
 	"java/org/l2jmobius/gameserver/livingpop/TownStock.java"
@@ -146,6 +148,8 @@ JAVA_MAIN_CLASSES=(
 	"LivingTravelTest"
 	"BotAuditRulesTest"
 	"EconomyLedgerTest"
+	"LivingClockTest"
+	"SimExportTest"
 	"BotItemsTest"
 	"EnchantRatesTest"
 )

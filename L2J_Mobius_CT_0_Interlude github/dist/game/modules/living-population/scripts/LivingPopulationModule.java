@@ -30,6 +30,7 @@ import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.handler.CommunityBoardHandler;
 import org.l2jmobius.gameserver.handler.IParseBoardHandler;
 import org.l2jmobius.gameserver.handler.IVoicedCommandHandler;
+import org.l2jmobius.gameserver.livingpop.LivingClock;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.LivingSupplies;
@@ -219,6 +220,8 @@ public class LivingPopulationModule implements GameModule
 			Math.max(0.0, Math.min(1.0, context.config().getDouble("RespawnUsableShare", 0.5))), //
 			context.config().getBoolean("AggroPulls", true) ? Math.max(0.0, context.config().getDouble("AggroPullRisk", 1.0)) : 0.0, //
 			context.config().getBoolean("ZoneExp", true));
+		LivingPopulationManager.getInstance().setAnalysisExport(context.config().getBoolean("AnalysisExport", false), context.config().getInt("AnalysisSampleMinutes", 10), context.config().getInt("AnalysisMaxMb", 50));
+		LivingClock.setSpeed(context.config().getInt("SimSpeed", 1)); // before start: the clock file is restored at this speed
 		LivingPopulationManager.getInstance().start(config, travel);
 		context.handlers().registerVoicedCommand(new LivingPopulationStatusCommand());
 		if (context.config().getBoolean("WorkOrders", true))
@@ -508,6 +511,31 @@ public class LivingPopulationModule implements GameModule
 
 			// ".livingpop" alone gives the population overview; ".livingpop <name>" shows one bot and its recent decisions.
 			final String name = (params == null) ? "" : params.trim();
+			// ".livingpop speed" shows the sim speed; ".livingpop speed N" sets it until the next restart (SimSpeed in module.ini).
+			if (name.toLowerCase().startsWith("speed ") || name.equalsIgnoreCase("speed"))
+			{
+				final String value = name.substring(5).trim();
+				if (value.isEmpty())
+				{
+					player.sendMessage("Cold simulation speed: " + LivingClock.speed() + "x.");
+					return true;
+				}
+				try
+				{
+					player.sendMessage(LivingPopulationManager.getInstance().setSimSpeed(Integer.parseInt(value)));
+				}
+				catch (NumberFormatException e)
+				{
+					player.sendMessage("Usage: .livingpop speed <1-" + LivingClock.MAX_SPEED + ">");
+				}
+				return true;
+			}
+			// ".livingpop newrun" moves the analysis export's files aside so the next test starts clean.
+			if (name.equalsIgnoreCase("newrun"))
+			{
+				player.sendMessage(LivingPopulationManager.getInstance().startAnalysisRun());
+				return true;
+			}
 			if (name.isEmpty())
 			{
 				player.sendMessage(LivingPopulationManager.getInstance().statusText());

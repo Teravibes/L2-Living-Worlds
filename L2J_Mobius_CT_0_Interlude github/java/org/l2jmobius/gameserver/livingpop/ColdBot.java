@@ -85,7 +85,7 @@ public class ColdBot
 	private volatile ClassPath.Quest _quest;
 	private volatile String _skills;
 	private volatile String _gear;
-	private final DecisionLog _decisions = new DecisionLog();
+	private final DecisionLog _decisions = new DecisionLog(this); // its own: decisions reach the analysis export with the bot
 	// Lifetime hunting counters for the monitor, persisted next to the decision log in stats_json (no schema change).
 	private volatile double _partyDeathFactor; // zone model: the death factor while hunting in the virtual party (0 = hunting alone); not saved
 	private volatile double _partyDeaths = -1.0; // zone model: deaths an hour in the virtual party from the HP model (-1 = none); not saved

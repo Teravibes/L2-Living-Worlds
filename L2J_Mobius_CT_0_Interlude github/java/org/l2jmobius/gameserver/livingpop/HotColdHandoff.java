@@ -636,9 +636,9 @@ public class HotColdHandoff
 		{
 			final Player player = entry._player;
 			final ColdBot bot = entry._bot;
-			if ((player == null) || (bot == null) || _partied.contains(bot.getId()) || (bot.getParty() != 0L))
+			if ((player == null) || (bot == null) || _partied.contains(bot.getId()) || (bot.getParty() != 0L) || _pilots.contains(bot.getId()))
 			{
-				continue; // a party member follows its leader, who may rightly stand still
+				continue; // a party member follows its leader, who may rightly stand still; an autopilot is a GM at the keys
 			}
 			final String activity = bot.getActivity();
 			final org.l2jmobius.gameserver.model.WorldObject aim = player.getTarget();

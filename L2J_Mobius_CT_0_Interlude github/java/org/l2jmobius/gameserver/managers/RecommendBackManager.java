@@ -55,7 +55,7 @@ public final class RecommendBackManager
 	 */
 	public static void onPlayerRecommended(Player player, Player target)
 	{
-		if (!FakePlayersConfig.FAKE_PLAYER_RECOMMEND_BACK || (player == null) || (target == null) || !PhantomManager.getInstance().isPhantom(target) || !rollBack())
+		if (!FakePlayersConfig.FAKE_PLAYER_RECOMMEND_BACK || (player == null) || (target == null) || !PhantomManager.getInstance().isPhantom(target) || PhantomManager.getInstance().isAutopilot(target) || !rollBack())
 		{
 			return;
 		}

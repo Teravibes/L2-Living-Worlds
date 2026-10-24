@@ -1961,6 +1961,10 @@ public class LivingPopulationManager
 
 	private boolean isBotId(long id)
 	{
+		if ((id < 0) && (_handoff.pilotRow(id) != null))
+		{
+			return true; // an autopilot lives as a bot: its orders and refunds go the bots' way
+		}
 		for (ColdBot bot : _bots)
 		{
 			if (bot.getId() == id)
@@ -5767,6 +5771,155 @@ public class LivingPopulationManager
 			LOGGER.info("LivingPopulation: renamed bot " + old + " to " + fresh + " for a new player character.");
 		}
 		return true;
+	}
+
+	/**
+	 * Autopilot (testing tool): a real player's own character lives as a hot living bot from where it stands. It gets an
+	 * in-memory row built from the character (never saved, never in the population list) and the hot life step drives it
+	 * as it drives any hot bot: hunting, leaving a zone it has outgrown, town trips, shopping, the trainer, the class master.
+	 * The character must already be on autopilot. Game thread.
+	 * @param player the character
+	 * @return null when it started, else why not
+	 */
+	public String pilot(Player player)
+	{
+		if (!_started.get() || !_travel || (_handoff.life() == null))
+		{
+			return "Living Population is not running with travel on.";
+		}
+		if (Crafters.isCrafter(player.getPlayerClass().getId()))
+		{
+			return "an Artisan, Warsmith or Maestro would run the Merchant's crafting trade, which is not made for a real character";
+		}
+		if (player.getTotalSubClasses() > 0)
+		{
+			return "a character with subclasses would have its base class changed at the class master";
+		}
+		final ColdLife.Context life = _handoff.life();
+		final long now = System.currentTimeMillis();
+		final ColdBot bot = new ColdBot();
+		bot.setId(-player.getObjectId());
+		bot.setCharId(player.getObjectId());
+		bot.setName(player.getName());
+		final String race = raceLabel(player);
+		bot.setRace(race);
+		bot.setRegion(race);
+		bot.setClassId(player.getPlayerClass().getId());
+		bot.setLevel(player.getLevel());
+		bot.setExpIntoLevel(Math.max(0L, player.getExp() - ExperienceData.getInstance().getExpForLevel(player.getLevel())));
+		bot.setSp(player.getSp());
+		bot.setAdena(player.getAdena());
+		bot.setX(player.getX());
+		bot.setY(player.getY());
+		bot.setZ(player.getZ());
+		bot.setActivity(ColdLife.HUNTING);
+		bot.setPhase("hot");
+		bot.setGoal("hunting");
+		bot.setCreatedAt(now);
+		bot.setUpdatedAt(now);
+		bot.setLastResolvedAt(now);
+		bot.setNextResolveAt(Long.MAX_VALUE);
+		bot.setHotLock(true);
+		final ZoneCatalog.Zone zone = _catalog.zoneAt(new ZoneCatalog.Point(player.getX(), player.getY(), player.getZ()), 3000);
+		if (zone != null)
+		{
+			bot.setZone(zone.name());
+		}
+		else
+		{
+			ColdLife.adoptStartingZone(bot, _catalog);
+		}
+		if (life.skills() != null)
+		{
+			// Its class skills as it knows them now; the trainer adds to them from here.
+			final Set<Integer> tree = new HashSet<>();
+			for (SkillLearn learn : SkillTreeData.getInstance().getCompleteClassSkillTree(player.getPlayerClass()).values())
+			{
+				tree.add(learn.getSkillId());
+			}
+			final Map<Integer, Integer> known = new TreeMap<>();
+			player.getAllSkills().stream().filter(skill -> tree.contains(skill.getId())).forEach(skill -> known.put(skill.getId(), skill.getLevel()));
+			bot.setSkills(SkillPlanner.encode(known));
+		}
+		if (life.gear() != null)
+		{
+			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), life.gear());
+		}
+		// What it carries now, so its first decision is not a restock trip it does not need (and the first supply sync
+		// does not overwrite the character's real stacks with an empty row).
+		HotColdHandoff.captureSupplies(bot, player);
+		bot.getDecisions().add(now, null, "Autopilot: " + player.getName() + " lives as a hot living bot from here" + ((bot.getZone() != null) ? (", in " + bot.getZone()) : ""));
+		if (!PhantomManager.getInstance().setAutopilotLiving(player, bot.getId()) || !_handoff.attachPilot(bot, player))
+		{
+			PhantomManager.getInstance().setAutopilotLiving(player, 0L);
+			return "the living-bot hand-off is not running.";
+		}
+		return null;
+	}
+
+	/**
+	 * Autopilot (testing tool): stops living a player's character as a bot and gives back what its row's bag holds.
+	 * @param player the character
+	 */
+	public void unpilot(Player player)
+	{
+		final long id = -player.getObjectId();
+		if (_handoff.pilotRow(id) != null)
+		{
+			// Its gear order and wish end with it (the row is gone after this); the order lapses the normal way while the
+			// character is still hot, so an advance is refunded to it.
+			_gearOrders.clearWish(id);
+			final GearOrders.Order gone = _gearOrders.remove(id);
+			if (gone != null)
+			{
+				lapse(gone, botById(gone.crafter()));
+			}
+		}
+		if (_handoff.detachPilot(id) != null)
+		{
+			PhantomManager.getInstance().setAutopilotLiving(player, 0L);
+		}
+	}
+
+	/** @return what an autopilot living as a bot is doing, in plain words, or null when it is not one */
+	public String pilotStatus(Player player)
+	{
+		final ColdBot bot = _handoff.pilotRow(-player.getObjectId());
+		return (bot == null) ? null : LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown());
+	}
+
+	/** What a living bot is doing and where, for the watch test command. */
+	public record Watched(String name, int x, int y, int z, int level, String doing)
+	{
+	}
+
+	/** @return the living bot with this name (hot or only a row), or null */
+	public Watched watched(String name)
+	{
+		final ColdBot bot = (name == null) ? null : botNamed(name);
+		if (bot == null)
+		{
+			return null;
+		}
+		return new Watched(bot.getName(), bot.getX(), bot.getY(), bot.getZ(), bot.getLevel(), LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown()));
+	}
+
+	/** "Human", "Elf", "DarkElf", "Orc" or "Dwarf", as the rows name races. */
+	private static String raceLabel(Player player)
+	{
+		switch (player.getRace())
+		{
+			case ELF:
+				return "Elf";
+			case DARK_ELF:
+				return "DarkElf";
+			case ORC:
+				return "Orc";
+			case DWARF:
+				return "Dwarf";
+			default:
+				return "Human";
+		}
 	}
 
 	private ColdBot botNamed(String name)

@@ -374,6 +374,17 @@ public class PhantomManager implements IXmlReader
 	private static final int LIVING_REST_SIT_PERCENT = 50;
 	// A living bot in a party of living bots walks back to its leader beyond this, and helps with a fight within this.
 	private static final double LIVING_PARTY_FOLLOW_RANGE = 900.0;
+	// Autopilot leader with a party: it starts no new pull while a member is farther than this (but nearer than the
+	// ignore range: a member that teleported away is not waited for) or is below these HP / MP percents.
+	private static final double AUTOPILOT_PARTY_WAIT_RANGE = 900.0;
+	private static final double AUTOPILOT_PARTY_IGNORE_RANGE = 4000.0;
+	private static final int AUTOPILOT_PARTY_HP_PERCENT = 60;
+	private static final int AUTOPILOT_PARTY_MP_PERCENT = 30;
+	private static final long AUTOPILOT_PARTY_MAX_WAIT_MS = 60000; // never waits longer than this for an AFK or stuck member to catch up
+	// Once a member dips below those percents, the leader keeps waiting until it is back to REST_STAND_PERCENT HP and
+	// REST_MP_STAND_PERCENT MP (a hunter's own stand-up levels), so a mage gets a real refill, not a release at 30%,
+	// but never longer than this (a member taking damage or with an MP-draining toggle may never get there).
+	private static final long AUTOPILOT_PARTY_MAX_RECOVER_MS = 300000;
 	private static final double LIVING_PARTY_ASSIST_RANGE = 1200.0;
 	private static final int LIVING_REST_MP_SIT_PERCENT = 50;
 	private static final int LIVING_SELF_HEAL_PERCENT = 60;
@@ -1221,11 +1232,14 @@ public class PhantomManager implements IXmlReader
 		long disperseUntil; // when dispersal ends and the auto-hunt starts
 		long huntPauseUntil; // post-kill breather: minimum pause (also the loot-collect window) until this time (0 = hunting)
 		long lootCapAt; // hard cap on the post-kill loot phase, so a phantom never chases unreachable loot forever
+		volatile int partyRecoverOid; // autopilot leader: the party member it waits on to recover HP/MP (0 = none)
+		volatile long partyRecoverSince; // when that wait began
 		int claimedOid; // object id of the monster this phantom currently owns (0 = none)
 		int lastMobX; // last known position of the engaged mob, so a caster can walk to the loot after a kill
 		int lastMobY;
 		volatile boolean buddyEngaged; // buddy is partied/claimed by a player: skip the proximity despawn (grace)
 		volatile boolean recruited; // recruited combat party member: PhantomPartyManager owns it; skip ALL hunter logic
+		volatile boolean autopilot; // a real player's own character on autopilot: hunts like a field phantom, never revived, never starts PvP
 		int friendOwnerId; // objectId of the real player this regular was login-spawned to accompany (0 = not a friend spawn)
 		volatile long livingBotId; // id of the Living Population cold row this phantom materializes (0 = not a living-population bot)
 		// Living Population travel or town visit (walking, casting a Scroll of Escape, shopping, AFK): the module drives the
@@ -3599,7 +3613,11 @@ public class PhantomManager implements IXmlReader
 		phantom.teleToLocation(x, y, GeoEngine.getInstance().getHeight(x, y, z));
 		// A clientless character stays removed from the world until this runs: stock teleToLocation only finishes the
 		// teleport for a detached client. Without it the handoff found no body and sent the bot back to cold (FPC-308).
-		phantom.onTeleported();
+		// An autopilot has a real client, which finishes the teleport itself once it has loaded.
+		if (!isAutopilot(phantom))
+		{
+			phantom.onTeleported();
+		}
 		showLivingLook(phantom);
 	}
 
@@ -3660,7 +3678,10 @@ public class PhantomManager implements IXmlReader
 				if ((id > 0) && (id != shotId))
 				{
 					phantom.removeAutoSoulShot(id);
-					setLivingItemCount(phantom, id, 0);
+					if ((data == null) || !data.autopilot) // an autopilot's other grades are the player's own: left alone
+					{
+						setLivingItemCount(phantom, id, 0);
+					}
 				}
 			}
 		}
@@ -3690,7 +3711,10 @@ public class PhantomManager implements IXmlReader
 		}
 		for (int id : otherArrows)
 		{
-			setLivingItemCount(phantom, id, 0);
+			if ((data == null) || !data.autopilot) // an autopilot's spare arrows are the player's own: left alone
+			{
+				setLivingItemCount(phantom, id, 0);
+			}
 		}
 		if (arrowId > 0)
 		{
@@ -5453,6 +5477,10 @@ public class PhantomManager implements IXmlReader
 	 */
 	private void enableAutoHunt(Player phantom, boolean mage, PhantomData data)
 	{
+		if (data.autopilot && (_phantoms.get(phantom.getObjectId()) != data))
+		{
+			return; // autopilot was turned off while a tick still held this record
+		}
 		final AutoPlaySettingsHolder settings = phantom.getAutoPlaySettings();
 		settings.setNextTargetMode(TARGET_MODE_MONSTER);
 		// Long-range search so they actively seek mobs across the zone (short range left them standing idle
@@ -5862,6 +5890,11 @@ public class PhantomManager implements IXmlReader
 		if (data.companion)
 		{
 			despawnCompanion(data); // a real player's own character: saved, never deleted
+			return;
+		}
+		if (data.autopilot)
+		{
+			stopAutopilot(data.player); // a real player's own character on autopilot: handed back, never removed or deleted
 			return;
 		}
 		// isRegular (not a raw account check) so a phantom promoted THIS session - whose final in-memory
@@ -6352,9 +6385,9 @@ public class PhantomManager implements IXmlReader
 	public PartyRole adoptFriendForParty(Player friend)
 	{
 		final PhantomData data = (friend == null) ? null : _phantoms.get(friend.getObjectId());
-		if (data == null)
+		if ((data == null) || data.autopilot)
 		{
-			return null;
+			return null; // an autopilot character is a real player: it is invited like one, never adopted as a bot
 		}
 		final PartyRole role = roleForClass(friend.getPlayerClass());
 		if (data.recruited)
@@ -6499,6 +6532,228 @@ public class PhantomManager implements IXmlReader
 	{
 		final PhantomData data = (player == null) ? null : _phantoms.get(player.getObjectId());
 		return (data != null) && data.companion;
+	}
+
+	/**
+	 * Autopilot (testing tool): hands a real, online player's own character to the field-hunter logic, so it hunts exactly
+	 * like a hot field phantom around where it stands: the AutoPlay scanner, target deconfliction and post-kill breathers,
+	 * the mage casting/kiting tick, rest and roam, class recovery and the class playstyle engine. Nothing is added to its
+	 * inventory; its shots and best healing potion are switched to auto-use when it carries them. It never starts PvP and
+	 * is released (not revived) when it dies. While on autopilot it counts as a phantom ({@link #isPhantom}).
+	 * @param player the player's character, online
+	 * @return {@code false} if it cannot start (dead, Olympiad, private store) or this manager already drives it
+	 */
+	public boolean startAutopilot(Player player)
+	{
+		if ((player == null) || player.isDead() || player.isInOlympiadMode() || player.isInStoreMode() || _phantoms.containsKey(player.getObjectId()))
+		{
+			return false;
+		}
+		final boolean mage = roleForClass(player.getPlayerClass()).mage;
+		armCompanionSupplies(player, mage);
+		registerAutoSkills(player);
+		final PhantomData data = new PhantomData(player, player.getLocation(), null, mage, BuddyRole.NONE);
+		data.autopilot = true;
+		_phantoms.put(player.getObjectId(), data);
+		if (player.isSitting())
+		{
+			player.standUp();
+		}
+		player.setRunning();
+		enableAutoHunt(player, mage, data);
+		startSupervising();
+		LOGGER.info(getClass().getSimpleName() + ": Autopilot on for '" + player.getName() + "' (" + player.getPlayerClass() + ", level " + player.getLevel() + (mage ? ", mage" : "") + ").");
+		return true;
+	}
+
+	/**
+	 * Hands an autopilot character back to its player: the hunter logic lets go, AutoPlay and AutoUse stop and the auto
+	 * skills, buffs and auto-attack it was given are cleared (its shot and potion auto-use stay on).
+	 * @return {@code false} if the player was not on autopilot
+	 */
+	public boolean stopAutopilot(Player player)
+	{
+		final PhantomData data = (player == null) ? null : _phantoms.get(player.getObjectId());
+		if ((data == null) || !data.autopilot)
+		{
+			return false;
+		}
+		if (data.livingBotId != 0)
+		{
+			LivingPopulationManager.getInstance().unpilot(player); // gives back what its bot bag holds
+		}
+		_phantoms.remove(player.getObjectId());
+		unparkHunterPlaystyle(player, data);
+		setClaimedMob(data, 0);
+		AutoPlayTaskManager.getInstance().stopAutoPlay(player);
+		AutoUseTaskManager.getInstance().stopAutoUseTask(player);
+		final AutoUseSettingsHolder autoUse = player.getAutoUseSettings();
+		autoUse.getAutoSkills().clear();
+		autoUse.getAutoBuffs().clear();
+		autoUse.getAutoActions().remove(Integer.valueOf(AUTO_ATTACK_ACTION));
+		if (!player.isDead())
+		{
+			if (player.isSitting())
+			{
+				player.standUp();
+			}
+			player.getAI().setIntention(Intention.ACTIVE);
+		}
+		LOGGER.info(getClass().getSimpleName() + ": Autopilot off for '" + player.getName() + "'.");
+		return true;
+	}
+
+	/**
+	 * Tags an autopilot character as living as a Living Population bot (the hot life step drives it), or clears the tag.
+	 * @param player the character
+	 * @param botId its in-memory row id (negative), or 0 to clear
+	 * @return {@code false} if the player is not on autopilot
+	 */
+	public boolean setAutopilotLiving(Player player, long botId)
+	{
+		final PhantomData data = (player == null) ? null : _phantoms.get(player.getObjectId());
+		if ((data == null) || !data.autopilot)
+		{
+			return false;
+		}
+		data.livingBotId = botId;
+		if ((botId == 0) && data.livingIdle)
+		{
+			data.livingIdle = false;
+		}
+		return true;
+	}
+
+	/** @return {@code true} if the player's own character is on autopilot */
+	public boolean isAutopilot(Player player)
+	{
+		final PhantomData data = (player == null) ? null : _phantoms.get(player.getObjectId());
+		return (data != null) && data.autopilot;
+	}
+
+	/**
+	 * Why an autopilot leader should hold before its next pull, or null when it may go: a party member (alive, not
+	 * teleported far away) that is out of range or low on HP or MP. Always null for anything but an autopilot leader.
+	 */
+	private static String autopilotPartyWait(PhantomData data)
+	{
+		final Player leader = data.player;
+		final Party party = data.autopilot ? leader.getParty() : null;
+		if (party == null)
+		{
+			return null;
+		}
+		final int recovering = data.partyRecoverOid;
+		if ((recovering != 0) && ((System.currentTimeMillis() - data.partyRecoverSince) < AUTOPILOT_PARTY_MAX_RECOVER_MS))
+		{
+			for (Player member : party.getMembers())
+			{
+				if ((member.getObjectId() == recovering) && !member.isDead() && (member.calculateDistance2D(leader) <= AUTOPILOT_PARTY_IGNORE_RANGE) && ((member.getCurrentHpPercent() < REST_STAND_PERCENT) || (member.getCurrentMpPercent() < REST_MP_STAND_PERCENT)))
+				{
+					return member.getName() + " recovering (HP " + (int) member.getCurrentHpPercent() + "%, MP " + (int) member.getCurrentMpPercent() + "%)";
+				}
+			}
+			data.partyRecoverOid = 0; // recovered, dead, gone far or left the party
+		}
+		else if (recovering != 0)
+		{
+			data.partyRecoverOid = 0; // waited long enough; a member that dips low again starts a new wait
+		}
+		for (Player member : party.getMembers())
+		{
+			if ((member == leader) || member.isDead())
+			{
+				continue;
+			}
+			final double distance = member.calculateDistance2D(leader);
+			if (distance > AUTOPILOT_PARTY_IGNORE_RANGE)
+			{
+				continue;
+			}
+			if (distance > AUTOPILOT_PARTY_WAIT_RANGE)
+			{
+				return member.getName() + " catching up";
+			}
+			if ((member.getCurrentHpPercent() < AUTOPILOT_PARTY_HP_PERCENT) || (member.getCurrentMpPercent() < AUTOPILOT_PARTY_MP_PERCENT))
+			{
+				data.partyRecoverSince = System.currentTimeMillis();
+				data.partyRecoverOid = member.getObjectId();
+				return member.getName() + " recovering (HP " + (int) member.getCurrentHpPercent() + "%, MP " + (int) member.getCurrentMpPercent() + "%)";
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * One line on what the field-hunter logic is doing with an autopilot character right now, read from the same state
+	 * its ticks decide on (rest, breather, kiting, class recovery, loot, target, roam), plus the last skill it used and
+	 * whether the class playstyle or plain AutoUse picks its skills. For the on-screen autopilot status.
+	 * @return the status line, or {@code null} if the player is not on autopilot
+	 */
+	public String autopilotStatus(Player player)
+	{
+		final PhantomData data = (player == null) ? null : _phantoms.get(player.getObjectId());
+		if ((data == null) || !data.autopilot)
+		{
+			return null;
+		}
+		final long now = System.currentTimeMillis();
+		final int hp = (int) player.getCurrentHpPercent();
+		final int mp = (int) player.getCurrentMpPercent();
+		final WorldObject target = player.getTarget();
+		final Monster mob = ((target instanceof Monster) && !((Monster) target).isDead()) ? (Monster) target : null;
+		final String living = (data.livingBotId != 0) ? LivingPopulationManager.getInstance().pilotStatus(player) : null;
+		final String doing;
+		if (data.livingIdle && (living != null))
+		{
+			doing = "Living bot: " + living; // the life step drives it (travel, town, trainer); the hunter logic waits
+		}
+		else if (data.classRecovering)
+		{
+			doing = "Class recovery (safe sustain)";
+		}
+		else if (data.resting)
+		{
+			doing = "Resting until HP " + REST_STAND_PERCENT + "% and MP " + REST_MP_STAND_PERCENT + "%";
+		}
+		else if (data.dispersing)
+		{
+			doing = "Spreading out before hunting";
+		}
+		else if (data.kiteUntil > now)
+		{
+			doing = "Kiting back" + ((mob != null) ? " from " + mob.getName() : "");
+		}
+		else if ((data.huntPauseUntil > 0) && (autopilotPartyWait(data) != null))
+		{
+			doing = "Waiting for the party: " + autopilotPartyWait(data);
+		}
+		else if (data.huntPauseUntil > now)
+		{
+			doing = "Post-kill breather, collecting loot";
+		}
+		else if (player.getAI().getIntention() == Intention.PICK_UP)
+		{
+			doing = "Picking up loot";
+		}
+		else if (mob != null)
+		{
+			doing = (player.isInCombat() ? "Fighting " : "Going for ") + mob.getName() + " (Lv " + mob.getLevel() + ", " + (int) mob.getCurrentHpPercent() + "% HP)";
+		}
+		else if (autopilotPartyWait(data) != null)
+		{
+			doing = "Waiting for the party: " + autopilotPartyWait(data);
+		}
+		else if (player.isMoving())
+		{
+			doing = "Roaming: nothing in reach";
+		}
+		else
+		{
+			doing = "Looking for a target";
+		}
+		final Skill last = player.getLastSkillCast();
+		return ((living != null) && !data.livingIdle ? ("[Living: " + living + "]  ") : "") + doing + "  |  HP " + hp + "% MP " + mp + "%" + ((last != null) ? "  |  last skill: " + last.getName() : "") + "  |  " + (data.playstyleParked ? "class playstyle" : "AutoUse") + (data.mage ? ", caster" : "");
 	}
 
 	/**
@@ -7048,9 +7303,9 @@ public class PhantomManager implements IXmlReader
 					resetSpotObservation(data);
 				}
 			}
-			if (data.olympian)
+			if (data.olympian || data.autopilot)
 			{
-				continue; // an Olympiad noble fights only in its matches, driven by serviceOlympian
+				continue; // an Olympiad noble fights only in its matches, driven by serviceOlympian; an autopilot never starts PvP
 			}
 			try
 			{
@@ -9398,7 +9653,7 @@ public class PhantomManager implements IXmlReader
 	 */
 	public boolean answerDuelChallenge(Player challenger, Player target)
 	{
-		if ((challenger == null) || (target == null) || !isPhantom(target))
+		if ((challenger == null) || (target == null) || !isPhantom(target) || isAutopilot(target))
 		{
 			return false;
 		}
@@ -9584,7 +9839,7 @@ public class PhantomManager implements IXmlReader
 		}
 		sayNearby(phantom, DUEL_CHALLENGE_LINES);
 		final PhantomData other = _phantoms.get(opponent.getObjectId());
-		if (other != null)
+		if ((other != null) && !other.autopilot)
 		{
 			// Phantom versus phantom: the opponent has no client either, so it answers right here.
 			// Reserve the opponent first (FPC-114), so it cannot be booked by another challenge or engagement meanwhile.
@@ -9805,7 +10060,7 @@ public class PhantomManager implements IXmlReader
 				_duelTargetCooldownUntil.remove(p.getObjectId(), until); // stale entry; prune it
 			}
 			final PhantomData other = _phantoms.get(p.getObjectId());
-			if (other != null)
+			if ((other != null) && !other.autopilot) // an autopilot character is a real player: it gets the normal dialog
 			{
 				// Another phantom: only when phantoms may fight each other, only an idle field hunter, and only with a
 				// real player close enough to see it.
@@ -9918,7 +10173,7 @@ public class PhantomManager implements IXmlReader
 					}
 					final boolean enRoute = data.mage && ((data.lastMobX != 0) || (data.lastMobY != 0)) && (Math.hypot(phantom.getX() - data.lastMobX, phantom.getY() - data.lastMobY) > LOOT_WALK_RANGE);
 					final boolean looting = grabLoot(phantom, data);
-					if ((!enRoute && !looting && (now >= data.huntPauseUntil)) || (now >= data.lootCapAt))
+					if (((!enRoute && !looting && (now >= data.huntPauseUntil)) || (now >= data.lootCapAt)) && ((autopilotPartyWait(data) == null) || ((data.partyRecoverOid == 0) && (now >= (data.lootCapAt + AUTOPILOT_PARTY_MAX_WAIT_MS)))))
 					{
 						data.huntPauseUntil = 0;
 						enableAutoHunt(phantom, data.mage, data);
@@ -9960,7 +10215,7 @@ public class PhantomManager implements IXmlReader
 				}
 				final Monster monster = (Monster) target;
 				// Always defer to a real player fighting this monster.
-				if (isContestedByPlayer(monster))
+				if (isContestedByPlayer(monster, phantom))
 				{
 					noteKillSteal(data, monster, System.currentTimeMillis());
 					yieldTarget(phantom);
@@ -10056,6 +10311,10 @@ public class PhantomManager implements IXmlReader
 				{
 					continue;
 				}
+				if (autoPlayWillLoot(phantom))
+				{
+					continue; // let AutoPlay finish picking up (e.g. a party member's drops); a new target here made the two fight every tick
+				}
 				final Monster mob = nearestFreeMonster(phantom, owner);
 				if (mob != null)
 				{
@@ -10139,7 +10398,7 @@ public class PhantomManager implements IXmlReader
 	{
 		// A living bot hunts near its level and stays in its zone; far-below monsters only when nothing else is there.
 		final PhantomData data = _phantoms.get(phantom.getObjectId());
-		final Location home = ((data != null) && (data.livingBotId > 0) && !data.recruited) ? data.home : null;
+		final Location home = ((data != null) && (data.livingBotId != 0) && !data.recruited) ? data.home : null;
 		final List<Monster> low = new ArrayList<>();
 		final List<Monster> nearby = new ArrayList<>();
 		final List<Monster> candidates = new ArrayList<>();
@@ -10150,7 +10409,7 @@ public class PhantomManager implements IXmlReader
 				continue;
 			}
 			nearby.add(monster);
-			if (claimed.containsKey(monster.getObjectId()) || isContestedByPlayer(monster) || isPhantomForbiddenTarget(monster))
+			if (claimed.containsKey(monster.getObjectId()) || isContestedByPlayer(monster, phantom) || isPhantomForbiddenTarget(monster))
 			{
 				continue;
 			}
@@ -10254,7 +10513,7 @@ public class PhantomManager implements IXmlReader
 			{
 				continue; // only a live OTHER mob that is actually on this phantom
 			}
-			if (claimed.containsKey(monster.getObjectId()) || isContestedByPlayer(monster) || !monster.isAutoAttackable(phantom))
+			if (claimed.containsKey(monster.getObjectId()) || isContestedByPlayer(monster, phantom) || !monster.isAutoAttackable(phantom))
 			{
 				continue; // taken by another phantom this tick, a real player's kill, or not attackable
 			}
@@ -10460,11 +10719,14 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/** @return {@code true} if a real, client-connected player is fighting this monster (phantoms must defer). */
-	private static boolean isContestedByPlayer(Monster monster)
+	private static boolean isContestedByPlayer(Monster monster, Player hunter)
 	{
-		// Phantoms/offline players have no client; only a genuine player counts as "the player is hitting it".
+		// Phantoms/offline players have no client; only a genuine player counts as "the player is hitting it". The hunter
+		// itself and its own party never count: an autopilot hunter IS a real player, and deferring to itself made it drop
+		// every mob the moment the mob turned on it or it landed a hit (an ordinary phantom has no client, so for it this
+		// changes nothing).
 		final WorldObject monsterTarget = monster.getTarget();
-		if ((monsterTarget instanceof Player) && !((Player) monsterTarget).isInOfflineMode())
+		if ((monsterTarget instanceof Player) && !((Player) monsterTarget).isInOfflineMode() && !isOwnSide(hunter, (Player) monsterTarget))
 		{
 			return true;
 		}
@@ -10472,7 +10734,7 @@ public class PhantomManager implements IXmlReader
 		// also honour the aggro list: if any real player has put damage/hate on it, the phantom yields.
 		for (Creature attacker : monster.getAggroList().keySet())
 		{
-			if (attacker.isPlayer() && !attacker.asPlayer().isInOfflineMode())
+			if (attacker.isPlayer() && !attacker.asPlayer().isInOfflineMode() && !isOwnSide(hunter, attacker.asPlayer()))
 			{
 				return true;
 			}
@@ -10480,7 +10742,30 @@ public class PhantomManager implements IXmlReader
 		return false;
 	}
 
+	/** @return whether this player is the hunter itself or a member of the hunter's party */
+	private static boolean isOwnSide(Player hunter, Player player)
+	{
+		return (player == hunter) || ((hunter.getParty() != null) && hunter.getParty().containsPlayer(player));
+	}
+
 	/** Drops a phantom's current target and stops its attack so AutoPlay re-selects a free monster. */
+	/** @return whether AutoPlay's own pickup pass has a drop to walk to (same rules as its pickup block). */
+	private static boolean autoPlayWillLoot(Player phantom)
+	{
+		if (!phantom.getAutoPlaySettings().doPickup() || !phantom.isInventoryUnder90(false))
+		{
+			return false;
+		}
+		for (Item item : World.getInstance().getVisibleObjectsInRange(phantom, Item.class, 200))
+		{
+			if ((item != null) && item.isSpawned() && !AutoPlayConfig.IGNORED_AUTO_PICK_ITEMS.contains(item.getId()) && item.getDropProtection().tryPickUp(phantom) && GeoEngine.getInstance().canMoveToTarget(phantom.getX(), phantom.getY(), phantom.getZ(), item.getX(), item.getY(), item.getZ(), phantom.getInstanceId()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private void yieldTarget(Player phantom)
 	{
 		if (phantom.getAI().getIntention() == Intention.ATTACK)
@@ -10627,6 +10912,10 @@ public class PhantomManager implements IXmlReader
 					{
 						releaseDuelRequest(phantom, resolvePvpTarget(data)); // FPC-113: no open challenge from a phantom that is gone
 					}
+					if (data.autopilot)
+					{
+						stopAutopilot(phantom); // a real player who logged out: let go of it the normal way (and of its living-bot entry)
+					}
 					_phantoms.remove(phantom.getObjectId());
 					continue;
 				}
@@ -10656,6 +10945,12 @@ public class PhantomManager implements IXmlReader
 					continue;
 				}
 
+				if (phantom.isDead() && data.autopilot && (data.livingBotId == 0))
+				{
+					stopAutopilot(phantom);
+					phantom.sendMessage("Autopilot off: you died.");
+					continue;
+				}
 				if (phantom.isDead())
 				{
 					if (data.deadSince == 0)
@@ -10838,7 +11133,10 @@ public class PhantomManager implements IXmlReader
 				else if (!data.resting && !danger && (phantom.getTarget() == null))
 				{
 					data.idleTargetTicks = 0;
-					roam(phantom, data);
+					if (autopilotPartyWait(data) == null)
+					{
+						roam(phantom, data); // an autopilot leader stays put while its party catches up or recovers
+					}
 				}
 			}
 			catch (Exception e)

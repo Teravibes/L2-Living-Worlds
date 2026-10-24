@@ -4016,7 +4016,7 @@ public class PhantomPartyManager
 
 	private boolean isPhantomMember(Player player)
 	{
-		return _members.containsKey(player.getObjectId()) || PhantomManager.getInstance().isPhantom(player);
+		return _members.containsKey(player.getObjectId()) || (PhantomManager.getInstance().isPhantom(player) && !PhantomManager.getInstance().isAutopilot(player));
 	}
 
 	/**

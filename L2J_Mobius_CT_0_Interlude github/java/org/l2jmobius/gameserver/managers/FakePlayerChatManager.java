@@ -2681,6 +2681,12 @@ public class FakePlayerChatManager implements IXmlReader
 		{
 			return;
 		}
+		if (PhantomManager.getInstance().isAutopilot(regular))
+		{
+			// A real player on autopilot counts as a phantom, but its whispers are its own: deliver it, no bot reply.
+			regular.sendPacket(new CreatureSay(player, ChatType.WHISPER, player.getName(), message));
+			return;
+		}
 		final String regularName = regular.getName();
 		final String playerName = player.getName();
 		// FPC-064: serialize FRIEND turns per (player, regular), like the other private modes. FPC-073: keyed

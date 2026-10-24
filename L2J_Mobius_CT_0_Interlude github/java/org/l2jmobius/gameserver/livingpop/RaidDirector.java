@@ -327,6 +327,7 @@ public final class RaidDirector
 		{
 			final List<RaidLoot.Drop> drops = RaidLoot.roll(boss.loot(), org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, _random);
 			loot = RaidLoot.share(drops, size, DropYield.ADENA, drop -> host.value(drop.itemId()) * drop.count(), _random.nextInt(Math.max(1, size)));
+			ColdLife.fitRaidGear(loot, raid.members(), life);
 			if (!_config.sync()) // with sync on the world's boss died above and its own respawn timer runs
 			{
 				_respawnAt.put(boss.id(), now + Math.max(60_000L, boss.delayMs() - boss.randomMs() + (long) (_random.nextDouble() * 2.0 * boss.randomMs())));
@@ -378,7 +379,12 @@ public final class RaidDirector
 						}
 						else if (town != null)
 						{
-							host.stock(bot, town.name(), drop.itemId(), drop.count(), events);
+							final boolean worn = ColdLife.wearRaidPiece(bot, drop.itemId(), life, events);
+							final long rest = worn ? (drop.count() - 1L) : drop.count();
+							if (rest > 0L)
+							{
+								host.stock(bot, town.name(), drop.itemId(), rest, events);
+							}
 						}
 					}
 					host.experience(bot, Math.round(expEach), Math.round(spEach), events);

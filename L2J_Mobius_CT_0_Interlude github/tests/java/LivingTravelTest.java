@@ -127,6 +127,7 @@ public class LivingTravelTest
 		testWaryAfterDeath();
 		testPartyDrinksNoPotions();
 		testGearPayback();
+		testGearFillAfterPayback();
 		testMerchantGearErrand();
 		testCrafters();
 		testCrystallizer();
@@ -143,6 +144,7 @@ public class LivingTravelTest
 		testGearRules();
 		testGearShopping();
 		testGearDrops();
+		testRaidGear();
 		testBotItems();
 		testTownTraders();
 		testGearShopSafety();
@@ -709,6 +711,35 @@ public class LivingTravelTest
 		check("an old piece's sale price lowers the cost (25000 net, 300 an hour is 83 hours)", GearPlanner.wish(trade, WARRIOR, 25, pricey, GEAR_ITEMS, weaponOnly, 80.0) == null);
 		check("and 90 hours accepts it", GearPlanner.wish(trade, WARRIOR, 25, pricey, GEAR_ITEMS, weaponOnly, 90.0) != null);
 		check("with nothing to spend it buys nothing", GearPlanner.shop(gear("weapon:10"), WARRIOR, 25, 0L, shopWindow, GEAR_ITEMS, Set.of(), armorMatters, 24.0).isEmpty());
+	}
+
+	/** FPC-351: after the payback picks, the money left buys any other good upgrade it can afford, within its grade. */
+	private static void testGearFillAfterPayback()
+	{
+		final GearPlanner.Valuation armorMatters = worn -> (30.0 * stat(worn, true)) + (200.0 * stat(worn, false));
+		final List<LivingGear.Offer> shopWindow = List.of(new LivingGear.Offer(PIECES.get(11), 2500L, true), new LivingGear.Offer(PIECES.get(22), 4000L, true), new LivingGear.Offer(PIECES.get(41), 1000L, true), new LivingGear.Offer(PIECES.get(13), 25_000L, true));
+
+		// The weapon pays back too slowly for a four hour horizon: the payback rule alone leaves it, the fill buys it.
+		final Map<LivingGear.Slot, Integer> slow = gear("weapon:10,chest:22,legs:23");
+		final List<LivingGear.Change> filled = GearPlanner.shopThenFill(slow, WARRIOR, 15, 100_000L, shopWindow, GEAR_ITEMS, Set.of(), armorMatters, 4.0);
+		check("a weapon that pays back slowly is still bought with the money left", filled.stream().anyMatch(c -> (c.slot() == LivingGear.Slot.WEAPON) && (c.piece().itemId() == 11)) && (slow.get(LivingGear.Slot.WEAPON) == 11));
+		check("and so is the ring, once the money has no other use", filled.stream().anyMatch(c -> c.slot() == LivingGear.Slot.RING1));
+		check("a grade it has not reached is not bought", filled.stream().noneMatch(c -> c.piece().itemId() == 13));
+
+		// The payback pick comes first and its slot is not shopped again in the fill.
+		final Map<LivingGear.Slot, Integer> both = gear("weapon:10,chest:20,legs:21");
+		final List<LivingGear.Change> order = GearPlanner.shopThenFill(both, WARRIOR, 15, 100_000L, shopWindow, GEAR_ITEMS, Set.of(), armorMatters, 24.0);
+		check("the payback pick comes first", !order.isEmpty() && (order.get(0).slot() == LivingGear.Slot.CHEST));
+		check("no slot is bought twice", order.stream().map(LivingGear.Change::slot).distinct().count() == order.size());
+
+		// It never spends more than it has: with money for the armor only, the fill buys nothing more.
+		final Map<LivingGear.Slot, Integer> tight = gear("weapon:10,chest:20,legs:21");
+		final List<LivingGear.Change> tightBuys = GearPlanner.shopThenFill(tight, WARRIOR, 15, 4500L, shopWindow, GEAR_ITEMS, Set.of(), armorMatters, 24.0);
+		check("the fill stays within the money left", tightBuys.stream().mapToLong(LivingGear.Change::price).sum() <= 4500L);
+
+		// A locked slot stays locked in both passes.
+		final List<LivingGear.Change> lockedBuys = GearPlanner.shopThenFill(gear("weapon:10,chest:22,legs:23"), WARRIOR, 15, 100_000L, shopWindow, GEAR_ITEMS, Set.of(LivingGear.Slot.WEAPON), armorMatters, 4.0);
+		check("a locked slot is left alone by the fill", lockedBuys.stream().noneMatch(c -> c.slot() == LivingGear.Slot.WEAPON));
 	}
 
 	/** The weapon's P.Atk (weapon true) or the P.Def of the armor worn, for the made-up valuation in the gear payback test. */
@@ -3208,6 +3239,35 @@ public class LivingTravelTest
 		check("sells the rest with what it took off", loot == (2000L + 750L + 100L));
 		check("lists what it keeps to sell", log.stream().anyMatch(e -> e.text().equals("Picked up Bow, Helmet while hunting, to sell in town")));
 		check("a gear tier follows the weapon", bot.getGearTier() == 0);
+	}
+
+	/** FPC-353: raid gear goes to the member it fits and is put on, the old piece into the bag. */
+	private static void testRaidGear() throws Exception
+	{
+		final ColdLife.Context context = storageContext(20, null);
+		final ColdBot wearsShort = bot(15, "Near Woods", 0L, 10L, 2L, 5000);
+		wearsShort.setGear("weapon:10,chest:22");
+		final ColdBot wearsLong = bot(15, "Near Woods", 0L, 10L, 2L, 5000);
+		wearsLong.setId(2);
+		wearsLong.setGear("weapon:11,chest:22");
+		check("a better raid piece has a gain", ColdLife.wearGain(wearsShort, 11, context) > 0);
+		check("the piece it already wears has none", ColdLife.wearGain(wearsLong, 11, context) == 0);
+		check("a grade above its level has none", ColdLife.wearGain(wearsShort, 13, context) == 0);
+
+		// The even split gave the Long Sword to the member who wears one: it moves to the one who gains from it.
+		final List<List<RaidLoot.Drop>> loot = new ArrayList<>();
+		loot.add(new ArrayList<>(List.of(new RaidLoot.Drop(11, 1L), new RaidLoot.Drop(DropYield.ADENA, 500L))));
+		loot.add(new ArrayList<>(List.of(new RaidLoot.Drop(50, 1L))));
+		ColdLife.fitRaidGear(loot, List.of(wearsLong, wearsShort), context);
+		check("the piece goes to the member who can use it", loot.get(1).stream().anyMatch(d -> d.itemId() == 11) && loot.get(0).stream().noneMatch(d -> d.itemId() == 11));
+		check("adena stays where it was", loot.get(0).stream().anyMatch(d -> d.itemId() == DropYield.ADENA));
+
+		// It puts the piece on and keeps the old one in its bag to sell or keep.
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		check("it puts the raid piece on", ColdLife.wearRaidPiece(wearsShort, 11, context, log) && "weapon:11,chest:22".equals(wearsShort.getGear()));
+		check("the old piece goes into its bag", wearsShort.getItems().held().getOrDefault(10, 0L) == 1L);
+		check("the log says so", log.stream().anyMatch(e -> e.text().startsWith("Took Long Sword") && e.text().endsWith("from the raid and put it on")));
+		check("a piece it would not wear is left for the trader", !ColdLife.wearRaidPiece(wearsLong, 13, context, new ArrayList<>()) && "weapon:11,chest:22".equals(wearsLong.getGear()));
 	}
 
 	private static final int IRON_ORE = 1864;

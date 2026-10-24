@@ -97,6 +97,27 @@ public final class GearPlanner
 	}
 
 	/**
+	 * Shops by payback first ({@link #shop}), then spends what is left on any other good upgrade it can afford by the stat
+	 * rule ({@link LivingGear#shop}) in the slots the first pass left alone, so a bot keeps upgrading within its grade even
+	 * when a piece pays back slowly (FPC-351).
+	 * @return what it bought, in order: the payback picks, then the rest
+	 */
+	public static List<LivingGear.Change> shopThenFill(Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, int level, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Set<LivingGear.Slot> locked, Valuation value, double horizonHours)
+	{
+		final List<LivingGear.Change> bought = new ArrayList<>(shop(gear, fit, level, budget, offers, items, locked, value, horizonHours));
+		long left = Math.max(0L, budget);
+		final Set<LivingGear.Slot> filled = EnumSet.noneOf(LivingGear.Slot.class);
+		filled.addAll(locked);
+		for (LivingGear.Change change : bought)
+		{
+			left -= change.price();
+			filled.add(change.slot());
+		}
+		bought.addAll(LivingGear.shop(gear, fit, level, Math.max(0L, left), offers, items, filled));
+		return bought;
+	}
+
+	/**
 	 * What it would save up for: the piece that pays back soonest inside the horizon, whatever it costs. Null when nothing for
 	 * sale pays back, so a bot does not save for a piece that would not earn its price.
 	 * @return the piece, or null

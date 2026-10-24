@@ -131,6 +131,7 @@ public class LivingPopulationManager
 	private volatile Map<Long, List<ColdBot>> _partyMembers = Map.of(); // real parties of living bots, rebuilt each tick
 	private long _nextParty; // the next real party id (resolver thread)
 	private static final long PARTY_WINDOW_MS = 4L * 3_600_000L; // a bot keeps its roll (party or alone, who is in it) for this long in a zone
+	private static final long MOVE_TICK_MS = 500L; // how often live bots that walk are moved on between the handoff scans (FPC-348)
 	private volatile boolean _zoneRest = true; // zone combat: sitting to refill HP and MP lowers kills (potions cover some HP)
 	private volatile boolean _zoneEvasion = true; // zone combat: monsters miss a bot with evasion
 	private volatile boolean _rotationTtk = true; // zone combat: time to kill from the sim rotations (real seconds)
@@ -2644,6 +2645,8 @@ public class LivingPopulationManager
 		{
 			_handoff.configure(config.handoffParams(), config.gearTierLevelStep());
 			_executor.scheduleWithFixedDelay(this::safeHandoffTick, config.handoffIntervalMs(), config.handoffIntervalMs(), TimeUnit.MILLISECONDS);
+			// Live bots walking keep going from one waypoint to the next between the scans (FPC-348).
+			_executor.scheduleWithFixedDelay(this::safeMoveTick, MOVE_TICK_MS, MOVE_TICK_MS, TimeUnit.MILLISECONDS);
 			LOGGER.info("LivingPopulation: hot/cold handoff enabled (activation " + (int) config.handoffActivationRadius() + "u, cool grace " + (config.handoffCooldownGraceMs() / 1000L) + "s, max hot " + config.effectiveMaxHotBots() + ").");
 		}
 	}
@@ -4034,6 +4037,18 @@ public class LivingPopulationManager
 			out[index] = levels.get(index);
 		}
 		return out;
+	}
+
+	private void safeMoveTick()
+	{
+		try
+		{
+			_handoff.moveTick();
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: move tick failed: " + e.getMessage(), e);
+		}
 	}
 
 	private void safeHandoffTick()

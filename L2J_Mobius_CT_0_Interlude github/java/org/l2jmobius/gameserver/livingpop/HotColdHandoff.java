@@ -268,6 +268,7 @@ public class HotColdHandoff
 	private volatile TownStock _townStock; // where the items of a hot bot's loot are kept, or null
 	private volatile TownWalks _townWalks = TownWalks.none(); // the street walks through each town (FPC-333)
 	private final AtomicBoolean _refreshing = new AtomicBoolean(); // one hot refresh at a time, never overlapping
+	private final AtomicBoolean _moving = new AtomicBoolean(); // a move step between the scans is running (FPC-348)
 
 	public HotColdHandoff(ColdBotDao dao)
 	{
@@ -673,6 +674,65 @@ public class HotColdHandoff
 	}
 
 	/**
+	 * Between the handoff scans, runs the life step of live bots that are walking (to town, to a zone, and through town),
+	 * so a bot that reaches a waypoint heads for the next one at once instead of standing there until the next scan
+	 * (FPC-348). It only moves them along: no capture and no row write, which stay with {@link #refreshHotRows}. Each bot
+	 * is stepped under its monitor, as in the refresh. Called on the resolver thread; the work runs on the game thread.
+	 */
+	public void moveTick()
+	{
+		final ColdLife.Context life = _life;
+		if (_hot.isEmpty() || (life == null) || !_moving.compareAndSet(false, true))
+		{
+			return;
+		}
+		ThreadPool.execute(() ->
+		{
+			try
+			{
+				final long now = System.currentTimeMillis();
+				for (HotEntry entry : _hot.values())
+				{
+					final Player player = entry._player;
+					final ColdBot bot = entry._bot;
+					if ((player == null) || (bot == null) || (entry._applied == null) || !walksBetweenScans(bot.getActivity()) || (World.getInstance().findObject(player.getObjectId()) == null))
+					{
+						continue;
+					}
+					try
+					{
+						synchronized (bot)
+						{
+							if ((_hot.get(bot.getId()) == entry) && !_partied.contains(bot.getId()) && walksBetweenScans(bot.getActivity()))
+							{
+								// Where it stands, for a decision taken in this step (the refresh captures the rest).
+								bot.setX(player.getX());
+								bot.setY(player.getY());
+								bot.setZ(player.getZ());
+								live(entry, player, bot, life, now);
+							}
+						}
+					}
+					catch (Exception e)
+					{
+						LOGGER.log(Level.FINE, "LivingPopulation: move step failed for bot " + bot.getId() + ": " + e.getMessage(), e);
+					}
+				}
+			}
+			finally
+			{
+				_moving.set(false);
+			}
+		});
+	}
+
+	/** @return whether a live bot in this activity walks, so its walk is kept moving between the handoff scans */
+	private static boolean walksBetweenScans(String activity)
+	{
+		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.AFK.equals(activity);
+	}
+
+	/**
 	 * Makes the live characters of each party of living bots one game party, the member with the lowest id leading, so the
 	 * game shares their experience and loot as it does for players; a hot bot whose row left its party leaves it. Game thread.
 	 */
@@ -807,6 +867,7 @@ public class HotColdHandoff
 				phantoms.livingSit(player, true); // AFK, resting, or back on its feet in town after dying while cold
 			}
 			newVisit(entry, bot, life);
+			entry._visitSeed = 0L; // keeps the spot it appeared at (a town stop's front spot, see spawnSpot)
 			resetProgress(entry, now);
 			entry._applied = activity;
 		}
@@ -1605,6 +1666,13 @@ public class HotColdHandoff
 		if ((entry._route == null) && !entry._routeFailed)
 		{
 			entry._route = LivingRoute.plan(terrain, new Point(player.getX(), player.getY(), player.getZ()), target);
+			// A partial plan (its coarse grid found no way through, as through a shop's narrow door) ends by the wall nearest
+			// the target, and the bot walked along the outside wall before it turned back to the door. When the engine's own
+			// pathfinding reaches the target from here, it walks with that instead (FPC-347).
+			if ((entry._route != null) && !entry._route.isEmpty() && !target.equals(entry._route.getLast()) && (distance <= DIRECT_WALK_RANGE) && enginePath(player, target))
+			{
+				entry._route = null;
+			}
 			entry._routeIndex = 0;
 			entry._routeFailed = entry._route == null;
 			resetProgress(entry, now);
@@ -1715,6 +1783,18 @@ public class HotColdHandoff
 			}
 		}
 		return false; // nothing reachable this tick; the stuck fallback takes over if it stays that way
+	}
+
+	/** @return whether the engine's pathfinding has a way from the character to the target (or it can walk there straight) */
+	private static boolean enginePath(Player player, Point target)
+	{
+		final int z = GeoEngine.getInstance().getHeight(target.x(), target.y(), target.z());
+		if (GeoEngine.getInstance().canMoveToTarget(player.getX(), player.getY(), player.getZ(), target.x(), target.y(), z, player.getInstanceId()))
+		{
+			return true;
+		}
+		final List<GeoLocation> path = PathFinding.getInstance().findPath(player.getX(), player.getY(), player.getZ(), target.x(), target.y(), z, player.getInstanceId(), true);
+		return (path != null) && (path.size() >= 2);
 	}
 
 	private static void clearRoute(HotEntry entry)
@@ -1880,7 +1960,7 @@ public class HotColdHandoff
 	 * Where a cold bot appears when it goes hot (FPC-292, FPC-293). A cold bot stands exactly on a shared point: one of
 	 * its zone's few hunting spots, a shop NPC, a class master or the gatekeeper while it runs its errands, or the town's respawn point.
 	 * Every bot there would appear stacked on that point (inside the NPC, in town). A bot at a town stop appears at its
-	 * own spot around that stop, already at the shop or the gatekeeper it was visiting (FPC-311), not in the town centre
+	 * own spot in front of that stop (FPC-346), already at the shop or the gatekeeper it was visiting (FPC-311), not in the town centre
 	 * from where every bot walked to the same shop; any other bot appears at its own spot around where it stands.
 	 */
 	private Point spawnSpot(ColdBot bot)
@@ -1890,7 +1970,8 @@ public class HotColdHandoff
 		final Point stop = townStopAt(bot);
 		if (stop != null)
 		{
-			return LivingRoute.spread(terrain, bot.getId(), stop, stop, ERRAND_SPREAD_MIN, ERRAND_SPREAD_MAX);
+			// On the customer side, where it would stand at that NPC: a spot all around it can be behind the counter.
+			return frontSpot(bot.getId(), stop, terrain);
 		}
 		return LivingRoute.spread(terrain, bot.getId(), here, here, SPAWN_SPREAD_MIN, SPAWN_SPREAD_MAX);
 	}

@@ -709,7 +709,7 @@ public class HotColdHandoff
 		{
 			try
 			{
-				final long now = System.currentTimeMillis();
+				final long now = LivingClock.now();
 				for (HotEntry entry : _hot.values())
 				{
 					final Player player = entry._player;

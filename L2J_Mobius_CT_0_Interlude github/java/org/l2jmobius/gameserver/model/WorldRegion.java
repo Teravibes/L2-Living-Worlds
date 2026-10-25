@@ -27,6 +27,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.l2jmobius.commons.threads.ThreadPool;
+import org.l2jmobius.gameserver.ai.CreatureAI;
 import org.l2jmobius.gameserver.ai.Intention;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.NpcConfig;
@@ -104,10 +105,14 @@ public class WorldRegion
 					}
 					
 					// Stop the AI tasks.
-					if (mob.hasAI())
+					// Project hook (FPC-356): read the AI once. Setting IDLE detaches it on an inactive region, and a second
+					// getAI() then builds a new one under the monster's lock while this region is locked. A master teleporting
+					// home holds that lock in Monster.onTeleported and needs this region's lock to move its minions: deadlock.
+					final CreatureAI ai = mob.getAIIfPresent();
+					if (ai != null)
 					{
-						mob.getAI().setIntention(Intention.IDLE);
-						mob.getAI().stopAITask();
+						ai.setIntention(Intention.IDLE);
+						ai.stopAITask();
 					}
 					
 					// Stop attack task.

@@ -34,6 +34,7 @@ import org.l2jmobius.gameserver.handler.IVoicedCommandHandler;
 import org.l2jmobius.gameserver.livingpop.LivingClock;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationPanel;
 import org.l2jmobius.gameserver.livingpop.LivingSupplies;
 import org.l2jmobius.gameserver.livingpop.RaidDirector;
 import org.l2jmobius.gameserver.livingpop.RaidPlanner;
@@ -232,6 +233,7 @@ public class LivingPopulationModule implements GameModule
 		LivingClock.setSpeed(context.config().getInt("SimSpeed", 1)); // before start: the clock file is restored at this speed
 		LivingPopulationManager.getInstance().start(config, travel);
 		context.handlers().registerVoicedCommand(new LivingPopulationStatusCommand());
+		context.handlers().registerBypass(LivingPopulationPanel.getInstance());
 		if (context.config().getBoolean("AnalysisExport", false) && context.config().getBoolean("FightLog", false))
 		{
 			final FightLog fights = new FightLog();
@@ -655,7 +657,8 @@ public class LivingPopulationModule implements GameModule
 				return false;
 			}
 
-			// ".livingpop" alone gives the population overview; ".livingpop <name>" shows one bot and its recent decisions.
+			// ".livingpop" alone opens the GM panel; ".livingpop status" gives the population overview in chat;
+			// ".livingpop <name>" shows one bot and its recent decisions.
 			final String name = (params == null) ? "" : params.trim();
 			// ".livingpop speed" shows the sim speed; ".livingpop speed N" sets it until the next restart (SimSpeed in module.ini).
 			if (name.toLowerCase().startsWith("speed ") || name.equalsIgnoreCase("speed"))
@@ -724,6 +727,11 @@ public class LivingPopulationModule implements GameModule
 				return true;
 			}
 			if (name.isEmpty())
+			{
+				LivingPopulationPanel.getInstance().show(player, "sim");
+				return true;
+			}
+			if (name.equalsIgnoreCase("status"))
 			{
 				player.sendMessage(LivingPopulationManager.getInstance().statusText());
 				return true;

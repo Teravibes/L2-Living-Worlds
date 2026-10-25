@@ -30,8 +30,8 @@ module is enabled.
   on its row. It fires no shots until it has earned or bought them. (Ephemeral field phantoms are unchanged.)
 - Persists everything in its own table `living_population_bots`, so the population survives restarts.
 - Writes a monitoring snapshot (`SnapshotFile`, default `log/LivingPopulation.json`) and answers a GM-only
-  `.livingpop` voiced command with a one-line status (totals, director target, hot count). `.livingpop <name>` shows
-  one bot's state and its most recent decisions.
+  `.livingpop` voiced command that opens the GM panel (see below). `.livingpop status` gives a one-line status
+  (totals, director target, hot count) and `.livingpop <name>` shows one bot's state and its most recent decisions.
 
 - Travel, towns and supplies (Phase 5, `TravelEnabled`): each bot hunts in a zone picked for its level from
   `data/zones.xml` (newbies in their race's newbie grounds). A goal planner weighs potions, gear, soulshots and zone
@@ -460,6 +460,15 @@ None of the raid code has run on a server yet. The first thing to check is the c
 - **Players skip the safety rest**: a player's request is taken even while she is resting, and does not count toward her streak. While a player's request or order is going, the hunters' wishes wait (no new wishes are posted).
 - **A streak, then hunting**: she does 4 to 10 orders in a row (rolled for each streak: `MerchantGearStreakMin`/`Max`), then hunts for at least `MerchantGearHuntMinutes` (120) before the next order, so she never crafts all the time. A craft cut short by a restart is picked up again.
 - **Money**: a hunter's money for an open order is spoken for (it cannot spend it elsewhere), the hunter's means are checked again when she decides, a hunter that cannot pay is skipped for the next, and a live hunter is charged only what it holds. Her lesson money stays out of what she lays out on a craft. Pieces of a craft beyond the ones other orders hold are sold to a vendor at half their reference price when the trade is done.
+
+## GM panel
+`.livingpop` alone opens a chat window with four tabs, each button running the same code as the commands below:
+- **Sim**: the population status, the sim speed and clock with buttons for 1x, 5x, 10x and 20x, and the analysis export's New run.
+- **Bots**: Watch, Goto, Hot, Cold and Details for a name typed in the box or for the living bot you target, Watch off, and the live (hot) bots with Goto and Watch (Cold for a kept-live bot).
+- **Stuck**: the live bots the stuck watchdog holds stuck right now, with Goto and Details.
+- **Pilot**: autopilot as a living bot or on the spot, and follow a living bot, when the autopilot module is on.
+
+The window does not update by itself: each tab has a Refresh button. The layout follows the phantom-management module by nekelone_.
 
 ## Live bot test tools (GM commands)
 - `.livingpop watch <name>`: that bot's decisions appear in your chat as it makes them (its last few first). `.livingpop watch off` stops every watch. Watches end when you log out.

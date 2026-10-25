@@ -274,6 +274,7 @@ public class HotColdHandoff
 	// Bots a GM kept live with ".livingpop hot": they stay hot however far from players until ".livingpop cold".
 	private final Set<Long> _pinned = ConcurrentHashMap.newKeySet();
 	private volatile long _stuckMs; // the stuck watchdog's threshold; 0 = off
+	private volatile List<String[]> _stuck = List.of(); // the bots the watchdog holds stuck now, for the GM panel
 	private volatile Map<Long, List<ColdBot>> _parties = Map.of(); // real parties of living bots, from the party pass
 	private final Set<Long> _pending = ConcurrentHashMap.newKeySet();
 	// Autopilot (testing tool): real players' own characters run by the hot life step. Their rows are in memory only
@@ -615,6 +616,18 @@ public class HotColdHandoff
 		_stuckMs = Math.max(0, seconds) * 1000L;
 	}
 
+	/** @return the stuck watchdog's threshold in seconds; 0 = off */
+	public int stuckSeconds()
+	{
+		return (int) (_stuckMs / 1000L);
+	}
+
+	/** @return the hot bots the stuck watchdog holds stuck at its last look, as {name, seconds still, activity}; any thread */
+	public List<String[]> stuckBots()
+	{
+		return _stuck;
+	}
+
 	/** Activities in which a live bot rightly stands still for a while (resting, crafting, waiting to trade, dead). */
 	private static final Set<String> STILL_ACTIVITIES = Set.of(ColdLife.RESTING, ColdLife.CRAFTING, ColdLife.GEAR_CRAFT, ColdLife.GEAR_MEET, ColdLife.AFK, ColdLife.DEAD, ColdLife.IN_TOWN, ColdLife.CLASS_MASTER, ColdLife.TRAINER);
 	private static final int STUCK_MOVE = 100; // units: moving less than this does not count as moving
@@ -630,8 +643,10 @@ public class HotColdHandoff
 		final long threshold = _stuckMs;
 		if (threshold <= 0)
 		{
+			_stuck = List.of();
 			return;
 		}
+		final List<String[]> stuck = new ArrayList<>();
 		for (HotEntry entry : _hot.values())
 		{
 			final Player player = entry._player;
@@ -658,6 +673,15 @@ public class HotColdHandoff
 				entry._watchLogged = false;
 				continue;
 			}
+			if ((now - entry._watchSince) >= threshold)
+			{
+				stuck.add(new String[]
+				{
+					bot.getName(),
+					String.valueOf((now - entry._watchSince) / 1000L),
+					String.valueOf(activity)
+				});
+			}
 			if (!entry._watchLogged && ((now - entry._watchSince) >= threshold))
 			{
 				entry._watchLogged = true;
@@ -667,6 +691,7 @@ public class HotColdHandoff
 				LOGGER.warning("LivingPopulation: hot bot " + bot.getName() + ": " + text);
 			}
 		}
+		_stuck = stuck;
 	}
 
 	/**
@@ -2795,6 +2820,7 @@ public class HotColdHandoff
 		}
 		drainCompletions(); // transitions queued for the resolver, which has stopped: apply them here
 		_pinned.clear();
+		_stuck = List.of();
 		for (Long id : _hot.keySet())
 		{
 			final HotEntry entry = _hot.remove(id);

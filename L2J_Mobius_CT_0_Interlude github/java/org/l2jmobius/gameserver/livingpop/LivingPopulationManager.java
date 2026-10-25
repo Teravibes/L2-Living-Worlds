@@ -455,6 +455,53 @@ public class LivingPopulationManager
 		return hot ? ("Making " + bot.getName() + " live...") : ("Cooling " + bot.getName() + "...");
 	}
 
+	/** @return the stuck watchdog's threshold in seconds; 0 = off */
+	public int hotStuckSeconds()
+	{
+		return _handoff.stuckSeconds();
+	}
+
+	/** @return the hot bots the stuck watchdog holds stuck now, as {name, seconds still, activity} */
+	public List<String[]> stuckBots()
+	{
+		return _handoff.stuckBots();
+	}
+
+	/**
+	 * The live (hot) living bots for the GM panel, by name.
+	 * @return {name, level, what it does, "kept" when a GM keeps it live else ""}
+	 */
+	public List<String[]> hotBots()
+	{
+		final List<String[]> result = new ArrayList<>();
+		for (Map.Entry<Long, Player> entry : PhantomManager.getInstance().livingPopulationPhantoms().entrySet())
+		{
+			final Player live = entry.getValue();
+			final ColdBot bot = botNamed(live.getName());
+			result.add(new String[]
+			{
+				live.getName(),
+				String.valueOf(live.getLevel()),
+				(bot == null) ? "" : LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown()),
+				_handoff.isPinned(entry.getKey()) ? "kept" : ""
+			});
+		}
+		result.sort(Comparator.comparing((String[] row) -> row[0], String.CASE_INSENSITIVE_ORDER));
+		return result;
+	}
+
+	/** @return whether the analysis export is writing this run */
+	public boolean analysisExportOn()
+	{
+		return _export != null;
+	}
+
+	/** @return whether the simulation is running */
+	public boolean isRunning()
+	{
+		return _started.get();
+	}
+
 	/**
 	 * @param seconds how long a hot bot may stand without progress before the stuck watchdog logs it (0 = off)
 	 */

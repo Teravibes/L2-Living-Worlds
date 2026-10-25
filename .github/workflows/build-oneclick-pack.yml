@@ -17,10 +17,6 @@ on:
           - full
           - patch
         default: both
-      mariadb_version:
-        description: "Portable MariaDB version to bundle"
-        required: false
-        default: "11.4.5"
       version:
         description: "Release tag to stamp into the pack (e.g. v0.1.12) so the in-app updater knows its version"
         required: false
@@ -30,7 +26,7 @@ on:
         type: boolean
         default: false
       notes:
-        description: "Release notes for the launcher news panel and the Discord announcement (only used when publishing)"
+        description: 'Release notes for launcher news and Discord. Use \n for a new line and \n\n for a blank line (only used when publishing)'
         required: false
         default: ""
 
@@ -85,14 +81,11 @@ jobs:
       - name: Build the one-click pack
         shell: pwsh
         run: |
-          $mdv = "${{ github.event.inputs.mariadb_version }}"
-          if ([string]::IsNullOrWhiteSpace($mdv)) { $mdv = "11.4.5" }
           $ver = "${{ github.event.inputs.version }}"
           $what = "${{ inputs.build }}"
           if ([string]::IsNullOrWhiteSpace($what)) { $what = "both" }
           powershell -ExecutionPolicy Bypass -File "dist/launcher/build-pack.ps1" `
             -JdkHome "$env:JAVA_HOME" `
-            -MariaDbVersion "$mdv" `
             -Version "$ver" `
             -Build "$what" `
             -OutDir "."

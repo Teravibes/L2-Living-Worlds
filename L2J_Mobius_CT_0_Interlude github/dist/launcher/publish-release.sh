@@ -7,7 +7,7 @@
 # Run by the publish job in .github/workflows/build-oneclick-pack.yml. Needs bash, jq, curl and
 # the aws CLI. Inputs come from the environment:
 #   VERSION                 release tag, e.g. v0.2.8 (the patch is published as v0.2.8-patch)
-#   NOTES                   release notes (markdown), shown in the launcher's news panel
+#   NOTES                   release notes (markdown); literal \n also starts a new line
 #   ASSET_DIR               folder holding L2J-Offline-OneClick.zip, LivingWorld.exe and/or L2J-Offline-Patch.zip
 #   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
 #   UPDATES_BASE_URL        public URL of the bucket, e.g. https://updates.l2livingworlds.space
@@ -17,6 +17,10 @@ set -euo pipefail
 
 : "${VERSION:?}" "${ASSET_DIR:?}" "${R2_ACCOUNT_ID:?}" "${R2_ACCESS_KEY_ID:?}" "${R2_SECRET_ACCESS_KEY:?}" "${R2_BUCKET:?}" "${UPDATES_BASE_URL:?}"
 NOTES="${NOTES:-}"
+# Gitea dispatch text fields are single-line. Decode only the documented line
+# separators, not arbitrary escapes or shell expressions from release notes.
+NOTES="${NOTES//\\r\\n/$'\n'}"
+NOTES="${NOTES//\\n/$'\n'}"
 BASE_URL="${UPDATES_BASE_URL%/}"
 
 if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then

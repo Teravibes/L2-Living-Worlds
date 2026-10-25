@@ -105,7 +105,7 @@
                        FontSize="15" TextTrimming="CharacterEllipsis"/>
           </DockPanel>
           <TextBlock Text="{Binding Body}" Foreground="{StaticResource Ink}" FontSize="12.5"
-                     TextWrapping="Wrap" Margin="0,6,0,0" MaxHeight="72" TextTrimming="CharacterEllipsis"/>
+                     TextWrapping="Wrap" Margin="0,6,0,0"/>
         </StackPanel>
       </Border>
     </DataTemplate>

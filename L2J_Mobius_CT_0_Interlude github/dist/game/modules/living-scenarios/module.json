@@ -1,0 +1,10 @@
+{
+  "id": "living-scenarios",
+  "name": "Living Population scenario tests",
+  "version": "0.1.0",
+  "apiVersion": "1",
+  "entrypoint": "modules.livingscenarios.LivingScenariosModule",
+  "description": "Test only: on start, runs short in-game scenarios against the Living Population (a bot goes live, fights, gains experience, cools, the sim clock speeds up) and writes the results. Off by default; run by tests/run_scenarios.sh.",
+  "author": "Living World",
+  "priority": 200
+}

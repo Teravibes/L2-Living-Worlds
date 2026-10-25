@@ -160,7 +160,7 @@ public class LivingPopulationManager
 	private final Map<String, Double> _spRatios = new ConcurrentHashMap<>(); // zone -> SP earned per experience point
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
 	private final Random _random = new Random();
-	private ScheduledExecutorService _executor;
+	private volatile ScheduledExecutorService _executor; // read by game threads (GM command, invites)
 	private volatile Thread _resolverThread; // the executor's one thread
 	private Map<String, Integer> _tickOccupancy; // the bots in each zone this resolve tick (resolver thread)
 	private volatile int _targetLevel = 0;
@@ -293,6 +293,313 @@ public class LivingPopulationManager
 	public void setTownStockShops(boolean on)
 	{
 		_townStockShops = on;
+	}
+
+	private boolean _exportOn;
+	private long _exportSampleMs;
+	private long _exportMaxBytes;
+	private volatile SimExport _export; // written by start and stop, read by the resolver thread
+
+	// GMs watching a bot (".livingpop watch"): bot id -> GM object ids. Read by whatever thread logs a decision.
+	private final ConcurrentHashMap<Long, Set<Integer>> _watchers = new ConcurrentHashMap<>();
+
+	/** Every bot decision: to the analysis export when on, and to the GMs watching that bot. Keep it quick (no IO). */
+	private void onDecision(ColdBot bot, long at, String key, String text)
+	{
+		final SimExport export = _export;
+		if (export != null)
+		{
+			export.decision(bot, at, key, text);
+		}
+		if (_watchers.isEmpty())
+		{
+			return;
+		}
+		final Set<Integer> gms = _watchers.get(bot.getId());
+		if (gms == null)
+		{
+			return;
+		}
+		for (Integer id : gms)
+		{
+			final Player gm = World.getInstance().getPlayer(id);
+			if ((gm == null) || !gm.isOnline())
+			{
+				gms.remove(id); // logged out: stop watching for them
+				continue;
+			}
+			gm.sendMessage("[" + bot.getName() + "] " + text);
+		}
+	}
+
+	/**
+	 * GM tool: shows this bot's decisions to the GM as they are made.
+	 * @param gm the GM
+	 * @param name the bot's name
+	 * @return the lines to show
+	 */
+	public List<String> watchBot(Player gm, String name)
+	{
+		final ColdBot bot = botNamed(name);
+		if (bot == null)
+		{
+			return List.of("No bot named " + name + ".");
+		}
+		_watchers.computeIfAbsent(bot.getId(), id -> ConcurrentHashMap.newKeySet()).add(gm.getObjectId());
+		final List<String> lines = new ArrayList<>();
+		lines.add("Watching " + bot.getName() + ": its decisions appear here as it makes them. \".livingpop watch off\" stops.");
+		lines.addAll(botDetailLines(bot.getName(), 5));
+		return lines;
+	}
+
+	/**
+	 * GM tool: stops every watch of this GM.
+	 * @param gm the GM
+	 * @return the answer
+	 */
+	public String unwatch(Player gm)
+	{
+		int stopped = 0;
+		for (Map.Entry<Long, Set<Integer>> entry : _watchers.entrySet())
+		{
+			if (entry.getValue().remove(gm.getObjectId()))
+			{
+				stopped++;
+			}
+		}
+		_watchers.values().removeIf(Set::isEmpty);
+		return (stopped == 0) ? "You are not watching any bot." : ("Stopped watching " + stopped + " bot(s).");
+	}
+
+	/**
+	 * GM tool: teleports the GM to a bot (its live character when hot, else where its row says it is). Near it, the
+	 * handoff makes a cold bot hot as usual.
+	 * @param gm the GM
+	 * @param name the bot's name
+	 * @return the answer
+	 */
+	public String gotoBot(Player gm, String name)
+	{
+		final ColdBot bot = botNamed(name);
+		if (bot == null)
+		{
+			return "No bot named " + name + ".";
+		}
+		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		final int x = (live != null) ? live.getX() : bot.getX();
+		final int y = (live != null) ? live.getY() : bot.getY();
+		final int z = (live != null) ? live.getZ() : org.l2jmobius.gameserver.geoengine.GeoEngine.getInstance().getHeight(bot.getX(), bot.getY(), bot.getZ());
+		if ((x == 0) && (y == 0))
+		{
+			return bot.getName() + " has no position yet.";
+		}
+		gm.teleToLocation(new Location(x, y, z));
+		return "Teleported to " + bot.getName() + " (" + ((live != null) ? "live" : "cold, " + bot.getActivity()) + ").";
+	}
+
+	/**
+	 * GM tool: keeps a bot live (hot) wherever you are, or lets it go and cools it.
+	 * @param gm the GM, told the result
+	 * @param name the bot's name
+	 * @param hot true to keep it live, false to cool it
+	 * @return the answer now (the result follows when the resolver has done it)
+	 */
+	public String setBotHot(Player gm, String name, boolean hot)
+	{
+		return setBotHot(name, hot, gm::sendMessage);
+	}
+
+	/**
+	 * Keeps a bot live (hot) wherever players are, or lets it go and cools it (the GM command and the scenario tests).
+	 * @param name the bot's name
+	 * @param hot true to keep it live, false to cool it
+	 * @param reply told the result once the resolver has done it
+	 * @return the answer now
+	 */
+	public String setBotHot(String name, boolean hot, java.util.function.Consumer<String> reply)
+	{
+		final ColdBot bot = botNamed(name);
+		if (bot == null)
+		{
+			return "No bot named " + name + ".";
+		}
+		if (hot && (LivingClock.speed() > 1))
+		{
+			return "Bots do not go hot while the cold simulation runs at " + LivingClock.speed() + "x.";
+		}
+		final ScheduledExecutorService executor = _executor;
+		if (executor == null)
+		{
+			return "The simulation is not running.";
+		}
+		try
+		{
+			executor.execute(() ->
+			{
+				try
+				{
+					final String why = hot ? _handoff.pin(bot, LivingClock.now()) : _handoff.unpin(bot);
+					reply.accept((why == null) ? (bot.getName() + (hot ? " is kept live until \".livingpop cold " + bot.getName() + "\"." : " is let go and cools (it goes live again while a player is near).")) : (bot.getName() + ": " + why + "."));
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: " + (hot ? "hot" : "cold") + " " + bot.getName() + " failed: " + e.getMessage(), e);
+					reply.accept(bot.getName() + ": that failed, see the server log.");
+				}
+			});
+		}
+		catch (RejectedExecutionException e)
+		{
+			return "The simulation is stopping.";
+		}
+		return hot ? ("Making " + bot.getName() + " live...") : ("Cooling " + bot.getName() + "...");
+	}
+
+	/** @return the stuck watchdog's threshold in seconds; 0 = off */
+	public int hotStuckSeconds()
+	{
+		return _handoff.stuckSeconds();
+	}
+
+	/** @return the hot bots the stuck watchdog holds stuck now, as {name, seconds still, activity} */
+	public List<String[]> stuckBots()
+	{
+		return _handoff.stuckBots();
+	}
+
+	/**
+	 * The live (hot) living bots for the GM panel, by name.
+	 * @return {name, level, what it does, "kept" when a GM keeps it live else ""}
+	 */
+	public List<String[]> hotBots()
+	{
+		final List<String[]> result = new ArrayList<>();
+		for (Map.Entry<Long, Player> entry : PhantomManager.getInstance().livingPopulationPhantoms().entrySet())
+		{
+			final Player live = entry.getValue();
+			final ColdBot bot = botNamed(live.getName());
+			result.add(new String[]
+			{
+				live.getName(),
+				String.valueOf(live.getLevel()),
+				(bot == null) ? "" : LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown()),
+				_handoff.isPinned(entry.getKey()) ? "kept" : ""
+			});
+		}
+		result.sort(Comparator.comparing((String[] row) -> row[0], String.CASE_INSENSITIVE_ORDER));
+		return result;
+	}
+
+	/** @return whether the analysis export is writing this run */
+	public boolean analysisExportOn()
+	{
+		return _export != null;
+	}
+
+	/** @return whether the simulation is running */
+	public boolean isRunning()
+	{
+		return _started.get();
+	}
+
+	/**
+	 * @param seconds how long a hot bot may stand without progress before the stuck watchdog logs it (0 = off)
+	 */
+	public void setHotStuckSeconds(int seconds)
+	{
+		_handoff.setStuckSeconds(seconds);
+	}
+
+	/**
+	 * Records one finished fight of a live bot in the analysis export (the module's FightLog). Any thread; quick.
+	 * @param bot the bot's live character
+	 * @param target the monster
+	 * @param seconds from the first hit either way to the kill
+	 * @param dealt damage the bot dealt
+	 * @param taken damage the monster dealt the bot
+	 * @param hits the bot's hits
+	 * @param crits critical hits among them
+	 * @param skills skill name to uses
+	 */
+	public void recordFight(Player bot, org.l2jmobius.gameserver.model.actor.Npc target, double seconds, long dealt, long taken, int hits, int crits, Map<String, Integer> skills)
+	{
+		final SimExport export = _export;
+		if ((export == null) || (bot == null) || (target == null))
+		{
+			return;
+		}
+		final ColdBot row = botNamed(bot.getName());
+		final String className = className(bot.getPlayerClass().getId());
+		export.fight(SimExport.fightLine(LivingClock.now(), bot.getName(), (className != null) ? className : String.valueOf(bot.getPlayerClass().getId()), bot.getLevel(), (row != null) ? row.getZone() : null, target.getId(), target.getName(), target.getLevel(), seconds, dealt, taken, hits, crits, skills, bot.getCurrentHp() / Math.max(1.0, bot.getMaxHp())));
+	}
+
+	/**
+	 * @param botId a bot id
+	 * @return whether a GM keeps this bot live (".livingpop hot")
+	 */
+	public boolean isPinned(long botId)
+	{
+		return _handoff.isPinned(botId);
+	}
+
+	/** @return a class id's display name, or null when it is not a known class */
+	private static String className(int classId)
+	{
+		final org.l2jmobius.gameserver.model.actor.holders.player.ClassInfoHolder info = org.l2jmobius.gameserver.data.xml.ClassListData.getInstance().getClass(classId);
+		return (info == null) ? null : info.getClassName();
+	}
+
+	/** Moves the analysis files of the last run aside (fresh or reset population). Resolver thread or start. */
+	private void newAnalysisRun()
+	{
+		final SimExport export = _export;
+		if (export != null)
+		{
+			final Path moved = export.newRun(LivingClock.now());
+			if (moved != null)
+			{
+				LOGGER.info("LivingPopulation: analysis export starts a new run; the last run's files are in " + moved + ".");
+			}
+		}
+	}
+
+	/**
+	 * GM command: starts a new analysis run now (the last run's files move to LivingPopulation-runs).
+	 * @return the answer for the GM
+	 */
+	public String startAnalysisRun()
+	{
+		final ScheduledExecutorService executor = _executor;
+		if (executor == null)
+		{
+			return "The simulation is not running.";
+		}
+		if (_export == null)
+		{
+			return "The analysis export is off (AnalysisExport in module.ini).";
+		}
+		try
+		{
+			executor.execute(this::newAnalysisRun);
+		}
+		catch (RejectedExecutionException e)
+		{
+			return "The simulation is stopping.";
+		}
+		return "New analysis run started: the last run's files move to LivingPopulation-runs next to the snapshot file (the server log says where, or why not).";
+	}
+
+	/**
+	 * The analysis export (decisions and state samples to files next to the snapshot file).
+	 * @param on whether to export
+	 * @param sampleMinutes sim minutes between two state samples
+	 * @param maxMb the size in MB at which a file is moved to its .1 copy
+	 */
+	public void setAnalysisExport(boolean on, int sampleMinutes, int maxMb)
+	{
+		_exportOn = on;
+		_exportSampleMs = Math.max(1, sampleMinutes) * 60_000L;
+		_exportMaxBytes = Math.max(1, maxMb) * 1_000_000L;
 	}
 
 	/**
@@ -870,7 +1177,7 @@ public class LivingPopulationManager
 				final ColdBot crafter = botById(filled.wantedBy());
 				if (crafter != null)
 				{
-					crafter.getDecisions().add(System.currentTimeMillis(), null, "Its want for " + DecisionLog.num(filled.filled()) + " of item " + filled.itemId() + " is filled: the hunters brought them to the traders");
+					crafter.getDecisions().add(LivingClock.now(), null, "Its want for " + DecisionLog.num(filled.filled()) + " of item " + filled.itemId() + " is filled: the hunters brought them to the traders");
 				}
 			}
 		}
@@ -1169,7 +1476,7 @@ public class LivingPopulationManager
 		@Override
 		public Map<Integer, Double> wanted()
 		{
-			final long now = System.currentTimeMillis();
+			final long now = LivingClock.now();
 			final Map<Integer, Double> wanted = new HashMap<>();
 			for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)
 			{
@@ -1311,7 +1618,7 @@ public class LivingPopulationManager
 		{
 			// A request holds the hunters back only while its player is online and for its first hour: an absent or slow
 			// player cannot stall everyone's gear, and once the hunters wish again the player can be asked to go ahead.
-			final long now = System.currentTimeMillis();
+			final long now = LivingClock.now();
 			for (PlayerRequests.Request request : _requests.all())
 			{
 				if (((now - request.since()) < REQUEST_BUSY_MS) && (World.getInstance().getPlayer((int) request.playerId()) != null))
@@ -1896,6 +2203,10 @@ public class LivingPopulationManager
 
 	private boolean isBotId(long id)
 	{
+		if ((id < 0) && (_handoff.pilotRow(id) != null))
+		{
+			return true; // an autopilot lives as a bot: its orders and refunds go the bots' way
+		}
 		for (ColdBot bot : _bots)
 		{
 			if (bot.getId() == id)
@@ -1981,7 +2292,7 @@ public class LivingPopulationManager
 		{
 			return;
 		}
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now();
 		final ColdBot merchant = merchantBot();
 		if (merchant != null)
 		{
@@ -2085,7 +2396,7 @@ public class LivingPopulationManager
 	/** Runs out the players' requests and asks a player whether to go ahead when a hunter is held up by what its request set aside. */
 	private void checkRequests()
 	{
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now();
 		payOwed();
 		for (PlayerRequests.Request gone : _requests.expire(now))
 		{
@@ -2171,7 +2482,7 @@ public class LivingPopulationManager
 	private String requestAnswer(Player sender, ColdBot bot, String line, String lower)
 	{
 		final long id = sender.getObjectId();
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now();
 		String answer;
 		if (_requests.asked(id))
 		{
@@ -2354,7 +2665,7 @@ public class LivingPopulationManager
 		{
 			return 0L;
 		}
-		final double wanted = _shotDemand.perHour(recipe.saleTown(), itemId, merchant.demandHours(), System.currentTimeMillis()).wanted();
+		final double wanted = _shotDemand.perHour(recipe.saleTown(), itemId, merchant.demandHours(), LivingClock.now()).wanted();
 		return MerchantPlanner.price(ShotCrafting.floorPrice(recipe, merchant.prices()), _townStock.count(recipe.saleTown(), itemId), wanted * merchant.hoursOfStock(), merchant.maxMarkup());
 	}
 
@@ -2530,8 +2841,20 @@ public class LivingPopulationManager
 			}
 		}
 
+		loadClock(); // before anything reads the clock: a clock run faster earlier must not go backwards
+		final Path exportFolder = Path.of(_config.snapshotFile()).toAbsolutePath().getParent();
+		_export = (_exportOn && (exportFolder != null)) ? new SimExport(exportFolder, _exportSampleMs, _exportMaxBytes, LivingPopulationManager::className, level -> ExperienceData.getInstance().getExpForLevel(level)) : null;
+		DecisionLog.setSink(this::onDecision); // the analysis export and GMs watching a bot
+		if ((_export != null) && _export.olderSamplesFile())
+		{
+			newAnalysisRun(); // rows in a new column order must not go under an old header
+		}
+		if (_export != null)
+		{
+			LOGGER.info("LivingPopulation: analysis export on: decisions and a state sample every " + (_exportSampleMs / 60_000L) + " sim minute(s) go to " + exportFolder + ".");
+		}
 		_townStock.clear(); // a restart of the module reloads the saved stock instead of adding it twice
-		_lastStockSweep = System.currentTimeMillis(); // downtime does not clear stock
+		_lastStockSweep = LivingClock.now(); // downtime does not clear stock
 		if (_townStockShops)
 		{
 			_stockSaving = _townStockDao.load(_townStock);
@@ -2555,7 +2878,7 @@ public class LivingPopulationManager
 		loadRaidTimers();
 		loadRaidStats();
 		_dao.ensureColumns(); // add columns a newer module version needs to an older table (no manual migration)
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now();
 		final List<ColdBot> loaded = _dao.loadAll();
 		if (loaded == null)
 		{
@@ -2564,6 +2887,10 @@ public class LivingPopulationManager
 			LOGGER.severe("LivingPopulation: could not read the bot table; the simulation is NOT started. Check the database and restart.");
 			_started.set(false);
 			return;
+		}
+		if (loaded.isEmpty())
+		{
+			newAnalysisRun(); // a fresh population is a new run
 		}
 		for (ColdBot bot : loaded)
 		{
@@ -2636,7 +2963,14 @@ public class LivingPopulationManager
 			_resolverThread = thread;
 			return thread;
 		});
-		_executor.scheduleWithFixedDelay(this::safeResolveTick, config.resolveIntervalMs(), config.resolveIntervalMs(), TimeUnit.MILLISECONDS);
+		_speedWindowAt = System.currentTimeMillis();
+		_speedWindowSim = LivingClock.now();
+		_speedWindowSpeed = LivingClock.speed();
+		scheduleResolve(_executor, config.resolveIntervalMs());
+		if (LivingClock.speed() > 1)
+		{
+			LOGGER.info("LivingPopulation: the cold simulation runs at " + LivingClock.speed() + "x (SimSpeed). Bots do not go hot at this speed.");
+		}
 		_executor.scheduleWithFixedDelay(this::safeSnapshotTick, config.snapshotIntervalMs(), config.snapshotIntervalMs(), TimeUnit.MILLISECONDS);
 
 		// Phase 3: the hot/cold handoff runs on the same single thread as the resolver, so cold-row decisions never race
@@ -2676,6 +3010,8 @@ public class LivingPopulationManager
 			}
 			_executor = null;
 		}
+		DecisionLog.setSink(null); // nothing writes the export once the resolver is stopped
+		_export = null;
 		_handoff.shutdown();
 		_handoff.setLife(null);
 		_handoff.setTownStock(null);
@@ -2690,6 +3026,10 @@ public class LivingPopulationManager
 		saveRequests();
 		saveRaidTimers();
 		saveRaidStats();
+		if (_started.get())
+		{
+			saveClock(); // a population that never started has no clock of its own to save
+		}
 		// Clear in-memory state so a later start() reloads cleanly instead of double-loading the population.
 		_bots.clear();
 		_removals.clear();
@@ -2854,7 +3194,7 @@ public class LivingPopulationManager
 				CharInfoTable.getInstance().removeName((int) bot.getCharId()); // the cache reloads the new name on demand
 			}
 			bot.setName(name);
-			bot.getDecisions().add(System.currentTimeMillis(), null, "Renamed from " + old + " to " + name);
+			bot.getDecisions().add(LivingClock.now(), null, "Renamed from " + old + " to " + name);
 			_dao.update(bot);
 			renamed++;
 		}
@@ -2881,6 +3221,86 @@ public class LivingPopulationManager
 		return null;
 	}
 
+	/**
+	 * The GM command's speed change. Raising it above 1 is refused while bots are live: above speed 1 nothing cools them.
+	 * @param speed the wanted speed
+	 * @return the answer for the GM
+	 */
+	public String setSimSpeed(int speed)
+	{
+		final int hot = _handoff.hotCount();
+		if ((speed > 1) && (LivingClock.speed() == 1) && (hot > 0))
+		{
+			return hot + " bot(s) are live (hot). Move away so they cool back to cold, then try again. Speed stays 1x.";
+		}
+		final int now = LivingClock.setSpeed(speed);
+		return "Cold simulation speed: " + now + "x" + ((now > 1) ? " (bots do not go hot; it starts with the next resolver tick)." : ".");
+	}
+
+	/** Real time and sim time at the start of the current achieved-speed window (resolver thread). */
+	private long _speedWindowAt;
+	private long _speedWindowSim;
+	private int _speedWindowSpeed;
+	private static final long SPEED_LOG_MS = 60_000L;
+
+	/** Schedules the next tick on the executor this loop was started on (never one a later start made). */
+	private void scheduleResolve(ScheduledExecutorService executor, long delayMs)
+	{
+		if ((executor == null) || executor.isShutdown())
+		{
+			return;
+		}
+		try
+		{
+			executor.schedule(() -> resolveLoop(executor), Math.max(1L, delayMs), TimeUnit.MILLISECONDS);
+		}
+		catch (RejectedExecutionException e)
+		{
+			// stopping
+		}
+	}
+
+	/**
+	 * One resolver tick, then the next is scheduled. At speed 1 it waits one resolve interval between ticks (as before).
+	 * Faster, each tick first moves the sim clock by exactly one interval and the next starts an interval / speed later,
+	 * so every bot's span stays as long as at speed 1; a server that cannot keep up just runs slower than asked.
+	 */
+	private void resolveLoop(ScheduledExecutorService executor)
+	{
+		final long started = System.currentTimeMillis();
+		final long interval = _config.resolveIntervalMs();
+		final int speed = LivingClock.speed();
+		LivingClock.step(interval);
+		safeResolveTick();
+		final SimExport export = _export;
+		if (export != null)
+		{
+			export.tick(_bots, LivingClock.now()); // logs its own failures, once
+		}
+		if (speed > 1)
+		{
+			saveClock(); // every tick: the module has no shutdown hook, so a restart reads what the last tick left
+		}
+		final long real = System.currentTimeMillis();
+		if (speed != _speedWindowSpeed)
+		{
+			_speedWindowAt = real; // a new speed starts a new window
+			_speedWindowSim = LivingClock.now();
+			_speedWindowSpeed = speed;
+		}
+		else if ((real - _speedWindowAt) >= SPEED_LOG_MS)
+		{
+			final long sim = LivingClock.now();
+			if (speed > 1)
+			{
+				LOGGER.info(String.format(java.util.Locale.US, "LivingPopulation: sim clock ran at %.1fx over the last minute (SimSpeed %d).", (sim - _speedWindowSim) / (double) Math.max(1L, real - _speedWindowAt), speed));
+			}
+			_speedWindowAt = real;
+			_speedWindowSim = sim;
+		}
+		scheduleResolve(executor, (speed > 1) ? ((interval / speed) - (real - started)) : interval);
+	}
+
 	private void safeResolveTick()
 	{
 		try
@@ -2896,7 +3316,7 @@ public class LivingPopulationManager
 	private void resolveTick()
 	{
 		_handoff.drainCompletions(); // bots the game thread finished cooling are unlocked here, before any is resolved
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now();
 		readRequests();
 		removeRequested();
 		if ((now >= _nextBirthAt) && !_resetPending)
@@ -4053,11 +4473,15 @@ public class LivingPopulationManager
 
 	private void safeHandoffTick()
 	{
+		if (LivingClock.speed() > 1)
+		{
+			return; // a faster clock is for the cold simulation only: no bot goes hot (or is moved by the hot tick) meanwhile
+		}
 		try
 		{
 			final List<ColdBot> bots = new ArrayList<>(_bots);
 			bots.removeIf(bot -> _removals.contains(bot.getId()) && !_handoff.isHot(bot.getId())); // never bring one back
-			_handoff.tick(bots, System.currentTimeMillis());
+			_handoff.tick(bots, LivingClock.now());
 		}
 		catch (Exception e)
 		{
@@ -4067,6 +4491,7 @@ public class LivingPopulationManager
 
 	private void safeSnapshotTick()
 	{
+		saveClock(); // first, on its own: a failure further down must not skip it
 		try
 		{
 			final ExperienceData experience = ExperienceData.getInstance();
@@ -4075,7 +4500,7 @@ public class LivingPopulationManager
 				final Crafters.Trade trade = tradeOf(bot);
 				bot.setCraftTrade((trade == null) ? null : trade.name().toLowerCase());
 			}
-			final String json = ColdBotStatus.render(_bots, _targetLevel, System.currentTimeMillis(), _config.gearTierLevelStep(), equipment(), level -> Math.max(1L, experience.getExpForLevel(level + 1) - experience.getExpForLevel(level)), _config.maxLevel(), itemId ->
+			final String json = ColdBotStatus.render(_bots, _targetLevel, LivingClock.now(), _config.gearTierLevelStep(), equipment(), level -> Math.max(1L, experience.getExpForLevel(level + 1) - experience.getExpForLevel(level)), _config.maxLevel(), itemId ->
 			{
 				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 				return (item == null) ? null : item.getName();
@@ -4191,7 +4616,7 @@ public class LivingPopulationManager
 	 */
 	private void sweepTownStock()
 	{
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now();
 		final long last = _lastStockSweep;
 		_lastStockSweep = now;
 		if ((last == 0) || (now <= last))
@@ -4221,7 +4646,7 @@ public class LivingPopulationManager
 	private void overflowTownStock()
 	{
 		final OverflowConfig overflow = _overflow;
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now();
 		if ((overflow.hub() == null) || (_catalog.town(overflow.hub()) == null) || (_storage == null) || !_townStockShops || !_stockSaving)
 		{
 			return;
@@ -4342,7 +4767,7 @@ public class LivingPopulationManager
 		{
 			if (_raids != null)
 			{
-				Files.write(raidTimersFile(), _raids.encode(System.currentTimeMillis()).getBytes(StandardCharsets.UTF_8));
+				Files.write(raidTimersFile(), _raids.encode(LivingClock.now()).getBytes(StandardCharsets.UTF_8));
 			}
 		}
 		catch (Exception e)
@@ -4572,7 +4997,7 @@ public class LivingPopulationManager
 					final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shot);
 					if (recipe != null)
 					{
-						_shotDemand.record(recipe.saleTown(), shot, fired, wanted, System.currentTimeMillis());
+						_shotDemand.record(recipe.saleTown(), shot, fired, wanted, LivingClock.now());
 					}
 				}
 			}
@@ -4623,13 +5048,63 @@ public class LivingPopulationManager
 			final Path file = shotDemandFile();
 			if (Files.exists(file))
 			{
-				final int read = _shotDemand.decode(Files.readString(file, StandardCharsets.UTF_8), System.currentTimeMillis());
+				final int read = _shotDemand.decode(Files.readString(file, StandardCharsets.UTF_8), LivingClock.now());
 				LOGGER.info("LivingPopulation: restored " + read + " shot demand buckets.");
 			}
 		}
 		catch (Exception e)
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the shot demand file: " + e.getMessage(), e);
+		}
+	}
+
+	private Path clockFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-clock.txt");
+	}
+
+	/** Restores the sim clock's offset from real time (left by a faster run), so the clock never goes backwards. */
+	private void loadClock()
+	{
+		try
+		{
+			final Path file = clockFile();
+			if (Files.exists(file))
+			{
+				final String text = Files.readString(file, StandardCharsets.UTF_8).trim();
+				if (!text.isEmpty())
+				{
+					LivingClock.restore(Long.parseLong(text));
+					LOGGER.info("LivingPopulation: sim clock restored, " + ((LivingClock.offset() / 60_000L)) + " minute(s) ahead of real time.");
+				}
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the sim clock file: " + e.getMessage(), e);
+		}
+	}
+
+	/** Saves the sim clock's offset. Nothing is written while the clock has never left real time. */
+	private void saveClock()
+	{
+		try
+		{
+			final Path file = clockFile();
+			final long offset = LivingClock.offset();
+			if ((offset == 0L) && (LivingClock.speed() == 1) && !Files.exists(file))
+			{
+				return;
+			}
+			if (file.getParent() != null)
+			{
+				Files.createDirectories(file.getParent());
+			}
+			Files.write(file, Long.toString(offset).getBytes(StandardCharsets.UTF_8));
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the sim clock: " + e.getMessage(), e);
 		}
 	}
 
@@ -4718,7 +5193,7 @@ public class LivingPopulationManager
 			{
 				Files.createDirectories(file.getParent());
 			}
-			Files.write(file, _shotDemand.encode(System.currentTimeMillis()).getBytes(StandardCharsets.UTF_8));
+			Files.write(file, _shotDemand.encode(LivingClock.now()).getBytes(StandardCharsets.UTF_8));
 		}
 		catch (Exception e)
 		{
@@ -4733,7 +5208,7 @@ public class LivingPopulationManager
 	/** Writes the money and market counters next to the snapshot, for the monitor's Market view, at most once a minute. */
 	private void saveMarket() throws java.io.IOException
 	{
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now();
 		if ((now - _marketSavedAt) < MARKET_INTERVAL_MS)
 		{
 			return;
@@ -4777,7 +5252,7 @@ public class LivingPopulationManager
 			final Path file = ledgerFile();
 			if (Files.exists(file))
 			{
-				final int read = EconomyLedger.get().decode(Files.readString(file, StandardCharsets.UTF_8), System.currentTimeMillis());
+				final int read = EconomyLedger.get().decode(Files.readString(file, StandardCharsets.UTF_8), LivingClock.now());
 				LOGGER.info("LivingPopulation: restored " + read + " money and market counters.");
 			}
 		}
@@ -4952,7 +5427,7 @@ public class LivingPopulationManager
 					_resetBotIds.add(bot.getId());
 					if (_removals.add(bot.getId()))
 					{
-						bot.getDecisions().add(System.currentTimeMillis(), null, "Marked for removal: population reset from the monitor");
+						bot.getDecisions().add(LivingClock.now(), null, "Marked for removal: population reset from the monitor");
 					}
 				}
 				_resetPending = true;
@@ -4974,7 +5449,7 @@ public class LivingPopulationManager
 						final ColdBot bot = byId.get(id.longValue());
 						if ((bot != null) && bot.getName().equals(request.get("name")) && _removals.add(bot.getId()))
 						{
-							bot.getDecisions().add(System.currentTimeMillis(), null, "Marked for removal from the monitor");
+							bot.getDecisions().add(LivingClock.now(), null, "Marked for removal from the monitor");
 							marked++;
 						}
 					}
@@ -5113,6 +5588,7 @@ public class LivingPopulationManager
 		// Done only once everything is saved: a stop before this point carries the reset on at the next start.
 		_resetBotIds.clear();
 		_resetPending = false;
+		newAnalysisRun(); // the reset population is a new run
 		try
 		{
 			Files.deleteIfExists(resetFile());
@@ -5255,6 +5731,12 @@ public class LivingPopulationManager
 		return lines;
 	}
 
+	/** @return the population, read only (it changes as bots are born and removed) */
+	public List<ColdBot> bots()
+	{
+		return java.util.Collections.unmodifiableList(_bots);
+	}
+
 	/**
 	 * @return the number of cold bots currently held in memory
 	 */
@@ -5348,6 +5830,11 @@ public class LivingPopulationManager
 			// "add me" into a cold-invite refusal (FPC-307).
 			return false;
 		}
+		if (LivingClock.speed() > 1)
+		{
+			owner.sendMessage("Bots do not join parties while the cold simulation runs at " + LivingClock.speed() + "x.");
+			return true; // above speed 1 no bot goes hot, so none can join a party
+		}
 		if ((live != null) && live.isInParty())
 		{
 			if (live.getParty() != owner.getParty())
@@ -5397,10 +5884,10 @@ public class LivingPopulationManager
 		{
 			return true; // already answering an invite
 		}
-		bot.getDecisions().add(System.currentTimeMillis(), null, "Accepted a party invite from " + owner.getName());
+		bot.getDecisions().add(LivingClock.now(), null, "Accepted a party invite from " + owner.getName());
 		final ScheduledExecutorService executor = _executor;
-		ThreadPool.schedule(() -> executor.execute(() -> _handoff.activateForParty(bot, System.currentTimeMillis())), answerIn);
-		waitLiveThenJoin(owner, bot, System.currentTimeMillis() + answerIn + PARTY_GO_LIVE_TIMEOUT_MS);
+		ThreadPool.schedule(() -> executor.execute(() -> _handoff.activateForParty(bot, LivingClock.now())), answerIn);
+		waitLiveThenJoin(owner, bot, LivingClock.now() + answerIn + PARTY_GO_LIVE_TIMEOUT_MS);
 		return true;
 	}
 
@@ -5412,7 +5899,7 @@ public class LivingPopulationManager
 			final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
 			if ((live == null) || !_handoff.isHot(bot.getId()) || (World.getInstance().findObject(live.getObjectId()) == null))
 			{
-				if (System.currentTimeMillis() < giveUpAt)
+				if (LivingClock.now() < giveUpAt)
 				{
 					waitLiveThenJoin(owner, bot, giveUpAt);
 					return;
@@ -5447,7 +5934,7 @@ public class LivingPopulationManager
 		{
 			return; // released at once: back on its own
 		}
-		bot.getDecisions().add(System.currentTimeMillis(), null, "Joined " + owner.getName() + "'s party");
+		bot.getDecisions().add(LivingClock.now(), null, "Joined " + owner.getName() + "'s party");
 		if (live.calculateDistance2D(owner) > LivingPartyTravel.ARRIVE_RANGE)
 		{
 			final LivingPartyTravel.Plan plan = travel.start(live, owner);
@@ -5527,11 +6014,164 @@ public class LivingPopulationManager
 				CharInfoTable.getInstance().removeName((int) bot.getCharId()); // the cache reloads the new name on demand
 			}
 			bot.setName(fresh);
-			bot.getDecisions().add(System.currentTimeMillis(), null, "Renamed from " + old + " to " + fresh + ": a player created a character with that name");
+			bot.getDecisions().add(LivingClock.now(), null, "Renamed from " + old + " to " + fresh + ": a player created a character with that name");
 			_dao.update(bot);
 			LOGGER.info("LivingPopulation: renamed bot " + old + " to " + fresh + " for a new player character.");
 		}
 		return true;
+	}
+
+	/**
+	 * Autopilot (testing tool): a real player's own character lives as a hot living bot from where it stands. It gets an
+	 * in-memory row built from the character (never saved, never in the population list) and the hot life step drives it
+	 * as it drives any hot bot: hunting, leaving a zone it has outgrown, town trips, shopping, the trainer, the class master.
+	 * The character must already be on autopilot. Game thread.
+	 * @param player the character
+	 * @return null when it started, else why not
+	 */
+	public String pilot(Player player)
+	{
+		if (!_started.get() || !_travel || (_handoff.life() == null))
+		{
+			return "Living Population is not running with travel on.";
+		}
+		if (LivingClock.speed() > 1)
+		{
+			return "the cold simulation runs at " + LivingClock.speed() + "x (SimSpeed), where no living bot goes hot; set it back to 1 first";
+		}
+		if (Crafters.isCrafter(player.getPlayerClass().getId()))
+		{
+			return "an Artisan, Warsmith or Maestro would run the Merchant's crafting trade, which is not made for a real character";
+		}
+		if (player.getTotalSubClasses() > 0)
+		{
+			return "a character with subclasses would have its base class changed at the class master";
+		}
+		final ColdLife.Context life = _handoff.life();
+		final long now = LivingClock.now();
+		final ColdBot bot = new ColdBot();
+		bot.setId(-player.getObjectId());
+		bot.setCharId(player.getObjectId());
+		bot.setName(player.getName());
+		final String race = raceLabel(player);
+		bot.setRace(race);
+		bot.setRegion(race);
+		bot.setClassId(player.getPlayerClass().getId());
+		bot.setLevel(player.getLevel());
+		bot.setExpIntoLevel(Math.max(0L, player.getExp() - ExperienceData.getInstance().getExpForLevel(player.getLevel())));
+		bot.setSp(player.getSp());
+		bot.setAdena(player.getAdena());
+		bot.setX(player.getX());
+		bot.setY(player.getY());
+		bot.setZ(player.getZ());
+		bot.setActivity(ColdLife.HUNTING);
+		bot.setPhase("hot");
+		bot.setGoal("hunting");
+		bot.setCreatedAt(now);
+		bot.setUpdatedAt(now);
+		bot.setLastResolvedAt(now);
+		bot.setNextResolveAt(Long.MAX_VALUE);
+		bot.setHotLock(true);
+		final ZoneCatalog.Zone zone = _catalog.zoneAt(new ZoneCatalog.Point(player.getX(), player.getY(), player.getZ()), 3000);
+		if (zone != null)
+		{
+			bot.setZone(zone.name());
+		}
+		else
+		{
+			ColdLife.adoptStartingZone(bot, _catalog);
+		}
+		if (life.skills() != null)
+		{
+			// Its class skills as it knows them now; the trainer adds to them from here.
+			final Set<Integer> tree = new HashSet<>();
+			for (SkillLearn learn : SkillTreeData.getInstance().getCompleteClassSkillTree(player.getPlayerClass()).values())
+			{
+				tree.add(learn.getSkillId());
+			}
+			final Map<Integer, Integer> known = new TreeMap<>();
+			player.getAllSkills().stream().filter(skill -> tree.contains(skill.getId())).forEach(skill -> known.put(skill.getId(), skill.getLevel()));
+			bot.setSkills(SkillPlanner.encode(known));
+		}
+		if (life.gear() != null)
+		{
+			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), life.gear());
+		}
+		// What it carries now, so its first decision is not a restock trip it does not need (and the first supply sync
+		// does not overwrite the character's real stacks with an empty row).
+		HotColdHandoff.captureSupplies(bot, player);
+		bot.getDecisions().add(now, null, "Autopilot: " + player.getName() + " lives as a hot living bot from here" + ((bot.getZone() != null) ? (", in " + bot.getZone()) : ""));
+		if (!PhantomManager.getInstance().setAutopilotLiving(player, bot.getId()) || !_handoff.attachPilot(bot, player))
+		{
+			PhantomManager.getInstance().setAutopilotLiving(player, 0L);
+			return "the living-bot hand-off is not running.";
+		}
+		return null;
+	}
+
+	/**
+	 * Autopilot (testing tool): stops living a player's character as a bot and gives back what its row's bag holds.
+	 * @param player the character
+	 */
+	public void unpilot(Player player)
+	{
+		final long id = -player.getObjectId();
+		if (_handoff.pilotRow(id) != null)
+		{
+			// Its gear order and wish end with it (the row is gone after this); the order lapses the normal way while the
+			// character is still hot, so an advance is refunded to it.
+			_gearOrders.clearWish(id);
+			final GearOrders.Order gone = _gearOrders.remove(id);
+			if (gone != null)
+			{
+				lapse(gone, botById(gone.crafter()));
+			}
+		}
+		if (_handoff.detachPilot(id) != null)
+		{
+			PhantomManager.getInstance().setAutopilotLiving(player, 0L);
+		}
+	}
+
+	/** @return what an autopilot living as a bot is doing, in plain words, or null when it is not one */
+	public String pilotStatus(Player player)
+	{
+		final ColdBot bot = _handoff.pilotRow(-player.getObjectId());
+		return (bot == null) ? null : LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown());
+	}
+
+	/** What a living bot is doing and where, for the watch test command. */
+	public record Watched(String name, int x, int y, int z, int level, String doing)
+	{
+	}
+
+	/** @return the living bot with this name (hot or only a row), or null */
+	public Watched watched(String name)
+	{
+		final ColdBot bot = (name == null) ? null : botNamed(name);
+		if (bot == null)
+		{
+			return null;
+		}
+		return new Watched(bot.getName(), bot.getX(), bot.getY(), bot.getZ(), bot.getLevel(), LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown()));
+	}
+
+	/** "Human", "Elf", "DarkElf", "Orc" or "Dwarf", as the rows name races. */
+	private static String raceLabel(Player player)
+	{
+		switch (player.getRace())
+		{
+			case ELF:
+				return "Elf";
+			case DARK_ELF:
+				return "DarkElf";
+			case ORC:
+				return "Orc";
+			case DWARF:
+				return "Dwarf";
+			default:
+				return "Human";
+		}
 	}
 
 	private ColdBot botNamed(String name)

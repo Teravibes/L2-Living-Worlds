@@ -144,7 +144,7 @@ public class Party extends AbstractPlayerGroup
 	 */
 	private boolean isLootEligible(Player member)
 	{
-		return FakePlayersConfig.FAKE_PLAYER_PARTY_LOOT_SHARE || !PhantomManager.getInstance().isPhantom(member);
+		return FakePlayersConfig.FAKE_PLAYER_PARTY_LOOT_SHARE || !PhantomManager.getInstance().isPhantom(member) || PhantomManager.getInstance().isAutopilot(member); // a real player on autopilot keeps its share
 	}
 
 	/**

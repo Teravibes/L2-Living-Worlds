@@ -25,13 +25,16 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.handler.CommunityBoardHandler;
 import org.l2jmobius.gameserver.handler.IParseBoardHandler;
 import org.l2jmobius.gameserver.handler.IVoicedCommandHandler;
+import org.l2jmobius.gameserver.livingpop.LivingClock;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationPanel;
 import org.l2jmobius.gameserver.livingpop.LivingSupplies;
 import org.l2jmobius.gameserver.livingpop.RaidDirector;
 import org.l2jmobius.gameserver.livingpop.RaidPlanner;
@@ -45,7 +48,13 @@ import org.l2jmobius.gameserver.livingpop.ShotCrafting;
 import org.l2jmobius.gameserver.livingpop.TravelConfig;
 import org.l2jmobius.gameserver.livingpop.WantedList;
 import org.l2jmobius.gameserver.livingpop.ZoneCombat;
+import org.l2jmobius.gameserver.managers.PhantomManager;
+import org.l2jmobius.gameserver.model.actor.Creature;
+import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.events.EventType;
+import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDamageDealt;
+import org.l2jmobius.gameserver.model.events.holders.actor.npc.attackable.OnAttackableKill;
 import org.l2jmobius.gameserver.modules.GameModule;
 import org.l2jmobius.gameserver.modules.ModuleContext;
 
@@ -219,8 +228,18 @@ public class LivingPopulationModule implements GameModule
 			Math.max(0.0, Math.min(1.0, context.config().getDouble("RespawnUsableShare", 0.5))), //
 			context.config().getBoolean("AggroPulls", true) ? Math.max(0.0, context.config().getDouble("AggroPullRisk", 1.0)) : 0.0, //
 			context.config().getBoolean("ZoneExp", true));
+		LivingPopulationManager.getInstance().setAnalysisExport(context.config().getBoolean("AnalysisExport", false), context.config().getInt("AnalysisSampleMinutes", 10), context.config().getInt("AnalysisMaxMb", 50));
+		LivingPopulationManager.getInstance().setHotStuckSeconds(context.config().getInt("HotStuckSeconds", 180));
+		LivingClock.setSpeed(context.config().getInt("SimSpeed", 1)); // before start: the clock file is restored at this speed
 		LivingPopulationManager.getInstance().start(config, travel);
 		context.handlers().registerVoicedCommand(new LivingPopulationStatusCommand());
+		context.handlers().registerBypass(LivingPopulationPanel.getInstance());
+		if (context.config().getBoolean("AnalysisExport", false) && context.config().getBoolean("FightLog", false))
+		{
+			final FightLog fights = new FightLog();
+			context.events().onGlobal(EventType.ON_CREATURE_DAMAGE_DEALT, (OnCreatureDamageDealt event) -> fights.onDamage(event));
+			context.events().onGlobal(EventType.ON_ATTACKABLE_KILL, (OnAttackableKill event) -> fights.onKill(event));
+		}
 		if (context.config().getBoolean("WorkOrders", true))
 		{
 			try
@@ -485,6 +504,138 @@ public class LivingPopulationModule implements GameModule
 		}
 	}
 
+	/**
+	 * FightLog: each fight of a live (hot) living bot against a monster, from the first hit either way to the kill: damage
+	 * dealt and taken, hits, crits and skills used, written by the analysis export to LivingPopulation-fights.jsonl.
+	 * Listens to every hit in the world while on, so it is a test setting (FightLog, off by default).
+	 */
+	private static class FightLog
+	{
+		private static final long STALE_MS = 300_000L; // a fight with no hit for this long was left (fled, died, lost)
+
+		private static class Fight
+		{
+			private final long _start = System.currentTimeMillis();
+			private long _last = _start;
+			private long _dealt;
+			private long _taken;
+			private int _hits;
+			private int _crits;
+			private final Map<String, Integer> _skills = new java.util.TreeMap<>();
+		}
+
+		private final ConcurrentHashMap<Long, Fight> _fights = new ConcurrentHashMap<>();
+		private volatile long _nextPrune;
+
+		private static long key(Player bot, Creature monster)
+		{
+			return (((long) bot.getObjectId()) << 32) | (monster.getObjectId() & 0xFFFFFFFFL);
+		}
+
+		/** @return the live bot behind this creature (itself, or the owner of its summon), or null */
+		private static Player livingBot(Creature creature)
+		{
+			if (creature == null)
+			{
+				return null;
+			}
+			final Player player = creature.isPlayer() ? creature.asPlayer() : (creature.isSummon() ? creature.asSummon().getOwner() : null);
+			return ((player != null) && PhantomManager.getInstance().isLivingPopulation(player)) ? player : null;
+		}
+
+		void onDamage(OnCreatureDamageDealt event)
+		{
+			final Creature attacker = event.getAttacker();
+			final Creature target = event.getTarget();
+			if ((attacker == null) || (target == null))
+			{
+				return;
+			}
+			final Player hitter = target.isAttackable() ? livingBot(attacker) : null;
+			final Player hit = (hitter == null) && attacker.isAttackable() ? livingBot(target) : null;
+			if ((hitter == null) && (hit == null))
+			{
+				return;
+			}
+			final boolean botHits = hitter != null;
+			final Player bot = botHits ? hitter : hit;
+			final Creature monster = botHits ? target : attacker;
+			final long now = System.currentTimeMillis();
+			if ((_fights.size() > 500) && (now >= _nextPrune))
+			{
+				_nextPrune = now + 30_000L; // a scan at most every 30 s
+				final long cut = now - STALE_MS;
+				_fights.values().removeIf(fight -> fight._last < cut);
+			}
+			// A spawn reuses its monster's object id, so a fight left without a kill must not run into the next one.
+			final Fight fight = _fights.compute(key(bot, monster), (k, old) -> ((old == null) || ((now - old._last) > STALE_MS)) ? new Fight() : old);
+			synchronized (fight)
+			{
+				fight._last = System.currentTimeMillis();
+				final long damage = Math.round(event.getDamage());
+				if (!botHits)
+				{
+					fight._taken += damage;
+					return;
+				}
+				fight._dealt += damage;
+				fight._hits++;
+				if (event.isCritical())
+				{
+					fight._crits++;
+				}
+				if (event.getSkill() != null)
+				{
+					final String name = event.getSkill().getName();
+					final Integer count = fight._skills.get(name);
+					fight._skills.put(name, (count == null) ? 1 : (count + 1));
+				}
+			}
+		}
+
+		void onKill(OnAttackableKill event)
+		{
+			final Npc monster = event.getTarget();
+			if ((monster == null) || _fights.isEmpty())
+			{
+				return;
+			}
+			final int id = monster.getObjectId();
+			for (Map.Entry<Long, Fight> entry : _fights.entrySet())
+			{
+				if ((int) (entry.getKey() & 0xFFFFFFFFL) != id)
+				{
+					continue;
+				}
+				final Fight fight = _fights.remove(entry.getKey());
+				if (fight == null)
+				{
+					continue;
+				}
+				final org.l2jmobius.gameserver.model.WorldObject object = org.l2jmobius.gameserver.model.World.getInstance().findObject((int) (entry.getKey() >>> 32));
+				if ((object == null) || !object.isPlayer())
+				{
+					continue;
+				}
+				try
+				{
+					synchronized (fight)
+					{
+						if (fight._dealt <= 0)
+						{
+							continue; // it only took hits from this monster: not its fight
+						}
+						LivingPopulationManager.getInstance().recordFight(object.asPlayer(), monster, (fight._last - fight._start) / 1000.0, fight._dealt, fight._taken, fight._hits, fight._crits, fight._skills);
+					}
+				}
+				catch (RuntimeException e)
+				{
+					// one bot's line must not keep the others' fights from being written
+				}
+			}
+		}
+	}
+
 	private static class LivingPopulationStatusCommand implements IVoicedCommandHandler
 	{
 		private static final String[] COMMANDS =
@@ -506,9 +657,81 @@ public class LivingPopulationModule implements GameModule
 				return false;
 			}
 
-			// ".livingpop" alone gives the population overview; ".livingpop <name>" shows one bot and its recent decisions.
+			// ".livingpop" alone opens the GM panel; ".livingpop status" gives the population overview in chat;
+			// ".livingpop <name>" shows one bot and its recent decisions.
 			final String name = (params == null) ? "" : params.trim();
+			// ".livingpop speed" shows the sim speed; ".livingpop speed N" sets it until the next restart (SimSpeed in module.ini).
+			if (name.toLowerCase().startsWith("speed ") || name.equalsIgnoreCase("speed"))
+			{
+				final String value = name.substring(5).trim();
+				if (value.isEmpty())
+				{
+					player.sendMessage("Cold simulation speed: " + LivingClock.speed() + "x.");
+					return true;
+				}
+				try
+				{
+					player.sendMessage(LivingPopulationManager.getInstance().setSimSpeed(Integer.parseInt(value)));
+				}
+				catch (NumberFormatException e)
+				{
+					player.sendMessage("Usage: .livingpop speed <1-" + LivingClock.MAX_SPEED + ">");
+				}
+				return true;
+			}
+			// Test tools: ".livingpop watch <name>" / "watch off", "goto <name>", "hot <name>", "cold <name>".
+			final String lower = name.toLowerCase();
+			final int space = name.indexOf(' ');
+			final String arg = (space < 0) ? "" : name.substring(space + 1).trim();
+			if (lower.equals("watch") || lower.equals("goto") || lower.equals("hot") || lower.equals("cold"))
+			{
+				player.sendMessage("Usage: .livingpop watch <name> | watch off | goto <name> | hot <name> | cold <name>");
+				return true;
+			}
+			if (lower.startsWith("watch ") || lower.startsWith("goto ") || lower.startsWith("hot ") || lower.startsWith("cold "))
+			{
+				if (arg.isEmpty())
+				{
+					player.sendMessage("Usage: .livingpop watch <name> | watch off | goto <name> | hot <name> | cold <name>");
+					return true;
+				}
+				final LivingPopulationManager manager = LivingPopulationManager.getInstance();
+				if (lower.startsWith("watch "))
+				{
+					if (arg.equalsIgnoreCase("off"))
+					{
+						player.sendMessage(manager.unwatch(player));
+					}
+					else
+					{
+						for (String line : manager.watchBot(player, arg))
+						{
+							player.sendMessage(line);
+						}
+					}
+				}
+				else if (lower.startsWith("goto "))
+				{
+					player.sendMessage(manager.gotoBot(player, arg));
+				}
+				else
+				{
+					player.sendMessage(manager.setBotHot(player, arg, lower.startsWith("hot ")));
+				}
+				return true;
+			}
+			// ".livingpop newrun" moves the analysis export's files aside so the next test starts clean.
+			if (name.equalsIgnoreCase("newrun"))
+			{
+				player.sendMessage(LivingPopulationManager.getInstance().startAnalysisRun());
+				return true;
+			}
 			if (name.isEmpty())
+			{
+				LivingPopulationPanel.getInstance().show(player, "sim");
+				return true;
+			}
+			if (name.equalsIgnoreCase("status"))
 			{
 				player.sendMessage(LivingPopulationManager.getInstance().statusText());
 				return true;

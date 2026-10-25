@@ -168,6 +168,13 @@ game/modules/bot-siege/module.json
 game/modules/bot-siege/MODULE.md
 game/modules/bot-siege/config/module.ini
 game/modules/bot-siege/scripts/BotSiegeModule.java
+# Module framework: Autopilot module (.autopilot and .follow, GM only by default). config/module.ini ships this one
+# time so patch-only testers get the switch; remove it from this list after the next patch. Needs the GameServer.jar
+# of the same release (PhantomManager.startAutopilot).
+game/modules/autopilot/module.json
+game/modules/autopilot/MODULE.md
+game/modules/autopilot/config/module.ini
+game/modules/autopilot/scripts/AutopilotModule.java
 # Module framework: Living Population module (on by default). config/module.ini ships in the patch
 # for now so patch-only testers get new keys and defaults (Enabled True, PotionStock 30,
 # SoulshotMinPurchase, SpiritshotsPerKill). It overwrites the tester's copy, so a tester who turned the

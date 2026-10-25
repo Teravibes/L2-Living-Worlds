@@ -98,7 +98,7 @@ public class RequestFriendInvite extends ClientPacket
 		// A phantom is clientless and can never answer the friend-request dialog, so accept the friendship
 		// server-side immediately instead of sending a dialog into the void. Befriending also PROMOTES an
 		// ephemeral phantom into a persistent "regular" (stable identity, kept online with its owner).
-		if (PhantomManager.getInstance().isPhantom(friend) || PhantomManager.getInstance().isRegular(friend))
+		if ((PhantomManager.getInstance().isPhantom(friend) || PhantomManager.getInstance().isRegular(friend)) && !PhantomManager.getInstance().isAutopilot(friend))
 		{
 			PhantomManager.getInstance().befriendPhantom(player, friend);
 			return;

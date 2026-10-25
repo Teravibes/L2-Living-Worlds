@@ -1,0 +1,221 @@
+/*
+ * Copyright (c) 2013 L2jMobius
+ * 
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ * 
+ * The above copyright notice and this permission notice shall be
+ * included in all copies or substantial portions of the Software.
+ * 
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+ * WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+ * IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ */
+
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import org.l2jmobius.gameserver.livingpop.ColdBot;
+import org.l2jmobius.gameserver.livingpop.ColdLife;
+import org.l2jmobius.gameserver.livingpop.DecisionLog;
+import org.l2jmobius.gameserver.livingpop.SimExport;
+import org.l2jmobius.gameserver.modules.Json;
+
+/**
+ * The analysis export: decision lines are valid JSON with the bot's state, sample rows match the header, a bot's decision
+ * log feeds the sink once per new decision (a repeating situation once), and tick() writes both files.
+ */
+public class SimExportTest
+{
+	private static int checks = 0;
+	private static int failures = 0;
+
+	public static void main(String[] args) throws Exception
+	{
+		final ColdBot bot = new ColdBot();
+		bot.setId(7);
+		bot.setName("Tester");
+		bot.setLevel(23);
+		bot.setAdena(12345L);
+		bot.setActivity(ColdLife.HUNTING);
+		bot.setZone("Ruins of Agony, \"east\"");
+
+		eq("plain", SimExport.csv("plain"), "a plain field is left as is");
+		eq("\"a,b\"", SimExport.csv("a,b"), "a field with a comma is quoted");
+		eq("\"say \"\"hi\"\"\"", SimExport.csv("say \"hi\""), "quotes inside a field are doubled");
+		eq("", SimExport.csv(null), "null is an empty field");
+
+		final String row = SimExport.sampleRow(bot, "Warlord", 999L, 1_000_000L);
+		eq(SimExport.SAMPLE_HEADER.split(",").length, splitCsv(row).size(), "a sample row has one field per header column, even with a comma in the zone");
+
+		@SuppressWarnings("unchecked")
+		final Map<String, Object> line = (Map<String, Object>) Json.parse(SimExport.decisionLine(bot, "Warlord", 1_000_000L, null, "Chose \"X\" because\nreasons"));
+		eq("Tester", line.get("name"), "a decision line carries the bot's name");
+		eq("Chose \"X\" because\nreasons", line.get("text"), "the text survives quotes and line breaks");
+		eq("hunting", line.get("activity"), "and its activity");
+		eq("Warlord", line.get("class_name"), "and its class name");
+		truth(line.containsKey("key") && (line.get("key") == null), "a one-off decision has a null key");
+
+		final List<String> seen = new ArrayList<>();
+		DecisionLog.setSink((who, at, key, text) -> seen.add(who.getName() + ":" + text));
+		bot.getDecisions().add(1L, null, "first");
+		bot.getDecisions().add(2L, "wary", "Wary of the zone");
+		bot.getDecisions().add(3L, "wary", "Wary of the zone");
+		new DecisionLog().add(4L, null, "a log of no bot");
+		DecisionLog.setSink(null);
+		bot.getDecisions().add(5L, null, "after the sink is cleared");
+		eq(2, seen.size(), "the sink gets each new decision once, and nothing from a log of no bot or after it is cleared");
+		eq("Tester:first", seen.get(0), "with the bot that made it");
+
+		final Path folder = Files.createTempDirectory("simexport");
+		final SimExport export = new SimExport(folder, 600_000L, 50_000_000L, id -> (id == 0) ? "Human Fighter" : null, level -> level * 1000L);
+		DecisionLog.setSink(export);
+		bot.getDecisions().add(10L, null, "went hunting");
+		export.tick(List.of(bot), 10L);
+		bot.getDecisions().add(20L, null, "went to town");
+		export.tick(List.of(bot), 20L); // the next sample is not due yet
+		export.tick(List.of(bot), 600_010L); // it is now
+		DecisionLog.setSink(null);
+		final List<String> samples = Files.readAllLines(folder.resolve("LivingPopulation-samples.csv"));
+		eq(SimExport.SAMPLE_HEADER, samples.get(0), "the samples file starts with its header");
+		eq(3, samples.size(), "one header, then one row per due sample");
+		final List<String> decisions = Files.readAllLines(folder.resolve("LivingPopulation-decisions.jsonl"));
+		eq(2, decisions.size(), "every queued decision is written once");
+		truth(decisions.get(1).contains("went to town"), "in the order they were made");
+		truth(samples.get(1).contains(",Human Fighter,23,0,23000,"), "a sample names the bot's class and its total experience");
+
+		@SuppressWarnings("unchecked")
+		final Map<String, Object> fight = (Map<String, Object>) Json.parse(SimExport.fightLine(5L, "Tester", "Warlord", 23, null, 20001, "Gremlin \"big\"", 22, 12.34, 900L, 150L, 7, 2, new java.util.TreeMap<>(Map.of("Power Strike", 3, "Mortal Blow", 1)), 0.5));
+		eq("Gremlin \"big\"", fight.get("npc_name"), "a fight line is valid JSON with the monster's name");
+		truth(String.valueOf(fight.get("skills")).contains("Power Strike"), "and the skills used");
+		export.fight(SimExport.fightLine(6L, "Tester", "Warlord", 23, "Ruins", 1, "Rat", 1, 1.0, 10L, 0L, 1, 0, new java.util.TreeMap<>(), 1.0));
+		export.tick(List.of(bot), 600_011L);
+		eq(1, Files.readAllLines(folder.resolve("LivingPopulation-fights.jsonl")).size(), "a queued fight is written to the fights file");
+
+		DecisionLog.setSink(export);
+		bot.getDecisions().add(600_020L, null, "last words of the old run");
+		DecisionLog.setSink(null);
+		final Path archived = export.newRun(1_200_000L);
+		truth((archived != null) && Files.exists(archived.resolve("LivingPopulation-samples.csv")), "a new run moves the last run's files into LivingPopulation-runs");
+		truth(Files.readString(archived.resolve("LivingPopulation-decisions.jsonl")).contains("last words of the old run"), "decisions queued before the new run go to the old run's file");
+		truth(Files.exists(archived.resolve("LivingPopulation-fights.jsonl")), "the fights file moves with the run");
+		truth(!Files.exists(folder.resolve("LivingPopulation-samples.csv")), "and the new run starts with no files");
+		export.tick(List.of(bot), 1_200_001L);
+		eq(2, Files.readAllLines(folder.resolve("LivingPopulation-samples.csv")).size(), "the new run samples at once, with its own header");
+		final Path second = export.newRun(1_200_002L);
+		truth((second != null) && !second.equals(archived) && Files.exists(archived.resolve("LivingPopulation-samples.csv")), "a second run in the same minute gets its own folder; the first is kept");
+		eq(null, export.newRun(1_200_003L), "with no files there is nothing to move");
+
+		final Path blocked = Files.createTempDirectory("simexport-blocked");
+		final SimExport stuck = new SimExport(blocked, 600_000L, 50_000_000L, null, null);
+		stuck.tick(List.of(bot), 1L);
+		Files.writeString(blocked.resolve("LivingPopulation-runs"), "a file where the runs folder should be");
+		eq(null, stuck.newRun(2L), "a run that cannot be archived reports nothing moved");
+		truth(Files.exists(blocked.resolve("LivingPopulation-samples.csv")), "and leaves the live files where they were");
+
+		final Path notAFolder = Files.createTempFile("simexport", ".txt");
+		final SimExport broken = new SimExport(notAFolder, 600_000L, 50_000_000L, null, null);
+		boolean threw = false;
+		try
+		{
+			broken.decision(bot, 1L, null, "queued");
+			broken.tick(List.of(bot), 1L);
+			broken.tick(List.of(bot), 2L);
+		}
+		catch (RuntimeException e)
+		{
+			threw = true;
+		}
+		truth(!threw, "an unwritable folder never throws out of tick (it logs once and waits a minute)");
+
+		System.out.println();
+		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
+		if (failures > 0)
+		{
+			System.exit(1);
+		}
+		System.out.println("OK");
+	}
+
+	/** Splits one CSV row, honouring quotes. */
+	private static List<String> splitCsv(String row)
+	{
+		final List<String> fields = new ArrayList<>();
+		final StringBuilder field = new StringBuilder();
+		boolean quoted = false;
+		for (int i = 0; i < row.length(); i++)
+		{
+			final char c = row.charAt(i);
+			if (quoted)
+			{
+				if ((c == '"') && ((i + 1) < row.length()) && (row.charAt(i + 1) == '"'))
+				{
+					field.append('"');
+					i++;
+				}
+				else if (c == '"')
+				{
+					quoted = false;
+				}
+				else
+				{
+					field.append(c);
+				}
+			}
+			else if (c == '"')
+			{
+				quoted = true;
+			}
+			else if (c == ',')
+			{
+				fields.add(field.toString());
+				field.setLength(0);
+			}
+			else
+			{
+				field.append(c);
+			}
+		}
+		fields.add(field.toString());
+		return fields;
+	}
+
+	private static void eq(Object expected, Object actual, String what)
+	{
+		checks++;
+		if ((expected == null) ? (actual == null) : expected.equals(actual))
+		{
+			System.out.println("  ok   " + what);
+		}
+		else
+		{
+			failures++;
+			System.out.println("  FAIL " + what + " (expected " + expected + ", got " + actual + ")");
+		}
+	}
+
+	private static void truth(boolean condition, String what)
+	{
+		checks++;
+		if (condition)
+		{
+			System.out.println("  ok   " + what);
+		}
+		else
+		{
+			failures++;
+			System.out.println("  FAIL " + what);
+		}
+	}
+}

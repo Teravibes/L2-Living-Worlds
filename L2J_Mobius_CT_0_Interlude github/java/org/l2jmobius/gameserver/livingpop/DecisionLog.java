@@ -50,6 +50,45 @@ public final class DecisionLog
 	private static final String DECISIONS = "decisions";
 
 	private final ArrayDeque<Entry> _entries = new ArrayDeque<>(); // oldest first
+	private final ColdBot _owner; // the bot this log belongs to, for the analysis export (null: a log on its own)
+
+	/** Receives every decision logged by a bot, for the analysis export (see {@link #setSink}). */
+	public interface Sink
+	{
+		/**
+		 * Called inside the log's lock: keep it quick, no IO.
+		 * @param bot the bot
+		 * @param at the time
+		 * @param key the situation key, or null for a one-off decision
+		 * @param text the decision
+		 */
+		void decision(ColdBot bot, long at, String key, String text);
+	}
+
+	private static volatile Sink _sink;
+
+	/** A log on its own (not attached to a bot). */
+	public DecisionLog()
+	{
+		this(null);
+	}
+
+	/**
+	 * @param owner the bot this log belongs to
+	 */
+	public DecisionLog(ColdBot owner)
+	{
+		_owner = owner;
+	}
+
+	/**
+	 * Sets where every bot's new decisions also go (the analysis export), or null for nowhere.
+	 * @param sink the sink
+	 */
+	public static void setSink(Sink sink)
+	{
+		_sink = sink;
+	}
 	private final Set<String> _activeKeys = new HashSet<>();
 
 	/**
@@ -93,6 +132,18 @@ public final class DecisionLog
 		while (_entries.size() > CAPACITY)
 		{
 			_entries.removeFirst();
+		}
+		final Sink sink = _sink;
+		if ((sink != null) && (_owner != null))
+		{
+			try
+			{
+				sink.decision(_owner, at, key, text);
+			}
+			catch (RuntimeException e)
+			{
+				// the export must never break the bot that made the decision
+			}
 		}
 	}
 

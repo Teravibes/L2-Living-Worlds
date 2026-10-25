@@ -30,8 +30,8 @@ module is enabled.
   on its row. It fires no shots until it has earned or bought them. (Ephemeral field phantoms are unchanged.)
 - Persists everything in its own table `living_population_bots`, so the population survives restarts.
 - Writes a monitoring snapshot (`SnapshotFile`, default `log/LivingPopulation.json`) and answers a GM-only
-  `.livingpop` voiced command with a one-line status (totals, director target, hot count). `.livingpop <name>` shows
-  one bot's state and its most recent decisions.
+  `.livingpop` voiced command that opens the GM panel (see below). `.livingpop status` gives a one-line status
+  (totals, director target, hot count) and `.livingpop <name>` shows one bot's state and its most recent decisions.
 
 - Travel, towns and supplies (Phase 5, `TravelEnabled`): each bot hunts in a zone picked for its level from
   `data/zones.xml` (newbies in their race's newbie grounds). A goal planner weighs potions, gear, soulshots and zone
@@ -460,6 +460,33 @@ None of the raid code has run on a server yet. The first thing to check is the c
 - **Players skip the safety rest**: a player's request is taken even while she is resting, and does not count toward her streak. While a player's request or order is going, the hunters' wishes wait (no new wishes are posted).
 - **A streak, then hunting**: she does 4 to 10 orders in a row (rolled for each streak: `MerchantGearStreakMin`/`Max`), then hunts for at least `MerchantGearHuntMinutes` (120) before the next order, so she never crafts all the time. A craft cut short by a restart is picked up again.
 - **Money**: a hunter's money for an open order is spoken for (it cannot spend it elsewhere), the hunter's means are checked again when she decides, a hunter that cannot pay is skipped for the next, and a live hunter is charged only what it holds. Her lesson money stays out of what she lays out on a craft. Pieces of a craft beyond the ones other orders hold are sold to a vendor at half their reference price when the trade is done.
+
+## GM panel
+`.livingpop` alone opens a chat window with four tabs, each button running the same code as the commands below:
+- **Sim**: the population status, the sim speed and clock with buttons for 1x, 5x, 10x and 20x, and the analysis export's New run.
+- **Bots**: Watch, Goto, Hot, Cold and Details for a name typed in the box or for the living bot you target, Watch off, and the live (hot) bots with Goto and Watch (Cold for a kept-live bot).
+- **Stuck**: the live bots the stuck watchdog holds stuck right now, with Goto and Details.
+- **Pilot**: autopilot as a living bot or on the spot, and follow a living bot, when the autopilot module is on.
+
+The window does not update by itself: each tab has a Refresh button. The layout follows the phantom-management module by nekelone_.
+
+## Live bot test tools (GM commands)
+- `.livingpop watch <name>`: that bot's decisions appear in your chat as it makes them (its last few first). `.livingpop watch off` stops every watch. Watches end when you log out.
+- `.livingpop goto <name>`: teleports you to the bot (its live character when hot, else where its row places it). Near it, the handoff makes a cold bot hot as usual.
+- `.livingpop hot <name>`: keeps the bot live wherever you are, going hot where it stands if it is cold (needs `HandoffEnabled`, speed 1). A kept-live bot also stays awake (hunting) with no player near, where other live bots park. `.livingpop cold <name>` lets it go and cools it now; a pin also ends whenever the bot cools some other way.
+- Stuck watchdog (`HotStuckSeconds`, default 180, 0 = off): a live bot that has not moved, gained experience or changed activity for that long is logged once as "Stuck?" with its position, activity and target, in the server log and in its decision log (so a watch and the analysis export show it). Resting, crafting, waiting to trade, town errands, the class master and trainer, dead bots and party members are left out; a fight that keeps wearing its target down counts as progress.
+
+## Sim speed (testing)
+`SimSpeed` (1 to 20, default 1) runs the cold simulation that many times faster than real time; the GM command `.livingpop speed N` changes it live until the next restart, and `.livingpop speed` shows it. It is a test tool for watching the cold population and the economy play out: hunting, leveling, travel, crafts, orders, new bot waves and raids with `RaidWorldSync = False` all speed up. Experience rates, drops and the combat model are unchanged, so an hour of sim time gives the same results at any speed.
+- Every time the simulation reads or stores comes from one clock (`LivingClock`). Above speed 1 the clock is stepped: each resolver tick moves it forward by exactly `ColdResolveIntervalSeconds`, and ticks come `SimSpeed` times as often. A bot's span per tick is the same as at speed 1, so results stay comparable. A server that cannot keep up runs slower than asked; every minute the log says how fast it really ran.
+- Above speed 1 no bot goes hot: the hot/cold handoff and party invites to bots are off. Raising the speed live is refused while bots are hot (move away so they cool first). Raids with `RaidWorldSync = True` still wait for the server's real boss respawns.
+- A faster run leaves the clock ahead of real time for good, so times stored during the run never land in the future. The offset is saved in `LivingPopulation-clock.txt` next to the snapshot file. It belongs to this database: copy them together, or the bots wait until real time catches up. Test servers only.
+
+## Analysis export (testing)
+`AnalysisExport = True` writes two files next to the snapshot file, in sim time (so they pair with `SimSpeed`):
+- `LivingPopulation-decisions.jsonl`: every decision any bot logs, one JSON line each (sim time, bot, class id and name, level, activity, zone, town, adena, situation key, text). This is the full history; a bot's row still keeps only its last 20.
+- `LivingPopulation-samples.csv`: a row per bot every `AnalysisSampleMinutes` sim minutes (class id and name, level, exp, adena, activity, zone, town, gear tier, soulshots, escapes, deaths, kills, adena earned, items worth).
+A file past `AnalysisMaxMb` is moved to a `.1` copy. A restart keeps appending to the same run. A new run (a fresh population, a finished population reset, or the GM command `.livingpop newrun`) moves the last run's files into `LivingPopulation-runs/<sim time the run ended>/` first (all files or none), so each pair of files holds one run. Times are sim time in UTC; a bot's "Born" line has id 0 (it is written before the bot gets its id), so match on the name. `FightLog = True` (with the export on) adds `LivingPopulation-fights.jsonl`: every fight of a live bot against a monster, from the first hit either way to the kill (seconds, damage dealt and taken, hits, crits, skills used, HP left); it listens to every hit in the world, so it is for test servers. The samples carry `exp_total`, so the report can compare live (hot) hunting with the cold model zone by zone. `tools/livingpop_report.py <folder>` turns them into a Markdown report (leveling per class, where the time goes, live vs model hunting by zone and level band, fights of live bots by class and zone, deaths by zone, money by level band, bots that look stuck, the most frequent decisions); `--bot NAME` prints one bot's timeline. `--html report.html` also writes the report as one page with charts (median level by class and adena over sim time, where the time goes, deaths by zone) that opens offline in any browser.
 
 ## Named bots
 

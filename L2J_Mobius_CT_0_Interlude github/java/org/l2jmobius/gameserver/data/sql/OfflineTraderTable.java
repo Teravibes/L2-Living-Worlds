@@ -34,6 +34,7 @@ import org.l2jmobius.gameserver.config.custom.DualboxCheckConfig;
 import org.l2jmobius.gameserver.config.custom.OfflineTradeConfig;
 import org.l2jmobius.gameserver.data.holders.SellBuffHolder;
 import org.l2jmobius.gameserver.managers.AntiFeedManager;
+import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.Summon;
@@ -544,6 +545,17 @@ public class OfflineTraderTable
 		if (!offlineMode(player))
 		{
 			return false;
+		}
+		
+		// Autopilot (testing tool): hand the character back before it goes offline, as a logout does, so it does not
+		// keep running with no client and its bot bag is back in the inventory.
+		try
+		{
+			PhantomManager.getInstance().stopAutopilot(player);
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning("OfflineTraderTable: Autopilot hand-back failed for " + player.getName() + ": " + e.getMessage());
 		}
 		
 		World.OFFLINE_TRADE_COUNT++;

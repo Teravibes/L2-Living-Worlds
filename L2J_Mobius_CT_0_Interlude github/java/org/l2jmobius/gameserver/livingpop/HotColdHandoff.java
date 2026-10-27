@@ -1251,6 +1251,27 @@ public class HotColdHandoff
 				players.add(entry._player);
 			}
 			phantoms.livingFormParty(players);
+			for (HotEntry entry : entries)
+			{
+				// Its members play as a player's party of recruits does (heals, buffs, rest together); the leader is skipped.
+				phantoms.livingPartyAi(entry._player, () -> partyAiReleased(entry._bot));
+			}
+		}
+	}
+
+	/**
+	 * The party AI let go of a member of a party of living bots: if it is still hunting, its next step puts it back on its
+	 * own hunt (the release left it idle). Any thread.
+	 */
+	private void partyAiReleased(ColdBot bot)
+	{
+		synchronized (bot)
+		{
+			final HotEntry entry = _hot.get(bot.getId());
+			if ((entry != null) && ColdLife.isHunting(bot.getActivity()))
+			{
+				entry._applied = null;
+			}
 		}
 	}
 
@@ -1267,8 +1288,9 @@ public class HotColdHandoff
 		{
 			// Like a player: lie there a moment, then stand up in the nearest town and recover there.
 			phantoms.claimLivingDeath(player);
-			if (entry._deadSince == 0)
+			if ((entry._deadSince == 0) || phantoms.isLivingRecruit(player))
 			{
+				// A party of living bots keeps it as a corpse for its healer's res; it stands up in town only once let go.
 				entry._deadSince = now;
 			}
 			else if ((now - entry._deadSince) >= REVIVE_DELAY_MS)

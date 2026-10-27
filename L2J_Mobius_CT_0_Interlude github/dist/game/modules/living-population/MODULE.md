@@ -263,9 +263,21 @@ dropped on the bot's next town visit. The text below describes the book for ques
   or when it moves to another zone. A party of one breaks up.
 - **Nobody to party with.** A bot that wants a group and finds nobody keeps the imagined party described under
   `ColdParty`, and its decision log says "Wanted a party but no free bot ... so it hunts in an imagined party".
-- **Live.** The members go hot and cool together. Their characters form a real game party (random loot), the others
-  follow the leader and join its fight, and the game itself shares exp and loot. A live bot in a bot party answers a
-  player's invite with "already in a pt". The party is saved in the row's `party` column, so it survives restarts.
+- **Live.** The members go hot and cool together. Their characters form a real game party (random loot) and the game
+  itself shares exp and loot. The leader hunts with its own hunter logic; every other member is run by the same party AI
+  as a player's recruits (`PhantomPartyManager`), with the leader as its owner: it follows the leader and assists its
+  target, healers and buffers heal (fast heal below the critical mark, group heal when three are hurt), Recharge
+  casters below 45% MP, cleanse, resurrect a fallen member (the corpse is kept up to 60 s before it stands up in
+  town) and keep the party buffed one buff per tick, every cast paid with its own MP. Supports do not swing, except
+  the Warcryer line. The tank taunts (1.5 s floor, 6 s refresh) and pops Ultimate Defense below 30% HP; nukers sleep or
+  root a loose add (15 s apart). MP floors are the party AI's: fighters 10%, archers park their skills at 30% and resume
+  at 55%, casters stop at 20% and rest. Members sit down with a sitting leader and rest to full; the leader starts no
+  new pull while a member is below 60% HP or 30% MP (then waits for 85% HP and full MP, at most 5 minutes) or is
+  farther than 900 (at most 60 s), as an autopilot leader does. Members pick up the drops as recruits do. No chat: no
+  player is in the party to hear it. As in a player's party, buffs are not kept up while a raid boss is engaged. The
+  party AI lets go of a member the moment it or its leader leaves the party or goes off on its own errand (town,
+  travel), and the member goes back to its own hunt. A live bot in a bot party answers a player's invite with "already
+  in a pt". The party is saved in the row's `party` column, so it survives restarts.
 - **Off.** `RealParties = False` turns real parties off; the imagined party stays as it was.
 - **On 4.0 (`ColdModel = 4`).** A party whose members are all cold and hunting the same zone spends its span together on real
   monsters (`ColdParty`), settled from the members' own matchup tables. The tank holds the monster; its area skills hit every

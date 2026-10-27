@@ -1220,6 +1220,14 @@ public class PhantomPartyManager
 	 */
 	public boolean joinLivingBotParty(Player leader, Player member, Runnable afterRelease)
 	{
+		synchronized (member)
+		{
+			return joinLivingBotPartyLocked(leader, member, afterRelease);
+		}
+	}
+
+	private boolean joinLivingBotPartyLocked(Player leader, Player member, Runnable afterRelease)
+	{
 		final Member existing = _members.get(member.getObjectId());
 		if (existing != null)
 		{
@@ -1229,9 +1237,9 @@ public class PhantomPartyManager
 			}
 			return existing.livingParty;
 		}
-		if (!member.isInParty() || (member.getParty() != leader.getParty()))
+		if (!member.isInParty() || (member.getParty() != leader.getParty()) || PhantomManager.getInstance().isRecruited(member))
 		{
-			return false;
+			return false; // a player's recruit (taken between the sync's look and now) stays the player's
 		}
 		final PartyRole role = PhantomManager.getInstance().adoptLivingForBotParty(member);
 		if (role == null)
@@ -1249,6 +1257,12 @@ public class PhantomPartyManager
 		ensureFollow(state);
 		startTicking();
 		return true;
+	}
+
+	/** @return whether the bot carries the items the skill consumes (a living bot never gets them from thin air) */
+	private static boolean hasItemsFor(Player npc, Skill skill)
+	{
+		return (skill == null) || (skill.getItemConsumeCount() <= 0) || (npc.getInventory().getInventoryItemCount(skill.getItemConsumeId(), -1) >= skill.getItemConsumeCount());
 	}
 
 	/** Lets a living bot out of its living party's AI at once (it is cooling, or a player's invite takes it). */
@@ -4065,8 +4079,11 @@ public class PhantomPartyManager
 			{
 				return false;
 			}
-			stockServitorCrystals(npc);
-			final int summonId = PhantomServitorRules.pickSummon(id -> canCastSupportSkill(npc, npc.getKnownSkill(id), npc));
+			if (!state.livingParty)
+			{
+				stockServitorCrystals(npc); // a living bot summons from the crystals it bought
+			}
+			final int summonId = PhantomServitorRules.pickSummon(id -> canCastSupportSkill(npc, npc.getKnownSkill(id), npc) && (!state.livingParty || hasItemsFor(npc, npc.getKnownSkill(id))));
 			if (summonId == 0)
 			{
 				return false; // none learned yet, on reuse, or short of MP: retried on a later tick
@@ -7698,7 +7715,7 @@ public class PhantomPartyManager
 			{
 				return member; // a fallen human - top priority
 			}
-			if ((botCorpse == null) && _members.containsKey(member.getObjectId()))
+			if ((botCorpse == null) && (_members.containsKey(member.getObjectId()) || (state.livingParty && (member == state.owner))))
 			{
 				botCorpse = member; // a fallen recruited member - raise once no human needs it
 			}

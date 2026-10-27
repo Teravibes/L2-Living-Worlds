@@ -1251,10 +1251,18 @@ public class HotColdHandoff
 				players.add(entry._player);
 			}
 			phantoms.livingFormParty(players);
+			if (!ColdLife.isHunting(entries.get(0)._bot.getActivity()))
+			{
+				continue; // the leader is on the road or in town: each member keeps its own step until it hunts again
+			}
 			for (HotEntry entry : entries)
 			{
 				// Its members play as a player's party of recruits does (heals, buffs, rest together); the leader is skipped.
-				phantoms.livingPartyAi(entry._player, () -> partyAiReleased(entry._bot));
+				// A member on its own step (walking to town, escaping, on the road) is left to it.
+				if (ColdLife.isHunting(entry._bot.getActivity()) && !_partied.contains(entry._bot.getId()))
+				{
+					phantoms.livingPartyAi(entry._player, () -> partyAiReleased(entry._bot));
+				}
 			}
 		}
 	}
@@ -2483,6 +2491,7 @@ public class HotColdHandoff
 		bot.getDecisions().addTick(now, events);
 		final Point stand = arrivalSpot(bot, where);
 		PhantomManager.getInstance().livingRevive(player, stand.x(), stand.y(), stand.z());
+		PhantomManager.getInstance().setLivingIdle(player, true); // its party lets go now, before its members follow it to town
 		entry._deadSince = 0;
 		entry._fightingSince = 0;
 		entry._applied = null; // the next step sits it down to recover

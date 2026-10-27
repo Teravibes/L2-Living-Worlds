@@ -12115,6 +12115,13 @@ public class PhantomManager implements IXmlReader
 	 * (a living bot never gets shots from thin air; the party path tops a friend's stack up).
 	 * @return the party role from its class, or {@code null} if it cannot be adopted
 	 */
+	/** @return whether the phantom is a recruited party member already (a player's, or a living party's) */
+	boolean isRecruited(Player bot)
+	{
+		final PhantomData data = _phantoms.get(bot.getObjectId());
+		return (data != null) && data.recruited;
+	}
+
 	PartyRole adoptLivingForBotParty(Player bot)
 	{
 		return adoptFriendForParty(bot, false);

@@ -53,6 +53,9 @@ public class CommunityBoardConfig
 	public static boolean COMMUNITY_PREMIUM_SYSTEM_ENABLED;
 	public static int COMMUNITY_PREMIUM_COIN_ID;
 	public static int COMMUNITY_PREMIUM_PRICE_PER_DAY;
+	public static boolean COMMUNITY_RAID_BOSS_BOARD;
+	public static boolean COMMUNITY_RAID_BOSS_RESPAWN;
+	public static boolean COMMUNITY_RAID_BOSS_RESPAWN_GM_ONLY;
 	public static Set<Integer> COMMUNITY_AVAILABLE_BUFFS;
 	public static Map<String, Location> COMMUNITY_AVAILABLE_TELEPORTS;
 	
@@ -78,6 +81,9 @@ public class CommunityBoardConfig
 		COMMUNITY_PREMIUM_SYSTEM_ENABLED = config.getBoolean("CommunityPremiumSystem", false);
 		COMMUNITY_PREMIUM_COIN_ID = config.getInt("CommunityPremiumBuyCoinId", 57);
 		COMMUNITY_PREMIUM_PRICE_PER_DAY = config.getInt("CommunityPremiumPricePerDay", 1000000);
+		COMMUNITY_RAID_BOSS_BOARD = config.getBoolean("CommunityRaidBossBoard", true);
+		COMMUNITY_RAID_BOSS_RESPAWN = config.getBoolean("CommunityRaidBossRespawn", true);
+		COMMUNITY_RAID_BOSS_RESPAWN_GM_ONLY = config.getBoolean("CommunityRaidBossRespawnGmOnly", false);
 		final String[] allowedBuffs = config.getString("CommunityAvailableBuffs", "").split(",");
 		COMMUNITY_AVAILABLE_BUFFS = new HashSet<>(allowedBuffs.length);
 		for (String s : allowedBuffs)

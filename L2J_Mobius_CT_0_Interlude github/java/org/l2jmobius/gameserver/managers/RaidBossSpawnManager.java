@@ -419,6 +419,36 @@ public class RaidBossSpawnManager
 	}
 	
 	/**
+	 * Project hook: spawns a dead raid boss now instead of waiting for its respawn timer. Used by the Community Board
+	 * raid boss page.
+	 * @param bossId the boss id
+	 * @return {@code true} if the boss was spawned
+	 */
+	public synchronized boolean respawnNow(int bossId)
+	{
+		if (!_spawns.containsKey(bossId) || (getRaidBossStatusId(bossId) != RaidBossStatus.DEAD))
+		{
+			return false;
+		}
+		
+		final ScheduledFuture<?> schedule = _schedules.remove(bossId);
+		if ((schedule != null) && !schedule.cancel(false))
+		{
+			return false; // The timer is already spawning it.
+		}
+		
+		new SpawnSchedule(bossId).run();
+		final RaidBoss boss = _bosses.get(bossId);
+		if ((boss == null) || (boss.getRaidStatus() != RaidBossStatus.ALIVE))
+		{
+			return false;
+		}
+		
+		updateDb();
+		return true;
+	}
+	
+	/**
 	 * Notify spawn night boss.
 	 * @param raidboss the raidboss
 	 */

@@ -23,6 +23,10 @@
 #     stale path can't ship a broken patch.
 #
 # ---- current release -------------------------------------------------------
+# Raid Bosses page on the Community Board: Java (in the jar) plus the board script and its page. MasterHandler.java
+# (registers the board) is already listed below. New CommunityBoard.ini keys default in Java, no ini needed.
+game/data/scripts/handlers/bypass/communityboard/RaidBossBoard.java
+game/data/html/CommunityBoard/Custom/raidboss/main.html
 # Varied town errands for living bots: Java (in the jar), plus game/modules/living-population/data/zones.xml
 # (each town's shops), already listed in the Living Population block below.
 # Living bots town movement and tester bug fixes: Java only (in the jar), plus

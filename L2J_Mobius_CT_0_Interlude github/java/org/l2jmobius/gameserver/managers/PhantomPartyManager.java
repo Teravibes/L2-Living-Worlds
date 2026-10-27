@@ -195,6 +195,14 @@ public class PhantomPartyManager
 	private static final int ARCHER_SPREAD_STEP = 70;
 	private static final int MP_REST_SIT = PhantomPartyDowntime.MP_SIT; // a caster may still finish a fight below this when a skill is available
 	private static final Pattern SIT_ORDER = Pattern.compile("\\bsit(?:\\s+down)?\\b"); // "sit" / "sit down" as a whole word, not "sitting" or "situation"
+	private static final long MOVE_ASIDE_STAND_DELAY = 2600; // a sitting member told to "move" steps aside once it is up
+	private static final String[] MOVE_ASIDE_REPLIES =
+	{
+		"oops, moving",
+		"sry",
+		"my bad",
+		"moving"
+	};
 	private static final long STAND_SUPPRESS = 30000; // a "stand" order keeps it on its feet this long before auto-rest resumes
 	private static final long OFFLINE_GRACE = 120000;
 	// A member found outside its owner's party is put back into it for this long before it is let go (a stale or lost party flag
@@ -548,10 +556,11 @@ public class PhantomPartyManager
 		long lastBarkAt; // proactive-chat throttle: when this member last spoke up on its own
 		boolean lowHpBarked; // said "getting low" for the current HP dip; re-armed on recovery
 		boolean oomBarked; // said "oom, sec" for the current MP rest; re-armed on standing
-		final double formAngle; // formation slot: this member's own compass direction from the follow target...
+		double formAngle; // formation slot: this member's own compass direction from the follow target (a "move" order turns it to the side it stepped to)...
 		final int formDist; // ...and its own distance, so members spread instead of stacking on the leader's tile
 		final int moveJitter; // personal idle->move delay (ms) so members don't all start moving the same instant
 		long moveDelayUntil; // the pending start-up stagger; 0 when none
+		long asideUntil; // "move" order: stepped out of the leader's way; the follow logic leaves it there until this time
 		int lastDestX; // last formation destination actually issued, to avoid re-pathing to the same spot
 		int lastDestY;
 		List<Skill> songs; // lazy (SINGER/DANCER): the full learned song/dance kit this member keeps running (capped to its music-pool share)
@@ -1391,6 +1400,18 @@ public class PhantomPartyManager
 			return true;
 		}
 
+		// "move" / "make way" / "let me pass": a member standing in the leader's way steps off the leader's walking line
+		// so the leader can get past, then follows from that side. Members far away (travelling, pulling) stay put.
+		if (PhantomMoveAside.isRequest(text))
+		{
+			if (state.npc.calculateDistance2D(owner) <= PhantomMoveAside.RANGE)
+			{
+				afterHumanDelay(state, () -> stepAside(state, owner));
+				deliver(state, MOVE_ASIDE_REPLIES[Rnd.get(MOVE_ASIDE_REPLIES.length)]);
+			}
+			return true;
+		}
+
 		// On-demand Recharge ("recharge" / "recharge <name>"): only a member that actually knows Recharge (an Elder /
 		// Shillien Elder) answers. It then keeps refilling the target's MP every tick until the target is full or the
 		// leader says stop - an explicit order, so it ignores the role/threshold filter the automatic battery uses and
@@ -2135,6 +2156,63 @@ public class PhantomPartyManager
 	}
 
 	/**
+	 * "move" order: steps off the leader's walking line (to the side the member already leans to, or the other side
+	 * when a wall is there) and turns its formation slot to that side, so it keeps following beside the leader instead
+	 * of walking back into the way. A sitting member stands up first.
+	 */
+	private void stepAside(Member state, Player owner)
+	{
+		final Player npc = state.npc;
+		if ((state.owner != owner) || npc.isMovementDisabled() || (npc.calculateDistance2D(owner) > PhantomMoveAside.RANGE))
+		{
+			return;
+		}
+		if (npc.isSitting())
+		{
+			state.sitOrdered = false;
+			state.restToFull = false;
+			state.noSitUntil = System.currentTimeMillis() + STAND_SUPPRESS;
+			npc.standUp();
+			ThreadPool.schedule(() ->
+			{
+				if (_members.containsKey(npc.getObjectId()) && !npc.isDead() && !npc.isSitting())
+				{
+					stepAside(state, owner);
+				}
+			}, MOVE_ASIDE_STAND_DELAY);
+			return;
+		}
+		Location spot = null;
+		double bestMiss = Double.MAX_VALUE;
+		for (int[] side : PhantomMoveAside.sideSpots(owner.getX(), owner.getY(), owner.getHeading(), npc.getX(), npc.getY()))
+		{
+			final Location valid = GeoEngine.getInstance().getValidLocation(npc, new Location(side[0], side[1], npc.getZ()));
+			final double miss = Math.hypot(valid.getX() - side[0], valid.getY() - side[1]);
+			if (miss < bestMiss)
+			{
+				bestMiss = miss;
+				spot = valid;
+			}
+			if (miss <= FORMATION_TOLERANCE)
+			{
+				break; // the preferred side is open
+			}
+		}
+		state.formAngle = Math.atan2(spot.getY() - owner.getY(), spot.getX() - owner.getX()) + ((Rnd.nextDouble() - 0.5) * 0.4);
+		state.asideUntil = System.currentTimeMillis() + PhantomMoveAside.HOLD_MS;
+		state.moveDelayUntil = 0;
+		state.stuckTicks = 0;
+		if (npc.isAttackingNow())
+		{
+			npc.abortAttack();
+		}
+		npc.setRunning();
+		npc.getAI().setIntention(Intention.MOVE_TO, spot);
+		state.lastDestX = spot.getX();
+		state.lastDestY = spot.getY();
+	}
+
+	/**
 	 * Keeps a member moving to its formation slot around {@code target}, re-kicking a stalled walk and teleporting
 	 * it to catch up if it gets stuck or falls a long way behind - so a recruit never says "coming" while standing
 	 * still. Members start moving after their personal jitter (not all on the same tick) and hold once settled in
@@ -2159,6 +2237,14 @@ public class PhantomPartyManager
 			npc.broadcastUserInfo();
 			state.stuckTicks = 0;
 			state.moveDelayUntil = 0;
+			state.lastX = npc.getX();
+			state.lastY = npc.getY();
+			return;
+		}
+		// Just stepped out of the leader's way ("move"): let the side-step finish before tracking the slot again.
+		if (System.currentTimeMillis() < state.asideUntil)
+		{
+			state.stuckTicks = 0;
 			state.lastX = npc.getX();
 			state.lastY = npc.getY();
 			return;

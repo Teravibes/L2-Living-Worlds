@@ -42,6 +42,7 @@ import org.l2jmobius.commons.util.IXmlReader;
 import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.ai.Intention;
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
+import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.World;
@@ -404,6 +405,18 @@ public class PhantomBuddyManager implements IXmlReader
 			else
 			{
 				deliver(state, owner, party, "sure, invite me first");
+			}
+			return null;
+		}
+
+		// "move" / "make way" / "let me pass": step off the owner's walking line so the owner can get past. The buddy
+		// stays at that spot until the owner walks off past FOLLOW_RANGE, then follows again as usual.
+		if (PhantomMoveAside.isRequest(text))
+		{
+			if (isPartiedWith(state, owner) && (buddy.calculateDistance2D(owner) <= PhantomMoveAside.RANGE))
+			{
+				ThreadPool.schedule(() -> stepAside(state, owner), 400 + Rnd.get(700));
+				deliver(state, owner, party, "oops, moving");
 			}
 			return null;
 		}
@@ -1705,6 +1718,48 @@ public class PhantomBuddyManager implements IXmlReader
 			}
 		}
 		return false;
+	}
+
+	/** "move" order: steps off the owner's walking line, on the open side, so the owner can get past. */
+	private void stepAside(Buddy state, Player owner)
+	{
+		final Player buddy = state.npc;
+		if ((buddy == null) || buddy.isDead() || (state.owner != owner) || buddy.isMovementDisabled())
+		{
+			return;
+		}
+		if (buddy.isSitting())
+		{
+			state.noSitUntil = System.currentTimeMillis() + STAND_SUPPRESS;
+			buddy.standUp();
+			ThreadPool.schedule(() ->
+			{
+				if (!buddy.isSitting())
+				{
+					stepAside(state, owner);
+				}
+			}, 2600);
+			return;
+		}
+		Location spot = null;
+		double bestMiss = Double.MAX_VALUE;
+		for (int[] side : PhantomMoveAside.sideSpots(owner.getX(), owner.getY(), owner.getHeading(), buddy.getX(), buddy.getY()))
+		{
+			final Location valid = GeoEngine.getInstance().getValidLocation(buddy, new Location(side[0], side[1], buddy.getZ()));
+			final double miss = Math.hypot(valid.getX() - side[0], valid.getY() - side[1]);
+			if (miss < bestMiss)
+			{
+				bestMiss = miss;
+				spot = valid;
+			}
+			if (miss <= 60)
+			{
+				break; // the preferred side is open
+			}
+		}
+		state.stuckTicks = 0;
+		buddy.setRunning();
+		buddy.getAI().setIntention(Intention.MOVE_TO, spot);
 	}
 
 	/** Re-issues the follow intention toward the owner. */

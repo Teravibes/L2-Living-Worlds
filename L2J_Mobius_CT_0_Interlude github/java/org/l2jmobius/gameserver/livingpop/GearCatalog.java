@@ -121,6 +121,12 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	}
 
 	@Override
+	public boolean notPlayerWeapon(int itemId)
+	{
+		return FakePlayerGearFilter.isNotPlayerWeapon(ItemData.getInstance().getTemplate(itemId));
+	}
+
+	@Override
 	public int shadowMinutes(int itemId)
 	{
 		final LivingGear.Piece piece = piece(itemId);

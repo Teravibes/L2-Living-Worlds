@@ -101,6 +101,27 @@ public class FakePlayerGearFilter
 		4732, 4733 // Silver Axe SAs (C)
 	};
 
+	// Weapons the GM gear lists sell that are not player gear (FPC-357). The NPC weapons here carry no for_npc flag
+	// and their own icon, so neither the flag nor the monster icon catches them. The rest exist in the item data but
+	// no shop, drop, craft or multisell gives them in Interlude.
+	private static final Set<Integer> NOT_PLAYER_WEAPONS = Set.of( //
+		1376, // Guard Spear (castle guards)
+		2507, // Lizardspear (monsters)
+		85, // Phantom Sword
+		147, // Tear of Darkness
+		149, // Sword of Life
+		165, // Yablonski's Hammer
+		207, // Staff of Phantom
+		209, // Divine Staff
+		214, // The Staff
+		237, // Dragon's Tooth
+		290, // The Bow
+		306 // Dragon Claw Axe
+	);
+
+	/** The icon the client uses for monster weapons (Silenos Blowgun, Dreadbane, Giant Bar...). */
+	private static final String MONSTER_WEAPON_ICON = "icon.weapon_monster_i00";
+
 	private static volatile Set<Integer> _allowed = null;
 	private static volatile int _version = 0;
 
@@ -156,7 +177,7 @@ public class FakePlayerGearFilter
 					// grades of real armor and shields. Items with an UNMEETABLE equip gate (Clan Oath's academy
 					// pledgeClass, hero/noble/olympiad) are caught per-phantom at equip time in
 					// PhantomManager.equipArmorSet via ItemTemplate.checkCondition instead.
-					if ((item != null) && !item.isForNpc() && hasRealName(item) && !isBossJewel(item))
+					if ((item != null) && !item.isForNpc() && hasRealName(item) && !isBossJewel(item) && !isNotPlayerWeapon(item))
 					{
 						built.add(item.getId());
 					}
@@ -206,6 +227,17 @@ public class FakePlayerGearFilter
 	{
 		final BodyPart part = item.getBodyPart();
 		return ((part == BodyPart.NECK) || (part == BodyPart.LR_EAR) || (part == BodyPart.LR_FINGER)) && item.hasSkills();
+	}
+
+	/**
+	 * NPC weapons without the for_npc flag (the monster icon, or a guard's spear) and weapons no player can get in
+	 * Interlude. The GM lists sell them, so the GM shop keeps them, but no bot may wear one (FPC-357).
+	 * @param item an item
+	 * @return whether it is a weapon that is not player gear
+	 */
+	public static boolean isNotPlayerWeapon(ItemTemplate item)
+	{
+		return (item != null) && item.isWeapon() && (NOT_PLAYER_WEAPONS.contains(item.getId()) || MONSTER_WEAPON_ICON.equalsIgnoreCase(item.getIcon()));
 	}
 
 	/** @return {@code true} if {@code itemId} is player gear the GM shop sells (safe to render on any race/class). */

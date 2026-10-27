@@ -194,6 +194,16 @@ public final class ColdLife
 		{
 			return 0;
 		}
+
+		/**
+		 * @param itemId an item
+		 * @return whether it is a weapon no bot may wear (an NPC weapon, or one no player can get), so a bot that bought
+		 *         one before the gear filter caught it sells it on its next town visit
+		 */
+		default boolean notPlayerWeapon(int itemId)
+		{
+			return false;
+		}
 	}
 
 	/**
@@ -3009,9 +3019,23 @@ public final class ColdLife
 		final Workshop workshop = context.workshop();
 		final List<String> old = new ArrayList<>();
 		final List<String> broke = new ArrayList<>();
+		long sold = 0;
+		final Integer held = gear.get(LivingGear.Slot.WEAPON);
+		if ((held != null) && shop.notPlayerWeapon(held))
+		{
+			// Bought before the gear filter knew it was not player gear (FPC-357): sold, and the empty slot is shopped now.
+			gear.remove(LivingGear.Slot.WEAPON);
+			final LivingGear.Piece piece = shop.items().piece(held);
+			if (piece != null)
+			{
+				old.add(piece.name());
+				sold += piece.sellPrice();
+				EconomyLedger.get().move(EconomyLedger.Move.VENDORED, town.name(), held, 1L, piece.sellPrice());
+			}
+			setGear(bot, gear, shop);
+		}
 		// A slot filled on this visit is not shopped again, so it never buys a piece and sells it a round later.
 		final Set<LivingGear.Slot> locked = EnumSet.noneOf(LivingGear.Slot.class);
-		long sold = 0;
 		// The old pieces are sold in the same visit, so their money can buy the next piece now rather than pull it back to
 		// town a minute later: shop again with it until nothing more is affordable.
 		for (int pass = 0; pass < GEAR_SHOP_PASSES; pass++)

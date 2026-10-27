@@ -358,14 +358,8 @@ class OlympiadGame
 			
 			_gamestarted = true;
 			
-			_playerOne.setInstanceId(0);
-			_playerOne.teleToLocation(_stadiumPort[0] + 900, _stadiumPort[1], _stadiumPort[2], false);
-			_playerTwo.setInstanceId(0);
-			_playerTwo.teleToLocation(_stadiumPort[0] - 900, _stadiumPort[1], _stadiumPort[2], false);
-			
-			_playerOne.sendPacket(new ExOlympiadMode(2));
-			_playerTwo.sendPacket(new ExOlympiadMode(2));
-			
+			// Project hook (FPC-358): set the Olympiad mode before the teleport. A clientless phantom arrives inside
+			// teleToLocation, and the stadium zone sends anyone not in Olympiad mode to the nearest town (Rune).
 			_playerOne.setInOlympiadMode(true);
 			_playerOne.setOlympiadStart(false);
 			_playerOne.setOlympiadSide(1);
@@ -373,6 +367,14 @@ class OlympiadGame
 			_playerTwo.setInOlympiadMode(true);
 			_playerTwo.setOlympiadStart(false);
 			_playerTwo.setOlympiadSide(2);
+			
+			_playerOne.setInstanceId(0);
+			_playerOne.teleToLocation(_stadiumPort[0] + 900, _stadiumPort[1], _stadiumPort[2], false);
+			_playerTwo.setInstanceId(0);
+			_playerTwo.teleToLocation(_stadiumPort[0] - 900, _stadiumPort[1], _stadiumPort[2], false);
+			
+			_playerOne.sendPacket(new ExOlympiadMode(2));
+			_playerTwo.sendPacket(new ExOlympiadMode(2));
 			
 			_gameIsStarted = false;
 		}

@@ -2746,6 +2746,15 @@ public abstract class Creature extends WorldObject
 	}
 	
 	/**
+	 * Project hook (FPC-356): the current AI without creating one and without taking this creature's lock.
+	 * @return the AI, or {@code null} when none is attached
+	 */
+	public CreatureAI getAIIfPresent()
+	{
+		return _ai;
+	}
+	
+	/**
 	 * @return True if the Creature is RaidBoss or his minion.
 	 */
 	public boolean isRaid()

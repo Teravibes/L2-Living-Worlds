@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using LivingWorld.Core;
 
 namespace LivingWorld;
@@ -17,6 +18,7 @@ public partial class ServerCenterWindow : Window
         public ServerMetrics? Metrics { get; set; }
     }
 
+    private readonly LauncherPaths _paths;
     private readonly Service _game;
     private readonly Service _login;
     private Service _selected;
@@ -29,6 +31,7 @@ public partial class ServerCenterWindow : Window
     public ServerCenterWindow(LauncherPaths paths)
     {
         InitializeComponent();
+        _paths = paths;
         _game = new(paths.GameDir);
         _login = new(paths.LoginDir);
         _selected = _game;
@@ -37,6 +40,7 @@ public partial class ServerCenterWindow : Window
         SearchBox.TextChanged += (_, _) => ChangeFilter();
         LevelBox.SelectionChanged += (_, _) => ChangeFilter();
         PauseButton.Click += (_, _) => { _selected.View.TogglePause(); RenderLogs(); };
+        CollectButton.Click += async (_, _) => await CollectLogsAsync();
         CommandBindings.Add(new CommandBinding(ApplicationCommands.Copy, (_, _) =>
         {
             var selected = LogList.SelectedItems.Cast<ServerLogEntry>().OrderBy(e => Array.IndexOf(_shown.ToArray(), e));
@@ -94,6 +98,43 @@ public partial class ServerCenterWindow : Window
             RenderLogs();
         }
         finally { _refreshing = false; }
+    }
+
+    // Zips both servers' current and previous run for a bug report. The servers keep running.
+    private async Task CollectLogsAsync()
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "Save logs for a bug report",
+            FileName = ServerLogs.SuggestedReportName(),
+            Filter = "Log archive (*.zip)|*.zip",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        var target = dlg.FileName;
+        var version = System.IO.File.Exists(_paths.VersionPath) ? System.IO.File.ReadAllText(_paths.VersionPath).Trim() : "";
+
+        CollectButton.IsEnabled = false;
+        try
+        {
+            int count = await Task.Run(() => ServerLogs.CollectForReport(_paths, target, version));
+            if (_closed) return;
+            if (count == 0)
+                MessageBox.Show(this, "No server logs were found yet. Start the servers from the launcher first.",
+                    "Living Worlds", MessageBoxButton.OK, MessageBoxImage.Information);
+            else
+                MessageBox.Show(this, $"Saved {count} log file(s) to:\n\n{target}\n\nAttach this file to your bug report.",
+                    "Living Worlds", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            if (!_closed)
+                MessageBox.Show(this, "Could not collect the logs: " + ex.Message, "Living Worlds", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            if (!_closed) CollectButton.IsEnabled = true;
+        }
     }
 
     private static string State(Service service) => service.Metrics is not { } m ? "Offline / no live data" : m.Ready ? "Running" : "Starting";

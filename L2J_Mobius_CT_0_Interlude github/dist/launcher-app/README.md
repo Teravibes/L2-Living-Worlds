@@ -18,6 +18,11 @@ editor (l2admin) in an in-app WebView2 window via its Config Editor button.
   Pause freezes that service's view while ingestion and file logging continue;
   Resume displays the latest retained entries. Ctrl+C copies selected log rows.
   Closing the window leaves the servers running; use the launcher's Stop button.
+  **Collect logs** saves the current and previous run of both servers as one .zip
+  for a bug report.
+- **Log cleanup**: Play removes numbered log files beyond the last 5 per log and
+  rotates GM audit files over 20 MB. Living Population state in `game\log` is
+  never touched.
 - **Live metrics**: real connected players and Living Population bots are
   world-wide; heap used / maximum and process uptime follow the selected service.
   Offline traders and phantoms are excluded from the real player count. Live
@@ -78,6 +83,7 @@ launcher-app/
     Backup.cs               whole-server backup + restore (one .zip)
     Servers.cs              login/game/brain/client start + safe stop
     ServerCenter.cs         bounded JSONL tail, per-service pause/filter state, live metrics
+    ServerLogs.cs           old log cleanup on Play + Collect logs zip
     Boot.cs                 the Play sequence
     Updater.cs              news feed + patch download/apply
 ```

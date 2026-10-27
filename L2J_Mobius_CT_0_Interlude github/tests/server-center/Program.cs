@@ -101,6 +101,25 @@ internal static class Program
             Check(ServerMetrics.Read(bridgeDirectory) == null, "Stopped Java metrics must disappear immediately, even before the freshness timeout");
         }
 
+        // Log housekeeping: trim numbered logs past the last five, never Living Population state, and zip a bug report.
+        string housekeeping = Path.Combine(output, "logs-" + Guid.NewGuid().ToString("N"));
+        string houseGame = Path.Combine(housekeeping, "game", "log");
+        Directory.CreateDirectory(Path.Combine(houseGame, "GMAudit"));
+        Directory.CreateDirectory(Path.Combine(housekeeping, "login", "log"));
+        foreach (string name in new[] { "java0.log", "java4.log", "java5.log", "java19.log", "error12.log", "chat9.log", "error1.log", "LivingPopulation.json", "LivingPopulation-townstock.json", "olympiad.csv" })
+            File.WriteAllText(Path.Combine(houseGame, name), name);
+        File.WriteAllBytes(Path.Combine(houseGame, "GMAudit", "GM.txt"), new byte[ServerLogs.GmAuditLimit + 1]);
+        var housePaths = new LauncherPaths(housekeeping);
+        ServerLogs.TrimOldRuns(housePaths, _ => { });
+        string[] left = Directory.GetFiles(houseGame).Select(Path.GetFileName).OrderBy(n => n).ToArray()!;
+        Check(left.SequenceEqual(new[] { "error1.log", "java0.log", "java4.log", "LivingPopulation-townstock.json", "LivingPopulation.json", "olympiad.csv" }.OrderBy(n => n)), "Cleanup must keep the last five files and never touch world state: " + string.Join(",", left));
+        Check(File.Exists(Path.Combine(houseGame, "GMAudit", "GM.txt.1")), "Oversized GM audit files must rotate");
+        string report = Path.Combine(housekeeping, "report.zip");
+        using (new FileStream(Path.Combine(houseGame, "java0.log"), FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+            Check(ServerLogs.CollectForReport(housePaths, report, "v0.0.0") == 2, "Collect logs must copy the current and previous run while a log is open");
+        using (var zip = System.IO.Compression.ZipFile.OpenRead(report))
+            Check(zip.GetEntry("game/java0.log") != null && zip.GetEntry("game/error1.log") != null && zip.GetEntry("manifest.txt") != null, "Report zip must hold the logs and a manifest");
+
         File.WriteAllText(path, Line("GameServer ready. Accepting connections.") + Line("Login server connection established.") +
             Line("Living population: 184 phantoms active.") + Line("Player Aelith entered the world.") +
             Line("Party formed: 4 members, Giran region.") + Line("Brain request timed out; local fallback used.", "WARN") +

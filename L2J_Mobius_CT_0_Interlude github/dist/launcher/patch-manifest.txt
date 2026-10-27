@@ -23,6 +23,10 @@
 #     stale path can't ship a broken patch.
 #
 # ---- current release -------------------------------------------------------
+# Log caps: 5 files of up to 20 MB per log instead of 20 of 100 MB. The cleanup and Collect logs button ride in
+# LivingWorld.exe.
+game/log.cfg
+login/log.cfg
 # Raid Bosses page on the Community Board: Java (in the jar) plus the board script and its page. MasterHandler.java
 # (registers the board) is already listed below. New CommunityBoard.ini keys default in Java, no ini needed.
 game/data/scripts/handlers/bypass/communityboard/RaidBossBoard.java

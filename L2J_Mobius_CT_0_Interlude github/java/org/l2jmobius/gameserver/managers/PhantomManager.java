@@ -12110,11 +12110,6 @@ public class PhantomManager implements IXmlReader
 		return (data != null) && (leaderData != null) && !data.livingIdle && !leaderData.livingIdle && (party != null) && (party == leader.getParty()) && party.isLeader(leader) && (World.getInstance().findObject(leader.getObjectId()) != null);
 	}
 
-	/**
-	 * Adopts a hot living bot for a party of living bots: the same as {@link #adoptFriendForParty} but its shots are its own
-	 * (a living bot never gets shots from thin air; the party path tops a friend's stack up).
-	 * @return the party role from its class, or {@code null} if it cannot be adopted
-	 */
 	/** @return whether the phantom is a recruited party member already (a player's, or a living party's) */
 	boolean isRecruited(Player bot)
 	{
@@ -12122,6 +12117,11 @@ public class PhantomManager implements IXmlReader
 		return (data != null) && data.recruited;
 	}
 
+	/**
+	 * Adopts a hot living bot for a party of living bots: the same as {@link #adoptFriendForParty} but its shots are its own
+	 * (a living bot never gets shots from thin air; the party path tops a friend's stack up).
+	 * @return the party role from its class, or {@code null} if it cannot be adopted
+	 */
 	PartyRole adoptLivingForBotParty(Player bot)
 	{
 		return adoptFriendForParty(bot, false);

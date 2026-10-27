@@ -1251,7 +1251,9 @@ public class HotColdHandoff
 				players.add(entry._player);
 			}
 			phantoms.livingFormParty(players);
-			if (!ColdLife.isHunting(entries.get(0)._bot.getActivity()))
+			final Player leader = (players.get(0).getParty() == null) ? null : players.get(0).getParty().getLeader();
+			final HotEntry led = entries.stream().filter(e -> e._player == leader).findFirst().orElse(entries.get(0)); // the game party's leader (it may have changed)
+			if (!ColdLife.isHunting(led._bot.getActivity()))
 			{
 				continue; // the leader is on the road or in town: each member keeps its own step until it hunts again
 			}
@@ -1296,6 +1298,12 @@ public class HotColdHandoff
 		{
 			// Like a player: lie there a moment, then stand up in the nearest town and recover there.
 			phantoms.claimLivingDeath(player);
+			if (player.isReviveRequested())
+			{
+				player.reviveAnswer(1); // a party member's resurrection: accepted as a player would (the party AI answers for its members, not the leader)
+				entry._deadSince = 0;
+				return;
+			}
 			if ((entry._deadSince == 0) || phantoms.isLivingRecruit(player))
 			{
 				// A party of living bots keeps it as a corpse for its healer's res; it stands up in town only once let go.

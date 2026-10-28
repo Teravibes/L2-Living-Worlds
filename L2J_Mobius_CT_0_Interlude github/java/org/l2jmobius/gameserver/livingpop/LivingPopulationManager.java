@@ -5327,7 +5327,7 @@ public class LivingPopulationManager
 
 	/**
 	 * Party chat that asks to join the clan of a living bot in the party ("can I join your clan?"): the request goes to that bot's clan, or
-	 * to the clan named in the line when the party holds bots of several living clans. Called by the party chat handler.
+	 * to the clan named in the line when the party holds bots of several living clans (with none named, the player is asked which). Called by the party chat handler.
 	 * @param sender who spoke
 	 * @param text the line
 	 */
@@ -5357,7 +5357,7 @@ public class LivingPopulationManager
 		{
 			return;
 		}
-		org.l2jmobius.gameserver.model.clan.Clan chosen = found.get(0);
+		org.l2jmobius.gameserver.model.clan.Clan chosen = (found.size() == 1) ? found.get(0) : null;
 		final String lower = text.toLowerCase(java.util.Locale.ROOT);
 		for (org.l2jmobius.gameserver.model.clan.Clan clan : found)
 		{
@@ -5366,6 +5366,17 @@ public class LivingPopulationManager
 				chosen = clan;
 				break;
 			}
+		}
+		if (chosen == null) // bots of several living clans in the party and none named: ask instead of guessing
+		{
+			final List<String> names = new ArrayList<>();
+			for (org.l2jmobius.gameserver.model.clan.Clan clan : found)
+			{
+				names.add(clan.getName());
+			}
+			names.sort(String.CASE_INSENSITIVE_ORDER);
+			sender.sendMessage("Your party has members of several clans: " + String.join(", ", names) + ". Say the clan's name, or use .clanjoin <clan name>.");
+			return;
 		}
 		requestClanJoin(sender, chosen.getName());
 	}

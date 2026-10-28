@@ -1124,17 +1124,23 @@ public final class LivingClans
 		// it needs the inviter's live character with the invite right, and a cold leader has none. playerRefusal holds every check it makes
 		// for the main pledge (the clan's penalty, a clan already, the join penalty, the member cap; its academy rule does not apply), so keep
 		// the two in step on a Mobius update that changes that method or RequestAnswerJoinPledge.
-		final String again = ClanRules.playerRefusal(player.getLevel(), player.getClanId(), player.getClanJoinExpiryTime(), clan.getSubPledgeMembersCount(0), memberCap(clan), clan.getCharPenaltyExpiryTime(), now, settings);
-		if (again != null)
+		// The check and the roster add hold the clan's lock, as the bot joins do (join), so two admissions never share the last place.
+		// shortcut: the stock invite answer (RequestAnswerJoinPledge) takes no lock, so it can still race one of these by one member, as
+		// two stock answers can race each other; closing that needs the same lock in the stock packet (a Mobius core change).
+		synchronized (clan)
 		{
-			whisper(player, leader, again);
-			return;
+			final String again = ClanRules.playerRefusal(player.getLevel(), player.getClanId(), player.getClanJoinExpiryTime(), clan.getSubPledgeMembersCount(0), memberCap(clan), clan.getCharPenaltyExpiryTime(), now, settings);
+			if (again != null)
+			{
+				whisper(player, leader, again);
+				return;
+			}
+			// The server's join steps for an accepted invite (RequestAnswerJoinPledge.java), with the bot leader as the inviter.
+			player.sendPacket(new JoinPledge(clan.getId()));
+			player.setPledgeType(0);
+			player.setPowerGrade(MEMBER_GRADE);
+			clan.addClanMember(player);
 		}
-		// The server's join steps for an accepted invite (RequestAnswerJoinPledge.java), with the bot leader as the inviter.
-		player.sendPacket(new JoinPledge(clan.getId()));
-		player.setPledgeType(0);
-		player.setPowerGrade(MEMBER_GRADE);
-		clan.addClanMember(player);
 		player.setClanPrivileges(clan.getRankPrivs(player.getPowerGrade()));
 		player.sendPacket(SystemMessageId.ENTERED_THE_CLAN);
 		final SystemMessage joined = new SystemMessage(SystemMessageId.S1_HAS_JOINED_THE_CLAN);
@@ -1191,17 +1197,20 @@ public final class LivingClans
 	 */
 	public boolean join(ColdBot bot, Clan clan)
 	{
-		if (clan.getSubPledgeMembersCount(0) >= clan.getMaxNrOfMembers(0))
-		{
-			return false;
-		}
 		final int charId = characterOf(bot);
 		final int[] look = (charId == 0) ? null : appearance(charId);
-		if ((look == null) || !store(charId, clan.getId(), MEMBER_GRADE))
+		if (look == null)
 		{
 			return false;
 		}
-		clan.addBotMember(new ClanMember(clan, bot.getName(), bot.getLevel(), bot.getClassId(), charId, look[0] != 0, look[1])); // the public way to put an offline member in the roster
+		synchronized (clan) // the cap check and the roster add together, against a player's admission (answerPlayer) taking the last place
+		{
+			if ((clan.getSubPledgeMembersCount(0) >= memberCap(clan)) || !store(charId, clan.getId(), MEMBER_GRADE))
+			{
+				return false;
+			}
+			clan.addBotMember(new ClanMember(clan, bot.getName(), bot.getLevel(), bot.getClassId(), charId, look[0] != 0, look[1])); // the public way to put an offline member in the roster
+		}
 		bot.setClanId(clan.getId());
 		bot.getClanLife().joined(System.currentTimeMillis());
 		bot.getDecisions().add(System.currentTimeMillis(), null, "Joined the clan " + clan.getName());

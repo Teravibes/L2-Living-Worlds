@@ -149,6 +149,7 @@ public class LivingTravelTest
 		testBotItems();
 		testTownTraders();
 		testGearShopSafety();
+		testNotPlayerWeaponSold();
 		testGearTripBudget();
 		testDecisionGuardrails();
 		testGearGuardrails();
@@ -3192,6 +3193,12 @@ public class LivingTravelTest
 
 	private static ColdLife.Context gearContext() throws Exception
 	{
+		return gearContext(Set.of());
+	}
+
+	/** @param notPlayer the weapons the gear filter now knows are not player gear */
+	private static ColdLife.Context gearContext(Set<Integer> notPlayer) throws Exception
+	{
 		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
 		final ColdLife.GearShop shop = new ColdLife.GearShop()
 		{
@@ -3223,6 +3230,12 @@ public class LivingTravelTest
 			public int tierStep()
 			{
 				return 10;
+			}
+
+			@Override
+			public boolean notPlayerWeapon(int itemId)
+			{
+				return notPlayer.contains(itemId);
 			}
 		};
 		return new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 0L, null, null, shop);
@@ -3742,6 +3755,27 @@ public class LivingTravelTest
 		final List<DecisionLog.Event> wait = new ArrayList<>();
 		ColdLife.advance(helmetOnly, 0L, 0L, context, wait);
 		check("nor does it plan a trip for it", ColdLife.HUNTING.equals(helmetOnly.getActivity()) && wait.stream().noneMatch(e -> e.text().contains("Helmet")));
+	}
+
+	/** FPC-357: a weapon bought before the filter knew it was an NPC weapon is sold on the next visit and replaced. */
+	private static void testNotPlayerWeaponSold() throws Exception
+	{
+		final ColdLife.Context context = gearContext(Set.of(15));
+		final ColdBot bot = bot(15, "Near Woods", 30_000L, 10L, 2L, 5000);
+		bot.setGear("weapon:15,chest:20,legs:21");
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		ColdLife.advance(bot, 0L, 0L, context, log);
+		runUntil(bot, 0L, context, log, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("the NPC weapon is sold", !bot.getGear().contains("weapon:15") && log.stream().anyMatch(e -> e.text().startsWith("Sold its old Two-Hander")));
+		check("and a player weapon bought in its place", bot.getGear().contains("weapon:11"));
+
+		final ColdLife.Context plain = gearContext();
+		final ColdBot keeps = bot(15, "Near Woods", 30_000L, 10L, 2L, 5000);
+		keeps.setGear("weapon:15,chest:20,legs:21");
+		final List<DecisionLog.Event> keepLog = new ArrayList<>();
+		ColdLife.advance(keeps, 0L, 0L, plain, keepLog);
+		runUntil(keeps, 0L, plain, keepLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a player weapon is kept", keeps.getGear().contains("weapon:15"));
 	}
 
 	private static void testGearTripBudget() throws Exception

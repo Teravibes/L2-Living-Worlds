@@ -36,6 +36,7 @@ import java.util.logging.Logger;
 import org.l2jmobius.commons.database.DatabaseFactory;
 import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.config.FeatureConfig;
+import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.managers.BotClanManager;
@@ -212,10 +213,23 @@ public final class LivingClans
 		{
 			return 0L;
 		}
-		final ClanRules.Entry entry = _book.get((int) bot.getClanId());
-		final long paid = ClanRules.tithe(income, (entry != null) ? entry.roll().tithe() : ClanRules.PLAYER_CLAN_TITHE, held);
-		_pending.add((int) bot.getClanId(), paid);
-		return paid;
+		final int clanId = (int) bot.getClanId();
+		final ClanRules.Entry entry = _book.get(clanId);
+		final long paid = Math.min(ClanRules.tithe(income, (entry != null) ? entry.roll().tithe() : ClanRules.PLAYER_CLAN_TITHE, held), treasuryRoom(clanId));
+		_pending.add(clanId, paid);
+		return Math.max(0L, paid);
+	}
+
+	/** @return the adena the clan warehouse can still take, counting the tithes waiting for it (the server caps a stack at MaxAdena) */
+	private long treasuryRoom(int clanId)
+	{
+		final Clan clan = ClanTable.getInstance().getClan(clanId);
+		if (clan == null)
+		{
+			return 0L;
+		}
+		final Item held = clan.getWarehouse().getItemByItemId(Inventory.ADENA_ID);
+		return Math.max(0L, PlayerConfig.MAX_ADENA - ((held == null) ? 0L : held.getCount()) - _pending.waiting(clanId));
 	}
 
 	/** Puts the waiting tithes into the clans' warehouses (every snapshot, so a crash loses nothing beyond the last one). */
@@ -224,21 +238,40 @@ public final class LivingClans
 		for (Map.Entry<Integer, Long> waiting : _pending.drain().entrySet())
 		{
 			final Clan clan = ClanTable.getInstance().getClan(waiting.getKey());
-			if (clan != null) // a dissolved clan's adena goes with it
+			if (clan == null) // a dissolved clan's adena goes with it
 			{
-				deposit(clan, Inventory.ADENA_ID, (int) Math.min(Integer.MAX_VALUE, waiting.getValue()));
+				continue;
+			}
+			final Item held = clan.getWarehouse().getItemByItemId(Inventory.ADENA_ID);
+			final long room = Math.max(0L, PlayerConfig.MAX_ADENA - ((held == null) ? 0L : held.getCount()));
+			final int amount = (int) Math.min(Math.min(Integer.MAX_VALUE, room), waiting.getValue());
+			final long kept = waiting.getValue() - deposit(clan, Inventory.ADENA_ID, amount);
+			if (kept > 0L)
+			{
+				_pending.add(waiting.getKey(), kept); // not taken this time (full treasury or a failed add): it waits for the next flush
 			}
 		}
 	}
 
-	/** Puts items into the clan warehouse through the server's container code, saved at once (it works with nobody online). */
-	private static void deposit(Clan clan, int itemId, int count)
+	/**
+	 * Puts items into the clan warehouse through the server's container code, saved at once (it works with nobody online). The row is
+	 * written with the item's whole count, so a write the database refused is made good by the next save of the same stack.
+	 * @return the count added (0 when the server took none)
+	 */
+	private static int deposit(Clan clan, int itemId, int count)
 	{
-		final Item item = clan.getWarehouse().addItem(ItemProcessType.TRANSFER, itemId, count, null, null);
-		if (item != null)
+		if (count <= 0)
 		{
-			item.updateDatabase(true);
+			return 0;
 		}
+		final Item item = clan.getWarehouse().addItem(ItemProcessType.TRANSFER, itemId, count, null, null);
+		if (item == null)
+		{
+			LOGGER.warning("LivingPopulation: the warehouse of clan " + clan.getName() + " refused " + count + " of item " + itemId + ".");
+			return 0;
+		}
+		item.updateDatabase(true);
+		return count;
 	}
 
 	/** @return whether the clan warehouse held the items and gave them up (saved at once) */
@@ -273,10 +306,14 @@ public final class LivingClans
 			}
 			for (int itemId : ClanRules.CLAN_ITEMS)
 			{
-				final long count = bot.getItems().held().getOrDefault(itemId, 0L);
-				if ((count > 0L) && bot.getItems().remove(itemId, count))
+				final int count = (int) Math.min(Integer.MAX_VALUE, bot.getItems().held().getOrDefault(itemId, 0L)); // a warehouse stack holds an int
+				if ((count > 0) && bot.getItems().remove(itemId, count))
 				{
-					deposit(clan, itemId, (int) count);
+					final int added = deposit(clan, itemId, count);
+					if (added < count)
+					{
+						bot.getItems().takeIn(itemId, count - added); // what the warehouse did not take stays with the bot
+					}
 					_dao.update(bot);
 				}
 			}
@@ -746,10 +783,13 @@ public final class LivingClans
 	 * A real player's clan invited a hot bot: it joins when the roll says yes (the same MANUAL chance as a party invite) and the clan has room.
 	 * Runs on the thread that answers, after the delay.
 	 */
-	public synchronized void answerInvite(ColdBot bot, Player inviter, Player player, boolean accept)
+	public synchronized void answerInvite(ColdBot bot, Player inviter, Player player, int clanId, boolean accept)
 	{
-		final Clan clan = inviter.getClan();
-		if (accept && (clan != null) && (bot.getClanId() == 0L) && join(bot, clan)) // a second clan's invite answered in the same moment finds it taken
+		// Checked again at the answer, as the server does when a player accepts (RequestAnswerJoinPledge): the clan that invited still
+		// stands and the inviter is still in it, the character is still the bot's live one, and the server's join rules still allow it.
+		final Clan clan = ClanTable.getInstance().getClan(clanId);
+		final boolean valid = (clan != null) && inviter.isOnline() && (inviter.getClan() == clan) && stillLive(bot, player) && clan.checkClanJoinCondition(inviter, player, 0);
+		if (accept && valid && (bot.getClanId() == 0L) && join(bot, clan)) // a second clan's invite answered in the same moment finds it taken
 		{
 			attach(player, clan);
 			final SystemMessage joined = new SystemMessage(SystemMessageId.S1_HAS_JOINED_THE_CLAN);

@@ -5298,9 +5298,25 @@ public class LivingPopulationManager
 	{
 		try
 		{
-			if (_clans != null)
+			final LivingClans clans = _clans;
+			if (clans != null)
 			{
-				Files.write(clansFile(), _clans.book().encode().getBytes(StandardCharsets.UTF_8));
+				final ClanRules.Book book = clans.book();
+				synchronized (book) // no founding slips in between the text written and the book marked saved
+				{
+					final Path file = clansFile();
+					final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+					Files.write(temp, book.encode().getBytes(StandardCharsets.UTF_8));
+					try
+					{
+						Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+					}
+					catch (java.nio.file.AtomicMoveNotSupportedException e)
+					{
+						Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+					}
+					book.saved(); // only now: a failed save stays dirty and the next snapshot tries again
+				}
 			}
 		}
 		catch (Exception e)
@@ -5342,7 +5358,8 @@ public class LivingPopulationManager
 					return false;
 				}
 				final boolean accept = !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && (Rnd.get(100) < CLAN_ACCEPT_PERCENT);
-				ThreadPool.schedule(() -> clans.answerInvite(bot, inviter, target, accept), Rnd.get(PARTY_ANSWER_MIN_MS, PARTY_ANSWER_MAX_MS));
+				final int clanId = inviter.getClanId(); // the clan that invited, checked again at the answer
+				ThreadPool.schedule(() -> clans.answerInvite(bot, inviter, target, clanId, accept), Rnd.get(PARTY_ANSWER_MIN_MS, PARTY_ANSWER_MAX_MS));
 				return true;
 			}
 		}

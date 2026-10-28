@@ -372,6 +372,12 @@ public final class ClanRules
 			}
 		}
 
+		/** @return the adena waiting for one clan */
+		public long waiting(int clanId)
+		{
+			return _adena.getOrDefault(clanId, 0L);
+		}
+
 		/** @return what waited, by clan id; the ledger is empty after */
 		public Map<Integer, Long> drain()
 		{
@@ -436,9 +442,15 @@ public final class ClanRules
 			return _dirty;
 		}
 
-		public synchronized String encode()
+		/** Marks the book saved. Call it only after the text from {@link #encode} is safely on disk, holding the book's lock across both. */
+		public synchronized void saved()
 		{
 			_dirty = false;
+		}
+
+		/** @return the book as text; it stays dirty until {@link #saved} */
+		public synchronized String encode()
+		{
 			final StringBuilder text = new StringBuilder();
 			for (Entry e : _entries.values())
 			{

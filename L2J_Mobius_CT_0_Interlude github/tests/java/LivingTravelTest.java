@@ -4488,6 +4488,9 @@ public class LivingTravelTest
 		book.put(new ClanRules.Entry(268500002, new ClanRules.Roll(15, 2, 1.0, ClanRules.Stance.PEACEFUL), ""));
 		final ClanRules.Book reloaded = new ClanRules.Book();
 		reloaded.decode(book.encode() + "garbage\n");
+		check("writing the book out does not mark it saved; only a save that reached the disk does", book.dirty() && !book.encode().isEmpty() && book.dirty());
+		book.saved();
+		check("after a save that reached the disk the book is clean until the next change", !book.dirty());
 		check("the book survives a restart, a damaged line is skipped", reloaded.entries().size() == 2 && reloaded.get(268500001).equals(book.get(268500001)) && reloaded.get(268500002).equals(book.get(268500002)) && !reloaded.dirty());
 		boolean snapshot = true;
 		try
@@ -4569,6 +4572,7 @@ public class LivingTravelTest
 		pending.add(7, 50L);
 		pending.add(8, 5L);
 		pending.add(9, 0L);
+		check("the adena waiting for a clan can be read without draining it", (pending.waiting(7) == 150L) && (pending.waiting(9) == 0L) && (pending.waiting(42) == 0L));
 		final Map<Integer, Long> drained = pending.drain();
 		check("tithes wait and drain whole at the snapshot, then nothing is left to lose", drained.equals(Map.of(7, 150L, 8, 5L)) && pending.drain().isEmpty());
 		check("a real player's clan gets a tithe in the middle band, 3 to 5 percent (MANUAL)", (ClanRules.PLAYER_CLAN_TITHE >= 3.0) && (ClanRules.PLAYER_CLAN_TITHE <= 5.0) && (ClanRules.tithe(100_000L, ClanRules.PLAYER_CLAN_TITHE, Long.MAX_VALUE) == 4_000L));

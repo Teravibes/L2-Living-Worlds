@@ -5326,6 +5326,51 @@ public class LivingPopulationManager
 	}
 
 	/**
+	 * Party chat that asks to join the clan of a living bot in the party ("can I join your clan?"): the request goes to that bot's clan, or
+	 * to the clan named in the line when the party holds bots of several living clans. Called by the party chat handler.
+	 * @param sender who spoke
+	 * @param text the line
+	 */
+	public void handlePartyChat(Player sender, String text)
+	{
+		final LivingClans clans = _clans;
+		if ((clans == null) || (sender == null) || (sender.getParty() == null) || !LivingChat.asksToJoinClan(text))
+		{
+			return;
+		}
+		final Map<Long, Player> hot = PhantomManager.getInstance().livingPopulationPhantoms();
+		final List<org.l2jmobius.gameserver.model.clan.Clan> found = new ArrayList<>();
+		for (Map.Entry<Long, Player> entry : hot.entrySet())
+		{
+			if (!sender.getParty().containsPlayer(entry.getValue()))
+			{
+				continue;
+			}
+			final ColdBot bot = botById(entry.getKey());
+			final org.l2jmobius.gameserver.model.clan.Clan clan = ((bot == null) || (bot.getClanId() == 0L) || !clans.isLivingClan((int) bot.getClanId())) ? null : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan((int) bot.getClanId());
+			if ((clan != null) && !found.contains(clan))
+			{
+				found.add(clan);
+			}
+		}
+		if (found.isEmpty())
+		{
+			return;
+		}
+		org.l2jmobius.gameserver.model.clan.Clan chosen = found.get(0);
+		final String lower = text.toLowerCase(java.util.Locale.ROOT);
+		for (org.l2jmobius.gameserver.model.clan.Clan clan : found)
+		{
+			if (lower.contains(clan.getName().toLowerCase(java.util.Locale.ROOT)))
+			{
+				chosen = clan;
+				break;
+			}
+		}
+		requestClanJoin(sender, chosen.getName());
+	}
+
+	/**
 	 * A real player asks to join a living clan by name ({@code .clanjoin <clan>}, or a whisper to one of its members); with no name it lists
 	 * the living clans that have room. The clan's leader answers ({@link LivingClans#requestJoin}).
 	 * @param player the player

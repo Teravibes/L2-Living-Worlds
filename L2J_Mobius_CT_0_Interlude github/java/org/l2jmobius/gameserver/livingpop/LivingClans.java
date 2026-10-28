@@ -678,7 +678,7 @@ public final class LivingClans
 		{
 			return;
 		}
-		record Match(ColdBot bot, ClanView view, double fit)
+		record Match(ColdBot bot, List<ClanView> options, double fit)
 		{
 		}
 		final List<Match> matches = new ArrayList<>();
@@ -694,22 +694,24 @@ public final class LivingClans
 			{
 				continue; // not looking this pass
 			}
-			Match best = null;
+			// Every clan that fits it well enough, best first, so a full first choice falls through to the next one.
+			final Map<ClanView, Double> fits = new HashMap<>();
 			for (ClanView view : views)
 			{
-				if (bot.getClanLife().staysAway(view.clan().getId(), real, settings.rejoinWaitMs()))
+				if (!bot.getClanLife().staysAway(view.clan().getId(), real, settings.rejoinWaitMs()))
 				{
-					continue;
-				}
-				final double fit = fit(bot, view, settings);
-				if ((best == null) || (fit > best.fit()))
-				{
-					best = new Match(bot, view, fit);
+					final double fit = fit(bot, view, settings);
+					if ((fit * 100.0) >= settings.joinMinFit())
+					{
+						fits.put(view, fit);
+					}
 				}
 			}
-			if ((best != null) && ((best.fit() * 100.0) >= settings.joinMinFit()))
+			if (!fits.isEmpty())
 			{
-				matches.add(best);
+				final List<ClanView> options = new ArrayList<>(fits.keySet());
+				options.sort(Comparator.comparingDouble((ClanView v) -> -fits.get(v)).thenComparingInt(v -> v.clan().getId()));
+				matches.add(new Match(bot, options, fits.get(options.get(0))));
 			}
 		}
 		matches.sort(Comparator.comparingDouble((Match m) -> -m.fit()).thenComparingLong(m -> m.bot().getId()));
@@ -725,11 +727,15 @@ public final class LivingClans
 			{
 				break;
 			}
-			final int clanId = match.view().clan().getId();
-			if ((room.get(clanId) > 0) && joinRecruited(match.bot(), match.view().clan()))
+			for (ClanView view : match.options())
 			{
-				room.merge(clanId, -1, Integer::sum);
-				joins--;
+				final int clanId = view.clan().getId();
+				if ((room.get(clanId) > 0) && joinRecruited(match.bot(), view.clan()))
+				{
+					room.merge(clanId, -1, Integer::sum);
+					joins--;
+					break;
+				}
 			}
 		}
 	}
@@ -1017,6 +1023,17 @@ public final class LivingClans
 	/** Players whose request to join a living clan waits for the leader's answer. */
 	private final Set<Integer> _asking = ConcurrentHashMap.newKeySet();
 
+	/**
+	 * @param clan a clan
+	 * @return the members its main pledge takes, for bots and players alike: the server's cap at its level, and for a living clan no more
+	 *         than its rolled size
+	 */
+	private int memberCap(Clan clan)
+	{
+		final ClanRules.Entry entry = _book.get(clan.getId());
+		return (entry == null) ? clan.getMaxNrOfMembers(0) : Math.min(entry.roll().size(), clan.getMaxNrOfMembers(0));
+	}
+
 	/** @return the names of the living clans that have room now, at most {@code max} of them */
 	public List<String> openClans(int max)
 	{
@@ -1024,9 +1041,9 @@ public final class LivingClans
 		for (ClanRules.Entry entry : _book.entries())
 		{
 			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
-			if ((clan != null) && (clan.getSubPledgeMembersCount(0) < clan.getMaxNrOfMembers(0)) && (names.size() < max))
+			if ((clan != null) && (clan.getSubPledgeMembersCount(0) < memberCap(clan)) && (names.size() < max))
 			{
-				names.add(clan.getName() + " (level " + clan.getLevel() + ", " + clan.getSubPledgeMembersCount(0) + "/" + clan.getMaxNrOfMembers(0) + ")");
+				names.add(clan.getName() + " (level " + clan.getLevel() + ", " + clan.getSubPledgeMembersCount(0) + "/" + memberCap(clan) + ")");
 			}
 		}
 		return names;
@@ -1051,7 +1068,7 @@ public final class LivingClans
 			return; // an answer is already on its way
 		}
 		final long waitUntil = _book.refusedUntil(player.getObjectId(), clan.getId(), now);
-		final String rule = (waitUntil > 0L) ? ("I already gave you my answer. Ask again in " + Math.max(1L, (waitUntil - now + 59_999L) / 60_000L) + " minute(s).") : ClanRules.playerRefusal(player.getLevel(), player.getClanId(), player.getClanJoinExpiryTime(), clan.getSubPledgeMembersCount(0), clan.getMaxNrOfMembers(0), clan.getCharPenaltyExpiryTime(), now, settings);
+		final String rule = (waitUntil > 0L) ? ("I already gave you my answer. Ask again in " + Math.max(1L, (waitUntil - now + 59_999L) / 60_000L) + " minute(s).") : ClanRules.playerRefusal(player.getLevel(), player.getClanId(), player.getClanJoinExpiryTime(), clan.getSubPledgeMembersCount(0), memberCap(clan), clan.getCharPenaltyExpiryTime(), now, settings);
 		boolean yes = false;
 		if (rule == null)
 		{
@@ -1103,8 +1120,11 @@ public final class LivingClans
 			LOGGER.info("LivingPopulation: " + leader.getName() + " (" + clan.getName() + ") turned down " + player.getName() + " by the roll.");
 			return;
 		}
-		// The rules again at the moment of joining, as RequestAnswerJoinPledge checks them again.
-		final String again = ClanRules.playerRefusal(player.getLevel(), player.getClanId(), player.getClanJoinExpiryTime(), clan.getSubPledgeMembersCount(0), clan.getMaxNrOfMembers(0), clan.getCharPenaltyExpiryTime(), now, settings);
+		// The rules again at the moment of joining, as RequestAnswerJoinPledge checks them again. Clan.checkClanJoinCondition cannot be called:
+		// it needs the inviter's live character with the invite right, and a cold leader has none. playerRefusal holds every check it makes
+		// for the main pledge (the clan's penalty, a clan already, the join penalty, the member cap; its academy rule does not apply), so keep
+		// the two in step on a Mobius update that changes that method or RequestAnswerJoinPledge.
+		final String again = ClanRules.playerRefusal(player.getLevel(), player.getClanId(), player.getClanJoinExpiryTime(), clan.getSubPledgeMembersCount(0), memberCap(clan), clan.getCharPenaltyExpiryTime(), now, settings);
 		if (again != null)
 		{
 			whisper(player, leader, again);

@@ -105,6 +105,8 @@ game/data/html/admin/rates.htm
 game/data/scripts/handlers/chat/commands/admin/AdminRates.java
 game/data/scripts/handlers/chat/commands/admin/AdminReload.java
 game/data/scripts/handlers/chat/channels/ChatWhisper.java
+# Living clans: party chat join requests (hook in the party chat handler).
+game/data/scripts/handlers/chat/channels/ChatParty.java
 game/data/html/CommunityBoard/Custom/navigation.html
 brain/fpc_brain.py
 brain/knowledge/50_items.txt

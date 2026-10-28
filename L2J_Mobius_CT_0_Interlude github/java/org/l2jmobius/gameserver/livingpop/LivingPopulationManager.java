@@ -4570,7 +4570,7 @@ public class LivingPopulationManager
 				final Crafters.Trade trade = tradeOf(bot);
 				bot.setCraftTrade((trade == null) ? null : trade.name().toLowerCase());
 			}
-			final String json = ColdBotStatus.render(_bots, _targetLevel, LivingClock.now(), _config.gearTierLevelStep(), equipment(), level -> Math.max(1L, experience.getExpForLevel(level + 1) - experience.getExpForLevel(level)), _config.maxLevel(), itemId ->
+			String json = ColdBotStatus.render(_bots, _targetLevel, LivingClock.now(), _config.gearTierLevelStep(), equipment(), level -> Math.max(1L, experience.getExpForLevel(level + 1) - experience.getExpForLevel(level)), _config.maxLevel(), itemId ->
 			{
 				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 				return (item == null) ? null : item.getName();
@@ -4579,6 +4579,11 @@ public class LivingPopulationManager
 				final org.l2jmobius.gameserver.model.clan.Clan clan = org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan((int) clanId);
 				return (clan == null) ? null : clan.getName();
 			});
+			final LivingClans clans = _clans;
+			if ((clans != null) && json.endsWith("}"))
+			{
+				json = json.substring(0, json.length() - 1) + ",\"clans\":" + clans.statusJson(_bots) + "}"; // the l2admin monitor's Clans tab
+			}
 			final Path path = Path.of(_config.snapshotFile());
 			if (path.getParent() != null)
 			{

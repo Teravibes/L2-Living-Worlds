@@ -1403,6 +1403,113 @@ public final class LivingClans
 		return lines;
 	}
 
+	/**
+	 * The clans for the l2admin monitor (the snapshot's {@code clans} array): every living clan, and every real player's clan that holds a
+	 * living bot, with its rolls, treasury and members. Snapshot thread; it only reads.
+	 * @param bots the bots
+	 * @return a JSON array
+	 */
+	public String statusJson(List<ColdBot> bots)
+	{
+		final Map<Long, ColdBot> byChar = new HashMap<>();
+		final Set<Integer> clanIds = new java.util.LinkedHashSet<>();
+		for (ClanRules.Entry entry : _book.entries())
+		{
+			clanIds.add(entry.clanId());
+		}
+		for (ColdBot bot : bots)
+		{
+			if (bot.getCharId() > 0)
+			{
+				byChar.put(bot.getCharId(), bot);
+			}
+			if (bot.getClanId() > 0)
+			{
+				clanIds.add((int) bot.getClanId());
+			}
+		}
+		final StringBuilder sb = new StringBuilder(4096);
+		sb.append('[');
+		boolean firstClan = true;
+		for (int clanId : clanIds)
+		{
+			final Clan clan = ClanTable.getInstance().getClan(clanId);
+			if (clan == null)
+			{
+				continue;
+			}
+			final ClanRules.Entry entry = _book.get(clanId);
+			if (!firstClan)
+			{
+				sb.append(',');
+			}
+			firstClan = false;
+			sb.append("{\"id\":").append(clanId);
+			sb.append(",\"name\":").append(ColdBotStatus.quote(clan.getName()));
+			sb.append(",\"living\":").append(entry != null);
+			sb.append(",\"level\":").append(clan.getLevel());
+			sb.append(",\"reputation\":").append(clan.getReputationScore());
+			sb.append(",\"leader\":").append(ColdBotStatus.quote(clan.getLeaderName()));
+			final ColdBot leaderBot = byChar.get((long) clan.getLeaderId());
+			sb.append(",\"leaderBot\":").append((leaderBot == null) ? 0L : leaderBot.getId());
+			sb.append(",\"cap\":").append((entry == null) ? clan.getMaxNrOfMembers(0) : memberCap(clan));
+			sb.append(",\"treasury\":").append(clan.getWarehouse().getAdena());
+			sb.append(",\"waiting\":").append(_pending.waiting(clanId));
+			if (entry != null)
+			{
+				sb.append(",\"size\":").append(entry.roll().size());
+				sb.append(",\"ambition\":").append(entry.roll().ambition());
+				sb.append(",\"tithe\":").append(entry.roll().tithe());
+				sb.append(",\"stance\":").append(ColdBotStatus.quote(entry.roll().stance().name().toLowerCase()));
+				sb.append(",\"crest\":").append(ColdBotStatus.quote(entry.crest()));
+			}
+			if (clan.getAllyId() > 0)
+			{
+				sb.append(",\"ally\":").append(ColdBotStatus.quote(clan.getAllyName()));
+			}
+			sb.append(",\"members\":[");
+			boolean firstMember = true;
+			for (ClanMember member : clan.getMembers())
+			{
+				if (!firstMember)
+				{
+					sb.append(',');
+				}
+				firstMember = false;
+				final ColdBot bot = byChar.get((long) member.getObjectId());
+				final String role = (member.getObjectId() == clan.getLeaderId()) ? "leader" : (member.getPledgeType() != 0) ? "academy" : ((entry != null) && (member.getPowerGrade() == OFFICER_GRADE)) ? "officer" : "member";
+				sb.append("{\"name\":").append(ColdBotStatus.quote(member.getName()));
+				sb.append(",\"bot\":").append((bot == null) ? 0L : bot.getId());
+				sb.append(",\"level\":").append(member.getLevel());
+				sb.append(",\"classId\":").append(member.getClassId());
+				sb.append(",\"role\":").append(ColdBotStatus.quote(role));
+				sb.append(",\"grade\":").append(member.getPowerGrade());
+				sb.append(",\"online\":").append(shownOnline(member.getObjectId(), member.isOnline()));
+				sb.append(",\"live\":").append(member.isOnline() || ((bot != null) && bot.isHotLock()));
+				if (bot != null)
+				{
+					final ClanLife life = bot.getClanLife();
+					if (life.joinedAt() > 0L)
+					{
+						sb.append(",\"joined\":").append(life.joinedAt());
+					}
+					if (life.mood() >= 0)
+					{
+						sb.append(",\"mood\":").append(life.mood());
+					}
+					if (life.why() != null)
+					{
+						sb.append(",\"moodWhy\":").append(ColdBotStatus.quote(life.why()));
+					}
+				}
+				sb.append('}');
+			}
+			sb.append("]}");
+		}
+		sb.append(']');
+		return sb.toString();
+	}
+
 	/** The bot whispers to a player, as its chat does (it works whether the bot is hot or cold). */
 	private static void whisper(Player player, ColdBot bot, String text)
 	{

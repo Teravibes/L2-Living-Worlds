@@ -513,6 +513,8 @@ body.lp-active { overflow-x: hidden; }
 #lpRoot .lp-avatar small { font-size: 10px; color: var(--stone); font-weight: 600; margin-top: 3px; letter-spacing: .06em; }
 #lpRoot .lp-card-id h3 { margin: 0; font-family: var(--serif); font-size: 21px; color: var(--ink); }
 #lpRoot .lp-card-id div { color: var(--ink-soft); font-size: 13.5px; }
+#lpRoot .lp-clan-lv { width: 34px; height: 34px; border-radius: 9px; font-size: 13px; flex: none; border-color: var(--gold); }
+#lpRoot .lp-clan-lv small { font-size: 9px; }
 #lpRoot .lp-pill { display: inline-block; margin-top: 5px; padding: 1px 9px; border: 1px solid; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
 #lpRoot .lp-card-actions { display: flex; gap: 8px; margin: 12px 0; }
 #lpRoot .lp-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px; }
@@ -3173,7 +3175,7 @@ function buildTabs(){
  * decisions (why it restocked, upgraded, went hot, and so on). It is safe when the module is off or has not
  * written a snapshot yet: it just says so.
  * ============================================================ */
-const lpState = { source: null, timer: null, data: null, selected: null, cluster: null, rank: "level", side: "bot", sort: "level",
+const lpState = { source: null, timer: null, data: null, selected: null, cluster: null, rank: "level", side: "bot", sort: "level", clan: null, clanSort: "level",
   logDir: null, picked: new Set(), removing: new Set(), view: "map", market: null, marketNote: "", mTown: "", mSpan: "day" };
 // World coordinates covered by tools/l2admin/world-map.png (the same calibration the Population tab uses).
 const LP_WORLD = { x1: -134971, y1: -256040, x2: 230737, y2: 258432 };
@@ -3254,6 +3256,7 @@ function lpBuildPanel(){
             '<button data-lp-side="bot">Bot</button>' +
             '<button data-lp-side="roster">Roster <b id="lpRosterCount">0</b></button>' +
             '<button data-lp-side="rank">Rankings</button>' +
+            '<button data-lp-side="clans">Clans <b id="lpClanCount">0</b></button>' +
             '<button data-lp-side="overview">Overview</button>' +
           '</div>' +
           '<div id="lpSide" class="lp-side-body"></div>' +
@@ -3445,6 +3448,8 @@ function lpRenderView(){
       Object.keys(LP_CATS).map(k => '<span class="lp-stat" title="' + escapeHtml(LP_CATS[k].label) + '"><i style="background:' + LP_CATS[k].color + '"></i><b>' + lpNum(counts[k]) + '</b> ' + escapeHtml(LP_CATS[k].label.split(" (")[0].toLowerCase()) + '</span>').join('') +
       (data.directorTarget ? '<span class="lp-stat" title="The level the population director is steering bots toward">target Lv <b>' + escapeHtml(String(data.directorTarget)) + '</b></span>' : '');
   }
+  const cc = document.getElementById("lpClanCount");
+  if (cc) cc.textContent = String(Array.isArray(data.clans) ? data.clans.length : 0);
   const rc = document.getElementById("lpRosterCount");
   if (rc) rc.textContent = lpState.cluster ? String(lpState.cluster.length) : String(shown.length);
   lpMapDraw();
@@ -3461,6 +3466,7 @@ function lpRenderSide(){
   if (lpState.side === "roster") el.innerHTML = lpRosterHtml(byId);
   else if (lpState.side === "rank") el.innerHTML = lpRankingsHtml(lpFiltered());
   else if (lpState.side === "overview") el.innerHTML = lpOverviewHtml(lpFiltered());
+  else if (lpState.side === "clans") el.innerHTML = lpClansHtml();
   else el.innerHTML = lpDetailHtml(byId[String(lpState.selected)]);
   if (lpState._sideWas === lpState.side + ":" + lpState.selected) el.scrollTop = keep;
   lpState._sideWas = lpState.side + ":" + lpState.selected;
@@ -3481,6 +3487,11 @@ function lpRenderSide(){
     if (t.closest("#lpClusterClose")){ lpState.cluster = null; lpRenderView(); return; }
     if (t.closest("#lpShowOnMap")){ const b = byId[String(lpState.selected)]; if (b) lpMapFocus(b); return; }
     if (t.closest("#lpBackToRoster")){ lpState.side = "roster"; lpRenderSide(); return; }
+    if (t.closest("#lpBackToClans")){ lpState.clan = null; lpRenderSide(); return; }
+    const clanSort = t.closest("button[data-lp-clansort]");
+    if (clanSort){ lpState.clanSort = clanSort.dataset.lpClansort; lpRenderSide(); return; }
+    const clanRow = t.closest("[data-lp-clan]");
+    if (clanRow){ lpState.clan = clanRow.dataset.lpClan; lpState.side = "clans"; lpRenderSide(); return; }
     const row = t.closest("[data-lp-bot]");
     if (row) lpSelect(row.dataset.lpBot);
   };
@@ -3522,6 +3533,74 @@ function lpRosterHtml(byId){
       '<div class="lp-row-lv">Lv ' + escapeHtml(String(b.level)) + '</div>' +
     '</div>').join('') + '</div>' +
     (rows.length > shown.length ? '<div class="lp-empty">Showing the first ' + LP_ROSTER_LIMIT + ' of ' + rows.length + '. Narrow the filters to see the rest.</div>' : '');
+}
+// Clans: every living clan, and every real player's clan with a living bot in it. A clan opens as a card with its members;
+// a bot member opens that bot. The server writes them into the snapshot ("clans") with every monitor update.
+const LP_CLAN_SORTS = {
+  level:   { label: "Level",    cmp: (a, b) => (Number(b.level) - Number(a.level)) || (lpClanCount(b) - lpClanCount(a)) || String(a.name).localeCompare(String(b.name)) },
+  members: { label: "Members",  cmp: (a, b) => (lpClanCount(b) - lpClanCount(a)) || String(a.name).localeCompare(String(b.name)) },
+  treasury:{ label: "Treasury", cmp: (a, b) => (Number(b.treasury) || 0) - (Number(a.treasury) || 0) },
+  name:    { label: "Name",     cmp: (a, b) => String(a.name).localeCompare(String(b.name)) }
+};
+function lpClanCount(c){ return Array.isArray(c.members) ? c.members.length : 0; }
+function lpClansHtml(){
+  const clans = (lpState.data && Array.isArray(lpState.data.clans)) ? lpState.data.clans : null;
+  if (!clans) return '<div class="lp-empty">' + (lpState.data ? 'No clans in this snapshot. Living clans may be off (LivingClans in module.ini), or the server has not written one since the update.' : 'No snapshot loaded yet.') + '</div>';
+  if (lpState.clan != null){
+    const clan = clans.find(c => String(c.id) === String(lpState.clan));
+    if (clan) return lpClanHtml(clan);
+    lpState.clan = null;
+  }
+  const sort = LP_CLAN_SORTS[lpState.clanSort] || LP_CLAN_SORTS.level;
+  const sorts = '<div class="lp-seg">' + Object.keys(LP_CLAN_SORTS).map(k => '<button data-lp-clansort="' + k + '"' + (k === lpState.clanSort ? ' class="active"' : '') + '>' + LP_CLAN_SORTS[k].label + '</button>').join('') + '</div>';
+  if (!clans.length) return sorts + '<div class="lp-empty">No clans yet. Living clans are founded by bots of level 10 and up.</div>';
+  const living = clans.filter(c => c.living).length;
+  return sorts + '<div class="lp-roster">' + clans.slice().sort(sort.cmp).map(c =>
+    '<div class="lp-row" data-lp-clan="' + escapeHtml(String(c.id)) + '">' +
+      '<div class="lp-avatar lp-clan-lv">' + escapeHtml(String(c.level)) + '<small>Lv</small></div>' +
+      '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(c.name)) + (c.living ? '' : ' <span class="lp-muted">(player clan)</span>') + '</div>' +
+      '<div class="lp-row-sub">' + escapeHtml(String(c.leader || "")) + ' &#183; ' + lpNum(c.treasury) + ' adena</div></div>' +
+      '<div class="lp-row-lv">' + lpClanCount(c) + ' / ' + escapeHtml(String(c.cap)) + '</div>' +
+    '</div>').join('') + '</div>' +
+    '<div class="lp-empty">' + living + ' living clan' + (living === 1 ? '' : 's') + ((clans.length > living) ? (', ' + (clans.length - living) + ' player clan' + (clans.length - living === 1 ? '' : 's') + ' with bots') : '') + '. Click a clan to see its members.</div>';
+}
+const LP_CLAN_ROLES = { leader: "Leader", officer: "Officer", member: "Member", academy: "Academy" };
+function lpClanHtml(c){
+  const tile = (label, value, sub) => '<div class="lp-tile"><span>' + label + '</span><b>' + value + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
+  const kv = rows => '<dl class="lp-kv">' + rows.filter(r => r[1] != null && r[1] !== "").map(r => '<dt>' + escapeHtml(r[0]) + '</dt><dd>' + escapeHtml(String(r[1])) + '</dd>').join('') + '</dl>';
+  const members = Array.isArray(c.members) ? c.members.slice() : [];
+  const order = { leader: 0, officer: 1, member: 2, academy: 3 };
+  members.sort((a, b) => ((order[a.role] ?? 9) - (order[b.role] ?? 9)) || (Number(b.level) - Number(a.level)) || String(a.name).localeCompare(String(b.name)));
+  const online = members.filter(m => m.online).length;
+  const roster = members.length ? '<div class="lp-roster">' + members.map(m => {
+    const mood = (m.mood == null) ? '' : (m.moodWhy ? ('unhappy ' + m.mood + '/100, ' + m.moodWhy) : 'content');
+    const joined = m.joined ? ('joined ' + new Date(Number(m.joined)).toLocaleDateString()) : '';
+    const sub = [lpClassName(m.classId), Number(m.bot) > 0 ? (m.live ? 'bot, live' : 'bot') : 'player', joined, mood].filter(Boolean).join(' \u00b7 ');
+    return '<div class="lp-row"' + (Number(m.bot) > 0 ? ' data-lp-bot="' + escapeHtml(String(m.bot)) + '"' : '') + '>' +
+      '<i class="lp-dot" style="background:' + (m.online ? '#5fbf6a' : '#777') + '" title="' + (m.online ? 'Online' : 'Offline') + '"></i>' +
+      '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(m.name)) + ' <span class="lp-muted">' + escapeHtml(LP_CLAN_ROLES[m.role] || String(m.role)) + '</span></div>' +
+      '<div class="lp-row-sub">' + escapeHtml(sub) + '</div></div>' +
+      '<div class="lp-row-lv">Lv ' + escapeHtml(String(m.level)) + '</div>' +
+    '</div>';
+  }).join('') + '</div>' : '<p class="lp-muted">No members.</p>';
+  return '<div class="lp-card">' +
+    '<div class="lp-card-head">' +
+      '<div class="lp-avatar">' + escapeHtml(String(c.level)) + '<small>Lv</small></div>' +
+      '<div class="lp-card-id"><h3>' + escapeHtml(String(c.name)) + '</h3><div>Led by ' + escapeHtml(String(c.leader || "?")) + '</div>' +
+      '<span class="lp-pill">' + (c.living ? 'Living clan' : 'Player clan') + '</span></div>' +
+    '</div>' +
+    '<div class="lp-card-actions"><button id="lpBackToClans" class="btn btn-ghost lp-btn">All clans</button>' +
+      (Number(c.leaderBot) > 0 ? '<button class="btn btn-ghost lp-btn" data-lp-bot="' + escapeHtml(String(c.leaderBot)) + '">Open the leader</button>' : '') + '</div>' +
+    '<div class="lp-tiles">' +
+      tile("Members", members.length + ' / ' + escapeHtml(String(c.cap)), online + ' online') +
+      tile("Treasury", lpNum(c.treasury), Number(c.waiting) > 0 ? ('+' + lpNum(c.waiting) + ' waiting') : 'adena') +
+      tile("Reputation", lpNum(c.reputation)) +
+    '</div>' +
+    '<div class="lp-section"><h4>Clan</h4>' + kv([
+      ["Rolled size", c.size], ["Aims for level", c.ambition], ["Tithe", (c.tithe == null) ? null : (c.tithe + '%')], ["Stance", c.stance], ["Alliance", c.ally], ["Crest set", c.crest]
+    ]) + '</div>' +
+    '<div class="lp-section"><h4>Members</h4>' + roster + '</div>' +
+  '</div>';
 }
 // Rankings: the top twenty of the shown bots by level (then progress into the level), adena, gear tier, or kills.
 const LP_RANKS = {

@@ -494,6 +494,14 @@ Titles: Sateya "The Merchant", aiSateriok "Dev God", aiSonOfZion "Bot Torturer",
 
 The first birth wave also adds four named bots, each only if no bot or character already has the name: Sateya (the Merchant, above), aiSateriok (a male human Fighter who always becomes a Warrior, Gladiator and Duelist, with no other special behavior), aiSonOfZion (a man: half the time a human Mystic who becomes a Cleric and a Bishop, half an Orc Fighter who becomes a Titan) and aiTeras (a dwarf, a man or a woman by a coin toss, who becomes a Scavenger, a Bounty Hunter and a Fortune Seeker: a spoiler). If a character already uses one of the names, that bot is not born and a warning is logged.
 
-## Real clans (Phase C1)
+## Real clans
 
-See specs/clans.md "Built: Phase C1" and the `LivingClans` setting in config/module.ini. Core change: the module zip alone does not carry it.
+Living bots found and join real clans through the server's own rules (`LivingClans` in config/module.ini, on by default; `ClanPassMinutes` and `ClanJoinsPerPass` pace it). About one clan per 100 bots, at least one per third class. Each clan rolls its size, ambition (target clan level), tithe and war stance and gets its own crest set; members tithe hunting adena into the real clan warehouse and the leader levels the clan up to its ambition at the server's cost. A bot accepts a real player clan's invite 60% of the time. The rolls are kept in `LivingPopulation-clans.txt` and membership in the server's own character rows, so both survive a restart. Details: specs/clans.md. Core change: the module zip alone does not carry it.
+
+Clanmates group more readily: a bot is three times as likely to want a party while a clanmate hunts its zone, joins a party with a clanmate in it before any other, and seekers of one clan pair up with each other first.
+
+## Personality and party history
+
+Every living bot has four traits from 0 to 100: sociability, ambition, loyalty and aggression. They are rolled once from the bot's id (each the average of two even rolls, so most bots sit near the middle) and saved in its row, so they survive a restart; a row from before this change rolls the same traits again. Each bot also remembers who it partied with: the number of runs together and when it last was, up to 20 partners (the one with the fewest runs is forgotten first), saved in its row too.
+
+Nothing changes behavior yet: the coming clan work reads them (who leads, who joins, who leaves). They show in the l2admin monitor (bot card, "Clan and personality") and in the GM panel's bot details.

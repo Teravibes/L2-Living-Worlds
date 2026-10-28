@@ -21,9 +21,12 @@ package org.l2jmobius.gameserver.livingpop;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Real parties between living bots: who groups with whom, how a party shares its kills, and when a member leaves. Pure
@@ -33,12 +36,15 @@ import java.util.Random;
  * other. No roles are needed. Kills are the members' combined damage (their solo kill rates added up), each kill's
  * experience is shared as the server shares it (its bonus for the member count, split by level squared), each drop by
  * the member count, and a member's deaths are its own solo rate spread over the party (the monsters hit one member at a
- * time), lower when a healer is with it.
+ * time), lower when a healer is with it. Clanmates group more readily: a bot is {@link #CLANMATE_WEIGHT} times likelier to want a
+ * group while a clanmate hunts its zone, and it joins a party with a clanmate in it before any other.
  */
 public final class BotParties
 {
 	/** The server's party experience bonus by member count (Party.BONUS_EXP_SP, one member first). */
 	private static final double[] EXP_BONUS = { 1.0, 1.10, 1.20, 1.30, 1.40, 1.50, 2.0, 2.10, 2.20 };
+	/** How much likelier a bot is to want a group while a clanmate hunts its zone. MANUAL value (clan spec), adjust freely. */
+	public static final double CLANMATE_WEIGHT = 3.0;
 
 	/**
 	 * Tuning, from the module settings.
@@ -67,9 +73,15 @@ public final class BotParties
 	 * @param healer whether its class heals
 	 * @param wants whether it rolled for a group this time (always true when hunting alone loses it experience)
 	 * @param free whether it may group at all (no player's party, raid, class quest or urgent errand)
+	 * @param clan its real clan, 0 for none (a party with a clanmate in it is preferred)
 	 */
-	public record Member(long id, int level, String zone, long party, boolean healer, boolean wants, boolean free)
+	public record Member(long id, int level, String zone, long party, boolean healer, boolean wants, boolean free, long clan)
 	{
+		/** A bot in no clan. */
+		public Member(long id, int level, String zone, long party, boolean healer, boolean wants, boolean free)
+		{
+			this(id, level, zone, party, healer, wants, free, 0L);
+		}
 	}
 
 	/**
@@ -116,6 +128,17 @@ public final class BotParties
 	}
 
 	/**
+	 * @param chance its chance to want a group (0 to 1)
+	 * @param clanmateNear whether a bot of its clan hunts the same zone
+	 * @return the chance with the clanmate weight, at most 1
+	 */
+	public static double groupChance(double chance, boolean clanmateNear)
+	{
+		final double base = Math.max(0.0, Math.min(1.0, chance));
+		return clanmateNear ? Math.min(1.0, base * CLANMATE_WEIGHT) : base;
+	}
+
+	/**
 	 * @param soloRates every member's own kills a minute alone
 	 * @return the party's kills a minute: their damage added up (before the zone's respawn cap)
 	 */
@@ -146,8 +169,9 @@ public final class BotParties
 
 	/**
 	 * Groups the bots of each zone that want a group: a bot joins a party in its zone with room whose levels stay within
-	 * the range, the closest in level first, or else forms a new one with the free bot nearest its level that also wants a
-	 * group. Bots already in a party, not free or not hunting are left as they are.
+	 * the range, one with a clanmate in it first and then the closest in level, or else forms a new one: with clanmates
+	 * first, then with the free bot nearest its level that also wants a group. Bots already in a party, not free or not
+	 * hunting are left as they are.
 	 * @param bots every bot to consider
 	 * @param nextParty gives a new party id each call
 	 * @param params the tuning
@@ -172,11 +196,13 @@ public final class BotParties
 		{
 			// The parties of the zone as they stand: levels of their members.
 			final Map<Long, List<Integer>> parties = new HashMap<>();
+			final Map<Long, Set<Long>> clans = new HashMap<>(); // the clans in each party
 			for (Member bot : zone)
 			{
 				if (bot.party() != 0L)
 				{
 					parties.computeIfAbsent(bot.party(), p -> new ArrayList<>()).add(bot.level());
+					clans.computeIfAbsent(bot.party(), p -> new HashSet<>()).add(bot.clan());
 				}
 			}
 			final List<Member> seekers = new ArrayList<>();
@@ -193,22 +219,26 @@ public final class BotParties
 			{
 				long best = 0L;
 				int bestGap = Integer.MAX_VALUE;
+				boolean bestClan = false;
 				for (Map.Entry<Long, List<Integer>> party : parties.entrySet())
 				{
 					final List<Integer> levels = party.getValue();
 					if ((levels.size() < params.maxSize()) && fits(levels, bot.level(), params.levelRange()))
 					{
 						final int gap = Math.abs(average(levels) - bot.level());
-						if ((gap < bestGap) || ((gap == bestGap) && (party.getKey() < best)))
+						final boolean clanmate = (bot.clan() != 0L) && clans.get(party.getKey()).contains(bot.clan()); // a party with a clanmate comes first
+						if ((clanmate && !bestClan) || ((clanmate == bestClan) && ((gap < bestGap) || ((gap == bestGap) && (party.getKey() < best)))))
 						{
 							best = party.getKey();
 							bestGap = gap;
+							bestClan = clanmate;
 						}
 					}
 				}
 				if (best != 0L)
 				{
 					parties.get(best).add(bot.level());
+					clans.get(best).add(bot.clan());
 					joins.add(new Join(bot.id(), best));
 				}
 				else
@@ -216,29 +246,64 @@ public final class BotParties
 					left.add(bot);
 				}
 			}
-			// The rest pair up, nearest in level first (they are sorted by level), and fill the new party while they fit.
-			for (int i = 0; i < left.size(); i++)
+			// The rest pair up: clanmates among themselves first, then everyone left over.
+			final Map<Long, List<Member>> byClan = new TreeMap<>();
+			for (Member bot : left)
 			{
-				final Member first = left.get(i);
-				if ((i + 1) >= left.size() || ((left.get(i + 1).level() - first.level()) > params.levelRange()))
+				if (bot.clan() != 0L)
 				{
-					continue;
+					byClan.computeIfAbsent(bot.clan(), c -> new ArrayList<>()).add(bot);
 				}
-				final long party = nextParty.getAsLong();
-				final List<Integer> levels = new ArrayList<>(List.of(first.level()));
-				joins.add(new Join(first.id(), party));
-				int j = i + 1;
-				while ((j < left.size()) && (levels.size() < params.maxSize()) && fits(levels, left.get(j).level(), params.levelRange()))
-				{
-					levels.add(left.get(j).level());
-					joins.add(new Join(left.get(j).id(), party));
-					j++;
-				}
-				parties.put(party, levels);
-				i = j - 1;
 			}
+			final Set<Long> grouped = new HashSet<>();
+			for (List<Member> clanmates : byClan.values())
+			{
+				pairUp(clanmates, nextParty, params, joins, grouped);
+			}
+			final List<Member> rest = new ArrayList<>();
+			for (Member bot : left)
+			{
+				if (!grouped.contains(bot.id()))
+				{
+					rest.add(bot);
+				}
+			}
+			pairUp(rest, nextParty, params, joins, grouped);
 		}
 		return joins;
+	}
+
+	/**
+	 * Pairs bots up nearest in level first (they are sorted by level) and fills each new party while they fit.
+	 * @param left the bots without a party, by level
+	 * @param nextParty gives a new party id each call
+	 * @param params the tuning
+	 * @param joins the joins so far, added to
+	 * @param grouped the ids of the bots that got a party, added to
+	 */
+	private static void pairUp(List<Member> left, java.util.function.LongSupplier nextParty, Params params, List<Join> joins, Set<Long> grouped)
+	{
+		for (int i = 0; i < left.size(); i++)
+		{
+			final Member first = left.get(i);
+			if ((i + 1) >= left.size() || ((left.get(i + 1).level() - first.level()) > params.levelRange()))
+			{
+				continue;
+			}
+			final long party = nextParty.getAsLong();
+			final List<Integer> levels = new ArrayList<>(List.of(first.level()));
+			joins.add(new Join(first.id(), party));
+			grouped.add(first.id());
+			int j = i + 1;
+			while ((j < left.size()) && (levels.size() < params.maxSize()) && fits(levels, left.get(j).level(), params.levelRange()))
+			{
+				levels.add(left.get(j).level());
+				joins.add(new Join(left.get(j).id(), party));
+				grouped.add(left.get(j).id());
+				j++;
+			}
+			i = j - 1;
+		}
 	}
 
 	/**

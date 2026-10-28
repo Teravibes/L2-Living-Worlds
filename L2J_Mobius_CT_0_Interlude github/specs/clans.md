@@ -63,3 +63,9 @@ Wars, alliances, castle/fortress sieges (the user's next goal), clan skills, aca
 - Blood Mark: the cause was only that it has no price (`DropYield` sells-price filter); it is not a herb (`ex_immediate_effect` is what `herb` reads). `DropYield.Items.carried` now keeps unpriced real drops (not quest items, herbs or gear). Same rule now also carries: Key of Splendor Room, Breaking Arrow, Anteroom Key, Chapel Key, Key of Darkness, Apiga, Pirate's Booty, the six Philosopher's Stone Transmutation Circles, Philosopher's Stone Ore and Conversion Formula, Magic Reagents (they sell to the vendor for nothing at the next town visit). Clan members keep 1419/3874/3870 (`ColdLife.keep`); cold members hand them to the clan warehouse each pass, a hot member's real pickup moves there at capture; the level-up reads the warehouse.
 - A hot leader levels the clan through `Clan.levelUpClan(player)` with the goods handed to the character.
 - Tithes flush into the warehouse at every snapshot. Real player clans get `ClanRules.PLAYER_CLAN_TITHE` 4% (MANUAL; the server has no clan tithe).
+
+## Built: clanmate parties, traits and party history (2026-10-28; compiles and unit-tested, not run live)
+- Clanmate parties: `BotParties.CLANMATE_WEIGHT` 3.0 (MANUAL). A bot is three times as likely to want a party while a clanmate hunts its zone (`groupChance`), prefers a party with a clanmate in it, and leftover seekers pair up by clan first.
+- Traits: `livingpop/BotTraits`, four traits 0 to 100 (sociability, ambition, loyalty, aggression), rolled from the bot id (average of two even rolls, MANUAL) and saved in `stats_json`; an older row rolls the same traits.
+- Party history: `livingpop/PartyHistory`, runs together and last time per partner, up to 20 (MANUAL), saved in `stats_json`.
+- Shown in the l2admin monitor bot card ("Clan and personality") and the GM panel's bot details. Nothing reads them for behavior yet (Phase 2 onward).

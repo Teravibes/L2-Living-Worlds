@@ -71,6 +71,8 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/LivingPopulationConfig.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdBot.java"
 	"java/org/l2jmobius/gameserver/livingpop/BotParties.java"
+	"java/org/l2jmobius/gameserver/livingpop/BotTraits.java"
+	"java/org/l2jmobius/gameserver/livingpop/PartyHistory.java"
 	"java/org/l2jmobius/gameserver/livingpop/Crafters.java"
 	"java/org/l2jmobius/gameserver/livingpop/Crystallizer.java"
 	"java/org/l2jmobius/gameserver/livingpop/GoalRoute.java"

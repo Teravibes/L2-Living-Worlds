@@ -29,6 +29,8 @@ import java.util.function.Supplier;
 
 import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
+import org.l2jmobius.gameserver.livingpop.BotTraits;
+import org.l2jmobius.gameserver.livingpop.PartyHistory;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
@@ -162,6 +164,8 @@ public class LivingTravelTest
 		testFreeTeleports();
 		testClans();
 		testClanTreasury();
+		testClanmateParties();
+		testTraitsAndPartners();
 
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0)
@@ -4571,6 +4575,96 @@ public class LivingTravelTest
 		check("a hot leader's cost is judged on its live SP like a cold one's", (ClanRules.levelUpCost(0, 2, 20_000L, 650_000L, item -> false) != null) && (ClanRules.levelUpCost(0, 2, 19_999L, 650_000L, item -> false) == null));
 		final int[] cap = {10, 15, 20, 30, 40, 40}; // Clan.getMaxNrOfMembers(0) for levels 0 to 5 (Clan.java:617-654)
 		check("the cap grows with the level, and recruiting follows it up to the target", (ClanRules.room(30, cap[0], 10) == 0) && (ClanRules.room(30, cap[1], 10) == 5) && (ClanRules.room(30, cap[3], 10) == 20) && (ClanRules.room(80, cap[4], 10) == 30));
+	}
+
+	private static void testClanmateParties()
+	{
+		final BotParties.Params params = BotParties.Params.defaults();
+		check("a clanmate in the zone triples the chance to want a group, at most certain", near(BotParties.groupChance(0.25, true), 0.75) && near(BotParties.groupChance(0.25, false), 0.25) && near(BotParties.groupChance(0.5, true), 1.0) && near(BotParties.groupChance(0.0, true), 0.0));
+		final long[] next = { 500L };
+		// Two parties with room in the zone: the bot is closer in level to party 300, but its clanmate is in party 400.
+		final List<BotParties.Join> joins = BotParties.form(List.of(
+			new BotParties.Member(1, 30, "Woods", 300, false, false, true, 0L),
+			new BotParties.Member(2, 30, "Woods", 300, false, false, true, 0L),
+			new BotParties.Member(3, 34, "Woods", 400, false, false, true, 77L),
+			new BotParties.Member(4, 34, "Woods", 400, false, false, true, 0L),
+			new BotParties.Member(5, 31, "Woods", 0, false, true, true, 77L)), () -> next[0]++, params);
+		check("a bot joins the party with its clanmate before a closer one", (joins.size() == 1) && (joins.get(0).id() == 5L) && (joins.get(0).party() == 400L));
+		final List<BotParties.Join> noClan = BotParties.form(List.of(
+			new BotParties.Member(1, 30, "Woods", 300, false, false, true, 0L),
+			new BotParties.Member(3, 34, "Woods", 400, false, false, true, 0L),
+			new BotParties.Member(5, 31, "Woods", 0, false, true, true, 0L)), () -> next[0]++, params);
+		check("without a clan it still takes the closest in level", (noClan.size() == 1) && (noClan.get(0).party() == 300L));
+		// New parties: four seekers by level 40, 41 (clan 9), 42, 43 (clan 9): the clanmates pair up first.
+		final List<BotParties.Join> pairs = BotParties.form(List.of(
+			new BotParties.Member(11, 40, "Cave", 0, false, true, true, 0L),
+			new BotParties.Member(12, 41, "Cave", 0, false, true, true, 9L),
+			new BotParties.Member(13, 42, "Cave", 0, false, true, true, 0L),
+			new BotParties.Member(14, 43, "Cave", 0, false, true, true, 9L)), () -> next[0]++, new BotParties.Params(true, 5, 2, 1L, 2L, 2, 0.75));
+		final Map<Long, Long> partyOf = new HashMap<>();
+		for (BotParties.Join join : pairs)
+		{
+			partyOf.put(join.id(), join.party());
+		}
+		check("seekers of one clan form their own party first", (pairs.size() == 4) && partyOf.get(12L).equals(partyOf.get(14L)) && partyOf.get(11L).equals(partyOf.get(13L)) && !partyOf.get(11L).equals(partyOf.get(12L)));
+		check("a bot without the clan argument is in no clan", new BotParties.Member(1, 30, "Woods", 0, false, true, true).clan() == 0L);
+	}
+
+	private static void testTraitsAndPartners()
+	{
+		final BotTraits first = BotTraits.roll(4242L);
+		check("traits are rolled the same for the same bot id", first.equals(BotTraits.roll(4242L)));
+		boolean differ = false;
+		boolean inRange = true;
+		for (long id = 1; id <= 200; id++)
+		{
+			final BotTraits t = BotTraits.roll(id);
+			differ |= !t.equals(first);
+			inRange &= (t.sociability() >= 0) && (t.sociability() <= 100) && (t.ambition() >= 0) && (t.ambition() <= 100) && (t.loyalty() >= 0) && (t.loyalty() <= 100) && (t.aggression() >= 0) && (t.aggression() <= 100);
+		}
+		check("traits differ between bots and stay within 0 to 100", differ && inRange);
+		check("traits are clamped to 0 to 100", new BotTraits(-5, 150, 50, 0).equals(new BotTraits(0, 100, 50, 0)));
+
+		final PartyHistory history = new PartyHistory();
+		history.record(7L, 100L);
+		history.record(7L, 200L);
+		history.record(8L, 150L);
+		check("runs together are counted per partner", (history.runsWith(7L) == 2) && (history.runsWith(8L) == 1) && (history.runsWith(9L) == 0));
+		check("partners come most runs first", history.partners().get(0).botId() == 7L);
+		for (long id = 100; id < 100 + PartyHistory.MAX_PARTNERS; id++)
+		{
+			history.record(id, 300L + id);
+		}
+		check("the history stays capped and forgets the partner with the fewest runs, oldest first", (history.partners().size() == PartyHistory.MAX_PARTNERS) && (history.runsWith(7L) == 2) && (history.runsWith(8L) == 0));
+
+		// Both survive a save and a reload of the bot row (stats_json), as a restart does.
+		final ColdBot bot = new ColdBot();
+		bot.setId(4242L);
+		bot.getPartners().record(5L, 1000L);
+		bot.getPartners().record(5L, 2000L);
+		bot.getPartners().record(6L, 1500L);
+		final BotTraits rolled = bot.getTraits();
+		final String saved = bot.getStatsJson();
+		check("the bot row saves its traits and party history", saved.contains("\"traits\":") && saved.contains("\"partners\":"));
+		final ColdBot reloaded = new ColdBot();
+		reloaded.setId(4242L);
+		reloaded.setTraits(new BotTraits(1, 2, 3, 4));
+		reloaded.setStatsJson(saved);
+		check("traits come back after a restart", reloaded.getTraits().equals(rolled));
+		check("party history comes back after a restart", (reloaded.getPartners().runsWith(5L) == 2) && (reloaded.getPartners().runsWith(6L) == 1));
+		final ColdBot custom = new ColdBot();
+		custom.setId(4242L);
+		custom.setTraits(new BotTraits(10, 20, 30, 40));
+		final ColdBot customReloaded = new ColdBot();
+		customReloaded.setId(4242L);
+		customReloaded.setStatsJson(custom.getStatsJson());
+		check("saved traits win over the roll", customReloaded.getTraits().equals(new BotTraits(10, 20, 30, 40)));
+		final ColdBot old = new ColdBot();
+		old.setId(4242L);
+		old.setStatsJson("{\"decisions\":[]}");
+		check("an older row without traits rolls the same ones again", old.getTraits().equals(rolled) && old.getPartners().isEmpty());
+		final ColdBot fresh = new ColdBot();
+		check("a bot without a row id saves no traits yet", !fresh.getStatsJson().contains("traits"));
 	}
 
 	private static void check(String label, boolean condition)

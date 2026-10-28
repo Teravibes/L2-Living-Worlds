@@ -521,6 +521,12 @@ body.lp-active { overflow-x: hidden; }
 #lpRoot .lp-tile b { display: block; font-size: 16px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
 #lpRoot .lp-section { margin-top: 16px; }
 #lpRoot .lp-section h4 { margin: 0 0 8px; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); }
+#lpRoot .lp-traits { display: grid; gap: 5px; margin: 8px 0; }
+#lpRoot .lp-trait { display: grid; grid-template-columns: 90px 1fr 32px; align-items: center; gap: 10px; font-size: 13px; }
+#lpRoot .lp-trait span { color: var(--stone); }
+#lpRoot .lp-trait i { display: block; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+#lpRoot .lp-trait i b { display: block; height: 100%; background: var(--gold); }
+#lpRoot .lp-trait em { font-style: normal; text-align: right; color: var(--ink); }
 #lpRoot .lp-kv { display: grid; grid-template-columns: max-content 1fr; gap: 5px 14px; margin: 0; font-size: 13.5px; }
 #lpRoot .lp-kv dt { color: var(--stone); }
 #lpRoot .lp-kv dd { margin: 0; color: var(--ink); }
@@ -3782,6 +3788,9 @@ function lpDetailHtml(b){
     '<div class="lp-section"><h4>Now</h4>' + kv([
       ["Doing", lpActivity(b)], ["Goal", b.goal], ["Hunting ground", b.zone], ["Town", b.town], ["Class change", quest]
     ]) + '</div>' +
+    '<div class="lp-section"><h4>Clan and personality</h4>' + kv([
+      ["Clan", b.clan || (Number(b.clanId) > 0 ? ("#" + b.clanId) : "none")]
+    ]) + lpTraitsHtml(b.traits) + lpPartnersHtml(b.partners) + '</div>' +
     '<div class="lp-section"><h4>Supplies</h4>' + kv([
       ["Soulshots", lpNum(b.soulshots)], ["Potions", lpNum(b.potions) + lpPotionKinds(b.potionKinds)], ["Arrows", Number(b.arrows) > 0 ? lpNum(b.arrows) : null], ["Party", Number(b.party) > 0 ? ("with other bots (#" + b.party + ")") : null], ["Crafts", b.craftTrade ? ({ shots: "shots", gear: "gear", both: "shots and gear" }[b.craftTrade] || b.craftTrade) : null], ["Scrolls of Escape", lpNum(b.escapes)], ["Loot to sell", Number(b.loot) > 0 ? lpNum(b.loot) : null]
     ]) + '</div>' +
@@ -3795,6 +3804,17 @@ function lpDetailHtml(b){
     '<div class="lp-section"><h4>Recent decisions</h4>' + log + '</div>' +
     '<p class="lp-muted lp-pos">Position ' + (b.x != null ? lpNum(b.x) + ", " + lpNum(b.y) + ", " + lpNum(b.z) : "-") + ' &#183; id ' + escapeHtml(String(b.id)) + '</p>' +
   '</div>';
+}
+// A bot's four traits (0 to 100) as labelled bars.
+function lpTraitsHtml(t){
+  if (!t) return '';
+  const row = (label, v) => '<div class="lp-trait"><span>' + label + '</span><i><b style="width:' + Math.max(0, Math.min(100, Number(v) || 0)) + '%"></b></i><em>' + escapeHtml(String(Number(v) || 0)) + '</em></div>';
+  return '<div class="lp-traits">' + row("Sociability", t.sociability) + row("Ambition", t.ambition) + row("Loyalty", t.loyalty) + row("Aggression", t.aggression) + '</div>';
+}
+// The bots it partied with most, with the number of runs together.
+function lpPartnersHtml(list){
+  if (!Array.isArray(list) || !list.length) return '<p class="lp-muted">Has not partied with other bots yet.</p>';
+  return '<p class="lp-muted">Partied most with: ' + list.slice(0, 8).map(p => escapeHtml(String(p.name)) + ' (' + lpNum(p.runs) + 'x)').join(', ') + '</p>';
 }
 // A bot's items by name and count, largest stacks first.
 function lpItemsHtml(items, empty){

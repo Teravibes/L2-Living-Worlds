@@ -129,6 +129,7 @@ public class LivingPopulationManager
 	private volatile ZoneCombat.PartyParams _partyParams = ZoneCombat.PartyParams.defaults();
 	private volatile BotParties.Params _realParties = BotParties.Params.defaults();
 	private volatile Map<Long, List<ColdBot>> _partyMembers = Map.of(); // real parties of living bots, rebuilt each tick
+	private volatile Map<String, Map<Long, Integer>> _clansByZone = Map.of(); // zone -> clan id -> clan members hunting it, rebuilt each party tick
 	private long _nextParty; // the next real party id (resolver thread)
 	private static final long PARTY_WINDOW_MS = 4L * 3_600_000L; // a bot keeps its roll (party or alone, who is in it) for this long in a zone
 	private static final long MOVE_TICK_MS = 500L; // how often live bots that walk are moved on between the handoff scans (FPC-348)
@@ -3686,10 +3687,22 @@ public class LivingPopulationManager
 			final double soloDeaths = (soloModel >= 0.0) ? soloModel : (base * combat.deathFactor(bot.getZone(), bot.getClassId(), level, stats));
 			final double soloNet = (perKill * soloKills * 60.0) - (soloDeaths * loss);
 			// A bot looks for a party once alone is a loss (its deaths cost more than its kills give); while alone still earns, it takes one with a chance that grows with level.
-			wants = (soloNet < 0.0) || ((hash % 1000) < (ZoneCombat.partyChance(level) * 1000.0));
+			wants = (soloNet < 0.0) || ((hash % 1000) < (BotParties.groupChance(ZoneCombat.partyChance(level), clanmateHunting(bot)) * 1000.0));
 		}
 		bot.setWantsParty(wants); // the party pass looks for real partners for it
 		return wants ? outcome : null;
+	}
+
+	/** @return whether another member of the bot's clan hunts its zone (as of the last party tick) */
+	private boolean clanmateHunting(ColdBot bot)
+	{
+		if ((bot.getClanId() == 0L) || (bot.getZone() == null))
+		{
+			return false;
+		}
+		final Map<Long, Integer> clans = _clansByZone.get(bot.getZone());
+		final int count = (clans == null) ? 0 : clans.getOrDefault(bot.getClanId(), 0);
+		return count > (ColdLife.isHunting(bot.getActivity()) ? 1 : 0); // itself does not count
 	}
 
 	/**
@@ -3746,6 +3759,7 @@ public class LivingPopulationManager
 			}
 		}
 		final Set<ColdBot> changed = new HashSet<>();
+		final Set<ColdBot> partnered = new HashSet<>(); // members whose party history grew (saved with the changed ones)
 		for (List<ColdBot> members : parties.values())
 		{
 			members.sort(Comparator.comparingLong(ColdBot::getId));
@@ -3791,6 +3805,15 @@ public class LivingPopulationManager
 				changed.add(last);
 			}
 		}
+		final Map<String, Map<Long, Integer>> clansByZone = new HashMap<>();
+		for (ColdBot bot : _bots)
+		{
+			if ((bot.getClanId() != 0L) && (bot.getZone() != null) && ColdLife.isHunting(bot.getActivity()))
+			{
+				clansByZone.computeIfAbsent(bot.getZone(), z -> new HashMap<>()).merge(bot.getClanId(), 1, Integer::sum);
+			}
+		}
+		_clansByZone = clansByZone;
 		if (params.enabled())
 		{
 			final List<BotParties.Member> candidates = new ArrayList<>();
@@ -3802,7 +3825,7 @@ public class LivingPopulationManager
 				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> m.isHotLock() || _handoff.isHot(m.getId()));
 				if (open)
 				{
-					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty(), free));
+					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty(), free, bot.getClanId()));
 					byId.put(bot.getId(), bot);
 				}
 			}
@@ -3810,7 +3833,17 @@ public class LivingPopulationManager
 			{
 				final ColdBot bot = byId.get(join.id());
 				bot.setParty(join.party(), now + BotParties.rollStay(params, _random));
-				parties.computeIfAbsent(join.party(), p -> new ArrayList<>()).add(bot);
+				final List<ColdBot> party = parties.computeIfAbsent(join.party(), p -> new ArrayList<>());
+				for (ColdBot mate : party)
+				{
+					if (mate.getParty() == join.party())
+					{
+						bot.getPartners().record(mate.getId(), now); // each pair counts once: the later of the two records both sides
+						mate.getPartners().record(bot.getId(), now);
+						partnered.add(mate);
+					}
+				}
+				party.add(bot);
 				changed.add(bot);
 			}
 			for (ColdBot bot : changed)
@@ -3834,6 +3867,7 @@ public class LivingPopulationManager
 		}
 		_partyMembers = live;
 		_handoff.setParties(live);
+		changed.addAll(partnered);
 		for (ColdBot bot : changed)
 		{
 			if (!bot.isHotLock() && !_handoff.isHot(bot.getId()))
@@ -4539,6 +4573,10 @@ public class LivingPopulationManager
 			{
 				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 				return (item == null) ? null : item.getName();
+			}, clanId ->
+			{
+				final org.l2jmobius.gameserver.model.clan.Clan clan = org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan((int) clanId);
+				return (clan == null) ? null : clan.getName();
 			});
 			final Path path = Path.of(_config.snapshotFile());
 			if (path.getParent() != null)
@@ -5845,6 +5883,21 @@ public class LivingPopulationManager
 		}
 		final String where = (found.getTown() != null) ? ("town " + found.getTown()) : ((found.getZone() != null) ? ("zone " + found.getZone()) : "no zone yet");
 		lines.add("Now " + found.getActivity() + ", " + where + ", at " + found.getX() + ", " + found.getY() + ", " + found.getZ());
+		final org.l2jmobius.gameserver.model.clan.Clan clan = (found.getClanId() == 0L) ? null : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan((int) found.getClanId());
+		lines.add("Traits: " + found.getTraits().describe() + ((clan != null) ? (", clan " + clan.getName()) : ", no clan"));
+		final List<String> partners = new ArrayList<>();
+		for (PartyHistory.Partner partner : found.getPartners().partners())
+		{
+			final ColdBot mate = botById(partner.botId());
+			if ((mate != null) && (partners.size() < 5))
+			{
+				partners.add(mate.getName() + " x" + partner.runs());
+			}
+		}
+		if (!partners.isEmpty())
+		{
+			lines.add("Partied most with " + String.join(", ", partners));
+		}
 		final SimpleDateFormat clock = new SimpleDateFormat("MM-dd HH:mm");
 		int shown = 0;
 		for (DecisionLog.Entry entry : found.getDecisions().newestFirst())

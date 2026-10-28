@@ -66,6 +66,8 @@ public class ColdBot
 	private volatile boolean _hotLock;
 	private volatile long _charId;
 	private volatile long _clanId; // its real clan, 0 for none (not saved: LivingClans reads it from the server's clan membership at start)
+	private volatile BotTraits _traits; // its personality, saved in stats_json; rolled from its id the first time it is asked for
+	private final PartyHistory _partners = new PartyHistory(); // who it partied with, saved in stats_json
 	private volatile long _soulshots;
 	private volatile int _arrowItem; // the arrows it carries for its bow (0 = none)
 	private volatile long _arrows;
@@ -1098,17 +1100,26 @@ public class ColdBot
 	}
 
 	/**
-	 * @return the {@code stats_json} column value: the bot's decision log, plus its hunting counters once it has any
-	 *         ({@code {"decisions":[...],"counters":{"kills":..,"adena":..}}})
+	 * @return the {@code stats_json} column value: the bot's decision log, its traits and party history, plus its hunting counters once it
+	 *         has any ({@code {"decisions":[...],"traits":{..},"partners":[..],"counters":{"kills":..,"adena":..}}})
 	 */
 	public String getStatsJson()
 	{
 		final String decisions = _decisions.toJson();
-		if ((_kills <= 0.0) && (_adenaEarned <= 0L) && (_shoppedAt <= 0L) && (_recipes == 0) && _gearRecipes.isEmpty() && (_gearRestUntil <= 0L) && (_gearStreak <= 0) && (_carryCount <= 0L) && (_shotItem == 0))
+		final StringBuilder extra = new StringBuilder();
+		if (getId() > 0L)
 		{
-			return decisions;
+			extra.append(",\"traits\":").append(getTraits().toJson());
 		}
-		return decisions.substring(0, decisions.length() - 1) + ",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + "}}";
+		if (!_partners.isEmpty())
+		{
+			extra.append(",\"partners\":").append(_partners.toJson());
+		}
+		if ((_kills > 0.0) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0))
+		{
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + "}");
+		}
+		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
 	}
 
 	/**
@@ -1128,13 +1139,21 @@ public class ColdBot
 		_gearCap = 0;
 		_shotItem = 0;
 		setCarry(0, 0L, null);
+		_traits = null;
+		_partners.clear();
 		if ((statsJson == null) || statsJson.isBlank())
 		{
 			return;
 		}
 		try
 		{
-			if ((Json.parse(statsJson) instanceof Map<?, ?> root) && (root.get("counters") instanceof Map<?, ?> counters))
+			final Object parsed = Json.parse(statsJson);
+			if (parsed instanceof Map<?, ?> root)
+			{
+				_traits = BotTraits.fromJson(root.get("traits")); // null when missing: rolled again from the id, the same traits
+				_partners.loadJson(root.get("partners"));
+			}
+			if ((parsed instanceof Map<?, ?> root) && (root.get("counters") instanceof Map<?, ?> counters))
 			{
 				if (counters.get("kills") instanceof Number kills)
 				{
@@ -1187,6 +1206,33 @@ public class ColdBot
 		{
 			// unreadable counters start again from zero; the bot itself still loads
 		}
+	}
+
+	/** @return its personality, rolled from its id the first time (and then saved with it) */
+	public BotTraits getTraits()
+	{
+		BotTraits traits = _traits;
+		if (traits == null)
+		{
+			traits = BotTraits.roll(getId());
+			if (getId() > 0L)
+			{
+				_traits = traits; // a bot without a row id yet is rolled again once it has one
+			}
+		}
+		return traits;
+	}
+
+	/** @param traits its personality (null to roll it again from its id) */
+	public void setTraits(BotTraits traits)
+	{
+		_traits = traits;
+	}
+
+	/** @return who it partied with */
+	public PartyHistory getPartners()
+	{
+		return _partners;
 	}
 
 	/** @return its real clan's id, 0 for none */

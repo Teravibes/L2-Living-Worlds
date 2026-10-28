@@ -22,6 +22,7 @@ package org.l2jmobius.gameserver.network.clientpackets;
 
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.PlayerConfig;
+import org.l2jmobius.gameserver.livingpop.LivingClans;
 import org.l2jmobius.gameserver.managers.PunishmentManager;
 import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.Player;
@@ -124,7 +125,16 @@ public class SendWareHouseWithDrawList extends ClientPacket
 			return;
 		}
 		
-		if (PlayerConfig.ALT_MEMBERS_CAN_WITHDRAW_FROM_CLANWH)
+		if ((warehouse instanceof ClanWarehouse) && LivingClans.membersMayView(player))
+		{
+			// Living Population hook: in a living clan only the leader and the officers it trusts take items, whatever the Alt setting.
+			if (!player.isClanLeader() && !LivingClans.officerMayWithdraw(player))
+			{
+				player.sendPacket(SystemMessageId.YOU_DO_NOT_HAVE_THE_RIGHT_TO_USE_THE_CLAN_WAREHOUSE);
+				return;
+			}
+		}
+		else if (PlayerConfig.ALT_MEMBERS_CAN_WITHDRAW_FROM_CLANWH)
 		{
 			if ((warehouse instanceof ClanWarehouse) && !player.hasAccess(ClanAccess.ACCESS_WAREHOUSE))
 			{

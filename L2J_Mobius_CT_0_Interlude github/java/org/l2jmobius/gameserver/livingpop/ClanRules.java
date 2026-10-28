@@ -402,13 +402,37 @@ public final class ClanRules
 	 * @param playerRetryMs how long a refused player waits before asking that clan again
 	 * @param inviteAcceptPercent percent chance a bot accepts a real player clan's invite
 	 * @param playerClanTithe the tithe in percent a bot pays a real player's clan
+	 * @param officerPercent the share in percent of a living clan's members (leader not counted) its leader makes officers
+	 * @param officerMinDays the days a member has been in the clan before it can be made an officer
+	 * @param officerMinLoyalty the loyalty a bot needs to be made an officer (players have no loyalty roll)
 	 */
-	public record Settings(double leaderAmbition, double leaderSociability, double leaderPartners, double lookBase, double lookSociability, double fitRole, double fitPartners, double fitZone, double fitLevel, double joinMinFit, double leavePercentPerDay, double playerClanLeaveFactor, boolean playerClanKeepWhileLeaderOnline, long rejoinWaitMs, int leavesPerPass, double stagnantDays, double moodPartners, double moodStagnant, double moodBetterClan, int playerMinLevel, double playerBaseChance, double playerRoleBonus, double playerSociabilitySwing, long playerRetryMs, double inviteAcceptPercent, double playerClanTithe)
+	public record Settings(double leaderAmbition, double leaderSociability, double leaderPartners, double lookBase, double lookSociability, double fitRole, double fitPartners, double fitZone, double fitLevel, double joinMinFit, double leavePercentPerDay, double playerClanLeaveFactor, boolean playerClanKeepWhileLeaderOnline, long rejoinWaitMs, int leavesPerPass, double stagnantDays, double moodPartners, double moodStagnant, double moodBetterClan, int playerMinLevel, double playerBaseChance, double playerRoleBonus, double playerSociabilitySwing, long playerRetryMs, double inviteAcceptPercent, double playerClanTithe, double officerPercent, double officerMinDays, int officerMinLoyalty)
 	{
 	}
 
-	/** MANUAL values agreed by the user (2026-10-28): the rejoin wait is 1 day, everything else as proposed in the Phase 2 plan. */
-	public static final Settings DEFAULTS = new Settings(50, 30, 20, 20, 80, 40, 30, 15, 15, 20, 5.0, 0.5, true, 86_400_000L, 10, 7.0, 40, 30, 30, 20, 60, 20, 20, 3_600_000L, 60, PLAYER_CLAN_TITHE);
+	/** MANUAL values agreed by the user (2026-10-28): the rejoin wait is 1 day, everything else as proposed in the Phase 2 plan; officers: MANUAL proposals. */
+	public static final Settings DEFAULTS = new Settings(50, 30, 20, 20, 80, 40, 30, 15, 15, 20, 5.0, 0.5, true, 86_400_000L, 10, 7.0, 40, 30, 30, 20, 60, 20, 20, 3_600_000L, 60, PLAYER_CLAN_TITHE, 20, 3.0, 60);
+
+	/**
+	 * @param members the clan's members, leader not counted
+	 * @param percent the share of them that may be officers
+	 * @return how many officers the clan may have: at least one once it has a member
+	 */
+	public static int officerSlots(int members, double percent)
+	{
+		return (members <= 0) ? 0 : Math.max(1, (int) Math.round((members * percent) / 100.0));
+	}
+
+	/**
+	 * @param days the days the member has been in the clan
+	 * @param loyalty a bot's loyalty, or a negative number for a player (who has no roll)
+	 * @param settings the clan settings
+	 * @return whether the leader trusts it enough to make it an officer
+	 */
+	public static boolean officerReady(double days, int loyalty, Settings settings)
+	{
+		return (days >= settings.officerMinDays()) && ((loyalty < 0) || (loyalty >= settings.officerMinLoyalty()));
+	}
 
 	/** The part a member plays in a clan, read from the class line it is on. */
 	public enum ClanRole
@@ -707,12 +731,14 @@ public final class ClanRules
 
 	/** The first field of a book line that holds a player's wait before asking a clan again (a clan line starts with its id). */
 	static final String REFUSAL = "refusal";
+	static final String MEMBER = "member";
 
 	/** The rolls and crest set of every clan the director made, by clan id, and the players' waits to ask again; kept in a side file next to the snapshot. */
 	public static final class Book
 	{
 		private final Map<Integer, Entry> _entries = new LinkedHashMap<>();
 		private final Map<Long, Long> _refusals = new java.util.HashMap<>(); // (player id, clan id) -> when that player may ask that clan again
+		private final Map<Long, Long> _since = new java.util.HashMap<>(); // (player id, clan id) -> since when that real player is in that living clan
 		private boolean _dirty;
 
 		/**
@@ -732,6 +758,39 @@ public final class ClanRules
 		{
 			final Long until = _refusals.get(refusalKey(playerId, clanId));
 			return ((until == null) || (until <= now)) ? 0L : until;
+		}
+
+		/**
+		 * Since when a real player is in a living clan. The first time the book sees it there, it starts counting from now.
+		 * @param playerId the player's object id
+		 * @param clanId the clan
+		 * @param now the time
+		 * @return since when it is in that clan
+		 */
+		public synchronized long memberSince(int playerId, int clanId, long now)
+		{
+			final Long since = _since.get(refusalKey(playerId, clanId));
+			if (since != null)
+			{
+				return since;
+			}
+			_since.put(refusalKey(playerId, clanId), now);
+			_dirty = true;
+			return now;
+		}
+
+		/**
+		 * Forgets the players no longer in a living clan, so a player who comes back counts from its return.
+		 * @param still the (player id, clan id) keys from {@link #memberKey} of the players still in their clan
+		 */
+		public synchronized void keepMembers(Set<Long> still)
+		{
+			_dirty |= _since.keySet().retainAll(still);
+		}
+
+		public static long memberKey(int playerId, int clanId)
+		{
+			return refusalKey(playerId, clanId);
 		}
 
 		private static long refusalKey(int playerId, int clanId)
@@ -798,6 +857,10 @@ public final class ClanRules
 					text.append(REFUSAL).append('|').append((int) (refusal.getKey() >>> 32)).append('|').append((int) (long) refusal.getKey()).append('|').append(refusal.getValue()).append('\n');
 				}
 			}
+			for (Map.Entry<Long, Long> since : _since.entrySet())
+			{
+				text.append(MEMBER).append('|').append((int) (since.getKey() >>> 32)).append('|').append((int) (long) since.getKey()).append('|').append(since.getValue()).append('\n');
+			}
 			return text.toString();
 		}
 
@@ -806,6 +869,7 @@ public final class ClanRules
 		{
 			_entries.clear();
 			_refusals.clear();
+			_since.clear();
 			for (String line : text.split("\n"))
 			{
 				final String[] part = line.trim().split("\\|", -1);
@@ -814,6 +878,10 @@ public final class ClanRules
 					if ((part.length == 4) && REFUSAL.equals(part[0]))
 					{
 						_refusals.put(refusalKey(Integer.parseInt(part[1]), Integer.parseInt(part[2])), Long.parseLong(part[3]));
+					}
+					else if ((part.length == 4) && MEMBER.equals(part[0]))
+					{
+						_since.put(refusalKey(Integer.parseInt(part[1]), Integer.parseInt(part[2])), Long.parseLong(part[3]));
 					}
 					else if (part.length == 6)
 					{

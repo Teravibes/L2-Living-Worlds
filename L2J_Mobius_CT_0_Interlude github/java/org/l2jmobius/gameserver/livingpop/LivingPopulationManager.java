@@ -3043,6 +3043,7 @@ public class LivingPopulationManager
 		if (_clans != null)
 		{
 			_clans.flush();
+			_clans.stop();
 		}
 		saveClans();
 		_clans = null;
@@ -5379,6 +5380,29 @@ public class LivingPopulationManager
 			return;
 		}
 		requestClanJoin(sender, chosen.getName());
+	}
+
+	/**
+	 * GM test tool: {@code .livingpop officer|member <name>} makes a member of a living clan an officer or a plain member at once.
+	 * @param name the character's name
+	 * @param officer true for officer
+	 * @return what happened
+	 */
+	public String setClanOfficer(String name, boolean officer)
+	{
+		final LivingClans clans = _clans;
+		return (clans == null) ? "Living clans are off." : clans.setOfficer(name, officer);
+	}
+
+	/**
+	 * GM test tool: {@code .livingpop clan <name>} shows a living clan with its treasury.
+	 * @param name the clan's name
+	 * @return the lines to show
+	 */
+	public List<String> clanLines(String name)
+	{
+		final LivingClans clans = _clans;
+		return (clans == null) ? List.of("Living clans are off.") : clans.clanLines(name);
 	}
 
 	/**

@@ -47,6 +47,7 @@ import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.clan.Clan;
+import org.l2jmobius.gameserver.model.clan.ClanAccess;
 import org.l2jmobius.gameserver.model.clan.ClanMember;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
@@ -153,7 +154,10 @@ public final class LivingClans
 			percent(c.getDouble("PlayerJoinSociabilitySwingPercent", d.playerSociabilitySwing())), //
 			Math.max(0L, c.getLong("PlayerJoinRetryMinutes", d.playerRetryMs() / 60_000L)) * 60_000L, //
 			percent(c.getDouble("ClanInviteAcceptPercent", d.inviteAcceptPercent())), //
-			Math.max(0.0, Math.min(10.0, c.getDouble("PlayerClanTithePercent", d.playerClanTithe()))));
+			Math.max(0.0, Math.min(10.0, c.getDouble("PlayerClanTithePercent", d.playerClanTithe()))), //
+			percent(c.getDouble("OfficerPercent", d.officerPercent())), //
+			Math.max(0.0, c.getDouble("OfficerMinDays", d.officerMinDays())), //
+			Math.max(0, Math.min(100, c.getInt("OfficerMinLoyalty", d.officerMinLoyalty()))));
 	}
 
 	private static double percent(double value)
@@ -166,6 +170,13 @@ public final class LivingClans
 	/** The power grade of a leader and of a new member (Player.java:6989-6999, RequestAnswerJoinPledge.java:98). */
 	private static final int LEADER_GRADE = 1;
 	private static final int MEMBER_GRADE = 5;
+	/** The rank a living clan's leader gives its officers: the clan warehouse right (taking items; every member may look). */
+	private static final int OFFICER_GRADE = 2;
+
+	/** The running clans, for the server's hooks (clan window, clan warehouse); null while the module is off. */
+	private static volatile LivingClans ACTIVE;
+	/** The character ids of the living bots: the clan window shows them online, live or not (refreshed every pass). */
+	private static volatile Set<Integer> BOT_CHARS = Set.of();
 
 	private final Random _random;
 	private final ColdBotDao _dao;
@@ -225,6 +236,67 @@ public final class LivingClans
 			}
 		}
 		LOGGER.info("LivingPopulation: " + _book.entries().size() + " living clan(s) restored.");
+		BOT_CHARS = botChars(bots);
+		ACTIVE = this;
+	}
+
+	/** The module stopped: the server's hooks go back to the stock rules. */
+	public void stop()
+	{
+		if (ACTIVE == this)
+		{
+			ACTIVE = null;
+			BOT_CHARS = Set.of();
+		}
+	}
+
+	private static Set<Integer> botChars(List<ColdBot> bots)
+	{
+		final Set<Integer> ids = new HashSet<>();
+		for (ColdBot bot : bots)
+		{
+			if (bot.getCharId() > 0)
+			{
+				ids.add((int) bot.getCharId());
+			}
+		}
+		return Set.copyOf(ids);
+	}
+
+	/**
+	 * Clan window hook (PledgeShowMemberListAll, PledgeShowMemberListAdd, PledgeShowMemberListUpdate): a living bot has no game client,
+	 * so the server counts it offline even while it plays live. It shows online whether it is live or simulated, since it is playing
+	 * either way. Display only: who receives clan packets still follows {@link ClanMember#isOnline}.
+	 * @param objectId the member's character id
+	 * @param online what the server says
+	 * @return whether the clan window shows it online
+	 */
+	public static boolean shownOnline(int objectId, boolean online)
+	{
+		return online || BOT_CHARS.contains(objectId);
+	}
+
+	/**
+	 * Clan warehouse hook (handlers/bypass/npc/ClanWarehouse.java): every member of a living clan may look into its warehouse; taking
+	 * items still needs the warehouse right, which the leader gives its officers.
+	 * @param player the member
+	 * @return whether the player may open the list without the right
+	 */
+	public static boolean membersMayView(Player player)
+	{
+		final LivingClans clans = ACTIVE;
+		return (clans != null) && (player.getClanId() > 0) && clans.isLivingClan(player.getClanId());
+	}
+
+	/**
+	 * Withdraw hook (SendWareHouseWithDrawList): in a living clan the officers the leader trusts take items with the warehouse right,
+	 * even where the server lets only clan leaders withdraw (AltMembersCanWithdrawFromClanWH = False). Real players' clans keep the rule.
+	 * @param player the member
+	 * @return whether the player may take from its living clan's warehouse
+	 */
+	public static boolean officerMayWithdraw(Player player)
+	{
+		return membersMayView(player) && player.hasAccess(ClanAccess.ACCESS_WAREHOUSE);
 	}
 
 	/**
@@ -252,9 +324,11 @@ public final class LivingClans
 					byChar.put(bot.getCharId(), bot);
 				}
 			}
+			BOT_CHARS = botChars(bots);
 			flush();
 			handIn(bots);
 			levelUp(bots, byChar);
+			officers(byChar);
 			found(now, bots, rows, byChar);
 			leave(bots, byChar);
 			recruit(now, bots, rows, byChar);
@@ -1161,9 +1235,172 @@ public final class LivingClans
 		player.setClanJoinExpiryTime(0);
 		player.broadcastUserInfo();
 		player.storeMe(); // the membership is in the character row at once, so a restart keeps it
+		_book.memberSince(player.getObjectId(), clan.getId(), now); // its time in the clan counts toward officer from now
 		whisper(player, leader, "Welcome to " + clan.getName() + "!");
 		leader.getDecisions().add(now, null, "Took " + player.getName() + " into the clan " + clan.getName());
 		LOGGER.info("LivingPopulation: " + player.getName() + " joined the living clan " + clan.getName() + ".");
+	}
+
+	/**
+	 * The leader of every living clan makes its trusted members officers: the warehouse right to take items. A member is trusted after
+	 * {@code OfficerMinDays} in the clan, a bot also needs {@code OfficerMinLoyalty}; the longest serving go first, up to
+	 * {@code OfficerPercent} of the members. Officers stay officers while they stay. The rank is the server's own (power grade in the
+	 * character row, the rank's rights in clan_privs), so it survives a restart.
+	 * @param byChar the bots by character id
+	 */
+	private synchronized void officers(Map<Long, ColdBot> byChar)
+	{
+		final ClanRules.Settings settings = SETTINGS;
+		final long now = System.currentTimeMillis();
+		final Set<Long> players = new HashSet<>();
+		for (ClanRules.Entry entry : _book.entries())
+		{
+			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
+			if (clan == null)
+			{
+				continue;
+			}
+			officerRank(clan);
+			int members = 0;
+			int officers = 0;
+			final List<ClanMember> ready = new ArrayList<>();
+			final Map<Integer, Long> since = new HashMap<>();
+			for (ClanMember member : clan.getMembers())
+			{
+				if ((member.getObjectId() == clan.getLeaderId()) || (member.getPledgeType() != 0)) // the leader, and the academy and sub-units
+				{
+					continue;
+				}
+				members++;
+				final ColdBot bot = byChar.get((long) member.getObjectId());
+				final long joined;
+				if (bot == null)
+				{
+					players.add(ClanRules.Book.memberKey(member.getObjectId(), clan.getId()));
+					joined = _book.memberSince(member.getObjectId(), clan.getId(), now);
+				}
+				else
+				{
+					joined = bot.getClanLife().joinedAt();
+				}
+				if (member.getPowerGrade() == OFFICER_GRADE)
+				{
+					officers++;
+				}
+				else if ((joined > 0L) && ClanRules.officerReady((now - joined) / 86_400_000.0, (bot == null) ? -1 : bot.getTraits().loyalty(), settings))
+				{
+					ready.add(member);
+					since.put(member.getObjectId(), joined);
+				}
+			}
+			ready.sort(Comparator.comparingLong(m -> since.get(m.getObjectId())));
+			final int slots = ClanRules.officerSlots(members, settings.officerPercent()) - officers;
+			for (int i = 0; (i < slots) && (i < ready.size()); i++)
+			{
+				final ClanMember member = ready.get(i);
+				final ColdBot bot = byChar.get((long) member.getObjectId());
+				setGrade(clan, member, OFFICER_GRADE);
+				if (bot != null)
+				{
+					bot.getDecisions().add(now, null, "Made an officer of the clan " + clan.getName());
+				}
+				else
+				{
+					tellOfficer(clan, member, byChar);
+				}
+				LOGGER.info("LivingPopulation: " + member.getName() + " is now an officer of the living clan " + clan.getName() + ".");
+			}
+		}
+		_book.keepMembers(players);
+	}
+
+	/** The officer rank's rights in a living clan: the warehouse right. Written once (clan_privs), never on a real player's clan. */
+	private static void officerRank(Clan clan)
+	{
+		final int mask = ClanAccess.ACCESS_WAREHOUSE.getMask();
+		if (clan.getRankPrivs(OFFICER_GRADE).getMask() != mask)
+		{
+			clan.setRankPrivs(OFFICER_GRADE, mask);
+		}
+	}
+
+	/** Changes a member's rank the way the leader does in the clan window (RequestPledgeSetMemberPowerGrade). */
+	private static void setGrade(Clan clan, ClanMember member, int grade)
+	{
+		member.setPowerGrade(grade);
+		final Player player = member.getPlayer();
+		if (player != null)
+		{
+			player.setClanPrivileges(clan.getRankPrivs(grade));
+			player.storeMe(); // an online member's grade is saved with its character row
+			player.updateUserInfo();
+		}
+		clan.broadcastClanStatus();
+	}
+
+	private void tellOfficer(Clan clan, ClanMember member, Map<Long, ColdBot> byChar)
+	{
+		final Player player = member.getPlayer();
+		final ColdBot leader = byChar.get((long) clan.getLeaderId());
+		if ((player != null) && player.isOnline() && (leader != null))
+		{
+			whisper(player, leader, "You've stood by " + clan.getName() + ". You're an officer now: you can take from the clan warehouse.");
+		}
+	}
+
+	/**
+	 * GM test tool ({@code .livingpop officer|member <name>}): makes a member of a living clan an officer, or a plain member again, now.
+	 * @param name the character's name
+	 * @param officer true for officer, false for member
+	 * @return what happened
+	 */
+	public synchronized String setOfficer(String name, boolean officer)
+	{
+		for (ClanRules.Entry entry : _book.entries())
+		{
+			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
+			final ClanMember member = (clan == null) ? null : clan.getClanMember(name);
+			if (member == null)
+			{
+				continue;
+			}
+			if (member.getObjectId() == clan.getLeaderId())
+			{
+				return name + " leads " + clan.getName() + ".";
+			}
+			officerRank(clan);
+			setGrade(clan, member, officer ? OFFICER_GRADE : MEMBER_GRADE);
+			return member.getName() + " is now " + (officer ? "an officer" : "a member") + " of " + clan.getName() + ".";
+		}
+		return "No member of a living clan is called " + name + ".";
+	}
+
+	/**
+	 * GM test tool ({@code .livingpop clan <name>}): a living clan at a glance, with the treasury a member cannot see.
+	 * @param name the clan's name
+	 * @return the lines to show
+	 */
+	public List<String> clanLines(String name)
+	{
+		final Clan clan = ClanTable.getInstance().getClanByName(name);
+		final List<String> lines = new ArrayList<>();
+		if ((clan == null) || !isLivingClan(clan.getId()))
+		{
+			lines.add("No living clan is called " + name + ".");
+			return lines;
+		}
+		final List<String> officers = new ArrayList<>();
+		for (ClanMember member : clan.getMembers())
+		{
+			if ((member.getObjectId() != clan.getLeaderId()) && (member.getPowerGrade() == OFFICER_GRADE))
+			{
+				officers.add(member.getName());
+			}
+		}
+		lines.add(clan.getName() + ": level " + clan.getLevel() + ", led by " + clan.getLeaderName() + ", " + clan.getMembersCount() + " / " + memberCap(clan) + " members.");
+		lines.add("Treasury: " + String.format("%,d", clan.getWarehouse().getAdena()) + " adena in the warehouse, " + String.format("%,d", _pending.waiting(clan.getId())) + " waiting to be paid in.");
+		lines.add("Officers: " + (officers.isEmpty() ? "none yet" : String.join(", ", officers)) + ".");
+		return lines;
 	}
 
 	/** The bot whispers to a player, as its chat does (it works whether the bot is hot or cold). */

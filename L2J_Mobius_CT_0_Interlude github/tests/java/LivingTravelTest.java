@@ -4721,6 +4721,17 @@ public class LivingTravelTest
 		reloaded.decode(book.encode());
 		check("a player's wait to ask again survives a restart, a wait that is over is not kept", (reloaded.refusedUntil(42, 268500001, t) == (t + 3_600_000L)) && (reloaded.refusedUntil(43, 268500001, t - 10L) == 0L) && (reloaded.refusedUntil(42, 268500002, t) == 0L) && (reloaded.entries().size() == 1));
 
+		check("officers: 20% of the members, at least one once there is a member", (ClanRules.officerSlots(0, 20) == 0) && (ClanRules.officerSlots(3, 20) == 1) && (ClanRules.officerSlots(10, 20) == 2) && (ClanRules.officerSlots(40, 20) == 8));
+		check("officers: 3 days in the clan, and loyalty 60 for a bot; a player needs only the days", ClanRules.officerReady(3.0, 60, set) && !ClanRules.officerReady(2.9, 90, set) && !ClanRules.officerReady(10.0, 59, set) && ClanRules.officerReady(3.0, -1, set));
+		final ClanRules.Book members = new ClanRules.Book();
+		final long first = members.memberSince(42, 268500001, 1_000L);
+		final long later = members.memberSince(42, 268500001, 9_000L);
+		members.memberSince(43, 268500001, 2_000L);
+		members.keepMembers(Set.of(ClanRules.Book.memberKey(42, 268500001)));
+		final ClanRules.Book membersReloaded = new ClanRules.Book();
+		membersReloaded.decode(members.encode());
+		check("a player's time in a living clan counts from when the book first saw it, survives a restart, and is forgotten once it left", (first == 1_000L) && (later == 1_000L) && (membersReloaded.memberSince(42, 268500001, 50_000L) == 1_000L) && (membersReloaded.memberSince(43, 268500001, 50_000L) == 50_000L));
+
 		final ClanLife life = new ClanLife();
 		life.joined(5_000L);
 		life.left(268500001, 10_000L);

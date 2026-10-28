@@ -750,6 +750,26 @@ public class LivingPopulationModule implements GameModule
 				}
 				return true;
 			}
+			// Clan test tools: ".livingpop clan <clan>" shows a living clan with its treasury; ".livingpop officer <name>" and
+			// ".livingpop member <name>" make a member of a living clan an officer (the warehouse right) or a plain member at once.
+			if (lower.equals("clan") || lower.equals("officer") || lower.equals("member") || ((lower.startsWith("clan ") || lower.startsWith("officer ") || lower.startsWith("member ")) && arg.isEmpty()))
+			{
+				player.sendMessage("Usage: .livingpop clan <clan name> | officer <name> | member <name>");
+				return true;
+			}
+			if (lower.startsWith("clan "))
+			{
+				for (String line : LivingPopulationManager.getInstance().clanLines(arg))
+				{
+					player.sendMessage(line);
+				}
+				return true;
+			}
+			if (lower.startsWith("officer ") || lower.startsWith("member "))
+			{
+				player.sendMessage(LivingPopulationManager.getInstance().setClanOfficer(arg, lower.startsWith("officer ")));
+				return true;
+			}
 			// ".livingpop newrun" moves the analysis export's files aside so the next test starts clean.
 			if (name.equalsIgnoreCase("newrun"))
 			{

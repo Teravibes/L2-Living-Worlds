@@ -510,6 +510,14 @@ Settings: `config/clans.ini` (its own file; every value below can be changed the
 - Players: `.clanjoin <clan>` (alone it lists the clans with room), or a whisper or party chat line to a member that says join and clan. The leader answers in a whisper: no when a rule stands in the way (a clan already, a join penalty, below level 20, the clan at its rolled size or the server's cap), otherwise yes 60% of the time (more when the player fills a missing role, and by the leader's sociability). A yes joins the player the server's normal way. After a no the player waits an hour to ask that clan again. Real players are never tithed.
 - Saved: membership is the server's own; each bot's join time, last clan left and mood are in its row, and players' waits are in `LivingPopulation-clans.txt`, so all of it survives a restart. The mood shows in the l2admin bot card and the GM panel bot details.
 
+## Clan management
+
+- Online: the clan window shows every living bot online, whether it plays live near a player or in the background, since it is playing either way. It is display only (the server's clan packets still go to real clients only).
+- Warehouse: every member of a living clan, bot or player, may look into the clan warehouse (from clan level 1, the server's rule) and deposit. Only the leader and its officers take items out, in a living clan even where `AltMembersCanWithdrawFromClanWH` is off. Bots pay in and hand items over through the server directly and need no right.
+- Officers: each pass the leader makes its trusted members officers (rank 2, which a living clan gives the warehouse right): 3 days in the clan, and for a bot loyalty 60 or more, the longest serving first, up to 20% of the members, at least one. A player is told in a whisper. Officers keep the rank while they stay. Settings in `config/clans.ini` ("Officers and the clan warehouse"). The rank is the server's own (character row and clan_privs) and a player's time in the clan is in `LivingPopulation-clans.txt`, so it survives a restart.
+- GM test tools: `.livingpop clan <clan>` shows level, leader, members, the treasury (in the warehouse and still waiting) and the officers; `.livingpop officer <name>` and `.livingpop member <name>` make a member of a living clan an officer or a plain member at once.
+- Real players' clans keep the server's own rules for all of this.
+
 ## Personality and party history
 
 Every living bot has four traits from 0 to 100: sociability, ambition, loyalty and aggression. They are rolled once from the bot's id (each the average of two even rolls, so most bots sit near the middle) and saved in its row, so they survive a restart; a row from before this change rolls the same traits again. Each bot also remembers who it partied with: the number of runs together and when it last was, up to 20 partners (the one with the fewest runs is forgotten first), saved in its row too.

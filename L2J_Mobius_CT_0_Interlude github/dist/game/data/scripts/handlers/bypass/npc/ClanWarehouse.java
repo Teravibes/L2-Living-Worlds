@@ -24,6 +24,7 @@ import java.util.logging.Level;
 
 import org.l2jmobius.gameserver.config.custom.WarehouseSortingConfig;
 import org.l2jmobius.gameserver.handler.IBypassHandler;
+import org.l2jmobius.gameserver.livingpop.LivingClans;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.instance.ClanHallManager;
@@ -134,7 +135,7 @@ public class ClanWarehouse implements IBypassHandler
 	{
 		player.sendPacket(ActionFailed.STATIC_PACKET);
 		
-		if (!player.hasAccess(ClanAccess.ACCESS_WAREHOUSE))
+		if (!player.hasAccess(ClanAccess.ACCESS_WAREHOUSE) && !LivingClans.membersMayView(player)) // Living Population hook: every member of a living clan may look
 		{
 			player.sendPacket(SystemMessageId.YOU_DO_NOT_HAVE_THE_RIGHT_TO_USE_THE_CLAN_WAREHOUSE);
 			return;

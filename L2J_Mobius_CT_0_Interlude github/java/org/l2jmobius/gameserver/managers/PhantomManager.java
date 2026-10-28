@@ -2564,6 +2564,9 @@ public class PhantomManager implements IXmlReader
 		// far higher carry capacity, which is why only they moved before this. Diet mode zeroes the penalty
 		// regardless of load (set before items are added so the inventory weight never pins them).
 		phantom.setDietMode(true);
+		// A character loaded from its saved row (a Living Population bot or a regular) comes back without the bot flag,
+		// which only Player.create sets, and would then carry a real player's weight limit (FPC-359).
+		phantom.setBuddyBot(true);
 
 		// Level, skill and gear the phantom BEFORE it enters the world, so the very first CharInfo nearby
 		// players receive already shows its full set. (A post-spawn equip update can be throttled or coalesced
@@ -10580,8 +10583,16 @@ public class PhantomManager implements IXmlReader
 				distance = phantom.calculateDistance2D(corpse);
 			}
 		}
-		if ((closest == null) || (PhantomCombatActions.availability(phantom, closest, sweeper, phantom.getCharges()) == PhantomCombatPolicy.Availability.UNAVAILABLE))
+		if (closest == null)
 		{
+			return false;
+		}
+		// Sweeper's canSweep condition reads the caster's own target, which beginHuntPause has just cleared: target the
+		// corpse first, as the party sweep does, or the check never sees it and the spoil rots away (FPC-359).
+		phantom.setTarget(closest);
+		if (PhantomCombatActions.availability(phantom, closest, sweeper, phantom.getCharges()) == PhantomCombatPolicy.Availability.UNAVAILABLE)
+		{
+			phantom.setTarget(null);
 			return false;
 		}
 		final PhantomPlaystyleEngine.CastAction action = new PhantomPlaystyleEngine.CastAction(sweeper, closest, false, 0, FIELD_SWEEP_SKILL_ID, 1000, 200, 0);

@@ -1302,7 +1302,7 @@ public class Player extends Playable
 		}
 	}
 
-	private void setBuddyBot(boolean isBuddyBot) {
+	public void setBuddyBot(boolean isBuddyBot) {
 		this.isBuddyBot = isBuddyBot;
 	}
 

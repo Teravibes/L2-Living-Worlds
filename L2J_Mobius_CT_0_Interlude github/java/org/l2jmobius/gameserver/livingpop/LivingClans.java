@@ -167,6 +167,8 @@ public final class LivingClans
 
 	/** The pledge crest file every crest set holds (BotClanManager.DEFAULT_PLEDGE_CREST_FILE). */
 	private static final String CREST_FILE = "pledge_16x12.dds";
+	/** The clan level from which the server allows a crest (RequestSetPledgeCrest). */
+	private static final int CREST_LEVEL = 3;
 	/** The power grade of a leader and of a new member (Player.java:6989-6999, RequestAnswerJoinPledge.java:98). */
 	private static final int LEADER_GRADE = 1;
 	private static final int MEMBER_GRADE = 5;
@@ -328,6 +330,7 @@ public final class LivingClans
 			flush();
 			handIn(bots);
 			levelUp(bots, byChar);
+			crests();
 			officers(byChar);
 			found(now, bots, rows, byChar);
 			leave(bots, byChar);
@@ -1689,9 +1692,54 @@ public final class LivingClans
 
 	private void setCrest(Clan clan, String crestSet)
 	{
-		if (!crestSet.isEmpty())
+		if (clan.getLevel() < CREST_LEVEL)
+		{
+			clan.setCrestId(0); // the server's rule (RequestSetPledgeCrest): no crest below level 3; the set stays reserved in the book
+		}
+		else if (!crestSet.isEmpty())
 		{
 			clan.setCrestId(BotClanManager.getInstance().pledgeCrest(crestSet)); // in memory only: the id is fixed per boot, and CrestTable.load resets a stored one it cannot find
+		}
+	}
+
+	/**
+	 * Puts up the crest of every living clan that reached level 3, however it got there (its leader, a GM), and takes it down from one
+	 * below level 3. Players see the change at once: the crest is sent to everyone online and the members online show it.
+	 */
+	private void crests()
+	{
+		for (ClanRules.Entry entry : _book.entries())
+		{
+			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
+			if ((clan == null) || ((clan.getCrestId() != 0) == (clan.getLevel() >= CREST_LEVEL)))
+			{
+				continue;
+			}
+			setCrest(clan, entry.crest());
+			final int crestId = clan.getCrestId();
+			ThreadPool.execute(() ->
+			{
+				if (crestId != 0)
+				{
+					final PledgeCrest crest = new PledgeCrest(crestId);
+					for (Player player : World.getInstance().getPlayers())
+					{
+						player.sendPacket(crest);
+					}
+				}
+				for (ClanMember member : clan.getMembers())
+				{
+					final Player player = member.getPlayer(); // live bots too, which the server's online list leaves out (no client)
+					if ((player != null) && (World.getInstance().getPlayer(player.getObjectId()) == player))
+					{
+						player.broadcastUserInfo();
+					}
+				}
+			});
+			if (crestId != 0)
+			{
+				LOGGER.info("LivingPopulation: clan " + clan.getName() + " reached level " + CREST_LEVEL + " and raised its crest.");
+			}
 		}
 	}
 

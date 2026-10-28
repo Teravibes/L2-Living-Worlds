@@ -29,6 +29,7 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomEncounterBuffs.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomServitorRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/modules/**"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/livingpop/**"
       - "L2J_Mobius_CT_0_Interlude github/tests/java/**"
@@ -65,6 +66,7 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomEncounterBuffs.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomServitorRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/modules/**"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/livingpop/**"
       - "L2J_Mobius_CT_0_Interlude github/tests/java/**"
@@ -120,6 +122,7 @@ jobs:
             "java/org/l2jmobius/gameserver/managers/PhantomEncounterBuffs.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomServitorRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java" \
+            "java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java" \
             "java/org/l2jmobius/gameserver/modules/Json.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleException.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleManifest.java" \
@@ -202,6 +205,7 @@ jobs:
           java -cp build/test-classes PhantomClassPolicyTest
           java -cp build/test-classes PhantomPartyDowntimeTest
           java -cp build/test-classes PhantomPartyCommandRulesTest
+          java -cp build/test-classes PhantomMoveAsideTest
           java -cp build/test-classes PhantomCasterPositioningTest
           java -cp build/test-classes PhantomEncounterBuffsTest
           java -cp build/test-classes PhantomServitorRulesTest

@@ -27,6 +27,7 @@ public sealed class Boot
     {
         _stage("Pre-flight", 0.03);
         PreFlight();
+        ServerLogs.TrimOldRuns(_paths, _log);
 
         _stage("Java runtime", 0.10);
         var java = Java.Find(_paths, _cfg.JavaHome)

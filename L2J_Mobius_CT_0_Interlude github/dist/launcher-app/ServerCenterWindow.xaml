@@ -77,12 +77,13 @@
           </UniformGrid>
         </Border>
         <Grid Grid.Row="2" Margin="0,0,0,14">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="130"/><ColumnDefinition Width="12"/><ColumnDefinition Width="124"/></Grid.ColumnDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="130"/><ColumnDefinition Width="12"/><ColumnDefinition Width="124"/><ColumnDefinition Width="12"/><ColumnDefinition Width="124"/></Grid.ColumnDefinitions>
           <Grid><TextBox x:Name="SearchBox" AutomationProperties.Name="Search selected service logs"/><TextBlock x:Name="SearchHint" Text="Search logs..." IsHitTestVisible="False" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="11,0"/></Grid>
           <ComboBox x:Name="LevelBox" Grid.Column="2" SelectedIndex="0" Padding="8" VerticalContentAlignment="Center" AutomationProperties.Name="Log level">
             <ComboBoxItem Content="All levels" Tag="ALL"/><ComboBoxItem Content="Info" Tag="INFO"/><ComboBoxItem Content="Warnings" Tag="WARN"/><ComboBoxItem Content="Errors" Tag="ERROR"/><ComboBoxItem Content="Debug" Tag="DEBUG"/>
           </ComboBox>
           <Button x:Name="PauseButton" Grid.Column="4" Content="Pause view" ToolTip="Freeze the displayed logs. Servers and file logging continue."/>
+          <Button x:Name="CollectButton" Grid.Column="6" Content="Collect logs" ToolTip="Save the current and previous run of both servers' logs as one .zip to attach to a bug report."/>
         </Grid>
         <Border Grid.Row="3" Background="#191F29" BorderBrush="#303949" BorderThickness="1" CornerRadius="8" Padding="8">
           <Grid>

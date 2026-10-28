@@ -490,6 +490,32 @@ public class LivingPopulationManager
 		return result;
 	}
 
+	/**
+	 * The cold living bots (simulated, no character in the world) for the GM online list, by name. Live bots are left
+	 * out: they are already in the world as players.
+	 * @return {name, class id, level}
+	 */
+	public List<String[]> coldBots()
+	{
+		final Map<Long, Player> live = PhantomManager.getInstance().livingPopulationPhantoms();
+		final List<String[]> result = new ArrayList<>();
+		for (ColdBot bot : _bots)
+		{
+			if (live.containsKey(bot.getId()) || (World.getInstance().getPlayer(bot.getName()) != null))
+			{
+				continue;
+			}
+			result.add(new String[]
+			{
+				bot.getName(),
+				String.valueOf(bot.getClassId()),
+				String.valueOf(bot.getLevel())
+			});
+		}
+		result.sort(Comparator.comparing((String[] row) -> row[0], String.CASE_INSENSITIVE_ORDER));
+		return result;
+	}
+
 	/** @return whether the analysis export is writing this run */
 	public boolean analysisExportOn()
 	{

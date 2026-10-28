@@ -130,6 +130,7 @@
 	<admin command="character_info" description="Opens character information panel." accessLevel="30" />
 	<admin command="show_characters" description="Opens character list on specific page." accessLevel="30" />
 	<admin command="find_character" description="Searches for a character by name." accessLevel="30" />
+	<admin command="goto_living" description="Teleport to a Living Population bot, live or cold." accessLevel="30" />
 	<admin command="find_ip" description="Finds all players connected from specified IP address." accessLevel="30" />
 	<admin command="find_account" description="Lists all characters belonging to specified account." accessLevel="30" />
 	<admin command="find_dualbox" description="Detect multiple characters logged in from the same IP (dualbox detection)." accessLevel="30" />

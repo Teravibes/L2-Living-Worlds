@@ -84,6 +84,7 @@ public class BotClanManager implements IXmlReader
 	private int _recruitClanChance; // % chance a recruited phantom wears a random bot clan (0 = never)
 	private int _fakePlayerClanChance; // % chance a generated town fake player wears a random bot clan (0 = never)
 	private String _pledgeCrestFile = DEFAULT_PLEDGE_CREST_FILE;
+	private final java.util.Set<String> _crestSets = java.util.concurrent.ConcurrentHashMap.newKeySet(); // crest sets in use by the synthetic clans
 	private String _allyCrestFile = DEFAULT_ALLY_CREST_FILE;
 	private int _allianceCount; // alliances built this load, for the boot log
 
@@ -287,6 +288,22 @@ public class BotClanManager implements IXmlReader
 	}
 
 	/**
+	 * Project hook (living clans): registers the pledge crest of a crest set the same way the synthetic bot clans do (fixed id, in memory, size cap).
+	 * @param crestSet a folder under {@code data/crests}
+	 * @return the crest id, or 0 if the file is missing or too big
+	 */
+	public int pledgeCrest(String crestSet)
+	{
+		return loadPledgeCrest(crestSet);
+	}
+
+	/** @return the crest sets the synthetic bot clans use, so a living clan never picks the same one */
+	public java.util.Set<String> crestSets()
+	{
+		return java.util.Collections.unmodifiableSet(_crestSets);
+	}
+
+	/**
 	 * Loads a set's ally crest from {@code data/crests/<crestSet>/<allyCrestFile>} (type {@link CrestType#ALLY}, cap
 	 * {@value #MAX_ALLY_CREST_BYTES} bytes). @return the crest id, or 0 if the file is missing or too big.
 	 */
@@ -328,6 +345,7 @@ public class BotClanManager implements IXmlReader
 				return 0;
 			}
 			// Fixed, in-memory id derived from type + set name: identical on every boot, never written to the DB.
+			_crestSets.add(crestSet);
 			final Crest crest = CrestTable.getInstance().registerFixedCrest(crestType.name() + ":" + crestSet, data, crestType);
 			return crest.getId();
 		}

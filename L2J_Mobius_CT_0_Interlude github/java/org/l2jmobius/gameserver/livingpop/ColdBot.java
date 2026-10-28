@@ -65,6 +65,7 @@ public class ColdBot
 	private volatile long _nextResolveAt;
 	private volatile boolean _hotLock;
 	private volatile long _charId;
+	private volatile long _clanId; // its real clan, 0 for none (not saved: LivingClans reads it from the server's clan membership at start)
 	private volatile long _soulshots;
 	private volatile int _arrowItem; // the arrows it carries for its bow (0 = none)
 	private volatile long _arrows;
@@ -1186,5 +1187,17 @@ public class ColdBot
 		{
 			// unreadable counters start again from zero; the bot itself still loads
 		}
+	}
+
+	/** @return its real clan's id, 0 for none */
+	public long getClanId()
+	{
+		return _clanId;
+	}
+
+	/** @param clanId its real clan's id, 0 for none */
+	public void setClanId(long clanId)
+	{
+		_clanId = clanId;
 	}
 }

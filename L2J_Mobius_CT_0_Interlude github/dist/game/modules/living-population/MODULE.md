@@ -493,3 +493,7 @@ A file past `AnalysisMaxMb` is moved to a `.1` copy. A restart keeps appending t
 Titles: Sateya "The Merchant", aiSateriok "Dev God", aiSonOfZion "Bot Torturer", aiTeras "Administrator" (shown while they are live characters).
 
 The first birth wave also adds four named bots, each only if no bot or character already has the name: Sateya (the Merchant, above), aiSateriok (a male human Fighter who always becomes a Warrior, Gladiator and Duelist, with no other special behavior), aiSonOfZion (a man: half the time a human Mystic who becomes a Cleric and a Bishop, half an Orc Fighter who becomes a Titan) and aiTeras (a dwarf, a man or a woman by a coin toss, who becomes a Scavenger, a Bounty Hunter and a Fortune Seeker: a spoiler). If a character already uses one of the names, that bot is not born and a warning is logged.
+
+## Real clans (Phase C1)
+
+See specs/clans.md "Built: Phase C1" and the `LivingClans` setting in config/module.ini. Core change: the module zip alone does not carry it.

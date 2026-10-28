@@ -2743,10 +2743,8 @@ public class PhantomManager implements IXmlReader
 			}
 			else
 			{
-				final boolean female = org.l2jmobius.gameserver.livingpop.ShotCrafting.MERCHANT.equalsIgnoreCase(name) || (!org.l2jmobius.gameserver.livingpop.ColdSeedPlan.OWNER.equalsIgnoreCase(name) && !org.l2jmobius.gameserver.livingpop.ColdSeedPlan.ZION.equalsIgnoreCase(name) && Rnd.nextBoolean()); // the Merchant, Sateya, is a woman; aiSateriok and aiSonOfZion are men
-				final PlayerAppearance appearance = new PlayerAppearance((byte) Rnd.get(0, 2), (byte) Rnd.get(0, 3), (byte) Rnd.get(0, 2), female);
 				// isBuddyBot = true: a living-population character is never counted as a human observer, mirroring phantoms.
-				phantom = Player.create(template, ACCOUNT_NAME_LIVINGPOP, name, appearance, true);
+				phantom = createLivingCharacter(template, name);
 				if (phantom == null)
 				{
 					LOGGER.warning(getClass().getSimpleName() + ": Creation failed for living-population bot " + livingBotId + " (duplicate name / db error?).");
@@ -2983,6 +2981,32 @@ public class PhantomManager implements IXmlReader
 			LOGGER.warning(getClass().getSimpleName() + ": Failed to look up living-population character '" + name + "': " + e.getMessage());
 		}
 		return 0;
+	}
+
+	/** Creates the stored character of a Living Population bot (not spawned): a woman for the Merchant, a man for the owner's and Zion's bots, a coin toss for the rest. */
+	private static Player createLivingCharacter(PlayerTemplate template, String name)
+	{
+		final boolean female = org.l2jmobius.gameserver.livingpop.ShotCrafting.MERCHANT.equalsIgnoreCase(name) || (!org.l2jmobius.gameserver.livingpop.ColdSeedPlan.OWNER.equalsIgnoreCase(name) && !org.l2jmobius.gameserver.livingpop.ColdSeedPlan.ZION.equalsIgnoreCase(name) && Rnd.nextBoolean()); // the Merchant, Sateya, is a woman; aiSateriok and aiSonOfZion are men
+		final PlayerAppearance appearance = new PlayerAppearance((byte) Rnd.get(0, 2), (byte) Rnd.get(0, 3), (byte) Rnd.get(0, 2), female);
+		return Player.create(template, ACCOUNT_NAME_LIVINGPOP, name, appearance, true);
+	}
+
+	/**
+	 * The stored character of a Living Population bot that has none yet, made without spawning it (a clan needs a character row to hold its member).
+	 * @param name the bot's name
+	 * @param classId the bot's class
+	 * @return the character object id (an existing living-population character of that name is reused), 0 when it cannot be made
+	 */
+	public int livingCharacterId(String name, int classId)
+	{
+		if (CharInfoTable.getInstance().doesCharNameExist(name))
+		{
+			return findLivingPopulationCharIdByName(name);
+		}
+		final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
+		final PlayerTemplate template = (playerClass == null) ? null : PlayerTemplateData.getInstance().getTemplate(playerClass);
+		final Player created = (template == null) ? null : createLivingCharacter(template, name);
+		return (created == null) ? 0 : created.getObjectId();
 	}
 
 	/**

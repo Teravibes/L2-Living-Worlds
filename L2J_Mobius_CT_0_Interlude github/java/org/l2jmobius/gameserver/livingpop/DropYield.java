@@ -116,6 +116,15 @@ public final class DropYield
 		 * @return whether it is a herb (dropped but used on the spot, never carried)
 		 */
 		boolean herb(int itemId);
+
+		/**
+		 * @param itemId an item
+		 * @return whether a bot carries it though no shop pays for it (a real drop with no price, such as the Blood Mark a clan needs)
+		 */
+		default boolean carried(int itemId)
+		{
+			return false;
+		}
 	}
 
 	/**
@@ -198,7 +207,7 @@ public final class DropYield
 		for (int i = 0; i < drops.size(); i++)
 		{
 			final Drop drop = drops.get(i);
-			if ((drop.itemId() != ADENA) && !items.herb(drop.itemId()) && (items.sellPrice(drop.itemId()) > 0))
+			if ((drop.itemId() != ADENA) && !items.herb(drop.itemId()) && ((items.sellPrice(drop.itemId()) > 0) || items.carried(drop.itemId())))
 			{
 				counts.merge(drop.itemId(), probability[i] * average(drop) * amountRate(drop, rates), Double::sum);
 			}
@@ -208,7 +217,7 @@ public final class DropYield
 			final double itemGap = rates.itemGap().chance(monsterLevel - killerLevel) / 100.0;
 			for (Drop spoil : spoils)
 			{
-				if ((spoil.itemId() != ADENA) && (items.sellPrice(spoil.itemId()) > 0))
+				if ((spoil.itemId() != ADENA) && ((items.sellPrice(spoil.itemId()) > 0) || items.carried(spoil.itemId())))
 				{
 					counts.merge(spoil.itemId(), Math.min(1.0, (spoil.chance() / 100.0) * rates.spoilChance()) * itemGap * average(spoil) * rates.spoilAmount(), Double::sum);
 				}

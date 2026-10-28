@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
@@ -159,6 +160,8 @@ public class LivingTravelTest
 		testTownWalks();
 		testTownErrands();
 		testFreeTeleports();
+		testClans();
+		testClanTreasury();
 
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0)
@@ -4407,6 +4410,167 @@ public class LivingTravelTest
 		check("unrated party member has its own sentinel", bot.getSoloKillRate() < 0);
 		bot.setSoloKillRate(0);
 		check("zero party contribution remains a measured rate", bot.getSoloKillRate() == 0);
+	}
+
+	private static void testClans()
+	{
+		final long now = 1_000_000L;
+		check("a level 9 bot cannot found a clan", !ClanRules.mayFound(9, 0, 0L, now));
+		check("a level 10 bot can", ClanRules.mayFound(10, 0, 0L, now));
+		check("not one already in a clan, nor one under the create penalty", !ClanRules.mayFound(40, 7, 0L, now) && !ClanRules.mayFound(40, 0, now + 1, now) && ClanRules.mayFound(40, 0, now, now));
+		check("names: 2 to 16 letters and digits", ClanRules.validName("Ab") && ClanRules.validName("Dunael123") && !ClanRules.validName("A") && !ClanRules.validName("Abcdefghijklmnopq") && !ClanRules.validName("Bad Name"));
+
+		check("31 third classes, one clan per 100 bots above that", ClanRules.clanCount(500) == 31 && ClanRules.clanCount(3099) == 31 && ClanRules.clanCount(3100) == 31 && ClanRules.clanCount(5000) == 50 && ClanRules.clanCount(2000) == 31);
+		final Random dice = new Random(11);
+		final List<ClanRules.Candidate> pool = new ArrayList<>();
+		for (int i = 0; i < 400; i++)
+		{
+			pool.add(new ClanRules.Candidate(i, 10 + (i % 70), 88 + (i % 31), "z" + (i % 5)));
+		}
+		final List<ClanRules.Candidate> leaders = ClanRules.chooseLeaders(pool, Set.of(), ClanRules.clanCount(3100));
+		final Set<Integer> classes = new HashSet<>();
+		for (ClanRules.Candidate leader : leaders)
+		{
+			classes.add(leader.third());
+		}
+		check("leaders: 31 of them, one for every third class", (leaders.size() == 31) && (classes.size() == 31));
+		check("a covered class gets no second leader before the others", ClanRules.chooseLeaders(pool, Set.of(88), 30).stream().noneMatch(c -> c.third() == 88));
+		check("a class nobody can lead is left out, the rest still get theirs", ClanRules.chooseLeaders(pool.stream().filter(c -> c.third() != 100).toList(), Set.of(), 30).stream().map(ClanRules.Candidate::third).distinct().count() == 30);
+		check("past the floor the highest levels lead", ClanRules.chooseLeaders(pool, Set.of(), 33).stream().filter(c -> c.level() >= 79).count() >= 3);
+
+		final int[] sizes = new int[4];
+		final int[] ambitions = new int[4];
+		final int[] stances = new int[3];
+		boolean inBands = true;
+		boolean sizeFits = true;
+		final int n = 20_000;
+		for (int i = 0; i < n; i++)
+		{
+			final ClanRules.Roll roll = ClanRules.roll(dice, 30, 50, 80);
+			sizes[java.util.Arrays.binarySearch(ClanRules.SIZES, roll.size())]++;
+			final int a = java.util.Arrays.binarySearch(ClanRules.AMBITIONS, roll.ambition());
+			ambitions[a]++;
+			stances[roll.stance().ordinal()]++;
+			final double[] band = ClanRules.TITHE_BANDS[a];
+			inBands &= (roll.tithe() >= band[0]) && (roll.tithe() <= band[1]);
+			sizeFits &= (roll.ambition() < 7) || (roll.size() >= ((roll.ambition() >= 8) ? 80 : 50));
+		}
+		check("rolls: the tithe falls in its ambition's band", inBands);
+		check("rolls: the size is raised to fit the ambition (7 needs 50, so 80; 8 needs 80)", sizeFits && (ClanRules.fitSize(15, 7, 30, 50, 80) == 80) && (ClanRules.fitSize(15, 8, 30, 50, 80) == 80) && (ClanRules.fitSize(15, 5, 30, 50, 80) == 15) && (ClanRules.fitSize(15, 6, 30, 50, 80) == 30));
+		check("rolls: ambitions 40/30/20/10 and stances 70/25/5 percent", (Math.abs(ambitions[0] / (double) n - 0.40) < 0.02) && (Math.abs(ambitions[1] / (double) n - 0.30) < 0.02) && (Math.abs(ambitions[2] / (double) n - 0.20) < 0.02) && (Math.abs(ambitions[3] / (double) n - 0.10) < 0.02) && (Math.abs(stances[0] / (double) n - 0.70) < 0.02) && (Math.abs(stances[1] / (double) n - 0.25) < 0.02) && (Math.abs(stances[2] / (double) n - 0.05) < 0.02));
+		check("rolls: every size comes up", (sizes[0] > 0) && (sizes[1] > 0) && (sizes[2] > 0) && (sizes[3] > 0));
+
+		final List<String> crestSets = new ArrayList<>();
+		for (int i = 0; i < 60; i++)
+		{
+			crestSets.add("clan-" + i);
+		}
+		final Set<String> used = new HashSet<>(Set.of("clan-0", "clan-1"));
+		boolean unique = true;
+		for (int i = 0; i < 58; i++)
+		{
+			final String set = ClanRules.pickCrest(crestSets, used, dice);
+			unique &= (set != null) && used.add(set);
+		}
+		check("crests: no set is worn twice, and none is left when all are used", unique && (ClanRules.pickCrest(crestSets, used, dice) == null));
+
+		final ClanRules.Candidate leader = new ClanRules.Candidate(1, 50, 90, "gludio");
+		final List<ClanRules.Candidate> near = ClanRules.nearest(leader, List.of(new ClanRules.Candidate(2, 50, 0, "giran"), new ClanRules.Candidate(3, 20, 0, "gludio"), new ClanRules.Candidate(4, 49, 0, "giran"), new ClanRules.Candidate(5, 80, 0, null)), 3);
+		check("recruits: the leader's zone first, then the nearest level", near.stream().map(ClanRules.Candidate::id).toList().equals(List.of(3L, 2L, 4L)));
+		check("recruits: up to the target or the server's cap, whichever is lower", (ClanRules.room(30, 10, 4) == 6) && (ClanRules.room(15, 40, 15) == 0) && (ClanRules.room(15, 40, 20) == 0) && (ClanRules.room(80, 40, 3) == 37));
+
+		final ClanRules.Book book = new ClanRules.Book();
+		book.put(new ClanRules.Entry(268500001, new ClanRules.Roll(40, 7, 6.35, ClanRules.Stance.AGGRESSIVE), "clan-0123"));
+		book.put(new ClanRules.Entry(268500002, new ClanRules.Roll(15, 2, 1.0, ClanRules.Stance.PEACEFUL), ""));
+		final ClanRules.Book reloaded = new ClanRules.Book();
+		reloaded.decode(book.encode() + "garbage\n");
+		check("the book survives a restart, a damaged line is skipped", reloaded.entries().size() == 2 && reloaded.get(268500001).equals(book.get(268500001)) && reloaded.get(268500002).equals(book.get(268500002)) && !reloaded.dirty());
+		boolean snapshot = true;
+		try
+		{
+			for (ClanRules.Entry entry : reloaded.entries())
+			{
+				reloaded.put(new ClanRules.Entry(entry.clanId() + 10, entry.roll(), entry.crest())); // a hot founding recorded while the pass reads
+			}
+		}
+		catch (java.util.ConcurrentModificationException e)
+		{
+			snapshot = false;
+		}
+		check("the book's entries are a snapshot: a founding recorded mid-read does not break the reader", snapshot && (reloaded.entries().size() == 4));
+
+		final ColdBot member = new ColdBot();
+		member.setId(7);
+		member.setCharId(9001);
+		final ColdBot fresh = new ColdBot();
+		fresh.setId(8);
+		final List<ColdBot> bots = List.of(member, fresh);
+		ClanRules.restoreMembership(bots, Map.of(9001L, 268500001));
+		check("membership comes back from the server's rows after a restart; a bot with no character has none", (member.getClanId() == 268500001L) && (fresh.getClanId() == 0L));
+		check("a bot that goes hot is linked to its clan once, and again if it lost the link", ClanRules.needsAttach(268500001, false, 268500001) && ClanRules.needsAttach(268500001, true, 0) && !ClanRules.needsAttach(268500001, true, 268500001) && !ClanRules.needsAttach(0, false, 0));
+		ClanRules.restoreMembership(bots, Map.of(9001L, 268500001));
+		check("and a hot-then-cold bot keeps its clan id", member.getClanId() == 268500001L);
+	}
+
+	private static void testClanTreasury()
+	{
+		final java.util.function.IntPredicate none = item -> false;
+		final java.util.function.IntPredicate all = item -> true;
+		final ClanRules.Cost first = ClanRules.levelUpCost(0, 2, 20_000L, 650_000L, none);
+		final ClanRules.Cost second = ClanRules.levelUpCost(1, 2, 120_000L, 2_500_000L, none);
+		check("a clan with funds and a qualifying leader levels up and pays exactly the server cost (0 to 1: 20,000 SP and 650,000 adena)", (first != null) && (first.sp() == 20_000L) && (first.adena() == 650_000L) && (first.item() == 0));
+		check("1 to 2 costs 100,000 SP and 2,500,000 adena", (second != null) && (second.sp() == 100_000L) && (second.adena() == 2_500_000L));
+		check("a poor clan does not (one adena short), nor a leader short of SP", (ClanRules.levelUpCost(0, 2, 20_000L, 649_999L, none) == null) && (ClanRules.levelUpCost(0, 2, 19_999L, 650_000L, none) == null) && (ClanRules.levelUpCost(1, 2, 100_000L, 2_499_999L, none) == null));
+		check("level 2 to 3 needs the Blood Mark held, level 3 the Manifesto, level 4 the Seal", (ClanRules.levelUpCost(2, 5, 350_000L, 0L, none) == null) && (ClanRules.levelUpCost(2, 5, 350_000L, 0L, all).item() == 1419) && (ClanRules.levelUpCost(3, 5, 1_000_000L, 0L, all).item() == 3874) && (ClanRules.levelUpCost(4, 5, 2_500_000L, 0L, all).item() == 3870));
+		check("the level stops at the ambition", (ClanRules.levelUpCost(2, 2, 9_999_999L, 99_999_999L, all) == null) && (ClanRules.levelUpCost(5, 5, 9_999_999L, 99_999_999L, all) == null) && (ClanRules.levelUpCost(1, 2, 9_999_999L, 99_999_999L, all) != null));
+		check("level 5 and up need reputation (Phase C3): no cost here, whatever the ambition", (ClanRules.levelCost(5) == null) && (ClanRules.levelUpCost(5, 8, 9_999_999L, 99_999_999L, all) == null) && (ClanRules.levelUpCost(7, 8, 9_999_999L, 99_999_999L, all) == null));
+		boolean inBand = true;
+		final Random dice = new Random(3);
+		for (int i = 0; i < 2000; i++)
+		{
+			final ClanRules.Roll roll = ClanRules.roll(dice, 30, 50, 80);
+			final long paid = ClanRules.tithe(100_000L, roll.tithe(), Long.MAX_VALUE);
+			final double[] band = ClanRules.TITHE_BANDS[java.util.Arrays.binarySearch(ClanRules.AMBITIONS, roll.ambition())];
+			inBand &= (paid >= Math.floor(100_000L * band[0] / 100.0)) && (paid <= Math.ceil(100_000L * band[1] / 100.0));
+		}
+		check("the tithe follows its band: 1-10 percent of income, by ambition", inBand && (ClanRules.tithe(100_000L, 3.5, Long.MAX_VALUE) == 3_500L) && (ClanRules.tithe(0L, 5.0, 10L) == 0L));
+		check("a member never pays more than it holds", ClanRules.tithe(100_000L, 10.0, 400L) == 400L);
+		final DropYield.Items clanItems = new DropYield.Items()
+		{
+			@Override
+			public long sellPrice(int itemId)
+			{
+				return (itemId == 1419) || (itemId == 900) ? 0L : 100L; // Blood Mark has no price, 900 is a quest item
+			}
+
+			@Override
+			public boolean herb(int itemId)
+			{
+				return itemId == 8600;
+			}
+
+			@Override
+			public boolean carried(int itemId)
+			{
+				return itemId == 1419;
+			}
+		};
+		final List<DropYield.Drop> bloodQueen = List.of(new DropYield.Drop(1419, 100, 40, 1, 1), new DropYield.Drop(900, 100, 100, 1, 1), new DropYield.Drop(8600, 100, 100, 1, 1));
+		final Map<Integer, Double> found = DropYield.counts(bloodQueen, List.of(), false, 60, 60, DropYield.Rates.plain(), clanItems);
+		check("an unpriced real drop (Blood Mark) lands in the bag, a herb and a quest item still do not", (found.size() == 1) && found.containsKey(1419) && (found.get(1419) > 0.0));
+		check("it adds no loot value", near(DropYield.perKill(bloodQueen, List.of(), false, 60, 60, DropYield.Rates.plain(), clanItems).loot(), 0.0));
+		check("the clan items are Blood Mark, Manifesto and Seal", java.util.Arrays.equals(ClanRules.CLAN_ITEMS, new int[] {1419, 3874, 3870}));
+		final ClanRules.Pending pending = new ClanRules.Pending();
+		pending.add(7, 100L);
+		pending.add(7, 50L);
+		pending.add(8, 5L);
+		pending.add(9, 0L);
+		final Map<Integer, Long> drained = pending.drain();
+		check("tithes wait and drain whole at the snapshot, then nothing is left to lose", drained.equals(Map.of(7, 150L, 8, 5L)) && pending.drain().isEmpty());
+		check("a real player's clan gets a tithe in the middle band, 3 to 5 percent (MANUAL)", (ClanRules.PLAYER_CLAN_TITHE >= 3.0) && (ClanRules.PLAYER_CLAN_TITHE <= 5.0) && (ClanRules.tithe(100_000L, ClanRules.PLAYER_CLAN_TITHE, Long.MAX_VALUE) == 4_000L));
+		check("a hot leader's cost is judged on its live SP like a cold one's", (ClanRules.levelUpCost(0, 2, 20_000L, 650_000L, item -> false) != null) && (ClanRules.levelUpCost(0, 2, 19_999L, 650_000L, item -> false) == null));
+		final int[] cap = {10, 15, 20, 30, 40, 40}; // Clan.getMaxNrOfMembers(0) for levels 0 to 5 (Clan.java:617-654)
+		check("the cap grows with the level, and recruiting follows it up to the target", (ClanRules.room(30, cap[0], 10) == 0) && (ClanRules.room(30, cap[1], 10) == 5) && (ClanRules.room(30, cap[3], 10) == 20) && (ClanRules.room(80, cap[4], 10) == 30));
 	}
 
 	private static void check(String label, boolean condition)

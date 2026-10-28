@@ -1243,6 +1243,14 @@ public class LivingPopulationManager
 	private volatile RaidDirector.Config _raidConfig; // null = no raid parties
 	private volatile RaidDirector _raids;
 	private boolean _raidBossesLoaded;
+	private volatile boolean _clansOn; // real clans for the bots (LivingClans)
+	private volatile LivingClans _clans;
+
+	/** @param on whether the bots found and join real clans */
+	public void setClans(boolean on)
+	{
+		_clansOn = on;
+	}
 
 	/** @param config the raid party settings, or null for no raids */
 	public void setRaids(RaidDirector.Config config)
@@ -2953,6 +2961,7 @@ public class LivingPopulationManager
 		{
 			seed(now);
 		}
+		startClans();
 
 		LOGGER.info("LivingPopulation: started with " + _bots.size() + " cold bot(s).");
 
@@ -3030,6 +3039,13 @@ public class LivingPopulationManager
 		{
 			saveClock(); // a population that never started has no clock of its own to save
 		}
+		if (_clans != null)
+		{
+			_clans.flush();
+		}
+		saveClans();
+		_clans = null;
+		_handoff.setClans(null);
 		// Clear in-memory state so a later start() reloads cleanly instead of double-loading the population.
 		_bots.clear();
 		_removals.clear();
@@ -3413,6 +3429,12 @@ public class LivingPopulationManager
 			}
 		}
 
+		final LivingClans clans = _clans;
+		if (clans != null)
+		{
+			clans.tick(now, _bots);
+		}
+
 		if (travel && combat.enabled())
 		{
 			partyTick(now);
@@ -3593,6 +3615,11 @@ public class LivingPopulationManager
 			if (huntedMs > 0)
 			{
 				bot.addHunting(huntKills, huntAdena);
+				final LivingClans titheTo = _clans;
+				if (titheTo != null)
+				{
+					bot.setAdena(bot.getAdena() - titheTo.tithe(bot, huntAdena, bot.getAdena())); // its clan's share of what it earned
+				}
 			}
 
 			bot.setLastResolvedAt(now);
@@ -4418,6 +4445,14 @@ public class LivingPopulationManager
 				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 				return (item != null) && item.hasExImmediateEffect();
 			}
+
+			@Override
+			public boolean carried(int itemId)
+			{
+				// A real drop no shop pays for (Blood Mark and the like) is still kept in the bag; quest items, herbs and gear are not.
+				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+				return (item != null) && !item.isQuestItem() && !item.hasExImmediateEffect() && ((gear == null) || (gear.piece(itemId) == null));
+			}
 		};
 	}
 
@@ -4528,6 +4563,14 @@ public class LivingPopulationManager
 			if ((_raids != null) && _raids.stats().dirty())
 			{
 				saveRaidStats();
+			}
+			if (_clans != null)
+			{
+				_clans.flush(); // the tithes waiting for the warehouse are saved with every snapshot
+				if (_clans.book().dirty())
+				{
+					saveClans();
+				}
 			}
 		}
 		catch (Exception e)
@@ -5184,6 +5227,90 @@ public class LivingPopulationManager
 		}
 	}
 
+	private Path clansFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-clans.txt");
+	}
+
+	private void startClans()
+	{
+		if (!_clansOn)
+		{
+			_clans = null; // off: the clans stay in the server, the book stays in its file
+			return;
+		}
+		final LivingClans clans = new LivingClans(_random, _dao);
+		try
+		{
+			if (Files.exists(clansFile()))
+			{
+				clans.book().decode(Files.readString(clansFile(), StandardCharsets.UTF_8));
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the clan book: " + e.getMessage(), e);
+		}
+		clans.start(_bots);
+		_clans = clans;
+		_handoff.setClans(clans);
+	}
+
+	private void saveClans()
+	{
+		try
+		{
+			if (_clans != null)
+			{
+				Files.write(clansFile(), _clans.book().encode().getBytes(StandardCharsets.UTF_8));
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the clan book: " + e.getMessage(), e);
+		}
+	}
+
+	/** Sends the living clans' crests to a player entering the world (called by EnterWorld next to the bot clan crests). */
+	public void sendClanCrests(Player player)
+	{
+		final LivingClans clans = _clans;
+		if (clans != null)
+		{
+			clans.sendCrests(player);
+		}
+	}
+
+	/**
+	 * A real clan invited a character: when it is a living bot it answers like a player would, after a moment, with the party invite's
+	 * MANUAL chance of saying yes ({@link #CLAN_ACCEPT_PERCENT}); the Merchant keeps her shop and never joins. Called by the invite
+	 * packet after the server's own join checks.
+	 * @return whether the target is a living bot (the stock invite is skipped)
+	 */
+	public boolean onClanInvite(Player inviter, Player target)
+	{
+		final LivingClans clans = _clans;
+		if (clans == null)
+		{
+			return false;
+		}
+		for (Map.Entry<Long, Player> hot : PhantomManager.getInstance().livingPopulationPhantoms().entrySet())
+		{
+			if (hot.getValue() == target)
+			{
+				final ColdBot bot = botById(hot.getKey());
+				if (bot == null)
+				{
+					return false;
+				}
+				final boolean accept = !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && (Rnd.get(100) < CLAN_ACCEPT_PERCENT);
+				ThreadPool.schedule(() -> clans.answerInvite(bot, inviter, target, accept), Rnd.get(PARTY_ANSWER_MIN_MS, PARTY_ANSWER_MAX_MS));
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private void saveShotDemand()
 	{
 		try
@@ -5781,6 +5908,8 @@ public class LivingPopulationManager
 	// Party invites: a bot answers like a player clicking accept, after a moment.
 	private static final int PARTY_ANSWER_MIN_MS = 1000;
 	private static final int PARTY_ANSWER_MAX_MS = 2500;
+	/** MANUAL user value (specs/clans.md, 3.0's unasked party invite chance): the chance, in percent, that a living bot says yes to a real clan's invite. */
+	static final int CLAN_ACCEPT_PERCENT = 60;
 	// Fighters decline a party this many levels away from the inviter; buffers and healers go anyway.
 	static final int PARTY_LEVEL_GAP = 10;
 	// How long the invite waits for the bot's character to come into the world before it gives up.

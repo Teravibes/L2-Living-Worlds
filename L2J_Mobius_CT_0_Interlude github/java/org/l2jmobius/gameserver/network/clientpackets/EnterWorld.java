@@ -172,6 +172,7 @@ public class EnterWorld extends ClientPacket
 		
 		// Project hook (bot clans): push all bot clan/alliance crests once, before any phantom is shown.
 		org.l2jmobius.gameserver.managers.BotClanManager.getInstance().sendCrests(player);
+		org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().sendClanCrests(player); // and the living clans' crests
 		
 		// Restore to instanced area if enabled
 		if (GeneralConfig.RESTORE_PLAYER_INSTANCE)

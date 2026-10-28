@@ -3212,6 +3212,17 @@ public final class ColdLife
 		{
 			return keep;
 		}
+		if (bot.getClanId() != 0L)
+		{
+			for (int clanItem : ClanRules.CLAN_ITEMS)
+			{
+				final long held1 = held.getOrDefault(clanItem, 0L);
+				if (held1 > 0L)
+				{
+					keep.put(clanItem, held1); // never sold: the clan's director hands it to the clan warehouse for a level-up
+				}
+			}
+		}
 		final GearShop shop = context.gear();
 		if ((shop != null) && (bot.getGear() != null))
 		{

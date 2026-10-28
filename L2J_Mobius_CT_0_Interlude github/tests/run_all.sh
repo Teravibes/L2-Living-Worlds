@@ -110,6 +110,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/RaidLoot.java"
 	"java/org/l2jmobius/gameserver/livingpop/RaidPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/RaidStats.java"
+	"java/org/l2jmobius/gameserver/livingpop/ClanRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/GearCrafting.java"
 	"java/org/l2jmobius/gameserver/livingpop/GearOrders.java"
 	"java/org/l2jmobius/gameserver/livingpop/PlayerRequests.java"

@@ -192,6 +192,8 @@ game/modules/living-population/module.json
 game/modules/living-population/MODULE.md
 game/modules/living-population/ZONE_COMBAT.md
 game/modules/living-population/config/module.ini
+# Living clans settings (new file; ships so patch-only testers get it. Like module.ini it overwrites a tester's copy.)
+game/modules/living-population/config/clans.ini
 game/modules/living-population/data/zones.xml
 game/modules/living-population/data/town_walks.xml
 game/modules/living-population/data/zone_combat.tsv

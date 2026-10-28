@@ -23,6 +23,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -40,19 +41,26 @@ import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.managers.BotClanManager;
+import org.l2jmobius.gameserver.managers.CastleManager;
 import org.l2jmobius.gameserver.managers.IdManager;
 import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.clan.ClanMember;
-import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
+import org.l2jmobius.gameserver.model.siege.Castle;
 import org.l2jmobius.gameserver.network.SystemMessageId;
+import org.l2jmobius.gameserver.network.enums.ChatType;
+import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
+import org.l2jmobius.gameserver.network.serverpackets.JoinPledge;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeCrest;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowInfoUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAdd;
+import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAll;
+import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListDelete;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 
 /**
@@ -96,6 +104,63 @@ public final class LivingClans
 		PASS_INTERVAL_MS = Math.max(1, passMinutes) * 60_000L;
 		JOINS_PER_PASS = Math.max(1, joinsPerPass);
 	}
+	/** The clan settings (module config clans.ini, {@link #loadSettings}); the agreed MANUAL values until it is read. */
+	static volatile ClanRules.Settings SETTINGS = ClanRules.DEFAULTS;
+
+	/** @return the clan settings in use */
+	public static ClanRules.Settings settings()
+	{
+		return SETTINGS;
+	}
+
+	/**
+	 * Reads the clan settings from their own file; a missing file or key keeps the agreed default.
+	 * @param path the file, relative to the game folder (modules/living-population/config/clans.ini)
+	 */
+	public static void loadSettings(String path)
+	{
+		final ClanRules.Settings d = ClanRules.DEFAULTS;
+		if (!new File(path).isFile())
+		{
+			LOGGER.info("LivingPopulation: no " + path + ", the clan settings keep their defaults.");
+			SETTINGS = d;
+			return;
+		}
+		final org.l2jmobius.commons.util.ConfigReader c = new org.l2jmobius.commons.util.ConfigReader(path);
+		SETTINGS = new ClanRules.Settings( //
+			Math.max(0.0, c.getDouble("LeaderWeightAmbition", d.leaderAmbition())), //
+			Math.max(0.0, c.getDouble("LeaderWeightSociability", d.leaderSociability())), //
+			Math.max(0.0, c.getDouble("LeaderWeightPartners", d.leaderPartners())), //
+			percent(c.getDouble("LookForClanBasePercent", d.lookBase())), //
+			percent(c.getDouble("LookForClanSociabilityPercent", d.lookSociability())), //
+			Math.max(0.0, c.getDouble("FitWeightRole", d.fitRole())), //
+			Math.max(0.0, c.getDouble("FitWeightPartners", d.fitPartners())), //
+			Math.max(0.0, c.getDouble("FitWeightZone", d.fitZone())), //
+			Math.max(0.0, c.getDouble("FitWeightLevel", d.fitLevel())), //
+			percent(c.getDouble("JoinMinFit", d.joinMinFit())), //
+			percent(c.getDouble("LeavePercentPerDay", d.leavePercentPerDay())), //
+			Math.max(0.0, Math.min(1.0, c.getDouble("PlayerClanLeaveFactor", d.playerClanLeaveFactor()))), //
+			c.getBoolean("PlayerClanKeepWhileLeaderOnline", d.playerClanKeepWhileLeaderOnline()), //
+			Math.max(0L, c.getLong("RejoinWaitHours", d.rejoinWaitMs() / 3_600_000L)) * 3_600_000L, //
+			Math.max(0, c.getInt("LeavesPerPass", d.leavesPerPass())), //
+			Math.max(0.0, c.getDouble("StagnantDays", d.stagnantDays())), //
+			Math.max(0.0, c.getDouble("MoodWeightPartners", d.moodPartners())), //
+			Math.max(0.0, c.getDouble("MoodWeightStagnant", d.moodStagnant())), //
+			Math.max(0.0, c.getDouble("MoodWeightBetterClan", d.moodBetterClan())), //
+			Math.max(1, c.getInt("PlayerJoinMinLevel", d.playerMinLevel())), //
+			percent(c.getDouble("PlayerJoinBasePercent", d.playerBaseChance())), //
+			percent(c.getDouble("PlayerJoinRoleBonusPercent", d.playerRoleBonus())), //
+			percent(c.getDouble("PlayerJoinSociabilitySwingPercent", d.playerSociabilitySwing())), //
+			Math.max(0L, c.getLong("PlayerJoinRetryMinutes", d.playerRetryMs() / 60_000L)) * 60_000L, //
+			percent(c.getDouble("ClanInviteAcceptPercent", d.inviteAcceptPercent())), //
+			Math.max(0.0, Math.min(10.0, c.getDouble("PlayerClanTithePercent", d.playerClanTithe()))));
+	}
+
+	private static double percent(double value)
+	{
+		return Math.max(0.0, Math.min(100.0, value));
+	}
+
 	/** The pledge crest file every crest set holds (BotClanManager.DEFAULT_PLEDGE_CREST_FILE). */
 	private static final String CREST_FILE = "pledge_16x12.dds";
 	/** The power grade of a leader and of a new member (Player.java:6989-6999, RequestAnswerJoinPledge.java:98). */
@@ -191,6 +256,7 @@ public final class LivingClans
 			handIn(bots);
 			levelUp(bots, byChar);
 			found(now, bots, rows, byChar);
+			leave(bots, byChar);
 			recruit(now, bots, rows, byChar);
 		}
 		catch (Exception e)
@@ -215,7 +281,7 @@ public final class LivingClans
 		}
 		final int clanId = (int) bot.getClanId();
 		final ClanRules.Entry entry = _book.get(clanId);
-		final long paid = Math.min(ClanRules.tithe(income, (entry != null) ? entry.roll().tithe() : ClanRules.PLAYER_CLAN_TITHE, held), treasuryRoom(clanId));
+		final long paid = Math.min(ClanRules.tithe(income, (entry != null) ? entry.roll().tithe() : SETTINGS.playerClanTithe(), held), treasuryRoom(clanId));
 		_pending.add(clanId, paid);
 		return Math.max(0L, paid);
 	}
@@ -463,8 +529,13 @@ public final class LivingClans
 			final Clan clan = ClanTable.getInstance().getClan((int) bot.getClanId());
 			if ((clan == null) || !clan.isMember((int) bot.getCharId()))
 			{
+				bot.getClanLife().left((int) bot.getClanId(), System.currentTimeMillis()); // it stays away from that clan for the rejoin wait
 				bot.setClanId(0L); // dismissed by a real clan's leader, or the clan is gone
 				continue;
+			}
+			if (bot.getClanLife().joinedAt() == 0L)
+			{
+				bot.getClanLife().joined(System.currentTimeMillis()); // in a clan from before its join time was kept: it counts from now
 			}
 			if (hot == null)
 			{
@@ -520,44 +591,299 @@ public final class LivingClans
 			}
 		}
 		final int wanted = ClanRules.clanCount(bots.size()) - _book.entries().size() - foundingNow;
-		for (ClanRules.Candidate chosen : ClanRules.chooseLeaders(candidates, covered, wanted))
+		final ClanRules.Settings settings = SETTINGS;
+		for (ClanRules.Candidate chosen : ClanRules.chooseLeaders(candidates, covered, wanted, c -> ClanRules.leaderScore(eligible.get(c.id()).getTraits(), eligible.get(c.id()).getPartners().partners().size(), settings)))
 		{
 			found(eligible.get(chosen.id()), now);
 		}
 	}
 
-	private void recruit(long now, List<ColdBot> bots, Map<Long, long[]> rows, Map<Long, ColdBot> byChar)
+	/** A living clan as the pass sees it: the clan, its leader, its rolled size and the roles and character ids of its members. */
+	private record ClanView(Clan clan, ColdBot leader, ClanRules.Entry entry, List<ClanRules.ClanRole> roles, Set<Long> memberBots)
 	{
-		final List<ClanRules.Candidate> pool = new ArrayList<>();
-		final Map<Long, ColdBot> pooled = new HashMap<>();
+		int room()
+		{
+			return ClanRules.room(entry.roll().size(), clan.getMaxNrOfMembers(0), clan.getSubPledgeMembersCount(0));
+		}
+	}
+
+	/** @return the living clans that can take members now (a leader among the bots, no clan penalty), with their members' roles */
+	private List<ClanView> views(long now, List<ColdBot> bots, Map<Long, ColdBot> byChar)
+	{
+		final Map<Integer, Set<Long>> membersByClan = new HashMap<>();
 		for (ColdBot bot : bots)
 		{
-			final long[] row = rows.get(bot.getCharId());
-			if (usable(bot) && !_inFlight.containsKey(bot.getId()) && (bot.getClanId() == 0L) && ((row == null) || (row[1] <= now))) // no join penalty (Clan.java:2266)
+			if (bot.getClanId() != 0L)
 			{
-				pool.add(new ClanRules.Candidate(bot.getId(), bot.getLevel(), 0, bot.getZone()));
-				pooled.put(bot.getId(), bot);
+				membersByClan.computeIfAbsent((int) bot.getClanId(), k -> new HashSet<>()).add(bot.getId());
 			}
 		}
-		int joins = JOINS_PER_PASS;
+		final List<ClanView> views = new ArrayList<>();
 		for (ClanRules.Entry entry : new ArrayList<>(_book.entries()))
 		{
 			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
 			final ColdBot leader = (clan == null) ? null : byChar.get((long) clan.getLeaderId());
-			if ((leader == null) || (clan.getCharPenaltyExpiryTime() > now) || (joins <= 0))
+			if (leader == null)
 			{
 				continue;
 			}
-			final int room = ClanRules.room(entry.roll().size(), clan.getMaxNrOfMembers(0), clan.getSubPledgeMembersCount(0));
-			for (ClanRules.Candidate pick : ClanRules.nearest(new ClanRules.Candidate(leader.getId(), leader.getLevel(), 0, leader.getZone()), pool, Math.min(room, joins)))
+			final List<ClanRules.ClanRole> roles = new ArrayList<>();
+			for (ClanMember member : clan.getMembers())
 			{
-				pool.remove(pick);
-				if (joinRecruited(pooled.get(pick.id()), clan))
+				final ColdBot bot = byChar.get((long) member.getObjectId());
+				roles.add(ClanRules.roleOf((bot != null) ? ClassPath.gearClass(bot.getClassId(), bot.getId()) : member.getClassId()));
+			}
+			views.add(new ClanView(clan, leader, entry, roles, membersByClan.getOrDefault(entry.clanId(), Set.of())));
+		}
+		return views;
+	}
+
+	/** @return how well the bot fits the clan, 0 to 1 */
+	private static double fit(ColdBot bot, ClanView view, ClanRules.Settings settings)
+	{
+		int runs = 0;
+		for (PartyHistory.Partner partner : bot.getPartners().partners())
+		{
+			if (view.memberBots().contains(partner.botId()))
+			{
+				runs += partner.runs();
+			}
+		}
+		final List<ClanRules.ClanRole> others = new ArrayList<>(view.roles());
+		if (bot.getClanId() == view.clan().getId())
+		{
+			others.remove(ClanRules.roleOf(ClassPath.gearClass(bot.getClassId(), bot.getId()))); // judged as if it were not counted yet
+		}
+		final boolean sameZone = (bot.getZone() != null) && bot.getZone().equals(view.leader().getZone());
+		return ClanRules.fit(ClanRules.roleNeed(ClanRules.roleOf(ClassPath.gearClass(bot.getClassId(), bot.getId())), others), runs, sameZone, bot.getLevel() - view.leader().getLevel(), settings);
+	}
+
+	/**
+	 * Phase 2 joining: a clanless bot that wants a clan this pass (by its sociability) looks at every living clan with room and joins
+	 * the one that fits it best (the role it would fill, the clanmates it partied with, the leader's zone and level), when the fit is
+	 * good enough. The best matches go first; a clan it left stays out of reach for the rejoin wait.
+	 */
+	private void recruit(long now, List<ColdBot> bots, Map<Long, long[]> rows, Map<Long, ColdBot> byChar)
+	{
+		final ClanRules.Settings settings = SETTINGS;
+		final List<ClanView> views = new ArrayList<>();
+		for (ClanView view : views(now, bots, byChar))
+		{
+			if ((view.clan().getCharPenaltyExpiryTime() <= now) && (view.room() > 0))
+			{
+				views.add(view);
+			}
+		}
+		if (views.isEmpty())
+		{
+			return;
+		}
+		record Match(ColdBot bot, ClanView view, double fit)
+		{
+		}
+		final List<Match> matches = new ArrayList<>();
+		final long real = System.currentTimeMillis();
+		for (ColdBot bot : bots)
+		{
+			final long[] row = rows.get(bot.getCharId());
+			if (!usable(bot) || _inFlight.containsKey(bot.getId()) || (bot.getClanId() != 0L) || ((row != null) && (row[1] > now))) // no join penalty (Clan.java:2266)
+			{
+				continue;
+			}
+			if (_random.nextDouble() >= ClanRules.lookChance(bot.getTraits().sociability(), settings))
+			{
+				continue; // not looking this pass
+			}
+			Match best = null;
+			for (ClanView view : views)
+			{
+				if (bot.getClanLife().staysAway(view.clan().getId(), real, settings.rejoinWaitMs()))
 				{
-					joins--;
+					continue;
+				}
+				final double fit = fit(bot, view, settings);
+				if ((best == null) || (fit > best.fit()))
+				{
+					best = new Match(bot, view, fit);
+				}
+			}
+			if ((best != null) && ((best.fit() * 100.0) >= settings.joinMinFit()))
+			{
+				matches.add(best);
+			}
+		}
+		matches.sort(Comparator.comparingDouble((Match m) -> -m.fit()).thenComparingLong(m -> m.bot().getId()));
+		final Map<Integer, Integer> room = new HashMap<>();
+		for (ClanView view : views)
+		{
+			room.put(view.clan().getId(), view.room());
+		}
+		int joins = JOINS_PER_PASS;
+		for (Match match : matches)
+		{
+			if (joins <= 0)
+			{
+				break;
+			}
+			final int clanId = match.view().clan().getId();
+			if ((room.get(clanId) > 0) && joinRecruited(match.bot(), match.view().clan()))
+			{
+				room.merge(clanId, -1, Integer::sum);
+				joins--;
+			}
+		}
+	}
+
+	/**
+	 * Phase 2 leaving: every member but a leader judges its clan (few partners among its clanmates, a clan that does not grow toward its
+	 * ambition, a clan elsewhere that suits it much better) and may leave by the daily chance its unhappiness and loyalty give, through the
+	 * server's own withdraw with its join penalty. A bot in a real player's clan leaves at a share of that chance, and not while the
+	 * clan's leader is online. At most {@code LeavesPerPass} leave in a pass.
+	 */
+	private void leave(List<ColdBot> bots, Map<Long, ColdBot> byChar)
+	{
+		final ClanRules.Settings settings = SETTINGS;
+		final long now = System.currentTimeMillis();
+		final List<ClanView> views = views(now, bots, byChar);
+		final Map<Integer, ClanView> byClan = new HashMap<>();
+		for (ClanView view : views)
+		{
+			byClan.put(view.clan().getId(), view);
+		}
+		int leaves = settings.leavesPerPass();
+		final List<ColdBot> shuffled = new ArrayList<>(bots);
+		java.util.Collections.shuffle(shuffled, _random);
+		for (ColdBot bot : shuffled)
+		{
+			final Clan clan = (bot.getClanId() == 0L) ? null : ClanTable.getInstance().getClan((int) bot.getClanId());
+			if ((clan == null) || (clan.getLeaderId() == bot.getCharId()) || !usable(bot) || _inFlight.containsKey(bot.getId()))
+			{
+				continue;
+			}
+			final ClanView own = byClan.get(clan.getId());
+			final boolean playerClan = !isLivingClan(clan.getId());
+			// The share of its clanmates (bots) it partied with.
+			int mates = 0;
+			int partied = 0;
+			for (ClanMember member : clan.getMembers())
+			{
+				final ColdBot mate = byChar.get((long) member.getObjectId());
+				if ((mate != null) && (mate != bot))
+				{
+					mates++;
+					if (bot.getPartners().runsWith(mate.getId()) > 0)
+					{
+						partied++;
+					}
+				}
+			}
+			final double share = (mates == 0) ? 1.0 : (partied / (double) mates);
+			final ClanRules.Entry entry = _book.get(clan.getId());
+			final boolean belowAmbition = (entry != null) && (clan.getLevel() < entry.roll().ambition());
+			final double days = (bot.getClanLife().joinedAt() == 0L) ? 0.0 : ((now - bot.getClanLife().joinedAt()) / 86_400_000.0);
+			double betterBy = 0.0;
+			if (!playerClan && !views.isEmpty()) // a bot in a real player's clan is not lured away to a living clan
+			{
+				final double current = (own == null) ? 0.0 : fit(bot, own, settings);
+				for (ClanView view : views)
+				{
+					if ((view.clan() != clan) && (view.room() > 0) && !bot.getClanLife().staysAway(view.clan().getId(), now, settings.rejoinWaitMs()))
+					{
+						betterBy = Math.max(betterBy, fit(bot, view, settings) - current);
+					}
+				}
+			}
+			final ClanRules.Mood mood = ClanRules.mood(share, belowAmbition, days, bot.getTraits().ambition(), betterBy, settings);
+			bot.getClanLife().mood(mood.unhappiness(), mood.why());
+			if (leaves <= 0)
+			{
+				continue; // still judged, so the tools show every member's mood
+			}
+			if (playerClan && settings.playerClanKeepWhileLeaderOnline() && (clan.getLeader() != null) && clan.getLeader().isOnline())
+			{
+				continue;
+			}
+			if (_random.nextDouble() < ClanRules.leaveChance(mood.unhappiness(), bot.getTraits().loyalty(), playerClan, PASS_INTERVAL_MS, settings))
+			{
+				if (withdraw(bot, clan, mood.why()))
+				{
+					leaves--;
 				}
 			}
 		}
+	}
+
+	/** @return whether the clan is one the director made (in the book), not a real player's */
+	public boolean isLivingClan(int clanId)
+	{
+		return _book.get(clanId) != null;
+	}
+
+	/**
+	 * The bot leaves its clan the way a player withdraws (RequestWithdrawalPledge): the server's removal with the join penalty
+	 * ({@code DaysBeforeJoinAClan}), the clan told. A hot one does it on the game thread, and not in combat (the server's rule).
+	 * @return whether it left, or will on the game thread
+	 */
+	private boolean withdraw(ColdBot bot, Clan clan, String why)
+	{
+		final Player player = live(bot);
+		if (player == null)
+		{
+			leaveNow(bot, clan, null, why);
+			return true;
+		}
+		if (player.isInCombat() || (_inFlight.putIfAbsent(bot.getId(), JOINING) != null))
+		{
+			return false;
+		}
+		ThreadPool.execute(() ->
+		{
+			try
+			{
+				synchronized (bot)
+				{
+					synchronized (this)
+					{
+						if (stillLive(bot, player) && (bot.getClanId() == clan.getId()) && clan.isMember((int) bot.getCharId()) && !player.isInCombat())
+						{
+							leaveNow(bot, clan, player, why);
+						}
+					}
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: the hot leave of bot " + bot.getId() + " failed: " + e.getMessage(), e);
+			}
+			finally
+			{
+				_inFlight.remove(bot.getId());
+			}
+		});
+		return true;
+	}
+
+	private void leaveNow(ColdBot bot, Clan clan, Player player, String why)
+	{
+		final long now = System.currentTimeMillis();
+		clan.removeClanMember((int) bot.getCharId(), now + java.util.concurrent.TimeUnit.DAYS.toMillis(PlayerConfig.ALT_CLAN_JOIN_DAYS)); // also writes the character row
+		final SystemMessage left = new SystemMessage(SystemMessageId.S1_HAS_WITHDRAWN_FROM_THE_CLAN);
+		left.addString(bot.getName());
+		clan.broadcastToOnlineMembers(left);
+		clan.broadcastToOnlineMembers(new PledgeShowMemberListDelete(bot.getName()));
+		if (player != null)
+		{
+			player.sendPacket(SystemMessageId.YOU_HAVE_WITHDRAWN_FROM_THE_CLAN);
+			player.broadcastUserInfo();
+		}
+		bot.setClanId(0L);
+		bot.getClanLife().left(clan.getId(), now);
+		bot.getDecisions().add(now, null, "Left the clan " + clan.getName() + ((why == null) ? "" : (" (" + why + ")")));
+		if (!bot.isHotLock())
+		{
+			_dao.update(bot);
+		}
+		LOGGER.fine("LivingPopulation: " + bot.getName() + " left the clan " + clan.getName() + ".");
 	}
 
 	/**
@@ -688,10 +1014,143 @@ public final class LivingClans
 		return false;
 	}
 
+	/** Players whose request to join a living clan waits for the leader's answer. */
+	private final Set<Integer> _asking = ConcurrentHashMap.newKeySet();
+
+	/** @return the names of the living clans that have room now, at most {@code max} of them */
+	public List<String> openClans(int max)
+	{
+		final List<String> names = new ArrayList<>();
+		for (ClanRules.Entry entry : _book.entries())
+		{
+			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
+			if ((clan != null) && (clan.getSubPledgeMembersCount(0) < clan.getMaxNrOfMembers(0)) && (names.size() < max))
+			{
+				names.add(clan.getName() + " (level " + clan.getLevel() + ", " + clan.getSubPledgeMembersCount(0) + "/" + clan.getMaxNrOfMembers(0) + ")");
+			}
+		}
+		return names;
+	}
+
+	/**
+	 * A real player asks to join a living clan (Phase 2): {@code .clanjoin <clan>} or a whisper to one of its members. The leader, hot
+	 * or cold, answers in a whisper after a moment: no when a rule stands in the way (a clan already, a join penalty, the clan full or
+	 * under a penalty, too low a level), else yes by a chance that grows when the player fills a role the clan lacks and moves with the
+	 * leader's sociability. A yes joins the player through the server's own join steps (RequestAnswerJoinPledge); a no by the roll makes
+	 * the player wait before asking that clan again (saved in the book). A real player is never tithed (user decision, 2026-10-28).
+	 * @param player the player
+	 * @param clan a living clan
+	 * @param leader its leader bot
+	 */
+	public void requestJoin(Player player, Clan clan, ColdBot leader)
+	{
+		final ClanRules.Settings settings = SETTINGS;
+		final long now = System.currentTimeMillis();
+		if (!_asking.add(player.getObjectId()))
+		{
+			return; // an answer is already on its way
+		}
+		final long waitUntil = _book.refusedUntil(player.getObjectId(), clan.getId(), now);
+		final String rule = (waitUntil > 0L) ? ("I already gave you my answer. Ask again in " + Math.max(1L, (waitUntil - now + 59_999L) / 60_000L) + " minute(s).") : ClanRules.playerRefusal(player.getLevel(), player.getClanId(), player.getClanJoinExpiryTime(), clan.getSubPledgeMembersCount(0), clan.getMaxNrOfMembers(0), clan.getCharPenaltyExpiryTime(), now, settings);
+		boolean yes = false;
+		if (rule == null)
+		{
+			final List<ClanRules.ClanRole> roles = new ArrayList<>();
+			for (ClanMember member : clan.getMembers())
+			{
+				roles.add(ClanRules.roleOf(member.getClassId()));
+			}
+			final boolean fills = ClanRules.roleNeed(ClanRules.roleOf(player.getPlayerClass().getId()), roles) >= 1.0;
+			yes = _random.nextDouble() < ClanRules.playerJoinChance(fills, leader.getTraits().sociability(), settings);
+		}
+		final boolean accepted = yes;
+		ThreadPool.schedule(() ->
+		{
+			try
+			{
+				answerPlayer(player, clan, leader, rule, accepted);
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: the answer to " + player.getName() + " for clan " + clan.getName() + " failed: " + e.getMessage(), e);
+			}
+			finally
+			{
+				_asking.remove(player.getObjectId());
+			}
+		}, 2_000L + _random.nextInt(4_000));
+	}
+
+	private synchronized void answerPlayer(Player player, Clan clan, ColdBot leader, String rule, boolean yes)
+	{
+		if (!player.isOnline() || (ClanTable.getInstance().getClan(clan.getId()) != clan))
+		{
+			return;
+		}
+		final ClanRules.Settings settings = SETTINGS;
+		final long now = System.currentTimeMillis();
+		if (rule != null)
+		{
+			whisper(player, leader, rule);
+			LOGGER.info("LivingPopulation: " + leader.getName() + " (" + clan.getName() + ") turned down " + player.getName() + ": " + rule);
+			return;
+		}
+		if (!yes)
+		{
+			_book.refuse(player.getObjectId(), clan.getId(), now + settings.playerRetryMs());
+			whisper(player, leader, "Sorry, we're not taking anyone right now. Maybe later.");
+			leader.getDecisions().add(now, null, "Turned down " + player.getName() + " for the clan " + clan.getName());
+			LOGGER.info("LivingPopulation: " + leader.getName() + " (" + clan.getName() + ") turned down " + player.getName() + " by the roll.");
+			return;
+		}
+		// The rules again at the moment of joining, as RequestAnswerJoinPledge checks them again.
+		final String again = ClanRules.playerRefusal(player.getLevel(), player.getClanId(), player.getClanJoinExpiryTime(), clan.getSubPledgeMembersCount(0), clan.getMaxNrOfMembers(0), clan.getCharPenaltyExpiryTime(), now, settings);
+		if (again != null)
+		{
+			whisper(player, leader, again);
+			return;
+		}
+		// The server's join steps for an accepted invite (RequestAnswerJoinPledge.java), with the bot leader as the inviter.
+		player.sendPacket(new JoinPledge(clan.getId()));
+		player.setPledgeType(0);
+		player.setPowerGrade(MEMBER_GRADE);
+		clan.addClanMember(player);
+		player.setClanPrivileges(clan.getRankPrivs(player.getPowerGrade()));
+		player.sendPacket(SystemMessageId.ENTERED_THE_CLAN);
+		final SystemMessage joined = new SystemMessage(SystemMessageId.S1_HAS_JOINED_THE_CLAN);
+		joined.addString(player.getName());
+		clan.broadcastToOnlineMembers(joined);
+		if (clan.getCastleId() > 0)
+		{
+			final Castle castle = CastleManager.getInstance().getCastleByOwner(clan);
+			if (castle != null)
+			{
+				castle.giveResidentialSkills(player);
+			}
+		}
+		player.sendSkillList();
+		clan.broadcastToOtherOnlineMembers(new PledgeShowMemberListAdd(player), player);
+		clan.broadcastToOnlineMembers(new PledgeShowInfoUpdate(clan));
+		player.sendPacket(new PledgeShowMemberListAll(clan, player));
+		player.setClanJoinExpiryTime(0);
+		player.broadcastUserInfo();
+		player.storeMe(); // the membership is in the character row at once, so a restart keeps it
+		whisper(player, leader, "Welcome to " + clan.getName() + "!");
+		leader.getDecisions().add(now, null, "Took " + player.getName() + " into the clan " + clan.getName());
+		LOGGER.info("LivingPopulation: " + player.getName() + " joined the living clan " + clan.getName() + ".");
+	}
+
+	/** The bot whispers to a player, as its chat does (it works whether the bot is hot or cold). */
+	private static void whisper(Player player, ColdBot bot, String text)
+	{
+		player.sendPacket(new CreatureSay(null, ChatType.WHISPER, bot.getName(), text));
+	}
+
 	/** Records a founded clan: the bot's clan, the book entry with its rolls and crest, and the decision. */
 	private void recordFounding(ColdBot leader, Clan clan, String crest, long now)
 	{
 		leader.setClanId(clan.getId());
+		leader.getClanLife().joined(System.currentTimeMillis());
 		_book.put(new ClanRules.Entry(clan.getId(), ClanRules.roll(_random, FeatureConfig.CLAN_LEVEL_6_REQUIREMENT, FeatureConfig.CLAN_LEVEL_7_REQUIREMENT, FeatureConfig.CLAN_LEVEL_8_REQUIREMENT), crest));
 		setCrest(clan, crest);
 		leader.getDecisions().add(now, null, "Founded the clan " + clan.getName());
@@ -724,7 +1183,12 @@ public final class LivingClans
 		}
 		clan.addBotMember(new ClanMember(clan, bot.getName(), bot.getLevel(), bot.getClassId(), charId, look[0] != 0, look[1])); // the public way to put an offline member in the roster
 		bot.setClanId(clan.getId());
+		bot.getClanLife().joined(System.currentTimeMillis());
 		bot.getDecisions().add(System.currentTimeMillis(), null, "Joined the clan " + clan.getName());
+		if (!bot.isHotLock())
+		{
+			_dao.update(bot);
+		}
 		return true;
 	}
 

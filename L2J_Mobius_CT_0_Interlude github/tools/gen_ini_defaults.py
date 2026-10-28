@@ -6,7 +6,7 @@ setting to what the project ships.
     python3 tools/gen_ini_defaults.py --check   exit 1 when the block is out of date (used by tests/run_all.sh and CI)
 
 Keys follow the editor's own file keys: the file's base name (the shortest path wins when a name repeats, as in the
-editor's scan of config/ and config/Custom/), plus living-population/module.ini. A key listed twice in one file takes its
+editor's scan of config/ and config/Custom/), plus living-population/module.ini and clans.ini. A key listed twice in one file takes its
 last line, like the editor's parser. Run it again whenever a shipped .ini changes."""
 import json
 import os
@@ -16,6 +16,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG = os.path.join(ROOT, "dist", "game", "config")
 MODULE_INI = os.path.join(ROOT, "dist", "game", "modules", "living-population", "config", "module.ini")
+CLANS_INI = os.path.join(ROOT, "dist", "game", "modules", "living-population", "config", "clans.ini")
 HTML = os.path.join(ROOT, "tools", "l2admin", "index.html")
 BEGIN = "/*INI_DEFAULTS_BEGIN*/"
 END = "/*INI_DEFAULTS_END*/"
@@ -49,6 +50,7 @@ def collect():
                 found[base] = (rel, read_ini(path))
     defaults = {base: values for base, (_, values) in found.items()}
     defaults["living-population/module.ini"] = read_ini(MODULE_INI)
+    defaults["living-population/clans.ini"] = read_ini(CLANS_INI)
     return {base: dict(sorted(defaults[base].items())) for base in sorted(defaults)}
 
 

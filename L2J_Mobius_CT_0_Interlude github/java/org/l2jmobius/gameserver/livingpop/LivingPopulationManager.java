@@ -5325,6 +5325,50 @@ public class LivingPopulationManager
 		}
 	}
 
+	/**
+	 * A real player asks to join a living clan by name ({@code .clanjoin <clan>}, or a whisper to one of its members); with no name it lists
+	 * the living clans that have room. The clan's leader answers ({@link LivingClans#requestJoin}).
+	 * @param player the player
+	 * @param clanName the clan's name, empty to list
+	 */
+	public void requestClanJoin(Player player, String clanName)
+	{
+		final LivingClans clans = _clans;
+		if (clans == null)
+		{
+			player.sendMessage("The living clans are not running.");
+			return;
+		}
+		final String name = (clanName == null) ? "" : clanName.trim();
+		if (name.isEmpty())
+		{
+			final List<String> open = clans.openClans(15);
+			player.sendMessage("Usage: .clanjoin <clan name>. " + (open.isEmpty() ? "No living clan has room right now." : ("Living clans with room: " + String.join(", ", open))));
+			return;
+		}
+		final org.l2jmobius.gameserver.model.clan.Clan clan = org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClanByName(name);
+		if ((clan == null) || !clans.isLivingClan(clan.getId()))
+		{
+			player.sendMessage("There is no living clan called " + name + ". Type .clanjoin to see the ones with room.");
+			return;
+		}
+		ColdBot leader = null;
+		for (ColdBot bot : _bots)
+		{
+			if (bot.getCharId() == clan.getLeaderId())
+			{
+				leader = bot;
+				break;
+			}
+		}
+		if (leader == null)
+		{
+			player.sendMessage("The leader of " + clan.getName() + " can't be reached right now.");
+			return;
+		}
+		clans.requestJoin(player, clan, leader);
+	}
+
 	/** Sends the living clans' crests to a player entering the world (called by EnterWorld next to the bot clan crests). */
 	public void sendClanCrests(Player player)
 	{
@@ -5337,7 +5381,7 @@ public class LivingPopulationManager
 
 	/**
 	 * A real clan invited a character: when it is a living bot it answers like a player would, after a moment, with the party invite's
-	 * MANUAL chance of saying yes ({@link #CLAN_ACCEPT_PERCENT}); the Merchant keeps her shop and never joins. Called by the invite
+	 * chance of saying yes (clans.ini ClanInviteAcceptPercent); the Merchant keeps her shop and never joins. Called by the invite
 	 * packet after the server's own join checks.
 	 * @return whether the target is a living bot (the stock invite is skipped)
 	 */
@@ -5357,7 +5401,7 @@ public class LivingPopulationManager
 				{
 					return false;
 				}
-				final boolean accept = !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && (Rnd.get(100) < CLAN_ACCEPT_PERCENT);
+				final boolean accept = !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && (Rnd.get(100) < LivingClans.settings().inviteAcceptPercent());
 				final int clanId = inviter.getClanId(); // the clan that invited, checked again at the answer
 				ThreadPool.schedule(() -> clans.answerInvite(bot, inviter, target, clanId, accept), Rnd.get(PARTY_ANSWER_MIN_MS, PARTY_ANSWER_MAX_MS));
 				return true;
@@ -5902,6 +5946,16 @@ public class LivingPopulationManager
 		lines.add("Now " + found.getActivity() + ", " + where + ", at " + found.getX() + ", " + found.getY() + ", " + found.getZ());
 		final org.l2jmobius.gameserver.model.clan.Clan clan = (found.getClanId() == 0L) ? null : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan((int) found.getClanId());
 		lines.add("Traits: " + found.getTraits().describe() + ((clan != null) ? (", clan " + clan.getName()) : ", no clan"));
+		final ClanLife life = found.getClanLife();
+		if ((clan != null) && (life.mood() >= 0))
+		{
+			lines.add("Clan mood: " + ((life.why() == null) ? "content" : ("unhappy " + life.mood() + "/100, " + life.why())));
+		}
+		if (life.leftClan() != 0)
+		{
+			final org.l2jmobius.gameserver.model.clan.Clan left = org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan(life.leftClan());
+			lines.add("Last left the clan " + ((left != null) ? left.getName() : ("#" + life.leftClan())) + " on " + new SimpleDateFormat("MM-dd HH:mm").format(new java.util.Date(life.leftAt())));
+		}
 		final List<String> partners = new ArrayList<>();
 		for (PartyHistory.Partner partner : found.getPartners().partners())
 		{
@@ -5965,6 +6019,17 @@ public class LivingPopulationManager
 		{
 			return true; // a command for her gear trade: she answered it
 		}
+		final LivingClans clans = _clans;
+		if ((clans != null) && (bot.getClanId() != 0L) && clans.isLivingClan((int) bot.getClanId()) && LivingChat.asksToJoinClan(text))
+		{
+			final org.l2jmobius.gameserver.model.clan.Clan clan = org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan((int) bot.getClanId());
+			if (clan != null)
+			{
+				sender.sendPacket(new CreatureSay(sender, ChatType.WHISPER, "->" + bot.getName(), text));
+				requestClanJoin(sender, clan.getName());
+				return true; // its leader answers
+			}
+		}
 		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
 		final int level = (live != null) ? live.getLevel() : bot.getLevel();
 		final PlayerClass playerClass = PlayerClass.getPlayerClass((live != null) ? live.getPlayerClass().getId() : bot.getClassId());
@@ -5978,8 +6043,6 @@ public class LivingPopulationManager
 	// Party invites: a bot answers like a player clicking accept, after a moment.
 	private static final int PARTY_ANSWER_MIN_MS = 1000;
 	private static final int PARTY_ANSWER_MAX_MS = 2500;
-	/** MANUAL user value (specs/clans.md, 3.0's unasked party invite chance): the chance, in percent, that a living bot says yes to a real clan's invite. */
-	static final int CLAN_ACCEPT_PERCENT = 60;
 	// Fighters decline a party this many levels away from the inviter; buffers and healers go anyway.
 	static final int PARTY_LEVEL_GAP = 10;
 	// How long the invite waits for the bot's character to come into the world before it gives up.

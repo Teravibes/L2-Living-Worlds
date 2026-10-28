@@ -198,8 +198,22 @@ public final class ClanRules
 	 */
 	public static List<Candidate> chooseLeaders(List<Candidate> eligible, Set<Integer> covered, int wanted)
 	{
+		return chooseLeaders(eligible, covered, wanted, c -> 0.0);
+	}
+
+	/**
+	 * Picks the leaders for new clans as {@link #chooseLeaders(List, Set, int)} does, the best leader score first instead of the
+	 * highest level (Phase 2); the level breaks a tie.
+	 * @param eligible bots that may found a clan
+	 * @param covered the third classes that already have a clan leader
+	 * @param wanted how many clans are still wanted
+	 * @param score each bot's leader score ({@link #leaderScore})
+	 * @return the chosen leaders
+	 */
+	public static List<Candidate> chooseLeaders(List<Candidate> eligible, Set<Integer> covered, int wanted, java.util.function.ToDoubleFunction<Candidate> score)
+	{
 		final List<Candidate> byLevel = new ArrayList<>(eligible);
-		byLevel.sort(Comparator.comparingInt((Candidate c) -> -c.level()).thenComparingLong(Candidate::id));
+		byLevel.sort(Comparator.comparingDouble((Candidate c) -> -score.applyAsDouble(c)).thenComparingInt(c -> -c.level()).thenComparingLong(Candidate::id));
 		final List<Candidate> chosen = new ArrayList<>();
 		final Set<Integer> taken = new HashSet<>(covered);
 		for (Candidate candidate : byLevel)
@@ -359,6 +373,298 @@ public final class ClanRules
 		return (botClanId != 0) && (!memberIsThisPlayer || (playerClanId != botClanId));
 	}
 
+	/**
+	 * The clan settings a server owner can change (module config {@code clans.ini}). The defaults are the MANUAL values the user agreed
+	 * (2026-10-28); {@link #DEFAULTS} holds them.
+	 * @param leaderAmbition weight of ambition in the leader score
+	 * @param leaderSociability weight of sociability in the leader score
+	 * @param leaderPartners weight of the number of different party partners in the leader score
+	 * @param lookBase percent chance a clanless bot looks for a clan in a pass, before sociability
+	 * @param lookSociability percent added to it at sociability 100 (in proportion below)
+	 * @param fitRole weight of the role a bot would fill in its fit to a clan
+	 * @param fitPartners weight of the party runs it has had with the clan's members
+	 * @param fitZone weight of hunting in the leader's zone
+	 * @param fitLevel weight of a level close to the leader's
+	 * @param joinMinFit the lowest fit (0 to 100) at which a bot joins a clan
+	 * @param leavePercentPerDay percent chance a day that a fully unhappy member with no loyalty leaves
+	 * @param playerClanLeaveFactor the share of that chance for a bot in a real player's clan
+	 * @param playerClanKeepWhileLeaderOnline whether bots never leave a real player's clan while its leader is online
+	 * @param rejoinWaitMs how long a bot that left a clan stays away from that clan
+	 * @param leavesPerPass the most leaves in one pass, over the whole server
+	 * @param stagnantDays days in a clan below its ambition before an ambitious member counts it against the clan
+	 * @param moodPartners weight of having few party partners among clanmates in a member's unhappiness
+	 * @param moodStagnant weight of a clan that does not grow toward its ambition
+	 * @param moodBetterClan weight of a clan elsewhere that fits it much better
+	 * @param playerMinLevel the lowest level of a player a bot clan accepts
+	 * @param playerBaseChance percent chance a bot clan's leader says yes to a player
+	 * @param playerRoleBonus percent added when the player fills a role the clan lacks
+	 * @param playerSociabilitySwing percent the leader's sociability moves it up or down at most
+	 * @param playerRetryMs how long a refused player waits before asking that clan again
+	 * @param inviteAcceptPercent percent chance a bot accepts a real player clan's invite
+	 * @param playerClanTithe the tithe in percent a bot pays a real player's clan
+	 */
+	public record Settings(double leaderAmbition, double leaderSociability, double leaderPartners, double lookBase, double lookSociability, double fitRole, double fitPartners, double fitZone, double fitLevel, double joinMinFit, double leavePercentPerDay, double playerClanLeaveFactor, boolean playerClanKeepWhileLeaderOnline, long rejoinWaitMs, int leavesPerPass, double stagnantDays, double moodPartners, double moodStagnant, double moodBetterClan, int playerMinLevel, double playerBaseChance, double playerRoleBonus, double playerSociabilitySwing, long playerRetryMs, double inviteAcceptPercent, double playerClanTithe)
+	{
+	}
+
+	/** MANUAL values agreed by the user (2026-10-28): the rejoin wait is 1 day, everything else as proposed in the Phase 2 plan. */
+	public static final Settings DEFAULTS = new Settings(50, 30, 20, 20, 80, 40, 30, 15, 15, 20, 5.0, 0.5, true, 86_400_000L, 10, 7.0, 40, 30, 30, 20, 60, 20, 20, 3_600_000L, 60, PLAYER_CLAN_TITHE);
+
+	/** The part a member plays in a clan, read from the class line it is on. */
+	public enum ClanRole
+	{
+		TANK,
+		HEALER,
+		BUFFER,
+		DAMAGE,
+		CRAFTER,
+		SPOILER;
+
+		/** MANUAL: the share of a clan this role is wanted to make up (crafters and spoilers: at least one). */
+		double share()
+		{
+			switch (this)
+			{
+				case TANK:
+				case HEALER:
+				case BUFFER:
+				{
+					return 0.15;
+				}
+				case CRAFTER:
+				case SPOILER:
+				{
+					return 0.05;
+				}
+				default:
+				{
+					return 0.45;
+				}
+			}
+		}
+	}
+
+	/** Interlude class ids by role (the knights, the healing and buffing lines, the Dwarf lines); every other class deals damage. */
+	private static final Set<Integer> TANKS = Set.of(4, 5, 6, 90, 91, 19, 20, 99, 32, 33, 106);
+	private static final Set<Integer> HEALERS = Set.of(15, 16, 97, 29, 30, 105, 42, 43, 112);
+	private static final Set<Integer> BUFFERS = Set.of(17, 98, 21, 100, 34, 107, 50, 51, 52, 115, 116);
+	private static final Set<Integer> CRAFTERS = Set.of(56, 57, 118);
+	private static final Set<Integer> SPOILERS = Set.of(54, 55, 117);
+
+	/**
+	 * @param classId a class id (a bot passes the class at the end of its path, so a young one counts for what it will be)
+	 * @return the role that class plays in a clan
+	 */
+	public static ClanRole roleOf(int classId)
+	{
+		if (TANKS.contains(classId))
+		{
+			return ClanRole.TANK;
+		}
+		if (HEALERS.contains(classId))
+		{
+			return ClanRole.HEALER;
+		}
+		if (BUFFERS.contains(classId))
+		{
+			return ClanRole.BUFFER;
+		}
+		if (CRAFTERS.contains(classId))
+		{
+			return ClanRole.CRAFTER;
+		}
+		if (SPOILERS.contains(classId))
+		{
+			return ClanRole.SPOILER;
+		}
+		return ClanRole.DAMAGE;
+	}
+
+	/**
+	 * @param role the role a newcomer would fill
+	 * @param roles the roles of the clan's members now
+	 * @return how much the clan needs it: 1 when nobody plays it, 0.5 when it is under its wanted share, else 0
+	 */
+	public static double roleNeed(ClanRole role, java.util.Collection<ClanRole> roles)
+	{
+		int have = 0;
+		for (ClanRole member : roles)
+		{
+			if (member == role)
+			{
+				have++;
+			}
+		}
+		if (have == 0)
+		{
+			return 1.0;
+		}
+		return (have < Math.ceil(role.share() * (roles.size() + 1))) ? 0.5 : 0.0;
+	}
+
+	private static double weighted(double[] values, double[] weights)
+	{
+		double total = 0.0;
+		double sum = 0.0;
+		for (int i = 0; i < values.length; i++)
+		{
+			total += Math.max(0.0, weights[i]);
+			sum += Math.max(0.0, weights[i]) * Math.max(0.0, Math.min(1.0, values[i]));
+		}
+		return (total <= 0.0) ? 0.0 : (sum / total);
+	}
+
+	/**
+	 * @param traits the bot's personality
+	 * @param partners how many different bots it has partied with
+	 * @param settings the weights
+	 * @return its leader score, 0 to 1: ambition, sociability and party partners (20 partners count fully)
+	 */
+	public static double leaderScore(BotTraits traits, int partners, Settings settings)
+	{
+		return weighted(new double[]
+		{
+			traits.ambition() / 100.0,
+			traits.sociability() / 100.0,
+			partners / (double) PartyHistory.MAX_PARTNERS
+		}, new double[]
+		{
+			settings.leaderAmbition(),
+			settings.leaderSociability(),
+			settings.leaderPartners()
+		});
+	}
+
+	/**
+	 * @param sociability the bot's sociability, 0 to 100
+	 * @param settings the chances
+	 * @return the chance, 0 to 1, that a clanless bot looks for a clan in a pass
+	 */
+	public static double lookChance(int sociability, Settings settings)
+	{
+		return Math.max(0.0, Math.min(1.0, (settings.lookBase() + ((settings.lookSociability() * sociability) / 100.0)) / 100.0));
+	}
+
+	/**
+	 * How well a bot fits a clan, 0 to 1.
+	 * @param roleNeed {@link #roleNeed} of the bot's role in the clan
+	 * @param runsWithMembers the party runs the bot has had with the clan's members
+	 * @param sameZone whether it hunts in the leader's zone
+	 * @param levelGap the levels between it and the leader
+	 * @param settings the weights
+	 * @return the fit; five runs together count fully, a gap of 20 levels or more counts nothing
+	 */
+	public static double fit(double roleNeed, int runsWithMembers, boolean sameZone, int levelGap, Settings settings)
+	{
+		return weighted(new double[]
+		{
+			roleNeed,
+			runsWithMembers / 5.0,
+			sameZone ? 1.0 : 0.0,
+			1.0 - (Math.abs(levelGap) / 20.0)
+		}, new double[]
+		{
+			settings.fitRole(),
+			settings.fitPartners(),
+			settings.fitZone(),
+			settings.fitLevel()
+		});
+	}
+
+	/** A member's unhappiness with its clan, 0 to 1, and the main reason in words (null when it is content). */
+	public record Mood(double unhappiness, String why)
+	{
+	}
+
+	/**
+	 * @param partnerShare the share of its clanmates (bots, not counting itself) it has partied with, 0 to 1
+	 * @param belowAmbition whether the clan is below the level it aims for
+	 * @param daysInClan days since it joined
+	 * @param ambition its ambition trait, 0 to 100
+	 * @param betterFitBy how much better the best other clan with room fits it (0 for none), on the 0 to 1 fit scale
+	 * @param settings the weights
+	 * @return its mood: few partners among its clanmates, a clan that has not grown in {@code stagnantDays} (in proportion to its own
+	 *         ambition), and a clan elsewhere that fits it at least 0.25 better (in full at 0.5)
+	 */
+	public static Mood mood(double partnerShare, boolean belowAmbition, double daysInClan, int ambition, double betterFitBy, Settings settings)
+	{
+		final double lonely = 1.0 - Math.max(0.0, Math.min(1.0, partnerShare * 4.0)); // a quarter of the clan partied with is enough
+		final double stagnant = (belowAmbition && (daysInClan >= settings.stagnantDays())) ? (ambition / 100.0) : 0.0;
+		final double better = Math.max(0.0, Math.min(1.0, (betterFitBy - 0.25) / 0.25));
+		final double unhappiness = weighted(new double[]
+		{
+			lonely,
+			stagnant,
+			better
+		}, new double[]
+		{
+			settings.moodPartners(),
+			settings.moodStagnant(),
+			settings.moodBetterClan()
+		});
+		if (unhappiness < 0.05)
+		{
+			return new Mood(unhappiness, null);
+		}
+		final double a = lonely * settings.moodPartners();
+		final double b = stagnant * settings.moodStagnant();
+		final double c = better * settings.moodBetterClan();
+		final String why = ((a >= b) && (a >= c)) ? "few friends in the clan" : (b >= c) ? "the clan is not growing" : "another clan suits it better";
+		return new Mood(unhappiness, why);
+	}
+
+	/**
+	 * @param unhappiness the member's {@link Mood#unhappiness}
+	 * @param loyalty its loyalty, 0 to 100
+	 * @param playerClan whether it is in a real player's clan
+	 * @param passMs the time between passes
+	 * @param settings the chances
+	 * @return the chance, 0 to 1, that it leaves in this pass: the daily chance spread over the passes of a day
+	 */
+	public static double leaveChance(double unhappiness, int loyalty, boolean playerClan, long passMs, Settings settings)
+	{
+		final double daily = Math.max(0.0, Math.min(1.0, (settings.leavePercentPerDay() / 100.0) * Math.max(0.0, Math.min(1.0, unhappiness)) * (1.0 - (Math.max(0, Math.min(100, loyalty)) / 100.0)) * (playerClan ? settings.playerClanLeaveFactor() : 1.0)));
+		return 1.0 - Math.pow(1.0 - daily, Math.max(1L, passMs) / 86_400_000.0);
+	}
+
+	/** Why a bot clan turns a player down before any roll, or null when nothing stands in the way. */
+	public static String playerRefusal(int level, int playerClanId, long joinExpiry, int members, int cap, long clanPenaltyExpiry, long now, Settings settings)
+	{
+		if (playerClanId != 0)
+		{
+			return "You are already in a clan.";
+		}
+		if (joinExpiry > now)
+		{
+			return "You left a clan too recently, come back when your clan penalty is over.";
+		}
+		if (clanPenaltyExpiry > now)
+		{
+			return "We can't take anyone new for a while.";
+		}
+		if (members >= cap)
+		{
+			return "Sorry, we're full right now.";
+		}
+		if (level < settings.playerMinLevel())
+		{
+			return "Come back when you're level " + settings.playerMinLevel() + ".";
+		}
+		return null;
+	}
+
+	/**
+	 * @param fillsMissingRole whether the player's class plays a role the clan lacks
+	 * @param leaderSociability the leader's sociability, 0 to 100
+	 * @param settings the chances
+	 * @return the chance, 0 to 1, that the leader says yes to a player who meets the rules
+	 */
+	public static double playerJoinChance(boolean fillsMissingRole, int leaderSociability, Settings settings)
+	{
+		final double percent = settings.playerBaseChance() + (fillsMissingRole ? settings.playerRoleBonus() : 0.0) + ((settings.playerSociabilitySwing() * (leaderSociability - 50)) / 50.0);
+		return Math.max(0.0, Math.min(1.0, percent / 100.0));
+	}
+
 	/** Tithes and items on their way to the clans' warehouses, by clan id: added as members earn, drained at every snapshot. */
 	public static final class Pending
 	{
@@ -399,11 +705,39 @@ public final class ClanRules
 	{
 	}
 
-	/** The rolls and crest set of every clan the director made, by clan id; kept in a side file next to the snapshot. */
+	/** The first field of a book line that holds a player's wait before asking a clan again (a clan line starts with its id). */
+	static final String REFUSAL = "refusal";
+
+	/** The rolls and crest set of every clan the director made, by clan id, and the players' waits to ask again; kept in a side file next to the snapshot. */
 	public static final class Book
 	{
 		private final Map<Integer, Entry> _entries = new LinkedHashMap<>();
+		private final Map<Long, Long> _refusals = new java.util.HashMap<>(); // (player id, clan id) -> when that player may ask that clan again
 		private boolean _dirty;
+
+		/**
+		 * Remembers that a clan's leader said no to a player, so the player waits before asking that clan again.
+		 * @param playerId the player's object id
+		 * @param clanId the clan
+		 * @param until when the player may ask again
+		 */
+		public synchronized void refuse(int playerId, int clanId, long until)
+		{
+			_refusals.put(refusalKey(playerId, clanId), until);
+			_dirty = true;
+		}
+
+		/** @return when the player may ask the clan again (0 when it may now or never asked) */
+		public synchronized long refusedUntil(int playerId, int clanId, long now)
+		{
+			final Long until = _refusals.get(refusalKey(playerId, clanId));
+			return ((until == null) || (until <= now)) ? 0L : until;
+		}
+
+		private static long refusalKey(int playerId, int clanId)
+		{
+			return (((long) playerId) << 32) | (clanId & 0xFFFFFFFFL);
+		}
 
 		public synchronized void put(Entry entry)
 		{
@@ -456,6 +790,14 @@ public final class ClanRules
 			{
 				text.append(e.clanId()).append('|').append(e.roll().size()).append('|').append(e.roll().ambition()).append('|').append(e.roll().tithe()).append('|').append(e.roll().stance().name()).append('|').append(e.crest()).append('\n');
 			}
+			final long now = System.currentTimeMillis();
+			for (Map.Entry<Long, Long> refusal : _refusals.entrySet())
+			{
+				if (refusal.getValue() > now) // a wait that is over is not kept
+				{
+					text.append(REFUSAL).append('|').append((int) (refusal.getKey() >>> 32)).append('|').append((int) (long) refusal.getKey()).append('|').append(refusal.getValue()).append('\n');
+				}
+			}
 			return text.toString();
 		}
 
@@ -463,12 +805,17 @@ public final class ClanRules
 		public synchronized void decode(String text)
 		{
 			_entries.clear();
+			_refusals.clear();
 			for (String line : text.split("\n"))
 			{
 				final String[] part = line.trim().split("\\|", -1);
 				try
 				{
-					if (part.length == 6)
+					if ((part.length == 4) && REFUSAL.equals(part[0]))
+					{
+						_refusals.put(refusalKey(Integer.parseInt(part[1]), Integer.parseInt(part[2])), Long.parseLong(part[3]));
+					}
+					else if (part.length == 6)
 					{
 						final int clanId = Integer.parseInt(part[0]);
 						_entries.put(clanId, new Entry(clanId, new Roll(Integer.parseInt(part[1]), Integer.parseInt(part[2]), Double.parseDouble(part[3]), Stance.valueOf(part[4])), part[5]));

@@ -163,6 +163,14 @@ public final class ColdBotStatus
 				{
 					sb.append("\"clan\":").append(quote(clan)).append(',');
 				}
+				if (bot.getClanLife().mood() >= 0)
+				{
+					sb.append("\"clanMood\":").append(bot.getClanLife().mood()).append(',');
+					if (bot.getClanLife().why() != null)
+					{
+						sb.append("\"clanMoodWhy\":").append(quote(bot.getClanLife().why())).append(',');
+					}
+				}
 			}
 			sb.append("\"traits\":").append(bot.getTraits().toJson()).append(',');
 			sb.append("\"partners\":[");

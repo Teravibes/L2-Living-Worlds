@@ -500,6 +500,16 @@ Living bots found and join real clans through the server's own rules (`LivingCla
 
 Clanmates group more readily: a bot is three times as likely to want a party while a clanmate hunts its zone, joins a party with a clanmate in it before any other, and seekers of one clan pair up with each other first.
 
+## Clan membership (Phase 2)
+
+Settings: `config/clans.ini` (its own file; every value below can be changed there, and the l2admin config editor shows it as "Living clans").
+
+- Leaders: every third class still gets a clan, but the leader of a new clan is the bot with the best leader score (ambition, sociability, number of party partners), not the highest level. Existing clans keep their leader.
+- Joining: each pass a clanless bot looks for a clan by its sociability, and joins the living clan with room that fits it best: the role it would fill that the clan lacks (tank, healer, buffer, damage, crafter, spoiler), the party runs it has had with the members, the leader's zone and level.
+- Leaving: members judge their clan (few friends in it, a clan stuck below its ambition, a much better clan elsewhere) and may leave by a daily chance (5% at most) that falls with happiness and loyalty, through the server's own withdraw and join penalty. A bot stays away from the clan it left for 24 hours, then may join that or another one. At most 10 leave per pass. Bots in a real player's clan leave at half the rate and never while that clan's leader is online.
+- Players: `.clanjoin <clan>` (alone it lists the clans with room), or a whisper to a member that says join and clan. The leader answers in a whisper: no when a rule stands in the way (a clan already, a join penalty, below level 20, the clan full), otherwise yes 60% of the time (more when the player fills a missing role, and by the leader's sociability). A yes joins the player the server's normal way. After a no the player waits an hour to ask that clan again. Real players are never tithed.
+- Saved: membership is the server's own; each bot's join time, last clan left and mood are in its row, and players' waits are in `LivingPopulation-clans.txt`, so all of it survives a restart. The mood shows in the l2admin bot card and the GM panel bot details.
+
 ## Personality and party history
 
 Every living bot has four traits from 0 to 100: sociability, ambition, loyalty and aggression. They are rolled once from the bot's id (each the average of two even rolls, so most bots sit near the middle) and saved in its row, so they survive a restart; a row from before this change rolls the same traits again. Each bot also remembers who it partied with: the number of runs together and when it last was, up to 20 partners (the one with the fewest runs is forgotten first), saved in its row too.

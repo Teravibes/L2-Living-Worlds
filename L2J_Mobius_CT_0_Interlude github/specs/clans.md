@@ -69,3 +69,10 @@ Wars, alliances, castle/fortress sieges (the user's next goal), clan skills, aca
 - Traits: `livingpop/BotTraits`, four traits 0 to 100 (sociability, ambition, loyalty, aggression), rolled from the bot id (average of two even rolls, MANUAL) and saved in `stats_json`; an older row rolls the same traits.
 - Party history: `livingpop/PartyHistory`, runs together and last time per partner, up to 20 (MANUAL), saved in `stats_json`.
 - Shown in the l2admin monitor bot card ("Clan and personality") and the GM panel's bot details. Nothing reads them for behavior yet (Phase 2 onward).
+
+## Built: Phase 2, clan membership (2026-10-28; compiles and unit-tested, not run live)
+- Settings in `modules/living-population/config/clans.ini` (`LivingClans.loadSettings`, `ClanRules.Settings`, defaults `ClanRules.DEFAULTS`). User decisions 2026-10-28: real players are never tithed; bots in a player's clan leave at half the rate and never while its leader is online; existing clans keep their leader; rejoin wait 1 day; the rest as proposed.
+- Leaders: `ClanRules.chooseLeaders(..., score)` with `leaderScore` (ambition 50, sociability 30, partners 20).
+- Joining: `LivingClans.recruit` by `ClanRules.lookChance` and `fit` (role need from `roleOf` on the bot's end class, runs with members, leader's zone, level gap), minimum fit 20, best matches first.
+- Leaving: `LivingClans.leave`, `ClanRules.mood` and `leaveChance` (daily chance spread over passes), `Clan.removeClanMember` with `DaysBeforeJoinAClan`, hot on the game thread and not in combat. `ClanLife` keeps join time, last clan left and mood in `stats_json`.
+- Players: `.clanjoin` (module script) and `LivingChat.asksToJoinClan` in `handleWhisper` call `LivingPopulationManager.requestClanJoin`; `LivingClans.requestJoin` / `answerPlayer` follow RequestAnswerJoinPledge's steps with the bot leader as inviter, then `Player.storeMe`. Refusal waits are `refusal|player|clan|until` lines in the clan book.

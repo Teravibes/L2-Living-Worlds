@@ -1010,6 +1010,41 @@ const PANELS = [
       {key:"RaidHpRegenMultiplier",  label:"HP regen",         type:"int", default:"100", unit:"%", short:"Lower is weaker.", help:"Percent of retail. 100 = default, lower = weaker. Restart required."},
       {key:"RaidMpRegenMultiplier",  label:"MP regen",         type:"int", default:"100", unit:"%", short:"Lower is weaker.", help:"Percent of retail. 100 = default, lower = weaker. Restart required."},
     ]},
+  { id:"livingclans", title:"Living clans", nav:"Living clans", group:"World", icon:"live", file:"living-population/clans.ini", restart:true,
+    blurb:"How living bot clans choose leaders, take and lose members, and answer players who ask to join. Read at server start.",
+    fields:[
+      {heading:"Leaders"},
+      {key:"LeaderWeightAmbition", label:"Ambition weight", type:"float", default:"50", short:"How much ambition counts when a new clan's leader is chosen.", help:"Weight of the ambition trait in the leader score. The leader of each new clan is the bot with the best score among those that can lead its class. Existing clans keep their leader."},
+      {key:"LeaderWeightSociability", label:"Sociability weight", type:"float", default:"30", short:"How much sociability counts.", help:"Weight of the sociability trait in the leader score."},
+      {key:"LeaderWeightPartners", label:"Party partners weight", type:"float", default:"20", short:"How much having partied with many bots counts.", help:"Weight of the number of different party partners (20 count fully) in the leader score."},
+      {heading:"Joining"},
+      {key:"LookForClanBasePercent", label:"Looks for a clan", type:"float", default:"20", unit:"%", short:"Chance a clanless bot looks each pass, before sociability.", help:"Chance, each clan pass, that a bot with no clan looks for one, at sociability 0."},
+      {key:"LookForClanSociabilityPercent", label:"Extra for sociable bots", type:"float", default:"80", unit:"%", short:"Added at sociability 100.", help:"Added to the chance above at sociability 100, in proportion below. 20 + 80 means a fully sociable bot always looks."},
+      {key:"FitWeightRole", label:"Role weight", type:"float", default:"40", short:"Filling a role the clan lacks.", help:"Weight, in a bot's fit to a clan, of filling a role the clan lacks (tank, healer, buffer, damage, crafter, spoiler)."},
+      {key:"FitWeightPartners", label:"Partners weight", type:"float", default:"30", short:"Having partied with its members.", help:"Weight of the party runs it has had with the clan's members (five count fully)."},
+      {key:"FitWeightZone", label:"Zone weight", type:"float", default:"15", short:"Hunting where the leader hunts.", help:"Weight of hunting in the leader's zone."},
+      {key:"FitWeightLevel", label:"Level weight", type:"float", default:"15", short:"Being close to the leader's level.", help:"Weight of a level close to the leader's (20 levels apart counts nothing)."},
+      {key:"JoinMinFit", label:"Lowest fit to join", type:"float", default:"20", unit:"%", short:"A bot joins no clan that fits it worse.", help:"The lowest fit, 0 to 100, at which a bot joins a clan."},
+      {heading:"Leaving"},
+      {key:"LeavePercentPerDay", label:"Leave chance", type:"float", default:"5", unit:"%/day", short:"For a fully unhappy bot with no loyalty.", help:"Daily chance that a fully unhappy member with loyalty 0 leaves. It scales down with happiness and loyalty, so a loyal bot almost never leaves. Leaders never leave."},
+      {key:"RejoinWaitHours", label:"Rejoin wait", type:"int", default:"24", unit:"hours", short:"A bot stays away from the clan it left this long.", help:"How long a bot that left a clan stays away from that clan. The server's own join penalty (DaysBeforeJoinAClan) applies too."},
+      {key:"LeavesPerPass", label:"Most leaves per pass", type:"int", default:"10", unit:"bots", short:"Over the whole server, so rosters drift instead of churning.", help:"The most bots that leave a clan in one clan pass, over the whole server."},
+      {key:"StagnantDays", label:"Patience with a slow clan", type:"float", default:"7", unit:"days", short:"Before an ambitious member minds a clan below its goal.", help:"Days in a clan below its ambition before an ambitious member holds it against the clan."},
+      {key:"MoodWeightPartners", label:"Few friends weight", type:"float", default:"40", short:"Unhappy with few partners among clanmates.", help:"Weight of having partied with few of its clanmates in a member's unhappiness."},
+      {key:"MoodWeightStagnant", label:"Slow clan weight", type:"float", default:"30", short:"Unhappy with a clan that does not grow.", help:"Weight of a clan that does not grow toward its ambition."},
+      {key:"MoodWeightBetterClan", label:"Better clan weight", type:"float", default:"30", short:"Unhappy when another clan suits it much better.", help:"Weight of a clan with room elsewhere that fits it much better."},
+      {key:"PlayerClanLeaveFactor", label:"Leave rate in player clans", type:"float", default:"0.5", short:"Share of the leave chance in a real player's clan.", help:"A bot in a real player's clan leaves at this share of the normal chance (0.5 = half)."},
+      {key:"PlayerClanKeepWhileLeaderOnline", label:"Stay while the leader is online", type:"bool", default:"True", short:"Bots never leave a player's clan while its leader plays.", help:"ON: bots never leave a real player's clan while that clan's leader is online."},
+      {heading:"Players asking to join"},
+      {key:"PlayerJoinMinLevel", label:"Lowest player level", type:"int", default:"20", unit:"lv", short:"A bot clan turns down players below this.", help:"Players ask with .clanjoin <clan> or by whispering a member about joining the clan. Below this level the leader says no."},
+      {key:"PlayerJoinBasePercent", label:"Yes chance", type:"float", default:"60", unit:"%", short:"The leader's chance to say yes.", help:"The chance the leader says yes to a player who meets the rules (room, no penalty, level)."},
+      {key:"PlayerJoinRoleBonusPercent", label:"Missing role bonus", type:"float", default:"20", unit:"%", short:"Added when the player fills a role the clan lacks.", help:"Added to the yes chance when nobody in the clan plays the player's role."},
+      {key:"PlayerJoinSociabilitySwingPercent", label:"Leader mood swing", type:"float", default:"20", unit:"%", short:"The leader's sociability moves the chance up or down this much.", help:"A leader with sociability 100 adds this much, one with 0 takes it away, 50 changes nothing."},
+      {key:"PlayerJoinRetryMinutes", label:"Ask again after", type:"int", default:"60", unit:"min", short:"After a no, the player waits this long to ask that clan again.", help:"After a no by the roll, the player waits this long before asking the same clan again. The wait survives a restart."},
+      {heading:"Real player clans"},
+      {key:"ClanInviteAcceptPercent", label:"Bots accept invites", type:"float", default:"60", unit:"%", short:"Chance a bot accepts a real clan's invite.", help:"The chance a living bot says yes when a real player's clan invites it."},
+      {key:"PlayerClanTithePercent", label:"Bot tithe to player clans", type:"float", default:"4", unit:"%", short:"What a bot pays a real player's clan from its hunting.", help:"The share of its hunting income a bot pays into a real player's clan warehouse. Real players are never tithed."},
+    ]},
   { id:"gameplay", title:"Gameplay", group:"World", icon:"fall", file:"General.ini", restart:true,
     blurb:"General gameplay rules. Read at server start.",
     fields:[
@@ -2547,6 +2582,34 @@ const state = {
 "WeddingTeleportDuration":"60",
 "WeddingTeleportPrice":"50000"
 },
+"living-population/clans.ini":{
+"ClanInviteAcceptPercent":"60",
+"FitWeightLevel":"15",
+"FitWeightPartners":"30",
+"FitWeightRole":"40",
+"FitWeightZone":"15",
+"JoinMinFit":"20",
+"LeaderWeightAmbition":"50",
+"LeaderWeightPartners":"20",
+"LeaderWeightSociability":"30",
+"LeavePercentPerDay":"5",
+"LeavesPerPass":"10",
+"LookForClanBasePercent":"20",
+"LookForClanSociabilityPercent":"80",
+"MoodWeightBetterClan":"30",
+"MoodWeightPartners":"40",
+"MoodWeightStagnant":"30",
+"PlayerClanKeepWhileLeaderOnline":"True",
+"PlayerClanLeaveFactor":"0.5",
+"PlayerClanTithePercent":"4",
+"PlayerJoinBasePercent":"60",
+"PlayerJoinMinLevel":"20",
+"PlayerJoinRetryMinutes":"60",
+"PlayerJoinRoleBonusPercent":"20",
+"PlayerJoinSociabilitySwingPercent":"20",
+"RejoinWaitHours":"24",
+"StagnantDays":"7"
+},
 "living-population/module.ini":{
 "AdenaPerMobLevel":"5",
 "AfkChancePercent":"15",
@@ -2995,19 +3058,25 @@ async function scanDir(dir, prefix){
 // The Living Population settings live in the module's own folder (game/modules/living-population/config), not in
 // config/, so they are loaded on their own under a key no config file can have.
 const LP_MODULE_FILE = "living-population/module.ini";
+// The living clans have their own file next to it (clans.ini).
+const LP_CLANS_FILE = "living-population/clans.ini";
 async function lpLoadModuleIni(picked){
-  for (const hop of [["modules", "living-population", "config"], ["game", "modules", "living-population", "config"]]){
-    try{
-      const dir = await subDir(picked, ...hop);
-      const fh = await dir.getFileHandle("module.ini");
-      const text = await (await fh.getFile()).text();
-      const parsed = parseIni(text);
-      state.files[LP_MODULE_FILE] = { relPath:"modules/living-population/config/module.ini", fileHandle:fh, lines:parsed.lines,
-        keyIndex:parsed.keyIndex, original:text.replace(/\r\n/g,"\n"), dirty:false };
-      return true;
-    }catch(_){}
+  let found = false;
+  for (const name of ["module.ini", "clans.ini"]){
+    for (const hop of [["modules", "living-population", "config"], ["game", "modules", "living-population", "config"]]){
+      try{
+        const dir = await subDir(picked, ...hop);
+        const fh = await dir.getFileHandle(name);
+        const text = await (await fh.getFile()).text();
+        const parsed = parseIni(text);
+        state.files["living-population/" + name] = { relPath:"modules/living-population/config/" + name, fileHandle:fh, lines:parsed.lines,
+          keyIndex:parsed.keyIndex, original:text.replace(/\r\n/g,"\n"), dirty:false };
+        if (name === "module.ini") found = true;
+        break;
+      }catch(_){}
+    }
   }
-  return false;
+  return found;
 }
 
 /* ---------- Download fallback (no FS API) ---------- */
@@ -3789,7 +3858,8 @@ function lpDetailHtml(b){
       ["Doing", lpActivity(b)], ["Goal", b.goal], ["Hunting ground", b.zone], ["Town", b.town], ["Class change", quest]
     ]) + '</div>' +
     '<div class="lp-section"><h4>Clan and personality</h4>' + kv([
-      ["Clan", b.clan || (Number(b.clanId) > 0 ? ("#" + b.clanId) : "none")]
+      ["Clan", b.clan || (Number(b.clanId) > 0 ? ("#" + b.clanId) : "none")],
+      ["Clan mood", (b.clanMood == null) ? null : (b.clanMoodWhy ? ("unhappy " + b.clanMood + "/100, " + b.clanMoodWhy) : "content")]
     ]) + lpTraitsHtml(b.traits) + lpPartnersHtml(b.partners) + '</div>' +
     '<div class="lp-section"><h4>Supplies</h4>' + kv([
       ["Soulshots", lpNum(b.soulshots)], ["Potions", lpNum(b.potions) + lpPotionKinds(b.potionKinds)], ["Arrows", Number(b.arrows) > 0 ? lpNum(b.arrows) : null], ["Party", Number(b.party) > 0 ? ("with other bots (#" + b.party + ")") : null], ["Crafts", b.craftTrade ? ({ shots: "shots", gear: "gear", both: "shots and gear" }[b.craftTrade] || b.craftTrade) : null], ["Scrolls of Escape", lpNum(b.escapes)], ["Loot to sell", Number(b.loot) > 0 ? lpNum(b.loot) : null]

@@ -31,6 +31,7 @@ import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
+import org.l2jmobius.gameserver.livingpop.ClanLife;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
@@ -166,6 +167,7 @@ public class LivingTravelTest
 		testClanTreasury();
 		testClanmateParties();
 		testTraitsAndPartners();
+		testClanMembership();
 
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0)
@@ -4669,6 +4671,75 @@ public class LivingTravelTest
 		check("an older row without traits rolls the same ones again", old.getTraits().equals(rolled) && old.getPartners().isEmpty());
 		final ColdBot fresh = new ColdBot();
 		check("a bot without a row id saves no traits yet", !fresh.getStatsJson().contains("traits"));
+	}
+
+	private static void testClanMembership()
+	{
+		final ClanRules.Settings set = ClanRules.DEFAULTS;
+		check("clan settings default to the agreed values (1 day rejoin wait, 5% a day, level 20, 60% yes, 1 hour retry)", (set.rejoinWaitMs() == 86_400_000L) && near(set.leavePercentPerDay(), 5.0) && (set.playerMinLevel() == 20) && near(set.playerBaseChance(), 60.0) && (set.playerRetryMs() == 3_600_000L) && (set.leavesPerPass() == 10) && near(set.playerClanLeaveFactor(), 0.5) && set.playerClanKeepWhileLeaderOnline());
+
+		check("roles come from the class line", (ClanRules.roleOf(90) == ClanRules.ClanRole.TANK) && (ClanRules.roleOf(97) == ClanRules.ClanRole.HEALER) && (ClanRules.roleOf(116) == ClanRules.ClanRole.BUFFER) && (ClanRules.roleOf(118) == ClanRules.ClanRole.CRAFTER) && (ClanRules.roleOf(117) == ClanRules.ClanRole.SPOILER) && (ClanRules.roleOf(93) == ClanRules.ClanRole.DAMAGE));
+		final List<ClanRules.ClanRole> roster = List.of(ClanRules.ClanRole.TANK, ClanRules.ClanRole.TANK, ClanRules.ClanRole.TANK, ClanRules.ClanRole.DAMAGE);
+		check("a role nobody plays is needed in full, one under its share half, one well covered not at all", near(ClanRules.roleNeed(ClanRules.ClanRole.HEALER, roster), 1.0) && near(ClanRules.roleNeed(ClanRules.ClanRole.DAMAGE, roster), 0.5) && near(ClanRules.roleNeed(ClanRules.ClanRole.TANK, roster), 0.0));
+
+		final BotTraits leaderLike = new BotTraits(90, 95, 50, 50);
+		final BotTraits loner = new BotTraits(5, 10, 50, 50);
+		check("the leader score favours ambition, sociability and many partners", ClanRules.leaderScore(leaderLike, 20, set) > 0.9 && ClanRules.leaderScore(loner, 0, set) < 0.1);
+		final List<ClanRules.Candidate> lead = List.of(new ClanRules.Candidate(1, 70, 90, "z"), new ClanRules.Candidate(2, 20, 90, "z"));
+		final Map<Long, Double> scores = Map.of(1L, 0.1, 2L, 0.9);
+		check("a class's leader is the best score, not the highest level", ClanRules.chooseLeaders(lead, Set.of(), 1, c -> scores.get(c.id())).get(0).id() == 2L);
+		check("without scores the highest level still leads", ClanRules.chooseLeaders(lead, Set.of(), 1).get(0).id() == 1L);
+
+		check("a loner rarely looks for a clan, a sociable bot always does", near(ClanRules.lookChance(0, set), 0.2) && near(ClanRules.lookChance(100, set), 1.0) && near(ClanRules.lookChance(50, set), 0.6));
+		final double good = ClanRules.fit(1.0, 5, true, 0, set);
+		final double poor = ClanRules.fit(0.0, 0, false, 25, set);
+		check("fit: a needed role, partners, the leader's zone and level make a full fit; none of them make none", near(good, 1.0) && near(poor, 0.0) && (ClanRules.fit(1.0, 0, false, 25, set) > ClanRules.fit(0.0, 0, true, 0, set)));
+
+		final ClanRules.Mood content = ClanRules.mood(0.5, false, 30, 80, 0.0, set);
+		check("a member with friends in a growing clan is content", (content.unhappiness() < 0.05) && (content.why() == null));
+		final ClanRules.Mood lonely = ClanRules.mood(0.0, false, 1, 80, 0.0, set);
+		check("a member with no friends in the clan is unhappy for that", (lonely.unhappiness() > 0.3) && "few friends in the clan".equals(lonely.why()));
+		check("a slow clan only counts after the patience days, and by the member's ambition", near(ClanRules.mood(0.5, true, 3, 100, 0.0, set).unhappiness(), 0.0) && (ClanRules.mood(0.5, true, 8, 100, 0.0, set).unhappiness() > ClanRules.mood(0.5, true, 8, 20, 0.0, set).unhappiness()));
+		check("a much better clan elsewhere counts from a fit 0.25 better", near(ClanRules.mood(0.5, false, 1, 50, 0.2, set).unhappiness(), 0.0) && "another clan suits it better".equals(ClanRules.mood(0.5, false, 1, 50, 0.5, set).why()));
+
+		final long day = 86_400_000L;
+		check("leaving: the daily chance is 5% for a fully unhappy bot with no loyalty", near(ClanRules.leaveChance(1.0, 0, false, day, set), 0.05));
+		check("leaving: spread over the passes of a day it adds up to the daily chance", Math.abs((1.0 - Math.pow(1.0 - ClanRules.leaveChance(1.0, 0, false, 300_000L, set), 288)) - 0.05) < 1e-9);
+		check("leaving: a loyal or content bot never leaves, in a player's clan at half the chance", near(ClanRules.leaveChance(1.0, 100, false, day, set), 0.0) && near(ClanRules.leaveChance(0.0, 0, false, day, set), 0.0) && near(ClanRules.leaveChance(1.0, 0, true, day, set), 0.025) && near(ClanRules.leaveChance(1.0, 50, false, day, set), 0.025));
+
+		final long now = 1_000_000L;
+		check("a player in a clan, with a penalty, too low, or a full clan is turned down by the rules", (ClanRules.playerRefusal(40, 7, 0, 5, 10, 0, now, set) != null) && (ClanRules.playerRefusal(40, 0, now + 1, 5, 10, 0, now, set) != null) && (ClanRules.playerRefusal(19, 0, 0, 5, 10, 0, now, set) != null) && (ClanRules.playerRefusal(40, 0, 0, 10, 10, 0, now, set) != null) && (ClanRules.playerRefusal(40, 0, 0, 5, 10, now + 1, now, set) != null));
+		check("a player who meets the rules goes to the roll", ClanRules.playerRefusal(20, 0, now, 5, 10, now, now, set) == null);
+		check("the yes chance: 60%, +20% for a missing role, the leader's sociability moves it 20% either way", near(ClanRules.playerJoinChance(false, 50, set), 0.6) && near(ClanRules.playerJoinChance(true, 50, set), 0.8) && near(ClanRules.playerJoinChance(true, 100, set), 1.0) && near(ClanRules.playerJoinChance(false, 0, set), 0.4));
+
+		final ClanRules.Book book = new ClanRules.Book();
+		book.put(new ClanRules.Entry(268500001, new ClanRules.Roll(30, 5, 4.0, ClanRules.Stance.PEACEFUL), "clan-0001"));
+		final long t = System.currentTimeMillis();
+		book.refuse(42, 268500001, t + 3_600_000L);
+		book.refuse(43, 268500001, t - 1L);
+		final ClanRules.Book reloaded = new ClanRules.Book();
+		reloaded.decode(book.encode());
+		check("a player's wait to ask again survives a restart, a wait that is over is not kept", (reloaded.refusedUntil(42, 268500001, t) == (t + 3_600_000L)) && (reloaded.refusedUntil(43, 268500001, t - 10L) == 0L) && (reloaded.refusedUntil(42, 268500002, t) == 0L) && (reloaded.entries().size() == 1));
+
+		final ClanLife life = new ClanLife();
+		life.joined(5_000L);
+		life.left(268500001, 10_000L);
+		check("a bot stays away from the clan it left for the wait, not from others", life.staysAway(268500001, 10_000L + day - 1, day) && !life.staysAway(268500001, 10_000L + day, day) && !life.staysAway(268500002, 10_001L, day));
+		final ColdBot bot = new ColdBot();
+		bot.setId(77L);
+		bot.getClanLife().left(268500001, 10_000L);
+		bot.getClanLife().joined(20_000L);
+		bot.getClanLife().mood(0.42, "few friends in the clan");
+		final ColdBot again = new ColdBot();
+		again.setId(77L);
+		again.setStatsJson(bot.getStatsJson());
+		check("its clan life (joined, last left, mood) survives a restart", (again.getClanLife().joinedAt() == 20_000L) && (again.getClanLife().leftClan() == 268500001) && (again.getClanLife().leftAt() == 10_000L) && (again.getClanLife().mood() == 42) && "few friends in the clan".equals(again.getClanLife().why()));
+		final ColdBot old = new ColdBot();
+		old.setId(78L);
+		old.setStatsJson("{\"decisions\":[]}");
+		check("an older row has an empty clan life and saves none", old.getClanLife().isEmpty() && !old.getStatsJson().contains("\"clan\""));
+
+		check("a whisper asking to join the clan is recognised, party talk is not", LivingChat.asksToJoinClan("hey can I join your clan?") && LivingChat.asksToJoinClan("invite me to the guild pls") && !LivingChat.asksToJoinClan("can I join your party?") && !LivingChat.asksToJoinClan("invite me") && !LivingChat.asksToJoinClan("nice clan crest"));
 	}
 
 	private static void check(String label, boolean condition)

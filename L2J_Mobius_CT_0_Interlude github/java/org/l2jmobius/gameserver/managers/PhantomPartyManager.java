@@ -545,6 +545,7 @@ public class PhantomPartyManager
 		int rebuffIdx; // which buff in the list is next for the current target
 		int rebuffRefusals; // consecutive native refusals of the current rebuff buff (skipped at REBUFF_MAX_REFUSALS)
 		List<Player> rebuffQueue; // targets still owed a full kit (leader only, a named member, or the whole party)
+		Set<Integer> rebuffPartyCast; // party-wide buffs (chants, songs, dances) this order already cast (FPC-364)
 		boolean healNow; // "heal me" order: heal the leader once even at full HP
 		Skill pendingBuff; // "give me X" / "X on <name>" order: a specific buff to cast next tick
 		Player pendingBuffTarget; // who that on-demand buff goes on (the leader, or a named party member)
@@ -8156,6 +8157,7 @@ public class PhantomPartyManager
 		state.rebuffQueue = targets;
 		state.rebuffIdx = 0;
 		state.rebuffRefusals = 0;
+		state.rebuffPartyCast = new HashSet<>();
 		state.rebuffing = !targets.isEmpty();
 	}
 
@@ -8264,9 +8266,18 @@ public class PhantomPartyManager
 					state.rebuffIdx++; // another buffer's skill already fills this slot (FPC-273) - don't overwrite it
 					continue;
 				}
-				if (npc.isSkillDisabled(buff) || (npc.getCurrentMp() < buff.getMpConsume()))
+				if (PhantomBuffs.landedThisOrder(target, buff, state.rebuffPartyCast))
+				{
+					state.rebuffIdx++; // a party-wide chant this order already cast reached this member too (FPC-364)
+					continue;
+				}
+				if (npc.isSkillDisabled(buff))
 				{
 					return true;
+				}
+				if (npc.getCurrentMp() < buff.getMpConsume())
+				{
+					return false; // out of MP: keep the order, but let the MP rest below run instead of standing dry (FPC-364)
 				}
 				if (!readyToCast(npc))
 				{
@@ -8281,6 +8292,10 @@ public class PhantomPartyManager
 				npc.setTarget(target);
 				if (castClaimedBuff(state, target, buff))
 				{
+					if (buff.getTargetType() == TargetType.PARTY)
+					{
+						state.rebuffPartyCast.add(buff.getId());
+					}
 					state.rebuffIdx++;
 					state.rebuffRefusals = 0;
 				}
@@ -8300,6 +8315,7 @@ public class PhantomPartyManager
 		}
 		state.rebuffing = false;
 		state.rebuffQueue = null;
+		state.rebuffPartyCast = null;
 		return false;
 	}
 

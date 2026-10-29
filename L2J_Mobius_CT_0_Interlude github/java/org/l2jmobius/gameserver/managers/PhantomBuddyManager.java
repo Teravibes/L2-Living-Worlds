@@ -28,8 +28,10 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
@@ -55,6 +57,7 @@ import org.l2jmobius.gameserver.model.groups.PartyMessageType;
 import org.l2jmobius.gameserver.model.skill.BuffInfo;
 import org.l2jmobius.gameserver.model.effects.EffectType;
 import org.l2jmobius.gameserver.model.skill.Skill;
+import org.l2jmobius.gameserver.model.skill.targets.TargetType;
 import org.l2jmobius.gameserver.network.enums.ChatType;
 import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
 
@@ -167,6 +170,7 @@ public class PhantomBuddyManager implements IXmlReader
 		boolean rebuffing; // "rebuff" order: recast the whole kit regardless of time left
 		int rebuffIdx; // which buff in the list is next for the current target
 		List<Player> rebuffQueue; // targets still owed a full kit (owner only, a named member, or the whole party)
+		Set<Integer> rebuffPartyCast; // party-wide buffs (chants, songs, dances) this order already cast (FPC-364)
 		boolean healNow; // "heal me" order: heal the owner once even at full HP
 		Skill pendingBuff; // "give me X" / "X on <name>" order: a specific buff to cast next tick
 		Player pendingBuffTarget; // who that on-demand buff goes on (the owner, or a named party member)
@@ -1435,6 +1439,7 @@ public class PhantomBuddyManager implements IXmlReader
 	{
 		state.rebuffQueue = targets;
 		state.rebuffIdx = 0;
+		state.rebuffPartyCast = new HashSet<>();
 		state.rebuffing = !targets.isEmpty();
 	}
 
@@ -1505,6 +1510,11 @@ public class PhantomBuddyManager implements IXmlReader
 					state.rebuffIdx++; // a party support's skill already fills this slot (FPC-273) - don't overwrite it
 					continue;
 				}
+				if (PhantomBuffs.landedThisOrder(target, buff, state.rebuffPartyCast))
+				{
+					state.rebuffIdx++; // a party-wide chant this order already cast reached this member too (FPC-364)
+					continue;
+				}
 				if (!readyToCast(buddy))
 				{
 					return true; // getting up first; recast this same buff next tick (index NOT advanced, so none is skipped)
@@ -1517,6 +1527,10 @@ public class PhantomBuddyManager implements IXmlReader
 				state.rebuffIdx++;
 				buddy.setTarget(target);
 				buddy.doCast(buff);
+				if (buff.getTargetType() == TargetType.PARTY)
+				{
+					state.rebuffPartyCast.add(buff.getId());
+				}
 				return true;
 			}
 			state.rebuffQueue.remove(0); // finished this target's full kit - on to the next
@@ -1524,6 +1538,7 @@ public class PhantomBuddyManager implements IXmlReader
 		}
 		state.rebuffing = false;
 		state.rebuffQueue = null;
+		state.rebuffPartyCast = null;
 		return false;
 	}
 

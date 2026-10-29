@@ -38,6 +38,7 @@ import org.l2jmobius.gameserver.config.custom.AutoPlayConfig;
 import org.l2jmobius.gameserver.data.sql.CharInfoTable;
 import org.l2jmobius.gameserver.data.xml.ClassListData;
 import org.l2jmobius.gameserver.handler.IAdminCommandHandler;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Playable;
@@ -45,6 +46,7 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.Summon;
 import org.l2jmobius.gameserver.model.actor.appearance.PlayerAppearance;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
+import org.l2jmobius.gameserver.model.actor.holders.player.ClassInfoHolder;
 import org.l2jmobius.gameserver.model.actor.instance.Pet;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.groups.Party;
@@ -80,6 +82,7 @@ public class AdminEditChar implements IAdminCommandHandler
 		"admin_character_info", // given a player name, displays an information window
 		"admin_show_characters", // list of characters
 		"admin_find_character", // find a player by his name or a part of it (case-insensitive)
+		"admin_goto_living", // teleports to a Living Population bot, live or cold
 		"admin_find_ip", // find all the player connections from a given IPv4 number
 		"admin_find_account", // list all the characters from an account (useful for GMs w/o DB access)
 		"admin_find_dualbox", // list all the IPs with more than 1 char logged in (dualbox)
@@ -160,6 +163,18 @@ public class AdminEditChar implements IAdminCommandHandler
 			{ // Case of empty character name
 				activeChar.sendSysMessage("Usage: //find_character <character_name>");
 				listCharacters(activeChar, 0);
+			}
+		}
+		else if (command.startsWith("admin_goto_living"))
+		{
+			final String[] data = command.split(" ");
+			if (data.length > 1)
+			{
+				activeChar.sendMessage(LivingPopulationManager.getInstance().gotoBot(activeChar, data[1]));
+			}
+			else
+			{
+				activeChar.sendSysMessage("Usage: //goto_living <bot_name>");
 			}
 		}
 		else if (command.startsWith("admin_find_ip"))
@@ -917,14 +932,24 @@ public class AdminEditChar implements IAdminCommandHandler
 		final List<Player> players = new ArrayList<>(World.getInstance().getPlayers());
 		players.sort(Comparator.comparingLong(Player::getUptime));
 		
+		final List<String> rows = new ArrayList<>();
+		for (Player player : players)
+		{
+			rows.add("<td width=80><a action=\"bypass -h admin_character_info " + player.getName() + "\">" + (player.isInOfflineMode() ? ("<font color=\"808080\">" + player.getName() + "</font>") : player.getName()) + "</a></td>" + "<td width=110>" + ClassListData.getInstance().getClass(player.getPlayerClass()).getClassName() + "</td><td width=40>" + player.getLevel() + "</td>");
+		}
+		// Cold Living Population bots after the players, in blue: clicking one teleports to it.
+		for (String[] bot : LivingPopulationManager.getInstance().coldBots())
+		{
+			rows.add(coldBotRow(bot));
+		}
+		
 		final NpcHtmlMessage html = new NpcHtmlMessage();
 		html.setFile(activeChar, "data/html/admin/charlist.htm");
 		
-		final PageResult result = PageBuilder.newBuilder(players, 20, "bypass -h admin_show_characters").currentPage(page).pageHandler(NextPrevPageHandler.INSTANCE).formatter(BypassParserFormatter.INSTANCE).style(ButtonsStyle.INSTANCE).bodyHandler((pages, player, sb) ->
+		final PageResult result = PageBuilder.newBuilder(rows, 20, "bypass -h admin_show_characters").currentPage(page).pageHandler(NextPrevPageHandler.INSTANCE).formatter(BypassParserFormatter.INSTANCE).style(ButtonsStyle.INSTANCE).bodyHandler((pages, row, sb) ->
 		{
 			sb.append("<tr>");
-			sb.append("<td width=80><a action=\"bypass -h admin_character_info " + player.getName() + "\">" + ((player.isInOfflineMode() ? ("<font color=\"808080\">" + player.getName() + "</font>") : player.getName()) + "</a></td>"));
-			sb.append("<td width=110>" + ClassListData.getInstance().getClass(player.getPlayerClass()).getClassName() + "</td><td width=40>" + player.getLevel() + "</td>");
+			sb.append(row);
 			sb.append("</tr>");
 		}).build();
 		
@@ -939,6 +964,17 @@ public class AdminEditChar implements IAdminCommandHandler
 		
 		html.replace("%players%", result.getBodyTemplate().toString());
 		activeChar.sendPacket(html);
+	}
+	
+	/**
+	 * A cold Living Population bot in the character lists: shown in blue, its name teleports to it.
+	 * @param bot {name, class id, level} from {@link LivingPopulationManager#coldBots()}
+	 * @return the row's cells
+	 */
+	private static String coldBotRow(String[] bot)
+	{
+		final ClassInfoHolder info = ClassListData.getInstance().getClass(Integer.parseInt(bot[1]));
+		return "<td width=80><a action=\"bypass -h admin_goto_living " + bot[0] + "\"><font color=\"6699FF\">" + bot[0] + "</font></a></td>" + "<td width=110>" + ((info != null) ? info.getClassName() : "") + "</td><td width=40>" + bot[2] + "</td>";
 	}
 	
 	private void showCharacterInfo(Player activeChar, Player targetPlayer)
@@ -1139,6 +1175,18 @@ public class AdminEditChar implements IAdminCommandHandler
 			if (charactersFound > 20)
 			{
 				break;
+			}
+		}
+		for (String[] bot : LivingPopulationManager.getInstance().coldBots())
+		{
+			if (charactersFound > 20)
+			{
+				break;
+			}
+			if (bot[0].toLowerCase().contains(characterToFind.toLowerCase()))
+			{
+				charactersFound += 1;
+				replyMSG.append("<tr>" + coldBotRow(bot) + "</tr>");
 			}
 		}
 		

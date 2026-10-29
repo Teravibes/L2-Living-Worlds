@@ -157,11 +157,11 @@ public final class LivingSupplies
 
 	/**
 	 * @param classId a class id
-	 * @return whether the class spoils its kills (Scavenger, Bounty Hunter and Fortune Seeker)
+	 * @return whether the class spoils its kills (Dwarven Fighter, which learns Spoil at 10, Scavenger, Bounty Hunter and Fortune Seeker)
 	 */
 	public static boolean isSpoiler(int classId)
 	{
-		return (classId == 54) || (classId == 55) || (classId == 117);
+		return (classId == 53) || (classId == 54) || (classId == 55) || (classId == 117);
 	}
 
 	/**

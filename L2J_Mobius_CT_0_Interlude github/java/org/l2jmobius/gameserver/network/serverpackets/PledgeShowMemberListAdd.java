@@ -21,6 +21,7 @@
 package org.l2jmobius.gameserver.network.serverpackets;
 
 import org.l2jmobius.commons.network.WritableBuffer;
+import org.l2jmobius.gameserver.livingpop.LivingClans;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.clan.ClanMember;
 import org.l2jmobius.gameserver.network.GameClient;
@@ -39,7 +40,7 @@ public class PledgeShowMemberListAdd extends ServerPacket
 		_name = player.getName();
 		_level = player.getLevel();
 		_classId = player.getPlayerClass().getId();
-		_isOnline = player.isOnline() ? player.getObjectId() : 0;
+		_isOnline = LivingClans.shownOnline(player.getObjectId(), player.isOnline()) ? player.getObjectId() : 0; // Living Population hook: living bots show online
 		_pledgeType = player.getPledgeType();
 	}
 	
@@ -48,7 +49,7 @@ public class PledgeShowMemberListAdd extends ServerPacket
 		_name = cm.getName();
 		_level = cm.getLevel();
 		_classId = cm.getClassId();
-		_isOnline = cm.isOnline() ? cm.getObjectId() : 0;
+		_isOnline = LivingClans.shownOnline(cm.getObjectId(), cm.isOnline()) ? cm.getObjectId() : 0; // Living Population hook
 		_pledgeType = cm.getPledgeType();
 	}
 	

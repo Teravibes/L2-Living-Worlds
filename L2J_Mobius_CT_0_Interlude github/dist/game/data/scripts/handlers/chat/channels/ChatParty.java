@@ -18,6 +18,7 @@ package handlers.chat.channels;
 
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.handler.IChatHandler;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.managers.PhantomBuddyManager;
 import org.l2jmobius.gameserver.managers.PhantomPartyManager;
 import org.l2jmobius.gameserver.model.actor.Player;
@@ -64,6 +65,9 @@ public class ChatParty implements IChatHandler
 
 		// Recruited combat party members react too: "assist", "attack freely", "follow", "hold", "brb", "bye".
 		PhantomPartyManager.getInstance().handlePartyChat(activeChar, text);
+
+		// Living clans: "can I join your clan?" asks the clan of a living bot in the party.
+		LivingPopulationManager.getInstance().handlePartyChat(activeChar, text);
 	}
 	
 	@Override

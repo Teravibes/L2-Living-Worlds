@@ -27,7 +27,12 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import org.l2jmobius.gameserver.livingpop.ClanGoals;
+import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
+import org.l2jmobius.gameserver.livingpop.BotTraits;
+import org.l2jmobius.gameserver.livingpop.PartyHistory;
+import org.l2jmobius.gameserver.livingpop.ClanLife;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
@@ -159,6 +164,11 @@ public class LivingTravelTest
 		testTownWalks();
 		testTownErrands();
 		testFreeTeleports();
+		testClans();
+		testClanTreasury();
+		testClanmateParties();
+		testTraitsAndPartners();
+		testClanMembership();
 
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0)
@@ -1859,7 +1869,7 @@ public class LivingTravelTest
 
 		final List<DropYield.Drop> spoil = List.of(new DropYield.Drop(1, 100, 50, 2, 2));
 		check("spoils count only for a spoiler", near(DropYield.perKill(List.of(), spoil, true, 20, 20, plain, ITEMS).loot(), 100) && near(DropYield.perKill(List.of(), spoil, false, 20, 20, plain, ITEMS).loot(), 0));
-		check("spoiler classes", LivingSupplies.isSpoiler(54) && LivingSupplies.isSpoiler(55) && LivingSupplies.isSpoiler(117) && !LivingSupplies.isSpoiler(56));
+		check("spoiler classes", LivingSupplies.isSpoiler(53) && LivingSupplies.isSpoiler(54) && LivingSupplies.isSpoiler(55) && LivingSupplies.isSpoiler(117) && !LivingSupplies.isSpoiler(56));
 
 		final DropYield.Yield average = DropYield.average(List.of(new DropYield.Yield(100, 10), new DropYield.Yield(20, 50)), List.of(3, 1));
 		check("zone yield is weighted by spawn count", near(average.adena(), 80) && near(average.loot(), 20));
@@ -4407,6 +4417,409 @@ public class LivingTravelTest
 		check("unrated party member has its own sentinel", bot.getSoloKillRate() < 0);
 		bot.setSoloKillRate(0);
 		check("zero party contribution remains a measured rate", bot.getSoloKillRate() == 0);
+	}
+
+	private static void testClans()
+	{
+		final long now = 1_000_000L;
+		check("a level 9 bot cannot found a clan", !ClanRules.mayFound(9, 0, 0L, now));
+		check("a level 10 bot can", ClanRules.mayFound(10, 0, 0L, now));
+		check("not one already in a clan, nor one under the create penalty", !ClanRules.mayFound(40, 7, 0L, now) && !ClanRules.mayFound(40, 0, now + 1, now) && ClanRules.mayFound(40, 0, now, now));
+		check("names: 2 to 16 letters and digits", ClanRules.validName("Ab") && ClanRules.validName("Dunael123") && !ClanRules.validName("A") && !ClanRules.validName("Abcdefghijklmnopq") && !ClanRules.validName("Bad Name"));
+
+		check("the clan count set wins; with none, one clan per 100 bots, at least one", (ClanRules.clanCount(500, 15, 100) == 15) && (ClanRules.clanCount(5000, 15, 100) == 15) && (ClanRules.clanCount(500, 0, 100) == 5) && (ClanRules.clanCount(50, 0, 100) == 1) && (ClanRules.clanCount(3100, 0, 100) == 31));
+		final Random dice = new Random(11);
+		final List<ClanRules.Candidate> pool = new ArrayList<>();
+		for (int i = 0; i < 400; i++)
+		{
+			pool.add(new ClanRules.Candidate(i, 10 + (i % 70), 88 + (i % 31), "z" + (i % 5)));
+		}
+		final List<ClanRules.Candidate> leaders = ClanRules.chooseLeaders(pool, Set.of(), ClanRules.clanCount(3100, 0, 100));
+		final Set<Integer> classes = new HashSet<>();
+		for (ClanRules.Candidate leader : leaders)
+		{
+			classes.add(leader.third());
+		}
+		check("leaders: 31 of them, one for every third class", (leaders.size() == 31) && (classes.size() == 31));
+		check("leaders: never more than the clans wanted, each from a different third class first", (ClanRules.chooseLeaders(pool, Set.of(), 15).size() == 15) && (ClanRules.chooseLeaders(pool, Set.of(), 15).stream().map(ClanRules.Candidate::third).distinct().count() == 15) && ClanRules.chooseLeaders(pool, Set.of(), 0).isEmpty());
+		check("a covered class gets no second leader before the others", ClanRules.chooseLeaders(pool, Set.of(88), 30).stream().noneMatch(c -> c.third() == 88));
+		check("a class nobody can lead is left out, the rest still get theirs", ClanRules.chooseLeaders(pool.stream().filter(c -> c.third() != 100).toList(), Set.of(), 30).stream().map(ClanRules.Candidate::third).distinct().count() == 30);
+		check("past the floor the highest levels lead", ClanRules.chooseLeaders(pool, Set.of(), 33).stream().filter(c -> c.level() >= 79).count() >= 3);
+
+		final int[] sizes = new int[4];
+		final int[] ambitions = new int[4];
+		final int[] stances = new int[3];
+		boolean inBands = true;
+		boolean sizeFits = true;
+		final int n = 20_000;
+		for (int i = 0; i < n; i++)
+		{
+			final ClanRules.Roll roll = ClanRules.roll(dice, 30, 50, 80);
+			sizes[java.util.Arrays.binarySearch(ClanRules.SIZES, roll.size())]++;
+			final int a = java.util.Arrays.binarySearch(ClanRules.AMBITIONS, roll.ambition());
+			ambitions[a]++;
+			stances[roll.stance().ordinal()]++;
+			final double[] band = ClanRules.TITHE_BANDS[a];
+			inBands &= (roll.tithe() >= band[0]) && (roll.tithe() <= band[1]);
+			sizeFits &= (roll.ambition() < 7) || (roll.size() >= ((roll.ambition() >= 8) ? 80 : 50));
+		}
+		check("rolls: the tithe falls in its ambition's band", inBands);
+		check("rolls: the size is raised to fit the ambition (7 needs 50, so 80; 8 needs 80)", sizeFits && (ClanRules.fitSize(15, 7, 30, 50, 80) == 80) && (ClanRules.fitSize(15, 8, 30, 50, 80) == 80) && (ClanRules.fitSize(15, 5, 30, 50, 80) == 15) && (ClanRules.fitSize(15, 6, 30, 50, 80) == 30));
+		check("rolls: ambitions 40/30/20/10 and stances 70/25/5 percent", (Math.abs(ambitions[0] / (double) n - 0.40) < 0.02) && (Math.abs(ambitions[1] / (double) n - 0.30) < 0.02) && (Math.abs(ambitions[2] / (double) n - 0.20) < 0.02) && (Math.abs(ambitions[3] / (double) n - 0.10) < 0.02) && (Math.abs(stances[0] / (double) n - 0.70) < 0.02) && (Math.abs(stances[1] / (double) n - 0.25) < 0.02) && (Math.abs(stances[2] / (double) n - 0.05) < 0.02));
+		check("rolls: every size comes up", (sizes[0] > 0) && (sizes[1] > 0) && (sizes[2] > 0) && (sizes[3] > 0));
+
+		final List<String> crestSets = new ArrayList<>();
+		for (int i = 0; i < 60; i++)
+		{
+			crestSets.add("clan-" + i);
+		}
+		final Set<String> used = new HashSet<>(Set.of("clan-0", "clan-1"));
+		boolean unique = true;
+		for (int i = 0; i < 58; i++)
+		{
+			final String set = ClanRules.pickCrest(crestSets, used, dice);
+			unique &= (set != null) && used.add(set);
+		}
+		check("crests: no set is worn twice, and none is left when all are used", unique && (ClanRules.pickCrest(crestSets, used, dice) == null));
+
+		final ClanRules.Candidate leader = new ClanRules.Candidate(1, 50, 90, "gludio");
+		final List<ClanRules.Candidate> near = ClanRules.nearest(leader, List.of(new ClanRules.Candidate(2, 50, 0, "giran"), new ClanRules.Candidate(3, 20, 0, "gludio"), new ClanRules.Candidate(4, 49, 0, "giran"), new ClanRules.Candidate(5, 80, 0, null)), 3);
+		check("recruits: the leader's zone first, then the nearest level", near.stream().map(ClanRules.Candidate::id).toList().equals(List.of(3L, 2L, 4L)));
+		check("recruits: up to the target or the server's cap, whichever is lower", (ClanRules.room(30, 10, 4) == 6) && (ClanRules.room(15, 40, 15) == 0) && (ClanRules.room(15, 40, 20) == 0) && (ClanRules.room(80, 40, 3) == 37));
+
+		final ClanRules.Book book = new ClanRules.Book();
+		book.put(new ClanRules.Entry(268500001, new ClanRules.Roll(40, 7, 6.35, ClanRules.Stance.AGGRESSIVE), "clan-0123"));
+		book.put(new ClanRules.Entry(268500002, new ClanRules.Roll(15, 2, 1.0, ClanRules.Stance.PEACEFUL), ""));
+		final ClanRules.Book reloaded = new ClanRules.Book();
+		reloaded.decode(book.encode() + "garbage\n");
+		check("writing the book out does not mark it saved; only a save that reached the disk does", book.dirty() && !book.encode().isEmpty() && book.dirty());
+		book.saved();
+		check("after a save that reached the disk the book is clean until the next change", !book.dirty());
+		check("the book survives a restart, a damaged line is skipped", reloaded.entries().size() == 2 && reloaded.get(268500001).equals(book.get(268500001)) && reloaded.get(268500002).equals(book.get(268500002)) && !reloaded.dirty());
+		boolean snapshot = true;
+		try
+		{
+			for (ClanRules.Entry entry : reloaded.entries())
+			{
+				reloaded.put(new ClanRules.Entry(entry.clanId() + 10, entry.roll(), entry.crest())); // a hot founding recorded while the pass reads
+			}
+		}
+		catch (java.util.ConcurrentModificationException e)
+		{
+			snapshot = false;
+		}
+		check("the book's entries are a snapshot: a founding recorded mid-read does not break the reader", snapshot && (reloaded.entries().size() == 4));
+
+		final ColdBot member = new ColdBot();
+		member.setId(7);
+		member.setCharId(9001);
+		final ColdBot fresh = new ColdBot();
+		fresh.setId(8);
+		final List<ColdBot> bots = List.of(member, fresh);
+		ClanRules.restoreMembership(bots, Map.of(9001L, 268500001));
+		check("membership comes back from the server's rows after a restart; a bot with no character has none", (member.getClanId() == 268500001L) && (fresh.getClanId() == 0L));
+		check("a bot that goes hot is linked to its clan once, and again if it lost the link", ClanRules.needsAttach(268500001, false, 268500001) && ClanRules.needsAttach(268500001, true, 0) && !ClanRules.needsAttach(268500001, true, 268500001) && !ClanRules.needsAttach(0, false, 0));
+		ClanRules.restoreMembership(bots, Map.of(9001L, 268500001));
+		check("and a hot-then-cold bot keeps its clan id", member.getClanId() == 268500001L);
+	}
+
+	private static void testClanTreasury()
+	{
+		final java.util.function.IntPredicate none = item -> false;
+		final java.util.function.IntPredicate all = item -> true;
+		final ClanRules.Cost first = ClanRules.levelUpCost(0, 2, 20_000L, 650_000L, none);
+		final ClanRules.Cost second = ClanRules.levelUpCost(1, 2, 120_000L, 2_500_000L, none);
+		check("a clan with funds and a qualifying leader levels up and pays exactly the server cost (0 to 1: 20,000 SP and 650,000 adena)", (first != null) && (first.sp() == 20_000L) && (first.adena() == 650_000L) && (first.item() == 0));
+		check("1 to 2 costs 100,000 SP and 2,500,000 adena", (second != null) && (second.sp() == 100_000L) && (second.adena() == 2_500_000L));
+		check("a poor clan does not (one adena short), nor a leader short of SP", (ClanRules.levelUpCost(0, 2, 20_000L, 649_999L, none) == null) && (ClanRules.levelUpCost(0, 2, 19_999L, 650_000L, none) == null) && (ClanRules.levelUpCost(1, 2, 100_000L, 2_499_999L, none) == null));
+		check("level 2 to 3 needs the Blood Mark held, level 3 the Manifesto, level 4 the Seal", (ClanRules.levelUpCost(2, 5, 350_000L, 0L, none) == null) && (ClanRules.levelUpCost(2, 5, 350_000L, 0L, all).item() == 1419) && (ClanRules.levelUpCost(3, 5, 1_000_000L, 0L, all).item() == 3874) && (ClanRules.levelUpCost(4, 5, 2_500_000L, 0L, all).item() == 3870));
+		check("the level stops at the ambition", (ClanRules.levelUpCost(2, 2, 9_999_999L, 99_999_999L, all) == null) && (ClanRules.levelUpCost(5, 5, 9_999_999L, 99_999_999L, all) == null) && (ClanRules.levelUpCost(1, 2, 9_999_999L, 99_999_999L, all) != null));
+		check("level 5 and up need reputation (Phase C3): no cost here, whatever the ambition", (ClanRules.levelCost(5) == null) && (ClanRules.levelUpCost(5, 8, 9_999_999L, 99_999_999L, all) == null) && (ClanRules.levelUpCost(7, 8, 9_999_999L, 99_999_999L, all) == null));
+		boolean inBand = true;
+		final Random dice = new Random(3);
+		for (int i = 0; i < 2000; i++)
+		{
+			final ClanRules.Roll roll = ClanRules.roll(dice, 30, 50, 80);
+			final long paid = ClanRules.tithe(100_000L, roll.tithe(), Long.MAX_VALUE);
+			final double[] band = ClanRules.TITHE_BANDS[java.util.Arrays.binarySearch(ClanRules.AMBITIONS, roll.ambition())];
+			inBand &= (paid >= Math.floor(100_000L * band[0] / 100.0)) && (paid <= Math.ceil(100_000L * band[1] / 100.0));
+		}
+		check("the tithe follows its band: 1-10 percent of income, by ambition", inBand && (ClanRules.tithe(100_000L, 3.5, Long.MAX_VALUE) == 3_500L) && (ClanRules.tithe(0L, 5.0, 10L) == 0L));
+		check("a member never pays more than it holds", ClanRules.tithe(100_000L, 10.0, 400L) == 400L);
+		final DropYield.Items clanItems = new DropYield.Items()
+		{
+			@Override
+			public long sellPrice(int itemId)
+			{
+				return (itemId == 1419) || (itemId == 900) ? 0L : 100L; // Blood Mark has no price, 900 is a quest item
+			}
+
+			@Override
+			public boolean herb(int itemId)
+			{
+				return itemId == 8600;
+			}
+
+			@Override
+			public boolean carried(int itemId)
+			{
+				return itemId == 1419;
+			}
+		};
+		final List<DropYield.Drop> bloodQueen = List.of(new DropYield.Drop(1419, 100, 40, 1, 1), new DropYield.Drop(900, 100, 100, 1, 1), new DropYield.Drop(8600, 100, 100, 1, 1));
+		final Map<Integer, Double> found = DropYield.counts(bloodQueen, List.of(), false, 60, 60, DropYield.Rates.plain(), clanItems);
+		check("an unpriced real drop (Blood Mark) lands in the bag, a herb and a quest item still do not", (found.size() == 1) && found.containsKey(1419) && (found.get(1419) > 0.0));
+		check("it adds no loot value", near(DropYield.perKill(bloodQueen, List.of(), false, 60, 60, DropYield.Rates.plain(), clanItems).loot(), 0.0));
+		check("the clan items are Blood Mark, Manifesto and Seal", java.util.Arrays.equals(ClanRules.CLAN_ITEMS, new int[] {1419, 3874, 3870}));
+		final ClanRules.Pending pending = new ClanRules.Pending();
+		pending.add(7, 100L);
+		pending.add(7, 50L);
+		pending.add(8, 5L);
+		pending.add(9, 0L);
+		check("the adena waiting for a clan can be read without draining it", (pending.waiting(7) == 150L) && (pending.waiting(9) == 0L) && (pending.waiting(42) == 0L));
+		final Map<Integer, Long> drained = pending.drain();
+		check("tithes wait and drain whole at the snapshot, then nothing is left to lose", drained.equals(Map.of(7, 150L, 8, 5L)) && pending.drain().isEmpty());
+		check("a real player's clan gets a tithe in the middle band, 3 to 5 percent (MANUAL)", (ClanRules.PLAYER_CLAN_TITHE >= 3.0) && (ClanRules.PLAYER_CLAN_TITHE <= 5.0) && (ClanRules.tithe(100_000L, ClanRules.PLAYER_CLAN_TITHE, Long.MAX_VALUE) == 4_000L));
+		check("a hot leader's cost is judged on its live SP like a cold one's", (ClanRules.levelUpCost(0, 2, 20_000L, 650_000L, item -> false) != null) && (ClanRules.levelUpCost(0, 2, 19_999L, 650_000L, item -> false) == null));
+		final int[] cap = {10, 15, 20, 30, 40, 40}; // Clan.getMaxNrOfMembers(0) for levels 0 to 5 (Clan.java:617-654)
+		check("the cap grows with the level, and recruiting follows it up to the target", (ClanRules.room(30, cap[0], 10) == 0) && (ClanRules.room(30, cap[1], 10) == 5) && (ClanRules.room(30, cap[3], 10) == 20) && (ClanRules.room(80, cap[4], 10) == 30));
+	}
+
+	private static void testClanmateParties()
+	{
+		final BotParties.Params params = BotParties.Params.defaults();
+		check("a clanmate in the zone triples the chance to want a group, at most certain", near(BotParties.groupChance(0.25, true), 0.75) && near(BotParties.groupChance(0.25, false), 0.25) && near(BotParties.groupChance(0.5, true), 1.0) && near(BotParties.groupChance(0.0, true), 0.0));
+		final long[] next = { 500L };
+		// Two parties with room in the zone: the bot is closer in level to party 300, but its clanmate is in party 400.
+		final List<BotParties.Join> joins = BotParties.form(List.of(
+			new BotParties.Member(1, 30, "Woods", 300, false, false, true, 0L),
+			new BotParties.Member(2, 30, "Woods", 300, false, false, true, 0L),
+			new BotParties.Member(3, 34, "Woods", 400, false, false, true, 77L),
+			new BotParties.Member(4, 34, "Woods", 400, false, false, true, 0L),
+			new BotParties.Member(5, 31, "Woods", 0, false, true, true, 77L)), () -> next[0]++, params);
+		check("a bot joins the party with its clanmate before a closer one", (joins.size() == 1) && (joins.get(0).id() == 5L) && (joins.get(0).party() == 400L));
+		final List<BotParties.Join> noClan = BotParties.form(List.of(
+			new BotParties.Member(1, 30, "Woods", 300, false, false, true, 0L),
+			new BotParties.Member(3, 34, "Woods", 400, false, false, true, 0L),
+			new BotParties.Member(5, 31, "Woods", 0, false, true, true, 0L)), () -> next[0]++, params);
+		check("without a clan it still takes the closest in level", (noClan.size() == 1) && (noClan.get(0).party() == 300L));
+		// New parties: four seekers by level 40, 41 (clan 9), 42, 43 (clan 9): the clanmates pair up first.
+		final List<BotParties.Join> pairs = BotParties.form(List.of(
+			new BotParties.Member(11, 40, "Cave", 0, false, true, true, 0L),
+			new BotParties.Member(12, 41, "Cave", 0, false, true, true, 9L),
+			new BotParties.Member(13, 42, "Cave", 0, false, true, true, 0L),
+			new BotParties.Member(14, 43, "Cave", 0, false, true, true, 9L)), () -> next[0]++, new BotParties.Params(true, 5, 2, 1L, 2L, 2, 0.75));
+		final Map<Long, Long> partyOf = new HashMap<>();
+		for (BotParties.Join join : pairs)
+		{
+			partyOf.put(join.id(), join.party());
+		}
+		check("seekers of one clan form their own party first", (pairs.size() == 4) && partyOf.get(12L).equals(partyOf.get(14L)) && partyOf.get(11L).equals(partyOf.get(13L)) && !partyOf.get(11L).equals(partyOf.get(12L)));
+		check("a bot without the clan argument is in no clan", new BotParties.Member(1, 30, "Woods", 0, false, true, true).clan() == 0L);
+	}
+
+	private static void testTraitsAndPartners()
+	{
+		final BotTraits first = BotTraits.roll(4242L);
+		check("traits are rolled the same for the same bot id", first.equals(BotTraits.roll(4242L)));
+		boolean differ = false;
+		boolean inRange = true;
+		for (long id = 1; id <= 200; id++)
+		{
+			final BotTraits t = BotTraits.roll(id);
+			differ |= !t.equals(first);
+			inRange &= (t.sociability() >= 0) && (t.sociability() <= 100) && (t.ambition() >= 0) && (t.ambition() <= 100) && (t.loyalty() >= 0) && (t.loyalty() <= 100) && (t.aggression() >= 0) && (t.aggression() <= 100);
+		}
+		check("traits differ between bots and stay within 0 to 100", differ && inRange);
+		check("traits are clamped to 0 to 100", new BotTraits(-5, 150, 50, 0).equals(new BotTraits(0, 100, 50, 0)));
+
+		final PartyHistory history = new PartyHistory();
+		history.record(7L, 100L);
+		history.record(7L, 200L);
+		history.record(8L, 150L);
+		check("runs together are counted per partner", (history.runsWith(7L) == 2) && (history.runsWith(8L) == 1) && (history.runsWith(9L) == 0));
+		check("partners come most runs first", history.partners().get(0).botId() == 7L);
+		for (long id = 100; id < 100 + PartyHistory.MAX_PARTNERS; id++)
+		{
+			history.record(id, 300L + id);
+		}
+		check("the history stays capped and forgets the partner with the fewest runs, oldest first", (history.partners().size() == PartyHistory.MAX_PARTNERS) && (history.runsWith(7L) == 2) && (history.runsWith(8L) == 0));
+
+		// Both survive a save and a reload of the bot row (stats_json), as a restart does.
+		final ColdBot bot = new ColdBot();
+		bot.setId(4242L);
+		bot.getPartners().record(5L, 1000L);
+		bot.getPartners().record(5L, 2000L);
+		bot.getPartners().record(6L, 1500L);
+		final BotTraits rolled = bot.getTraits();
+		final String saved = bot.getStatsJson();
+		check("the bot row saves its traits and party history", saved.contains("\"traits\":") && saved.contains("\"partners\":"));
+		final ColdBot reloaded = new ColdBot();
+		reloaded.setId(4242L);
+		reloaded.setTraits(new BotTraits(1, 2, 3, 4));
+		reloaded.setStatsJson(saved);
+		check("traits come back after a restart", reloaded.getTraits().equals(rolled));
+		check("party history comes back after a restart", (reloaded.getPartners().runsWith(5L) == 2) && (reloaded.getPartners().runsWith(6L) == 1));
+		final ColdBot custom = new ColdBot();
+		custom.setId(4242L);
+		custom.setTraits(new BotTraits(10, 20, 30, 40));
+		final ColdBot customReloaded = new ColdBot();
+		customReloaded.setId(4242L);
+		customReloaded.setStatsJson(custom.getStatsJson());
+		check("saved traits win over the roll", customReloaded.getTraits().equals(new BotTraits(10, 20, 30, 40)));
+		final ColdBot old = new ColdBot();
+		old.setId(4242L);
+		old.setStatsJson("{\"decisions\":[]}");
+		check("an older row without traits rolls the same ones again", old.getTraits().equals(rolled) && old.getPartners().isEmpty());
+		final ColdBot fresh = new ColdBot();
+		check("a bot without a row id saves no traits yet", !fresh.getStatsJson().contains("traits"));
+	}
+
+	private static void testClanMembership()
+	{
+		final ClanRules.Settings set = ClanRules.DEFAULTS;
+		check("clan settings default to the agreed values (1 day rejoin wait, 5% a day, level 20, 60% yes, 1 hour retry)", (set.rejoinWaitMs() == 86_400_000L) && near(set.leavePercentPerDay(), 5.0) && (set.playerMinLevel() == 20) && near(set.playerBaseChance(), 60.0) && (set.playerRetryMs() == 3_600_000L) && (set.leavesPerPass() == 10) && near(set.playerClanLeaveFactor(), 0.5) && set.playerClanKeepWhileLeaderOnline());
+
+		check("roles come from the class line", (ClanRules.roleOf(90) == ClanRules.ClanRole.TANK) && (ClanRules.roleOf(97) == ClanRules.ClanRole.HEALER) && (ClanRules.roleOf(116) == ClanRules.ClanRole.BUFFER) && (ClanRules.roleOf(118) == ClanRules.ClanRole.CRAFTER) && (ClanRules.roleOf(117) == ClanRules.ClanRole.SPOILER) && (ClanRules.roleOf(93) == ClanRules.ClanRole.DAMAGE));
+		final List<ClanRules.ClanRole> roster = List.of(ClanRules.ClanRole.TANK, ClanRules.ClanRole.TANK, ClanRules.ClanRole.TANK, ClanRules.ClanRole.DAMAGE);
+		check("a role nobody plays is needed in full, one under its share half, one well covered not at all", near(ClanRules.roleNeed(ClanRules.ClanRole.HEALER, roster), 1.0) && near(ClanRules.roleNeed(ClanRules.ClanRole.DAMAGE, roster), 0.5) && near(ClanRules.roleNeed(ClanRules.ClanRole.TANK, roster), 0.0));
+
+		final BotTraits leaderLike = new BotTraits(90, 95, 50, 50);
+		final BotTraits loner = new BotTraits(5, 10, 50, 50);
+		check("the leader score favours ambition, sociability and many partners", ClanRules.leaderScore(leaderLike, 20, set) > 0.9 && ClanRules.leaderScore(loner, 0, set) < 0.1);
+		final List<ClanRules.Candidate> lead = List.of(new ClanRules.Candidate(1, 70, 90, "z"), new ClanRules.Candidate(2, 20, 90, "z"));
+		final Map<Long, Double> scores = Map.of(1L, 0.1, 2L, 0.9);
+		check("a class's leader is the best score, not the highest level", ClanRules.chooseLeaders(lead, Set.of(), 1, c -> scores.get(c.id())).get(0).id() == 2L);
+		check("without scores the highest level still leads", ClanRules.chooseLeaders(lead, Set.of(), 1).get(0).id() == 1L);
+
+		check("a loner rarely looks for a clan, a sociable bot always does", near(ClanRules.lookChance(0, set), 0.2) && near(ClanRules.lookChance(100, set), 1.0) && near(ClanRules.lookChance(50, set), 0.6));
+		final double good = ClanRules.fit(1.0, 5, true, 0, set);
+		final double poor = ClanRules.fit(0.0, 0, false, 25, set);
+		check("fit: a needed role, partners, the leader's zone and level make a full fit; none of them make none", near(good, 1.0) && near(poor, 0.0) && (ClanRules.fit(1.0, 0, false, 25, set) > ClanRules.fit(0.0, 0, true, 0, set)));
+
+		final ClanRules.Mood content = ClanRules.mood(0.5, false, 30, 80, 0.0, set);
+		check("a member with friends in a growing clan is content", (content.unhappiness() < 0.05) && (content.why() == null));
+		final ClanRules.Mood lonely = ClanRules.mood(0.0, false, 1, 80, 0.0, set);
+		check("a member with no friends in the clan is unhappy for that", (lonely.unhappiness() > 0.3) && "few friends in the clan".equals(lonely.why()));
+		check("a slow clan only counts after the patience days, and by the member's ambition", near(ClanRules.mood(0.5, true, 3, 100, 0.0, set).unhappiness(), 0.0) && (ClanRules.mood(0.5, true, 8, 100, 0.0, set).unhappiness() > ClanRules.mood(0.5, true, 8, 20, 0.0, set).unhappiness()));
+		check("a much better clan elsewhere counts from a fit 0.25 better", near(ClanRules.mood(0.5, false, 1, 50, 0.2, set).unhappiness(), 0.0) && "another clan suits it better".equals(ClanRules.mood(0.5, false, 1, 50, 0.5, set).why()));
+
+		final long day = 86_400_000L;
+		check("leaving: the daily chance is 5% for a fully unhappy bot with no loyalty", near(ClanRules.leaveChance(1.0, 0, false, day, set), 0.05));
+		check("leaving: spread over the passes of a day it adds up to the daily chance", Math.abs((1.0 - Math.pow(1.0 - ClanRules.leaveChance(1.0, 0, false, 300_000L, set), 288)) - 0.05) < 1e-9);
+		check("leaving: a loyal or content bot never leaves, in a player's clan at half the chance", near(ClanRules.leaveChance(1.0, 100, false, day, set), 0.0) && near(ClanRules.leaveChance(0.0, 0, false, day, set), 0.0) && near(ClanRules.leaveChance(1.0, 0, true, day, set), 0.025) && near(ClanRules.leaveChance(1.0, 50, false, day, set), 0.025));
+
+		final long now = 1_000_000L;
+		check("a player in a clan, with a penalty, too low, or a full clan is turned down by the rules", (ClanRules.playerRefusal(40, 7, 0, 5, 10, 0, now, set) != null) && (ClanRules.playerRefusal(40, 0, now + 1, 5, 10, 0, now, set) != null) && (ClanRules.playerRefusal(19, 0, 0, 5, 10, 0, now, set) != null) && (ClanRules.playerRefusal(40, 0, 0, 10, 10, 0, now, set) != null) && (ClanRules.playerRefusal(40, 0, 0, 5, 10, now + 1, now, set) != null));
+		check("a player who meets the rules goes to the roll", ClanRules.playerRefusal(20, 0, now, 5, 10, now, now, set) == null);
+		check("the yes chance: 60%, +20% for a missing role, the leader's sociability moves it 20% either way", near(ClanRules.playerJoinChance(false, 50, set), 0.6) && near(ClanRules.playerJoinChance(true, 50, set), 0.8) && near(ClanRules.playerJoinChance(true, 100, set), 1.0) && near(ClanRules.playerJoinChance(false, 0, set), 0.4));
+
+		final ClanRules.Book book = new ClanRules.Book();
+		book.put(new ClanRules.Entry(268500001, new ClanRules.Roll(30, 5, 4.0, ClanRules.Stance.PEACEFUL), "clan-0001"));
+		final long t = System.currentTimeMillis();
+		book.refuse(42, 268500001, t + 3_600_000L);
+		book.refuse(43, 268500001, t - 1L);
+		final ClanRules.Book reloaded = new ClanRules.Book();
+		reloaded.decode(book.encode());
+		check("a player's wait to ask again survives a restart, a wait that is over is not kept", (reloaded.refusedUntil(42, 268500001, t) == (t + 3_600_000L)) && (reloaded.refusedUntil(43, 268500001, t - 10L) == 0L) && (reloaded.refusedUntil(42, 268500002, t) == 0L) && (reloaded.entries().size() == 1));
+
+		check("officers: 20% of the members, at least one once there is a member", (ClanRules.officerSlots(0, 20) == 0) && (ClanRules.officerSlots(3, 20) == 1) && (ClanRules.officerSlots(10, 20) == 2) && (ClanRules.officerSlots(40, 20) == 8));
+		check("officers: 3 days in the clan, and loyalty 60 for a bot; a player needs only the days", ClanRules.officerReady(3.0, 60, set) && !ClanRules.officerReady(2.9, 90, set) && !ClanRules.officerReady(10.0, 59, set) && ClanRules.officerReady(3.0, -1, set));
+		final ClanRules.Book members = new ClanRules.Book();
+		final long first = members.memberSince(42, 268500001, 1_000L);
+		final long later = members.memberSince(42, 268500001, 9_000L);
+		members.memberSince(43, 268500001, 2_000L);
+		members.keepMembers(Set.of(ClanRules.Book.memberKey(42, 268500001)));
+		final ClanRules.Book membersReloaded = new ClanRules.Book();
+		membersReloaded.decode(members.encode());
+		check("a player's time in a living clan counts from when the book first saw it, survives a restart, and is forgotten once it left", (first == 1_000L) && (later == 1_000L) && (membersReloaded.memberSince(42, 268500001, 50_000L) == 1_000L) && (membersReloaded.memberSince(43, 268500001, 50_000L) == 50_000L));
+
+		final ClanGoals.Settings goalSet = ClanGoals.DEFAULTS;
+		check("clan goals: 1 goal at the lowest ambition, 3 at the top, 2 between", (ClanGoals.goalCount(2, goalSet) == 1) && (ClanGoals.goalCount(5, goalSet) == 2) && (ClanGoals.goalCount(7, goalSet) == 2) && (ClanGoals.goalCount(8, goalSet) == 3));
+		final ClanGoals.Goal goal = new ClanGoals.Goal(ClanGoals.Kind.GEAR, 2499, 0, 7L, 1_000L, 0, 1);
+		check("clan goals: a goal stalls after 3 days", !ClanGoals.stale(goal, 1_000L + (3L * 86_400_000L), goalSet) && ClanGoals.stale(goal, 1_001L + (3L * 86_400_000L), goalSet));
+		check("clan goals: a goal spends at most 30% of the treasury and never the next level-up's adena", (ClanGoals.budget(1_000_000L, 0L, goalSet) == 300_000L) && (ClanGoals.budget(1_000_000L, 800_000L, goalSet) == 200_000L) && (ClanGoals.budget(500_000L, 650_000L, goalSet) == 0L));
+		check("clan goals: the fair price at a player's store is 1.2x the trader's, none without a trader price", (ClanGoals.fairCap(1_000L, goalSet) == 1_200L) && (ClanGoals.fairCap(0L, goalSet) == 0L));
+		final List<ClanGoals.Seller> sellers = List.of(new ClanGoals.Seller(ClanGoals.Source.PLAYER_STORE, 1_100L, 1L, "cheap player"), new ClanGoals.Seller(ClanGoals.Source.PLAYER_STORE, 900L, 1L, "cheapest player"), new ClanGoals.Seller(ClanGoals.Source.PLAYER_STORE, 5_000L, 5L, "too high"), new ClanGoals.Seller(ClanGoals.Source.SHOP, 2_000L, 9L, "shop"));
+		final List<ClanGoals.Seller> two = ClanGoals.cheapest(sellers, 2L, 10_000L, 1_200L);
+		check("clan goals: buys from the cheapest sellers first and never above the fair price at a player's store", (two.size() == 2) && (two.get(0).unitPrice() == 900L) && (two.get(1).unitPrice() == 1_100L));
+		final List<ClanGoals.Seller> four = ClanGoals.cheapest(sellers, 4L, 10_000L, 1_200L);
+		check("clan goals: the shop fills what the players' stores lack, and a budget short of the whole count buys nothing", (four.size() == 3) && (four.get(2).source() == ClanGoals.Source.SHOP) && (four.get(2).count() == 2L) && ClanGoals.cheapest(sellers, 4L, 5_000L, 1_200L).isEmpty());
+		check("clan goals: a clan raid takes at most half outsiders and at least one member", ClanGoals.raidMix(3, 3, goalSet) && !ClanGoals.raidMix(2, 3, goalSet) && !ClanGoals.raidMix(0, 2, goalSet) && ClanGoals.raidMix(5, 0, goalSet));
+		final ClanRules.Book goalBook = new ClanRules.Book();
+		goalBook.ledger().setGoals(268500001, List.of(goal, new ClanGoals.Goal(ClanGoals.Kind.CRAFT, 2500, 0, 9L, 2_000L, 4, 10)));
+		for (int i = 0; i < 25; i++)
+		{
+			goalBook.ledger().log(268500001, i, "line " + i + " | with a bar");
+		}
+		final ClanRules.Book goalReloaded = new ClanRules.Book();
+		goalReloaded.decode(goalBook.encode());
+		check("clan goals and the clan log survive a restart; the log keeps the last 20 lines", goalReloaded.ledger().goals(268500001).equals(goalBook.ledger().goals(268500001)) && (goalReloaded.ledger().log(268500001).size() == 20) && goalReloaded.ledger().log(268500001).get(0).text().equals("line 5 / with a bar") && !goalReloaded.dirty());
+		check("clan goals: a price too large for a purse buys nothing", ClanGoals.cheapest(List.of(new ClanGoals.Seller(ClanGoals.Source.SHOP, Long.MAX_VALUE / 2L, 5L, null)), 3L, Long.MAX_VALUE, 0L).isEmpty() && (ClanGoals.total(Long.MAX_VALUE, 2L) == -1L) && ClanGoals.cheapest(List.of(new ClanGoals.Seller(ClanGoals.Source.SHOP, 3_000_000_000L, 1L, null)), 1L, Long.MAX_VALUE, 0L).isEmpty());
+		final long restUntil = System.currentTimeMillis() + 3_600_000L;
+		goalBook.ledger().rest(268500001, goal, restUntil);
+		final ClanRules.Book restReloaded = new ClanRules.Book();
+		restReloaded.decode(goalBook.encode());
+		check("clan goals: a goal dropped unreached rests for its target and member, across a restart", restReloaded.ledger().resting(268500001, ClanGoals.Kind.GEAR, 2499, 7L, restUntil - 1L) && !restReloaded.ledger().resting(268500001, ClanGoals.Kind.GEAR, 2499, 8L, restUntil - 1L) && !restReloaded.ledger().resting(268500001, ClanGoals.Kind.GEAR, 2499, 7L, restUntil) && (restReloaded.entries().size() == 0));
+		goalReloaded.remove(268500001);
+		check("clan goals: a clan that is gone loses its goals and log", goalReloaded.ledger().goals(268500001).isEmpty() && goalReloaded.ledger().log(268500001).isEmpty() && goalReloaded.dirty());
+		// Lifetime budget per goal (user decision, 2026-10-29).
+		final ClanGoals.Goal fresh = ClanGoals.assess(goal, 1_000_000L, 0L, goalSet);
+		check("clan goals: a new goal's allowance is its share of the treasury then", (goal.allowance() == -1L) && (fresh.allowance() == 300_000L) && (fresh.base() == 1_000_000L) && (fresh.spent() == 0L) && (ClanGoals.spendable(goal, 1_000_000L, 0L, goalSet) == 0L));
+		final ClanGoals.Goal spentSome = fresh.spending(250_000L);
+		check("clan goals: a goal spends what is left of its allowance, never more than its share of the treasury now", (ClanGoals.spendable(spentSome, 750_000L, 0L, goalSet) == 50_000L) && (ClanGoals.spendable(spentSome, 100_000L, 0L, goalSet) == 30_000L) && (ClanGoals.spendable(spentSome, 750_000L, 740_000L, goalSet) == 10_000L) && (ClanGoals.spendable(spentSome.spending(50_000L), 750_000L, 0L, goalSet) == 0L));
+		check("clan goals: the allowance is not set again while the treasury has not doubled", ClanGoals.assess(spentSome, 1_900_000L, 0L, goalSet).equals(spentSome) && !ClanGoals.raiseDue(1_000_000L, 1_999_999L, goalSet) && ClanGoals.raiseDue(1_000_000L, 2_000_000L, goalSet) && !ClanGoals.raiseDue(1_000_000L, 5_000_000L, new ClanGoals.Settings(1, 3, 1L, 30.0, 50.0, 120.0, true, 1L, 5, 1L, 0.0)));
+		final ClanGoals.Goal raised = ClanGoals.assess(spentSome, 2_000_000L, 0L, goalSet);
+		check("clan goals: after substantial income the allowance is what it spent plus its share now", (raised.allowance() == 850_000L) && (raised.spent() == 250_000L) && (raised.base() == 2_000_000L) && (ClanGoals.spendable(raised, 2_000_000L, 0L, goalSet) == 600_000L));
+		final ClanRules.Book budgetBook = new ClanRules.Book();
+		budgetBook.ledger().setGoals(268500002, List.of(raised));
+		final ClanRules.Book budgetReloaded = new ClanRules.Book();
+		budgetReloaded.decode(budgetBook.encode());
+		final ClanRules.Book oldBook = new ClanRules.Book();
+		oldBook.decode("goal|268500003|LEVEL|2|0|0|5000|0|1\n");
+		check("clan goals: the allowance and what a goal spent survive a restart; a goal saved before allowances gets one on its next pass", budgetReloaded.ledger().goals(268500002).equals(List.of(raised)) && (oldBook.ledger().goals(268500003).size() == 1) && (oldBook.ledger().goals(268500003).get(0).allowance() == -1L));
+		// Only the clan's own pieces are handed out (user decision, 2026-10-29).
+		final ClanRules.Book shareBook = new ClanRules.Book();
+		shareBook.ledger().share(268500004, 1001);
+		shareBook.ledger().share(268500004, 1002);
+		final ClanRules.Book shareReloaded = new ClanRules.Book();
+		shareReloaded.decode(shareBook.encode());
+		check("clan goals: the clan's marked pieces survive a restart; a piece never marked is not the clan's", shareReloaded.ledger().shared(268500004, 1001) && shareReloaded.ledger().shared(268500004, 1002) && !shareReloaded.ledger().shared(268500004, 1003) && !shareReloaded.ledger().shared(268500005, 1001));
+		shareReloaded.ledger().keepShared(268500004, java.util.Set.of(1002, 1003));
+		shareReloaded.ledger().unshare(268500004, 1002);
+		check("clan goals: a marked piece that left the warehouse loses its mark", !shareReloaded.ledger().shared(268500004, 1001) && !shareReloaded.ledger().shared(268500004, 1002) && !shareReloaded.ledger().shared(268500004, 1003) && shareReloaded.dirty());
+		// Weighted goal picks from the leader's traits.
+		final List<ClanGoals.Kind> allKinds = List.of(ClanGoals.Kind.values());
+		final BotTraits schemer = new BotTraits(0, 100, 0, 0);
+		final BotTraits brute = new BotTraits(0, 0, 0, 100);
+		check("clan goals: an ambitious leader leans toward a level, an aggressive one toward a raid, and every kind keeps some weight", (ClanGoals.weight(ClanGoals.Kind.LEVEL, schemer) == 3.0) && (ClanGoals.weight(ClanGoals.Kind.RAID, brute) == 3.0) && (ClanGoals.weight(ClanGoals.Kind.RAID, schemer) == 0.5) && (ClanGoals.weight(ClanGoals.Kind.GEAR, null) == 2.0));
+		final int[] picks = new int[ClanGoals.Kind.values().length];
+		final java.util.Random pickDice = new java.util.Random(7L);
+		for (int i = 0; i < 10_000; i++)
+		{
+			picks[ClanGoals.weightedPick(allKinds, schemer, pickDice.nextDouble())]++;
+		}
+		check("clan goals: picks follow the weights (ambition 100: level about half the time)", (picks[0] > 4_500) && (picks[0] < 5_500) && (picks[3] > 600) && (picks[3] < 1_100) && (ClanGoals.weightedPick(List.of(), schemer, 0.5) == -1) && (ClanGoals.weightedPick(List.of(ClanGoals.Kind.CRAFT), brute, 0.999) == 0));
+
+		final ClanLife life = new ClanLife();
+		life.joined(5_000L);
+		life.left(268500001, 10_000L);
+		check("a bot stays away from the clan it left for the wait, not from others", life.staysAway(268500001, 10_000L + day - 1, day) && !life.staysAway(268500001, 10_000L + day, day) && !life.staysAway(268500002, 10_001L, day));
+		final ColdBot bot = new ColdBot();
+		bot.setId(77L);
+		bot.getClanLife().left(268500001, 10_000L);
+		bot.getClanLife().joined(20_000L);
+		bot.getClanLife().mood(0.42, "few friends in the clan");
+		final ColdBot again = new ColdBot();
+		again.setId(77L);
+		again.setStatsJson(bot.getStatsJson());
+		check("its clan life (joined, last left, mood) survives a restart", (again.getClanLife().joinedAt() == 20_000L) && (again.getClanLife().leftClan() == 268500001) && (again.getClanLife().leftAt() == 10_000L) && (again.getClanLife().mood() == 42) && "few friends in the clan".equals(again.getClanLife().why()));
+		final ColdBot old = new ColdBot();
+		old.setId(78L);
+		old.setStatsJson("{\"decisions\":[]}");
+		check("an older row has an empty clan life and saves none", old.getClanLife().isEmpty() && !old.getStatsJson().contains("\"clan\""));
+
+		check("a whisper asking to join the clan is recognised, party talk is not", LivingChat.asksToJoinClan("hey can I join your clan?") && LivingChat.asksToJoinClan("invite me to the guild pls") && !LivingChat.asksToJoinClan("can I join your party?") && !LivingChat.asksToJoinClan("invite me") && !LivingChat.asksToJoinClan("nice clan crest"));
 	}
 
 	private static void check(String label, boolean condition)

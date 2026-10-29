@@ -1,0 +1,76 @@
+/*
+ * Copyright (c) 2013 L2jMobius
+ *
+ * This file is part of the L2J Mobius project.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package org.l2jmobius.gameserver.livingpop;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Where a bot's life asks its living clan (Phase 3): what it keeps for the clan, whether an outgrown piece goes to the clan
+ * warehouse, and the order a clan crafter takes wishes in. The running clans ({@code LivingClans}) put themselves here; with no
+ * clans running nothing changes. It holds no game types, so the bot life and its tests stand without the game server.
+ */
+public final class ClanHooks
+{
+	/** What the running clans answer. */
+	public interface Hooks
+	{
+		/** Adds to what a member keeps: the materials its clan's craft needs and a piece a clanmate would wear. */
+		void clanKeeps(ColdBot bot, ColdLife.Context context, Map<Integer, Long> held, Map<Integer, Long> keep);
+
+		/** @return whether the piece a member took off went to its clan warehouse for a clanmate */
+		boolean giveOutgrown(ColdBot bot, int itemId, ColdLife.Context context);
+
+		/** @return the wishes, the crafter's clanmates first */
+		List<GearOrders.Order> clanmatesFirst(ColdBot crafter, List<GearOrders.Order> wishes);
+	}
+
+	private static volatile Hooks HOOKS;
+
+	private ClanHooks()
+	{
+	}
+
+	/** @param hooks the running clans, or null when they stop */
+	public static void set(Hooks hooks)
+	{
+		HOOKS = hooks;
+	}
+
+	public static void clanKeeps(ColdBot bot, ColdLife.Context context, Map<Integer, Long> held, Map<Integer, Long> keep)
+	{
+		final Hooks hooks = HOOKS;
+		if ((hooks != null) && (bot.getClanId() != 0L))
+		{
+			hooks.clanKeeps(bot, context, held, keep);
+		}
+	}
+
+	public static boolean giveOutgrown(ColdBot bot, int itemId, ColdLife.Context context)
+	{
+		final Hooks hooks = HOOKS;
+		return (hooks != null) && (bot.getClanId() != 0L) && hooks.giveOutgrown(bot, itemId, context);
+	}
+
+	public static List<GearOrders.Order> clanmatesFirst(ColdBot crafter, List<GearOrders.Order> wishes)
+	{
+		final Hooks hooks = HOOKS;
+		return ((hooks == null) || (crafter.getClanId() == 0L)) ? wishes : hooks.clanmatesFirst(crafter, wishes);
+	}
+}

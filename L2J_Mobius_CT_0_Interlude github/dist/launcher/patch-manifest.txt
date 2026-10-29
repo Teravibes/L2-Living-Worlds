@@ -23,6 +23,9 @@
 #     stale path can't ship a broken patch.
 #
 # ---- current release -------------------------------------------------------
+# Cold living bots in the GM character list (//admin, Character menu): Java (in the jar) plus the admin script.
+# The new goto_living command is in config/AdminCommands.xml, which is not shipped; the top GM level gets it anyway.
+game/data/scripts/handlers/chat/commands/admin/AdminEditChar.java
 # Log caps: 5 files of up to 20 MB per log instead of 20 of 100 MB. The cleanup and Collect logs button ride in
 # LivingWorld.exe.
 game/log.cfg
@@ -105,6 +108,10 @@ game/data/html/admin/rates.htm
 game/data/scripts/handlers/chat/commands/admin/AdminRates.java
 game/data/scripts/handlers/chat/commands/admin/AdminReload.java
 game/data/scripts/handlers/chat/channels/ChatWhisper.java
+# Living clans: party chat join requests (hook in the party chat handler).
+game/data/scripts/handlers/chat/channels/ChatParty.java
+# Living clans: every member of a living clan may look into the clan warehouse (hook in the clan warehouse bypass).
+game/data/scripts/handlers/bypass/npc/ClanWarehouse.java
 game/data/html/CommunityBoard/Custom/navigation.html
 brain/fpc_brain.py
 brain/knowledge/50_items.txt
@@ -192,6 +199,8 @@ game/modules/living-population/module.json
 game/modules/living-population/MODULE.md
 game/modules/living-population/ZONE_COMBAT.md
 game/modules/living-population/config/module.ini
+# Living clans settings (new file; ships so patch-only testers get it. Like module.ini it overwrites a tester's copy.)
+game/modules/living-population/config/clans.ini
 game/modules/living-population/data/zones.xml
 game/modules/living-population/data/town_walks.xml
 game/modules/living-population/data/zone_combat.tsv

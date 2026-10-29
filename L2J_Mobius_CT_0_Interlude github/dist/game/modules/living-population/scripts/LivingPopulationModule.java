@@ -200,6 +200,9 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setTraders(new LivingPopulationManager.TraderConfig(Math.max(100, context.config().getInt("TraderPricePercent", 120)), Math.max(0L, context.config().getLong("TraderCap", 5L)), Math.max(0L, context.config().getLong("TraderStackCap", 250L)), LivingPopulationManager.TraderConfig.parseCaps(context.config().getString("TraderCaps", ""))));
 		final String overflowTown = context.config().getString("OverflowTown", "Giran").trim();
 		LivingPopulationManager.getInstance().setOverflow(new LivingPopulationManager.OverflowConfig(overflowTown.isEmpty() ? null : overflowTown, Math.max(1, context.config().getInt("OverflowMinutes", 60)), Math.max(0, Math.min(100, context.config().getInt("OverflowReservePercent", 50))), Math.max(0L, context.config().getLong("OverflowCap", 20L)), Math.max(0L, context.config().getLong("OverflowStackCap", 400L)), LivingPopulationManager.TraderConfig.parseCaps(context.config().getString("OverflowCaps", ""))));
+		org.l2jmobius.gameserver.livingpop.LivingClans.loadSettings("modules/living-population/config/clans.ini");
+		org.l2jmobius.gameserver.livingpop.LivingClans.setPace(context.config().getInt("ClanPassMinutes", 5), context.config().getInt("ClanJoinsPerPass", 50));
+		LivingPopulationManager.getInstance().setClans(context.config().getBoolean("LivingClans", true));
 		LivingPopulationManager.getInstance().setRaidLootPrice(context.config().getInt("RaidLootPricePercent", 80));
 		LivingPopulationManager.getInstance().setShopPrices(context.config().getInt("TraderShopPriceMin", 70), context.config().getInt("TraderShopPriceMax", 90));
 		LivingPopulationManager.getInstance().setCrafterTrades(Crafters.Weights.parse(context.config().getString("CrafterTrades", "shots:1,gear:1,both:1")));
@@ -233,6 +236,7 @@ public class LivingPopulationModule implements GameModule
 		LivingClock.setSpeed(context.config().getInt("SimSpeed", 1)); // before start: the clock file is restored at this speed
 		LivingPopulationManager.getInstance().start(config, travel);
 		context.handlers().registerVoicedCommand(new LivingPopulationStatusCommand());
+		context.handlers().registerVoicedCommand(new ClanJoinCommand());
 		context.handlers().registerBypass(LivingPopulationPanel.getInstance());
 		if (context.config().getBoolean("AnalysisExport", false) && context.config().getBoolean("FightLog", false))
 		{
@@ -636,6 +640,32 @@ public class LivingPopulationModule implements GameModule
 		}
 	}
 
+	/** {@code .clanjoin <clan>}: a player asks a living clan to take them in; alone it lists the living clans with room. */
+	private static class ClanJoinCommand implements IVoicedCommandHandler
+	{
+		private static final String[] COMMANDS =
+		{
+			"clanjoin"
+		};
+
+		@Override
+		public boolean onCommand(String command, Player player, String params)
+		{
+			if (player == null)
+			{
+				return false;
+			}
+			LivingPopulationManager.getInstance().requestClanJoin(player, params);
+			return true;
+		}
+
+		@Override
+		public String[] getCommandList()
+		{
+			return COMMANDS;
+		}
+	}
+
 	private static class LivingPopulationStatusCommand implements IVoicedCommandHandler
 	{
 		private static final String[] COMMANDS =
@@ -718,6 +748,26 @@ public class LivingPopulationModule implements GameModule
 				{
 					player.sendMessage(manager.setBotHot(player, arg, lower.startsWith("hot ")));
 				}
+				return true;
+			}
+			// Clan test tools: ".livingpop clan <clan>" shows a living clan with its treasury; ".livingpop officer <name>" and
+			// ".livingpop member <name>" make a member of a living clan an officer (the warehouse right) or a plain member at once.
+			if (lower.equals("clan") || lower.equals("officer") || lower.equals("member") || ((lower.startsWith("clan ") || lower.startsWith("officer ") || lower.startsWith("member ")) && arg.isEmpty()))
+			{
+				player.sendMessage("Usage: .livingpop clan <clan name> | officer <name> | member <name>");
+				return true;
+			}
+			if (lower.startsWith("clan "))
+			{
+				for (String line : LivingPopulationManager.getInstance().clanLines(arg))
+				{
+					player.sendMessage(line);
+				}
+				return true;
+			}
+			if (lower.startsWith("officer ") || lower.startsWith("member "))
+			{
+				player.sendMessage(LivingPopulationManager.getInstance().setClanOfficer(arg, lower.startsWith("officer ")));
 				return true;
 			}
 			// ".livingpop newrun" moves the analysis export's files aside so the next test starts clean.

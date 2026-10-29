@@ -129,6 +129,7 @@ public class LivingPopulationManager
 	private volatile ZoneCombat.PartyParams _partyParams = ZoneCombat.PartyParams.defaults();
 	private volatile BotParties.Params _realParties = BotParties.Params.defaults();
 	private volatile Map<Long, List<ColdBot>> _partyMembers = Map.of(); // real parties of living bots, rebuilt each tick
+	private volatile Map<String, Map<Long, Integer>> _clansByZone = Map.of(); // zone -> clan id -> clan members hunting it, rebuilt each party tick
 	private long _nextParty; // the next real party id (resolver thread)
 	private static final long PARTY_WINDOW_MS = 4L * 3_600_000L; // a bot keeps its roll (party or alone, who is in it) for this long in a zone
 	private static final long MOVE_TICK_MS = 500L; // how often live bots that walk are moved on between the handoff scans (FPC-348)
@@ -484,6 +485,32 @@ public class LivingPopulationManager
 				String.valueOf(live.getLevel()),
 				(bot == null) ? "" : LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown()),
 				_handoff.isPinned(entry.getKey()) ? "kept" : ""
+			});
+		}
+		result.sort(Comparator.comparing((String[] row) -> row[0], String.CASE_INSENSITIVE_ORDER));
+		return result;
+	}
+
+	/**
+	 * The cold living bots (simulated, no character in the world) for the GM online list, by name. Live bots are left
+	 * out: they are already in the world as players.
+	 * @return {name, class id, level}
+	 */
+	public List<String[]> coldBots()
+	{
+		final Map<Long, Player> live = PhantomManager.getInstance().livingPopulationPhantoms();
+		final List<String[]> result = new ArrayList<>();
+		for (ColdBot bot : _bots)
+		{
+			if (live.containsKey(bot.getId()) || (World.getInstance().getPlayer(bot.getName()) != null))
+			{
+				continue;
+			}
+			result.add(new String[]
+			{
+				bot.getName(),
+				String.valueOf(bot.getClassId()),
+				String.valueOf(bot.getLevel())
 			});
 		}
 		result.sort(Comparator.comparing((String[] row) -> row[0], String.CASE_INSENSITIVE_ORDER));
@@ -1243,6 +1270,14 @@ public class LivingPopulationManager
 	private volatile RaidDirector.Config _raidConfig; // null = no raid parties
 	private volatile RaidDirector _raids;
 	private boolean _raidBossesLoaded;
+	private volatile boolean _clansOn; // real clans for the bots (LivingClans)
+	private volatile LivingClans _clans;
+
+	/** @param on whether the bots found and join real clans */
+	public void setClans(boolean on)
+	{
+		_clansOn = on;
+	}
 
 	/** @param config the raid party settings, or null for no raids */
 	public void setRaids(RaidDirector.Config config)
@@ -1714,7 +1749,24 @@ public class LivingPopulationManager
 			{
 				needs.merge(recipe.recipeItemId(), 1L, Long::sum);
 			}
-			// The crystals it made by crystallizing go in first: taken out of its bag now, put back if the order falls through.
+			// Living clans (Phase 3): for a clanmate's order the clan warehouse's materials go in first, and the hunter pays that much less.
+			final int clanId = LivingClans.sharedClan(crafter.getId(), wish.botId());
+			final Map<Integer, Long> fromClan = new HashMap<>();
+			long clanSaved = 0L;
+			for (Map.Entry<Integer, Long> need : (clanId == 0) ? Map.<Integer, Long>of().entrySet() : needs.entrySet())
+			{
+				final GearCrafting.Cost whole = GearCrafting.cost(need.getKey(), need.getValue(), market);
+				final long took = (whole == null) ? 0L : LivingClans.takeMaterials(clanId, need.getKey(), need.getValue());
+				final GearCrafting.Cost rest = (took <= 0L) ? null : GearCrafting.cost(need.getKey(), need.getValue() - took, market);
+				if (took > 0L)
+				{
+					fromClan.put(need.getKey(), took);
+					clanSaved += (rest == null) ? 0L : Math.max(0L, whole.adena() - rest.adena());
+					need.setValue(need.getValue() - took);
+				}
+			}
+			// The crystals it made by crystallizing go in first: taken out of its bag now, put back if the order falls through. For a
+			// clanmate it puts in any material of its own.
 			final Map<Integer, Long> ownCrystals = new HashMap<>();
 			long saved = 0L;
 			if (_storage != null)
@@ -1722,7 +1774,7 @@ public class LivingPopulationManager
 				final Map<Integer, Long> bag = crafter.getItems().held();
 				for (Map.Entry<Integer, Long> need : needs.entrySet())
 				{
-					final long own = (Crystallizer.crystalGrade(need.getKey()) > 0) ? Math.min(need.getValue(), bag.getOrDefault(need.getKey(), 0L)) : 0L;
+					final long own = ((Crystallizer.crystalGrade(need.getKey()) > 0) || (clanId != 0)) ? Math.min(need.getValue(), bag.getOrDefault(need.getKey(), 0L)) : 0L;
 					final GearCrafting.Cost whole = (own > 0L) ? GearCrafting.cost(need.getKey(), need.getValue(), market) : null;
 					final GearCrafting.Cost rest = (whole == null) ? null : GearCrafting.cost(need.getKey(), need.getValue() - own, market);
 					if ((rest != null) && crafter.getItems().remove(need.getKey(), own))
@@ -1766,6 +1818,7 @@ public class LivingPopulationManager
 				{
 					_townStock.restore(receipts); // the stock moved since she planned: nothing is bought
 					ownCrystals.forEach((item, count) -> crafter.getItems().takeIn(item, count));
+					fromClan.forEach((item, count) -> LivingClans.returnMaterials(clanId, item, count));
 					if (advance > 0L)
 					{
 						payOwner(wish.botId(), advance, EconomyLedger.Flow.REFUNDS, null);
@@ -1777,10 +1830,12 @@ public class LivingPopulationManager
 			{
 				towns.add(GearCrafting.C_TOWN); // everything came from the vendors: one stop at the shops in Giran
 			}
-			if (_gearOrders.accept(wish.botId(), crafter.getId(), quote.price(), advance, craftMs, towns.get(towns.size() - 1), now) == null)
+			final long price = (clanId == 0) ? quote.price() : Math.max(Math.max(1L, advance), quote.price() - clanSaved - saved); // a clanmate pays only what the craft cost the crafter
+			if (_gearOrders.accept(wish.botId(), crafter.getId(), price, advance, craftMs, towns.get(towns.size() - 1), now) == null)
 			{
 				_townStock.restore(receipts); // the wish was dropped meanwhile (cancelled): nothing is bought
 				ownCrystals.forEach((item, count) -> crafter.getItems().takeIn(item, count));
+				fromClan.forEach((item, count) -> LivingClans.returnMaterials(clanId, item, count));
 				if (advance > 0L)
 				{
 					payOwner(wish.botId(), advance, EconomyLedger.Flow.REFUNDS, null);
@@ -1801,7 +1856,11 @@ public class LivingPopulationManager
 			{
 				tell(wish.botId(), "I'm done with my last job. I have the materials and I'm starting on yours now: it takes about " + Math.max(1L, craftMs / 60_000L) + " minutes. I'll whisper you when it's ready.");
 			}
-			return new ColdLife.GearAccepted(towns, saved);
+			if (!fromClan.isEmpty())
+			{
+				LivingClans.logClan(clanId, crafter.getName() + " took " + fromClan.values().stream().mapToLong(Long::longValue).sum() + " materials from the clan warehouse for item " + recipe.productId() + " (" + DecisionLog.num(clanSaved) + " adena off for a clanmate)");
+			}
+			return new ColdLife.GearAccepted(towns, saved + clanSaved);
 		}
 
 		@Override
@@ -2953,6 +3012,7 @@ public class LivingPopulationManager
 		{
 			seed(now);
 		}
+		startClans();
 
 		LOGGER.info("LivingPopulation: started with " + _bots.size() + " cold bot(s).");
 
@@ -3030,6 +3090,14 @@ public class LivingPopulationManager
 		{
 			saveClock(); // a population that never started has no clock of its own to save
 		}
+		if (_clans != null)
+		{
+			_clans.flush();
+			_clans.stop();
+		}
+		saveClans();
+		_clans = null;
+		_handoff.setClans(null);
 		// Clear in-memory state so a later start() reloads cleanly instead of double-loading the population.
 		_bots.clear();
 		_removals.clear();
@@ -3413,6 +3481,12 @@ public class LivingPopulationManager
 			}
 		}
 
+		final LivingClans clans = _clans;
+		if (clans != null)
+		{
+			clans.tick(now, _bots, new ClanHost(life));
+		}
+
 		if (travel && combat.enabled())
 		{
 			partyTick(now);
@@ -3593,6 +3667,11 @@ public class LivingPopulationManager
 			if (huntedMs > 0)
 			{
 				bot.addHunting(huntKills, huntAdena);
+				final LivingClans titheTo = _clans;
+				if (titheTo != null)
+				{
+					bot.setAdena(bot.getAdena() - titheTo.tithe(bot, huntAdena, bot.getAdena())); // its clan's share of what it earned
+				}
 			}
 
 			bot.setLastResolvedAt(now);
@@ -3659,10 +3738,22 @@ public class LivingPopulationManager
 			final double soloDeaths = (soloModel >= 0.0) ? soloModel : (base * combat.deathFactor(bot.getZone(), bot.getClassId(), level, stats));
 			final double soloNet = (perKill * soloKills * 60.0) - (soloDeaths * loss);
 			// A bot looks for a party once alone is a loss (its deaths cost more than its kills give); while alone still earns, it takes one with a chance that grows with level.
-			wants = (soloNet < 0.0) || ((hash % 1000) < (ZoneCombat.partyChance(level) * 1000.0));
+			wants = (soloNet < 0.0) || ((hash % 1000) < (BotParties.groupChance(ZoneCombat.partyChance(level), clanmateHunting(bot)) * 1000.0));
 		}
 		bot.setWantsParty(wants); // the party pass looks for real partners for it
 		return wants ? outcome : null;
+	}
+
+	/** @return whether another member of the bot's clan hunts its zone (as of the last party tick) */
+	private boolean clanmateHunting(ColdBot bot)
+	{
+		if ((bot.getClanId() == 0L) || (bot.getZone() == null))
+		{
+			return false;
+		}
+		final Map<Long, Integer> clans = _clansByZone.get(bot.getZone());
+		final int count = (clans == null) ? 0 : clans.getOrDefault(bot.getClanId(), 0);
+		return count > (ColdLife.isHunting(bot.getActivity()) ? 1 : 0); // itself does not count
 	}
 
 	/**
@@ -3719,6 +3810,7 @@ public class LivingPopulationManager
 			}
 		}
 		final Set<ColdBot> changed = new HashSet<>();
+		final Set<ColdBot> partnered = new HashSet<>(); // members whose party history grew (saved with the changed ones)
 		for (List<ColdBot> members : parties.values())
 		{
 			members.sort(Comparator.comparingLong(ColdBot::getId));
@@ -3764,6 +3856,15 @@ public class LivingPopulationManager
 				changed.add(last);
 			}
 		}
+		final Map<String, Map<Long, Integer>> clansByZone = new HashMap<>();
+		for (ColdBot bot : _bots)
+		{
+			if ((bot.getClanId() != 0L) && (bot.getZone() != null) && ColdLife.isHunting(bot.getActivity()))
+			{
+				clansByZone.computeIfAbsent(bot.getZone(), z -> new HashMap<>()).merge(bot.getClanId(), 1, Integer::sum);
+			}
+		}
+		_clansByZone = clansByZone;
 		if (params.enabled())
 		{
 			final List<BotParties.Member> candidates = new ArrayList<>();
@@ -3775,7 +3876,7 @@ public class LivingPopulationManager
 				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> m.isHotLock() || _handoff.isHot(m.getId()));
 				if (open)
 				{
-					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty(), free));
+					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty(), free, bot.getClanId()));
 					byId.put(bot.getId(), bot);
 				}
 			}
@@ -3783,7 +3884,17 @@ public class LivingPopulationManager
 			{
 				final ColdBot bot = byId.get(join.id());
 				bot.setParty(join.party(), now + BotParties.rollStay(params, _random));
-				parties.computeIfAbsent(join.party(), p -> new ArrayList<>()).add(bot);
+				final List<ColdBot> party = parties.computeIfAbsent(join.party(), p -> new ArrayList<>());
+				for (ColdBot mate : party)
+				{
+					if (mate.getParty() == join.party())
+					{
+						bot.getPartners().record(mate.getId(), now); // each pair counts once: the later of the two records both sides
+						mate.getPartners().record(bot.getId(), now);
+						partnered.add(mate);
+					}
+				}
+				party.add(bot);
 				changed.add(bot);
 			}
 			for (ColdBot bot : changed)
@@ -3807,6 +3918,7 @@ public class LivingPopulationManager
 		}
 		_partyMembers = live;
 		_handoff.setParties(live);
+		changed.addAll(partnered);
 		for (ColdBot bot : changed)
 		{
 			if (!bot.isHotLock() && !_handoff.isHot(bot.getId()))
@@ -4418,6 +4530,14 @@ public class LivingPopulationManager
 				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 				return (item != null) && item.hasExImmediateEffect();
 			}
+
+			@Override
+			public boolean carried(int itemId)
+			{
+				// A real drop no shop pays for (Blood Mark and the like) is still kept in the bag; quest items, herbs and gear are not.
+				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+				return (item != null) && !item.isQuestItem() && !item.hasExImmediateEffect() && ((gear == null) || (gear.piece(itemId) == null));
+			}
 		};
 	}
 
@@ -4500,11 +4620,20 @@ public class LivingPopulationManager
 				final Crafters.Trade trade = tradeOf(bot);
 				bot.setCraftTrade((trade == null) ? null : trade.name().toLowerCase());
 			}
-			final String json = ColdBotStatus.render(_bots, _targetLevel, LivingClock.now(), _config.gearTierLevelStep(), equipment(), level -> Math.max(1L, experience.getExpForLevel(level + 1) - experience.getExpForLevel(level)), _config.maxLevel(), itemId ->
+			String json = ColdBotStatus.render(_bots, _targetLevel, LivingClock.now(), _config.gearTierLevelStep(), equipment(), level -> Math.max(1L, experience.getExpForLevel(level + 1) - experience.getExpForLevel(level)), _config.maxLevel(), itemId ->
 			{
 				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 				return (item == null) ? null : item.getName();
+			}, clanId ->
+			{
+				final org.l2jmobius.gameserver.model.clan.Clan clan = org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan((int) clanId);
+				return (clan == null) ? null : clan.getName();
 			});
+			final LivingClans clans = _clans;
+			if ((clans != null) && json.endsWith("}"))
+			{
+				json = json.substring(0, json.length() - 1) + ",\"clans\":" + clans.statusJson(_bots) + "}"; // the l2admin monitor's Clans tab
+			}
 			final Path path = Path.of(_config.snapshotFile());
 			if (path.getParent() != null)
 			{
@@ -4528,6 +4657,14 @@ public class LivingPopulationManager
 			if ((_raids != null) && _raids.stats().dirty())
 			{
 				saveRaidStats();
+			}
+			if (_clans != null)
+			{
+				_clans.flush(); // the tithes waiting for the warehouse are saved with every snapshot
+				if (_clans.book().dirty())
+				{
+					saveClans();
+				}
 			}
 		}
 		catch (Exception e)
@@ -4860,6 +4997,89 @@ public class LivingPopulationManager
 	private static final double RAID_PLAYER_RANGE = 3000.0;
 
 	/** What the raid director needs from the manager. */
+	/** What the clan goals read and change in the world (Phase 3). */
+	private final class ClanHost implements ClanGoalDirector.Host
+	{
+		private final ColdLife.Context _life;
+
+		ClanHost(ColdLife.Context life)
+		{
+			_life = life;
+		}
+
+		@Override
+		public ColdLife.Context life()
+		{
+			return _life;
+		}
+
+		@Override
+		public RaidDirector raids()
+		{
+			return ((_life != null) && (_gear != null)) ? _raids : null;
+		}
+
+		@Override
+		public long traderPrice(int itemId)
+		{
+			final ColdLife.Storage storage = _storage;
+			return (storage == null) ? 0L : storage.traderPrice(itemId);
+		}
+
+		@Override
+		public List<ClanGoals.Seller> stockSellers(int itemId)
+		{
+			final List<ClanGoals.Seller> sellers = new ArrayList<>();
+			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+			if ((item == null) || (item.getReferencePrice() <= 0))
+			{
+				return sellers;
+			}
+			final long reserved = _requests.reserved(-1L).getOrDefault(itemId, 0L); // what players' requests set aside is never sold to a clan
+			final long price = GearCrafting.stockPrice(item.getReferencePrice());
+			for (String town : _townStock.totals().keySet())
+			{
+				final long count = _townStock.count(town, TownStock.TRADER, itemId) - reserved;
+				if (count > 0L)
+				{
+					sellers.add(new ClanGoals.Seller(ClanGoals.Source.TOWN_STOCK, price, count, town));
+				}
+			}
+			return sellers;
+		}
+
+		@Override
+		public Object takeStock(String town, int itemId, long count)
+		{
+			// Only the trader's own stock: a hunter's crafted piece or a raider's share in the same town stays theirs. The trader paid
+			// for it once, so what the clan pays for it leaves the bot economy, as a player's purchase from the stores does.
+			return _townStock.take(town, TownStock.TRADER, itemId, count);
+		}
+
+		@Override
+		@SuppressWarnings("unchecked")
+		public void restoreStock(Object receipt)
+		{
+			if (receipt instanceof List<?> taken)
+			{
+				_townStock.restore((List<TownStock.Listing>) taken);
+			}
+		}
+
+		@Override
+		public void stockSold(String town, int itemId, long count)
+		{
+			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, count, 0L);
+		}
+
+		@Override
+		public long shopPrice(int itemId)
+		{
+			final GearCatalog gear = _gear;
+			return (gear == null) ? 0L : gear.vendorPrice(itemId);
+		}
+	}
+
 	private final class RaidHost implements RaidDirector.Host
 	{
 		private final ZoneCombat _model;
@@ -5182,6 +5402,230 @@ public class LivingPopulationManager
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the gear orders: " + e.getMessage(), e);
 		}
+	}
+
+	private Path clansFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-clans.txt");
+	}
+
+	private void startClans()
+	{
+		if (!_clansOn)
+		{
+			_clans = null; // off: the clans stay in the server, the book stays in its file
+			return;
+		}
+		final LivingClans clans = new LivingClans(_random, _dao);
+		try
+		{
+			if (Files.exists(clansFile()))
+			{
+				clans.book().decode(Files.readString(clansFile(), StandardCharsets.UTF_8));
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the clan book: " + e.getMessage(), e);
+		}
+		clans.start(_bots);
+		_clans = clans;
+		_handoff.setClans(clans);
+	}
+
+	private void saveClans()
+	{
+		try
+		{
+			final LivingClans clans = _clans;
+			if (clans != null)
+			{
+				final ClanRules.Book book = clans.book();
+				synchronized (book) // no founding slips in between the text written and the book marked saved
+				{
+					final Path file = clansFile();
+					final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+					Files.write(temp, book.encode().getBytes(StandardCharsets.UTF_8));
+					try
+					{
+						Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+					}
+					catch (java.nio.file.AtomicMoveNotSupportedException e)
+					{
+						Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+					}
+					book.saved(); // only now: a failed save stays dirty and the next snapshot tries again
+				}
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the clan book: " + e.getMessage(), e);
+		}
+	}
+
+	/**
+	 * Party chat that asks to join the clan of a living bot in the party ("can I join your clan?"): the request goes to that bot's clan, or
+	 * to the clan named in the line when the party holds bots of several living clans (with none named, the player is asked which). Called by the party chat handler.
+	 * @param sender who spoke
+	 * @param text the line
+	 */
+	public void handlePartyChat(Player sender, String text)
+	{
+		final LivingClans clans = _clans;
+		if ((clans == null) || (sender == null) || (sender.getParty() == null) || !LivingChat.asksToJoinClan(text))
+		{
+			return;
+		}
+		final Map<Long, Player> hot = PhantomManager.getInstance().livingPopulationPhantoms();
+		final List<org.l2jmobius.gameserver.model.clan.Clan> found = new ArrayList<>();
+		for (Map.Entry<Long, Player> entry : hot.entrySet())
+		{
+			if (!sender.getParty().containsPlayer(entry.getValue()))
+			{
+				continue;
+			}
+			final ColdBot bot = botById(entry.getKey());
+			final org.l2jmobius.gameserver.model.clan.Clan clan = ((bot == null) || (bot.getClanId() == 0L) || !clans.isLivingClan((int) bot.getClanId())) ? null : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan((int) bot.getClanId());
+			if ((clan != null) && !found.contains(clan))
+			{
+				found.add(clan);
+			}
+		}
+		if (found.isEmpty())
+		{
+			return;
+		}
+		org.l2jmobius.gameserver.model.clan.Clan chosen = (found.size() == 1) ? found.get(0) : null;
+		final String lower = text.toLowerCase(java.util.Locale.ROOT);
+		for (org.l2jmobius.gameserver.model.clan.Clan clan : found)
+		{
+			if (lower.contains(clan.getName().toLowerCase(java.util.Locale.ROOT)))
+			{
+				chosen = clan;
+				break;
+			}
+		}
+		if (chosen == null) // bots of several living clans in the party and none named: ask instead of guessing
+		{
+			final List<String> names = new ArrayList<>();
+			for (org.l2jmobius.gameserver.model.clan.Clan clan : found)
+			{
+				names.add(clan.getName());
+			}
+			names.sort(String.CASE_INSENSITIVE_ORDER);
+			sender.sendMessage("Your party has members of several clans: " + String.join(", ", names) + ". Say the clan's name, or use .clanjoin <clan name>.");
+			return;
+		}
+		requestClanJoin(sender, chosen.getName());
+	}
+
+	/**
+	 * GM test tool: {@code .livingpop officer|member <name>} makes a member of a living clan an officer or a plain member at once.
+	 * @param name the character's name
+	 * @param officer true for officer
+	 * @return what happened
+	 */
+	public String setClanOfficer(String name, boolean officer)
+	{
+		final LivingClans clans = _clans;
+		return (clans == null) ? "Living clans are off." : clans.setOfficer(name, officer);
+	}
+
+	/**
+	 * GM test tool: {@code .livingpop clan <name>} shows a living clan with its treasury.
+	 * @param name the clan's name
+	 * @return the lines to show
+	 */
+	public List<String> clanLines(String name)
+	{
+		final LivingClans clans = _clans;
+		return (clans == null) ? List.of("Living clans are off.") : clans.clanLines(name);
+	}
+
+	/**
+	 * A real player asks to join a living clan by name ({@code .clanjoin <clan>}, or a whisper to one of its members); with no name it lists
+	 * the living clans that have room. The clan's leader answers ({@link LivingClans#requestJoin}).
+	 * @param player the player
+	 * @param clanName the clan's name, empty to list
+	 */
+	public void requestClanJoin(Player player, String clanName)
+	{
+		final LivingClans clans = _clans;
+		if (clans == null)
+		{
+			player.sendMessage("The living clans are not running.");
+			return;
+		}
+		final String name = (clanName == null) ? "" : clanName.trim();
+		if (name.isEmpty())
+		{
+			final List<String> open = clans.openClans(15);
+			player.sendMessage("Usage: .clanjoin <clan name>. " + (open.isEmpty() ? "No living clan has room right now." : ("Living clans with room: " + String.join(", ", open))));
+			return;
+		}
+		final org.l2jmobius.gameserver.model.clan.Clan clan = org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClanByName(name);
+		if ((clan == null) || !clans.isLivingClan(clan.getId()))
+		{
+			player.sendMessage("There is no living clan called " + name + ". Type .clanjoin to see the ones with room.");
+			return;
+		}
+		ColdBot leader = null;
+		for (ColdBot bot : _bots)
+		{
+			if (bot.getCharId() == clan.getLeaderId())
+			{
+				leader = bot;
+				break;
+			}
+		}
+		if (leader == null)
+		{
+			player.sendMessage("The leader of " + clan.getName() + " can't be reached right now.");
+			return;
+		}
+		clans.requestJoin(player, clan, leader);
+	}
+
+	/** Sends the living clans' crests to a player entering the world (called by EnterWorld next to the bot clan crests). */
+	public void sendClanCrests(Player player)
+	{
+		final LivingClans clans = _clans;
+		if (clans != null)
+		{
+			clans.sendCrests(player);
+		}
+	}
+
+	/**
+	 * A real clan invited a character: when it is a living bot it answers like a player would, after a moment, with the party invite's
+	 * chance of saying yes (clans.ini ClanInviteAcceptPercent); the Merchant keeps her shop and never joins. Called by the invite
+	 * packet after the server's own join checks.
+	 * @return whether the target is a living bot (the stock invite is skipped)
+	 */
+	public boolean onClanInvite(Player inviter, Player target)
+	{
+		final LivingClans clans = _clans;
+		if (clans == null)
+		{
+			return false;
+		}
+		for (Map.Entry<Long, Player> hot : PhantomManager.getInstance().livingPopulationPhantoms().entrySet())
+		{
+			if (hot.getValue() == target)
+			{
+				final ColdBot bot = botById(hot.getKey());
+				if (bot == null)
+				{
+					return false;
+				}
+				final boolean accept = !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && (Rnd.get(100) < LivingClans.settings().inviteAcceptPercent());
+				final int clanId = inviter.getClanId(); // the clan that invited, checked again at the answer
+				ThreadPool.schedule(() -> clans.answerInvite(bot, inviter, target, clanId, accept), Rnd.get(PARTY_ANSWER_MIN_MS, PARTY_ANSWER_MAX_MS));
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private void saveShotDemand()
@@ -5718,6 +6162,31 @@ public class LivingPopulationManager
 		}
 		final String where = (found.getTown() != null) ? ("town " + found.getTown()) : ((found.getZone() != null) ? ("zone " + found.getZone()) : "no zone yet");
 		lines.add("Now " + found.getActivity() + ", " + where + ", at " + found.getX() + ", " + found.getY() + ", " + found.getZ());
+		final org.l2jmobius.gameserver.model.clan.Clan clan = (found.getClanId() == 0L) ? null : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan((int) found.getClanId());
+		lines.add("Traits: " + found.getTraits().describe() + ((clan != null) ? (", clan " + clan.getName()) : ", no clan"));
+		final ClanLife life = found.getClanLife();
+		if ((clan != null) && (life.mood() >= 0))
+		{
+			lines.add("Clan mood: " + ((life.why() == null) ? "content" : ("unhappy " + life.mood() + "/100, " + life.why())));
+		}
+		if (life.leftClan() != 0)
+		{
+			final org.l2jmobius.gameserver.model.clan.Clan left = org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan(life.leftClan());
+			lines.add("Last left the clan " + ((left != null) ? left.getName() : ("#" + life.leftClan())) + " on " + new SimpleDateFormat("MM-dd HH:mm").format(new java.util.Date(life.leftAt())));
+		}
+		final List<String> partners = new ArrayList<>();
+		for (PartyHistory.Partner partner : found.getPartners().partners())
+		{
+			final ColdBot mate = botById(partner.botId());
+			if ((mate != null) && (partners.size() < 5))
+			{
+				partners.add(mate.getName() + " x" + partner.runs());
+			}
+		}
+		if (!partners.isEmpty())
+		{
+			lines.add("Partied most with " + String.join(", ", partners));
+		}
 		final SimpleDateFormat clock = new SimpleDateFormat("MM-dd HH:mm");
 		int shown = 0;
 		for (DecisionLog.Entry entry : found.getDecisions().newestFirst())
@@ -5767,6 +6236,17 @@ public class LivingPopulationManager
 		if (ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && handleRequestCommand(sender, bot, text))
 		{
 			return true; // a command for her gear trade: she answered it
+		}
+		final LivingClans clans = _clans;
+		if ((clans != null) && (bot.getClanId() != 0L) && clans.isLivingClan((int) bot.getClanId()) && LivingChat.asksToJoinClan(text))
+		{
+			final org.l2jmobius.gameserver.model.clan.Clan clan = org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan((int) bot.getClanId());
+			if (clan != null)
+			{
+				sender.sendPacket(new CreatureSay(sender, ChatType.WHISPER, "->" + bot.getName(), text));
+				requestClanJoin(sender, clan.getName());
+				return true; // its leader answers
+			}
 		}
 		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
 		final int level = (live != null) ? live.getLevel() : bot.getLevel();

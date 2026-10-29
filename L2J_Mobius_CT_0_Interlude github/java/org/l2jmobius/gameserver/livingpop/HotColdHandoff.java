@@ -299,6 +299,7 @@ public class HotColdHandoff
 	private volatile int _gearTierLevelStep;
 	private volatile boolean _stopped;
 	private volatile ColdLife.Context _life; // Phase 5 travel for hot bots; null when travel is off
+	private volatile LivingClans _clans; // the living clans, or null
 	private volatile TownStock _townStock; // where the items of a hot bot's loot are kept, or null
 	private volatile TownWalks _townWalks = TownWalks.none(); // the street walks through each town (FPC-333)
 	private final AtomicBoolean _refreshing = new AtomicBoolean(); // one hot refresh at a time, never overlapping
@@ -360,6 +361,12 @@ public class HotColdHandoff
 	public void setTownStock(TownStock townStock)
 	{
 		_townStock = townStock;
+	}
+
+	/** @param clans the living clans (a hot member pays its tithe from the adena it gained), or null for none */
+	public void setClans(LivingClans clans)
+	{
+		_clans = clans;
 	}
 
 	/**
@@ -2899,6 +2906,20 @@ public class HotColdHandoff
 		final int level = player.getLevel();
 		bot.setLevel(level);
 		bot.setExpIntoLevel(Math.max(0L, player.getExp() - ExperienceData.getInstance().getExpForLevel(level)));
+		final LivingClans clans = _clans;
+		if (clans != null)
+		{
+			clans.collect(bot, player); // a Blood Mark it picked up for real leaves the character for the clan warehouse
+		}
+		if ((clans != null) && (player.getAdena() > bot.getAdena()))
+		{
+			// A real deposit: the tithe leaves the character's inventory and waits to enter the clan warehouse.
+			final long paid = clans.tithe(bot, player.getAdena() - bot.getAdena(), player.getAdena());
+			if (paid > 0L)
+			{
+				player.reduceAdena(ItemProcessType.TRANSFER, (int) paid, null, false);
+			}
+		}
 		EconomyLedger.get().livePlay(bot, bot.getAdena(), player.getAdena(), now);
 		bot.setAdena(player.getAdena()); // capture the shared purse (hot earnings/spends) back to the row
 		if (bot.getSkills() != null)

@@ -3,7 +3,7 @@
 Reads LivingPopulation-samples.csv, -decisions.jsonl and -fights.jsonl (plus their .1 copies) from the folder that holds
 the snapshot file, and prints a Markdown report: leveling per class, where the time goes, deaths by zone, money by level,
 live (hot) hunting against the cold model, fights of live bots (FightLog), bots that look stuck, and the most frequent
-decisions. All times are sim time (UTC).
+decisions, and clan members against clanless bots of the same class, level band and activity. All times are sim time (UTC).
 
 A fresh or reset population (or the GM command .livingpop newrun) moves the last run's files into
 LivingPopulation-runs/<sim time>/; point the script at one of those folders to report on an older run.
@@ -44,6 +44,7 @@ def load_samples(folder):
                         row[key] = int(row[key] or 0)
                     row["exp_total"] = int(row["exp_total"]) if row.get("exp_total") else None
                     row["kills"] = float(row["kills"] or 0)
+                    row["clan_id"] = int(row["clan_id"]) if row.get("clan_id") else None  # None: a file from before the column
                 except (KeyError, ValueError, TypeError):
                     continue  # a row cut off by a crash or rotation
                 if not row.get("name"):
@@ -191,6 +192,9 @@ def report(samples, decisions, stuck_hours, max_level, fights=()):
     out.append(table(["zone", "levels", "cold exp/h", "hot exp/h", "hot/cold", "cold deaths/h", "hot deaths/h", "cold net adena/h", "hot net adena/h", "bot-hours cold / hot"], rows_out) if rows_out else
                "No zone and level band has both live and cold hunting time yet (at least 15 min each). Live time comes at speed 1 with a player near, or bots kept live with .livingpop hot.")
 
+    out.append("\n## Clan members vs clanless bots (same class, level band and activity)")
+    out.append(clan_cohorts(bots, interval))
+
     # Fights of live bots (FightLog).
     if fights:
         by_class = defaultdict(list)
@@ -221,6 +225,54 @@ def report(samples, decisions, stuck_hours, max_level, fights=()):
             out.append("\n## Recurring situations (by key)")
             out.append(table(["count", "key"], [(n, k) for k, n in keys.most_common(15)]))
     return "\n".join(out)
+
+
+def clan_cohorts(bots, interval, min_hours=0.25):
+    """Clan members against clanless bots, matched by class, 5 level band, activity and the gear tier at the start of each span: the
+    spans between two samples of the same bot in the same activity, each put on its cohort. Gearing speed is the rise in gear tier per
+    24 sim hours, so bots that started equal are compared, not bots that were already better geared. A cohort shows when both sides
+    have min_hours bot-hours."""
+    spans = defaultdict(lambda: {"hours": 0.0, "exp": 0, "deaths": 0, "adena": 0, "gear": 0.0, "gain": 0, "bots": set()})
+    seen_column = False
+    for rows in bots.values():
+        for prev, cur in zip(rows, rows[1:]):
+            if cur.get("clan_id") is None or prev.get("clan_id") is None:
+                continue
+            seen_column = True
+            if prev["activity"] != cur["activity"] or (prev["clan_id"] > 0) != (cur["clan_id"] > 0):
+                continue  # joined or left a clan in between: the span belongs to neither side
+            if cur["t"] - prev["t"] > 2 * interval or prev["exp_total"] is None or cur["exp_total"] is None:
+                continue
+            hours = (cur["t"] - prev["t"]) / HOUR
+            side = "clan" if cur["clan_id"] > 0 else "none"
+            span = spans[(cur.get("class_name") or str(cur["class"]), (cur["level"] // 5) * 5, cur["activity"] or "-", prev["gear_tier"], side)]
+            span["hours"] += hours
+            span["exp"] += cur["exp_total"] - prev["exp_total"]
+            span["deaths"] += max(0, cur["deaths"] - prev["deaths"])
+            span["adena"] += cur["adena"] - prev["adena"]
+            span["gear"] += cur["gear_tier"] * hours
+            span["gain"] += cur["gear_tier"] - prev["gear_tier"]
+            span["bots"].add(cur["id"])
+    if not seen_column:
+        return "No clan column in these samples (a run from before it). Start a new run to compare clan members with clanless bots."
+    rows_out = []
+    totals = {"clan": defaultdict(float), "none": defaultdict(float)}
+    for (cls, band, activity, start, side), clan in sorted(spans.items()):
+        none = spans.get((cls, band, activity, start, "none"))
+        if side != "clan" or clan["hours"] < min_hours or not none or none["hours"] < min_hours:
+            continue
+        rate = lambda s, k: s[k] / s["hours"]
+        rows_out.append((cls, f"{band}-{band + 4}", activity, start, f"{len(clan['bots'])} / {len(none['bots'])}", f"{24 * rate(clan, 'gain'):.2f}", f"{24 * rate(none, 'gain'):.2f}", f"{int(rate(clan, 'exp')):,}", f"{int(rate(none, 'exp')):,}", f"{rate(clan, 'deaths'):.2f}", f"{rate(none, 'deaths'):.2f}", f"{int(rate(clan, 'adena')):,}", f"{int(rate(none, 'adena')):,}", f"{rate(clan, 'gear'):.2f}", f"{rate(none, 'gear'):.2f}", f"{clan['hours']:.1f} / {none['hours']:.1f}"))
+        for name, s in (("clan", clan), ("none", none)):
+            for key in ("hours", "exp", "deaths", "adena", "gear", "gain"):
+                totals[name][key] += s[key]
+    if not rows_out:
+        return "No class, level band and activity has both clan and clanless bot time yet (at least 15 min each)."
+    rate = lambda s, k: s[k] / s["hours"] if s["hours"] else 0
+    summary = (f"Over the matched cohorts: clan members {24 * rate(totals['clan'], 'gain'):.2f} gear tiers per 24 sim hours, {int(rate(totals['clan'], 'exp')):,} exp/h, {rate(totals['clan'], 'deaths'):.2f} deaths/h, {int(rate(totals['clan'], 'adena')):,} net adena/h, gear tier {rate(totals['clan'], 'gear'):.2f}; "
+               f"clanless {24 * rate(totals['none'], 'gain'):.2f} gear tiers per 24 sim hours, {int(rate(totals['none'], 'exp')):,} exp/h, {rate(totals['none'], 'deaths'):.2f} deaths/h, {int(rate(totals['none'], 'adena')):,} net adena/h, gear tier {rate(totals['none'], 'gear'):.2f}. "
+               "Net adena is after the clan tithe.")
+    return summary + "\n\n" + table(["class", "levels", "activity", "gear tier at start", "bots clan / none", "clan gear tiers / 24h", "none gear tiers / 24h", "clan exp/h", "none exp/h", "clan deaths/h", "none deaths/h", "clan net adena/h", "none net adena/h", "clan gear tier", "none gear tier", "bot-hours clan / none"], rows_out)
 
 
 def timeline(samples, decisions, name, fights=()):

@@ -46,7 +46,7 @@ import java.util.logging.Logger;
 public final class SimExport implements DecisionLog.Sink
 {
 	/** The CSV header of the state samples. */
-	public static final String SAMPLE_HEADER = "t,sim,id,name,class,class_name,level,exp_into_level,exp_total,adena,activity,zone,town,gear_tier,soulshots,escapes,deaths,kills,adena_earned,items_worth,phase";
+	public static final String SAMPLE_HEADER = "t,sim,id,name,class,class_name,level,exp_into_level,exp_total,adena,activity,zone,town,gear_tier,soulshots,escapes,deaths,kills,adena_earned,items_worth,phase,clan_id";
 	/** Decisions waiting beyond this many are dropped (nothing is writing them). */
 	public static final int MAX_PENDING = 200_000;
 
@@ -333,7 +333,7 @@ public final class SimExport implements DecisionLog.Sink
 	 */
 	public static String sampleRow(ColdBot bot, String className, long expTotal, long at)
 	{
-		return at + "," + SIM_TIME.format(Instant.ofEpochMilli(at)) + "," + bot.getId() + "," + csv(bot.getName()) + "," + bot.getClassId() + "," + csv(className) + "," + bot.getLevel() + "," + bot.getExpIntoLevel() + "," + expTotal + "," + bot.getAdena() + "," + csv(bot.getActivity()) + "," + csv(bot.getZone()) + "," + csv(bot.getTown()) + "," + bot.getGearTier() + "," + bot.getSoulshots() + "," + bot.getEscapes() + "," + bot.getDeaths() + "," + String.format(Locale.US, "%.1f", bot.getKills()) + "," + bot.getAdenaEarned() + "," + bot.getItemsWorth() + "," + csv(bot.getPhase());
+		return at + "," + SIM_TIME.format(Instant.ofEpochMilli(at)) + "," + bot.getId() + "," + csv(bot.getName()) + "," + bot.getClassId() + "," + csv(className) + "," + bot.getLevel() + "," + bot.getExpIntoLevel() + "," + expTotal + "," + bot.getAdena() + "," + csv(bot.getActivity()) + "," + csv(bot.getZone()) + "," + csv(bot.getTown()) + "," + bot.getGearTier() + "," + bot.getSoulshots() + "," + bot.getEscapes() + "," + bot.getDeaths() + "," + String.format(Locale.US, "%.1f", bot.getKills()) + "," + bot.getAdenaEarned() + "," + bot.getItemsWorth() + "," + csv(bot.getPhase()) + "," + bot.getClanId();
 	}
 
 	/**

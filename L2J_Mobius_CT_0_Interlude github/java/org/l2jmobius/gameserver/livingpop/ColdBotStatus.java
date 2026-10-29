@@ -88,6 +88,21 @@ public final class ColdBotStatus
 	 */
 	public static String render(List<ColdBot> bots, int directorTarget, long now, int gearTierLevelStep, Map<Long, List<String[]>> equipment, IntToLongFunction expToNext, int maxLevel, IntFunction<String> itemName)
 	{
+		return render(bots, directorTarget, now, gearTierLevelStep, equipment, expToNext, maxLevel, itemName, null);
+	}
+
+	/**
+	 * Renders the snapshot as {@link #render(List, int, long, int, Map, IntToLongFunction, int, IntFunction)} does, with each bot's clan
+	 * (id and name), its traits and the bots it partied with most (id, name, runs together).
+	 * @param clanName a clan's name by id, or null to leave the names out
+	 */
+	public static String render(List<ColdBot> bots, int directorTarget, long now, int gearTierLevelStep, Map<Long, List<String[]>> equipment, IntToLongFunction expToNext, int maxLevel, IntFunction<String> itemName, java.util.function.LongFunction<String> clanName)
+	{
+		final Map<Long, String> names = new java.util.HashMap<>();
+		for (ColdBot bot : bots)
+		{
+			names.put(bot.getId(), bot.getName());
+		}
 		final Map<String, Integer> byRace = new TreeMap<>();
 		final Map<String, Integer> byBand = new TreeMap<>();
 		for (ColdBot bot : bots)
@@ -140,6 +155,40 @@ public final class ColdBotStatus
 			sb.append("\"deaths\":").append(bot.getDeaths()).append(',');
 			sb.append("\"kills\":").append(Math.round(bot.getKills())).append(',');
 			sb.append("\"adenaEarned\":").append(bot.getAdenaEarned()).append(',');
+			if (bot.getClanId() != 0L)
+			{
+				sb.append("\"clanId\":").append(bot.getClanId()).append(',');
+				final String clan = (clanName == null) ? null : clanName.apply(bot.getClanId());
+				if (clan != null)
+				{
+					sb.append("\"clan\":").append(quote(clan)).append(',');
+				}
+				if (bot.getClanLife().mood() >= 0)
+				{
+					sb.append("\"clanMood\":").append(bot.getClanLife().mood()).append(',');
+					if (bot.getClanLife().why() != null)
+					{
+						sb.append("\"clanMoodWhy\":").append(quote(bot.getClanLife().why())).append(',');
+					}
+				}
+			}
+			sb.append("\"traits\":").append(bot.getTraits().toJson()).append(',');
+			sb.append("\"partners\":[");
+			int shownPartners = 0;
+			for (PartyHistory.Partner partner : bot.getPartners().partners())
+			{
+				final String partnerName = names.get(partner.botId());
+				if (partnerName == null)
+				{
+					continue; // a bot since removed
+				}
+				if (shownPartners++ > 0)
+				{
+					sb.append(',');
+				}
+				sb.append("{\"id\":").append(partner.botId()).append(",\"name\":").append(quote(partnerName)).append(",\"runs\":").append(partner.runs()).append('}');
+			}
+			sb.append("],");
 			final int gearLevel = ((bot.getGearTier() <= 0) || (gearTierLevelStep <= 0)) ? 0 : Math.min(bot.getLevel(), bot.getGearTier() * gearTierLevelStep);
 			sb.append("\"gearLevel\":").append(gearLevel).append(',');
 			sb.append("\"gearGrade\":").append(quote(GRADES[LivingSupplies.gradeFor(gearLevel)])).append(',');

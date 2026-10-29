@@ -38,6 +38,7 @@ import org.l2jmobius.gameserver.model.events.holders.actor.player.trade.OnPlayer
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.model.itemcontainer.ItemContainer;
 import org.l2jmobius.gameserver.model.itemcontainer.PlayerInventory;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.InventoryUpdate;
@@ -855,6 +856,83 @@ public class TradeList
 		_owner.sendInventoryUpdate(ownerIU);
 		player.sendInventoryUpdate(playerIU);
 		return ok ? 0 : 2;
+	}
+	
+	/**
+	 * Living clans hook (livingpop.ClanStores): a living clan's treasury buys one line from this sell store with no buyer standing
+	 * at it, since a clan's members mostly play simulated. The same checks as {@link #privateStoreBuy}: the line and its price
+	 * must still be listed, the item must still be the owner's and tradeable. The item goes into the receiving container (the
+	 * clan warehouse), the owner is paid the adena and told who bought it, as for any sale.
+	 * @param objectId the item's object id in the store
+	 * @param count how many
+	 * @param price the unit price the clan saw
+	 * @param receiver where the item goes
+	 * @param buyerName the name the seller sees as the buyer
+	 * @return the item in the receiver, or null when the store changed and nothing moved
+	 */
+	public synchronized Item sellToAbsentBuyer(int objectId, int count, int price, ItemContainer receiver, String buyerName)
+	{
+		if (_locked || _packaged || (count < 1) || !_owner.isOnline() || !validate())
+		{
+			return null;
+		}
+		TradeItem line = null;
+		for (TradeItem ti : _items)
+		{
+			if ((ti.getObjectId() == objectId) && (ti.getPrice() == price) && (ti.getCount() >= count))
+			{
+				line = ti;
+				break;
+			}
+		}
+		if ((line == null) || ((MAX_ADENA / count) < price))
+		{
+			return null;
+		}
+		final Item oldItem = _owner.checkItemManipulation(objectId, count, "sell");
+		if ((oldItem == null) || !oldItem.isTradeable())
+		{
+			return null;
+		}
+		final PlayerInventory ownerInventory = _owner.getInventory();
+		final Item newItem = ownerInventory.transferItem(ItemProcessType.TRANSFER, objectId, count, receiver, _owner, null);
+		if (newItem == null)
+		{
+			return null;
+		}
+		ownerInventory.addAdena(ItemProcessType.SELL, count * price, _owner, null);
+		removeItem(objectId, -1, count);
+		final InventoryUpdate ownerIU = new InventoryUpdate();
+		if ((oldItem.getCount() > 0) && (oldItem != newItem))
+		{
+			ownerIU.addModifiedItem(oldItem);
+		}
+		else
+		{
+			ownerIU.addRemovedItem(oldItem);
+		}
+		final Item adena = ownerInventory.getAdenaInstance();
+		if (adena != null)
+		{
+			ownerIU.addModifiedItem(adena);
+		}
+		final SystemMessage msg;
+		if (newItem.isStackable())
+		{
+			msg = new SystemMessage(SystemMessageId.S1_PURCHASED_S3_S2_S);
+			msg.addString(buyerName);
+			msg.addItemName(newItem);
+			msg.addInt(count);
+		}
+		else
+		{
+			msg = new SystemMessage(SystemMessageId.S1_PURCHASED_S2);
+			msg.addString(buyerName);
+			msg.addItemName(newItem);
+		}
+		_owner.sendPacket(msg);
+		_owner.sendInventoryUpdate(ownerIU);
+		return newItem;
 	}
 	
 	/**

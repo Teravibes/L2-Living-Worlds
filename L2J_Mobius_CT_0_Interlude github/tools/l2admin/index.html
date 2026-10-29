@@ -513,6 +513,8 @@ body.lp-active { overflow-x: hidden; }
 #lpRoot .lp-avatar small { font-size: 10px; color: var(--stone); font-weight: 600; margin-top: 3px; letter-spacing: .06em; }
 #lpRoot .lp-card-id h3 { margin: 0; font-family: var(--serif); font-size: 21px; color: var(--ink); }
 #lpRoot .lp-card-id div { color: var(--ink-soft); font-size: 13.5px; }
+#lpRoot .lp-clan-lv { width: 34px; height: 34px; border-radius: 9px; font-size: 13px; flex: none; border-color: var(--gold); }
+#lpRoot .lp-clan-lv small { font-size: 9px; }
 #lpRoot .lp-pill { display: inline-block; margin-top: 5px; padding: 1px 9px; border: 1px solid; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
 #lpRoot .lp-card-actions { display: flex; gap: 8px; margin: 12px 0; }
 #lpRoot .lp-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px; }
@@ -521,6 +523,12 @@ body.lp-active { overflow-x: hidden; }
 #lpRoot .lp-tile b { display: block; font-size: 16px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
 #lpRoot .lp-section { margin-top: 16px; }
 #lpRoot .lp-section h4 { margin: 0 0 8px; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); }
+#lpRoot .lp-traits { display: grid; gap: 5px; margin: 8px 0; }
+#lpRoot .lp-trait { display: grid; grid-template-columns: 90px 1fr 32px; align-items: center; gap: 10px; font-size: 13px; }
+#lpRoot .lp-trait span { color: var(--stone); }
+#lpRoot .lp-trait i { display: block; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+#lpRoot .lp-trait i b { display: block; height: 100%; background: var(--gold); }
+#lpRoot .lp-trait em { font-style: normal; text-align: right; color: var(--ink); }
 #lpRoot .lp-kv { display: grid; grid-template-columns: max-content 1fr; gap: 5px 14px; margin: 0; font-size: 13.5px; }
 #lpRoot .lp-kv dt { color: var(--stone); }
 #lpRoot .lp-kv dd { margin: 0; color: var(--ink); }
@@ -1003,6 +1011,59 @@ const PANELS = [
       {heading:"Regeneration"},
       {key:"RaidHpRegenMultiplier",  label:"HP regen",         type:"int", default:"100", unit:"%", short:"Lower is weaker.", help:"Percent of retail. 100 = default, lower = weaker. Restart required."},
       {key:"RaidMpRegenMultiplier",  label:"MP regen",         type:"int", default:"100", unit:"%", short:"Lower is weaker.", help:"Percent of retail. 100 = default, lower = weaker. Restart required."},
+    ]},
+  { id:"livingclans", title:"Living clans", nav:"Living clans", group:"World", icon:"live", file:"living-population/clans.ini", restart:true,
+    blurb:"How living bot clans choose leaders, take and lose members, and answer players who ask to join. Read at server start.",
+    fields:[
+      {heading:"How many clans, and their leaders"},
+      {key:"ClanCount", label:"Living clans", type:"int", default:"15", short:"How many clans the bots keep. 0 = one per Bots per clan.", help:"When there are fewer living clans, a bot founds one on the next clan pass; raising the number founds the extra ones over the next passes. Lowering it founds no new clans but dissolves none. 0: one clan per Bots per clan bots instead. Restart required."},
+      {key:"BotsPerClan", label:"Bots per clan", type:"int", default:"100", short:"Used only when Living clans is 0.", help:"With Living clans at 0, the server keeps one clan for this many bots (at least one)."},
+      {key:"LeaderWeightAmbition", label:"Ambition weight", type:"float", default:"50", short:"How much ambition counts when a new clan's leader is chosen.", help:"Weight of the ambition trait in the leader score. The leader of each new clan is the bot with the best score among those that can lead its class. Existing clans keep their leader."},
+      {key:"LeaderWeightSociability", label:"Sociability weight", type:"float", default:"30", short:"How much sociability counts.", help:"Weight of the sociability trait in the leader score."},
+      {key:"LeaderWeightPartners", label:"Party partners weight", type:"float", default:"20", short:"How much having partied with many bots counts.", help:"Weight of the number of different party partners (20 count fully) in the leader score."},
+      {heading:"Joining"},
+      {key:"LookForClanBasePercent", label:"Looks for a clan", type:"float", default:"20", unit:"%", short:"Chance a clanless bot looks each pass, before sociability.", help:"Chance, each clan pass, that a bot with no clan looks for one, at sociability 0."},
+      {key:"LookForClanSociabilityPercent", label:"Extra for sociable bots", type:"float", default:"80", unit:"%", short:"Added at sociability 100.", help:"Added to the chance above at sociability 100, in proportion below. 20 + 80 means a fully sociable bot always looks."},
+      {key:"FitWeightRole", label:"Role weight", type:"float", default:"40", short:"Filling a role the clan lacks.", help:"Weight, in a bot's fit to a clan, of filling a role the clan lacks (tank, healer, buffer, damage, crafter, spoiler)."},
+      {key:"FitWeightPartners", label:"Partners weight", type:"float", default:"30", short:"Having partied with its members.", help:"Weight of the party runs it has had with the clan's members (five count fully)."},
+      {key:"FitWeightZone", label:"Zone weight", type:"float", default:"15", short:"Hunting where the leader hunts.", help:"Weight of hunting in the leader's zone."},
+      {key:"FitWeightLevel", label:"Level weight", type:"float", default:"15", short:"Being close to the leader's level.", help:"Weight of a level close to the leader's (20 levels apart counts nothing)."},
+      {key:"JoinMinFit", label:"Lowest fit to join", type:"float", default:"20", unit:"%", short:"A bot joins no clan that fits it worse.", help:"The lowest fit, 0 to 100, at which a bot joins a clan."},
+      {heading:"Leaving"},
+      {key:"LeavePercentPerDay", label:"Leave chance", type:"float", default:"5", unit:"%/day", short:"For a fully unhappy bot with no loyalty.", help:"Daily chance that a fully unhappy member with loyalty 0 leaves. It scales down with happiness and loyalty, so a loyal bot almost never leaves. Leaders never leave."},
+      {key:"RejoinWaitHours", label:"Rejoin wait", type:"int", default:"24", unit:"hours", short:"A bot stays away from the clan it left this long.", help:"How long a bot that left a clan stays away from that clan. The server's own join penalty (DaysBeforeJoinAClan) applies too."},
+      {key:"LeavesPerPass", label:"Most leaves per pass", type:"int", default:"10", unit:"bots", short:"Over the whole server, so rosters drift instead of churning.", help:"The most bots that leave a clan in one clan pass, over the whole server."},
+      {key:"StagnantDays", label:"Patience with a slow clan", type:"float", default:"7", unit:"days", short:"Before an ambitious member minds a clan below its goal.", help:"Days in a clan below its ambition before an ambitious member holds it against the clan."},
+      {key:"MoodWeightPartners", label:"Few friends weight", type:"float", default:"40", short:"Unhappy with few partners among clanmates.", help:"Weight of having partied with few of its clanmates in a member's unhappiness."},
+      {key:"MoodWeightStagnant", label:"Slow clan weight", type:"float", default:"30", short:"Unhappy with a clan that does not grow.", help:"Weight of a clan that does not grow toward its ambition."},
+      {key:"MoodWeightBetterClan", label:"Better clan weight", type:"float", default:"30", short:"Unhappy when another clan suits it much better.", help:"Weight of a clan with room elsewhere that fits it much better."},
+      {key:"PlayerClanLeaveFactor", label:"Leave rate in player clans", type:"float", default:"0.5", short:"Share of the leave chance in a real player's clan.", help:"A bot in a real player's clan leaves at this share of the normal chance (0.5 = half)."},
+      {key:"PlayerClanKeepWhileLeaderOnline", label:"Stay while the leader is online", type:"bool", default:"True", short:"Bots never leave a player's clan while its leader plays.", help:"ON: bots never leave a real player's clan while that clan's leader is online."},
+      {heading:"Players asking to join"},
+      {key:"PlayerJoinMinLevel", label:"Lowest player level", type:"int", default:"20", unit:"lv", short:"A bot clan turns down players below this.", help:"Players ask with .clanjoin <clan> or by whispering a member about joining the clan. Below this level the leader says no."},
+      {key:"PlayerJoinBasePercent", label:"Yes chance", type:"float", default:"60", unit:"%", short:"The leader's chance to say yes.", help:"The chance the leader says yes to a player who meets the rules (room, no penalty, level)."},
+      {key:"PlayerJoinRoleBonusPercent", label:"Missing role bonus", type:"float", default:"20", unit:"%", short:"Added when the player fills a role the clan lacks.", help:"Added to the yes chance when nobody in the clan plays the player's role."},
+      {key:"PlayerJoinSociabilitySwingPercent", label:"Leader mood swing", type:"float", default:"20", unit:"%", short:"The leader's sociability moves the chance up or down this much.", help:"A leader with sociability 100 adds this much, one with 0 takes it away, 50 changes nothing."},
+      {key:"PlayerJoinRetryMinutes", label:"Ask again after", type:"int", default:"60", unit:"min", short:"After a no, the player waits this long to ask that clan again.", help:"After a no by the roll, the player waits this long before asking the same clan again. The wait survives a restart."},
+      {heading:"Officers and the clan warehouse"},
+      {key:"OfficerPercent", label:"Officers", type:"float", default:"20", unit:"%", short:"Share of the members the leader makes officers.", help:"Every member of a living clan may look into its warehouse and deposit; only the leader and its officers take items. The leader makes up to this share of its members officers (at least one)."},
+      {key:"OfficerMinDays", label:"Days before officer", type:"float", default:"3", unit:"days", short:"Time in the clan before a member can be made an officer.", help:"A member, bot or player, has to be in the clan this long before the leader makes it an officer. The longest serving go first."},
+      {key:"OfficerMinLoyalty", label:"Bot loyalty for officer", type:"int", default:"60", short:"A bot also needs this loyalty (0 to 100).", help:"A bot also needs at least this loyalty to be made an officer. Players have no loyalty roll, so only the days count for them."},
+      {heading:"Clan goals"},
+      {key:"GoalsMin", label:"Goals, least ambitious", type:"int", default:"1", short:"Goals a low ambition clan keeps at a time.", help:"Each pass the leader works a few goals: the next clan level, gear for its weakest member, a clan craft for a clanmate, or a clan raid. The least ambitious clans keep this many at a time."},
+      {key:"GoalsMax", label:"Goals, most ambitious", type:"int", default:"3", short:"Goals a top ambition clan keeps at a time.", help:"The most ambitious clans keep this many goals at a time; the ones between are spread evenly."},
+      {key:"GoalStaleDays", label:"Drop a stalled goal after", type:"float", default:"3", unit:"days", short:"A goal not reached in this time is dropped.", help:"A goal not reached within this time is dropped and the leader picks another. Goals and the clan log survive a restart."},
+      {key:"GoalRetryHours", label:"Try a dropped goal again after", type:"int", default:"48", unit:"h", short:"A goal dropped unreached waits this long to be set again.", help:"A goal dropped unreached, or a clan raid that failed, is not set again for the same target (piece and member, level or boss) for this long, so the leader turns to something else meanwhile."},
+      {key:"GoalTreasuryPercent", label:"Treasury per goal", type:"float", default:"30", unit:"%", short:"What one goal may spend over its life.", help:"What one goal may spend over its whole life, in percent of the treasury when it is set. A restart does not start it over, and failed or refunded purchases do not count. Each purchase also stays within this share of the treasury at that moment and never touches what the next clan level needs. Each goal has its own share, so 3 goals at 30% can spend up to 90% between them."},
+      {key:"GoalBudgetRaisePercent", label:"Raise a goal's budget after income of", type:"float", default:"100", unit:"%", short:"Treasury growth that sets a goal's budget again.", help:"Once the treasury has grown by this much since a goal's budget was set (100 = doubled), the budget is set again to what the goal spent plus its share of the treasury then. 0: never."},
+      {key:"RaidOutsiderPercent", label:"Outsiders in a clan raid", type:"float", default:"50", unit:"%", short:"Most of a clan raid party that may be other bots.", help:"A clan raid takes the clan's own free members first. Other bots fill the party only when the clan alone cannot win, at most this share of the party."},
+      {key:"PlayerStoreMaxPercent", label:"Most paid at a player store", type:"float", default:"120", unit:"%", short:"Of the town trader price (120 = 1.2x).", help:"The treasury buys from the cheapest seller: the town stock, an NPC shop, or a real player's open store, online or offline. At a player's store it pays at most this share of the town trader's price, so a high listing never drains a clan."},
+      {key:"ShareGear", label:"Share gear in the clan", type:"bool", default:"True", short:"Outgrown gear goes to the warehouse for clanmates.", help:"ON: a member puts a piece it outgrew in the clan warehouse when a clanmate would wear it, and the leader hands warehouse pieces to the members they suit best, the weakest first. Free to members. Real players are never handed gear. OFF: members sell their old gear as before."},
+      {key:"HandOutsPerPass", parent:"ShareGear", label:"Hand-outs per pass", type:"int", default:"5", short:"Most pieces one clan hands out in a pass.", help:"The most pieces of gear one clan hands to its members in one pass."},
+      {key:"CraftBuyAfterHours", label:"Buy missing materials after", type:"int", default:"24", unit:"h", short:"A clan craft gathers materials this long first.", help:"A clan craft gathers materials from the members' hunting for this long; then the treasury buys what is still missing."},
+      {heading:"Real player clans"},
+      {key:"ClanInviteAcceptPercent", label:"Bots accept invites", type:"float", default:"60", unit:"%", short:"Chance a bot accepts a real clan's invite.", help:"The chance a living bot says yes when a real player's clan invites it."},
+      {key:"PlayerClanTithePercent", label:"Bot tithe to player clans", type:"float", default:"4", unit:"%", short:"What a bot pays a real player's clan from its hunting.", help:"The share of its hunting income a bot pays into a real player's clan warehouse. Real players are never tithed."},
     ]},
   { id:"gameplay", title:"Gameplay", group:"World", icon:"fall", file:"General.ini", restart:true,
     blurb:"General gameplay rules. Read at server start.",
@@ -2541,6 +2602,50 @@ const state = {
 "WeddingTeleportDuration":"60",
 "WeddingTeleportPrice":"50000"
 },
+"living-population/clans.ini":{
+"BotsPerClan":"100",
+"ClanCount":"15",
+"ClanInviteAcceptPercent":"60",
+"CraftBuyAfterHours":"24",
+"FitWeightLevel":"15",
+"FitWeightPartners":"30",
+"FitWeightRole":"40",
+"FitWeightZone":"15",
+"GoalBudgetRaisePercent":"100",
+"GoalRetryHours":"48",
+"GoalStaleDays":"3",
+"GoalTreasuryPercent":"30",
+"GoalsMax":"3",
+"GoalsMin":"1",
+"HandOutsPerPass":"5",
+"JoinMinFit":"20",
+"LeaderWeightAmbition":"50",
+"LeaderWeightPartners":"20",
+"LeaderWeightSociability":"30",
+"LeavePercentPerDay":"5",
+"LeavesPerPass":"10",
+"LookForClanBasePercent":"20",
+"LookForClanSociabilityPercent":"80",
+"MoodWeightBetterClan":"30",
+"MoodWeightPartners":"40",
+"MoodWeightStagnant":"30",
+"OfficerMinDays":"3",
+"OfficerMinLoyalty":"60",
+"OfficerPercent":"20",
+"PlayerClanKeepWhileLeaderOnline":"True",
+"PlayerClanLeaveFactor":"0.5",
+"PlayerClanTithePercent":"4",
+"PlayerJoinBasePercent":"60",
+"PlayerJoinMinLevel":"20",
+"PlayerJoinRetryMinutes":"60",
+"PlayerJoinRoleBonusPercent":"20",
+"PlayerJoinSociabilitySwingPercent":"20",
+"PlayerStoreMaxPercent":"120",
+"RaidOutsiderPercent":"50",
+"RejoinWaitHours":"24",
+"ShareGear":"True",
+"StagnantDays":"7"
+},
 "living-population/module.ini":{
 "AdenaPerMobLevel":"5",
 "AfkChancePercent":"15",
@@ -2568,6 +2673,8 @@ const state = {
 "BuffShareTank":"1.0",
 "BuffedLeveling":"False",
 "CastSeconds":"2.2",
+"ClanJoinsPerPass":"50",
+"ClanPassMinutes":"5",
 "ClassChanges":"True",
 "ClassQuestMinutes1":"60",
 "ClassQuestMinutes2":"180",
@@ -2616,6 +2723,7 @@ const state = {
 "HandoffEnabled":"True",
 "HandoffMaxHotBots":"0",
 "HotStuckSeconds":"180",
+"LivingClans":"True",
 "MaxDeathFactor":"4",
 "MaxKillsPerMinute":"24",
 "MaxLevel":"80",
@@ -2986,19 +3094,25 @@ async function scanDir(dir, prefix){
 // The Living Population settings live in the module's own folder (game/modules/living-population/config), not in
 // config/, so they are loaded on their own under a key no config file can have.
 const LP_MODULE_FILE = "living-population/module.ini";
+// The living clans have their own file next to it (clans.ini).
+const LP_CLANS_FILE = "living-population/clans.ini";
 async function lpLoadModuleIni(picked){
-  for (const hop of [["modules", "living-population", "config"], ["game", "modules", "living-population", "config"]]){
-    try{
-      const dir = await subDir(picked, ...hop);
-      const fh = await dir.getFileHandle("module.ini");
-      const text = await (await fh.getFile()).text();
-      const parsed = parseIni(text);
-      state.files[LP_MODULE_FILE] = { relPath:"modules/living-population/config/module.ini", fileHandle:fh, lines:parsed.lines,
-        keyIndex:parsed.keyIndex, original:text.replace(/\r\n/g,"\n"), dirty:false };
-      return true;
-    }catch(_){}
+  let found = false;
+  for (const name of ["module.ini", "clans.ini"]){
+    for (const hop of [["modules", "living-population", "config"], ["game", "modules", "living-population", "config"]]){
+      try{
+        const dir = await subDir(picked, ...hop);
+        const fh = await dir.getFileHandle(name);
+        const text = await (await fh.getFile()).text();
+        const parsed = parseIni(text);
+        state.files["living-population/" + name] = { relPath:"modules/living-population/config/" + name, fileHandle:fh, lines:parsed.lines,
+          keyIndex:parsed.keyIndex, original:text.replace(/\r\n/g,"\n"), dirty:false };
+        if (name === "module.ini") found = true;
+        break;
+      }catch(_){}
+    }
   }
-  return false;
+  return found;
 }
 
 /* ---------- Download fallback (no FS API) ---------- */
@@ -3088,7 +3202,7 @@ function buildTabs(){
  * decisions (why it restocked, upgraded, went hot, and so on). It is safe when the module is off or has not
  * written a snapshot yet: it just says so.
  * ============================================================ */
-const lpState = { source: null, timer: null, data: null, selected: null, cluster: null, rank: "level", side: "bot", sort: "level",
+const lpState = { source: null, timer: null, data: null, selected: null, cluster: null, rank: "level", side: "bot", sort: "level", clan: null, clanSort: "level",
   logDir: null, picked: new Set(), removing: new Set(), view: "map", market: null, marketNote: "", mTown: "", mSpan: "day" };
 // World coordinates covered by tools/l2admin/world-map.png (the same calibration the Population tab uses).
 const LP_WORLD = { x1: -134971, y1: -256040, x2: 230737, y2: 258432 };
@@ -3169,6 +3283,7 @@ function lpBuildPanel(){
             '<button data-lp-side="bot">Bot</button>' +
             '<button data-lp-side="roster">Roster <b id="lpRosterCount">0</b></button>' +
             '<button data-lp-side="rank">Rankings</button>' +
+            '<button data-lp-side="clans">Clans <b id="lpClanCount">0</b></button>' +
             '<button data-lp-side="overview">Overview</button>' +
           '</div>' +
           '<div id="lpSide" class="lp-side-body"></div>' +
@@ -3360,6 +3475,8 @@ function lpRenderView(){
       Object.keys(LP_CATS).map(k => '<span class="lp-stat" title="' + escapeHtml(LP_CATS[k].label) + '"><i style="background:' + LP_CATS[k].color + '"></i><b>' + lpNum(counts[k]) + '</b> ' + escapeHtml(LP_CATS[k].label.split(" (")[0].toLowerCase()) + '</span>').join('') +
       (data.directorTarget ? '<span class="lp-stat" title="The level the population director is steering bots toward">target Lv <b>' + escapeHtml(String(data.directorTarget)) + '</b></span>' : '');
   }
+  const cc = document.getElementById("lpClanCount");
+  if (cc) cc.textContent = String(Array.isArray(data.clans) ? data.clans.length : 0);
   const rc = document.getElementById("lpRosterCount");
   if (rc) rc.textContent = lpState.cluster ? String(lpState.cluster.length) : String(shown.length);
   lpMapDraw();
@@ -3376,6 +3493,7 @@ function lpRenderSide(){
   if (lpState.side === "roster") el.innerHTML = lpRosterHtml(byId);
   else if (lpState.side === "rank") el.innerHTML = lpRankingsHtml(lpFiltered());
   else if (lpState.side === "overview") el.innerHTML = lpOverviewHtml(lpFiltered());
+  else if (lpState.side === "clans") el.innerHTML = lpClansHtml();
   else el.innerHTML = lpDetailHtml(byId[String(lpState.selected)]);
   if (lpState._sideWas === lpState.side + ":" + lpState.selected) el.scrollTop = keep;
   lpState._sideWas = lpState.side + ":" + lpState.selected;
@@ -3396,6 +3514,11 @@ function lpRenderSide(){
     if (t.closest("#lpClusterClose")){ lpState.cluster = null; lpRenderView(); return; }
     if (t.closest("#lpShowOnMap")){ const b = byId[String(lpState.selected)]; if (b) lpMapFocus(b); return; }
     if (t.closest("#lpBackToRoster")){ lpState.side = "roster"; lpRenderSide(); return; }
+    if (t.closest("#lpBackToClans")){ lpState.clan = null; lpRenderSide(); return; }
+    const clanSort = t.closest("button[data-lp-clansort]");
+    if (clanSort){ lpState.clanSort = clanSort.dataset.lpClansort; lpRenderSide(); return; }
+    const clanRow = t.closest("[data-lp-clan]");
+    if (clanRow){ lpState.clan = clanRow.dataset.lpClan; lpState.side = "clans"; lpRenderSide(); return; }
     const row = t.closest("[data-lp-bot]");
     if (row) lpSelect(row.dataset.lpBot);
   };
@@ -3437,6 +3560,99 @@ function lpRosterHtml(byId){
       '<div class="lp-row-lv">Lv ' + escapeHtml(String(b.level)) + '</div>' +
     '</div>').join('') + '</div>' +
     (rows.length > shown.length ? '<div class="lp-empty">Showing the first ' + LP_ROSTER_LIMIT + ' of ' + rows.length + '. Narrow the filters to see the rest.</div>' : '');
+}
+// Clans: every living clan, and every real player's clan with a living bot in it. A clan opens as a card with its members;
+// a bot member opens that bot. The server writes them into the snapshot ("clans") with every monitor update.
+const LP_CLAN_SORTS = {
+  level:   { label: "Level",    cmp: (a, b) => (Number(b.level) - Number(a.level)) || (lpClanCount(b) - lpClanCount(a)) || String(a.name).localeCompare(String(b.name)) },
+  members: { label: "Members",  cmp: (a, b) => (lpClanCount(b) - lpClanCount(a)) || String(a.name).localeCompare(String(b.name)) },
+  treasury:{ label: "Treasury", cmp: (a, b) => (Number(b.treasury) || 0) - (Number(a.treasury) || 0) },
+  name:    { label: "Name",     cmp: (a, b) => String(a.name).localeCompare(String(b.name)) }
+};
+function lpClanCount(c){ return Array.isArray(c.members) ? c.members.length : 0; }
+function lpClansHtml(){
+  const clans = (lpState.data && Array.isArray(lpState.data.clans)) ? lpState.data.clans : null;
+  if (!clans) return '<div class="lp-empty">' + (lpState.data ? 'No clans in this snapshot. Living clans may be off (LivingClans in module.ini), or the server has not written one since the update.' : 'No snapshot loaded yet.') + '</div>';
+  if (lpState.clan != null){
+    const clan = clans.find(c => String(c.id) === String(lpState.clan));
+    if (clan) return lpClanHtml(clan);
+    lpState.clan = null;
+  }
+  const sort = LP_CLAN_SORTS[lpState.clanSort] || LP_CLAN_SORTS.level;
+  const sorts = '<div class="lp-seg">' + Object.keys(LP_CLAN_SORTS).map(k => '<button data-lp-clansort="' + k + '"' + (k === lpState.clanSort ? ' class="active"' : '') + '>' + LP_CLAN_SORTS[k].label + '</button>').join('') + '</div>';
+  if (!clans.length) return sorts + '<div class="lp-empty">No clans yet. Living clans are founded by bots of level 10 and up.</div>';
+  const living = clans.filter(c => c.living).length;
+  return sorts + '<div class="lp-roster">' + clans.slice().sort(sort.cmp).map(c =>
+    '<div class="lp-row" data-lp-clan="' + escapeHtml(String(c.id)) + '">' +
+      '<div class="lp-avatar lp-clan-lv">' + escapeHtml(String(c.level)) + '<small>Lv</small></div>' +
+      '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(c.name)) + (c.living ? '' : ' <span class="lp-muted">(player clan)</span>') + '</div>' +
+      '<div class="lp-row-sub">' + escapeHtml(String(c.leader || "")) + ' &#183; ' + lpNum(c.treasury) + ' adena</div></div>' +
+      '<div class="lp-row-lv">' + lpClanCount(c) + ' / ' + escapeHtml(String(c.cap)) + '</div>' +
+    '</div>').join('') + '</div>' +
+    '<div class="lp-empty">' + living + ' living clan' + (living === 1 ? '' : 's') + ((clans.length > living) ? (', ' + (clans.length - living) + ' player clan' + (clans.length - living === 1 ? '' : 's') + ' with bots') : '') + '. Click a clan to see its members.</div>';
+}
+const LP_CLAN_ROLES = { leader: "Leader", officer: "Officer", member: "Member", academy: "Academy" };
+function lpClanHtml(c){
+  const tile = (label, value, sub) => '<div class="lp-tile"><span>' + label + '</span><b>' + value + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
+  const kv = rows => '<dl class="lp-kv">' + rows.filter(r => r[1] != null && r[1] !== "").map(r => '<dt>' + escapeHtml(r[0]) + '</dt><dd>' + escapeHtml(String(r[1])) + '</dd>').join('') + '</dl>';
+  const members = Array.isArray(c.members) ? c.members.slice() : [];
+  const order = { leader: 0, officer: 1, member: 2, academy: 3 };
+  members.sort((a, b) => ((order[a.role] ?? 9) - (order[b.role] ?? 9)) || (Number(b.level) - Number(a.level)) || String(a.name).localeCompare(String(b.name)));
+  const online = members.filter(m => m.online).length;
+  const roster = members.length ? '<div class="lp-roster">' + members.map(m => {
+    const mood = (m.mood == null) ? '' : (m.moodWhy ? ('unhappy ' + m.mood + '/100, ' + m.moodWhy) : 'content');
+    const joined = m.joined ? ('joined ' + new Date(Number(m.joined)).toLocaleDateString()) : '';
+    const sub = [lpClassName(m.classId), Number(m.bot) > 0 ? (m.live ? 'bot, live' : 'bot') : 'player', joined, mood].filter(Boolean).join(' \u00b7 ');
+    return '<div class="lp-row"' + (Number(m.bot) > 0 ? ' data-lp-bot="' + escapeHtml(String(m.bot)) + '"' : '') + '>' +
+      '<i class="lp-dot" style="background:' + (m.online ? '#5fbf6a' : '#777') + '" title="' + (m.online ? 'Online' : 'Offline') + '"></i>' +
+      '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(m.name)) + ' <span class="lp-muted">' + escapeHtml(LP_CLAN_ROLES[m.role] || String(m.role)) + '</span></div>' +
+      '<div class="lp-row-sub">' + escapeHtml(sub) + '</div></div>' +
+      '<div class="lp-row-lv">Lv ' + escapeHtml(String(m.level)) + '</div>' +
+    '</div>';
+  }).join('') + '</div>' : '<p class="lp-muted">No members.</p>';
+  return '<div class="lp-card">' +
+    '<div class="lp-card-head">' +
+      '<div class="lp-avatar">' + escapeHtml(String(c.level)) + '<small>Lv</small></div>' +
+      '<div class="lp-card-id"><h3>' + escapeHtml(String(c.name)) + '</h3><div>Led by ' + escapeHtml(String(c.leader || "?")) + '</div>' +
+      '<span class="lp-pill">' + (c.living ? 'Living clan' : 'Player clan') + '</span></div>' +
+    '</div>' +
+    '<div class="lp-card-actions"><button id="lpBackToClans" class="btn btn-ghost lp-btn">All clans</button>' +
+      (Number(c.leaderBot) > 0 ? '<button class="btn btn-ghost lp-btn" data-lp-bot="' + escapeHtml(String(c.leaderBot)) + '">Open the leader</button>' : '') + '</div>' +
+    '<div class="lp-tiles">' +
+      tile("Members", members.length + ' / ' + escapeHtml(String(c.cap)), online + ' online') +
+      tile("Treasury", lpNum(c.treasury), Number(c.waiting) > 0 ? ('+' + lpNum(c.waiting) + ' waiting') : 'adena') +
+      tile("Reputation", lpNum(c.reputation)) +
+    '</div>' +
+    '<div class="lp-section"><h4>Clan</h4>' + kv([
+      ["Rolled size", c.size], ["Aims for level", c.ambition], ["Tithe", (c.tithe == null) ? null : (c.tithe + '%')], ["Stance", c.stance], ["Alliance", c.ally], ["Crest set", c.crest]
+    ]) + '</div>' +
+    lpClanGoalsHtml(c) +
+    '<div class="lp-section"><h4>Members</h4>' + roster + '</div>' +
+  '</div>';
+}
+// A living clan's goals with their progress, and its log, newest first.
+function lpClanGoalsHtml(c){
+  if (!c.living) return '';
+  const goals = Array.isArray(c.goals) ? c.goals : [];
+  const kinds = { level: "Level", gear: "Gear", craft: "Craft", raid: "Raid" };
+  const list = goals.length ? '<div class="lp-roster">' + goals.map(g => {
+    const need = Number(g.need) || 1;
+    const share = Math.max(0, Math.min(100, Math.round(100 * (Number(g.progress) || 0) / need)));
+    const since = g.setAt ? ('since ' + new Date(Number(g.setAt)).toLocaleString()) : '';
+    const budget = Number(g.budget);
+    const spent = (budget >= 0 && g.budget !== undefined) ? ('spent ' + (Number(g.spent) || 0).toLocaleString() + ' of ' + budget.toLocaleString() + ' adena') : '';
+    const sub = [g.kind === 'craft' ? ('materials ' + (Number(g.progress) || 0) + ' / ' + need) : '', spent, since].filter(Boolean).join(' \u00b7 ');
+    return '<div class="lp-row"' + (Number(g.forBot) > 0 ? ' data-lp-bot="' + escapeHtml(String(g.forBot)) + '"' : '') + '>' +
+      '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(g.text)) + ' <span class="lp-muted">' + escapeHtml(kinds[g.kind] || String(g.kind)) + '</span></div>' +
+      '<div class="lp-row-sub">' + escapeHtml(sub) + '</div></div>' +
+      (g.kind === 'craft' ? '<div class="lp-row-lv">' + share + '%</div>' : '') +
+    '</div>';
+  }).join('') + '</div>' : '<p class="lp-muted">No goals yet. The leader sets them on its next pass.</p>';
+  const log = Array.isArray(c.log) ? c.log.slice().reverse() : [];
+  const lines = log.length ? '<div class="lp-roster">' + log.map(l =>
+    '<div class="lp-row"><div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(l.text)) + '</div>' +
+    '<div class="lp-row-sub">' + escapeHtml(new Date(Number(l.at)).toLocaleString()) + '</div></div></div>').join('') + '</div>' : '<p class="lp-muted">Nothing yet.</p>';
+  return '<div class="lp-section"><h4>Goals</h4>' + list + '</div><div class="lp-section"><h4>Clan log</h4>' + lines + '</div>';
 }
 // Rankings: the top twenty of the shown bots by level (then progress into the level), adena, gear tier, or kills.
 const LP_RANKS = {
@@ -3779,6 +3995,10 @@ function lpDetailHtml(b){
     '<div class="lp-section"><h4>Now</h4>' + kv([
       ["Doing", lpActivity(b)], ["Goal", b.goal], ["Hunting ground", b.zone], ["Town", b.town], ["Class change", quest]
     ]) + '</div>' +
+    '<div class="lp-section"><h4>Clan and personality</h4>' + kv([
+      ["Clan", b.clan || (Number(b.clanId) > 0 ? ("#" + b.clanId) : "none")],
+      ["Clan mood", (b.clanMood == null) ? null : (b.clanMoodWhy ? ("unhappy " + b.clanMood + "/100, " + b.clanMoodWhy) : "content")]
+    ]) + lpTraitsHtml(b.traits) + lpPartnersHtml(b.partners) + '</div>' +
     '<div class="lp-section"><h4>Supplies</h4>' + kv([
       ["Soulshots", lpNum(b.soulshots)], ["Potions", lpNum(b.potions) + lpPotionKinds(b.potionKinds)], ["Arrows", Number(b.arrows) > 0 ? lpNum(b.arrows) : null], ["Party", Number(b.party) > 0 ? ("with other bots (#" + b.party + ")") : null], ["Crafts", b.craftTrade ? ({ shots: "shots", gear: "gear", both: "shots and gear" }[b.craftTrade] || b.craftTrade) : null], ["Scrolls of Escape", lpNum(b.escapes)], ["Loot to sell", Number(b.loot) > 0 ? lpNum(b.loot) : null]
     ]) + '</div>' +
@@ -3792,6 +4012,17 @@ function lpDetailHtml(b){
     '<div class="lp-section"><h4>Recent decisions</h4>' + log + '</div>' +
     '<p class="lp-muted lp-pos">Position ' + (b.x != null ? lpNum(b.x) + ", " + lpNum(b.y) + ", " + lpNum(b.z) : "-") + ' &#183; id ' + escapeHtml(String(b.id)) + '</p>' +
   '</div>';
+}
+// A bot's four traits (0 to 100) as labelled bars.
+function lpTraitsHtml(t){
+  if (!t) return '';
+  const row = (label, v) => '<div class="lp-trait"><span>' + label + '</span><i><b style="width:' + Math.max(0, Math.min(100, Number(v) || 0)) + '%"></b></i><em>' + escapeHtml(String(Number(v) || 0)) + '</em></div>';
+  return '<div class="lp-traits">' + row("Sociability", t.sociability) + row("Ambition", t.ambition) + row("Loyalty", t.loyalty) + row("Aggression", t.aggression) + '</div>';
+}
+// The bots it partied with most, with the number of runs together.
+function lpPartnersHtml(list){
+  if (!Array.isArray(list) || !list.length) return '<p class="lp-muted">Has not partied with other bots yet.</p>';
+  return '<p class="lp-muted">Partied most with: ' + list.slice(0, 8).map(p => escapeHtml(String(p.name)) + ' (' + lpNum(p.runs) + 'x)').join(', ') + '</p>';
 }
 // A bot's items by name and count, largest stacks first.
 function lpItemsHtml(items, empty){

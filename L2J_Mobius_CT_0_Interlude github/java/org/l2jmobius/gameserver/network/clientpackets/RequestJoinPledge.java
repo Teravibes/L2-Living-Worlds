@@ -68,6 +68,12 @@ public class RequestJoinPledge extends ClientPacket
 			return;
 		}
 		
+		// Project hook (living clans): a living bot answers a clan invite itself.
+		if (org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().onClanInvite(player, target))
+		{
+			return;
+		}
+		
 		if (!player.getRequest().setRequest(target, this))
 		{
 			return;

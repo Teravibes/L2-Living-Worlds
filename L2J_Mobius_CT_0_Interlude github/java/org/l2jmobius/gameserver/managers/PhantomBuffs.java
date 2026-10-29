@@ -516,6 +516,21 @@ public final class PhantomBuffs
 		return (info.getTime() * 2) > info.getAbnormalTime();
 	}
 
+	/**
+	 * For a forced "buff all" / "rebuff" order (FPC-364): {@code true} if {@code buff} is a party-wide buff (a chant,
+	 * song or dance) this order already cast and {@code target} carries it, so that one cast already reached this
+	 * member. Without this check a Doomcryer recast its whole chant set once for every party member, waiting out each
+	 * 20 second reuse in between, until its MP ran dry.
+	 * @param target the next target of the order
+	 * @param buff the buff the support is about to force-cast
+	 * @param castThisOrder ids of the party-wide buffs this order has cast so far
+	 * @return {@code true} if the cast should be skipped for this target
+	 */
+	public static boolean landedThisOrder(Player target, Skill buff, Set<Integer> castThisOrder)
+	{
+		return (castThisOrder != null) && castThisOrder.contains(buff.getId()) && (target.getEffectList().getBuffInfoBySkillId(buff.getId()) != null);
+	}
+
 	/** How long to hold a buff reservation: the skill's cast time plus a margin for the effect to actually land. */
 	public static int buffHoldMillis(Skill buff)
 	{

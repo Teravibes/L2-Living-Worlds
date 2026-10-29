@@ -28,6 +28,19 @@ public final class LivingChat
 	{
 	}
 
+	/** A whisper that asks the bot's clan to take the player in: a join or invite word and the word clan (or guild, pledge), so party talk is left alone. */
+	private static final java.util.regex.Pattern JOIN_WORD = java.util.regex.Pattern.compile("\\b(join|invite me|take me|accept me|recruit me|let me in)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
+	private static final java.util.regex.Pattern CLAN_WORD = java.util.regex.Pattern.compile("\\b(clan|guild|pledge)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * @param text a whisper to a bot
+	 * @return whether it asks to join the bot's clan
+	 */
+	public static boolean asksToJoinClan(String text)
+	{
+		return (text != null) && JOIN_WORD.matcher(text).find() && CLAN_WORD.matcher(text).find();
+	}
+
 	/**
 	 * @param activity the row's activity ({@link ColdLife#HUNTING} and so on; null counts as hunting)
 	 * @param zone the hunting zone it is in or heading to, or null

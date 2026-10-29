@@ -23,6 +23,7 @@ package org.l2jmobius.gameserver.network.serverpackets;
 import java.util.Collection;
 
 import org.l2jmobius.commons.network.WritableBuffer;
+import org.l2jmobius.gameserver.livingpop.LivingClans;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.clan.Clan.SubPledge;
@@ -113,7 +114,7 @@ public class PledgeShowMemberListAll extends ServerPacket
 				buffer.writeInt(1); // buffer.writeInt(1);
 			}
 			
-			buffer.writeInt(m.isOnline() ? m.getObjectId() : 0); // objectId = online 0 = offline
+			buffer.writeInt(LivingClans.shownOnline(m.getObjectId(), m.isOnline()) ? m.getObjectId() : 0); // objectId = online 0 = offline; Living Population hook: living bots show online
 			buffer.writeInt(m.getSponsor() != 0);
 		}
 	}

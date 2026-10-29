@@ -196,6 +196,16 @@ public final class LivingGear
 		 * @return the piece, or null when the item is not gear a player wears
 		 */
 		Piece piece(int itemId);
+
+		/**
+		 * @param chestId a chest piece
+		 * @param pieceId a helmet, gloves or boots
+		 * @return whether the piece belongs to the armor set of that chest
+		 */
+		default boolean inSet(int chestId, int pieceId)
+		{
+			return false;
+		}
 	}
 
 	/**
@@ -411,7 +421,86 @@ public final class LivingGear
 			final int after = score(piece, fit) + (piece.fullBody() ? 0 : legs);
 			return after - before;
 		}
-		return score(piece, fit) - worth(gear.get(slot), fit, items);
+		final int gain = score(piece, fit) - worth(gear.get(slot), fit, items);
+		if (completesSet(gear, slot, piece, fit, items))
+		{
+			return Math.max(1, gain);
+		}
+		return breaksSet(gear, slot, piece, fit, items) ? Math.min(0, gain) : gain;
+	}
+
+	/**
+	 * Whether a piece of another set (or of none), of no higher grade, would replace a piece of the worn chest's set: the
+	 * bot keeps its set piece, and only a higher grade piece takes its place.
+	 */
+	private static boolean breaksSet(Map<Slot, Integer> gear, Slot slot, Piece piece, Fit fit, Items items)
+	{
+		final Integer wornId = gear.get(slot);
+		if (!setSlot(slot) || (wornId == null) || (gear.get(Slot.CHEST) == null) || (worth(wornId, fit, items) <= 0) || !items.inSet(gear.get(Slot.CHEST), wornId) || ofWornSet(gear, slot, piece, items))
+		{
+			return false;
+		}
+		final Piece worn = items.piece(wornId);
+		return (worn != null) && (piece.grade() <= worn.grade());
+	}
+
+	/**
+	 * @param slot a slot
+	 * @return whether the slot takes a piece of the chest's armor set (helmet, gloves, boots)
+	 */
+	private static boolean setSlot(Slot slot)
+	{
+		return (slot == Slot.HEAD) || (slot == Slot.GLOVES) || (slot == Slot.FEET);
+	}
+
+	/**
+	 * @return whether a helmet, gloves or boots belong to the armor set of the chest the bot wears
+	 */
+	public static boolean ofWornSet(Map<Slot, Integer> gear, Slot slot, Piece piece, Items items)
+	{
+		final Integer chest = gear.get(Slot.CHEST);
+		return setSlot(slot) && (chest != null) && items.inSet(chest, piece.itemId());
+	}
+
+	/**
+	 * Whether a piece of the worn chest's set would replace one that is not of it, of no higher grade (or one the class
+	 * cannot use): that brings the bot closer to the set bonus, so it counts as an upgrade even with less defense.
+	 */
+	private static boolean completesSet(Map<Slot, Integer> gear, Slot slot, Piece piece, Fit fit, Items items)
+	{
+		if (!ofWornSet(gear, slot, piece, items))
+		{
+			return false;
+		}
+		final Integer wornId = gear.get(slot);
+		if ((wornId == null) || (worth(wornId, fit, items) <= 0))
+		{
+			return true;
+		}
+		final Piece worn = items.piece(wornId);
+		return (worn == null) || (!items.inSet(gear.get(Slot.CHEST), wornId) && (worn.grade() <= piece.grade()));
+	}
+
+	/**
+	 * The offers for a helmet, gloves or boots slot narrowed to the pieces of the worn chest's set when any are among them,
+	 * so a bot completes its set before it takes a piece of another one. Other slots, or no set piece: unchanged.
+	 * @return the offers to choose from
+	 */
+	public static List<Offer> preferSet(Map<Slot, Integer> gear, Slot slot, List<Offer> offers, Items items)
+	{
+		if (!setSlot(slot) || (gear.get(Slot.CHEST) == null))
+		{
+			return offers;
+		}
+		final List<Offer> ofSet = new ArrayList<>();
+		for (Offer offer : offers)
+		{
+			if (ofWornSet(gear, slot, offer.piece(), items))
+			{
+				ofSet.add(offer);
+			}
+		}
+		return ofSet.isEmpty() ? offers : ofSet;
 	}
 
 	/**
@@ -422,7 +511,7 @@ public final class LivingGear
 	{
 		final int before = (slot == Slot.CHEST) ? (worth(gear.get(Slot.CHEST), fit, items) + worth(gear.get(Slot.LEGS), fit, items)) : worth(gear.get(slot), fit, items);
 		final int gain = gain(gear, slot, piece, fit, items);
-		return (gain > 0) && ((before <= 0) || ((gain * 100L) >= (before * (long) GOOD_UPGRADE_PERCENT)));
+		return (gain > 0) && ((before <= 0) || ((gain * 100L) >= (before * (long) GOOD_UPGRADE_PERCENT)) || completesSet(gear, slot, piece, fit, items));
 	}
 
 	/**
@@ -459,14 +548,18 @@ public final class LivingGear
 			{
 				continue;
 			}
-			Offer best = null;
-			int bestGain = 0;
+			final List<Offer> eligible = new ArrayList<>();
 			for (Offer offer : offers)
 			{
-				if ((offer.piece().kind() != slot.kind()) || (offer.price() <= 0) || (offer.price() > left) || (target(gear, offer.piece(), fit, level, items) != slot) || !good(gear, slot, offer.piece(), fit, items))
+				if ((offer.piece().kind() == slot.kind()) && (offer.price() > 0) && (offer.price() <= left) && (target(gear, offer.piece(), fit, level, items) == slot) && good(gear, slot, offer.piece(), fit, items))
 				{
-					continue;
+					eligible.add(offer);
 				}
+			}
+			Offer best = null;
+			int bestGain = 0;
+			for (Offer offer : preferSet(gear, slot, eligible, items))
+			{
 				final int gain = gain(gear, slot, offer.piece(), fit, items);
 				if ((best == null) || (gain > bestGain) || ((gain == bestGain) && better(offer, best)))
 				{
@@ -546,13 +639,17 @@ public final class LivingGear
 			{
 				continue;
 			}
-			Offer best = null;
+			final List<Offer> affordable = new ArrayList<>();
 			for (Offer offer : gapOffers(gear, slot, fit, level, offers, items))
 			{
-				if (offer.price() > left)
+				if (offer.price() <= left)
 				{
-					continue;
+					affordable.add(offer);
 				}
+			}
+			Offer best = null;
+			for (Offer offer : preferSet(gear, slot, affordable, items))
+			{
 				if ((best == null) || ((offer.piece().grade() == allowed) && (best.piece().grade() != allowed)) || ((offer.piece().grade() == best.piece().grade()) && cheaperGap(offer, best, gear, slot, fit, items)))
 				{
 					best = offer;
@@ -583,7 +680,7 @@ public final class LivingGear
 				continue;
 			}
 			Offer cheapest = null;
-			for (Offer offer : gapOffers(gear, slot, fit, level, offers, items))
+			for (Offer offer : preferSet(gear, slot, gapOffers(gear, slot, fit, level, offers, items), items))
 			{
 				if ((cheapest == null) || cheaperGap(offer, cheapest, gear, slot, fit, items))
 				{

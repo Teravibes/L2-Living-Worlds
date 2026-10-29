@@ -114,6 +114,13 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return _pieces.computeIfAbsent(itemId, id -> Optional.ofNullable(build(ItemData.getInstance().getTemplate(id)))).orElse(null);
 	}
 
+	@Override
+	public boolean inSet(int chestId, int pieceId)
+	{
+		final ArmorSet set = ArmorSetData.getInstance().isArmorSet(chestId) ? ArmorSetData.getInstance().getSet(chestId) : null;
+		return (set != null) && (set.getHead().contains(pieceId) || set.getGloves().contains(pieceId) || set.getFeet().contains(pieceId));
+	}
+
 	/**
 	 * @param itemId an item
 	 * @return whether a living bot may wear it when it drops or is for sale: gear the phantoms render safely on every race

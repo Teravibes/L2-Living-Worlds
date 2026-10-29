@@ -53,7 +53,9 @@ import org.l2jmobius.gameserver.model.clan.ClanMember;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.model.itemcontainer.ClanWarehouse;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
+import org.l2jmobius.gameserver.model.itemcontainer.ItemContainer;
 import org.l2jmobius.gameserver.model.siege.Castle;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.enums.ChatType;
@@ -687,6 +689,20 @@ public final class LivingClans
 		}
 		item.updateDatabase(true);
 		return item;
+	}
+
+	/**
+	 * Warehouse hook (SendWareHouseWithDrawList, SendWareHouseDepositList): an item a player moves out of or into a clan warehouse is
+	 * no longer the clan's to hand out automatically. A piece keeps its object id through a withdrawal and a deposit, so without this a
+	 * piece an officer took out and put back before the next pass would still carry the clan's mark (FPC-376).
+	 */
+	public static void playerMoved(ItemContainer warehouse, int objectId)
+	{
+		final LivingClans clans = ACTIVE;
+		if ((clans != null) && (warehouse instanceof ClanWarehouse))
+		{
+			clans._book.ledger().unshare(warehouse.getOwnerId(), objectId);
+		}
 	}
 
 	/** @return whether the clan warehouse held this one item (a piece of gear) and gave it up (saved at once) */

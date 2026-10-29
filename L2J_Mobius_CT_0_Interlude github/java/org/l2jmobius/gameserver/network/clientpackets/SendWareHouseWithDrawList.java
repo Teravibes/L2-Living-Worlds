@@ -204,6 +204,7 @@ public class SendWareHouseWithDrawList extends ClientPacket
 				PacketLogger.warning("Error withdrawing a warehouse object for char " + player.getName() + " (newitem == null)");
 				return;
 			}
+			LivingClans.playerMoved(warehouse, i.getId()); // Living clans: a piece a player took out is no longer the clan's to hand out
 			
 			if (newItem.isStackable() && !player.getInventory().getAllItemsByItemId(newItem.getId()).isEmpty())
 			{

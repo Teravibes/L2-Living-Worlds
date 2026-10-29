@@ -564,7 +564,8 @@ final class ClanGoalDirector
 	private long buyFrom(Clan clan, int itemId, ClanGoals.Seller seller, Host host, long now, String why)
 	{
 		final long cost = ClanGoals.total(seller.unitPrice(), seller.count());
-		if ((cost <= 0L) || (cost > Integer.MAX_VALUE) || (seller.count() > Integer.MAX_VALUE) || !LivingClans.withdraw(clan, Inventory.ADENA_ID, (int) cost))
+		// The warehouse must have room for the whole purchase before the treasury pays (FPC-375): one slot for a stack, one per piece.
+		if ((cost <= 0L) || (cost > Integer.MAX_VALUE) || (seller.count() > Integer.MAX_VALUE) || !clan.getWarehouse().validateCapacity(stackable(itemId) ? 1 : seller.count()) || !LivingClans.withdraw(clan, Inventory.ADENA_ID, (int) cost))
 		{
 			return 0L;
 		}
@@ -633,13 +634,49 @@ final class ClanGoalDirector
 	/** Puts items the clan got into its warehouse; a piece of gear is marked as the clan's to hand out. @return whether all arrived */
 	private boolean putIn(Clan clan, int itemId, int count)
 	{
-		if (count != 1)
+		if (stackable(itemId))
 		{
-			return LivingClans.deposit(clan, itemId, count) == count;
+			return LivingClans.deposit(clan, itemId, count) == count; // one stack: all or none
 		}
-		final Item item = LivingClans.depositItem(clan, itemId, 1);
-		mark(clan, item);
-		return item != null;
+		// One piece at a time. A part delivery (or an error part way) is taken back out before the caller refunds the treasury or
+		// restores the stock, so the clan never keeps pieces it did not pay for (FPC-375).
+		final List<Item> delivered = new ArrayList<>();
+		boolean whole = false;
+		try
+		{
+			while (delivered.size() < count)
+			{
+				final Item item = LivingClans.depositItem(clan, itemId, 1);
+				if (item == null)
+				{
+					break;
+				}
+				delivered.add(item);
+			}
+			whole = delivered.size() == count;
+		}
+		finally
+		{
+			for (Item item : delivered)
+			{
+				if (whole)
+				{
+					mark(clan, item);
+				}
+				else if (!LivingClans.withdrawObject(clan, item.getObjectId()))
+				{
+					LOGGER.warning("LivingPopulation: clan " + clan.getName() + " could not take back a part delivery of item " + itemId + " (object " + item.getObjectId() + ").");
+				}
+			}
+		}
+		return whole;
+	}
+
+	/** @return whether the item stacks (an unknown item counts as one: it is never split into pieces) */
+	private static boolean stackable(int itemId)
+	{
+		final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
+		return (template == null) || template.isStackable();
 	}
 
 	/** Marks a piece of gear that reached the warehouse as the clan's to hand out (a stack is a material: it needs no mark). */
@@ -693,32 +730,51 @@ final class ClanGoalDirector
 		_ledger.unshare(clan.getId(), objectId);
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		boolean worn = false;
+		boolean saved = false;
 		try
 		{
 			synchronized (member)
 			{
+				// What it wore and carried, to put back when its row cannot be saved (FPC-370).
+				final String gear = member.getGear();
+				final int tier = member.getGearTier();
+				final long loot = member.getLoot();
+				final Map<Integer, Long> held = member.getItems().held();
 				worn = !member.isHotLock() && ColdLife.wearRaidPiece(member, itemId, life, events);
+				saved = worn && _dao.update(member);
+				if (worn && !saved)
+				{
+					// The row still holds the old gear: the bot goes back to it in memory too, and the piece goes back to the
+					// warehouse, so neither a restart nor the next save can lose or copy it.
+					member.setGear(gear);
+					member.setGearTier(tier);
+					member.setLoot(loot);
+					for (Map.Entry<Integer, Long> entry : member.getItems().held().entrySet())
+					{
+						final long extra = entry.getValue() - held.getOrDefault(entry.getKey(), 0L);
+						if (extra > 0L)
+						{
+							member.getItems().remove(entry.getKey(), extra); // the piece it took off went into its bag
+						}
+					}
+					LOGGER.warning("LivingPopulation: could not save " + member.getName() + " after it was handed item " + itemId + " by clan " + clan.getName() + "; the hand-out was undone.");
+				}
 			}
 		}
 		finally
 		{
-			if (!worn)
+			if (!saved)
 			{
-				mark(clan, LivingClans.depositItem(clan, itemId, 1)); // not put on: back to the warehouse, still the clan's
+				mark(clan, LivingClans.depositItem(clan, itemId, 1)); // not put on, or not saved: back to the warehouse, still the clan's
 			}
 		}
-		if (!worn)
+		if (!saved)
 		{
 			return false;
 		}
 		events.clear();
 		events.add(new DecisionLog.Event(null, "Was handed " + name(itemId) + " from the clan warehouse and put it on"));
 		member.getDecisions().addTick(now, events);
-		if (!_dao.update(member))
-		{
-			// FPC-370: the bot wears the piece in memory, so its next row write (every resolve and snapshot) saves it.
-			LOGGER.warning("LivingPopulation: could not save " + member.getName() + " after it was handed item " + itemId + " by clan " + clan.getName() + "; its next save writes it.");
-		}
 		_ledger.log(clan.getId(), now, "Handed " + name(itemId) + " to " + member.getName());
 		return true;
 	}

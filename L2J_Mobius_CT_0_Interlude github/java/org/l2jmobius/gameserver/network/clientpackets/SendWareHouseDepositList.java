@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.l2jmobius.gameserver.config.PlayerConfig;
+import org.l2jmobius.gameserver.livingpop.LivingClans;
 import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
@@ -198,6 +199,7 @@ public class SendWareHouseDepositList extends ClientPacket
 				PacketLogger.warning("Error depositing a warehouse object for char " + player.getName() + " (newitem == null)");
 				continue;
 			}
+			LivingClans.playerMoved(warehouse, newItem.getObjectId()); // Living clans: a player's deposit is never handed out automatically
 			
 			if ((oldItem.getCount() > 0) && (oldItem != newItem))
 			{

@@ -1047,6 +1047,16 @@ const PANELS = [
       {key:"OfficerPercent", label:"Officers", type:"float", default:"20", unit:"%", short:"Share of the members the leader makes officers.", help:"Every member of a living clan may look into its warehouse and deposit; only the leader and its officers take items. The leader makes up to this share of its members officers (at least one)."},
       {key:"OfficerMinDays", label:"Days before officer", type:"float", default:"3", unit:"days", short:"Time in the clan before a member can be made an officer.", help:"A member, bot or player, has to be in the clan this long before the leader makes it an officer. The longest serving go first."},
       {key:"OfficerMinLoyalty", label:"Bot loyalty for officer", type:"int", default:"60", short:"A bot also needs this loyalty (0 to 100).", help:"A bot also needs at least this loyalty to be made an officer. Players have no loyalty roll, so only the days count for them."},
+      {heading:"Clan goals"},
+      {key:"GoalsMin", label:"Goals, least ambitious", type:"int", default:"1", short:"Goals a low ambition clan keeps at a time.", help:"Each pass the leader works a few goals: the next clan level, gear for its weakest member, a clan craft for a clanmate, or a clan raid. The least ambitious clans keep this many at a time."},
+      {key:"GoalsMax", label:"Goals, most ambitious", type:"int", default:"3", short:"Goals a top ambition clan keeps at a time.", help:"The most ambitious clans keep this many goals at a time; the ones between are spread evenly."},
+      {key:"GoalStaleDays", label:"Drop a stalled goal after", type:"float", default:"3", unit:"days", short:"A goal not reached in this time is dropped.", help:"A goal not reached within this time is dropped and the leader picks another. Goals and the clan log survive a restart."},
+      {key:"GoalTreasuryPercent", label:"Treasury per goal", type:"float", default:"30", unit:"%", short:"The most of the treasury one goal spends.", help:"The most of the clan treasury one goal may spend. A goal never spends what the next clan level needs."},
+      {key:"RaidOutsiderPercent", label:"Outsiders in a clan raid", type:"float", default:"50", unit:"%", short:"Most of a clan raid party that may be other bots.", help:"A clan raid takes the clan's own free members first. Other bots fill the party only when the clan alone cannot win, at most this share of the party."},
+      {key:"PlayerStoreMaxPercent", label:"Most paid at a player store", type:"float", default:"120", unit:"%", short:"Of the town trader price (120 = 1.2x).", help:"The treasury buys from the cheapest seller: the town stock, an NPC shop, or a real player's open store, online or offline. At a player's store it pays at most this share of the town trader's price, so a high listing never drains a clan."},
+      {key:"ShareGear", label:"Share gear in the clan", type:"bool", default:"True", short:"Outgrown gear goes to the warehouse for clanmates.", help:"ON: a member puts a piece it outgrew in the clan warehouse when a clanmate would wear it, and the leader hands warehouse pieces to the members they suit best, the weakest first. Free to members. Real players are never handed gear. OFF: members sell their old gear as before."},
+      {key:"HandOutsPerPass", parent:"ShareGear", label:"Hand-outs per pass", type:"int", default:"5", short:"Most pieces one clan hands out in a pass.", help:"The most pieces of gear one clan hands to its members in one pass."},
+      {key:"CraftBuyAfterHours", label:"Buy missing materials after", type:"int", default:"24", unit:"h", short:"A clan craft gathers materials this long first.", help:"A clan craft gathers materials from the members' hunting for this long; then the treasury buys what is still missing."},
       {heading:"Real player clans"},
       {key:"ClanInviteAcceptPercent", label:"Bots accept invites", type:"float", default:"60", unit:"%", short:"Chance a bot accepts a real clan's invite.", help:"The chance a living bot says yes when a real player's clan invites it."},
       {key:"PlayerClanTithePercent", label:"Bot tithe to player clans", type:"float", default:"4", unit:"%", short:"What a bot pays a real player's clan from its hunting.", help:"The share of its hunting income a bot pays into a real player's clan warehouse. Real players are never tithed."},
@@ -2590,10 +2600,16 @@ const state = {
 },
 "living-population/clans.ini":{
 "ClanInviteAcceptPercent":"60",
+"CraftBuyAfterHours":"24",
 "FitWeightLevel":"15",
 "FitWeightPartners":"30",
 "FitWeightRole":"40",
 "FitWeightZone":"15",
+"GoalStaleDays":"3",
+"GoalTreasuryPercent":"30",
+"GoalsMax":"3",
+"GoalsMin":"1",
+"HandOutsPerPass":"5",
 "JoinMinFit":"20",
 "LeaderWeightAmbition":"50",
 "LeaderWeightPartners":"20",
@@ -2616,7 +2632,10 @@ const state = {
 "PlayerJoinRetryMinutes":"60",
 "PlayerJoinRoleBonusPercent":"20",
 "PlayerJoinSociabilitySwingPercent":"20",
+"PlayerStoreMaxPercent":"120",
+"RaidOutsiderPercent":"50",
 "RejoinWaitHours":"24",
+"ShareGear":"True",
 "StagnantDays":"7"
 },
 "living-population/module.ini":{
@@ -3599,8 +3618,31 @@ function lpClanHtml(c){
     '<div class="lp-section"><h4>Clan</h4>' + kv([
       ["Rolled size", c.size], ["Aims for level", c.ambition], ["Tithe", (c.tithe == null) ? null : (c.tithe + '%')], ["Stance", c.stance], ["Alliance", c.ally], ["Crest set", c.crest]
     ]) + '</div>' +
+    lpClanGoalsHtml(c) +
     '<div class="lp-section"><h4>Members</h4>' + roster + '</div>' +
   '</div>';
+}
+// A living clan's goals with their progress, and its log, newest first.
+function lpClanGoalsHtml(c){
+  if (!c.living) return '';
+  const goals = Array.isArray(c.goals) ? c.goals : [];
+  const kinds = { level: "Level", gear: "Gear", craft: "Craft", raid: "Raid" };
+  const list = goals.length ? '<div class="lp-roster">' + goals.map(g => {
+    const need = Number(g.need) || 1;
+    const share = Math.max(0, Math.min(100, Math.round(100 * (Number(g.progress) || 0) / need)));
+    const since = g.setAt ? ('since ' + new Date(Number(g.setAt)).toLocaleString()) : '';
+    const sub = [g.kind === 'craft' ? ('materials ' + (Number(g.progress) || 0) + ' / ' + need) : '', since].filter(Boolean).join(' \u00b7 ');
+    return '<div class="lp-row"' + (Number(g.forBot) > 0 ? ' data-lp-bot="' + escapeHtml(String(g.forBot)) + '"' : '') + '>' +
+      '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(g.text)) + ' <span class="lp-muted">' + escapeHtml(kinds[g.kind] || String(g.kind)) + '</span></div>' +
+      '<div class="lp-row-sub">' + escapeHtml(sub) + '</div></div>' +
+      (g.kind === 'craft' ? '<div class="lp-row-lv">' + share + '%</div>' : '') +
+    '</div>';
+  }).join('') + '</div>' : '<p class="lp-muted">No goals yet. The leader sets them on its next pass.</p>';
+  const log = Array.isArray(c.log) ? c.log.slice().reverse() : [];
+  const lines = log.length ? '<div class="lp-roster">' + log.map(l =>
+    '<div class="lp-row"><div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(l.text)) + '</div>' +
+    '<div class="lp-row-sub">' + escapeHtml(new Date(Number(l.at)).toLocaleString()) + '</div></div></div>').join('') + '</div>' : '<p class="lp-muted">Nothing yet.</p>';
+  return '<div class="lp-section"><h4>Goals</h4>' + list + '</div><div class="lp-section"><h4>Clan log</h4>' + lines + '</div>';
 }
 // Rankings: the top twenty of the shown bots by level (then progress into the level), adena, gear tier, or kills.
 const LP_RANKS = {

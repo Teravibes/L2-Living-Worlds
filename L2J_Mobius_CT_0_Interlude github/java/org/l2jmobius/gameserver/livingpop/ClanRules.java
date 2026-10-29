@@ -739,7 +739,14 @@ public final class ClanRules
 		private final Map<Integer, Entry> _entries = new LinkedHashMap<>();
 		private final Map<Long, Long> _refusals = new java.util.HashMap<>(); // (player id, clan id) -> when that player may ask that clan again
 		private final Map<Long, Long> _since = new java.util.HashMap<>(); // (player id, clan id) -> since when that real player is in that living clan
+		private final ClanGoals.Ledger _ledger = new ClanGoals.Ledger(); // the clans' goals and logs (Phase 3)
 		private boolean _dirty;
+
+		/** @return the clans' goals and logs, saved with the book */
+		public ClanGoals.Ledger ledger()
+		{
+			return _ledger;
+		}
 
 		/**
 		 * Remembers that a clan's leader said no to a player, so the player waits before asking that clan again.
@@ -807,6 +814,7 @@ public final class ClanRules
 		public synchronized void remove(int clanId)
 		{
 			_dirty |= _entries.remove(clanId) != null;
+			_ledger.remove(clanId);
 		}
 
 		public synchronized Entry get(int clanId)
@@ -832,13 +840,14 @@ public final class ClanRules
 
 		public synchronized boolean dirty()
 		{
-			return _dirty;
+			return _dirty || _ledger.dirty();
 		}
 
 		/** Marks the book saved. Call it only after the text from {@link #encode} is safely on disk, holding the book's lock across both. */
 		public synchronized void saved()
 		{
 			_dirty = false;
+			_ledger.saved();
 		}
 
 		/** @return the book as text; it stays dirty until {@link #saved} */
@@ -861,6 +870,7 @@ public final class ClanRules
 			{
 				text.append(MEMBER).append('|').append((int) (since.getKey() >>> 32)).append('|').append((int) (long) since.getKey()).append('|').append(since.getValue()).append('\n');
 			}
+			_ledger.encode(text);
 			return text.toString();
 		}
 
@@ -870,11 +880,16 @@ public final class ClanRules
 			_entries.clear();
 			_refusals.clear();
 			_since.clear();
+			_ledger.clear();
 			for (String line : text.split("\n"))
 			{
 				final String[] part = line.trim().split("\\|", -1);
 				try
 				{
+					if (_ledger.decode(part))
+					{
+						continue; // a goal or a clan log line
+					}
 					if ((part.length == 4) && REFUSAL.equals(part[0]))
 					{
 						_refusals.put(refusalKey(Integer.parseInt(part[1]), Integer.parseInt(part[2])), Long.parseLong(part[3]));
@@ -895,6 +910,7 @@ public final class ClanRules
 				}
 			}
 			_dirty = false;
+			_ledger.saved();
 		}
 	}
 }

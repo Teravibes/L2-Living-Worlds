@@ -519,6 +519,27 @@ Settings: `config/clans.ini` (its own file; every value below can be changed the
 - l2admin: the Living Population monitor has a Clans tab: every living clan and every real player's clan with a living bot, with level, leader, members and treasury; a clan opens with its rolls (size, ambition, tithe, stance, crest) and its members (rank, level, class, online, bot or player, join date, mood); a bot member opens that bot. The server writes the clans into the monitor snapshot.
 - Real players' clans keep the server's own rules for all of this.
 
+## Clan goals
+
+Each pass the leader of a living clan works a few goals, 1 for the least ambitious clans up to 3 for the most ambitious, one of each kind at most:
+
+- Level: the next clan level. The level-up itself is the leader's, as before; when the level needs an item nobody found (Blood Mark, Alliance Manifesto, Seal of Aspiration), the treasury buys it from a store.
+- Gear: the next piece the clan's weakest cold member would save up for. A piece in the clan warehouse goes to it first; otherwise the treasury buys it and hands it over.
+- Craft: a clan crafter (an Artisan line member that crafts gear) makes the piece a clanmate wishes for. The crafter takes its clanmates' wishes before anyone else's. Members keep the materials the craft needs from their hunting and put them in the clan warehouse; after a day the treasury buys what is still missing. The crafter uses the warehouse's materials (and any of its own) and the clanmate pays that much less.
+- Raid: a raid boss for a drop a member would put on (that member gets the drop first), or the strongest boss in reach for the loot. The raid director takes the clan's own free members first and fills the party with other bots only when the clan alone cannot win, never more than half of it.
+
+A goal not reached within 3 days is dropped and another is picked.
+
+Gear sharing: a member puts a piece it outgrew in the clan warehouse instead of selling it when a clanmate would wear it and the warehouse has room. Each pass the weakest cold members first take the warehouse piece that helps each of them most, up to 5 pieces a clan. Gear from the warehouse is free to members. Real players in a bot clan are never handed gear automatically; as officers they take what they want.
+
+Treasury: a goal spends at most 30% of the treasury and never what the next level-up needs. It buys from the cheapest seller: the trader's town stock (what the bot stores sell), an NPC shop, or a real player's open private store, online or offline trade. At a player's store it pays at most 1.2 times the town trader's price. The purchase goes through the store's own list: the seller gets the adena and the usual sale message, and a store that sold out closes and updates its offline trade record as for any buyer. Package sell stores and the clan's own members' stores are left alone.
+
+Restarts: the goals and the last 20 lines of each clan's log are in `LivingPopulation-clans.txt`; the gear, the materials and the adena are real clan warehouse rows. A clan raid waiting for a party is asked for again after a restart.
+
+Tools: `.livingpop clan <clan>` lists the goals and the last log lines; the l2admin Clans tab shows each living clan's goals (a craft with its materials) and its log. Settings in `config/clans.ini` ("Clan goals").
+
+shortcut: a bot wears gear by item id, so an enchanted piece bought from a player's store is worn as a plain one.
+
 ## Personality and party history
 
 Every living bot has four traits from 0 to 100: sociability, ambition, loyalty and aggression. They are rolled once from the bot's id (each the average of two even rolls, so most bots sit near the middle) and saved in its row, so they survive a restart; a row from before this change rolls the same traits again. Each bot also remembers who it partied with: the number of runs together and when it last was, up to 20 partners (the one with the fewest runs is forgotten first), saved in its row too.

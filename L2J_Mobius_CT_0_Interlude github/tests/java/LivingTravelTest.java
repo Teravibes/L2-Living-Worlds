@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import org.l2jmobius.gameserver.livingpop.ClanGoals;
 import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
@@ -4731,6 +4732,30 @@ public class LivingTravelTest
 		final ClanRules.Book membersReloaded = new ClanRules.Book();
 		membersReloaded.decode(members.encode());
 		check("a player's time in a living clan counts from when the book first saw it, survives a restart, and is forgotten once it left", (first == 1_000L) && (later == 1_000L) && (membersReloaded.memberSince(42, 268500001, 50_000L) == 1_000L) && (membersReloaded.memberSince(43, 268500001, 50_000L) == 50_000L));
+
+		final ClanGoals.Settings goalSet = ClanGoals.DEFAULTS;
+		check("clan goals: 1 goal at the lowest ambition, 3 at the top, 2 between", (ClanGoals.goalCount(2, goalSet) == 1) && (ClanGoals.goalCount(5, goalSet) == 2) && (ClanGoals.goalCount(7, goalSet) == 2) && (ClanGoals.goalCount(8, goalSet) == 3));
+		final ClanGoals.Goal goal = new ClanGoals.Goal(ClanGoals.Kind.GEAR, 2499, 0, 7L, 1_000L, 0, 1);
+		check("clan goals: a goal stalls after 3 days", !ClanGoals.stale(goal, 1_000L + (3L * 86_400_000L), goalSet) && ClanGoals.stale(goal, 1_001L + (3L * 86_400_000L), goalSet));
+		check("clan goals: a goal spends at most 30% of the treasury and never the next level-up's adena", (ClanGoals.budget(1_000_000L, 0L, goalSet) == 300_000L) && (ClanGoals.budget(1_000_000L, 800_000L, goalSet) == 200_000L) && (ClanGoals.budget(500_000L, 650_000L, goalSet) == 0L));
+		check("clan goals: the fair price at a player's store is 1.2x the trader's, none without a trader price", (ClanGoals.fairCap(1_000L, goalSet) == 1_200L) && (ClanGoals.fairCap(0L, goalSet) == 0L));
+		final List<ClanGoals.Seller> sellers = List.of(new ClanGoals.Seller(ClanGoals.Source.PLAYER_STORE, 1_100L, 1L, "cheap player"), new ClanGoals.Seller(ClanGoals.Source.PLAYER_STORE, 900L, 1L, "cheapest player"), new ClanGoals.Seller(ClanGoals.Source.PLAYER_STORE, 5_000L, 5L, "too high"), new ClanGoals.Seller(ClanGoals.Source.SHOP, 2_000L, 9L, "shop"));
+		final List<ClanGoals.Seller> two = ClanGoals.cheapest(sellers, 2L, 10_000L, 1_200L);
+		check("clan goals: buys from the cheapest sellers first and never above the fair price at a player's store", (two.size() == 2) && (two.get(0).unitPrice() == 900L) && (two.get(1).unitPrice() == 1_100L));
+		final List<ClanGoals.Seller> four = ClanGoals.cheapest(sellers, 4L, 10_000L, 1_200L);
+		check("clan goals: the shop fills what the players' stores lack, and a budget short of the whole count buys nothing", (four.size() == 3) && (four.get(2).source() == ClanGoals.Source.SHOP) && (four.get(2).count() == 2L) && ClanGoals.cheapest(sellers, 4L, 5_000L, 1_200L).isEmpty());
+		check("clan goals: a clan raid takes at most half outsiders and at least one member", ClanGoals.raidMix(3, 3, goalSet) && !ClanGoals.raidMix(2, 3, goalSet) && !ClanGoals.raidMix(0, 2, goalSet) && ClanGoals.raidMix(5, 0, goalSet));
+		final ClanRules.Book goalBook = new ClanRules.Book();
+		goalBook.ledger().setGoals(268500001, List.of(goal, new ClanGoals.Goal(ClanGoals.Kind.CRAFT, 2500, 0, 9L, 2_000L, 4, 10)));
+		for (int i = 0; i < 25; i++)
+		{
+			goalBook.ledger().log(268500001, i, "line " + i + " | with a bar");
+		}
+		final ClanRules.Book goalReloaded = new ClanRules.Book();
+		goalReloaded.decode(goalBook.encode());
+		check("clan goals and the clan log survive a restart; the log keeps the last 20 lines", goalReloaded.ledger().goals(268500001).equals(goalBook.ledger().goals(268500001)) && (goalReloaded.ledger().log(268500001).size() == 20) && goalReloaded.ledger().log(268500001).get(0).text().equals("line 5 / with a bar") && !goalReloaded.dirty());
+		goalReloaded.remove(268500001);
+		check("clan goals: a clan that is gone loses its goals and log", goalReloaded.ledger().goals(268500001).isEmpty() && goalReloaded.ledger().log(268500001).isEmpty() && goalReloaded.dirty());
 
 		final ClanLife life = new ClanLife();
 		life.joined(5_000L);

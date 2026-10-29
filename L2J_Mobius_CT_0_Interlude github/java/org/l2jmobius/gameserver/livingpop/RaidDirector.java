@@ -92,9 +92,42 @@ public final class RaidDirector
 
 	private static final double[] PARTY_EXP = { 1.0, 1.10, 1.20, 1.30, 1.40, 1.50, 2.0, 2.10, 2.20 };
 
-	private record Raid(BossInfo boss, List<ColdBot> members, RaidPlanner.Team team, long endAt, String town, int attempt)
+	private record Raid(BossInfo boss, List<ColdBot> members, RaidPlanner.Team team, long endAt, String town, int attempt, ClanRaid clan)
 	{
 	}
+
+	/**
+	 * A living clan's raid goal (Phase 3): the director looks for a party among the clan's free members first and fills it with
+	 * other bots only when the clan alone cannot win, never more of them than {@code outsiderPercent} of the party. The drop a
+	 * member wants goes to that member first.
+	 * @param clanId the clan
+	 * @param members the bot ids of its members
+	 * @param bossId the boss
+	 * @param wanted the drop a member wants (0 for the loot)
+	 * @param forBot the member who wants it (0 for none)
+	 * @param outsiderPercent the most outside bots in the party, in percent of it
+	 */
+	public record ClanRaid(int clanId, Set<Long> members, int bossId, int wanted, long forBot, double outsiderPercent)
+	{
+	}
+
+	/**
+	 * How a clan raid went.
+	 * @param clanId the clan
+	 * @param bossId the boss
+	 * @param boss its name
+	 * @param won whether the party killed it
+	 * @param gone whether the boss was gone or busy, so the party never fought
+	 * @param members the clan members in the party
+	 * @param outsiders the other bots in it
+	 * @param gotWanted whether the drop a member wanted came and went to that member
+	 */
+	public record ClanResult(int clanId, int bossId, String boss, boolean won, boolean gone, int members, int outsiders, boolean gotWanted)
+	{
+	}
+
+	private final Map<Integer, ClanRaid> _clanRaids = new HashMap<>(); // clan -> the raid its leader asked for
+	private final List<ClanResult> _clanResults = new ArrayList<>();
 
 	private final Random _random;
 	private final Config _config;
@@ -195,37 +228,170 @@ public final class RaidDirector
 		}
 		final List<BossInfo> bosses = new ArrayList<>(_bosses);
 		bosses.sort((x, y) -> Integer.compare(y.level(), x.level())); // the best loot first
-		for (BossInfo boss : bosses)
+		for (ClanRaid clan : new ArrayList<>(_clanRaids.values()))
 		{
-			if ((!_config.sync() && (_respawnAt.getOrDefault(boss.id(), 0L) > now)) || (_retryAt.getOrDefault(boss.id(), 0L) > now) || _raids.stream().anyMatch(raid -> raid.boss().id() == boss.id()) || (_config.sync() && !host.open(boss)))
+			final BossInfo boss = boss(clan.bossId());
+			if ((boss == null) || !free(boss, now, host) || _raids.stream().anyMatch(raid -> clan.equals(raid.clan())))
 			{
 				continue;
 			}
 			final Map<Long, ColdBot> byId = new HashMap<>();
-			final List<RaidPlanner.Member> candidates = new ArrayList<>();
-			for (ColdBot bot : bots)
+			final List<RaidPlanner.Member> candidates = candidates(boss, bots, life, host, taken, now, byId);
+			final RaidPlanner.Team team = clanTeam(boss, clan, candidates);
+			if (team != null)
 			{
-				if (taken.contains(bot.getId()) || (_cooldownUntil.getOrDefault(bot.getId(), 0L) > now) || bot.isHotLock() || ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || (bot.getLevel() < (boss.level() - _config.levelsBelow())) || (bot.getLevel() > (boss.level() + _config.levelsAbove())))
-				{
-					continue;
-				}
-				final RaidPlanner.Member member = host.member(bot, boss, life);
-				if (member != null)
-				{
-					candidates.add(member);
-					byId.put(bot.getId(), bot);
-				}
+				_clanRaids.remove(clan.clanId());
+				start(boss, team, byId, now, life, taken, host, clan);
 			}
-			final RaidPlanner.Team team = RaidPlanner.assemble(new RaidPlanner.Boss(boss.id(), boss.hp(), boss.pAtk(), Math.max(0.1, boss.atkSpeed() / 500.0), boss.strikes()), candidates, _config.planner());
+		}
+		for (BossInfo boss : bosses)
+		{
+			if (!free(boss, now, host))
+			{
+				continue;
+			}
+			final Map<Long, ColdBot> byId = new HashMap<>();
+			final List<RaidPlanner.Member> candidates = candidates(boss, bots, life, host, taken, now, byId);
+			final RaidPlanner.Team team = RaidPlanner.assemble(planned(boss), candidates, _config.planner());
 			if (team == null)
 			{
 				continue; // the boss waits
 			}
-			start(boss, team, byId, now, life, taken, host);
+			start(boss, team, byId, now, life, taken, host, null);
 		}
 	}
 
-	private void start(BossInfo boss, RaidPlanner.Team team, Map<Long, ColdBot> byId, long now, ColdLife.Context life, Set<Long> taken, Host host)
+	/** @return whether a party may go for the boss now: it is up, nobody is at it and no party of ours is on it */
+	private boolean free(BossInfo boss, long now, Host host)
+	{
+		return !((!_config.sync() && (_respawnAt.getOrDefault(boss.id(), 0L) > now)) || (_retryAt.getOrDefault(boss.id(), 0L) > now) || _raids.stream().anyMatch(raid -> raid.boss().id() == boss.id()) || (_config.sync() && !host.open(boss)));
+	}
+
+	private static RaidPlanner.Boss planned(BossInfo boss)
+	{
+		return new RaidPlanner.Boss(boss.id(), boss.hp(), boss.pAtk(), Math.max(0.1, boss.atkSpeed() / 500.0), boss.strikes());
+	}
+
+	/** @return the bots free to go against the boss, as team members (byId receives them by id) */
+	private List<RaidPlanner.Member> candidates(BossInfo boss, List<ColdBot> bots, ColdLife.Context life, Host host, Set<Long> taken, long now, Map<Long, ColdBot> byId)
+	{
+		final List<RaidPlanner.Member> candidates = new ArrayList<>();
+		for (ColdBot bot : bots)
+		{
+			if (taken.contains(bot.getId()) || (_cooldownUntil.getOrDefault(bot.getId(), 0L) > now) || bot.isHotLock() || ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !inRange(boss, bot.getLevel()))
+			{
+				continue;
+			}
+			final RaidPlanner.Member member = host.member(bot, boss, life);
+			if (member != null)
+			{
+				candidates.add(member);
+				byId.put(bot.getId(), bot);
+			}
+		}
+		return candidates;
+	}
+
+	/**
+	 * A clan's party: its own members alone when they can win, else with as few outside bots as it takes (the ones filling the
+	 * seats the clan lacks first, then the strongest), never more than the clan allows.
+	 * @return the team, or null when the clan cannot raise one now (its goal waits)
+	 */
+	private RaidPlanner.Team clanTeam(BossInfo boss, ClanRaid clan, List<RaidPlanner.Member> candidates)
+	{
+		final List<RaidPlanner.Member> own = new ArrayList<>();
+		final List<RaidPlanner.Member> others = new ArrayList<>();
+		for (RaidPlanner.Member member : candidates)
+		{
+			(clan.members().contains(member.id()) ? own : others).add(member);
+		}
+		if (own.isEmpty())
+		{
+			return null;
+		}
+		final RaidPlanner.Team alone = RaidPlanner.assemble(planned(boss), own, _config.planner());
+		if (alone != null)
+		{
+			return alone;
+		}
+		final Set<RaidPlanner.Seat> lacking = java.util.EnumSet.of(RaidPlanner.Seat.TANK, RaidPlanner.Seat.HEALER);
+		own.forEach(member -> lacking.remove(member.seat()));
+		others.sort((x, y) ->
+		{
+			final int need = Boolean.compare(lacking.contains(y.seat()), lacking.contains(x.seat()));
+			return (need != 0) ? need : Double.compare(y.dps(), x.dps());
+		});
+		final ClanGoals.Settings mix = new ClanGoals.Settings(0, 0, 0L, 0.0, clan.outsiderPercent(), 0.0, false, 0L, 0);
+		for (int count = 1; count <= Math.min(others.size(), _config.planner().maxSize()); count++)
+		{
+			final List<RaidPlanner.Member> pool = new ArrayList<>(own);
+			pool.addAll(others.subList(0, count));
+			final RaidPlanner.Team team = RaidPlanner.assemble(planned(boss), pool, _config.planner());
+			if (team == null)
+			{
+				continue;
+			}
+			final int outsiders = (int) team.members().stream().filter(member -> !clan.members().contains(member.id())).count();
+			return ClanGoals.raidMix(team.members().size() - outsiders, outsiders, mix) ? team : null;
+		}
+		return null;
+	}
+
+	/** @return whether a bot of this level may go against the boss */
+	public boolean inRange(BossInfo boss, int level)
+	{
+		return (level >= (boss.level() - _config.levelsBelow())) && (level <= (boss.level() + _config.levelsAbove()));
+	}
+
+	/** @return the boss with this id, or null */
+	private BossInfo boss(int id)
+	{
+		for (BossInfo boss : _bosses)
+		{
+			if (boss.id() == id)
+			{
+				return boss;
+			}
+		}
+		return null;
+	}
+
+	/** @return the raid bosses parties may go for */
+	public synchronized List<BossInfo> bosses()
+	{
+		return _bosses;
+	}
+
+	/**
+	 * Puts a clan's raid goal in front of the director (it replaces one the clan asked for before).
+	 * @param raid the raid
+	 */
+	public synchronized void requestClanRaid(ClanRaid raid)
+	{
+		_clanRaids.put(raid.clanId(), raid);
+	}
+
+	/** Drops a clan's raid goal that has not set off. */
+	public synchronized void cancelClanRaid(int clanId)
+	{
+		_clanRaids.remove(clanId);
+	}
+
+	/** @return whether the clan's raid is waiting for a party or under way */
+	public synchronized boolean clanRaidPending(int clanId)
+	{
+		return _clanRaids.containsKey(clanId) || _raids.stream().anyMatch(raid -> (raid.clan() != null) && (raid.clan().clanId() == clanId));
+	}
+
+	/** @return how the clan raids that ended since the last call went (the list is emptied) */
+	public synchronized List<ClanResult> takeClanResults()
+	{
+		final List<ClanResult> results = List.copyOf(_clanResults);
+		_clanResults.clear();
+		return results;
+	}
+
+	private void start(BossInfo boss, RaidPlanner.Team team, Map<Long, ColdBot> byId, long now, ColdLife.Context life, Set<Long> taken, Host host, ClanRaid clan)
 	{
 		final Town town = life.catalog().nearestShoppingTown(boss.at());
 		if (town == null)
@@ -250,13 +416,13 @@ public final class RaidDirector
 				bot.setTown(null);
 				bot.setActivity(ColdLife.RAIDING);
 				bot.setLeg(TravelLeg.stay(boss.at(), now, Math.max(1L, endAt - now)));
-				joined.add(new DecisionLog.Event(null, "Joined a raid party of " + team.members().size() + " for " + boss.name() + " (level " + boss.level() + "). Win chance " + Math.round(team.winChance() * 100.0) + "%"));
+				joined.add(new DecisionLog.Event(null, "Joined a " + (((clan != null) && clan.members().contains(bot.getId())) ? "clan " : "") + "raid party of " + team.members().size() + " for " + boss.name() + " (level " + boss.level() + "). Win chance " + Math.round(team.winChance() * 100.0) + "%"));
 				bot.getDecisions().addTick(now, joined);
 			}
 			members.add(bot);
 			taken.add(bot.getId());
 		}
-		_raids.add(new Raid(boss, members, team, endAt, town.name(), 1));
+		_raids.add(new Raid(boss, members, team, endAt, town.name(), 1, clan));
 		for (ColdBot bot : members)
 		{
 			bot.setUpdatedAt(now);
@@ -294,7 +460,7 @@ public final class RaidDirector
 				host.save(bot);
 			}
 		}
-		_raids.add(new Raid(boss, raid.members(), raid.team(), now + backMs, raid.town(), raid.attempt() + 1));
+		_raids.add(new Raid(boss, raid.members(), raid.team(), now + backMs, raid.town(), raid.attempt() + 1, raid.clan()));
 	}
 
 	private void finish(Raid raid, long now, ColdLife.Context life, Host host)
@@ -323,11 +489,13 @@ public final class RaidDirector
 		final List<DecisionLog.Event> shared = new ArrayList<>();
 		final int size = raid.members().size();
 		List<List<RaidLoot.Drop>> loot = null;
+		boolean gotWanted = false;
 		if (won)
 		{
 			final List<RaidLoot.Drop> drops = RaidLoot.roll(boss.loot(), org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, _random);
 			loot = RaidLoot.share(drops, size, DropYield.ADENA, drop -> host.value(drop.itemId()) * drop.count(), _random.nextInt(Math.max(1, size)));
 			ColdLife.fitRaidGear(loot, raid.members(), life);
+			gotWanted = giveWanted(raid, loot);
 			if (!_config.sync()) // with sync on the world's boss died above and its own respawn timer runs
 			{
 				_respawnAt.put(boss.id(), now + Math.max(60_000L, boss.delayMs() - boss.randomMs() + (long) (_random.nextDouble() * 2.0 * boss.randomMs())));
@@ -347,6 +515,11 @@ public final class RaidDirector
 					_cooldownUntil.put(member.getId(), now + _config.cooldownMs()); // the party is disbanded: no raid party for any of them for a while
 				}
 			}
+		}
+		if (raid.clan() != null)
+		{
+			final int own = (int) raid.members().stream().filter(member -> raid.clan().members().contains(member.getId())).count();
+			_clanResults.add(new ClanResult(raid.clan().clanId(), boss.id(), boss.name(), won, gone, own, size - own, gotWanted));
 		}
 		final double deathChance = won ? Math.max(0.03, Math.min(0.4, 0.35 * (1.6 - raid.team().ratio()))) : (gone ? 0.0 : 1.0);
 		final double expEach = won ? (boss.exp() * Math.max(0.01, org.l2jmobius.gameserver.config.RatesConfig.RATE_XP) * PARTY_EXP[Math.min(size, PARTY_EXP.length) - 1] / size) : 0.0;
@@ -408,6 +581,47 @@ public final class RaidDirector
 				host.save(bot); // the result is on disk now, not at the bot's next resolve
 			}
 		}
+	}
+
+	/**
+	 * The drop a clan member wanted goes to that member's share (moved from whoever the split gave it to).
+	 * @return whether it dropped and went to the member
+	 */
+	private static boolean giveWanted(Raid raid, List<List<RaidLoot.Drop>> loot)
+	{
+		final ClanRaid clan = raid.clan();
+		if ((clan == null) || (clan.wanted() == 0) || (clan.forBot() == 0L))
+		{
+			return false;
+		}
+		int to = -1;
+		for (int i = 0; i < raid.members().size(); i++)
+		{
+			if (raid.members().get(i).getId() == clan.forBot())
+			{
+				to = i;
+			}
+		}
+		if (to < 0)
+		{
+			return false; // the member was not in the party after all
+		}
+		for (int i = 0; i < loot.size(); i++)
+		{
+			for (RaidLoot.Drop drop : loot.get(i))
+			{
+				if (drop.itemId() == clan.wanted())
+				{
+					if (i != to)
+					{
+						loot.get(i).remove(drop);
+						loot.get(to).add(drop);
+					}
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/** @return the boss timers as text: one {@code boss|respawnAt} line each, the ones still in the future */

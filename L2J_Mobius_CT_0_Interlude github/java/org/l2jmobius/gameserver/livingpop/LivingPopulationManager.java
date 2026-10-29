@@ -1723,7 +1723,24 @@ public class LivingPopulationManager
 			{
 				needs.merge(recipe.recipeItemId(), 1L, Long::sum);
 			}
-			// The crystals it made by crystallizing go in first: taken out of its bag now, put back if the order falls through.
+			// Living clans (Phase 3): for a clanmate's order the clan warehouse's materials go in first, and the hunter pays that much less.
+			final int clanId = LivingClans.sharedClan(crafter.getId(), wish.botId());
+			final Map<Integer, Long> fromClan = new HashMap<>();
+			long clanSaved = 0L;
+			for (Map.Entry<Integer, Long> need : (clanId == 0) ? Map.<Integer, Long>of().entrySet() : needs.entrySet())
+			{
+				final GearCrafting.Cost whole = GearCrafting.cost(need.getKey(), need.getValue(), market);
+				final long took = (whole == null) ? 0L : LivingClans.takeMaterials(clanId, need.getKey(), need.getValue());
+				final GearCrafting.Cost rest = (took <= 0L) ? null : GearCrafting.cost(need.getKey(), need.getValue() - took, market);
+				if (took > 0L)
+				{
+					fromClan.put(need.getKey(), took);
+					clanSaved += (rest == null) ? 0L : Math.max(0L, whole.adena() - rest.adena());
+					need.setValue(need.getValue() - took);
+				}
+			}
+			// The crystals it made by crystallizing go in first: taken out of its bag now, put back if the order falls through. For a
+			// clanmate it puts in any material of its own.
 			final Map<Integer, Long> ownCrystals = new HashMap<>();
 			long saved = 0L;
 			if (_storage != null)
@@ -1731,7 +1748,7 @@ public class LivingPopulationManager
 				final Map<Integer, Long> bag = crafter.getItems().held();
 				for (Map.Entry<Integer, Long> need : needs.entrySet())
 				{
-					final long own = (Crystallizer.crystalGrade(need.getKey()) > 0) ? Math.min(need.getValue(), bag.getOrDefault(need.getKey(), 0L)) : 0L;
+					final long own = ((Crystallizer.crystalGrade(need.getKey()) > 0) || (clanId != 0)) ? Math.min(need.getValue(), bag.getOrDefault(need.getKey(), 0L)) : 0L;
 					final GearCrafting.Cost whole = (own > 0L) ? GearCrafting.cost(need.getKey(), need.getValue(), market) : null;
 					final GearCrafting.Cost rest = (whole == null) ? null : GearCrafting.cost(need.getKey(), need.getValue() - own, market);
 					if ((rest != null) && crafter.getItems().remove(need.getKey(), own))
@@ -1775,6 +1792,7 @@ public class LivingPopulationManager
 				{
 					_townStock.restore(receipts); // the stock moved since she planned: nothing is bought
 					ownCrystals.forEach((item, count) -> crafter.getItems().takeIn(item, count));
+					fromClan.forEach((item, count) -> LivingClans.returnMaterials(clanId, item, count));
 					if (advance > 0L)
 					{
 						payOwner(wish.botId(), advance, EconomyLedger.Flow.REFUNDS, null);
@@ -1786,10 +1804,12 @@ public class LivingPopulationManager
 			{
 				towns.add(GearCrafting.C_TOWN); // everything came from the vendors: one stop at the shops in Giran
 			}
-			if (_gearOrders.accept(wish.botId(), crafter.getId(), quote.price(), advance, craftMs, towns.get(towns.size() - 1), now) == null)
+			final long price = (clanId == 0) ? quote.price() : Math.max(Math.max(1L, advance), quote.price() - clanSaved - saved); // a clanmate pays only what the craft cost the crafter
+			if (_gearOrders.accept(wish.botId(), crafter.getId(), price, advance, craftMs, towns.get(towns.size() - 1), now) == null)
 			{
 				_townStock.restore(receipts); // the wish was dropped meanwhile (cancelled): nothing is bought
 				ownCrystals.forEach((item, count) -> crafter.getItems().takeIn(item, count));
+				fromClan.forEach((item, count) -> LivingClans.returnMaterials(clanId, item, count));
 				if (advance > 0L)
 				{
 					payOwner(wish.botId(), advance, EconomyLedger.Flow.REFUNDS, null);
@@ -1810,7 +1830,11 @@ public class LivingPopulationManager
 			{
 				tell(wish.botId(), "I'm done with my last job. I have the materials and I'm starting on yours now: it takes about " + Math.max(1L, craftMs / 60_000L) + " minutes. I'll whisper you when it's ready.");
 			}
-			return new ColdLife.GearAccepted(towns, saved);
+			if (!fromClan.isEmpty())
+			{
+				LivingClans.logClan(clanId, crafter.getName() + " took " + fromClan.values().stream().mapToLong(Long::longValue).sum() + " materials from the clan warehouse for item " + recipe.productId() + " (" + DecisionLog.num(clanSaved) + " adena off for a clanmate)");
+			}
+			return new ColdLife.GearAccepted(towns, saved + clanSaved);
 		}
 
 		@Override
@@ -3434,7 +3458,7 @@ public class LivingPopulationManager
 		final LivingClans clans = _clans;
 		if (clans != null)
 		{
-			clans.tick(now, _bots);
+			clans.tick(now, _bots, new ClanHost(life));
 		}
 
 		if (travel && combat.enabled())
@@ -4947,6 +4971,79 @@ public class LivingPopulationManager
 	private static final double RAID_PLAYER_RANGE = 3000.0;
 
 	/** What the raid director needs from the manager. */
+	/** What the clan goals read and change in the world (Phase 3). */
+	private final class ClanHost implements ClanGoalDirector.Host
+	{
+		private final ColdLife.Context _life;
+
+		ClanHost(ColdLife.Context life)
+		{
+			_life = life;
+		}
+
+		@Override
+		public ColdLife.Context life()
+		{
+			return _life;
+		}
+
+		@Override
+		public RaidDirector raids()
+		{
+			return ((_life != null) && (_gear != null)) ? _raids : null;
+		}
+
+		@Override
+		public long traderPrice(int itemId)
+		{
+			final ColdLife.Storage storage = _storage;
+			return (storage == null) ? 0L : storage.traderPrice(itemId);
+		}
+
+		@Override
+		public List<ClanGoals.Seller> stockSellers(int itemId)
+		{
+			final List<ClanGoals.Seller> sellers = new ArrayList<>();
+			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+			if ((item == null) || (item.getReferencePrice() <= 0))
+			{
+				return sellers;
+			}
+			final long reserved = _requests.reserved(-1L).getOrDefault(itemId, 0L); // what players' requests set aside is never sold to a clan
+			final long price = GearCrafting.stockPrice(item.getReferencePrice());
+			for (String town : _townStock.totals().keySet())
+			{
+				final long count = _townStock.count(town, TownStock.TRADER, itemId) - reserved;
+				if (count > 0L)
+				{
+					sellers.add(new ClanGoals.Seller(ClanGoals.Source.TOWN_STOCK, price, count, town));
+				}
+			}
+			return sellers;
+		}
+
+		@Override
+		public boolean takeStock(String town, int itemId, long count)
+		{
+			// Only the trader's own stock: a hunter's crafted piece or a raider's share in the same town stays theirs. The trader paid
+			// for it once, so what the clan pays for it leaves the bot economy, as a player's purchase from the stores does.
+			final List<TownStock.Listing> taken = _townStock.take(town, TownStock.TRADER, itemId, count);
+			if (taken == null)
+			{
+				return false;
+			}
+			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, count, 0L);
+			return true;
+		}
+
+		@Override
+		public long shopPrice(int itemId)
+		{
+			final GearCatalog gear = _gear;
+			return (gear == null) ? 0L : gear.vendorPrice(itemId);
+		}
+	}
+
 	private final class RaidHost implements RaidDirector.Host
 	{
 		private final ZoneCombat _model;

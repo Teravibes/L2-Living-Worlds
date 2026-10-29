@@ -125,6 +125,7 @@ public final class LivingClans
 		{
 			LOGGER.info("LivingPopulation: no " + path + ", the clan settings keep their defaults.");
 			SETTINGS = d;
+			GOALS = ClanGoals.DEFAULTS;
 			return;
 		}
 		final org.l2jmobius.commons.util.ConfigReader c = new org.l2jmobius.commons.util.ConfigReader(path);
@@ -158,6 +159,26 @@ public final class LivingClans
 			percent(c.getDouble("OfficerPercent", d.officerPercent())), //
 			Math.max(0.0, c.getDouble("OfficerMinDays", d.officerMinDays())), //
 			Math.max(0, Math.min(100, c.getInt("OfficerMinLoyalty", d.officerMinLoyalty()))));
+		final ClanGoals.Settings g = ClanGoals.DEFAULTS;
+		GOALS = new ClanGoals.Settings( //
+			Math.max(0, c.getInt("GoalsMin", g.goalsMin())), //
+			Math.max(0, c.getInt("GoalsMax", g.goalsMax())), //
+			Math.max(0L, Math.round(c.getDouble("GoalStaleDays", g.staleMs() / 86_400_000.0) * 86_400_000.0)), //
+			percent(c.getDouble("GoalTreasuryPercent", g.treasuryPercent())), //
+			percent(c.getDouble("RaidOutsiderPercent", g.raidOutsiderPercent())), //
+			Math.max(0.0, c.getDouble("PlayerStoreMaxPercent", g.playerStorePercent())), //
+			c.getBoolean("ShareGear", g.shareGear()), //
+			Math.max(0L, c.getLong("CraftBuyAfterHours", g.craftBuyAfterMs() / 3_600_000L)) * 3_600_000L, //
+			Math.max(0, c.getInt("HandOutsPerPass", g.handOutsPerPass())));
+	}
+
+	/** The goal settings (clans.ini, Phase 3); the agreed values until it is read. */
+	static volatile ClanGoals.Settings GOALS = ClanGoals.DEFAULTS;
+
+	/** @return the goal settings in use */
+	public static ClanGoals.Settings goalSettings()
+	{
+		return GOALS;
 	}
 
 	private static double percent(double value)
@@ -179,6 +200,10 @@ public final class LivingClans
 	private static volatile LivingClans ACTIVE;
 	/** The character ids of the living bots: the clan window shows them online, live or not (refreshed every pass). */
 	private static volatile Set<Integer> BOT_CHARS = Set.of();
+	/** Phase 3, refreshed every pass: the bots of each living clan, the living clan of each bot, and the materials each clan's craft still needs. */
+	private static volatile Map<Integer, List<ColdBot>> MATES = Map.of();
+	private static volatile Map<Long, Integer> CLAN_OF = Map.of();
+	private static volatile Map<Integer, Map<Integer, Long>> WANTS = Map.of();
 
 	private final Random _random;
 	private final ColdBotDao _dao;
@@ -187,6 +212,8 @@ public final class LivingClans
 	private List<String> _crestSets;
 	private final ClanRules.Pending _pending = new ClanRules.Pending(); // the tithe not yet in a warehouse
 	private final Map<Long, Flight> _inFlight = new ConcurrentHashMap<>(); // hot bots whose founding or join waits on the game thread
+	private final ClanGoalDirector _goals;
+	private volatile RaidDirector _raids; // the raid director the last pass saw, for the bosses' names in the tools
 
 	/** A hot founding (its clan name, crest and the leader's gear class) or a join ({@link #JOINING}) still waiting on the game thread. */
 	private record Flight(String name, String crest, int gearClass)
@@ -203,6 +230,7 @@ public final class LivingClans
 	{
 		_random = random;
 		_dao = dao;
+		_goals = new ClanGoalDirector(this, _book.ledger(), dao);
 	}
 
 	public ClanRules.Book book()
@@ -240,7 +268,30 @@ public final class LivingClans
 		LOGGER.info("LivingPopulation: " + _book.entries().size() + " living clan(s) restored.");
 		BOT_CHARS = botChars(bots);
 		ACTIVE = this;
+		ClanHooks.set(HOOKS);
 	}
+
+	/** The bot life's questions to the running clans (Phase 3). */
+	private static final ClanHooks.Hooks HOOKS = new ClanHooks.Hooks()
+	{
+		@Override
+		public void clanKeeps(ColdBot bot, ColdLife.Context context, Map<Integer, Long> held, Map<Integer, Long> keep)
+		{
+			LivingClans.clanKeeps(bot, context, held, keep);
+		}
+
+		@Override
+		public boolean giveOutgrown(ColdBot bot, int itemId, ColdLife.Context context)
+		{
+			return LivingClans.giveOutgrown(bot, itemId, context);
+		}
+
+		@Override
+		public List<GearOrders.Order> clanmatesFirst(ColdBot crafter, List<GearOrders.Order> wishes)
+		{
+			return LivingClans.clanmatesFirst(crafter, wishes);
+		}
+	};
 
 	/** The module stopped: the server's hooks go back to the stock rules. */
 	public void stop()
@@ -248,7 +299,11 @@ public final class LivingClans
 		if (ACTIVE == this)
 		{
 			ACTIVE = null;
+			ClanHooks.set(null);
 			BOT_CHARS = Set.of();
+			MATES = Map.of();
+			CLAN_OF = Map.of();
+			WANTS = Map.of();
 		}
 	}
 
@@ -309,6 +364,17 @@ public final class LivingClans
 	 */
 	public void tick(long now, List<ColdBot> bots)
 	{
+		tick(now, bots, null);
+	}
+
+	/**
+	 * One tick, with the world the clan goals need (Phase 3).
+	 * @param now the time
+	 * @param bots the bots
+	 * @param host the world for the goals, or null to run no goals
+	 */
+	void tick(long now, List<ColdBot> bots, ClanGoalDirector.Host host)
+	{
 		try
 		{
 			reconcile(bots);
@@ -330,6 +396,8 @@ public final class LivingClans
 			flush();
 			handIn(bots);
 			levelUp(bots, byChar);
+			_raids = (host == null) ? null : host.raids();
+			_goals.pass(now, bots, byChar, host);
 			crests();
 			officers(byChar);
 			found(now, bots, rows, byChar);
@@ -339,6 +407,179 @@ public final class LivingClans
 		catch (Exception e)
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: the clan pass failed: " + e.getMessage(), e);
+		}
+	}
+
+	/** The goal pass's views of the living clans' bots (Phase 3). */
+	static void setViews(Map<Integer, List<ColdBot>> mates, Map<Long, Integer> clanOf)
+	{
+		final Map<Integer, List<ColdBot>> copy = new HashMap<>();
+		mates.forEach((clanId, members) -> copy.put(clanId, List.copyOf(members)));
+		MATES = Map.copyOf(copy);
+		CLAN_OF = Map.copyOf(clanOf);
+	}
+
+	/** The materials each living clan's craft still needs (Phase 3). */
+	static void setWants(Map<Integer, Map<Integer, Long>> wants)
+	{
+		final Map<Integer, Map<Integer, Long>> copy = new HashMap<>();
+		wants.forEach((clanId, needs) -> copy.put(clanId, Map.copyOf(needs)));
+		WANTS = Map.copyOf(copy);
+	}
+
+	/**
+	 * Keep hook (ColdLife.keep): a member of a living clan keeps, besides what it keeps for itself, the materials its clan's craft still
+	 * needs and a piece of gear a clanmate would put on, so the clan pass puts them in the warehouse instead of them being sold.
+	 * @param bot the bot
+	 * @param context the world
+	 * @param held what it holds
+	 * @param keep what it keeps (added to)
+	 */
+	public static void clanKeeps(ColdBot bot, ColdLife.Context context, Map<Integer, Long> held, Map<Integer, Long> keep)
+	{
+		final Integer clanId = (ACTIVE == null) ? null : CLAN_OF.get(bot.getId());
+		if (clanId == null)
+		{
+			return;
+		}
+		final Map<Integer, Long> wants = WANTS.getOrDefault(clanId, Map.of());
+		final boolean share = GOALS.shareGear() && (context.gear() != null);
+		for (Map.Entry<Integer, Long> entry : held.entrySet())
+		{
+			final long own = keep.getOrDefault(entry.getKey(), 0L);
+			final long free = entry.getValue() - own;
+			if (free <= 0L)
+			{
+				continue;
+			}
+			final long wanted = Math.min(free, wants.getOrDefault(entry.getKey(), 0L));
+			if (wanted > 0L)
+			{
+				keep.put(entry.getKey(), own + wanted);
+			}
+			else if (share && mateWears(bot, clanId, entry.getKey(), context))
+			{
+				keep.put(entry.getKey(), own + 1L);
+			}
+		}
+	}
+
+	/** @return whether a cold clanmate of the bot would put this piece on now */
+	static boolean mateWears(ColdBot bot, int clanId, int itemId, ColdLife.Context context)
+	{
+		final ColdLife.GearShop shop = context.gear();
+		if ((shop == null) || !shop.wearable(itemId))
+		{
+			return false;
+		}
+		for (ColdBot mate : MATES.getOrDefault(clanId, List.of()))
+		{
+			if ((mate != bot) && !mate.isHotLock() && (ColdLife.wearGain(mate, itemId, context) > 0))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Shopping hook (ColdLife.shopGear): a member of a living clan puts a piece it just took off in the clan warehouse, instead of
+	 * selling it, when a clanmate would wear it and the warehouse has room (user decision 2).
+	 * @return whether the piece went to the warehouse
+	 */
+	public static boolean giveOutgrown(ColdBot bot, int itemId, ColdLife.Context context)
+	{
+		final LivingClans clans = ACTIVE;
+		final Integer clanId = (clans == null) ? null : CLAN_OF.get(bot.getId());
+		if ((clanId == null) || !GOALS.shareGear() || !mateWears(bot, clanId, itemId, context))
+		{
+			return false;
+		}
+		final Clan clan = ClanTable.getInstance().getClan(clanId);
+		if ((clan == null) || !clan.getWarehouse().validateCapacity(1))
+		{
+			return false;
+		}
+		synchronized (clans)
+		{
+			return deposit(clan, itemId, 1) == 1;
+		}
+	}
+
+	/**
+	 * Crafting hook (ColdLife.gearTrip): a crafter in a living clan takes its clanmates' wishes before anyone else's.
+	 * @param crafter the crafter
+	 * @param wishes the wishes in the book's order
+	 * @return the wishes, its clanmates' first, each part in the book's order
+	 */
+	public static List<GearOrders.Order> clanmatesFirst(ColdBot crafter, List<GearOrders.Order> wishes)
+	{
+		final Integer clanId = (ACTIVE == null) ? null : CLAN_OF.get(crafter.getId());
+		if (clanId == null)
+		{
+			return wishes;
+		}
+		final List<GearOrders.Order> first = new ArrayList<>();
+		final List<GearOrders.Order> rest = new ArrayList<>();
+		for (GearOrders.Order wish : wishes)
+		{
+			(clanId.equals(CLAN_OF.get(wish.botId())) ? first : rest).add(wish);
+		}
+		first.addAll(rest);
+		return first;
+	}
+
+	/** @return the living clan both bots are in, or 0 when they are not clanmates */
+	public static int sharedClan(long botA, long botB)
+	{
+		final Integer a = (ACTIVE == null) ? null : CLAN_OF.get(botA);
+		return ((a != null) && a.equals(CLAN_OF.get(botB))) ? a : 0;
+	}
+
+	/**
+	 * Crafting hook (the manager's gearAccept): a clan crafter takes the materials of a clanmate's order from the clan warehouse.
+	 * @param clanId the clan
+	 * @param itemId the material
+	 * @param count how many the craft needs
+	 * @return how many it took (0 to count)
+	 */
+	public static long takeMaterials(int clanId, int itemId, long count)
+	{
+		final LivingClans clans = ACTIVE;
+		final Clan clan = (clans == null) ? null : ClanTable.getInstance().getClan(clanId);
+		if ((clan == null) || (count <= 0L))
+		{
+			return 0L;
+		}
+		synchronized (clans)
+		{
+			final Item held = clan.getWarehouse().getItemByItemId(itemId);
+			final int take = (held == null) ? 0 : (int) Math.min(count, held.isStackable() ? held.getCount() : 1);
+			return ((take > 0) && withdraw(clan, itemId, take)) ? take : 0L;
+		}
+	}
+
+	/** Puts materials back in the clan warehouse (the order fell through). */
+	public static void returnMaterials(int clanId, int itemId, long count)
+	{
+		final LivingClans clans = ACTIVE;
+		final Clan clan = (clans == null) ? null : ClanTable.getInstance().getClan(clanId);
+		if ((clan != null) && (count > 0L))
+		{
+			synchronized (clans)
+			{
+				deposit(clan, itemId, (int) Math.min(Integer.MAX_VALUE, count));
+			}
+		}
+	}
+
+	/** Adds a line to a living clan's log. */
+	public static void logClan(int clanId, String text)
+	{
+		final LivingClans clans = ACTIVE;
+		if ((clans != null) && clans.isLivingClan(clanId))
+		{
+			clans._book.ledger().log(clanId, System.currentTimeMillis(), text);
 		}
 	}
 
@@ -401,7 +642,7 @@ public final class LivingClans
 	 * written with the item's whole count, so a write the database refused is made good by the next save of the same stack.
 	 * @return the count added (0 when the server took none)
 	 */
-	private static int deposit(Clan clan, int itemId, int count)
+	static int deposit(Clan clan, int itemId, int count)
 	{
 		if (count <= 0)
 		{
@@ -418,7 +659,7 @@ public final class LivingClans
 	}
 
 	/** @return whether the clan warehouse held the items and gave them up (saved at once) */
-	private static boolean withdraw(Clan clan, int itemId, int count)
+	static boolean withdraw(Clan clan, int itemId, int count)
 	{
 		final Item held = clan.getWarehouse().getItemByItemId(itemId);
 		if ((held == null) || (held.getCount() < count))
@@ -1403,6 +1644,18 @@ public final class LivingClans
 		lines.add(clan.getName() + ": level " + clan.getLevel() + ", led by " + clan.getLeaderName() + ", " + clan.getMembersCount() + " / " + memberCap(clan) + " members.");
 		lines.add("Treasury: " + String.format("%,d", clan.getWarehouse().getAdena()) + " adena in the warehouse, " + String.format("%,d", _pending.waiting(clan.getId())) + " waiting to be paid in.");
 		lines.add("Officers: " + (officers.isEmpty() ? "none yet" : String.join(", ", officers)) + ".");
+		final List<ColdBot> members = MATES.getOrDefault(clan.getId(), List.of());
+		final List<ClanGoals.Goal> goals = _book.ledger().goals(clan.getId());
+		lines.add("Goals: " + (goals.isEmpty() ? "none yet" : ""));
+		for (ClanGoals.Goal goal : goals)
+		{
+			lines.add("- " + ClanGoalDirector.describe(goal, members, _raids) + ((goal.kind() == ClanGoals.Kind.CRAFT) ? (" (materials " + goal.progress() + " / " + goal.need() + ")") : ""));
+		}
+		final List<ClanGoals.LogLine> log = _book.ledger().log(clan.getId());
+		for (int i = Math.max(0, log.size() - 5); i < log.size(); i++)
+		{
+			lines.add("Log: " + log.get(i).text());
+		}
 		return lines;
 	}
 
@@ -1469,6 +1722,28 @@ public final class LivingClans
 			if (clan.getAllyId() > 0)
 			{
 				sb.append(",\"ally\":").append(ColdBotStatus.quote(clan.getAllyName()));
+			}
+			if (entry != null)
+			{
+				final List<ColdBot> mates = MATES.getOrDefault(clanId, List.of());
+				sb.append(",\"goals\":[");
+				boolean firstGoal = true;
+				for (ClanGoals.Goal goal : _book.ledger().goals(clanId))
+				{
+					sb.append(firstGoal ? "" : ",").append("{\"kind\":").append(ColdBotStatus.quote(goal.kind().name().toLowerCase()));
+					sb.append(",\"text\":").append(ColdBotStatus.quote(ClanGoalDirector.describe(goal, mates, _raids)));
+					sb.append(",\"forBot\":").append(goal.forBot()).append(",\"setAt\":").append(goal.setAt());
+					sb.append(",\"progress\":").append(goal.progress()).append(",\"need\":").append(goal.need()).append('}');
+					firstGoal = false;
+				}
+				sb.append("],\"log\":[");
+				boolean firstLine = true;
+				for (ClanGoals.LogLine line : _book.ledger().log(clanId))
+				{
+					sb.append(firstLine ? "" : ",").append("{\"at\":").append(line.at()).append(",\"text\":").append(ColdBotStatus.quote(line.text())).append('}');
+					firstLine = false;
+				}
+				sb.append(']');
 			}
 			sb.append(",\"members\":[");
 			boolean firstMember = true;

@@ -2029,7 +2029,7 @@ public final class ColdLife
 		// Her own leveling comes first: what the next lessons cost (books) stays out of what she lays out on a craft.
 		final SkillPlanner.Lesson lesson = previewLesson(bot, trainingBudget(bot, purse(bot), context), context);
 		final long levelFund = (lesson == null) ? 0L : Math.max(0L, lesson.adena());
-		for (GearOrders.Order wish : shop.gearWishes())
+		for (GearOrders.Order wish : ClanHooks.clanmatesFirst(bot, shop.gearWishes()))
 		{
 			if ((resting && (shop.gearBot(wish.botId()) != null)) || !mayTake(bot, wish, shop))
 			{
@@ -3019,6 +3019,7 @@ public final class ColdLife
 		final Workshop workshop = context.workshop();
 		final List<String> old = new ArrayList<>();
 		final List<String> broke = new ArrayList<>();
+		final List<String> shared = new ArrayList<>();
 		long sold = 0;
 		final Integer held = gear.get(LivingGear.Slot.WEAPON);
 		if ((held != null) && shop.notPlayerWeapon(held))
@@ -3066,7 +3067,11 @@ public final class ColdLife
 				for (int itemId : change.removed())
 				{
 					final LivingGear.Piece piece = shop.items().piece(itemId);
-					if ((piece != null) && crystallizeOld(bot, itemId, piece.sellPrice(), town, context))
+					if ((piece != null) && ClanHooks.giveOutgrown(bot, itemId, context))
+					{
+						shared.add(piece.name()); // a clanmate would wear it: it goes to the clan warehouse instead of the vendor
+					}
+					else if ((piece != null) && crystallizeOld(bot, itemId, piece.sellPrice(), town, context))
 					{
 						broke.add(piece.name()); // a crafter breaks its outgrown piece down when the crystals are worth more
 					}
@@ -3083,6 +3088,10 @@ public final class ColdLife
 		if (!broke.isEmpty())
 		{
 			events.add(new DecisionLog.Event(null, "Crystallized its old " + String.join(", ", broke) + ": worth more as crystals than sold to the vendor"));
+		}
+		if (!shared.isEmpty())
+		{
+			events.add(new DecisionLog.Event(null, "Put its old " + String.join(", ", shared) + " in the clan warehouse for a clanmate"));
 		}
 		if (old.isEmpty() && (adena == bot.getAdena()))
 		{
@@ -3194,11 +3203,17 @@ public final class ColdLife
 	 */
 	public static Map<Integer, Long> keep(ColdBot bot, Context context)
 	{
-		return keep(bot, context, Map.of());
+		return keep(bot, context, Map.of(), true);
+	}
+
+	/** @return what {@link #keep} keeps for the bot's own sake, leaving out what it keeps for its clan (Phase 3) */
+	public static Map<Integer, Long> ownKeep(ColdBot bot, Context context)
+	{
+		return keep(bot, context, Map.of(), false);
 	}
 
 	/** @param found items it is about to pick up, weighed as if it held them already */
-	private static Map<Integer, Long> keep(ColdBot bot, Context context, Map<Integer, Long> found)
+	private static Map<Integer, Long> keep(ColdBot bot, Context context, Map<Integer, Long> found, boolean forClan)
 	{
 		final Map<Integer, Long> keep = new HashMap<>();
 		final Storage storage = context.storage();
@@ -3279,7 +3294,40 @@ public final class ColdLife
 				}
 			}
 		}
+		if (forClan)
+		{
+			ClanHooks.clanKeeps(bot, context, held, keep);
+		} // a living clan's member keeps a piece a clanmate would wear and the materials its clan's craft needs
 		return keep;
+	}
+
+	/**
+	 * Living clans (Phase 3): the piece a bot would wish for now in the shops of its nearest town, the gear milestone first, as it
+	 * would save up for it.
+	 * @return the piece, or null when it wants none (or gear is not kept per slot)
+	 */
+	public static LivingGear.Change clanWish(ColdBot bot, Context context)
+	{
+		final GearShop shop = context.gear();
+		final Town town = ((shop == null) || (bot.getGear() == null)) ? null : context.catalog().nearestShoppingTown(point(bot));
+		if (town == null)
+		{
+			return null;
+		}
+		return wishOf(gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), bot.getLevel(), offersIn(shop, town), shop.items(), gearValue(bot, context), gearHorizon(bot, context));
+	}
+
+	/** @return how far its gear is behind what its level allows (higher is weaker; 0 without gear kept per slot) */
+	public static int gearBehind(ColdBot bot, Context context)
+	{
+		final GearShop shop = context.gear();
+		return ((shop == null) || (bot.getGear() == null)) ? 0 : LivingGear.behind(gearOf(bot), bot.getLevel(), shop.items());
+	}
+
+	/** @return whether the bot wears this item */
+	public static boolean wears(ColdBot bot, int itemId)
+	{
+		return (bot.getGear() != null) && gearOf(bot).containsValue(itemId);
 	}
 
 	/**
@@ -3300,7 +3348,7 @@ public final class ColdLife
 		final BotItems.Catalog catalog = storage.catalog();
 		final int limit = storage.carryLimit(bot);
 		final long loadLimit = storage.loadLimit(bot);
-		final Map<Integer, Long> keep = keep(bot, context, found);
+		final Map<Integer, Long> keep = keep(bot, context, found, true);
 		final Map<Integer, Long> dropped = new TreeMap<>();
 		final Map<Integer, Long> missed = new TreeMap<>();
 		for (Map.Entry<Integer, Long> entry : found.entrySet())

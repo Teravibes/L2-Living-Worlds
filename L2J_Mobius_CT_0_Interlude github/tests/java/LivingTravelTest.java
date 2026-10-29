@@ -1869,7 +1869,7 @@ public class LivingTravelTest
 
 		final List<DropYield.Drop> spoil = List.of(new DropYield.Drop(1, 100, 50, 2, 2));
 		check("spoils count only for a spoiler", near(DropYield.perKill(List.of(), spoil, true, 20, 20, plain, ITEMS).loot(), 100) && near(DropYield.perKill(List.of(), spoil, false, 20, 20, plain, ITEMS).loot(), 0));
-		check("spoiler classes", LivingSupplies.isSpoiler(54) && LivingSupplies.isSpoiler(55) && LivingSupplies.isSpoiler(117) && !LivingSupplies.isSpoiler(56));
+		check("spoiler classes", LivingSupplies.isSpoiler(53) && LivingSupplies.isSpoiler(54) && LivingSupplies.isSpoiler(55) && LivingSupplies.isSpoiler(117) && !LivingSupplies.isSpoiler(56));
 
 		final DropYield.Yield average = DropYield.average(List.of(new DropYield.Yield(100, 10), new DropYield.Yield(20, 50)), List.of(3, 1));
 		check("zone yield is weighted by spawn count", near(average.adena(), 80) && near(average.loot(), 20));

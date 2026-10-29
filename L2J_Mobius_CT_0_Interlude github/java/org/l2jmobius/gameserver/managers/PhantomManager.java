@@ -928,7 +928,10 @@ public class PhantomManager implements IXmlReader
 		{
 			return PartyRole.MONK;
 		}
-		if (nameHas(name, "scavenger", "bounty", "seeker")) { // Dwarves: blunt/heavy melee, spoil targets, collect with sweep
+		// Dwarves: blunt/heavy melee, spoil targets, collect with sweep. A base Dwarven Fighter learns Spoil and Sweeper at 10,
+		// so it spoils before its first class too.
+		if (nameHas(name, "dwarven_fighter", "scavenger", "bounty", "seeker"))
+		{
 			return PartyRole.BOUNTY_HUNTER;
 		}
 		if (nameHas(name, "artisan", "warsmith", "maestro")) // Dwarves: blunt/heavy melee, assist with golems

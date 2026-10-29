@@ -2756,6 +2756,14 @@ public class PhantomManager implements IXmlReader
 			}
 		}
 
+		if (loadedRegular && phantom.isDead())
+		{
+			// Saved while lying dead (it died hot and cooled, or the server stopped, before it stood up in a town). Player.load
+			// marks a character with no HP as dead, and a dead character ignores the full bars set below, so it would appear
+			// as a corpse wherever the row placed it to recover. The row already handled the death; stand it up.
+			phantom.setDead(false);
+		}
+
 		final String customTitle = org.l2jmobius.gameserver.livingpop.ColdSeedPlan.titleOf(phantom.getName());
 		if (customTitle != null)
 		{

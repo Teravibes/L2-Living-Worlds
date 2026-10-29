@@ -43,8 +43,10 @@ public final class ClanRules
 	/** The Interlude third classes (user decision 2). */
 	public static final int FIRST_THIRD = 88;
 	public static final int LAST_THIRD = 118;
-	/** MANUAL (user decision 1): about one clan for this many bots. */
+	/** MANUAL (user decision 1): about one clan for this many bots, when no clan count is set (clans.ini BotsPerClan). */
 	public static final int BOTS_PER_CLAN = 100;
+	/** The number of living clans the server keeps (user, 2026-10-29: about 15; clans.ini ClanCount, 0 for one per BotsPerClan bots). */
+	public static final int CLAN_COUNT = 15;
 	/** MANUAL (user decisions 2b, 2c): the size and ambition choices, from the server limits. Sizes roll with equal weights. */
 	public static final int[] SIZES = {15, 30, 40, 80};
 	public static final int[] AMBITIONS = {2, 5, 7, 8};
@@ -102,11 +104,13 @@ public final class ClanRules
 
 	/**
 	 * @param bots how many bots the population holds
-	 * @return how many clans there should be: about one per {@link #BOTS_PER_CLAN}, never fewer than a leader for each third class
+	 * @param count the clan count set (ClanCount), or 0 to follow the population
+	 * @param botsPerClan bots per clan when no count is set (BotsPerClan)
+	 * @return how many living clans there should be: the count set, else one per {@code botsPerClan} bots (at least one)
 	 */
-	public static int clanCount(int bots)
+	public static int clanCount(int bots, int count, int botsPerClan)
 	{
-		return Math.max((LAST_THIRD - FIRST_THIRD) + 1, bots / BOTS_PER_CLAN);
+		return (count > 0) ? count : Math.max(1, bots / Math.max(1, botsPerClan));
 	}
 
 	/** The items the server takes for clan levels 3, 4 and 5 (Clan.java:2584, 2599, 2614): Blood Mark, Alliance Manifesto, Seal of Aspiration. */
@@ -190,11 +194,12 @@ public final class ClanRules
 	}
 
 	/**
-	 * Picks the leaders for new clans: first one for every third class that has none, then the highest levels (user decision 2).
+	 * Picks the leaders for new clans: a third class that has no leader yet first, then the highest levels (user decision 2), never
+	 * more than {@code wanted} (the clan count is the limit, 2026-10-29).
 	 * @param eligible bots that may found a clan
 	 * @param covered the third classes that already have a clan leader
 	 * @param wanted how many clans are still wanted
-	 * @return the chosen leaders; at least one per uncovered third class that has an eligible bot, even past {@code wanted}
+	 * @return the chosen leaders
 	 */
 	public static List<Candidate> chooseLeaders(List<Candidate> eligible, Set<Integer> covered, int wanted)
 	{
@@ -218,6 +223,10 @@ public final class ClanRules
 		final Set<Integer> taken = new HashSet<>(covered);
 		for (Candidate candidate : byLevel)
 		{
+			if (chosen.size() >= wanted)
+			{
+				return chosen;
+			}
 			if (isThird(candidate.third()) && taken.add(candidate.third()))
 			{
 				chosen.add(candidate);
@@ -405,13 +414,15 @@ public final class ClanRules
 	 * @param officerPercent the share in percent of a living clan's members (leader not counted) its leader makes officers
 	 * @param officerMinDays the days a member has been in the clan before it can be made an officer
 	 * @param officerMinLoyalty the loyalty a bot needs to be made an officer (players have no loyalty roll)
+	 * @param clanCount the living clans the server keeps (0 for one per {@code botsPerClan} bots)
+	 * @param botsPerClan bots per living clan when no count is set
 	 */
-	public record Settings(double leaderAmbition, double leaderSociability, double leaderPartners, double lookBase, double lookSociability, double fitRole, double fitPartners, double fitZone, double fitLevel, double joinMinFit, double leavePercentPerDay, double playerClanLeaveFactor, boolean playerClanKeepWhileLeaderOnline, long rejoinWaitMs, int leavesPerPass, double stagnantDays, double moodPartners, double moodStagnant, double moodBetterClan, int playerMinLevel, double playerBaseChance, double playerRoleBonus, double playerSociabilitySwing, long playerRetryMs, double inviteAcceptPercent, double playerClanTithe, double officerPercent, double officerMinDays, int officerMinLoyalty)
+	public record Settings(double leaderAmbition, double leaderSociability, double leaderPartners, double lookBase, double lookSociability, double fitRole, double fitPartners, double fitZone, double fitLevel, double joinMinFit, double leavePercentPerDay, double playerClanLeaveFactor, boolean playerClanKeepWhileLeaderOnline, long rejoinWaitMs, int leavesPerPass, double stagnantDays, double moodPartners, double moodStagnant, double moodBetterClan, int playerMinLevel, double playerBaseChance, double playerRoleBonus, double playerSociabilitySwing, long playerRetryMs, double inviteAcceptPercent, double playerClanTithe, double officerPercent, double officerMinDays, int officerMinLoyalty, int clanCount, int botsPerClan)
 	{
 	}
 
 	/** MANUAL values agreed by the user (2026-10-28): the rejoin wait is 1 day, everything else as proposed in the Phase 2 plan; officers: MANUAL proposals. */
-	public static final Settings DEFAULTS = new Settings(50, 30, 20, 20, 80, 40, 30, 15, 15, 20, 5.0, 0.5, true, 86_400_000L, 10, 7.0, 40, 30, 30, 20, 60, 20, 20, 3_600_000L, 60, PLAYER_CLAN_TITHE, 20, 3.0, 60);
+	public static final Settings DEFAULTS = new Settings(50, 30, 20, 20, 80, 40, 30, 15, 15, 20, 5.0, 0.5, true, 86_400_000L, 10, 7.0, 40, 30, 30, 20, 60, 20, 20, 3_600_000L, 60, PLAYER_CLAN_TITHE, 20, 3.0, 60, CLAN_COUNT, BOTS_PER_CLAN);
 
 	/**
 	 * @param members the clan's members, leader not counted

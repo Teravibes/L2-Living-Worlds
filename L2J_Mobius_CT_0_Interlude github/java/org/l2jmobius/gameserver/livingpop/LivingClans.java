@@ -158,7 +158,9 @@ public final class LivingClans
 			Math.max(0.0, Math.min(10.0, c.getDouble("PlayerClanTithePercent", d.playerClanTithe()))), //
 			percent(c.getDouble("OfficerPercent", d.officerPercent())), //
 			Math.max(0.0, c.getDouble("OfficerMinDays", d.officerMinDays())), //
-			Math.max(0, Math.min(100, c.getInt("OfficerMinLoyalty", d.officerMinLoyalty()))));
+			Math.max(0, Math.min(100, c.getInt("OfficerMinLoyalty", d.officerMinLoyalty()))), //
+			Math.max(0, c.getInt("ClanCount", d.clanCount())), //
+			Math.max(1, c.getInt("BotsPerClan", d.botsPerClan())));
 		final ClanGoals.Settings g = ClanGoals.DEFAULTS;
 		GOALS = new ClanGoals.Settings( //
 			Math.max(0, c.getInt("GoalsMin", g.goalsMin())), //
@@ -909,8 +911,12 @@ public final class LivingClans
 				candidates.add(new ClanRules.Candidate(bot.getId(), bot.getLevel(), third, bot.getZone()));
 			}
 		}
-		final int wanted = ClanRules.clanCount(bots.size()) - _book.entries().size() - foundingNow;
 		final ClanRules.Settings settings = SETTINGS;
+		final int wanted = ClanRules.clanCount(bots.size(), settings.clanCount(), settings.botsPerClan()) - _book.entries().size() - foundingNow;
+		if (wanted <= 0)
+		{
+			return; // as many clans as set, or more (a lowered count founds no new ones; the clans there stay)
+		}
 		for (ClanRules.Candidate chosen : ClanRules.chooseLeaders(candidates, covered, wanted, c -> ClanRules.leaderScore(eligible.get(c.id()).getTraits(), eligible.get(c.id()).getPartners().partners().size(), settings)))
 		{
 			found(eligible.get(chosen.id()), now);

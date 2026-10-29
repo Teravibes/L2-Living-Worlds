@@ -4427,20 +4427,21 @@ public class LivingTravelTest
 		check("not one already in a clan, nor one under the create penalty", !ClanRules.mayFound(40, 7, 0L, now) && !ClanRules.mayFound(40, 0, now + 1, now) && ClanRules.mayFound(40, 0, now, now));
 		check("names: 2 to 16 letters and digits", ClanRules.validName("Ab") && ClanRules.validName("Dunael123") && !ClanRules.validName("A") && !ClanRules.validName("Abcdefghijklmnopq") && !ClanRules.validName("Bad Name"));
 
-		check("31 third classes, one clan per 100 bots above that", ClanRules.clanCount(500) == 31 && ClanRules.clanCount(3099) == 31 && ClanRules.clanCount(3100) == 31 && ClanRules.clanCount(5000) == 50 && ClanRules.clanCount(2000) == 31);
+		check("the clan count set wins; with none, one clan per 100 bots, at least one", (ClanRules.clanCount(500, 15, 100) == 15) && (ClanRules.clanCount(5000, 15, 100) == 15) && (ClanRules.clanCount(500, 0, 100) == 5) && (ClanRules.clanCount(50, 0, 100) == 1) && (ClanRules.clanCount(3100, 0, 100) == 31));
 		final Random dice = new Random(11);
 		final List<ClanRules.Candidate> pool = new ArrayList<>();
 		for (int i = 0; i < 400; i++)
 		{
 			pool.add(new ClanRules.Candidate(i, 10 + (i % 70), 88 + (i % 31), "z" + (i % 5)));
 		}
-		final List<ClanRules.Candidate> leaders = ClanRules.chooseLeaders(pool, Set.of(), ClanRules.clanCount(3100));
+		final List<ClanRules.Candidate> leaders = ClanRules.chooseLeaders(pool, Set.of(), ClanRules.clanCount(3100, 0, 100));
 		final Set<Integer> classes = new HashSet<>();
 		for (ClanRules.Candidate leader : leaders)
 		{
 			classes.add(leader.third());
 		}
 		check("leaders: 31 of them, one for every third class", (leaders.size() == 31) && (classes.size() == 31));
+		check("leaders: never more than the clans wanted, each from a different third class first", (ClanRules.chooseLeaders(pool, Set.of(), 15).size() == 15) && (ClanRules.chooseLeaders(pool, Set.of(), 15).stream().map(ClanRules.Candidate::third).distinct().count() == 15) && ClanRules.chooseLeaders(pool, Set.of(), 0).isEmpty());
 		check("a covered class gets no second leader before the others", ClanRules.chooseLeaders(pool, Set.of(88), 30).stream().noneMatch(c -> c.third() == 88));
 		check("a class nobody can lead is left out, the rest still get theirs", ClanRules.chooseLeaders(pool.stream().filter(c -> c.third() != 100).toList(), Set.of(), 30).stream().map(ClanRules.Candidate::third).distinct().count() == 30);
 		check("past the floor the highest levels lead", ClanRules.chooseLeaders(pool, Set.of(), 33).stream().filter(c -> c.level() >= 79).count() >= 3);

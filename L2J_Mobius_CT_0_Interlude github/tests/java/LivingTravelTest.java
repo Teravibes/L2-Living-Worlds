@@ -4754,6 +4754,12 @@ public class LivingTravelTest
 		final ClanRules.Book goalReloaded = new ClanRules.Book();
 		goalReloaded.decode(goalBook.encode());
 		check("clan goals and the clan log survive a restart; the log keeps the last 20 lines", goalReloaded.ledger().goals(268500001).equals(goalBook.ledger().goals(268500001)) && (goalReloaded.ledger().log(268500001).size() == 20) && goalReloaded.ledger().log(268500001).get(0).text().equals("line 5 / with a bar") && !goalReloaded.dirty());
+		check("clan goals: a price too large for a purse buys nothing", ClanGoals.cheapest(List.of(new ClanGoals.Seller(ClanGoals.Source.SHOP, Long.MAX_VALUE / 2L, 5L, null)), 3L, Long.MAX_VALUE, 0L).isEmpty() && (ClanGoals.total(Long.MAX_VALUE, 2L) == -1L) && ClanGoals.cheapest(List.of(new ClanGoals.Seller(ClanGoals.Source.SHOP, 3_000_000_000L, 1L, null)), 1L, Long.MAX_VALUE, 0L).isEmpty());
+		final long restUntil = System.currentTimeMillis() + 3_600_000L;
+		goalBook.ledger().rest(268500001, goal, restUntil);
+		final ClanRules.Book restReloaded = new ClanRules.Book();
+		restReloaded.decode(goalBook.encode());
+		check("clan goals: a goal dropped unreached rests for its target and member, across a restart", restReloaded.ledger().resting(268500001, ClanGoals.Kind.GEAR, 2499, 7L, restUntil - 1L) && !restReloaded.ledger().resting(268500001, ClanGoals.Kind.GEAR, 2499, 8L, restUntil - 1L) && !restReloaded.ledger().resting(268500001, ClanGoals.Kind.GEAR, 2499, 7L, restUntil) && (restReloaded.entries().size() == 0));
 		goalReloaded.remove(268500001);
 		check("clan goals: a clan that is gone loses its goals and log", goalReloaded.ledger().goals(268500001).isEmpty() && goalReloaded.ledger().log(268500001).isEmpty() && goalReloaded.dirty());
 

@@ -85,13 +85,14 @@ public final class ClanGoals
 	 * @param shareGear whether outgrown gear goes to the clan warehouse for a clanmate and members are handed pieces from it
 	 * @param craftBuyAfterMs how long a craft gathers materials before the treasury buys what is still missing
 	 * @param handOutsPerPass the most pieces a clan hands out in one pass
+	 * @param retryMs how long a goal that was dropped unreached (or a raid that failed) is not set again for the same target
 	 */
-	public record Settings(int goalsMin, int goalsMax, long staleMs, double treasuryPercent, double raidOutsiderPercent, double playerStorePercent, boolean shareGear, long craftBuyAfterMs, int handOutsPerPass)
+	public record Settings(int goalsMin, int goalsMax, long staleMs, double treasuryPercent, double raidOutsiderPercent, double playerStorePercent, boolean shareGear, long craftBuyAfterMs, int handOutsPerPass, long retryMs)
 	{
 	}
 
 	/** The agreed values (user, 2026-10-29): 1 to 3 goals by ambition, a stalled goal dropped after 3 days, at most half outsiders, 30% of the treasury, 1.2 times the trader price. */
-	public static final Settings DEFAULTS = new Settings(1, 3, 3L * 86_400_000L, 30.0, 50.0, 120.0, true, 86_400_000L, 5);
+	public static final Settings DEFAULTS = new Settings(1, 3, 3L * 86_400_000L, 30.0, 50.0, 120.0, true, 86_400_000L, 5, 2L * 86_400_000L);
 
 	private ClanGoals()
 	{
@@ -196,11 +197,29 @@ public final class ClanGoals
 				break;
 			}
 			final long take = Math.min(left, seller.count());
-			cost += take * seller.unitPrice();
+			final long part = total(seller.unitPrice(), take);
+			if ((part < 0L) || (cost > (Long.MAX_VALUE - part)))
+			{
+				return List.of(); // a price no purse holds (FPC-369)
+			}
+			cost += part;
 			picked.add(new Seller(seller.source(), seller.unitPrice(), take, seller.where()));
 			left -= take;
 		}
-		return ((left > 0L) || (cost > budget)) ? List.of() : picked;
+		return ((left > 0L) || (cost > budget) || (cost > Integer.MAX_VALUE)) ? List.of() : picked; // a warehouse adena stack is an int
+	}
+
+	/** @return the price of this many at this unit price, or -1 when it does not fit in a long */
+	public static long total(long unitPrice, long count)
+	{
+		try
+		{
+			return Math.multiplyExact(unitPrice, count);
+		}
+		catch (ArithmeticException e)
+		{
+			return -1L;
+		}
 	}
 
 	/**
@@ -222,10 +241,31 @@ public final class ClanGoals
 	{
 		static final String GOAL = "goal";
 		static final String LOG = "log";
+		static final String REST = "rest";
 
 		private final Map<Integer, List<Goal>> _goals = new LinkedHashMap<>();
 		private final Map<Integer, Deque<LogLine>> _logs = new LinkedHashMap<>();
+		private final Map<String, Long> _resting = new LinkedHashMap<>(); // clan|kind|target|forBot -> not set again before (FPC-371)
 		private boolean _dirty;
+
+		/** Remembers a goal that was dropped unreached, so the leader picks another for a while. */
+		public synchronized void rest(int clanId, Goal goal, long until)
+		{
+			_resting.put(restKey(clanId, goal.kind(), goal.target(), goal.forBot()), until);
+			_dirty = true;
+		}
+
+		/** @return whether a goal of this kind, target and member was dropped lately and is not set again yet */
+		public synchronized boolean resting(int clanId, Kind kind, int target, long forBot, long now)
+		{
+			final Long until = _resting.get(restKey(clanId, kind, target, forBot));
+			return (until != null) && (until > now);
+		}
+
+		private static String restKey(int clanId, Kind kind, int target, long forBot)
+		{
+			return clanId + "|" + kind.name() + "|" + target + "|" + forBot;
+		}
 
 		/** @return a copy of the clan's goals, oldest first */
 		public synchronized List<Goal> goals(int clanId)
@@ -275,7 +315,7 @@ public final class ClanGoals
 		/** Forgets a clan that is gone. */
 		public synchronized void remove(int clanId)
 		{
-			_dirty |= (_goals.remove(clanId) != null) | (_logs.remove(clanId) != null);
+			_dirty |= (_goals.remove(clanId) != null) | (_logs.remove(clanId) != null) | _resting.keySet().removeIf(key -> key.startsWith(clanId + "|"));
 		}
 
 		public synchronized boolean dirty()
@@ -305,6 +345,14 @@ public final class ClanGoals
 					text.append(LOG).append('|').append(clan.getKey()).append('|').append(line.at()).append('|').append(line.text()).append('\n');
 				}
 			}
+			final long now = System.currentTimeMillis();
+			for (Map.Entry<String, Long> rest : _resting.entrySet())
+			{
+				if (rest.getValue() > now) // a rest that is over is not kept
+				{
+					text.append(REST).append('|').append(rest.getKey()).append('|').append(rest.getValue()).append('\n');
+				}
+			}
 		}
 
 		/** @return whether the line was a goal or a log line (read, or skipped when damaged) */
@@ -320,6 +368,18 @@ public final class ClanGoals
 				catch (RuntimeException e)
 				{
 					// skipped: a damaged goal is set again by the leader's next pass
+				}
+				return true;
+			}
+			if ((part.length == 6) && REST.equals(part[0]))
+			{
+				try
+				{
+					_resting.put(restKey(Integer.parseInt(part[1]), Kind.valueOf(part[2]), Integer.parseInt(part[3]), Long.parseLong(part[4])), Long.parseLong(part[5]));
+				}
+				catch (RuntimeException e)
+				{
+					// skipped: the goal may be set again sooner
 				}
 				return true;
 			}
@@ -347,6 +407,7 @@ public final class ClanGoals
 		{
 			_goals.clear();
 			_logs.clear();
+			_resting.clear();
 			_dirty = false;
 		}
 

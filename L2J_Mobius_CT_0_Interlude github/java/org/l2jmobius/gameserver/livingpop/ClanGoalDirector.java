@@ -26,6 +26,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.ItemData;
@@ -46,6 +48,8 @@ import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
  */
 final class ClanGoalDirector
 {
+	private static final Logger LOGGER = Logger.getLogger(ClanGoalDirector.class.getName());
+
 	/** What the director needs from the manager. */
 	interface Host
 	{
@@ -61,8 +65,14 @@ final class ClanGoalDirector
 		/** @return the town stock that sells the item, one seller per town, at what a bot pays for stock */
 		List<ClanGoals.Seller> stockSellers(int itemId);
 
-		/** Takes items out of a town's stock for a clan. @return whether that many were there */
-		boolean takeStock(String town, int itemId, long count);
+		/** Takes items out of a town's stock for a clan. @return what was taken, for {@link #restoreStock}, or null when that many were not there */
+		Object takeStock(String town, int itemId, long count);
+
+		/** Puts back what {@link #takeStock} took (the clan could not take delivery). */
+		void restoreStock(Object receipt);
+
+		/** Records a delivered stock sale in the economy ledger. */
+		void stockSold(String town, int itemId, long count);
 
 		/** @return what an NPC shop asks for one, or 0 when no shop sells it */
 		long shopPrice(int itemId);
@@ -160,6 +170,7 @@ final class ClanGoalDirector
 				if (ClanGoals.stale(goal, now, settings))
 				{
 					_ledger.log(clanId, now, "Gave up on clan level " + goal.target() + " for now");
+					_ledger.rest(clanId, goal, now + settings.retryMs());
 					return null;
 				}
 				final ClanRules.Cost cost = ClanRules.levelCost(clan.getLevel());
@@ -185,6 +196,7 @@ final class ClanGoalDirector
 				if (ClanGoals.stale(goal, now, settings))
 				{
 					_ledger.log(clanId, now, "Could not get " + name(goal.target()) + " for " + member.getName() + " in time");
+					_ledger.rest(clanId, goal, now + settings.retryMs());
 					return null;
 				}
 				if (member.isHotLock())
@@ -217,6 +229,7 @@ final class ClanGoalDirector
 				if (ClanGoals.stale(goal, now, settings) || (crafterOf(members, life) == null))
 				{
 					_ledger.log(clanId, now, "Dropped the craft of " + name(goal.target()) + " for " + member.getName());
+					_ledger.rest(clanId, goal, now + settings.retryMs());
 					return null;
 				}
 				final GearCrafting.Recipe recipe = recipe(workshop, goal.target());
@@ -252,6 +265,10 @@ final class ClanGoalDirector
 					if ((result.clanId() == clanId) && (result.bossId() == goal.target()))
 					{
 						final ColdBot wanting = (goal.item() == 0) ? null : find(members, goal.forBot());
+						if (!result.won())
+						{
+							_ledger.rest(clanId, goal, now + settings.retryMs()); // the boss beat them or was gone: another boss first
+						}
 						_ledger.log(clanId, now, (result.won() ? ("Killed " + result.boss()) : result.gone() ? ("Found " + result.boss() + " gone") : ("Wiped on " + result.boss())) + " with " + result.members() + " members" + ((result.outsiders() > 0) ? (" and " + result.outsiders() + " others") : "") + ((result.gotWanted() && (wanting != null)) ? (". " + name(goal.item()) + " went to " + wanting.getName()) : ""));
 						return null;
 					}
@@ -263,6 +280,7 @@ final class ClanGoalDirector
 						raids.cancelClanRaid(clanId);
 					}
 					_ledger.log(clanId, now, "Could not raise a party for " + bossName(raids, goal.target()));
+					_ledger.rest(clanId, goal, now + settings.retryMs());
 					return null;
 				}
 				if (!raids.clanRaidPending(clanId))
@@ -305,14 +323,14 @@ final class ClanGoalDirector
 		{
 			case LEVEL:
 			{
-				return ((clan.getLevel() < entry.roll().ambition()) && (ClanRules.levelCost(clan.getLevel()) != null)) ? new ClanGoals.Goal(kind, clan.getLevel() + 1, 0, 0L, now, 0, 1) : null;
+				return ((clan.getLevel() < entry.roll().ambition()) && (ClanRules.levelCost(clan.getLevel()) != null) && !_ledger.resting(clan.getId(), kind, clan.getLevel() + 1, 0L, now)) ? new ClanGoals.Goal(kind, clan.getLevel() + 1, 0, 0L, now, 0, 1) : null;
 			}
 			case GEAR:
 			{
 				for (ColdBot member : weakestFirst(members, life))
 				{
 					final LivingGear.Change wish = ColdLife.clanWish(member, life);
-					if (wish != null)
+					if ((wish != null) && !_ledger.resting(clan.getId(), kind, wish.piece().itemId(), member.getId(), now))
 					{
 						return new ClanGoals.Goal(kind, wish.piece().itemId(), 0, member.getId(), now, 0, 1);
 					}
@@ -331,7 +349,7 @@ final class ClanGoalDirector
 				{
 					final GearOrders.Order order = (member == crafter) ? null : workshop.gearOrder(member.getId());
 					final GearCrafting.Recipe recipe = ((order == null) || (order.state() != GearOrders.State.WISH)) ? null : recipe(workshop, order.productId());
-					if (recipe != null)
+					if ((recipe != null) && !_ledger.resting(clan.getId(), kind, order.productId(), member.getId(), now))
 					{
 						final int need = recipe.ingredients().values().stream().mapToInt(Integer::intValue).sum();
 						return new ClanGoals.Goal(kind, order.productId(), 0, member.getId(), now, 0, Math.max(1, need));
@@ -346,7 +364,7 @@ final class ClanGoalDirector
 				{
 					return null;
 				}
-				final ClanGoals.Goal goal = raidGoal(raids, members, now, life);
+				final ClanGoals.Goal goal = raidGoal(raids, members, now, life, (boss, item, forBot) -> _ledger.resting(clan.getId(), kind, boss, forBot, now));
 				if (goal != null)
 				{
 					raids.requestClanRaid(clanRaid(clan.getId(), members, goal, settings));
@@ -364,7 +382,7 @@ final class ClanGoalDirector
 	 * A boss for the clan: one that drops a piece a member would put on (that member is the one it is for), else the strongest one
 	 * enough members are in range of, for the loot.
 	 */
-	private static ClanGoals.Goal raidGoal(RaidDirector raids, List<ColdBot> members, long now, ColdLife.Context life)
+	private static ClanGoals.Goal raidGoal(RaidDirector raids, List<ColdBot> members, long now, ColdLife.Context life, Resting resting)
 	{
 		RaidDirector.BossInfo best = null;
 		for (RaidDirector.BossInfo boss : raids.bosses())
@@ -387,19 +405,26 @@ final class ClanGoalDirector
 				{
 					for (ColdBot member : able)
 					{
-						if (ColdLife.wearGain(member, drop.itemId(), life) > 0)
+						if ((ColdLife.wearGain(member, drop.itemId(), life) > 0) && !resting.test(boss.id(), drop.itemId(), member.getId()))
 						{
 							return new ClanGoals.Goal(ClanGoals.Kind.RAID, boss.id(), drop.itemId(), member.getId(), now, 0, 1);
 						}
 					}
 				}
 			}
-			if ((best == null) || (boss.level() > best.level()))
+			if (((best == null) || (boss.level() > best.level())) && !resting.test(boss.id(), 0, 0L))
 			{
 				best = boss;
 			}
 		}
 		return (best == null) ? null : new ClanGoals.Goal(ClanGoals.Kind.RAID, best.id(), 0, 0L, now, 0, 1);
+	}
+
+	/** Whether a raid goal on this boss, for this drop and member, was dropped lately. */
+	@FunctionalInterface
+	private interface Resting
+	{
+		boolean test(int bossId, int item, long forBot);
 	}
 
 	private static RaidDirector.ClanRaid clanRaid(int clanId, List<ColdBot> members, ClanGoals.Goal goal, ClanGoals.Settings settings)
@@ -434,51 +459,86 @@ final class ClanGoalDirector
 		int bought = 0;
 		for (ClanGoals.Seller seller : picked)
 		{
-			final long cost = seller.unitPrice() * seller.count();
-			if ((cost > Integer.MAX_VALUE) || !LivingClans.withdraw(clan, Inventory.ADENA_ID, (int) cost))
+			if (!buyFrom(clan, itemId, seller, host, now, why))
 			{
-				break;
-			}
-			final boolean done;
-			switch (seller.source())
-			{
-				case PLAYER_STORE:
-				{
-					final ClanStores.Line line = (ClanStores.Line) seller.where();
-					done = ClanStores.buy(line, (int) seller.count(), clan.getWarehouse(), leaderName(clan)) != null;
-					if (done)
-					{
-						_ledger.log(clan.getId(), now, "Bought " + seller.count() + " " + name(itemId) + " from " + line.owner().getName() + "'s store for " + DecisionLog.num(cost) + " adena " + why);
-					}
-					break;
-				}
-				case TOWN_STOCK:
-				{
-					done = host.takeStock((String) seller.where(), itemId, seller.count()) && (LivingClans.deposit(clan, itemId, (int) seller.count()) > 0);
-					if (done)
-					{
-						_ledger.log(clan.getId(), now, "Bought " + seller.count() + " " + name(itemId) + " from the stores of " + seller.where() + " for " + DecisionLog.num(cost) + " adena " + why);
-					}
-					break;
-				}
-				default:
-				{
-					done = LivingClans.deposit(clan, itemId, (int) seller.count()) > 0;
-					if (done)
-					{
-						_ledger.log(clan.getId(), now, "Bought " + seller.count() + " " + name(itemId) + " in a shop for " + DecisionLog.num(cost) + " adena " + why);
-					}
-					break;
-				}
-			}
-			if (!done)
-			{
-				LivingClans.deposit(clan, Inventory.ADENA_ID, (int) cost); // the seller changed meanwhile: the adena goes back
 				break;
 			}
 			bought += (int) seller.count();
 		}
 		return bought >= count;
+	}
+
+	/**
+	 * One purchase, all or nothing (FPC-367, FPC-368): the treasury pays first; when the goods do not reach the warehouse, every step
+	 * already taken is undone (the stock goes back to its town, the adena to the treasury). A store sale that fails part way is judged by
+	 * the warehouse itself: the clan keeps the payment made only when the item is there.
+	 * @return whether the goods are in the warehouse
+	 */
+	private boolean buyFrom(Clan clan, int itemId, ClanGoals.Seller seller, Host host, long now, String why)
+	{
+		final long cost = ClanGoals.total(seller.unitPrice(), seller.count());
+		if ((cost <= 0L) || (cost > Integer.MAX_VALUE) || (seller.count() > Integer.MAX_VALUE) || !LivingClans.withdraw(clan, Inventory.ADENA_ID, (int) cost))
+		{
+			return false;
+		}
+		final int count = (int) seller.count();
+		final long before = held(clan, itemId);
+		String from = null;
+		try
+		{
+			switch (seller.source())
+			{
+				case PLAYER_STORE:
+				{
+					final ClanStores.Line line = (ClanStores.Line) seller.where();
+					if (ClanStores.buy(line, count, clan.getWarehouse(), leaderName(clan)) != null)
+					{
+						from = line.owner().getName() + "'s store";
+					}
+					break;
+				}
+				case TOWN_STOCK:
+				{
+					final Object receipt = host.takeStock((String) seller.where(), itemId, count);
+					if (receipt != null)
+					{
+						if (LivingClans.deposit(clan, itemId, count) == count)
+						{
+							from = "the stores of " + seller.where();
+							host.stockSold((String) seller.where(), itemId, count);
+						}
+						else
+						{
+							host.restoreStock(receipt); // the warehouse refused the goods: they go back to the town's stock
+						}
+					}
+					break;
+				}
+				default:
+				{
+					if (LivingClans.deposit(clan, itemId, count) == count)
+					{
+						from = "a shop";
+					}
+					break;
+				}
+			}
+		}
+		catch (RuntimeException e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: clan " + clan.getName() + " buying " + count + " of item " + itemId + " from " + seller.source() + " failed part way: " + e.getMessage(), e);
+			if (held(clan, itemId) >= (before + count))
+			{
+				from = "a seller"; // the goods arrived before the failure: the purchase stands
+			}
+		}
+		if (from == null)
+		{
+			LivingClans.deposit(clan, Inventory.ADENA_ID, (int) cost); // nothing arrived: the adena goes back
+			return false;
+		}
+		_ledger.log(clan.getId(), now, "Bought " + count + " " + name(itemId) + " from " + from + " for " + DecisionLog.num(cost) + " adena " + why);
+		return true;
 	}
 
 	/** @return the adena the treasury keeps back for the next level-up, while the clan is below its ambition */
@@ -494,25 +554,39 @@ final class ClanGoalDirector
 	 */
 	private boolean give(Clan clan, ColdBot member, int itemId, ColdLife.Context life, long now)
 	{
-		if (!LivingClans.withdraw(clan, itemId, 1))
+		// Checked before the warehouse gives anything up, so a piece the member would not wear never leaves it.
+		if (member.isHotLock() || (ColdLife.wearGain(member, itemId, life) <= 0) || !LivingClans.withdraw(clan, itemId, 1))
 		{
 			return false;
 		}
 		final List<DecisionLog.Event> events = new ArrayList<>();
-		final boolean worn;
-		synchronized (member)
+		boolean worn = false;
+		try
 		{
-			worn = !member.isHotLock() && ColdLife.wearRaidPiece(member, itemId, life, events);
+			synchronized (member)
+			{
+				worn = !member.isHotLock() && ColdLife.wearRaidPiece(member, itemId, life, events);
+			}
+		}
+		finally
+		{
+			if (!worn)
+			{
+				LivingClans.deposit(clan, itemId, 1); // not put on: back to the warehouse
+			}
 		}
 		if (!worn)
 		{
-			LivingClans.deposit(clan, itemId, 1);
 			return false;
 		}
 		events.clear();
 		events.add(new DecisionLog.Event(null, "Was handed " + name(itemId) + " from the clan warehouse and put it on"));
 		member.getDecisions().addTick(now, events);
-		_dao.update(member);
+		if (!_dao.update(member))
+		{
+			// FPC-370: the bot wears the piece in memory, so its next row write (every resolve and snapshot) saves it.
+			LOGGER.warning("LivingPopulation: could not save " + member.getName() + " after it was handed item " + itemId + " by clan " + clan.getName() + "; its next save writes it.");
+		}
 		_ledger.log(clan.getId(), now, "Handed " + name(itemId) + " to " + member.getName());
 		return true;
 	}

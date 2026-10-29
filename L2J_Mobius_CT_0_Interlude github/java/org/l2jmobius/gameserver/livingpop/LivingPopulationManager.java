@@ -5023,17 +5023,27 @@ public class LivingPopulationManager
 		}
 
 		@Override
-		public boolean takeStock(String town, int itemId, long count)
+		public Object takeStock(String town, int itemId, long count)
 		{
 			// Only the trader's own stock: a hunter's crafted piece or a raider's share in the same town stays theirs. The trader paid
 			// for it once, so what the clan pays for it leaves the bot economy, as a player's purchase from the stores does.
-			final List<TownStock.Listing> taken = _townStock.take(town, TownStock.TRADER, itemId, count);
-			if (taken == null)
+			return _townStock.take(town, TownStock.TRADER, itemId, count);
+		}
+
+		@Override
+		@SuppressWarnings("unchecked")
+		public void restoreStock(Object receipt)
+		{
+			if (receipt instanceof List<?> taken)
 			{
-				return false;
+				_townStock.restore((List<TownStock.Listing>) taken);
 			}
+		}
+
+		@Override
+		public void stockSold(String town, int itemId, long count)
+		{
 			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, count, 0L);
-			return true;
 		}
 
 		@Override

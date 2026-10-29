@@ -528,7 +528,9 @@ Each pass the leader of a living clan works a few goals, 1 for the least ambitio
 - Craft: a clan crafter (an Artisan line member that crafts gear) makes the piece a clanmate wishes for. The crafter takes its clanmates' wishes before anyone else's. Members keep the materials the craft needs from their hunting and put them in the clan warehouse; after a day the treasury buys what is still missing. The crafter uses the warehouse's materials (and any of its own) and the clanmate pays that much less.
 - Raid: a raid boss for a drop a member would put on (that member gets the drop first), or the strongest boss in reach for the loot. The raid director takes the clan's own free members first and fills the party with other bots only when the clan alone cannot win, never more than half of it.
 
-A goal not reached within 3 days is dropped and another is picked.
+A goal not reached within 3 days is dropped and another is picked; the same goal (the same piece for the same member, the same level or boss) is not set again for 2 days, and a clan raid that failed rests its boss the same way. These rests are in the clan book too.
+
+Purchases are all or nothing: the treasury pays first, and when the goods do not reach the warehouse the adena goes back and town stock returns to its town. A piece is handed out only after the member is checked to wear it, and goes back to the warehouse if it is not put on.
 
 Gear sharing: a member puts a piece it outgrew in the clan warehouse instead of selling it when a clanmate would wear it and the warehouse has room. Each pass the weakest cold members first take the warehouse piece that helps each of them most, up to 5 pieces a clan. Gear from the warehouse is free to members. Real players in a bot clan are never handed gear automatically; as officers they take what they want.
 

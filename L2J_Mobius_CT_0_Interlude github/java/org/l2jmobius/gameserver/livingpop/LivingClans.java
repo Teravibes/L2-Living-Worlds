@@ -169,7 +169,8 @@ public final class LivingClans
 			Math.max(0.0, c.getDouble("PlayerStoreMaxPercent", g.playerStorePercent())), //
 			c.getBoolean("ShareGear", g.shareGear()), //
 			Math.max(0L, c.getLong("CraftBuyAfterHours", g.craftBuyAfterMs() / 3_600_000L)) * 3_600_000L, //
-			Math.max(0, c.getInt("HandOutsPerPass", g.handOutsPerPass())));
+			Math.max(0, c.getInt("HandOutsPerPass", g.handOutsPerPass())), //
+			Math.max(0L, c.getLong("GoalRetryHours", g.retryMs() / 3_600_000L)) * 3_600_000L);
 	}
 
 	/** The goal settings (clans.ini, Phase 3); the agreed values until it is read. */

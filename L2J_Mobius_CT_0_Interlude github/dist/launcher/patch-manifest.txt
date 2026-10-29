@@ -23,6 +23,9 @@
 #     stale path can't ship a broken patch.
 #
 # ---- current release -------------------------------------------------------
+# Cold living bots in the GM character list (//admin, Character menu): Java (in the jar) plus the admin script.
+# The new goto_living command is in config/AdminCommands.xml, which is not shipped; the top GM level gets it anyway.
+game/data/scripts/handlers/chat/commands/admin/AdminEditChar.java
 # Log caps: 5 files of up to 20 MB per log instead of 20 of 100 MB. The cleanup and Collect logs button ride in
 # LivingWorld.exe.
 game/log.cfg

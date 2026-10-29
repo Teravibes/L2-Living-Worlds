@@ -40,6 +40,7 @@ import org.l2jmobius.gameserver.config.FeatureConfig;
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
+import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.managers.BotClanManager;
 import org.l2jmobius.gameserver.managers.CastleManager;
 import org.l2jmobius.gameserver.managers.IdManager;
@@ -49,6 +50,7 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.clan.ClanAccess;
 import org.l2jmobius.gameserver.model.clan.ClanMember;
+import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
@@ -172,7 +174,8 @@ public final class LivingClans
 			c.getBoolean("ShareGear", g.shareGear()), //
 			Math.max(0L, c.getLong("CraftBuyAfterHours", g.craftBuyAfterMs() / 3_600_000L)) * 3_600_000L, //
 			Math.max(0, c.getInt("HandOutsPerPass", g.handOutsPerPass())), //
-			Math.max(0L, c.getLong("GoalRetryHours", g.retryMs() / 3_600_000L)) * 3_600_000L);
+			Math.max(0L, c.getLong("GoalRetryHours", g.retryMs() / 3_600_000L)) * 3_600_000L, //
+			Math.max(0.0, c.getDouble("GoalBudgetRaisePercent", g.raisePercent())));
 	}
 
 	/** The goal settings (clans.ini, Phase 3); the agreed values until it is read. */
@@ -233,7 +236,7 @@ public final class LivingClans
 	{
 		_random = random;
 		_dao = dao;
-		_goals = new ClanGoalDirector(this, _book.ledger(), dao);
+		_goals = new ClanGoalDirector(this, _book.ledger(), dao, random);
 	}
 
 	public ClanRules.Book book()
@@ -505,7 +508,12 @@ public final class LivingClans
 		}
 		synchronized (clans)
 		{
-			return deposit(clan, itemId, 1) == 1;
+			final Item item = depositItem(clan, itemId, 1);
+			if (item != null)
+			{
+				clans._book.ledger().share(clanId, item.getObjectId()); // a member's own piece: the clan may hand it out
+			}
+			return item != null;
 		}
 	}
 
@@ -647,18 +655,45 @@ public final class LivingClans
 	 */
 	static int deposit(Clan clan, int itemId, int count)
 	{
+		final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
+		if ((template != null) && !template.isStackable() && (count > 1))
+		{
+			// One at a time: the container makes a single piece of a non-stackable item when MultipleItemDrop is off.
+			int added = 0;
+			while ((added < count) && (depositItem(clan, itemId, 1) != null))
+			{
+				added++;
+			}
+			return added;
+		}
+		return (depositItem(clan, itemId, count) == null) ? 0 : count;
+	}
+
+	/**
+	 * As {@link #deposit}.
+	 * @return the warehouse item the items went to (a new one for a piece of gear), or null when the server took none
+	 */
+	static Item depositItem(Clan clan, int itemId, int count)
+	{
 		if (count <= 0)
 		{
-			return 0;
+			return null;
 		}
 		final Item item = clan.getWarehouse().addItem(ItemProcessType.TRANSFER, itemId, count, null, null);
 		if (item == null)
 		{
 			LOGGER.warning("LivingPopulation: the warehouse of clan " + clan.getName() + " refused " + count + " of item " + itemId + ".");
-			return 0;
+			return null;
 		}
 		item.updateDatabase(true);
-		return count;
+		return item;
+	}
+
+	/** @return whether the clan warehouse held this one item (a piece of gear) and gave it up (saved at once) */
+	static boolean withdrawObject(Clan clan, int objectId)
+	{
+		final Item held = clan.getWarehouse().getItemByObjectId(objectId);
+		return (held != null) && !held.isStackable() && (clan.getWarehouse().destroyItem(ItemProcessType.TRANSFER, held, 1, null, null) != null);
 	}
 
 	/** @return whether the clan warehouse held the items and gave them up (saved at once) */
@@ -1740,7 +1775,7 @@ public final class LivingClans
 					sb.append(firstGoal ? "" : ",").append("{\"kind\":").append(ColdBotStatus.quote(goal.kind().name().toLowerCase()));
 					sb.append(",\"text\":").append(ColdBotStatus.quote(ClanGoalDirector.describe(goal, mates, _raids)));
 					sb.append(",\"forBot\":").append(goal.forBot()).append(",\"setAt\":").append(goal.setAt());
-					sb.append(",\"progress\":").append(goal.progress()).append(",\"need\":").append(goal.need()).append('}');
+					sb.append(",\"progress\":").append(goal.progress()).append(",\"need\":").append(goal.need()).append(",\"budget\":").append(goal.allowance()).append(",\"spent\":").append(goal.spent()).append('}');
 					firstGoal = false;
 				}
 				sb.append("],\"log\":[");

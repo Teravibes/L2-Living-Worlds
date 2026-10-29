@@ -321,7 +321,7 @@ public final class RaidDirector
 			final int need = Boolean.compare(lacking.contains(y.seat()), lacking.contains(x.seat()));
 			return (need != 0) ? need : Double.compare(y.dps(), x.dps());
 		});
-		final ClanGoals.Settings mix = new ClanGoals.Settings(0, 0, 0L, 0.0, clan.outsiderPercent(), 0.0, false, 0L, 0, 0L);
+		final ClanGoals.Settings mix = new ClanGoals.Settings(0, 0, 0L, 0.0, clan.outsiderPercent(), 0.0, false, 0L, 0, 0L, 0.0);
 		for (int count = 1; count <= Math.min(others.size(), _config.planner().maxSize()); count++)
 		{
 			final List<RaidPlanner.Member> pool = new ArrayList<>(own);

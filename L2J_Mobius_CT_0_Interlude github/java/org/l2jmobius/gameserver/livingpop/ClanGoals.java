@@ -23,8 +23,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Pure rules for the goals of a living clan beyond levelling (Phase 3): how many goals a leader keeps, when a goal has
@@ -59,13 +61,34 @@ public final class ClanGoals
 	 * @param setAt when the leader set it
 	 * @param progress how far it is: the materials in the warehouse for a craft, else 0 or 1
 	 * @param need what it takes: the materials a craft needs, else 1
+	 * @param allowance what the goal may spend from the treasury over its whole life ({@link #assess}), or -1 before it is set
+	 * @param spent what its purchases have cost so far (a purchase that failed or was refunded is not counted)
+	 * @param base the treasury when the allowance was last set, to tell substantial new income
 	 */
-	public record Goal(Kind kind, int target, int item, long forBot, long setAt, int progress, int need)
+	public record Goal(Kind kind, int target, int item, long forBot, long setAt, int progress, int need, long allowance, long spent, long base)
 	{
+		/** A goal whose allowance is not set yet. */
+		public Goal(Kind kind, int target, int item, long forBot, long setAt, int progress, int need)
+		{
+			this(kind, target, item, forBot, setAt, progress, need, -1L, 0L, 0L);
+		}
+
 		/** @return the same goal with this progress */
 		public Goal progressed(int value)
 		{
-			return new Goal(kind, target, item, forBot, setAt, Math.max(0, Math.min(need, value)), need);
+			return new Goal(kind, target, item, forBot, setAt, Math.max(0, Math.min(need, value)), need, allowance, spent, base);
+		}
+
+		/** @return the same goal after a purchase that cost this much */
+		public Goal spending(long cost)
+		{
+			return (cost <= 0L) ? this : new Goal(kind, target, item, forBot, setAt, progress, need, allowance, Math.max(0L, spent + cost), base);
+		}
+
+		/** @return the same goal with this allowance, set at this treasury */
+		public Goal budgeted(long value, long treasury)
+		{
+			return new Goal(kind, target, item, forBot, setAt, progress, need, Math.max(0L, value), spent, Math.max(0L, treasury));
 		}
 	}
 
@@ -86,13 +109,18 @@ public final class ClanGoals
 	 * @param craftBuyAfterMs how long a craft gathers materials before the treasury buys what is still missing
 	 * @param handOutsPerPass the most pieces a clan hands out in one pass
 	 * @param retryMs how long a goal that was dropped unreached (or a raid that failed) is not set again for the same target
+	 * @param raisePercent how much the treasury must grow, in percent of what it held when a goal's allowance was set, before the
+	 *            allowance is set again (0: never)
 	 */
-	public record Settings(int goalsMin, int goalsMax, long staleMs, double treasuryPercent, double raidOutsiderPercent, double playerStorePercent, boolean shareGear, long craftBuyAfterMs, int handOutsPerPass, long retryMs)
+	public record Settings(int goalsMin, int goalsMax, long staleMs, double treasuryPercent, double raidOutsiderPercent, double playerStorePercent, boolean shareGear, long craftBuyAfterMs, int handOutsPerPass, long retryMs, double raisePercent)
 	{
 	}
 
-	/** The agreed values (user, 2026-10-29): 1 to 3 goals by ambition, a stalled goal dropped after 3 days, at most half outsiders, 30% of the treasury, 1.2 times the trader price. */
-	public static final Settings DEFAULTS = new Settings(1, 3, 3L * 86_400_000L, 30.0, 50.0, 120.0, true, 86_400_000L, 5, 2L * 86_400_000L);
+	/**
+	 * The agreed values (user, 2026-10-29): 1 to 3 goals by ambition, a stalled goal dropped after 3 days, at most half outsiders, 30% of
+	 * the treasury over a goal's life, 1.2 times the trader price, the allowance set again once the treasury has doubled.
+	 */
+	public static final Settings DEFAULTS = new Settings(1, 3, 3L * 86_400_000L, 30.0, 50.0, 120.0, true, 86_400_000L, 5, 2L * 86_400_000L, 100.0);
 
 	private ClanGoals()
 	{
@@ -135,6 +163,109 @@ public final class ClanGoals
 	{
 		final long share = (long) Math.floor((Math.max(0L, treasury) * Math.max(0.0, settings.treasuryPercent())) / 100.0);
 		return Math.max(0L, Math.min(share, treasury - Math.max(0L, reserve)));
+	}
+
+	/**
+	 * A goal's lifetime allowance (user decision, 2026-10-29): set once, when the goal is new, to its share of the treasury then; set
+	 * again only when the treasury has grown substantially since ({@link Settings#raisePercent}), to what it spent plus its share of
+	 * the treasury now. A restart keeps both, so it never starts the goal over.
+	 * @param goal the goal
+	 * @param treasury the adena in the clan warehouse now
+	 * @param reserve what the next level-up needs
+	 * @param settings the settings
+	 * @return the goal with its allowance set or raised, or the same goal
+	 */
+	public static Goal assess(Goal goal, long treasury, long reserve, Settings settings)
+	{
+		if (goal.allowance() < 0L)
+		{
+			return goal.budgeted(budget(treasury, reserve, settings), treasury);
+		}
+		if (!raiseDue(goal.base(), treasury, settings))
+		{
+			return goal;
+		}
+		final long share = budget(treasury, reserve, settings);
+		final long raised = (goal.spent() > (Long.MAX_VALUE - share)) ? Long.MAX_VALUE : (goal.spent() + share);
+		return goal.budgeted(Math.max(goal.allowance(), raised), treasury);
+	}
+
+	/** @return whether the treasury has grown enough since the allowance was set to set it again */
+	public static boolean raiseDue(long base, long treasury, Settings settings)
+	{
+		if ((settings.raisePercent() <= 0.0) || (treasury <= base))
+		{
+			return false;
+		}
+		return ((double) treasury - base) >= Math.max(1.0, (Math.max(0L, base) * settings.raisePercent()) / 100.0);
+	}
+
+	/**
+	 * @return what the goal may still spend on its next purchase: what is left of its allowance, and never more than its share of the
+	 *         real treasury now or what the next level-up needs (both checked again before every purchase)
+	 */
+	public static long spendable(Goal goal, long treasury, long reserve, Settings settings)
+	{
+		if (goal.allowance() < 0L)
+		{
+			return 0L;
+		}
+		return Math.max(0L, Math.min(goal.allowance() - goal.spent(), budget(treasury, reserve, settings)));
+	}
+
+	/**
+	 * How much a leader leans toward a kind of goal (user decision, 2026-10-29: from its own traits, no other personality model):
+	 * an ambitious leader raises the clan's level, a sociable one gears its members, a loyal one has a clanmate crafted for, an
+	 * aggressive one raids. Every kind keeps some weight, so any leader may set any viable goal.
+	 * @return the weight, above 0
+	 */
+	public static double weight(Kind kind, BotTraits traits)
+	{
+		final BotTraits t = (traits == null) ? new BotTraits(50, 50, 50, 50) : traits;
+		switch (kind)
+		{
+			case LEVEL:
+			{
+				return 1.0 + (t.ambition() / 50.0);
+			}
+			case GEAR:
+			{
+				return 1.0 + (t.sociability() / 50.0);
+			}
+			case CRAFT:
+			{
+				return 1.0 + (t.loyalty() / 50.0);
+			}
+			default:
+			{
+				return 0.5 + (t.aggression() / 40.0);
+			}
+		}
+	}
+
+	/**
+	 * @param kinds the kinds of goal that are viable now
+	 * @param traits the leader's traits
+	 * @param roll a random number from 0 (inclusive) to 1 (exclusive)
+	 * @return the index of the kind picked, each in proportion to its {@link #weight}, or -1 when there is none
+	 */
+	public static int weightedPick(List<Kind> kinds, BotTraits traits, double roll)
+	{
+		double total = 0.0;
+		for (Kind kind : kinds)
+		{
+			total += weight(kind, traits);
+		}
+		double left = Math.max(0.0, Math.min(roll, 0.999_999)) * total;
+		for (int i = 0; i < kinds.size(); i++)
+		{
+			left -= weight(kinds.get(i), traits);
+			if (left < 0.0)
+			{
+				return i;
+			}
+		}
+		return kinds.isEmpty() ? -1 : (kinds.size() - 1);
 	}
 
 	/**
@@ -242,11 +373,60 @@ public final class ClanGoals
 		static final String GOAL = "goal";
 		static final String LOG = "log";
 		static final String REST = "rest";
+		static final String SHARE = "share";
 
 		private final Map<Integer, List<Goal>> _goals = new LinkedHashMap<>();
 		private final Map<Integer, Deque<LogLine>> _logs = new LinkedHashMap<>();
 		private final Map<String, Long> _resting = new LinkedHashMap<>(); // clan|kind|target|forBot -> not set again before (FPC-371)
+		private final Map<Integer, Set<Integer>> _shared = new LinkedHashMap<>(); // clan -> warehouse object ids the clan may hand out
 		private boolean _dirty;
+
+		/**
+		 * Marks a warehouse item as the clan's to hand out (user decision, 2026-10-29): a member's outgrown piece or one the treasury
+		 * bought. Anything not marked (a player's deposit, or an item whose origin is not known) is never handed out automatically.
+		 */
+		public synchronized void share(int clanId, int objectId)
+		{
+			if (_shared.computeIfAbsent(clanId, id -> new LinkedHashSet<>()).add(objectId))
+			{
+				_dirty = true;
+			}
+		}
+
+		/** Forgets a marked item (it left the warehouse). */
+		public synchronized void unshare(int clanId, int objectId)
+		{
+			final Set<Integer> shared = _shared.get(clanId);
+			if ((shared != null) && shared.remove(objectId))
+			{
+				_dirty = true;
+				if (shared.isEmpty())
+				{
+					_shared.remove(clanId);
+				}
+			}
+		}
+
+		/** @return whether the clan may hand out this warehouse item */
+		public synchronized boolean shared(int clanId, int objectId)
+		{
+			final Set<Integer> shared = _shared.get(clanId);
+			return (shared != null) && shared.contains(objectId);
+		}
+
+		/** Keeps the marks of the items still in the warehouse only (one taken out by a player, or destroyed, loses its mark). */
+		public synchronized void keepShared(int clanId, Set<Integer> present)
+		{
+			final Set<Integer> shared = _shared.get(clanId);
+			if ((shared != null) && shared.retainAll(present))
+			{
+				_dirty = true;
+				if (shared.isEmpty())
+				{
+					_shared.remove(clanId);
+				}
+			}
+		}
 
 		/** Remembers a goal that was dropped unreached, so the leader picks another for a while. */
 		public synchronized void rest(int clanId, Goal goal, long until)
@@ -315,7 +495,7 @@ public final class ClanGoals
 		/** Forgets a clan that is gone. */
 		public synchronized void remove(int clanId)
 		{
-			_dirty |= (_goals.remove(clanId) != null) | (_logs.remove(clanId) != null) | _resting.keySet().removeIf(key -> key.startsWith(clanId + "|"));
+			_dirty |= (_goals.remove(clanId) != null) | (_logs.remove(clanId) != null) | (_shared.remove(clanId) != null) | _resting.keySet().removeIf(key -> key.startsWith(clanId + "|"));
 		}
 
 		public synchronized boolean dirty()
@@ -328,14 +508,14 @@ public final class ClanGoals
 			_dirty = false;
 		}
 
-		/** @param text the book's text so far; the goals and logs are added as {@code goal|...} and {@code log|...} lines */
+		/** @param text the book's text so far; the goals, logs, marked items and rests are added as {@code goal|}, {@code log|}, {@code share|} and {@code rest|} lines */
 		public synchronized void encode(StringBuilder text)
 		{
 			for (Map.Entry<Integer, List<Goal>> clan : _goals.entrySet())
 			{
 				for (Goal g : clan.getValue())
 				{
-					text.append(GOAL).append('|').append(clan.getKey()).append('|').append(g.kind().name()).append('|').append(g.target()).append('|').append(g.item()).append('|').append(g.forBot()).append('|').append(g.setAt()).append('|').append(g.progress()).append('|').append(g.need()).append('\n');
+					text.append(GOAL).append('|').append(clan.getKey()).append('|').append(g.kind().name()).append('|').append(g.target()).append('|').append(g.item()).append('|').append(g.forBot()).append('|').append(g.setAt()).append('|').append(g.progress()).append('|').append(g.need()).append('|').append(g.allowance()).append('|').append(g.spent()).append('|').append(g.base()).append('\n');
 				}
 			}
 			for (Map.Entry<Integer, Deque<LogLine>> clan : _logs.entrySet())
@@ -343,6 +523,13 @@ public final class ClanGoals
 				for (LogLine line : clan.getValue())
 				{
 					text.append(LOG).append('|').append(clan.getKey()).append('|').append(line.at()).append('|').append(line.text()).append('\n');
+				}
+			}
+			for (Map.Entry<Integer, Set<Integer>> clan : _shared.entrySet())
+			{
+				for (int objectId : clan.getValue())
+				{
+					text.append(SHARE).append('|').append(clan.getKey()).append('|').append(objectId).append('\n');
 				}
 			}
 			final long now = System.currentTimeMillis();
@@ -358,12 +545,14 @@ public final class ClanGoals
 		/** @return whether the line was a goal or a log line (read, or skipped when damaged) */
 		public synchronized boolean decode(String[] part)
 		{
-			if ((part.length == 9) && GOAL.equals(part[0]))
+			if (((part.length == 9) || (part.length == 12)) && GOAL.equals(part[0]))
 			{
 				try
 				{
 					final int clanId = Integer.parseInt(part[1]);
-					_goals.computeIfAbsent(clanId, id -> new ArrayList<>()).add(new Goal(Kind.valueOf(part[2]), Integer.parseInt(part[3]), Integer.parseInt(part[4]), Long.parseLong(part[5]), Long.parseLong(part[6]), Integer.parseInt(part[7]), Integer.parseInt(part[8])));
+					final Goal goal = new Goal(Kind.valueOf(part[2]), Integer.parseInt(part[3]), Integer.parseInt(part[4]), Long.parseLong(part[5]), Long.parseLong(part[6]), Integer.parseInt(part[7]), Integer.parseInt(part[8]));
+					// A goal saved before allowances (9 parts) gets its allowance on the next pass.
+					_goals.computeIfAbsent(clanId, id -> new ArrayList<>()).add((part.length == 9) ? goal : new Goal(goal.kind(), goal.target(), goal.item(), goal.forBot(), goal.setAt(), goal.progress(), goal.need(), Long.parseLong(part[9]), Long.parseLong(part[10]), Long.parseLong(part[11])));
 				}
 				catch (RuntimeException e)
 				{
@@ -380,6 +569,18 @@ public final class ClanGoals
 				catch (RuntimeException e)
 				{
 					// skipped: the goal may be set again sooner
+				}
+				return true;
+			}
+			if ((part.length == 3) && SHARE.equals(part[0]))
+			{
+				try
+				{
+					_shared.computeIfAbsent(Integer.parseInt(part[1]), id -> new LinkedHashSet<>()).add(Integer.parseInt(part[2]));
+				}
+				catch (RuntimeException e)
+				{
+					// skipped: that item is not handed out (its origin is no longer known)
 				}
 				return true;
 			}
@@ -408,6 +609,7 @@ public final class ClanGoals
 			_goals.clear();
 			_logs.clear();
 			_resting.clear();
+			_shared.clear();
 			_dirty = false;
 		}
 

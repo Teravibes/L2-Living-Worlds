@@ -1054,7 +1054,8 @@ const PANELS = [
       {key:"GoalsMax", label:"Goals, most ambitious", type:"int", default:"3", short:"Goals a top ambition clan keeps at a time.", help:"The most ambitious clans keep this many goals at a time; the ones between are spread evenly."},
       {key:"GoalStaleDays", label:"Drop a stalled goal after", type:"float", default:"3", unit:"days", short:"A goal not reached in this time is dropped.", help:"A goal not reached within this time is dropped and the leader picks another. Goals and the clan log survive a restart."},
       {key:"GoalRetryHours", label:"Try a dropped goal again after", type:"int", default:"48", unit:"h", short:"A goal dropped unreached waits this long to be set again.", help:"A goal dropped unreached, or a clan raid that failed, is not set again for the same target (piece and member, level or boss) for this long, so the leader turns to something else meanwhile."},
-      {key:"GoalTreasuryPercent", label:"Treasury per goal", type:"float", default:"30", unit:"%", short:"The most of the treasury one goal spends.", help:"The most of the clan treasury one goal may spend. A goal never spends what the next clan level needs."},
+      {key:"GoalTreasuryPercent", label:"Treasury per goal", type:"float", default:"30", unit:"%", short:"What one goal may spend over its life.", help:"What one goal may spend over its whole life, in percent of the treasury when it is set. A restart does not start it over, and failed or refunded purchases do not count. Each purchase also stays within this share of the treasury at that moment and never touches what the next clan level needs. Each goal has its own share, so 3 goals at 30% can spend up to 90% between them."},
+      {key:"GoalBudgetRaisePercent", label:"Raise a goal's budget after income of", type:"float", default:"100", unit:"%", short:"Treasury growth that sets a goal's budget again.", help:"Once the treasury has grown by this much since a goal's budget was set (100 = doubled), the budget is set again to what the goal spent plus its share of the treasury then. 0: never."},
       {key:"RaidOutsiderPercent", label:"Outsiders in a clan raid", type:"float", default:"50", unit:"%", short:"Most of a clan raid party that may be other bots.", help:"A clan raid takes the clan's own free members first. Other bots fill the party only when the clan alone cannot win, at most this share of the party."},
       {key:"PlayerStoreMaxPercent", label:"Most paid at a player store", type:"float", default:"120", unit:"%", short:"Of the town trader price (120 = 1.2x).", help:"The treasury buys from the cheapest seller: the town stock, an NPC shop, or a real player's open store, online or offline. At a player's store it pays at most this share of the town trader's price, so a high listing never drains a clan."},
       {key:"ShareGear", label:"Share gear in the clan", type:"bool", default:"True", short:"Outgrown gear goes to the warehouse for clanmates.", help:"ON: a member puts a piece it outgrew in the clan warehouse when a clanmate would wear it, and the leader hands warehouse pieces to the members they suit best, the weakest first. Free to members. Real players are never handed gear. OFF: members sell their old gear as before."},
@@ -2610,6 +2611,7 @@ const state = {
 "FitWeightPartners":"30",
 "FitWeightRole":"40",
 "FitWeightZone":"15",
+"GoalBudgetRaisePercent":"100",
 "GoalRetryHours":"48",
 "GoalStaleDays":"3",
 "GoalTreasuryPercent":"30",
@@ -3637,7 +3639,9 @@ function lpClanGoalsHtml(c){
     const need = Number(g.need) || 1;
     const share = Math.max(0, Math.min(100, Math.round(100 * (Number(g.progress) || 0) / need)));
     const since = g.setAt ? ('since ' + new Date(Number(g.setAt)).toLocaleString()) : '';
-    const sub = [g.kind === 'craft' ? ('materials ' + (Number(g.progress) || 0) + ' / ' + need) : '', since].filter(Boolean).join(' \u00b7 ');
+    const budget = Number(g.budget);
+    const spent = (budget >= 0 && g.budget !== undefined) ? ('spent ' + (Number(g.spent) || 0).toLocaleString() + ' of ' + budget.toLocaleString() + ' adena') : '';
+    const sub = [g.kind === 'craft' ? ('materials ' + (Number(g.progress) || 0) + ' / ' + need) : '', spent, since].filter(Boolean).join(' \u00b7 ');
     return '<div class="lp-row"' + (Number(g.forBot) > 0 ? ' data-lp-bot="' + escapeHtml(String(g.forBot)) + '"' : '') + '>' +
       '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(g.text)) + ' <span class="lp-muted">' + escapeHtml(kinds[g.kind] || String(g.kind)) + '</span></div>' +
       '<div class="lp-row-sub">' + escapeHtml(sub) + '</div></div>' +

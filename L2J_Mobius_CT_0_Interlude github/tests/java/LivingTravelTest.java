@@ -4763,6 +4763,43 @@ public class LivingTravelTest
 		check("clan goals: a goal dropped unreached rests for its target and member, across a restart", restReloaded.ledger().resting(268500001, ClanGoals.Kind.GEAR, 2499, 7L, restUntil - 1L) && !restReloaded.ledger().resting(268500001, ClanGoals.Kind.GEAR, 2499, 8L, restUntil - 1L) && !restReloaded.ledger().resting(268500001, ClanGoals.Kind.GEAR, 2499, 7L, restUntil) && (restReloaded.entries().size() == 0));
 		goalReloaded.remove(268500001);
 		check("clan goals: a clan that is gone loses its goals and log", goalReloaded.ledger().goals(268500001).isEmpty() && goalReloaded.ledger().log(268500001).isEmpty() && goalReloaded.dirty());
+		// Lifetime budget per goal (user decision, 2026-10-29).
+		final ClanGoals.Goal fresh = ClanGoals.assess(goal, 1_000_000L, 0L, goalSet);
+		check("clan goals: a new goal's allowance is its share of the treasury then", (goal.allowance() == -1L) && (fresh.allowance() == 300_000L) && (fresh.base() == 1_000_000L) && (fresh.spent() == 0L) && (ClanGoals.spendable(goal, 1_000_000L, 0L, goalSet) == 0L));
+		final ClanGoals.Goal spentSome = fresh.spending(250_000L);
+		check("clan goals: a goal spends what is left of its allowance, never more than its share of the treasury now", (ClanGoals.spendable(spentSome, 750_000L, 0L, goalSet) == 50_000L) && (ClanGoals.spendable(spentSome, 100_000L, 0L, goalSet) == 30_000L) && (ClanGoals.spendable(spentSome, 750_000L, 740_000L, goalSet) == 10_000L) && (ClanGoals.spendable(spentSome.spending(50_000L), 750_000L, 0L, goalSet) == 0L));
+		check("clan goals: the allowance is not set again while the treasury has not doubled", ClanGoals.assess(spentSome, 1_900_000L, 0L, goalSet).equals(spentSome) && !ClanGoals.raiseDue(1_000_000L, 1_999_999L, goalSet) && ClanGoals.raiseDue(1_000_000L, 2_000_000L, goalSet) && !ClanGoals.raiseDue(1_000_000L, 5_000_000L, new ClanGoals.Settings(1, 3, 1L, 30.0, 50.0, 120.0, true, 1L, 5, 1L, 0.0)));
+		final ClanGoals.Goal raised = ClanGoals.assess(spentSome, 2_000_000L, 0L, goalSet);
+		check("clan goals: after substantial income the allowance is what it spent plus its share now", (raised.allowance() == 850_000L) && (raised.spent() == 250_000L) && (raised.base() == 2_000_000L) && (ClanGoals.spendable(raised, 2_000_000L, 0L, goalSet) == 600_000L));
+		final ClanRules.Book budgetBook = new ClanRules.Book();
+		budgetBook.ledger().setGoals(268500002, List.of(raised));
+		final ClanRules.Book budgetReloaded = new ClanRules.Book();
+		budgetReloaded.decode(budgetBook.encode());
+		final ClanRules.Book oldBook = new ClanRules.Book();
+		oldBook.decode("goal|268500003|LEVEL|2|0|0|5000|0|1\n");
+		check("clan goals: the allowance and what a goal spent survive a restart; a goal saved before allowances gets one on its next pass", budgetReloaded.ledger().goals(268500002).equals(List.of(raised)) && (oldBook.ledger().goals(268500003).size() == 1) && (oldBook.ledger().goals(268500003).get(0).allowance() == -1L));
+		// Only the clan's own pieces are handed out (user decision, 2026-10-29).
+		final ClanRules.Book shareBook = new ClanRules.Book();
+		shareBook.ledger().share(268500004, 1001);
+		shareBook.ledger().share(268500004, 1002);
+		final ClanRules.Book shareReloaded = new ClanRules.Book();
+		shareReloaded.decode(shareBook.encode());
+		check("clan goals: the clan's marked pieces survive a restart; a piece never marked is not the clan's", shareReloaded.ledger().shared(268500004, 1001) && shareReloaded.ledger().shared(268500004, 1002) && !shareReloaded.ledger().shared(268500004, 1003) && !shareReloaded.ledger().shared(268500005, 1001));
+		shareReloaded.ledger().keepShared(268500004, java.util.Set.of(1002, 1003));
+		shareReloaded.ledger().unshare(268500004, 1002);
+		check("clan goals: a marked piece that left the warehouse loses its mark", !shareReloaded.ledger().shared(268500004, 1001) && !shareReloaded.ledger().shared(268500004, 1002) && !shareReloaded.ledger().shared(268500004, 1003) && shareReloaded.dirty());
+		// Weighted goal picks from the leader's traits.
+		final List<ClanGoals.Kind> allKinds = List.of(ClanGoals.Kind.values());
+		final BotTraits schemer = new BotTraits(0, 100, 0, 0);
+		final BotTraits brute = new BotTraits(0, 0, 0, 100);
+		check("clan goals: an ambitious leader leans toward a level, an aggressive one toward a raid, and every kind keeps some weight", (ClanGoals.weight(ClanGoals.Kind.LEVEL, schemer) == 3.0) && (ClanGoals.weight(ClanGoals.Kind.RAID, brute) == 3.0) && (ClanGoals.weight(ClanGoals.Kind.RAID, schemer) == 0.5) && (ClanGoals.weight(ClanGoals.Kind.GEAR, null) == 2.0));
+		final int[] picks = new int[ClanGoals.Kind.values().length];
+		final java.util.Random pickDice = new java.util.Random(7L);
+		for (int i = 0; i < 10_000; i++)
+		{
+			picks[ClanGoals.weightedPick(allKinds, schemer, pickDice.nextDouble())]++;
+		}
+		check("clan goals: picks follow the weights (ambition 100: level about half the time)", (picks[0] > 4_500) && (picks[0] < 5_500) && (picks[3] > 600) && (picks[3] < 1_100) && (ClanGoals.weightedPick(List.of(), schemer, 0.5) == -1) && (ClanGoals.weightedPick(List.of(ClanGoals.Kind.CRAFT), brute, 0.999) == 0));
 
 		final ClanLife life = new ClanLife();
 		life.joined(5_000L);

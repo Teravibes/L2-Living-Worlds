@@ -3125,6 +3125,17 @@ public class LivingTravelTest
 		check("a staff is not a fighter's weapon", !LivingGear.fits(PIECES.get(14), WARRIOR) && LivingGear.fits(PIECES.get(14), new LivingGear.Fit("MAGIC", Set.of(), true, true, 0)));
 		check("heavy armor fits a heavy class, light armor does not", LivingGear.fits(PIECES.get(22), WARRIOR) && !LivingGear.fits(PIECES.get(20), WARRIOR));
 		check("a one-handed class takes no two-hander", !LivingGear.fits(PIECES.get(15), new LivingGear.Fit("HEAVY", Set.of("SWORD"), false, true, 1)));
+		final LivingGear.Fit healer = new LivingGear.Fit("MAGIC", Set.of(), true, true, 1);
+		final LivingGear.Piece heavyHelmet = armor(970, "Heavy Set Helmet", LivingGear.Kind.HEAD, "HEAVY", false, 90, 0, 5000);
+		final LivingGear.Piece robeGloves = armor(971, "Robe Set Gloves", LivingGear.Kind.GLOVES, "MAGIC", false, 40, 0, 5000);
+		final LivingGear.Piece sharedBoots = armor(972, "Shared Boots", LivingGear.Kind.FEET, "HEAVY|LIGHT", false, 60, 0, 5000);
+		check("a robe class wears no helmet of a heavy set", !LivingGear.fits(heavyHelmet, healer) && LivingGear.fits(heavyHelmet, WARRIOR));
+		check("robe set gloves fit a robe class only", LivingGear.fits(robeGloves, healer) && !LivingGear.fits(robeGloves, WARRIOR));
+		check("boots shared by a heavy and a light set fit both, not a robe", LivingGear.fits(sharedBoots, WARRIOR) && LivingGear.fits(sharedBoots, new LivingGear.Fit("LIGHT", Set.of("DAGGER"), false, false, 0)) && !LivingGear.fits(sharedBoots, healer));
+		check("a helmet of no set fits anyone", LivingGear.fits(PIECES.get(50), healer) && LivingGear.fits(PIECES.get(50), WARRIOR));
+		final Map<Integer, LivingGear.Piece> mixed = Map.of(970, heavyHelmet, 971, robeGloves);
+		final Map<LivingGear.Slot, Integer> wornMixed = gear("head:970");
+		check("a healer in a heavy helmet trades it for a weaker one that fits", LivingGear.target(wornMixed, PIECES.get(50), healer, 20, id -> (mixed.containsKey(id) ? mixed.get(id) : PIECES.get(id))) == LivingGear.Slot.HEAD);
 
 		check("a better sword goes in the weapon slot", LivingGear.target(gear("weapon:10"), PIECES.get(11), WARRIOR, 15, GEAR_ITEMS) == LivingGear.Slot.WEAPON);
 		check("a worse sword does not", LivingGear.target(gear("weapon:11"), PIECES.get(10), WARRIOR, 15, GEAR_ITEMS) == null);

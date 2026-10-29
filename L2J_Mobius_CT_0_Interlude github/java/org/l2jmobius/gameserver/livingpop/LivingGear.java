@@ -133,7 +133,8 @@ public final class LivingGear
 	 * @param name its name
 	 * @param kind what kind of piece it is
 	 * @param grade 0 no grade, 1 D, 2 C, 3 B, 4 A, 5 S
-	 * @param type its weapon type (SWORD, BOW, ...) or armor type (HEAVY, LIGHT, MAGIC for a robe, NONE, SHIELD)
+	 * @param type its weapon type (SWORD, BOW, ...) or armor type (HEAVY, LIGHT, MAGIC for a robe, NONE, SHIELD); for a
+	 *            helmet, gloves or boots the armor types of the sets it belongs to, joined by '|', or NONE
 	 * @param magic whether it is a caster's weapon
 	 * @param twoHanded whether a weapon takes both hands (no shield with it)
 	 * @param fullBody whether a chest piece covers the legs too
@@ -303,11 +304,41 @@ public final class LivingGear
 			{
 				return fit.armor().equals(piece.type());
 			}
+			case HEAD:
+			case GLOVES:
+			case FEET:
+			{
+				return setFits(piece.type(), fit.armor());
+			}
 			default:
 			{
 				return true;
 			}
 		}
+	}
+
+	/**
+	 * A helmet, gloves or boots carry no armor type of their own, so they take the type of the armor sets they belong to
+	 * (see {@code GearCatalog}): a robe class wears only the pieces of robe sets, a heavy class those of heavy sets. A
+	 * piece of no set (type NONE) fits anyone.
+	 * @param type the piece's type: NONE, or the set chest types joined by '|'
+	 * @param armor the armor type the class wears
+	 * @return whether the class wears it
+	 */
+	private static boolean setFits(String type, String armor)
+	{
+		if ((type == null) || type.isEmpty() || "NONE".equals(type))
+		{
+			return true;
+		}
+		for (String setType : type.split("\\|"))
+		{
+			if (setType.equals(armor))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

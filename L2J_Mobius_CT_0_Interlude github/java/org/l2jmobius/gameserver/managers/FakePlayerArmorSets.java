@@ -28,6 +28,7 @@ import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.data.holders.ArmorSet;
 import org.l2jmobius.gameserver.data.xml.ArmorSetData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
+import org.l2jmobius.gameserver.livingpop.TownCrowd;
 import org.l2jmobius.gameserver.model.item.Armor;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
@@ -160,11 +161,22 @@ public class FakePlayerArmorSets
 	 */
 	public static Outfit random(ArmorType family, CrystalType grade)
 	{
+		return random(family, grade, -1);
+	}
+
+	/**
+	 * As {@link #random(ArmorType, CrystalType)}, with a no-grade set that suits the level: a new character wears one of
+	 * the cheap ones, the dearest only near level 20 (see {@link TownCrowd#noGradePick}).
+	 * @param level the wearer's level, or -1 for any no-grade set
+	 * @return an {@link Outfit}, or {@code null} if the family has no set at or below {@code grade}
+	 */
+	public static Outfit random(ArmorType family, CrystalType grade, int level)
+	{
 		build();
 		final CrystalType[] grades = CrystalType.values();
 		for (int ord = grade.ordinal(); ord >= 0; ord--)
 		{
-			final Outfit outfit = randomFrom(family, grades[ord]);
+			final Outfit outfit = randomFrom(family, grades[ord], level);
 			if (outfit != null)
 			{
 				return outfit;
@@ -173,7 +185,7 @@ public class FakePlayerArmorSets
 		return null;
 	}
 
-	private static Outfit randomFrom(ArmorType family, CrystalType grade)
+	private static Outfit randomFrom(ArmorType family, CrystalType grade, int level)
 	{
 		final EnumMap<CrystalType, List<Outfit>> byGrade = SETS.get(family);
 		if (byGrade == null)
@@ -181,6 +193,27 @@ public class FakePlayerArmorSets
 			return null;
 		}
 		final List<Outfit> list = byGrade.get(grade);
-		return ((list == null) || list.isEmpty()) ? null : list.get(Rnd.get(list.size()));
+		if ((list == null) || list.isEmpty())
+		{
+			return null;
+		}
+		if ((grade != CrystalType.NONE) || (level < 0))
+		{
+			return list.get(Rnd.get(list.size()));
+		}
+		final List<Integer> chests = new ArrayList<>();
+		for (Outfit outfit : list)
+		{
+			chests.add(outfit.chest);
+		}
+		final int chest = TownCrowd.noGradePick(chests, FakePlayerAppearanceFactory::referencePrice, level, Rnd::get);
+		for (Outfit outfit : list)
+		{
+			if (outfit.chest == chest)
+			{
+				return outfit;
+			}
+		}
+		return list.get(Rnd.get(list.size()));
 	}
 }

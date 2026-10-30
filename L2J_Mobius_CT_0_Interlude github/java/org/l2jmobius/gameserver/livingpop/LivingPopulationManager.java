@@ -106,6 +106,9 @@ public class LivingPopulationManager
 	private static final Logger LOGGER = Logger.getLogger(LivingPopulationManager.class.getName());
 
 	private final CopyOnWriteArrayList<ColdBot> _bots = new CopyOnWriteArrayList<>();
+	/** See {@link #townCrowdSamples()}. */
+	private volatile List<TownCrowd.Sample> _townCrowd;
+	private volatile long _townCrowdAt;
 	private final AtomicBoolean _started = new AtomicBoolean(false);
 	private final ColdBotDao _dao = new ColdBotDao();
 	private final HotColdHandoff _handoff = new HotColdHandoff(_dao);
@@ -515,6 +518,42 @@ public class LivingPopulationManager
 		}
 		result.sort(Comparator.comparing((String[] row) -> row[0], String.CASE_INSENSITIVE_ORDER));
 		return result;
+	}
+
+	/**
+	 * The living bots as the town crowd copies them (see {@link TownCrowd}): level and the grades of the chest and weapon
+	 * each one wears. Refreshed at most once a minute, so a whole crowd deployed at once reads the bots once.
+	 * @return the bots, or an empty list when the simulation is not running
+	 */
+	public List<TownCrowd.Sample> townCrowdSamples()
+	{
+		if (!_started.get())
+		{
+			return List.of();
+		}
+		final long now = System.currentTimeMillis();
+		final List<TownCrowd.Sample> cached = _townCrowd;
+		if ((cached != null) && ((now - _townCrowdAt) < 60_000L))
+		{
+			return cached;
+		}
+		final List<TownCrowd.Sample> samples = new ArrayList<>();
+		for (ColdBot bot : _bots)
+		{
+			final Map<LivingGear.Slot, Integer> decoded = (bot.getGear() == null) ? null : LivingGear.decode(bot.getGear());
+			final Map<LivingGear.Slot, Integer> gear = (decoded == null) ? Map.of() : decoded;
+			samples.add(new TownCrowd.Sample(bot.getLevel(), crowdGrade(gear.get(LivingGear.Slot.CHEST)), crowdGrade(gear.get(LivingGear.Slot.WEAPON))));
+		}
+		final List<TownCrowd.Sample> result = List.copyOf(samples);
+		_townCrowd = result;
+		_townCrowdAt = now;
+		return result;
+	}
+
+	private static int crowdGrade(Integer itemId)
+	{
+		final ItemTemplate item = (itemId == null) ? null : ItemData.getInstance().getTemplate(itemId);
+		return (item == null) ? 0 : Math.max(0, Math.min(5, item.getCrystalType().ordinal()));
 	}
 
 	/** @return whether the analysis export is writing this run */

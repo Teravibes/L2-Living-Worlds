@@ -27,7 +27,10 @@ import java.util.Map;
 import java.util.Random;
 
 import org.l2jmobius.commons.util.Rnd;
+import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
 import org.l2jmobius.gameserver.data.xml.ItemData;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
+import org.l2jmobius.gameserver.livingpop.TownCrowd;
 import org.l2jmobius.gameserver.model.actor.enums.creature.Race;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.actor.holders.npc.FakePlayerAppearance;
@@ -37,6 +40,7 @@ import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.type.ArmorType;
 import org.l2jmobius.gameserver.model.item.type.CrystalType;
+import org.l2jmobius.gameserver.modules.ModuleManager;
 
 /**
  * Procedurally generates {@link FakePlayerAppearance}s: unique pronounceable names plus a random but
@@ -264,7 +268,8 @@ public class FakePlayerAppearanceFactory
 	{
 		final Race race = (dominantRace != null) && (forceRace || (Rnd.get(100) < 82)) ? dominantRace : RACE_POOL[Rnd.get(RACE_POOL.length)];
 		final boolean female = (race != Race.ORC) && (race != Race.DWARF) ? Rnd.nextBoolean() : Rnd.get(100) < 30; // orcs/dwarves skew male
-		final int level = Rnd.get(minLevel, maxLevel);
+		final TownCrowd.Look crowd = crowdLook(minLevel, maxLevel);
+		final int level = (crowd != null) ? crowd.level() : Rnd.get(minLevel, maxLevel);
 		final int classId = pickClassId(race, level); // a class whose occupation tier fits the rolled level
 		final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
 
@@ -280,8 +285,28 @@ public class FakePlayerAppearanceFactory
 		look.setHairStyle(Rnd.get(0, 3));
 		look.setHairColor(Rnd.get(0, 3));
 		look.setFace(Rnd.get(0, 2));
-		equip(look, playerClass);
+		equip(look, playerClass, crowd);
 		return look;
+	}
+
+	/**
+	 * While the Living Population runs (and FakePlayerTownFollowsLivingPopulation is on), the level and grades a new town
+	 * fake copies from a random living bot (see {@link TownCrowd}).
+	 * @return the look, or null to roll as before
+	 */
+	private static TownCrowd.Look crowdLook(int minLevel, int maxLevel)
+	{
+		if (!FakePlayersConfig.FAKE_PLAYER_TOWN_FOLLOWS_LIVING_POPULATION)
+		{
+			return null;
+		}
+		return TownCrowd.pick(LivingPopulationManager.getInstance().townCrowdSamples(), minLevel, maxLevel, Rnd::get);
+	}
+
+	/** @return whether the town crowd should wait before it deploys: it copies the living bots, which have not loaded yet */
+	public static boolean waitsForLivingPopulation()
+	{
+		return FakePlayersConfig.FAKE_PLAYER_TOWN_FOLLOWS_LIVING_POPULATION && !ModuleManager.getInstance().modulesEnabled();
 	}
 
 	/**
@@ -292,8 +317,9 @@ public class FakePlayerAppearanceFactory
 	 * the helmet varies, so the crowd shows variety without random bare torsos/legs or wrong-fit gear.
 	 * @param look the appearance to equip
 	 * @param playerClass the bot's class (drives the weapon kind + armor family); {@code null} falls back to a plain fighter
+	 * @param crowd the living bot's grades it copies, or null for the wealth roll
 	 */
-	private static void equip(FakePlayerAppearance look, PlayerClass playerClass)
+	private static void equip(FakePlayerAppearance look, PlayerClass playerClass, TownCrowd.Look crowd)
 	{
 		buildPools();
 
@@ -304,8 +330,13 @@ public class FakePlayerAppearanceFactory
 		// most are poor (no-grade) or average (a grade under), a minority fully kitted for their level.
 		final CrystalType levelGrade = gradeForLevel(look.getLevel());
 		final int wealth = Rnd.get(100);
+		final int level = look.getLevel();
 		final CrystalType grade;
-		if (wealth < 40)
+		if (crowd != null)
+		{
+			grade = CrystalType.values()[crowd.armorGrade()]; // the grade the living bot it copies really wears
+		}
+		else if (wealth < 40)
 		{
 			grade = CrystalType.NONE; // poor: plain no-grade
 		}
@@ -317,6 +348,7 @@ public class FakePlayerAppearanceFactory
 		{
 			grade = levelGrade; // well-off: full grade for their level
 		}
+		final CrystalType weaponGrade = (crowd != null) ? CrystalType.values()[crowd.weaponGrade()] : grade;
 
 		// Armor family from the archetype: robe (MAGIC) for casters, LIGHT for archers/daggers/monks, HEAVY for
 		// tanks/warriors/singer/dancer.
@@ -324,26 +356,26 @@ public class FakePlayerAppearanceFactory
 
 		// A coherent matching armor set for the family/grade (Karmian, Full Plate, ...), so the bot wears a real
 		// set instead of a random mix. Any slot the set does not define is filled from the generic pools below.
-		final FakePlayerArmorSets.Outfit outfit = FakePlayerArmorSets.random(family, grade);
+		final FakePlayerArmorSets.Outfit outfit = FakePlayerArmorSets.random(family, grade, level);
 
 		// Weapon: most carry one, a few go unarmed; a minority show a small enchant. Kind matches the archetype
 		// (bow/dagger/dual/fist/1H-sword/magic); tanks and swordsingers also get a shield (the set's, if any).
 		if (Rnd.get(100) < 88)
 		{
-			int rHand = pickWeapon(weaponKindForRole(role), grade);
+			int rHand = pickWeapon(weaponKindForRole(role), weaponGrade, level);
 			if (rHand <= 0) // a kind/grade gap - fall back so a bot is not left barehanded
 			{
-				rHand = pickWeapon(role.mage ? WeaponKind.MAGIC : WeaponKind.SWORD, grade);
+				rHand = pickWeapon(role.mage ? WeaponKind.MAGIC : WeaponKind.SWORD, weaponGrade, level);
 			}
 			if (rHand > 0)
 			{
 				int lHand = 0;
 				if ((role == PhantomManager.PartyRole.TANK) || (role == PhantomManager.PartyRole.SINGER))
 				{
-					lHand = ((outfit != null) && (outfit.shield > 0)) ? outfit.shield : pickShield(grade);
+					lHand = ((outfit != null) && (outfit.shield > 0)) ? outfit.shield : pickShield(grade, level);
 				}
 				look.setWeapon(rHand, lHand);
-				if ((grade != CrystalType.NONE) && (Rnd.get(100) < 12))
+				if ((weaponGrade != CrystalType.NONE) && (Rnd.get(100) < 12))
 				{
 					look.setWeaponEnchantLevel(Rnd.get(1, 4));
 				}
@@ -357,12 +389,12 @@ public class FakePlayerAppearanceFactory
 		if (outfit != null)
 		{
 			chest = outfit.chest;
-			legs = outfit.onepiece ? 0 : ((outfit.legs > 0) ? outfit.legs : pickArmor(family, grade, BodyPart.LEGS));
+			legs = outfit.onepiece ? 0 : ((outfit.legs > 0) ? outfit.legs : pickArmor(family, grade, BodyPart.LEGS, level));
 		}
 		else
 		{
-			final int full = pickArmor(family, grade, BodyPart.FULL_ARMOR);
-			final int upper = pickArmor(family, grade, BodyPart.CHEST);
+			final int full = pickArmor(family, grade, BodyPart.FULL_ARMOR, level);
+			final int upper = pickArmor(family, grade, BodyPart.CHEST, level);
 			if ((full > 0) && ((upper <= 0) || Rnd.nextBoolean()))
 			{
 				chest = full; // one-piece body armor - no separate leg item
@@ -370,7 +402,7 @@ public class FakePlayerAppearanceFactory
 			else if (upper > 0)
 			{
 				chest = upper;
-				legs = pickArmor(family, grade, BodyPart.LEGS);
+				legs = pickArmor(family, grade, BodyPart.LEGS, level);
 			}
 			else
 			{
@@ -380,9 +412,9 @@ public class FakePlayerAppearanceFactory
 
 		// Gloves and boots always; helmet a bit over half the time. Prefer the set's matching piece, else a
 		// generic one from the family-agnostic extremity pool.
-		final int gloves = ((outfit != null) && (outfit.gloves > 0)) ? outfit.gloves : pickExtremity(grade, BodyPart.GLOVES);
-		final int feet = ((outfit != null) && (outfit.feet > 0)) ? outfit.feet : pickExtremity(grade, BodyPart.FEET);
-		final int head = (Rnd.get(100) < 55) ? (((outfit != null) && (outfit.head > 0)) ? outfit.head : pickExtremity(grade, BodyPart.HEAD)) : 0;
+		final int gloves = ((outfit != null) && (outfit.gloves > 0)) ? outfit.gloves : pickExtremity(grade, BodyPart.GLOVES, level);
+		final int feet = ((outfit != null) && (outfit.feet > 0)) ? outfit.feet : pickExtremity(grade, BodyPart.FEET, level);
+		final int head = (Rnd.get(100) < 55) ? (((outfit != null) && (outfit.head > 0)) ? outfit.head : pickExtremity(grade, BodyPart.HEAD, level)) : 0;
 		look.setArmor(head, chest, legs, gloves, feet, 0);
 	}
 
@@ -412,6 +444,26 @@ public class FakePlayerAppearanceFactory
 		return CrystalType.S;
 	}
 
+	/**
+	 * A random id from a pool: any of them for a grade, and for no grade one that suits the level (the cheap pieces for a
+	 * new character, the dearest only near level 20; see {@link TownCrowd#noGradePick}).
+	 */
+	private static int pickFrom(List<Integer> list, int gradeOrdinal, int level)
+	{
+		if (gradeOrdinal != CrystalType.NONE.ordinal())
+		{
+			return list.get(Rnd.get(list.size()));
+		}
+		return TownCrowd.noGradePick(list, FakePlayerAppearanceFactory::referencePrice, level, Rnd::get);
+	}
+
+	/** @return an item's reference price (0 when it is unknown) */
+	static long referencePrice(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		return (item == null) ? 0L : item.getReferencePrice();
+	}
+
 	/** {@code grade} lowered by {@code steps} tiers, clamped at NO-GRADE. */
 	private static CrystalType stepDown(CrystalType grade, int steps)
 	{
@@ -419,7 +471,7 @@ public class FakePlayerAppearanceFactory
 	}
 
 	/** A random body-armor display id for the family/slot at {@code grade}, stepping down a grade if empty; 0 if none. */
-	private static int pickArmor(ArmorType family, CrystalType grade, BodyPart slot)
+	private static int pickArmor(ArmorType family, CrystalType grade, BodyPart slot, int level)
 	{
 		final EnumMap<CrystalType, EnumMap<BodyPart, List<Integer>>> byGrade = ARMOR_POOLS.get(family);
 		if (byGrade == null)
@@ -431,21 +483,21 @@ public class FakePlayerAppearanceFactory
 			final List<Integer> list = byGrade.get(CrystalType.values()[ord]).get(slot);
 			if ((list != null) && !list.isEmpty())
 			{
-				return list.get(Rnd.get(list.size()));
+				return pickFrom(list, ord, level);
 			}
 		}
 		return 0;
 	}
 
 	/** A random gloves/boots/helmet display id at {@code grade} (family-agnostic), stepping down a grade if empty; 0 if none. */
-	private static int pickExtremity(CrystalType grade, BodyPart slot)
+	private static int pickExtremity(CrystalType grade, BodyPart slot, int level)
 	{
 		for (int ord = grade.ordinal(); ord >= 0; ord--)
 		{
 			final List<Integer> list = EXTREMITY_POOLS.get(CrystalType.values()[ord]).get(slot);
 			if ((list != null) && !list.isEmpty())
 			{
-				return list.get(Rnd.get(list.size()));
+				return pickFrom(list, ord, level);
 			}
 		}
 		return 0;
@@ -491,7 +543,7 @@ public class FakePlayerAppearanceFactory
 	}
 
 	/** A random weapon display id of {@code kind} at {@code grade}, stepping down a grade if that one is empty; 0 if none. */
-	private static int pickWeapon(WeaponKind kind, CrystalType grade)
+	private static int pickWeapon(WeaponKind kind, CrystalType grade, int level)
 	{
 		final EnumMap<CrystalType, List<Integer>> pool = WEAPON_POOLS.get(kind);
 		if (pool == null)
@@ -503,21 +555,21 @@ public class FakePlayerAppearanceFactory
 			final List<Integer> list = pool.get(CrystalType.values()[ord]);
 			if ((list != null) && !list.isEmpty())
 			{
-				return list.get(Rnd.get(list.size()));
+				return pickFrom(list, ord, level);
 			}
 		}
 		return 0;
 	}
 
 	/** A random shield display id at {@code grade}, stepping down a grade if that one is empty; 0 if none. */
-	private static int pickShield(CrystalType grade)
+	private static int pickShield(CrystalType grade, int level)
 	{
 		for (int ord = grade.ordinal(); ord >= 0; ord--)
 		{
 			final List<Integer> list = SHIELDS.get(CrystalType.values()[ord]);
 			if ((list != null) && !list.isEmpty())
 			{
-				return list.get(Rnd.get(list.size()));
+				return pickFrom(list, ord, level);
 			}
 		}
 		return 0;

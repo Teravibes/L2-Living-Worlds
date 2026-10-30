@@ -68,6 +68,9 @@ public class QuestBookTest
 		check("Sword of Solidarity is for humans only", book.quest(101).allows("Human") && !book.quest(101).allows("Elf"));
 		check("Orc Hunting pays per item", book.quest(260).paidPerItem() && book.quest(260).repeat());
 		check("quest monsters are added to zones", !book.hunts("The Immortal Plateau").isEmpty());
+		check("Miss Queen's two coupons load", (book.coupons().size() == 2) && (book.coupons().get(0).weapons().size() == 6) && (book.coupons().get(1).weapons().size() == 10));
+		check("the trainee coupon is for the first class, the traveler one after the change", book.coupons().get(0).gives(0, 6) && !book.coupons().get(0).gives(1, 20) && book.coupons().get(1).gives(1, 20) && !book.coupons().get(1).gives(1, 26));
+		check("a coupon weapon is known by its list", (book.couponOf(7826) == book.coupons().get(1)) && (book.couponOf(738) == null));
 	}
 
 	private static void testSaving(QuestBook book)
@@ -90,6 +93,9 @@ public class QuestBookTest
 		check("counts are sized to the quest", QuestBook.State.decode("a=313:2.7.9|d=|n=0", book).progress(313).length == 1);
 		check("damaged text loads what it can", QuestBook.State.decode("a=x:1,313:4|n=y", book).progress(313)[0] == 4);
 		check("no text is an empty state", QuestBook.State.decode(null, book).isEmpty());
+		final QuestBook.State coupons = new QuestBook.State();
+		coupons.takeCoupon(2);
+		check("a coupon saves on its own", "a=|d=|n=0|c=2".equals(coupons.encode()) && QuestBook.State.decode(coupons.encode(), book).hadCoupon(2) && !QuestBook.State.decode(coupons.encode(), book).hadCoupon(1));
 	}
 
 	private static void testProgress(QuestBook book)

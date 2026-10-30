@@ -195,6 +195,31 @@ public final class QuestBook
 	{
 	}
 
+	/**
+	 * A weapon exchange coupon of Miss Queen, the Adventurers' Guide: once per character, it buys one weapon of its list,
+	 * and a weapon of the list can be traded back for a new coupon.
+	 * @param id its number in a bot's state (1 or 2)
+	 * @param name the coupon's name
+	 * @param itemId the coupon item
+	 * @param classTier the class tier it is for (0 before the first class change, 1 after it)
+	 * @param minLevel the lowest level she gives it at
+	 * @param maxLevel the highest
+	 * @param towns the towns she stands in
+	 * @param weapons what it buys
+	 */
+	public record Coupon(int id, String name, int itemId, int classTier, int minLevel, int maxLevel, Set<String> towns, List<Integer> weapons)
+	{
+		/**
+		 * @param tier a bot's class tier
+		 * @param level its level
+		 * @return whether she gives it this coupon
+		 */
+		public boolean gives(int tier, int level)
+		{
+			return (tier == classTier) && (level >= minLevel) && (level <= maxLevel);
+		}
+	}
+
 	/** The quest reward rates of Rates.ini: how many of an item a rated reward gives. */
 	public interface Rates
 	{
@@ -244,6 +269,7 @@ public final class QuestBook
 	private final Map<Integer, String> _towns;
 	private final Map<String, Map<Integer, Integer>> _hunts;
 	private final Rates _rates;
+	private final List<Coupon> _coupons;
 
 	/**
 	 * @param quests the quests, by id
@@ -253,6 +279,19 @@ public final class QuestBook
 	 */
 	public QuestBook(Map<Integer, Quest> quests, Map<Integer, String> towns, Map<String, Map<Integer, Integer>> hunts, Rates rates)
 	{
+		this(quests, towns, hunts, rates, List.of());
+	}
+
+	/**
+	 * @param quests the quests, by id
+	 * @param towns the town each quest is given in, by quest id (a quest with none is never taken)
+	 * @param hunts per zone, the quest monsters added to it and their spawn counts (besides the zone's own monsters)
+	 * @param rates the quest reward rates
+	 * @param coupons Miss Queen's weapon exchange coupons
+	 */
+	public QuestBook(Map<Integer, Quest> quests, Map<Integer, String> towns, Map<String, Map<Integer, Integer>> hunts, Rates rates, List<Coupon> coupons)
+	{
+		_coupons = List.copyOf(coupons);
 		_quests = Collections.unmodifiableMap(new LinkedHashMap<>(quests));
 		_towns = Map.copyOf(towns);
 		final Map<String, Map<Integer, Integer>> copy = new HashMap<>();
@@ -267,7 +306,7 @@ public final class QuestBook
 	 */
 	public QuestBook withRates(Rates rates)
 	{
-		return new QuestBook(_quests, _towns, _hunts, rates);
+		return new QuestBook(_quests, _towns, _hunts, rates, _coupons);
 	}
 
 	/**
@@ -282,7 +321,7 @@ public final class QuestBook
 		}
 		final Map<Integer, Quest> kept = new LinkedHashMap<>(_quests);
 		kept.keySet().removeAll(excluded);
-		return new QuestBook(kept, _towns, _hunts, _rates);
+		return new QuestBook(kept, _towns, _hunts, _rates, _coupons);
 	}
 
 	/** @return every quest, by id, in file order */
@@ -322,6 +361,28 @@ public final class QuestBook
 	public Rates rates()
 	{
 		return _rates;
+	}
+
+	/** @return Miss Queen's weapon exchange coupons */
+	public List<Coupon> coupons()
+	{
+		return _coupons;
+	}
+
+	/**
+	 * @param itemId an item
+	 * @return the coupon whose list holds it, or null when it is no coupon weapon
+	 */
+	public Coupon couponOf(int itemId)
+	{
+		for (Coupon coupon : _coupons)
+		{
+			if (coupon.weapons().contains(itemId))
+			{
+				return coupon;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -614,6 +675,7 @@ public final class QuestBook
 		private final Map<Integer, int[]> _active = new TreeMap<>();
 		private final Set<Integer> _done = new TreeSet<>();
 		private int _newbie;
+		private int _coupons; // Miss Queen's coupons it has had, one bit each (bit 0 = coupon 1)
 
 		/** @return the quests under way, by id, with their counts per step (live view: change through the methods) */
 		public synchronized Map<Integer, int[]> active()
@@ -652,6 +714,27 @@ public final class QuestBook
 		public synchronized int count()
 		{
 			return _active.size();
+		}
+
+		/**
+		 * @param id a coupon number
+		 * @return whether Miss Queen has given it that coupon
+		 */
+		public synchronized boolean hadCoupon(int id)
+		{
+			return (id > 0) && (id <= 30) && ((_coupons & (1 << (id - 1))) != 0);
+		}
+
+		/**
+		 * Records a coupon Miss Queen gave it.
+		 * @param id the coupon number
+		 */
+		public synchronized void takeCoupon(int id)
+		{
+			if ((id > 0) && (id <= 30))
+			{
+				_coupons |= 1 << (id - 1);
+			}
 		}
 
 		/** @return how many newbie shot payouts it has had */
@@ -700,10 +783,10 @@ public final class QuestBook
 		/** @return whether there is nothing to save */
 		public synchronized boolean isEmpty()
 		{
-			return _active.isEmpty() && _done.isEmpty() && (_newbie == 0);
+			return _active.isEmpty() && _done.isEmpty() && (_newbie == 0) && (_coupons == 0);
 		}
 
-		/** @return the row text: "a=101:1.0,313:4|d=3,102|n=1" */
+		/** @return the row text: "a=101:1.0,313:4|d=3,102|n=1", with "|c=3" once it has had Miss Queen's coupons */
 		public synchronized String encode()
 		{
 			if (isEmpty())
@@ -728,7 +811,8 @@ public final class QuestBook
 				sb.append(first ? "" : ",").append(id);
 				first = false;
 			}
-			return sb.append("|n=").append(_newbie).toString();
+			sb.append("|n=").append(_newbie);
+			return (_coupons == 0) ? sb.toString() : sb.append("|c=").append(_coupons).toString();
 		}
 
 		/**
@@ -791,6 +875,10 @@ public final class QuestBook
 					else if (part.startsWith("n="))
 					{
 						state._newbie = Math.max(0, Integer.parseInt(part.substring(2).trim()));
+					}
+					else if (part.startsWith("c="))
+					{
+						state._coupons = Math.max(0, Integer.parseInt(part.substring(2).trim()));
 					}
 				}
 				catch (NumberFormatException e)
@@ -880,6 +968,16 @@ public final class QuestBook
 			final int handIn = intOf(element, "handIn", (bonusAt > 0) ? bonusAt : 1);
 			quests.put(id, new Quest(id, element.getAttribute("name"), intOf(element, "npc", 0), intOf(element, "minLevel", 1), intOf(element, "maxLevel", 99), names(element.getAttribute("races")), names(element.getAttribute("notRaces")), Boolean.parseBoolean(element.getAttribute("repeat")), handIn, List.copyOf(steps), List.copyOf(rewards), List.copyOf(picks), Map.copyOf(pay), bonusAt, bonus, exp, sp));
 		}
+		final List<Coupon> coupons = new ArrayList<>();
+		for (Element element : children(read(questsXml).getDocumentElement(), "coupon"))
+		{
+			final List<Integer> weapons = new ArrayList<>();
+			for (Element weapon : children(element, "weapon"))
+			{
+				weapons.add(intOf(weapon, "item", 0));
+			}
+			coupons.add(new Coupon(intOf(element, "id", 0), element.getAttribute("name"), intOf(element, "item", 0), intOf(element, "classTier", 0), intOf(element, "minLevel", 1), intOf(element, "maxLevel", 99), names(element.getAttribute("towns")), List.copyOf(weapons)));
+		}
 		final Map<Integer, String> towns = new HashMap<>();
 		final Map<String, Map<Integer, Integer>> hunts = new HashMap<>();
 		final Element root = read(placesXml).getDocumentElement();
@@ -891,7 +989,7 @@ public final class QuestBook
 		{
 			hunts.computeIfAbsent(hunt.getAttribute("zone"), zone -> new HashMap<>()).merge(intOf(hunt, "npc", 0), Math.max(1, intOf(hunt, "count", 1)), Integer::sum);
 		}
-		return new QuestBook(quests, towns, hunts, Rates.PLAIN);
+		return new QuestBook(quests, towns, hunts, Rates.PLAIN, coupons);
 	}
 
 	private static Reward reward(Element element)

@@ -8,7 +8,8 @@ and this tool writes where those quests are, for the module to read:
   the like often stand apart, or outside the zone's level band) is added to the nearest zone whose levels suit the
   quest, with its spawn count, so a bot hunting there meets it as often as its spawns allow. These monsters only count
   for quests: they never change a zone's drops or its combat model.
-It also checks every NPC and item id in quests.xml against data/stats. Re-run it after editing quests.xml or zones.xml:
+It also checks every NPC and item id in quests.xml against data/stats, and Miss Queen's coupon weapons against her
+multisell lists. Re-run it after editing quests.xml or zones.xml:
     cd "L2J_Mobius_CT_0_Interlude github"
     python3 tools/build_living_quests.py
 """
@@ -120,6 +121,27 @@ def main():
                     problems.append("quest %d %s: monster %d %s lives %d from the nearest zone (%s)" % (qid, name, npc_id, npcs[npc_id][2], gap, best[0]))
                     continue
                 hunts[npc_id] = (best[0], count)
+    # Miss Queen's coupons: every weapon must be one her multisell list gives for the coupon, and every town a zones.xml town.
+    town_names = {t[0] for t in towns}
+    for coupon in quests.iter("coupon"):
+        cid = coupon.get("id")
+        if int(coupon.get("item")) not in items:
+            problems.append("coupon %s: item %s is not in data/stats/items" % (cid, coupon.get("item")))
+        for town in coupon.get("towns").split(","):
+            if town.strip() not in town_names:
+                problems.append("coupon %s: town %s is not in zones.xml" % (cid, town.strip()))
+        listed = set()
+        path = os.path.join(DATA, "multisell", coupon.get("multisell") + ".xml")
+        if not os.path.isfile(path):
+            problems.append("coupon %s: multisell %s is missing" % (cid, coupon.get("multisell")))
+        else:
+            for entry in ET.parse(path).getroot().iter("item"):
+                ingredients = [int(i.get("id")) for i in entry.iter("ingredient")]
+                if ingredients == [int(coupon.get("item"))]:
+                    listed.update(int(p.get("id")) for p in entry.iter("production"))
+        weapons = {int(w.get("item")) for w in coupon.iter("weapon")}
+        if weapons != listed:
+            problems.append("coupon %s: weapons %s do not match multisell %s %s" % (cid, sorted(weapons), coupon.get("multisell"), sorted(listed)))
     for npc_id in sorted(hunts):
         zone, count = hunts[npc_id]
         lines.append('\t<hunt zone="%s" npc="%d" count="%d" /><!-- %s -->' % (zone.replace("'", "&apos;"), npc_id, count, npcs[npc_id][2]))

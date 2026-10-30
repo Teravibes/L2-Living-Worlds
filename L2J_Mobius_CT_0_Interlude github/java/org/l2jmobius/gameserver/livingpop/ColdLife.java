@@ -1294,6 +1294,7 @@ public final class ColdLife
 
 		// Quests given here: hand in what is ready and take new ones, before the shopping (a reward may be potions or shots).
 		townQuests(bot, town, context, events);
+		couponWeapons(bot, town, context, events);
 
 		// Sell the loot gathered while hunting, then shop at the grocer with the proceeds.
 		sellItems(bot, town, context, events);
@@ -2356,6 +2357,99 @@ public final class ColdLife
 			}
 			state.take(quest);
 			events.add(new DecisionLog.Event(null, "Took the quest " + quest.name() + " in " + town.name() + (quest.repeat() ? "" : " (done once)")));
+		}
+	}
+
+	/**
+	 * Miss Queen, the Adventurers' Guide, in the towns her script spawns her in: once per character she gives a bot of
+	 * levels 6 to 25 a weapon exchange coupon for trainees before its first class change and one for travelers after it,
+	 * and it takes the weapon of her list that suits its class, when that beats what it wears (else it comes back later).
+	 * A bot that wears a weapon of her list trades it back for a new coupon and takes another one of the list when that
+	 * suits it better (after a class change, say). A coupon weapon cannot be sold, so a returned one is simply gone.
+	 */
+	public static void couponWeapons(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final Quests quests = context.quests();
+		final GearShop shop = context.gear();
+		if ((quests == null) || (quests.book() == null) || (shop == null) || (town == null))
+		{
+			return;
+		}
+		final QuestBook book = quests.book();
+		final QuestBook.State state = bot.getQuests();
+		final int tier = ClassPath.tier(bot.getClassId());
+		for (QuestBook.Coupon coupon : book.coupons())
+		{
+			if (!coupon.towns().contains(town.name()))
+			{
+				continue;
+			}
+			final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+			final Integer worn = gear.get(LivingGear.Slot.WEAPON);
+			final boolean swap = (worn != null) && coupon.weapons().contains(worn);
+			final boolean fresh = !state.hadCoupon(coupon.id()) && coupon.gives(tier, bot.getLevel());
+			if (!fresh && !swap)
+			{
+				continue;
+			}
+			final List<LivingGear.Piece> choices = new ArrayList<>();
+			for (int itemId : coupon.weapons())
+			{
+				final LivingGear.Piece piece = shop.items().piece(itemId);
+				if ((piece != null) && ((worn == null) || (itemId != worn)) && shop.wearable(itemId))
+				{
+					choices.add(piece);
+				}
+			}
+			final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+			// Only the best weapon of the list, and only into the weapon slot: work it out on a copy first.
+			final List<LivingGear.Change> trial = LivingGear.wearDrops(new EnumMap<>(gear), choices, fit, bot.getLevel(), shop.items());
+			if (trial.isEmpty() || (trial.get(0).slot() != LivingGear.Slot.WEAPON))
+			{
+				continue;
+			}
+			final LivingGear.Piece chosen = trial.get(0).piece();
+			final List<LivingGear.Change> changes = LivingGear.wearDrops(gear, List.of(chosen), fit, bot.getLevel(), shop.items());
+			if (changes.isEmpty())
+			{
+				continue;
+			}
+			final Map<Integer, Long> takenOff = new TreeMap<>();
+			for (int itemId : changes.get(0).removed())
+			{
+				if (book.couponOf(itemId) == null)
+				{
+					takenOff.merge(itemId, 1L, Long::sum); // its own weapon goes into its bag; a coupon weapon goes back to her
+				}
+			}
+			setGear(bot, gear, shop);
+			if (fresh)
+			{
+				state.takeCoupon(coupon.id());
+				events.add(new DecisionLog.Event(null, "Got the " + coupon.name() + " from Miss Queen in " + town.name() + " and took " + LivingGear.describe(changes.get(0), fit) + " from the Adventurers' Guild"));
+			}
+			else
+			{
+				final LivingGear.Piece old = shop.items().piece(worn);
+				events.add(new DecisionLog.Event(null, "Traded " + ((old == null) ? "its coupon weapon" : old.name()) + " back to Miss Queen in " + town.name() + " for a new coupon and took " + LivingGear.describe(changes.get(0), fit)));
+			}
+			if (!takenOff.isEmpty())
+			{
+				if (context.storage() != null)
+				{
+					pickUp(bot, takenOff, context, events);
+				}
+				else
+				{
+					long value = 0L;
+					for (int itemId : takenOff.keySet())
+					{
+						final LivingGear.Piece piece = shop.items().piece(itemId);
+						value += (piece == null) ? 0L : piece.sellPrice();
+					}
+					bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + value));
+				}
+			}
 		}
 	}
 

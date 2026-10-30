@@ -226,6 +226,13 @@ Living bots take the starter quests of levels 1 to 25, the way a new player does
 - **Seeing it.** `.livingpop <bot>` shows the quests under way, the decision log records take, ready and hand-in, and
   the snapshot has a `quests` field.
 - **Settings.** `Quests`, `MaxActiveQuests`, `QuestZoneBonusPercent`, and `QuestExclude` (quest ids never taken).
+- **Miss Queen's coupon weapons.** In the towns her script spawns her in (Talking Island, the Elven, Dark Elf, Orc
+  and Dwarven villages, Gludin and Gludio), a bot of levels 6 to 25 gets her trainee coupon before its first class
+  change and her traveler coupon after it, once each, as a player does. It takes the weapon of her list that suits
+  its class (an Apprentice Adventurer's weapon, then a D grade Traveler's weapon), when that beats what it wears;
+  otherwise it waits and asks again on a later visit. A bot that wears one of her weapons trades it back for a new
+  coupon and takes another of the same list when that suits it better, after a class change for example. The coupons
+  are listed in `data/quests.xml` (the tool checks the weapons against her multisell lists) and saved with the quests.
 - **Not yet.** No trips to another town only to hand in a quest, no delivery or talk quests, nothing above level 25.
 
 ## Real bot parties

@@ -18,10 +18,37 @@
 	pay        adena for each collected item of a repeatable quest; bonus = extra adena when at least "at" items come in.
 	exp / sp   experience and skill points (the server's quest exp and SP rates apply).
 
+	coupon     Adventurers' Guide Miss Queen (data/scripts/custom/MissQueen): a weapon exchange coupon, once per
+	           character, for a bot of class tier classTier (0 before the first class change, 1 after it) between
+	           minLevel and maxLevel, given in the towns where the script spawns her. weapon = what the coupon buys at
+	           her multisell list (the tool checks them against it). A coupon weapon it outgrows or no longer fits its
+	           class is traded back at her return list for a new coupon and another weapon of the same list.
+
 	Run tools/build_living_quests.py after editing: it places each quest's NPC in its town and its monsters in the
 	hunting zones bots use, in quest_places.xml.
 -->
 <quests>
+	<!-- Miss Queen's weapon exchange coupons (custom/MissQueen, multisells 317606001 to 317606004). -->
+	<coupon id="1" name="Apprentice Adventurer's Weapon Exchange Coupon" item="7832" classTier="0" minLevel="6" maxLevel="25" multisell="317606001" towns="Talking Island Village,Elven Village,Dark Elf Village,Orc Village,Dwarven Village,Gludin Village,Gludio">
+		<weapon item="7816" /><!-- Apprentice Adventurer's Staff -->
+		<weapon item="7817" /><!-- Apprentice Adventurer's Bone Club -->
+		<weapon item="7818" /><!-- Apprentice Adventurer's Knife -->
+		<weapon item="7819" /><!-- Apprentice Adventurer's Cestus -->
+		<weapon item="7820" /><!-- Apprentice Adventurer's Bow -->
+		<weapon item="7821" /><!-- Apprentice Adventurer's Long Sword -->
+	</coupon>
+	<coupon id="2" name="Adventurer's Weapon Exchange Coupon" item="7833" classTier="1" minLevel="6" maxLevel="25" multisell="317606003" towns="Talking Island Village,Elven Village,Dark Elf Village,Orc Village,Dwarven Village,Gludin Village,Gludio">
+		<weapon item="7822" /><!-- Traveler's Mace -->
+		<weapon item="7823" /><!-- Traveler's Dark Elven Bow -->
+		<weapon item="7824" /><!-- Traveler's Long Bow -->
+		<weapon item="7825" /><!-- Traveler's Staff -->
+		<weapon item="7826" /><!-- Traveler's Bastard Sword -->
+		<weapon item="7827" /><!-- Traveler's Wand -->
+		<weapon item="7828" /><!-- Traveler's Jamadhr -->
+		<weapon item="7829" /><!-- Traveler's Tomahawk -->
+		<weapon item="7830" /><!-- Traveler's Poniard Dagger -->
+		<weapon item="7831" /><!-- Traveler's Pike -->
+	</coupon>
 	<!-- Race weapon quests (done once). -->
 	<quest id="101" name="Sword of Solidarity" npc="30008" minLevel="9" maxLevel="17" races="Human">
 		<step item="741" count="2">

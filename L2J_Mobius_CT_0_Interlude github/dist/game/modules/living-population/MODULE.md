@@ -234,6 +234,9 @@ Living bots take the starter quests of levels 1 to 25, the way a new player does
   coupon and takes another of the same list when that suits it better, after a class change for example. The coupons
   are listed in `data/quests.xml` (the tool checks the weapons against her multisell lists) and saved with the quests.
   Every weapon of her lists is allowed, the Traveler's Wand included, though the GM shop lists none of them as gear.
+- **Magic books.** The one-handed magic weapons of the ETC type (Tome of Blood, Divine Tome, Crucifix of Blessing and
+  the like, about 40 of them) are gear bots wear too: healers and buffers buy them at the magic shops or pick them up,
+  like any other weapon. Event and NPC items stay out. The GM shop gear lists, which decide all other gear, have none.
 - **Not yet.** No trips to another town only to hand in a quest, no delivery or talk quests, nothing above level 25.
 
 ## Real bot parties

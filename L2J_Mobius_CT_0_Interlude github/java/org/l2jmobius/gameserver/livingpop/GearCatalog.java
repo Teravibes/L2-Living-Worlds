@@ -130,7 +130,18 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	public boolean wearable(int itemId)
 	{
 		final LivingGear.Piece piece = piece(itemId);
-		return (piece != null) && (FakePlayerGearFilter.isPlayerGear(itemId) || _couponWeapons.contains(itemId) || (piece.shadow() && (shadowOriginal(piece) != null)));
+		return (piece != null) && (FakePlayerGearFilter.isPlayerGear(itemId) || _couponWeapons.contains(itemId) || magicBook(ItemData.getInstance().getTemplate(itemId)) || (piece.shadow() && (shadowOriginal(piece) != null)));
+	}
+
+	/**
+	 * The one-handed magic weapons of the "ETC" type a player buys at a magic shop (Tome of Blood, Divine Tome, Crucifix of
+	 * Blessing and the like), which the GM shop gear lists leave out: an item a player can trade, not an NPC's or an event's.
+	 * @param item an item
+	 * @return whether it is one
+	 */
+	private static boolean magicBook(ItemTemplate item)
+	{
+		return (item instanceof Weapon weapon) && (weapon.getItemType() == WeaponType.ETC) && item.isMagicWeapon() && (item.getBodyPart() == BodyPart.R_HAND) && item.isTradeable() && !item.isForNpc() && !item.getName().contains("(Event)") && !FakePlayerGearFilter.isNotPlayerWeapon(item);
 	}
 
 	@Override
@@ -155,7 +166,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		final String name = shadow.name().substring("Shadow Item:".length()).trim();
 		for (ItemTemplate item : ItemData.getInstance().getAllItems())
 		{
-			if ((item != null) && item.getName().equals(name) && (item.getCrystalType().ordinal() == shadow.grade()) && item.isTradeable() && FakePlayerGearFilter.isPlayerGear(item))
+			if ((item != null) && item.getName().equals(name) && (item.getCrystalType().ordinal() == shadow.grade()) && item.isTradeable() && (FakePlayerGearFilter.isPlayerGear(item) || magicBook(item)))
 			{
 				return item;
 			}
@@ -504,7 +515,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		if (item instanceof Weapon weapon)
 		{
 			final WeaponType weaponType = weapon.getItemType();
-			if ((weaponType == WeaponType.FISHINGROD) || (weaponType == WeaponType.FLAG) || (weaponType == WeaponType.OWNTHING) || ((weaponType == WeaponType.ETC) && !_couponWeapons.contains(item.getId())) || (weaponType == WeaponType.NONE))
+			if ((weaponType == WeaponType.FISHINGROD) || (weaponType == WeaponType.FLAG) || (weaponType == WeaponType.OWNTHING) || ((weaponType == WeaponType.ETC) && !_couponWeapons.contains(item.getId()) && !(item.isMagicWeapon() && (part == BodyPart.R_HAND))) || (weaponType == WeaponType.NONE))
 			{
 				return null;
 			}

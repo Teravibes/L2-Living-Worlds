@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
@@ -75,6 +76,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	private volatile List<ShopList> _shopLists;
 	private final boolean _trade;
 	private final int _tierStep;
+	private volatile Set<Integer> _couponWeapons = Set.of(); // Miss Queen's weapons: worn although the GM shop lists none of them
 
 	/** A buylist with gear on it and where its merchants stand. */
 	private record ShopList(List<Point> merchants, Map<Integer, Long> prices)
@@ -89,6 +91,17 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	{
 		_trade = trade;
 		_tierStep = tierStep;
+	}
+
+	/**
+	 * Lets bots wear Miss Queen's coupon weapons, as players can: the GM shop that decides player gear does not list them
+	 * all, and the Traveler's Wand is a weapon of the "ETC" type, which other gear never is.
+	 * @param itemIds her weapons
+	 */
+	public void allowCouponWeapons(Set<Integer> itemIds)
+	{
+		_couponWeapons = (itemIds == null) ? Set.of() : Set.copyOf(itemIds);
+		_couponWeapons.forEach(_pieces::remove); // built again with the exception
 	}
 
 	@Override
@@ -117,7 +130,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	public boolean wearable(int itemId)
 	{
 		final LivingGear.Piece piece = piece(itemId);
-		return (piece != null) && (FakePlayerGearFilter.isPlayerGear(itemId) || (piece.shadow() && (shadowOriginal(piece) != null)));
+		return (piece != null) && (FakePlayerGearFilter.isPlayerGear(itemId) || _couponWeapons.contains(itemId) || (piece.shadow() && (shadowOriginal(piece) != null)));
 	}
 
 	@Override
@@ -476,7 +489,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	}
 
 	/** An item as a piece of gear, or null when it is not something a player wears in a gear slot. */
-	private static LivingGear.Piece build(ItemTemplate item)
+	private LivingGear.Piece build(ItemTemplate item)
 	{
 		if ((item == null) || !item.isEquipable() || item.isForNpc())
 		{
@@ -491,7 +504,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		if (item instanceof Weapon weapon)
 		{
 			final WeaponType weaponType = weapon.getItemType();
-			if ((weaponType == WeaponType.FISHINGROD) || (weaponType == WeaponType.FLAG) || (weaponType == WeaponType.OWNTHING) || (weaponType == WeaponType.ETC) || (weaponType == WeaponType.NONE))
+			if ((weaponType == WeaponType.FISHINGROD) || (weaponType == WeaponType.FLAG) || (weaponType == WeaponType.OWNTHING) || ((weaponType == WeaponType.ETC) && !_couponWeapons.contains(item.getId())) || (weaponType == WeaponType.NONE))
 			{
 				return null;
 			}

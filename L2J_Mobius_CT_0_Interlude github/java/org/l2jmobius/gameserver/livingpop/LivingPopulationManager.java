@@ -2961,6 +2961,12 @@ public class LivingPopulationManager
 				else
 				{
 					_questBook = book.without(_questExclude).withRates(SERVER_QUEST_RATES);
+					if (_gear != null)
+					{
+						final Set<Integer> couponWeapons = new java.util.HashSet<>();
+						_questBook.coupons().forEach(coupon -> couponWeapons.addAll(coupon.weapons()));
+						_gear.allowCouponWeapons(couponWeapons);
+					}
 					LOGGER.info("LivingPopulation: loaded " + _questBook.quests().size() + " quests for living bots.");
 				}
 			}

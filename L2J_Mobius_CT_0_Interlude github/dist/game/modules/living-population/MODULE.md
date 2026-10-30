@@ -233,6 +233,7 @@ Living bots take the starter quests of levels 1 to 25, the way a new player does
   otherwise it waits and asks again on a later visit. A bot that wears one of her weapons trades it back for a new
   coupon and takes another of the same list when that suits it better, after a class change for example. The coupons
   are listed in `data/quests.xml` (the tool checks the weapons against her multisell lists) and saved with the quests.
+  Every weapon of her lists is allowed, the Traveler's Wand included, though the GM shop lists none of them as gear.
 - **Not yet.** No trips to another town only to hand in a quest, no delivery or talk quests, nothing above level 25.
 
 ## Real bot parties

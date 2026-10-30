@@ -49,6 +49,7 @@ public final class EconomyLedger
 		STOCK_CLEARED(true, true, "Unsold stock cleared"),
 		VENDOR_SALES(true, true, "Gear, shots and spares sold to NPC vendors"),
 		RAID_ADENA(true, true, "Raid adena"),
+		QUEST_REWARDS(true, true, "Quest rewards"),
 		REFUNDS(true, false, "Refunds and returned advances"),
 		BOT_TRADE_IN(true, false, "Paid by other bots"),
 		LIVE_PLAY_IN(true, true, "Net gain while live"),

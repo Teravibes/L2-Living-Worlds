@@ -207,6 +207,16 @@ public final class ColdLife
 	}
 
 	/**
+	 * The quests bots take (module.ini Quest*).
+	 * @param book the quests and where they are
+	 * @param maxActive how many a bot works on at once
+	 * @param zoneBonus how much more a zone is worth to a bot whose quest monsters live there (0.25 = a quarter more)
+	 */
+	public record Quests(QuestBook book, int maxActive, double zoneBonus)
+	{
+	}
+
+	/**
 	 * What the life step reads.
 	 * @param catalog towns and zones
 	 * @param supply supply tuning
@@ -223,9 +233,15 @@ public final class ColdLife
 	 * @param combat the zone combat model for kill and death rates, or null for the flat rates
 	 * @param workshop the Merchant's world, or null when she does not craft
 	 * @param storage how bots keep their items by id, or null for the old loot value sold in town
+	 * @param quests the quests bots take, or null when they take none
 	 */
-	public record Context(ZoneCatalog catalog, SupplyPlanner.Params supply, Params travel, PriceBook priceBook, Map<String, Integer> occupancy, Random random, ColdRisk.Params risk, IntToLongFunction expToNext, long[] classQuestMs, SkillBook skills, GearShop gear, ZoneCombat combat, Workshop workshop, Storage storage)
+	public record Context(ZoneCatalog catalog, SupplyPlanner.Params supply, Params travel, PriceBook priceBook, Map<String, Integer> occupancy, Random random, ColdRisk.Params risk, IntToLongFunction expToNext, long[] classQuestMs, SkillBook skills, GearShop gear, ZoneCombat combat, Workshop workshop, Storage storage, Quests quests)
 	{
+		public Context(ZoneCatalog catalog, SupplyPlanner.Params supply, Params travel, PriceBook priceBook, Map<String, Integer> occupancy, Random random, ColdRisk.Params risk, IntToLongFunction expToNext, long[] classQuestMs, SkillBook skills, GearShop gear, ZoneCombat combat, Workshop workshop, Storage storage)
+		{
+			this(catalog, supply, travel, priceBook, occupancy, random, risk, expToNext, classQuestMs, skills, gear, combat, workshop, storage, null);
+		}
+
 		public Context(ZoneCatalog catalog, SupplyPlanner.Params supply, Params travel, PriceBook priceBook, Map<String, Integer> occupancy, Random random, ColdRisk.Params risk, IntToLongFunction expToNext, long[] classQuestMs, SkillBook skills, GearShop gear, ZoneCombat combat, Workshop workshop)
 		{
 			this(catalog, supply, travel, priceBook, occupancy, random, risk, expToNext, classQuestMs, skills, gear, combat, workshop, null);
@@ -1276,6 +1292,9 @@ public final class ColdLife
 		// change again before anything else: the quest may have fallen due while it was away from hunting.
 		progressClassQuest(bot, now, context, events);
 
+		// Quests given here: hand in what is ready and take new ones, before the shopping (a reward may be potions or shots).
+		townQuests(bot, town, context, events);
+
 		// Sell the loot gathered while hunting, then shop at the grocer with the proceeds.
 		sellItems(bot, town, context, events);
 		sellOldShots(bot, town, context, events);
@@ -2287,6 +2306,322 @@ public final class ColdLife
 			bot.setQuest(new ClassPath.Quest(ClassPath.Stage.RETURN, quest.target(), 0L));
 			events.add(new DecisionLog.Event(null, "Finished the quest hunt for " + ClassPath.name(quest.target()) + ". Needs to hand it in to a class master"));
 		}
+	}
+
+	/**
+	 * Quests in town: hands in what is ready and was given here (a quest paid per item also hands in what it has when the
+	 * bot has outgrown it), gives up what it has outgrown, then takes the best quests this town offers up to its limit.
+	 * Called on every town visit, before the shopping, so a reward of potions or shots means less to buy.
+	 */
+	static void townQuests(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final Quests quests = context.quests();
+		if ((quests == null) || (quests.book() == null) || (town == null))
+		{
+			return;
+		}
+		final QuestBook book = quests.book();
+		final QuestBook.State state = bot.getQuests();
+		for (int id : state.active().keySet())
+		{
+			final QuestBook.Quest quest = book.quest(id);
+			if (quest == null)
+			{
+				state.drop(id);
+				continue;
+			}
+			final int[] progress = state.progress(id);
+			final boolean here = town.name().equals(book.town(id));
+			final boolean ready = QuestBook.ready(quest, progress);
+			final boolean outgrown = bot.getLevel() > quest.maxLevel();
+			if (here && (ready || (outgrown && quest.paidPerItem() && (QuestBook.collected(progress) > 0))))
+			{
+				handInQuest(bot, town, quest, progress, context, events);
+			}
+			else if (outgrown && (!ready || (bot.getLevel() > (quest.maxLevel() + Zone.OUTGROWN_GAP))))
+			{
+				state.finish(quest, false, false);
+				events.add(new DecisionLog.Event(null, "Gave up " + quest.name() + ": at level " + bot.getLevel() + " it has outgrown it"));
+			}
+		}
+		if (state.count() >= quests.maxActive())
+		{
+			return;
+		}
+		for (QuestBook.Quest quest : book.offered(town.name(), bot.getLevel(), bot.getRace(), state, q -> questHuntable(bot, q, context), itemId -> (context.gear() != null) && (context.gear().items().piece(itemId) != null)))
+		{
+			if (state.count() >= quests.maxActive())
+			{
+				break;
+			}
+			state.take(quest);
+			events.add(new DecisionLog.Event(null, "Took the quest " + quest.name() + " in " + town.name() + (quest.repeat() ? "" : " (done once)")));
+		}
+	}
+
+	/** Hands a quest in: the reward goes into its purse, its supplies, its gear or its bag. */
+	private static void handInQuest(ColdBot bot, Town town, QuestBook.Quest quest, int[] progress, Context context, List<DecisionLog.Event> events)
+	{
+		final QuestBook book = context.quests().book();
+		final QuestBook.HandIn handIn = book.handIn(quest, progress, LivingSupplies.isMystic(bot.getClassId()), bot.getQuests().newbie(), context.random());
+		bot.getQuests().finish(quest, true, handIn.newbiePaid());
+		final Map<Integer, Long> items = new TreeMap<>(handIn.items());
+		final long adena = items.getOrDefault(DropYield.ADENA, 0L);
+		items.remove(DropYield.ADENA);
+		if (adena > 0L)
+		{
+			bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + adena));
+			EconomyLedger.get().money(EconomyLedger.Flow.QUEST_REWARDS, bot, town.name(), adena);
+		}
+		final List<String> used = new ArrayList<>();
+		final List<Integer> pieces = new ArrayList<>();
+		final Map<Integer, Long> bag = new TreeMap<>();
+		final GearShop shop = context.gear();
+		final int soulshot = LivingSupplies.shotIdForGrade(bot.getClassId(), 0, false);
+		for (Map.Entry<Integer, Long> entry : items.entrySet())
+		{
+			final int itemId = entry.getKey();
+			final long count = entry.getValue();
+			if (LivingSupplies.healOf(itemId) > 0.0)
+			{
+				bot.addPotions(itemId, count);
+				used.add(DecisionLog.num(count) + " potions");
+			}
+			else if (itemId == LivingSupplies.SCROLL_OF_ESCAPE)
+			{
+				bot.setEscapes(bot.getEscapes() + count);
+				used.add(DecisionLog.num(count) + " Scroll of Escape");
+			}
+			else if (noGradeShot(itemId) != 0)
+			{
+				// Newbie shots fire like the no grade ones: they join its stock while it fires no grade shots of that kind.
+				final int kind = noGradeShot(itemId);
+				final int current = (bot.getShotItem() == 0) ? soulshot : bot.getShotItem();
+				if (current == kind)
+				{
+					bot.setShotItem(kind);
+					bot.setSoulshots(bot.getSoulshots() + count);
+					used.add(DecisionLog.num(count) + " shots");
+				}
+				else
+				{
+					bag.merge(itemId, count, Long::sum);
+				}
+			}
+			else if ((bot.getArrowItem() == itemId) && (itemId != 0))
+			{
+				bot.setArrows(itemId, bot.getArrows() + count);
+				used.add(DecisionLog.num(count) + " arrows");
+			}
+			else if ((shop != null) && (shop.items().piece(itemId) != null))
+			{
+				for (long i = 0; i < Math.min(count, 10L); i++)
+				{
+					pieces.add(itemId);
+				}
+			}
+			else
+			{
+				bag.merge(itemId, count, Long::sum);
+			}
+		}
+		final Storage storage = context.storage();
+		final String gift = ((adena > 0L) ? (DecisionLog.num(adena) + " adena") : "") + (used.isEmpty() ? "" : (((adena > 0L) ? ", " : "") + String.join(", ", used)));
+		final String things = bag.isEmpty() && pieces.isEmpty() ? "" : (" and " + ((storage == null) ? (bag.size() + pieces.size()) + " items" : describe(merge(bag, pieces), storage)));
+		events.add(new DecisionLog.Event(null, "Handed in " + quest.name() + " in " + town.name() + ": " + (gift.isEmpty() ? "" : gift) + things + ((handIn.exp() > 0L) ? (", " + DecisionLog.num(handIn.exp()) + " exp") : "")));
+		if (!pieces.isEmpty())
+		{
+			bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + findDrops(bot, pieces, context, events)));
+		}
+		if (!bag.isEmpty())
+		{
+			pickUp(bot, bag, context, events);
+		}
+		addQuestExp(bot, handIn.exp(), context, events);
+		if (handIn.sp() > 0L)
+		{
+			bot.setSp(Math.min(ColdEconomy.MAX_ADENA, bot.getSp() + handIn.sp()));
+		}
+	}
+
+	private static Map<Integer, Long> merge(Map<Integer, Long> bag, List<Integer> pieces)
+	{
+		final Map<Integer, Long> all = new TreeMap<>(bag);
+		for (int piece : pieces)
+		{
+			all.merge(piece, 1L, Long::sum);
+		}
+		return all;
+	}
+
+	/** Newbie soulshots and spiritshots fire as the no grade ones: @return the no grade shot an item counts as, or 0 */
+	static int noGradeShot(int itemId)
+	{
+		switch (itemId)
+		{
+			case 1835: // Soulshot: No Grade
+			case 5789: // Soulshot: No Grade for Beginners
+			{
+				return 1835;
+			}
+			case 2509: // Spiritshot: No Grade
+			case 5790: // Spiritshot: No Grade for Beginners
+			{
+				return 2509;
+			}
+			default:
+			{
+				return 0;
+			}
+		}
+	}
+
+	/** Quest experience, with the levels it makes. */
+	private static void addQuestExp(ColdBot bot, long exp, Context context, List<DecisionLog.Event> events)
+	{
+		if ((exp <= 0L) || (context.expToNext() == null))
+		{
+			return;
+		}
+		int level = bot.getLevel();
+		long into = Math.max(0L, bot.getExpIntoLevel()) + exp;
+		for (long need = context.expToNext().applyAsLong(level); (need > 0L) && (into >= need); need = context.expToNext().applyAsLong(level))
+		{
+			into -= need;
+			level++;
+		}
+		if (level > bot.getLevel())
+		{
+			events.add(new DecisionLog.Event(null, "Reached level " + level + " from its quest reward"));
+		}
+		bot.setLevel(level);
+		bot.setExpIntoLevel(into);
+	}
+
+	/**
+	 * @return whether a bot can hunt for a quest now: one of the monsters its first open step needs lives in a zone it may
+	 *         use at its level (its own race's newbie grounds while it is young, or a zone that fits it)
+	 */
+	static boolean questHuntable(ColdBot bot, QuestBook.Quest quest, Context context)
+	{
+		final int[] progress = bot.getQuests().active(quest.id()) ? bot.getQuests().progress(quest.id()) : new int[quest.steps().size()];
+		final java.util.Set<Integer> targets = QuestBook.targets(quest, progress);
+		for (Zone zone : context.catalog().zones())
+		{
+			if (zone.isStarter() ? (!zone.starterRace().equals(bot.getRace()) || (bot.getLevel() > zone.maxLevel())) : ((bot.getLevel() < (zone.minLevel() - 3)) || (bot.getLevel() > zone.lastLevel())))
+			{
+				continue;
+			}
+			if (questMeets(zone, targets, context.quests().book()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean questMeets(Zone zone, java.util.Set<Integer> targets, QuestBook book)
+	{
+		for (ZoneCatalog.Monster monster : zone.monsters())
+		{
+			if (targets.contains(monster.npcId()))
+			{
+				return true;
+			}
+		}
+		for (int npcId : book.hunts(zone.name()).keySet())
+		{
+			if (targets.contains(npcId))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Moves a hunting bot's quests along by the kills of a stretch: each monster of its zone is killed as often as it spawns
+	 * there, the quest monsters the quest tool added to the zone with them, and every kill of one its quests needs rolls
+	 * the item. Called by the resolver for cold bots only, so a hot bot's quests wait while it plays live.
+	 * @param bot the bot
+	 * @param kills the stretch's kills (its share, in a party)
+	 * @param context the world
+	 * @param events receives a quest that has everything it needs
+	 */
+	public static void huntQuests(ColdBot bot, double kills, Context context, List<DecisionLog.Event> events)
+	{
+		final Quests quests = context.quests();
+		if ((quests == null) || (quests.book() == null) || (kills <= 0.0) || (bot.getQuests().count() == 0))
+		{
+			return;
+		}
+		final Zone zone = context.catalog().zone(bot.getZone());
+		if (zone == null)
+		{
+			return;
+		}
+		final QuestBook book = quests.book();
+		final Map<Integer, Double> perMonster = questKills(zone, kills, book);
+		for (Map.Entry<Integer, int[]> entry : bot.getQuests().active().entrySet())
+		{
+			final QuestBook.Quest quest = book.quest(entry.getKey());
+			if ((quest == null) || (bot.getLevel() > quest.maxLevel()))
+			{
+				continue;
+			}
+			final int[] progress = bot.getQuests().progress(quest.id());
+			final boolean before = QuestBook.ready(quest, progress);
+			if ((QuestBook.progress(quest, progress, perMonster, context.random()) > 0) && !before && QuestBook.ready(quest, progress))
+			{
+				final String town = book.town(quest.id());
+				events.add(new DecisionLog.Event("quest-ready-" + quest.id(), "Has what it needs for " + quest.name() + ((town == null) ? "" : (": hands it in on its next visit to " + town))));
+			}
+		}
+	}
+
+	/** @return how many of each monster a stretch of kills in a zone met, its own monsters and the quest monsters added to it */
+	static Map<Integer, Double> questKills(Zone zone, double kills, QuestBook book)
+	{
+		final Map<Integer, Integer> counts = new java.util.HashMap<>();
+		for (ZoneCatalog.Monster monster : zone.monsters())
+		{
+			counts.merge(monster.npcId(), monster.count(), Integer::sum);
+		}
+		book.hunts(zone.name()).forEach((npcId, count) -> counts.merge(npcId, count, Integer::sum));
+		long total = 0L;
+		for (int count : counts.values())
+		{
+			total += count;
+		}
+		final Map<Integer, Double> out = new java.util.HashMap<>();
+		if (total <= 0L)
+		{
+			return out;
+		}
+		for (Map.Entry<Integer, Integer> entry : counts.entrySet())
+		{
+			out.put(entry.getKey(), (kills * entry.getValue()) / total);
+		}
+		return out;
+	}
+
+	/** @return whether a zone holds a monster one of the bot's quests needs now */
+	static boolean questZone(ColdBot bot, Zone zone, Context context)
+	{
+		final Quests quests = context.quests();
+		if ((quests == null) || (quests.book() == null) || (bot.getQuests().count() == 0))
+		{
+			return false;
+		}
+		for (Map.Entry<Integer, int[]> entry : bot.getQuests().active().entrySet())
+		{
+			final QuestBook.Quest quest = quests.book().quest(entry.getKey());
+			if ((quest != null) && !QuestBook.ready(quest, entry.getValue()) && questMeets(zone, QuestBook.targets(quest, entry.getValue()), quests.book()))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -4216,7 +4551,17 @@ public final class ColdLife
 		}
 		if (!route.farm())
 		{
-			return exp;
+			final Quests quests = context.quests();
+			if ((quests == null) || (quests.zoneBonus() <= 0.0) || (bot.getQuests().count() == 0))
+			{
+				return exp;
+			}
+			// A zone where its quest monsters live is worth more to it, as a player hunts where the quest sends it.
+			return zone ->
+			{
+				final double gain = exp.applyAsDouble(zone);
+				return (Double.isNaN(gain) || (gain <= 0.0) || !questZone(bot, zone, context)) ? gain : (gain * (1.0 + quests.zoneBonus()));
+			};
 		}
 		return zone ->
 		{

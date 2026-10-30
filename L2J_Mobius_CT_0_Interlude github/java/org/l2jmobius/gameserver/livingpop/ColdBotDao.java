@@ -49,9 +49,9 @@ public class ColdBotDao
 	// The account PhantomManager creates Living Population characters on.
 	static final String LIVINGPOP_ACCOUNT = "living_population";
 
-	private static final String SELECT_ALL = "SELECT id,name,race,class_id,level,level_exp,sp,adena,region,x,y,z,activity,phase,created_at,updated_at,last_resolved_at,next_resolve_at,hot_lock,char_id,soulshots,potions,gear_tier,goal,reward_claimed,stats_json,zone,town,escapes,leg,loot,deaths,risk,quest,skills,gear,carried,warehouse,potion_kinds,arrows,party FROM " + TABLE;
-	private static final String INSERT = "INSERT INTO " + TABLE + " (name,race,class_id,level,level_exp,sp,adena,region,x,y,z,activity,phase,created_at,updated_at,last_resolved_at,next_resolve_at,hot_lock,char_id,soulshots,potions,gear_tier,goal,reward_claimed,stats_json,zone,town,escapes,leg,loot,deaths,risk,quest,skills,gear,carried,warehouse,potion_kinds,arrows,party) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
-	private static final String UPDATE = "UPDATE " + TABLE + " SET class_id=?,level=?,level_exp=?,sp=?,adena=?,region=?,x=?,y=?,z=?,activity=?,phase=?,updated_at=?,last_resolved_at=?,next_resolve_at=?,hot_lock=?,char_id=?,soulshots=?,potions=?,gear_tier=?,goal=?,reward_claimed=?,stats_json=?,zone=?,town=?,escapes=?,leg=?,loot=?,deaths=?,risk=?,quest=?,skills=?,gear=?,carried=?,warehouse=?,potion_kinds=?,arrows=?,party=? WHERE id=?";
+	private static final String SELECT_ALL = "SELECT id,name,race,class_id,level,level_exp,sp,adena,region,x,y,z,activity,phase,created_at,updated_at,last_resolved_at,next_resolve_at,hot_lock,char_id,soulshots,potions,gear_tier,goal,reward_claimed,stats_json,zone,town,escapes,leg,loot,deaths,risk,quest,skills,gear,carried,warehouse,potion_kinds,arrows,party,quests FROM " + TABLE;
+	private static final String INSERT = "INSERT INTO " + TABLE + " (name,race,class_id,level,level_exp,sp,adena,region,x,y,z,activity,phase,created_at,updated_at,last_resolved_at,next_resolve_at,hot_lock,char_id,soulshots,potions,gear_tier,goal,reward_claimed,stats_json,zone,town,escapes,leg,loot,deaths,risk,quest,skills,gear,carried,warehouse,potion_kinds,arrows,party,quests) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+	private static final String UPDATE = "UPDATE " + TABLE + " SET class_id=?,level=?,level_exp=?,sp=?,adena=?,region=?,x=?,y=?,z=?,activity=?,phase=?,updated_at=?,last_resolved_at=?,next_resolve_at=?,hot_lock=?,char_id=?,soulshots=?,potions=?,gear_tier=?,goal=?,reward_claimed=?,stats_json=?,zone=?,town=?,escapes=?,leg=?,loot=?,deaths=?,risk=?,quest=?,skills=?,gear=?,carried=?,warehouse=?,potion_kinds=?,arrows=?,party=?,quests=? WHERE id=?";
 
 	// Columns added after the table was first created, with their definitions. install.sql creates new tables with all of
 	// them; CREATE TABLE IF NOT EXISTS never alters an existing table, so ensureColumns() adds any that are missing.
@@ -144,6 +144,10 @@ public class ColdBotDao
 		{
 			"party",
 			"VARCHAR(64) DEFAULT NULL"
+		},
+		{
+			"quests",
+			"TEXT DEFAULT NULL"
 		},
 	};
 
@@ -247,6 +251,7 @@ public class ColdBotDao
 				bot.setItems(BotItems.decode(rs.getString("carried"), rs.getString("warehouse")));
 				bot.decodeArrows(rs.getString("arrows"));
 				bot.decodeParty(rs.getString("party"));
+				bot.setQuests(QuestBook.State.decode(rs.getString("quests"), null));
 				bots.add(bot);
 			}
 		}
@@ -310,6 +315,7 @@ public class ColdBotDao
 			ps.setString(i++, bot.encodePotions());
 			ps.setString(i++, bot.encodeArrows());
 			ps.setString(i++, bot.encodeParty());
+			ps.setString(i++, bot.getQuests().encode());
 			ps.executeUpdate();
 			try (ResultSet keys = ps.getGeneratedKeys())
 			{
@@ -523,6 +529,7 @@ public class ColdBotDao
 		ps.setString(i++, bot.encodePotions());
 		ps.setString(i++, bot.encodeArrows());
 		ps.setString(i++, bot.encodeParty());
+		ps.setString(i++, bot.getQuests().encode());
 		ps.setLong(i++, bot.getId());
 		ps.executeUpdate();
 	}

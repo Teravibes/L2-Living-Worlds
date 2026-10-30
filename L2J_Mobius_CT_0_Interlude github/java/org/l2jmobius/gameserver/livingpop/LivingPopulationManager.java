@@ -216,6 +216,85 @@ public class LivingPopulationManager
 	private volatile double[] _shotModel = { 0.0, 1.4, 2.4, 2.2 };
 	private volatile boolean _selfHeal = true;
 
+	private volatile boolean _questsOn = true; // Quests: bots take the starter quests of quests.xml
+	private volatile int _questMax = 3; // MaxActiveQuests
+	private volatile double _questBonus = 0.25; // QuestZoneBonusPercent, as a share
+	private volatile Set<Integer> _questExclude = Set.of(); // QuestExclude
+	private volatile QuestBook _questBook; // read at start next to the zones file, null when off or missing
+
+	/**
+	 * @param on whether bots take quests
+	 * @param maxActive how many quests a bot has under way at most
+	 * @param zoneBonusPercent how much more a zone where its quest monsters live is worth to it
+	 * @param exclude quest ids never taken
+	 */
+	public void setQuests(boolean on, int maxActive, int zoneBonusPercent, Set<Integer> exclude)
+	{
+		_questsOn = on;
+		_questMax = Math.max(1, Math.min(10, maxActive));
+		_questBonus = Math.max(0, Math.min(500, zoneBonusPercent)) / 100.0;
+		_questExclude = (exclude == null) ? Set.of() : Set.copyOf(exclude);
+	}
+
+	/** The quest reward rates of Rates.ini, applied the way the quest scripts apply them, so bots get what a player gets. */
+	private static final QuestBook.Rates SERVER_QUEST_RATES = new QuestBook.Rates()
+	{
+		@Override
+		public long rate(int itemId, long count)
+		{
+			if (itemId == DropYield.ADENA)
+			{
+				return (long) (count * RatesConfig.RATE_QUEST_REWARD_ADENA);
+			}
+			if (!RatesConfig.RATE_QUEST_REWARD_USE_MULTIPLIERS)
+			{
+				return (long) (count * RatesConfig.RATE_QUEST_REWARD);
+			}
+			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+			if (!(item instanceof EtcItem))
+			{
+				return count;
+			}
+			switch (((EtcItem) item).getItemType())
+			{
+				case POTION:
+				{
+					return (long) (count * RatesConfig.RATE_QUEST_REWARD_POTION);
+				}
+				case SCRL_ENCHANT_WP:
+				case SCRL_ENCHANT_AM:
+				case SCROLL:
+				{
+					return (long) (count * RatesConfig.RATE_QUEST_REWARD_SCROLL);
+				}
+				case RECIPE:
+				{
+					return (long) (count * RatesConfig.RATE_QUEST_REWARD_RECIPE);
+				}
+				case MATERIAL:
+				{
+					return (long) (count * RatesConfig.RATE_QUEST_REWARD_MATERIAL);
+				}
+				default:
+				{
+					return (long) (count * RatesConfig.RATE_QUEST_REWARD);
+				}
+			}
+		}
+
+		@Override
+		public long exp(long exp)
+		{
+			return (long) (exp * RatesConfig.RATE_QUEST_REWARD_XP);
+		}
+
+		@Override
+		public long sp(long sp)
+		{
+			return (long) (sp * RatesConfig.RATE_QUEST_REWARD_SP);
+		}
+	};
+
 	/** @param params real parties between living bots (phase 5): who groups, for how long, and when they split */
 	public void setRealParties(BotParties.Params params)
 	{
@@ -2867,6 +2946,30 @@ public class LivingPopulationManager
 
 		_gear = (_travel && _travelConfig.gearSlots()) ? new GearCatalog(_travelConfig.gearTrade(), config.gearTierLevelStep()) : null;
 
+		// Quests: the starter quests bots take (quests.xml) and where they are (quest_places.xml), next to the zones file.
+		_questBook = null;
+		if (_travel && _questsOn)
+		{
+			final Path questsFile = Path.of(_travelConfig.zonesFile()).resolveSibling("quests.xml");
+			try
+			{
+				final QuestBook book = QuestBook.load(questsFile, questsFile.resolveSibling("quest_places.xml"));
+				if (book == null)
+				{
+					LOGGER.info("LivingPopulation: no quests (" + questsFile.getFileName() + "); bots take no quests.");
+				}
+				else
+				{
+					_questBook = book.without(_questExclude).withRates(SERVER_QUEST_RATES);
+					LOGGER.info("LivingPopulation: loaded " + _questBook.quests().size() + " quests for living bots.");
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + questsFile + ": " + e.getMessage() + "; bots take no quests.", e);
+			}
+		}
+
 		// Zone combat: kill and death rates from each bot's stats against its zone's monsters. Needs the zone data file.
 		_combat = ZoneCombat.off();
 		if (_combatRates || _expGap || _zoneExp)
@@ -2946,6 +3049,15 @@ public class LivingPopulationManager
 			LOGGER.severe("LivingPopulation: could not read the bot table; the simulation is NOT started. Check the database and restart.");
 			_started.set(false);
 			return;
+		}
+		final QuestBook questBook = _questBook;
+		if (questBook != null)
+		{
+			// Size each saved quest's counts to the book, and drop the quests it no longer has.
+			for (ColdBot bot : loaded)
+			{
+				bot.setQuests(QuestBook.State.decode(bot.getQuests().encode(), questBook));
+			}
 		}
 		if (loaded.isEmpty())
 		{
@@ -3469,7 +3581,7 @@ public class LivingPopulationManager
 		};
 		final Map<String, Integer> occupancy = (travel || (_respawnLimit && combat.enabled())) ? zoneOccupancy() : null;
 		_tickOccupancy = occupancy;
-		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : new MerchantWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep()), _storage) : null;
+		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : new MerchantWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep()), _storage, (_questBook == null) ? null : new ColdLife.Quests(_questBook, _questMax, _questBonus)) : null;
 		_handoff.setLife(life); // hot bots make the same decisions, acted out by their live characters
 		if ((_raids != null) && (life != null) && (_gear != null) && combat.enabled())
 		{
@@ -3637,6 +3749,11 @@ public class LivingPopulationManager
 						bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + found));
 						huntAdena += found;
 					}
+				}
+				// Its quests move along by the same kills (cold only: a hot bot is never resolved here, so its quests wait).
+				if (huntedMs > 0)
+				{
+					ColdLife.huntQuests(bot, botKillsPerMinute * lootScale * (huntedMs / 60_000.0), life, events);
 				}
 				huntAdena += Math.max(0L, bot.getItemsWorth() - worthBefore); // what its new items will sell for
 				if ((huntedMs > 0) && (yield != null))
@@ -6162,6 +6279,20 @@ public class LivingPopulationManager
 		}
 		final String where = (found.getTown() != null) ? ("town " + found.getTown()) : ((found.getZone() != null) ? ("zone " + found.getZone()) : "no zone yet");
 		lines.add("Now " + found.getActivity() + ", " + where + ", at " + found.getX() + ", " + found.getY() + ", " + found.getZ());
+		final QuestBook questBook = _questBook;
+		if ((questBook != null) && (found.getQuests().count() > 0))
+		{
+			final List<String> quests = new ArrayList<>();
+			found.getQuests().active().forEach((id, progress) ->
+			{
+				final QuestBook.Quest quest = questBook.quest(id);
+				if (quest != null)
+				{
+					quests.add(quest.name() + " " + questProgress(quest, progress) + " (" + questBook.town(id) + ")");
+				}
+			});
+			lines.add("Quests: " + String.join(", ", quests));
+		}
 		final org.l2jmobius.gameserver.model.clan.Clan clan = (found.getClanId() == 0L) ? null : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan((int) found.getClanId());
 		lines.add("Traits: " + found.getTraits().describe() + ((clan != null) ? (", clan " + clan.getName()) : ", no clan"));
 		final ClanLife life = found.getClanLife();
@@ -6198,6 +6329,25 @@ public class LivingPopulationManager
 			lines.add(clock.format(new Date(entry.at())) + " " + entry.text());
 		}
 		return lines;
+	}
+
+	/** @return how far a quest is: items paid each "12 items", else what it has of what it needs "3/8", or "ready" */
+	private static String questProgress(QuestBook.Quest quest, int[] progress)
+	{
+		if (QuestBook.ready(quest, progress) && !quest.paidPerItem())
+		{
+			return "ready";
+		}
+		if (quest.paidPerItem())
+		{
+			return QuestBook.collected(progress) + " items";
+		}
+		int need = 0;
+		for (QuestBook.Step step : quest.steps())
+		{
+			need += step.count();
+		}
+		return QuestBook.collected(progress) + "/" + need;
 	}
 
 	/** @return the population, read only (it changes as bots are born and removed) */

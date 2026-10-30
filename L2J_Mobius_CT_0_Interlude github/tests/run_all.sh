@@ -97,6 +97,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/TravelLeg.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingRoute.java"
 	"java/org/l2jmobius/gameserver/livingpop/TownWalks.java"
+	"java/org/l2jmobius/gameserver/livingpop/QuestBook.java"
 	"java/org/l2jmobius/gameserver/livingpop/TownErrands.java"
 	"java/org/l2jmobius/gameserver/livingpop/TravelConfig.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdLife.java"
@@ -159,6 +160,7 @@ JAVA_MAIN_CLASSES=(
 	"LivingClockTest"
 	"SimExportTest"
 	"BotItemsTest"
+	"QuestBookTest"
 	"EnchantRatesTest"
 )
 

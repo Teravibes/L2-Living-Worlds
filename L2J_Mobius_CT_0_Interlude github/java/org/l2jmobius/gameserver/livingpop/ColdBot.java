@@ -87,6 +87,7 @@ public class ColdBot
 	private volatile int _deaths;
 	private volatile ColdRisk.State _risk = ColdRisk.State.EMPTY;
 	private volatile ClassPath.Quest _quest;
+	private volatile QuestBook.State _quests = new QuestBook.State();
 	private volatile String _skills;
 	private volatile String _gear;
 	private final DecisionLog _decisions = new DecisionLog(this); // its own: decisions reach the analysis export with the bot
@@ -933,6 +934,17 @@ public class ColdBot
 	public void setQuest(ClassPath.Quest quest)
 	{
 		_quest = quest;
+	}
+
+	/** @return its quests: the ones under way, the ones it has done and its newbie shot payouts (never null) */
+	public QuestBook.State getQuests()
+	{
+		return _quests;
+	}
+
+	public void setQuests(QuestBook.State quests)
+	{
+		_quests = (quests == null) ? new QuestBook.State() : quests;
 	}
 
 	/** @return the skills it has learned, as {@link SkillPlanner#encode} text, or null when not tracked yet */

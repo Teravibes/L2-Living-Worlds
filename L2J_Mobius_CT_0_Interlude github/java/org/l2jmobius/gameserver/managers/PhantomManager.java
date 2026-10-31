@@ -1263,6 +1263,7 @@ public class PhantomManager implements IXmlReader
 		volatile boolean autopilot; // a real player's own character on autopilot: hunts like a field phantom, never revived, never starts PvP
 		int friendOwnerId; // objectId of the real player this regular was login-spawned to accompany (0 = not a friend spawn)
 		volatile long livingBotId; // id of the Living Population cold row this phantom materializes (0 = not a living-population bot)
+		volatile boolean livingBlessed; // its row buys blessed spiritshots: hot stocks, fires and reads back blessed ones (livingUseShot)
 		// Living Population travel or town visit (walking, casting a Scroll of Escape, shopping, AFK): the module drives the
 		// character through the living* methods, so every hunter tick (supervise, assignTargets, mageCombat) stands aside.
 		volatile boolean livingIdle;
@@ -3319,7 +3320,7 @@ public class PhantomManager implements IXmlReader
 			// The shot follows the weapon, as in capture and sync: a mystic with a non-magic weapon was stocked spiritshots,
 			// read back as 0 soulshots, and went to town for shots as soon as it went hot (FPC-312).
 			final boolean magic = (weapon instanceof Weapon) ? ((Weapon) weapon).isMagicWeapon() : mage;
-			final int shotId = magic ? spiritshotIdFor(weapon.getCrystalType()) : soulshotIdFor(weapon.getCrystalType());
+			final int shotId = livingShotIdFor(phantom, weapon.getCrystalType(), magic);
 			// A hoard from before the stock cap is trimmed to it, so the live character is never overweight (FPC-310).
 			phantom.getInventory().addItem(ItemProcessType.REWARD, shotId, (int) Math.min(SupplyPlanner.SOULSHOT_MAX_STOCK, soulshots), phantom, null);
 			phantom.addAutoSoulShot(shotId);
@@ -3357,7 +3358,7 @@ public class PhantomManager implements IXmlReader
 		final Weapon weapon = phantom.getActiveWeaponItem();
 		if (weapon != null)
 		{
-			final int shotId = weapon.isMagicWeapon() ? spiritshotIdFor(weapon.getCrystalType()) : soulshotIdFor(weapon.getCrystalType());
+			final int shotId = livingShotIdFor(phantom, weapon.getCrystalType(), weapon.isMagicWeapon());
 			shots = phantom.getInventory().getInventoryItemCount(shotId, -1);
 		}
 		long potions = 0;
@@ -3385,7 +3386,7 @@ public class PhantomManager implements IXmlReader
 		System.arraycopy(kinds, 0, result, 3, kinds.length);
 		result[3 + kinds.length] = arrowId;
 		result[4 + kinds.length] = arrows;
-		result[5 + kinds.length] = (weapon == null) ? 0 : (weapon.isMagicWeapon() ? spiritshotIdFor(weapon.getCrystalType()) : soulshotIdFor(weapon.getCrystalType()));
+		result[5 + kinds.length] = (weapon == null) ? 0 : livingShotIdFor(phantom, weapon.getCrystalType(), weapon.isMagicWeapon());
 		return result;
 	}
 
@@ -3825,13 +3826,14 @@ public class PhantomManager implements IXmlReader
 
 		// Bag capture already saved unused grades; remove their live copies after town shopping.
 		final Weapon weapon = phantom.getActiveWeaponItem();
-		final int shotId = (weapon == null) ? 0 : (weapon.isMagicWeapon() ? spiritshotIdFor(weapon.getCrystalType()) : soulshotIdFor(weapon.getCrystalType()));
+		final int shotId = (weapon == null) ? 0 : livingShotIdFor(phantom, weapon.getCrystalType(), weapon.isMagicWeapon());
 		for (CrystalType grade : CrystalType.values())
 		{
 			for (int id : new int[]
 			{
 				soulshotIdFor(grade),
-				spiritshotIdFor(grade)
+				spiritshotIdFor(grade),
+				blessedSpiritshotIdFor(grade)
 			})
 			{
 				if ((id > 0) && (id != shotId))
@@ -4432,7 +4434,7 @@ public class PhantomManager implements IXmlReader
 		{
 			return false;
 		}
-		final int shotId = weapon.isMagicWeapon() ? spiritshotIdFor(weapon.getCrystalType()) : soulshotIdFor(weapon.getCrystalType());
+		final int shotId = livingShotIdFor(phantom, weapon.getCrystalType(), weapon.isMagicWeapon());
 		final ItemTemplate arrow = (weapon.getItemType() == WeaponType.BOW) ? findArrow(weapon.getCrystalType()) : null;
 		return (id == shotId) || ((arrow != null) && (id == arrow.getId()));
 	}
@@ -4459,13 +4461,14 @@ public class PhantomManager implements IXmlReader
 		{
 			return;
 		}
-		final int shotId = weapon.isMagicWeapon() ? spiritshotIdFor(weapon.getCrystalType()) : soulshotIdFor(weapon.getCrystalType());
+		final int shotId = livingShotIdFor(phantom, weapon.getCrystalType(), weapon.isMagicWeapon());
 		for (CrystalType grade : CrystalType.values())
 		{
 			for (int id : new int[]
 			{
 				soulshotIdFor(grade),
-				spiritshotIdFor(grade)
+				spiritshotIdFor(grade),
+				blessedSpiritshotIdFor(grade)
 			})
 			{
 				if ((id > 0) && (id != shotId))
@@ -5282,11 +5285,22 @@ public class PhantomManager implements IXmlReader
 		}
 	}
 
-	/** Tops a shot stack up to {@link #SHOT_COUNT} and switches it to auto-use. */
+	/**
+	 * Tops a shot stack up to {@link #SHOT_COUNT} and switches it to auto-use. A Living Population bot brings its own
+	 * shots (it buys them): nothing is added, and only shots it holds are switched on.
+	 */
 	private static void stockShot(Player phantom, int shotId)
 	{
 		final Item held = phantom.getInventory().getItemByItemId(shotId);
 		final long have = (held == null) ? 0 : held.getCount();
+		if (getInstance().isLivingPopulation(phantom))
+		{
+			if (have > 0)
+			{
+				phantom.addAutoSoulShot(shotId);
+			}
+			return;
+		}
 		if (have < SHOT_COUNT)
 		{
 			phantom.getInventory().addItem(ItemProcessType.REWARD, shotId, (int) (SHOT_COUNT - have), phantom, null);
@@ -5717,6 +5731,61 @@ public class PhantomManager implements IXmlReader
 		}
 	}
 
+	/** @return the Blessed Spiritshot of a grade (3947 no grade to 3952 S, in the same order as the plain ones) */
+	private static int blessedSpiritshotIdFor(CrystalType grade)
+	{
+		return (spiritshotIdFor(grade) - 2509) + 3947;
+	}
+
+	/**
+	 * @return the shot a Living Population bot fires with a weapon of this grade: soulshots, or for a magic weapon the
+	 *         spiritshots its row buys (blessed or plain, set by {@link #livingUseShot})
+	 */
+	private static int livingShotIdFor(Player phantom, CrystalType grade, boolean magic)
+	{
+		if (!magic)
+		{
+			return soulshotIdFor(grade);
+		}
+		final PhantomData data = getInstance()._phantoms.get(phantom.getObjectId());
+		return ((data != null) && data.livingBlessed) ? blessedSpiritshotIdFor(grade) : spiritshotIdFor(grade);
+	}
+
+	/**
+	 * Tells a hot Living Population bot which spiritshots its row buys, and moves the stack it carries to that kind (the
+	 * hot stock only knows a count). Without this a bot that bought blessed spiritshots fired plain ones while hot and its
+	 * row read back plain ones. An autopilot's stacks are the player's own: only the choice is set. Game thread only.
+	 * @param phantom the hot character
+	 * @param rowShotItem the shot item its row fires (0 when it never bought any)
+	 */
+	public void livingUseShot(Player phantom, int rowShotItem)
+	{
+		final PhantomData data = (phantom == null) ? null : _phantoms.get(phantom.getObjectId());
+		if ((data == null) || (data.livingBotId == 0))
+		{
+			return;
+		}
+		data.livingBlessed = (rowShotItem >= 3947) && (rowShotItem <= 3952);
+		final Weapon weapon = phantom.getActiveWeaponItem();
+		if ((weapon == null) || !weapon.isMagicWeapon())
+		{
+			return;
+		}
+		final int wanted = livingShotIdFor(phantom, weapon.getCrystalType(), true);
+		final int other = data.livingBlessed ? spiritshotIdFor(weapon.getCrystalType()) : blessedSpiritshotIdFor(weapon.getCrystalType());
+		phantom.removeAutoSoulShot(other);
+		final long moved = phantom.getInventory().getInventoryItemCount(other, -1);
+		if ((moved > 0) && !data.autopilot)
+		{
+			setLivingItemCount(phantom, other, 0);
+			setLivingItemCount(phantom, wanted, phantom.getInventory().getInventoryItemCount(wanted, -1) + moved);
+		}
+		if (phantom.getInventory().getInventoryItemCount(wanted, -1) > 0)
+		{
+			phantom.addAutoSoulShot(wanted);
+		}
+	}
+
 	/**
 	 * Resolves the cheapest few tradeable items per grade for each gear slot from the datapack, once, into
 	 * two loadouts: fighters (sword + LIGHT/HEAVY armor) and mages (magic weapon + MAGIC robe). FULL_ARMOR
@@ -5890,6 +5959,10 @@ public class PhantomManager implements IXmlReader
 		// held down by spaced spawns + respectful hunting (below).
 		settings.setShortRange(false);
 		settings.setRespectfulHunting(true); // skip mobs already being fought, so phantoms don't converge on one
+		// A living bot's targets come from the hunter's own pick (level window, fight cost, fewest joiners). When that pick
+		// refuses everything, AutoPlay's nearest-monster scan used to hand the bot a target anyway, so a hurt bot fought on
+		// instead of resting. Other phantoms keep AutoPlay's scan.
+		settings.setOwnTargetScan(data.livingBotId == 0);
 		settings.setPickup(true);
 
 		// Fighters auto-attack (action id 2). Mages are pure casters: no auto-attack, so AutoPlay only picks
@@ -6761,6 +6834,7 @@ public class PhantomManager implements IXmlReader
 			settings.setShortRange(false);
 			settings.setRespectfulHunting(true);
 			settings.setPickup(false); // no native AutoPlay pickup: PhantomPartyManager collects drops itself (FakePlayerPartyPickup)
+			settings.setOwnTargetScan(true); // a recruit in free-hunt mode picks its own targets (a living bot's hunter pick does not run for recruits)
 			final AutoUseSettingsHolder autoUseSettings = member.getAutoUseSettings();
 			autoUseSkills.forEach(skill ->
 			{
@@ -7121,6 +7195,7 @@ public class PhantomManager implements IXmlReader
 		unparkHunterPlaystyle(player, data);
 		setClaimedMob(data, 0);
 		AutoPlayTaskManager.getInstance().stopAutoPlay(player);
+		player.getAutoPlaySettings().setOwnTargetScan(true); // its own AutoPlay picks targets again (living as a bot turned it off)
 		AutoUseTaskManager.getInstance().stopAutoUseTask(player);
 		final AutoUseSettingsHolder autoUse = player.getAutoUseSettings();
 		autoUse.getAutoSkills().clear();
@@ -7721,8 +7796,9 @@ public class PhantomManager implements IXmlReader
 		{
 			return false;
 		}
-		if (data.encounterPetBuffedOid != pet.getObjectId())
+		if ((data.livingBotId == 0) && (data.encounterPetBuffedOid != pet.getObjectId()))
 		{
+			// A field phantom's pet gets the spawn kit; a Living Population bot's pet gets only its owner's servitor buffs.
 			data.encounterPetBuffedOid = pet.getObjectId();
 			PhantomBuffs.applyFullBuffsToServitor(pet); // the same kit a spawned phantom gets
 		}
@@ -10842,10 +10918,12 @@ public class PhantomManager implements IXmlReader
 					continue;
 				}
 
-				// Resting phantom that just came under threat: stand now, don't wait for the 5s supervise tick.
+				// Resting phantom that just came under threat: stand now, don't wait for the 5s supervise tick. A living bot
+				// stands only when something is going for it: a monster merely walking by (any within 700) used to stand it up
+				// again and again, so in a busy spot it never finished resting.
 				if (data.resting)
 				{
-					if (phantom.isInCombat() || isMonsterNear(phantom))
+					if (phantom.isInCombat() || ((data.livingBotId != 0) ? isLivingUnderAttack(phantom) : isMonsterNear(phantom)))
 					{
 						endRest(phantom);
 						data.resting = false;

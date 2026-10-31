@@ -1221,11 +1221,12 @@ public class AttackableAI extends CreatureAI
 							continue;
 						}
 						
-						if (sk.getTargetType() == TargetType.ONE)
+						// A single-target or clan-member heal goes to a hurt, living ally (the dead are the Res scope's).
+						if ((sk.getTargetType() == TargetType.ONE) || (sk.getTargetType() == TargetType.CLAN_MEMBER))
 						{
 							for (Attackable obj : World.getInstance().getVisibleObjectsInRange(npc, Attackable.class, sk.getCastRange() + collision))
 							{
-								if (!obj.isDead())
+								if (obj.isDead())
 								{
 									continue;
 								}

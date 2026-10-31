@@ -1694,6 +1694,7 @@ public class HotColdHandoff
 			final int step = _gearTierLevelStep;
 			final int gearLevel = ((gearTierNow <= 0) || (step <= 0)) ? 0 : Math.min(bot.getLevel(), gearTierNow * step);
 			// A whole-tier upgrade swaps the visible set; with gear kept per slot the pieces were put on above.
+			phantoms.livingUseShot(player, bot.getShotItem()); // plain or blessed spiritshots, as it bought them
 			phantoms.livingSyncSupplies(player, bot.getAdena(), gearLevel, !slots && (gearTier != gearTierNow), bot.getSoulshots(), bot.getPotionKinds(), bot.getArrowItem(), bot.getArrows(), bot.getEscapes());
 		}
 		// Done shopping in town (the town visit or the class master visit is over, see ColdLife.finishErrands): a bot with a
@@ -2829,6 +2830,7 @@ public class HotColdHandoff
 						entry._planAfter = HandoffPolicy.planAfter(born, Rnd.get(PLAN_GRACE_MIN_MS, PLAN_GRACE_MAX_MS));
 						_hot.put(id, entry);
 						_pending.remove(id);
+						PhantomManager.getInstance().livingUseShot(phantom, bot.getShotItem()); // the spawn stocked plain spiritshots: switch to what its row buys
 						_retryAfter.remove(id);
 					}
 				}

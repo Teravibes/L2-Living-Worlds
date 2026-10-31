@@ -55,6 +55,7 @@ game/data/scripts/ai/bosses/QueenAnt/QueenAnt.java
 game/data/scripts/custom/RaidbossInfo/level50.htm
 game/data/scripts/handlers/items/ItemSkillsTemplate.java
 game/data/scripts/handlers/skill/effects/PhysicalMute.java
+game/data/scripts/handlers/skill/targets/ClanMember.java
 game/data/scripts/handlers/skill/effects/Stun.java
 game/data/scripts/quests/Q00103_SpiritOfCraftsman/Q00103_SpiritOfCraftsman.java
 game/data/scripts/quests/Q00216_TrialOfTheGuildsman/Q00216_TrialOfTheGuildsman.java
@@ -102,6 +103,7 @@ game/data/stats/items/08900-08999.xml
 game/data/stats/npcs/20000-20099.xml
 game/data/stats/npcs/20200-20299.xml
 game/data/stats/npcs/29000-29099.xml
+game/data/stats/skills/00000-00099.xml
 game/data/stats/skills/01200-01299.xml
 game/data/stats/skills/01400-01499.xml
 game/data/zones/custom_boss.xml

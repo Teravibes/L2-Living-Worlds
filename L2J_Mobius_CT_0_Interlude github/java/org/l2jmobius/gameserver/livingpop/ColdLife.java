@@ -649,6 +649,41 @@ public final class ColdLife
 		return false;
 	}
 
+	/** Experimental bot downtime: the share of the population off hunting at any time, and how long each bot's off-hours last (0: off). */
+	private static volatile double _downtimeShare = 0;
+	private static volatile long _downtimeMs = 0;
+	/** A hunter goes to town for its off-hours only with at least this long of them left. */
+	private static final long DOWNTIME_TRIP_MIN_MS = 15 * 60_000L;
+
+	/**
+	 * Turns on the rotating bot downtime (module.ini DowntimePercent and DowntimeHours): each bot spends that share of its time off hunting, in one stretch
+	 * of the given length a cycle, at a point of the cycle set by its id, so the share of the population off at any time stays about the same and rotates.
+	 * @param percent the share off hunting at a time, in percent (0 turns it off)
+	 * @param hours how long one stretch lasts
+	 */
+	public static void setDowntime(double percent, double hours)
+	{
+		_downtimeShare = Math.max(0, Math.min(95, percent)) / 100.0;
+		_downtimeMs = Math.max(0L, Math.round(hours * 3_600_000L));
+	}
+
+	/**
+	 * @param botId the bot
+	 * @param now the time (LivingClock)
+	 * @return when its current off-hours end, or 0 when it is on duty
+	 */
+	public static long offDutyUntil(long botId, long now)
+	{
+		if ((_downtimeShare <= 0) || (_downtimeMs <= 0L))
+		{
+			return 0L;
+		}
+		final long cycle = Math.max(_downtimeMs + 1, Math.round(_downtimeMs / _downtimeShare));
+		final long phase = Math.floorMod((botId + 7) * 0x9E3779B97F4A7C15L, cycle); // spread over the cycle by id
+		final long into = Math.floorMod(now + phase, cycle);
+		return (into < _downtimeMs) ? (now + (_downtimeMs - into)) : 0L;
+	}
+
 	/**
 	 * Advances a cold bot's travel, town visit, or hunting decisions.
 	 * @param bot the bot (cold, not hot-locked)
@@ -1051,9 +1086,16 @@ public final class ColdLife
 		bot.setGoal(goalLabel(plan.chosen().goal()));
 		events.add(new DecisionLog.Event(planKey(plan), GoalPlanner.describe(plan)));
 
-		if ((plan.chosen().goal() == GoalPlanner.Goal.HUNT) || (town == null))
+		// Its off-hours (DowntimePercent): a hunter that has nothing else in town goes there anyway and hangs out (see finishErrands).
+		final long offUntil = (bot.getParty() == 0L) ? offDutyUntil(bot.getId(), now) : 0L;
+		final boolean offTrip = (offUntil - now) >= DOWNTIME_TRIP_MIN_MS; // a window nearly over is not worth a scroll or a fee
+		if (((plan.chosen().goal() == GoalPlanner.Goal.HUNT) && !offTrip) || (town == null))
 		{
 			return;
+		}
+		if (plan.chosen().goal() == GoalPlanner.Goal.HUNT)
+		{
+			events.add(new DecisionLog.Event(null, "Its off-hours: stops hunting and heads to " + town.name() + " to hang out for about " + minutes(offUntil - now)));
 		}
 
 		final Point from = point(bot);
@@ -4522,6 +4564,15 @@ public final class ColdLife
 		{
 			bot.setLeg(null);
 			bot.setActivity(HUNTING);
+			return;
+		}
+		// Its off-hours (DowntimePercent): every way out of town comes through here, so it stays and hangs out until they end.
+		final long offUntil = (bot.getParty() == 0L) ? offDutyUntil(bot.getId(), now) : 0L;
+		if (offUntil > now)
+		{
+			bot.setActivity(AFK);
+			bot.setLeg(TravelLeg.stay(point(bot), now, offUntil - now));
+			events.add(new DecisionLog.Event(null, "Hangs out in " + town.name() + " for its off-hours (about " + minutes(offUntil - now) + ")"));
 			return;
 		}
 		final Zone current = catalog.zone(bot.getZone());

@@ -159,6 +159,8 @@ public class LivingPopulationModule implements GameModule
 		// Bot pets: the share of bots that run a pet quest (a wolf or a hatchling) and keep the pet.
 		ColdLife.setPetQuestChance(context.config().getDouble("PetQuestChance", 7.0));
 		ColdLife.setSideQuestChance(context.config().getDouble("SideQuestChance", 10.0));
+		// Experimental: rotating bot downtime, a share of the population off hunting at a time.
+		ColdLife.setDowntime(context.config().getDouble("DowntimePercent", 20.0), context.config().getDouble("DowntimeHours", 2.0));
 
 		// Zone combat: each cold bot's kill and death rates come from its gear and skills against its zone's monsters.
 		LivingPopulationManager.getInstance().setZoneCombat(new ZoneCombat.Params( //

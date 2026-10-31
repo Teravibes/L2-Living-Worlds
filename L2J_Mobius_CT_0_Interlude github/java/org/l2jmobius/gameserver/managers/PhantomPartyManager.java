@@ -4021,8 +4021,9 @@ public class PhantomPartyManager
 		{
 			return false;
 		}
-		if (state.buffedPetOid != pet.getObjectId())
+		if ((state.buffedPetOid != pet.getObjectId()) && !PhantomManager.getInstance().isLivingPopulation(npc))
 		{
+			// A Living Population bot's servitor gets only the buffs its owner casts (no free kit).
 			state.buffedPetOid = pet.getObjectId();
 			PhantomBuffs.applyFullBuffsToServitor(pet); // same kit a spawned phantom gets, for every new servitor
 		}

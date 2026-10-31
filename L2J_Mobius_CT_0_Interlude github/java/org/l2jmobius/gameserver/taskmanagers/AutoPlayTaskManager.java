@@ -288,7 +288,7 @@ public class AutoPlayTaskManager
 						}
 					}
 				}
-				else
+				else if (player.getAutoPlaySettings().isOwnTargetScan())
 				{
 					double closestDistance = Double.MAX_VALUE;
 					TARGET: for (Creature nearby : World.getInstance().getVisibleObjectsInRange(player, Creature.class, player.getAutoPlaySettings().isShortRange() && (targetMode != 2 /* Characters */) ? AutoPlayConfig.AUTO_PLAY_SHORT_RANGE : AutoPlayConfig.AUTO_PLAY_LONG_RANGE))

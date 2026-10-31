@@ -21,6 +21,7 @@
 package org.l2jmobius.gameserver.model.actor.stat;
 
 import org.l2jmobius.gameserver.model.actor.Npc;
+import org.l2jmobius.gameserver.model.stats.Stat;
 
 public class NpcStat extends CreatureStat
 {
@@ -39,6 +40,16 @@ public class NpcStat extends CreatureStat
 	public Npc getActiveChar()
 	{
 		return super.getActiveChar().asNpc();
+	}
+	
+	/**
+	 * NPCs never get the stat funcs of their template weapon, so the weapon's pAtkRange would never apply and an armed NPC would reach 0.<br>
+	 * The datapack's attack range of the NPC is used instead, armed or not.
+	 */
+	@Override
+	public int getPhysicalAttackRange()
+	{
+		return (int) calcStat(Stat.POWER_ATTACK_RANGE, getActiveChar().getTemplate().getBaseAttackRange(), null, null);
 	}
 	
 	@Override

@@ -157,6 +157,7 @@ public class LivingTravelTest
 		testSideQuestPicking();
 		testSideQuestReview();
 		testPetQuest();
+		testDowntime();
 		testClassChangeFirst();
 		testClassTripSafety();
 		testSkillPlanner();
@@ -3168,6 +3169,34 @@ public class LivingTravelTest
 			time = next;
 		}
 		return time;
+	}
+
+	/** Experimental rotating downtime: about DowntimePercent of the bots are off at a time, and an off bot hangs out in town until its stretch ends. */
+	private static void testDowntime() throws Exception
+	{
+		ColdLife.setDowntime(20, 2);
+		int off = 0;
+		for (long id = 1; id <= 5000; id++)
+		{
+			off += (ColdLife.offDutyUntil(id, 123_456_789L) > 0) ? 1 : 0;
+		}
+		check("about 20% of 5,000 bots are off at a time (" + off + ")", (off > 850) && (off < 1150));
+		long id = 1;
+		while (ColdLife.offDutyUntil(id, 0L) == 0L)
+		{
+			id++;
+		}
+		final long until = ColdLife.offDutyUntil(id, 0L);
+		check("an off stretch lasts at most 2 hours and ends on time", (until > 0L) && (until <= 7_200_000L) && (ColdLife.offDutyUntil(id, until) == 0L));
+		final ColdBot bot = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		bot.setId(id);
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		final long now = runUntil(bot, 0L, context(0), events, b -> ColdLife.AFK.equals(b.getActivity()));
+		check("an off bot leaves its hunt for town and hangs out there until its stretch ends", ColdLife.AFK.equals(bot.getActivity()) && (bot.getLeg().endAt() == until) && events.stream().anyMatch(e -> e.text().startsWith("Its off-hours: stops hunting")) && (now < until));
+		runUntil(bot, now, context(0), events, b -> ColdLife.TO_ZONE.equals(b.getActivity()) || ColdLife.isHunting(b.getActivity()));
+		check("and goes back to hunting after it", ColdLife.TO_ZONE.equals(bot.getActivity()) || ColdLife.isHunting(bot.getActivity()));
+		ColdLife.setDowntime(0, 0);
+		check("off by default: nobody is off", ColdLife.offDutyUntil(id, 0L) == 0L);
 	}
 
 	private static void testClassChange() throws Exception

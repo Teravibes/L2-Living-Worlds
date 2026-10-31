@@ -46,6 +46,13 @@ public class ClanMember implements ITargetTypeHandler
 				return targetList;
 			}
 			
+			// The ally the AI picked (a hurt clan member it targeted) is the one that gets the skill.
+			if ((target != null) && (target != creature) && target.isNpc() && !target.isDead() && npc.isInMyClan(target.asNpc()) && (npc.calculateDistance2D(target) <= (skill.getCastRange() + npc.getTemplate().getCollisionRadius()))) // the AI's pick range
+			{
+				targetList.add(target);
+				return targetList;
+			}
+			
 			for (Npc newTarget : World.getInstance().getVisibleObjectsInRange(creature, Npc.class, skill.getCastRange()))
 			{
 				if (newTarget.isNpc() && npc.isInMyClan(newTarget))

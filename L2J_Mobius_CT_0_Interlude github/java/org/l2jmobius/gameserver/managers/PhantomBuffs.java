@@ -413,6 +413,19 @@ public final class PhantomBuffs
 		}
 	}
 
+	/** @return whether the target lacks any of the common pre-buff kit (it was never buffed, or a buff ran out or a death took it) */
+	public static boolean lacksFullBuffs(org.l2jmobius.gameserver.model.actor.Creature target)
+	{
+		for (int id : PREBUFF_COMMON)
+		{
+			if ((SkillData.getInstance().getMaxLevel(id) > 0) && !target.isAffectedBySkill(id))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Gives a servitor the same pre-buff kit a spawned phantom gets (the common, melee and Berserker buffs). */
 	public static void applyFullBuffsToServitor(org.l2jmobius.gameserver.model.actor.Summon pet)
 	{

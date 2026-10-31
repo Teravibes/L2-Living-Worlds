@@ -214,10 +214,25 @@ public final class SupplyPlanner
 	public static final long MIN_ESCAPES = 1L;
 
 	/**
+	 * The share of its potion stock a bot always tops up to, after its first Scroll of Escape and from the reserve if it has to. A player
+	 * spends the last of its adena on potions before it walks back out, it does not keep 2,000 adena and go hunting with none.
+	 */
+	public static final double POTION_FLOOR_FRACTION = 1.0 / 3.0;
+
+	/**
+	 * @param params the tuning
+	 * @return the potions a bot always tops up to, out of its reserve if it has to ({@link #POTION_FLOOR_FRACTION} of its stock, at least 1)
+	 */
+	public static long potionFloor(Params params)
+	{
+		return (params.potionStock() <= 0) ? 0L : Math.max(1L, (long) Math.ceil(params.potionStock() * POTION_FLOOR_FRACTION));
+	}
+
+	/**
 	 * What a bot buys on a town visit, in the order a player would: a spare Scroll of Escape or two (cheap, and the way
 	 * home), then potions up to its stock, then the next gear tier if it can afford it after that, then soulshots with
-	 * what is left. Every purchase respects the operating reserve, except the first Scroll of Escape ({@link #MIN_ESCAPES}), which a bot
-	 * always buys even out of its reserve; partial amounts are fine, except that soulshots are
+	 * what is left. Every purchase respects the operating reserve, except the first Scroll of Escape ({@link #MIN_ESCAPES}) and the
+	 * potions up to its floor ({@link #potionFloor}), which a bot always buys even out of its reserve; partial amounts are fine, except that soulshots are
 	 * bought in a batch of at least {@link #soulshotMinPurchase} or not at all, as a player would not buy a handful.
 	 * @param level the bot level
 	 * @param adena the bot's adena
@@ -238,8 +253,11 @@ public final class SupplyPlanner
 		// first one is bought from the whole purse, ahead of everything else.
 		escapesBought += buy(MIN_ESCAPES - escapes - escapesBought, prices.escape(), adena - (escapesBought * prices.escape()));
 		budget = Math.max(0L, budget - (escapesBought * prices.escape()));
-		final long potionsBought = buy(Math.max(0L, params.potionStock() - potions), prices.potion(), budget);
-		budget -= potionsBought * prices.potion();
+		// Then its potions up to the floor, from the whole purse too: survival before the reserve.
+		final long floorBought = buy(Math.max(0L, potionFloor(params) - potions), prices.potion(), adena - (escapesBought * prices.escape()));
+		budget = Math.max(0L, budget - (floorBought * prices.potion()));
+		final long potionsBought = floorBought + buy(Math.max(0L, params.potionStock() - potions - floorBought), prices.potion(), budget);
+		budget = Math.max(0L, budget - ((potionsBought - floorBought) * prices.potion()));
 		boolean upgraded = false;
 		long upgradeCost = 0L;
 		if ((gearTier < tierCeiling(level, params)) && (budget >= nextTierPrice(gearTier, prices, params)))

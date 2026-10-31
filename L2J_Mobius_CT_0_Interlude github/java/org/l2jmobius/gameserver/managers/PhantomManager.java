@@ -58,6 +58,11 @@ import org.l2jmobius.gameserver.data.sql.CharInfoTable;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
+import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
+import org.l2jmobius.gameserver.config.RatesConfig;
+import org.l2jmobius.gameserver.data.holders.PetLevelData;
+import org.l2jmobius.gameserver.data.holders.PetData;
+import org.l2jmobius.gameserver.data.xml.PetDataTable;
 import org.l2jmobius.gameserver.data.xml.PetSkillData;
 import org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData;
 import org.l2jmobius.gameserver.data.xml.InitialEquipmentData;
@@ -69,17 +74,22 @@ import org.l2jmobius.gameserver.managers.PhantomWeaponSets.WeaponKind;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
+import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.SupplyPlanner;
 import org.l2jmobius.gameserver.handler.IItemHandler;
+import org.l2jmobius.gameserver.handler.BypassHandler;
+import org.l2jmobius.gameserver.handler.IBypassHandler;
 import org.l2jmobius.gameserver.handler.ItemHandler;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Creature;
+import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.actor.holders.player.CursedWeapon;
 import org.l2jmobius.gameserver.model.actor.Summon;
 import org.l2jmobius.gameserver.model.actor.appearance.PlayerAppearance;
 import org.l2jmobius.gameserver.model.actor.enums.creature.Race;
@@ -94,6 +104,7 @@ import org.l2jmobius.gameserver.model.actor.holders.npc.AggroInfo;
 import org.l2jmobius.gameserver.model.actor.holders.npc.FakePlayerAppearance;
 import org.l2jmobius.gameserver.model.actor.instance.Chest;
 import org.l2jmobius.gameserver.model.actor.instance.Monster;
+import org.l2jmobius.gameserver.model.actor.instance.Pet;
 import org.l2jmobius.gameserver.model.actor.templates.PlayerTemplate;
 import org.l2jmobius.gameserver.model.effects.EffectType;
 import org.l2jmobius.gameserver.model.events.Containers;
@@ -113,6 +124,9 @@ import org.l2jmobius.gameserver.model.item.holders.InitialEquipment;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.util.LocationUtil;
+import org.l2jmobius.gameserver.network.serverpackets.ExFishingStart;
+import org.l2jmobius.gameserver.network.serverpackets.ExFishingEnd;
 import org.l2jmobius.gameserver.model.item.type.ArmorType;
 import org.l2jmobius.gameserver.model.item.type.CrystalType;
 import org.l2jmobius.gameserver.model.item.type.ActionType;
@@ -120,6 +134,7 @@ import org.l2jmobius.gameserver.model.item.type.EtcItemType;
 import org.l2jmobius.gameserver.model.item.type.WeaponType;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.skill.AbnormalType;
+import org.l2jmobius.gameserver.model.skill.BuffInfo;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.holders.SkillLearn;
 import org.l2jmobius.gameserver.model.skill.targets.TargetType;
@@ -535,6 +550,8 @@ public class PhantomManager implements IXmlReader
 	// picks one up.
 	private static final int LOOT_SCAN_RANGE = 250;
 	private static final int LOOT_PICKUP_RANGE = 40;
+	/** How far a field hunter goes for a dropped Zariche/Akamanah. */
+	private static final int CURSED_SEEK_RANGE = 1500;
 	private static final int FIELD_SWEEP_SKILL_ID = 42;
 	// How far a phantom looks for its own spoiled corpse to sweep, and how close one must be while a monster is on it (FPC-295).
 	private static final int FIELD_SWEEP_RANGE = 600;
@@ -1230,6 +1247,7 @@ public class PhantomManager implements IXmlReader
 		long deadSince; // 0 while alive
 		volatile boolean dormant; // auto-hunt paused because no real player is near (read by the living sim's watchdog)
 		boolean resting; // sitting to regenerate HP/MP
+		long restWalkUntil; // a living bot walking to its spot's rest point to sit: when it gives up and sits where it stands (0 when not walking)
 		int idleTargetTicks; // stuck with a target but no movement/attack/cast
 		boolean dispersing; // initial fan-out before hunting begins
 		long disperseUntil; // when dispersal ends and the auto-hunt starts
@@ -1263,6 +1281,10 @@ public class PhantomManager implements IXmlReader
 		int rearTries; // blocked steps behind rearTargetId so far (gives up at HUNTER_REAR_MAX_TRIES)
 		long rearMoveAt; // when the last step behind was issued
 		volatile boolean classRecovering; // safe class sustain owns the scanner until its cast/effect ends
+		volatile boolean livingNoPet; // a Living Population summoner whose cold verdict says its servitor does not pay at its spot
+		volatile Set<Integer> livingSkippedSetups = Set.of(); // a Living Population bot's cold verdict: debuff and control skills that do not pay at its spot
+		volatile int livingPack = 1; // a Living Population bot's cold verdict on AoE farming: the monsters its pull gathers for a fight at its spot, 1 = it fights what comes
+		int packFocus; // the monster the pack was last gathered for (once per target)
 		// PvP personality, rolled once at construction (see PhantomPvpManager). 0-100 each.
 		final boolean aggressor; // an aggressor may initiate PvP (react to a flag/PK, gank); a non-aggressor only ever defends
 		final int bravery; // higher = tolerates being more outmatched before it flees (shifts the flee HP threshold)
@@ -2580,7 +2602,15 @@ public class PhantomManager implements IXmlReader
 		phantom.setOnlineStatus(true, false);
 		if (loadedRegular)
 		{
-			phantom.getInventory().destroyAllItems(ItemProcessType.DESTROY, phantom, null);
+			// A cursed weapon it holds stays (the server's cursed_weapons row points at that item, CursedWeaponsManager.equipHeld), and so does its pet's
+			// collar or flute (the server's pets row is keyed by that item's object id, Pet.restore).
+			for (Item item : new ArrayList<>(phantom.getInventory().getItems()))
+			{
+				if (!CursedWeaponsManager.getInstance().isCursed(item.getId()) && !ColdLife.PET_ITEMS.contains(item.getId()))
+				{
+					phantom.getInventory().destroyItem(ItemProcessType.DESTROY, item, phantom, null);
+				}
+			}
 		}
 		if (living != null)
 		{
@@ -2854,6 +2884,7 @@ public class PhantomManager implements IXmlReader
 		{
 			return true;
 		}
+		livingStopFishing(phantom); // the rod is never saved on the character
 
 		final int objectId = phantom.getObjectId();
 		final String name = phantom.getName(); // capture before deleteMe, so the cool log line can still name it
@@ -2941,6 +2972,7 @@ public class PhantomManager implements IXmlReader
 		{
 			return;
 		}
+		livingStopFishing(phantom);
 
 		final int objectId = phantom.getObjectId();
 		try
@@ -2993,7 +3025,7 @@ public class PhantomManager implements IXmlReader
 		}
 		return 0;
 	}
-
+	
 	/** Creates the stored character of a Living Population bot (not spawned): a woman for the Merchant, a man for the owner's and Zion's bots, a coin toss for the rest. */
 	private static Player createLivingCharacter(PlayerTemplate template, String name)
 	{
@@ -3001,7 +3033,7 @@ public class PhantomManager implements IXmlReader
 		final PlayerAppearance appearance = new PlayerAppearance((byte) Rnd.get(0, 2), (byte) Rnd.get(0, 3), (byte) Rnd.get(0, 2), female);
 		return Player.create(template, ACCOUNT_NAME_LIVINGPOP, name, appearance, true);
 	}
-
+	
 	/**
 	 * The stored character of a Living Population bot that has none yet, made without spawning it (a clan needs a character row to hold its member).
 	 * @param name the bot's name
@@ -3379,6 +3411,7 @@ public class PhantomManager implements IXmlReader
 		data.livingIdle = idle;
 		if (idle)
 		{
+			data.restWalkUntil = 0; // a walk to its rest point ends with the hunt
 			data.resting = false;
 			data.dispersing = false;
 			data.huntPauseUntil = 0;
@@ -3636,6 +3669,92 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/**
+	 * Asks the Newbie Guide standing at a point for its support magic, through the server's own {@code supportmagic} bypass, so the
+	 * server casts the real buffs on the character (its level window, class rules and durations apply). Game thread only.
+	 * @param phantom the hot character, standing near the guide
+	 * @param guideX the guide's spawn x
+	 * @param guideY the guide's spawn y
+	 * @return whether a guide was found and the bypass ran
+	 */
+	public boolean livingNewbieBuffs(Player phantom, int guideX, int guideY)
+	{
+		final IBypassHandler handler = BypassHandler.getInstance().getHandler("supportmagic");
+		Npc guide = null;
+		double best = 100.0; // the guide stands on its spawn point
+		for (Npc npc : World.getInstance().getVisibleObjectsInRange(phantom, Npc.class, 600))
+		{
+			final double distance = Math.hypot(npc.getX() - guideX, npc.getY() - guideY);
+			if (distance < best)
+			{
+				best = distance;
+				guide = npc;
+			}
+		}
+		if ((handler == null) || (guide == null))
+		{
+			return false;
+		}
+		return handler.onCommand("supportmagic", phantom, guide); // false when the bypass refuses it (a cursed weapon, not a newbie)
+	}
+
+	/**
+	 * Puts the Newbie Helper's buffs a cold bot still has on its live body, for the time they have left, so they carry over from cold to hot
+	 * (capture reads them back with {@link #livingNewbieBuffLeft}). Game thread only.
+	 * Life Cubic for Beginners (4338) is summoned through its own skill and given the time left (Cubic.setTimeLeft).
+	 * @param phantom its live body
+	 * @param skillIds the buffs it has (level 1, as the guide casts them)
+	 * @param leftMs how long they still last
+	 */
+	public void livingApplyNewbieBuffs(Player phantom, int[] skillIds, long leftMs)
+	{
+		final int seconds = (int) Math.min(Integer.MAX_VALUE, leftMs / 1000L);
+		if (seconds <= 0)
+		{
+			return;
+		}
+		for (int id : skillIds)
+		{
+			final Skill skill = SkillData.getInstance().getSkill(id, 1);
+			if (skill == null)
+			{
+				continue;
+			}
+			if (id == 4338)
+			{
+				if (phantom.getCubicById(org.l2jmobius.gameserver.model.actor.instance.Cubic.LIFE_CUBIC) == null)
+				{
+					skill.applyEffects(phantom, phantom); // SummonCubic: the Life Cubic for Beginners, then the time it has left
+					final org.l2jmobius.gameserver.model.actor.instance.Cubic cubic = phantom.getCubicById(org.l2jmobius.gameserver.model.actor.instance.Cubic.LIFE_CUBIC);
+					if (cubic != null)
+					{
+						cubic.setTimeLeft(leftMs);
+					}
+				}
+				continue;
+			}
+			skill.applyEffects(phantom, phantom, false, seconds);
+		}
+	}
+
+	/**
+	 * @param phantom the hot character
+	 * @return how long the Newbie Helper's longest buff on it (Wind Walk 4322 or Shield 4323) has left, in ms, or 0 when it has neither
+	 */
+	public long livingNewbieBuffLeft(Player phantom)
+	{
+		long left = 0L;
+		for (int id : new int[] {4322, 4323})
+		{
+			final BuffInfo info = phantom.getEffectList().getBuffInfoBySkillId(id);
+			if (info != null)
+			{
+				left = Math.max(left, Math.max(0, info.getTime()) * 1000L);
+			}
+		}
+		return left;
+	}
+
+	/**
 	 * Teleports a Living Population bot (Scroll of Escape arrival, or a gatekeeper). Game thread only.
 	 * @param phantom the hot character
 	 * @param x target x
@@ -3682,7 +3801,7 @@ public class PhantomManager implements IXmlReader
 		{
 			for (Item item : new ArrayList<>(phantom.getInventory().getItems()))
 			{
-				if (item.isEquipped())
+				if (item.isEquipped() && !CursedWeaponsManager.getInstance().isCursed(item.getId()))
 				{
 					phantom.getInventory().unEquipItemInSlot(item.getLocationSlot());
 					phantom.getInventory().destroyItem(ItemProcessType.DESTROY, item, phantom, null);
@@ -3690,6 +3809,7 @@ public class PhantomManager implements IXmlReader
 			}
 			buildGear();
 			equipGear(phantom, gearLevel, mage, roleForClass(phantom.getPlayerClass()), 0);
+			holdCursed(phantom);
 		}
 
 		final int currentAdena = phantom.getAdena();
@@ -3857,6 +3977,7 @@ public class PhantomManager implements IXmlReader
 	{
 		final Weapon before = phantom.getActiveWeaponItem();
 		final List<Integer> wanted = new ArrayList<>(gear);
+		wanted.removeIf(CursedWeaponsManager.getInstance()::isCursed); // the real one is equipped on load (equipHeld); one lost while cold must not come back as a copy
 		final Set<Integer> seen = new HashSet<>();
 		for (int slot : LIVING_GEAR_SLOTS)
 		{
@@ -3865,7 +3986,7 @@ public class PhantomManager implements IXmlReader
 			{
 				continue; // empty, arrows, or the other half of a two-handed weapon or full-body armor
 			}
-			if (!wanted.remove(Integer.valueOf(item.getId())))
+			if (!wanted.remove(Integer.valueOf(item.getId())) && !CursedWeaponsManager.getInstance().isCursed(item.getId()))
 			{
 				phantom.getInventory().unEquipItemInSlot(slot);
 				phantom.getInventory().destroyItem(ItemProcessType.DESTROY, item, phantom, null);
@@ -3874,7 +3995,7 @@ public class PhantomManager implements IXmlReader
 		for (int itemId : wanted)
 		{
 			final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
-			if (canEquip(phantom, template))
+			if (canEquip(phantom, template) && !(phantom.isCursedWeaponEquipped() && (template instanceof Weapon)))
 			{
 				equip(phantom, template);
 			}
@@ -3890,6 +4011,111 @@ public class PhantomManager implements IXmlReader
 	 * bots). Does nothing before the bot is spawned.
 	 * @param phantom the bot
 	 */
+	/** The rod a fishing Living Population bot holds while someone watches it fish. */
+	private static final int LIVING_FISHING_ROD_ID = 6529;
+	/** A watched fishing bot reels in and casts again this often. */
+	private static final long LIVING_FISH_CAST_MS = 45_000L;
+	/** Fishing bot object id to {the weapon it put away, when it last cast}. */
+	private final Map<Integer, long[]> _livingFishing = new ConcurrentHashMap<>();
+	
+	/**
+	 * Shows a Living Population bot fishing: rod in hand, facing the water, the line out; it reels in and casts again
+	 * now and then. The catch itself is the module's paper trip, there is no minigame. Game thread only.
+	 * @param phantom the bot
+	 * @param baitX where the bobber lands
+	 * @param baitY where the bobber lands
+	 * @param baitZ the water level there
+	 * @param now the time
+	 */
+	public void livingFish(Player phantom, int baitX, int baitY, int baitZ, long now)
+	{
+		long[] state = _livingFishing.get(phantom.getObjectId());
+		if (state == null)
+		{
+			final Item weapon = phantom.getActiveWeaponInstance();
+			final Item shield = phantom.getSecondaryWeaponInstance();
+			state = new long[]
+			{
+				(weapon == null) ? 0 : weapon.getObjectId(),
+				0,
+				(shield == null) ? 0 : shield.getObjectId()
+			};
+			_livingFishing.put(phantom.getObjectId(), state);
+			phantom.setHeading(LocationUtil.calculateHeadingFrom(phantom.getX(), phantom.getY(), baitX, baitY));
+			if (!phantom.isCursedWeaponEquipped())
+			{
+				final Item rod = phantom.getInventory().addItem(ItemProcessType.NONE, LIVING_FISHING_ROD_ID, 1, phantom, null);
+				if (rod != null)
+				{
+					phantom.getInventory().equipItem(rod);
+				}
+			}
+			showLivingLook(phantom);
+		}
+		if ((now - state[1]) >= LIVING_FISH_CAST_MS)
+		{
+			if (state[1] > 0)
+			{
+				phantom.broadcastPacket(new ExFishingEnd(Rnd.nextBoolean(), phantom));
+			}
+			phantom.broadcastPacket(new ExFishingStart(phantom, 1, baitX, baitY, baitZ, false));
+			state[1] = now;
+		}
+	}
+	
+	/** @return whether this Living Population bot is fishing (holding the rod) */
+	public boolean isLivingFishing(Player phantom)
+	{
+		return _livingFishing.containsKey(phantom.getObjectId());
+	}
+	
+	/** Reels in and puts the rod away for the weapon it held. Does nothing for a bot that is not fishing. Game thread only. */
+	public void livingStopFishing(Player phantom)
+	{
+		final long[] state = _livingFishing.remove(phantom.getObjectId());
+		if (state == null)
+		{
+			return;
+		}
+		phantom.broadcastPacket(new ExFishingEnd(false, phantom));
+		final Item rod = phantom.getInventory().getItemByItemId(LIVING_FISHING_ROD_ID);
+		if (rod != null)
+		{
+			if (rod.isEquipped())
+			{
+				phantom.getInventory().unEquipItemInSlot(rod.getLocationSlot());
+			}
+			phantom.getInventory().destroyItem(ItemProcessType.DESTROY, rod, phantom, null);
+		}
+		final Item weapon = phantom.getInventory().getItemByObjectId((int) state[0]);
+		if ((weapon != null) && !weapon.isEquipped())
+		{
+			phantom.getInventory().equipItem(weapon);
+		}
+		final Item shield = phantom.getInventory().getItemByObjectId((int) state[2]);
+		if ((shield != null) && !shield.isEquipped())
+		{
+			phantom.getInventory().equipItem(shield);
+		}
+		showLivingLook(phantom);
+	}
+	
+	/** @return whether the item goes in the hands (a weapon or a shield): a bot holding Zariche/Akamanah neither swaps nor sells these (its own weapon waits in the bag) */
+	private static boolean isWeaponOrShield(ItemTemplate template)
+	{
+		return (template instanceof Weapon) || ((template instanceof Armor) && (((Armor) template).getItemType() == ArmorType.SHIELD));
+	}
+	
+	/** A bot holding Zariche/Akamanah keeps it in its hands whatever gear it was just given. */
+	private static void holdCursed(Player phantom)
+	{
+		final Item cursed = phantom.isCursedWeaponEquipped() ? phantom.getInventory().getItemByItemId(phantom.getCursedWeaponEquippedId()) : null;
+		if ((cursed != null) && !cursed.isEquipped())
+		{
+			phantom.getInventory().equipItem(cursed);
+		}
+	}
+	
 	private static void showLivingLook(Player phantom)
 	{
 		phantom.broadcastUserInfo();
@@ -3975,6 +4201,10 @@ public class PhantomManager implements IXmlReader
 	 */
 	public LivingBag livingReviewBag(Player phantom, LivingGear.Fit fit, LivingGear.Items items, IntPredicate wearable, boolean sell)
 	{
+		if (_livingFishing.containsKey(phantom.getObjectId()))
+		{
+			return new LivingBag(List.of(), 0L, 0, new HashMap<>()); // the rod is in its hands: no gear review (it would put the weapon back on and sell the rod)
+		}
 		final Weapon before = phantom.getActiveWeaponItem();
 		final List<LivingGear.Change> worn = new ArrayList<>();
 		boolean progress = true;
@@ -3985,7 +4215,7 @@ public class PhantomManager implements IXmlReader
 			final List<LivingGear.Piece> found = new ArrayList<>();
 			for (Item item : phantom.getInventory().getItems())
 			{
-				if (!item.isEquipped() && wearable.test(item.getId()) && canEquip(phantom, item.getTemplate()))
+				if (!item.isEquipped() && wearable.test(item.getId()) && canEquip(phantom, item.getTemplate()) && !(phantom.isCursedWeaponEquipped() && isWeaponOrShield(item.getTemplate())))
 				{
 					final LivingGear.Piece piece = items.piece(item.getId());
 					if (piece != null)
@@ -4032,7 +4262,7 @@ public class PhantomManager implements IXmlReader
 		{
 			for (Item item : new ArrayList<>(phantom.getInventory().getItems()))
 			{
-				if (item.isEquipped() || (item.getId() == Inventory.ADENA_ID) || item.isQuestItem() || !item.getTemplate().isSellable() || (item.getTemplate().getReferencePrice() <= 0) || isLivingSupply(phantom, item))
+				if (item.isEquipped() || CursedWeaponsManager.getInstance().isCursed(item.getId()) || (item.getId() == Inventory.ADENA_ID) || item.isQuestItem() || !item.getTemplate().isSellable() || (item.getTemplate().getReferencePrice() <= 0) || isLivingSupply(phantom, item) || (phantom.isCursedWeaponEquipped() && isWeaponOrShield(item.getTemplate())))
 				{
 					continue;
 				}
@@ -4049,13 +4279,146 @@ public class PhantomManager implements IXmlReader
 		return new LivingBag(List.copyOf(worn), loot, sold, soldItems);
 	}
 
-	/** Whether an item is one of the supplies a living bot keeps: shots, potions, Scrolls of Escape and Recovery, arrows. */
+	/**
+	 * Carries a Living Population summoner's cold verdict to its live body: when its servitor does not pay at its spot it hunts without one.
+	 * @param phantom its live body
+	 * @param noPet the verdict said no servitor
+	 */
+	public void setLivingNoPet(Player phantom, boolean noPet)
+	{
+		final PhantomData data = _phantoms.get(phantom.getObjectId());
+		if (data != null)
+		{
+			data.livingNoPet = noPet;
+		}
+	}
+
+	/**
+	 * Carries a Living Population bot's cold verdict on its debuff and control skills to its live body: the playstyle engine leaves those out for it, as the cold plan does.
+	 * @param phantom its live body
+	 * @param skipped ids of the debuff and control skills that do not pay at its spot (empty keeps them all)
+	 */
+	public void setLivingSkippedSetups(Player phantom, Set<Integer> skipped)
+	{
+		final PhantomData data = _phantoms.get(phantom.getObjectId());
+		if (data != null)
+		{
+			data.livingSkippedSetups = Set.copyOf(skipped);
+			if (data.play != null)
+			{
+				data.play.skippedSetups = data.livingSkippedSetups;
+			}
+		}
+	}
+
+	/**
+	 * A Living Population bot's cold verdict on AoE farming: at its spot its area skills pay on a pack, so it pulls one.
+	 * @param phantom the phantom
+	 * @param size the monsters its pull gathers for a fight (1: it fights what comes)
+	 */
+	public void setLivingPack(Player phantom, int size)
+	{
+		final PhantomData data = _phantoms.get(phantom.getObjectId());
+		if (data != null)
+		{
+			data.livingPack = Math.max(1, Math.min(PhantomPartyManager.MAX_PULL_SIZE, size));
+		}
+	}
+
+	/**
+	 * The pull of AoE farming for a solo hunter: once per target, free monsters standing within {@link PhantomPartyManager#PULL_GRAB_RANGE}
+	 * of it are tagged (hate, as MinionList.onAssist does) until {@code livingPack} hate the hunter, and they run to it.
+	 * shortcut: tagged where it stands (no walk out to each and back); upgrade with a walk when the hot party camp's puller is generalised.
+	 */
+	private void gatherPack(Player phantom, Monster focus, PhantomData data)
+	{
+		if (data.packFocus == focus.getObjectId())
+		{
+			return;
+		}
+		data.packFocus = focus.getObjectId();
+		int have = 1;
+		final List<Monster> free = new ArrayList<>();
+		for (Monster other : World.getInstance().getVisibleObjectsInRange(focus, Monster.class, PhantomPartyManager.PULL_GRAB_RANGE))
+		{
+			if ((other == focus) || other.isDead() || other.isRaid() || other.isRaidMinion() || other.hasMinions() || isPhantomForbiddenTarget(other))
+			{
+				continue;
+			}
+			if (other.getMostHated() == phantom)
+			{
+				have++;
+			}
+			else if (!other.isInCombat() && (other.getTarget() == null))
+			{
+				free.add(other);
+			}
+		}
+		free.sort((a, b) -> Double.compare(a.calculateDistance2D(focus), b.calculateDistance2D(focus)));
+		for (int i = 0; (i < free.size()) && (have < data.livingPack); i++, have++)
+		{
+			free.get(i).addDamageHate(phantom, 0, 1);
+		}
+	}
+
+	/**
+	 * A Living Population hunter's cubic upkeep: the cubics it knows that its cold verdict kept, at most its Cubic Mastery count
+	 * ({@link PhantomServitorRules#livingCubics}), summoned the way a recruited member's are ({@link PhantomPartyManager#summonMissingCubic}), out of a fight, from the D crystals
+	 * it carries (nobody tops it up). The cubics then act on their own (stock Cubic tasks).
+	 * @return {@code true} if the hunter is busy with a summon this tick
+	 */
+	private boolean tendHunterCubics(Player phantom, PhantomData data)
+	{
+		if ((data.livingBotId == 0) || phantom.isCastingNow() || phantom.isInsideZone(ZoneId.PEACE))
+		{
+			return false;
+		}
+		final List<Integer> wanted = PhantomServitorRules.livingCubics(id -> (phantom.getKnownSkill(id) != null) && !data.livingSkippedSetups.contains(id), PhantomPartyManager.cubicLimit(phantom));
+		if (wanted.isEmpty())
+		{
+			return false;
+		}
+		return PhantomPartyManager.summonMissingCubic(phantom, wanted, 0, phantom.isAttackingNow() || underAttack(phantom), false, id ->
+		{
+		}, skill ->
+		{
+			phantom.doCast(skill);
+			return true;
+		});
+	}
+
+
+	/** @return whether the bot carries a pet collar or dragonflute */
+	private static boolean hasPetItem(Player phantom)
+	{
+		for (int itemId : LIVING_PET_ITEMS)
+		{
+			if (phantom.getInventory().getItemByItemId(itemId) != null)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Whether an item is one of the supplies a living bot keeps: shots, potions, Scrolls of Escape and Recovery, arrows, and its pet's collar, food and revive scrolls. */
 	private static boolean isLivingSupply(Player phantom, Item item)
 	{
 		final int id = item.getId();
+		if (LIVING_PET_ITEMS.contains(id) || ((LIVING_PET_FOODS.contains(id) || LIVING_PET_REVIVE_ITEMS.contains(id)) && hasPetItem(phantom)))
+		{
+			return true; // never sold: a pet lives on its collar (its pets row is keyed by the collar); its food and revive scrolls only with one
+		}
 		if ((id == LIVING_ESCAPE_ID) || ((id >= 8594) && (id <= 8599)))
 		{
 			return true; // Scrolls of Escape, and Scrolls: Recovery for a death penalty (FPC-338)
+		}
+		if (_livingBuysCrystals)
+		{
+			if (PhantomServitorRules.isCrystal(id) || reagentItems().contains(id))
+			{
+				return true; // its summoning crystals and skill reagents (bought in town, carried over from its row)
+			}
 		}
 		for (int potion : LIVING_POTION_IDS)
 		{
@@ -5577,6 +5940,7 @@ public class PhantomManager implements IXmlReader
 		if (data.play == null)
 		{
 			data.play = new PhantomPlaystyleEngine.PlayState();
+			data.play.skippedSetups = data.livingSkippedSetups;
 		}
 		// The class's own role resolves its style (FPC-131); parkAutoSkills self-guards (leaves AutoUse intact) when
 		// the playstyle can field nothing at this level, so a low-level hunter is never parked into silence.
@@ -5654,6 +6018,10 @@ public class PhantomManager implements IXmlReader
 	 */
 	private void tryHunterPlaystyle(Player phantom, Creature focus, PhantomData data)
 	{
+		if ((data.livingPack > 1) && !data.recruited && focus.isMonster())
+		{
+			gatherPack(phantom, focus.asMonster(), data); // AoE farming: a Living Population hunter whose cold verdict says a pack pays pulls one
+		}
 		final PhantomPlaystyleEngine.PlayState play = playStateFor(phantom, data);
 		if (play == null)
 		{
@@ -6566,6 +6934,127 @@ public class PhantomManager implements IXmlReader
 		return (data != null) && data.dormant;
 	}
 
+	/** Cold sim 4.0 (ColdModel 4): living bots buy their summoning crystals in town, so nobody tops them up and their stock goes with them hot and cold. */
+	private static volatile boolean _livingBuysCrystals;
+	/** Cold sim 4.0: where a living bot rests (its spot's rest point), or null to rest where it stands; set by the Living Population module. */
+	private static volatile java.util.function.Function<Player, Location> _livingRestPoint;
+	/** The monster types a living bot hunts first (its class quest's hunt), set by Living Population; null or empty for none. */
+	private static volatile java.util.function.Function<Player, java.util.Set<Integer>> _livingPrefer;
+
+	/**
+	 * @param lookup the monster types a living bot hunts first, or null for none
+	 */
+	public static void setLivingPrefer(java.util.function.Function<Player, java.util.Set<Integer>> lookup)
+	{
+		_livingPrefer = lookup;
+	}
+	/** A bot this close to its rest point has arrived. */
+	private static final int REST_POINT_ARRIVE = 150;
+	/** A bot that cannot reach its rest point in this long sits where it stands (the handoff's stuck watchdog, HotColdHandoff.STUCK_MS). */
+	private static final long REST_WALK_GIVE_UP_MS = 30_000L;
+
+	private static volatile java.util.Map<Integer, Integer> _reagents; // reagent item -> the most one cast consumes
+
+	/**
+	 * @return the reagents player skills consume (each class tree's active skills' itemConsumeId: Spirit Ore, Cursed Bone,
+	 *         Soul Ore and the like), not the summoning crystals ({@link PhantomServitorRules#CRYSTAL_ITEMS}); read once from the skill trees
+	 */
+	public static java.util.Set<Integer> reagentItems()
+	{
+		return reagentNeeds().keySet();
+	}
+
+	/**
+	 * @param itemId a reagent
+	 * @return the most of it one cast of any player skill consumes (a stack below this cannot pay for every skill using it), 0 for no reagent
+	 */
+	public static int reagentNeed(int itemId)
+	{
+		return reagentNeeds().getOrDefault(itemId, 0);
+	}
+
+	private static java.util.Map<Integer, Integer> reagentNeeds()
+	{
+		java.util.Map<Integer, Integer> reagents = _reagents;
+		if (reagents == null)
+		{
+			reagents = new java.util.TreeMap<>();
+			for (org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass playerClass : org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass.values())
+			{
+				for (org.l2jmobius.gameserver.model.skill.holders.SkillLearn learn : org.l2jmobius.gameserver.data.xml.SkillTreeData.getInstance().getCompleteClassSkillTree(playerClass).values())
+				{
+					final org.l2jmobius.gameserver.model.skill.Skill skill = org.l2jmobius.gameserver.data.xml.SkillData.getInstance().getSkill(learn.getSkillId(), learn.getSkillLevel());
+					if ((skill != null) && !skill.isPassive() && (skill.getItemConsumeId() > 0) && (skill.getItemConsumeCount() > 0) && !PhantomServitorRules.isCrystal(skill.getItemConsumeId()))
+					{
+						reagents.merge(skill.getItemConsumeId(), skill.getItemConsumeCount(), Math::max);
+					}
+				}
+			}
+			reagents = java.util.Collections.unmodifiableMap(reagents);
+			_reagents = reagents;
+		}
+		return reagents;
+	}
+
+	/** @param lookup where a living bot rests, or null to turn rest points off */
+	public static void setLivingRestPoint(java.util.function.Function<Player, Location> lookup)
+	{
+		_livingRestPoint = lookup;
+	}
+
+	/** @param on whether living bots buy their summoning crystals (cold sim 4.0), so no free crystals are given to them */
+	public static void setLivingBuysCrystals(boolean on)
+	{
+		_livingBuysCrystals = on;
+	}
+
+	/** @return whether living bots buy their summoning crystals (cold sim 4.0) */
+	public static boolean livingBuysCrystals()
+	{
+		return _livingBuysCrystals;
+	}
+
+	/**
+	 * A Living Population bot's summoning crystals and skill reagents, as its row carries them, given to its live body when it goes hot (3.0's port).
+	 * @param phantom its live body
+	 * @param crystals the crystals and reagents, by item id
+	 */
+	public void giveLivingCrystals(Player phantom, Map<Integer, Long> crystals)
+	{
+		crystals.forEach((id, count) ->
+		{
+			if (count > 0)
+			{
+				phantom.getInventory().addItem(ItemProcessType.REWARD, id, (int) Math.min(Integer.MAX_VALUE, count), phantom, null);
+			}
+		});
+	}
+
+	/**
+	 * @param phantom a Living Population bot's live body
+	 * @return the summoning crystals and skill reagents it holds, by item id (every kind, 0 for none)
+	 */
+	public Map<Integer, Long> captureLivingCrystals(Player phantom)
+	{
+		final Map<Integer, Long> out = new HashMap<>();
+		for (int id : PhantomServitorRules.CRYSTAL_ITEMS)
+		{
+			out.put(id, (long) phantom.getInventory().getInventoryItemCount(id, -1));
+		}
+		for (int id : reagentItems())
+		{
+			out.put(id, (long) phantom.getInventory().getInventoryItemCount(id, -1)); // the reagents it bought go back with it too
+		}
+		return out;
+	}
+
+	/** @return the cold row id of a live Living Population bot, or 0 for any other character (an autopilot's is negative) */
+	public long livingBotIdOf(Player player)
+	{
+		final PhantomData data = (player == null) ? null : _phantoms.get(player.getObjectId());
+		return (data == null) ? 0L : data.livingBotId;
+	}
+
 	/** @return {@code true} if the player is the live body of a simulation (livingpop) bot. */
 	public boolean isLivingPopulation(Player player)
 	{
@@ -7075,6 +7564,117 @@ public class PhantomManager implements IXmlReader
 		}
 	}
 
+	/** The pet items (ColdLife's, where the cold row keeps them too): what calls a pet, revives it (first found first used) and feeds it. */
+	private static final List<Integer> LIVING_PET_ITEMS = ColdLife.PET_ITEMS;
+	private static final List<Integer> LIVING_PET_REVIVE_ITEMS = ColdLife.PET_REVIVE_ITEMS;
+	private static final List<Integer> LIVING_PET_FOODS = ColdLife.PET_FOODS;
+
+	/**
+	 * A living bot's pet, as a player keeps one: called between fights from its collar or flute (never in a town, sitting, casting or in danger),
+	 * all of its own food in the bag moved into the pet's inventory (the pet eats from there below its hungry limit, Pet.FeedTask), sent at the
+	 * monster its owner fights (SummonAI does not assist on its own), and revived with a resurrection scroll when it dies (the server deletes it
+	 * with its collar 20 minutes after death). Game thread only.
+	 * shortcut: a summoner keeps to its servitors and never calls a pet, upgrade with the servitor-or-pet verdict (bot pets design, cold side).
+	 * @return whether it acted this tick (a summon or a revive)
+	 */
+	private boolean livingTendPet(Player phantom, PhantomData data, boolean danger)
+	{
+		if (phantom.isDead() || phantom.getPlayerClass().isSummoner())
+		{
+			return false;
+		}
+		final Summon summon = phantom.getSummon();
+		if ((summon != null) && summon.isPet())
+		{
+			final Pet pet = summon.asPet();
+			if (data.livingIdle && !pet.isDead())
+			{
+				pet.getInventory().transferItemsToOwner(); // its food back to the bag first: a stored pet's inventory is out of the bot's reach
+				pet.unSummon(phantom); // out only while it hunts: in town and on the road it would only eat
+				return false;
+			}
+			if (pet.isDead())
+			{
+				if (phantom.isReviveRequested())
+				{
+					// The scroll's Resurrection asks the owner to confirm (Player.reviveRequest): a bot has no client to click it, so it answers here.
+					if (phantom.isRevivingPet())
+					{
+						phantom.reviveAnswer(1);
+					}
+					return false;
+				}
+				if (danger || phantom.isCastingNow() || phantom.isSitting() || data.resting)
+				{
+					return false;
+				}
+				for (int itemId : LIVING_PET_REVIVE_ITEMS)
+				{
+					final Item scroll = phantom.getInventory().getItemByItemId(itemId);
+					final IItemHandler handler = (scroll == null) ? null : ItemHandler.getInstance().getHandler(scroll.getEtcItem());
+					if (handler != null)
+					{
+						final WorldObject before = phantom.getTarget();
+						phantom.setTarget(pet);
+						try
+						{
+							if (handler.onItemUse(phantom, scroll, false))
+							{
+								return true;
+							}
+						}
+						catch (Exception e)
+						{
+							LOGGER.warning(getClass().getSimpleName() + ": pet revive failed for " + phantom.getName() + ": " + e.getMessage());
+						}
+						phantom.setTarget(before);
+						break;
+					}
+				}
+				// shortcut: with no scroll (or one that failed) the pet is revived for free, so a bot never loses it to the 20-minute deletion; upgrade
+				// by sending it to town for a scroll in time.
+				pet.doRevive();
+				return true;
+			}
+			for (int foodId : pet.getPetData().getFood())
+			{
+				final Item food = phantom.getInventory().getItemByItemId(foodId);
+				if (food != null)
+				{
+					phantom.getInventory().transferItem(ItemProcessType.TRANSFER, food.getObjectId(), food.getCount(), pet.getInventory(), phantom, pet);
+				}
+			}
+			final WorldObject target = phantom.getTarget();
+			if ((target instanceof Monster) && !((Monster) target).isDead() && (phantom.isAttackingNow() || phantom.isCastingNow() || (((Monster) target).getTarget() == phantom)) && !pet.isCastingNow() && ((pet.getAI().getIntention() != Intention.ATTACK) || (pet.getAI().getAttackTarget() != target)))
+			{
+				pet.doSummonAttack((Monster) target);
+			}
+			return false;
+		}
+		if ((summon != null) || data.livingIdle || danger || phantom.isSitting() || phantom.isCastingNow() || phantom.isInsideZone(ZoneId.PEACE))
+		{
+			return false;
+		}
+		for (int itemId : LIVING_PET_ITEMS)
+		{
+			final Item collar = phantom.getInventory().getItemByItemId(itemId);
+			final IItemHandler handler = (collar == null) ? null : ItemHandler.getInstance().getHandler(collar.getEtcItem());
+			if (handler != null)
+			{
+				try
+				{
+					return handler.onItemUse(phantom, collar, false);
+				}
+				catch (Exception e)
+				{
+					LOGGER.warning(getClass().getSimpleName() + ": pet summon failed for " + phantom.getName() + ": " + e.getMessage());
+					return false;
+				}
+			}
+		}
+		return false;
+	}
+
 	/**
 	 * A summoner hunter's pet upkeep: calls the strongest servitor it can, gives each new one the spawn buff kit,
 	 * heals and recharges it, keeps its shields up, and sends it at the owner's target.
@@ -7099,9 +7699,9 @@ public class PhantomManager implements IXmlReader
 		final boolean busy = phantom.isAttackingNow() || underAttack(phantom);
 		if (pet == null)
 		{
-			if (busy)
+			if (busy || data.livingNoPet)
 			{
-				return false;
+				return false; // a living summoner whose servitor does not pay at its spot hunts alone
 			}
 			PhantomPartyManager.stockServitorCrystals(phantom);
 			final int summonId = PhantomServitorRules.pickSummon(id -> PhantomPartyManager.canCastSupportSkill(phantom, phantom.getKnownSkill(id), phantom));
@@ -7145,7 +7745,7 @@ public class PhantomManager implements IXmlReader
 			for (int buffId : PhantomServitorRules.SERVITOR_BUFFS)
 			{
 				final Skill buff = phantom.getKnownSkill(buffId);
-				if ((buff != null) && !pet.isAffectedBySkill(buffId) && PhantomPartyManager.canCastSupportSkill(phantom, buff, pet) && PhantomPartyManager.readyToCast(phantom))
+				if ((buff != null) && PhantomPartyManager.servitorBuffLands(pet, buff) && PhantomPartyManager.canCastSupportSkill(phantom, buff, pet) && PhantomPartyManager.readyToCast(phantom))
 				{
 					phantom.setTarget(pet);
 					phantom.doCast(buff);
@@ -7431,6 +8031,10 @@ public class PhantomManager implements IXmlReader
 				// Phase 2: an idle aggressor may react to a nearby flagged (purple) or red (PK) target. Personality,
 				// a per-consideration roll, cooldowns, level band, newbie protection, peace zones, and clan/ally
 				// membership all gate it, so reacting is occasional and never touches a friendly target.
+				if (seekCursed(phantom, data, now))
+				{
+					continue; // Zariche/Akamanah nearby: its bearer is fought, a dropped one is taken up
+				}
 				reactToFlagged(phantom, data, now);
 				if (data.pvpTargetOid == 0)
 				{
@@ -7628,6 +8232,50 @@ public class PhantomManager implements IXmlReader
 			_pvpVictimCooldownUntil.put(target.getObjectId(), now + cooldownMs); // stop other phantoms dogpiling it
 			beginPvp(phantom, data, target, now);
 		}
+	}
+
+	/**
+	 * Zariche and Akamanah draw every field hunter: a bearer in sight is attacked whatever the reaction roll, cooldown
+	 * or level gap (it is fair game for all), and a dropped one within reach is walked to and taken up. A bot already
+	 * holding one leaves both alone.
+	 * @return {@code true} when it is busy with a cursed weapon this tick
+	 */
+	private boolean seekCursed(Player phantom, PhantomData data, long now)
+	{
+		if (phantom.isCursedWeaponEquipped())
+		{
+			return false;
+		}
+		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE))
+		{
+			if (p.isCursedWeaponEquipped() && !p.isDead() && validPvpOpponent(phantom, p) && !p.isInsideZone(ZoneId.PEACE) && p.isAutoAttackable(phantom))
+			{
+				beginPvp(phantom, data, p, now);
+				return true;
+			}
+		}
+		for (CursedWeapon cw : CursedWeaponsManager.getInstance().getCursedWeapons())
+		{
+			final Item item = cw.isDropped() ? cw.getItem() : null;
+			if ((item == null) || !item.isSpawned() || (phantom.calculateDistance2D(item) > CURSED_SEEK_RANGE) || !item.getDropProtection().tryPickUp(phantom))
+			{
+				continue;
+			}
+			if (phantom.calculateDistance2D(item) > LOOT_PICKUP_RANGE)
+			{
+				if (!phantom.isMoving())
+				{
+					phantom.setRunning();
+					phantom.getAI().setIntention(Intention.MOVE_TO, item);
+				}
+			}
+			else
+			{
+				phantom.doPickupItem(item);
+			}
+			return true;
+		}
+		return false;
 	}
 
 	private static final String[] SPOT_WARN_LINES =
@@ -8442,7 +9090,7 @@ public class PhantomManager implements IXmlReader
 				for (int buffId : PhantomServitorRules.SERVITOR_BUFFS)
 				{
 					final Skill buff = phantom.getKnownSkill(buffId);
-					if ((buff != null) && !pet.isAffectedBySkill(buffId) && PhantomPartyManager.canCastSupportSkill(phantom, buff, pet) && data.encounterPrepDone.add(buffId))
+					if ((buff != null) && PhantomPartyManager.servitorBuffLands(pet, buff) && PhantomPartyManager.canCastSupportSkill(phantom, buff, pet) && data.encounterPrepDone.add(buffId))
 					{
 						phantom.setTarget(pet);
 						phantom.doCast(buff);
@@ -10206,6 +10854,11 @@ public class PhantomManager implements IXmlReader
 					continue;
 				}
 
+				if (tendHunterCubics(phantom, data))
+				{
+					continue; // a Living Population hunter busy summoning a cubic
+				}
+
 				// Post-kill breather + looting: a fighter is already on the corpse; a mage was sent to walk to it.
 				// Collect the drops here (adena + items) rather than relying on the native AutoPlay pickup, which is
 				// starved because the hunt loop re-assigns a target the instant the breather ends. Resume the hunt once
@@ -10483,6 +11136,32 @@ public class PhantomManager implements IXmlReader
 		{
 			candidates.addAll(low);
 		}
+		// A living bot on a class quest's hunt takes the quest's monsters first when any is in reach (the cold loop does the same).
+		final java.util.function.Function<Player, java.util.Set<Integer>> preferOf = _livingPrefer;
+		final java.util.Set<Integer> prefer = ((home != null) && (preferOf != null)) ? preferOf.apply(phantom) : null;
+		if ((prefer != null) && !prefer.isEmpty())
+		{
+			final List<Monster> wanted = new ArrayList<>();
+			for (Monster monster : candidates)
+			{
+				if (prefer.contains(monster.getId()))
+				{
+					wanted.add(monster);
+				}
+			}
+			for (Monster monster : low)
+			{
+				if (wanted.isEmpty() && prefer.contains(monster.getId()))
+				{
+					wanted.add(monster);
+				}
+			}
+			if (!wanted.isEmpty())
+			{
+				candidates.clear();
+				candidates.addAll(wanted);
+			}
+		}
 		candidates.sort(Comparator.comparingDouble(phantom::calculateDistance2D));
 		Monster best = null;
 		int bestPulled = Integer.MAX_VALUE;
@@ -10505,7 +11184,7 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/** @return the OTHER live aggressive monsters that would join a fight with {@code target}: those whose aggro range covers it */
-	private static List<Monster> aggroPulled(Monster target, List<Monster> nearby)
+	public static List<Monster> aggroPulled(Monster target, List<Monster> nearby)
 	{
 		final List<Monster> pulled = new ArrayList<>();
 		for (Monster other : nearby)
@@ -10522,7 +11201,7 @@ public class PhantomManager implements IXmlReader
 	 * @return {@code true} if the hunter would lose a fight with {@code target} and the aggressive monsters that join it: the
 	 *         damage it takes while killing them all (rough P.Atk / M.Atk formulas, no crits or potions) is over its HP budget
 	 */
-	private static boolean outmatchedBy(Player hunter, Monster target, List<Monster> joined)
+	public static boolean outmatchedBy(Player hunter, Monster target, List<Monster> joined)
 	{
 		final List<Monster> group = new ArrayList<>(joined); // the aggressive ones come first: a hunter turns on those that came for it
 		group.add(target);
@@ -10896,30 +11575,81 @@ public class PhantomManager implements IXmlReader
 		return true;
 	}
 
-	/** The Scroll: Recovery grade a character of this level can read (8594 no grade up to S grade 8599). */
-	static int recoveryScrollFor(int level)
+	/**
+	 * A living bot with a pet collar or dragonflute buys, at the shop price, what its pet eats in an hour of fighting (the pet's own battle
+	 * feed per 10-second feed tick, Pet.FeedTask, against what one of its foods restores, PetFood) less what it and the pet already carry,
+	 * and one revive scroll when it has none. The pet's level is its collar's enchant. Game thread only.
+	 * @return the adena it spent
+	 */
+	public long livingBuyPetFood(Player phantom)
 	{
-		if (level <= 19)
+		if ((phantom == null) || phantom.isDead() || (phantom.getKarma() > 0))
 		{
-			return 8594;
+			return 0;
 		}
-		if (level <= 39)
+		Item collar = null;
+		for (int itemId : LIVING_PET_ITEMS)
 		{
-			return 8595;
+			collar = (collar != null) ? collar : phantom.getInventory().getItemByItemId(itemId);
 		}
-		if (level <= 51)
+		final long[] plan = (collar == null) ? null : petFood(collar.getId(), Math.max(1, collar.getEnchantLevel()));
+		final long before = phantom.getAdena();
+		if (plan != null)
 		{
-			return 8596;
+			final int foodId = (int) plan[0];
+			final long wanted = (long) Math.ceil((360.0 * plan[2]) / plan[1]); // 360 feed ticks an hour
+			long have = phantom.getInventory().getInventoryItemCount(foodId, -1);
+			final Summon summon = phantom.getSummon();
+			if ((summon != null) && summon.isPet())
+			{
+				have += summon.asPet().getInventory().getInventoryItemCount(foodId, -1);
+			}
+			final long buy = Math.min(Math.max(0, wanted - have), phantom.getAdena() / plan[4]);
+			if ((buy > 0) && phantom.reduceAdena(ItemProcessType.BUY, (int) (buy * plan[4]), null, false))
+			{
+				phantom.getInventory().addItem(ItemProcessType.BUY, foodId, (int) buy, phantom, null);
+			}
 		}
-		if (level <= 60)
+		boolean hasRevive = false;
+		for (int itemId : LIVING_PET_REVIVE_ITEMS)
 		{
-			return 8597;
+			hasRevive |= phantom.getInventory().getItemByItemId(itemId) != null;
 		}
-		if (level <= 75)
+		final ItemTemplate revive = ItemData.getInstance().getTemplate(LIVING_PET_REVIVE_ITEMS.get(0));
+		if (!hasRevive && (revive != null) && (revive.getReferencePrice() > 0) && (phantom.getAdena() >= revive.getReferencePrice()) && phantom.reduceAdena(ItemProcessType.BUY, (int) revive.getReferencePrice(), null, false))
 		{
-			return 8598;
+			phantom.getInventory().addItem(ItemProcessType.BUY, revive.getId(), 1, phantom, null);
 		}
-		return 8599;
+		return before - phantom.getAdena();
+	}
+
+	/**
+	 * What a pet eats, from the server's data: its first food (the pet XML), the fed one of them restores (its PetFood skill's feed x PetFoodRate), the
+	 * pet's feed a 10-second feed tick in battle and out of it at this level (Pet.FeedTask), and the food's shop price.
+	 * @param collarId the collar or flute
+	 * @param level the pet's level
+	 * @return {foodId, feedPerFood, feedBattle, feedNormal, price}, or null when the item calls no pet or its food has no feed or price
+	 */
+	public static long[] petFood(int collarId, int level)
+	{
+		final PetData pet = PetDataTable.getInstance().getPetDataByItemId(collarId);
+		final PetLevelData data = (pet == null) ? null : pet.getPetLevelData(level);
+		if ((data == null) || pet.getFood().isEmpty())
+		{
+			return null;
+		}
+		final int foodId = pet.getFood().iterator().next();
+		final ItemTemplate food = ItemData.getInstance().getTemplate(foodId);
+		final SkillHolder[] feeds = (food == null) ? null : food.getSkills();
+		final Skill feedSkill = ((feeds == null) || (feeds.length == 0)) ? null : SkillData.getInstance().getSkill(feeds[0].getSkillId(), feeds[0].getSkillLevel());
+		final long perFood = (feedSkill == null) ? 0 : (long) feedSkill.getFeed() * RatesConfig.PET_FOOD_RATE;
+		return ((perFood > 0) && (food.getReferencePrice() > 0)) ? new long[] {foodId, perFood, data.getPetFeedBattle(), data.getPetFeedNormal(), food.getReferencePrice()} : null;
+	}
+
+	/** The Scroll: Recovery grade a character of this level can read (LivingSupplies.recoveryScrollFor). */
+	public static int recoveryScrollFor(int level)
+	{
+		return org.l2jmobius.gameserver.livingpop.LivingSupplies.recoveryScrollFor(level);
 	}
 
 	private void supervise()
@@ -11055,6 +11785,10 @@ public class PhantomManager implements IXmlReader
 				// below (dormancy would restart its auto-hunt, roam would walk it off its route).
 				if (data.livingIdle)
 				{
+					if ((data.livingBotId != 0) && !data.autopilot)
+					{
+						livingTendPet(phantom, data, false); // its pet goes back in its collar (a dead one is revived first)
+					}
 					continue;
 				}
 
@@ -11124,6 +11858,11 @@ public class PhantomManager implements IXmlReader
 				{
 					continue;
 				}
+				// A living bot with a pet collar or dragonflute calls its pet, feeds it, sends it at its target and revives it (bot pets, hot first).
+				if (living && !data.autopilot && livingTendPet(phantom, data, danger))
+				{
+					continue;
+				}
 				// A living bot in a party of living bots keeps to its leader and joins the leader's fight, as party members do.
 				final Player partyLeader = living ? livingPartyLeader(phantom) : null;
 				if (partyLeader != null)
@@ -11148,6 +11887,11 @@ public class PhantomManager implements IXmlReader
 						}
 					}
 				}
+				if (danger && (data.restWalkUntil != 0))
+				{
+					data.restWalkUntil = 0; // attacked on the way to its rest point: it fights first
+					wake(phantom);
+				}
 				if (data.resting)
 				{
 					if (danger || ((phantom.getCurrentHpPercent() >= REST_STAND_PERCENT) && (phantom.getCurrentMpPercent() >= REST_MP_STAND_PERCENT)))
@@ -11156,8 +11900,29 @@ public class PhantomManager implements IXmlReader
 						data.resting = false;
 					}
 				}
-				else if (!danger && ((phantom.getCurrentHpPercent() < (living ? LIVING_REST_SIT_PERCENT : REST_SIT_PERCENT)) || (phantom.getCurrentMpPercent() < (living ? LIVING_REST_MP_SIT_PERCENT : REST_MP_SIT_PERCENT))))
+				else if (!danger && ((data.restWalkUntil != 0) || (phantom.getCurrentHpPercent() < (living ? LIVING_REST_SIT_PERCENT : REST_SIT_PERCENT)) || (phantom.getCurrentMpPercent() < (living ? LIVING_REST_MP_SIT_PERCENT : REST_MP_SIT_PERCENT))))
 				{
+					// A solo living bot walks to its spot's rest point first (cold sim 4.0 step 1; the cold loop walks there too).
+					final Location restPoint = (living && (partyLeader == null) && (_livingRestPoint != null)) ? _livingRestPoint.apply(phantom) : null;
+					if ((restPoint != null) && (phantom.calculateDistance2D(restPoint) > REST_POINT_ARRIVE) && ((data.restWalkUntil == 0) || (now < data.restWalkUntil)))
+					{
+						if (data.restWalkUntil == 0)
+						{
+							data.restWalkUntil = now + REST_WALK_GIVE_UP_MS;
+							if (phantom.isAutoPlaying())
+							{
+								AutoPlayTaskManager.getInstance().stopAutoPlay(phantom);
+							}
+							phantom.setTarget(null);
+						}
+						if (!phantom.isMoving())
+						{
+							phantom.setRunning();
+							phantom.getAI().setIntention(Intention.MOVE_TO, restPoint);
+						}
+						continue;
+					}
+					data.restWalkUntil = 0;
 					startRest(phantom);
 					data.resting = true;
 				}
@@ -11245,9 +12010,9 @@ public class PhantomManager implements IXmlReader
 		final Player leader = members.get(0);
 		try
 		{
-			if (leader.isInParty() && !livingOnly(leader.getParty()))
+			if ((leader.isInParty() && !livingOnly(leader.getParty())) || (CursedWeaponsManager.getInstance().checkOwnsWeaponId(leader.getObjectId()) >= 0))
 			{
-				return 0; // the leader is in a player's party: no bot party now
+				return 0; // the leader is in a player's party, or bears a cursed weapon (no party, stock rule): no bot party now
 			}
 			if (!leader.isInParty())
 			{
@@ -11260,9 +12025,9 @@ public class PhantomManager implements IXmlReader
 				{
 					member.getParty().removePartyMember(member, PartyMessageType.LEFT); // an old bot party it has left
 				}
-				if (member.isInParty())
+				if (member.isInParty() || (CursedWeaponsManager.getInstance().checkOwnsWeaponId(member.getObjectId()) >= 0))
 				{
-					continue; // already with the leader, or in a player's party
+					continue; // already with the leader, or in a player's party; a cursed weapon's bearer cannot be in a party (stock rule)
 				}
 				if (leader.getParty().getMemberCount() < 9)
 				{

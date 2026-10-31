@@ -1,0 +1,300 @@
+quest_id	quest_name	quest_run	task	kind	npc_id	npc_name	npc_spawns	spawn_at	gives	takes	monster_ids	item_id	need_count	chance	count_rule	equip_item	requires	ground	next_step	reward_items	reward_exp	reward_sp	sp_per_item	adena	quest_timer_reason	drop_pool
+216	Trial of the Guildsman	yes	1	talk	30103	Valkon	Giran/GiranNPCs@83264,146602,-3464		3120:1															2000		
+216	Trial of the Guildsman	yes	2	hunt							20154;20155;20156	3121	1	1	1			T:39730,146346,0:4611104:20155=2;20156=3								
+216	Trial of the Guildsman	yes	3	talk	30283	Altran	TalkingIsland/TalkingIslandNPCs@-85026,242689,-3720		3122:1;3123:1;3124:1;3024:1	3121:1;3120:1																
+216	Trial of the Guildsman	yes	4	talk	30210	Norman	Gludin/GludinVillageNPCs@-81857,153545,-3171		3125:1;3126:1	3123:1																
+216	Trial of the Guildsman	yes	5	talk	30688	Duning	Hunters/HuntersNPCs@117613,75310,-2648		3127:1	3126:1																
+216	Trial of the Guildsman	yes	6	hunt							20267;20268;20269;20270;20271	3128	30	1	1		has 3127	T:81232,126548,0:2220008:20269=1;20270=1;20271=1								
+216	Trial of the Guildsman	yes	7	talk	30688	Duning	Hunters/HuntersNPCs@117613,75310,-2648			3127:1																
+216	Trial of the Guildsman	yes	8	talk	30210	Norman	Gludin/GludinVillageNPCs@-81857,153545,-3171		3129:1	3128:-1																
+216	Trial of the Guildsman	yes	9	hunt							20200;20201	3130	70	1	5		has 3129	T:51275,153625,0:1953848:20200=2;20202=2								
+216	Trial of the Guildsman	yes	9	hunt							20202	3132	70	1	7		has 3129	T:51275,153625,0:1953848:20200=2;20202=2								
+216	Trial of the Guildsman	yes	10	hunt							20083	3131	70	1	7		has 3129	T:-12921,192452,0:2532810:20083=2								
+216	Trial of the Guildsman	yes	11	hunt							20168	3133	70	1	10		has 3129	T:10928,179275,0:7823110:20168=6								
+216	Trial of the Guildsman	yes	12	talk	30210	Norman	Gludin/GludinVillageNPCs@-81857,153545,-3171		3134:7	3125:1;3129:1;3130:-1;3131:-1;3132:-1;3133:-1																
+216	Trial of the Guildsman	yes	13	talk	30298	Pinter	Gludio/GludioNPCs@-15349,124763,-3113		3135:1	3124:1																
+216	Trial of the Guildsman	yes	14	hunt							20079;20080	3136	70	1	5			T:-14502,178310,0:95811:20079=1;20080=1								
+216	Trial of the Guildsman	yes	15	talk	30298	Pinter	Gludio/GludioNPCs@-15349,124763,-3113		3138:7	3136:-1;3135:1																
+216	Trial of the Guildsman	yes	16	talk	30298	Pinter	Gludio/GludioNPCs@-15349,124763,-3113		3139:7	3134:7;3138:7;3024:1														45500		
+216	Trial of the Guildsman	yes	17	talk	30103	Valkon	Giran/GiranNPCs@83264,146602,-3464			3122:1;3139:-1									done	3119:1	80993	12250				
+221	Testimony of Prosperity	yes	1	talk	30104	Parman	Giran/GiranNPCs@83263,146736,-3464		3239:1																	
+221	Testimony of Prosperity	yes	2	talk	30466	Bright	Dion/DionNPCs@21535,145958,-3156		3264:1																	
+221	Testimony of Prosperity	yes	3	hunt							20223	3265	20	0.3	1		has 3264	T:39730,146346,0:4611104:20155=2;20156=3								
+221	Testimony of Prosperity	yes	3	hunt							20154	3265	20	0.6	1		has 3264	T:39730,146346,0:4611104:20155=2;20156=3								
+221	Testimony of Prosperity	yes	3	hunt							20155	3265	20	0.8	1		has 3264	T:39730,146346,0:4611104:20155=2;20156=3								
+221	Testimony of Prosperity	yes	3	hunt							20156	3265	20	1	1		has 3264	T:39730,146346,0:4611104:20155=2;20156=3								
+221	Testimony of Prosperity	yes	4	hunt							20228	3266	10	1	1		has 3264	T:21219,122946,0:22513382:20228=8								
+221	Testimony of Prosperity	yes	5	talk	30466	Bright	Dion/DionNPCs@21535,145958,-3156		3267:1	3264:1;3266:10;3265:20																
+221	Testimony of Prosperity	yes	6	talk	30620	Emily	Dion/DionNPCs@20609,145993,-3123		3243:1	3267:1																
+221	Testimony of Prosperity	yes	7	talk	30597	Piotur	Gludin/GludinVillageNPCs@-85700,106591,-3555		3242:1																	
+221	Testimony of Prosperity	yes	8	talk	30005	Wilford	TalkingIsland/TalkingIslandNPCs@-81512,243424,-3712		3428:1																	
+221	Testimony of Prosperity	yes	9	talk	30368	Lilith	TalkingIsland/TalkingIslandNPCs@-85301,244587,-3720		3244:1	3428:1																
+221	Testimony of Prosperity	yes	10	talk	30531	Lockirin	DwarvenTerritory/DwarvenVillageNPCs@116226,-178529,-944		3246:1;3247:1;3248:1;3249:1;3250:1;3251:1																	
+221	Testimony of Prosperity	yes	11	talk	30532	Spiron	DwarvenTerritory/DwarvenVillageNPCs@116190,-178441,-944			3247:1																
+221	Testimony of Prosperity	yes	12	talk	30533	Balanki	DwarvenTerritory/DwarvenVillageNPCs@116016,-178615,-944			3248:1																
+221	Testimony of Prosperity	yes	13	talk	30534	Keef	DwarvenTerritory/DwarvenVillageNPCs@116190,-178615,-944			3249:1																
+221	Testimony of Prosperity	yes	14	talk	30535	Filaur	DwarvenTerritory/DwarvenVillageNPCs@116103,-178407,-944			3250:1																
+221	Testimony of Prosperity	yes	15	talk	30536	Arin	DwarvenTerritory/DwarvenVillageNPCs@116103,-178653,-944			3251:1																
+221	Testimony of Prosperity	yes	16	talk	30517	Shari	DwarvenTerritory/DwarvenVillageNPCs@116192,-181072,-1336		3252:1																	
+221	Testimony of Prosperity	yes	17	talk	30519	Mion	DwarvenTerritory/DwarvenVillageNPCs@116268,-177524,-880		3253:1																	
+221	Testimony of Prosperity	yes	18	talk	30553	Maryse Redbonnet	DwarvenTerritory/DwarvenVillageNPCs@116852,-183595,-1568		3255:1																	
+221	Testimony of Prosperity	yes	19	talk	30553	Maryse Redbonnet	DwarvenTerritory/DwarvenVillageNPCs@116852,-183595,-1568		3254:1	3255:1														15000		
+221	Testimony of Prosperity	yes	20	talk	30555	Torocco	DwarvenTerritory/DwarvenVillageNPCs@114866,-180328,-881		3263:1																	
+221	Testimony of Prosperity	yes	21	talk	30554	Bolter	DwarvenTerritory/DwarvenVillageNPCs@112656,-174864,-608		3257:1																	
+221	Testimony of Prosperity	yes	22	talk	30556	Toma		30556@151680,-174891,-1782	3256:1																	
+221	Testimony of Prosperity	yes	23	talk	30536	Arin	DwarvenTerritory/DwarvenVillageNPCs@116103,-178653,-944		3262:1	3256:1																
+221	Testimony of Prosperity	yes	24	talk	30535	Filaur	DwarvenTerritory/DwarvenVillageNPCs@116103,-178407,-944		3261:1	3257:1																
+221	Testimony of Prosperity	yes	25	talk	30534	Keef	DwarvenTerritory/DwarvenVillageNPCs@116190,-178615,-944		3260:1	3263:1														5000		
+221	Testimony of Prosperity	yes	26	talk	30533	Balanki	DwarvenTerritory/DwarvenVillageNPCs@116016,-178615,-944		3259:1	3254:1;3253:1																
+221	Testimony of Prosperity	yes	27	talk	30532	Spiron	DwarvenTerritory/DwarvenVillageNPCs@116190,-178441,-944		3258:1	3252:1																
+221	Testimony of Prosperity	yes	28	talk	30531	Lockirin	DwarvenTerritory/DwarvenVillageNPCs@116226,-178529,-944		3241:1	3246:1;3258:1;3259:1;3260:1;3261:1;3262:1																
+221	Testimony of Prosperity	yes	29	talk	30104	Parman	Giran/GiranNPCs@83263,146736,-3464		3269:1;3240:1	3242:1;3243:1;3244:1;3241:1;3239:1																
+221	Testimony of Prosperity	yes	30	talk	30621	Nikola	Others/20_21@10580,118027,-3672		3270:1	3269:1																
+221	Testimony of Prosperity	yes	31	talk	30622	Box Of Titan	Others/20_21@15443,119719,-12086		3271:1	3270:1																
+221	Testimony of Prosperity	yes	32	talk	30621	Nikola	Others/20_21@10580,118027,-3672		3272:1;3023:1	3271:1																
+221	Testimony of Prosperity	yes	33	hunt							20157	3273	20	0.2	1			T:24629,104865,0:18020285:20232=7;20233=10;20234=8								
+221	Testimony of Prosperity	yes	33	hunt							20230	3273	20	0.3	1			T:24629,104865,0:18020285:20232=7;20233=10;20234=8								
+221	Testimony of Prosperity	yes	33	hunt							20232	3273	20	0.5	1			T:24629,104865,0:18020285:20232=7;20233=10;20234=8								
+221	Testimony of Prosperity	yes	33	hunt							20234	3273	20	0.6	1			T:24629,104865,0:18020285:20232=7;20233=10;20234=8								
+221	Testimony of Prosperity	yes	33	hunt							20233	3275	10	0.2	1			T:24629,104865,0:18020285:20232=7;20233=10;20234=8								
+221	Testimony of Prosperity	yes	34	hunt							20231	3274	10	0.2	1			T:19460,103353,0:22335843:20231=10								
+221	Testimony of Prosperity	yes	35	talk	30622	Box Of Titan	Others/20_21@15443,119719,-12086		3245:1	3273:20;3274:10;3275:10														6500		
+221	Testimony of Prosperity	yes	36	talk	30104	Parman	Giran/GiranNPCs@83263,146736,-3464			3245:1;3240:1									done	3238:1	12969	1000				
+224	Test of Sagittarius	yes	1	talk	30702	Bernard	Hunters/HuntersNPCs@117598,77264,-2585		3294:1																	
+224	Test of Sagittarius	yes	2	talk	30626	Hamil	Dion/FloranVillageNPCs@15734,174805,-3636		3295:1	3294:1																
+224	Test of Sagittarius	yes	3	talk	30653	Sir Aron Tanford	Others/19_24@-6774,202086,-3649			3295:1																
+224	Test of Sagittarius	yes	4	hunt							20079;20080;20081;20082;20084;20086;20089;20090	3298	10	0.5	1			T:-17913,178507,0:115690:20082=1;20084=1;20086=2								
+224	Test of Sagittarius	yes	5	talk	30626	Hamil	Dion/FloranVillageNPCs@15734,174805,-3636		3296:1	3298:10																
+224	Test of Sagittarius	yes	6	talk	30514	Vokian	Giran/GiranNPCs@80464,144368,-3533			3296:1																
+224	Test of Sagittarius	yes	7	hunt							20269;20270	3299	10	0.5	1			T:81232,126548,0:2220008:20269=1;20270=1								
+224	Test of Sagittarius	yes	8	talk	30514	Vokian	Giran/GiranNPCs@80464,144368,-3533																			
+224	Test of Sagittarius	yes	9	talk	30626	Hamil	Dion/FloranVillageNPCs@15734,174805,-3636		3297:1	3299:10																
+224	Test of Sagittarius	yes	10	talk	30717	Gauen	Oren/IvoryTowerNPCs@85332,16592,-2285			3297:1																
+224	Test of Sagittarius	yes	11	hunt							20230;20232;20234	3303	1	0.1	1			T:24629,104865,0:18020285:20232=7;20233=10;20234=8								
+224	Test of Sagittarius	yes	11	hunt							20233	3304	1	0.1	1			T:24629,104865,0:18020285:20232=7;20233=10;20234=8								
+224	Test of Sagittarius	yes	12	hunt							20551	3302	1	0.1	1			T:71341,123826,0:1533968:20551=1								
+224	Test of Sagittarius	yes	13	hunt							20563	3305	1	0.1	1			T:87681,12715,0:11898976:20563=4								
+224	Test of Sagittarius	yes	14	talk	30717	Gauen	Oren/IvoryTowerNPCs@85332,16592,-2285		3028:1;17:10	3305:1;3302:1;3304:1;3303:1																
+224	Test of Sagittarius	yes	15	talk	30626	Hamil	Dion/FloranVillageNPCs@15734,174805,-3636																			
+224	Test of Sagittarius	yes	16	hunt							20577;20578;20579;20580;20581;20582	3300	1	0.007918	1	3028		T:94738,91606,0:3994448:20578=2;20579=3								
+224	Test of Sagittarius	yes	17	talk	30626	Hamil	Dion/FloranVillageNPCs@15734,174805,-3636			3028:1;3300:1									done	3293:1	54726	20250				
+226	Test of the Healer	yes	1	talk	30473	Bandellos	Giran/GiranNPCs@85829,148365,-3392		2810:1																	
+226	Test of the Healer	yes	2	talk	30428	Perrin	Gludin/GludinVillageNPCs@-93275,147654,-2674																			
+226	Test of the Healer	yes	3	hunt							27134		1	1	1			H:27134=1								
+226	Test of the Healer	yes	4	talk	30428	Perrin	Gludin/GludinVillageNPCs@-93275,147654,-2674			2810:1																
+226	Test of the Healer	yes	5	talk	30424	Allana	Gludin/GludinVillageNPCs@-92310,154223,-3284																			
+226	Test of the Healer	yes	6	talk	30658	Gupu	Gludio/GludioNPCs@-28103,120600,-3729																			
+226	Test of the Healer	yes	7	talk	30658	Gupu	Gludio/GludioNPCs@-28103,120600,-3729		2812:1															100000		
+226	Test of the Healer	yes	8	talk	30660	Windy Shaoring	Others/19_23@-21101,178989,-4094		2814:1	2812:1																
+226	Test of the Healer	yes	9	talk	30658	Gupu	Gludio/GludioNPCs@-28103,120600,-3729		2813:1	2814:1																
+226	Test of the Healer	yes	10	talk	30327	Sorius	Gludio/GludioNPCs@-13440,122643,-3103		2815:1																	
+226	Test of the Healer	yes	11	talk	30674	Daurin Hammercrush	Others/17_21@-97611,106574,-3388			2815:1																
+226	Test of the Healer	yes	12	hunt							27123	2816	1	1	1			H:27123=1								
+226	Test of the Healer	yes	13	talk	30674	Daurin Hammercrush	Others/17_21@-97611,106574,-3388																			
+226	Test of the Healer	yes	14	talk	30661	Mysterious Dark Elf	DarkElfTerritory/DarkElfVillageNPCs@-59985,79234,-3496;(+2 more)																			
+226	Test of the Healer	yes	15	hunt							27124	2817	1	1	1			H:27124=1								
+226	Test of the Healer	yes	16	talk	30661	Mysterious Dark Elf	DarkElfTerritory/DarkElfVillageNPCs@-59985,79234,-3496;(+2 more)																			
+226	Test of the Healer	yes	17	hunt							27125	2818	1	1	1			H:27125=1								
+226	Test of the Healer	yes	18	talk	30661	Mysterious Dark Elf	DarkElfTerritory/DarkElfVillageNPCs@-59985,79234,-3496;(+2 more)																			
+226	Test of the Healer	yes	19	hunt							27127	2819	1	1	1			H:27127=1								
+226	Test of the Healer	yes	20	talk	30661	Mysterious Dark Elf	DarkElfTerritory/DarkElfVillageNPCs@-59985,79234,-3496;(+2 more)																			
+226	Test of the Healer	yes	21	talk	30662	Piper Longbow	DarkElfTerritory/DarkElfVillageNPCs@-13742,44298,-3592																			
+226	Test of the Healer	yes	22	talk	30665	Kristina	Others/18_20@-53664,85862,-3504		2811:1	2816:1;2817:1;2818:1;2819:1																
+226	Test of the Healer	yes	23	talk	30327	Sorius	Gludio/GludioNPCs@-13440,122643,-3103			2811:1																
+226	Test of the Healer	yes	24	talk	30473	Bandellos	Giran/GiranNPCs@85829,148365,-3392			2813:1									done	2820:1	134839	50000				
+227	Test of the Reformer	yes	1	talk	30118	Pupina	Giran/GiranNPCs@86485,148384,-3392		2822:1																	
+227	Test of the Reformer	yes	2	hunt							27099	2831	7	1	1			P:53112,143483,-3907:7634592:27099=13								
+227	Test of the Reformer	yes	3	hunt							27128	2832	1	1	1			H:27128=1								
+227	Test of the Reformer	yes	4	talk	30118	Pupina	Giran/GiranNPCs@86485,148384,-3392		2823:1	2822:1;2832:1																
+227	Test of the Reformer	yes	5	talk	30666	Sla	Others/19_23@-671,179051,-3708		2824:1	2823:1																
+227	Test of the Reformer	yes	6	talk	30668	Katari	DarkElfTerritory/DarkElfVillageNPCs@-3826,40264,-3672			2824:1																
+227	Test of the Reformer	yes	7	hunt							27129		1	1	1			H:27129=1								
+227	Test of the Reformer	yes	8	talk	30732	Ol Mahum Pilgrim		30732@-4015,40141,-3664	2826:1																	
+227	Test of the Reformer	yes	9	talk	30668	Katari	DarkElfTerritory/DarkElfVillageNPCs@-3826,40264,-3672																			
+227	Test of the Reformer	yes	10	hunt							27130	2833	1	1	1			H:27130=1								
+227	Test of the Reformer	yes	11	talk	30668	Katari	DarkElfTerritory/DarkElfVillageNPCs@-3826,40264,-3672		2827:1	2833:1																
+227	Test of the Reformer	yes	12	talk	30666	Sla	Others/19_23@-671,179051,-3708		2825:3	2826:1																
+227	Test of the Reformer	yes	13	talk	30669	Kakan	OrcTerritory/OrcVillageNPCs@-9563,-89959,-2320																			
+227	Test of the Reformer	yes	14	hunt							27131		1	1	1			H:27131=1								
+227	Test of the Reformer	yes	15	talk	30669	Kakan	OrcTerritory/OrcVillageNPCs@-9563,-89959,-2320		3037:1	2825:1																
+227	Test of the Reformer	yes	16	talk	30670	Nyakuri	Others/23_12@125832,-180002,-1773																			
+227	Test of the Reformer	yes	17	hunt							27132		1	1	1			H:27132=1								
+227	Test of the Reformer	yes	18	talk	30670	Nyakuri	Others/23_12@125832,-180002,-1773		2828:1	2825:1																
+227	Test of the Reformer	yes	19	talk	30667	Ramus	TalkingIsland/TalkingIslandNPCs@-112206,244303,-3448		2829:1	2825:1																
+227	Test of the Reformer	yes	20	hunt							20404	2834	1	1	1			T:41654,246381,0:542381:20404=2								
+227	Test of the Reformer	yes	21	hunt							20104	2835	1	1	1			P:43173,247599,-6513:2729265:20102=2;20104=2								
+227	Test of the Reformer	yes	21	hunt							20102	2836	1	1	1			P:43173,247599,-6513:2729265:20102=2;20104=2								
+227	Test of the Reformer	yes	22	hunt							20022	2837	1	1	1			T:44164,246571,0:145742:20022=2;20100=1								
+227	Test of the Reformer	yes	22	hunt							20100	2838	1	1	1			T:44164,246571,0:145742:20022=2;20100=1								
+227	Test of the Reformer	yes	23	talk	30667	Ramus	TalkingIsland/TalkingIslandNPCs@-112206,244303,-3448		2830:1	2834:1;2835:1;2836:1;2837:1;2838:1;2829:1																
+227	Test of the Reformer	yes	24	talk	30666	Sla	Others/19_23@-671,179051,-3708			2827:1;3037:1;2828:1;2830:1									done	2821:1	164032	17500				
+229	Test of Witchcraft	yes	1	talk	30630	Orim	Giran/GiranNPCs@69976,109692,-3702		3308:1																	
+229	Test of Witchcraft	yes	2	talk	30098	Alexandria	Giran/GiranNPCs@79599,145457,-3494		3309:1	3308:1																
+229	Test of Witchcraft	yes	3	talk	30110	Iker	Giran/GiranNPCs@85289,153341,-3494		3310:1																	
+229	Test of Witchcraft	yes	4	hunt							20557	3311	20	1	1		has 3310	T:57402,30692,0:2423528:20557=2								
+229	Test of Witchcraft	yes	5	hunt							20565	3313	20	1	1		has 3310	T:88758,19467,0:7824176:20565=3								
+229	Test of Witchcraft	yes	6	hunt							20577;20578	3312	20	0.5	1		has 3310	T:94738,91606,0:3994448:20578=2;20579=3								
+229	Test of Witchcraft	yes	6	hunt							20579;20580	3312	20	0.6	1		has 3310	T:94738,91606,0:3994448:20578=2;20579=3								
+229	Test of Witchcraft	yes	6	hunt							20581;20582	3312	20	0.7	1		has 3310	T:94738,91606,0:3994448:20578=2;20579=3								
+229	Test of Witchcraft	yes	7	talk	30110	Iker	Giran/GiranNPCs@85289,153341,-3494		3317:1	3310:1;3311:-1;3313:-1;3312:-1																
+229	Test of Witchcraft	yes	8	talk	30476	Kaira	Giran/GiranNPCs@78928,149041,-3596		3318:1																	
+229	Test of Witchcraft	yes	9	talk	30063	Lara	Dion/DionNPCs@19223,146228,-3069		3314:1																	
+229	Test of Witchcraft	yes	10	hunt							27099	3319	1	1	1		has 3314	P:53112,143483,-3907:7634592:27099=13								
+229	Test of Witchcraft	yes	11	talk	30314	Nestle	Gludin/GludinVillageNPCs@-80108,153307,-3162		3315:1																	
+229	Test of Witchcraft	yes	12	talk	30435	Leopold	Gludin/GludinVillageNPCs@-79705,155131,-3176		3316:1	3315:1																
+229	Test of Witchcraft	yes	13	hunt							27100		3	1	1			P:-26589,175190,-4196:313088769:27100=8								3320;3321;3322
+229	Test of Witchcraft	yes	14	talk	30630	Orim	Giran/GiranNPCs@69976,109692,-3702		3323:1	3317:1;3318:1;3319:1;3320:1;3321:1;3322:1;3309:1																
+229	Test of Witchcraft	yes	15	hunt							27101		1	1	1			H:27101=1								
+229	Test of Witchcraft	yes	16	talk	30630	Orim	Giran/GiranNPCs@69976,109692,-3702		3324:1;3325:1;3326:1	3323:1																
+229	Test of Witchcraft	yes	17	talk	30417	Sir Klaus Vasper	Gludin/GludinVillageNPCs@-82437,150282,-3129		3327:1	3325:1																
+229	Test of Witchcraft	yes	18	talk	30188	Vadin	Oren/OrenNPCs@83469,53215,-1454		3328:1	3327:1																
+229	Test of Witchcraft	yes	19	hunt							20601;20602	3329	20	0.5	1		has 3328	P:103998,81783,-2517:410666223:20601=28;20602=20								
+229	Test of Witchcraft	yes	20	talk	30188	Vadin	Oren/OrenNPCs@83469,53215,-1454		3330:1	3329:-1;3328:-1																
+229	Test of Witchcraft	yes	21	talk	30417	Sir Klaus Vasper	Gludin/GludinVillageNPCs@-82437,150282,-3129		3029:1	3330:1																
+229	Test of Witchcraft	yes	22	talk	30110	Iker	Giran/GiranNPCs@85289,153341,-3494		3331:1;3332:1	3326:1																
+229	Test of Witchcraft	yes	23	talk	30630	Orim	Giran/GiranNPCs@69976,109692,-3702																			
+229	Test of Witchcraft	yes	24	talk	30633	Evert	Dion/FloranVillageNPCs@13258,169790,-3705		3335:1																	
+229	Test of Witchcraft	yes	25	hunt							27101	3333	1	1	1	3029	has 3335	H:27101=1								
+229	Test of Witchcraft	yes	25	hunt							27101	3334	1	1	1	3029	has 3335	H:27101=1								
+229	Test of Witchcraft	yes	26	talk	30630	Orim	Giran/GiranNPCs@69976,109692,-3702			3331:1;3324:1;3333:1;3029:1;3334:1									done	3307:1	139796	40000				
+230	Test of the Summoner	yes	1	talk	30634	Galatea	Gludin/GludinVillageNPCs@-81199,151904,-3118		3352:1																	
+230	Test of the Summoner	yes	2	talk	30063	Lara	Dion/DionNPCs@19223,146228,-3069		3347:1	3352:-1																
+230	Test of the Summoner	yes	3	hunt							20555	3338	30	0.8	1			T:57402,30692,0:2423528:20555=2								
+230	Test of the Summoner	yes	4	hunt							20577;20578	3337	30	0.25	1			T:94738,91606,0:3994448:20578=2;20579=3								
+230	Test of the Summoner	yes	4	hunt							20579;20580	3337	30	0.5	1			T:94738,91606,0:3994448:20578=2;20579=3								
+230	Test of the Summoner	yes	4	hunt							20581;20582	3337	30	0.75	1			T:94738,91606,0:3994448:20578=2;20579=3								
+230	Test of the Summoner	yes	5	talk	30063	Lara	Dion/DionNPCs@19223,146228,-3069		3353:2	3347:1;3338:-1;3337:-1																
+230	Test of the Summoner	yes	6	talk	30063	Lara	Dion/DionNPCs@19223,146228,-3069		3348:1																	
+230	Test of the Summoner	yes	7	hunt							20600	3339	30	0.8	1			P:104228,81860,-3284:387576708:20600=37								
+230	Test of the Summoner	yes	8	hunt							20563	3340	30	0.8	1			T:87681,12715,0:11898976:20563=4								
+230	Test of the Summoner	yes	9	talk	30063	Lara	Dion/DionNPCs@19223,146228,-3069		3353:2	3348:1;3339:-1;3340:-1																
+230	Test of the Summoner	yes	10	talk	30063	Lara	Dion/DionNPCs@19223,146228,-3069		3349:1																	
+230	Test of the Summoner	yes	11	hunt							20267;20268;20271	3341	30	0.25	1			T:81232,126548,0:2220008:20269=1;20270=1;20271=1								
+230	Test of the Summoner	yes	11	hunt							20269;20270	3341	30	0.5	1			T:81232,126548,0:2220008:20269=1;20270=1;20271=1								
+230	Test of the Summoner	yes	12	hunt							20552	3342	30	0.6	1			T:71360,125970,0:5240376:20552=2								
+230	Test of the Summoner	yes	13	talk	30063	Lara	Dion/DionNPCs@19223,146228,-3069		3353:2	3349:1;3341:-1;3342:-1																
+230	Test of the Summoner	yes	14	talk	30635	Almors	TalkingIsland/TalkingIslandNPCs@-118618,233239,-2912		3360:1	3353:1																
+230	Test of the Summoner	yes	15	hunt							27102	3364	1	1.0000	1			P:-118589,233309,-2912:0:27102=1								
+230	Test of the Summoner	yes	16	talk	30635	Almors	TalkingIsland/TalkingIslandNPCs@-118618,233239,-2912		3354:1	3364:-1																
+230	Test of the Summoner	yes	17	talk	30636	Camoniell	Others/20_23@23471,188092,-3604		3365:1	3353:1																
+230	Test of the Summoner	yes	18	hunt							27103	3369	1	1.0000	1			P:23354,187991,-3716:0:27103=1								
+230	Test of the Summoner	yes	19	talk	30636	Camoniell	Others/20_23@23471,188092,-3604		3355:1	3369:-1																
+230	Test of the Summoner	yes	20	talk	30637	Belthus	Others/20_21@23066,118944,-3705		3370:1	3353:1																
+230	Test of the Summoner	yes	21	hunt							27104	3374	1	1.0000	1			P:23031,118953,-3704:0:27104=1								
+230	Test of the Summoner	yes	22	talk	30637	Belthus	Others/20_21@23066,118944,-3705		3356:1	3374:-1																
+230	Test of the Summoner	yes	23	talk	30638	Basilla	Others/19_24@-23896,207797,-3176		3375:1	3353:1																
+230	Test of the Summoner	yes	24	hunt							27105	3379	1	1.0000	1			P:-24003,207704,-3305:0:27105=1								
+230	Test of the Summoner	yes	25	talk	30638	Basilla	Others/19_24@-23896,207797,-3176		3357:1	3379:-1																
+230	Test of the Summoner	yes	26	talk	30639	Celestiel	Others/20_20@17925,86183,-3608		3380:1	3353:1																
+230	Test of the Summoner	yes	27	hunt							27106	3384	1	1.0000	1			P:18022,86177,-3608:0:27106=1								
+230	Test of the Summoner	yes	28	talk	30639	Celestiel	Others/20_20@17925,86183,-3608		3358:1	3384:-1																
+230	Test of the Summoner	yes	29	talk	30640	Brynthea	Others/23_22@106345,135523,-3408		3385:1	3353:1																
+230	Test of the Summoner	yes	30	hunt							27107	3389	1	1.0000	1			T:106352,135516,0:40000:27107=1								
+230	Test of the Summoner	yes	31	talk	30640	Brynthea	Others/23_22@106345,135523,-3408		3359:1	3389:-1																
+230	Test of the Summoner	yes	32	talk	30634	Galatea	Gludin/GludinVillageNPCs@-81199,151904,-3118			3353:-1;3354:-1;3355:-1;3356:-1;3357:-1;3358:-1;3359:-1									done	3336:1	148409	30000				
+231	Test of the Maestro	yes	1	talk	30531	Lockirin	DwarvenTerritory/DwarvenVillageNPCs@116226,-178529,-944																			
+231	Test of the Maestro	yes	2	talk	30533	Balanki	DwarvenTerritory/DwarvenVillageNPCs@116016,-178615,-944																			
+231	Test of the Maestro	yes	3	talk	30671	Croto	DwarvenTerritory/DwarvenVillageNPCs@117061,-181867,-1408		2869:1																	
+231	Test of the Maestro	yes	4	hunt							27133	2870	1	1	1		has 2869	P:16156,-119917,-3168:0:27133=1								
+231	Test of the Maestro	yes	5	talk	30671	Croto	DwarvenTerritory/DwarvenVillageNPCs@117061,-181867,-1408		2868:1	2870:1;2869:1																
+231	Test of the Maestro	yes	6	talk	30533	Balanki	DwarvenTerritory/DwarvenVillageNPCs@116016,-178615,-944		2864:1	2868:1																
+231	Test of the Maestro	yes	7	talk	30536	Arin	DwarvenTerritory/DwarvenVillageNPCs@116103,-178653,-944		2871:1																	
+231	Test of the Maestro	yes	8	talk	30556	Toma		30556@151680,-174891,-1782|154153,-220105,-3402|178834,-184336,-355	2916:1	2871:1																
+231	Test of the Maestro	yes	9	talk	30556	Toma		30556@151680,-174891,-1782|154153,-220105,-3402|178834,-184336,-355	2872:5	2916:1																
+231	Test of the Maestro	yes	10	talk	30536	Arin	DwarvenTerritory/DwarvenVillageNPCs@116103,-178653,-944		2866:1	2872:-1																
+231	Test of the Maestro	yes	11	talk	30535	Filaur	DwarvenTerritory/DwarvenVillageNPCs@116103,-178407,-944		2873:1																	
+231	Test of the Maestro	yes	12	talk	30673	Lorain	Others/20_21@16460,113488,-3575		2875:1	2873:1																
+231	Test of the Maestro	yes	13	hunt							20225	2878	10	1	1		has 2875	T:7582,116811,0:10228508:20225=4								
+231	Test of the Maestro	yes	14	hunt							20229	2876	10	1	1		has 2875	T:14485,116441,0:4282748:20229=3								
+231	Test of the Maestro	yes	15	hunt							20233	2877	10	1	1		has 2875	T:24629,104865,0:18020285:20233=10								
+231	Test of the Maestro	yes	16	talk	30673	Lorain	Others/20_21@16460,113488,-3575		2874:1	2878:-1;2877:-1;2876:-1;2875:1																
+231	Test of the Maestro	yes	17	talk	30535	Filaur	DwarvenTerritory/DwarvenVillageNPCs@116103,-178407,-944		2865:1	2874:1																
+231	Test of the Maestro	yes	18	talk	30531	Lockirin	DwarvenTerritory/DwarvenVillageNPCs@116226,-178529,-944			2864:1;2865:1;2866:1									done	2867:1	46000	5900				
+232	Test of the Lord	yes	1	talk	30565	Kakai	OrcTerritory/OrcVillageNPCs@-46768,-113610,-3		3391:1																	
+232	Test of the Lord	yes	2	talk	30566	Varkees	OrcTerritory/OrcVillageNPCs@-46802,-114011,-112		3392:1																	
+232	Test of the Lord	yes	3	talk	30515	Manakia	Giran/GiranNPCs@80464,144592,-3529		3397:1																	
+232	Test of the Lord	yes	4	hunt							20269	3398	20	0.41	1		has 3397	T:81232,126548,0:2220008:20269=1;20270=1								
+232	Test of the Lord	yes	4	hunt							20270	3398	20	0.51	1		has 3397	T:81232,126548,0:2220008:20269=1;20270=1								
+232	Test of the Lord	yes	5	talk	30515	Manakia	Giran/GiranNPCs@80464,144592,-3529		3399:1	3397:-1;3398:-1																
+232	Test of the Lord	yes	6	talk	30566	Varkees	OrcTerritory/OrcVillageNPCs@-46802,-114011,-112		3400:1	3392:-1;3399:-1																
+232	Test of the Lord	yes	7	talk	30567	Tantus	OrcTerritory/OrcVillageNPCs@-46247,-113866,-16		3393:1																	
+232	Test of the Lord	yes	8	talk	30558	Jakal	OrcTerritory/OrcVillageNPCs@-44416,-111486,-216		3405:1															1000		
+232	Test of the Lord	yes	9	talk	30567	Tantus	OrcTerritory/OrcVillageNPCs@-46247,-113866,-16		3406:1	3405:1;3393:1														3000		
+232	Test of the Lord	yes	10	talk	30568	Hatos	OrcTerritory/OrcVillageNPCs@-46808,-113184,-112		3394:1																	
+232	Test of the Lord	yes	11	talk	30564	Sumari	OrcTerritory/OrcVillageNPCs@-43264,-112532,-216		3401:1																	
+232	Test of the Lord	yes	12	talk	30510	Somak	Dion/DionNPCs@19924,143196,-3040		3402:1	3401:1																
+232	Test of the Lord	yes	13	hunt							20583;20584;20585	3403	10	0.71	1		has 3394	T:71338,71910,0:1922664:20584=1;20585=2;20586=1								
+232	Test of the Lord	yes	13	hunt							20586	3403	10	0.81	1		has 3394	T:71338,71910,0:1922664:20584=1;20585=2;20586=1								
+232	Test of the Lord	yes	13	hunt							20587;20588	3403	10	1	1		has 3394	T:71338,71910,0:1922664:20584=1;20585=2;20586=1								
+232	Test of the Lord	yes	14	talk	30568	Hatos	OrcTerritory/OrcVillageNPCs@-46808,-113184,-112		3404:1	3394:1;3402:1;3403:-1																
+232	Test of the Lord	yes	15	talk	30641	Takuna	Oren/OrenNPCs@83629,55957,-1523		3395:1																	
+232	Test of the Lord	yes	16	hunt							20233	3407	10	1	1		has 3395	T:24629,104865,0:18020285:20233=10								
+232	Test of the Lord	yes	17	hunt							20233	3408	10	1	1		has 3395	T:24629,104865,0:18020285:20233=10								
+232	Test of the Lord	yes	18	talk	30641	Takuna	Oren/OrenNPCs@83629,55957,-1523		3409:1	3407:-1;3408:-1;3395:1																
+232	Test of the Lord	yes	19	talk	30642	Chianta	Dion/DionNPCs@20000,143108,-3040		3396:1																	
+232	Test of the Lord	yes	20	hunt							20564	3410	20	1	1		has 3396	T:88758,19467,0:7824176:20564=3								
+232	Test of the Lord	yes	21	talk	30642	Chianta	Dion/DionNPCs@20000,143108,-3040		3411:1	3410:-1;3396:1																
+232	Test of the Lord	yes	22	talk	30565	Kakai	OrcTerritory/OrcVillageNPCs@-46768,-113610,-3		3412:1	3404:1;3406:1;3411:1;3409:1;3391:1;3400:1																
+232	Test of the Lord	yes	23	talk	30649	Ancestor Martankus	OrcTerritory/OrcVillageNPCs@21420,-107787,-2926		3413:1	3412:1																
+232	Test of the Lord	yes	24	hunt							20778;20779	3415	1	1	1		has 3413	P:9356,-90304,-2792:2655744:20778=4;20779=4								
+232	Test of the Lord	yes	25	hunt							20778;20779	3414	1	1	1		has 3413	P:9356,-90304,-2792:2655744:20778=4;20779=4								
+232	Test of the Lord	yes	26	talk	30649	Ancestor Martankus	OrcTerritory/OrcVillageNPCs@21420,-107787,-2926		3416:1	3413:1;3414:1;3415:1																
+232	Test of the Lord	yes	27	talk	30649	Ancestor Martankus	OrcTerritory/OrcVillageNPCs@21420,-107787,-2926																			
+232	Test of the Lord	yes	28	talk	30643	First Orc		30643@21036,-107690,-3038																		
+232	Test of the Lord	yes	29	talk	30565	Kakai	OrcTerritory/OrcVillageNPCs@-46768,-113610,-3			3416:1									done	3390:1	92955	16250				
+233	Test of the War Spirit	yes	1	talk	30510	Somak	Dion/DionNPCs@19924,143196,-3040																			
+233	Test of the War Spirit	yes	2	talk	30630	Orim	Giran/GiranNPCs@69976,109692,-3702		2883:1																	
+233	Test of the War Spirit	yes	3	hunt							20213	2884	10	1	1		has 2883	P:11598,120256,-12085:51146876:20213=21;20214=29;20215=17								
+233	Test of the War Spirit	yes	3	hunt							20214	2885	10	1	1		has 2883	P:11598,120256,-12085:51146876:20213=21;20214=29;20215=17								
+233	Test of the War Spirit	yes	3	hunt							20215	2886	10	1	1		has 2883	P:11598,120256,-12085:51146876:20213=21;20214=29;20215=17								
+233	Test of the War Spirit	yes	4	talk	30630	Orim	Giran/GiranNPCs@69976,109692,-3702		2887:1	2884:10;2885:10;2886:10;2883:1																
+233	Test of the War Spirit	yes	5	talk	30507	Racoy	Gludio/GludioNPCs@-12788,124976,-3117		2902:1																	
+233	Test of the War Spirit	yes	6	talk	30030	Vivyan	Gludio/GludioNPCs@-13269,121884,-2966		2903:1																	
+233	Test of the War Spirit	yes	7	talk	30436	Sarien	Others/19_24@-16832,210256,-3661		2904:1	2903:1																
+233	Test of the War Spirit	yes	8	hunt							20089;20090		5	0.5130	1		has 2904	T:-19461,183314,0:102716:20089=1;20090=1								2905;2906;2907;2908;2909
+233	Test of the War Spirit	yes	9	talk	30507	Racoy	Gludio/GludioNPCs@-12788,124976,-3117		2910:1	2904:1;2902:1;2908:1;2906:1;2905:1;2907:1;2909:1																
+233	Test of the War Spirit	yes	10	talk	30682	Pekiron	Oren/OrenNPCs@83712,56000,-1523		2888:1																	
+233	Test of the War Spirit	yes	11	hunt							20581;20582		5	0.5	1		has 2888	T:83014,83825,0:6196920:20581=3;20582=2								2889;2890;2891;2892;2893
+233	Test of the War Spirit	yes	12	talk	30682	Pekiron	Oren/OrenNPCs@83712,56000,-1523		2894:1	2888:1;2889:1;2890:1;2891:1;2892:1;2893:1																
+233	Test of the War Spirit	yes	13	talk	30515	Manakia	Giran/GiranNPCs@80464,144592,-3529		2895:1																	
+233	Test of the War Spirit	yes	14	hunt							20158		4	0.5	1		has 2895	T:123511,129238,0:10157072:20158=4								2897;2898;2899;2900
+233	Test of the War Spirit	yes	15	hunt							27108	2896	1	1	1		has 2895	T:117413,128329,0:6091672:27108=1								
+233	Test of the War Spirit	yes	16	talk	30515	Manakia	Giran/GiranNPCs@80464,144592,-3529		2901:1	2895:1;2896:1;2897:1;2898:1;2899:1;2900:1																
+233	Test of the War Spirit	yes	17	talk	30510	Somak	Dion/DionNPCs@19924,143196,-3040		2880:1	2894:1;2901:1;2910:1;2887:1																
+233	Test of the War Spirit	yes	18	hunt							20601;20602	2881	13	0.5	1		has 2880	P:103998,81783,-2517:410666223:20601=28;20602=20								
+233	Test of the War Spirit	yes	19	talk	30510	Somak	Dion/DionNPCs@19924,143196,-3040		2911:1;2913:1;2914:1;2912:1;2882:1	2880:1																
+233	Test of the War Spirit	yes	20	talk	30649	Ancestor Martankus	OrcTerritory/OrcVillageNPCs@21420,-107787,-2926			2881:-1;2882:-1;2911:-1;2913:-1;2914:-1;2912:-1									done	2879:1	63483	17500				
+414	Path to an Orc Raider	yes	1	talk	30570	Karukia	OrcTerritory/OrcVillageNPCs@-45952,-114496,-200		1579:1																	
+414	Path to an Orc Raider	yes	2	hunt							20320	1580	10	0.158892	1			T:-5818,-94261,0:5825360:20320=8								
+414	Path to an Orc Raider	yes	3	talk	30570	Karukia	OrcTerritory/OrcVillageNPCs@-45952,-114496,-200		1589:1;1590:1	1579:1;1580:-1																
+414	Path to an Orc Raider	yes	4	hunt							27054	1591	2	0.2	1			P:-74941,83708,-3328:2294001:27054=10								
+414	Path to an Orc Raider	yes	5	talk	30501	Kasman	Gludin/GludinVillageNPCs@-80448,153408,-3176			1589:1;1590:1;1591:-1									done	1592:1	3200	2360				
+416	Path to an Orc Shaman	yes	1	talk	30585	Tataru Zu Hestui	OrcTerritory/OrcVillageNPCs@-45328,-114736,-240		1616:1																	
+416	Path to an Orc Shaman	yes	2	hunt							20415	1619	1	1	1		lacks 1619	P:16007,-112618,-3138:18864472:20415=5								
+416	Path to an Orc Shaman	yes	3	hunt							20478	1618	1	1	1		lacks 1618	T:20358,-132034,0:4251584:20478=2;20479=3								
+416	Path to an Orc Shaman	yes	3	hunt							20479	1617	1	1	1		lacks 1617	T:20358,-132034,0:4251584:20478=2;20479=3								
+416	Path to an Orc Shaman	yes	4	talk	30585	Tataru Zu Hestui	OrcTerritory/OrcVillageNPCs@-45328,-114736,-240		1621:1;1620:1	1619:1;1616:1;1617:1;1618:1																
+416	Path to an Orc Shaman	yes	5	talk	30592	Hestui Totem Spirit	OrcTerritory/OrcVillageNPCs@-49542,-109564,-240		1622:1	1620:1;1621:1																
+416	Path to an Orc Shaman	yes	6	talk	30585	Tataru Zu Hestui	OrcTerritory/OrcVillageNPCs@-45328,-114736,-240		1623:1	1622:1																
+416	Path to an Orc Shaman	yes	7	talk	30502	Umos	Gludin/GludinVillageNPCs@-80448,153208,-3176		1624:1	1623:1																
+416	Path to an Orc Shaman	yes	8	hunt							20335	1625	3	1	1			P:-72306,96723,-3714:2788668:20335=3								
+416	Path to an Orc Shaman	yes	9	talk	30502	Umos	Gludin/GludinVillageNPCs@-80448,153208,-3176		1626:1	1624:1;1625:3																
+416	Path to an Orc Shaman	yes	10	talk	30593	Duda-Mara Totem Spirit	Gludin/GludinVillageNPCs@-85923,136496,-3170		1627:1	1626:1																
+416	Path to an Orc Shaman	yes	11	hunt							20038;20043	1628	1	0.122011	1			P:-65242,72632,-3336:283737740:20038=45;20043=3								
+416	Path to an Orc Shaman	yes	12	talk	30593	Duda-Mara Totem Spirit	Gludin/GludinVillageNPCs@-85923,136496,-3170		1630:1	1628:1																
+416	Path to an Orc Shaman	yes	13	talk	30502	Umos	Gludin/GludinVillageNPCs@-80448,153208,-3176			1630:-1									done	1631:1	3200	2600				
+417	Path to become a Scavenger	yes	1	talk	30524	Pippi	DwarvenTerritory/DwarvenVillageNPCs@115618,-183265,-1472		1643:1																	
+417	Path to become a Scavenger	yes	2	talk	30519	Mion	DwarvenTerritory/DwarvenVillageNPCs@116268,-177524,-880		1648:1	1643:-1																
+417	Path to become a Scavenger	yes	3	talk	30517	Shari	DwarvenTerritory/DwarvenVillageNPCs@116192,-181072,-1336		1651:1	1648:1																
+417	Path to become a Scavenger	yes	4	talk	30519	Mion	DwarvenTerritory/DwarvenVillageNPCs@116268,-177524,-880		1647:1	1651:1																
+417	Path to become a Scavenger	yes	5	talk	30525	Bronk	DwarvenTerritory/DwarvenVillageNPCs@115468,-182446,-1440		1650:1	1647:1																
+417	Path to become a Scavenger	yes	6	talk	30519	Mion	DwarvenTerritory/DwarvenVillageNPCs@116268,-177524,-880		1649:1	1650:1																
+417	Path to become a Scavenger	yes	7	talk	30538	Zimenf	DwarvenTerritory/DwarvenVillageNPCs@114426,-178672,-808		1652:1	1649:1																
+417	Path to become a Scavenger	yes	8	talk	30519	Mion	DwarvenTerritory/DwarvenVillageNPCs@116268,-177524,-880		1646:1	1652:-1																
+417	Path to become a Scavenger	yes	9	talk	30556	Toma		30556@151680,-174891,-1782	1653:1	1646:1																
+417	Path to become a Scavenger	yes	10	hunt							20777	1655	5	0.0407	1			T:136935,-202962,0:1948136:20777=3								
+417	Path to become a Scavenger	yes	11	talk	30556	Toma		30556@151680,-174891,-1782	1654:1	1655:-1;1653:1																
+417	Path to become a Scavenger	yes	12	hunt							20403	1656	20	0.33	1			T:140022,-212652,0:3848552:20403=2;20508=3								
+417	Path to become a Scavenger	yes	12	hunt							20508	1656	20	0.6	1			T:140022,-212652,0:3848552:20403=2;20508=3								
+417	Path to become a Scavenger	yes	13	talk	30556	Toma		30556@151680,-174891,-1782	8543:1	1656:-1;1654:1																
+417	Path to become a Scavenger	yes	14	talk	31958	Yasheni	Schuttgart/SchuttgartNPCs@88552,-140784,-1527			8543:1									done	1642:1	3200	7080				

@@ -704,6 +704,12 @@ public final class ZoneCombat
 		return buff(roleOf(classId), 1, level);
 	}
 
+	/** @return the M.Def multiple a raid member carries from the baseline buffs (as {@link #raidDefence} for P.Def) */
+	public double raidMagicDefence(int classId, int level)
+	{
+		return buff(roleOf(classId), 2, level);
+	}
+
 	/** @return the HP a second a healer class heals in a long fight with the heals it has learned at the level (0 without data) */
 	public double raidHealPerSecond(int classId, int level, double mAtk)
 	{
@@ -1688,6 +1694,12 @@ public final class ZoneCombat
 			final double netWithout = (gain * killsWithout) - (base * deathCalc(zi, role, classId, level, stats, false) * loss);
 			return netWith > netWithout;
 		});
+	}
+
+	/** @return the server's experience rate (setExpModel): a zone's expPerKill times this is what a kill gives */
+	public double expRate()
+	{
+		return _expRate;
 	}
 
 	/**

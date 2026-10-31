@@ -25,7 +25,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.logging.Logger;
 
+import org.l2jmobius.gameserver.config.NpcConfig;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
 
@@ -39,19 +41,65 @@ import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
 public final class RaidDirector
 {
 	/** Tuning, from the module settings. {@code sync}: the world's own boss is the one that is killed (see {@link Host#open}), else the director keeps a respawn clock of its own. {@code excluded}: boss ids parties leave alone. {@code retries}: how many times a party that wiped goes again with the same members before it is disbanded; {@code cooldownMs}: how long each member of a disbanded party stays out of every raid party. */
-	public record Config(int minLevel, int maxLevel, int levelsBelow, int levelsAbove, long checkMs, long gatherMs, long cooldownMs, int retries, RaidPlanner.Params planner, boolean sync, Set<Integer> excluded)
-	{
-	}
-
-	/** A raid boss as the director knows it. */
-	public record BossInfo(int id, String name, int level, double hp, double pDef, double mDef, double pAtk, double mAtk, int atkSpeed, Point at, long delayMs, long randomMs, List<RaidLoot.Group> loot, double exp, double sp, List<RaidPlanner.Strike> strikes)
+	public record Config(int minLevel, int maxLevel, int levelsBelow, int levelsAbove, long checkMs, long gatherMs, long cooldownMs, int retries, RaidPlanner.Params planner, boolean sync, Set<Integer> excluded, boolean questBosses)
 	{
 	}
 
 	/**
+	 * What kind of boss: WORLD a raid boss with its own spawn, open to every party; QUEST a world raid boss a player quest needs (QUEST_BOSSES), fought only
+	 * for bots at that quest's raid stop (RaidQuestBosses); ALTAR a boss a quest script summons at its altar (Q604, Q610, Q616, Q625), spawned by the
+	 * director for a bot at that raid stop and removed after; SEPULCHER a Four Sepulchers run for Q620 (the rooms as waves, then the Halisha shadow).
+	 */
+	public enum Kind
+	{
+		WORLD,
+		QUEST,
+		ALTAR,
+		SEPULCHER;
+
+		/** @return whether the director puts this boss in the world itself (Host.summon) */
+		public boolean summoned()
+		{
+			return (this == ALTAR) || (this == SEPULCHER);
+		}
+	}
+
+	/**
+	 * A raid boss as the director knows it.
+	 * @param delayMs the boss's mean respawn (ALTAR: the script's wait after a kill; SEPULCHER: the give-up wait, see the manager)
+	 * @param kind its kind
+	 * @param limitMs the longest fight the world allows (ALTAR: the script's despawn timer; SEPULCHER: set per run from the entry time), 0 for none
+	 * @param waves SEPULCHER: the rooms fought before the boss, in order (the boss is the last); empty otherwise
+	 * @param waveExp SEPULCHER: the experience of every room monster together (before the XP rate)
+	 * @param boxKills SEPULCHER: the room kills that roll a Sealed Box (Sepulchers.BOX_MONSTER_MIN..MAX)
+	 */
+	public record BossInfo(int id, String name, int level, double hp, double pDef, double mDef, double pAtk, double mAtk, int atkSpeed, Point at, long delayMs, long randomMs, List<RaidLoot.Group> loot, double exp, double sp, List<RaidPlanner.Strike> strikes, Kind kind, long limitMs, List<RaidPlanner.Boss> waves, double waveExp, int boxKills)
+	{
+		/** A world raid boss. */
+		public BossInfo(int id, String name, int level, double hp, double pDef, double mDef, double pAtk, double mAtk, int atkSpeed, Point at, long delayMs, long randomMs, List<RaidLoot.Group> loot, double exp, double sp, List<RaidPlanner.Strike> strikes)
+		{
+			this(id, name, level, hp, pDef, mDef, pAtk, mAtk, atkSpeed, at, delayMs, randomMs, loot, exp, sp, strikes, Kind.WORLD, 0L, List.of(), 0.0, 0);
+		}
+
+		/** @return the boss as the planner fights it */
+		public RaidPlanner.Boss planned()
+		{
+			return new RaidPlanner.Boss(id, hp, pAtk, Math.max(0.1, atkSpeed / 500.0), strikes);
+		}
+	}
+
+	/**
+	 * Grand bosses cold raids take (world sync only): the three bots can take on paper, whose script keeps the boss standing in the world and whose kill needs no
+	 * attacker (ai/bosses QueenAnt, Core, Orfen: onKill sets the boss DEAD and starts its respawn). Left out: Zaken, Antharas, Valakas, Baium and Frintezza (no
+	 * team in reach, or a lair the paper fight does not model).
+	 * shortcut: the minions their scripts spawn (Queen Ant's nurses, Core's and Orfen's escorts) are not on paper; only the template's Privates are.
+	 */
+	public static final Set<Integer> GRAND_BOSSES = Set.of(29001, 29006, 29014);
+
+	/**
 	 * Raid bosses that player quests need killed (Noblesse, Fate's Whisper, the clan reputation and fame quests, Ketra and
-	 * Varka, Skirmish with Orcs, Subjugation of Lizardmen). A command kill runs no quest hooks, so parties always leave these
-	 * alone, whatever RaidExcludeBosses says.
+	 * Varka, Skirmish with Orcs, Subjugation of Lizardmen). A command kill runs no quest hooks, so parties leave these
+	 * alone (whatever RaidExcludeBosses says) unless RaidQuestBosses is on, and then fight one only for a bot whose quest waits on it (Kind.QUEST).
 	 */
 	public static final Set<Integer> QUEST_BOSSES = Set.of(25035, 25051, 25054, 25126, 25140, 25146, 25220, 25223, 25245, 25252, 25255, 25293, 25299, 25302, 25309, 25312, 25322, 25325, 25514, 25523, 25524);
 
@@ -60,6 +108,50 @@ public final class RaidDirector
 	{
 		/** @return the bot as a team member against this boss, or null when it cannot go (not free, not strong enough to count) */
 		RaidPlanner.Member member(ColdBot bot, BossInfo boss, ColdLife.Context life);
+
+		/**
+		 * @param boss the boss being planned for
+		 * @param byId the candidates' bots by id
+		 * @return the host's own measure of what a party's buffs give each member, or null for the buffers' {@link RaidPlanner.Member#buff} on the whole team
+		 */
+		default RaidPlanner.Buffs buffs(BossInfo boss, Map<Long, ColdBot> byId)
+		{
+			return null;
+		}
+
+		/**
+		 * @param team the team assemble returned
+		 * @return whether every buff gain of this team's members (in its own parties) is measured (false: the team is not taken, the boss waits a pass)
+		 */
+		default boolean settled(RaidPlanner.Buffs buffs, RaidPlanner.Team team)
+		{
+			return true;
+		}
+
+		/**
+		 * @param members the raid's members
+		 * @param team the planned team
+		 * @return the time the team spends getting ready at the boss before the pull (a round of buffs, then rest to full MP)
+		 */
+		default long prepMs(List<ColdBot> members, RaidPlanner.Team team)
+		{
+			return 0; // shortcut: a host that cannot read the members' buffs counts no preparation
+		}
+
+		/**
+		 * @return the bot's MP in a fight against this boss (cold sim 4.0: what its measured damage window spends), or null when not known (2.0, no window):
+		 *         a siege then follows only its healers' MP
+		 */
+		default RaidPlanner.Mana mana(ColdBot bot, BossInfo boss)
+		{
+			return null;
+		}
+
+		/** @return where the boss stands now: the world's boss while it lives (a boss that moves, such as Orfen, is followed), else its saved place */
+		default Point where(BossInfo boss)
+		{
+			return boss.at();
+		}
 
 		/** @return whether the boss stands alive in the world with nobody fighting it or near it, so a party may go for it (with sync on) */
 		boolean open(BossInfo boss);
@@ -83,16 +175,37 @@ public final class RaidDirector
 		/** Adds experience (and SP) to a bot, with the level-ups. */
 		void experience(ColdBot bot, long exp, long sp, List<DecisionLog.Event> events);
 
-		/** Takes what a bot used up in a fight of this many seconds (shots, potions) as it does in hunting, and records the shot demand. */
-		void supplies(ColdBot bot, double fightSeconds, List<DecisionLog.Event> events);
+		/** Takes what a bot used up in a fight of this many seconds (shots, potions) as it does in hunting, and records the shot demand; {@code tank}: it held the boss (on 4.0 the only one who drinks). */
+		void supplies(ColdBot bot, double fightSeconds, boolean tank, List<DecisionLog.Event> events);
 
 		/** Writes the bot's row now, so a raid's result (and the bot being away) is not lost if the server stops before its next resolve. */
 		void save(ColdBot bot);
+
+		/**
+		 * The raid points a member of the party that killed the boss earns (RaidBoss.doDie, RaidBoss.java:83: each member of the killer's party), which rank it
+		 * for the weekly clan reputation of the raid ranking (RaidBossPointsManager.java:173).
+		 */
+		default void raidPoints(ColdBot bot, BossInfo boss)
+		{
+		}
+
+		/** @return whether the director may put this ALTAR or SEPULCHER boss in the world now (the altar is free, the hall empty of players) */
+		boolean summonable(BossInfo boss);
+
+		/** Puts the boss in the world with the server's own spawn call; @return false when it could not (a player's summon came first) */
+		boolean summon(BossInfo boss);
+
+		/** @return whether the boss the director summoned still stands alive */
+		boolean summoned(BossInfo boss);
+
+		/** Takes the summoned boss out of the world (and puts back what the script would: the altar's totem, the respawn wait after a kill). */
+		void unsummon(BossInfo boss, boolean killed);
 	}
 
 	private static final double[] PARTY_EXP = { 1.0, 1.10, 1.20, 1.30, 1.40, 1.50, 2.0, 2.10, 2.20 };
 
-	private record Raid(BossInfo boss, List<ColdBot> members, RaidPlanner.Team team, long endAt, String town, int attempt, ClanRaid clan)
+	/** @param fightAt when the party is at the boss: an ALTAR or SEPULCHER boss is summoned then (a SEPULCHER run enters then) */
+	private record Raid(BossInfo boss, List<ColdBot> members, RaidPlanner.Team team, long endAt, String town, int attempt, long fightAt, ClanRaid clan)
 	{
 	}
 
@@ -129,15 +242,20 @@ public final class RaidDirector
 	private final Map<Integer, ClanRaid> _clanRaids = new HashMap<>(); // clan -> the raid its leader asked for
 	private final List<ClanResult> _clanResults = new ArrayList<>();
 
+	private static final Logger LOGGER = Logger.getLogger(RaidDirector.class.getName());
+
 	private final Random _random;
 	private final Config _config;
 	private final Map<Integer, Long> _respawnAt = new HashMap<>(); // boss -> when it is up again (0 = up)
 	private final Map<Integer, Long> _retryAt = new HashMap<>(); // boss -> not before (after a party found it gone)
 	private final Map<Long, Long> _cooldownUntil = new HashMap<>(); // bot -> not in a raid party before (after a disbanded party)
 	private final List<Raid> _raids = new ArrayList<>();
+	private final Set<Raid> _entered = new HashSet<>(); // raids whose summon (or sepulcher entry) was tried
+	private final Set<Integer> _summoned = new HashSet<>(); // ALTAR and SEPULCHER bosses of running raids the director has put in the world
 	private final RaidStats _stats = new RaidStats(20); // how each boss has gone, against what the model said
 	private List<BossInfo> _bosses = List.of();
 	private long _nextCheck;
+	private boolean _sepulcherSpeedLogged; // the 'no sepulcher runs at this speed' line is logged once per faster stretch
 	private volatile boolean _dirty;
 
 	public RaidDirector(Random random, Config config)
@@ -150,6 +268,24 @@ public final class RaidDirector
 	public synchronized void setBosses(List<BossInfo> bosses)
 	{
 		_bosses = List.copyOf(bosses);
+		final Map<Integer, Integer> levels = new HashMap<>();
+		final Map<Integer, Long> giveUp = new HashMap<>();
+		for (BossInfo boss : bosses)
+		{
+			levels.put(boss.id(), boss.level());
+			giveUp.put(boss.id(), giveUpMs(boss));
+		}
+		ColdLife.setRaidBosses(levels, giveUp, levelsAbove()); // a side quest's raid stop is only taken for a boss parties go to
+	}
+
+	/**
+	 * How long a bot waits at a raid stop for this boss before it drops the quest: the boss's longest respawn (delay + random: it may have just died),
+	 * plus one director check for every party attempt (RaidCheckMinutes x (RaidRetries + 1)) to send a team once it is up.
+	 * shortcut: a boss that is up but too strong for every team keeps a bot waiting this long; upgrade by counting the checks that found no team.
+	 */
+	public long giveUpMs(BossInfo boss)
+	{
+		return boss.delayMs() + boss.randomMs() + ((_config.retries() + 1L) * _config.checkMs());
 	}
 
 	/** @return the record of how the raid fights have gone (see {@link RaidStats}) */
@@ -206,9 +342,38 @@ public final class RaidDirector
 	{
 		for (Raid raid : new ArrayList<>(_raids))
 		{
+			if ((raid.boss().kind() == Kind.SEPULCHER) && (now >= raid.fightAt()) && !_entered.contains(raid) && !Sepulchers.entryOpen(System.currentTimeMillis()))
+			{
+				// A late tick reached the entry after the window closed: no pass is spent, the party waits for the next window when its planned fight fits
+				// that window's time (entry at minute 55: the shortest); else it turns back as from a hall that was taken (no loss). A run planned before the
+				// clock was sped up turns back too: its window is sim time and the entry minute wall time, so moving it would chase windows forever.
+				_raids.remove(raid);
+				final Raid later = (LivingClock.speed() > 1) ? null : sepulcherLater(raid, now);
+				if (later != null)
+				{
+					_raids.add(later);
+				}
+				else
+				{
+					finish(raid, now, life, host);
+				}
+				continue;
+			}
+			if (raid.boss().kind().summoned() && (now >= raid.fightAt()) && _entered.add(raid))
+			{
+				if (host.summonable(raid.boss()) && host.summon(raid.boss()))
+				{
+					_summoned.add(raid.boss().id());
+					if (raid.boss().kind() == Kind.SEPULCHER)
+					{
+						raid.members().forEach(ColdLife::sepulcherEntered); // the passes are spent at entry, win or lose
+					}
+				}
+			}
 			if (now >= raid.endAt())
 			{
 				_raids.remove(raid);
+				_entered.remove(raid);
 				finish(raid, now, life, host);
 			}
 		}
@@ -217,6 +382,12 @@ public final class RaidDirector
 			return;
 		}
 		_nextCheck = now + _config.checkMs();
+		final boolean fastClock = LivingClock.speed() > 1;
+		if (!fastClock)
+		{
+			_sepulcherSpeedLogged = false;
+		}
+		ColdLife.setSepulcherLongestHunt(longestSepulcherHunt(bots, life));
 		_cooldownUntil.values().removeIf(until -> until <= now);
 		final Set<Long> taken = new HashSet<>();
 		for (Raid raid : _raids)
@@ -231,45 +402,101 @@ public final class RaidDirector
 		for (ClanRaid clan : new ArrayList<>(_clanRaids.values()))
 		{
 			final BossInfo boss = boss(clan.bossId());
-			if ((boss == null) || !free(boss, now, host) || _raids.stream().anyMatch(raid -> clan.equals(raid.clan())))
+			if ((boss == null) || (boss.kind() != Kind.WORLD) || !free(boss, now, host) || _raids.stream().anyMatch(raid -> clan.equals(raid.clan())))
 			{
 				continue;
 			}
 			final Map<Long, ColdBot> byId = new HashMap<>();
 			final List<RaidPlanner.Member> candidates = candidates(boss, bots, life, host, taken, now, byId);
-			final RaidPlanner.Team team = clanTeam(boss, clan, candidates);
-			if (team != null)
+			final java.util.function.LongUnaryOperator clanOf = id -> byId.containsKey(id) ? byId.get(id).getClanId() : 0L;
+			final RaidPlanner.Buffs buffs = candidates.isEmpty() ? null : host.buffs(boss, byId);
+			final RaidPlanner.Team team = clanTeam(boss, clan, candidates, clanOf, buffs);
+			final Point at = host.where(boss);
+			final Town town = life.catalog().nearestShoppingTown(at);
+			if ((team == null) || (town == null) || !host.settled(buffs, team))
 			{
-				_clanRaids.remove(clan.clanId());
-				start(boss, team, byId, now, life, taken, host, clan);
+				continue; // the goal waits (or its team's buffs are still being measured)
 			}
+			_clanRaids.remove(clan.clanId());
+			final long arrive = now + _config.gatherMs() + travelMs(at, town);
+			start(boss, team, byId, at, now, arrive, arrive, arrive, town, life, taken, host, clan);
 		}
 		for (BossInfo boss : bosses)
 		{
+			if ((boss.kind() == Kind.SEPULCHER) && fastClock)
+			{
+				// Sepulcher.window plans the entry in sim time from the script's wall-clock entry minute (FourSepulchers.java L584); above speed 1 the two
+				// drift apart and the late check above moves the party window to window forever. No runs are planned then, as the party code refuses bots
+				// at speed > 1 (LivingPopulationManager.onPartyInvite: "Bots do not join parties while the cold simulation runs at Nx").
+				if (!_sepulcherSpeedLogged)
+				{
+					_sepulcherSpeedLogged = true;
+					LOGGER.info("LivingPopulation: no Four Sepulchers runs are planned while the cold simulation runs at " + LivingClock.speed() + "x (the halls open on the wall clock).");
+				}
+				continue;
+			}
+			final boolean summoned = boss.kind().summoned();
 			if (!free(boss, now, host))
 			{
 				continue;
 			}
 			final Map<Long, ColdBot> byId = new HashMap<>();
 			final List<RaidPlanner.Member> candidates = candidates(boss, bots, life, host, taken, now, byId);
-			final RaidPlanner.Team team = RaidPlanner.assemble(planned(boss), candidates, _config.planner());
-			if (team == null)
+			final Set<Long> questers = new HashSet<>();
+			for (RaidPlanner.Member member : candidates)
 			{
-				continue; // the boss waits
+				if (ColdLife.waitsOnRaid(byId.get(member.id()), boss.id(), life))
+				{
+					questers.add(member.id());
+				}
 			}
-			start(boss, team, byId, now, life, taken, host, null);
+			if ((boss.kind() != Kind.WORLD) && questers.isEmpty())
+			{
+				continue; // a quest's boss is fought only for a bot whose quest waits on it
+			}
+			final Point at = summoned ? boss.at() : host.where(boss); // a world boss that moves (Orfen) is followed; a summoned one appears where the script puts it
+			final Town town = life.catalog().nearestShoppingTown(at);
+			if (town == null)
+			{
+				continue;
+			}
+			final long arrive = now + _config.gatherMs() + travelMs(at, town);
+			final Sepulchers.Window window = (boss.kind() == Kind.SEPULCHER) ? Sepulchers.window(now, System.currentTimeMillis(), arrive) : null; // the script's entry minute is on the wall clock
+			final long entry = (window != null) ? window.entryAt() : arrive;
+			final long limitMs = (window != null) ? window.limitMs() : boss.limitMs();
+			final RaidPlanner.Params p = _config.planner();
+			final RaidPlanner.Params params = (limitMs <= 0L) ? p : new RaidPlanner.Params(p.minSize(), p.maxSize(), p.minWinChance(), p.hitScale(), p.burst(), p.buffCap(), p.healSeconds(), Math.min(p.maxFightSeconds(), limitMs / 1000.0), p.skillSeconds(), p.clanWeight());
+			final java.util.function.LongUnaryOperator clanOf = id -> byId.containsKey(id) ? byId.get(id).getClanId() : 0L;
+			// shortcut: a sepulcher run is fought with the buffers' Member.buff on the whole team (RaidPlanner.fightWaves takes no host buff measure), so it waits on no measuring; upgrade with a fightWaves that takes Buffs.
+			final RaidPlanner.Buffs buffs = (candidates.isEmpty() || (boss.kind() == Kind.SEPULCHER)) ? null : host.buffs(boss, byId);
+			RaidPlanner.Team team = (boss.kind() == Kind.SEPULCHER) ? sepulcherTeam(boss, candidates, questers, byId, params) : (boss.kind() == Kind.WORLD) ? RaidPlanner.assemble(boss.planned(), candidates, params, clanOf, buffs) : questTeam(boss, candidates, questers, params, clanOf, buffs);
+			if ((team != null) && (window != null))
+			{
+				// The rooms start when the party is ready (start: max(rooms, arrive + prep)) but the hall puts it out at the window's end all the same: a
+				// party that gets ready late has that much less time, so the run is planned again on what is left, and must still fit after its own prep.
+				final long left = window.leftMs(readyAt(team, byId, arrive, host));
+				if (left < limitMs)
+				{
+					team = (left <= 0L) ? null : sepulcherTeam(boss, candidates, questers, byId, new RaidPlanner.Params(p.minSize(), p.maxSize(), p.minWinChance(), p.hitScale(), p.burst(), p.buffCap(), p.healSeconds(), Math.min(p.maxFightSeconds(), left / 1000.0), p.skillSeconds(), p.clanWeight()));
+					if ((team != null) && ((team.killSeconds() * 1000.0) > window.leftMs(readyAt(team, byId, arrive, host))))
+					{
+						team = null;
+					}
+				}
+			}
+			if ((team == null) || !host.settled(buffs, team))
+			{
+				continue; // the boss waits (or its team's buffs are still being measured)
+			}
+			start(boss, team, byId, at, now, arrive, entry, (window != null) ? window.roomsAt() : arrive, town, life, taken, host, null);
 		}
 	}
 
 	/** @return whether a party may go for the boss now: it is up, nobody is at it and no party of ours is on it */
 	private boolean free(BossInfo boss, long now, Host host)
 	{
-		return !((!_config.sync() && (_respawnAt.getOrDefault(boss.id(), 0L) > now)) || (_retryAt.getOrDefault(boss.id(), 0L) > now) || _raids.stream().anyMatch(raid -> raid.boss().id() == boss.id()) || (_config.sync() && !host.open(boss)));
-	}
-
-	private static RaidPlanner.Boss planned(BossInfo boss)
-	{
-		return new RaidPlanner.Boss(boss.id(), boss.hp(), boss.pAtk(), Math.max(0.1, boss.atkSpeed() / 500.0), boss.strikes());
+		final boolean summoned = boss.kind().summoned();
+		return !((!summoned && !_config.sync() && (_respawnAt.getOrDefault(boss.id(), 0L) > now)) || (_retryAt.getOrDefault(boss.id(), 0L) > now) || _raids.stream().anyMatch(raid -> raid.boss().id() == boss.id()) || (!summoned && _config.sync() && !host.open(boss)) || (summoned && !host.summonable(boss)));
 	}
 
 	/** @return the bots free to go against the boss, as team members (byId receives them by id) */
@@ -297,7 +524,7 @@ public final class RaidDirector
 	 * seats the clan lacks first, then the strongest), never more than the clan allows.
 	 * @return the team, or null when the clan cannot raise one now (its goal waits)
 	 */
-	private RaidPlanner.Team clanTeam(BossInfo boss, ClanRaid clan, List<RaidPlanner.Member> candidates)
+	private RaidPlanner.Team clanTeam(BossInfo boss, ClanRaid clan, List<RaidPlanner.Member> candidates, java.util.function.LongUnaryOperator clanOf, RaidPlanner.Buffs buffs)
 	{
 		final List<RaidPlanner.Member> own = new ArrayList<>();
 		final List<RaidPlanner.Member> others = new ArrayList<>();
@@ -309,7 +536,7 @@ public final class RaidDirector
 		{
 			return null;
 		}
-		final RaidPlanner.Team alone = RaidPlanner.assemble(planned(boss), own, _config.planner());
+		final RaidPlanner.Team alone = RaidPlanner.assemble(boss.planned(), own, _config.planner(), clanOf, buffs);
 		if (alone != null)
 		{
 			return alone;
@@ -326,7 +553,7 @@ public final class RaidDirector
 		{
 			final List<RaidPlanner.Member> pool = new ArrayList<>(own);
 			pool.addAll(others.subList(0, count));
-			final RaidPlanner.Team team = RaidPlanner.assemble(planned(boss), pool, _config.planner());
+			final RaidPlanner.Team team = RaidPlanner.assemble(boss.planned(), pool, _config.planner(), clanOf, buffs);
 			if (team == null)
 			{
 				continue;
@@ -337,10 +564,19 @@ public final class RaidDirector
 		return null;
 	}
 
+	/** The most levels a character may stand above a raid boss before the server's raid curse strikes it (Creature.java: level above boss + 8). */
+	static final int RAID_CURSE_GAP = 8;
+
+	/** @return how many levels above a boss a member may be: RaidLevelsAbove, but never into the raid curse while the server gives it (DisableRaidCurse False) */
+	int levelsAbove()
+	{
+		return NpcConfig.RAID_DISABLE_CURSE ? _config.levelsAbove() : Math.min(_config.levelsAbove(), RAID_CURSE_GAP);
+	}
+
 	/** @return whether a bot of this level may go against the boss */
 	public boolean inRange(BossInfo boss, int level)
 	{
-		return (level >= (boss.level() - _config.levelsBelow())) && (level <= (boss.level() + _config.levelsAbove()));
+		return (level >= (boss.level() - _config.levelsBelow())) && (level <= (boss.level() + levelsAbove()));
 	}
 
 	/** @return the boss with this id, or null */
@@ -391,14 +627,90 @@ public final class RaidDirector
 		return results;
 	}
 
-	private void start(BossInfo boss, RaidPlanner.Team team, Map<Long, ColdBot> byId, long now, ColdLife.Context life, Set<Long> taken, Host host, ClanRaid clan)
+	/** @return when the team is ready at the boss: its arrival plus its preparation (Host.prepMs, as start charges it) */
+	private static long readyAt(RaidPlanner.Team team, Map<Long, ColdBot> byId, long arrive, Host host)
 	{
-		final Town town = life.catalog().nearestShoppingTown(boss.at());
-		if (town == null)
+		return arrive + host.prepMs(team.members().stream().map(member -> byId.get(member.id())).filter(java.util.Objects::nonNull).toList(), team);
+	}
+
+	/**
+	 * The team for a QUEST or ALTAR boss: the planner's smallest team, which must hold a bot whose quest waits on the boss; when it holds none, the team is
+	 * built again for each such bot with the other bots of its seat left out, so the planner seats it.
+	 * shortcut: leaving out the quester's seat-mates may miss a team that has the quester in a lesser seat; upgrade by a planner that takes a must-have member.
+	 */
+	private static RaidPlanner.Team questTeam(BossInfo boss, List<RaidPlanner.Member> candidates, Set<Long> questers, RaidPlanner.Params params, java.util.function.LongUnaryOperator clanOf, RaidPlanner.Buffs buffs)
+	{
+		final RaidPlanner.Team team = RaidPlanner.assemble(boss.planned(), candidates, params, clanOf, buffs);
+		if ((team != null) && team.members().stream().anyMatch(m -> questers.contains(m.id())))
 		{
-			return;
+			return team;
 		}
-		final long endAt = now + _config.gatherMs() + travelMs(boss, town) + fightMs(team);
+		for (RaidPlanner.Member quester : candidates)
+		{
+			if (!questers.contains(quester.id()))
+			{
+				continue;
+			}
+			final List<RaidPlanner.Member> pool = new ArrayList<>();
+			for (RaidPlanner.Member member : candidates)
+			{
+				if ((member == quester) || (member.seat() != quester.seat()))
+				{
+					pool.add(member);
+				}
+			}
+			final RaidPlanner.Team again = RaidPlanner.assemble(boss.planned(), pool, params, clanOf, buffs);
+			if ((again != null) && again.members().contains(quester))
+			{
+				return again;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The team for a SEPULCHER run: only bots on Q620's raid stop for this sepulcher with an Entrance Pass may enter (FourSepulchers.java L596-608), at least
+	 * Sepulchers.PARTY_MEMBER_COUNT and at most one party of RaidPlanner.PARTY_SIZE (the strongest by damage first); it goes when its run through every room and the shadow
+	 * (RaidPlanner.fightWaves, inside the time the hall allows) clears the win chance.
+	 */
+	private static RaidPlanner.Team sepulcherTeam(BossInfo boss, List<RaidPlanner.Member> candidates, Set<Long> questers, Map<Long, ColdBot> byId, RaidPlanner.Params params)
+	{
+		final List<RaidPlanner.Member> members = new ArrayList<>();
+		for (RaidPlanner.Member member : candidates)
+		{
+			if (questers.contains(member.id()) && (ColdLife.sideBag(byId.get(member.id())).getOrDefault(Sepulchers.ENTRANCE_PASS, 0) > 0))
+			{
+				members.add(member);
+			}
+		}
+		members.sort((x, y) -> Double.compare(y.dps(), x.dps()));
+		final List<RaidPlanner.Member> team = members.subList(0, Math.min(members.size(), Math.min(params.maxSize(), RaidPlanner.PARTY_SIZE))); // one party enters (no command channel)
+		final List<Map<Integer, Integer>> bags = new ArrayList<>();
+		team.forEach(member -> bags.add(ColdLife.sideBag(byId.get(member.id()))));
+		if (!Sepulchers.canEnter(bags))
+		{
+			return null;
+		}
+		final List<RaidPlanner.Boss> waves = new ArrayList<>(boss.waves());
+		waves.add(boss.planned());
+		final RaidPlanner.Team run = RaidPlanner.fightWaves(waves, team, params);
+		return (run.winChance() >= params.minWinChance()) ? run : null;
+	}
+
+	/**
+	 * Sends the team: it gathers, travels to {@code at}, gets ready (Host.prepMs: a round of buffs, then rest) and fights.
+	 * @param arrive when the party is at the boss
+	 * @param entry SEPULCHER: the entry minute it waits for (else the arrival)
+	 */
+	private void start(BossInfo boss, RaidPlanner.Team team, Map<Long, ColdBot> byId, Point at, long now, long arrive, long entry, long rooms, Town town, ColdLife.Context life, Set<Long> taken, Host host, ClanRaid clan)
+	{
+		final long prepMs = host.prepMs(team.members().stream().map(member -> byId.get(member.id())).filter(java.util.Objects::nonNull).toList(), team);
+		// An ALTAR boss is summoned once the party is ready (its despawn timer runs from the summon); a SEPULCHER party enters at its entry minute and gets ready
+		// in the wait for the rooms (the next full hour).
+		// A party whose preparation outlasts that wait starts the rooms late; tick planned it on the time the hall leaves it after that.
+		final long fightAt = (boss.kind() == Kind.SEPULCHER) ? entry : (arrive + prepMs);
+		final long fightStart = (boss.kind() == Kind.SEPULCHER) ? Math.max(rooms, arrive + prepMs) : (arrive + prepMs);
+		final long endAt = fightStart + fightMs(team);
 		final List<ColdBot> members = new ArrayList<>();
 		for (RaidPlanner.Member member : team.members())
 		{
@@ -411,18 +723,18 @@ public final class RaidDirector
 			{
 				final List<DecisionLog.Event> joined = new ArrayList<>();
 				ColdLife.prepareForRaid(bot, life, joined); // consumables first, quickly: the fight uses them
-				ColdLife.moveTo(bot, boss.at());
+				ColdLife.moveTo(bot, at);
 				bot.setZone(null);
 				bot.setTown(null);
 				bot.setActivity(ColdLife.RAIDING);
-				bot.setLeg(TravelLeg.stay(boss.at(), now, Math.max(1L, endAt - now)));
+				bot.setLeg(TravelLeg.stay(at, now, Math.max(1L, endAt - now)));
 				joined.add(new DecisionLog.Event(null, "Joined a " + (((clan != null) && clan.members().contains(bot.getId())) ? "clan " : "") + "raid party of " + team.members().size() + " for " + boss.name() + " (level " + boss.level() + "). Win chance " + Math.round(team.winChance() * 100.0) + "%"));
 				bot.getDecisions().addTick(now, joined);
 			}
 			members.add(bot);
 			taken.add(bot.getId());
 		}
-		_raids.add(new Raid(boss, members, team, endAt, town.name(), 1, clan));
+		_raids.add(new Raid(boss, members, team, endAt, town.name(), 1, fightAt, clan));
 		for (ColdBot bot : members)
 		{
 			bot.setUpdatedAt(now);
@@ -430,157 +742,112 @@ public final class RaidDirector
 		}
 	}
 
-	private static long travelMs(BossInfo boss, Town town)
+	/** @return the minutes of the longest pass hunt (need at its own known kill rate) among the bots waiting at a sepulcher stop (Q620), 0 when none is known */
+	private static double longestSepulcherHunt(List<ColdBot> bots, ColdLife.Context life)
 	{
-		return Math.round(Math.hypot(boss.at().x() - town.arrival().x(), boss.at().y() - town.arrival().y()) * 1.4 / 130.0 * 1000.0);
+		double longest = 0.0;
+		for (ColdBot bot : bots)
+		{
+			final double minutes = ColdLife.sepulcherWaiterHunt(bot, life);
+			if (minutes > longest) // NaN (not waiting, or no known rate) never is
+			{
+				longest = minutes;
+			}
+		}
+		return longest;
 	}
 
-	private static long fightMs(RaidPlanner.Team team)
+	/**
+	 * A kill's experience among a team of several parties (a command channel of parties of 9 in the team's order, the last one the rest): each party gets its
+	 * share of the damage (the members' damage a second, as the planner has it; by member count when nobody's damage is known), and splits it among its
+	 * members with its own party bonus. One party gets it all.
+	 * @param order the members' ids in the team's order
+	 * @param team the planner's members (their damage)
+	 * @return each member's multiple of the kill's experience, in order
+	 */
+	static double[] expShares(List<Long> order, List<RaidPlanner.Member> team)
 	{
-		return (long) Math.min(team.killSeconds() * 1000.0, 3_600_000.0);
+		final Map<Long, Double> dpsOf = new HashMap<>();
+		for (RaidPlanner.Member member : team)
+		{
+			dpsOf.put(member.id(), Math.max(0.0, member.dps()));
+		}
+		return expShares(order, dpsOf);
 	}
 
-	/** The party wiped: its members pay for the death and try again together, after getting back on their feet and to the boss. */
-	private void retry(Raid raid, double fightSeconds, long now, ColdLife.Context life, Host host)
+	/**
+	 * As {@link #expShares(List, List)} for a planned raid: each member's damage with its own party's buffs when the team carries 4.0's measured gains
+	 * ({@link RaidPlanner.Team#buffedDps}), else its plain damage.
+	 */
+	static double[] expShares(List<Long> order, RaidPlanner.Team team)
 	{
-		final BossInfo boss = raid.boss();
-		final Town town = life.catalog().town(raid.town());
-		_stats.record(boss.id(), boss.name(), boss.level(), raid.team().winChance(), false, raid.members().size(), raid.team().killSeconds(), raid.team().ratio());
-		final long backMs = life.risk().recoverMs() + _config.gatherMs() + ((town == null) ? 0L : travelMs(boss, town)) + fightMs(raid.team());
+		final Map<Long, Double> dpsOf = new HashMap<>();
+		final List<RaidPlanner.Member> planned = team.members();
+		for (int i = 0; i < planned.size(); i++)
+		{
+			dpsOf.put(planned.get(i).id(), Math.max(0.0, team.buffedDps(i)));
+		}
+		return expShares(order, dpsOf);
+	}
+
+	private static double[] expShares(List<Long> order, Map<Long, Double> dpsOf)
+	{
+		final int size = order.size();
+		final double[] shares = RaidPlanner.partyShares(dpsIn(order, dpsOf));
+		final double[] out = new double[size];
+		for (int i = 0; i < size; i++)
+		{
+			final int party = i / RaidPlanner.PARTY_SIZE;
+			final int partySize = Math.min(RaidPlanner.PARTY_SIZE, size - (party * RaidPlanner.PARTY_SIZE));
+			out[i] = (shares[party] * PARTY_EXP[partySize - 1]) / partySize;
+		}
+		return out;
+	}
+
+	/** @return each member's damage a second in the team's order */
+	private static double[] dpsIn(List<Long> order, Map<Long, Double> dpsOf)
+	{
+		final double[] dps = new double[order.size()];
+		for (int i = 0; i < dps.length; i++)
+		{
+			dps[i] = dpsOf.getOrDefault(order.get(i), 0.0);
+		}
+		return dps;
+	}
+
+	/** @return each party's share of the damage, by the same numbers the experience split takes ({@link #expShares(List, RaidPlanner.Team)}) */
+	static double[] partyShares(List<Long> order, RaidPlanner.Team team)
+	{
+		final Map<Long, Double> dpsOf = new HashMap<>();
+		final List<RaidPlanner.Member> planned = team.members();
+		for (int i = 0; i < planned.size(); i++)
+		{
+			dpsOf.put(planned.get(i).id(), Math.max(0.0, team.buffedDps(i)));
+		}
+		return RaidPlanner.partyShares(dpsIn(order, dpsOf));
+	}
+
+	/**
+	 * A sepulcher run whose entry came when the hall's window was shut (Sepulchers.entryOpen on the wall clock): the same party, moved to the next window,
+	 * its members held at the stop until the new end.
+	 * @return the moved run, or null when its planned fight does not fit the next window's time (it was planned for a later minute of the window)
+	 */
+	private static Raid sepulcherLater(Raid raid, long now)
+	{
+		final Sepulchers.Window window = Sepulchers.window(now, System.currentTimeMillis(), now);
+		if ((raid.team().killSeconds() * 1000.0) > window.limitMs())
+		{
+			return null;
+		}
+		final long endAt = window.roomsAt() + fightMs(raid.team());
 		for (ColdBot bot : raid.members())
 		{
 			synchronized (bot)
 			{
-				final List<DecisionLog.Event> events = new ArrayList<>();
-				host.supplies(bot, fightSeconds, events);
-				ColdLife.wipedInRaid(bot, boss.name(), life, events);
-				bot.setLeg(TravelLeg.stay(boss.at(), now, backMs));
-				bot.getDecisions().addTick(now, events);
-				bot.setUpdatedAt(now);
-				host.save(bot);
+				bot.setLeg(TravelLeg.stay(raid.boss().at(), now, Math.max(1L, endAt - now)));
 			}
 		}
-		_raids.add(new Raid(boss, raid.members(), raid.team(), now + backMs, raid.town(), raid.attempt() + 1, raid.clan()));
-	}
-
-	private void finish(Raid raid, long now, ColdLife.Context life, Host host)
-	{
-		final BossInfo boss = raid.boss();
-		boolean gone = _config.sync() && !host.open(boss); // killed by a player meanwhile, or a player is at it: the party turns back
-		boolean won = !gone && (_random.nextDouble() < raid.team().winChance());
-		if (won && _config.sync() && !host.kill(boss))
-		{
-			// The world's boss could not be taken at the last moment (a player came, or it died another way): the party turns back with nothing.
-			won = false;
-			gone = true;
-		}
-		// A party that found the boss gone never fought; one that won fought the whole modeled fight; one that wiped fought until its tank fell.
-		final double fightSeconds = gone ? 0.0 : won ? Math.min(raid.team().killSeconds(), 3600.0) : (Math.min(raid.team().killSeconds(), 3600.0) * Math.max(0.1, Math.min(1.0, raid.team().ratio())));
-		if (!won && !gone && (raid.attempt() <= _config.retries()))
-		{
-			retry(raid, fightSeconds, now, life, host);
-			return;
-		}
-		if (!gone)
-		{
-			_stats.record(boss.id(), boss.name(), boss.level(), raid.team().winChance(), won, raid.members().size(), raid.team().killSeconds(), raid.team().ratio());
-		}
-		final Town town = life.catalog().town(raid.town());
-		final List<DecisionLog.Event> shared = new ArrayList<>();
-		final int size = raid.members().size();
-		List<List<RaidLoot.Drop>> loot = null;
-		boolean gotWanted = false;
-		if (won)
-		{
-			final List<RaidLoot.Drop> drops = RaidLoot.roll(boss.loot(), org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, _random);
-			loot = RaidLoot.share(drops, size, DropYield.ADENA, drop -> host.value(drop.itemId()) * drop.count(), _random.nextInt(Math.max(1, size)));
-			ColdLife.fitRaidGear(loot, raid.members(), life);
-			gotWanted = giveWanted(raid, loot);
-			if (!_config.sync()) // with sync on the world's boss died above and its own respawn timer runs
-			{
-				_respawnAt.put(boss.id(), now + Math.max(60_000L, boss.delayMs() - boss.randomMs() + (long) (_random.nextDouble() * 2.0 * boss.randomMs())));
-				_dirty = true;
-			}
-		}
-		else
-		{
-			if (gone)
-			{
-				_retryAt.put(boss.id(), now + _config.checkMs());
-			}
-			else
-			{
-				for (ColdBot member : raid.members())
-				{
-					_cooldownUntil.put(member.getId(), now + _config.cooldownMs()); // the party is disbanded: no raid party for any of them for a while
-				}
-			}
-		}
-		if (raid.clan() != null)
-		{
-			final int own = (int) raid.members().stream().filter(member -> raid.clan().members().contains(member.getId())).count();
-			_clanResults.add(new ClanResult(raid.clan().clanId(), boss.id(), boss.name(), won, gone, own, size - own, gotWanted));
-		}
-		final double deathChance = won ? Math.max(0.03, Math.min(0.4, 0.35 * (1.6 - raid.team().ratio()))) : (gone ? 0.0 : 1.0);
-		final double expEach = won ? (boss.exp() * Math.max(0.01, org.l2jmobius.gameserver.config.RatesConfig.RATE_XP) * PARTY_EXP[Math.min(size, PARTY_EXP.length) - 1] / size) : 0.0;
-		final double spEach = won ? (boss.sp() * Math.max(0.01, org.l2jmobius.gameserver.config.RatesConfig.RATE_SP) * PARTY_EXP[Math.min(size, PARTY_EXP.length) - 1] / size) : 0.0;
-		for (int i = 0; i < size; i++)
-		{
-			final ColdBot bot = raid.members().get(i);
-			synchronized (bot)
-			{
-				final List<DecisionLog.Event> events = new ArrayList<>(shared);
-				if (fightSeconds > 0.0)
-				{
-					host.supplies(bot, fightSeconds, events);
-				}
-				final Point back = (town == null) ? ColdLife.point(bot) : town.arrival();
-				bot.setEscapes(Math.max(0L, bot.getEscapes() - 1L));
-				if (town != null)
-				{
-					ColdLife.moveTo(bot, back);
-					bot.setTown(town.name());
-				}
-				if (won)
-				{
-					for (RaidLoot.Drop drop : loot.get(i))
-					{
-						if (drop.itemId() == DropYield.ADENA)
-						{
-							bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + drop.count()));
-							EconomyLedger.get().money(EconomyLedger.Flow.RAID_ADENA, bot, null, drop.count());
-						}
-						else if (town != null)
-						{
-							final boolean worn = ColdLife.wearRaidPiece(bot, drop.itemId(), life, events);
-							final long rest = worn ? (drop.count() - 1L) : drop.count();
-							if (rest > 0L)
-							{
-								host.stock(bot, town.name(), drop.itemId(), rest, events);
-							}
-						}
-					}
-					host.experience(bot, Math.round(expEach), Math.round(spEach), events);
-					events.add(new DecisionLog.Event(null, "Killed " + boss.name() + " with a party of " + size + ". Its share: " + loot.get(i).size() + " drops"));
-				}
-				else
-				{
-					events.add(new DecisionLog.Event(null, gone ? ("Found " + boss.name() + " already gone or busy. The party turns back") : ("The party wiped on " + boss.name() + ((raid.attempt() > 1) ? " again" : "") + " and is disbanded. It stays out of raid parties for " + (_config.cooldownMs() / 60_000L) + " minutes")));
-				}
-				if ((town != null) && (_random.nextDouble() < deathChance))
-				{
-					ColdLife.diedInRaid(bot, town, boss.name(), now, life, events);
-				}
-				else
-				{
-					bot.setActivity(ColdLife.TO_TOWN);
-					bot.setLeg(TravelLeg.stay(back, now, life.travel().escapeCastMs()));
-				}
-				bot.getDecisions().addTick(now, events);
-				bot.setUpdatedAt(now);
-				host.save(bot); // the result is on disk now, not at the bot's next resolve
-			}
-		}
+		return new Raid(raid.boss(), raid.members(), raid.team(), endAt, raid.town(), raid.attempt(), window.entryAt(), raid.clan());
 	}
 
 	/**
@@ -622,6 +889,210 @@ public final class RaidDirector
 			}
 		}
 		return false;
+	}
+
+	private static long travelMs(Point at, Town town)
+	{
+		return Math.round(Math.hypot(at.x() - town.arrival().x(), at.y() - town.arrival().y()) * 1.4 / 130.0 * 1000.0);
+	}
+
+	private static long fightMs(RaidPlanner.Team team)
+	{
+		return (long) Math.min(team.killSeconds() * 1000.0, 3_600_000.0);
+	}
+
+	/** The party wiped: its members pay for the death and try again together, after getting back on their feet and to the boss. */
+	private void retry(Raid raid, double fightSeconds, long now, ColdLife.Context life, Host host)
+	{
+		final BossInfo boss = raid.boss();
+		final Town town = life.catalog().town(raid.town());
+		_stats.record(boss.id(), boss.name(), boss.level(), raid.team().winChance(), false, raid.members().size(), raid.team().killSeconds(), raid.team().ratio());
+		final Point at = host.where(boss); // it may have moved meanwhile: the party goes where it stands now
+		final long backMs = life.risk().recoverMs() + _config.gatherMs() + ((town == null) ? 0L : travelMs(at, town)) + host.prepMs(raid.members(), raid.team()) + fightMs(raid.team());
+		for (ColdBot bot : raid.members())
+		{
+			synchronized (bot)
+			{
+				final List<DecisionLog.Event> events = new ArrayList<>();
+				host.supplies(bot, fightSeconds, bot.getId() == raid.team().tankId(), events);
+				ColdLife.wipedInRaid(bot, boss.name(), life, events);
+				ColdLife.moveTo(bot, at);
+				bot.setLeg(TravelLeg.stay(at, now, backMs));
+				bot.getDecisions().addTick(now, events);
+				bot.setUpdatedAt(now);
+				host.save(bot);
+			}
+		}
+		_raids.add(new Raid(boss, raid.members(), raid.team(), now + backMs, raid.town(), raid.attempt() + 1, now + backMs, raid.clan()));
+	}
+
+	private void finish(Raid raid, long now, ColdLife.Context life, Host host)
+	{
+		final BossInfo boss = raid.boss();
+		final boolean summoned = boss.kind().summoned();
+		// Killed by a player meanwhile, or a player is at it; a summoned boss: the altar or hall was taken first, or a player killed it. The party turns back.
+		boolean gone = summoned ? (!_summoned.contains(boss.id()) || !host.summoned(boss)) : (_config.sync() && !host.open(boss));
+		boolean won = !gone && (_random.nextDouble() < raid.team().winChance());
+		if (summoned && _summoned.remove(boss.id()))
+		{
+			host.unsummon(boss, won);
+		}
+		if (won && !summoned && _config.sync() && !host.kill(boss))
+		{
+			// The world's boss could not be taken at the last moment (a player came, or it died another way): the party turns back with nothing.
+			won = false;
+			gone = true;
+		}
+		// A party that found the boss gone never fought; one that won fought the whole modeled fight; one that wiped fought until its tank fell.
+		final double fightSeconds = gone ? 0.0 : won ? Math.min(raid.team().killSeconds(), 3600.0) : (Math.min(raid.team().killSeconds(), 3600.0) * Math.max(0.1, Math.min(1.0, raid.team().ratio())));
+		if (!won && !gone && !summoned && (raid.attempt() <= _config.retries())) // a summoned boss is gone after a wipe (the altar's ritual fails, the hall puts the party out)
+		{
+			retry(raid, fightSeconds, now, life, host);
+			return;
+		}
+		if (!gone)
+		{
+			_stats.record(boss.id(), boss.name(), boss.level(), raid.team().winChance(), won, raid.members().size(), raid.team().killSeconds(), raid.team().ratio());
+		}
+		final Town town = life.catalog().town(raid.town());
+		final List<DecisionLog.Event> shared = new ArrayList<>();
+		final int size = raid.members().size();
+		List<List<RaidLoot.Drop>> loot = null;
+		boolean gotWanted = false;
+		if (won)
+		{
+			final boolean monster = boss.kind() == Kind.SEPULCHER; // the Halisha shadows are Monster npcs: the normal drop rates
+			// The server's level gap check uses the party leader's level; a bot party has no leader, so the highest member stands in (never more loot than the server would give).
+			int top = 0;
+			for (ColdBot member : raid.members())
+			{
+				top = Math.max(top, member.getLevel());
+			}
+			final double itemGap = RaidLoot.levelGapChance(boss.level(), top, org.l2jmobius.gameserver.config.RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE);
+			final double adenaGap = RaidLoot.levelGapChance(boss.level(), top, org.l2jmobius.gameserver.config.RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE);
+			final List<RaidLoot.Drop> drops = monster ? RaidLoot.roll(boss.loot(), org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_NORMAL, itemGap, adenaGap, _random) : RaidLoot.roll(boss.loot(), org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, itemGap, adenaGap, _random);
+			loot = RaidLoot.share(drops, size, DropYield.ADENA, drop -> host.value(drop.itemId()) * drop.count(), _random.nextInt(Math.max(1, size)));
+			ColdLife.fitRaidGear(loot, raid.members(), life);
+			gotWanted = giveWanted(raid, loot);
+			if (!_config.sync() && !summoned) // with sync on the world's boss died above and its own respawn timer runs; a summoned boss's wait is the script's (unsummon)
+			{
+				_respawnAt.put(boss.id(), now + Math.max(60_000L, boss.delayMs() - boss.randomMs() + (long) (_random.nextDouble() * 2.0 * boss.randomMs())));
+				_dirty = true;
+			}
+		}
+		else
+		{
+			if (gone)
+			{
+				_retryAt.put(boss.id(), now + _config.checkMs());
+			}
+			else
+			{
+				for (ColdBot member : raid.members())
+				{
+					_cooldownUntil.put(member.getId(), now + _config.cooldownMs()); // the party is disbanded: no raid party for any of them for a while
+				}
+			}
+		}
+		if (raid.clan() != null)
+		{
+			final int own = (int) raid.members().stream().filter(member -> raid.clan().members().contains(member.getId())).count();
+			_clanResults.add(new ClanResult(raid.clan().clanId(), boss.id(), boss.name(), won, gone, own, size - own, gotWanted));
+		}
+		final double deathChance = won ? Math.max(0.03, Math.min(0.4, 0.35 * (1.6 - raid.team().ratio()))) : (gone ? 0.0 : 1.0);
+		// A raid of more than one party is a command channel of parties of 9 in the team's order (the last one the rest): the boss's experience goes to each
+		// party by its share of the damage (the members' damage a second, as the planner has it: on 4.0 with each member's measured buff gain), and each
+		// party splits it among its members with its own party bonus. One party gets it all.
+		final List<Long> order = raid.members().stream().map(ColdBot::getId).toList();
+		final double[] shares = expShares(order, raid.team());
+		// The raid points go to the party that lands the last hit (RaidBoss.doDie, RaidBoss.java:83): drawn by each party's share of the damage, the same
+		// numbers the experience split takes (one party: always it).
+		final int lastHit = won ? RaidPlanner.lastHitParty(partyShares(order, raid.team()), _random.nextDouble()) : -1;
+		// A sepulcher run also pays its rooms' monsters, credited as a raid boss is (template experience at the XP rate, the party bonus, no level gap).
+		final double expBoss = won ? ((boss.exp() + boss.waveExp()) * Math.max(0.01, org.l2jmobius.gameserver.config.RatesConfig.RATE_XP)) : 0.0;
+		final double spBoss = won ? (boss.sp() * Math.max(0.01, org.l2jmobius.gameserver.config.RatesConfig.RATE_SP)) : 0.0;
+		// Sealed Boxes: Sepulchers.BOX_CHANCE of the room kills, each to one member on the quest (all of them are), opened at once at their expected payout.
+		// shortcut: boxes are opened on the spot (no walk to Wigoth) and only a won run pays them (a lost run's cleared rooms are not counted); upgrade with the dungeon runner.
+		final double boxesEach = (won && (boss.kind() == Kind.SEPULCHER)) ? ((Sepulchers.BOX_CHANCE * boss.boxKills()) / size) : 0.0;
+		for (int i = 0; i < size; i++)
+		{
+			final ColdBot bot = raid.members().get(i);
+			final double expEach = expBoss * shares[i];
+			final double spEach = spBoss * shares[i];
+			synchronized (bot)
+			{
+				final List<DecisionLog.Event> events = new ArrayList<>(shared);
+				if (fightSeconds > 0.0)
+				{
+					host.supplies(bot, fightSeconds, bot.getId() == raid.team().tankId(), events);
+				}
+				final Point back = (town == null) ? ColdLife.point(bot) : town.arrival();
+				bot.setEscapes(Math.max(0L, bot.getEscapes() - 1L));
+				if (town != null)
+				{
+					ColdLife.moveTo(bot, back);
+					bot.setTown(town.name());
+				}
+				if (won)
+				{
+					for (RaidLoot.Drop drop : loot.get(i))
+					{
+						if (drop.itemId() == DropYield.ADENA)
+						{
+							bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + drop.count()));
+							EconomyLedger.get().money(EconomyLedger.Flow.RAID_ADENA, bot, null, drop.count());
+						}
+						else if (town != null)
+						{
+							final boolean worn = ColdLife.wearRaidPiece(bot, drop.itemId(), life, events);
+							final long rest = worn ? (drop.count() - 1L) : drop.count();
+							if (rest > 0L)
+							{
+								host.stock(bot, town.name(), drop.itemId(), rest, events);
+							}
+						}
+					}
+					if (boxesEach > 0.0)
+					{
+						for (Map.Entry<Integer, Long> box : Sepulchers.openBoxes(boxesEach, _random).entrySet())
+						{
+							if (box.getKey() == DropYield.ADENA)
+							{
+								bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + box.getValue()));
+								EconomyLedger.get().money(EconomyLedger.Flow.RAID_ADENA, bot, null, box.getValue());
+							}
+							else if (town != null)
+							{
+								host.stock(bot, town.name(), box.getKey(), box.getValue(), events);
+							}
+						}
+					}
+					host.experience(bot, Math.round(expEach), Math.round(spEach), events);
+					if ((i / RaidPlanner.PARTY_SIZE) == lastHit)
+					{
+						host.raidPoints(bot, boss);
+					}
+					events.add(new DecisionLog.Event(null, "Killed " + boss.name() + " with a party of " + size + ". Its share: " + loot.get(i).size() + " drops"));
+					ColdLife.raidKilled(bot, boss.id(), life, events); // a side quest waiting on this boss goes on
+				}
+				else
+				{
+					events.add(new DecisionLog.Event(null, gone ? ("Found " + boss.name() + " already gone or busy. The party turns back") : ("The party wiped on " + boss.name() + ((raid.attempt() > 1) ? " again" : "") + " and is disbanded. It stays out of raid parties for " + (_config.cooldownMs() / 60_000L) + " minutes")));
+				}
+				if ((town != null) && (_random.nextDouble() < deathChance))
+				{
+					ColdLife.diedInRaid(bot, town, boss.name(), now, life, events);
+				}
+				else
+				{
+					bot.setActivity(ColdLife.TO_TOWN);
+					bot.setLeg(TravelLeg.stay(back, now, life.travel().escapeCastMs()));
+				}
+				bot.getDecisions().addTick(now, events);
+				bot.setUpdatedAt(now);
+				host.save(bot); // the result is on disk now, not at the bot's next resolve
+			}
+		}
 	}
 
 	/** @return the boss timers as text: one {@code boss|respawnAt} line each, the ones still in the future */

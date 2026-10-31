@@ -71,18 +71,24 @@ public final class ZoneCatalog
 	 * @param masters the class masters here (who change classes and teach skills), by their class-change script name
 	 * @param trainers the NPCs here that teach skills (the guild masters, {@code SkillLearn.xml}), by each class they teach
 	 * @param shops the town's other shops (traders, warehouse keepers, blacksmiths, more grocers), which a bot looks in on
+	 * @param newbieGuide the Newbie Guide's position (support magic for levels 8-25), or null when the town has none
 	 *            some visits besides the grocer
 	 */
-	public record Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops)
+	public record Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops, Point newbieGuide)
 	{
 		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters)
 		{
-			this(name, arrival, gatekeeper, grocer, routes, masters, Map.of(), List.of());
+			this(name, arrival, gatekeeper, grocer, routes, masters, Map.of(), List.of(), null);
 		}
 
 		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers)
 		{
-			this(name, arrival, gatekeeper, grocer, routes, masters, trainers, List.of());
+			this(name, arrival, gatekeeper, grocer, routes, masters, trainers, List.of(), null);
+		}
+
+		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops)
+		{
+			this(name, arrival, gatekeeper, grocer, routes, masters, trainers, shops, null);
 		}
 
 		/**
@@ -402,18 +408,33 @@ public final class ZoneCatalog
 	 */
 	public Town nearestShoppingTown(Point from)
 	{
-		final Town onLand = nearestShoppingTown(from, true);
-		return (onLand != null) ? onLand : nearestShoppingTown(from, false);
+		return nearest(from, true);
 	}
 
-	private Town nearestShoppingTown(Point from, boolean sameLandOnly)
+	/**
+	 * As {@link #nearestShoppingTown}, for any town (one without a grocer, like Giran Harbor, too): where a bot goes to walk to something near it.
+	 * @param from the place
+	 * @return the town, or null when the catalog has none
+	 */
+	public Town nearestTown(Point from)
+	{
+		return nearest(from, false);
+	}
+
+	private Town nearest(Point from, boolean grocerOnly)
+	{
+		final Town onLand = nearest(from, grocerOnly, true);
+		return (onLand != null) ? onLand : nearest(from, grocerOnly, false);
+	}
+
+	private Town nearest(Point from, boolean grocerOnly, boolean sameLandOnly)
 	{
 		final Island land = sameLandOnly ? islandAt(from) : null;
 		Town best = null;
 		double bestDistance = Double.MAX_VALUE;
 		for (Town town : _towns)
 		{
-			if (!town.hasGrocer() || (sameLandOnly && (islandAt(town.arrival()) != land)))
+			if ((grocerOnly && !town.hasGrocer()) || (sameLandOnly && (islandAt(town.arrival()) != land)))
 			{
 				continue;
 			}
@@ -459,11 +480,37 @@ public final class ZoneCatalog
 	 */
 	public Route masterRoute(String script, Town from)
 	{
-		if ((script == null) || (from == null))
+		return (script == null) ? null : route(town -> town.master(script) != null, from);
+	}
+
+	/**
+	 * The cheapest gatekeeper route (by total fee) from a town to one with a Newbie Guide, as {@link #masterRoute}.
+	 * @param from the town the bot is in
+	 * @return the route (free when this town has the guide), or null when no town with a guide can be reached
+	 */
+	public Route guideRoute(Town from)
+	{
+		return route(town -> town.newbieGuide() != null, from);
+	}
+
+	/**
+	 * The cheapest gatekeeper route (by total fee) from a town to another, like {@link #masterRoute}.
+	 * @param target the town wanted
+	 * @param from the town the bot is in
+	 * @return the route (free when it is the same town), or null when no gatekeepers go there
+	 */
+	public Route townRoute(Town target, Town from)
+	{
+		return route(town -> town.name().equals(target.name()), from);
+	}
+
+	private Route route(java.util.function.Predicate<Town> wanted, Town from)
+	{
+		if (from == null)
 		{
 			return null;
 		}
-		if (from.master(script) != null)
+		if (wanted.test(from))
 		{
 			return new Route(from, from, 0L);
 		}
@@ -485,7 +532,7 @@ public final class ZoneCatalog
 			{
 				continue;
 			}
-			if ((here != from) && (here.master(script) != null))
+			if ((here != from) && wanted.test(here))
 			{
 				return new Route(town(first.get(here.name())), here, head.getValue());
 			}
@@ -693,6 +740,7 @@ public final class ZoneCatalog
 			{
 				Point gatekeeper = null;
 				Point grocer = null;
+				Point newbieGuide = null;
 				final Map<String, Long> routes = new LinkedHashMap<>();
 				final Map<String, Point> masters = new LinkedHashMap<>();
 				final Map<Integer, Point> trainers = new LinkedHashMap<>();
@@ -735,12 +783,16 @@ public final class ZoneCatalog
 							shops.add(point(child)); // a second grocer is one more shop to look in
 						}
 					}
+					else if ("newbieGuide".equals(child.getTagName()) && (newbieGuide == null))
+					{
+						newbieGuide = point(child);
+					}
 					else if ("route".equals(child.getTagName()))
 					{
 						routes.put(child.getAttribute("town"), Long.parseLong(child.getAttribute("fee")));
 					}
 				}
-				towns.add(new Town(element.getAttribute("name"), point(element), gatekeeper, grocer, Map.copyOf(routes), Map.copyOf(masters), Map.copyOf(trainers), List.copyOf(shops)));
+				towns.add(new Town(element.getAttribute("name"), point(element), gatekeeper, grocer, Map.copyOf(routes), Map.copyOf(masters), Map.copyOf(trainers), List.copyOf(shops), newbieGuide));
 			}
 			else if ("island".equals(element.getTagName()))
 			{

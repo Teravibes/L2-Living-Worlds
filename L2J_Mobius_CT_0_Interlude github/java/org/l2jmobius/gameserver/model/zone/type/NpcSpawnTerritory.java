@@ -58,6 +58,14 @@ public class NpcSpawnTerritory
 		return _name;
 	}
 	
+	/**
+	 * @return the territory's shape (the cold bot sim reads its area and reach)
+	 */
+	public ZoneForm getTerritory()
+	{
+		return _territory;
+	}
+	
 	public Location getRandomPoint()
 	{
 		int count = 0; // Prevent infinite loop.

@@ -169,6 +169,44 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return ((piece != null) && piece.shadow()) ? ItemData.getInstance().getTemplate(itemId).getDuration() : 0;
 	}
 
+	/** The shadow weapons each town's exchange gives, by town and coupon. */
+	private final Map<String, List<LivingGear.Piece>> _exchanges = new ConcurrentHashMap<>();
+
+	@Override
+	public List<LivingGear.Piece> exchange(Town town, int couponId)
+	{
+		if (town == null)
+		{
+			return List.of();
+		}
+		return _exchanges.computeIfAbsent(town.name() + ":" + couponId, key ->
+		{
+			final List<LivingGear.Piece> weapons = new ArrayList<>();
+			for (ListContainer list : MultisellData.getInstance().getLists())
+			{
+				if ((list.getNpcsAllowed() == null) || !near(merchantSpots(list.getNpcsAllowed()), town))
+				{
+					continue;
+				}
+				for (Entry entry : list.getEntries())
+				{
+					// One coupon for one piece (the ShadowWeapons multisells, 306893001 to 306893003).
+					if ((entry.getIngredients().size() != 1) || (entry.getProducts().size() != 1) || (entry.getIngredients().get(0).getItemId() != couponId) || (entry.getIngredients().get(0).getItemCount() != 1))
+					{
+						continue;
+					}
+					final int itemId = entry.getProducts().get(0).getItemId();
+					final LivingGear.Piece piece = wearable(itemId) ? piece(itemId) : null;
+					if ((piece != null) && !weapons.contains(piece))
+					{
+						weapons.add(piece);
+					}
+				}
+			}
+			return List.copyOf(weapons);
+		});
+	}
+
 	/**
 	 * @param shadow a shadow item
 	 * @return the normal item it copies (same name and grade, gear the phantoms render safely), or null when there is none

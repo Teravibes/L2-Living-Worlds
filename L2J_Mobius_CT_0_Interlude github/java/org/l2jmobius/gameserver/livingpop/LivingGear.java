@@ -714,12 +714,23 @@ public final class LivingGear
 	 */
 	public static Change wish(Map<Slot, Integer> gear, Fit fit, int level, List<Offer> offers, Items items)
 	{
+		return wish(gear, fit, level, offers, items, Long.MAX_VALUE);
+	}
+
+	/**
+	 * As {@link #wish(Map, Fit, int, List, Items)}, leaving out every offer dearer than {@code maxPrice}: a slot whose good upgrades are all out of reach
+	 * is passed over for the next one, as a player with the newbie staff sets its sights on armor and jewelry, not on a staff it cannot pay for before D grade.
+	 * @param maxPrice the dearest piece worth wishing for
+	 * @return the offer and its slot, or null when nothing good is for sale within that price
+	 */
+	public static Change wish(Map<Slot, Integer> gear, Fit fit, int level, List<Offer> offers, Items items, long maxPrice)
+	{
 		for (Slot slot : SHOP_ORDER)
 		{
 			Offer cheapest = null;
 			for (Offer offer : offers)
 			{
-				if ((offer.piece().kind() != slot.kind()) || (offer.price() <= 0) || (target(gear, offer.piece(), fit, level, items) != slot) || !good(gear, slot, offer.piece(), fit, items))
+				if ((offer.piece().kind() != slot.kind()) || (offer.price() <= 0) || (offer.price() > maxPrice) || (target(gear, offer.piece(), fit, level, items) != slot) || !good(gear, slot, offer.piece(), fit, items))
 				{
 					continue;
 				}

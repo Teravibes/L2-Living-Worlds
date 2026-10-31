@@ -60,6 +60,15 @@ public final class PhantomServitorRules
 		SERVITOR_MAGIC_SHIELD,
 		SERVITOR_HASTE
 	};
+	/** The single-target cubic summons a knight or summoner learns: Life, Vampiric, Storm, Phantom first (the hot core order), then Attractive, Viper, Binding, Aqua, Spark. */
+	public static final int[] CUBIC_SUMMONS =
+	{
+		67, 22, 10, 33, 449, 278, 1279, 1280, 1281
+	};
+	/** The cubics a member keeps first (PhantomPartyManager.coreOrFirstCubic): the knight's core cubic (Life, Vampiric), else its level 40 one (Storm, Phantom). */
+	public static final int CORE_CUBICS = 4;
+	/** The crystal every cubic summon consumes (itemConsumeId): D grade. */
+	public static final int CUBIC_CRYSTAL_ID = 1458;
 	public static final int SUMMON_FRIEND = 1403;
 	public static final int SUMMONING_CRYSTAL = 8615;
 	/** Servitor summons consume crystals of the grade their level needs: D, C, B, A, S. */
@@ -71,6 +80,19 @@ public final class PhantomServitorRules
 		1461,
 		1462
 	};
+
+	/** @return whether the item is a summoning crystal of {@link #CRYSTAL_ITEMS} */
+	public static boolean isCrystal(int itemId)
+	{
+		for (int crystal : CRYSTAL_ITEMS)
+		{
+			if (crystal == itemId)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
 
 	public static final int HEAL_BELOW_PERCENT = 60;
 	public static final int RECHARGE_BELOW_PERCENT = 35;
@@ -104,6 +126,39 @@ public final class PhantomServitorRules
 			}
 		}
 		return 0;
+	}
+
+	/** @return the first of the core cubic summons {@code knows} accepts (Life, Vampiric, Storm, Phantom), or 0 for none */
+	public static int coreCubic(IntPredicate knows)
+	{
+		for (int i = 0; i < CORE_CUBICS; i++)
+		{
+			if (knows.test(CUBIC_SUMMONS[i]))
+			{
+				return CUBIC_SUMMONS[i];
+			}
+		}
+		return 0;
+	}
+
+	/**
+	 * The cubics a living hunter keeps up, in {@link #CUBIC_SUMMONS} order, at most {@code limit} (its Cubic Mastery count, PhantomPartyManager.cubicLimit). A recruited
+	 * member keeps its core cubic and whatever its leader asks for; a living one has no leader, so it keeps what it knows that its cold verdict did not drop.
+	 * @param usable whether the hunter knows the summon and its verdict keeps it
+	 * @param limit how many cubics it may have out at once
+	 * @return the summon skills to keep up
+	 */
+	public static java.util.List<Integer> livingCubics(IntPredicate usable, int limit)
+	{
+		final java.util.List<Integer> wanted = new java.util.ArrayList<>();
+		for (int id : CUBIC_SUMMONS)
+		{
+			if ((wanted.size() < limit) && usable.test(id))
+			{
+				wanted.add(id);
+			}
+		}
+		return wanted;
 	}
 
 	public static boolean servitorNeedsHeal(int hpPercent)

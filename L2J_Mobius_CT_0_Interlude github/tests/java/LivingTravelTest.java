@@ -28,13 +28,17 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import org.l2jmobius.gameserver.livingpop.ClanGoals;
+import org.l2jmobius.gameserver.livingpop.ClanQuests;
 import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
 import org.l2jmobius.gameserver.livingpop.ClanLife;
+import org.l2jmobius.gameserver.livingpop.ColdFishing;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
+import org.l2jmobius.gameserver.livingpop.ColdCursed;
+import org.l2jmobius.gameserver.livingpop.ColdQuest;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.ColdRisk;
 import org.l2jmobius.gameserver.livingpop.Crafters;
@@ -103,6 +107,7 @@ public class LivingTravelTest
 	{
 		testSaleReservationsAndAmmo();
 		testCatalogParse();
+		testColdCursed();
 		testGearSources();
 		testSupplies();
 		testSuppliesByGrade();
@@ -123,6 +128,8 @@ public class LivingTravelTest
 		testShotDemand();
 		testMerchant();
 		testRaids();
+		testRaidPhases();
+		testColdFishing();
 		testRaidStats();
 		testGearCrafting();
 		testGearOrders();
@@ -145,6 +152,11 @@ public class LivingTravelTest
 		testLivingChat();
 		testClassPath();
 		testClassChange();
+		testColdQuest();
+		testColdQuestShortcuts();
+		testSideQuestPicking();
+		testSideQuestReview();
+		testPetQuest();
 		testClassChangeFirst();
 		testClassTripSafety();
 		testSkillPlanner();
@@ -162,6 +174,7 @@ public class LivingTravelTest
 		testGearTripBudget();
 		testDecisionGuardrails();
 		testGearGuardrails();
+		testShadowCoupons();
 		testIslands();
 		testGiranOverflow();
 		testRouteOverBridge();
@@ -173,6 +186,13 @@ public class LivingTravelTest
 		testClanmateParties();
 		testTraitsAndPartners();
 		testClanMembership();
+		testClanQuests();
+		testClanQuestReplay();
+		testClanQuestRuns();
+		testClanQuestTrips();
+		testClanUnits();
+		testRaidLastHit();
+		testNewbieHelper();
 
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0)
@@ -269,6 +289,18 @@ public class LivingTravelTest
 		return bot;
 	}
 
+	private static void testColdCursed()
+	{
+		check("no kills, no cursed weapon", ColdCursed.dropChance(1, 0) == 0);
+		check("one kill at 1/100000", Math.abs(ColdCursed.dropChance(1, 1) - 0.00001) < 1e-9);
+		check("100000 kills at 1/100000 is about 63%", Math.abs(ColdCursed.dropChance(1, 100_000) - 0.632) < 0.001);
+		check("nobody around, no fight", ColdCursed.fights(0, 3_600_000L, new java.util.Random(1)) == 0);
+		check("a crowded zone caps the fights", ColdCursed.fights(100, 3_600_000L, new java.util.Random(1)) == ColdCursed.MAX_FIGHTS);
+		check("never more fights than bots in the zone, however long the span", ColdCursed.fights(1, 3 * 3_600_000L, new java.util.Random(1)) == 1);
+		check("the bearer beats its own level most times", ColdCursed.bearerWins(60, 60) == 0.8);
+		check("a much higher bot stands a chance", ColdCursed.bearerWins(40, 70) == 0.2);
+	}
+
 	private static void testCatalogParse() throws Exception
 	{
 		final ZoneCatalog catalog = catalog();
@@ -298,6 +330,9 @@ public class LivingTravelTest
 		check("kills are the members' damage added up", Math.abs(BotParties.killsPerMinute(new double[] { 2.0, 1.5, 0.5 }) - 4.0) < 1e-9);
 		check("deaths spread over the members", Math.abs(BotParties.deathsPerHour(0.6, 3, false, params) - 0.2) < 1e-9);
 		check("and a healer covers its share", Math.abs(BotParties.deathsPerHour(0.6, 3, true, params) - 0.05) < 1e-9);
+		check("a party's own members are not its rivals for the zone", BotParties.rivals(5, 3) == 2);
+		check("a bot alone counts only itself out", BotParties.rivals(5, 0) == 4);
+		check("rivals never go below zero", BotParties.rivals(2, 3) == 0);
 
 		// Forming: same zone, within 5 levels, 2 to 4 members, a free bot that wants a group.
 		final long[] next = { 100L };
@@ -502,11 +537,15 @@ public class LivingTravelTest
 		check("no soulshots before the newbie reward", SupplyPlanner.soulshotTarget(false, params) == 0L);
 		check("soulshot stock is minutes of hunting", SupplyPlanner.soulshotTarget(true, params) == 2160L);
 
-		// Tight budget: 2500 reserve out of 3500 leaves 1000: two scrolls (800) first, then two potions (180).
+		// Tight budget: 2500 reserve out of 3500 leaves 1000: two scrolls (800) first, then potions up to the floor (4 of 10, 360) even
+		// though only 200 is left above the reserve, and no more past the floor.
 		final SupplyPlanner.Purchase tight = SupplyPlanner.shop(10, 3500L, 0L, 0L, 5000L, 1, true, prices(), params);
 		check("scrolls are bought first", tight.escapes() == 2L);
-		check("then as many potions as fit", tight.potions() == 2L);
-		check("never spends the reserve", (3500L - tight.cost()) >= 2500L);
+		check("then potions up to the floor, from the reserve if need be", tight.potions() == 4L);
+		check("the reserve pays only for the floor", (3500L - tight.cost()) == (2500L - 160L));
+		check("the potion floor is a third of the stock", SupplyPlanner.potionFloor(params) == 4L);
+		final SupplyPlanner.Purchase roomy = SupplyPlanner.shop(10, 4500L, 2L, 0L, 5000L, 1, true, prices(), params);
+		check("above the floor potions come only from above the reserve", (roomy.potions() == 10L) && ((4500L - roomy.cost()) >= 2500L));
 
 		// One Scroll of Escape is always bought, from the reserve if it has to be: 450 adena at level 10 is far under the 2500 reserve.
 		final SupplyPlanner.Purchase poorScroll = SupplyPlanner.shop(10, 450L, 0L, 0L, 0L, 1, true, prices(), params);
@@ -530,9 +569,11 @@ public class LivingTravelTest
 	private static void testGoalPlanner()
 	{
 		final SupplyPlanner.Params params = supply();
-		final GoalPlanner.Plan broke = GoalPlanner.plan(new GoalPlanner.View(10, 600L, 0L, 5000L, 2L, 1, true, "Near Woods", 10, 20, null), prices(), params);
+		final GoalPlanner.Plan broke = GoalPlanner.plan(new GoalPlanner.View(10, 200L, 0L, 5000L, 2L, 1, true, "Near Woods", 10, 20, null), prices(), params);
 		check("out of potions but broke keeps hunting", broke.chosen().goal() == GoalPlanner.Goal.HUNT);
 		check("and says why it put the trip off", GoalPlanner.describe(broke).contains("Put off: Potions low"));
+		final GoalPlanner.Plan underReserve = GoalPlanner.plan(new GoalPlanner.View(10, 600L, 0L, 5000L, 2L, 1, true, "Near Woods", 10, 20, null), prices(), params);
+		check("out of potions under its reserve still goes for its floor", (underReserve.chosen().goal() == GoalPlanner.Goal.TOWN) && "potions".equals(underReserve.chosen().key()));
 
 		final GoalPlanner.Plan low = GoalPlanner.plan(new GoalPlanner.View(10, 20_000L, 1L, 5000L, 2L, 1, true, "Near Woods", 10, 20, null), prices(), params);
 		check("low potions with money goes to town", (low.chosen().goal() == GoalPlanner.Goal.TOWN) && "potions".equals(low.chosen().key()));
@@ -552,8 +593,8 @@ public class LivingTravelTest
 		final GoalPlanner.Plan manyShots = GoalPlanner.plan(new GoalPlanner.View(20, 20_000L, 10L, 100L, 2L, 2, true, "Near Woods", 10, 20, null), prices(), params);
 		check("a trip for a proper batch of soulshots", (manyShots.chosen().goal() == GoalPlanner.Goal.TOWN) && "soulshots".equals(manyShots.chosen().key()));
 
-		// Two potions left of ten and money for only one more: put off.
-		final GoalPlanner.Plan fewPotions = GoalPlanner.plan(new GoalPlanner.View(10, 2_600L, 2L, 5000L, 2L, 1, true, "Near Woods", 10, 20, null), prices(), params);
+		// Two potions left of ten (floor 4) and money for only one more: put off.
+		final GoalPlanner.Plan fewPotions = GoalPlanner.plan(new GoalPlanner.View(10, 100L, 2L, 5000L, 2L, 1, true, "Near Woods", 10, 20, null), prices(), params);
 		check("no trip for a single potion", fewPotions.chosen().goal() == GoalPlanner.Goal.HUNT);
 
 		final GoalPlanner.Plan fine = GoalPlanner.plan(new GoalPlanner.View(15, 1_000L, 10L, 5000L, 2L, 1, true, "Near Woods", 10, 20, null), prices(), params);
@@ -702,6 +743,11 @@ public class LivingTravelTest
 		final List<LivingGear.Change> all = GearPlanner.shop(rich, WARRIOR, 25, 100_000L, shopWindow, GEAR_ITEMS, Set.of(), armorMatters, 24.0);
 		check("with the money it buys the armor, then the weapon", (all.size() == 2) && (all.get(0).slot() == LivingGear.Slot.CHEST) && (all.get(1).slot() == LivingGear.Slot.WEAPON));
 		check("it never buys a ring that earns nothing", all.stream().noneMatch(c -> c.slot() == LivingGear.Slot.RING1));
+		// The stat rule's wish: the weapon first, unless it costs more than the bot can earn before its next grade; then the chest armor.
+		check("the stat rule wishes for the weapon first", LivingGear.wish(gear("weapon:10,chest:20,legs:21"), WARRIOR, 25, shopWindow, GEAR_ITEMS).slot() == LivingGear.Slot.WEAPON);
+		final LivingGear.Change capped = LivingGear.wish(gear("weapon:10,chest:20,legs:21"), WARRIOR, 25, shopWindow, GEAR_ITEMS, 2000L);
+		check("a weapon and armor out of reach are passed over for the ring it can reach", (capped != null) && (capped.slot() == LivingGear.Slot.RING1) && (capped.piece().itemId() == 41));
+		check("nothing within reach wishes for nothing", LivingGear.wish(gear("weapon:10,chest:20,legs:21"), WARRIOR, 25, shopWindow, GEAR_ITEMS, 500L) == null);
 		final List<LivingGear.Change> oldRich = LivingGear.shop(gear("weapon:10,chest:20,legs:21"), WARRIOR, 25, 100_000L, shopWindow, GEAR_ITEMS);
 		check("the stat rule does buy that ring", oldRich.stream().anyMatch(c -> c.slot() == LivingGear.Slot.RING1));
 
@@ -910,6 +956,7 @@ public class LivingTravelTest
 		ColdLife.advance(broke, 1L, 1L, context, events);
 		check("too poor for a gatekeeper it walks to the nearest fitting zone", ColdLife.TO_ZONE.equals(broke.getActivity()) && "Beyond".equals(broke.getZone()) && (broke.getAdena() == 600L) && (broke.getLeg().to().x() == 121000));
 		check("the walk says why", events.stream().anyMatch(e -> e.text().contains("on foot, as it cannot afford a gatekeeper")));
+		check("a trip on foot remembers the town it walked out of (only those may turn into fishing)", "Alpha".equals(broke.getWalkedFrom()));
 
 		// The same bot at or below the server's free-teleport level pays no gatekeeper fee, so 600 adena is enough (and stays in its purse).
 		final ColdLife.Params freeTravel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 4.0, 8, 300_000L, 2500.0, ColdLife.Params.DEFAULT_SPIRITSHOTS_PER_KILL, 40);
@@ -923,6 +970,13 @@ public class LivingTravelTest
 		events.clear();
 		ColdLife.advance(free, 1L, 1L, freeContext, events);
 		check("a free-teleport bot takes the gatekeeper for nothing", ColdLife.TO_ZONE.equals(free.getActivity()) && "Beyond".equals(free.getZone()) && (free.getAdena() == 600L) && events.stream().noneMatch(e -> e.text().contains("on foot, as it cannot afford a gatekeeper")));
+		free.setWalkedFrom("Alpha");
+		free.setActivity(ColdLife.IN_TOWN);
+		free.setTown("Alpha");
+		free.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		events.clear();
+		ColdLife.advance(free, 2L, 1L, freeContext, events);
+		check("a trip by gatekeeper has no walked-from town", ColdLife.TO_ZONE.equals(free.getActivity()) && (free.getWalkedFrom() == null));
 		final ColdBot over = bot(21, "Far Hills", 600L, 10L, 2L, 0);
 		over.setActivity(ColdLife.IN_TOWN);
 		over.setTown("Alpha");
@@ -1405,6 +1459,155 @@ public class LivingTravelTest
 		check("its recipes and the shots it carries are saved", (saved.getRecipes() == 5) && (saved.getCarryItem() == 1463) && (saved.getCarryCount() == 500L) && "Gludio".equals(saved.getCarryTown()));
 	}
 
+	/** Cold sim 4.0 raid parts: burst/steady phases, where a burst ends, self buff uptime, the boss skill cycle, the tank's potions. */
+	private static void testRaidPhases()
+	{
+		final RaidPlanner.Phase phase = new RaidPlanner.Phase(60.0, 100.0, 40.0);
+		check("phase: the burst rate until the burst ends", Math.abs(phase.upTo(30.0) - 3000.0) < 1e-9);
+		check("phase: the steady rate after it", Math.abs(phase.upTo(100.0) - (6000.0 + 1600.0)) < 1e-9);
+		check("phase: time to an amount inside and past the burst", (Math.abs(phase.timeTo(3000.0) - 30.0) < 1e-9) && (Math.abs(phase.timeTo(7600.0) - 100.0) < 1e-9));
+		check("phase: a flat rate never changes", Math.abs(RaidPlanner.Phase.flat(5.0).upTo(1000.0) - 5000.0) < 1e-9);
+		check("phase: no steady rate never reaches past the burst", Double.isInfinite(new RaidPlanner.Phase(10.0, 1.0, 0.0).timeTo(11.0)));
+		// A member whose shots run out at 80 s: shot phase to 80 s, then the plain phase's rate from 80 s on (its burst already spent by the clock).
+		final RaidPlanner.Phase shot = new RaidPlanner.Phase(60.0, 200.0, 80.0);
+		final RaidPlanner.Phase plain = new RaidPlanner.Phase(60.0, 100.0, 40.0);
+		final RaidPlanner.Member member = new RaidPlanner.Member(1, RaidPlanner.Seat.DAMAGE, 150.0, 1000.0, 100.0, 0.0, 1.0, 75.0, 80.0, 0.0, 0.0, shot, plain);
+		check("phases: shot burst, shot steady, then plain steady", Math.abs(member.damageIn(100.0) - ((200.0 * 60.0) + (80.0 * 20.0) + (40.0 * 20.0))) < 1e-9);
+		check("phases: shots that run out inside the burst hand over to the plain burst", Math.abs(new RaidPlanner.Member(1, RaidPlanner.Seat.DAMAGE, 150.0, 1000.0, 100.0, 0.0, 1.0, 75.0, 30.0, 0.0, 0.0, shot, plain).damageIn(60.0) - ((200.0 * 30.0) + (100.0 * 30.0))) < 1e-9);
+		check("phases: the average over a fight is its damage over its time", Math.abs(member.dpsOver(100.0) - (member.damageIn(100.0) / 100.0)) < 1e-9);
+		check("phases: a flat member keeps its old damage", Math.abs(new RaidPlanner.Member(1, RaidPlanner.Seat.DAMAGE, 150.0, 1000.0, 100.0, 0.0, 1.0, 75.0, 80.0, 0.0, 0.0).damageIn(100.0) - ((150.0 * 80.0) + (75.0 * 20.0))) < 1e-9);
+		// A planned fight with phases ends later than one at the burst rate and sooner than one at the steady rate.
+		final RaidPlanner.Params params = RaidPlanner.Params.defaults();
+		final RaidPlanner.Boss boss = new RaidPlanner.Boss(1, 100_000.0, 1.0, 0.5);
+		final RaidPlanner.Member tank = new RaidPlanner.Member(2, RaidPlanner.Seat.TANK, 0.0, 1_000_000.0, 1_000.0, 0.0, 1.0, 0.0, Double.POSITIVE_INFINITY, 0.0, 0.0);
+		final RaidPlanner.Member dealer = new RaidPlanner.Member(3, RaidPlanner.Seat.DAMAGE, 150.0, 1000.0, 100.0, 0.0, 1.0, 150.0, Double.POSITIVE_INFINITY, 0.0, 0.0, plain, plain);
+		final double kill = RaidPlanner.fight(boss, List.of(tank, dealer), params).killSeconds();
+		check("phases: the planner solves the kill time on the phases (100k HP: 6000 in the burst, the rest at 40/s)", Math.abs(kill - (60.0 + ((100_000.0 - 6_000.0) / 40.0))) < 1e-3);
+		// Where the burst ends.
+		check("burst end: MP that never gets to the reserve never ran out", RaidPlanner.burstEnd(new double[] { 900, 800, 700, 650 }, 150, 50) == -1);
+		check("burst end: the first sample within the band of the lowest MP", RaidPlanner.burstEnd(new double[] { 900, 500, 180, 160, 190, 170 }, 150, 50) == 2);
+		check("burst end: no samples, no end", RaidPlanner.burstEnd(new double[0], 150, 50) == -1);
+		// Self buff uptime: its reuse starts at the cast's start, so one cast every max(reuse, cast time).
+		check("uptime: a buff shorter than its reuse is up its share", Math.abs(RaidPlanner.uptimeShare(30_000, 300_000, 1_500) - 0.1) < 1e-12);
+		check("uptime: a buff that outlasts its reuse is kept up", RaidPlanner.uptimeShare(1_200_000, 60_000, 4_000) == 1.0);
+		check("uptime: a cast longer than the reuse sets the cycle", Math.abs(RaidPlanner.uptimeShare(1_000, 500, 2_000) - 0.5) < 1e-12);
+		check("cycle: max(reuse, cast), not their sum", (RaidPlanner.cycleMs(10_000, 2_000) == 10_000) && (RaidPlanner.cycleMs(1_000, 3_000) == 3_000));
+		// The tank's potions: kind by kind, one a reuse, no faster than the heal's power a second.
+		final double[] potions = RaidPlanner.potions(new long[] { 0, 10, 5 }, new double[] { 30, 40, 50 }, new double[] { 15, 15, 15 }, new double[] { 10, 10, 10 });
+		check("potions: they last a reuse each", Math.abs(potions[1] - 150.0) < 1e-9);
+		check("potions: a heal longer than the reuse gives its power a second", Math.abs(potions[0] - (((100.0 * 40.0) + (50.0 * 50.0)) / 150.0)) < 1e-9);
+		check("potions: a heal shorter than the reuse is spread over it", Math.abs(RaidPlanner.potions(new long[] { 4 }, new double[] { 30 }, new double[] { 5 }, new double[] { 10 })[0] - 15.0) < 1e-9);
+		check("potions drunk: the first kind first, then the next, one a reuse", java.util.Arrays.equals(RaidPlanner.drunk(new long[] { 0, 3, 5 }, new double[] { 10, 10, 10 }, 55.0), new long[] { 0, 3, 3 }));
+		check("potions drunk: never more than carried", java.util.Arrays.equals(RaidPlanner.drunk(new long[] { 2 }, new double[] { 10 }, 600.0), new long[] { 2 }));
+		// On 4.0 (a measured buff hook) only the planned tank's potions count; the fight names the tank.
+		final RaidPlanner.Member drinker = new RaidPlanner.Member(4, RaidPlanner.Seat.TANK, 0.0, 10.0, 1.0, 0.0, 1.0, 0.0, Double.POSITIVE_INFINITY, 1_000.0, 1_000.0);
+		final RaidPlanner.Boss area = new RaidPlanner.Boss(1, 100_000.0, 1.0, 0.5, List.of(new RaidPlanner.Strike(1_000.0, 1.0, true)));
+		final List<RaidPlanner.Member> two = List.of(tank, drinker, dealer);
+		final RaidPlanner.Team fourTeam = RaidPlanner.fight(area, two, params, (party, m) -> RaidPlanner.BuffGain.NONE);
+		final RaidPlanner.Team twoTeam = RaidPlanner.fight(area, two, params);
+		check("potions: the fight names its tank", fourTeam.tankId() == 2);
+		// A siege saves the tank its first wave's fight picked (buffed HP x P.Def on 4.0), not the raw sturdiest tank seat.
+		final RaidPlanner.Buffs drinkerBuffed = (party, m) -> (m.id() == 4) ? new RaidPlanner.BuffGain(1.0, 1_000_000.0, 1_000.0) : RaidPlanner.BuffGain.NONE;
+		check("siege: the saved tank is the one the first wave's fight picked", (RaidPlanner.fightWaves(List.of(boss), two, params, new RaidPlanner.Terms(-1.0, 2, 0.0, List.of(), 1.0, 1.0, Map.of(), 0.0, RaidPlanner.State.WHOLE, drinkerBuffed)).tankId() == 4L) && (RaidPlanner.fightWaves(List.of(boss), two, params, -1.0, 2).tankId() == 2L));
+		check("potions: on 4.0 a second tank seat's potions do not count, on 2.0 they still do", fourTeam.ratio() < twoTeam.ratio());
+	}
+
+	/** RaidPlanner's per-member buff hook (cold sim 4.0 measures each member's gain): the default is the old single multiple, a gain reaches only its own party, and the cap holds. */
+	private static void testRaidBuffHook(RaidPlanner.Params params, RaidPlanner.Boss boss, List<RaidPlanner.Member> team, List<RaidPlanner.Member> big)
+	{
+		final RaidPlanner.Team old = RaidPlanner.fight(boss, team, params);
+		final RaidPlanner.Team viaNull = RaidPlanner.fight(boss, team, params, null);
+		check("buff hook: no hook gives the old result exactly", (old.killSeconds() == viaNull.killSeconds()) && (old.ratio() == viaNull.ratio()) && (old.winChance() == viaNull.winChance()));
+		// A hook that hands every member the old one-party multiple (1 + the buffers' gains) gives the old fight (to rounding: per member, not on the sum).
+		final RaidPlanner.Buffs oldWay = (party, member) -> new RaidPlanner.BuffGain(1.0 + party.stream().filter(m -> m.seat() == RaidPlanner.Seat.BUFFER).mapToDouble(m -> Math.max(0.0, m.buff() - 1.0)).sum(), 1.0, 1.0);
+		final RaidPlanner.Team same = RaidPlanner.fight(boss, team, params, oldWay);
+		check("buff hook: the old multiple through the hook gives the old fight", (Math.abs(same.killSeconds() - old.killSeconds()) < (1e-6 * old.killSeconds())) && ((same.ratio() == old.ratio()) || (Math.abs(same.ratio() - old.ratio()) < (1e-6 * old.ratio()))) && (same.winChance() == old.winChance()));
+		// One dealer gets +50%: the boss's HP over the team's damage with that dealer's share raised (no minions, shots last).
+		final RaidPlanner.Boss plainBoss = new RaidPlanner.Boss(1, 1_000_000.0, 1.0, 0.5);
+		final RaidPlanner.Member dealer = team.stream().filter(m -> m.seat() == RaidPlanner.Seat.DAMAGE).findFirst().orElseThrow();
+		final double total = team.stream().mapToDouble(RaidPlanner.Member::dps).sum();
+		final double oneDealer = RaidPlanner.fight(plainBoss, team, params, (party, member) -> (member == dealer) ? new RaidPlanner.BuffGain(1.5, 1.0, 1.0) : RaidPlanner.BuffGain.NONE).killSeconds();
+		check("buff hook: a per-dealer gain raises the team's damage by that dealer's share", Math.abs(oneDealer - (1_000_000.0 / (total + (0.5 * dealer.dps())))) < 1e-3);
+		// 4.0's measured gains are not capped (owner decision); 2.0's buffer multiple still is.
+		final RaidPlanner.Team uncapped = RaidPlanner.fight(plainBoss, team, params, (party, member) -> new RaidPlanner.BuffGain(3.0, 1.0, 1.0));
+		check("buff hook: a measured damage gain past buffCap is not capped", (params.buffCap() < 3.0) && (Math.abs(uncapped.killSeconds() - (1_000_000.0 / (total * 3.0))) < 1e-3));
+		final List<RaidPlanner.Member> bigBuffer = new ArrayList<>(team);
+		bigBuffer.replaceAll(m -> (m.seat() == RaidPlanner.Seat.BUFFER) ? new RaidPlanner.Member(m.id(), m.seat(), m.dps(), m.hp(), m.pDef(), m.healPerSecond(), 3.0) : m);
+		final double bigTotal = bigBuffer.stream().mapToDouble(RaidPlanner.Member::dps).sum();
+		check("buff hook: without the hook (2.0) the buffers' multiple is still capped at buffCap", Math.abs(RaidPlanner.fight(plainBoss, bigBuffer, params).killSeconds() - (1_000_000.0 / (bigTotal * params.buffCap()))) < 1e-3);
+		final int dealerAt = team.indexOf(dealer);
+		final RaidPlanner.Team oneGain = RaidPlanner.fight(plainBoss, team, params, (party, member) -> (member == dealer) ? new RaidPlanner.BuffGain(1.5, 1.0, 1.0) : RaidPlanner.BuffGain.NONE);
+		check("buff hook: the team keeps each member's gain, so exp splits by buffed damage", (Math.abs(oneGain.buffedDps(dealerAt) - (1.5 * dealer.dps())) < 1e-9) && (RaidPlanner.fight(plainBoss, team, params).buffedDps(dealerAt) == dealer.dps()));
+		// The tank's P.Def from the hook: it lasts longer under the same boss.
+		final RaidPlanner.Boss hitter = new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(1500.0, 6.0, false)));
+		final double tankRatio = RaidPlanner.fight(hitter, team, params, (party, member) -> (member.seat() == RaidPlanner.Seat.TANK) ? new RaidPlanner.BuffGain(1.0, 1.0, 2.0) : RaidPlanner.BuffGain.NONE).ratio();
+		check("buff hook: a P.Def gain on the tank makes it last longer", tankRatio > RaidPlanner.fight(hitter, team, params).ratio());
+		// A command channel of two parties with a buffer only in the first: the second party's members are handed their own party, so they gain nothing.
+		final List<RaidPlanner.Member> eighteen = new ArrayList<>(big.subList(0, 3)); // a tank, a healer, a buffer
+		eighteen.addAll(big.subList(12, 18)); // six dealers: the first party of 9
+		eighteen.add(big.get(4)); // a healer heads the second party
+		eighteen.addAll(big.subList(18, 26)); // eight dealers
+		final java.util.Set<String> wrongParty = new java.util.HashSet<>();
+		final RaidPlanner.Buffs byParty = (party, member) ->
+		{
+			final int at = eighteen.indexOf(member);
+			if ((party.size() != 9) || !party.equals(eighteen.subList((at / 9) * 9, ((at / 9) * 9) + 9)))
+			{
+				wrongParty.add(String.valueOf(member.id()));
+			}
+			return party.stream().anyMatch(m -> m.seat() == RaidPlanner.Seat.BUFFER) ? new RaidPlanner.BuffGain(1.5, 1.0, 1.0) : RaidPlanner.BuffGain.NONE;
+		};
+		final double first = eighteen.subList(0, 9).stream().mapToDouble(RaidPlanner.Member::dps).sum();
+		final double second = eighteen.subList(9, 18).stream().mapToDouble(RaidPlanner.Member::dps).sum();
+		final double channel = RaidPlanner.fight(plainBoss, eighteen, params, byParty).killSeconds();
+		check("buff hook: each member is handed its own party of 9 in the team's order", wrongParty.isEmpty());
+		check("buff hook: in a command channel a buffer's gain reaches only its own party", Math.abs(channel - (1_000_000.0 / ((1.5 * first) + second))) < 1e-3);
+		final double single = RaidPlanner.fight(plainBoss, eighteen.subList(0, 9), params, byParty).killSeconds();
+		check("buff hook: one party gets the whole gain", Math.abs(single - (1_000_000.0 / (1.5 * first))) < 1e-3);
+		final RaidPlanner.Team slow = RaidPlanner.assemble(boss, team, params, id -> 0L, (party, member) -> new RaidPlanner.BuffGain(0.5, 1.0, 1.0));
+		check("buff hook: assemble plans with the hook (halved damage: a slower fight than the same members without it)", (slow != null) && (slow.killSeconds() > RaidPlanner.fight(boss, slow.members(), params).killSeconds()));
+	}
+
+	/** The clan weight only orders the seats: a weak clan tank that cannot clear the win chance does not make the boss wait when a stronger tank can. */
+	private static void testRaidClanFallback(RaidPlanner.Params params)
+	{
+		final RaidPlanner.Boss boss = new RaidPlanner.Boss(1, 400_000.0, 12_000.0, 0.5);
+		final RaidPlanner.Member weak = new RaidPlanner.Member(1, RaidPlanner.Seat.TANK, 100.0, 5000.0, 600.0, 0.0, 1.0); // 3 x 5000 x 600 outranks 9000 x 900
+		final RaidPlanner.Member strong = new RaidPlanner.Member(2, RaidPlanner.Seat.TANK, 100.0, 9000.0, 900.0, 0.0, 1.0);
+		final List<RaidPlanner.Member> rest = new ArrayList<>();
+		rest.add(new RaidPlanner.Member(3, RaidPlanner.Seat.HEALER, 10.0, 5000.0, 400.0, 600.0, 1.0));
+		rest.add(new RaidPlanner.Member(4, RaidPlanner.Seat.BUFFER, 10.0, 5000.0, 400.0, 0.0, 1.3));
+		for (int i = 0; i < 8; i++)
+		{
+			rest.add(new RaidPlanner.Member(10 + i, RaidPlanner.Seat.DAMAGE, 250.0 - (i * 10), 6000.0, 500.0, 0.0, 1.0));
+		}
+		final List<RaidPlanner.Member> weakOnly = new ArrayList<>(rest);
+		weakOnly.add(weak);
+		final List<RaidPlanner.Member> strongOnly = new ArrayList<>(rest);
+		strongOnly.add(strong);
+		final List<RaidPlanner.Member> both = new ArrayList<>(weakOnly);
+		both.add(strong);
+		final java.util.function.LongUnaryOperator clan = id -> ((id == 1) || ((id >= 10) && (id < 15))) ? 7L : 0L;
+		final RaidPlanner.Params weighted = new RaidPlanner.Params(params.minSize(), params.maxSize(), params.minWinChance(), params.hitScale(), params.burst(), params.buffCap(), params.healSeconds(), params.maxFightSeconds(), params.skillSeconds(), 3.0);
+		check("clan fallback: the weak tank alone cannot clear it", RaidPlanner.assemble(boss, weakOnly, weighted, clan) == null);
+		check("clan fallback: the strong tank alone can", RaidPlanner.assemble(boss, strongOnly, weighted, clan) != null);
+		final RaidPlanner.Team team = RaidPlanner.assemble(boss, both, weighted, clan);
+		check("clan fallback: with both, the weighted plan fails and the plan on strength alone finds a team with the strong tank", (team != null) && team.members().contains(strong) && (team.winChance() >= params.minWinChance()));
+		// Without a clan among the candidates the weight changes nothing: the plan runs once (the same fights as with no weight), not twice.
+		final RaidPlanner.Params unweighted = new RaidPlanner.Params(params.minSize(), params.maxSize(), params.minWinChance(), params.hitScale(), params.burst(), params.buffCap(), params.healSeconds(), params.maxFightSeconds(), params.skillSeconds(), 1.0);
+		final int[] calls = new int[1];
+		final RaidPlanner.Buffs counting = (party, member) ->
+		{
+			calls[0]++;
+			return RaidPlanner.BuffGain.NONE;
+		};
+		check("clan fallback: no clan, the weighted pool still fails", RaidPlanner.assemble(boss, weakOnly, weighted, id -> 0L, counting) == null);
+		final int weightedCalls = calls[0];
+		calls[0] = 0;
+		RaidPlanner.assemble(boss, weakOnly, unweighted, id -> 0L, counting);
+		check("clan fallback: runs only when some candidate has a clan", (weightedCalls > 0) && (weightedCalls == calls[0]));
+	}
+
 	private static void testRaids()
 	{
 		final RaidPlanner.Params params = RaidPlanner.Params.defaults();
@@ -1452,6 +1655,63 @@ public class LivingTravelTest
 		{
 			halfShot.add((m.seat() == RaidPlanner.Seat.DAMAGE) ? new RaidPlanner.Member(m.id(), m.seat(), m.dps(), m.hp(), m.pDef(), m.healPerSecond(), m.buff(), m.dps() * 0.5, base.killSeconds() / 2.0, 0.0, 0.0) : m);
 		}
+		// Minions that come back and heal (respawn times, Queen Ant's nurses): the fight takes longer, and a boss healed faster than the team hurts it waits.
+		final RaidPlanner.Team stayDead = RaidPlanner.fight(new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(1500.0, 4.0, false, 20_000.0))), team.members(), params);
+		final RaidPlanner.Team comeBack = RaidPlanner.fight(new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(1500.0, 4.0, false, 20_000.0, 30.0, 0.0))), team.members(), params);
+		final RaidPlanner.Team healed = RaidPlanner.fight(new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(1500.0, 4.0, false, 20_000.0, 30.0, 300.0))), team.members(), params);
+		check("minions that come back make the fight longer, and healers longer still", (comeBack.killSeconds() > stayDead.killSeconds()) && (healed.killSeconds() > comeBack.killSeconds()));
+		check("a boss healed faster than the team can hurt it is never killed", RaidPlanner.fight(new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(1500.0, 4.0, false, 20_000.0, 10.0, 1.0e7))), team.members(), params).winChance() == 0.0);
+		// Command channels: past one party of 9, each party takes the next healer and buffer before its damage dealers.
+		final List<RaidPlanner.Member> big = new ArrayList<>();
+		for (int i = 0; i < 4; i++)
+		{
+			big.add(new RaidPlanner.Member(100 + i, RaidPlanner.Seat.TANK, 100.0 - i, 9000.0, 900.0 - i, 0.0, 1.0));
+			big.add(new RaidPlanner.Member(200 + i, RaidPlanner.Seat.HEALER, 10.0, 5000.0, 400.0, 600.0 - i, 1.0));
+			big.add(new RaidPlanner.Member(300 + i, RaidPlanner.Seat.BUFFER, 10.0, 5000.0, 400.0, 0.0, 1.3 - (i * 0.01)));
+		}
+		for (int i = 0; i < 40; i++)
+		{
+			big.add(new RaidPlanner.Member(400 + i, RaidPlanner.Seat.DAMAGE, 250.0 - i, 6000.0, 500.0, 0.0, 1.0));
+		}
+		final RaidPlanner.Params cc = new RaidPlanner.Params(2, 45, 0.8, params.hitScale(), params.burst(), params.buffCap(), params.healSeconds(), params.maxFightSeconds(), params.skillSeconds());
+		final RaidPlanner.Team channel = RaidPlanner.assemble(new RaidPlanner.Boss(25202, 6_000_000.0, 2400.0, 0.5), big, cc);
+		check("a boss too big for one party gets a command channel", (channel != null) && (channel.members().size() > 9));
+		if (channel != null)
+		{
+			final List<RaidPlanner.Member> second = channel.members().subList(9, Math.min(18, channel.members().size()));
+			check("the second party starts with a healer and a buffer", (second.get(0).seat() == RaidPlanner.Seat.HEALER) && (second.size() > 1) && (second.get(1).seat() == RaidPlanner.Seat.BUFFER));
+		}
+		check("the parties of a raid are of 9", (RaidPlanner.parties(9) == 1) && (RaidPlanner.parties(10) == 2) && (RaidPlanner.parties(45) == 5) && (RaidPlanner.parties(200) == 23));
+		final List<RaidPlanner.Member> nine = new ArrayList<>(big.subList(0, 3));
+		nine.addAll(big.subList(12, 18));
+		final List<RaidPlanner.Member> eighteen = new ArrayList<>(nine);
+		eighteen.addAll(big.subList(18, 27));
+		final double nineMultiple = RaidPlanner.fight(new RaidPlanner.Boss(1, 1_000_000.0, 1.0, 0.5), nine, params).killSeconds() * (big.subList(12, 18).stream().mapToDouble(RaidPlanner.Member::dps).sum() + 120.0);
+		check("one party's buffer buffs only its party: eighteen bots with one buffer gain less a head than nine", RaidPlanner.fight(new RaidPlanner.Boss(1, 1_000_000.0, 1.0, 0.5), eighteen, params).killSeconds() * (eighteen.stream().mapToDouble(RaidPlanner.Member::dps).sum()) > nineMultiple);
+		// Siege waves (LivingSieges): one after the other with the same team, attackers coming back from their flag.
+		final RaidPlanner.Siege twoWaves = RaidPlanner.fightWaves(List.of(boss, boss), team.members(), params, -1.0, 2);
+		final RaidPlanner.Team oneWave = RaidPlanner.fight(boss, team.members(), params);
+		check("siege waves: two waves take the time of both, at the chance of both", (Math.abs(twoWaves.killSeconds() - (2.0 * oneWave.killSeconds())) < 1e-6) && (Math.abs(twoWaves.winChance() - (oneWave.winChance() * oneWave.winChance())) < 1e-9));
+		final RaidPlanner.Boss swarm = new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(1500.0, 30.0, false, 50_000.0)));
+		final RaidPlanner.Team swarmOnce = RaidPlanner.fight(swarm, team.members(), params);
+		final RaidPlanner.Siege noComeback = RaidPlanner.fightWaves(List.of(swarm), team.members(), params, -1.0, 2);
+		final RaidPlanner.Siege comeback = RaidPlanner.fightWaves(List.of(swarm), team.members(), params, 0.0, 100);
+		check("a swarm the tank cannot hold is lost without coming back", (swarmOnce.ratio() < 1.0) && (noComeback.winChance() == swarmOnce.winChance()) && (noComeback.wipes() == 0));
+		check("but taken by attackers rising at their flag, every fall counted", (comeback.winChance() == 1.0) && (comeback.wipes() >= 1));
+		check("unless it would take more tries than they come back for", RaidPlanner.fightWaves(List.of(swarm), team.members(), params, 0.0, 1).winChance() == 0.0);
+		final RaidPlanner.Params short_ = new RaidPlanner.Params(params.minSize(), params.maxSize(), params.minWinChance(), params.hitScale(), params.burst(), params.buffCap(), params.healSeconds(), oneWave.killSeconds() * 1.5, params.skillSeconds());
+		check("a siege is lost when the time runs out before the last wave", RaidPlanner.fightWaves(List.of(boss, boss), team.members(), short_, 0.0, 2).winChance() == 0.0);
+		check("a gate (no attack) is broken for sure", RaidPlanner.fightWaves(List.of(new RaidPlanner.Boss(1, 600_000.0, 0.0, 0.1)), team.members(), params, 0.0, 2).winChance() == 1.0);
+		check("a contested castle goes to the living clan with the best paper chance, then the biggest", (ClanRules.strongest(Map.of(5, 0.8, 6, 0.9), Map.of(5, 40, 6, 20)) == 6) && (ClanRules.strongest(Map.of(5, 0.9, 6, 0.9), Map.of(5, 40, 6, 20)) == 5) && (ClanRules.strongest(Map.of(), Map.of()) == 0));
+		final Map<Integer, ClanRules.SiegeProfile> profiles = ClanRules.siegeProfiles(List.of("castle_id\tcastle\tartifact_x\tartifact_y\tartifact_z\twave\tnpc_id\tcount\tdoor_hp\tdoor_pdef\tdoor_mdef", "1\tGludio\t-18113\t107972\t-2480\t3\t35071\t5\t0\t0\t0", "1\tGludio\t-18113\t107972\t-2480\t1\t35080\t8\t0\t0\t0", "1\tGludio\t-18113\t107972\t-2480\t1\t35081\t4\t0\t0\t0", "1\tGludio\t-18113\t107972\t-2480\t2\t19210002\t1\t633000.0\t644.0\t518.0", "broken"));
+		final ClanRules.SiegeProfile gludio = profiles.get(1);
+		check("a castle's siege profile reads its artifact, its waves in order, and a gate as a wave of its own", (profiles.size() == 1) && (gludio.x() == -18113) && (gludio.z() == -2480) && (gludio.waves().size() == 3) && (gludio.waves().get(0).guards().get(35080) == 8) && (gludio.waves().get(0).guards().get(35081) == 4) && (gludio.waves().get(1).door() == 19210002) && (gludio.waves().get(1).doorHp() == 633000.0) && gludio.waves().get(1).guards().isEmpty() && (gludio.waves().get(2).guards().get(35071) == 5));
+		final Map<Integer, ClanRules.SiegeProfile> walked = ClanRules.siegeProfiles(List.of("castle_id\tcastle\tartifact_x\tartifact_y\tartifact_z\twave\tnpc_id\tcount\tdoor_hp\tdoor_pdef\tdoor_mdef\twalk", "1\tGludio\t-18113\t107972\t-2480\t1\t35080\t8\t0\t0\t0\t120", "1\tGludio\t-18113\t107972\t-2480\t2\t19210002\t1\t633000.0\t644.0\t518.0\t837"));
+		check("a siege profile reads each wave's walk from the flag", (walked.get(1).waves().get(0).walk() == 120.0) && (walked.get(1).waves().get(1).walk() == 837.0) && (gludio.waves().get(0).walk() == 0.0));
+		testSiegeRests(boss, team.members(), params, swarm);
+		testSiegeReviewFixes(boss, team.members(), params);
+		testSiegeMana(boss, team.members(), params);
+		testSiegeShortcutFixes(params);
 		final double mid = RaidPlanner.fight(boss, halfShot, params).killSeconds();
 		check("shots that last half the fight give half the bonus (between the two extremes)", (mid > base.killSeconds()) && (mid < RaidPlanner.fight(boss, dry, params).killSeconds()));
 		final RaidPlanner.Boss heavy = new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(1500.0, 6.0, false)));
@@ -1467,6 +1727,8 @@ public class LivingTravelTest
 		check("potions help the tank while they last", RaidPlanner.fight(heavy, potionTeam, params).ratio() > none);
 		check("a tank with a few potions gets only a little of that", RaidPlanner.fight(heavy, fewPotions, params).ratio() < RaidPlanner.fight(heavy, potionTeam, params).ratio());
 		check("coverage is the share of the span the stock lasts", (LivingSupplies.coverage(30, 60.0, 1.0) == 0.5) && (LivingSupplies.coverage(500, 60.0, 1.0) == 1.0) && (LivingSupplies.coverage(0, 60.0, 1.0) == 0.0) && (LivingSupplies.coverage(0, 0.0, 1.0) == 1.0) && (LivingSupplies.coverage(1, 60.0, 0.0) == 1.0) && (LivingSupplies.coverage(0, 60.0, 0.0) == 0.0));
+		testRaidBuffHook(params, boss, team.members(), big);
+		testRaidClanFallback(params);
 		// Loot: the groups roll, and the items are shared evenly.
 		final java.util.Random random = new java.util.Random(7);
 		final List<RaidLoot.Group> groups = List.of(new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(57, 100.0, 1000L, 1000L))), new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(81, 50.0, 1L, 1L), new RaidLoot.Entry(2500, 50.0, 1L, 1L))), new RaidLoot.Group(0.0, List.of(new RaidLoot.Entry(151, 100.0, 1L, 1L))));
@@ -1500,6 +1762,14 @@ public class LivingTravelTest
 			mixedMost = Math.max(mixedMost, RaidLoot.roll(mixed, 1.0, 1.0, 2, new java.util.Random(seed)).size());
 		}
 		check("raid loot caps a chance item inside a sure group", mixedMost == 2);
+		// The server's level gap check: full drops up to 5 levels above (items) or 8 (adena), the minimum chance at 10 and 15.
+		check("raid loot level gap chance follows the server's scale", (RaidLoot.levelGapChance(40, 45, 5, 10, 10.0) == 100.0) && (RaidLoot.levelGapChance(40, 50, 5, 10, 10.0) == 10.0) && (Math.abs(RaidLoot.levelGapChance(40, 48, 5, 10, 10.0) - 46.0) < 1e-9) && (RaidLoot.levelGapChance(40, 30, 5, 10, 10.0) == 100.0));
+		int gapped = 0;
+		for (int seed = 0; seed < 200; seed++)
+		{
+			gapped += RaidLoot.roll(groups, 1.0, 1.0, 7, 0.0, 100.0, new java.util.Random(seed)).size();
+		}
+		check("a raid party far above the boss loses the item drops but keeps the adena", gapped == 200);
 		final List<RaidLoot.Drop> many = List.of(new RaidLoot.Drop(57, 1003L), new RaidLoot.Drop(1, 1L), new RaidLoot.Drop(2, 1L), new RaidLoot.Drop(3, 1L), new RaidLoot.Drop(4, 1L), new RaidLoot.Drop(5, 1L), new RaidLoot.Drop(6, 1L));
 		final List<List<RaidLoot.Drop>> shares = RaidLoot.share(many, 3, 57, d -> (d.itemId() == 57) ? d.count() : (d.count() * (d.itemId() == 1 ? 300L : 100L)), 1);
 		long total = 0L;
@@ -1687,6 +1957,271 @@ public class LivingTravelTest
 		final List<GearOrders.Order> gone = copy.expire(6000L + 7_000_000L, 5_000_000L, 6_000_000L, 24_000_000L);
 		check("a wish nobody refreshed and a piece nobody came for go stale", (gone.size() == 3) && (copy.of(4L) == null) && (copy.wishes().isEmpty()));
 		check("done is done", (book.remove(4L) != null) && (book.remove(4L) == null));
+	}
+
+	/** Siege waves on 4.0: magic against M.Def, the defenders' heals, rests between waves, buff rounds, walks back from the flag, a hurt start, the save. */
+	private static void testSiegeShortcutFixes(RaidPlanner.Params params)
+	{
+		final RaidPlanner.Member tank = new RaidPlanner.Member(1L, RaidPlanner.Seat.TANK, 100.0, 50_000.0, 2000.0, 0.0, 1.0);
+		final RaidPlanner.Member healer = new RaidPlanner.Member(2L, RaidPlanner.Seat.HEALER, 0.0, 20_000.0, 800.0, 150.0, 1.0);
+		final RaidPlanner.Member mage = new RaidPlanner.Member(3L, RaidPlanner.Seat.DAMAGE, 400.0, 20_000.0, 800.0, 0.0, 1.0).withMagicShare(1.0);
+		final List<RaidPlanner.Member> team = List.of(tank, healer, mage);
+		final RaidPlanner.Boss plain = new RaidPlanner.Boss(1, 300_000.0, 100.0, 0.5);
+		final double base = RaidPlanner.fight(plain, team, params).killSeconds();
+		// 25: magic damage against the side's M.Def (a side twice as hard to hurt with magic halves the mage's worth).
+		final RaidPlanner.Boss warded = new RaidPlanner.Boss(1, 300_000.0, 100.0, 0.5, List.of(), 0.0, 0.5, 0.25);
+		check("a caster's damage counts against the side's M.Def (magic factor 0.5: 100 + 200 a second, not 500)", Math.abs(RaidPlanner.fight(warded, team, params).killSeconds() - (base * 500.0 / 300.0)) < 1e-3);
+		check("a raid boss (factor 1) is fought as before whatever the magic share", RaidPlanner.fight(plain, List.of(tank, healer, mage.withMagicShare(0.0)), params).killSeconds() == base);
+		// 22: a group of guards that heal while they stand; the lead's heal the whole wave on its MP terms.
+		final RaidPlanner.Boss group = new RaidPlanner.Boss(1, 300_000.0, 100.0, 0.5, List.of(new RaidPlanner.Strike(100.0, 1.0, false, 50_000.0)));
+		final RaidPlanner.Boss healingGroup = new RaidPlanner.Boss(1, 300_000.0, 100.0, 0.5, List.of(new RaidPlanner.Strike(100.0, 1.0, false, 50_000.0, 0.0, 100.0)));
+		final double unhealed = RaidPlanner.fight(group, team, params).killSeconds();
+		check("minions that heal while they stand (no respawn) make the wave longer", RaidPlanner.fight(healingGroup, team, params).killSeconds() > unhealed);
+		final RaidPlanner.Boss outhealed = new RaidPlanner.Boss(1, 300_000.0, 100.0, 0.5, List.of(new RaidPlanner.Strike(100.0, 1.0, false, 50_000.0, 0.0, 600.0)), 1e9, 1.0, 0.25);
+		check("a heal that outpaces the team's damage: the wave never falls", RaidPlanner.fight(outhealed, team, params).winChance() == 0.0);
+		final RaidPlanner.Strike leadHeal = new RaidPlanner.Strike(0.0, 0.0, false, 0.0, 0.0, 200.0);
+		final double longTail = RaidPlanner.fight(new RaidPlanner.Boss(1, 300_000.0, 100.0, 0.5, List.of(leadHeal), 60.0, 1.0, 1.0), team, params).killSeconds();
+		final double shortTail = RaidPlanner.fight(new RaidPlanner.Boss(1, 300_000.0, 100.0, 0.5, List.of(leadHeal), 60.0, 1.0, 0.1), team, params).killSeconds();
+		check("a side's heal past its MP runs at its tail share (a smaller tail, a shorter wave)", (shortTail < longTail) && (Math.abs(longTail - (300_000.0 / 300.0)) < 1e-3));
+		final ClanRules.GuardHeal sorcerers = ClanRules.guardHeal(2, 628.0 / 15.0, 98.0 / 15.0, 1574.0, 1.0);
+		check("guard heals: 95 casts in 100, until half MP, then as fast as the regen brings a cast back", (Math.abs(sorcerers.healPerSecond() - (2 * 0.95 * 628.0 / 15.0)) < 1e-9) && (Math.abs(sorcerers.fullSeconds() - (787.0 / (0.95 * 98.0 / 15.0))) < 1e-9) && (Math.abs(sorcerers.tail() - (1.0 / (0.95 * 98.0 / 15.0))) < 1e-9));
+		check("a guard with no heal heals nothing", ClanRules.guardHeal(3, 0.0, 0.0, 1000.0, 1.0) == null);
+		// Review of f7edb6c8: a heal's cycle is the longer of its reuse and its cast (Creature.beginCast starts the reuse at the cast's start), at least 1 s.
+		check("a cast cycle is its reuse when the reuse is longer (not reuse + cast)", ClanRules.castCycleSeconds(15_000.0, 2_000.0) == 15.0);
+		check("a cast cycle is its cast time when the cast is longer", ClanRules.castCycleSeconds(1_000.0, 4_000.0) == 4.0);
+		check("a cast cycle is at least the AI's 1 s think", ClanRules.castCycleSeconds(300.0, 500.0) == 1.0);
+		// Review of f7edb6c8: wave HP and gates are made worth the strongest guard's modded P.Def (Gludio Guard 35072 4229 HP at 462.55 against the
+		// Royal Knight 35066's 502.13, as their bodies read in the SiegeWaves run); a P.Def below 1 counts as 1.
+		check("a guard's HP worth the strongest guard's P.Def", Math.abs(ClanRules.worthHp(4229.0, 462.55, 502.13) - ((4229.0 * 462.55) / 502.13)) < 1e-9);
+		check("the strongest guard's own HP is worth itself", ClanRules.worthHp(4941.0, 502.13, 502.13) == 4941.0);
+		check("a P.Def below 1 counts as 1", ClanRules.worthHp(1000.0, 0.0, 0.5) == 1000.0);
+		// 26: a minion group's area skills fall on every member while it stands, not on the tank only.
+		final RaidPlanner.Boss single = new RaidPlanner.Boss(1, 300_000.0, 100.0, 0.5, List.of(new RaidPlanner.Strike(100.0, 1.0, false, 50_000.0)));
+		final RaidPlanner.Boss areaGroup = new RaidPlanner.Boss(1, 300_000.0, 100.0, 0.5, List.of(new RaidPlanner.Strike(100.0, 1.0, false, 50_000.0, 0.0, 0.0, 0.0, 0.0, 30_000.0)));
+		final RaidPlanner.Team noArea = RaidPlanner.fight(single, team, params);
+		final RaidPlanner.Team withArea = RaidPlanner.fight(areaGroup, team, params);
+		check("a minion group's area skills hurt the others too", (noArea.othersSpent() == 0.0) && (withArea.othersSpent() > 0.0) && (withArea.killSeconds() == noArea.killSeconds()));
+		// 28: the host's measured buffs reach the siege's waves (2.0's whole-team multiple when there are none).
+		final RaidPlanner.Buffs doubled = (party, member) -> new RaidPlanner.BuffGain(2.0, 1.0, 1.0);
+		final RaidPlanner.Terms measured = new RaidPlanner.Terms(-1.0, 2, 0.0, List.of(), 1.0, 1.0, Map.of(), 0.0, RaidPlanner.State.WHOLE, doubled);
+		check("a siege on 4.0 fights its waves with the measured gains", Math.abs(RaidPlanner.fightWaves(List.of(plain), team, params, measured).killSeconds() - (base / 2.0)) < 1e-3);
+		check("its whole time too", Math.abs(RaidPlanner.wholeSeconds(List.of(plain, plain), team, params, doubled) - base) < 1e-3);
+		// 25/28: a clan as foes: its casters strike the members' M.Def, the attackers' magic is worth the foes' M.Def, the measured gains count.
+		final RaidPlanner.Member caster = new RaidPlanner.Member(5L, RaidPlanner.Seat.DAMAGE, 70.0, 10_000.0, 500.0, 0.0, 1.0, 70.0, Double.POSITIVE_INFINITY, 0.0, 0.0, 1000.0).withMagicShare(1.0);
+		final RaidPlanner.Member knight = new RaidPlanner.Member(6L, RaidPlanner.Seat.TANK, 70.0, 40_000.0, 1000.0, 0.0, 1.0, 70.0, Double.POSITIVE_INFINITY, 0.0, 0.0, 500.0);
+		final RaidPlanner.Boss foes = ClanRules.asFoes(9, List.of(caster, knight), 1000.0, 500.0, params, 1.0, null);
+		final RaidPlanner.Strike casterStrike = foes.strikes().get(0);
+		check("a foe caster's damage is magic (against the members' M.Def), a fighter's physical", (casterStrike.power() == 0.0) && (Math.abs(casterStrike.magicPower() - (70.0 * 500.0 / params.hitScale())) < 1e-9) && (Math.abs(foes.pAtk() - (70.0 * 1000.0 / params.hitScale())) < 1e-9));
+		check("the attackers' magic is worth the foes' M.Def against their P.Def", Math.abs(foes.magicFactor() - (((40_000.0 * 1000.0 / 1000.0) + (10_000.0 * 500.0 / 1000.0)) / ((40_000.0 * 500.0 / 500.0) + (10_000.0 * 1000.0 / 500.0)))) < 1e-9);
+		final RaidPlanner.Boss buffedFoes = ClanRules.asFoes(9, List.of(caster, knight), 1000.0, 500.0, params, 1.0, (party, member) -> new RaidPlanner.BuffGain(2.0, 1.5, 1.0));
+		check("a clan as foes takes its measured gains", (Math.abs(buffedFoes.pAtk() - (2.0 * foes.pAtk())) < 1e-9) && (Math.abs(buffedFoes.hp() - (1.5 * foes.hp())) < 1e-9));
+		// 24: the defenders' fall chance is saved; a save from before it was kept reads as none.
+		final ClanRules.SiegeSave save = new ClanRules.SiegeSave(1, 2, 3, 4L, "Gludio", 0, 0, 0, "Gludio", 0.9, 1.4, 0, 0.05, 1.0, 1.0, 0.0, 1.0, List.of(7L), List.of(9L), Map.of(), 0.3);
+		final String line = ClanRules.encodeSieges(new ClanRules.SiegeBook(List.of(save), Map.of()));
+		check("the defenders' fall chance is saved and read back", ClanRules.decodeSieges(line).assaults().get(0).defenderFall() == 0.3);
+		final String noTank = line.substring(0, line.lastIndexOf('\t')) + "\n";
+		final String old = noTank.substring(0, noTank.lastIndexOf('\t')) + "\n";
+		check("a save from before the fall chance reads as none", (ClanRules.decodeSieges(old).assaults().size() == 1) && (ClanRules.decodeSieges(old).assaults().get(0).defenderFall() == 0.0));
+		final ClanRules.SiegeSave tanked = new ClanRules.SiegeSave(1, 2, 3, 4L, "Gludio", 0, 0, 0, "Gludio", 0.9, 1.4, 0, 0.05, 1.0, 1.0, 0.0, 1.0, List.of(7L), List.of(9L), Map.of(), 0.3, 7L);
+		check("the siege's tank is saved and read back; a save from before it reads as none", (ClanRules.decodeSieges(ClanRules.encodeSieges(new ClanRules.SiegeBook(List.of(tanked), Map.of()))).assaults().get(0).tankId() == 7L) && (ClanRules.decodeSieges(noTank).assaults().get(0).tankId() == 0L) && (ClanRules.decodeSieges(noTank).assaults().get(0).defenderFall() == 0.3));
+	}
+
+	private static void testSiegeMana(RaidPlanner.Boss boss, List<RaidPlanner.Member> team, RaidPlanner.Params params)
+	{
+		// A member's MP (cold sim 4.0), off its window's phases: burst while its MP lasts (from the share it has), steady pace after, back in rests, at least
+		// the respawn MP at the flag; no extra cut on top of the phases.
+		final RaidPlanner.Mana mana = new RaidPlanner.Mana(new RaidPlanner.Phase(85.0, 10.0, 0.5), 1000.0, 0.15); // 850 MP in an 85 s burst: out at 15%
+		check("a member's burst lasts as long as its MP share lets it", (Math.abs(mana.outAt() - 0.15) < 1e-12) && (Math.abs(mana.burstFrom(1.0) - 85.0) < 1e-9) && (Math.abs(mana.burstFrom(0.5) - 35.0) < 1e-9) && (mana.burstFrom(0.1) == 0.0) && (Math.abs(mana.lostSeconds(0.5) - 50.0) < 1e-9));
+		check("its MP falls at the burst rate, then holds where it ran out", (Math.abs(mana.spent(1.0, 50.0) - 0.5) < 1e-12) && (Math.abs(mana.spent(0.5, 100.0) - 0.15) < 1e-12) && (mana.spent(0.1, 10.0) == 0.1));
+		final RaidPlanner.Mana unmeasured = new RaidPlanner.Mana(RaidPlanner.Phase.flat(5.0), 1000.0, 0.15);
+		check("a window whose MP never ran out runs out at the reserve; one that spends none never does", (Math.abs(unmeasured.burstFrom(1.0) - 170.0) < 1e-9) && (new RaidPlanner.Mana(RaidPlanner.Phase.flat(0.0), 1000.0, 0.15).burstFrom(0.0) == Double.POSITIVE_INFINITY));
+		// The dealers fight in phases (their burst while their MP lasts from full, their steady pace after).
+		final List<RaidPlanner.Member> phased = new ArrayList<>();
+		final Map<Long, RaidPlanner.Mana> dealers = new HashMap<>();
+		long dealerId = -1;
+		long healerId = -1;
+		for (RaidPlanner.Member m : team)
+		{
+			if (m.seat() == RaidPlanner.Seat.DAMAGE)
+			{
+				final RaidPlanner.Phase phase = new RaidPlanner.Phase(85.0, m.dps(), m.dps() * 0.3);
+				phased.add(new RaidPlanner.Member(m.id(), m.seat(), m.dps(), m.hp(), m.pDef(), m.healPerSecond(), m.buff(), m.plainDps(), m.shotSeconds(), m.potionHps(), m.potionSeconds(), phase, phase));
+				dealers.put(m.id(), mana);
+				dealerId = m.id();
+				continue;
+			}
+			if (m.seat() == RaidPlanner.Seat.HEALER)
+			{
+				healerId = m.id();
+				dealers.put(m.id(), mana); // a healer's entry is not used: its MP is the heal time (healerMp)
+			}
+			phased.add(m);
+		}
+		final long halfId = dealerId;
+		final RaidPlanner.Member cut = RaidPlanner.atMp(phased, new RaidPlanner.State(1.0, 1.0, 1.0, Map.of(dealerId, 0.5)), dealers).stream().filter(m -> m.id() == halfId).findFirst().get();
+		check("a dealer at half MP bursts only until its MP is out (35 s of the 85), then fights at its steady pace", (Math.abs(cut.shotPhase().burstSeconds() - 35.0) < 1e-9) && (cut.shotPhase().steadyRate() == cut.plainPhase().steadyRate()));
+		final double raid = RaidPlanner.fight(boss, phased, params).killSeconds();
+		final RaidPlanner.Siege oneFromFull = RaidPlanner.fightWaves(List.of(boss), phased, params, new RaidPlanner.Terms(-1.0, 2, 0.0, List.of(), 1.0, 1.0, Map.of(), 0.0, RaidPlanner.State.WHOLE, null, dealers));
+		check("a wave from full MP is fought as the raid planner fights it: no extra cut on the phases (" + Math.round(raid) + " s)", (raid > 85.0) && (Math.abs(oneFromFull.killSeconds() - raid) < 1e-6));
+		// A wave started at half MP with no MP regen to rest on (sitting regen 0): fought slower than from full.
+		final Map<Long, RaidPlanner.Recovery> noMpBack = new HashMap<>();
+		final Map<Long, Double> halfMp = new HashMap<>();
+		for (RaidPlanner.Member m : phased)
+		{
+			noMpBack.put(m.id(), new RaidPlanner.Recovery(1e9, 0.0, 1000.0, 1000.0));
+			if (m.seat() == RaidPlanner.Seat.DAMAGE)
+			{
+				halfMp.put(m.id(), 0.5);
+			}
+		}
+		final RaidPlanner.Siege fromFull = RaidPlanner.fightWaves(List.of(boss), phased, params, new RaidPlanner.Terms(-1.0, 2, 0.0, List.of(), 1.0, 1.0, noMpBack, 0.0, RaidPlanner.State.WHOLE, null, dealers));
+		final RaidPlanner.Siege fromHalf = RaidPlanner.fightWaves(List.of(boss), phased, params, new RaidPlanner.Terms(-1.0, 2, 0.0, List.of(), 1.0, 1.0, noMpBack, 0.0, new RaidPlanner.State(1.0, 1.0, 1.0, halfMp), null, dealers));
+		check("dealers that start a wave at half MP (none back in the rest) kill it slower than from full (" + Math.round(fromFull.killSeconds()) + " s, " + Math.round(fromHalf.killSeconds()) + " s)", fromHalf.killSeconds() > fromFull.killSeconds());
+		check("the waves' whole time (the rests' budget) is MP-paced: the second wave from where the first left the MP", (RaidPlanner.wholeSeconds(List.of(boss, boss), phased, params, null, dealers) > RaidPlanner.wholeSeconds(List.of(boss, boss), phased, params, null)) && (Math.abs(RaidPlanner.wholeSeconds(List.of(boss), phased, params, null, dealers) - raid) < 1e-6));
+		final RaidPlanner.State spent = RaidPlanner.after(RaidPlanner.State.WHOLE, new RaidPlanner.Team(team, 60.0, 2.0, 1.0, 0.0, 0.0), 60.0, 240.0, Map.of(dealerId, mana));
+		check("a fight spends each followed member's MP at its burst rate", (Math.abs(spent.mpOf(dealerId) - 0.4) < 1e-12) && (spent.mpOf(healerId) == 1.0) && (Math.abs(spent.healerMp() - 0.75) < 1e-12));
+		final Map<Long, RaidPlanner.Recovery> recovery = new HashMap<>();
+		for (RaidPlanner.Member m : team)
+		{
+			recovery.put(m.id(), new RaidPlanner.Recovery(10.0, 5.0, 1000.0, 1000.0));
+		}
+		final RaidPlanner.Rested sat = RaidPlanner.rest(team, spent, recovery, 1e9);
+		check("the team rests until a dealer's MP is back too (600 MP at 5 a second)", (Math.abs(sat.seconds() - 120.0) < 1e-6) && (sat.state().mpOf(dealerId) == 1.0));
+		final RaidPlanner.Rested cutShort = RaidPlanner.rest(team, spent, recovery, 60.0);
+		check("a rest cut short leaves the dealer's MP part way back", Math.abs(cutShort.state().mpOf(dealerId) - 0.7) < 1e-9);
+		final RaidPlanner.Rested unknown = RaidPlanner.rest(team, spent, Map.of(-1L, new RaidPlanner.Recovery(10.0, 5.0, 1000.0, 1000.0)), 1e9);
+		check("a dealer with no regen read stands up whole, as the others", (unknown.seconds() == 0.0) && (unknown.state().mpOf(dealerId) == 1.0));
+		// Coming back from the flag with the respawn MP floor (Player.ini RespawnRestoreMP) on a dealer that fell dry.
+		final RaidPlanner.Boss swarm = new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(1500.0, 30.0, false, 50_000.0)));
+		final RaidPlanner.Mana thirsty = new RaidPlanner.Mana(new RaidPlanner.Phase(10.0, 100.0, 0.0), 1000.0, 0.15); // its whole MP in 10 s
+		final List<RaidPlanner.Member> mostlySteady = new ArrayList<>(); // dealers that keep 90% of their pace once dry: the swarm is still taken
+		for (RaidPlanner.Member m : team)
+		{
+			mostlySteady.add((m.seat() != RaidPlanner.Seat.DAMAGE) ? m : new RaidPlanner.Member(m.id(), m.seat(), m.dps(), m.hp(), m.pDef(), m.healPerSecond(), m.buff(), m.plainDps(), m.shotSeconds(), m.potionHps(), m.potionSeconds(), new RaidPlanner.Phase(85.0, m.dps(), m.dps() * 0.9), new RaidPlanner.Phase(85.0, m.dps(), m.dps() * 0.9)));
+		}
+		final RaidPlanner.Siege floor = RaidPlanner.fightWaves(List.of(swarm), mostlySteady, params, new RaidPlanner.Terms(0.0, 100, 0.0, List.of(), 0.65, 0.5, Map.of(), 0.0, RaidPlanner.State.WHOLE, null, Map.of(dealerId, thirsty)));
+		final RaidPlanner.Siege noFloor = RaidPlanner.fightWaves(List.of(swarm), mostlySteady, params, new RaidPlanner.Terms(0.0, 100, 0.0, List.of(), 0.65, 0.0, Map.of(), 0.0, RaidPlanner.State.WHOLE, null, Map.of(dealerId, thirsty)));
+		check("a dealer that rises at its flag has at least the respawn MP: it falls no more often than one that rises dry (" + floor.winChance() + ", " + floor.wipes() + " / " + noFloor.wipes() + ")", (floor.winChance() == 1.0) && (floor.wipes() <= noFloor.wipes()));
+		// Rooted guards (siege_waves.tsv in_reach): a row's guards that land plain hits; all of them when the column is missing.
+		final Map<Integer, ClanRules.SiegeProfile> reach = ClanRules.siegeProfiles(List.of("h", "1\tGludio\t-18113\t107972\t-2480\t1\t35080\t8\t0\t0\t0\t120\t0\t0\t0\t1200\t3", "1\tGludio\t-18113\t107972\t-2480\t1\t35081\t4\t0\t0\t0\t120\t0\t0\t0\t1200\t4", "1\tGludio\t-18113\t107972\t-2480\t2\t35082\t2\t0\t0\t0\t150", "1\tGludio\t-18113\t107972\t-2480\t3\t19210002\t1\t633000.0\t644.0\t518.0\t837\t0\t0\t0\t1200\t0"));
+		final List<ClanRules.SiegeWave> rows = reach.get(1).waves();
+		check("a siege profile reads how many of each kind reach the route, every guard without the column", (rows.get(0).hittingOf(35080) == 3) && (rows.get(0).hittingOf(35081) == 4) && (rows.get(0).guards().get(35080) == 8) && (rows.get(1).hittingOf(35082) == 2) && (rows.get(2).door() == 19210002) && (rows.get(0).hittingOf(1) == 0));
+		// Rooted guards' skills (skill_reach): how many of a row's guards can cast each skill; every guard every skill without the column; none for "-".
+		final Map<Integer, ClanRules.SiegeProfile> casts = ClanRules.siegeProfiles(List.of("h", "1\tGludio\t-18113\t107972\t-2480\t1\t35080\t8\t0\t0\t0\t120\t0\t0\t0\t1200\t3\t4026:5", "1\tGludio\t-18113\t107972\t-2480\t1\t35081\t4\t0\t0\t0\t120\t0\t0\t0\t1200\t4\t-", "1\tGludio\t-18113\t107972\t-2480\t2\t35080\t2\t0\t0\t0\t150\t0\t0\t0\t1200\t2", "1\tGludio\t-18113\t107972\t-2480\t3\t19210002\t1\t633000.0\t644.0\t518.0\t837\t0\t0\t0\t1200\t0\t-"));
+		final List<ClanRules.SiegeWave> castRows = casts.get(1).waves();
+		check("a siege profile reads how many of each kind cast each skill", (castRows.get(0).castingOf(35080, 4026) == 5) && (castRows.get(0).castingOf(35080, 4027) == 0) && (castRows.get(0).castingOf(35081, 4027) == 0) && (castRows.get(1).castingOf(35080, 4026) == 2) && (castRows.get(2).door() == 19210002));
+		// skill_melee: how many cast each skill in melee; none without the column.
+		final List<ClanRules.SiegeWave> meleeRows = ClanRules.siegeProfiles(List.of("h", "1\tGludio\t-18113\t107972\t-2480\t1\t35080\t8\t0\t0\t0\t120\t0\t0\t0\t1200\t3\t4026:2\t4026:9")).get(1).waves();
+		check("a siege profile reads how many cast each skill in melee (at most the row's guards), none without the column", (meleeRows.get(0).meleeCastingOf(35080, 4026) == 8) && (meleeRows.get(0).castingOf(35080, 4026) == 2) && (castRows.get(0).meleeCastingOf(35080, 4026) == 0));
+	}
+
+	private static void testSiegeReviewFixes(RaidPlanner.Boss boss, List<RaidPlanner.Member> team, RaidPlanner.Params params)
+	{
+		// A member with no regen never gets back what it lacks: the rest runs to the budget and its share stays, the others still recover.
+		final Map<Long, RaidPlanner.Recovery> recovery = new HashMap<>();
+		for (RaidPlanner.Member m : team)
+		{
+			recovery.put(m.id(), new RaidPlanner.Recovery((m.seat() == RaidPlanner.Seat.TANK) ? 0.0 : 10.0, 5.0, 1000.0, 1000.0));
+		}
+		final RaidPlanner.Rested stuck = RaidPlanner.rest(team, new RaidPlanner.State(0.5, 0.5, 1.0), recovery, 120.0);
+		check("a tank with no regen is not whole at once: the rest is cut by the budget and its HP stays", (stuck.seconds() == 120.0) && (stuck.state().tankHp() == 0.5) && (stuck.state().othersHp() == 1.0));
+		final Map<Long, RaidPlanner.Recovery> missing = new HashMap<>(recovery);
+		missing.remove(team.get(0).id());
+		missing.put(-1L, new RaidPlanner.Recovery(10.0, 5.0, 1000.0, 1000.0)); // not empty: bodies are known, the tank's is not
+		final RaidPlanner.Rested unread = RaidPlanner.rest(team, new RaidPlanner.State(0.5, 1.0, 1.0), missing, 60.0);
+		check("a member missing from the regen is unknown: it stands up whole and holds nobody's rest up", (unread.seconds() == 0.0) && (unread.state().tankHp() == 1.0));
+		final Map<Long, RaidPlanner.Recovery> oneMissing = new HashMap<>(recovery);
+		oneMissing.remove(team.get(team.size() - 1).id());
+		final RaidPlanner.Rested others = RaidPlanner.rest(team, new RaidPlanner.State(1.0, 0.5, 1.0), oneMissing, 1e9);
+		check("one member without a regen record does not stop the others resting", (others.seconds() == 50.0) && (others.state().othersHp() == 1.0));
+		// A tank with no HP left lasts nothing, even when nothing hits it (was 0 / 0 = NaN).
+		final RaidPlanner.Boss gate = new RaidPlanner.Boss(1, 600_000.0, 0.0, 0.1);
+		final RaidPlanner.Team dead = RaidPlanner.fight(gate, RaidPlanner.withState(team, new RaidPlanner.State(0.0, 1.0, 1.0)), params);
+		check("a tank at 0 HP has ratio 0 and no win chance", (dead.ratio() == 0.0) && (dead.winChance() == 0.0));
+		final RaidPlanner.Terms startDead = new RaidPlanner.Terms(-1.0, 2, 0.0, List.of(), 1.0, 1.0, recovery, 0.0, new RaidPlanner.State(0.0, 1.0, 1.0)); // the tank has no regen: it cannot rest back up
+		final RaidPlanner.Siege lostAtGate = RaidPlanner.fightWaves(List.of(gate), team, params, startDead);
+		check("a siege that starts with a dead tank is lost, not NaN", (lostAtGate.winChance() == 0.0) && !Double.isNaN(lostAtGate.ratio()));
+		// An infinite paper time comes home at the siege's end, not at an overflowed time.
+		check("an infinite paper time is clamped to the siege time left", ClanRules.siegeEndAt(1_000L, 7_200_000L, Double.POSITIVE_INFINITY, 180_000L) == 7_201_000L);
+		check("a NaN paper time is the siege time left", ClanRules.siegeEndAt(1_000L, 7_200_000L, Double.NaN, 180_000L) == 7_201_000L);
+		check("a short paper time plus the engraving", ClanRules.siegeEndAt(1_000L, 7_200_000L, 600.0, 180_000L) == 781_000L);
+		// A lost siege pays no guard experience, whatever its paper chance (as a lost raid); a win pays every wave.
+		check("a lost siege pays no waves' experience", ClanRules.expWaves(false, 5) == 0);
+		check("a won siege pays every wave's experience", ClanRules.expWaves(true, 5) == 5);
+	}
+
+	private static void testSiegeRests(RaidPlanner.Boss boss, List<RaidPlanner.Member> team, RaidPlanner.Params params, RaidPlanner.Boss swarm)
+	{
+		// Magic is counted against M.Def.
+		final RaidPlanner.Boss mage = new RaidPlanner.Boss(1, 400_000.0, 0.0, 0.5, List.of(new RaidPlanner.Strike(0.0, 4.0, true, 0.0, 0.0, 0.0, 1500.0)));
+		final List<RaidPlanner.Member> warded = new ArrayList<>();
+		for (RaidPlanner.Member m : team)
+		{
+			warded.add(m.withMDef(m.pDef() * 3.0));
+		}
+		check("a guard's magic hurts less a team with more M.Def", RaidPlanner.fight(mage, warded, params).ratio() > RaidPlanner.fight(mage, team, params).ratio());
+		check("a member with no M.Def given takes magic on its P.Def", new RaidPlanner.Member(1, RaidPlanner.Seat.TANK, 1.0, 1.0, 700.0, 0.0, 1.0).mDef() == 700.0);
+		// The defending clan's healers heal its side: it takes longer to kill.
+		final RaidPlanner.Boss healed = new RaidPlanner.Boss(1, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(0.0, 0.0, false, 0.0, 0.0, 200.0)), params.healSeconds());
+		check("a side that heals takes longer to kill", RaidPlanner.fight(healed, team, params).killSeconds() > RaidPlanner.fight(boss, team, params).killSeconds());
+		// Rests: the slowest member decides, cut by the time left.
+		final Map<Long, RaidPlanner.Recovery> recovery = new HashMap<>();
+		for (RaidPlanner.Member m : team)
+		{
+			recovery.put(m.id(), new RaidPlanner.Recovery(10.0, 5.0, 1000.0, 1000.0));
+		}
+		final RaidPlanner.Rested full = RaidPlanner.rest(team, new RaidPlanner.State(0.5, 1.0, 1.0), recovery, 1e9);
+		check("a tank at half HP sits until it is whole (500 HP at 10 a second)", (Math.abs(full.seconds() - 50.0) < 1e-6) && (full.state().tankHp() == 1.0));
+		final RaidPlanner.Rested cut = RaidPlanner.rest(team, new RaidPlanner.State(0.5, 1.0, 0.0), recovery, 20.0);
+		check("a rest cut short leaves the team hurt (20 s: 200 HP and 100 MP back)", (cut.seconds() == 20.0) && (Math.abs(cut.state().tankHp() - 0.7) < 1e-9) && (Math.abs(cut.state().healerMp() - 0.1) < 1e-9));
+		check("with no bodies to read the team stands up whole at once", RaidPlanner.rest(team, new RaidPlanner.State(0.1, 0.1, 0.1), Map.of(), 1e9).equals(new RaidPlanner.Rested(0.0, RaidPlanner.State.WHOLE)));
+		final RaidPlanner.Terms resting = new RaidPlanner.Terms(-1.0, 2, 0.0, List.of(), 1.0, 1.0, recovery, 0.0, RaidPlanner.State.WHOLE);
+		final RaidPlanner.Siege rested = RaidPlanner.fightWaves(List.of(boss, boss), team, params, resting);
+		final RaidPlanner.Siege whole = RaidPlanner.fightWaves(List.of(boss, boss), team, params, -1.0, 2);
+		check("between waves the team rests, and the rest counts in the siege's time", (rested.restSeconds() > 0.0) && (Math.abs(rested.killSeconds() - whole.killSeconds()) < 1e-6) && (rested.seconds() > whole.seconds()));
+		final RaidPlanner.Boss hitter = new RaidPlanner.Boss(25202, 400_000.0, 2400.0, 0.5, List.of(new RaidPlanner.Strike(1500.0, 3.1, false))); // the tank holds, losing HP
+		final RaidPlanner.Siege hitWhole = RaidPlanner.fightWaves(List.of(hitter, hitter), team, params, -1.0, 2);
+		final RaidPlanner.Siege hurried = RaidPlanner.fightWaves(List.of(hitter, hitter), team, RaidPlanner.withTimes(params, params.healSeconds(), hitWhole.killSeconds() * 1.0001), resting);
+		final RaidPlanner.Siege calm = RaidPlanner.fightWaves(List.of(hitter, hitter), team, RaidPlanner.withTimes(params, params.healSeconds(), 1e9), resting);
+		check("with no time to rest the next wave starts hurt", (hurried.restSeconds() < 1.0) && (hurried.ratio() < calm.ratio()) && (calm.restSeconds() > 0.0));
+		final RaidPlanner.Team second = RaidPlanner.fight(boss, team, params);
+		// Comebacks: a buff round before the first wave and after each wipe, the wait at the flag and the walk back.
+		final RaidPlanner.Terms comeback = new RaidPlanner.Terms(1.0, 100, 2.0, List.of(3.0), 0.65, 0.0, Map.of(), 0.0, RaidPlanner.State.WHOLE);
+		final RaidPlanner.Siege fell = RaidPlanner.fightWaves(List.of(swarm), team, params, comeback);
+		check("each wipe costs a buff round, the wait at the flag and the walk back", (fell.wipes() >= 1) && (Math.abs(fell.buffSeconds() - (2.0 * (1 + fell.wipes()))) < 1e-6) && (Math.abs(fell.restSeconds() - ((1.0 + 3.0) * fell.wipes())) < 1e-6) && (fell.winChance() == 1.0));
+		check("and a siege that cannot fit them in its time is lost", RaidPlanner.fightWaves(List.of(swarm), team, RaidPlanner.withTimes(params, params.healSeconds(), fell.seconds() - 1.0), comeback).winChance() == 0.0);
+		check("a siege that wins took every wave", (rested.wavesCleared() == 2) && (RaidPlanner.fightWaves(List.of(boss, new RaidPlanner.Boss(2, 1e12, 2400.0, 0.5)), team, params, -1.0, 2).wavesCleared() == 1));
+		// A clash winner goes on from where the clash left it: hurt, and its time counted.
+		final RaidPlanner.Terms afterClash = new RaidPlanner.Terms(-1.0, 2, 0.0, List.of(), 1.0, 1.0, Map.of(), 300.0, new RaidPlanner.State(0.3, 0.5, 0.2));
+		final RaidPlanner.Siege clashed = RaidPlanner.fightWaves(List.of(boss), team, params, afterClash);
+		check("a clash's time counts in the siege's", Math.abs(clashed.killSeconds() - (300.0 + second.killSeconds())) < 1e-6);
+		final RaidPlanner.Terms hurtNoRest = new RaidPlanner.Terms(-1.0, 2, 0.0, List.of(), 1.0, 1.0, recovery, 0.0, new RaidPlanner.State(0.3, 0.5, 0.2));
+		final RaidPlanner.Team hitOnce = RaidPlanner.fight(hitter, team, params);
+		check("a team that cannot rest after a clash fights the waves hurt", RaidPlanner.fightWaves(List.of(hitter), team, RaidPlanner.withTimes(params, params.healSeconds(), hitOnce.killSeconds() * 1.0001), hurtNoRest).ratio() < hitOnce.ratio());
+		final List<RaidPlanner.Member> lost = new ArrayList<>(team.subList(0, team.size() - 2));
+		check("a clash winner that lost members is slower on the waves", RaidPlanner.fightWaves(List.of(boss), lost, params, -1.0, 2).killSeconds() > second.killSeconds());
+		final RaidPlanner.State after = RaidPlanner.after(RaidPlanner.State.WHOLE, new RaidPlanner.Team(team, 100.0, 2.0, 1.0, 0.4, 0.1), 60.0, 240.0);
+		check("a fight leaves the HP it took and the healers' MP its healing used", (Math.abs(after.tankHp() - 0.6) < 1e-9) && (Math.abs(after.othersHp() - 0.9) < 1e-9) && (Math.abs(after.healerMp() - 0.75) < 1e-9));
+		// A siege under way and the paper chances survive a restart.
+		final Map<Long, long[]> exp = new HashMap<>();
+		exp.put(7L, new long[] { 1000L, 10L, 300L, 3L });
+		final ClanRules.SiegeSave save = new ClanRules.SiegeSave(1, 268_435_457, 0, 123_456_789L, "Gludio", -18113, 107972, -2480, "Gludio", 0.9, 1.4, 2, 0.05, 240.0, 900.0, 0.0, 300.0, List.of(7L, 8L), List.of(9L), exp);
+		final ClanRules.SiegeBook back = ClanRules.decodeSieges(ClanRules.encodeSieges(new ClanRules.SiegeBook(List.of(save), Map.of((1L << 32) | 5L, 0.85))) + "assault\tbroken\n");
+		final ClanRules.SiegeSave read = back.assaults().isEmpty() ? null : back.assaults().get(0);
+		check("a siege under way is saved and read back (a broken line is skipped)", (back.assaults().size() == 1) && (read.castleId() == 1) && (read.clanId() == 268_435_457) && (read.endAt() == 123_456_789L) && read.town().equals("Gludio") && (read.z() == -2480) && (read.wipes() == 2) && (read.restSeconds() == 300.0) && read.members().equals(List.of(7L, 8L)) && read.defenders().equals(List.of(9L)) && (read.exp().get(7L)[2] == 300L));
+		check("the paper chances are saved and read back", Double.valueOf(0.85).equals(back.strength().get((1L << 32) | 5L)));
+	}
+
+	private static void testColdFishing()
+	{
+		// One fish of each level and group: 20 s to the first bite with a 10 s start, a 30 s fight (45 s a cast).
+		final ColdFishing.Table table = (level, group) -> List.of(new ColdFishing.Fish(6400 + level, 10, 30));
+		check("Fishing Expertise follows the skill tree (1 at level 1, 14 at 40, 27 at 79 and up)", (ColdFishing.expertise(1) == 1) && (ColdFishing.expertise(40) == 14) && (ColdFishing.expertise(80) == 27));
+		final ColdFishing.Trip hour = ColdFishing.trip(40, 3_600_000L, 1000, table, new Random(1));
+		check("an hour of fishing is 80 casts of 45 s (" + hour.casts() + "), the last ending past the hour, and lands about three in four that are not a monster (" + hour.catches() + ")", (hour.casts() == 80) && (hour.ms() >= 3_600_000L) && (hour.catches() > 40) && (hour.catches() < 70));
+		final ColdFishing.Trip few = ColdFishing.trip(40, 3_600_000L, 5, table, new Random(1));
+		check("it stops when the lures run out", few.casts() == 5);
+		check("the fish caught are those of its expertise level and the next ones (14 +/- 1 at level 40)", hour.caught().keySet().stream().allMatch(id -> (id >= 6413) && (id <= 6415)));
 	}
 
 	private static void testRaidStats()
@@ -1957,6 +2492,17 @@ public class LivingTravelTest
 		fine.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
 		runUntil(fine, 1L, context, new ArrayList<>(), b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
 		check("and one that did not keeps its zone", "Near Woods".equals(fine.getZone()));
+		// Newbie grounds have nothing easier: two deaths there do not drive a level 3 bot out of them.
+		final ColdBot newbie = bot(3, "Newbie Field", 100_000L, 10L, 2L, 0);
+		newbie.setRisk(ColdRisk.died(ColdRisk.died(ColdRisk.State.EMPTY, "Newbie Field", 0L, params), "Newbie Field", 1_000L, params));
+		newbie.setRace("Human");
+		newbie.setTown("Alpha");
+		newbie.setActivity(ColdLife.IN_TOWN);
+		newbie.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		check("two deaths in newbie grounds set the avoid state", newbie.getRisk().avoiding(2_000L));
+		final List<DecisionLog.Event> newbieEvents = new ArrayList<>();
+		runUntil(newbie, 2_000L, context, newbieEvents, b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("but a young bot goes back to its newbie grounds", "Newbie Field".equals(newbie.getZone()));
 	}
 
 	private static void testMerchantGearErrand() throws Exception
@@ -2669,6 +3215,12 @@ public class LivingTravelTest
 		quick.setClassId(18);
 		runUntil(quick, 0L, instant, new ArrayList<>(), b -> (b.getClassId() != 18));
 		check("no quest hunt when its length is 0", (quick.getClassId() == ClassPath.next(18, quick.getId())) && (quick.getQuest() == null));
+		check("the first class change hands over the 15 D coupons the scripts give", quick.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 15L);
+		final ColdBot second = bot(40, "Near Woods", 20_000L, 10L, 2L, 5000);
+		second.setClassId(19);
+		second.setQuest(new ClassPath.Quest(ClassPath.Stage.TAKE, 20, 0L));
+		runUntil(second, 0L, instant, new ArrayList<>(), b -> (b.getClassId() != 19));
+		check("the second class change hands over 15 C coupons and no D ones", (second.getClassId() == 20) && (second.getItems().held().getOrDefault(ColdLife.COUPON_C, 0L) == 15L) && (second.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 0L));
 
 		// A bot with its class change to do is not eligible for a raid until it is done.
 		final ColdLife.Context classes = classContext();
@@ -2827,6 +3379,806 @@ public class LivingTravelTest
 		+ "</zones>";
 
 	/** Free for the low levels, the class change before the shopping, a way to every master, and the class change first of all goals. */
+	/** One row of a quest_steps.tsv written for a test: the columns ColdQuest reads, the rest blank. */
+	private static String questRow(String... pairs)
+	{
+		final String[] columns =
+		{
+			"quest_id", "quest_name", "quest_run", "quest_timer_reason", "task", "kind", "npc_id", "npc_name", "npc_spawns", "spawn_at", "monster_ids", "item_id", "need_count", "chance", "count_rule", "gives", "takes", "next_step", "reward_items", "reward_exp", "reward_sp", "equip_item", "requires", "ground", "sp_per_item", "adena"
+		};
+		final Map<String, String> cells = new HashMap<>();
+		for (int i = 0; i < pairs.length; i += 2)
+		{
+			cells.put(pairs[i], pairs[i + 1]);
+		}
+		final StringBuilder sb = new StringBuilder();
+		for (String c : columns)
+		{
+			sb.append(sb.isEmpty() ? "" : "\t").append(cells.getOrDefault(c, ""));
+		}
+		return sb.toString();
+	}
+
+	private static void testColdQuest() throws Exception
+	{
+		final int target = ClassPath.next(18, 1);
+		final String header = "quest_id\tquest_name\tquest_run\tquest_timer_reason\ttask\tkind\tnpc_id\tnpc_name\tnpc_spawns\tspawn_at\tmonster_ids\titem_id\tneed_count\tchance\tcount_rule\tgives\ttakes\tnext_step\treward_items\treward_exp\treward_sp\tequip_item\trequires\tground";
+		final String woods = "T:5000,0,0:1000000:20120=3";
+		final List<String> rows = new ArrayList<>(List.of(header,
+			// 9001: talk, hunt 4 drops of a sure drop, hand in for the reward
+			questRow("quest_id", "9001", "quest_name", "Test Quest", "quest_run", "yes", "task", "1", "kind", "talk", "npc_id", "7001", "npc_name", "Quest Giver", "npc_spawns", "7001@0,500,0", "gives", "5001:1"),
+			questRow("quest_id", "9001", "quest_name", "Test Quest", "quest_run", "yes", "task", "2", "kind", "hunt", "monster_ids", "20120", "item_id", "5002", "need_count", "4", "chance", "1.0", "count_rule", "1", "ground", woods),
+			questRow("quest_id", "9001", "quest_name", "Test Quest", "quest_run", "yes", "task", "3", "kind", "deliver", "npc_id", "7002", "npc_name", "Quest Taker", "npc_spawns", "7002@0,600,0", "takes", "5002:-1", "next_step", "done", "reward_items", "5003:1", "reward_exp", "1000", "reward_sp", "200"),
+			// 9002 and 9003: one hunt, to count the drops of a chance and of a count rule
+			questRow("quest_id", "9002", "quest_name", "Chance Quest", "quest_run", "yes", "task", "1", "kind", "hunt", "monster_ids", "20120", "item_id", "5100", "need_count", "100000", "chance", "0.3", "count_rule", "1", "next_step", "done", "reward_items", "5300:1", "ground", woods),
+			questRow("quest_id", "9003", "quest_name", "Count Quest", "quest_run", "yes", "task", "1", "kind", "hunt", "monster_ids", "20120", "item_id", "5101", "need_count", "100000", "chance", "0.5", "count_rule", "2", "next_step", "done", "reward_items", "5300:1", "ground", woods),
+			// 9004: kills count only while the quest item is wielded (held in the bag)
+			questRow("quest_id", "9004", "quest_name", "Equip Quest", "quest_run", "yes", "task", "1", "kind", "hunt", "monster_ids", "20120", "item_id", "5200", "need_count", "3", "chance", "1.0", "count_rule", "1", "equip_item", "6001", "next_step", "done", "reward_items", "5300:1", "ground", woods),
+			// 9005: a quest the runner leaves on the timer, 9006: its monsters are spawned by the script where the bot stands
+			questRow("quest_id", "9005", "quest_name", "Pet Quest", "quest_run", "no", "quest_timer_reason", "shortcut: a pet duel, upgrade with a pet duel model", "task", "", "kind", "hunt"),
+			questRow("quest_id", "9006", "quest_name", "Spawn Quest", "quest_run", "yes", "task", "1", "kind", "hunt", "monster_ids", "20120", "item_id", "5400", "need_count", "2", "chance", "1.0", "count_rule", "1", "next_step", "done", "reward_items", "5300:1", "ground", "H:20120=1")));
+		final java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("coldquest");
+		java.nio.file.Files.write(dir.resolve("quest_steps.tsv"), rows);
+		java.nio.file.Files.write(dir.resolve("quest_classes.tsv"), List.of("tier\tclass_id\tclass\tfrom_class_id\tfrom_class\tmark_items\tmaster_script\tquests",
+			"1\t" + target + "\tX\t18\tY\t1\tElfHumanFighterChange1\tQ09001",
+			"2\t20\tX\t19\tY\t1\tElfHumanFighterChange2\tQ09005",
+			"1\t201\tX\t200\tY\t1\tElfHumanFighterChange1\tQ09001;Q09999"));
+		final ColdQuest.Data data = ColdQuest.load(dir, id -> id == 20120);
+		check("the quests the table runs are walked, the timer one is not", data.planned().containsAll(Set.of(9001, 9002, 9003, 9004, 9006)) && !data.planned().contains(9005) && (data.monsters().equals(Set.of(20120))));
+		check("a change whose quests are all walked has no timer reason", data.timerReason(18, target) == null);
+		check("a change with a quest on the timer names it, as a shortcut", data.timerReason(19, 20).equals("Q9005: shortcut: a pet duel, upgrade with a pet duel model"));
+		check("a change with a quest the table lacks stays on the timer too", data.timerReason(200, 201).startsWith("Q9999: shortcut:") && (data.timerReason(5, 6) != null));
+
+		// The state is text on the row and survives its round trip; damaged text is dropped.
+		final ColdQuest.State state = new ColdQuest.State(List.of(9001, 9002), 1, Map.of(5002, 3, 5001, 1));
+		check("the quest place round trips", state.equals(ColdQuest.State.decode(state.encode())) && (ColdQuest.State.decode("x|y") == null) && (ColdQuest.State.decode("") == null) && (ColdQuest.State.decode("9001|a|") == null));
+
+		// Each kill rolls the script's chance; a count rule adds its count.
+		final Random random = new Random(11);
+		final List<Integer> kills = new ArrayList<>();
+		for (int i = 0; i < 2000; i++)
+		{
+			kills.add(20120);
+		}
+		kills.add(20121);
+		final int chanceItems = ColdQuest.kills(data, new ColdQuest.State(List.of(9002), 0, new HashMap<>()), kills, random).state().bag().getOrDefault(5100, 0);
+		final int countItems = ColdQuest.kills(data, new ColdQuest.State(List.of(9003), 0, new HashMap<>()), kills, random).state().bag().getOrDefault(5101, 0);
+		check("2000 kills at a 0.3 chance drop about 600 (the binomial's three sigmas)", (chanceItems > 540) && (chanceItems < 660));
+		check("a count rule of 2 at 0.5 drops about 2000, and a monster the hunt does not list drops nothing", (countItems > 1880) && (countItems < 2120));
+		final ColdQuest.Advance sure = ColdQuest.kills(data, new ColdQuest.State(List.of(9001), 1, new HashMap<>(Map.of(5001, 1))), List.of(20121, 20120, 20120, 20120, 20120, 20120), random);
+		check("a hunt stops at the count it needs and moves on to the next task", (sure.state().task() == 2) && (sure.state().bag().get(5002) == 4));
+		final ColdQuest.State bare = new ColdQuest.State(List.of(9004), 0, new HashMap<>());
+		check("a kill needing an equipped quest item counts nothing without it", ColdQuest.kills(data, bare, List.of(20120, 20120), random).state().equals(bare));
+		final ColdQuest.Advance armed = ColdQuest.kills(data, new ColdQuest.State(List.of(9004), 0, new HashMap<>(Map.of(6001, 1))), List.of(20120, 20120, 20120), random);
+		check("and with it finishes the quest and gives the reward", armed.state().finished() && (armed.done() == 9004) && (armed.state().bag().get(5300) == 1));
+
+		// A whole class change on the runner: the quest taken from the master, its stops, the hunt, the reward, then the class.
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
+		final ColdLife.Context context = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[]
+		{
+			600_000L,
+			1_200_000L,
+			1_800_000L
+		}, null, null, null, null, null, data);
+		final ColdBot bot = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		bot.setClassId(18);
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		long now = 0L;
+		for (int i = 0; (i < 400) && ((bot.getClassId() == 18) || (bot.getQuest() != null)); i++)
+		{
+			final long next = (bot.getLeg() != null) ? Math.max(now, bot.getLeg().endAt()) : (now + 60_000L);
+			ColdLife.advance(bot, next, next - now, context, events);
+			now = next;
+			final ColdQuest.Task fight = ColdLife.questFight(bot, context);
+			if ((fight != null) && ColdLife.isHunting(bot.getActivity()))
+			{
+				ColdLife.questKills(bot, ColdQuest.sample(fight, 3.0, context.random()), context, events);
+			}
+		}
+		final List<String> texts = events.stream().map(DecisionLog.Event::text).toList();
+		final int took = texts.indexOf(texts.stream().filter(t -> t.startsWith("Took the quests for ")).findFirst().orElse(""));
+		final int giver = texts.indexOf("Saw Quest Giver for the class change quest Test Quest");
+		final int hunted = texts.indexOf("Has what the quest Test Quest asks of the hunt");
+		final int taker = texts.indexOf("Saw Quest Taker for the class change quest Test Quest");
+		final int rewarded = texts.indexOf("Finished the quest Test Quest: 1,000 experience, 200 SP");
+		final int changed = texts.indexOf("Became a " + ClassPath.name(target) + " at the class master in Alpha");
+		check("it takes the quest, sees the giver, hunts, hands in, then changes class, in that order", (took >= 0) && (giver > took) && (hunted > giver) && (taker > hunted) && (rewarded > taker) && (changed > rewarded));
+		check("it ends as the new class with the script's experience and SP and no quest place left", (bot.getClassId() == target) && (bot.getQuest() == null) && (bot.getQuestRun() == null) && (bot.getExpIntoLevel() == 1000L) && (bot.getSp() == 200L));
+		check("and it never ran the flat timer", texts.stream().noneMatch(t -> t.contains("Hunts for it for about")));
+
+		// The place is kept in the stats counters of its row, with no new column.
+		final ColdBot mid = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		mid.setClassId(18);
+		mid.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, target, 0L));
+		mid.setQuestRun(state.encode());
+		final ColdBot reloaded = new ColdBot();
+		reloaded.setStatsJson(mid.getStatsJson());
+		check("the quest place survives a save and a load", state.encode().equals(reloaded.getQuestRun()));
+
+		// A change with a quest on the timer takes the flat quest hunt and says why.
+		final ColdBot timer = bot(40, "Near Woods", 20_000L, 10L, 2L, 5000);
+		timer.setClassId(19);
+		timer.setQuest(new ClassPath.Quest(ClassPath.Stage.TAKE, 20, 0L));
+		final List<DecisionLog.Event> timerLog = new ArrayList<>();
+		runUntil(timer, 0L, context, timerLog, b -> (b.getQuest().stage() == ClassPath.Stage.HUNT));
+		check("a quest the runner cannot walk falls back to the flat timer and logs why", (timer.getQuest().stage() == ClassPath.Stage.HUNT) && (timer.getQuestRun() == null) && timerLog.stream().anyMatch(e -> e.text().equals("The quest for " + ClassPath.name(20) + " runs on the flat timer: Q9005: shortcut: a pet duel, upgrade with a pet duel model")));
+
+		// Monsters the script spawns where the bot stands cannot be fought by a live character: that hunt is played cold.
+		final ColdBot spawner = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		spawner.setClassId(200);
+		spawner.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
+		spawner.setQuestRun(new ColdQuest.State(List.of(9006), 0, new HashMap<>()).encode());
+		final ColdBot walker = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		walker.setClassId(200);
+		walker.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
+		walker.setQuestRun(new ColdQuest.State(List.of(9002), 0, new HashMap<>()).encode());
+		check("a quest hunt on the spot stays cold, one at the monsters' spawns does not", ColdLife.staysCold(spawner, context) && !ColdLife.staysCold(walker, context) && !ColdLife.staysCold(bot(20, "Near Woods", 0L, 0L, 0L, 0), context));
+
+		// A row whose quest place is gone is not stuck on the runner, and gets no free class change: the flat timer finishes it.
+		final ColdBot lost = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		lost.setClassId(200);
+		lost.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
+		lost.setQuestRun(new ColdQuest.State(List.of(9999), 0, new HashMap<>()).encode());
+		ColdLife.advance(lost, 60_000L, 60_000L, context, new ArrayList<>());
+		check("a quest place no longer walked (gone from the tables, or set False in quests.ini) finishes the change on the flat timer", (lost.getQuest() != null) && (lost.getQuest().stage() == ClassPath.Stage.HUNT) && (lost.getQuest().endAt() == (60_000L + 600_000L)) && (lost.getQuestRun() == null));
+
+		// The real tables: the quests the generator marks run are walked, with the monsters in the fight tables.
+		final java.nio.file.Path real = java.nio.file.Path.of("tools/combat_sim");
+		final ColdQuest.Data actual = ColdQuest.load(real, id -> true); // the server checks each monster against NpcData
+		check("the server's copy of the quest tables matches the generator's", java.util.Arrays.equals(java.nio.file.Files.readAllBytes(real.resolve("quest_steps.tsv")), java.nio.file.Files.readAllBytes(java.nio.file.Path.of("dist/game/modules/living-population/data/fight/quest_steps.tsv"))) && java.util.Arrays.equals(java.nio.file.Files.readAllBytes(real.resolve("quest_classes.tsv")), java.nio.file.Files.readAllBytes(java.nio.file.Path.of("dist/game/modules/living-population/data/fight/quest_classes.tsv"))));
+		final ZoneCatalog shipped = ZoneCatalog.parse(java.nio.file.Files.readString(java.nio.file.Path.of("dist/game/modules/living-population/data/zones.xml")));
+		long reached = 0;
+		long hunts = 0;
+		for (int quest : actual.planned())
+		{
+			for (ColdQuest.Task task : actual.plan(quest).tasks())
+			{
+				if (task.hunt())
+				{
+					hunts++;
+					reached += ColdLife.questOnSpot(task, shipped) ? 0 : 1;
+				}
+			}
+		}
+		check("some quest hunts are fought on real spawns, the rest are drawn from their ground (" + reached + " of " + hunts + " real)", (reached > 0) && (reached < hunts));
+		check("the 28 quests the generator marks run are all walked", (actual.planned().size() == 28) && actual.planned().containsAll(Set.of(401, 402, 211, 212, 217, 218, 222, 228)));
+		check("a first class change on the runner has no timer reason, one on a quest it leaves has", (actual.timerReason(0, 1) == null) && actual.timerReason(44, 45).startsWith("Q414: shortcut: drop chance depends on the items held") && actual.timerReason(53, 54).startsWith("Q417: shortcut:"));
+		final ColdQuest.Plan warrior = actual.plan(401);
+		final ColdQuest.Task hunt = warrior.tasks().get(2);
+		check("Path to a Warrior is Auron, Simplon, 10 drops at 0.4, back to Simplon, Auron, 20 more with item 1142 held, then Auron's reward", (warrior.tasks().size() == 7) && (warrior.tasks().get(0).npc() == 30010) && (warrior.tasks().get(1).npc() == 30253) && hunt.hunt() && (hunt.hunts().get(0).chance() == 0.4) && (hunt.hunts().get(0).need() == 10) && (warrior.tasks().get(5).hunts().get(0).equip().equals(Set.of(1142))) && (warrior.tasks().get(6).reward().equals(Map.of(1145, 1))) && (warrior.tasks().get(6).exp() == 3200L) && (warrior.tasks().get(6).sp() == 1500L));
+		check("a quest hunt's ground holds its monsters at the spawn counts the datapack has", hunt.ground().counts().size() == 2);
+		check("the sagas stay on the timer for their Halisha mark chain", actual.plan(70) == null);
+	}
+
+	/** Pet quests on the quest runner: each bot picks a wolf (Q419) or a hatchling (Q420) once, walks the quest when it has the level, and gets the pet's item. */
+	private static void testPetQuest() throws Exception
+	{
+		final String header = String.join("\t", "quest_id", "quest_name", "quest_run", "quest_timer_reason", "task", "kind", "npc_id", "npc_name", "npc_spawns", "spawn_at", "monster_ids", "item_id", "need_count", "chance", "count_rule", "gives", "takes", "next_step", "reward_items", "reward_exp", "reward_sp", "equip_item", "requires", "ground", "sp_per_item", "adena");
+		final String woods = "T:5000,0,0:1000000:20120=3";
+		final java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("petquest");
+		java.nio.file.Files.write(dir.resolve("quest_steps.tsv"), List.of(header));
+		java.nio.file.Files.write(dir.resolve("quest_classes.tsv"), List.of("tier\tclass_id\tclass\tfrom_class_id\tfrom_class\tmark_items\tmaster_script\tquests"));
+		java.nio.file.Files.write(dir.resolve("pet_quests.tsv"), List.of(header,
+			// 41901: the Elf's Get a Pet, cut to a talk, a sure hunt of 2 and a paid hand-in
+			questRow("quest_id", "41901", "quest_name", "Get a Pet", "quest_run", "yes", "task", "1", "kind", "talk", "npc_id", "7001", "npc_name", "Pet Giver", "npc_spawns", "7001@0,500,0", "gives", "3419:1"),
+			questRow("quest_id", "41901", "quest_name", "Get a Pet", "quest_run", "yes", "task", "2", "kind", "hunt", "monster_ids", "20120", "item_id", "3424", "need_count", "2", "chance", "1.0", "count_rule", "1", "ground", woods),
+			questRow("quest_id", "41901", "quest_name", "Get a Pet", "quest_run", "yes", "task", "3", "kind", "talk", "npc_id", "7002", "npc_name", "Pet Taker", "npc_spawns", "7002@0,600,0", "takes", "3419:1;3424:-1", "next_step", "done", "reward_items", "2375:1", "reward_exp", "0", "reward_sp", "0", "adena", "300"),
+			questRow("quest_id", "420", "quest_name", "Little Wing", "quest_run", "yes", "task", "1", "kind", "talk", "npc_id", "7003", "npc_name", "Wing Giver", "npc_spawns", "7003@0,500,0", "next_step", "done", "reward_items", "3500:1", "reward_exp", "0", "reward_sp", "0")));
+		final ColdQuest.Data data = ColdQuest.load(dir, id -> id == 20120);
+		ColdQuest.loadPlans(data, dir.resolve("pet_quests.tsv"), id -> id == 20120);
+		check("the pet plans load beside the class quests, with the hand-in's cost on its task", data.planned().equals(Set.of(41901, 420)) && (data.cost(41901, 2) == 300L) && (data.cost(41901, 1) == 0L));
+		// PetQuestChance: about that share of bots want a pet, summoners never; the rest of the test lets every bot want one.
+		long wanting = 0;
+		for (long id = 1; id <= 10_000; id++)
+		{
+			wanting += ColdLife.wantsPet(id, 0) ? 1 : 0;
+		}
+		check("at the default 7%, about 700 of 10,000 bots want a pet (" + wanting + ")", (wanting > 600) && (wanting < 800));
+		ColdLife.setPetQuestChance(100);
+		check("a summoner never wants a pet, even at 100%", ColdLife.wantsPet(1, 0) && !ColdLife.wantsPet(1, 14)); // 14: Warlock
+		int wolfId = 1;
+		while (ColdLife.petIsHatchling(wolfId))
+		{
+			wolfId++;
+		}
+		int hatchId = 1;
+		while (!ColdLife.petIsHatchling(hatchId))
+		{
+			hatchId++;
+		}
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
+		final ColdLife.Context context = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, null, null, null, null, null, null, data);
+
+		// A wolf bot at level 20 walks Get a Pet: the giver, the hunt, the paid hand-in, then the Wolf Collar in its bag.
+		final ColdBot wolf = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		wolf.setId(wolfId);
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		long now = 0L;
+		for (int i = 0; (i < 400) && !ColdLife.PET_DONE.equals(wolf.getPetRun()); i++)
+		{
+			final long next = (wolf.getLeg() != null) ? Math.max(now, wolf.getLeg().endAt()) : (now + 60_000L);
+			ColdLife.advance(wolf, next, next - now, context, events);
+			now = next;
+			final ColdQuest.Task fight = ColdLife.questFight(wolf, context);
+			if ((fight != null) && ColdLife.isHunting(wolf.getActivity()))
+			{
+				ColdLife.questKills(wolf, ColdQuest.sample(fight, 3.0, context.random()), context, events);
+			}
+		}
+		final List<String> texts = events.stream().map(DecisionLog.Event::text).toList();
+		final int took = texts.indexOf("Reached level 20: wants a wolf. Takes the pet quest Get a Pet");
+		final int giver = texts.indexOf("Saw Pet Giver for the pet quest Get a Pet");
+		final int hunted = texts.indexOf("Has what the quest Get a Pet asks of the hunt");
+		final int taker = texts.indexOf("Saw Pet Taker for the pet quest Get a Pet (paid 300 adena for the materials)");
+		final int got = texts.indexOf("Finished the pet quest Get a Pet: got a Wolf Collar");
+		check("a wolf bot takes Get a Pet, sees the giver, hunts, pays and hands in, then has its collar, in that order", (took >= 0) && (giver > took) && (hunted > giver) && (taker > hunted) && (got > taker));
+		check("the collar is in its bag and the quest is done for good", (wolf.getItems().carried().getOrDefault(2375, 0L) == 1L) && ColdLife.PET_DONE.equals(wolf.getPetRun()));
+		final ColdBot reloaded = new ColdBot();
+		reloaded.setStatsJson(wolf.getStatsJson());
+		check("the pet quest place survives a save and a load", ColdLife.PET_DONE.equals(reloaded.getPetRun()));
+
+		// A hatchling bot waits for level 35; a wolf bot below 15 waits too.
+		final ColdBot young = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		young.setId(hatchId);
+		ColdLife.advance(young, 60_000L, 60_000L, context, new ArrayList<>());
+		final ColdBot low = bot(14, "Near Woods", 20_000L, 10L, 2L, 5000);
+		low.setId(wolfId);
+		ColdLife.advance(low, 60_000L, 60_000L, context, new ArrayList<>());
+		long hatchlings = 0;
+		for (long id = 1; id <= 1000; id++)
+		{
+			hatchlings += ColdLife.petIsHatchling(id) ? 1 : 0;
+		}
+		check("ids 1-1000 split about evenly between wolves and hatchlings (" + hatchlings + " hatchlings)", (hatchlings > 400) && (hatchlings < 600));
+		check("a hatchling bot below 35 and a wolf bot below 15 take no pet quest", (young.getPetRun() == null) && (low.getPetRun() == null));
+
+		// A hot bot's pet item is held for its live character, not put in the row's bag (the next capture reads it back).
+		final ColdBot hot = bot(35, "Near Woods", 20_000L, 10L, 2L, 5000);
+		hot.setId(hatchId);
+		hot.setHotLock(true);
+		final List<DecisionLog.Event> hotLog = new ArrayList<>();
+		runUntil(hot, 0L, context, hotLog, b -> ColdLife.PET_DONE.equals(b.getPetRun()));
+		final List<Integer> heldItems = List.copyOf(hot.takeQuestItems().keySet());
+		check("a hot hatchling bot gets a Dragonflute held for its character (Wind or Star) and none in the row", (heldItems.size() == 1) && Set.of(3500, 3501).contains(heldItems.get(0)) && (hot.getItems().carried().getOrDefault(heldItems.get(0), 0L) == 0L) && hot.takeQuestItems().isEmpty());
+
+		// The shipped table: one Get a Pet plan per race and Little Wing, Maria's materials paid.
+		final ColdQuest.Data actual = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
+		final int classPlans = actual.planned().size();
+		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/pet_quests.tsv"), id -> true);
+		ColdLife.setPetQuestChance(7);
+		check("the shipped pet table walks Get a Pet for the five races and Little Wing", actual.planned().containsAll(Set.of(41900, 41901, 41902, 41903, 41904, 420)) && (actual.planned().size() == classPlans + 6) && (actual.plan(41900).tasks().size() == 7) && (actual.plan(420).tasks().size() == 11) && (actual.cost(420, 3) > 0L));
+	}
+
+	/** The three shortcuts of the quest runner fixed together: quest experience levels the bot, a far NPC costs the walk, Q402's SP follows its coins. */
+	private static void testColdQuestShortcuts() throws Exception
+	{
+		final int target = ClassPath.next(18, 1);
+		final String header = String.join("\t", "quest_id", "quest_name", "quest_run", "quest_timer_reason", "task", "kind", "npc_id", "npc_name", "npc_spawns", "spawn_at", "monster_ids", "item_id", "need_count", "chance", "count_rule", "gives", "takes", "next_step", "reward_items", "reward_exp", "reward_sp", "equip_item", "requires", "ground", "sp_per_item");
+		final String woods = "T:5000,0,0:1000000:20120=3";
+		final java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("coldquest2");
+		java.nio.file.Files.write(dir.resolve("quest_steps.tsv"), List.of(header,
+			// 9201: one sure kill, then 250,000 experience (two levels and a half at 100,000 a level)
+			questRow("quest_id", "9201", "quest_name", "Big Quest", "quest_run", "yes", "task", "1", "kind", "hunt", "monster_ids", "20120", "item_id", "5100", "need_count", "1", "chance", "1.0", "count_rule", "1", "next_step", "done", "reward_items", "5300:1", "reward_exp", "250000", "ground", woods),
+			// 9202: the far seer stands 30,000 units past Beta (no grocer there), the near seer in Alpha
+			questRow("quest_id", "9202", "quest_name", "Far Quest", "quest_run", "yes", "task", "1", "kind", "talk", "npc_id", "7101", "npc_name", "Far Seer", "npc_spawns", "7101@130000,0,0", "gives", "5001:1"),
+			questRow("quest_id", "9202", "quest_name", "Far Quest", "quest_run", "yes", "task", "2", "kind", "deliver", "npc_id", "7102", "npc_name", "Near Seer", "npc_spawns", "7102@0,500,0", "takes", "5001:-1", "next_step", "done", "reward_items", "5003:1", "reward_exp", "10"),
+			// 9203: Q402's hand-in, 1500 + 1920 x (coins - 3), the coins 1162-1167
+			questRow("quest_id", "9203", "quest_name", "Coin Quest", "quest_run", "yes", "task", "1", "kind", "deliver", "npc_id", "7103", "npc_name", "Coin Lord", "npc_spawns", "7103@0,500,0", "next_step", "done", "reward_items", "5003:1", "reward_exp", "3200", "sp_per_item", "1500:1920:3:1162;1163;1164;1165;1166;1167"),
+			// 9204: a sure kill whose reward has adena (as the Sagas' 5,000,000)
+			questRow("quest_id", "9204", "quest_name", "Paid Quest", "quest_run", "yes", "task", "1", "kind", "hunt", "monster_ids", "20120", "item_id", "5100", "need_count", "1", "chance", "1.0", "count_rule", "1", "next_step", "done", "reward_items", "57:5000;5300:1", "reward_exp", "10", "ground", woods),
+			// 9205: a fishing stop by Alpha, then the hand-in of the fish
+			questRow("quest_id", "9205", "quest_name", "Fish Quest", "quest_run", "yes", "task", "1", "kind", "fish", "npc_id", "0", "npc_name", "the fishing spot", "spawn_at", "0@0,700,0", "item_id", "6482", "need_count", "1", "gives", "6482:1"),
+			questRow("quest_id", "9205", "quest_name", "Fish Quest", "quest_run", "yes", "task", "2", "kind", "deliver", "npc_id", "7102", "npc_name", "Near Seer", "npc_spawns", "7102@0,500,0", "takes", "6482:1", "next_step", "done", "reward_items", "5003:1", "reward_exp", "10")));
+		java.nio.file.Files.write(dir.resolve("quest_classes.tsv"), List.of("tier\tclass_id\tclass\tfrom_class_id\tfrom_class\tmark_items\tmaster_script\tquests",
+			"1\t" + target + "\tX\t18\tY\t1\tElfHumanFighterChange1\tQ09202"));
+		final ColdQuest.Data data = ColdQuest.load(dir, id -> id == 20120);
+		// 9301 (side_quests.tsv): Alpha's quest giver, a sure kill, back for 300 adena, 5 x 1060 and 100 exp; level 18-28, Humans and Elves, fighters, one-time
+		final String sideHeader = header + "\tadena\tside_min\tside_max\tside_races\tside_mage\tside_repeat\tside_after";
+		final String sideCells = "\t18\t28\tHuman;Elf\t0\tno\t"; // after questRow's last cell (adena)
+		java.nio.file.Files.write(dir.resolve("side_quests.tsv"), List.of(sideHeader,
+			questRow("quest_id", "9301", "quest_name", "Side Quest", "quest_run", "yes", "task", "1", "kind", "talk", "npc_id", "7102", "npc_name", "Near Seer", "npc_spawns", "7102@0,500,0") + sideCells,
+			questRow("quest_id", "9301", "quest_name", "Side Quest", "quest_run", "yes", "task", "2", "kind", "hunt", "monster_ids", "20120", "item_id", "5100", "need_count", "1", "chance", "1.0", "count_rule", "1", "ground", woods) + sideCells,
+			questRow("quest_id", "9301", "quest_name", "Side Quest", "quest_run", "yes", "task", "3", "kind", "deliver", "npc_id", "7102", "npc_name", "Near Seer", "npc_spawns", "7102@0,500,0", "takes", "5100:-1", "next_step", "done", "reward_items", "57:300;1060:5", "reward_exp", "100") + sideCells));
+		ColdQuest.loadPlans(data, dir.resolve("side_quests.tsv"), id -> id == 20120);
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
+		final long[] timers = {600_000L, 1_200_000L, 1_800_000L};
+		final ColdLife.Context context = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, timers, null, null, null, null, null, data, 80);
+
+		// 1. The quest's experience carries levels, as hunting experience does, and stops at the cap.
+		final ColdBot big = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		big.setClassId(200);
+		big.setExpIntoLevel(30_000L);
+		big.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
+		big.setQuestRun(new ColdQuest.State(List.of(9201), 0, new HashMap<>()).encode());
+		final List<DecisionLog.Event> bigLog = new ArrayList<>();
+		ColdLife.questKills(big, List.of(20120), context, bigLog);
+		check("quest experience that crosses levels levels the bot (30,000 + 250,000 = 2 levels and 80,000)", (big.getLevel() == 22) && (big.getExpIntoLevel() == 80_000L));
+		check("quest experience says so in the log", bigLog.stream().anyMatch(e -> e.text().equals("Reached level 22 (up 2 levels) from the quest")));
+		final ColdLife.Context capped = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, timers, null, null, null, null, null, data, 21);
+		final ColdBot stop = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		stop.setClassId(200);
+		stop.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
+		stop.setQuestRun(new ColdQuest.State(List.of(9201), 0, new HashMap<>()).encode());
+		ColdLife.questKills(stop, List.of(20120), capped, new ArrayList<>());
+		check("and stops at the level cap", (stop.getLevel() == 21) && (stop.getExpIntoLevel() == 0L));
+
+		// 2. A far NPC: the nearest town to it is Beta (no grocer), so the bot takes the gatekeeper there and walks the rest.
+		final ColdBot walker = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		walker.setClassId(18);
+		walker.setQuest(new ClassPath.Quest(ClassPath.Stage.TAKE, target, 0L));
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		long now = runUntil(walker, 0L, context, log, b -> ColdLife.CLASS_MASTER.equals(b.getActivity()) && (b.getQuest().stage() == ClassPath.Stage.RUN) && (b.getLeg() != null) && "Beta".equals(b.getTown()));
+		final TravelLeg out = walker.getLeg();
+		final List<String> texts = log.stream().map(DecisionLog.Event::text).toList();
+		check("it goes through the gatekeeper to Beta, the town nearest the far NPC, not to the grocer town", "Beta".equals(walker.getTown()) && texts.stream().anyMatch(t -> t.contains("gatekeeper") && t.contains("to go to the quest NPC in Beta")));
+		check("and the walk from Beta's gatekeeper (100100,0) to the NPC (130000,0) costs 29,900 units at 100 a second plus the stop", ((out.endAt() - out.startAt()) == (299_000L + 10_000L)) && (out.to().x() == 130_000));
+		now = runUntil(walker, now, context, log, b -> log.stream().anyMatch(e -> e.text().startsWith("Walks back to Beta")));
+		check("having seen the far NPC it walks back to the town before its next stop (the gatekeeper hop), the time of the walk to Beta's gatekeeper", log.stream().anyMatch(e -> e.text().startsWith("Saw Far Seer")) && log.stream().anyMatch(e -> e.text().equals("Walks back to Beta (about 5 min)")));
+		now = runUntil(walker, now, context, log, b -> b.getClassId() != 18);
+		final List<String> all = log.stream().map(DecisionLog.Event::text).toList();
+		final int back = all.indexOf("Walks back to Beta (about 5 min)");
+		final int hop = all.indexOf(all.stream().filter(t -> t.contains("to go to the quest NPC in Alpha")).findFirst().orElse(""));
+		check("the hop to the next NPC's town comes after the walk back, then the class change", (back > 0) && (hop > back) && (walker.getClassId() == target));
+
+		// Rates.ini quest reward rates apply to a cold bot's reward as Quest.addExpAndSp applies them to a live one.
+		ColdQuest.setRewardRates(2.0, 3.0);
+		check("quest reward rates: exp x RateQuestRewardXP, SP x RateQuestRewardSP", (ColdQuest.rewardExp(1000) == 2000) && (ColdQuest.rewardSp(100) == 300));
+		ColdQuest.setRewardRates(1.0, 1.0);
+		// 3. Q402: 1500 + 1920 x (coins - 3), from the coins held at the hand-in (Q00402_PathOfTheHumanKnight.java:158, 211).
+		final ColdQuest.Task coins = data.plan(9203).tasks().get(0);
+		check("four coins give 3,420 SP, six give 7,260 (the script's line 211), three give 1,500, two give none", (coins.spPerItem().sp(Map.of(1162, 2, 1165, 1, 1167, 1)) == 3_420L) && (coins.spPerItem().sp(Map.of(1162, 1, 1163, 1, 1164, 1, 1165, 1, 1166, 1, 1167, 1)) == 7_260L) && (coins.spPerItem().sp(Map.of(1162, 3)) == 1_500L) && (coins.spPerItem().sp(Map.of(1162, 2)) == 0L));
+		final ColdQuest.Advance handIn = ColdQuest.visit(data, new ColdQuest.State(List.of(9203), 0, new HashMap<>(Map.of(1162, 1, 1163, 1, 1164, 1, 1165, 1))));
+		check("the hand-in pays the SP for the coins in the bag", (handIn.sp() == 3_420L) && (handIn.exp() == 3_200L) && (handIn.done() == 9203));
+		// 4. A hot bot's quest reward goes to the live character, not the row (the next capture reads the character), and a cold bot's goes to the row only.
+		final ColdBot hot = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		hot.setClassId(200);
+		hot.setHotLock(true);
+		hot.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
+		hot.setQuestRun(new ColdQuest.State(List.of(9201), 0, new HashMap<>()).encode());
+		ColdLife.questKills(hot, List.of(20120), context, new ArrayList<>());
+		final long[] held = hot.takeQuestReward();
+		check("a hot bot's quest exp is held for the character and not put on the row", (held != null) && (held[0] == 250_000L) && (hot.getLevel() == 20) && (hot.getExpIntoLevel() == 0L) && (hot.takeQuestReward() == null));
+		check("a cold bot's is put on the row and nothing is held for a character (no double count)", (big.takeQuestReward() == null) && (big.getExpIntoLevel() == 80_000L));
+		// The reward's adena is paid to the bot and is not kept as a quest item.
+		final ColdBot paid = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		paid.setClassId(200);
+		paid.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
+		paid.setQuestRun(new ColdQuest.State(List.of(9204, 9201), 0, new HashMap<>()).encode());
+		ColdLife.questKills(paid, List.of(20120), context, new ArrayList<>());
+		check("a reward's adena (57:5000) goes to the bot's adena, its items stay in the quest bag", (paid.getAdena() == 25_000L) && !ColdQuest.State.decode(paid.getQuestRun()).bag().containsKey(57) && (ColdQuest.State.decode(paid.getQuestRun()).bag().get(5300) == 1));
+
+		// A fishing stop: the bot walks to the spot, fishes with ColdFishing until the fish bites (lures paid, one a cast), and hands it in.
+		ColdLife.setFishing((level, group) -> List.of(new ColdFishing.Fish(((level == 24) && (group == 1)) ? 6482 : 7000 + level, 20, 27)), 10L);
+		final ColdFishing.Trip trip = ColdLife.fishFor(6482, 1000, new Random(3));
+		check("fishing for a level-24 fish casts until it bites, the time of its casts", (trip != null) && trip.caught().equals(Map.of(6482, 1L)) && (trip.casts() >= 1) && (trip.ms() == (trip.casts() * (10_000L + 10_000L + 27_000L))));
+		check("an item no fish of the server is cannot be fished, nor any fish with no lures", (ColdLife.fishFor(424242, 1000, new Random(3)) == null) && ColdLife.fishFor(6482, 0, new Random(3)).caught().isEmpty());
+		final ColdBot angler = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		angler.setClassId(200);
+		angler.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
+		angler.setQuestRun(new ColdQuest.State(List.of(9205), 0, new HashMap<>()).encode());
+		final List<DecisionLog.Event> fishLog = new ArrayList<>();
+		runUntil(angler, 0L, context, fishLog, b -> fishLog.stream().anyMatch(e -> e.text().startsWith("Finished the quest Fish Quest")));
+		final String went = fishLog.stream().map(DecisionLog.Event::text).filter(t -> t.startsWith("Heads to the fishing spot for the class change quest Fish Quest")).findFirst().orElse("");
+		final java.util.regex.Matcher casts = java.util.regex.Pattern.compile("fishes it in (\\d+) casts \\(([\\d,]+) adena of lures").matcher(went);
+		check("it heads to the spot and fishes it up, paying a lure a cast: " + went, casts.find() && (Long.parseLong(casts.group(2).replace(",", "")) == (Long.parseLong(casts.group(1)) * 10L)));
+		check("then hands the fish in and finishes the quest", fishLog.stream().anyMatch(e -> e.text().equals("Saw Near Seer for the class change quest Fish Quest")) && fishLog.stream().anyMatch(e -> e.text().startsWith("Finished the quest Fish Quest")));
+		final ColdBot broke = bot(20, "Near Woods", 9L, 10L, 2L, 5000);
+		broke.setClassId(200);
+		broke.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
+		broke.setQuestRun(new ColdQuest.State(List.of(9205), 0, new HashMap<>()).encode());
+		final List<DecisionLog.Event> brokeLog = new ArrayList<>();
+		runUntil(broke, 0L, context, brokeLog, b -> false);
+		check("a bot without the adena for a lure (10) does not set off to fish", brokeLog.stream().noneMatch(e -> e.text().contains("fishes it in")) && (ColdQuest.State.decode(broke.getQuestRun()).task() == 0));
+		ColdLife.setFishing(null, 1L);
+
+		// Side quests: who may take 9301 (level 18-28, Human or Elf, fighter, one-time, nothing before it).
+		final ColdQuest.Side side = data.sides().get(9301);
+		check("a side quest's start conditions are read from its table", (side != null) && side.allows(20, "Human", false, 1, q -> false, 9301) && !side.allows(17, "Human", false, 1, q -> false, 9301) && !side.allows(29, "Elf", false, 1, q -> false, 9301) && !side.allows(20, "Orc", false, 1, q -> false, 9301) && !side.allows(20, "Elf", true, 1, q -> false, 9301) && !side.allows(20, "Elf", false, 1, q -> q == 9301, 9301) && (data.sides().size() == 1));
+		ColdLife.setSideQuestChance(100.0);
+		final ColdBot free = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		free.setClassId(1); // a Warrior: no class change due at 20
+		final List<DecisionLog.Event> sideLog = new ArrayList<>();
+		long sideNow = 0L;
+		for (int i = 0; (i < 400) && sideLog.stream().noneMatch(e -> e.text().startsWith("Finished the quest Side Quest")); i++)
+		{
+			final long next = (free.getLeg() != null) ? Math.max(sideNow, free.getLeg().endAt()) : (sideNow + 60_000L);
+			ColdLife.advance(free, next, next - sideNow, context, sideLog);
+			sideNow = next;
+			final ColdQuest.Task fight = ColdLife.questFight(free, context);
+			if ((fight != null) && ColdLife.isHunting(free.getActivity()))
+			{
+				ColdLife.questKills(free, ColdQuest.sample(fight, 3.0, context.random()), context, sideLog);
+			}
+		}
+		check("a free bot takes the side quest in town and walks it to its reward", sideLog.stream().anyMatch(e -> e.text().equals("Takes the quest Side Quest for its reward")) && sideLog.stream().anyMatch(e -> e.text().equals("Finished the quest Side Quest: 100 experience, 0 SP")));
+		check("its reward: the potions to its supplies (as a starter quest's, so it drinks them while hunting), the quest marked done and the slot free", free.questDone(9301) && (free.getSideRun() == null) && sideLog.stream().anyMatch(e -> e.text().equals("The quest Side Quest gave 5 potions")));
+		final int before = (int) sideLog.stream().filter(e -> e.text().startsWith("Takes the quest Side Quest")).count();
+		runUntil(free, sideNow, context, sideLog, b -> false);
+		check("a one-time side quest is not taken twice", sideLog.stream().filter(e -> e.text().startsWith("Takes the quest Side Quest")).count() == before);
+		final ColdBot orc = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		orc.setClassId(1);
+		orc.setRace("Orc");
+		final List<DecisionLog.Event> orcLog = new ArrayList<>();
+		runUntil(orc, 0L, context, orcLog, b -> false);
+		check("a bot the script turns away (an Orc) never takes it", orcLog.stream().noneMatch(e -> e.text().startsWith("Takes the quest Side Quest")));
+		final ColdBot coldSide = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		coldSide.setSideRun(new ColdQuest.State(List.of(9204), 0, new HashMap<>()).encode()); // 9204's sure kill ends it: 5,000 adena and 5300
+		ColdLife.questKills(coldSide, List.of(20120), context, new ArrayList<>());
+		check("a cold bot's side quest adena goes to its purse and the quest is recorded done", (coldSide.getAdena() == 25_000L) && (coldSide.getItems().carried().getOrDefault(5300, 0L) == 1L) && coldSide.questDone(9204) && (coldSide.getSideRun() == null));
+		final ColdBot hotSide = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		hotSide.setHotLock(true);
+		hotSide.setSideRun(new ColdQuest.State(List.of(9204), 0, new HashMap<>()).encode()); // 9204's sure kill ends it: 5,000 adena and 5300
+		ColdLife.questKills(hotSide, List.of(20120), context, new ArrayList<>());
+		final Map<Integer, Long> heldSide = hotSide.takeQuestItems();
+		check("a hot bot's side quest reward (adena and items) is held for its live character, not put on the row", Long.valueOf(5000L).equals(heldSide.get(57)) && Long.valueOf(1L).equals(heldSide.get(5300)) && (hotSide.getAdena() == 20_000L) && (hotSide.getSideRun() == null));
+		data.disable(Set.of(9301));
+		final ColdBot dropped = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		dropped.setSideRun(new ColdQuest.State(List.of(9301), 0, new HashMap<>()).encode());
+		final List<DecisionLog.Event> dropLog = new ArrayList<>();
+		runUntil(dropped, 0L, context, dropLog, b -> b.getSideRun() == null);
+		check("a side quest set False is dropped from a bot on it, and offered to none", (dropped.getSideRun() == null) && dropLog.stream().anyMatch(e -> e.text().equals("Drops a quest that is no longer walked")) && data.sides().isEmpty());
+		ColdLife.setSideQuestChance(10.0);
+
+		// 5. Every walked quest reaches its reward by its own tasks: the hunts drop what the hand-ins take (Q402: six sub-quests, six coins, then 7,260 SP).
+		final ColdQuest.Data actual = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
+		final int generated = actual.planned().size();
+		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/class_quests.tsv"), null); // the 13 the generator leaves on the timer, folded by hand
+		check("the 13 hand-folded class quests are walked too", (actual.planned().size() == generated + 13) && actual.planned().containsAll(Set.of(216, 221, 224, 226, 227, 229, 230, 231, 232, 233, 414, 416, 417)));
+		check("Path to an Orc Raider no longer runs on the timer, the sagas still do until their table is read", (actual.timerReason(44, 45) == null) && (actual.timerReason(2, 88) != null));
+		final int folded = actual.planned().size();
+		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/saga_quests.tsv"), null); // the Sagas
+		final Set<Integer> sagas = new java.util.HashSet<>();
+		for (int q = 70; q <= 100; q++)
+		{
+			sagas.add(q);
+		}
+		check("all 31 Sagas are walked, so no third class change is left on the timer", (actual.planned().size() == folded + 31) && actual.planned().containsAll(sagas) && (actual.timerReason(5, 90) == null) && (actual.timerReason(2, 88) == null));
+		check("Q73 buys 5 Golden Spices at the Feed Seller and fights grown Alpen Cougars for its Top Quality Meat (0.509 or 0.92 a kill)", actual.plan(73).tasks().stream().anyMatch(t -> (t.npc() == 31366) && (actual.cost(73, t.number() - 1) == 250L)) && actual.plan(73).tasks().stream().flatMap(t -> t.hunts().stream()).filter(h -> h.item() == 7546).map(ColdQuest.Hunt::chance).collect(java.util.stream.Collectors.toSet()).equals(Set.of(0.509, 0.92)));
+		final ColdQuest.Plan phoenix = actual.plan(70);
+		final ColdQuest.Task phoenixEnd = phoenix.tasks().get(phoenix.tasks().size() - 1);
+		check("Q70 ends at Sedrick with 2,299,404 exp, 5,000,000 adena and item 6622", (phoenixEnd.npc() == 30849) && (phoenixEnd.exp() == 2_299_404L) && phoenixEnd.reward().equals(Map.of(57, 5_000_000, 6622, 1)));
+		check("Q70 fishes its Big White Fat Fish and walks Q624 (Ice Crystal), Q611 and Q615 (Divine Stone) as its own stops", phoenix.tasks().stream().anyMatch(t -> t.fish() == 6482) && phoenix.tasks().stream().anyMatch(t -> t.gives().containsKey(7080)) && phoenix.tasks().stream().anyMatch(t -> t.gives().containsKey(7221)) && phoenix.tasks().stream().anyMatch(t -> t.gives().containsKey(7081)));
+		check("Halisha's marks: 700, five at half the kills (the script's 1-4, mean 2.5)", phoenix.tasks().stream().flatMap(t -> t.hunts().stream()).anyMatch(h -> (h.item() == 7485) && (h.need() == 700) && (h.perDrop() == 5) && (h.chance() == 0.5)));
+		final int withSagas = actual.planned().size();
+		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null); // the side quests
+		check("the 249 side quests are walked, each with who may take it", (actual.planned().size() == withSagas + 249) && (actual.sides().size() == 249) && actual.sides().containsKey(1) && (actual.sides().get(343).classes().size() == 10) && actual.sides().get(27).after().equals(Set.of(50)) && (actual.totalCost(42) == 409_000L));
+		check("14 side quests wait on raid bosses, 17 have side gates (Q620 walks its sepulcher shortcut), 16 offer a reward choice (Q234: 12 A-grade weapons)", (actual.sides().keySet().stream().filter(q -> actual.plan(q).tasks().stream().anyMatch(ColdQuest.Task::raid)).count() == 14) && (actual.sides().values().stream().filter(s -> !s.gatesOpen()).count() == 17) && (actual.sides().keySet().stream().filter(q -> !actual.plan(q).tasks().get(actual.plan(q).tasks().size() - 1).choices().isEmpty()).count() == 16) && (actual.plan(234).tasks().get(actual.plan(234).tasks().size() - 1).choices().size() == 12));
+		final List<ColdQuest.Task> grim = actual.plan(325).tasks();
+		check("Q325 walks every body piece (1350-1357), Varsak's skeleton, and pays the expected 2,633", grim.stream().flatMap(t -> t.hunts().stream()).map(ColdQuest.Hunt::item).collect(java.util.stream.Collectors.toSet()).equals(Set.of(1350, 1351, 1352, 1353, 1354, 1355, 1356, 1357)) && grim.stream().anyMatch(t -> (t.npc() == 30342) && t.gives().equals(Map.of(1358, 1))) && grim.get(grim.size() - 1).reward().equals(Map.of(57, 2633)));
+		check("Q384's bingo pays its expected value over 300 medals, not one sure scroll", actual.plan(384).tasks().get(actual.plan(384).tasks().size() - 1).reward().equals(Map.of(1888, 1, 1887, 1, 1894, 1, 952, 2, 1890, 1, 1893, 1)));
+		check("the Sagas Q70-Q72 and Q74 and the chest quests Q27-Q30 have a fishing stop", actual.planned().stream().filter(q -> actual.plan(q).tasks().stream().anyMatch(t -> t.fish() > 0)).collect(java.util.stream.Collectors.toSet()).equals(Set.of(70, 71, 72, 74, 27, 28, 29, 30)));
+		final Random dice = new Random(5);
+		final List<Integer> stuck = new ArrayList<>();
+		long q402Sp = 0L;
+		int q402Hunts = 0;
+		for (int quest : actual.planned())
+		{
+			ColdQuest.State place = new ColdQuest.State(List.of(quest), 0, new HashMap<>());
+			ColdQuest.Advance last = null;
+			for (int i = 0; (i < 200_000) && !place.finished(); i++)
+			{
+				final ColdQuest.Task task = ColdQuest.current(actual, place);
+				if (task.raid())
+				{
+					for (ColdQuest.Hunt boss : task.raids())
+					{
+						last = ColdQuest.raidKill(actual, place, boss.monsters().iterator().next(), dice, null);
+						place = last.state();
+					}
+					continue;
+				}
+				last = task.hunt() ? ColdQuest.kills(actual, place, List.copyOf(task.hunts().stream().flatMap(h -> h.monsters().stream()).toList()), dice) : ColdQuest.visit(actual, place);
+				place = last.state();
+			}
+			if (!place.finished())
+			{
+				stuck.add(quest);
+			}
+			else if (quest == 402)
+			{
+				q402Sp = last.sp();
+				q402Hunts = (int) actual.plan(402).tasks().stream().filter(ColdQuest.Task::hunt).count();
+			}
+		}
+		check("every walked quest is finished by walking its own tasks " + stuck, stuck.isEmpty());
+		// quests.ini: a quest set False is not walked; its change runs on the timer and says why.
+		actual.disable(Set.of(70, 419));
+		check("a quest set False in quests.ini leaves the runner, its change on the timer", (actual.plan(70) == null) && "Q70: off in quests.ini".equals(actual.timerReason(5, 90)) && (actual.plan(71) != null));
+		check("Q402 walks its six sub-quests (a hunt each) and pays 7,260 SP for the six coins", (q402Hunts == 6) && (q402Sp == 7_260L));
+		check("Q403's stolen goods are four items of one kill's random pick, all held before the hand-in", actual.plan(403).tasks().stream().filter(ColdQuest.Task::hunt).anyMatch(t -> t.hunts().get(0).pool().equals(List.of(1186, 1187, 1188, 1189))));
+		final ColdQuest.SpPerItem q402 = actual.plan(402).tasks().get(actual.plan(402).tasks().size() - 1).spPerItem();
+		check("the real table carries Q402's formula from the script (1500, 1920, 3 coins free, items 1162-1167)", (q402 != null) && (q402.base() == 1500L) && (q402.per() == 1920L) && (q402.free() == 3) && q402.items().equals(Set.of(1162, 1163, 1164, 1165, 1166, 1167)));
+	}
+
+	/** Side quests: raid stops wait on the raid party, side gates close a quest, the best of a reward choice, and the pick weighed by pay an hour and the quester trait. */
+	private static void testSideQuestPicking() throws Exception
+	{
+		final String header = String.join("\t", "quest_id", "quest_name", "quest_run", "quest_timer_reason", "task", "kind", "npc_id", "npc_name", "npc_spawns", "spawn_at", "monster_ids", "item_id", "need_count", "chance", "count_rule", "gives", "takes", "next_step", "reward_items", "reward_exp", "reward_sp", "equip_item", "requires", "ground", "sp_per_item");
+		final String woods = "T:5000,0,0:1000000:20120=3";
+		final java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("sidepick");
+		java.nio.file.Files.write(dir.resolve("quest_steps.tsv"), List.of(header));
+		java.nio.file.Files.write(dir.resolve("quest_classes.tsv"), List.of("tier\tclass_id\tclass\tfrom_class_id\tfrom_class\tmark_items\tmaster_script\tquests"));
+		final ColdQuest.Data data = ColdQuest.load(dir, id -> id == 20120);
+		// after questRow's last cell (adena): side_min side_max side_races side_mage side_repeat side_after side_classes side_gate reward_choice
+		final String any = "\t18\t28\t\t\tyes\t\t\t\t";
+		final java.util.function.BiFunction<String, String, String> raid = (min, max) -> "\t" + min + "\t" + max + "\t\t\tno\t\t\t\t";
+		java.nio.file.Files.write(dir.resolve("side_quests.tsv"), List.of(header + "\tadena\tside_min\tside_max\tside_races\tside_mage\tside_repeat\tside_after\tside_classes\tside_gate\treward_choice",
+			// 9302: see the seer, the raid party kills boss 25999 (item 5200 for sure), hand it in
+			questRow("quest_id", "9302", "quest_name", "Raid Quest", "quest_run", "yes", "task", "1", "kind", "talk", "npc_id", "7102", "npc_name", "Near Seer", "npc_spawns", "7102@0,500,0") + raid.apply("40", "50"),
+			questRow("quest_id", "9302", "quest_name", "Raid Quest", "quest_run", "yes", "task", "2", "kind", "raid", "npc_id", "0", "npc_name", "Boss", "monster_ids", "25999", "item_id", "5200", "need_count", "1", "chance", "1.0") + raid.apply("40", "50"),
+			questRow("quest_id", "9302", "quest_name", "Raid Quest", "quest_run", "yes", "task", "3", "kind", "deliver", "npc_id", "7102", "npc_name", "Near Seer", "npc_spawns", "7102@0,500,0", "takes", "5200:-1", "next_step", "done", "reward_items", "57:1000", "reward_exp", "0") + raid.apply("40", "50"),
+			// 9303: a clan leader's quest (side_gate)
+			questRow("quest_id", "9303", "quest_name", "Clan Quest", "quest_run", "yes", "task", "1", "kind", "deliver", "npc_id", "7102", "npc_name", "Near Seer", "npc_spawns", "7102@0,500,0", "next_step", "done", "reward_items", "57:1000000", "reward_exp", "0") + "\t18\t28\t\t\tyes\t\t\tclan_leader;clan_level>=5\t",
+			// 9304: Humans only, one sure kill, then a choice of 5 x item 1060 (sells for nothing here) or 3,000 adena
+			questRow("quest_id", "9304", "quest_name", "Choice Quest", "quest_run", "yes", "task", "1", "kind", "hunt", "monster_ids", "20120", "item_id", "5100", "need_count", "1", "chance", "1.0", "count_rule", "1", "ground", woods) + "\t18\t28\tHuman\t\tyes\t\t\t\t",
+			questRow("quest_id", "9304", "quest_name", "Choice Quest", "quest_run", "yes", "task", "2", "kind", "deliver", "npc_id", "7102", "npc_name", "Near Seer", "npc_spawns", "7102@0,500,0", "takes", "5100:-1", "next_step", "done", "reward_items", "1060:5", "reward_exp", "0") + "\t18\t28\tHuman\t\tyes\t\t\t\t1060:5|57:3000",
+			// 9305: the same walk for 10 adena
+			questRow("quest_id", "9305", "quest_name", "Cheap Quest", "quest_run", "yes", "task", "1", "kind", "hunt", "monster_ids", "20120", "item_id", "5100", "need_count", "1", "chance", "1.0", "count_rule", "1", "ground", woods) + any,
+			questRow("quest_id", "9305", "quest_name", "Cheap Quest", "quest_run", "yes", "task", "2", "kind", "deliver", "npc_id", "7102", "npc_name", "Near Seer", "npc_spawns", "7102@0,500,0", "takes", "5100:-1", "next_step", "done", "reward_items", "57:10", "reward_exp", "0") + any));
+		ColdQuest.loadPlans(data, dir.resolve("side_quests.tsv"), id -> id == 20120);
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
+		final ColdLife.Context context = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, null, null, null, null, data, 80);
+		long low = 0L;
+		long high = 0L;
+		for (long id = 1L; (low == 0L) || (high == 0L); id++)
+		{
+			low = ((low == 0L) && (ColdLife.questerTrait(id) < 0.9)) ? id : low;
+			high = ((high == 0L) && (ColdLife.questerTrait(id) > 1.2)) ? id : high;
+		}
+		final long lowId = low;
+		final long highId = high;
+		ColdLife.setSideQuestChance(100.0);
+
+		// The quester trait: fixed per bot, between 0.5 and 2, on both sides of 1.
+		double min = 9.0;
+		double max = 0.0;
+		int above = 0;
+		for (long id = 1L; id <= 1000L; id++)
+		{
+			min = Math.min(min, ColdLife.questerTrait(id));
+			max = Math.max(max, ColdLife.questerTrait(id));
+			above += (ColdLife.questerTrait(id) >= 1.0) ? 1 : 0;
+		}
+		check("the quester trait is the same for a bot every time, from 0.5 to 2, about half the bots above 1 (" + above + " of 1000)", (ColdLife.questerTrait(77L) == ColdLife.questerTrait(77L)) && (min >= 0.5) && (max < 2.0) && (above > 400) && (above < 600));
+
+		// side_gate: no bot meets a clan gate on this branch, so the quest is never offered.
+		final ColdQuest.Side clan = data.sides().get(9303);
+		check("side_gate is read and closes the quest (no clan data on this branch)", (clan != null) && clan.gates().equals(Set.of("clan_leader", "clan_level>=5")) && !clan.gatesOpen() && !clan.allows(20, "Elf", false, 1, q -> false, 9303) && data.sides().get(9305).gatesOpen());
+
+		// Raid stops: not taken while the raid director does not fight the boss, taken once it does, done by the party's kill of that boss.
+		ColdLife.raidBossesLoading();
+		final ColdBot noRaid = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		noRaid.setId(highId);
+		final List<DecisionLog.Event> noRaidLog = new ArrayList<>();
+		runUntil(noRaid, 0L, context, noRaidLog, b -> false);
+		check("a side quest waiting on a boss the raid director does not fight is never taken", noRaidLog.stream().noneMatch(e -> e.text().startsWith("Takes the quest Raid Quest")));
+		ColdLife.setRaidBosses(Map.of(25999, 45), Map.of(25999, 3_600_000L), 5);
+		final ColdBot raider = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		raider.setId(highId);
+		final List<DecisionLog.Event> raidLog = new ArrayList<>();
+		runUntil(raider, 0L, context, raidLog, b -> (b.getSideRun() != null) && (ColdQuest.State.decode(b.getSideRun()).task() == 1));
+		check("once the director fights the boss the quest is taken and its first visit done", raidLog.stream().anyMatch(e -> e.text().equals("Takes the quest Raid Quest for its reward")) && (ColdQuest.State.decode(raider.getSideRun()).task() == 1));
+		runUntil(raider, 10_000_000L, context, raidLog, b -> false);
+		check("at the raid stop it walks to no NPC and waits on the raid party", (ColdQuest.State.decode(raider.getSideRun()).task() == 1) && raidLog.stream().noneMatch(e -> e.text().startsWith("Heads to Boss")));
+		ColdLife.raidKilled(raider, 25001, context, raidLog);
+		check("another boss's kill does nothing for it", ColdQuest.State.decode(raider.getSideRun()).task() == 1);
+		ColdLife.raidKilled(raider, 25999, context, raidLog);
+		check("its party's kill of the boss gives the item and moves it on to the hand-in", (ColdQuest.State.decode(raider.getSideRun()).task() == 2) && ColdQuest.State.decode(raider.getSideRun()).bag().containsKey(5200) && raidLog.stream().anyMatch(e -> e.text().equals("Has what the quest Raid Quest asks of the raid")));
+		final ColdBot outgrown = bot(51, "Near Woods", 20_000L, 10L, 2L, 5000);
+		outgrown.setSideRun(new ColdQuest.State(List.of(9302), 1, new HashMap<>()).encode());
+		final List<DecisionLog.Event> outLog = new ArrayList<>();
+		runUntil(outgrown, 0L, context, outLog, b -> b.getSideRun() == null);
+		check("a bot that has outgrown the boss's level window (45 + 5) drops the quest", (outgrown.getSideRun() == null) && outLog.stream().anyMatch(e -> e.text().equals("Drops the quest Raid Quest: no raid party will take it to the boss it needs")));
+		ColdLife.raidBossesLoading();
+
+		// A reward choice: the best by what it is worth (here the adena: item 1060 sells for nothing), the first when it cannot be valued.
+		final ColdQuest.Task choice = data.plan(9304).tasks().get(1);
+		check("a reward choice is read with every option", choice.choices().size() == 2);
+		check("the best option is taken by its worth, the first when there is no valuation or one option is NaN", ColdQuest.best(choice, r -> r.items().getOrDefault(57, 0)).items().equals(Map.of(57, 3000)) && ColdQuest.best(choice, null).items().equals(Map.of(1060, 5)) && ColdQuest.best(choice, r -> r.items().containsKey(57) ? Double.NaN : 1.0).items().equals(Map.of(1060, 5)));
+		final ColdBot chooser = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		chooser.setRace("Human");
+		chooser.setSideRun(new ColdQuest.State(List.of(9304), 1, new HashMap<>(Map.of(5100, 1))).encode());
+		final List<DecisionLog.Event> chooseLog = new ArrayList<>();
+		chooser.setClassId(1); // a Warrior: no class change due at 20
+		runUntil(chooser, 0L, context, chooseLog, b -> chooseLog.stream().anyMatch(e -> e.text().startsWith("Finished the quest Choice Quest")));
+		check("a bot at the hand-in takes the 3,000 adena, not the five unsellable items (20,000 + 3,000 less at most a scroll)", (chooser.getAdena() >= 22_600L) && (chooser.getItems().carried().getOrDefault(1060, 0L) == 0L) && chooseLog.stream().noneMatch(e -> e.text().startsWith("The quest Choice Quest gave")) && chooseLog.stream().anyMatch(e -> e.text().startsWith("Finished the quest Choice Quest")));
+
+		// Picking: pay an hour against hunting. 6,000 adena an hour at a kill a minute; each quest is one kill (1/60 h) and one visit (10 s):
+		// Choice Quest (3,000 + 100 earned by the kill) / (6,000 x 7/360 h) = 26.57, Cheap Quest (10 + 100) / 116.67 = 0.943.
+		final ColdBot judge = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		judge.setIncomeRate(6000.0);
+		judge.setKillRate(1.0);
+		check("a quest's pay an hour against hunting: 26.57 for 3,000 adena, 0.943 for 10", (Math.abs(ColdLife.sideWorthRatio(judge, 9304, context) - 26.571) < 0.01) && (Math.abs(ColdLife.sideWorthRatio(judge, 9305, context) - 0.9429) < 0.001));
+		check("no figures yet (no income): the ratio cannot be told", Double.isNaN(ColdLife.sideWorthRatio(bot(20, "Near Woods", 20_000L, 10L, 2L, 5000), 9305, context)));
+		final ColdBot shy = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000); // an Elf: only Cheap Quest is open to it
+		shy.setId(lowId);
+		shy.setIncomeRate(6000.0);
+		shy.setKillRate(1.0);
+		final List<DecisionLog.Event> shyLog = new ArrayList<>();
+		runUntil(shy, 0L, context, shyLog, b -> false);
+		check("a bot with a low quester trait passes on a quest that pays less than hunting, and a pass is not logged", (shy.getSideRun() == null) && shyLog.stream().noneMatch(e -> e.text().startsWith("Passes on") || e.text().startsWith("Takes the quest")));
+		final ColdBot keen = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		keen.setId(highId);
+		keen.setIncomeRate(6000.0);
+		keen.setKillRate(1.0);
+		runUntil(keen, 0L, context, new ArrayList<>(), b -> b.getSideRun() != null);
+		check("a keen quester takes it all the same", (keen.getSideRun() != null) && (ColdQuest.State.decode(keen.getSideRun()).quests().get(0) == 9305));
+		int rich = 0;
+		int keenBots = 0;
+		for (long id = 1L; keenBots < 30; id++)
+		{
+			if (ColdLife.questerTrait(id) < 1.1)
+			{
+				continue;
+			}
+			keenBots++;
+			final ColdBot human = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+			human.setId(id);
+			human.setRace("Human");
+			human.setIncomeRate(6000.0);
+			human.setKillRate(1.0);
+			runUntil(human, 0L, context, new ArrayList<>(), b -> b.getSideRun() != null);
+			rich += ((human.getSideRun() != null) && (ColdQuest.State.decode(human.getSideRun()).quests().get(0) == 9304)) ? 1 : 0;
+		}
+		check("with both open, the quest that pays 28 times more an hour is drawn far more often (" + rich + " of 30)", rich >= 25);
+		ColdLife.setSideQuestChance(10.0);
+	}
+
+	/** The review fixes on side quests: kill goals count to their need, raid stops wait / give up, the hunt length, the exp price, the sepulcher rules. */
+	private static void testSideQuestReview() throws Exception
+	{
+		final String header = String.join("\t", "quest_id", "quest_name", "quest_run", "quest_timer_reason", "task", "kind", "npc_id", "npc_name", "npc_spawns", "spawn_at", "monster_ids", "item_id", "need_count", "chance", "count_rule", "gives", "takes", "next_step", "reward_items", "reward_exp", "reward_sp", "equip_item", "requires", "ground", "sp_per_item");
+		final String woods = "T:5000,0,0:1000000:20120=3";
+		final java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("sidereview");
+		java.nio.file.Files.write(dir.resolve("quest_steps.tsv"), List.of(header));
+		java.nio.file.Files.write(dir.resolve("quest_classes.tsv"), List.of("tier\tclass_id\tclass\tfrom_class_id\tfrom_class\tmark_items\tmaster_script\tquests"));
+		final ColdQuest.Data data = ColdQuest.load(dir, id -> id == 20120);
+		final String any = "\t18\t60\t\t\tyes\t\t\t\t";
+		java.nio.file.Files.write(dir.resolve("side_quests.tsv"), List.of(header + "\tadena\tside_min\tside_max\tside_races\tside_mage\tside_repeat\tside_after\tside_classes\tside_gate\treward_choice",
+			// 9401: kill three of 20120 (a kill goal, blank item), hand in
+			questRow("quest_id", "9401", "quest_name", "Kill Goal", "quest_run", "yes", "task", "1", "kind", "hunt", "monster_ids", "20120", "item_id", "", "need_count", "3", "chance", "1.0", "count_rule", "1", "ground", woods) + any,
+			questRow("quest_id", "9401", "quest_name", "Kill Goal", "quest_run", "yes", "task", "2", "kind", "deliver", "npc_id", "7102", "npc_name", "Near Seer", "npc_spawns", "7102@0,500,0", "next_step", "done", "reward_items", "57:10", "reward_exp", "0") + any,
+			// 9402: the raid party kills boss 25999
+			questRow("quest_id", "9402", "quest_name", "Boss Wait", "quest_run", "yes", "task", "1", "kind", "raid", "npc_id", "0", "npc_name", "Boss", "monster_ids", "25999", "item_id", "5200", "need_count", "1", "chance", "1.0") + any,
+			questRow("quest_id", "9402", "quest_name", "Boss Wait", "quest_run", "yes", "task", "2", "kind", "deliver", "npc_id", "7102", "npc_name", "Near Seer", "npc_spawns", "7102@0,500,0", "takes", "5200:-1", "next_step", "done", "reward_items", "57:10", "reward_exp", "0") + any,
+			// 9403: hunt 4 Entrance Passes (1 in 2 a kill), then one raid stop for two Halisha shadows (as Q620)
+			questRow("quest_id", "9403", "quest_name", "Goblets", "quest_run", "yes", "task", "1", "kind", "hunt", "monster_ids", "20120", "item_id", "7075", "need_count", "4", "chance", "0.5", "count_rule", "1", "ground", woods) + any,
+			questRow("quest_id", "9403", "quest_name", "Goblets", "quest_run", "yes", "task", "2", "kind", "raid", "npc_id", "0", "npc_name", "Shadow", "monster_ids", "25346", "item_id", "7256", "need_count", "1", "chance", "1.0") + any,
+			questRow("quest_id", "9403", "quest_name", "Goblets", "quest_run", "yes", "task", "2", "kind", "raid", "npc_id", "0", "npc_name", "Shadow", "monster_ids", "25342", "item_id", "7257", "need_count", "1", "chance", "1.0") + any,
+			questRow("quest_id", "9403", "quest_name", "Goblets", "quest_run", "yes", "task", "3", "kind", "deliver", "npc_id", "7102", "npc_name", "Near Seer", "npc_spawns", "7102@0,500,0", "takes", "7256:-1;7257:-1", "next_step", "done", "reward_items", "57:10", "reward_exp", "0") + any));
+		ColdQuest.loadPlans(data, dir.resolve("side_quests.tsv"), id -> id == 20120);
+
+		// 1. A kill goal (blank item) counts to its need_count; a task's kill count does not carry into the next quest.
+		final ColdQuest.State start = new ColdQuest.State(List.of(9401, 9401), 0, new HashMap<>());
+		final ColdQuest.Advance one = ColdQuest.kills(data, start, List.of(20120), new Random(1));
+		check("a kill goal of 3 is not done by one kill (Q337, Q421, Q276, Q348 finished after one)", (one.state().task() == 0) && (one.state().bag().get(-1) == 1));
+		final ColdQuest.Advance three = ColdQuest.kills(data, one.state(), List.of(20120, 20120), new Random(1));
+		check("three kills finish it", three.state().task() == 1);
+		final ColdQuest.Advance handIn = ColdQuest.visit(data, three.state());
+		check("the next quest's kill goal starts from 0 (the old count is cleared with its task)", (handIn.done() == 9401) && !handIn.state().bag().containsKey(-1) && (ColdQuest.kills(data, handIn.state(), List.of(20120), new Random(1)).state().task() == 0));
+
+		// 2. Raid stops: before the director has read its bosses a waiting bot keeps its quest; raids off drop it; the give-up bound drops it.
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
+		final ColdLife.Context context = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, null, null, null, null, data, 80);
+		ColdLife.setSideQuestChance(0.0);
+		ColdLife.raidBossesLoading();
+		final ColdBot waiter = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		waiter.setSideRun(new ColdQuest.State(List.of(9402), 0, new HashMap<>()).encode());
+		runUntil(waiter, 0L, context, new ArrayList<>(), b -> false);
+		check("a bot at a raid stop keeps its quest while the director has not read its bosses (a restart)", waiter.getSideRun() != null);
+		ColdLife.raidsOff();
+		final List<DecisionLog.Event> offLog = new ArrayList<>();
+		runUntil(waiter, 0L, context, offLog, b -> b.getSideRun() == null);
+		check("with raids off it drops the quest", waiter.getSideRun() == null);
+		ColdLife.setRaidBosses(Map.of(25999, 45), Map.of(25999, 3_600_000L), 5);
+		final ColdBot patient = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		patient.setSideRun(new ColdQuest.State(List.of(9402), 0, new HashMap<>()).encode());
+		runUntil(patient, 0L, context, new ArrayList<>(), b -> ColdQuest.State.decode(b.getSideRun()).bag().containsKey(ColdQuest.RAID_WAIT_KEY));
+		final int since = ColdQuest.State.decode(patient.getSideRun()).bag().get(ColdQuest.RAID_WAIT_KEY);
+		check("the wait's start minute is kept in the quest's bag (it survives a restart)", since >= 0);
+		final ColdQuest.Advance bossDown = ColdQuest.raidKill(data, ColdQuest.State.decode(patient.getSideRun()), 25999, new Random(1), null);
+		check("the raid kill moves it on and the wait mark goes with the stop", (bossDown.state().task() == 1) && !bossDown.state().bag().containsKey(ColdQuest.RAID_WAIT_KEY) && bossDown.state().bag().containsKey(5200));
+		final List<DecisionLog.Event> waitLog = new ArrayList<>();
+		runUntil(patient, (since * 60_000L) + 7_300_000L, context, waitLog, b -> b.getSideRun() == null);
+		check("no party killed the boss within the bound (1 hour): it drops the quest", (patient.getSideRun() == null) && waitLog.stream().anyMatch(e -> e.text().startsWith("Drops the quest Boss Wait: no raid party killed the boss it needs")));
+		// Progress on the quest starts the give-up clock again: one of the stop's bosses down (a goblet), or a sepulcher run entered.
+		final ColdBot goblets = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		goblets.setSideRun(new ColdQuest.State(List.of(9403), 1, new HashMap<>(Map.of(ColdQuest.RAID_WAIT_KEY, 5, 7075, 2))).encode());
+		ColdLife.raidKilled(goblets, 25001, context, new ArrayList<>());
+		check("another boss's kill leaves the give-up clock as it is", ColdQuest.State.decode(goblets.getSideRun()).bag().get(ColdQuest.RAID_WAIT_KEY) == 5);
+		ColdLife.raidKilled(goblets, 25346, context, new ArrayList<>());
+		final ColdQuest.State oneGoblet = ColdQuest.State.decode(goblets.getSideRun());
+		check("one goblet of two: still at the stop, and its give-up clock starts again", (oneGoblet.task() == 1) && oneGoblet.bag().containsKey(7256) && !oneGoblet.bag().containsKey(ColdQuest.RAID_WAIT_KEY));
+		goblets.setSideRun(new ColdQuest.State(List.of(9403), 1, new HashMap<>(Map.of(ColdQuest.RAID_WAIT_KEY, 5, 7075, 2))).encode());
+		ColdLife.sepulcherEntered(goblets);
+		check("a sepulcher run entered spends a pass and starts the give-up clock again", ColdQuest.State.decode(goblets.getSideRun()).bag().equals(Map.of(7075, 1, 7261, 1)));
+		// The wait at a sepulcher stop: another quester's pass hunt (4 passes at 1 in 2: 8 kills) at the bot's kill rate (2 a minute: 4 minutes), plus an hour.
+		final ColdQuest.State atStop = new ColdQuest.State(List.of(9403), 1, new HashMap<>());
+		final long unknownRate = ColdLife.sepulcherWaitMs(goblets, atStop, context);
+		goblets.setKillRate(2.0);
+		final long waitMs = ColdLife.sepulcherWaitMs(goblets, atStop, context);
+		check("the sepulcher wait is the pass hunt at its kill rate plus an hour (" + waitMs + "), unknown before it has a kill rate", (unknownRate == -1L) && (Math.abs(waitMs - (240_000L + 3_600_000L)) <= 1L));
+		ColdLife.setSepulcherLongestHunt(8.0);
+		final long slowWait = ColdLife.sepulcherWaitMs(goblets, atStop, context);
+		ColdLife.setSepulcherLongestHunt(2.0);
+		final long ownWait = ColdLife.sepulcherWaitMs(goblets, atStop, context);
+		ColdLife.raidBossesLoading();
+		final long resetWait = ColdLife.sepulcherWaitMs(goblets, atStop, context);
+		check("the stop waits for all members: the longest waiting member's pass hunt (8 minutes) plus an hour (" + slowWait + "), its own when longer (" + ownWait + "), and a restarted director forgets the old figure (" + resetWait + ")", (Math.abs(slowWait - (480_000L + 3_600_000L)) <= 1L) && (Math.abs(ownWait - (240_000L + 3_600_000L)) <= 1L) && (resetWait == ownWait));
+		goblets.setSideRun(atStop.encode());
+		final double waiting = ColdLife.sepulcherWaiterHunt(goblets, context);
+		goblets.setSideRun(new ColdQuest.State(List.of(9403), 0, new HashMap<>()).encode());
+		final double hunting = ColdLife.sepulcherWaiterHunt(goblets, context);
+		check("a bot at the sepulcher stop publishes its pass hunt (" + waiting + " minutes); one still hunting passes does not (" + hunting + ")", (Math.abs(waiting - 4.0) < 1e-6) && Double.isNaN(hunting));
+		final ColdBot shortWait = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		shortWait.setSideRun(new ColdQuest.State(List.of(9402), 0, new HashMap<>(Map.of(ColdQuest.RAID_WAIT_KEY, 0))).encode());
+		ColdLife.setRaidBosses(Map.of(25999, 45), Map.of(25999, 1_800_000L), 5);
+		final List<DecisionLog.Event> shortLog = new ArrayList<>();
+		runUntil(shortWait, 2_000_000L, context, shortLog, b -> b.getSideRun() == null);
+		check("a give-up bound under an hour is printed in minutes", shortLog.stream().anyMatch(e -> e.text().endsWith("in 30 minutes")));
+		ColdLife.raidBossesLoading();
+		ColdLife.setSideQuestChance(10.0);
+
+		// 3. A hunt's kills: the drops fill side by side, the task ends at the last one (the expected maximum, not the slowest drop alone).
+		final ColdQuest.Ground ground = new ColdQuest.Ground('T', new org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point(0, 0, 0), 1.0, Map.of(1, 1, 2, 1));
+		final ColdQuest.Hunt a = new ColdQuest.Hunt(Set.of(1), 501, 1, 1.0, 1, Set.of(), List.of(), List.of());
+		final ColdQuest.Hunt b = new ColdQuest.Hunt(Set.of(2), 502, 1, 1.0, 1, Set.of(), List.of(), List.of());
+		final java.util.function.Function<List<ColdQuest.Hunt>, ColdQuest.Task> task = hunts -> new ColdQuest.Task(1, 0, "", null, Map.of(), Map.of(), hunts, ground, null, 0, 0, null, 0, List.of(), List.of());
+		check("one drop at 1 in 2 a kill: 2 kills", Math.abs(ColdLife.huntKills(task.apply(List.of(a))) - 2.0) < 1e-6);
+		check("two drops at 1 in 2 each, from the same kills: 2 + 2 - 4/3 = 2.667 kills (not 2)", Math.abs(ColdLife.huntKills(task.apply(List.of(a, b))) - (8.0 / 3.0)) < 1e-6);
+		check("a drop with no monster on the ground never fills", Double.isInfinite(ColdLife.huntKills(task.apply(List.of(new ColdQuest.Hunt(Set.of(3), 503, 1, 1.0, 1, Set.of(), List.of(), List.of()))))));
+
+		// 4. A quest's experience is priced per experience point as the server gives it: the zone's per-kill experience times the XP rate.
+		final org.l2jmobius.gameserver.livingpop.ZoneCombat model = org.l2jmobius.gameserver.livingpop.ZoneCombat.parse(new java.io.StringReader(String.join("\n", "CURVE\tpatk_melee\t38\t112\t190\t236\t305\t342", "CURVE\tpatk_bow\t64\t191\t323\t400\t570\t581", "CURVE\tmatk_mage\t31\t79\t122\t145\t167\t193", "CURVE\tpdef_tank\t170\t400\t519\t666\t724\t885", "CURVE\tpdef_melee\t80\t238\t316\t428\t468\t572", "CURVE\tpdef_light\t116\t176\t245\t378\t395\t446", "CURVE\tpdef_robe\t91\t134\t191\t293\t328\t363", "CURVE\tmdef_heavy\t98\t168\t224\t276\t333\t333", "CURVE\tmdef_light\t98\t168\t224\t276\t346\t346", "CURVE\tmdef_robe\t98\t168\t224\t276\t333\t333", "ZONE\tNear Woods\t35\t45\t42\t1200\t180\t120\t400\t250\t30\t4\t100\t3940")), org.l2jmobius.gameserver.livingpop.ZoneCombat.Params.defaults());
+		final ColdLife.Context priced = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, null, null, null, model);
+		final ColdBot earner = bot(40, "Near Woods", 20_000L, 10L, 2L, 5000);
+		earner.setIncomeRate(6000.0);
+		earner.setKillRate(1.0);
+		model.setExpModel(level -> 100_000L, 1.0);
+		final double x1 = ColdLife.adenaPerExp(earner, priced);
+		model.setExpModel(level -> 100_000L, 3.0);
+		final double x3 = ColdLife.adenaPerExp(earner, priced);
+		check("experience is priced per point the server gives: x3 XP rate, a point is worth a third (" + x1 + " / " + x3 + ")", (x1 > 0.0) && (Math.abs((x1 / x3) - 3.0) < 1e-9));
+
+		// 5. The Four Sepulchers' entry rules and the Sealed Box (Q620 shortcut).
+		final long hour = 10L * 3_600_000L;
+		check("entry opens at minute 55 and closes with the hour", !org.l2jmobius.gameserver.livingpop.Sepulchers.entryOpen(hour + (54L * 60_000L)) && org.l2jmobius.gameserver.livingpop.Sepulchers.entryOpen(hour + (55L * 60_000L)) && org.l2jmobius.gameserver.livingpop.Sepulchers.entryOpen(hour + (59L * 60_000L) + 59_000L) && !org.l2jmobius.gameserver.livingpop.Sepulchers.entryOpen(hour + 3_600_000L));
+		check("a party arriving at minute 20 enters at 55; one arriving at 57 enters at once", (org.l2jmobius.gameserver.livingpop.Sepulchers.nextEntry(hour + (20L * 60_000L)) == (hour + (55L * 60_000L))) && (org.l2jmobius.gameserver.livingpop.Sepulchers.nextEntry(hour + (57L * 60_000L)) == (hour + (57L * 60_000L))));
+		check("entered at 55: the rooms start at the hour and 45 of the 50 minutes are left", (org.l2jmobius.gameserver.livingpop.Sepulchers.roomsStart(hour + (55L * 60_000L)) == (hour + 3_600_000L)) && (org.l2jmobius.gameserver.livingpop.Sepulchers.fightLimitMs(hour + (55L * 60_000L)) == (45L * 60_000L)));
+		// The entry window is the wall clock's (the script reads System.currentTimeMillis), whatever the simulation's clock says.
+		final long sim = hour + (7L * 3_600_000L) + (33L * 60_000L); // the simulation's clock, 7 hours 33 minutes ahead of the wall clock
+		final org.l2jmobius.gameserver.livingpop.Sepulchers.Window at20 = org.l2jmobius.gameserver.livingpop.Sepulchers.window(sim, hour + (20L * 60_000L), sim + (10L * 60_000L));
+		check("arriving at wall minute 30 (sim minute 3): entry at wall minute 55, 35 minutes on, rooms at the wall's hour, 45 minutes of hall", (at20.entryAt() == (sim + (35L * 60_000L))) && (at20.roomsAt() == (sim + (40L * 60_000L))) && (at20.limitMs() == (45L * 60_000L)));
+		final org.l2jmobius.gameserver.livingpop.Sepulchers.Window at57 = org.l2jmobius.gameserver.livingpop.Sepulchers.window(sim, hour + (50L * 60_000L), sim + (7L * 60_000L));
+		check("arriving at wall minute 57: enters on arrival, 3 minutes to the rooms, 47 of the 50 minutes left", (at57.entryAt() == (sim + (7L * 60_000L))) && (at57.roomsAt() == (sim + (10L * 60_000L))) && (at57.limitMs() == (47L * 60_000L)));
+		check("a party ready in the wait has the whole hall; one ready 5 minutes after the rooms open has 5 minutes less", (at20.leftMs(at20.roomsAt() - 60_000L) == (45L * 60_000L)) && (at20.leftMs(at20.roomsAt() + (5L * 60_000L)) == (40L * 60_000L)));
+		final long late = hour + 3_600_000L + (2L * 60_000L); // the entry tick came at wall minute 2 of the next hour
+		final org.l2jmobius.gameserver.livingpop.Sepulchers.Window again = org.l2jmobius.gameserver.livingpop.Sepulchers.window(sim, late, sim);
+		check("a late entry tick (wall minute 2) finds the window shut and waits 53 minutes for the next one", !org.l2jmobius.gameserver.livingpop.Sepulchers.entryOpen(late) && (again.entryAt() == (sim + (53L * 60_000L))) && (again.limitMs() == (45L * 60_000L)));
+		final Map<Integer, Integer> pass = Map.of(7075, 2, 7260, 1);
+		check("a party needs 4 members, each with an Entrance Pass", !org.l2jmobius.gameserver.livingpop.Sepulchers.canEnter(List.of(pass, pass, pass)) && org.l2jmobius.gameserver.livingpop.Sepulchers.canEnter(List.of(pass, pass, pass, pass)) && !org.l2jmobius.gameserver.livingpop.Sepulchers.canEnter(List.of(pass, pass, pass, Map.of(7260, 1))));
+		final Map<Integer, Integer> after = org.l2jmobius.gameserver.livingpop.Sepulchers.enter(pass);
+		check("entry takes one pass and every Chapel Key and gives a Used Grave Pass", after.equals(Map.of(7075, 1, 7261, 1)) && org.l2jmobius.gameserver.livingpop.Sepulchers.enter(Map.of(7075, 1, 7262, 1)).equals(Map.of(7262, 1)));
+		final Map<Integer, Double> box = org.l2jmobius.gameserver.livingpop.Sepulchers.BOX;
+		// 1 in 5 for 10,000 adena; Coarse Bone Powder 1884: 1/5 x 84.8% x 43/1000 x 42; Sealed Tateossian Earring Part 6698: 1/5 x 32.9% x 88/1000
+		check("a Sealed Box pays 2,000 adena on average and the script's odds per item", (box.get(57) == 2000.0) && (Math.abs(box.get(1884) - (0.2 * 0.848 * 0.043 * 42)) < 1e-12) && (Math.abs(box.get(6698) - (0.2 * 0.329 * 0.088)) < 1e-12));
+		long adena = 0L;
+		final Random rolls = new Random(3);
+		for (int i = 0; i < 2000; i++)
+		{
+			adena += org.l2jmobius.gameserver.livingpop.Sepulchers.openBoxes(0.75, rolls).getOrDefault(57, 0L);
+		}
+		check("boxes opened at their expected payout keep the mean (0.75 box = 1,500 adena)", Math.abs((adena / 2000.0) - 1500.0) < 1.0);
+		final RaidPlanner.Member tank = new RaidPlanner.Member(1, RaidPlanner.Seat.TANK, 100.0, 5000.0, 500.0, 0.0, 1.0);
+		final RaidPlanner.Member dd = new RaidPlanner.Member(2, RaidPlanner.Seat.DAMAGE, 100.0, 3000.0, 300.0, 0.0, 1.0);
+		final RaidPlanner.Boss room = new RaidPlanner.Boss(1, 2000.0, 10.0, 1.0);
+		final RaidPlanner.Team single = RaidPlanner.fight(room, List.of(tank, dd), RaidPlanner.Params.defaults());
+		final RaidPlanner.Team rooms = RaidPlanner.fightWaves(List.of(room, room), List.of(tank, dd), RaidPlanner.Params.defaults());
+		check("two rooms take twice the time, at the product of their chances", (Math.abs(rooms.killSeconds() - (2.0 * single.killSeconds())) < 1e-6) && (Math.abs(rooms.winChance() - (single.winChance() * single.winChance())) < 1e-12));
+		final RaidPlanner.Params p = RaidPlanner.Params.defaults();
+		check("a run past the hall's time is lost", RaidPlanner.fightWaves(List.of(room, room), List.of(tank, dd), new RaidPlanner.Params(p.minSize(), p.maxSize(), p.minWinChance(), p.hitScale(), p.burst(), p.buffCap(), p.healSeconds(), single.killSeconds() * 1.5, p.skillSeconds())).winChance() == 0.0);
+	}
+
 	private static void testClassChangeFirst() throws Exception
 	{
 		// A way to the master through a hub, by the cheapest route.
@@ -3086,6 +4438,7 @@ public class LivingTravelTest
 			weapon(13, "Sword of D", 1, "SWORD", false, false, 60, 30, 25000), //
 			weapon(14, "Staff", 0, "BLUNT", true, true, 10, 30, 1000), //
 			weapon(15, "Two-Hander", 0, "SWORD", false, true, 50, 20, 3000), //
+			weapon(16, "Shadow Item: Crimson Sword", 1, "SWORD", false, false, 60, 30, 0), //
 			armor(20, "Shirt", LivingGear.Kind.CHEST, "LIGHT", false, 10, 0, 10), //
 			armor(21, "Pants", LivingGear.Kind.LEGS, "LIGHT", false, 6, 0, 10), //
 			armor(22, "Plate", LivingGear.Kind.CHEST, "HEAVY", false, 30, 0, 4000), //
@@ -4021,6 +5374,112 @@ public class LivingTravelTest
 		check("but one worth more than the trip is", nearLog.stream().anyMatch(e -> e.text().contains("Can afford a better")));
 	}
 
+	/** The gear context with an exchange NPC in every town that gives the shadow Crimson Sword (16, wears for 60 minutes) for a D coupon, and the sim's rates when {@code model} is set. */
+	private static ColdLife.Context couponContext(long expToNext)
+	{
+		try
+		{
+			final ColdLife.Context base = gearContext();
+			final ColdLife.GearShop shop = new ColdLife.GearShop()
+			{
+				@Override
+				public LivingGear.Items items()
+				{
+					return base.gear().items();
+				}
+
+				@Override
+				public LivingGear.Fit fit(int classId)
+				{
+					return WARRIOR;
+				}
+
+				@Override
+				public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+				{
+					return OFFERS;
+				}
+
+				@Override
+				public boolean wearable(int itemId)
+				{
+					return itemId != 50;
+				}
+
+				@Override
+				public int tierStep()
+				{
+					return 10;
+				}
+
+				@Override
+				public int shadowMinutes(int itemId)
+				{
+					return (itemId == 16) ? 60 : 0;
+				}
+
+				@Override
+				public List<LivingGear.Piece> exchange(ZoneCatalog.Town town, int couponId)
+				{
+					return (couponId == ColdLife.COUPON_D) ? List.of(PIECES.get(16)) : List.of();
+				}
+			};
+			return new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), null, level -> expToNext, null, null, shop);
+		}
+		catch (Exception e)
+		{
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private static void testShadowCoupons() throws Exception
+	{
+		final ColdLife.Context context = couponContext(0L);
+		// With coupons it swaps one for the shadow weapon instead of buying a weapon: it makes the trip for it, buys no sword.
+		final ColdBot bot = bot(20, "Near Woods", 30_000L, 10L, 2L, 5000);
+		bot.setGear("weapon:10,chest:20,legs:21");
+		bot.getItems().takeIn(ColdLife.COUPON_D, 15L);
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		ColdLife.advance(bot, 0L, 0L, context, log);
+		check("a coupon and an exchange in town send it to town", ColdLife.ESCAPING.equals(bot.getActivity()) && log.stream().anyMatch(e -> e.text().contains("Can swap a Shadow Item Exchange Coupon for Shadow Item: Crimson Sword")));
+		runUntil(bot, 0L, context, log, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("it wears the shadow weapon", bot.getGear().contains("weapon:16") && !bot.getGear().contains("weapon:11"));
+		check("and the coupon count drops by one", bot.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 14L);
+		check("no weapon was bought with adena", log.stream().noneMatch(e -> e.text().startsWith("Bought Long Sword")));
+		check("the weapon it took off is kept in its bag for when the shadow one wears out", bot.getItems().held().getOrDefault(10, 0L) == 1L);
+
+		// When the shadow weapon wears out at the next visit, the next coupon replaces it. It goes to town for potions.
+		final ColdBot worn = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
+		worn.setGear("weapon:16,chest:20,legs:21");
+		worn.getItems().takeIn(ColdLife.COUPON_D, 14L);
+		worn.setShoppedAt(1L);
+		final List<DecisionLog.Event> next = new ArrayList<>();
+		final long now = 7_200_000L;
+		ColdLife.advance(worn, now, 0L, context, next);
+		runUntil(worn, now, context, next, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a worn-out shadow weapon is noticed", next.stream().anyMatch(e -> e.text().endsWith("wore out")));
+		check("and replaced from the next coupon", worn.getGear().contains("weapon:16") && (worn.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 13L));
+
+		// Without coupons, or when its weapon is already better, nothing is swapped.
+		final ColdBot none = bot(20, "Near Woods", 30_000L, 10L, 2L, 5000);
+		none.setGear("weapon:10,chest:20,legs:21");
+		final List<DecisionLog.Event> quiet = new ArrayList<>();
+		ColdLife.advance(none, 0L, 0L, context, quiet);
+		check("no coupons, no swap", quiet.stream().noneMatch(e -> e.text().contains("Exchange Coupon")));
+		final ColdBot better = bot(20, "Near Woods", 30_000L, 10L, 2L, 5000);
+		better.setGear("weapon:13,chest:20,legs:21");
+		better.getItems().takeIn(ColdLife.COUPON_D, 15L);
+		final List<DecisionLog.Event> keeps = new ArrayList<>();
+		ColdLife.advance(better, 0L, 0L, context, keeps);
+		check("a weapon better than the shadow one keeps its coupons", keeps.stream().noneMatch(e -> e.text().contains("Exchange Coupon")) && (better.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 15L));
+		final ColdBot past = bot(45, "Near Woods", 30_000L, 10L, 2L, 5000);
+		past.setGear("weapon:10,chest:20,legs:21");
+		past.getItems().takeIn(ColdLife.COUPON_D, 15L);
+		final List<DecisionLog.Event> pastLog = new ArrayList<>();
+		ColdLife.advance(past, 0L, 0L, context, pastLog);
+		check("a bot past D grade does not spend its coupons on a D weapon", pastLog.stream().noneMatch(e -> e.text().contains("Exchange Coupon")) && (past.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 15L));
+	}
+
 	// FPC-277. Isle sits on an island; Shore is on the mainland but closer to Isle in a straight line than to Main; Rock is
 	// an island with no town, reached by Main's gatekeeper.
 	private static final String ISLAND_XML = "<zones>" //
@@ -4631,6 +6090,496 @@ public class LivingTravelTest
 		check("and a hot-then-cold bot keeps its clan id", member.getClanId() == 268500001L);
 	}
 
+	/** A stub of the clan quest fights: each span of a hunt kills its monster {@code perSpan} times in {@code spanMs}; the hunts named in {@code dry} kill nothing. */
+	private static ClanQuests.Fights questFights(long spanMs, int perSpan, java.util.Set<String> dry)
+	{
+		final Map<String, Integer> monster = Map.ofEntries(Map.entry("harit", 20644), Map.entry("vanor", 20685), Map.entry("oel", 20576), Map.entry("chests", 27173), Map.entry("blitz", 27178), Map.entry("drake", 20285), Map.entry("thunder", 20282), Map.entry("giants", 20656), Map.entry("graveguard", 20668), Map.entry("keymaster", 27179), Map.entry("gravekeeper", 27181));
+		return new ClanQuests.Fights()
+		{
+			@Override
+			public ClanQuests.Span span(long bot, String hunt)
+			{
+				final List<Integer> killed = new ArrayList<>();
+				for (int i = 0; (i < perSpan) && !dry.contains(hunt); i++)
+				{
+					killed.add(monster.get(hunt));
+				}
+				return new ClanQuests.Span(spanMs, killed, List.of());
+			}
+
+			@Override
+			public ClanQuests.Span partySpan(List<Long> team, String hunt)
+			{
+				return span(team.get(0), hunt);
+			}
+
+			@Override
+			public ZoneCatalog.Point at(String hunt)
+			{
+				return Set.of("chests", "blitz", "keymaster").contains(hunt) ? null : new ZoneCatalog.Point(100000, 100000, 0);
+			}
+
+			@Override
+			public long travelMs(ZoneCatalog.Point from, ZoneCatalog.Point to)
+			{
+				return Math.round(Math.hypot(from.x() - to.x(), from.y() - to.y()) / 120.0 * 1000.0);
+			}
+
+			@Override
+			public ClanQuests.Span fight(List<Long> team, List<Integer> foes)
+			{
+				final boolean win = !foes.stream().anyMatch(id -> dry.contains(Map.of(27173, "chests", 27174, "chests", 27175, "chests", 27176, "chests", 27177, "chests", 27178, "blitz", 27179, "keymaster").get(id)));
+				return new ClanQuests.Span(spanMs, win ? foes : List.of(), win ? List.of() : team);
+			}
+		};
+	}
+
+	/** Owner items 17 and 18: one Scroll of Escape per teleported trip, and the walk when the traveller cannot pay the route's fee. */
+	private static void testClanQuestTrips()
+	{
+		final ClanQuests.Purse purse = new ClanQuests.Purse(10_000L, 3L, false);
+		check("a teleported trip needs a scroll beyond the one kept for home and the fee from what is left", ClanQuests.canTeleport(purse, 0, 0L, 5_000L) && ClanQuests.canTeleport(purse, 1, 5_000L, 5_000L) && !ClanQuests.canTeleport(purse, 2, 0L, 0L) && !ClanQuests.canTeleport(purse, 1, 6_000L, 5_000L));
+		final ZoneCatalog.Point here = new ZoneCatalog.Point(83000, 148000, -3400);
+		final Map<Long, ZoneCatalog.Point> crew = new java.util.LinkedHashMap<>();
+		crew.put(2L, here);
+		crew.put(3L, here);
+		crew.put(4L, here);
+		final Map<Long, Long> rich = Map.of(2L, 50_000L, 3L, 50_000L, 4L, 50_000L);
+		final java.util.function.BiFunction<ClanQuests.Purse, Map<Long, Long>, ClanQuests.Result> runWith = (p, held) ->
+		{
+			final ClanQuests.Fights base = questFights(30_000L, 5, Set.of());
+			return ClanQuests.alliance(1L, here, crew, new ClanQuests.Fights()
+			{
+				@Override
+				public ClanQuests.Span span(long bot, String hunt)
+				{
+					return base.span(bot, hunt);
+				}
+
+				@Override
+				public ClanQuests.Span partySpan(List<Long> team, String hunt)
+				{
+					return base.partySpan(team, hunt);
+				}
+
+				@Override
+				public ZoneCatalog.Point at(String hunt)
+				{
+					return base.at(hunt);
+				}
+
+				@Override
+				public long travelMs(ZoneCatalog.Point from, ZoneCatalog.Point to)
+				{
+					return base.travelMs(from, to);
+				}
+
+				@Override
+				public ClanQuests.Way way(ZoneCatalog.Point from, ZoneCatalog.Point to)
+				{
+					final long walk = base.travelMs(from, to);
+					return new ClanQuests.Way(walk, Math.min(walk, 30_000L) - 1L, 2_000L); // the teleport always a little sooner, 2000 adena
+				}
+
+				@Override
+				public ClanQuests.Purse purse(long bot)
+				{
+					return p;
+				}
+
+				@Override
+				public ClanQuests.Span fight(List<Long> team, List<Integer> foes)
+				{
+					return base.fight(team, foes);
+				}
+			}, held, 60_000L, new Random(3));
+		};
+		final java.util.function.Function<ClanQuests.Purse, ClanQuests.Result> run = p -> runWith.apply(p, rich);
+		final ClanQuests.Result paid = run.apply(new ClanQuests.Purse(1_000_000L, 100L, false));
+		final int scrolls = paid.escapes().values().stream().mapToInt(Integer::intValue).sum();
+		final long fees = paid.fees().values().stream().mapToLong(Long::longValue).sum();
+		check("each teleported trip uses one Scroll of Escape and owes its fee", (scrolls > 1) && (fees == (scrolls * 2_000L)) && paid.done());
+		final ClanQuests.Result broke = run.apply(new ClanQuests.Purse(0L, 100L, false));
+		check("a traveller that cannot pay the fee walks: no scroll, no fee, a longer run", broke.escapes().isEmpty() && broke.fees().isEmpty() && (broke.ms() > paid.ms()));
+		final ClanQuests.Result free = run.apply(new ClanQuests.Purse(0L, 100L, true));
+		check("a free teleport needs no adena: it teleports and owes nothing", (free.escapes().values().stream().mapToInt(Integer::intValue).sum() == scrolls) && free.fees().isEmpty());
+		final ClanQuests.Result one = run.apply(new ClanQuests.Purse(1_000_000L, 1L, false));
+		check("with one scroll it walks every trip (the scroll is for home)", one.escapes().isEmpty());
+		final ClanQuests.Result three = run.apply(new ClanQuests.Purse(1_000_000L, 3L, false));
+		check("with three scrolls each traveller teleports at most twice", !three.escapes().isEmpty() && three.escapes().values().stream().allMatch(n -> n <= 2));
+		final Map<Long, Long> justEnough = Map.of(2L, ClanQuests.CHEST_FEE, 3L, ClanQuests.CHEST_FEE, 4L, ClanQuests.CHEST_FEE);
+		final ClanQuests.Result payerShort = runWith.apply(new ClanQuests.Purse(1_000_000L, 100L, false), justEnough);
+		final ClanQuests.Result payerWalked = runWith.apply(new ClanQuests.Purse(1_000_000L, 1L, false), justEnough);
+		check("the trips' fees come out of the adena Athrea is paid from", !payerShort.done() && payerShort.reason().contains("Athrea") && payerWalked.done());
+		final long tight = ClanQuests.CHEST_FEE + 2_000L; // Athrea's fee and one trip's fee
+		final ClanQuests.Result kept = runWith.apply(new ClanQuests.Purse(tight, 100L, false), Map.of(2L, tight, 3L, tight, 4L, tight));
+		check("Q501 herb hunters' teleports keep Athrea's fee: a tight purse still pays her", kept.done() && kept.fees().entrySet().stream().filter(e -> e.getKey() != 1L).allMatch(e -> e.getValue() <= 2_000L));
+		check("a teleport keeps a reserve only when it costs a fee", ClanQuests.canTeleport(new ClanQuests.Purse(tight, 3L, false), 0, 0L, 2_000L, ClanQuests.CHEST_FEE) && !ClanQuests.canTeleport(new ClanQuests.Purse(tight, 3L, false), 0, 1L, 2_000L, ClanQuests.CHEST_FEE) && ClanQuests.canTeleport(new ClanQuests.Purse(0L, 3L, true), 0, 0L, 0L, ClanQuests.CHEST_FEE));
+		final ClanQuests.Saved saved = new ClanQuests.Saved(5, ClanQuests.ALLIANCE_MANIFESTO, 9L, 60_000L, 1_000L, 1L, here, new java.util.LinkedHashMap<>(crew), new java.util.LinkedHashMap<>(rich), new ArrayList<>(), new java.util.LinkedHashMap<>(Map.of(1L, new ClanQuests.Purse(123L, 4L, true), 2L, new ClanQuests.Purse(5L, 2L, false))));
+		final ClanQuests.Saved back = ClanQuests.decode(ClanQuests.encode(new ClanQuests.Book(List.of(saved), Map.of()))).runs().get(0);
+		check("the purses are saved with the run", back.purses().equals(saved.purses()));
+		final ClanQuests.Saved old = ClanQuests.decode("run|5|3874|9|60000|1000|1|1,2,3\nmember|2|1,2,3|10\n").runs().get(0);
+		check("a run saved before purses reads back with none", old.purses().isEmpty() && (old.adena().get(2L) == 10L));
+	}
+
+	/** Owner item 1: the academy, royal guards and orders of knights, and the academy's graduation, by the server's rules. */
+	private static void testClanUnits()
+	{
+		check("the academy takes level 40 and below with no 2nd class (Clan.java:2274)", ClanRules.mayJoinAcademy(40, 1) && ClanRules.mayJoinAcademy(1, 0) && !ClanRules.mayJoinAcademy(41, 1) && !ClanRules.mayJoinAcademy(30, 2) && !ClanRules.mayJoinAcademy(30, -1));
+		check("a member graduates at its 2nd class change, only with a join level", ClanRules.graduates(20, 2) && ClanRules.graduates(20, 3) && !ClanRules.graduates(20, 1) && !ClanRules.graduates(0, 2));
+		check("the graduation pays the server's reputation by join level (650 to 16, 190 from 39, 20 less a level between)", (ClanRules.graduationReputation(10, 190, 650) == 650) && (ClanRules.graduationReputation(16, 190, 650) == 650) && (ClanRules.graduationReputation(20, 190, 650) == 570) && (ClanRules.graduationReputation(38, 190, 650) == 210) && (ClanRules.graduationReputation(39, 190, 650) == 190) && (ClanRules.graduationReputation(40, 190, 650) == 190));
+		final int[] req = { 30, 50, 80 };
+		check("no unit while the pledges hold the clan's aim", ClanRules.nextSubUnit(8, 8, 50_000, 40, 40, Set.of(), 5_000, 10_000, req) == ClanRules.MAIN);
+		check("no unit below clan level 5", ClanRules.nextSubUnit(4, 8, 50_000, 80, 40, Set.of(), 5_000, 10_000, req) == ClanRules.MAIN);
+		check("the academy first, at level 5, for no reputation", ClanRules.nextSubUnit(5, 8, 0, 80, 40, Set.of(), 5_000, 10_000, req) == ClanRules.ACADEMY);
+		check("no royal guard at level 5", ClanRules.nextSubUnit(5, 5, 50_000, 80, 60, Set.of(ClanRules.ACADEMY), 5_000, 10_000, req) == ClanRules.MAIN);
+		check("no royal guard while the pledges hold the next level's members: the reputation goes to the level (level 6: 60 hold level 7's 50)", ClanRules.nextSubUnit(6, 8, 50_000, 80, 60, Set.of(ClanRules.ACADEMY), 5_000, 10_000, req) == ClanRules.MAIN);
+		check("a royal guard at level 7 for its reputation when level 8's 80 do not fit", ClanRules.nextSubUnit(7, 8, 6_000, 80, 60, Set.of(ClanRules.ACADEMY), 5_000, 10_000, req) == 100);
+		check("and a clan at its ambition fills to its aim", ClanRules.nextSubUnit(6, 6, 6_000, 80, 60, Set.of(ClanRules.ACADEMY), 5_000, 10_000, req) == 100);
+		check("nor below its cost", ClanRules.nextSubUnit(7, 8, 4_999, 80, 60, Set.of(ClanRules.ACADEMY), 5_000, 10_000, req) == ClanRules.MAIN);
+		check("the second royal guard after the first", ClanRules.nextSubUnit(7, 8, 6_000, 100, 80 - 1, Set.of(ClanRules.ACADEMY, 100), 5_000, 10_000, req) == 200);
+		check("orders of knights from level 7 for their cost, in the server's order", (ClanRules.nextSubUnit(8, 8, 10_000, 120, 100, Set.of(ClanRules.ACADEMY, 100, 200), 5_000, 10_000, req) == 1001) && (ClanRules.nextSubUnit(8, 8, 10_000, 120, 110, Set.of(ClanRules.ACADEMY, 100, 200, 1001, 1002), 5_000, 10_000, req) == 2001) && (ClanRules.nextSubUnit(8, 8, 9_999, 120, 100, Set.of(ClanRules.ACADEMY, 100, 200), 5_000, 10_000, req) == ClanRules.MAIN) && (ClanRules.nextSubUnit(6, 6, 50_000, 120, 100, Set.of(ClanRules.ACADEMY, 100, 200), 5_000, 10_000, req) == ClanRules.MAIN));
+		check("a pledge takes up to its cap and the clan up to its aim", (ClanRules.unitRoom(80, 75, 20, 18) == 2) && (ClanRules.unitRoom(80, 70, 20, 5) == 10) && (ClanRules.unitRoom(80, 80, 20, 0) == 0) && (ClanRules.unitRoom(80, 85, 20, 0) == 0) && (ClanRules.unitRoom(80, 40, 20, 25) == 0));
+	}
+
+	/** Owner item 19: the raid points go to the party drawn by its share of the damage (the expected last hitter). */
+	private static void testRaidLastHit()
+	{
+		final double[] dps = new double[18];
+		for (int i = 0; i < 18; i++)
+		{
+			dps[i] = (i < 9) ? 1.0 : 3.0;
+		}
+		final double[] shares = RaidPlanner.partyShares(dps);
+		check("each party's share of the damage", (shares.length == 2) && (Math.abs(shares[0] - 0.25) < 1e-9) && (Math.abs(shares[1] - 0.75) < 1e-9));
+		check("the last hit is drawn by the shares", (RaidPlanner.lastHitParty(shares, 0.0) == 0) && (RaidPlanner.lastHitParty(shares, 0.2499) == 0) && (RaidPlanner.lastHitParty(shares, 0.25) == 1) && (RaidPlanner.lastHitParty(shares, 0.9999) == 1));
+		check("one party always lands it", (RaidPlanner.lastHitParty(RaidPlanner.partyShares(new double[] { 5, 1, 0 }), 0.99) == 0));
+		final double[] none = RaidPlanner.partyShares(new double[10]);
+		check("with no damage, by members (9 and 1)", (Math.abs(none[0] - 0.9) < 1e-9) && (Math.abs(none[1] - 0.1) < 1e-9));
+		final Random dice = new Random(4);
+		int second = 0;
+		for (int i = 0; i < 4000; i++)
+		{
+			second += RaidPlanner.lastHitParty(shares, dice.nextDouble());
+		}
+		check("and over many raids the second party lands about three in four", Math.abs((second / 4000.0) - 0.75) < 0.03);
+	}
+
+	private static void testClanQuests()
+	{
+		final ZoneCatalog.Point here = new ZoneCatalog.Point(83000, 148000, -3400);
+		final Map<Long, ZoneCatalog.Point> crew = new java.util.LinkedHashMap<>();
+		crew.put(2L, here);
+		crew.put(3L, here);
+		crew.put(4L, here);
+		final Map<Long, Long> rich = Map.of(2L, 50_000L, 3L, 50_000L, 4L, 50_000L);
+		boolean allDone = true;
+		boolean statueOnly = true;
+		for (int seed = 0; seed < 40; seed++)
+		{
+			final ClanQuests.Result r = ClanQuests.alliance(1L, here, crew, questFights(30_000L, 5, Set.of()), rich, 60_000L, new Random(seed));
+			allDone &= r.done() && (r.fee() == ClanQuests.CHEST_FEE) && crew.containsKey(r.payer());
+			statueOnly &= r.deaths().values().stream().mapToInt(Integer::intValue).sum() <= 3; // nobody dies hunting in the stub: only the statue kills
+		}
+		check("Q501 is done with quick hunts, every roll of the dice: the chests always give the fourth bingo by the sixteenth, a member pays Athrea", allDone);
+		check("and only the Statue of Offering kills (at most once each member)", statueOnly);
+		final ClanQuests.Result slow = ClanQuests.alliance(1L, here, crew, questFights(ClanQuests.POISON_MS, 1, Set.of()), rich, 60_000L, new Random(1));
+		check("Q501 is lost when the herbs and the Blood come back after the poison wore off", !slow.done() && slow.reason().contains("poison"));
+		final ClanQuests.Result poor = ClanQuests.alliance(1L, here, crew, questFights(30_000L, 5, Set.of()), Map.of(), 60_000L, new Random(1));
+		check("and when the member with the first herb cannot pay Athrea", !poor.done() && poor.reason().contains("pay"));
+		final ClanQuests.Result dry = ClanQuests.alliance(1L, here, crew, questFights(30_000L, 5, Set.of("vanor")), rich, 60_000L, new Random(1));
+		check("a hunt with no kills is given up, not played forever", !dry.done() && dry.reason().contains("vanor"));
+		final Map<Long, ZoneCatalog.Point> hunters = new java.util.LinkedHashMap<>(crew);
+		final ClanQuests.Result seal = ClanQuests.aspiration(1L, here, hunters, questFights(30_000L, 5, Set.of()), 60_000L, new Random(7));
+		check("Q503 is done with quick hunts: eggs, power stones, the six keys and the coffer", seal.done() && (seal.ms() > 0L) && seal.log().contains("Opened the Coffer for the Scepter of Judgement"));
+		final ClanQuests.Result noKeys = ClanQuests.aspiration(1L, here, hunters, questFights(30_000L, 5, Set.of("keymaster")), 60_000L, new Random(7));
+		check("Q503 stops when the Grave Keymasters cannot be killed", !noKeys.done() && noKeys.reason().contains("Keys"));
+		final ClanQuests.Result wyrms = ClanQuests.aspiration(1L, here, hunters, questFights(30_000L, 5, Set.of("blitz")), 60_000L, new Random(7));
+		check("Q503 stops when the Blitz Wyrms beat the party, each try costing every fighter a death", !wyrms.done() && wyrms.reason().contains("Blitz") && wyrms.deaths().values().stream().allMatch(d -> d == 5) && (wyrms.deaths().size() == 4));
+		// Athrea's fee only when the chests were fought: a chest fight that cannot be played (null) spawns nothing to pay for; a lost one does.
+		final ClanQuests.Fights base = questFights(30_000L, 5, Set.of());
+		final ClanQuests.Fights noChests = new ClanQuests.Fights()
+		{
+			@Override
+			public ClanQuests.Span span(long bot, String hunt)
+			{
+				return base.span(bot, hunt);
+			}
+
+			@Override
+			public ClanQuests.Span partySpan(List<Long> team, String hunt)
+			{
+				return base.partySpan(team, hunt);
+			}
+
+			@Override
+			public ZoneCatalog.Point at(String hunt)
+			{
+				return base.at(hunt);
+			}
+
+			@Override
+			public long travelMs(ZoneCatalog.Point from, ZoneCatalog.Point to)
+			{
+				return base.travelMs(from, to);
+			}
+
+			@Override
+			public ClanQuests.Span fight(List<Long> team, List<Integer> foes)
+			{
+				return null;
+			}
+		};
+		final ClanQuests.Result unplayed = ClanQuests.alliance(1L, here, crew, noChests, rich, 60_000L, new Random(1));
+		check("Q501: chests that could not be fought cost no fee", !unplayed.done() && (unplayed.fee() == 0L) && (unplayed.payer() == 0L));
+		final ClanQuests.Result lostChests = ClanQuests.alliance(1L, here, crew, questFights(30_000L, 5, Set.of("chests")), rich, 60_000L, new Random(1));
+		check("and chests fought and lost still cost Athrea's fee", !lostChests.done() && (lostChests.fee() == ClanQuests.CHEST_FEE) && crew.containsKey(lostChests.payer()));
+		check("the run's spawned foes are measured up front: Q501 all five chests, Q503 the Blitz Wyrm and the Grave Keymaster", ClanQuests.spawnedFoes(ClanQuests.ALLIANCE_MANIFESTO).equals(List.of(27173, 27174, 27175, 27176, 27177)) && ClanQuests.spawnedFoes(ClanQuests.SEAL_OF_ASPIRATION).equals(List.of(27178, 27179)));
+		check("only the members who fight them are measured: Q501 the three herb hunters (one pays and fights the chests), Q503 everyone", ClanQuests.spawnedFighters(ClanQuests.ALLIANCE_MANIFESTO, List.of(1L, 2L, 3L, 4L)).equals(List.of(2L, 3L, 4L)) && ClanQuests.spawnedFighters(ClanQuests.SEAL_OF_ASPIRATION, List.of(1L, 2L, 3L)).equals(List.of(1L, 2L, 3L)));
+		check("a not-ready quest fight waits until the cap, then is played", ClanQuests.waitForMeasures(1_000L, 1_000L + 59_999L, 60_000L) && !ClanQuests.waitForMeasures(1_000L, 1_000L + 60_000L, 60_000L));
+	}
+
+
+	/** The clan director replays a run's script every tick with the same dice, answering the fights it played before from a record (LivingClans.replay). */
+	private static void testClanQuestReplay()
+	{
+		final ZoneCatalog.Point here = new ZoneCatalog.Point(83000, 148000, -3400);
+		final Map<Long, ZoneCatalog.Point> crew = new java.util.LinkedHashMap<>();
+		crew.put(2L, here);
+		crew.put(3L, here);
+		crew.put(4L, here);
+		final ClanQuests.Result whole = ClanQuests.aspiration(1L, here, crew, questFights(30_000L, 2, Set.of()), 60_000L, new Random(11));
+		// The same run, one new fight a "tick": every replay starts over and stops at the first fight not played yet.
+		final List<ClanQuests.Span> played = new ArrayList<>();
+		final ClanQuests.Fights live = questFights(30_000L, 2, Set.of());
+		ClanQuests.Result replayed = null;
+		int ticks = 0;
+		while ((replayed == null) && (ticks++ < 10_000))
+		{
+			final int[] next = { 0 };
+			final boolean[] fought = { false };
+			final java.util.function.Function<Supplier<ClanQuests.Span>, ClanQuests.Span> play = fight ->
+			{
+				if (next[0] < played.size())
+				{
+					return played.get(next[0]++);
+				}
+				if (fought[0])
+				{
+					throw new IllegalStateException("wait");
+				}
+				fought[0] = true;
+				played.add(fight.get());
+				return played.get(next[0]++);
+			};
+			try
+			{
+				replayed = ClanQuests.aspiration(1L, here, crew, new ClanQuests.Fights()
+				{
+					@Override
+					public ClanQuests.Span span(long bot, String hunt)
+					{
+						return play.apply(() -> live.span(bot, hunt));
+					}
+
+					@Override
+					public ClanQuests.Span partySpan(List<Long> team, String hunt)
+					{
+						return play.apply(() -> live.partySpan(team, hunt));
+					}
+
+					@Override
+					public ZoneCatalog.Point at(String hunt)
+					{
+						return live.at(hunt);
+					}
+
+					@Override
+					public long travelMs(ZoneCatalog.Point from, ZoneCatalog.Point to)
+					{
+						return live.travelMs(from, to);
+					}
+
+					@Override
+					public ClanQuests.Span fight(List<Long> team, List<Integer> foes)
+					{
+						return play.apply(() -> live.fight(team, foes));
+					}
+				}, 60_000L, new Random(11));
+			}
+			catch (IllegalStateException e)
+			{
+				// waits for the next tick
+			}
+		}
+		check("a clan quest replayed one fight a tick ends as the run played at once", (replayed != null) && (replayed.done() == whole.done()) && (replayed.ms() == whole.ms()) && replayed.log().equals(whole.log()) && (played.size() > 1));
+	}
+
+	/** Clan quest runs: their trips (time and gatekeeper fees), each fight told when it is due, and a run saved mid-way that goes on after a restart. */
+	private static void testClanQuestRuns()
+	{
+		// Trips: Alpha -> Beta -> Gamma by gatekeeper (5,000 + 3,000), no direct way from Alpha to Gamma.
+		final ZoneCatalog.Town alpha = new ZoneCatalog.Town("Alpha", new ZoneCatalog.Point(0, 0, 0), new ZoneCatalog.Point(0, 0, 0), new ZoneCatalog.Point(0, 0, 0), Map.of("Beta", 5_000L), Map.of());
+		final ZoneCatalog.Town beta = new ZoneCatalog.Town("Beta", new ZoneCatalog.Point(100_000, 0, 0), new ZoneCatalog.Point(100_000, 0, 0), new ZoneCatalog.Point(100_000, 0, 0), Map.of("Alpha", 5_000L, "Gamma", 3_000L), Map.of());
+		final ZoneCatalog.Town gamma = new ZoneCatalog.Town("Gamma", new ZoneCatalog.Point(200_000, 0, 0), new ZoneCatalog.Point(200_000, 0, 0), new ZoneCatalog.Point(200_000, 0, 0), Map.of("Beta", 3_000L), Map.of());
+		final ZoneCatalog towns = new ZoneCatalog(List.of(alpha, beta, gamma), List.of());
+		final ZoneCatalog.Point start = new ZoneCatalog.Point(1_000, 0, 0);
+		final ZoneCatalog.Point far = new ZoneCatalog.Point(200_500, 0, 0);
+		final ClanQuests.Way longWay = ClanQuests.ways(start, far, towns, 100.0, 20_000L);
+		check("a far stop is reached by a Scroll of Escape and two gatekeeper hops (a scroll's cast each) and a walk, paying both fees",
+			(longWay.teleportMs() == ((3 * 20_000L) + TravelLeg.walk(gamma.arrival(), far, 0L, 100.0).durationMs())) && (longWay.fee() == 8_000L) && (longWay.teleportMs() < longWay.walkMs()));
+		final ClanQuests.Way shortWay = ClanQuests.ways(start, new ZoneCatalog.Point(3_000, 0, 0), towns, 100.0, 20_000L);
+		check("a near stop is sooner on foot", (shortWay.walkMs() == 20_000L) && (shortWay.walkMs() < shortWay.teleportMs()));
+		final ZoneCatalog island = new ZoneCatalog(List.of(alpha, new ZoneCatalog.Town("Gamma", gamma.arrival(), gamma.gatekeeper(), gamma.grocer(), Map.of(), Map.of())), List.of());
+		check("with no gatekeeper way it walks, however far", ClanQuests.ways(start, far, island, 100.0, 20_000L).teleportMs() == Long.MAX_VALUE);
+
+		// Every fight is told when it starts on the run's clock, in order, before it is asked for; the fees are added up per traveller.
+		final ZoneCatalog.Point here = new ZoneCatalog.Point(83000, 148000, -3400);
+		final Map<Long, ZoneCatalog.Point> crew = new java.util.LinkedHashMap<>();
+		crew.put(2L, here);
+		crew.put(3L, here);
+		crew.put(4L, here);
+		final ClanQuests.Fights stub = questFights(30_000L, 2, Set.of());
+		final List<Long> dues = new ArrayList<>();
+		final int[] asked = { 0 };
+		final int[] trips = { 0 };
+		final ClanQuests.Fights timed = new ClanQuests.Fights()
+		{
+			@Override
+			public ClanQuests.Span span(long bot, String hunt)
+			{
+				asked[0]++;
+				return stub.span(bot, hunt);
+			}
+
+			@Override
+			public ClanQuests.Span partySpan(List<Long> team, String hunt)
+			{
+				asked[0]++;
+				return stub.partySpan(team, hunt);
+			}
+
+			@Override
+			public ZoneCatalog.Point at(String hunt)
+			{
+				return stub.at(hunt);
+			}
+
+			@Override
+			public long travelMs(ZoneCatalog.Point from, ZoneCatalog.Point to)
+			{
+				return stub.travelMs(from, to);
+			}
+
+			@Override
+			public ClanQuests.Way way(ZoneCatalog.Point from, ZoneCatalog.Point to)
+			{
+				trips[0]++;
+				final long walk = stub.travelMs(from, to);
+				return new ClanQuests.Way(walk, walk - 1L, 10L); // always teleported (no purse: by time), 10 adena
+			}
+
+			@Override
+			public void due(long ms)
+			{
+				dues.add(ms);
+			}
+
+			@Override
+			public ClanQuests.Span fight(List<Long> team, List<Integer> foes)
+			{
+				asked[0]++;
+				return stub.fight(team, foes);
+			}
+		};
+		final ClanQuests.Result seal = ClanQuests.aspiration(1L, here, crew, timed, 60_000L, new Random(11));
+		check("each fight is told its start first, the first one after the walks to it (Gustav, Martien, Kurtz, Lutz), none after the run's end",
+			seal.done() && (dues.size() == asked[0]) && (dues.get(0) > 0L) && dues.stream().allMatch(t -> t <= seal.ms()));
+		check("the gatekeeper fees are added up per traveller, the leader's walks too", (seal.fees().values().stream().mapToLong(Long::longValue).sum() == (10L * trips[0])) && (seal.fees().getOrDefault(1L, 0L) > 0L));
+
+		// A run saved after some fights, read back and replayed with those fights answered from the record, ends as the run played at once.
+		final ClanQuests.Result whole = ClanQuests.aspiration(1L, here, crew, questFights(30_000L, 2, Set.of()), 60_000L, new Random(11));
+		final List<ClanQuests.Span> played = new ArrayList<>();
+		final ClanQuests.Fights live = questFights(30_000L, 2, Set.of());
+		final int cut = 7;
+		final java.util.function.Function<Supplier<ClanQuests.Span>, ClanQuests.Span> record = fight ->
+		{
+			if (played.size() >= cut)
+			{
+				throw new IllegalStateException("restart");
+			}
+			final ClanQuests.Span span = fight.get();
+			played.add(span);
+			return span;
+		};
+		try
+		{
+			ClanQuests.aspiration(1L, here, crew, recording(live, record), 60_000L, new Random(11));
+		}
+		catch (IllegalStateException e)
+		{
+			// the server stops here
+		}
+		final ClanQuests.Span real = played.get(1);
+		played.set(1, null); // a fight that could not be fought is saved too
+		final ClanQuests.Saved saved = new ClanQuests.Saved(268_500_001, ClanQuests.SEAL_OF_ASPIRATION, 11L, 60_000L, 5_000L, 1L, here, crew, Map.of(2L, 10L, 3L, 20L, 4L, 30L), played);
+		final String text = ClanQuests.encode(new ClanQuests.Book(List.of(saved), Map.of(268_500_002, 99L)));
+		final ClanQuests.Book back = ClanQuests.decode(text);
+		check("a saved run reads back as it was: the members, where they stood, their adena, the fights played (a null one too), the retry times",
+			(back.runs().size() == 1) && back.runs().get(0).equals(saved) && back.retryAt().equals(Map.of(268_500_002, 99L)) && (back.runs().get(0).played().get(1) == null));
+		check("a broken saved run is dropped, the others are kept", ClanQuests.decode(text + "run|1|2|x\nmember|9|1,2,3|0\n" + text).runs().equals(List.of(saved, saved)));
+		played.set(1, real); // back to what was really fought, for the replay
+		final List<ClanQuests.Span> restored = new ArrayList<>(ClanQuests.decode(ClanQuests.encode(new ClanQuests.Book(List.of(new ClanQuests.Saved(1, ClanQuests.SEAL_OF_ASPIRATION, 11L, 60_000L, 0L, 1L, here, crew, Map.of(), played)), Map.of()))).runs().get(0).played());
+		final int[] next = { 0 };
+		final ClanQuests.Result resumed = ClanQuests.aspiration(1L, here, crew, recording(live, fight -> (next[0] < restored.size()) ? restored.get(next[0]++) : fight.get()), 60_000L, new Random(11));
+		check("a run saved mid-way goes on after a restart and ends as the run played at once", (resumed.done() == whole.done()) && (resumed.ms() == whole.ms()) && resumed.log().equals(whole.log()) && (next[0] == cut));
+
+		// Clan levels 6 to 8 take reputation and members (Clan.levelUpClan); the defaults of Feature.ini: 5,000/10,000/20,000 and 30/50/80.
+		final int[] costs = { 5_000, 10_000, 20_000 };
+		final int[] members = { 30, 50, 80 };
+		check("a level 5 clan with 5,000 reputation and 30 members goes to 6 for 5,000", ClanRules.reputationCost(5, 8, 5_000, 30, costs, members) == 5_000);
+		check("not one point or one member short", (ClanRules.reputationCost(5, 8, 4_999, 30, costs, members) < 0) && (ClanRules.reputationCost(5, 8, 5_000, 29, costs, members) < 0));
+		check("level 7 to 8 costs 20,000 and 80 members; none past 8, none below 5, none past the ambition",
+			(ClanRules.reputationCost(7, 8, 20_000, 80, costs, members) == 20_000) && (ClanRules.reputationCost(8, 9, 99_999, 999, costs, members) < 0) && (ClanRules.reputationCost(4, 8, 99_999, 999, costs, members) < 0) && (ClanRules.reputationCost(5, 5, 99_999, 999, costs, members) < 0));
+	}
+
+	/** @return the fights, each span and fight passed through {@code play} (the record of a run) */
+	private static ClanQuests.Fights recording(ClanQuests.Fights live, java.util.function.Function<Supplier<ClanQuests.Span>, ClanQuests.Span> play)
+	{
+		return new ClanQuests.Fights()
+		{
+			@Override
+			public ClanQuests.Span span(long bot, String hunt)
+			{
+				return play.apply(() -> live.span(bot, hunt));
+			}
+
+			@Override
+			public ClanQuests.Span partySpan(List<Long> team, String hunt)
+			{
+				return play.apply(() -> live.partySpan(team, hunt));
+			}
+
+			@Override
+			public ZoneCatalog.Point at(String hunt)
+			{
+				return live.at(hunt);
+			}
+
+			@Override
+			public long travelMs(ZoneCatalog.Point from, ZoneCatalog.Point to)
+			{
+				return live.travelMs(from, to);
+			}
+
+			@Override
+			public ClanQuests.Span fight(List<Long> team, List<Integer> foes)
+			{
+				return play.apply(() -> live.fight(team, foes));
+			}
+		};
+	}
+
 	private static void testClanTreasury()
 	{
 		final java.util.function.IntPredicate none = item -> false;
@@ -4711,6 +6660,20 @@ public class LivingTravelTest
 			new BotParties.Member(3, 34, "Woods", 400, false, false, true, 0L),
 			new BotParties.Member(5, 31, "Woods", 0, false, true, true, 0L)), () -> next[0]++, params);
 		check("without a clan it still takes the closest in level", (noClan.size() == 1) && (noClan.get(0).party() == 300L));
+		// PartyClanWeight: the clanmate's party counts its gap plus one as clanWeight times smaller, so a much closer party still wins, and 1 is no preference.
+		final List<BotParties.Member> farMate = List.of(
+			new BotParties.Member(1, 30, "Woods", 300, false, false, true, 0L),
+			new BotParties.Member(3, 34, "Woods", 400, false, false, true, 77L),
+			new BotParties.Member(5, 30, "Woods", 0, false, true, true, 77L));
+		final List<BotParties.Join> far = BotParties.form(farMate, () -> next[0]++, params);
+		check("a party much closer in level beats a clanmate's (gap 0 against 4 at weight 3)", (far.size() == 1) && (far.get(0).party() == 300L));
+		final List<BotParties.Join> unweighted = BotParties.form(List.of(
+			new BotParties.Member(1, 30, "Woods", 300, false, false, true, 0L),
+			new BotParties.Member(2, 30, "Woods", 300, false, false, true, 0L),
+			new BotParties.Member(3, 34, "Woods", 400, false, false, true, 77L),
+			new BotParties.Member(4, 34, "Woods", 400, false, false, true, 0L),
+			new BotParties.Member(5, 31, "Woods", 0, false, true, true, 77L)), () -> next[0]++, new BotParties.Params(true, 5, 4, 1L, 2L, 2, 0.75, 1.0));
+		check("PartyClanWeight 1 gives a clanmate's party no preference", (unweighted.size() == 1) && (unweighted.get(0).party() == 300L));
 		// New parties: four seekers by level 40, 41 (clan 9), 42, 43 (clan 9): the clanmates pair up first.
 		final List<BotParties.Join> pairs = BotParties.form(List.of(
 			new BotParties.Member(11, 40, "Cave", 0, false, true, true, 0L),
@@ -4928,6 +6891,93 @@ public class LivingTravelTest
 		check("an older row has an empty clan life and saves none", old.getClanLife().isEmpty() && !old.getStatsJson().contains("\"clan\""));
 
 		check("a whisper asking to join the clan is recognised, party talk is not", LivingChat.asksToJoinClan("hey can I join your clan?") && LivingChat.asksToJoinClan("invite me to the guild pls") && !LivingChat.asksToJoinClan("can I join your party?") && !LivingChat.asksToJoinClan("invite me") && !LivingChat.asksToJoinClan("nice clan crest"));
+	}
+
+	// Plain has no Newbie Guide; Guide has one. Both are free to hop between at the levels of the Newbie Helper.
+	private static final String GUIDE_XML = "<zones>" //
+		+ "<town name=\"Plain\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/><grocer npcId=\"2\" x=\"0\" y=\"100\" z=\"0\"/><route town=\"Guide\" fee=\"5000\"/></town>" //
+		+ "<town name=\"Guide\" x=\"100000\" y=\"0\" z=\"0\"><gatekeeper npcId=\"3\" x=\"100100\" y=\"0\" z=\"0\"/><grocer npcId=\"4\" x=\"100000\" y=\"100\" z=\"0\"/><newbieGuide npcId=\"5\" x=\"100000\" y=\"300\" z=\"0\"/><route town=\"Plain\" fee=\"5000\"/></town>" //
+		+ "<zone name=\"Plain Field\" minLevel=\"1\" maxLevel=\"40\"><spot x=\"3000\" y=\"0\" z=\"0\"/></zone>" //
+		+ "</zones>";
+
+	private static ColdLife.Context guideContext(int freeLevel) throws Exception
+	{
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0, ColdLife.Params.DEFAULT_SPIRITSHOTS_PER_KILL, freeLevel);
+		return new ColdLife.Context(ZoneCatalog.parse(GUIDE_XML), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7));
+	}
+
+	/** The Newbie Helper: the set by level and class, the trip to a guide town at no fee, and the hour. */
+	private static void testNewbieHelper() throws Exception
+	{
+		// The sets (SupportMagic.java): fighter 4322/4323/4324 at 12, mage 4322/4323/4328; nothing at 7, 25, 26 or after the 3rd class.
+		check("a level 12 fighter gets the fighter set", java.util.Arrays.equals(ColdLife.newbieBuffs(18, 12), new int[] {4322, 4323, 4324}));
+		check("a level 12 mage gets the mage set", java.util.Arrays.equals(ColdLife.newbieBuffs(25, 12), new int[] {4322, 4323, 4328}));
+		check("level 16 adds Haste-line buffs and the Life Cubic", java.util.Arrays.equals(ColdLife.newbieBuffs(18, 16), new int[] {4322, 4323, 4324, 4325, 4326, 4327, 4338}));
+		check("none below 8, at 25 or above, or after the 3rd class", (ColdLife.newbieBuffs(18, 7).length == 0) && (ColdLife.newbieBuffs(18, 25).length == 0) && (ColdLife.newbieBuffs(18, 26).length == 0) && (ColdLife.newbieBuffs(88, 12).length == 0));
+
+		// The planner candidate: above hunting, below the trainer.
+		final GoalPlanner.View wants = new GoalPlanner.View(12, 100_000L, 10L, 5000L, 2L, 1, true, "Near Woods", 10, 20, null, null, null, null, null, null, null, null, 0, null, null, null, null, null, null, false, null, "get the Newbie Helper's buffs at level 12");
+		check("a hunter due the buffs goes to town for them", "newbie".equals(GoalPlanner.plan(wants, prices(), supply()).chosen().key()));
+		final GoalPlanner.View both = new GoalPlanner.View(12, 100_000L, 10L, 5000L, 2L, 1, true, "Near Woods", 10, 20, null, null, null, "3 new skills at the trainer", null, null, null, null, 0, null, null, null, null, null, null, false, null, "get the Newbie Helper's buffs at level 12");
+		check("but its trainer comes first", "skills".equals(GoalPlanner.plan(both, prices(), supply()).chosen().key()));
+
+		// In a guide town: walks to the guide and gets the set; the hour counts from then.
+		final ColdLife.Context context = guideContext(40);
+		final ColdBot inGuide = bot(12, "Plain Field", 100_000L, 10L, 2L, 100_000);
+		inGuide.setClassId(18);
+		inGuide.setTown("Guide");
+		inGuide.setActivity(ColdLife.IN_TOWN);
+		inGuide.setLeg(TravelLeg.stay(new Point(100_000, 0, 0), 0L, 1000L));
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		final long visit = runUntil(inGuide, 0L, context, log, b -> b.getNewbieBuffUntil() > 0L);
+		final long until = inGuide.getNewbieBuffUntil();
+		check("it gets the Newbie Helper's buffs in the guide town", log.stream().anyMatch(e -> e.text().equals("Got the Newbie Helper's buffs in Guide")) && (inGuide.getNewbieBuffLevel() == 12));
+		check("the fighter set counts for the next 60 minutes only", java.util.Arrays.equals(ColdLife.activeNewbieBuffs(inGuide, until - 1L), new int[] {4322, 4323, 4324}) && (ColdLife.activeNewbieBuffs(inGuide, until).length == 0) && (ColdLife.activeNewbieBuffs(inGuide, until + 1L).length == 0));
+		check("the hour is 3600 s from the visit", until == (visit + 3_600_000L));
+		check("it is not due again until they end", !ColdLife.newbieDue(inGuide, until - 60_000L) && ColdLife.newbieDue(inGuide, until - 10_000L));
+		final ColdBot copy = new ColdBot();
+		copy.setStatsJson(inGuide.getStatsJson());
+		check("the buffs survive a restart in the existing counters", (copy.getNewbieBuffUntil() == until) && (copy.getNewbieBuffLevel() == 12));
+
+		// In a town without a guide: it hops to the nearest guide town, at no fee at these levels, and gets them there.
+		final ColdBot far = bot(12, "Plain Field", 100_000L, 10L, 2L, 3000);
+		far.setClassId(18);
+		far.setTown("Plain");
+		far.setActivity(ColdLife.IN_TOWN);
+		far.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 1000L));
+		final List<DecisionLog.Event> hopLog = new ArrayList<>();
+		runUntil(far, 0L, context, hopLog, b -> b.getNewbieBuffUntil() > 0L);
+		check("with no guide in town it takes the gatekeeper to the guide town for free", hopLog.stream().anyMatch(e -> e.text().equals("Took the Plain gatekeeper (free) to go to the Newbie Guide in Guide")) && hopLog.stream().noneMatch(e -> e.text().startsWith("Paid the")) && (far.getNewbieBuffUntil() > 0L));
+		final ColdBot payer = bot(12, "Plain Field", 100_000L, 10L, 2L, 3000);
+		payer.setClassId(18);
+		payer.setTown("Plain");
+		payer.setActivity(ColdLife.IN_TOWN);
+		payer.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 1000L));
+		final List<DecisionLog.Event> payLog = new ArrayList<>();
+		runUntil(payer, 0L, guideContext(0), payLog, b -> b.getNewbieBuffUntil() > 0L);
+		check("past the free level the same trip pays the listed fee", payLog.stream().anyMatch(e -> e.text().startsWith("Paid the Plain gatekeeper 5,000 adena")));
+
+		// A hunter due the buffs sets off for town on its own, and one that is not due keeps hunting.
+		final ColdBot hunter = bot(12, "Plain Field", 100_000L, 10L, 2L, 3000);
+		hunter.setClassId(18);
+		final List<DecisionLog.Event> huntLog = new ArrayList<>();
+		ColdLife.advance(hunter, 0L, 60_000L, context, huntLog);
+		check("a hunter without the buffs goes to town for them", huntLog.stream().anyMatch(e -> e.text().startsWith("Decided to go to town: get the Newbie Helper's buffs")));
+		final ColdBot buffed = bot(12, "Plain Field", 100_000L, 10L, 2L, 3000);
+		buffed.setClassId(18);
+		buffed.setNewbieBuff(3_600_000L, 12);
+		final List<DecisionLog.Event> buffedLog = new ArrayList<>();
+		ColdLife.advance(buffed, 0L, 60_000L, context, buffedLog);
+		check("one that has them keeps hunting", ColdLife.HUNTING.equals(buffed.getActivity()));
+
+		// Too high a level: no trip. A death ends the buffs.
+		final ColdBot high = bot(26, "Plain Field", 100_000L, 10L, 2L, 3000);
+		high.setClassId(18);
+		check("level 26 is never due", !ColdLife.newbieDue(high, 0L));
+		inGuide.setNewbieBuff(until, 12);
+		check("buffs are on before a death", ColdLife.activeNewbieBuffs(inGuide, until - 1L).length == 3);
+		inGuide.setNewbieBuff(0L, 0);
+		check("and gone after one", ColdLife.activeNewbieBuffs(inGuide, until - 1L).length == 0);
 	}
 
 	private static void check(String label, boolean condition)

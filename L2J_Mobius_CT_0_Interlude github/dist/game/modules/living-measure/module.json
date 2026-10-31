@@ -1,0 +1,10 @@
+{
+  "id": "living-measure",
+  "name": "Living Population hot vs cold measuring run",
+  "version": "0.1.0",
+  "apiVersion": "1",
+  "entrypoint": "modules.livingmeasure.LivingMeasureModule",
+  "description": "Test only: measures what a set of bots earn an hour, kept live (hot) or left cold, so the cold model can be compared with the hot bots. Off by default; run by tests/run_measure.sh.",
+  "author": "Living World",
+  "priority": 200
+}

@@ -1,0 +1,10 @@
+{
+  "id": "cold-spike",
+  "name": "Cold Spike",
+  "version": "0.0.1",
+  "apiVersion": "1",
+  "entrypoint": "modules.coldspike.ColdSpikeModule",
+  "description": "Gate 0 spike A (throwaway, not committed).",
+  "author": "spike",
+  "priority": 100
+}

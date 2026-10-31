@@ -97,6 +97,7 @@ public final class EconomyLedger
 		HUNTED(true, "Hunters' loot into stock"),
 		SOLD_TO_TRADER(true, "Bought by town traders"),
 		RAID_LOOT(true, "Raid loot into stock"),
+		FISHED(true, "Fishers' catch into stock"),
 		CRAFTED(true, "Crafted and put on sale"),
 		BOUGHT_BACK(true, "Old shots bought back"),
 		RETURNED(true, "Materials returned to stock"),

@@ -39,6 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
@@ -226,14 +227,20 @@ public class PhantomPartyManager
 	private static final int SUMMON_LIFE_CUBIC = 67;
 	private static final int SUMMON_VIPER_CUBIC = 278;
 	private static final int SUMMON_ATTRACTIVE_CUBIC = 449;
+	private static final int SUMMON_BINDING_CUBIC = 1279;
+	private static final int SUMMON_AQUA_CUBIC = 1280;
+	private static final int SUMMON_SPARK_CUBIC = 1281;
 	private static final Map<Integer, Integer> CUBIC_BY_SKILL = Map.of( //
 		SUMMON_STORM_CUBIC, Cubic.STORM_CUBIC, //
 		SUMMON_VAMPIRIC_CUBIC, Cubic.VAMPIRIC_CUBIC, //
 		SUMMON_PHANTOM_CUBIC, Cubic.POLTERGEIST_CUBIC, // Phantom Cubic's stock id is POLTERGEIST_CUBIC
 		SUMMON_LIFE_CUBIC, Cubic.LIFE_CUBIC, //
 		SUMMON_VIPER_CUBIC, Cubic.VIPER_CUBIC, //
-		SUMMON_ATTRACTIVE_CUBIC, Cubic.ATTRACT_CUBIC);
-	private static final int CUBIC_CRYSTAL_ID = 1458; // Crystal: D-Grade, consumed by every knight cubic summon (5-14 each)
+		SUMMON_ATTRACTIVE_CUBIC, Cubic.ATTRACT_CUBIC, //
+		SUMMON_BINDING_CUBIC, Cubic.BINDING_CUBIC, //
+		SUMMON_AQUA_CUBIC, Cubic.AQUA_CUBIC, //
+		SUMMON_SPARK_CUBIC, Cubic.SPARK_CUBIC);
+	private static final int CUBIC_CRYSTAL_ID = PhantomServitorRules.CUBIC_CRYSTAL_ID; // Crystal: D-Grade, consumed by every cubic summon (3-20 each)
 	private static final int CUBIC_CRYSTAL_STOCK = 1000; // top-up when a knight runs short, like the buffers' reagent stock
 	// "drop / no / stop / dismiss the viper cubic": remove a cubic instead of summoning it.
 	private static final Pattern DROP_CUBIC = Pattern.compile("\\b(no|drop|remove|unsummon|dismiss|lose|stop|cancel|without)\\b|don'?t");
@@ -387,13 +394,13 @@ public class PhantomPartyManager
 	// if they want). Any follow/assist/move order breaks camp.
 	private static final int CAMP_ENGAGE_RANGE = 700; // a mob this close to the anchor is "at the camp" - fought here
 	private static final int PULL_SEARCH_RANGE = 1400; // how far the puller ranges from the anchor to find a mob
-	private static final int PULL_GRAB_RANGE = 250; // a multi-pull only chains an extra mob this close to the puller
+	public static final int PULL_GRAB_RANGE = 250; // a multi-pull only chains an extra mob this close to the puller
 	private static final long PULL_TIMEOUT = 12000; // abort a pull run that can't deliver in this long (mob stuck/unreachable)
 	private static final long PULL_INTERVAL = 4000; // rest beat between one pull dying/arriving and the next fetch
 	private static final long PULL_TAG_CONFIRM = 2500; // a tag that put no hate on the puller this long after it fired missed (FPC-315)
 	private static final long PULL_SKIP_MS = 30000; // a mob a run failed to bring home is not pulled again for this long
 	private static final int PULL_RETREAT_HP = 40; // a puller this hurt recovers at camp before heading out again
-	private static final int MAX_PULL_SIZE = 3; // "pull 3" cap - a puller drags at most this many at once
+	public static final int MAX_PULL_SIZE = 3; // "pull 3" cap - a puller drags at most this many at once
 
 	// "Human touches": level spread, order latency, event barks (proactive party chat), emotes and small talk.
 	// A recruit matching the leader spawns at the leader's level +/- this (a real pickup group is never 8 identical
@@ -3936,8 +3943,30 @@ public class PhantomPartyManager
 	// ===== Summoner lineages: servitor upkeep, servitor combat, Summon Friend =====
 
 	/** Keeps a crystal stock for the summon skills. No actor, so the loot tracker never sees it (as with knight cubics). */
+	/**
+	 * Whether a servitor buff would land: the pet does not have it, and no buff in its slot holds an abnormal level it would not beat
+	 * (EffectList: a buff only replaces one of greater or equal abnormal level). Without the slot check a summoner whose pet holds a stronger
+	 * buff of the same kind recasts the weaker one forever.
+	 * @param pet the servitor
+	 * @param buff the owner's servitor buff
+	 * @return whether casting it changes anything
+	 */
+	static boolean servitorBuffLands(Summon pet, Skill buff)
+	{
+		if (pet.isAffectedBySkill(buff.getId()))
+		{
+			return false;
+		}
+		final org.l2jmobius.gameserver.model.skill.BuffInfo held = buff.getAbnormalType().isNone() ? null : pet.getEffectList().getBuffInfoByAbnormalType(buff.getAbnormalType());
+		return (held == null) || (buff.getAbnormalLevel() >= held.getSkill().getAbnormalLevel());
+	}
+
 	static void stockServitorCrystals(Player npc)
 	{
+		if (PhantomManager.livingBuysCrystals() && PhantomManager.getInstance().isLivingPopulation(npc))
+		{
+			return; // a Living Population summoner carries the crystals it bought (cold sim 4.0); nobody tops it up
+		}
 		for (int itemId : PhantomServitorRules.CRYSTAL_ITEMS)
 		{
 			if (npc.getInventory().getInventoryItemCount(itemId, -1) < SERVITOR_CRYSTAL_LOW)
@@ -4022,7 +4051,7 @@ public class PhantomPartyManager
 		for (int buffId : PhantomServitorRules.SERVITOR_BUFFS)
 		{
 			final Skill buff = npc.getKnownSkill(buffId);
-			if ((buff != null) && !pet.isAffectedBySkill(buffId) && canCastSupportSkill(npc, buff, pet) && readyToCast(npc))
+			if ((buff != null) && servitorBuffLands(pet, buff) && canCastSupportSkill(npc, buff, pet) && readyToCast(npc))
 			{
 				npc.setTarget(pet);
 				return castManaged(state, buff);
@@ -5453,7 +5482,30 @@ public class PhantomPartyManager
 		{
 			return false;
 		}
-		final boolean busy = npc.isAttackingNow() || underAttack(npc);
+		// A recruited phantom's D crystals are topped up; a Living Population knight carries what it bought (cold sim 4.0).
+		final boolean freeCrystals = !(PhantomManager.livingBuysCrystals() && PhantomManager.getInstance().isLivingPopulation(npc));
+		return summonMissingCubic(npc, wanted, state.urgentCubic, npc.isAttackingNow() || underAttack(npc), freeCrystals, skillId ->
+		{
+			if (state.urgentCubic == skillId)
+			{
+				state.urgentCubic = 0;
+			}
+		}, skill -> castManaged(state, skill));
+	}
+
+	/**
+	 * Summons the first wanted cubic that is not out (the body of {@link #maintainCubics}, shared with the Living Population hunters, PhantomManager.tendHunterCubics).
+	 * @param npc the caster
+	 * @param wanted its wanted cubic summon skills, in order (at most {@link #cubicLimit} of them count)
+	 * @param urgent the summon the leader just asked for, 0 for none: it is cast even while something is hitting the caster
+	 * @param busy something is hitting the caster or it is attacking: plain upkeep waits
+	 * @param freeCrystals a recruited member's D crystals are topped up for free when it runs short; a Living Population hunter carries what it bought, and waits without them
+	 * @param present called with each wanted cubic found already out
+	 * @param cast casts the summon (the target is set to the caster first); its result is not read, as before
+	 * @return {@code true} if the caster is busy with a summon this tick
+	 */
+	static boolean summonMissingCubic(Player npc, List<Integer> wanted, int urgent, boolean busy, boolean freeCrystals, IntConsumer present, Predicate<Skill> cast)
+	{
 		final int limit = cubicLimit(npc);
 		int slot = 0;
 		for (int skillId : wanted)
@@ -5464,13 +5516,10 @@ public class PhantomPartyManager
 			}
 			if (npc.getCubicById(CUBIC_BY_SKILL.get(skillId)) != null)
 			{
-				if (state.urgentCubic == skillId)
-				{
-					state.urgentCubic = 0;
-				}
+				present.accept(skillId);
 				continue;
 			}
-			if (busy && (state.urgentCubic != skillId))
+			if (busy && (urgent != skillId))
 			{
 				continue;
 			}
@@ -5479,6 +5528,11 @@ public class PhantomPartyManager
 			{
 				continue; // on reuse or short of MP - retried on a later tick
 			}
+			final boolean lacksCrystals = npc.getInventory().getInventoryItemCount(CUBIC_CRYSTAL_ID, -1) < skill.getItemConsumeCount();
+			if (lacksCrystals && !freeCrystals)
+			{
+				continue; // out of crystals: it buys more in town (ColdLife.buyCrystals)
+			}
 			if (!readyToCast(npc))
 			{
 				return true; // stand up first; the summon lands next tick
@@ -5486,23 +5540,23 @@ public class PhantomPartyManager
 			// Free a slot held by a cubic the leader swapped out, so the stock summon doesn't evict a random wanted one.
 			if (npc.getCubics().size() >= limit)
 			{
-				for (Integer present : new ArrayList<>(npc.getCubics().keySet()))
+				for (Integer held : new ArrayList<>(npc.getCubics().keySet()))
 				{
-					if (!isWantedCubic(wanted, present))
+					if (!isWantedCubic(wanted, held))
 					{
-						dismissCubic(npc, present);
+						dismissCubic(npc, held);
 						break;
 					}
 				}
 			}
-			if (npc.getInventory().getInventoryItemCount(CUBIC_CRYSTAL_ID, -1) < skill.getItemConsumeCount())
+			if (lacksCrystals)
 			{
 				// No actor: an actor fires ON_PLAYER_ITEM_ADD, which the loot tracker would record, so "return loot"
 				// would hand the leader the knight's summoning crystals.
 				npc.getInventory().addItem(ItemProcessType.REWARD, CUBIC_CRYSTAL_ID, CUBIC_CRYSTAL_STOCK, null, null);
 			}
 			npc.setTarget(npc);
-			castManaged(state, skill);
+			cast.test(skill);
 			return true;
 		}
 		return false;
@@ -5619,24 +5673,11 @@ public class PhantomPartyManager
 	/** The knight's core cubic (Life / Vampiric), else its level 40 cubic (Storm / Phantom), else 0 for a non-knight. */
 	private static int coreOrFirstCubic(Player npc)
 	{
-		for (int skillId : new int[]
-		{
-			SUMMON_LIFE_CUBIC,
-			SUMMON_VAMPIRIC_CUBIC,
-			SUMMON_STORM_CUBIC,
-			SUMMON_PHANTOM_CUBIC
-		})
-		{
-			if (npc.getKnownSkill(skillId) != null)
-			{
-				return skillId;
-			}
-		}
-		return 0;
+		return PhantomServitorRules.coreCubic(skillId -> npc.getKnownSkill(skillId) != null);
 	}
 
 	/** How many cubics the member may have out at once (Cubic Mastery: 1, then 2 at 43, then 3 at 55). */
-	private static int cubicLimit(Player npc)
+	static int cubicLimit(Player npc)
 	{
 		return Math.max(1, npc.getStat().getMaxCubicCount());
 	}
@@ -5763,6 +5804,27 @@ public class PhantomPartyManager
 				return new String[]
 				{
 					"viper"
+				};
+			}
+			case SUMMON_BINDING_CUBIC:
+			{
+				return new String[]
+				{
+					"binding"
+				};
+			}
+			case SUMMON_AQUA_CUBIC:
+			{
+				return new String[]
+				{
+					"aqua"
+				};
+			}
+			case SUMMON_SPARK_CUBIC:
+			{
+				return new String[]
+				{
+					"spark"
 				};
 			}
 			default:
@@ -7441,12 +7503,9 @@ public class PhantomPartyManager
 			return;
 		}
 
-		// 6) Keep the whole party (and self) buffed; one buff per tick so it works through its list. NOT during a raid:
-		// members arrive pre-buffed and a real party buffs BEFORE the pull, not during it. Mid-boss the maintenance
-		// re-cast just chases buffs that the boss's hits keep interrupting (it reads as a support stuck "re-buffing one
-		// person"), and it steals casts the support should be spending on heals/recharge. So while a raid boss is
-		// engaged the support skips buff upkeep entirely and stays on healing/battery duty; upkeep resumes after.
-		if (!raid && maintainPartyBuffs(state))
+		// 6) Keep the whole party (and self) buffed; one buff per tick so it works through its list. Also during a raid
+		// (user 2026-10-19): buffs that lapse mid-boss are recast; heals and recharge above still come first each tick.
+		if (maintainPartyBuffs(state))
 		{
 			return;
 		}

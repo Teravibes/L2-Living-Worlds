@@ -1,0 +1,1158 @@
+quest_id	quest_name	quest_run	task	kind	npc_id	npc_name	npc_spawns	spawn_at	gives	takes	monster_ids	item_id	need_count	chance	count_rule	equip_item	requires	ground	next_step	reward_items	reward_exp	reward_sp	sp_per_item	adena	quest_timer_reason	drop_pool
+70	Saga of the Phoenix Knight	yes	1	talk	30849	Sedrick	Aden/AdenNPCs@149216,24960,-2122		7093:1																	
+70	Saga of the Phoenix Knight	yes	2	talk	31277	Felix	Goddard/GoddardNPCs@149008,-52560,-2736																			
+70	Saga of the Phoenix Knight	yes	3	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065																			
+70	Saga of the Phoenix Knight	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+70	Saga of the Phoenix Knight	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+70	Saga of the Phoenix Knight	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+70	Saga of the Phoenix Knight	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+70	Saga of the Phoenix Knight	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+70	Saga of the Phoenix Knight	yes	9	fish	0	the fishing spot fishing_place_11		0@147182,-113255,-1952	6482:1			6482	1													
+70	Saga of the Phoenix Knight	yes	10	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065		7534:1	7080:1;6482:1																
+70	Saga of the Phoenix Knight	yes	11	talk	31277	Felix	Goddard/GoddardNPCs@149008,-52560,-2736		7268:1	7534:1																
+70	Saga of the Phoenix Knight	yes	12	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7268:1																
+70	Saga of the Phoenix Knight	yes	13	hunt							27214;27215;27216	7299	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+70	Saga of the Phoenix Knight	yes	14	talk	31647	Tablet of Vision	Rune/RuneNPCs@94160,-88912,-3792			7299:-1																
+70	Saga of the Phoenix Knight	yes	15	talk	31650	Tablet of Vision	Others/25_16@191056,-40576,-3024																			
+70	Saga of the Phoenix Knight	yes	16	hunt							27286	7330	1	1.0	1			H:27286=1								
+70	Saga of the Phoenix Knight	yes	17	talk	31650	Tablet of Vision	Others/25_16@191056,-40576,-3024			7330:1																
+70	Saga of the Phoenix Knight	yes	18	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+70	Saga of the Phoenix Knight	yes	19	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+70	Saga of the Phoenix Knight	yes	19	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+70	Saga of the Phoenix Knight	yes	19	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+70	Saga of the Phoenix Knight	yes	19	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+70	Saga of the Phoenix Knight	yes	19	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+70	Saga of the Phoenix Knight	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+70	Saga of the Phoenix Knight	yes	21	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+70	Saga of the Phoenix Knight	yes	22	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+70	Saga of the Phoenix Knight	yes	23	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+70	Saga of the Phoenix Knight	yes	24	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+70	Saga of the Phoenix Knight	yes	25	talk	30849	Sedrick	Aden/AdenNPCs@149216,24960,-2122		7361:1	7081:1																
+70	Saga of the Phoenix Knight	yes	26	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7361:1																
+70	Saga of the Phoenix Knight	yes	27	talk	31277	Felix	Goddard/GoddardNPCs@149008,-52560,-2736																			
+70	Saga of the Phoenix Knight	yes	28	hunt							21646;21647;21648;21649;21650;21651	7485	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+70	Saga of the Phoenix Knight	yes	29	hunt							27219	7392	1	1.0	1			H:27219=1								
+70	Saga of the Phoenix Knight	yes	30	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7392:1;7485:-1																
+70	Saga of the Phoenix Knight	yes	31	talk	31657	Tablet of Vision	Others/21_16@46016,-36368,-1659																			
+70	Saga of the Phoenix Knight	yes	32	hunt							27278		1	1.0	1			H:27278=1								
+70	Saga of the Phoenix Knight	yes	33	talk	31657	Tablet of Vision	Others/21_16@46016,-36368,-1659																			
+70	Saga of the Phoenix Knight	yes	34	talk	30849	Sedrick	Aden/AdenNPCs@149216,24960,-2122			7093:-1									done	57:5000000;6622:1	2299404	0				
+71	Saga of Eva's Templar	yes	1	talk	30852	Sinden	Aden/AdenNPCs@148960,25408,-2121		7094:1																	
+71	Saga of Eva's Templar	yes	2	talk	31278	Bronwyn	Goddard/GoddardNPCs@148736,-52560,-2736																			
+71	Saga of Eva's Templar	yes	3	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065																			
+71	Saga of Eva's Templar	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+71	Saga of Eva's Templar	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+71	Saga of Eva's Templar	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+71	Saga of Eva's Templar	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+71	Saga of Eva's Templar	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+71	Saga of Eva's Templar	yes	9	fish	0	the fishing spot fishing_place_11		0@147182,-113255,-1952	6482:1			6482	1													
+71	Saga of Eva's Templar	yes	10	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065		7535:1	7080:1;6482:1																
+71	Saga of Eva's Templar	yes	11	talk	31278	Bronwyn	Goddard/GoddardNPCs@148736,-52560,-2736		7269:1	7535:1																
+71	Saga of Eva's Templar	yes	12	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7269:1																
+71	Saga of Eva's Templar	yes	13	hunt							27214;27215;27216	7300	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+71	Saga of Eva's Templar	yes	14	talk	31648	Tablet of Vision	Rune/RuneNPCs@80240,-72720,-4468			7300:-1																
+71	Saga of Eva's Templar	yes	15	talk	31651	Tablet of Vision	Others/23_17@119472,-28688,-3776																			
+71	Saga of Eva's Templar	yes	16	hunt							27287	7331	1	1.0	1			H:27287=1								
+71	Saga of Eva's Templar	yes	17	talk	31651	Tablet of Vision	Others/23_17@119472,-28688,-3776			7331:1																
+71	Saga of Eva's Templar	yes	18	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+71	Saga of Eva's Templar	yes	19	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+71	Saga of Eva's Templar	yes	19	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+71	Saga of Eva's Templar	yes	19	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+71	Saga of Eva's Templar	yes	19	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+71	Saga of Eva's Templar	yes	19	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+71	Saga of Eva's Templar	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+71	Saga of Eva's Templar	yes	21	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+71	Saga of Eva's Templar	yes	22	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+71	Saga of Eva's Templar	yes	23	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+71	Saga of Eva's Templar	yes	24	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+71	Saga of Eva's Templar	yes	25	talk	30852	Sinden	Aden/AdenNPCs@148960,25408,-2121		7362:1	7081:1																
+71	Saga of Eva's Templar	yes	26	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7362:1																
+71	Saga of Eva's Templar	yes	27	talk	31281	Cerenas	Goddard/GoddardNPCs@147376,-52416,-2736																			
+71	Saga of Eva's Templar	yes	28	hunt							21646;21647;21648;21649;21650;21651	7486	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+71	Saga of Eva's Templar	yes	29	hunt							27220	7393	1	1.0	1			H:27220=1								
+71	Saga of Eva's Templar	yes	30	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7393:1;7486:-1																
+71	Saga of Eva's Templar	yes	31	talk	31658	Tablet of Vision	Others/25_19@181264,36640,-4789																			
+71	Saga of Eva's Templar	yes	32	hunt							27279		1	1.0	1			H:27279=1								
+71	Saga of Eva's Templar	yes	33	talk	31658	Tablet of Vision	Others/25_19@181264,36640,-4789																			
+71	Saga of Eva's Templar	yes	34	talk	30852	Sinden	Aden/AdenNPCs@148960,25408,-2121			7094:-1									done	57:5000000;6622:1	2299404	0				
+72	Saga of the Sword Muse	yes	1	talk	30853	Raien	Aden/AdenNPCs@149488,25504,-2121		7095:1																	
+72	Saga of the Sword Muse	yes	2	talk	31583	Feynn	Goddard/GoddardNPCs@146428,-58880,-2976																			
+72	Saga of the Sword Muse	yes	3	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065																			
+72	Saga of the Sword Muse	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+72	Saga of the Sword Muse	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+72	Saga of the Sword Muse	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+72	Saga of the Sword Muse	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+72	Saga of the Sword Muse	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+72	Saga of the Sword Muse	yes	9	fish	0	the fishing spot fishing_place_11		0@147182,-113255,-1952	6482:1			6482	1													
+72	Saga of the Sword Muse	yes	10	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065		7536:1	7080:1;6482:1																
+72	Saga of the Sword Muse	yes	11	talk	31583	Feynn	Goddard/GoddardNPCs@146428,-58880,-2976		7270:1	7536:1																
+72	Saga of the Sword Muse	yes	12	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7270:1																
+72	Saga of the Sword Muse	yes	13	hunt							27214;27215;27216	7301	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+72	Saga of the Sword Muse	yes	14	talk	31649	Tablet of Vision	Rune/RuneNPCs@71344,-82704,-4272			7301:-1																
+72	Saga of the Sword Muse	yes	15	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840																			
+72	Saga of the Sword Muse	yes	16	hunt							27288	7332	1	1.0	1			H:27288=1								
+72	Saga of the Sword Muse	yes	17	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840			7332:1																
+72	Saga of the Sword Muse	yes	18	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+72	Saga of the Sword Muse	yes	19	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+72	Saga of the Sword Muse	yes	19	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+72	Saga of the Sword Muse	yes	19	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+72	Saga of the Sword Muse	yes	19	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+72	Saga of the Sword Muse	yes	19	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+72	Saga of the Sword Muse	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+72	Saga of the Sword Muse	yes	21	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+72	Saga of the Sword Muse	yes	22	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+72	Saga of the Sword Muse	yes	23	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+72	Saga of the Sword Muse	yes	24	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+72	Saga of the Sword Muse	yes	25	talk	31537	Tunatun	Rune/RuneNPCs@53751,-83888,-2720		7363:1	7081:1																
+72	Saga of the Sword Muse	yes	26	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7363:1																
+72	Saga of the Sword Muse	yes	27	talk	31281	Cerenas	Goddard/GoddardNPCs@147376,-52416,-2736																			
+72	Saga of the Sword Muse	yes	28	hunt							21646;21647;21648;21649;21650;21651	7487	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+72	Saga of the Sword Muse	yes	29	hunt							27221	7394	1	1.0	1			H:27221=1								
+72	Saga of the Sword Muse	yes	30	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7394:1;7487:-1																
+72	Saga of the Sword Muse	yes	31	talk	31659	Tablet of Vision	Others/23_20@124304,82128,-2795																			
+72	Saga of the Sword Muse	yes	32	hunt							27280		1	1.0	1			H:27280=1								
+72	Saga of the Sword Muse	yes	33	talk	31659	Tablet of Vision	Others/23_20@124304,82128,-2795																			
+72	Saga of the Sword Muse	yes	34	talk	30853	Raien	Aden/AdenNPCs@149488,25504,-2121			7095:-1									done	57:5000000;6622:1	2299404	0				
+73	Saga of the Duelist	yes	1	talk	30849	Sedrick	Aden/AdenNPCs@149216,24960,-2122		7096:1																	
+73	Saga of the Duelist	yes	2	talk	31226	Arena Director	Aden/AdenNPCs@147508,47042,-3400;(+1 more)																			
+73	Saga of the Duelist	yes	3	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065																			
+73	Saga of the Duelist	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+73	Saga of the Duelist	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+73	Saga of the Duelist	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+73	Saga of the Duelist	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+73	Saga of the Duelist	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+73	Saga of the Duelist	yes	9	talk	31537	Tunatun	Rune/RuneNPCs@53751,-83888,-2720																			
+73	Saga of the Duelist	yes	10	talk	31366	Feed Seller	Rune/RuneNPCs@53663,-83971,-2720;(+5 more)																	250		
+73	Saga of the Duelist	yes	11	hunt							21498	7546	1	0.509	1			P:53910,-87446,-2422:87058200:21498=8;21499=8;21500=8;21501=8								
+73	Saga of the Duelist	yes	11	hunt							21499	7546	1	0.92	1			P:53910,-87446,-2422:87058200:21498=8;21499=8;21500=8;21501=8								
+73	Saga of the Duelist	yes	11	hunt							21500	7546	1	0.509	1			P:53910,-87446,-2422:87058200:21498=8;21499=8;21500=8;21501=8								
+73	Saga of the Duelist	yes	11	hunt							21501	7546	1	0.92	1			P:53910,-87446,-2422:87058200:21498=8;21499=8;21500=8;21501=8								
+73	Saga of the Duelist	yes	12	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065		7537:1	7080:1;7546:1																
+73	Saga of the Duelist	yes	13	talk	31226	Arena Director	Aden/AdenNPCs@147508,47042,-3400;(+1 more)		7271:1	7537:1																
+73	Saga of the Duelist	yes	14	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7271:1																
+73	Saga of the Duelist	yes	15	hunt							27214;27215;27216	7302	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+73	Saga of the Duelist	yes	16	talk	31647	Tablet of Vision	Rune/RuneNPCs@94160,-88912,-3792			7302:-1																
+73	Saga of the Duelist	yes	17	talk	31653	Tablet of Vision	Others/24_15@162848,-76496,-3051																			
+73	Saga of the Duelist	yes	18	hunt							27289	7333	1	1.0	1			H:27289=1								
+73	Saga of the Duelist	yes	19	talk	31653	Tablet of Vision	Others/24_15@162848,-76496,-3051			7333:1																
+73	Saga of the Duelist	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+73	Saga of the Duelist	yes	21	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+73	Saga of the Duelist	yes	21	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+73	Saga of the Duelist	yes	21	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+73	Saga of the Duelist	yes	21	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+73	Saga of the Duelist	yes	21	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+73	Saga of the Duelist	yes	22	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+73	Saga of the Duelist	yes	23	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+73	Saga of the Duelist	yes	24	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+73	Saga of the Duelist	yes	25	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+73	Saga of the Duelist	yes	26	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+73	Saga of the Duelist	yes	27	talk	31331	Valdis	Rune/RuneNPCs@36256,-49536,-1104		7364:1	7081:1																
+73	Saga of the Duelist	yes	28	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7364:1																
+73	Saga of the Duelist	yes	29	talk	31277	Felix	Goddard/GoddardNPCs@149008,-52560,-2736																			
+73	Saga of the Duelist	yes	30	hunt							21646;21647;21648;21649;21650;21651	7488	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+73	Saga of the Duelist	yes	31	hunt							27222	7395	1	1.0	1			H:27222=1								
+73	Saga of the Duelist	yes	32	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7395:1;7488:-1																
+73	Saga of the Duelist	yes	33	talk	31656	Tablet of Vision	Others/21_16@47376,-56880,-2340																			
+73	Saga of the Duelist	yes	34	hunt							27281		1	1.0	1			H:27281=1								
+73	Saga of the Duelist	yes	35	talk	31656	Tablet of Vision	Others/21_16@47376,-56880,-2340																			
+73	Saga of the Duelist	yes	36	talk	30849	Sedrick	Aden/AdenNPCs@149216,24960,-2122			7096:-1									done	57:5000000;6622:1	2299404	0				
+74	Saga of the Dreadnoughts	yes	1	talk	30850	Aiken	Aden/AdenNPCs@148960,25120,-2121		7097:1																	
+74	Saga of the Dreadnoughts	yes	2	talk	31298	Ulrich	Goddard/GoddardNPCs@151060,-57576,-2982																			
+74	Saga of the Dreadnoughts	yes	3	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065																			
+74	Saga of the Dreadnoughts	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+74	Saga of the Dreadnoughts	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+74	Saga of the Dreadnoughts	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+74	Saga of the Dreadnoughts	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+74	Saga of the Dreadnoughts	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+74	Saga of the Dreadnoughts	yes	9	fish	0	the fishing spot fishing_place_11		0@147182,-113255,-1952	6480:1			6480	1													
+74	Saga of the Dreadnoughts	yes	10	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065		7538:1	7080:1;6480:1																
+74	Saga of the Dreadnoughts	yes	11	talk	31298	Ulrich	Goddard/GoddardNPCs@151060,-57576,-2982		7272:1	7538:1																
+74	Saga of the Dreadnoughts	yes	12	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7272:1																
+74	Saga of the Dreadnoughts	yes	13	hunt							27214;27215;27216	7303	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+74	Saga of the Dreadnoughts	yes	14	talk	31648	Tablet of Vision	Rune/RuneNPCs@80240,-72720,-4468			7303:-1																
+74	Saga of the Dreadnoughts	yes	15	talk	31650	Tablet of Vision	Others/25_16@191056,-40576,-3024																			
+74	Saga of the Dreadnoughts	yes	16	hunt							27290	7334	1	1.0	1			H:27290=1								
+74	Saga of the Dreadnoughts	yes	17	talk	31650	Tablet of Vision	Others/25_16@191056,-40576,-3024			7334:1																
+74	Saga of the Dreadnoughts	yes	18	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+74	Saga of the Dreadnoughts	yes	19	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+74	Saga of the Dreadnoughts	yes	19	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+74	Saga of the Dreadnoughts	yes	19	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+74	Saga of the Dreadnoughts	yes	19	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+74	Saga of the Dreadnoughts	yes	19	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+74	Saga of the Dreadnoughts	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+74	Saga of the Dreadnoughts	yes	21	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+74	Saga of the Dreadnoughts	yes	22	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+74	Saga of the Dreadnoughts	yes	23	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+74	Saga of the Dreadnoughts	yes	24	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+74	Saga of the Dreadnoughts	yes	25	talk	31276	Bernhard	Goddard/GoddardNPCs@148880,-52608,-2736		7365:1	7081:1																
+74	Saga of the Dreadnoughts	yes	26	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7365:1																
+74	Saga of the Dreadnoughts	yes	27	talk	31522	Mysterious Wizard	Rune/RuneNPCs@51878,-54796,-3167																			
+74	Saga of the Dreadnoughts	yes	28	hunt							21646;21647;21648;21649;21650;21651	7489	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+74	Saga of the Dreadnoughts	yes	29	hunt							27223	7396	1	1.0	1			H:27223=1								
+74	Saga of the Dreadnoughts	yes	30	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7396:1;7489:-1																
+74	Saga of the Dreadnoughts	yes	31	talk	31657	Tablet of Vision	Others/21_16@46016,-36368,-1659																			
+74	Saga of the Dreadnoughts	yes	32	hunt							27282		1	1.0	1			H:27282=1								
+74	Saga of the Dreadnoughts	yes	33	talk	31657	Tablet of Vision	Others/21_16@46016,-36368,-1659																			
+74	Saga of the Dreadnoughts	yes	34	talk	30850	Aiken	Aden/AdenNPCs@148960,25120,-2121			7097:-1									done	57:5000000;6622:1	2299404	0				
+75	Saga of the Titan	yes	1	talk	31327	Tazki	Rune/RuneNPCs@37648,-46920,-1135		7098:1																	
+75	Saga of the Titan	yes	2	talk	31289	Lakan	Goddard/GoddardNPCs@144228,-55720,-2960																			
+75	Saga of the Titan	yes	3	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065																			
+75	Saga of the Titan	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+75	Saga of the Titan	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+75	Saga of the Titan	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+75	Saga of the Titan	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+75	Saga of the Titan	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+75	Saga of the Titan	yes	9	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065		7539:1	7080:1																
+75	Saga of the Titan	yes	10	talk	31289	Lakan	Goddard/GoddardNPCs@144228,-55720,-2960		7273:1	7539:1																
+75	Saga of the Titan	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7273:1																
+75	Saga of the Titan	yes	12	hunt							27214;27215;27216	7304	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+75	Saga of the Titan	yes	13	talk	31649	Tablet of Vision	Rune/RuneNPCs@71344,-82704,-4272			7304:-1																
+75	Saga of the Titan	yes	14	talk	31651	Tablet of Vision	Others/23_17@119472,-28688,-3776																			
+75	Saga of the Titan	yes	15	hunt							27292	7335	1	1.0	1			H:27292=1								
+75	Saga of the Titan	yes	16	talk	31651	Tablet of Vision	Others/23_17@119472,-28688,-3776			7335:1																
+75	Saga of the Titan	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+75	Saga of the Titan	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+75	Saga of the Titan	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+75	Saga of the Titan	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+75	Saga of the Titan	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+75	Saga of the Titan	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+75	Saga of the Titan	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+75	Saga of the Titan	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+75	Saga of the Titan	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+75	Saga of the Titan	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+75	Saga of the Titan	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+75	Saga of the Titan	yes	24	talk	31290	Skahi	Goddard/GoddardNPCs@144256,-55824,-2960		7366:1	7081:1																
+75	Saga of the Titan	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7366:1																
+75	Saga of the Titan	yes	26	talk	31290	Skahi	Goddard/GoddardNPCs@144256,-55824,-2960																			
+75	Saga of the Titan	yes	27	hunt							21646;21647;21648;21649;21650;21651	7490	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+75	Saga of the Titan	yes	28	hunt							27224	7397	1	1.0	1			H:27224=1								
+75	Saga of the Titan	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7397:1;7490:-1																
+75	Saga of the Titan	yes	30	talk	31658	Tablet of Vision	Others/25_19@181264,36640,-4789																			
+75	Saga of the Titan	yes	31	hunt							27283		1	1.0	1			H:27283=1								
+75	Saga of the Titan	yes	32	talk	31658	Tablet of Vision	Others/25_19@181264,36640,-4789																			
+75	Saga of the Titan	yes	33	talk	31327	Tazki	Rune/RuneNPCs@37648,-46920,-1135			7098:-1									done	57:5000000;6622:1	2299404	0				
+76	Saga of the Grand Khavatari	yes	1	talk	31339	Hakran	Rune/RuneNPCs@37728,-49216,-1127		7099:1																	
+76	Saga of the Grand Khavatari	yes	2	talk	31589	Duda-Mara Totem Spirit	Goddard/GoddardNPCs@144340,-55752,-2960																			
+76	Saga of the Grand Khavatari	yes	3	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065																			
+76	Saga of the Grand Khavatari	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+76	Saga of the Grand Khavatari	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+76	Saga of the Grand Khavatari	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+76	Saga of the Grand Khavatari	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+76	Saga of the Grand Khavatari	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+76	Saga of the Grand Khavatari	yes	9	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065		7539:1	7080:1																
+76	Saga of the Grand Khavatari	yes	10	talk	31589	Duda-Mara Totem Spirit	Goddard/GoddardNPCs@144340,-55752,-2960		7274:1	7539:1																
+76	Saga of the Grand Khavatari	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7274:1																
+76	Saga of the Grand Khavatari	yes	12	hunt							27214;27215;27216	7305	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+76	Saga of the Grand Khavatari	yes	13	talk	31647	Tablet of Vision	Rune/RuneNPCs@94160,-88912,-3792			7305:-1																
+76	Saga of the Grand Khavatari	yes	14	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840																			
+76	Saga of the Grand Khavatari	yes	15	hunt							27293	7336	1	1.0	1			H:27293=1								
+76	Saga of the Grand Khavatari	yes	16	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840			7336:1																
+76	Saga of the Grand Khavatari	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+76	Saga of the Grand Khavatari	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+76	Saga of the Grand Khavatari	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+76	Saga of the Grand Khavatari	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+76	Saga of the Grand Khavatari	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+76	Saga of the Grand Khavatari	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+76	Saga of the Grand Khavatari	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+76	Saga of the Grand Khavatari	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+76	Saga of the Grand Khavatari	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+76	Saga of the Grand Khavatari	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+76	Saga of the Grand Khavatari	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+76	Saga of the Grand Khavatari	yes	24	talk	31290	Skahi	Goddard/GoddardNPCs@144256,-55824,-2960		7367:1	7081:1																
+76	Saga of the Grand Khavatari	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7367:1																
+76	Saga of the Grand Khavatari	yes	26	talk	31290	Skahi	Goddard/GoddardNPCs@144256,-55824,-2960																			
+76	Saga of the Grand Khavatari	yes	27	hunt							21646;21647;21648;21649;21650;21651	7491	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+76	Saga of the Grand Khavatari	yes	28	hunt							27226	7398	1	1.0	1			H:27226=1								
+76	Saga of the Grand Khavatari	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7398:1;7491:-1																
+76	Saga of the Grand Khavatari	yes	30	talk	31659	Tablet of Vision	Others/23_20@124304,82128,-2795																			
+76	Saga of the Grand Khavatari	yes	31	hunt							27284		1	1.0	1			H:27284=1								
+76	Saga of the Grand Khavatari	yes	32	talk	31659	Tablet of Vision	Others/23_20@124304,82128,-2795																			
+76	Saga of the Grand Khavatari	yes	33	talk	31339	Hakran	Rune/RuneNPCs@37728,-49216,-1127			7099:-1									done	57:5000000;6622:1	2299404	0				
+77	Saga of the Dominator	yes	1	talk	31336	Rahorakti	Rune/RuneNPCs@38432,-49184,-1105		7100:1																	
+77	Saga of the Dominator	yes	2	talk	31371	Wahkan	Goddard/GoddardNPCs@146980,-67483,-3656																			
+77	Saga of the Dominator	yes	3	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065																			
+77	Saga of the Dominator	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+77	Saga of the Dominator	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+77	Saga of the Dominator	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+77	Saga of the Dominator	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+77	Saga of the Dominator	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+77	Saga of the Dominator	yes	9	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065		7539:1	7080:1																
+77	Saga of the Dominator	yes	10	talk	31371	Wahkan	Goddard/GoddardNPCs@146980,-67483,-3656		7275:1	7539:1																
+77	Saga of the Dominator	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7275:1																
+77	Saga of the Dominator	yes	12	hunt							27214;27215;27216	7306	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+77	Saga of the Dominator	yes	13	talk	31648	Tablet of Vision	Rune/RuneNPCs@80240,-72720,-4468			7306:-1																
+77	Saga of the Dominator	yes	14	talk	31653	Tablet of Vision	Others/24_15@162848,-76496,-3051																			
+77	Saga of the Dominator	yes	15	hunt							27294	7337	1	1.0	1			H:27294=1								
+77	Saga of the Dominator	yes	16	talk	31653	Tablet of Vision	Others/24_15@162848,-76496,-3051			7337:1																
+77	Saga of the Dominator	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+77	Saga of the Dominator	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+77	Saga of the Dominator	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+77	Saga of the Dominator	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+77	Saga of the Dominator	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+77	Saga of the Dominator	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+77	Saga of the Dominator	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+77	Saga of the Dominator	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+77	Saga of the Dominator	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+77	Saga of the Dominator	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+77	Saga of the Dominator	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+77	Saga of the Dominator	yes	24	talk	31290	Skahi	Goddard/GoddardNPCs@144256,-55824,-2960		7368:1	7081:1																
+77	Saga of the Dominator	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7368:1																
+77	Saga of the Dominator	yes	26	talk	31290	Skahi	Goddard/GoddardNPCs@144256,-55824,-2960																			
+77	Saga of the Dominator	yes	27	hunt							21646;21647;21648;21649;21650;21651	7492	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+77	Saga of the Dominator	yes	28	hunt							27226	7399	1	1.0	1			H:27226=1								
+77	Saga of the Dominator	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7399:1;7492:-1																
+77	Saga of the Dominator	yes	30	talk	31656	Tablet of Vision	Others/21_16@47376,-56880,-2340																			
+77	Saga of the Dominator	yes	31	hunt							27262		1	1.0	1			H:27262=1								
+77	Saga of the Dominator	yes	32	talk	31656	Tablet of Vision	Others/21_16@47376,-56880,-2340																			
+77	Saga of the Dominator	yes	33	talk	31336	Rahorakti	Rune/RuneNPCs@38432,-49184,-1105			7100:-1									done	57:5000000;6622:1	2299404	0				
+78	Saga of the Doomcryer	yes	1	talk	31336	Rahorakti	Rune/RuneNPCs@38432,-49184,-1105		7101:1																	
+78	Saga of the Doomcryer	yes	2	talk	31589	Duda-Mara Totem Spirit	Goddard/GoddardNPCs@144340,-55752,-2960																			
+78	Saga of the Doomcryer	yes	3	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065																			
+78	Saga of the Doomcryer	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+78	Saga of the Doomcryer	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+78	Saga of the Doomcryer	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+78	Saga of the Doomcryer	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+78	Saga of the Doomcryer	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+78	Saga of the Doomcryer	yes	9	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065		7539:1	7080:1																
+78	Saga of the Doomcryer	yes	10	talk	31589	Duda-Mara Totem Spirit	Goddard/GoddardNPCs@144340,-55752,-2960		7276:1	7539:1																
+78	Saga of the Doomcryer	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7276:1																
+78	Saga of the Doomcryer	yes	12	hunt							27214;27215;27216	7307	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+78	Saga of the Doomcryer	yes	13	talk	31649	Tablet of Vision	Rune/RuneNPCs@71344,-82704,-4272			7307:-1																
+78	Saga of the Doomcryer	yes	14	talk	31650	Tablet of Vision	Others/25_16@191056,-40576,-3024																			
+78	Saga of the Doomcryer	yes	15	hunt							27295	7338	1	1.0	1			H:27295=1								
+78	Saga of the Doomcryer	yes	16	talk	31650	Tablet of Vision	Others/25_16@191056,-40576,-3024			7338:1																
+78	Saga of the Doomcryer	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+78	Saga of the Doomcryer	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+78	Saga of the Doomcryer	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+78	Saga of the Doomcryer	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+78	Saga of the Doomcryer	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+78	Saga of the Doomcryer	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+78	Saga of the Doomcryer	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+78	Saga of the Doomcryer	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+78	Saga of the Doomcryer	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+78	Saga of the Doomcryer	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+78	Saga of the Doomcryer	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+78	Saga of the Doomcryer	yes	24	talk	31290	Skahi	Goddard/GoddardNPCs@144256,-55824,-2960		7369:1	7081:1																
+78	Saga of the Doomcryer	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7369:1																
+78	Saga of the Doomcryer	yes	26	talk	31290	Skahi	Goddard/GoddardNPCs@144256,-55824,-2960																			
+78	Saga of the Doomcryer	yes	27	hunt							21646;21647;21648;21649;21650;21651	7493	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+78	Saga of the Doomcryer	yes	28	hunt							27227	7400	1	1.0	1			H:27227=1								
+78	Saga of the Doomcryer	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7400:1;7493:-1																
+78	Saga of the Doomcryer	yes	30	talk	31657	Tablet of Vision	Others/21_16@46016,-36368,-1659																			
+78	Saga of the Doomcryer	yes	31	hunt							27285		1	1.0	1			H:27285=1								
+78	Saga of the Doomcryer	yes	32	talk	31657	Tablet of Vision	Others/21_16@46016,-36368,-1659																			
+78	Saga of the Doomcryer	yes	33	talk	31336	Rahorakti	Rune/RuneNPCs@38432,-49184,-1105			7101:-1									done	57:5000000;6622:1	2299404	0				
+79	Saga of the Adventurer	yes	1	talk	31603	Black Cat	Hunters/HuntersNPCs@117536,77264,-2592		7102:1																	
+79	Saga of the Adventurer	yes	2	talk	31579	Klaus	Goddard/GoddardNPCs@149278,-57653,-2968																			
+79	Saga of the Adventurer	yes	3	talk	31584	Valentine	Goddard/GoddardNPCs@149352,-57452,-2966																			
+79	Saga of the Adventurer	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+79	Saga of the Adventurer	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+79	Saga of the Adventurer	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+79	Saga of the Adventurer	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+79	Saga of the Adventurer	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+79	Saga of the Adventurer	yes	9	talk	31584	Valentine	Goddard/GoddardNPCs@149352,-57452,-2966		7516:1	7080:1																
+79	Saga of the Adventurer	yes	10	talk	31579	Klaus	Goddard/GoddardNPCs@149278,-57653,-2968		7277:1	7516:1																
+79	Saga of the Adventurer	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7277:1																
+79	Saga of the Adventurer	yes	12	hunt							27214;27215;27216	7308	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+79	Saga of the Adventurer	yes	13	talk	31647	Tablet of Vision	Rune/RuneNPCs@94160,-88912,-3792			7308:-1																
+79	Saga of the Adventurer	yes	14	talk	31651	Tablet of Vision	Others/23_17@119472,-28688,-3776																			
+79	Saga of the Adventurer	yes	15	hunt							27299	7339	1	1.0	1			H:27299=1								
+79	Saga of the Adventurer	yes	16	talk	31651	Tablet of Vision	Others/23_17@119472,-28688,-3776			7339:1																
+79	Saga of the Adventurer	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+79	Saga of the Adventurer	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+79	Saga of the Adventurer	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+79	Saga of the Adventurer	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+79	Saga of the Adventurer	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+79	Saga of the Adventurer	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+79	Saga of the Adventurer	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+79	Saga of the Adventurer	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+79	Saga of the Adventurer	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+79	Saga of the Adventurer	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+79	Saga of the Adventurer	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+79	Saga of the Adventurer	yes	24	talk	31615	Hermit	Others/24_15@145904,-70880,-4098		7370:1	7081:1																
+79	Saga of the Adventurer	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7370:1																
+79	Saga of the Adventurer	yes	26	talk	31616	Hermit	Goddard/GoddardNPCs@164474,-48918,-3576																			
+79	Saga of the Adventurer	yes	27	hunt							21646;21647;21648;21649;21650;21651	7494	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+79	Saga of the Adventurer	yes	28	hunt							27228	7401	1	1.0	1			H:27228=1								
+79	Saga of the Adventurer	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7401:1;7494:-1																
+79	Saga of the Adventurer	yes	30	talk	31658	Tablet of Vision	Others/25_19@181264,36640,-4789																			
+79	Saga of the Adventurer	yes	31	hunt							27302		1	1.0	1			H:27302=1								
+79	Saga of the Adventurer	yes	32	talk	31658	Tablet of Vision	Others/25_19@181264,36640,-4789																			
+79	Saga of the Adventurer	yes	33	talk	31603	Black Cat	Hunters/HuntersNPCs@117536,77264,-2592			7102:-1									done	57:5000000;6622:1	2299404	0				
+80	Saga of the Wind Rider	yes	1	talk	31603	Black Cat	Hunters/HuntersNPCs@117536,77264,-2592		7103:1																	
+80	Saga of the Wind Rider	yes	2	talk	31284	Elena	Goddard/GoddardNPCs@147840,-53872,-2731																			
+80	Saga of the Wind Rider	yes	3	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065																			
+80	Saga of the Wind Rider	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+80	Saga of the Wind Rider	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+80	Saga of the Wind Rider	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+80	Saga of the Wind Rider	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+80	Saga of the Wind Rider	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+80	Saga of the Wind Rider	yes	9	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065		7517:1	7080:1																
+80	Saga of the Wind Rider	yes	10	talk	31284	Elena	Goddard/GoddardNPCs@147840,-53872,-2731		7278:1	7517:1																
+80	Saga of the Wind Rider	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7278:1																
+80	Saga of the Wind Rider	yes	12	hunt							27214;27215;27216	7309	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+80	Saga of the Wind Rider	yes	13	talk	31648	Tablet of Vision	Rune/RuneNPCs@80240,-72720,-4468			7309:-1																
+80	Saga of the Wind Rider	yes	14	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840																			
+80	Saga of the Wind Rider	yes	15	hunt							27300	7340	1	1.0	1			H:27300=1								
+80	Saga of the Wind Rider	yes	16	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840			7340:1																
+80	Saga of the Wind Rider	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+80	Saga of the Wind Rider	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+80	Saga of the Wind Rider	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+80	Saga of the Wind Rider	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+80	Saga of the Wind Rider	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+80	Saga of the Wind Rider	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+80	Saga of the Wind Rider	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+80	Saga of the Wind Rider	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+80	Saga of the Wind Rider	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+80	Saga of the Wind Rider	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+80	Saga of the Wind Rider	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+80	Saga of the Wind Rider	yes	24	talk	31615	Hermit	Others/24_15@145904,-70880,-4098		7371:1	7081:1																
+80	Saga of the Wind Rider	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7371:1																
+80	Saga of the Wind Rider	yes	26	talk	31616	Hermit	Goddard/GoddardNPCs@164474,-48918,-3576																			
+80	Saga of the Wind Rider	yes	27	hunt							21646;21647;21648;21649;21650;21651	7495	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+80	Saga of the Wind Rider	yes	28	hunt							27229	7402	1	1.0	1			H:27229=1								
+80	Saga of the Wind Rider	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7402:1;7495:-1																
+80	Saga of the Wind Rider	yes	30	talk	31659	Tablet of Vision	Others/23_20@124304,82128,-2795																			
+80	Saga of the Wind Rider	yes	31	hunt							27303		1	1.0	1			H:27303=1								
+80	Saga of the Wind Rider	yes	32	talk	31659	Tablet of Vision	Others/23_20@124304,82128,-2795																			
+80	Saga of the Wind Rider	yes	33	talk	31603	Black Cat	Hunters/HuntersNPCs@117536,77264,-2592			7103:-1									done	57:5000000;6622:1	2299404	0				
+81	Saga of the Ghost Hunter	yes	1	talk	31603	Black Cat	Hunters/HuntersNPCs@117536,77264,-2592		7104:1																	
+81	Saga of the Ghost Hunter	yes	2	talk	31286	Drakon	Goddard/GoddardNPCs@144808,-54732,-2965																			
+81	Saga of the Ghost Hunter	yes	3	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065																			
+81	Saga of the Ghost Hunter	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+81	Saga of the Ghost Hunter	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+81	Saga of the Ghost Hunter	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+81	Saga of the Ghost Hunter	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+81	Saga of the Ghost Hunter	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+81	Saga of the Ghost Hunter	yes	9	talk	31624	Donath	Goddard/GoddardNPCs@149404,-112468,-2065		7518:1	7080:1																
+81	Saga of the Ghost Hunter	yes	10	talk	31286	Drakon	Goddard/GoddardNPCs@144808,-54732,-2965		7279:1	7518:1																
+81	Saga of the Ghost Hunter	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7279:1																
+81	Saga of the Ghost Hunter	yes	12	hunt							27214;27215;27216	7310	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+81	Saga of the Ghost Hunter	yes	13	talk	31649	Tablet of Vision	Rune/RuneNPCs@71344,-82704,-4272			7310:-1																
+81	Saga of the Ghost Hunter	yes	14	talk	31653	Tablet of Vision	Others/24_15@162848,-76496,-3051																			
+81	Saga of the Ghost Hunter	yes	15	hunt							27301	7341	1	1.0	1			H:27301=1								
+81	Saga of the Ghost Hunter	yes	16	talk	31653	Tablet of Vision	Others/24_15@162848,-76496,-3051			7341:1																
+81	Saga of the Ghost Hunter	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+81	Saga of the Ghost Hunter	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+81	Saga of the Ghost Hunter	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+81	Saga of the Ghost Hunter	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+81	Saga of the Ghost Hunter	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+81	Saga of the Ghost Hunter	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+81	Saga of the Ghost Hunter	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+81	Saga of the Ghost Hunter	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+81	Saga of the Ghost Hunter	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+81	Saga of the Ghost Hunter	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+81	Saga of the Ghost Hunter	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+81	Saga of the Ghost Hunter	yes	24	talk	31615	Hermit	Others/24_15@145904,-70880,-4098		7372:1	7081:1																
+81	Saga of the Ghost Hunter	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7372:1																
+81	Saga of the Ghost Hunter	yes	26	talk	31616	Hermit	Goddard/GoddardNPCs@164474,-48918,-3576																			
+81	Saga of the Ghost Hunter	yes	27	hunt							21646;21647;21648;21649;21650;21651	7496	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+81	Saga of the Ghost Hunter	yes	28	hunt							27230	7403	1	1.0	1			H:27230=1								
+81	Saga of the Ghost Hunter	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7403:1;7496:-1																
+81	Saga of the Ghost Hunter	yes	30	talk	31656	Tablet of Vision	Others/21_16@47376,-56880,-2340																			
+81	Saga of the Ghost Hunter	yes	31	hunt							27304		1	1.0	1			H:27304=1								
+81	Saga of the Ghost Hunter	yes	32	talk	31656	Tablet of Vision	Others/21_16@47376,-56880,-2340																			
+81	Saga of the Ghost Hunter	yes	33	talk	31603	Black Cat	Hunters/HuntersNPCs@117536,77264,-2592			7104:-1									done	57:5000000;6622:1	2299404	0				
+82	Saga of the Sagittarius	yes	1	talk	30702	Bernard	Hunters/HuntersNPCs@117598,77264,-2585		7105:1																	
+82	Saga of the Sagittarius	yes	2	talk	31604	Grimst	Hunters/HuntersNPCs@115664,77136,-2650																			
+82	Saga of the Sagittarius	yes	3	talk	31627	Mist	Goddard/GoddardNPCs@145232,-104736,-3681																			
+82	Saga of the Sagittarius	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+82	Saga of the Sagittarius	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+82	Saga of the Sagittarius	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+82	Saga of the Sagittarius	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+82	Saga of the Sagittarius	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+82	Saga of the Sagittarius	yes	9	talk	31627	Mist	Goddard/GoddardNPCs@145232,-104736,-3681		7519:1	7080:1																
+82	Saga of the Sagittarius	yes	10	talk	31604	Grimst	Hunters/HuntersNPCs@115664,77136,-2650		7280:1	7519:1																
+82	Saga of the Sagittarius	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7280:1																
+82	Saga of the Sagittarius	yes	12	hunt							27214;27215;27216	7311	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+82	Saga of the Sagittarius	yes	13	talk	31647	Tablet of Vision	Rune/RuneNPCs@94160,-88912,-3792			7311:-1																
+82	Saga of the Sagittarius	yes	14	talk	31650	Tablet of Vision	Others/25_16@191056,-40576,-3024																			
+82	Saga of the Sagittarius	yes	15	hunt							27296	7342	1	1.0	1			H:27296=1								
+82	Saga of the Sagittarius	yes	16	talk	31650	Tablet of Vision	Others/25_16@191056,-40576,-3024			7342:1																
+82	Saga of the Sagittarius	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+82	Saga of the Sagittarius	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+82	Saga of the Sagittarius	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+82	Saga of the Sagittarius	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+82	Saga of the Sagittarius	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+82	Saga of the Sagittarius	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+82	Saga of the Sagittarius	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+82	Saga of the Sagittarius	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+82	Saga of the Sagittarius	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+82	Saga of the Sagittarius	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+82	Saga of the Sagittarius	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+82	Saga of the Sagittarius	yes	24	talk	31640	Pilgrim of Darkness	Goddard/GoddardNPCs@160082,-47862,-3678		7373:1	7081:1																
+82	Saga of the Sagittarius	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7373:1																
+82	Saga of the Sagittarius	yes	26	talk	31641	Pilgrim of Darkness	Goddard/GoddardNPCs@147408,-64016,-3430																			
+82	Saga of the Sagittarius	yes	27	hunt							21646;21647;21648;21649;21650;21651	7497	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+82	Saga of the Sagittarius	yes	28	hunt							27231	7404	1	1.0	1			H:27231=1								
+82	Saga of the Sagittarius	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7404:1;7497:-1																
+82	Saga of the Sagittarius	yes	30	talk	31657	Tablet of Vision	Others/21_16@46016,-36368,-1659																			
+82	Saga of the Sagittarius	yes	31	hunt							27305		1	1.0	1			H:27305=1								
+82	Saga of the Sagittarius	yes	32	talk	31657	Tablet of Vision	Others/21_16@46016,-36368,-1659																			
+82	Saga of the Sagittarius	yes	33	talk	30702	Bernard	Hunters/HuntersNPCs@117598,77264,-2585			7105:-1									done	57:5000000;6622:1	2299404	0				
+83	Saga of the Moonlight Sentinel	yes	1	talk	30702	Bernard	Hunters/HuntersNPCs@117598,77264,-2585		7106:1																	
+83	Saga of the Moonlight Sentinel	yes	2	talk	31604	Grimst	Hunters/HuntersNPCs@115664,77136,-2650																			
+83	Saga of the Moonlight Sentinel	yes	3	talk	31627	Mist	Goddard/GoddardNPCs@145232,-104736,-3681																			
+83	Saga of the Moonlight Sentinel	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+83	Saga of the Moonlight Sentinel	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+83	Saga of the Moonlight Sentinel	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+83	Saga of the Moonlight Sentinel	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+83	Saga of the Moonlight Sentinel	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+83	Saga of the Moonlight Sentinel	yes	9	talk	31627	Mist	Goddard/GoddardNPCs@145232,-104736,-3681		7520:1	7080:1																
+83	Saga of the Moonlight Sentinel	yes	10	talk	31604	Grimst	Hunters/HuntersNPCs@115664,77136,-2650		7281:1	7520:1																
+83	Saga of the Moonlight Sentinel	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7281:1																
+83	Saga of the Moonlight Sentinel	yes	12	hunt							27214;27215;27216	7312	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+83	Saga of the Moonlight Sentinel	yes	13	talk	31648	Tablet of Vision	Rune/RuneNPCs@80240,-72720,-4468			7312:-1																
+83	Saga of the Moonlight Sentinel	yes	14	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840																			
+83	Saga of the Moonlight Sentinel	yes	15	hunt							27297	7343	1	1.0	1			H:27297=1								
+83	Saga of the Moonlight Sentinel	yes	16	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840			7343:1																
+83	Saga of the Moonlight Sentinel	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+83	Saga of the Moonlight Sentinel	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+83	Saga of the Moonlight Sentinel	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+83	Saga of the Moonlight Sentinel	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+83	Saga of the Moonlight Sentinel	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+83	Saga of the Moonlight Sentinel	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+83	Saga of the Moonlight Sentinel	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+83	Saga of the Moonlight Sentinel	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+83	Saga of the Moonlight Sentinel	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+83	Saga of the Moonlight Sentinel	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+83	Saga of the Moonlight Sentinel	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+83	Saga of the Moonlight Sentinel	yes	24	talk	31640	Pilgrim of Darkness	Goddard/GoddardNPCs@160082,-47862,-3678		7374:1	7081:1																
+83	Saga of the Moonlight Sentinel	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7374:1																
+83	Saga of the Moonlight Sentinel	yes	26	talk	31641	Pilgrim of Darkness	Goddard/GoddardNPCs@147408,-64016,-3430																			
+83	Saga of the Moonlight Sentinel	yes	27	hunt							21646;21647;21648;21649;21650;21651	7498	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+83	Saga of the Moonlight Sentinel	yes	28	hunt							27232	7405	1	1.0	1			H:27232=1								
+83	Saga of the Moonlight Sentinel	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7405:1;7498:-1																
+83	Saga of the Moonlight Sentinel	yes	30	talk	31658	Tablet of Vision	Others/25_19@181264,36640,-4789																			
+83	Saga of the Moonlight Sentinel	yes	31	hunt							27306		1	1.0	1			H:27306=1								
+83	Saga of the Moonlight Sentinel	yes	32	talk	31658	Tablet of Vision	Others/25_19@181264,36640,-4789																			
+83	Saga of the Moonlight Sentinel	yes	33	talk	30702	Bernard	Hunters/HuntersNPCs@117598,77264,-2585			7106:-1									done	57:5000000;6622:1	2299404	0				
+84	Saga of the Ghost Sentinel	yes	1	talk	30702	Bernard	Hunters/HuntersNPCs@117598,77264,-2585		7107:1																	
+84	Saga of the Ghost Sentinel	yes	2	talk	31604	Grimst	Hunters/HuntersNPCs@115664,77136,-2650																			
+84	Saga of the Ghost Sentinel	yes	3	talk	31587	Gedrik	Goddard/GoddardNPCs@146628,-58776,-2972																			
+84	Saga of the Ghost Sentinel	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+84	Saga of the Ghost Sentinel	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+84	Saga of the Ghost Sentinel	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+84	Saga of the Ghost Sentinel	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+84	Saga of the Ghost Sentinel	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+84	Saga of the Ghost Sentinel	yes	9	talk	31587	Gedrik	Goddard/GoddardNPCs@146628,-58776,-2972		7521:1	7080:1																
+84	Saga of the Ghost Sentinel	yes	10	talk	31604	Grimst	Hunters/HuntersNPCs@115664,77136,-2650		7282:1	7521:1																
+84	Saga of the Ghost Sentinel	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7282:1																
+84	Saga of the Ghost Sentinel	yes	12	hunt							27214;27215;27216	7313	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+84	Saga of the Ghost Sentinel	yes	13	talk	31649	Tablet of Vision	Rune/RuneNPCs@71344,-82704,-4272			7313:-1																
+84	Saga of the Ghost Sentinel	yes	14	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840																			
+84	Saga of the Ghost Sentinel	yes	15	hunt							27298	7344	1	1.0	1			H:27298=1								
+84	Saga of the Ghost Sentinel	yes	16	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840			7344:1																
+84	Saga of the Ghost Sentinel	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+84	Saga of the Ghost Sentinel	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+84	Saga of the Ghost Sentinel	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+84	Saga of the Ghost Sentinel	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+84	Saga of the Ghost Sentinel	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+84	Saga of the Ghost Sentinel	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+84	Saga of the Ghost Sentinel	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+84	Saga of the Ghost Sentinel	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+84	Saga of the Ghost Sentinel	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+84	Saga of the Ghost Sentinel	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+84	Saga of the Ghost Sentinel	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+84	Saga of the Ghost Sentinel	yes	24	talk	31640	Pilgrim of Darkness	Goddard/GoddardNPCs@160082,-47862,-3678		7375:1	7081:1																
+84	Saga of the Ghost Sentinel	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7375:1																
+84	Saga of the Ghost Sentinel	yes	26	talk	31641	Pilgrim of Darkness	Goddard/GoddardNPCs@147408,-64016,-3430																			
+84	Saga of the Ghost Sentinel	yes	27	hunt							21646;21647;21648;21649;21650;21651	7499	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+84	Saga of the Ghost Sentinel	yes	28	hunt							27233	7406	1	1.0	1			H:27233=1								
+84	Saga of the Ghost Sentinel	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7406:1;7499:-1																
+84	Saga of the Ghost Sentinel	yes	30	talk	31659	Tablet of Vision	Others/23_20@124304,82128,-2795																			
+84	Saga of the Ghost Sentinel	yes	31	hunt							27307		1	1.0	1			H:27307=1								
+84	Saga of the Ghost Sentinel	yes	32	talk	31659	Tablet of Vision	Others/23_20@124304,82128,-2795																			
+84	Saga of the Ghost Sentinel	yes	33	talk	30702	Bernard	Hunters/HuntersNPCs@117598,77264,-2585			7107:-1									done	57:5000000;6622:1	2299404	0				
+85	Saga of the Cardinal	yes	1	talk	30191	Hollint	Oren/OrenNPCs@83634,52927,-1443		7087:1																	
+85	Saga of the Cardinal	yes	2	talk	31588	Agnes	Goddard/GoddardNPCs@149488,-57152,-2979																			
+85	Saga of the Cardinal	yes	3	talk	31626	Duncan	Goddard/GoddardNPCs@149312,-112484,-2065																			
+85	Saga of the Cardinal	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+85	Saga of the Cardinal	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+85	Saga of the Cardinal	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+85	Saga of the Cardinal	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+85	Saga of the Cardinal	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+85	Saga of the Cardinal	yes	9	talk	31626	Duncan	Goddard/GoddardNPCs@149312,-112484,-2065		7522:1	7080:1																
+85	Saga of the Cardinal	yes	10	talk	31588	Agnes	Goddard/GoddardNPCs@149488,-57152,-2979		7283:1	7522:1																
+85	Saga of the Cardinal	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7283:1																
+85	Saga of the Cardinal	yes	12	hunt							27214;27215;27216	7314	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+85	Saga of the Cardinal	yes	13	talk	31647	Tablet of Vision	Rune/RuneNPCs@94160,-88912,-3792			7314:-1																
+85	Saga of the Cardinal	yes	14	talk	31651	Tablet of Vision	Others/23_17@119472,-28688,-3776																			
+85	Saga of the Cardinal	yes	15	hunt							27267	7345	1	1.0	1			H:27267=1								
+85	Saga of the Cardinal	yes	16	talk	31651	Tablet of Vision	Others/23_17@119472,-28688,-3776			7345:1																
+85	Saga of the Cardinal	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+85	Saga of the Cardinal	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+85	Saga of the Cardinal	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+85	Saga of the Cardinal	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+85	Saga of the Cardinal	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+85	Saga of the Cardinal	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+85	Saga of the Cardinal	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+85	Saga of the Cardinal	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+85	Saga of the Cardinal	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+85	Saga of the Cardinal	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+85	Saga of the Cardinal	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+85	Saga of the Cardinal	yes	24	talk	31280	Bastian	Goddard/GoddardNPCs@148048,-52416,-2736		7376:1	7081:1																
+85	Saga of the Cardinal	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7376:1																
+85	Saga of the Cardinal	yes	26	talk	31280	Bastian	Goddard/GoddardNPCs@148048,-52416,-2736																			
+85	Saga of the Cardinal	yes	27	hunt							21646;21647;21648;21649;21650;21651	7500	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+85	Saga of the Cardinal	yes	28	hunt							27234	7407	1	1.0	1			H:27234=1								
+85	Saga of the Cardinal	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7407:1;7500:-1																
+85	Saga of the Cardinal	yes	30	talk	31658	Tablet of Vision	Others/25_19@181264,36640,-4789																			
+85	Saga of the Cardinal	yes	31	hunt							27274		1	1.0	1			H:27274=1								
+85	Saga of the Cardinal	yes	32	talk	31658	Tablet of Vision	Others/25_19@181264,36640,-4789																			
+85	Saga of the Cardinal	yes	33	talk	30191	Hollint	Oren/OrenNPCs@83634,52927,-1443			7087:-1									done	57:5000000;6622:1	2299404	0				
+86	Saga of the Hierophant	yes	1	talk	30191	Hollint	Oren/OrenNPCs@83634,52927,-1443		7089:1																	
+86	Saga of the Hierophant	yes	2	talk	31588	Agnes	Goddard/GoddardNPCs@149488,-57152,-2979																			
+86	Saga of the Hierophant	yes	3	talk	31626	Duncan	Goddard/GoddardNPCs@149312,-112484,-2065																			
+86	Saga of the Hierophant	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+86	Saga of the Hierophant	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+86	Saga of the Hierophant	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+86	Saga of the Hierophant	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+86	Saga of the Hierophant	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+86	Saga of the Hierophant	yes	9	talk	31626	Duncan	Goddard/GoddardNPCs@149312,-112484,-2065		7523:1	7080:1																
+86	Saga of the Hierophant	yes	10	talk	31588	Agnes	Goddard/GoddardNPCs@149488,-57152,-2979		7284:1	7523:1																
+86	Saga of the Hierophant	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7284:1																
+86	Saga of the Hierophant	yes	12	hunt							27214;27215;27216	7315	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+86	Saga of the Hierophant	yes	13	talk	31648	Tablet of Vision	Rune/RuneNPCs@80240,-72720,-4468			7315:-1																
+86	Saga of the Hierophant	yes	14	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840																			
+86	Saga of the Hierophant	yes	15	hunt							27269	7346	1	1.0	1			H:27269=1								
+86	Saga of the Hierophant	yes	16	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840			7346:1																
+86	Saga of the Hierophant	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+86	Saga of the Hierophant	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+86	Saga of the Hierophant	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+86	Saga of the Hierophant	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+86	Saga of the Hierophant	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+86	Saga of the Hierophant	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+86	Saga of the Hierophant	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+86	Saga of the Hierophant	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+86	Saga of the Hierophant	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+86	Saga of the Hierophant	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+86	Saga of the Hierophant	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+86	Saga of the Hierophant	yes	24	talk	31280	Bastian	Goddard/GoddardNPCs@148048,-52416,-2736		7377:1	7081:1																
+86	Saga of the Hierophant	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7377:1																
+86	Saga of the Hierophant	yes	26	talk	31280	Bastian	Goddard/GoddardNPCs@148048,-52416,-2736																			
+86	Saga of the Hierophant	yes	27	hunt							21646;21647;21648;21649;21650;21651	7501	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+86	Saga of the Hierophant	yes	28	hunt							27235	7408	1	1.0	1			H:27235=1								
+86	Saga of the Hierophant	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7408:1;7501:-1																
+86	Saga of the Hierophant	yes	30	talk	31659	Tablet of Vision	Others/23_20@124304,82128,-2795																			
+86	Saga of the Hierophant	yes	31	hunt							27275		1	1.0	1			H:27275=1								
+86	Saga of the Hierophant	yes	32	talk	31659	Tablet of Vision	Others/23_20@124304,82128,-2795																			
+86	Saga of the Hierophant	yes	33	talk	30191	Hollint	Oren/OrenNPCs@83634,52927,-1443			7089:-1									done	57:5000000;6622:1	2299404	0				
+87	Saga of Eva's Saint	yes	1	talk	30191	Hollint	Oren/OrenNPCs@83634,52927,-1443		7088:1																	
+87	Saga of Eva's Saint	yes	2	talk	31588	Agnes	Goddard/GoddardNPCs@149488,-57152,-2979																			
+87	Saga of Eva's Saint	yes	3	talk	31626	Duncan	Goddard/GoddardNPCs@149312,-112484,-2065																			
+87	Saga of Eva's Saint	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+87	Saga of Eva's Saint	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+87	Saga of Eva's Saint	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+87	Saga of Eva's Saint	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+87	Saga of Eva's Saint	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+87	Saga of Eva's Saint	yes	9	talk	31626	Duncan	Goddard/GoddardNPCs@149312,-112484,-2065		7524:1	7080:1																
+87	Saga of Eva's Saint	yes	10	talk	31588	Agnes	Goddard/GoddardNPCs@149488,-57152,-2979		7285:1	7524:1																
+87	Saga of Eva's Saint	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7285:1																
+87	Saga of Eva's Saint	yes	12	hunt							27214;27215;27216	7316	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+87	Saga of Eva's Saint	yes	13	talk	31649	Tablet of Vision	Rune/RuneNPCs@71344,-82704,-4272			7316:-1																
+87	Saga of Eva's Saint	yes	14	talk	31653	Tablet of Vision	Others/24_15@162848,-76496,-3051																			
+87	Saga of Eva's Saint	yes	15	hunt							27266	7347	1	1.0	1			H:27266=1								
+87	Saga of Eva's Saint	yes	16	talk	31653	Tablet of Vision	Others/24_15@162848,-76496,-3051			7347:1																
+87	Saga of Eva's Saint	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+87	Saga of Eva's Saint	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+87	Saga of Eva's Saint	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+87	Saga of Eva's Saint	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+87	Saga of Eva's Saint	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+87	Saga of Eva's Saint	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+87	Saga of Eva's Saint	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+87	Saga of Eva's Saint	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+87	Saga of Eva's Saint	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+87	Saga of Eva's Saint	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+87	Saga of Eva's Saint	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+87	Saga of Eva's Saint	yes	24	talk	31280	Bastian	Goddard/GoddardNPCs@148048,-52416,-2736		7378:1	7081:1																
+87	Saga of Eva's Saint	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7378:1																
+87	Saga of Eva's Saint	yes	26	talk	31280	Bastian	Goddard/GoddardNPCs@148048,-52416,-2736																			
+87	Saga of Eva's Saint	yes	27	hunt							21646;21647;21648;21649;21650;21651	7502	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+87	Saga of Eva's Saint	yes	28	hunt							27236	7409	1	1.0	1			H:27236=1								
+87	Saga of Eva's Saint	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7409:1;7502:-1																
+87	Saga of Eva's Saint	yes	30	talk	31657	Tablet of Vision	Others/21_16@46016,-36368,-1659																			
+87	Saga of Eva's Saint	yes	31	hunt							27276		1	1.0	1			H:27276=1								
+87	Saga of Eva's Saint	yes	32	talk	31657	Tablet of Vision	Others/21_16@46016,-36368,-1659																			
+87	Saga of Eva's Saint	yes	33	talk	30191	Hollint	Oren/OrenNPCs@83634,52927,-1443			7088:-1									done	57:5000000;6622:1	2299404	0				
+88	Saga of the Archmage	yes	1	talk	30176	Valleria	Oren/IvoryTowerNPCs@85675,15994,-2799		7082:1																	
+88	Saga of the Archmage	yes	2	talk	31282	Justin	Goddard/GoddardNPCs@146688,-52576,-2736																			
+88	Saga of the Archmage	yes	3	talk	31627	Mist	Goddard/GoddardNPCs@145232,-104736,-3681																			
+88	Saga of the Archmage	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+88	Saga of the Archmage	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+88	Saga of the Archmage	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+88	Saga of the Archmage	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+88	Saga of the Archmage	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+88	Saga of the Archmage	yes	9	talk	31627	Mist	Goddard/GoddardNPCs@145232,-104736,-3681		7529:1	7080:1																
+88	Saga of the Archmage	yes	10	talk	31282	Justin	Goddard/GoddardNPCs@146688,-52576,-2736		7286:1	7529:1																
+88	Saga of the Archmage	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7286:1																
+88	Saga of the Archmage	yes	12	hunt							27214;27215;27216	7317	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+88	Saga of the Archmage	yes	13	talk	31647	Tablet of Vision	Rune/RuneNPCs@94160,-88912,-3792			7317:-1																
+88	Saga of the Archmage	yes	14	talk	31650	Tablet of Vision	Others/25_16@191056,-40576,-3024																			
+88	Saga of the Archmage	yes	15	hunt							27250	7348	1	1.0	1			H:27250=1								
+88	Saga of the Archmage	yes	16	talk	31650	Tablet of Vision	Others/25_16@191056,-40576,-3024			7348:1																
+88	Saga of the Archmage	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+88	Saga of the Archmage	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+88	Saga of the Archmage	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+88	Saga of the Archmage	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+88	Saga of the Archmage	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+88	Saga of the Archmage	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+88	Saga of the Archmage	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+88	Saga of the Archmage	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+88	Saga of the Archmage	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+88	Saga of the Archmage	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+88	Saga of the Archmage	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+88	Saga of the Archmage	yes	24	talk	31282	Justin	Goddard/GoddardNPCs@146688,-52576,-2736		7379:1	7081:1																
+88	Saga of the Archmage	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7379:1																
+88	Saga of the Archmage	yes	26	talk	31282	Justin	Goddard/GoddardNPCs@146688,-52576,-2736																			
+88	Saga of the Archmage	yes	27	hunt							21646;21647;21648;21649;21650;21651	7503	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+88	Saga of the Archmage	yes	28	hunt							27237	7410	1	1.0	1			H:27237=1								
+88	Saga of the Archmage	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7410:1;7503:-1																
+88	Saga of the Archmage	yes	30	talk	31657	Tablet of Vision	Others/21_16@46016,-36368,-1659																			
+88	Saga of the Archmage	yes	31	hunt							27254		1	1.0	1			H:27254=1								
+88	Saga of the Archmage	yes	32	talk	31657	Tablet of Vision	Others/21_16@46016,-36368,-1659																			
+88	Saga of the Archmage	yes	33	talk	30176	Valleria	Oren/IvoryTowerNPCs@85675,15994,-2799			7082:-1									done	57:5000000;6622:1	2299404	0				
+89	Saga of the Mystic Muse	yes	1	talk	30174	Arkenias	Oren/IvoryTowerNPCs@85675,15994,-2285		7083:1																	
+89	Saga of the Mystic Muse	yes	2	talk	31283	Alminas	Goddard/GoddardNPCs@146416,-52564,-2736																			
+89	Saga of the Mystic Muse	yes	3	talk	31627	Mist	Goddard/GoddardNPCs@145232,-104736,-3681																			
+89	Saga of the Mystic Muse	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+89	Saga of the Mystic Muse	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+89	Saga of the Mystic Muse	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+89	Saga of the Mystic Muse	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+89	Saga of the Mystic Muse	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+89	Saga of the Mystic Muse	yes	9	talk	31627	Mist	Goddard/GoddardNPCs@145232,-104736,-3681		7530:1	7080:1																
+89	Saga of the Mystic Muse	yes	10	talk	31283	Alminas	Goddard/GoddardNPCs@146416,-52564,-2736		7287:1	7530:1																
+89	Saga of the Mystic Muse	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7287:1																
+89	Saga of the Mystic Muse	yes	12	hunt							27214;27215;27216	7318	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+89	Saga of the Mystic Muse	yes	13	talk	31648	Tablet of Vision	Rune/RuneNPCs@80240,-72720,-4468			7318:-1																
+89	Saga of the Mystic Muse	yes	14	talk	31651	Tablet of Vision	Others/23_17@119472,-28688,-3776																			
+89	Saga of the Mystic Muse	yes	15	hunt							27251	7349	1	1.0	1			H:27251=1								
+89	Saga of the Mystic Muse	yes	16	talk	31651	Tablet of Vision	Others/23_17@119472,-28688,-3776			7349:1																
+89	Saga of the Mystic Muse	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+89	Saga of the Mystic Muse	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+89	Saga of the Mystic Muse	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+89	Saga of the Mystic Muse	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+89	Saga of the Mystic Muse	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+89	Saga of the Mystic Muse	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+89	Saga of the Mystic Muse	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+89	Saga of the Mystic Muse	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+89	Saga of the Mystic Muse	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+89	Saga of the Mystic Muse	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+89	Saga of the Mystic Muse	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+89	Saga of the Mystic Muse	yes	24	talk	31283	Alminas	Goddard/GoddardNPCs@146416,-52564,-2736		7380:1	7081:1																
+89	Saga of the Mystic Muse	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7380:1																
+89	Saga of the Mystic Muse	yes	26	talk	31283	Alminas	Goddard/GoddardNPCs@146416,-52564,-2736																			
+89	Saga of the Mystic Muse	yes	27	hunt							21646;21647;21648;21649;21650;21651	7504	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+89	Saga of the Mystic Muse	yes	28	hunt							27238	7411	1	1.0	1			H:27238=1								
+89	Saga of the Mystic Muse	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7411:1;7504:-1																
+89	Saga of the Mystic Muse	yes	30	talk	31658	Tablet of Vision	Others/25_19@181264,36640,-4789																			
+89	Saga of the Mystic Muse	yes	31	hunt							27255		1	1.0	1			H:27255=1								
+89	Saga of the Mystic Muse	yes	32	talk	31658	Tablet of Vision	Others/25_19@181264,36640,-4789																			
+89	Saga of the Mystic Muse	yes	33	talk	30174	Arkenias	Oren/IvoryTowerNPCs@85675,15994,-2285			7083:-1									done	57:5000000;6622:1	2299404	0				
+90	Saga of the Storm Screamer	yes	1	talk	30175	Fairen	Oren/IvoryTowerNPCs@85675,15994,-1769		7084:1																	
+90	Saga of the Storm Screamer	yes	2	talk	31287	Kamilen	Goddard/GoddardNPCs@145168,-54880,-2965																			
+90	Saga of the Storm Screamer	yes	3	talk	31627	Mist	Goddard/GoddardNPCs@145232,-104736,-3681																			
+90	Saga of the Storm Screamer	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+90	Saga of the Storm Screamer	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+90	Saga of the Storm Screamer	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+90	Saga of the Storm Screamer	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+90	Saga of the Storm Screamer	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+90	Saga of the Storm Screamer	yes	9	talk	31627	Mist	Goddard/GoddardNPCs@145232,-104736,-3681		7531:1	7080:1																
+90	Saga of the Storm Screamer	yes	10	talk	31287	Kamilen	Goddard/GoddardNPCs@145168,-54880,-2965		7288:1	7531:1																
+90	Saga of the Storm Screamer	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7288:1																
+90	Saga of the Storm Screamer	yes	12	hunt							27214;27215;27216	7319	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+90	Saga of the Storm Screamer	yes	13	talk	31649	Tablet of Vision	Rune/RuneNPCs@71344,-82704,-4272			7319:-1																
+90	Saga of the Storm Screamer	yes	14	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840																			
+90	Saga of the Storm Screamer	yes	15	hunt							27252	7350	1	1.0	1			H:27252=1								
+90	Saga of the Storm Screamer	yes	16	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840			7350:1																
+90	Saga of the Storm Screamer	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+90	Saga of the Storm Screamer	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+90	Saga of the Storm Screamer	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+90	Saga of the Storm Screamer	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+90	Saga of the Storm Screamer	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+90	Saga of the Storm Screamer	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+90	Saga of the Storm Screamer	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+90	Saga of the Storm Screamer	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+90	Saga of the Storm Screamer	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+90	Saga of the Storm Screamer	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+90	Saga of the Storm Screamer	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+90	Saga of the Storm Screamer	yes	24	talk	31287	Kamilen	Goddard/GoddardNPCs@145168,-54880,-2965		7381:1	7081:1																
+90	Saga of the Storm Screamer	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7381:1																
+90	Saga of the Storm Screamer	yes	26	talk	31287	Kamilen	Goddard/GoddardNPCs@145168,-54880,-2965																			
+90	Saga of the Storm Screamer	yes	27	hunt							21646;21647;21648;21649;21650;21651	7505	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+90	Saga of the Storm Screamer	yes	28	hunt							27239	7412	1	1.0	1			H:27239=1								
+90	Saga of the Storm Screamer	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7412:1;7505:-1																
+90	Saga of the Storm Screamer	yes	30	talk	31659	Tablet of Vision	Others/23_20@124304,82128,-2795																			
+90	Saga of the Storm Screamer	yes	31	hunt							27256		1	1.0	1			H:27256=1								
+90	Saga of the Storm Screamer	yes	32	talk	31659	Tablet of Vision	Others/23_20@124304,82128,-2795																			
+90	Saga of the Storm Screamer	yes	33	talk	30175	Fairen	Oren/IvoryTowerNPCs@85675,15994,-1769			7084:-1									done	57:5000000;6622:1	2299404	0				
+91	Saga of the Arcana Lord	yes	1	talk	31605	Kinsley	Oren/IvoryTowerNPCs@85728,16416,-2802		7110:1																	
+91	Saga of the Arcana Lord	yes	2	talk	31585	Sparky the Cat	Goddard/GoddardNPCs@146688,-52592,-2736																			
+91	Saga of the Arcana Lord	yes	3	talk	31622	Keats	Goddard/GoddardNPCs@149760,-112928,-2065																			
+91	Saga of the Arcana Lord	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+91	Saga of the Arcana Lord	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+91	Saga of the Arcana Lord	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+91	Saga of the Arcana Lord	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+91	Saga of the Arcana Lord	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+91	Saga of the Arcana Lord	yes	9	talk	31622	Keats	Goddard/GoddardNPCs@149760,-112928,-2065		7604:1	7080:1																
+91	Saga of the Arcana Lord	yes	10	talk	31585	Sparky the Cat	Goddard/GoddardNPCs@146688,-52592,-2736		7289:1	7604:1																
+91	Saga of the Arcana Lord	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7289:1																
+91	Saga of the Arcana Lord	yes	12	hunt							27214;27215;27216	7320	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+91	Saga of the Arcana Lord	yes	13	talk	31647	Tablet of Vision	Rune/RuneNPCs@94160,-88912,-3792			7320:-1																
+91	Saga of the Arcana Lord	yes	14	talk	31651	Tablet of Vision	Others/23_17@119472,-28688,-3776																			
+91	Saga of the Arcana Lord	yes	15	hunt							27313	7351	1	1.0	1			H:27313=1								
+91	Saga of the Arcana Lord	yes	16	talk	31651	Tablet of Vision	Others/23_17@119472,-28688,-3776			7351:1																
+91	Saga of the Arcana Lord	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+91	Saga of the Arcana Lord	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+91	Saga of the Arcana Lord	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+91	Saga of the Arcana Lord	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+91	Saga of the Arcana Lord	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+91	Saga of the Arcana Lord	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+91	Saga of the Arcana Lord	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+91	Saga of the Arcana Lord	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+91	Saga of the Arcana Lord	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+91	Saga of the Arcana Lord	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+91	Saga of the Arcana Lord	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+91	Saga of the Arcana Lord	yes	24	talk	31608	Belinda	Goddard/GoddardNPCs@146560,-53632,-2736		7382:1	7081:1																
+91	Saga of the Arcana Lord	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7382:1																
+91	Saga of the Arcana Lord	yes	26	talk	31608	Belinda	Goddard/GoddardNPCs@146560,-53632,-2736																			
+91	Saga of the Arcana Lord	yes	27	hunt							21646;21647;21648;21649;21650;21651	7506	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+91	Saga of the Arcana Lord	yes	28	hunt							27240	7413	1	1.0	1			H:27240=1								
+91	Saga of the Arcana Lord	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7413:1;7506:-1																
+91	Saga of the Arcana Lord	yes	30	talk	31658	Tablet of Vision	Others/25_19@181264,36640,-4789																			
+91	Saga of the Arcana Lord	yes	31	hunt							27310		1	1.0	1			H:27310=1								
+91	Saga of the Arcana Lord	yes	32	talk	31658	Tablet of Vision	Others/25_19@181264,36640,-4789																			
+91	Saga of the Arcana Lord	yes	33	talk	31605	Kinsley	Oren/IvoryTowerNPCs@85728,16416,-2802			7110:-1									done	57:5000000;6622:1	2299404	0				
+92	Saga of the Elemental Master	yes	1	talk	30174	Arkenias	Oren/IvoryTowerNPCs@85675,15994,-2285		7111:1																	
+92	Saga of the Elemental Master	yes	2	talk	31614	Radyss	Aden/AdenNPCs@145928,22768,-2116																			
+92	Saga of the Elemental Master	yes	3	talk	31281	Cerenas	Goddard/GoddardNPCs@147376,-52416,-2736																			
+92	Saga of the Elemental Master	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+92	Saga of the Elemental Master	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+92	Saga of the Elemental Master	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+92	Saga of the Elemental Master	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+92	Saga of the Elemental Master	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+92	Saga of the Elemental Master	yes	9	talk	31281	Cerenas	Goddard/GoddardNPCs@147376,-52416,-2736		7605:1	7080:1																
+92	Saga of the Elemental Master	yes	10	talk	31614	Radyss	Aden/AdenNPCs@145928,22768,-2116		7290:1	7605:1																
+92	Saga of the Elemental Master	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7290:1																
+92	Saga of the Elemental Master	yes	12	hunt							27214;27215;27216	7321	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+92	Saga of the Elemental Master	yes	13	talk	31648	Tablet of Vision	Rune/RuneNPCs@80240,-72720,-4468			7321:-1																
+92	Saga of the Elemental Master	yes	14	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840																			
+92	Saga of the Elemental Master	yes	15	hunt							27314	7352	1	1.0	1			H:27314=1								
+92	Saga of the Elemental Master	yes	16	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840			7352:1																
+92	Saga of the Elemental Master	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+92	Saga of the Elemental Master	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+92	Saga of the Elemental Master	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+92	Saga of the Elemental Master	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+92	Saga of the Elemental Master	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+92	Saga of the Elemental Master	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+92	Saga of the Elemental Master	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+92	Saga of the Elemental Master	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+92	Saga of the Elemental Master	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+92	Saga of the Elemental Master	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+92	Saga of the Elemental Master	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+92	Saga of the Elemental Master	yes	24	talk	31614	Radyss	Aden/AdenNPCs@145928,22768,-2116		7383:1	7081:1																
+92	Saga of the Elemental Master	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7383:1																
+92	Saga of the Elemental Master	yes	26	talk	31614	Radyss	Aden/AdenNPCs@145928,22768,-2116																			
+92	Saga of the Elemental Master	yes	27	hunt							21646;21647;21648;21649;21650;21651	7507	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+92	Saga of the Elemental Master	yes	28	hunt							27241	7414	1	1.0	1			H:27241=1								
+92	Saga of the Elemental Master	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7414:1;7507:-1																
+92	Saga of the Elemental Master	yes	30	talk	31659	Tablet of Vision	Others/23_20@124304,82128,-2795																			
+92	Saga of the Elemental Master	yes	31	hunt							27311		1	1.0	1			H:27311=1								
+92	Saga of the Elemental Master	yes	32	talk	31659	Tablet of Vision	Others/23_20@124304,82128,-2795																			
+92	Saga of the Elemental Master	yes	33	talk	30174	Arkenias	Oren/IvoryTowerNPCs@85675,15994,-2285			7111:-1									done	57:5000000;6622:1	2299404	0				
+93	Saga of the Spectral Master	yes	1	talk	30175	Fairen	Oren/IvoryTowerNPCs@85675,15994,-1769		7112:1																	
+93	Saga of the Spectral Master	yes	2	talk	31613	Noctisse	Aden/AdenNPCs@144172,23664,-2118																			
+93	Saga of the Spectral Master	yes	3	talk	31287	Kamilen	Goddard/GoddardNPCs@145168,-54880,-2965																			
+93	Saga of the Spectral Master	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+93	Saga of the Spectral Master	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+93	Saga of the Spectral Master	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+93	Saga of the Spectral Master	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+93	Saga of the Spectral Master	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+93	Saga of the Spectral Master	yes	9	talk	31287	Kamilen	Goddard/GoddardNPCs@145168,-54880,-2965		7606:1	7080:1																
+93	Saga of the Spectral Master	yes	10	talk	31613	Noctisse	Aden/AdenNPCs@144172,23664,-2118		7291:1	7606:1																
+93	Saga of the Spectral Master	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7291:1																
+93	Saga of the Spectral Master	yes	12	hunt							27214;27215;27216	7322	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+93	Saga of the Spectral Master	yes	13	talk	31649	Tablet of Vision	Rune/RuneNPCs@71344,-82704,-4272			7322:-1																
+93	Saga of the Spectral Master	yes	14	talk	31653	Tablet of Vision	Others/24_15@162848,-76496,-3051																			
+93	Saga of the Spectral Master	yes	15	hunt							27315	7353	1	1.0	1			H:27315=1								
+93	Saga of the Spectral Master	yes	16	talk	31653	Tablet of Vision	Others/24_15@162848,-76496,-3051			7353:1																
+93	Saga of the Spectral Master	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+93	Saga of the Spectral Master	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+93	Saga of the Spectral Master	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+93	Saga of the Spectral Master	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+93	Saga of the Spectral Master	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+93	Saga of the Spectral Master	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+93	Saga of the Spectral Master	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+93	Saga of the Spectral Master	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+93	Saga of the Spectral Master	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+93	Saga of the Spectral Master	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+93	Saga of the Spectral Master	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+93	Saga of the Spectral Master	yes	24	talk	30175	Fairen	Oren/IvoryTowerNPCs@85675,15994,-1769		7384:1	7081:1																
+93	Saga of the Spectral Master	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7384:1																
+93	Saga of the Spectral Master	yes	26	talk	31613	Noctisse	Aden/AdenNPCs@144172,23664,-2118																			
+93	Saga of the Spectral Master	yes	27	hunt							21646;21647;21648;21649;21650;21651	7508	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+93	Saga of the Spectral Master	yes	28	hunt							27242	7415	1	1.0	1			H:27242=1								
+93	Saga of the Spectral Master	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7415:1;7508:-1																
+93	Saga of the Spectral Master	yes	30	talk	31656	Tablet of Vision	Others/21_16@47376,-56880,-2340																			
+93	Saga of the Spectral Master	yes	31	hunt							27312		1	1.0	1			H:27312=1								
+93	Saga of the Spectral Master	yes	32	talk	31656	Tablet of Vision	Others/21_16@47376,-56880,-2340																			
+93	Saga of the Spectral Master	yes	33	talk	30175	Fairen	Oren/IvoryTowerNPCs@85675,15994,-1769			7112:-1									done	57:5000000;6622:1	2299404	0				
+94	Saga of the Soultaker	yes	1	talk	30832	Hardin	Giran/GiranNPCs@105745,114255,-3136		7085:1																	
+94	Saga of the Soultaker	yes	2	talk	31279	Gregory	Goddard/GoddardNPCs@147712,-52688,-2731																			
+94	Saga of the Soultaker	yes	3	talk	31623	Bavarin	Goddard/GoddardNPCs@157216,-109328,-2672																			
+94	Saga of the Soultaker	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+94	Saga of the Soultaker	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+94	Saga of the Soultaker	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+94	Saga of the Soultaker	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+94	Saga of the Soultaker	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+94	Saga of the Soultaker	yes	9	talk	31623	Bavarin	Goddard/GoddardNPCs@157216,-109328,-2672		7533:1	7080:1																
+94	Saga of the Soultaker	yes	10	talk	31279	Gregory	Goddard/GoddardNPCs@147712,-52688,-2731		7292:1	7533:1																
+94	Saga of the Soultaker	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7292:1																
+94	Saga of the Soultaker	yes	12	hunt							27214;27215;27216	7323	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+94	Saga of the Soultaker	yes	13	talk	31648	Tablet of Vision	Rune/RuneNPCs@80240,-72720,-4468			7323:-1																
+94	Saga of the Soultaker	yes	14	talk	31650	Tablet of Vision	Others/25_16@191056,-40576,-3024																			
+94	Saga of the Soultaker	yes	15	hunt							27257	7354	1	1.0	1			H:27257=1								
+94	Saga of the Soultaker	yes	16	talk	31650	Tablet of Vision	Others/25_16@191056,-40576,-3024			7354:1																
+94	Saga of the Soultaker	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+94	Saga of the Soultaker	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+94	Saga of the Soultaker	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+94	Saga of the Soultaker	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+94	Saga of the Soultaker	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+94	Saga of the Soultaker	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+94	Saga of the Soultaker	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+94	Saga of the Soultaker	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+94	Saga of the Soultaker	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+94	Saga of the Soultaker	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+94	Saga of the Soultaker	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+94	Saga of the Soultaker	yes	24	talk	31279	Gregory	Goddard/GoddardNPCs@147712,-52688,-2731		7385:1	7081:1																
+94	Saga of the Soultaker	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7385:1																
+94	Saga of the Soultaker	yes	26	talk	31279	Gregory	Goddard/GoddardNPCs@147712,-52688,-2731																			
+94	Saga of the Soultaker	yes	27	hunt							21646;21647;21648;21649;21650;21651	7509	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+94	Saga of the Soultaker	yes	28	hunt							27243	7416	1	1.0	1			H:27243=1								
+94	Saga of the Soultaker	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7416:1;7509:-1																
+94	Saga of the Soultaker	yes	30	talk	31657	Tablet of Vision	Others/21_16@46016,-36368,-1659																			
+94	Saga of the Soultaker	yes	31	hunt							27265		1	1.0	1			H:27265=1								
+94	Saga of the Soultaker	yes	32	talk	31657	Tablet of Vision	Others/21_16@46016,-36368,-1659																			
+94	Saga of the Soultaker	yes	33	talk	30832	Hardin	Giran/GiranNPCs@105745,114255,-3136			7085:-1									done	57:5000000;6622:1	2299404	0				
+95	Saga of the Hell Knight	yes	1	talk	31582	Mordred	Giran/GiranNPCs@104840,113260,-3184		7086:1																	
+95	Saga of the Hell Knight	yes	2	talk	31297	Bayard	Goddard/GoddardNPCs@147504,-59424,-2982																			
+95	Saga of the Hell Knight	yes	3	talk	31623	Bavarin	Goddard/GoddardNPCs@157216,-109328,-2672																			
+95	Saga of the Hell Knight	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+95	Saga of the Hell Knight	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+95	Saga of the Hell Knight	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+95	Saga of the Hell Knight	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+95	Saga of the Hell Knight	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+95	Saga of the Hell Knight	yes	9	talk	31623	Bavarin	Goddard/GoddardNPCs@157216,-109328,-2672		7532:1	7080:1																
+95	Saga of the Hell Knight	yes	10	talk	31297	Bayard	Goddard/GoddardNPCs@147504,-59424,-2982		7293:1	7532:1																
+95	Saga of the Hell Knight	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7293:1																
+95	Saga of the Hell Knight	yes	12	hunt							27214;27215;27216	7324	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+95	Saga of the Hell Knight	yes	13	talk	31647	Tablet of Vision	Rune/RuneNPCs@94160,-88912,-3792			7324:-1																
+95	Saga of the Hell Knight	yes	14	talk	31653	Tablet of Vision	Others/24_15@162848,-76496,-3051																			
+95	Saga of the Hell Knight	yes	15	hunt							27258	7355	1	1.0	1			H:27258=1								
+95	Saga of the Hell Knight	yes	16	talk	31653	Tablet of Vision	Others/24_15@162848,-76496,-3051			7355:1																
+95	Saga of the Hell Knight	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+95	Saga of the Hell Knight	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+95	Saga of the Hell Knight	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+95	Saga of the Hell Knight	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+95	Saga of the Hell Knight	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+95	Saga of the Hell Knight	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+95	Saga of the Hell Knight	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+95	Saga of the Hell Knight	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+95	Saga of the Hell Knight	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+95	Saga of the Hell Knight	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+95	Saga of the Hell Knight	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+95	Saga of the Hell Knight	yes	24	talk	31297	Bayard	Goddard/GoddardNPCs@147504,-59424,-2982		7386:1	7081:1																
+95	Saga of the Hell Knight	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7386:1																
+95	Saga of the Hell Knight	yes	26	talk	31297	Bayard	Goddard/GoddardNPCs@147504,-59424,-2982																			
+95	Saga of the Hell Knight	yes	27	hunt							21646;21647;21648;21649;21650;21651	7510	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+95	Saga of the Hell Knight	yes	28	hunt							27244	7417	1	1.0	1			H:27244=1								
+95	Saga of the Hell Knight	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7417:1;7510:-1																
+95	Saga of the Hell Knight	yes	30	talk	31656	Tablet of Vision	Others/21_16@47376,-56880,-2340																			
+95	Saga of the Hell Knight	yes	31	hunt							27263		1	1.0	1			H:27263=1								
+95	Saga of the Hell Knight	yes	32	talk	31656	Tablet of Vision	Others/21_16@47376,-56880,-2340																			
+95	Saga of the Hell Knight	yes	33	talk	31582	Mordred	Giran/GiranNPCs@104840,113260,-3184			7086:-1									done	57:5000000;6622:1	2299404	0				
+96	Saga of the Spectral Dancer	yes	1	talk	31582	Mordred	Giran/GiranNPCs@104840,113260,-3184		7092:1																	
+96	Saga of the Spectral Dancer	yes	2	talk	31284	Elena	Goddard/GoddardNPCs@147840,-53872,-2731																			
+96	Saga of the Spectral Dancer	yes	3	talk	31623	Bavarin	Goddard/GoddardNPCs@157216,-109328,-2672																			
+96	Saga of the Spectral Dancer	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+96	Saga of the Spectral Dancer	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+96	Saga of the Spectral Dancer	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+96	Saga of the Spectral Dancer	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+96	Saga of the Spectral Dancer	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+96	Saga of the Spectral Dancer	yes	9	talk	31623	Bavarin	Goddard/GoddardNPCs@157216,-109328,-2672		7527:1	7080:1																
+96	Saga of the Spectral Dancer	yes	10	talk	31284	Elena	Goddard/GoddardNPCs@147840,-53872,-2731		7294:1	7527:1																
+96	Saga of the Spectral Dancer	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7294:1																
+96	Saga of the Spectral Dancer	yes	12	hunt							27214;27215;27216	7325	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+96	Saga of the Spectral Dancer	yes	13	talk	31649	Tablet of Vision	Rune/RuneNPCs@71344,-82704,-4272			7325:-1																
+96	Saga of the Spectral Dancer	yes	14	talk	31653	Tablet of Vision	Others/24_15@162848,-76496,-3051																			
+96	Saga of the Spectral Dancer	yes	15	hunt							27272	7356	1	1.0	1			H:27272=1								
+96	Saga of the Spectral Dancer	yes	16	talk	31653	Tablet of Vision	Others/24_15@162848,-76496,-3051			7356:1																
+96	Saga of the Spectral Dancer	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+96	Saga of the Spectral Dancer	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+96	Saga of the Spectral Dancer	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+96	Saga of the Spectral Dancer	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+96	Saga of the Spectral Dancer	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+96	Saga of the Spectral Dancer	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+96	Saga of the Spectral Dancer	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+96	Saga of the Spectral Dancer	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+96	Saga of the Spectral Dancer	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+96	Saga of the Spectral Dancer	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+96	Saga of the Spectral Dancer	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+96	Saga of the Spectral Dancer	yes	24	talk	31284	Elena	Goddard/GoddardNPCs@147840,-53872,-2731		7387:1	7081:1																
+96	Saga of the Spectral Dancer	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7387:1																
+96	Saga of the Spectral Dancer	yes	26	talk	31284	Elena	Goddard/GoddardNPCs@147840,-53872,-2731																			
+96	Saga of the Spectral Dancer	yes	27	hunt							21646;21647;21648;21649;21650;21651	7511	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+96	Saga of the Spectral Dancer	yes	28	hunt							27245	7418	1	1.0	1			H:27245=1								
+96	Saga of the Spectral Dancer	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7418:1;7511:-1																
+96	Saga of the Spectral Dancer	yes	30	talk	31656	Tablet of Vision	Others/21_16@47376,-56880,-2340																			
+96	Saga of the Spectral Dancer	yes	31	hunt							27264		1	1.0	1			H:27264=1								
+96	Saga of the Spectral Dancer	yes	32	talk	31656	Tablet of Vision	Others/21_16@47376,-56880,-2340																			
+96	Saga of the Spectral Dancer	yes	33	talk	31582	Mordred	Giran/GiranNPCs@104840,113260,-3184			7092:-1									done	57:5000000;6622:1	2299404	0				
+97	Saga of the Shillien Templar	yes	1	talk	31580	Galadrid	Giran/GiranNPCs@106608,113296,-3192		7091:1																	
+97	Saga of the Shillien Templar	yes	2	talk	31285	Samael	Goddard/GoddardNPCs@145080,-54592,-2965																			
+97	Saga of the Shillien Templar	yes	3	talk	31623	Bavarin	Goddard/GoddardNPCs@157216,-109328,-2672																			
+97	Saga of the Shillien Templar	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+97	Saga of the Shillien Templar	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+97	Saga of the Shillien Templar	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+97	Saga of the Shillien Templar	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+97	Saga of the Shillien Templar	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+97	Saga of the Shillien Templar	yes	9	talk	31623	Bavarin	Goddard/GoddardNPCs@157216,-109328,-2672		7526:1	7080:1																
+97	Saga of the Shillien Templar	yes	10	talk	31285	Samael	Goddard/GoddardNPCs@145080,-54592,-2965		7295:1	7526:1																
+97	Saga of the Shillien Templar	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7295:1																
+97	Saga of the Shillien Templar	yes	12	hunt							27214;27215;27216	7326	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+97	Saga of the Shillien Templar	yes	13	talk	31648	Tablet of Vision	Rune/RuneNPCs@80240,-72720,-4468			7326:-1																
+97	Saga of the Shillien Templar	yes	14	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840																			
+97	Saga of the Shillien Templar	yes	15	hunt							27271	7357	1	1.0	1			H:27271=1								
+97	Saga of the Shillien Templar	yes	16	talk	31652	Tablet of Vision	Others/24_15@161728,-92880,-1840			7357:1																
+97	Saga of the Shillien Templar	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+97	Saga of the Shillien Templar	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+97	Saga of the Shillien Templar	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+97	Saga of the Shillien Templar	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+97	Saga of the Shillien Templar	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+97	Saga of the Shillien Templar	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+97	Saga of the Shillien Templar	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+97	Saga of the Shillien Templar	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+97	Saga of the Shillien Templar	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+97	Saga of the Shillien Templar	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+97	Saga of the Shillien Templar	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+97	Saga of the Shillien Templar	yes	24	talk	31285	Samael	Goddard/GoddardNPCs@145080,-54592,-2965		7388:1	7081:1																
+97	Saga of the Shillien Templar	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7388:1																
+97	Saga of the Shillien Templar	yes	26	talk	31285	Samael	Goddard/GoddardNPCs@145080,-54592,-2965																			
+97	Saga of the Shillien Templar	yes	27	hunt							21646;21647;21648;21649;21650;21651	7512	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+97	Saga of the Shillien Templar	yes	28	hunt							27246	7419	1	1.0	1			H:27246=1								
+97	Saga of the Shillien Templar	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7419:1;7512:-1																
+97	Saga of the Shillien Templar	yes	30	talk	31659	Tablet of Vision	Others/23_20@124304,82128,-2795																			
+97	Saga of the Shillien Templar	yes	31	hunt							27273		1	1.0	1			H:27273=1								
+97	Saga of the Shillien Templar	yes	32	talk	31659	Tablet of Vision	Others/23_20@124304,82128,-2795																			
+97	Saga of the Shillien Templar	yes	33	talk	31580	Galadrid	Giran/GiranNPCs@106608,113296,-3192			7091:-1									done	57:5000000;6622:1	2299404	0				
+98	Saga of the Shillien Saint	yes	1	talk	31581	Anastia	Giran/GiranNPCs@106608,113392,-3192		7090:1																	
+98	Saga of the Shillien Saint	yes	2	talk	31588	Agnes	Goddard/GoddardNPCs@149488,-57152,-2979																			
+98	Saga of the Shillien Saint	yes	3	talk	31626	Duncan	Goddard/GoddardNPCs@149312,-112484,-2065																			
+98	Saga of the Shillien Saint	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+98	Saga of the Shillien Saint	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+98	Saga of the Shillien Saint	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+98	Saga of the Shillien Saint	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+98	Saga of the Shillien Saint	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+98	Saga of the Shillien Saint	yes	9	talk	31626	Duncan	Goddard/GoddardNPCs@149312,-112484,-2065		7525:1	7080:1																
+98	Saga of the Shillien Saint	yes	10	talk	31588	Agnes	Goddard/GoddardNPCs@149488,-57152,-2979		7296:1	7525:1																
+98	Saga of the Shillien Saint	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7296:1																
+98	Saga of the Shillien Saint	yes	12	hunt							27214;27215;27216	7327	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+98	Saga of the Shillien Saint	yes	13	talk	31647	Tablet of Vision	Rune/RuneNPCs@94160,-88912,-3792			7327:-1																
+98	Saga of the Shillien Saint	yes	14	talk	31651	Tablet of Vision	Others/23_17@119472,-28688,-3776																			
+98	Saga of the Shillien Saint	yes	15	hunt							27270	7358	1	1.0	1			H:27270=1								
+98	Saga of the Shillien Saint	yes	16	talk	31651	Tablet of Vision	Others/23_17@119472,-28688,-3776			7358:1																
+98	Saga of the Shillien Saint	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+98	Saga of the Shillien Saint	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+98	Saga of the Shillien Saint	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+98	Saga of the Shillien Saint	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+98	Saga of the Shillien Saint	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+98	Saga of the Shillien Saint	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+98	Saga of the Shillien Saint	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+98	Saga of the Shillien Saint	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+98	Saga of the Shillien Saint	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+98	Saga of the Shillien Saint	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+98	Saga of the Shillien Saint	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+98	Saga of the Shillien Saint	yes	24	talk	31287	Kamilen	Goddard/GoddardNPCs@145168,-54880,-2965		7389:1	7081:1																
+98	Saga of the Shillien Saint	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7389:1																
+98	Saga of the Shillien Saint	yes	26	talk	31287	Kamilen	Goddard/GoddardNPCs@145168,-54880,-2965																			
+98	Saga of the Shillien Saint	yes	27	hunt							21646;21647;21648;21649;21650;21651	7513	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+98	Saga of the Shillien Saint	yes	28	hunt							27247	7420	1	1.0	1			H:27247=1								
+98	Saga of the Shillien Saint	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7420:1;7513:-1																
+98	Saga of the Shillien Saint	yes	30	talk	31658	Tablet of Vision	Others/25_19@181264,36640,-4789																			
+98	Saga of the Shillien Saint	yes	31	hunt							27277		1	1.0	1			H:27277=1								
+98	Saga of the Shillien Saint	yes	32	talk	31658	Tablet of Vision	Others/25_19@181264,36640,-4789																			
+98	Saga of the Shillien Saint	yes	33	talk	31581	Anastia	Giran/GiranNPCs@106608,113392,-3192			7090:-1									done	57:5000000;6622:1	2299404	0				
+99	Saga of the Fortune Seeker	yes	1	talk	31594	Mond	Rune/RuneNPCs@43556,-48864,-800		7109:1																	
+99	Saga of the Fortune Seeker	yes	2	talk	31600	Pamela Aprodia	Goddard/GoddardNPCs@146228,-57400,-2965																			
+99	Saga of the Fortune Seeker	yes	3	talk	31623	Bavarin	Goddard/GoddardNPCs@157216,-109328,-2672																			
+99	Saga of the Fortune Seeker	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+99	Saga of the Fortune Seeker	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+99	Saga of the Fortune Seeker	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+99	Saga of the Fortune Seeker	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+99	Saga of the Fortune Seeker	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+99	Saga of the Fortune Seeker	yes	9	talk	31623	Bavarin	Goddard/GoddardNPCs@157216,-109328,-2672		7608:1	7080:1																
+99	Saga of the Fortune Seeker	yes	10	talk	31600	Pamela Aprodia	Goddard/GoddardNPCs@146228,-57400,-2965		7297:1	7608:1																
+99	Saga of the Fortune Seeker	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7297:1																
+99	Saga of the Fortune Seeker	yes	12	hunt							27214;27215;27216	7328	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+99	Saga of the Fortune Seeker	yes	13	talk	31649	Tablet of Vision	Rune/RuneNPCs@71344,-82704,-4272			7328:-1																
+99	Saga of the Fortune Seeker	yes	14	talk	31650	Tablet of Vision	Others/25_16@191056,-40576,-3024																			
+99	Saga of the Fortune Seeker	yes	15	hunt							27259	7359	1	1.0	1			H:27259=1								
+99	Saga of the Fortune Seeker	yes	16	talk	31650	Tablet of Vision	Others/25_16@191056,-40576,-3024			7359:1																
+99	Saga of the Fortune Seeker	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+99	Saga of the Fortune Seeker	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+99	Saga of the Fortune Seeker	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+99	Saga of the Fortune Seeker	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+99	Saga of the Fortune Seeker	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+99	Saga of the Fortune Seeker	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+99	Saga of the Fortune Seeker	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+99	Saga of the Fortune Seeker	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+99	Saga of the Fortune Seeker	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+99	Saga of the Fortune Seeker	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+99	Saga of the Fortune Seeker	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+99	Saga of the Fortune Seeker	yes	24	talk	31600	Pamela Aprodia	Goddard/GoddardNPCs@146228,-57400,-2965		7390:1	7081:1																
+99	Saga of the Fortune Seeker	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7390:1																
+99	Saga of the Fortune Seeker	yes	26	talk	31600	Pamela Aprodia	Goddard/GoddardNPCs@146228,-57400,-2965																			
+99	Saga of the Fortune Seeker	yes	27	hunt							21646;21647;21648;21649;21650;21651	7514	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+99	Saga of the Fortune Seeker	yes	28	hunt							27248	7421	1	1.0	1			H:27248=1								
+99	Saga of the Fortune Seeker	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7421:1;7514:-1																
+99	Saga of the Fortune Seeker	yes	30	talk	31657	Tablet of Vision	Others/21_16@46016,-36368,-1659																			
+99	Saga of the Fortune Seeker	yes	31	hunt							27309		1	1.0	1			H:27309=1								
+99	Saga of the Fortune Seeker	yes	32	talk	31657	Tablet of Vision	Others/21_16@46016,-36368,-1659																			
+99	Saga of the Fortune Seeker	yes	33	talk	31594	Mond	Rune/RuneNPCs@43556,-48864,-800			7109:-1									done	57:5000000;6622:1	2299404	0				
+100	Saga of the Maestro	yes	1	talk	31592	Telson	Rune/RuneNPCs@45184,-48624,-800		7108:1																	
+100	Saga of the Maestro	yes	2	talk	31597	Tobald	Goddard/GoddardNPCs@146624,-58976,-2972																			
+100	Saga of the Maestro	yes	3	talk	31273	Borodin	Goddard/GoddardNPCs@146580,-58752,-2973																			
+100	Saga of the Maestro	yes	4	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065																			
+100	Saga of the Maestro	yes	5	hunt							21319	7202	50	1.0	1			T:144765,-106954,0:8083096:21319=4								
+100	Saga of the Maestro	yes	6	hunt							21321;21317	7204	50	1.0	1			T:153110,-114304,0:4276096:21317=2								
+100	Saga of the Maestro	yes	7	hunt							21314	7203	50	1.0	1			T:150983,-115580,0:3426944:21314=2								
+100	Saga of the Maestro	yes	8	talk	31521	Jeremy	Goddard/GoddardNPCs@149520,-112704,-2065		7080:1;7205:1	7202:-1;7203:-1;7204:-1																
+100	Saga of the Maestro	yes	9	talk	31273	Borodin	Goddard/GoddardNPCs@146580,-58752,-2973		7607:1	7080:1																
+100	Saga of the Maestro	yes	10	talk	31597	Tobald	Goddard/GoddardNPCs@146624,-58976,-2972		7298:1	7607:1																
+100	Saga of the Maestro	yes	11	talk	31646	Tablet of Vision	Others/23_18@120112,30912,-3616			7298:1																
+100	Saga of the Maestro	yes	12	hunt							27214;27215;27216	7329	10	1.0	1			T:80061,-72858,0:580440:27215=10								
+100	Saga of the Maestro	yes	13	talk	31648	Tablet of Vision	Rune/RuneNPCs@80240,-72720,-4468			7329:-1																
+100	Saga of the Maestro	yes	14	talk	31653	Tablet of Vision	Others/24_15@162848,-76496,-3051																			
+100	Saga of the Maestro	yes	15	hunt							27260	7360	1	1.0	1			H:27260=1								
+100	Saga of the Maestro	yes	16	talk	31653	Tablet of Vision	Others/24_15@162848,-76496,-3051			7360:1																
+100	Saga of the Maestro	yes	17	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+100	Saga of the Maestro	yes	18	hunt							21324	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+100	Saga of the Maestro	yes	18	hunt							21325	7226	100	0.5	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+100	Saga of the Maestro	yes	18	hunt							21327	7226	100	0.509	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+100	Saga of the Maestro	yes	18	hunt							21328	7226	100	0.521	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+100	Saga of the Maestro	yes	18	hunt							21329	7226	100	0.519	1			T:142361,-88668,0:7023488:21327=6;21328=6;21329=6								
+100	Saga of the Maestro	yes	19	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701		7221:1	7226:-1																
+100	Saga of the Maestro	yes	20	talk	31378	Naran Ashanuk	Goddard/GoddardNPCs@125440,-40944,-3701																			
+100	Saga of the Maestro	yes	21	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672																			
+100	Saga of the Maestro	yes	22	talk	31559	Box of Asefa	Goddard/GoddardNPCs@149000,-81392,-5633		7242:1															1000		
+100	Saga of the Maestro	yes	23	talk	31379	Udan Mardui	Goddard/GoddardNPCs@109156,-53392,-2672		7243:1;7081:1	7242:1																
+100	Saga of the Maestro	yes	24	talk	31597	Tobald	Goddard/GoddardNPCs@146624,-58976,-2972		7391:1	7081:1																
+100	Saga of the Maestro	yes	25	talk	31654	Tablet of Vision	Goddard/GoddardNPCs@122512,-69965,-3112			7391:1																
+100	Saga of the Maestro	yes	26	talk	31597	Tobald	Goddard/GoddardNPCs@146624,-58976,-2972																			
+100	Saga of the Maestro	yes	27	hunt							21646;21647;21648;21649;21650;21651	7515	700	0.5	5			P:187926,-63620,-2903:52189720:21646=6;21647=8;21648=8;21649=5;21650=8;21651=6								
+100	Saga of the Maestro	yes	28	hunt							27249	7422	1	1.0	1			H:27249=1								
+100	Saga of the Maestro	yes	29	talk	31655	Tablet of Vision	Goddard/GoddardNPCs@168528,-61488,-3872			7422:1;7515:-1																
+100	Saga of the Maestro	yes	30	talk	31656	Tablet of Vision	Others/21_16@47376,-56880,-2340																			
+100	Saga of the Maestro	yes	31	hunt							27308		1	1.0	1			H:27308=1								
+100	Saga of the Maestro	yes	32	talk	31656	Tablet of Vision	Others/21_16@47376,-56880,-2340																			
+100	Saga of the Maestro	yes	33	talk	31592	Telson	Rune/RuneNPCs@45184,-48624,-800			7108:-1									done	57:5000000;6622:1	2299404	0				

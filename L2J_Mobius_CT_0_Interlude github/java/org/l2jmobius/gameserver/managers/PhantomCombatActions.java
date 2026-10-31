@@ -65,6 +65,88 @@ public final class PhantomCombatActions
 		return outcome;
 	}
 
+	/**
+	 * Cold bot sim 4.0: the controller's step for a pick replayed on an unspawned character at a virtual time (the same
+	 * request, reaction floor, repeat pace and ledger as {@link #execute}); {@code cast} launches the skill in the cold
+	 * timeline and says whether it went off. The cold timeline keeps the body's MP, reuse and charges itself.
+	 * @param npc the unspawned character
+	 * @param state its play state
+	 * @param action the engine's pick (null: nothing to cast)
+	 * @param now the virtual time, in ms
+	 * @param busy whether the character is still casting in the timeline
+	 * @param cast launches the skill
+	 * @return whether the cast started
+	 */
+	public static boolean executeVirtual(Player npc, PlayState state, CastAction action, long now, boolean busy, java.util.function.Predicate<Skill> cast)
+	{
+		final Skill skill = (action == null) ? null : action.skill;
+		final long duration = (skill == null) ? 0 : Math.max(skill.getHitTime() + skill.getCoolTime(), Formulas.calcAtkSpd(npc, skill, skill.getHitTime() + skill.getCoolTime()));
+		final PhantomCombatController.Request request = (action == null) ? null : new PhantomCombatController.Request(skill.getId(), action.target.getObjectId(), skill.hasNegativeEffect(), action.repeatMs, duration, action.priority >= 1000);
+		final PhantomCombatController.Outcome outcome = PhantomCombatController.execute(state.combat, new PhantomCombatController.Actor()
+		{
+			@Override
+			public boolean available()
+			{
+				return true;
+			}
+
+			@Override
+			public boolean casting()
+			{
+				return busy;
+			}
+
+			@Override
+			public boolean pendingTargetAlive(int targetId)
+			{
+				return true;
+			}
+
+			@Override
+			public boolean inReach()
+			{
+				return true;
+			}
+
+			@Override
+			public boolean canMove()
+			{
+				return false;
+			}
+
+			@Override
+			public void approach()
+			{
+			}
+
+			@Override
+			public boolean cast()
+			{
+				return cast.test(skill);
+			}
+
+			@Override
+			public void abortCast()
+			{
+			}
+
+			@Override
+			public void attack()
+			{
+			}
+		}, request, false, now);
+		if (outcome == PhantomCombatController.Outcome.STARTED)
+		{
+			PhantomPlaystyleEngine.confirmCast(state, action);
+			return true;
+		}
+		if (outcome == PhantomCombatController.Outcome.REJECTED)
+		{
+			PhantomPlaystyleEngine.markRejected(state, action);
+		}
+		return false;
+	}
+
 	public static void observe(Player npc, PlayState state)
 	{
 		if (state != null)

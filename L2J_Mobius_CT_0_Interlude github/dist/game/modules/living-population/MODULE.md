@@ -197,6 +197,48 @@ exactly what Giran gains, nobody is paid again, and nothing ever moves back.
   grade ones go only to the vendor. Sateya buys shots back only when there are no traders. A trader pays 0.6 of
   what the grocer charges, so buying and reselling never pays.
 
+## Quests
+
+Living bots take the starter quests of levels 1 to 25, the way a new player does, for the adena and the items.
+
+- **Which.** `data/quests.xml` lists 39 quests, written by hand from the server's quest scripts: the race weapon
+  quests (101 to 108), the starter armor, shield and jewelry quests, the one-time adena quests and the repeatable
+  ones paid per item. `tools/build_living_quests.py` places them in `data/quest_places.xml`: each start NPC's town,
+  and each quest monster no zone lists, added to the nearest zone whose levels suit the quest. Those monsters only
+  count for quests; they never change a zone's drops or its combat model. Re-run the tool after editing either file.
+  Two monsters are too far from any zone: Kirunak, so bots never take Blood Fiend (164), and Dion Grizzly, so Hunting
+  for Wild Beasts (341) drops only from its other three monsters.
+- **Taking.** On a town visit, before shopping, a bot takes the quests the town's NPCs give at its level and race, up
+  to `MaxActiveQuests` (3), only when one of the monsters it needs lives in a zone it can hunt. Gear rewards first,
+  then the most adena. A quest done once is never taken again.
+- **Progress.** Each cold hunting stretch rolls the quest items from its kills of the quest's monsters at the
+  script's own chances (its share in a party). A hot bot's quests wait while it plays live. A zone where its quest
+  monsters live is worth `QuestZoneBonusPercent` (25) more to it when it picks where to hunt.
+- **Hand-in.** It hands a quest in on its next visit to that quest's town once it has everything, or for a quest paid
+  per item once it has the script's hand-in amount. Rewards follow `Rates.ini` (`RateQuestReward*`) as for a player.
+  Adena goes to its purse (the ledger's "Quest rewards" flow), potions, shots, arrows and Scrolls of Escape to its
+  supplies, gear is worn when better, anything else goes to its bag and is sold in town. The newbie soulshots and
+  spiritshots are paid under the script's limits (village quests before the first payout, weapon quests before the
+  second). Quest experience can level it up.
+- **Outgrown.** A quest it has outgrown is given up, except one paid per item, which it still hands in.
+- **Saving.** The row's `quests` column holds the quests under way with their counts, the quests done once, and the
+  newbie payouts, so all of it survives restarts. The module adds the column itself on start.
+- **Seeing it.** `.livingpop <bot>` shows the quests under way, the decision log records take, ready and hand-in, and
+  the snapshot has a `quests` field.
+- **Settings.** `Quests`, `MaxActiveQuests`, `QuestZoneBonusPercent`, and `QuestExclude` (quest ids never taken).
+- **Miss Queen's coupon weapons.** In the towns her script spawns her in (Talking Island, the Elven, Dark Elf, Orc
+  and Dwarven villages, Gludin and Gludio), a bot of levels 6 to 25 gets her trainee coupon before its first class
+  change and her traveler coupon after it, once each, as a player does. It takes the weapon of her list that suits
+  its class (an Apprentice Adventurer's weapon, then a D grade Traveler's weapon), when that beats what it wears;
+  otherwise it waits and asks again on a later visit. A bot that wears one of her weapons trades it back for a new
+  coupon and takes another of the same list when that suits it better, after a class change for example. The coupons
+  are listed in `data/quests.xml` (the tool checks the weapons against her multisell lists) and saved with the quests.
+  Every weapon of her lists is allowed, the Traveler's Wand included, though the GM shop lists none of them as gear.
+- **Magic books.** The one-handed magic weapons of the ETC type (Tome of Blood, Divine Tome, Crucifix of Blessing and
+  the like, about 40 of them) are gear bots wear too: healers and buffers buy them at the magic shops or pick them up,
+  like any other weapon. Event and NPC items stay out. The GM shop gear lists, which decide all other gear, have none.
+- **Not yet.** No trips to another town only to hand in a quest, no delivery or talk quests, nothing above level 25.
+
 ## Real bot parties
 
 - **Who.** A bot that wants a group (healers always, others by the level chance of `ColdParty`, or once hunting alone

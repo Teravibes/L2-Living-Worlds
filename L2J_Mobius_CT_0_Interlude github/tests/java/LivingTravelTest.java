@@ -49,6 +49,7 @@ import org.l2jmobius.gameserver.livingpop.TownWalks;
 import org.l2jmobius.gameserver.livingpop.GearPlanner;
 import org.l2jmobius.gameserver.livingpop.GearSources;
 import org.l2jmobius.gameserver.livingpop.PotionPlanner;
+import org.l2jmobius.gameserver.livingpop.QuestBook;
 import org.l2jmobius.gameserver.livingpop.RaidLoot;
 import org.l2jmobius.gameserver.livingpop.RaidPlanner;
 import org.l2jmobius.gameserver.livingpop.GearCrafting;
@@ -156,6 +157,7 @@ public class LivingTravelTest
 		testBotItems();
 		testTownTraders();
 		testGearShopSafety();
+		testCouponWeapons();
 		testNotPlayerWeaponSold();
 		testGearTripBudget();
 		testDecisionGuardrails();
@@ -3311,6 +3313,50 @@ public class LivingTravelTest
 			}
 		};
 		return new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 0L, null, null, shop);
+	}
+
+	/** Miss Queen's weapon exchange coupons: once each, the weapon of her list that suits the class, and a swap. */
+	private static void testCouponWeapons() throws Exception
+	{
+		final ColdLife.Context base = gearContext();
+		final QuestBook.Coupon trainee = new QuestBook.Coupon(1, "Trainee Coupon", 7832, 0, 6, 25, Set.of("Alpha"), List.of(11, 12, 14));
+		final QuestBook.Coupon traveler = new QuestBook.Coupon(2, "Traveler Coupon", 7833, 1, 6, 25, Set.of("Alpha"), List.of(13));
+		final QuestBook book = new QuestBook(Map.of(), Map.of(), Map.of(), null, List.of(trainee, traveler));
+		final ColdLife.Context context = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), base.gear(), base.combat(), base.workshop(), null, new ColdLife.Quests(book, 3, 0.25));
+		final ZoneCatalog.Town giran = context.catalog().town("Alpha");
+		final ZoneCatalog.Town gludio = context.catalog().town("Beta");
+
+		final ColdBot bot = bot(15, "Hunt", 1000L, 10L, 2L, 5000);
+		bot.setGear("weapon:10,chest:20,legs:21");
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		ColdLife.couponWeapons(bot, gludio, context, events);
+		check("no coupon where Miss Queen does not stand", "weapon:10,chest:20,legs:21".equals(bot.getGear()) && !bot.getQuests().hadCoupon(1));
+		ColdLife.couponWeapons(bot, giran, context, events);
+		check("a fighter takes the sword of her list, not the bow or the staff", (LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON) == 11) && bot.getQuests().hadCoupon(1));
+		check("its old weapon is loot to sell", bot.getLoot() == PIECES.get(10).sellPrice());
+		check("only the trainee coupon before the first class change", !bot.getQuests().hadCoupon(2));
+		check("the decision log says where the weapon came from", events.stream().anyMatch(e -> e.text().contains("Miss Queen")));
+		check("the coupon is saved with its quests", QuestBook.State.decode(bot.getQuests().encode(), null).hadCoupon(1));
+		final long loot = bot.getLoot();
+		ColdLife.couponWeapons(bot, giran, context, events);
+		check("a second visit gives nothing more", (LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON) == 11) && (bot.getLoot() == loot));
+
+		final ColdBot archer = bot(15, "Hunt", 1000L, 10L, 2L, 5000);
+		archer.setGear("weapon:12,chest:20,legs:21");
+		archer.getQuests().takeCoupon(1);
+		ColdLife.couponWeapons(archer, giran, context, new ArrayList<>());
+		check("a coupon weapon that does not suit it is traded back for one that does", LivingGear.decode(archer.getGear()).get(LivingGear.Slot.WEAPON) == 11);
+		check("the returned coupon weapon is not sold", archer.getLoot() == 0L);
+
+		final ColdBot old = bot(30, "Hunt", 1000L, 10L, 2L, 5000);
+		old.setGear("weapon:10,chest:20,legs:21");
+		ColdLife.couponWeapons(old, giran, context, new ArrayList<>());
+		check("no coupon above level 25", !old.getQuests().hadCoupon(1) && "weapon:10,chest:20,legs:21".equals(old.getGear()));
+
+		final ColdBot armed = bot(15, "Hunt", 1000L, 10L, 2L, 5000);
+		armed.setGear("weapon:13,chest:20,legs:21");
+		ColdLife.couponWeapons(armed, giran, context, new ArrayList<>());
+		check("a bot whose weapon is better waits for its coupon", !armed.getQuests().hadCoupon(1) && (LivingGear.decode(armed.getGear()).get(LivingGear.Slot.WEAPON) == 13));
 	}
 
 	private static void testGearShopping() throws Exception

@@ -219,6 +219,7 @@ public final class ColdBotStatus
 			final Map<Integer, Integer> skills = SkillPlanner.decode(bot.getSkills());
 			sb.append("\"skills\":").append((skills == null) ? -1 : skills.size()).append(',');
 			sb.append("\"classQuest\":").append(quote((bot.getQuest() == null) ? null : (bot.getQuest().stage().name() + " " + ClassPath.name(bot.getQuest().target())))).append(',');
+			sb.append("\"quests\":").append(quote(bot.getQuests().encode())).append(',');
 			sb.append("\"zone\":").append(quote(bot.getZone())).append(',');
 			sb.append("\"town\":").append(quote(bot.getTown())).append(',');
 			if (expToNext != null)

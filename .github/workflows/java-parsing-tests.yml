@@ -153,6 +153,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/TravelConfig.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdLife.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingSupplies.java" \
+            "java/org/l2jmobius/gameserver/livingpop/TownCrowd.java" \
             "java/org/l2jmobius/gameserver/livingpop/DropYield.java" \
             "java/org/l2jmobius/gameserver/livingpop/TownStock.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdRisk.java" \

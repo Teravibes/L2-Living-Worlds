@@ -43,6 +43,7 @@ import org.l2jmobius.gameserver.livingpop.ColdSeedPlan;
 import org.l2jmobius.gameserver.livingpop.DecisionLog;
 import org.l2jmobius.gameserver.livingpop.DropYield;
 import org.l2jmobius.gameserver.livingpop.MerchantPlanner;
+import org.l2jmobius.gameserver.livingpop.TownCrowd;
 import org.l2jmobius.gameserver.livingpop.TownErrands;
 import org.l2jmobius.gameserver.livingpop.TownWalks;
 import org.l2jmobius.gameserver.livingpop.GearPlanner;
@@ -148,6 +149,7 @@ public class LivingTravelTest
 		testSkillPlanner();
 		testTrainerVisit();
 		testGearRules();
+		testTownCrowd();
 		testGearShopping();
 		testGearDrops();
 		testRaidGear();
@@ -3102,6 +3104,28 @@ public class LivingTravelTest
 	private static Map<LivingGear.Slot, Integer> gear(String text)
 	{
 		return LivingGear.decode(text);
+	}
+
+	private static void testTownCrowd()
+	{
+		final java.util.function.IntUnaryOperator first = n -> 0;
+		final java.util.function.IntUnaryOperator last = n -> n - 1;
+		check("no living bots: the crowd rolls as before", TownCrowd.pick(List.of(), 1, 76, first) == null);
+		final List<TownCrowd.Sample> young = List.of(new TownCrowd.Sample(8, 0, 0), new TownCrowd.Sample(14, 0, 0));
+		final TownCrowd.Look giran = TownCrowd.pick(young, 1, 76, first);
+		check("a young world fills Giran with low levels", (giran != null) && (giran.level() <= 10) && (giran.armorGrade() == 0) && (giran.weaponGrade() == 0));
+		final TownCrowd.Look aden = TownCrowd.pick(young, 40, 76, last);
+		check("a crowd above every bot takes its lowest level and no better gear than the bots", (aden != null) && (aden.level() == 40) && (aden.armorGrade() == 0));
+		final List<TownCrowd.Sample> grown = List.of(new TownCrowd.Sample(35, 1, 1), new TownCrowd.Sample(45, 2, 1), new TownCrowd.Sample(78, 5, 5));
+		final TownCrowd.Look mid = TownCrowd.pick(grown, 30, 50, last);
+		check("it copies a bot inside its range, with that bot's grades", (mid != null) && (mid.level() >= 43) && (mid.level() <= 47) && (mid.armorGrade() == 2) && (mid.weaponGrade() == 1));
+		final TownCrowd.Look capped = TownCrowd.pick(List.of(new TownCrowd.Sample(21, 5, 5)), 1, 20, first);
+		check("never a grade above what its own level allows", (capped != null) && (capped.level() <= 20) && (capped.armorGrade() <= 1));
+		check("a level 1 sees the cheapest quarter of the no-grade pieces", TownCrowd.noGradeOpen(20, 1) == 5);
+		check("level 19 sees them all", (TownCrowd.noGradeOpen(20, 19) == 20) && (TownCrowd.noGradeOpen(20, 40) == 20));
+		final Map<Integer, Long> prices = Map.of(1, 10L, 2, 500L, 3, 90_000L, 4, 40L);
+		check("a level 1 fake never picks the dearest no-grade piece", TownCrowd.noGradePick(List.of(3, 2, 1, 4), prices::get, 1, last) == 1);
+		check("a level 19 fake may", TownCrowd.noGradePick(List.of(3, 2, 1, 4), prices::get, 19, last) == 3);
 	}
 
 	private static void testGearRules()

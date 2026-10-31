@@ -145,6 +145,10 @@ public class FakePlayerBehaviorManager implements IXmlReader
 	private static final int DEPLOY_RADIUS = 1500;
 	// Delay before deploying, to let the world and geodata finish loading.
 	private static final long DEPLOY_DELAY = 15000;
+	// While the town crowd copies the Living Population, how often and how many times the deploy checks that the modules
+	// (and so the saved bots) have loaded before it goes ahead anyway.
+	private static final long DEPLOY_WAIT_STEP = 5000;
+	private static final int DEPLOY_WAIT_TRIES = 60;
 	// Level range rolled for generated bots (used for flavor now; drives zone choice in Phase 2b).
 	private static final int DEPLOY_MIN_LEVEL = 1;
 	private static final int DEPLOY_MAX_LEVEL = 40;
@@ -416,14 +420,26 @@ public class FakePlayerBehaviorManager implements IXmlReader
 		if (!_populations.isEmpty() || (FakePlayersConfig.FAKE_PLAYER_DEPLOY_COUNT > 0))
 		{
 			final int generation = _generation;
-			ThreadPool.schedule(() ->
-			{
-				if (generation == _generation)
-				{
-					deploy();
-				}
-			}, DEPLOY_DELAY);
+			ThreadPool.schedule(() -> deployWhenReady(generation, 0), DEPLOY_DELAY);
 		}
+	}
+
+	/**
+	 * Deploys this load's population, first waiting (up to {@link #DEPLOY_WAIT_TRIES} checks) for the modules to start
+	 * when the town crowd copies the Living Population, so it rolls against the saved bots and not an empty world.
+	 */
+	private void deployWhenReady(int generation, int tries)
+	{
+		if (generation != _generation)
+		{
+			return;
+		}
+		if (FakePlayerAppearanceFactory.waitsForLivingPopulation() && (tries < DEPLOY_WAIT_TRIES))
+		{
+			ThreadPool.schedule(() -> deployWhenReady(generation, tries + 1), DEPLOY_WAIT_STEP);
+			return;
+		}
+		deploy();
 	}
 
 	/**

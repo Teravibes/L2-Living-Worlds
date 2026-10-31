@@ -104,6 +104,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/LivingClock.java"
 	"java/org/l2jmobius/gameserver/livingpop/SimExport.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingSupplies.java"
+	"java/org/l2jmobius/gameserver/livingpop/TownCrowd.java"
 	"java/org/l2jmobius/gameserver/livingpop/DropYield.java"
 	"java/org/l2jmobius/gameserver/livingpop/TownStock.java"
 	"java/org/l2jmobius/gameserver/livingpop/BotItems.java"

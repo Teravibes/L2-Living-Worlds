@@ -217,7 +217,7 @@ public class LivingPopulationManager
 	private Map<String, Integer> _tickOccupancy; // the bots in each zone this resolve tick (resolver thread)
 	private volatile int _targetLevel = 0;
 	private volatile int _topLevel = 0; // the highest bot level at the last tick (the named bots' exp bonus reads it)
-	private volatile int _coldModel = 2; // ColdModel: 2 (ZoneCombat, the default) or 4 (cold sim 4.0's fight loop)
+	private volatile int _coldModel = 4; // ColdModel: 4 (cold sim 4.0's fight loop, the default) or 2 (ZoneCombat)
 	/** Cold sim 4.0's matchup rows, by class, level, skills, gear and shots (shared by the bots that match; resolver thread only). */
 	private final Map<String, Map<Integer, ColdMatchup.Row>> _coldRows = new LinkedHashMap<>(256, 0.75f, true)
 	{

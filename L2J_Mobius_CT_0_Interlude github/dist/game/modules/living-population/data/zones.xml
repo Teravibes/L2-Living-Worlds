@@ -49,6 +49,7 @@
 		<shop npcId="30307" x="10580" y="17574" z="-4552" />
 		<shop npcId="30350" x="13763" y="17501" z="-4542" />
 		<shop npcId="31415" x="10730" y="14480" z="-4240" />
+		<newbieGuide npcId="30600" x="12111" y="16686" z="-4584" />
 		<route town="Dwarven Village" fee="22000" />
 		<route town="Gludio" fee="10000" />
 		<route town="Orc Village" fee="13000" />
@@ -103,6 +104,7 @@
 		<trainer npcId="30527" x="115271" y="-182692" z="-1440" classes="53,56,57" />
 		<shop npcId="30517" x="116192" y="-181072" z="-1336" />
 		<shop npcId="30518" x="115900" y="-177316" z="-880" />
+		<newbieGuide npcId="30601" x="115632" y="-177996" z="-896" />
 		<route town="Dark Elf Village" fee="22000" />
 		<route town="Elven Village" fee="23000" />
 		<route town="Gludio" fee="32000" />
@@ -125,6 +127,7 @@
 		<shop npcId="30153" x="47780" y="49568" z="-2984" />
 		<shop npcId="30363" x="44476" y="47153" z="-2984" />
 		<shop npcId="31414" x="45443" y="52041" z="-2792" />
+		<newbieGuide npcId="30599" x="45475" y="48359" z="-3056" />
 		<route town="Dwarven Village" fee="23000" />
 		<route town="Gludio" fee="9200" />
 		<route town="Orc Village" fee="18000" />
@@ -200,6 +203,7 @@
 	<town name="Gludin Village" x="-83520" y="150560" z="-3000">
 		<gatekeeper npcId="30320" x="-80752" y="149776" z="-3044" />
 		<grocer npcId="30315" x="-79405" y="153963" z="-3160" />
+		<newbieGuide npcId="31076" x="-83123" y="150868" z="-3120" />
 		<master script="DarkElfChange1" npcId="30290" x="-84401" y="149606" z="-3127" />
 		<master script="DwarfBlacksmithChange1" npcId="30499" x="-82954" y="155618" z="-3180" />
 		<master script="DwarfWarehouseChange1" npcId="30498" x="-81913" y="153545" z="-3171" />
@@ -240,6 +244,7 @@
 	<town name="Gludio" x="-14288" y="122752" z="-3000">
 		<gatekeeper npcId="30256" x="-12736" y="122816" z="-3114" />
 		<grocer npcId="30254" x="-14934" y="124468" z="-3114" />
+		<newbieGuide npcId="31077" x="-13920" y="121977" z="-2984" />
 		<master script="DarkElfChange1" npcId="30297" x="-12892" y="123143" z="-3102" />
 		<master script="DwarfBlacksmithChange1" npcId="30504" x="-15190" y="124756" z="-3112" />
 		<master script="DwarfWarehouseChange1" npcId="30503" x="-13323" y="124989" z="-3118" />
@@ -402,6 +407,7 @@
 		<shop npcId="30563" x="-43114" y="-113404" z="-216" />
 		<shop npcId="30564" x="-43264" y="-112532" z="-216" />
 		<shop npcId="31424" x="-46397" y="-112935" z="-229" />
+		<newbieGuide npcId="30602" x="-45032" y="-113598" z="-192" />
 		<route town="Dark Elf Village" fee="13000" />
 		<route town="Dwarven Village" fee="17000" />
 		<route town="Elven Village" fee="18000" />
@@ -563,6 +569,7 @@
 		<shop npcId="30055" x="-81840" y="243534" z="-3712" />
 		<shop npcId="30283" x="-85026" y="242689" z="-3720" />
 		<shop npcId="31413" x="-85312" y="244752" z="-3725" />
+		<newbieGuide npcId="30598" x="-84081" y="243227" z="-3728" />
 		<route town="Dark Elf Village" fee="24000" />
 		<route town="Dwarven Village" fee="46000" />
 		<route town="Elven Village" fee="23000" />

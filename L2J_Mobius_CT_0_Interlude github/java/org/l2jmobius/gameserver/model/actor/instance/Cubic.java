@@ -279,6 +279,16 @@ public class Cubic
 		}
 	}
 	
+	/**
+	 * Restarts the disappear timer with the time given (a cubic carried over with the time it had left).
+	 * @param timeLeft how long it lasts from now, in milliseconds
+	 */
+	public void setTimeLeft(long timeLeft)
+	{
+		cancelDisappear();
+		_disappearTask = ThreadPool.schedule(new CubicDisappear(this), Math.max(1, timeLeft));
+	}
+	
 	/** this sets the enemy target for a cubic */
 	public void getCubicTarget()
 	{

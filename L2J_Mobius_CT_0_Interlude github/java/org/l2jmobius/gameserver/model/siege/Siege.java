@@ -1141,50 +1141,85 @@ public class Siege implements Siegable
 	 */
 	private boolean checkIfCanRegister(Player player, byte typeId)
 	{
-		if (_isRegistrationOver)
+		final SystemMessageId block = registerBlock(player.getClan(), typeId);
+		if (block == SystemMessageId.THE_DEADLINE_TO_REGISTER_FOR_THE_SIEGE_OF_S1_HAS_PASSED)
 		{
-			final SystemMessage sm = new SystemMessage(SystemMessageId.THE_DEADLINE_TO_REGISTER_FOR_THE_SIEGE_OF_S1_HAS_PASSED);
+			final SystemMessage sm = new SystemMessage(block);
 			sm.addCastleId(getCastle().getResidenceId());
 			player.sendPacket(sm);
+			return false;
 		}
-		else if (_isInProgress)
+		if (block != null)
 		{
-			player.sendPacket(SystemMessageId.THIS_IS_NOT_THE_TIME_FOR_SIEGE_REGISTRATION_AND_SO_REGISTRATION_AND_CANCELLATION_CANNOT_BE_DONE);
+			player.sendPacket(block);
+			return false;
 		}
-		else if ((player.getClan() == null) || (player.getClan().getLevel() < SiegeManager.getInstance().getSiegeClanMinLevel()))
+		return true;
+	}
+	
+	/**
+	 * The registration checks for a clan, whoever asks: the deadline, a running siege, the clan level, the owner, a clan that owns a
+	 * castle, a clan already registered here or for the same day, and the side's clan cap.
+	 * @param clan the clan
+	 * @param typeId the side
+	 * @return the reason it may not register, or {@code null} if it may
+	 */
+	public SystemMessageId registerBlock(Clan clan, byte typeId)
+	{
+		if (_isRegistrationOver)
 		{
-			player.sendPacket(SystemMessageId.ONLY_CLANS_OF_LEVEL_4_OR_HIGHER_MAY_REGISTER_FOR_A_CASTLE_SIEGE);
+			return SystemMessageId.THE_DEADLINE_TO_REGISTER_FOR_THE_SIEGE_OF_S1_HAS_PASSED;
 		}
-		else if (player.getClan().getId() == getCastle().getOwnerId())
+		if (_isInProgress)
 		{
-			player.sendPacket(SystemMessageId.THE_CLAN_THAT_OWNS_THE_CASTLE_IS_AUTOMATICALLY_REGISTERED_ON_THE_DEFENDING_SIDE);
+			return SystemMessageId.THIS_IS_NOT_THE_TIME_FOR_SIEGE_REGISTRATION_AND_SO_REGISTRATION_AND_CANCELLATION_CANNOT_BE_DONE;
 		}
-		else if (player.getClan().getCastleId() > 0)
+		if ((clan == null) || (clan.getLevel() < SiegeManager.getInstance().getSiegeClanMinLevel()))
 		{
-			player.sendPacket(SystemMessageId.A_CLAN_THAT_OWNS_A_CASTLE_CANNOT_PARTICIPATE_IN_ANOTHER_SIEGE);
+			return SystemMessageId.ONLY_CLANS_OF_LEVEL_4_OR_HIGHER_MAY_REGISTER_FOR_A_CASTLE_SIEGE;
 		}
-		else if (SiegeManager.getInstance().checkIsRegistered(player.getClan(), getCastle().getResidenceId()))
+		if (clan.getId() == getCastle().getOwnerId())
 		{
-			player.sendPacket(SystemMessageId.YOU_HAVE_ALREADY_REQUESTED_A_SIEGE_BATTLE);
+			return SystemMessageId.THE_CLAN_THAT_OWNS_THE_CASTLE_IS_AUTOMATICALLY_REGISTERED_ON_THE_DEFENDING_SIDE;
 		}
-		else if (checkIfAlreadyRegisteredForSameDay(player.getClan()))
+		if (clan.getCastleId() > 0)
 		{
-			player.sendPacket(SystemMessageId.YOUR_APPLICATION_HAS_BEEN_DENIED_BECAUSE_YOU_HAVE_ALREADY_SUBMITTED_A_REQUEST_FOR_ANOTHER_SIEGE_BATTLE);
+			return SystemMessageId.A_CLAN_THAT_OWNS_A_CASTLE_CANNOT_PARTICIPATE_IN_ANOTHER_SIEGE;
 		}
-		else if ((typeId == ATTACKER) && (getAttackerClans().size() >= SiegeManager.getInstance().getAttackerMaxClans()))
+		if (SiegeManager.getInstance().checkIsRegistered(clan, getCastle().getResidenceId()))
 		{
-			player.sendPacket(SystemMessageId.NO_MORE_REGISTRATIONS_MAY_BE_ACCEPTED_FOR_THE_ATTACKER_SIDE);
+			return SystemMessageId.YOU_HAVE_ALREADY_REQUESTED_A_SIEGE_BATTLE;
 		}
-		else if (((typeId == DEFENDER) || (typeId == DEFENDER_NOT_APPROVED) || (typeId == OWNER)) && ((getDefenderClans().size() + getDefenderWaitingClans().size()) >= SiegeManager.getInstance().getDefenderMaxClans()))
+		if (checkIfAlreadyRegisteredForSameDay(clan))
 		{
-			player.sendPacket(SystemMessageId.NO_MORE_REGISTRATIONS_MAY_BE_ACCEPTED_FOR_THE_DEFENDER_SIDE);
+			return SystemMessageId.YOUR_APPLICATION_HAS_BEEN_DENIED_BECAUSE_YOU_HAVE_ALREADY_SUBMITTED_A_REQUEST_FOR_ANOTHER_SIEGE_BATTLE;
 		}
-		else
+		if ((typeId == ATTACKER) && (getAttackerClans().size() >= SiegeManager.getInstance().getAttackerMaxClans()))
 		{
-			return true;
+			return SystemMessageId.NO_MORE_REGISTRATIONS_MAY_BE_ACCEPTED_FOR_THE_ATTACKER_SIDE;
 		}
-		
-		return false;
+		if (((typeId == DEFENDER) || (typeId == DEFENDER_NOT_APPROVED) || (typeId == OWNER)) && ((getDefenderClans().size() + getDefenderWaitingClans().size()) >= SiegeManager.getInstance().getDefenderMaxClans()))
+		{
+			return SystemMessageId.NO_MORE_REGISTRATIONS_MAY_BE_ACCEPTED_FOR_THE_DEFENDER_SIDE;
+		}
+		return null;
+	}
+	
+	/**
+	 * Registers a clan as attacker with no player at hand (a clan led by a living bot), under the same checks as
+	 * {@link #registerAttacker(Player)}, the owner's alliance included.
+	 * @param clan the clan
+	 * @return {@code true} if it is now registered as attacker
+	 */
+	public boolean registerAttacker(Clan clan)
+	{
+		final int allyId = getCastle().getOwnerId() != 0 ? ClanTable.getInstance().getClan(getCastle().getOwnerId()).getAllyId() : 0;
+		if ((clan == null) || ((allyId != 0) && (clan.getAllyId() == allyId)) || (registerBlock(clan, ATTACKER) != null))
+		{
+			return false;
+		}
+		saveSiegeClan(clan, ATTACKER, false);
+		return getAttackerClan(clan) != null;
 	}
 	
 	/**

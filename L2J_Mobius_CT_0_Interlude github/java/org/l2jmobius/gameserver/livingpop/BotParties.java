@@ -55,12 +55,20 @@ public final class BotParties
 	 * @param maxStayMs the longest
 	 * @param maxDeaths deaths in the party after which a member leaves
 	 * @param healCoverage the share of the damage a healer member heals (it lowers the members' deaths)
+	 * @param clanWeight how much more a clanmate is wanted (PartyClanWeight): a party with one counts its level gap (plus one) as this many times
+	 *            smaller, and above 1 the clanmates left without a party pair up among themselves first; 1 is no preference
 	 */
-	public record Params(boolean enabled, int levelRange, int maxSize, long minStayMs, long maxStayMs, int maxDeaths, double healCoverage)
+	public record Params(boolean enabled, int levelRange, int maxSize, long minStayMs, long maxStayMs, int maxDeaths, double healCoverage, double clanWeight)
 	{
+		/** The module's default clan weight (PartyClanWeight 3). */
+		public Params(boolean enabled, int levelRange, int maxSize, long minStayMs, long maxStayMs, int maxDeaths, double healCoverage)
+		{
+			this(enabled, levelRange, maxSize, minStayMs, maxStayMs, maxDeaths, healCoverage, 3.0);
+		}
+
 		public static Params defaults()
 		{
-			return new Params(true, 5, 4, 3_600_000L, 3L * 3_600_000L, 2, 0.75);
+			return new Params(true, 5, 4, 3_600_000L, 3L * 3_600_000L, 2, 0.75, 3.0);
 		}
 	}
 
@@ -139,6 +147,16 @@ public final class BotParties
 	}
 
 	/**
+	 * @param occupancy the bots in the zone, the party's own among them
+	 * @param partyInZone the party's members in that zone
+	 * @return the other bots competing for the zone's monsters: a party's own members are not its competition (at least the member itself is counted out)
+	 */
+	public static int rivals(int occupancy, int partyInZone)
+	{
+		return Math.max(0, occupancy - Math.max(1, partyInZone));
+	}
+
+	/**
 	 * @param soloRates every member's own kills a minute alone
 	 * @return the party's kills a minute: their damage added up (before the zone's respawn cap)
 	 */
@@ -169,8 +187,8 @@ public final class BotParties
 
 	/**
 	 * Groups the bots of each zone that want a group: a bot joins a party in its zone with room whose levels stay within
-	 * the range, one with a clanmate in it first and then the closest in level, or else forms a new one: with clanmates
-	 * first, then with the free bot nearest its level that also wants a group. Bots already in a party, not free or not
+	 * the range, the closest in level with a clanmate's party weighted closer (its gap plus one over clanWeight), or else forms a
+	 * new one: with clanmates first (when clanWeight is above 1), then with the free bot nearest its level that also wants a group. Bots already in a party, not free or not
 	 * hunting are left as they are.
 	 * @param bots every bot to consider
 	 * @param nextParty gives a new party id each call
@@ -218,20 +236,19 @@ public final class BotParties
 			for (Member bot : seekers)
 			{
 				long best = 0L;
-				int bestGap = Integer.MAX_VALUE;
-				boolean bestClan = false;
+				double bestGap = Double.MAX_VALUE;
+				final double clanWeight = Math.max(1.0, params.clanWeight());
 				for (Map.Entry<Long, List<Integer>> party : parties.entrySet())
 				{
 					final List<Integer> levels = party.getValue();
 					if ((levels.size() < params.maxSize()) && fits(levels, bot.level(), params.levelRange()))
 					{
-						final int gap = Math.abs(average(levels) - bot.level());
-						final boolean clanmate = (bot.clan() != 0L) && clans.get(party.getKey()).contains(bot.clan()); // a party with a clanmate comes first
-						if ((clanmate && !bestClan) || ((clanmate == bestClan) && ((gap < bestGap) || ((gap == bestGap) && (party.getKey() < best)))))
+						final boolean clanmate = (bot.clan() != 0L) && clans.get(party.getKey()).contains(bot.clan());
+						final double gap = (Math.abs(average(levels) - bot.level()) + 1) / (clanmate ? clanWeight : 1.0); // a party with a clanmate counts as closer
+						if ((gap < bestGap) || ((gap == bestGap) && (party.getKey() < best)))
 						{
 							best = party.getKey();
 							bestGap = gap;
-							bestClan = clanmate;
 						}
 					}
 				}
@@ -246,11 +263,11 @@ public final class BotParties
 					left.add(bot);
 				}
 			}
-			// The rest pair up: clanmates among themselves first, then everyone left over.
+			// The rest pair up: clanmates among themselves first (with a clan weight), then everyone left over, each list still by level.
 			final Map<Long, List<Member>> byClan = new TreeMap<>();
 			for (Member bot : left)
 			{
-				if (bot.clan() != 0L)
+				if ((bot.clan() != 0L) && (params.clanWeight() > 1.0))
 				{
 					byClan.computeIfAbsent(bot.clan(), c -> new ArrayList<>()).add(bot);
 				}

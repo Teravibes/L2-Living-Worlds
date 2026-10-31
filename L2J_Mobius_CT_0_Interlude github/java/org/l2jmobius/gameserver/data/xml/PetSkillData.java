@@ -177,6 +177,8 @@ public class PetSkillData implements IXmlReader
 	/**
 	 * Retrieves a list of known skills for a specified pet.
 	 * @param pet the {@link Summon} pet whose known skills are being retrieved.
+	 * Each skill comes at the level the pet can use ({@link #getAvailableLevel}): a level-0 entry scales with the pet's level, the same level
+	 * the client's pet skill action casts. (It used to return the holder's own skill, which turns a level-0 entry into level 1 for good.)
 	 * @return a {@link List} of {@link Skill} objects known by the given pet, or an empty list if the pet has no skills.
 	 */
 	public List<Skill> getKnownSkills(Summon pet)
@@ -187,15 +189,21 @@ public class PetSkillData implements IXmlReader
 			return skills;
 		}
 		
+		final List<Integer> seen = new ArrayList<>();
 		for (SkillHolder skillHolder : _skillTrees.get(pet.getId()).values())
 		{
-			final Skill skill = skillHolder.getSkill();
-			if (skills.contains(skill))
+			final int skillId = skillHolder.getSkillId();
+			if (seen.contains(skillId))
 			{
 				continue;
 			}
 			
-			skills.add(skill);
+			seen.add(skillId);
+			final Skill skill = SkillData.getInstance().getSkill(skillId, Math.max(1, getAvailableLevel(pet, skillId)));
+			if (skill != null)
+			{
+				skills.add(skill);
+			}
 		}
 		
 		return skills;

@@ -150,25 +150,29 @@ public class CubicAction implements Runnable
 						skill.activateSkill(_cubic, Collections.singletonList(target));
 					}
 					
-					if (skill.hasEffectType(EffectType.MAGICAL_ATTACK))
+					// A continuous skill is done after useCubicContinuous (upstream's CubicAction.activateSkill), a second pass would roll the land chance and apply it again.
+					if (!skill.isContinuous())
 					{
-						_cubic.useCubicMdam(skill, Collections.singletonList(target));
-					}
-					else if (skill.hasEffectType(EffectType.HP_DRAIN))
-					{
-						_cubic.useCubicDrain(skill, Collections.singletonList(target));
-					}
-					else if (skill.hasEffectType(EffectType.STUN, EffectType.ROOT, EffectType.PARALYZE))
-					{
-						_cubic.useCubicDisabler(skill, Collections.singletonList(target));
-					}
-					else if (skill.hasEffectType(EffectType.DMG_OVER_TIME, EffectType.DMG_OVER_TIME_PERCENT))
-					{
-						_cubic.useCubicContinuous(skill, Collections.singletonList(target));
-					}
-					else if (skill.hasEffectType(EffectType.AGGRESSION))
-					{
-						_cubic.useCubicDisabler(skill, Collections.singletonList(target));
+						if (skill.hasEffectType(EffectType.MAGICAL_ATTACK))
+						{
+							_cubic.useCubicMdam(skill, Collections.singletonList(target));
+						}
+						else if (skill.hasEffectType(EffectType.HP_DRAIN))
+						{
+							_cubic.useCubicDrain(skill, Collections.singletonList(target));
+						}
+						else if (skill.hasEffectType(EffectType.STUN, EffectType.ROOT, EffectType.PARALYZE))
+						{
+							_cubic.useCubicDisabler(skill, Collections.singletonList(target));
+						}
+						else if (skill.hasEffectType(EffectType.DMG_OVER_TIME, EffectType.DMG_OVER_TIME_PERCENT))
+						{
+							_cubic.useCubicContinuous(skill, Collections.singletonList(target));
+						}
+						else if (skill.hasEffectType(EffectType.AGGRESSION))
+						{
+							_cubic.useCubicDisabler(skill, Collections.singletonList(target));
+						}
 					}
 					
 					// The cubic has done an action, increase the current count

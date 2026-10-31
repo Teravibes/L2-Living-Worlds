@@ -41,6 +41,9 @@ public final class GoalPlanner
 	/** A mid-hunt move from a zone that still fits but went bad (crowded, unsafe, pays far less): above hunting, below town errands. */
 	public static final int MOVE_PRIORITY = 45;
 
+	/** The Newbie Helper's buffs: just above hunting (35), below the trainer (50); it only makes a hunter come to town for them. */
+	public static final int NEWBIE_PRIORITY = 40;
+
 	/** A bag nearly full: below a zone change (65) and gear (75), above soulshots (60), so loot is not left lying. */
 	public static final int BAG_PRIORITY = 62;
 
@@ -112,17 +115,23 @@ public final class GoalPlanner
 	 * @param arrowBlocker why a trip would not help (it cannot afford a proper amount), or null
 	 * @param arrowsOut whether it has no arrows its bow can fire at all
 	 * @param moveReason why it would leave a zone that still fits for {@code betterZone} (died there, crowded, pays far less), or null
+	 * @param newbieErrand why it wants the Newbie Helper's buffs (levels 8-25, none on), or null
 	 */
-	public record View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey, int zoneLast, String craftErrand, String craftBlocker, String bagErrand, String bagBlocker, String arrowErrand, String arrowBlocker, boolean arrowsOut, String moveReason)
+	public record View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey, int zoneLast, String craftErrand, String craftBlocker, String bagErrand, String bagBlocker, String arrowErrand, String arrowBlocker, boolean arrowsOut, String moveReason, String newbieErrand)
 	{
+		public View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey, int zoneLast, String craftErrand, String craftBlocker, String bagErrand, String bagBlocker, String arrowErrand, String arrowBlocker, boolean arrowsOut, String moveReason)
+		{
+			this(level, adena, potions, soulshots, escapes, gearTier, rewardClaimed, zoneName, zoneMin, zoneMax, betterZone, classErrand, classBlocker, skillErrand, skillBlocker, gearErrand, gearBlocker, gearKey, zoneLast, craftErrand, craftBlocker, bagErrand, bagBlocker, arrowErrand, arrowBlocker, arrowsOut, moveReason, null);
+		}
+
 		public View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey, int zoneLast, String craftErrand, String craftBlocker, String bagErrand, String bagBlocker, String arrowErrand, String arrowBlocker, boolean arrowsOut)
 		{
-			this(level, adena, potions, soulshots, escapes, gearTier, rewardClaimed, zoneName, zoneMin, zoneMax, betterZone, classErrand, classBlocker, skillErrand, skillBlocker, gearErrand, gearBlocker, gearKey, zoneLast, craftErrand, craftBlocker, bagErrand, bagBlocker, arrowErrand, arrowBlocker, arrowsOut, null);
+			this(level, adena, potions, soulshots, escapes, gearTier, rewardClaimed, zoneName, zoneMin, zoneMax, betterZone, classErrand, classBlocker, skillErrand, skillBlocker, gearErrand, gearBlocker, gearKey, zoneLast, craftErrand, craftBlocker, bagErrand, bagBlocker, arrowErrand, arrowBlocker, arrowsOut, null, null);
 		}
 
 		public View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey, int zoneLast, String craftErrand, String craftBlocker, String bagErrand, String bagBlocker)
 		{
-			this(level, adena, potions, soulshots, escapes, gearTier, rewardClaimed, zoneName, zoneMin, zoneMax, betterZone, classErrand, classBlocker, skillErrand, skillBlocker, gearErrand, gearBlocker, gearKey, zoneLast, craftErrand, craftBlocker, bagErrand, bagBlocker, null, null, false);
+			this(level, adena, potions, soulshots, escapes, gearTier, rewardClaimed, zoneName, zoneMin, zoneMax, betterZone, classErrand, classBlocker, skillErrand, skillBlocker, gearErrand, gearBlocker, gearKey, zoneLast, craftErrand, craftBlocker, bagErrand, bagBlocker, null, null, false, null, null);
 		}
 
 		public View(int level, long adena, long potions, long soulshots, long escapes, int gearTier, boolean rewardClaimed, String zoneName, int zoneMin, int zoneMax, String betterZone, String classErrand, String classBlocker, String skillErrand, String skillBlocker, String gearErrand, String gearBlocker, String gearKey, int zoneLast, String craftErrand, String craftBlocker)
@@ -194,7 +203,9 @@ public final class GoalPlanner
 		{
 			final String reason = "Potions low (" + DecisionLog.num(view.potions()) + " of " + params.potionStock() + ")";
 			final long missing = Math.max(0L, params.potionStock() - view.potions());
-			final long enough = Math.max(1L, (missing + 1) / 2);
+			// Below its floor, the floor is enough: those potions come out of the reserve, so a poor bot still goes for them.
+			final long floorMissing = Math.max(0L, SupplyPlanner.potionFloor(params) - view.potions());
+			final long enough = Math.max(1L, (floorMissing > 0L) ? Math.min((missing + 1) / 2, floorMissing) : ((missing + 1) / 2));
 			candidates.add(new Candidate(Goal.TOWN, (view.potions() == 0) ? 80 : 70, reason, (haul.potions() >= enough) ? null : "it could only buy " + DecisionLog.num(haul.potions()) + " of the " + DecisionLog.num(missing) + " it needs (" + DecisionLog.num(prices.potion()) + " each, and it keeps " + DecisionLog.num(reserve) + " of its " + DecisionLog.num(view.adena()) + " adena in reserve)", "potions"));
 		}
 
@@ -236,6 +247,12 @@ public final class GoalPlanner
 		if (view.bagErrand() != null)
 		{
 			candidates.add(new Candidate(Goal.TOWN, BAG_PRIORITY, view.bagErrand(), view.bagBlocker(), "bag"));
+		}
+
+		// The Newbie Helper's buffs: an hour of free support at levels 8-25. Worth a trip only when nothing better is open.
+		if (view.newbieErrand() != null)
+		{
+			candidates.add(new Candidate(Goal.TOWN, NEWBIE_PRIORITY, view.newbieErrand(), null, "newbie"));
 		}
 
 		// Arrows: an archer out of them cannot fight at all, as urgent as running out of potions; below a quarter of a batch it

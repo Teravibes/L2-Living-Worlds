@@ -787,6 +787,14 @@ public class Skill
 		return (_affectLimit[0] + Rnd.get(_affectLimit[1]));
 	}
 	
+	/**
+	 * @return the fewest targets its area cap lets it hit (the affectLimit minimum), {@link Integer#MAX_VALUE} for a skill with no cap
+	 */
+	public int getAffectLimitMin()
+	{
+		return ((_affectLimit[0] == 0) && (_affectLimit[1] == 0)) ? Integer.MAX_VALUE : _affectLimit[0];
+	}
+	
 	public boolean isActive()
 	{
 		return (_operateType != null) && _operateType.isActive();

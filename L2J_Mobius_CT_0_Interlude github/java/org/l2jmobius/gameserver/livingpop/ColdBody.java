@@ -1,0 +1,260 @@
+/*
+ * Copyright (c) 2013 L2jMobius
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be
+ * included in all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+ * WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+ * IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ */
+package org.l2jmobius.gameserver.livingpop;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import org.l2jmobius.gameserver.data.xml.ItemData;
+import org.l2jmobius.gameserver.data.xml.NpcData;
+import org.l2jmobius.gameserver.data.xml.PlayerTemplateData;
+import org.l2jmobius.gameserver.data.xml.SkillData;
+import org.l2jmobius.gameserver.data.xml.SkillTreeData;
+import org.l2jmobius.gameserver.managers.IdManager;
+import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
+import org.l2jmobius.gameserver.model.actor.instance.Monster;
+import org.l2jmobius.gameserver.model.actor.instance.Servitor;
+import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
+import org.l2jmobius.gameserver.model.actor.templates.PlayerTemplate;
+import org.l2jmobius.gameserver.model.item.ItemTemplate;
+import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
+import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.model.skill.Skill;
+import org.l2jmobius.gameserver.model.skill.holders.SkillLearn;
+
+/**
+ * Cold bot sim 4.0, step 2: the bodies the server's own formulas run on. A bot's body is an unspawned character built
+ * from its row (class, level, the skills it learned, the gear it wears), never stored or put in the world (gate 0 spike
+ * A: 1.35 ms to build, no rows written). A monster's body is an unspawned monster of its template, which carries the
+ * host's NpcStatMultipliers. Resolver thread only.
+ */
+public final class ColdBody
+{
+	private static final Map<Integer, Monster> MONSTERS = new HashMap<>();
+	private static final Map<Integer, Servitor> SERVITORS = new HashMap<>();
+
+	private ColdBody()
+	{
+	}
+
+	/**
+	 * Builds a bot's body. Release it with {@link Player#disposeDetached()} when done.
+	 * @param classId its class
+	 * @param level its level
+	 * @param skills the skills its row learned (id to level), or null when the row does not track skills: then every skill of its class up to its level, as the hot spawn gives
+	 * @param gear the items it wears (ids), may be empty
+	 * @return the body, or null when the class has no template
+	 */
+	public static Player bot(int classId, int level, Map<Integer, Integer> skills, Iterable<Integer> gear)
+	{
+		final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
+		final PlayerTemplate template = (playerClass == null) ? null : PlayerTemplateData.getInstance().getTemplate(playerClass);
+		if (template == null)
+		{
+			return null;
+		}
+		final Player body = Player.createDetached(template);
+		try
+		{
+			return dress(body, playerClass, level, skills, gear);
+		}
+		catch (RuntimeException e)
+		{
+			body.disposeDetached(); // a body that failed half built gives its object ids back
+			throw e;
+		}
+	}
+
+	private static Player dress(Player body, PlayerClass playerClass, int level, Map<Integer, Integer> skills, Iterable<Integer> gear)
+	{
+		body.setBaseClass(playerClass);
+		body.getStat().setLevel((byte) Math.max(1, level));
+		final Map<Integer, Integer> learned = (skills != null) ? skills : classSkills(playerClass, level);
+		for (Map.Entry<Integer, Integer> entry : learned.entrySet())
+		{
+			final Skill skill = SkillData.getInstance().getSkill(entry.getKey(), entry.getValue());
+			if (skill != null)
+			{
+				body.addSkill(skill, false);
+			}
+		}
+		for (int itemId : gear)
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+			if (item != null)
+			{
+				body.getInventory().equipItem(new Item(IdManager.getInstance().getNextId(), item));
+			}
+		}
+		body.setCurrentHpMp(body.getMaxHp(), body.getMaxMp());
+		return body;
+	}
+
+	/**
+	 * Puts items in a bot's body's bag (its skill reagents), so the hot engine's reagent check (PhantomBuffs.canAffordReagent)
+	 * lets their skills be cast. Not stored: the items never touch the database.
+	 * @param body the body
+	 * @param items item id to count
+	 */
+	public static void carry(Player body, Map<Integer, Long> items)
+	{
+		for (Map.Entry<Integer, Long> entry : items.entrySet())
+		{
+			final ItemTemplate template = ItemData.getInstance().getTemplate(entry.getKey());
+			if ((template != null) && (entry.getValue() > 0))
+			{
+				final Item item = new Item(IdManager.getInstance().getNextId(), template);
+				item.setCount((int) Math.min(Integer.MAX_VALUE, entry.getValue()));
+				if (body.getInventory().addItem(ItemProcessType.NONE, item, null, null) != item)
+				{
+					IdManager.getInstance().releaseId(item.getObjectId()); // stacked onto one it carries already: this object is dropped
+				}
+			}
+		}
+	}
+
+	/** @return every skill of the class's tree (its parents' included) learned at or below the level, at the highest such level */
+	static Map<Integer, Integer> classSkills(PlayerClass playerClass, int level)
+	{
+		final Map<Integer, Integer> learned = new HashMap<>();
+		for (SkillLearn learn : SkillTreeData.getInstance().getCompleteClassSkillTree(playerClass).values())
+		{
+			if (learn.getGetLevel() <= level)
+			{
+				learned.merge(learn.getSkillId(), learn.getSkillLevel(), Math::max);
+			}
+		}
+		return learned;
+	}
+
+	/**
+	 * The unspawned servitor of a template, made once and kept (its stats are the template's; the timeline sets its HP).
+	 * @param npcId the servitor's template
+	 * @param owner a body to own it (only its position is read when it is made)
+	 * @return the servitor, or null for an unknown template
+	 */
+	public static Servitor servitor(int npcId, Player owner)
+	{
+		return SERVITORS.computeIfAbsent(npcId, id ->
+		{
+			final NpcTemplate template = NpcData.getInstance().getTemplate(id);
+			if (template == null)
+			{
+				return null;
+			}
+			final Servitor servitor = new Servitor(template, owner);
+			servitor.getStatus().disableRegeneration(); // the timeline sets its HP
+			servitor.setCurrentHpMp(servitor.getMaxHp(), servitor.getMaxMp());
+			return servitor;
+		});
+	}
+
+	/** The pets bodies take into their fights (a bot's wolf or hatchling), by body; weak so a released body lets its pet go. */
+	private static final Map<Player, org.l2jmobius.gameserver.model.actor.instance.Pet> PETS = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+	/**
+	 * Gives a body the pet its collar calls, at the pet's level (its stats are the pet XML's for that level: PetStat). Never stored.
+	 * @param body the bot's body
+	 * @param collar the collar or flute (PetDataTable.getPetDataByItemId)
+	 * @param level the pet's level
+	 * @return whether the body has the pet now (false for an item that calls no pet, or a level the pet data lacks)
+	 */
+	public static boolean attachPet(Player body, int collar, int level)
+	{
+		final org.l2jmobius.gameserver.data.holders.PetData data = org.l2jmobius.gameserver.data.xml.PetDataTable.getInstance().getPetDataByItemId(collar);
+		final NpcTemplate template = (data == null) ? null : NpcData.getInstance().getTemplate(data.getNpcId());
+		final ItemTemplate item = ItemData.getInstance().getTemplate(collar);
+		if ((template == null) || (item == null) || (data.getPetLevelData(level) == null))
+		{
+			return false;
+		}
+		final org.l2jmobius.gameserver.model.actor.instance.Pet pet = new org.l2jmobius.gameserver.model.actor.instance.Pet(template, body, new Item(IdManager.getInstance().getNextId(), item), (byte) level);
+		pet.getStatus().disableRegeneration(); // the timeline sets its HP
+		pet.setCurrentHpMp(pet.getMaxHp(), pet.getMaxMp());
+		PETS.put(body, pet);
+		return true;
+	}
+
+	/**
+	 * Lets a released body's pet go (the pet holds its owner, so the weak map alone never clears it) and gives back the object ids it took: the pet's own
+	 * and its collar's. Safe to call again: a body with no pet left does nothing.
+	 */
+	public static void releasePet(Player body)
+	{
+		final org.l2jmobius.gameserver.model.actor.instance.Pet pet = PETS.remove(body);
+		if (pet == null)
+		{
+			return;
+		}
+		pet.getStatus().stopHpMpRegeneration();
+		IdManager.getInstance().releaseId(pet.getControlObjectId());
+		IdManager.getInstance().releaseId(pet.getObjectId());
+	}
+
+	/** @return the pet a body takes into its fights, or null */
+	public static org.l2jmobius.gameserver.model.actor.instance.Pet petOf(Player body)
+	{
+		return PETS.get(body);
+	}
+
+	/** @return the share of a kill's experience the owner keeps while this pet is out (PlayerStat.addExpAndSp: owner_exp_taken), 1 for none */
+	public static double ownerExpShare(org.l2jmobius.gameserver.model.actor.Summon pet)
+	{
+		return (pet instanceof org.l2jmobius.gameserver.model.actor.instance.Pet own) ? Math.max(0, Math.min(1, own.getPetLevelData().getOwnerExpTaken() / 100.0)) : 1;
+	}
+
+	/**
+	 * The unspawned monster of a template, made once and kept (its stats are the template's; the resolver sets its HP for a fight's conditions).
+	 * @param npcId the template
+	 * @return the monster, or null for an unknown or non-monster template
+	 */
+	public static Monster monster(int npcId)
+	{
+		return template(npcId, "Monster");
+	}
+
+	/**
+	 * A castle guard's stats as an unspawned body, made once and kept: a Monster on its Defender template (a Defender needs its castle; the stats are the
+	 * template's either way, Formulas.getStdNPCCalculators). Hold ColdBody.class.
+	 * @return the body, or null for an unknown or non-Defender template
+	 */
+	public static Monster guard(int npcId)
+	{
+		return template(npcId, "Defender");
+	}
+
+	private static Monster template(int npcId, String type)
+	{
+		return MONSTERS.computeIfAbsent(npcId, id ->
+		{
+			final NpcTemplate template = NpcData.getInstance().getTemplate(id);
+			if ((template == null) || !template.isType(type))
+			{
+				return null;
+			}
+			final Monster monster = new Monster(template);
+			monster.getStatus().disableRegeneration(); // shared by every fight: the timeline sets its HP
+			monster.setCurrentHpMp(monster.getMaxHp(), monster.getMaxMp());
+			return monster;
+		});
+	}
+}

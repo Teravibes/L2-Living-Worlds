@@ -34,6 +34,7 @@ public class AutoPlaySettingsHolder
 	private final AtomicBoolean _shortRange = new AtomicBoolean();
 	private final AtomicBoolean _respectfulHunting = new AtomicBoolean(true);
 	private final AtomicInteger _autoPotionPercent = new AtomicInteger(50);
+	private final AtomicBoolean _ownTargetScan = new AtomicBoolean(true); // Living World: off when another AI picks the targets
 	
 	public AutoPlaySettingsHolder()
 	{
@@ -87,6 +88,21 @@ public class AutoPlaySettingsHolder
 	public void setRespectfulHunting(boolean value)
 	{
 		_respectfulHunting.set(value);
+	}
+	
+	/**
+	 * @return whether AutoPlay looks for its own next target when the character has none (Living World: a living bot's
+	 *         hunter AI picks its targets itself, with a level window and a fight-cost check, so AutoPlay's nearest-monster
+	 *         scan must not override it)
+	 */
+	public boolean isOwnTargetScan()
+	{
+		return _ownTargetScan.get();
+	}
+	
+	public void setOwnTargetScan(boolean value)
+	{
+		_ownTargetScan.set(value);
 	}
 	
 	public int getAutoPotionPercent()

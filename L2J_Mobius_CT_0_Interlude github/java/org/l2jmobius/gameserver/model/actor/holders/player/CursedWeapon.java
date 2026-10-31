@@ -33,6 +33,7 @@ import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.data.xml.SkillData;
 import org.l2jmobius.gameserver.managers.CursedWeaponsManager;
+import org.l2jmobius.gameserver.managers.IdManager;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Attackable;
@@ -329,7 +330,7 @@ public class CursedWeapon
 	
 	public boolean checkDrop(Attackable attackable, Player player)
 	{
-		if (Rnd.get(100000) < ((GeneralConfig.CURSED_WEAPON_DROP_RATE >= 0) ? GeneralConfig.CURSED_WEAPON_DROP_RATE : _dropRate))
+		if (Rnd.get(100000) < dropRate())
 		{
 			// Drop the item
 			dropIt(attackable, player);
@@ -401,6 +402,184 @@ public class CursedWeapon
 		CursedWeaponsManager.announce(sm);
 	}
 	
+	/**
+	 * Gives this weapon to a character that is not in the world (a cold Living Population bot): the item goes into its
+	 * inventory row, its karma and PK count are stored for later and replaced like a pick-up does, and the life timer
+	 * starts. The weapon is equipped when the character loads ({@link CursedWeaponsManager#equipHeld}). The rows change in
+	 * one transaction, and only while the character is out of the world (a live one would save over them).
+	 * @param charId the holder
+	 * @param x where it happened, for the announcement
+	 * @param y where it happened
+	 * @param z where it happened
+	 * @return false when the weapon is already out, the character is in the world or the database refused
+	 */
+	public synchronized boolean activateOffline(int charId, int x, int y, int z)
+	{
+		if (_isActivated || _isDropped || (World.getInstance().getPlayer(charId) != null))
+		{
+			return false;
+		}
+		final int[] taken;
+		try (Connection con = DatabaseFactory.getConnection())
+		{
+			con.setAutoCommit(false);
+			try
+			{
+				taken = takeOffline(con, charId);
+				if (taken == null)
+				{
+					con.rollback();
+					return false;
+				}
+				try (PreparedStatement ps = con.prepareStatement("INSERT INTO items (owner_id,item_id,count,loc,loc_data,enchant_level,object_id,custom_type1,custom_type2,mana_left,time) VALUES (?,?,1,'INVENTORY',0,0,?,0,0,-1,-1)"))
+				{
+					ps.setInt(1, charId);
+					ps.setInt(2, _itemId);
+					ps.setInt(3, IdManager.getInstance().getNextId());
+					ps.executeUpdate();
+				}
+				con.commit();
+			}
+			catch (SQLException e)
+			{
+				con.rollback();
+				throw e;
+			}
+			finally
+			{
+				con.setAutoCommit(true);
+			}
+		}
+		catch (SQLException e)
+		{
+			LOGGER.log(Level.WARNING, "CursedWeapon: offline activation failed.", e);
+			return false;
+		}
+		_playerId = charId;
+		_playerKarma = taken[0];
+		_playerPkKills = taken[1];
+		_player = null;
+		_isActivated = true;
+		_nbKills = 0;
+		_endTime = System.currentTimeMillis() + (_duration * 60000L);
+		saveData();
+		_removeTask = ThreadPool.scheduleAtFixedRate(new RemoveTask(), _durationLost * 12000, _durationLost * 12000);
+		final SystemMessage sm = new SystemMessage(SystemMessageId.THE_OWNER_OF_S2_HAS_APPEARED_IN_THE_S1_REGION);
+		sm.addZoneName(x, y, z);
+		sm.addItemName(_itemId);
+		CursedWeaponsManager.announce(sm);
+		return true;
+	}
+	
+	/**
+	 * Passes the weapon from its offline holder to another offline character, the way a death drop and a pick-up would:
+	 * the old holder gets its karma and PK count back, the item row changes owner, kills and the timer carry on. The rows
+	 * change in one transaction, and only while neither character is in the world.
+	 * @param charId the new holder
+	 * @return false when either character is in the world or the database refused
+	 */
+	public synchronized boolean passOffline(int charId)
+	{
+		if (!_isActivated || (charId == _playerId) || (World.getInstance().getPlayer(_playerId) != null) || (World.getInstance().getPlayer(charId) != null))
+		{
+			return false;
+		}
+		final int[] taken;
+		try (Connection con = DatabaseFactory.getConnection())
+		{
+			con.setAutoCommit(false);
+			try
+			{
+				try (PreparedStatement ps = con.prepareStatement("UPDATE characters SET karma=?, pkkills=? WHERE charId=?"))
+				{
+					ps.setInt(1, _playerKarma);
+					ps.setInt(2, _playerPkKills);
+					ps.setInt(3, _playerId);
+					ps.executeUpdate();
+				}
+				taken = takeOffline(con, charId);
+				if (taken == null)
+				{
+					con.rollback();
+					return false;
+				}
+				try (PreparedStatement ps = con.prepareStatement("UPDATE items SET owner_id=?, loc='INVENTORY', loc_data=0 WHERE owner_id=? AND item_id=?"))
+				{
+					ps.setInt(1, charId);
+					ps.setInt(2, _playerId);
+					ps.setInt(3, _itemId);
+					if (ps.executeUpdate() != 1)
+					{
+						con.rollback(); // the old holder's row has no weapon (or more than one): leave everything as it was
+						return false;
+					}
+				}
+				con.commit();
+			}
+			catch (SQLException e)
+			{
+				con.rollback();
+				throw e;
+			}
+			finally
+			{
+				con.setAutoCommit(true);
+			}
+		}
+		catch (SQLException e)
+		{
+			LOGGER.log(Level.WARNING, "CursedWeapon: offline pass failed.", e);
+			return false;
+		}
+		_playerId = charId;
+		_playerKarma = taken[0];
+		_playerPkKills = taken[1];
+		_player = null;
+		_item = null;
+		saveData();
+		return true;
+	}
+	
+	/**
+	 * Reads the new holder's karma and PK count, then marks it as the bearer in the database (inside the caller's transaction; the
+	 * weapon's own fields change only once that commits).
+	 * @return {karma, pkkills} it had, or null when there is no such character
+	 */
+	private int[] takeOffline(Connection con, int charId) throws SQLException
+	{
+		final int[] taken = new int[2];
+		try (PreparedStatement ps = con.prepareStatement("SELECT karma, pkkills FROM characters WHERE charId=?"))
+		{
+			ps.setInt(1, charId);
+			try (java.sql.ResultSet rs = ps.executeQuery())
+			{
+				if (!rs.next())
+				{
+					return null;
+				}
+				taken[0] = rs.getInt(1);
+				taken[1] = rs.getInt(2);
+			}
+		}
+		try (PreparedStatement ps = con.prepareStatement("UPDATE characters SET karma=9999999, pkkills=0 WHERE charId=?"))
+		{
+			ps.setInt(1, charId);
+			ps.executeUpdate();
+		}
+		return taken;
+	}
+	
+	/** @return the drop chance out of 100000 per kill: CursedWeaponDropRate when set, else the xml rate */
+	public int dropRate()
+	{
+		return (GeneralConfig.CURSED_WEAPON_DROP_RATE >= 0) ? GeneralConfig.CURSED_WEAPON_DROP_RATE : _dropRate;
+	}
+	
+	public Item getItem()
+	{
+		return _item;
+	}
+	
 	public void saveData()
 	{
 		try (Connection con = DatabaseFactory.getConnection();
@@ -469,6 +648,11 @@ public class CursedWeapon
 		// Reduce time-to-live
 		_endTime -= _durationLost * 60000;
 		saveData();
+	}
+	
+	public int getDisapearChance()
+	{
+		return _disapearChance;
 	}
 	
 	public void setDisapearChance(int disapearChance)

@@ -18,6 +18,7 @@
  */
 package org.l2jmobius.gameserver.livingpop;
 
+import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -27,6 +28,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,6 +44,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.IntToLongFunction;
 import java.util.stream.Collectors;
 import java.util.logging.Level;
@@ -60,10 +63,16 @@ import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.data.xml.NpcData;
 import org.l2jmobius.gameserver.data.xml.PlayerTemplateData;
 import org.l2jmobius.gameserver.data.xml.SkillTreeData;
+import org.l2jmobius.gameserver.model.events.EventType;
+import org.l2jmobius.gameserver.model.events.holders.actor.npc.attackable.OnAttackableKill;
+import org.l2jmobius.gameserver.model.events.listeners.AbstractEventListener;
+import org.l2jmobius.gameserver.model.events.listeners.ConsumerEventListener;
+import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
 import org.l2jmobius.gameserver.managers.FakePlayerBehaviorManager;
 import org.l2jmobius.gameserver.managers.FakePlayerChatManager;
 import org.l2jmobius.gameserver.managers.FakePlayerStoreFactory;
+import org.l2jmobius.gameserver.managers.CursedWeaponsManager;
 import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.network.enums.ChatType;
 import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
@@ -71,9 +80,12 @@ import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.modules.Json;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.groups.PartyDistributionType;
+import org.l2jmobius.gameserver.network.serverpackets.AskJoinParty;
 import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.holders.npc.FakePlayerStoreItem;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.actor.holders.player.CursedWeapon;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.actor.holders.npc.DropGroupHolder;
 import org.l2jmobius.gameserver.model.actor.holders.npc.DropHolder;
@@ -106,6 +118,9 @@ public class LivingPopulationManager
 	private static final Logger LOGGER = Logger.getLogger(LivingPopulationManager.class.getName());
 
 	private final CopyOnWriteArrayList<ColdBot> _bots = new CopyOnWriteArrayList<>();
+	/** See {@link #townCrowdSamples()}. */
+	private volatile List<TownCrowd.Sample> _townCrowd;
+	private volatile long _townCrowdAt;
 	private final AtomicBoolean _started = new AtomicBoolean(false);
 	private final ColdBotDao _dao = new ColdBotDao();
 	private final HotColdHandoff _handoff = new HotColdHandoff(_dao);
@@ -139,6 +154,42 @@ public class LivingPopulationManager
 	private volatile double _blessedShare; // share of mages that fire blessed spiritshots (until buying decides it per bot)
 	private volatile double[] _buffShares = new double[4]; // buffed leveling: share of the full buffer party, per role
 	private volatile boolean _combatRates = true; // kill and death rates from the zone model
+	private static final String QUEST_DIR = "modules/living-population/data/fight"; // quest_steps.tsv and quest_classes.tsv
+	/** Which quests bots run: "Q<number> = True|False" lines (tools/combat_sim/build_quest_config.py lists every quest the runner walks); a missing line is True. */
+	private static final String QUESTS_INI = "modules/living-population/config/quests.ini";
+
+	/** @return the quests set False in quests.ini (none when the file is missing) */
+	private static java.util.Set<Integer> questsOff(Path file)
+	{
+		final java.util.Set<Integer> off = new java.util.HashSet<>();
+		if (!Files.exists(file))
+		{
+			return off;
+		}
+		try
+		{
+			for (String line : Files.readAllLines(file, StandardCharsets.UTF_8))
+			{
+				final String text = line.replaceFirst("#.*", "").trim();
+				final java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)^Q0*(\\d+)\\s*=\\s*(true|false)$").matcher(text);
+				if (m.matches() && m.group(2).equalsIgnoreCase("false"))
+				{
+					off.add(Integer.parseInt(m.group(1)));
+				}
+				else if (!m.matches() && !text.isEmpty())
+				{
+					LOGGER.warning("LivingPopulation: " + file + " line not understood (expected \"Q<number> = True|False\"), ignored: " + line);
+				}
+			}
+		}
+		catch (IOException e)
+		{
+			LOGGER.warning("LivingPopulation: " + file + " could not be read, bots run every quest: " + e.getMessage());
+		}
+		return off;
+	}
+	private final List<AbstractEventListener> _questKillListeners = new ArrayList<>(); // on the quest monsters' templates, so a live bot's kill of one rolls its quest drop (item 17C)
+	private volatile ColdQuest.Data _quests; // the class quests the cold quest runner walks (quest_steps.tsv), loaded with the fight tables
 	private volatile boolean _expGap = true; // no hunting experience when outleveled for the zone, like the server
 	private volatile String _combatFile = "modules/living-population/data/zone_combat.tsv";
 	private volatile long[] _kitPrices; // gear kit price by grade, from the item data (see kitPrices)
@@ -165,6 +216,19 @@ public class LivingPopulationManager
 	private volatile Thread _resolverThread; // the executor's one thread
 	private Map<String, Integer> _tickOccupancy; // the bots in each zone this resolve tick (resolver thread)
 	private volatile int _targetLevel = 0;
+	private volatile int _topLevel = 0; // the highest bot level at the last tick (the named bots' exp bonus reads it)
+	private volatile int _coldModel = 4; // ColdModel: 4 (cold sim 4.0's fight loop, the default) or 2 (ZoneCombat)
+	/** Cold sim 4.0's matchup rows, by class, level, skills, gear and shots (shared by the bots that match; resolver thread only). */
+	private final Map<String, Map<Integer, ColdMatchup.Row>> _coldRows = new LinkedHashMap<>(256, 0.75f, true)
+	{
+		private static final long serialVersionUID = 1L;
+
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, Map<Integer, ColdMatchup.Row>> eldest)
+		{
+			return size() > 4096;
+		}
+	};
 	private long _nextBirthAt; // when the next wave of new bots is born (resolver thread)
 	private volatile int _populationTarget; // PopulationSize, until the monitor lowers it while running
 	// Bots the monitor asked to remove, by id. Each is cooled first if hot, then its row and character are deleted.
@@ -215,6 +279,85 @@ public class LivingPopulationManager
 	private volatile double[] _extraMonsters = { 0.15, 0.075, 0.04, 0.02, 0.01 };
 	private volatile double[] _shotModel = { 0.0, 1.4, 2.4, 2.2 };
 	private volatile boolean _selfHeal = true;
+
+	private volatile boolean _questsOn = true; // Quests: bots take the starter quests of quests.xml
+	private volatile int _questMax = 3; // MaxActiveQuests
+	private volatile double _questBonus = 0.25; // QuestZoneBonusPercent, as a share
+	private volatile Set<Integer> _questExclude = Set.of(); // QuestExclude
+	private volatile QuestBook _questBook; // read at start next to the zones file, null when off or missing
+
+	/**
+	 * @param on whether bots take quests
+	 * @param maxActive how many quests a bot has under way at most
+	 * @param zoneBonusPercent how much more a zone where its quest monsters live is worth to it
+	 * @param exclude quest ids never taken
+	 */
+	public void setQuests(boolean on, int maxActive, int zoneBonusPercent, Set<Integer> exclude)
+	{
+		_questsOn = on;
+		_questMax = Math.max(1, Math.min(10, maxActive));
+		_questBonus = Math.max(0, Math.min(500, zoneBonusPercent)) / 100.0;
+		_questExclude = (exclude == null) ? Set.of() : Set.copyOf(exclude);
+	}
+
+	/** The quest reward rates of Rates.ini, applied the way the quest scripts apply them, so bots get what a player gets. */
+	private static final QuestBook.Rates SERVER_QUEST_RATES = new QuestBook.Rates()
+	{
+		@Override
+		public long rate(int itemId, long count)
+		{
+			if (itemId == DropYield.ADENA)
+			{
+				return (long) (count * RatesConfig.RATE_QUEST_REWARD_ADENA);
+			}
+			if (!RatesConfig.RATE_QUEST_REWARD_USE_MULTIPLIERS)
+			{
+				return (long) (count * RatesConfig.RATE_QUEST_REWARD);
+			}
+			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+			if (!(item instanceof EtcItem))
+			{
+				return count;
+			}
+			switch (((EtcItem) item).getItemType())
+			{
+				case POTION:
+				{
+					return (long) (count * RatesConfig.RATE_QUEST_REWARD_POTION);
+				}
+				case SCRL_ENCHANT_WP:
+				case SCRL_ENCHANT_AM:
+				case SCROLL:
+				{
+					return (long) (count * RatesConfig.RATE_QUEST_REWARD_SCROLL);
+				}
+				case RECIPE:
+				{
+					return (long) (count * RatesConfig.RATE_QUEST_REWARD_RECIPE);
+				}
+				case MATERIAL:
+				{
+					return (long) (count * RatesConfig.RATE_QUEST_REWARD_MATERIAL);
+				}
+				default:
+				{
+					return (long) (count * RatesConfig.RATE_QUEST_REWARD);
+				}
+			}
+		}
+
+		@Override
+		public long exp(long exp)
+		{
+			return (long) (exp * RatesConfig.RATE_QUEST_REWARD_XP);
+		}
+
+		@Override
+		public long sp(long sp)
+		{
+			return (long) (sp * RatesConfig.RATE_QUEST_REWARD_SP);
+		}
+	};
 
 	/** @param params real parties between living bots (phase 5): who groups, for how long, and when they split */
 	public void setRealParties(BotParties.Params params)
@@ -517,6 +660,42 @@ public class LivingPopulationManager
 		return result;
 	}
 
+	/**
+	 * The living bots as the town crowd copies them (see {@link TownCrowd}): level and the grades of the chest and weapon
+	 * each one wears. Refreshed at most once a minute, so a whole crowd deployed at once reads the bots once.
+	 * @return the bots, or an empty list when the simulation is not running
+	 */
+	public List<TownCrowd.Sample> townCrowdSamples()
+	{
+		if (!_started.get())
+		{
+			return List.of();
+		}
+		final long now = System.currentTimeMillis();
+		final List<TownCrowd.Sample> cached = _townCrowd;
+		if ((cached != null) && ((now - _townCrowdAt) < 60_000L))
+		{
+			return cached;
+		}
+		final List<TownCrowd.Sample> samples = new ArrayList<>();
+		for (ColdBot bot : _bots)
+		{
+			final Map<LivingGear.Slot, Integer> decoded = (bot.getGear() == null) ? null : LivingGear.decode(bot.getGear());
+			final Map<LivingGear.Slot, Integer> gear = (decoded == null) ? Map.of() : decoded;
+			samples.add(new TownCrowd.Sample(bot.getLevel(), crowdGrade(gear.get(LivingGear.Slot.CHEST)), crowdGrade(gear.get(LivingGear.Slot.WEAPON))));
+		}
+		final List<TownCrowd.Sample> result = List.copyOf(samples);
+		_townCrowd = result;
+		_townCrowdAt = now;
+		return result;
+	}
+
+	private static int crowdGrade(Integer itemId)
+	{
+		final ItemTemplate item = (itemId == null) ? null : ItemData.getInstance().getTemplate(itemId);
+		return (item == null) ? 0 : Math.max(0, Math.min(5, item.getCrystalType().ordinal()));
+	}
+
 	/** @return whether the analysis export is writing this run */
 	public boolean analysisExportOn()
 	{
@@ -535,6 +714,14 @@ public class LivingPopulationManager
 	public void setHotStuckSeconds(int seconds)
 	{
 		_handoff.setStuckSeconds(seconds);
+	}
+
+	/**
+	 * @param on whether bots get the optional free buff suite, what an NPC buffer would cast (off by default: only the buffs they cast or are given)
+	 */
+	public void setFreeBuffSuite(boolean on)
+	{
+		_handoff.setFreeBuffSuite(on);
 	}
 
 	/**
@@ -627,6 +814,28 @@ public class LivingPopulationManager
 		_exportOn = on;
 		_exportSampleMs = Math.max(1, sampleMinutes) * 60_000L;
 		_exportMaxBytes = Math.max(1, maxMb) * 1_000_000L;
+	}
+
+	private volatile int _fishPercent; // share of departures to hunt that go fishing instead (0 off)
+	private volatile long _fishMs;
+	private volatile int _fishChampionCatches;
+	private final Map<Long, Long> _fishRolled = new ConcurrentHashMap<>(); // bot -> the departure it was rolled for (its leg's start)
+	/** How far from its town a bot goes to fish at a fishing zone (else it fishes by the town, unseen). */
+	private static final int FISH_SPOT_RANGE = 20_000;
+	private final Map<Long, Integer> _fishEntered = new ConcurrentHashMap<>(); // bot -> catches entered in this week's Fishing Championship
+	private volatile long _fishWeek; // the championship's end the counts are for
+
+	/**
+	 * Bots fishing (user 2026-10-20).
+	 * @param percent the chance in 100 that a cold bot setting off to hunt goes fishing by its town instead
+	 * @param minutes how long it fishes
+	 * @param championCatches how many of its catches a week enter the Fishing Championship (user: capped, so bots do not fill the ranking)
+	 */
+	public void setFishing(int percent, int minutes, int championCatches)
+	{
+		_fishPercent = Math.max(0, Math.min(100, percent));
+		_fishMs = Math.max(1, minutes) * 60_000L;
+		_fishChampionCatches = Math.max(0, championCatches);
 	}
 
 	/**
@@ -1272,12 +1481,16 @@ public class LivingPopulationManager
 	private boolean _raidBossesLoaded;
 	private volatile boolean _clansOn; // real clans for the bots (LivingClans)
 	private volatile LivingClans _clans;
+	private volatile LivingSieges _sieges; // living clans take castles from the NPCs (on with the clans; fought on the raid planner and settings)
 
 	/** @param on whether the bots found and join real clans */
 	public void setClans(boolean on)
 	{
 		_clansOn = on;
 	}
+
+	/** Whether the raid director is idle though raids are on (no zone model, no gear data, no travel): raid stops are then dropped as with raids off. */
+	private volatile boolean _raidsIdle; // written in start(), read on the tick
 
 	/** @param config the raid party settings, or null for no raids */
 	public void setRaids(RaidDirector.Config config)
@@ -2823,6 +3036,7 @@ public class LivingPopulationManager
 		// may still be finishing after a same-JVM stop; from this point on they must not write their stale ColdBot copies
 		// over rows this start is about to load.
 		_handoff.beginRun();
+		stopRaidMeasurer(); // a measuring thread left by an earlier run (a reload without stop) must not play bodies this run builds
 
 		// Phase 5: the travel catalog. Travel needs the economy (it is the shopping half of it) and a usable catalog; without
 		// either the bots keep the Phase 4 behavior (restock in place, no movement).
@@ -2867,6 +3081,98 @@ public class LivingPopulationManager
 
 		_gear = (_travel && _travelConfig.gearSlots()) ? new GearCatalog(_travelConfig.gearTrade(), config.gearTierLevelStep()) : null;
 
+		// Quests: the starter quests bots take (quests.xml) and where they are (quest_places.xml), next to the zones file.
+		_questBook = null;
+		if (_travel && _questsOn)
+		{
+			final Path questsFile = Path.of(_travelConfig.zonesFile()).resolveSibling("quests.xml");
+			try
+			{
+				final QuestBook book = QuestBook.load(questsFile, questsFile.resolveSibling("quest_places.xml"));
+				if (book == null)
+				{
+					LOGGER.info("LivingPopulation: no quests (" + questsFile.getFileName() + "); bots take no quests.");
+				}
+				else
+				{
+					_questBook = book.without(_questExclude).withRates(SERVER_QUEST_RATES);
+					if (_gear != null)
+					{
+						final Set<Integer> couponWeapons = new java.util.HashSet<>();
+						_questBook.coupons().forEach(coupon -> couponWeapons.addAll(coupon.weapons()));
+						_gear.allowCouponWeapons(couponWeapons);
+					}
+					LOGGER.info("LivingPopulation: loaded " + _questBook.quests().size() + " quests for living bots.");
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + questsFile + ": " + e.getMessage() + "; bots take no quests.", e);
+			}
+		}
+
+		// The class quest runner (item 17B): the quests it walks step by step, and the live kills that roll their drops (item 17C).
+		dropQuestKillListeners();
+		_quests = null;
+		try
+		{
+			_quests = ColdQuest.load(Path.of(QUEST_DIR), id -> NpcData.getInstance().getTemplate(id) != null);
+			ColdQuest.setRewardRates(RatesConfig.RATE_QUEST_REWARD_XP, RatesConfig.RATE_QUEST_REWARD_SP);
+			ColdQuest.setRewardItemRate((itemId, count) -> SERVER_QUEST_RATES.rate((int) itemId, count));
+			final int classQuests = _quests.planned().size();
+			try
+			{
+				ColdQuest.loadPlans(_quests, Path.of(QUEST_DIR).resolve("pet_quests.tsv"), id -> NpcData.getInstance().getTemplate(id) != null); // Q419 (one plan per race) and Q420
+			}
+			catch (IOException | RuntimeException e)
+			{
+				LOGGER.warning("LivingPopulation: the pet quest steps could not be read, bots take no pet quests: " + e.getMessage());
+			}
+			try
+			{
+				ColdQuest.loadPlans(_quests, Path.of(QUEST_DIR).resolve("class_quests.tsv"), id -> NpcData.getInstance().getTemplate(id) != null); // the class quests folded by hand
+			}
+			catch (IOException | RuntimeException e)
+			{
+				LOGGER.warning("LivingPopulation: the hand-folded class quest steps could not be read, those quests run on the flat timer: " + e.getMessage());
+			}
+			try
+			{
+				ColdQuest.loadPlans(_quests, Path.of(QUEST_DIR).resolve("saga_quests.tsv"), id -> NpcData.getInstance().getTemplate(id) != null); // the third-class Sagas
+			}
+			catch (IOException | RuntimeException e)
+			{
+				LOGGER.warning("LivingPopulation: the Saga steps could not be read, the Sagas run on the flat timer: " + e.getMessage());
+			}
+			final java.util.Set<Integer> off = questsOff(Path.of(QUESTS_INI));
+			_quests.disable(off);
+			if (!off.isEmpty())
+			{
+				LOGGER.info("LivingPopulation: quests set False in " + QUESTS_INI + " are not run by bots: " + new java.util.TreeSet<>(off));
+			}
+			LOGGER.info("LivingPopulation: " + classQuests + " generated class quest plans and " + (_quests.planned().size() - classQuests) + " written ones (pet quests, hand-folded class quests and the Sagas) are walked step by step; the other class quests run on the flat quest timer.");
+			listenForQuestKills(_quests);
+			ColdLife.setFishing((level, group) ->
+			{
+				final List<ColdFishing.Fish> fish = new ArrayList<>();
+				for (org.l2jmobius.gameserver.model.fishing.Fish f : org.l2jmobius.gameserver.data.xml.FishData.getInstance().getFish(level, group, 1))
+				{
+					fish.add(new ColdFishing.Fish(f.getItemId(), f.getStartCombatTime(), f.getCombatDuration()));
+				}
+				return fish;
+			}, price(ColdFishing.LURE_ID)); // a quest's fishing stop (the Saga fish)
+		}
+		catch (IOException | RuntimeException e)
+		{
+			LOGGER.warning("LivingPopulation: the class quest steps could not be read, class quests run on the flat timer: " + e.getMessage());
+		}
+		// The quest runner's side quests own every quest it walks: the starter quest book keeps only the ones it does not (and Miss Queen's coupons).
+		if ((_questBook != null) && (_quests != null) && !_quests.sides().isEmpty())
+		{
+			final int before = _questBook.quests().size();
+			_questBook = _questBook.without(_quests.sides().keySet());
+			LOGGER.info("LivingPopulation: " + (before - _questBook.quests().size()) + " starter quests are walked by the quest runner instead; " + _questBook.quests().size() + " stay in the starter quest book.");
+		}
 		// Zone combat: kill and death rates from each bot's stats against its zone's monsters. Needs the zone data file.
 		_combat = ZoneCombat.off();
 		if (_combatRates || _expGap || _zoneExp)
@@ -2912,6 +3218,7 @@ public class LivingPopulationManager
 		{
 			LOGGER.info("LivingPopulation: analysis export on: decisions and a state sample every " + (_exportSampleMs / 60_000L) + " sim minute(s) go to " + exportFolder + ".");
 		}
+		_handoff.setFishDone((bot, at) -> endFishing(bot, at, null, Math.max(1L, price(ColdFishing.LURE_ID)))); // a trip that ends while the bot is hot
 		_townStock.clear(); // a restart of the module reloads the saved stock instead of adding it twice
 		_lastStockSweep = LivingClock.now(); // downtime does not clear stock
 		if (_townStockShops)
@@ -2932,8 +3239,18 @@ public class LivingPopulationManager
 		loadLedger();
 		loadGearOrders();
 		loadRequests();
+		removeSummons(); // a reload must not leave a boss the old director summoned in the world
 		_raids = (_raidConfig == null) ? null : new RaidDirector(_random, _raidConfig);
 		_raidBossesLoaded = false;
+		_raidsIdle = false;
+		if (_raids == null)
+		{
+			ColdLife.raidsOff(); // no raid stop is taken, and one under way is dropped
+		}
+		else
+		{
+			ColdLife.raidBossesLoading(); // raid stops wait until ensureRaidBosses has read the bosses
+		}
 		loadRaidTimers();
 		loadRaidStats();
 		_dao.ensureColumns(); // add columns a newer module version needs to an older table (no manual migration)
@@ -2946,6 +3263,15 @@ public class LivingPopulationManager
 			LOGGER.severe("LivingPopulation: could not read the bot table; the simulation is NOT started. Check the database and restart.");
 			_started.set(false);
 			return;
+		}
+		final QuestBook questBook = _questBook;
+		if (questBook != null)
+		{
+			// Size each saved quest's counts to the book, and drop the quests it no longer has.
+			for (ColdBot bot : loaded)
+			{
+				bot.setQuests(QuestBook.State.decode(bot.getQuests().encode(), questBook));
+			}
 		}
 		if (loaded.isEmpty())
 		{
@@ -2980,6 +3306,14 @@ public class LivingPopulationManager
 
 		// The first bots were numbered (Human000 ...): give them real names, characters included.
 		renamePlaceholders(loaded);
+		// Members of a siege under way stay SIEGING: startClans resumes their siege (LivingSieges, LivingPopulation-sieges.txt) or sends them back to hunting.
+		for (ColdBot bot : _bots)
+		{
+			if (ColdLife.FISHING.equals(bot.getActivity()))
+			{
+				walkBackFromFishing(bot, now); // a fishing trip does not survive a restart: back to its town
+			}
+		}
 		if (_raids != null)
 		{
 			_raids.recover(_bots); // a raid does not survive a restart: its party goes back to hunting
@@ -3045,6 +3379,26 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** Listens on the templates of the quest monsters, as a quest script's addKillId does, so the game reports their kills without listening to every kill. */
+	private void listenForQuestKills(ColdQuest.Data quests)
+	{
+		for (int id : quests.monsters())
+		{
+			final NpcTemplate template = NpcData.getInstance().getTemplate(id);
+			if (template != null)
+			{
+				final Consumer<OnAttackableKill> kill = event -> _handoff.questKill(event.getAttacker(), id);
+				_questKillListeners.add(template.addListener(new ConsumerEventListener(template, EventType.ON_ATTACKABLE_KILL, kill, this)));
+			}
+		}
+	}
+
+	private void dropQuestKillListeners()
+	{
+		_questKillListeners.forEach(listener -> listener.getContainer().removeListener(listener));
+		_questKillListeners.clear();
+	}
+
 	/**
 	 * Stops the resolver executor. Reserved for a future hot-unload path; V1 applies enable and disable on restart.
 	 */
@@ -3070,8 +3424,26 @@ public class LivingPopulationManager
 			}
 			_executor = null;
 		}
+		stopRaidMeasurer();
+		synchronized (ColdBody.class)
+		{
+			// Queued measurements were dropped with the thread: forget their keys so a restart measures them again.
+			_raidMeasures.values().forEach(holder -> holder.pending.clear());
+			_raidMeasures.clear();
+			final List<Player> buffed = new ArrayList<>(_raidBuffedBodies.values());
+			_raidBuffedBodies.clear();
+			buffed.addAll(_siegeRunBodies.values());
+			_siegeRunBodies.clear();
+			buffed.forEach(this::disposeColdBody);
+			_raidFails.clear();
+			_raidPendingCount = 0;
+			_raidGainsQueued = 0;
+			_raidGainWaiting.clear();
+		}
 		DecisionLog.setSink(null); // nothing writes the export once the resolver is stopped
 		_export = null;
+		PhantomManager.setLivingPrefer(null); // hot bots hunt as before once the population stops
+		dropQuestKillListeners();
 		_handoff.shutdown();
 		_handoff.setLife(null);
 		_handoff.setTownStock(null);
@@ -3086,6 +3458,7 @@ public class LivingPopulationManager
 		saveRequests();
 		saveRaidTimers();
 		saveRaidStats();
+		removeSummons();
 		if (_started.get())
 		{
 			saveClock(); // a population that never started has no clock of its own to save
@@ -3096,6 +3469,8 @@ public class LivingPopulationManager
 			_clans.stop();
 		}
 		saveClans();
+		saveClanQuests();
+		saveSieges();
 		_clans = null;
 		_handoff.setClans(null);
 		// Clear in-memory state so a later start() reloads cleanly instead of double-loading the population.
@@ -3429,6 +3804,7 @@ public class LivingPopulationManager
 		final ZoneCombat combat = _combatRates ? _combat : ZoneCombat.off(); // rates
 		final ZoneCombat gapData = (_expGap || _zoneExp) ? _combat : ZoneCombat.off(); // zone monster levels and exp
 		final int maxLevelGap = RatesConfig.MONSTER_EXP_MAX_LEVEL_DIFFERENCE;
+		ColdLife.setNewbieGuideOpen(PlayerConfig.ALT_GAME_NEW_CHAR_ALWAYS_IS_NEWBIE); // SupportMagic only buffs newbies
 		ColdLife.setExpGap(_expGap ? maxLevelGap : 0); // a zone whose monsters pay no experience is not worth hunting
 		final double flatKillsPerMinute = Math.max(0.0, _config.killsPerMinute());
 		final double expPerKillUnitPerRate = Math.max(0.0, _config.expPerMobLevel()) * rate; // times a kill rate: experience per mob level per minute
@@ -3469,12 +3845,45 @@ public class LivingPopulationManager
 		};
 		final Map<String, Integer> occupancy = (travel || (_respawnLimit && combat.enabled())) ? zoneOccupancy() : null;
 		_tickOccupancy = occupancy;
-		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : new MerchantWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep()), _storage) : null;
+		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : new MerchantWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep()), _storage, _quests, maxLevel, (_questBook == null) ? null : new ColdLife.Quests(_questBook, _questMax, _questBonus)) : null;
 		_handoff.setLife(life); // hot bots make the same decisions, acted out by their live characters
-		if ((_raids != null) && (life != null) && (_gear != null) && combat.enabled())
+		final boolean directing = (_raids != null) && (life != null) && (_gear != null) && combat.enabled();
+		if ((_raids != null) && (directing == _raidsIdle))
+		{
+			// The director stops or starts with the zone model or the gear data: while it is idle a raid stop is dropped (as with raids off), and when it runs
+			// again its bosses are read again (raid stops wait meanwhile).
+			_raidsIdle = !directing;
+			_raidBossesLoaded = false;
+			if (_raidsIdle)
+			{
+				ColdLife.raidsOff();
+			}
+			else
+			{
+				ColdLife.raidBossesLoading();
+			}
+		}
+		if (directing)
 		{
 			ensureRaidBosses();
-			_raids.tick(now, _bots, life, new RaidHost(combat));
+			final RaidHost raidHost = new RaidHost(combat);
+			_raids.tick(now, _bots, life, raidHost);
+			final LivingClans siegeClans = _clans;
+			final LivingSieges sieges = _sieges;
+			if ((siegeClans != null) && (sieges != null) && (_raidConfig != null))
+			{
+				sieges.tick(now, _bots, siegeClans.book(), life, raidHost, _raidConfig, new SiegeBodies(combat));
+			}
+			final int pending;
+			synchronized (ColdBody.class)
+			{
+				pending = _raidPendingCount;
+			}
+			if (pending != _raidPendingLogged)
+			{
+				LOGGER.info((pending > 0) ? ("LivingPopulation: " + pending + " raid measurements (4.0 damage windows and buff gains) queued; those bots wait for a later raid pass.") : "LivingPopulation: raid measurement backlog cleared.");
+			}
+			_raidPendingLogged = pending;
 			for (String alert : _raids.stats().takeAlerts())
 			{
 				LOGGER.warning("LivingPopulation: raid outlier: " + alert);
@@ -3485,11 +3894,25 @@ public class LivingPopulationManager
 		if (clans != null)
 		{
 			clans.tick(now, _bots, new ClanHost(life));
+			if (((life == null) || !combat.enabled()) && clans.dropQuests()) // switched off (not the gear table still loading)
+			{
+				releaseClanQuests(clans); // clan quests are off now: a run held over a restart lets its members go
+				saveClanQuests();
+			}
+			if ((life != null) && combat.enabled() && (_gear != null))
+			{
+				clans.questTick(now, _bots, life, new ClanQuestHost(combat, life, now, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams));
+				if (clans.questsDirty())
+				{
+					saveClanQuests(); // every fight played is on disk with the rows it credited, so a restart neither replays nor loses it
+				}
+			}
 		}
 
 		if (travel && combat.enabled())
 		{
 			partyTick(now);
+			fishingTick(now, life);
 		}
 
 		// Resolve up to resolveBatch due bots, starting from a rotating cursor so a population larger than the batch is
@@ -3501,6 +3924,7 @@ public class LivingPopulationManager
 		{
 			topLevel = Math.max(topLevel, present.getLevel());
 		}
+		_topLevel = topLevel;
 		final int batch = Math.max(1, _config.resolveBatch());
 		int resolved = 0;
 		int examined = 0;
@@ -3525,6 +3949,24 @@ public class LivingPopulationManager
 				bot.setPotionPrice(unit);
 				bot.setPotionCap(ColdLife.potionCapFor(bot, unit));
 			}
+			// Cold sim 4.0 (ColdModel = 4): a solo hunting bot spends its span fight by fight on real monsters, and a party of cold
+			// bots hunting the same zone spends it together (section 10); a party with a member hot, away or elsewhere stays on 2.0.
+			bot.setColdModel(2);
+			final boolean fourHunts = fourHunts();
+			final List<ColdBot> fourParty = fourHunts && travel && (huntedMs > 0) ? coldParty(bot) : null;
+			if (fourParty != null)
+			{
+				resolveFourParty(bot, fourParty, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel);
+				resolved++;
+				continue;
+			}
+			if (fourHunts && travel && (huntedMs > 0) && ColdLife.isHunting(bot.getActivity()) && (bot.getParty() == 0L) && (_catalog.zone(bot.getZone()) != null))
+			{
+				resolveFour(bot, now, elapsed, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel);
+				resolved++;
+				continue;
+			}
+
 			// This bot's own kill rate: its stats against the average monster of the zone it hunts (the flat rate when the model is off).
 			final java.util.function.IntToDoubleFunction perKillAt = level ->
 			{
@@ -3583,6 +4025,13 @@ public class LivingPopulationManager
 			}
 			bot.setLevel(progress.level());
 			bot.setExpIntoLevel(progress.expIntoLevel());
+			// After the hunt's level and experience are on the row: a finished quest's experience is added to them, not overwritten by them.
+			final ColdQuest.Task questFight = (life == null) ? null : ColdLife.questFight(bot, life);
+			if ((questFight != null) && ColdLife.isHunting(bot.getActivity()) && (huntedMs > 0) && (bot.getParty() == 0L))
+			{
+				// shortcut: the 2.0 kill model kills the quest's monsters by their share of the ground, upgrade by ColdModel = 4 (real kills).
+				ColdLife.questKills(bot, ColdQuest.sample(questFight, huntKills, _random), life, events);
+			}
 			// SP comes with the experience, at the zone monsters' own SP to experience ratio (a hot bot earns it for real).
 			if (travel && _travelConfig.skillTraining() && (huntExp > 0))
 			{
@@ -3638,6 +4087,11 @@ public class LivingPopulationManager
 						huntAdena += found;
 					}
 				}
+				// Its quests move along by the same kills (cold only: a hot bot is never resolved here, so its quests wait).
+				if (huntedMs > 0)
+				{
+					ColdLife.huntQuests(bot, botKillsPerMinute * lootScale * (huntedMs / 60_000.0), life, events);
+				}
 				huntAdena += Math.max(0L, bot.getItemsWorth() - worthBefore); // what its new items will sell for
 				if ((huntedMs > 0) && (yield != null))
 				{
@@ -3650,7 +4104,13 @@ public class LivingPopulationManager
 				bot.setSoulshots(after.soulshots());
 				bot.setRewardClaimed(after.rewardClaimed());
 				assignWanted(bot, bot.getLevel(), now, events);
+				final int deathsBefore = bot.getDeaths();
 				ColdLife.advance(bot, now, elapsed, life, events);
+				if ((life != null) && (huntedMs > 0))
+				{
+					// on main the span's death is rolled in ColdLife.advance (3.0 read it from the fight sim): a death counted there is the death of this span
+					cursedSpan(bot, huntKills, huntedMs, bot.getDeaths() > deathsBefore, life, now, events);
+				}
 			}
 			else if (economy)
 			{
@@ -3681,6 +4141,133 @@ public class LivingPopulationManager
 			resolved++;
 		}
 		_resolveCursor = index; // resume here next tick so the budget rotates across the whole population
+	}
+
+	/**
+	 * Zariche and Akamanah for a cold bot's hunting span (a rough 1.0, {@link ColdCursed}): its kills roll the drop as live
+	 * kills do and it picks the weapon up at once; a bearer meets the other cold bots hunting its zone and fights them. A
+	 * loser pays a death; a bearer that dies loses the weapon (it vanishes at the weapon's chance, else the bot that killed
+	 * it, or another of the zone, takes it up). Resolver thread; the weapon's database writes are rare enough to make here.
+	 */
+	private void cursedSpan(ColdBot bot, double kills, long huntedMs, boolean died, ColdLife.Context life, long now, List<DecisionLog.Event> events)
+	{
+		final CursedWeaponsManager cursed = CursedWeaponsManager.getInstance();
+		for (CursedWeapon cw : cursed.getCursedWeapons())
+		{
+			if (cw.isActivated() && (bot.getCharId() > 0) && (cw.getPlayerId() == bot.getCharId()))
+			{
+				bearerSpan(bot, cw, huntedMs, died, life, now, events);
+				return;
+			}
+		}
+		if (died)
+		{
+			return;
+		}
+		cursedDrop(bot, kills, bot.getX(), bot.getY(), bot.getZ(), "it", events);
+	}
+
+	private void bearerSpan(ColdBot bot, CursedWeapon cw, long huntedMs, boolean died, ColdLife.Context life, long now, List<DecisionLog.Event> events)
+	{
+		final List<ColdBot> others = new ArrayList<>();
+		for (ColdBot other : _bots)
+		{
+			// Not its own party (a bearer has none, but a stale one is not fought).
+			// shortcut: clanmates are not excluded here because ColdBot has no clan id on this branch; exclude them when living clans merges.
+			if ((other != bot) && !other.isHotLock() && Objects.equals(other.getZone(), bot.getZone()) && ColdLife.isHunting(other.getActivity()) && ((bot.getParty() == 0L) || (other.getParty() != bot.getParty())))
+			{
+				others.add(other);
+			}
+		}
+		if (died)
+		{
+			// The taker's events ("Took up ...", "Left its party") go to its own decisions, and its row is saved (leavePartyForCursed clears its party).
+			final ColdBot taker = others.isEmpty() ? null : others.get(_random.nextInt(others.size()));
+			final List<DecisionLog.Event> takerEvents = new ArrayList<>();
+			loseCursed(bot, cw, taker, takerEvents);
+			if (!takerEvents.isEmpty())
+			{
+				taker.getDecisions().addTick(now, takerEvents);
+				_dao.update(taker);
+			}
+			return;
+		}
+		final int fights = ColdCursed.fights(others.size(), huntedMs, _random);
+		for (int i = 0; i < fights; i++)
+		{
+			final ColdBot foe = others.remove(_random.nextInt(others.size()));
+			final List<DecisionLog.Event> foeEvents = new ArrayList<>();
+			if (_random.nextDouble() < ColdCursed.bearerWins(bot.getLevel(), foe.getLevel()))
+			{
+				cw.increaseKills();
+				events.add(new DecisionLog.Event(null, "Killed " + foe.getName() + " with " + cw.getName()));
+				diedToCursed(foe, cw, life, now, foeEvents);
+			}
+			else
+			{
+				events.add(new DecisionLog.Event(null, foe.getName() + " killed it and " + cw.getName() + " left it"));
+				foeEvents.add(new DecisionLog.Event(null, "Killed " + bot.getName() + ", the bearer of " + cw.getName()));
+				diedToCursed(bot, cw, life, now, events);
+				loseCursed(bot, cw, foe, foeEvents);
+				foe.getDecisions().addTick(now, foeEvents);
+				_dao.update(foe);
+				return;
+			}
+			foe.getDecisions().addTick(now, foeEvents);
+			_dao.update(foe);
+		}
+	}
+
+	/** The bearer fell: the weapon vanishes at its chance, else the given bot takes it up (it vanishes when there is none). */
+	private void loseCursed(ColdBot bearer, CursedWeapon cw, ColdBot taker, List<DecisionLog.Event> takerEvents)
+	{
+		if (bearer.isHotLock() || (World.getInstance().getPlayer(cw.getPlayerId()) != null))
+		{
+			return; // its character is live: the server's own death drop handles the weapon
+		}
+		final int charId = ((taker == null) || taker.isHotLock()) ? 0 : characterOf(taker); // only a cold taker: a hot one's live character would save over the rows
+		if ((charId <= 0) || (CursedWeaponsManager.getInstance().checkOwnsWeaponId(charId) >= 0) || (_random.nextInt(100) < cw.getDisapearChance()) || !cw.passOffline(charId))
+		{
+			cw.endOfLife();
+			return;
+		}
+		takerEvents.add(new DecisionLog.Event(null, "Took up " + cw.getName() + " from " + bearer.getName()));
+		leavePartyForCursed(taker, takerEvents);
+	}
+
+	/** A cursed weapon's bearer cannot be in a party (stock CursedWeapon kicks the holder out): the bot leaves its bot party. */
+	private static void leavePartyForCursed(ColdBot bot, List<DecisionLog.Event> events)
+	{
+		if (bot.getParty() != 0L)
+		{
+			bot.setParty(0L, 0L);
+			events.add(new DecisionLog.Event(null, "Left its party: it bears a cursed weapon"));
+		}
+	}
+
+	/** @return whether the bot's character holds an activated cursed weapon (online or not); also LivingClans' clan quest member check */
+	static boolean holdsCursed(ColdBot bot)
+	{
+		return (bot.getCharId() > 0) && (CursedWeaponsManager.getInstance().checkOwnsWeaponId((int) bot.getCharId()) >= 0);
+	}
+
+	private static void diedToCursed(ColdBot bot, CursedWeapon cw, ColdLife.Context life, long now, List<DecisionLog.Event> events)
+	{
+		final ZoneCatalog.Town town = life.catalog().nearestShoppingTown(new ZoneCatalog.Point(bot.getX(), bot.getY(), bot.getZ()));
+		if (town != null)
+		{
+			ColdLife.diedInRaid(bot, town, "the bearer of " + cw.getName(), now, life, events);
+		}
+	}
+
+	/** @return the bot's character id, making the character (not spawned) when it has none yet; 0 when it cannot be made */
+	private int characterOf(ColdBot bot)
+	{
+		if (bot.getCharId() <= 0)
+		{
+			bot.setCharId(PhantomManager.getInstance().livingCharacterId(bot.getName(), bot.getClassId()));
+		}
+		return (int) bot.getCharId();
 	}
 
 	/** The zone's respawns cap what a bot (or a party) kills; the same cap as for a bot alone. */
@@ -3793,6 +4380,159 @@ public class LivingPopulationManager
 	}
 
 	/**
+	 * Bots fishing: a cold bot that sets off from a town to hunt goes fishing by that town instead at {@link #_fishPercent} in 100, once per departure, if it can buy the lures. When the
+	 * time is up the trip is played on paper ({@link ColdFishing}): it pays a lure per cast, the fish go into its bag (sold, stored or kept like loot), the first catches of the week
+	 * enter the Fishing Championship under its name ({@link #_fishChampionCatches}), and it is back in town. A bot among the week's winners takes its prize.
+	 * shortcut: it fishes in town, not at the water's edge; no rod is bought; the lure is the cheapest green one at its reference price.
+	 */
+	private void fishingTick(long now, ColdLife.Context life)
+	{
+		final org.l2jmobius.gameserver.managers.FishingChampionshipManager champ = org.l2jmobius.gameserver.managers.FishingChampionshipManager.getInstance();
+		final long week = System.currentTimeMillis() + (champ.getTimeRemaining() * 60_000L); // real time (the championship runs on the real clock); getTimeRemaining is in minutes
+		if (Math.abs(week - _fishWeek) > 3_600_000L)
+		{
+			_fishWeek = week; // a new championship week: the counts start again
+			_fishEntered.clear();
+		}
+		final long lurePrice = Math.max(1L, price(ColdFishing.LURE_ID));
+		for (ColdBot bot : _bots)
+		{
+			if (bot.isHotLock() || _handoff.isHot(bot.getId()))
+			{
+				continue;
+			}
+			if (champ.isWinner(bot.getName()))
+			{
+				final int prize = champ.claimReward(bot.getName());
+				if ((prize > 0) && (org.l2jmobius.gameserver.config.GeneralConfig.ALT_FISH_CHAMPIONSHIP_REWARD_ITEM == DropYield.ADENA))
+				{
+					synchronized (bot)
+					{
+						bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + prize));
+						bot.getDecisions().add(now, null, "Won the Fishing Championship prize: " + DecisionLog.num(prize) + " adena");
+						_dao.update(bot);
+					}
+				}
+			}
+			final TravelLeg leg = bot.getLeg();
+			if (ColdLife.FISHING.equals(bot.getActivity()))
+			{
+				if ((leg == null) || (now >= leg.endAt()))
+				{
+					endFishing(bot, now, life, lurePrice);
+				}
+				continue;
+			}
+			// Only a trip that left a town on foot: one that paid a gatekeeper starts at the zone's arrival point, far from any town.
+			if ((_fishPercent <= 0) || !ColdLife.TO_ZONE.equals(bot.getActivity()) || (leg == null) || (bot.getWalkedFrom() == null) || Long.valueOf(leg.startAt()).equals(_fishRolled.get(bot.getId())))
+			{
+				continue;
+			}
+			_fishRolled.put(bot.getId(), leg.startAt()); // one roll per departure
+			// shortcut: the nearest town with a grocer (it buys its lures there), so a bot leaving one without (Giran Harbor) fishes by the next; add an any-town lookup if that shows
+			final ZoneCatalog.Town town = life.catalog().nearestShoppingTown(leg.from());
+			if ((town == null) || (_random.nextInt(100) >= _fishPercent) || (bot.getAdena() < (lurePrice * 10L)))
+			{
+				continue;
+			}
+			final FishingSpots.Spot spot = FishingSpots.near(town.arrival().x(), town.arrival().y(), FISH_SPOT_RANGE);
+			final ZoneCatalog.Point at = (spot == null) ? town.arrival() : new ZoneCatalog.Point(spot.x(), spot.y(), spot.z());
+			synchronized (bot)
+			{
+				ColdLife.moveTo(bot, at);
+				bot.setTown(town.name());
+				bot.setActivity(ColdLife.FISHING);
+				bot.setLeg(TravelLeg.stay(at, now, _fishMs));
+				bot.getDecisions().add(now, null, "Went fishing by " + town.name() + " instead of hunting");
+				bot.setUpdatedAt(now);
+				_dao.update(bot);
+			}
+		}
+	}
+
+	/** The fishing trip is over: played on paper, paid for, and the bot is back in town. */
+	/** A bot done fishing walks back to the town it set off from; arriving there runs the town visit (the fish are sold or stored, errands done). */
+	private void walkBackFromFishing(ColdBot bot, long now)
+	{
+		final ZoneCatalog.Town town = (_catalog == null) ? null : _catalog.town(bot.getTown());
+		if (town == null)
+		{
+			bot.setLeg(null); // no town to walk to: it hunts again
+			bot.setActivity(ColdLife.HUNTING);
+			return;
+		}
+		bot.setActivity(ColdLife.WALKING_TO_TOWN);
+		bot.setLeg(TravelLeg.walk(new ZoneCatalog.Point(bot.getX(), bot.getY(), bot.getZ()), town.arrival(), now, _travelConfig.travelParams().moveSpeed()));
+	}
+
+	/**
+	 * The fish go where a hunting span's loot goes: real items in its bag through {@link ColdLife#pickUp} (carry and weight
+	 * limits), else into the town's stock under its id when town stock shops are on, else their sell value is added to its loot.
+	 */
+	private void stowCatch(ColdBot bot, Map<Integer, Long> caught, long now, ColdLife.Context life, List<DecisionLog.Event> events)
+	{
+		if (caught.isEmpty())
+		{
+			return;
+		}
+		if ((life != null) && (life.storage() != null))
+		{
+			ColdLife.pickUp(bot, caught, life, events);
+			return;
+		}
+		final String town = bot.getTown();
+		if (_townStockShops && (town != null))
+		{
+			for (Map.Entry<Integer, Long> fish : caught.entrySet())
+			{
+				_townStock.add(town, bot.getId(), fish.getKey(), fish.getValue());
+				EconomyLedger.get().move(EconomyLedger.Move.FISHED, town, fish.getKey(), fish.getValue(), 0L, now);
+			}
+			return;
+		}
+		final DropYield.Items items = dropItems(null);
+		long value = 0L;
+		for (Map.Entry<Integer, Long> fish : caught.entrySet())
+		{
+			value += items.sellPrice(fish.getKey()) * fish.getValue();
+		}
+		bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + value));
+	}
+
+	private void endFishing(ColdBot bot, long now, ColdLife.Context life, long lurePrice)
+	{
+		synchronized (bot)
+		{
+			final int lures = (int) Math.min(Integer.MAX_VALUE, bot.getAdena() / lurePrice);
+			final ColdFishing.Trip trip = ColdFishing.trip(bot.getLevel(), _fishMs, lures, (level, group) ->
+			{
+				final List<ColdFishing.Fish> fish = new ArrayList<>();
+				for (org.l2jmobius.gameserver.model.fishing.Fish f : org.l2jmobius.gameserver.data.xml.FishData.getInstance().getFish(level, group, 1))
+				{
+					fish.add(new ColdFishing.Fish(f.getItemId(), f.getStartCombatTime(), f.getCombatDuration()));
+				}
+				return fish;
+			}, _random);
+			bot.setAdena(Math.max(0L, bot.getAdena() - (trip.casts() * lurePrice)));
+			final List<DecisionLog.Event> events = new ArrayList<>();
+			stowCatch(bot, trip.caught(), now, (life != null) ? life : _handoff.life(), events); // the hunting loot rule: bag limits, or the town stock / loot value when bot items are off
+			bot.getDecisions().addTick(now, events);
+			final int entered = _fishEntered.getOrDefault(bot.getId(), 0);
+			final int enter = (int) Math.min(trip.catches(), Math.max(0, _fishChampionCatches - entered));
+			for (int i = 0; i < enter; i++)
+			{
+				org.l2jmobius.gameserver.managers.FishingChampionshipManager.getInstance().newFishByName(bot.getName(), ColdFishing.LURE_ID);
+			}
+			_fishEntered.put(bot.getId(), entered + enter);
+			walkBackFromFishing(bot, now);
+			bot.getDecisions().add(now, null, "Fished " + trip.casts() + " casts and caught " + trip.catches() + " fish (" + DecisionLog.num(trip.casts() * lurePrice) + " adena of lures)");
+			bot.setUpdatedAt(now);
+			_dao.update(bot);
+		}
+	}
+
+
+	/**
 	 * Real parties of living bots, once a tick on the resolver thread: members that have a reason leave (an urgent errand
 	 * took them away, a player's party, deaths, level drift or their rolled time), a party of one breaks up, then the bots
 	 * that want a group are matched in their zones. Changed cold rows are saved; hot ones are saved by the handoff.
@@ -3826,6 +4566,10 @@ public class LivingPopulationManager
 				else if (_handoff.isPartied(member.getId()))
 				{
 					reason = "joined a player's party";
+				}
+				else if (holdsCursed(member))
+				{
+					reason = "it bears a cursed weapon"; // picked up while hot (stock kicks it from the game party) or left over
 				}
 				else if (!ColdLife.isHunting(member.getActivity()))
 				{
@@ -3871,7 +4615,7 @@ public class LivingPopulationManager
 			final Map<Long, ColdBot> byId = new HashMap<>();
 			for (ColdBot bot : _bots)
 			{
-				final boolean free = !bot.isHotLock() && ColdLife.isHunting(bot.getActivity()) && !_handoff.isPartied(bot.getId()) && !_handoff.isHot(bot.getId());
+				final boolean free = !bot.isHotLock() && ColdLife.isHunting(bot.getActivity()) && !_handoff.isPartied(bot.getId()) && !_handoff.isHot(bot.getId()) && !holdsCursed(bot); // a cursed weapon's bearer cannot group
 				// A hot member's party stays as it is; other bots join it only while it is cold (they would have to go hot with it).
 				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> m.isHotLock() || _handoff.isHot(m.getId()));
 				if (open)
@@ -3905,6 +4649,15 @@ public class LivingPopulationManager
 					final String others = members.stream().filter(m -> m != bot).map(m -> m.getName() + " (" + m.getLevel() + ")").collect(Collectors.joining(", "));
 					bot.getDecisions().add(now, null, "Joined a party in " + bot.getZone() + " with " + others + ". Shares exp and loot by party rules and stays about " + Math.max(1L, Math.round((bot.getPartyLeaveAt() - now) / 60_000.0)) + " minutes");
 				}
+			}
+		}
+		// A live bot that wants a group cannot join a cold party, so it asks a real player next to it, as 3.0 did.
+		for (ColdBot bot : _bots)
+		{
+			if (bot.wantsParty() && (bot.getParty() == 0L) && _handoff.isHot(bot.getId()) && !_handoff.isPartied(bot.getId()) && !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && (_inviteRollAt.getOrDefault(bot.getId(), 0L) <= now))
+			{
+				_inviteRollAt.put(bot.getId(), now + INVITE_WINDOW_MS);
+				ThreadPool.execute(() -> inviteNearbyPlayer(bot));
 			}
 		}
 		final Map<Long, List<ColdBot>> live = new HashMap<>();
@@ -4665,6 +5418,14 @@ public class LivingPopulationManager
 				{
 					saveClans();
 				}
+				if (_clans.questsDirty())
+				{
+					saveClanQuests();
+				}
+			}
+			if ((_sieges != null) && _sieges.dirty())
+			{
+				saveSieges();
 			}
 		}
 		catch (Exception e)
@@ -4688,6 +5449,1404 @@ public class LivingPopulationManager
 		}
 		EconomyLedger.get().money(flow, botById(id), town, adena);
 		payOwner(id, adena);
+	}
+
+	/** Whether the last tick's hunting fell back to 2.0 for the sim speed, so the switch is logged once each way. */
+	private volatile boolean _fourPaused;
+
+	/**
+	 * @return whether hunting spans run on 4.0 now: ColdModel 4 at sim speed 1. Above speed 1 the clock runs ahead of the real monsters' respawns, so a
+	 *         4.0 hunter would soon find its spot empty and roam; hunting then runs on 2.0 (raids, sieges and clan quests keep 4.0) until speed 1 again.
+	 */
+	private boolean fourHunts()
+	{
+		if (_coldModel != 4)
+		{
+			return false;
+		}
+		final boolean paused = LivingClock.speed() > 1;
+		if (paused != _fourPaused)
+		{
+			_fourPaused = paused;
+			if (paused)
+			{
+				LOGGER.warning("LivingPopulation: SimSpeed " + LivingClock.speed() + " runs ahead of the real monsters' respawns: cold hunting uses the 2.0 model until the speed is back to 1 (ColdModel 4 stays set).");
+			}
+			else
+			{
+				LOGGER.info("LivingPopulation: SimSpeed is 1 again: cold hunting is back on the 4.0 model.");
+			}
+		}
+		return !paused;
+	}
+
+	/**
+	 * @param model which cold model settles solo hunting: 2 (ZoneCombat, the default) or 4 (cold sim 4.0's fight loop on real monsters)
+	 */
+	public void setColdModel(int model)
+	{
+		_coldModel = (model == 4) ? 4 : 2;
+		_handoff.setCarryHpMp(_coldModel == 4);
+		PhantomManager.setLivingBuysCrystals(_coldModel == 4);
+		ColdLife.setJudge4((_coldModel == 4) ? this::judgeFour : null);
+		PhantomManager.setLivingRestPoint((_coldModel == 4) ? this::restPointOf : null);
+		PhantomManager.setLivingPrefer(player ->
+		{
+			final long id = PhantomManager.getInstance().livingBotIdOf(player);
+			final ColdBot bot = (id > 0) ? botById(id) : null;
+			return (bot == null) ? java.util.Set.of() : questPrefer(bot);
+		});
+	}
+
+	/** @return where a live hunting bot rests: its zone's rest point for the spot nearest it (ColdGround), or null to rest where it stands */
+	private org.l2jmobius.gameserver.model.Location restPointOf(Player player)
+	{
+		final ColdBot bot = botById(PhantomManager.getInstance().livingBotIdOf(player));
+		final ZoneCatalog.Zone zone = ((bot == null) || (bot.getZone() == null)) ? null : _catalog.zone(bot.getZone());
+		if ((zone == null) || zone.spots().isEmpty())
+		{
+			return null;
+		}
+		final ZoneCatalog.Point here = new ZoneCatalog.Point(player.getX(), player.getY(), player.getZ());
+		ZoneCatalog.Point spot = zone.spots().get(0);
+		for (ZoneCatalog.Point candidate : zone.spots())
+		{
+			if (candidate.distance(here) < spot.distance(here))
+			{
+				spot = candidate;
+			}
+		}
+		// Called from the hot supervise task: never build a zone's shape there (it walks the spawn table and paths); it is made
+		// on a pool thread and this rest is taken where the bot stands.
+		final ColdGround.Shape shape = ColdGround.peek(zone);
+		if (shape == null)
+		{
+			org.l2jmobius.commons.threads.ThreadPool.execute(() -> ColdGround.of(zone));
+			return null;
+		}
+		final ZoneCatalog.Point rest = shape.restOf(zone, spot);
+		return (rest == null) ? null : new org.l2jmobius.gameserver.model.Location(rest.x(), rest.y(), rest.z());
+	}
+
+	/** A body's raid measures on cold sim 4.0 (its window numbers and buff gains per boss), dropped with the body. Guarded by ColdBody.class. */
+	private static final class RaidMeasures
+	{
+		/** Its plain 4.0 numbers ({@code FourRaid}) by boss and pet out or not: bounded by twice the raid bosses the server has, so no cap is needed. */
+		final Map<String, Object> done = new HashMap<>();
+		/**
+		 * Its buff gains by boss and buff set (any party it is planned into can give a new set): an LRU of 128 a body, the bound the shared map had
+		 * before plain and gain keys were split, so gains can no longer push its plain numbers out.
+		 */
+		final Map<String, Object> gains = new LinkedHashMap<>(16, 0.75f, true)
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			protected boolean removeEldestEntry(Map.Entry<String, Object> eldest)
+			{
+				return size() > 128;
+			}
+		};
+		/** Keys queued to the measurer. */
+		final Set<String> pending = new HashSet<>();
+	}
+
+	/** The most raid measurements queued at once (keys are deduped; a bot left out waits for a later pass). */
+	private static final int RAID_MEASURE_QUEUE = 2048;
+
+	/** Raid measures by cold body (its entry goes when the body falls out of _coldBodies). Guarded by ColdBody.class. */
+	private final Map<Player, RaidMeasures> _raidMeasures = new java.util.IdentityHashMap<>();
+	/** The bosses' unspawned bodies by npc id, one each for the server's life. Guarded by ColdBody.class. */
+	private final Map<Integer, org.l2jmobius.gameserver.model.actor.instance.Monster> _raidBossBodies = new HashMap<>();
+	/** Failed measures by body key and boss: {failures, last failure ms}. Guarded by ColdBody.class. */
+	private final Map<String, long[]> _raidFails = new HashMap<>();
+	/** Failures of one (body key, boss) before it is left out of raids (one bad run, such as a body caught in an odd state, is not enough). */
+	private static final int RAID_FAIL_LIMIT = 3;
+	/** Measurements queued. Guarded by ColdBody.class. */
+	private int _raidPendingCount;
+	/** Buff gain measurements queued, and the boss whose team they are for: one boss's gains at a time (_raidBuffedBodies). Guarded by ColdBody.class. */
+	private int _raidGainsQueued;
+	private int _raidGainBoss;
+	/**
+	 * Bosses whose team waited on another boss's gains, oldest first, with the last time each asked: once the queue drains the oldest goes next, so a top
+	 * boss whose team keeps changing cannot hold the queue forever. One that stops asking for two checks (gone, killed, no team) loses its place.
+	 * Guarded by ColdBody.class.
+	 */
+	private final Map<Integer, Long> _raidGainWaiting = new LinkedHashMap<>();
+	/** Whether a buff gain on a window that dealt nothing was logged (once). */
+	private boolean _raidGainZeroLogged;
+	/** The 4.0 shots a second a raid member's plan used, by bot (what the fight takes). */
+	private final Map<Long, RaidPlanner.Phase> _raidShotRate = new ConcurrentHashMap<>();
+	/** 4.0 raids: per bot whose plan has its servitor out, {crystal item, crystals a millisecond} (ColdRotation.summoned), charged by RaidHost.supplies. */
+	private final Map<Long, double[]> _raidPetUpkeep = new ConcurrentHashMap<>();
+	// Static: one measuring thread per server, whichever manager started it (start() and stop() shut an old one down).
+	private static java.util.concurrent.ExecutorService _raidMeasurer; // guarded by RAID_MEASURER_LOCK (its own lock: it is taken under ColdBody.class)
+	private static final Object RAID_MEASURER_LOCK = new Object();
+	private int _raidPendingLogged;
+
+	/** @return the one low-priority daemon thread that plays the raid windows, off the resolver */
+	private static java.util.concurrent.ExecutorService raidMeasurer()
+	{
+		synchronized (RAID_MEASURER_LOCK)
+		{
+			if (_raidMeasurer == null)
+			{
+				_raidMeasurer = Executors.newSingleThreadExecutor(runnable ->
+				{
+					final Thread thread = new Thread(runnable, "LivingPopulation-RaidMeasure");
+					thread.setDaemon(true);
+					thread.setPriority(Thread.MIN_PRIORITY);
+					return thread;
+				});
+			}
+			return _raidMeasurer;
+		}
+	}
+
+	/** Stops the measuring thread (its queued jobs are dropped; a job playing now ends at its next interrupt check or when it finishes). */
+	private static void stopRaidMeasurer()
+	{
+		synchronized (RAID_MEASURER_LOCK)
+		{
+			if (_raidMeasurer != null)
+			{
+				_raidMeasurer.shutdownNow();
+				_raidMeasurer = null;
+			}
+		}
+	}
+
+	/**
+	 * Raid members' bodies with their party's buffs on (made only to measure a buff gain), kept apart from _coldBodies so raid measuring never pushes a
+	 * hunting body out. Bounded by RaidMaxParty: gains are queued for one boss at a time (FourBuffs.lookup waits while another boss's are queued), and
+	 * that boss's final team queues at most RaidMaxParty bodies, so none is pushed out before its turn. Disposed as it goes out. Guarded by ColdBody.class.
+	 */
+	private final Map<String, Player> _raidBuffedBodies = new LinkedHashMap<>(16, 0.75f, true)
+	{
+		private static final long serialVersionUID = 1L;
+
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, Player> eldest)
+		{
+			final RaidDirector.Config config = _raidConfig;
+			if (size() > Math.max(1, (config == null) ? RaidPlanner.PARTY_SIZE : config.planner().maxSize()))
+			{
+				disposeColdBody(eldest.getValue());
+				return true;
+			}
+			return false;
+		}
+	};
+
+	/**
+	 * Siege members' bodies with their party's buffs on, made only to read a run speed (SiegeBodies.runSpeed): apart from _raidBuffedBodies, whose bodies the
+	 * raid measurer uses. Bounded as that cache (RaidMaxParty: a siege side is at most a raid team's size, so one side's walk reads no body twice). Disposed
+	 * as it goes out. Guarded by ColdBody.class.
+	 */
+	private final Map<String, Player> _siegeRunBodies = new LinkedHashMap<>(16, 0.75f, true)
+	{
+		private static final long serialVersionUID = 1L;
+
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, Player> eldest)
+		{
+			final RaidDirector.Config config = _raidConfig;
+			if (size() > Math.max(1, (config == null) ? RaidPlanner.PARTY_SIZE : config.planner().maxSize()))
+			{
+				disposeColdBody(eldest.getValue());
+				return true;
+			}
+			return false;
+		}
+	};
+
+	/** Lets a cold body go: its raid measures, pet and detached character. Hold ColdBody.class. */
+	private void disposeColdBody(Player body)
+	{
+		_raidMeasures.remove(body);
+		ColdBody.releasePet(body);
+		body.disposeDetached();
+	}
+
+	/**
+	 * Drops a body a raid measure threw on from whichever cache holds it, so no hunt or later measure plays a body left mid-timeline (effects, MP,
+	 * cooldowns as the throw left them); the next use builds it fresh. Hold ColdBody.class.
+	 */
+	private void dropColdBody(Player body)
+	{
+		final boolean hunting = _coldBodies.values().removeIf(b -> b == body);
+		final boolean raid = _raidBuffedBodies.values().removeIf(b -> b == body);
+		if (hunting || raid)
+		{
+			disposeColdBody(body);
+		}
+	}
+
+	/** @return whether this (body key, boss) failed {@link #RAID_FAIL_LIMIT} times within the bound; an expired record is forgotten. Hold ColdBody.class. */
+	private boolean raidFailed(String failKey)
+	{
+		final long[] fail = _raidFails.get(failKey);
+		if (fail == null)
+		{
+			return false;
+		}
+		if ((LivingClock.now() - fail[1]) >= raidFailBoundMs())
+		{
+			_raidFails.remove(failKey);
+			return false;
+		}
+		return fail[0] >= RAID_FAIL_LIMIT;
+	}
+
+	/**
+	 * How long failures are remembered: RaidCooldownMinutes, the time the director already keeps a disbanded party's members out of raids, so a pair
+	 * that keeps failing sits out as long as a party that wiped twice. A changed body (level, skills, gear, shots) has a new key and is tried at once.
+	 * Never less than RAID_FAIL_LIMIT check intervals (RaidCheckMinutes): the record expires from the last failure and a pair fails at most once a
+	 * pass, so a shorter bound (RaidCooldownMinutes 0, or one interval) could forget it before the strikes add up and the rule would never hold.
+	 */
+	private long raidFailBoundMs()
+	{
+		final RaidDirector.Config config = _raidConfig;
+		return (config == null) ? 0L : Math.max(config.cooldownMs(), RAID_FAIL_LIMIT * config.checkMs());
+	}
+
+	/** Cold sim 4.0's bodies, by class, level, skills, gear and shots (shared; released when they fall out). Guarded by ColdBody.class. */
+	private final Map<String, Player> _coldBodies = new LinkedHashMap<>(64, 0.75f, true)
+	{
+		private static final long serialVersionUID = 1L;
+
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, Player> eldest)
+		{
+			if (size() > 512)
+			{
+				disposeColdBody(eldest.getValue());
+				return true;
+			}
+			return false;
+		}
+	};
+
+	/** @return the key a bot's body and matchup rows are shared under */
+	private static String coldKey(ColdBot bot, List<Integer> gear, ColdRotation.Shots shots, Map<Integer, Long> reagents, int[] newbie, int[] pet)
+	{
+		return bot.getClassId() + "/" + bot.getLevel() + "/" + bot.getSkills() + "/" + new java.util.TreeSet<>(gear) + "/" + shots + "/" + reagents.keySet() + "/p" + bot.getCarriedState().penalty() + "/n" + java.util.Arrays.toString(newbie) + ((pet == null) ? "" : ("/pet" + pet[0] + ":" + pet[1]));
+	}
+
+	/**
+	 * @return the Newbie Helper's buffs a bot has on now, for its cold body, in order
+	 * shortcut: the Life Cubic for Beginners (4338) is left off the cold body (its effect summons a cubic, which a detached body does not keep), upgrade with ColdCubics reading it.
+	 */
+	private static int[] newbieBuffsOn(ColdBot bot)
+	{
+		return java.util.Arrays.stream(ColdLife.activeNewbieBuffs(bot, LivingClock.now())).filter(id -> id != 4338).sorted().toArray();
+	}
+
+	/**
+	 * The pet a cold bot hunts with: the first collar or flute in its bag, at the level its row keeps (started at the pet's own level the first time), while
+	 * it carries the pet's food. Summoners keep to their servitors.
+	 * @return {collar, level}, or null when it hunts without one
+	 */
+	private static int[] coldPet(ColdBot bot)
+	{
+		int collar = 0;
+		for (int id : ColdLife.PET_ITEMS)
+		{
+			collar = ((collar == 0) && (bot.getItems().carried().getOrDefault(id, 0L) > 0)) ? id : collar;
+		}
+		final org.l2jmobius.gameserver.data.holders.PetData data = (collar == 0) ? null : org.l2jmobius.gameserver.data.xml.PetDataTable.getInstance().getPetDataByItemId(collar);
+		if ((data == null) || LivingSupplies.isSummoner(bot.getClassId()))
+		{
+			return null;
+		}
+		long[] state = petState(bot);
+		if (state == null)
+		{
+			// Pet's own start (the Pet constructor): its template's level, never under the pet data's lowest.
+			final org.l2jmobius.gameserver.model.actor.templates.NpcTemplate template = NpcData.getInstance().getTemplate(data.getNpcId());
+			final int level = Math.max((template == null) ? 1 : template.getLevel(), data.getMinLevel());
+			if (data.getPetLevelData(level) == null)
+			{
+				return null;
+			}
+			state = new long[] {level, data.getPetLevelData(level).getPetMaxExp()};
+			bot.setPet(state[0] + ":" + state[1]);
+		}
+		final long[] food = org.l2jmobius.gameserver.managers.PhantomManager.petFood(collar, (int) state[0]);
+		if ((food != null) && (bot.getItems().carried().getOrDefault((int) food[0], 0L) <= 0))
+		{
+			return null; // no food: it leaves the pet in its collar rather than starve it
+		}
+		return new int[] {collar, (int) state[0]};
+	}
+
+	/** @return a bot's pet as {level, total exp} from its row, or null before it has one */
+	static long[] petState(ColdBot bot)
+	{
+		final String pet = bot.getPet();
+		final int colon = (pet == null) ? -1 : pet.indexOf(':');
+		try
+		{
+			return (colon < 0) ? null : new long[] {Long.parseLong(pet.substring(0, colon)), Long.parseLong(pet.substring(colon + 1))};
+		}
+		catch (NumberFormatException e)
+		{
+			return null;
+		}
+	}
+
+	/**
+	 * What a hunting span did to a cold bot's pet: its share of the kills' experience (the owner kept ownerShare, PlayerStat.addExpAndSp) and the levels it
+	 * makes (PetStat), and the food it ate, at its battle feed while fighting and its normal feed the rest of the hunt (Pet.FeedTask, one tick in 10 s).
+	 */
+	private void tendColdPet(ColdBot bot, int[] pet, double ownerShare, double expScale, ColdLoop.Result result, List<DecisionLog.Event> events)
+	{
+		final org.l2jmobius.gameserver.data.holders.PetData data = org.l2jmobius.gameserver.data.xml.PetDataTable.getInstance().getPetDataByItemId(pet[0]);
+		final long[] state = petState(bot);
+		if ((data == null) || (state == null))
+		{
+			return;
+		}
+		int level = (int) state[0];
+		// The kills' experience as the owner's own is scaled (the director and named bots' bonus), and PetXpRate as Pet.addExpAndSp applies it.
+		// shortcut: an owner_exp_taken of 0 would give the pet everything, but the owner's share then reads 0, so the pet gets nothing; no pet data has 0.
+		long exp = state[1] + ((ownerShare > 0) ? Math.round(((result.exp() * expScale * (1 - ownerShare)) / ownerShare) * org.l2jmobius.gameserver.config.RatesConfig.PET_XP_RATE) : 0L);
+		final int maxLevel = Math.min(data.getMaxLevel(), org.l2jmobius.gameserver.data.xml.ExperienceData.getInstance().getMaxPetLevel() - 1); // PetStat.addLevel stops below the table's top
+		while ((level < maxLevel) && (data.getPetLevelData(level + 1) != null) && (exp >= data.getPetLevelData(level + 1).getPetMaxExp()))
+		{
+			level++;
+		}
+		if ((level >= maxLevel) && (data.getPetLevelData(level + 1) != null))
+		{
+			exp = Math.min(exp, data.getPetLevelData(level + 1).getPetMaxExp() - 1);
+		}
+		if (level > state[0])
+		{
+			events.add(new DecisionLog.Event(null, "Its pet reached level " + level));
+		}
+		bot.setPet(level + ":" + exp);
+		// shortcut: food is checked at the span's start only, so a span that runs out keeps the pet out to its end; upgrade by cutting its exp share at the point the food ran out.
+		final long[] food = org.l2jmobius.gameserver.managers.PhantomManager.petFood(pet[0], pet[1]);
+		if (food != null)
+		{
+			final double feed = ((result.fightMs() * (double) food[2]) + ((result.restMs() + result.walkMs() + result.searchMs()) * (double) food[3])) / 10_000.0;
+			final double eaten = feed / food[1];
+			final long whole = (long) eaten + ((_random.nextDouble() < (eaten - (long) eaten)) ? 1 : 0);
+			final long have = bot.getItems().carried().getOrDefault((int) food[0], 0L);
+			if (Math.min(have, whole) > 0)
+			{
+				bot.getItems().remove((int) food[0], Math.min(have, whole));
+			}
+		}
+	}
+
+	/** In town after its shopping, a cold bot with a pet buys what its pet eats in an hour of fighting, less what it carries (PhantomManager.livingBuyPetFood's rule). */
+	private static void buyColdPetFood(ColdBot bot, List<DecisionLog.Event> events)
+	{
+		int collar = 0;
+		for (int id : ColdLife.PET_ITEMS)
+		{
+			collar = ((collar == 0) && (bot.getItems().carried().getOrDefault(id, 0L) > 0)) ? id : collar;
+		}
+		final long[] state = (collar == 0) ? null : petState(bot);
+		final long[] food = (state == null) ? null : org.l2jmobius.gameserver.managers.PhantomManager.petFood(collar, (int) state[0]);
+		if (food == null)
+		{
+			return;
+		}
+		final long wanted = (long) Math.ceil((360.0 * food[2]) / food[1]); // 360 feed ticks an hour
+		final long buy = Math.min(Math.max(0, wanted - bot.getItems().carried().getOrDefault((int) food[0], 0L)), bot.getAdena() / food[4]);
+		if (buy > 0)
+		{
+			bot.setAdena(bot.getAdena() - (buy * food[4]));
+			bot.getItems().takeIn((int) food[0], buy);
+			EconomyLedger.get().money(EconomyLedger.Flow.SUPPLIES, bot, (bot.getTown() == null) ? "" : bot.getTown(), buy * food[4]);
+			events.add(new DecisionLog.Event(null, "Bought " + buy + " pet food for " + DecisionLog.num(buy * food[4]) + " adena"));
+		}
+	}
+
+	/** The server's death penalty debuff and its highest level (Player.increaseDeathPenaltyBuffLevel). */
+	private static final int DEATH_PENALTY_SKILL = 5076;
+	private static final int DEATH_PENALTY_MAX = 15;
+
+	/** @return the skill reagents a bot carries enough of (Spirit Ore, Cursed Bone ...), by item id: its body carries them, so their skills are cast */
+	private static Map<Integer, Long> coldReagents(ColdBot bot)
+	{
+		final Map<Integer, Long> out = new TreeMap<>();
+		for (int reagent : org.l2jmobius.gameserver.managers.PhantomManager.reagentItems())
+		{
+			final long count = bot.getItems().carried().getOrDefault(reagent, 0L);
+			if ((count > 0) && (count >= org.l2jmobius.gameserver.managers.PhantomManager.reagentNeed(reagent)))
+			{
+				out.put(reagent, count); // a stack that pays for every cast using it (fewer counts as none: bodies are shared by these ids)
+			}
+		}
+		return out;
+	}
+
+	/** @return the shots a bot has charged: soulshots or spiritshots (blessed when its row buys them), while it carries any */
+	/** Set only inside {@link #unshot}: the shots a body is built with, whatever the bot carries. Guarded by ColdBody.class. */
+	private static ColdRotation.Shots _shotsOverride;
+
+	/**
+	 * Builds a table as if the bot had no shots charged: the table a 4.0 hunter switches to once its shots run out mid-span (ColdLoop.Unshot). Hold
+	 * ColdBody.class.
+	 */
+	private static <T> T unshot(java.util.function.Supplier<T> build)
+	{
+		final ColdRotation.Shots before = _shotsOverride;
+		_shotsOverride = ColdRotation.Shots.NONE;
+		try
+		{
+			return build.get();
+		}
+		finally
+		{
+			_shotsOverride = before;
+		}
+	}
+
+	private static ColdRotation.Shots coldShots(ColdBot bot)
+	{
+		if (_shotsOverride != null)
+		{
+			return _shotsOverride;
+		}
+		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
+		final boolean hasShots = bot.getSoulshots() > 0;
+		return new ColdRotation.Shots(hasShots && !mystic, hasShots && mystic, (bot.getShotItem() >= 3947) && (bot.getShotItem() <= 3952));
+	}
+
+	/** @return the bot's matchup table on its shared body and rows (not owning the body), or null when its class has no template. Hold ColdBody.class. */
+	private ColdMatchup coldTable(ColdBot bot)
+	{
+		return coldTable(bot, coldReagents(bot));
+	}
+
+	/**
+	 * The buff herbs that change how a bot fights, from those on it: a fighter's P.Atk, Atk. Spd. and critical herbs, a
+	 * mystic's M.Atk and Casting Spd. ones, and Speed for both. The others make no table of their own.<br>
+	 * shortcut: a fighter's Casting Spd./M.Atk herb and a mystic's physical ones are left off (one table per herb mix that
+	 * matters, to keep tables few at thousands of bots); add them if a class's rotation leans on the other side.
+	 * @return its table with those herbs on, or the base table when none of them matter to it. Hold ColdBody.class.
+	 */
+	private ColdMatchup coldHerbTable(ColdBot bot, ColdMatchup base, List<org.l2jmobius.gameserver.model.skill.Skill> herbs)
+	{
+		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
+		final List<org.l2jmobius.gameserver.model.skill.Skill> matter = new ArrayList<>();
+		for (org.l2jmobius.gameserver.model.skill.Skill herb : herbs)
+		{
+			switch (herb.getAbnormalType())
+			{
+				case SPEED_UP -> matter.add(herb);
+				case PA_UP, PA_UP_HERB, ATTACK_TIME_DOWN, CRITICAL_PROB_UP ->
+				{
+					if (!mystic)
+					{
+						matter.add(herb);
+					}
+				}
+				case MA_UP, MA_UP_HERB, CASTING_TIME_DOWN ->
+				{
+					if (mystic)
+					{
+						matter.add(herb);
+					}
+				}
+				default ->
+				{
+				}
+			}
+		}
+		if (matter.isEmpty())
+		{
+			return base;
+		}
+		final ColdMatchup herbed = coldTable(bot, coldReagents(bot), matter);
+		return (herbed != null) ? herbed : base;
+	}
+
+	/** @return the bot's matchup table with these reagents in its body's bag (its own, or a probe's). Hold ColdBody.class. */
+	private ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents)
+	{
+		return coldTable(bot, reagents, List.of());
+	}
+
+	/**
+	 * @param given the buffs its party's members keep on it (empty alone): its body and rows are kept apart under them, and they are put back on the body
+	 *            whenever one has run out (a body's buffs run on the server clock)
+	 * @return the bot's matchup table with these reagents in its body's bag and these buffs on it. Hold ColdBody.class.
+	 */
+	private ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given)
+	{
+		return coldTable(bot, reagents, given, _coldBodies);
+	}
+
+	/** @return the key its body is kept under in a body cache */
+	private static String coldBodyKey(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given)
+	{
+		return coldBodyKey(bot, reagents, given, newbieBuffsOn(bot), coldPet(bot));
+	}
+
+	/** As above, with the Newbie Helper buffs and pet already read (the key and the body must use the same set). */
+	private static String coldBodyKey(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given, int[] newbie, int[] pet)
+	{
+		final List<Integer> gear = (bot.getGear() != null) ? LivingGear.items(ColdLife.gearOf(bot)) : List.of();
+		return coldKey(bot, gear, coldShots(bot), reagents, newbie, pet) + (given.isEmpty() ? "" : ("/buffs" + given.stream().map(b -> b.getId() + "-" + b.getLevel()).sorted().toList()));
+	}
+
+	/**
+	 * @param bodies the body cache: _coldBodies (hunting, with rows shared in _coldRows), or _raidBuffedBodies (raid gain measuring: rows of its own,
+	 *            so it pushes no hunting rows out either), or _siegeRunBodies (siege walk speeds)
+	 */
+	private ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given, Map<String, Player> bodies)
+	{
+		final List<Integer> gear = (bot.getGear() != null) ? LivingGear.items(ColdLife.gearOf(bot)) : List.of();
+		final ColdRotation.Shots shots = coldShots(bot);
+		final int[] newbie = newbieBuffsOn(bot); // read once: the key and the body's buffs must be the same set
+		final int[] pet = coldPet(bot);
+		final String key = coldBodyKey(bot, reagents, given, newbie, pet);
+		Player body = bodies.get(key);
+		if (body == null)
+		{
+			body = ColdBody.bot(bot.getClassId(), bot.getLevel(), (bot.getSkills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, gear);
+			if (body == null)
+			{
+				return null;
+			}
+			try
+			{
+				ColdBody.carry(body, reagents);
+				if (pet != null)
+				{
+					ColdBody.attachPet(body, pet[0], pet[1]); // its wolf or hatchling fights beside it
+				}
+				if (bot.getCarriedState().penalty() > 0)
+				{
+					// Its death penalty weakens it as the server's debuff does (skill 5076 at its level, Player.increaseDeathPenaltyBuffLevel).
+					final org.l2jmobius.gameserver.model.skill.Skill penalty = org.l2jmobius.gameserver.data.xml.SkillData.getInstance().getSkill(DEATH_PENALTY_SKILL, Math.min(DEATH_PENALTY_MAX, bot.getCarriedState().penalty()));
+					if (penalty != null)
+					{
+						body.addSkill(penalty, false);
+					}
+				}
+			}
+			catch (RuntimeException e)
+			{
+				ColdBody.releasePet(body);
+				body.disposeDetached(); // never cached: its object ids go back now, not at the next restart
+				throw e;
+			}
+			bodies.put(key, body);
+		}
+		// The Newbie Helper's buffs it has now (the body is shared by bots with the same set, and kept on it for as long as they last).
+		for (int skillId = 4322; skillId <= 4331; skillId++)
+		{
+			final int id = skillId;
+			if (java.util.Arrays.stream(newbie).noneMatch(n -> n == id) && body.isAffectedBySkill(skillId))
+			{
+				body.stopSkillEffects(org.l2jmobius.gameserver.model.skill.enums.SkillFinishType.REMOVED, skillId); // none the key does not list (its wall-time buffs outlast sim time at speed)
+			}
+		}
+		for (int skillId : newbie)
+		{
+			final org.l2jmobius.gameserver.model.skill.Skill buff = org.l2jmobius.gameserver.data.xml.SkillData.getInstance().getSkill(skillId, 1);
+			if ((buff != null) && !body.isAffectedBySkill(skillId))
+			{
+				buff.applyEffects(body, body);
+			}
+		}
+		for (org.l2jmobius.gameserver.model.skill.Skill buff : given)
+		{
+			if (!body.isAffectedBySkill(buff.getId()))
+			{
+				buff.applyEffects(body, body);
+			}
+		}
+		body.setCurrentHpMp(body.getMaxHp(), body.getMaxMp());
+		return new ColdMatchup(body, shots, (bodies == _coldBodies) ? _coldRows.computeIfAbsent(key, k -> new HashMap<>()) : new HashMap<>(), false);
+	}
+
+	/**
+	 * The reagents a bot's skills would use an hour on this hunt had it any (3.0's crystals rule, for reagents): for each
+	 * reagent its known active skills consume that it carries none of, a probe table with them in the bag, its casts per kill
+	 * over the zone's live spawn mix, times the kills an hour this span made. Hold nothing; takes ColdBody.class.
+	 * @param have the items it already has a need figure for
+	 * @return item id to the count an hour (empty when it uses none, or made no kills)
+	 */
+	private Map<Integer, Double> reagentProbe(ColdBot bot, ZoneCatalog.Zone zone, double kills, long huntedMs, java.util.Set<Integer> have)
+	{
+		if ((kills <= 0) || (huntedMs <= 0) || (zone == null))
+		{
+			return Map.of();
+		}
+		final Map<Integer, Long> missing = new TreeMap<>();
+		final Map<Integer, Long> carriedReagents = coldReagents(bot);
+		synchronized (ColdBody.class)
+		{
+			final ColdMatchup own = coldTable(bot);
+			if (own == null)
+			{
+				return Map.of();
+			}
+			for (org.l2jmobius.gameserver.model.skill.Skill skill : own.body().getAllSkills())
+			{
+				final int item = skill.getItemConsumeId();
+				if (!skill.isPassive() && (item > 0) && (skill.getItemConsumeCount() > 0) && org.l2jmobius.gameserver.managers.PhantomManager.reagentItems().contains(item) && !have.contains(item) && !carriedReagents.containsKey(item))
+				{
+					missing.merge(item, (long) skill.getItemConsumeCount(), Math::max);
+				}
+			}
+			if (missing.isEmpty())
+			{
+				return Map.of();
+			}
+			final Map<Integer, Long> probe = new TreeMap<>(carriedReagents);
+			missing.forEach((item, count) -> probe.put(item, Long.valueOf(Integer.MAX_VALUE))); // plenty: only whether it is cast matters
+			final ColdMatchup table = coldTable(bot, probe);
+			if (table == null)
+			{
+				return Map.of();
+			}
+			final ColdGround.Shape shape = ColdGround.of(zone);
+			final Map<Integer, Double> perKill = new TreeMap<>();
+			double weight = 0;
+			for (ColdGround.Type type : shape.types())
+			{
+				final ColdMatchup.Row row = table.row(type.npcId());
+				if ((row == null) || row.full().stalemate())
+				{
+					continue;
+				}
+				weight += type.count();
+				for (Map.Entry<Integer, Integer> cast : row.full().casts().entrySet())
+				{
+					final org.l2jmobius.gameserver.model.skill.Skill skill = table.body().getKnownSkill(cast.getKey());
+					if ((skill != null) && missing.containsKey(skill.getItemConsumeId()))
+					{
+						perKill.merge(skill.getItemConsumeId(), (double) type.count() * cast.getValue() * skill.getItemConsumeCount(), Double::sum);
+					}
+				}
+			}
+			if (weight <= 0)
+			{
+				return Map.of();
+			}
+			final double killsPerHour = kills / (huntedMs / 3_600_000.0);
+			final Map<Integer, Double> out = new TreeMap<>();
+			final double w = weight;
+			perKill.forEach((item, sum) -> out.put(item, (sum / w) * killsPerHour));
+			return out;
+		}
+	}
+
+	/** Cold sim 4.0's judge of a zone for a bot (section 8), for ColdLife's zone choice: [score, kills an hour], NaN score for nothing to hunt. */
+	private double[] judgeFour(ColdBot bot, ZoneCatalog.Zone zone, int others, double lossPerDeath)
+	{
+		synchronized (ColdBody.class)
+		{
+			final ColdMatchup table = coldTable(bot);
+			final ColdJudge.Verdict verdict = (table == null) ? null : ColdJudge.verdict(table, zone, bot.getLevel(), others, lossPerDeath);
+			final ColdJudge.Worth worth = (verdict == null) ? null : verdict.worth(); // the zone played its best way (packs or single)
+			return (worth == null) ? new double[]
+			{
+				Double.NaN,
+				0
+			} : new double[]
+			{
+				worth.score(),
+				worth.kills()
+			};
+		}
+	}
+
+	/**
+	 * Cold sim 4.0, one solo hunting span: the bot's body is built from its row, its matchup rows are made (or shared), and
+	 * the fight loop spends the span on real monsters at its spot ({@link ColdLoop}). What it earned goes where 2.0's span
+	 * sends it (the purse, the bag or the town's stock, the gear it wears), its deaths are its own, and the planning of the
+	 * life step runs as before. A fight that runs past the span is paid from the next one.
+	 */
+	private void resolveFour(ColdBot bot, long now, long elapsed, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel)
+	{
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		bot.setColdModel(4);
+		if ((_gear != null) && (bot.getGear() == null))
+		{
+			convertGear(bot, events);
+		}
+		final ZoneCatalog.Zone zone = _catalog.zone(bot.getZone());
+		long budget = huntedMs - bot.getColdDebtMs();
+		bot.setColdDebtMs(Math.max(0L, -budget));
+		ColdLoop.Result result = null;
+		Player deathBody = null; // its body, read for the death penalty roll
+		int summonCrystal = 0;
+		double summonUpkeepPerHour = 0;
+		int[] petOut = null; // the pet that hunted with it, and the share of the kills' experience the bot kept
+		double petOwnerShare = 1;
+		if (budget > 0)
+		{
+			synchronized (ColdBody.class)
+			{
+				final ColdMatchup table = coldTable(bot);
+				if (table != null)
+				{
+					final ColdSide side = coldSide(bot, table.body());
+					deathBody = table.body();
+					petOut = side.pet();
+					petOwnerShare = side.petOwnerShare();
+					summonCrystal = side.summonCrystal();
+					summonUpkeepPerHour = side.summonUpkeepPerHour();
+					// Pack or single at this spot (section 8): the verdict the hot bot follows too.
+					final ColdJudge.Verdict verdict = ColdJudge.verdict(table, zone, bot.getLevel(), (_tickOccupancy == null) ? 0 : Math.max(0, _tickOccupancy.getOrDefault(zone.name(), 1) - 1), (ColdRisk.expLossPercent(bot.getLevel()) / 100.0) * expToNextLevel.applyAsLong(bot.getLevel()));
+					bot.setPackSize((verdict == null) ? 1 : verdict.pack());
+					try
+					{
+						final ColdLoop.Unshot dry = new ColdLoop.Unshot(() -> unshot(() -> coldTable(bot)), herbs -> unshot(() ->
+						{
+							final ColdMatchup plain = coldTable(bot);
+							return (plain == null) ? null : coldHerbTable(bot, plain, herbs);
+						}));
+						result = ColdLoop.hunt(table, coldStart(bot, table.body(), zone, side, bot.getPackSize()), budget, true, _random, herbs -> coldHerbTable(bot, table, herbs), dry);
+					}
+					catch (Exception e)
+					{
+						LOGGER.log(java.util.logging.Level.WARNING, "LivingPopulation: cold 4.0 span failed for " + bot.getName() + ": " + e, e);
+						result = null;
+					}
+					if (result != null)
+					{
+						final long used = result.fightMs() + result.restMs() + result.walkMs() + result.searchMs();
+						bot.setColdDebtMs(Math.max(0L, used - budget));
+					}
+				}
+			}
+		}
+		applyFour(bot, result, now, elapsed, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, deathBody, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour, null, false, 1);
+	}
+
+	/** What a cold bot brings to a 4.0 span besides its table: its pet, its servitor's crystals, or a knight's cubics. */
+	private record ColdSide(int[] pet, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, int crystalItem, long crystals)
+	{
+	}
+
+	/** @return its pet, servitor and crystals on this body. Hold ColdBody.class. */
+	private static ColdSide coldSide(ColdBot bot, Player body)
+	{
+		int[] petOut = null; // the pet that hunts with it, and the share of the kills' experience the bot keeps
+		double petOwnerShare = 1;
+		if (ColdBody.petOf(body) != null)
+		{
+			petOut = coldPet(bot);
+			petOwnerShare = ColdBody.ownerExpShare(ColdBody.petOf(body));
+		}
+		final ColdRotation.Summoned summon = ColdRotation.summoned(body);
+		// The crystals its servitor takes, or a knight's cubics (D grade) when it calls no servitor.
+		final boolean cubics = (summon == null) && (org.l2jmobius.gameserver.managers.PhantomServitorRules.livingCubics(id -> body.getKnownSkill(id) != null, 1).size() > 0);
+		final int crystalItem = ((summon != null) && (summon.crystalItem() != 0)) ? summon.crystalItem() : (cubics ? org.l2jmobius.gameserver.managers.PhantomServitorRules.CUBIC_CRYSTAL_ID : 0);
+		final long crystals = (crystalItem == 0) ? 0L : bot.getItems().carried().getOrDefault(crystalItem, 0L);
+		return new ColdSide(petOut, petOwnerShare, (summon == null) ? 0 : summon.crystalItem(), (summon == null) ? 0 : (summon.crystalsPerMs() * 3_600_000.0), crystalItem, crystals);
+	}
+
+	/** @return where and how it starts its span: home is its zone's spot nearest to where it stands; the first potion kind it carries, in id order, as the hot bot drinks them */
+	private ColdLoop.Start coldStart(ColdBot bot, Player body, ZoneCatalog.Zone zone, ColdSide side, int pack)
+	{
+		final ZoneCatalog.Point here = new ZoneCatalog.Point(bot.getX(), bot.getY(), bot.getZ());
+		ZoneCatalog.Point home = here;
+		double best = Double.MAX_VALUE;
+		for (ZoneCatalog.Point spot : zone.spots())
+		{
+			if (spot.distance(here) < best)
+			{
+				best = spot.distance(here);
+				home = spot;
+			}
+		}
+		return coldStart(bot, body, here, home, ColdGround.of(zone).restOf(zone, home), side, pack, questPrefer(bot));
+	}
+
+	/** @return where and how it starts a span at this spot (rest: its rest point, or null to rest where it stands; prefer: the monsters it takes first) */
+	private static ColdLoop.Start coldStart(ColdBot bot, Player body, ZoneCatalog.Point here, ZoneCatalog.Point home, ZoneCatalog.Point rest, ColdSide side, int pack, java.util.Set<Integer> prefer)
+	{
+		int potionItem = 0;
+		for (int id : LivingSupplies.POTION_IDS)
+		{
+			if ((potionItem == 0) && (bot.getPotionCount(id) > 0))
+			{
+				potionItem = id;
+			}
+		}
+		final double hp = (bot.getSimHp() > 0) ? bot.getSimHp() : body.getMaxHp();
+		final double mp = (bot.getSimMp() >= 0) ? bot.getSimMp() : body.getMaxMp();
+		return new ColdLoop.Start(bot.getLevel(), here.x(), here.y(), here.z(), home.x(), home.y(), home.z(), hp, mp, potionItem, (potionItem == 0) ? 0 : bot.getPotionCount(potionItem), bot.getSoulshots(), LivingSupplies.isSpoiler(bot.getClassId()), side.crystals(), false, rest, pack, prefer);
+	}
+
+	/**
+	 * @return the bot's real party when 4.0 can spend its span together: two or more members, every one cold (not hot, not handed off), hunting in the
+	 *         bot's zone; the bot first. Null otherwise (the party stays on 2.0).
+	 */
+	private List<ColdBot> coldParty(ColdBot bot)
+	{
+		final List<ColdBot> members = (bot.getParty() == 0L) ? null : _partyMembers.get(bot.getParty());
+		if ((members == null) || (members.size() < 2) || !members.contains(bot) || !ColdLife.isHunting(bot.getActivity()) || (_catalog.zone(bot.getZone()) == null))
+		{
+			return null;
+		}
+		final List<ColdBot> out = new ArrayList<>();
+		out.add(bot);
+		for (ColdBot member : members)
+		{
+			if (member == bot)
+			{
+				continue;
+			}
+			if (member.isHotLock() || _handoff.isHot(member.getId()) || !ColdLife.isHunting(member.getActivity()) || !java.util.Objects.equals(member.getZone(), bot.getZone()))
+			{
+				return null;
+			}
+			out.add(member);
+		}
+		return out;
+	}
+
+	/**
+	 * Cold sim 4.0, section 10: one span of a party of cold bots, spent together on real monsters ({@link ColdParty}), on the due bot's budget. Each member's
+	 * table is on its body with the buffs the others give it (their buffs for another member or the party, {@link ColdParty#buffsOf}), the giver paying
+	 * their MP. What each earned goes through {@link #applyFour} as a solo span's does, and every member is resolved at once.
+	 */
+	private void resolveFourParty(ColdBot bot, List<ColdBot> members, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel)
+	{
+		final ZoneCatalog.Zone zone = _catalog.zone(bot.getZone());
+		final List<List<DecisionLog.Event>> events = new ArrayList<>();
+		// The party's own members are not its competition for the zone's monsters: the pack verdict counts only the other bots there.
+		final int ownInZone = (zone == null) ? 1 : (int) members.stream().filter(m -> java.util.Objects.equals(m.getZone(), zone.name())).count();
+		final int rivals = ((_tickOccupancy == null) || (zone == null)) ? 0 : BotParties.rivals(_tickOccupancy.getOrDefault(zone.name(), 1), ownInZone);
+		for (ColdBot member : members)
+		{
+			member.setColdModel(4);
+			if (member != bot)
+			{
+				// What it can afford on potions, as the due bot's was set before the span.
+				final long unit = ColdLife.pricesFor(member, life).potion();
+				member.setPotionPrice(unit);
+				member.setPotionCap(ColdLife.potionCapFor(member, unit));
+			}
+			final List<DecisionLog.Event> own = new ArrayList<>();
+			if ((_gear != null) && (member.getGear() == null))
+			{
+				convertGear(member, own);
+			}
+			events.add(own);
+		}
+		long budget = huntedMs - bot.getColdDebtMs();
+		final long debtLeft = Math.max(0L, -budget);
+		ColdLoop.Result[] results = null;
+		final ColdSide[] sides = new ColdSide[members.size()];
+		final Player[] bodies = new Player[members.size()];
+		if (budget > 0)
+		{
+			synchronized (ColdBody.class)
+			{
+				final List<ColdParty.Member> going = coldPartyGoing(members, (member, table, side) ->
+				{
+					// Pack or single for the member who picks the fight (section 8), as the solo span judges it.
+					final ColdJudge.Verdict verdict = ColdJudge.verdict(table, zone, member.getLevel(), rivals, (ColdRisk.expLossPercent(member.getLevel()) / 100.0) * expToNextLevel.applyAsLong(member.getLevel()));
+					member.setPackSize((verdict == null) ? 1 : verdict.pack());
+					return coldStart(member, table.body(), zone, side, member.getPackSize());
+				}, sides, bodies);
+				if (!going.isEmpty())
+				{
+					try
+					{
+						results = ColdParty.hunt(going, budget, _random);
+					}
+					catch (Exception e)
+					{
+						LOGGER.log(java.util.logging.Level.WARNING, "LivingPopulation: cold 4.0 party span failed for " + bot.getName() + "'s party: " + e, e);
+						results = null;
+					}
+				}
+			}
+		}
+		// A quest drop in a party goes to one member on that quest step (QuestState getRandomPartyMember, as the scripts give it): each kill of the party's
+		// is handed to a member drawn among those whose quest hunt has that monster (none: nobody's quest counts it).
+		final List<Map<Integer, Integer>> questShares = new ArrayList<>();
+		for (int i = 0; i < members.size(); i++)
+		{
+			questShares.add(new HashMap<>());
+		}
+		if ((results != null) && (life != null))
+		{
+			// The k-th kill of a monster goes to a member on that step who stood for it (its own count reaches k): a member that fell
+			// later keeps the kills it stood for, one raised later gets none it missed.
+			final Map<Integer, Integer> partyKills = new HashMap<>();
+			for (ColdLoop.Result r : results)
+			{
+				if (r != null)
+				{
+					r.kills().forEach((npc, n) -> partyKills.merge(npc, n, Math::max));
+				}
+			}
+			final ColdLoop.Result[] spans = results;
+			for (Map.Entry<Integer, Integer> kill : partyKills.entrySet())
+			{
+				final List<Integer> onStep = new ArrayList<>();
+				for (int i = 0; i < members.size(); i++)
+				{
+					final ColdQuest.Task task = ColdLife.questFight(members.get(i), life);
+					if ((results[i] != null) && (task != null) && task.hunts().stream().anyMatch(h -> h.monsters().contains(kill.getKey())))
+					{
+						onStep.add(i);
+					}
+				}
+				for (int k = 0; k < kill.getValue(); k++)
+				{
+					final int nth = k + 1;
+					final List<Integer> stood = onStep.stream().filter(i -> spans[i].kills().getOrDefault(kill.getKey(), 0) >= nth).toList();
+					if (!stood.isEmpty())
+					{
+						questShares.get(stood.get(_random.nextInt(stood.size()))).merge(kill.getKey(), 1, Integer::sum);
+					}
+				}
+			}
+			// Zariche and Akamanah: the party's kills roll the drop once (not once per member), and a member still standing takes it up; from its next span
+			// it is a bearer as a solo bot is (it leaves the party: no party for a bearer).
+			final List<Integer> standing = new ArrayList<>();
+			for (int i = 0; i < members.size(); i++)
+			{
+				if ((results[i] != null) && !results[i].died() && !holdsCursed(members.get(i)))
+				{
+					standing.add(i);
+				}
+			}
+			if (!standing.isEmpty())
+			{
+				final int taker = standing.get(_random.nextInt(standing.size()));
+				final ColdLoop.Result at = results[taker];
+				cursedDrop(members.get(taker), partyKills.values().stream().mapToInt(Integer::intValue).sum(), at.x(), at.y(), at.z(), "its party", events.get(taker));
+			}
+		}
+		for (int i = 0; i < members.size(); i++)
+		{
+			final ColdBot member = members.get(i);
+			final ColdLoop.Result result = (results == null) ? null : results[i];
+			if (result != null)
+			{
+				// What the span ran past the time this member had: the due bot had the budget; another member had its own time since its last span, less its debt.
+				final long used = result.fightMs() + result.restMs() + result.walkMs() + result.searchMs();
+				// Its own time since its last span (less what it owed, plus what it was owed) against what the party span used: an overrun is paid from
+				// its next span, time it had and the party did not use is credited to it (no more than one span, so a long absence is not banked).
+				final long had = (member == bot) ? budget : (Math.max(0L, now - member.getLastResolvedAt()) - member.getColdDebtMs());
+				member.setColdDebtMs(Math.max(result.died() ? 0 : -budget, used - had)); // the fallen get no credit: their time went to the death
+			}
+			else if (member == bot)
+			{
+				member.setColdDebtMs(debtLeft);
+			}
+			final ColdSide side = sides[i];
+			// The members spend the span on the due bot's clock; each one's own clock is evened out by the debt or credit above.
+			applyFour(member, result, now, Math.max(0L, now - member.getLastResolvedAt()), huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events.get(i), zone, bodies[i], (side == null) ? null : side.pet(), (side == null) ? 1 : side.petOwnerShare(), (side == null) ? 0 : side.summonCrystal(), (side == null) ? 0 : side.summonUpkeepPerHour(), questShares.get(i), true, members.size());
+		}
+		// The party stays together: a member that moved to another spot (its spot ran dry) stands with the due bot, if both still hunt the zone.
+		for (ColdBot member : members)
+		{
+			if ((member != bot) && ColdLife.isHunting(member.getActivity()) && ColdLife.isHunting(bot.getActivity()) && java.util.Objects.equals(member.getZone(), bot.getZone()))
+			{
+				member.setX(bot.getX());
+				member.setY(bot.getY());
+				member.setZ(bot.getZ());
+			}
+		}
+	}
+
+	/** Where and how a member starts a party span, on its body. */
+	private interface PartyStart
+	{
+		ColdLoop.Start of(ColdBot member, ColdMatchup table, ColdSide side);
+	}
+
+	/**
+	 * The members going into a 4.0 party span: each on its body with the buffs the others give it ({@link ColdParty#buffsOf}), with what one round of
+	 * its own buffs costs. Hold ColdBody.class.
+	 * @param members the members, the leader first
+	 * @param starts where and how each starts
+	 * @param sides filled with each member's side
+	 * @param bodies filled with each member's body
+	 * @return the members going, or an empty list when one of them has no table
+	 */
+	private List<ColdParty.Member> coldPartyGoing(List<ColdBot> members, PartyStart starts, ColdSide[] sides, Player[] bodies)
+	{
+		// The buffs each member gives the others, read from its own body.
+		final List<List<org.l2jmobius.gameserver.model.skill.Skill>> gives = new ArrayList<>();
+		for (ColdBot member : members)
+		{
+			final ColdMatchup plain = coldTable(member);
+			gives.add((plain == null) ? List.of() : ColdParty.buffsOf(plain.body()));
+		}
+		final List<ColdParty.Member> going = new ArrayList<>();
+		for (int i = 0; i < members.size(); i++)
+		{
+			final ColdBot member = members.get(i);
+			final Map<Object, org.l2jmobius.gameserver.model.skill.Skill> given = new HashMap<>();
+			for (int j = 0; j < members.size(); j++)
+			{
+				for (org.l2jmobius.gameserver.model.skill.Skill skill : gives.get(j))
+				{
+					// A buff for one member goes on the others; a party buff on everyone, its giver too.
+					if ((j != i) || (skill.getTargetType() == org.l2jmobius.gameserver.model.skill.targets.TargetType.PARTY))
+					{
+						given.merge(skill.getAbnormalType(), skill, (a, b) -> (b.getAbnormalLevel() > a.getAbnormalLevel()) ? b : a);
+					}
+				}
+			}
+			final List<org.l2jmobius.gameserver.model.skill.Skill> buffsOn = new ArrayList<>(given.values());
+			final ColdMatchup table = coldTable(member, coldReagents(member), buffsOn);
+			if (table == null)
+			{
+				return List.of();
+			}
+			// One round of its buffs on the others: a buff for one member is cast on each, a party buff once.
+			double buffMp = 0;
+			long buffMs = 0;
+			long every = Long.MAX_VALUE;
+			for (org.l2jmobius.gameserver.model.skill.Skill skill : gives.get(i))
+			{
+				final int casts = (skill.getTargetType() == org.l2jmobius.gameserver.model.skill.targets.TargetType.PARTY) ? 1 : (members.size() - 1);
+				buffMp += casts * org.l2jmobius.gameserver.managers.PhantomCombatActions.mpCost(table.body(), skill);
+				buffMs += casts * ColdRotation.castMs(table.body(), skill);
+				every = Math.min(every, skill.getAbnormalTime() * 1000L);
+			}
+			final org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass playerClass = org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass.getPlayerClass(member.getClassId());
+			final boolean support = (playerClass != null) && org.l2jmobius.gameserver.managers.PhantomManager.roleForClass(playerClass).isSupport();
+			sides[i] = coldSide(member, table.body());
+			bodies[i] = table.body();
+			going.add(new ColdParty.Member(table, starts.of(member, table, sides[i]), member.getClassId(), support, buffMp, buffMs, (every == Long.MAX_VALUE) ? 0 : every, () -> unshot(() -> coldTable(member, coldReagents(member), buffsOn))));
+		}
+		return going;
+	}
+
+	/**
+	 * A span's one roll for a cursed weapon: the first inactive one that drops goes to the given member, who leaves its party (a solo hunting span,
+	 * {@link #cursedSpan}; a party span, resolveFourParty; a clan quest span, ClanQuestHost).
+	 * @param by who killed: "it" or "its party"
+	 */
+	private void cursedDrop(ColdBot taker, double kills, int x, int y, int z, String by, List<DecisionLog.Event> events)
+	{
+		for (CursedWeapon cw : CursedWeaponsManager.getInstance().getCursedWeapons())
+		{
+			if (!cw.isActive() && (_random.nextDouble() < ColdCursed.dropChance(cw.dropRate(), kills)))
+			{
+				final int charId = taker.isHotLock() ? 0 : characterOf(taker); // only a cold taker: a hot one's live character would save over the rows
+				if ((charId > 0) && cw.activateOffline(charId, x, y, z))
+				{
+					events.add(new DecisionLog.Event(null, "A monster " + by + " killed dropped " + cw.getName() + " and it took it up"));
+					leavePartyForCursed(taker, events);
+				}
+				return;
+			}
+		}
+	}
+
+	/**
+	 * What a 4.0 span earned goes where 2.0's span sends it (the purse, the bag or the town's stock, the gear it wears), its deaths are its own, and the
+	 * planning of the life step runs as before. Solo ({@link #resolveFour}) and party ({@link #resolveFourParty}) spans alike.
+	 */
+	private void applyFour(ColdBot bot, ColdLoop.Result result, long now, long elapsed, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, Player deathBody, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, Map<Integer, Integer> questShare, boolean party, int partySize)
+	{
+		boolean spanDied = false; // the span's death, as ColdLife.died took it
+		long huntAdena = 0L;
+		double kills = 0;
+		if (result != null)
+		{
+			kills = result.killCount();
+			huntAdena = creditFour(bot, result, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour);
+			events.add(new DecisionLog.Event("hunt4", "Hunted " + DecisionLog.num((long) kills) + " monsters in " + zone.name() + " (" + (result.fightMs() / 1000) + " s fighting, " + (result.restMs() / 1000) + " s resting, " + (result.searchMs() / 1000) + " s searching)"));
+			for (double restored : result.revives())
+			{
+				// Raised by a party member: the death and the death penalty's chance as any death, less the experience the raise gave back.
+				ColdLife.raisedInParty(bot, restored, life, events);
+				deathPenalty(bot, deathBody, events);
+			}
+			if (result.died())
+			{
+				bot.setSimHp(-1);
+				bot.setSimMp(-1);
+				// A death takes its buffs, charges and servitor, and may raise its death penalty.
+				deathPenalty(bot, deathBody, events);
+				bot.setCarriedState(CarriedState.NONE.withPenalty(bot.getCarriedState().penalty()));
+				spanDied = ColdLife.died(bot, zone, now, life, events, ""); // false when no town takes it in: then it has not died
+			}
+			else if (result.dry() && (zone.spots().size() > 1))
+			{
+				// A spot that ran dry (most of the span went on searching): it picks another spot of its zone.
+				final ZoneCatalog.Point next = zone.spots().get(_random.nextInt(zone.spots().size()));
+				bot.setX(next.x());
+				bot.setY(next.y());
+				bot.setZ(next.z());
+				events.add(new DecisionLog.Event("spot-dry", "Its spot in " + zone.name() + " ran dry, so it moves to another"));
+			}
+			assignWanted(bot, bot.getLevel(), now, events);
+		}
+		if ((result != null) && (life != null))
+		{
+			// Zariche and Akamanah: its real kills roll the drop as live kills do (a cold kill has no killer, so the server's own roll never fires for it).
+			// Before the next decision, so a bearer's duels are with the bots of the zone it hunted, where it hunted. A party's kills roll once in resolveFourParty.
+			if (!party)
+			{
+				cursedSpan(bot, kills, huntedMs, spanDied, life, now, events);
+			}
+		}
+		if ((result != null) && (life != null))
+		{
+			final ColdQuest.Task questFight = ColdLife.questFight(bot, life);
+			if (questFight != null)
+			{
+				// The class quest's hunt: its real kills roll the script's drops; monsters the script spawns at the bot's feet have no spawn to kill,
+				// shortcut: so those are drawn from the ground's mix by its kill count (as 2.0 does), upgrade by fighting their matchup rows.
+				// In a party a kill rolls the quest's drop for one member on that step (questShare, the server's party rule).
+				final List<Integer> killed = new ArrayList<>();
+				((questShare != null) ? questShare : result.kills()).forEach((npc, n) -> killed.addAll(java.util.Collections.nCopies(n, npc)));
+				ColdLife.questKills(bot, ColdLife.questOnSpot(questFight, life.catalog()) ? ColdQuest.sample(questFight, kills, _random) : killed, life, events);
+			}
+			// Its starter quests move along by the same kills, drawn from the zone's mix as on 2.0 (the quest monsters added to a zone for quests have no
+			// spawn to kill). In a party each member stood for the whole party's kills, so a member counts its share of them, as a party drop goes to one member.
+			if (kills > 0)
+			{
+				ColdLife.huntQuests(bot, kills / Math.max(1, partySize), life, events);
+			}
+		}
+		final long shoppedBefore = bot.getShoppedAt();
+		ColdLife.advance(bot, now, elapsed, life, events);
+		if (bot.getShoppedAt() != shoppedBefore)
+		{
+			buyColdPetFood(bot, events); // its pet's food with the rest of its town shopping
+		}
+		bot.getDecisions().addTick(now, events);
+		bot.addHunting(kills, huntAdena);
+		titheHunting(bot, huntAdena);
+		bot.setLastResolvedAt(now);
+		bot.setNextResolveAt(now + _config.resolveIntervalMs());
+		bot.setUpdatedAt(now);
+		_dao.update(bot);
+	}
+
+	/** Its clan's share of what a 4.0 span earned (a hunting span, applyFour, or a clan quest's span, ClanQuestHost), as on 2.0. */
+	private void titheHunting(ColdBot bot, long huntAdena)
+	{
+		final LivingClans titheTo = _clans;
+		if ((titheTo != null) && (huntAdena > 0))
+		{
+			bot.setAdena(bot.getAdena() - titheTo.tithe(bot, huntAdena, bot.getAdena()));
+		}
+	}
+
+	/**
+	 * A death's chance to raise its death penalty (Player.calculateDeathPenaltyBuffLevel: DeathPenaltyChance, scaled by its REDUCE_DEATH_PENALTY_BY_MOB, never
+	 * while it has Lucky).
+	 * @param body its body (null: no roll)
+	 */
+	private void deathPenalty(ColdBot bot, Player body, List<DecisionLog.Event> events)
+	{
+		if ((body != null) && !body.isLucky() && (_random.nextInt(100) < (org.l2jmobius.gameserver.config.PlayerConfig.DEATH_PENALTY_CHANCE * body.calcStat(org.l2jmobius.gameserver.model.stats.Stat.REDUCE_DEATH_PENALTY_BY_MOB, 1))))
+		{
+			bot.setCarriedState(bot.getCarriedState().withPenalty(Math.min(DEATH_PENALTY_MAX, bot.getCarriedState().penalty() + 1)));
+			events.add(new DecisionLog.Event(null, "Its death penalty is now level " + bot.getCarriedState().penalty()));
+		}
+	}
+
+	/**
+	 * What a 4.0 span earned and used goes on the bot's row as hunting puts it (applyFour, and a clan quest's spans: ClanQuestHost): experience with the
+	 * director's pressure, SP, the newbie reward, adena drops, shots fired (and their demand), potions, pet, crystals and reagents used, items found (gear it
+	 * may wear, the rest to its bag or the town's stock), where it stands, HP, MP and carried buffs.
+	 * @param zone the hunting zone, or null for a span that is not its hunting (a clan quest's ground): its zone rates (kill, income, shots and potions an
+	 *        hour, reagent needs) are then left as its hunting set them
+	 * @return the adena it earned (drops, and the worth of what it found)
+	 */
+	private long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour)
+	{
+		final double kills = result.killCount();
+		long huntAdena = 0L;
+		// Experience: the server's own per kill, with the director's pressure and the named bots' bonus as 2.0 applied them.
+		final double exp = result.exp() * PopulationDirector.pressure(bot.getLevel(), targetLevel, directorParams) * ColdSeedPlan.expBonus(bot.getName(), bot.getLevel(), topLevel);
+		final int levelBefore = bot.getLevel();
+		addExp(bot, Math.round(exp), expToNextLevel, maxLevel);
+		if (bot.getLevel() > levelBefore)
+		{
+			events.add(new DecisionLog.Event(null, "Reached level " + bot.getLevel() + " while hunting"));
+		}
+		if (_travelConfig.skillTraining() && (result.sp() > 0))
+		{
+			bot.setSp(Math.min(ColdEconomy.MAX_ADENA, bot.getSp() + Math.round(result.sp())));
+		}
+		// The newbie reward and the purse: the shots it fired, the adena its kills dropped.
+		final ColdEconomy.State before = new ColdEconomy.State(bot.getAdena(), bot.getSoulshots(), bot.getPotions(), bot.getGearTier(), bot.isRewardClaimed(), bot.getGoal());
+		final ColdEconomy.State after = ColdEconomy.accrue(before, bot.getLevel(), 0L, economyParams.withKillsPerMinute(0.0), events);
+		huntAdena = result.drops().getOrDefault(org.l2jmobius.gameserver.model.itemcontainer.Inventory.ADENA_ID, 0L);
+		bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, after.adena() + huntAdena));
+		bot.setSoulshots(Math.max(0L, after.soulshots() - result.shots()));
+		bot.setRewardClaimed(after.rewardClaimed());
+		EconomyLedger.get().money(EconomyLedger.Flow.ADENA_DROPS, bot.getLevel(), null, huntAdena, now);
+		if (kills > 0)
+		{
+			final int shot = shotOf(bot, (_combat != null) ? _combat.tierStep() : _config.gearTierLevelStep());
+			final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shot);
+			_shotDemand.record((recipe == null) ? bot.getTown() : recipe.saleTown(), shot, result.shots(), result.shots(), now);
+			if (zone != null)
+	{
+		bot.setShotsPerKill(result.shots() / kills);
+	}
+			ColdLife.useArrows(bot, kills, result.shots() / kills);
+		}
+		bot.drinkPotions(result.potions());
+		if (petOut != null)
+		{
+			tendColdPet(bot, petOut, petOwnerShare, PopulationDirector.pressure(bot.getLevel(), targetLevel, directorParams) * ColdSeedPlan.expBonus(bot.getName(), bot.getLevel(), topLevel), result, events);
+		}
+		if ((result.crystalItem() != 0) && (result.crystals() > 0))
+		{
+			bot.getItems().remove(result.crystalItem(), Math.min(result.crystals(), bot.getItems().carried().getOrDefault(result.crystalItem(), 0L)));
+		}
+		// The reagents and cubic crystals its skills consumed leave its bag.
+		final Map<Integer, Double> needs = new TreeMap<>();
+		for (Map.Entry<Integer, Double> item : result.items().entrySet())
+		{
+			final long carried = bot.getItems().carried().getOrDefault(item.getKey(), 0L);
+			final long used = Math.min(carried, Math.round(item.getValue()));
+			if (used > 0)
+			{
+				bot.getItems().remove(item.getKey(), used);
+			}
+			if (zone != null)
+	{
+		needs.merge(item.getKey(), item.getValue() / Math.max(1e-9, huntedMs / 3_600_000.0), Double::sum);
+	}
+		}
+		// A summoner restocks for what its servitor uses an hour: what it really used, never less than its upkeep (so one out of crystals buys again).
+		if ((zone != null) && (summonCrystal != 0) && (summonUpkeepPerHour > 0))
+		{
+			final double used = (result.crystalItem() == summonCrystal) ? (result.crystals() / Math.max(1e-9, huntedMs / 3_600_000.0)) : 0;
+			needs.merge(summonCrystal, Math.max(used, summonUpkeepPerHour), Double::sum);
+		}
+		// A skill reagent it carries none of: what the same hunt would use with them in its bag (its stock follows it, so it buys some).
+		final double hours = Math.max(1e-9, huntedMs / 3_600_000.0);
+		if (zone != null)
+		{
+			needs.putAll(reagentProbe(bot, zone, kills, huntedMs, needs.keySet()));
+			bot.setCrystalNeeds(needs);
+			bot.setPotionUse(result.potions() / hours);
+			bot.setPotionRate(result.potionsWanted() / hours);
+			bot.tallyCold(result.killCount(), result.fightMs(), result.restMs(), result.walkMs(), result.searchMs());
+			bot.tallyColdKills(result.kills()); // 3.0: its stock follows what its fights reached for, with or without one in the bag
+			bot.setKillRate(kills / Math.max(1e-9, huntedMs / 60_000.0));
+		}
+		// The items its kills dropped: gear it may wear, the rest to its bag (or the town's stock, or its loot's worth).
+		final long worthBefore = bot.getItemsWorth();
+		final List<Integer> gearFound = new ArrayList<>();
+		final Map<Integer, Long> found = new TreeMap<>();
+		for (Map.Entry<Integer, Long> drop : result.drops().entrySet())
+		{
+			if (drop.getKey() == org.l2jmobius.gameserver.model.itemcontainer.Inventory.ADENA_ID)
+			{
+				continue;
+			}
+			if ((_gear != null) && (life.gear() != null) && (life.gear().items().piece(drop.getKey()) != null))
+			{
+				for (long n = 0; n < drop.getValue(); n++)
+				{
+					gearFound.add(drop.getKey());
+				}
+			}
+			else
+			{
+				found.merge(drop.getKey(), drop.getValue(), Long::sum);
+			}
+		}
+		if (!gearFound.isEmpty())
+		{
+			final long sold = ColdLife.findDrops(bot, gearFound, life, events);
+			bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + sold));
+			huntAdena += sold;
+		}
+		if (!found.isEmpty())
+		{
+			if (life.storage() != null)
+			{
+				ColdLife.pickUp(bot, found, life, events);
+			}
+			else if (_townStockShops && (bot.getTown() != null))
+			{
+				final String town = bot.getTown();
+				found.forEach((itemId, count) ->
+				{
+					_townStock.add(town, bot.getId(), itemId, count);
+					EconomyLedger.get().move(EconomyLedger.Move.HUNTED, town, itemId, count, 0L, now);
+				});
+			}
+		}
+		huntAdena += Math.max(0L, bot.getItemsWorth() - worthBefore);
+		if (zone != null)
+		{
+			bot.setIncomeRate(huntAdena / hours);
+		}
+		// Where it stands now, and what it carries into the next span.
+		bot.setX(result.x());
+		bot.setY(result.y());
+		bot.setZ(result.z());
+		bot.setSimHp(result.hp());
+		bot.setSimMp(result.mp());
+		if (result.killCount() > 0)
+		{
+			bot.setCarriedState(result.state().withPenalty(bot.getCarriedState().penalty())); // its charges, self buffs and servitor as its hunting leaves them
+		}
+		return huntAdena;
+	}
+
+	/** Adds experience to a bot's row, through its level-ups, never past the max level. */
+	private static void addExp(ColdBot bot, long exp, IntToLongFunction expToNextLevel, int maxLevel)
+	{
+		long into = bot.getExpIntoLevel() + Math.max(0L, exp);
+		int level = bot.getLevel();
+		while (level < maxLevel)
+		{
+			final long need = expToNextLevel.applyAsLong(level);
+			if ((need <= 0) || (into < need))
+			{
+				break;
+			}
+			into -= need;
+			level++;
+		}
+		bot.setLevel(level);
+		bot.setExpIntoLevel((level >= maxLevel) ? 0L : into);
+	}
+
+	/**
+	 * The experience multiplier a cold bot's hunting gets (the population director's pressure and the named bots' bonus), for the same bot's kill experience
+	 * while it is live, so hot and cold stay matched with them on. Read by the server's kill reward (solo and the bot's own party share).
+	 * @param player the character that earns the experience
+	 * @return the multiplier, 1 for anyone but a live Living Population bot (a real player or an autopilot character)
+	 */
+	public double hotExpMultiplier(Player player)
+	{
+		final long id = PhantomManager.getInstance().livingBotIdOf(player);
+		final ColdBot bot = (id > 0) ? botById(id) : null;
+		if (bot == null)
+		{
+			return 1.0;
+		}
+		final int level = player.getLevel();
+		return PopulationDirector.pressure(level, _targetLevel, _config.directorParams()) * ColdSeedPlan.expBonus(bot.getName(), level, _topLevel);
+	}
+
+	/** @return the monster types a bot's class quest hunt wants (none when it is not on one) */
+	private java.util.Set<Integer> questPrefer(ColdBot bot)
+	{
+		final ColdQuest.Data quests = _quests;
+		if (quests == null)
+		{
+			return java.util.Set.of();
+		}
+		final ColdQuest.Task task = ColdQuest.current(quests, ColdLife.questState(bot, quests)); // its class quest, or its pet quest
+		return ((task != null) && task.hunt() && (task.ground() != null) && !ColdLife.questOnSpot(task, _catalog)) ? task.ground().counts().keySet() : java.util.Set.of();
 	}
 
 	/** @return the bot with this id, or null when it is not in the population (a real player, say) */
@@ -4928,75 +7087,506 @@ public class LivingPopulationManager
 		}
 		_raidBossesLoaded = true;
 		final List<RaidDirector.BossInfo> bosses = new ArrayList<>();
-		for (NpcTemplate template : NpcData.getInstance().getTemplates(t -> t.isType("RaidBoss") && (t.getLevel() >= config.minLevel()) && (t.getLevel() <= config.maxLevel()) && !config.excluded().contains(t.getId()) && !RaidDirector.QUEST_BOSSES.contains(t.getId())))
+		for (NpcTemplate template : NpcData.getInstance().getTemplates(t -> (t.isType("RaidBoss") || (config.sync() && RaidDirector.GRAND_BOSSES.contains(t.getId()))) && (t.getLevel() >= config.minLevel()) && (t.getLevel() <= config.maxLevel()) && !config.excluded().contains(t.getId()) && (config.questBosses() || !RaidDirector.QUEST_BOSSES.contains(t.getId()))))
 		{
-			final org.l2jmobius.gameserver.model.spawns.Spawn spawn = spawns.get(template.getId());
-			if (spawn == null)
+			final boolean grand = RaidDirector.GRAND_BOSSES.contains(template.getId());
+			final org.l2jmobius.gameserver.model.spawns.Spawn spawn = grand ? null : spawns.get(template.getId());
+			final org.l2jmobius.gameserver.model.StatSet grandInfo = grand ? org.l2jmobius.gameserver.managers.GrandBossManager.getInstance().getStatSet(template.getId()) : null;
+			if ((spawn == null) && (grandInfo == null))
 			{
 				continue;
 			}
-			final List<RaidLoot.Group> groups = new ArrayList<>();
-			if (template.getDropGroups() != null)
+			// A grand boss's respawn is its script's (world sync only); its place is the one the grand boss manager keeps.
+			final long minMs = grand ? 0L : spawn.getRespawnMinDelay();
+			final long maxMs = grand ? 0L : spawn.getRespawnMaxDelay();
+			final ZoneCatalog.Point at = grand ? new ZoneCatalog.Point(grandInfo.getInt("loc_x", 0), grandInfo.getInt("loc_y", 0), grandInfo.getInt("loc_z", 0)) : new ZoneCatalog.Point(spawn.getX(), spawn.getY(), spawn.getZ());
+			bosses.add(bossInfo(template, at, (minMs + maxMs) / 2, Math.max(0L, (maxMs - minMs) / 2), RaidDirector.QUEST_BOSSES.contains(template.getId()) ? RaidDirector.Kind.QUEST : RaidDirector.Kind.WORLD, 0L, List.of(), 0.0, 0, config));
+		}
+		if (config.questBosses())
+		{
+			// The script's wait after a kill (Q604 L274-277, the same in Q610/Q616 L162-166, Q625 L312-315): getRandom(43200000 x RaidMinRespawnMultiplier, 129600000 x RaidMaxRespawnMultiplier).
+			final long altarMin = (long) (43_200_000L * org.l2jmobius.gameserver.config.NpcConfig.RAID_MIN_RESPAWN_MULTIPLIER);
+			final long altarMax = (long) (129_600_000L * org.l2jmobius.gameserver.config.NpcConfig.RAID_MAX_RESPAWN_MULTIPLIER);
+			for (Altar altar : ALTARS.values())
 			{
-				for (DropGroupHolder group : template.getDropGroups())
+				final NpcTemplate template = NpcData.getInstance().getTemplate(altar.boss());
+				if ((template != null) && !config.excluded().contains(altar.boss()))
 				{
-					final List<RaidLoot.Entry> entries = new ArrayList<>();
-					for (DropHolder drop : group.getDropList())
-					{
-						entries.add(new RaidLoot.Entry(drop.getItemId(), drop.getChance(), drop.getMin(), drop.getMax()));
-					}
-					groups.add(new RaidLoot.Group(group.getChance(), entries));
+					bosses.add(bossInfo(template, new ZoneCatalog.Point(altar.at().getX(), altar.at().getY(), altar.at().getZ()), (altarMin + altarMax) / 2, (altarMax - altarMin) / 2, RaidDirector.Kind.ALTAR, ALTAR_DESPAWN_MS, List.of(), 0.0, 0, config));
 				}
 			}
-			if (template.getDropList() != null)
-			{
-				for (DropHolder drop : template.getDropList())
-				{
-					groups.add(new RaidLoot.Group(drop.getChance(), List.of(new RaidLoot.Entry(drop.getItemId(), 100.0, drop.getMin(), drop.getMax()))));
-				}
-			}
-			final long minMs = spawn.getRespawnMinDelay();
-			final long maxMs = spawn.getRespawnMaxDelay();
-			bosses.add(new RaidDirector.BossInfo(template.getId(), template.getName(), template.getLevel(), template.getBaseHpMax(), template.getBasePDef(), template.getBaseMDef(), template.getBasePAtk(), template.getBaseMAtk(), template.getBasePAtkSpd(), new ZoneCatalog.Point(spawn.getX(), spawn.getY(), spawn.getZ()), (minMs + maxMs) / 2, Math.max(0L, (maxMs - minMs) / 2), groups, template.getExp(), template.getSP(), raidStrikes(template, config.planner().skillSeconds())));
+			bosses.addAll(sepulcherBosses(config));
 		}
 		_raids.setBosses(bosses);
 		LOGGER.info("LivingPopulation: " + bosses.size() + " raid bosses of level " + config.minLevel() + " to " + config.maxLevel() + " are open to cold raid parties.");
 	}
 
+	private RaidDirector.BossInfo bossInfo(NpcTemplate template, ZoneCatalog.Point at, long delayMs, long randomMs, RaidDirector.Kind kind, long limitMs, List<RaidPlanner.Boss> waves, double waveExp, int boxKills, RaidDirector.Config config)
+	{
+		final List<RaidLoot.Group> groups = new ArrayList<>();
+		if (template.getDropGroups() != null)
+		{
+			for (DropGroupHolder group : template.getDropGroups())
+			{
+				final List<RaidLoot.Entry> entries = new ArrayList<>();
+				for (DropHolder drop : group.getDropList())
+				{
+					entries.add(new RaidLoot.Entry(drop.getItemId(), drop.getChance(), drop.getMin(), drop.getMax()));
+				}
+				groups.add(new RaidLoot.Group(group.getChance(), entries));
+			}
+		}
+		if (template.getDropList() != null)
+		{
+			for (DropHolder drop : template.getDropList())
+			{
+				groups.add(new RaidLoot.Group(drop.getChance(), List.of(new RaidLoot.Entry(drop.getItemId(), 100.0, drop.getMin(), drop.getMax()))));
+			}
+		}
+		return new RaidDirector.BossInfo(template.getId(), template.getName(), template.getLevel(), template.getBaseHpMax(), template.getBasePDef(), template.getBaseMDef(), template.getBasePAtk(), template.getBaseMAtk(), template.getBasePAtkSpd(), at, delayMs, randomMs, groups, template.getExp(), template.getSP(), strikes(template, config.planner().skillSeconds()), kind, limitMs, waves, waveExp, boxKills);
+	}
+
+	/**
+	 * @return {@link #raidStrikes} with the boss's body on cold sim 4.0 (its skills' cycle as the server times it), 2.0's template timing otherwise. On 4.0 the
+	 *         list is built on first read (when the boss is first planned or measured), so the first director tick does not build every boss's body at once.
+	 */
+	private List<RaidPlanner.Strike> strikes(NpcTemplate template, double skillSeconds)
+	{
+		if (_coldModel != 4)
+		{
+			return raidStrikes(template, skillSeconds, null);
+		}
+		return new java.util.AbstractList<>()
+		{
+			private List<RaidPlanner.Strike> _built;
+
+			private List<RaidPlanner.Strike> built()
+			{
+				synchronized (ColdBody.class)
+				{
+					if (_built == null)
+					{
+						_built = raidStrikes(template, skillSeconds, _raidBossBodies.computeIfAbsent(template.getId(), RaidHost::bossBody));
+					}
+					return _built;
+				}
+			}
+
+			@Override
+			public RaidPlanner.Strike get(int index)
+			{
+				return built().get(index);
+			}
+
+			@Override
+			public int size()
+			{
+				return built().size();
+			}
+		};
+	}
+
+	/**
+	 * A boss a quest script summons at its altar, as the script spawns it.
+	 * @param quest the script; @param at where it spawns the boss; @param totem the npc that stands at the altar while it is free (0: none, the altar is free
+	 *            while no boss of that id stands in the world); @param respawnVar the global variable that holds the script's wait after a kill; @param timer
+	 *            the quest timer the script starts on the boss's spawn (onSpawn), cancelled when the director takes the boss out (null: none)
+	 */
+	private record Altar(int boss, int quest, Location at, int totem, Location totemAt, String respawnVar, String timer)
+	{
+	}
+
+	/** Q604 L60/L265/L277/L297, Q610 L39/L67/L166/L239-241, Q616 L39/L67/L166/L239-241, Q625 L66/L303/L315/L329. */
+	private static final Map<Integer, Altar> ALTARS = Map.of( //
+		25290, new Altar(25290, 604, new Location(186320, -43904, -3175), 0, null, "DAIMON_THE_WHITE_EYED_RESPAWN_TIME", "DESPAWN"), //
+		25316, new Altar(25316, 610, new Location(104825, -36926, -1136), 31560, new Location(105452, -36775, -1050, 34000), "Q00610_respawn", null), //
+		25306, new Altar(25306, 616, new Location(142528, -82528, -6496), 31558, new Location(142368, -82512, -6487, 58000), "Q00616_respawn", null), //
+		25296, new Altar(25296, 625, new Location(158240, -121536, -2222), 0, null, "ICICLE_EMPEROR_BUMBALUMP_RESPAWN_TIME", "NPC_TALK"));
+
+	/**
+	 * The scripts' timer on a summoned altar boss: 1,200,000 ms (Q604 L265 DESPAWN, Q610/Q616 L241 despawn_*, Q625 L303 NPC_TALK; Q625's timer only speaks,
+	 * the script never takes its boss out), used as the longest fight.
+	 */
+	private static final long ALTAR_DESPAWN_MS = 1_200_000L;
+
+	/** The Four Sepulchers' manager zones by sepulcher 1-4 (FourSepulchers.java L124-135: Conqueror, Emperor, Great Sages, Judge). */
+	private static final int[] HALL_ZONES = { 200221, 200222, 200224, 200223 };
+
+	/** The npcs the director summoned (ALTAR and SEPULCHER bosses) by id, while they stand in the world. */
+	private final Map<Integer, Npc> _summons = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/**
+	 * The four Halisha shadows as SEPULCHER bosses: each sepulcher's rooms (FourSepulchers.xml waves 1-6, in order) as waves, the shadow (wave 7) last.
+	 * Each wave is fought as one raid boss: its sturdiest monster the boss, the others as its minions (held by the tank, killed first), as RaidPlanner fights a
+	 * boss with minions.
+	 * shortcut: Q620 sepulcher runs are a temporary shortcut; the Four Sepulchers dungeon runner needs to be built later to replace it. The rooms are plain
+	 * fights: the key chests, doors and Chapel Keys, the room 3 victim (not protected), the room 4 charms (fought as monsters), the poison and regeneration
+	 * EffectZones (not applied), the room 5 statue guards (a plain wave) and the room monsters' skills are not modeled; the after-fight reward chests (wave 8,
+	 * 18256: their drops, the script's 300-1300 adena and their boxes) are not fought; room monsters have no item drops (checked in the npc data); a cold
+	 * party only (the run is on paper, nothing walks the halls).
+	 */
+	private List<RaidDirector.BossInfo> sepulcherBosses(RaidDirector.Config config)
+	{
+		final Map<Integer, java.util.TreeMap<Integer, List<int[]>>> rooms = new HashMap<>(); // sepulcher -> wave -> spawns {npc, x, y, z}
+		try
+		{
+			final org.w3c.dom.Document doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new java.io.File(org.l2jmobius.gameserver.config.ServerConfig.DATAPACK_ROOT, "data/scripts/ai/areas/ImperialTomb/FourSepulchers/FourSepulchers.xml"));
+			final org.w3c.dom.NodeList list = doc.getElementsByTagName("spawn");
+			for (int i = 0; i < list.getLength(); i++)
+			{
+				final org.w3c.dom.Element e = (org.w3c.dom.Element) list.item(i);
+				rooms.computeIfAbsent(Integer.parseInt(e.getAttribute("sepulcherId")), k -> new java.util.TreeMap<>()).computeIfAbsent(Integer.parseInt(e.getAttribute("wave")), k -> new ArrayList<>()).add(new int[] { Integer.parseInt(e.getAttribute("npcId")), Integer.parseInt(e.getAttribute("x")), Integer.parseInt(e.getAttribute("y")), Integer.parseInt(e.getAttribute("z")) });
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read FourSepulchers.xml; no cold sepulcher runs: " + e.getMessage(), e);
+			return List.of();
+		}
+		final List<RaidDirector.BossInfo> out = new ArrayList<>();
+		for (int sepulcher = 1; sepulcher <= Sepulchers.BOSSES.size(); sepulcher++)
+		{
+			final int bossId = Sepulchers.BOSSES.get(sepulcher - 1);
+			final java.util.TreeMap<Integer, List<int[]>> waves = rooms.get(sepulcher);
+			final NpcTemplate template = NpcData.getInstance().getTemplate(bossId);
+			if ((waves == null) || (template == null) || config.excluded().contains(bossId))
+			{
+				continue;
+			}
+			ZoneCatalog.Point at = null;
+			final List<RaidPlanner.Boss> fought = new ArrayList<>();
+			double waveExp = 0.0;
+			int boxKills = 0;
+			for (Map.Entry<Integer, List<int[]>> wave : waves.entrySet())
+			{
+				if (wave.getValue().stream().anyMatch(spawn -> spawn[0] == bossId))
+				{
+					final int[] spawn = wave.getValue().stream().filter(x -> x[0] == bossId).findFirst().get();
+					at = new ZoneCatalog.Point(spawn[1], spawn[2], spawn[3]);
+					break; // the shadow's wave: the rooms before it are fought, the after-fight chests not
+				}
+				final Map<Integer, Integer> counts = new java.util.TreeMap<>();
+				wave.getValue().forEach(spawn -> counts.merge(spawn[0], 1, Integer::sum));
+				NpcTemplate sturdiest = null;
+				for (int npc : counts.keySet())
+				{
+					final NpcTemplate t = NpcData.getInstance().getTemplate(npc);
+					if ((t != null) && ((sturdiest == null) || (t.getBaseHpMax() > sturdiest.getBaseHpMax())))
+					{
+						sturdiest = t;
+					}
+				}
+				if (sturdiest == null)
+				{
+					continue;
+				}
+				final List<RaidPlanner.Strike> others = new ArrayList<>();
+				for (Map.Entry<Integer, Integer> c : counts.entrySet())
+				{
+					final NpcTemplate t = NpcData.getInstance().getTemplate(c.getKey());
+					final int n = c.getValue() - ((t == sturdiest) ? 1 : 0);
+					if ((t != null) && (n > 0))
+					{
+						others.add(new RaidPlanner.Strike(t.getBasePAtk(), n * Math.max(0.1, t.getBasePAtkSpd() / 500.0), false, n * t.getBaseHpMax()));
+					}
+					if (t != null)
+					{
+						waveExp += c.getValue() * (double) t.getExp();
+					}
+					boxKills += ((c.getKey() >= Sepulchers.BOX_MONSTER_MIN) && (c.getKey() <= Sepulchers.BOX_MONSTER_MAX)) ? c.getValue() : 0;
+				}
+				fought.add(new RaidPlanner.Boss(sturdiest.getId(), sturdiest.getBaseHpMax(), sturdiest.getBasePAtk(), Math.max(0.1, sturdiest.getBasePAtkSpd() / 500.0), others));
+			}
+			if (at != null)
+			{
+				// no respawn: a hall opens every hour; the wait at the stop beyond the director's checks is the pass hunt (ColdLife.sepulcherWaitMs)
+				out.add(bossInfo(template, at, 0L, 0L, RaidDirector.Kind.SEPULCHER, 0L, fought, waveExp, boxKills, config));
+			}
+		}
+		return out;
+	}
+
+	/** Takes every boss the director summoned out of the world (a stop or a reload), as a failed summon: the altar's totem comes back. */
+	private void removeSummons()
+	{
+		for (int boss : List.copyOf(_summons.keySet()))
+		{
+			unsummon(boss, false);
+		}
+	}
+
+	private static boolean standing(int npcId)
+	{
+		return World.getInstance().getVisibleObjects().stream().anyMatch(object -> (object.getId() == npcId) && (object instanceof Npc npc) && !npc.isDead());
+	}
+
+	private boolean summonable(RaidDirector.BossInfo boss)
+	{
+		if (_summons.containsKey(boss.id()) || standing(boss.id()))
+		{
+			return false; // one summon at a time: a player's (or the director's own) is up
+		}
+		final Altar altar = ALTARS.get(boss.id());
+		if (altar != null)
+		{
+			// the script's own test (Q604 L297-305, Q625 L329-337; Q610/Q616: the totem stands only while no boss is summoned or waiting to respawn)
+			return (System.currentTimeMillis() > org.l2jmobius.gameserver.managers.GlobalVariablesManager.getInstance().getLong(altar.respawnVar(), 0)) && ((altar.totem() == 0) || standing(altar.totem()));
+		}
+		final int sepulcher = Sepulchers.sepulcherOf(boss.id());
+		if (sepulcher > 0)
+		{
+			final org.l2jmobius.gameserver.model.zone.ZoneType hall = org.l2jmobius.gameserver.managers.ZoneManager.getInstance().getZoneById(HALL_ZONES[sepulcher - 1]);
+			return (hall != null) && hall.getPlayersInside().isEmpty(); // FourSepulchers.java L571-575: a hall with players in it is FULL
+		}
+		return false;
+	}
+
+	/**
+	 * Spawns the boss first and takes the altar's totem away only once it stands; the director holds it only when all of that went through. A failure
+	 * (the spawn, or a player who took the altar between the check and the spawn) leaves the totem standing and nothing registered.
+	 */
+	private boolean summon(RaidDirector.BossInfo boss)
+	{
+		if (!summonable(boss))
+		{
+			return false;
+		}
+		final Altar altar = ALTARS.get(boss.id());
+		Npc npc = null;
+		try
+		{
+			// shortcut: the boss is spawned by the director, not by the script's altar dialogue (or a sepulcher's rooms); the same spawn call and template the scripts use
+			npc = org.l2jmobius.gameserver.model.script.Quest.addSpawn(boss.id(), boss.at().x(), boss.at().y(), boss.at().z(), 0, false, 0);
+			if (npc == null)
+			{
+				return false;
+			}
+			final Npc ours = npc;
+			// A player who talked to the totem since summonable() summoned the boss too (or took the totem): undo ours, theirs stands.
+			// shortcut: a player talking to the totem in the instant between this check and the delete below is not ruled out (the script holds no lock to share); upgrade by a hook in the altar scripts.
+			final boolean taken = World.getInstance().getVisibleObjects().stream().anyMatch(object -> (object != ours) && (object.getId() == boss.id()) && (object instanceof Npc other) && !other.isDead()) || ((altar != null) && (altar.totem() != 0) && !standing(altar.totem()));
+			if (taken)
+			{
+				dropSpawn(altar, npc);
+				return false;
+			}
+			if ((altar != null) && (altar.totem() != 0))
+			{
+				World.getInstance().getVisibleObjects().stream().filter(object -> (object.getId() == altar.totem()) && (object instanceof Npc)).toList().forEach(object -> ((Npc) object).deleteMe()); // as spawnAshutar (Q610 L238)
+			}
+			_summons.put(boss.id(), npc);
+			return true;
+		}
+		catch (RuntimeException e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not summon " + boss.name() + " (" + boss.id() + "): " + e.getMessage(), e);
+			if (npc != null)
+			{
+				dropSpawn(altar, npc);
+			}
+			return false;
+		}
+	}
+
+	/** Takes a boss the director just spawned out again before it was registered: the script's timer on it is cancelled, the totem is left as it is. */
+	private static void dropSpawn(Altar altar, Npc npc)
+	{
+		final org.l2jmobius.gameserver.model.script.Quest script = (altar == null) ? null : org.l2jmobius.gameserver.managers.ScriptManager.getInstance().getQuest(altar.quest());
+		if ((script != null) && (altar.timer() != null))
+		{
+			script.cancelQuestTimer(altar.timer(), npc, null);
+		}
+		npc.deleteMe();
+	}
+
+	private void unsummon(int bossId, boolean killed)
+	{
+		final Npc npc = _summons.remove(bossId);
+		if (npc == null)
+		{
+			return;
+		}
+		final Altar altar = ALTARS.get(bossId);
+		final org.l2jmobius.gameserver.model.script.Quest script = (altar == null) ? null : org.l2jmobius.gameserver.managers.ScriptManager.getInstance().getQuest(altar.quest());
+		if ((script != null) && (altar.timer() != null))
+		{
+			script.cancelQuestTimer(altar.timer(), npc, null);
+		}
+		final boolean dead = npc.isDead(); // killed in the world (a player): the script's onKill already set the wait and the totem's return
+		if (!dead)
+		{
+			npc.deleteMe();
+		}
+		if ((altar == null) || dead)
+		{
+			return;
+		}
+		if (killed)
+		{
+			// what the script's onKill does (Q604 L274-277, Q610/Q616 L162-167, Q625 L312-315): the altar waits 12-36 hours (times the respawn multipliers)
+			final long delay = org.l2jmobius.commons.util.Rnd.get((long) (43_200_000L * org.l2jmobius.gameserver.config.NpcConfig.RAID_MIN_RESPAWN_MULTIPLIER), (long) (129_600_000L * org.l2jmobius.gameserver.config.NpcConfig.RAID_MAX_RESPAWN_MULTIPLIER));
+			if (altar.totem() == 0)
+			{
+				org.l2jmobius.gameserver.managers.GlobalVariablesManager.getInstance().set(altar.respawnVar(), System.currentTimeMillis() + delay);
+			}
+			else
+			{
+				org.l2jmobius.gameserver.managers.GlobalVariablesManager.getInstance().set(altar.respawnVar(), String.valueOf(System.currentTimeMillis() + delay));
+				if (script != null)
+				{
+					script.startQuestTimer("spawn_npc", delay, null, null); // the totem comes back after the wait
+				}
+			}
+		}
+		else if ((altar.totem() != 0) && !standing(altar.totem()) && (System.currentTimeMillis() > org.l2jmobius.gameserver.managers.GlobalVariablesManager.getInstance().getLong(altar.respawnVar(), 0)))
+		{
+			// the ritual failed (the boss taken out alive, no wait running): the totem stands again at once (Q610/Q616 despawn_*, L144-148)
+			org.l2jmobius.gameserver.model.script.Quest.addSpawn(altar.totem(), altar.totemAt().getX(), altar.totemAt().getY(), altar.totemAt().getZ(), altar.totemAt().getHeading(), false, 0, true);
+		}
+	}
+
+	/**
+	 * The grand boss scripts' own minion rules (ai/bosses): Queen Ant brings a dead nurse back after 10 s (QueenAnt.java NURSE_RESPAWN_DELAY_MILLIS) and a
+	 * royal after 280-320 s (ROYAL_RESPAWN_BASE/VARIATION_SECONDS) while the server's own raid minion respawn (RaidMinionRespawnTime, 300 s) runs too: the
+	 * first to fire brings it back, on average min(300, 280..320) = 295 s.
+	 */
+	private static final Map<Integer, Double> GRAND_BOSS_RESPAWN_SECONDS = Map.of(29003, 10.0, 29005, 295.0);
+
+	/**
+	 * Minions a grand boss's script spawns besides its template's privates, {npc id, count, respawn seconds}: Core's 10 Death Knights, 5 Doom Wraiths and
+	 * 4 Susceptors back 60 s after each death (Core.java MINION_SPAWN_POINTS, MINION_RESPAWN_DELAY_MS); Orfen's 4 Raikel Leos, one back 360 s after each
+	 * death (Orfen.java, MINION_RESPAWN_DELAY_MS).
+	 */
+	private static final Map<Integer, List<int[]>> GRAND_BOSS_SCRIPT_MINIONS = Map.of(29006, List.of(new int[] {29007, 10, 60}, new int[] {29008, 5, 60}, new int[] {29011, 4, 60}), 29014, List.of(new int[] {29016, 4, 360}));
+
+	/**
+	 * @return the HP a second one minion heals its boss by the boss's script: Queen Ant's nurses cast Heal Queen Ant (skill 4020, its Heal effect's power)
+	 *         at her whenever she is hurt, one cast per hit time (QueenAnt.java EVENT_HEAL, every second, skipped while casting); 0 for any other minion
+	 */
+	private static double scriptHealPerSecond(int bossId, int minionId)
+	{
+		if ((bossId != 29001) || (minionId != 29003))
+		{
+			return 0.0;
+		}
+		final org.l2jmobius.gameserver.model.skill.Skill heal = org.l2jmobius.gameserver.data.xml.SkillData.getInstance().getSkill(4020, 1);
+		if (heal == null)
+		{
+			return 0.0;
+		}
+		return healPower(heal) / Math.max(1.0, heal.getHitTime() / 1000.0);
+	}
+
+	/**
+	 * @return a heal skill's Heal effect power. It lives in the effect handler (scripts, handlers.skill.effects.Heal), which has no getter: it is read from
+	 *         its field (0 when it cannot be read, logged)
+	 */
+	static double healPower(org.l2jmobius.gameserver.model.skill.Skill heal)
+	{
+		double power = 0.0;
+		for (org.l2jmobius.gameserver.model.effects.AbstractEffect effect : heal.getEffects(org.l2jmobius.gameserver.model.skill.EffectScope.GENERAL))
+		{
+			if (!effect.getClass().getSimpleName().equals("Heal"))
+			{
+				continue;
+			}
+			try
+			{
+				final java.lang.reflect.Field field = effect.getClass().getDeclaredField("_power");
+				field.setAccessible(true);
+				power = Math.max(power, field.getDouble(effect));
+			}
+			catch (ReflectiveOperationException | RuntimeException e)
+			{
+				LOGGER.warning("LivingPopulation: could not read the power of heal skill " + heal.getId() + " (" + effect.getClass().getSimpleName() + "): " + e.getMessage());
+			}
+		}
+		return power;
+	}
+
 	/**
 	 * What hits the party besides the boss's plain attacks: its minions' hits and its damage skills, in attack power (see {@link RaidPlanner.Strike}).
-	 * A minion group counts every minion at its own P.Atk and attack speed; a skill is used once every {@code skillSeconds} (or its reuse, if longer);
+	 * A minion group counts every minion at its own P.Atk and attack speed; a skill is used once every {@code skillSeconds} (or its cycle, if longer): with the
+	 * boss's body (4.0) the cycle is max(reuse, cast time) as the server times them (Creature.beginCast starts the reuse when the cast begins: reuse x 333 over
+	 * the boss's speed, cast time by Formulas.calcAtkSpd; ColdRotation.reuseMs/castMs), without it (2.0, kept as it was) reuse plus hit time;
 	 * a physical skill adds its power to the boss's P.Atk and a magic one is turned to the same scale with the magic damage formula (91 x sqrt(M.Atk) x power against 70 x P.Atk).
 	 * The minions are taken to be held by the tank and killed first (their HP is part of the work); their own skills are not modeled.
 	 */
-	private static List<RaidPlanner.Strike> raidStrikes(NpcTemplate template, double skillSeconds)
+	private static List<RaidPlanner.Strike> raidStrikes(NpcTemplate template, double skillSeconds, org.l2jmobius.gameserver.model.actor.instance.Monster body)
 	{
 		final List<RaidPlanner.Strike> strikes = new ArrayList<>();
+		final boolean raid = template.isType("RaidBoss") || template.isType("GrandBoss");
 		for (org.l2jmobius.gameserver.model.actor.holders.npc.MinionHolder minion : template.getParameters().getMinionList("Privates"))
 		{
 			final NpcTemplate minionTemplate = NpcData.getInstance().getTemplate(minion.getId());
 			if ((minionTemplate != null) && (minion.getCount() > 0))
 			{
-				strikes.add(new RaidPlanner.Strike(minionTemplate.getBasePAtk(), minion.getCount() * Math.max(0.1, minionTemplate.getBasePAtkSpd() / 500.0), false, minion.getCount() * minionTemplate.getBaseHpMax()));
+				// A killed private comes back as the server brings it back (Attackable.doDie -> MinionList.onMinionDie): its NPC.ini CustomMinionsRespawnTime, else a
+				// raid's RaidMinionRespawnTime; a boss script that respawns its own (Queen Ant's nurses and royals) overrides it.
+				final double scripted = GRAND_BOSS_RESPAWN_SECONDS.getOrDefault(minion.getId(), -1.0);
+				final double respawn = (scripted >= 0.0) ? scripted : org.l2jmobius.gameserver.config.NpcConfig.MINIONS_RESPAWN_TIME.containsKey(minion.getId()) ? org.l2jmobius.gameserver.config.NpcConfig.MINIONS_RESPAWN_TIME.get(minion.getId()) : (raid ? (org.l2jmobius.gameserver.config.NpcConfig.RAID_MINION_RESPAWN_TIMER / 1000.0) : 0.0);
+				// A minion its boss's script keeps on healing (Queen Ant's nurses: disableCoreAI, heals only) does not hit.
+				final double healEach = scriptHealPerSecond(template.getId(), minion.getId());
+				strikes.add(new RaidPlanner.Strike((healEach > 0.0) ? 0.0 : minionTemplate.getBasePAtk(), minion.getCount() * Math.max(0.1, minionTemplate.getBasePAtkSpd() / 500.0), false, minion.getCount() * minionTemplate.getBaseHpMax(), respawn, minion.getCount() * healEach));
 			}
 		}
+		// Minions a grand boss's script spawns on its own, beside the template's privates (ai/bosses Core, Orfen).
+		for (int[] extra : GRAND_BOSS_SCRIPT_MINIONS.getOrDefault(template.getId(), List.of()))
+		{
+			final NpcTemplate minionTemplate = NpcData.getInstance().getTemplate(extra[0]);
+			if (minionTemplate != null)
+			{
+				strikes.add(new RaidPlanner.Strike(minionTemplate.getBasePAtk(), extra[1] * Math.max(0.1, minionTemplate.getBasePAtkSpd() / 500.0), false, extra[1] * minionTemplate.getBaseHpMax(), extra[2], 0.0));
+			}
+		}
+		strikes.addAll(skillStrikes(template, template.getBasePAtk(), template.getBaseMAtk(), skillSeconds, skill -> 1, false, (body == null) ? LivingPopulationManager::templateCycleSeconds : skill -> RaidPlanner.cycleMs(ColdRotation.reuseMs(body, skill), ColdRotation.castMs(body, skill)) / 1000.0));
+		return strikes;
+	}
+
+	/** @return a skill's cycle off its template alone (cold sim 2.0, kept as it was): reuse plus hit time, in seconds */
+	static double templateCycleSeconds(org.l2jmobius.gameserver.model.skill.Skill skill)
+	{
+		return (skill.getReuseDelay() + skill.getHitTime()) / 1000.0;
+	}
+
+	/**
+	 * An npc's damage skills as strikes (as a raid boss's): each used once every {@code skillSeconds} (or its cycle, if longer) by each of the npcs that use it;
+	 * a physical skill adds its power to the npc's P.Atk and a magic one is turned to the same scale with the magic damage formula (Formulas.calcMagicDam,
+	 * 91 x sqrt(M.Atk) x power against the plain hit's 70 x P.Atk), on the npc's P.Atk and M.Atk as given (a raid boss's template values; a castle guard's off
+	 * its body, with the npc stat mods: LivingSieges.guardStats).
+	 * @param againstMDef true: the magic is counted against the members' M.Def ({@link RaidPlanner.Strike#magicPower}); false: against their P.Def (raids)
+	 * @param count how many of the npcs use each skill (a rooted castle guard only casts at attackers within the skill's cast range: LivingSieges)
+	 * @param cycleSeconds the time between two uses of a skill: on a body, max(reuse, cast time) as the server times them (Creature.beginCast starts the reuse
+	 *            when the cast begins; {@link RaidPlanner#cycleMs}), else {@link #templateCycleSeconds}
+	 */
+	static List<RaidPlanner.Strike> skillStrikes(NpcTemplate template, double pAtk, double mAtk, double skillSeconds, java.util.function.ToIntFunction<org.l2jmobius.gameserver.model.skill.Skill> count, boolean againstMDef, java.util.function.ToDoubleFunction<org.l2jmobius.gameserver.model.skill.Skill> cycleSeconds)
+	{
+		final List<RaidPlanner.Strike> strikes = new ArrayList<>();
 		for (org.l2jmobius.gameserver.model.skill.Skill skill : template.getSkills().values())
 		{
 			if (skill.isPassive() || !skill.isDamage() || (skill.getPower() <= 0.0))
 			{
 				continue;
 			}
-			final double interval = Math.max(Math.max(1.0, skillSeconds), (skill.getReuseDelay() + skill.getHitTime()) / 1000.0);
-			final double power = skill.isMagic() ? ((91.0 / 70.0) * Math.sqrt(Math.max(1.0, template.getBaseMAtk())) * skill.getPower()) : (template.getBasePAtk() + skill.getPower());
-			strikes.add(new RaidPlanner.Strike(power, 1.0 / interval, skill.isAOE()));
+			final int users = count.applyAsInt(skill);
+			if (users <= 0)
+			{
+				continue;
+			}
+			final double interval = Math.max(Math.max(1.0, skillSeconds), cycleSeconds.applyAsDouble(skill));
+			if (skill.isMagic())
+			{
+				final double magic = (91.0 / 70.0) * Math.sqrt(Math.max(1.0, mAtk)) * skill.getPower();
+				strikes.add(againstMDef ? new RaidPlanner.Strike(0.0, users / interval, skill.isAOE(), 0.0, 0.0, 0.0, magic) : new RaidPlanner.Strike(magic, users / interval, skill.isAOE()));
+			}
+			else
+			{
+				strikes.add(new RaidPlanner.Strike(pAtk + skill.getPower(), users / interval, skill.isAOE()));
+			}
 		}
 		return strikes;
 	}
 
-	/** How close a player may be to a raid boss before cold parties leave it alone (game units). */
-	private static final double RAID_PLAYER_RANGE = 3000.0;
-
-	/** What the raid director needs from the manager. */
 	/** What the clan goals read and change in the world (Phase 3). */
 	private final class ClanHost implements ClanGoalDirector.Host
 	{
@@ -5080,6 +7670,496 @@ public class LivingPopulationManager
 		}
 	}
 
+	/**
+	 * What the clan quests fight with ({@link LivingClans.QuestHost}): cold sim 4.0 spans on the live monsters of a hunt's ground (ColdLoop alone,
+	 * ColdParty for a party), holding ColdBody.class, and the raid planner's fight for the foes a script spawns. Resolver thread only.
+	 * Each span played is credited to its hunters as a hunting span is ({@link #creditFour}: experience, SP, drops, loot, shots, potions, crystals and
+	 * reagents), whatever the ColdModel: a clan quest's spans are always 4.0 spans, so their Result is what they earned. A spawned fight takes the shots and
+	 * potions a raid fight of its length takes (RaidHost.supplies); the script's spawned foes (Boxes of Athrea, Blitz Wyrms, Grave Keymasters) have no
+	 * experience or drops in the datapack (npcs 27173-27179), so there is nothing else to credit.
+	 */
+	private final class ClanQuestHost implements LivingClans.QuestHost
+	{
+		private final RaidHost _raidHost;
+		private final ColdLife.Context _life;
+		private final long _now;
+		private final ColdEconomy.Params _economy;
+		private final IntToLongFunction _expToNext;
+		private final int _maxLevel;
+		private final int _targetLevel;
+		private final PopulationDirector.Params _director;
+
+		ClanQuestHost(ZoneCombat model, ColdLife.Context life, long now, ColdEconomy.Params economy, IntToLongFunction expToNext, int maxLevel, int targetLevel, PopulationDirector.Params director)
+		{
+			_raidHost = new RaidHost(model);
+			_life = life;
+			_now = now;
+			_economy = economy;
+			_expToNext = expToNext;
+			_maxLevel = maxLevel;
+			_targetLevel = targetLevel;
+			_director = director;
+		}
+
+		/** One hunter's span on the run goes on its row as a hunting span's does; a death in it clears its buffs (the death itself is paid at the run's end). */
+		private void credit(ColdBot bot, ColdLoop.Result result, ColdSide side, Player body)
+		{
+			if (result == null)
+			{
+				return;
+			}
+			synchronized (bot)
+			{
+				final List<DecisionLog.Event> events = new ArrayList<>();
+				final long earned = creditFour(bot, result, _now, spentMs(result), _life, _economy, _expToNext, _maxLevel, _targetLevel, _director, _topLevel, events, null, (side == null) ? null : side.pet(), (side == null) ? 1 : side.petOwnerShare(), (side == null) ? 0 : side.summonCrystal(), (side == null) ? 0 : side.summonUpkeepPerHour());
+				events.add(new DecisionLog.Event("hunt4", "Hunted " + DecisionLog.num(result.killCount()) + " monsters on its clan quest (" + (result.fightMs() / 1000) + " s fighting, " + (result.restMs() / 1000) + " s resting, " + (result.searchMs() / 1000) + " s searching)"));
+				for (double restored : result.revives())
+				{
+					ColdLife.raisedInParty(bot, restored, _life, events);
+					deathPenalty(bot, body, events);
+				}
+				if (result.died())
+				{
+					bot.setSimHp(-1);
+					bot.setSimMp(-1);
+					bot.setCarriedState(CarriedState.NONE.withPenalty(bot.getCarriedState().penalty()));
+				}
+				bot.getDecisions().addTick(_now, events);
+				bot.addHunting(result.killCount(), earned);
+				titheHunting(bot, earned); // hunting income: its clan takes its share
+				bot.setUpdatedAt(_now);
+				_dao.update(bot);
+			}
+		}
+
+		@Override
+		public void death(ColdBot bot, String label, List<DecisionLog.Event> events)
+		{
+			ColdLife.lostClash(bot, "its foes on the clan quest " + label, _life, events);
+			synchronized (ColdBody.class)
+			{
+				final ColdMatchup table = coldTable(bot);
+				deathPenalty(bot, (table == null) ? null : table.body(), events);
+			}
+			bot.setCarriedState(CarriedState.NONE.withPenalty(bot.getCarriedState().penalty()));
+		}
+
+		@Override
+		public ClanQuests.Span span(ColdBot bot, ColdQuest.Ground ground)
+		{
+			final ZoneCatalog.Point at = questPoint(ground);
+			if (at == null)
+			{
+				return null;
+			}
+			try
+			{
+				synchronized (ColdBody.class)
+				{
+					final ColdMatchup table = coldTable(bot);
+					if (table == null)
+					{
+						return null;
+					}
+					final ColdSide side = coldSide(bot, table.body());
+					final ColdLoop.Result result = ColdLoop.hunt(table, coldStart(bot, table.body(), at, at, null, side, 1, ground.counts().keySet()), LivingClans.QUEST_SPAN_MS, true, _random, null, new ColdLoop.Unshot(() -> unshot(() -> coldTable(bot)), null));
+					credit(bot, result, side, table.body());
+					cursedRoll(List.of(bot), new ColdLoop.Result[] { result }, result.killCount(), "it");
+					return new ClanQuests.Span(spentMs(result), killList(List.of(result)), result.died() ? List.of(bot.getId()) : List.of());
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(java.util.logging.Level.WARNING, "LivingPopulation: a clan quest span failed for " + bot.getName() + ": " + e, e);
+				return null;
+			}
+		}
+
+		@Override
+		public ClanQuests.Span partySpan(List<ColdBot> team, ColdQuest.Ground ground)
+		{
+			final ZoneCatalog.Point at = questPoint(ground);
+			if (at == null)
+			{
+				return null;
+			}
+			try
+			{
+				synchronized (ColdBody.class)
+				{
+					final ColdSide[] sides = new ColdSide[team.size()];
+					final Player[] bodies = new Player[team.size()];
+					final List<ColdParty.Member> going = coldPartyGoing(team, (member, table, side) -> coldStart(member, table.body(), at, at, null, side, 1, ground.counts().keySet()), sides, bodies);
+					if (going.isEmpty())
+					{
+						return null;
+					}
+					final ColdLoop.Result[] results = ColdParty.hunt(going, LivingClans.QUEST_SPAN_MS, _random);
+					for (int i = 0; i < team.size(); i++)
+					{
+						credit(team.get(i), results[i], sides[i], bodies[i]); // each member's own result, as resolveFourParty credits a party span
+					}
+					cursedRoll(team, results, killList(java.util.Arrays.asList(results)).size(), "its party");
+					final List<Long> dead = new ArrayList<>();
+					long ms = 0L;
+					for (int i = 0; i < team.size(); i++)
+					{
+						ms = Math.max(ms, spentMs(results[i]));
+						if (results[i].died())
+						{
+							dead.add(team.get(i).getId());
+						}
+					}
+					return new ClanQuests.Span(ms, killList(java.util.Arrays.asList(results)), dead);
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(java.util.logging.Level.WARNING, "LivingPopulation: a clan quest party span failed for " + team.get(0).getName() + "'s party: " + e, e);
+				return null;
+			}
+		}
+
+		@Override
+		public ClanQuests.Span fight(List<ColdBot> team, List<Integer> foes, boolean settle)
+		{
+			try
+			{
+				final long[] tankId = new long[1]; // set by fightOrThrow: the member the plan put on the foes (on 4.0 the only one who drinks potions)
+				final ClanQuests.Span span = fightOrThrow(team, foes, settle, tankId);
+				if (span == ClanQuests.NOT_READY)
+				{
+					return span;
+				}
+				if (span != null)
+				{
+					for (ColdBot bot : team)
+					{
+						synchronized (bot)
+						{
+							final List<DecisionLog.Event> events = new ArrayList<>();
+							_raidHost.supplies(bot, span.ms() / 1000.0, bot.getId() == tankId[0], events);
+							bot.getDecisions().addTick(_now, events);
+							_dao.update(bot);
+						}
+					}
+				}
+				return span;
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(java.util.logging.Level.WARNING, "LivingPopulation: a clan quest fight failed: " + e, e);
+				return null;
+			}
+		}
+
+		/**
+		 * Queues each given member's 4.0 numbers against every foe (fourRaid queues once per key; one already measured or queued is left as it is), as a quest
+		 * fight takes them: everyone in its team swings.
+		 */
+		@Override
+		public void prepare(List<ColdBot> team, List<Integer> foes)
+		{
+			if (_coldModel != 4)
+			{
+				return;
+			}
+			for (int id : foes)
+			{
+				final NpcTemplate foe = NpcData.getInstance().getTemplate(id);
+				if (foe == null)
+				{
+					continue;
+				}
+				final RaidDirector.BossInfo boss = bossInfo(foe, List.of());
+				for (ColdBot bot : team)
+				{
+					_raidHost.fourRaid(bot, boss, true);
+				}
+			}
+		}
+
+		/**
+		 * How long a quest fight waits for its members' 4.0 numbers: raidFailBoundMs, the bound the raid measurer already keeps a (body, boss) pair that
+		 * fails out of raids for (RaidCooldownMinutes); with raids off (no raid settings) that setting's default, 30 minutes (LivingPopulationModule).
+		 * A measurement not there by then is not coming soon (failing, or the queue full behind RAID_MEASURE_QUEUE).
+		 */
+		@Override
+		public long measureWaitMs()
+		{
+			return (_raidConfig != null) ? raidFailBoundMs() : 30L * 60_000L;
+		}
+
+		private RaidDirector.BossInfo bossInfo(NpcTemplate lead, List<RaidPlanner.Strike> strikes)
+		{
+			return new RaidDirector.BossInfo(lead.getId(), lead.getName(), lead.getLevel(), lead.getBaseHpMax(), lead.getBasePDef(), lead.getBaseMDef(), lead.getBasePAtk(), lead.getBaseMAtk(), lead.getBasePAtkSpd(), null, 0L, 0L, List.of(), lead.getExp(), lead.getSP(), strikes);
+		}
+
+		/**
+		 * @param settle play it whatever is measured: on 4.0 a team with a member not measured yet then fights on 2.0's raid math, the whole team (numbers
+		 *            from the two models do not compare within one team)
+		 * @param tankId out: [0] is set to the played team's tank (RaidPlanner.Team.tankId) when the fight is played
+		 * @return the fight, null when it cannot be played, or NOT_READY while a member's 4.0 numbers are measured (all of them are queued)
+		 */
+		private ClanQuests.Span fightOrThrow(List<ColdBot> team, List<Integer> foes, boolean settle, long[] tankId)
+		{
+			// The strongest foe stands in as the boss, the rest come as its minions (as raidStrikes counts a boss's minions); the win is rolled on the chance.
+			NpcTemplate lead = null;
+			final Map<Integer, Integer> counts = new java.util.LinkedHashMap<>();
+			for (int id : foes)
+			{
+				final NpcTemplate foe = NpcData.getInstance().getTemplate(id);
+				if (foe == null)
+				{
+					return null;
+				}
+				counts.merge(id, 1, Integer::sum);
+				if ((lead == null) || (foe.getLevel() > lead.getLevel()) || ((foe.getLevel() == lead.getLevel()) && (foe.getBaseHpMax() > lead.getBaseHpMax())))
+				{
+					lead = foe;
+				}
+			}
+			if (lead == null)
+			{
+				return null;
+			}
+			counts.merge(lead.getId(), -1, Integer::sum);
+			final RaidPlanner.Params params = (_raidConfig != null) ? _raidConfig.planner() : RaidPlanner.Params.defaults();
+			final List<RaidPlanner.Strike> strikes = new ArrayList<>(strikes(lead, params.skillSeconds())); // as raids: on 4.0 the lead's body times its skills' cycle
+			for (Map.Entry<Integer, Integer> group : counts.entrySet())
+			{
+				final NpcTemplate minion = NpcData.getInstance().getTemplate(group.getKey());
+				if (group.getValue() > 0)
+				{
+					strikes.add(new RaidPlanner.Strike(minion.getBasePAtk(), group.getValue() * Math.max(0.1, minion.getBasePAtkSpd() / 500.0), false, group.getValue() * minion.getBaseHpMax()));
+				}
+			}
+			final RaidDirector.BossInfo boss = bossInfo(lead, strikes);
+			// Every member is built (and so queued when not measured), not only up to the first missing one: one tick queues the whole team.
+			boolean measured = true;
+			final List<RaidPlanner.Member> built = new ArrayList<>();
+			for (ColdBot bot : team)
+			{
+				final RaidPlanner.Member member = _raidHost.build(bot, boss, _life, true, true); // in a small quest fight every member swings, supports too
+				measured &= member != null;
+				built.add(member);
+			}
+			if (!measured && (_coldModel == 4) && !settle)
+			{
+				return ClanQuests.NOT_READY;
+			}
+			// On 4.0 the party's buffs are its measured gains, as a raid takes them (RaidHost.buffs: FourBuffs), not 2.0's Member.buff on top of 4.0's
+			// numbers: a gain not measured yet is queued (settled) and the fight waits for it as for the members' own numbers.
+			RaidPlanner.Buffs buffs = null;
+			if (measured && (_coldModel == 4))
+			{
+				final Map<Long, ColdBot> byId = new HashMap<>();
+				for (ColdBot bot : team)
+				{
+					byId.put(bot.getId(), bot);
+				}
+				buffs = _raidHost.buffs(boss, byId, true); // the members' numbers were measured with everyone swinging (build's everyoneFights)
+				if (!_raidHost.settled(buffs, new RaidPlanner.Team(built, 0.0, 0.0, 0.0)))
+				{
+					if (!settle)
+					{
+						return ClanQuests.NOT_READY;
+					}
+					buffs = null;
+					measured = false; // waited long enough: 2.0's raid math for the whole team, its buffers' Member.buff included
+				}
+			}
+			if (!measured && (_coldModel == 4))
+			{
+				built.clear();
+				for (ColdBot bot : team)
+				{
+					built.add(_raidHost.build(bot, boss, _life, true, false)); // waited long enough: 2.0's raid math for the whole team
+					_raidShotRate.remove(bot.getId()); // so supplies() takes 2.0's shots, not a rate measured against another boss
+				}
+				LOGGER.info("LivingPopulation: a clan quest fight against " + lead.getName() + " waited " + (measureWaitMs() / 60_000L) + " min for its 4.0 measurements and is played on 2.0's raid math.");
+			}
+			final List<RaidPlanner.Member> members = new ArrayList<>();
+			RaidPlanner.Member sturdiest = null;
+			boolean tank = false;
+			for (RaidPlanner.Member member : built)
+			{
+				if (member == null)
+				{
+					return null; // its class has no template
+				}
+				members.add(member);
+				tank |= member.seat() == RaidPlanner.Seat.TANK;
+				// The stand-in tank: the sturdiest damage dealer, so a healer's heals and a buffer's buffs keep counting (any member when there is no other).
+				final boolean support = (member.seat() == RaidPlanner.Seat.HEALER) || (member.seat() == RaidPlanner.Seat.BUFFER);
+				final boolean sturdierSupportOnly = (sturdiest != null) && ((sturdiest.seat() == RaidPlanner.Seat.HEALER) || (sturdiest.seat() == RaidPlanner.Seat.BUFFER));
+				if ((sturdiest == null) || (!support && sturdierSupportOnly) || ((support == sturdierSupportOnly) && ((member.hp() * member.pDef()) > (sturdiest.hp() * sturdiest.pDef()))))
+				{
+					sturdiest = member;
+				}
+			}
+			if (!tank)
+			{
+				// The planner needs a tank to take the hits: with none (a lone chest opener, a party of no knights), the sturdiest takes them. On 4.0 it drinks
+				// as a tank seat does (supplies charges the planned tank's potions there), so the plan counts its potions by the same rule (RaidHost.tankPotions).
+				final RaidPlanner.Member m = sturdiest;
+				double[] potions = { m.potionHps(), m.potionSeconds() };
+				if (_coldModel == 4)
+				{
+					for (ColdBot bot : team)
+					{
+						if (bot.getId() == m.id())
+						{
+							potions = _raidHost.tankPotions(bot, measured);
+						}
+					}
+				}
+				members.set(members.indexOf(m), new RaidPlanner.Member(m.id(), RaidPlanner.Seat.TANK, m.dps(), m.hp(), m.pDef(), m.healPerSecond(), m.buff(), m.plainDps(), m.shotSeconds(), potions[0], potions[1], m.mDef(), m.magicShare(), m.shotPhase(), m.plainPhase())); // every other field kept
+			}
+			final RaidPlanner.Team played = RaidPlanner.fight(new RaidPlanner.Boss(boss.id(), boss.hp(), boss.pAtk(), Math.max(0.1, boss.atkSpeed() / 500.0), strikes), members, params, buffs);
+			tankId[0] = played.tankId();
+			final boolean won = _random.nextDouble() < played.winChance();
+			final List<Long> ids = new ArrayList<>();
+			for (ColdBot bot : team)
+			{
+				ids.add(bot.getId());
+			}
+			// A lost fight ends when the team falls: the tank lasts ratio x the kill time (the planner's longest fight at most).
+			final double kill = Double.isFinite(played.killSeconds()) ? played.killSeconds() : params.maxFightSeconds();
+			final double seconds = won ? kill : Math.min(params.maxFightSeconds(), kill * Math.min(1.0, played.ratio()));
+			return new ClanQuests.Span(Math.max(1000L, Math.round(seconds * 1000.0)), won ? foes : List.of(), won ? List.of() : ids);
+		}
+
+		/** @return the time a span took */
+		private long spentMs(ColdLoop.Result result)
+		{
+			return result.fightMs() + result.restMs() + result.walkMs() + result.searchMs();
+		}
+
+		/**
+		 * Zariche and Akamanah: a quest span's kills are real kills, so they roll the drop ONCE for the span (as resolveFourParty does for a party span, the
+		 * solo roll for one hunter), and a hunter still standing that bears none takes it up and leaves its party.
+		 * @param kills the span's kills (a party's at each monster's highest count, as killList takes them)
+		 * @param by who killed: "it" or "its party"
+		 */
+		private void cursedRoll(List<ColdBot> team, ColdLoop.Result[] results, double kills, String by)
+		{
+			final List<Integer> standing = new ArrayList<>();
+			for (int i = 0; i < team.size(); i++)
+			{
+				if ((results[i] != null) && !results[i].died() && !holdsCursed(team.get(i)))
+				{
+					standing.add(i);
+				}
+			}
+			if (standing.isEmpty() || (kills <= 0))
+			{
+				return;
+			}
+			final int taker = standing.get(_random.nextInt(standing.size()));
+			final ColdBot bot = team.get(taker);
+			final ColdLoop.Result at = results[taker];
+			synchronized (bot)
+			{
+				final List<DecisionLog.Event> events = new ArrayList<>();
+				cursedDrop(bot, kills, at.x(), at.y(), at.z(), by, events);
+				if (!events.isEmpty())
+				{
+					bot.getDecisions().addTick(_now, events);
+					_dao.update(bot);
+				}
+			}
+		}
+
+		/**
+		 * @param results the members' results (a party's kills are counted on every member standing, so each monster is taken at its highest count)
+		 * @return the kills as a list, in a random order (the span gives counts, not their order)
+		 */
+		private List<Integer> killList(List<ColdLoop.Result> results)
+		{
+			final Map<Integer, Integer> kills = new java.util.TreeMap<>();
+			for (ColdLoop.Result result : results)
+			{
+				for (Map.Entry<Integer, Integer> kill : result.kills().entrySet())
+				{
+					kills.merge(kill.getKey(), kill.getValue(), Math::max);
+				}
+			}
+			final List<Integer> out = new ArrayList<>();
+			for (Map.Entry<Integer, Integer> kill : kills.entrySet())
+			{
+				for (int i = 0; i < kill.getValue(); i++)
+				{
+					out.add(kill.getKey());
+				}
+			}
+			java.util.Collections.shuffle(out, _random);
+			return out;
+		}
+
+		/**
+		 * @return where a hunt is fought: by the live monster of the hunt nearest the ground's point (the tsv's territory centre has no height), else the
+		 *         ground's point at the geodata's height; null for a ground the script spawns (none stands in the world)
+		 */
+		private ZoneCatalog.Point questPoint(ColdQuest.Ground ground)
+		{
+			if (ground.at() == null)
+			{
+				return null;
+			}
+			final ZoneCatalog.Point centre = ground.at();
+			org.l2jmobius.gameserver.model.actor.Npc nearest = null;
+			for (int id : ground.counts().keySet())
+			{
+				for (org.l2jmobius.gameserver.model.spawns.Spawn spawn : org.l2jmobius.gameserver.data.SpawnTable.getInstance().getSpawns(id))
+				{
+					for (org.l2jmobius.gameserver.model.actor.Npc npc : spawn.getSpawnedNpcs())
+					{
+						if ((npc != null) && !npc.isDead() && (npc.getInstanceId() == 0) && ((nearest == null) || (Math.hypot(npc.getX() - centre.x(), npc.getY() - centre.y()) < Math.hypot(nearest.getX() - centre.x(), nearest.getY() - centre.y()))))
+						{
+							nearest = npc;
+						}
+					}
+				}
+			}
+			if (nearest != null)
+			{
+				return new ZoneCatalog.Point(nearest.getX(), nearest.getY(), nearest.getZ());
+			}
+			return new ZoneCatalog.Point(centre.x(), centre.y(), org.l2jmobius.gameserver.geoengine.GeoEngine.getInstance().getHeight(centre.x(), centre.y(), centre.z()));
+		}
+	}
+
+	/** How close a player may be to a raid boss before cold parties leave it alone (game units). */
+	private static final double RAID_PLAYER_RANGE = 3000.0;
+
+	/**
+	 * @return the buffs a party's members give the bot ({@link ColdParty#buffsOf}: a buff for one member on the others, a party buff on everyone, its giver too;
+	 *         the best per abnormal type). Hold ColdBody.class.
+	 * @param gives a cache of each giver's buffs (by bot id) for one pass
+	 */
+	private List<org.l2jmobius.gameserver.model.skill.Skill> partyBuffsOn(ColdBot bot, List<ColdBot> party, Map<Long, List<org.l2jmobius.gameserver.model.skill.Skill>> gives)
+	{
+		final Map<Object, org.l2jmobius.gameserver.model.skill.Skill> given = new HashMap<>();
+		for (ColdBot giver : party)
+		{
+			final List<org.l2jmobius.gameserver.model.skill.Skill> skills = gives.computeIfAbsent(giver.getId(), id ->
+			{
+				final ColdMatchup plain = coldTable(giver);
+				return (plain == null) ? List.of() : ColdParty.buffsOf(plain.body());
+			});
+			for (org.l2jmobius.gameserver.model.skill.Skill skill : skills)
+			{
+				if ((giver != bot) || (skill.getTargetType() == org.l2jmobius.gameserver.model.skill.targets.TargetType.PARTY))
+				{
+					given.merge(skill.getAbnormalType(), skill, (a, b) -> (b.getAbnormalLevel() > a.getAbnormalLevel()) ? b : a);
+				}
+			}
+		}
+		return new ArrayList<>(given.values());
+	}
+
+	/** What the raid director needs from the manager. */
 	private final class RaidHost implements RaidDirector.Host
 	{
 		private final ZoneCombat _model;
@@ -5089,6 +8169,77 @@ public class LivingPopulationManager
 			_model = model;
 		}
 
+		/**
+		 * The raid gets ready at the boss as the hot party does: each member casts its buffs (a buff for one member on each of the others in its party
+		 * of 9, a party buff once), all at once, then they sit until the MP the round cost is back (the slowest member decides both).
+		 */
+		@Override
+		public long prepMs(List<ColdBot> members, RaidPlanner.Team team)
+		{
+			if (_coldModel != 4)
+			{
+				return 0; // shortcut: on 2.0 there are no bodies to read buffs from, so no preparation is counted
+			}
+			final int others = Math.max(0, Math.min(RaidPlanner.PARTY_SIZE, members.size()) - 1);
+			long buffing = 0;
+			double resting = 0;
+			synchronized (ColdBody.class)
+			{
+				for (ColdBot bot : members)
+				{
+					final ColdMatchup table = coldTable(bot);
+					if (table == null)
+					{
+						continue;
+					}
+					long ms = 0;
+					double mp = 0;
+					for (org.l2jmobius.gameserver.model.skill.Skill skill : ColdParty.buffsOf(table.body()))
+					{
+						final int casts = (skill.getTargetType() == org.l2jmobius.gameserver.model.skill.targets.TargetType.PARTY) ? 1 : others;
+						ms += casts * ColdRotation.castMs(table.body(), skill);
+						mp += casts * org.l2jmobius.gameserver.managers.PhantomCombatActions.mpCost(table.body(), skill);
+					}
+					buffing = Math.max(buffing, ms);
+					final double regen = org.l2jmobius.gameserver.model.stats.Formulas.calcMpRegen(table.body()) / ColdLoop.REGEN_TICK_S * ColdLoop.SIT_OVER_STAND;
+					if ((mp > 0) && (regen > 0))
+					{
+						resting = Math.max(resting, Math.min(mp, table.body().getMaxMp()) / regen);
+					}
+				}
+			}
+			return buffing + Math.round(resting * 1000);
+		}
+
+		/**
+		 * On cold sim 4.0 the member's MP in a fight against this boss: its measured shot window's MP phases (the same measure member() reads, so no new
+		 * window: the burst while its MP lasted, the steady pace after) and its max MP off its body. Null on 2.0, for a member that plays no window (healers,
+		 * buffers) or spends no MP, or one not measured yet.
+		 */
+		@Override
+		public RaidPlanner.Mana mana(ColdBot bot, RaidDirector.BossInfo boss)
+		{
+			if (_coldModel != 4)
+			{
+				return null;
+			}
+			final FourRaid four = fourRaid(bot, boss, false); // sieges build their members with member() (everyoneFights false): the same measure
+			if ((four == null) || (four.mp().burstRate() <= 0.0))
+			{
+				return null;
+			}
+			synchronized (ColdBody.class)
+			{
+				final ColdMatchup table = coldTable(bot);
+				if (table == null)
+				{
+					return null;
+				}
+				final Player body = table.body();
+				return new RaidPlanner.Mana(four.mp(), body.getMaxMp(), ColdRotation.HUNTER_MP_RESERVE / 100.0);
+			}
+		}
+
 		@Override
 		public RaidPlanner.Member member(ColdBot bot, RaidDirector.BossInfo boss, ColdLife.Context life)
 		{
@@ -5096,6 +8247,16 @@ public class LivingPopulationManager
 			{
 				return null; // a raid is left from hunting, with a Scroll of Escape to come home with
 			}
+			return build(bot, boss, life, false, true);
+		}
+
+		/**
+		 * @param everyoneFights also a healer's or buffer's own damage counts (a small fight with no one else to deal it)
+		 * @param measured on cold sim 4.0, its measured numbers (false: 2.0's raid math, a clan quest fight that waited out its measurements)
+		 * @return the bot as a fighter against this boss in the raid planner, or null when its class has no template (whatever it is doing)
+		 */
+		RaidPlanner.Member build(ColdBot bot, RaidDirector.BossInfo boss, ColdLife.Context life, boolean everyoneFights, boolean measured)
+		{
 			final PlayerTemplate template = PlayerTemplateData.getInstance().getTemplate(bot.getClassId());
 			if (template == null)
 			{
@@ -5106,24 +8267,594 @@ public class LivingPopulationManager
 			final ZoneCombat.ZoneStats zone = new ZoneCombat.ZoneStats(boss.name(), boss.level(), boss.level(), boss.level(), boss.hp(), boss.pDef(), boss.mDef(), boss.pAtk(), boss.mAtk(), 0.0, 1, 0.0, 0.0, 0.0, boss.atkSpeed(), 0.0, 0.0);
 			final double skills = ZoneCombat.skillFraction(skillTree(bot.getClassId()), SkillPlanner.decode(bot.getSkills()), level);
 			final int seat = ZoneCombat.seatOf(bot.getClassId());
-			final boolean fights = (seat == 0) || (seat == 1);
+			final boolean fights = everyoneFights || (seat == 0) || (seat == 1);
+			// On cold sim 4.0 the damage, shot use and heals come from the bot's own body (its damage window on the boss and its heal); else 2.0's raid math.
+			final FourRaid four = ((_coldModel == 4) && measured) ? fourRaid(bot, boss, everyoneFights) : null;
+			if ((_coldModel == 4) && measured && (four == null))
+			{
+				return null; // not measured yet (queued), or cannot be: not a candidate this pass
+			}
+			if (four != null)
+			{
+				_raidShotRate.put(bot.getId(), four.shots()); // what supplies() takes after the fight (the last boss it was a candidate for is the one it was taken for)
+			}
 			// Shots and potions last as long as the stock does at the rate the fight uses them (as in hunting: part of the fight is shot, part is not).
-			final double shotRate = _model.raidShotRate(bot.getClassId(), level);
-			final double shotSeconds = (!bot.isRewardClaimed() || (shotRate <= 0.0)) ? Double.POSITIVE_INFINITY : (Math.max(0L, bot.getSoulshots()) / shotRate);
-			final double potionRate = (seat == 0) ? ((_travelConfig.potionsPerHour() * LivingSupplies.potionUseFactor(bot.getClassId())) / 3600.0) : 0.0; // the team's healer keeps the others up: only the tank drinks
-			final double potionHps = potionRate * ZoneCombat.raidPotionHeal(level);
-			final double potionSeconds = (potionRate <= 0.0) ? 0.0 : (Math.max(0L, bot.getPotions()) / potionRate);
-			final double plain = fights ? _model.raidDps(zone, bot.getClassId(), level, stats, skills, 0.0, usesBlessed(bot)) : 0.0;
-			final double shot = (fights && (shotSeconds > 0.0)) ? _model.raidDps(zone, bot.getClassId(), level, stats, skills, 1.0, usesBlessed(bot)) : plain;
+			// On 4.0 the shots go at the window's burst rate while its MP lasts, then at its steady rate.
+			final double shotRate = (four != null) ? four.shotsPerSecond() : _model.raidShotRate(bot.getClassId(), level);
+			final double shotSeconds = (!bot.isRewardClaimed() || (shotRate <= 0.0)) ? Double.POSITIVE_INFINITY : (four != null) ? four.shots().timeTo(Math.max(0L, bot.getSoulshots())) : (Math.max(0L, bot.getSoulshots()) / shotRate);
+			// Only a tank seat drinks (the team's healer keeps the others up), and the planner counts only the planned tank's (3.0: "in raids only the tank
+			// drinks potions").
+			final double[] potions = (seat == 0) ? tankPotions(bot, four != null) : new double[2];
+			final double potionHps = potions[0];
+			final double potionSeconds = potions[1];
+			final double plain = !fights ? 0.0 : (four != null) ? four.plainDps() : _model.raidDps(zone, bot.getClassId(), level, stats, skills, 0.0, usesBlessed(bot));
+			final double shot = (!fights || (shotSeconds <= 0.0)) ? plain : (four != null) ? four.shotDps() : _model.raidDps(zone, bot.getClassId(), level, stats, skills, 1.0, usesBlessed(bot));
+			final double heal = (seat != 3) ? 0.0 : (four != null) ? four.healPerSecond() : _model.raidHealPerSecond(bot.getClassId(), level, stats.attack());
 			final RaidPlanner.Seat role = (seat == 0) ? RaidPlanner.Seat.TANK : (seat == 3) ? RaidPlanner.Seat.HEALER : (seat == 2) ? RaidPlanner.Seat.BUFFER : RaidPlanner.Seat.DAMAGE;
-			return new RaidPlanner.Member(bot.getId(), role, shot, template.getBaseHpMax(level), stats.pDef() * _model.raidDefence(bot.getClassId(), level), (seat == 3) ? _model.raidHealPerSecond(bot.getClassId(), level, stats.attack()) : 0.0, (seat == 2) ? _model.raidBuff(bot.getClassId(), level) : 1.0, plain, shotSeconds, potionHps, potionSeconds);
+			// On 4.0 its HP and P.Def are its body's with the self buffs it keeps up; what its party's buffs add comes through buffs() once the planner knows the party.
+			// shortcut: on 4.0 a buffer's Member.buff is still 2.0's raidBuff, used only to rank buffers in assemble (the fight takes the measured gain from buffs());
+			// upgrade by ranking on a measured gain.
+			final double hp = (four != null) ? four.hp() : template.getBaseHpMax(level);
+			final double pDef = (four != null) ? four.pDef() : (stats.pDef() * _model.raidDefence(bot.getClassId(), level));
+			final double buff = (seat == 2) ? _model.raidBuff(bot.getClassId(), level) : 1.0;
+			if ((four != null) && fights)
+			{
+				// 4.0: its damage as the window's burst while its MP lasts and its steady pace after (RaidPlanner.Member.damageIn); dps/plain stay the window's averages.
+				return new RaidPlanner.Member(bot.getId(), role, shot, hp, pDef, heal, buff, plain, shotSeconds, potionHps, potionSeconds, four.shotPhase(), four.plainPhase());
+			}
+			return new RaidPlanner.Member(bot.getId(), role, shot, hp, pDef, heal, buff, plain, shotSeconds, potionHps, potionSeconds);
+		}
+
+		/**
+		 * @param fourMeasured on 4.0 with its measured numbers: the potions it carries, kind by kind, as the solo 4.0 hunter drinks them (ColdMatchup.potionHeal,
+		 *            the item's reuse); else 2.0's flat rate
+		 * @return a tank's potions in the plan: {heal a second, seconds they last}
+		 */
+		double[] tankPotions(ColdBot bot, boolean fourMeasured)
+		{
+			if (fourMeasured)
+			{
+				final double[][] kinds = potionKinds();
+				return RaidPlanner.potions(potionCounts(bot), kinds[0], kinds[1], kinds[2]);
+			}
+			final double potionRate = (_travelConfig.potionsPerHour() * LivingSupplies.potionUseFactor(bot.getClassId())) / 3600.0;
+			return new double[] { potionRate * ZoneCombat.raidPotionHeal(bot.getLevel()), (potionRate <= 0.0) ? 0.0 : (Math.max(0L, bot.getPotions()) / potionRate) };
+		}
+
+		/** @return how many of each healing potion it carries, in {@link LivingSupplies#POTION_IDS} order (the order the hot bot drinks them in) */
+		private static long[] potionCounts(ColdBot bot)
+		{
+			final long[] counts = new long[LivingSupplies.POTION_IDS.length];
+			for (int i = 0; i < counts.length; i++)
+			{
+				counts[i] = bot.getPotionCount(LivingSupplies.POTION_IDS[i]);
+			}
+			return counts;
+		}
+
+		/**
+		 * @return per healing potion ({@link LivingSupplies#POTION_IDS} order): {heal a second, its abnormal seconds, its item reuse seconds}, read as the solo 4.0
+		 *         hunter reads them (ColdMatchup.potionHeal: the item skill's HealOverTime power and abnormal time; the reuse is the item's reuse_delay); a kind
+		 *         with no heal or no reuse gets 0 (not drunk)
+		 */
+		private static double[][] potionKinds()
+		{
+			final int n = LivingSupplies.POTION_IDS.length;
+			final double[][] kinds = new double[3][n];
+			for (int i = 0; i < n; i++)
+			{
+				final double[] heal = ColdMatchup.potionHeal(LivingSupplies.POTION_IDS[i]);
+				final ItemTemplate item = ItemData.getInstance().getTemplate(LivingSupplies.POTION_IDS[i]);
+				if ((heal != null) && (item != null))
+				{
+					kinds[0][i] = heal[0];
+					kinds[1][i] = heal[1];
+					kinds[2][i] = item.getReuseDelay() / 1000.0;
+				}
+			}
+			return kinds;
+		}
+
+		/**
+		 * A raid member's numbers on cold sim 4.0, measured on its body against the boss (kept in the body's {@link RaidMeasures}).
+		 * @param shotDps damage a second with its shots ({@link ColdRotation#damageWindow})
+		 * @param plainDps damage a second with none
+		 * @param shotsPerSecond shots fired a second in the shot window
+		 * @param healPerSecond the HP a second its heal for others gives over the window ({@link ColdParty#healPerSecond}), 0 without one
+		 * @param hp its max HP with the self buffs it keeps up
+		 * @param pDef its P.Def with them
+		 * @param selfBuffs those self buffs and stances (from its shot window; from its playstyle for a member that plays no window, {@link ColdRotation#playstyleSelfBuffs})
+		 * @param partBuffs the self buffs up only part of the time, with their share of it (counted by that share in hp and pDef)
+		 * @param shotPhase its shot window's damage as burst and steady phases
+		 * @param plainPhase its plain window's
+		 * @param shots its shot window's shots a second as burst and steady phases
+		 * @param mp its shot window's net MP spent a second as burst and steady phases ({@link ColdRotation.Window#mp}; flat 0 for a member that plays no window)
+		 */
+		private record FourRaid(double shotDps, double plainDps, double shotsPerSecond, double healPerSecond, double hp, double pDef, List<Integer> selfBuffs, Map<Integer, Double> partBuffs, RaidPlanner.Phase shotPhase, RaidPlanner.Phase plainPhase, RaidPlanner.Phase shots, RaidPlanner.Phase mp)
+		{
+		}
+
+		/**
+		 * @return whether its servitor, cubics or pet are out in the window, as ColdLoop has them in a fight: its own pet, or crystals for the servitor or
+		 *         cubics; a servitor that eats crystals (Summon's consume item and interval, ColdRotation.summoned) needs its upkeep over the longest fight
+		 *         the planner allows (RaidPlanner.Params.maxFightSeconds), else the raid is planned without it
+		 */
+		private boolean fourPet(ColdBot bot, Player body)
+		{
+			if (ColdBody.petOf(body) != null)
+			{
+				return true;
+			}
+			final ColdSide side = coldSide(bot, body);
+			return side.crystals() >= raidCrystals(side);
+		}
+
+		/**
+		 * @return the crystals its servitor needs for a raid: its upkeep over the planner's longest fight, at least the one crystal ColdLoop asks for
+		 *         shortcut: sized on the planner's fight cap, not the planned kill time (a team is planned after its members' numbers); upgrade by planning
+		 *         each member with and without its servitor and keeping the measure that its crystals cover for the team's kill time.
+		 */
+		private double raidCrystals(ColdSide side)
+		{
+			final RaidDirector.Config config = _raidConfig;
+			final double fightMs = (config == null) ? 0.0 : (config.planner().maxFightSeconds() * 1000.0);
+			return (side.summonUpkeepPerHour() <= 0.0) ? 1.0 : Math.max(1.0, Math.ceil((side.summonUpkeepPerHour() / 3_600_000.0) * fightMs));
+		}
+
+		/**
+		 * @return the measure's key in its body's RaidMeasures: the boss, whether its pet is out (the shots are part of the body's own key), and whether every
+		 *         seat's damage window is measured (a clan quest fight)
+		 */
+		private String fourKey(ColdBot bot, Player body, RaidDirector.BossInfo boss, boolean everyoneFights)
+		{
+			return boss.id() + "/" + fourPet(bot, body) + (everyoneFights ? "/all" : "");
+		}
+
+		/**
+		 * Queues one measurement to the raid measurer, once per key. It runs under ColdBody.class, drops itself when the body fell out of _coldBodies
+		 * meanwhile. On an error the body it played is dropped from its cache (never reused in the state the throw left), and the failure is counted
+		 * for the (body key, boss) pair and logged; {@link #RAID_FAIL_LIMIT} failures within {@link #raidFailBoundMs} leave the pair out of raids.
+		 * After each job the thread sleeps at least as long as the job held the lock (Java monitors are unfair: with a backlog it could otherwise take
+		 * ColdBody.class again before the waiting resolver), so the resolver gets at least half the lock time.
+		 * shortcut: the measuring holds ColdBody.class for a whole job; upgrade by measuring on private clones of the bodies outside the lock.
+		 * @param into the holder's map the result goes in ({@link RaidMeasures#done} or {@link RaidMeasures#gains})
+		 * @param played the body the job plays (the member's body, or its buffed copy)
+		 * @param measure the measurement; null = nothing stored (measured again when wanted)
+		 */
+		private void enqueueRaid(RaidMeasures holder, Map<String, Object> into, Player body, Player played, String key, String failKey, java.util.function.Supplier<Object> measure)
+		{
+			if (holder.pending.contains(key) || (_raidPendingCount >= RAID_MEASURE_QUEUE))
+			{
+				return;
+			}
+			holder.pending.add(key);
+			_raidPendingCount++;
+			if (into == holder.gains)
+			{
+				_raidGainsQueued++;
+			}
+			try
+			{
+				raidMeasurer().execute(() -> measureJob(holder, into, body, played, key, failKey, measure));
+			}
+			catch (java.util.concurrent.RejectedExecutionException e)
+			{
+				holder.pending.remove(key);
+				_raidPendingCount = Math.max(0, _raidPendingCount - 1);
+				if (into == holder.gains)
+				{
+					_raidGainsQueued = Math.max(0, _raidGainsQueued - 1);
+				}
+				LOGGER.warning("LivingPopulation: raid measure " + failKey + " skipped, the measuring thread is shut down.");
+			}
+		}
+
+		private void measureJob(RaidMeasures holder, Map<String, Object> into, Player body, Player played, String key, String failKey, java.util.function.Supplier<Object> measure)
+		{
+			final long took;
+			synchronized (ColdBody.class)
+			{
+				final long began = System.nanoTime();
+				if (holder.pending.remove(key))
+				{
+					_raidPendingCount = Math.max(0, _raidPendingCount - 1); // (stop() zeroes the count)
+					if (into == holder.gains)
+					{
+						_raidGainsQueued = Math.max(0, _raidGainsQueued - 1);
+					}
+				}
+				if ((_raidMeasures.get(body) != holder) || raidFailed(failKey))
+				{
+					return;
+				}
+				try
+				{
+					final Object out = measure.get();
+					if (out != null)
+					{
+						into.put(key, out);
+					}
+				}
+				catch (Exception e)
+				{
+					dropColdBody(played);
+					final long bound = raidFailBoundMs();
+					final long at = LivingClock.now();
+					_raidFails.values().removeIf(f -> (at - f[1]) >= bound); // expired records go on write too, so the map does not only shrink on read
+					final long[] fail = _raidFails.computeIfAbsent(failKey, k -> new long[2]);
+					fail[0]++;
+					fail[1] = LivingClock.now();
+					LOGGER.log(java.util.logging.Level.WARNING, "LivingPopulation: raid measure failed for body/boss " + failKey + " (" + fail[0] + " of " + RAID_FAIL_LIMIT + ((fail[0] >= RAID_FAIL_LIMIT) ? "; left out of raids for " + (raidFailBoundMs() / 60000L) + " min" : "; the body is rebuilt") + ").", e);
+				}
+				took = System.nanoTime() - began;
+			}
+			try
+			{
+				java.util.concurrent.TimeUnit.NANOSECONDS.sleep(Math.max(took, 1_000_000L));
+			}
+			catch (InterruptedException e)
+			{
+				Thread.currentThread().interrupt(); // shut down: the executor drops the rest
+			}
+		}
+
+		/**
+		 * On cold sim 4.0 the buffs are measured as the 4.0 party measures them (resolveFourParty): the buffs each member of the party casts on the
+		 * others ({@link ColdParty#buffsOf}: a buff for one member on the others, a party buff on everyone, its giver too; the best per abnormal type)
+		 * go on the member's body ({@link #coldTable(ColdBot, Map, List)}), and the gain is its damage window, HP and P.Def with them over without.
+		 * Every member's buffs count, not only the buffer seat's, as the hot party buffs and as prepMs charges the round. A gain not measured yet is
+		 * queued to the measurer and counts as none, and the pass's team is not taken ({@link #settled}). On 2.0 none (null).
+		 */
+		@Override
+		public RaidPlanner.Buffs buffs(RaidDirector.BossInfo boss, Map<Long, ColdBot> byId)
+		{
+			return buffs(boss, byId, false);
+		}
+
+		/** @param everyoneFights whether the members' own numbers were measured with every seat swinging (a clan quest fight: RaidHost.build's flag) */
+		RaidPlanner.Buffs buffs(RaidDirector.BossInfo boss, Map<Long, ColdBot> byId, boolean everyoneFights)
+		{
+			return (_coldModel != 4) ? null : new FourBuffs(boss, byId, everyoneFights);
+		}
+
+		/** On 4.0, queues the gains of the team assemble returned that are not measured yet (only that team's: trial teams queue nothing). */
+		@Override
+		public boolean settled(RaidPlanner.Buffs buffs, RaidPlanner.Team team)
+		{
+			if (!(buffs instanceof FourBuffs four))
+			{
+				return true;
+			}
+			final List<RaidPlanner.Member> members = team.members();
+			boolean done = true;
+			for (int i = 0; i < members.size(); i++)
+			{
+				final int start = (i / RaidPlanner.PARTY_SIZE) * RaidPlanner.PARTY_SIZE; // the same parties RaidPlanner.fight used
+				if (four.lookup(members.subList(start, Math.min(members.size(), start + RaidPlanner.PARTY_SIZE)), members.get(i), true) == null)
+				{
+					done = false;
+				}
+			}
+			if (done)
+			{
+				synchronized (ColdBody.class)
+				{
+					_raidGainWaiting.remove(four._boss.id()); // its team goes: it no longer waits on the queue
+				}
+			}
+			return done;
+		}
+
+		/** One planning pass's 4.0 buff measure for one boss. */
+		private final class FourBuffs implements RaidPlanner.Buffs
+		{
+			private final RaidDirector.BossInfo _boss;
+			private final Map<Long, ColdBot> _byId;
+			private final boolean _everyoneFights; // the members' own numbers were measured with every seat swinging (fourKey)
+			private final Map<Long, List<org.l2jmobius.gameserver.model.skill.Skill>> _gives = new HashMap<>(); // a member's buffs for the others
+
+			FourBuffs(RaidDirector.BossInfo boss, Map<Long, ColdBot> byId, boolean everyoneFights)
+			{
+				_boss = boss;
+				_byId = byId;
+				_everyoneFights = everyoneFights;
+			}
+
+			/** Puts this boss in line for the gains queue (or refreshes its place: a LinkedHashMap keeps the first insertion's order). Hold ColdBody.class. */
+			private void waitForGains()
+			{
+				_raidGainWaiting.put(_boss.id(), LivingClock.now());
+			}
+
+			/** @return whether this boss may start the free gains queue: nobody waits longer (stale waiters dropped first); else it waits in line. Hold ColdBody.class. */
+			private boolean gainTurn()
+			{
+				final RaidDirector.Config config = _raidConfig;
+				final long stale = (config == null) ? 0L : (2L * config.checkMs());
+				final long now = LivingClock.now();
+				_raidGainWaiting.values().removeIf(asked -> (now - asked) > stale);
+				final Integer first = _raidGainWaiting.isEmpty() ? null : _raidGainWaiting.keySet().iterator().next();
+				if ((first == null) || (first == _boss.id()))
+				{
+					return true;
+				}
+				waitForGains();
+				return false;
+			}
+
+			/** A gain not measured yet counts as none while assemble tries teams; {@link #settled} queues the final team's. */
+			@Override
+			public RaidPlanner.BuffGain gain(List<RaidPlanner.Member> party, RaidPlanner.Member member)
+			{
+				final RaidPlanner.BuffGain gain = lookup(party, member, false);
+				return (gain == null) ? RaidPlanner.BuffGain.NONE : gain;
+			}
+
+			/**
+			 * @param enqueue whether to queue the measurement when it is missing
+			 * @return the member's gain in this party, NONE when it has none to get, or null when it is not measured yet
+			 */
+			RaidPlanner.BuffGain lookup(List<RaidPlanner.Member> party, RaidPlanner.Member member, boolean enqueue)
+			{
+				final ColdBot bot = _byId.get(member.id());
+				if (bot == null)
+				{
+					return RaidPlanner.BuffGain.NONE;
+				}
+				synchronized (ColdBody.class)
+				{
+					final List<ColdBot> givers = new ArrayList<>();
+					for (RaidPlanner.Member other : party)
+					{
+						final ColdBot giver = _byId.get(other.id());
+						if (giver != null)
+						{
+							givers.add(giver);
+						}
+					}
+					final List<org.l2jmobius.gameserver.model.skill.Skill> list = partyBuffsOn(bot, givers, _gives);
+					if (list.isEmpty())
+					{
+						return RaidPlanner.BuffGain.NONE;
+					}
+					final ColdMatchup own = coldTable(bot);
+					final Player body = (own == null) ? null : own.body();
+					final RaidMeasures holder = (body == null) ? null : _raidMeasures.get(body);
+					final String plainKey = (body == null) ? null : fourKey(bot, body, _boss, _everyoneFights);
+					final Object measured = (holder == null) ? null : holder.done.get(plainKey);
+					if (!(measured instanceof FourRaid plain))
+					{
+						return RaidPlanner.BuffGain.NONE; // not a candidate (member() measured it, so this is only a body that changed since)
+					}
+					final String key = "gain/" + plainKey + "/" + list.stream().map(b -> b.getId() + "-" + b.getLevel()).sorted().toList();
+					if (holder.gains.get(key) instanceof RaidPlanner.BuffGain gain)
+					{
+						return gain;
+					}
+					// Its own failure record (not fourRaid's plain one): failed gain measures never take the member's plain numbers out of raids.
+					final String failKey = coldBodyKey(bot, coldReagents(bot), List.of()) + "@" + _boss.id() + "/gain";
+					if (raidFailed(failKey))
+					{
+						return RaidPlanner.BuffGain.NONE; // its plain numbers stand; the gain is not tried again until the failures expire
+					}
+					if ((_raidGainsQueued > 0) && (_raidGainBoss != _boss.id()))
+					{
+						if (enqueue)
+						{
+							waitForGains();
+						}
+						return null; // another boss's team is being measured: its buffed bodies are not pushed out before their turn (one boss at a time)
+					}
+					if (enqueue && (_raidGainsQueued == 0) && !gainTurn())
+					{
+						return null; // the queue is free but a boss that waited longer goes first
+					}
+					if (enqueue && !holder.pending.contains(key) && (_raidPendingCount < RAID_MEASURE_QUEUE))
+					{
+						_raidGainBoss = _boss.id();
+						_raidGainWaiting.remove(_boss.id());
+						// The buffed body is made here, on the resolver (it reads the bot's row), in the raid's own body cache; the measurer only plays it.
+						final ColdMatchup table = coldTable(bot, coldReagents(bot), list, _raidBuffedBodies);
+						final org.l2jmobius.gameserver.model.actor.instance.Monster mob = _raidBossBodies.computeIfAbsent(_boss.id(), RaidHost::bossBody);
+						if ((table != null) && (mob != null))
+						{
+							final Player buffed = table.body();
+							final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
+							final ColdRotation.Shots shots = new ColdRotation.Shots(!mystic, mystic, coldShots(bot).blessed());
+							final boolean withPet = fourPet(bot, body);
+							enqueueRaid(holder, holder.gains, body, buffed, key, failKey, () ->
+							{
+								if (!_raidBuffedBodies.containsValue(buffed))
+								{
+									return null; // the buffed body fell out before its turn: measured again when wanted
+								}
+								for (org.l2jmobius.gameserver.model.skill.Skill buff : list)
+								{
+									if (!buffed.isAffectedBySkill(buff.getId()))
+									{
+										buff.applyEffects(buffed, buffed); // as coldTable puts back a buff that ran out
+									}
+								}
+								// The member's 4.0 numbers (fourRaid) are its own body's with no party buffs and no baseline buff (2.0's ZoneCombat.buff is not
+								// used on 4.0), so this measured gain is the only buff on its damage: nothing is counted twice.
+								double damage = 1.0; // not capped (owner decision: 4.0's gains are measured buffs)
+								// A plain shot window that dealt less than one HP over the whole window dealt nothing: a ratio on it would blow up, so no gain.
+								if ((plain.shotDps() * (ColdRotation.WINDOW_MS / 1000.0)) >= 1.0)
+								{
+									// shortcut: the gain on its shot window is used on its plain damage too; upgrade by measuring the plain window with the buffs as well.
+									damage = ColdRotation.damageWindow(buffed, mob, shots, withPet).dps() / plain.shotDps();
+								}
+								else if ((plain.shotDps() > 0) && !_raidGainZeroLogged)
+								{
+									_raidGainZeroLogged = true;
+									LOGGER.warning("LivingPopulation: raid buff gain for " + bot.getName() + " on " + _boss.name() + ": its plain window dealt ~0 damage, damage gain taken as 1 (logged once).");
+								}
+								final double[] defence = defence(buffed, plain.selfBuffs(), plain.partBuffs());
+								final double hpGain = defence[0] / Math.max(1.0, plain.hp());
+								final double pDefGain = defence[1] / Math.max(1.0, plain.pDef());
+								return new RaidPlanner.BuffGain(Double.isFinite(damage) ? damage : 1.0, Double.isFinite(hpGain) ? hpGain : 1.0, Double.isFinite(pDefGain) ? pDefGain : 1.0);
+							});
+						}
+					}
+					return null;
+				}
+			}
+		}
+
+		/**
+		 * @param body a raid member's body (with any buffs given it already on)
+		 * @param selfBuffs the self buffs and stances it keeps up ({@link ColdRotation.Window#selfBuffs})
+		 * @param partBuffs the self buffs up only part of the time, with their share ({@link ColdRotation.Window#partBuffs}): each adds its gain over the
+		 *            kept ones times its share (shortcut: two partial buffs count as if each were the only one up, no overlap; upgrade by their joint uptime)
+		 * @return its max HP and P.Def with them on; they are taken off again, as a fight timeline leaves the body. Hold ColdBody.class.
+		 */
+		private static double[] defence(Player body, List<Integer> selfBuffs, Map<Integer, Double> partBuffs)
+		{
+			final List<org.l2jmobius.gameserver.model.skill.Skill> put = new ArrayList<>();
+			for (int id : selfBuffs)
+			{
+				final org.l2jmobius.gameserver.model.skill.Skill skill = body.getKnownSkill(id);
+				if ((skill != null) && !body.isAffectedBySkill(id))
+				{
+					skill.applyEffects(body, body);
+					put.add(skill);
+				}
+			}
+			final double[] out = { body.getMaxHp(), body.getPDef(null) };
+			final double baseHp = out[0];
+			final double basePDef = out[1];
+			for (Map.Entry<Integer, Double> entry : partBuffs.entrySet())
+			{
+				final org.l2jmobius.gameserver.model.skill.Skill skill = body.getKnownSkill(entry.getKey());
+				if ((skill == null) || body.isAffectedBySkill(entry.getKey()))
+				{
+					continue; // already on (given by the party): nothing more to weigh
+				}
+				skill.applyEffects(body, body);
+				out[0] += entry.getValue() * (body.getMaxHp() - baseHp);
+				out[1] += entry.getValue() * (body.getPDef(null) - basePDef);
+				body.stopSkillEffects(org.l2jmobius.gameserver.model.skill.enums.SkillFinishType.REMOVED, skill.getId());
+			}
+			for (org.l2jmobius.gameserver.model.skill.Skill skill : put)
+			{
+				body.stopSkillEffects(org.l2jmobius.gameserver.model.skill.enums.SkillFinishType.REMOVED, skill.getId());
+			}
+			return out;
+		}
+
+		/** @return a boss's unspawned body (a RaidBoss or GrandBoss as the server makes it: not lethalable, isRaid), or null for an unknown template */
+		private static org.l2jmobius.gameserver.model.actor.instance.Monster bossBody(int npcId)
+		{
+			final org.l2jmobius.gameserver.model.actor.templates.NpcTemplate template = NpcData.getInstance().getTemplate(npcId);
+			if (template == null)
+			{
+				return null;
+			}
+			// A castle guard (a siege's strongest guard, LivingSieges) is a Defender, not a Monster: its stats on a Monster body (ColdBody.guard).
+			final org.l2jmobius.gameserver.model.actor.instance.Monster boss = template.isType("RaidBoss") ? new org.l2jmobius.gameserver.model.actor.instance.RaidBoss(template) : template.isType("GrandBoss") ? new org.l2jmobius.gameserver.model.actor.instance.GrandBoss(template) : template.isType("Defender") ? ColdBody.guard(npcId) : ColdBody.monster(npcId);
+			if (boss != null)
+			{
+				boss.setCurrentHpMp(boss.getMaxHp(), boss.getMaxMp());
+			}
+			return boss;
+		}
+
+		/**
+		 * @return the bot's 4.0 raid numbers against this boss, or null when it is not a candidate this pass: no body (its class has no template), the boss
+		 *         no template, the pair failed to measure, or its numbers are not measured yet (queued to the measurer; a 2.0 fallback would mix
+		 *         numbers that do not compare in one team)
+		 */
+		private FourRaid fourRaid(ColdBot bot, RaidDirector.BossInfo boss, boolean everyoneFights)
+		{
+			synchronized (ColdBody.class)
+			{
+				final ColdMatchup table = coldTable(bot);
+				final String failKey = coldBodyKey(bot, coldReagents(bot), List.of()) + "@" + boss.id();
+				final org.l2jmobius.gameserver.model.actor.instance.Monster mob = ((table == null) || raidFailed(failKey)) ? null : _raidBossBodies.computeIfAbsent(boss.id(), RaidHost::bossBody);
+				if (mob == null)
+				{
+					return null;
+				}
+				final Player body = table.body();
+				final RaidMeasures holder = _raidMeasures.computeIfAbsent(body, b -> new RaidMeasures());
+				final boolean withPet = fourPet(bot, body);
+				final ColdSide side = coldSide(bot, body);
+				if (withPet && (ColdBody.petOf(body) == null) && (side.summonCrystal() != 0) && (side.summonUpkeepPerHour() > 0.0))
+				{
+					_raidPetUpkeep.put(bot.getId(), new double[] { side.summonCrystal(), side.summonUpkeepPerHour() / 3_600_000.0 }); // charged by supplies() for the fight's time
+				}
+				else
+				{
+					_raidPetUpkeep.remove(bot.getId());
+				}
+				final String key = boss.id() + "/" + withPet + (everyoneFights ? "/all" : ""); // as fourKey
+				if (holder.done.get(key) instanceof FourRaid known)
+				{
+					return known;
+				}
+				final int seat = ZoneCombat.seatOf(bot.getClassId());
+				final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
+				final ColdRotation.Shots own = coldShots(bot);
+				enqueueRaid(holder, holder.done, body, body, key, failKey, () ->
+				{
+					double shotDps = 0;
+					double plainDps = 0;
+					double shotsPerSecond = 0;
+					double heal = 0;
+					List<Integer> selfBuffs = List.of();
+					Map<Integer, Double> partBuffs = Map.of();
+					RaidPlanner.Phase shotPhase = RaidPlanner.Phase.flat(0);
+					RaidPlanner.Phase plainPhase = RaidPlanner.Phase.flat(0);
+					RaidPlanner.Phase shotsPhase = RaidPlanner.Phase.flat(0);
+					RaidPlanner.Phase mpPhase = RaidPlanner.Phase.flat(0);
+					if (everyoneFights || (seat == 0) || (seat == 1))
+					{
+						// Its shot kind as it buys them (blessed when its row does), fired whether it carries any now: the stock decides how long they last.
+						final ColdRotation.Window shot = ColdRotation.damageWindow(body, mob, new ColdRotation.Shots(!mystic, mystic, own.blessed()), withPet);
+						final ColdRotation.Window bare = ColdRotation.damageWindow(body, mob, ColdRotation.Shots.NONE, withPet);
+						shotDps = shot.dps();
+						plainDps = bare.dps();
+						shotsPerSecond = shot.soulshotsPerSecond() + shot.spiritshotsPerSecond();
+						selfBuffs = shot.selfBuffs();
+						partBuffs = shot.partBuffs();
+						shotPhase = shot.damage();
+						plainPhase = bare.damage();
+						shotsPhase = shot.shots();
+						mpPhase = shot.mp();
+					}
+					else
+					{
+						// A healer or buffer plays no window: its self buffs are the ones its playstyle would keep on itself, by the window's rule (kept up: on; up part
+						// of the time: by its share).
+						final Map<Integer, Double> shares = ColdRotation.shares(body, ColdRotation.playstyleSelfBuffs(body));
+						selfBuffs = shares.entrySet().stream().filter(entry -> entry.getValue() >= 1.0).map(Map.Entry::getKey).sorted().toList();
+						final Map<Integer, Double> part = new java.util.TreeMap<>();
+						shares.forEach((id, share) -> { if (share < 1.0) part.put(id, share); });
+						partBuffs = part;
+					}
+					if (seat == 3)
+					{
+						// Its heal with the shots it has charged (play leaves the body's shots as its last window set them, so they are set here).
+						body.setChargedShot(org.l2jmobius.gameserver.model.item.enums.ShotType.SOULSHOTS, own.soulshots());
+						body.setChargedShot(org.l2jmobius.gameserver.model.item.enums.ShotType.SPIRITSHOTS, own.spiritshots() && !own.blessed());
+						body.setChargedShot(org.l2jmobius.gameserver.model.item.enums.ShotType.BLESSED_SPIRITSHOTS, own.spiritshots() && own.blessed());
+						// The patient starts near empty, so a heal is not cut at the half of the healer's own HP it lacks (a raid's patient is the tank).
+						// shortcut: the patient is the healer's own body, so the received-heal stats are the healer's; upgrade by measuring per (healer, tank)
+						// pair once the team is planned.
+						heal = ColdParty.healPerSecond(body, body, ColdRotation.WINDOW_MS, 1.0 / Math.max(1, body.getMaxHp()));
+					}
+					final double[] defence = defence(body, selfBuffs, partBuffs);
+					return new FourRaid(shotDps, plainDps, shotsPerSecond, heal, defence[0], defence[1], selfBuffs, partBuffs, shotPhase, plainPhase, shotsPhase, mpPhase);
+				});
+				return null;
+			}
 		}
 
 		@Override
 		public boolean open(RaidDirector.BossInfo boss)
 		{
-			final org.l2jmobius.gameserver.model.actor.instance.RaidBoss npc = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getBosses().get(boss.id());
-			if ((npc == null) || npc.isDead() || (npc.getRaidStatus() != org.l2jmobius.gameserver.model.actor.enums.npc.RaidBossStatus.ALIVE) || npc.isInCombat())
+			final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
+			if ((npc == null) || npc.isDead() || npc.isInCombat() || ((npc instanceof org.l2jmobius.gameserver.model.actor.instance.RaidBoss raid) && (raid.getRaidStatus() != org.l2jmobius.gameserver.model.actor.enums.npc.RaidBossStatus.ALIVE)))
 			{
 				return false;
 			}
@@ -5140,7 +8871,7 @@ public class LivingPopulationManager
 		@Override
 		public boolean kill(RaidDirector.BossInfo boss)
 		{
-			final org.l2jmobius.gameserver.model.actor.instance.RaidBoss npc = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getBosses().get(boss.id());
+			final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
 			if ((npc == null) || !open(boss))
 			{
 				return false; // a player came, or it died: checked again right before the kill
@@ -5155,7 +8886,59 @@ public class LivingPopulationManager
 			{
 				LOGGER.warning("LivingPopulation: the command kill of raid boss " + boss.name() + " (" + boss.id() + ") did not kill it; the party gets nothing.");
 			}
+			else if (RaidDirector.GRAND_BOSSES.contains(boss.id()))
+			{
+				// A death with no killer reaches no script (Attackable.doDie notifies the kill only for a player), so the boss's own script is told here: it sets the boss DEAD,
+				// saves its respawn time and starts the respawn (ai/bosses QueenAnt, Core, Orfen: their onKill does not use the killer). Other scripts that listen are not told.
+				// NEEDS A LIVE TEST, like the raid boss command kill.
+				final org.l2jmobius.gameserver.model.events.holders.actor.npc.attackable.OnAttackableKill event = new org.l2jmobius.gameserver.model.events.holders.actor.npc.attackable.OnAttackableKill(null, npc, false);
+				for (org.l2jmobius.gameserver.model.events.listeners.AbstractEventListener listener : npc.getTemplate().getListeners(org.l2jmobius.gameserver.model.events.EventType.ON_ATTACKABLE_KILL))
+				{
+					if ((listener.getOwner() != null) && listener.getOwner().getClass().getName().startsWith("ai.bosses."))
+					{
+						listener.executeEvent(event, null);
+					}
+				}
+			}
 			return died;
+		}
+
+		@Override
+		public ZoneCatalog.Point where(RaidDirector.BossInfo boss)
+		{
+			final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
+			return ((npc == null) || npc.isDead()) ? boss.at() : new ZoneCatalog.Point(npc.getX(), npc.getY(), npc.getZ());
+		}
+
+		/** @return the boss as it stands in the world: a raid boss from the raid boss manager, a grand boss from the grand boss manager */
+		private org.l2jmobius.gameserver.model.actor.Attackable bossInWorld(RaidDirector.BossInfo boss)
+		{
+			return RaidDirector.GRAND_BOSSES.contains(boss.id()) ? org.l2jmobius.gameserver.managers.GrandBossManager.getInstance().getBoss(boss.id()) : org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getBosses().get(boss.id());
+		}
+
+		@Override
+		public boolean summonable(RaidDirector.BossInfo boss)
+		{
+			return LivingPopulationManager.this.summonable(boss);
+		}
+
+		@Override
+		public boolean summon(RaidDirector.BossInfo boss)
+		{
+			return LivingPopulationManager.this.summon(boss);
+		}
+
+		@Override
+		public boolean summoned(RaidDirector.BossInfo boss)
+		{
+			final Npc npc = _summons.get(boss.id());
+			return (npc != null) && !npc.isDead() && npc.isSpawned();
+		}
+
+		@Override
+		public void unsummon(RaidDirector.BossInfo boss, boolean killed)
+		{
+			LivingPopulationManager.this.unsummon(boss.id(), killed);
 		}
 
 		@Override
@@ -5202,13 +8985,27 @@ public class LivingPopulationManager
 		}
 
 		@Override
-		public void supplies(ColdBot bot, double fightSeconds, List<DecisionLog.Event> events)
+		public void raidPoints(ColdBot bot, RaidDirector.BossInfo boss)
+		{
+			if (bot.getCharId() > 0) // a bot with no character yet has no raid record (nor a clan)
+			{
+				final int charId = (int) bot.getCharId();
+				final int points = (boss.level() / 2) + Rnd.get(-5, 5); // RaidBoss.java:83
+				// The points row is written to the database: off the resolver and the bot's lock.
+				ThreadPool.execute(() -> org.l2jmobius.gameserver.managers.RaidBossPointsManager.getInstance().addPoints(charId, boss.id(), points));
+			}
+		}
+
+		@Override
+		public void supplies(ColdBot bot, double fightSeconds, boolean tank, List<DecisionLog.Event> events)
 		{
 			// Shots as in hunting (none before the newbie reward), recorded as demand of the shop the bot buys them in; potions at the bot's hunting rate.
 			long fired = 0L;
 			if (bot.isRewardClaimed())
 			{
-				final long wanted = Math.round(_model.raidShots(bot.getClassId(), bot.getLevel(), fightSeconds));
+				// On 4.0 the shots its window fired a second (the rate the plan used), else 2.0's raid rate.
+				final RaidPlanner.Phase fourRate = (_coldModel == 4) ? _raidShotRate.get(bot.getId()) : null;
+				final long wanted = Math.round((fourRate != null) ? fourRate.upTo(fightSeconds) : _model.raidShots(bot.getClassId(), bot.getLevel(), fightSeconds));
 				fired = Math.min(wanted, Math.max(0L, bot.getSoulshots()));
 				if (wanted > 0L)
 				{
@@ -5221,20 +9018,54 @@ public class LivingPopulationManager
 					}
 				}
 			}
-			final double expected = (ZoneCombat.seatOf(bot.getClassId()) == 0) ? ((fightSeconds / 3600.0) * _travelConfig.potionsPerHour() * LivingSupplies.potionUseFactor(bot.getClassId())) : 0.0; // only the tank drinks in a raid; the healer keeps the others up
-			long drunk = (long) Math.floor(expected);
-			if (_random.nextDouble() < (expected - drunk))
+			long drunk = 0L;
+			if (_coldModel == 4)
 			{
-				drunk++;
+				// 4.0: only the planned tank drank, one potion a reuse kind by kind (RaidPlanner.drunk), as the plan counted them.
+				if (tank)
+				{
+					final long[] counts = potionCounts(bot);
+					final long[] each = RaidPlanner.drunk(counts, potionKinds()[2], fightSeconds);
+					for (int i = 0; i < each.length; i++)
+					{
+						if (each[i] > 0L)
+						{
+							bot.setPotionCount(LivingSupplies.POTION_IDS[i], counts[i] - each[i]);
+							drunk += each[i];
+						}
+					}
+				}
 			}
-			drunk = Math.min(drunk, Math.max(0L, bot.getPotions()));
-			if (drunk > 0L)
+			else
 			{
-				bot.setPotions(bot.getPotions() - drunk);
+				final double expected = (ZoneCombat.seatOf(bot.getClassId()) == 0) ? ((fightSeconds / 3600.0) * _travelConfig.potionsPerHour() * LivingSupplies.potionUseFactor(bot.getClassId())) : 0.0; // only the tank drinks in a raid; the healer keeps the others up
+				drunk = (long) Math.floor(expected);
+				if (_random.nextDouble() < (expected - drunk))
+				{
+					drunk++;
+				}
+				drunk = Math.min(drunk, Math.max(0L, bot.getPotions()));
+				if (drunk > 0L)
+				{
+					bot.setPotions(bot.getPotions() - drunk);
+				}
 			}
-			if ((fired > 0L) || (drunk > 0L))
+			// Its servitor's crystals over the fight, as the solo hunter pays them (ColdLoop: crystalsPerMs x the fight's time); the plan had it out only
+			// when its crystals covered the longest fight (fourPet).
+			long crystals = 0L;
+			final double[] upkeep = (_coldModel == 4) ? _raidPetUpkeep.get(bot.getId()) : null;
+			if (upkeep != null)
 			{
-				events.add(new DecisionLog.Event(null, "Used " + DecisionLog.num(fired) + " shots and " + DecisionLog.num(drunk) + " potions in the fight"));
+				final int item = (int) upkeep[0];
+				crystals = Math.min((long) Math.ceil(upkeep[1] * fightSeconds * 1000.0), bot.getItems().carried().getOrDefault(item, 0L));
+				if (crystals > 0L)
+				{
+					bot.getItems().remove(item, crystals);
+				}
+			}
+			if ((fired > 0L) || (drunk > 0L) || (crystals > 0L))
+			{
+				events.add(new DecisionLog.Event(null, "Used " + DecisionLog.num(fired) + " shots, " + DecisionLog.num(drunk) + " potions" + ((crystals > 0L) ? (" and " + DecisionLog.num(crystals) + " crystals for its servitor") : "") + " in the fight"));
 			}
 		}
 
@@ -5258,6 +9089,91 @@ public class LivingPopulationManager
 			{
 				events.add(new DecisionLog.Event(null, "Reached level " + progress.level() + " from the raid"));
 			}
+		}
+	}
+
+	/** What the siege director reads off the members' bodies besides the raid host's: their sitting regen, their M.Def, their run speed. */
+	private final class SiegeBodies implements LivingSieges.Bodies
+	{
+		private final ZoneCombat _model;
+		private final Map<Long, List<org.l2jmobius.gameserver.model.skill.Skill>> _gives = new HashMap<>(); // each giver's buffs, for this pass
+
+		SiegeBodies(ZoneCombat model)
+		{
+			_model = model;
+		}
+
+		@Override
+		public RaidPlanner.Recovery recovery(ColdBot bot)
+		{
+			if (_coldModel != 4)
+			{
+				return null; // shortcut: on 2.0 there are no bodies to read the regen from (as RaidHost.prepMs): the team starts each fight whole
+			}
+			synchronized (ColdBody.class)
+			{
+				final ColdMatchup table = coldTable(bot);
+				if (table == null)
+				{
+					return null;
+				}
+				final Player body = table.body();
+				// As ColdLoop's rests: the server's regen a tick (Formulas.calcHpRegen / calcMpRegen, standing) a second, x the sit factor.
+				final double hp = (org.l2jmobius.gameserver.model.stats.Formulas.calcHpRegen(body) / ColdLoop.REGEN_TICK_S) * ColdLoop.SIT_OVER_STAND;
+				final double mp = (org.l2jmobius.gameserver.model.stats.Formulas.calcMpRegen(body) / ColdLoop.REGEN_TICK_S) * ColdLoop.SIT_OVER_STAND;
+				return new RaidPlanner.Recovery(hp, mp, body.getMaxHp(), body.getMaxMp());
+			}
+		}
+
+		@Override
+		public double mDef(ColdBot bot, ColdLife.Context life)
+		{
+			// The member's M.Def as RaidHost.member has its P.Def: its gear's (ColdLife.statsOf) x the baseline buffs.
+			return ColdLife.statsOf(bot, life.gear(), _model).mDef() * _model.raidMagicDefence(bot.getClassId(), bot.getLevel());
+		}
+
+		/**
+		 * On cold sim 4.0 its body's run speed (CreatureStat.getRunSpeed: armor, passives, Stat.RUN_SPEED) with the buffs its party gives it on (a body cache of
+		 * the sieges' own, _siegeRunBodies, so the raid measurer's bodies are never pushed out or reset). On 2.0 the class's base run speed (PlayerTemplate RUN).
+		 * shortcut: on 2.0 the walk is at the class's base run speed, without buffs or armor (no bodies to read); upgrade by running the cold model 4.0.
+		 */
+		@Override
+		public double runSpeed(ColdBot bot, List<ColdBot> party)
+		{
+			if (_coldModel == 4)
+			{
+				synchronized (ColdBody.class)
+				{
+					final ColdMatchup table = coldTable(bot, coldReagents(bot), partyBuffsOn(bot, party, _gives), _siegeRunBodies);
+					if (table != null)
+					{
+						return table.body().getRunSpeed();
+					}
+				}
+			}
+			final PlayerTemplate template = PlayerTemplateData.getInstance().getTemplate(bot.getClassId());
+			return (template == null) ? 0.0 : template.getBaseMoveSpeed(org.l2jmobius.gameserver.model.stats.MoveType.RUN);
+		}
+
+		/**
+		 * On cold sim 4.0 from its body: a mage class (Player.isMageClass) deals magic, against the guards' M.Def; on 2.0 by its class role: a mystic class
+		 * (LivingSupplies.isMystic) deals magic. Others deal physical damage.
+		 */
+		@Override
+		public double magicShare(ColdBot bot)
+		{
+			if (_coldModel == 4)
+			{
+				synchronized (ColdBody.class)
+				{
+					final ColdMatchup table = coldTable(bot);
+					if (table != null)
+					{
+						return table.body().isMageClass() ? 1.0 : 0.0;
+					}
+				}
+			}
+			return LivingSupplies.isMystic(bot.getClassId()) ? 1.0 : 0.0;
 		}
 	}
 
@@ -5409,14 +9325,67 @@ public class LivingPopulationManager
 		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-clans.txt");
 	}
 
+	/** @return each castle's siege waves (siege_waves.tsv), or none when the file cannot be read (no castle is sieged) */
+	private Map<Integer, ClanRules.SiegeProfile> siegeProfiles()
+	{
+		try
+		{
+			return ClanRules.siegeProfiles(Files.readAllLines(Path.of(QUEST_DIR, "siege_waves.tsv"), StandardCharsets.UTF_8));
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the siege waves; living clans siege no castle: " + e.getMessage(), e);
+			return Map.of();
+		}
+	}
+
 	private void startClans()
 	{
+		// The clan quests under way are saved and put back below; a member held on a run that is not put back goes back to hunting (releaseClanQuests).
+		saveClanQuests();
+		final LivingSieges sieges = _clansOn ? new LivingSieges(_random, siegeProfiles()) : null;
+		final Set<Long> held = new HashSet<>();
+		if ((sieges != null) && (_raids != null) && (_raidConfig != null)) // the siege director runs with the raid director (resolve tick)
+		{
+			// The sieges under way and the paper chances, saved over the restart: their members stay sieging until the siege ends.
+			try
+			{
+				if (Files.exists(siegesFile()))
+				{
+					held.addAll(sieges.restore(ClanRules.decodeSieges(Files.readString(siegesFile(), StandardCharsets.UTF_8)), _bots));
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not read the sieges under way: " + e.getMessage(), e);
+			}
+		}
+		// A siege that was not saved (or clans are off): its members go back to hunting.
+		for (ColdBot bot : _bots)
+		{
+			if (ColdLife.SIEGING.equals(bot.getActivity()) && !held.contains(bot.getId()))
+			{
+				bot.setLeg(null);
+				bot.setActivity(ColdLife.HUNTING);
+			}
+		}
 		if (!_clansOn)
 		{
+			releaseClanQuests(null);
 			_clans = null; // off: the clans stay in the server, the book stays in its file
+			_sieges = null;
 			return;
 		}
 		final LivingClans clans = new LivingClans(_random, _dao);
+		_sieges = sieges;
+		try
+		{
+			clans.setQuestGrounds(Files.readAllLines(Path.of(QUEST_DIR, "clan_quest_hunts.tsv"), StandardCharsets.UTF_8));
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the clan quest grounds; clans run no clan quests: " + e.getMessage(), e);
+		}
 		try
 		{
 			if (Files.exists(clansFile()))
@@ -5429,8 +9398,78 @@ public class LivingPopulationManager
 			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the clan book: " + e.getMessage(), e);
 		}
 		clans.start(_bots);
+		try
+		{
+			if (Files.exists(clanQuestsFile()))
+			{
+				clans.restoreQuests(Files.readString(clanQuestsFile(), StandardCharsets.UTF_8), _bots);
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the clan quests under way: " + e.getMessage(), e);
+		}
+		releaseClanQuests(clans);
 		_clans = clans;
 		_handoff.setClans(clans);
+	}
+
+	private Path clanQuestsFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-clanquests.txt");
+	}
+
+	/** Sends the bots held on a clan quest that is not under way (not put back after a restart) back to hunting. */
+	private void releaseClanQuests(LivingClans clans)
+	{
+		for (ColdBot bot : _bots)
+		{
+			if (ColdLife.CLAN_QUEST.equals(bot.getActivity()) && ((clans == null) || !clans.onQuest(bot.getId())))
+			{
+				bot.setLeg(null);
+				bot.setActivity(ColdLife.HUNTING);
+			}
+		}
+	}
+
+	/** Saves the clan quests under way (LivingClans.encodeQuests), so a restart goes on with them. */
+	private void saveClanQuests()
+	{
+		try
+		{
+			final LivingClans clans = _clans;
+			if (clans != null)
+			{
+				writeAtomic(clanQuestsFile(), clans.encodeQuests()); // a crash mid-write leaves the last good file, never a torn one
+				clans.questsSaved(); // only now: a failed write is tried again with the next save
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the clan quests: " + e.getMessage(), e);
+		}
+	}
+
+	private Path siegesFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-sieges.txt");
+	}
+
+	/** Saves the sieges under way and the clans' paper chances (LivingSieges), so a restart resumes them. */
+	private void saveSieges()
+	{
+		try
+		{
+			final LivingSieges sieges = _sieges;
+			if (sieges != null)
+			{
+				writeAtomic(siegesFile(), ClanRules.encodeSieges(sieges.save()));
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the sieges under way: " + e.getMessage(), e);
+		}
 	}
 
 	private void saveClans()
@@ -5443,17 +9482,7 @@ public class LivingPopulationManager
 				final ClanRules.Book book = clans.book();
 				synchronized (book) // no founding slips in between the text written and the book marked saved
 				{
-					final Path file = clansFile();
-					final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
-					Files.write(temp, book.encode().getBytes(StandardCharsets.UTF_8));
-					try
-					{
-						Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-					}
-					catch (java.nio.file.AtomicMoveNotSupportedException e)
-					{
-						Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-					}
+					writeAtomic(clansFile(), book.encode());
 					book.saved(); // only now: a failed save stays dirty and the next snapshot tries again
 				}
 			}
@@ -5585,6 +9614,29 @@ public class LivingPopulationManager
 			return;
 		}
 		clans.requestJoin(player, clan, leader);
+	}
+
+	/** Writes the text to a .tmp beside the file and moves it over the file in one step (a crash mid-write leaves the old file whole), as saveResetMarker does. */
+	private static void writeAtomic(Path file, String text) throws java.io.IOException
+	{
+		// A temp file of its own per write (same directory, so the move stays atomic): two saves at once cannot write into each other's temp. Made by a plain
+		// create (the default permissions any save gets; Files.createTempFile would make it owner-only, 0600), then given the target's permissions when it
+		// has some, so the move keeps them.
+		final Path dir = file.toAbsolutePath().getParent();
+		final Path temp = dir.resolve(file.getFileName() + "." + java.util.UUID.randomUUID() + ".tmp");
+		try
+		{
+			Files.writeString(temp, text, StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE);
+			if (Files.exists(file) && Files.getFileStore(temp).supportsFileAttributeView(java.nio.file.attribute.PosixFileAttributeView.class))
+			{
+				Files.setPosixFilePermissions(temp, Files.getPosixFilePermissions(file));
+			}
+			Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+		}
+		finally
+		{
+			Files.deleteIfExists(temp); // gone after the move; left only by a failed write
+		}
 	}
 
 	/** Sends the living clans' crests to a player entering the world (called by EnterWorld next to the bot clan crests). */
@@ -5949,6 +10001,20 @@ public class LivingPopulationManager
 			}
 			if ((bot.getCharId() > 0) && _dao.isLivingCharacter(bot.getCharId()))
 			{
+				for (CursedWeapon cw : CursedWeaponsManager.getInstance().getCursedWeapons())
+				{
+					if (cw.isActivated() && (cw.getPlayerId() == bot.getCharId()))
+					{
+						try
+						{
+							cw.endOfLife(); // else the weapon stays held by a character that no longer exists until its timer runs out
+						}
+						catch (Exception e)
+						{
+							LOGGER.log(Level.WARNING, "LivingPopulation: could not end " + cw.getName() + " held by removed bot " + bot.getName() + ": " + e.getMessage(), e);
+						}
+					}
+				}
 				GameClient.deleteCharByObjId((int) bot.getCharId());
 			}
 			_bots.remove(bot);
@@ -6162,6 +10228,20 @@ public class LivingPopulationManager
 		}
 		final String where = (found.getTown() != null) ? ("town " + found.getTown()) : ((found.getZone() != null) ? ("zone " + found.getZone()) : "no zone yet");
 		lines.add("Now " + found.getActivity() + ", " + where + ", at " + found.getX() + ", " + found.getY() + ", " + found.getZ());
+		final QuestBook questBook = _questBook;
+		if ((questBook != null) && (found.getQuests().count() > 0))
+		{
+			final List<String> quests = new ArrayList<>();
+			found.getQuests().active().forEach((id, progress) ->
+			{
+				final QuestBook.Quest quest = questBook.quest(id);
+				if (quest != null)
+				{
+					quests.add(quest.name() + " " + questProgress(quest, progress) + " (" + questBook.town(id) + ")");
+				}
+			});
+			lines.add("Quests: " + String.join(", ", quests));
+		}
 		final org.l2jmobius.gameserver.model.clan.Clan clan = (found.getClanId() == 0L) ? null : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan((int) found.getClanId());
 		lines.add("Traits: " + found.getTraits().describe() + ((clan != null) ? (", clan " + clan.getName()) : ", no clan"));
 		final ClanLife life = found.getClanLife();
@@ -6200,10 +10280,35 @@ public class LivingPopulationManager
 		return lines;
 	}
 
+	/** @return how far a quest is: items paid each "12 items", else what it has of what it needs "3/8", or "ready" */
+	private static String questProgress(QuestBook.Quest quest, int[] progress)
+	{
+		if (QuestBook.ready(quest, progress) && !quest.paidPerItem())
+		{
+			return "ready";
+		}
+		if (quest.paidPerItem())
+		{
+			return QuestBook.collected(progress) + " items";
+		}
+		int need = 0;
+		for (QuestBook.Step step : quest.steps())
+		{
+			need += step.count();
+		}
+		return QuestBook.collected(progress) + "/" + need;
+	}
+
 	/** @return the population, read only (it changes as bots are born and removed) */
 	public List<ColdBot> bots()
 	{
 		return java.util.Collections.unmodifiableList(_bots);
+	}
+
+	/** @return the zones and towns the bots use (read by the measuring run, which compares each bot's hunting in its starting zone) */
+	public ZoneCatalog catalog()
+	{
+		return _catalog;
 	}
 
 	/**
@@ -6266,6 +10371,72 @@ public class LivingPopulationManager
 	// How long the invite waits for the bot's character to come into the world before it gives up.
 	private static final long PARTY_GO_LIVE_TIMEOUT_MS = 20_000L;
 	private final Set<Long> _joining = ConcurrentHashMap.newKeySet();
+	private final Map<Integer, Long> _botInvites = new ConcurrentHashMap<>(); // player object id to the bot that last asked it to group (the invite waits for the player's answer)
+	private final Map<Long, Long> _inviteRollAt = new ConcurrentHashMap<>(); // bot id to when it may next ask a player (not saved)
+	/** How long a live bot waits before asking a player again (3.0's party roll window). */
+	private static final long INVITE_WINDOW_MS = 4L * 3_600_000L;
+
+	/**
+	 * A player answered yes to a bot's invite ({@link #inviteNearbyPlayer}): the bot joins the player's party, as it does when the player invites it.
+	 * Called by the answer packet before the stock handling.
+	 * @param botCharacter the character that asked
+	 * @param answerer the player who accepted
+	 * @return whether it was one of this population's invites (the stock handling is skipped)
+	 */
+	public boolean onBotInviteAccepted(Player botCharacter, Player answerer)
+	{
+		final Long id = _botInvites.remove(answerer.getObjectId());
+		final ColdBot bot = (id == null) ? null : botNamed(botCharacter.getName());
+		if ((bot == null) || (bot.getId() != id))
+		{
+			return false;
+		}
+		if (_joining.add(bot.getId()))
+		{
+			ThreadPool.execute(() ->
+			{
+				try
+				{
+					joinParty(answerer, bot, botCharacter);
+				}
+				finally
+				{
+					_joining.remove(bot.getId());
+				}
+			});
+		}
+		return true;
+	}
+
+	/**
+	 * A live bot that wants a group asks a real player next to it, like a player would (the invite dialog): the first who may (not a bot, free or leading a party with
+	 * room, no level gap the bot would refuse). The bot joins their party if they say yes ({@link #onBotInviteAccepted}).
+	 * shortcut: "next to it" is what the game shows the bot (its visible players); upgrade to a distance when an invite across a town is a problem.
+	 */
+	private void inviteNearbyPlayer(ColdBot bot)
+	{
+		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		if ((live == null) || live.isInParty() || live.isProcessingRequest() || holdsCursed(bot) || _joining.contains(bot.getId()))
+		{
+			return; // a cursed weapon's bearer cannot be in a party (stock rule)
+		}
+		final PlayerClass playerClass = PlayerClass.getPlayerClass(live.getPlayerClass().getId());
+		final boolean support = (playerClass != null) && PhantomManager.roleForClass(playerClass).isSupport();
+		for (Player other : World.getInstance().getVisibleObjects(live, Player.class))
+		{
+			if (PhantomManager.getInstance().isPhantom(other) || (other.getClient() == null) || other.getClient().isDetached() || other.isProcessingRequest() || other.isPartyBanned() || (CursedWeaponsManager.getInstance().checkOwnsWeaponId(other.getObjectId()) >= 0) //
+				|| (other.isInParty() && (!other.getParty().isLeader(other) || (other.getParty().getMemberCount() >= _realParties.maxSize()))) || (levelGapRefusal(live.getLevel(), other.getLevel(), support) != null))
+			{
+				continue;
+			}
+			_botInvites.put(other.getObjectId(), bot.getId());
+			other.setActiveRequester(live);
+			live.onTransactionRequest(other);
+			other.sendPacket(new AskJoinParty(live.getName(), other.isInParty() ? other.getParty().getDistributionType() : PartyDistributionType.RANDOM_INCLUDING_SPOIL));
+			bot.getDecisions().add(LivingClock.now(), null, "Asked " + other.getName() + " to group");
+			return;
+		}
+	}
 
 	/**
 	 * @param botLevel the bot's level
@@ -6309,6 +10480,11 @@ public class LivingPopulationManager
 			// meant for that one: the living row only shares its name, and answering for it turned the recruit's
 			// "add me" into a cold-invite refusal (FPC-307).
 			return false;
+		}
+		if ((CursedWeaponsManager.getInstance().checkOwnsWeaponId(owner.getObjectId()) >= 0) || holdsCursed(bot)) // the manager's state: a hot spawn whose weapon is not equipped yet still counts
+		{
+			owner.sendPacket(SystemMessageId.INVALID_TARGET); // as RequestJoinParty: no party with a cursed weapon's bearer
+			return true;
 		}
 		if (LivingClock.speed() > 1)
 		{

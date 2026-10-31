@@ -19,6 +19,7 @@
 package org.l2jmobius.gameserver.livingpop;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -64,6 +65,8 @@ public class ColdBot
 	private volatile long _lastResolvedAt;
 	private volatile long _nextResolveAt;
 	private volatile boolean _hotLock;
+	private long _questExp; // quest reward waiting for the live character of a hot bot (holdQuestReward); not saved
+	private long _questSp;
 	private volatile long _charId;
 	private volatile long _clanId; // its real clan, 0 for none (not saved: LivingClans reads it from the server's clan membership at start)
 	private volatile BotTraits _traits; // its personality, saved in stats_json; rolled from its id the first time it is asked for
@@ -87,6 +90,7 @@ public class ColdBot
 	private volatile int _deaths;
 	private volatile ColdRisk.State _risk = ColdRisk.State.EMPTY;
 	private volatile ClassPath.Quest _quest;
+	private volatile QuestBook.State _quests = new QuestBook.State();
 	private volatile String _skills;
 	private volatile String _gear;
 	private final DecisionLog _decisions = new DecisionLog(this); // its own: decisions reach the analysis export with the bot
@@ -94,6 +98,7 @@ public class ColdBot
 	private volatile double _partyDeathFactor; // zone model: the death factor while hunting in the virtual party (0 = hunting alone); not saved
 	private volatile double _partyDeaths = -1.0; // zone model: deaths an hour in the virtual party from the HP model (-1 = none); not saved
 	private volatile double _killRate; // zone model: kills a minute last given (0 = none yet); not saved
+	private volatile String _walkedFrom; // the town its current trip to a zone left on foot (null = by gatekeeper, or not known since a restart); not saved
 	private volatile double _incomeRate; // adena an hour its hunting last earned, kills and loot together (0 = none yet); not saved
 	private volatile double _potionCap = -1.0; // potions an hour it can afford to drink (-1 = not worked out yet, use the flat habit); not saved
 	private volatile double _potionRate = -1.0; // potions an hour it last needed in its zone (-1 = none yet); not saved
@@ -104,6 +109,8 @@ public class ColdBot
 	private volatile long _adenaEarned;
 	private volatile long _shoppedAt; // when it last finished its errands in town (0 = never), kept with the counters
 	private volatile int _shotItem; // the shot item its soulshot stock is of (0 = not noted yet), kept with the counters
+	private volatile long _newbieBuffUntil; // when the Newbie Helper's buffs end (0 = none), kept with the counters
+	private volatile int _newbieBuffLevel; // the level it had when it was buffed (the buff set depends on it), kept with the counters
 	private volatile int _gearStreak; // orders done in the current streak
 	private volatile int _gearCap; // orders allowed in the current streak (rolled when it starts, 0 until then)
 	private volatile long _party; // the real party of living bots it hunts in, 0 for none
@@ -116,6 +123,15 @@ public class ColdBot
 	private volatile long _gradeReserve; // adena it holds back from gear for its next grade's piece, a few levels before it; not saved
 	private volatile boolean _wantsParty; // it last wanted a group (not saved)
 	private volatile double _soloKillRate = -1.0; // its own kills a minute alone (not saved)
+	private volatile int _coldModel = 2; // the cold model its last hunting span was settled with (2.0 or 4.0); not saved
+	private volatile double _simHp = -1; // cold sim 4.0: the HP it carries between spans and across hot and cold (-1 = full); saved in carried_state
+	private volatile double _simMp = -1; // cold sim 4.0: MP likewise
+	private final Map<Integer, Long> _coldKillTypes = new java.util.TreeMap<>(); // cold sim 4.0 kills by monster type since the server started (measuring run); not saved
+	private final long[] _coldTally = new long[5]; // cold sim 4.0 since the server started: kills, fight, rest, walk and search ms (for the measuring run and status); not saved
+	private volatile int _packSize = 1; // cold sim 4.0: its pack verdict at its spot (the monsters its pull gathers, 1 = single target); not saved, judged each span
+	private volatile CarriedState _carriedState = CarriedState.NONE; // cold sim 4.0: charges, self buffs and servitor across hot and cold; saved
+	private volatile long _coldDebtMs; // cold sim 4.0: how far its last fight ran past its span (paid from the next span), negative for time a party span left it (credit); not saved
+	private volatile Map<Integer, Double> _crystalNeeds = Map.of(); // crystals an hour it restocks for, by item id (its servitor's upkeep and summons, 3.0); not saved
 	private volatile double _partyPotionShare; // in a party with no healer: its share of the potions it drinks alone (not saved)
 	private volatile long _gearRestUntil; // a Merchant: she takes no gear order before this time (the rest after a craft keeps her hunting)
 	private volatile Set<Integer> _gearRecipes = Set.of(); // a Merchant: the recipe items of the gear she has learned to craft
@@ -123,6 +139,12 @@ public class ColdBot
 	private volatile int _carryItem; // a Merchant: the shots it crafted and has yet to put on sale
 	private volatile long _carryCount;
 	private volatile String _carryTown; // where it puts them on sale
+	private volatile String _questRun; // its class quests as ColdQuest.State text (null: none under way), kept with the counters
+	private volatile String _pet; // its pet's level and total experience ("level:exp"), null before it has one; the server's pets row follows it (HotColdHandoff)
+	private volatile String _petRun; // its pet quest as ColdQuest.State text ("done" once it has its pet, null before), kept with the counters
+	private volatile String _sideRun; // a quest it took for its own reward (not a class change or its pet) as ColdQuest.State text, or null; kept with the counters
+	private volatile String _questsDone = ""; // the one-time side quests it has finished, "q;q;q", kept with the counters
+	private final Map<Integer, Long> _questItems = new LinkedHashMap<>(); // quest reward items (id -> count) waiting for the live character of a hot bot (holdQuestItem); not saved
 
 	/** @return the death factor of the virtual party the bot hunts in, 0 when it hunts alone (not saved) */
 	public double getPartyDeathFactor()
@@ -165,6 +187,133 @@ public class ColdBot
 	}
 
 	/** @return potions an hour the bot can afford to drink, or -1 when that has not been worked out (the flat habit applies) */
+	/** @return the crystals an hour it restocks for, by item id (empty: none) */
+	public Map<Integer, Double> getCrystalNeeds()
+	{
+		return _crystalNeeds;
+	}
+
+	/** @param needs the crystals an hour it restocks for, by item id (its servitor's upkeep and summons) */
+	public void setCrystalNeeds(Map<Integer, Double> needs)
+	{
+		_crystalNeeds = Map.copyOf(needs);
+	}
+
+	/** @return the cold model its last hunting span was settled with (2 or 4) */
+	public int getColdModel()
+	{
+		return _coldModel;
+	}
+
+	/** @param model the cold model its hunting span is settled with (2 or 4) */
+	public void setColdModel(int model)
+	{
+		_coldModel = model;
+	}
+
+	/** @return the HP it carries (cold sim 4.0), -1 for full */
+	public double getSimHp()
+	{
+		return _simHp;
+	}
+
+	/** @param hp the HP it carries, -1 for full */
+	public void setSimHp(double hp)
+	{
+		_simHp = hp;
+	}
+
+	/** @return the MP it carries (cold sim 4.0), -1 for full */
+	public double getSimMp()
+	{
+		return _simMp;
+	}
+
+	/** @param mp the MP it carries, -1 for full */
+	public void setSimMp(double mp)
+	{
+		_simMp = mp;
+	}
+
+	/** @return cold sim 4.0 since the server started: [kills, fight ms, rest ms, walk ms, search ms] */
+	public synchronized long[] getColdTally()
+	{
+		return _coldTally.clone();
+	}
+
+	/** @return cold sim 4.0 kills by monster type since the server started */
+	public synchronized Map<Integer, Long> getColdKillTypes()
+	{
+		return new java.util.TreeMap<>(_coldKillTypes);
+	}
+
+	/** Adds a hunting span's kills by type to {@link #getColdKillTypes}. */
+	public synchronized void tallyColdKills(Map<Integer, Integer> kills)
+	{
+		kills.forEach((id, n) -> _coldKillTypes.merge(id, (long) n, Long::sum));
+	}
+
+	/** Adds a hunting span's kills and time to {@link #getColdTally}. */
+	public synchronized void tallyCold(long kills, long fightMs, long restMs, long walkMs, long searchMs)
+	{
+		_coldTally[0] += kills;
+		_coldTally[1] += fightMs;
+		_coldTally[2] += restMs;
+		_coldTally[3] += walkMs;
+		_coldTally[4] += searchMs;
+	}
+
+	/** @return its pack verdict at its spot (cold sim 4.0): the monsters its pull gathers, 1 for single target */
+	public int getPackSize()
+	{
+		return _packSize;
+	}
+
+	/** @param size see {@link #getPackSize} */
+	public void setPackSize(int size)
+	{
+		_packSize = Math.max(1, size);
+	}
+
+	/** @return the charges, self buffs and servitor it carries (cold sim 4.0) */
+	public CarriedState getCarriedState()
+	{
+		return _carriedState;
+	}
+
+	/** @param state the charges, self buffs and servitor it carries */
+	public void setCarriedState(CarriedState state)
+	{
+		_carriedState = (state == null) ? CarriedState.NONE : state;
+	}
+
+	/** @return its HP, MP, charges, self buffs and servitor as saved text */
+	public String encodeCarriedState()
+	{
+		return CarriedState.format(_simHp, _simMp, _carriedState);
+	}
+
+	/** @param text saved text from {@link #encodeCarriedState}, or null */
+	public void decodeCarriedState(String text)
+	{
+		final double[] hpMp = new double[2];
+		_carriedState = CarriedState.parse(text, hpMp);
+		_simHp = hpMp[0];
+		_simMp = hpMp[1];
+	}
+
+	/** @return how far its last fight ran past its span, in ms (negative: time it is owed, a party span on another member's clock left it short) */
+	public long getColdDebtMs()
+	{
+		return _coldDebtMs;
+	}
+
+	/** @param ms how far its last fight ran past its span (negative: time it is owed) */
+	public void setColdDebtMs(long ms)
+	{
+		_coldDebtMs = ms;
+	}
+
 	public double getPotionCap()
 	{
 		return _potionCap;
@@ -206,6 +355,17 @@ public class ColdBot
 	public void setPotionRate(double perHour)
 	{
 		_potionRate = (perHour < 0.0) ? -1.0 : perHour;
+	}
+
+	/** @return the town its current trip to a zone set off from on foot, or null when it took a gatekeeper (or the trip predates a restart) */
+	public String getWalkedFrom()
+	{
+		return _walkedFrom;
+	}
+
+	public void setWalkedFrom(String town)
+	{
+		_walkedFrom = town;
 	}
 
 	public void setKillRate(double killsPerMinute)
@@ -402,6 +562,26 @@ public class ColdBot
 	public boolean isHotLock()
 	{
 		return _hotLock;
+	}
+
+	/** Holds the experience and SP a quest gave a hot bot, for the live character to take (the row is read back from it at the next capture); not saved. */
+	public synchronized void holdQuestReward(long exp, long sp)
+	{
+		_questExp += exp;
+		_questSp += sp;
+	}
+
+	/** @return the held quest reward {exp, sp} and forgets it, or null when there is none */
+	public synchronized long[] takeQuestReward()
+	{
+		if ((_questExp == 0L) && (_questSp == 0L))
+		{
+			return null;
+		}
+		final long[] reward = {_questExp, _questSp};
+		_questExp = 0L;
+		_questSp = 0L;
+		return reward;
 	}
 
 	public void setHotLock(boolean hotLock)
@@ -924,6 +1104,91 @@ public class ColdBot
 		_risk = (risk == null) ? ColdRisk.State.EMPTY : risk;
 	}
 
+	/** @return its class quests under the quest runner as {@link ColdQuest.State} text, or null */
+	/** @return its pet quest as ColdQuest.State text, "done" once it has earned its pet, or null before it started */
+	public String getPetRun()
+	{
+		return _petRun;
+	}
+
+	/** @return its pet's level and total experience as "level:exp", or null before it has one */
+	public String getPet()
+	{
+		return _pet;
+	}
+
+	/** @param pet its pet's "level:exp", or null */
+	public void setPet(String pet)
+	{
+		_pet = pet;
+	}
+
+	/** @param petRun its pet quest's place, "done", or null */
+	public void setPetRun(String petRun)
+	{
+		_petRun = petRun;
+	}
+
+	/** @return the side quest it walks (a quest taken for its own reward) as ColdQuest.State text, or null */
+	public String getSideRun()
+	{
+		return _sideRun;
+	}
+
+	/** @param sideRun its side quest's place, or null */
+	public void setSideRun(String sideRun)
+	{
+		_sideRun = sideRun;
+	}
+
+	/** @return whether it has finished this one-time side quest (on the quest runner, or handed in from the starter quest book before the runner took it over) */
+	public boolean questDone(int quest)
+	{
+		return (";" + _questsDone + ";").contains(";" + quest + ";") || _quests.done(quest);
+	}
+
+	/** @param quest a one-time side quest it finished */
+	public void addQuestDone(int quest)
+	{
+		if (!questDone(quest))
+		{
+			_questsDone = _questsDone.isEmpty() ? String.valueOf(quest) : (_questsDone + ";" + quest);
+		}
+	}
+
+	/** @param itemId a quest reward item the live character is to be given (one) */
+	public synchronized void holdQuestItem(int itemId)
+	{
+		holdQuestItem(itemId, 1L);
+	}
+
+	/**
+	 * @param itemId a quest reward item the live character is to be given (adena included)
+	 * @param count how many
+	 */
+	public synchronized void holdQuestItem(int itemId, long count)
+	{
+		_questItems.merge(itemId, count, Long::sum);
+	}
+
+	/** @return the held quest reward items (id -> count) and forgets them (empty when none) */
+	public synchronized Map<Integer, Long> takeQuestItems()
+	{
+		final Map<Integer, Long> out = Map.copyOf(_questItems);
+		_questItems.clear();
+		return out;
+	}
+
+	public String getQuestRun()
+	{
+		return _questRun;
+	}
+
+	public void setQuestRun(String questRun)
+	{
+		_questRun = questRun;
+	}
+
 	/** @return its class-change quest in progress, or null */
 	public ClassPath.Quest getQuest()
 	{
@@ -933,6 +1198,17 @@ public class ColdBot
 	public void setQuest(ClassPath.Quest quest)
 	{
 		_quest = quest;
+	}
+
+	/** @return its quests: the ones under way, the ones it has done and its newbie shot payouts (never null) */
+	public QuestBook.State getQuests()
+	{
+		return _quests;
+	}
+
+	public void setQuests(QuestBook.State quests)
+	{
+		_quests = (quests == null) ? new QuestBook.State() : quests;
 	}
 
 	/** @return the skills it has learned, as {@link SkillPlanner#encode} text, or null when not tracked yet */
@@ -995,6 +1271,28 @@ public class ColdBot
 	{
 		_kills += Math.max(0.0, kills);
 		_adenaEarned = Math.min(Long.MAX_VALUE / 2, _adenaEarned + Math.max(0L, adena));
+	}
+
+	/** @return when the Newbie Helper's buffs end, or 0 when it has none */
+	public long getNewbieBuffUntil()
+	{
+		return _newbieBuffUntil;
+	}
+
+	/** @return the level it had when the Newbie Helper buffed it */
+	public int getNewbieBuffLevel()
+	{
+		return _newbieBuffLevel;
+	}
+
+	/**
+	 * @param until when the Newbie Helper's buffs end (0 = none)
+	 * @param level the level it had when it was buffed
+	 */
+	public void setNewbieBuff(long until, int level)
+	{
+		_newbieBuffUntil = Math.max(0L, until);
+		_newbieBuffLevel = (_newbieBuffUntil > 0L) ? Math.max(0, level) : 0;
 	}
 
 	/** @return the shot item its stock is of, or 0 */
@@ -1120,9 +1418,9 @@ public class ColdBot
 		{
 			extra.append(",\"clan\":").append(_clanLife.toJson());
 		}
-		if ((_kills > 0.0) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0))
+		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0))
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + "}");
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "")  + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
 	}
@@ -1143,6 +1441,12 @@ public class ColdBot
 		_gearStreak = 0;
 		_gearCap = 0;
 		_shotItem = 0;
+		_newbieBuffUntil = 0L;
+		_newbieBuffLevel = 0;
+		_petRun = null;
+		_sideRun = null;
+		_questsDone = "";
+		_pet = null;
 		setCarry(0, 0L, null);
 		_traits = null;
 		_partners.clear();
@@ -1179,6 +1483,10 @@ public class ColdBot
 				{
 					_shotItem = Math.max(0, shotItem.intValue());
 				}
+				if ((counters.get("newbieUntil") instanceof Number until) && (counters.get("newbieLevel") instanceof Number level))
+				{
+					setNewbieBuff(until.longValue(), level.intValue());
+				}
 				if (counters.get("recipes") instanceof Number recipes)
 				{
 					_recipes = Math.max(0, recipes.intValue());
@@ -1202,6 +1510,26 @@ public class ColdBot
 						}
 					}
 					_gearRecipes = Set.copyOf(learned);
+				}
+				if (counters.get("questRun") instanceof String run)
+				{
+					_questRun = run;
+				}
+				if (counters.get("petRun") instanceof String petRun)
+				{
+					_petRun = petRun;
+				}
+				if (counters.get("sideRun") instanceof String sideRun)
+				{
+					_sideRun = sideRun;
+				}
+				if (counters.get("questsDone") instanceof String done)
+				{
+					_questsDone = done;
+				}
+				if (counters.get("pet") instanceof String pet)
+				{
+					_pet = pet;
 				}
 				if ((counters.get("carryItem") instanceof Number item) && (counters.get("carryCount") instanceof Number count) && (counters.get("carryTown") instanceof String town))
 				{

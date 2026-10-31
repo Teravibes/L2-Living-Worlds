@@ -66,6 +66,7 @@ public class ModuleManager
 	private final Set<String> _refusedIds = new HashSet<>();
 
 	private int _refused;
+	private volatile boolean _modulesEnabled;
 
 	protected ModuleManager()
 	{
@@ -203,6 +204,27 @@ public class ModuleManager
 	 * continues with the others.
 	 */
 	public void enableModules()
+	{
+		try
+		{
+			enableAll();
+		}
+		finally
+		{
+			_modulesEnabled = true;
+		}
+	}
+
+	/**
+	 * @return whether the boot has passed the module enable step (whatever it enabled), so what the modules load at start
+	 *         (the Living Population's saved bots) is in place
+	 */
+	public boolean modulesEnabled()
+	{
+		return _modulesEnabled;
+	}
+
+	private void enableAll()
 	{
 		if (!ModulesConfig.isEnabled())
 		{

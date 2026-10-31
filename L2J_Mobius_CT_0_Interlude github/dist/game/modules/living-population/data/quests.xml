@@ -1,0 +1,528 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	Quests living bots take (Living Population). Each entry follows the server's own quest script in
+	data/scripts/quests: its start NPC, level and race rules, the items its monsters drop for it and the reward.
+	Bots take a quest at its start NPC's town, collect its items while they hunt, and hand it in on a later visit.
+
+	quest      id and name as in the script; npc = its start NPC; minLevel as the script checks it; maxLevel = the
+	           highest level a bot still takes or works on it (the strongest target monster plus 5, where its drops fade).
+	           races / notRaces: Human, Elf, DarkElf, Orc, Dwarf. repeat="true" for a quest the script lets the player
+	           take again. handIn: for a repeatable quest paid per item, how many it brings in at once.
+	step       an item to collect, in order; count = how many the script needs (0 = any, paid per item with <pay>).
+	from       a monster that drops it: chance per kill (0 to 1) and the amount (min to max).
+	reward     an item given on hand-in. class="fighter" or "mystic" for the script's isMageClass split. rated="true" when
+	           the script pays it with rewardItems or giveAdena(..., true), so the server's quest reward rates apply.
+	           newbie="village" or "weapon": the newbie shots, paid only while the bot has had fewer than 1 (village) or
+	           2 (weapon) such payouts, as PlayerVariables NEWBIE_SHOTS_RECEIVED counts them.
+	pick       one of its rewards at random, by weight.
+	pay        adena for each collected item of a repeatable quest; bonus = extra adena when at least "at" items come in.
+	exp / sp   experience and skill points (the server's quest exp and SP rates apply).
+
+	coupon     Adventurers' Guide Miss Queen (data/scripts/custom/MissQueen): a weapon exchange coupon, once per
+	           character, for a bot of class tier classTier (0 before the first class change, 1 after it) between
+	           minLevel and maxLevel, given in the towns where the script spawns her. weapon = what the coupon buys at
+	           her multisell list (the tool checks them against it). A coupon weapon it outgrows or no longer fits its
+	           class is traded back at her return list for a new coupon and another weapon of the same list.
+
+	Run tools/build_living_quests.py after editing: it places each quest's NPC in its town and its monsters in the
+	hunting zones bots use, in quest_places.xml.
+-->
+<quests>
+	<!-- Miss Queen's weapon exchange coupons (custom/MissQueen, multisells 317606001 to 317606004). -->
+	<coupon id="1" name="Apprentice Adventurer's Weapon Exchange Coupon" item="7832" classTier="0" minLevel="6" maxLevel="25" multisell="317606001" towns="Talking Island Village,Elven Village,Dark Elf Village,Orc Village,Dwarven Village,Gludin Village,Gludio">
+		<weapon item="7816" /><!-- Apprentice Adventurer's Staff -->
+		<weapon item="7817" /><!-- Apprentice Adventurer's Bone Club -->
+		<weapon item="7818" /><!-- Apprentice Adventurer's Knife -->
+		<weapon item="7819" /><!-- Apprentice Adventurer's Cestus -->
+		<weapon item="7820" /><!-- Apprentice Adventurer's Bow -->
+		<weapon item="7821" /><!-- Apprentice Adventurer's Long Sword -->
+	</coupon>
+	<coupon id="2" name="Adventurer's Weapon Exchange Coupon" item="7833" classTier="1" minLevel="6" maxLevel="25" multisell="317606003" towns="Talking Island Village,Elven Village,Dark Elf Village,Orc Village,Dwarven Village,Gludin Village,Gludio">
+		<weapon item="7822" /><!-- Traveler's Mace -->
+		<weapon item="7823" /><!-- Traveler's Dark Elven Bow -->
+		<weapon item="7824" /><!-- Traveler's Long Bow -->
+		<weapon item="7825" /><!-- Traveler's Staff -->
+		<weapon item="7826" /><!-- Traveler's Bastard Sword -->
+		<weapon item="7827" /><!-- Traveler's Wand -->
+		<weapon item="7828" /><!-- Traveler's Jamadhr -->
+		<weapon item="7829" /><!-- Traveler's Tomahawk -->
+		<weapon item="7830" /><!-- Traveler's Poniard Dagger -->
+		<weapon item="7831" /><!-- Traveler's Pike -->
+	</coupon>
+	<!-- Race weapon quests (done once). -->
+	<quest id="101" name="Sword of Solidarity" npc="30008" minLevel="9" maxLevel="17" races="Human">
+		<step item="741" count="2">
+			<from npc="20361" chance="0.2" />
+			<from npc="20362" chance="0.2" />
+		</step>
+		<reward item="738" count="1" />
+		<reward item="1060" count="100" />
+		<reward item="5789" count="7000" class="fighter" newbie="weapon" />
+		<reward item="5790" count="3000" class="mystic" newbie="weapon" />
+		<reward item="4412" count="10" />
+		<reward item="4413" count="10" />
+		<reward item="4414" count="10" />
+		<reward item="4415" count="10" />
+		<reward item="4416" count="10" />
+	</quest>
+	<quest id="102" name="Sea of Spores Fever" npc="30284" minLevel="12" maxLevel="19" races="Elf">
+		<step item="966" count="10">
+			<from npc="20013" chance="0.3" />
+			<from npc="20019" chance="0.3" />
+		</step>
+		<reward item="743" count="1" class="fighter" />
+		<reward item="1835" count="1000" class="fighter" rated="true" />
+		<reward item="744" count="1" class="mystic" />
+		<reward item="2509" count="500" class="mystic" rated="true" />
+		<reward item="1060" count="100" />
+		<reward item="5789" count="7000" class="fighter" newbie="weapon" />
+		<reward item="5790" count="3000" class="mystic" newbie="weapon" />
+		<reward item="4412" count="10" />
+		<reward item="4413" count="10" />
+		<reward item="4414" count="10" />
+		<reward item="4415" count="10" />
+		<reward item="4416" count="10" />
+	</quest>
+	<quest id="103" name="Spirit of Craftsman" npc="30307" minLevel="11" maxLevel="19" races="DarkElf">
+		<step item="1107" count="10">
+			<from npc="20517" chance="1" />
+			<from npc="20518" chance="1" />
+			<from npc="20455" chance="1" />
+		</step>
+		<step item="973" count="1">
+			<from npc="20015" chance="0.5" />
+			<from npc="20020" chance="0.5" />
+		</step>
+		<reward item="975" count="1" />
+		<reward item="1835" count="1000" class="fighter" />
+		<reward item="2509" count="500" class="mystic" />
+		<reward item="1060" count="100" rated="true" />
+		<reward item="5789" count="7000" class="fighter" newbie="weapon" />
+		<reward item="5790" count="3000" class="mystic" newbie="weapon" />
+		<reward item="4412" count="10" />
+		<reward item="4413" count="10" />
+		<reward item="4414" count="10" />
+		<reward item="4415" count="10" />
+		<reward item="4416" count="10" />
+	</quest>
+	<quest id="104" name="Spirit of Mirrors" npc="30017" minLevel="10" maxLevel="16" races="Human">
+		<step item="1135" count="1">
+			<from npc="27003" chance="1" />
+		</step>
+		<step item="1136" count="1">
+			<from npc="27004" chance="1" />
+		</step>
+		<step item="1137" count="1">
+			<from npc="27005" chance="1" />
+		</step>
+		<reward item="747" count="1" />
+		<reward item="1835" count="1000" class="fighter" />
+		<reward item="2509" count="500" class="mystic" />
+		<reward item="1060" count="100" rated="true" />
+		<reward item="5789" count="7000" class="fighter" newbie="weapon" />
+		<reward item="5790" count="3000" class="mystic" newbie="weapon" />
+		<reward item="4412" count="10" />
+		<reward item="4413" count="10" />
+		<reward item="4414" count="10" />
+		<reward item="4415" count="10" />
+		<reward item="4416" count="10" />
+	</quest>
+	<!-- Kendell names one of four chiefs for each step, so a kill of any one of them counts a quarter of the time. -->
+	<quest id="105" name="Skirmish with the Orcs" npc="30218" minLevel="10" maxLevel="16" races="Elf">
+		<step item="1844" count="1">
+			<from npc="27059" chance="0.25" />
+			<from npc="27060" chance="0.25" />
+			<from npc="27061" chance="0.25" />
+			<from npc="27062" chance="0.25" />
+		</step>
+		<step item="1845" count="1">
+			<from npc="27064" chance="0.25" />
+			<from npc="27065" chance="0.25" />
+			<from npc="27067" chance="0.25" />
+			<from npc="27068" chance="0.25" />
+		</step>
+		<reward item="981" count="1" class="fighter" />
+		<reward item="754" count="1" class="mystic" />
+		<reward item="1060" count="100" rated="true" />
+		<reward item="5789" count="7000" class="fighter" newbie="weapon" />
+		<reward item="5790" count="3000" class="mystic" newbie="weapon" />
+		<reward item="4412" count="10" />
+		<reward item="4413" count="10" />
+		<reward item="4414" count="10" />
+		<reward item="4415" count="10" />
+		<reward item="4416" count="10" />
+	</quest>
+	<quest id="106" name="Forgotten Truth" npc="30358" minLevel="10" maxLevel="16" races="DarkElf">
+		<step item="986" count="2">
+			<from npc="27070" chance="0.2" />
+		</step>
+		<reward item="989" count="1" />
+		<reward item="1060" count="100" />
+		<reward item="1835" count="1000" class="fighter" />
+		<reward item="2509" count="500" class="mystic" />
+		<reward item="5789" count="7000" class="fighter" newbie="weapon" />
+		<reward item="5790" count="3000" class="mystic" newbie="weapon" />
+		<reward item="4412" count="10" />
+		<reward item="4413" count="10" />
+		<reward item="4414" count="10" />
+		<reward item="4415" count="10" />
+		<reward item="4416" count="10" />
+	</quest>
+	<!-- Hatos sends three letters, one Baranka's Messenger each. Every newbie Orc gets soulshots here, mystics too. -->
+	<quest id="107" name="Merciless Punishment" npc="30568" minLevel="12" maxLevel="17" races="Orc">
+		<step item="1557" count="3">
+			<from npc="27041" chance="1" />
+		</step>
+		<reward item="1510" count="1" />
+		<reward item="1060" count="100" />
+		<reward item="5789" count="7000" newbie="weapon" />
+		<reward item="4412" count="10" />
+		<reward item="4413" count="10" />
+		<reward item="4414" count="10" />
+		<reward item="4415" count="10" />
+		<reward item="4416" count="10" />
+	</quest>
+	<!-- Ten Aquamarines and ten Chrysoberyls, each rolled on every brigand kill, then one Star Diamond from a Blade Bat. -->
+	<quest id="108" name="Jumble, Tumble, Diamond Fuss" npc="30523" minLevel="10" maxLevel="19" races="Dwarf">
+		<step item="1564" count="20">
+			<from npc="20323" chance="0.8" min="2" max="2" />
+			<from npc="20324" chance="0.6" min="2" max="2" />
+		</step>
+		<step item="1571" count="1">
+			<from npc="20480" chance="0.2" />
+		</step>
+		<reward item="1511" count="1" />
+		<reward item="1060" count="100" />
+		<reward item="5789" count="7000" class="fighter" newbie="weapon" />
+		<reward item="5790" count="3000" class="mystic" newbie="weapon" />
+		<reward item="4412" count="10" />
+		<reward item="4413" count="10" />
+		<reward item="4414" count="10" />
+		<reward item="4415" count="10" />
+		<reward item="4416" count="10" />
+	</quest>
+
+	<!-- Gear, scrolls and adena (done once). -->
+	<quest id="151" name="Cure for Fever Disease" npc="30050" minLevel="15" maxLevel="22">
+		<step item="703" count="1">
+			<from npc="20103" chance="0.2" />
+			<from npc="20106" chance="0.2" />
+			<from npc="20108" chance="0.2" />
+		</step>
+		<reward item="102" count="1" />
+	</quest>
+	<quest id="152" name="Shards of Golem" npc="30035" minLevel="10" maxLevel="18">
+		<step item="1010" count="5">
+			<from npc="20016" chance="0.3" />
+		</step>
+		<reward item="23" count="1" />
+		<exp amount="5000" />
+	</quest>
+	<quest id="157" name="Recover Smuggled Goods" npc="30005" minLevel="5" maxLevel="10">
+		<step item="1024" count="20">
+			<from npc="20121" chance="0.4" />
+		</step>
+		<reward item="20" count="1" />
+	</quest>
+	<quest id="158" name="Seed of Evil" npc="30031" minLevel="21" maxLevel="27">
+		<step item="1025" count="1">
+			<from npc="27016" chance="1" />
+		</step>
+		<reward item="956" count="1" />
+	</quest>
+	<quest id="3" name="Will the Seal Be Broken?" npc="30141" minLevel="16" maxLevel="27" races="DarkElf">
+		<step item="1081" count="1">
+			<from npc="20031" chance="1" />
+		</step>
+		<step item="1082" count="1">
+			<from npc="20041" chance="1" />
+			<from npc="20046" chance="1" />
+		</step>
+		<step item="1083" count="1">
+			<from npc="20048" chance="1" />
+			<from npc="20052" chance="1" />
+			<from npc="20057" chance="1" />
+		</step>
+		<reward item="956" count="1" />
+	</quest>
+	<!-- Asterios asks for one Plague Dust, then five more. -->
+	<quest id="159" name="Protect the Water Source" npc="30154" minLevel="12" maxLevel="19" races="Elf">
+		<step item="1035" count="6">
+			<from npc="27017" chance="0.4" />
+		</step>
+		<reward item="57" count="18250" rated="true" />
+	</quest>
+	<quest id="162" name="Curse of the Underground Fortress" npc="30147" minLevel="12" maxLevel="22" notRaces="DarkElf">
+		<step item="1159" count="3">
+			<from npc="20033" chance="0.25" />
+			<from npc="20345" chance="0.26" />
+			<from npc="20371" chance="0.23" />
+		</step>
+		<step item="1158" count="10">
+			<from npc="20463" chance="0.25" />
+			<from npc="20464" chance="0.23" />
+			<from npc="20504" chance="0.26" />
+		</step>
+		<reward item="625" count="1" />
+		<reward item="57" count="24000" rated="true" />
+	</quest>
+	<!-- Four poems, each its own chance on every Baraq Orc kill: the fourth step stands for all four (about one in ten for the rarest). -->
+	<quest id="163" name="Legacy of the Poet" npc="30220" minLevel="11" maxLevel="16" notRaces="DarkElf">
+		<step item="1038" count="1">
+			<from npc="20372" chance="0.1" />
+			<from npc="20373" chance="0.1" />
+		</step>
+		<step item="1039" count="1">
+			<from npc="20372" chance="0.2" />
+			<from npc="20373" chance="0.2" />
+		</step>
+		<step item="1040" count="1">
+			<from npc="20372" chance="0.2" />
+			<from npc="20373" chance="0.2" />
+		</step>
+		<reward item="57" count="13890" rated="true" />
+	</quest>
+	<quest id="164" name="Blood Fiend" npc="30149" minLevel="21" maxLevel="27" notRaces="DarkElf">
+		<step item="1044" count="1">
+			<from npc="27021" chance="1" />
+		</step>
+		<reward item="57" count="42130" rated="true" />
+	</quest>
+	<!-- The Perfect Skull finishes it; Cracked Skulls (half the other kills) add 20 adena each, about 3 on the way. -->
+	<quest id="169" name="Offspring of Nightmares" npc="30145" minLevel="15" maxLevel="21" races="DarkElf">
+		<step item="1031" count="1">
+			<from npc="20105" chance="0.2" />
+			<from npc="20025" chance="0.2" />
+		</step>
+		<reward item="31" count="1" />
+		<reward item="57" count="17060" rated="true" />
+	</quest>
+	<quest id="170" name="Dangerous Seduction" npc="30305" minLevel="21" maxLevel="27" races="DarkElf">
+		<step item="1046" count="1">
+			<from npc="27022" chance="1" />
+		</step>
+		<reward item="57" count="102680" rated="true" />
+	</quest>
+
+	<!-- Village repeatables: paid per item, 1000 more for ten or more, and the newbie shots on the first hand-in. -->
+	<quest id="257" name="The Guard Is Busy" npc="30039" minLevel="6" maxLevel="17" repeat="true" handIn="10">
+		<step item="752" count="0">
+			<from npc="20006" chance="0.5" />
+			<from npc="20130" chance="0.5" />
+			<from npc="20131" chance="0.5" />
+		</step>
+		<step item="1085" count="0">
+			<from npc="20093" chance="0.5" />
+			<from npc="20096" chance="0.5" />
+			<from npc="20098" chance="0.5" />
+		</step>
+		<step item="1086" count="0">
+			<from npc="20342" chance="0.2" />
+			<from npc="20343" chance="0.4" />
+			<from npc="20132" chance="0.5" />
+		</step>
+		<pay item="752" each="10" />
+		<pay item="1085" each="20" />
+		<pay item="1086" each="20" />
+		<bonus at="10" amount="1000" />
+		<reward item="5789" count="6000" class="fighter" newbie="village" />
+		<reward item="5790" count="3000" class="mystic" newbie="village" />
+	</quest>
+	<quest id="260" name="Orc Hunting" npc="30221" minLevel="6" maxLevel="17" races="Elf" repeat="true" handIn="10">
+		<step item="1114" count="0">
+			<from npc="20468" chance="0.5" />
+			<from npc="20469" chance="0.5" />
+			<from npc="20470" chance="0.5" />
+		</step>
+		<step item="1115" count="0">
+			<from npc="20471" chance="0.5" />
+			<from npc="20472" chance="0.5" />
+			<from npc="20473" chance="0.5" />
+		</step>
+		<pay item="1114" each="12" />
+		<pay item="1115" each="30" />
+		<bonus at="10" amount="1000" />
+		<reward item="5789" count="6000" class="fighter" newbie="village" />
+		<reward item="5790" count="3000" class="mystic" newbie="village" />
+	</quest>
+	<quest id="263" name="Orc Subjugation" npc="30346" minLevel="8" maxLevel="17" races="DarkElf" repeat="true" handIn="10">
+		<step item="1116" count="0">
+			<from npc="20385" chance="1" />
+		</step>
+		<step item="1117" count="0">
+			<from npc="20386" chance="1" />
+			<from npc="20387" chance="1" />
+			<from npc="20388" chance="1" />
+		</step>
+		<pay item="1116" each="20" />
+		<pay item="1117" each="30" />
+		<bonus at="10" amount="1000" />
+	</quest>
+	<quest id="265" name="Bonds of Slavery" npc="30357" minLevel="6" maxLevel="12" races="DarkElf" repeat="true" handIn="10">
+		<step item="1368" count="0">
+			<from npc="20004" chance="0.5" />
+			<from npc="20005" chance="0.6" />
+		</step>
+		<pay item="1368" each="12" />
+		<bonus at="10" amount="500" />
+		<reward item="5789" count="6000" class="fighter" newbie="village" />
+		<reward item="5790" count="3000" class="mystic" newbie="village" />
+	</quest>
+	<!-- Black Soulstones (about 4 in 5 kills, 3 adena) and Red ones (the rest, 10 adena); 1500 more for ten black, 1800 with a red. -->
+	<quest id="273" name="Invaders of the Holy Land" npc="30566" minLevel="6" maxLevel="15" races="Orc" repeat="true" handIn="10">
+		<step item="1475" count="0">
+			<from npc="20311" chance="0.9" />
+			<from npc="20312" chance="0.87" />
+			<from npc="20313" chance="0.77" />
+		</step>
+		<step item="1476" count="0">
+			<from npc="20311" chance="0.1" />
+			<from npc="20312" chance="0.13" />
+			<from npc="20313" chance="0.23" />
+		</step>
+		<pay item="1475" each="3" />
+		<pay item="1476" each="10" />
+		<bonus at="10" amount="1800" />
+		<reward item="5789" count="6000" newbie="village" />
+	</quest>
+	<quest id="292" name="Brigands Sweep" npc="30532" minLevel="5" maxLevel="19" races="Dwarf" repeat="true" handIn="10">
+		<step item="1483" count="0">
+			<from npc="20322" chance="0.4" />
+			<from npc="20327" chance="0.4" />
+			<from npc="20324" chance="0.4" />
+		</step>
+		<step item="1484" count="0">
+			<from npc="20323" chance="0.4" />
+		</step>
+		<step item="1485" count="0">
+			<from npc="20528" chance="0.4" />
+		</step>
+		<pay item="1483" each="12" />
+		<pay item="1484" each="36" />
+		<pay item="1485" each="33" />
+		<bonus at="10" amount="1000" />
+	</quest>
+	<quest id="293" name="The Hidden Veins" npc="30535" minLevel="6" maxLevel="13" races="Dwarf" repeat="true" handIn="10">
+		<step item="1488" count="0">
+			<from npc="20446" chance="0.49" />
+			<from npc="20447" chance="0.49" />
+			<from npc="20448" chance="0.49" />
+		</step>
+		<pay item="1488" each="5" />
+		<bonus at="10" amount="2000" />
+		<reward item="5789" count="6000" newbie="village" />
+	</quest>
+
+	<!-- Repeatables with a set count and a set reward. -->
+	<quest id="261" name="Collector's Dream" npc="30222" minLevel="15" maxLevel="22" repeat="true">
+		<step item="1087" count="8">
+			<from npc="20308" chance="1" />
+			<from npc="20460" chance="1" />
+			<from npc="20466" chance="1" />
+		</step>
+		<reward item="57" count="1000" rated="true" />
+		<exp amount="2000" />
+	</quest>
+	<quest id="262" name="Trade with the Ivory Tower" npc="30137" minLevel="8" maxLevel="17" repeat="true">
+		<step item="707" count="10">
+			<from npc="20400" chance="0.4" />
+			<from npc="20007" chance="0.3" />
+		</step>
+		<reward item="57" count="3000" rated="true" />
+	</quest>
+	<quest id="272" name="Wrath of Ancestors" npc="30572" minLevel="5" maxLevel="17" races="Orc" repeat="true">
+		<step item="1474" count="50">
+			<from npc="20319" chance="1" />
+			<from npc="20320" chance="1" />
+		</step>
+		<reward item="57" count="1500" rated="true" />
+	</quest>
+	<quest id="274" name="Skirmish with the Werewolves" npc="30569" minLevel="9" maxLevel="19" races="Orc" repeat="true">
+		<step item="1477" count="40">
+			<from npc="20363" chance="1" />
+			<from npc="20364" chance="1" />
+		</step>
+		<reward item="57" count="3500" rated="true" />
+	</quest>
+	<quest id="275" name="Dark Winged Spies" npc="30567" minLevel="11" maxLevel="16" races="Orc" repeat="true">
+		<step item="1478" count="70">
+			<from npc="20316" chance="1" />
+		</step>
+		<reward item="57" count="4200" rated="true" />
+	</quest>
+	<quest id="313" name="Collect Spores" npc="30150" minLevel="8" maxLevel="14" repeat="true">
+		<step item="1118" count="10">
+			<from npc="20509" chance="0.4" />
+		</step>
+		<reward item="57" count="3500" rated="true" />
+	</quest>
+	<quest id="319" name="Scent of Death" npc="30138" minLevel="11" maxLevel="19" repeat="true">
+		<step item="1045" count="5">
+			<from npc="20015" chance="0.2" />
+			<from npc="20020" chance="0.2" />
+		</step>
+		<reward item="57" count="3350" rated="true" />
+		<reward item="1060" count="1" rated="true" />
+	</quest>
+	<quest id="320" name="Bones Tell the Future" npc="30359" minLevel="10" maxLevel="18" races="DarkElf" repeat="true">
+		<step item="809" count="10">
+			<from npc="20517" chance="0.18" />
+			<from npc="20518" chance="0.2" />
+		</step>
+		<reward item="57" count="8470" rated="true" />
+	</quest>
+	<quest id="324" name="Sweetest Venom" npc="30351" minLevel="18" maxLevel="24" repeat="true">
+		<step item="1077" count="10">
+			<from npc="20034" chance="0.22" />
+			<from npc="20038" chance="0.23" />
+			<from npc="20043" chance="0.25" />
+		</step>
+		<reward item="57" count="5810" rated="true" />
+	</quest>
+	<quest id="341" name="Hunting for Wild Beasts" npc="30078" minLevel="20" maxLevel="25" repeat="true">
+		<step item="4259" count="20">
+			<from npc="20021" chance="0.5" />
+			<from npc="20203" chance="0.9" />
+			<from npc="20310" chance="0.5" />
+			<from npc="20335" chance="0.7" />
+		</step>
+		<reward item="57" count="3710" rated="true" />
+	</quest>
+	<quest id="258" name="Bring Wolf Pelts" npc="30001" minLevel="3" maxLevel="10" repeat="true">
+		<step item="702" count="40">
+			<from npc="20120" chance="1" />
+			<from npc="20442" chance="1" />
+		</step>
+		<pick>
+			<reward item="390" count="1" weight="1" />
+			<reward item="29" count="1" weight="5" />
+			<reward item="22" count="1" weight="3" />
+			<reward item="1119" count="1" weight="4" />
+			<reward item="426" count="1" weight="3" />
+		</pick>
+	</quest>
+	<quest id="264" name="Keen Claws" npc="30136" minLevel="3" maxLevel="10" repeat="true">
+		<step item="1367" count="50">
+			<from npc="20003" chance="1" min="2" max="4" />
+			<from npc="20456" chance="1" min="1" max="2" />
+		</step>
+		<pick>
+			<reward item="43" count="1" weight="1" />
+			<reward item="57" count="1000" weight="1" rated="true" />
+			<reward item="36" count="1" weight="3" />
+			<reward item="462" count="1" weight="3" />
+			<reward item="1061" count="1" weight="3" />
+			<reward item="48" count="1" weight="3" />
+			<reward item="35" count="1" weight="3" />
+		</pick>
+	</quest>
+	<quest id="271" name="Proof of Valor" npc="30577" minLevel="4" maxLevel="10" races="Orc" repeat="true">
+		<step item="1473" count="50">
+			<from npc="20475" chance="1" min="1" max="2" />
+		</step>
+		<pick>
+			<reward item="1506" count="1" weight="9" />
+			<reward item="1507" count="1" weight="1" />
+		</pick>
+	</quest>
+</quests>

@@ -35,6 +35,7 @@ import org.l2jmobius.gameserver.config.RatesConfig;
 import org.l2jmobius.gameserver.config.custom.ClassBalanceConfig;
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
 import org.l2jmobius.gameserver.config.custom.PremiumSystemConfig;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.managers.DuelManager;
 import org.l2jmobius.gameserver.managers.ItemManager;
 import org.l2jmobius.gameserver.managers.PcCafePointsManager;
@@ -138,13 +139,15 @@ public class Party extends AbstractPlayerGroup
 	/**
 	 * Whether a party member may take a share of loot / adena. AI members (recruited phantoms and support
 	 * buddies) are excluded by default so drops and adena stay with the real player(s); opt them in with
-	 * FakePlayerPartyLootShare.
+	 * FakePlayerPartyLootShare. A real player on autopilot and a Living Population bot (which lives on its own loot)
+	 * always take their share.
 	 * @param member the party member to test
 	 * @return {@code true} if the member is loot-eligible
 	 */
 	private boolean isLootEligible(Player member)
 	{
-		return FakePlayersConfig.FAKE_PLAYER_PARTY_LOOT_SHARE || !PhantomManager.getInstance().isPhantom(member) || PhantomManager.getInstance().isAutopilot(member); // a real player on autopilot keeps its share
+		final PhantomManager phantoms = PhantomManager.getInstance();
+		return FakePlayersConfig.FAKE_PLAYER_PARTY_LOOT_SHARE || !phantoms.isPhantom(member) || phantoms.isAutopilot(member) || phantoms.isLivingPopulation(member);
 	}
 
 	/**
@@ -815,6 +818,7 @@ public class Party extends AbstractPlayerGroup
 	private double calculateExpSpPartyCutoff(Player player, int topLvl, double addExpValue, double addSpValue, boolean vit)
 	{
 		double addExp = addExpValue * ClassBalanceConfig.EXP_AMOUNT_MULTIPLIERS[player.getPlayerClass().getId()];
+		addExp *= LivingPopulationManager.getInstance().hotExpMultiplier(player); // Living World: a live bot's share as its cold hunting earns it
 		double addSp = addSpValue * ClassBalanceConfig.SP_AMOUNT_MULTIPLIERS[player.getPlayerClass().getId()];
 		
 		// Premium rates

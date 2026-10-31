@@ -73,6 +73,45 @@ public final class RaidLoot
 	 */
 	public static List<Drop> roll(List<Group> groups, double chanceMultiplier, double amountMultiplier, int maxChanceDrops, Random random)
 	{
+		return roll(groups, chanceMultiplier, amountMultiplier, maxChanceDrops, 100.0, 100.0, random);
+	}
+
+	/**
+	 * The server's level gap chance (NpcTemplate's drop calculation): 100% while the killer is at most {@code minDifference}
+	 * levels above the victim, falling in a straight line to {@code minChance} at {@code maxDifference} levels and above.
+	 * @param victimLevel the victim's level
+	 * @param killerLevel the killer's level
+	 * @param minDifference DropItemMinLevelDifference or DropAdenaMinLevelDifference
+	 * @param maxDifference DropItemMaxLevelDifference or DropAdenaMaxLevelDifference
+	 * @param minChance DropItemMinLevelGapChance or DropAdenaMinLevelGapChance
+	 * @return the chance in percent that a picked drop survives the gap check
+	 */
+	public static double levelGapChance(int victimLevel, int killerLevel, int minDifference, int maxDifference, double minChance)
+	{
+		final double low = -maxDifference;
+		final double high = -minDifference;
+		if (high <= low)
+		{
+			return ((victimLevel - killerLevel) >= high) ? 100.0 : minChance;
+		}
+		final double clamped = Math.max(low, Math.min(high, victimLevel - killerLevel));
+		return (((clamped - low) * (100.0 - minChance)) / (high - low)) + minChance;
+	}
+
+	/**
+	 * Rolls a raid boss's death drops with the server's level gap check: each picked drop survives at {@code itemGapChance}
+	 * (adena at {@code adenaGapChance}), as the server tests each item before it drops.
+	 * @param groups the groups
+	 * @param chanceMultiplier the server's raid drop chance rate
+	 * @param amountMultiplier the server's raid drop amount rate
+	 * @param maxChanceDrops the server's cap on chance-based drops per raid kill
+	 * @param itemGapChance the level gap chance for items, in percent (levelGapChance)
+	 * @param adenaGapChance the level gap chance for adena, in percent
+	 * @param random the dice
+	 * @return the items dropped, adena included
+	 */
+	public static List<Drop> roll(List<Group> groups, double chanceMultiplier, double amountMultiplier, int maxChanceDrops, double itemGapChance, double adenaGapChance, Random random)
+	{
 		final List<Drop> drops = new ArrayList<>();
 		if (maxChanceDrops <= 0)
 		{
@@ -103,6 +142,11 @@ public final class RaidLoot
 					if (chance && (chanceDrops >= maxChanceDrops))
 					{
 						break; // the cap is reached: only the sure drops still come
+					}
+					final double gap = (entry.itemId() == DropYield.ADENA) ? adenaGapChance : itemGapChance;
+					if ((gap < 100.0) && ((random.nextDouble() * 100.0) > gap))
+					{
+						break; // too far above the boss: the server's level gap check takes this drop
 					}
 					final long span = Math.max(0L, entry.max() - entry.min());
 					final long count = Math.round((entry.min() + (long) (random.nextDouble() * (span + 1))) * amountMultiplier);

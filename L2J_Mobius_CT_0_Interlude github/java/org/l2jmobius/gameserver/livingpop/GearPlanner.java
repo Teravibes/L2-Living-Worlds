@@ -182,12 +182,13 @@ public final class GearPlanner
 				usable.add(offer);
 			}
 		}
+		final List<LivingGear.Offer> preferred = LivingGear.preferSet(gear, slot, usable, items);
 		final List<LivingGear.Offer> kept = new ArrayList<>();
-		for (LivingGear.Offer offer : usable)
+		for (LivingGear.Offer offer : preferred)
 		{
 			final int gain = LivingGear.gain(gear, slot, offer.piece(), fit, items);
 			boolean beaten = false;
-			for (LivingGear.Offer other : usable)
+			for (LivingGear.Offer other : preferred)
 			{
 				if (other == offer)
 				{

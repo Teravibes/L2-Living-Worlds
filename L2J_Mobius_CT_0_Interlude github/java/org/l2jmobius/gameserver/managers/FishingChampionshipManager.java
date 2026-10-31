@@ -132,6 +132,21 @@ public class FishingChampionshipManager
 	
 	public synchronized void newFish(Player pl, int lureId)
 	{
+		newFish(pl.getName(), lureId, pl);
+	}
+	
+	/**
+	 * A fish caught by a character that is not in the world (a cold Living Population bot): it enters the ranking under its name like any catch.
+	 * @param name the character's name
+	 * @param lureId the lure it was caught with
+	 */
+	public synchronized void newFishByName(String name, int lureId)
+	{
+		newFish(name, lureId, null);
+	}
+	
+	private void newFish(String name, int lureId, Player pl)
+	{
 		if (!GeneralConfig.ALT_FISH_CHAMPIONSHIP_ENABLED)
 		{
 			return;
@@ -143,38 +158,50 @@ public class FishingChampionshipManager
 			len += Rnd.get(0, 3000) / 1000.;
 		}
 		
-		pl.sendPacket(new SystemMessage(SystemMessageId.YOU_CAUGHT_A_FISH_S1_IN_LENGTH).addString(String.valueOf(len)));
+		if (pl != null)
+		{
+			pl.sendPacket(new SystemMessage(SystemMessageId.YOU_CAUGHT_A_FISH_S1_IN_LENGTH).addString(String.valueOf(len)));
+		}
 		
 		if (_tmpPlayers.size() < 5)
 		{
 			for (Fisher fisher : _tmpPlayers)
 			{
-				if (fisher.getName().equalsIgnoreCase(pl.getName()))
+				if (fisher.getName().equalsIgnoreCase(name))
 				{
 					if (fisher.getLength() < len)
 					{
 						fisher.setLength(len);
-						pl.sendPacket(SystemMessageId.BECAUSE_OF_THE_SIZE_OF_FISH_CAUGHT_YOU_WILL_BE_REGISTERED_IN_THE_RANKING);
+						if (pl != null)
+						{
+							pl.sendPacket(SystemMessageId.BECAUSE_OF_THE_SIZE_OF_FISH_CAUGHT_YOU_WILL_BE_REGISTERED_IN_THE_RANKING);
+						}
 						recalculateMinLength();
 					}
 					return;
 				}
 			}
 			
-			_tmpPlayers.add(new Fisher(pl.getName(), len, 0));
-			pl.sendPacket(SystemMessageId.BECAUSE_OF_THE_SIZE_OF_FISH_CAUGHT_YOU_WILL_BE_REGISTERED_IN_THE_RANKING);
+			_tmpPlayers.add(new Fisher(name, len, 0));
+			if (pl != null)
+			{
+				pl.sendPacket(SystemMessageId.BECAUSE_OF_THE_SIZE_OF_FISH_CAUGHT_YOU_WILL_BE_REGISTERED_IN_THE_RANKING);
+			}
 			recalculateMinLength();
 		}
 		else if (_minFishLength < len)
 		{
 			for (Fisher fisher : _tmpPlayers)
 			{
-				if (fisher.getName().equalsIgnoreCase(pl.getName()))
+				if (fisher.getName().equalsIgnoreCase(name))
 				{
 					if (fisher.getLength() < len)
 					{
 						fisher.setLength(len);
-						pl.sendPacket(SystemMessageId.BECAUSE_OF_THE_SIZE_OF_FISH_CAUGHT_YOU_WILL_BE_REGISTERED_IN_THE_RANKING);
+						if (pl != null)
+						{
+							pl.sendPacket(SystemMessageId.BECAUSE_OF_THE_SIZE_OF_FISH_CAUGHT_YOU_WILL_BE_REGISTERED_IN_THE_RANKING);
+						}
 						recalculateMinLength();
 					}
 					return;
@@ -193,8 +220,11 @@ public class FishingChampionshipManager
 			}
 			
 			_tmpPlayers.remove(minFisher);
-			_tmpPlayers.add(new Fisher(pl.getName(), len, 0));
-			pl.sendPacket(SystemMessageId.BECAUSE_OF_THE_SIZE_OF_FISH_CAUGHT_YOU_WILL_BE_REGISTERED_IN_THE_RANKING);
+			_tmpPlayers.add(new Fisher(name, len, 0));
+			if (pl != null)
+			{
+				pl.sendPacket(SystemMessageId.BECAUSE_OF_THE_SIZE_OF_FISH_CAUGHT_YOU_WILL_BE_REGISTERED_IN_THE_RANKING);
+			}
 			recalculateMinLength();
 		}
 	}
@@ -253,14 +283,32 @@ public class FishingChampionshipManager
 	
 	public void getReward(Player pl)
 	{
+		final int rewardCnt = claimReward(pl.getName());
+		if (rewardCnt > 0)
+		{
+			pl.addItem(ItemProcessType.REWARD, GeneralConfig.ALT_FISH_CHAMPIONSHIP_REWARD_ITEM, rewardCnt, null, true);
+			
+			final NpcHtmlMessage html = new NpcHtmlMessage();
+			html.setFile(pl, "data/html/fisherman/championship/fish_event_reward001.htm");
+			pl.sendPacket(html);
+		}
+	}
+	
+	/**
+	 * Marks a winner's prize as taken (a player at the fisherman, or a cold Living Population bot by name).
+	 * @param name the winner's name
+	 * @return how many of the reward item it gets (0 when it won nothing or took it already)
+	 */
+	public synchronized int claimReward(String name)
+	{
+		int rewardCnt = 0;
 		for (Fisher fisher : _winPlayers)
 		{
-			if (fisher.getName().equalsIgnoreCase(pl.getName()) && (fisher.getRewardType() != 2))
+			if (fisher.getName().equalsIgnoreCase(name) && (fisher.getRewardType() != 2))
 			{
-				int rewardCnt = 0;
 				for (int x = 0; x < _winPlayersName.size(); x++)
 				{
-					if (_winPlayersName.get(x).equalsIgnoreCase(pl.getName()))
+					if (_winPlayersName.get(x).equalsIgnoreCase(name))
 					{
 						switch (x)
 						{
@@ -294,16 +342,9 @@ public class FishingChampionshipManager
 				}
 				
 				fisher.setRewardType(2);
-				if (rewardCnt > 0)
-				{
-					pl.addItem(ItemProcessType.REWARD, GeneralConfig.ALT_FISH_CHAMPIONSHIP_REWARD_ITEM, rewardCnt, null, true);
-					
-					final NpcHtmlMessage html = new NpcHtmlMessage();
-					html.setFile(pl, "data/html/fisherman/championship/fish_event_reward001.htm");
-					pl.sendPacket(html);
-				}
 			}
 		}
+		return rewardCnt;
 	}
 	
 	public void showMidResult(Player pl)

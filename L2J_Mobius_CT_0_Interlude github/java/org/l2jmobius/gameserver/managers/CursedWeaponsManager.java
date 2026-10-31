@@ -345,6 +345,27 @@ public class CursedWeaponsManager
 		}
 	}
 	
+	/**
+	 * Puts a held cursed weapon back in the holder's hands once its inventory is loaded. A holder that got the weapon
+	 * while out of the world (a cold Living Population bot) has it in the inventory only.
+	 * @param player the holder, inventory restored
+	 */
+	public void equipHeld(Player player)
+	{
+		final int itemId = player.getCursedWeaponEquippedId();
+		final CursedWeapon cw = (itemId == 0) ? null : _cursedWeapons.get(itemId);
+		final Item item = (cw == null) ? null : player.getInventory().getItemByItemId(itemId);
+		if (item == null)
+		{
+			return;
+		}
+		if (!item.isEquipped())
+		{
+			player.getInventory().equipItem(item);
+		}
+		cw.setItem(item);
+	}
+	
 	public int checkOwnsWeaponId(int ownerId)
 	{
 		for (CursedWeapon cw : _cursedWeapons.values())

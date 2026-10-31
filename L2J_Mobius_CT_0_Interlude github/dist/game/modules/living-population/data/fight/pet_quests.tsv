@@ -1,0 +1,47 @@
+quest_id	quest_name	quest_run	task	kind	npc_id	npc_name	npc_spawns	spawn_at	gives	takes	monster_ids	item_id	need_count	chance	count_rule	equip_item	requires	ground	next_step	reward_items	reward_exp	reward_sp	sp_per_item	adena	quest_timer_reason
+41900	Get a Pet	yes	1	talk	30731	Martin	Gludin/GludinVillageNPCs@-84624,150832,-3129		3418:1																
+41900	Get a Pet	yes	2	hunt							20103;20106;20108	3423	50	1.0	1			T:-117814,240271,0:11790660:20106=5;20108=5							
+41900	Get a Pet	yes	3	talk	30731	Martin	Gludin/GludinVillageNPCs@-84624,150832,-3129		3417:1	3418:1;3423:-1															
+41900	Get a Pet	yes	4	talk	30256	Bella	Gludio/GludioNPCs@-12736,122816,-3114																		
+41900	Get a Pet	yes	5	talk	30072	Metty	Dion/DionNPCs@17503,147575,-3124																		
+41900	Get a Pet	yes	6	talk	30091	Ellie	Giran/GiranNPCs@80510,149250,-3508																		
+41900	Get a Pet	yes	7	talk	30731	Martin	Gludin/GludinVillageNPCs@-84624,150832,-3129			3417:1									done	2375:1	0	0			
+41901	Get a Pet	yes	1	talk	30731	Martin	Gludin/GludinVillageNPCs@-84624,150832,-3129		3419:1																
+41901	Get a Pet	yes	2	hunt							20460;20308;20466	3424	50	1.0	1			T:9576,63536,0:1382816:20308=1;20466=2							
+41901	Get a Pet	yes	3	talk	30731	Martin	Gludin/GludinVillageNPCs@-84624,150832,-3129		3417:1	3419:1;3424:-1															
+41901	Get a Pet	yes	4	talk	30256	Bella	Gludio/GludioNPCs@-12736,122816,-3114																		
+41901	Get a Pet	yes	5	talk	30072	Metty	Dion/DionNPCs@17503,147575,-3124																		
+41901	Get a Pet	yes	6	talk	30091	Ellie	Giran/GiranNPCs@80510,149250,-3508																		
+41901	Get a Pet	yes	7	talk	30731	Martin	Gludin/GludinVillageNPCs@-84624,150832,-3129			3417:1									done	2375:1	0	0			
+41902	Get a Pet	yes	1	talk	30731	Martin	Gludin/GludinVillageNPCs@-84624,150832,-3129		3420:1																
+41902	Get a Pet	yes	2	hunt							20025;20105;20034	3425	50	1.0	1			P:-28918,47305,-3664:479898276:20025=78;20105=34							
+41902	Get a Pet	yes	3	talk	30731	Martin	Gludin/GludinVillageNPCs@-84624,150832,-3129		3417:1	3420:1;3425:-1															
+41902	Get a Pet	yes	4	talk	30256	Bella	Gludio/GludioNPCs@-12736,122816,-3114																		
+41902	Get a Pet	yes	5	talk	30072	Metty	Dion/DionNPCs@17503,147575,-3124																		
+41902	Get a Pet	yes	6	talk	30091	Ellie	Giran/GiranNPCs@80510,149250,-3508																		
+41902	Get a Pet	yes	7	talk	30731	Martin	Gludin/GludinVillageNPCs@-84624,150832,-3129			3417:1									done	2375:1	0	0			
+41903	Get a Pet	yes	1	talk	30731	Martin	Gludin/GludinVillageNPCs@-84624,150832,-3129		3421:1																
+41903	Get a Pet	yes	2	hunt							20474;20476;20478	3426	50	1.0	1			T:-24130,-92750,0:2054880:20476=3							
+41903	Get a Pet	yes	3	talk	30731	Martin	Gludin/GludinVillageNPCs@-84624,150832,-3129		3417:1	3421:1;3426:-1															
+41903	Get a Pet	yes	4	talk	30256	Bella	Gludio/GludioNPCs@-12736,122816,-3114																		
+41903	Get a Pet	yes	5	talk	30072	Metty	Dion/DionNPCs@17503,147575,-3124																		
+41903	Get a Pet	yes	6	talk	30091	Ellie	Giran/GiranNPCs@80510,149250,-3508																		
+41903	Get a Pet	yes	7	talk	30731	Martin	Gludin/GludinVillageNPCs@-84624,150832,-3129			3417:1									done	2375:1	0	0			
+41904	Get a Pet	yes	1	talk	30731	Martin	Gludin/GludinVillageNPCs@-84624,150832,-3129		3422:1																
+41904	Get a Pet	yes	2	hunt							20403;20508	3427	50	1.0	1			T:140022,-212652,0:3848552:20403=2;20508=3							
+41904	Get a Pet	yes	3	talk	30731	Martin	Gludin/GludinVillageNPCs@-84624,150832,-3129		3417:1	3422:1;3427:-1															
+41904	Get a Pet	yes	4	talk	30256	Bella	Gludio/GludioNPCs@-12736,122816,-3114																		
+41904	Get a Pet	yes	5	talk	30072	Metty	Dion/DionNPCs@17503,147575,-3124																		
+41904	Get a Pet	yes	6	talk	30091	Ellie	Giran/GiranNPCs@80510,149250,-3508																		
+41904	Get a Pet	yes	7	talk	30731	Martin	Gludin/GludinVillageNPCs@-84624,150832,-3129			3417:1									done	2375:1	0	0			
+420	Little Wing	yes	1	talk	30829	Cooper	Giran/GiranNPCs@81100,145840,-3531																		
+420	Little Wing	yes	2	talk	30610	Cronos	Hunters/HuntersNPCs@117866,76483,-2692		3818:1																
+420	Little Wing	yes	3	hunt							20231	3820	10	0.3	1		has 3818	T:19460,103353,0:22335843:20231=10							
+420	Little Wing	yes	4	talk	30608	Maria	Dion/DionNPCs@19041,145964,-3068		3816:1	3818:1;3820:-1														6500	
+420	Little Wing	yes	5	talk	30610	Cronos	Hunters/HuntersNPCs@117866,76483,-2692																		
+420	Little Wing	yes	6	talk	30711	Byron	Hunters/HuntersNPCs@115032,74395,-2589																		
+420	Little Wing	yes	7	talk	30747	Mimyu	Others/23_19@110395,41625,-4619	30747@110395,41625,-4619	3821:1	3816:1															
+420	Little Wing	yes	8	talk	30752	Shamhai	Giran/GiranNPCs@64001,126486,-2016		3830:1	3821:1															
+420	Little Wing	yes	9	hunt							20202	3831	20	1.0	1		has 3830	T:47544,152757,0:1711218:20202=2							
+420	Little Wing	yes	10	talk	30752	Shamhai	Giran/GiranNPCs@64001,126486,-2016			3831:19;3830:1															
+420	Little Wing	yes	11	talk	30747	Mimyu	Others/23_19@110395,41625,-4619	30747@110395,41625,-4619		3831:1									done	3500:1	0	0			

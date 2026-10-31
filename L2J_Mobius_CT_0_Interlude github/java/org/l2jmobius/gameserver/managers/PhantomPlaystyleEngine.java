@@ -141,6 +141,8 @@ public class PhantomPlaystyleEngine
 		boolean lookedUp;
 		long chargeHoldUntil; // charging up outside combat: stay put until the builder can be cast again
 		long nextCastAt; // pacing gate; PANIC ignores it
+		/** Debuff and control skills (ids) a Living Population bot's cold verdict took out of its plan ({@code FightSim.droppedEffects}): {@link #pick} leaves those entries out. Empty for every other phantom. */
+		public volatile Set<Integer> skippedSetups = Set.of();
 		final PhantomCombatController.State combat = new PhantomCombatController.State();
 		// Once-per-target ledger: skill ids already spent, per target object id. An LRU bounded map (not a single
 		// current-target set) so a boss -> add -> boss switch does NOT reopen OPENER/ONCE_PER_TARGET on the boss.
@@ -200,6 +202,57 @@ public class PhantomPlaystyleEngine
 	 * skills the member has not reached yet must NOT have its AutoUse emptied, or it would fight with
 	 * nothing at all.
 	 */
+	/** The cold bot sim's virtual clock for this thread while it replays a hot pick (cold sim 4.0 step 2), else unset. */
+	private static final ThreadLocal<long[]> VIRTUAL_NOW = new ThreadLocal<>();
+
+	/** @return the time the engine decides at: the wall clock, or the cold sim's virtual clock while it replays a pick */
+	static long now()
+	{
+		final long[] virtual = VIRTUAL_NOW.get();
+		return (virtual != null) ? virtual[0] : System.currentTimeMillis();
+	}
+
+	/**
+	 * Cold sim 4.0: the engine decides at this time on this thread (a cast timeline replayed on an unspawned character), until {@link #clearVirtualNow}.
+	 * @param now the virtual time, in ms
+	 */
+	public static void setVirtualNow(long now)
+	{
+		long[] virtual = VIRTUAL_NOW.get();
+		if (virtual == null)
+		{
+			virtual = new long[1];
+			VIRTUAL_NOW.set(virtual);
+		}
+		virtual[0] = now;
+	}
+
+	/** Back to the wall clock on this thread. */
+	public static void clearVirtualNow()
+	{
+		VIRTUAL_NOW.remove();
+		VIRTUAL_PACK.remove();
+	}
+
+	/** Cold sim 4.0: the monsters a replayed pick sees around its focus (a pulled pack), 0 for none set. */
+	private static final ThreadLocal<int[]> VIRTUAL_PACK = new ThreadLocal<>();
+
+	/**
+	 * Cold sim 4.0: while a pick is replayed on an unspawned character there is no world to count a pack in, so the timeline
+	 * says how many of the pack still stand (the MOBS_NEAR count), until {@link #clearVirtualNow}.
+	 * @param pack the monsters standing, the focus included
+	 */
+	public static void setVirtualPack(int pack)
+	{
+		int[] virtual = VIRTUAL_PACK.get();
+		if (virtual == null)
+		{
+			virtual = new int[1];
+			VIRTUAL_PACK.set(virtual);
+		}
+		virtual[0] = pack;
+	}
+
 	private static int usableCount(Player npc, Playstyle playstyle)
 	{
 		if (playstyle == null)
@@ -262,7 +315,7 @@ public class PhantomPlaystyleEngine
 		// returning to a boss after tagging an add does not reopen its OPENER / ONCE_PER_TARGET entries).
 		final Set<Integer> spentOnFocus = state.castLedger.computeIfAbsent(focus.getObjectId(), k -> ConcurrentHashMap.newKeySet());
 
-		final long now = System.currentTimeMillis();
+		final long now = now();
 		final boolean paced = now < state.nextCastAt;
 		final int mpPercent = npc.getCurrentMpPercent();
 		final boolean modern = FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER;
@@ -281,6 +334,11 @@ public class PhantomPlaystyleEngine
 			}
 			// Outside its authored level window (a level 80 archer has outgrown Power Shot).
 			if (!entry.appliesAt(level) || ((entry.skillId == 254) && !PhantomManager.canUseSpoil(npc)))
+			{
+				continue;
+			}
+			// A debuff or control skill that does not pay at this spot (the bot's cold verdict): the same cut the cold plan makes.
+			if (((entry.use == Use.DEBUFF) || (entry.use == Use.CONTROL)) && state.skippedSetups.contains(entry.skillId))
 			{
 				continue;
 			}
@@ -485,7 +543,7 @@ public class PhantomPlaystyleEngine
 			final int required = Math.max(spender.chargesAtLeast, attack.getChargeConsumeCount());
 			if ((required <= npc.getCharges()) || !conditionsPass(npc, focus, state, spender, attack, healerReady, underAttack, required)
 				|| (PhantomCombatActions.availability(npc, focus, attack, required) == Availability.UNAVAILABLE)
-				|| !state.combat.ready(attack.getId(), focus.getObjectId(), System.currentTimeMillis()))
+				|| !state.combat.ready(attack.getId(), focus.getObjectId(), now()))
 			{
 				continue;
 			}
@@ -501,7 +559,7 @@ public class PhantomPlaystyleEngine
 				}
 				final Creature target = (prepare.getTargetType() == TargetType.SELF) ? npc : focus;
 				if ((PhantomCombatActions.availability(npc, target, prepare, npc.getCharges()) == Availability.UNAVAILABLE)
-					|| !state.combat.ready(prepare.getId(), target.getObjectId(), System.currentTimeMillis()))
+					|| !state.combat.ready(prepare.getId(), target.getObjectId(), now()))
 				{
 					continue;
 				}
@@ -578,7 +636,7 @@ public class PhantomPlaystyleEngine
 	/** Reads the result of the last launched control cast once it has finished: it landed if its effect is on the target. */
 	private static void settleControl(PlayState state, Creature focus)
 	{
-		if ((state.ctlSettleAt == 0) || (System.currentTimeMillis() < state.ctlSettleAt))
+		if ((state.ctlSettleAt == 0) || (now() < state.ctlSettleAt))
 		{
 			return;
 		}
@@ -630,7 +688,7 @@ public class PhantomPlaystyleEngine
 		{
 			return true;
 		}
-		final long now = System.currentTimeMillis();
+		final long now = now();
 		if ((state.killFocusId != focus.getObjectId()) || ((now - state.killAt) > DURABLE_CACHE_MS))
 		{
 			state.killFocusId = focus.getObjectId();
@@ -755,7 +813,7 @@ public class PhantomPlaystyleEngine
 			state.controlTries.computeIfAbsent(controlKey(action.focusObjectId, action.ledgerSkillId), k -> new int[2])[0]++;
 			state.ctlFocusId = action.focusObjectId;
 			state.ctlSkillId = action.ledgerSkillId;
-			state.ctlSettleAt = System.currentTimeMillis() + action.skill.getHitTime() + action.skill.getCoolTime() + CONTROL_SETTLE_MS;
+			state.ctlSettleAt = now() + action.skill.getHitTime() + action.skill.getCoolTime() + CONTROL_SETTLE_MS;
 		}
 		if (action.oncePerTarget)
 		{
@@ -830,7 +888,7 @@ public class PhantomPlaystyleEngine
 	{
 		if ((state != null) && (action != null))
 		{
-			state.rejectedAt.put(action.skill.getId(), System.currentTimeMillis());
+			state.rejectedAt.put(action.skill.getId(), now());
 		}
 	}
 
@@ -867,7 +925,7 @@ public class PhantomPlaystyleEngine
 		{
 			return null;
 		}
-		final long now = System.currentTimeMillis();
+		final long now = now();
 		final boolean modern = FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER;
 		final boolean caster = casterRole(npc, role);
 		final boolean pressure = modern && PhantomCombatActions.pressure(npc, underAttack);
@@ -955,7 +1013,7 @@ public class PhantomPlaystyleEngine
 		{
 			return null;
 		}
-		final long now = System.currentTimeMillis();
+		final long now = now();
 		for (PlayEntry builder : playstyle.entries)
 		{
 			final Skill skill = npc.getKnownSkill(builder.skillId);
@@ -1350,6 +1408,11 @@ public class PhantomPlaystyleEngine
 	 */
 	private static int countPack(Player npc, Monster focus, Skill skill)
 	{
+		final int[] virtual = VIRTUAL_PACK.get();
+		if ((virtual != null) && (VIRTUAL_NOW.get() != null))
+		{
+			return virtual[0]; // a cold timeline's pack: every member stands inside the area (gathered to the bot)
+		}
 		if (skill.getId() == 286)
 		{
 			if (focus.isRaid() || focus.isRaidMinion())

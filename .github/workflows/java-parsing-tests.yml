@@ -153,6 +153,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/TravelConfig.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdLife.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingSupplies.java" \
+            "java/org/l2jmobius/gameserver/livingpop/TownCrowd.java" \
             "java/org/l2jmobius/gameserver/livingpop/DropYield.java" \
             "java/org/l2jmobius/gameserver/livingpop/TownStock.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdRisk.java" \
@@ -191,6 +192,13 @@ jobs:
             "java/org/l2jmobius/gameserver/managers/CrestRules.java" \
             "java/org/l2jmobius/gameserver/managers/LootHandoverRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomFightRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/QuestBook.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ColdQuest.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ClanQuests.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ColdFishing.java" \
+            "java/org/l2jmobius/gameserver/livingpop/CarriedState.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ColdCursed.java" \
+            "java/org/l2jmobius/gameserver/livingpop/Sepulchers.java" \
             tests/java/*.java
           java -cp build/test-classes FakePlayerChatParsingTest
           java -cp build/test-classes FakePlayerStorePricingTest
@@ -225,6 +233,7 @@ jobs:
           java -cp build/test-classes SimExportTest
           java -cp build/test-classes BotItemsTest
           java -cp build/test-classes EnchantRatesTest
+          java -cp build/test-classes QuestBookTest
 
       - name: Set up Node
         uses: actions/setup-node@v4

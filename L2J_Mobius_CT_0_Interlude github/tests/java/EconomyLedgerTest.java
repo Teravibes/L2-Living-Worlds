@@ -105,6 +105,11 @@ public class EconomyLedgerTest
 		eq(70L, (sold == null) ? -1L : sold[0], "two sales of one item add up");
 		eq(3500L, (sold == null) ? -1L : sold[1], "and so does their adena");
 		truth(ledger.moves("Gludio", HOUR, NOW).get(Move.HUNTED) == null, "Dion's loot is not Gludio's");
+		ledger.move(Move.FISHED, "Dion", 6411, 3L, 0L, NOW);
+		final long[] hunted = ledger.moves("Dion", HOUR, NOW).get(Move.HUNTED);
+		final long[] fished = ledger.moves("Dion", HOUR, NOW).get(Move.FISHED);
+		eq(7L, (hunted == null) ? -1L : hunted[0], "fish are not counted as hunted loot");
+		eq(3L, (fished == null) ? -1L : fished[0], "fish have their own move");
 	}
 
 	private static void testIgnoresNothing()

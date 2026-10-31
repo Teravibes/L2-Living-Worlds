@@ -26,11 +26,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
 import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.data.SpawnTable;
+import org.l2jmobius.gameserver.data.holders.ArmorSet;
+import org.l2jmobius.gameserver.data.xml.ArmorSetData;
 import org.l2jmobius.gameserver.data.xml.BuyListData;
 import org.l2jmobius.gameserver.data.xml.InitialEquipmentData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
@@ -65,6 +68,9 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 {
 	private static final Logger LOGGER = Logger.getLogger(GearCatalog.class.getName());
 
+	/** See {@link #setTypes()}. */
+	private static volatile Map<Integer, String> _setTypes;
+
 	/** A shop NPC this close to a town's arrival point or grocer counts as that town's shop. */
 	private static final double TOWN_RADIUS = 10_000.0;
 
@@ -75,6 +81,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	private volatile List<ShopList> _shopLists;
 	private final boolean _trade;
 	private final int _tierStep;
+	private volatile Set<Integer> _couponWeapons = Set.of(); // Miss Queen's weapons: worn although the GM shop lists none of them
 
 	/** A buylist with gear on it and where its merchants stand. */
 	private record ShopList(List<Point> merchants, Map<Integer, Long> prices)
@@ -89,6 +96,17 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	{
 		_trade = trade;
 		_tierStep = tierStep;
+	}
+
+	/**
+	 * Lets bots wear Miss Queen's coupon weapons, as players can: the GM shop that decides player gear does not list them
+	 * all, and the Traveler's Wand is a weapon of the "ETC" type, which other gear never is.
+	 * @param itemIds her weapons
+	 */
+	public void allowCouponWeapons(Set<Integer> itemIds)
+	{
+		_couponWeapons = (itemIds == null) ? Set.of() : Set.copyOf(itemIds);
+		_couponWeapons.forEach(_pieces::remove); // built again with the exception
 	}
 
 	@Override
@@ -109,6 +127,13 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return _pieces.computeIfAbsent(itemId, id -> Optional.ofNullable(build(ItemData.getInstance().getTemplate(id)))).orElse(null);
 	}
 
+	@Override
+	public boolean inSet(int chestId, int pieceId)
+	{
+		final ArmorSet set = ArmorSetData.getInstance().isArmorSet(chestId) ? ArmorSetData.getInstance().getSet(chestId) : null;
+		return (set != null) && (set.getHead().contains(pieceId) || set.getGloves().contains(pieceId) || set.getFeet().contains(pieceId));
+	}
+
 	/**
 	 * @param itemId an item
 	 * @return whether a living bot may wear it when it drops or is for sale: gear the phantoms render safely on every race
@@ -117,7 +142,18 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	public boolean wearable(int itemId)
 	{
 		final LivingGear.Piece piece = piece(itemId);
-		return (piece != null) && (FakePlayerGearFilter.isPlayerGear(itemId) || (piece.shadow() && (shadowOriginal(piece) != null)));
+		return (piece != null) && (FakePlayerGearFilter.isPlayerGear(itemId) || _couponWeapons.contains(itemId) || magicBook(ItemData.getInstance().getTemplate(itemId)) || (piece.shadow() && (shadowOriginal(piece) != null)));
+	}
+
+	/**
+	 * The one-handed magic weapons of the "ETC" type a player buys at a magic shop (Tome of Blood, Divine Tome, Crucifix of
+	 * Blessing and the like), which the GM shop gear lists leave out: an item a player can trade, not an NPC's or an event's.
+	 * @param item an item
+	 * @return whether it is one
+	 */
+	private static boolean magicBook(ItemTemplate item)
+	{
+		return (item instanceof Weapon weapon) && (weapon.getItemType() == WeaponType.ETC) && item.isMagicWeapon() && (item.getBodyPart() == BodyPart.R_HAND) && item.isTradeable() && !item.isForNpc() && !item.getName().contains("(Event)") && !FakePlayerGearFilter.isNotPlayerWeapon(item);
 	}
 
 	@Override
@@ -133,6 +169,44 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return ((piece != null) && piece.shadow()) ? ItemData.getInstance().getTemplate(itemId).getDuration() : 0;
 	}
 
+	/** The shadow weapons each town's exchange gives, by town and coupon. */
+	private final Map<String, List<LivingGear.Piece>> _exchanges = new ConcurrentHashMap<>();
+
+	@Override
+	public List<LivingGear.Piece> exchange(Town town, int couponId)
+	{
+		if (town == null)
+		{
+			return List.of();
+		}
+		return _exchanges.computeIfAbsent(town.name() + ":" + couponId, key ->
+		{
+			final List<LivingGear.Piece> weapons = new ArrayList<>();
+			for (ListContainer list : MultisellData.getInstance().getLists())
+			{
+				if ((list.getNpcsAllowed() == null) || !near(merchantSpots(list.getNpcsAllowed()), town))
+				{
+					continue;
+				}
+				for (Entry entry : list.getEntries())
+				{
+					// One coupon for one piece (the ShadowWeapons multisells, 306893001 to 306893003).
+					if ((entry.getIngredients().size() != 1) || (entry.getProducts().size() != 1) || (entry.getIngredients().get(0).getItemId() != couponId) || (entry.getIngredients().get(0).getItemCount() != 1))
+					{
+						continue;
+					}
+					final int itemId = entry.getProducts().get(0).getItemId();
+					final LivingGear.Piece piece = wearable(itemId) ? piece(itemId) : null;
+					if ((piece != null) && !weapons.contains(piece))
+					{
+						weapons.add(piece);
+					}
+				}
+			}
+			return List.copyOf(weapons);
+		});
+	}
+
 	/**
 	 * @param shadow a shadow item
 	 * @return the normal item it copies (same name and grade, gear the phantoms render safely), or null when there is none
@@ -142,7 +216,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		final String name = shadow.name().substring("Shadow Item:".length()).trim();
 		for (ItemTemplate item : ItemData.getInstance().getAllItems())
 		{
-			if ((item != null) && item.getName().equals(name) && (item.getCrystalType().ordinal() == shadow.grade()) && item.isTradeable() && FakePlayerGearFilter.isPlayerGear(item))
+			if ((item != null) && item.getName().equals(name) && (item.getCrystalType().ordinal() == shadow.grade()) && item.isTradeable() && (FakePlayerGearFilter.isPlayerGear(item) || magicBook(item)))
 			{
 				return item;
 			}
@@ -475,8 +549,48 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return (b != null) && (Math.hypot(a.x() - b.x(), a.y() - b.y()) <= TOWN_RADIUS);
 	}
 
+	/**
+	 * The armor type a helmet, gloves or boots belongs to, taken from the chest of each armor set it is part of (several
+	 * types joined by '|' when sets of different types share it). Items in no set are missing. Built once.
+	 * @return item id to set types
+	 */
+	private static Map<Integer, String> setTypes()
+	{
+		Map<Integer, String> types = _setTypes;
+		if (types != null)
+		{
+			return types;
+		}
+		final Map<Integer, java.util.Set<String>> found = new HashMap<>();
+		final ArmorSetData sets = ArmorSetData.getInstance();
+		final int size = ItemData.getInstance().getArraySize();
+		for (int chestId = 0; chestId < size; chestId++)
+		{
+			final ArmorSet set = sets.isArmorSet(chestId) ? sets.getSet(chestId) : null;
+			if ((set == null) || !(ItemData.getInstance().getTemplate(chestId) instanceof Armor chest))
+			{
+				continue;
+			}
+			final String chestType = chest.getItemType().name();
+			for (List<Integer> pieces : List.of(set.getHead(), set.getGloves(), set.getFeet()))
+			{
+				for (int pieceId : pieces)
+				{
+					found.computeIfAbsent(pieceId, id -> new java.util.TreeSet<>()).add(chestType);
+				}
+			}
+		}
+		types = new HashMap<>();
+		for (Map.Entry<Integer, java.util.Set<String>> entry : found.entrySet())
+		{
+			types.put(entry.getKey(), String.join("|", entry.getValue()));
+		}
+		_setTypes = types = Map.copyOf(types);
+		return types;
+	}
+
 	/** An item as a piece of gear, or null when it is not something a player wears in a gear slot. */
-	private static LivingGear.Piece build(ItemTemplate item)
+	private LivingGear.Piece build(ItemTemplate item)
 	{
 		if ((item == null) || !item.isEquipable() || item.isForNpc())
 		{
@@ -491,7 +605,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		if (item instanceof Weapon weapon)
 		{
 			final WeaponType weaponType = weapon.getItemType();
-			if ((weaponType == WeaponType.FISHINGROD) || (weaponType == WeaponType.FLAG) || (weaponType == WeaponType.OWNTHING) || (weaponType == WeaponType.ETC) || (weaponType == WeaponType.NONE))
+			if ((weaponType == WeaponType.FISHINGROD) || (weaponType == WeaponType.FLAG) || (weaponType == WeaponType.OWNTHING) || ((weaponType == WeaponType.ETC) && !_couponWeapons.contains(item.getId()) && !(item.isMagicWeapon() && (part == BodyPart.R_HAND))) || (weaponType == WeaponType.NONE))
 			{
 				return null;
 			}
@@ -606,6 +720,10 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 			{
 				mDef = Math.max(mDef, value);
 			}
+		}
+		if ((kind == LivingGear.Kind.HEAD) || (kind == LivingGear.Kind.GLOVES) || (kind == LivingGear.Kind.FEET))
+		{
+			type = setTypes().getOrDefault(item.getId(), type);
 		}
 		final int grade = Math.max(0, Math.min(5, item.getCrystalType().ordinal()));
 		final long sellPrice = (item.isSellable() && !item.isQuestItem()) ? Math.max(0L, item.getReferencePrice() / 2L) : 0L;

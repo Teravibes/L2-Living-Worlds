@@ -15,6 +15,8 @@ maintainer) with the server's own data, so every coordinate is real:
 - each town's Scroll of Escape arrival point comes from data/mapregion/*.xml,
 - each town's gatekeeper and grocer positions come from data/spawns (the grocer is the merchant whose buy list
   sells Scrolls of Escape),
+- each town's Newbie Guide (the NPC whose own dialog links default/SupportMagic.htm, levels 8-25) is placed from
+  data/spawns,
 - the islands (ISLANDS below) are hand-placed boxes; bots never walk across the water to or from one,
 - each town's class masters come from the village master scripts (data/scripts/village_master/*Change*), one per
   script, placed from data/spawns. They change a bot's class and teach its skills.
@@ -276,6 +278,16 @@ def grocer_ids():
     return ids
 
 
+def guide_ids():
+    """Newbie Guides: NPCs whose own dialog (data/html/default/<npc id>.htm) links the support-magic page."""
+    ids = set()
+    for path in glob.glob(os.path.join(DATA, "html", "default", "*.htm")):
+        name = os.path.basename(path)
+        if re.fullmatch(r"\d+\.htm", name) and "default/SupportMagic.htm" in open(path, encoding="utf-8").read():
+            ids.add(int(name[:-4]))
+    return ids
+
+
 def class_masters():
     """npc id -> class-change script name, from the village master scripts (the masters also teach their skills)."""
     masters = {}
@@ -348,6 +360,7 @@ def main():
     masters = class_masters()
     trainers = skill_trainers()
     titles = load_titles()
+    guides = guide_ids()
 
     def nearest_region(point):
         return min(regions, key=lambda r: dist(r[1], point))
@@ -365,7 +378,7 @@ def main():
         town, arrival = nearest_region(pos)
         if dist(arrival, pos) > 6000:
             continue
-        entry = towns.setdefault(town, {"arrival": arrival, "gatekeepers": [], "grocers": [], "masters": {}, "trainers": [], "shops": []})
+        entry = towns.setdefault(town, {"arrival": arrival, "gatekeepers": [], "grocers": [], "masters": {}, "trainers": [], "shops": [], "guides": []})
         entry["gatekeepers"].append((npc_id, pos))
     for npc_id in sorted(grocers):
         if npc_id not in positions:
@@ -376,6 +389,13 @@ def main():
         # on the lower level, by the gatekeeper there).
         if town in towns and (dist(arrival, pos) <= 6000 or any(dist(g, pos) <= 3000 for _gk, g in towns[town]["gatekeepers"])):
             towns[town]["grocers"].append((npc_id, pos))
+    for npc_id in sorted(guides):
+        if npc_id not in positions:
+            continue
+        pos = positions[npc_id]
+        town, arrival = nearest_region(pos)
+        if town in towns and dist(arrival, pos) <= 6000:
+            towns[town]["guides"].append((npc_id, pos))
     for npc_id in sorted(masters):
         if npc_id not in positions:
             continue
@@ -421,6 +441,8 @@ def main():
             lines.append('\t\t<gatekeeper npcId="%d" x="%d" y="%d" z="%d" />' % (npc_id, x, y, z))
         for npc_id, (x, y, z) in entry["grocers"]:
             lines.append('\t\t<grocer npcId="%d" x="%d" y="%d" z="%d" />' % (npc_id, x, y, z))
+        for npc_id, (x, y, z) in entry["guides"][:1]:
+            lines.append('\t\t<newbieGuide npcId="%d" x="%d" y="%d" z="%d" />' % (npc_id, x, y, z))
         for script in sorted(entry["masters"]):
             npc_id, (x, y, z) = entry["masters"][script]
             lines.append('\t\t<master script="%s" npcId="%d" x="%d" y="%d" z="%d" />' % (script, npc_id, x, y, z))

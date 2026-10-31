@@ -46,6 +46,7 @@ import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
 import org.l2jmobius.gameserver.config.custom.PremiumSystemConfig;
 import org.l2jmobius.gameserver.data.enums.CategoryType;
 import org.l2jmobius.gameserver.data.xml.ItemData;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.managers.CursedWeaponsManager;
 import org.l2jmobius.gameserver.managers.EventDropManager;
 import org.l2jmobius.gameserver.managers.FakePlayerBehaviorManager;
@@ -581,6 +582,7 @@ public class Attackable extends Npc
 									addSp *= PremiumSystemConfig.PREMIUM_RATE_SP;
 								}
 								
+								addExp = Math.round(addExp * LivingPopulationManager.getInstance().hotExpMultiplier(attacker)); // Living World: a live bot's exp as its cold hunting earns it
 								attacker.addExpAndSp(addExp, addSp, useVitalityRate());
 								if ((addExp > 0) && useVitalityRate())
 								{
@@ -1451,6 +1453,24 @@ public class Attackable extends Npc
 	 * @param totalDamage The total damage done
 	 * @return
 	 */
+	/**
+	 * Living World (cold bot sim 4.0): the exp and SP a lone killer of this level gets from this monster, as
+	 * {@link #calculateRewards} gives them (the level gap rules, the champion bonus); the killer's own rate stats are
+	 * applied by the caller.
+	 * @param charLevel the killer's level
+	 * @return [exp, sp]
+	 */
+	public double[] soloExpSp(int charLevel)
+	{
+		final double[] expSp = calculateExpAndSp(charLevel, 1, 1);
+		if (ChampionMonstersConfig.CHAMPION_ENABLE && _champion)
+		{
+			expSp[0] *= ChampionMonstersConfig.CHAMPION_REWARDS_EXP_SP;
+			expSp[1] *= ChampionMonstersConfig.CHAMPION_REWARDS_EXP_SP;
+		}
+		return expSp;
+	}
+	
 	private double[] calculateExpAndSp(int charLevel, long damage, long totalDamage)
 	{
 		final int levelDiff = charLevel - getLevel();

@@ -1,0 +1,904 @@
+/*
+ * Copyright (c) 2013 L2jMobius
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be
+ * included in all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+ * WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+ * IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ */
+package org.l2jmobius.gameserver.livingpop;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.logging.Logger;
+
+import org.l2jmobius.gameserver.ai.Intention;
+import org.l2jmobius.gameserver.config.custom.AutoPlayConfig;
+import org.l2jmobius.gameserver.managers.PhantomFightRules;
+import org.l2jmobius.gameserver.managers.PhantomManager;
+import org.l2jmobius.gameserver.data.xml.ItemData;
+import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.WorldObject;
+import org.l2jmobius.gameserver.model.WorldRegion;
+import org.l2jmobius.gameserver.managers.PhantomServitorRules;
+import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.actor.instance.Monster;
+import org.l2jmobius.gameserver.model.events.EventType;
+import org.l2jmobius.gameserver.model.item.ItemTemplate;
+import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
+import org.l2jmobius.gameserver.model.skill.AbnormalType;
+import org.l2jmobius.gameserver.model.skill.Skill;
+import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
+import org.l2jmobius.gameserver.model.stats.Formulas;
+import org.l2jmobius.gameserver.model.stats.Stat;
+import org.l2jmobius.gameserver.model.actor.enums.npc.DropType;
+
+/**
+ * Cold bot sim 4.0, step 3: the fight loop. A cold bot spends its span's time fight by fight, each fight a real free
+ * monster near it, picked the way the hot hunter picks (PhantomManager.nearestFreeMonster: the level window and home
+ * radius of PhantomFightRules.livingFit, of the 8 nearest the one that drags in the fewest aggressive joiners, never one
+ * whose fight would cost more than its current HP allows, PhantomManager.outmatchedBy), plus what a cold bot cannot see
+ * (3.0's LiveGround: a monster in combat, with a target or an attack intent, a raid or minion group, one a script reacts
+ * to, or one within 3,000 of a real player is left alone). The fight is settled from the bot's matchup table with the
+ * live monster's own numbers: its joiners (clan help in range, aggressive ones in aggro range) are fought in turn while the
+ * rest keep hitting, the death roll reads the fight's spread against the HP the bot starts with, and a survived fight kills
+ * every monster in it for real (no reward from the server, its own respawn starts) and rolls their real drops and the
+ * server's exp. Then the hot bot's after-kill pause, and a rest when it is low. Nothing is played out hit by hit.
+ * A rest walks to the spot's rest point first (ColdGround); a pack verdict pulls the free monsters within grab range of the
+ * prey and fights them together (ColdMatchup.pack).
+ * shortcut: the walk is to where the monster stands from where the bot last fought (no path, as the step 1 reachability
+ * check stands in for it); a pulled pack is fought as the prey's own type, whatever its members are; a span's reagent use
+ * is not cut short when the bag runs out mid-span (what it used is taken out, as much as it has, at the span's end).
+ */
+public final class ColdLoop
+{
+	private static final Logger LOGGER = Logger.getLogger(ColdLoop.class.getName());
+
+	/** PhantomManager.AGGRO_CANDIDATES: of the nearest this many are weighed by the joiners they pull. */
+	private static final int CANDIDATES = 8;
+	/** The height a hunter does not climb for a monster (PhantomManager.nearestFreeMonster). */
+	private static final int HEIGHT_LIMIT = 800;
+	/** 3.0's LiveGround: a cold bot leaves alone a monster this close to a real player. */
+	private static final int PLAYER_RANGE = 3000;
+	/** PhantomManager.POST_KILL_DELAY_MIN/MAX, LOOT_WALK_MAX. */
+	static final long PAUSE_MIN = 1200;
+	static final long PAUSE_MAX = 3200;
+	private static final long LOOT_MAX = 20000;
+	/** PhantomManager.ROAM_MIN_DISTANCE / ROAM_RADIUS: with nothing in reach the hunter roams around its spot. */
+	static final int ROAM_MIN = 400;
+	static final int ROAM_MAX = 1200;
+	/** PhantomManager.LIVING_REST_SIT_PERCENT / LIVING_REST_MP_SIT_PERCENT / REST_STAND_PERCENT / REST_MP_STAND_PERCENT. */
+	static final int SIT_HP = 50;
+	/** PhantomManager.REST_POINT_ARRIVE: this close to its rest point it has arrived. */
+	static final int REST_POINT_ARRIVE = 150;
+	static final int SIT_MP = 50;
+	static final int STAND_HP = 85;
+	static final int STAND_MP = 100;
+	/** The server's regen multipliers (Formulas.calcHpRegen): x1.1 standing, x1.5 sitting, x0.7 running, per 3 s. */
+	static final double SIT_OVER_STAND = 1.5 / 1.1;
+	static final double RUN_OVER_STAND = 0.7 / 1.1;
+	static final double REGEN_TICK_S = 3;
+
+	/**
+	 * Where and how the bot starts the span.
+	 * @param level its level
+	 * @param x where it stands
+	 * @param y where it stands
+	 * @param z where it stands
+	 * @param homeX its spot
+	 * @param homeY its spot
+	 * @param homeZ its spot
+	 * @param hp the HP it carries
+	 * @param mp the MP it carries
+	 * @param potionItem the potion it drinks (the first kind it carries, in id order; 0 for none)
+	 * @param potions how many of that kind
+	 * @param shots the shots it carries (soulshots or spiritshots, whichever it fires)
+	 * @param spoiler whether it spoils (its class does)
+	 * @param crystals the crystals its servitor's upkeep and summons take, that it carries (a summoner without them fights alone)
+	 * @param noPet its verdict says its servitor does not pay at this spot
+	 * @param rest its spot's rest point (ColdGround), or null to rest where it stands
+	 * @param pack its pack verdict at this spot: the monsters its pull gathers (1: it fights what comes)
+	 * @param prefer the monster types it hunts first when any is in reach (a class quest's hunt), empty for none
+	 */
+	public record Start(int level, int x, int y, int z, int homeX, int homeY, int homeZ, double hp, double mp, int potionItem, long potions, long shots, boolean spoiler, long crystals, boolean noPet, ZoneCatalog.Point rest, int pack, Set<Integer> prefer)
+	{
+		/** A start with no preferred monsters. */
+		public Start(int level, int x, int y, int z, int homeX, int homeY, int homeZ, double hp, double mp, int potionItem, long potions, long shots, boolean spoiler, long crystals, boolean noPet, ZoneCatalog.Point rest, int pack)
+		{
+			this(level, x, y, z, homeX, homeY, homeZ, hp, mp, potionItem, potions, shots, spoiler, crystals, noPet, rest, pack, Set.of());
+		}
+
+		/** A start that fights what comes (no pack pulled). */
+		public Start(int level, int x, int y, int z, int homeX, int homeY, int homeZ, double hp, double mp, int potionItem, long potions, long shots, boolean spoiler, long crystals, boolean noPet, ZoneCatalog.Point rest)
+		{
+			this(level, x, y, z, homeX, homeY, homeZ, hp, mp, potionItem, potions, shots, spoiler, crystals, noPet, rest, 1);
+		}
+
+		/** A start with no rest point: it rests where it stands. */
+		public Start(int level, int x, int y, int z, int homeX, int homeY, int homeZ, double hp, double mp, int potionItem, long potions, long shots, boolean spoiler, long crystals, boolean noPet)
+		{
+			this(level, x, y, z, homeX, homeY, homeZ, hp, mp, potionItem, potions, shots, spoiler, crystals, noPet, null, 1);
+		}
+	}
+
+	/**
+	 * What the span did.
+	 * @param kills monsters killed, by type
+	 * @param exp experience earned (the server's level gap rules and the bot's own rate stats)
+	 * @param sp SP earned
+	 * @param drops items rolled from the kills' real drop lists (adena included, item 57)
+	 * @param died whether a fight killed it (the span ends there)
+	 * @param potions potions drunk
+	 * @param shots shots fired
+	 * @param hp the HP it ends with
+	 * @param mp the MP it ends with
+	 * @param x where it ends
+	 * @param y where it ends
+	 * @param z where it ends
+	 * @param fightMs time spent fighting
+	 * @param restMs time spent sitting
+	 * @param walkMs time spent walking to monsters and loot, and pausing after kills
+	 * @param searchMs time spent roaming with nothing in reach
+	 * @param dry whether most of the span went on searching (the spot ran dry)
+	 * @param crystalItem the crystal its servitor took (0 for none)
+	 * @param crystals how many of them it used (upkeep and summons)
+	 * @param potionsWanted times its fights reached for a potion, with or without one in the bag (its stock follows it, 3.0)
+	 * @param items the items its skills consumed (reagents per cast; crystals and reagents of the self buffs and cubics it kept up), by item id
+	 * @param state the charges, self buffs and servitor it carries at the end (ColdRotation.steadyState of its last fight; NONE when it fought none)
+	 * @param revives in a party: each time a member raised it, the experience percent the raise gave back
+	 */
+	public record Result(Map<Integer, Integer> kills, double exp, double sp, Map<Integer, Long> drops, boolean died, long potions, long shots, double hp, double mp, int x, int y, int z, long fightMs, long restMs, long walkMs, long searchMs, boolean dry, int crystalItem, long crystals, long potionsWanted, Map<Integer, Double> items, CarriedState state, List<Double> revives)
+	{
+		/** A span with no raise (solo). */
+		public Result(Map<Integer, Integer> kills, double exp, double sp, Map<Integer, Long> drops, boolean died, long potions, long shots, double hp, double mp, int x, int y, int z, long fightMs, long restMs, long walkMs, long searchMs, boolean dry, int crystalItem, long crystals, long potionsWanted, Map<Integer, Double> items, CarriedState state)
+		{
+			this(kills, exp, sp, drops, died, potions, shots, hp, mp, x, y, z, fightMs, restMs, walkMs, searchMs, dry, crystalItem, crystals, potionsWanted, items, state, List.of());
+		}
+
+		/** @return how many monsters it killed */
+		public int killCount()
+		{
+			return kills.values().stream().mapToInt(Integer::intValue).sum();
+		}
+	}
+
+	private ColdLoop()
+	{
+	}
+
+	/**
+	 * Spends a span's time fight by fight. Resolver thread; it reads the live world and kills real monsters.
+	 * @param table the bot's matchup table (its body)
+	 * @param start where and how it starts
+	 * @param budgetMs the span's time
+	 * @param realKills whether its zone kills real monsters (the per-zone setting); without, nothing is killed or picked
+	 * @param rng the random source
+	 * @return what it did
+	 */
+	public static Result hunt(ColdMatchup table, Start start, long budgetMs, boolean realKills, Random rng)
+	{
+		return hunt(table, start, budgetMs, realKills, rng, null, null);
+	}
+
+	/**
+	 * The tables a hunter fights from once the shots it started with are spent mid-span: its body with no shots charged.
+	 * @param base its table with no shots
+	 * @param herbed that table with buff herbs on (null to leave buff herbs unused once out of shots)
+	 */
+	public record Unshot(java.util.function.Supplier<ColdMatchup> base, Function<List<Skill>, ColdMatchup> herbed)
+	{
+	}
+
+	/** As {@link #hunt(ColdMatchup, Start, long, boolean, Random, Function, Unshot)}, its shots lasting the whole span. */
+	public static Result hunt(ColdMatchup base, Start start, long budgetMs, boolean realKills, Random rng, Function<List<Skill>, ColdMatchup> herbed)
+	{
+		return hunt(base, start, budgetMs, realKills, rng, herbed, null);
+	}
+
+	/**
+	 * As {@link #hunt(ColdMatchup, Start, long, boolean, Random)}, with the buff herbs its kills drop: each lasts its
+	 * abnormal time of hunt time, and while any is on, fights are settled from the table of its body with them on.
+	 * @param base the bot's matchup table (its body)
+	 * @param start where and how it starts
+	 * @param budgetMs the span's time
+	 * @param realKills whether its zone kills real monsters
+	 * @param rng the random source
+	 * @param herbed its table with these herb buffs on its body (the base table when none of them matter to it); null to leave buff herbs unused
+	 * @param unshot its tables with no shots charged, fought from once the shots it started with are spent (at a fight's end); null to keep the start's
+	 * @return what it did
+	 */
+	public static Result hunt(ColdMatchup base, Start start, long budgetMs, boolean realKills, Random rng, Function<List<Skill>, ColdMatchup> herbed, Unshot unshot)
+	{
+		boolean charged = (unshot != null) && (start.shots() > 0); // fighting from a table with shots it may run out of
+		ColdMatchup table = base;
+		Player body = table.body();
+		double maxHp = body.getMaxHp();
+		double maxMp = body.getMaxMp();
+		double runSpeed = Math.max(1, body.getRunSpeed());
+		double hpRegen = Formulas.calcHpRegen(body) / REGEN_TICK_S; // a second, standing
+		double mpRegen = Formulas.calcMpRegen(body) / REGEN_TICK_S;
+		double lifeHp = ColdCubics.lifeRegen(body); // HP a second its Life Cubic gives (0 for none)
+		final Map<AbnormalType, Skill> herbOn = new HashMap<>(); // the buff herbs on it, one per abnormal type as the server keeps them
+		final Map<AbnormalType, Long> herbUntil = new HashMap<>(); // when each runs out, in hunt time
+		// shortcut: herbs still on when the span ends lapse (not carried to the next span or a hot handoff); carry them in CarriedState if spans get short.
+		List<Skill> herbSet = List.of(); // the herbs its current table has on
+		final boolean mage = body.isMageClass();
+		final boolean ownPet = ColdBody.petOf(body) != null; // a bot's wolf or hatchling, out in every fight (it needs no crystals)
+		final Map<Integer, Integer> kills = new HashMap<>();
+		final Map<Integer, Long> drops = new HashMap<>();
+		double hp = Math.min(maxHp, start.hp());
+		double mp = Math.min(maxMp, start.mp());
+		double exp = 0;
+		double sp = 0;
+		long potions = start.potions();
+		long shots = start.shots();
+		double x = start.x();
+		double y = start.y();
+		final int z = start.z();
+		long spent = 0;
+		long fightMs = 0;
+		long restMs = 0;
+		long walkMs = 0;
+		long searchMs = 0;
+		boolean died = false;
+		final Set<Integer> taken = new HashSet<>();
+		double crystals = start.crystals();
+		int crystalItem = 0;
+		double upkeepMp = 0; // self buffs kept up across fights: their recast MP a millisecond and share of the time (ColdRotation.fight)
+		double upkeepShare = 0;
+		Map<Integer, Double> upkeepItems = Map.of();
+		final Map<Integer, Double> items = new HashMap<>();
+		double cubicDrawn = 0;
+		ColdRotation.Fight last = null;
+		long upkept = 0;
+		long wanted = 0;
+		while (!died && (spent < budgetMs) && realKills)
+		{
+			final double life = (!start.noPet() && (crystals >= 1)) ? lifeHp : 0; // its Life Cubic heals out of a fight too, while it has the crystals to keep it
+			// The self buffs' recasts over the time since the last charge, fighting or not.
+			if (spent > upkept)
+			{
+				final long since = spent - upkept;
+				mp = Math.max(0, mp - (upkeepMp * since));
+				for (Map.Entry<Integer, Double> item : upkeepItems.entrySet())
+				{
+					items.merge(item.getKey(), item.getValue() * since, Double::sum);
+					if (PhantomServitorRules.isCrystal(item.getKey()))
+					{
+						final double drawn = Math.min(crystals, item.getValue() * since); // its cubics' crystals come from the same bag
+						crystals -= drawn;
+						cubicDrawn += drawn; // reported with the items, not with the servitor's crystals
+					}
+				}
+				final long recast = Math.round(since * upkeepShare);
+				walkMs += recast;
+				spent += recast;
+				upkept = spent;
+				if (spent >= budgetMs)
+				{
+					break; // the recasts used up the span: no rest or fight past its end
+				}
+			}
+
+			// Rest the way hot bots rest: low HP or MP at a quiet moment, until 85% HP and full MP.
+			if (((hp * 100) < (SIT_HP * maxHp)) || ((mp * 100) < (SIT_MP * maxMp)))
+			{
+				// It walks to its spot's rest point first (the walk back is the next pick's walk from there).
+				if ((start.rest() != null) && (Math.hypot(start.rest().x() - x, start.rest().y() - y) > REST_POINT_ARRIVE))
+				{
+					final long fullWalk = Math.round((Math.hypot(start.rest().x() - x, start.rest().y() - y) / runSpeed) * 1000);
+					final long toRest = Math.max(0L, Math.min(budgetMs - spent, fullWalk));
+					hp = Math.min(maxHp, hp + (((hpRegen * RUN_OVER_STAND) + life) * (toRest / 1000.0)));
+					mp = Math.min(maxMp, mp + (mpRegen * RUN_OVER_STAND * (toRest / 1000.0)));
+					if (toRest < fullWalk)
+					{
+						// The span ends on the way: it stops where the time ran out, not at the rest point.
+						final double part = (fullWalk > 0) ? ((double) toRest / fullWalk) : 1.0;
+						x += (start.rest().x() - x) * part;
+						y += (start.rest().y() - y) * part;
+					}
+					else
+					{
+						x = start.rest().x();
+						y = start.rest().y();
+					}
+					walkMs += toRest;
+					spent += toRest; // then it sits there, as the hot bot does once it set off
+				}
+				final double hpS = (hpRegen > 0) ? Math.max(0, ((STAND_HP / 100.0) * maxHp) - hp) / (((hpRegen * SIT_OVER_STAND) + life)) : 0;
+				final double net = (mpRegen * SIT_OVER_STAND) - (upkeepMp * 1000); // its kept buffs' recasts drain it while it sits too
+				final double sitMpRegen = (net > 0) ? net : (mpRegen * SIT_OVER_STAND); // recasts it cannot pay sitting are left to lapse
+				final double mpS = (sitMpRegen > 0) ? Math.max(0, ((STAND_MP / 100.0) * maxMp) - mp) / sitMpRegen : 0;
+				final long sit = Math.max(0L, Math.min(budgetMs - spent, Math.round(Math.max(hpS, mpS) * 1000)));
+				hp = Math.min(maxHp, hp + (((hpRegen * SIT_OVER_STAND) + life) * (sit / 1000.0)));
+				mp = Math.min(maxMp, mp + (mpRegen * SIT_OVER_STAND * (sit / 1000.0)));
+				restMs += sit;
+				spent += sit;
+				continue;
+			}
+
+			// Out of shots: from here on it fights uncharged, as the hot hunter does with an empty shot stack.
+			if (charged && (shots <= 0))
+			{
+				charged = false;
+				final ColdMatchup dry = unshot.base().get();
+				if (dry != null)
+				{
+					base = dry;
+					herbed = unshot.herbed();
+					final ColdMatchup now = ((herbed == null) || herbSet.isEmpty()) ? base : herbed.apply(herbSet);
+					table = (now != null) ? now : base;
+					if (herbed == null)
+					{
+						herbSet = List.of();
+						herbOn.clear();
+						herbUntil.clear();
+					}
+					body = table.body();
+					maxHp = body.getMaxHp();
+					maxMp = body.getMaxMp();
+					runSpeed = Math.max(1, body.getRunSpeed());
+					hpRegen = Formulas.calcHpRegen(body) / REGEN_TICK_S;
+					mpRegen = Formulas.calcMpRegen(body) / REGEN_TICK_S;
+					lifeHp = ColdCubics.lifeRegen(body);
+					hp = Math.min(maxHp, hp);
+					mp = Math.min(maxMp, mp);
+				}
+			}
+
+			// The buff herbs on it now: fights are settled from its body with them on.
+			if (herbed != null)
+			{
+				for (java.util.Iterator<Map.Entry<AbnormalType, Long>> it = herbUntil.entrySet().iterator(); it.hasNext();)
+				{
+					final Map.Entry<AbnormalType, Long> until = it.next();
+					if (until.getValue() <= spent)
+					{
+						herbOn.remove(until.getKey());
+						it.remove();
+					}
+				}
+				final List<Skill> on = new ArrayList<>(herbOn.values());
+				on.sort(Comparator.comparingInt(Skill::getId));
+				if (!on.equals(herbSet))
+				{
+					herbSet = on;
+					final ColdMatchup now = on.isEmpty() ? base : herbed.apply(on);
+					table = (now != null) ? now : base;
+					body = table.body();
+					maxHp = body.getMaxHp();
+					maxMp = body.getMaxMp();
+					runSpeed = Math.max(1, body.getRunSpeed()); // Herb of Speed
+					hpRegen = Formulas.calcHpRegen(body) / REGEN_TICK_S;
+					mpRegen = Formulas.calcMpRegen(body) / REGEN_TICK_S;
+					lifeHp = ColdCubics.lifeRegen(body);
+					hp = Math.min(maxHp, hp);
+					mp = Math.min(maxMp, mp);
+				}
+			}
+
+			// Pick a real monster the way the hot hunter picks.
+			body.setCurrentHp(hp);
+			final List<Monster> around = monsters((int) x, (int) y, z, searchRange() + 1500);
+			final Monster target = pick(body, start, around, x, y, z, taken);
+			if (target == null)
+			{
+				// Nothing free in reach: roam 400 to 1,200 around the spot, as hot bots do.
+				final double angle = rng.nextDouble() * Math.PI * 2;
+				final double radius = ROAM_MIN + (rng.nextDouble() * (ROAM_MAX - ROAM_MIN));
+				final double nx = start.homeX() + (Math.cos(angle) * radius);
+				final double ny = start.homeY() + (Math.sin(angle) * radius);
+				final long walk = Math.min(budgetMs - spent, Math.max(1000, Math.round((Math.hypot(nx - x, ny - y) / runSpeed) * 1000)));
+				hp = Math.min(maxHp, hp + (((hpRegen * RUN_OVER_STAND) + life) * (walk / 1000.0)));
+				mp = Math.min(maxMp, mp + (mpRegen * RUN_OVER_STAND * (walk / 1000.0)));
+				x = nx;
+				y = ny;
+				searchMs += walk;
+				spent += walk;
+				continue;
+			}
+
+			// Walk to it (a caster stops at its casting range).
+			final double distance = Math.max(0, Math.hypot(target.getX() - x, target.getY() - y) - (mage ? 650 : body.getPhysicalAttackRange()));
+			final long walk = Math.round((distance / runSpeed) * 1000);
+			hp = Math.min(maxHp, hp + (((hpRegen * RUN_OVER_STAND) + life) * (walk / 1000.0)));
+			mp = Math.min(maxMp, mp + (mpRegen * RUN_OVER_STAND * (walk / 1000.0)));
+			walkMs += walk;
+			spent += walk;
+
+			// The fight: the target and its joiners, fought in turn, the ones still standing hitting all along.
+			// A pack: the free monsters standing within grab range of the prey are pulled to it, as the hot gatherPack tags them,
+			// up to its verdict's size, and fought together (its area skills hit them all) while it has the MP for that fight.
+			List<Monster> pulled = (start.pack() > 1) ? pull(target, around, taken, start.pack() - 1) : List.of();
+			ColdRotation.Fight packFight = pulled.isEmpty() ? null : table.pack(target.getId(), 1 + pulled.size(), !start.noPet() && (ownPet || (crystals >= 1)));
+			if ((packFight == null) || packFight.stalemate() || (mp < packFight.mpUsed())) // a pack it cannot finish: it fights the prey alone
+			{
+				packFight = null;
+				pulled = List.of();
+			}
+			final List<Monster> foes = new ArrayList<>(joiners(target, around, taken));
+			foes.removeAll(pulled);
+			foes.add(target);
+			double fightTime = 0;
+			double taken2 = 0;
+			double variance = 0;
+			double healed = 0;
+			double mpUsed = 0;
+			double shotsUsed = 0;
+			ColdRotation.Fight first = null;
+			for (int i = 0; i < foes.size(); i++)
+			{
+				final ColdMatchup.Row row = table.row(foes.get(i).getId());
+				if (row == null)
+				{
+					continue;
+				}
+				final ColdRotation.Fight fight = ((packFight != null) && (foes.get(i) == target)) ? packFight : row.at(mp - mpUsed, !start.noPet() && (ownPet || (crystals >= 1)));
+				first = (first == null) ? fight : first;
+				last = fight;
+				upkeepMp = fight.upkeepMpPerMs();
+				upkeepShare = fight.upkeepCastShare();
+				upkeepItems = fight.upkeepItemsPerMs();
+				// The live monster's own HP (a champion, a hurt one) scales its fight.
+				final double scale = Math.max(0.05, foes.get(i).getCurrentHp() / Math.max(1, ColdBody.monster(foes.get(i).getId()).getMaxHp()));
+				final double ms = fight.ms() * scale;
+				fightTime += ms;
+				taken2 += fight.hpTaken() * scale;
+				variance += fight.hpVariance() * scale;
+				healed += fight.hpHealed() * scale;
+				mpUsed += Math.max(0, fight.mpUsed() * scale);
+				shotsUsed += (fight.soulshots() + fight.spiritshots()) * scale;
+				// The reagents its casts consumed (Spirit Ore, Cursed Bone ...), read from the skills it cast.
+				for (Map.Entry<Integer, Integer> cast : fight.casts().entrySet())
+				{
+					final org.l2jmobius.gameserver.model.skill.Skill skill = body.getKnownSkill(cast.getKey());
+					if ((skill != null) && (skill.getItemConsumeId() > 0) && (skill.getItemConsumeCount() > 0))
+					{
+						items.merge(skill.getItemConsumeId(), cast.getValue() * skill.getItemConsumeCount() * scale, Double::sum);
+					}
+				}
+				// The others still on their feet hit it meanwhile, at their own rate against it.
+				for (int j = i + 1; j < foes.size(); j++)
+				{
+					final ColdMatchup.Row other = table.row(foes.get(j).getId());
+					if ((other != null) && (other.full().ms() > 0))
+					{
+						taken2 += other.full().hpTaken() * (ms / other.full().ms());
+						variance += other.full().hpVariance() * (ms / other.full().ms());
+					}
+				}
+				if (fight.stalemate())
+				{
+					fightTime = ColdRotation.STALEMATE_MS;
+					break;
+				}
+			}
+			if (first == null)
+			{
+				taken.add(target.getObjectId());
+				continue;
+			}
+			final ColdRotation.Fight whole = new ColdRotation.Fight(Math.round(fightTime), fightTime >= ColdRotation.STALEMATE_MS, mpUsed, taken2, variance, healed, shotsUsed, 0, Map.of(), 0, first.spoiled(), first.pet());
+			final double[] drank = table.potions(start.potionItem(), potions, hp, maxHp, whole);
+			wanted += (long) table.potions((start.potionItem() != 0) ? start.potionItem() : LivingSupplies.POTION_IDS[0], Long.MAX_VALUE, hp, maxHp, whole)[0]; // reached for, with or without one in the bag (3.0)
+			final double death = ColdMatchup.deathChance(hp, whole, drank[1]);
+			final long ms = Math.round(fightTime); // a fight it started runs to its end, past the span if it must (the caller carries the overrun)
+			fightMs += ms;
+			spent += ms;
+			potions -= (long) drank[0];
+			shots = Math.max(0, shots - Math.round(Math.min(shots, shotsUsed)));
+			mp = Math.max(0, mp - mpUsed);
+			final ColdRotation.Pet pet = first.pet();
+			if (pet != null)
+			{
+				// The servitor's upkeep while it fought, and a new one called after the fight if the monster killed it (cast time, MP, crystals).
+				crystalItem = pet.crystalItem();
+				crystals -= pet.crystalsPerMs() * ms;
+				if (pet.died())
+				{
+					final org.l2jmobius.gameserver.model.skill.Skill summon = body.getKnownSkill(pet.summonSkill());
+					if (summon != null)
+					{
+						final long cast = ColdRotation.castMs(body, summon);
+						spent += cast;
+						walkMs += cast;
+						mp = Math.max(0, mp - summon.getMpConsume());
+						crystals -= Math.max(0, summon.getItemConsumeCount());
+					}
+				}
+				crystals = Math.max(0, crystals);
+			}
+			if (rng.nextDouble() < death)
+			{
+				died = true;
+				hp = 0;
+				break;
+			}
+			hp = Math.max(1, Math.min(maxHp, (hp + healed + drank[1]) - taken2));
+			if (whole.stalemate())
+			{
+				taken.add(target.getObjectId()); // it gave up on a fight it could not win
+				continue;
+			}
+
+			// Every monster in it dies for real, and pays out by the server's rules.
+			foes.addAll(pulled); // the pack died with its prey
+			for (Monster foe : foes)
+			{
+				taken.add(foe.getObjectId());
+				if (!kill(foe))
+				{
+					continue; // a player took it first: no credit for a death the bot did not cause
+				}
+				final double[] expSp = foe.soloExpSp(start.level());
+				exp += body.calcStat(Stat.EXPSP_RATE, expSp[0], null, null) * ((pet == null) ? 1 : pet.expShare()); // a servitor out takes its share
+				sp += body.calcStat(Stat.EXPSP_RATE, expSp[1], null, null);
+				// A spoiler's spoil on the target, with the chance it landed in the fight; its sweep takes the spoil list's real roll.
+				if ((foe == target) && (whole.spoiled() > 0) && (rng.nextDouble() < whole.spoiled()))
+				{
+					final List<ItemHolder> swept = foe.getTemplate().calculateDrops(DropType.SPOIL, foe, body);
+					if (swept != null)
+					{
+						for (ItemHolder item : swept)
+						{
+							drops.merge(item.getId(), (long) item.getCount(), Long::sum);
+						}
+					}
+				}
+				final List<ItemHolder> rolled = foe.getTemplate().calculateDrops(DropType.DROP, foe, body);
+				if (rolled != null) // null when nothing dropped
+				{
+					for (ItemHolder drop : rolled)
+					{
+						final ItemTemplate item = ItemData.getInstance().getTemplate(drop.getId());
+						if ((item != null) && item.hasExImmediateEffect())
+						{
+							// A herb is used where it drops, as the hot bot's pickup uses it, never carried.
+							final double[] after = useHerb(body, item, hp, mp);
+							hp = after[0];
+							mp = after[1];
+							if ((herbed != null) && (item.getSkills() != null))
+							{
+								for (SkillHolder holder : item.getSkills())
+								{
+									final Skill buff = holder.getSkill();
+									if ((buff == null) || !buff.isContinuous())
+									{
+										continue;
+									}
+									// As the server: one per abnormal type, an equal or higher level takes the slot and its time starts over.
+									final Skill held = herbOn.get(buff.getAbnormalType());
+									if ((held == null) || (buff.getAbnormalLevel() >= held.getAbnormalLevel()))
+									{
+										herbOn.put(buff.getAbnormalType(), buff);
+										herbUntil.put(buff.getAbnormalType(), spent + (buff.getAbnormalTime() * 1000L));
+									}
+								}
+							}
+							continue;
+						}
+						drops.merge(drop.getId(), (long) drop.getCount(), Long::sum);
+					}
+				}
+				kills.merge(foe.getId(), 1, Integer::sum);
+			}
+			x = target.getX();
+			y = target.getY();
+
+			// The hot after-kill pause, and the walk to the loot (a mage walks over to the corpse).
+			final long pause = PAUSE_MIN + (long) (rng.nextDouble() * (PAUSE_MAX - PAUSE_MIN));
+			final long loot = mage ? Math.min(LOOT_MAX, Math.round((650 / runSpeed) * 1000)) : 0;
+			hp = Math.min(maxHp, hp + ((hpRegen + life) * ((pause + loot) / 1000.0)));
+			mp = Math.min(maxMp, mp + (mpRegen * ((pause + loot) / 1000.0)));
+			walkMs += pause + loot;
+			spent += pause + loot;
+		}
+		final boolean dry = (budgetMs > 0) && (searchMs > (budgetMs / 2));
+		return new Result(kills, exp, sp, drops, died, start.potions() - potions, start.shots() - shots, hp, mp, (int) x, (int) y, z, fightMs, restMs, walkMs, searchMs, dry, crystalItem, Math.round(start.crystals() - crystals - cubicDrawn), wanted, items, (last == null) ? CarriedState.NONE : ColdRotation.steadyState(body, last));
+	}
+
+	/**
+	 * Uses a herb on the body: its instant skills (Herb of Life/Mana/Recovery) refill HP and MP by the server's own heal
+	 * effects, read back off the body. The buff herbs' timed skills are left to the hunt (its herbed table).
+	 * @param body the bot's body
+	 * @param herb the herb that dropped
+	 * @param hp the bot's HP now
+	 * @param mp the bot's MP now
+	 * @return {HP, MP} after the herb
+	 */
+	static double[] useHerb(Player body, ItemTemplate herb, double hp, double mp)
+	{
+		if (herb.getSkills() == null)
+		{
+			return new double[]
+			{
+				hp,
+				mp
+			};
+		}
+		body.setCurrentHp(hp);
+		body.setCurrentMp(mp);
+		for (SkillHolder holder : herb.getSkills())
+		{
+			final Skill skill = holder.getSkill();
+			if ((skill != null) && !skill.isContinuous())
+			{
+				skill.applyEffects(body, body);
+			}
+		}
+		return new double[]
+		{
+			body.getCurrentHp(),
+			body.getCurrentMp()
+		};
+	}
+
+	/** @return how far from where it stands the hunter looks for a monster (AutoPlay's long range, as the hot pick) */
+	static int searchRange()
+	{
+		return AutoPlayConfig.AUTO_PLAY_LONG_RANGE;
+	}
+
+	/**
+	 * The hot pick (PhantomManager.nearestFreeMonster), on what a cold bot may take: in its level window and home radius,
+	 * of the 8 nearest the one that pulls the fewest aggressive joiners, never one it would lose to.
+	 */
+	static Monster pick(Player body, Start start, List<Monster> around, double x, double y, int z, Set<Integer> taken)
+	{
+		final List<Monster> nearby = new ArrayList<>();
+		final List<Monster> fits = new ArrayList<>();
+		final List<Monster> low = new ArrayList<>();
+		for (Monster m : around)
+		{
+			if (m.isDead() || m.isAlikeDead())
+			{
+				continue;
+			}
+			nearby.add(m);
+			if ((Math.hypot(m.getX() - x, m.getY() - y) > searchRange()) || (Math.abs(m.getZ() - z) >= HEIGHT_LIMIT) || !free(m, taken) || PhantomManager.isPhantomForbiddenTarget(m))
+			{
+				continue;
+			}
+			final PhantomFightRules.LivingFit fit = PhantomFightRules.livingFit(start.level(), m.getLevel(), Math.hypot(m.getX() - start.homeX(), m.getY() - start.homeY()));
+			if (fit == PhantomFightRules.LivingFit.FITS)
+			{
+				fits.add(m);
+			}
+			else if (fit == PhantomFightRules.LivingFit.LOW)
+			{
+				low.add(m);
+			}
+		}
+		List<Monster> candidates = fits.isEmpty() ? low : fits;
+		if (!start.prefer().isEmpty())
+		{
+			// A class quest's hunt: its monsters first, as the hot hunter takes them (PhantomManager.nearestFreeMonster), the others when none is in reach.
+			final List<Monster> wanted = new ArrayList<>();
+			for (Monster m : fits.isEmpty() ? low : fits)
+			{
+				if (start.prefer().contains(m.getId()))
+				{
+					wanted.add(m);
+				}
+			}
+			if (wanted.isEmpty())
+			{
+				for (Monster m : low)
+				{
+					if (start.prefer().contains(m.getId()))
+					{
+						wanted.add(m);
+					}
+				}
+			}
+			if (!wanted.isEmpty())
+			{
+				candidates = wanted;
+			}
+		}
+		candidates.sort(Comparator.comparingDouble(m -> Math.hypot(m.getX() - x, m.getY() - y)));
+		Monster best = null;
+		int bestPulled = Integer.MAX_VALUE;
+		for (int i = 0; (i < candidates.size()) && (i < CANDIDATES); i++)
+		{
+			final Monster candidate = candidates.get(i);
+			final List<Monster> pulled = PhantomManager.aggroPulled(candidate, nearby);
+			body.setXYZInvisible((int) x, (int) y, z); // outmatchedBy reads the body's stats against the live monster
+			if (PhantomManager.outmatchedBy(body, candidate, pulled))
+			{
+				continue;
+			}
+			if (pulled.size() < bestPulled)
+			{
+				bestPulled = pulled.size();
+				best = candidate;
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * The monsters that join a fight with the target, as the server calls them (AttackableAI): its clan within its help
+	 * range plus its collision radius, and the aggressive ones whose aggro range covers it.
+	 */
+	static List<Monster> joiners(Monster target, List<Monster> around, Set<Integer> taken)
+	{
+		final List<Monster> joined = new ArrayList<>();
+		final Set<Integer> clans = new HashSet<>();
+		if (target.getTemplate().getClans() != null)
+		{
+			clans.addAll(target.getTemplate().getClans());
+		}
+		final double help = target.getTemplate().getClanHelpRange() + target.getTemplate().getCollisionRadius();
+		for (Monster m : around)
+		{
+			if ((m == target) || m.isDead() || !free(m, taken))
+			{
+				continue;
+			}
+			final double d = m.calculateDistance2D(target);
+			boolean called = false;
+			if ((d <= help) && (m.getTemplate().getClans() != null))
+			{
+				for (Integer clan : m.getTemplate().getClans())
+				{
+					called |= clans.contains(clan);
+				}
+			}
+			if (called || (m.isAggressive() && (m.getAggroRange() > 0) && (d <= m.getAggroRange())))
+			{
+				joined.add(m);
+			}
+		}
+		joined.sort(Comparator.comparingDouble(m -> m.calculateDistance2D(target)));
+		return joined;
+	}
+
+	/** @return the free monsters within grab range of the prey (PhantomPartyManager.PULL_GRAB_RANGE), nearest first, at most {@code most} of them */
+	static List<Monster> pull(Monster prey, List<Monster> around, Set<Integer> taken, int most)
+	{
+		final List<Monster> free = new ArrayList<>();
+		for (Monster m : around)
+		{
+			if ((m != prey) && free(m, taken) && !PhantomManager.isPhantomForbiddenTarget(m) && (m.calculateDistance2D(prey) <= org.l2jmobius.gameserver.managers.PhantomPartyManager.PULL_GRAB_RANGE)) // the hot gatherPack's own filters (no level window there either)
+			{
+				free.add(m);
+			}
+		}
+		free.sort(Comparator.comparingDouble(m -> m.calculateDistance2D(prey)));
+		return (free.size() > most) ? new ArrayList<>(free.subList(0, most)) : free;
+	}
+
+	/** 3.0's LiveGround: alive, idle, not a raid or minion group, no script watching its death, no real player near. */
+	private static boolean free(Monster m, Set<Integer> taken)
+	{
+		if (m.isDead() || taken.contains(m.getObjectId()) || m.isRaid() || m.isRaidMinion() || m.hasMinions() || (m.getLeader() != null) || m.isInCombat() || (m.getTarget() != null) || !m.getAggroList().isEmpty() || (m.getInstanceId() != 0))
+		{
+			return false;
+		}
+		if (m.hasAI() && (m.getAI().getIntention() == Intention.ATTACK))
+		{
+			return false;
+		}
+		// A script that reacts to this monster's death (its own death listeners or its template's, where AI scripts register):
+		// left to real fights. A kill listener (ON_ATTACKABLE_KILL, the quest drop scripts) fires only for a player killer
+		// (Attackable.doDie), so a cold kill, which has none, never reaches it; a global listener is not about this monster.
+		for (EventType type : new EventType[]
+		{
+			EventType.ON_CREATURE_DEATH,
+			EventType.ON_CREATURE_KILLED
+		})
+		{
+			if (m.hasListener(type) || m.getTemplate().hasListener(type))
+			{
+				return false;
+			}
+		}
+		final int[] players = realPlayers();
+		for (int i = 0; i < players.length; i += 2)
+		{
+			if (Math.hypot(players[i] - m.getX(), players[i + 1] - m.getY()) < PLAYER_RANGE)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Where the real players stood when last read, and when (System.nanoTime). */
+	private record Seen(long at, int[] xy)
+	{
+	}
+
+	private static volatile Seen SEEN = new Seen(Long.MIN_VALUE, new int[0]);
+	/** How long one read of the real players' positions serves: every monster a span weighs within it checks the same list. */
+	private static final long SEEN_NS = 1_000_000_000L;
+
+	/**
+	 * @return the x, y of every real player in the world (a game client attached, not a buddy bot), read once a second at most instead of walking every
+	 *         character in the world for each monster weighed (living bots and town fakes are characters too)
+	 */
+	static int[] realPlayers()
+	{
+		final long now = System.nanoTime();
+		final Seen seen = SEEN;
+		if ((now - seen.at()) < SEEN_NS)
+		{
+			return seen.xy();
+		}
+		final List<Integer> xy = new ArrayList<>();
+		for (Player player : World.getInstance().getPlayers())
+		{
+			if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.getClient().isDetached() && !player.isBuddyBot())
+			{
+				xy.add(player.getX());
+				xy.add(player.getY());
+			}
+		}
+		final int[] out = xy.stream().mapToInt(Integer::intValue).toArray();
+		SEEN = new Seen(now, out);
+		return out;
+	}
+
+	/**
+	 * A real death with no reward from the server; its own respawn starts.
+	 * @return true only when this call killed it: a monster a player killed first (or one whose death failed) pays the bot nothing
+	 */
+	static boolean kill(Monster monster)
+	{
+		if (monster.isDead())
+		{
+			return false;
+		}
+		try
+		{
+			return monster.doDie(null);
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning("ColdLoop: a cold kill of " + monster.getName() + " failed: " + e.getMessage());
+			return false;
+		}
+	}
+
+	/** The monsters within range of a point, from the world regions around it. */
+	static List<Monster> monsters(int x, int y, int z, int range)
+	{
+		final List<Monster> out = new ArrayList<>();
+		final WorldRegion region = World.getInstance().getRegion(x, y, z);
+		if (region == null)
+		{
+			return out;
+		}
+		for (WorldRegion near : region.getSurroundingRegions())
+		{
+			for (WorldObject o : near.getVisibleObjects())
+			{
+				if ((o instanceof Monster m) && (m.getInstanceId() == 0) && (Math.hypot(m.getX() - x, m.getY() - y) <= range))
+				{
+					out.add(m);
+				}
+			}
+		}
+		return out;
+	}
+}

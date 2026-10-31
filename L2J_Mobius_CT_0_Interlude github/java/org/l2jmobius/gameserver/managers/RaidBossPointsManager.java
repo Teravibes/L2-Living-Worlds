@@ -181,24 +181,46 @@ public class RaidBossPointsManager
 	
 	public void updatePointsInDB(Player player, int raidId, int points)
 	{
+		updatePointsInDB(player.getObjectId(), raidId, points);
+	}
+	
+	/**
+	 * As {@link #updatePointsInDB(Player, int, int)}, by character id (a character that is not in the world: a cold Living Population bot).
+	 * @param charId the character
+	 * @param raidId the boss
+	 * @param points its points for that boss
+	 */
+	public void updatePointsInDB(int charId, int raidId, int points)
+	{
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement ps = con.prepareStatement("REPLACE INTO character_raid_points (`charId`,`boss_id`,`points`) VALUES (?,?,?)"))
 		{
-			ps.setInt(1, player.getObjectId());
+			ps.setInt(1, charId);
 			ps.setInt(2, raidId);
 			ps.setInt(3, points);
 			ps.executeUpdate();
 		}
 		catch (Exception e)
 		{
-			LOGGER.log(Level.WARNING, getClass().getSimpleName() + ": Couldn't update char raid points for player: " + player, e);
+			LOGGER.log(Level.WARNING, getClass().getSimpleName() + ": Couldn't update char raid points for character: " + charId, e);
 		}
 	}
 	
 	public void addPoints(Player player, int bossId, int points)
 	{
-		final Map<Integer, Integer> tmpPoint = _list.computeIfAbsent(player.getObjectId(), _ -> new HashMap<>());
-		updatePointsInDB(player, bossId, tmpPoint.merge(bossId, points, Integer::sum));
+		addPoints(player.getObjectId(), bossId, points);
+	}
+	
+	/**
+	 * As {@link #addPoints(Player, int, int)}, by character id (a character that is not in the world: a cold Living Population bot).
+	 * @param charId the character
+	 * @param bossId the boss
+	 * @param points the points to add
+	 */
+	public void addPoints(int charId, int bossId, int points)
+	{
+		final Map<Integer, Integer> tmpPoint = _list.computeIfAbsent(charId, _ -> new HashMap<>());
+		updatePointsInDB(charId, bossId, tmpPoint.merge(bossId, points, Integer::sum));
 	}
 	
 	public int getPointsByOwnerId(int ownerId)

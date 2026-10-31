@@ -422,7 +422,9 @@ public final class ClassPath
 		/** Took the quest: hunting for it until {@link Quest#endAt()}. */
 		HUNT,
 		/** Done with the quest: heading back to a class master to change class. */
-		RETURN
+		RETURN,
+		/** Took the quest and walks its steps (ColdQuest): the bot's place in them is {@link ColdBot#getQuestRun()}. */
+		RUN
 	}
 
 	/**
@@ -462,6 +464,12 @@ public final class ClassPath
 			{
 				return null;
 			}
+		}
+
+		/** @return whether the bot walks the quest script's steps rather than a flat timer */
+		public boolean runs()
+		{
+			return stage == Stage.RUN;
 		}
 
 		/** @return whether the bot has business with a class master (to take or to finish the quest) */

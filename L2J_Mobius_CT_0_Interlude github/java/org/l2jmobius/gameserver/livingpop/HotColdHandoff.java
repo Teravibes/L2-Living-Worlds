@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -46,14 +47,18 @@ import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
 import org.l2jmobius.gameserver.managers.PhantomManager;
+import org.l2jmobius.gameserver.managers.PhantomBuffs;
 import org.l2jmobius.gameserver.managers.ZoneManager;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.actor.Summon;
+import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.actor.enums.player.TeleportWhereType;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.model.script.Quest;
 import org.l2jmobius.gameserver.model.spawns.Spawn;
 import org.l2jmobius.gameserver.model.zone.type.WaterZone;
 
@@ -220,6 +225,8 @@ public class HotColdHandoff
 		// Hot travel state, touched only by the life step on the game thread (under the bot's monitor).
 		private String _applied; // the activity the live character was last put into (null until the first life step)
 		private int _errandStep; // in town: the stop of _errands it heads for (ERRANDS_DONE when it has done them)
+		private boolean _guideDone; // in town: the Newbie Guide came first and is done (or not due) this visit
+		private long _guideFrom; // when it set off to the guide (0 for not yet): that walk is added to the town timer
 		private double _bestDistance = Double.MAX_VALUE; // closest it has come to the current walk target
 		private long _progressAt; // when it last gained ground
 		private long _fightingSince; // when it started fighting back on the road (0 = not fighting)
@@ -268,12 +275,18 @@ public class HotColdHandoff
 	}
 
 	private final ColdBotDao _dao;
+	/** Ends a fishing trip on the row (the module's paper trip); set by the module. */
+	private volatile BiConsumer<ColdBot, Long> _fishDone;
+	/** How near a hot fishing bot has to stand to a fishing spot to cast there. */
+	private static final int FISH_SPOT_RANGE = 300;
 	private final ConcurrentHashMap<Long, HotEntry> _hot = new ConcurrentHashMap<>();
 	// Bots serving in a player's party: they stay live however far from players, and the party drives them (no life step).
 	private final Set<Long> _partied = ConcurrentHashMap.newKeySet();
 	// Bots a GM kept live with ".livingpop hot": they stay hot however far from players until ".livingpop cold".
 	private final Set<Long> _pinned = ConcurrentHashMap.newKeySet();
 	private volatile long _stuckMs; // the stuck watchdog's threshold; 0 = off
+	private volatile boolean _freeBuffSuite; // the optional free buff suite (FreeBuffSuite); off: no free buffs
+	private volatile boolean _carryHpMp; // cold sim 4.0: HP and MP carry across hot and cold (the 4.0 fight loop tracks them; 2.0 does not)
 	private volatile List<String[]> _stuck = List.of(); // the bots the watchdog holds stuck now, for the GM panel
 	private volatile Map<Long, List<ColdBot>> _parties = Map.of(); // real parties of living bots, from the party pass
 	private final Set<Long> _pending = ConcurrentHashMap.newKeySet();
@@ -623,6 +636,267 @@ public class HotColdHandoff
 		_stuckMs = Math.max(0, seconds) * 1000L;
 	}
 
+	/**
+	 * Gives a bot going hot what it carried cold (section 7): its death penalty, its charges, its self buffs with their time
+	 * left, and its servitor (summoned through its own skill's Summon effect, its crystals paid while cold) at its HP, MP and
+	 * life left.
+	 */
+	private static void applyCarried(Player phantom, CarriedState state)
+	{
+		// Its death penalty as cold left it (deaths there, scrolls read in town).
+		while (phantom.getDeathPenaltyBuffLevel() < Math.min(15, state.penalty()))
+		{
+			phantom.increaseDeathPenaltyBuffLevel();
+		}
+		while (phantom.getDeathPenaltyBuffLevel() > state.penalty())
+		{
+			phantom.reduceDeathPenaltyBuffLevel();
+		}
+		if (state.charges() > 0)
+		{
+			phantom.increaseCharges(state.charges(), state.charges());
+		}
+		for (CarriedState.Buff buff : state.buffs())
+		{
+			final org.l2jmobius.gameserver.model.skill.Skill skill = org.l2jmobius.gameserver.data.xml.SkillData.getInstance().getSkill(buff.skillId(), buff.level());
+			if ((skill != null) && (buff.remainingMs() >= 1000) && !phantom.isAffectedBySkill(buff.skillId()))
+			{
+				skill.applyEffects(phantom, phantom, false, false, false, (int) (buff.remainingMs() / 1000));
+			}
+		}
+		final CarriedState.Servitor carried = state.servitor();
+		if ((carried != null) && !phantom.hasSummon())
+		{
+			final org.l2jmobius.gameserver.model.skill.Skill summon = phantom.getKnownSkill(carried.summonSkill());
+			if (summon != null)
+			{
+				summon.applyEffects(phantom, phantom); // the Summon effect calls it at full and spawns it beside its owner
+				final org.l2jmobius.gameserver.model.actor.Summon out = phantom.getSummon();
+				if (out instanceof org.l2jmobius.gameserver.model.actor.instance.Servitor servitor)
+				{
+					servitor.setCurrentHp(Math.max(1, Math.min(servitor.getMaxHp(), carried.hp())));
+					servitor.setCurrentMp(Math.max(0, Math.min(servitor.getMaxMp(), carried.mp())));
+					servitor.setLifeTimeRemaining((int) Math.max(1000, Math.min(servitor.getLifeTime(), carried.lifeMs())));
+				}
+			}
+		}
+	}
+
+	/** @return what a live bot carries back cold: its charges, its own self buffs with their time left, and its servitor if one is out */
+	private static CarriedState captureCarried(Player player)
+	{
+		final List<CarriedState.Buff> buffs = new ArrayList<>();
+		for (org.l2jmobius.gameserver.model.skill.BuffInfo info : player.getEffectList().getEffects())
+		{
+			final org.l2jmobius.gameserver.model.skill.Skill skill = info.getSkill();
+			if ((info.getEffector() == player) && !skill.isToggle() && !skill.isPassive() && !skill.isDebuff() && (skill.getTargetType() == org.l2jmobius.gameserver.model.skill.targets.TargetType.SELF) && (info.getTime() > 0))
+			{
+				buffs.add(new CarriedState.Buff(skill.getId(), skill.getLevel(), info.getTime() * 1000L));
+			}
+		}
+		CarriedState.Servitor servitor = null;
+		if ((player.getSummon() instanceof org.l2jmobius.gameserver.model.actor.instance.Servitor out) && !out.isDead() && (out.getReferenceSkill() > 0))
+		{
+			servitor = new CarriedState.Servitor(out.getReferenceSkill(), out.getCurrentHp(), out.getCurrentMp(), out.getLifeTimeRemaining());
+		}
+		return new CarriedState(player.getCharges(), List.copyOf(buffs), servitor, player.getDeathPenaltyBuffLevel());
+	}
+
+	/** @return the summoning crystals and skill reagents a bot carries in its row, by item id */
+	private static Map<Integer, Long> crystalsOf(ColdBot bot)
+	{
+		final Map<Integer, Long> out = new HashMap<>();
+		for (int crystal : org.l2jmobius.gameserver.managers.PhantomServitorRules.CRYSTAL_ITEMS)
+		{
+			final long count = bot.getItems().carried().getOrDefault(crystal, 0L);
+			if (count > 0)
+			{
+				out.put(crystal, count);
+			}
+		}
+		for (int reagent : org.l2jmobius.gameserver.managers.PhantomManager.reagentItems())
+		{
+			final long count = bot.getItems().carried().getOrDefault(reagent, 0L);
+			if (count > 0)
+			{
+				out.put(reagent, count); // its skill reagents (Spirit Ore, Cursed Bone ...) go with it as well
+			}
+		}
+		return out;
+	}
+
+	/** @return the pet items a bot carries in its row (ColdLife.PET_ITEMS, PET_FOODS, PET_REVIVE_ITEMS), by item id */
+	private static Map<Integer, Long> petItemsOf(ColdBot bot)
+	{
+		final Map<Integer, Long> out = new HashMap<>();
+		for (List<Integer> ids : List.of(ColdLife.PET_ITEMS, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
+		{
+			for (int id : ids)
+			{
+				final long count = bot.getItems().carried().getOrDefault(id, 0L);
+				if (count > 0)
+				{
+					out.put(id, count);
+				}
+			}
+		}
+		return out;
+	}
+
+	/** @return the collar or flute the character holds, or null */
+	private static org.l2jmobius.gameserver.model.item.instance.Item collarOf(Player player)
+	{
+		for (int id : ColdLife.PET_ITEMS)
+		{
+			final org.l2jmobius.gameserver.model.item.instance.Item collar = player.getInventory().getItemByItemId(id);
+			if (collar != null)
+			{
+				return collar;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Puts the row's pet level and experience in the server's pets row of the collar the character holds (made for a collar earned cold), and on the
+	 * collar's enchant, so the pet it calls is the one it hunted with cold (Pet.restore reads that row).
+	 */
+	private static void syncPet(ColdBot bot, Player player)
+	{
+		final org.l2jmobius.gameserver.model.item.instance.Item collar = collarOf(player);
+		final long[] state = LivingPopulationManager.petState(bot);
+		final org.l2jmobius.gameserver.data.holders.PetData data = (collar == null) ? null : org.l2jmobius.gameserver.data.xml.PetDataTable.getInstance().getPetDataByItemId(collar.getId());
+		final org.l2jmobius.gameserver.data.holders.PetLevelData level = ((data == null) || (state == null)) ? null : data.getPetLevelData((int) state[0]);
+		if ((level == null) || (player.getSummon() != null))
+		{
+			return;
+		}
+		collar.setEnchantLevel((int) state[0]);
+		collar.updateDatabase();
+		try (java.sql.Connection con = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
+			java.sql.PreparedStatement ps = con.prepareStatement("INSERT INTO pets (item_obj_id,name,level,curHp,curMp,exp,sp,fed,ownerId,restore) VALUES (?,NULL,?,?,?,?,0,?,?,'false') ON DUPLICATE KEY UPDATE level=VALUES(level),exp=VALUES(exp)"))
+		{
+			ps.setInt(1, collar.getObjectId());
+			ps.setInt(2, (int) state[0]);
+			ps.setDouble(3, level.getPetMaxHP());
+			ps.setDouble(4, level.getPetMaxMP());
+			ps.setLong(5, state[1]);
+			ps.setInt(6, level.getPetMaxFeed());
+			ps.setInt(7, player.getObjectId());
+			ps.executeUpdate();
+		}
+		catch (java.sql.SQLException e)
+		{
+			LOGGER.warning("LivingPopulation: could not set the pet of " + bot.getName() + ": " + e.getMessage());
+		}
+	}
+
+	/** Reads the pet's level and experience back to the row: from the pet out, else from the server's pets row of the collar. */
+	private static void capturePet(ColdBot bot, Player player)
+	{
+		if ((player.getSummon() != null) && player.getSummon().isPet())
+		{
+			final org.l2jmobius.gameserver.model.actor.instance.Pet pet = player.getSummon().asPet();
+			bot.setPet(pet.getLevel() + ":" + pet.getStat().getExp());
+			return;
+		}
+		final org.l2jmobius.gameserver.model.item.instance.Item collar = collarOf(player);
+		if (collar == null)
+		{
+			return;
+		}
+		try (java.sql.Connection con = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
+			java.sql.PreparedStatement ps = con.prepareStatement("SELECT level, exp FROM pets WHERE item_obj_id=?"))
+		{
+			ps.setInt(1, collar.getObjectId());
+			try (java.sql.ResultSet rs = ps.executeQuery())
+			{
+				if (rs.next())
+				{
+					bot.setPet(rs.getInt("level") + ":" + rs.getLong("exp"));
+				}
+			}
+		}
+		catch (java.sql.SQLException e)
+		{
+			LOGGER.warning("LivingPopulation: could not read the pet of " + bot.getName() + ": " + e.getMessage());
+		}
+	}
+
+	/** The pet items the live character holds replace the row's: its pet ate food and used scrolls, and it bought more (PhantomManager.livingBuyPetFood). */
+	private static void capturePetItems(ColdBot bot, Player player)
+	{
+		if ((player.getSummon() != null) && player.getSummon().isPet())
+		{
+			// The food it gave its pet comes back to its bag first, so the row counts it (the pet's own inventory stays with the pet).
+			final org.l2jmobius.gameserver.model.actor.instance.Pet pet = player.getSummon().asPet();
+			for (int foodId : ColdLife.PET_FOODS)
+			{
+				final org.l2jmobius.gameserver.model.item.instance.Item food = pet.getInventory().getItemByItemId(foodId);
+				if (food != null)
+				{
+					pet.getInventory().transferItem(ItemProcessType.TRANSFER, food.getObjectId(), food.getCount(), player.getInventory(), player, pet);
+				}
+			}
+		}
+		for (List<Integer> ids : List.of(ColdLife.PET_ITEMS, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
+		{
+			for (int id : ids)
+			{
+				final long count = player.getInventory().getInventoryItemCount(id, -1);
+				final long had = bot.getItems().carried().getOrDefault(id, 0L);
+				if (count > had)
+				{
+					bot.getItems().takeIn(id, count - had);
+				}
+				else if (count < had)
+				{
+					bot.getItems().remove(id, had - count);
+				}
+			}
+		}
+	}
+
+	/** @param on whether HP and MP carry across hot and cold (on with cold sim 4.0, which tracks them) */
+	public void setCarryHpMp(boolean on)
+	{
+		_carryHpMp = on;
+	}
+
+	/** @param on whether live bots get the optional free buff suite (FreeBuffSuite, off by default) */
+	public void setFreeBuffSuite(boolean on)
+	{
+		_freeBuffSuite = on;
+	}
+
+	/** @return whether the optional free buff suite is on (the cold model reads the same setting) */
+	public boolean isFreeBuffSuite()
+	{
+		return _freeBuffSuite;
+	}
+
+	/**
+	 * The optional free buff suite: what an NPC buffer would cast, on the live bot and its servitor, put back whenever part of it is gone (it ran out, or a
+	 * death took it), as a player would visit the buffer again. Off by default: bots then have only the buffs they cast or are given.
+	 */
+	private static void keepBuffSuite(Player player)
+	{
+		if (player.isDead())
+		{
+			return;
+		}
+		if (PhantomBuffs.lacksFullBuffs(player))
+		{
+			final PlayerClass playerClass = PlayerClass.getPlayerClass(player.getPlayerClass().getId());
+			PhantomBuffs.applyFullBuffs(player, (playerClass != null) && (PhantomManager.roleForClass(playerClass) == PhantomManager.PartyRole.TANK));
+		}
+		final Summon pet = player.getSummon();
+		if ((pet != null) && pet.isServitor() && !pet.isDead() && PhantomBuffs.lacksFullBuffs(pet))
+		{
+			PhantomBuffs.applyFullBuffsToServitor(pet);
+		}
+	}
+
 	/** @return the stuck watchdog's threshold in seconds; 0 = off */
 	public int stuckSeconds()
 	{
@@ -636,7 +910,7 @@ public class HotColdHandoff
 	}
 
 	/** Activities in which a live bot rightly stands still for a while (resting, crafting, waiting to trade, dead). */
-	private static final Set<String> STILL_ACTIVITIES = Set.of(ColdLife.RESTING, ColdLife.CRAFTING, ColdLife.GEAR_CRAFT, ColdLife.GEAR_MEET, ColdLife.AFK, ColdLife.DEAD, ColdLife.IN_TOWN, ColdLife.CLASS_MASTER, ColdLife.TRAINER);
+	private static final Set<String> STILL_ACTIVITIES = Set.of(ColdLife.RESTING, ColdLife.CRAFTING, ColdLife.GEAR_CRAFT, ColdLife.GEAR_MEET, ColdLife.AFK, ColdLife.DEAD, ColdLife.IN_TOWN, ColdLife.CLASS_MASTER, ColdLife.TRAINER, ColdLife.NEWBIE_GUIDE, ColdLife.FISHING);
 	private static final int STUCK_MOVE = 100; // units: moving less than this does not count as moving
 
 	/**
@@ -815,6 +1089,10 @@ public class HotColdHandoff
 								{
 									entry._wearCheckAt = now + WEAR_CHECK_MS;
 									wearPickedUp(bot, player, now); // party members too, whose life step the party runs
+									if (_freeBuffSuite)
+									{
+										keepBuffSuite(player);
+									}
 								}
 								if (!_partied.contains(bot.getId()))
 								{
@@ -934,7 +1212,7 @@ public class HotColdHandoff
 	/** @return whether a live bot in this activity walks, so its walk is kept moving between the handoff scans */
 	private static boolean walksBetweenScans(String activity)
 	{
-		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.AFK.equals(activity);
+		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity);
 	}
 
 	/**
@@ -1108,6 +1386,35 @@ public class HotColdHandoff
 				}
 				break;
 			}
+			case ColdLife.FISHING:
+			{
+				// Played out for whoever watches: the rod, the cast, the line; the catch is the paper trip's.
+				final FishingSpots.Spot spot = FishingSpots.near(player.getX(), player.getY(), FISH_SPOT_RANGE);
+				if (!leg.done(now))
+				{
+					if (spot != null)
+					{
+						phantoms.livingFish(player, spot.baitX(), spot.baitY(), spot.baitZ(), now);
+					}
+					break;
+				}
+				phantoms.livingStopFishing(player);
+				final BiConsumer<ColdBot, Long> done = _fishDone;
+				if (done != null)
+				{
+					final long before = bot.getAdena();
+					synchronized (bot)
+					{
+						done.accept(bot, now); // pays the lures and bags the fish, back in town
+					}
+					if (bot.getAdena() < before)
+					{
+						player.reduceAdena(ItemProcessType.NONE, (int) Math.min(Integer.MAX_VALUE, before - bot.getAdena()), null, false); // the live purse follows, capture reads it back
+					}
+				}
+				entry._applied = null;
+				break;
+			}
 			case ColdLife.IN_TOWN:
 			{
 				runErrands(entry, player, bot, life, now);
@@ -1132,6 +1439,7 @@ public class HotColdHandoff
 			}
 			case ColdLife.CLASS_MASTER:
 			case ColdLife.TRAINER:
+			case ColdLife.NEWBIE_GUIDE:
 			{
 				// Walk up to the class master or trainer along the town's streets and stand in front of it; the change or lesson
 				// happens in the step. Each bot has its own place before the NPC, so a crowd at one master does not queue in a line
@@ -1142,6 +1450,16 @@ public class HotColdHandoff
 				final boolean done = dwelled(entry, there, now);
 				if (leg.done(now) && (done || (now > (leg.endAt() + ERRAND_OVERTIME_MS))))
 				{
+					if (there && ColdLife.NEWBIE_GUIDE.equals(activity))
+					{
+						final boolean buffed = phantoms.livingNewbieBuffs(player, leg.to().x(), leg.to().y()); // the server casts the real buffs
+						step(entry, player, bot, life, now);
+						if (!buffed)
+						{
+							bot.setNewbieBuff(0L, 0); // the guide refused it: not counted as buffed
+						}
+						break;
+					}
 					step(entry, player, bot, life, now);
 				}
 				break;
@@ -1154,6 +1472,59 @@ public class HotColdHandoff
 					step(entry, player, bot, life, now);
 				}
 				break;
+			}
+		}
+	}
+
+	/**
+	 * A live bot killed a monster a class quest hunt collects from: the runner rolls the quest drop on its row, as the cold sim does for a cold bot's kills
+	 * (item 17C). Runs on the event thread, under the row's lock like the hot refresh.
+	 * shortcut: the live character holds no real quest items and the quest scripts are not driven, upgrade by driving the scripts' QuestState for it.
+	 * @param killer the player that killed it
+	 * @param npcId the monster
+	 */
+	public void questKill(Player killer, int npcId)
+	{
+		final ColdLife.Context life = _life;
+		if ((life == null) || (life.quests() == null) || (killer == null))
+		{
+			return;
+		}
+		for (HotEntry entry : _hot.values())
+		{
+			final ColdBot bot = entry._bot;
+			if ((entry._player != killer) || (bot == null))
+			{
+				continue;
+			}
+			synchronized (bot)
+			{
+				if (_hot.get(bot.getId()) == entry)
+				{
+					final List<DecisionLog.Event> events = new ArrayList<>();
+					ColdLife.questKills(bot, List.of(npcId), life, events);
+					giveQuestReward(entry._player, bot);
+					bot.getDecisions().addTick(System.currentTimeMillis(), events);
+				}
+			}
+			return;
+		}
+	}
+
+	/** Gives the live character the experience and SP a quest just gave its row, as a quest script does (Quest.addExpAndSp: the server's rates, levels, skills). */
+	private static void giveQuestReward(Player player, ColdBot bot)
+	{
+		for (Map.Entry<Integer, Long> item : bot.takeQuestItems().entrySet())
+		{
+			player.getInventory().addItem(ItemProcessType.REWARD, item.getKey(), (int) Math.min(Integer.MAX_VALUE, item.getValue()), player, null); // a pet quest's collar or flute, a side quest's reward items and adena (the next capture puts them in the row)
+		}
+		final long[] reward = bot.takeQuestReward();
+		if (reward != null)
+		{
+			Quest.addExpAndSp(player, reward[0], (int) Math.min(Integer.MAX_VALUE, reward[1]));
+			if (bot.getSkills() == null)
+			{
+				bot.setSp(bot.getSp() + reward[1]); // capture reads the SP back only for a bot that tracks its skills
 			}
 		}
 	}
@@ -1177,6 +1548,7 @@ public class HotColdHandoff
 
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		ColdLife.advance(bot, now, 0L, life, events);
+		giveQuestReward(player, bot);
 		bot.getDecisions().addTick(now, events);
 
 		final String after = (bot.getActivity() == null) ? ColdLife.HUNTING : bot.getActivity();
@@ -1247,10 +1619,13 @@ public class HotColdHandoff
 					phantoms.livingSit(player, false);
 					entry._errandStep = 0;
 					entry._errandsAfter = now + Rnd.get(0, ERRAND_START_MAX_MS);
+					entry._guideDone = false;
+					entry._guideFrom = 0L;
 					break;
 				}
 				case ColdLife.CLASS_MASTER:
 				case ColdLife.TRAINER:
+				case ColdLife.NEWBIE_GUIDE:
 				case ColdLife.TO_TOWN:
 				{
 					phantoms.setLivingIdle(player, true);
@@ -1306,7 +1681,9 @@ public class HotColdHandoff
 
 		// Bought gear piece by piece: the live character puts on what the row now says it wears (the old pieces were sold).
 		final boolean slots = (life.gear() != null) && (bot.getGear() != null);
-		if (slots && !bot.getGear().equals(gear))
+		// Also when the row's weapon is the same as before but the live one is gone (a shadow weapon wore out and the same one was swapped for again).
+		final Integer rowWeapon = slots ? LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON) : null;
+		if (slots && (!bot.getGear().equals(gear) || ((rowWeapon != null) && !rowWeapon.equals(phantoms.livingGearOf(player).get(LivingGear.Slot.WEAPON)))))
 		{
 			phantoms.livingWearGear(player, LivingGear.items(LivingGear.decode(bot.getGear())));
 		}
@@ -1317,6 +1694,7 @@ public class HotColdHandoff
 			final int step = _gearTierLevelStep;
 			final int gearLevel = ((gearTierNow <= 0) || (step <= 0)) ? 0 : Math.min(bot.getLevel(), gearTierNow * step);
 			// A whole-tier upgrade swaps the visible set; with gear kept per slot the pieces were put on above.
+			phantoms.livingUseShot(player, bot.getShotItem()); // plain or blessed spiritshots, as it bought them
 			phantoms.livingSyncSupplies(player, bot.getAdena(), gearLevel, !slots && (gearTier != gearTierNow), bot.getSoulshots(), bot.getPotionKinds(), bot.getArrowItem(), bot.getArrows(), bot.getEscapes());
 		}
 		// Done shopping in town (the town visit or the class master visit is over, see ColdLife.finishErrands): a bot with a
@@ -1330,6 +1708,8 @@ public class HotColdHandoff
 			{
 				bot.setAdena(Math.max(0L, bot.getAdena() - Math.max(0L, purse - player.getAdena())));
 			}
+			// Its pet's food for an hour of fighting and a revive scroll (bot pets): the row pays what the live purse paid.
+			bot.setAdena(Math.max(0L, bot.getAdena() - phantoms.livingBuyPetFood(player)));
 		}
 		if (teleported)
 		{
@@ -1352,7 +1732,17 @@ public class HotColdHandoff
 		{
 			return;
 		}
-		final Point stop = entry._errands.get(entry._errandStep);
+		// A bot that is due the Newbie Helper's buffs goes to the guide first: the real supportmagic bypass on the real NPC.
+		final boolean guide = !entry._guideDone && (entry._errandStep == 0) && (town.newbieGuide() != null) && ColdLife.newbieDue(bot, now);
+		if (!guide)
+		{
+			entry._guideDone = true;
+		}
+		if (guide && (entry._guideFrom == 0L))
+		{
+			entry._guideFrom = now;
+		}
+		final Point stop = guide ? town.newbieGuide() : entry._errands.get(entry._errandStep);
 		// Its own spot in front of the NPC; once near that spot it is also there when it stands still.
 		final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
 		final Point spot = frontSpot(seed(entry, bot), stop, terrain);
@@ -1371,7 +1761,30 @@ public class HotColdHandoff
 		final boolean there = standingNear || walkInTown(entry, player, bot, spot, now, ERRAND_SPOT_RANGE);
 		if (there && (stop.equals(town.gatekeeper()) || dwelled(entry, true, now)))
 		{
-			entry._errandStep++;
+			if (guide)
+			{
+				final List<DecisionLog.Event> events = new ArrayList<>();
+				if (PhantomManager.getInstance().livingNewbieBuffs(player, stop.x(), stop.y()))
+				{
+					ColdLife.finishNewbieGuide(bot, now, life, events); // the guide was there and cast its buffs
+				}
+				else
+				{
+					events.add(new DecisionLog.Event(null, "Found no Newbie Guide in " + bot.getTown())); // not spawned: it is not counted as buffed
+				}
+				bot.getDecisions().addTick(now, events);
+				entry._guideDone = true;
+				// The cold town timer has no guide stop in it: add the time this one took, so the shops after it still get walked to.
+				final TravelLeg leg = bot.getLeg();
+				if (leg != null)
+				{
+					bot.setLeg(new TravelLeg(leg.from(), leg.to(), leg.startAt(), leg.endAt() + (now - entry._guideFrom)));
+				}
+			}
+			else
+			{
+				entry._errandStep++;
+			}
 			entry._dwellUntil = 0L;
 			resetProgress(entry, now);
 		}
@@ -2112,6 +2525,20 @@ public class HotColdHandoff
 		if (partied)
 		{
 			_partied.add(bot.getId());
+			synchronized (bot)
+			{
+				if (ColdLife.FISHING.equals(bot.getActivity()))
+				{
+					final HotEntry entry = _hot.get(bot.getId());
+					final Player player = (entry == null) ? null : entry._player;
+					if (player != null)
+					{
+						PhantomManager.getInstance().livingStopFishing(player);
+					}
+					bot.setActivity(ColdLife.HUNTING); // the trip is dropped: it fights for the party now
+					bot.setLeg(null);
+				}
+			}
 			return;
 		}
 		if (!_partied.remove(bot.getId()))
@@ -2355,6 +2782,8 @@ public class HotColdHandoff
 					failActivation(generation, bot, "spawn returned null");
 					return;
 				}
+				final long newbieNow = LivingClock.now(); // the row's buff end is in sim time
+				PhantomManager.getInstance().livingApplyNewbieBuffs(phantom, ColdLife.activeNewbieBuffs(bot, newbieNow), bot.getNewbieBuffUntil() - newbieNow); // the Newbie Helper's buffs it still has go with it
 
 				// This callback runs on the game thread, possibly long after dispatch. If a stop happened since (this run
 				// ended, or a new run started on the same singleton), do NOT register it: its ColdBot belongs to the
@@ -2371,6 +2800,28 @@ public class HotColdHandoff
 							bot.setCharId(phantom.getObjectId());
 							_dao.update(bot);
 						}
+						// Cold sim 4.0: it arrives with the HP and MP it had cold (the fight loop carries them), not a free full heal (3.0).
+						if (_carryHpMp && (bot.getSimHp() > 0))
+						{
+							phantom.setCurrentHp(Math.min(phantom.getMaxHp(), bot.getSimHp()));
+						}
+						if (_carryHpMp && (bot.getSimMp() >= 0))
+						{
+							phantom.setCurrentMp(Math.min(phantom.getMaxMp(), bot.getSimMp()));
+						}
+						if (PhantomManager.livingBuysCrystals())
+						{
+							PhantomManager.getInstance().giveLivingCrystals(phantom, crystalsOf(bot)); // its summoning crystals go with it (read back at capture)
+						}
+						final Map<Integer, Long> petItems = petItemsOf(bot);
+						petItems.replaceAll((item, count) -> count - phantom.getInventory().getInventoryItemCount(item, -1)); // a collar it kept on its body is not given again
+						PhantomManager.getInstance().giveLivingCrystals(phantom, petItems); // its pet's items go with it (read back at capture)
+						syncPet(bot, phantom); // and the pet it calls has the level its cold hunting gave it
+						if (_carryHpMp)
+						{
+							applyCarried(phantom, bot.getCarriedState()); // its charges, self buffs and servitor go with it
+							PhantomManager.getInstance().setLivingPack(phantom, bot.getPackSize()); // its pack verdict: the hot gatherPack pulls that many
+						}
 						final HotEntry entry = new HotEntry(bot);
 						entry._player = phantom;
 						entry._errandStep = errandStep;
@@ -2379,6 +2830,7 @@ public class HotColdHandoff
 						entry._planAfter = HandoffPolicy.planAfter(born, Rnd.get(PLAN_GRACE_MIN_MS, PLAN_GRACE_MAX_MS));
 						_hot.put(id, entry);
 						_pending.remove(id);
+						PhantomManager.getInstance().livingUseShot(phantom, bot.getShotItem()); // the spawn stocked plain spiritshots: switch to what its row buys
 						_retryAfter.remove(id);
 					}
 				}
@@ -2477,6 +2929,7 @@ public class HotColdHandoff
 		{
 			return; // a real player's character on autopilot: never cooled
 		}
+		PhantomManager.getInstance().livingStopFishing(player); // the rod goes back in the bag before the bag is read
 		final HotEntry existing = _hot.remove(bot.getId()); // eager: no second cool can be scheduled for this bot
 		_pinned.remove(bot.getId()); // a pin lasts until the bot cools, however that happens
 		final long generation = _generation.get(); // this run's token: the task below must not join a later run
@@ -2613,6 +3066,12 @@ public class HotColdHandoff
 	 * @param id a bot id
 	 * @return whether the bot is hot or going hot
 	 */
+	/** @param fishDone ends a fishing trip on the row, for a bot that is hot when its trip is over */
+	public void setFishDone(BiConsumer<ColdBot, Long> fishDone)
+	{
+		_fishDone = fishDone;
+	}
+
 	public boolean isHot(long id)
 	{
 		return _hot.containsKey(id) || _pending.contains(id);
@@ -2928,9 +3387,44 @@ public class HotColdHandoff
 		}
 		captureGear(bot, player, now); // upgrades first, then capture supplies matching the resulting weapon
 		captureSupplies(bot, player);
+		if (PhantomManager.livingBuysCrystals())
+		{
+			// The summoning crystals it still holds replace the row's (the live summons and upkeep spent the rest).
+			PhantomManager.getInstance().captureLivingCrystals(player).forEach((crystal, count) ->
+			{
+				final long had = bot.getItems().carried().getOrDefault(crystal, 0L);
+				if (count > had)
+				{
+					bot.getItems().takeIn(crystal, count - had);
+				}
+				else if (count < had)
+				{
+					bot.getItems().remove(crystal, had - count);
+				}
+			});
+		}
+		capturePetItems(bot, player);
+		capturePet(bot, player);
+		if (_carryHpMp)
+		{
+			// The cold fight loop carries on from the HP and MP the character has (a dead one comes back whole after its recovery).
+			bot.setSimHp(player.isDead() ? -1 : player.getCurrentHp());
+			bot.setSimMp(player.isDead() ? -1 : player.getCurrentMp());
+			bot.setCarriedState(player.isDead() ? CarriedState.NONE.withPenalty(player.getDeathPenaltyBuffLevel()) : captureCarried(player)); // a dead bot keeps only its death penalty
+		}
 		bot.setX(player.getX());
 		bot.setY(player.getY());
 		bot.setZ(player.getZ());
+		// The Newbie Helper's buffs it still has on the character set the row's (the level they were cast at is kept).
+		final long buffLeft = PhantomManager.getInstance().livingNewbieBuffLeft(player);
+		if (buffLeft > 0L)
+		{
+			bot.setNewbieBuff(now + buffLeft, (bot.getNewbieBuffLevel() > 0) ? bot.getNewbieBuffLevel() : level);
+		}
+		else
+		{
+			bot.setNewbieBuff(0L, 0); // gone on the character (ran out, a death): the row matches, since activation put the row's buffs on it
+		}
 
 		final TravelLeg leg = bot.getLeg();
 		if ((leg != null) && !ColdLife.isHunting(bot.getActivity()))
@@ -2945,7 +3439,7 @@ public class HotColdHandoff
 			{
 				// Still walking up to the gatekeeper: the trip begins with the teleport, so it keeps its start and its time.
 			}
-			else if (ColdLife.CLASS_MASTER.equals(bot.getActivity()) || ColdLife.TRAINER.equals(bot.getActivity()))
+			else if (ColdLife.CLASS_MASTER.equals(bot.getActivity()) || ColdLife.TRAINER.equals(bot.getActivity()) || ColdLife.NEWBIE_GUIDE.equals(bot.getActivity()))
 			{
 				// The visit keeps its end time: the bot stands before the NPC, never on it, so a walk re-timed from here to the
 				// NPC would always end a moment from now and the visit (and its overtime) would never be over.
@@ -2959,8 +3453,10 @@ public class HotColdHandoff
 	}
 
 	/**
-	 * While live: puts on the better pieces it picked up (a ring, a helmet) without waiting until it cools, and records
-	 * what it wears on the row. The rest of the bag is left alone; it is sorted when the bot cools (captureGear).
+	 * While live, every scan: puts on the better pieces it picked up (a ring, a helmet) without waiting until it cools, and
+	 * records what it wears on the row. With item storage the rest of its loot moves into the row's bag under the cold
+	 * bag rules (3.0's: slots, the weight cap, leaving its least valuable slot behind for better loot, or the new loot
+	 * where it lay), so a live bot's bag fills, goes to town and drops loot exactly as a cold one's does.
 	 */
 	private void wearPickedUp(ColdBot bot, Player player, long now)
 	{
@@ -2970,17 +3466,32 @@ public class HotColdHandoff
 		{
 			return;
 		}
+		final boolean intake = life.storage() != null;
 		final LivingGear.Fit fit = ColdLife.fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
-		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, shop.items(), shop::wearable, false);
-		if (bag.worn().isEmpty())
-		{
-			return;
-		}
+		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, shop.items(), shop::wearable, intake);
 		for (LivingGear.Change change : bag.worn())
 		{
 			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");
 		}
-		ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+		if (intake && !bag.items().isEmpty())
+		{
+			takeLoot(bot, bag.items(), life, now);
+		}
+		if (!bag.worn().isEmpty())
+		{
+			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+		}
+	}
+
+	/** Loot a live bot picked up goes into the row's bag under the cold bag rules (what does not fit is left behind), with the same decision lines. */
+	private static void takeLoot(ColdBot bot, Map<Integer, Long> loot, ColdLife.Context life, long now)
+	{
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		ColdLife.pickUp(bot, loot, life, events);
+		for (DecisionLog.Event event : events)
+		{
+			bot.getDecisions().add(now, event.key(), event.text());
+		}
 	}
 
 	/**
@@ -2990,6 +3501,10 @@ public class HotColdHandoff
 	 */
 	private void captureGear(ColdBot bot, Player player, long now)
 	{
+		if (PhantomManager.getInstance().isLivingFishing(player))
+		{
+			return; // the rod is in its hands: the row keeps the gear it set off with
+		}
 		final ColdLife.Context life = _life;
 		final ColdLife.GearShop shop = (life == null) ? null : life.gear();
 		if ((shop == null) || (bot.getGear() == null))
@@ -3011,11 +3526,10 @@ public class HotColdHandoff
 		final TownStock townStock = _townStock;
 		if (life.storage() != null)
 		{
-			// What it picked up leaves the live bag for the row's bag, saved with the row right after, so it is counted once.
-			bag.items().forEach((itemId, count) -> bot.getItems().takeIn(itemId, count));
+			// What it picked up leaves the live bag for the row's bag under the cold bag rules, saved with the row right after, so it is counted once.
 			if (!bag.items().isEmpty())
 			{
-				ColdLife.refreshWorth(bot, life);
+				takeLoot(bot, bag.items(), life, now);
 			}
 		}
 		else if ((townStock != null) && (bot.getTown() != null))

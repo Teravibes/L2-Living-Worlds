@@ -157,6 +157,15 @@ public final class LivingSupplies
 
 	/**
 	 * @param classId a class id
+	 * @return whether the class calls servitors (PlayerClass isSummoner: Warlock, Elemental Summoner, Phantom Summoner and their successors)
+	 */
+	public static boolean isSummoner(int classId)
+	{
+		return (classId == 14) || (classId == 28) || (classId == 41) || (classId == 96) || (classId == 104) || (classId == 111);
+	}
+
+	/**
+	 * @param classId a class id
 	 * @return whether the class spoils its kills (Dwarven Fighter, which learns Spoil at 10, Scavenger, Bounty Hunter and Fortune Seeker)
 	 */
 	public static boolean isSpoiler(int classId)
@@ -409,5 +418,31 @@ public final class LivingSupplies
 	public static void setArrowBatch(long batch)
 	{
 		_arrowBatch = Math.max(100L, batch);
+	}
+
+	/** The Scroll: Recovery grade a character of this level can read (8594 no grade up to S grade 8599). */
+	public static int recoveryScrollFor(int level)
+	{
+		if (level <= 19)
+		{
+			return 8594;
+		}
+		if (level <= 39)
+		{
+			return 8595;
+		}
+		if (level <= 51)
+		{
+			return 8596;
+		}
+		if (level <= 60)
+		{
+			return 8597;
+		}
+		if (level <= 75)
+		{
+			return 8598;
+		}
+		return 8599;
 	}
 }

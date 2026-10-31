@@ -270,6 +270,129 @@ public final class ClanRules
 		return Math.max(0, Math.min(target, cap) - members);
 	}
 
+	/** The server's pledge types (Clan.java:102-114): the main pledge, the academy, the two royal guards and the four orders of knights. */
+	public static final int MAIN = 0;
+	public static final int ACADEMY = -1;
+	static final int[] ROYAL_GUARDS = {100, 200};
+	static final int[] KNIGHT_ORDERS = {1001, 1002, 2001, 2002};
+	/** The clan level each kind needs (VillageMaster.java:173 academy 5, :191 royal guard 6, :200 order of knights 7). */
+	public static final int ACADEMY_CLAN_LEVEL = 5;
+	public static final int ROYAL_CLAN_LEVEL = 6;
+	public static final int KNIGHT_CLAN_LEVEL = 7;
+	/** The academy takes characters of this level or below that have not made their 2nd class change (Clan.java:2274). */
+	public static final int ACADEMY_MAX_LEVEL = 40;
+	/** An academy member's power grade (RequestAnswerJoinPledge.java:88). */
+	public static final int ACADEMY_GRADE = 9;
+	/** The graduation gift, the academy circlet (Player.java:2416). */
+	public static final int ACADEMY_CIRCLET = 8181;
+
+	/**
+	 * @param level the character's level
+	 * @param classTier its class changes made (ClassPath.tier; -1 unknown)
+	 * @return whether the server lets it join an academy: level 40 or below and no 2nd class change yet (Clan.java:2274)
+	 */
+	public static boolean mayJoinAcademy(int level, int classTier)
+	{
+		return (level <= ACADEMY_MAX_LEVEL) && (classTier >= 0) && (classTier < 2);
+	}
+
+	/**
+	 * @param lvlJoinedAcademy the level it joined the academy at (0: the server gives no graduation)
+	 * @param classTier its class changes made
+	 * @return whether it graduates: its 2nd class change is made (Player.setPlayerClass, Player.java:2390, THIRD_CLASS_GROUP = the 2nd class)
+	 */
+	public static boolean graduates(int lvlJoinedAcademy, int classTier)
+	{
+		return (lvlJoinedAcademy != 0) && (classTier >= 2);
+	}
+
+	/**
+	 * The clan's reputation for a graduate (Player.java:2390-2403): the most for one that joined at level 16 or below, the least from level 39, and 20 less
+	 * for each level between.
+	 * @param lvlJoinedAcademy the level it joined the academy at
+	 * @param min CompleteAcademyMinPoints
+	 * @param max CompleteAcademyMaxPoints
+	 * @return the reputation the clan gets
+	 */
+	public static int graduationReputation(int lvlJoinedAcademy, int min, int max)
+	{
+		if (lvlJoinedAcademy <= 16)
+		{
+			return max;
+		}
+		if (lvlJoinedAcademy >= 39)
+		{
+			return min;
+		}
+		return max - ((lvlJoinedAcademy - 16) * 20);
+	}
+
+	/**
+	 * The next sub-unit a clan's leader makes, when the units it has cannot hold the members the clan aims for: the academy first (it costs no reputation,
+	 * Clan.java:1905), then a royal guard and then an order of knights, each at its clan level and reputation cost (Clan.java:1905, 1923-1933), in the server's
+	 * order of free unit numbers (Clan.getAvailablePledgeTypes). A paid unit is not made while the clan saves its reputation for its next level: below its
+	 * ambition, when the pledges it has can already hold the members that level needs (room is not what holds it back).
+	 * @param clanLevel the clan's level
+	 * @param ambition the level it aims for
+	 * @param reputation its reputation score
+	 * @param target the members it aims for
+	 * @param capacity what its main pledge and its units hold together (Clan.getMaxNrOfMembers of each)
+	 * @param existing the pledge types of the units it has
+	 * @param royalCost CreateRoyalGuardCost
+	 * @param knightCost CreateKnightUnitCost
+	 * @param requirements the members clan levels 6, 7 and 8 need (ClanLevel6Requirement ...)
+	 * @return the pledge type to make, or {@link #MAIN} for none
+	 */
+	public static int nextSubUnit(int clanLevel, int ambition, int reputation, int target, int capacity, Set<Integer> existing, int royalCost, int knightCost, int[] requirements)
+	{
+		if (capacity >= target)
+		{
+			return MAIN;
+		}
+		if ((clanLevel >= ACADEMY_CLAN_LEVEL) && !existing.contains(ACADEMY))
+		{
+			return ACADEMY;
+		}
+		final int step = clanLevel - 5;
+		if ((clanLevel < ambition) && (step >= 0) && (step < requirements.length) && (capacity >= requirements[step]))
+		{
+			return MAIN; // the pledges hold the next level's members: the reputation goes to that level first
+		}
+		if ((clanLevel >= ROYAL_CLAN_LEVEL) && (reputation >= royalCost))
+		{
+			for (int type : ROYAL_GUARDS)
+			{
+				if (!existing.contains(type))
+				{
+					return type;
+				}
+			}
+		}
+		if ((clanLevel >= KNIGHT_CLAN_LEVEL) && (reputation >= knightCost))
+		{
+			for (int type : KNIGHT_ORDERS)
+			{
+				if (!existing.contains(type))
+				{
+					return type;
+				}
+			}
+		}
+		return MAIN;
+	}
+
+	/**
+	 * @param target the members the clan aims for
+	 * @param members the members it has, every pledge counted
+	 * @param cap what one of its pledges holds at its level (Clan.getMaxNrOfMembers of the pledge type)
+	 * @param inUnit the members that pledge has
+	 * @return how many more that pledge may take: up to its cap, and the clan all together up to its aim
+	 */
+	public static int unitRoom(int target, int members, int cap, int inUnit)
+	{
+		return Math.max(0, Math.min(target - members, cap - inUnit));
+	}
+
 	/** What the server takes for a level-up: SP and adena from the leader, and one item (0 for none), Clan.levelUpClan, Clan.java:2557-2608. */
 	public record Cost(long sp, long adena, int item)
 	{
@@ -277,7 +400,7 @@ public final class ClanRules
 
 	/**
 	 * @param level the clan's level
-	 * @return the server's cost to go up from it, or null when a level up needs clan reputation and members instead (level 5 and up: Phase C3)
+	 * @return the server's cost to go up from it, or null when a level up needs clan reputation and members instead (level 5 and up: {@link #reputationCost})
 	 */
 	public static Cost levelCost(int level)
 	{
@@ -326,6 +449,27 @@ public final class ClanRules
 			return null;
 		}
 		return cost;
+	}
+
+	/**
+	 * The server's rule for clan levels 6 to 8 (Clan.levelUpClan, Clan.java:2637-2675): the level's reputation cost is taken from the clan's reputation, and the
+	 * clan needs that many members ({@code _members.size()}, every pledge counted).
+	 * @param level the clan's level
+	 * @param ambition the level it aims for
+	 * @param reputation the clan's reputation score
+	 * @param members its members
+	 * @param costs the reputation each level costs from level 5 up (ClanLevel6Cost, ClanLevel7Cost, ClanLevel8Cost)
+	 * @param requirements the members each needs (ClanLevel6Requirement ...)
+	 * @return the reputation the level-up takes, or -1 when it is not a reputation level, the clan is at its ambition, or it falls short
+	 */
+	public static int reputationCost(int level, int ambition, int reputation, int members, int[] costs, int[] requirements)
+	{
+		final int step = level - 5;
+		if ((step < 0) || (step >= costs.length) || (level >= ambition) || (reputation < costs[step]) || (members < requirements[step]))
+		{
+			return -1;
+		}
+		return costs[step];
 	}
 
 	/**
@@ -923,5 +1067,469 @@ public final class ClanRules
 			_dirty = false;
 			_ledger.saved();
 		}
+	}
+
+	/**
+	 * The living clan that sieges a castle several living clans registered for (a contested siege, MVP): the best paper chance at registration, then the most members, then the lowest id.
+	 * @param chance each clan's paper chance
+	 * @param members each clan's members
+	 * @return the clan id, or 0 for none
+	 */
+	public static int strongest(Map<Integer, Double> chance, Map<Integer, Integer> members)
+	{
+		int best = 0;
+		for (Map.Entry<Integer, Double> e : chance.entrySet())
+		{
+			final int id = e.getKey();
+			if (best == 0)
+			{
+				best = id;
+				continue;
+			}
+			final int byChance = Double.compare(e.getValue(), chance.get(best));
+			final int bySize = Integer.compare(members.getOrDefault(id, 0), members.getOrDefault(best, 0));
+			if ((byChance > 0) || ((byChance == 0) && ((bySize > 0) || ((bySize == 0) && (id < best)))))
+			{
+				best = id;
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * A castle's siege profile (siege_waves.tsv, tools/combat_sim/SiegeWaves.java): the artifact the clan goes for, and what it meets on the way, wave by wave.
+	 * @param x the artifact
+	 * @param y the artifact
+	 * @param z the artifact
+	 * @param waves the waves, first met first
+	 */
+	public record SiegeProfile(int x, int y, int z, List<SiegeWave> waves)
+	{
+	}
+
+	/**
+	 * One wave of a siege: guards (npc id to count), or a gate to break.
+	 * @param guards the guards, empty for a gate
+	 * @param door the gate's door id, 0 for guards
+	 * @param doorHp its HP
+	 * @param doorPDef its P.Def
+	 * @param doorMDef its M.Def
+	 * @param walk the way from where the clan's way in starts (its flag) to where the wave is met, along the route (0 when the file has no walk column)
+	 * @param hitting of the guards, how many of each kind can land plain hits on the attackers (npc id to count): a guard SiegeGuards.onSpawn roots (not
+	 *            SWORD or POLE) reaches only the route within its attack range; every guard when the file has no in_reach column
+	 * @param casting of the guards, how many of each kind cast each of its skills at the attackers out of melee, every cast cycle (npc id to skill id to
+	 *            count; a rooted guard out of its hit range only when the route passes within the skill's cast range); a kind not in it (the file has no
+	 *            skill_reach column): every guard casts every skill
+	 * @param meleeCasting of the guards, how many of each kind cast each of its skills in melee, at SiegeGuardAI's in-melee chance (npc id to skill id to
+	 *            count; none when the file has no skill_melee column)
+	 */
+	public record SiegeWave(Map<Integer, Integer> guards, int door, double doorHp, double doorPDef, double doorMDef, double walk, Map<Integer, Integer> hitting, Map<Integer, Map<Integer, Integer>> casting, Map<Integer, Map<Integer, Integer>> meleeCasting)
+	{
+		/** No guard casts in melee (no skill_melee column). */
+		public SiegeWave(Map<Integer, Integer> guards, int door, double doorHp, double doorPDef, double doorMDef, double walk, Map<Integer, Integer> hitting, Map<Integer, Map<Integer, Integer>> casting)
+		{
+			this(guards, door, doorHp, doorPDef, doorMDef, walk, hitting, casting, Map.of());
+		}
+
+		/** Every guard casts every skill (no skill_reach column). */
+		public SiegeWave(Map<Integer, Integer> guards, int door, double doorHp, double doorPDef, double doorMDef, double walk, Map<Integer, Integer> hitting)
+		{
+			this(guards, door, doorHp, doorPDef, doorMDef, walk, hitting, Map.of());
+		}
+
+		/** Every guard lands its plain hits. */
+		public SiegeWave(Map<Integer, Integer> guards, int door, double doorHp, double doorPDef, double doorMDef, double walk)
+		{
+			this(guards, door, doorHp, doorPDef, doorMDef, walk, guards);
+		}
+
+		/** A wave with no walk known. */
+		public SiegeWave(Map<Integer, Integer> guards, int door, double doorHp, double doorPDef, double doorMDef)
+		{
+			this(guards, door, doorHp, doorPDef, doorMDef, 0.0);
+		}
+
+		/** @return how many guards of this kind land plain hits */
+		public int hittingOf(int npcId)
+		{
+			return hitting.getOrDefault(npcId, 0);
+		}
+
+		/** @return how many guards of this kind can cast this skill at the attackers (every guard of the kind when the file did not say) */
+		public int castingOf(int npcId, int skillId)
+		{
+			final Map<Integer, Integer> skills = casting.get(npcId);
+			return (skills == null) ? guards.getOrDefault(npcId, 0) : skills.getOrDefault(skillId, 0);
+		}
+
+		/** @return how many guards of this kind cast this skill in melee (none when the file did not say) */
+		public int meleeCastingOf(int npcId, int skillId)
+		{
+			return meleeCasting.getOrDefault(npcId, Map.of()).getOrDefault(skillId, 0);
+		}
+	}
+
+	/**
+	 * Reads siege_waves.tsv (castle_id, castle, artifact_x, artifact_y, artifact_z, wave, npc_id, count, door_hp, door_pdef, door_mdef, walk, flag_x, flag_y,
+	 * flag_z, flag_out, in_reach, skill_reach, skill_melee; a header line first): a row with a door HP is a gate; in_reach is how many of the row's guards land
+	 * plain hits (all of them when the column is missing); skill_reach how many cast each skill out of melee (skill:count comma separated, "-" none; every
+	 * guard every skill when the column is missing); skill_melee how many cast each skill in melee (none when the column is missing). Lines that cannot be read
+	 * are skipped.
+	 * @param lines the file's lines
+	 * @return the profile of each castle, by castle id
+	 */
+	public static Map<Integer, SiegeProfile> siegeProfiles(List<String> lines)
+	{
+		final Map<Integer, int[]> artifacts = new LinkedHashMap<>();
+		final Map<Integer, java.util.TreeMap<Integer, SiegeWave>> waves = new LinkedHashMap<>();
+		for (String line : lines)
+		{
+			final String[] f = line.split("\t");
+			try
+			{
+				final int castle = Integer.parseInt(f[0]);
+				final int wave = Integer.parseInt(f[5]);
+				final int id = Integer.parseInt(f[6]);
+				final double hp = (f.length > 8) ? Double.parseDouble(f[8]) : 0.0;
+				final double walk = (f.length > 11) ? Double.parseDouble(f[11]) : 0.0;
+				final int count = (f.length > 7) ? Integer.parseInt(f[7]) : 0;
+				final int inReach = (f.length > 16) ? Math.min(count, Integer.parseInt(f[16])) : count;
+				final Map<Integer, Integer> casting = (f.length > 17) ? skillCounts(f[17], count) : null; // null: the column is missing
+				final Map<Integer, Integer> melee = (f.length > 18) ? skillCounts(f[18], count) : Map.of();
+				artifacts.putIfAbsent(castle, new int[] { Integer.parseInt(f[2]), Integer.parseInt(f[3]), Integer.parseInt(f[4]) });
+				final java.util.TreeMap<Integer, SiegeWave> castleWaves = waves.computeIfAbsent(castle, c -> new java.util.TreeMap<>());
+				if (hp > 0.0)
+				{
+					castleWaves.put(wave, new SiegeWave(Map.of(), id, hp, Double.parseDouble(f[9]), Double.parseDouble(f[10]), walk));
+				}
+				else
+				{
+					final SiegeWave step = castleWaves.computeIfAbsent(wave, w -> new SiegeWave(new LinkedHashMap<>(), 0, 0, 0, 0, walk, new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>()));
+					step.guards().merge(id, count, Integer::sum);
+					step.hitting().merge(id, inReach, Integer::sum);
+					if (casting != null)
+					{
+						final Map<Integer, Integer> kind = step.casting().computeIfAbsent(id, k -> new LinkedHashMap<>());
+						casting.forEach((skill, n) -> kind.merge(skill, n, Integer::sum));
+					}
+					if (!melee.isEmpty())
+					{
+						final Map<Integer, Integer> kind = step.meleeCasting().computeIfAbsent(id, k -> new LinkedHashMap<>());
+						melee.forEach((skill, n) -> kind.merge(skill, n, Integer::sum));
+					}
+				}
+			}
+			catch (RuntimeException e)
+			{
+				// the header, or a broken line
+			}
+		}
+		final Map<Integer, SiegeProfile> out = new LinkedHashMap<>();
+		for (Map.Entry<Integer, int[]> e : artifacts.entrySet())
+		{
+			final int[] at = e.getValue();
+			out.put(e.getKey(), new SiegeProfile(at[0], at[1], at[2], new ArrayList<>(waves.get(e.getKey()).values())));
+		}
+		return out;
+	}
+
+	/** @return a siege_waves.tsv skill column read: skill:count comma separated ("-" none), each count at most the row's guards */
+	private static Map<Integer, Integer> skillCounts(String column, int count)
+	{
+		final Map<Integer, Integer> out = new LinkedHashMap<>();
+		for (String entry : column.split(","))
+		{
+			if (!entry.isEmpty() && !entry.equals("-"))
+			{
+				final String[] kv = entry.split(":");
+				out.put(Integer.parseInt(kv[0]), Math.min(count, Integer.parseInt(kv[1])));
+			}
+		}
+		return out;
+	}
+
+	/**
+	 * A living clan's siege under way, as saved over a restart (LivingSieges): its members stay sieging until it ends.
+	 * @param castleId the castle
+	 * @param clanId the clan sieging it
+	 * @param defenderId the castle's owner when the siege began (0 for the NPCs)
+	 * @param endAt when the siege ends for the clan (the sim clock)
+	 * @param town where the members go home to
+	 * @param x where they stand
+	 * @param y where they stand
+	 * @param z where they stand
+	 * @param castleName the castle's name
+	 * @param winChance the paper chance
+	 * @param ratio the worst wave's ratio
+	 * @param wipes the times the team fell
+	 * @param deathChance a member's chance to die on a win
+	 * @param buffSeconds the buff rounds
+	 * @param killSeconds the fighting on a win
+	 * @param lostSeconds the fighting on a loss
+	 * @param restSeconds the rests, waits and walks
+	 * @param members the attackers' ids
+	 * @param defenders the defending clan's members held at the castle
+	 * @param exp each attacker's share of the guards' experience: {exp on a win, SP on a win, exp on a loss, SP on a loss} (a loss pays none: {@link #expWaves})
+	 * @param defenderFall each held defender's chance to fall when the castle holds (the attackers reached them and lost; the clash rule: 1 - their fight's ratio)
+	 * @param tankId the attacker who holds the guards (on cold sim 4.0 the only one who drinks potions, as in a raid: RaidHost.supplies), 0 when not known
+	 */
+	public record SiegeSave(int castleId, int clanId, int defenderId, long endAt, String town, int x, int y, int z, String castleName, double winChance, double ratio, int wipes, double deathChance, double buffSeconds, double killSeconds, double lostSeconds, double restSeconds, List<Long> members, List<Long> defenders, Map<Long, long[]> exp, double defenderFall, long tankId)
+	{
+		/** No tank known (a save from before it was kept). */
+		public SiegeSave(int castleId, int clanId, int defenderId, long endAt, String town, int x, int y, int z, String castleName, double winChance, double ratio, int wipes, double deathChance, double buffSeconds, double killSeconds, double lostSeconds, double restSeconds, List<Long> members, List<Long> defenders, Map<Long, long[]> exp, double defenderFall)
+		{
+			this(castleId, clanId, defenderId, endAt, town, x, y, z, castleName, winChance, ratio, wipes, deathChance, buffSeconds, killSeconds, lostSeconds, restSeconds, members, defenders, exp, defenderFall, 0L);
+		}
+
+		/** No defender falls (a save from before it was kept, or no defenders). */
+		public SiegeSave(int castleId, int clanId, int defenderId, long endAt, String town, int x, int y, int z, String castleName, double winChance, double ratio, int wipes, double deathChance, double buffSeconds, double killSeconds, double lostSeconds, double restSeconds, List<Long> members, List<Long> defenders, Map<Long, long[]> exp)
+		{
+			this(castleId, clanId, defenderId, endAt, town, x, y, z, castleName, winChance, ratio, wipes, deathChance, buffSeconds, killSeconds, lostSeconds, restSeconds, members, defenders, exp, 0.0);
+		}
+	}
+
+	/**
+	 * A clan's members as foes to fight (a living owner's defenders, or the other clan at the gates): each as the raid host builds it against the siege's
+	 * strongest guard (its HP, its defences, its damage a second with its shots), turned into the attack power the averaged fight hits with (damage a second x
+	 * that guard's defence / the damage formula's constant: its magic share against the guard's M.Def, struck at the members' M.Def, the rest against its
+	 * P.Def), and its HP made worth that guard's P.Def (a sturdier member takes longer to kill), with the attackers' magic worth the foes' M.Def against their
+	 * P.Def ({@link RaidPlanner.Boss#magicFactor}). Its buffs raise its numbers as a team's do in {@link RaidPlanner#fight} (the host's measured gains on 4.0,
+	 * each from its own party of {@link RaidPlanner#PARTY_SIZE}; else its buffers' multiple), and its healers heal it (the sturdiest first).
+	 * @param guardPDef the strongest guard's P.Def (the members' damage was worked out on it)
+	 * @param guardMDef its M.Def
+	 * @param healerMp the share of its healers' MP left (1 whole)
+	 * @param buffs the host's measure (null: the buffers' multiple)
+	 * @return the members as a boss (the sturdiest) and the rest as its minions, or null when there are none
+	 */
+	public static RaidPlanner.Boss asFoes(int clanId, List<RaidPlanner.Member> members, double guardPDef, double guardMDef, RaidPlanner.Params params, double healerMp, RaidPlanner.Buffs buffs)
+	{
+		if (members.isEmpty())
+		{
+			return null;
+		}
+		final double gP = Math.max(1.0, guardPDef);
+		final double gM = Math.max(1.0, guardMDef);
+		final double multiple = (buffs == null) ? RaidPlanner.damageMultiple(members, params) : 1.0;
+		final List<double[]> foes = new ArrayList<>(); // {hp, pDef, mDef, dps, magic share, heal, seat}
+		for (int i = 0; i < members.size(); i++)
+		{
+			final RaidPlanner.Member m = members.get(i);
+			RaidPlanner.BuffGain gain = RaidPlanner.BuffGain.NONE;
+			if (buffs != null)
+			{
+				final int start = (i / RaidPlanner.PARTY_SIZE) * RaidPlanner.PARTY_SIZE;
+				final RaidPlanner.BuffGain got = buffs.gain(members.subList(start, Math.min(members.size(), start + RaidPlanner.PARTY_SIZE)), m);
+				gain = (got == null) ? RaidPlanner.BuffGain.NONE : got;
+			}
+			foes.add(new double[] { m.hp() * gain.hp(), m.pDef() * gain.pDef(), m.mDef(), m.dps() * multiple * gain.damage(), m.magicShare(), (m.seat() == RaidPlanner.Seat.HEALER) ? m.healPerSecond() : 0.0 });
+		}
+		foes.sort((a, b) -> Double.compare(b[0] * b[1], a[0] * a[1]));
+		final double hitScale = params.hitScale();
+		double heal = 0.0;
+		double workP = 0.0;
+		double workM = 0.0;
+		for (double[] f : foes)
+		{
+			heal += f[5];
+			workP += (f[0] * f[1]) / gP;
+			workM += (f[0] * Math.max(1.0, f[2])) / gM;
+		}
+		final double[] lead = foes.get(0);
+		final List<RaidPlanner.Strike> rest = new ArrayList<>();
+		for (double[] f : foes.subList(1, foes.size()))
+		{
+			rest.add(new RaidPlanner.Strike((f[3] * (1.0 - f[4]) * gP) / hitScale, 1.0, false, (f[0] * f[1]) / gP, 0.0, 0.0, (f[3] * f[4] * gM) / hitScale));
+		}
+		if (lead[4] > 0.0)
+		{
+			rest.add(new RaidPlanner.Strike(0.0, 1.0, false, 0.0, 0.0, 0.0, (lead[3] * lead[4] * gM) / hitScale)); // the lead's spells, on the tank the whole fight
+		}
+		if (heal > 0.0)
+		{
+			rest.add(new RaidPlanner.Strike(0.0, 0.0, false, 0.0, 0.0, (heal * lead[1]) / gP)); // the HP they heal, worth the guard's P.Def as their HP
+		}
+		return new RaidPlanner.Boss(clanId, (lead[0] * lead[1]) / gP, (lead[3] * (1.0 - lead[4]) * gP) / hitScale, 1.0, rest, params.healSeconds() * healerMp, (workM > 0.0) ? (workP / workM) : 1.0, 0.25);
+	}
+
+	/**
+	 * A wave's heal from one kind of guard with a heal skill, as SiegeGuardAI casts it (factionNotifyAndSupport: on a clanmate below 60% HP while the
+	 * healer has over half its MP, skipped when Rnd.get(100) is at most 4, so 95 casts in 100) and the Heal effect works it out.
+	 * @param healPerSecond the HP a second at full strength
+	 * @param fullSeconds how long it heals at full strength: until its MP is down to half
+	 * @param tail the share it keeps up after: as fast as its MP regen brings back a cast's MP over the half (at most 1)
+	 */
+	public record GuardHeal(double healPerSecond, double fullSeconds, double tail)
+	{
+	}
+
+	/**
+	 * A castle guard's numbers as the server fights with them: its template through the npc stat mods (Formulas.getStdNPCCalculators: STR/CON/INT/level),
+	 * read off its body (Creature.getMaxHp, getPAtk, getPDef, getMDef, getMAtk, getPAtkSpd).
+	 */
+	public record GuardStats(int id, int level, double hp, double pAtk, double pDef, double mDef, double mAtk, double atkSpeed)
+	{
+	}
+
+	/**
+	 * @return HP made worth a reference P.Def: physical damage goes as 1 / P.Def (Formulas.calcPhysDam), so {@code hp} behind {@code pDef} takes as long to
+	 *         break as hp x pDef / refPDef behind the reference (a guard kind against the castle's strongest guard, a gate against it, a heal as HP)
+	 */
+	public static double worthHp(double hp, double pDef, double refPDef)
+	{
+		return (hp * Math.max(1.0, pDef)) / Math.max(1.0, refPDef);
+	}
+
+	/**
+	 * @return the seconds between two casts of a skill by an npc: Creature.beginCast starts the reuse (disableSkill / addTimeStamp) at the cast's start, before
+	 *         the MagicUseTask that ends the cast, so the next cast comes after the longer of the reuse and the cast time, at least the AI's 1 s think
+	 * @param reuseMs the reuse as beginCast works it out
+	 * @param castMs the cast time as beginCast works it out (hit + cool time, Formulas.calcAtkSpd)
+	 */
+	public static double castCycleSeconds(double reuseMs, double castMs)
+	{
+		return Math.max(1.0, Math.max(reuseMs, castMs) / 1000.0);
+	}
+
+	/** SiegeGuardAI: a heal is skipped when {@code chance >= Rnd.get(100)} with chance 4, i.e. 5 times in 100. */
+	static final double GUARD_HEAL_CAST_SHARE = 0.95;
+
+	/**
+	 * @param count the guards of this kind
+	 * @param healPerSecond one guard's heal a second casting each heal skill as soon as it may (each cast: the Heal effect's power + sqrt(2 x M.Atk), Heal.java
+	 *            for an npc with no spiritshots; over its reuse and cast time)
+	 * @param mpPerSecond the MP that costs it a second
+	 * @param maxMp a guard's max MP
+	 * @param mpRegenPerSecond a guard's MP regen a second (Formulas.calcMpRegen over the 3 s regen period)
+	 * @return the heal, or null when it heals nothing
+	 */
+	public static GuardHeal guardHeal(int count, double healPerSecond, double mpPerSecond, double maxMp, double mpRegenPerSecond)
+	{
+		if ((count <= 0) || (healPerSecond <= 0.0))
+		{
+			return null;
+		}
+		final double rate = count * healPerSecond * GUARD_HEAL_CAST_SHARE;
+		final double spend = mpPerSecond * GUARD_HEAL_CAST_SHARE;
+		if (spend <= 0.0)
+		{
+			return new GuardHeal(rate, Double.POSITIVE_INFINITY, 1.0);
+		}
+		return new GuardHeal(rate, (maxMp / 2.0) / spend, Math.min(1.0, Math.max(0.0, mpRegenPerSecond) / spend));
+	}
+
+	/**
+	 * @return when a siege's members come home: the paper siege's time plus the engraving, at most the siege time left; clamped in double before the cast
+	 *         (an infinite paper time would overflow the long), and a NaN time counts as the time left
+	 */
+	public static long siegeEndAt(long now, long siegeLeftMs, double paperSeconds, long engraveMs)
+	{
+		final double ms = (paperSeconds * 1000.0) + engraveMs;
+		return now + (long) (Double.isNaN(ms) ? siegeLeftMs : Math.min((double) siegeLeftMs, ms));
+	}
+
+	/**
+	 * @return how many of a siege's waves pay their guards' experience: all of them on a win, none on a loss whatever the paper chance was (a lost raid pays
+	 *         none of its boss's experience either, RaidDirector.finish)
+	 */
+	public static int expWaves(boolean won, int waves)
+	{
+		return won ? waves : 0;
+	}
+
+	/**
+	 * What the siege director keeps over a restart.
+	 * @param assaults the sieges under way
+	 * @param strength each clan's paper chance for a castle it registered for (castle id << 32 | clan id), which orders a contested siege
+	 */
+	public record SiegeBook(List<SiegeSave> assaults, Map<Long, Double> strength)
+	{
+	}
+
+	/** @return the sieges under way and the paper chances as text (one line each, tab separated) */
+	public static String encodeSieges(SiegeBook book)
+	{
+		final StringBuilder out = new StringBuilder();
+		for (Map.Entry<Long, Double> e : book.strength().entrySet())
+		{
+			out.append("strength\t").append(e.getKey()).append('\t').append(e.getValue()).append('\n');
+		}
+		for (SiegeSave a : book.assaults())
+		{
+			final StringBuilder exp = new StringBuilder();
+			for (Map.Entry<Long, long[]> e : a.exp().entrySet())
+			{
+				exp.append((exp.length() == 0) ? "" : ",").append(e.getKey());
+				for (long v : e.getValue())
+				{
+					exp.append(':').append(v);
+				}
+			}
+			out.append(String.join("\t", "assault", String.valueOf(a.castleId()), String.valueOf(a.clanId()), String.valueOf(a.defenderId()), String.valueOf(a.endAt()), clean(a.town()), String.valueOf(a.x()), String.valueOf(a.y()), String.valueOf(a.z()), clean(a.castleName()), String.valueOf(a.winChance()), String.valueOf(a.ratio()), String.valueOf(a.wipes()), String.valueOf(a.deathChance()), String.valueOf(a.buffSeconds()), String.valueOf(a.killSeconds()), String.valueOf(a.lostSeconds()), String.valueOf(a.restSeconds()), ids(a.members()), ids(a.defenders()), exp.toString(), String.valueOf(a.defenderFall()), String.valueOf(a.tankId()))).append('\n');
+		}
+		return out.toString();
+	}
+
+	/** @return what {@link #encodeSieges} wrote; a line that cannot be read is skipped */
+	public static SiegeBook decodeSieges(String text)
+	{
+		final List<SiegeSave> assaults = new ArrayList<>();
+		final Map<Long, Double> strength = new LinkedHashMap<>();
+		for (String line : text.split("\n"))
+		{
+			final String[] f = line.split("\t", -1);
+			try
+			{
+				if (f[0].equals("strength") && (f.length == 3))
+				{
+					strength.put(Long.parseLong(f[1]), Double.parseDouble(f[2]));
+				}
+				else if (f[0].equals("assault") && (f.length >= 21) && (f.length <= 23))
+				{
+					final Map<Long, long[]> exp = new LinkedHashMap<>();
+					for (String entry : f[20].split(","))
+					{
+						if (!entry.isEmpty())
+						{
+							final String[] kv = entry.split(":");
+							exp.put(Long.parseLong(kv[0]), new long[] { Long.parseLong(kv[1]), Long.parseLong(kv[2]), Long.parseLong(kv[3]), Long.parseLong(kv[4]) });
+						}
+					}
+					assaults.add(new SiegeSave(Integer.parseInt(f[1]), Integer.parseInt(f[2]), Integer.parseInt(f[3]), Long.parseLong(f[4]), f[5], Integer.parseInt(f[6]), Integer.parseInt(f[7]), Integer.parseInt(f[8]), f[9], Double.parseDouble(f[10]), Double.parseDouble(f[11]), Integer.parseInt(f[12]), Double.parseDouble(f[13]), Double.parseDouble(f[14]), Double.parseDouble(f[15]), Double.parseDouble(f[16]), Double.parseDouble(f[17]), parseIds(f[18]), parseIds(f[19]), exp, (f.length >= 22) ? Double.parseDouble(f[21]) : 0.0, (f.length == 23) ? Long.parseLong(f[22]) : 0L));
+				}
+			}
+			catch (RuntimeException e)
+			{
+				// a damaged line costs that siege, never the rest
+			}
+		}
+		return new SiegeBook(assaults, strength);
+	}
+
+	private static String clean(String text)
+	{
+		return (text == null) ? "" : text.replace('\t', ' ').replace('\n', ' ');
+	}
+
+	private static String ids(List<Long> ids)
+	{
+		final StringBuilder out = new StringBuilder();
+		for (long id : ids)
+		{
+			out.append((out.length() == 0) ? "" : ",").append(id);
+		}
+		return out.toString();
+	}
+
+	private static List<Long> parseIds(String text)
+	{
+		final List<Long> out = new ArrayList<>();
+		for (String id : text.split(","))
+		{
+			if (!id.isEmpty())
+			{
+				out.add(Long.parseLong(id));
+			}
+		}
+		return out;
 	}
 }

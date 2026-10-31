@@ -31,6 +31,7 @@ import java.util.Calendar;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -959,6 +960,42 @@ public class Player extends Playable
 	 * @param app the player's appearance
 	 * @return The Player added to the database or null
 	 */
+	/**
+	 * Living World (cold bot sim 4.0): a character that is never stored, spawned or put in the world, to read stats with
+	 * the server's own code. It takes an object id and creates its AI like any character; release it with
+	 * {@link #disposeDetached()}.
+	 * @param template the class template
+	 * @return the character
+	 */
+	public static Player createDetached(PlayerTemplate template)
+	{
+		final Player player = new Player(IdManager.getInstance().getNextId(), template, "", new PlayerAppearance((byte) 0, (byte) 0, (byte) 0, false));
+		player.stopVitalityTask();
+		player.getStatus().disableRegeneration(); // its HP and MP are the sim's to set
+		return player;
+	}
+	
+	/** Releases a character made by {@link #createDetached} (its object id and the ids of every item it wears or carries). */
+	public void disposeDetached()
+	{
+		final Set<Integer> ids = new HashSet<>();
+		for (Item item : getInventory().getPaperdollItems())
+		{
+			ids.add(item.getObjectId());
+		}
+		for (Item item : getInventory().getItems())
+		{
+			ids.add(item.getObjectId());
+		}
+		for (int id : ids)
+		{
+			IdManager.getInstance().releaseId(id);
+		}
+		stopVitalityTask();
+		getStatus().stopHpMpRegeneration();
+		IdManager.getInstance().releaseId(getObjectId());
+	}
+	
 	public static Player create(PlayerTemplate template, String accountName, String name, PlayerAppearance app, boolean isBuddyBot)
 	{
 		// Create a new Player with an account name
@@ -7047,6 +7084,7 @@ public class Player extends Playable
 			
 			// Retrieve from the database all items of this Player and add them to _inventory
 			player.getInventory().restore();
+			CursedWeaponsManager.getInstance().equipHeld(player);
 			player.getWarehouse().restore();
 			player.getFreight().restore();
 			

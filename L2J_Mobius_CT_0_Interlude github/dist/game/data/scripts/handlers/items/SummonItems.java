@@ -44,7 +44,7 @@ public class SummonItems extends ItemSkillsTemplate
 		}
 		
 		final Player player = playable.asPlayer();
-		if (!player.getClient().getFloodProtectors().canUsePetSummonItem() || player.inObserverMode() || player.isAllSkillsDisabled() || player.isCastingNow())
+		if (((player.getClient() != null) && !player.getClient().getFloodProtectors().canUsePetSummonItem()) || player.inObserverMode() || player.isAllSkillsDisabled() || player.isCastingNow())
 		{
 			return false;
 		}

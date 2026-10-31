@@ -20,6 +20,7 @@
  */
 package org.l2jmobius.gameserver.network.clientpackets;
 
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.groups.matching.PartyMatchRoom;
@@ -70,6 +71,12 @@ public class RequestAnswerJoinParty extends ClientPacket
 			}
 			case 1: // Party accept by player
 			{
+				// A Living Population bot asked this player to group: the bot joins the player's party (project hook).
+				if (LivingPopulationManager.getInstance().onBotInviteAccepted(requestor, player))
+				{
+					break;
+				}
+				
 				if (requestor.isInParty())
 				{
 					if (requestor.getParty().getMemberCount() >= 9)

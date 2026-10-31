@@ -31,6 +31,8 @@ import java.util.logging.Logger;
 
 import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.data.SpawnTable;
+import org.l2jmobius.gameserver.data.holders.ArmorSet;
+import org.l2jmobius.gameserver.data.xml.ArmorSetData;
 import org.l2jmobius.gameserver.data.xml.BuyListData;
 import org.l2jmobius.gameserver.data.xml.InitialEquipmentData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
@@ -64,6 +66,9 @@ import org.l2jmobius.gameserver.model.stats.functions.AbstractFunction;
 public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 {
 	private static final Logger LOGGER = Logger.getLogger(GearCatalog.class.getName());
+
+	/** See {@link #setTypes()}. */
+	private static volatile Map<Integer, String> _setTypes;
 
 	/** A shop NPC this close to a town's arrival point or grocer counts as that town's shop. */
 	private static final double TOWN_RADIUS = 10_000.0;
@@ -107,6 +112,13 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	public LivingGear.Piece piece(int itemId)
 	{
 		return _pieces.computeIfAbsent(itemId, id -> Optional.ofNullable(build(ItemData.getInstance().getTemplate(id)))).orElse(null);
+	}
+
+	@Override
+	public boolean inSet(int chestId, int pieceId)
+	{
+		final ArmorSet set = ArmorSetData.getInstance().isArmorSet(chestId) ? ArmorSetData.getInstance().getSet(chestId) : null;
+		return (set != null) && (set.getHead().contains(pieceId) || set.getGloves().contains(pieceId) || set.getFeet().contains(pieceId));
 	}
 
 	/**
@@ -475,6 +487,46 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return (b != null) && (Math.hypot(a.x() - b.x(), a.y() - b.y()) <= TOWN_RADIUS);
 	}
 
+	/**
+	 * The armor type a helmet, gloves or boots belongs to, taken from the chest of each armor set it is part of (several
+	 * types joined by '|' when sets of different types share it). Items in no set are missing. Built once.
+	 * @return item id to set types
+	 */
+	private static Map<Integer, String> setTypes()
+	{
+		Map<Integer, String> types = _setTypes;
+		if (types != null)
+		{
+			return types;
+		}
+		final Map<Integer, java.util.Set<String>> found = new HashMap<>();
+		final ArmorSetData sets = ArmorSetData.getInstance();
+		final int size = ItemData.getInstance().getArraySize();
+		for (int chestId = 0; chestId < size; chestId++)
+		{
+			final ArmorSet set = sets.isArmorSet(chestId) ? sets.getSet(chestId) : null;
+			if ((set == null) || !(ItemData.getInstance().getTemplate(chestId) instanceof Armor chest))
+			{
+				continue;
+			}
+			final String chestType = chest.getItemType().name();
+			for (List<Integer> pieces : List.of(set.getHead(), set.getGloves(), set.getFeet()))
+			{
+				for (int pieceId : pieces)
+				{
+					found.computeIfAbsent(pieceId, id -> new java.util.TreeSet<>()).add(chestType);
+				}
+			}
+		}
+		types = new HashMap<>();
+		for (Map.Entry<Integer, java.util.Set<String>> entry : found.entrySet())
+		{
+			types.put(entry.getKey(), String.join("|", entry.getValue()));
+		}
+		_setTypes = types = Map.copyOf(types);
+		return types;
+	}
+
 	/** An item as a piece of gear, or null when it is not something a player wears in a gear slot. */
 	private static LivingGear.Piece build(ItemTemplate item)
 	{
@@ -606,6 +658,10 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 			{
 				mDef = Math.max(mDef, value);
 			}
+		}
+		if ((kind == LivingGear.Kind.HEAD) || (kind == LivingGear.Kind.GLOVES) || (kind == LivingGear.Kind.FEET))
+		{
+			type = setTypes().getOrDefault(item.getId(), type);
 		}
 		final int grade = Math.max(0, Math.min(5, item.getCrystalType().ordinal()));
 		final long sellPrice = (item.isSellable() && !item.isQuestItem()) ? Math.max(0L, item.getReferencePrice() / 2L) : 0L;

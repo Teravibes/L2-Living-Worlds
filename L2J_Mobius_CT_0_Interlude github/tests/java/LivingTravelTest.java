@@ -3125,6 +3125,44 @@ public class LivingTravelTest
 		check("a staff is not a fighter's weapon", !LivingGear.fits(PIECES.get(14), WARRIOR) && LivingGear.fits(PIECES.get(14), new LivingGear.Fit("MAGIC", Set.of(), true, true, 0)));
 		check("heavy armor fits a heavy class, light armor does not", LivingGear.fits(PIECES.get(22), WARRIOR) && !LivingGear.fits(PIECES.get(20), WARRIOR));
 		check("a one-handed class takes no two-hander", !LivingGear.fits(PIECES.get(15), new LivingGear.Fit("HEAVY", Set.of("SWORD"), false, true, 1)));
+		final LivingGear.Fit healer = new LivingGear.Fit("MAGIC", Set.of(), true, true, 1);
+		final LivingGear.Piece heavyHelmet = armor(970, "Heavy Set Helmet", LivingGear.Kind.HEAD, "HEAVY", false, 90, 0, 5000);
+		final LivingGear.Piece robeGloves = armor(971, "Robe Set Gloves", LivingGear.Kind.GLOVES, "MAGIC", false, 40, 0, 5000);
+		final LivingGear.Piece sharedBoots = armor(972, "Shared Boots", LivingGear.Kind.FEET, "HEAVY|LIGHT", false, 60, 0, 5000);
+		check("a robe class wears no helmet of a heavy set", !LivingGear.fits(heavyHelmet, healer) && LivingGear.fits(heavyHelmet, WARRIOR));
+		check("robe set gloves fit a robe class only", LivingGear.fits(robeGloves, healer) && !LivingGear.fits(robeGloves, WARRIOR));
+		check("boots shared by a heavy and a light set fit both, not a robe", LivingGear.fits(sharedBoots, WARRIOR) && LivingGear.fits(sharedBoots, new LivingGear.Fit("LIGHT", Set.of("DAGGER"), false, false, 0)) && !LivingGear.fits(sharedBoots, healer));
+		check("a helmet of no set fits anyone", LivingGear.fits(PIECES.get(50), healer) && LivingGear.fits(PIECES.get(50), WARRIOR));
+		final Map<Integer, LivingGear.Piece> mixed = Map.of(970, heavyHelmet, 971, robeGloves);
+		final Map<LivingGear.Slot, Integer> wornMixed = gear("head:970");
+		check("a healer in a heavy helmet trades it for a weaker one that fits", LivingGear.target(wornMixed, PIECES.get(50), healer, 20, id -> (mixed.containsKey(id) ? mixed.get(id) : PIECES.get(id))) == LivingGear.Slot.HEAD);
+		final LivingGear.Piece robeA = armor(980, "Robe of Set A", LivingGear.Kind.CHEST, "MAGIC", false, 50, 0, 5000);
+		final LivingGear.Piece circletA = armor(981, "Circlet of Set A", LivingGear.Kind.HEAD, "MAGIC", false, 30, 0, 5000);
+		final LivingGear.Piece circletB = armor(982, "Circlet of Set B", LivingGear.Kind.HEAD, "MAGIC", false, 40, 0, 5000);
+		final Map<Integer, LivingGear.Piece> setPieces = Map.of(980, robeA, 981, circletA, 982, circletB);
+		final LivingGear.Items setItems = new LivingGear.Items()
+		{
+			@Override
+			public LivingGear.Piece piece(int itemId)
+			{
+				return setPieces.containsKey(itemId) ? setPieces.get(itemId) : PIECES.get(itemId);
+			}
+
+			@Override
+			public boolean inSet(int chestId, int pieceId)
+			{
+				return (chestId == 980) && (pieceId == 981);
+			}
+		};
+		final List<LivingGear.Offer> circlets = List.of(new LivingGear.Offer(circletB, 1000L, true), new LivingGear.Offer(circletA, 1000L, true));
+		final Map<LivingGear.Slot, Integer> inRobeA = gear("chest:980");
+		final List<LivingGear.Change> setBuy = LivingGear.shop(inRobeA, healer, 10, 10_000L, circlets, setItems);
+		check("a bot takes the helmet of its chest's set over a stronger one of another set", (setBuy.size() == 1) && (setBuy.get(0).piece().itemId() == 981));
+		check("and swaps another set's helmet for its own set's", LivingGear.target(gear("chest:980,head:982"), circletA, healer, 10, setItems) == LivingGear.Slot.HEAD);
+		check("but keeps it when it wears its own set's", LivingGear.target(gear("chest:980,head:981"), circletB, healer, 10, setItems) == null);
+		check("with no set piece for sale it takes the best other one", LivingGear.shop(gear("chest:980"), healer, 10, 10_000L, List.of(new LivingGear.Offer(circletB, 1000L, true)), setItems).size() == 1);
+		final List<LivingGear.Change> plannerBuy = GearPlanner.shopThenFill(gear("chest:980"), healer, 10, 10_000L, circlets, setItems, Set.of(), g -> g.containsKey(LivingGear.Slot.HEAD) ? 100.0 : 50.0, 100.0);
+		check("the payback shopper also takes its own set's helmet", (plannerBuy.size() == 1) && (plannerBuy.get(0).piece().itemId() == 981));
 
 		check("a better sword goes in the weapon slot", LivingGear.target(gear("weapon:10"), PIECES.get(11), WARRIOR, 15, GEAR_ITEMS) == LivingGear.Slot.WEAPON);
 		check("a worse sword does not", LivingGear.target(gear("weapon:11"), PIECES.get(10), WARRIOR, 15, GEAR_ITEMS) == null);

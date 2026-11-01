@@ -19,7 +19,7 @@ COLS = ["quest_id", "quest_name", "task", "kind", "npc_id", "gives", "takes", "m
         "side_mage", "side_repeat", "side_after", "src", "note"]
 RACES = {"Human", "Elf", "DarkElf", "Orc", "Dwarf"}
 ITEMS = re.compile(r"^(\d+:-?\d+)(;\d+:-?\d+)*$")
-GATE = re.compile(r"^(subclass>=\d+|noble|clan_level>=\d+|clan_leader|academy_pair|pk>=\d+|pet_level>=\d+|cabal_dawn|cabal_dusk|other:.+)$")
+GATE = re.compile(r"^(subclass>=\d+|noble|clan_level>=\d+|clan_leader|academy_pair|pk>=\d+|pet_level>=\d+|hatchling_level>=\d+|item:\d+(x\d+)?|path|cabal_dawn|cabal_dusk|other:.+)$")
 CHOICE = re.compile(r"^((\d+:\d+|exp:\d+|sp:\d+)(;(\d+:\d+|exp:\d+|sp:\d+))*)$")
 
 
@@ -72,7 +72,7 @@ def main(files):
             p("side_classes is not class ids")
         for g in filter(None, first.get("side_gate", "").split(";")):
             if not GATE.match(g):
-                p(f"side_gate term {g!r} is not one of subclass>=N, noble, clan_level>=N, clan_leader, academy_pair, pk>=N, pet_level>=N, cabal_dawn, cabal_dusk, other:...")
+                p(f"side_gate term {g!r} is not one of subclass>=N, noble, clan_level>=N, clan_leader, academy_pair, pk>=N, pet_level>=N, hatchling_level>=N, item:ID[xN], path, cabal_dawn, cabal_dusk, other:...")
         if first["side_after"] and not re.fullmatch(r"\d+(;\d+)*", first["side_after"]):
             p("side_after is not quest numbers")
         for r in rows:

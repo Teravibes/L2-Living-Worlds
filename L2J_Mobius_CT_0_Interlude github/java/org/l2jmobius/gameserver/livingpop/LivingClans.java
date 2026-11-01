@@ -102,6 +102,38 @@ import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
  */
 public final class LivingClans
 {
+	/**
+	 * The side quest gates a bot's clan answers (ColdLife.setQuestGates): {@code clan_level>=N} and {@code clan_leader}. A live
+	 * bot's clan is read the same way (the clan is the server's). Any other gate is not met here.
+	 * @param bot the bot
+	 * @param gate the gate
+	 * @return whether it meets it
+	 */
+	public static boolean questGate(ColdBot bot, String gate)
+	{
+		final Clan clan = (bot.getClanId() == 0L) ? null : ClanTable.getInstance().getClan((int) bot.getClanId());
+		if (clan == null)
+		{
+			return false;
+		}
+		if (gate.equals("clan_leader"))
+		{
+			return clan.getLeaderId() == (int) bot.getCharId();
+		}
+		if (gate.startsWith("clan_level>="))
+		{
+			try
+			{
+				return clan.getLevel() >= Integer.parseInt(gate.substring(12));
+			}
+			catch (NumberFormatException e)
+			{
+				return false;
+			}
+		}
+		return false;
+	}
+
 	private static final Logger LOGGER = Logger.getLogger(LivingClans.class.getName());
 	/** Time between director passes (module.ini ClanPassMinutes, 5 by default). */
 	static volatile long PASS_INTERVAL_MS = 300_000L;

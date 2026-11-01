@@ -3356,6 +3356,58 @@ public final class ColdLife
 		return (bot.getPetRun() != null) && !PET_DONE.equals(bot.getPetRun());
 	}
 
+	/** A side gate the cold step cannot read itself (a clan's level, its leader): the manager answers it from the game. */
+	@FunctionalInterface
+	public interface QuestGates
+	{
+		boolean meets(ColdBot bot, String gate);
+	}
+
+	private static volatile QuestGates _questGates = (bot, gate) -> false;
+
+	/** @param gates how the game answers the gates the cold step cannot read (null: none is met) */
+	public static void setQuestGates(QuestGates gates)
+	{
+		_questGates = (gates == null) ? ((bot, gate) -> false) : gates;
+	}
+
+	/**
+	 * @return whether a bot meets one side gate of a quest: {@code item:ID} or {@code item:IDxN} when it holds that many,
+	 *         {@code pet_level>=N} from its pet, {@code hatchling_level>=N} only when that pet is a hatchling, anything else as the game says ({@link #setQuestGates}); a PK count, an
+	 *         academy pair or a Seven Signs side is never met by a bot here
+	 */
+	public static boolean questGate(ColdBot bot, String gate)
+	{
+		try
+		{
+			if (gate.startsWith("item:"))
+			{
+				final String spec = gate.substring(5);
+				final int x = spec.indexOf('x');
+				final int itemId = Integer.parseInt((x < 0) ? spec : spec.substring(0, x));
+				final long count = (x < 0) ? 1L : Long.parseLong(spec.substring(x + 1));
+				return bot.getItems().held().getOrDefault(itemId, 0L) >= count;
+			}
+			if (gate.startsWith("hatchling_level>="))
+			{
+				final String pet = bot.getPet();
+				final int colon = (pet == null) ? -1 : pet.indexOf(':');
+				return petIsHatchling(bot.getId()) && (colon > 0) && (Integer.parseInt(pet.substring(0, colon)) >= Integer.parseInt(gate.substring(17)));
+			}
+			if (gate.startsWith("pet_level>="))
+			{
+				final String pet = bot.getPet();
+				final int colon = (pet == null) ? -1 : pet.indexOf(':');
+				return (colon > 0) && (Integer.parseInt(pet.substring(0, colon)) >= Integer.parseInt(gate.substring(11)));
+			}
+		}
+		catch (NumberFormatException e)
+		{
+			return false; // a gate that does not read is not met
+		}
+		return _questGates.meets(bot, gate);
+	}
+
 	/** The chance a free bot takes a side quest at a town visit (module.ini SideQuestChance, a percent). */
 	private static volatile double _sideQuestChance = 0.10;
 
@@ -3406,7 +3458,7 @@ public final class ColdLife
 		double total = 0.0;
 		for (Map.Entry<Integer, ColdQuest.Side> side : context.quests().sides().entrySet())
 		{
-			if (side.getValue().allows(bot.getLevel(), bot.getRace(), mystic, bot.getClassId(), bot::questDone, side.getKey()) && (context.quests().totalCost(side.getKey()) <= bot.getAdena()) && raidsReachable(context.quests().plan(side.getKey()), bot.getLevel()))
+			if (side.getValue().allows(bot.getLevel(), bot.getRace(), mystic, bot.getClassId(), bot::questDone, side.getKey(), gate -> questGate(bot, gate)) && (context.quests().totalCost(side.getKey()) <= bot.getAdena()) && raidsReachable(context.quests().plan(side.getKey()), bot.getLevel()))
 			{
 				final double ratio = sideWorthRatio(bot, side.getKey(), context);
 				final double weight = Double.isNaN(ratio) ? 1.0 : ratio; // no figures yet (a fresh bot): every quest weighs the same
@@ -3668,10 +3720,19 @@ public final class ColdLife
 	/** @return whether a raid party may still take a bot of this level to the boss: the director fights it and the bot has not outgrown its level window */
 	static boolean raidReachable(int boss, int level)
 	{
+		if (STRIKE_ONLY.contains(boss))
+		{
+			return true;
+		}
 		final RaidBosses raids = _raidBosses;
 		final Integer bossLevel = raids.levels().get(boss);
 		return raids.on() && (bossLevel != null) && (level <= (bossLevel + raids.above()));
 	}
+
+	/** Baium, whose quest stop (Q234) needs one strike with the Pipette Knife, not a kill. */
+	private static final int BAIUM = 29020;
+	/** Grand bosses a quest only needs to strike, never to kill: the stop is done without a raid party (see {@link #waitOnRaid}). */
+	private static final Set<Integer> STRIKE_ONLY = Set.of(BAIUM);
 
 	/**
 	 * A bot at a raid stop: waits while the director has not read its bosses; drops the quest when raids are off, when a boss is out of its reach
@@ -3682,6 +3743,15 @@ public final class ColdLife
 	{
 		final RaidBosses raids = _raidBosses;
 		final String name = ColdQuest.name(context.quests(), run);
+		if (!task.raids().isEmpty() && task.raids().stream().allMatch(r -> STRIKE_ONLY.contains(r.monsters().iterator().next())))
+		{
+			// shortcut: a stop that only needs a strike on a grand boss (Q234's Pipette Knife on Baium) is taken as done when the bot gets to it:
+			// no Blooded Fabric, no fight and no change to the world's boss. Upgrade with a grand boss director.
+			final int boss = task.raids().get(0).monsters().iterator().next();
+			events.add(new DecisionLog.Event(null, "Strikes " + ((boss == BAIUM) ? "Baium" : ("boss " + boss)) + " for the quest " + name + " while it sleeps"));
+			raidKilled(bot, boss, context, events);
+			return;
+		}
 		if (raids.on() && raids.levels().isEmpty())
 		{
 			return; // not loaded yet: wait
@@ -5346,6 +5416,12 @@ public final class ColdLife
 		if (held.isEmpty())
 		{
 			return keep;
+		}
+		// Q620's Antique Brooch waits for Q119, which it opens (side gate item:7262).
+		final long brooch = held.getOrDefault(Sepulchers.ANTIQUE_BROOCH, 0L);
+		if ((brooch > 0L) && !bot.questDone(119) && (context.quests() != null) && (context.quests().plan(119) != null)) // (sold when Q119 is not walked)
+		{
+			keep.put(Sepulchers.ANTIQUE_BROOCH, brooch);
 		}
 		for (int coupon : new int[]
 		{

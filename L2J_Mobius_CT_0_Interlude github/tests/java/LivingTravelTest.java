@@ -3871,7 +3871,8 @@ public class LivingTravelTest
 		final int withSagas = actual.planned().size();
 		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null); // the side quests
 		check("the 249 side quests are walked, each with who may take it", (actual.planned().size() == withSagas + 249) && (actual.sides().size() == 249) && actual.sides().containsKey(1) && (actual.sides().get(343).classes().size() == 10) && actual.sides().get(27).after().equals(Set.of(50)) && (actual.totalCost(42) == 409_000L));
-		check("14 side quests wait on raid bosses, 17 have side gates (Q620 walks its sepulcher shortcut), 16 offer a reward choice (Q234: 12 A-grade weapons)", (actual.sides().keySet().stream().filter(q -> actual.plan(q).tasks().stream().anyMatch(ColdQuest.Task::raid)).count() == 14) && (actual.sides().values().stream().filter(s -> !s.gatesOpen()).count() == 17) && (actual.sides().keySet().stream().filter(q -> !actual.plan(q).tasks().get(actual.plan(q).tasks().size() - 1).choices().isEmpty()).count() == 16) && (actual.plan(234).tasks().get(actual.plan(234).tasks().size() - 1).choices().size() == 12));
+		check("the subclass and noblesse quests carry gates a bot can meet: Q235 the Star and Pure Silver, Q241 a level 50 subclass and Q373's reagents, Q119 Q620's brooch", actual.sides().get(235).gates().equals(Set.of("item:5011", "item:6320")) && actual.sides().get(241).gates().equals(Set.of("subclass>=50", "item:6029x5", "item:6033")) && actual.sides().get(119).gates().equals(Set.of("item:7262")) && actual.sides().get(234).gates().isEmpty() && actual.sides().get(377).after().contains(376));
+		check("14 side quests wait on raid bosses, 15 have side gates (Q620 walks its sepulcher shortcut; Q234 buys its B weapon, Q377 follows Q376), 16 offer a reward choice (Q234: 12 A-grade weapons)", (actual.sides().keySet().stream().filter(q -> actual.plan(q).tasks().stream().anyMatch(ColdQuest.Task::raid)).count() == 14) && (actual.sides().values().stream().filter(s -> !s.gatesOpen()).count() == 15) && (actual.sides().keySet().stream().filter(q -> !actual.plan(q).tasks().get(actual.plan(q).tasks().size() - 1).choices().isEmpty()).count() == 16) && (actual.plan(234).tasks().get(actual.plan(234).tasks().size() - 1).choices().size() == 12));
 		final List<ColdQuest.Task> grim = actual.plan(325).tasks();
 		check("Q325 walks every body piece (1350-1357), Varsak's skeleton, and pays the expected 2,633", grim.stream().flatMap(t -> t.hunts().stream()).map(ColdQuest.Hunt::item).collect(java.util.stream.Collectors.toSet()).equals(Set.of(1350, 1351, 1352, 1353, 1354, 1355, 1356, 1357)) && grim.stream().anyMatch(t -> (t.npc() == 30342) && t.gives().equals(Map.of(1358, 1))) && grim.get(grim.size() - 1).reward().equals(Map.of(57, 2633)));
 		check("Q384's bingo pays its expected value over 300 medals, not one sure scroll", actual.plan(384).tasks().get(actual.plan(384).tasks().size() - 1).reward().equals(Map.of(1888, 1, 1887, 1, 1894, 1, 952, 2, 1890, 1, 1893, 1)));
@@ -3973,6 +3974,21 @@ public class LivingTravelTest
 		// side_gate: no bot meets a clan gate on this branch, so the quest is never offered.
 		final ColdQuest.Side clan = data.sides().get(9303);
 		check("side_gate is read and closes the quest (no clan data on this branch)", (clan != null) && clan.gates().equals(Set.of("clan_leader", "clan_level>=5")) && !clan.gatesOpen() && !clan.allows(20, "Elf", false, 1, q -> false, 9303) && data.sides().get(9305).gatesOpen());
+		check("a clan gate opens for a bot that meets it, and only all of them together", clan.allows(20, "Elf", false, 1, q -> false, 9303, g -> true) && !clan.allows(20, "Elf", false, 1, q -> false, 9303, g -> g.equals("clan_leader")));
+		// Item and pet gates are read from the bot; an other: gate never opens.
+		final ColdBot holder = bot(76, "Near Woods", 0L, 10L, 2L, 5000);
+		final ColdQuest.Side mimir = new ColdQuest.Side(75, 85, Set.of(), -1, false, Set.of(234), Set.of(), Set.of("item:5011", "item:6320"));
+		final boolean bare = mimir.allows(76, "Human", false, 1, q -> q == 234, 235, g -> ColdLife.questGate(holder, g));
+		holder.getItems().takeIn(5011, 1L);
+		final boolean starOnly = mimir.allows(76, "Human", false, 1, q -> q == 234, 235, g -> ColdLife.questGate(holder, g));
+		holder.getItems().takeIn(6320, 1L);
+		check("Q235 opens once the bot holds the Star of Destiny and Pure Silver", !bare && !starOnly && mimir.allows(76, "Human", false, 1, q -> q == 234, 235, g -> ColdLife.questGate(holder, g)));
+		holder.getItems().takeIn(6029, 4L);
+		final boolean four = ColdLife.questGate(holder, "item:6029x5");
+		holder.getItems().takeIn(6029, 1L);
+		check("Q241 needs 5 Lunargent: 4 do not open it", !four && ColdLife.questGate(holder, "item:6029x5"));
+		holder.setPet("56:1000");
+		check("a pet level gate reads the bot's pet, a hatchling gate its kind, an other: gate never opens", ColdLife.questGate(holder, "pet_level>=55") && !ColdLife.questGate(holder, "pet_level>=60") && (ColdLife.questGate(holder, "hatchling_level>=55") == ColdLife.petIsHatchling(holder.getId())) && !new ColdQuest.Side(1, 80, Set.of(), -1, false, Set.of(), Set.of(), Set.of("other:anything")).allows(50, "Human", false, 1, q -> false, 1, g -> true));
 
 		// Raid stops: not taken while the raid director does not fight the boss, taken once it does, done by the party's kill of that boss.
 		ColdLife.raidBossesLoading();
@@ -5018,6 +5034,18 @@ public class LivingTravelTest
 		check("the bag holds what it did not wear and what it took off", bot.getItems().carried().equals(Map.of(10, 1L, 12, 1L, 13, 1L, 50, 1L)));
 		check("it says what it picked up", log.stream().anyMatch(e -> e.text().equals("Picked up Bow, Helmet, Sword of D while hunting")));
 		check("a D sword it can wear at 20 is kept for later", ColdLife.keep(bot, context).equals(Map.of(13, 1L)));
+		final ColdBot broochHolder = bot(60, "Near Woods", 0L, 10L, 2L, 5000);
+		broochHolder.getItems().takeIn(7262, 1L);
+		final boolean broochSold = !ColdLife.keep(broochHolder, context).containsKey(7262); // no quest data: Q119 is not walked
+		final ColdQuest.Data sideData = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
+		ColdQuest.loadPlans(sideData, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), id -> true);
+		final ColdLife.Context withQuests = new ColdLife.Context(context.catalog(), context.supply(), context.travel(), context.priceBook(), context.occupancy(), context.random(), context.risk(), context.expToNext(), context.classQuestMs(), context.skills(), context.gear(), context.combat(), context.workshop(), context.storage(), sideData, context.maxLevel());
+		final boolean broochKept = ColdLife.keep(broochHolder, withQuests).getOrDefault(7262, 0L) == 1L;
+		sideData.disable(Set.of(119));
+		final boolean broochOff = !ColdLife.keep(broochHolder, withQuests).containsKey(7262);
+		ColdQuest.loadPlans(sideData, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), id -> true);
+		broochHolder.addQuestDone(119);
+		check("Q620's Antique Brooch is kept only while Q119 is walked and not done", broochSold && broochKept && broochOff && !ColdLife.keep(broochHolder, withQuests).containsKey(7262));
 		check("what it does not keep counts toward its purse", bot.getItemsWorth() == (100L + 2000L + 750L));
 
 		ColdLife.pickUp(bot, Map.of(IRON_ORE, 20L), context, log);

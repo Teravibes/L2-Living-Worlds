@@ -403,9 +403,9 @@ quest_id	quest_name	quest_run	task	kind	npc_id	npc_name	npc_spawns	spawn_at	give
 118	To Lead and Be Led	yes	4	talk	30298	Pinter	Gludio/GludioNPCs@-15349,124763,-3113																				19				no			academy_pair	
 118	To Lead and Be Led	yes	5	hunt							20927	8063	8	1	1			P:-32627,110039,-2578:220117012:20927=54									19				no			academy_pair	
 118	To Lead and Be Led	yes	6	talk	30298	Pinter	Gludio/GludioNPCs@-15349,124763,-3113			8063:-1									done	7850:1;7851:1;7852:1;7853:1	0	0					19				no			academy_pair	7850:1;7851:1;7852:1;7853:1|7850:1;7854:1;7855:1;7856:1|7850:1;7857:1;7858:1;7859:1
-119	Last Imperial Prince	yes	1	talk	31453	Nameless Spirit	Others/25_15@178292,-85577,-7200																				74				no	620		other:holds Antique Brooch 7262 at start (given by Q620 Four Goblets, repeatable, so side_after 620 is only a hint)	
-119	Last Imperial Prince	yes	2	talk	32009	Devorin	Rune/RuneNPCs@36006,-48748,891																				74				no	620		other:holds Antique Brooch 7262 at start (given by Q620 Four Goblets, repeatable, so side_after 620 is only a hint)	
-119	Last Imperial Prince	yes	3	talk	31453	Nameless Spirit	Others/25_15@178292,-85577,-7200												done	57:68787	0	0					74				no	620		other:holds Antique Brooch 7262 at start (given by Q620 Four Goblets, repeatable, so side_after 620 is only a hint)	
+119	Last Imperial Prince	yes	1	talk	31453	Nameless Spirit	Others/25_15@178292,-85577,-7200																				74				no	620		item:7262	
+119	Last Imperial Prince	yes	2	talk	32009	Devorin	Rune/RuneNPCs@36006,-48748,891																				74				no	620		item:7262	
+119	Last Imperial Prince	yes	3	talk	31453	Nameless Spirit	Others/25_15@178292,-85577,-7200												done	57:68787	0	0					74				no	620		item:7262	
 120	Pavel's Research	yes	1	talk	32041	Yumi	Others/22_14@91374,-116884,-3920																				50				no	121			
 120	Pavel's Research	yes	2	talk	32047	Wendy	Others/22_14@97014,-110618,-3293																				50				no	121			
 120	Pavel's Research	yes	3	talk	32041	Yumi	Others/22_14@91374,-116884,-3920																				50				no	121			
@@ -588,55 +588,55 @@ quest_id	quest_name	quest_run	task	kind	npc_id	npc_name	npc_spawns	spawn_at	give
 171	Acts of Evil	yes	14	hunt							20066	4249	30	0.5	1			P:-31695,164138,-3382:908032230:20066=18									27				no				
 171	Acts of Evil	yes	15	talk	30617	Burai	Others/17_21@-94294,110818,-3696			4249:-1																	27				no				
 171	Acts of Evil	yes	16	talk	30381	Alvah	Gludin/GludinVillageNPCs@-83520,149262,-3120												done	57:98000	0	0					27				no				
-234	Fate's Whisper	yes	1	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370																				75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	2	raid	0	Shilen's Messenger Cabrio					25035	4666	1	1													75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	3	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370			4666:-1																	75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	4	raid	0	Kernon					25054	4667	1	1													75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	4	raid	0	Longhorn Golkonda					25126	4668	1	1													75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	4	raid	0	Death Lord Hallate					25220	4669	1	1													75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	5	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370			4667:-1;4668:-1;4669:-1																	75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	6	talk	30182	Cliff	Oren/OrenNPCs@81318,54995,-1508		4672:1																		75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	7	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370			4672:-1																	75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	8	talk	30847	Ferris	Aden/AdenNPCs@150337,28398,-2246		4670:1																		75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	9	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370			4670:-1																	75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	10	talk	30178	Zenkin	Oren/OrenNPCs@79111,53657,-1548																				75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	11	talk	30833	Kaspar	Giran/GiranNPCs@104870,113221,-3184		4665:1																		75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	12	raid	0	Baium					29020	4673	1	1													75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	13	talk	30833	Kaspar	Giran/GiranNPCs@104870,113221,-3184		4671:1	4673:-1																	75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	14	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370			4671:-1																	75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	15	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370																	8856000			75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
-234	Fate's Whisper	yes	16	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370			79:1									done	80:1;5011:1	0	0					75				no			other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	80:1;5011:1|288:1;5011:1|98:1;5011:1|150:1;5011:1|212:1;5011:1|235:1;5011:1|269:1;5011:1|2504:1;5011:1|5233:1;5011:1|7884:1;5011:1|7894:1;5011:1|7899:1;5011:1
-235	Mimir's Elixir	yes	1	talk	30721	Ladd	Oren/IvoryTowerNPCs@84985,15991,-1769																				75				no	234		other:holds Star of Destiny 5011 (Q234 reward) and Pure Silver 6320 (only Q373 mixing makes it)	
-235	Mimir's Elixir	yes	2	talk	30721	Ladd	Oren/IvoryTowerNPCs@84985,15991,-1769																				75				no	234		other:holds Star of Destiny 5011 (Q234 reward) and Pure Silver 6320 (only Q373 mixing makes it)	
-235	Mimir's Elixir	yes	3	talk	30718	Joan	Oren/IvoryTowerNPCs@84985,15991,-2285																				75				no	234		other:holds Star of Destiny 5011 (Q234 reward) and Pure Silver 6320 (only Q373 mixing makes it)	
-235	Mimir's Elixir	yes	4	hunt							20965	6322	1	0.2	1			T:174410,55831,0:23221662:20965=7									75				no	234		other:holds Star of Destiny 5011 (Q234 reward) and Pure Silver 6320 (only Q373 mixing makes it)	
-235	Mimir's Elixir	yes	5	talk	30718	Joan	Oren/IvoryTowerNPCs@84985,15991,-2285		6321:1	6322:-1																	75				no	234		other:holds Star of Destiny 5011 (Q234 reward) and Pure Silver 6320 (only Q373 mixing makes it)	
-235	Mimir's Elixir	yes	6	talk	30721	Ladd	Oren/IvoryTowerNPCs@84985,15991,-1769		5905:1																		75				no	234		other:holds Star of Destiny 5011 (Q234 reward) and Pure Silver 6320 (only Q373 mixing makes it)	
-235	Mimir's Elixir	yes	7	hunt							21090	6318	1	0.2	1			T:151999,120727,0:434636:21090=2									75				no	234		other:holds Star of Destiny 5011 (Q234 reward) and Pure Silver 6320 (only Q373 mixing makes it)	
-235	Mimir's Elixir	yes	8	talk	31149	Alchemist's Mixing Urn	Oren/IvoryTowerNPCs@85515,16192,-4272		6319:1	6320:-1;6321:-1;6318:-1																	75				no	234		other:holds Star of Destiny 5011 (Q234 reward) and Pure Silver 6320 (only Q373 mixing makes it)	
-235	Mimir's Elixir	yes	9	talk	30721	Ladd	Oren/IvoryTowerNPCs@84985,15991,-1769			5905:-1;6319:-1;5011:-1									done	729:1	0	0					75				no	234		other:holds Star of Destiny 5011 (Q234 reward) and Pure Silver 6320 (only Q373 mixing makes it)	
-241	Possessor of a Precious Soul - 1	yes	1	talk	31739	Talien	Aden/AdenNPCs@147792,26368,-2107																				50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	2	talk	30753	Gabrielle	Giran/GiranNPCs@81296,149728,-3469																				50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	3	talk	30754	Gilmore	Giran/DragonValley@73211,118492,-3696																				50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	4	hunt							27113	7587	1	1	1			P:20898,184689,-3358:0:27113=1									50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	5	talk	31739	Talien	Aden/AdenNPCs@147792,26368,-2107			7587:-1																	50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	6	talk	31042	Kantabilon	Innadril/HeineNPCs@106955,216987,-3600																				50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	7	hunt							20244;20245	7597	10	0.61	1			T:112552,110068,0:2541056:20244=2;20245=2									50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	8	talk	31042	Kantabilon	Innadril/HeineNPCs@106955,216987,-3600		7589:1	7597:10																	50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	9	talk	31739	Talien	Aden/AdenNPCs@147792,26368,-2107			7589:-1																	50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	10	talk	30692	Stedmiel	Hunters/HuntersNPCs@119892,77284,-2243		7588:1																		50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	11	talk	31739	Talien	Aden/AdenNPCs@147792,26368,-2107			7588:-1																	50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	12	talk	31742	Virgil	Rune/RuneNPCs@32960,-48224,1780																				50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	13	talk	31744	Ogmar	Rune/RuneNPCs@32984,-48180,1780																				50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	14	talk	31336	Rahorakti	Rune/RuneNPCs@38432,-49184,-1105																				50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	15	hunt							21508;21509;21510;21511;21512	7598	5	0.31	1			T:76531,-54463,0:391088:21508=1;21511=1									50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	16	talk	31336	Rahorakti	Rune/RuneNPCs@38432,-49184,-1105		7599:1	7598:5																	50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	17	talk	31743	Kassandra	Rune/RuneNPCs@32988,-48268,1780			7599:-1																	50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	18	talk	31742	Virgil	Rune/RuneNPCs@32960,-48224,1780																				50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	19	talk	31740	Caradine	Goddard/GoddardNPCs@150144,-57920,-2979																				50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	20	talk	31272	Noel	Goddard/GoddardNPCs@146432,-58784,-2976																				50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	21	talk	31272	Noel	Goddard/GoddardNPCs@146432,-58784,-2976			6029:5;6033:1																	50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
-241	Possessor of a Precious Soul - 1	yes	22	talk	31740	Caradine	Goddard/GoddardNPCs@150144,-57920,-2979												done	7677:1	263043	0					50				no			subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
+234	Fate's Whisper	yes	1	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370																				75				no				
+234	Fate's Whisper	yes	2	raid	0	Shilen's Messenger Cabrio					25035	4666	1	1													75				no				
+234	Fate's Whisper	yes	3	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370			4666:-1																	75				no				
+234	Fate's Whisper	yes	4	raid	0	Kernon					25054	4667	1	1													75				no				
+234	Fate's Whisper	yes	4	raid	0	Longhorn Golkonda					25126	4668	1	1													75				no				
+234	Fate's Whisper	yes	4	raid	0	Death Lord Hallate					25220	4669	1	1													75				no				
+234	Fate's Whisper	yes	5	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370			4667:-1;4668:-1;4669:-1																	75				no				
+234	Fate's Whisper	yes	6	talk	30182	Cliff	Oren/OrenNPCs@81318,54995,-1508		4672:1																		75				no				
+234	Fate's Whisper	yes	7	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370			4672:-1																	75				no				
+234	Fate's Whisper	yes	8	talk	30847	Ferris	Aden/AdenNPCs@150337,28398,-2246		4670:1																		75				no				
+234	Fate's Whisper	yes	9	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370			4670:-1																	75				no				
+234	Fate's Whisper	yes	10	talk	30178	Zenkin	Oren/OrenNPCs@79111,53657,-1548																				75				no				
+234	Fate's Whisper	yes	11	talk	30833	Kaspar	Giran/GiranNPCs@104870,113221,-3184		4665:1																		75				no				
+234	Fate's Whisper	yes	12	raid	0	Baium					29020	4673	1	1													75				no				
+234	Fate's Whisper	yes	13	talk	30833	Kaspar	Giran/GiranNPCs@104870,113221,-3184		4671:1	4673:-1																	75				no				
+234	Fate's Whisper	yes	14	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370			4671:-1																	75				no				
+234	Fate's Whisper	yes	15	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370																	8856000			75				no				
+234	Fate's Whisper	yes	16	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370			79:1									done	80:1;5011:1	0	0		13100000			75				no				80:1;5011:1|288:1;5011:1|98:1;5011:1|150:1;5011:1|212:1;5011:1|235:1;5011:1|269:1;5011:1|2504:1;5011:1|5233:1;5011:1|7884:1;5011:1|7894:1;5011:1|7899:1;5011:1
+235	Mimir's Elixir	yes	1	talk	30721	Ladd	Oren/IvoryTowerNPCs@84985,15991,-1769																				75				no	234		item:5011;item:6320	
+235	Mimir's Elixir	yes	2	talk	30721	Ladd	Oren/IvoryTowerNPCs@84985,15991,-1769																				75				no	234		item:5011;item:6320	
+235	Mimir's Elixir	yes	3	talk	30718	Joan	Oren/IvoryTowerNPCs@84985,15991,-2285																				75				no	234		item:5011;item:6320	
+235	Mimir's Elixir	yes	4	hunt							20965	6322	1	0.2	1			T:174410,55831,0:23221662:20965=7									75				no	234		item:5011;item:6320	
+235	Mimir's Elixir	yes	5	talk	30718	Joan	Oren/IvoryTowerNPCs@84985,15991,-2285		6321:1	6322:-1																	75				no	234		item:5011;item:6320	
+235	Mimir's Elixir	yes	6	talk	30721	Ladd	Oren/IvoryTowerNPCs@84985,15991,-1769		5905:1																		75				no	234		item:5011;item:6320	
+235	Mimir's Elixir	yes	7	hunt							21090	6318	1	0.2	1			T:151999,120727,0:434636:21090=2									75				no	234		item:5011;item:6320	
+235	Mimir's Elixir	yes	8	talk	31149	Alchemist's Mixing Urn	Oren/IvoryTowerNPCs@85515,16192,-4272		6319:1	6320:-1;6321:-1;6318:-1																	75				no	234		item:5011;item:6320	
+235	Mimir's Elixir	yes	9	talk	30721	Ladd	Oren/IvoryTowerNPCs@84985,15991,-1769			5905:-1;6319:-1;5011:-1									done	729:1	0	0					75				no	234		item:5011;item:6320	
+241	Possessor of a Precious Soul - 1	yes	1	talk	31739	Talien	Aden/AdenNPCs@147792,26368,-2107																				50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	2	talk	30753	Gabrielle	Giran/GiranNPCs@81296,149728,-3469																				50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	3	talk	30754	Gilmore	Giran/DragonValley@73211,118492,-3696																				50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	4	hunt							27113	7587	1	1	1			P:20898,184689,-3358:0:27113=1									50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	5	talk	31739	Talien	Aden/AdenNPCs@147792,26368,-2107			7587:-1																	50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	6	talk	31042	Kantabilon	Innadril/HeineNPCs@106955,216987,-3600																				50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	7	hunt							20244;20245	7597	10	0.61	1			T:112552,110068,0:2541056:20244=2;20245=2									50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	8	talk	31042	Kantabilon	Innadril/HeineNPCs@106955,216987,-3600		7589:1	7597:10																	50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	9	talk	31739	Talien	Aden/AdenNPCs@147792,26368,-2107			7589:-1																	50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	10	talk	30692	Stedmiel	Hunters/HuntersNPCs@119892,77284,-2243		7588:1																		50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	11	talk	31739	Talien	Aden/AdenNPCs@147792,26368,-2107			7588:-1																	50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	12	talk	31742	Virgil	Rune/RuneNPCs@32960,-48224,1780																				50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	13	talk	31744	Ogmar	Rune/RuneNPCs@32984,-48180,1780																				50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	14	talk	31336	Rahorakti	Rune/RuneNPCs@38432,-49184,-1105																				50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	15	hunt							21508;21509;21510;21511;21512	7598	5	0.31	1			T:76531,-54463,0:391088:21508=1;21511=1									50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	16	talk	31336	Rahorakti	Rune/RuneNPCs@38432,-49184,-1105		7599:1	7598:5																	50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	17	talk	31743	Kassandra	Rune/RuneNPCs@32988,-48268,1780			7599:-1																	50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	18	talk	31742	Virgil	Rune/RuneNPCs@32960,-48224,1780																				50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	19	talk	31740	Caradine	Goddard/GoddardNPCs@150144,-57920,-2979																				50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	20	talk	31272	Noel	Goddard/GoddardNPCs@146432,-58784,-2976																				50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	21	talk	31272	Noel	Goddard/GoddardNPCs@146432,-58784,-2976			6029:5;6033:1																	50				no			subclass>=50;item:6029x5;item:6033	
+241	Possessor of a Precious Soul - 1	yes	22	talk	31740	Caradine	Goddard/GoddardNPCs@150144,-57920,-2979												done	7677:1	263043	0					50				no			subclass>=50;item:6029x5;item:6033	
 242	Possessor of a Precious Soul - 2	yes	1	talk	31742	Virgil	Rune/RuneNPCs@32960,-48224,1780			7677:1																	60				no	241		subclass>=60	
 242	Possessor of a Precious Soul - 2	yes	2	talk	31743	Kassandra	Rune/RuneNPCs@32988,-48268,1780																				60				no	241		subclass>=60	
 242	Possessor of a Precious Soul - 2	yes	3	talk	31744	Ogmar	Rune/RuneNPCs@32984,-48180,1780																				60				no	241		subclass>=60	
@@ -1180,9 +1180,9 @@ quest_id	quest_name	quest_run	task	kind	npc_id	npc_name	npc_spawns	spawn_at	give
 376	Exploration of the Giants Cave, Part 1	yes	3	talk	31147	Sobling	Aden/AdenNPCs@174473,52854,-4360																				51				yes				
 376	Exploration of the Giants Cave, Part 1	yes	4	talk	30182	Cliff	Oren/OrenNPCs@81318,54995,-1508		5892:1	5890:-1																	51				yes				
 376	Exploration of the Giants Cave, Part 1	yes	5	talk	31147	Sobling	Aden/AdenNPCs@174473,52854,-4360			5944:-1									done	5346:1	0	0					51				yes				
-377	Exploration of the Giants Cave, Part 2	yes	1	talk	31147	Sobling	Aden/AdenNPCs@174473,52854,-4360																				57				yes	376		other:holds Ancient Language Dictionary Intermediate 5892 (Q376 Cliff step)	
-377	Exploration of the Giants Cave, Part 2	yes	2	hunt							20654;20656;20657;20658	5955	33	0.8	1			T:193447,59405,0:1180054:20654=3;20656=6									57				yes	376		other:holds Ancient Language Dictionary Intermediate 5892 (Q376 Cliff step)	
-377	Exploration of the Giants Cave, Part 2	yes	3	talk	31147	Sobling	Aden/AdenNPCs@174473,52854,-4360			5955:-1									done	5338:1	0	0					57				yes	376		other:holds Ancient Language Dictionary Intermediate 5892 (Q376 Cliff step)	
+377	Exploration of the Giants Cave, Part 2	yes	1	talk	31147	Sobling	Aden/AdenNPCs@174473,52854,-4360																				57				yes	376			
+377	Exploration of the Giants Cave, Part 2	yes	2	hunt							20654;20656;20657;20658	5955	33	0.8	1			T:193447,59405,0:1180054:20654=3;20656=6									57				yes	376			
+377	Exploration of the Giants Cave, Part 2	yes	3	talk	31147	Sobling	Aden/AdenNPCs@174473,52854,-4360			5955:-1									done	5338:1	0	0					57				yes	376			
 378	Magnificent Feast	yes	1	talk	30594	Ranspo	Dion/DionNPCs@21017,144481,-3065																				20				yes	330;364;379;380			
 378	Magnificent Feast	yes	2	talk	30594	Ranspo	Dion/DionNPCs@21017,144481,-3065			5957:1																	20				yes	330;364;379;380			
 378	Magnificent Feast	yes	3	talk	30594	Ranspo	Dion/DionNPCs@21017,144481,-3065			4421:1																	20				yes	330;364;379;380			
@@ -1269,12 +1269,12 @@ quest_id	quest_name	quest_run	task	kind	npc_id	npc_name	npc_spawns	spawn_at	give
 386	Stolen Dignity	yes	2	hunt							21114	6363	100	0.352	1			T:138229,-2964,0:918656:21108=1;21110=1									58				yes				
 386	Stolen Dignity	yes	2	hunt							21116	6363	100	0.487	1			T:138229,-2964,0:918656:21108=1;21110=1									58				yes				
 386	Stolen Dignity	yes	3	talk	30843	Romp	Aden/AdenNPCs@148859,27258,-2216			6363:100									done	5529:1	0	0					58				yes				
-421	Little Wing's Big Adventure	yes	1	talk	30610	Cronos	Hunters/HuntersNPCs@117866,76483,-2692																				45				yes			pet_level>=55	
-421	Little Wing's Big Adventure	yes	2	talk	30747	Mimyu	Others/23_19@110395,41625,-4619																				45				yes			pet_level>=55	
-421	Little Wing's Big Adventure	yes	3	talk	30747	Mimyu	Others/23_19@110395,41625,-4619		4325:4																		45				yes			pet_level>=55	
-421	Little Wing's Big Adventure	yes	4	hunt							27185;27186;27187;27188		4	1	1			P:113356,93848,-2072:76028359:27185=1;27186=1;27187=1;27188=1									45				yes			pet_level>=55	
-421	Little Wing's Big Adventure	yes	5	talk	30747	Mimyu	Others/23_19@110395,41625,-4619																				45				yes			pet_level>=55	
-421	Little Wing's Big Adventure	yes	6	talk	30747	Mimyu	Others/23_19@110395,41625,-4619			3500:1									done	4422:1	0	0					45				yes			pet_level>=55	
+421	Little Wing's Big Adventure	yes	1	talk	30610	Cronos	Hunters/HuntersNPCs@117866,76483,-2692																				45				yes			hatchling_level>=55	
+421	Little Wing's Big Adventure	yes	2	talk	30747	Mimyu	Others/23_19@110395,41625,-4619																				45				yes			hatchling_level>=55	
+421	Little Wing's Big Adventure	yes	3	talk	30747	Mimyu	Others/23_19@110395,41625,-4619		4325:4																		45				yes			hatchling_level>=55	
+421	Little Wing's Big Adventure	yes	4	hunt							27185;27186;27187;27188		4	1	1			P:113356,93848,-2072:76028359:27185=1;27186=1;27187=1;27188=1									45				yes			hatchling_level>=55	
+421	Little Wing's Big Adventure	yes	5	talk	30747	Mimyu	Others/23_19@110395,41625,-4619																				45				yes			hatchling_level>=55	
+421	Little Wing's Big Adventure	yes	6	talk	30747	Mimyu	Others/23_19@110395,41625,-4619			3500:1									done	4422:1	0	0					45				yes			hatchling_level>=55	
 422	Repent Your Sins	yes	1	talk	30981	Black Judge	Dion/FloranVillageNPCs@15520,174572,-3637;(+2 more)																				41				yes			pk>=1;other:Sin Eater pet gains a level before the final hand-in	
 422	Repent Your Sins	yes	2	talk	30718	Joan	Oren/IvoryTowerNPCs@84985,15991,-2285																				41				yes			pk>=1;other:Sin Eater pet gains a level before the final hand-in	
 422	Repent Your Sins	yes	3	hunt							20561	4329	3	1	1			T:49877,22679,0:2882136:20561=2									41				yes			pk>=1;other:Sin Eater pet gains a level before the final hand-in	

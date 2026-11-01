@@ -409,7 +409,7 @@ quest_id	quest_name	task	kind	npc_id	gives	takes	monster_ids	item_id	need_count	
 118	To Lead and Be Led	4	talk	30298																									L96-130,L292-296	shortcut: the SPONSOR must stand within party range of Pinter and pay 922 Crystal: D-Grade (1458) at the sponsor event (L110-120); that payment and the sponsor's presence are not folded into this row (needs the academy_pair gate); the apprentice then talks again (memo 3 to 4, cond 7)		
 118	To Lead and Be Led	5	hunt				20927	8063	8	1	1				spawn														L383-397	the kill only counts with the sponsor within party range (L390); chance passed as 7 (always)		
 118	To Lead and Be Led	6	talk	30298		8063:-1											done	7850:1;7851:1;7852:1;7853:1	0	0									L297-350	first choice (heavy armor set)		7850:1;7851:1;7852:1;7853:1|7850:1;7854:1;7855:1;7856:1|7850:1;7857:1;7858:1;7859:1
-119	Last Imperial Prince	1	talk	31453																		74				no	620		L56-66,L104-108	start event 31453-04 needs the Antique Brooch (else it exits the quest)	other:holds Antique Brooch 7262 at start (given by Q620 Four Goblets, repeatable, so side_after 620 is only a hint)	
+119	Last Imperial Prince	1	talk	31453																		74				no	620		L56-66,L104-108	start event 31453-04 needs the Antique Brooch (else it exits the quest)	item:7262	
 119	Last Imperial Prince	2	talk	32009																									L68-80	32009-02 needs the brooch, 32009-03 sets cond 2		
 119	Last Imperial Prince	3	talk	31453													done	57:68787	0	0									L82-89	the brooch is not taken		
 120	Pavel's Research	1	talk	32041																		50				no	121		Q114 L64-90,L347-360	Q114 folded in (its script): Yumi starts Resurrection of an Old Manager (needs Q121 done, level 49); pages 02 to 07, cond 2		
@@ -595,7 +595,7 @@ quest_id	quest_name	task	kind	npc_id	gives	takes	monster_ids	item_id	need_count	
 171	Acts of Evil	14	hunt				20066	4249	30	0.5	1				spawn							27				no			L386-390			
 171	Acts of Evil	15	talk	30617		4249:-1																27				no			L283-289	8000 adena paid at this hand-in		
 171	Acts of Evil	16	talk	30381													done	57:98000	0	0		27				no			L187-192	The 8000 adena an earlier visit gives is paid with the reward (the runner pays adena at the end).		
-234	Fate's Whisper	1	talk	31002																		75				no			L105-108	start	other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list)	
+234	Fate's Whisper	1	talk	31002																		75				no			L105-108	start (the B weapon is bought at the last step: see its adena)		
 234	Fate's Whisper	2	raid				25035	4666	1	1																			L404-408,L318-326	kill of Cabrio makes the Coffer of the Dead 31027 appear 120 s; talking to it gives the Soul Orb: folded as the kill giving the item (the bot must take the coffer at once)		
 234	Fate's Whisper	3	talk	31002		4666:-1																							L196-205	cond 1 to 2		
 234	Fate's Whisper	4	raid				25054	4667	1	1																			L404-408,L330-340	Kernon's coffer 31028 gives the scepter after the kill; folded as the kill		
@@ -612,8 +612,8 @@ quest_id	quest_name	task	kind	npc_id	gives	takes	monster_ids	item_id	need_count	
 234	Fate's Whisper	13	talk	30833	4671:1	4673:-1																							L290-296	cond 7 to 8: takes the red knife, gives the mold		
 234	Fate's Whisper	14	talk	31002		4671:-1																							L243-250	cond 8 to 9		
 234	Fate's Whisper	15	talk	31002																	8856000								L251-262	cond 9 to 10: takes 984 Crystal: B-Grade (1460)		
-234	Fate's Whisper	16	talk	31002		79:1											done	80:1;5011:1	0	0									L118-160	weapon swap: takes the chosen Grade B weapon (first choice Sword of Damascus 79) and gives the first A-grade choice (Tallum Blade 80) plus Star of Destiny; B weapon choice and A weapon choice are free in the script; the 984 crystals are bought at 9000 adena each (984 x 9000 = 8856000, put on the previous visit)		80:1;5011:1|288:1;5011:1|98:1;5011:1|150:1;5011:1|212:1;5011:1|235:1;5011:1|269:1;5011:1|2504:1;5011:1|5233:1;5011:1|7884:1;5011:1|7894:1;5011:1|7899:1;5011:1
-235	Mimir's Elixir	1	talk	30721																		75				no	234		L71-74,L165-180	start: the player must hold the Star of Destiny	other:holds Star of Destiny 5011 (Q234 reward) and Pure Silver 6320 (only Q373 mixing makes it)	
+234	Fate's Whisper	16	talk	31002		79:1											done	80:1;5011:1	0	0	13100000								L118-160	weapon swap: takes the chosen Grade B weapon (first choice Sword of Damascus 79) and gives the first A-grade choice (Tallum Blade 80) plus Star of Destiny; B weapon choice and A weapon choice are free in the script; the 984 crystals are bought at 9000 adena each (984 x 9000 = 8856000, put on the previous visit); the Grade B weapon handed over is bought from another player at its reference price (Sword of Damascus 13100000)		80:1;5011:1|288:1;5011:1|98:1;5011:1|150:1;5011:1|212:1;5011:1|235:1;5011:1|269:1;5011:1|2504:1;5011:1|5233:1;5011:1|7884:1;5011:1|7894:1;5011:1|7899:1;5011:1
+235	Mimir's Elixir	1	talk	30721																		75				no	234		L71-74,L165-180	start: the player must hold the Star of Destiny	item:5011;item:6320	
 235	Mimir's Elixir	2	talk	30721																									L186-198	cond 1 to 2: needs Pure Silver 6320 in the bag (not taken here)		
 235	Mimir's Elixir	3	talk	30718																									L99-103	event 30718-03 sets cond 3		
 235	Mimir's Elixir	4	hunt				20965	6322	1	0.2	1				spawn:20966														L261-285	Chimera Piece is a minion of Black Shadow (20966); script chance getRandom(10) < 2		
@@ -622,7 +622,7 @@ quest_id	quest_name	task	kind	npc_id	gives	takes	monster_ids	item_id	need_count	
 235	Mimir's Elixir	7	hunt				21090	6318	1	0.2	1				spawn														L286-297	only counts at cond 6; chance getRandom(10) < 2		
 235	Mimir's Elixir	8	talk	31149	6319:1	6320:-1;6321:-1;6318:-1																							L104-150	mixing urn: events 31149-02 .. -success; takes silver, gold and Blood Fire, gives the elixir		
 235	Mimir's Elixir	9	talk	30721		5905:-1;6319:-1;5011:-1											done	729:1	0	0									L85-96	takes stone, elixir and Star of Destiny		
-241	Possessor of a Precious Soul - 1	1	talk	31739																		50				no			L100-103,L217-228	start needs an active subclass of level 50 or more	subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing)	
+241	Possessor of a Precious Soul - 1	1	talk	31739																		50				no			L100-103,L217-228	start needs an active subclass of level 50 or more	subclass>=50;item:6029x5;item:6033	
 241	Possessor of a Precious Soul - 1	2	talk	30753																									L120-123			
 241	Possessor of a Precious Soul - 1	3	talk	30754																									L125-128			
 241	Possessor of a Precious Soul - 1	4	hunt				27113	7587	1	1	1				spawn														L449-466	Baraham is a quest monster with a datapack spawn; sure drop at cond 3		
@@ -1192,7 +1192,7 @@ quest_id	quest_name	task	kind	npc_id	gives	takes	monster_ids	item_id	need_count	
 376	Exploration of the Giants Cave, Part 1	3	talk	31147																									L203-212			
 376	Exploration of the Giants Cave, Part 1	4	talk	30182	5892:1	5890:-1																							L109-115,144-155			
 376	Exploration of the Giants Cave, Part 1	5	talk	31147		5944:-1											done	5346:1	0	0									L203-241	shortcut: the parchments are handed in as the stand-in for the opened complete set; the recipe depends on which set completes first (random), the first one taken: Medical theory set gives Sealed Tallum Tunic 5346 or Stockings 5354, the first taken		
-377	Exploration of the Giants Cave, Part 2	1	talk	31147																		57				yes	376		L75-79,105		other:holds Ancient Language Dictionary Intermediate 5892 (Q376 Cliff step)	
+377	Exploration of the Giants Cave, Part 2	1	talk	31147																		57				yes	376		L75-79,105			
 377	Exploration of the Giants Cave, Part 2	2	hunt				20654;20656;20657;20658	5955	33	0.8	1				spawn														L118-126	shortcut: set to complete folded as the expected openings: Ancient Titan Book (5955) is opened by item skill 2173 into one of 10 book pieces (5% each, 2 sets of 5) or junk (50%); the first complete set of 2 takes 32.75 openings on average (Markov chain over the sets), so 33 books are hunted		
 377	Exploration of the Giants Cave, Part 2	3	talk	31147		5955:-1											done	5338:1	0	0									L128-154	shortcut: the books are handed in as the stand-in for the opened complete set; the recipe depends on which set completes first (random) and then one of two recipes at random, the first taken: Sealed Majestic Leather Armor 5338		
 378	Magnificent Feast	1	talk	30594																		20				yes	330;364;379;380		L83-87,203	the items it needs come from earlier quests: wine (Q379), Echo Crystal Theme of the Feast (Q364), Jonas's steak recipe (Q330), dessert recipe 5959 (Q380, only the 30069-12 click after the jelly rounds gives it, the Q380 plan hands out 5960 instead)		
@@ -1282,7 +1282,7 @@ quest_id	quest_name	task	kind	npc_id	gives	takes	monster_ids	item_id	need_count	
 386	Stolen Dignity	2	hunt				21114	6363	100	0.352	1				spawn														L700-929			
 386	Stolen Dignity	2	hunt				21116	6363	100	0.487	1				spawn														L700-929	monsters of the script with no datapack spawn are left out: 20954 20958 20960 20967 20970 20971 20975 21258 21259; 20670 has getRandom(1000) < 20.200001 which is 21 of 1000, chance 0.021		
 386	Stolen Dignity	3	talk	30843		6363:100											done	5529:1	0	0									L186-195,375-420	shortcut: bingo folded as its expected payout (picking 6 of 9 numbers on a shuffled board: 3 lines 19.05% pays 4 pieces, 0 lines 2.38% pays 10 pieces, else nothing; the mean is exactly 1.0 piece, and the piece is one of 33 equal-chance weapon parts 5529-5548, 8331-8349, 8712-8722, so the first one is taken, 5529)		
-421	Little Wing's Big Adventure	1	talk	30610																		45				yes			L79-100,138-165	needs exactly one hatchling flute (3500/3501/3502) enchanted to level 55 or more	pet_level>=55	
+421	Little Wing's Big Adventure	1	talk	30610																		45				yes			L79-100,138-165	needs exactly one hatchling flute (3500/3501/3502) enchanted to level 55 or more	hatchling_level>=55	
 421	Little Wing's Big Adventure	2	talk	30747																									L175-182			
 421	Little Wing's Big Adventure	3	talk	30747	4325:4																								L101-123	the leveled hatchling must be summoned		
 421	Little Wing's Big Adventure	4	hunt				27185;27186;27187;27188		4	1	1				spawn														L256-305	shortcut: the pet must hit each of the 4 Fairy Trees, 1% per pet hit gives that tree one leaf (about 100 pet hits per tree); folded as one kill per tree (the kill call 20 ghosts on the killer); the trees are each only needed once		

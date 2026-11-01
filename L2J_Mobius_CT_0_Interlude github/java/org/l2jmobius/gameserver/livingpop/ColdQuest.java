@@ -286,7 +286,7 @@ public final class ColdQuest
 	 * @param after quests that must be done first
 	 * @param classes the classes the script lets start it (empty: any)
 	 * @param gates the start conditions beyond level, race and class (side_gate: subclass>=N, noble, clan_level>=N, clan_leader, academy_pair, pk>=N,
-	 *            pet_level>=N, cabal_dawn, cabal_dusk, other:...), empty for none
+	 *            pet_level>=N, cabal_dawn, cabal_dusk, item:ID or item:IDxN (holds it), other:... (never met)), empty for none
 	 */
 	public record Side(int minLevel, int maxLevel, Set<String> races, int mage, boolean repeat, Set<Integer> after, Set<Integer> classes, Set<String> gates)
 	{
@@ -301,17 +301,38 @@ public final class ColdQuest
 		 */
 		public boolean allows(int level, String race, boolean mystic, int classId, IntPredicate done, int quest)
 		{
-			return gatesOpen() && (classes.isEmpty() || classes.contains(classId)) && (level >= minLevel) && (level <= maxLevel) && (races.isEmpty() || races.contains(race)) && ((mage < 0) || ((mage == 1) == mystic)) && (repeat || !done.test(quest)) && after.stream().allMatch(done::test);
+			return allows(level, race, mystic, classId, done, quest, gate -> false);
 		}
 
 		/**
-		 * @return whether a bot meets the side gates: none of them can be met yet, so only a quest without gates opens.
-		 *         shortcut: every gate is false: bots have no subclass, noble, academy, PK, pet level or Seven Signs state, and this branch keeps no clan
-		 *         data for clan_level>=N / clan_leader; upgrade by reading the bot's clan (and the other states) here once they exist
+		 * As {@link #allows(int, String, boolean, int, IntPredicate, int)}, with the bot's side gates.
+		 * @param gate whether the bot meets one gate (an {@code other:} gate is never met)
 		 */
+		public boolean allows(int level, String race, boolean mystic, int classId, IntPredicate done, int quest, java.util.function.Predicate<String> gate)
+		{
+			return gatesOpen(gate) && (classes.isEmpty() || classes.contains(classId)) && (level >= minLevel) && (level <= maxLevel) && (races.isEmpty() || races.contains(race)) && ((mage < 0) || ((mage == 1) == mystic)) && (repeat || !done.test(quest)) && after.stream().allMatch(done::test);
+		}
+
+		/**
+		 * @param gate whether the bot meets one gate
+		 * @return whether it meets every side gate ({@code other:} gates, prose for the hand-folded cases, never)
+		 */
+		public boolean gatesOpen(java.util.function.Predicate<String> gate)
+		{
+			for (String g : gates)
+			{
+				if (g.startsWith("other:") || !gate.test(g))
+				{
+					return false;
+				}
+			}
+			return true;
+		}
+
+		/** @return whether the quest opens with no gate at all */
 		public boolean gatesOpen()
 		{
-			return gates.isEmpty();
+			return gatesOpen(gate -> false);
 		}
 	}
 

@@ -78,13 +78,18 @@ NOTES = {620: "walked, as a shortcut: Q620 sepulcher runs are a temporary shortc
               "(RaidDirector SEPULCHER: rooms fought on paper as plain waves)"}
 
 
+# Start gates a bot can meet (ColdLife.questGate, LivingClans.questGate); a PK count, an academy pair, a Seven Signs side or an other: note it never meets.
+MET_GATE = re.compile(r"item:\d+(x\d+)?|pet_level>=\d+|hatchling_level>=\d+|clan_level>=\d+|clan_leader")
+
+
 def never_taken(plan):
     """Why a quest written to side_quests.tsv is still never taken by a bot (the runner refuses it), so it is visibly out: a start gate no bot meets yet
     (ColdQuest.Side.gatesOpen), or a raid stop on a boss the director never fights (a grand boss, or a boss with no spawn the director does not summon)."""
     out = []
     gate = plan[0].get("side_gate", "")
-    if gate:
-        out.append("walked, but not taken: start gate " + gate + " (no bot meets it yet)")
+    unmet = [g for g in gate.split(";") if g and not MET_GATE.fullmatch(g)]
+    if unmet:
+        out.append("walked, but not taken: start gate " + ";".join(unmet) + " (no bot meets it yet)")
     for r in plan:
         if r["kind"] == "raid":
             boss = int(r["monster_ids"])

@@ -1106,6 +1106,18 @@ class ReplyFinalizationTests(unittest.TestCase):
         java = (Path(__file__).resolve().parents[1] / "java/org/l2jmobius/gameserver/managers/FakePlayerChatManager.java").read_text(encoding="utf-8")
         self.assertIn('INVITE_OUT_OF_BLUE = "' + self.brain.INVITE_OUT_OF_BLUE + '"', java)
         self.assertIn('INVITE_AFTER_TALK = "' + self.brain.INVITE_AFTER_TALK + '"', java)
+        self.assertIn('PARTY_OFFER_OPEN = "' + self.brain.PARTY_OFFER_OPEN + '"', java)
+
+    def test_party_offer_open_never_carries_the_party_tag(self):
+        # A living bot whispering a player first writes its ask; its own ask is not a yes, so the tag is dropped.
+        original = self.brain.call_llm
+        self.brain.call_llm = lambda *a, **k: "hey want to party? im a cleric lvl 34 [[PARTY]]"
+        try:
+            response = self.brain.app.test_client().post("/chat", data=self.brain.PARTY_OFFER_OPEN,
+                headers={"X-FPC": "Jordil", "X-Mode": "WHISPER", "X-Player": "Tester"})
+        finally:
+            self.brain.call_llm = original
+        self.assertEqual("hey want to party? im a cleric lvl 34", response.get_data(as_text=True))
 
     def test_private_mode_validator_trim_is_diagnosed(self):
         # FPC-051 regression (8A): private modes finalize the reply early (inside finalize_reply), but the diagnostic

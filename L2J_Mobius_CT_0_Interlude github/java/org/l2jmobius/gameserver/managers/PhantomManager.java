@@ -6866,11 +6866,6 @@ public class PhantomManager implements IXmlReader
 	 */
 	public PartyRole adoptFriendForParty(Player friend)
 	{
-		return adoptFriendForParty(friend, true);
-	}
-
-	private PartyRole adoptFriendForParty(Player friend, boolean stockShots)
-	{
 		final PhantomData data = (friend == null) ? null : _phantoms.get(friend.getObjectId());
 		if ((data == null) || data.autopilot)
 		{
@@ -6903,10 +6898,7 @@ public class PhantomManager implements IXmlReader
 		final Weapon heldWeapon = friend.getActiveWeaponItem();
 		if (heldWeapon != null)
 		{
-			if (stockShots)
-			{
-				armShots(friend, heldWeapon.getCrystalType(), role.mage, null);
-			}
+			armShots(friend, heldWeapon.getCrystalType(), role.mage, null);
 		}
 		else
 		{
@@ -11805,6 +11797,10 @@ public class PhantomManager implements IXmlReader
 				// support / sustain). They never hunt, rest, roam or proximity-despawn on their own.
 				if (data.recruited)
 				{
+					if (data.livingBotId != 0)
+					{
+						livingPickPotion(phantom); // Mobius clears the auto potion when a kind runs out: move on to the next one it carries
+					}
 					PhantomPartyManager.getInstance().supervise(phantom);
 					continue;
 				}
@@ -12091,7 +12087,7 @@ public class PhantomManager implements IXmlReader
 		final Party party = member.getParty();
 		final Player leader = (party == null) ? null : party.getLeader();
 		final PhantomData leaderData = (leader == null) ? null : _phantoms.get(leader.getObjectId());
-		if ((data == null) || (data.livingBotId == 0) || data.autopilot || data.livingIdle || member.isDead() || (leader == null) || (leader == member) || (leaderData == null) || leaderData.livingIdle || !livingOnly(party))
+		if ((data == null) || (data.livingBotId == 0) || data.autopilot || data.livingIdle || member.isDead() || (leader == null) || (leader == member) || (leaderData == null) || leaderData.autopilot || leaderData.livingIdle || !livingOnly(party))
 		{
 			return false;
 		}
@@ -12107,7 +12103,7 @@ public class PhantomManager implements IXmlReader
 		final PhantomData data = _phantoms.get(member.getObjectId());
 		final PhantomData leaderData = (leader == null) ? null : _phantoms.get(leader.getObjectId());
 		final Party party = member.getParty();
-		return (data != null) && (leaderData != null) && !data.livingIdle && !leaderData.livingIdle && (party != null) && (party == leader.getParty()) && party.isLeader(leader) && (World.getInstance().findObject(leader.getObjectId()) != null);
+		return (data != null) && (leaderData != null) && !leaderData.autopilot && !data.livingIdle && !leaderData.livingIdle && (party != null) && (party == leader.getParty()) && party.isLeader(leader) && (World.getInstance().findObject(leader.getObjectId()) != null);
 	}
 
 	/** @return whether the phantom is a recruited party member already (a player's, or a living party's) */
@@ -12115,16 +12111,6 @@ public class PhantomManager implements IXmlReader
 	{
 		final PhantomData data = _phantoms.get(bot.getObjectId());
 		return (data != null) && data.recruited;
-	}
-
-	/**
-	 * Adopts a hot living bot for a party of living bots: the same as {@link #adoptFriendForParty} but its shots are its own
-	 * (a living bot never gets shots from thin air; the party path tops a friend's stack up).
-	 * @return the party role from its class, or {@code null} if it cannot be adopted
-	 */
-	PartyRole adoptLivingForBotParty(Player bot)
-	{
-		return adoptFriendForParty(bot, false);
 	}
 
 	/** @return whether every member of the party is a living bot (no real player or other phantom in it) */

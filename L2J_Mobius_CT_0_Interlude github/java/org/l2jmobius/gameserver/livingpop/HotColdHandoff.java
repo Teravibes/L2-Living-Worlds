@@ -1263,7 +1263,7 @@ public class HotColdHandoff
 				// A member on its own step (walking to town, escaping, on the road) is left to it.
 				if (ColdLife.isHunting(entry._bot.getActivity()) && !_partied.contains(entry._bot.getId()))
 				{
-					phantoms.livingPartyAi(entry._player, () -> partyAiReleased(entry._bot));
+					phantoms.livingPartyAi(entry._player, () -> ThreadPool.execute(() -> partyAiReleased(entry._bot))); // off the party tick: the bot's lock may be held over a save
 				}
 			}
 		}

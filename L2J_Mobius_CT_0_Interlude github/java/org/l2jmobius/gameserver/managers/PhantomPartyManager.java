@@ -41,6 +41,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Predicate;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -1241,19 +1242,33 @@ public class PhantomPartyManager
 		{
 			return false; // a player's recruit (taken between the sync's look and now) stays the player's
 		}
-		final PartyRole role = PhantomManager.getInstance().adoptLivingForBotParty(member);
+		if (member.calculateDistance2D(leader) > CATCHUP_TP_RANGE)
+		{
+			return false; // not on the leader yet: the follow would teleport it there for free; it walks in on its own first
+		}
+		final PartyRole role = PhantomManager.getInstance().adoptFriendForParty(member);
 		if (role == null)
 		{
 			return false;
 		}
-		final Member state = new Member(member, role);
-		state.owner = leader;
-		state.partied = true;
-		state.livingParty = true;
-		state.afterRelease = lastSeen -> afterRelease.run();
-		parkPanicButtons(state);
-		PhantomPlaystyleEngine.parkAutoSkills(member, state.play, role.name()); // the playstyle engine owns offensive casting, like any recruit
-		_members.put(member.getObjectId(), state);
+		final Member state;
+		try
+		{
+			state = new Member(member, role);
+			state.owner = leader;
+			state.partied = true;
+			state.livingParty = true;
+			state.afterRelease = lastSeen -> afterRelease.run();
+			parkPanicButtons(state);
+			PhantomPlaystyleEngine.parkAutoSkills(member, state.play, role.name()); // the playstyle engine owns offensive casting, like any recruit
+			_members.put(member.getObjectId(), state);
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "PhantomPartyManager: could not hand " + member.getName() + " to its living party's AI", e);
+			PhantomManager.getInstance().despawnRecruit(member); // half adopted: back to its own life, not stuck as a recruit with no AI
+			return false;
+		}
 		ensureFollow(state);
 		startTicking();
 		return true;
@@ -1286,9 +1301,9 @@ public class PhantomPartyManager
 	public String handleWhisper(Player owner, Player member, String message)
 	{
 		final Member state = _members.get(member.getObjectId());
-		if ((state == null) || (owner == null) || (message == null))
+		if ((state == null) || (owner == null) || (message == null) || state.livingParty)
 		{
-			return null;
+			return null; // a living party's member takes no orders: it is no player's recruit
 		}
 		if (!tryCommand(state, owner, message, true)) // a whisper is always addressed to this one member
 		{

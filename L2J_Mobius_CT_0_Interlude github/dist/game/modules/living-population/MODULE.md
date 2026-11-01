@@ -277,7 +277,11 @@ dropped on the bot's next town visit. The text below describes the book for ques
   player is in the party to hear it. As in a player's party, buffs are not kept up while a raid boss is engaged. The
   party AI lets go of a member the moment it or its leader leaves the party or goes off on its own errand (town,
   travel), and the member goes back to its own hunt. A live bot in a bot party answers a player's invite with "already
-  in a pt". The party is saved in the row's `party` column, so it survives restarts.
+  in a pt". The party is saved in the row's `party` column, so it survives restarts. A member is taken over only once it
+  is within 2000 of its leader (closer than the party AI's catch-up teleport, so it never gets a free teleport to the
+  leader); farther away it walks in on its own. A held member takes no whispered orders. It rolls its potions on to the
+  next kind it carries, and every crystal and reagent it uses is its own (main's crystal rules). While held it does not
+  feed or call its pet and does not read a Scroll: Recovery; both resume once the party AI lets it go.
 - **Off.** `RealParties = False` turns real parties off; the imagined party stays as it was.
 - **On 4.0 (`ColdModel = 4`).** A party whose members are all cold and hunting the same zone spends its span together on real
   monsters (`ColdParty`), settled from the members' own matchup tables. The tank holds the monster; its area skills hit every

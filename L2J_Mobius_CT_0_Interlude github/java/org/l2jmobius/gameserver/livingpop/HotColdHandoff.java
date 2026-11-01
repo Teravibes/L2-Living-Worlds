@@ -1551,9 +1551,28 @@ public class HotColdHandoff
 		final String skills = bot.getSkills();
 		final String gear = bot.getGear();
 		final Map<Integer, Integer> enchants = bot.getEnchants(); // its town visit may read enchant scrolls (ColdLife.enchantGear)
+		final Map<Integer, Long> crystalsBefore = PhantomManager.livingBuysCrystals() ? crystalsOf(bot) : null;
 
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		ColdLife.advance(bot, now, 0L, life, events);
+		if (crystalsBefore != null)
+		{
+			// Crystals the town visit added to the row (a piece that broke on an enchant scroll) go onto the character too: the capture reads the
+			// character's crystals back as the row's, so crystals only in the row would be lost on the next scan.
+			final Map<Integer, Long> gained = new HashMap<>();
+			crystalsOf(bot).forEach((crystal, count) ->
+			{
+				final long more = count - crystalsBefore.getOrDefault(crystal, 0L);
+				if (more > 0L)
+				{
+					gained.put(crystal, more);
+				}
+			});
+			if (!gained.isEmpty())
+			{
+				PhantomManager.getInstance().giveLivingCrystals(player, gained);
+			}
+		}
 		giveQuestReward(player, bot);
 		bot.getDecisions().addTick(now, events);
 

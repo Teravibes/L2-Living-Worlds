@@ -1393,10 +1393,11 @@ public class LivingPopulationManager
 				return Map.of();
 			}
 			final Map<Integer, Long> used = new HashMap<>();
+			final Map<Integer, Long> reserved = _requests.reserved(-1L); // what players' requests set aside is never sold to a bot
 			// Only what the trader holds: a crafter's parked piece belongs to the hunter it was made for.
 			_townStock.totals().getOrDefault(town, Map.of()).forEach((itemId, count) ->
 			{
-				final long free = _townStock.count(town, TownStock.TRADER, itemId);
+				final long free = _townStock.count(town, TownStock.TRADER, itemId) - reserved.getOrDefault(itemId, 0L);
 				if ((free > 0L) && (gear.piece(itemId) != null))
 				{
 					used.put(itemId, free);
@@ -1423,8 +1424,8 @@ public class LivingPopulationManager
 		@Override
 		public boolean buyUsed(ColdBot bot, String town, int itemId, long price)
 		{
-			// From the trader's own stock only (it paid for it once: the price leaves the bot economy, as for a player buyer).
-			if (_townStock.take(town, TownStock.TRADER, itemId, 1) == null)
+			// From the trader's own stock only (it paid for it once: the price leaves the bot economy, as for a player buyer), never what a player's request set aside.
+			if (((_townStock.count(town, TownStock.TRADER, itemId) - _requests.reserved(-1L).getOrDefault(itemId, 0L)) <= 0L) || (_townStock.take(town, TownStock.TRADER, itemId, 1) == null))
 			{
 				return false;
 			}

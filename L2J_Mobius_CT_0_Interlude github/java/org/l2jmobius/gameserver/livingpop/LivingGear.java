@@ -220,6 +220,16 @@ public final class LivingGear
 	}
 
 	/**
+	 * The Blacksmith of Mammon's unsealing of a sealed piece.
+	 * @param productId the piece it becomes
+	 * @param ancientAdena the Ancient Adena it takes
+	 * @param adena the adena it takes
+	 */
+	public record Unseal(int productId, long ancientAdena, long adena)
+	{
+	}
+
+	/**
 	 * A piece put on.
 	 * @param slot the slot
 	 * @param piece the piece

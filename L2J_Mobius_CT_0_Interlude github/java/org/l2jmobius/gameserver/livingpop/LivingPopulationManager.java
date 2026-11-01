@@ -1141,11 +1141,7 @@ public class LivingPopulationManager
 	 */
 	private void refreshCrafted()
 	{
-		final Map<Integer, GearCrafting.Recipe> byRecipe = new HashMap<>();
-		for (GearCrafting.Recipe recipe : gearRecipeList())
-		{
-			byRecipe.put(recipe.recipeItemId(), recipe);
-		}
+		final List<GearCrafting.Recipe> recipes = gearRecipeList(); // a dual shares its first sword's recipe item: a list, not a map by recipe
 		final Map<Integer, Set<Long>> made = new HashMap<>();
 		final Map<Integer, Set<Long>> orderable = new HashMap<>();
 		final MerchantConfig merchant = _merchant;
@@ -1167,18 +1163,26 @@ public class LivingPopulationManager
 				continue;
 			}
 			final int craftLevel = GearCrafting.craftLevelFor(bot.getLevel());
-			for (GearCrafting.Recipe recipe : byRecipe.values())
+			final long ancient = bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L);
+			for (GearCrafting.Recipe recipe : recipes)
 			{
-				if ((craftLevel < recipe.craftLevel()) || (recipe.grade() > LivingSupplies.gradeFor(bot.getLevel())))
+				if ((craftLevel < recipe.craftLevel()) || (recipe.grade() > LivingSupplies.gradeFor(bot.getLevel())) || (ancient < recipe.ancientAdena()))
 				{
-					continue;
+					continue; // too low a Create Item level, or not the Ancient Adena Mammon's exchange takes
 				}
-				final boolean knows = bot.getGearRecipes().contains(recipe.recipeItemId());
+				boolean knows = true;
+				boolean toHave = true;
+				for (int recipeItem : recipe.recipes())
+				{
+					final boolean has = bot.getGearRecipes().contains(recipeItem);
+					knows &= has;
+					toHave &= has || stocked.contains(recipeItem) || (market.vendorPrice(recipeItem) > 0L); // it knows each part's recipe or can buy it (a vendor-sold recipe counts)
+				}
 				if (knows)
 				{
 					made.computeIfAbsent(recipe.productId(), k -> new HashSet<>()).add(bot.getId());
 				}
-				if (gearCrafting && (knows || stocked.contains(recipe.recipeItemId()) || (market.vendorPrice(recipe.recipeItemId()) > 0L)))
+				if (gearCrafting && toHave)
 				{
 					orderable.computeIfAbsent(recipe.productId(), k -> new HashSet<>()).add(bot.getId()); // it knows the recipe or can buy it
 				}
@@ -2153,9 +2157,22 @@ public class LivingPopulationManager
 			final GearCrafting.Market market = snapshotMarket(quote.share(), wish.botId()); // the same look the quote had: a player's own set-aside stock counts as free
 			final Map<Integer, Long> needs = new HashMap<>();
 			recipe.ingredients().forEach((item, count) -> needs.merge(item, (long) count, Long::sum));
-			if (quote.recipeCost() > 0L)
+			for (int recipeItem : recipe.recipes())
 			{
-				needs.merge(recipe.recipeItemId(), 1L, Long::sum);
+				if (!crafter.getGearRecipes().contains(recipeItem))
+				{
+					needs.merge(recipeItem, 1L, Long::sum); // a recipe she does not know yet (a dual: either sword's)
+				}
+			}
+			// Mammon's exchange takes her own Ancient Adena: out of her bag now, back if the order falls through.
+			final long ancient = (recipe.ancientAdena() > 0L) ? recipe.ancientAdena() : 0L;
+			if ((ancient > 0L) && !crafter.getItems().remove(SevenSignsRules.ANCIENT_ADENA, ancient))
+			{
+				if (advance > 0L)
+				{
+					payOwner(wish.botId(), advance, EconomyLedger.Flow.REFUNDS, null);
+				}
+				return null;
 			}
 			// Living clans (Phase 3): for a clanmate's order the clan warehouse's materials go in first, and the hunter pays that much less.
 			final int clanId = LivingClans.sharedClan(crafter.getId(), wish.botId());
@@ -2227,6 +2244,10 @@ public class LivingPopulationManager
 					_townStock.restore(receipts); // the stock moved since she planned: nothing is bought
 					ownCrystals.forEach((item, count) -> crafter.getItems().takeIn(item, count));
 					fromClan.forEach((item, count) -> LivingClans.returnMaterials(clanId, item, count));
+					if (ancient > 0L)
+					{
+						crafter.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, ancient);
+					}
 					if (advance > 0L)
 					{
 						payOwner(wish.botId(), advance, EconomyLedger.Flow.REFUNDS, null);
@@ -2244,6 +2265,10 @@ public class LivingPopulationManager
 				_townStock.restore(receipts); // the wish was dropped meanwhile (cancelled): nothing is bought
 				ownCrystals.forEach((item, count) -> crafter.getItems().takeIn(item, count));
 				fromClan.forEach((item, count) -> LivingClans.returnMaterials(clanId, item, count));
+				if (ancient > 0L)
+				{
+					crafter.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, ancient);
+				}
 				if (advance > 0L)
 				{
 					payOwner(wish.botId(), advance, EconomyLedger.Flow.REFUNDS, null);
@@ -2358,12 +2383,18 @@ public class LivingPopulationManager
 		for (ColdBot crafter : _bots)
 		{
 			final Crafters.Trade trade = tradeOf(crafter);
-			if ((trade != null) && trade.gear() && (crafter.getId() != wisher) && (isBotId(wisher) || ShotCrafting.MERCHANT.equalsIgnoreCase(crafter.getName())) && GearCrafting.craftable(recipe, crafter.getLevel(), crafter.getGearRecipes(), market))
+			if ((trade != null) && trade.gear() && (crafter.getId() != wisher) && (isBotId(wisher) || ShotCrafting.MERCHANT.equalsIgnoreCase(crafter.getName())) && hasAncientAdena(crafter, recipe) && GearCrafting.craftable(recipe, crafter.getLevel(), crafter.getGearRecipes(), market))
 			{
 				return true; // a player's request is only for the Merchant
 			}
 		}
 		return false;
+	}
+
+	/** @return whether a crafter holds the Ancient Adena a recipe's exchange takes (none for most) */
+	private static boolean hasAncientAdena(ColdBot crafter, GearCrafting.Recipe recipe)
+	{
+		return (recipe.ancientAdena() <= 0L) || (crafter.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) >= recipe.ancientAdena());
 	}
 
 	/** @return the Merchant, Sateya, or null while she is not in the population */
@@ -2461,12 +2492,104 @@ public class LivingPopulationManager
 				list.add(new GearCrafting.Recipe(recipe.getRecipeId(), product.getId(), Math.max(1, recipe.getCount()), Map.copyOf(ingredients), product.getCrystalType().ordinal(), recipe.getLevel()));
 			}
 		}
+		list.addAll(exchangeRecipes(list, gear));
 		list = List.copyOf(list);
 		if (!list.isEmpty())
 		{
 			_gearRecipeList = list;
 		}
 		return list;
+	}
+
+	/** shortcut: the Dualsword Craft Stamp (castle-only) costs this in adena until castle-holding bots sell it; upgrade when they do. */
+	private static final long DUAL_STAMP_FEE = 500_000L;
+	private static final int DUAL_STAMP = 5126;
+
+	/**
+	 * The dual swords bot crafters can make: a blacksmith's exchange (town blacksmiths for D to B, the Blacksmith of Mammon
+	 * for A and S, both faked as a stop in her town) of two swords she crafts herself, plus its crystals, adena and, at
+	 * Mammon, the stamp and her Ancient Adena. Per dual the cheapest exchange; an exchange of a dual for a dual is left out.
+	 */
+	private List<GearCrafting.Recipe> exchangeRecipes(List<GearCrafting.Recipe> base, GearCatalog gear)
+	{
+		final Map<Integer, GearCrafting.Recipe> byProduct = new HashMap<>();
+		for (GearCrafting.Recipe recipe : base)
+		{
+			byProduct.putIfAbsent(recipe.productId(), recipe);
+		}
+		final Map<Integer, GearCrafting.Recipe> best = new HashMap<>();
+		for (org.l2jmobius.gameserver.model.multisell.ListContainer list : org.l2jmobius.gameserver.data.xml.MultisellData.getInstance().getLists())
+		{
+			for (org.l2jmobius.gameserver.model.multisell.Entry exchange : list.getEntries())
+			{
+				if (exchange.getProducts().size() != 1)
+				{
+					continue;
+				}
+				final int productId = exchange.getProducts().get(0).getItemId();
+				final ItemTemplate product = ItemData.getInstance().getTemplate(productId);
+				final LivingGear.Piece piece = (product == null) ? null : gear.piece(productId);
+				if ((piece == null) || !(product instanceof org.l2jmobius.gameserver.model.item.Weapon weapon) || (weapon.getItemType() != org.l2jmobius.gameserver.model.item.type.WeaponType.DUAL) || !gear.wearable(productId) || piece.shadow() || (product.getReferencePrice() <= 0))
+				{
+					continue;
+				}
+				final List<GearCrafting.Recipe> parts = new ArrayList<>();
+				final Map<Integer, Integer> extra = new HashMap<>();
+				long fee = 0L;
+				long ancient = 0L;
+				boolean ok = true;
+				for (org.l2jmobius.gameserver.model.multisell.Ingredient part : exchange.getIngredients())
+				{
+					final int id = part.getItemId();
+					final ItemTemplate item = ItemData.getInstance().getTemplate(id);
+					if (id == DropYield.ADENA)
+					{
+						fee += part.getItemCount();
+					}
+					else if (id == SevenSignsRules.ANCIENT_ADENA)
+					{
+						ancient += part.getItemCount();
+					}
+					else if (id == DUAL_STAMP)
+					{
+						fee += DUAL_STAMP_FEE * part.getItemCount();
+					}
+					else if (item instanceof org.l2jmobius.gameserver.model.item.Weapon)
+					{
+						final GearCrafting.Recipe made = byProduct.get(id);
+						if (made == null)
+						{
+							ok = false; // a part no recipe makes (or a dual given for a dual)
+							break;
+						}
+						for (long n = 0; n < part.getItemCount(); n++)
+						{
+							parts.add(made);
+						}
+					}
+					else if ((item != null) && (item.getReferencePrice() > 0))
+					{
+						extra.merge(id, (int) part.getItemCount(), Integer::sum);
+					}
+					else
+					{
+						ok = false;
+						break;
+					}
+				}
+				if (!ok || (parts.size() != 2))
+				{
+					continue;
+				}
+				final GearCrafting.Recipe recipe = GearCrafting.combine(productId, product.getCrystalType().ordinal(), parts, extra, fee, ancient);
+				final GearCrafting.Recipe held = best.get(productId);
+				if ((held == null) || ((recipe.fee() + recipe.ancientAdena()) < (held.fee() + held.ancientAdena())))
+				{
+					best.put(productId, recipe);
+				}
+			}
+		}
+		return new ArrayList<>(best.values());
 	}
 
 	private volatile Map<Integer, GearSources.Entry> _gearSources;
@@ -2704,7 +2827,7 @@ public class LivingPopulationManager
 		{
 			for (GearCrafting.Recipe recipe : gearRecipeList())
 			{
-				items.add(recipe.recipeItemId());
+				items.addAll(recipe.recipes());
 				items.addAll(recipe.ingredients().keySet());
 			}
 		}
@@ -2892,7 +3015,7 @@ public class LivingPopulationManager
 				{
 					continue;
 				}
-				final boolean uses = request.mats().containsKey(recipe.recipeItemId()) || recipe.ingredients().keySet().stream().anyMatch(request.mats()::containsKey);
+				final boolean uses = recipe.recipes().stream().anyMatch(request.mats()::containsKey) || recipe.ingredients().keySet().stream().anyMatch(request.mats()::containsKey);
 				if (uses && _requests.ask(request.playerId(), now))
 				{
 					final ItemTemplate item = ItemData.getInstance().getTemplate(request.productId());
@@ -3039,10 +3162,11 @@ public class LivingPopulationManager
 			return "I can only work from the exact item name, spelled exactly as the game shows it, or its item id; I can't guess. If the name has unusual characters or several items share it, give me the item id instead. I don't know a piece called that.";
 		}
 		final GearCrafting.Market market = snapshotMarket(0.7, id);
-		final GearCrafting.Quote quote = GearCrafting.quote(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, sender.getAdena(), GearCrafting.SURCHARGE_MAX);
+		final boolean ancient = hasAncientAdena(merchant, recipe); // Mammon's exchange takes her own Ancient Adena
+		final GearCrafting.Quote quote = ancient ? GearCrafting.quote(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, sender.getAdena(), GearCrafting.SURCHARGE_MAX) : null;
 		if (quote == null)
 		{
-			final boolean possible = GearCrafting.quote(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, Long.MAX_VALUE, GearCrafting.SURCHARGE_MAX) != null;
+			final boolean possible = ancient && (GearCrafting.quote(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, Long.MAX_VALUE, GearCrafting.SURCHARGE_MAX) != null);
 			_requests.deny(id, now);
 			return (possible ? "That would cost more than you have on you." : "I can't make that right now.") + " You can ask me again in " + (PlayerRequests.DENIED_COOLDOWN_MS / 60_000L) + " minutes.";
 		}
@@ -3054,12 +3178,16 @@ public class LivingPopulationManager
 				mats.put(item, cost.fromStock());
 			}
 		});
-		if (quote.recipeCost() > 0L)
+		for (int recipeItem : recipe.recipes())
 		{
-			final GearCrafting.Cost cost = GearCrafting.cost(recipe.recipeItemId(), 1L, market);
+			if (merchant.getGearRecipes().contains(recipeItem))
+			{
+				continue;
+			}
+			final GearCrafting.Cost cost = GearCrafting.cost(recipeItem, 1L, market);
 			if ((cost != null) && (cost.fromStock() > 0L))
 			{
-				mats.put(recipe.recipeItemId(), cost.fromStock());
+				mats.put(recipeItem, cost.fromStock()); // every recipe she would buy (a dual: either sword's)
 			}
 		}
 		_requests.open(id, sender.getName(), sender.getLevel(), recipe.productId(), mats, now);

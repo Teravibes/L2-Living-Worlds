@@ -219,6 +219,15 @@ public final class ColdLife
 		}
 
 		/**
+		 * @param itemId a piece
+		 * @return the Blacksmith of Mammon's unsealing of it, or null when it is not a sealed piece
+		 */
+		default LivingGear.Unseal unseal(int itemId)
+		{
+			return null;
+		}
+
+		/**
 		 * @param itemId an item
 		 * @return whether a bot may wear it when it drops
 		 */
@@ -2307,6 +2316,10 @@ public final class ColdLife
 		{
 			return null;
 		}
+		if ((recipe != null) && (recipe.ancientAdena() > bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L)))
+		{
+			return null; // Mammon's exchange takes Ancient Adena she does not have
+		}
 		final GearCrafting.Quote quote = GearCrafting.quote(recipe, bot.getLevel(), bot.getGearRecipes(), market, budget, surchargeShare);
 		if (quote == null)
 		{
@@ -2402,7 +2415,7 @@ public final class ColdLife
 			final GearCrafting.Recipe recipe = offer.recipe();
 			final GearCrafting.Quote quote = offer.quote();
 			final long advance = offer.advance();
-			final long craftMs = Math.round(GearCrafting.craftMinutes(params.craftBaseMinutes(), recipe.craftLevel(), GearCrafting.craftLevelFor(bot.getLevel())) * 60_000.0);
+			final long craftMs = Math.round(GearCrafting.craftMinutes(params.craftBaseMinutes(), recipe.craftLevel(), GearCrafting.craftLevelFor(bot.getLevel())) * 60_000.0 * Math.max(1, recipe.crafts())); // a dual: both swords
 			final GearAccepted accepted = shop.gearAccept(bot, wish, quote, advance, craftMs, now);
 			if ((accepted == null) || accepted.towns().isEmpty())
 			{
@@ -2419,7 +2432,7 @@ public final class ColdLife
 			EconomyLedger.get().money(EconomyLedger.Flow.BOT_TRADE_IN, bot, town.name(), advance);
 			if (quote.recipeCost() > 0L)
 			{
-				bot.addGearRecipe(recipe.recipeItemId());
+				recipe.recipes().forEach(bot::addGearRecipe); // every recipe it bought for the piece (a dual: both swords')
 			}
 			bot.setActivity(GEAR_SHOP);
 			bot.setLeg(TravelLeg.stay(point(bot), now, Math.max(1, towns.size()) * params.shopLegMs()));
@@ -2481,6 +2494,10 @@ public final class ColdLife
 			if (recipe.productId() == order.productId())
 			{
 				saleTown = recipe.saleTown();
+				if (recipe.crafts() > 1)
+				{
+					events.add(new DecisionLog.Event(null, "Crafted both swords and had " + ((recipe.ancientAdena() > 0L) ? "the Blacksmith of Mammon" : "the blacksmith") + " combine them into item " + order.productId() + " (" + DecisionLog.num(recipe.fee()) + " adena" + ((recipe.ancientAdena() > 0L) ? (", " + DecisionLog.num(recipe.ancientAdena()) + " Ancient Adena") : "") + ")"));
+				}
 			}
 		}
 		final Town dest = context.catalog().town(saleTown);
@@ -5551,6 +5568,7 @@ public final class ColdLife
 			setGear(bot, gear, shop);
 			events.add(new DecisionLog.Event(null, "Its " + ((worn == null) ? "shadow weapon" : worn.name()) + " wore out"));
 		}
+		unseal(bot, gear, shop, events); // before its adena is read: the exchange's adena is spent
 		long adena = bot.getAdena();
 		final Workshop workshop = context.workshop();
 		final List<String> old = new ArrayList<>();
@@ -5843,7 +5861,7 @@ public final class ColdLife
 				if (recipe.productId() == order.productId())
 				{
 					recipe.ingredients().forEach((itemId, count) -> keep.merge(itemId, (long) count, Long::sum));
-					keep.merge(recipe.recipeItemId(), 1L, Long::sum);
+					recipe.recipes().forEach(item -> keep.merge(item, 1L, Long::sum)); // a dual: both swords' recipes
 					break;
 				}
 			}
@@ -5869,6 +5887,13 @@ public final class ColdLife
 					keep.merge(itemId, count, Long::sum);
 				}
 			}
+		}
+		// Ancient Adena it has a use for is kept, not sold: a sealed piece it wears waits for the Blacksmith of Mammon, or (a crafter at
+		// A grade and up) Mammon's A and S dual swords take her own.
+		final long ancient = held.getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L);
+		if ((ancient > 0L) && needsAncientAdena(bot, context))
+		{
+			keep.merge(SevenSignsRules.ANCIENT_ADENA, ancient, Long::sum);
 		}
 		// A crafter keeps the crystals it can use in its own crafts, up to its reserve: only the spare ones sell.
 		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());
@@ -6989,6 +7014,58 @@ public final class ColdLife
 	 * @return what a bot may buy in this town: only pieces it is allowed to wear, so a shop list can never put gear on a
 	 *         bot that the gear filter keeps off players
 	 */
+	/**
+	 * A sealed piece it wears (crafted A and S armor comes sealed: no set bonus) is unsealed when it has the Ancient Adena
+	 * and adena for it, as a player takes it to the Blacksmith of Mammon.<br>
+	 * shortcut: Mammon is taken to be at hand on any town visit (his Seal Validation spawn and the Seal of Gnosis are not
+	 * checked); walk the bot to him when his spawn is followed.
+	 */
+	/** @return whether the bot has a use for Ancient Adena: it wears a sealed piece Mammon unseals, or it is a crafter at A grade or better */
+	static boolean needsAncientAdena(ColdBot bot, Context context)
+	{
+		if (isCrafter(bot.getClassId()) && (LivingSupplies.gradeFor(bot.getLevel()) >= 4))
+		{
+			return true;
+		}
+		final GearShop shop = context.gear();
+		if ((shop == null) || (bot.getGear() == null))
+		{
+			return false;
+		}
+		for (int worn : gearOf(bot).values())
+		{
+			if (shop.unseal(worn) != null)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static void unseal(ColdBot bot, Map<LivingGear.Slot, Integer> gear, GearShop shop, List<DecisionLog.Event> events)
+	{
+		boolean changed = false;
+		for (Map.Entry<LivingGear.Slot, Integer> worn : new ArrayList<>(gear.entrySet()))
+		{
+			final int sealedId = worn.getValue(); // read before the slot changes (the entry may be the map's own)
+			final LivingGear.Unseal unseal = shop.unseal(sealedId);
+			if ((unseal == null) || (shop.items().piece(unseal.productId()) == null) || (bot.getAdena() < unseal.adena()) || (bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) < unseal.ancientAdena()) || !bot.getItems().remove(SevenSignsRules.ANCIENT_ADENA, unseal.ancientAdena()))
+			{
+				continue;
+			}
+			bot.setAdena(bot.getAdena() - unseal.adena());
+			gear.put(worn.getKey(), unseal.productId());
+			changed = true;
+			final LivingGear.Piece from = shop.items().piece(sealedId);
+			final LivingGear.Piece to = shop.items().piece(unseal.productId());
+			events.add(new DecisionLog.Event(null, "Had the Blacksmith of Mammon unseal its " + ((from == null) ? ("item " + sealedId) : from.name()) + " into " + to.name() + " for " + DecisionLog.num(unseal.ancientAdena()) + " Ancient Adena" + ((unseal.adena() > 0L) ? (" and " + DecisionLog.num(unseal.adena()) + " adena") : "")));
+		}
+		if (changed)
+		{
+			setGear(bot, gear, shop);
+		}
+	}
+
 	private static List<LivingGear.Offer> offersIn(GearShop shop, Town town, long buyer)
 	{
 		return wearable(shop, shop.offers(town, buyer));

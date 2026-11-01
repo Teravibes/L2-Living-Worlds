@@ -79,6 +79,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	private final Map<String, List<LivingGear.Offer>> _offers = new ConcurrentHashMap<>();
 	private volatile TradeBlock _tradeBlocked = (id, buyer) -> false;
 	private volatile TradeBlock _orderable = (id, buyer) -> false;
+	private volatile Map<Integer, LivingGear.Unseal> _unseals; // sealed piece -> Mammon's unsealing, built on first use
 	private final Map<String, List<LivingGear.Offer>> _wishOffers = new ConcurrentHashMap<>(); // per town, with GearTrade off
 	private final Map<Integer, LivingGear.Fit> _fits = new ConcurrentHashMap<>();
 	private volatile List<LivingGear.Piece> _tradePool;
@@ -354,6 +355,62 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 			}
 			return List.copyOf(offers);
 		});
+	}
+
+	/**
+	 * @param itemId a piece
+	 * @return the Blacksmith of Mammon's unsealing of it (from his multisells: the sealed piece and Ancient Adena, perhaps
+	 *         adena, for the piece), or null
+	 */
+	@Override
+	public LivingGear.Unseal unseal(int itemId)
+	{
+		Map<Integer, LivingGear.Unseal> map = _unseals;
+		if (map == null)
+		{
+			map = new HashMap<>();
+			for (org.l2jmobius.gameserver.model.multisell.ListContainer list : org.l2jmobius.gameserver.data.xml.MultisellData.getInstance().getLists())
+			{
+				for (org.l2jmobius.gameserver.model.multisell.Entry exchange : list.getEntries())
+				{
+					if (exchange.getProducts().size() != 1)
+					{
+						continue;
+					}
+					int sealed = 0;
+					long ancient = 0L;
+					long adena = 0L;
+					boolean other = false;
+					for (org.l2jmobius.gameserver.model.multisell.Ingredient part : exchange.getIngredients())
+					{
+						final ItemTemplate item = ItemData.getInstance().getTemplate(part.getItemId());
+						if (part.getItemId() == SevenSignsRules.ANCIENT_ADENA)
+						{
+							ancient += part.getItemCount();
+						}
+						else if (part.getItemId() == 57)
+						{
+							adena += part.getItemCount();
+						}
+						else if ((item != null) && item.getName().startsWith("Sealed ") && (sealed == 0) && (part.getItemCount() == 1))
+						{
+							sealed = part.getItemId();
+						}
+						else
+						{
+							other = true;
+						}
+					}
+					if ((sealed != 0) && !other && (ancient > 0L))
+					{
+						map.putIfAbsent(sealed, new LivingGear.Unseal(exchange.getProducts().get(0).getItemId(), ancient, adena));
+					}
+				}
+			}
+			map = Map.copyOf(map);
+			_unseals = map;
+		}
+		return map.get(itemId);
 	}
 
 	/** @param orderable (piece, buyer) -> whether a bot crafter other than the buyer could take an order for it now */

@@ -1883,6 +1883,27 @@ public class LivingTravelTest
 		check("a recipe near her limit takes longer than an easy one", GearCrafting.craftMinutes(45.0, 5, 5) > GearCrafting.craftMinutes(45.0, 1, 5));
 		check("a bot is paid its share of the reference price for stock", (GearCrafting.stockPrice(1000L) == 600L) && (GearCrafting.stockPrice(1000L, 0.8) == 800L) && (GearCrafting.stockPrice(1L) == 1L));
 		check("materials come out of the stock at the rolled share", (GearCrafting.craftCost(d, world) == ((4 * 60L) + (2 * 300L))) && (GearCrafting.craftCost(d, sharedMarket(stock, reference, Map.of(), 0.8)) == ((4 * 80L) + (2 * 400L))));
+		{
+			// A dual of two D swords (recipes 900 and 902) at a blacksmith: both swords' materials, its crystals and adena; at Mammon also Ancient Adena.
+			final GearCrafting.Recipe other = new GearCrafting.Recipe(902, 102, 1, Map.of(2, 1), 1, 3);
+			final GearCrafting.Recipe dual = GearCrafting.combine(200, 2, List.of(d, other), Map.of(1, 2), 3000L, 0L);
+			check("a dual takes both swords' materials and the exchange's items", dual.ingredients().equals(Map.of(1, 6, 2, 3)) && (dual.crafts() == 2) && (dual.craftLevel() == 3) && (dual.productId() == 200) && dual.recipes().equals(List.of(900, 902)));
+			final Map<Integer, Long> ref2 = new java.util.HashMap<>(reference);
+			ref2.put(902, 1000L);
+			ref2.put(200, 99_000L);
+			final GearCrafting.Market w2 = market(Map.of(1, 10L, 2, 10L, 900, 1L, 902, 1L), ref2, Map.of());
+			check("the exchange's adena is part of the materials", GearCrafting.craftCost(dual, w2) == ((6 * 60L) + (3 * 300L) + 3000L));
+			check("a dual takes both recipes: one known, the other bought", (GearCrafting.recipeCost(dual, Set.of(900), w2) == 600L) && (GearCrafting.recipeCost(dual, Set.of(900, 902), w2) == 0L));
+			check("a missing part recipe is what she lacks", GearCrafting.missing(dual, 40, Set.of(900), market(Map.of(1, 10L, 2, 10L), ref2, Map.of())).equals(Map.of(902, 1L)));
+			final GearCrafting.Recipe twice = GearCrafting.combine(201, 2, List.of(d, d), Map.of(), 0L, 5000L);
+			check("the same sword twice takes its recipe once, its materials twice", twice.recipes().equals(List.of(900)) && twice.ingredients().equals(Map.of(1, 8, 2, 4)));
+			final GearCrafting.Quote noAa = GearCrafting.quote(dual, 40, Set.of(900, 902), w2, Long.MAX_VALUE, 0.0);
+			final Map<Integer, Long> ref3 = new java.util.HashMap<>(ref2);
+			ref3.put(201, 99_000L);
+			ref3.put(5575, 11L); // Ancient Adena at its price (AncientAdenaPrice)
+			final GearCrafting.Quote withAa = GearCrafting.quote(twice, 40, Set.of(900), market(Map.of(1, 10L, 2, 10L), ref3, Map.of()), Long.MAX_VALUE, 0.0);
+			check("her Ancient Adena is in the price at 11 adena each, not in her outlay", (noAa != null) && (withAa != null) && (withAa.outlay() == ((8 * 60L) + (4 * 300L))) && (withAa.price() >= (withAa.outlay() + (5000L * 11L))));
+		}
 		final GearCrafting.Cost mixed = GearCrafting.cost(1, 5L, market(Map.of(1, 2L), reference, Map.of(1, 150L)));
 		check("what the stock lacks comes from a vendor shop", (mixed != null) && (mixed.fromStock() == 2L) && (mixed.adena() == ((2 * 60L) + (3 * 150L))));
 		check("with neither stock nor vendor the material is not to be had", (GearCrafting.cost(1, 5L, market(Map.of(1, 2L), reference, Map.of())) == null) && (GearCrafting.craftCost(d, market(Map.of(1, 10L), reference, Map.of())) == -1L));
@@ -7236,6 +7257,11 @@ public class LivingTravelTest
 		holder.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 50L);
 		final Map<Integer, Long> kept = ColdLife.keep(holder, stored);
 		check("a member keeps its seal stones from the vendor but sells its Ancient Adena", (kept.getOrDefault(SevenSignsRules.STONE_RED, 0L) == 7L) && (kept.getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L));
+		// Ancient Adena with a use is kept: a crafter at A grade (Mammon's A and S dual swords take her own).
+		final ColdBot smith = signsBot(301, 65);
+		smith.setClassId(57);
+		smith.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 40L);
+		check("a crafter at A grade keeps its Ancient Adena for Mammon's dual swords", ColdLife.keep(smith, stored).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 40L);
 		ColdLife.setSevenSigns(null);
 	}
 

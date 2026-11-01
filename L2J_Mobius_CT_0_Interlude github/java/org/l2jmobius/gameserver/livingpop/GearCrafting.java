@@ -18,6 +18,7 @@
  */
 package org.l2jmobius.gameserver.livingpop;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -97,14 +98,75 @@ public final class GearCrafting
 	 * @param ingredients ingredient item id to the count one craft takes
 	 * @param grade the grade of the piece (1 D, 2 C, 3 B, 4 A, 5 S)
 	 * @param craftLevel the Create Item level the recipe takes (1 to 9)
+	 * @param partRecipes for a piece made at a blacksmith from crafted parts (a dual sword): the parts' other recipes, all needed
+	 * @param fee the adena the blacksmith's exchange takes (and a stand-in price for an item bots cannot get yet)
+	 * @param ancientAdena the Ancient Adena the exchange takes (Mammon), from the crafter's own
+	 * @param crafts how many crafts it takes (both parts of a dual: 2)
 	 */
-	public record Recipe(int recipeItemId, int productId, int perCraft, Map<Integer, Integer> ingredients, int grade, int craftLevel)
+	public record Recipe(int recipeItemId, int productId, int perCraft, Map<Integer, Integer> ingredients, int grade, int craftLevel, List<Integer> partRecipes, long fee, long ancientAdena, int crafts)
 	{
+		/** A piece one recipe makes. */
+		public Recipe(int recipeItemId, int productId, int perCraft, Map<Integer, Integer> ingredients, int grade, int craftLevel)
+		{
+			this(recipeItemId, productId, perCraft, ingredients, grade, craftLevel, List.of(), 0L, 0L, 1);
+		}
+
 		/** @return the town where she sells it */
 		public String saleTown()
 		{
 			return (grade <= 1) ? D_TOWN : C_TOWN;
 		}
+
+		/** @return every recipe item it takes, its own first */
+		public List<Integer> recipes()
+		{
+			if (partRecipes.isEmpty())
+			{
+				return List.of(recipeItemId);
+			}
+			final List<Integer> all = new java.util.ArrayList<>();
+			all.add(recipeItemId);
+			for (int part : partRecipes)
+			{
+				if (!all.contains(part))
+				{
+					all.add(part);
+				}
+			}
+			return all;
+		}
+	}
+
+	/** The Ancient Adena item: a crafter's own, which Mammon's exchanges take, counts in her price at its reference price (AncientAdenaPrice). */
+	private static final int ANCIENT_ADENA = 5575;
+
+	/**
+	 * A piece a blacksmith makes from crafted parts (a dual sword from two swords): the crafter makes every part from its
+	 * recipe, then the exchange. Its materials are all the parts' and the exchange's other items; it takes every part's
+	 * recipe, the highest of their Create Item levels, one craft a part, and the exchange's adena and Ancient Adena.
+	 * @param productId the piece
+	 * @param grade its grade
+	 * @param parts the recipes of its parts, one per part (a part used twice is listed twice)
+	 * @param extra the exchange's other items (crystals), item to count
+	 * @param fee the exchange's adena
+	 * @param ancientAdena the exchange's Ancient Adena
+	 * @return the recipe
+	 */
+	public static Recipe combine(int productId, int grade, List<Recipe> parts, Map<Integer, Integer> extra, long fee, long ancientAdena)
+	{
+		final Map<Integer, Integer> ingredients = new java.util.TreeMap<>(extra);
+		final List<Integer> others = new java.util.ArrayList<>();
+		int craftLevel = 0;
+		for (Recipe part : parts)
+		{
+			part.ingredients().forEach((item, count) -> ingredients.merge(item, count, Integer::sum));
+			craftLevel = Math.max(craftLevel, part.craftLevel());
+			if ((part != parts.get(0)) && (part.recipeItemId() != parts.get(0).recipeItemId()))
+			{
+				others.add(part.recipeItemId());
+			}
+		}
+		return new Recipe(parts.get(0).recipeItemId(), productId, 1, Map.copyOf(ingredients), grade, craftLevel, List.copyOf(others), Math.max(0L, fee), Math.max(0L, ancientAdena), parts.size());
 	}
 
 	/** What the world holds and charges. */
@@ -228,7 +290,7 @@ public final class GearCrafting
 	/** @return the adena the materials of one craft cost, or -1 when some are not to be had */
 	public static long craftCost(Recipe recipe, Market market)
 	{
-		long total = 0L;
+		long total = recipe.fee(); // the blacksmith's exchange, paid in adena
 		for (Map.Entry<Integer, Integer> ingredient : recipe.ingredients().entrySet())
 		{
 			final Cost cost = cost(ingredient.getKey(), ingredient.getValue(), market);
@@ -253,9 +315,12 @@ public final class GearCrafting
 			return null;
 		}
 		final Map<Integer, Long> lacking = new java.util.TreeMap<>();
-		if (recipeCost(recipe, known, market) < 0L)
+		for (int recipeItem : recipe.recipes())
 		{
-			lacking.put(recipe.recipeItemId(), 1L);
+			if (!known.contains(recipeItem) && (cost(recipeItem, 1L, market) == null))
+			{
+				lacking.put(recipeItem, 1L);
+			}
 		}
 		for (Map.Entry<Integer, Integer> ingredient : recipe.ingredients().entrySet())
 		{
@@ -268,15 +333,24 @@ public final class GearCrafting
 		return lacking;
 	}
 
-	/** @return the adena her recipe costs: 0 when she knows it, -1 when no stock or vendor has it */
+	/** @return the adena her recipes cost (every part's, for a piece made of parts): 0 when she knows them all, -1 when no stock or vendor has one she lacks */
 	public static long recipeCost(Recipe recipe, Set<Integer> known, Market market)
 	{
-		if (known.contains(recipe.recipeItemId()))
+		long total = 0L;
+		for (int recipeItem : recipe.recipes())
 		{
-			return 0L;
+			if (known.contains(recipeItem))
+			{
+				continue;
+			}
+			final Cost cost = cost(recipeItem, 1L, market);
+			if (cost == null)
+			{
+				return -1L;
+			}
+			total += cost.adena();
 		}
-		final Cost cost = cost(recipe.recipeItemId(), 1L, market);
-		return (cost == null) ? -1L : cost.adena();
+		return total;
 	}
 
 	/**
@@ -315,7 +389,7 @@ public final class GearCrafting
 		{
 			return null;
 		}
-		final double unit = materials / (double) Math.max(1, recipe.perCraft());
+		final double unit = (materials + (recipe.ancientAdena() * Math.max(0L, market.referencePrice(ANCIENT_ADENA)))) / (double) Math.max(1, recipe.perCraft()); // her Ancient Adena is paid for too, at its price (11 by default)
 		long surcharge = recipeCost;
 		long price = priceOf(unit, surcharge);
 		if ((recipeCost > 0L) && (price > budget))

@@ -30,6 +30,8 @@ import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.enums.SkillFinishType;
 import org.l2jmobius.gameserver.network.serverpackets.MagicSkillUse;
 import org.l2jmobius.gameserver.taskmanagers.AttackStanceTaskManager;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatScope;
 
 /**
  * Cubic action task.
@@ -140,40 +142,45 @@ public class CubicAction implements Runnable
 				if ((target != null) && !target.isDead())
 				{
 					_cubic.getOwner().broadcastSkillPacket(new MagicSkillUse(_cubic.getOwner(), target, skill.getId(), skill.getLevel(), 0, 0), target);
-					
-					if (skill.isContinuous())
+					final CombatScope combatApplication = CombatCapture.applicationScope(_cubic.getOwner());
+					try (CombatCapture.CubicHandler combatHandler = CombatCapture.cubicHandler(_cubic, skill))
 					{
-						_cubic.useCubicContinuous(skill, Collections.singletonList(target));
-					}
-					else
-					{
-						skill.activateSkill(_cubic, Collections.singletonList(target));
-					}
-					
-					// A continuous skill is done after useCubicContinuous (upstream's CubicAction.activateSkill), a second pass would roll the land chance and apply it again.
-					if (!skill.isContinuous())
-					{
-						if (skill.hasEffectType(EffectType.MAGICAL_ATTACK))
-						{
-							_cubic.useCubicMdam(skill, Collections.singletonList(target));
-						}
-						else if (skill.hasEffectType(EffectType.HP_DRAIN))
-						{
-							_cubic.useCubicDrain(skill, Collections.singletonList(target));
-						}
-						else if (skill.hasEffectType(EffectType.STUN, EffectType.ROOT, EffectType.PARALYZE))
-						{
-							_cubic.useCubicDisabler(skill, Collections.singletonList(target));
-						}
-						else if (skill.hasEffectType(EffectType.DMG_OVER_TIME, EffectType.DMG_OVER_TIME_PERCENT))
+						if (skill.isContinuous())
 						{
 							_cubic.useCubicContinuous(skill, Collections.singletonList(target));
 						}
-						else if (skill.hasEffectType(EffectType.AGGRESSION))
+						else
 						{
-							_cubic.useCubicDisabler(skill, Collections.singletonList(target));
+							skill.activateSkill(_cubic, Collections.singletonList(target));
+						}
+						
+						// A continuous skill is done after useCubicContinuous (upstream's CubicAction.activateSkill), a second pass would roll the land chance and apply it again.
+						if (!skill.isContinuous())
+						{
+							if (skill.hasEffectType(EffectType.MAGICAL_ATTACK))
+							{
+								_cubic.useCubicMdam(skill, Collections.singletonList(target));
+							}
+							else if (skill.hasEffectType(EffectType.HP_DRAIN))
+							{
+								_cubic.useCubicDrain(skill, Collections.singletonList(target));
+							}
+							else if (skill.hasEffectType(EffectType.STUN, EffectType.ROOT, EffectType.PARALYZE))
+							{
+								_cubic.useCubicDisabler(skill, Collections.singletonList(target));
+							}
+							else if (skill.hasEffectType(EffectType.DMG_OVER_TIME, EffectType.DMG_OVER_TIME_PERCENT))
+							{
+								_cubic.useCubicContinuous(skill, Collections.singletonList(target));
+							}
+							else if (skill.hasEffectType(EffectType.AGGRESSION))
+							{
+								_cubic.useCubicDisabler(skill, Collections.singletonList(target));
+							}
 						}
 					}
+					
+					CombatCapture.completed(combatApplication, _cubic, skill);
 					
 					// The cubic has done an action, increase the current count
 					_currentCount.incrementAndGet();

@@ -66,6 +66,24 @@ public enum BaseStat
 		_stat = s;
 	}
 	
+	/**
+	 * @param con a CON value
+	 * @return its bonus without a creature (a stored Fermata companion's maximum HP)
+	 */
+	public static double conBonus(int con)
+	{
+		return CONbonus[Math.max(0, Math.min(con, MAX_STAT_VALUE - 1))];
+	}
+	
+	/**
+	 * @param men a MEN value
+	 * @return its bonus without a creature (a stored Fermata companion's maximum MP)
+	 */
+	public static double menBonus(int men)
+	{
+		return MENbonus[Math.max(0, Math.min(men, MAX_STAT_VALUE - 1))];
+	}
+	
 	public double calcBonus(Creature actor)
 	{
 		if (actor != null)

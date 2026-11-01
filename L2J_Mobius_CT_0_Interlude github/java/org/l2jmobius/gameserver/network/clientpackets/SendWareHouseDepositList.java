@@ -39,6 +39,7 @@ import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.EnchantResult;
 import org.l2jmobius.gameserver.network.serverpackets.InventoryUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.StatusUpdate;
+import org.l2jmobius.gameserver.fermata.warehouse.WarehouseActivity;
 
 /**
  * SendWareHouseDepositList client packet class.
@@ -177,6 +178,7 @@ public class SendWareHouseDepositList extends ClientPacket
 		}
 		
 		// Proceed to the transfer
+		final List<WarehouseActivity.Line> fermataLines = new ArrayList<>(_items.size());
 		final InventoryUpdate playerIU = new InventoryUpdate();
 		for (ItemHolder itemHolder : _items)
 		{
@@ -201,6 +203,7 @@ public class SendWareHouseDepositList extends ClientPacket
 			}
 			LivingClans.playerMoved(warehouse, newItem.getObjectId()); // Living clans: a player's deposit is never handed out automatically
 			
+			fermataLines.add(WarehouseActivity.line(oldItem, itemHolder.getCount()));
 			if ((oldItem.getCount() > 0) && (oldItem != newItem))
 			{
 				playerIU.addModifiedItem(oldItem);
@@ -210,6 +213,9 @@ public class SendWareHouseDepositList extends ClientPacket
 				playerIU.addRemovedItem(oldItem);
 			}
 		}
+		
+		// Fermata warehouse revision and clan history, while warehouse organization is on.
+		WarehouseActivity.record(warehouse, player, false, fermataLines);
 		
 		// Send updated item list to the player
 		player.sendInventoryUpdate(playerIU);

@@ -34,6 +34,7 @@ import org.l2jmobius.gameserver.network.PacketLogger;
 import org.l2jmobius.gameserver.network.holders.RequestTrade;
 import org.l2jmobius.gameserver.network.holders.TradeList;
 import org.l2jmobius.gameserver.network.serverpackets.ActionFailed;
+import org.l2jmobius.gameserver.fermata.market.PrivateStoreMarket;
 
 /**
  * @version $Revision: 1.2.2.1.2.4 $ $Date: 2005/03/27 15:29:30 $
@@ -143,7 +144,9 @@ public class RequestPrivateStoreSell extends ClientPacket
 			return;
 		}
 		
-		if (!storeList.privateStoreSell(player, _items))
+		final boolean sold = storeList.privateStoreSell(player, _items);
+		PrivateStoreMarket.touch(storePlayer);
+		if (!sold)
 		{
 			player.sendPacket(ActionFailed.STATIC_PACKET);
 			PacketLogger.warning("PrivateStore sell has failed due to invalid list or request. Player: " + player.getName() + ", Private store of: " + storePlayer.getName());

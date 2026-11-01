@@ -1098,7 +1098,7 @@ const PANELS = [
       {key:"SkillTraining", label:"Skill training", type:"bool", default:"True", short:"Learn from trainers with SP and adena.", help:"Bots learn skills from their trainer with SP and adena instead of knowing every skill of their level."},
       {key:"GearSlots", label:"Gear per slot", type:"bool", default:"True", short:"Buy and wear gear piece by piece.", help:"Bots buy and wear gear piece by piece and wear better drops."},
       {key:"GearTrade", label:"Buy gear shops do not sell", type:"bool", default:"True", short:"At reference price, as if from a player.", help:"Gear no town shop sells is bought at its reference price as if from another player."},
-      {key:"ZoneMoneyWeight", label:"Adena vs experience in zone choice", type:"float", default:"0.6", short:"How much the greediest bot weighs adena.", help:"Cold sim 4.0 bots pick where to hunt by experience and adena an hour, each weighed by the bot's greed trait. This is the share adena gets for the greediest bot (greed 100); a bot with greed 50 gets half. A Seven Signs member's seal stones count as the Ancient Adena they trade for. 0 = experience only."},
+      {key:"ZoneMoneyWeight", label:"Adena vs experience in zone choice", type:"float", default:"0.6", short:"How much the greediest bot weighs adena.", help:"Cold sim 4.0 bots pick where to hunt by experience and adena an hour, each weighed by the bot's greed trait. This is the share adena gets for the greediest bot (greed 100); a bot with greed 50 gets half. A Seven Signs member's seal stones count as the Ancient Adena they trade for. 0 = zone choice by experience only (farming for a goal still reads the adena)."},
       {key:"StrifeContestDays", label:"Seal of Strife contest", type:"int", default:"7", unit:"days", short:"How long one contest runs.", help:"With SevenSignsNoSchedule on, the Seven Signs never close on their own, so bots and players contest the Seal of Strife: every seal stone traded for Ancient Adena at a priest counts for its side, and the side ahead when a contest ends holds Strife for the next one. Strife changes the gates' defence in the bots' sieges. Average or Total scoring is StrifeContestScoring in module.ini."},
       {heading:"Monitor"},
       {key:"SnapshotIntervalSeconds", label:"Monitor update", type:"int", default:"5", unit:"sec", short:"Lower is fresher.", help:"How often the server writes what the Living Population monitor shows. Lower is fresher."},
@@ -4036,11 +4036,11 @@ function lpDetailHtml(b){
     '<p class="lp-muted lp-pos">Position ' + (b.x != null ? lpNum(b.x) + ", " + lpNum(b.y) + ", " + lpNum(b.z) : "-") + ' &#183; id ' + escapeHtml(String(b.id)) + '</p>' +
   '</div>';
 }
-// A bot's four traits (0 to 100) as labelled bars.
+// A bot's traits (0 to 100) as labelled bars.
 function lpTraitsHtml(t){
   if (!t) return '';
   const row = (label, v) => '<div class="lp-trait"><span>' + label + '</span><i><b style="width:' + Math.max(0, Math.min(100, Number(v) || 0)) + '%"></b></i><em>' + escapeHtml(String(Number(v) || 0)) + '</em></div>';
-  return '<div class="lp-traits">' + row("Sociability", t.sociability) + row("Ambition", t.ambition) + row("Loyalty", t.loyalty) + row("Aggression", t.aggression) + '</div>';
+  return '<div class="lp-traits">' + row("Sociability", t.sociability) + row("Ambition", t.ambition) + row("Loyalty", t.loyalty) + row("Aggression", t.aggression) + (t.greed != null ? row("Greed", t.greed) : '') + '</div>';
 }
 // The bots it partied with most, with the number of runs together.
 function lpPartnersHtml(list){

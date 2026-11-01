@@ -4618,6 +4618,13 @@ public final class ColdLife
 		return (state != null) && (bot.getSignsSeal() > 0) && (bot.getSignsCycle() == state.cycle());
 	}
 
+	/** @return whether the bot is a Seven Signs member in the cycle the server is in now */
+	public static boolean isMemberNow(ColdBot bot)
+	{
+		final java.util.function.Supplier<SevenSignsRules.State> signs = _signs;
+		return (signs != null) && isMember(bot, signs.get());
+	}
+
 	/**
 	 * @param bot a bot
 	 * @param zone a zone
@@ -6793,27 +6800,35 @@ public final class ColdLife
 			final double weight = (bot.getTraits().greed() / 100.0) * _zoneMoneyWeight;
 			if (weight > 0)
 			{
-				// The bests it measures against: the zones it could hunt (as the goal route counts them) that it may enter.
-				double bestExp = 0;
-				double bestMoney = 0;
-				for (Zone zone : context.catalog().zones())
-				{
-					if (!zone.isStarter() && zone.suits(level) && mayEnter(bot, zone))
-					{
-						final double[] value = judged.apply(zone);
-						if (!Double.isNaN(value[0]) && (value[0] >= 0))
-						{
-							bestExp = Math.max(bestExp, value[0]);
-							bestMoney = Math.max(bestMoney, (value.length > 2) ? value[2] : 0);
-						}
-					}
-				}
-				final double topExp = bestExp;
-				final double topMoney = bestMoney;
+				// The bests it measures against, worked out once on first use: the zones it could hunt (as the goal route counts
+				// them) that it may enter. With no zone that gains it experience there is nothing to measure against: experience alone.
+				final double[][] best = new double[1][];
 				mixed = zone ->
 				{
+					if (best[0] == null)
+					{
+						double bestExp = 0;
+						double bestMoney = 0;
+						for (Zone other : context.catalog().zones())
+						{
+							if (!other.isStarter() && other.suits(level) && mayEnter(bot, other))
+							{
+								final double[] value = judged.apply(other);
+								if (!Double.isNaN(value[0]) && (value[0] >= 0))
+								{
+									bestExp = Math.max(bestExp, value[0]);
+									bestMoney = Math.max(bestMoney, (value.length > 2) ? value[2] : 0);
+								}
+							}
+						}
+						best[0] = new double[]
+						{
+							bestExp,
+							bestMoney
+						};
+					}
 					final double[] value = judged.apply(zone);
-					return GoalRoute.blend(value[0], topExp, (value.length > 2) ? value[2] : 0, topMoney, weight);
+					return (best[0][0] <= 0) ? value[0] : GoalRoute.blend(value[0], best[0][0], (value.length > 2) ? value[2] : 0, best[0][1], weight);
 				};
 			}
 		}

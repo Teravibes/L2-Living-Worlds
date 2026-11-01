@@ -307,7 +307,9 @@ dropped on the bot's next town visit. The text below describes the book for ques
   sold (a red stone is 55 adena at `AncientAdenaPrice = 11`). Each figure is measured against the best the bot could get
   in any zone it may enter, then mixed: adena gets `ZoneMoneyWeight` (0.6) x greed / 100 of the weight. A zone where it
   loses experience is never picked for its adena, and an unsafe zone's adena is cut by its deaths as its experience is.
-  Farming for a goal uses this adena figure too. `ZoneMoneyWeight = 0` picks by experience only.
+  Farming for a goal uses this adena figure too (also with `ZoneMoneyWeight = 0`, which makes the zone choice itself
+  experience only). With gear kept per slot, weapon and armor drops are left out of it, as they are of the hunting
+  income; with `DropIncome = False` it is 0.
 - **Saving for the next grade.** `GradeSaveLevels` (0 = off, the default) levels before its next grade (20, 40, 52,
   61, 76) a hunter holds back the price of the first piece it will want at that grade, and buys no other gear with it.
   Off, it keeps upgrading within its grade with what it can afford.

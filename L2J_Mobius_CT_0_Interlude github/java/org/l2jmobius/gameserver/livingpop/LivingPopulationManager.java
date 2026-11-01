@@ -6215,22 +6215,27 @@ public class LivingPopulationManager
 
 	/**
 	 * What one kill of a monster brings the bot in adena: its adena and the sale value of its drops (and spoils, for a spoiler), by
-	 * the server's rates and the level gap rules. Weapons and armor count at their sale value too. A Seven Signs member's seal stones
-	 * count as the Ancient Adena they trade for, sold. Cached per monster, level, spoiler and membership.
+	 * the server's rates and the level gap rules, valued as the hunting income values them (with gear kept per slot, weapon and
+	 * armor drops are left out, as there). A Seven Signs member's seal stones count as the Ancient Adena they trade for, sold.
+	 * Nothing (0) with {@code DropIncome} off, as the goal route's income. Cached per monster, level, spoiler and membership.
 	 */
 	private java.util.function.IntToDoubleFunction killMoney(ColdBot bot)
 	{
 		final int level = bot.getLevel();
 		final boolean spoiler = LivingSupplies.isSpoiler(bot.getClassId());
-		final boolean member = bot.getSignsCabal() != SevenSignsRules.CABAL_NULL;
-		return npcId -> _killMoney.computeIfAbsent(npcId + "|" + level + '|' + spoiler + '|' + member, key ->
+		if (!_travelConfig.dropIncome())
+		{
+			return npcId -> 0.0;
+		}
+		final boolean member = ColdLife.isMemberNow(bot);
+		return npcId -> _killMoney.computeIfAbsent(npcId + "|" + level + '|' + spoiler + '|' + member + '|' + (_gear != null), key ->
 		{
 			final NpcTemplate template = NpcData.getInstance().getTemplate(npcId);
 			if (template == null)
 			{
 				return 0.0;
 			}
-			final DropYield.Items plain = dropItems(null);
+			final DropYield.Items plain = dropItems(_gear);
 			final ItemTemplate ancient = ItemData.getInstance().getTemplate(SevenSignsRules.ANCIENT_ADENA);
 			final long ancientPrice = (ancient == null) ? 0L : ancient.getReferencePrice();
 			final DropYield.Items items = !member ? plain : new DropYield.Items()

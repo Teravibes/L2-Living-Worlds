@@ -9759,10 +9759,7 @@ public class LivingPopulationManager
 			{
 				Files.createDirectories(file.getParent());
 			}
-			// Written aside and moved in, so a crash mid-write never leaves a broken file (a fresh contest would forget the holder).
-			final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
-			Files.write(temp, _strife.encode().getBytes(StandardCharsets.UTF_8));
-			Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+			writeAtomic(file, _strife.encode()); // a crash mid-write never leaves a broken file (a fresh contest would forget the holder)
 		}
 		catch (Exception e)
 		{

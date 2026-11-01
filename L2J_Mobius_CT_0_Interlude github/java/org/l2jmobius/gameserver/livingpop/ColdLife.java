@@ -4767,7 +4767,7 @@ public final class ColdLife
 	{
 		final SevenSignsRules.State state = signsState();
 		final Point priest = (town == null) ? null : town.priestFor(bot.getSignsCabal());
-		if ((priest == null) || !isMember(bot, state) || !priestWants(bot, state))
+		if ((priest == null) || (bot.getId() < 0) || !isMember(bot, state) || !priestWants(bot, state)) // a real player on autopilot trades its own stones
 		{
 			return false;
 		}
@@ -5828,7 +5828,7 @@ public final class ColdLife
 		}
 		// A member keeps its seal stones for its priest and its Ancient Adena for the priest's hop, and so does a bot that may join (it joins when it
 		// leaves town, after the sale): the vendor never sees them.
-		if ((signsState() != null) && (isMember(bot, signsState()) || (ClassPath.tier(bot.getClassId()) >= SevenSignsRules.JOIN_CLASS_TIER)))
+		if ((signsState() != null) && (isMember(bot, signsState()) || ((bot.getId() > 0) && (ClassPath.tier(bot.getClassId()) >= SevenSignsRules.JOIN_CLASS_TIER))))
 		{
 			for (int itemId : new int[] {SevenSignsRules.STONE_BLUE, SevenSignsRules.STONE_GREEN, SevenSignsRules.STONE_RED, SevenSignsRules.ANCIENT_ADENA})
 			{

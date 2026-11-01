@@ -467,7 +467,7 @@ Living bots take part in the Seven Signs and hunt the 6 Catacombs and 8 Necropol
 - A contest is the bots' new cycle: a member whose side no longer fits its castle (its clan took or lost one) changes sides once a new contest has begun since it joined. The stock rules never let a member change within a cycle; without a schedule a cycle never ends. A live bot's real registration moves with it (`SevenSigns.changeLivingCabal`, which also moves its seal vote).
 - Saved in `LivingPopulation-strife.txt` next to the snapshot; the log shows the holder and tally at start and when a contest ends.
 - The contest runs on the living clock, so `SimSpeed` shortens it along with everything else. The two settings are read at server start.
-- A real player's character on autopilot never joins or changes a side: that registration is the player's own. Its stone trades still count for the player's side.
+- A real player's character on autopilot never joins or changes a side and never visits the priest: that registration and those stones are the player's own. The player's own stone trades count for their side.
 
 **What Strife does.** The bots' paper sieges (`LivingSieges`) give castle gates the server's own Strife multipliers (`AltDawnGatesPdefMult`/`MdefMult` 1.1, `AltDuskGatesPdefMult`/`MdefMult` 0.8 in Feature.ini), as live gates get them: Dawn holding Strife makes castles harder to take, Dusk easier. The holder is the contest's in the no-schedule mode and the server's own on the weekly schedule. Real players' sieges keep the server's own rules.
 

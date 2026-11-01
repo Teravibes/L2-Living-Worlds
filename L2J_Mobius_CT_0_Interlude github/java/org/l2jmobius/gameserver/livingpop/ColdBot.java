@@ -135,6 +135,8 @@ public class ColdBot
 	private volatile double _partyPotionShare; // in a party with no healer: its share of the potions it drinks alone (not saved)
 	private volatile long _gearRestUntil; // a Merchant: she takes no gear order before this time (the rest after a craft keeps her hunting)
 	private volatile Set<Integer> _gearRecipes = Set.of(); // a Merchant: the recipe items of the gear she has learned to craft
+	private volatile int _signsCabal; // the side it joined (SevenSignsRules.CABAL_*); 0 with a seal means Dusk (rows from before bots could take Dawn)
+	private volatile int _signsRound; // the Strife contest round it joined or last changed sides in (StrifeContest.round)
 	private volatile int _signsSeal; // the seal it chose when it joined the Dusk side of the Seven Signs (0 = not a member), kept with the counters
 	private volatile int _signsCycle; // the Seven Signs cycle it joined in: the server forgets members when the cycle ends, kept with the counters
 	private volatile int _signsScore; // the seal stone score it has contributed this cycle (SignsPriest case 6), saved with the counters
@@ -1316,6 +1318,28 @@ public class ColdBot
 		return _signsSeal;
 	}
 
+	/** @return the side it is a member of ({@link SevenSignsRules#CABAL_DUSK} for a member with no side saved), {@link SevenSignsRules#CABAL_NULL} when none */
+	public int getSignsCabal()
+	{
+		return (_signsSeal <= 0) ? SevenSignsRules.CABAL_NULL : ((_signsCabal == SevenSignsRules.CABAL_DAWN) ? SevenSignsRules.CABAL_DAWN : SevenSignsRules.CABAL_DUSK);
+	}
+
+	/** @return the Strife contest round it joined or last changed sides in */
+	public int getSignsRound()
+	{
+		return _signsRound;
+	}
+
+	/**
+	 * @param cabal the side it joins ({@link SevenSignsRules#CABAL_DAWN} or {@link SevenSignsRules#CABAL_DUSK})
+	 * @param round the Strife contest round it joins in
+	 */
+	public void setSignsSide(int cabal, int round)
+	{
+		_signsCabal = cabal;
+		_signsRound = Math.max(0, round);
+	}
+
 	/** @return the Seven Signs cycle it joined in */
 	public int getSignsCycle()
 	{
@@ -1468,7 +1492,7 @@ public class ColdBot
 		}
 		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_signsSeal != 0) || (_signsScore > 0) || (_signsOwed > 0L))
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + "}");
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle + ",\"signsCabal\":" + getSignsCabal() + ",\"signsRound\":" + _signsRound) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
 	}
@@ -1496,6 +1520,7 @@ public class ColdBot
 		_questsDone = "";
 		_pet = null;
 		setSigns(0, 0);
+		setSignsSide(0, 0);
 		setSignsAccount(0, 0L);
 		setCarry(0, 0L, null);
 		_traits = null;
@@ -1540,6 +1565,7 @@ public class ColdBot
 				if ((counters.get("signsSeal") instanceof Number seal) && (counters.get("signsCycle") instanceof Number cycle))
 				{
 					setSigns(seal.intValue(), cycle.intValue());
+					setSignsSide((counters.get("signsCabal") instanceof Number cabal) ? cabal.intValue() : 0, (counters.get("signsRound") instanceof Number round) ? round.intValue() : 0);
 				}
 				setSignsAccount((counters.get("signsScore") instanceof Number score) ? score.intValue() : 0, (counters.get("signsOwed") instanceof Number owed) ? owed.longValue() : 0L);
 				if (counters.get("recipes") instanceof Number recipes)

@@ -18,8 +18,6 @@
  */
 package org.l2jmobius.gameserver.livingpop;
 
-import java.util.Random;
-
 /**
  * Who may join the Seven Signs and who may be in a Catacomb or Necropolis, as the server decides it. Pure (the manager reads
  * the live {@code SevenSigns} into a {@link State}), so the standalone test lane covers it. Every rule is a port, with its source:
@@ -38,6 +36,8 @@ import java.util.Random;
  * exchanges stones for Ancient Adena at once ({@code SignsPriest.java:847} case 18); the menus with those entries are {@code dusk_priest_1b/2a/2c.htm}. A tie
  * or a loss shows neither ({@code dusk_priest_2b/2d.htm}). Every stone is worth the same in score and in Ancient Adena
  * (3 blue, 5 green, 10 red, {@code SevenSigns.java:110-116}).
+ * <p>Living bots (user decisions, Oct 31 2026): a bot whose clan, or its clan's alliance, holds a castle takes the Dawn side, every other bot Dusk
+ * ({@link #sideFor}); every bot votes the Seal of Strife, the one seal the two sides contest ({@link StrifeContest}).
  * shortcut: on a tie a member who stands in a dungeon when the period begins stays (the server ejects it once, {@code SevenSigns.java:1491}, and the
  * gatekeeper lets it straight back in); the seal a member chose does not matter to the rules (it only counts toward who owns the seals).
  */
@@ -88,14 +88,67 @@ public final class SevenSignsRules
 	 * @param openNecropolises the {@code AltOpenNecropolis} setting
 	 * @param castleDusk the {@code AltCastleForDusk} setting
 	 * @param maxContribution the {@code AltMaxPlayerContrib} setting (the most score one member can contribute)
+	 * @param castleDawn the {@code AltCastleForDawn} setting (a member without a castle pays to join Dawn)
+	 * @param dawnFee the {@code SevenSignsJoinDawnFee} setting (adena)
+	 * @param noSchedule the {@code SevenSignsNoSchedule} setting: the period never changes on its own (this server's solo mode, on by default)
 	 */
-	public record State(int period, int cycle, int winner, int avariceOwner, int gnosisOwner, boolean openCatacombs, boolean openNecropolises, boolean castleDusk, int maxContribution)
+	public record State(int period, int cycle, int winner, int avariceOwner, int gnosisOwner, boolean openCatacombs, boolean openNecropolises, boolean castleDusk, int maxContribution, boolean castleDawn, int dawnFee, boolean noSchedule)
 	{
 		/** The setting's default (Feature.ini:233) for the cap. */
 		public State(int period, int cycle, int winner, int avariceOwner, int gnosisOwner, boolean openCatacombs, boolean openNecropolises, boolean castleDusk)
 		{
 			this(period, cycle, winner, avariceOwner, gnosisOwner, openCatacombs, openNecropolises, castleDusk, 1000000);
 		}
+
+		/** The stock weekly schedule, with the Dawn fee settings' defaults (Feature.ini AltCastleForDawn, SevenSignsJoinDawnFee). */
+		public State(int period, int cycle, int winner, int avariceOwner, int gnosisOwner, boolean openCatacombs, boolean openNecropolises, boolean castleDusk, int maxContribution)
+		{
+			this(period, cycle, winner, avariceOwner, gnosisOwner, openCatacombs, openNecropolises, castleDusk, maxContribution, true, 50000, false);
+		}
+	}
+
+	/** {@link #sideFor}'s input: what castle a bot's clan has to do with. */
+	public static final int NO_CASTLE = 0;
+	public static final int ALLY_CASTLE = 1;
+	public static final int CLAN_CASTLE = 2;
+
+	/**
+	 * The side a living bot takes (user decision): Dawn when its clan, or a clan of its alliance, holds a castle (Dawn strengthens castles), else Dusk.
+	 * The stock rules only bar a castle-holding clan's own members from Dusk; an alliance member takes Dawn by choice and pays its fee.
+	 * @param castle {@link #NO_CASTLE}, {@link #ALLY_CASTLE} or {@link #CLAN_CASTLE}
+	 * @return {@link #CABAL_DAWN} or {@link #CABAL_DUSK}
+	 */
+	public static int sideFor(int castle)
+	{
+		return (castle == NO_CASTLE) ? CABAL_DUSK : CABAL_DAWN;
+	}
+
+	/**
+	 * Joining either side ({@code SignsPriest.java} case 4): the competition period, the first class change done, not a member yet, and for Dusk no castle
+	 * of its own clan while {@code AltCastleForDusk} is on. Dawn's fee is apart ({@link #dawnFee}).
+	 * @param state the Seven Signs
+	 * @param cabal {@link #CABAL_DAWN} or {@link #CABAL_DUSK}
+	 * @param tier the character's class change tier (0 for a base class)
+	 * @param member whether it is a member already
+	 * @param clanHasCastle whether its own clan holds a castle
+	 * @return whether that side's priest takes it on now
+	 */
+	public static boolean mayJoin(State state, int cabal, int tier, boolean member, boolean clanHasCastle)
+	{
+		return (state != null) && (state.period() == PERIOD_COMPETITION) && (tier >= JOIN_CLASS_TIER) && !member && ((cabal != CABAL_DUSK) || !(state.castleDusk() && clanHasCastle));
+	}
+
+	/**
+	 * The Dawn fee ({@code SignsPriest.java} case 4): with {@code AltCastleForDawn} on, a character of its second class change or later whose own clan holds
+	 * no castle pays it (a Lord's certificate is the other way, bots pay adena). The first class change joins free.
+	 * @param state the Seven Signs
+	 * @param tier the character's class change tier
+	 * @param clanHasCastle whether its own clan holds a castle
+	 * @return the adena it pays to join Dawn
+	 */
+	public static long dawnFee(State state, int tier, boolean clanHasCastle)
+	{
+		return ((state != null) && state.castleDawn() && (tier >= 2) && !clanHasCastle) ? Math.max(0, state.dawnFee()) : 0L;
 	}
 
 	/**
@@ -107,7 +160,7 @@ public final class SevenSignsRules
 	 */
 	public static boolean mayJoinDusk(State state, int tier, boolean member, boolean clanHasCastle)
 	{
-		return (state != null) && (state.period() == PERIOD_COMPETITION) && (tier >= JOIN_CLASS_TIER) && !member && !(state.castleDusk() && clanHasCastle);
+		return mayJoin(state, CABAL_DUSK, tier, member, clanHasCastle);
 	}
 
 	/**
@@ -179,14 +232,5 @@ public final class SevenSignsRules
 		total += (int) (takeGreen * GREEN_VALUE);
 		final long takeBlue = Math.min(blue, (cap - total) / BLUE_VALUE);
 		return new long[] { takeBlue, takeGreen, takeRed };
-	}
-
-	/**
-	 * @param random randomness
-	 * @return one of the three seals, at random
-	 */
-	public static int pickSeal(Random random)
-	{
-		return SEAL_AVARICE + random.nextInt(SEAL_STRIFE - SEAL_AVARICE + 1);
 	}
 }

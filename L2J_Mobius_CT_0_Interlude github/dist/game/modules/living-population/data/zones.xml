@@ -1760,6 +1760,17 @@
 	<priest town="Oren" npcId="31090" x="82819" y="54657" z="-1520" />
 	<priest town="Rune" npcId="31695" x="44528" y="-48420" z="-800" />
 	<priest town="Schuttgart" npcId="31998" x="85129" y="-142153" z="-1542" />
+	<dawnPriest town="Aden" npcId="31084" x="146983" y="26645" z="-2200" />
+	<dawnPriest town="Dion" npcId="31080" x="16354" y="142870" z="-2696" />
+	<dawnPriest town="Giran" npcId="31081" x="83369" y="149273" z="-3400" />
+	<dawnPriest town="Gludin Village" npcId="31078" x="-80555" y="150387" z="-3040" />
+	<dawnPriest town="Gludio" npcId="31079" x="-13953" y="121454" z="-2984" />
+	<dawnPriest town="Goddard" npcId="31692" x="148256" y="-55504" z="-2779" />
+	<dawnPriest town="Heine" npcId="31082" x="111386" y="220908" z="-3544" />
+	<dawnPriest town="Hunters Village" npcId="31168" x="115136" y="74767" z="-2608" />
+	<dawnPriest town="Oren" npcId="31083" x="83106" y="54015" z="-1488" />
+	<dawnPriest town="Rune" npcId="31694" x="45664" y="-50368" z="-800" />
+	<dawnPriest town="Schuttgart" npcId="31997" x="86795" y="-143128" z="-1341" />
 	<zone name="Catacomb of Dark Omens" minLevel="72" maxLevel="80" mobLevel="76.6" signs="catacomb">
 		<entrance npcId="31118" x="-19888" y="13504" z="-4899" landX="-19500" landY="13508" landZ="-4905" />
 		<teleport town="Gludio" x="-22480" y="13872" z="-3168" fee="0" ancient="30000" ancientLow="18000" />

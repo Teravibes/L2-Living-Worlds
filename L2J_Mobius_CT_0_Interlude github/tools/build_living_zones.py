@@ -383,10 +383,14 @@ def signs_blocks(npcs, towns, spawns):
     script = open(os.path.join(DATA, "scripts", "ai", "others", "HuntingGroundsTeleport", "HuntingGroundsTeleport.java"), encoding="utf-8").read()
     dawn_ids = set(int(i) for i in re.findall(r"\d+", re.search(r"DAWN_NPCS =\s*\{(.*?)\}", script, re.S).group(1)))
     priests = {}  # hg key -> (the Dusk priestess' npc id, x, y, z)
+    dawn_priests = {}  # hg key -> (the Priest of Dawn's npc id, x, y, z): where a Dawn member takes its stones
     for first, second, key in re.findall(r"case (\d+):\s*case (\d+):\s*\{\s*htmltext = check \? \"low_(\w+)\.htm\"", script):
         dusk = [int(i) for i in (first, second) if int(i) not in dawn_ids]
         assert len(dusk) == 1, key
         priests[key] = (dusk[0],) + tuple(first_spawn[dusk[0]])
+        dawn = [int(i) for i in (first, second) if int(i) in dawn_ids]
+        assert len(dawn) == 1, key
+        dawn_priests[key] = (dawn[0],) + tuple(first_spawn[dawn[0]])
     towns_of = {}  # landing (x, y, z) of a priestess list -> the towns that list it, with the label
     hg_town = {"aden": "Aden", "dion": "Dion", "giran": "Giran", "gludin": "Gludin Village", "gludio": "Gludio", "goddard": "Goddard", "heine": "Heine", "hw": "Hunters Village", "oren": "Oren", "rune": "Rune", "schuttgart": "Schuttgart"}
     lows = {}  # (landing x, y, z, town) -> the cost for a Gnosis member of the winning side
@@ -447,6 +451,8 @@ def signs_blocks(npcs, towns, spawns):
         out.append('\t<island name="%s" minX="%d" maxX="%d" minY="%d" maxY="%d" minZ="%d" maxZ="%d" />' % (name, a, b, c, d, lo_z, hi_z))
     for key, (npc_id, px, py, pz) in sorted(priests.items()):
         out.append('\t<priest town="%s" npcId="%d" x="%d" y="%d" z="%d" />' % (hg_town[key], npc_id, px, py, pz))
+    for key, (npc_id, px, py, pz) in sorted(dawn_priests.items()):
+        out.append('\t<dawnPriest town="%s" npcId="%d" x="%d" y="%d" z="%d" />' % (hg_town[key], npc_id, px, py, pz))
     for name, kind, lo, hi, mob_level, town, (ix, iy, iz), spots, monsters, gate in zones:
         out.append('\t<zone name="%s" minLevel="%d" maxLevel="%d" mobLevel="%.1f" signs="%s">' % (name, lo, hi, mob_level, kind))
         out.append('\t\t<entrance npcId="%d" x="%d" y="%d" z="%d" landX="%d" landY="%d" landZ="%d" />' % (gate + (ix, iy, iz)))

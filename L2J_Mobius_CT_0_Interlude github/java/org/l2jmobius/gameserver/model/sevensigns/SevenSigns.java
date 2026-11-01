@@ -1167,6 +1167,31 @@ public class SevenSigns
 	}
 	
 	/**
+	 * Moves a living bot's registration to the other side, with its seal vote (a member that changed sides while simulated: the server's own join never
+	 * lets a member change within a cycle, but in the no-schedule mode the cycle never ends). {@link #setPlayerInfo} alone would leave the old side's
+	 * seal vote counted.
+	 * @param objectId the bot's character
+	 * @param chosenCabal its new side
+	 * @param chosenSeal its seal
+	 */
+	public synchronized void changeLivingCabal(int objectId, int chosenCabal, int chosenSeal)
+	{
+		final StatSet data = _signsPlayerData.get(objectId);
+		if (data == null)
+		{
+			setPlayerInfo(objectId, chosenCabal, chosenSeal);
+			return;
+		}
+		final Map<Integer, Integer> oldTotals = "dawn".equals(data.getString("cabal")) ? _signsDawnSealTotals : _signsDuskSealTotals;
+		final int oldSeal = data.getInt("seal");
+		if (oldTotals.containsKey(oldSeal))
+		{
+			oldTotals.put(oldSeal, Math.max(0, oldTotals.get(oldSeal) - 1));
+		}
+		setPlayerInfo(objectId, chosenCabal, chosenSeal);
+	}
+
+	/**
 	 * Adds seal stone score for a simulated living bot the server holds no record of, so its contribution counts toward the cabal's total as a player's does.
 	 * @param cabal {@link #CABAL_DAWN} or {@link #CABAL_DUSK}
 	 * @param score the contribution score ({@link #calcContributionScore})

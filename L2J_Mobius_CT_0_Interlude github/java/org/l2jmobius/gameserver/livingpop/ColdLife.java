@@ -4577,7 +4577,6 @@ public final class ColdLife
 	}
 
 	private static volatile java.util.function.Supplier<SevenSignsRules.State> _signs;
-	private static final String[] SEAL_NAMES = {"", "Avarice", "Gnosis", "Strife"};
 
 	/** @param signs the Seven Signs as the server has them now (the manager reads them); null shuts every Catacomb and Necropolis */
 	public static void setSevenSigns(java.util.function.Supplier<SevenSignsRules.State> signs)
@@ -4592,10 +4591,27 @@ public final class ColdLife
 		return (signs == null) ? null : signs.get();
 	}
 
+	/** What castle a bot's clan has to do with (SevenSignsRules.NO_CASTLE, ALLY_CASTLE or CLAN_CASTLE), as the manager reads the server's clans. */
+	private static volatile java.util.function.ToIntFunction<ColdBot> _castleOf = bot -> SevenSignsRules.NO_CASTLE;
+	/** The Seal of Strife contest of the no-schedule mode, null when not wired. */
+	private static volatile StrifeContest _contest;
+
+	/** @param castleOf what castle a bot's clan has to do with ({@link SevenSignsRules#sideFor}'s input); null for none ever */
+	public static void setCastleOf(java.util.function.ToIntFunction<ColdBot> castleOf)
+	{
+		_castleOf = (castleOf == null) ? (bot -> SevenSignsRules.NO_CASTLE) : castleOf;
+	}
+
+	/** @param contest the Seal of Strife contest bots' stones count toward, null for none */
+	public static void setStrifeContest(StrifeContest contest)
+	{
+		_contest = contest;
+	}
+
 	/**
 	 * @param bot a bot
 	 * @param state the Seven Signs
-	 * @return whether it is a member of the Revolutionaries of Dusk in this cycle (every living bot that joins takes the Dusk side)
+	 * @return whether it is a member of either side in this cycle ({@link ColdBot#getSignsCabal} says which)
 	 */
 	public static boolean isMember(ColdBot bot, SevenSignsRules.State state)
 	{
@@ -4616,28 +4632,65 @@ public final class ColdLife
 		}
 		final java.util.function.Supplier<SevenSignsRules.State> signs = _signs;
 		final SevenSignsRules.State state = (signs == null) ? null : signs.get();
-		return SevenSignsRules.mayBeIn(state, zone.signs(), isMember(bot, state) ? SevenSignsRules.CABAL_DUSK : SevenSignsRules.CABAL_NULL);
+		return SevenSignsRules.mayBeIn(state, zone.signs(), isMember(bot, state) ? bot.getSignsCabal() : SevenSignsRules.CABAL_NULL);
 	}
 
 	/**
-	 * Every living bot takes the Dusk side (user decision): in town, with its first class change done, while the server takes members, it joins the
-	 * Revolutionaries of Dusk at the priestess with a seal chosen at random (Avarice, Gnosis or Strife). Dusk costs nothing. The visit takes no time.
-	 * shortcut: its clan is taken to own no castle (the server is before castle ownership; a hot bot's clan is checked when the registration is made real, HotColdHandoff);
-	 * upgrade by reading the clan's castle when living bots own castles.
+	 * In town, a bot of its first class change or later joins a side at that side's priest (the visit takes no time):
+	 * <ul>
+	 * <li>the side ({@link SevenSignsRules#sideFor}, user decision): Dawn when its clan or its clan's alliance holds a castle, else Dusk, since Dusk
+	 * wears castles down and Dawn shores them up;</li>
+	 * <li>the seal: always Strife, the one seal the sides contest ({@link StrifeContest}); Avarice and Gnosis only matter in a validation week, which this
+	 * server's no-schedule mode never reaches on its own;</li>
+	 * <li>the stock rules hold ({@link SevenSignsRules#mayJoin}, {@link SevenSignsRules#dawnFee}): the competition period, its own clan's castle bars Dusk,
+	 * Dawn costs the fee from the second class change on unless its own clan holds the castle. A bot that cannot pay waits for a later visit.</li>
+	 * <li>changing sides (no-schedule mode only): the cycle never ends there, so a member whose side no longer fits (its clan took or lost a castle) may
+	 * change once a new Strife contest has begun since it joined, as a new cycle would let it. The stock rules never let a member change within a cycle.</li>
+	 * </ul>
 	 */
-	private static void joinDusk(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	private static void joinSide(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
-		final java.util.function.Supplier<SevenSignsRules.State> signs = _signs;
-		final SevenSignsRules.State state = (signs == null) ? null : signs.get();
-		// Only where a Dusk priestess stands, and not again this cycle once the server refused it (its clan owns a castle, HotColdHandoff.mirrorSigns).
-		if ((town.priest() == null) || ((state != null) && (DUSK_REFUSED.get(bot.getId()) != null) && (DUSK_REFUSED.get(bot.getId()) == state.cycle())) || !SevenSignsRules.mayJoinDusk(state, ClassPath.tier(bot.getClassId()), isMember(bot, state), false))
+		final SevenSignsRules.State state = signsState();
+		if (state == null)
 		{
 			return;
 		}
-		final int seal = SevenSignsRules.pickSeal(context.random());
-		bot.setSigns(seal, state.cycle());
-		bot.setSignsAccount(0, bot.getSignsOwed()); // a new cycle starts the score again, what it is owed stays (SevenSigns.java:1013 resets the score only)
-		events.add(new DecisionLog.Event(null, "Joined the Revolutionaries of Dusk at the priestess in " + town.name() + ", for the Seal of " + SEAL_NAMES[seal]));
+		final int castle = _castleOf.applyAsInt(bot);
+		final int side = SevenSignsRules.sideFor(castle);
+		final boolean clanCastle = castle == SevenSignsRules.CLAN_CASTLE;
+		final StrifeContest contest = _contest;
+		final int round = (contest == null) ? 0 : contest.round();
+		final boolean member = isMember(bot, state);
+		if (member && ((bot.getSignsCabal() == side) || !state.noSchedule() || (bot.getSignsRound() >= round)))
+		{
+			return;
+		}
+		// Only where that side's priest stands, and not again this cycle once the server refused it (its clan owns a castle, HotColdHandoff.mirrorSigns).
+		final Integer refused = DUSK_REFUSED.get(bot.getId());
+		final int tier = ClassPath.tier(bot.getClassId());
+		if ((town.priestFor(side) == null) || ((side == SevenSignsRules.CABAL_DUSK) && (refused != null) && (refused == state.cycle())) || !SevenSignsRules.mayJoin(state, side, tier, false, clanCastle))
+		{
+			return;
+		}
+		final long fee = (side == SevenSignsRules.CABAL_DAWN) ? SevenSignsRules.dawnFee(state, tier, clanCastle) : 0L;
+		if (fee > bot.getAdena())
+		{
+			return; // the Dawn fee: it joins on a later visit, once it has the adena
+		}
+		if (fee > 0L)
+		{
+			bot.setAdena(bot.getAdena() - fee);
+			EconomyLedger.get().money(EconomyLedger.Flow.SIGNS_FEES, bot, town.name(), fee);
+		}
+		final String sideName = (side == SevenSignsRules.CABAL_DAWN) ? "the Lords of Dawn" : "the Revolutionaries of Dusk";
+		final String why = (castle == SevenSignsRules.CLAN_CASTLE) ? "its clan holds a castle" : ((castle == SevenSignsRules.ALLY_CASTLE) ? "its alliance holds a castle" : "its clan holds no castle");
+		bot.setSigns(SevenSignsRules.SEAL_STRIFE, state.cycle());
+		bot.setSignsSide(side, round);
+		if (!member)
+		{
+			bot.setSignsAccount(0, bot.getSignsOwed()); // a new cycle starts the score again, what it is owed stays (SevenSigns.java:1013 resets the score only)
+		}
+		events.add(new DecisionLog.Event(null, (member ? "Changed sides to " : "Joined ") + sideName + " at the priest in " + town.name() + " (" + why + "), for the Seal of Strife" + ((fee > 0L) ? (". Paid the " + DecisionLog.num(fee) + " adena fee") : "")));
 	}
 
 	/** Bots the server refused as Dusk members, by the cycle it refused them in (not saved: a restart lets one try again, and it is refused again). */
@@ -4681,16 +4734,23 @@ public final class ColdLife
 		return new long[] { held.getOrDefault(SevenSignsRules.STONE_BLUE, 0L), held.getOrDefault(SevenSignsRules.STONE_GREEN, 0L), held.getOrDefault(SevenSignsRules.STONE_RED, 0L) };
 	}
 
-	/** @return whether the Dusk priestess has something for this member now: stones she takes for score, or Ancient Adena to pay (the menus of DuskPriest.java:57-105) */
+	/**
+	 * @return whether its priest has something for this member now: in the no-schedule mode any stones, traded for Ancient Adena at once (case 18 has no
+	 *         period check on this server); on the weekly schedule stones it takes for score, or Ancient Adena to pay (the menus of DuskPriest.java:57-105)
+	 */
 	private static boolean priestWants(ColdBot bot, SevenSignsRules.State state)
 	{
 		final long[] have = stonesOf(bot);
+		if (state.noSchedule())
+		{
+			return (have[0] + have[1] + have[2]) > 0;
+		}
 		if (state.period() == SevenSignsRules.PERIOD_COMPETITION)
 		{
 			final long[] take = SevenSignsRules.contribute(bot.getSignsScore(), state.maxContribution(), have[0], have[1], have[2]);
 			return (take[0] + take[1] + take[2]) > 0;
 		}
-		return (state.period() == SevenSignsRules.PERIOD_SEAL_VALIDATION) && (state.winner() == SevenSignsRules.CABAL_DUSK) && (((have[0] + have[1] + have[2]) > 0) || (bot.getSignsOwed() >= SevenSignsRules.MIN_CLAIM));
+		return (state.period() == SevenSignsRules.PERIOD_SEAL_VALIDATION) && (state.winner() == bot.getSignsCabal()) && (((have[0] + have[1] + have[2]) > 0) || (bot.getSignsOwed() >= SevenSignsRules.MIN_CLAIM));
 	}
 
 	/**
@@ -4701,14 +4761,15 @@ public final class ColdLife
 	private static boolean visitPriest(ColdBot bot, Town town, long now, Context context)
 	{
 		final SevenSignsRules.State state = signsState();
-		if ((town == null) || (town.priest() == null) || !isMember(bot, state) || !priestWants(bot, state))
+		final Point priest = (town == null) ? null : town.priestFor(bot.getSignsCabal());
+		if ((priest == null) || !isMember(bot, state) || !priestWants(bot, state))
 		{
 			return false;
 		}
 		final Point from = point(bot);
-		final long walk = TravelLeg.walk(from, town.priest(), 0L, context.travel().moveSpeed()).durationMs();
+		final long walk = TravelLeg.walk(from, priest, 0L, context.travel().moveSpeed()).durationMs();
 		bot.setActivity(SIGNS_PRIEST);
-		bot.setLeg(new TravelLeg(from, town.priest(), now, now + walk + context.travel().errandStopMs()));
+		bot.setLeg(new TravelLeg(from, priest, now, now + walk + context.travel().errandStopMs()));
 		return true;
 	}
 
@@ -4727,7 +4788,25 @@ public final class ColdLife
 		final long[] have = stonesOf(bot);
 		final int[] ids = { SevenSignsRules.STONE_BLUE, SevenSignsRules.STONE_GREEN, SevenSignsRules.STONE_RED };
 		final SignsDesk desk = _desk;
-		if (state.period() == SevenSignsRules.PERIOD_COMPETITION)
+		final String priestName = (bot.getSignsCabal() == SevenSignsRules.CABAL_DAWN) ? "the Priest of Dawn" : "the Dusk priestess";
+		if (state.noSchedule())
+		{
+			// No schedule: the competition never closes, so stones handed in for score would never pay out. It trades them for Ancient Adena at once
+			// (case 18), and their value counts for its side in the Strife contest.
+			final int value = SevenSignsRules.stoneValue(have[0], have[1], have[2]);
+			for (int i = 0; i < ids.length; i++)
+			{
+				bot.getItems().remove(ids[i], have[i]);
+			}
+			bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, value);
+			final StrifeContest contest = _contest;
+			if (contest != null)
+			{
+				contest.add(bot.getSignsCabal(), bot.getId(), value);
+			}
+			events.add(new DecisionLog.Event(null, "Traded " + DecisionLog.num(have[0] + have[1] + have[2]) + " seal stones for " + DecisionLog.num(value) + " Ancient Adena at " + priestName + ", " + value + " toward its side's Seal of Strife"));
+		}
+		else if (state.period() == SevenSignsRules.PERIOD_COMPETITION)
 		{
 			final long[] take = SevenSignsRules.contribute(bot.getSignsScore(), state.maxContribution(), have[0], have[1], have[2]);
 			for (int i = 0; i < ids.length; i++)
@@ -4740,7 +4819,7 @@ public final class ColdLife
 			{
 				desk.contributed(bot, take[0], take[1], take[2]);
 			}
-			events.add(new DecisionLog.Event(null, "Handed the Dusk priestess " + DecisionLog.num(take[0] + take[1] + take[2]) + " seal stones: " + value + " score for the Revolutionaries of Dusk, " + value + " Ancient Adena owed"));
+			events.add(new DecisionLog.Event(null, "Handed " + priestName + " " + DecisionLog.num(take[0] + take[1] + take[2]) + " seal stones: " + value + " score for its side, " + value + " Ancient Adena owed"));
 		}
 		else
 		{
@@ -4753,7 +4832,7 @@ public final class ColdLife
 				{
 					desk.claimed(bot);
 				}
-				events.add(new DecisionLog.Event(null, "Collected " + DecisionLog.num(owed) + " Ancient Adena for its seal stones from the Dusk priestess"));
+				events.add(new DecisionLog.Event(null, "Collected " + DecisionLog.num(owed) + " Ancient Adena for its seal stones from " + priestName));
 			}
 			final int value = SevenSignsRules.stoneValue(have[0], have[1], have[2]);
 			if (value > 0)
@@ -4763,7 +4842,7 @@ public final class ColdLife
 					bot.getItems().remove(ids[i], have[i]);
 				}
 				bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, value);
-				events.add(new DecisionLog.Event(null, "Exchanged " + DecisionLog.num(have[0] + have[1] + have[2]) + " seal stones for " + DecisionLog.num(value) + " Ancient Adena at the Dusk priestess"));
+				events.add(new DecisionLog.Event(null, "Exchanged " + DecisionLog.num(have[0] + have[1] + have[2]) + " seal stones for " + DecisionLog.num(value) + " Ancient Adena at " + priestName));
 			}
 		}
 		refreshWorth(bot, context);
@@ -4822,7 +4901,7 @@ public final class ColdLife
 			return;
 		}
 		final Zone current = catalog.zone(bot.getZone());
-		joinDusk(bot, town, context, events);
+		joinSide(bot, town, context, events);
 		final long budget = SupplyPlanner.spendable(bot.getAdena(), context.supply().reserveFloor());
 		final ZoneChooser.Situation situation = situation(bot, current, town, budget, now, context);
 		final ZoneChooser.Choice questWay = questWay(bot, town, now, context);
@@ -4923,20 +5002,21 @@ public final class ColdLife
 	private static long priestPrice(ColdBot bot, ZoneCatalog.Teleport hop)
 	{
 		final SevenSignsRules.State state = signsState();
-		final boolean low = (state != null) && (state.period() == SevenSignsRules.PERIOD_SEAL_VALIDATION) && (state.gnosisOwner() == SevenSignsRules.CABAL_DUSK) && (bot.getSignsSeal() == SevenSignsRules.SEAL_GNOSIS);
+		final boolean low = (state != null) && (state.period() == SevenSignsRules.PERIOD_SEAL_VALIDATION) && (state.gnosisOwner() == bot.getSignsCabal()) && (bot.getSignsSeal() == SevenSignsRules.SEAL_GNOSIS);
 		return low ? hop.ancientLow() : hop.ancient();
 	}
 
 	/**
-	 * A member holding the Ancient Adena takes the Dusk priestess' hop in this town (SignsPriest.java:696, case 11) instead of the gatekeeper's way
+	 * A member holding the Ancient Adena takes its priest's hop in this town (SignsPriest.java:696, case 11; the Priest of Dawn and the Dusk priestess of a
+	 * town share one list in HuntingGroundsTeleport) instead of the gatekeeper's way
 	 * when it lands it nearer the Dungeon Gatekeeper than the walk from where the gatekeeper's way leaves it.
-	 * shortcut: the walk to the priestess inside the town takes no time, like the other priestess visit; upgrade by walking to {@code town.priest()} first.
+	 * shortcut: the walk to its priest inside the town takes no time, like the other priest visit; upgrade by walking to {@code town.priestFor(side)} first.
 	 */
 	private static ZoneChooser.Choice priestHop(ColdBot bot, ZoneChooser.Choice choice, Town town, Context context)
 	{
 		final Zone zone = choice.zone();
 		final ZoneCatalog.Teleport hop = (choice.way() == ZoneChooser.Way.ENTRANCE) ? zone.teleportFrom(town.name()) : null;
-		if ((hop == null) || (town.priest() == null) || !isMember(bot, signsState()) || (bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) < priestPrice(bot, hop)))
+		if ((hop == null) || (town.priestFor(bot.getSignsCabal()) == null) || !isMember(bot, signsState()) || (bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) < priestPrice(bot, hop)))
 		{
 			return choice;
 		}

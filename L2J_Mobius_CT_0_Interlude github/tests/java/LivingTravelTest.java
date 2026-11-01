@@ -80,6 +80,7 @@ import org.l2jmobius.gameserver.livingpop.TravelLeg;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
 import org.l2jmobius.gameserver.livingpop.SevenSignsRules;
+import org.l2jmobius.gameserver.livingpop.StrifeContest;
 import org.l2jmobius.gameserver.livingpop.ZoneChooser;
 
 /**
@@ -111,7 +112,7 @@ public class LivingTravelTest
 		+ "<zone name=\"Near Woods\" minLevel=\"10\" maxLevel=\"20\"><spot x=\"5000\" y=\"0\" z=\"0\"/><monster npcId=\"20120\" count=\"3\"/></zone>" //
 		+ "<zone name=\"Dark Crypt\" minLevel=\"15\" maxLevel=\"25\" signs=\"catacomb\"><teleport town=\"Alpha\" x=\"50000\" y=\"0\" z=\"-5000\" fee=\"700\"/><spot x=\"52000\" y=\"0\" z=\"-5000\"/></zone>" //
 		+ "<zone name=\"Old Tomb\" minLevel=\"15\" maxLevel=\"25\" signs=\"necropolis\"><teleport town=\"Alpha\" x=\"50000\" y=\"500\" z=\"-5000\" fee=\"900\"/><spot x=\"52000\" y=\"500\" z=\"-5000\"/></zone>" //
-		+ "<priest town=\"Alpha\" npcId=\"9\" x=\"50\" y=\"50\" z=\"0\"/>" //
+		+ "<priest town=\"Alpha\" npcId=\"9\" x=\"50\" y=\"50\" z=\"0\"/><dawnPriest town=\"Alpha\" npcId=\"10\" x=\"60\" y=\"50\" z=\"0\"/>" //
 		+ "</zones>";
 
 
@@ -210,6 +211,7 @@ public class LivingTravelTest
 		testSevenSigns();
 		testSevenSignsEntrance();
 		testSealStones();
+		testStrifeContest();
 		testSevenSignsData();
 
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
@@ -7078,13 +7080,10 @@ public class LivingTravelTest
 		check("not before or after the competition", !SevenSignsRules.mayJoinDusk(signs(SevenSignsRules.PERIOD_COMP_RECRUITING, 0, 0, 0), 1, false, false) && !SevenSignsRules.mayJoinDusk(signs(SevenSignsRules.PERIOD_COMP_RESULTS, 0, 0, 0), 1, false, false) && !SevenSignsRules.mayJoinDusk(signs(SevenSignsRules.PERIOD_SEAL_VALIDATION, 0, 0, 0), 1, false, false));
 		check("not twice", !SevenSignsRules.mayJoinDusk(competition, 1, true, false));
 		check("a clan with a castle may not (AltCastleForDusk) unless the setting is off", !SevenSignsRules.mayJoinDusk(competition, 1, false, true) && SevenSignsRules.mayJoinDusk(new SevenSignsRules.State(1, 3, 0, 0, 0, false, false, false), 1, false, true));
-		final java.util.Set<Integer> seals = new java.util.HashSet<>();
-		final Random dice = new Random(5);
-		for (int i = 0; i < 300; i++)
-		{
-			seals.add(SevenSignsRules.pickSeal(dice));
-		}
-		check("the seal is one of the three, all of them come up", seals.equals(java.util.Set.of(SevenSignsRules.SEAL_AVARICE, SevenSignsRules.SEAL_GNOSIS, SevenSignsRules.SEAL_STRIFE)));
+		// Living bots' sides (user decisions): a castle in the clan or its alliance means Dawn, else Dusk; the stock join and fee rules hold.
+		check("a castle in its clan or its alliance takes Dawn, none Dusk", (SevenSignsRules.sideFor(SevenSignsRules.CLAN_CASTLE) == SevenSignsRules.CABAL_DAWN) && (SevenSignsRules.sideFor(SevenSignsRules.ALLY_CASTLE) == SevenSignsRules.CABAL_DAWN) && (SevenSignsRules.sideFor(SevenSignsRules.NO_CASTLE) == SevenSignsRules.CABAL_DUSK));
+		check("Dawn takes a first class change and a castle clan; Dusk refuses its own clan's castle (SignsPriest case 4)", SevenSignsRules.mayJoin(competition, SevenSignsRules.CABAL_DAWN, 1, false, true) && !SevenSignsRules.mayJoin(competition, SevenSignsRules.CABAL_DUSK, 1, false, true) && !SevenSignsRules.mayJoin(competition, SevenSignsRules.CABAL_DAWN, 0, false, false));
+		check("the Dawn fee: from the second class change, unless its own clan holds a castle (50,000 by default)", (SevenSignsRules.dawnFee(competition, 2, false) == 50000L) && (SevenSignsRules.dawnFee(competition, 1, false) == 0L) && (SevenSignsRules.dawnFee(competition, 2, true) == 0L));
 
 		final int dusk = SevenSignsRules.CABAL_DUSK;
 		final int dawn = SevenSignsRules.CABAL_DAWN;
@@ -7120,7 +7119,7 @@ public class LivingTravelTest
 				check("the registration is kept with the counters (no schema change) and survives a reload", (loaded.getSignsSeal() == joiner.getSignsSeal()) && (loaded.getSignsCycle() == 3));
 			}
 		}
-		check("the 60 bots drew all three seals (" + chosen + ")", chosen.equals(java.util.Set.of(1, 2, 3)));
+		check("every bot votes the Seal of Strife, the one seal the sides contest (" + chosen + ")", chosen.equals(java.util.Set.of(SevenSignsRules.SEAL_STRIFE)));
 		final ColdBot base = signsBot(200, 20);
 		base.setClassId(0);
 		base.setActivity(ColdLife.HUNTING);
@@ -7211,7 +7210,7 @@ public class LivingTravelTest
 		return "<zones>" //
 			+ "<town name=\"Alpha\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/><grocer npcId=\"2\" x=\"0\" y=\"100\" z=\"0\"/><route town=\"Beta\" fee=\"500\"/></town>" //
 			+ "<town name=\"Beta\" x=\"40000\" y=\"0\" z=\"0\"><gatekeeper npcId=\"3\" x=\"40100\" y=\"0\" z=\"0\"/><grocer npcId=\"4\" x=\"40000\" y=\"100\" z=\"0\"/><route town=\"Alpha\" fee=\"500\"/></town>" //
-			+ "<priest town=\"Alpha\" npcId=\"9\" x=\"50\" y=\"50\" z=\"0\"/>" //
+			+ "<priest town=\"Alpha\" npcId=\"9\" x=\"50\" y=\"50\" z=\"0\"/><dawnPriest town=\"Alpha\" npcId=\"10\" x=\"60\" y=\"50\" z=\"0\"/>" //
 			+ "<island name=\"Deep Crypt\" minX=\"89000\" maxX=\"93000\" minY=\"-1000\" maxY=\"1000\" minZ=\"-5500\" maxZ=\"-4500\"/>" //
 			+ "<zone name=\"Near Woods\" minLevel=\"10\" maxLevel=\"20\"><spot x=\"5000\" y=\"0\" z=\"0\"/><monster npcId=\"20120\" count=\"3\"/></zone>" //
 			+ "<zone name=\"Deep Crypt\" minLevel=\"15\" maxLevel=\"25\" signs=\"catacomb\"><entrance npcId=\"7\" x=\"" + gateX + "\" y=\"0\" z=\"-5000\" landX=\"90000\" landY=\"0\" landZ=\"-5000\"/>" //
@@ -7364,6 +7363,95 @@ public class LivingTravelTest
 		throughTown(tied, context, new ArrayList<>());
 		check("on a tie the priestess has nothing for it (dusk_priest_2d.htm)", (tied.getSignsOwed() == 70L) && (tied.getItems().carried().getOrDefault(SevenSignsRules.STONE_BLUE, 0L) == 3L));
 		ColdLife.setSignsDesk(null);
+		ColdLife.setSevenSigns(null);
+	}
+
+	/** The Seal of Strife contest of the no-schedule mode, the sides bots take by their clan's castle, and the instant stone exchange. */
+	private static void testStrifeContest() throws Exception
+	{
+		final int dawn = SevenSignsRules.CABAL_DAWN;
+		final int dusk = SevenSignsRules.CABAL_DUSK;
+		final long day = 86_400_000L;
+		// Average: two Dawn bots at 30 beat ten Dusk bots at 10 (100 in all); Total: Dusk's 100 beats Dawn's 60.
+		final StrifeContest average = new StrifeContest(7, StrifeContest.Scoring.AVERAGE);
+		final StrifeContest total = new StrifeContest(7, StrifeContest.Scoring.TOTAL);
+		for (StrifeContest contest : new StrifeContest[] { average, total })
+		{
+			contest.roll(1_000L);
+			contest.add(dawn, 1, 30);
+			contest.add(dawn, 2, 30);
+			for (int i = 0; i < 10; i++)
+			{
+				contest.add(dusk, 100 + i, 10);
+			}
+		}
+		check("average: the few busy Dawn members lead", average.leader() == dawn);
+		check("total: the bigger Dusk side leads", total.leader() == dusk);
+		check("nothing changes before the contest is over", !average.roll(1_000L + (6 * day)) && (average.holder() == SevenSignsRules.CABAL_NULL) && (average.round() == 0));
+		check("after 7 days the leader holds Strife, the tally starts again and the round moves on", average.roll(1_000L + (7 * day)) && (average.holder() == dawn) && (average.round() == 1) && (average.leader() == SevenSignsRules.CABAL_NULL));
+		check("an empty contest (a tie) keeps the holder", average.roll(1_000L + (14 * day)) && (average.holder() == dawn) && (average.round() == 2));
+		average.add(dusk, 7, 12);
+		final StrifeContest reloaded = StrifeContest.decode(average.encode(), 7, StrifeContest.Scoring.AVERAGE);
+		check("it is saved and reloaded with its holder, round, start and tally", (reloaded.holder() == dawn) && (reloaded.round() == 2) && (reloaded.leader() == dusk) && reloaded.encode().equals(average.encode()));
+		check("a blank file starts a fresh contest, the scoring setting reads Total or anything else as Average", (StrifeContest.decode("", 7, null).holder() == SevenSignsRules.CABAL_NULL) && (StrifeContest.Scoring.parse("total") == StrifeContest.Scoring.TOTAL) && (StrifeContest.Scoring.parse("x") == StrifeContest.Scoring.AVERAGE));
+
+		// The no-schedule mode: the competition never closes, so a member trades its stones for Ancient Adena at once and their value counts for its side.
+		final java.util.concurrent.atomic.AtomicReference<SevenSignsRules.State> now = new java.util.concurrent.atomic.AtomicReference<>(new SevenSignsRules.State(SevenSignsRules.PERIOD_COMPETITION, 3, 0, 0, 0, false, false, true, 1000000, true, 50000, true));
+		ColdLife.setSevenSigns(now::get);
+		final StrifeContest contest = new StrifeContest(7, StrifeContest.Scoring.AVERAGE);
+		contest.roll(1_000L);
+		ColdLife.setStrifeContest(contest);
+		final ColdLife.Context context = entranceContext(42000);
+		final ColdBot trader = signsBot(320, 25);
+		trader.setLeg(new TravelLeg(new Point(0, 0, 0), new Point(0, 0, 0), 0L, 0L));
+		trader.setSigns(SevenSignsRules.SEAL_STRIFE, 3);
+		trader.getItems().takeIn(SevenSignsRules.STONE_BLUE, 10L);
+		trader.getItems().takeIn(SevenSignsRules.STONE_RED, 2L);
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		throughTown(trader, context, events);
+		check("no schedule: all its stones become Ancient Adena at once (50), no score is kept", (trader.getItems().carried().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 50L) && (trader.getItems().carried().getOrDefault(SevenSignsRules.STONE_BLUE, 0L) == 0L) && (trader.getSignsScore() == 0));
+		check("and their value counts for its side, Dusk (" + contest.summary(1_000L) + ")", (contest.leader() == dusk) && events.stream().anyMatch(e -> e.text().startsWith("Traded 12 seal stones for 50 Ancient Adena at the Dusk priestess")));
+
+		// Sides by castle: a castle clan's bot joins Dawn free; an alliance bot of its second class change pays the fee or waits for it.
+		final java.util.Map<Long, Integer> castles = new java.util.HashMap<>();
+		ColdLife.setCastleOf(b -> castles.getOrDefault(b.getId(), SevenSignsRules.NO_CASTLE));
+		final ColdBot lord = signsBot(330, 45);
+		lord.setClassId(2); // second class change
+		lord.setActivity(ColdLife.HUNTING);
+		lord.setPotions(0L);
+		castles.put(330L, SevenSignsRules.CLAN_CASTLE);
+		final long lordAdena = lord.getAdena();
+		throughTown(lord, context, new ArrayList<>());
+		check("a castle clan's bot joins Dawn free, for Strife", (lord.getSignsCabal() == dawn) && (lord.getSignsSeal() == SevenSignsRules.SEAL_STRIFE) && (lord.getAdena() >= (lordAdena - 50000L)));
+		final ColdBot poorAlly = signsBot(331, 45);
+		poorAlly.setClassId(2);
+		poorAlly.setActivity(ColdLife.HUNTING);
+		poorAlly.setPotions(0L);
+		poorAlly.setAdena(1_000L);
+		castles.put(331L, SevenSignsRules.ALLY_CASTLE);
+		throughTown(poorAlly, context, new ArrayList<>());
+		check("an alliance bot short of the 50,000 fee does not join yet (it waits rather than take Dusk)", poorAlly.getSignsCabal() == SevenSignsRules.CABAL_NULL);
+
+		// Changing sides (no schedule only): once a new contest has begun since it joined, a member whose castle changed moves over.
+		final ColdBot turncoat = signsBot(332, 25);
+		turncoat.setActivity(ColdLife.HUNTING);
+		turncoat.setPotions(0L);
+		turncoat.setSigns(SevenSignsRules.SEAL_STRIFE, 3);
+		turncoat.setSignsSide(dusk, 0);
+		castles.put(332L, SevenSignsRules.CLAN_CASTLE);
+		throughTown(turncoat, context, new ArrayList<>());
+		check("its clan took a castle, but within the contest it joined in it stays Dusk", turncoat.getSignsCabal() == dusk);
+		contest.roll(1_000L + (7 * day));
+		turncoat.setActivity(ColdLife.HUNTING);
+		turncoat.setPotions(0L);
+		final List<DecisionLog.Event> turned = new ArrayList<>();
+		throughTown(turncoat, context, turned);
+		check("a new contest: it changes to Dawn and says why", (turncoat.getSignsCabal() == dawn) && (turncoat.getSignsRound() == 1) && turned.stream().anyMatch(e -> e.text().startsWith("Changed sides to the Lords of Dawn")));
+		final ColdBot reload = new ColdBot();
+		reload.setStatsJson(turncoat.getStatsJson());
+		check("the side and round are kept with the counters", (reload.getSignsCabal() == dawn) && (reload.getSignsRound() == 1));
+		ColdLife.setCastleOf(null);
+		ColdLife.setStrifeContest(null);
 		ColdLife.setSevenSigns(null);
 	}
 

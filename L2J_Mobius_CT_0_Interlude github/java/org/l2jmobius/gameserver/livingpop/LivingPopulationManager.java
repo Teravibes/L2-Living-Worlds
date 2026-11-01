@@ -202,6 +202,9 @@ public class LivingPopulationManager
 	private static final Set<Integer> SHOT_ITEMS = Set.of(1463, 1464, 3948, 3949); // a Merchant's shots stay on sale until they sell
 	private volatile MerchantConfig _merchant; // null = Merchants do not craft
 	private volatile Crafters.Weights _crafterWeights = Crafters.Weights.defaults(); // CrafterTrades: how the Artisan line bots share out shots and gear
+	private volatile int _strifeDays = 7; // StrifeContestDays
+	private volatile StrifeContest.Scoring _strifeScoring = StrifeContest.Scoring.AVERAGE; // StrifeContestScoring
+	private volatile StrifeContest _strife = new StrifeContest(7, StrifeContest.Scoring.AVERAGE); // the Seal of Strife contest of the no-schedule mode (loaded at start)
 	private final ShotDemand _shotDemand = new ShotDemand(); // shots fired per hour by each town's hunters (what a Merchant produces for)
 	private volatile double _stockHalfLifeHours = 1.0; // unsold town stock: half of it is cleared (paid at the vendor price) in this long
 	private volatile long _lastStockSweep; // when the town stock last cleared, 0 until the first tick
@@ -3032,9 +3035,12 @@ public class LivingPopulationManager
 		ColdLife.setSevenSigns(() ->
 		{
 			final SevenSigns signs = SevenSigns.getInstance();
-			return new SevenSignsRules.State(signs.getCurrentPeriod(), signs.getCurrentCycle(), signs.getCabalHighestScore(), signs.getSealOwner(SevenSigns.SEAL_AVARICE), signs.getSealOwner(SevenSigns.SEAL_GNOSIS), FeatureConfig.ALT_SEVENSIGNS_OPEN_CATACUMBS, FeatureConfig.ALT_SEVENSIGNS_OPEN_NECROPOLIS, FeatureConfig.ALT_GAME_CASTLE_DUSK, FeatureConfig.ALT_MAXIMUM_PLAYER_CONTRIB);
+			return new SevenSignsRules.State(signs.getCurrentPeriod(), signs.getCurrentCycle(), signs.getCabalHighestScore(), signs.getSealOwner(SevenSigns.SEAL_AVARICE), signs.getSealOwner(SevenSigns.SEAL_GNOSIS), FeatureConfig.ALT_SEVENSIGNS_OPEN_CATACUMBS, FeatureConfig.ALT_SEVENSIGNS_OPEN_NECROPOLIS, FeatureConfig.ALT_GAME_CASTLE_DUSK, FeatureConfig.ALT_MAXIMUM_PLAYER_CONTRIB, FeatureConfig.ALT_GAME_CASTLE_DAWN, FeatureConfig.SSQ_JOIN_DAWN_ADENA_FEE, FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE);
 		});
-		// A bot's visit to its Dusk priestess goes into the server's Seven Signs: its own record when the server has one (it has been hot), else the cabal's total.
+		// The side a bot takes follows its clan's castle, read from the server's clans: its own clan's, else its alliance's.
+		ColdLife.setCastleOf(this::castleOf);
+		ColdLife.setStrifeContest(_strife);
+		// A bot's visit to its priest goes into the server's Seven Signs: its own record when the server has one (it has been hot), else the cabal's total.
 		ColdLife.setSignsDesk(new ColdLife.SignsDesk()
 		{
 			@Override
@@ -3042,13 +3048,13 @@ public class LivingPopulationManager
 			{
 				final SevenSigns signs = SevenSigns.getInstance();
 				final int id = (int) bot.getCharId();
-				if ((id > 0) && (signs.getPlayerCabal(id) == SevenSigns.CABAL_DUSK))
+				if ((id > 0) && (signs.getPlayerCabal(id) == bot.getSignsCabal()))
 				{
 					signs.addPlayerStoneContrib(id, (int) blue, (int) green, (int) red);
 				}
 				else
 				{
-					signs.addLivingStoneScore(SevenSigns.CABAL_DUSK, SevenSigns.calcContributionScore((int) blue, (int) green, (int) red));
+					signs.addLivingStoneScore(bot.getSignsCabal(), SevenSigns.calcContributionScore((int) blue, (int) green, (int) red));
 				}
 			}
 
@@ -3056,7 +3062,7 @@ public class LivingPopulationManager
 			public void claimed(ColdBot bot)
 			{
 				final int id = (int) bot.getCharId();
-				if ((id > 0) && (SevenSigns.getInstance().getPlayerCabal(id) == SevenSigns.CABAL_DUSK))
+				if ((id > 0) && (SevenSigns.getInstance().getPlayerCabal(id) == bot.getSignsCabal()))
 				{
 					SevenSigns.getInstance().getAncientAdenaReward(id, true);
 				}
@@ -3272,6 +3278,7 @@ public class LivingPopulationManager
 			FakePlayerStoreFactory.setSupply(null);
 		}
 		loadShotDemand();
+		loadStrife();
 		loadLedger();
 		loadGearOrders();
 		loadRequests();
@@ -3489,6 +3496,7 @@ public class LivingPopulationManager
 			_townStockDao.save(_townStock);
 		}
 		saveShotDemand();
+		saveStrife();
 		saveLedger();
 		saveGearOrders();
 		saveRequests();
@@ -5437,6 +5445,11 @@ public class LivingPopulationManager
 			saveTownStock();
 			saveMarket();
 			saveShotDemand();
+			if (_strife.roll(LivingClock.now()))
+			{
+				LOGGER.info("LivingPopulation: a Seal of Strife contest ended. " + _strife.summary(LivingClock.now()));
+			}
+			saveStrife();
 			saveGearOrders();
 			saveRequests();
 			if ((_raids != null) && _raids.dirty())
@@ -9714,6 +9727,102 @@ public class LivingPopulationManager
 			}
 		}
 		return false;
+	}
+
+	private Path strifeFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-strife.txt");
+	}
+
+	/** Restores the Seal of Strife contest (its tally, holder and round) with the settings as they are now. */
+	private void loadStrife()
+	{
+		try
+		{
+			final Path file = strifeFile();
+			_strife = StrifeContest.decode(Files.exists(file) ? Files.readString(file, StandardCharsets.UTF_8) : null, _strifeDays, _strifeScoring);
+			ColdLife.setStrifeContest(_strife);
+			LOGGER.info("LivingPopulation: " + _strife.summary(LivingClock.now()));
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the Seal of Strife contest: " + e.getMessage(), e);
+		}
+	}
+
+	private void saveStrife()
+	{
+		try
+		{
+			final Path file = strifeFile();
+			if (file.getParent() != null)
+			{
+				Files.createDirectories(file.getParent());
+			}
+			Files.write(file, _strife.encode().getBytes(StandardCharsets.UTF_8));
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the Seal of Strife contest: " + e.getMessage(), e);
+		}
+	}
+
+	/**
+	 * @param days StrifeContestDays: the length of one Seal of Strife contest (at least 1)
+	 * @param scoring StrifeContestScoring: "Average" (stones per contributing member) or "Total"
+	 */
+	public void setStrifeContest(int days, String scoring)
+	{
+		_strifeDays = Math.max(1, days);
+		_strifeScoring = StrifeContest.Scoring.parse(scoring);
+	}
+
+	/**
+	 * @return who holds the Seal of Strife for the bots' sieges: in the no-schedule mode the winner of the last contest (the server's own owner never
+	 *         changes there), else the server's own owner. {@link SevenSignsRules#CABAL_NULL} for nobody.
+	 */
+	public int strifeHolder()
+	{
+		return FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE ? _strife.holder() : SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE);
+	}
+
+	/**
+	 * A player traded seal stones for Ancient Adena at a priest ({@code SignsPriest} case 18): in the no-schedule mode their value counts for the player's
+	 * side in the Seal of Strife contest, as a bot's do (user decision). Any thread.
+	 * @param player the player
+	 * @param value the stones' value (the Ancient Adena they paid)
+	 */
+	public void onStonesExchanged(Player player, int value)
+	{
+		if ((player != null) && (value > 0) && FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE && _started.get())
+		{
+			_strife.add(SevenSigns.getInstance().getPlayerCabal(player.getObjectId()), -player.getObjectId(), value);
+		}
+	}
+
+	/** @return what castle the bot's clan has to do with, read from the server's clans: SevenSignsRules.CLAN_CASTLE, ALLY_CASTLE or NO_CASTLE */
+	private int castleOf(ColdBot bot)
+	{
+		final org.l2jmobius.gameserver.model.clan.Clan clan = (bot.getClanId() <= 0L) ? null : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan((int) bot.getClanId());
+		if (clan == null)
+		{
+			return SevenSignsRules.NO_CASTLE;
+		}
+		if (clan.getCastleId() > 0)
+		{
+			return SevenSignsRules.CLAN_CASTLE;
+		}
+		if (clan.getAllyId() > 0)
+		{
+			for (org.l2jmobius.gameserver.model.clan.Clan ally : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClanAllies(clan.getAllyId()))
+			{
+				if (ally.getCastleId() > 0)
+				{
+					return SevenSignsRules.ALLY_CASTLE;
+				}
+			}
+		}
+		return SevenSignsRules.NO_CASTLE;
 	}
 
 	private void saveShotDemand()

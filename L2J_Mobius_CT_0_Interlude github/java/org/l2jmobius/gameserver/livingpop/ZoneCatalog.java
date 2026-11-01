@@ -75,7 +75,7 @@ public final class ZoneCatalog
 	 *            some visits besides the grocer
 	 * @param priest the Dusk priestess' position (she takes seal stones), or null when the town has none
 	 */
-	public record Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops, Point newbieGuide, Point priest)
+	public record Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops, Point newbieGuide, Point priest, Point dawnPriest)
 	{
 		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters)
 		{
@@ -95,6 +95,20 @@ public final class ZoneCatalog
 		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops, Point newbieGuide)
 		{
 			this(name, arrival, gatekeeper, grocer, routes, masters, trainers, shops, newbieGuide, null);
+		}
+
+		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops, Point newbieGuide, Point priest)
+		{
+			this(name, arrival, gatekeeper, grocer, routes, masters, trainers, shops, newbieGuide, priest, null);
+		}
+
+		/**
+		 * @param cabal {@link SevenSignsRules#CABAL_DAWN} or {@link SevenSignsRules#CABAL_DUSK}
+		 * @return where a member of that side takes its seal stones in this town (the Priest of Dawn or the Dusk priestess), null when none stands here
+		 */
+		public Point priestFor(int cabal)
+		{
+			return (cabal == SevenSignsRules.CABAL_DAWN) ? dawnPriest : priest;
 		}
 
 		/**
@@ -840,14 +854,22 @@ public final class ZoneCatalog
 					}
 				}
 				Point priest = null;
+				Point dawnPriest = null;
 				for (Element mark : elements(document.getDocumentElement()))
 				{
-					if ("priest".equals(mark.getTagName()) && mark.getAttribute("town").equals(element.getAttribute("name")))
+					if (mark.getAttribute("town").equals(element.getAttribute("name")))
 					{
-						priest = point(mark);
+						if ("priest".equals(mark.getTagName()))
+						{
+							priest = point(mark);
+						}
+						else if ("dawnPriest".equals(mark.getTagName()))
+						{
+							dawnPriest = point(mark);
+						}
 					}
 				}
-				towns.add(new Town(element.getAttribute("name"), point(element), gatekeeper, grocer, Map.copyOf(routes), Map.copyOf(masters), Map.copyOf(trainers), List.copyOf(shops), newbieGuide, priest));
+				towns.add(new Town(element.getAttribute("name"), point(element), gatekeeper, grocer, Map.copyOf(routes), Map.copyOf(masters), Map.copyOf(trainers), List.copyOf(shops), newbieGuide, priest, dawnPriest));
 			}
 			else if ("island".equals(element.getTagName()))
 			{

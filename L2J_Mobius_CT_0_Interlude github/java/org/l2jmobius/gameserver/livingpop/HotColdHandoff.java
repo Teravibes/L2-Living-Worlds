@@ -3415,36 +3415,48 @@ public class HotColdHandoff
 		return (zone != null) && zone.isSevenSigns();
 	}
 
-	/** Makes the row's Dusk registration a real one in the server's Seven Signs (the clan's castle is checked here), so the dungeon gatekeepers and the server's own ejection treat the body as a member. */
+	/**
+	 * Makes the row's registration a real one in the server's Seven Signs, so the dungeon gatekeepers and the server's own ejection treat the body as a member of
+	 * its side: a new member is registered (Dusk is refused when its own clan holds a castle, checked here on the live clan), and a member that changed sides
+	 * while cold (the no-schedule mode, ColdLife.joinSide) is moved over with its seal vote.
+	 */
 	private void mirrorSigns(ColdBot bot, Player phantom)
 	{
 		final SevenSignsRules.State state = ColdLife.signsState();
 		if (ColdLife.isMember(bot, state))
 		{
 			final SevenSigns signs = SevenSigns.getInstance();
-			if (signs.getPlayerCabal(phantom.getObjectId()) == SevenSignsRules.CABAL_NULL)
+			final int side = bot.getSignsCabal();
+			final int server = signs.getPlayerCabal(phantom.getObjectId());
+			if (server == SevenSignsRules.CABAL_NULL)
 			{
-				if (state.castleDusk() && (phantom.getClan() != null) && (phantom.getClan().getCastleId() > 0))
+				if ((side == SevenSignsRules.CABAL_DUSK) && state.castleDusk() && (phantom.getClan() != null) && (phantom.getClan().getCastleId() > 0))
 				{
 					bot.setSigns(0, 0); // the server would have refused it
 					ColdLife.duskRefused(bot, state.cycle());
 				}
 				else
 				{
-					signs.setPlayerInfo(phantom.getObjectId(), SevenSignsRules.CABAL_DUSK, bot.getSignsSeal());
+					signs.setPlayerInfo(phantom.getObjectId(), side, bot.getSignsSeal());
 				}
+			}
+			else if (server != side)
+			{
+				signs.changeLivingCabal(phantom.getObjectId(), side, bot.getSignsSeal());
 			}
 		}
 	}
 
-	/** Reads the registration back: the server's Seven Signs are the truth for a body (Dusk with its seal, else none). */
+	/** Reads the registration back: the server's Seven Signs are the truth for a body (its side and seal, else none). */
 	private void captureSigns(ColdBot bot, Player player)
 	{
 		final SevenSignsRules.State state = ColdLife.signsState();
 		final SevenSigns signs = SevenSigns.getInstance();
-		if ((state != null) && (signs.getPlayerCabal(player.getObjectId()) == SevenSignsRules.CABAL_DUSK))
+		final int server = signs.getPlayerCabal(player.getObjectId());
+		if ((state != null) && (server != SevenSignsRules.CABAL_NULL))
 		{
 			bot.setSigns(signs.getPlayerSeal(player.getObjectId()), state.cycle());
+			bot.setSignsSide(server, bot.getSignsRound());
 		}
 		else if (state != null)
 		{

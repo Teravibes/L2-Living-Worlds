@@ -1527,37 +1527,42 @@ public class HotColdHandoff
 	}
 
 	/**
-	 * A live bot's last hit on a monster that levels soul crystals: the crystal in its row's bag levels at that monster's chance (ColdLife.levelCrystal).
+	 * A live kill of a monster that levels soul crystals: each live bot of the killer's party (or the killer alone) whose crystal takes this monster's souls
+	 * levels it in its row, by the monster's absorb type (LivingPopulationManager.soulChance: last hit, one random member of the party, the whole party).
 	 * Never a real player's character on autopilot (its crystal is the player's own). Game thread.
 	 */
-	public void crystalKill(Player killer, java.util.function.IntToDoubleFunction chanceAt)
+	public void crystalKill(Player killer, int npcId)
 	{
 		final ColdLife.Context life = _life;
 		if ((life == null) || (killer == null) || !ColdLife.specialAbilities())
 		{
 			return;
 		}
+		final List<Player> party = killer.isInParty() ? killer.getParty().getMembers() : List.of(killer);
+		final Player chosen = party.get(Rnd.get(party.size()));
 		for (HotEntry entry : _hot.values())
 		{
 			final ColdBot bot = entry._bot;
-			if ((entry._player != killer) || (bot == null))
+			final Player member = entry._player;
+			if ((bot == null) || (member == null) || !party.contains(member))
 			{
 				continue;
 			}
 			if (_pilots.contains(bot.getId()))
 			{
-				return;
+				continue; // a real player's character on autopilot: its crystal is the player's own
 			}
 			synchronized (bot)
 			{
 				if (_hot.get(bot.getId()) == entry)
 				{
+					final boolean isKiller = member == killer;
+					final boolean isChosen = member == chosen;
 					final List<DecisionLog.Event> events = new ArrayList<>();
-					ColdLife.levelCrystal(bot, 1.0, chanceAt, life.random(), events);
+					ColdLife.levelCrystal(bot, 1.0, stage -> LivingPopulationManager.soulChance(npcId, stage, isKiller, isChosen), life.random(), events);
 					bot.getDecisions().addTick(System.currentTimeMillis(), events);
 				}
 			}
-			return;
 		}
 	}
 

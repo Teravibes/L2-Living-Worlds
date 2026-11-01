@@ -1652,9 +1652,12 @@ public final class ColdLife
 	 * @return whether its crystal is ready and it saves for the blacksmith (it buys no shop gear meanwhile): only while the fee is within
 	 *         ABILITY_SAVE_HOURS of its hunting income, so a bot far from the fee keeps upgrading its gear
 	 * Missing gemstones are bought from the town trader's stock (no NPC sells them), or it waits.
-	 * shortcut: Q350's crystal and the blacksmith are had in any town (no trip to Q350's three NPCs or a blacksmith); only the regular blacksmiths'
-	 * C and B abilities (stages up to 10: the A and S ones need raid boss souls).
+	 * shortcut: Q350's crystal and the blacksmith are had in any town (no trip to Q350's three NPCs or a blacksmith); the Blacksmith of Mammon's A and S
+	 * abilities (stages 11 to 13) are had in any town too.
 	 */
+	/** A crystal above this stage (raid boss souls) is never thrown away when its weapon changes: it waits for a weapon that takes it. */
+	static final int KEEP_CRYSTAL_STAGE = 10;
+
 	/** A bot whose crystal is ready saves for the fee (and buys no shop gear) only while its hunting earns the rest within this many hours. */
 	static final double ABILITY_SAVE_HOURS = 4.0;
 	/** When each bot began saving for the blacksmith (LivingClock): after twice ABILITY_SAVE_HOURS it shops for gear again (its income fell short). */
@@ -1676,6 +1679,10 @@ public final class ColdLife
 		final boolean mage = ZoneCombat.roleOf(bot.getClassId()) == ZoneCombat.Role.MAGE;
 		int[] crystal = heldCrystal(bot);
 		final SoulCrystals.Recipe fits = (crystal == null) ? null : SoulCrystals.best(recipes, mage, crystal[0]);
+		if ((crystal != null) && ((fits == null) || (fits.stage() < crystal[1])) && (crystal[1] > KEEP_CRYSTAL_STAGE))
+		{
+			return false; // a crystal past stage 10 took raid souls: kept for an A or S weapon that takes it, no ability on this one meanwhile
+		}
 		if ((crystal != null) && ((fits == null) || (fits.stage() < crystal[1])))
 		{
 			// Its weapon changed and the crystal is of no use on it (no recipe of its colour, or past the stage it takes): thrown away for a new one.

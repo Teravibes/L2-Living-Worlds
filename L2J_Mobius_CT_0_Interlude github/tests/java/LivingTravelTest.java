@@ -3895,8 +3895,17 @@ public class LivingTravelTest
 		final Map<LivingGear.Slot, Integer> saGear = new java.util.EnumMap<>(Map.of(LivingGear.Slot.WEAPON, 811));
 		check("a better weapon of the same grade does not replace one with a special ability", LivingGear.gain(saGear, LivingGear.Slot.WEAPON, saPieces.get(812), swordFit, saItems) <= 0);
 		check("a higher grade weapon still does", LivingGear.gain(saGear, LivingGear.Slot.WEAPON, saPieces.get(813), swordFit, saItems) > 0);
-		SoulCrystals.setRecipes(List.of(new SoulCrystals.Recipe(820, SoulCrystals.RED, 11, 2133, 10L, 1_000_000L, 821, "Haste")));
-		check("Mammon's stage 11-13 recipes are left out (raid boss souls)", SoulCrystals.recipes(820).isEmpty());
+		SoulCrystals.setRecipes(List.of(new SoulCrystals.Recipe(820, SoulCrystals.RED, 11, 2133, 10L, 1_000_000L, 821, "Haste"), new SoulCrystals.Recipe(810, SoulCrystals.RED, 5, 2131, 97L, 291_000L, 811, "Haste")));
+		check("Mammon's stage 11-13 recipes are read too (A and S abilities)", (SoulCrystals.recipes(820).size() == 1) && (SoulCrystals.recipes(820).get(0).stage() == 11));
+		pieces.put(820, new LivingGear.Piece(820, "Sword of A", LivingGear.Kind.WEAPON, 4, "SWORD", false, false, false, 200, 100, 0, 0, 5_000_000L));
+		final ColdBot aGrade = bot(65, "Near Woods", 0L, 10L, 2L, 5000);
+		aGrade.setGear("weapon:820");
+		aGrade.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 10), 1L);
+		ColdLife.levelCrystal(aGrade, 1.0, stage -> (stage == 10) ? 1.0 : 0.0, new Random(1), log); // a raid boss's souls for stage 10
+		check("a raid boss's souls take a stage 10 crystal to the A weapon's stage 11", (ColdLife.heldCrystal(aGrade)[1] == 11) && (ColdLife.crystalTarget(aGrade, ColdLife.heldCrystal(aGrade)) == 11));
+		aGrade.setGear("weapon:810"); // back to a C sword (stage 5 recipes)
+		ColdLife.specialAbility(aGrade, alpha, context, log);
+		check("a raid-souled crystal is kept when its weapon changes (no stage 0 crystal instead)", (ColdLife.heldCrystal(aGrade) != null) && (ColdLife.heldCrystal(aGrade)[1] == 11));
 		SoulCrystals.setRecipes(List.of());
 	}
 

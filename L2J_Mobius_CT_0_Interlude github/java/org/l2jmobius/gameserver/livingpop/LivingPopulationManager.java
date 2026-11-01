@@ -3527,7 +3527,7 @@ public class LivingPopulationManager
 			for (NpcTemplate template : NpcData.getInstance().getTemplates(t -> org.l2jmobius.gameserver.data.xml.LevelUpCrystalData.getInstance().getNpcSoulInfo(t.getId()) != null))
 			{
 				final int id = template.getId();
-				final Consumer<OnAttackableKill> kill = event -> _handoff.crystalKill(event.getAttacker(), stage -> npcCrystalChance(id, stage));
+				final Consumer<OnAttackableKill> kill = event -> _handoff.crystalKill(event.getAttacker(), id);
 				_crystalKillListeners.add(template.addListener(new ConsumerEventListener(template, EventType.ON_ATTACKABLE_KILL, kill, this)));
 			}
 		}
@@ -4518,15 +4518,15 @@ public class LivingPopulationManager
 				}
 			}
 		}
-		SoulCrystals.setRecipes(recipes); // (keeps the regular blacksmiths' stages only)
+		SoulCrystals.setRecipes(recipes); // the regular blacksmiths' C and B abilities and the Blacksmith of Mammon's A and S ones
 		_soulRecipesLoaded = true;
 		LOGGER.info("LivingPopulation: " + recipes.size() + " weapon special ability recipe entries read for the bots.");
 	}
 
 	/**
 	 * @return the chance a kill in a zone raises a soul crystal of this stage: its monsters' LevelUpCrystalData chances (the stock roll is
-	 *         {@code getRandom(100) <= chance}: chance + 1 in 100), by their share of the zone's spawns. Only the last-hit monsters a bot fights alone count
-	 *         (the party ones are raid bosses).
+	 *         {@code getRandom(100) <= chance}: chance + 1 in 100), by their share of the zone's spawns, every absorb type counted for
+	 *         a bot hunting alone (it is the killer and its own party).
 	 */
 	private double zoneCrystalChance(String zoneName, int stage)
 	{
@@ -4543,23 +4543,34 @@ public class LivingPopulationManager
 			{
 				final int weight = Math.max(0, monster.count());
 				total += weight;
-				final Map<Integer, org.l2jmobius.gameserver.data.holders.LevelingSoulCrystalInfo> info = org.l2jmobius.gameserver.data.xml.LevelUpCrystalData.getInstance().getNpcSoulInfo(monster.npcId());
-				final org.l2jmobius.gameserver.data.holders.LevelingSoulCrystalInfo at = (info == null) ? null : info.get(stage);
-				if ((at != null) && (at.getAbsorbCrystalType() == org.l2jmobius.gameserver.data.enums.AbsorbCrystalType.LAST_HIT))
-				{
-					chance += weight * Math.min(1.0, (at.getChance() + 1) / 100.0);
-				}
+				chance += weight * soulChance(monster.npcId(), stage, true, true); // a bot hunting alone is the killer, its party's random member and its whole party
 			}
 			return (total > 0.0) ? (chance / total) : 0.0;
 		});
 	}
 
-	/** @return the chance one last-hit kill of this monster raises a soul crystal of this stage (LevelUpCrystalData: chance + 1 in 100), 0 when it does not */
-	private static double npcCrystalChance(int npcId, int stage)
+	/**
+	 * @return the chance one kill of this monster raises a soul crystal of a stage for one member (LevelUpCrystalData; the stock roll is chance + 1 in 100):
+	 *         the last hit souls go to the killer, the random-member ones to the member drawn, the whole-party ones to every member of the killer's party
+	 * @param killer whether the member landed the last hit
+	 * @param chosen whether it is the member of the killer's party drawn for the random-member souls
+	 */
+	static double soulChance(int npcId, int stage, boolean killer, boolean chosen)
 	{
 		final Map<Integer, org.l2jmobius.gameserver.data.holders.LevelingSoulCrystalInfo> info = org.l2jmobius.gameserver.data.xml.LevelUpCrystalData.getInstance().getNpcSoulInfo(npcId);
 		final org.l2jmobius.gameserver.data.holders.LevelingSoulCrystalInfo at = (info == null) ? null : info.get(stage);
-		return ((at == null) || (at.getAbsorbCrystalType() != org.l2jmobius.gameserver.data.enums.AbsorbCrystalType.LAST_HIT)) ? 0.0 : Math.min(1.0, (at.getChance() + 1) / 100.0);
+		if (at == null)
+		{
+			return 0.0;
+		}
+		final double share = switch (at.getAbsorbCrystalType())
+		{
+			case LAST_HIT -> killer ? 1.0 : 0.0;
+			case PARTY_ONE_RANDOM -> chosen ? 1.0 : 0.0;
+			case PARTY_RANDOM -> 0.33; // each member about a third of the time (Q350: draws while getRandom(100) < 33)
+			case FULL_PARTY -> 1.0;
+		};
+		return share * Math.min(1.0, (at.getChance() + 1) / 100.0);
 	}
 
 	/**
@@ -4571,7 +4582,7 @@ public class LivingPopulationManager
 		final int total = kills.values().stream().mapToInt(Integer::intValue).sum();
 		if (total > 0)
 		{
-			levelCrystal(bot, total * share, stage -> kills.entrySet().stream().mapToDouble(e -> e.getValue() * npcCrystalChance(e.getKey(), stage)).sum() / total, events); // a party member last-hits its share of the party's kills
+			levelCrystal(bot, total * share, stage -> kills.entrySet().stream().mapToDouble(e -> e.getValue() * soulChance(e.getKey(), stage, true, true)).sum() / total, events); // a party member last-hits its share of the party's kills
 		}
 	}
 
@@ -9374,6 +9385,15 @@ public class LivingPopulationManager
 			EconomyLedger.get().money(EconomyLedger.Flow.TRADER_SALES, bot, town, adena);
 			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_TRADER, town, itemId, count, adena);
 			events.add(new DecisionLog.Event(null, "Sold its raid share of " + ((count > 1) ? (DecisionLog.num(count) + " ") : "") + name + " to the trader in " + town + " for " + DecisionLog.num(adena) + " adena"));
+		}
+
+		@Override
+		public void raidSouls(ColdBot bot, RaidDirector.BossInfo boss, boolean inKillerParty, boolean chosen, List<DecisionLog.Event> events)
+		{
+			if (inKillerParty)
+			{
+				ColdLife.levelCrystal(bot, 1.0, stage -> soulChance(boss.id(), stage, chosen, chosen), _random, events); // (a raid's last hit is drawn as its random member)
+			}
 		}
 
 		@Override

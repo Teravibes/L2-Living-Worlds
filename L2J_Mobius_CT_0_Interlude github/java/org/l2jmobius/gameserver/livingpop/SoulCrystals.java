@@ -40,8 +40,6 @@ public final class SoulCrystals
 	public static final int BLUE = 2;
 	/** The level Q350 takes (Q00350_EnhanceYourWeapon.MIN_LEVEL). */
 	public static final int QUEST_LEVEL = 40;
-	/** The highest crystal stage the regular blacksmiths' lists take (multisell 1005: C and B abilities, stages 5 to 10). */
-	public static final int BLACKSMITH_STAGE = 10;
 
 	/** The crystals by colour and stage (LevelUpCrystalData.xml: red, green, blue, stages 0 to 13). */
 	private static final int[][] CHAIN =
@@ -89,10 +87,6 @@ public final class SoulCrystals
 		final java.util.Set<Integer> products = new java.util.HashSet<>();
 		for (Recipe recipe : recipes)
 		{
-			if (recipe.stage() > BLACKSMITH_STAGE)
-			{
-				continue; // Mammon's blacksmith's A and S abilities (raid boss souls)
-			}
 			byWeapon.computeIfAbsent(recipe.weaponId(), k -> new ArrayList<>()).add(recipe);
 			products.add(recipe.productId());
 		}

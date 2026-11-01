@@ -189,6 +189,16 @@ public final class RaidDirector
 		{
 		}
 
+		/**
+		 * The boss's souls for the soul crystal a member of the winning raid holds (LevelUpCrystalData: the whole killer's party, one random member of it, or
+		 * the last hit, by the boss's absorb type for the crystal's stage).
+		 * @param inKillerParty whether it is in the party that landed the last hit
+		 * @param chosen whether it is the one member of that party the random and last-hit souls go to
+		 */
+		default void raidSouls(ColdBot bot, BossInfo boss, boolean inKillerParty, boolean chosen, List<DecisionLog.Event> events)
+		{
+		}
+
 		/** @return whether the director may put this ALTAR or SEPULCHER boss in the world now (the altar is free, the hall empty of players) */
 		boolean summonable(BossInfo boss);
 
@@ -1074,6 +1084,8 @@ public final class RaidDirector
 		// Sealed Boxes: Sepulchers.BOX_CHANCE of the room kills, each to one member on the quest (all of them are), opened at once at their expected payout.
 		// shortcut: boxes are opened on the spot (no walk to Wigoth) and only a won run pays them (a lost run's cleared rooms are not counted); upgrade with the dungeon runner.
 		final double boxesEach = (won && (boss.kind() == Kind.SEPULCHER)) ? ((Sepulchers.BOX_CHANCE * boss.boxKills()) / size) : 0.0;
+		// The soul crystals' share: one member of the last-hit party, drawn evenly, takes the souls that go to one (RaidBoss.doDie's absorb, stock random member).
+		final int soulTaker = won ? ((lastHit * RaidPlanner.PARTY_SIZE) + _random.nextInt(Math.max(1, Math.min(RaidPlanner.PARTY_SIZE, size - (lastHit * RaidPlanner.PARTY_SIZE))))) : -1;
 		for (int i = 0; i < size; i++)
 		{
 			final ColdBot bot = raid.members().get(i);
@@ -1132,6 +1144,7 @@ public final class RaidDirector
 					{
 						host.raidPoints(bot, boss);
 					}
+					host.raidSouls(bot, boss, (i / RaidPlanner.PARTY_SIZE) == lastHit, i == soulTaker, events);
 					events.add(new DecisionLog.Event(null, "Killed " + boss.name() + " with a party of " + size + ". Its share: " + loot.get(i).size() + " drops"));
 					ColdLife.raidKilled(bot, boss.id(), life, events); // a side quest waiting on this boss goes on
 				}

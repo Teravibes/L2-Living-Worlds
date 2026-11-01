@@ -3991,6 +3991,14 @@ public class PhantomManager implements IXmlReader
 		final Weapon before = phantom.getActiveWeaponItem();
 		final List<Integer> wanted = new ArrayList<>(gear);
 		wanted.removeIf(CursedWeaponsManager.getInstance()::isCursed); // the real one is equipped on load (equipHeld); one lost while cold must not come back as a copy
+		final Set<Integer> twice = new HashSet<>(); // an item id worn twice (a pair of rings): its enchants are left as they are and a new copy comes at +0
+		for (Integer itemId : wanted)
+		{
+			if (java.util.Collections.frequency(wanted, itemId) > 1)
+			{
+				twice.add(itemId);
+			}
+		}
 		final Set<Integer> seen = new HashSet<>();
 		for (int slot : LIVING_GEAR_SLOTS)
 		{
@@ -4004,7 +4012,7 @@ public class PhantomManager implements IXmlReader
 				phantom.getInventory().unEquipItemInSlot(slot);
 				phantom.getInventory().destroyItem(ItemProcessType.DESTROY, item, phantom, null);
 			}
-			else if ((enchants != null) && !CursedWeaponsManager.getInstance().isCursed(item.getId()) && (item.getEnchantLevel() != enchants.getOrDefault(item.getId(), 0)))
+			else if ((enchants != null) && !twice.contains(item.getId()) && !CursedWeaponsManager.getInstance().isCursed(item.getId()) && (item.getEnchantLevel() != enchants.getOrDefault(item.getId(), 0)))
 			{
 				// Its enchant changed while it was cold: off, enchanted, on again, so the stat bonuses follow (stock equip applies them).
 				phantom.getInventory().unEquipItemInSlot(slot);
@@ -4017,7 +4025,7 @@ public class PhantomManager implements IXmlReader
 			final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
 			if (canEquip(phantom, template) && !(phantom.isCursedWeaponEquipped() && (template instanceof Weapon)))
 			{
-				equip(phantom, template, (enchants == null) ? 0 : enchants.getOrDefault(itemId, 0));
+				equip(phantom, template, ((enchants == null) || twice.contains(itemId)) ? 0 : enchants.getOrDefault(itemId, 0));
 			}
 		}
 		livingWeaponChanged(phantom, before);
@@ -4159,14 +4167,26 @@ public class PhantomManager implements IXmlReader
 	public Map<Integer, Integer> livingEnchantsOf(Player phantom)
 	{
 		final Map<Integer, Integer> enchants = new HashMap<>();
+		final Map<Integer, Integer> objects = new HashMap<>(); // item id to the object worn under it, to tell a pair (two rings) from a two-slot piece
+		final Set<Integer> twice = new HashSet<>();
 		for (int slot : LIVING_GEAR_SLOTS)
 		{
 			final Item item = phantom.getInventory().getPaperdollItem(slot);
-			if ((item != null) && (item.getEnchantLevel() > 0) && ((item.getTemplate() instanceof Weapon) || (item.getTemplate() instanceof Armor)))
+			if ((item == null) || !((item.getTemplate() instanceof Weapon) || (item.getTemplate() instanceof Armor)))
 			{
-				enchants.merge(item.getId(), item.getEnchantLevel(), Math::max);
+				continue;
+			}
+			final Integer first = objects.putIfAbsent(item.getId(), item.getObjectId());
+			if ((first != null) && (first != item.getObjectId()))
+			{
+				twice.add(item.getId()); // two of one item: the row keeps one enchant per item id, so it keeps none for these
+			}
+			else if (item.getEnchantLevel() > 0)
+			{
+				enchants.put(item.getId(), item.getEnchantLevel());
 			}
 		}
+		enchants.keySet().removeAll(twice);
 		return enchants;
 	}
 

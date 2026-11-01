@@ -1285,13 +1285,14 @@ public class ColdBot
 	 * @param shots its shot stock
 	 * @param arrowItem the arrows it carries (0 = none)
 	 * @param arrows how many
+	 * @param enchants the enchants of the gear it wears ("itemId:level;..."), empty for none
 	 */
-	public record ClassRecord(int classId, int level, long expIntoLevel, long sp, String skills, String gear, int gearTier, int shotItem, long shots, int arrowItem, long arrows)
+	public record ClassRecord(int classId, int level, long expIntoLevel, long sp, String skills, String gear, int gearTier, int shotItem, long shots, int arrowItem, long arrows, String enchants)
 	{
 		/** @return the record as text: fields joined by "/" ("-" for an absent one) */
 		public String encode()
 		{
-			return classId + "/" + level + "/" + expIntoLevel + "/" + sp + "/" + ((skills == null) ? "-" : skills) + "/" + ((gear == null) ? "-" : gear) + "/" + gearTier + "/" + shotItem + "/" + shots + "/" + arrowItem + "/" + arrows;
+			return classId + "/" + level + "/" + expIntoLevel + "/" + sp + "/" + ((skills == null) ? "-" : skills) + "/" + ((gear == null) ? "-" : gear) + "/" + gearTier + "/" + shotItem + "/" + shots + "/" + arrowItem + "/" + arrows + "/" + (((enchants == null) || enchants.isEmpty()) ? "-" : enchants);
 		}
 
 		/** @return the record, or null when the text does not read */
@@ -1302,13 +1303,13 @@ public class ColdBot
 				return null;
 			}
 			final String[] part = text.split("/", -1);
-			if ((part.length != 6) && (part.length != 7) && (part.length != 11))
+			if ((part.length != 6) && (part.length != 7) && (part.length != 11) && (part.length != 12))
 			{
 				return null; // (6 or 7 fields: saved before the gear tier, then its shots and arrows, were kept per class; they read as none)
 			}
 			try
 			{
-				return new ClassRecord(Integer.parseInt(part[0]), Integer.parseInt(part[1]), Long.parseLong(part[2]), Long.parseLong(part[3]), "-".equals(part[4]) ? null : part[4], "-".equals(part[5]) ? null : part[5], (part.length >= 7) ? Integer.parseInt(part[6]) : 0, (part.length == 11) ? Integer.parseInt(part[7]) : 0, (part.length == 11) ? Long.parseLong(part[8]) : 0L, (part.length == 11) ? Integer.parseInt(part[9]) : 0, (part.length == 11) ? Long.parseLong(part[10]) : 0L);
+				return new ClassRecord(Integer.parseInt(part[0]), Integer.parseInt(part[1]), Long.parseLong(part[2]), Long.parseLong(part[3]), "-".equals(part[4]) ? null : part[4], "-".equals(part[5]) ? null : part[5], (part.length >= 7) ? Integer.parseInt(part[6]) : 0, (part.length >= 11) ? Integer.parseInt(part[7]) : 0, (part.length >= 11) ? Long.parseLong(part[8]) : 0L, (part.length >= 11) ? Integer.parseInt(part[9]) : 0, (part.length >= 11) ? Long.parseLong(part[10]) : 0L, ((part.length == 12) && !"-".equals(part[11])) ? part[11] : "");
 			}
 			catch (NumberFormatException e)
 			{
@@ -1329,7 +1330,7 @@ public class ColdBot
 		{
 			return false;
 		}
-		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear, _gearTier, _shotItem, _soulshots, _arrowItem, _arrows).encode();
+		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear, _gearTier, _shotItem, _soulshots, _arrowItem, _arrows, _enchants).encode();
 		_subClass = subClass;
 		_onSub = true;
 		_classId = subClass;
@@ -1343,6 +1344,7 @@ public class ColdBot
 		_soulshots = 0L;
 		_arrowItem = 0;
 		_arrows = 0L;
+		_enchants = ""; // its main class's enchanted gear stays with that class
 		return true;
 	}
 
@@ -1357,7 +1359,7 @@ public class ColdBot
 		{
 			return false;
 		}
-		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear, _gearTier, _shotItem, _soulshots, _arrowItem, _arrows).encode();
+		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear, _gearTier, _shotItem, _soulshots, _arrowItem, _arrows, _enchants).encode();
 		_classId = other.classId();
 		_level = other.level();
 		_expIntoLevel = other.expIntoLevel();
@@ -1369,6 +1371,7 @@ public class ColdBot
 		_soulshots = other.shots();
 		_arrowItem = other.arrowItem();
 		_arrows = other.arrows();
+		_enchants = other.enchants();
 		_onSub = !_onSub;
 		return true;
 	}
@@ -1396,8 +1399,7 @@ public class ColdBot
 	}
 
 	/**
-	 * @return the enchant of each item it owns, by item id (two worn pieces of one item share it)
-	 * shortcut: keyed by item id only, so its main class and subclass share the enchant of an item id both wear (one record, not one per class).
+	 * @return the enchant of each piece the class it plays wears, by item id (each class keeps its own: ClassRecord); an item id worn twice has none
 	 */
 	public Map<Integer, Integer> getEnchants()
 	{
@@ -1441,25 +1443,10 @@ public class ColdBot
 		_enchants = encodeEnchants(enchants);
 	}
 
-	/**
-	 * @param enchants every item's enchant on the class it is on (what a live character wore); the pieces of its other class keep their enchant
-	 */
+	/** @param enchants every worn item's enchant on the class it plays (what a live character wore) */
 	public void setEnchants(Map<Integer, Integer> enchants)
 	{
-		final Map<Integer, Integer> merged = new HashMap<>(enchants);
-		final ClassRecord other = ClassRecord.decode(_otherClass);
-		final Map<LivingGear.Slot, Integer> otherWorn = (other == null) ? null : LivingGear.decode(other.gear());
-		if (otherWorn != null)
-		{
-			getEnchants().forEach((itemId, level) ->
-			{
-				if (otherWorn.containsValue(itemId))
-				{
-					merged.putIfAbsent(itemId, level); // what the live character wore wins on an item both classes wear
-				}
-			});
-		}
-		_enchants = encodeEnchants(merged);
+		_enchants = encodeEnchants(enchants);
 		keepEnchants();
 	}
 
@@ -1476,7 +1463,10 @@ public class ColdBot
 		return sb.toString();
 	}
 
-	/** Forgets the enchant of items it no longer wears on either class (sold, replaced, broken). */
+	/**
+	 * Forgets the enchant of items it no longer wears (sold, replaced, broken), and of an item id it wears twice: the record is per item id, so a
+	 * second copy (bought, or a pair of rings) never takes the other's enchant.
+	 */
 	private void keepEnchants()
 	{
 		if (_enchants.isEmpty())
@@ -1487,13 +1477,13 @@ public class ColdBot
 		final Map<LivingGear.Slot, Integer> worn = LivingGear.decode(_gear);
 		if (worn != null)
 		{
-			owned.addAll(worn.values());
-		}
-		final ClassRecord other = ClassRecord.decode(_otherClass);
-		final Map<LivingGear.Slot, Integer> otherWorn = (other == null) ? null : LivingGear.decode(other.gear());
-		if (otherWorn != null)
-		{
-			owned.addAll(otherWorn.values());
+			for (Integer itemId : worn.values())
+			{
+				if (java.util.Collections.frequency(worn.values(), itemId) == 1)
+				{
+					owned.add(itemId);
+				}
+			}
 		}
 		final Map<Integer, Integer> enchants = getEnchants();
 		if (enchants.keySet().retainAll(owned))

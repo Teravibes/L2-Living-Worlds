@@ -1359,7 +1359,7 @@ public class LivingPopulationManager
 		}
 
 		@Override
-		public int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds)
+		public int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds, long maxPrice)
 		{
 			final Map<Integer, Long> reserved = _requests.reserved(-1L); // what players' requests set aside is never sold to a bot
 			for (int itemId : itemIds)
@@ -1370,7 +1370,7 @@ public class LivingPopulationManager
 				}
 				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 				final long price = Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
-				if ((price <= 0L) || (bot.getAdena() < price) || (_townStock.take(town, TownStock.TRADER, itemId, 1) == null))
+				if ((price <= 0L) || (price > maxPrice) || (bot.getAdena() < price) || (_townStock.take(town, TownStock.TRADER, itemId, 1) == null))
 				{
 					continue;
 				}
@@ -1448,6 +1448,14 @@ public class LivingPopulationManager
 					}
 					final int grade = item.getCrystalType().ordinal(); // D 1 to S 5
 					return ((grade < 1) || (grade > 5)) ? null : new Crystallizer.Yield(grade, item.getCrystalCount());
+				}
+
+				@Override
+				public Crystallizer.Yield failedEnchant(int itemId, int enchant)
+				{
+					final Crystallizer.Yield base = this.yield(itemId);
+					final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+					return ((base == null) || (item == null)) ? null : new Crystallizer.Yield(base.grade(), Math.max(0L, item.getCrystalCount(enchant) - ((item.getCrystalCount() + 1) / 2))); // as RequestEnchantItem
 				}
 
 				@Override

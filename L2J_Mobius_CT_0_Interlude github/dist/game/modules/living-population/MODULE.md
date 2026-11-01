@@ -399,23 +399,24 @@ other quest under way:
 
 ## Enchanting (`BotEnchanting`)
 
-On a town visit, after buying gear (a piece that breaks is bought again on the same visit), a cold bot reads the enchant scrolls it found (drops, spoils) on what it wears, by the
+On a town visit, after buying gear (a piece that breaks is bought again on the same visit), a cold bot reads the enchant scrolls it found (drops, spoils) or bought on what it wears, by the
 server's own rules (`Enchanting`: EnchantItemData, EnchantItemGroups, FuncEnchant):
 - A weapon scroll goes on the weapon, an armor scroll on the least enchanted armor or jewelry piece of the scroll's grade.
-- Every bot goes to the safe level (+3, +4 for a full-body armor), where it cannot fail.
+- Every bot goes to the safe level (+3, +4 for a full-body armor), where it cannot fail. It buys the normal scrolls for that
+  from the town trader's stock (what players and bots sold it), out of what it may spend on gear.
 - Past it: with blessed scrolls up to +6 (a failure sets the piece back to +0); with normal scrolls only gamblers (about a
-  third of the bots, fixed per bot), only on the weapon, up to +5, and only while it holds the adena to buy the weapon
-  again. A failed normal scroll (66% to succeed past the safe level) breaks the piece into its crystals.
+  third of the bots, fixed per bot), only on the weapon, up to +5, and only with a weapon to fall back on: the same weapon on
+  sale in town now within what it may spend, or a spare of its weapon type in its bag (put on at once after a break). A
+  failed normal scroll (66% to succeed past the safe level) breaks the piece into the crystals the stock failure leaves.
 - It keeps scrolls a piece it wears still wants (of any grade, also while it still wears lower-grade gear), and those of its
   next grade when that grade is near; others sell.
 - The enchant counts: the 2.0 gear stats and the 4.0 bodies add the stock bonuses, the gear planner weighs a new piece
   against the enchanted one (also when it decides which drops to keep), and a bot going live or adopted by the autopilot
-  wears its pieces at their enchant (and keeps any change it brings back). A bot with a subclass keeps the enchants of both
-  classes' gear.
+  wears its pieces at their enchant (and keeps any change it brings back). Each class keeps its own enchants. With the gear
+  rules on, their wish, goal and worn-fit planning count the enchants too.
 
-Shortcuts: two of one item worn (two equal rings) are not enchanted (enchants are kept per item id); a broken piece gives
-its base crystals only; bots do not buy scrolls from the town traders; a live bot does not enchant; an item id worn by both
-the main class and the subclass shares one enchant.
+Shortcuts: two of one item worn (two equal rings) are not enchanted and carry no enchant (enchants are kept per item id; a
+live character's pair is left as it is); blessed scrolls come only from drops and spoils; a live bot does not enchant.
 
 ## Configuration (`config/module.ini`)
 

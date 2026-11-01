@@ -76,6 +76,19 @@ public final class Enchanting
 		return SCROLLS.get(itemId);
 	}
 
+	/** @return the normal (not blessed) scroll of a grade (1 D to 5 S) for a weapon or for armor and jewelry, or 0 */
+	public static int normalScroll(int grade, boolean weapon)
+	{
+		for (Scroll scroll : SCROLLS.values())
+		{
+			if ((scroll.grade() == grade) && (scroll.weapon() == weapon) && !scroll.blessed())
+			{
+				return scroll.itemId();
+			}
+		}
+		return 0;
+	}
+
 	/** @return every enchant scroll by item id */
 	public static Map<Integer, Scroll> scrolls()
 	{

@@ -394,6 +394,12 @@ public final class ColdLife
 		 */
 		default int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds)
 		{
+			return buyFromTrader(bot, town, itemIds, Long.MAX_VALUE);
+		}
+
+		/** As above, only at a price of at most {@code maxPrice}. */
+		default int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds, long maxPrice)
+		{
 			return 0;
 		}
 
@@ -1537,8 +1543,8 @@ public final class ColdLife
 	 * on its weapon, and only while it could buy the weapon again. A weapon scroll goes on the weapon, an armor scroll on the least enchanted armor
 	 * or jewelry piece of its grade. A normal scroll that fails breaks the piece into crystals; a blessed one sets it back to +0. Cold bots only
 	 * (a live character's items are left as they are).
-	 * shortcut: a piece worn twice (two of one ring) is not enchanted (enchants are kept per item id); a broken piece gives its base crystals,
-	 * without the enchant's extra ones; scrolls come only from drops and spoils (the bots do not buy them from the town traders).
+	 * A broken piece leaves the crystals the stock failure leaves. Normal scrolls to the safe level may be bought from the town trader (buyScrolls).
+	 * shortcut: a piece worn twice (two of one ring) is not enchanted (enchants are kept per item id); blessed scrolls come only from drops and spoils.
 	 */
 	public static void enchantGear(ColdBot bot, Context context, List<DecisionLog.Event> events)
 	{
@@ -1578,7 +1584,7 @@ public final class ColdLife
 					gear.remove(slot);
 					setGear(bot, gear, shop); // the enchant record goes with it
 					final Crystallizer.Items crystals = (context.storage() == null) ? null : context.storage().crystalItems();
-					final Crystallizer.Yield yield = (crystals == null) ? null : crystals.yield(piece.itemId());
+					final Crystallizer.Yield yield = (crystals == null) ? null : crystals.failedEnchant(piece.itemId(), level);
 					if ((yield != null) && (yield.crystals() > 0L))
 					{
 						bot.getItems().takeIn(yield.crystalItem(), yield.crystals());
@@ -1589,6 +1595,86 @@ public final class ColdLife
 				}
 			}
 		}
+	}
+
+	/**
+	 * A bot buys from the town trader's stock (what players and bots sold it) the normal scrolls that take what it wears to the safe level, where a
+	 * scroll cannot fail, out of what it may spend on gear (never its reserve). Past the safe level it reads only the scrolls it finds.
+	 */
+	private static void buyScrolls(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final GearShop shop = context.gear();
+		final Storage storage = context.storage();
+		if (!_enchanting || bot.isHotLock() || (shop == null) || (storage == null) || (bot.getGear() == null))
+		{
+			return;
+		}
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		final Map<Integer, Long> wanted = new TreeMap<>(); // scroll item id to how many its gear still takes to the safe level
+		for (Map.Entry<LivingGear.Slot, Integer> entry : gear.entrySet())
+		{
+			final LivingGear.Piece piece = shop.items().piece(entry.getValue());
+			if ((piece == null) || (piece.grade() < 1) || piece.shadow() || (java.util.Collections.frequency(gear.values(), entry.getValue()) > 1))
+			{
+				continue;
+			}
+			final int missing = Enchanting.safe(piece.fullBody()) - bot.getEnchant(piece.itemId());
+			final int scroll = Enchanting.normalScroll(piece.grade(), entry.getKey() == LivingGear.Slot.WEAPON);
+			if ((missing > 0) && (scroll > 0))
+			{
+				wanted.merge(scroll, (long) missing, Long::sum);
+			}
+		}
+		for (Map.Entry<Integer, Long> want : wanted.entrySet())
+		{
+			long bought = 0L;
+			final long spentBefore = bot.getAdena();
+			for (long need = want.getValue() - bot.getItems().held().getOrDefault(want.getKey(), 0L); need > 0L; need--)
+			{
+				if (storage.buyFromTrader(bot, town.name(), List.of(want.getKey()), upgradeBudget(bot, bot.getAdena(), context)) == 0)
+				{
+					break; // none left there, or more than it may spend
+				}
+				bought++;
+			}
+			if (bought > 0L)
+			{
+				events.add(new DecisionLog.Event(null, "Bought " + bought + " enchant scroll(s) (item " + want.getKey() + ") from the trader in " + town.name() + " for " + DecisionLog.num(spentBefore - bot.getAdena()) + " adena"));
+			}
+		}
+	}
+
+	/**
+	 * @return whether a gambler has a weapon to fall back on if its weapon breaks: the same weapon on sale in this town now within what it may spend
+	 *         (not while saving for a quest stop, nor out of its reserve), or a spare weapon in its bag it could wear
+	 */
+	private static boolean gambleBackup(ColdBot bot, LivingGear.Piece weapon, Context context)
+	{
+		final GearShop shop = context.gear();
+		final ColdQuest.State fate = (context.quests() == null) ? null : questState(bot, context);
+		final boolean onFate = (fate != null) && !fate.finished() && fate.quests().contains(234); // Q234's weapon is never put on (wearSaved)
+		for (Map.Entry<Integer, Long> held : bot.getItems().held().entrySet())
+		{
+			final LivingGear.Piece spare = (shop.wearable(held.getKey()) && !(onFate && FATE_WEAPONS.contains(held.getKey()))) ? shop.items().piece(held.getKey()) : null;
+			if ((spare != null) && (spare.kind() == LivingGear.Kind.WEAPON) && java.util.Objects.equals(spare.type(), weapon.type()) && (spare.grade() <= LivingGear.allowedGrade(bot.getLevel())))
+			{
+				return true;
+			}
+		}
+		final Town town = (bot.getTown() == null) ? null : context.catalog().town(bot.getTown());
+		if ((town == null) || (questCost(bot, context) > 0L))
+		{
+			return false;
+		}
+		final long budget = upgradeBudget(bot, bot.getAdena(), context);
+		for (LivingGear.Offer offer : withUsed(offersIn(shop, town), town, context, shop))
+		{
+			if ((offer.piece().itemId() == weapon.itemId()) && (offer.price() > 0L) && (offer.price() <= budget))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** @return the worn slot a scroll goes on, or null when no piece wants it */
@@ -1604,9 +1690,8 @@ public final class ColdLife
 			{
 				continue;
 			}
-			final long price = Math.max(context.priceBook().listPrice(piece.itemId()), piece.sellPrice() * 2L);
 			final int level = bot.getEnchant(piece.itemId());
-			final int target = Enchanting.target(scroll, onWeapon, piece.fullBody(), Enchanting.gambler(bot.getId()), (price > 0L) && (questCost(bot, context) <= 0L) && (upgradeBudget(bot, bot.getAdena(), context) >= price)); // it could buy the weapon again on this visit (not while saving for a quest, nor from its reserve)
+			final int target = Enchanting.target(scroll, onWeapon, piece.fullBody(), Enchanting.gambler(bot.getId()), onWeapon && !scroll.blessed() && gambleBackup(bot, piece, context));
 			if ((level < target) && (level < bestLevel))
 			{
 				best = entry.getKey();
@@ -1687,12 +1772,20 @@ public final class ColdLife
 		{
 			shopGear(bot, town, context, events, now);
 		}
-		// Then it reads the enchant scrolls it found on the gear it wears now (not on a piece it was about to replace); a piece that breaks is bought again.
+		// Then it reads the enchant scrolls it found or buys on the gear it wears now (not on a piece it was about to replace); a piece that breaks is bought again.
 		final String worn = bot.getGear();
-		enchantGear(bot, context, events);
-		if (buysGear && !java.util.Objects.equals(worn, bot.getGear()))
+		if (buysGear)
 		{
-			shopGear(bot, town, context, events, now);
+			buyScrolls(bot, town, context, events);
+		}
+		enchantGear(bot, context, events);
+		if (!java.util.Objects.equals(worn, bot.getGear()))
+		{
+			wearSaved(bot, context, events); // a broken weapon: a spare in its bag goes on first
+			if (buysGear)
+			{
+				shopGear(bot, town, context, events, now);
+			}
 		}
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless
 		if (sellOldArrows(bot, town, context, events)) // and a new bow its arrows

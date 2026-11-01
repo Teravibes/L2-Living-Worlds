@@ -3785,6 +3785,7 @@ public class LivingTravelTest
 			gambler.setId(bold);
 			gambler.setGear("weapon:800");
 			gambler.getItems().takeIn(955, 10L);
+			gambler.getItems().takeIn(800, 1L); // a spare sword in its bag to fall back on
 			ColdLife.enchantGear(gambler, context, log);
 			if (gambler.getGear().contains("weapon:800"))
 			{
@@ -3795,7 +3796,13 @@ public class LivingTravelTest
 				broke += (gambler.getEnchant(800) == 0) ? 1 : 0;
 			}
 		}
-		check("a gambler with the money goes for +5: some reach it, some break the weapon", (broke > 0) && (reached > 0) && ((broke + reached) == 40));
+		check("a gambler with a spare goes for +5: some reach it, some break the weapon (and wear the spare)", (broke > 0) && (reached > 0) && ((broke + reached) == 40));
+		final ColdBot unbacked = bot(25, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+		unbacked.setId(bold);
+		unbacked.setGear("weapon:800");
+		unbacked.getItems().takeIn(955, 10L);
+		ColdLife.enchantGear(unbacked, context, log);
+		check("a gambler with the money but no weapon to fall back on stops at +3", (unbacked.getEnchant(800) == 3) && unbacked.getGear().contains("weapon:800"));
 		check("a broken weapon is logged", log.stream().anyMatch(e -> e.text().startsWith("Its Sword of D broke trying for +")));
 
 		// Review fixes: lower-grade scrolls it still uses are kept, a drop is weighed against its +N piece, a subclass keeps the main class's enchants.
@@ -3816,7 +3823,28 @@ public class LivingTravelTest
 		twoClass.addSubClass(52);
 		twoClass.setGear("chest:801");
 		twoClass.setEnchants(Map.of(801, 2));
-		check("cooling a subclass keeps the main class's enchants", (twoClass.getEnchant(800) == 4) && (twoClass.getEnchant(801) == 2));
+		check("each class keeps its own enchants", (twoClass.getEnchant(801) == 2) && (twoClass.getEnchant(800) == 0) && twoClass.switchClass() && (twoClass.getEnchant(800) == 4) && (twoClass.getEnchant(801) == 0) && twoClass.switchClass() && (twoClass.getEnchant(801) == 2));
+		final ColdBot pair = bot(40, "Near Woods", 0L, 10L, 2L, 5000);
+		pair.setGear("ring1:802");
+		pair.setEnchant(802, 3);
+		pair.setGear("ring1:802,ring2:802");
+		check("a second copy of an enchanted ring takes no enchant (the record is per item id)", pair.getEnchant(802) == 0);
+		check("the normal scrolls by grade: C weapon 951, B armor 948", (Enchanting.normalScroll(2, true) == 951) && (Enchanting.normalScroll(3, false) == 948) && (Enchanting.normalScroll(9, true) == 0));
+		final Crystallizer.Items crystalItems = new Crystallizer.Items()
+		{
+			@Override
+			public Crystallizer.Yield yield(int itemId)
+			{
+				return new Crystallizer.Yield(1, 101L);
+			}
+
+			@Override
+			public boolean isProtected(int itemId)
+			{
+				return false;
+			}
+		};
+		check("a failed scroll leaves its crystals less half the base, as RequestEnchantItem", crystalItems.failedEnchant(800, 3).crystals() == 50L);
 	}
 
 	private static void testNoblessePath() throws Exception

@@ -814,11 +814,9 @@ public class LivingPopulationManager
 	private static final long TEST_SPIRITSHOTS = 5_000L;
 	private static final long TEST_ARROWS = 10_000L;
 	private static final long TEST_POTIONS = 200L;
-	private static final long TEST_CP_POTIONS = 100L;
 	private static final long TEST_ESCAPES = 5L;
 	private static final long TEST_REAGENT_CASTS = 1_000L;
 	private static final int GREATER_HEALING_POTION = 1539;
-	private static final int GREATER_CP_POTION = 5592;
 
 	/**
 	 * Tops a character up with what a test with this grade of gear needs, so each class can use all it has learned:
@@ -831,15 +829,21 @@ public class LivingPopulationManager
 	public void stockTestConsumables(Player player, int grade)
 	{
 		final Map<Integer, Long> wanted = new java.util.LinkedHashMap<>();
-		wanted.put(LivingSupplies.shotIdForGrade(0, grade, false), TEST_SOULSHOTS); // class 0 (a fighter): soulshots
-		wanted.put(LivingSupplies.shotIdForGrade(10, grade, true), TEST_SPIRITSHOTS); // class 10 (a mage): blessed spiritshots
+		// The shots its class fires only: the other kind would be sold as loot when the bot cools, adena from nothing.
+		if (player.isMageClass())
+		{
+			wanted.put(LivingSupplies.shotIdForGrade(10, grade, true), TEST_SPIRITSHOTS); // class 10 (a mage): blessed spiritshots
+		}
+		else
+		{
+			wanted.put(LivingSupplies.shotIdForGrade(0, grade, false), TEST_SOULSHOTS); // class 0 (a fighter): soulshots
+		}
 		final org.l2jmobius.gameserver.model.item.instance.Item weapon = player.getActiveWeaponInstance();
 		if ((weapon != null) && (weapon.getItemType() == org.l2jmobius.gameserver.model.item.type.WeaponType.BOW))
 		{
 			wanted.put(LivingSupplies.arrowIdForGrade(grade), TEST_ARROWS);
 		}
 		wanted.put(GREATER_HEALING_POTION, TEST_POTIONS);
-		wanted.put(GREATER_CP_POTION, TEST_CP_POTIONS);
 		wanted.put(LivingSupplies.SCROLL_OF_ESCAPE, TEST_ESCAPES);
 		for (org.l2jmobius.gameserver.model.skill.Skill skill : player.getAllSkills())
 		{

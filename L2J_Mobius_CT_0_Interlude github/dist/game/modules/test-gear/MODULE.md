@@ -6,8 +6,8 @@ the armor table (`living-population/data/armor_ranks.tsv`) ranks first for the c
 bow, mage, healer), the rest of that chest's set, the best shield and the best jewelry. Read from the server's item
 data, so it follows item edits after a restart. At no grade, or without the table, the armor is the best P.Def per slot.
 
-Each character also gets a test loadout, so every class can use all it has learned: 10,000 soulshots and 5,000 blessed
-spiritshots of the grade, 10,000 arrows of the grade with a bow, 200 Greater Healing and 100 Greater CP potions, 5
+Each character also gets a test loadout, so every class can use all it has learned: 10,000 soulshots (fighters) or 5,000
+blessed spiritshots (mages) of the grade, 10,000 arrows of the grade with a bow, 200 Greater Healing potions, 5
 Scrolls of Escape, and 1,000 casts' worth of every item its skills consume (Spirit Ore, summoning crystals and the
 like). Only what it lacks is given. A held bot carries 10,000 shots (5,000 for a mage) and 10,000 arrows of its set's
 grade, topped up while held.

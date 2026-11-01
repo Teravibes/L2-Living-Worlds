@@ -252,6 +252,8 @@ public class HotColdHandoff
 		private List<Point> _errands = List.of();
 		private long _errandsAfter;
 		private long _dwellUntil;
+		// A class master visit that ran out of time before the bot reached the master: where it stands for its class change (FPC-387).
+		private Point _masterSpot;
 		private Point _loiterSpot;
 		private long _loiterSince;
 		private long _loiterUntil;
@@ -1451,6 +1453,8 @@ public class HotColdHandoff
 				final boolean done = dwelled(entry, there, now);
 				if (leg.done(now) && (done || (now > (leg.endAt() + ERRAND_OVERTIME_MS))))
 				{
+					// Out of time before it got there: a class change still happens at the master, never in the street (FPC-387).
+					entry._masterSpot = (!there && ColdLife.CLASS_MASTER.equals(activity)) ? front : null;
 					if (there && ColdLife.NEWBIE_GUIDE.equals(activity))
 					{
 						final boolean buffed = phantoms.livingNewbieBuffs(player, leg.to().x(), leg.to().y()); // the server casts the real buffs
@@ -1670,8 +1674,19 @@ public class HotColdHandoff
 		}
 
 		// Changed class at the class master: the live character takes the new class, its skills and its rotation.
+		final Point masterSpot = entry._masterSpot;
+		entry._masterSpot = null;
 		if (classId != bot.getClassId())
 		{
+			if (masterSpot != null)
+			{
+				// The visit ran out of time on the way: it is put in front of the master first, so the class change effect
+				// (stock setPlayerClass plays it) shows there and not wherever it got stuck (FPC-387).
+				phantoms.livingTeleport(player, masterSpot.x(), masterSpot.y(), masterSpot.z());
+				clearRoute(entry);
+				entry._townWalkTarget = null;
+				resetProgress(entry, now);
+			}
 			phantoms.livingSetClass(player, bot.getClassId(), SkillPlanner.decode(bot.getSkills()));
 		}
 		// Learned at its trainer: the live character gets the skills and pays the SP.

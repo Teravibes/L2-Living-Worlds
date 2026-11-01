@@ -163,6 +163,8 @@ public class LivingPopulationModule implements GameModule
 		// Experimental: rotating bot downtime, a share of the population off hunting at a time.
 		ColdLife.setDowntime(context.config().getDouble("DowntimePercent", 20.0), context.config().getDouble("DowntimeHours", 2.0));
 		ColdLife.setQuestGates(LivingClans::questGate); // clan level and clan leader gates read the server's clans
+		ColdLife.setClanReputation(LivingClans::addQuestReputation); // Q508 to Q510 pay their clan reputation
+		ColdLife.setFateWeaponSink(context.config().getBoolean("Q234WeaponSink", false));
 
 		// Zone combat: each cold bot's kill and death rates come from its gear and skills against its zone's monsters.
 		LivingPopulationManager.getInstance().setZoneCombat(new ZoneCombat.Params( //

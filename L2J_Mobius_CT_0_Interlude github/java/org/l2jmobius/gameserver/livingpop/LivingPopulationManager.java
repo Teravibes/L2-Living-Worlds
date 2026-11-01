@@ -1359,6 +1359,31 @@ public class LivingPopulationManager
 		}
 
 		@Override
+		public int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds)
+		{
+			for (int itemId : itemIds)
+			{
+				if (_townStock.count(town, TownStock.TRADER, itemId) <= 0L)
+				{
+					continue;
+				}
+				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+				final long price = Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
+				if ((price <= 0L) || (bot.getAdena() < price) || (_townStock.take(town, TownStock.TRADER, itemId, 1) == null))
+				{
+					continue;
+				}
+				bot.setAdena(bot.getAdena() - price);
+				EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town, price);
+				EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, 1L, price);
+				bot.getItems().takeIn(itemId, 1L);
+				syncShopkeepers();
+				return itemId;
+			}
+			return 0;
+		}
+
+		@Override
 		public Crystallizer.Items crystalItems()
 		{
 			return new Crystallizer.Items()

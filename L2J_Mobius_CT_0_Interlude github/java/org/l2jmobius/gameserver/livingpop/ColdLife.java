@@ -382,6 +382,16 @@ public final class ColdLife
 		}
 
 		/**
+		 * A bot buys a piece other bots sold the town's trader, the first of these it finds there, at the stores' price (paid out of
+		 * the economy: the trader paid for it once).
+		 * @return the item it bought, 0 when none was there or it could not pay
+		 */
+		default int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds)
+		{
+			return 0;
+		}
+
+		/**
 		 * @param zone a zone
 		 * @param level the hunter's level
 		 * @param spoiler whether it spoils its kills
@@ -3365,6 +3375,62 @@ public final class ColdLife
 
 	private static volatile QuestGates _questGates = (bot, gate) -> false;
 
+	/** Q234 Fate's Whisper: its last stop takes one B-grade weapon of this list (the script's WEAPONS, its first choice first). */
+	public static final List<Integer> FATE_WEAPONS = List.of(79, 97, 171, 175, 210, 234, 268, 287, 2626, 7883, 7889, 7893, 7901);
+	/** What Q234's weapon costs with Q234WeaponSink on: the Sword of Damascus's reference price, paid at the stop (no weapon is made). */
+	static final long FATE_WEAPON_PRICE = 13_100_000L;
+	private static volatile boolean _fateWeaponSink;
+
+	/** @param sink Q234WeaponSink: true pays the weapon's price at Q234's last stop instead of handing over a weapon the bot owns */
+	public static void setFateWeaponSink(boolean sink)
+	{
+		_fateWeaponSink = sink;
+	}
+
+	/** @return whether this is Q234's last stop, the one that takes the B-grade weapon */
+	static boolean fateWeaponStep(ColdQuest.State state, ColdQuest.Task step)
+	{
+		return (state != null) && !state.quests().isEmpty() && (state.quests().get(0) == 234) && (step != null) && step.takes().containsKey(FATE_WEAPONS.get(0));
+	}
+
+	/** @return a weapon of Q234's list in its bag or warehouse, 0 for none */
+	public static int heldFateWeapon(ColdBot bot)
+	{
+		final Map<Integer, Long> held = bot.getItems().held();
+		for (int weapon : FATE_WEAPONS)
+		{
+			if (held.getOrDefault(weapon, 0L) > 0L)
+			{
+				return weapon;
+			}
+		}
+		return 0;
+	}
+
+	/** @return whether the bot stands at Q234's last stop without a weapon of the list (it orders one from a crafter) */
+	private static boolean needsFateWeapon(ColdBot bot, Context context)
+	{
+		final ColdQuest.State state = (context.quests() == null) ? null : questState(bot, context);
+		return !_fateWeaponSink && (state != null) && !state.finished() && fateWeaponStep(state, ColdQuest.current(context.quests(), state)) && (heldFateWeapon(bot) == 0);
+	}
+
+	/** The clan reputation a clan quest's end gives (the script's range): Q508 for Palibati Queen Themis, Q509 for Daimon the White-Eyed, Q510 for 10 claws at 50 each. */
+	private static final Map<Integer, int[]> QUEST_REPUTATION = Map.of(508, new int[] { 65, 100 }, 509, new int[] { 180, 215 }, 510, new int[] { 500, 500 });
+	private static volatile java.util.function.ObjIntConsumer<ColdBot> _clanReputation = (bot, points) -> {};
+
+	/** @return the clan reputation the end of this quest gives (the script's range, rolled), 0 for a quest that gives none */
+	public static int questReputation(int quest, Random random)
+	{
+		final int[] range = QUEST_REPUTATION.get(quest);
+		return (range == null) ? 0 : (range[0] + random.nextInt((range[1] - range[0]) + 1));
+	}
+
+	/** @param reputation how the game adds clan reputation to a bot's clan (LivingClans.addQuestReputation), or null for none */
+	public static void setClanReputation(java.util.function.ObjIntConsumer<ColdBot> reputation)
+	{
+		_clanReputation = (reputation == null) ? ((bot, points) -> {}) : reputation;
+	}
+
 	/** @param gates how the game answers the gates the cold step cannot read (null: none is met) */
 	public static void setQuestGates(QuestGates gates)
 	{
@@ -4269,7 +4335,27 @@ public final class ColdLife
 		{
 			return false;
 		}
-		final long cost = (step.fish() > 0) ? 0L : questCost(bot, context); // a fishing stop paid its lures when it set off
+		final boolean fateWeapon = fateWeaponStep(state, step);
+		final long cost = ((step.fish() > 0) ? 0L : questCost(bot, context)) + ((fateWeapon && _fateWeaponSink) ? FATE_WEAPON_PRICE : 0L); // a fishing stop paid its lures when it set off
+		if (fateWeapon && !_fateWeaponSink)
+		{
+			// Q234's last stop takes a B-grade weapon of the script's list: one the bot owns, else one bought second-hand here; else it orders one from a gear crafter (wishFor) and comes back.
+			int weapon = heldFateWeapon(bot);
+			if ((weapon == 0) && (context.storage() != null) && (bot.getTown() != null))
+			{
+				weapon = context.storage().buyFromTrader(bot, bot.getTown(), FATE_WEAPONS);
+				if (weapon != 0)
+				{
+					events.add(new DecisionLog.Event(null, "Bought item " + weapon + " second-hand in " + bot.getTown() + " to hand to " + step.npcName()));
+				}
+			}
+			if (weapon == 0)
+			{
+				events.add(new DecisionLog.Event(null, "Saw " + step.npcName() + " for Fate's Whisper but has no B-grade weapon of the quest's list to hand over: it orders one from a crafter"));
+				return true;
+			}
+			bot.getItems().remove(weapon, 1L);
+		}
 		if (cost > bot.getAdena())
 		{
 			events.add(new DecisionLog.Event(null, "Saw " + step.npcName() + " for the " + questKind(bot) + " " + ColdQuest.name(context.quests(), state) + " but cannot pay the " + DecisionLog.num(cost) + " adena of what it is handed"));
@@ -4371,6 +4457,13 @@ public final class ColdLife
 		}
 		paidAdena(bot, step);
 		rewardExp(bot, before, step, context, events);
+		final int points = (bot.getClanId() == 0L) ? 0 : questReputation(step.done(), context.random());
+		if (points > 0)
+		{
+			// The clan reputation quests' real reward (Q508 to Q510: the script's addReputationScore), which the reward columns do not hold.
+			_clanReputation.accept(bot, points);
+			events.add(new DecisionLog.Event(null, "Earned its clan " + points + " reputation"));
+		}
 		final Map<Integer, Long> items = new TreeMap<>();
 		for (Map.Entry<Integer, Integer> item : step.reward().entrySet()) // the reward it got (the best of a choice)
 		{
@@ -5058,6 +5151,19 @@ public final class ColdLife
 		{
 			return; // a player's request is going: the hunters' wishes wait until it is done
 		}
+		if (needsFateWeapon(bot, context))
+		{
+			// Q234 waits on a B-grade weapon of its list: that is its order, not gear to wear (it goes into the bag at the pickup, takeFateWeapon).
+			for (int weapon : FATE_WEAPONS)
+			{
+				if (workshop.gearRecipes().stream().anyMatch(r -> r.productId() == weapon))
+				{
+					workshop.gearWish(bot.getId(), bot.getLevel(), weapon, upgradeBudget(bot, bot.getAdena(), context), now);
+					return;
+				}
+			}
+			return;
+		}
 		final LivingGear.Change wish = wishOf(gear, fit, bot.getLevel(), offersIn(shop, town), shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
 		if (wish == null)
 		{
@@ -5168,6 +5274,24 @@ public final class ColdLife
 	/**
 	 * Buys gear piece by piece on a town visit (see {@link LivingGear#shop}) and sells what it replaces.
 	 */
+	/** Picks up a Q234 weapon a crafter made for the bot (its order is ready in this town): it pays what it owes and puts the weapon in its bag, not on. */
+	private static void takeFateWeapon(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final Workshop workshop = context.workshop();
+		final GearOrders.Order order = (workshop == null) ? null : workshop.gearOrder(bot.getId());
+		if ((order == null) || (order.state() != GearOrders.State.READY) || !town.name().equals(order.town()) || !FATE_WEAPONS.contains(order.productId()) || (bot.getAdena() < order.due()))
+		{
+			return;
+		}
+		if (workshop.gearTrade(bot.getId(), town.name(), order.productId(), order.due()))
+		{
+			bot.setAdena(bot.getAdena() - order.due());
+			EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), order.due());
+			bot.getItems().takeIn(order.productId(), 1L);
+			events.add(new DecisionLog.Event(null, "Took item " + order.productId() + " from " + workshop.crafterName(order.crafter()) + " in " + town.name() + " for Fate's Whisper (" + DecisionLog.num(order.due()) + " adena)"));
+		}
+	}
+
 	private static void shopGear(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events, long now)
 	{
 		final GearShop shop = context.gear();
@@ -5175,6 +5299,7 @@ public final class ColdLife
 		{
 			return;
 		}
+		takeFateWeapon(bot, town, context, events);
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
 		final Integer weapon = gear.get(LivingGear.Slot.WEAPON);
@@ -5422,6 +5547,19 @@ public final class ColdLife
 		if ((brooch > 0L) && !bot.questDone(119) && (context.quests() != null) && (context.quests().plan(119) != null)) // (sold when Q119 is not walked)
 		{
 			keep.put(Sepulchers.ANTIQUE_BROOCH, brooch);
+		}
+		// A B-grade weapon of Q234's list waits for Fate's Whisper's last stop while the bot walks it.
+		final ColdQuest.State fate = (context.quests() == null) ? null : questState(bot, context);
+		if ((fate != null) && !fate.finished() && fate.quests().contains(234))
+		{
+			for (int weapon : FATE_WEAPONS)
+			{
+				final long count = held.getOrDefault(weapon, 0L);
+				if (count > 0L)
+				{
+					keep.put(weapon, count);
+				}
+			}
 		}
 		for (int coupon : new int[]
 		{

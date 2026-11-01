@@ -49,7 +49,7 @@ public final class LivingOlympiadBridge
 	public static boolean inCompPeriod()
 	{
 		final Olympiad olympiad = Olympiad.getInstance();
-		return (olympiad != null) && olympiad.inCompPeriod() && !olympiad.isOlympiadEnd();
+		return (olympiad != null) && olympiad.inCompPeriod() && !olympiad.isOlympiadEnd() && (olympiad.getMillisToCompEnd() >= 600_000L); // as the stock sign-up: none in the last 10 minutes
 	}
 
 	/**

@@ -3384,6 +3384,8 @@ public final class ColdLife
 	/** What Q234's weapon costs with Q234WeaponSink on: the Sword of Damascus's reference price, paid at the stop (no weapon is made). */
 	static final long FATE_WEAPON_PRICE = 13_100_000L;
 	private static volatile boolean _fateWeaponSink;
+	/** The grade of Q234's weapons (B). */
+	private static final int FATE_WEAPON_GRADE = 3;
 
 	/** @param sink Q234WeaponSink: true pays the weapon's price at Q234's last stop instead of handing over a weapon the bot owns */
 	public static void setFateWeaponSink(boolean sink)
@@ -5182,15 +5184,24 @@ public final class ColdLife
 		if (needsFateWeapon(bot, context))
 		{
 			// Q234 waits on a B-grade weapon of its list: that is its order, not gear to wear (it goes into the bag at the pickup, takeFateWeapon).
+			final GearOrders.Order placed = workshop.gearOrder(bot.getId());
+			if ((placed != null) && FATE_WEAPONS.contains(placed.productId()))
+			{
+				return; // already asked for (or being made)
+			}
 			for (int weapon : FATE_WEAPONS)
 			{
 				if (workshop.gearRecipes().stream().anyMatch(r -> r.productId() == weapon))
 				{
 					workshop.gearWish(bot.getId(), bot.getLevel(), weapon, upgradeBudget(bot, bot.getAdena(), context), now);
-					return;
+					final GearOrders.Order taken = workshop.gearOrder(bot.getId());
+					if ((taken != null) && (taken.productId() == weapon))
+					{
+						return; // a crafter can make this one now: its wish is in the book
+					}
 				}
 			}
-			return;
+			return; // shortcut: no crafter can make any of the 13 now: it hunts on and asks again at its next wish check (no log line for the wait)
 		}
 		final LivingGear.Change wish = wishOf(gear, fit, bot.getLevel(), offersIn(shop, town), shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
 		if (wish == null)
@@ -5306,7 +5317,9 @@ public final class ColdLife
 	private static void takeFateWeapon(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
 		final Workshop workshop = context.workshop();
-		final GearOrders.Order order = ((workshop == null) || !needsFateWeapon(bot, context)) ? null : workshop.gearOrder(bot.getId());
+		// A B-grade weapon ordered by a bot past B grade is Q234's (gear is never ordered below its grade): taken even when the quest got its weapon
+		// another way meanwhile or is done, so the order never strands (the spare is sold like loot once Q234 is over).
+		final GearOrders.Order order = ((workshop == null) || (LivingGear.allowedGrade(bot.getLevel()) <= FATE_WEAPON_GRADE)) ? null : workshop.gearOrder(bot.getId());
 		if ((order == null) || (order.state() != GearOrders.State.READY) || !town.name().equals(order.town()) || !FATE_WEAPONS.contains(order.productId()) || (bot.getAdena() < order.due()))
 		{
 			return;
@@ -6095,9 +6108,11 @@ public final class ColdLife
 		}
 		final LivingGear.Items items = shop.items();
 		final List<LivingGear.Piece> pieces = new ArrayList<>();
+		final ColdQuest.State fate = (context.quests() == null) ? null : questState(bot, context);
+		final boolean onFate = (fate != null) && !fate.finished() && fate.quests().contains(234); // Q234's weapon waits in the bag for Reorin, never put on
 		for (Map.Entry<Integer, Long> entry : bot.getItems().held().entrySet())
 		{
-			final LivingGear.Piece piece = shop.wearable(entry.getKey()) ? items.piece(entry.getKey()) : null;
+			final LivingGear.Piece piece = (shop.wearable(entry.getKey()) && !(onFate && FATE_WEAPONS.contains(entry.getKey()))) ? items.piece(entry.getKey()) : null;
 			for (long copy = 0; (piece != null) && (copy < Math.min(2L, entry.getValue())); copy++)
 			{
 				pieces.add(piece);

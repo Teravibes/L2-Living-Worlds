@@ -76,7 +76,7 @@ public record TravelConfig(boolean enabled, String zonesFile, int potionStock, d
 			3_600_000L,
 			10_800_000L,
 			14_400_000L
-		}, true, true, true, 40);
+		}, true, true, false, 40);
 	}
 
 	/**

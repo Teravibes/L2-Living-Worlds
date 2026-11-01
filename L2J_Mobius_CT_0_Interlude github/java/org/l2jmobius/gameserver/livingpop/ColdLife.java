@@ -5486,7 +5486,7 @@ public final class ColdLife
 		{
 			return null;
 		}
-		return wishOf(gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), bot.getLevel(), wearable(shop, shop.wishable(town, bot.getId())), shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
+		return wishOf(gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), bot.getLevel(), offersIn(shop, town, bot.getId()), shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context)); // only what is for sale: the clan buys it outright, so a piece only a crafter makes is left to the clan's craft goal (with GearTrade off nothing comes from nothing)
 	}
 
 	/** @return how far its gear is behind what its level allows (higher is weaker; 0 without gear kept per slot) */

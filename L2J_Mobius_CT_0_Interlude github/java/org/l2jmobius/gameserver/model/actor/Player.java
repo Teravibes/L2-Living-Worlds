@@ -4232,8 +4232,9 @@ public class Player extends Playable
 	
 	public void broadcastCharInfo()
 	{
-		// Client is disconnected.
-		if (isOnlineInt() == 0)
+		// Client is disconnected. An online phantom or living bot has no client but still broadcasts, or players near it
+		// never see what changes on it (a cubic from a party Mass Summon, FPC-386) until it comes into view again.
+		if ((isOnlineInt() == 0) && !(isOnline() && PhantomManager.getInstance().isPhantom(this)))
 		{
 			return;
 		}

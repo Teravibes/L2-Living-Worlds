@@ -1570,10 +1570,10 @@ public final class ColdLife
 			shopGear(bot, town, context, events, now);
 		}
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless
-		if (sellOldArrows(bot, town, context, events)) // and a new bow its arrows
-		{
-			buyArrows(bot, town, context, events, 0L);
-		}
+		sellOldArrows(bot, town, context, events); // and a new bow its arrows
+		// Arrows for the bow it wears now, also its first bow: with none to sell before, the grocer run above still saw it
+		// without a bow and bought none, so it left town unable to shoot (FPC-385).
+		buyArrows(bot, town, context, events, 0L);
 		bot.setShoppedAt(now);
 
 		// Gear the Merchant has crafted is on sale in Gludio and Giran: a hunter that can still afford a better piece of hers goes there.

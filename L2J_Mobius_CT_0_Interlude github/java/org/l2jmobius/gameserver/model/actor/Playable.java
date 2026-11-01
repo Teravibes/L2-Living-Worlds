@@ -38,6 +38,8 @@ import org.l2jmobius.gameserver.model.instancezone.Instance;
 import org.l2jmobius.gameserver.model.script.QuestState;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.network.serverpackets.EtcStatusUpdate;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
+import org.l2jmobius.gameserver.fermata.combatmeter.HealthCapture;
 
 /**
  * This class represents all Playable characters in the world.<br>
@@ -116,8 +118,15 @@ public abstract class Playable extends Creature
 			}
 			
 			// now reset currentHp to zero
-			setCurrentHp(0);
-			setDead(true);
+			try (CombatCapture.Life combatLife = CombatCapture.lifecycle(this, killer, false))
+			{
+				try (HealthCapture.Attempt combatAdjustment = combatLife == null ? null : combatLife.healthAdjustment(getCurrentHp()))
+				{
+					setCurrentHp(0);
+				}
+				
+				setDead(true, combatLife);
+			}
 		}
 		
 		// Set target to null and cancel Attack or Cast

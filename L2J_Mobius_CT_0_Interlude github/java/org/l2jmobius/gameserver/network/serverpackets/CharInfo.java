@@ -92,6 +92,16 @@ public class CharInfo extends ServerPacket
 		_heading = decoy.getHeading();
 	}
 	
+	public Player getPlayer()
+	{
+		return _player;
+	}
+	
+	public int getSubjectObjectId()
+	{
+		return _objId;
+	}
+	
 	@Override
 	public void writeImpl(GameClient client, WritableBuffer buffer)
 	{

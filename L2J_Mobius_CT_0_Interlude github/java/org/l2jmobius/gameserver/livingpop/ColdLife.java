@@ -2239,9 +2239,13 @@ public final class ColdLife
 		{
 			return true; // a raid party, a sieging clan or a clan on its quest is cold from start to end
 		}
-		if (bot.isOnSub())
+		if (bot.isOnSub() && (bot.getMainClass() == bot.getClassId()))
 		{
-			return true; // shortcut: a bot playing its subclass stays cold (the live character has no subclass set up); upgrade with Player subclass sync
+			if (DAMAGED_CLASS_LOGGED.add(bot.getId()))
+			{
+				java.util.logging.Logger.getLogger(ColdLife.class.getName()).warning("LivingPopulation: " + bot.getName() + " is on its subclass but its main class record is damaged: it does not go live.");
+			}
+			return true; // its main class record is damaged: its character's base class cannot be told, so it does not go live
 		}
 		final ColdQuest.Task hunt = (context == null) ? null : questHunt(bot, context);
 		if ((hunt != null) && isHunting(bot.getActivity()) && questOnSpot(hunt, context.catalog()))
@@ -3748,14 +3752,24 @@ public final class ColdLife
 		return noblessePath(bot, now, context, events, true);
 	}
 
+	private static volatile java.util.function.LongPredicate _classLocked = id -> false;
+	/** Bots on their subclass with a damaged main class record, logged once (staysCold). */
+	private static final Set<Long> DAMAGED_CLASS_LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	/** @param locked the bots whose class the noblesse path never changes (HotColdHandoff: a real player's character the autopilot drives) */
+	public static void setClassLocked(java.util.function.LongPredicate locked)
+	{
+		_classLocked = locked;
+	}
+
 	/**
 	 * @param inTown whether it is in town (its class changes there only, at the village master: never in the middle of a trip to a zone of its other level)
 	 */
 	public static boolean noblessePath(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean inTown)
 	{
-		if (bot.isHotLock())
+		if (bot.isHotLock() && _classLocked.test(bot.getId()))
 		{
-			return false; // a live bot changes class only cold, so its character never disagrees with its row
+			return false; // a real player's character the autopilot drives: no subclass, no class switch
 		}
 		if (bot.isOnSub() && !bot.isNoble() && subPathClosed(bot, context))
 		{
@@ -4065,7 +4079,7 @@ public final class ColdLife
 	/** @param inTown whether it is in town (the noblesse path changes its class only there) */
 	public static void progressSideQuest(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean inTown)
 	{
-		if (inTown && !bot.isHotLock() && bot.isOnSub() && !bot.isNoble() && (bot.getQuest() == null) && subPathClosed(bot, context))
+		if (inTown && bot.isOnSub() && !bot.isNoble() && (bot.getQuest() == null) && subPathClosed(bot, context))
 		{
 			// The way to noblesse closed: back to its main class at once, whatever side quest or pet quest it has under way on the subclass.
 			if (bot.getSideRun() != null)

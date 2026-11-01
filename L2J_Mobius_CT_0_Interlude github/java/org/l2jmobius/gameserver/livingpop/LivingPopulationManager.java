@@ -4349,7 +4349,7 @@ public class LivingPopulationManager
 	{
 		if (bot.getCharId() <= 0)
 		{
-			bot.setCharId(PhantomManager.getInstance().livingCharacterId(bot.getName(), bot.getClassId()));
+			bot.setCharId(PhantomManager.getInstance().livingCharacterId(bot.getName(), bot.getMainClass()));
 		}
 		return (int) bot.getCharId();
 	}

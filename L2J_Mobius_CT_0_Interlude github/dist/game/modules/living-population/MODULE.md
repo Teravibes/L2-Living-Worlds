@@ -394,8 +394,10 @@ other quest under way:
   `MaxSubclass = 0` no bot takes one (nor its quests). A bot on its subclass whose way is closed (`NoblessePath` off, a
   Possessor quest off in `quests.ini`, a raid stop no party goes for) goes back to its main class and stays there.
   `quests.ini` taking out Q373 also takes out the path's two Q373 parts.
-- **shortcut:** a bot playing its subclass stays cold (the live character has no subclass set up); a live noble is made
-  noble. Upgrade with a Player subclass sync on the handoff.
+- **Live**: a bot on its subclass goes live like any other. Its character gets the row's subclass (stock subclass, class
+  index 1; the base class is the main class) and plays the class the row plays, at the row's level, skills and gear; a
+  switch in town while live switches the character too (should it fail, the row switches back). A live noble is made noble.
+  shortcut: the character's other class is brought up to the row's level only when it is played (stock never demotes).
 
 ## Enchanting (`BotEnchanting`)
 

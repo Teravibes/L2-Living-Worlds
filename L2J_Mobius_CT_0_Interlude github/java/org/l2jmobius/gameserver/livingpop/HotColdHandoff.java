@@ -323,6 +323,7 @@ public class HotColdHandoff
 	public HotColdHandoff(ColdBotDao dao)
 	{
 		_dao = dao;
+		ColdLife.setClassLocked(id -> _pilots.contains(id) || _switchFailed.contains(id)); // a real player's character the autopilot drives never changes class or takes a subclass; nor, while live, a bot whose live switch failed
 	}
 
 	/**
@@ -1079,7 +1080,7 @@ public class HotColdHandoff
 							{
 								continue; // cooled or re-tracked since this run began
 							}
-							final boolean leveled = player.getLevel() > bot.getLevel();
+							final boolean leveled = onRowClass(bot, player) && (player.getLevel() > bot.getLevel());
 							if (leveled)
 							{
 								bot.getDecisions().add(now, null, "Reached level " + player.getLevel() + " while hot (fighting for real)");
@@ -1551,6 +1552,7 @@ public class HotColdHandoff
 		final String skills = bot.getSkills();
 		final String gear = bot.getGear();
 		final Map<Integer, Integer> enchants = bot.getEnchants(); // its town visit may read enchant scrolls (ColdLife.enchantGear)
+		final boolean onSub = bot.isOnSub();
 
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		ColdLife.advance(bot, now, 0L, life, events);
@@ -1674,6 +1676,19 @@ public class HotColdHandoff
 			entry._errandStep = ERRANDS_DONE; // could not afford a way on yet: waits by the gatekeeper
 		}
 
+		// Switched between its main class and its subclass at the village master: the character switches too (stock subclass), at the row's level,
+		// skills and gear for that class. Should the character not switch, the row goes back, so the two never disagree.
+		if (onSub != bot.isOnSub())
+		{
+			if (!switchLive(phantoms, player, bot, life))
+			{
+				bot.switchClass();
+				final boolean back = switchLive(phantoms, player, bot, life); // the character back on the row's class, level, skills and gear, whatever the failed switch left
+				_switchFailed.add(bot.getId()); // no new try while live this run (ColdLife.setClassLocked): it switches once cold
+				LOGGER.warning("LivingPopulation: " + bot.getName() + " could not change class live; " + (back ? ("it stays on its " + (bot.isOnSub() ? "subclass" : "main class") + " and switches once cold") : "its character could not be put back on the row's class either (its captures wait until they agree)") + ".");
+				bot.getDecisions().add(now, null, "Could not change class live; stays on its " + (bot.isOnSub() ? "subclass" : "main class") + " for now");
+			}
+		}
 		// A noble row makes a noble character (the Possessor quests finished cold or live).
 		if (bot.isNoble() && !player.isNoble())
 		{
@@ -2794,12 +2809,15 @@ public class HotColdHandoff
 		// With gear kept per slot it wears exactly its row's pieces; a row not converted yet keeps the tier look.
 		final List<Integer> gear = ((_life != null) && (_life.gear() != null) && (bot.getGear() != null)) ? LivingGear.items(LivingGear.decode(bot.getGear())) : null;
 		final Map<Integer, Integer> enchants = bot.getEnchants(); // the pieces it enchanted cold are worn at their enchant
+		final int mainClass = bot.getMainClass(); // the character's base class; its subclass (index 1) is the row's, played when the row plays it
+		final int subClass = bot.getSubClass();
+		final boolean onSub = bot.isOnSub();
 		final long generation = _generation.get(); // this run's token; a stop bumps it so this callback can detect a restart
 		ThreadPool.execute(() ->
 		{
 			try
 			{
-				final Player phantom = PhantomManager.getInstance().spawnLivingPopulationPhantom(id, charId, name, classId, level, expIntoLevel, adena, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location);
+				final Player phantom = PhantomManager.getInstance().spawnLivingPopulationPhantom(id, charId, name, classId, level, expIntoLevel, adena, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location, mainClass, subClass, onSub);
 				if (phantom == null)
 				{
 					failActivation(generation, bot, "spawn returned null");
@@ -3385,9 +3403,13 @@ public class HotColdHandoff
 	 */
 	private void capture(ColdBot bot, Player player, long now)
 	{
-		final int level = player.getLevel();
-		bot.setLevel(level);
-		bot.setExpIntoLevel(Math.max(0L, player.getExp() - ExperienceData.getInstance().getExpForLevel(level)));
+		final boolean sameClass = onRowClass(bot, player);
+		if (sameClass)
+		{
+			final int level = player.getLevel();
+			bot.setLevel(level);
+			bot.setExpIntoLevel(Math.max(0L, player.getExp() - ExperienceData.getInstance().getExpForLevel(level)));
+		}
 		final LivingClans clans = _clans;
 		if (clans != null)
 		{
@@ -3404,11 +3426,14 @@ public class HotColdHandoff
 		}
 		EconomyLedger.get().livePlay(bot, bot.getAdena(), player.getAdena(), now);
 		bot.setAdena(player.getAdena()); // capture the shared purse (hot earnings/spends) back to the row
-		if (bot.getSkills() != null)
+		if ((bot.getSkills() != null) && sameClass)
 		{
 			bot.setSp(player.getSp()); // SP earned for real, spent only at the trainer (the row's skills are the source of truth)
 		}
-		captureGear(bot, player, now); // upgrades first, then capture supplies matching the resulting weapon
+		if (sameClass)
+		{
+			captureGear(bot, player, now); // upgrades first, then capture supplies matching the resulting weapon
+		}
 		captureSupplies(bot, player);
 		if (PhantomManager.livingBuysCrystals())
 		{
@@ -3442,7 +3467,7 @@ public class HotColdHandoff
 		final long buffLeft = PhantomManager.getInstance().livingNewbieBuffLeft(player);
 		if (buffLeft > 0L)
 		{
-			bot.setNewbieBuff(now + buffLeft, (bot.getNewbieBuffLevel() > 0) ? bot.getNewbieBuffLevel() : level);
+			bot.setNewbieBuff(now + buffLeft, (bot.getNewbieBuffLevel() > 0) ? bot.getNewbieBuffLevel() : bot.getLevel());
 		}
 		else
 		{
@@ -3485,7 +3510,7 @@ public class HotColdHandoff
 	{
 		final ColdLife.Context life = _life;
 		final ColdLife.GearShop shop = (life == null) ? null : life.gear();
-		if ((shop == null) || (bot.getGear() == null) || (World.getInstance().findObject(player.getObjectId()) == null))
+		if ((shop == null) || (bot.getGear() == null) || (World.getInstance().findObject(player.getObjectId()) == null) || !onRowClass(bot, player))
 		{
 			return;
 		}
@@ -3572,6 +3597,42 @@ public class HotColdHandoff
 		}
 		ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
 		bot.setEnchants(PhantomManager.getInstance().livingEnchantsOf(player));
+	}
+
+	/** @return whether the character plays the class its row plays (class index 1 for the subclass): only then are its level, experience, SP and gear the row's */
+	private boolean onRowClass(ColdBot bot, Player player)
+	{
+		final boolean same = player.getClassIndex() == (bot.isOnSub() ? 1 : 0);
+		if (!same && _classMismatchLogged.add(bot.getId()))
+		{
+			LOGGER.warning("LivingPopulation: " + bot.getName() + "'s character is on class index " + player.getClassIndex() + " but its row on its " + (bot.isOnSub() ? "subclass" : "main class") + ": its level, experience, SP and gear are not read back until they agree.");
+		}
+		else if (same)
+		{
+			_classMismatchLogged.remove(bot.getId());
+		}
+		return same;
+	}
+
+	/** Bots whose live class switch failed this run: they switch only while cold. */
+	private final Set<Long> _switchFailed = ConcurrentHashMap.newKeySet();
+
+	/** Bots whose character and row disagree on the class (logged once until they agree again). */
+	private final Set<Long> _classMismatchLogged = ConcurrentHashMap.newKeySet();
+
+	/** @return whether the character switched to the row's class with the row's level, skills and gear (false on a failure or an exception) */
+	private static boolean switchLive(PhantomManager phantoms, Player player, ColdBot bot, ColdLife.Context life)
+	{
+		final List<Integer> wear = (life.gear() != null) && (bot.getGear() != null) ? LivingGear.items(LivingGear.decode(bot.getGear())) : null;
+		try
+		{
+			return phantoms.livingSwitchClass(player, bot.getMainClass(), bot.getSubClass(), bot.isOnSub(), bot.getLevel(), bot.getExpIntoLevel(), bot.getSp(), (life.skills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, wear, bot.getEnchants());
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(java.util.logging.Level.WARNING, "LivingPopulation: class switch of " + bot.getName() + " failed", e);
+			return false;
+		}
 	}
 
 	/** The progress a cooled bot carries back to its row, in plain words for its decision log. */

@@ -1254,6 +1254,13 @@ public class ColdBot
 		_noble = noble;
 	}
 
+	/** @return its main class, wherever it is now */
+	public synchronized int getMainClass()
+	{
+		final ClassRecord other = _onSub ? ClassRecord.decode(_otherClass) : null;
+		return (other == null) ? _classId : other.classId();
+	}
+
 	/** @return the level of its main class, wherever it is now */
 	public synchronized int getMainLevel()
 	{

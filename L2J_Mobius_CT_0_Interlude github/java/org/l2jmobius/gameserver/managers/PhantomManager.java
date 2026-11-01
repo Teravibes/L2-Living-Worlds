@@ -2706,6 +2706,17 @@ public class PhantomManager implements IXmlReader
 	 */
 	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location)
 	{
+		return spawnLivingPopulationPhantom(livingBotId, existingCharId, name, classId, level, expIntoLevel, adena, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location, classId, 0, false);
+	}
+
+	/**
+	 * As above, for a row with a subclass: the character gets it (index 1) and plays the class the row plays.
+	 * @param mainClassId the row's main class
+	 * @param subClassId the row's subclass (0 = none)
+	 * @param onSub whether the row plays its subclass ({@code classId} is then the subclass)
+	 */
+	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location, int mainClassId, int subClassId, boolean onSub)
+	{
 		if (location == null)
 		{
 			return null;
@@ -2737,11 +2748,11 @@ public class PhantomManager implements IXmlReader
 
 		if (phantom == null)
 		{
-			final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
+			final PlayerClass playerClass = PlayerClass.getPlayerClass(mainClassId); // made on its main class (its race, its starter items); the subclass is added below
 			final PlayerTemplate template = (playerClass == null) ? null : PlayerTemplateData.getInstance().getTemplate(playerClass);
 			if (template == null)
 			{
-				LOGGER.warning(getClass().getSimpleName() + ": No player template for class id " + classId + " (living-population bot " + livingBotId + ").");
+				LOGGER.warning(getClass().getSimpleName() + ": No player template for class id " + mainClassId + " (living-population bot " + livingBotId + ").");
 				return null;
 			}
 			if (name == null)
@@ -2788,6 +2799,15 @@ public class PhantomManager implements IXmlReader
 			}
 		}
 
+		if (((subClassId > 0) || phantom.isSubClassActive()) && !livingSubclass(phantom, mainClassId, subClassId, onSub))
+		{
+			LOGGER.warning(getClass().getSimpleName() + ": Could not put living-population bot " + livingBotId + " on its " + (onSub ? "subclass" : "main class") + "; stays cold.");
+			if (!loadedRegular)
+			{
+				GameClient.deleteCharByObjId(phantom.getObjectId());
+			}
+			return null;
+		}
 		if (loadedRegular && phantom.isDead())
 		{
 			// Saved while lying dead (it died hot and cooled, or the server stopped, before it stood up in a town). Player.load
@@ -3168,8 +3188,97 @@ public class PhantomManager implements IXmlReader
 				}
 			}
 		}
-		phantom.setPlayerClass(classId);
-		phantom.setBaseClass(classId);
+		phantom.setPlayerClass(classId); // (on its subclass the stock call changes the subclass's class)
+		if (!phantom.isSubClassActive())
+		{
+			phantom.setBaseClass(classId); // the base class is the main class only: never overwritten from a subclass
+		}
+	}
+
+	/**
+	 * Gives a Living Population character its row's subclass and puts it on the class the row plays (stock addSubClass and setActiveClass, class index 1;
+	 * both store to the database): the base class is the row's main class, index 1 the row's subclass. Before it enters the world, or while it is live.
+	 * @param phantom the character
+	 * @param mainClassId the row's main class
+	 * @param subClassId the row's subclass (0 = none)
+	 * @param onSub whether the row plays its subclass
+	 * @return whether the character is now on the class index the row plays
+	 */
+	public boolean livingSubclass(Player phantom, int mainClassId, int subClassId, boolean onSub)
+	{
+		final org.l2jmobius.gameserver.model.actor.holders.player.SubClassHolder held = phantom.getSubClasses().get(1);
+		final boolean subMatches = (subClassId > 0) && (held != null) && ((held.getId() == subClassId) || isLivingClassAncestor(held.getId(), subClassId));
+		if (phantom.isSubClassActive() && (!onSub || !subMatches || (phantom.getBaseClass() != mainClassId)))
+		{
+			phantom.setActiveClass(0);
+		}
+		if (!phantom.isSubClassActive())
+		{
+			applyLivingClass(phantom, mainClassId); // a character made while its row played the subclass gets the main class as its base
+		}
+		if ((subClassId > 0) && !subMatches)
+		{
+			if (held != null)
+			{
+				phantom.modifySubClass(1, subClassId); // a stale subclass (another bot's pick before the row tracked it): replaced
+			}
+			else
+			{
+				phantom.addSubClass(subClassId, 1);
+			}
+		}
+		if (onSub && (phantom.getSubClasses().get(1) != null) && !phantom.isSubClassActive())
+		{
+			phantom.setActiveClass(1);
+		}
+		return phantom.getClassIndex() == (onSub ? 1 : 0);
+	}
+
+	/**
+	 * A live Living Population bot changed between its main class and its subclass (in town, at the village master): the character switches (livingSubclass)
+	 * and is brought to the row's level, skills and gear for that class.
+	 * @return whether the character is on the row's class now
+	 */
+	public boolean livingSwitchClass(Player phantom, int mainClassId, int subClassId, boolean onSub, int level, long expIntoLevel, long sp, Map<Integer, Integer> skills, List<Integer> gear, Map<Integer, Integer> enchants)
+	{
+		final PhantomData data = _phantoms.get(phantom.getObjectId());
+		if (data != null)
+		{
+			unparkHunterPlaystyle(phantom, data);
+		}
+		final boolean switched = livingSubclass(phantom, mainClassId, subClassId, onSub);
+		if (switched)
+		{
+			final long target = ExperienceData.getInstance().getExpForLevel(Math.max(1, level)) + Math.max(0L, expIntoLevel);
+			if (target > phantom.getExp())
+			{
+				phantom.addExpAndSp(target - phantom.getExp(), 0); // the row played this class cold since the character last did
+				// shortcut: the character's class is only ever brought UP to the row's level when played (stock never lowers a level); upgrade if a row can lose levels
+			}
+			applyLivingClass(phantom, onSub ? subClassId : mainClassId);
+			if (skills != null)
+			{
+				applyLivingSkills(phantom, skills);
+				phantom.setSp(Math.max(0L, sp));
+			}
+			else
+			{
+				learnAllSkills(phantom);
+			}
+			if (gear != null)
+			{
+				livingWearGear(phantom, gear, enchants);
+			}
+			phantom.setCurrentHpMp(phantom.getMaxHp(), phantom.getMaxMp());
+			phantom.setCurrentCp(phantom.getMaxCp());
+		}
+		registerAutoSkills(phantom);
+		if (data != null)
+		{
+			parkHunterPlaystyle(phantom, data);
+		}
+		showLivingLook(phantom);
+		return switched;
 	}
 
 	/** @return whether {@code ancestor} is {@code classId} or a class it came from */

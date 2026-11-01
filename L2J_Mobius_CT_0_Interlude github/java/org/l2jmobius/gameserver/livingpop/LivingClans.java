@@ -3025,7 +3025,7 @@ public final class LivingClans
 		{
 			return (int) bot.getCharId();
 		}
-		final int charId = PhantomManager.getInstance().livingCharacterId(bot.getName(), bot.getClassId());
+		final int charId = PhantomManager.getInstance().livingCharacterId(bot.getName(), bot.getMainClass());
 		if (charId > 0)
 		{
 			bot.setCharId(charId);

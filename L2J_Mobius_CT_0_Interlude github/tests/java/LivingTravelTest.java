@@ -3904,6 +3904,7 @@ public class LivingTravelTest
 		bot.setSoulshots(4000L);
 		bot.setArrows(1345, 900L);
 		check("a subclass starts at 40 with nothing learned and no gear, the main class put aside", bot.addSubClass(52) && bot.isOnSub() && (bot.getClassId() == 52) && (bot.getLevel() == 40) && "".equals(bot.getGear()) && "".equals(bot.getSkills()) && (bot.getMainLevel() == 76) && !bot.addSubClass(17));
+		check("on its subclass its main class is still known (the live character's base class)", (bot.getMainClass() == 88) && (bot.getSubClass() == 52));
 		bot.setLevel(55);
 		final ColdBot reloaded = bot(1, "Near Woods", 0L, 0L, 0L, 5000);
 		reloaded.setStatsJson(bot.getStatsJson());
@@ -3943,9 +3944,15 @@ public class LivingTravelTest
 		path.setSideRun(null);
 		path.setNoble(true);
 		check("a noble goes back to its main class", ColdLife.noblessePath(path, at, context, log) && !path.isOnSub() && (path.getLevel() == 76) && (path.getClassId() == 88));
-		check("a bot on its subclass stays cold", path.switchClass() && ColdLife.staysCold(path, context) && path.switchClass() && !path.isOnSub());
+		check("a bot on its subclass may go live (its character gets the subclass)", path.switchClass() && !ColdLife.staysCold(path, context) && path.switchClass() && !path.isOnSub());
 		final ColdBot early = bot(74, "Near Woods", 50_000_000L, 10L, 2L, 5000);
 		early.setClassId(88);
+		final ColdBot pilot = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		pilot.setClassId(88);
+		pilot.setHotLock(true);
+		ColdLife.setClassLocked(id -> id == pilot.getId());
+		check("a real player's character the autopilot drives never walks the noblesse path", !ColdLife.noblessePath(pilot, at, context, new ArrayList<>()) && (pilot.getSideRun() == null) && !pilot.isOnSub());
+		ColdLife.setClassLocked(id -> false);
 		check("below 75 the path waits", !ColdLife.noblessePath(early, at, context, log) && (early.getSideRun() == null));
 		ColdLife.setNoblessePath(true, true);
 		final ColdBot quick = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);

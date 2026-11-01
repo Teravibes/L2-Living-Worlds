@@ -1259,12 +1259,6 @@ public class PhantomPartyManager
 		return true;
 	}
 
-	/** @return whether the bot carries the items the skill consumes (a living bot never gets them from thin air) */
-	private static boolean hasItemsFor(Player npc, Skill skill)
-	{
-		return (skill == null) || (skill.getItemConsumeCount() <= 0) || (npc.getInventory().getInventoryItemCount(skill.getItemConsumeId(), -1) >= skill.getItemConsumeCount());
-	}
-
 	/** Lets a living bot out of its living party's AI at once (it is cooling, or a player's invite takes it). */
 	public void leaveLivingBotParty(Player member)
 	{
@@ -4079,11 +4073,8 @@ public class PhantomPartyManager
 			{
 				return false;
 			}
-			if (!state.livingParty)
-			{
-				stockServitorCrystals(npc); // a living bot summons from the crystals it bought
-			}
-			final int summonId = PhantomServitorRules.pickSummon(id -> canCastSupportSkill(npc, npc.getKnownSkill(id), npc) && (!state.livingParty || hasItemsFor(npc, npc.getKnownSkill(id))));
+			stockServitorCrystals(npc);
+			final int summonId = PhantomServitorRules.pickSummon(id -> canCastSupportSkill(npc, npc.getKnownSkill(id), npc));
 			if (summonId == 0)
 			{
 				return false; // none learned yet, on reuse, or short of MP: retried on a later tick

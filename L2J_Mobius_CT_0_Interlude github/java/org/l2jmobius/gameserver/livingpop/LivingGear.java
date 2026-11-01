@@ -206,6 +206,12 @@ public final class LivingGear
 		{
 			return false;
 		}
+
+		/** @return whether the item is a weapon with a special ability put in (a soul crystal at the blacksmith) */
+		default boolean ability(int itemId)
+		{
+			return false;
+		}
 	}
 
 	/**
@@ -422,6 +428,10 @@ public final class LivingGear
 			return after - before;
 		}
 		final int gain = score(piece, fit) - worth(gear.get(slot), fit, items);
+		if ((slot == Slot.WEAPON) && (gear.get(Slot.WEAPON) != null) && items.ability(gear.get(Slot.WEAPON)) && (piece.grade() <= grade(gear.get(Slot.WEAPON), items)))
+		{
+			return Math.min(0, gain); // a weapon with a special ability is kept until a higher grade one replaces it (its fee would be lost)
+		}
 		if (completesSet(gear, slot, piece, fit, items))
 		{
 			return Math.max(1, gain);

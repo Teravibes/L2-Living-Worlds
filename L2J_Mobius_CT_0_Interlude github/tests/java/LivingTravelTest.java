@@ -3766,13 +3766,18 @@ public class LivingTravelTest
 		fighter.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 5), 1L);
 		fighter.getItems().takeIn(2131, 10L);
 		ColdLife.specialAbility(fighter, alpha, context, log);
+		check("short of gemstones with no trader stock, it waits (no NPC sells gemstones)", "weapon:810".equals(fighter.getGear()) && (ColdLife.heldCrystal(fighter) != null) && log.stream().anyMatch(e -> e.text().contains("lacks 87 gemstones")));
+		check("the gemstones it found wait for the blacksmith", ColdLife.keep(fighter, storageContext(10, null)).getOrDefault(2131, 0L) == 10L);
+		fighter.getItems().takeIn(2131, 87L); // found the rest
+		ColdLife.specialAbility(fighter, alpha, context, log);
 		check("at the stage, the blacksmith makes the Haste version and the enchant stays", "weapon:811".equals(fighter.getGear()) && (fighter.getEnchant(811) == 3) && (fighter.getEnchant(810) == 0));
-		check("it pays the adena and the gemstones it lacked, and uses those it had", (fighter.getAdena() == (1_000_000L - 291_000L - (87L * 1000L))) && !fighter.getItems().held().containsKey(2131) && (ColdLife.heldCrystal(fighter) == null));
+		check("it pays the blacksmith's adena and uses its gemstones", (fighter.getAdena() == (1_000_000L - 291_000L)) && !fighter.getItems().held().containsKey(2131) && (ColdLife.heldCrystal(fighter) == null));
 		ColdLife.specialAbility(fighter, alpha, context, log);
 		check("an ability weapon takes no new crystal", ColdLife.heldCrystal(fighter) == null);
 		final ColdBot poor = bot(45, "Near Woods", 1000L, 10L, 2L, 5000);
 		poor.setGear("weapon:810");
 		poor.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 5), 1L);
+		poor.getItems().takeIn(2131, 97L);
 		final boolean farOff = ColdLife.specialAbility(poor, alpha, context, log); // earns nothing yet: the fee is out of reach
 		poor.setIncomeRate(200_000.0); // the rest within a few hours of hunting
 		final boolean saving = ColdLife.specialAbility(poor, alpha, context, log);
@@ -3786,6 +3791,25 @@ public class LivingTravelTest
 		young.setGear("weapon:810");
 		ColdLife.specialAbility(young, alpha, context, log);
 		check("below 40 no crystal", ColdLife.heldCrystal(young) == null);
+		final Map<Integer, LivingGear.Piece> saPieces = Map.of(811, new LivingGear.Piece(811, "Sword - Haste", LivingGear.Kind.WEAPON, 2, "SWORD", false, false, false, 120, 60, 0, 0, 10_000L), 812, new LivingGear.Piece(812, "Better C Sword", LivingGear.Kind.WEAPON, 2, "SWORD", false, false, false, 130, 60, 0, 0, 10_000L), 813, new LivingGear.Piece(813, "B Sword", LivingGear.Kind.WEAPON, 3, "SWORD", false, false, false, 150, 70, 0, 0, 10_000L));
+		final LivingGear.Items saItems = new LivingGear.Items()
+		{
+			@Override
+			public LivingGear.Piece piece(int itemId)
+			{
+				return saPieces.get(itemId);
+			}
+
+			@Override
+			public boolean ability(int itemId)
+			{
+				return itemId == 811;
+			}
+		};
+		final LivingGear.Fit swordFit = new LivingGear.Fit("HEAVY", Set.of("SWORD"), false, true, 1);
+		final Map<LivingGear.Slot, Integer> saGear = new java.util.EnumMap<>(Map.of(LivingGear.Slot.WEAPON, 811));
+		check("a better weapon of the same grade does not replace one with a special ability", LivingGear.gain(saGear, LivingGear.Slot.WEAPON, saPieces.get(812), swordFit, saItems) <= 0);
+		check("a higher grade weapon still does", LivingGear.gain(saGear, LivingGear.Slot.WEAPON, saPieces.get(813), swordFit, saItems) > 0);
 		SoulCrystals.setRecipes(List.of(new SoulCrystals.Recipe(820, SoulCrystals.RED, 11, 2133, 10L, 1_000_000L, 821, "Haste")));
 		check("Mammon's stage 11-13 recipes are left out (raid boss souls)", SoulCrystals.recipes(820).isEmpty());
 		SoulCrystals.setRecipes(List.of());

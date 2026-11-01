@@ -397,6 +397,18 @@ public final class ColdLife
 			return buyFromTrader(bot, town, itemIds, Long.MAX_VALUE);
 		}
 
+		/** @return how many of an item the town trader holds that a bot may buy (what players' requests set aside left out) */
+		default long traderStock(String town, int itemId)
+		{
+			return 0L;
+		}
+
+		/** @return what the town trader asks a bot for one (buyFromTrader's price), 0 when it has no price */
+		default long traderSellPrice(int itemId)
+		{
+			return 0L;
+		}
+
 		/** As above, only at a price of at most {@code maxPrice}. */
 		default int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds, long maxPrice)
 		{
@@ -1560,8 +1572,9 @@ public final class ColdLife
 	 * A crystal its weapon cannot use (the weapon changed) is thrown away for a new one.
 	 * @return whether its crystal is ready and it saves for the blacksmith (it buys no shop gear meanwhile): only while the fee is within
 	 *         ABILITY_SAVE_HOURS of its hunting income, so a bot far from the fee keeps upgrading its gear
-	 * shortcut: Q350's crystal and the blacksmith are had in any town (no trip to Q350's three NPCs or a blacksmith); missing gemstones are bought at their
-	 * list price (no NPC sells them); only the regular blacksmiths' C and B abilities (stages up to 10: the A and S ones need raid boss souls).
+	 * Missing gemstones are bought from the town trader's stock (no NPC sells them), or it waits.
+	 * shortcut: Q350's crystal and the blacksmith are had in any town (no trip to Q350's three NPCs or a blacksmith); only the regular blacksmiths'
+	 * C and B abilities (stages up to 10: the A and S ones need raid boss souls).
 	 */
 	/** A bot whose crystal is ready saves for the fee (and buys no shop gear) only while its hunting earns the rest within this many hours. */
 	static final double ABILITY_SAVE_HOURS = 4.0;
@@ -1603,10 +1616,13 @@ public final class ColdLife
 		}
 		final long haveGems = bot.getItems().held().getOrDefault(recipe.gemId(), 0L);
 		final long buyGems = Math.max(0L, recipe.gems() - haveGems);
-		final long gemPrice = context.priceBook().listPrice(recipe.gemId());
-		if ((buyGems > 0L) && (gemPrice <= 0L))
+		final Storage storage = context.storage();
+		final long gemPrice = ((buyGems <= 0L) || (storage == null)) ? 0L : storage.traderSellPrice(recipe.gemId());
+		if ((buyGems > 0L) && ((gemPrice <= 0L) || (storage.traderStock(town.name(), recipe.gemId()) < buyGems)))
 		{
-			return false; // no price for the gemstones it lacks: it waits until it has found them
+			// No NPC sells gemstones: only what players and bots sold the town trader. It waits until it finds them or the trader has enough.
+			events.add(new DecisionLog.Event("wait-gems", "Its soul crystal is ready for " + recipe.effect() + " but it lacks " + buyGems + " gemstones and the trader in " + town.name() + " has too few"));
+			return false;
 		}
 		final long gemCost = buyGems * gemPrice;
 		final long cost = recipe.adena() + gemCost;
@@ -1615,12 +1631,19 @@ public final class ColdLife
 			events.add(new DecisionLog.Event("wait-ability", "Its soul crystal is ready for " + recipe.effect() + " but it saves for the blacksmith (" + DecisionLog.num(cost) + " adena)"));
 			return (cost - bot.getAdena()) <= (bot.getIncomeRate() * ABILITY_SAVE_HOURS); // it buys no gear meanwhile, unless the fee is out of reach for now
 		}
-		if (!bot.getItems().remove(crystal[2], 1L) || ((recipe.gems() - buyGems) > 0L && !bot.getItems().remove(recipe.gemId(), recipe.gems() - buyGems)))
+		for (long bought = 0L; bought < buyGems; bought++)
+		{
+			if (storage.buyFromTrader(bot, town.name(), List.of(recipe.gemId()), gemPrice) == 0)
+			{
+				return false; // the trader ran short after all: the gemstones bought wait in its bag (keep) for the next visit
+			}
+		}
+		if (!bot.getItems().remove(crystal[2], 1L) || ((recipe.gems() > 0L) && !bot.getItems().remove(recipe.gemId(), recipe.gems())))
 		{
 			return false;
 		}
-		bot.setAdena(bot.getAdena() - cost);
-		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), cost);
+		bot.setAdena(bot.getAdena() - recipe.adena()); // the gemstones were paid to the trader
+		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), recipe.adena());
 		final int enchant = bot.getEnchant(weapon);
 		gear.put(LivingGear.Slot.WEAPON, recipe.productId());
 		setGear(bot, gear, context.gear());
@@ -6442,12 +6465,19 @@ public final class ColdLife
 		{
 			return keep;
 		}
-		// Its soul crystal is never sold (specialAbility).
+		// Its soul crystal is never sold (specialAbility), nor the gemstones its weapon's recipe of that crystal takes.
 		for (Map.Entry<Integer, Long> entry : held.entrySet())
 		{
-			if (SoulCrystals.of(entry.getKey()) != null)
+			final int[] crystal = SoulCrystals.of(entry.getKey());
+			if (crystal != null)
 			{
 				keep.put(entry.getKey(), entry.getValue());
+				final Integer weapon = (bot.getGear() == null) ? null : gearOf(bot).get(LivingGear.Slot.WEAPON);
+				final SoulCrystals.Recipe recipe = (weapon == null) ? null : SoulCrystals.best(SoulCrystals.recipes(weapon), ZoneCombat.roleOf(bot.getClassId()) == ZoneCombat.Role.MAGE, crystal[0]);
+				if ((recipe != null) && (recipe.gems() > 0L))
+				{
+					keep.merge(recipe.gemId(), Math.min(recipe.gems(), held.getOrDefault(recipe.gemId(), 0L)), Math::max);
+				}
 			}
 		}
 		// Enchant scrolls of its grade (or the next, soon) wait for its gear (enchantGear).
@@ -7158,7 +7188,26 @@ public final class ColdLife
 		{
 			return items;
 		}
-		return itemId -> Enchanting.boost(items.piece(itemId), enchants.getOrDefault(itemId, 0));
+		return new LivingGear.Items()
+		{
+			@Override
+			public LivingGear.Piece piece(int itemId)
+			{
+				return Enchanting.boost(items.piece(itemId), enchants.getOrDefault(itemId, 0));
+			}
+
+			@Override
+			public boolean inSet(int chestId, int pieceId)
+			{
+				return items.inSet(chestId, pieceId); // the set rules stay with the enchanted view
+			}
+
+			@Override
+			public boolean ability(int itemId)
+			{
+				return items.ability(itemId);
+			}
+		};
 	}
 
 	private static LivingGear.Piece piece(Map<LivingGear.Slot, Integer> gear, LivingGear.Slot slot, LivingGear.Items items)

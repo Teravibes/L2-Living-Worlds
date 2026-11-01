@@ -1359,17 +1359,28 @@ public class LivingPopulationManager
 		}
 
 		@Override
+		public long traderStock(String town, int itemId)
+		{
+			return Math.max(0L, _townStock.count(town, TownStock.TRADER, itemId) - _requests.reserved(-1L).getOrDefault(itemId, 0L)); // what players' requests set aside is never sold to a bot
+		}
+
+		@Override
+		public long traderSellPrice(int itemId)
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+			return Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
+		}
+
+		@Override
 		public int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds, long maxPrice)
 		{
-			final Map<Integer, Long> reserved = _requests.reserved(-1L); // what players' requests set aside is never sold to a bot
 			for (int itemId : itemIds)
 			{
-				if ((_townStock.count(town, TownStock.TRADER, itemId) - reserved.getOrDefault(itemId, 0L)) <= 0L)
+				if (traderStock(town, itemId) <= 0L)
 				{
 					continue;
 				}
-				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
-				final long price = Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
+				final long price = traderSellPrice(itemId);
 				if ((price <= 0L) || (price > maxPrice) || (bot.getAdena() < price) || (_townStock.take(town, TownStock.TRADER, itemId, 1) == null))
 				{
 					continue;
@@ -4454,12 +4465,44 @@ public class LivingPopulationManager
 		});
 	}
 
+	/** @return the chance one last-hit kill of this monster raises a soul crystal of this stage (LevelUpCrystalData: chance + 1 in 100), 0 when it does not */
+	private static double npcCrystalChance(int npcId, int stage)
+	{
+		final Map<Integer, org.l2jmobius.gameserver.data.holders.LevelingSoulCrystalInfo> info = org.l2jmobius.gameserver.data.xml.LevelUpCrystalData.getInstance().getNpcSoulInfo(npcId);
+		final org.l2jmobius.gameserver.data.holders.LevelingSoulCrystalInfo at = (info == null) ? null : info.get(stage);
+		return ((at == null) || (at.getAbsorbCrystalType() != org.l2jmobius.gameserver.data.enums.AbsorbCrystalType.LAST_HIT)) ? 0.0 : Math.min(1.0, (at.getChance() + 1) / 100.0);
+	}
+
+	/**
+	 * A Cold Sim 4.0 span's real kills raise the soul crystal the bot holds, at each monster's own chance by its share of the kills.
+	 * shortcut: every kill counts as a last hit with the crystal's absorb used, as in the 2.0 span.
+	 */
+	private void soulCrystalKills(ColdBot bot, Map<Integer, Integer> kills, List<DecisionLog.Event> events)
+	{
+		final int total = kills.values().stream().mapToInt(Integer::intValue).sum();
+		if (total > 0)
+		{
+			levelCrystal(bot, total, stage -> kills.entrySet().stream().mapToDouble(e -> e.getValue() * npcCrystalChance(e.getKey(), stage)).sum() / total, events);
+		}
+	}
+
 	/**
 	 * A hunting span's kills raise the soul crystal the bot holds (SoulCrystals.levelUp, at its zone's chances) up to the stage its weapon's recipe takes.
 	 * shortcut: every kill counts as a last hit with the crystal's absorb used (players cast it on the monster at half HP); a live bot's crystal levels
 	 * only through the server's own quest.
 	 */
 	private void soulCrystalSpan(ColdBot bot, double kills, List<DecisionLog.Event> events)
+	{
+		if (!ColdLife.specialAbilities() || (kills <= 0.0))
+		{
+			return;
+		}
+		final String zone = bot.getZone();
+		levelCrystal(bot, kills, st -> zoneCrystalChance(zone, st), events);
+	}
+
+	/** Raises the bot's soul crystal over {@code kills} kills at these chances by stage, up to the stage its weapon takes. */
+	private void levelCrystal(ColdBot bot, double kills, java.util.function.IntToDoubleFunction chanceAt, List<DecisionLog.Event> events)
 	{
 		if (!ColdLife.specialAbilities() || (kills <= 0.0))
 		{
@@ -4475,8 +4518,7 @@ public class LivingPopulationManager
 		{
 			return;
 		}
-		final String zone = bot.getZone();
-		final int stage = SoulCrystals.levelUp(crystal[1], target, kills, st -> zoneCrystalChance(zone, st), _random);
+		final int stage = SoulCrystals.levelUp(crystal[1], target, kills, chanceAt, _random);
 		if ((stage > crystal[1]) && bot.getItems().remove(crystal[2], 1L))
 		{
 			bot.getItems().takeIn(SoulCrystals.item(crystal[0], stage), 1L);
@@ -6919,6 +6961,7 @@ public class LivingPopulationManager
 		bot.setShotsPerKill(result.shots() / kills);
 	}
 			ColdLife.useArrows(bot, kills, result.shots() / kills);
+			soulCrystalKills(bot, result.kills(), events); // its soul crystal absorbs the souls of the monsters it really killed
 		}
 		bot.drinkPotions(result.potions());
 		if (petOut != null)

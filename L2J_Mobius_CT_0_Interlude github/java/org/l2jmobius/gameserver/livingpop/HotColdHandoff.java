@@ -1294,8 +1294,9 @@ public class HotColdHandoff
 				entry._applied = ColdLife.HUNTING;
 			}
 			// Never plan a trip in the middle of a fight, nor right after going hot: every bot that went hot in one scan
-			// planned in the same tick, so a whole crowd read its Scroll of Escape together in front of the player.
-			if (!phantoms.isLivingEngaged(player) && (now >= entry._planAfter))
+			// planned in the same tick, so a whole crowd read its Scroll of Escape together in front of the player. An archer
+			// out of arrows is the exception: it can only cast, so it plans its trip for more even in a fight (FPC-385).
+			if ((!phantoms.isLivingEngaged(player) || PhantomManager.isLivingOutOfArrows(player)) && (now >= entry._planAfter))
 			{
 				step(entry, player, bot, life, now);
 			}

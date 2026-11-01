@@ -66,6 +66,7 @@ import org.l2jmobius.gameserver.livingpop.ShotCrafting;
 import org.l2jmobius.gameserver.livingpop.ShotDemand;
 import org.l2jmobius.gameserver.livingpop.TownStock;
 import org.l2jmobius.gameserver.livingpop.WantedList;
+import org.l2jmobius.gameserver.livingpop.GearRules;
 import org.l2jmobius.gameserver.livingpop.GoalPlanner;
 import org.l2jmobius.gameserver.livingpop.GoalRoute;
 import org.l2jmobius.gameserver.livingpop.LivingChat;
@@ -164,6 +165,8 @@ public class LivingTravelTest
 		testSideQuestReview();
 		testPetQuest();
 		testDowntime();
+		testGearRulesBasket();
+		testSecondHandGear();
 		testClassChangeFirst();
 		testClassTripSafety();
 		testSkillPlanner();
@@ -3830,7 +3833,7 @@ public class LivingTravelTest
 			@Override
 			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
 			{
-				return List.of();
+				return "Alpha".equals(town.name()) ? List.of(new LivingGear.Offer(pieces.get(800), 10_000L, true)) : List.of(); // the Sword of D on sale in Alpha
 			}
 
 			@Override
@@ -3886,6 +3889,7 @@ public class LivingTravelTest
 			gambler.setId(bold);
 			gambler.setGear("weapon:800");
 			gambler.getItems().takeIn(955, 10L);
+			gambler.setTown("Alpha"); // where the same sword is on sale
 			ColdLife.enchantGear(gambler, context, log);
 			if (gambler.getGear().contains("weapon:800"))
 			{
@@ -3896,7 +3900,13 @@ public class LivingTravelTest
 				broke += (gambler.getEnchant(800) == 0) ? 1 : 0;
 			}
 		}
-		check("a gambler with the money goes for +5: some reach it, some break the weapon", (broke > 0) && (reached > 0) && ((broke + reached) == 40));
+		check("a gambler with the same sword on sale in town goes for +5: some reach it, some break the weapon", (broke > 0) && (reached > 0) && ((broke + reached) == 40));
+		final ColdBot unbacked = bot(25, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+		unbacked.setId(bold);
+		unbacked.setGear("weapon:800");
+		unbacked.getItems().takeIn(955, 10L);
+		ColdLife.enchantGear(unbacked, context, log);
+		check("a gambler with the money but nowhere to buy the sword again stops at +3", (unbacked.getEnchant(800) == 3) && unbacked.getGear().contains("weapon:800"));
 		check("a broken weapon is logged", log.stream().anyMatch(e -> e.text().startsWith("Its Sword of D broke trying for +")));
 
 		// Review fixes: lower-grade scrolls it still uses are kept, a drop is weighed against its +N piece, a subclass keeps the main class's enchants.
@@ -3917,7 +3927,29 @@ public class LivingTravelTest
 		twoClass.addSubClass(52);
 		twoClass.setGear("chest:801");
 		twoClass.setEnchants(Map.of(801, 2));
-		check("cooling a subclass keeps the main class's enchants", (twoClass.getEnchant(800) == 4) && (twoClass.getEnchant(801) == 2));
+		check("each class keeps its own enchants", (twoClass.getEnchant(801) == 2) && (twoClass.getEnchant(800) == 0) && twoClass.switchClass() && (twoClass.getEnchant(800) == 4) && (twoClass.getEnchant(801) == 0) && twoClass.switchClass() && (twoClass.getEnchant(801) == 2));
+		final ColdBot pair = bot(40, "Near Woods", 0L, 10L, 2L, 5000);
+		pair.setGear("ring1:802");
+		pair.setEnchant(802, 3);
+		pair.setGear("ring1:802,ring2:802");
+		check("a second copy of an enchanted ring takes no enchant (the record is per item id)", pair.getEnchant(802) == 0);
+		check("a shield's enchant adds nothing (FuncEnchant has no shield defence case)", Enchanting.boost(new LivingGear.Piece(804, "Shield of D", LivingGear.Kind.SHIELD, 1, "SHIELD", false, false, false, 0, 0, 50, 0, 2000L), 4).pDef() == 50);
+		check("the normal scrolls by grade: C weapon 951, B armor 948", (Enchanting.normalScroll(2, true) == 951) && (Enchanting.normalScroll(3, false) == 948) && (Enchanting.normalScroll(9, true) == 0));
+		final Crystallizer.Items crystalItems = new Crystallizer.Items()
+		{
+			@Override
+			public Crystallizer.Yield yield(int itemId)
+			{
+				return new Crystallizer.Yield(1, 101L);
+			}
+
+			@Override
+			public boolean isProtected(int itemId)
+			{
+				return false;
+			}
+		};
+		check("a failed scroll leaves its crystals less half the base, as RequestEnchantItem", crystalItems.failedEnchant(800, 3).crystals() == 50L);
 	}
 
 	private static void testNoblessePath() throws Exception
@@ -3939,12 +3971,20 @@ public class LivingTravelTest
 		bot.setClassId(88);
 		bot.setGear("weapon:13,chest:24");
 		bot.setSkills("1:1,2:2");
+		bot.setGearTier(5);
+		bot.setShotItem(1467);
+		bot.setSoulshots(4000L);
+		bot.setArrows(1345, 900L);
 		check("a subclass starts at 40 with nothing learned and no gear, the main class put aside", bot.addSubClass(52) && bot.isOnSub() && (bot.getClassId() == 52) && (bot.getLevel() == 40) && "".equals(bot.getGear()) && "".equals(bot.getSkills()) && (bot.getMainLevel() == 76) && !bot.addSubClass(17));
 		bot.setLevel(55);
 		final ColdBot reloaded = bot(1, "Near Woods", 0L, 0L, 0L, 5000);
 		reloaded.setStatsJson(bot.getStatsJson());
 		check("the subclass and the class put aside survive a restart", (reloaded.getSubClass() == 52) && reloaded.isOnSub() && (reloaded.getMainLevel() == 76));
 		check("switching back restores the main class as it was", bot.switchClass() && !bot.isOnSub() && (bot.getClassId() == 88) && (bot.getLevel() == 76) && "weapon:13,chest:24".equals(bot.getGear()) && "1:1,2:2".equals(bot.getSkills()) && (bot.getSubLevel() == 55));
+		check("each class keeps its own shots and arrows", (bot.getShotItem() == 1467) && (bot.getSoulshots() == 4000L) && (bot.getArrows() == 900L) && bot.switchClass() && (bot.getSoulshots() == 0L) && (bot.getArrowItem() == 0) && bot.switchClass() && (bot.getSoulshots() == 4000L) && (bot.getArrowItem() == 1345));
+		final ColdBot.ClassRecord older = ColdBot.ClassRecord.decode("88/76/0/0/-/weapon:13");
+		check("a class record saved before (6 fields) still reads, with no tier, shots or arrows", (older != null) && (older.level() == 76) && (older.gearTier() == 0) && (older.shots() == 0L) && (ColdBot.ClassRecord.decode(older.encode()) != null));
+		check("each class keeps its own gear tier", (bot.getGearTier() == 5) && bot.switchClass() && (bot.getGearTier() == 0) && bot.switchClass() && (bot.getGearTier() == 5));
 
 		// The path on the real quest data.
 		final ColdQuest.Data data = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
@@ -3956,49 +3996,61 @@ public class LivingTravelTest
 		path.setRace("Human");
 		path.addQuestDone(ColdLife.Q_FATE);
 		final List<DecisionLog.Event> log = new ArrayList<>();
-		check("after Fate's Whisper it goes to Q373's urn for Pure Silver", ColdLife.noblessePath(path, context, log) && path.getSideRun().startsWith(ColdLife.Q_PURE_SILVER + ""));
+		final long at = 10_000_000L;
+		check("after Fate's Whisper it goes to Q373's urn for Pure Silver", ColdLife.noblessePath(path, at, context, log) && path.getSideRun().startsWith(ColdLife.Q_PURE_SILVER + ""));
 		path.setSideRun(null);
 		path.getItems().takeIn(6320, 1L);
-		check("with the Pure Silver it takes Mimir's Elixir", ColdLife.noblessePath(path, context, log) && path.getSideRun().startsWith(ColdLife.Q_MIMIR + ""));
+		check("with the Pure Silver it takes Mimir's Elixir", ColdLife.noblessePath(path, at, context, log) && path.getSideRun().startsWith(ColdLife.Q_MIMIR + ""));
 		path.setSideRun(null);
 		path.addQuestDone(ColdLife.Q_MIMIR);
-		check("then Q373's Lunargent and Hellfire Oil, on its main class", ColdLife.noblessePath(path, context, log) && path.getSideRun().startsWith(ColdLife.Q_REAGENTS + "") && !path.isOnSub());
+		check("then Q373's Lunargent and Hellfire Oil, on its main class", ColdLife.noblessePath(path, at, context, log) && path.getSideRun().startsWith(ColdLife.Q_REAGENTS + "") && !path.isOnSub());
 		path.setSideRun(null);
 		path.getItems().takeIn(6029, 5L);
 		path.getItems().takeIn(6033, 1L);
-		check("then a subclass", ColdLife.noblessePath(path, context, log) && path.isOnSub() && (path.getLevel() == 40) && log.stream().anyMatch(e -> e.text().startsWith("Takes the subclass ")));
-		check("it levels the subclass to 50 before Q241", !ColdLife.noblessePath(path, context, log) && (path.getSideRun() == null));
+		check("then a subclass", ColdLife.noblessePath(path, at, context, log) && path.isOnSub() && (path.getLevel() == 40) && log.stream().anyMatch(e -> e.text().startsWith("Takes the subclass ")));
+		check("it levels the subclass to 50 before Q241", !ColdLife.noblessePath(path, at, context, log) && (path.getSideRun() == null));
 		path.setLevel(50);
-		check("at 50 it takes Possessor of a Precious Soul 1", ColdLife.noblessePath(path, context, log) && path.getSideRun().startsWith("241"));
+		check("at 50 it takes Possessor of a Precious Soul 1", ColdLife.noblessePath(path, at, context, log) && path.getSideRun().startsWith("241"));
 		check("a subclass takes no class change", !ColdLife.classChangePending(path, context));
 		path.setSideRun(null);
 		path.setNoble(true);
-		check("a noble goes back to its main class", ColdLife.noblessePath(path, context, log) && !path.isOnSub() && (path.getLevel() == 76) && (path.getClassId() == 88));
+		check("a noble goes back to its main class", ColdLife.noblessePath(path, at, context, log) && !path.isOnSub() && (path.getLevel() == 76) && (path.getClassId() == 88));
 		check("a bot on its subclass stays cold", path.switchClass() && ColdLife.staysCold(path, context) && path.switchClass() && !path.isOnSub());
 		final ColdBot early = bot(74, "Near Woods", 50_000_000L, 10L, 2L, 5000);
 		early.setClassId(88);
-		check("below 75 the path waits", !ColdLife.noblessePath(early, context, log) && (early.getSideRun() == null));
+		check("below 75 the path waits", !ColdLife.noblessePath(early, at, context, log) && (early.getSideRun() == null));
 		ColdLife.setNoblessePath(true, true);
 		final ColdBot quick = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
 		quick.setClassId(88);
 		quick.getItems().takeIn(6029, 5L);
 		quick.getItems().takeIn(6033, 1L);
-		check("with AltSubClassWithoutQuests the subclass needs no Q234 or Q235", ColdLife.noblessePath(quick, context, log) && quick.isOnSub());
+		check("with AltSubClassWithoutQuests the subclass needs no Q234 or Q235", ColdLife.noblessePath(quick, at, context, log) && quick.isOnSub());
 		ColdLife.setNoblessePath(true, false);
 
 		// Its class changes only in town, and it never stays on its subclass with the way closed.
-		check("out of town it does not switch class", quick.switchClass() && !ColdLife.noblessePath(quick, context, log, false) && !quick.isOnSub());
-		check("in town it goes back to its subclass", ColdLife.noblessePath(quick, context, log, true) && quick.isOnSub());
+		check("out of town it does not switch class", quick.switchClass() && !ColdLife.noblessePath(quick, at, context, log, false) && !quick.isOnSub());
+		check("on its main class it farms an hour before it goes back to its subclass", !ColdLife.noblessePath(quick, at + 3_599_999L, context, log, true) && !quick.isOnSub());
+		check("in town, after the hour, it goes back to its subclass", ColdLife.noblessePath(quick, at + 3_600_000L, context, log, true) && quick.isOnSub() && (quick.getClassSince() == (at + 3_600_000L)));
+		check("it plays its subclass three hours", !ColdLife.noblessePath(quick, at + (4 * 3_600_000L) - 1L, context, log, true) && quick.isOnSub());
+		check("then switches to its main class to farm", ColdLife.noblessePath(quick, at + (4 * 3_600_000L), context, log, true) && !quick.isOnSub() && log.stream().anyMatch(e -> e.text().contains("to farm for a while")));
+		final ColdBot shared = bot(1, "Near Woods", 0L, 0L, 0L, 5000);
+		shared.setStatsJson(quick.getStatsJson());
+		check("the time it switched survives a restart", shared.getClassSince() == (at + (4 * 3_600_000L)));
+		check("and back to the subclass after the hour", ColdLife.noblessePath(quick, at + (5 * 3_600_000L), context, log, true) && quick.isOnSub());
+		ColdLife.setClassShare(3.0, 0.0);
+		check("with its stretch over and away from town it takes no new Possessor quest", (quick.getLevel() >= 0) && !ColdLife.noblessePath(quick, at + (9 * 3_600_000L), context, log, false) && quick.isOnSub() && (quick.getSideRun() == null));
+		check("MainClassHours 0 keeps it on its subclass", !ColdLife.noblessePath(quick, at + (100 * 3_600_000L), context, log, true) && quick.isOnSub());
+		ColdLife.setClassShare(3.0, 1.0);
 		ColdLife.setNoblessePath(false, false);
-		check("with the path switched off a bot on its subclass goes back to its main class", ColdLife.noblessePath(quick, context, log, true) && !quick.isOnSub() && log.stream().anyMatch(e -> e.text().contains("the way to noblesse on its subclass is closed")));
-		check("and does not go back to the subclass", !ColdLife.noblessePath(quick, context, log, true) && !quick.isOnSub());
+		check("with the path switched off a bot on its subclass goes back to its main class", ColdLife.noblessePath(quick, at, context, log, true) && !quick.isOnSub() && log.stream().anyMatch(e -> e.text().contains("the way to noblesse on its subclass is closed")));
+		check("and does not go back to the subclass", !ColdLife.noblessePath(quick, at, context, log, true) && !quick.isOnSub());
 		ColdLife.setNoblessePath(true, false);
 		final ColdQuest.Data trimmed = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
 		ColdQuest.loadPlans(trimmed, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null);
 		trimmed.disable(Set.of(241, 373));
 		check("Q373 off in quests.ini takes the path's Q373 parts out too", (trimmed.plan(ColdLife.Q_PURE_SILVER) == null) && (trimmed.plan(ColdLife.Q_REAGENTS) == null) && (data.plan(ColdLife.Q_PURE_SILVER) != null));
 		final ColdLife.Context trimmedContext = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, null, null, null, null, trimmed, 80);
-		check("with a Possessor quest off a bot on its subclass goes back to its main class", quick.switchClass() && quick.isOnSub() && ColdLife.noblessePath(quick, trimmedContext, log, true) && !quick.isOnSub());
+		check("with a Possessor quest off a bot on its subclass goes back to its main class", quick.switchClass() && quick.isOnSub() && ColdLife.noblessePath(quick, at, trimmedContext, log, true) && !quick.isOnSub());
 		quick.switchClass();
 		quick.setSideRun(new ColdQuest.State(List.of(241), 0, new HashMap<>()).encode());
 		ColdLife.progressSideQuest(quick, 0L, trimmedContext, log, true);
@@ -4008,12 +4060,33 @@ public class LivingTravelTest
 		later.setClassId(88);
 		check("a subclass starts at the server's BaseSubclassLevel", later.addSubClass(52) && (later.getLevel() == 45));
 		Subclasses.setStartLevel(Subclasses.START_LEVEL);
+		final ColdBot crafter = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		crafter.setClassId(118);
+		crafter.getItems().takeIn(6029, 5L);
+		crafter.getItems().takeIn(6033, 1L);
+		ColdLife.setNoblessePath(true, true);
+		check("a crafter never takes a subclass", !ColdLife.noblessePath(crafter, at, context, log, true) && (crafter.getSubClass() == 0));
+		ColdLife.setNoblessePath(true, false);
+		final ColdQuest.Data noBarakiel = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
+		ColdQuest.loadPlans(noBarakiel, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null);
+		noBarakiel.disable(Set.of(246));
+		final ColdLife.Context noBarakielContext = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, null, null, null, null, noBarakiel, 80);
+		final ColdBot unspent = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		unspent.setClassId(88);
+		unspent.setRace("Human");
+		check("with a later Possessor quest closed it does not start Fate's Whisper", !ColdLife.noblessePath(unspent, at, noBarakielContext, log, true) && (unspent.getSideRun() == null));
+		final ColdBot homeward = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		homeward.setClassId(88);
+		homeward.addSubClass(52);
+		homeward.setNoble(true);
+		ColdLife.setNoblessePath(false, false);
+		check("a noble on its subclass goes back to its main class with the path switched off", ColdLife.noblessePath(homeward, at, context, log, true) && !homeward.isOnSub());
 		ColdLife.setNoblessePath(true, false, false);
 		final ColdBot none = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
 		none.setClassId(88);
 		none.getItems().takeIn(6029, 5L);
 		none.getItems().takeIn(6033, 1L);
-		check("with MaxSubclass 0 no bot takes a subclass or its quests", !ColdLife.noblessePath(none, context, log) && (none.getSubClass() == 0) && (none.getSideRun() == null));
+		check("with MaxSubclass 0 no bot takes a subclass or its quests", !ColdLife.noblessePath(none, at, context, log) && (none.getSubClass() == 0) && (none.getSideRun() == null));
 		ColdLife.setNoblessePath(true, false, true);
 	}
 
@@ -5051,6 +5124,128 @@ public class LivingTravelTest
 		return new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 0L, null, null, shop);
 	}
 
+	/** The gear rules (gearing design Fix 5 and 6): one shopping list, weapon, armor, jewelry, grade floor, lag cap, resale, horizon, jewelry gate, armor by role. */
+	private static void testGearRulesBasket()
+	{
+		final Map<Integer, LivingGear.Piece> p = new HashMap<>();
+		// no grade
+		p.put(1, new LivingGear.Piece(1, "Sword 1", LivingGear.Kind.WEAPON, 0, "SWORD", false, false, false, 20, 10, 0, 0, 50L));
+		p.put(2, new LivingGear.Piece(2, "Sword 2", LivingGear.Kind.WEAPON, 0, "SWORD", false, false, false, 30, 15, 0, 0, 1000L));
+		p.put(3, new LivingGear.Piece(3, "Sword 3", LivingGear.Kind.WEAPON, 0, "SWORD", false, false, false, 40, 20, 0, 0, 3000L));
+		p.put(10, new LivingGear.Piece(10, "Tunic 1", LivingGear.Kind.CHEST, 0, "HEAVY", false, false, false, 0, 0, 20, 0, 100L));
+		p.put(11, new LivingGear.Piece(11, "Tunic 2", LivingGear.Kind.CHEST, 0, "HEAVY", false, false, false, 0, 0, 30, 0, 1000L));
+		p.put(12, new LivingGear.Piece(12, "Tunic 3", LivingGear.Kind.CHEST, 0, "HEAVY", false, false, false, 0, 0, 40, 0, 3000L));
+		p.put(20, new LivingGear.Piece(20, "Ring 1", LivingGear.Kind.RING, 0, "NONE", false, false, false, 0, 0, 0, 5, 50L));
+		p.put(21, new LivingGear.Piece(21, "Ring 2", LivingGear.Kind.RING, 0, "NONE", false, false, false, 0, 0, 0, 8, 500L));
+		// D grade
+		p.put(30, new LivingGear.Piece(30, "D Sword", LivingGear.Kind.WEAPON, 1, "SWORD", false, false, false, 60, 30, 0, 0, 10_000L));
+		p.put(31, new LivingGear.Piece(31, "D Heavy", LivingGear.Kind.CHEST, 1, "HEAVY", false, false, false, 0, 0, 60, 0, 10_000L));
+		p.put(32, new LivingGear.Piece(32, "D Light", LivingGear.Kind.CHEST, 1, "LIGHT", false, false, false, 0, 0, 45, 0, 10_000L));
+		p.put(33, new LivingGear.Piece(33, "D Heavy Legs", LivingGear.Kind.LEGS, 1, "HEAVY", false, false, false, 0, 0, 40, 0, 5000L));
+		p.put(34, new LivingGear.Piece(34, "D Light Legs", LivingGear.Kind.LEGS, 1, "LIGHT", false, false, false, 0, 0, 30, 0, 5000L));
+		p.put(35, new LivingGear.Piece(35, "D Heavy Plain", LivingGear.Kind.CHEST, 1, "HEAVY", false, false, false, 0, 0, 62, 0, 9000L));
+		final LivingGear.Items items = p::get;
+		final LivingGear.Fit fighter = new LivingGear.Fit("HEAVY", Set.of("SWORD"), false, true, 1);
+		final GearRules.Wearer heavy = new GearRules.Wearer(GearRules.Role.HEAVY, false);
+		final GearRules.Params rules = GearRules.Params.defaults();
+		final GearRules.Resale resale = id -> p.get(id).sellPrice();
+		final List<LivingGear.Offer> ng = List.of(new LivingGear.Offer(p.get(1), 100L, true), new LivingGear.Offer(p.get(2), 2000L, true), new LivingGear.Offer(p.get(3), 6000L, true), new LivingGear.Offer(p.get(10), 200L, true), new LivingGear.Offer(p.get(11), 2000L, true), new LivingGear.Offer(p.get(20), 100L, true), new LivingGear.Offer(p.get(21), 1000L, true));
+
+		// Cycle 1: weapon, armor and jewelry in one go, the best it can afford of each, weapon first.
+		final Map<LivingGear.Slot, Integer> bare = new java.util.EnumMap<>(LivingGear.Slot.class);
+		final List<LivingGear.Change> first = GearRules.basket(bare, fighter, heavy, 8, 2500L, ng, items, Set.of(), rules, GearRules.NO_TABLE, resale);
+		check("cycle 1 buys weapon, then armor, then the first ring", (first.size() >= 3) && (first.get(0).piece().itemId() == 2) && (first.get(1).piece().itemId() == 10) && (first.get(2).piece().itemId() == 20));
+
+		// Resale: the step costs its price less what the old piece sells for, so 4,500 buys Sword 3 (6,000) over Sword 2 (sells 1,000)... and the bot skips steps.
+		final Map<LivingGear.Slot, Integer> worn = new java.util.EnumMap<>(LivingGear.Slot.class);
+		worn.put(LivingGear.Slot.WEAPON, 2);
+		final List<LivingGear.Change> step = GearRules.basket(worn, fighter, heavy, 12, 5000L, ng, items, Set.of(), rules, GearRules.NO_TABLE, resale);
+		check("a step costs its price less the resale of what it replaces", !step.isEmpty() && (step.get(0).piece().itemId() == 3));
+
+		// Horizon: at 18 (two levels before D) no sword it would replace at 20, unless cheap; an empty slot is still filled.
+		final Map<LivingGear.Slot, Integer> late = new java.util.EnumMap<>(LivingGear.Slot.class);
+		late.put(LivingGear.Slot.WEAPON, 2);
+		late.put(LivingGear.Slot.CHEST, 11);
+		check("no weapon bought within the horizon of the next grade", GearRules.basket(new java.util.EnumMap<>(late), fighter, heavy, 18, 20_000L, ng, items, Set.of(), rules, GearRules.NO_TABLE, resale).stream().noneMatch(c -> c.slot() == LivingGear.Slot.WEAPON));
+		check("unless it is a small share of the budget", GearRules.basket(new java.util.EnumMap<>(late), fighter, heavy, 18, 60_000L, ng, items, Set.of(), rules, GearRules.NO_TABLE, resale).stream().anyMatch(c -> c.piece().itemId() == 3));
+
+		// Grade floor: at D the no-grade sword is not bought even when cheap; the D sword is.
+		final List<LivingGear.Offer> withD = new ArrayList<>(ng);
+		withD.add(new LivingGear.Offer(p.get(30), 20_000L, true));
+		final Map<LivingGear.Slot, Integer> atD = new java.util.EnumMap<>(LivingGear.Slot.class);
+		atD.put(LivingGear.Slot.WEAPON, 1);
+		check("no no-grade weapon at D grade", GearRules.basket(new java.util.EnumMap<>(atD), fighter, heavy, 22, 5000L, withD, items, Set.of(), rules, GearRules.NO_TABLE, resale).stream().noneMatch(c -> c.slot() == LivingGear.Slot.WEAPON));
+		check("the D weapon is bought once affordable", GearRules.basket(new java.util.EnumMap<>(atD), fighter, heavy, 22, 25_000L, withD, items, Set.of(), rules, GearRules.NO_TABLE, resale).stream().anyMatch(c -> c.piece().itemId() == 30));
+		check("jewelry may be a grade lower", GearRules.basket(new java.util.EnumMap<>(atD), fighter, heavy, 22, 150L, withD, items, Set.of(), rules, GearRules.NO_TABLE, resale).stream().anyMatch(c -> c.piece().itemId() == 20));
+
+		// Lag cap: at C (level 45) a no-grade chest is two grades behind and goes first, ahead of the weapon.
+		final Map<LivingGear.Slot, Integer> lag = new java.util.EnumMap<>(LivingGear.Slot.class);
+		lag.put(LivingGear.Slot.WEAPON, 30);
+		lag.put(LivingGear.Slot.CHEST, 10);
+		check("a slot two grades behind goes first", GearRules.order(lag, 45, items).get(0) == LivingGear.Slot.CHEST);
+
+		// Jewelry gate: with the first sword and chest, the better ring waits until sword and chest are a step ahead.
+		final Map<LivingGear.Slot, Integer> low = new java.util.EnumMap<>(LivingGear.Slot.class);
+		low.put(LivingGear.Slot.WEAPON, 1);
+		low.put(LivingGear.Slot.CHEST, 10);
+		low.put(LivingGear.Slot.RING1, 20);
+		low.put(LivingGear.Slot.RING2, 20);
+		final List<LivingGear.Offer> rings = List.of(new LivingGear.Offer(p.get(1), 100L, true), new LivingGear.Offer(p.get(2), 2000L, true), new LivingGear.Offer(p.get(3), 6000L, true), new LivingGear.Offer(p.get(10), 200L, true), new LivingGear.Offer(p.get(11), 2000L, true), new LivingGear.Offer(p.get(12), 6000L, true), new LivingGear.Offer(p.get(20), 100L, true), new LivingGear.Offer(p.get(21), 1000L, true));
+		check("jewelry step 2 waits for sword and chest step 3", GearRules.basket(new java.util.EnumMap<>(low), fighter, heavy, 10, 600L, rings, items, Set.of(LivingGear.Slot.WEAPON, LivingGear.Slot.CHEST), rules, GearRules.NO_TABLE, resale).isEmpty());
+		low.put(LivingGear.Slot.WEAPON, 2);
+		low.put(LivingGear.Slot.CHEST, 11);
+		check("step 2 sword and chest are not enough", GearRules.basket(new java.util.EnumMap<>(low), fighter, heavy, 10, 60_000L, rings, items, Set.of(LivingGear.Slot.WEAPON, LivingGear.Slot.CHEST), rules, GearRules.NO_TABLE, resale).isEmpty());
+		low.put(LivingGear.Slot.WEAPON, 3);
+		low.put(LivingGear.Slot.CHEST, 12);
+		check("and then costs at most the jewelry share", GearRules.basket(new java.util.EnumMap<>(low), fighter, heavy, 10, 6000L, rings, items, Set.of(), rules, GearRules.NO_TABLE, resale).isEmpty() && GearRules.basket(new java.util.EnumMap<>(low), fighter, heavy, 10, 60_000L, rings, items, Set.of(), rules, GearRules.NO_TABLE, resale).stream().anyMatch(c -> c.piece().itemId() == 21));
+
+		// Armor by role: a heavy fighter takes the light set the table ranks first; a set within the tie loses on the second score; set legs follow the chest.
+		final GearRules.Armor table = GearRules.table(List.of("HEAVY D 32 100 50 # light", "HEAVY D 31 98 100", "HEAVY D 35 90 100", "TANK D 31 100 90", "TANK D 32 70 100"), chest -> (chest == 32) ? Set.of(34) : (chest == 31) ? Set.of(33) : Set.of());
+		final List<LivingGear.Offer> dArmor = List.of(new LivingGear.Offer(p.get(31), 20_000L, true), new LivingGear.Offer(p.get(32), 20_000L, true), new LivingGear.Offer(p.get(33), 10_000L, true), new LivingGear.Offer(p.get(34), 10_000L, true), new LivingGear.Offer(p.get(35), 18_000L, true));
+		final Map<LivingGear.Slot, Integer> dWorn = new java.util.EnumMap<>(LivingGear.Slot.class);
+		dWorn.put(LivingGear.Slot.WEAPON, 30);
+		final List<LivingGear.Change> tie = GearRules.basket(new java.util.EnumMap<>(dWorn), fighter, heavy, 25, 100_000L, dArmor, items, Set.of(), rules, table, resale);
+		check("within the tie the second score decides (98/100 over 100/50)", tie.stream().anyMatch(c -> c.piece().itemId() == 31) && tie.stream().noneMatch(c -> c.piece().itemId() == 32));
+		check("the legs follow the chest's set", tie.stream().anyMatch(c -> c.piece().itemId() == 33));
+		final GearRules.Armor apart = GearRules.table(List.of("HEAVY D 32 100 50", "HEAVY D 31 90 100"), chest -> (chest == 32) ? Set.of(34) : Set.of(33));
+		final Map<LivingGear.Slot, Integer> lightGear = new java.util.EnumMap<>(dWorn);
+		final List<LivingGear.Change> light = GearRules.basket(lightGear, fighter, heavy, 25, 100_000L, dArmor, items, Set.of(), rules, apart, resale);
+		check("a heavy fighter wears the light set its role ranks first, with its light legs", light.stream().anyMatch(c -> c.piece().itemId() == 32) && light.stream().anyMatch(c -> c.piece().itemId() == 34) && "LIGHT".equals(GearRules.wornFit(lightGear, fighter, heavy, 25, items, apart).armor()));
+		final GearRules.Armor loop = GearRules.table(List.of("HEAVY D 31 90 50", "HEAVY D 32 92 40", "HEAVY D 35 94 30"), chest -> Set.of());
+		final Map<LivingGear.Slot, Integer> in92 = new java.util.EnumMap<>(Map.of(LivingGear.Slot.WEAPON, 30, LivingGear.Slot.CHEST, 32));
+		final Map<LivingGear.Slot, Integer> in94 = new java.util.EnumMap<>(Map.of(LivingGear.Slot.WEAPON, 30, LivingGear.Slot.CHEST, 35));
+		final Map<LivingGear.Slot, Integer> in90 = new java.util.EnumMap<>(Map.of(LivingGear.Slot.WEAPON, 30, LivingGear.Slot.CHEST, 31));
+		check("the armor order never loops (92/40 over 94/30 over 90/50)", !GearRules.chestAllowed(in92, p.get(35), heavy, 25, rules, loop) && !GearRules.chestAllowed(in92, p.get(31), heavy, 25, rules, loop) && GearRules.chestAllowed(in94, p.get(32), heavy, 25, rules, loop) && !GearRules.chestAllowed(in94, p.get(31), heavy, 25, rules, loop) && GearRules.chestAllowed(in90, p.get(35), heavy, 25, rules, loop));
+		check("a dropped chest that ranks lower is not put on", !GearRules.chestAllowed(lightGear, p.get(31), heavy, 25, rules, apart) && GearRules.chestAllowed(new java.util.EnumMap<>(dWorn), p.get(31), heavy, 25, rules, apart));
+
+		// Wish and goal: the next step to save for, and the best piece to have crafted.
+		final LivingGear.Change next = GearRules.wish(new java.util.EnumMap<>(Map.of(LivingGear.Slot.WEAPON, 2)), fighter, heavy, 12, 0L, ng, items, rules, GearRules.NO_TABLE, resale);
+		final LivingGear.Change goal = GearRules.goal(new java.util.EnumMap<>(Map.of(LivingGear.Slot.WEAPON, 1)), fighter, heavy, 12, 0L, ng, items, rules, GearRules.NO_TABLE, resale);
+		check("it saves for the next step and orders the best one", (next != null) && (next.piece().itemId() == 3) && (goal != null) && (goal.piece().itemId() == 3));
+
+		try
+		{
+			final GearRules.Armor real = GearRules.table(java.nio.file.Files.readAllLines(java.nio.file.Path.of("dist/game/modules/living-population/data/armor_ranks.tsv")), chest -> Set.of());
+			check("the shipped armor table reads: Plated Leather tops heavy damage at C, Full Plate tops tanks", (real.scores(GearRules.Role.HEAVY, 2, 398) != null) && (real.scores(GearRules.Role.HEAVY, 2, 398)[0] == 100) && (real.scores(GearRules.Role.TANK, 2, 356) != null) && (real.scores(GearRules.Role.TANK, 2, 356)[0] == 100) && real.ranks(GearRules.Role.HEALER, 5));
+		}
+		catch (java.io.IOException e)
+		{
+			check("the shipped armor table reads", false);
+		}
+		check("roles: a healer is held back by mana, a summoner by cooldowns, an archer by its bow", (GearRules.wearer(16, new LivingGear.Fit("MAGIC", Set.of(), true, true, 1), false).role() == GearRules.Role.HEALER) && GearRules.wearer(16, new LivingGear.Fit("MAGIC", Set.of(), true, true, 1), false).mpBound() && !GearRules.wearer(96, new LivingGear.Fit("MAGIC", Set.of(), true, true, 1), false).mpBound() && (GearRules.wearer(92, new LivingGear.Fit("LIGHT", Set.of("BOW"), false, false, 0), false).role() == GearRules.Role.BOW) && (GearRules.wearer(91, fighter, true).role() == GearRules.Role.TANK));
+		// The payback tiebreak: two swords the rules rank the same (same P.Atk); the one that earns its price back sooner wins, the cheaper without a valuation.
+		final Map<Integer, LivingGear.Piece> twin = new HashMap<>();
+		twin.put(50, new LivingGear.Piece(50, "Plain Twin", LivingGear.Kind.WEAPON, 0, "SWORD", false, false, false, 30, 15, 0, 0, 100L));
+		twin.put(51, new LivingGear.Piece(51, "Keen Twin", LivingGear.Kind.WEAPON, 0, "SWORD", false, false, false, 30, 15, 0, 0, 100L));
+		final LivingGear.Items twinItems = twin::get;
+		final List<LivingGear.Offer> twins = List.of(new LivingGear.Offer(twin.get(50), 1000L, true), new LivingGear.Offer(twin.get(51), 2000L, true));
+		final GearPlanner.Valuation keen = g -> (Integer.valueOf(51).equals(g.get(LivingGear.Slot.WEAPON)) ? 300.0 : (Integer.valueOf(50).equals(g.get(LivingGear.Slot.WEAPON)) ? 100.0 : 0.0));
+		final List<LivingGear.Change> byPayback = GearRules.basket(new java.util.EnumMap<>(LivingGear.Slot.class), fighter, heavy, 8, 5000L, twins, twinItems, Set.of(), rules, GearRules.NO_TABLE, id -> 0L, keen);
+		final List<LivingGear.Change> byPrice = GearRules.basket(new java.util.EnumMap<>(LivingGear.Slot.class), fighter, heavy, 8, 5000L, twins, twinItems, Set.of(), rules, GearRules.NO_TABLE, id -> 0L);
+		check("ranked the same, the piece that earns its price back sooner is bought (2,000 at 300 an hour over 1,000 at 100)", !byPayback.isEmpty() && (byPayback.get(0).piece().itemId() == 51));
+		check("without a valuation the cheaper of the two", !byPrice.isEmpty() && (byPrice.get(0).piece().itemId() == 50));
+	}
+
 	/** Miss Queen's weapon exchange coupons: once each, the weapon of her list that suits the class, and a swap. */
 	private static void testCouponWeapons() throws Exception
 	{
@@ -5134,6 +5329,21 @@ public class LivingTravelTest
 		final List<DecisionLog.Event> wait = new ArrayList<>();
 		ColdLife.advance(poor, 0L, 0L, context, wait);
 		check("saves up for a better weapon", ColdLife.HUNTING.equals(poor.getActivity()) && wait.stream().anyMatch(e -> e.text().contains("Wants a better weapon: Long Sword but it costs 5,000 and it can spend 250")));
+		// With the gear rules, the clan's gear goal for a member is the step its own town visit saves for.
+		ColdLife.setGearRules(GearRules.Params.defaults());
+		try
+		{
+			final ColdBot ruled = bot(15, "Near Woods", 4000L, 10L, 2L, 5000);
+			ruled.setGear("weapon:10,chest:22,legs:23");
+			final List<DecisionLog.Event> ruledLog = new ArrayList<>();
+			ColdLife.advance(ruled, 0L, 0L, context, ruledLog);
+			final LivingGear.Change clanPick = ColdLife.clanWish(ruled, context);
+			check("with the gear rules a clan's gear goal is the piece the member saves for itself", (clanPick != null) && ruledLog.stream().anyMatch(e -> e.text().contains("Wants a better " + clanPick.slot().label() + ": " + clanPick.piece().name() + " ")));
+		}
+		finally
+		{
+			ColdLife.setGearRules(null);
+		}
 	}
 
 	private static void testGearDrops() throws Exception
@@ -5306,6 +5516,38 @@ public class LivingTravelTest
 				stock.computeIfAbsent(town, t -> new HashMap<>()).merge(itemId, count, Long::sum);
 				bot.soldToTrader(town, itemId);
 			}
+
+			@Override
+			public Map<Integer, Long> usedGear(String town)
+			{
+				final Map<Integer, Long> used = new HashMap<>();
+				stock.getOrDefault(town, Map.of()).forEach((itemId, count) ->
+				{
+					if ((count > 0L) && (PIECES.get(itemId) != null))
+					{
+						used.put(itemId, count);
+					}
+				});
+				return used;
+			}
+
+			@Override
+			public long usedPrice(int itemId)
+			{
+				return (itemId == 11) ? 4000L : (2L * plain.catalog().vendorPrice(itemId));
+			}
+
+			@Override
+			public boolean buyUsed(ColdBot bot, String town, int itemId, long price)
+			{
+				final Map<Integer, Long> here = stock.get(town);
+				if ((here == null) || (here.getOrDefault(itemId, 0L) <= 0L))
+				{
+					return false;
+				}
+				here.merge(itemId, -1L, Long::sum);
+				return true;
+			}
 		};
 		return new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), base.gear(), base.combat(), null, storage);
 	}
@@ -5358,6 +5600,57 @@ public class LivingTravelTest
 		check("with no warehouse room, ore the trader cannot take goes to the vendor", (sold == 80L) && packed.getItems().warehouse().equals(Map.of(13, 1L)) && packed.getItems().carried().isEmpty() && (fullStock.get("Alpha").get(IRON_ORE) == 20L));
 	}
 
+	/** Gear rules, Fix 4: outgrown pieces go to the town trader, and the next bot buys them there second-hand. */
+	private static void testSecondHandGear() throws Exception
+	{
+		// Second-hand gear comes with the gear rules (GearRules); off, no bot buys from the trader's stock.
+		final Map<String, Map<Integer, Long>> offStock = new HashMap<>();
+		offStock.put("Alpha", new HashMap<>(Map.of(11, 1L)));
+		final ColdLife.Context offContext = traderContext(100, offStock, 20L);
+		final ColdBot offBot = bot(15, "Near Woods", 30_000L, 10L, 2L, 5000);
+		offBot.setGear("weapon:10,chest:20,legs:21");
+		final List<DecisionLog.Event> offLog = new ArrayList<>();
+		ColdLife.advance(offBot, 0L, 0L, offContext, offLog);
+		runUntil(offBot, 0L, offContext, offLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("with the gear rules off no bot buys second-hand", offLog.stream().noneMatch(e -> e.text().contains("second-hand")));
+		ColdLife.setGearRules(GearRules.Params.defaults());
+		try
+		{
+			testSecondHandGearOn();
+		}
+		finally
+		{
+			ColdLife.setGearRules(null);
+		}
+	}
+
+	private static void testSecondHandGearOn() throws Exception
+	{
+		final Map<String, Map<Integer, Long>> stock = new HashMap<>();
+		stock.put("Alpha", new HashMap<>(Map.of(11, 1L)));
+		final ColdLife.Context context = traderContext(100, stock, 20L);
+		final ColdBot bot = bot(15, "Near Woods", 30_000L, 10L, 2L, 5000);
+		bot.setGear("weapon:10,chest:20,legs:21");
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		ColdLife.advance(bot, 0L, 0L, context, log);
+		runUntil(bot, 0L, context, log, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a second-hand piece in the town's stock is bought when it is the cheaper step", bot.getGear().startsWith("weapon:11") && log.stream().anyMatch(e -> e.text().equals("Bought Long Sword (weapon, no grade, P.Atk 30, +10) second-hand in Alpha for 4,000 adena")) && (stock.get("Alpha").get(11) == 0L));
+		// One second-hand ring in stock and two empty ring slots: the second pick finds it gone, is refunded and buys nothing.
+		final Map<String, Map<Integer, Long>> oneRing = new HashMap<>();
+		oneRing.put("Alpha", new HashMap<>(Map.of(40, 1L)));
+		final ColdLife.Context ringContext = traderContext(100, oneRing, 20L);
+		final ColdBot ringer = bot(15, "Near Woods", 30_000L, 10L, 2L, 5000);
+		ringer.setGear("weapon:11,chest:24");
+		final long ringerBefore = ringer.getAdena();
+		final List<DecisionLog.Event> ringLog = new ArrayList<>();
+		ColdLife.advance(ringer, 0L, 0L, ringContext, ringLog);
+		runUntil(ringer, 0L, ringContext, ringLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		final long ringsWorn = java.util.Arrays.stream(ringer.getGear().split(",")).filter(pair -> pair.endsWith(":40")).count();
+		final long usedBuys = ringLog.stream().filter(e -> e.text().contains("second-hand")).count();
+		check("a second-hand piece already taken this visit is not bought from nothing", (oneRing.get("Alpha").get(40) == 0L) && (usedBuys == 1L) && (ringsWorn >= 1L) && (ringer.getAdena() <= ringerBefore)); // shortcut: the refund's amount is not pinned (a shop ring and supplies move the purse too); pin it with a ledger check if this path changes
+		check("the pieces it outgrew go to the trader, the vendor-only one to the vendor", (stock.get("Alpha").getOrDefault(20, 0L) == 1L) && (stock.get("Alpha").getOrDefault(21, 0L) == 1L) && !stock.get("Alpha").containsKey(10));
+	}
+
 	private static void testBotItems() throws Exception
 	{
 		final ColdLife.Context context = storageContext(10, null);
@@ -5385,6 +5678,14 @@ public class LivingTravelTest
 		broochHolder.addQuestDone(119);
 		check("Q620's Antique Brooch is kept only while Q119 is walked and not done", broochSold && broochKept && broochOff && !ColdLife.keep(broochHolder, withQuests).containsKey(7262));
 		check("what it does not keep counts toward its purse", bot.getItemsWorth() == (100L + 2000L + 750L));
+		// Clan reputation quests pay the script's reputation; Q234's weapon is one of the script's list the bot owns.
+		final Random rep = new Random(5);
+		final int themis = ColdLife.questReputation(508, rep);
+		check("Q508 gives 65 to 100 clan reputation, Q510 500 (10 claws at 50), Q119 none", (themis >= 65) && (themis <= 100) && (ColdLife.questReputation(510, rep) == 500) && (ColdLife.questReputation(119, rep) == 0));
+		final ColdBot fated = bot(75, "Near Woods", 0L, 10L, 2L, 5000);
+		check("no weapon of Q234's list held", ColdLife.heldFateWeapon(fated) == 0);
+		fated.getItems().takeIn(97, 1L);
+		check("a Lance in its bag is one of Q234's weapons", ColdLife.heldFateWeapon(fated) == 97);
 
 		ColdLife.pickUp(bot, Map.of(IRON_ORE, 20L), context, log);
 		check("materials join the bag as a stack", (bot.getItems().carried().get(IRON_ORE) == 20L) && (bot.getItemsWorth() == 3050L));

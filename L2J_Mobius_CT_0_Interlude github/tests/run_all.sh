@@ -84,6 +84,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/Subclasses.java"
 	"java/org/l2jmobius/gameserver/livingpop/Enchanting.java"
 	"java/org/l2jmobius/gameserver/livingpop/SoulCrystals.java"
+	"java/org/l2jmobius/gameserver/livingpop/GearRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdProgression.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdSeedPlan.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdBotStatus.java"

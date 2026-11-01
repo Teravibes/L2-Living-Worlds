@@ -222,6 +222,12 @@ public final class ColdLife
 		{
 			return false;
 		}
+
+		/** @return the armor table by role, and the armor sets (none: chests are weighed by P.Def) */
+		default GearRules.Armor armor()
+		{
+			return GearRules.NO_TABLE;
+		}
 	}
 
 	/**
@@ -379,6 +385,46 @@ public final class ColdLife
 		 */
 		default void toTrader(ColdBot bot, String town, int itemId, long count)
 		{
+		}
+
+		/**
+		 * A bot buys a piece other bots sold the town's trader, the first of these it finds there, at the stores' price (paid out of
+		 * the economy: the trader paid for it once).
+		 * @return the item it bought, 0 when none was there or it could not pay
+		 */
+		default int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds)
+		{
+			return buyFromTrader(bot, town, itemIds, Long.MAX_VALUE);
+		}
+
+		/** As above, only at a price of at most {@code maxPrice}. */
+		default int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds, long maxPrice)
+		{
+			return 0;
+		}
+
+		/**
+		 * @param town a town
+		 * @return the gear in the town's stock a bot can buy second-hand (item id to count), what other bots sold its trader
+		 */
+		default Map<Integer, Long> usedGear(String town)
+		{
+			return Map.of();
+		}
+
+		/** @return what a second-hand piece costs in the town's stores (0 when it is not sold there) */
+		default long usedPrice(int itemId)
+		{
+			return 0L;
+		}
+
+		/**
+		 * A bot buys a second-hand piece out of the town's stock; its owners are paid.
+		 * @return whether one was there
+		 */
+		default boolean buyUsed(ColdBot bot, String town, int itemId, long price)
+		{
+			return false;
 		}
 
 		/**
@@ -1610,8 +1656,8 @@ public final class ColdLife
 	 * on its weapon, and only while it could buy the weapon again. A weapon scroll goes on the weapon, an armor scroll on the least enchanted armor
 	 * or jewelry piece of its grade. A normal scroll that fails breaks the piece into crystals; a blessed one sets it back to +0. Cold bots only
 	 * (a live character's items are left as they are).
-	 * shortcut: a piece worn twice (two of one ring) is not enchanted (enchants are kept per item id); a broken piece gives its base crystals,
-	 * without the enchant's extra ones; scrolls come only from drops and spoils (the bots do not buy them from the town traders).
+	 * A broken piece leaves the crystals the stock failure leaves. Normal scrolls to the safe level may be bought from the town trader (buyScrolls).
+	 * shortcut: a piece worn twice (two of one ring) is not enchanted (enchants are kept per item id); blessed scrolls come only from drops and spoils.
 	 */
 	public static void enchantGear(ColdBot bot, Context context, List<DecisionLog.Event> events)
 	{
@@ -1651,7 +1697,7 @@ public final class ColdLife
 					gear.remove(slot);
 					setGear(bot, gear, shop); // the enchant record goes with it
 					final Crystallizer.Items crystals = (context.storage() == null) ? null : context.storage().crystalItems();
-					final Crystallizer.Yield yield = (crystals == null) ? null : crystals.yield(piece.itemId());
+					final Crystallizer.Yield yield = (crystals == null) ? null : crystals.failedEnchant(piece.itemId(), level);
 					if ((yield != null) && (yield.crystals() > 0L))
 					{
 						bot.getItems().takeIn(yield.crystalItem(), yield.crystals());
@@ -1664,6 +1710,76 @@ public final class ColdLife
 		}
 	}
 
+	/**
+	 * A bot buys from the town trader's stock (what players and bots sold it) the normal scrolls that take what it wears to the safe level, where a
+	 * scroll cannot fail, out of what it may spend on gear (never its reserve, nor the money held back for its next grade). Past the safe level it reads only the scrolls it finds.
+	 */
+	private static void buyScrolls(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final GearShop shop = context.gear();
+		final Storage storage = context.storage();
+		if (!_enchanting || bot.isHotLock() || (shop == null) || (storage == null) || (bot.getGear() == null))
+		{
+			return;
+		}
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		final Map<Integer, Long> wanted = new TreeMap<>(); // scroll item id to how many its gear still takes to the safe level
+		for (Map.Entry<LivingGear.Slot, Integer> entry : gear.entrySet())
+		{
+			final LivingGear.Piece piece = shop.items().piece(entry.getValue());
+			if ((piece == null) || (piece.grade() < 1) || piece.shadow() || (entry.getKey() == LivingGear.Slot.SHIELD) || (java.util.Collections.frequency(gear.values(), entry.getValue()) > 1))
+			{
+				continue;
+			}
+			final int missing = Enchanting.safe(piece.fullBody()) - bot.getEnchant(piece.itemId());
+			final int scroll = Enchanting.normalScroll(piece.grade(), entry.getKey() == LivingGear.Slot.WEAPON);
+			if ((missing > 0) && (scroll > 0))
+			{
+				wanted.merge(scroll, (long) missing, Long::sum);
+			}
+		}
+		for (Map.Entry<Integer, Long> want : wanted.entrySet())
+		{
+			long bought = 0L;
+			final long spentBefore = bot.getAdena();
+			for (long need = want.getValue() - bot.getItems().held().getOrDefault(want.getKey(), 0L); need > 0L; need--)
+			{
+				if (storage.buyFromTrader(bot, town.name(), List.of(want.getKey()), upgradeBudget(bot, bot.getAdena(), context) - bot.getGradeReserve()) == 0)
+				{
+					break; // none left there, or more than it may spend
+				}
+				bought++;
+			}
+			if (bought > 0L)
+			{
+				events.add(new DecisionLog.Event(null, "Bought " + bought + " enchant scroll(s) (item " + want.getKey() + ") from the trader in " + town.name() + " for " + DecisionLog.num(spentBefore - bot.getAdena()) + " adena"));
+			}
+		}
+	}
+
+	/**
+	 * @return whether a gambler has a weapon to fall back on if its weapon breaks: the same weapon on sale in this town now within what its gear
+	 *         shopping may spend (not while saving for a quest stop, nor out of its reserve or the money held for its next grade)
+	 */
+	private static boolean gambleBackup(ColdBot bot, LivingGear.Piece weapon, Context context)
+	{
+		final GearShop shop = context.gear();
+		final Town town = (bot.getTown() == null) ? null : context.catalog().town(bot.getTown());
+		if ((town == null) || (questCost(bot, context) > 0L))
+		{
+			return false;
+		}
+		final long budget = upgradeBudget(bot, bot.getAdena(), context) - bot.getGradeReserve(); // what its gear shopping may spend (shopGear)
+		for (LivingGear.Offer offer : withUsed(offersIn(shop, town), town, context, shop))
+		{
+			if ((offer.piece().itemId() == weapon.itemId()) && (offer.price() > 0L) && (offer.price() <= budget))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** @return the worn slot a scroll goes on, or null when no piece wants it */
 	private static LivingGear.Slot enchantTarget(ColdBot bot, Map<LivingGear.Slot, Integer> gear, Enchanting.Scroll scroll, LivingGear.Items items, Context context)
 	{
@@ -1673,13 +1789,13 @@ public final class ColdLife
 		{
 			final LivingGear.Piece piece = items.piece(entry.getValue());
 			final boolean onWeapon = entry.getKey() == LivingGear.Slot.WEAPON;
-			if ((piece == null) || (piece.grade() != scroll.grade()) || (onWeapon != scroll.weapon()) || piece.shadow() || (java.util.Collections.frequency(gear.values(), entry.getValue()) > 1))
+			if ((piece == null) || (piece.grade() != scroll.grade()) || (onWeapon != scroll.weapon()) || piece.shadow() || (entry.getKey() == LivingGear.Slot.SHIELD) || (java.util.Collections.frequency(gear.values(), entry.getValue()) > 1))
 			{
-				continue;
+				continue; // (a shield's enchant adds nothing on this server: FuncEnchant has no shield defence case)
 			}
-			final long price = Math.max(context.priceBook().listPrice(piece.itemId()), piece.sellPrice() * 2L);
 			final int level = bot.getEnchant(piece.itemId());
-			final int target = Enchanting.target(scroll, onWeapon, piece.fullBody(), Enchanting.gambler(bot.getId()), (price > 0L) && (questCost(bot, context) <= 0L) && (upgradeBudget(bot, bot.getAdena(), context) >= price)); // it could buy the weapon again on this visit (not while saving for a quest, nor from its reserve)
+			final boolean gambler = onWeapon && !scroll.blessed() && Enchanting.gambler(bot.getId());
+			final int target = Enchanting.target(scroll, onWeapon, piece.fullBody(), gambler, gambler && gambleBackup(bot, piece, context));
 			if ((level < target) && (level < bestLevel))
 			{
 				best = entry.getKey();
@@ -1762,12 +1878,20 @@ public final class ColdLife
 		{
 			shopGear(bot, town, context, events, now);
 		}
-		// Then it reads the enchant scrolls it found on the gear it wears now (not on a piece it was about to replace); a piece that breaks is bought again.
+		// Then it reads the enchant scrolls it found or buys on the gear it wears now (not on a piece it was about to replace); a piece that breaks is bought again.
 		final String worn = bot.getGear();
-		enchantGear(bot, context, events);
-		if ((questCost(bot, context) <= 0L) && !java.util.Objects.equals(worn, bot.getGear())) // (even while it saves: it does not hunt without the piece)
+		if (buysGear)
 		{
-			shopGear(bot, town, context, events, now);
+			buyScrolls(bot, town, context, events);
+		}
+		enchantGear(bot, context, events);
+		if (!java.util.Objects.equals(worn, bot.getGear()))
+		{
+			wearSaved(bot, context, events); // a broken weapon: a better piece in its bag goes on first
+			if (questCost(bot, context) <= 0L) // (even while it saves for the blacksmith: it does not hunt without the piece)
+			{
+				shopGear(bot, town, context, events, now);
+			}
 		}
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless
 		if (sellOldArrows(bot, town, context, events)) // and a new bow its arrows
@@ -2946,7 +3070,7 @@ public final class ColdLife
 				continue;
 			}
 			final LivingGear.Piece chosen = trial.get(0).piece();
-			final List<LivingGear.Change> changes = LivingGear.wearDrops(gear, List.of(chosen), fit, bot.getLevel(), shop.items());
+			final List<LivingGear.Change> changes = LivingGear.wearDrops(gear, List.of(chosen), fit, bot.getLevel(), withEnchants(bot, shop.items()));
 			if (changes.isEmpty())
 			{
 				continue;
@@ -3446,6 +3570,10 @@ public final class ColdLife
 		final ColdQuest.Task step = questVisit(bot, context);
 		if (step != null)
 		{
+			if (waitsForFateWeapon(bot, town, context, events))
+			{
+				return false; // no trip to Reorin without the weapon: it hunts, its crafter order is posted (wishFor) and picked up (takeFateWeapon)
+			}
 			return (questCost(bot, context) <= bot.getAdena()) && visitQuestNpc(bot, town, step, now, context, events); // it waits until it can pay what the NPC is handed
 		}
 		final ClassPath.Quest quest = bot.getQuest();
@@ -3624,6 +3752,60 @@ public final class ColdLife
 	private static volatile boolean _noblessePath = true;
 	private static volatile boolean _subclassWithoutQuests;
 	private static volatile boolean _subclassesAllowed = true;
+	private static volatile long _subStintMs = 3L * 3_600_000L; // SubclassHours
+	private static volatile long _mainStintMs = 1L * 3_600_000L; // MainClassHours
+
+	/**
+	 * The time share on the way to noblesse: a bot plays its subclass this long, then its main class this long (to farm), and so on, switching in town
+	 * and never in the middle of a quest.
+	 * @param subHours hours on the subclass per stretch (SubclassHours)
+	 * @param mainHours hours on the main class per stretch (MainClassHours); 0 = it goes back to its subclass at once, as without the share
+	 */
+	public static void setClassShare(double subHours, double mainHours)
+	{
+		_subStintMs = Math.max(0L, Math.round(subHours * 3_600_000.0));
+		_mainStintMs = Math.max(0L, Math.round(mainHours * 3_600_000.0));
+	}
+
+	/** @return whether the bot shares its time between its classes (both stretches set) */
+	private static boolean classShare()
+	{
+		return (_subStintMs > 0L) && (_mainStintMs > 0L);
+	}
+
+	/** @return whether the bot has no gear order a crafter took: a piece being made for one class is fetched before it plays the other (a mere wish is dropped at the switch) */
+	private static boolean noGearOrder(ColdBot bot, Context context)
+	{
+		final GearOrders.Order order = (context.workshop() == null) ? null : context.workshop().gearOrder(bot.getId());
+		return (order == null) || (order.state() == GearOrders.State.WISH);
+	}
+
+	/**
+	 * Switches the bot's class (not while a crafter makes or holds a piece it ordered: it fetches that first), notes when, reads its gear tier from what the class wears (a row saved before the tier was kept per class), leaves its
+	 * party (made for the other class's level) and forgets the other class's hunting rates.
+	 */
+	private static boolean switchClass(ColdBot bot, long now, Context context)
+	{
+		if (!noGearOrder(bot, context) || !bot.switchClass())
+		{
+			return false;
+		}
+		bot.setClassSince(now);
+		if (context.workshop() != null)
+		{
+			context.workshop().gearClear(bot.getId()); // a wish for the other class's piece (an order a crafter took is never left behind: noGearOrder)
+		}
+		if ((context.gear() != null) && (bot.getGear() != null))
+		{
+			setGear(bot, gearOf(bot), context.gear());
+		}
+		bot.setParty(0L, 0L);
+		bot.setKillRate(0.0);
+		bot.setSoloKillRate(0.0);
+		bot.setShotsPerKill(0.0);
+		bot.setPotionRate(0.0);
+		return true;
+	}
 
 	/**
 	 * @param on whether bots take a subclass and work toward noblesse (NoblessePath)
@@ -3652,16 +3834,16 @@ public final class ColdLife
 		{
 			return true;
 		}
-		for (int[] step : POSSESSOR)
+		final boolean raidsUnread = _raidBosses.on() && _raidBosses.levels().isEmpty(); // a start: the raid director has not read its bosses yet, so raids wait
+		for (int[] step : POSSESSOR) // every quest still ahead, so a raid stop no party goes for closes the way before the bot spends on it
 		{
 			if (!bot.questDone(step[0]))
 			{
 				final ColdQuest.Plan plan = context.quests().plan(step[0]);
-				if ((plan != null) && _raidBosses.on() && _raidBosses.levels().isEmpty())
+				if ((plan == null) || (!raidsUnread && !raidsReachable(plan, Math.max(step[1], bot.isOnSub() ? bot.getLevel() : bot.getSubLevel()))))
 				{
-					return false; // the raid director has not read its bosses yet (a start): not closed, it waits
+					return true;
 				}
-				return (plan == null) || !raidsReachable(plan, Math.max(step[1], bot.isOnSub() ? bot.getLevel() : bot.getSubLevel()));
 			}
 		}
 		return false;
@@ -3675,15 +3857,15 @@ public final class ColdLife
 	 * 65, Q247 at 75); the last makes it a noble. A noble goes back to its main class and stays there.
 	 * @return whether it did something (took a quest or switched class): no side quest is drawn then
 	 */
-	public static boolean noblessePath(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	public static boolean noblessePath(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{
-		return noblessePath(bot, context, events, true);
+		return noblessePath(bot, now, context, events, true);
 	}
 
 	/**
 	 * @param inTown whether it is in town (its class changes there only, at the village master: never in the middle of a trip to a zone of its other level)
 	 */
-	public static boolean noblessePath(ColdBot bot, Context context, List<DecisionLog.Event> events, boolean inTown)
+	public static boolean noblessePath(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean inTown)
 	{
 		if (bot.isHotLock())
 		{
@@ -3693,9 +3875,18 @@ public final class ColdLife
 		{
 			// The way to noblesse is closed (switched off, a quest taken out, a boss no party goes for): back to its main class, so it is not left on its
 			// subclass (and cold) for good.
-			if (inTown && bot.switchClass())
+			if (inTown && switchClass(bot, now, context))
 			{
 				events.add(new DecisionLog.Event(null, "Goes back to its main class " + ClassPath.name(bot.getClassId()) + ": the way to noblesse on its subclass is closed"));
+				return true;
+			}
+			return false;
+		}
+		if (bot.isNoble())
+		{
+			if (inTown && bot.isOnSub() && switchClass(bot, now, context))
+			{
+				events.add(new DecisionLog.Event(null, "Goes back to its main class " + ClassPath.name(bot.getClassId()) + " now that it is a noble"));
 				return true;
 			}
 			return false;
@@ -3704,20 +3895,11 @@ public final class ColdLife
 		{
 			return false;
 		}
-		if (bot.isNoble())
-		{
-			if (inTown && bot.isOnSub() && bot.switchClass())
-			{
-				events.add(new DecisionLog.Event(null, "Goes back to its main class " + ClassPath.name(bot.getClassId()) + " now that it is a noble"));
-				return true;
-			}
-			return false;
-		}
 		if (bot.getSubClass() == 0)
 		{
-			if (!_subclassesAllowed || (bot.getLevel() < Subclasses.MAIN_LEVEL) || (Subclasses.second(bot.getClassId()) < 0))
+			if (!_subclassesAllowed || (bot.getLevel() < Subclasses.MAIN_LEVEL) || (Subclasses.second(bot.getClassId()) < 0) || isCrafter(bot.getClassId()) || subPathClosed(bot, context))
 			{
-				return false; // (no quests toward a subclass the server does not allow)
+				return false; // (no quests toward a subclass the server does not allow, nor one whose way is closed; a crafter stays a crafter)
 			}
 			if (!_subclassWithoutQuests)
 			{
@@ -3743,14 +3925,25 @@ public final class ColdLife
 			{
 				return false;
 			}
+			bot.setClassSince(now);
 			events.add(new DecisionLog.Event(null, "Takes the subclass " + ClassPath.name(sub) + " at the village master and plays it from level " + Subclasses.startLevel()));
 			return true;
 		}
 		if (!bot.isOnSub())
 		{
-			if (inTown && !subPathClosed(bot, context) && bot.switchClass())
+			if (inTown && (!classShare() || ((now - bot.getClassSince()) >= _mainStintMs)) && !subPathClosed(bot, context) && switchClass(bot, now, context))
 			{
 				events.add(new DecisionLog.Event(null, "Switches to its subclass " + ClassPath.name(bot.getClassId()) + " to work toward noblesse"));
+				return true;
+			}
+			return false;
+		}
+		if (classShare() && ((now - bot.getClassSince()) >= _subStintMs))
+		{
+			// Its stretch on the subclass is over: no new Possessor quest, it switches to its main class to farm at its next town visit.
+			if (inTown && switchClass(bot, now, context))
+			{
+				events.add(new DecisionLog.Event(null, "Switches to its main class " + ClassPath.name(bot.getClassId()) + " to farm for a while, then back to its subclass"));
 				return true;
 			}
 			return false;
@@ -3807,7 +4000,8 @@ public final class ColdLife
 	private static boolean startPathQuest(ColdBot bot, int quest, Context context, List<DecisionLog.Event> events)
 	{
 		final ColdQuest.Plan plan = context.quests().plan(quest);
-		if ((plan == null) || (context.quests().totalCost(quest) > bot.getAdena()) || !raidsReachable(plan, bot.getLevel()))
+		final long sink = ((quest == Q_FATE) && _fateWeaponSink) ? FATE_WEAPON_PRICE : 0L; // Q234WeaponSink: the weapon's price at the last stop
+		if ((plan == null) || ((context.quests().totalCost(quest) + sink) > bot.getAdena()) || !raidsReachable(plan, bot.getLevel()))
 		{
 			return false; // it hunts and comes back to it
 		}
@@ -3825,6 +4019,83 @@ public final class ColdLife
 	}
 
 	private static volatile QuestGates _questGates = (bot, gate) -> false;
+
+	/** Q234 Fate's Whisper: its last stop takes one B-grade weapon of this list (the script's WEAPONS, its first choice first). */
+	public static final List<Integer> FATE_WEAPONS = List.of(79, 97, 171, 175, 210, 234, 268, 287, 2626, 7883, 7889, 7893, 7901);
+	/** What Q234's weapon costs with Q234WeaponSink on: the Sword of Damascus's reference price, paid at the stop (no weapon is made). */
+	static final long FATE_WEAPON_PRICE = 13_100_000L;
+	private static volatile boolean _fateWeaponSink;
+	/** The grade of Q234's weapons (B). */
+	private static final int FATE_WEAPON_GRADE = 3;
+
+	/** @param sink Q234WeaponSink: true pays the weapon's price at Q234's last stop instead of handing over a weapon the bot owns */
+	public static void setFateWeaponSink(boolean sink)
+	{
+		_fateWeaponSink = sink;
+	}
+
+	/** @return whether this is Q234's last stop, the one that takes the B-grade weapon */
+	static boolean fateWeaponStep(ColdQuest.State state, ColdQuest.Task step)
+	{
+		return (state != null) && !state.quests().isEmpty() && (state.quests().get(0) == 234) && (step != null) && step.takes().containsKey(FATE_WEAPONS.get(0));
+	}
+
+	/** @return a weapon of Q234's list in its bag or warehouse, 0 for none */
+	public static int heldFateWeapon(ColdBot bot)
+	{
+		final Map<Integer, Long> held = bot.getItems().held();
+		for (int weapon : FATE_WEAPONS)
+		{
+			if (held.getOrDefault(weapon, 0L) > 0L)
+			{
+				return weapon;
+			}
+		}
+		return 0;
+	}
+
+	/** @return whether the bot stands at Q234's last stop without a weapon of the list (it orders one from a crafter) */
+	private static boolean needsFateWeapon(ColdBot bot, Context context)
+	{
+		final ColdQuest.State state = (context.quests() == null) ? null : questState(bot, context);
+		return !_fateWeaponSink && (state != null) && !state.finished() && fateWeaponStep(state, ColdQuest.current(context.quests(), state)) && (heldFateWeapon(bot) == 0);
+	}
+
+	/**
+	 * Before it walks to Q234's last stop without a weapon: one bought second-hand from this town's trader when there is one.
+	 * @return whether it still has none (it does not go to Reorin then)
+	 */
+	private static boolean waitsForFateWeapon(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		if (!needsFateWeapon(bot, context))
+		{
+			return false;
+		}
+		final int bought = ((context.storage() == null) || (town == null)) ? 0 : context.storage().buyFromTrader(bot, town.name(), FATE_WEAPONS);
+		if (bought != 0)
+		{
+			events.add(new DecisionLog.Event(null, "Bought item " + bought + " second-hand in " + town.name() + " for Fate's Whisper"));
+			return false;
+		}
+		return true;
+	}
+
+	/** The clan reputation a clan quest's end gives (the script's range): Q508 for Palibati Queen Themis, Q509 for Daimon the White-Eyed, Q510 for 10 claws at 50 each. */
+	private static final Map<Integer, int[]> QUEST_REPUTATION = Map.of(508, new int[] { 65, 100 }, 509, new int[] { 180, 215 }, 510, new int[] { 500, 500 });
+	private static volatile java.util.function.ObjIntConsumer<ColdBot> _clanReputation = (bot, points) -> {};
+
+	/** @return the clan reputation the end of this quest gives (the script's range, rolled), 0 for a quest that gives none */
+	public static int questReputation(int quest, Random random)
+	{
+		final int[] range = QUEST_REPUTATION.get(quest);
+		return (range == null) ? 0 : (range[0] + random.nextInt((range[1] - range[0]) + 1));
+	}
+
+	/** @param reputation how the game adds clan reputation to a bot's clan (LivingClans.addQuestReputation), or null for none */
+	public static void setClanReputation(java.util.function.ObjIntConsumer<ColdBot> reputation)
+	{
+		_clanReputation = (reputation == null) ? ((bot, points) -> {}) : reputation;
+	}
 
 	/** @param gates how the game answers the gates the cold step cannot read (null: none is met) */
 	public static void setQuestGates(QuestGates gates)
@@ -3916,7 +4187,7 @@ public final class ColdLife
 				bot.setSideRun(null);
 				events.add(new DecisionLog.Event(null, "Drops the quest it walked on its subclass"));
 			}
-			noblessePath(bot, context, events, true);
+			noblessePath(bot, now, context, events, true);
 			return;
 		}
 		if ((context.quests() == null) || (bot.getQuest() != null) || petInProgress(bot))
@@ -3938,7 +4209,7 @@ public final class ColdLife
 			}
 			return;
 		}
-		if (noblessePath(bot, context, events, inTown))
+		if (noblessePath(bot, now, context, events, inTown))
 		{
 			return;
 		}
@@ -3948,6 +4219,7 @@ public final class ColdLife
 		}
 		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
 		// Q234 and Q235 are walked by the noblesse path only (it starts them in order, and not at all with the path off or no subclasses).
+		// A real player's character on autopilot (negative row id) never takes Q234: its last stop spends the player's own weapon or adena, the player's call.
 		final List<Integer> open = new ArrayList<>();
 		final List<Double> weights = new ArrayList<>();
 		double total = 0.0;
@@ -4653,6 +4925,10 @@ public final class ColdLife
 		{
 			return "needs " + DecisionLog.num(cost) + " adena for what " + step.npcName() + " is handed";
 		}
+		if (needsFateWeapon(bot, context))
+		{
+			return "waits for a B-grade weapon of Fate's Whisper's list (bought second-hand or ordered from a crafter)";
+		}
 		final Town target = (town == null) ? null : questTown(step, town, context);
 		if (target == null)
 		{
@@ -4752,7 +5028,8 @@ public final class ColdLife
 			return 0L;
 		}
 		final ColdQuest.Task task = ColdQuest.current(context.quests(), state);
-		return ((task != null) && (task.fish() > 0)) ? 0L : context.quests().cost(state.quests().get(0), state.task()); // a fishing stop pays its lures as it casts (visitQuestNpc), nothing is held for it
+		final long fate = (_fateWeaponSink && fateWeaponStep(state, task)) ? FATE_WEAPON_PRICE : 0L; // Q234WeaponSink: the weapon's price, held for and paid like any stop's cost
+		return ((task != null) && (task.fish() > 0)) ? 0L : (context.quests().cost(state.quests().get(0), state.task()) + fate); // a fishing stop pays its lures as it casts (visitQuestNpc), nothing is held for it
 	}
 
 	/** At a quest NPC: does the stop (items handed over and taken, the reward on the last one). @return whether it was a quest stop */
@@ -4764,7 +5041,27 @@ public final class ColdLife
 		{
 			return false;
 		}
-		final long cost = (step.fish() > 0) ? 0L : questCost(bot, context); // a fishing stop paid its lures when it set off
+		final boolean fateWeapon = fateWeaponStep(state, step);
+		final long cost = (step.fish() > 0) ? 0L : questCost(bot, context); // a fishing stop paid its lures when it set off (with Q234WeaponSink, Q234's weapon price is in it)
+		if (fateWeapon && !_fateWeaponSink)
+		{
+			// Q234's last stop takes a B-grade weapon of the script's list: one the bot owns, else one bought second-hand here; else it orders one from a gear crafter (wishFor) and comes back.
+			int weapon = heldFateWeapon(bot);
+			if ((weapon == 0) && (context.storage() != null) && (bot.getTown() != null))
+			{
+				weapon = context.storage().buyFromTrader(bot, bot.getTown(), FATE_WEAPONS);
+				if (weapon != 0)
+				{
+					events.add(new DecisionLog.Event(null, "Bought item " + weapon + " second-hand in " + bot.getTown() + " to hand to " + step.npcName()));
+				}
+			}
+			if (weapon == 0)
+			{
+				events.add(new DecisionLog.Event(null, "Saw " + step.npcName() + " for Fate's Whisper but has no B-grade weapon of the quest's list to hand over: it orders one from a crafter"));
+				return true;
+			}
+			bot.getItems().remove(weapon, 1L);
+		}
 		if (cost > bot.getAdena())
 		{
 			events.add(new DecisionLog.Event(null, "Saw " + step.npcName() + " for the " + questKind(bot) + " " + ColdQuest.name(context.quests(), state) + " but cannot pay the " + DecisionLog.num(cost) + " adena of what it is handed"));
@@ -4874,6 +5171,13 @@ public final class ColdLife
 		// The bag items the script takes at its hand-in (the runner only takes from the quest's own bag).
 		final Map<Integer, Long> handedIn = (step.done() == Q_MIMIR) ? Map.of(PURE_SILVER, 1L, STAR_OF_DESTINY, 1L) : (step.done() == POSSESSOR[0][0]) ? Map.of(LUNARGENT, 5L, HELLFIRE_OIL, 1L) : Map.of();
 		handedIn.forEach((itemId, count) -> bot.getItems().remove(itemId, Math.min(count, bot.getItems().held().getOrDefault(itemId, 0L))));
+		final int points = (bot.getClanId() == 0L) ? 0 : questReputation(step.done(), context.random());
+		if (points > 0)
+		{
+			// The clan reputation quests' real reward (Q508 to Q510: the script's addReputationScore), which the reward columns do not hold.
+			_clanReputation.accept(bot, points);
+			events.add(new DecisionLog.Event(null, "Earned its clan " + points + " reputation"));
+		}
 		final Map<Integer, Long> items = new TreeMap<>();
 		for (Map.Entry<Integer, Integer> item : step.reward().entrySet()) // the reward it got (the best of a choice)
 		{
@@ -5316,6 +5620,82 @@ public final class ColdLife
 		return new LivingGear.Fit(fit.armor(), Set.of("BLUNT"), fit.mage(), fit.shield(), fit.hands());
 	}
 
+	/**
+	 * What a bot wears now: its class's gear ({@link #fitOf(GearShop, int, long, int)}), with the armor type of its chest
+	 * when the gear rules' armor table lets its role wear that set (a heavy fighter in a light set wears light legs).
+	 * @param bot the bot
+	 * @param shop the gear
+	 * @return what it wears
+	 */
+	public static LivingGear.Fit fitOf(ColdBot bot, GearShop shop)
+	{
+		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		if ((_gearRules == null) || (bot.getGear() == null))
+		{
+			return fit;
+		}
+		return GearRules.wornFit(gearOf(bot), fit, wearerOf(bot, fit), bot.getLevel(), withEnchants(bot, shop.items()), shop.armor());
+	}
+
+	/** @return the bot's role for armor, from the class its path ends in */
+	static GearRules.Wearer wearerOf(ColdBot bot, LivingGear.Fit classFit)
+	{
+		final int gearClass = ClassPath.gearClass(bot.getClassId(), bot.getId());
+		return GearRules.wearer(gearClass, classFit, ClassPath.tank(gearClass));
+	}
+
+	/** @return what a bot gets in this town for a piece it takes off: the trader's price while the trader has room, else the vendor's (a shadow piece sells for nothing) */
+	private static GearRules.Resale resaleIn(ColdBot bot, Town town, Context context, GearShop shop)
+	{
+		final Storage storage = context.storage();
+		final BotItems.Market market = ((storage == null) || (town == null) || (_gearRules == null)) ? null : storage.market(bot, town.name());
+		return itemId ->
+		{
+			final LivingGear.Piece piece = shop.items().piece(itemId);
+			if ((piece == null) || piece.shadow())
+			{
+				return 0L;
+			}
+			// A piece that will not be sold brings no adena to count on: a clan member's may go to the clan warehouse (shortcut: any
+			// clan member's, as whether a clanmate takes it is only known at the hand-down; ask the clan hook if that proves too strict),
+			// and one it breaks down gives crystals, not adena.
+			if ((bot.getClanId() != 0L) || (crystallizes(bot, itemId, piece.sellPrice(), town, context) != null))
+			{
+				return 0L;
+			}
+			return ((market != null) && !market.vendorOnly(itemId) && (market.room(itemId) > 0L)) ? storage.traderPrice(itemId) : piece.sellPrice();
+		};
+	}
+
+	/**
+	 * The town's offers with the second-hand gear in its stock (what other bots sold its trader), at the stores' price, so
+	 * an outgrown piece is a cheaper step for the next bot (gear rules only).
+	 */
+	private static List<LivingGear.Offer> withUsed(List<LivingGear.Offer> base, Town town, Context context, GearShop shop)
+	{
+		final Storage storage = context.storage();
+		if ((_gearRules == null) || (storage == null) || (town == null))
+		{
+			return base;
+		}
+		final Map<Integer, Long> used = storage.usedGear(town.name());
+		if (used.isEmpty())
+		{
+			return base;
+		}
+		final List<LivingGear.Offer> offers = new ArrayList<>(base);
+		for (Map.Entry<Integer, Long> entry : used.entrySet())
+		{
+			final LivingGear.Piece piece = shop.items().piece(entry.getKey());
+			final long price = storage.usedPrice(entry.getKey());
+			if ((entry.getValue() > 0L) && (piece != null) && (price > 0L) && shop.wearable(entry.getKey()))
+			{
+				offers.add(new LivingGear.Offer(piece, price, true));
+			}
+		}
+		return offers;
+	}
+
 	private static String[] gearErrand(ColdBot bot, Town town, Context context)
 	{
 		final GearShop shop = context.gear();
@@ -5346,7 +5726,7 @@ public final class ColdLife
 				"gear-" + swap.piece().itemId()
 			};
 		}
-		final List<LivingGear.Offer> offers = offersIn(shop, town);
+		final List<LivingGear.Offer> offers = withUsed(offersIn(shop, town), town, context, shop);
 		// What it will have for gear in town: its purse once the loot is sold, less the supplies it buys first (counting
 		// the Scroll of Escape the trip itself uses, when it uses one rather than walking).
 		final SupplyPlanner.Params supply = supplyFor(bot, context);
@@ -5360,7 +5740,7 @@ public final class ColdLife
 		bot.setGradeReserve((ahead == null) ? 0L : ahead.price());
 		final long budget = Math.max(0L, full - bot.getGradeReserve());
 		final GearPlanner.Valuation value = gearValue(bot, context);
-		final List<LivingGear.Change> affordable = shopPieces(bot, context, gearOf(bot), fit, budget, offers, shop.items(), Set.of());
+		final List<LivingGear.Change> affordable = shopPieces(bot, town, context, gearOf(bot), fit, budget, offers, withEnchants(bot, shop.items()), Set.of());
 		// Filling an empty slot is always an upgrade, so on its own it is only worth the trip for a piece that costs more
 		// than the trip itself (a cheap no-grade ring waits for a visit made for something else).
 		final long tripCost = EMPTY_SLOT_TRIP_MIN + (usesEscape(bot, town, context) ? prices.escape() : 0L) + feeBack(bot, town, context);
@@ -5382,7 +5762,8 @@ public final class ColdLife
 			saveForGrade(bot, ahead, full);
 			return new String[3]; // only small pieces it can afford: it buys them on its next visit, no trip of their own
 		}
-		final LivingGear.Change wish = wishOf(gearOf(bot), fit, bot.getLevel(), offers, shop.items(), value, (value == null) ? 0.0 : gearHorizon(bot, context), wishCap(bot, context));
+		final GearRules.Params rules = _gearRules;
+		final LivingGear.Change wish = (rules != null) ? GearRules.wish(gearOf(bot), fit, wearerOf(bot, fit), bot.getLevel(), budget, offers, withEnchants(bot, shop.items()), rules, shop.armor(), resaleIn(bot, town, context, shop), value) : wishOf(gearOf(bot), fit, bot.getLevel(), offers, withEnchants(bot, shop.items()), value, (value == null) ? 0.0 : gearHorizon(bot, context), wishCap(bot, context));
 		if (wish == null)
 		{
 			saveForGrade(bot, ahead, full);
@@ -5408,7 +5789,7 @@ public final class ColdLife
 		{
 			return null;
 		}
-		final LivingGear.Change wish = LivingGear.wish(gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), next), next, offers, shop.items());
+		final LivingGear.Change wish = LivingGear.wish(gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), next), next, offers, withEnchants(bot, shop.items()));
 		return ((wish == null) || (wish.piece().grade() < LivingGear.allowedGrade(next))) ? null : wish;
 	}
 
@@ -5483,7 +5864,7 @@ public final class ColdLife
 	}
 
 	/**
-	 * What a bot buys with this money. First the gear milestone (FPC-354): a weapon or armor slot below the grade its level
+	 * What a bot buys with this money. With the gear rules on, their shopping list ({@link GearRules#basket}). Otherwise first the gear milestone (FPC-354): a weapon or armor slot below the grade its level
 	 * allows is filled with the cheapest piece of that grade, or a D bridge, it can afford ({@link LivingGear#fillGaps}). While
 	 * a gap is left that it cannot afford yet, it buys nothing else and saves for it. Once the milestone is met, the pieces that
 	 * earn their price back soonest ({@link GearPlanner}), then, with what is left, any other good upgrade it can afford by the
@@ -5491,8 +5872,14 @@ public final class ColdLife
 	 * @param gear what it wears; updated in place
 	 * @return what it bought, in order
 	 */
-	private static List<LivingGear.Change> shopPieces(ColdBot bot, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Set<LivingGear.Slot> locked)
+	private static List<LivingGear.Change> shopPieces(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Set<LivingGear.Slot> locked)
 	{
+		final GearRules.Params rules = _gearRules;
+		final GearShop shop = context.gear();
+		if ((rules != null) && (shop != null))
+		{
+			return GearRules.basket(gear, fit, wearerOf(bot, fit), bot.getLevel(), budget, offers, items, locked, rules, shop.armor(), resaleIn(bot, town, context, shop), gearValue(bot, context));
+		}
 		final List<LivingGear.Change> bought = new ArrayList<>(LivingGear.fillGaps(gear, fit, bot.getLevel(), budget, offers, items, locked));
 		long left = budget;
 		final Set<LivingGear.Slot> filled = EnumSet.noneOf(LivingGear.Slot.class);
@@ -5561,7 +5948,32 @@ public final class ColdLife
 		{
 			return; // a player's request is going: the hunters' wishes wait until it is done
 		}
-		final LivingGear.Change wish = wishOf(gear, fit, bot.getLevel(), offersIn(shop, town), shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
+		if (needsFateWeapon(bot, context))
+		{
+			// Q234 waits on a B-grade weapon of its list: that is its order, not gear to wear (it goes into the bag at the pickup, takeFateWeapon).
+			final GearOrders.Order placed = workshop.gearOrder(bot.getId());
+			if ((placed != null) && FATE_WEAPONS.contains(placed.productId()))
+			{
+				return; // already asked for (or being made)
+			}
+			for (int weapon : FATE_WEAPONS)
+			{
+				if (workshop.gearRecipes().stream().anyMatch(r -> r.productId() == weapon))
+				{
+					workshop.gearWish(bot.getId(), bot.getLevel(), weapon, upgradeBudget(bot, bot.getAdena(), context), now);
+					final GearOrders.Order taken = workshop.gearOrder(bot.getId());
+					if ((taken != null) && (taken.productId() == weapon))
+					{
+						return; // a crafter can make this one now: its wish is in the book
+					}
+				}
+			}
+			return; // shortcut: no crafter can make any of the 13 now: it hunts on and asks again at its next wish check (no log line for the wait)
+		}
+		final GearRules.Params rules = _gearRules;
+		final List<LivingGear.Offer> wishable = offersIn(shop, town);
+		// With the gear rules, the order is the goal piece of its first open slot: the best one, to have crafted.
+		final LivingGear.Change wish = (rules != null) ? GearRules.goal(gear, fit, wearerOf(bot, fit), bot.getLevel(), upgradeBudget(bot, bot.getAdena(), context), wishable, withEnchants(bot, shop.items()), rules, shop.armor(), resaleIn(bot, town, context, shop), gearValue(bot, context)) : wishOf(gear, fit, bot.getLevel(), wishable, withEnchants(bot, shop.items()), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
 		if (wish == null)
 		{
 			workshop.gearClear(bot.getId());
@@ -5649,7 +6061,7 @@ public final class ColdLife
 				final Map<LivingGear.Slot, Integer> trial = new EnumMap<>(LivingGear.Slot.class);
 				trial.putAll(gear);
 				LivingGear.put(trial, LivingGear.Slot.WEAPON, piece, withEnchants(bot, shop.items()));
-				final double score = (value == null) ? LivingGear.gain(gear, LivingGear.Slot.WEAPON, piece, fit, shop.items()) : value.perHour(trial);
+				final double score = (value == null) ? LivingGear.gain(gear, LivingGear.Slot.WEAPON, piece, fit, withEnchants(bot, shop.items())) : value.perHour(trial);
 				if ((value != null) && (score <= now))
 				{
 					continue; // the valuation says it earns no more than what it wears
@@ -5671,6 +6083,26 @@ public final class ColdLife
 	/**
 	 * Buys gear piece by piece on a town visit (see {@link LivingGear#shop}) and sells what it replaces.
 	 */
+	/** Picks up a Q234 weapon a crafter made for the bot (its order is ready in this town): it pays what it owes and puts the weapon in its bag, not on. */
+	private static void takeFateWeapon(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final Workshop workshop = context.workshop();
+		// A B-grade weapon ordered by a bot past B grade is Q234's (gear is never ordered below its grade): taken even when the quest got its weapon
+		// another way meanwhile or is done, so the order never strands (the spare is sold like loot once Q234 is over).
+		final GearOrders.Order order = ((workshop == null) || (LivingGear.allowedGrade(bot.getLevel()) <= FATE_WEAPON_GRADE)) ? null : workshop.gearOrder(bot.getId());
+		if ((order == null) || (order.state() != GearOrders.State.READY) || !town.name().equals(order.town()) || !FATE_WEAPONS.contains(order.productId()) || (bot.getAdena() < order.due()))
+		{
+			return;
+		}
+		if (workshop.gearTrade(bot.getId(), town.name(), order.productId(), order.due()))
+		{
+			bot.setAdena(bot.getAdena() - order.due());
+			EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), order.due());
+			bot.getItems().takeIn(order.productId(), 1L);
+			events.add(new DecisionLog.Event(null, "Took item " + order.productId() + " from " + workshop.crafterName(order.crafter()) + " in " + town.name() + " for Fate's Whisper (" + DecisionLog.num(order.due()) + " adena)"));
+		}
+	}
+
 	private static void shopGear(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events, long now)
 	{
 		final GearShop shop = context.gear();
@@ -5678,6 +6110,7 @@ public final class ColdLife
 		{
 			return;
 		}
+		takeFateWeapon(bot, town, context, events);
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
 		final Integer weapon = gear.get(LivingGear.Slot.WEAPON);
@@ -5695,6 +6128,7 @@ public final class ColdLife
 		final List<String> broke = new ArrayList<>();
 		final List<String> shared = new ArrayList<>();
 		long sold = 0;
+		long traded = 0; // of what it sold, what the town trader paid
 		final Integer held = gear.get(LivingGear.Slot.WEAPON);
 		if ((held != null) && shop.notPlayerWeapon(held))
 		{
@@ -5738,12 +6172,12 @@ public final class ColdLife
 			// In the town where its piece waits, its own money for the piece is free to spend; anywhere else it stays spoken for.
 			final GearOrders.Order mine = (workshop == null) ? null : workshop.gearOrder(bot.getId());
 			final boolean paying = (mine != null) && (mine.state() == GearOrders.State.READY) && town.name().equals(mine.town());
-			final List<LivingGear.Offer> offers = withCrafted(offersIn(shop, town), bot, workshop, town, shop);
+			final List<LivingGear.Offer> offers = withCrafted(withUsed(offersIn(shop, town), town, context, shop), bot, workshop, town, shop);
 			// Worked out again here, at the level it has now: on reaching the grade the reserve is free to spend on it.
 			final LivingGear.Change ahead = nextGradeWish(bot, shop, offers);
 			bot.setGradeReserve((ahead == null) ? 0L : ahead.price());
 			final long budget = Math.max(0L, (paying ? rawUpgradeBudget(bot, cash, context) : upgradeBudget(bot, cash, context)) - bot.getGradeReserve());
-			final List<LivingGear.Change> bought = shopPieces(bot, context, gear, fit, budget, offers, withEnchants(bot, shop.items()), locked);
+			final List<LivingGear.Change> bought = shopPieces(bot, town, context, gear, fit, budget, offers, withEnchants(bot, shop.items()), locked);
 			if (bought.isEmpty())
 			{
 				break;
@@ -5752,11 +6186,26 @@ public final class ColdLife
 			{
 				adena -= change.price();
 				locked.add(change.slot());
-				if (workshop != null)
+				if (usedHere(town, context, change))
 				{
-					workshop.gearTrade(bot.getId(), town.name(), change.piece().itemId(), change.price()); // her piece for this hunter: it changes hands and she is paid what it owed
+					if (!context.storage().buyUsed(bot, town.name(), change.piece().itemId(), change.price()))
+					{
+						// Gone from the stock (another slot of this list took the last one): not bought, its old piece goes back on.
+						adena += change.price();
+						locked.remove(change.slot());
+						undo(gear, change, shop.items());
+						continue;
+					}
+					events.add(new DecisionLog.Event(null, "Bought " + LivingGear.describe(change, fit) + " second-hand in " + town.name() + " for " + DecisionLog.num(change.price()) + " adena"));
 				}
-				events.add(new DecisionLog.Event(null, "Bought " + LivingGear.describe(change, fit) + (change.shop() ? (" in " + town.name()) : " from another player") + " for " + DecisionLog.num(change.price()) + " adena"));
+				else
+				{
+					if (workshop != null)
+					{
+						workshop.gearTrade(bot.getId(), town.name(), change.piece().itemId(), change.price()); // her piece for this hunter: it changes hands and she is paid what it owed
+					}
+					events.add(new DecisionLog.Event(null, "Bought " + LivingGear.describe(change, fit) + (change.shop() ? (" in " + town.name()) : " from another player") + " for " + DecisionLog.num(change.price()) + " adena"));
+				}
 				for (int itemId : change.removed())
 				{
 					final LivingGear.Piece piece = shop.items().piece(itemId);
@@ -5771,8 +6220,9 @@ public final class ColdLife
 					else if (piece != null)
 					{
 						old.add(piece.name());
-						sold += piece.sellPrice();
-						EconomyLedger.get().move(EconomyLedger.Move.VENDORED, town.name(), itemId, 1L, piece.sellPrice());
+						final long[] paid = sellOldPiece(bot, itemId, piece, town, context);
+						sold += paid[0];
+						traded += paid[1];
 					}
 				}
 			}
@@ -5795,9 +6245,81 @@ public final class ColdLife
 			events.add(new DecisionLog.Event(null, "Sold its old " + String.join(", ", old) + " for " + DecisionLog.num(sold) + " adena"));
 		}
 		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), bot.getAdena() - adena);
-		EconomyLedger.get().money(EconomyLedger.Flow.VENDOR_SALES, bot, town.name(), sold);
+		EconomyLedger.get().money(EconomyLedger.Flow.VENDOR_SALES, bot, town.name(), sold - traded);
+		EconomyLedger.get().money(EconomyLedger.Flow.TRADER_SALES, bot, town.name(), traded);
 		bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, Math.max(0L, adena + sold)));
 		setGear(bot, gear, shop);
+	}
+
+	/** Takes a piece back off and puts on again what it replaced (in its own slot, a full-body chest's legs, a two-hander's shield). */
+	private static void undo(Map<LivingGear.Slot, Integer> gear, LivingGear.Change change, LivingGear.Items items)
+	{
+		gear.remove(change.slot());
+		for (int itemId : change.removed())
+		{
+			final LivingGear.Piece piece = items.piece(itemId);
+			if (piece == null)
+			{
+				continue;
+			}
+			final LivingGear.Slot slot = (piece.kind() == change.slot().kind()) ? change.slot() : (piece.kind() == LivingGear.Kind.LEGS) ? LivingGear.Slot.LEGS : (piece.kind() == LivingGear.Kind.SHIELD) ? LivingGear.Slot.SHIELD : null;
+			if (slot != null)
+			{
+				gear.put(slot, itemId);
+			}
+		}
+	}
+
+	/** @return whether a piece bought on this visit came from the town's second-hand stock (at the stock's price) */
+	private static boolean usedHere(Town town, Context context, LivingGear.Change change)
+	{
+		final Storage storage = context.storage();
+		return (_gearRules != null) && (storage != null) && (storage.usedGear(town.name()).getOrDefault(change.piece().itemId(), 0L) > 0L) && (storage.usedPrice(change.piece().itemId()) == change.price());
+	}
+
+	/**
+	 * Sells a piece a bot took off: with the gear rules, to the town's trader while it has room (the piece goes into the
+	 * town's stock, where the next bot can buy it second-hand), else to the NPC vendor.
+	 * @return the adena it is paid, and of that what the trader paid
+	 */
+	private static long[] sellOldPiece(ColdBot bot, int itemId, LivingGear.Piece piece, Town town, Context context)
+	{
+		final Storage storage = context.storage();
+		final BotItems.Market market = ((_gearRules == null) || (storage == null)) ? null : storage.market(bot, town.name());
+		if ((market != null) && !piece.shadow() && !market.vendorOnly(itemId) && (market.room(itemId) > 0L))
+		{
+			final long paid = Math.max(0L, storage.traderPrice(itemId));
+			storage.toTrader(bot, town.name(), itemId, 1L);
+			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_TRADER, town.name(), itemId, 1L, paid);
+			return new long[] { paid, paid };
+		}
+		EconomyLedger.get().move(EconomyLedger.Move.VENDORED, town.name(), itemId, 1L, piece.sellPrice());
+		return new long[] { piece.sellPrice(), 0L };
+	}
+
+	/**
+	 * Puts on the pieces that are better than what it wears ({@link LivingGear#wearDrops}), in what it wears now. With the
+	 * gear rules a chest the armor table ranks lower than the worn one is left off.
+	 */
+	private static List<LivingGear.Change> wearDrops(ColdBot bot, GearShop shop, Map<LivingGear.Slot, Integer> gear, List<LivingGear.Piece> pieces)
+	{
+		final GearRules.Params rules = _gearRules;
+		final LivingGear.Fit classFit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		List<LivingGear.Piece> allowed = pieces;
+		if (rules != null)
+		{
+			final GearRules.Wearer wearer = wearerOf(bot, classFit);
+			allowed = new ArrayList<>();
+			for (LivingGear.Piece piece : pieces)
+			{
+				if ((piece != null) && GearRules.chestAllowed(gear, piece, wearer, bot.getLevel(), rules, shop.armor()))
+				{
+					allowed.add(piece);
+				}
+			}
+		}
+		final LivingGear.Fit fit = (rules == null) ? classFit : GearRules.wornFit(gear, classFit, wearerOf(bot, classFit), bot.getLevel(), withEnchants(bot, shop.items()), shop.armor());
+		return LivingGear.wearDrops(gear, allowed, fit, bot.getLevel(), withEnchants(bot, shop.items()));
 	}
 
 	/**
@@ -5817,13 +6339,13 @@ public final class ColdLife
 			return 0L;
 		}
 		final LivingGear.Items items = withEnchants(bot, shop.items()); // a dropped piece is weighed against its enchanted gear
-		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		final LivingGear.Fit fit = fitOf(bot, shop);
 		final List<LivingGear.Piece> pieces = new ArrayList<>();
 		final List<String> kept = new ArrayList<>();
 		long loot = 0;
 		for (int itemId : dropped)
 		{
-			final LivingGear.Piece piece = items.piece(itemId);
+			final LivingGear.Piece piece = shop.items().piece(itemId); // a found copy is +0, whatever the worn one of its id is
 			if (piece == null)
 			{
 				continue;
@@ -5836,7 +6358,7 @@ public final class ColdLife
 			loot += piece.sellPrice();
 		}
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final List<LivingGear.Change> worn = LivingGear.wearDrops(gear, pieces, fit, bot.getLevel(), items);
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, pieces);
 		for (LivingGear.Change change : worn)
 		{
 			loot -= change.piece().sellPrice(); // worn, not sold
@@ -5955,6 +6477,19 @@ public final class ColdLife
 		{
 			keep.put(Sepulchers.ANTIQUE_BROOCH, brooch);
 		}
+		// A B-grade weapon of Q234's list waits for Fate's Whisper's last stop while the bot walks it.
+		final ColdQuest.State fate = (context.quests() == null) ? null : questState(bot, context);
+		if ((fate != null) && !fate.finished() && fate.quests().contains(234))
+		{
+			for (int weapon : FATE_WEAPONS)
+			{
+				final long count = held.getOrDefault(weapon, 0L);
+				if (count > 0L)
+				{
+					keep.put(weapon, count);
+				}
+			}
+		}
 		for (int coupon : new int[]
 		{
 			COUPON_D,
@@ -5985,7 +6520,7 @@ public final class ColdLife
 			final List<LivingGear.Piece> pieces = new ArrayList<>();
 			for (Map.Entry<Integer, Long> entry : held.entrySet())
 			{
-				final LivingGear.Piece piece = shop.wearable(entry.getKey()) ? items.piece(entry.getKey()) : null;
+				final LivingGear.Piece piece = shop.wearable(entry.getKey()) ? shop.items().piece(entry.getKey()) : null; // a bag copy is +0
 				for (long copy = 0; (piece != null) && (copy < Math.min(2L, entry.getValue())); copy++)
 				{
 					pieces.add(piece); // two of a ring or an earring can both be worn
@@ -6051,8 +6586,8 @@ public final class ColdLife
 	}
 
 	/**
-	 * Living clans (Phase 3): the piece a bot would wish for now in the shops of its nearest town, the gear milestone first, as it
-	 * would save up for it.
+	 * Living clans (Phase 3): the piece a bot would wish for now in the shops of its nearest town, as it would save up for it: with
+	 * the gear rules, their next step (as its own town visit picks it); without, the gear milestone first.
 	 * @return the piece, or null when it wants none (or gear is not kept per slot)
 	 */
 	public static LivingGear.Change clanWish(ColdBot bot, Context context)
@@ -6063,7 +6598,14 @@ public final class ColdLife
 		{
 			return null;
 		}
-		return wishOf(gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), bot.getLevel(), offersIn(shop, town), shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
+		final GearRules.Params rules = _gearRules;
+		if (rules != null)
+		{
+			final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+			// Shop offers only: the director prices the goal as a shop sale, and a second-hand piece already reaches it as the town stock's own seller.
+			return GearRules.wish(gearOf(bot), fit, wearerOf(bot, fit), bot.getLevel(), upgradeBudget(bot, bot.getAdena(), context), offersIn(shop, town), withEnchants(bot, shop.items()), rules, shop.armor(), resaleIn(bot, town, context, shop), gearValue(bot, context));
+		}
+		return wishOf(gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), bot.getLevel(), offersIn(shop, town), withEnchants(bot, shop.items()), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
 	}
 
 	/** @return how far its gear is behind what its level allows (higher is weaker; 0 without gear kept per slot) */
@@ -6330,25 +6872,33 @@ public final class ColdLife
 	 */
 	private static boolean crystallizeOld(ColdBot bot, int itemId, long sellPrice, Town town, Context context)
 	{
-		final Storage storage = context.storage();
-		final Crystallizer.Items items = (storage == null) ? null : storage.crystalItems();
-		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());
-		final Crystallizer.Yield yield = (items == null) ? null : items.yield(itemId);
-		if ((yield == null) || (grade < yield.grade()) || items.isProtected(itemId))
+		final Crystallizer.Yield yield = crystallizes(bot, itemId, sellPrice, town, context);
+		if (yield == null)
 		{
 			return false;
 		}
-		final BotItems.Market market = storage.market(bot, town.name());
 		final int crystal = yield.crystalItem();
-		final long value = ((market != null) && (market.room(crystal) > 0L)) ? storage.traderPrice(crystal) : storage.catalog().vendorPrice(crystal);
-		if (!Crystallizer.worthIt(yield, sellPrice, value))
-		{
-			return false;
-		}
 		bot.getItems().takeIn(crystal, yield.crystals());
 		EconomyLedger.get().move(EconomyLedger.Move.CRYSTALLIZED, town.name(), itemId, 1L, 0L);
 		EconomyLedger.get().move(EconomyLedger.Move.CRYSTALS_MADE, town.name(), crystal, yield.crystals(), 0L);
 		return true;
+	}
+
+	/** @return what breaking the piece down gives when the bot would (it can and the crystals are worth more than the sale), else null */
+	private static Crystallizer.Yield crystallizes(ColdBot bot, int itemId, long sellPrice, Town town, Context context)
+	{
+		final Storage storage = context.storage();
+		final Crystallizer.Items items = (storage == null) ? null : storage.crystalItems();
+		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());
+		final Crystallizer.Yield yield = (items == null) ? null : items.yield(itemId);
+		if ((yield == null) || (grade < yield.grade()) || items.isProtected(itemId) || (town == null))
+		{
+			return null;
+		}
+		final BotItems.Market market = storage.market(bot, town.name());
+		final int crystal = yield.crystalItem();
+		final long value = ((market != null) && (market.room(crystal) > 0L)) ? storage.traderPrice(crystal) : storage.catalog().vendorPrice(crystal);
+		return Crystallizer.worthIt(yield, sellPrice, value) ? yield : null;
 	}
 
 	/**
@@ -6370,7 +6920,7 @@ public final class ColdLife
 		{
 			return 0;
 		}
-		final List<LivingGear.Change> worn = LivingGear.wearDrops(gearOf(bot), List.of(piece), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), bot.getLevel(), withEnchants(bot, shop.items())); // weighed against its enchanted gear, as findDrops weighs drops
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gearOf(bot), List.of(piece));
 		return worn.isEmpty() ? 0 : Math.max(0, worn.get(0).gain());
 	}
 
@@ -6429,7 +6979,7 @@ public final class ColdLife
 		final LivingGear.Items items = withEnchants(bot, shop.items()); // its +N pieces count, as findDrops weighs them
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final List<LivingGear.Change> worn = LivingGear.wearDrops(gear, List.of(items.piece(itemId)), fit, bot.getLevel(), items);
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(shop.items().piece(itemId)));
 		if (worn.isEmpty())
 		{
 			return false;
@@ -6461,9 +7011,11 @@ public final class ColdLife
 		}
 		final LivingGear.Items items = withEnchants(bot, shop.items()); // its +N pieces count, as findDrops weighs them
 		final List<LivingGear.Piece> pieces = new ArrayList<>();
+		final ColdQuest.State fate = (context.quests() == null) ? null : questState(bot, context);
+		final boolean onFate = (fate != null) && !fate.finished() && fate.quests().contains(234); // Q234's weapon waits in the bag for Reorin, never put on
 		for (Map.Entry<Integer, Long> entry : bot.getItems().held().entrySet())
 		{
-			final LivingGear.Piece piece = shop.wearable(entry.getKey()) ? items.piece(entry.getKey()) : null;
+			final LivingGear.Piece piece = (shop.wearable(entry.getKey()) && !(onFate && FATE_WEAPONS.contains(entry.getKey()))) ? shop.items().piece(entry.getKey()) : null; // a bag copy is +0
 			for (long copy = 0; (piece != null) && (copy < Math.min(2L, entry.getValue())); copy++)
 			{
 				pieces.add(piece);
@@ -6475,7 +7027,7 @@ public final class ColdLife
 		}
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final List<LivingGear.Change> worn = LivingGear.wearDrops(gear, pieces, fit, bot.getLevel(), items);
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, pieces);
 		if (worn.isEmpty())
 		{
 			return;
@@ -6521,7 +7073,7 @@ public final class ColdLife
 	/**
 	 * What the bot's worn gear gives: the weapon's P.Atk (M.Atk for a mage), the P.Def of its armor and shield, the M.Def of its jewelry.
 	 * Empty slots count at their naked values (underwear 4; fighter chest 31, legs 18, head 12, gloves 8, feet 7; mystic chest 15, legs 8; jewelry 13, 9, 9, 5, 5);
-	 * a full-body chest covers the legs. Set bonuses and enchants are not counted. A bot without a gear record gets the curves of its grade.
+	 * a full-body chest covers the legs. Enchants count (withEnchants); set bonuses do not. A bot without a gear record gets the curves of its grade.
 	 */
 	/**
 	 * @param skills the share of its skills it has learned
@@ -6922,6 +7474,15 @@ public final class ColdLife
 	private static volatile int _expGap;
 	private static volatile GoalRoute.Params _goalRoute = GoalRoute.Params.defaults();
 	private static volatile int _gradeSaveLevels = 0;
+	private static volatile GearRules.Params _gearRules; // GearRules: null (the default) keeps the planner as before
+
+	/**
+	 * @param rules how bots choose gear (GearRules and its tuning), or null for the older planner (payback and the stat rule)
+	 */
+	public static void setGearRules(GearRules.Params rules)
+	{
+		_gearRules = rules;
+	}
 
 	/**
 	 * @param route when a hunter farms adena for what it saves up for instead of leveling (FarmForGoals and its tuning)

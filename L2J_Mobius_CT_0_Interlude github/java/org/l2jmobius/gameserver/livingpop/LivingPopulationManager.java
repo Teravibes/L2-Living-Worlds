@@ -1359,6 +1359,82 @@ public class LivingPopulationManager
 		}
 
 		@Override
+		public int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds, long maxPrice)
+		{
+			final Map<Integer, Long> reserved = _requests.reserved(-1L); // what players' requests set aside is never sold to a bot
+			for (int itemId : itemIds)
+			{
+				if ((_townStock.count(town, TownStock.TRADER, itemId) - reserved.getOrDefault(itemId, 0L)) <= 0L)
+				{
+					continue;
+				}
+				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+				final long price = Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
+				if ((price <= 0L) || (price > maxPrice) || (bot.getAdena() < price) || (_townStock.take(town, TownStock.TRADER, itemId, 1) == null))
+				{
+					continue;
+				}
+				bot.setAdena(bot.getAdena() - price);
+				EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town, price);
+				EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, 1L, price);
+				bot.getItems().takeIn(itemId, 1L);
+				syncShopkeepers();
+				return itemId;
+			}
+			return 0;
+		}
+
+		@Override
+		public Map<Integer, Long> usedGear(String town)
+		{
+			final GearCatalog gear = _gear;
+			if ((town == null) || !_townStockShops || (gear == null))
+			{
+				return Map.of();
+			}
+			final Map<Integer, Long> used = new HashMap<>();
+			final Map<Integer, Long> reserved = _requests.reserved(-1L); // what players' requests set aside is never sold to a bot
+			// Only what the trader holds: a crafter's parked piece belongs to the hunter it was made for.
+			_townStock.totals().getOrDefault(town, Map.of()).forEach((itemId, count) ->
+			{
+				final long free = _townStock.count(town, TownStock.TRADER, itemId) - reserved.getOrDefault(itemId, 0L);
+				if ((free > 0L) && (gear.piece(itemId) != null))
+				{
+					used.put(itemId, free);
+				}
+			});
+			return used;
+		}
+
+		@Override
+		public long usedPrice(int itemId)
+		{
+			// What the town's SELL stores ask, at the middle of their range, never below what the trader paid.
+			final GearCatalog gear = _gear;
+			final long shop = (gear == null) ? 0L : gear.vendorPrice(itemId);
+			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+			final long vendor = (item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L);
+			if (shop <= 0L)
+			{
+				return Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no shop sells it: the stores' lowest price
+			}
+			return TownStock.shopListPrice(shop, vendor, _traders.pricePercent(), (_shopPriceMin + _shopPriceMax) / 200.0);
+		}
+
+		@Override
+		public boolean buyUsed(ColdBot bot, String town, int itemId, long price)
+		{
+			// From the trader's own stock only (it paid for it once: the price leaves the bot economy, as for a player buyer), never what a player's request set aside.
+			if (((_townStock.count(town, TownStock.TRADER, itemId) - _requests.reserved(-1L).getOrDefault(itemId, 0L)) <= 0L) || (_townStock.take(town, TownStock.TRADER, itemId, 1) == null))
+			{
+				return false;
+			}
+			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, 1L, price);
+			syncShopkeepers();
+			return true;
+		}
+
+		@Override
 		public Crystallizer.Items crystalItems()
 		{
 			return new Crystallizer.Items()
@@ -1373,6 +1449,14 @@ public class LivingPopulationManager
 					}
 					final int grade = item.getCrystalType().ordinal(); // D 1 to S 5
 					return ((grade < 1) || (grade > 5)) ? null : new Crystallizer.Yield(grade, item.getCrystalCount());
+				}
+
+				@Override
+				public Crystallizer.Yield failedEnchant(int itemId, int enchant)
+				{
+					final Crystallizer.Yield base = this.yield(itemId);
+					final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+					return ((base == null) || (item == null)) ? null : new Crystallizer.Yield(base.grade(), Math.max(0L, item.getCrystalCount(enchant) - ((item.getCrystalCount() + 1) / 2))); // as RequestEnchantItem
 				}
 
 				@Override

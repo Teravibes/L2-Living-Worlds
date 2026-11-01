@@ -197,6 +197,38 @@ exactly what Giran gains, nobody is paid again, and nothing ever moves back.
   grade ones go only to the vendor. Sateya buys shots back only when there are no traders. A trader pays 0.6 of
   what the grocer charges, so buying and reselling never pays.
 
+## Gear rules (`GearRules`)
+
+How a bot chooses its gear the way a player does. **Off by default** (`GearRules = False`): bots then buy as before
+(the gear milestone, payback within a horizon, then the stat rule). On, the rules take the place of that planner:
+
+- **One shopping list a town visit:** weapon first, then armor (chest, legs, head, gloves, feet, shield), then jewelry.
+  A slot more than one grade behind its level (or empty) goes first.
+- **Grade floor:** weapon and armor only of the bot's own grade; jewelry at most one grade lower. Keeping last grade's
+  piece is fine when it ranks higher.
+- **Small steps:** each slot takes the best piece it can afford, priced at what it costs less what the outgoing piece
+  sells for, so it skips steps when its purse allows.
+- **Ties go to payback:** between two pieces the rules rank the same, it buys the one that earns its net price back
+  soonest by the gear valuation (the same valuation the old planner uses); without a valuation, the cheaper.
+- **Horizon:** `GearHorizonLevels` (3) before its next grade it buys no weapon or armor that grade would replace,
+  unless the piece costs at most `GearSmallSharePercent` (10%) of its budget. An empty or lagging slot is still filled.
+- **Jewelry:** never of a higher grade than the weapon or chest, a step behind them on its ladder (the first step is
+  always open: the first visit buys weapon, armor and jewelry together), and after the first set at most
+  `GearJewelrySharePercent` (10%) of the budget.
+- **Armor by role:** chests follow `data/armor_ranks.tsv` (`cd dist/game && python3 ../../tools/gear_data/rank_sets.py data tsv`):
+  heavy damage, tank, light, bow, mage and healer, scored against the best set for the role at that grade. Within
+  `GearArmorTie` (3) points of the best, sets rank by their second score. Mages and healers use the MP column when mana
+  holds them back (healers, nukers) and the cast column otherwise (buffers, summoners). The legs, head, gloves and feet
+  follow the chest's set; a heavy fighter may wear the light set its role ranks first. A dropped chest that ranks lower
+  is not put on.
+- **Two picks a slot:** it saves for the next step it cannot afford yet, and orders the best piece (the goal) from the
+  crafters.
+- **Second-hand gear (with town traders on):** the pieces it takes off go to the town trader while there is room (the
+  vendor otherwise), and other bots buy them out of the trader's stock at the stores' price, as a cheaper step. A piece a
+  crafter parked for a hunter is never sold this way.
+- Not changed by the rules: the grade save (`GradeSaveLevels`), shadow weapon coupons, crafter orders, clan hand-me-downs,
+  the trip gate, class fit and the weapon rules by class.
+
 ## Quests
 
 Living bots take the starter quests of levels 1 to 25, the way a new player does, for the adena and the items.
@@ -350,6 +382,13 @@ other quest under way:
   level, experience, SP, skills and gear (saved on the row).
 - **On the subclass**: Possessor of a Precious Soul 1-4 (Q241, Q242, Q246, Q247) at subclass levels 50, 60, 65 and 75.
   The last makes it a noble, and a noble goes back to its main class. A subclass takes no class change.
+- **Time share** (`SubclassHours` 3, `MainClassHours` 1): until it is a noble, a bot plays its subclass 3 hours, then
+  its main class 1 hour to farm adena for both, and so on (in town only, never mid-quest). `MainClassHours = 0` keeps it
+  on its subclass. Each class keeps its own gear tier, shots and arrows. It does not switch with a gear order under
+  way, and a switch leaves its party.
+- **Crafters** (the Artisan line, the Merchant too) never take a subclass: a crafter is one by the class it plays.
+- The way counts as closed when any Possessor quest still ahead is off or waits on a boss no party goes for; a bot
+  does not start the path then.
 - The path's items stay in its bag until the quest takes them.
 - It changes class only in town (never mid-trip). The subclass starts at the server's `BaseSubclassLevel`; with
   `MaxSubclass = 0` no bot takes one (nor its quests). A bot on its subclass whose way is closed (`NoblessePath` off, a
@@ -360,23 +399,26 @@ other quest under way:
 
 ## Enchanting (`BotEnchanting`)
 
-On a town visit, after buying gear (a piece that breaks is bought again on the same visit), a cold bot reads the enchant scrolls it found (drops, spoils) on what it wears, by the
+On a town visit, after buying gear (a piece that breaks is bought again on the same visit), a cold bot reads the enchant scrolls it found (drops, spoils) or bought on what it wears, by the
 server's own rules (`Enchanting`: EnchantItemData, EnchantItemGroups, FuncEnchant):
 - A weapon scroll goes on the weapon, an armor scroll on the least enchanted armor or jewelry piece of the scroll's grade.
-- Every bot goes to the safe level (+3, +4 for a full-body armor), where it cannot fail.
+- Every bot goes to the safe level (+3, +4 for a full-body armor), where it cannot fail. It buys the normal scrolls for that
+  from the town trader's stock (what players and bots sold it), out of what it may spend on gear.
 - Past it: with blessed scrolls up to +6 (a failure sets the piece back to +0); with normal scrolls only gamblers (about a
-  third of the bots, fixed per bot), only on the weapon, up to +5, and only while it holds the adena to buy the weapon
-  again. A failed normal scroll (66% to succeed past the safe level) breaks the piece into its crystals.
+  third of the bots, fixed per bot), only on the weapon, up to +5, and only with a weapon to fall back on: the same weapon on
+  sale in town now within what its gear shopping may spend. A
+  failed normal scroll (66% to succeed past the safe level) breaks the piece into the crystals the stock failure leaves.
 - It keeps scrolls a piece it wears still wants (of any grade, also while it still wears lower-grade gear), and those of its
   next grade when that grade is near; others sell.
 - The enchant counts: the 2.0 gear stats and the 4.0 bodies add the stock bonuses, the gear planner weighs a new piece
   against the enchanted one (also when it decides which drops to keep), and a bot going live or adopted by the autopilot
-  wears its pieces at their enchant (and keeps any change it brings back). A bot with a subclass keeps the enchants of both
-  classes' gear.
+  wears its pieces at their enchant (and keeps any change it brings back). Each class keeps its own enchants. With the gear
+  rules on, their wish, goal and worn-fit planning count the enchants too.
 
-Shortcuts: two of one item worn (two equal rings) are not enchanted (enchants are kept per item id); a broken piece gives
-its base crystals only; bots do not buy scrolls from the town traders; a live bot does not enchant; an item id worn by both
-the main class and the subclass shares one enchant.
+Shortcuts: two of one item worn (two equal rings) are not enchanted and carry no enchant (enchants are kept per item id; a
+live character's pair is left as it is), and a second copy put on erases the first's enchant; a shield is never enchanted
+  (FuncEnchant gives shields nothing); blessed scrolls come only from drops and spoils; a live bot does not enchant; the
+  autopilot never sets a player's enchants from the row.
 
 ## Weapon special abilities (`BotSpecialAbilities`)
 
@@ -484,6 +526,7 @@ the ability.
 | `ClassChanges` / `ClassQuestMinutes1` / `2` / `3` | Bots change class at 20, 40 and 76: take the quest from a class master of their race, hunt that many minutes, then hand it in and change class. Each bot always takes the same branch. The class change comes before every other goal, and a bot sees the master right after it sells its loot, before it shops. When its town has no master it follows the cheapest gatekeeper route, through a hub town when no master is a single hop away. The whole route is priced before the bot sets out and its fees stay in the purse while it shops on the way (potions first). At or below `FreeTeleportLevel` the way costs nothing and needs no money; above it a bot that cannot cover the route runs there instead. A class change that falls due ends a break, a rest or a trip to a zone early. |
 | `config/quests.ini` | Which quests bots run on the quest runner (one `Q<number> = True` line for each quest it walks: the class quests, the 31 Sagas, the side quests, the pet quests 419 and 420). Set one False and no bot takes it: a class change that needs it runs on the flat quest timer (`ClassQuestMinutes`) instead, a pet or side quest is not taken. Read at start; a missing file or line is True. Regenerate the list with `tools/combat_sim/build_quest_config.py` (it keeps the False lines). The Sagas walk the quests their items come from as their own steps (Q624 for the Ice Crystal, Q611 and Q615 for the Divine Stone) Q70-Q72/Q74 fish their fish, and the Duelist's Saga (Q73) buys Golden Spices at the Beast Farm's Feed Seller and fights grown Alpen Cougars for its Top Quality Meat (Q631). |
 | `SideQuestChance` | Side quests (10 by default, a percent; 0 turns them off): the overall scale. A bot with no class change, pet quest or other quest under way, at that chance on a town visit, draws one of the quests it may start, weighted by what the quest pays it an hour against what hunting pays it an hour (the reward, the best of a choice, at its sale price, plus its experience at what the bot's zone pays for experience, less what its visits cost, plus what its kills earn as hunting does, over its hours: the kills its hunts need at the bot's kill rate plus one errand stop a visit; the walks between NPCs and the wait for a raid party are not timed). It takes the drawn quest when that ratio times its quester trait is at least 1: the trait is fixed per bot (from its id, 0.5 to 2), so keen questers take quests that pay less than hunting and others want more (a pass is not logged: it would be at every town visit; only "Takes the quest ..." is). A bot with no hunting figures yet weighs every quest the same. A hunt's length is the expected kills until every drop of the task is full (the drops fill side by side from the same kills, so the expected maximum of their finishing kills, not the slowest drop alone), and a reward's experience is priced per point as the server gives it (the zone's experience per kill times the XP rate, the same units as the quest's reward after `RateQuestRewardXP`, and as a death's loss in the gear valuation). A kill goal (a hunt with no item) counts to its `need_count`, and a task's kill count is cleared when the task ends. 249 of the server's 270 other quest scripts are folded (`data/fight/side_quests.tsv`, built from `tools/combat_sim/side_quest_plans.tsv` by `build_side_quests.py`, checked by `check_side_plans.py`); the 21 left out, with why (no reward, broken, tutorial, folded into another quest), are in `tools/combat_sim/side_quest_todo.tsv`. Who may take one follows the script's start: level window (the script's own cap, else 10 levels above its lowest), race, class, fighter or mystic, earlier quests, a one-time quest only once, and its side gates (`side_gate`): a bot meets `item:ID` / `item:IDxN` when it holds that many, `pet_level>=N` from its pet (`hatchling_level>=N` only when its pet is a hatchling: Q421), `clan_level>=N` and `clan_leader` from its clan on the server; subclass and noble gates wait for bot subclasses, and an academy pair, a PK count, a Seven Signs side or an `other:` note is never met, so those quests are never taken (`side_quest_todo.tsv` lists each quest that is walked but never taken, with why). A task whose drops live on different grounds is split by the generator into one task per ground (the runner fights a task on one ground), so no drop is left with no monster where the bot hunts; a drop whose monsters spawn nowhere keeps its quest out (listed in the todo file). A raid stop (kind `raid`) is done when the bot's raid party kills that boss (RaidDirector, on a win, for each member; the quest item rolled at the script's chance); a bot only takes such a quest when the raid director sends parties against every boss it needs and the bot has not outgrown a boss's window (`RaidLevelsAbove`), and drops it once it has. A bot waiting at a raid stop waits while the director has not read its bosses yet (just after a start or reload), drops the quest when raids are off, and gives up when no raid party has killed the boss within the boss's longest respawn plus one director check per party attempt (`RaidCheckMinutes` x (`RaidRetries` + 1)); the minute it began to wait is kept in its quest bag, so a restart does not reset it. With `RaidQuestBosses` on (the default) the director fights, only for a bot whose quest waits on it (the bot is always in the party), the world raid bosses on `RaidDirector.QUEST_BOSSES`, the four altar bosses (Q604 Daimon, Q610 Ashutar, Q616 Nastron, Q625 Icicle Emperor: spawned by the director at the script's altar point with the script's spawn call once the bot has paid the summoning item, only when the altar is free (no boss of that id up, the script's respawn wait over, the totem standing), fought within the scripts' 20-minute timer and taken out after; a kill starts the altar's 12-36 hour wait as the script's own kill does; shortcut: the director spawns the boss, not the altar dialogue) and Q620's sepulcher runs (below). Grand bosses are never fought. Q234's Baium step only needs one strike with the Pipette Knife: shortcut, the bot is taken to have struck him while he sleeps (no Blooded Fabric, no fight, no change to the world's Baium), and the Grade B weapon the last step hands over is bought from another player at its reference price, nor Q24's Eilhalder von Hellmann (no spawn).
+| `Q234WeaponSink` | Fate's Whisper's last stop takes a B-grade weapon of the script's list (Damascus, Lance, Deadman's Glory, Art of Battle Axe, Staff of Evil Spirits, Demon Dagger, Bellion Cestus, Bow of Peril, Samurai Dual-sword, Guardian Sword, Wizard's Tear, Kaim Vanul's Bones, Star Buster). False (default): the bot must own one: one it holds (kept while it walks Q234), else one bought second-hand from the town trader at the stores' price, else one it orders from a gear crafter (picked up into its bag, not worn). True: it pays the Sword of Damascus's reference price (13,100,000 adena) at the stop instead, and no weapon is made. A real player's character on autopilot never takes Q234 (it would spend the player's own weapon or adena). Side quest start gates read per bot: an item it holds (`item:ID`, `item:IDxN`), its pet's level (`pet_level>=N`, `hatchling_level>=N`), its clan's level and leadership (`clan_level>=N`, `clan_leader`); a PK count, an academy pair, a Seven Signs side and `other:` notes are never met. Q508 to Q510 give the leader's clan the script's reputation (Q508 65 to 100, Q509 180 to 215, Q510 500 for 10 claws). shortcut: Q234's Baium stop is a free strike while he sleeps (no Blooded Fabric, no fight, the world's Baium untouched) until a grand boss director exists. |
 
 **Q620 sepulcher runs are a temporary shortcut; the Four Sepulchers dungeon runner needs to be built later to replace it.** Four Goblets is walked: start Q620 and Q619 (whose kills drop the Entrance Passes, 30%), hunt 4 passes, then one raid stop for the four Halisha shadows. A run (`RaidDirector` SEPULCHER, `Sepulchers`) takes 4 or more bots on that stop, each with a pass (the script's party rule), enters at minute 55-59 of the hour into a hall with no players (bots wait otherwise), takes one pass and the Chapel Keys from each (a Used Grave Pass given unless it holds the brooch), fights the hall's rooms (`FourSepulchers.xml` waves 1-6, each wave as one boss with the rest as its minions) and then the shadow (spawned by the director in the hall and taken out after) on paper, within the 50 minutes the script allows from entry. A win gives each member its goblet (through its quest runner), the room monsters' experience as a raid boss's is credited, the shadow's drops at the normal rates, and the Sealed Boxes: 30% of the room kills, shared out, each opened at once at its expected payout from the script's box table. A lost run spends the passes; a bot with no pass left goes back to hunt passes. Shortcuts: the key chests, doors, room 3 victim, room 4 charms, poison and regeneration zones and statue guards are plain waves or ignored, the rooms' monster skills are not modeled, the after-fight reward chests (wave 8) are not fought, boxes are paid only on a won run and opened on the spot, every wave starts with full shots and mana, a cold party only, and the script's weight check at entry (leader at 80% of its weight limit) is not modelled. Entry, rooms and the time limit follow the wall clock as the script does, and a run whose entry tick comes after the window closed waits for the next window without spending passes. A bot waits at the stop for the time another quester of its strength needs to hunt the passes (the pass hunt's expected kills at its kill rate) plus one hour for the next window and the director's checks; a run or a goblet starts that clock again, and a bot whose raid director is not running (no zone model or gear data) drops the stop as with raids off. A reward choice (`reward_choice`) is taken by worth: the option whose items sell for most plus its experience (the first when experience cannot be priced). The reward goes to the bot: experience, SP, adena and items (a live bot's character is given them). A class change or pet quest that falls due comes first; the side quest waits. A repeatable "paid per item" quest is one hand-in of a batch (the script's count or bonus threshold, else 10), and a gamble is folded as its expected payout: each such fold is marked `shortcut:` in the plan's note. |
 | `SkillTraining` | Bots earn SP and learn skills at their trainer (the class masters of their line), paying SP and buying spellbooks at real prices, instead of knowing every skill of their level. |

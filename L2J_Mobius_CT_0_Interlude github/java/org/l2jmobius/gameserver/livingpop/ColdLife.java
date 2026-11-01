@@ -3544,12 +3544,13 @@ public final class ColdLife
 			return;
 		}
 		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
+		// A real player's character on autopilot (negative row id) never takes Q234: its last stop spends the player's own weapon or adena, the player's call.
 		final List<Integer> open = new ArrayList<>();
 		final List<Double> weights = new ArrayList<>();
 		double total = 0.0;
 		for (Map.Entry<Integer, ColdQuest.Side> side : context.quests().sides().entrySet())
 		{
-			if (side.getValue().allows(bot.getLevel(), bot.getRace(), mystic, bot.getClassId(), bot::questDone, side.getKey(), gate -> questGate(bot, gate)) && ((context.quests().totalCost(side.getKey()) + (((side.getKey() == 234) && _fateWeaponSink) ? FATE_WEAPON_PRICE : 0L)) <= bot.getAdena()) && raidsReachable(context.quests().plan(side.getKey()), bot.getLevel()))
+			if (!((side.getKey() == 234) && (bot.getId() < 0)) && side.getValue().allows(bot.getLevel(), bot.getRace(), mystic, bot.getClassId(), bot::questDone, side.getKey(), gate -> questGate(bot, gate)) && ((context.quests().totalCost(side.getKey()) + (((side.getKey() == 234) && _fateWeaponSink) ? FATE_WEAPON_PRICE : 0L)) <= bot.getAdena()) && raidsReachable(context.quests().plan(side.getKey()), bot.getLevel()))
 			{
 				final double ratio = sideWorthRatio(bot, side.getKey(), context);
 				final double weight = Double.isNaN(ratio) ? 1.0 : ratio; // no figures yet (a fresh bot): every quest weighs the same

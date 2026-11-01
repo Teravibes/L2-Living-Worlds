@@ -343,6 +343,21 @@ import org.l2jmobius.gameserver.taskmanagers.PvpFlagTaskManager;
 import org.l2jmobius.gameserver.util.Broadcast;
 import org.l2jmobius.gameserver.util.LocationUtil;
 import org.l2jmobius.gameserver.modules.ModuleDuels;
+import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatScope;
+import org.l2jmobius.gameserver.fermata.companion.CompanionService;
+import org.l2jmobius.gameserver.fermata.equipmentpreview.EquipmentProjectionContext;
+import org.l2jmobius.gameserver.fermata.market.PrivateStoreMarket;
+import org.l2jmobius.gameserver.fermata.monsterdebuffs.MonsterDebuffService;
+import org.l2jmobius.gameserver.fermata.spectate.SpectateManager;
+import org.l2jmobius.gameserver.fermata.targetframe.TargetFrames;
+import org.l2jmobius.gameserver.model.stats.Calculator;
+import org.l2jmobius.gameserver.fermata.coordination.CoordinationScope;
+import org.l2jmobius.gameserver.fermata.coordination.CoordinationService;
+import org.l2jmobius.gameserver.fermata.partyloot.Ledger;
+import org.l2jmobius.gameserver.fermata.partyloot.PartyLootLedger;
+import org.l2jmobius.gameserver.fermata.polymorph.FermataPcMorphInfo;
 
 /**
  * This class represents all player characters in the world.<br>
@@ -428,6 +443,7 @@ public class Player extends Playable
 	private ScheduledFuture<?> _skillListTask;
 	private ScheduledFuture<?> _updateAndBroadcastStatusTask;
 	private ScheduledFuture<?> _broadcastCharInfoTask;
+	private volatile NpcTemplate _polymorphTemplate;
 	private ScheduledFuture<?> _broadcastStatusUpdateTask;
 	
 	private boolean _subclassLock = false;
@@ -717,6 +733,7 @@ public class Player extends Playable
 	
 	// private byte _updateKnownCounter = 0;
 	
+	private volatile TargetFrames.Feed _fermataTargetFrameFeed;
 	private int _expertiseArmorPenalty = 0;
 	private int _expertiseWeaponPenalty = 0;
 	private int _expertisePenaltyBonus = 0;
@@ -4149,6 +4166,8 @@ public class Player extends Playable
 		{
 			_broadcastStatusUpdateTask = ThreadPool.schedule(() ->
 			{
+				TargetFrames.changed(this);
+				
 				final StatusUpdate su = new StatusUpdate(this);
 				su.addAttribute(StatusUpdate.MAX_HP, getMaxHp());
 				su.addAttribute(StatusUpdate.CUR_HP, (int) getCurrentHp());
@@ -4217,6 +4236,8 @@ public class Player extends Playable
 	 */
 	public void broadcastUserInfo()
 	{
+		TargetFrames.relationshipChanged(this);
+		
 		// Send user info to the current player.
 		updateUserInfo();
 		
@@ -4232,8 +4253,9 @@ public class Player extends Playable
 	
 	public void broadcastCharInfo()
 	{
-		// Client is disconnected.
-		if (isOnlineInt() == 0)
+		// Client is disconnected. An online phantom or living bot has no client but still broadcasts, or players near it
+		// never see what changes on it (a cubic from a party Mass Summon, FPC-386) until it comes into view again.
+		if ((isOnlineInt() == 0) && !(isOnline() && PhantomManager.getInstance().isPhantom(this)))
 		{
 			return;
 		}
@@ -4242,6 +4264,22 @@ public class Player extends Playable
 		{
 			_broadcastCharInfoTask = ThreadPool.schedule(() ->
 			{
+				final NpcTemplate polymorph = _polymorphTemplate;
+				if (polymorph != null)
+				{
+					final FermataPcMorphInfo morphInfo = new FermataPcMorphInfo(this, polymorph);
+					morphInfo.sendInBroadcast();
+					World.getInstance().forEachVisibleObject(this, Player.class, player ->
+					{
+						if (isVisibleFor(player))
+						{
+							player.sendPacket(morphInfo);
+						}
+					});
+					_broadcastCharInfoTask = null;
+					return;
+				}
+				
 				final CharInfo charInfo = new CharInfo(this, false);
 				charInfo.sendInBroadcast();
 				World.getInstance().forEachVisibleObject(this, Player.class, player ->
@@ -4576,7 +4614,13 @@ public class Player extends Playable
 		// Cursed Weapons are not distributed
 		else if (CursedWeaponsManager.getInstance().isCursed(target.getId()))
 		{
+			// Fermata: the party loot history records a party member's cursed weapon.
+			final PartyLootLedger.Credit credit = isInParty() ? PartyLootLedger.capture(target) : null;
 			addItem(ItemProcessType.PICKUP, target, null, true);
+			if ((credit != null) && isInParty())
+			{
+				_party.recordLoot(this, credit, Ledger.Destination.PLAYER);
+			}
 		}
 		else
 		{
@@ -4833,11 +4877,14 @@ public class Player extends Playable
 			// Register target to listen for hp changes.
 			target.addStatusListener(this);
 			
-			// Send max/current hp.
-			final StatusUpdate su = new StatusUpdate(target);
-			su.addAttribute(StatusUpdate.MAX_HP, target.getMaxHp());
-			su.addAttribute(StatusUpdate.CUR_HP, (int) target.getCurrentHp());
-			sendPacket(su);
+			// Send max/current hp, unless the Fermata target frame is this player's only source for the target.
+			if (!TargetFrames.replacesTargetStatus(this, target))
+			{
+				final StatusUpdate su = new StatusUpdate(target);
+				su.addAttribute(StatusUpdate.MAX_HP, target.getMaxHp());
+				su.addAttribute(StatusUpdate.CUR_HP, (int) target.getCurrentHp());
+				sendPacket(su);
+			}
 			
 			// To others the new target, and not yourself!
 			Broadcast.toKnownPlayers(this, new TargetSelected(getObjectId(), newTarget.getObjectId(), getX(), getY(), getZ()));
@@ -4851,6 +4898,35 @@ public class Player extends Playable
 		
 		// Target the new WorldObject (add the target to the Player _target, _knownObject and Player to _KnownObject of the WorldObject)
 		super.setTarget(newTarget);
+		TargetFrames.selected(this);
+		MonsterDebuffService.publishInitial(this, newTarget);
+		
+		// Fermata: the watched player's selected target is on the observers' HUD.
+		final SpectateManager.Feed feed = _fermataFeed;
+		if (feed != null)
+		{
+			feed.markDirty();
+		}
+	}
+	
+	/**
+	 * While an equipment preview runs on this thread, stat getters read its shadow calculators.
+	 */
+	@Override
+	public Calculator[] getCalculators()
+	{
+		final EquipmentProjectionContext projection = EquipmentProjectionContext.currentFor(this);
+		return projection != null ? projection.getCalculators() : super.getCalculators();
+	}
+	
+	public TargetFrames.Feed getFermataTargetFrameFeed()
+	{
+		return _fermataTargetFrameFeed;
+	}
+	
+	public void setFermataTargetFrameFeed(TargetFrames.Feed feed)
+	{
+		_fermataTargetFrameFeed = feed;
 	}
 	
 	/**
@@ -5077,6 +5153,9 @@ public class Player extends Playable
 		{
 			return false;
 		}
+		
+		// A dead owner keeps the store mode but refuses every customer.
+		PrivateStoreMarket.touchIfOpen(this);
 		
 		if (isMounted())
 		{
@@ -5927,6 +6006,11 @@ public class Player extends Playable
 	 */
 	public void setActiveWarehouse(ItemContainer warehouse)
 	{
+		if (_activeWarehouse != warehouse)
+		{
+			org.l2jmobius.gameserver.fermata.warehouse.WarehouseVisit.activeWarehouseChanged(this);
+		}
+		
 		_activeWarehouse = warehouse;
 	}
 	
@@ -6119,6 +6203,7 @@ public class Player extends Playable
 	public void setPrivateStoreType(PrivateStoreType privateStoreType)
 	{
 		_privateStoreType = privateStoreType;
+		PrivateStoreMarket.touch(this);
 		if (OfflineTradeConfig.OFFLINE_DISCONNECT_FINISHED && (privateStoreType == PrivateStoreType.NONE) && ((_client == null) || _client.isDetached()))
 		{
 			OfflineTraderTable.getInstance().removeTrader(getObjectId());
@@ -6582,7 +6667,71 @@ public class Player extends Playable
 	@Override
 	public boolean isInvul()
 	{
-		return super.isInvul() || isTeleportProtected();
+		return (_fermataSpectate != null) || super.isInvul() || isTeleportProtected();
+	}
+	
+	// Fermata observation state. The cost for everyone else is one null check.
+	private volatile SpectateManager.Subscription _fermataSpectate;
+	private volatile SpectateManager.Subscription[] _fermataCctv;
+	private volatile SpectateManager.Feed _fermataFeed;
+	
+	/**
+	 * @return this admin's full spectate, or {@code null}
+	 */
+	public SpectateManager.Subscription getFermataSpectate()
+	{
+		return _fermataSpectate;
+	}
+	
+	public void setFermataSpectate(SpectateManager.Subscription subscription)
+	{
+		_fermataSpectate = subscription;
+	}
+	
+	/**
+	 * @return this admin's open CCTV windows, never {@code null}
+	 */
+	public SpectateManager.Subscription[] getFermataCctv()
+	{
+		final SpectateManager.Subscription[] windows = _fermataCctv;
+		return windows == null ? SpectateManager.NO_WINDOWS : windows;
+	}
+	
+	public void setFermataCctv(SpectateManager.Subscription[] windows)
+	{
+		_fermataCctv = windows.length == 0 ? null : windows;
+	}
+	
+	/**
+	 * @return the observation stream of this player while somebody watches it, or {@code null}
+	 */
+	public SpectateManager.Feed getFermataFeed()
+	{
+		return _fermataFeed;
+	}
+	
+	public void setFermataFeed(SpectateManager.Feed feed)
+	{
+		_fermataFeed = feed;
+	}
+	
+	/**
+	 * An admin in a full spectate has no body in the world for anybody.
+	 */
+	@Override
+	public boolean isVisibleFor(Player player)
+	{
+		return (_fermataSpectate == null) && super.isVisibleFor(player);
+	}
+	
+	/**
+	 * Fermata: an admin in a full spectate does not act, and neither does a character that lost control of itself.
+	 * Upstream Mobius has Creature.isControlBlocked(); this pack has no such method, so the Fermata services ask here.
+	 * @return {@code true} while this player cannot act on its own
+	 */
+	public boolean isControlBlocked()
+	{
+		return (_fermataSpectate != null) || isOutOfControl();
 	}
 	
 	/**
@@ -6600,7 +6749,42 @@ public class Player extends Playable
 	 */
 	public void setParty(Party party)
 	{
+		// Fermata: a party change moves the player's coordination scope.
+		if (_party != party)
+		{
+			CombatScope.membershipChanging(this);
+			CoordinationService.membershipChanging(this, party);
+		}
+		
 		_party = party;
+		TargetFrames.relationshipChanged(this);
+	}
+	
+	// Fermata coordination for a player without a party. Created only for a negotiated client.
+	private volatile CoordinationScope _coordinationSolo;
+	
+	public CoordinationScope existingCoordinationSolo()
+	{
+		return _coordinationSolo;
+	}
+	
+	public CoordinationScope coordinationSolo()
+	{
+		final CoordinationScope scope = _coordinationSolo;
+		if (scope != null)
+		{
+			return scope;
+		}
+		
+		synchronized (this)
+		{
+			if (_coordinationSolo == null)
+			{
+				_coordinationSolo = new CoordinationScope(this);
+			}
+			
+			return _coordinationSolo;
+		}
 	}
 	
 	/**
@@ -6613,7 +6797,7 @@ public class Player extends Playable
 		{
 			// First set the party otherwise this wouldn't be considered
 			// as in a party into the Creature.updateEffectIcons() call.
-			_party = party;
+			setParty(party);
 			party.addPartyMember(this);
 		}
 	}
@@ -6626,6 +6810,7 @@ public class Player extends Playable
 		if (isInParty())
 		{
 			_party.removePartyMember(this, PartyMessageType.DISCONNECTED);
+			CombatScope.membershipChanging(this);
 			_party = null;
 		}
 	}
@@ -6668,6 +6853,12 @@ public class Player extends Playable
 		_appearance.setNameColor(_accessLevel.getNameColor());
 		_appearance.setTitleColor(_accessLevel.getTitleColor());
 		broadcastUserInfo();
+		
+		// Fermata: losing the command ends the observations it opened.
+		if ((_fermataSpectate != null) || (_fermataCctv != null))
+		{
+			SpectateManager.checkAccess(this);
+		}
 		
 		CharInfoTable.getInstance().addName(this);
 		
@@ -10673,6 +10864,7 @@ public class Player extends Playable
 		}
 		finally
 		{
+			CompanionService.getInstance().syncTamerSkills(this);
 			_subclassLock = false;
 		}
 	}
@@ -10885,6 +11077,7 @@ public class Player extends Playable
 	public void doRevive()
 	{
 		super.doRevive();
+		PrivateStoreMarket.touchIfOpen(this);
 		
 		// Stop decay task.
 		DecayTaskManager.getInstance().cancel(this);
@@ -11065,6 +11258,20 @@ public class Player extends Playable
 		return getSkillLevel(239);
 	}
 	
+	/**
+	 * Every teleport lands here. A teleport of an observing admin ends the observation first, so the body is back in the world before it moves.
+	 */
+	@Override
+	public void teleToLocation(int xValue, int yValue, int zValue, int headingValue, int instanceId, int randomOffset)
+	{
+		if (_fermataSpectate != null)
+		{
+			SpectateManager.stop(this, 0, SpectateManager.END_FAILURE, false);
+		}
+		
+		super.teleToLocation(xValue, yValue, zValue, headingValue, instanceId, randomOffset);
+	}
+	
 	@Override
 	public void teleToLocation(ILocational loc, boolean allowRandomOffset)
 	{
@@ -11074,6 +11281,7 @@ public class Player extends Playable
 		}
 		
 		super.teleToLocation(loc, allowRandomOffset);
+		PrivateStoreMarket.touchIfOpen(this);
 	}
 	
 	@Override
@@ -11084,6 +11292,10 @@ public class Player extends Playable
 			return; // already arrived: a phantom's own call after teleToLocation finished it must not repeat the arrival
 		}
 		super.onTeleported();
+		
+		// Fermata: a teleport is a scene change for coordination beacons.
+		CoordinationService.sceneChanged(this);
+		PrivateStoreMarket.touchIfOpen(this);
 		
 		setLastServerPosition(getX(), getY(), getZ());
 		
@@ -11228,6 +11440,8 @@ public class Player extends Playable
 		// Living World: preserve native CP, shields, transfer and rejection rules before notifying modules.
 		try (ModuleDamage.Scope ignored = ModuleDamage.captureDamage(attacker, this, skill, isDOT))
 		{
+		try (CombatCapture.Origin combatOrigin = CombatCapture.damageOrigin(this, attacker, skill))
+			{
 			if (skill != null)
 			{
 				getStatus().reduceHp(value, attacker, awake, isDOT, skill.isToggle(), skill.getDmgDirectlyToHP());
@@ -11235,6 +11449,7 @@ public class Player extends Playable
 			else
 			{
 				getStatus().reduceHp(value, attacker, awake, isDOT, false, false);
+			}
 			}
 		}
 		
@@ -11478,6 +11693,9 @@ public class Player extends Playable
 	@Override
 	public boolean deleteMe()
 	{
+		// Fermata: already done on the normal logout path; this covers a direct removal.
+		SpectateManager.disconnected(this);
+		
 		if (EventDispatcher.getInstance().hasListener(EventType.ON_PLAYER_LOGOUT, this))
 		{
 			EventDispatcher.getInstance().notifyEventAsync(new OnPlayerLogout(this), this);
@@ -11625,6 +11843,9 @@ public class Player extends Playable
 			}
 		}
 		
+		// Fermata: logging out clears the solo coordination scope.
+		CoordinationService.clearSolo(this);
+		
 		stopCubics();
 		
 		// Remove the Player from the world
@@ -11662,6 +11883,8 @@ public class Player extends Playable
 				LOGGER.log(Level.SEVERE, "deleteMe()", e);
 			} // returns pet to control item
 		}
+		
+		CompanionService.getInstance().onLogout(this);
 		
 		if (_clan != null)
 		{
@@ -12982,10 +13205,25 @@ public class Player extends Playable
 		_chargeTask = null;
 	}
 	
+	public NpcTemplate getPolymorphTemplate()
+	{
+		return _polymorphTemplate;
+	}
+	
+	public void setPolymorphTemplate(NpcTemplate template)
+	{
+		_polymorphTemplate = template;
+	}
+	
 	@Override
 	public void sendInfo(Player player)
 	{
-		if (isInBoat())
+		final NpcTemplate polymorph = _polymorphTemplate;
+		if (polymorph != null)
+		{
+			player.sendPacket(new FermataPcMorphInfo(this, polymorph));
+		}
+		else if (isInBoat())
 		{
 			setXYZ(getBoat().getLocation());
 			player.sendPacket(new CharInfo(this, isInvisible() && player.isGM()));
@@ -13386,7 +13624,11 @@ public class Player extends Playable
 		{
 			if ((_fallingDamage > 0) && !isInvul())
 			{
-				reduceCurrentHp(Math.min(_fallingDamage, getCurrentHp() - 1), null, false, true, null);
+				try (CombatCapture.Result combatResult = CombatCapture.environment(this, null, CombatCapture.Environment.FALLING))
+				{
+					reduceCurrentHp(Math.min(_fallingDamage, getCurrentHp() - 1), null, false, true, null);
+				}
+				
 				final SystemMessage sm = new SystemMessage(SystemMessageId.YOU_RECEIVED_S1_DAMAGE_FROM_TAKING_A_HIGH_FALL);
 				sm.addInt(_fallingDamage);
 				sendPacket(sm);

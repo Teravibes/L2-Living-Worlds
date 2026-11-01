@@ -39,6 +39,14 @@ public class DeleteObject extends ServerPacket
 		_objectId = objectId;
 	}
 	
+	/**
+	 * @return the removed object id, for the Fermata nearby health publication proof
+	 */
+	public int getObjectId()
+	{
+		return _objectId;
+	}
+	
 	@Override
 	public void writeImpl(GameClient client, WritableBuffer buffer)
 	{

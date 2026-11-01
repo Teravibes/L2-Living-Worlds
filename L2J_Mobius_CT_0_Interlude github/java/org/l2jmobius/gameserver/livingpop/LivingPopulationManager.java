@@ -4735,13 +4735,13 @@ public class LivingPopulationManager
 				}
 			}
 		}
-		// A live bot that wants a group cannot join a cold party, so it asks a real player next to it, as 3.0 did.
+		// A live bot that wants a group cannot join a cold party, so it whispers a real player next to it first, and invites on a yes.
 		for (ColdBot bot : _bots)
 		{
 			if (bot.wantsParty() && (bot.getParty() == 0L) && _handoff.isHot(bot.getId()) && !_handoff.isPartied(bot.getId()) && !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && (_inviteRollAt.getOrDefault(bot.getId(), 0L) <= now))
 			{
 				_inviteRollAt.put(bot.getId(), now + INVITE_WINDOW_MS);
-				ThreadPool.execute(() -> inviteNearbyPlayer(bot));
+				ThreadPool.execute(() -> offerPartyToNearbyPlayer(bot));
 			}
 		}
 		final Map<Long, List<ColdBot>> live = new HashMap<>();
@@ -10443,7 +10443,7 @@ public class LivingPopulationManager
 		final String location = (live != null) ? FakePlayerChatManager.nearestLocation(live) : FakePlayerChatManager.nearestLocation(bot.getX(), bot.getY());
 		final String activity = LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown());
 		sender.sendPacket(new CreatureSay(sender, ChatType.WHISPER, "->" + bot.getName(), text));
-		FakePlayerChatManager.getInstance().handleLivingWhisper(sender, bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, activity, text);
+		FakePlayerChatManager.getInstance().handleLivingWhisper(sender, bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, activity, text, partyOfferFor(sender, bot));
 		return true;
 	}
 
@@ -10459,9 +10459,19 @@ public class LivingPopulationManager
 	private final Map<Long, Long> _inviteRollAt = new ConcurrentHashMap<>(); // bot id to when it may next ask a player (not saved)
 	/** How long a live bot waits before asking a player again (3.0's party roll window). */
 	private static final long INVITE_WINDOW_MS = 4L * 3_600_000L;
+	/** How long a bot's party offer waits for the player's answer (real time). */
+	private static final long PARTY_OFFER_ANSWER_MS = 3L * 60_000L;
+	/** A player is asked by at most one bot this often (real time), so a crowd of bots does not keep whispering one player. */
+	private static final long PARTY_OFFER_PLAYER_GAP_MS = 10L * 60_000L;
+	/** A bot's party offer waiting for a player's answer. */
+	private record PartyOfferWait(long botId, long at)
+	{
+	}
+	private final Map<Integer, PartyOfferWait> _partyOffers = new ConcurrentHashMap<>(); // player object id to the bot that whispered it a party offer
+	private final Map<Integer, Long> _partyOfferedAt = new ConcurrentHashMap<>(); // player object id to when a bot last whispered it a party offer (real time)
 
 	/**
-	 * A player answered yes to a bot's invite ({@link #inviteNearbyPlayer}): the bot joins the player's party, as it does when the player invites it.
+	 * A player answered yes to a bot's invite ({@link #invitePlayer}): the bot joins the player's party, as it does when the player invites it.
 	 * Called by the answer packet before the stock handling.
 	 * @param botCharacter the character that asked
 	 * @param answerer the player who accepted
@@ -10493,33 +10503,89 @@ public class LivingPopulationManager
 	}
 
 	/**
-	 * A live bot that wants a group asks a real player next to it, like a player would (the invite dialog): the first who may (not a bot, free or leading a party with
-	 * room, no level gap the bot would refuse). The bot joins their party if they say yes ({@link #onBotInviteAccepted}).
-	 * shortcut: "next to it" is what the game shows the bot (its visible players); upgrade to a distance when an invite across a town is a problem.
+	 * A live bot that wants a group asks a real player next to it, like a player would: it whispers first ("Hey, want to
+	 * party? I am <class> lvl <level>", or the brain's line) and only sends the invite when the player says yes
+	 * ({@link #invitePlayer}). It asks only a player in no party and within {@link #PARTY_LEVEL_GAP} levels (healers and
+	 * buffers too), and a player is asked by at most one bot every {@link #PARTY_OFFER_PLAYER_GAP_MS}.
+	 * shortcut: "next to it" is what the game shows the bot (its visible players); upgrade to a distance when an offer across a town is a problem.
 	 */
-	private void inviteNearbyPlayer(ColdBot bot)
+	private void offerPartyToNearbyPlayer(ColdBot bot)
 	{
 		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
 		if ((live == null) || live.isInParty() || live.isProcessingRequest() || holdsCursed(bot) || _joining.contains(bot.getId()))
 		{
 			return; // a cursed weapon's bearer cannot be in a party (stock rule)
 		}
-		final PlayerClass playerClass = PlayerClass.getPlayerClass(live.getPlayerClass().getId());
-		final boolean support = (playerClass != null) && PhantomManager.roleForClass(playerClass).isSupport();
+		final long now = System.currentTimeMillis();
+		_partyOffers.values().removeIf(wait -> (now - wait.at()) > PARTY_OFFER_ANSWER_MS);
+		_partyOfferedAt.values().removeIf(at -> (now - at) > PARTY_OFFER_PLAYER_GAP_MS);
 		for (Player other : World.getInstance().getVisibleObjects(live, Player.class))
 		{
-			if (PhantomManager.getInstance().isPhantom(other) || (other.getClient() == null) || other.getClient().isDetached() || other.isProcessingRequest() || other.isPartyBanned() || (CursedWeaponsManager.getInstance().checkOwnsWeaponId(other.getObjectId()) >= 0) //
-				|| (other.isInParty() && (!other.getParty().isLeader(other) || (other.getParty().getMemberCount() >= _realParties.maxSize()))) || (levelGapRefusal(live.getLevel(), other.getLevel(), support) != null))
+			if (!mayAskToGroup(live, other) || _partyOffers.containsKey(other.getObjectId()) || _partyOfferedAt.containsKey(other.getObjectId()))
 			{
 				continue;
 			}
-			_botInvites.put(other.getObjectId(), bot.getId());
-			other.setActiveRequester(live);
-			live.onTransactionRequest(other);
-			other.sendPacket(new AskJoinParty(live.getName(), other.isInParty() ? other.getParty().getDistributionType() : PartyDistributionType.RANDOM_INCLUDING_SPOIL));
-			bot.getDecisions().add(LivingClock.now(), null, "Asked " + other.getName() + " to group");
+			_partyOffers.put(other.getObjectId(), new PartyOfferWait(bot.getId(), now));
+			_partyOfferedAt.put(other.getObjectId(), now);
+			final PlayerClass playerClass = PlayerClass.getPlayerClass(live.getPlayerClass().getId());
+			final String activity = LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown());
+			FakePlayerChatManager.getInstance().sendLivingPartyOffer(other, bot.getName(), live.getLevel(), displayName(playerClass), displayName(bot.getRace()), FakePlayerChatManager.nearestLocation(live), activity);
+			bot.getDecisions().add(LivingClock.now(), null, "Whispered " + other.getName() + " to ask for a group");
 			return;
 		}
+	}
+
+	/**
+	 * @param live the bot's live character
+	 * @param other a player it sees
+	 * @return whether the bot may ask this player to group: a real player in no party, free to answer, and within
+	 *         {@link #PARTY_LEVEL_GAP} levels of the bot whatever its role
+	 */
+	private static boolean mayAskToGroup(Player live, Player other)
+	{
+		return (other != null) && !PhantomManager.getInstance().isPhantom(other) && (other.getClient() != null) && !other.getClient().isDetached() && other.isOnline() && !other.isInParty() //
+			&& !other.isProcessingRequest() && !other.isPartyBanned() && (CursedWeaponsManager.getInstance().checkOwnsWeaponId(other.getObjectId()) < 0) //
+			&& (Math.abs(live.getLevel() - other.getLevel()) <= PARTY_LEVEL_GAP);
+	}
+
+	/**
+	 * @param player who whispered a bot
+	 * @param bot the bot
+	 * @return the bot's waiting party offer to this player (what to do on a yes or a no), or null when there is none
+	 */
+	private FakePlayerChatManager.PartyOffer partyOfferFor(Player player, ColdBot bot)
+	{
+		final PartyOfferWait wait = _partyOffers.get(player.getObjectId());
+		if ((wait == null) || (wait.botId() != bot.getId()) || ((System.currentTimeMillis() - wait.at()) > PARTY_OFFER_ANSWER_MS))
+		{
+			return null;
+		}
+		final int playerId = player.getObjectId();
+		return new FakePlayerChatManager.PartyOffer(() ->
+		{
+			if (_partyOffers.remove(playerId, wait))
+			{
+				invitePlayer(bot, player);
+			}
+		}, () -> _partyOffers.remove(playerId, wait));
+	}
+
+	/**
+	 * The player said yes to the bot's offer: the bot sends the party invite (the invite dialog), if both are still free.
+	 * The bot joins their party if they accept ({@link #onBotInviteAccepted}).
+	 */
+	private void invitePlayer(ColdBot bot, Player other)
+	{
+		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		if ((live == null) || live.isInParty() || live.isProcessingRequest() || holdsCursed(bot) || _joining.contains(bot.getId()) || !mayAskToGroup(live, other))
+		{
+			return;
+		}
+		_botInvites.put(other.getObjectId(), bot.getId());
+		other.setActiveRequester(live);
+		live.onTransactionRequest(other);
+		other.sendPacket(new AskJoinParty(live.getName(), PartyDistributionType.RANDOM_INCLUDING_SPOIL));
+		bot.getDecisions().add(LivingClock.now(), null, "Asked " + other.getName() + " to group");
 	}
 
 	/**

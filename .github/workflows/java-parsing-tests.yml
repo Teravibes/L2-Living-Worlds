@@ -188,6 +188,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/Crystallizer.java" \
             "java/org/l2jmobius/gameserver/livingpop/GoalRoute.java" \
             "java/org/l2jmobius/gameserver/livingpop/WantedList.java" \
+            "java/org/l2jmobius/gameserver/livingpop/GearRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/TownWalks.java" \
             "java/org/l2jmobius/gameserver/livingpop/TownErrands.java" \
             "java/org/l2jmobius/gameserver/config/EnchantRates.java" \

@@ -57,6 +57,7 @@ public final class EconomyLedger
 		SHOP_SHOTS(false, false, "Shots from the Merchant's shops"),
 		GEAR(false, true, "Gear"),
 		TELEPORTS(false, true, "Teleports"),
+		SIGNS_FEES(false, true, "Seven Signs: the Dawn joining fee"),
 		SKILLS(false, true, "Skills and spellbooks"),
 		RECIPES(false, false, "Recipes from town stock"),
 		CRAFT_MATERIALS(false, true, "Crafting materials from NPC shops"),

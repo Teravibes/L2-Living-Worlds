@@ -65,6 +65,10 @@ public final class LivingChat
 				return "afk" + inTown + " for a bit";
 			case ColdLife.TO_ZONE:
 				return blank(zone) ? "on the way to your next hunting spot" : ("on the way to " + zone + " to hunt");
+			case ColdLife.TO_ENTRANCE:
+				return blank(zone) ? "on the way to a dungeon gatekeeper" : ("walking to the gatekeeper of " + zone);
+			case ColdLife.SIGNS_PRIEST:
+				return "handing my seal stones in at the priest" + inTown;
 			case ColdLife.RESTING:
 				return "sitting down to regen between pulls" + inZone;
 			case ColdLife.DEAD:

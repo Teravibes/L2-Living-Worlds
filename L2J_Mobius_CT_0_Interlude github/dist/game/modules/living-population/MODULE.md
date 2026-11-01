@@ -439,6 +439,8 @@ keeps it.
 | `MaxLevel` | Level at which cold progression stops. |
 | `SnapshotIntervalSeconds` | How often the monitoring snapshot is written. |
 | `SnapshotFile` | Path of the monitoring JSON snapshot. |
+| `StrifeContestDays` | The length of one Seal of Strife contest in the no-schedule mode, in days (7). See Seven Signs. |
+| `StrifeContestScoring` | `Average` (stones per contributing member, the default) or `Total` (all stones) decides which side leads the Seal of Strife contest. |
 
 **Early warning.** One death in a zone is already a warning: for `AvoidZoneMinutes` the bot prefers another zone that fits its level (it picks it when leaving town to recover) and stays only if nothing else fits. A second death there still makes it avoid the zone and hunt two levels lower.
 
@@ -450,6 +452,39 @@ keeps it.
 Town stock (`TownStock`, table `living_town_listings`): the sellable items bots hunt (cold bots from the zone's drop lists and rates, hot bots from the real items in their bag; weapons and armor are left out of the cold count) go into the stock of the town they sell in, each kept as the hunting bot's own listing, like a back-end auction house. A bot is not paid when items drop. It is paid when they sell, or, only while `BotItems` is off, when the stock clears: every status snapshot, a share of each listing (half of it every `TownStockHalfLifeHours`, default 1) is vendored and its owner gets the vendor price. With `BotItems` on, hunters sell their loot to the town traders instead (see "Town traders") and the stock is never cleared. The fake-player SELL and PACKAGE vendors within 6000 units of a town's arrival point sell only that town's stock (no rolled goods): a vendor opens a shop once the town has at least two different items for it, checks every 30 seconds, trims its lines as the goods go and closes when they are gone. When a player buys a line, the items leave the stock and the adena goes to the bots they belonged to (to no one for the trader's items), split by how many each owned: added to the live character when the bot is in the world, else to its row (the shop price is 1.0 to 1.4 times the reference price, so it pays more than the vendor). BUY, Ancient Adena, craft and chat-arranged deal stores are not changed. With the module off, the SELL and PACKAGE vendors roll their own stock as they did before (shots, materials and gear). With `BotItems` on (the default), the hunters' loot and raid loot reach the stock through the town traders; the Merchant's goods go in under her own name. `TownStockShops = False` turns the town stock off while the module runs: bots are paid for their loot at once and the vendors roll their own stock again; the saved stock stays in its table for when it is turned back on (read at start, so it needs a restart). The stock is saved with each status snapshot and written to `LivingPopulation-townstock.json` next to it.
 
 The zone combat model (`ZoneCombat`, rotations, zone supply, deaths, experience) is explained in detail in `ZONE_COMBAT.md`.
+
+## Seven Signs
+
+Living bots take part in the Seven Signs and hunt the 6 Catacombs and 8 Necropolises (`zones.xml`, the `signs` block from `tools/build_living_zones.py --signs`).
+
+**Sides.** In town, a bot of its first class change or later joins a side at that side's priest (`ColdLife.joinSide`, `SevenSignsRules`):
+- **Dawn** when its clan, or a clan of its alliance, holds a castle: Dawn strengthens castles. A castle clan's members join free; an alliance member pays the stock Dawn fee (`SevenSignsJoinDawnFee`, 50,000 adena from the second class change) and waits for a later visit when it is short.
+- **Dusk** otherwise. The stock rule bars a castle clan's own members from Dusk (`AltCastleForDusk`).
+- Every bot votes the **Seal of Strife**. Avarice and Gnosis only matter in a seal validation week, which this server's no-schedule mode never reaches on its own; three seals at the 35% a side needs to claim one cannot all be won, and random votes left a winner with none.
+
+**Dungeons.** A member enters any Catacomb or Necropolis the server's rules let it into now (`SevenSignsRules.mayBeIn`, the Dungeon Gatekeeper's rules): during the competition period, which the no-schedule mode never leaves, any member of either side gets into all 14. When someone closes a competition by hand, only the winning side enters, and only the dungeons of a seal it holds; bots whose side is shut out are sent to town.
+
+**Seal stones.**
+- **No schedule** (`SevenSignsNoSchedule = True`, the server's default): a member trades its stones for Ancient Adena at its priest at once (the server's exchange has no period check here). Handing them in for score would never pay out, since the competition never closes.
+- **Weekly schedule:** stones are handed in for score in the competition period and the Ancient Adena collected in the validation period by the winning side, as players do.
+- Stones are kept, never sold, by members and by bots that may join (past their first class change).
+- Ancient Adena is loot: bots sell it to the trader and town stock like any other drop, at its server price (`AncientAdenaPrice` in Feature.ini, 11 adena by default; NPC shops buy at half, the trader at its usual percent, stores list at 1.0 to 1.4 times). It also pays for the priests' hunting-grounds hop.
+
+**The Seal of Strife contest** (`StrifeContest`, no-schedule mode only). The server's own Strife owner never changes without a schedule, so the bots contest it themselves:
+- Every seal stone a member trades for Ancient Adena counts for its side: bots at their priest, and players at any Priest of Dawn or Dusk priestess (`SignsPriest` case 18).
+- A contest lasts `StrifeContestDays` (7). When it ends, the side ahead holds Strife for the whole next contest and the tally starts again. A tie, or a contest nobody contributed to, keeps the holder.
+- `StrifeContestScoring = Average` compares stones per contributing member, so the few castle clans on Dawn can win; `Total` compares all stones, and the bigger side usually wins.
+- A contest is the bots' new cycle: a member whose side no longer fits its castle (its clan took or lost one) changes sides once a new contest has begun since it joined. The stock rules never let a member change within a cycle; without a schedule a cycle never ends. A live bot's real registration moves with it (`SevenSigns.changeLivingCabal`, which also moves its seal vote).
+- Saved in `LivingPopulation-strife.txt` next to the snapshot; the log shows the holder and tally at start and when a contest ends.
+- The contest runs on the living clock, so `SimSpeed` shortens it along with everything else. The two settings are read at server start.
+- A real player's character on autopilot never joins or changes a side and never visits the priest: that registration and those stones are the player's own. The player's own stone trades count for their side.
+
+**What Strife does.** The bots' paper sieges (`LivingSieges`) give castle gates the server's own Strife multipliers (`AltDawnGatesPdefMult`/`MdefMult` 1.1, `AltDuskGatesPdefMult`/`MdefMult` 0.8 in Feature.ini), as live gates get them: Dawn holding Strife makes castles harder to take, Dusk easier. The holder is the contest's in the no-schedule mode and the server's own on the weekly schedule. Real players' sieges keep the server's own rules.
+
+**Known limits.**
+- Cold bots' seal votes do not reach the server's own seal count (only live bots' registrations are real); the contest covers Strife without it.
+- A bot inside a dungeon without a Scroll of Escape gets out for free; the walk to its priest inside a town takes no time.
+- The Dawn fee is paid in adena; bots never use the Lord's certificate.
 
 ## Bot fishing
 

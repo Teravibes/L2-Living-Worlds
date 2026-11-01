@@ -80,6 +80,8 @@ import org.l2jmobius.gameserver.livingpop.TravelConfig;
 import org.l2jmobius.gameserver.livingpop.TravelLeg;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
+import org.l2jmobius.gameserver.livingpop.SevenSignsRules;
+import org.l2jmobius.gameserver.livingpop.StrifeContest;
 import org.l2jmobius.gameserver.livingpop.ZoneChooser;
 
 /**
@@ -103,6 +105,17 @@ public class LivingTravelTest
 		+ "<zone name=\"Beyond\" minLevel=\"20\" maxLevel=\"30\"><teleport town=\"Beta\" x=\"120000\" y=\"0\" z=\"0\" fee=\"500\"/><spot x=\"121000\" y=\"0\" z=\"0\"/></zone>" //
 		+ "<zone name=\"Nowhere\" minLevel=\"1\" maxLevel=\"80\"></zone>" //
 		+ "</zones>";
+
+	// The Seven Signs: Dark Crypt is a catacomb (an island in x/y and a band in z, entered from Alpha through the priestess list and its gatekeeper for 700).
+	private static final String SIGNS_XML = "<zones>" //
+		+ "<town name=\"Alpha\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/><grocer npcId=\"2\" x=\"0\" y=\"100\" z=\"0\"/></town>" //
+		+ "<island name=\"Dark Crypt\" minX=\"49000\" maxX=\"53000\" minY=\"-1000\" maxY=\"1000\" minZ=\"-5500\" maxZ=\"-4500\"/>" //
+		+ "<zone name=\"Near Woods\" minLevel=\"10\" maxLevel=\"20\"><spot x=\"5000\" y=\"0\" z=\"0\"/><monster npcId=\"20120\" count=\"3\"/></zone>" //
+		+ "<zone name=\"Dark Crypt\" minLevel=\"15\" maxLevel=\"25\" signs=\"catacomb\"><teleport town=\"Alpha\" x=\"50000\" y=\"0\" z=\"-5000\" fee=\"700\"/><spot x=\"52000\" y=\"0\" z=\"-5000\"/></zone>" //
+		+ "<zone name=\"Old Tomb\" minLevel=\"15\" maxLevel=\"25\" signs=\"necropolis\"><teleport town=\"Alpha\" x=\"50000\" y=\"500\" z=\"-5000\" fee=\"900\"/><spot x=\"52000\" y=\"500\" z=\"-5000\"/></zone>" //
+		+ "<priest town=\"Alpha\" npcId=\"9\" x=\"50\" y=\"50\" z=\"0\"/><dawnPriest town=\"Alpha\" npcId=\"10\" x=\"60\" y=\"50\" z=\"0\"/>" //
+		+ "</zones>";
+
 
 	public static void main(String[] args) throws Exception
 	{
@@ -196,6 +209,12 @@ public class LivingTravelTest
 		testClanUnits();
 		testRaidLastHit();
 		testNewbieHelper();
+
+		testSevenSigns();
+		testSevenSignsEntrance();
+		testSealStones();
+		testStrifeContest();
+		testSevenSignsData();
 
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0)
@@ -7053,4 +7072,461 @@ public class LivingTravelTest
 			System.out.println("  FAIL: " + label);
 		}
 	}
+
+	private static SevenSignsRules.State signs(int period, int winner, int avarice, int gnosis)
+	{
+		return new SevenSignsRules.State(period, 3, winner, avarice, gnosis, false, false, true);
+	}
+
+	private static ColdLife.Context signsContext() throws Exception
+	{
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 4.0, 8, 300_000L, 2500.0);
+		return new ColdLife.Context(ZoneCatalog.parse(SIGNS_XML), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7));
+	}
+
+	/** A bot of the first class change standing in Alpha, rested and stocked, ready to pick a zone. */
+	private static ColdBot signsBot(long id, int level)
+	{
+		final ColdBot bot = bot(level, "Near Woods", 100_000L, 100L, 2L, 0);
+		bot.setId(id);
+		bot.setClassId(1);
+		bot.setActivity(ColdLife.IN_TOWN);
+		bot.setTown("Alpha");
+		return bot;
+	}
+
+	/** Runs a bot that is out of potions through its town visit until it hunts again (it joins the Seven Signs when it leaves town). */
+	private static void throughTown(ColdBot bot, ColdLife.Context context, List<DecisionLog.Event> events)
+	{
+		final boolean[] visited = new boolean[1];
+		runUntil(bot, 0L, context, events, b ->
+		{
+			visited[0] |= ColdLife.IN_TOWN.equals(b.getActivity());
+			return visited[0] && ColdLife.HUNTING.equals(b.getActivity());
+		});
+	}
+
+	/** The Seven Signs rules as the server reads them (SignsPriest, DungeonGatekeeper, SevenSigns), a bot's Dusk registration, and the zone choice and trip that follow. */
+	private static void testSevenSigns() throws Exception
+	{
+		final SevenSignsRules.State competition = signs(SevenSignsRules.PERIOD_COMPETITION, 0, 0, 0);
+		check("joining Dusk: a member of the first class change in the competition period", SevenSignsRules.mayJoinDusk(competition, 1, false, false));
+		check("not with a base class (SignsPriest case 4)", !SevenSignsRules.mayJoinDusk(competition, 0, false, false));
+		check("not before or after the competition", !SevenSignsRules.mayJoinDusk(signs(SevenSignsRules.PERIOD_COMP_RECRUITING, 0, 0, 0), 1, false, false) && !SevenSignsRules.mayJoinDusk(signs(SevenSignsRules.PERIOD_COMP_RESULTS, 0, 0, 0), 1, false, false) && !SevenSignsRules.mayJoinDusk(signs(SevenSignsRules.PERIOD_SEAL_VALIDATION, 0, 0, 0), 1, false, false));
+		check("not twice", !SevenSignsRules.mayJoinDusk(competition, 1, true, false));
+		check("a clan with a castle may not (AltCastleForDusk) unless the setting is off", !SevenSignsRules.mayJoinDusk(competition, 1, false, true) && SevenSignsRules.mayJoinDusk(new SevenSignsRules.State(1, 3, 0, 0, 0, false, false, false), 1, false, true));
+		// Living bots' sides (user decisions): a castle in the clan or its alliance means Dawn, else Dusk; the stock join and fee rules hold.
+		check("a castle in its clan or its alliance takes Dawn, none Dusk", (SevenSignsRules.sideFor(SevenSignsRules.CLAN_CASTLE) == SevenSignsRules.CABAL_DAWN) && (SevenSignsRules.sideFor(SevenSignsRules.ALLY_CASTLE) == SevenSignsRules.CABAL_DAWN) && (SevenSignsRules.sideFor(SevenSignsRules.NO_CASTLE) == SevenSignsRules.CABAL_DUSK));
+		check("Dawn takes a first class change and a castle clan; Dusk refuses its own clan's castle (SignsPriest case 4)", SevenSignsRules.mayJoin(competition, SevenSignsRules.CABAL_DAWN, 1, false, true) && !SevenSignsRules.mayJoin(competition, SevenSignsRules.CABAL_DUSK, 1, false, true) && !SevenSignsRules.mayJoin(competition, SevenSignsRules.CABAL_DAWN, 0, false, false));
+		check("the Dawn fee: from the second class change, unless its own clan holds a castle (50,000 by default)", (SevenSignsRules.dawnFee(competition, 2, false) == 50000L) && (SevenSignsRules.dawnFee(competition, 1, false) == 0L) && (SevenSignsRules.dawnFee(competition, 2, true) == 0L));
+
+		final int dusk = SevenSignsRules.CABAL_DUSK;
+		final int dawn = SevenSignsRules.CABAL_DAWN;
+		final String cata = SevenSignsRules.CATACOMB;
+		final String necro = SevenSignsRules.NECROPOLIS;
+		check("before the validation a member may enter both, a stranger neither", SevenSignsRules.mayBeIn(competition, cata, dusk) && SevenSignsRules.mayBeIn(competition, necro, dusk) && !SevenSignsRules.mayBeIn(competition, cata, 0) && SevenSignsRules.mayBeIn(signs(0, 0, 0, 0), necro, dusk));
+		check("an ordinary zone is always open", SevenSignsRules.mayBeIn(competition, null, 0));
+		check("the results period keeps only the winning side", SevenSignsRules.mayBeIn(signs(2, dusk, 0, 0), cata, dusk) && !SevenSignsRules.mayBeIn(signs(2, dawn, 0, 0), cata, dusk));
+		check("validation: the winner enters the dungeon of a seal it owns (Gnosis for a Catacomb, Avarice for a Necropolis), not the other", SevenSignsRules.mayBeIn(signs(3, dusk, dawn, dusk), cata, dusk) && !SevenSignsRules.mayBeIn(signs(3, dusk, dawn, dusk), necro, dusk) && SevenSignsRules.mayBeIn(signs(3, dusk, dusk, dawn), necro, dusk) && !SevenSignsRules.mayBeIn(signs(3, dusk, dusk, dawn), cata, dusk));
+		check("validation: the losing side is shut out", !SevenSignsRules.mayBeIn(signs(3, dawn, dawn, dawn), cata, dusk));
+		check("a tie lets any member in, as the gatekeeper does (DungeonGatekeeper.java:80), a stranger still not", SevenSignsRules.mayBeIn(signs(3, 0, 0, 0), cata, dusk) && SevenSignsRules.mayBeIn(signs(3, 0, 0, 0), necro, dawn) && SevenSignsRules.mayBeIn(signs(2, 0, 0, 0), cata, dusk) && !SevenSignsRules.mayBeIn(signs(3, 0, 0, 0), cata, 0));
+		check("the open-dungeon settings let everyone in", SevenSignsRules.mayBeIn(new SevenSignsRules.State(3, 3, dawn, dawn, dawn, true, true, true), cata, 0));
+
+		// Registration: a bot of the first class change joins Dusk with one of the three seals when it reaches town while the server takes members, and only then.
+		final java.util.concurrent.atomic.AtomicReference<SevenSignsRules.State> now = new java.util.concurrent.atomic.AtomicReference<>(competition);
+		ColdLife.setSevenSigns(now::get);
+		check("the first class change tier is 1 in the class table", ClassPath.tier(1) == 1);
+		final ColdLife.Context context = signsContext();
+		final java.util.Set<Integer> chosen = new java.util.HashSet<>();
+		for (int i = 0; i < 60; i++)
+		{
+			final ColdBot joiner = signsBot(100 + i, 20);
+			joiner.setActivity(ColdLife.HUNTING);
+			joiner.setPotions(0L);
+			final List<DecisionLog.Event> events = new ArrayList<>();
+			throughTown(joiner, context, events);
+			chosen.add(joiner.getSignsSeal());
+			if (i == 0)
+			{
+				check("it joins at the priestess with a seal and the cycle it joined in, and says so", (joiner.getSignsSeal() >= 1) && (joiner.getSignsSeal() <= 3) && (joiner.getSignsCycle() == 3) && ColdLife.isMember(joiner, now.get()) && events.stream().anyMatch(e -> e.text().startsWith("Joined the Revolutionaries of Dusk")));
+				final ColdBot loaded = new ColdBot();
+				loaded.setStatsJson(joiner.getStatsJson());
+				check("the registration is kept with the counters (no schema change) and survives a reload", (loaded.getSignsSeal() == joiner.getSignsSeal()) && (loaded.getSignsCycle() == 3));
+			}
+		}
+		check("every bot votes the Seal of Strife, the one seal the sides contest (" + chosen + ")", chosen.equals(java.util.Set.of(SevenSignsRules.SEAL_STRIFE)));
+		final ColdBot base = signsBot(200, 20);
+		base.setClassId(0);
+		base.setActivity(ColdLife.HUNTING);
+		base.setPotions(0L);
+		throughTown(base, context, new ArrayList<>());
+		check("a base class bot does not join", base.getSignsSeal() == 0);
+		now.set(signs(SevenSignsRules.PERIOD_SEAL_VALIDATION, dusk, dusk, dusk));
+		final ColdBot late = signsBot(201, 20);
+		late.setActivity(ColdLife.HUNTING);
+		late.setPotions(0L);
+		throughTown(late, context, new ArrayList<>());
+		check("nor when the server takes no members", late.getSignsSeal() == 0);
+		now.set(competition);
+
+		// A new cycle forgets the members, as the server does.
+		final ColdBot old = signsBot(202, 20);
+		old.setSigns(2, 2);
+		check("a registration of an earlier cycle is no registration", !ColdLife.isMember(old, now.get()));
+
+		// Zone choice: a dungeon is picked only when the bot may be in it now.
+		final ZoneCatalog catalog = ZoneCatalog.parse(SIGNS_XML);
+		final ZoneCatalog.Town alpha = catalog.town("Alpha");
+		final ColdBot member = signsBot(203, 20);
+		member.setSigns(1, 3);
+		final java.util.function.ToDoubleFunction<ZoneCatalog.Zone> crypts = zone -> zone.isSevenSigns() ? 100.0 : 10.0;
+		int inCompetition = 0;
+		for (int i = 0; i < 30; i++)
+		{
+			final ZoneChooser.Choice pick = ZoneChooser.choose(new ZoneChooser.Situation(20, "Elf", null, alpha, 100_000L, null, 0, null, false, true, null, crypts, z -> ColdLife.mayEnter(member, z)), catalog, new Random(i));
+			inCompetition += ((pick != null) && pick.zone().isSevenSigns()) ? 1 : 0;
+		}
+		check("a member picks a dungeon that pays most in the competition period (" + inCompetition + " of 30)", inCompetition > 0);
+		for (SevenSignsRules.State shut : new SevenSignsRules.State[] { signs(3, dawn, dawn, dawn), signs(2, dawn, 0, 0) })
+		{
+			now.set(shut);
+			int picked = 0;
+			for (int i = 0; i < 30; i++)
+			{
+				final ZoneChooser.Choice pick = ZoneChooser.choose(new ZoneChooser.Situation(20, "Elf", null, alpha, 100_000L, null, 0, null, false, true, null, crypts, z -> ColdLife.mayEnter(member, z)), catalog, new Random(i));
+				picked += ((pick != null) && pick.zone().isSevenSigns()) ? 1 : 0;
+			}
+			check("and none once the period shuts its side out (period " + shut.period() + ", winner " + shut.winner() + ")", picked == 0);
+		}
+		now.set(competition);
+		final ColdBot stranger = signsBot(204, 20);
+		int strangerPicks = 0;
+		for (int i = 0; i < 30; i++)
+		{
+			final ZoneChooser.Choice pick = ZoneChooser.choose(new ZoneChooser.Situation(20, "Elf", null, alpha, 100_000L, null, 0, null, false, true, null, crypts, z -> ColdLife.mayEnter(stranger, z)), catalog, new Random(i));
+			strangerPicks += ((pick != null) && pick.zone().isSevenSigns()) ? 1 : 0;
+		}
+		check("a bot that is no member never picks one", strangerPicks == 0);
+
+		// The route: not on foot (a dungeon lies under the surface), through the priestess list's gatekeeper hop, and the fee is paid.
+		final ZoneChooser.Choice route = ZoneChooser.route(catalog.zone("Dark Crypt"), alpha, catalog, 99);
+		check("the way in is the entrance hop with its fee (" + ((route == null) ? "none" : route.fee()) + ")", (route != null) && (route.way() == ZoneChooser.Way.GATEKEEPER) && (route.fee() == 700L) && route.arrival().equals(new Point(50000, 0, -5000)));
+		check("a dungeon is its own land: nobody walks to it or off it", !catalog.sameLand(catalog.zone("Dark Crypt").center(), alpha.arrival()) && catalog.sameLand(catalog.zone("Near Woods").center(), alpha.arrival()));
+		final ColdBot trip = signsBot(205, 25);
+		trip.setSigns(3, 3);
+		trip.setZone("Near Woods");
+		final long purse = trip.getAdena();
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		runUntil(trip, 0L, context, events, b -> ColdLife.HUNTING.equals(b.getActivity()) && !"Near Woods".equals(b.getZone()));
+		check("a member that has outgrown the woods travels to a dungeon and pays the entrance fee (" + trip.getZone() + ", " + (purse - trip.getAdena()) + " adena)", trip.getZone().equals("Dark Crypt") || trip.getZone().equals("Old Tomb"));
+		check("the fee left its purse", (purse - trip.getAdena()) >= (trip.getZone().equals("Dark Crypt") ? 700L : 900L));
+
+		// A period change that shuts its side out: the server teleports it to town, so it leaves.
+		now.set(signs(SevenSignsRules.PERIOD_SEAL_VALIDATION, dawn, dawn, dawn));
+		final List<DecisionLog.Event> thrown = new ArrayList<>();
+		final String where = trip.getZone();
+		ColdLife.advance(trip, 3_600_000L, 60_000L, context, thrown);
+		check("the bot in " + where + " is thrown out when the period shuts its side out, and says so", ColdLife.IN_TOWN.equals(trip.getActivity()) && thrown.stream().anyMatch(e -> e.text().startsWith("The Seven Signs shut its side out of " + where)));
+		// A member's seal stones are never sold (the priestess takes them); Ancient Adena is priced (AncientAdenaPrice) and sells like loot.
+		final ColdLife.Context stored = storageContext(100, null);
+		now.set(signs(SevenSignsRules.PERIOD_COMPETITION, SevenSignsRules.CABAL_NULL, 0, 0));
+		final ColdBot holder = signsBot(300, 20);
+		holder.setSigns(SevenSignsRules.SEAL_GNOSIS, 3);
+		holder.getItems().takeIn(SevenSignsRules.STONE_RED, 7L);
+		holder.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 50L);
+		final Map<Integer, Long> kept = ColdLife.keep(holder, stored);
+		check("a member keeps its seal stones from the vendor but sells its Ancient Adena", (kept.getOrDefault(SevenSignsRules.STONE_RED, 0L) == 7L) && (kept.getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L));
+		ColdLife.setSevenSigns(null);
+	}
+
+	// Deep Crypt: the Dungeon Gatekeeper stands {gate} east of Alpha; Beta (40000 east) is the nearer town when he is far east; the priestess in Alpha hops to 500 short of him.
+	private static String entranceXml(int gateX)
+	{
+		return "<zones>" //
+			+ "<town name=\"Alpha\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/><grocer npcId=\"2\" x=\"0\" y=\"100\" z=\"0\"/><route town=\"Beta\" fee=\"500\"/></town>" //
+			+ "<town name=\"Beta\" x=\"40000\" y=\"0\" z=\"0\"><gatekeeper npcId=\"3\" x=\"40100\" y=\"0\" z=\"0\"/><grocer npcId=\"4\" x=\"40000\" y=\"100\" z=\"0\"/><route town=\"Alpha\" fee=\"500\"/></town>" //
+			+ "<priest town=\"Alpha\" npcId=\"9\" x=\"50\" y=\"50\" z=\"0\"/><dawnPriest town=\"Alpha\" npcId=\"10\" x=\"60\" y=\"50\" z=\"0\"/>" //
+			+ "<island name=\"Deep Crypt\" minX=\"89000\" maxX=\"93000\" minY=\"-1000\" maxY=\"1000\" minZ=\"-5500\" maxZ=\"-4500\"/>" //
+			+ "<zone name=\"Near Woods\" minLevel=\"10\" maxLevel=\"20\"><spot x=\"5000\" y=\"0\" z=\"0\"/><monster npcId=\"20120\" count=\"3\"/></zone>" //
+			+ "<zone name=\"Deep Crypt\" minLevel=\"15\" maxLevel=\"25\" signs=\"catacomb\"><entrance npcId=\"7\" x=\"" + gateX + "\" y=\"0\" z=\"-5000\" landX=\"90000\" landY=\"0\" landZ=\"-5000\"/>" //
+			+ "<teleport town=\"Alpha\" x=\"41500\" y=\"0\" z=\"-3000\" fee=\"0\" ancient=\"1000\" ancientLow=\"600\"/><spot x=\"92000\" y=\"0\" z=\"-5000\"/></zone>" //
+			+ "</zones>";
+	}
+
+	private static ColdLife.Context entranceContext(int gateX) throws Exception
+	{
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 4.0, 8, 300_000L, 2500.0);
+		return new ColdLife.Context(ZoneCatalog.parse(entranceXml(gateX)), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7));
+	}
+
+	/** A member that has outgrown the woods, leaving town: the activities it passes through and the end state. */
+	private static List<String> toDungeon(ColdBot bot, ColdLife.Context context, List<DecisionLog.Event> events)
+	{
+		final List<String> seen = new ArrayList<>();
+		runUntil(bot, 0L, context, events, b ->
+		{
+			if (!seen.contains(b.getActivity()))
+			{
+				seen.add(b.getActivity());
+			}
+			return ColdLife.HUNTING.equals(b.getActivity()) && !"Near Woods".equals(b.getZone());
+		});
+		return seen;
+	}
+
+	/** Entering a Catacomb: on foot to the real Dungeon Gatekeeper, the priestess' hop only with the Ancient Adena and when it is quicker. */
+	private static void testSevenSignsEntrance() throws Exception
+	{
+		final java.util.concurrent.atomic.AtomicReference<SevenSignsRules.State> now = new java.util.concurrent.atomic.AtomicReference<>(signs(SevenSignsRules.PERIOD_COMPETITION, 0, 0, 0));
+		ColdLife.setSevenSigns(now::get);
+		final ColdLife.Context context = entranceContext(42000);
+		final ZoneCatalog catalog = context.catalog();
+		final ZoneChooser.Choice way = ZoneChooser.route(catalog.zone("Deep Crypt"), catalog.town("Alpha"), catalog, false);
+		check("the way in is the gatekeepers to the town nearest the Dungeon Gatekeeper (Beta, 500), then on foot", (way != null) && (way.way() == ZoneChooser.Way.ENTRANCE) && "Beta".equals(way.viaTown()) && (way.fee() == 500L));
+
+		final ColdBot walker = signsBot(300, 25);
+		walker.setSigns(3, 3);
+		walker.setZone("Near Woods");
+		final long purse = walker.getAdena();
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		final List<String> seen = toDungeon(walker, context, events);
+		check("a member walks to the Dungeon Gatekeeper first (" + seen + ") and pays only the gatekeepers (" + (purse - walker.getAdena()) + ")", seen.contains(ColdLife.TO_ENTRANCE) && "Deep Crypt".equals(walker.getZone()) && ((purse - walker.getAdena()) >= 500L) && (walker.getItems().carried().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L));
+		check("it comes out inside the dungeon", events.stream().anyMatch(e -> e.text().startsWith("The Dungeon Gatekeeper let it into Deep Crypt")) && (walker.getZ() <= -4500));
+
+		final ColdBot rich = signsBot(301, 25);
+		rich.setSigns(3, 3);
+		rich.setZone("Near Woods");
+		rich.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 1000L);
+		final long richPurse = rich.getAdena();
+		final List<DecisionLog.Event> richEvents = new ArrayList<>();
+		toDungeon(rich, context, richEvents);
+		check("with the Ancient Adena it takes the priestess' hop, quicker than the walk from Beta, and pays no gatekeeper", richEvents.stream().anyMatch(e -> e.text().contains("hunting-grounds hop in Alpha for 1,000 Ancient Adena")) && (rich.getItems().carried().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L) && (rich.getAdena() >= (richPurse - 1000L)));
+
+		final ColdBot poor = signsBot(302, 25);
+		poor.setSigns(3, 3);
+		poor.setZone("Near Woods");
+		poor.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 999L);
+		final List<DecisionLog.Event> poorEvents = new ArrayList<>();
+		toDungeon(poor, context, poorEvents);
+		check("one Ancient Adena short it walks the gatekeeper's way", poorEvents.stream().noneMatch(e -> e.text().contains("hunting-grounds hop")) && (poor.getItems().carried().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 999L));
+
+		final ColdLife.Context near = entranceContext(300); // the gatekeeper is by Alpha: the walk beats the hop's landing
+		final ColdBot close = signsBot(303, 25);
+		close.setSigns(3, 3);
+		close.setZone("Near Woods");
+		close.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 5000L);
+		final List<DecisionLog.Event> closeEvents = new ArrayList<>();
+		toDungeon(close, near, closeEvents);
+		check("when the walk is quicker than the hop the Ancient Adena stays in the bag", closeEvents.stream().noneMatch(e -> e.text().contains("hunting-grounds hop")) && (close.getItems().carried().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 5000L) && "Deep Crypt".equals(close.getZone()));
+
+		final ColdBot turned = signsBot(304, 25);
+		turned.setSigns(3, 3);
+		turned.setZone("Near Woods");
+		final List<DecisionLog.Event> turnedEvents = new ArrayList<>();
+		runUntil(turned, 0L, context, turnedEvents, b ->
+		{
+			if (ColdLife.TO_ENTRANCE.equals(b.getActivity()))
+			{
+				now.set(signs(SevenSignsRules.PERIOD_SEAL_VALIDATION, SevenSignsRules.CABAL_DAWN, SevenSignsRules.CABAL_DAWN, SevenSignsRules.CABAL_DAWN)); // the period turns while it walks
+			}
+			return ColdLife.IN_TOWN.equals(b.getActivity()) && turnedEvents.stream().anyMatch(e -> e.text().contains("turned it away"));
+		});
+		check("a period that shuts its side out while it walks: the gatekeeper turns it away and it goes back to town", turnedEvents.stream().anyMatch(e -> e.text().contains("Dungeon Gatekeeper turned it away")));
+		ColdLife.setSevenSigns(null);
+	}
+
+	/** The Dusk priestess takes seal stones as the server does: score and Ancient Adena owed in the competition, collected and exchanged in the validation. */
+	private static void testSealStones() throws Exception
+	{
+		check("a stone is worth 3, 5 and 10 (SevenSigns.java:110-112)", SevenSignsRules.stoneValue(1, 1, 1) == 18);
+		check("the cap takes red first, then green, then blue, only what fits (SignsPriest.java:513)", java.util.Arrays.equals(SevenSignsRules.contribute(0, 40, 10, 4, 2), new long[] { 0, 4, 2 }) && java.util.Arrays.equals(SevenSignsRules.contribute(0, 1_000_000, 10, 4, 2), new long[] { 10, 4, 2 }) && java.util.Arrays.equals(SevenSignsRules.contribute(40, 40, 10, 4, 2), new long[3]));
+		final java.util.concurrent.atomic.AtomicReference<SevenSignsRules.State> now = new java.util.concurrent.atomic.AtomicReference<>(signs(SevenSignsRules.PERIOD_COMPETITION, 0, 0, 0));
+		ColdLife.setSevenSigns(now::get);
+		final List<String> desk = new ArrayList<>();
+		ColdLife.setSignsDesk(new ColdLife.SignsDesk()
+		{
+			@Override
+			public void contributed(ColdBot bot, long blue, long green, long red)
+			{
+				desk.add("give " + blue + "," + green + "," + red);
+			}
+
+			@Override
+			public void claimed(ColdBot bot)
+			{
+				desk.add("claim");
+			}
+		});
+		final ColdLife.Context context = entranceContext(42000);
+		final ColdBot giver = signsBot(310, 25);
+		giver.setLeg(new TravelLeg(new Point(0, 0, 0), new Point(0, 0, 0), 0L, 0L));
+		giver.setSigns(3, 3);
+		giver.getItems().takeIn(SevenSignsRules.STONE_BLUE, 10L);
+		giver.getItems().takeIn(SevenSignsRules.STONE_GREEN, 4L);
+		giver.getItems().takeIn(SevenSignsRules.STONE_RED, 2L);
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		throughTown(giver, context, events);
+		check("a member with stones hands them to the Dusk priestess in the competition: score and Ancient Adena owed 70, the server told (" + desk + ")", (giver.getSignsScore() == 70) && (giver.getSignsOwed() == 70L) && desk.equals(List.of("give 10,4,2")) && (giver.getItems().carried().getOrDefault(SevenSignsRules.STONE_RED, 0L) == 0L) && (giver.getItems().carried().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L));
+		check("it walked to her (an errand) and says so", events.stream().anyMatch(e -> e.text().startsWith("Handed the Dusk priestess 16 seal stones")));
+		check("the account is kept with the row", giver.getStatsJson().contains("\"signsScore\":70") && giver.getStatsJson().contains("\"signsOwed\":70"));
+
+		now.set(new SevenSignsRules.State(SevenSignsRules.PERIOD_COMPETITION, 3, 0, 0, 0, false, false, true, 40));
+		final ColdBot capped = signsBot(311, 25);
+		capped.setLeg(new TravelLeg(new Point(0, 0, 0), new Point(0, 0, 0), 0L, 0L));
+		capped.setSigns(3, 3);
+		capped.getItems().takeIn(SevenSignsRules.STONE_BLUE, 10L);
+		capped.getItems().takeIn(SevenSignsRules.STONE_RED, 2L);
+		throughTown(capped, context, new ArrayList<>());
+		check("under a cap of 40 the red go first (20) and only 6 of the 10 blue fit (18): score 38, 4 stay in the bag", (capped.getSignsScore() == 38) && (capped.getItems().carried().getOrDefault(SevenSignsRules.STONE_BLUE, 0L) == 4L));
+
+		desk.clear();
+		now.set(signs(SevenSignsRules.PERIOD_SEAL_VALIDATION, SevenSignsRules.CABAL_DUSK, SevenSignsRules.CABAL_DUSK, SevenSignsRules.CABAL_DUSK));
+		final ColdBot winner = signsBot(312, 25);
+		winner.setLeg(new TravelLeg(new Point(0, 0, 0), new Point(0, 0, 0), 0L, 0L));
+		winner.setSigns(3, 3);
+		winner.setSignsAccount(70, 70L);
+		winner.getItems().takeIn(SevenSignsRules.STONE_BLUE, 3L);
+		throughTown(winner, context, new ArrayList<>());
+		check("the winning side collects what it is owed and exchanges the stones left: 70 + 9 Ancient Adena (" + winner.getItems().carried().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) + ")", (winner.getItems().carried().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 79L) && (winner.getSignsOwed() == 0L) && desk.equals(List.of("claim")) && (winner.getItems().carried().getOrDefault(SevenSignsRules.STONE_BLUE, 0L) == 0L));
+
+		now.set(signs(SevenSignsRules.PERIOD_SEAL_VALIDATION, 0, 0, 0));
+		final ColdBot tied = signsBot(313, 25);
+		tied.setLeg(new TravelLeg(new Point(0, 0, 0), new Point(0, 0, 0), 0L, 0L));
+		tied.setSigns(3, 3);
+		tied.setSignsAccount(70, 70L);
+		tied.getItems().takeIn(SevenSignsRules.STONE_BLUE, 3L);
+		throughTown(tied, context, new ArrayList<>());
+		check("on a tie the priestess has nothing for it (dusk_priest_2d.htm)", (tied.getSignsOwed() == 70L) && (tied.getItems().carried().getOrDefault(SevenSignsRules.STONE_BLUE, 0L) == 3L));
+		ColdLife.setSignsDesk(null);
+		ColdLife.setSevenSigns(null);
+	}
+
+	/** The Seal of Strife contest of the no-schedule mode, the sides bots take by their clan's castle, and the instant stone exchange. */
+	private static void testStrifeContest() throws Exception
+	{
+		final int dawn = SevenSignsRules.CABAL_DAWN;
+		final int dusk = SevenSignsRules.CABAL_DUSK;
+		final long day = 86_400_000L;
+		// Average: two Dawn bots at 30 beat ten Dusk bots at 10 (100 in all); Total: Dusk's 100 beats Dawn's 60.
+		final StrifeContest average = new StrifeContest(7, StrifeContest.Scoring.AVERAGE);
+		final StrifeContest total = new StrifeContest(7, StrifeContest.Scoring.TOTAL);
+		for (StrifeContest contest : new StrifeContest[] { average, total })
+		{
+			contest.roll(1_000L);
+			contest.add(dawn, 1, 30);
+			contest.add(dawn, 2, 30);
+			for (int i = 0; i < 10; i++)
+			{
+				contest.add(dusk, 100 + i, 10);
+			}
+		}
+		check("average: the few busy Dawn members lead", average.leader() == dawn);
+		check("total: the bigger Dusk side leads", total.leader() == dusk);
+		check("nothing changes before the contest is over", !average.roll(1_000L + (6 * day)) && (average.holder() == SevenSignsRules.CABAL_NULL) && (average.round() == 0));
+		check("after 7 days the leader holds Strife, the tally starts again and the round moves on", average.roll(1_000L + (7 * day)) && (average.holder() == dawn) && (average.round() == 1) && (average.leader() == SevenSignsRules.CABAL_NULL));
+		check("an empty contest (a tie) keeps the holder", average.roll(1_000L + (14 * day)) && (average.holder() == dawn) && (average.round() == 2));
+		average.add(dusk, 7, 12);
+		final StrifeContest reloaded = StrifeContest.decode(average.encode(), 7, StrifeContest.Scoring.AVERAGE);
+		check("it is saved and reloaded with its holder, round, start and tally", (reloaded.holder() == dawn) && (reloaded.round() == 2) && (reloaded.leader() == dusk) && reloaded.encode().equals(average.encode()));
+		check("a blank file starts a fresh contest, the scoring setting reads Total or anything else as Average", (StrifeContest.decode("", 7, null).holder() == SevenSignsRules.CABAL_NULL) && (StrifeContest.Scoring.parse("total") == StrifeContest.Scoring.TOTAL) && (StrifeContest.Scoring.parse("x") == StrifeContest.Scoring.AVERAGE));
+
+		// The no-schedule mode: the competition never closes, so a member trades its stones for Ancient Adena at once and their value counts for its side.
+		final java.util.concurrent.atomic.AtomicReference<SevenSignsRules.State> now = new java.util.concurrent.atomic.AtomicReference<>(new SevenSignsRules.State(SevenSignsRules.PERIOD_COMPETITION, 3, 0, 0, 0, false, false, true, 1000000, true, 50000, true));
+		ColdLife.setSevenSigns(now::get);
+		final StrifeContest contest = new StrifeContest(7, StrifeContest.Scoring.AVERAGE);
+		contest.roll(1_000L);
+		ColdLife.setStrifeContest(contest);
+		final ColdLife.Context context = entranceContext(42000);
+		final ColdBot trader = signsBot(320, 25);
+		trader.setLeg(new TravelLeg(new Point(0, 0, 0), new Point(0, 0, 0), 0L, 0L));
+		trader.setSigns(SevenSignsRules.SEAL_STRIFE, 3);
+		trader.getItems().takeIn(SevenSignsRules.STONE_BLUE, 10L);
+		trader.getItems().takeIn(SevenSignsRules.STONE_RED, 2L);
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		throughTown(trader, context, events);
+		check("no schedule: all its stones become Ancient Adena at once (50), no score is kept", (trader.getItems().carried().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 50L) && (trader.getItems().carried().getOrDefault(SevenSignsRules.STONE_BLUE, 0L) == 0L) && (trader.getSignsScore() == 0));
+		check("and their value counts for its side, Dusk (" + contest.summary(1_000L) + ")", (contest.leader() == dusk) && events.stream().anyMatch(e -> e.text().startsWith("Traded 12 seal stones for 50 Ancient Adena at the Dusk priestess")));
+
+		// Sides by castle: a castle clan's bot joins Dawn free; an alliance bot of its second class change pays the fee or waits for it.
+		final java.util.Map<Long, Integer> castles = new java.util.HashMap<>();
+		ColdLife.setCastleOf(b -> castles.getOrDefault(b.getId(), SevenSignsRules.NO_CASTLE));
+		final ColdBot lord = signsBot(330, 45);
+		lord.setClassId(2); // second class change
+		lord.setActivity(ColdLife.HUNTING);
+		lord.setPotions(0L);
+		castles.put(330L, SevenSignsRules.CLAN_CASTLE);
+		final long lordAdena = lord.getAdena();
+		throughTown(lord, context, new ArrayList<>());
+		check("a castle clan's bot joins Dawn free, for Strife", (lord.getSignsCabal() == dawn) && (lord.getSignsSeal() == SevenSignsRules.SEAL_STRIFE) && (lord.getAdena() >= (lordAdena - 50000L)));
+		final ColdBot poorAlly = signsBot(331, 45);
+		poorAlly.setClassId(2);
+		poorAlly.setActivity(ColdLife.HUNTING);
+		poorAlly.setPotions(0L);
+		poorAlly.setAdena(1_000L);
+		castles.put(331L, SevenSignsRules.ALLY_CASTLE);
+		throughTown(poorAlly, context, new ArrayList<>());
+		check("an alliance bot short of the 50,000 fee does not join yet (it waits rather than take Dusk)", poorAlly.getSignsCabal() == SevenSignsRules.CABAL_NULL);
+
+		// Changing sides (no schedule only): once a new contest has begun since it joined, a member whose castle changed moves over.
+		final ColdBot turncoat = signsBot(332, 25);
+		turncoat.setActivity(ColdLife.HUNTING);
+		turncoat.setPotions(0L);
+		turncoat.setSigns(SevenSignsRules.SEAL_STRIFE, 3);
+		turncoat.setSignsSide(dusk, 0);
+		castles.put(332L, SevenSignsRules.CLAN_CASTLE);
+		throughTown(turncoat, context, new ArrayList<>());
+		check("its clan took a castle, but within the contest it joined in it stays Dusk", turncoat.getSignsCabal() == dusk);
+		contest.roll(1_000L + (7 * day));
+		turncoat.setActivity(ColdLife.HUNTING);
+		turncoat.setPotions(0L);
+		final List<DecisionLog.Event> turned = new ArrayList<>();
+		throughTown(turncoat, context, turned);
+		check("a new contest: it changes to Dawn and says why", (turncoat.getSignsCabal() == dawn) && (turncoat.getSignsRound() == 1) && turned.stream().anyMatch(e -> e.text().startsWith("Changed sides to the Lords of Dawn")));
+		final ColdBot reload = new ColdBot();
+		reload.setStatsJson(turncoat.getStatsJson());
+		check("the side and round are kept with the counters", (reload.getSignsCabal() == dawn) && (reload.getSignsRound() == 1));
+		final ColdBot pilot = signsBot(-333, 25); // a real player's character on autopilot has the negative object id as its row id
+		pilot.setActivity(ColdLife.HUNTING);
+		pilot.setPotions(0L);
+		throughTown(pilot, context, new ArrayList<>());
+		check("a real player's character on autopilot never joins a side: that registration is the player's own", pilot.getSignsCabal() == SevenSignsRules.CABAL_NULL);
+		ColdLife.setCastleOf(null);
+		ColdLife.setStrifeContest(null);
+		ColdLife.setSevenSigns(null);
+	}
+
+	/** The shipped catalog and fight tables: the dungeons are in them, apart from the surface, and read from the datapack. */
+	private static void testSevenSignsData() throws Exception
+	{
+		final java.nio.file.Path module = java.nio.file.Path.of("dist/game/modules/living-population/data");
+		final ZoneCatalog catalog = ZoneCatalog.parse(java.nio.file.Files.readString(module.resolve("zones.xml")));
+		final java.util.List<ZoneCatalog.Zone> dungeons = catalog.zones().stream().filter(ZoneCatalog.Zone::isSevenSigns).toList();
+		check("the catalog holds the 14 Catacombs and Necropolises (" + dungeons.size() + ")", dungeons.size() == 14);
+		check("six Catacombs and eight Necropolises", dungeons.stream().filter(z -> SevenSignsRules.CATACOMB.equals(z.signs())).count() == 6 && dungeons.stream().filter(z -> SevenSignsRules.NECROPOLIS.equals(z.signs())).count() == 8);
+		boolean reachable = true;
+		boolean apart = true;
+		boolean spotsInside = true;
+		for (ZoneCatalog.Zone zone : dungeons)
+		{
+			reachable &= zone.teleports().size() >= 2; // the towns whose Dusk priestess lists it
+			apart &= !catalog.sameLand(zone.center(), catalog.town(zone.teleports().get(0).town()).arrival());
+			spotsInside &= zone.spots().stream().allMatch(p -> catalog.islandAt(p) != null);
+		}
+		check("each dungeon is entered from two towns or more", reachable);
+		final ZoneCatalog.Town giran = catalog.town("Giran");
+		check("each has its Dungeon Gatekeeper, reached from Giran by the gatekeepers and on foot", dungeons.stream().allMatch(z -> (z.entrance() != null) && (ZoneChooser.route(z, giran, catalog, false) != null) && (ZoneChooser.route(z, giran, catalog, false).way() == ZoneChooser.Way.ENTRANCE)));
+		check("each priestess hop lands within a short walk of its gatekeeper and costs Ancient Adena", dungeons.stream().allMatch(z -> z.teleports().stream().allMatch(t -> (t.ancient() > t.ancientLow()) && (t.ancientLow() > 0) && (t.arrival().distance(z.entrance().gate()) < 5000))));
+		check("eleven towns have a Dusk priestess", catalog.towns().stream().filter(t -> t.priest() != null).count() == 11);
+		check("each lies on an island of its own, away from the surface town, and holds all its spots", apart && spotsInside);
+		final ZoneCatalog.Zone mirrors = catalog.zone("Forest of Mirrors");
+		check("the surface zones that shared the dungeons' x and y no longer hold their spots (Forest of Mirrors, Fields of Massacre)", mirrors.spots().stream().allMatch(p -> catalog.islandAt(p) == null) && catalog.zone("Fields of Massacre").spots().stream().allMatch(p -> catalog.islandAt(p) == null));
+		final String combat = java.nio.file.Files.readString(module.resolve("zone_combat.tsv"));
+		boolean rows = true;
+		for (ZoneCatalog.Zone zone : dungeons)
+		{
+			rows &= combat.contains("ZONE\t" + zone.name() + "\t");
+		}
+		check("every dungeon has a zone combat row", rows);
+	}
+
 }

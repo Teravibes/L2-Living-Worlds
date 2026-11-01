@@ -1167,6 +1167,28 @@ public class SevenSigns
 	}
 	
 	/**
+	 * Adds seal stone score for a simulated living bot the server holds no record of, so its contribution counts toward the cabal's total as a player's does.
+	 * @param cabal {@link #CABAL_DAWN} or {@link #CABAL_DUSK}
+	 * @param score the contribution score ({@link #calcContributionScore})
+	 */
+	public void addLivingStoneScore(int cabal, int score)
+	{
+		if (cabal == CABAL_DAWN)
+		{
+			_dawnStoneScore += score;
+		}
+		else if (cabal == CABAL_DUSK)
+		{
+			_duskStoneScore += score;
+		}
+		
+		if (!FeatureConfig.ALT_SEVENSIGNS_LAZY_UPDATE)
+		{
+			saveSevenSignsStatus();
+		}
+	}
+	
+	/**
 	 * Adds the specified number of festival points to the specified cabal.<br>
 	 * Remember, the same number of points are <b>deducted from the rival cabal</b> to maintain proportionality.
 	 * @param cabal

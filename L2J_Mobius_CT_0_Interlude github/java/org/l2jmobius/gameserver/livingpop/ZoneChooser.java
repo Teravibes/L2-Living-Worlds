@@ -64,7 +64,11 @@ public final class ZoneChooser
 		/** This town's gatekeeper goes there directly. */
 		GATEKEEPER,
 		/** Gatekeeper to another town first, then that town's gatekeeper. */
-		HOP
+		HOP,
+		/** A dungeon: gatekeeper to the town nearest its Dungeon Gatekeeper (none when it is this town), then on foot to him; his teleport is free. */
+		ENTRANCE,
+		/** A dungeon, by the Dusk priestess' hunting-grounds hop (paid in Ancient Adena), then on foot to the Dungeon Gatekeeper. */
+		PRIEST
 	}
 
 	/**
@@ -95,9 +99,15 @@ public final class ZoneChooser
 	 *            or by gatekeeper (an island without a town; see {@link #needsEscape})
 	 * @param wary a zone it died in once not long ago, or null
 	 * @param scorer what hunting a zone is worth this bot, in net experience an hour (after the experience its deaths cost), or null to choose by level fit alone; NaN for a zone it cannot judge
+	 * @param canEnter whether the bot may be in a zone now (the Seven Signs decide for a Catacomb or Necropolis), or null when every zone is open to it
 	 */
-	public record Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary, java.util.function.ToDoubleFunction<Zone> scorer)
+	public record Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary, java.util.function.ToDoubleFunction<Zone> scorer, java.util.function.Predicate<Zone> canEnter)
 	{
+		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary, java.util.function.ToDoubleFunction<Zone> scorer)
+		{
+			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, freeTeleport, hasEscape, wary, scorer, null);
+		}
+
 		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary)
 		{
 			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, freeTeleport, hasEscape, wary, null);
@@ -127,6 +137,12 @@ public final class ZoneChooser
 		boolean warns(Zone zone)
 		{
 			return (wary != null) && wary.equals(zone.name());
+		}
+
+		/** @return whether the bot may not be in this zone now (a Seven Signs dungeon its side is shut out of) */
+		boolean shut(Zone zone)
+		{
+			return (canEnter != null) && !canEnter.test(zone);
 		}
 
 		boolean avoids(Zone zone)
@@ -194,7 +210,7 @@ public final class ZoneChooser
 		// while it is not clearly overcrowded. A zone just at its limit is kept: the bots already there do not all bounce
 		// out to another one.
 		final Zone current = situation.currentZone();
-		if ((current != null) && !current.isStarter() && !situation.avoids(current) && !situation.warns(current) && !situation.cannotReturnFrom(current, catalog) && (situation.level() >= current.minLevel()) && (situation.level() <= current.lastLevel()) && !overFull(current, situation) && !clearlyWorse(current, situation, catalog, town) && !(situation.worth(current) < 0.0))
+		if ((current != null) && !current.isStarter() && !situation.avoids(current) && !situation.shut(current) && !situation.warns(current) && !situation.cannotReturnFrom(current, catalog) && (situation.level() >= current.minLevel()) && (situation.level() <= current.lastLevel()) && !overFull(current, situation) && !clearlyWorse(current, situation, catalog, town) && !(situation.worth(current) < 0.0))
 		{
 			final Choice stay = route(current, town, catalog, situation.freeTeleport());
 			if ((stay != null) && (stay.fee() <= situation.budget()))
@@ -207,7 +223,7 @@ public final class ZoneChooser
 		final List<Choice> crowded = new ArrayList<>();
 		for (Zone zone : catalog.zones())
 		{
-			if (zone.isStarter() || !zone.suits(situation.level()) || situation.avoids(zone) || situation.cannotReturnFrom(zone, catalog))
+			if (zone.isStarter() || !zone.suits(situation.level()) || situation.avoids(zone) || situation.shut(zone) || situation.cannotReturnFrom(zone, catalog))
 			{
 				continue;
 			}
@@ -327,7 +343,7 @@ public final class ZoneChooser
 			double topWorth = Math.max(0.0, best);
 			for (Zone zone : catalog.zones())
 			{
-				if (zone.isStarter() || zone.fits(situation.level()) || (zone.maxLevel() >= situation.level()) || (zone.maxLevel() < (situation.level() - depth)) || situation.avoids(zone) || situation.cannotReturnFrom(zone, catalog) || full(zone, situation))
+				if (zone.isStarter() || zone.fits(situation.level()) || (zone.maxLevel() >= situation.level()) || (zone.maxLevel() < (situation.level() - depth)) || situation.avoids(zone) || situation.shut(zone) || situation.cannotReturnFrom(zone, catalog) || full(zone, situation))
 				{
 					continue;
 				}
@@ -416,7 +432,7 @@ public final class ZoneChooser
 	{
 		// Never on foot across water (FPC-277): a zone on another island is reached through the gatekeepers only.
 		final boolean sameLand = catalog.sameLand(zone.center(), town.arrival());
-		if (sameLand && (zone.center().distance(town.arrival()) <= WALK_RANGE))
+		if (sameLand && !zone.isSevenSigns() && (zone.center().distance(town.arrival()) <= WALK_RANGE)) // a dungeon is below the ground: only its gatekeeper gets in
 		{
 			return new Choice(zone, Way.WALK, null, 0L, town.arrival());
 		}
@@ -433,6 +449,10 @@ public final class ZoneChooser
 				return new Choice(zone, Way.GATEKEEPER, null, fee, home.arrival());
 			}
 			return sameLand ? new Choice(zone, Way.WALK, null, 0L, town.arrival()) : null;
+		}
+		if (zone.entrance() != null)
+		{
+			return entranceWay(zone, town, catalog);
 		}
 		final Teleport direct = zone.teleportFrom(town.name());
 		if (direct != null)
@@ -460,6 +480,26 @@ public final class ZoneChooser
 	}
 
 	/**
+	 * The way to a dungeon's Dungeon Gatekeeper: the gatekeeper hop to the town nearest to him that this town's gatekeepers reach (and that
+	 * lies on his land), the fees of the hops added up. The Dusk priestess' hop (Ancient Adena) is the bot's own choice later, {@link ColdLife}.
+	 */
+	private static Choice entranceWay(Zone zone, Town town, ZoneCatalog catalog)
+	{
+		final Point gate = zone.entrance().gate();
+		final Map<String, Long> fees = catalog.feesFrom(town);
+		Town home = null;
+		for (Town candidate : catalog.towns())
+		{
+			// His x and y at the town's height: some gatekeepers stand in the sunken ziggurat, inside the dungeon's z band, whose island is not for walking.
+			if (fees.containsKey(candidate.name()) && catalog.sameLand(candidate.arrival(), new Point(gate.x(), gate.y(), candidate.arrival().z())) && ((home == null) || (candidate.arrival().distance(gate) < home.arrival().distance(gate))))
+			{
+				home = candidate;
+			}
+		}
+		return (home == null) ? null : new Choice(zone, Way.ENTRANCE, home.name(), fees.get(home.name()), home.arrival());
+	}
+
+	/**
 	 * The way on for a bot too poor for any gatekeeper: on foot, however far, to the zone nearest its town that fits its
 	 * level and lies on the same land, one that is not full when there is one. A bot that has outgrown every zone on its
 	 * land takes the highest one below its level.
@@ -480,7 +520,7 @@ public final class ZoneChooser
 		for (Zone zone : catalog.zones())
 		{
 			// Never on foot across the sea (FPC-277).
-			if (zone.isStarter() || !zone.suits(situation.level()) || situation.avoids(zone) || !catalog.sameLand(zone.center(), town.arrival()))
+			if (zone.isStarter() || zone.isSevenSigns() || !zone.suits(situation.level()) || situation.avoids(zone) || !catalog.sameLand(zone.center(), town.arrival()))
 			{
 				continue;
 			}
@@ -499,7 +539,7 @@ public final class ZoneChooser
 			// hunt the highest zone it has outgrown rather than wait in town forever (FPC-297).
 			for (Zone zone : catalog.zones())
 			{
-				if (zone.isStarter() || (top(zone) >= situation.level()) || situation.avoids(zone) || !catalog.sameLand(zone.center(), town.arrival()))
+				if (zone.isStarter() || zone.isSevenSigns() || (top(zone) >= situation.level()) || situation.avoids(zone) || !catalog.sameLand(zone.center(), town.arrival()))
 				{
 					continue;
 				}
@@ -607,7 +647,7 @@ public final class ZoneChooser
 		double best = Double.NEGATIVE_INFINITY;
 		for (Zone zone : catalog.zones())
 		{
-			if (zone.isStarter() || !zone.suits(situation.level()) || situation.avoids(zone) || situation.cannotReturnFrom(zone, catalog) || ((zone != current) && full(zone, situation)))
+			if (zone.isStarter() || !zone.suits(situation.level()) || situation.avoids(zone) || situation.shut(zone) || situation.cannotReturnFrom(zone, catalog) || ((zone != current) && full(zone, situation)))
 			{
 				continue;
 			}

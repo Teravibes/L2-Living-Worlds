@@ -55,6 +55,7 @@ import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.managers.PhantomPartyManager;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
+import org.l2jmobius.gameserver.config.FeatureConfig;
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.config.RatesConfig;
 import org.l2jmobius.gameserver.data.sql.CharInfoTable;
@@ -97,6 +98,7 @@ import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
+import org.l2jmobius.gameserver.model.sevensigns.SevenSigns;
 import org.l2jmobius.gameserver.model.item.type.CrystalType;
 import org.l2jmobius.gameserver.model.item.type.EtcItemType;
 import org.l2jmobius.gameserver.model.item.type.MaterialType;
@@ -3026,6 +3028,40 @@ public class LivingPopulationManager
 		{
 			return;
 		}
+		// The Catacombs and Necropolises read the server's Seven Signs each time a bot looks (the period changes by the clock or by an admin).
+		ColdLife.setSevenSigns(() ->
+		{
+			final SevenSigns signs = SevenSigns.getInstance();
+			return new SevenSignsRules.State(signs.getCurrentPeriod(), signs.getCurrentCycle(), signs.getCabalHighestScore(), signs.getSealOwner(SevenSigns.SEAL_AVARICE), signs.getSealOwner(SevenSigns.SEAL_GNOSIS), FeatureConfig.ALT_SEVENSIGNS_OPEN_CATACUMBS, FeatureConfig.ALT_SEVENSIGNS_OPEN_NECROPOLIS, FeatureConfig.ALT_GAME_CASTLE_DUSK, FeatureConfig.ALT_MAXIMUM_PLAYER_CONTRIB);
+		});
+		// A bot's visit to its Dusk priestess goes into the server's Seven Signs: its own record when the server has one (it has been hot), else the cabal's total.
+		ColdLife.setSignsDesk(new ColdLife.SignsDesk()
+		{
+			@Override
+			public void contributed(ColdBot bot, long blue, long green, long red)
+			{
+				final SevenSigns signs = SevenSigns.getInstance();
+				final int id = (int) bot.getCharId();
+				if ((id > 0) && (signs.getPlayerCabal(id) == SevenSigns.CABAL_DUSK))
+				{
+					signs.addPlayerStoneContrib(id, (int) blue, (int) green, (int) red);
+				}
+				else
+				{
+					signs.addLivingStoneScore(SevenSigns.CABAL_DUSK, SevenSigns.calcContributionScore((int) blue, (int) green, (int) red));
+				}
+			}
+
+			@Override
+			public void claimed(ColdBot bot)
+			{
+				final int id = (int) bot.getCharId();
+				if ((id > 0) && (SevenSigns.getInstance().getPlayerCabal(id) == SevenSigns.CABAL_DUSK))
+				{
+					SevenSigns.getInstance().getAncientAdenaReward(id, true);
+				}
+			}
+		});
 
 		if (!_started.compareAndSet(false, true))
 		{

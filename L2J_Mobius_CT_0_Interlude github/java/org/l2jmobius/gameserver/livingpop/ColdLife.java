@@ -58,6 +58,10 @@ public final class ColdLife
 	public static final String TRAINER = "trainer";
 	/** A bot at the Newbie Guide, getting the Newbie Helper's buffs. */
 	public static final String NEWBIE_GUIDE = "newbie_guide";
+	/** A bot on foot to a Catacomb's or Necropolis' Dungeon Gatekeeper, from the nearest town or from the Dusk priestess' landing. */
+	public static final String TO_ENTRANCE = "to_entrance";
+	/** A bot at its Dusk priestess, handing in its seal stones. */
+	public static final String SIGNS_PRIEST = "signs_priest";
 	/** A Merchant sitting on Devil's Isle while its materials turn into shots. */
 	public static final String CRAFTING = "crafting";
 	/** A Merchant reading a Scroll of Escape to leave the isle. */
@@ -814,6 +818,17 @@ public final class ColdLife
 				finishErrands(bot, now, context, events); // the shopping it put off to see the guide first
 				break;
 			}
+			case SIGNS_PRIEST:
+			{
+				finishPriest(bot, context, events);
+				finishErrands(bot, now, context, events); // the shopping it put off to see the priestess first
+				break;
+			}
+			case TO_ENTRANCE:
+			{
+				enterDungeon(bot, now, context, events);
+				break;
+			}
 			case RAIDING:
 			{
 				break; // the raid director ends the raid and sends the party home
@@ -968,6 +983,12 @@ public final class ColdLife
 
 	private static void hunt(ColdBot bot, long now, long elapsedMs, Context context, List<DecisionLog.Event> events)
 	{
+		final Zone inside = context.catalog().zone(bot.getZone());
+		if ((inside != null) && inside.isSevenSigns() && !mayEnter(bot, inside))
+		{
+			thrownOut(bot, inside, now, context, events);
+			return;
+		}
 		// Cold sim 4.0: the fight loop drank its potions, rested and rolled its deaths fight by fight; only the planning below runs.
 		if (bot.getColdModel() == 4)
 		{
@@ -1502,7 +1523,7 @@ public final class ColdLife
 		{
 			shopAtGrocer(bot, town, context, events, hold);
 		}
-		if (visitClassMaster(bot, town, now, context, events))
+		if (visitClassMaster(bot, town, now, context, events) || visitPriest(bot, town, now, context))
 		{
 			return;
 		}
@@ -4555,6 +4576,231 @@ public final class ColdLife
 		}
 	}
 
+	private static volatile java.util.function.Supplier<SevenSignsRules.State> _signs;
+	private static final String[] SEAL_NAMES = {"", "Avarice", "Gnosis", "Strife"};
+
+	/** @param signs the Seven Signs as the server has them now (the manager reads them); null shuts every Catacomb and Necropolis */
+	public static void setSevenSigns(java.util.function.Supplier<SevenSignsRules.State> signs)
+	{
+		_signs = signs;
+	}
+
+	/** @return the Seven Signs as the server has them now, null when not wired */
+	public static SevenSignsRules.State signsState()
+	{
+		final java.util.function.Supplier<SevenSignsRules.State> signs = _signs;
+		return (signs == null) ? null : signs.get();
+	}
+
+	/**
+	 * @param bot a bot
+	 * @param state the Seven Signs
+	 * @return whether it is a member of the Revolutionaries of Dusk in this cycle (every living bot that joins takes the Dusk side)
+	 */
+	public static boolean isMember(ColdBot bot, SevenSignsRules.State state)
+	{
+		return (state != null) && (bot.getSignsSeal() > 0) && (bot.getSignsCycle() == state.cycle());
+	}
+
+	/**
+	 * @param bot a bot
+	 * @param zone a zone
+	 * @return whether the bot may be in it now: always for an ordinary zone, for a Catacomb or Necropolis what {@link SevenSignsRules#mayBeIn} says
+	 *         for the Seven Signs of the moment and the bot's side
+	 */
+	public static boolean mayEnter(ColdBot bot, Zone zone)
+	{
+		if (!zone.isSevenSigns())
+		{
+			return true;
+		}
+		final java.util.function.Supplier<SevenSignsRules.State> signs = _signs;
+		final SevenSignsRules.State state = (signs == null) ? null : signs.get();
+		return SevenSignsRules.mayBeIn(state, zone.signs(), isMember(bot, state) ? SevenSignsRules.CABAL_DUSK : SevenSignsRules.CABAL_NULL);
+	}
+
+	/**
+	 * Every living bot takes the Dusk side (user decision): in town, with its first class change done, while the server takes members, it joins the
+	 * Revolutionaries of Dusk at the priestess with a seal chosen at random (Avarice, Gnosis or Strife). Dusk costs nothing. The visit takes no time.
+	 * shortcut: its clan is taken to own no castle (the server is before castle ownership; a hot bot's clan is checked when the registration is made real, HotColdHandoff);
+	 * upgrade by reading the clan's castle when living bots own castles.
+	 */
+	private static void joinDusk(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final java.util.function.Supplier<SevenSignsRules.State> signs = _signs;
+		final SevenSignsRules.State state = (signs == null) ? null : signs.get();
+		// Only where a Dusk priestess stands, and not again this cycle once the server refused it (its clan owns a castle, HotColdHandoff.mirrorSigns).
+		if ((town.priest() == null) || ((state != null) && (DUSK_REFUSED.get(bot.getId()) != null) && (DUSK_REFUSED.get(bot.getId()) == state.cycle())) || !SevenSignsRules.mayJoinDusk(state, ClassPath.tier(bot.getClassId()), isMember(bot, state), false))
+		{
+			return;
+		}
+		final int seal = SevenSignsRules.pickSeal(context.random());
+		bot.setSigns(seal, state.cycle());
+		bot.setSignsAccount(0, bot.getSignsOwed()); // a new cycle starts the score again, what it is owed stays (SevenSigns.java:1013 resets the score only)
+		events.add(new DecisionLog.Event(null, "Joined the Revolutionaries of Dusk at the priestess in " + town.name() + ", for the Seal of " + SEAL_NAMES[seal]));
+	}
+
+	/** Bots the server refused as Dusk members, by the cycle it refused them in (not saved: a restart lets one try again, and it is refused again). */
+	private static final Map<Long, Integer> DUSK_REFUSED = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/**
+	 * @param bot a bot the server refused as a Dusk member this cycle (its clan owns a castle)
+	 * @param cycle the cycle
+	 */
+	public static void duskRefused(ColdBot bot, int cycle)
+	{
+		DUSK_REFUSED.put(bot.getId(), cycle);
+	}
+
+	/** What the server must learn of a bot's visit to its Dusk priestess (the manager writes it into the Seven Signs). */
+	public interface SignsDesk
+	{
+		/**
+		 * @param bot the bot
+		 * @param blue blue stones it handed in
+		 * @param green green stones
+		 * @param red red stones
+		 */
+		void contributed(ColdBot bot, long blue, long green, long red);
+
+		/** @param bot a bot that collected the Ancient Adena it was owed */
+		void claimed(ColdBot bot);
+	}
+
+	private static volatile SignsDesk _desk;
+
+	/** @param desk where the priestess visits are written to the server's Seven Signs, or null for none */
+	public static void setSignsDesk(SignsDesk desk)
+	{
+		_desk = desk;
+	}
+
+	private static long[] stonesOf(ColdBot bot)
+	{
+		final Map<Integer, Long> held = bot.getItems().held(); // bag and warehouse: the stones it keeps may have been stored
+		return new long[] { held.getOrDefault(SevenSignsRules.STONE_BLUE, 0L), held.getOrDefault(SevenSignsRules.STONE_GREEN, 0L), held.getOrDefault(SevenSignsRules.STONE_RED, 0L) };
+	}
+
+	/** @return whether the Dusk priestess has something for this member now: stones she takes for score, or Ancient Adena to pay (the menus of DuskPriest.java:57-105) */
+	private static boolean priestWants(ColdBot bot, SevenSignsRules.State state)
+	{
+		final long[] have = stonesOf(bot);
+		if (state.period() == SevenSignsRules.PERIOD_COMPETITION)
+		{
+			final long[] take = SevenSignsRules.contribute(bot.getSignsScore(), state.maxContribution(), have[0], have[1], have[2]);
+			return (take[0] + take[1] + take[2]) > 0;
+		}
+		return (state.period() == SevenSignsRules.PERIOD_SEAL_VALIDATION) && (state.winner() == SevenSignsRules.CABAL_DUSK) && (((have[0] + have[1] + have[2]) > 0) || (bot.getSignsOwed() >= SevenSignsRules.MIN_CLAIM));
+	}
+
+	/**
+	 * A Dusk member with stones to hand in (or Ancient Adena to collect) walks to its priestess when this town has one, an errand like the grocer's.
+	 * shortcut: a town without a priestess sends it nowhere (the stones wait for a visit to a town that has one), upgrade by a gatekeeper hop when the haul pays the fee.
+	 * @return whether it set off
+	 */
+	private static boolean visitPriest(ColdBot bot, Town town, long now, Context context)
+	{
+		final SevenSignsRules.State state = signsState();
+		if ((town == null) || (town.priest() == null) || !isMember(bot, state) || !priestWants(bot, state))
+		{
+			return false;
+		}
+		final Point from = point(bot);
+		final long walk = TravelLeg.walk(from, town.priest(), 0L, context.travel().moveSpeed()).durationMs();
+		bot.setActivity(SIGNS_PRIEST);
+		bot.setLeg(new TravelLeg(from, town.priest(), now, now + walk + context.travel().errandStopMs()));
+		return true;
+	}
+
+	/**
+	 * At the priestess, as the server does it: in the competition period it takes every stone that fits under the contribution cap for score and puts the
+	 * Ancient Adena they are worth on the member's account; in the validation period, for the winning side, it pays out that account (case 9) and exchanges
+	 * the stones left for Ancient Adena at once (case 18). The Ancient Adena is a plain item in the bot's bag, the server's record is told through the {@link SignsDesk}.
+	 */
+	static void finishPriest(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final SevenSignsRules.State state = signsState();
+		if (!isMember(bot, state) || !priestWants(bot, state))
+		{
+			return;
+		}
+		final long[] have = stonesOf(bot);
+		final int[] ids = { SevenSignsRules.STONE_BLUE, SevenSignsRules.STONE_GREEN, SevenSignsRules.STONE_RED };
+		final SignsDesk desk = _desk;
+		if (state.period() == SevenSignsRules.PERIOD_COMPETITION)
+		{
+			final long[] take = SevenSignsRules.contribute(bot.getSignsScore(), state.maxContribution(), have[0], have[1], have[2]);
+			for (int i = 0; i < ids.length; i++)
+			{
+				bot.getItems().remove(ids[i], take[i]);
+			}
+			final int value = SevenSignsRules.stoneValue(take[0], take[1], take[2]);
+			bot.setSignsAccount(bot.getSignsScore() + value, bot.getSignsOwed() + value);
+			if (desk != null)
+			{
+				desk.contributed(bot, take[0], take[1], take[2]);
+			}
+			events.add(new DecisionLog.Event(null, "Handed the Dusk priestess " + DecisionLog.num(take[0] + take[1] + take[2]) + " seal stones: " + value + " score for the Revolutionaries of Dusk, " + value + " Ancient Adena owed"));
+		}
+		else
+		{
+			final long owed = bot.getSignsOwed();
+			if (owed >= SevenSignsRules.MIN_CLAIM)
+			{
+				bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, owed);
+				bot.setSignsAccount(bot.getSignsScore(), 0L);
+				if (desk != null)
+				{
+					desk.claimed(bot);
+				}
+				events.add(new DecisionLog.Event(null, "Collected " + DecisionLog.num(owed) + " Ancient Adena for its seal stones from the Dusk priestess"));
+			}
+			final int value = SevenSignsRules.stoneValue(have[0], have[1], have[2]);
+			if (value > 0)
+			{
+				for (int i = 0; i < ids.length; i++)
+				{
+					bot.getItems().remove(ids[i], have[i]);
+				}
+				bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, value);
+				events.add(new DecisionLog.Event(null, "Exchanged " + DecisionLog.num(have[0] + have[1] + have[2]) + " seal stones for " + DecisionLog.num(value) + " Ancient Adena at the Dusk priestess"));
+			}
+		}
+		refreshWorth(bot, context);
+	}
+
+	/**
+	 * The server put a live bot's body out of its dungeon (its own ejection at a period change, a tie at the results included): the row goes to
+	 * the nearest town as the body did.
+	 */
+	public static void ejected(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
+	{
+		final Zone zone = context.catalog().zone(bot.getZone());
+		if ((zone != null) && zone.isSevenSigns())
+		{
+			thrownOut(bot, zone, now, context, events);
+		}
+	}
+
+	/** The server threw the bot out of its dungeon (a period began that shuts its side out): it stands in the nearest town. */
+	private static void thrownOut(ColdBot bot, Zone zone, long now, Context context, List<DecisionLog.Event> events)
+	{
+		sentBack(bot, zone, "the server teleported it to ", now, context, events);
+	}
+
+	private static void sentBack(ColdBot bot, Zone zone, String how, long now, Context context, List<DecisionLog.Event> events)
+	{
+		final Town town = townFor(bot, zone, context.catalog());
+		if (town == null)
+		{
+			return;
+		}
+		events.add(new DecisionLog.Event(null, "The Seven Signs shut its side out of " + zone.name() + ": " + how + town.name()));
+		bot.setTown(town.name());
+		moveTo(bot, town.arrival());
+		arriveInTown(bot, now, context, events, false);
+	}
+
 	/** Picks the next zone and the way there, pays for it and sets off; or waits in town when it cannot afford one. */
 	private static void leaveTown(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{
@@ -4576,6 +4822,7 @@ public final class ColdLife
 			return;
 		}
 		final Zone current = catalog.zone(bot.getZone());
+		joinDusk(bot, town, context, events);
 		final long budget = SupplyPlanner.spendable(bot.getAdena(), context.supply().reserveFloor());
 		final ZoneChooser.Situation situation = situation(bot, current, town, budget, now, context);
 		final ZoneChooser.Choice questWay = questWay(bot, town, now, context);
@@ -4586,7 +4833,7 @@ public final class ColdLife
 			final ZoneChooser.Choice back = ZoneChooser.route(current, town, catalog, situation.freeTeleport());
 			// Not to a zone it has outgrown: a fitting zone on foot comes first (below), and the old one is the last resort.
 			final boolean outgrown = bot.getLevel() > current.lastLevel();
-			if ((back != null) && !outgrown && (back.fee() <= bot.getAdena()) && !situation.cannotReturnFrom(current, catalog))
+			if ((back != null) && !outgrown && (back.fee() <= bot.getAdena()) && !situation.cannotReturnFrom(current, catalog) && !situation.shut(current))
 			{
 				choice = back;
 			}
@@ -4603,7 +4850,7 @@ public final class ColdLife
 		{
 			// Nothing on foot either: the zone it has outgrown beats waiting in town where it earns nothing.
 			final ZoneChooser.Choice back = ZoneChooser.route(current, town, catalog, situation.freeTeleport());
-			if ((back != null) && (back.fee() <= bot.getAdena()) && !situation.cannotReturnFrom(current, catalog))
+			if ((back != null) && (back.fee() <= bot.getAdena()) && !situation.cannotReturnFrom(current, catalog) && !situation.shut(current))
 			{
 				choice = back;
 			}
@@ -4616,6 +4863,7 @@ public final class ColdLife
 			return;
 		}
 
+		choice = priestHop(bot, choice, town, context);
 		bot.setAdena(Math.max(0L, bot.getAdena() - choice.fee()));
 		EconomyLedger.get().money(EconomyLedger.Flow.TELEPORTS, bot, town.name(), choice.fee());
 		final Zone zone = choice.zone();
@@ -4628,6 +4876,21 @@ public final class ColdLife
 			{
 				start = choice.arrival();
 				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ")" + ((choice.fee() > 0) ? (". Paid the " + town.name() + " gatekeeper " + DecisionLog.num(choice.fee()) + " adena") : (" by the " + town.name() + " gatekeeper, free at its level"))));
+				break;
+			}
+			case ENTRANCE:
+			{
+				final boolean here = town.name().equals(choice.viaTown());
+				start = here ? point(bot) : choice.arrival();
+				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + "), on foot to its Dungeon Gatekeeper" + (here ? "" : (" from " + choice.viaTown() + " by gatekeeper" + ((choice.fee() > 0) ? (", " + DecisionLog.num(choice.fee()) + " adena") : "")))));
+				break;
+			}
+			case PRIEST:
+			{
+				start = choice.arrival();
+				final long cost = priestPrice(bot, zone.teleportFrom(town.name()));
+				bot.getItems().remove(SevenSignsRules.ANCIENT_ADENA, cost);
+				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + "), by the Dusk priestess' hunting-grounds hop in " + town.name() + " for " + DecisionLog.num(cost) + " Ancient Adena, then on foot to its Dungeon Gatekeeper"));
 				break;
 			}
 			case HOP:
@@ -4648,8 +4911,64 @@ public final class ColdLife
 		bot.setWalkedFrom((choice.way() == ZoneChooser.Way.WALK) ? town.name() : null); // only a trip on foot can be turned into fishing by the town
 		bot.setZone(zone.name());
 		bot.setTown(null);
+		final boolean toGate = (choice.way() == ZoneChooser.Way.ENTRANCE) || (choice.way() == ZoneChooser.Way.PRIEST);
+		bot.setActivity(toGate ? TO_ENTRANCE : TO_ZONE);
+		bot.setLeg(TravelLeg.walk(start, toGate ? zone.entrance().gate() : spot, now, context.travel().moveSpeed()));
+	}
+
+	/**
+	 * @return the Ancient Adena the priestess' hunting-grounds hop costs this bot: the cheaper price for a Gnosis member of the winning side in the
+	 *         validation period (HuntingGroundsTeleport.java, the {@code check} that picks low_ or hg_), else the ordinary one
+	 */
+	private static long priestPrice(ColdBot bot, ZoneCatalog.Teleport hop)
+	{
+		final SevenSignsRules.State state = signsState();
+		final boolean low = (state != null) && (state.period() == SevenSignsRules.PERIOD_SEAL_VALIDATION) && (state.gnosisOwner() == SevenSignsRules.CABAL_DUSK) && (bot.getSignsSeal() == SevenSignsRules.SEAL_GNOSIS);
+		return low ? hop.ancientLow() : hop.ancient();
+	}
+
+	/**
+	 * A member holding the Ancient Adena takes the Dusk priestess' hop in this town (SignsPriest.java:696, case 11) instead of the gatekeeper's way
+	 * when it lands it nearer the Dungeon Gatekeeper than the walk from where the gatekeeper's way leaves it.
+	 * shortcut: the walk to the priestess inside the town takes no time, like the other priestess visit; upgrade by walking to {@code town.priest()} first.
+	 */
+	private static ZoneChooser.Choice priestHop(ColdBot bot, ZoneChooser.Choice choice, Town town, Context context)
+	{
+		final Zone zone = choice.zone();
+		final ZoneCatalog.Teleport hop = (choice.way() == ZoneChooser.Way.ENTRANCE) ? zone.teleportFrom(town.name()) : null;
+		if ((hop == null) || (town.priest() == null) || !isMember(bot, signsState()) || (bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) < priestPrice(bot, hop)))
+		{
+			return choice;
+		}
+		final Point gate = zone.entrance().gate();
+		final Point gatekeeperStart = town.name().equals(choice.viaTown()) ? point(bot) : choice.arrival();
+		return (hop.arrival().distance(gate) < gatekeeperStart.distance(gate)) ? new ZoneChooser.Choice(zone, ZoneChooser.Way.PRIEST, null, 0L, hop.arrival()) : choice;
+	}
+
+	/**
+	 * At the Dungeon Gatekeeper: his teleport is free (DungeonGatekeeper.java doTeleport) when the Seven Signs let the bot in
+	 * ({@link SevenSignsRules#mayBeIn}), and it lands inside the dungeon and walks to its spot; else he turns it away (cata_no and necro_no) and it
+	 * goes back to the nearest town.
+	 */
+	private static void enterDungeon(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
+	{
+		final Zone zone = context.catalog().zone(bot.getZone());
+		if ((zone == null) || (zone.entrance() == null))
+		{
+			bot.setLeg(null);
+			bot.setActivity(HUNTING);
+			return;
+		}
+		if (!mayEnter(bot, zone))
+		{
+			sentBack(bot, zone, "the Dungeon Gatekeeper turned it away and it went back to ", now, context, events);
+			return;
+		}
+		final Point spot = zone.spots().get(context.random().nextInt(zone.spots().size()));
+		moveTo(bot, zone.entrance().landing());
 		bot.setActivity(TO_ZONE);
-		bot.setLeg(TravelLeg.walk(start, spot, now, context.travel().moveSpeed()));
+		bot.setLeg(TravelLeg.walk(zone.entrance().landing(), spot, now, context.travel().moveSpeed()));
+		events.add(new DecisionLog.Event(null, "The Dungeon Gatekeeper let it into " + zone.name()));
 	}
 
 	/**
@@ -5422,6 +5741,18 @@ public final class ColdLife
 				keep.merge(entry.getKey(), entry.getValue(), Long::sum);
 			}
 		}
+		// A Dusk member keeps its seal stones for the priestess and its Ancient Adena for her hop: the vendor never sees them.
+		if (isMember(bot, signsState()))
+		{
+			for (int itemId : new int[] {SevenSignsRules.STONE_BLUE, SevenSignsRules.STONE_GREEN, SevenSignsRules.STONE_RED, SevenSignsRules.ANCIENT_ADENA})
+			{
+				final long count = held.getOrDefault(itemId, 0L);
+				if (count > 0L)
+				{
+					keep.merge(itemId, count, Long::sum);
+				}
+			}
+		}
 		// A crafter keeps the crystals it can use in its own crafts, up to its reserve: only the spare ones sell.
 		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());
 		if ((grade > 0) && (storage.crystalKeep() > 0L))
@@ -6124,7 +6455,7 @@ public final class ColdLife
 		final int level = avoiding ? Math.max(1, bot.getLevel() - ColdRisk.AVOID_LEVEL_PENALTY) : bot.getLevel();
 		final ColdRisk.Params riskParams = context.risk();
 		final String wary = (!avoiding && (riskParams != null) && (risk.deathZone() != null) && (risk.zoneDeaths() > 0) && ((now - risk.lastDeathAt()) < riskParams.avoidMs()) && !newbieGrounds(bot, risk.deathZone(), context)) ? risk.deathZone() : null;
-		return new ZoneChooser.Situation(level, bot.getRace(), current, town, budget, occupancy, context.travel().zoneCapacity(), avoiding ? risk.avoidZone() : null, freeTeleport(bot, context), bot.getEscapes() > 0, wary, zoneWorth(bot, occupancy, context));
+		return new ZoneChooser.Situation(level, bot.getRace(), current, town, budget, occupancy, context.travel().zoneCapacity(), avoiding ? risk.avoidZone() : null, freeTeleport(bot, context), bot.getEscapes() > 0, wary, zoneWorth(bot, occupancy, context), z -> mayEnter(bot, z));
 	}
 
 	/**

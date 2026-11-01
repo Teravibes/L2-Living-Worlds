@@ -73,8 +73,9 @@ public final class ZoneCatalog
 	 * @param shops the town's other shops (traders, warehouse keepers, blacksmiths, more grocers), which a bot looks in on
 	 * @param newbieGuide the Newbie Guide's position (support magic for levels 8-25), or null when the town has none
 	 *            some visits besides the grocer
+	 * @param priest the Dusk priestess' position (she takes seal stones), or null when the town has none
 	 */
-	public record Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops, Point newbieGuide)
+	public record Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops, Point newbieGuide, Point priest)
 	{
 		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters)
 		{
@@ -89,6 +90,11 @@ public final class ZoneCatalog
 		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops)
 		{
 			this(name, arrival, gatekeeper, grocer, routes, masters, trainers, shops, null);
+		}
+
+		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops, Point newbieGuide)
+		{
+			this(name, arrival, gatekeeper, grocer, routes, masters, trainers, shops, newbieGuide, null);
 		}
 
 		/**
@@ -133,8 +139,23 @@ public final class ZoneCatalog
 	 * @param town the town whose gatekeeper offers it
 	 * @param arrival where the teleport lands
 	 * @param fee the adena fee
+	 * @param ancient the Ancient Adena it costs as well (the Dusk priestess' hunting-grounds hop), 0 for none
+	 * @param ancientLow the Ancient Adena it costs a Gnosis member of the winning side (hg_ and low_ lists), 0 for none
 	 */
-	public record Teleport(String town, Point arrival, long fee)
+	public record Teleport(String town, Point arrival, long fee, long ancient, long ancientLow)
+	{
+		public Teleport(String town, Point arrival, long fee)
+		{
+			this(town, arrival, fee, 0L, 0L);
+		}
+	}
+
+	/**
+	 * Where a Catacomb or Necropolis is entered: the Dungeon Gatekeeper's spawn on the surface; its teleport is free (DungeonGatekeeper.java doTeleport).
+	 * @param gate where the gatekeeper stands
+	 * @param landing where its teleport lands, inside the dungeon
+	 */
+	public record Entrance(Point gate, Point landing)
 	{
 	}
 
@@ -155,16 +176,23 @@ public final class ZoneCatalog
 	 * @param maxX east edge
 	 * @param minY north edge
 	 * @param maxY south edge
+	 * @param minZ lowest height (a dungeon lies under the surface in the same x and y, so its island is a band in z too)
+	 * @param maxZ highest height
 	 */
-	public record Island(String name, int minX, int maxX, int minY, int maxY)
+	public record Island(String name, int minX, int maxX, int minY, int maxY, int minZ, int maxZ)
 	{
+		public Island(String name, int minX, int maxX, int minY, int maxY)
+		{
+			this(name, minX, maxX, minY, maxY, Integer.MIN_VALUE, Integer.MAX_VALUE);
+		}
+
 		/**
 		 * @param point a point
 		 * @return whether it is on this island
 		 */
 		public boolean contains(Point point)
 		{
-			return (point.x() >= minX) && (point.x() <= maxX) && (point.y() >= minY) && (point.y() <= maxY);
+			return (point.x() >= minX) && (point.x() <= maxX) && (point.y() >= minY) && (point.y() <= maxY) && (point.z() >= minZ) && (point.z() <= maxZ);
 		}
 	}
 
@@ -178,9 +206,17 @@ public final class ZoneCatalog
 	 * @param spots real monster spawn points to hunt at (never empty)
 	 * @param monsters the monsters living there, whose real drop lists pay a cold bot (empty in an older catalog)
 	 * @param mobLevel the average level of those monsters, weighted by how many spawn (0 when unknown)
+	 * @param signs {@link SevenSignsRules#CATACOMB} or {@link SevenSignsRules#NECROPOLIS} for a Seven Signs dungeon, whose gatekeeper lets in only
+	 *            those the Seven Signs allows (a catalog's {@code signs} attribute), null for any other zone
+	 * @param entrance a dungeon's gatekeeper, which a bot walks to from the nearest town (null: the zone's teleports are its only way in)
 	 */
-	public record Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel)
+	public record Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel, String signs, Entrance entrance)
 	{
+		public Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel, String signs)
+		{
+			this(name, minLevel, maxLevel, starterRace, teleports, spots, monsters, mobLevel, signs, null);
+		}
+
 		/**
 		 * How far above its monsters' average level a bot hunts a zone before it has outgrown it (FPC-301). Past 5 levels
 		 * above a monster its item drops start to fade (Rates.ini DropItemMinLevelDifference), which is also where
@@ -188,9 +224,20 @@ public final class ZoneCatalog
 		 */
 		public static final int OUTGROWN_GAP = 5;
 
+		public Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel)
+		{
+			this(name, minLevel, maxLevel, starterRace, teleports, spots, monsters, mobLevel, null);
+		}
+
 		public Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters)
 		{
 			this(name, minLevel, maxLevel, starterRace, teleports, spots, monsters, 0.0);
+		}
+
+		/** @return whether this is a Catacomb or a Necropolis */
+		public boolean isSevenSigns()
+		{
+			return signs != null;
 		}
 
 		/**
@@ -792,22 +839,35 @@ public final class ZoneCatalog
 						routes.put(child.getAttribute("town"), Long.parseLong(child.getAttribute("fee")));
 					}
 				}
-				towns.add(new Town(element.getAttribute("name"), point(element), gatekeeper, grocer, Map.copyOf(routes), Map.copyOf(masters), Map.copyOf(trainers), List.copyOf(shops), newbieGuide));
+				Point priest = null;
+				for (Element mark : elements(document.getDocumentElement()))
+				{
+					if ("priest".equals(mark.getTagName()) && mark.getAttribute("town").equals(element.getAttribute("name")))
+					{
+						priest = point(mark);
+					}
+				}
+				towns.add(new Town(element.getAttribute("name"), point(element), gatekeeper, grocer, Map.copyOf(routes), Map.copyOf(masters), Map.copyOf(trainers), List.copyOf(shops), newbieGuide, priest));
 			}
 			else if ("island".equals(element.getTagName()))
 			{
-				islands.add(new Island(element.getAttribute("name"), Integer.parseInt(element.getAttribute("minX")), Integer.parseInt(element.getAttribute("maxX")), Integer.parseInt(element.getAttribute("minY")), Integer.parseInt(element.getAttribute("maxY"))));
+				islands.add(new Island(element.getAttribute("name"), Integer.parseInt(element.getAttribute("minX")), Integer.parseInt(element.getAttribute("maxX")), Integer.parseInt(element.getAttribute("minY")), Integer.parseInt(element.getAttribute("maxY")), element.hasAttribute("minZ") ? Integer.parseInt(element.getAttribute("minZ")) : Integer.MIN_VALUE, element.hasAttribute("maxZ") ? Integer.parseInt(element.getAttribute("maxZ")) : Integer.MAX_VALUE));
 			}
 			else if ("zone".equals(element.getTagName()))
 			{
 				final List<Teleport> teleports = new ArrayList<>();
 				final List<Point> spots = new ArrayList<>();
 				final List<Monster> monsters = new ArrayList<>();
+				Entrance entrance = null;
 				for (Element child : elements(element))
 				{
 					if ("teleport".equals(child.getTagName()))
 					{
-						teleports.add(new Teleport(child.getAttribute("town"), point(child), Long.parseLong(child.getAttribute("fee"))));
+						teleports.add(new Teleport(child.getAttribute("town"), point(child), Long.parseLong(child.getAttribute("fee")), child.hasAttribute("ancient") ? Long.parseLong(child.getAttribute("ancient")) : 0L, child.hasAttribute("ancientLow") ? Long.parseLong(child.getAttribute("ancientLow")) : 0L));
+					}
+					else if ("entrance".equals(child.getTagName()))
+					{
+						entrance = new Entrance(point(child), new Point(Integer.parseInt(child.getAttribute("landX")), Integer.parseInt(child.getAttribute("landY")), Integer.parseInt(child.getAttribute("landZ"))));
 					}
 					else if ("spot".equals(child.getTagName()))
 					{
@@ -824,7 +884,8 @@ public final class ZoneCatalog
 				}
 				final String race = element.getAttribute("starterRace");
 				final String mobLevel = element.getAttribute("mobLevel");
-				zones.add(new Zone(element.getAttribute("name"), Integer.parseInt(element.getAttribute("minLevel")), Integer.parseInt(element.getAttribute("maxLevel")), race.isEmpty() ? null : race, List.copyOf(teleports), List.copyOf(spots), List.copyOf(monsters), mobLevel.isEmpty() ? 0.0 : Double.parseDouble(mobLevel)));
+				final String signs = element.getAttribute("signs");
+				zones.add(new Zone(element.getAttribute("name"), Integer.parseInt(element.getAttribute("minLevel")), Integer.parseInt(element.getAttribute("maxLevel")), race.isEmpty() ? null : race, List.copyOf(teleports), List.copyOf(spots), List.copyOf(monsters), mobLevel.isEmpty() ? 0.0 : Double.parseDouble(mobLevel), signs.isEmpty() ? null : signs, entrance));
 			}
 		}
 		return new ZoneCatalog(towns, zones, islands);

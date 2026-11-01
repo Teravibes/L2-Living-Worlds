@@ -406,7 +406,7 @@ server's own rules (`Enchanting`: EnchantItemData, EnchantItemGroups, FuncEnchan
   from the town trader's stock (what players and bots sold it), out of what it may spend on gear.
 - Past it: with blessed scrolls up to +6 (a failure sets the piece back to +0); with normal scrolls only gamblers (about a
   third of the bots, fixed per bot), only on the weapon, up to +5, and only with a weapon to fall back on: the same weapon on
-  sale in town now within what it may spend, or a spare of its weapon type in its bag (put on at once after a break). A
+  sale in town now within what its gear shopping may spend. A
   failed normal scroll (66% to succeed past the safe level) breaks the piece into the crystals the stock failure leaves.
 - It keeps scrolls a piece it wears still wants (of any grade, also while it still wears lower-grade gear), and those of its
   next grade when that grade is near; others sell.
@@ -416,7 +416,9 @@ server's own rules (`Enchanting`: EnchantItemData, EnchantItemGroups, FuncEnchan
   rules on, their wish, goal and worn-fit planning count the enchants too.
 
 Shortcuts: two of one item worn (two equal rings) are not enchanted and carry no enchant (enchants are kept per item id; a
-live character's pair is left as it is); blessed scrolls come only from drops and spoils; a live bot does not enchant.
+live character's pair is left as it is), and a second copy put on erases the first's enchant; a shield is never enchanted
+  (FuncEnchant gives shields nothing); blessed scrolls come only from drops and spoils; a live bot does not enchant; the
+  autopilot never sets a player's enchants from the row.
 
 ## Configuration (`config/module.ini`)
 

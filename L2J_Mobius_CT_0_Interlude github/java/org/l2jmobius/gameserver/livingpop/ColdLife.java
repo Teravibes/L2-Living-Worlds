@@ -1645,22 +1645,12 @@ public final class ColdLife
 	}
 
 	/**
-	 * @return whether a gambler has a weapon to fall back on if its weapon breaks: the same weapon on sale in this town now within what it may spend
-	 *         (not while saving for a quest stop, nor out of its reserve), or a spare weapon in its bag it could wear
+	 * @return whether a gambler has a weapon to fall back on if its weapon breaks: the same weapon on sale in this town now within what its gear
+	 *         shopping may spend (not while saving for a quest stop, nor out of its reserve or the money held for its next grade)
 	 */
 	private static boolean gambleBackup(ColdBot bot, LivingGear.Piece weapon, Context context)
 	{
 		final GearShop shop = context.gear();
-		final ColdQuest.State fate = (context.quests() == null) ? null : questState(bot, context);
-		final boolean onFate = (fate != null) && !fate.finished() && fate.quests().contains(234); // Q234's weapon is never put on (wearSaved)
-		for (Map.Entry<Integer, Long> held : bot.getItems().held().entrySet())
-		{
-			final LivingGear.Piece spare = (shop.wearable(held.getKey()) && !(onFate && FATE_WEAPONS.contains(held.getKey()))) ? shop.items().piece(held.getKey()) : null;
-			if ((spare != null) && (spare.kind() == LivingGear.Kind.WEAPON) && java.util.Objects.equals(spare.type(), weapon.type()) && (spare.grade() <= LivingGear.allowedGrade(bot.getLevel())))
-			{
-				return true;
-			}
-		}
 		final Town town = (bot.getTown() == null) ? null : context.catalog().town(bot.getTown());
 		if ((town == null) || (questCost(bot, context) > 0L))
 		{
@@ -1782,7 +1772,7 @@ public final class ColdLife
 		enchantGear(bot, context, events);
 		if (!java.util.Objects.equals(worn, bot.getGear()))
 		{
-			wearSaved(bot, context, events); // a broken weapon: a spare in its bag goes on first
+			wearSaved(bot, context, events); // a broken weapon: a better piece in its bag goes on first
 			if (buysGear)
 			{
 				shopGear(bot, town, context, events, now);

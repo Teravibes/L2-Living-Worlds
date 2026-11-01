@@ -3729,7 +3729,7 @@ public class LivingTravelTest
 			@Override
 			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
 			{
-				return List.of();
+				return "Alpha".equals(town.name()) ? List.of(new LivingGear.Offer(pieces.get(800), 10_000L, true)) : List.of(); // the Sword of D on sale in Alpha
 			}
 
 			@Override
@@ -3785,7 +3785,7 @@ public class LivingTravelTest
 			gambler.setId(bold);
 			gambler.setGear("weapon:800");
 			gambler.getItems().takeIn(955, 10L);
-			gambler.getItems().takeIn(800, 1L); // a spare sword in its bag to fall back on
+			gambler.setTown("Alpha"); // where the same sword is on sale
 			ColdLife.enchantGear(gambler, context, log);
 			if (gambler.getGear().contains("weapon:800"))
 			{
@@ -3796,13 +3796,13 @@ public class LivingTravelTest
 				broke += (gambler.getEnchant(800) == 0) ? 1 : 0;
 			}
 		}
-		check("a gambler with a spare goes for +5: some reach it, some break the weapon (and wear the spare)", (broke > 0) && (reached > 0) && ((broke + reached) == 40));
+		check("a gambler with the same sword on sale in town goes for +5: some reach it, some break the weapon", (broke > 0) && (reached > 0) && ((broke + reached) == 40));
 		final ColdBot unbacked = bot(25, "Near Woods", 1_000_000L, 10L, 2L, 5000);
 		unbacked.setId(bold);
 		unbacked.setGear("weapon:800");
 		unbacked.getItems().takeIn(955, 10L);
 		ColdLife.enchantGear(unbacked, context, log);
-		check("a gambler with the money but no weapon to fall back on stops at +3", (unbacked.getEnchant(800) == 3) && unbacked.getGear().contains("weapon:800"));
+		check("a gambler with the money but nowhere to buy the sword again stops at +3", (unbacked.getEnchant(800) == 3) && unbacked.getGear().contains("weapon:800"));
 		check("a broken weapon is logged", log.stream().anyMatch(e -> e.text().startsWith("Its Sword of D broke trying for +")));
 
 		// Review fixes: lower-grade scrolls it still uses are kept, a drop is weighed against its +N piece, a subclass keeps the main class's enchants.

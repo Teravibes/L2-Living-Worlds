@@ -1361,9 +1361,10 @@ public class LivingPopulationManager
 		@Override
 		public int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds)
 		{
+			final Map<Integer, Long> reserved = _requests.reserved(-1L); // what players' requests set aside is never sold to a bot
 			for (int itemId : itemIds)
 			{
-				if (_townStock.count(town, TownStock.TRADER, itemId) <= 0L)
+				if ((_townStock.count(town, TownStock.TRADER, itemId) - reserved.getOrDefault(itemId, 0L)) <= 0L)
 				{
 					continue;
 				}

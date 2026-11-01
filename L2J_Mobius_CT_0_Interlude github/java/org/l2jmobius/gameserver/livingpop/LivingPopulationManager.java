@@ -6689,7 +6689,11 @@ public class LivingPopulationManager
 		{
 			final int shot = shotOf(bot, (_combat != null) ? _combat.tierStep() : _config.gearTierLevelStep());
 			final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shot);
-			_shotDemand.record((recipe == null) ? bot.getTown() : recipe.saleTown(), shot, result.shots(), result.shots(), now);
+			// What it would have fired with shots in its bag, not only what it fired: a bot hunting without (nobody sells its grade)
+			// still asks for them, or no crafter ever learns the recipe and the shelf stays empty (as 2.0's recordShotDemand).
+			final double perKill = (bot.getShotsPerKill() > 0.0) ? bot.getShotsPerKill() : economyParams.soulshotsPerKill();
+			final long wanted = bot.isRewardClaimed() ? Math.max(result.shots(), Math.round(kills * Math.max(0.0, perKill))) : result.shots();
+			_shotDemand.record((recipe == null) ? bot.getTown() : recipe.saleTown(), shot, result.shots(), wanted, now);
 			if (zone != null)
 	{
 		bot.setShotsPerKill(result.shots() / kills);

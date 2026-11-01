@@ -3957,6 +3957,24 @@ public class LivingTravelTest
 		pair.setEnchant(802, 3);
 		pair.setGear("ring1:802,ring2:802");
 		check("a second copy of an enchanted ring takes no enchant (the record is per item id)", pair.getEnchant(802) == 0);
+		final LivingGear.Items setItems = new LivingGear.Items()
+		{
+			@Override
+			public LivingGear.Piece piece(int itemId)
+			{
+				return pieces.get(itemId);
+			}
+
+			@Override
+			public boolean inSet(int chestId, int pieceId)
+			{
+				return true;
+			}
+		};
+		final ColdBot setBot = bot(40, "Near Woods", 0L, 10L, 2L, 5000);
+		setBot.setGear("weapon:800");
+		setBot.setEnchant(800, 2);
+		check("the enchanted gear view keeps the armor set rules", ColdLife.withEnchants(setBot, setItems).inSet(801, 802));
 		check("a shield's enchant adds nothing (FuncEnchant has no shield defence case)", Enchanting.boost(new LivingGear.Piece(804, "Shield of D", LivingGear.Kind.SHIELD, 1, "SHIELD", false, false, false, 0, 0, 50, 0, 2000L), 4).pDef() == 50);
 		check("the normal scrolls by grade: C weapon 951, B armor 948", (Enchanting.normalScroll(2, true) == 951) && (Enchanting.normalScroll(3, false) == 948) && (Enchanting.normalScroll(9, true) == 0));
 		final Crystallizer.Items crystalItems = new Crystallizer.Items()

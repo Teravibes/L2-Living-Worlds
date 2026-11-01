@@ -4651,31 +4651,36 @@ public final class ColdLife
 	private static void joinSide(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
 		final SevenSignsRules.State state = signsState();
-		if (state == null)
+		final int tier = ClassPath.tier(bot.getClassId());
+		if ((state == null) || (bot.getId() < 0) || (tier < SevenSignsRules.JOIN_CLASS_TIER))
 		{
-			return;
+			return; // a negative id is a real player's character on autopilot: its side is the player's own choice
+		}
+		final StrifeContest contest = _contest;
+		final int round = (contest == null) ? 0 : contest.round();
+		final boolean member = isMember(bot, state);
+		if (member && (!state.noSchedule() || (bot.getSignsRound() == round)))
+		{
+			return; // a member reconsiders its side once per Strife contest, and only without a schedule
 		}
 		final int castle = _castleOf.applyAsInt(bot);
 		final int side = SevenSignsRules.sideFor(castle);
 		final boolean clanCastle = castle == SevenSignsRules.CLAN_CASTLE;
-		final StrifeContest contest = _contest;
-		final int round = (contest == null) ? 0 : contest.round();
-		final boolean member = isMember(bot, state);
-		if (member && ((bot.getSignsCabal() == side) || !state.noSchedule() || (bot.getSignsRound() >= round)))
+		if (member && (bot.getSignsCabal() == side))
 		{
+			bot.setSignsSide(side, round); // still the right side: looked at for this contest
 			return;
 		}
 		// Only where that side's priest stands, and not again this cycle once the server refused it (its clan owns a castle, HotColdHandoff.mirrorSigns).
 		final Integer refused = DUSK_REFUSED.get(bot.getId());
-		final int tier = ClassPath.tier(bot.getClassId());
 		if ((town.priestFor(side) == null) || ((side == SevenSignsRules.CABAL_DUSK) && (refused != null) && (refused == state.cycle())) || !SevenSignsRules.mayJoin(state, side, tier, false, clanCastle))
 		{
 			return;
 		}
 		final long fee = (side == SevenSignsRules.CABAL_DAWN) ? SevenSignsRules.dawnFee(state, tier, clanCastle) : 0L;
-		if (fee > bot.getAdena())
+		if (fee > SupplyPlanner.spendable(bot.getAdena(), context.supply().reserveFloor()))
 		{
-			return; // the Dawn fee: it joins on a later visit, once it has the adena
+			return; // the Dawn fee: it joins on a later visit, once it can pay and keep its reserve
 		}
 		if (fee > 0L)
 		{
@@ -5821,8 +5826,9 @@ public final class ColdLife
 				keep.merge(entry.getKey(), entry.getValue(), Long::sum);
 			}
 		}
-		// A Dusk member keeps its seal stones for the priestess and its Ancient Adena for her hop: the vendor never sees them.
-		if (isMember(bot, signsState()))
+		// A member keeps its seal stones for its priest and its Ancient Adena for the priest's hop, and so does a bot that may join (it joins when it
+		// leaves town, after the sale): the vendor never sees them.
+		if ((signsState() != null) && (isMember(bot, signsState()) || (ClassPath.tier(bot.getClassId()) >= SevenSignsRules.JOIN_CLASS_TIER)))
 		{
 			for (int itemId : new int[] {SevenSignsRules.STONE_BLUE, SevenSignsRules.STONE_GREEN, SevenSignsRules.STONE_RED, SevenSignsRules.ANCIENT_ADENA})
 			{

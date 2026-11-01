@@ -68,7 +68,7 @@ public final class LivingChat
 			case ColdLife.TO_ENTRANCE:
 				return blank(zone) ? "on the way to a dungeon gatekeeper" : ("walking to the gatekeeper of " + zone);
 			case ColdLife.SIGNS_PRIEST:
-				return "handing my seal stones to the Dusk priestess" + inTown;
+				return "handing my seal stones in at the priest" + inTown;
 			case ColdLife.RESTING:
 				return "sitting down to regen between pulls" + inZone;
 			case ColdLife.DEAD:

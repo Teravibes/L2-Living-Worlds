@@ -7450,6 +7450,11 @@ public class LivingTravelTest
 		final ColdBot reload = new ColdBot();
 		reload.setStatsJson(turncoat.getStatsJson());
 		check("the side and round are kept with the counters", (reload.getSignsCabal() == dawn) && (reload.getSignsRound() == 1));
+		final ColdBot pilot = signsBot(-333, 25); // a real player's character on autopilot has the negative object id as its row id
+		pilot.setActivity(ColdLife.HUNTING);
+		pilot.setPotions(0L);
+		throughTown(pilot, context, new ArrayList<>());
+		check("a real player's character on autopilot never joins a side: that registration is the player's own", pilot.getSignsCabal() == SevenSignsRules.CABAL_NULL);
 		ColdLife.setCastleOf(null);
 		ColdLife.setStrifeContest(null);
 		ColdLife.setSevenSigns(null);

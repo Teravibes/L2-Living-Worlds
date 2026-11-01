@@ -458,7 +458,7 @@ Living bots take part in the Seven Signs and hunt the 6 Catacombs and 8 Necropol
 **Seal stones.**
 - **No schedule** (`SevenSignsNoSchedule = True`, the server's default): a member trades its stones for Ancient Adena at its priest at once (the server's exchange has no period check here). Handing them in for score would never pay out, since the competition never closes.
 - **Weekly schedule:** stones are handed in for score in the competition period and the Ancient Adena collected in the validation period by the winning side, as players do.
-- Stones and Ancient Adena are kept, never sold. Ancient Adena pays for the priests' hunting-grounds hop.
+- Stones and Ancient Adena are kept, never sold, by members and by bots that may join (past their first class change). Ancient Adena pays for the priests' hunting-grounds hop.
 
 **The Seal of Strife contest** (`StrifeContest`, no-schedule mode only). The server's own Strife owner never changes without a schedule, so the bots contest it themselves:
 - Every seal stone a member trades for Ancient Adena counts for its side: bots at their priest, and players at any Priest of Dawn or Dusk priestess (`SignsPriest` case 18).
@@ -466,6 +466,8 @@ Living bots take part in the Seven Signs and hunt the 6 Catacombs and 8 Necropol
 - `StrifeContestScoring = Average` compares stones per contributing member, so the few castle clans on Dawn can win; `Total` compares all stones, and the bigger side usually wins.
 - A contest is the bots' new cycle: a member whose side no longer fits its castle (its clan took or lost one) changes sides once a new contest has begun since it joined. The stock rules never let a member change within a cycle; without a schedule a cycle never ends. A live bot's real registration moves with it (`SevenSigns.changeLivingCabal`, which also moves its seal vote).
 - Saved in `LivingPopulation-strife.txt` next to the snapshot; the log shows the holder and tally at start and when a contest ends.
+- The contest runs on the living clock, so `SimSpeed` shortens it along with everything else. The two settings are read at server start.
+- A real player's character on autopilot never joins or changes a side: that registration is the player's own. Its stone trades still count for the player's side.
 
 **What Strife does.** The bots' paper sieges (`LivingSieges`) give castle gates the server's own Strife multipliers (`AltDawnGatesPdefMult`/`MdefMult` 1.1, `AltDuskGatesPdefMult`/`MdefMult` 0.8 in Feature.ini), as live gates get them: Dawn holding Strife makes castles harder to take, Dusk easier. The holder is the contest's in the no-schedule mode and the server's own on the weekly schedule. Real players' sieges keep the server's own rules.
 

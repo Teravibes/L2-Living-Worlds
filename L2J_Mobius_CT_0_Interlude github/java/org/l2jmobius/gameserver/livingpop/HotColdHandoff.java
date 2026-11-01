@@ -3423,7 +3423,7 @@ public class HotColdHandoff
 	private void mirrorSigns(ColdBot bot, Player phantom)
 	{
 		final SevenSignsRules.State state = ColdLife.signsState();
-		if (ColdLife.isMember(bot, state))
+		if ((bot.getId() > 0) && ColdLife.isMember(bot, state)) // never a real player's character on autopilot (negative id): its registration is its own
 		{
 			final SevenSigns signs = SevenSigns.getInstance();
 			final int side = bot.getSignsCabal();

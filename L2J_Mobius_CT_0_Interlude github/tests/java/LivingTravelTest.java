@@ -74,6 +74,7 @@ import org.l2jmobius.gameserver.livingpop.BotParties;
 import org.l2jmobius.gameserver.livingpop.LivingSupplies;
 import org.l2jmobius.gameserver.livingpop.ZoneCombat;
 import org.l2jmobius.gameserver.livingpop.SkillPlanner;
+import org.l2jmobius.gameserver.livingpop.Subclasses;
 import org.l2jmobius.gameserver.livingpop.SupplyPlanner;
 import org.l2jmobius.gameserver.livingpop.TravelConfig;
 import org.l2jmobius.gameserver.livingpop.TravelLeg;
@@ -154,6 +155,7 @@ public class LivingTravelTest
 		testClassChange();
 		testColdQuest();
 		testColdQuestShortcuts();
+		testNoblessePath();
 		testSideQuestPicking();
 		testSideQuestReview();
 		testPetQuest();
@@ -3679,6 +3681,104 @@ public class LivingTravelTest
 	}
 
 	/** The three shortcuts of the quest runner fixed together: quest experience levels the bot, a far NPC costs the walk, Q402's SP follows its coins. */
+	/** Subclasses by the village masters' rules, the row's two classes, and the noblesse path (Q234, Q373, Q235, a subclass, the Possessor quests). */
+	private static void testNoblessePath() throws Exception
+	{
+		final Set<Integer> gladiator = Subclasses.allowed(2, "Human");
+		check("a Gladiator may take a Warcryer or a Prophet, never its own class, an Overlord or a Warsmith", gladiator.contains(52) && gladiator.contains(17) && !gladiator.contains(2) && !gladiator.contains(51) && !gladiator.contains(57));
+		final Set<Integer> templeKnight = Subclasses.allowed(99, "Elf");
+		check("an Eva's Templar takes no dark elf class and no other knight", !templeKnight.contains(20) && !templeKnight.contains(5) && !templeKnight.contains(34) && !templeKnight.contains(43) && templeKnight.contains(52) && templeKnight.contains(30));
+		int warcryers = 0;
+		for (long id = 1L; id <= 1000L; id++)
+		{
+			final int pick = Subclasses.pick(88, "Human", false, false, id);
+			check("a pick is allowed and the same every time", gladiator.contains(pick) && (pick == Subclasses.pick(88, "Human", false, false, id)));
+			warcryers += (pick == 52) ? 1 : 0;
+		}
+		check("about half the fighters take a Warcryer (" + warcryers + " of 1000)", (warcryers > 430) && (warcryers < 570));
+
+		final ColdBot bot = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		bot.setClassId(88);
+		bot.setGear("weapon:13,chest:24");
+		bot.setSkills("1:1,2:2");
+		check("a subclass starts at 40 with nothing learned and no gear, the main class put aside", bot.addSubClass(52) && bot.isOnSub() && (bot.getClassId() == 52) && (bot.getLevel() == 40) && "".equals(bot.getGear()) && "".equals(bot.getSkills()) && (bot.getMainLevel() == 76) && !bot.addSubClass(17));
+		bot.setLevel(55);
+		final ColdBot reloaded = bot(1, "Near Woods", 0L, 0L, 0L, 5000);
+		reloaded.setStatsJson(bot.getStatsJson());
+		check("the subclass and the class put aside survive a restart", (reloaded.getSubClass() == 52) && reloaded.isOnSub() && (reloaded.getMainLevel() == 76));
+		check("switching back restores the main class as it was", bot.switchClass() && !bot.isOnSub() && (bot.getClassId() == 88) && (bot.getLevel() == 76) && "weapon:13,chest:24".equals(bot.getGear()) && "1:1,2:2".equals(bot.getSkills()) && (bot.getSubLevel() == 55));
+
+		// The path on the real quest data.
+		final ColdQuest.Data data = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
+		ColdQuest.loadPlans(data, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null);
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
+		final ColdLife.Context context = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, null, null, null, null, data, 80);
+		final ColdBot path = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		path.setClassId(88);
+		path.setRace("Human");
+		path.addQuestDone(ColdLife.Q_FATE);
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		check("after Fate's Whisper it goes to Q373's urn for Pure Silver", ColdLife.noblessePath(path, context, log) && path.getSideRun().startsWith(ColdLife.Q_PURE_SILVER + ""));
+		path.setSideRun(null);
+		path.getItems().takeIn(6320, 1L);
+		check("with the Pure Silver it takes Mimir's Elixir", ColdLife.noblessePath(path, context, log) && path.getSideRun().startsWith(ColdLife.Q_MIMIR + ""));
+		path.setSideRun(null);
+		path.addQuestDone(ColdLife.Q_MIMIR);
+		check("then Q373's Lunargent and Hellfire Oil, on its main class", ColdLife.noblessePath(path, context, log) && path.getSideRun().startsWith(ColdLife.Q_REAGENTS + "") && !path.isOnSub());
+		path.setSideRun(null);
+		path.getItems().takeIn(6029, 5L);
+		path.getItems().takeIn(6033, 1L);
+		check("then a subclass", ColdLife.noblessePath(path, context, log) && path.isOnSub() && (path.getLevel() == 40) && log.stream().anyMatch(e -> e.text().startsWith("Takes the subclass ")));
+		check("it levels the subclass to 50 before Q241", !ColdLife.noblessePath(path, context, log) && (path.getSideRun() == null));
+		path.setLevel(50);
+		check("at 50 it takes Possessor of a Precious Soul 1", ColdLife.noblessePath(path, context, log) && path.getSideRun().startsWith("241"));
+		check("a subclass takes no class change", !ColdLife.classChangePending(path, context));
+		path.setSideRun(null);
+		path.setNoble(true);
+		check("a noble goes back to its main class", ColdLife.noblessePath(path, context, log) && !path.isOnSub() && (path.getLevel() == 76) && (path.getClassId() == 88));
+		check("a bot on its subclass stays cold", path.switchClass() && ColdLife.staysCold(path, context) && path.switchClass() && !path.isOnSub());
+		final ColdBot early = bot(74, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		early.setClassId(88);
+		check("below 75 the path waits", !ColdLife.noblessePath(early, context, log) && (early.getSideRun() == null));
+		ColdLife.setNoblessePath(true, true);
+		final ColdBot quick = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		quick.setClassId(88);
+		quick.getItems().takeIn(6029, 5L);
+		quick.getItems().takeIn(6033, 1L);
+		check("with AltSubClassWithoutQuests the subclass needs no Q234 or Q235", ColdLife.noblessePath(quick, context, log) && quick.isOnSub());
+		ColdLife.setNoblessePath(true, false);
+
+		// Its class changes only in town, and it never stays on its subclass with the way closed.
+		check("out of town it does not switch class", quick.switchClass() && !ColdLife.noblessePath(quick, context, log, false) && !quick.isOnSub());
+		check("in town it goes back to its subclass", ColdLife.noblessePath(quick, context, log, true) && quick.isOnSub());
+		ColdLife.setNoblessePath(false, false);
+		check("with the path switched off a bot on its subclass goes back to its main class", ColdLife.noblessePath(quick, context, log, true) && !quick.isOnSub() && log.stream().anyMatch(e -> e.text().contains("the way to noblesse on its subclass is closed")));
+		check("and does not go back to the subclass", !ColdLife.noblessePath(quick, context, log, true) && !quick.isOnSub());
+		ColdLife.setNoblessePath(true, false);
+		final ColdQuest.Data trimmed = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
+		ColdQuest.loadPlans(trimmed, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null);
+		trimmed.disable(Set.of(241, 373));
+		check("Q373 off in quests.ini takes the path's Q373 parts out too", (trimmed.plan(ColdLife.Q_PURE_SILVER) == null) && (trimmed.plan(ColdLife.Q_REAGENTS) == null) && (data.plan(ColdLife.Q_PURE_SILVER) != null));
+		final ColdLife.Context trimmedContext = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, null, null, null, null, trimmed, 80);
+		check("with a Possessor quest off a bot on its subclass goes back to its main class", quick.switchClass() && quick.isOnSub() && ColdLife.noblessePath(quick, trimmedContext, log, true) && !quick.isOnSub());
+		quick.switchClass();
+		quick.setSideRun(new ColdQuest.State(List.of(241), 0, new HashMap<>()).encode());
+		ColdLife.progressSideQuest(quick, 0L, trimmedContext, log, true);
+		check("a side quest under way on the subclass does not hold it there once the way is closed", !quick.isOnSub() && (quick.getSideRun() == null));
+		Subclasses.setStartLevel(45);
+		final ColdBot later = bot(76, "Near Woods", 0L, 10L, 2L, 5000);
+		later.setClassId(88);
+		check("a subclass starts at the server's BaseSubclassLevel", later.addSubClass(52) && (later.getLevel() == 45));
+		Subclasses.setStartLevel(Subclasses.START_LEVEL);
+		ColdLife.setNoblessePath(true, false, false);
+		final ColdBot none = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		none.setClassId(88);
+		none.getItems().takeIn(6029, 5L);
+		none.getItems().takeIn(6033, 1L);
+		check("with MaxSubclass 0 no bot takes a subclass or its quests", !ColdLife.noblessePath(none, context, log) && (none.getSubClass() == 0) && (none.getSideRun() == null));
+		ColdLife.setNoblessePath(true, false, true);
+	}
+
 	private static void testColdQuestShortcuts() throws Exception
 	{
 		final int target = ClassPath.next(18, 1);
@@ -3870,9 +3970,9 @@ public class LivingTravelTest
 		check("Halisha's marks: 700, five at half the kills (the script's 1-4, mean 2.5)", phoenix.tasks().stream().flatMap(t -> t.hunts().stream()).anyMatch(h -> (h.item() == 7485) && (h.need() == 700) && (h.perDrop() == 5) && (h.chance() == 0.5)));
 		final int withSagas = actual.planned().size();
 		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null); // the side quests
-		check("the 249 side quests are walked, each with who may take it", (actual.planned().size() == withSagas + 249) && (actual.sides().size() == 249) && actual.sides().containsKey(1) && (actual.sides().get(343).classes().size() == 10) && actual.sides().get(27).after().equals(Set.of(50)) && (actual.totalCost(42) == 409_000L));
+		check("the 249 side quests and Q373's two urn quests are walked, each with who may take it", (actual.planned().size() == withSagas + 251) && (actual.sides().size() == 251) && actual.sides().containsKey(1) && (actual.sides().get(343).classes().size() == 10) && actual.sides().get(27).after().equals(Set.of(50)) && (actual.totalCost(42) == 409_000L));
 		check("the subclass and noblesse quests carry gates a bot can meet: Q235 the Star and Pure Silver, Q241 a level 50 subclass and Q373's reagents, Q119 Q620's brooch", actual.sides().get(235).gates().equals(Set.of("item:5011", "item:6320")) && actual.sides().get(241).gates().equals(Set.of("subclass>=50", "item:6029x5", "item:6033")) && actual.sides().get(119).gates().equals(Set.of("item:7262")) && actual.sides().get(234).gates().isEmpty() && actual.sides().get(377).after().contains(376));
-		check("14 side quests wait on raid bosses, 15 have side gates (Q620 walks its sepulcher shortcut; Q234 buys its B weapon, Q377 follows Q376), 16 offer a reward choice (Q234: 12 A-grade weapons)", (actual.sides().keySet().stream().filter(q -> actual.plan(q).tasks().stream().anyMatch(ColdQuest.Task::raid)).count() == 14) && (actual.sides().values().stream().filter(s -> !s.gatesOpen()).count() == 15) && (actual.sides().keySet().stream().filter(q -> !actual.plan(q).tasks().get(actual.plan(q).tasks().size() - 1).choices().isEmpty()).count() == 16) && (actual.plan(234).tasks().get(actual.plan(234).tasks().size() - 1).choices().size() == 12));
+		check("14 side quests wait on raid bosses, 17 have side gates (Q620 walks its sepulcher shortcut; Q234 buys its B weapon, Q377 follows Q376; the two urn quests are path quests), 16 offer a reward choice (Q234: 12 A-grade weapons)", (actual.sides().keySet().stream().filter(q -> actual.plan(q).tasks().stream().anyMatch(ColdQuest.Task::raid)).count() == 14) && (actual.sides().values().stream().filter(s -> !s.gatesOpen()).count() == 17) && (actual.sides().keySet().stream().filter(q -> !actual.plan(q).tasks().get(actual.plan(q).tasks().size() - 1).choices().isEmpty()).count() == 16) && (actual.plan(234).tasks().get(actual.plan(234).tasks().size() - 1).choices().size() == 12));
 		final List<ColdQuest.Task> grim = actual.plan(325).tasks();
 		check("Q325 walks every body piece (1350-1357), Varsak's skeleton, and pays the expected 2,633", grim.stream().flatMap(t -> t.hunts().stream()).map(ColdQuest.Hunt::item).collect(java.util.stream.Collectors.toSet()).equals(Set.of(1350, 1351, 1352, 1353, 1354, 1355, 1356, 1357)) && grim.stream().anyMatch(t -> (t.npc() == 30342) && t.gives().equals(Map.of(1358, 1))) && grim.get(grim.size() - 1).reward().equals(Map.of(57, 2633)));
 		check("Q384's bingo pays its expected value over 300 medals, not one sure scroll", actual.plan(384).tasks().get(actual.plan(384).tasks().size() - 1).reward().equals(Map.of(1888, 1, 1887, 1, 1894, 1, 952, 2, 1890, 1, 1893, 1)));

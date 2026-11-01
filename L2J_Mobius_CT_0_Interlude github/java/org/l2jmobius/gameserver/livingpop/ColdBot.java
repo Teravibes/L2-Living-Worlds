@@ -93,6 +93,10 @@ public class ColdBot
 	private volatile QuestBook.State _quests = new QuestBook.State();
 	private volatile String _skills;
 	private volatile String _gear;
+	private int _subClass; // the subclass it took (0: none)
+	private boolean _onSub; // whether the subclass is its active class
+	private boolean _noble;
+	private String _otherClass; // the class not active now, ClassRecord text (null without a subclass)
 	private final DecisionLog _decisions = new DecisionLog(this); // its own: decisions reach the analysis export with the bot
 	// Lifetime hunting counters for the monitor, persisted next to the decision log in stats_json (no schema change).
 	private volatile double _partyDeathFactor; // zone model: the death factor while hunting in the virtual party (0 = hunting alone); not saved
@@ -1223,6 +1227,134 @@ public class ColdBot
 	}
 
 	/** @return the gear it wears, as {@link LivingGear#encode} text, or null when not kept per slot yet */
+	/** @return the subclass it took, 0 for none */
+	public synchronized int getSubClass()
+	{
+		return _subClass;
+	}
+
+	/** @return whether its subclass is the active class */
+	public synchronized boolean isOnSub()
+	{
+		return _onSub;
+	}
+
+	/** @return whether it is a noble */
+	public synchronized boolean isNoble()
+	{
+		return _noble;
+	}
+
+	/** @param noble whether it is a noble */
+	public synchronized void setNoble(boolean noble)
+	{
+		_noble = noble;
+	}
+
+	/** @return the level of its main class, wherever it is now */
+	public synchronized int getMainLevel()
+	{
+		final ClassRecord other = _onSub ? ClassRecord.decode(_otherClass) : null;
+		return (other == null) ? _level : other.level();
+	}
+
+	/** @return the level of its subclass, 0 without one */
+	public synchronized int getSubLevel()
+	{
+		if (_subClass == 0)
+		{
+			return 0;
+		}
+		final ClassRecord other = _onSub ? null : ClassRecord.decode(_otherClass);
+		return _onSub ? _level : ((other == null) ? 0 : other.level());
+	}
+
+	/**
+	 * A class not in use: its class, level, experience into the level, SP, learned skills and gear.
+	 * @param classId the class
+	 * @param level its level
+	 * @param expIntoLevel experience into that level
+	 * @param sp its SP
+	 * @param skills its learned skills (SkillPlanner text), may be null
+	 * @param gear its gear (LivingGear text), may be null
+	 */
+	public record ClassRecord(int classId, int level, long expIntoLevel, long sp, String skills, String gear)
+	{
+		/** @return the record as text: fields joined by "/" ("-" for an absent one) */
+		public String encode()
+		{
+			return classId + "/" + level + "/" + expIntoLevel + "/" + sp + "/" + ((skills == null) ? "-" : skills) + "/" + ((gear == null) ? "-" : gear);
+		}
+
+		/** @return the record, or null when the text does not read */
+		public static ClassRecord decode(String text)
+		{
+			if (text == null)
+			{
+				return null;
+			}
+			final String[] part = text.split("/", -1);
+			if (part.length != 6)
+			{
+				return null;
+			}
+			try
+			{
+				return new ClassRecord(Integer.parseInt(part[0]), Integer.parseInt(part[1]), Long.parseLong(part[2]), Long.parseLong(part[3]), "-".equals(part[4]) ? null : part[4], "-".equals(part[5]) ? null : part[5]);
+			}
+			catch (NumberFormatException e)
+			{
+				return null;
+			}
+		}
+	}
+
+	/**
+	 * Takes a subclass and makes it active: the main class is put aside as it is, and the bot is the new class at
+	 * {@link Subclasses#startLevel} with no SP, no skills learned yet and no gear (its main class's gear stays with that class).
+	 * @param subClass the subclass
+	 * @return false when it already has one
+	 */
+	public synchronized boolean addSubClass(int subClass)
+	{
+		if ((_subClass != 0) || (subClass <= 0))
+		{
+			return false;
+		}
+		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear).encode();
+		_subClass = subClass;
+		_onSub = true;
+		_classId = subClass;
+		_level = Subclasses.startLevel();
+		_expIntoLevel = 0L;
+		_sp = 0L;
+		_skills = ""; // learns its skills at the trainer like any class
+		_gear = "";
+		return true;
+	}
+
+	/**
+	 * Switches between its main class and its subclass: each keeps its own class, level, experience, SP, skills and gear.
+	 * @return false without a subclass
+	 */
+	public synchronized boolean switchClass()
+	{
+		final ClassRecord other = ClassRecord.decode(_otherClass);
+		if ((_subClass == 0) || (other == null))
+		{
+			return false;
+		}
+		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear).encode();
+		_classId = other.classId();
+		_level = other.level();
+		_expIntoLevel = other.expIntoLevel();
+		_sp = other.sp();
+		_skills = other.skills();
+		_gear = other.gear();
+		_onSub = !_onSub;
+		return true;
+	}
+
 	public String getGear()
 	{
 		return _gear;
@@ -1402,7 +1534,7 @@ public class ColdBot
 	 * @return the {@code stats_json} column value: the bot's decision log, its traits and party history, plus its hunting counters once it
 	 *         has any ({@code {"decisions":[...],"traits":{..},"partners":[..],"counters":{"kills":..,"adena":..}}})
 	 */
-	public String getStatsJson()
+	public synchronized String getStatsJson()
 	{
 		final String decisions = _decisions.toJson();
 		final StringBuilder extra = new StringBuilder();
@@ -1418,9 +1550,9 @@ public class ColdBot
 		{
 			extra.append(",\"clan\":").append(_clanLife.toJson());
 		}
-		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0))
+		if ((_subClass != 0) || _noble || (_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0))
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "")  + "}");
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_subClass != 0) ? (",\"subClass\":" + _subClass + ",\"onSub\":" + _onSub + ",\"otherClass\":\"" + _otherClass + "\"") : "") + (_noble ? ",\"noble\":true" : "") + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
 	}
@@ -1447,6 +1579,10 @@ public class ColdBot
 		_sideRun = null;
 		_questsDone = "";
 		_pet = null;
+		_subClass = 0;
+		_onSub = false;
+		_noble = false;
+		_otherClass = null;
 		setCarry(0, 0L, null);
 		_traits = null;
 		_partners.clear();
@@ -1515,6 +1651,13 @@ public class ColdBot
 				{
 					_questRun = run;
 				}
+				if ((counters.get("subClass") instanceof Number sub) && (counters.get("otherClass") instanceof String other) && (ClassRecord.decode(other) != null))
+				{
+					_subClass = sub.intValue();
+					_onSub = Boolean.TRUE.equals(counters.get("onSub"));
+					_otherClass = other;
+				}
+				_noble = Boolean.TRUE.equals(counters.get("noble"));
 				if (counters.get("petRun") instanceof String petRun)
 				{
 					_petRun = petRun;

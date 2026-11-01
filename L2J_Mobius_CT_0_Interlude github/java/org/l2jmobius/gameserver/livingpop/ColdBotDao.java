@@ -496,48 +496,51 @@ public class ColdBotDao
 	/** Fills in and runs the row update. */
 	private static void write(PreparedStatement ps, ColdBot bot) throws Exception
 	{
-		int i = 1;
-		ps.setInt(i++, bot.getClassId());
-		ps.setInt(i++, bot.getLevel());
-		ps.setLong(i++, bot.getExpIntoLevel());
-		ps.setLong(i++, bot.getSp());
-		ps.setLong(i++, bot.getAdena());
-		ps.setString(i++, bot.getRegion());
-		ps.setInt(i++, bot.getX());
-		ps.setInt(i++, bot.getY());
-		ps.setInt(i++, bot.getZ());
-		ps.setString(i++, bot.getActivity());
-		ps.setString(i++, bot.getPhase());
-		ps.setLong(i++, bot.getUpdatedAt());
-		ps.setLong(i++, bot.getLastResolvedAt());
-		ps.setLong(i++, bot.getNextResolveAt());
-		ps.setBoolean(i++, bot.isHotLock());
-		ps.setLong(i++, bot.getCharId());
-		ps.setLong(i++, bot.getSoulshots());
-		ps.setLong(i++, bot.getPotions());
-		ps.setInt(i++, bot.getGearTier());
-		ps.setString(i++, bot.getGoal() == null ? "hunting" : bot.getGoal());
-		ps.setBoolean(i++, bot.isRewardClaimed());
-		ps.setString(i++, bot.getStatsJson());
-		ps.setString(i++, bot.getZone());
-		ps.setString(i++, bot.getTown());
-		ps.setLong(i++, bot.getEscapes());
-		ps.setString(i++, (bot.getLeg() == null) ? null : bot.getLeg().encode());
-		ps.setLong(i++, bot.getLoot());
-		ps.setInt(i++, bot.getDeaths());
-		ps.setString(i++, (bot.getRisk() == ColdRisk.State.EMPTY) ? null : bot.getRisk().encode());
-		ps.setString(i++, (bot.getQuest() == null) ? null : bot.getQuest().encode());
-		ps.setString(i++, bot.getSkills());
-		ps.setString(i++, bot.getGear());
-		final String[] items = bot.getItems().encode(); // bag and warehouse read together, with the adena above
-		ps.setString(i++, items[0]);
-		ps.setString(i++, items[1]);
-		ps.setString(i++, bot.encodePotions());
-		ps.setString(i++, bot.encodeArrows());
-		ps.setString(i++, bot.encodeParty());
-		ps.setString(i++, bot.getQuests().encode());
-		ps.setString(i++, bot.encodeCarriedState());
-		ps.setLong(i++, bot.getId());
+		synchronized (bot) // a class switch (ColdBot.switchClass) swaps several fields at once: the row is read in one piece
+		{
+			int i = 1;
+			ps.setInt(i++, bot.getClassId());
+			ps.setInt(i++, bot.getLevel());
+			ps.setLong(i++, bot.getExpIntoLevel());
+			ps.setLong(i++, bot.getSp());
+			ps.setLong(i++, bot.getAdena());
+			ps.setString(i++, bot.getRegion());
+			ps.setInt(i++, bot.getX());
+			ps.setInt(i++, bot.getY());
+			ps.setInt(i++, bot.getZ());
+			ps.setString(i++, bot.getActivity());
+			ps.setString(i++, bot.getPhase());
+			ps.setLong(i++, bot.getUpdatedAt());
+			ps.setLong(i++, bot.getLastResolvedAt());
+			ps.setLong(i++, bot.getNextResolveAt());
+			ps.setBoolean(i++, bot.isHotLock());
+			ps.setLong(i++, bot.getCharId());
+			ps.setLong(i++, bot.getSoulshots());
+			ps.setLong(i++, bot.getPotions());
+			ps.setInt(i++, bot.getGearTier());
+			ps.setString(i++, bot.getGoal() == null ? "hunting" : bot.getGoal());
+			ps.setBoolean(i++, bot.isRewardClaimed());
+			ps.setString(i++, bot.getStatsJson());
+			ps.setString(i++, bot.getZone());
+			ps.setString(i++, bot.getTown());
+			ps.setLong(i++, bot.getEscapes());
+			ps.setString(i++, (bot.getLeg() == null) ? null : bot.getLeg().encode());
+			ps.setLong(i++, bot.getLoot());
+			ps.setInt(i++, bot.getDeaths());
+			ps.setString(i++, (bot.getRisk() == ColdRisk.State.EMPTY) ? null : bot.getRisk().encode());
+			ps.setString(i++, (bot.getQuest() == null) ? null : bot.getQuest().encode());
+			ps.setString(i++, bot.getSkills());
+			ps.setString(i++, bot.getGear());
+			final String[] items = bot.getItems().encode(); // bag and warehouse read together, with the adena above
+			ps.setString(i++, items[0]);
+			ps.setString(i++, items[1]);
+			ps.setString(i++, bot.encodePotions());
+			ps.setString(i++, bot.encodeArrows());
+			ps.setString(i++, bot.encodeParty());
+			ps.setString(i++, bot.getQuests().encode());
+			ps.setString(i++, bot.encodeCarriedState());
+			ps.setLong(i++, bot.getId());
+		}
 		ps.executeUpdate();
 	}
 

@@ -79,7 +79,7 @@ NOTES = {620: "walked, as a shortcut: Q620 sepulcher runs are a temporary shortc
 
 
 # Start gates a bot can meet (ColdLife.questGate, LivingClans.questGate); a PK count, an academy pair, a Seven Signs side or an other: note it never meets.
-MET_GATE = re.compile(r"item:\d+(x\d+)?|pet_level>=\d+|hatchling_level>=\d+|clan_level>=\d+|clan_leader")
+MET_GATE = re.compile(r"item:\d+(x\d+)?|pet_level>=\d+|hatchling_level>=\d+|clan_level>=\d+|clan_leader|subclass>=\d+|noble")
 
 
 def never_taken(plan):
@@ -153,6 +153,18 @@ def main():
         for r in rows:
             if r.get("quest_run") == "yes" and r.get("task", "") != "":
                 out.append(dict(r, **cells))
+    # Plans with no script of their own (ids from 10000 up): a part of a script the runner walks as a quest of its own, such as Q373's mixing
+    # (37301 Pure Silver, 37302 Lunargent and Hellfire Oil), started by the noblesse path rather than drawn at random.
+    for qid in sorted(q for q in hand if q >= 10000):
+        plan = [r for r in hand[qid] if r["kind"] != "skip"]
+        cells = {k: plan[0].get(k, "") for k in SIDE}
+        before = len(bcq.UNPLACED)
+        converted = bcq.convert(plan)
+        lost = bcq.UNPLACED[before:]
+        if lost:
+            todo.append({"quest_id": qid, "quest_name": plan[0]["quest_name"], "why": "not walked: a hunt drop has no monster with a spawn in the datapack: " + "; ".join(f"task {t} item {i} monsters {m}" for _, t, i, m in lost)})
+            continue
+        out += [dict(r, **cells) for r in converted]
     with open(OUT, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, COLS, delimiter="\t", lineterminator="\n", restval="", extrasaction="ignore")
         w.writeheader()

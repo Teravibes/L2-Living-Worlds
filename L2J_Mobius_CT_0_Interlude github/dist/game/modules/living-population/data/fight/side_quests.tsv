@@ -1791,3 +1791,17 @@ quest_id	quest_name	quest_run	task	kind	npc_id	npc_name	npc_spawns	spawn_at	give
 688	Defeat the Elrokian Raiders!	yes	1	talk	32105	Dinn	Others/20_17@11952,-24016,-3644																				75				yes				
 688	Defeat the Elrokian Raiders!	yes	2	hunt							22214	8785	100	0.5	1			T:5610,-14337,0:117932:22214=1									75				yes				
 688	Defeat the Elrokian Raiders!	yes	3	talk	32105	Dinn	Others/20_17@11952,-24016,-3644			8785:-1									done	57:450000	0	0					75				yes				
+37301	Supplier of Reagents: Pure Silver	yes	1	talk	30166	Wesley	Oren/IvoryTowerNPCs@85655,16767,-4271		5904:1																		57	85			yes			path	
+37301	Supplier of Reagents: Pure Silver	yes	2	hunt							20822	6013	100	0.1992	2			T:115957,14774,0:2093046:20822=3									57	85			yes			path	
+37301	Supplier of Reagents: Pure Silver	yes	2	hunt							20822	6018	10	0.18	1			T:115957,14774,0:2093046:20822=3									57	85			yes			path	
+37301	Supplier of Reagents: Pure Silver	yes	2	hunt							20822	6019	2	0.1992	2			T:115957,14774,0:2093046:20822=3									57	85			yes			path	
+37301	Supplier of Reagents: Pure Silver	yes	3	talk	31149	Alchemist's Mixing Urn	Oren/IvoryTowerNPCs@85515,16192,-4272			6013:100;6018:10;6019:2									done	6320:1	0	0					57	85			yes			path	
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	yes	1	talk	30166	Wesley	Oren/IvoryTowerNPCs@85655,16767,-4271		5904:1																		57	85			yes			path	
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	yes	2	hunt							20822	6013	500	0.1992	2			T:115957,14774,0:2093046:20822=3									57	85			yes			path	
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	yes	2	hunt							20822	6018	60	0.18	1			T:115957,14774,0:2093046:20822=3									57	85			yes			path	
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	yes	2	hunt							20822	6019	5	0.1992	2			T:115957,14774,0:2093046:20822=3									57	85			yes			path	
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	yes	3	hunt							21111	6012	100	0.245	1			T:141585,-2100,0:2532776:21111=3									57	85			yes			path	
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	yes	4	hunt							21061	6015	100	0.729	1			T:116334,14373,0:600912:21061=2									57	85			yes			path	
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	yes	5	hunt							20828	6017	10	0.068	2			T:113150,15418,0:218674:20828=1									57	85			yes			path	
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	yes	5	hunt							20828	6020	2	0.136	2			T:113150,15418,0:218674:20828=1									57	85			yes			path	
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	yes	6	talk	31149	Alchemist's Mixing Urn	Oren/IvoryTowerNPCs@85515,16192,-4272			6013:500;6018:60;6019:5;6012:100;6015:100;6017:10;6020:2									done	6029:5;6033:1	0	0					57	85			yes			path	

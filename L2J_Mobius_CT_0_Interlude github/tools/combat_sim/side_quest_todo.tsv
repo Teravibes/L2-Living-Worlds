@@ -10,10 +10,6 @@ quest_id	quest_name	why
 123	The Leader and the Follower	walked, but not taken: start gate academy_pair (no bot meets it yet)
 125	The Name of Evil - 1	not walked: folded into Q126 as its first steps (it pays no reward itself, L168-173 only takes the Epitaph and exits; it needs Q124 done and level 76)
 234	Fate's Whisper	walked, but not taken: task 12 needs grand boss 29020 (Baium), which raid parties never fight
-241	Possessor of a Precious Soul - 1	walked, but not taken: start gate subclass>=50 (no bot meets it yet)
-242	Possessor of a Precious Soul - 2	walked, but not taken: start gate subclass>=60 (no bot meets it yet)
-246	Possessor of a Precious Soul - 3	walked, but not taken: start gate subclass>=65 (no bot meets it yet)
-247	Possessor of a Precious Soul - 4	walked, but not taken: start gate subclass>=75 (no bot meets it yet)
 255	Q00255_Tutorial	not walked: not a side quest: quest id -1 with no start NPC, no hunt, no hand-in and no reward, only client tutorial events and timers
 336	Coins of Magic	not walked: the script has no reward at all and no end: the quest only grades a Membership item up (3813-3815, used at exchange NPCs) and ends only when the player quits (30232-04 / 30232-18a), so there is no completion to walk
 350	Enhance Your Weapon	not walked: no completion reward and no hand-in: the quest only gives a stage 0 soul crystal and then levels it when monsters die near a player holding it (some need the absorb skill 2096 cast on them, party or last-hit rules); nothing the runner can express as talk or hunt rows

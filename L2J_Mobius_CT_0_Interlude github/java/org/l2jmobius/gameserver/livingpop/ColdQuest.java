@@ -419,13 +419,13 @@ public final class ColdQuest
 
 		/**
 		 * Takes quests out of the runner (quests.ini set to False): a class change that needs one runs on the flat quest timer, a pet quest is not taken.
-		 * @param off the quest numbers as the scripts have them (419 also takes out the per-race plans 41900-41904)
+		 * @param off the quest numbers as the scripts have them (419 also takes out the per-race plans 41900-41904, 373 the noblesse path's 37301-37302)
 		 */
 		public void disable(Set<Integer> off)
 		{
 			for (int q : Set.copyOf(_plans.keySet()))
 			{
-				if (off.contains(q) || ((q >= 41900) && (q <= 41904) && off.contains(419)))
+				if (off.contains(q) || ((q >= 41900) && (q <= 41904) && off.contains(419)) || ((q >= 37301) && (q <= 37302) && off.contains(373)))
 				{
 					_plans.remove(q);
 					_timers.put(q, "off in quests.ini");

@@ -1668,6 +1668,11 @@ public class HotColdHandoff
 			entry._errandStep = ERRANDS_DONE; // could not afford a way on yet: waits by the gatekeeper
 		}
 
+		// A noble row makes a noble character (the Possessor quests finished cold or live).
+		if (bot.isNoble() && !player.isNoble())
+		{
+			player.setNoble(true);
+		}
 		// Changed class at the class master: the live character takes the new class, its skills and its rotation.
 		if (classId != bot.getClassId())
 		{

@@ -922,7 +922,7 @@ public final class ColdLife
 	 */
 	public static boolean classChangePending(ColdBot bot, Context life)
 	{
-		return (life.classQuestMs() != null) && ((bot.getQuest() != null) || ClassPath.due(bot.getClassId(), bot.getLevel()));
+		return (life.classQuestMs() != null) && ((bot.getQuest() != null) || (!bot.isOnSub() && ClassPath.due(bot.getClassId(), bot.getLevel())));
 	}
 
 	/**
@@ -1484,7 +1484,7 @@ public final class ColdLife
 		// change again before anything else: the quest may have fallen due while it was away from hunting.
 		progressClassQuest(bot, now, context, events);
 		progressPetQuest(bot, context, events);
-		progressSideQuest(bot, now, context, events);
+		progressSideQuest(bot, now, context, events, true);
 
 		// Quests given here: hand in what is ready and take new ones, before the shopping (a reward may be potions or shots).
 		townQuests(bot, town, context, events);
@@ -1998,6 +1998,10 @@ public final class ColdLife
 		if (RAIDING.equals(bot.getActivity()) || SIEGING.equals(bot.getActivity()) || CLAN_QUEST.equals(bot.getActivity()))
 		{
 			return true; // a raid party, a sieging clan or a clan on its quest is cold from start to end
+		}
+		if (bot.isOnSub())
+		{
+			return true; // shortcut: a bot playing its subclass stays cold (the live character has no subclass set up); upgrade with Player subclass sync
 		}
 		final ColdQuest.Task hunt = (context == null) ? null : questHunt(bot, context);
 		if ((hunt != null) && isHunting(bot.getActivity()) && questOnSpot(hunt, context.catalog()))
@@ -2578,7 +2582,7 @@ public final class ColdLife
 		if (quest == null)
 		{
 			// On its way to a pet quest NPC it finishes that stop first: a class change set now would be taken at that NPC's town.
-			if (!ClassPath.due(bot.getClassId(), bot.getLevel()) || CLASS_MASTER.equals(bot.getActivity()))
+			if (bot.isOnSub() || !ClassPath.due(bot.getClassId(), bot.getLevel()) || CLASS_MASTER.equals(bot.getActivity())) // a subclass takes no class change
 			{
 				return;
 			}
@@ -3356,6 +3360,233 @@ public final class ColdLife
 		return (bot.getPetRun() != null) && !PET_DONE.equals(bot.getPetRun());
 	}
 
+	/** The noblesse path's quests: Fate's Whisper and Mimir's Elixir open subclasses, the four Possessor quests make a noble. */
+	public static final int Q_FATE = 234;
+	public static final int Q_MIMIR = 235;
+	/** Q373 Supplier of Reagents as two path quests: the Pure Silver Q235 needs, and the Lunargent and Hellfire Oil Q241 needs. */
+	public static final int Q_PURE_SILVER = 37301;
+	public static final int Q_REAGENTS = 37302;
+	public static final int Q_NOBLESSE = 247;
+	/** The Possessor quests and the subclass level each starts at. */
+	private static final int[][] POSSESSOR =
+	{
+		{
+			241,
+			50
+		},
+		{
+			242,
+			60
+		},
+		{
+			246,
+			65
+		},
+		{
+			247,
+			75
+		}
+	};
+	private static final int PURE_SILVER = 6320;
+	private static final int LUNARGENT = 6029;
+	private static final int HELLFIRE_OIL = 6033;
+
+	private static volatile boolean _noblessePath = true;
+	private static volatile boolean _subclassWithoutQuests;
+	private static volatile boolean _subclassesAllowed = true;
+
+	/**
+	 * @param on whether bots take a subclass and work toward noblesse (NoblessePath)
+	 * @param withoutQuests whether the server lets a subclass be added without Q234 and Q235 (AltSubClassWithoutQuests)
+	 */
+	public static void setNoblessePath(boolean on, boolean withoutQuests)
+	{
+		setNoblessePath(on, withoutQuests, true);
+	}
+
+	/** @param subclassesAllowed whether the server allows a subclass at all (MaxSubclass above 0) */
+	public static void setNoblessePath(boolean on, boolean withoutQuests, boolean subclassesAllowed)
+	{
+		_noblessePath = on;
+		_subclassWithoutQuests = withoutQuests;
+		_subclassesAllowed = subclassesAllowed;
+	}
+
+	/**
+	 * @return whether the bot's way on its subclass is closed: the path is switched off, the server allows no subclass, or the next Possessor quest is not
+	 *         walked (off in quests.ini) or waits on a raid boss it cannot be sent against; a bot then goes back to (or stays on) its main class
+	 */
+	private static boolean subPathClosed(ColdBot bot, Context context)
+	{
+		if (!_noblessePath || !_subclassesAllowed || (context.quests() == null))
+		{
+			return true;
+		}
+		for (int[] step : POSSESSOR)
+		{
+			if (!bot.questDone(step[0]))
+			{
+				final ColdQuest.Plan plan = context.quests().plan(step[0]);
+				if ((plan != null) && _raidBosses.on() && _raidBosses.levels().isEmpty())
+				{
+					return false; // the raid director has not read its bosses yet (a start): not closed, it waits
+				}
+				return (plan == null) || !raidsReachable(plan, Math.max(step[1], bot.isOnSub() ? bot.getLevel() : bot.getSubLevel()));
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The noblesse path, as players walked it (a bot with nothing else under way, in town). On its main class from level 75:
+	 * Fate's Whisper (Q234), the Pure Silver from Q373's urn, Mimir's Elixir (Q235) (all three skipped when the server adds
+	 * subclasses without quests), then Q373's Lunargent and Hellfire Oil for later; then it takes a subclass (Subclasses.pick)
+	 * and plays it. On the subclass, each Possessor quest once the subclass reaches its level (Q241 at 50, Q242 at 60, Q246 at
+	 * 65, Q247 at 75); the last makes it a noble. A noble goes back to its main class and stays there.
+	 * @return whether it did something (took a quest or switched class): no side quest is drawn then
+	 */
+	public static boolean noblessePath(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		return noblessePath(bot, context, events, true);
+	}
+
+	/**
+	 * @param inTown whether it is in town (its class changes there only, at the village master: never in the middle of a trip to a zone of its other level)
+	 */
+	public static boolean noblessePath(ColdBot bot, Context context, List<DecisionLog.Event> events, boolean inTown)
+	{
+		if (bot.isHotLock())
+		{
+			return false; // a live bot changes class only cold, so its character never disagrees with its row
+		}
+		if (bot.isOnSub() && !bot.isNoble() && subPathClosed(bot, context))
+		{
+			// The way to noblesse is closed (switched off, a quest taken out, a boss no party goes for): back to its main class, so it is not left on its
+			// subclass (and cold) for good.
+			if (inTown && bot.switchClass())
+			{
+				events.add(new DecisionLog.Event(null, "Goes back to its main class " + ClassPath.name(bot.getClassId()) + ": the way to noblesse on its subclass is closed"));
+				return true;
+			}
+			return false;
+		}
+		if (!_noblessePath)
+		{
+			return false;
+		}
+		if (bot.isNoble())
+		{
+			if (inTown && bot.isOnSub() && bot.switchClass())
+			{
+				events.add(new DecisionLog.Event(null, "Goes back to its main class " + ClassPath.name(bot.getClassId()) + " now that it is a noble"));
+				return true;
+			}
+			return false;
+		}
+		if (bot.getSubClass() == 0)
+		{
+			if (!_subclassesAllowed || (bot.getLevel() < Subclasses.MAIN_LEVEL) || (Subclasses.second(bot.getClassId()) < 0))
+			{
+				return false; // (no quests toward a subclass the server does not allow)
+			}
+			if (!_subclassWithoutQuests)
+			{
+				if (!bot.questDone(Q_FATE))
+				{
+					return startPathQuest(bot, Q_FATE, context, events);
+				}
+				if (!bot.questDone(Q_MIMIR))
+				{
+					return startPathQuest(bot, held(bot, PURE_SILVER, 1) ? Q_MIMIR : Q_PURE_SILVER, context, events);
+				}
+			}
+			if (!(held(bot, LUNARGENT, 5) && held(bot, HELLFIRE_OIL, 1)) && !bot.questDone(POSSESSOR[0][0]))
+			{
+				return startPathQuest(bot, Q_REAGENTS, context, events); // on the main class, where the reagent grounds suit it
+			}
+			if (!inTown || subPathClosed(bot, context))
+			{
+				return false;
+			}
+			final int sub = Subclasses.pick(bot.getClassId(), bot.getRace(), LivingSupplies.isMystic(bot.getClassId()), Subclasses.healer(ClassPath.gearClass(bot.getClassId(), bot.getId())), bot.getId());
+			if ((sub <= 0) || !bot.addSubClass(sub))
+			{
+				return false;
+			}
+			events.add(new DecisionLog.Event(null, "Takes the subclass " + ClassPath.name(sub) + " at the village master and plays it from level " + Subclasses.startLevel()));
+			return true;
+		}
+		if (!bot.isOnSub())
+		{
+			if (inTown && !subPathClosed(bot, context) && bot.switchClass())
+			{
+				events.add(new DecisionLog.Event(null, "Switches to its subclass " + ClassPath.name(bot.getClassId()) + " to work toward noblesse"));
+				return true;
+			}
+			return false;
+		}
+		for (int[] step : POSSESSOR)
+		{
+			if (bot.questDone(step[0]))
+			{
+				continue;
+			}
+			if (bot.getLevel() < step[1])
+			{
+				return false; // it levels its subclass first
+			}
+			if ((step[0] == POSSESSOR[0][0]) && !(held(bot, LUNARGENT, 5) && held(bot, HELLFIRE_OIL, 1)))
+			{
+				return startPathQuest(bot, Q_REAGENTS, context, events);
+			}
+			return startPathQuest(bot, step[0], context, events);
+		}
+		return false;
+	}
+
+	private static final int STAR_OF_DESTINY = 5011;
+
+	/** @return the items the noblesse path keeps for a quest still ahead (item id to how many) */
+	private static Map<Integer, Long> pathItems(ColdBot bot)
+	{
+		if (!_noblessePath || bot.isNoble())
+		{
+			return Map.of();
+		}
+		final Map<Integer, Long> items = new HashMap<>();
+		if (!bot.questDone(Q_MIMIR))
+		{
+			items.put(PURE_SILVER, 1L);
+			items.put(STAR_OF_DESTINY, 1L);
+		}
+		if (!bot.questDone(POSSESSOR[0][0]))
+		{
+			items.put(LUNARGENT, 5L);
+			items.put(HELLFIRE_OIL, 1L);
+		}
+		return items;
+	}
+
+	/** @return whether the bot holds that many of an item */
+	private static boolean held(ColdBot bot, int itemId, long count)
+	{
+		return bot.getItems().held().getOrDefault(itemId, 0L) >= count;
+	}
+
+	/** Starts a quest of the noblesse path when it is walked, the bot can pay for it and reach its raids. @return whether it did */
+	private static boolean startPathQuest(ColdBot bot, int quest, Context context, List<DecisionLog.Event> events)
+	{
+		final ColdQuest.Plan plan = context.quests().plan(quest);
+		if ((plan == null) || (context.quests().totalCost(quest) > bot.getAdena()) || !raidsReachable(plan, bot.getLevel()))
+		{
+			return false; // it hunts and comes back to it
+		}
+		final ColdQuest.State state = new ColdQuest.State(List.of(quest), 0, new HashMap<>());
+		bot.setSideRun(state.encode());
+		events.add(new DecisionLog.Event(null, "Takes the quest " + ColdQuest.name(context.quests(), state) + " on its way to noblesse"));
+		return true;
+	}
+
 	/** A side gate the cold step cannot read itself (a clan's level, its leader): the manager answers it from the game. */
 	@FunctionalInterface
 	public interface QuestGates
@@ -3387,6 +3618,18 @@ public final class ColdLife
 				final int itemId = Integer.parseInt((x < 0) ? spec : spec.substring(0, x));
 				final long count = (x < 0) ? 1L : Long.parseLong(spec.substring(x + 1));
 				return bot.getItems().held().getOrDefault(itemId, 0L) >= count;
+			}
+			if (gate.startsWith("subclass>="))
+			{
+				return bot.isOnSub() && (bot.getLevel() >= Integer.parseInt(gate.substring(10))); // the script reads the active subclass
+			}
+			if (gate.equals("noble"))
+			{
+				return bot.isNoble();
+			}
+			if (gate.equals("path"))
+			{
+				return false; // a path quest is started by its path, never drawn
 			}
 			if (gate.startsWith("hatchling_level>="))
 			{
@@ -3429,6 +3672,23 @@ public final class ColdLife
 	 */
 	private static void progressSideQuest(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{
+		progressSideQuest(bot, now, context, events, false);
+	}
+
+	/** @param inTown whether it is in town (the noblesse path changes its class only there) */
+	public static void progressSideQuest(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean inTown)
+	{
+		if (inTown && !bot.isHotLock() && bot.isOnSub() && !bot.isNoble() && (bot.getQuest() == null) && subPathClosed(bot, context))
+		{
+			// The way to noblesse closed: back to its main class at once, whatever side quest or pet quest it has under way on the subclass.
+			if (bot.getSideRun() != null)
+			{
+				bot.setSideRun(null);
+				events.add(new DecisionLog.Event(null, "Drops the quest it walked on its subclass"));
+			}
+			noblessePath(bot, context, events, true);
+			return;
+		}
 		if ((context.quests() == null) || (bot.getQuest() != null) || petInProgress(bot))
 		{
 			return;
@@ -3446,6 +3706,10 @@ public final class ColdLife
 			{
 				waitOnRaid(bot, run, task, now, context, events);
 			}
+			return;
+		}
+		if (noblessePath(bot, context, events, inTown))
+		{
 			return;
 		}
 		if (context.random().nextDouble() >= _sideQuestChance)
@@ -4371,6 +4635,14 @@ public final class ColdLife
 		}
 		paidAdena(bot, step);
 		rewardExp(bot, before, step, context, events);
+		if (step.done() == Q_NOBLESSE)
+		{
+			bot.setNoble(true);
+			events.add(new DecisionLog.Event(null, "Becomes a noble"));
+		}
+		// The bag items the script takes at its hand-in (the runner only takes from the quest's own bag).
+		final Map<Integer, Long> handedIn = (step.done() == Q_MIMIR) ? Map.of(PURE_SILVER, 1L, STAR_OF_DESTINY, 1L) : (step.done() == POSSESSOR[0][0]) ? Map.of(LUNARGENT, 5L, HELLFIRE_OIL, 1L) : Map.of();
+		handedIn.forEach((itemId, count) -> bot.getItems().remove(itemId, Math.min(count, bot.getItems().held().getOrDefault(itemId, 0L))));
 		final Map<Integer, Long> items = new TreeMap<>();
 		for (Map.Entry<Integer, Integer> item : step.reward().entrySet()) // the reward it got (the best of a choice)
 		{
@@ -5416,6 +5688,15 @@ public final class ColdLife
 		if (held.isEmpty())
 		{
 			return keep;
+		}
+		// The noblesse path's items wait in the bag for the quest that hands them over.
+		for (Map.Entry<Integer, Long> pathItem : pathItems(bot).entrySet())
+		{
+			final long have = held.getOrDefault(pathItem.getKey(), 0L);
+			if (have > 0L)
+			{
+				keep.merge(pathItem.getKey(), Math.min(have, pathItem.getValue()), Math::max);
+			}
 		}
 		// Q620's Antique Brooch waits for Q119, which it opens (side gate item:7262).
 		final long brooch = held.getOrDefault(Sepulchers.ANTIQUE_BROOCH, 0L);

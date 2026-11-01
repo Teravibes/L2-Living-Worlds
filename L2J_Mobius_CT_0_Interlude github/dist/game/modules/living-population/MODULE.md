@@ -334,6 +334,30 @@ and name both match, and only characters on the `living_population` account are 
 the target for this run so waves do not refill the gap; l2admin also writes it to `PopulationSize` so a restart
 keeps it.
 
+## Subclasses and noblesse (`NoblessePath`)
+
+From level 75 on its main class a bot works toward noblesse the way players did, one quest at a time when it has no
+other quest under way:
+- **Fate's Whisper (Q234)**, then **Q373's urn** for Pure Silver, then **Mimir's Elixir (Q235)**. With the server's
+  `AltSubClassWithoutQuests` on, these three are skipped. Q373 is walked as two path quests: 37301 (Pure Silver: 100
+  Moonstone Shards, 10 Volcanic Ash, 2 Quicksilver from Hallate Maids) and 37302 (5 Lunargent and a Hellfire Oil for
+  Q241: Hallate Maids, Lava Wyrms, Hallate Guardians, Platinum Tribe Shamans), mixed at temperature 1 (sure, one each).
+  Pouch reagents count at their opening odds. Path quests are never drawn as side quests.
+- **A subclass** (`Subclasses`): by the village masters' rules (a second-profession class, no Overlord or Warsmith, not
+  its own, no elf/dark elf cross, none of its own knight, rogue, archer, summoner or nuker group). It takes a buffer or
+  healer most often (Warcryer, then Prophet or a dancer/singer for fighters; Warcryer, Shillien Elder, Prophet for
+  healers), a stable pick per bot. The subclass starts at its start level (40 by default) with no skills and no gear; the main class keeps its own
+  level, experience, SP, skills and gear (saved on the row).
+- **On the subclass**: Possessor of a Precious Soul 1-4 (Q241, Q242, Q246, Q247) at subclass levels 50, 60, 65 and 75.
+  The last makes it a noble, and a noble goes back to its main class. A subclass takes no class change.
+- The path's items stay in its bag until the quest takes them.
+- It changes class only in town (never mid-trip). The subclass starts at the server's `BaseSubclassLevel`; with
+  `MaxSubclass = 0` no bot takes one (nor its quests). A bot on its subclass whose way is closed (`NoblessePath` off, a
+  Possessor quest off in `quests.ini`, a raid stop no party goes for) goes back to its main class and stays there.
+  `quests.ini` taking out Q373 also takes out the path's two Q373 parts.
+- **shortcut:** a bot playing its subclass stays cold (the live character has no subclass set up); a live noble is made
+  noble. Upgrade with a Player subclass sync on the handoff.
+
 ## Configuration (`config/module.ini`)
 
 | Key | Meaning |

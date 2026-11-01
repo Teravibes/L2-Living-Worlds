@@ -1812,3 +1812,17 @@ quest_id	quest_name	task	kind	npc_id	gives	takes	monster_ids	item_id	need_count	
 688	Defeat the Elrokian Raiders!	2	hunt				22214	8785	100	0.5	1				spawn														L129-140			
 688	Defeat the Elrokian Raiders!	3	talk	32105		8785:-1											done	57:450000	0	0		75				yes			L86-99	batch of 100 pays the 450000 bonus (instead of 3000 each)		
 999	T0 Tutorial	1	skip																											skip: the new-character tutorial helper, started by first talk to the newbie helpers and tied to Q255 Tutorial; no start branch or accept, only 50 SP and novice shots for characters under level 10		
+37301	Supplier of Reagents: Pure Silver	1	talk	30166	5904:1																	57	85			yes			Q373 L157-162	Wesley gives the Mixing Stone (the noblesse path starts this for Q235)	path	
+37301	Supplier of Reagents: Pure Silver	2	hunt				20822	6013	100	0.1992	2				spawn														Q373 DROPLIST, skill 2174	Hallate Maid; Moonstone Shard: Reagent Pouch (66.4%) gives 2 at 30%		
+37301	Supplier of Reagents: Pure Silver	2	hunt				20822	6018	10	0.18	1				spawn														Q373 DROPLIST, skill 2174	Hallate Maid; Volcanic Ash: 18% a kill		
+37301	Supplier of Reagents: Pure Silver	2	hunt				20822	6019	2	0.1992	2				spawn														Q373 DROPLIST, skill 2174	Hallate Maid; Quicksilver: Reagent Pouch (66.4%) gives 2 at 30%		
+37301	Supplier of Reagents: Pure Silver	3	talk	31149		6013:100;6018:10;6019:2											done	6320:1	0	0									Q373 FORMULAS	the urn at temperature 1 (sure, one each): 10 x (10 Moonstone + Ash) = 10 Moon Dust; 10 Moon Dust + Quicksilver = Lunargent; Lunargent + Quicksilver = Pure Silver		
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	1	talk	30166	5904:1																	57	85			yes			Q373 L157-162	Wesley gives the Mixing Stone (the noblesse path starts this for Q241)	path	
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	2	hunt				20822	6013	500	0.1992	2				spawn														Q373 DROPLIST, skill 2174	Hallate Maid; Moonstone Shard via Reagent Pouch		
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	2	hunt				20822	6018	60	0.18	1				spawn														Q373 DROPLIST, skill 2174	Hallate Maid; Volcanic Ash		
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	2	hunt				20822	6019	5	0.1992	2				spawn														Q373 DROPLIST, skill 2174	Hallate Maid; Quicksilver via Reagent Pouch		
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	3	hunt				21111	6012	100	0.245	1				spawn														Q373 DROPLIST, skill 2174	Lava Wyrm; Lava Stone 24.5%		
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	4	hunt				21061	6015	100	0.729	1				spawn														Q373 DROPLIST, skill 2174	Hallate Guardian; Demons Blood 72.9%		
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	5	hunt				20828	6017	10	0.068	2				spawn														Q373 DROPLIST, skill 2174	Platinum Tribe Shaman; Blood Root: Reagent Pouch (68%) gives 2 at 10%		
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	5	hunt				20828	6020	2	0.136	2				spawn														Q373 DROPLIST, skill 2174	Platinum Tribe Shaman; Sulfur: Reagent Pouch (68%) gives 2 at 20%		
+37302	Supplier of Reagents: Lunargent and Hellfire Oil	6	talk	31149		6013:500;6018:60;6019:5;6012:100;6015:100;6017:10;6020:2											done	6029:5;6033:1	0	0									Q373 FORMULAS	the urn at temperature 1: 5 Lunargent (500 Moonstone, 50 Ash, 5 Quicksilver); Hellfire Oil = Fire Essence (100 Lava Stone, 10 Ash, 1 Sulfur) + Demonic Essence (100 Demons Blood, 10 Blood Root, 1 Sulfur)		

@@ -913,7 +913,7 @@ public class HotColdHandoff
 	}
 
 	/** Activities in which a live bot rightly stands still for a while (resting, crafting, waiting to trade, dead). */
-	private static final Set<String> STILL_ACTIVITIES = Set.of(ColdLife.RESTING, ColdLife.CRAFTING, ColdLife.GEAR_CRAFT, ColdLife.GEAR_MEET, ColdLife.AFK, ColdLife.DEAD, ColdLife.IN_TOWN, ColdLife.CLASS_MASTER, ColdLife.TRAINER, ColdLife.NEWBIE_GUIDE, ColdLife.FISHING);
+	private static final Set<String> STILL_ACTIVITIES = Set.of(ColdLife.RESTING, ColdLife.CRAFTING, ColdLife.GEAR_CRAFT, ColdLife.GEAR_MEET, ColdLife.AFK, ColdLife.DEAD, ColdLife.IN_TOWN, ColdLife.CLASS_MASTER, ColdLife.VILLAGE_MASTER, ColdLife.TRAINER, ColdLife.NEWBIE_GUIDE, ColdLife.FISHING);
 	private static final int STUCK_MOVE = 100; // units: moving less than this does not count as moving
 
 	/**
@@ -1215,7 +1215,7 @@ public class HotColdHandoff
 	/** @return whether a live bot in this activity walks, so its walk is kept moving between the handoff scans */
 	private static boolean walksBetweenScans(String activity)
 	{
-		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity);
+		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.VILLAGE_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity);
 	}
 
 	/**
@@ -1447,6 +1447,7 @@ public class HotColdHandoff
 				break;
 			}
 			case ColdLife.CLASS_MASTER:
+			case ColdLife.VILLAGE_MASTER:
 			case ColdLife.TRAINER:
 			case ColdLife.NEWBIE_GUIDE:
 			{
@@ -1460,7 +1461,7 @@ public class HotColdHandoff
 				if (leg.done(now) && (done || (now > (leg.endAt() + ERRAND_OVERTIME_MS))))
 				{
 					// Out of time before it got there: a class change still happens at the master, never in the street (FPC-387).
-					entry._masterSpot = (!there && ColdLife.CLASS_MASTER.equals(activity)) ? front : null;
+					entry._masterSpot = (!there && (ColdLife.CLASS_MASTER.equals(activity) || ColdLife.VILLAGE_MASTER.equals(activity))) ? front : null; // (and a subclass switch at the village master)
 					if (there && ColdLife.NEWBIE_GUIDE.equals(activity))
 					{
 						final boolean buffed = phantoms.livingNewbieBuffs(player, leg.to().x(), leg.to().y()); // the server casts the real buffs
@@ -1656,6 +1657,7 @@ public class HotColdHandoff
 					break;
 				}
 				case ColdLife.CLASS_MASTER:
+				case ColdLife.VILLAGE_MASTER:
 				case ColdLife.TRAINER:
 				case ColdLife.NEWBIE_GUIDE:
 				case ColdLife.TO_TOWN:
@@ -1762,7 +1764,7 @@ public class HotColdHandoff
 		// death penalty buys its Scroll: Recovery with the rest of its shopping (FPC-338), whichever NPCs it walked to on
 		// the way (FPC-349). The row pays for it too, so the next supply sync does not hand the adena back.
 		final Town shopTown = (townBefore == null) ? null : life.catalog().town(townBefore);
-		if ((ColdLife.IN_TOWN.equals(before) || ColdLife.CLASS_MASTER.equals(before)) && (shopTown != null) && shopTown.hasGrocer())
+		if ((ColdLife.IN_TOWN.equals(before) || ColdLife.CLASS_MASTER.equals(before) || ColdLife.VILLAGE_MASTER.equals(before)) && (shopTown != null) && shopTown.hasGrocer())
 		{
 			final long purse = player.getAdena();
 			if (phantoms.livingBuyRecoveryScroll(player))
@@ -3514,7 +3516,7 @@ public class HotColdHandoff
 			{
 				// Still walking up to the gatekeeper: the trip begins with the teleport, so it keeps its start and its time.
 			}
-			else if (ColdLife.CLASS_MASTER.equals(bot.getActivity()) || ColdLife.TRAINER.equals(bot.getActivity()) || ColdLife.NEWBIE_GUIDE.equals(bot.getActivity()))
+			else if (ColdLife.CLASS_MASTER.equals(bot.getActivity()) || ColdLife.VILLAGE_MASTER.equals(bot.getActivity()) || ColdLife.TRAINER.equals(bot.getActivity()) || ColdLife.NEWBIE_GUIDE.equals(bot.getActivity()))
 			{
 				// The visit keeps its end time: the bot stands before the NPC, never on it, so a walk re-timed from here to the
 				// NPC would always end a moment from now and the visit (and its overtime) would never be over.

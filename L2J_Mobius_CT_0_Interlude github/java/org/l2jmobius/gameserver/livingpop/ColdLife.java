@@ -54,6 +54,8 @@ public final class ColdLife
 	public static final String RESTING = "resting";
 	public static final String DEAD = "dead";
 	public static final String CLASS_MASTER = "class_master";
+	/** A live bot walking to a village master to change between its main class and its subclass (ColdLife.switchClass). */
+	public static final String VILLAGE_MASTER = "village_master";
 	public static final String TO_TOWN = "to_town";
 	public static final String TRAINER = "trainer";
 	/** A bot at the Newbie Guide, getting the Newbie Helper's buffs. */
@@ -852,6 +854,13 @@ public final class ColdLife
 			{
 				learnSkills(bot, context.catalog().town(bot.getTown()), context, events);
 				leaveTown(bot, now, context, events);
+				break;
+			}
+			case VILLAGE_MASTER:
+			{
+				noblessePath(bot, now, context, events, true); // at the village master: the class switch it walked here for
+				bot.setActivity(IN_TOWN);
+				finishErrands(bot, now, context, events); // the shopping it put off to see the master first
 				break;
 			}
 			case NEWBIE_GUIDE:
@@ -1709,6 +1718,10 @@ public final class ColdLife
 		progressClassQuest(bot, now, context, events);
 		progressPetQuest(bot, context, events);
 		progressSideQuest(bot, now, context, events, true);
+		if (VILLAGE_MASTER.equals(bot.getActivity()))
+		{
+			return; // a live bot walks to the village master for its class switch first; the errands go on there (advance)
+		}
 
 		// Quests given here: hand in what is ready and take new ones, before the shopping (a reward may be potions or shots).
 		townQuests(bot, town, context, events);
@@ -3676,7 +3689,32 @@ public final class ColdLife
 	 */
 	private static boolean switchClass(ColdBot bot, long now, Context context)
 	{
-		if (!noGearOrder(bot, context) || !bot.switchClass())
+		if (!noGearOrder(bot, context))
+		{
+			return false;
+		}
+		if (bot.isHotLock() && !VILLAGE_MASTER.equals(bot.getActivity()))
+		{
+			// A live bot changes class in front of a village master, as players do, never in the street (as the class change, FPC-387).
+			final Town town = context.catalog().town(bot.getTown());
+			Point master = null;
+			if (town != null)
+			{
+				for (Point at : town.masters().values())
+				{
+					if ((master == null) || (TravelLeg.walk(point(bot), at, 0L, 1.0).durationMs() < TravelLeg.walk(point(bot), master, 0L, 1.0).durationMs()))
+					{
+						master = at;
+					}
+				}
+			}
+			if (master != null)
+			{
+				walkToMaster(bot, master, VILLAGE_MASTER, now, context);
+				return false; // switched once there (advance)
+			}
+		}
+		if (!bot.switchClass())
 		{
 			return false;
 		}
@@ -4109,9 +4147,9 @@ public final class ColdLife
 			}
 			return;
 		}
-		if (noblessePath(bot, now, context, events, inTown))
+		if (noblessePath(bot, now, context, events, inTown) || VILLAGE_MASTER.equals(bot.getActivity()))
 		{
-			return;
+			return; // (a live bot walking to the village master for its switch takes no side quest on the way)
 		}
 		if (context.random().nextDouble() >= _sideQuestChance)
 		{

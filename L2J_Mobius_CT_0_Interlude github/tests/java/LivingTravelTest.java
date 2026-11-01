@@ -3972,8 +3972,15 @@ public class LivingTravelTest
 		shared.setStatsJson(quick.getStatsJson());
 		check("the time it switched survives a restart", shared.getClassSince() == (at + (4 * 3_600_000L)));
 		check("and back to the subclass after the hour", ColdLife.noblessePath(quick, at + (5 * 3_600_000L), context, log, true) && quick.isOnSub());
-		ColdLife.setClassShare(3.0, 0.0);
 		check("with its stretch over and away from town it takes no new Possessor quest", (quick.getLevel() >= 0) && !ColdLife.noblessePath(quick, at + (9 * 3_600_000L), context, log, false) && quick.isOnSub() && (quick.getSideRun() == null));
+		quick.setHotLock(true); // live: it changes class in front of a village master, never in the street
+		quick.setTown("Alpha");
+		check("a live bot walks to a village master before it switches", !ColdLife.noblessePath(quick, at + (8 * 3_600_000L), context, log, true) && quick.isOnSub() && ColdLife.VILLAGE_MASTER.equals(quick.getActivity()));
+		ColdLife.advance(quick, quick.getLeg().endAt(), 0L, context, log);
+		check("and switches there", !quick.isOnSub() && !ColdLife.VILLAGE_MASTER.equals(quick.getActivity()));
+		quick.setHotLock(false);
+		quick.switchClass();
+		ColdLife.setClassShare(3.0, 0.0);
 		check("MainClassHours 0 keeps it on its subclass", !ColdLife.noblessePath(quick, at + (100 * 3_600_000L), context, log, true) && quick.isOnSub());
 		ColdLife.setClassShare(3.0, 1.0);
 		ColdLife.setNoblessePath(false, false);

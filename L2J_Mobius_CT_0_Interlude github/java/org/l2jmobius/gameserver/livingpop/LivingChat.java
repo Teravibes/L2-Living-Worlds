@@ -71,6 +71,8 @@ public final class LivingChat
 				return "back" + inTown + " after dying, recovering before heading out again";
 			case ColdLife.CLASS_MASTER:
 				return "doing your class change" + inTown;
+			case ColdLife.VILLAGE_MASTER:
+				return "switching my class at the village master" + inTown;
 			case ColdLife.TRAINER:
 				return "learning new skills at the trainer" + inTown;
 			case ColdLife.NEWBIE_GUIDE:

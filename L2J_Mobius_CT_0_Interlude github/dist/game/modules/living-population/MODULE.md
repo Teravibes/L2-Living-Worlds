@@ -396,7 +396,9 @@ other quest under way:
   `quests.ini` taking out Q373 also takes out the path's two Q373 parts.
 - **Live**: a bot on its subclass goes live like any other. Its character gets the row's subclass (stock subclass, class
   index 1; the base class is the main class) and plays the class the row plays, at the row's level, skills and gear; a
-  switch in town while live switches the character too (should it fail, the row switches back). A live noble is made noble.
+  switch in town while live switches the character too, in front of the town's nearest village master as players do
+  (should it fail, the row switches back and the bot switches only while cold; a character left on another class is
+  cooled and put right at its next spawn). The character fights as the class it now plays (caster or not, its rotation). A live noble is made noble.
   shortcut: the character's other class is brought up to the row's level only when it is played (stock never demotes).
 
 ## Enchanting (`BotEnchanting`)

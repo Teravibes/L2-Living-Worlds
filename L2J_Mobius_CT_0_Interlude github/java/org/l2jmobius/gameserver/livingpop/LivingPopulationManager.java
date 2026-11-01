@@ -10677,7 +10677,7 @@ public class LivingPopulationManager
 			}, answerIn);
 			return true;
 		}
-		if (ColdLife.CLASS_MASTER.equals(bot.getActivity()))
+		if (ColdLife.CLASS_MASTER.equals(bot.getActivity()) || ColdLife.VILLAGE_MASTER.equals(bot.getActivity()))
 		{
 			ThreadPool.schedule(() ->
 			{

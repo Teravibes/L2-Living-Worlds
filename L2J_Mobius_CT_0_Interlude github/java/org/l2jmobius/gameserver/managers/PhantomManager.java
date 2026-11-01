@@ -1242,7 +1242,7 @@ public class PhantomManager implements IXmlReader
 		// new hunting spot (see setLivingIdle).
 		volatile Location home;
 		final Population population; // null for ad-hoc (admin) spawns
-		final boolean mage; // pure caster: needs the mage combat tick to position/kite it
+		volatile boolean mage; // pure caster: needs the mage combat tick to position/kite it (a Living Population bot's live class switch changes it)
 		final BuddyRole role; // NONE for hunters; otherwise this is an idle support buddy (see PhantomBuddyManager)
 		long deadSince; // 0 while alive
 		volatile boolean dormant; // auto-hunt paused because no real player is near (read by the living sim's watchdog)
@@ -3275,6 +3275,21 @@ public class PhantomManager implements IXmlReader
 		registerAutoSkills(phantom);
 		if (data != null)
 		{
+			if (switched && !data.role.isBuddy())
+			{
+				// A subclass may be of another line (a fighter's Prophet): fight as the class it plays now, with that class's own rotation.
+				final PlayerClass now = PlayerClass.getPlayerClass(onSub ? subClassId : mainClassId);
+				data.mage = (now != null) && now.isMage();
+				if (data.mage)
+				{
+					phantom.getAutoUseSettings().getAutoActions().remove(AUTO_ATTACK_ACTION);
+				}
+				else if (!phantom.getAutoUseSettings().getAutoActions().contains(AUTO_ATTACK_ACTION))
+				{
+					phantom.getAutoUseSettings().getAutoActions().add(AUTO_ATTACK_ACTION);
+				}
+				data.play = null; // re-resolved for the new class when parked again
+			}
 			parkHunterPlaystyle(phantom, data);
 		}
 		showLivingLook(phantom);

@@ -196,6 +196,15 @@ exactly what Giran gains, nobody is paid again, and nothing ever moves back.
   grade and better, while it is under its cap) at 1.2 times the vendor price, and the rest to the NPC vendor. No
   grade ones go only to the vendor. Sateya buys shots back only when there are no traders. A trader pays 0.6 of
   what the grocer charges, so buying and reselling never pays.
+- **No grade (levels 1 to 19).** No-grade soulshots cost about what a kill drops, so a bot buys none there
+  (`NoGradeSoulshots = False`; it still fires the newbie reward's) and carries at most `NoGradePotionStock` (5) potions,
+  for emergencies. `NoGradeSoulshots = True` buys them as before.
+- **D grade and better shots only while somebody sells them.** No NPC grocer sells graded shots on this server; they
+  come only from the shops' town stock (Sateya's and the crafters', and outgrown shots sold to the trader). A bot plans
+  for them, goes to town for them and holds adena back for them only while the town that sells its grade holds at least
+  a batch. Otherwise it hunts on without shots (Cold Sim 4.0 fights it without them) and looks again on its next town
+  visit. With `MerchantCrafting = False` nobody makes shots, so the grocer sells them at their price, as before.
+  `TestShotsAtCost = True` (testing only) has every bot buy whatever shots it fires in town at their price.
 
 ## Quests
 
@@ -475,16 +484,16 @@ it is the first step of the CraftManager (wanted items and bounties come later).
 
 ## Merchant (shot crafting)
 
-An Artisan or Warsmith cold bot supplies the D and C soulshots and blessed spiritshots that no NPC shop sells (`MerchantCrafting`, settings in `module.ini`).
+An Artisan, Warsmith or Maestro cold bot supplies the D to S soulshots and blessed spiritshots that no NPC shop sells (`MerchantCrafting`, settings in `module.ini`).
 
 - **Demand.** Each town records the shots its hunters fire and want per hour (`LivingPopulationManager.shotDemand()`). Every hunter's D shot demand is counted as Gludio's and every C shot's as Giran's, and the Merchant reads it there. It is saved to `LivingPopulation-shotdemand.txt` next to the snapshot (on every snapshot and on stop) and loaded at start, with the downtime left out, so a restart does not lose it.
-- **Recipes.** It learns the Soulshot D/C and Blessed Spiritshot D/C recipes by buying them from the towns' stock at their reference price (the owner is paid), travelling by gatekeeper to the town that holds one. Recipe ids 1804, 1805, 3953, 3954.
+- **Recipes.** It learns the Soulshot D/C and Blessed Spiritshot D/C recipes by buying them from the towns' stock at their reference price (the owner is paid), travelling by gatekeeper to the town that holds one. Recipe ids 1804 to 1808 (soulshots D to S) and 3953 to 3957 (blessed spiritshots D to S). B, A and S take Create Item 6, 7 and 8 (levels 49, 55 and 62).
 - **Trip.** It buys the materials in Giran (Soul Ore, Spirit Ore, crystals at their production cost), pays the gatekeeper to Devil's Isle (free at or below `FreeTeleportLevel`), and sits there `MerchantCraftMinutes`. The mana cost of crafting is skipped: the materials leave its inventory and the shots replace them. It reads a Scroll of Escape (it always carries one) to land in Giran, then sells in Giran (C) or pays the gatekeeper to Gludio (D) and puts the shots on sale. The town's fake-player vendors sell them, never below production cost plus 1 adena. Unsold shots do not clear from the stock.
 - **Craft goal.** The Merchant's shot business is a planner goal, not only something she does when she happens to be in town. When the hunters want shots nobody has on sale (or a recipe she can learn is in stock) and she can afford it, the planner sends her to town at priority 55: below her own supplies (potions, soulshots), gear and a zone change, above the trainer. It is blocked, and she keeps hunting, when she carries unsold goods or has no Scroll of Escape for the isle; there is no errand at all when the stock on sale already covers the demand, no money, or no recipe in reach, so she does not loop. A hunter's gear order is a craft errand too: with a wish quoted and the materials in reach she makes the trip for it, under the same blockers. A bot with no potions and no money to buy any is not picked for a raid.
 - **Price.** Never below production cost plus 1 adena. While a shop holds fewer shots than hunters want for `MerchantHoursOfStock` hours, the price is up to `MerchantMaxMarkup` (default 50%) above that, falling linearly as the shop fills; once it holds enough the price is the floor.
 - **Shops.** The shots are sold by two named phantoms, SatDShots in Gludio (D) and SatCShots in Giran (C); the town's crowd vendors do not sell them. The Merchant is a dwarf named Sateya, born at level 1 as a Dwarven Fighter, who becomes an Artisan.
 - **Travel.** Sateya pays no gatekeeper fee between towns (a merchant moves money by alt and goods by warehouse); only the gatekeeper to Devil's Isle is charged, and that is free at or below `FreeTeleportLevel`.
-- **Priorities.** From level 20 it covers all D demand before it spends adena on its own gear; at level 40 it takes on C, still D first.
+- **Priorities.** From level 20 it covers all D demand before it spends adena on its own gear; at level 40 it takes on C, still D first, and so on up to S: the lowest grade's demand first. B and better crystals cost `MerchantBCrystalCost`, `MerchantACrystalCost` and `MerchantSCrystalCost` (the cheapest gear of the grade per crystal it breaks into, plus 10% tax). B and better shots sell in Giran.
 - **Simplified for the first version.** The Merchant's trips between towns (Giran for materials, Gludio to sell) cost no gatekeeper fee. This stands in for how a min-maxing merchant plays: a character under level 41 uses the free gatekeepers for the shopping trips, and the warehouse or a second account moves goods, so the real merchant pays almost nothing to move. Modeling that alt and warehouse network would add a lot of complexity, so the first version just charges nothing. Only her trip to Devil's Isle follows the normal fee rule (free at or below `FreeTeleportLevel`).
 - **Her class path.** She crafts as an Artisan (level 20), a Warsmith (level 40) and a Maestro (level 76). Her class change comes first like any bot's, before her shopping and crafting. After a crafting trip she visits her trainer for any skills that wait, since crafting comes before the trainer in the town errands.
 - **Not yet.** Hunters do not buy from these shops yet (they hunt without shots when out); the Merchant does not drop its trips when it is a live character.

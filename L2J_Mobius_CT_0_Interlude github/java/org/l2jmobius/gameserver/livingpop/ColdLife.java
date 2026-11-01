@@ -1655,6 +1655,8 @@ public final class ColdLife
 					if ((yield != null) && (yield.crystals() > 0L))
 					{
 						bot.getItems().takeIn(yield.crystalItem(), yield.crystals());
+						EconomyLedger.get().move(EconomyLedger.Move.CRYSTALLIZED, (bot.getTown() == null) ? "" : bot.getTown(), piece.itemId(), 1L, 0L);
+						EconomyLedger.get().move(EconomyLedger.Move.CRYSTALS_MADE, (bot.getTown() == null) ? "" : bot.getTown(), yield.crystalItem(), yield.crystals(), 0L);
 					}
 					events.add(new DecisionLog.Event("enchant-broke", "Its " + piece.name() + " broke trying for +" + (level + 1) + ((yield == null) ? "" : (" and left " + DecisionLog.num(yield.crystals()) + " crystals"))));
 				}
@@ -1677,7 +1679,7 @@ public final class ColdLife
 			}
 			final long price = Math.max(context.priceBook().listPrice(piece.itemId()), piece.sellPrice() * 2L);
 			final int level = bot.getEnchant(piece.itemId());
-			final int target = Enchanting.target(scroll, onWeapon, piece.fullBody(), Enchanting.gambler(bot.getId()), (price > 0L) && (bot.getAdena() >= price));
+			final int target = Enchanting.target(scroll, onWeapon, piece.fullBody(), Enchanting.gambler(bot.getId()), (price > 0L) && (questCost(bot, context) <= 0L) && (upgradeBudget(bot, bot.getAdena(), context) >= price)); // it could buy the weapon again on this visit (not while saving for a quest, nor from its reserve)
 			if ((level < target) && (level < bestLevel))
 			{
 				best = entry.getKey();
@@ -2938,7 +2940,7 @@ public final class ColdLife
 			}
 			final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 			// Only the best weapon of the list, and only into the weapon slot: work it out on a copy first.
-			final List<LivingGear.Change> trial = LivingGear.wearDrops(new EnumMap<>(gear), choices, fit, bot.getLevel(), shop.items());
+			final List<LivingGear.Change> trial = LivingGear.wearDrops(new EnumMap<>(gear), choices, fit, bot.getLevel(), withEnchants(bot, shop.items()));
 			if (trial.isEmpty() || (trial.get(0).slot() != LivingGear.Slot.WEAPON))
 			{
 				continue;
@@ -5640,13 +5642,13 @@ public final class ColdLife
 			for (LivingGear.Piece piece : shop.exchange(town, coupon))
 			{
 				// Only at the grade its level allows (a bot past D grade buys its own grade instead), and only a weapon that beats its own.
-				if ((piece.grade() < LivingGear.allowedGrade(bot.getLevel())) || (LivingGear.target(gear, piece, fit, bot.getLevel(), shop.items()) != LivingGear.Slot.WEAPON))
+				if ((piece.grade() < LivingGear.allowedGrade(bot.getLevel())) || (LivingGear.target(gear, piece, fit, bot.getLevel(), withEnchants(bot, shop.items())) != LivingGear.Slot.WEAPON))
 				{
 					continue;
 				}
 				final Map<LivingGear.Slot, Integer> trial = new EnumMap<>(LivingGear.Slot.class);
 				trial.putAll(gear);
-				LivingGear.put(trial, LivingGear.Slot.WEAPON, piece, shop.items());
+				LivingGear.put(trial, LivingGear.Slot.WEAPON, piece, withEnchants(bot, shop.items()));
 				final double score = (value == null) ? LivingGear.gain(gear, LivingGear.Slot.WEAPON, piece, fit, shop.items()) : value.perHour(trial);
 				if ((value != null) && (score <= now))
 				{
@@ -6368,7 +6370,7 @@ public final class ColdLife
 		{
 			return 0;
 		}
-		final List<LivingGear.Change> worn = LivingGear.wearDrops(gearOf(bot), List.of(piece), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), bot.getLevel(), shop.items());
+		final List<LivingGear.Change> worn = LivingGear.wearDrops(gearOf(bot), List.of(piece), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), bot.getLevel(), withEnchants(bot, shop.items())); // weighed against its enchanted gear, as findDrops weighs drops
 		return worn.isEmpty() ? 0 : Math.max(0, worn.get(0).gain());
 	}
 
@@ -6424,7 +6426,7 @@ public final class ColdLife
 			return false;
 		}
 		final GearShop shop = context.gear();
-		final LivingGear.Items items = shop.items();
+		final LivingGear.Items items = withEnchants(bot, shop.items()); // its +N pieces count, as findDrops weighs them
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
 		final List<LivingGear.Change> worn = LivingGear.wearDrops(gear, List.of(items.piece(itemId)), fit, bot.getLevel(), items);
@@ -6457,7 +6459,7 @@ public final class ColdLife
 		{
 			return;
 		}
-		final LivingGear.Items items = shop.items();
+		final LivingGear.Items items = withEnchants(bot, shop.items()); // its +N pieces count, as findDrops weighs them
 		final List<LivingGear.Piece> pieces = new ArrayList<>();
 		for (Map.Entry<Integer, Long> entry : bot.getItems().held().entrySet())
 		{

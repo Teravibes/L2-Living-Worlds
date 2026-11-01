@@ -605,7 +605,7 @@ quest_id	quest_name	quest_run	task	kind	npc_id	npc_name	npc_spawns	spawn_at	give
 234	Fate's Whisper	yes	13	talk	30833	Kaspar	Giran/GiranNPCs@104870,113221,-3184		4671:1	4673:-1																	75				no				
 234	Fate's Whisper	yes	14	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370			4671:-1																	75				no				
 234	Fate's Whisper	yes	15	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370																	8856000			75				no				
-234	Fate's Whisper	yes	16	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370			79:1									done	80:1;5011:1	0	0		13100000			75				no				80:1;5011:1|288:1;5011:1|98:1;5011:1|150:1;5011:1|212:1;5011:1|235:1;5011:1|269:1;5011:1|2504:1;5011:1|5233:1;5011:1|7884:1;5011:1|7894:1;5011:1|7899:1;5011:1
+234	Fate's Whisper	yes	16	talk	31002	Reorin	Oren/OrenNPCs@92743,55523,-3370			79:1									done	80:1;5011:1	0	0					75				no				80:1;5011:1|288:1;5011:1|98:1;5011:1|150:1;5011:1|212:1;5011:1|235:1;5011:1|269:1;5011:1|2504:1;5011:1|5233:1;5011:1|7884:1;5011:1|7894:1;5011:1|7899:1;5011:1
 235	Mimir's Elixir	yes	1	talk	30721	Ladd	Oren/IvoryTowerNPCs@84985,15991,-1769																				75				no	234		item:5011;item:6320	
 235	Mimir's Elixir	yes	2	talk	30721	Ladd	Oren/IvoryTowerNPCs@84985,15991,-1769																				75				no	234		item:5011;item:6320	
 235	Mimir's Elixir	yes	3	talk	30718	Joan	Oren/IvoryTowerNPCs@84985,15991,-2285																				75				no	234		item:5011;item:6320	

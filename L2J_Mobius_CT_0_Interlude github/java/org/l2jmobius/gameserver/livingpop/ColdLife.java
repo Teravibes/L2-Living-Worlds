@@ -382,6 +382,16 @@ public final class ColdLife
 		}
 
 		/**
+		 * A bot buys a piece other bots sold the town's trader, the first of these it finds there, at the stores' price (paid out of
+		 * the economy: the trader paid for it once).
+		 * @return the item it bought, 0 when none was there or it could not pay
+		 */
+		default int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds)
+		{
+			return 0;
+		}
+
+		/**
 		 * @param zone a zone
 		 * @param level the hunter's level
 		 * @param spoiler whether it spoils its kills
@@ -3216,6 +3226,10 @@ public final class ColdLife
 		final ColdQuest.Task step = questVisit(bot, context);
 		if (step != null)
 		{
+			if (waitsForFateWeapon(bot, town, context, events))
+			{
+				return false; // no trip to Reorin without the weapon: it hunts, its crafter order is posted (wishFor) and picked up (takeFateWeapon)
+			}
 			return (questCost(bot, context) <= bot.getAdena()) && visitQuestNpc(bot, town, step, now, context, events); // it waits until it can pay what the NPC is handed
 		}
 		final ClassPath.Quest quest = bot.getQuest();
@@ -3394,6 +3408,60 @@ public final class ColdLife
 	private static volatile boolean _noblessePath = true;
 	private static volatile boolean _subclassWithoutQuests;
 	private static volatile boolean _subclassesAllowed = true;
+	private static volatile long _subStintMs = 3L * 3_600_000L; // SubclassHours
+	private static volatile long _mainStintMs = 1L * 3_600_000L; // MainClassHours
+
+	/**
+	 * The time share on the way to noblesse: a bot plays its subclass this long, then its main class this long (to farm), and so on, switching in town
+	 * and never in the middle of a quest.
+	 * @param subHours hours on the subclass per stretch (SubclassHours)
+	 * @param mainHours hours on the main class per stretch (MainClassHours); 0 = it goes back to its subclass at once, as without the share
+	 */
+	public static void setClassShare(double subHours, double mainHours)
+	{
+		_subStintMs = Math.max(0L, Math.round(subHours * 3_600_000.0));
+		_mainStintMs = Math.max(0L, Math.round(mainHours * 3_600_000.0));
+	}
+
+	/** @return whether the bot shares its time between its classes (both stretches set) */
+	private static boolean classShare()
+	{
+		return (_subStintMs > 0L) && (_mainStintMs > 0L);
+	}
+
+	/** @return whether the bot has no gear order a crafter took: a piece being made for one class is fetched before it plays the other (a mere wish is dropped at the switch) */
+	private static boolean noGearOrder(ColdBot bot, Context context)
+	{
+		final GearOrders.Order order = (context.workshop() == null) ? null : context.workshop().gearOrder(bot.getId());
+		return (order == null) || (order.state() == GearOrders.State.WISH);
+	}
+
+	/**
+	 * Switches the bot's class (not while a crafter makes or holds a piece it ordered: it fetches that first), notes when, reads its gear tier from what the class wears (a row saved before the tier was kept per class), leaves its
+	 * party (made for the other class's level) and forgets the other class's hunting rates.
+	 */
+	private static boolean switchClass(ColdBot bot, long now, Context context)
+	{
+		if (!noGearOrder(bot, context) || !bot.switchClass())
+		{
+			return false;
+		}
+		bot.setClassSince(now);
+		if (context.workshop() != null)
+		{
+			context.workshop().gearClear(bot.getId()); // a wish for the other class's piece (an order a crafter took is never left behind: noGearOrder)
+		}
+		if ((context.gear() != null) && (bot.getGear() != null))
+		{
+			setGear(bot, gearOf(bot), context.gear());
+		}
+		bot.setParty(0L, 0L);
+		bot.setKillRate(0.0);
+		bot.setSoloKillRate(0.0);
+		bot.setShotsPerKill(0.0);
+		bot.setPotionRate(0.0);
+		return true;
+	}
 
 	/**
 	 * @param on whether bots take a subclass and work toward noblesse (NoblessePath)
@@ -3422,16 +3490,16 @@ public final class ColdLife
 		{
 			return true;
 		}
-		for (int[] step : POSSESSOR)
+		final boolean raidsUnread = _raidBosses.on() && _raidBosses.levels().isEmpty(); // a start: the raid director has not read its bosses yet, so raids wait
+		for (int[] step : POSSESSOR) // every quest still ahead, so a raid stop no party goes for closes the way before the bot spends on it
 		{
 			if (!bot.questDone(step[0]))
 			{
 				final ColdQuest.Plan plan = context.quests().plan(step[0]);
-				if ((plan != null) && _raidBosses.on() && _raidBosses.levels().isEmpty())
+				if ((plan == null) || (!raidsUnread && !raidsReachable(plan, Math.max(step[1], bot.isOnSub() ? bot.getLevel() : bot.getSubLevel()))))
 				{
-					return false; // the raid director has not read its bosses yet (a start): not closed, it waits
+					return true;
 				}
-				return (plan == null) || !raidsReachable(plan, Math.max(step[1], bot.isOnSub() ? bot.getLevel() : bot.getSubLevel()));
 			}
 		}
 		return false;
@@ -3445,15 +3513,15 @@ public final class ColdLife
 	 * 65, Q247 at 75); the last makes it a noble. A noble goes back to its main class and stays there.
 	 * @return whether it did something (took a quest or switched class): no side quest is drawn then
 	 */
-	public static boolean noblessePath(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	public static boolean noblessePath(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{
-		return noblessePath(bot, context, events, true);
+		return noblessePath(bot, now, context, events, true);
 	}
 
 	/**
 	 * @param inTown whether it is in town (its class changes there only, at the village master: never in the middle of a trip to a zone of its other level)
 	 */
-	public static boolean noblessePath(ColdBot bot, Context context, List<DecisionLog.Event> events, boolean inTown)
+	public static boolean noblessePath(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean inTown)
 	{
 		if (bot.isHotLock())
 		{
@@ -3463,9 +3531,18 @@ public final class ColdLife
 		{
 			// The way to noblesse is closed (switched off, a quest taken out, a boss no party goes for): back to its main class, so it is not left on its
 			// subclass (and cold) for good.
-			if (inTown && bot.switchClass())
+			if (inTown && switchClass(bot, now, context))
 			{
 				events.add(new DecisionLog.Event(null, "Goes back to its main class " + ClassPath.name(bot.getClassId()) + ": the way to noblesse on its subclass is closed"));
+				return true;
+			}
+			return false;
+		}
+		if (bot.isNoble())
+		{
+			if (inTown && bot.isOnSub() && switchClass(bot, now, context))
+			{
+				events.add(new DecisionLog.Event(null, "Goes back to its main class " + ClassPath.name(bot.getClassId()) + " now that it is a noble"));
 				return true;
 			}
 			return false;
@@ -3474,20 +3551,11 @@ public final class ColdLife
 		{
 			return false;
 		}
-		if (bot.isNoble())
-		{
-			if (inTown && bot.isOnSub() && bot.switchClass())
-			{
-				events.add(new DecisionLog.Event(null, "Goes back to its main class " + ClassPath.name(bot.getClassId()) + " now that it is a noble"));
-				return true;
-			}
-			return false;
-		}
 		if (bot.getSubClass() == 0)
 		{
-			if (!_subclassesAllowed || (bot.getLevel() < Subclasses.MAIN_LEVEL) || (Subclasses.second(bot.getClassId()) < 0))
+			if (!_subclassesAllowed || (bot.getLevel() < Subclasses.MAIN_LEVEL) || (Subclasses.second(bot.getClassId()) < 0) || isCrafter(bot.getClassId()) || subPathClosed(bot, context))
 			{
-				return false; // (no quests toward a subclass the server does not allow)
+				return false; // (no quests toward a subclass the server does not allow, nor one whose way is closed; a crafter stays a crafter)
 			}
 			if (!_subclassWithoutQuests)
 			{
@@ -3513,14 +3581,25 @@ public final class ColdLife
 			{
 				return false;
 			}
+			bot.setClassSince(now);
 			events.add(new DecisionLog.Event(null, "Takes the subclass " + ClassPath.name(sub) + " at the village master and plays it from level " + Subclasses.startLevel()));
 			return true;
 		}
 		if (!bot.isOnSub())
 		{
-			if (inTown && !subPathClosed(bot, context) && bot.switchClass())
+			if (inTown && (!classShare() || ((now - bot.getClassSince()) >= _mainStintMs)) && !subPathClosed(bot, context) && switchClass(bot, now, context))
 			{
 				events.add(new DecisionLog.Event(null, "Switches to its subclass " + ClassPath.name(bot.getClassId()) + " to work toward noblesse"));
+				return true;
+			}
+			return false;
+		}
+		if (classShare() && ((now - bot.getClassSince()) >= _subStintMs))
+		{
+			// Its stretch on the subclass is over: no new Possessor quest, it switches to its main class to farm at its next town visit.
+			if (inTown && switchClass(bot, now, context))
+			{
+				events.add(new DecisionLog.Event(null, "Switches to its main class " + ClassPath.name(bot.getClassId()) + " to farm for a while, then back to its subclass"));
 				return true;
 			}
 			return false;
@@ -3577,7 +3656,8 @@ public final class ColdLife
 	private static boolean startPathQuest(ColdBot bot, int quest, Context context, List<DecisionLog.Event> events)
 	{
 		final ColdQuest.Plan plan = context.quests().plan(quest);
-		if ((plan == null) || (context.quests().totalCost(quest) > bot.getAdena()) || !raidsReachable(plan, bot.getLevel()))
+		final long sink = ((quest == Q_FATE) && _fateWeaponSink) ? FATE_WEAPON_PRICE : 0L; // Q234WeaponSink: the weapon's price at the last stop
+		if ((plan == null) || ((context.quests().totalCost(quest) + sink) > bot.getAdena()) || !raidsReachable(plan, bot.getLevel()))
 		{
 			return false; // it hunts and comes back to it
 		}
@@ -3595,6 +3675,83 @@ public final class ColdLife
 	}
 
 	private static volatile QuestGates _questGates = (bot, gate) -> false;
+
+	/** Q234 Fate's Whisper: its last stop takes one B-grade weapon of this list (the script's WEAPONS, its first choice first). */
+	public static final List<Integer> FATE_WEAPONS = List.of(79, 97, 171, 175, 210, 234, 268, 287, 2626, 7883, 7889, 7893, 7901);
+	/** What Q234's weapon costs with Q234WeaponSink on: the Sword of Damascus's reference price, paid at the stop (no weapon is made). */
+	static final long FATE_WEAPON_PRICE = 13_100_000L;
+	private static volatile boolean _fateWeaponSink;
+	/** The grade of Q234's weapons (B). */
+	private static final int FATE_WEAPON_GRADE = 3;
+
+	/** @param sink Q234WeaponSink: true pays the weapon's price at Q234's last stop instead of handing over a weapon the bot owns */
+	public static void setFateWeaponSink(boolean sink)
+	{
+		_fateWeaponSink = sink;
+	}
+
+	/** @return whether this is Q234's last stop, the one that takes the B-grade weapon */
+	static boolean fateWeaponStep(ColdQuest.State state, ColdQuest.Task step)
+	{
+		return (state != null) && !state.quests().isEmpty() && (state.quests().get(0) == 234) && (step != null) && step.takes().containsKey(FATE_WEAPONS.get(0));
+	}
+
+	/** @return a weapon of Q234's list in its bag or warehouse, 0 for none */
+	public static int heldFateWeapon(ColdBot bot)
+	{
+		final Map<Integer, Long> held = bot.getItems().held();
+		for (int weapon : FATE_WEAPONS)
+		{
+			if (held.getOrDefault(weapon, 0L) > 0L)
+			{
+				return weapon;
+			}
+		}
+		return 0;
+	}
+
+	/** @return whether the bot stands at Q234's last stop without a weapon of the list (it orders one from a crafter) */
+	private static boolean needsFateWeapon(ColdBot bot, Context context)
+	{
+		final ColdQuest.State state = (context.quests() == null) ? null : questState(bot, context);
+		return !_fateWeaponSink && (state != null) && !state.finished() && fateWeaponStep(state, ColdQuest.current(context.quests(), state)) && (heldFateWeapon(bot) == 0);
+	}
+
+	/**
+	 * Before it walks to Q234's last stop without a weapon: one bought second-hand from this town's trader when there is one.
+	 * @return whether it still has none (it does not go to Reorin then)
+	 */
+	private static boolean waitsForFateWeapon(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		if (!needsFateWeapon(bot, context))
+		{
+			return false;
+		}
+		final int bought = ((context.storage() == null) || (town == null)) ? 0 : context.storage().buyFromTrader(bot, town.name(), FATE_WEAPONS);
+		if (bought != 0)
+		{
+			events.add(new DecisionLog.Event(null, "Bought item " + bought + " second-hand in " + town.name() + " for Fate's Whisper"));
+			return false;
+		}
+		return true;
+	}
+
+	/** The clan reputation a clan quest's end gives (the script's range): Q508 for Palibati Queen Themis, Q509 for Daimon the White-Eyed, Q510 for 10 claws at 50 each. */
+	private static final Map<Integer, int[]> QUEST_REPUTATION = Map.of(508, new int[] { 65, 100 }, 509, new int[] { 180, 215 }, 510, new int[] { 500, 500 });
+	private static volatile java.util.function.ObjIntConsumer<ColdBot> _clanReputation = (bot, points) -> {};
+
+	/** @return the clan reputation the end of this quest gives (the script's range, rolled), 0 for a quest that gives none */
+	public static int questReputation(int quest, Random random)
+	{
+		final int[] range = QUEST_REPUTATION.get(quest);
+		return (range == null) ? 0 : (range[0] + random.nextInt((range[1] - range[0]) + 1));
+	}
+
+	/** @param reputation how the game adds clan reputation to a bot's clan (LivingClans.addQuestReputation), or null for none */
+	public static void setClanReputation(java.util.function.ObjIntConsumer<ColdBot> reputation)
+	{
+		_clanReputation = (reputation == null) ? ((bot, points) -> {}) : reputation;
+	}
 
 	/** @param gates how the game answers the gates the cold step cannot read (null: none is met) */
 	public static void setQuestGates(QuestGates gates)
@@ -3686,7 +3843,7 @@ public final class ColdLife
 				bot.setSideRun(null);
 				events.add(new DecisionLog.Event(null, "Drops the quest it walked on its subclass"));
 			}
-			noblessePath(bot, context, events, true);
+			noblessePath(bot, now, context, events, true);
 			return;
 		}
 		if ((context.quests() == null) || (bot.getQuest() != null) || petInProgress(bot))
@@ -3708,7 +3865,7 @@ public final class ColdLife
 			}
 			return;
 		}
-		if (noblessePath(bot, context, events, inTown))
+		if (noblessePath(bot, now, context, events, inTown))
 		{
 			return;
 		}
@@ -3718,6 +3875,7 @@ public final class ColdLife
 		}
 		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
 		// Q234 and Q235 are walked by the noblesse path only (it starts them in order, and not at all with the path off or no subclasses).
+		// A real player's character on autopilot (negative row id) never takes Q234: its last stop spends the player's own weapon or adena, the player's call.
 		final List<Integer> open = new ArrayList<>();
 		final List<Double> weights = new ArrayList<>();
 		double total = 0.0;
@@ -4423,6 +4581,10 @@ public final class ColdLife
 		{
 			return "needs " + DecisionLog.num(cost) + " adena for what " + step.npcName() + " is handed";
 		}
+		if (needsFateWeapon(bot, context))
+		{
+			return "waits for a B-grade weapon of Fate's Whisper's list (bought second-hand or ordered from a crafter)";
+		}
 		final Town target = (town == null) ? null : questTown(step, town, context);
 		if (target == null)
 		{
@@ -4522,7 +4684,8 @@ public final class ColdLife
 			return 0L;
 		}
 		final ColdQuest.Task task = ColdQuest.current(context.quests(), state);
-		return ((task != null) && (task.fish() > 0)) ? 0L : context.quests().cost(state.quests().get(0), state.task()); // a fishing stop pays its lures as it casts (visitQuestNpc), nothing is held for it
+		final long fate = (_fateWeaponSink && fateWeaponStep(state, task)) ? FATE_WEAPON_PRICE : 0L; // Q234WeaponSink: the weapon's price, held for and paid like any stop's cost
+		return ((task != null) && (task.fish() > 0)) ? 0L : (context.quests().cost(state.quests().get(0), state.task()) + fate); // a fishing stop pays its lures as it casts (visitQuestNpc), nothing is held for it
 	}
 
 	/** At a quest NPC: does the stop (items handed over and taken, the reward on the last one). @return whether it was a quest stop */
@@ -4534,7 +4697,27 @@ public final class ColdLife
 		{
 			return false;
 		}
-		final long cost = (step.fish() > 0) ? 0L : questCost(bot, context); // a fishing stop paid its lures when it set off
+		final boolean fateWeapon = fateWeaponStep(state, step);
+		final long cost = (step.fish() > 0) ? 0L : questCost(bot, context); // a fishing stop paid its lures when it set off (with Q234WeaponSink, Q234's weapon price is in it)
+		if (fateWeapon && !_fateWeaponSink)
+		{
+			// Q234's last stop takes a B-grade weapon of the script's list: one the bot owns, else one bought second-hand here; else it orders one from a gear crafter (wishFor) and comes back.
+			int weapon = heldFateWeapon(bot);
+			if ((weapon == 0) && (context.storage() != null) && (bot.getTown() != null))
+			{
+				weapon = context.storage().buyFromTrader(bot, bot.getTown(), FATE_WEAPONS);
+				if (weapon != 0)
+				{
+					events.add(new DecisionLog.Event(null, "Bought item " + weapon + " second-hand in " + bot.getTown() + " to hand to " + step.npcName()));
+				}
+			}
+			if (weapon == 0)
+			{
+				events.add(new DecisionLog.Event(null, "Saw " + step.npcName() + " for Fate's Whisper but has no B-grade weapon of the quest's list to hand over: it orders one from a crafter"));
+				return true;
+			}
+			bot.getItems().remove(weapon, 1L);
+		}
 		if (cost > bot.getAdena())
 		{
 			events.add(new DecisionLog.Event(null, "Saw " + step.npcName() + " for the " + questKind(bot) + " " + ColdQuest.name(context.quests(), state) + " but cannot pay the " + DecisionLog.num(cost) + " adena of what it is handed"));
@@ -4644,6 +4827,13 @@ public final class ColdLife
 		// The bag items the script takes at its hand-in (the runner only takes from the quest's own bag).
 		final Map<Integer, Long> handedIn = (step.done() == Q_MIMIR) ? Map.of(PURE_SILVER, 1L, STAR_OF_DESTINY, 1L) : (step.done() == POSSESSOR[0][0]) ? Map.of(LUNARGENT, 5L, HELLFIRE_OIL, 1L) : Map.of();
 		handedIn.forEach((itemId, count) -> bot.getItems().remove(itemId, Math.min(count, bot.getItems().held().getOrDefault(itemId, 0L))));
+		final int points = (bot.getClanId() == 0L) ? 0 : questReputation(step.done(), context.random());
+		if (points > 0)
+		{
+			// The clan reputation quests' real reward (Q508 to Q510: the script's addReputationScore), which the reward columns do not hold.
+			_clanReputation.accept(bot, points);
+			events.add(new DecisionLog.Event(null, "Earned its clan " + points + " reputation"));
+		}
 		final Map<Integer, Long> items = new TreeMap<>();
 		for (Map.Entry<Integer, Integer> item : step.reward().entrySet()) // the reward it got (the best of a choice)
 		{
@@ -5331,6 +5521,28 @@ public final class ColdLife
 		{
 			return; // a player's request is going: the hunters' wishes wait until it is done
 		}
+		if (needsFateWeapon(bot, context))
+		{
+			// Q234 waits on a B-grade weapon of its list: that is its order, not gear to wear (it goes into the bag at the pickup, takeFateWeapon).
+			final GearOrders.Order placed = workshop.gearOrder(bot.getId());
+			if ((placed != null) && FATE_WEAPONS.contains(placed.productId()))
+			{
+				return; // already asked for (or being made)
+			}
+			for (int weapon : FATE_WEAPONS)
+			{
+				if (workshop.gearRecipes().stream().anyMatch(r -> r.productId() == weapon))
+				{
+					workshop.gearWish(bot.getId(), bot.getLevel(), weapon, upgradeBudget(bot, bot.getAdena(), context), now);
+					final GearOrders.Order taken = workshop.gearOrder(bot.getId());
+					if ((taken != null) && (taken.productId() == weapon))
+					{
+						return; // a crafter can make this one now: its wish is in the book
+					}
+				}
+			}
+			return; // shortcut: no crafter can make any of the 13 now: it hunts on and asks again at its next wish check (no log line for the wait)
+		}
 		final LivingGear.Change wish = wishOf(gear, fit, bot.getLevel(), offersIn(shop, town), shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
 		if (wish == null)
 		{
@@ -5441,6 +5653,26 @@ public final class ColdLife
 	/**
 	 * Buys gear piece by piece on a town visit (see {@link LivingGear#shop}) and sells what it replaces.
 	 */
+	/** Picks up a Q234 weapon a crafter made for the bot (its order is ready in this town): it pays what it owes and puts the weapon in its bag, not on. */
+	private static void takeFateWeapon(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final Workshop workshop = context.workshop();
+		// A B-grade weapon ordered by a bot past B grade is Q234's (gear is never ordered below its grade): taken even when the quest got its weapon
+		// another way meanwhile or is done, so the order never strands (the spare is sold like loot once Q234 is over).
+		final GearOrders.Order order = ((workshop == null) || (LivingGear.allowedGrade(bot.getLevel()) <= FATE_WEAPON_GRADE)) ? null : workshop.gearOrder(bot.getId());
+		if ((order == null) || (order.state() != GearOrders.State.READY) || !town.name().equals(order.town()) || !FATE_WEAPONS.contains(order.productId()) || (bot.getAdena() < order.due()))
+		{
+			return;
+		}
+		if (workshop.gearTrade(bot.getId(), town.name(), order.productId(), order.due()))
+		{
+			bot.setAdena(bot.getAdena() - order.due());
+			EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), order.due());
+			bot.getItems().takeIn(order.productId(), 1L);
+			events.add(new DecisionLog.Event(null, "Took item " + order.productId() + " from " + workshop.crafterName(order.crafter()) + " in " + town.name() + " for Fate's Whisper (" + DecisionLog.num(order.due()) + " adena)"));
+		}
+	}
+
 	private static void shopGear(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events, long now)
 	{
 		final GearShop shop = context.gear();
@@ -5448,6 +5680,7 @@ public final class ColdLife
 		{
 			return;
 		}
+		takeFateWeapon(bot, town, context, events);
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
 		final Integer weapon = gear.get(LivingGear.Slot.WEAPON);
@@ -5704,6 +5937,19 @@ public final class ColdLife
 		if ((brooch > 0L) && !bot.questDone(119) && (context.quests() != null) && (context.quests().plan(119) != null)) // (sold when Q119 is not walked)
 		{
 			keep.put(Sepulchers.ANTIQUE_BROOCH, brooch);
+		}
+		// A B-grade weapon of Q234's list waits for Fate's Whisper's last stop while the bot walks it.
+		final ColdQuest.State fate = (context.quests() == null) ? null : questState(bot, context);
+		if ((fate != null) && !fate.finished() && fate.quests().contains(234))
+		{
+			for (int weapon : FATE_WEAPONS)
+			{
+				final long count = held.getOrDefault(weapon, 0L);
+				if (count > 0L)
+				{
+					keep.put(weapon, count);
+				}
+			}
 		}
 		for (int coupon : new int[]
 		{
@@ -6211,9 +6457,11 @@ public final class ColdLife
 		}
 		final LivingGear.Items items = shop.items();
 		final List<LivingGear.Piece> pieces = new ArrayList<>();
+		final ColdQuest.State fate = (context.quests() == null) ? null : questState(bot, context);
+		final boolean onFate = (fate != null) && !fate.finished() && fate.quests().contains(234); // Q234's weapon waits in the bag for Reorin, never put on
 		for (Map.Entry<Integer, Long> entry : bot.getItems().held().entrySet())
 		{
-			final LivingGear.Piece piece = shop.wearable(entry.getKey()) ? items.piece(entry.getKey()) : null;
+			final LivingGear.Piece piece = (shop.wearable(entry.getKey()) && !(onFate && FATE_WEAPONS.contains(entry.getKey()))) ? items.piece(entry.getKey()) : null;
 			for (long copy = 0; (piece != null) && (copy < Math.min(2L, entry.getValue())); copy++)
 			{
 				pieces.add(piece);

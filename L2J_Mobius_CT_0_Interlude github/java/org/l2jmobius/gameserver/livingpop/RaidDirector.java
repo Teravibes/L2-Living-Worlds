@@ -166,6 +166,12 @@ public final class RaidDirector
 		/** @return what an item is worth, for splitting the loot */
 		long value(int itemId);
 
+		/** @return whether an item is on the wanted list (a boss that drops one is raided first) */
+		default boolean wanted(int itemId)
+		{
+			return false;
+		}
+
 		/**
 		 * Hands a raider its share of an item: into the town's stock under the bot, or, while bots keep real items, sold
 		 * to the town trader at the raid loot price (special loot) or into its bag to sell like other loot.
@@ -398,7 +404,17 @@ public final class RaidDirector
 			}
 		}
 		final List<BossInfo> bosses = new ArrayList<>(_bosses);
-		bosses.sort((x, y) -> Integer.compare(y.level(), x.level())); // the best loot first
+		// A boss that drops something on the wanted list first (a recipe the server is after), then the best loot.
+		final Map<Integer, Boolean> wants = new HashMap<>();
+		for (BossInfo boss : bosses)
+		{
+			wants.put(boss.id(), dropsWanted(boss, host));
+		}
+		bosses.sort((x, y) ->
+		{
+			final int byWant = Boolean.compare(wants.get(y.id()), wants.get(x.id()));
+			return (byWant != 0) ? byWant : Integer.compare(y.level(), x.level());
+		});
 		for (ClanRaid clan : new ArrayList<>(_clanRaids.values()))
 		{
 			final BossInfo boss = boss(clan.bossId());
@@ -572,6 +588,27 @@ public final class RaidDirector
 	{
 		return NpcConfig.RAID_DISABLE_CURSE ? _config.levelsAbove() : Math.min(_config.levelsAbove(), RAID_CURSE_GAP);
 	}
+
+	/** @return whether the boss's loot holds an item on the wanted list */
+	static boolean dropsWanted(BossInfo boss, Host host)
+	{
+		if (boss.loot() == null)
+		{
+			return false;
+		}
+		for (RaidLoot.Group group : boss.loot())
+		{
+			for (RaidLoot.Entry entry : group.entries())
+			{
+				if (host.wanted(entry.itemId()))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 
 	/** @return whether a bot of this level may go against the boss */
 	public boolean inRange(BossInfo boss, int level)

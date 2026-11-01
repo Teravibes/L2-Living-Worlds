@@ -46,6 +46,7 @@ import org.l2jmobius.gameserver.livingpop.GearCrafting;
 import org.l2jmobius.gameserver.livingpop.GearSources;
 import org.l2jmobius.gameserver.livingpop.ShotCrafting;
 import org.l2jmobius.gameserver.livingpop.TravelConfig;
+import org.l2jmobius.gameserver.livingpop.RecipeGoals;
 import org.l2jmobius.gameserver.livingpop.WantedList;
 import org.l2jmobius.gameserver.livingpop.ZoneCombat;
 import org.l2jmobius.gameserver.managers.PhantomManager;
@@ -153,7 +154,7 @@ public class LivingPopulationModule implements GameModule
 			}, //
 			context.config().getBoolean("SkillTraining", true), //
 			context.config().getBoolean("GearSlots", true), //
-			context.config().getBoolean("GearTrade", true), //
+			context.config().getBoolean("GearTrade", false), //
 			freeTeleportLevel(context.config().getInt("FreeTeleportLevel", -1)));
 
 		// Bot pets: the share of bots that run a pet quest (a wolf or a hatchling) and keep the pet.
@@ -216,6 +217,8 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setCrafterTrades(Crafters.Weights.parse(context.config().getString("CrafterTrades", "shots:1,gear:1,both:1")));
 		ColdLife.setGoals(new GoalRoute.Params(context.config().getBoolean("FarmForGoals", true), Math.max(1.0, context.config().getDouble("FarmFasterBy", 1.5)), Math.max(0.0, context.config().getDouble("FarmMinHours", 1.0))), context.config().getInt("GradeSaveLevels", 3));
 		LivingPopulationManager.getInstance().setWanted(new WantedList.Params(context.config().getBoolean("WantedList", true), Math.max(0.1, context.config().getDouble("WantedTargetHours", 4.0)), Math.max(1, context.config().getInt("WantedMaxChasers", 5)), Math.max(1.0, context.config().getDouble("WantedMaxHours", 24.0))));
+		LivingPopulationManager.getInstance().setGearTradeCraftable(context.config().getBoolean("GearTradeCraftable", false));
+		LivingPopulationManager.getInstance().setRecipeGoals(context.config().getString("RecipeGoalsFile", "modules/living-population/data/recipe_goals.tsv"), new RecipeGoals.Params(context.config().getBoolean("RecipeGoals", true), Math.max(0, context.config().getInt("RecipeGoalLeadLevels", 5)), Math.max(1, context.config().getInt("RecipeGoalMinBots", 3))));
 		LivingPopulationManager.getInstance().setCrystallize(idsOf(context.config().getString("CrystallizeProtectedSets", "352,395,437,356,401,442,439,398,358,2391,2398,2381,2392,2399,2383,2395,2409,374,2394,2408,6373,6379,6383")), Math.max(0L, context.config().getLong("CrafterCrystalKeep", 500L)), context.config().getBoolean("CrystalFallback", true));
 		LivingPopulationManager.getInstance().setMerchant(context.config().getBoolean("MerchantCrafting", true)
 			? new LivingPopulationManager.MerchantConfig(new ShotCrafting.Prices(context.config().getLong("MerchantSoulOrePrice", 275L), context.config().getLong("MerchantSpiritOrePrice", 440L), context.config().getLong("MerchantDCrystalCost", 596L), context.config().getLong("MerchantCCrystalCost", 2799L)), Math.max(1, context.config().getInt("MerchantCraftMinutes", 30)) * 60_000L, Math.max(0.1, context.config().getDouble("MerchantHoursOfStock", 2.0)), Math.max(1L, context.config().getLong("MerchantMaxCrafts", 100L)), Math.max(1, context.config().getInt("MerchantDemandHours", 6)), Math.max(0.0, context.config().getDouble("MerchantMaxMarkup", 0.5)), context.config().getBoolean("MerchantGearCrafting", true) //

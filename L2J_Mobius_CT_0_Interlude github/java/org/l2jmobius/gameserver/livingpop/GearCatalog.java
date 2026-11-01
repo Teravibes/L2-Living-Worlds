@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -76,6 +77,9 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 
 	private final Map<Integer, Optional<LivingGear.Piece>> _pieces = new ConcurrentHashMap<>();
 	private final Map<String, List<LivingGear.Offer>> _offers = new ConcurrentHashMap<>();
+	private volatile TradeBlock _tradeBlocked = (id, buyer) -> false;
+	private volatile TradeBlock _orderable = (id, buyer) -> false;
+	private final Map<String, List<LivingGear.Offer>> _wishOffers = new ConcurrentHashMap<>(); // per town, with GearTrade off
 	private final Map<Integer, LivingGear.Fit> _fits = new ConcurrentHashMap<>();
 	private volatile List<LivingGear.Piece> _tradePool;
 	private volatile List<ShopList> _shopLists;
@@ -225,6 +229,30 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	}
 
 	/**
+	 * @param blocked the pieces not sold "from another player" (those a bot crafter can make, with GearTradeCraftable off):
+	 *            a hunter orders them from the crafters instead
+	 */
+	public void setTradeBlocked(TradeBlock blocked)
+	{
+		_tradeBlocked = (blocked == null) ? ((id, buyer) -> false) : blocked;
+	}
+
+	/** Whether a piece is held back from GearTrade for a buyer. */
+	@FunctionalInterface
+	public interface TradeBlock
+	{
+		/**
+		 * @param itemId the piece
+		 * @param buyer the bot buying, or {@link GearCatalog#NO_BUYER}
+		 * @return whether it may not buy it "from another player"
+		 */
+		boolean blocked(int itemId, long buyer);
+	}
+
+	/** No particular buyer: whatever is held back for anyone is held back. */
+	public static final long NO_BUYER = Long.MIN_VALUE;
+
+	/**
 	 * What a bot pays for a piece of gear no shop in its town sells, as if it bought it from another player: the item's
 	 * reference price. This is a stand-in for a real market until bots trade with each other; change it here (or turn it
 	 * off with GearTrade) when the player and bot economy is reworked.
@@ -255,10 +283,87 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	@Override
 	public List<LivingGear.Offer> offers(Town town)
 	{
-		if (town == null)
+		return offers(town, NO_BUYER);
+	}
+
+	@Override
+	public List<LivingGear.Offer> offers(Town town, long buyer)
+	{
+		final List<LivingGear.Offer> all = (town == null) ? tradeOffers(Map.of()) : townOffers(town);
+		final TradeBlock blocked = _tradeBlocked;
+		final List<LivingGear.Offer> open = new ArrayList<>(all.size());
+		for (LivingGear.Offer offer : all)
 		{
-			return tradeOffers(Map.of());
+			if (offer.shop() || !blocked.blocked(offer.piece().itemId(), buyer))
+			{
+				open.add(offer);
+			}
 		}
+		return open;
+	}
+
+	/**
+	 * Everything {@link #offers} would sell with nothing held back: a hunter may still wish for a piece the crafters make,
+	 * and orders it from them.
+	 */
+	@Override
+	public List<LivingGear.Offer> wishable(Town town)
+	{
+		return wishable(town, NO_BUYER);
+	}
+
+	/**
+	 * With GearTrade off nothing is bought "from another player", but a piece a bot crafter other than this buyer could take
+	 * an order for now is still wished for (and ordered), valued at its reference price. A piece nobody can make for it is
+	 * not, so no bot holds money back or farms for it.
+	 */
+	@Override
+	public List<LivingGear.Offer> wishable(Town town, long buyer)
+	{
+		final List<LivingGear.Offer> base = (town == null) ? tradeOffers(Map.of()) : townOffers(town);
+		if (_trade)
+		{
+			return base;
+		}
+		final TradeBlock orderable = _orderable;
+		final List<LivingGear.Offer> offers = new ArrayList<>(base);
+		for (LivingGear.Offer offer : unsold(town, base))
+		{
+			if (orderable.blocked(offer.piece().itemId(), buyer)) // here: true = some other crafter can make it
+			{
+				offers.add(offer);
+			}
+		}
+		return offers;
+	}
+
+	/** @return the pieces of player gear the town's shops do not sell, at their reference price (cached per town) */
+	private List<LivingGear.Offer> unsold(Town town, List<LivingGear.Offer> base)
+	{
+		return _wishOffers.computeIfAbsent((town == null) ? "" : town.name(), name ->
+		{
+			final Set<Integer> listed = new HashSet<>();
+			base.forEach(offer -> listed.add(offer.piece().itemId()));
+			final List<LivingGear.Offer> offers = new ArrayList<>();
+			for (LivingGear.Piece piece : tradePool())
+			{
+				if (!listed.contains(piece.itemId()))
+				{
+					offers.add(new LivingGear.Offer(piece, tradePrice(ItemData.getInstance().getTemplate(piece.itemId())), false));
+				}
+			}
+			return List.copyOf(offers);
+		});
+	}
+
+	/** @param orderable (piece, buyer) -> whether a bot crafter other than the buyer could take an order for it now */
+	public void setOrderable(TradeBlock orderable)
+	{
+		_orderable = (orderable == null) ? ((id, buyer) -> false) : orderable;
+	}
+
+	private List<LivingGear.Offer> townOffers(Town town)
+	{
 		return _offers.computeIfAbsent(town.name(), name ->
 		{
 			final Map<Integer, Long> sold = new HashMap<>();

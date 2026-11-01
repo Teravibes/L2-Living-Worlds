@@ -81,6 +81,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/GoalRoute.java"
 	"java/org/l2jmobius/gameserver/livingpop/WantedList.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdQuest.java"
+	"java/org/l2jmobius/gameserver/livingpop/RecipeGoals.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdProgression.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdSeedPlan.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdBotStatus.java"

@@ -1036,6 +1036,183 @@ public class LivingPopulationManager
 		_wanted.setParams(params);
 	}
 
+	/**
+	 * @param file the recipe goals file (recipe_goals.tsv); missing or unreadable: no goals
+	 * @param params when a goal is posted (RecipeGoal* in module.ini)
+	 */
+	/** @param on whether GearTrade still sells, "from another player", the gear a bot crafter can make (GearTradeCraftable) */
+	public void setGearTradeCraftable(boolean on)
+	{
+		_gearTradeCraftable = on;
+	}
+
+	public void setRecipeGoals(String file, RecipeGoals.Params params)
+	{
+		List<RecipeGoals.Goal> goals = List.of();
+		if ((file != null) && !file.isBlank() && params.enabled())
+		{
+			try
+			{
+				goals = RecipeGoals.parse(Files.readAllLines(Path.of(file), StandardCharsets.UTF_8));
+			}
+			catch (Exception e)
+			{
+				LOGGER.warning("LivingPopulation: could not read the recipe goals " + file + ": " + e.getMessage());
+			}
+		}
+		_recipeGoals = goals;
+		_recipeGoalParams = params;
+		_recipeGoalsAt = Long.MIN_VALUE;
+	}
+
+	/**
+	 * Every RECIPE_GOALS_EVERY_MS: the recipe goals whose grade bots are reaching, and that nobody on the server has yet,
+	 * are posted to the wanted list (by nobody: the server wants them); a goal whose recipe a crafter now knows or a town's
+	 * stock holds is taken down. Hunters chase them as any want, and a recipe brought in sells into the town's stock, where
+	 * the crafters buy their recipes.
+	 */
+	private void refreshRecipeGoals(long now)
+	{
+		synchronized (_recipeGoalLock)
+		{
+			if ((_recipeGoalsAt != Long.MIN_VALUE) && ((now - _recipeGoalsAt) < RECIPE_GOALS_EVERY_MS))
+			{
+				return;
+			}
+			_recipeGoalsAt = now;
+			refreshCrafted();
+			final List<RecipeGoals.Goal> goals = _recipeGoals;
+			if (goals.isEmpty() || !_townStockShops)
+			{
+				return;
+			}
+			final Set<Integer> held = new HashSet<>();
+			_townStock.totals().values().forEach(items -> items.forEach((itemId, count) ->
+			{
+				if (count > 0L)
+				{
+					held.add(itemId);
+				}
+			}));
+			final int[] levels = new int[_bots.size()];
+			int n = 0;
+			for (ColdBot bot : _bots)
+			{
+				if (n < levels.length)
+				{
+					levels[n++] = bot.getLevel();
+				}
+				if (tradeOf(bot) != null)
+				{
+					held.addAll(bot.getGearRecipes());
+					for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)
+					{
+						if ((bot.getRecipes() & ShotCrafting.bit(recipe)) != 0)
+						{
+							held.add(recipe.recipeItemId());
+						}
+					}
+				}
+			}
+			final Set<Integer> active = new HashSet<>();
+			for (RecipeGoals.Goal goal : RecipeGoals.active(goals, _recipeGoalParams, java.util.Arrays.copyOf(levels, n), held::contains))
+			{
+				active.add(goal.recipeItemId());
+				_wanted.want(goal.town(), goal.recipeItemId(), goal.recipeItemId(), SERVER_WANT, 1L, now);
+			}
+			for (RecipeGoals.Goal goal : goals)
+			{
+				if (!active.contains(goal.recipeItemId()))
+				{
+					_wanted.withdraw(goal.recipeItemId()); // held now, or too few bots near its grade
+				}
+			}
+		}
+	}
+
+	/**
+	 * The gear some bot crafter can make now: a recipe it knows at a craft level it has. With GearTradeCraftable off, the
+	 * gear catalog stops selling those pieces "from another player": a hunter orders them from the crafters instead.
+	 */
+	private void refreshCrafted()
+	{
+		final Map<Integer, GearCrafting.Recipe> byRecipe = new HashMap<>();
+		for (GearCrafting.Recipe recipe : gearRecipeList())
+		{
+			byRecipe.put(recipe.recipeItemId(), recipe);
+		}
+		final Map<Integer, Set<Long>> made = new HashMap<>();
+		final Map<Integer, Set<Long>> orderable = new HashMap<>();
+		final MerchantConfig merchant = _merchant;
+		final boolean gearCrafting = (_gear != null) && (merchant != null) && (merchant.gear() != null);
+		final GearCrafting.Market market = gearCrafting ? snapshotMarket(GearCrafting.STOCK_SHARE) : null; // vendor-sold recipes count as to be had
+		final Set<Integer> stocked = new HashSet<>();
+		_townStock.totals().values().forEach(items -> items.forEach((itemId, count) ->
+		{
+			if (count > 0L)
+			{
+				stocked.add(itemId);
+			}
+		}));
+		for (ColdBot bot : _bots)
+		{
+			final Crafters.Trade trade = tradeOf(bot);
+			if ((trade == null) || !trade.gear())
+			{
+				continue;
+			}
+			final int craftLevel = GearCrafting.craftLevelFor(bot.getLevel());
+			for (GearCrafting.Recipe recipe : byRecipe.values())
+			{
+				if ((craftLevel < recipe.craftLevel()) || (recipe.grade() > LivingSupplies.gradeFor(bot.getLevel())))
+				{
+					continue;
+				}
+				final boolean knows = bot.getGearRecipes().contains(recipe.recipeItemId());
+				if (knows)
+				{
+					made.computeIfAbsent(recipe.productId(), k -> new HashSet<>()).add(bot.getId());
+				}
+				if (gearCrafting && (knows || stocked.contains(recipe.recipeItemId()) || (market.vendorPrice(recipe.recipeItemId()) > 0L)))
+				{
+					orderable.computeIfAbsent(recipe.productId(), k -> new HashSet<>()).add(bot.getId()); // it knows the recipe or can buy it
+				}
+			}
+		}
+		_crafted = freeze(made);
+		_orderable = freeze(orderable);
+	}
+
+	private static Map<Integer, Set<Long>> freeze(Map<Integer, Set<Long>> map)
+	{
+		final Map<Integer, Set<Long>> frozen = new HashMap<>();
+		map.forEach((piece, makers) -> frozen.put(piece, Set.copyOf(makers)));
+		return Map.copyOf(frozen);
+	}
+
+	/**
+	 * @return whether a bot crafter other than this buyer could take an order for the piece now (as of the last check): it
+	 *         has the craft level and the grade, and knows the recipe or can buy it (a town's stock or a vendor). Materials
+	 *         are not checked: the wish is what makes a crafter post the ones it lacks to the wanted list.
+	 */
+	private boolean orderableBy(int itemId, long buyer)
+	{
+		final Set<Long> makers = _orderable.get(itemId);
+		return (makers != null) && ((makers.size() > 1) || !makers.contains(buyer));
+	}
+
+	/** @return whether a bot crafter other than this buyer can make the piece now (as of the last recipe goals check): the buyer orders it from them */
+	private boolean craftedByOther(int itemId, long buyer)
+	{
+		final Set<Long> makers = _crafted.get(itemId);
+		if ((makers == null) || ((makers.size() == 1) && makers.contains(buyer)))
+		{
+			return false;
+		}
+		final ColdBot who = (buyer == GearCatalog.NO_BUYER) ? null : botById(buyer);
+		return (who == null) || !ShotCrafting.MERCHANT.equalsIgnoreCase(who.getName()); // the Merchant never wishes, so she is never held back
+	}
+
 	/** @return the open wants, oldest first, for the monitor */
 	public List<WantedList.Entry> wanted()
 	{
@@ -1048,7 +1225,10 @@ public class LivingPopulationManager
 	 */
 	private void assignWanted(ColdBot bot, int level, long now, List<DecisionLog.Event> events)
 	{
-		final boolean free = (_storage != null) && _townStockShops && ColdLife.isHunting(bot.getActivity()) && (bot.getParty() == 0L) && (bot.getSavingGap() <= 0L) && (tradeOf(bot) == null);
+		refreshRecipeGoals(now);
+		// A hunter saving up for something may still chase the server's recipe goals (one recipe, on its way), unless it farms adena.
+		final boolean saving = bot.getSavingGap() > 0L;
+		final boolean free = (_storage != null) && _townStockShops && ColdLife.isHunting(bot.getActivity()) && (bot.getParty() == 0L) && !(saving && (bot.getFarming() != null)) && (tradeOf(bot) == null);
 		if (!free)
 		{
 			_wanted.release(bot.getId());
@@ -1068,12 +1248,12 @@ public class LivingPopulationManager
 				}
 			}
 			return best * killsPerHour;
-		}, now);
+		}, want -> !saving || (want.wantedBy() == SERVER_WANT), now);
 		if ((entry != null) && (entry != before))
 		{
 			final ColdBot crafter = botById(entry.wantedBy());
 			final ItemTemplate item = ItemData.getInstance().getTemplate(entry.itemId());
-			events.add(new DecisionLog.Event(null, "Took up a want posted in " + entry.town() + ": " + DecisionLog.num(entry.remaining()) + " " + ((item == null) ? ("item " + entry.itemId()) : item.getName()) + " for " + ((crafter == null) ? "a crafter" : crafter.getName()) + " (" + entry.chasers().size() + " of " + entry.needed() + " hunters on it)"));
+			events.add(new DecisionLog.Event(null, "Took up a want posted in " + entry.town() + ": " + DecisionLog.num(entry.remaining()) + " " + ((item == null) ? ("item " + entry.itemId()) : item.getName()) + " for " + ((entry.wantedBy() == SERVER_WANT) ? "the server's recipe goals" : (crafter == null) ? "a crafter" : crafter.getName()) + " (" + entry.chasers().size() + " of " + entry.needed() + " hunters on it)"));
 		}
 	}
 
@@ -1503,6 +1683,16 @@ public class LivingPopulationManager
 	private final Map<Long, long[]> _blocked = new ConcurrentHashMap<>(); // hunters held up by stock a player's request set aside: bot id to {product, time}
 	private final GearOrders _gearOrders = new GearOrders(); // the book of gear orders the hunters and the Merchant share (saved)
 	private final WantedList _wanted = new WantedList(); // what the crafters lack, for the hunters to find (in memory)
+	/** Who a recipe goal's want is posted by: nobody, the server wants it. */
+	private static final long SERVER_WANT = 0L;
+	private static final long RECIPE_GOALS_EVERY_MS = 10L * 60_000L;
+	private final Object _recipeGoalLock = new Object();
+	private volatile List<RecipeGoals.Goal> _recipeGoals = List.of();
+	private volatile RecipeGoals.Params _recipeGoalParams = RecipeGoals.Params.defaults();
+	private volatile long _recipeGoalsAt = Long.MIN_VALUE;
+	private volatile Map<Integer, Set<Long>> _crafted = Map.of(); // the gear bot crafters can make now, and who (refreshCrafted)
+	private volatile Map<Integer, Set<Long>> _orderable = Map.of(); // the gear bot crafters could take an order for now, and who (refreshCrafted)
+	private volatile boolean _gearTradeCraftable; // GearTradeCraftable: GearTrade still sells what a bot crafter makes
 	private volatile List<GearCrafting.Recipe> _gearRecipeList;
 
 	/**
@@ -3080,6 +3270,11 @@ public class LivingPopulationManager
 		}
 
 		_gear = (_travel && _travelConfig.gearSlots()) ? new GearCatalog(_travelConfig.gearTrade(), config.gearTierLevelStep()) : null;
+		if (_gear != null)
+		{
+			_gear.setTradeBlocked((id, buyer) -> !_gearTradeCraftable && craftedByOther(id, buyer));
+			_gear.setOrderable(this::orderableBy);
+		}
 
 		// Quests: the starter quests bots take (quests.xml) and where they are (quest_places.xml), next to the zones file.
 		_questBook = null;
@@ -8949,6 +9144,12 @@ public class LivingPopulationManager
 		}
 
 		@Override
+		public boolean wanted(int itemId)
+		{
+			return _wanted.isWanted(itemId);
+		}
+
+		@Override
 		public void stock(ColdBot bot, String town, int itemId, long count, List<DecisionLog.Event> events)
 		{
 			final ColdLife.Storage storage = _storage;
@@ -10083,6 +10284,7 @@ public class LivingPopulationManager
 		_shotDemand.clear();
 		_gearOrders.clear();
 		_wanted.clear(); // the crafters that posted these are gone
+		_recipeGoalsAt = Long.MIN_VALUE; // the recipe goals are posted again on the next tick
 		saveLedger();
 		saveShotDemand();
 		saveRequests(); // before the orders: what is owed to players is on disk before their orders are gone

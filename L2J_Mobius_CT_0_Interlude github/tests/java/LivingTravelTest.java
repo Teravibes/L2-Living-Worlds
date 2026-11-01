@@ -63,6 +63,7 @@ import org.l2jmobius.gameserver.livingpop.RaidStats;
 import org.l2jmobius.gameserver.livingpop.ShotCrafting;
 import org.l2jmobius.gameserver.livingpop.ShotDemand;
 import org.l2jmobius.gameserver.livingpop.TownStock;
+import org.l2jmobius.gameserver.livingpop.RecipeGoals;
 import org.l2jmobius.gameserver.livingpop.WantedList;
 import org.l2jmobius.gameserver.livingpop.GoalPlanner;
 import org.l2jmobius.gameserver.livingpop.GoalRoute;
@@ -149,6 +150,7 @@ public class LivingTravelTest
 		testCrystallizePass();
 		testGoalRoute();
 		testWantedList();
+		testRecipeGoals();
 		testLivingChat();
 		testClassPath();
 		testClassChange();
@@ -2760,8 +2762,41 @@ public class LivingTravelTest
 		check("and nothing without crystals", MerchantPlanner.decide(ShotCrafting.bit(ssD), 45, wanted, Map.of(), 2.0, 100L, 10_000_000L, prices, Map.of(), false) == null);
 	}
 
+	private static void testRecipeGoals()
+	{
+		final List<RecipeGoals.Goal> goals = RecipeGoals.parse(List.of("# note", "2287\tC\t2\tGiran\t# Samurai Longsword", "1805 C 1 Giran", "1804\tD\t1\tGludio", "bad line", "99 X 1 Giran"));
+		check("recipe goals read, tier first then grade", (goals.size() == 3) && (goals.get(0).recipeItemId() == 1804) && (goals.get(1).recipeItemId() == 1805) && (goals.get(2).recipeItemId() == 2287) && (goals.get(1).gradeLevel() == 40) && (goals.get(1).nextGradeLevel() == 52));
+		final RecipeGoals.Params params = new RecipeGoals.Params(true, 5, 3);
+		// Three bots at 41-43 are in C (40-51): the C goals go up; none is in D's window (15-39), so the D one stays down.
+		final int[] levels = { 41, 42, 43, 60 };
+		final List<RecipeGoals.Goal> up = RecipeGoals.active(goals, params, levels, id -> false);
+		check("a goal goes up once enough bots near its grade", (up.size() == 2) && up.stream().allMatch(g -> g.grade() == 1));
+		check("bots past the grade do not count", RecipeGoals.active(goals, params, new int[] { 52, 55, 60 }, id -> false).isEmpty());
+		check("bots a few levels short of a grade count toward it", RecipeGoals.active(goals, params, new int[] { 35, 36, 37 }, id -> false).stream().anyMatch(g -> g.recipeItemId() == 1805));
+		check("a recipe someone holds is not wanted", RecipeGoals.active(goals, params, levels, id -> id == 1805).stream().noneMatch(g -> g.recipeItemId() == 1805));
+		check("goals off: none", RecipeGoals.active(goals, new RecipeGoals.Params(false, 5, 3), levels, id -> false).isEmpty());
+		// A weaker weapon of a type is wanted only while nothing better of its group is held.
+		final List<RecipeGoals.Goal> swords = RecipeGoals.parse(List.of("2353 C 2 Giran C-SWORD/100", "2327 C 3 Giran C-SWORD/89", "2299 C 3 Giran C-BLUNT/90"));
+		check("group and rank read", (swords.get(1).group() != null) && swords.get(1).group().equals("C-SWORD") && (swords.get(1).rank() == 89) && (swords.get(0).rank() == 100));
+		check("nothing held: every sword goal is up", RecipeGoals.active(swords, params, levels, id -> false).size() == 3);
+		final List<RecipeGoals.Goal> afterTop = RecipeGoals.active(swords, params, levels, id -> id == 2353);
+		check("the best sword held: the weaker one goes down, another type stays", (afterTop.size() == 1) && (afterTop.get(0).recipeItemId() == 2299));
+		check("a weaker one held keeps the best wanted", RecipeGoals.active(swords, params, levels, id -> id == 2327).stream().anyMatch(g -> g.recipeItemId() == 2353));
+	}
+
 	private static void testWantedList()
 	{
+		{
+			// A hunter saving up may take only the server's wants: a crafter's want is skipped, and one it holds that it may no longer take is let go.
+			final WantedList only = new WantedList();
+			final WantedList.Entry crafterWant = only.want("Giran", 1865, 500, 900L, 10L, 0L);
+			final WantedList.Entry serverWant = only.want("Giran", 1805, 1805, 0L, 1L, 0L);
+			final java.util.function.IntToDoubleFunction any = item -> 1.0;
+			check("a filtered hunter skips what it may not take", only.chase(7L, any, e -> e.wantedBy() == 0L, 0L) == serverWant);
+			only.release(7L);
+			check("unfiltered, it takes the oldest", only.chase(8L, any, 0L) == crafterWant);
+			check("a held want it may no longer take is let go", (only.chase(8L, any, e -> e.wantedBy() == 0L, 0L) == serverWant) && !crafterWant.chasers().contains(8L));
+		}
 		final int varnish = 1865;
 		final int bone = 1872;
 		final long hour = 3_600_000L;

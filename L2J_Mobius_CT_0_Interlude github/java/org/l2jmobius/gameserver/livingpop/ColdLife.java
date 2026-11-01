@@ -186,6 +186,35 @@ public final class ColdLife
 		List<LivingGear.Offer> offers(Town town);
 
 		/**
+		 * @param town a town
+		 * @param buyer the bot buying
+		 * @return what this bot can buy there (a piece held back for the crafters stays open to a crafter that makes it)
+		 */
+		default List<LivingGear.Offer> offers(Town town, long buyer)
+		{
+			return offers(town);
+		}
+
+		/**
+		 * @param town a town
+		 * @return what a bot may wish for there: what it can buy, and the pieces held back for the crafters to make (it orders those)
+		 */
+		default List<LivingGear.Offer> wishable(Town town)
+		{
+			return offers(town);
+		}
+
+		/**
+		 * @param town a town
+		 * @param buyer the bot wishing
+		 * @return what this bot may wish for there (a piece it orders is one some other crafter can make)
+		 */
+		default List<LivingGear.Offer> wishable(Town town, long buyer)
+		{
+			return wishable(town);
+		}
+
+		/**
 		 * @param itemId an item
 		 * @return whether a bot may wear it when it drops
 		 */
@@ -4773,7 +4802,9 @@ public final class ColdLife
 				"gear-" + swap.piece().itemId()
 			};
 		}
-		final List<LivingGear.Offer> offers = offersIn(shop, town);
+		final List<LivingGear.Offer> offers = offersIn(shop, town, bot.getId());
+		// What it saves up for may be a piece it orders from a crafter; the Merchant never orders, so she saves only for what she can buy.
+		final List<LivingGear.Offer> wishes = isMerchant(bot) ? offers : wearable(shop, shop.wishable(town, bot.getId()));
 		// What it will have for gear in town: its purse once the loot is sold, less the supplies it buys first (counting
 		// the Scroll of Escape the trip itself uses, when it uses one rather than walking).
 		final SupplyPlanner.Params supply = supplyFor(bot, context);
@@ -4783,7 +4814,7 @@ public final class ColdLife
 		final long adena = Math.max(0L, purse(bot) - supplies.cost());
 		final long full = upgradeBudget(bot, adena, context);
 		// A few levels before its next grade it holds back the price of that grade's piece: no gear bought now eats it.
-		final LivingGear.Change ahead = nextGradeWish(bot, shop, offers);
+		final LivingGear.Change ahead = nextGradeWish(bot, shop, wishes);
 		bot.setGradeReserve((ahead == null) ? 0L : ahead.price());
 		final long budget = Math.max(0L, full - bot.getGradeReserve());
 		final GearPlanner.Valuation value = gearValue(bot, context);
@@ -4809,7 +4840,7 @@ public final class ColdLife
 			saveForGrade(bot, ahead, full);
 			return new String[3]; // only small pieces it can afford: it buys them on its next visit, no trip of their own
 		}
-		final LivingGear.Change wish = wishOf(gearOf(bot), fit, bot.getLevel(), offers, shop.items(), value, (value == null) ? 0.0 : gearHorizon(bot, context), wishCap(bot, context));
+		final LivingGear.Change wish = wishOf(gearOf(bot), fit, bot.getLevel(), wishes, shop.items(), value, (value == null) ? 0.0 : gearHorizon(bot, context), wishCap(bot, context));
 		if (wish == null)
 		{
 			saveForGrade(bot, ahead, full);
@@ -4988,7 +5019,7 @@ public final class ColdLife
 		{
 			return; // a player's request is going: the hunters' wishes wait until it is done
 		}
-		final LivingGear.Change wish = wishOf(gear, fit, bot.getLevel(), offersIn(shop, town), shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
+		final LivingGear.Change wish = wishOf(gear, fit, bot.getLevel(), wearable(shop, shop.wishable(town, bot.getId())), shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
 		if (wish == null)
 		{
 			workshop.gearClear(bot.getId());
@@ -5165,9 +5196,9 @@ public final class ColdLife
 			// In the town where its piece waits, its own money for the piece is free to spend; anywhere else it stays spoken for.
 			final GearOrders.Order mine = (workshop == null) ? null : workshop.gearOrder(bot.getId());
 			final boolean paying = (mine != null) && (mine.state() == GearOrders.State.READY) && town.name().equals(mine.town());
-			final List<LivingGear.Offer> offers = withCrafted(offersIn(shop, town), bot, workshop, town, shop);
+			final List<LivingGear.Offer> offers = withCrafted(offersIn(shop, town, bot.getId()), bot, workshop, town, shop);
 			// Worked out again here, at the level it has now: on reaching the grade the reserve is free to spend on it.
-			final LivingGear.Change ahead = nextGradeWish(bot, shop, offers);
+			final LivingGear.Change ahead = nextGradeWish(bot, shop, isMerchant(bot) ? offers : withCrafted(wearable(shop, shop.wishable(town, bot.getId())), bot, workshop, town, shop));
 			bot.setGradeReserve((ahead == null) ? 0L : ahead.price());
 			final long budget = Math.max(0L, (paying ? rawUpgradeBudget(bot, cash, context) : upgradeBudget(bot, cash, context)) - bot.getGradeReserve());
 			final List<LivingGear.Change> bought = shopPieces(bot, context, gear, fit, budget, offers, shop.items(), locked);
@@ -5455,7 +5486,7 @@ public final class ColdLife
 		{
 			return null;
 		}
-		return wishOf(gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), bot.getLevel(), offersIn(shop, town), shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
+		return wishOf(gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), bot.getLevel(), wearable(shop, shop.wishable(town, bot.getId())), shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
 	}
 
 	/** @return how far its gear is behind what its level allows (higher is weaker; 0 without gear kept per slot) */
@@ -6541,10 +6572,15 @@ public final class ColdLife
 	 * @return what a bot may buy in this town: only pieces it is allowed to wear, so a shop list can never put gear on a
 	 *         bot that the gear filter keeps off players
 	 */
-	private static List<LivingGear.Offer> offersIn(GearShop shop, Town town)
+	private static List<LivingGear.Offer> offersIn(GearShop shop, Town town, long buyer)
+	{
+		return wearable(shop, shop.offers(town, buyer));
+	}
+
+	private static List<LivingGear.Offer> wearable(GearShop shop, List<LivingGear.Offer> all)
 	{
 		final List<LivingGear.Offer> offers = new ArrayList<>();
-		for (LivingGear.Offer offer : shop.offers(town))
+		for (LivingGear.Offer offer : all)
 		{
 			if (shop.wearable(offer.piece().itemId()))
 			{

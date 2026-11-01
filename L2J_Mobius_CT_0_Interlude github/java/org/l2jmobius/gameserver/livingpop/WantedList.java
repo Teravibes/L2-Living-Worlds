@@ -198,21 +198,31 @@ public final class WantedList
 	 */
 	public synchronized Entry chase(long hunter, java.util.function.IntToDoubleFunction rateOf, long now)
 	{
+		return chase(hunter, rateOf, entry -> true, now);
+	}
+
+	/**
+	 * As {@link #chase(long, java.util.function.IntToDoubleFunction, long)}, only for the entries this hunter may take: one
+	 * it chases that it may no longer take is let go.
+	 * @param may the entries it may take
+	 */
+	public synchronized Entry chase(long hunter, java.util.function.IntToDoubleFunction rateOf, java.util.function.Predicate<Entry> may, long now)
+	{
 		expire(now);
 		final String held = _chasing.get(hunter);
 		if (held != null)
 		{
 			final Entry entry = _entries.get(held);
-			if (entry != null)
+			if ((entry != null) && may.test(entry))
 			{
 				return entry;
 			}
-			_chasing.remove(hunter);
+			release(hunter);
 		}
 		final Params params = _params;
 		for (Entry entry : _entries.values())
 		{
-			if (entry.wantedBy() == hunter)
+			if ((entry.wantedBy() == hunter) || !may.test(entry))
 			{
 				continue;
 			}

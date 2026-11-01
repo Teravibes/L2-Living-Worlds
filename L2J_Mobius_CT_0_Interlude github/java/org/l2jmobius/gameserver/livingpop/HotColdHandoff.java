@@ -1690,7 +1690,7 @@ public class HotColdHandoff
 		final Integer rowWeapon = slots ? LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON) : null;
 		if (slots && (!bot.getGear().equals(gear) || ((rowWeapon != null) && !rowWeapon.equals(phantoms.livingGearOf(player).get(LivingGear.Slot.WEAPON)))))
 		{
-			phantoms.livingWearGear(player, LivingGear.items(LivingGear.decode(bot.getGear())));
+			phantoms.livingWearGear(player, LivingGear.items(LivingGear.decode(bot.getGear())), bot.getEnchants());
 		}
 		// Shopping, a gatekeeper fee or a new potion grade for its level: bring the live inventory in line with the row.
 		final int gearTierNow = bot.getGearTier();
@@ -2776,12 +2776,13 @@ public class HotColdHandoff
 		final long sp = Math.max(0L, bot.getSp());
 		// With gear kept per slot it wears exactly its row's pieces; a row not converted yet keeps the tier look.
 		final List<Integer> gear = ((_life != null) && (_life.gear() != null) && (bot.getGear() != null)) ? LivingGear.items(LivingGear.decode(bot.getGear())) : null;
+		final Map<Integer, Integer> enchants = bot.getEnchants(); // the pieces it enchanted cold are worn at their enchant
 		final long generation = _generation.get(); // this run's token; a stop bumps it so this callback can detect a restart
 		ThreadPool.execute(() ->
 		{
 			try
 			{
-				final Player phantom = PhantomManager.getInstance().spawnLivingPopulationPhantom(id, charId, name, classId, level, expIntoLevel, adena, gearLevel, gear, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location);
+				final Player phantom = PhantomManager.getInstance().spawnLivingPopulationPhantom(id, charId, name, classId, level, expIntoLevel, adena, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location);
 				if (phantom == null)
 				{
 					failActivation(generation, bot, "spawn returned null");
@@ -3485,6 +3486,7 @@ public class HotColdHandoff
 		if (!bag.worn().isEmpty())
 		{
 			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+			bot.setEnchants(PhantomManager.getInstance().livingEnchantsOf(player));
 		}
 	}
 
@@ -3520,6 +3522,7 @@ public class HotColdHandoff
 		{
 			// Left the world outside the simulation: only read what it wears, do not touch its bag.
 			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+			bot.setEnchants(PhantomManager.getInstance().livingEnchantsOf(player));
 			return;
 		}
 		final LivingGear.Fit fit = ColdLife.fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
@@ -3551,6 +3554,7 @@ public class HotColdHandoff
 			bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + bag.loot()));
 		}
 		ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+		bot.setEnchants(PhantomManager.getInstance().livingEnchantsOf(player));
 	}
 
 	/** The progress a cooled bot carries back to its row, in plain words for its decision log. */

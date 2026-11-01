@@ -2695,6 +2695,7 @@ public class PhantomManager implements IXmlReader
 	 * @param adena the cold row's adena, which the character's purse is set to (Phase 4 shared economy)
 	 * @param gearLevel the gear level to equip, gated to the bot's owned gear tier; 0 or less renders the newbie starter
 	 * @param gear the exact items it wears (its gear kept per slot), or null to equip by {@code gearLevel}
+	 * @param enchants each worn item's enchant (item id to level; ColdBot.getEnchants)
 	 * @param soulshots the soulshots (or spiritshots) the bot owns, seeded into its inventory
 	 * @param potionId the healing potion a player of its level buys
 	 * @param potions the healing potions the bot owns, seeded into its inventory
@@ -2703,7 +2704,7 @@ public class PhantomManager implements IXmlReader
 	 * @param location where to drop the character
 	 * @return the spawned player, or {@code null} on failure
 	 */
-	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location)
+	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location)
 	{
 		if (location == null)
 		{
@@ -2812,7 +2813,7 @@ public class PhantomManager implements IXmlReader
 		{
 			// finishSpawn re-levels a loaded character too when we pass the (higher) cold level: outfit() only ever adds
 			// the experience gap, so this brings a behind character up and never demotes one that is somehow ahead.
-			final LivingLoadout loadout = new LivingLoadout(classId, gearLevel, gear, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills);
+			final LivingLoadout loadout = new LivingLoadout(classId, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills);
 			final Player result = finishSpawn(phantom, spawnLocation, targetLevel, mage, BuddyRole.NONE, null, loadedRegular, 0, loadout);
 			if (result == null)
 			{
@@ -3060,6 +3061,7 @@ public class PhantomManager implements IXmlReader
 	 * @param gearLevel the level whose gear to equip, gated to the bot's owned gear tier; 0 or less means the real newbie
 	 *            starter loadout (a brand-new bot that has bought nothing)
 	 * @param gear the exact items it wears, or null to equip by {@code gearLevel}
+	 * @param enchants each worn item's enchant (item id to level), or null
 	 * @param soulshots how many soulshots (or spiritshots) the bot owns
 	 * @param potionId the healing potion it carries (the one a player of its level buys)
 	 * @param potions how many healing potions the bot owns
@@ -3068,7 +3070,7 @@ public class PhantomManager implements IXmlReader
 	 * @param sp its SP (used only when {@code skills} is tracked)
 	 * @param skills the skills it has learned (skill id to level), or null to give it every skill of its level
 	 */
-	public record LivingLoadout(int classId, int gearLevel, List<Integer> gear, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills)
+	public record LivingLoadout(int classId, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills)
 	{
 	}
 
@@ -3107,7 +3109,7 @@ public class PhantomManager implements IXmlReader
 		if (loadout.gear() != null)
 		{
 			// Gear kept per slot: exactly the pieces the row says it wears, bought or found, nothing made up.
-			livingWearGear(phantom, loadout.gear());
+			livingWearGear(phantom, loadout.gear(), loadout.enchants());
 			weapon = phantom.getActiveWeaponItem();
 		}
 		else if (loadout.gearLevel() <= 0)
@@ -3977,6 +3979,15 @@ public class PhantomManager implements IXmlReader
 	 */
 	public void livingWearGear(Player phantom, List<Integer> gear)
 	{
+		livingWearGear(phantom, gear, null);
+	}
+
+	/**
+	 * As above, each piece at its enchant (item id to level; a piece not in the map is +0), or the enchants left as they are when null.
+	 * @param enchants the bot's enchants (ColdBot.getEnchants), or null
+	 */
+	public void livingWearGear(Player phantom, List<Integer> gear, Map<Integer, Integer> enchants)
+	{
 		final Weapon before = phantom.getActiveWeaponItem();
 		final List<Integer> wanted = new ArrayList<>(gear);
 		wanted.removeIf(CursedWeaponsManager.getInstance()::isCursed); // the real one is equipped on load (equipHeld); one lost while cold must not come back as a copy
@@ -3993,13 +4004,20 @@ public class PhantomManager implements IXmlReader
 				phantom.getInventory().unEquipItemInSlot(slot);
 				phantom.getInventory().destroyItem(ItemProcessType.DESTROY, item, phantom, null);
 			}
+			else if ((enchants != null) && !CursedWeaponsManager.getInstance().isCursed(item.getId()) && (item.getEnchantLevel() != enchants.getOrDefault(item.getId(), 0)))
+			{
+				// Its enchant changed while it was cold: off, enchanted, on again, so the stat bonuses follow (stock equip applies them).
+				phantom.getInventory().unEquipItemInSlot(slot);
+				item.setEnchantLevel(enchants.getOrDefault(item.getId(), 0));
+				phantom.getInventory().equipItem(item);
+			}
 		}
 		for (int itemId : wanted)
 		{
 			final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
 			if (canEquip(phantom, template) && !(phantom.isCursedWeaponEquipped() && (template instanceof Weapon)))
 			{
-				equip(phantom, template);
+				equip(phantom, template, (enchants == null) ? 0 : enchants.getOrDefault(itemId, 0));
 			}
 		}
 		livingWeaponChanged(phantom, before);
@@ -4132,6 +4150,24 @@ public class PhantomManager implements IXmlReader
 				phantom.sendInfo(player);
 			}
 		});
+	}
+
+	/**
+	 * @param phantom a Living Population bot
+	 * @return the enchant of each item it wears (item id to level, only those above +0)
+	 */
+	public Map<Integer, Integer> livingEnchantsOf(Player phantom)
+	{
+		final Map<Integer, Integer> enchants = new HashMap<>();
+		for (int slot : LIVING_GEAR_SLOTS)
+		{
+			final Item item = phantom.getInventory().getPaperdollItem(slot);
+			if ((item != null) && (item.getEnchantLevel() > 0) && ((item.getTemplate() instanceof Weapon) || (item.getTemplate() instanceof Armor)))
+			{
+				enchants.merge(item.getId(), item.getEnchantLevel(), Math::max);
+			}
+		}
+		return enchants;
 	}
 
 	/**

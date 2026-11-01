@@ -1469,6 +1469,111 @@ public final class ColdLife
 		return true;
 	}
 
+	private static volatile boolean _enchanting = true;
+
+	/** @param on whether bots read the enchant scrolls they find on their gear (BotEnchanting) */
+	public static void setEnchanting(boolean on)
+	{
+		_enchanting = on;
+	}
+
+	/** @return whether the scroll is one the bot reads on what it wears, or on the gear of its next grade soon (it keeps it rather than sell it) */
+	private static boolean usableScroll(ColdBot bot, Enchanting.Scroll scroll, Context context)
+	{
+		final int allowed = LivingGear.allowedGrade(bot.getLevel());
+		final int next = LivingGear.nextGradeLevel(bot.getLevel());
+		final int ahead = (context.storage() == null) ? 0 : context.storage().futureGearLevels();
+		if ((scroll.grade() == (allowed + 1)) && (next > 0) && ((next - bot.getLevel()) <= ahead))
+		{
+			return true; // for the gear of the grade it reaches soon
+		}
+		final GearShop shop = context.gear();
+		return (shop != null) && (bot.getGear() != null) && (enchantTarget(bot, gearOf(bot), scroll, shop.items(), context) != null); // a piece it wears still wants it (of any grade: it may still wear lower-grade gear)
+	}
+
+	/**
+	 * A bot reads the enchant scrolls it holds on the gear it wears, by the stock odds (Enchanting): every piece of the scroll's grade to the safe
+	 * level (+3, +4 for a full-body armor), past it with blessed scrolls up to Enchanting.BLESSED_TARGET, and with normal scrolls only a gambler, only
+	 * on its weapon, and only while it could buy the weapon again. A weapon scroll goes on the weapon, an armor scroll on the least enchanted armor
+	 * or jewelry piece of its grade. A normal scroll that fails breaks the piece into crystals; a blessed one sets it back to +0. Cold bots only
+	 * (a live character's items are left as they are).
+	 * shortcut: a piece worn twice (two of one ring) is not enchanted (enchants are kept per item id); a broken piece gives its base crystals,
+	 * without the enchant's extra ones; scrolls come only from drops and spoils (the bots do not buy them from the town traders).
+	 */
+	public static void enchantGear(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final GearShop shop = context.gear();
+		if (!_enchanting || bot.isHotLock() || (shop == null) || (bot.getGear() == null))
+		{
+			return;
+		}
+		final LivingGear.Items items = shop.items();
+		for (Map.Entry<Integer, Long> held : new TreeMap<>(bot.getItems().held()).entrySet())
+		{
+			final Enchanting.Scroll scroll = Enchanting.scroll(held.getKey());
+			long left = (scroll == null) ? 0L : held.getValue();
+			while (left > 0L)
+			{
+				final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+				final LivingGear.Slot slot = enchantTarget(bot, gear, scroll, items, context);
+				if ((slot == null) || !bot.getItems().remove(scroll.itemId(), 1L))
+				{
+					break;
+				}
+				left--;
+				final LivingGear.Piece piece = items.piece(gear.get(slot));
+				final int level = bot.getEnchant(piece.itemId());
+				if (context.random().nextDouble() < Enchanting.chance(level, piece.fullBody()))
+				{
+					bot.setEnchant(piece.itemId(), level + 1);
+					events.add(new DecisionLog.Event(null, "Enchanted its " + piece.name() + " to +" + (level + 1)));
+				}
+				else if (scroll.blessed())
+				{
+					bot.setEnchant(piece.itemId(), 0);
+					events.add(new DecisionLog.Event(null, "Its " + piece.name() + " failed at +" + (level + 1) + " with a blessed scroll and went back to +0"));
+				}
+				else
+				{
+					gear.remove(slot);
+					setGear(bot, gear, shop); // the enchant record goes with it
+					final Crystallizer.Items crystals = (context.storage() == null) ? null : context.storage().crystalItems();
+					final Crystallizer.Yield yield = (crystals == null) ? null : crystals.yield(piece.itemId());
+					if ((yield != null) && (yield.crystals() > 0L))
+					{
+						bot.getItems().takeIn(yield.crystalItem(), yield.crystals());
+					}
+					events.add(new DecisionLog.Event("enchant-broke", "Its " + piece.name() + " broke trying for +" + (level + 1) + ((yield == null) ? "" : (" and left " + DecisionLog.num(yield.crystals()) + " crystals"))));
+				}
+			}
+		}
+	}
+
+	/** @return the worn slot a scroll goes on, or null when no piece wants it */
+	private static LivingGear.Slot enchantTarget(ColdBot bot, Map<LivingGear.Slot, Integer> gear, Enchanting.Scroll scroll, LivingGear.Items items, Context context)
+	{
+		LivingGear.Slot best = null;
+		int bestLevel = Integer.MAX_VALUE;
+		for (Map.Entry<LivingGear.Slot, Integer> entry : gear.entrySet())
+		{
+			final LivingGear.Piece piece = items.piece(entry.getValue());
+			final boolean onWeapon = entry.getKey() == LivingGear.Slot.WEAPON;
+			if ((piece == null) || (piece.grade() != scroll.grade()) || (onWeapon != scroll.weapon()) || piece.shadow() || (java.util.Collections.frequency(gear.values(), entry.getValue()) > 1))
+			{
+				continue;
+			}
+			final long price = Math.max(context.priceBook().listPrice(piece.itemId()), piece.sellPrice() * 2L);
+			final int level = bot.getEnchant(piece.itemId());
+			final int target = Enchanting.target(scroll, onWeapon, piece.fullBody(), Enchanting.gambler(bot.getId()), (price > 0L) && (bot.getAdena() >= price));
+			if ((level < target) && (level < bestLevel))
+			{
+				best = entry.getKey();
+				bestLevel = level;
+			}
+		}
+		return best;
+	}
+
 	private static void finishErrands(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{
 		final ZoneCatalog catalog = context.catalog();
@@ -1535,7 +1640,15 @@ public final class ColdLife
 		}
 
 		// Gear, piece by piece, with what is left after supplies (none while it saves for a paid quest stop).
-		if (questCost(bot, context) <= 0L)
+		final boolean buysGear = questCost(bot, context) <= 0L;
+		if (buysGear)
+		{
+			shopGear(bot, town, context, events, now);
+		}
+		// Then it reads the enchant scrolls it found on the gear it wears now (not on a piece it was about to replace); a piece that breaks is bought again.
+		final String worn = bot.getGear();
+		enchantGear(bot, context, events);
+		if (buysGear && !java.util.Objects.equals(worn, bot.getGear()))
 		{
 			shopGear(bot, town, context, events, now);
 		}
@@ -5512,7 +5625,7 @@ public final class ColdLife
 			final LivingGear.Change ahead = nextGradeWish(bot, shop, offers);
 			bot.setGradeReserve((ahead == null) ? 0L : ahead.price());
 			final long budget = Math.max(0L, (paying ? rawUpgradeBudget(bot, cash, context) : upgradeBudget(bot, cash, context)) - bot.getGradeReserve());
-			final List<LivingGear.Change> bought = shopPieces(bot, context, gear, fit, budget, offers, shop.items(), locked);
+			final List<LivingGear.Change> bought = shopPieces(bot, context, gear, fit, budget, offers, withEnchants(bot, shop.items()), locked);
 			if (bought.isEmpty())
 			{
 				break;
@@ -5585,7 +5698,7 @@ public final class ColdLife
 		{
 			return 0L;
 		}
-		final LivingGear.Items items = shop.items();
+		final LivingGear.Items items = withEnchants(bot, shop.items()); // a dropped piece is weighed against its enchanted gear
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final List<LivingGear.Piece> pieces = new ArrayList<>();
 		final List<String> kept = new ArrayList<>();
@@ -5689,6 +5802,18 @@ public final class ColdLife
 		{
 			return keep;
 		}
+		// Enchant scrolls of its grade (or the next, soon) wait for its gear (enchantGear).
+		if (_enchanting)
+		{
+			for (Map.Entry<Integer, Long> entry : held.entrySet())
+			{
+				final Enchanting.Scroll scroll = Enchanting.scroll(entry.getKey());
+				if ((scroll != null) && usableScroll(bot, scroll, context))
+				{
+					keep.put(entry.getKey(), entry.getValue());
+				}
+			}
+		}
 		// The noblesse path's items wait in the bag for the quest that hands them over.
 		for (Map.Entry<Integer, Long> pathItem : pathItems(bot).entrySet())
 		{
@@ -5730,7 +5855,7 @@ public final class ColdLife
 		final GearShop shop = context.gear();
 		if ((shop != null) && (bot.getGear() != null))
 		{
-			final LivingGear.Items items = shop.items();
+			final LivingGear.Items items = withEnchants(bot, shop.items()); // as wearing weighs them (findDrops): a drop that loses to its +N piece is not kept
 			final List<LivingGear.Piece> pieces = new ArrayList<>();
 			for (Map.Entry<Integer, Long> entry : held.entrySet())
 			{
@@ -6299,7 +6424,7 @@ public final class ColdLife
 	/** As {@link #statsOf(ColdBot, GearShop, ZoneCombat)} for gear it might wear: the same sums over the given set. */
 	static ZoneCombat.Stats statsOf(ColdBot bot, Map<LivingGear.Slot, Integer> gear, GearShop shop, ZoneCombat combat)
 	{
-		final LivingGear.Items items = shop.items();
+		final LivingGear.Items items = withEnchants(bot, shop.items()); // its enchanted pieces count with FuncEnchant's bonuses
 		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
 		final boolean mage = ZoneCombat.roleOf(bot.getClassId()) == ZoneCombat.Role.MAGE;
 		final LivingGear.Piece weapon = piece(gear, LivingGear.Slot.WEAPON, items);
@@ -6342,6 +6467,20 @@ public final class ColdLife
 			}
 		}
 		return (double) have / ids.length;
+	}
+
+	/**
+	 * @return the gear as the bot's enchants make it: a piece it has enchanted counts at its enchanted stats (Enchanting.boost), so its stats count
+	 *         the enchant and the gear planner weighs a new piece against what it really wears
+	 */
+	public static LivingGear.Items withEnchants(ColdBot bot, LivingGear.Items items)
+	{
+		final Map<Integer, Integer> enchants = bot.getEnchants();
+		if (enchants.isEmpty())
+		{
+			return items;
+		}
+		return itemId -> Enchanting.boost(items.piece(itemId), enchants.getOrDefault(itemId, 0));
 	}
 
 	private static LivingGear.Piece piece(Map<LivingGear.Slot, Integer> gear, LivingGear.Slot slot, LivingGear.Items items)

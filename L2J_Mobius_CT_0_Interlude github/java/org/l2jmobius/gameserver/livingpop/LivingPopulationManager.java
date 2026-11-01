@@ -5730,7 +5730,7 @@ public class LivingPopulationManager
 	/** @return the key a bot's body and matchup rows are shared under */
 	private static String coldKey(ColdBot bot, List<Integer> gear, ColdRotation.Shots shots, Map<Integer, Long> reagents, int[] newbie, int[] pet)
 	{
-		return bot.getClassId() + "/" + bot.getLevel() + "/" + bot.getSkills() + "/" + new java.util.TreeSet<>(gear) + "/" + shots + "/" + reagents.keySet() + "/p" + bot.getCarriedState().penalty() + "/n" + java.util.Arrays.toString(newbie) + ((pet == null) ? "" : ("/pet" + pet[0] + ":" + pet[1]));
+		return bot.getClassId() + "/" + bot.getLevel() + "/" + bot.getSkills() + "/" + new java.util.TreeSet<>(gear) + "/" + shots + "/" + reagents.keySet() + "/p" + bot.getCarriedState().penalty() + "/n" + java.util.Arrays.toString(newbie) + ((pet == null) ? "" : ("/pet" + pet[0] + ":" + pet[1])) + (bot.getEnchants().isEmpty() ? "" : ("/e" + new java.util.TreeMap<>(bot.getEnchants())));
 	}
 
 	/**
@@ -6009,7 +6009,7 @@ public class LivingPopulationManager
 		Player body = bodies.get(key);
 		if (body == null)
 		{
-			body = ColdBody.bot(bot.getClassId(), bot.getLevel(), (bot.getSkills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, gear);
+			body = ColdBody.bot(bot.getClassId(), bot.getLevel(), (bot.getSkills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, gear, bot.getEnchants());
 			if (body == null)
 			{
 				return null;
@@ -10752,6 +10752,7 @@ public class LivingPopulationManager
 		if (life.gear() != null)
 		{
 			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), life.gear());
+			bot.setEnchants(PhantomManager.getInstance().livingEnchantsOf(player)); // its +N pieces stay +N on a later wear
 		}
 		// What it carries now, so its first decision is not a restock trip it does not need (and the first supply sync
 		// does not overwrite the character's real stacks with an empty row).

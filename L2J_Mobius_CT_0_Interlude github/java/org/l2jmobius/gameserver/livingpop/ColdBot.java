@@ -19,6 +19,7 @@
 package org.l2jmobius.gameserver.livingpop;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -97,6 +98,7 @@ public class ColdBot
 	private boolean _onSub; // whether the subclass is its active class
 	private boolean _noble;
 	private String _otherClass; // the class not active now, ClassRecord text (null without a subclass)
+	private volatile String _enchants = ""; // the enchant of the gear it owns, "itemId:level;..." (Enchanting)
 	private final DecisionLog _decisions = new DecisionLog(this); // its own: decisions reach the analysis export with the bot
 	// Lifetime hunting counters for the monitor, persisted next to the decision log in stats_json (no schema change).
 	private volatile double _partyDeathFactor; // zone model: the death factor while hunting in the virtual party (0 = hunting alone); not saved
@@ -1363,6 +1365,114 @@ public class ColdBot
 	public void setGear(String gear)
 	{
 		_gear = gear;
+		keepEnchants();
+	}
+
+	/**
+	 * @return the enchant of each item it owns, by item id (two worn pieces of one item share it)
+	 * shortcut: keyed by item id only, so its main class and subclass share the enchant of an item id both wear (one record, not one per class).
+	 */
+	public Map<Integer, Integer> getEnchants()
+	{
+		final Map<Integer, Integer> out = new HashMap<>();
+		for (String part : _enchants.split(";"))
+		{
+			final int colon = part.indexOf(':');
+			if (colon > 0)
+			{
+				try
+				{
+					out.put(Integer.parseInt(part.substring(0, colon)), Integer.parseInt(part.substring(colon + 1)));
+				}
+				catch (NumberFormatException e)
+				{
+					// a damaged entry is dropped
+				}
+			}
+		}
+		return out;
+	}
+
+	/** @return the enchant of an item it owns (0 when not enchanted) */
+	public int getEnchant(int itemId)
+	{
+		return getEnchants().getOrDefault(itemId, 0);
+	}
+
+	/** Sets an item's enchant (0 clears it). */
+	public void setEnchant(int itemId, int level)
+	{
+		final Map<Integer, Integer> enchants = getEnchants();
+		if (level > 0)
+		{
+			enchants.put(itemId, level);
+		}
+		else
+		{
+			enchants.remove(itemId);
+		}
+		_enchants = encodeEnchants(enchants);
+	}
+
+	/**
+	 * @param enchants every item's enchant on the class it is on (what a live character wore); the pieces of its other class keep their enchant
+	 */
+	public void setEnchants(Map<Integer, Integer> enchants)
+	{
+		final Map<Integer, Integer> merged = new HashMap<>(enchants);
+		final ClassRecord other = ClassRecord.decode(_otherClass);
+		final Map<LivingGear.Slot, Integer> otherWorn = (other == null) ? null : LivingGear.decode(other.gear());
+		if (otherWorn != null)
+		{
+			getEnchants().forEach((itemId, level) ->
+			{
+				if (otherWorn.containsValue(itemId))
+				{
+					merged.putIfAbsent(itemId, level); // what the live character wore wins on an item both classes wear
+				}
+			});
+		}
+		_enchants = encodeEnchants(merged);
+		keepEnchants();
+	}
+
+	private static String encodeEnchants(Map<Integer, Integer> enchants)
+	{
+		final StringBuilder sb = new StringBuilder();
+		for (Map.Entry<Integer, Integer> entry : new java.util.TreeMap<>(enchants).entrySet())
+		{
+			if (entry.getValue() > 0)
+			{
+				sb.append((sb.length() == 0) ? "" : ";").append(entry.getKey()).append(':').append(entry.getValue());
+			}
+		}
+		return sb.toString();
+	}
+
+	/** Forgets the enchant of items it no longer wears on either class (sold, replaced, broken). */
+	private void keepEnchants()
+	{
+		if (_enchants.isEmpty())
+		{
+			return;
+		}
+		final Set<Integer> owned = new java.util.HashSet<>();
+		final Map<LivingGear.Slot, Integer> worn = LivingGear.decode(_gear);
+		if (worn != null)
+		{
+			owned.addAll(worn.values());
+		}
+		final ClassRecord other = ClassRecord.decode(_otherClass);
+		final Map<LivingGear.Slot, Integer> otherWorn = (other == null) ? null : LivingGear.decode(other.gear());
+		if (otherWorn != null)
+		{
+			owned.addAll(otherWorn.values());
+		}
+		final Map<Integer, Integer> enchants = getEnchants();
+		if (enchants.keySet().retainAll(owned))
+		{
+			_enchants = encodeEnchants(enchants);
+		}
 	}
 
 	/** @return the travel or town step in progress (Phase 5), or null while hunting */
@@ -1550,9 +1660,9 @@ public class ColdBot
 		{
 			extra.append(",\"clan\":").append(_clanLife.toJson());
 		}
-		if ((_subClass != 0) || _noble || (_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0))
+		if ((_subClass != 0) || _noble || !_enchants.isEmpty() || (_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0))
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_subClass != 0) ? (",\"subClass\":" + _subClass + ",\"onSub\":" + _onSub + ",\"otherClass\":\"" + _otherClass + "\"") : "") + (_noble ? ",\"noble\":true" : "") + "}");
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_subClass != 0) ? (",\"subClass\":" + _subClass + ",\"onSub\":" + _onSub + ",\"otherClass\":\"" + _otherClass + "\"") : "") + (_noble ? ",\"noble\":true" : "") + (_enchants.isEmpty() ? "" : (",\"enchants\":\"" + _enchants + "\"")) + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
 	}
@@ -1583,6 +1693,7 @@ public class ColdBot
 		_onSub = false;
 		_noble = false;
 		_otherClass = null;
+		_enchants = "";
 		setCarry(0, 0L, null);
 		_traits = null;
 		_partners.clear();
@@ -1658,6 +1769,10 @@ public class ColdBot
 					_otherClass = other;
 				}
 				_noble = Boolean.TRUE.equals(counters.get("noble"));
+				if (counters.get("enchants") instanceof String enchants)
+				{
+					_enchants = enchants;
+				}
 				if (counters.get("petRun") instanceof String petRun)
 				{
 					_petRun = petRun;

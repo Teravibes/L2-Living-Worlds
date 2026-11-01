@@ -66,6 +66,12 @@ public final class ColdBody
 	 */
 	public static Player bot(int classId, int level, Map<Integer, Integer> skills, Iterable<Integer> gear)
 	{
+		return bot(classId, level, skills, gear, Map.of());
+	}
+
+	/** As above, its gear at these enchants (item id to level: the stock FuncEnchant bonuses then count in its stats). */
+	public static Player bot(int classId, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, Map<Integer, Integer> enchants)
+	{
 		final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
 		final PlayerTemplate template = (playerClass == null) ? null : PlayerTemplateData.getInstance().getTemplate(playerClass);
 		if (template == null)
@@ -75,7 +81,7 @@ public final class ColdBody
 		final Player body = Player.createDetached(template);
 		try
 		{
-			return dress(body, playerClass, level, skills, gear);
+			return dress(body, playerClass, level, skills, gear, enchants);
 		}
 		catch (RuntimeException e)
 		{
@@ -84,7 +90,7 @@ public final class ColdBody
 		}
 	}
 
-	private static Player dress(Player body, PlayerClass playerClass, int level, Map<Integer, Integer> skills, Iterable<Integer> gear)
+	private static Player dress(Player body, PlayerClass playerClass, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, Map<Integer, Integer> enchants)
 	{
 		body.setBaseClass(playerClass);
 		body.getStat().setLevel((byte) Math.max(1, level));
@@ -102,7 +108,9 @@ public final class ColdBody
 			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 			if (item != null)
 			{
-				body.getInventory().equipItem(new Item(IdManager.getInstance().getNextId(), item));
+				final Item worn = new Item(IdManager.getInstance().getNextId(), item);
+				worn.setEnchantLevel(enchants.getOrDefault(itemId, 0));
+				body.getInventory().equipItem(worn);
 			}
 		}
 		body.setCurrentHpMp(body.getMaxHp(), body.getMaxMp());

@@ -37,6 +37,7 @@ import org.l2jmobius.gameserver.livingpop.ClanLife;
 import org.l2jmobius.gameserver.livingpop.ColdFishing;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
+import org.l2jmobius.gameserver.livingpop.Enchanting;
 import org.l2jmobius.gameserver.livingpop.ColdCursed;
 import org.l2jmobius.gameserver.livingpop.ColdQuest;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
@@ -156,6 +157,7 @@ public class LivingTravelTest
 		testColdQuest();
 		testColdQuestShortcuts();
 		testNoblessePath();
+		testBotEnchanting();
 		testSideQuestPicking();
 		testSideQuestReview();
 		testPetQuest();
@@ -3682,6 +3684,138 @@ public class LivingTravelTest
 
 	/** The three shortcuts of the quest runner fixed together: quest experience levels the bot, a far NPC costs the walk, Q402's SP follows its coins. */
 	/** Subclasses by the village masters' rules, the row's two classes, and the noblesse path (Q234, Q373, Q235, a subclass, the Possessor quests). */
+	private static void testBotEnchanting() throws Exception
+	{
+		// The stock bonuses (FuncEnchant) and odds (EnchantItemGroups.xml).
+		check("weapon P.Atk per level: D 2, C/B 3 (two-handed 4, bow 6), A 4, S 5; double past +3", (Enchanting.pAtkBonus(1, false, false, 3) == 6) && (Enchanting.pAtkBonus(1, true, true, 4) == 20) && (Enchanting.pAtkBonus(3, false, false, 5) == 21) && (Enchanting.pAtkBonus(2, true, false, 3) == 12) && (Enchanting.pAtkBonus(4, false, false, 4) == 20) && (Enchanting.pAtkBonus(5, true, true, 3) == 30));
+		check("weapon M.Atk per level: D 2, C to A 3, S 4; double past +3", (Enchanting.mAtkBonus(1, 4) == 10) && (Enchanting.mAtkBonus(4, 3) == 9) && (Enchanting.mAtkBonus(5, 5) == 28));
+		check("armor and jewelry: 1 a level, 3 past +3", (Enchanting.defBonus(3) == 3) && (Enchanting.defBonus(6) == 12) && (Enchanting.defBonus(0) == 0));
+		check("sure to +3 (+4 full body), then 66%, none from +16", (Enchanting.chance(2, false) == 1.0) && (Enchanting.chance(3, false) == 0.66) && (Enchanting.chance(3, true) == 1.0) && (Enchanting.chance(15, false) == 0.66) && (Enchanting.chance(16, false) == 0.0));
+		check("scroll table: EWD, blessed EAS", (Enchanting.scroll(955).grade() == 1) && Enchanting.scroll(955).weapon() && !Enchanting.scroll(955).blessed() && (Enchanting.scroll(6578).grade() == 5) && !Enchanting.scroll(6578).weapon() && Enchanting.scroll(6578).blessed() && (Enchanting.scroll(57) == null));
+		int gamblers = 0;
+		long calm = -1L;
+		long bold = -1L;
+		for (long id = 1L; id <= 1000L; id++)
+		{
+			final boolean g = Enchanting.gambler(id);
+			gamblers += g ? 1 : 0;
+			calm = ((calm < 0L) && !g) ? id : calm;
+			bold = ((bold < 0L) && g) ? id : bold;
+		}
+		check("about a third of the bots gamble", (gamblers > 250) && (gamblers < 350));
+
+		// A D sword and a D chest; scrolls in the bag.
+		final Map<Integer, LivingGear.Piece> pieces = new HashMap<>();
+		pieces.put(800, new LivingGear.Piece(800, "Sword of D", LivingGear.Kind.WEAPON, 1, "SWORD", false, false, false, 100, 50, 0, 0, 10_000L));
+		pieces.put(801, new LivingGear.Piece(801, "Chest of D", LivingGear.Kind.CHEST, 1, "HEAVY", false, false, false, 0, 0, 60, 0, 8000L));
+		pieces.put(802, new LivingGear.Piece(802, "Ring of D", LivingGear.Kind.RING, 1, "NONE", false, false, false, 0, 0, 0, 20, 2000L));
+		final ColdLife.GearShop shop = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return pieces::get;
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return WARRIOR;
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return List.of();
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return true;
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return 10;
+			}
+		};
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
+		final ColdLife.Context context = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(3), null, level -> 0L, null, null, shop);
+		final ColdBot careful = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
+		careful.setId(calm);
+		careful.setGear("weapon:800,chest:801,ring1:802,ring2:802");
+		careful.getItems().takeIn(955, 5L);
+		careful.getItems().takeIn(956, 5L);
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		ColdLife.enchantGear(careful, context, log);
+		check("a careful bot takes its weapon and armor to the safe +3 and keeps the rest", (careful.getEnchant(800) == 3) && (careful.getEnchant(801) == 3) && (careful.getItems().held().getOrDefault(955, 0L) == 2L) && (careful.getItems().held().getOrDefault(956, 0L) == 2L));
+		check("two of one ring are not enchanted", careful.getEnchant(802) == 0);
+		check("the enchant counts in its stats", (ColdLife.withEnchants(careful, pieces::get).piece(800).pAtk() == 106) && (ColdLife.withEnchants(careful, pieces::get).piece(801).pDef() == 63));
+		final ColdBot reloaded = new ColdBot();
+		reloaded.setGear(careful.getGear());
+		reloaded.setStatsJson(careful.getStatsJson());
+		check("enchants survive a save", (reloaded.getEnchant(800) == 3) && (reloaded.getEnchant(801) == 3));
+		careful.setGear("weapon:800,ring1:802,ring2:802");
+		check("a piece it no longer wears loses its enchant record", (careful.getEnchant(801) == 0) && (careful.getEnchant(800) == 3));
+
+		final ColdBot blessed = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
+		blessed.setId(calm);
+		blessed.setGear("weapon:800");
+		blessed.getItems().takeIn(6575, 40L);
+		ColdLife.enchantGear(blessed, context, log);
+		check("blessed scrolls take it to +6 and a failure only sets it back", (blessed.getEnchant(800) == 6) && "weapon:800".equals(blessed.getGear()));
+
+		final ColdBot poor = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
+		poor.setId(bold);
+		poor.setGear("weapon:800");
+		poor.getItems().takeIn(955, 10L);
+		ColdLife.enchantGear(poor, context, log);
+		check("a gambler that could not buy the weapon again stops at +3", (poor.getEnchant(800) == 3) && (poor.getItems().held().getOrDefault(955, 0L) == 7L));
+
+		int broke = 0;
+		int reached = 0;
+		for (int i = 0; i < 40; i++)
+		{
+			final ColdBot gambler = bot(25, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+			gambler.setId(bold);
+			gambler.setGear("weapon:800");
+			gambler.getItems().takeIn(955, 10L);
+			ColdLife.enchantGear(gambler, context, log);
+			if (gambler.getGear().contains("weapon:800"))
+			{
+				reached += (gambler.getEnchant(800) == 5) ? 1 : 0;
+			}
+			else
+			{
+				broke += (gambler.getEnchant(800) == 0) ? 1 : 0;
+			}
+		}
+		check("a gambler with the money goes for +5: some reach it, some break the weapon", (broke > 0) && (reached > 0) && ((broke + reached) == 40));
+		check("a broken weapon is logged", log.stream().anyMatch(e -> e.text().startsWith("Its Sword of D broke trying for +")));
+
+		// Review fixes: lower-grade scrolls it still uses are kept, a drop is weighed against its +N piece, a subclass keeps the main class's enchants.
+		pieces.put(803, new LivingGear.Piece(803, "Blade of D", LivingGear.Kind.WEAPON, 1, "SWORD", false, false, false, 104, 50, 0, 0, 10_000L));
+		final ColdLife.Context kept = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(3), null, level -> 0L, null, null, shop, null, null, storageContext(10, null).storage());
+		final ColdBot lagging = bot(45, "Near Woods", 0L, 10L, 2L, 5000);
+		lagging.setId(calm);
+		lagging.setGear("weapon:800");
+		lagging.getItems().takeIn(955, 2L);
+		check("a C-level bot still on its D sword keeps the D weapon scrolls for it", ColdLife.keep(lagging, kept).getOrDefault(955, 0L) == 2L);
+		lagging.setEnchant(800, 3);
+		lagging.getItems().takeIn(803, 1L);
+		check("a drop that loses to its +3 sword is not kept as an upgrade", !ColdLife.keep(lagging, kept).containsKey(803));
+		final ColdBot twoClass = bot(76, "Near Woods", 0L, 10L, 2L, 5000);
+		twoClass.setClassId(88);
+		twoClass.setGear("weapon:800");
+		twoClass.setEnchant(800, 4);
+		twoClass.addSubClass(52);
+		twoClass.setGear("chest:801");
+		twoClass.setEnchants(Map.of(801, 2));
+		check("cooling a subclass keeps the main class's enchants", (twoClass.getEnchant(800) == 4) && (twoClass.getEnchant(801) == 2));
+	}
+
 	private static void testNoblessePath() throws Exception
 	{
 		final Set<Integer> gladiator = Subclasses.allowed(2, "Human");

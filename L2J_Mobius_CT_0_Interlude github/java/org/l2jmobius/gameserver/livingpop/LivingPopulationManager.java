@@ -1176,7 +1176,7 @@ public class LivingPopulationManager
 				{
 					final boolean has = bot.getGearRecipes().contains(recipeItem);
 					knows &= has;
-					toHave &= has || stocked.contains(recipeItem) || (market.vendorPrice(recipeItem) > 0L); // it knows each part's recipe or can buy it (a vendor-sold recipe counts)
+					toHave &= has || stocked.contains(recipeItem) || ((market != null) && (market.vendorPrice(recipeItem) > 0L)); // it knows each part's recipe or can buy it (a vendor-sold recipe counts)
 				}
 				if (knows)
 				{

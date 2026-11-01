@@ -227,6 +227,13 @@ public final class ColdLife
 			return null;
 		}
 
+		/** @return every unsealing of a sealed piece (one per armor type for some), empty for none */
+		default List<LivingGear.Unseal> unseals(int itemId)
+		{
+			final LivingGear.Unseal one = unseal(itemId);
+			return (one == null) ? List.of() : List.of(one);
+		}
+
 		/**
 		 * @param itemId an item
 		 * @return whether a bot may wear it when it drops
@@ -7045,15 +7052,26 @@ public final class ColdLife
 	private static void unseal(ColdBot bot, Map<LivingGear.Slot, Integer> gear, GearShop shop, List<DecisionLog.Event> events)
 	{
 		boolean changed = false;
+		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		for (Map.Entry<LivingGear.Slot, Integer> worn : new ArrayList<>(gear.entrySet()))
 		{
 			final int sealedId = worn.getValue(); // read before the slot changes (the entry may be the map's own)
-			final LivingGear.Unseal unseal = shop.unseal(sealedId);
-			if ((unseal == null) || (shop.items().piece(unseal.productId()) == null) || (bot.getAdena() < unseal.adena()) || (bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) < unseal.ancientAdena()) || !bot.getItems().remove(SevenSignsRules.ANCIENT_ADENA, unseal.ancientAdena()))
+			LivingGear.Unseal unseal = null; // the unsealing into a piece its class wears (gloves and boots come as heavy, light or robe)
+			for (LivingGear.Unseal option : shop.unseals(sealedId))
+			{
+				final LivingGear.Piece product = shop.items().piece(option.productId());
+				if ((product != null) && LivingGear.fits(product, fit))
+				{
+					unseal = option;
+					break;
+				}
+			}
+			if ((unseal == null) || (bot.getAdena() < unseal.adena()) || (bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) < unseal.ancientAdena()) || !bot.getItems().remove(SevenSignsRules.ANCIENT_ADENA, unseal.ancientAdena()))
 			{
 				continue;
 			}
 			bot.setAdena(bot.getAdena() - unseal.adena());
+			EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, (bot.getTown() == null) ? "" : bot.getTown(), unseal.adena());
 			gear.put(worn.getKey(), unseal.productId());
 			changed = true;
 			final LivingGear.Piece from = shop.items().piece(sealedId);

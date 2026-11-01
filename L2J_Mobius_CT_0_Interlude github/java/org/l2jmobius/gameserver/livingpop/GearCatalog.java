@@ -79,7 +79,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	private final Map<String, List<LivingGear.Offer>> _offers = new ConcurrentHashMap<>();
 	private volatile TradeBlock _tradeBlocked = (id, buyer) -> false;
 	private volatile TradeBlock _orderable = (id, buyer) -> false;
-	private volatile Map<Integer, LivingGear.Unseal> _unseals; // sealed piece -> Mammon's unsealing, built on first use
+	private volatile Map<Integer, List<LivingGear.Unseal>> _unseals; // sealed piece -> Mammon's unsealings (one per armor type for some), built on first use
 	private final Map<String, List<LivingGear.Offer>> _wishOffers = new ConcurrentHashMap<>(); // per town, with GearTrade off
 	private final Map<Integer, LivingGear.Fit> _fits = new ConcurrentHashMap<>();
 	private volatile List<LivingGear.Piece> _tradePool;
@@ -365,7 +365,15 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	@Override
 	public LivingGear.Unseal unseal(int itemId)
 	{
-		Map<Integer, LivingGear.Unseal> map = _unseals;
+		final List<LivingGear.Unseal> all = unseals(itemId);
+		return all.isEmpty() ? null : all.get(0);
+	}
+
+	/** @return every unsealing Mammon offers for a sealed piece (gloves and boots unseal into the heavy, light or robe piece), empty for none */
+	@Override
+	public List<LivingGear.Unseal> unseals(int itemId)
+	{
+		Map<Integer, List<LivingGear.Unseal>> map = _unseals;
 		if (map == null)
 		{
 			map = new HashMap<>();
@@ -403,14 +411,16 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 					}
 					if ((sealed != 0) && !other && (ancient > 0L))
 					{
-						map.putIfAbsent(sealed, new LivingGear.Unseal(exchange.getProducts().get(0).getItemId(), ancient, adena));
+						map.computeIfAbsent(sealed, k -> new ArrayList<>()).add(new LivingGear.Unseal(exchange.getProducts().get(0).getItemId(), ancient, adena));
 					}
 				}
 			}
-			map = Map.copyOf(map);
+			final Map<Integer, List<LivingGear.Unseal>> frozen = new HashMap<>();
+			map.forEach((sealedId, list) -> frozen.put(sealedId, List.copyOf(list)));
+			map = Map.copyOf(frozen);
 			_unseals = map;
 		}
-		return map.get(itemId);
+		return map.getOrDefault(itemId, List.of());
 	}
 
 	/** @param orderable (piece, buyer) -> whether a bot crafter other than the buyer could take an order for it now */

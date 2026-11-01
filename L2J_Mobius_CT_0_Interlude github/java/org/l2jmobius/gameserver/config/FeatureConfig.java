@@ -160,6 +160,7 @@ public class FeatureConfig
 	public static int SSQ_DAWN_TICKET_BUNDLE;
 	public static int SSQ_MANORS_AGREEMENT_ID;
 	public static int SSQ_JOIN_DAWN_ADENA_FEE;
+	public static int ANCIENT_ADENA_PRICE;
 	public static int TAKE_FORT_POINTS;
 	public static int LOOSE_FORT_POINTS;
 	public static int TAKE_CASTLE_POINTS;
@@ -341,6 +342,7 @@ public class FeatureConfig
 		SSQ_DAWN_TICKET_BUNDLE = config.getInt("SevenSignsDawnTicketBundle", 10);
 		SSQ_MANORS_AGREEMENT_ID = config.getInt("SevenSignsManorsAgreementId", 6388);
 		SSQ_JOIN_DAWN_ADENA_FEE = config.getInt("SevenSignsJoinDawnFee", 50000);
+		ANCIENT_ADENA_PRICE = config.getInt("AncientAdenaPrice", 11);
 		TAKE_FORT_POINTS = config.getInt("TakeFortPoints", 200);
 		LOOSE_FORT_POINTS = config.getInt("LooseFortPoints", 0);
 		TAKE_CASTLE_POINTS = config.getInt("TakeCastlePoints", 1500);

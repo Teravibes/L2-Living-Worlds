@@ -458,7 +458,8 @@ Living bots take part in the Seven Signs and hunt the 6 Catacombs and 8 Necropol
 **Seal stones.**
 - **No schedule** (`SevenSignsNoSchedule = True`, the server's default): a member trades its stones for Ancient Adena at its priest at once (the server's exchange has no period check here). Handing them in for score would never pay out, since the competition never closes.
 - **Weekly schedule:** stones are handed in for score in the competition period and the Ancient Adena collected in the validation period by the winning side, as players do.
-- Stones and Ancient Adena are kept, never sold, by members and by bots that may join (past their first class change). Ancient Adena pays for the priests' hunting-grounds hop.
+- Stones are kept, never sold, by members and by bots that may join (past their first class change).
+- Ancient Adena is loot: bots sell it to the trader and town stock like any other drop, at its server price (`AncientAdenaPrice` in Feature.ini, 11 adena by default; NPC shops buy at half, the trader at its usual percent, stores list at 1.0 to 1.4 times). It also pays for the priests' hunting-grounds hop.
 
 **The Seal of Strife contest** (`StrifeContest`, no-schedule mode only). The server's own Strife owner never changes without a schedule, so the bots contest it themselves:
 - Every seal stone a member trades for Ancient Adena counts for its side: bots at their priest, and players at any Priest of Dawn or Dusk priestess (`SignsPriest` case 18).

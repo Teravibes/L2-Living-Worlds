@@ -5826,11 +5826,11 @@ public final class ColdLife
 				keep.merge(entry.getKey(), entry.getValue(), Long::sum);
 			}
 		}
-		// A member keeps its seal stones for its priest and its Ancient Adena for the priest's hop, and so does a bot that may join (it joins when it
-		// leaves town, after the sale): the vendor never sees them.
+		// A member keeps its seal stones for its priest, and so does a bot that may join (it joins when it leaves town, after the sale): the vendor never
+		// sees them. Ancient Adena is not kept: it sells to the town trader like loot, at its price (Feature.ini AncientAdenaPrice).
 		if ((signsState() != null) && (isMember(bot, signsState()) || ((bot.getId() > 0) && (ClassPath.tier(bot.getClassId()) >= SevenSignsRules.JOIN_CLASS_TIER))))
 		{
-			for (int itemId : new int[] {SevenSignsRules.STONE_BLUE, SevenSignsRules.STONE_GREEN, SevenSignsRules.STONE_RED, SevenSignsRules.ANCIENT_ADENA})
+			for (int itemId : new int[] {SevenSignsRules.STONE_BLUE, SevenSignsRules.STONE_GREEN, SevenSignsRules.STONE_RED})
 			{
 				final long count = held.getOrDefault(itemId, 0L);
 				if (count > 0L)

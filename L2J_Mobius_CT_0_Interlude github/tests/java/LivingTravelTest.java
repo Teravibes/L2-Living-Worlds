@@ -7192,7 +7192,7 @@ public class LivingTravelTest
 		final String where = trip.getZone();
 		ColdLife.advance(trip, 3_600_000L, 60_000L, context, thrown);
 		check("the bot in " + where + " is thrown out when the period shuts its side out, and says so", ColdLife.IN_TOWN.equals(trip.getActivity()) && thrown.stream().anyMatch(e -> e.text().startsWith("The Seven Signs shut its side out of " + where)));
-		// A member's seal stones and Ancient Adena are never sold: the priestess takes them.
+		// A member's seal stones are never sold (the priestess takes them); Ancient Adena is priced (AncientAdenaPrice) and sells like loot.
 		final ColdLife.Context stored = storageContext(100, null);
 		now.set(signs(SevenSignsRules.PERIOD_COMPETITION, SevenSignsRules.CABAL_NULL, 0, 0));
 		final ColdBot holder = signsBot(300, 20);
@@ -7200,7 +7200,7 @@ public class LivingTravelTest
 		holder.getItems().takeIn(SevenSignsRules.STONE_RED, 7L);
 		holder.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 50L);
 		final Map<Integer, Long> kept = ColdLife.keep(holder, stored);
-		check("a member keeps its seal stones and Ancient Adena from the vendor", (kept.getOrDefault(SevenSignsRules.STONE_RED, 0L) == 7L) && (kept.getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 50L));
+		check("a member keeps its seal stones from the vendor but sells its Ancient Adena", (kept.getOrDefault(SevenSignsRules.STONE_RED, 0L) == 7L) && (kept.getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L));
 		ColdLife.setSevenSigns(null);
 	}
 

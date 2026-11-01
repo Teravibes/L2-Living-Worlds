@@ -4905,6 +4905,21 @@ public class LivingTravelTest
 		final List<DecisionLog.Event> wait = new ArrayList<>();
 		ColdLife.advance(poor, 0L, 0L, context, wait);
 		check("saves up for a better weapon", ColdLife.HUNTING.equals(poor.getActivity()) && wait.stream().anyMatch(e -> e.text().contains("Wants a better weapon: Long Sword but it costs 5,000 and it can spend 250")));
+		// With the gear rules, the clan's gear goal for a member is the step its own town visit saves for.
+		ColdLife.setGearRules(GearRules.Params.defaults());
+		try
+		{
+			final ColdBot ruled = bot(15, "Near Woods", 4000L, 10L, 2L, 5000);
+			ruled.setGear("weapon:10,chest:22,legs:23");
+			final List<DecisionLog.Event> ruledLog = new ArrayList<>();
+			ColdLife.advance(ruled, 0L, 0L, context, ruledLog);
+			final LivingGear.Change clanPick = ColdLife.clanWish(ruled, context);
+			check("with the gear rules a clan's gear goal is the piece the member saves for itself", (clanPick != null) && ruledLog.stream().anyMatch(e -> e.text().contains("Wants a better " + clanPick.slot().label() + ": " + clanPick.piece().name() + " ")));
+		}
+		finally
+		{
+			ColdLife.setGearRules(null);
+		}
 	}
 
 	private static void testGearDrops() throws Exception

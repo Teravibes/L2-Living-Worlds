@@ -5648,8 +5648,8 @@ public final class ColdLife
 	}
 
 	/**
-	 * Living clans (Phase 3): the piece a bot would wish for now in the shops of its nearest town, the gear milestone first, as it
-	 * would save up for it.
+	 * Living clans (Phase 3): the piece a bot would wish for now in the shops of its nearest town, as it would save up for it: with
+	 * the gear rules, their next step (as its own town visit picks it); without, the gear milestone first.
 	 * @return the piece, or null when it wants none (or gear is not kept per slot)
 	 */
 	public static LivingGear.Change clanWish(ColdBot bot, Context context)
@@ -5659,6 +5659,12 @@ public final class ColdLife
 		if (town == null)
 		{
 			return null;
+		}
+		final GearRules.Params rules = _gearRules;
+		if (rules != null)
+		{
+			final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+			return GearRules.wish(gearOf(bot), fit, wearerOf(bot, fit), bot.getLevel(), upgradeBudget(bot, bot.getAdena(), context), withUsed(offersIn(shop, town), town, context, shop), shop.items(), rules, shop.armor(), resaleIn(bot, town, context, shop), gearValue(bot, context));
 		}
 		return wishOf(gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), bot.getLevel(), offersIn(shop, town), shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
 	}

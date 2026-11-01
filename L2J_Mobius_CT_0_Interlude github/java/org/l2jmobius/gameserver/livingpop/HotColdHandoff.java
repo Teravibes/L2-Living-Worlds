@@ -1550,6 +1550,7 @@ public class HotColdHandoff
 		final int classId = bot.getClassId();
 		final String skills = bot.getSkills();
 		final String gear = bot.getGear();
+		final Map<Integer, Integer> enchants = bot.getEnchants(); // its town visit may read enchant scrolls (ColdLife.enchantGear)
 
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		ColdLife.advance(bot, now, 0L, life, events);
@@ -1704,7 +1705,7 @@ public class HotColdHandoff
 		final boolean slots = (life.gear() != null) && (bot.getGear() != null);
 		// Also when the row's weapon is the same as before but the live one is gone (a shadow weapon wore out and the same one was swapped for again).
 		final Integer rowWeapon = slots ? LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON) : null;
-		if (slots && (!bot.getGear().equals(gear) || ((rowWeapon != null) && !rowWeapon.equals(phantoms.livingGearOf(player).get(LivingGear.Slot.WEAPON)))))
+		if (slots && (!bot.getGear().equals(gear) || !bot.getEnchants().equals(enchants) || ((rowWeapon != null) && !rowWeapon.equals(phantoms.livingGearOf(player).get(LivingGear.Slot.WEAPON))))) // (or read scrolls: re-equipped at the new enchant, a broken piece destroyed)
 		{
 			phantoms.livingWearGear(player, LivingGear.items(LivingGear.decode(bot.getGear())), _pilots.contains(bot.getId()) ? null : bot.getEnchants()); // a player's own enchants are never set from the row
 		}

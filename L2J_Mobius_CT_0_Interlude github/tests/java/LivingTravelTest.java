@@ -3847,6 +3847,20 @@ public class LivingTravelTest
 		setBot.setGear("weapon:800");
 		setBot.setEnchant(800, 2);
 		check("the enchanted gear view keeps the armor set rules", ColdLife.withEnchants(setBot, setItems).inSet(801, 802));
+		final ColdBot live = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
+		live.setId(calm);
+		live.setGear("weapon:800");
+		live.setHotLock(true);
+		live.getItems().takeIn(955, 3L);
+		ColdLife.enchantGear(live, context, log);
+		check("a live bot reads its scrolls too (its character is re-equipped at the new level)", live.getEnchant(800) == 3);
+		final ColdBot pilot = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
+		pilot.setId(-5L);
+		pilot.setGear("weapon:800");
+		pilot.setHotLock(true);
+		pilot.getItems().takeIn(955, 3L);
+		ColdLife.enchantGear(pilot, context, log);
+		check("a real player's character on autopilot never reads its scrolls", (pilot.getEnchant(800) == 0) && (pilot.getItems().held().getOrDefault(955, 0L) == 3L));
 		check("a shield's enchant adds nothing (FuncEnchant has no shield defence case)", Enchanting.boost(new LivingGear.Piece(804, "Shield of D", LivingGear.Kind.SHIELD, 1, "SHIELD", false, false, false, 0, 0, 50, 0, 2000L), 4).pDef() == 50);
 		check("the normal scrolls by grade: C weapon 951, B armor 948", (Enchanting.normalScroll(2, true) == 951) && (Enchanting.normalScroll(3, false) == 948) && (Enchanting.normalScroll(9, true) == 0));
 		final Crystallizer.Items crystalItems = new Crystallizer.Items()

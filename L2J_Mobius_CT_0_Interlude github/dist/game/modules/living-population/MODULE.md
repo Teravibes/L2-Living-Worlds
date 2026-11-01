@@ -412,12 +412,13 @@ server's own rules (`Enchanting`: EnchantItemData, EnchantItemGroups, FuncEnchan
   next grade when that grade is near; others sell.
 - The enchant counts: the 2.0 gear stats and the 4.0 bodies add the stock bonuses, the gear planner weighs a new piece
   against the enchanted one (also when it decides which drops to keep), and a bot going live or adopted by the autopilot
-  wears its pieces at their enchant (and keeps any change it brings back). Each class keeps its own enchants. With the gear
+  wears its pieces at their enchant (and keeps any change it brings back). Each class keeps its own enchants. A live bot does the same on its town visit:
+  its character is re-equipped at the new enchant, and a broken piece is destroyed and bought again. With the gear
   rules on, their wish, goal and worn-fit planning count the enchants too.
 
 Shortcuts: two of one item worn (two equal rings) are not enchanted and carry no enchant (enchants are kept per item id; a
 live character's pair is left as it is), and a second copy put on erases the first's enchant; a shield is never enchanted
-  (FuncEnchant gives shields nothing); blessed scrolls come only from drops and spoils; a live bot does not enchant; the
+  (FuncEnchant gives shields nothing); blessed scrolls come only from drops and spoils; the
   autopilot never sets a player's enchants from the row.
 
 ## Configuration (`config/module.ini`)

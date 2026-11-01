@@ -1541,15 +1541,16 @@ public final class ColdLife
 	 * A bot reads the enchant scrolls it holds on the gear it wears, by the stock odds (Enchanting): every piece of the scroll's grade to the safe
 	 * level (+3, +4 for a full-body armor), past it with blessed scrolls up to Enchanting.BLESSED_TARGET, and with normal scrolls only a gambler, only
 	 * on its weapon, and only while it could buy the weapon again. A weapon scroll goes on the weapon, an armor scroll on the least enchanted armor
-	 * or jewelry piece of its grade. A normal scroll that fails breaks the piece into crystals; a blessed one sets it back to +0. Cold bots only
-	 * (a live character's items are left as they are).
+	 * or jewelry piece of its grade. A normal scroll that fails breaks the piece into crystals; a blessed one sets it back to +0. Hot or cold: a
+	 * live bot's character wears the result (HotColdHandoff re-equips the piece at its new enchant, or destroys a broken one).
+	 * shortcut: a live bot reads its scrolls on its town step, which is not held back by a fight (town steps run in town anyway).
 	 * A broken piece leaves the crystals the stock failure leaves. Normal scrolls to the safe level may be bought from the town trader (buyScrolls).
 	 * shortcut: a piece worn twice (two of one ring) is not enchanted (enchants are kept per item id); blessed scrolls come only from drops and spoils.
 	 */
 	public static void enchantGear(ColdBot bot, Context context, List<DecisionLog.Event> events)
 	{
 		final GearShop shop = context.gear();
-		if (!_enchanting || bot.isHotLock() || (shop == null) || (bot.getGear() == null))
+		if (!_enchanting || (bot.getId() < 0) || (shop == null) || (bot.getGear() == null)) // hot or cold, never a real player's character on autopilot (its row id is negative): its scrolls and gear are the player's
 		{
 			return;
 		}
@@ -1605,7 +1606,7 @@ public final class ColdLife
 	{
 		final GearShop shop = context.gear();
 		final Storage storage = context.storage();
-		if (!_enchanting || bot.isHotLock() || (shop == null) || (storage == null) || (bot.getGear() == null))
+		if (!_enchanting || (bot.getId() < 0) || (shop == null) || (storage == null) || (bot.getGear() == null)) // never for a real player's character on autopilot
 		{
 			return;
 		}

@@ -4809,6 +4809,13 @@ public final class ColdLife
 			{
 				return 0L;
 			}
+			// A piece that will not be sold brings no adena to count on: a clan member's may go to the clan warehouse (shortcut: any
+			// clan member's, as whether a clanmate takes it is only known at the hand-down; ask the clan hook if that proves too strict),
+			// and one it breaks down gives crystals, not adena.
+			if ((bot.getClanId() != 0L) || (crystallizes(bot, itemId, piece.sellPrice(), town, context) != null))
+			{
+				return 0L;
+			}
 			return ((market != null) && !market.vendorOnly(itemId) && (market.room(itemId) > 0L)) ? storage.traderPrice(itemId) : piece.sellPrice();
 		};
 	}
@@ -5920,25 +5927,33 @@ public final class ColdLife
 	 */
 	private static boolean crystallizeOld(ColdBot bot, int itemId, long sellPrice, Town town, Context context)
 	{
-		final Storage storage = context.storage();
-		final Crystallizer.Items items = (storage == null) ? null : storage.crystalItems();
-		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());
-		final Crystallizer.Yield yield = (items == null) ? null : items.yield(itemId);
-		if ((yield == null) || (grade < yield.grade()) || items.isProtected(itemId))
+		final Crystallizer.Yield yield = crystallizes(bot, itemId, sellPrice, town, context);
+		if (yield == null)
 		{
 			return false;
 		}
-		final BotItems.Market market = storage.market(bot, town.name());
 		final int crystal = yield.crystalItem();
-		final long value = ((market != null) && (market.room(crystal) > 0L)) ? storage.traderPrice(crystal) : storage.catalog().vendorPrice(crystal);
-		if (!Crystallizer.worthIt(yield, sellPrice, value))
-		{
-			return false;
-		}
 		bot.getItems().takeIn(crystal, yield.crystals());
 		EconomyLedger.get().move(EconomyLedger.Move.CRYSTALLIZED, town.name(), itemId, 1L, 0L);
 		EconomyLedger.get().move(EconomyLedger.Move.CRYSTALS_MADE, town.name(), crystal, yield.crystals(), 0L);
 		return true;
+	}
+
+	/** @return what breaking the piece down gives when the bot would (it can and the crystals are worth more than the sale), else null */
+	private static Crystallizer.Yield crystallizes(ColdBot bot, int itemId, long sellPrice, Town town, Context context)
+	{
+		final Storage storage = context.storage();
+		final Crystallizer.Items items = (storage == null) ? null : storage.crystalItems();
+		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());
+		final Crystallizer.Yield yield = (items == null) ? null : items.yield(itemId);
+		if ((yield == null) || (grade < yield.grade()) || items.isProtected(itemId) || (town == null))
+		{
+			return null;
+		}
+		final BotItems.Market market = storage.market(bot, town.name());
+		final int crystal = yield.crystalItem();
+		final long value = ((market != null) && (market.room(crystal) > 0L)) ? storage.traderPrice(crystal) : storage.catalog().vendorPrice(crystal);
+		return Crystallizer.worthIt(yield, sellPrice, value) ? yield : null;
 	}
 
 	/**

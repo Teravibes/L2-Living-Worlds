@@ -422,16 +422,27 @@ public final class GearRules
 		final long net;
 		final int main;
 		final int second;
-		final double payback; // hours to earn its net price back by the gear valuation, infinite when it earns nothing more (or no valuation)
+		private final java.util.function.DoubleSupplier paybackOf;
+		private double payback = Double.NaN; // hours to earn its net price back by the gear valuation, worked out only for a tie
 
-		Pick(LivingGear.Offer offer, LivingGear.Fit fit, long net, int main, int second, double payback)
+		Pick(LivingGear.Offer offer, LivingGear.Fit fit, long net, int main, int second, java.util.function.DoubleSupplier paybackOf)
 		{
-			this.payback = payback;
+			this.paybackOf = paybackOf;
 			this.offer = offer;
 			this.fit = fit;
 			this.net = net;
 			this.main = main;
 			this.second = second;
+		}
+
+		/** @return the payback in hours, infinite when it earns nothing more or there is no valuation */
+		double payback()
+		{
+			if (Double.isNaN(payback))
+			{
+				payback = paybackOf.getAsDouble();
+			}
+			return payback;
 		}
 	}
 
@@ -448,21 +459,17 @@ public final class GearRules
 		return best;
 	}
 
-	/** @return positive when {@code one} is the better buy: the higher score (armor within the tie: the higher second score), then the sooner payback, then the cheaper */
+	/** @return positive when {@code one} is the better buy: the higher score (armor within the tie: the higher second score), then the sooner payback, then the cheaper (the armor tie is already folded into the score, rankOf) */
 	private static int compare(Pick one, Pick two, Params params)
 	{
-		final boolean ranked = one.second >= 0;
-		if (ranked && (Math.abs(one.main - two.main) <= params.tie()) && (one.second != two.second))
-		{
-			return Integer.compare(one.second, two.second);
-		}
 		if (one.main != two.main)
 		{
 			return Integer.compare(one.main, two.main);
 		}
-		if (Double.compare(one.payback, two.payback) != 0)
+		final int payback = Double.compare(two.payback(), one.payback());
+		if (payback != 0)
 		{
-			return Double.compare(two.payback, one.payback); // ranked the same: the one that earns its price back soonest
+			return payback; // ranked the same: the one that earns its price back soonest
 		}
 		if (one.offer.price() != two.offer.price())
 		{
@@ -474,7 +481,7 @@ public final class GearRules
 	/** Every piece the rules let it buy for a slot, whatever it costs (the caller checks the purse). */
 	private static List<Pick> candidates(Map<LivingGear.Slot, Integer> gear, LivingGear.Slot slot, LivingGear.Fit worn, LivingGear.Fit fit, Wearer wearer, int level, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Params params, Armor armor, Resale resale, GearPlanner.Valuation value)
 	{
-		final double before = (value == null) ? 0 : value.perHour(gear);
+		final double[] before = { Double.NaN }; // the worn gear's value, worked out once on the first tie
 		final List<Pick> picks = new ArrayList<>();
 		final int allowed = LivingGear.allowedGrade(level);
 		final boolean jewelry = JEWELRY.contains(slot);
@@ -535,7 +542,7 @@ public final class GearRules
 			{
 				continue;
 			}
-			picks.add(new Pick(offer, pieceFit, net, main, second, payback(gear, slot, piece, items, net, value, before)));
+			picks.add(new Pick(offer, pieceFit, net, main, second, () -> payback(gear, slot, piece, items, net, value, before)));
 		}
 		return picks;
 	}
@@ -574,12 +581,17 @@ public final class GearRules
 	}
 
 	/** @return the hours the piece takes to earn its net price back (0 when it costs nothing net), infinite when it earns nothing more or there is no valuation */
-	private static double payback(Map<LivingGear.Slot, Integer> gear, LivingGear.Slot slot, LivingGear.Piece piece, LivingGear.Items items, long net, GearPlanner.Valuation value, double before)
+	private static double payback(Map<LivingGear.Slot, Integer> gear, LivingGear.Slot slot, LivingGear.Piece piece, LivingGear.Items items, long net, GearPlanner.Valuation value, double[] worn)
 	{
 		if (value == null)
 		{
 			return Double.POSITIVE_INFINITY;
 		}
+		if (Double.isNaN(worn[0]))
+		{
+			worn[0] = value.perHour(gear);
+		}
+		final double before = worn[0];
 		final Map<LivingGear.Slot, Integer> trial = new EnumMap<>(LivingGear.Slot.class);
 		trial.putAll(gear);
 		LivingGear.put(trial, slot, piece, items);

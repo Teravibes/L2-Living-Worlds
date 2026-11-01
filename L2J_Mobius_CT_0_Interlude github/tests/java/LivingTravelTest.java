@@ -5208,7 +5208,7 @@ public class LivingTravelTest
 		runUntil(ringer, 0L, ringContext, ringLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
 		final long ringsWorn = java.util.Arrays.stream(ringer.getGear().split(",")).filter(pair -> pair.endsWith(":40")).count();
 		final long usedBuys = ringLog.stream().filter(e -> e.text().contains("second-hand")).count();
-		check("a second-hand piece already taken this visit is not bought from nothing", (oneRing.get("Alpha").get(40) == 0L) && (usedBuys == 1L) && (ringsWorn >= 1L) && (ringer.getAdena() <= ringerBefore));
+		check("a second-hand piece already taken this visit is not bought from nothing", (oneRing.get("Alpha").get(40) == 0L) && (usedBuys == 1L) && (ringsWorn >= 1L) && (ringer.getAdena() <= ringerBefore)); // shortcut: the refund's amount is not pinned (a shop ring and supplies move the purse too); pin it with a ledger check if this path changes
 		check("the pieces it outgrew go to the trader, the vendor-only one to the vendor", (stock.get("Alpha").getOrDefault(20, 0L) == 1L) && (stock.get("Alpha").getOrDefault(21, 0L) == 1L) && !stock.get("Alpha").containsKey(10));
 	}
 

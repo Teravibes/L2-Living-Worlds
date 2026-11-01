@@ -3474,7 +3474,7 @@ public class HotColdHandoff
 		}
 		final boolean intake = life.storage() != null;
 		final LivingGear.Fit fit = ColdLife.fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
-		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, shop.items(), shop::wearable, intake);
+		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, ColdLife.withEnchants(bot, shop.items()), shop::wearable, intake);
 		for (LivingGear.Change change : bag.worn())
 		{
 			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");
@@ -3526,7 +3526,7 @@ public class HotColdHandoff
 			return;
 		}
 		final LivingGear.Fit fit = ColdLife.fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
-		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, shop.items(), shop::wearable, true);
+		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, ColdLife.withEnchants(bot, shop.items()), shop::wearable, true);
 		for (LivingGear.Change change : bag.worn())
 		{
 			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");

@@ -25,6 +25,7 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.network.ServerPackets;
+import java.util.List;
 
 public class PartySmallWindowAll extends ServerPacket
 {
@@ -43,8 +44,11 @@ public class PartySmallWindowAll extends ServerPacket
 		ServerPackets.PARTY_SMALL_WINDOW_ALL.writeId(this, buffer);
 		buffer.writeInt(_party.getLeaderObjectId());
 		buffer.writeInt(_party.getDistributionType().getId());
-		buffer.writeInt(_party.getMemberCount() - 1);
-		for (Player member : _party.getMembers())
+		
+		// Fermata: the count and the rows come from one snapshot, because retained parties change the connected view.
+		final List<Player> members = _party.getMembers();
+		buffer.writeInt(members.size() - (members.contains(_exclude) ? 1 : 0));
+		for (Player member : members)
 		{
 			if ((member != null) && (member != _exclude))
 			{

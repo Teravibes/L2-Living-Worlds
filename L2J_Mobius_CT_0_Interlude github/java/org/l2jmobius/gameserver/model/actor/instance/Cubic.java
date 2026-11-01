@@ -47,6 +47,11 @@ import org.l2jmobius.gameserver.model.stats.Formulas;
 import org.l2jmobius.gameserver.model.stats.Stat;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
 import org.l2jmobius.gameserver.network.SystemMessageId;
+import java.util.concurrent.atomic.AtomicLongFieldUpdater;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatIdentity;
+import org.l2jmobius.gameserver.fermata.combatmeter.HealthCapture;
+import org.l2jmobius.gameserver.fermata.healing.FermataHealing;
 
 public class Cubic
 {
@@ -87,6 +92,9 @@ public class Cubic
 	private final boolean _givenByOther;
 	
 	private final List<Skill> _skills = new ArrayList<>();
+	
+	private static final AtomicLongFieldUpdater<Cubic> COMBAT_LIFETIME = AtomicLongFieldUpdater.newUpdater(Cubic.class, "_combatMeterLifetime");
+	private volatile long _combatMeterLifetime;
 	
 	private Future<?> _disappearTask;
 	private Future<?> _actionTask;
@@ -228,6 +236,11 @@ public class Cubic
 	public int getId()
 	{
 		return _cubicId;
+	}
+	
+	public long getCombatMeterLifetime()
+	{
+		return CombatIdentity.get(this, COMBAT_LIFETIME);
 	}
 	
 	public Player getOwner()
@@ -555,27 +568,30 @@ public class Cubic
 				}
 			}
 			
-			final boolean mcrit = Formulas.calcMCrit(_owner.getMCriticalHit(target, skill));
-			final byte shld = Formulas.calcShldUse(_owner, target, skill);
-			int damage = (int) Formulas.calcMagicDam(this, target, skill, mcrit, shld);
-			if (damage > 0)
+			try (CombatCapture.Result combatCapture = CombatCapture.formula(target, _owner, skill, this))
 			{
-				// Manage attack or cast break of the target (calculating rate, sending message...)
-				if (!target.isRaid() && Formulas.calcAtkBreak(target, damage))
+				final boolean mcrit = Formulas.calcMCrit(_owner.getMCriticalHit(target, skill));
+				final byte shld = Formulas.calcShldUse(_owner, target, skill);
+				int damage = (int) Formulas.calcMagicDam(this, target, skill, mcrit, shld);
+				if (damage > 0)
 				{
-					target.breakAttack();
-					target.breakCast();
-				}
-				
-				// Shield Deflect Magic: If target is reflecting the skill then no damage is done.
-				if (target.getStat().calcStat(Stat.VENGEANCE_SKILL_MAGIC_DAMAGE, 0, target, skill) > Rnd.get(100))
-				{
-					damage = 0;
-				}
-				else
-				{
-					_owner.sendDamageMessage(target, damage, mcrit, false, false);
-					target.reduceCurrentHp(damage, _owner, skill);
+					// Manage attack or cast break of the target (calculating rate, sending message...).
+					if (!target.isRaid() && Formulas.calcAtkBreak(target, damage))
+					{
+						target.breakAttack();
+						target.breakCast();
+					}
+					
+					// Shield Deflect Magic: If target is reflecting the skill then no damage is done.
+					if (target.getStat().calcStat(Stat.VENGEANCE_SKILL_MAGIC_DAMAGE, 0, target, skill) > Rnd.get(100))
+					{
+						damage = 0;
+					}
+					else
+					{
+						_owner.sendDamageMessage(target, damage, mcrit, false, false);
+						target.reduceCurrentHp(damage, _owner, skill);
+					}
 				}
 			}
 		}
@@ -590,29 +606,38 @@ public class Cubic
 				continue;
 			}
 			
-			final boolean mcrit = Formulas.calcMCrit(_owner.getMCriticalHit(target, skill));
-			final byte shld = Formulas.calcShldUse(_owner, target, skill);
-			final int damage = (int) Formulas.calcMagicDam(this, target, skill, mcrit, shld);
-			
-			// TODO: Unhardcode fixed value
-			final double hpAdd = (0.4 * damage);
-			final Player owner = _owner;
-			final double hp = ((owner.getCurrentHp() + hpAdd) > owner.getMaxHp() ? owner.getMaxHp() : (owner.getCurrentHp() + hpAdd));
-			owner.setCurrentHp(hp);
-			
-			// Check to see if we should damage the target
-			if ((damage > 0) && !target.isDead())
+			try (CombatCapture.Result combatCapture = CombatCapture.formula(target, _owner, skill, this))
 			{
-				target.reduceCurrentHp(damage, _owner, skill);
+				final boolean mcrit = Formulas.calcMCrit(_owner.getMCriticalHit(target, skill));
+				final byte shld = Formulas.calcShldUse(_owner, target, skill);
+				final int damage = (int) Formulas.calcMagicDam(this, target, skill, mcrit, shld);
 				
-				// Manage attack or cast break of the target (calculating rate, sending message...)
-				if (!target.isRaid() && Formulas.calcAtkBreak(target, damage))
+				// TODO: Unhardcode fixed value
+				final double hpAdd = (0.4 * damage);
+				final Player owner = _owner;
+				final double hp = ((owner.getCurrentHp() + hpAdd) > owner.getMaxHp() ? owner.getMaxHp() : (owner.getCurrentHp() + hpAdd));
+				final double hpBefore = owner.getCurrentHp();
+				try (HealthCapture.Attempt combatHealing = CombatCapture.cubicHealing(this, owner, skill, hpBefore, hpAdd, combatCapture))
 				{
-					target.breakAttack();
-					target.breakCast();
+					owner.setCurrentHp(hp);
 				}
 				
-				owner.sendDamageMessage(target, damage, mcrit, false, false);
+				FermataHealing.notify(owner, owner, skill, owner.getCurrentHp() - hpBefore);
+				
+				// Check to see if we should damage the target.
+				if ((damage > 0) && !target.isDead())
+				{
+					target.reduceCurrentHp(damage, _owner, skill);
+					
+					// Manage attack or cast break of the target (calculating rate, sending message...).
+					if (!target.isRaid() && Formulas.calcAtkBreak(target, damage))
+					{
+						target.breakAttack();
+						target.breakCast();
+					}
+					
+					owner.sendDamageMessage(target, damage, mcrit, false, false);
+				}
 			}
 		}
 	}

@@ -421,6 +421,16 @@ public class Shutdown extends Thread
 		saveData();
 		tc.restartCounter();
 		
+		// Fermata automatic use: drain the preference outbox while the database is still open.
+		try
+		{
+			org.l2jmobius.gameserver.fermata.autouse.AutoUseService.flushPreferences();
+		}
+		catch (Throwable t)
+		{
+			// ignore
+		}
+		
 		// commit data, last chance
 		try
 		{

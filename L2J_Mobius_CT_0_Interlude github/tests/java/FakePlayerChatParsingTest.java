@@ -46,6 +46,7 @@ public class FakePlayerChatParsingTest
 
 	public static void main(String[] args)
 	{
+		testPartyOfferAnswer();
 		testTradeQuantity();
 		testTradeUnitPrice();
 		testSpokenQuantity();
@@ -339,6 +340,21 @@ public class FakePlayerChatParsingTest
 		truth(FakePlayerChatParsing.SHOP_TAG.matcher("ok [[SHOP:garbage]").find(), "malformed SHOP close still matches so it is stripped");
 		truth(!FakePlayerChatParsing.SHOP_TAG.matcher("i went shopping today").find(), "prose 'shopping' does not match");
 		eq("done", FakePlayerChatParsing.SHOP_TAG.matcher("done [[SHOP:SELL:x:5k]]").replaceAll("").trim(), "SHOP tag strips out");
+	}
+
+	private static void testPartyOfferAnswer()
+	{
+		truth(FakePlayerChatParsing.partyOfferAnswer("sure") == 1, "sure is a yes");
+		truth(FakePlayerChatParsing.partyOfferAnswer("ok inv me") == 1, "ok inv me is a yes");
+		truth(FakePlayerChatParsing.partyOfferAnswer("yeah lets go") == 1, "yeah lets go is a yes");
+		truth(FakePlayerChatParsing.partyOfferAnswer("y") == 1, "y is a yes");
+		truth(FakePlayerChatParsing.partyOfferAnswer("no thanks") == -1, "no thanks is a no");
+		truth(FakePlayerChatParsing.partyOfferAnswer("nah im good") == -1, "nah im good is a no");
+		truth(FakePlayerChatParsing.partyOfferAnswer("maybe later") == -1, "maybe later is a no");
+		truth(FakePlayerChatParsing.partyOfferAnswer("not now, busy") == -1, "not now is a no");
+		truth(FakePlayerChatParsing.partyOfferAnswer("where are you?") == 0, "a question is unclear");
+		truth(FakePlayerChatParsing.partyOfferAnswer("sure but later") == 0, "yes and no together is unclear");
+		truth(FakePlayerChatParsing.partyOfferAnswer(null) == 0, "null is unclear");
 	}
 
 	private static void testCountBefore()

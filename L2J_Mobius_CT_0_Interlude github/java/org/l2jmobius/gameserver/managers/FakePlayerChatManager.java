@@ -2727,6 +2727,18 @@ public class FakePlayerChatManager implements IXmlReader
 	 */
 	public void handleLivingWhisper(Player player, String botName, int level, String className, String race, String location, String activity, String message)
 	{
+		handleLivingWhisper(player, botName, level, className, race, location, activity, message, null);
+	}
+
+	/**
+	 * Answers a whisper to a Living Population bot through the brain, as above. When the bot asked this player to party
+	 * first ({@link #sendLivingPartyOffer}) and is still waiting, {@code offer} is set: a yes runs its invite after the
+	 * bot's reply (a plain yes or no is read without the brain; an unclear line counts as yes only when the brain adds
+	 * its PARTY tag), and a no drops the offer.
+	 * @param offer the waiting party offer, or null
+	 */
+	public void handleLivingWhisper(Player player, String botName, int level, String className, String race, String location, String activity, String message, PartyOffer offer)
+	{
 		if ((player == null) || (botName == null) || (message == null) || message.isEmpty())
 		{
 			return;
@@ -2750,14 +2762,70 @@ public class FakePlayerChatManager implements IXmlReader
 				}
 			}
 			final String clean = (aiReply == null) ? "" : ANY_TAG.matcher(aiReply).replaceAll("").trim();
-			final String reply = !clean.isEmpty() ? clean : agreed ? (Rnd.nextBoolean() ? "sure, inv me" : "k inv") : (Rnd.nextBoolean() ? "sec, busy" : "?");
+			// An answer to the bot's own party offer: the plain words decide, the brain's tag only settles an unclear line.
+			final int answer = (offer == null) ? 0 : FakePlayerChatParsing.partyOfferAnswer(message);
+			final boolean offerYes = (offer != null) && ((answer > 0) || ((answer == 0) && (aiReply != null) && PARTY_TAG.matcher(aiReply).find()));
+			final boolean offerNo = (offer != null) && (answer < 0);
+			final String reply = !clean.isEmpty() ? clean : offerYes ? (Rnd.nextBoolean() ? "cool, sending inv" : "k, inv sent") : offerNo ? (Rnd.nextBoolean() ? "np, gl" : "ok np") : agreed ? (Rnd.nextBoolean() ? "sure, inv me" : "k inv") : (Rnd.nextBoolean() ? "sec, busy" : "?");
+			final long delay = typingDelayMillis(reply);
 			ThreadPool.schedule(() ->
 			{
 				if (player.isOnline())
 				{
 					player.sendPacket(new CreatureSay(null, ChatType.WHISPER, botName, reply));
 				}
-			}, typingDelayMillis(reply));
+			}, delay);
+			if (offerYes)
+			{
+				ThreadPool.schedule(offer.onYes(), delay + Rnd.get(PARTY_ACCEPT_MIN_MS, PARTY_ACCEPT_MAX_MS));
+			}
+			else if (offerNo)
+			{
+				offer.onNo().run();
+			}
+		}, Rnd.get(FRIEND_THINK_MIN, FRIEND_THINK_MAX), onComplete));
+	}
+
+	/**
+	 * A living bot's waiting party offer to one player: what it does when the player says yes (sends the invite) and no
+	 * (forgets the offer).
+	 */
+	public record PartyOffer(Runnable onYes, Runnable onNo)
+	{
+	}
+
+	/** What a living bot whispers first when it wants a group, when the brain is off or gives nothing. */
+	public static String partyOfferLine(String className, int level)
+	{
+		return "Hey, want to party? I am " + className + " lvl " + level;
+	}
+
+	/**
+	 * A living bot that wants a group whispers a player first, instead of sending an invite out of the blue. The brain
+	 * writes the line when it runs (told the bot's class and level); otherwise {@link #partyOfferLine}. The bot only
+	 * invites after the player says yes ({@link #handleLivingWhisper} with the offer).
+	 */
+	public void sendLivingPartyOffer(Player player, String botName, int level, String className, String race, String location, String activity)
+	{
+		if ((player == null) || (botName == null))
+		{
+			return;
+		}
+		final String playerName = player.getName();
+		final BotIdentity identity = new BotIdentity(Integer.toString(level), className == null ? "" : className, race == null ? "" : race, "");
+		final String key = BrainConversationExecutor.key(playerName, botName);
+		BrainConversationExecutor.submit(key, onComplete -> scheduleBrainWork(() ->
+		{
+			final String aiReply = callBridge(botName, "WHISPER", playerName, "", PARTY_OFFER_OPEN, location, "", false, null, identity, "", "", activity);
+			final String clean = (aiReply == null) ? "" : ANY_TAG.matcher(aiReply).replaceAll("").trim();
+			final String line = !clean.isEmpty() ? clean : partyOfferLine(className, level);
+			ThreadPool.schedule(() ->
+			{
+				if (player.isOnline())
+				{
+					player.sendPacket(new CreatureSay(null, ChatType.WHISPER, botName, line));
+				}
+			}, typingDelayMillis(line));
 		}, Rnd.get(FRIEND_THINK_MIN, FRIEND_THINK_MAX), onComplete));
 	}
 
@@ -2827,6 +2895,8 @@ public class FakePlayerChatManager implements IXmlReader
 	public static final String INVITE_OUT_OF_BLUE = "*sends you a party invite without saying anything*";
 	// What the brain is told when an invite arrives after party talk the bot never confirmed. It decides now.
 	public static final String INVITE_AFTER_TALK = "*sends you a party invite after you talked about partying*";
+	// What the brain is told when a living bot wants a group and whispers a player first. It writes the opening line.
+	public static final String PARTY_OFFER_OPEN = "*you want a group and whisper this player first to ask if they want to party*";
 
 	private static final Map<String, Long> PARTY_ASKED = new ConcurrentHashMap<>(); // (player, bot) -> last party talk
 	private static final Map<String, Long> PARTY_AGREED = new ConcurrentHashMap<>(); // (player, bot) -> agreed until

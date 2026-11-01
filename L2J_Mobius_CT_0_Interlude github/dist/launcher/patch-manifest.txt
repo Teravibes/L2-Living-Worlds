@@ -23,6 +23,21 @@
 #     stale path can't ship a broken patch.
 #
 # ---- current release -------------------------------------------------------
+# Fermata client support: the server side of the Fermata client features. Java in the jar plus these data files.
+# Fermata.ini is new, so no tester has customized it yet. The Fermata tables are created at server start;
+# the SQL files ship for servers that prefer to run them by hand.
+game/config/Custom/Fermata.ini
+game/data/fermata/companions/families.xml
+game/data/fermata/companions/petdata.xml
+game/data/fermata/companions/regions.xml
+game/data/html/fermata/companions/herder.htm
+game/data/stats/npcs/60000-60278.xml
+game/data/stats/skills/09300-09408.xml
+db_installer/sql/game/fermata_auto_use.sql
+db_installer/sql/game/fermata_companions.sql
+db_installer/sql/game/fermata_warehouse.sql
+# //admin Teleport button with an empty box opens the location menu again (the Fermata client sends a trailing space).
+game/data/scripts/handlers/chat/commands/admin/AdminTeleport.java
 # Cold living bots in the GM character list (//admin, Character menu): Java (in the jar) plus the admin script.
 # The new goto_living command is in config/AdminCommands.xml, which is not shipped; the top GM level gets it anyway.
 game/data/scripts/handlers/chat/commands/admin/AdminEditChar.java

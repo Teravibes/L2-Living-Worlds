@@ -62,6 +62,9 @@ import org.l2jmobius.gameserver.model.zone.ZoneId;
 import org.l2jmobius.gameserver.modules.ModuleDamage;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.util.LocationUtil;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
+import org.l2jmobius.gameserver.fermata.companion.abilities.CompanionDispatch;
+import org.l2jmobius.gameserver.fermata.healing.FermataHealing;
 
 public class Skill
 {
@@ -993,6 +996,13 @@ public class Skill
 	 */
 	public List<WorldObject> getTargetList(Creature creature, boolean onlyFirst, Creature target)
 	{
+		// A companion ability's real footprint; null for every other cast.
+		final List<WorldObject> companionTargets = CompanionDispatch.targetList(creature, target, onlyFirst, this);
+		if (companionTargets != null)
+		{
+			return companionTargets;
+		}
+		
 		final ITargetTypeHandler handler = TargetHandler.getInstance().getHandler(getTargetType());
 		if (handler != null)
 		{
@@ -1253,12 +1263,20 @@ public class Skill
 				{
 					if (effect.isInstant())
 					{
-						if (applyInstantEffects && effect.calcSuccess(info.getEffector(), info.getEffected(), info.getSkill()))
+						if (applyInstantEffects)
 						{
-							// Living World: include SELF/PVE/PVP scopes, measure only actual instant healing effects.
-							try (ModuleDamage.Scope ignored = ModuleDamage.captureHeal(info.getEffector(), info.getEffected(), info.getSkill(), effect.getEffectType() == EffectType.HEAL))
+							if (effect.calcSuccess(info.getEffector(), info.getEffected(), info.getSkill()))
 							{
-								effect.onStart(info.getEffector(), info.getEffected(), info.getSkill());
+								// Living World: include SELF/PVE/PVP scopes, measure only actual instant healing effects.
+								try (ModuleDamage.Scope ignored = ModuleDamage.captureHeal(info.getEffector(), info.getEffected(), info.getSkill(), effect.getEffectType() == EffectType.HEAL);
+									CombatCapture.Result combatFrame = CombatCapture.effect(info.getEffector(), info.getEffected(), info.getSkill()))
+								{
+									FermataHealing.runInstant(effect, info.getEffector(), info.getEffected(), info.getSkill());
+								}
+							}
+							else
+							{
+								CombatCapture.effectFailed(info.getEffector(), info.getEffected(), info.getSkill(), effect.getEffectType());
 							}
 						}
 					}

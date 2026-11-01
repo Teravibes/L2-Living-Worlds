@@ -63,6 +63,8 @@ import org.l2jmobius.gameserver.config.custom.TransmogConfig;
 import org.l2jmobius.gameserver.config.custom.WalkerBotProtectionConfig;
 import org.l2jmobius.gameserver.config.custom.WarehouseSortingConfig;
 import org.l2jmobius.gameserver.config.custom.WeddingConfig;
+import org.l2jmobius.gameserver.fermata.FermataConfig;
+import org.l2jmobius.gameserver.fermata.atlas.FermataCatalogs;
 
 /**
  * Central configuration loader for initializing all server configuration components.<br>
@@ -112,6 +114,7 @@ public class ConfigLoader
 		DualboxCheckConfig.load(baseConfigPath);
 		FactionSystemConfig.load(baseConfigPath);
 		FakePlayersConfig.load(baseConfigPath);
+		FermataConfig.load(baseConfigPath);
 		PhantomOlympiadConfig.load(baseConfigPath);
 		FindPvpConfig.load(baseConfigPath);
 		FreeMountsConfig.load(baseConfigPath);
@@ -139,6 +142,9 @@ public class ConfigLoader
 		WalkerBotProtectionConfig.load(baseConfigPath);
 		WarehouseSortingConfig.load(baseConfigPath);
 		WeddingConfig.load(baseConfigPath);
+		
+		// Fermata: Atlas revisions and chances follow the drop rates.
+		FermataCatalogs.reload();
 	}
 	
 	/**

@@ -81,6 +81,9 @@ import org.l2jmobius.gameserver.network.serverpackets.StatusUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.StopMove;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.taskmanagers.DecayTaskManager;
+import org.l2jmobius.gameserver.model.groups.Party;
+import org.l2jmobius.gameserver.fermata.partyloot.Ledger;
+import org.l2jmobius.gameserver.fermata.partyloot.PartyLootLedger;
 
 public class Pet extends Summon
 {
@@ -123,10 +126,22 @@ public class Pet extends Summon
 	 */
 	public Pet(NpcTemplate template, Player owner, Item control, byte level)
 	{
+		this(template, owner, control.getObjectId(), level);
+	}
+	
+	/**
+	 * Creates a pet whose control id is not an inventory item (a Fermata companion's capture id).
+	 * @param template the pet NPC template
+	 * @param owner the owner
+	 * @param controlObjectId the identity its inventory and records hang on
+	 * @param level the level
+	 */
+	protected Pet(NpcTemplate template, Player owner, int controlObjectId, byte level)
+	{
 		super(template, owner);
 		setInstanceType(InstanceType.Pet);
 		
-		_controlObjectId = control.getObjectId();
+		_controlObjectId = controlObjectId;
 		getStat().setLevel((byte) Math.max(level, PetDataTable.getInstance().getPetMinLevel(template.getId())));
 		_inventory = new PetInventory(this);
 		_inventory.restore();
@@ -305,6 +320,14 @@ public class Pet extends Summon
 	public int getControlObjectId()
 	{
 		return _controlObjectId;
+	}
+	
+	/**
+	 * @return False for a pet whose identity is not an inventory item.
+	 */
+	protected boolean usesControlItem()
+	{
+		return true;
 	}
 	
 	public Item getControlItem()
@@ -642,7 +665,14 @@ public class Pet extends Summon
 			}
 			else
 			{
+				// Fermata: a pet's own pickup is credited to its owner in the party loot history, with the variant frozen before it can merge.
+				final Party ownerParty = getOwner().getParty();
+				final PartyLootLedger.Credit credit = ownerParty == null ? null : PartyLootLedger.capture(target);
 				final Item item = _inventory.addItem(ItemProcessType.PICKUP, target, getOwner(), this);
+				if ((credit != null) && (item != null))
+				{
+					ownerParty.recordLoot(getOwner(), credit, Ledger.Destination.PET);
+				}
 				
 				// sendPacket(new PetItemList(_inventory.getItems()));
 				sendPacket(new PetInventoryUpdate(item));
@@ -1396,7 +1426,7 @@ public class Pet extends Summon
 				}
 			}
 		}
-		else
+		else if (usesControlItem())
 		{
 			LOGGER.log(Level.WARNING, "Pet control item null, for pet: " + toString());
 		}

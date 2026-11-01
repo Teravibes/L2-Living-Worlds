@@ -98,6 +98,14 @@ public abstract class AbstractNpcInfo extends ServerPacket
 		private int _allyId = 0;
 		private int _clanId = 0;
 		
+		/**
+		 * @return the described NPC, for the Fermata nearby health publication proof
+		 */
+		public Npc getNpc()
+		{
+			return _npc;
+		}
+		
 		public NpcInfo(Npc cha, Creature attacker)
 		{
 			super(cha, attacker.isGM());

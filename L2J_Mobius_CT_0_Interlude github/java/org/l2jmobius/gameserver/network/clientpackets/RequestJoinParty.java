@@ -272,7 +272,7 @@ public class RequestJoinParty extends ClientPacket
 			return;
 		}
 		
-		if (party.getMemberCount() >= 9)
+		if (party.getRetainedMemberCount() >= 9)
 		{
 			requestor.sendPacket(SystemMessageId.THE_PARTY_IS_FULL);
 			return;

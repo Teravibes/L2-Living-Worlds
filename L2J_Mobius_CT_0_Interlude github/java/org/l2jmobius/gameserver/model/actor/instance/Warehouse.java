@@ -22,6 +22,8 @@ package org.l2jmobius.gameserver.model.actor.instance;
 
 import org.l2jmobius.gameserver.model.actor.enums.creature.InstanceType;
 import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
+import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.fermata.warehouse.WarehouseVisit;
 
 public class Warehouse extends Folk
 {
@@ -33,6 +35,18 @@ public class Warehouse extends Folk
 	{
 		super(template);
 		setInstanceType(InstanceType.Warehouse);
+	}
+	
+	@Override
+	public void onBypassFeedback(Player player, String command)
+	{
+		// A negotiated Fermata client gets the enhanced bank; every other client keeps the retail keeper flow.
+		if (canInteract(player) && !isBusy() && WarehouseVisit.openFromBypass(player, this, command))
+		{
+			return;
+		}
+		
+		super.onBypassFeedback(player, command);
 	}
 	
 	@Override

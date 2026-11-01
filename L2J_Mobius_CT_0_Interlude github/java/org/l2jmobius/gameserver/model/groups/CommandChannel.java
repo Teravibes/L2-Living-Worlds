@@ -29,6 +29,10 @@ import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.ExCloseMPCC;
 import org.l2jmobius.gameserver.network.serverpackets.ExOpenMPCC;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArraySet;
+import org.l2jmobius.gameserver.fermata.FermataConfig;
+import org.l2jmobius.gameserver.fermata.raidstatus.RaidService;
 
 /**
  * This class serves as a container for command channels.
@@ -36,9 +40,13 @@ import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
  */
 public class CommandChannel extends AbstractPlayerGroup
 {
-	private final Collection<Party> _parties = ConcurrentHashMap.newKeySet();
+	// Fermata: copy-on-write keeps the join order, which raid status pages through by index.
+	private final Collection<Party> _parties = new CopyOnWriteArraySet<>();
 	private Player _commandLeader;
 	private int _channelLvl;
+	private final RaidService.Channel _raidStatus = new RaidService.Channel();
+	private final Set<Integer> _lootPriority = ConcurrentHashMap.newKeySet();
+	private volatile String _commandLeaderName;
 	
 	/**
 	 * Create a new command channel and add the leader's party to it.
@@ -47,6 +55,7 @@ public class CommandChannel extends AbstractPlayerGroup
 	public CommandChannel(Player leader)
 	{
 		_commandLeader = leader;
+		_commandLeaderName = leader.getName();
 		final Party party = leader.getParty();
 		_parties.add(party);
 		_channelLvl = party.getLevel();
@@ -60,6 +69,19 @@ public class CommandChannel extends AbstractPlayerGroup
 	 * @param party the party to add
 	 */
 	public void addParty(Party party)
+	{
+		RaidService.beginChange(this);
+		try
+		{
+			addPartyImpl(party);
+		}
+		finally
+		{
+			RaidService.endChange(this);
+		}
+	}
+	
+	private void addPartyImpl(Party party)
 	{
 		if (party == null)
 		{
@@ -85,6 +107,19 @@ public class CommandChannel extends AbstractPlayerGroup
 	 */
 	public void removeParty(Party party)
 	{
+		RaidService.beginChange(this);
+		try
+		{
+			removePartyImpl(party);
+		}
+		finally
+		{
+			RaidService.endChange(this);
+		}
+	}
+	
+	private void removePartyImpl(Party party)
+	{
 		if (party == null)
 		{
 			return;
@@ -107,6 +142,10 @@ public class CommandChannel extends AbstractPlayerGroup
 			broadcastPacket(new SystemMessage(SystemMessageId.THE_COMMAND_CHANNEL_HAS_BEEN_DISBANDED));
 			disbandChannel();
 		}
+		else if (FermataConfig.KEEP_OFFLINE_PARTY_MEMBERS)
+		{
+			electConnectedLeader();
+		}
 		// else
 		// {
 		// Update the CCinfo for existing players
@@ -118,6 +157,19 @@ public class CommandChannel extends AbstractPlayerGroup
 	 * Disband this command channel.
 	 */
 	public void disbandChannel()
+	{
+		RaidService.beginChange(this);
+		try
+		{
+			disbandChannelImpl();
+		}
+		finally
+		{
+			RaidService.endChange(this);
+		}
+	}
+	
+	private void disbandChannelImpl()
 	{
 		if (_parties != null)
 		{
@@ -187,6 +239,7 @@ public class CommandChannel extends AbstractPlayerGroup
 	public void setLeader(Player leader)
 	{
 		_commandLeader = leader;
+		_commandLeaderName = leader.getName();
 		if (leader.getLevel() > _channelLvl)
 		{
 			_channelLvl = leader.getLevel();
@@ -205,6 +258,84 @@ public class CommandChannel extends AbstractPlayerGroup
 		}
 		
 		return (getMemberCount() >= PlayerConfig.LOOT_RAIDS_PRIVILEGE_CC_SIZE);
+	}
+	
+	public RaidService.Channel raidStatus()
+	{
+		return _raidStatus;
+	}
+	
+	/**
+	 * @return the members of every party counted with their offline members, for command channel listings
+	 */
+	public int getRetainedMemberCount()
+	{
+		int count = 0;
+		for (Party party : _parties)
+		{
+			count += party.getRetainedMemberCount();
+		}
+		
+		return count;
+	}
+	
+	/**
+	 * @return the leader's name, still known while a fully offline channel has no connected leader
+	 */
+	public String getLeaderName()
+	{
+		final Player leader = _commandLeader;
+		return leader != null ? leader.getName() : _commandLeaderName;
+	}
+	
+	/**
+	 * Retained party presence: a channel owner who is gone, or no longer leads a party of this channel, gives way to the first connected party leader in channel order.
+	 */
+	public void electConnectedLeader()
+	{
+		final Player owner = _commandLeader;
+		if (Party.isConnected(owner) && (owner.getParty() != null) && (owner.getParty().getCommandChannel() == this) && owner.getParty().isLeader(owner) && _parties.contains(owner.getParty()))
+		{
+			return;
+		}
+		
+		Player next = null;
+		for (Party party : _parties)
+		{
+			final Player leader = party.getLeader();
+			if (Party.isConnected(leader))
+			{
+				next = leader;
+				break;
+			}
+		}
+		
+		if (next != null)
+		{
+			setLeader(next);
+		}
+		else
+		{
+			_commandLeader = null;
+		}
+	}
+	
+	/**
+	 * @return 1 (Loot Leader) while this channel holds raid looting priority, otherwise 0 (General)
+	 */
+	public int getLootRouting()
+	{
+		return _lootPriority.isEmpty() ? 0 : 1;
+	}
+	
+	public void grantLootPriority(int monsterObjectId)
+	{
+		_lootPriority.add(monsterObjectId);
+	}
+	
+	public void revokeLootPriority(int monsterObjectId)
+	{
+		_lootPriority.remove(monsterObjectId);
 	}
 	
 	/**

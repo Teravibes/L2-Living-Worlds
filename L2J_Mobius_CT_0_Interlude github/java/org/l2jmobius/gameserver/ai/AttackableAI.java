@@ -78,6 +78,7 @@ import org.l2jmobius.gameserver.model.zone.type.NpcSpawnTerritory;
 import org.l2jmobius.gameserver.taskmanagers.AttackableThinkTaskManager;
 import org.l2jmobius.gameserver.taskmanagers.GameTimeTaskManager;
 import org.l2jmobius.gameserver.util.LocationUtil;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatNpcObservers;
 
 /**
  * This class manages AI of Attackable.
@@ -2484,6 +2485,9 @@ public class AttackableAI extends CreatureAI
 			// Stop thinking action
 			_thinking = false;
 		}
+		
+		// Fermata Combat Meter: only already-authorized observers are inspected; one field read otherwise.
+		CombatNpcObservers.refresh(getActiveChar());
 	}
 	
 	/**

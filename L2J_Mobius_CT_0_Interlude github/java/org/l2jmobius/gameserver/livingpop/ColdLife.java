@@ -5895,8 +5895,7 @@ public final class ColdLife
 				}
 			}
 		}
-		// Ancient Adena it has a use for is kept, not sold: a sealed piece it wears waits for the Blacksmith of Mammon, or (a crafter at
-		// A grade and up) Mammon's A and S dual swords take her own.
+		// Ancient Adena it saves is kept, not sold: from A grade a member saves for Mammon's unsealing, and a sealed piece it wears waits for him.
 		final long ancient = held.getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L);
 		if ((ancient > 0L) && needsAncientAdena(bot, context))
 		{
@@ -7027,10 +7026,14 @@ public final class ColdLife
 	 * shortcut: Mammon is taken to be at hand on any town visit (his Seal Validation spawn and the Seal of Gnosis are not
 	 * checked); walk the bot to him when his spawn is followed.
 	 */
-	/** @return whether the bot has a use for Ancient Adena: it wears a sealed piece Mammon unseals, or it is a crafter at A grade or better */
+	/**
+	 * @return whether the bot saves its Ancient Adena: a Seven Signs member from A grade (level 61) on saves for Mammon's unsealing
+	 *         (91,000 to 347,000 a piece), and any bot wearing a sealed piece. Crafters do not save for Mammon's A and S dual swords:
+	 *         at the Ancient Adena price those can never be quoted (their Ancient Adena alone is worth more than the sword).
+	 */
 	static boolean needsAncientAdena(ColdBot bot, Context context)
 	{
-		if (isCrafter(bot.getClassId()) && (LivingSupplies.gradeFor(bot.getLevel()) >= 4))
+		if ((LivingSupplies.gradeFor(bot.getLevel()) >= 4) && isMember(bot, signsState()))
 		{
 			return true;
 		}

@@ -7257,11 +7257,15 @@ public class LivingTravelTest
 		holder.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 50L);
 		final Map<Integer, Long> kept = ColdLife.keep(holder, stored);
 		check("a member keeps its seal stones from the vendor but sells its Ancient Adena", (kept.getOrDefault(SevenSignsRules.STONE_RED, 0L) == 7L) && (kept.getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L));
-		// Ancient Adena with a use is kept: a crafter at A grade (Mammon's A and S dual swords take her own).
-		final ColdBot smith = signsBot(301, 65);
+		// From A grade a member saves its Ancient Adena for Mammon's unsealing; a crafter does not save for A/S duals (never quotable).
+		final ColdBot saver = signsBot(301, 65);
+		saver.setSigns(SevenSignsRules.SEAL_GNOSIS, 3);
+		saver.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 40L);
+		check("a member at A grade keeps its Ancient Adena for unsealing", ColdLife.keep(saver, stored).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 40L);
+		final ColdBot smith = signsBot(302, 65);
 		smith.setClassId(57);
 		smith.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 40L);
-		check("a crafter at A grade keeps its Ancient Adena for Mammon's dual swords", ColdLife.keep(smith, stored).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 40L);
+		check("a crafter that is no member sells it (it does not save for Mammon's dual swords)", ColdLife.keep(smith, stored).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L);
 		ColdLife.setSevenSigns(null);
 	}
 

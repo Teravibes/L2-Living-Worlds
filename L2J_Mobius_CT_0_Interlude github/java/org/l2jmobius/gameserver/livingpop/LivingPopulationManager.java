@@ -1339,6 +1339,10 @@ public class LivingPopulationManager
 					{
 						return true;
 					}
+					if (isFish(itemId))
+					{
+						return true; // FPC-388: the trader does not stock fish (nobody buys them, so they filled the town stores); the vendor takes them
+					}
 					if (item.getCrystalType() != CrystalType.NONE)
 					{
 						return false;
@@ -3226,7 +3230,7 @@ public class LivingPopulationManager
 			_stockSaving = _townStockDao.load(_townStock);
 			_dao.setTownStock(_stockSaving ? _townStock : null); // a bot's trader sale is saved with its row
 			_handoff.setTownStock(_townStock);
-			FakePlayerStoreFactory.setSupply(new TownShops(_townStock, () -> (_catalog == null) ? List.of() : _catalog.towns(), (id, adena) -> payOwner(id, adena, EconomyLedger.Flow.STORE_SALES, null), this::shotFloor, this::storePrice));
+			FakePlayerStoreFactory.setSupply(new TownShops(_townStock, () -> (_catalog == null) ? List.of() : _catalog.towns(), (id, adena) -> payOwner(id, adena, EconomyLedger.Flow.STORE_SALES, null), this::shotFloor, this::storePrice, this::isFish));
 		}
 		else
 		{
@@ -4497,6 +4501,34 @@ public class LivingPopulationManager
 			value += items.sellPrice(fish.getKey()) * fish.getValue();
 		}
 		bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + value));
+	}
+
+	private volatile Set<Integer> _fishItems; // FishData's normal grade fish and treasure chests, the catches of bot fishing; built on first use
+
+	/**
+	 * @param itemId an item
+	 * @return whether it is a fish (or fishing chest) a bot can catch: the town trader never stocks these and a vendor's store shows at most one
+	 */
+	boolean isFish(int itemId)
+	{
+		Set<Integer> fish = _fishItems;
+		if (fish == null)
+		{
+			fish = new HashSet<>();
+			for (int level = 1; level <= 27; level++)
+			{
+				for (int group = 0; group <= 3; group++) // wide, swift, ugly, fish_box: the groups the bots' green lure draws (ColdFishing.group)
+				{
+					for (org.l2jmobius.gameserver.model.fishing.Fish f : org.l2jmobius.gameserver.data.xml.FishData.getInstance().getFish(level, group, 1))
+					{
+						fish.add(f.getItemId());
+					}
+				}
+			}
+			fish = Set.copyOf(fish);
+			_fishItems = fish;
+		}
+		return fish.contains(itemId);
 	}
 
 	private void endFishing(ColdBot bot, long now, ColdLife.Context life, long lurePrice)

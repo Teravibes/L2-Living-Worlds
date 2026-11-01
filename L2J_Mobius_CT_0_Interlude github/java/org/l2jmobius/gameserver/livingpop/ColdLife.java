@@ -222,6 +222,12 @@ public final class ColdLife
 		{
 			return false;
 		}
+
+		/** @return the armor table by role, and the armor sets (none: chests are weighed by P.Def) */
+		default GearRules.Armor armor()
+		{
+			return GearRules.NO_TABLE;
+		}
 	}
 
 	/**
@@ -379,6 +385,30 @@ public final class ColdLife
 		 */
 		default void toTrader(ColdBot bot, String town, int itemId, long count)
 		{
+		}
+
+		/**
+		 * @param town a town
+		 * @return the gear in the town's stock a bot can buy second-hand (item id to count), what other bots sold its trader
+		 */
+		default Map<Integer, Long> usedGear(String town)
+		{
+			return Map.of();
+		}
+
+		/** @return what a second-hand piece costs in the town's stores (0 when it is not sold there) */
+		default long usedPrice(int itemId)
+		{
+			return 0L;
+		}
+
+		/**
+		 * A bot buys a second-hand piece out of the town's stock; its owners are paid.
+		 * @return whether one was there
+		 */
+		default boolean buyUsed(ColdBot bot, String town, int itemId, long price)
+		{
+			return false;
 		}
 
 		/**
@@ -4743,6 +4773,75 @@ public final class ColdLife
 		return new LivingGear.Fit(fit.armor(), Set.of("BLUNT"), fit.mage(), fit.shield(), fit.hands());
 	}
 
+	/**
+	 * What a bot wears now: its class's gear ({@link #fitOf(GearShop, int, long, int)}), with the armor type of its chest
+	 * when the gear rules' armor table lets its role wear that set (a heavy fighter in a light set wears light legs).
+	 * @param bot the bot
+	 * @param shop the gear
+	 * @return what it wears
+	 */
+	public static LivingGear.Fit fitOf(ColdBot bot, GearShop shop)
+	{
+		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		if ((_gearRules == null) || (bot.getGear() == null))
+		{
+			return fit;
+		}
+		return GearRules.wornFit(gearOf(bot), fit, wearerOf(bot, fit), bot.getLevel(), shop.items(), shop.armor());
+	}
+
+	/** @return the bot's role for armor, from the class its path ends in */
+	static GearRules.Wearer wearerOf(ColdBot bot, LivingGear.Fit classFit)
+	{
+		final int gearClass = ClassPath.gearClass(bot.getClassId(), bot.getId());
+		return GearRules.wearer(gearClass, classFit, ClassPath.tank(gearClass));
+	}
+
+	/** @return what a bot gets in this town for a piece it takes off: the trader's price while the trader has room, else the vendor's (a shadow piece sells for nothing) */
+	private static GearRules.Resale resaleIn(ColdBot bot, Town town, Context context, GearShop shop)
+	{
+		final Storage storage = context.storage();
+		final BotItems.Market market = ((storage == null) || (town == null) || (_gearRules == null)) ? null : storage.market(bot, town.name());
+		return itemId ->
+		{
+			final LivingGear.Piece piece = shop.items().piece(itemId);
+			if ((piece == null) || piece.shadow())
+			{
+				return 0L;
+			}
+			return ((market != null) && !market.vendorOnly(itemId) && (market.room(itemId) > 0L)) ? storage.traderPrice(itemId) : piece.sellPrice();
+		};
+	}
+
+	/**
+	 * The town's offers with the second-hand gear in its stock (what other bots sold its trader), at the stores' price, so
+	 * an outgrown piece is a cheaper step for the next bot (gear rules only).
+	 */
+	private static List<LivingGear.Offer> withUsed(List<LivingGear.Offer> base, Town town, Context context, GearShop shop)
+	{
+		final Storage storage = context.storage();
+		if ((_gearRules == null) || (storage == null) || (town == null))
+		{
+			return base;
+		}
+		final Map<Integer, Long> used = storage.usedGear(town.name());
+		if (used.isEmpty())
+		{
+			return base;
+		}
+		final List<LivingGear.Offer> offers = new ArrayList<>(base);
+		for (Map.Entry<Integer, Long> entry : used.entrySet())
+		{
+			final LivingGear.Piece piece = shop.items().piece(entry.getKey());
+			final long price = storage.usedPrice(entry.getKey());
+			if ((entry.getValue() > 0L) && (piece != null) && (price > 0L) && shop.wearable(entry.getKey()))
+			{
+				offers.add(new LivingGear.Offer(piece, price, true));
+			}
+		}
+		return offers;
+	}
+
 	private static String[] gearErrand(ColdBot bot, Town town, Context context)
 	{
 		final GearShop shop = context.gear();
@@ -4773,7 +4872,7 @@ public final class ColdLife
 				"gear-" + swap.piece().itemId()
 			};
 		}
-		final List<LivingGear.Offer> offers = offersIn(shop, town);
+		final List<LivingGear.Offer> offers = withUsed(offersIn(shop, town), town, context, shop);
 		// What it will have for gear in town: its purse once the loot is sold, less the supplies it buys first (counting
 		// the Scroll of Escape the trip itself uses, when it uses one rather than walking).
 		final SupplyPlanner.Params supply = supplyFor(bot, context);
@@ -4787,7 +4886,7 @@ public final class ColdLife
 		bot.setGradeReserve((ahead == null) ? 0L : ahead.price());
 		final long budget = Math.max(0L, full - bot.getGradeReserve());
 		final GearPlanner.Valuation value = gearValue(bot, context);
-		final List<LivingGear.Change> affordable = shopPieces(bot, context, gearOf(bot), fit, budget, offers, shop.items(), Set.of());
+		final List<LivingGear.Change> affordable = shopPieces(bot, town, context, gearOf(bot), fit, budget, offers, shop.items(), Set.of());
 		// Filling an empty slot is always an upgrade, so on its own it is only worth the trip for a piece that costs more
 		// than the trip itself (a cheap no-grade ring waits for a visit made for something else).
 		final long tripCost = EMPTY_SLOT_TRIP_MIN + (usesEscape(bot, town, context) ? prices.escape() : 0L) + feeBack(bot, town, context);
@@ -4809,7 +4908,8 @@ public final class ColdLife
 			saveForGrade(bot, ahead, full);
 			return new String[3]; // only small pieces it can afford: it buys them on its next visit, no trip of their own
 		}
-		final LivingGear.Change wish = wishOf(gearOf(bot), fit, bot.getLevel(), offers, shop.items(), value, (value == null) ? 0.0 : gearHorizon(bot, context), wishCap(bot, context));
+		final GearRules.Params rules = _gearRules;
+		final LivingGear.Change wish = (rules != null) ? GearRules.wish(gearOf(bot), fit, wearerOf(bot, fit), bot.getLevel(), budget, offers, shop.items(), rules, shop.armor(), resaleIn(bot, town, context, shop), value) : wishOf(gearOf(bot), fit, bot.getLevel(), offers, shop.items(), value, (value == null) ? 0.0 : gearHorizon(bot, context), wishCap(bot, context));
 		if (wish == null)
 		{
 			saveForGrade(bot, ahead, full);
@@ -4910,7 +5010,7 @@ public final class ColdLife
 	}
 
 	/**
-	 * What a bot buys with this money. First the gear milestone (FPC-354): a weapon or armor slot below the grade its level
+	 * What a bot buys with this money. With the gear rules on, their shopping list ({@link GearRules#basket}). Otherwise first the gear milestone (FPC-354): a weapon or armor slot below the grade its level
 	 * allows is filled with the cheapest piece of that grade, or a D bridge, it can afford ({@link LivingGear#fillGaps}). While
 	 * a gap is left that it cannot afford yet, it buys nothing else and saves for it. Once the milestone is met, the pieces that
 	 * earn their price back soonest ({@link GearPlanner}), then, with what is left, any other good upgrade it can afford by the
@@ -4918,8 +5018,14 @@ public final class ColdLife
 	 * @param gear what it wears; updated in place
 	 * @return what it bought, in order
 	 */
-	private static List<LivingGear.Change> shopPieces(ColdBot bot, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Set<LivingGear.Slot> locked)
+	private static List<LivingGear.Change> shopPieces(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Set<LivingGear.Slot> locked)
 	{
+		final GearRules.Params rules = _gearRules;
+		final GearShop shop = context.gear();
+		if ((rules != null) && (shop != null))
+		{
+			return GearRules.basket(gear, fit, wearerOf(bot, fit), bot.getLevel(), budget, offers, items, locked, rules, shop.armor(), resaleIn(bot, town, context, shop), gearValue(bot, context));
+		}
 		final List<LivingGear.Change> bought = new ArrayList<>(LivingGear.fillGaps(gear, fit, bot.getLevel(), budget, offers, items, locked));
 		long left = budget;
 		final Set<LivingGear.Slot> filled = EnumSet.noneOf(LivingGear.Slot.class);
@@ -4988,7 +5094,10 @@ public final class ColdLife
 		{
 			return; // a player's request is going: the hunters' wishes wait until it is done
 		}
-		final LivingGear.Change wish = wishOf(gear, fit, bot.getLevel(), offersIn(shop, town), shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
+		final GearRules.Params rules = _gearRules;
+		final List<LivingGear.Offer> wishable = offersIn(shop, town);
+		// With the gear rules, the order is the goal piece of its first open slot: the best one, to have crafted.
+		final LivingGear.Change wish = (rules != null) ? GearRules.goal(gear, fit, wearerOf(bot, fit), bot.getLevel(), upgradeBudget(bot, bot.getAdena(), context), wishable, shop.items(), rules, shop.armor(), resaleIn(bot, town, context, shop), gearValue(bot, context)) : wishOf(gear, fit, bot.getLevel(), wishable, shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
 		if (wish == null)
 		{
 			workshop.gearClear(bot.getId());
@@ -5122,6 +5231,7 @@ public final class ColdLife
 		final List<String> broke = new ArrayList<>();
 		final List<String> shared = new ArrayList<>();
 		long sold = 0;
+		long traded = 0; // of what it sold, what the town trader paid
 		final Integer held = gear.get(LivingGear.Slot.WEAPON);
 		if ((held != null) && shop.notPlayerWeapon(held))
 		{
@@ -5165,12 +5275,12 @@ public final class ColdLife
 			// In the town where its piece waits, its own money for the piece is free to spend; anywhere else it stays spoken for.
 			final GearOrders.Order mine = (workshop == null) ? null : workshop.gearOrder(bot.getId());
 			final boolean paying = (mine != null) && (mine.state() == GearOrders.State.READY) && town.name().equals(mine.town());
-			final List<LivingGear.Offer> offers = withCrafted(offersIn(shop, town), bot, workshop, town, shop);
+			final List<LivingGear.Offer> offers = withCrafted(withUsed(offersIn(shop, town), town, context, shop), bot, workshop, town, shop);
 			// Worked out again here, at the level it has now: on reaching the grade the reserve is free to spend on it.
 			final LivingGear.Change ahead = nextGradeWish(bot, shop, offers);
 			bot.setGradeReserve((ahead == null) ? 0L : ahead.price());
 			final long budget = Math.max(0L, (paying ? rawUpgradeBudget(bot, cash, context) : upgradeBudget(bot, cash, context)) - bot.getGradeReserve());
-			final List<LivingGear.Change> bought = shopPieces(bot, context, gear, fit, budget, offers, shop.items(), locked);
+			final List<LivingGear.Change> bought = shopPieces(bot, town, context, gear, fit, budget, offers, shop.items(), locked);
 			if (bought.isEmpty())
 			{
 				break;
@@ -5179,11 +5289,26 @@ public final class ColdLife
 			{
 				adena -= change.price();
 				locked.add(change.slot());
-				if (workshop != null)
+				if (usedHere(town, context, change))
 				{
-					workshop.gearTrade(bot.getId(), town.name(), change.piece().itemId(), change.price()); // her piece for this hunter: it changes hands and she is paid what it owed
+					if (!context.storage().buyUsed(bot, town.name(), change.piece().itemId(), change.price()))
+					{
+						// Gone from the stock (another slot of this list took the last one): not bought, its old piece goes back on.
+						adena += change.price();
+						locked.remove(change.slot());
+						undo(gear, change, shop.items());
+						continue;
+					}
+					events.add(new DecisionLog.Event(null, "Bought " + LivingGear.describe(change, fit) + " second-hand in " + town.name() + " for " + DecisionLog.num(change.price()) + " adena"));
 				}
-				events.add(new DecisionLog.Event(null, "Bought " + LivingGear.describe(change, fit) + (change.shop() ? (" in " + town.name()) : " from another player") + " for " + DecisionLog.num(change.price()) + " adena"));
+				else
+				{
+					if (workshop != null)
+					{
+						workshop.gearTrade(bot.getId(), town.name(), change.piece().itemId(), change.price()); // her piece for this hunter: it changes hands and she is paid what it owed
+					}
+					events.add(new DecisionLog.Event(null, "Bought " + LivingGear.describe(change, fit) + (change.shop() ? (" in " + town.name()) : " from another player") + " for " + DecisionLog.num(change.price()) + " adena"));
+				}
 				for (int itemId : change.removed())
 				{
 					final LivingGear.Piece piece = shop.items().piece(itemId);
@@ -5198,8 +5323,9 @@ public final class ColdLife
 					else if (piece != null)
 					{
 						old.add(piece.name());
-						sold += piece.sellPrice();
-						EconomyLedger.get().move(EconomyLedger.Move.VENDORED, town.name(), itemId, 1L, piece.sellPrice());
+						final long[] paid = sellOldPiece(bot, itemId, piece, town, context);
+						sold += paid[0];
+						traded += paid[1];
 					}
 				}
 			}
@@ -5222,9 +5348,81 @@ public final class ColdLife
 			events.add(new DecisionLog.Event(null, "Sold its old " + String.join(", ", old) + " for " + DecisionLog.num(sold) + " adena"));
 		}
 		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), bot.getAdena() - adena);
-		EconomyLedger.get().money(EconomyLedger.Flow.VENDOR_SALES, bot, town.name(), sold);
+		EconomyLedger.get().money(EconomyLedger.Flow.VENDOR_SALES, bot, town.name(), sold - traded);
+		EconomyLedger.get().money(EconomyLedger.Flow.TRADER_SALES, bot, town.name(), traded);
 		bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, Math.max(0L, adena + sold)));
 		setGear(bot, gear, shop);
+	}
+
+	/** Takes a piece back off and puts on again what it replaced (in its own slot, a full-body chest's legs, a two-hander's shield). */
+	private static void undo(Map<LivingGear.Slot, Integer> gear, LivingGear.Change change, LivingGear.Items items)
+	{
+		gear.remove(change.slot());
+		for (int itemId : change.removed())
+		{
+			final LivingGear.Piece piece = items.piece(itemId);
+			if (piece == null)
+			{
+				continue;
+			}
+			final LivingGear.Slot slot = (piece.kind() == change.slot().kind()) ? change.slot() : (piece.kind() == LivingGear.Kind.LEGS) ? LivingGear.Slot.LEGS : (piece.kind() == LivingGear.Kind.SHIELD) ? LivingGear.Slot.SHIELD : null;
+			if (slot != null)
+			{
+				gear.put(slot, itemId);
+			}
+		}
+	}
+
+	/** @return whether a piece bought on this visit came from the town's second-hand stock (at the stock's price) */
+	private static boolean usedHere(Town town, Context context, LivingGear.Change change)
+	{
+		final Storage storage = context.storage();
+		return (_gearRules != null) && (storage != null) && (storage.usedGear(town.name()).getOrDefault(change.piece().itemId(), 0L) > 0L) && (storage.usedPrice(change.piece().itemId()) == change.price());
+	}
+
+	/**
+	 * Sells a piece a bot took off: with the gear rules, to the town's trader while it has room (the piece goes into the
+	 * town's stock, where the next bot can buy it second-hand), else to the NPC vendor.
+	 * @return the adena it is paid, and of that what the trader paid
+	 */
+	private static long[] sellOldPiece(ColdBot bot, int itemId, LivingGear.Piece piece, Town town, Context context)
+	{
+		final Storage storage = context.storage();
+		final BotItems.Market market = ((_gearRules == null) || (storage == null)) ? null : storage.market(bot, town.name());
+		if ((market != null) && !piece.shadow() && !market.vendorOnly(itemId) && (market.room(itemId) > 0L))
+		{
+			final long paid = Math.max(0L, storage.traderPrice(itemId));
+			storage.toTrader(bot, town.name(), itemId, 1L);
+			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_TRADER, town.name(), itemId, 1L, paid);
+			return new long[] { paid, paid };
+		}
+		EconomyLedger.get().move(EconomyLedger.Move.VENDORED, town.name(), itemId, 1L, piece.sellPrice());
+		return new long[] { piece.sellPrice(), 0L };
+	}
+
+	/**
+	 * Puts on the pieces that are better than what it wears ({@link LivingGear#wearDrops}), in what it wears now. With the
+	 * gear rules a chest the armor table ranks lower than the worn one is left off.
+	 */
+	private static List<LivingGear.Change> wearDrops(ColdBot bot, GearShop shop, Map<LivingGear.Slot, Integer> gear, List<LivingGear.Piece> pieces)
+	{
+		final GearRules.Params rules = _gearRules;
+		final LivingGear.Fit classFit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		List<LivingGear.Piece> allowed = pieces;
+		if (rules != null)
+		{
+			final GearRules.Wearer wearer = wearerOf(bot, classFit);
+			allowed = new ArrayList<>();
+			for (LivingGear.Piece piece : pieces)
+			{
+				if ((piece != null) && GearRules.chestAllowed(gear, piece, wearer, bot.getLevel(), rules, shop.armor()))
+				{
+					allowed.add(piece);
+				}
+			}
+		}
+		final LivingGear.Fit fit = (rules == null) ? classFit : GearRules.wornFit(gear, classFit, wearerOf(bot, classFit), bot.getLevel(), shop.items(), shop.armor());
+		return LivingGear.wearDrops(gear, allowed, fit, bot.getLevel(), shop.items());
 	}
 
 	/**
@@ -5244,7 +5442,7 @@ public final class ColdLife
 			return 0L;
 		}
 		final LivingGear.Items items = shop.items();
-		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		final LivingGear.Fit fit = fitOf(bot, shop);
 		final List<LivingGear.Piece> pieces = new ArrayList<>();
 		final List<String> kept = new ArrayList<>();
 		long loot = 0;
@@ -5263,7 +5461,7 @@ public final class ColdLife
 			loot += piece.sellPrice();
 		}
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final List<LivingGear.Change> worn = LivingGear.wearDrops(gear, pieces, fit, bot.getLevel(), items);
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, pieces);
 		for (LivingGear.Change change : worn)
 		{
 			loot -= change.piece().sellPrice(); // worn, not sold
@@ -5762,7 +5960,7 @@ public final class ColdLife
 		{
 			return 0;
 		}
-		final List<LivingGear.Change> worn = LivingGear.wearDrops(gearOf(bot), List.of(piece), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), bot.getLevel(), shop.items());
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gearOf(bot), List.of(piece));
 		return worn.isEmpty() ? 0 : Math.max(0, worn.get(0).gain());
 	}
 
@@ -5821,7 +6019,7 @@ public final class ColdLife
 		final LivingGear.Items items = shop.items();
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final List<LivingGear.Change> worn = LivingGear.wearDrops(gear, List.of(items.piece(itemId)), fit, bot.getLevel(), items);
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(items.piece(itemId)));
 		if (worn.isEmpty())
 		{
 			return false;
@@ -5867,7 +6065,7 @@ public final class ColdLife
 		}
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final List<LivingGear.Change> worn = LivingGear.wearDrops(gear, pieces, fit, bot.getLevel(), items);
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, pieces);
 		if (worn.isEmpty())
 		{
 			return;
@@ -6300,6 +6498,15 @@ public final class ColdLife
 	private static volatile int _expGap;
 	private static volatile GoalRoute.Params _goalRoute = GoalRoute.Params.defaults();
 	private static volatile int _gradeSaveLevels = 0;
+	private static volatile GearRules.Params _gearRules; // GearRules: null (the default) keeps the planner as before
+
+	/**
+	 * @param rules how bots choose gear (GearRules and its tuning), or null for the older planner (payback and the stat rule)
+	 */
+	public static void setGearRules(GearRules.Params rules)
+	{
+		_gearRules = rules;
+	}
 
 	/**
 	 * @param route when a hunter farms adena for what it saves up for instead of leveling (FarmForGoals and its tuning)

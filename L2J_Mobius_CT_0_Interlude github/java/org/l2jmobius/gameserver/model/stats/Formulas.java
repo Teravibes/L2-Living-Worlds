@@ -84,6 +84,7 @@ import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.util.LocationUtil;
 import org.l2jmobius.gameserver.util.MathUtil;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
 
 /**
  * Global calculations.
@@ -869,6 +870,7 @@ public class Formulas
 		// Failure calculation
 		if (PlayerConfig.ALT_GAME_MAGICFAILURES && !calcMagicSuccess(attacker, target, skill))
 		{
+			CombatCapture.resisted();
 			if (attacker.isPlayer())
 			{
 				if (calcMagicSuccess(attacker, target, skill) && ((target.getLevel() - attacker.getLevel()) <= 9))
@@ -983,6 +985,7 @@ public class Formulas
 		final Player owner = attacker.getOwner();
 		if (PlayerConfig.ALT_GAME_MAGICFAILURES && !calcMagicSuccess(owner, target, skill))
 		{
+			CombatCapture.resisted();
 			if (calcMagicSuccess(owner, target, skill) && ((target.getLevel() - skill.getMagicLevel()) <= 9))
 			{
 				if (skill.hasEffectType(EffectType.HP_DRAIN))
@@ -1084,12 +1087,12 @@ public class Formulas
 			}
 		}
 		
-		return (target.getStat().calcStat(Stat.DEFENCE_CRITICAL_RATE, rate, null, null) + target.getStat().calcStat(Stat.DEFENCE_CRITICAL_RATE_ADD, 0, null, null)) > Rnd.get(1000);
+		return CombatCapture.critical((target.getStat().calcStat(Stat.DEFENCE_CRITICAL_RATE, rate, null, null) + target.getStat().calcStat(Stat.DEFENCE_CRITICAL_RATE_ADD, 0, null, null)) > Rnd.get(1000));
 	}
 	
 	public static boolean calcMCrit(double mRate)
 	{
-		return mRate > Rnd.get(1000);
+		return CombatCapture.critical(mRate > Rnd.get(1000));
 	}
 	
 	/**
@@ -1268,7 +1271,7 @@ public class Formulas
 			}
 		}
 		
-		return shldSuccess;
+		return CombatCapture.shield(shldSuccess);
 	}
 	
 	public static byte calcShldUse(Creature attacker, Creature target, Skill skill)
@@ -1620,6 +1623,7 @@ public class Formulas
 				target.asPlayer().sendPacket(sm);
 			}
 			
+			CombatCapture.evaded();
 			return true;
 		}
 		
@@ -1736,7 +1740,8 @@ public class Formulas
 			counterdmg *= calcGeneralTraitBonus(attacker, target, skill.getTraitType(), false);
 			counterdmg *= calcAttributeBonus(attacker, target, skill);
 			// Preserve native skill flags; reflected damage has no cast skill for module attribution.
-			try (ModuleDamage.Scope ignored = ModuleDamage.captureReflection(target, attacker))
+			try (ModuleDamage.Scope ignored = ModuleDamage.captureReflection(target, attacker);
+				CombatCapture.Result combatCounter = CombatCapture.counter(target, attacker, skill))
 			{
 				attacker.reduceCurrentHp(counterdmg, target, skill);
 				if (crit) // TODO: It counters multiple times depending on how much effects skill has not on critical, but gotta be verified first!

@@ -177,6 +177,14 @@ public class NpcSpawnTerritory
 		return _territory.getHighZ();
 	}
 	
+	/**
+	 * @return the centre of the territory form, or {@code null} if the territory failed to parse.
+	 */
+	public Location getCenterPoint()
+	{
+		return _territory == null ? null : _territory.getCenterPoint();
+	}
+	
 	public void visualizeZone(int z)
 	{
 		_territory.visualizeZone(z);

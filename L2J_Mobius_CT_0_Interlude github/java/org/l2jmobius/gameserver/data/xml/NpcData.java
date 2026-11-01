@@ -55,6 +55,7 @@ import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
 import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
 import org.l2jmobius.gameserver.modules.ModuleResourceType;
 import org.l2jmobius.gameserver.util.ArrayUtil;
+import org.l2jmobius.gameserver.fermata.atlas.FermataCatalogs;
 
 /**
  * NPC data parser.
@@ -96,6 +97,7 @@ public class NpcData implements IXmlReader
 		}
 
 		loadNpcsSkillLearn();
+		FermataCatalogs.reload();
 	}
 
 	/**

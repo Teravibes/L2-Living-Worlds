@@ -30,6 +30,7 @@ import org.l2jmobius.gameserver.model.skill.AbnormalVisualEffect;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
 import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.network.ServerPackets;
+import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
 
 public class UserInfo extends ServerPacket
 {
@@ -66,6 +67,11 @@ public class UserInfo extends ServerPacket
 		_flyWalkSpd = player.isFlying() ? _walkSpd : 0;
 	}
 	
+	public Player getPlayer()
+	{
+		return _player;
+	}
+	
 	@Override
 	public void writeImpl(GameClient client, WritableBuffer buffer)
 	{
@@ -76,7 +82,8 @@ public class UserInfo extends ServerPacket
 		buffer.writeInt(_player.getVehicle() != null ? _player.getVehicle().getObjectId() : 0);
 		buffer.writeInt(_player.getObjectId());
 		final PlayerAppearance appearance = _player.getAppearance();
-		buffer.writeString(appearance.getVisibleName());
+		final NpcTemplate polymorph = _player.getPolymorphTemplate();
+		buffer.writeString(polymorph != null ? polymorph.getName() : appearance.getVisibleName());
 		buffer.writeInt(_player.getRace().ordinal());
 		buffer.writeInt(appearance.isFemale());
 		buffer.writeInt(_player.getBaseClass());
@@ -201,6 +208,10 @@ public class UserInfo extends ServerPacket
 		if (_player.isGM() && _player.isInvisible())
 		{
 			title = "[Invisible]";
+		}
+		else if (polymorph != null)
+		{
+			title = "Morphed";
 		}
 		
 		buffer.writeString(title);

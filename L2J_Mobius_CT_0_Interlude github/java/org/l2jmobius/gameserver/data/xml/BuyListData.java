@@ -36,6 +36,7 @@ import org.l2jmobius.gameserver.managers.FakePlayerGearFilter;
 import org.l2jmobius.gameserver.model.buylist.BuyListHolder;
 import org.l2jmobius.gameserver.model.buylist.Product;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
+import java.util.Collection;
 
 /**
  * Loads buy lists for NPCs.
@@ -194,6 +195,11 @@ public class BuyListData implements IXmlReader
 	public BuyListHolder getBuyList(int listId)
 	{
 		return _buyLists.get(listId);
+	}
+	
+	public Collection<BuyListHolder> getBuyLists()
+	{
+		return _buyLists.values();
 	}
 	
 	public static BuyListData getInstance()

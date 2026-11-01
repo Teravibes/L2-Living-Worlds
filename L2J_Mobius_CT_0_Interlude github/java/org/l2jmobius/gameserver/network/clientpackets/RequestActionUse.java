@@ -47,6 +47,7 @@ import org.l2jmobius.gameserver.network.serverpackets.ChairSit;
 import org.l2jmobius.gameserver.network.serverpackets.NpcSay;
 import org.l2jmobius.gameserver.network.serverpackets.RecipeShopManageList;
 import org.l2jmobius.gameserver.network.serverpackets.SocialAction;
+import org.l2jmobius.gameserver.fermata.coordination.CoordinationWire;
 
 /**
  * @version $Revision: 1.11.2.7.2.9 $ $Date: 2005/04/06 16:13:48 $
@@ -81,6 +82,13 @@ public class RequestActionUse extends ClientPacket
 		final Player player = getPlayer();
 		if (player == null)
 		{
+			return;
+		}
+		
+		// Fermata: coordination ids may be stored as ACTION shortcuts, but they never run a retail action.
+		if (CoordinationWire.isCoordinationAction(_actionId))
+		{
+			player.sendPacket(ActionFailed.STATIC_PACKET);
 			return;
 		}
 		

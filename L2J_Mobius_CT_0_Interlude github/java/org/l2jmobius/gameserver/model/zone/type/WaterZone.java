@@ -28,6 +28,7 @@ import org.l2jmobius.gameserver.model.zone.ZoneType;
 import org.l2jmobius.gameserver.network.serverpackets.AbstractNpcInfo;
 import org.l2jmobius.gameserver.network.serverpackets.FakePlayerInfo;
 import org.l2jmobius.gameserver.network.serverpackets.ServerObjectInfo;
+import org.l2jmobius.gameserver.fermata.companion.hooks.CompanionBridge;
 
 public class WaterZone extends ZoneType
 {
@@ -40,6 +41,7 @@ public class WaterZone extends ZoneType
 	protected void onEnter(Creature creature)
 	{
 		creature.setInsideZone(ZoneId.WATER, true);
+		CompanionBridge.onWaterChanged(creature);
 		
 		// TODO: update to only send speed status when that packet is known
 		if (creature.isPlayer())
@@ -70,6 +72,7 @@ public class WaterZone extends ZoneType
 	protected void onExit(Creature creature)
 	{
 		creature.setInsideZone(ZoneId.WATER, false);
+		CompanionBridge.onWaterChanged(creature);
 		
 		// TODO: update to only send speed status when that packet is known
 		if (creature.isPlayer())

@@ -1613,7 +1613,7 @@ public final class ColdLife
 	 */
 	public static void levelCrystal(ColdBot bot, double kills, java.util.function.IntToDoubleFunction chanceAt, Random random, List<DecisionLog.Event> events)
 	{
-		if (!_specialAbilities || (kills <= 0.0))
+		if (!_specialAbilities || (kills <= 0.0) || (bot.getId() < 0)) // never a real player's character on autopilot (a party or raid soul included)
 		{
 			return;
 		}

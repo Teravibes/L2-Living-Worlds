@@ -196,6 +196,7 @@ public class LivingPopulationManager
 	private volatile String _combatFile = "modules/living-population/data/zone_combat.tsv";
 	private volatile long[] _kitPrices; // gear kit price by grade, from the item data (see kitPrices)
 	private final Map<String, DropYield.Yield> _zoneYields = new ConcurrentHashMap<>(); // zone|level|spoiler|gear -> per kill
+	private final Map<String, Double> _killMoney = new ConcurrentHashMap<>(); // npc|level|spoiler|member -> adena a kill brings (zone choice)
 	private final Map<String, Map<Integer, Double>> _zoneItems = new ConcurrentHashMap<>(); // zone|level|spoiler -> sellable items per kill
 	private final TownStock _townStock = new TownStock(); // the items each town holds (what cold bots hunted and sold there)
 	private final TownStockDao _townStockDao = new TownStockDao();
@@ -6189,24 +6190,73 @@ public class LivingPopulationManager
 		}
 	}
 
-	/** Cold sim 4.0's judge of a zone for a bot (section 8), for ColdLife's zone choice: [score, kills an hour], NaN score for nothing to hunt. */
+	/** Cold sim 4.0's judge of a zone for a bot (section 8), for ColdLife's zone choice: [score, kills an hour, adena an hour (same safety rule)], NaN score for nothing to hunt. */
 	private double[] judgeFour(ColdBot bot, ZoneCatalog.Zone zone, int others, double lossPerDeath)
 	{
+		final java.util.function.IntToDoubleFunction money = killMoney(bot);
 		synchronized (ColdBody.class)
 		{
 			final ColdMatchup table = coldTable(bot);
-			final ColdJudge.Verdict verdict = (table == null) ? null : ColdJudge.verdict(table, zone, bot.getLevel(), others, lossPerDeath);
+			final ColdJudge.Verdict verdict = (table == null) ? null : ColdJudge.verdict(table, zone, bot.getLevel(), others, lossPerDeath, money);
 			final ColdJudge.Worth worth = (verdict == null) ? null : verdict.worth(); // the zone played its best way (packs or single)
 			return (worth == null) ? new double[]
 			{
 				Double.NaN,
+				0,
 				0
 			} : new double[]
 			{
 				worth.score(),
-				worth.kills()
+				worth.kills(),
+				worth.moneyScore()
 			};
 		}
+	}
+
+	/**
+	 * What one kill of a monster brings the bot in adena: its adena and the sale value of its drops (and spoils, for a spoiler), by
+	 * the server's rates and the level gap rules. Weapons and armor count at their sale value too. A Seven Signs member's seal stones
+	 * count as the Ancient Adena they trade for, sold. Cached per monster, level, spoiler and membership.
+	 */
+	private java.util.function.IntToDoubleFunction killMoney(ColdBot bot)
+	{
+		final int level = bot.getLevel();
+		final boolean spoiler = LivingSupplies.isSpoiler(bot.getClassId());
+		final boolean member = bot.getSignsCabal() != SevenSignsRules.CABAL_NULL;
+		return npcId -> _killMoney.computeIfAbsent(npcId + "|" + level + '|' + spoiler + '|' + member, key ->
+		{
+			final NpcTemplate template = NpcData.getInstance().getTemplate(npcId);
+			if (template == null)
+			{
+				return 0.0;
+			}
+			final DropYield.Items plain = dropItems(null);
+			final ItemTemplate ancient = ItemData.getInstance().getTemplate(SevenSignsRules.ANCIENT_ADENA);
+			final long ancientPrice = (ancient == null) ? 0L : ancient.getReferencePrice();
+			final DropYield.Items items = !member ? plain : new DropYield.Items()
+			{
+				@Override
+				public long sellPrice(int itemId)
+				{
+					final long stone = SevenSignsRules.stoneSalePrice(itemId, ancientPrice);
+					return (stone >= 0L) ? stone : plain.sellPrice(itemId);
+				}
+
+				@Override
+				public boolean herb(int itemId)
+				{
+					return plain.herb(itemId);
+				}
+
+				@Override
+				public boolean carried(int itemId)
+				{
+					return plain.carried(itemId);
+				}
+			};
+			final DropYield.Yield yield = DropYield.perKill(deathDrops(template), spoiler ? spoilDrops(template) : List.of(), spoiler, template.getLevel(), level, dropRates(), items);
+			return yield.adena() + yield.loot();
+		});
 	}
 
 	/**

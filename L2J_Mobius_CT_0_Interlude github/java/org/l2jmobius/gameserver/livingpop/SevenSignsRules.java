@@ -211,6 +211,18 @@ public final class SevenSignsRules
 	}
 
 	/**
+	 * What one seal stone brings a member who trades it at the priest and sells the Ancient Adena, as loot is valued (half the reference price).
+	 * @param itemId an item
+	 * @param ancientAdenaPrice Ancient Adena's reference price ({@code AncientAdenaPrice})
+	 * @return the adena, or -1 when the item is not a seal stone
+	 */
+	public static long stoneSalePrice(int itemId, long ancientAdenaPrice)
+	{
+		final int value = (itemId == STONE_BLUE) ? BLUE_VALUE : ((itemId == STONE_GREEN) ? GREEN_VALUE : ((itemId == STONE_RED) ? RED_VALUE : 0));
+		return (value == 0) ? -1L : ((value * Math.max(0L, ancientAdenaPrice)) / 2L);
+	}
+
+	/**
 	 * What "contribute all my seal stones" takes (SignsPriest.java:513-531, choice 4 of case 6): red first, then green, then blue, each only as many as fit under the cap.
 	 * @param score the member's contribution score so far
 	 * @param cap the most a member can contribute

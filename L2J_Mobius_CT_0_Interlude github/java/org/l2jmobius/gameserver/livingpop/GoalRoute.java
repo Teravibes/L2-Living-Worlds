@@ -70,6 +70,28 @@ public final class GoalRoute
 	}
 
 	/**
+	 * A zone's worth to a bot that weighs adena against experience (its greed): each measured against the best the bot could get of it,
+	 * then mixed by the money weight. A zone where it loses experience keeps that loss, so it is never picked for its adena.
+	 * @param exp the zone's net experience an hour (its score), NaN when it cannot be judged
+	 * @param bestExp the most net experience an hour any zone it could hunt gives
+	 * @param money the zone's adena an hour (same safety rule)
+	 * @param bestMoney the most adena an hour any zone it could hunt gives
+	 * @param weight the share money weighs, 0 to 1 (0: the experience score, unchanged)
+	 * @return the mixed worth, from 0 to 1 for a zone where it gains experience
+	 */
+	public static double blend(double exp, double bestExp, double money, double bestMoney, double weight)
+	{
+		if ((weight <= 0) || Double.isNaN(exp) || (exp < 0))
+		{
+			return exp;
+		}
+		final double w = Math.min(1, weight);
+		final double e = (bestExp > 0) ? (exp / bestExp) : 0;
+		final double m = (bestMoney > 0) ? (Math.max(0, money) / bestMoney) : 0;
+		return ((1 - w) * e) + (w * m);
+	}
+
+	/**
 	 * @param gap the adena it still lacks for its goal (0 or less: nothing to save for)
 	 * @param options the zones it could hunt (ones that fit it); a zone where it loses experience is never farmed
 	 * @param params the tuning

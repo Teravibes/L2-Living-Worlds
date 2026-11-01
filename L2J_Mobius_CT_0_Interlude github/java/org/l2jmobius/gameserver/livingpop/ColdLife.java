@@ -6743,12 +6743,19 @@ public final class ColdLife
 		 * @param zone a zone
 		 * @param others the other bots hunting there
 		 * @param lossPerDeath the experience a death costs it
-		 * @return [the zone's score (ColdJudge.Worth.score), kills an hour]; the score is NaN when it has no monster in the bot's level window
+		 * @return [the zone's score (ColdJudge.Worth.score), kills an hour, adena an hour (ColdJudge.Worth.moneyScore)]; the score is NaN when it has no monster in the bot's level window
 		 */
 		double[] judge(ColdBot bot, Zone zone, int others, double lossPerDeath);
 	}
 
 	private static volatile ZoneJudge _judge4;
+	private static volatile double _zoneMoneyWeight; // ZoneMoneyWeight: the share adena weighs for the greediest bot (0: experience only)
+
+	/** @param weight ZoneMoneyWeight, clamped to 0..1 */
+	public static void setZoneMoneyWeight(double weight)
+	{
+		_zoneMoneyWeight = Double.isNaN(weight) ? 0 : Math.max(0, Math.min(1, weight));
+	}
 
 	/** @param judge cold sim 4.0's zone judge, or null for 2.0's zone worth */
 	public static void setJudge4(ZoneJudge judge)
@@ -6767,6 +6774,8 @@ public final class ColdLife
 		final int level = bot.getLevel();
 		final java.util.function.ToDoubleFunction<Zone> kills;
 		final java.util.function.ToDoubleFunction<Zone> exp;
+		java.util.function.ToDoubleFunction<Zone> mixed = null; // 4.0 with ZoneMoneyWeight: experience and adena by its greed
+		java.util.function.ToDoubleFunction<Zone> money = null; // 4.0: the judge's adena an hour; null: the zone's average loot times kills
 		if (judge != null)
 		{
 			// Cold sim 4.0: the averaged model judges the zone (section 8); the loop hunts it. Kills a minute and the scored
@@ -6776,6 +6785,37 @@ public final class ColdLife
 			final java.util.function.Function<Zone, double[]> judged = zone -> seen.computeIfAbsent(zone.name(), name -> judge.judge(bot, zone, (occupancy == null) ? 0 : occupancy.getOrDefault(name, 0), loss));
 			kills = zone -> Math.max(0.3, judged.apply(zone)[1] / 60.0);
 			exp = zone -> judged.apply(zone)[0];
+			money = zone ->
+			{
+				final double[] value = judged.apply(zone);
+				return Double.isNaN(value[0]) ? Double.NaN : ((value.length > 2) ? value[2] : 0);
+			};
+			final double weight = (bot.getTraits().greed() / 100.0) * _zoneMoneyWeight;
+			if (weight > 0)
+			{
+				// The bests it measures against: the zones it could hunt (as the goal route counts them) that it may enter.
+				double bestExp = 0;
+				double bestMoney = 0;
+				for (Zone zone : context.catalog().zones())
+				{
+					if (!zone.isStarter() && zone.suits(level) && mayEnter(bot, zone))
+					{
+						final double[] value = judged.apply(zone);
+						if (!Double.isNaN(value[0]) && (value[0] >= 0))
+						{
+							bestExp = Math.max(bestExp, value[0]);
+							bestMoney = Math.max(bestMoney, (value.length > 2) ? value[2] : 0);
+						}
+					}
+				}
+				final double topExp = bestExp;
+				final double topMoney = bestMoney;
+				mixed = zone ->
+				{
+					final double[] value = judged.apply(zone);
+					return GoalRoute.blend(value[0], topExp, (value.length > 2) ? value[2] : 0, topMoney, weight);
+				};
+			}
 		}
 		else
 		{
@@ -6800,7 +6840,7 @@ public final class ColdLife
 			};
 		}
 		// Saving up for something it cannot afford: when a zone that pays more adena gets it there clearly sooner, it farms there.
-		final GoalRoute.Route route = goalRoute(bot, context, exp, kills);
+		final GoalRoute.Route route = goalRoute(bot, context, exp, kills, money);
 		bot.setFarming(route.farm() ? route.farmZone() : null);
 		final Storage storage = context.storage();
 		final boolean spoiler = LivingSupplies.isSpoiler(bot.getClassId());
@@ -6822,17 +6862,19 @@ public final class ColdLife
 		if (!route.farm())
 		{
 			final Quests quests = context.starterQuests();
+			final java.util.function.ToDoubleFunction<Zone> worth = (mixed != null) ? mixed : exp;
 			if ((quests == null) || (quests.zoneBonus() <= 0.0) || (bot.getQuests().count() == 0))
 			{
-				return exp;
+				return worth;
 			}
 			// A zone where its quest monsters live is worth more to it, as a player hunts where the quest sends it.
 			return zone ->
 			{
-				final double gain = exp.applyAsDouble(zone);
+				final double gain = worth.applyAsDouble(zone);
 				return (Double.isNaN(gain) || (gain <= 0.0) || !questZone(bot, zone, context)) ? gain : (gain * (1.0 + quests.zoneBonus()));
 			};
 		}
+		final java.util.function.ToDoubleFunction<Zone> paid = money;
 		return zone ->
 		{
 			final double gain = exp.applyAsDouble(zone);
@@ -6840,13 +6882,17 @@ public final class ColdLife
 			{
 				return gain; // a zone it cannot judge, or one where it loses experience, is never farmed
 			}
+			if (paid != null)
+			{
+				return paid.applyAsDouble(zone);
+			}
 			final double income = storage.incomePerKill(zone.name(), level, spoiler);
 			return Double.isNaN(income) ? Double.NaN : (kills.applyAsDouble(zone) * 60.0 * income);
 		};
 	}
 
 	/** @return how it gets to what it saves up for: leveling, or farming the zone that pays the most adena an hour */
-	private static GoalRoute.Route goalRoute(ColdBot bot, Context context, java.util.function.ToDoubleFunction<Zone> exp, java.util.function.ToDoubleFunction<Zone> kills)
+	private static GoalRoute.Route goalRoute(ColdBot bot, Context context, java.util.function.ToDoubleFunction<Zone> exp, java.util.function.ToDoubleFunction<Zone> kills, java.util.function.ToDoubleFunction<Zone> money)
 	{
 		final GoalRoute.Params params = _goalRoute;
 		final Storage storage = context.storage();
@@ -6863,10 +6909,10 @@ public final class ColdLife
 				continue;
 			}
 			final double gain = exp.applyAsDouble(zone);
-			final double income = storage.incomePerKill(zone.name(), bot.getLevel(), spoiler);
+			final double income = (money != null) ? money.applyAsDouble(zone) : (kills.applyAsDouble(zone) * 60.0 * storage.incomePerKill(zone.name(), bot.getLevel(), spoiler));
 			if (!Double.isNaN(gain) && !Double.isNaN(income))
 			{
-				options.add(new GoalRoute.Option(zone.name(), gain, kills.applyAsDouble(zone) * 60.0 * income));
+				options.add(new GoalRoute.Option(zone.name(), gain, income));
 			}
 		}
 		return GoalRoute.decide(bot.getSavingGap(), options, params);

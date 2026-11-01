@@ -7035,7 +7035,20 @@ public final class ColdLife
 		{
 			return items;
 		}
-		return itemId -> Enchanting.boost(items.piece(itemId), enchants.getOrDefault(itemId, 0));
+		return new LivingGear.Items()
+		{
+			@Override
+			public LivingGear.Piece piece(int itemId)
+			{
+				return Enchanting.boost(items.piece(itemId), enchants.getOrDefault(itemId, 0));
+			}
+
+			@Override
+			public boolean inSet(int chestId, int pieceId)
+			{
+				return items.inSet(chestId, pieceId); // the set rules stay with the enchanted view
+			}
+		};
 	}
 
 	private static LivingGear.Piece piece(Map<LivingGear.Slot, Integer> gear, LivingGear.Slot slot, LivingGear.Items items)

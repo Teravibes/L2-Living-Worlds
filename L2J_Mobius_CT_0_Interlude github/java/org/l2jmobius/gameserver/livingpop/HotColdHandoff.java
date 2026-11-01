@@ -1288,6 +1288,11 @@ public class HotColdHandoff
 			cool(bot, player, now); // the Merchant does her town business and trips cold, so nobody breaks one
 			return;
 		}
+		if (!_pilots.contains(bot.getId()) && !onRowClass(bot, player))
+		{
+			cool(bot, player, now); // its character plays another class than its row (a live switch that could not be undone): cooled, its next spawn puts it right
+			return;
+		}
 
 		if (ColdLife.isHunting(activity))
 		{
@@ -1553,9 +1558,28 @@ public class HotColdHandoff
 		final String gear = bot.getGear();
 		final Map<Integer, Integer> enchants = bot.getEnchants(); // its town visit may read enchant scrolls (ColdLife.enchantGear)
 		final boolean onSub = bot.isOnSub();
+		final Map<Integer, Long> crystalsBefore = PhantomManager.livingBuysCrystals() ? crystalsOf(bot) : null;
 
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		ColdLife.advance(bot, now, 0L, life, events);
+		if (crystalsBefore != null)
+		{
+			// Crystals the town visit added to the row (a piece that broke on an enchant scroll) go onto the character too: the capture reads the
+			// character's crystals back as the row's, so crystals only in the row would be lost on the next scan.
+			final Map<Integer, Long> gained = new HashMap<>();
+			crystalsOf(bot).forEach((crystal, count) ->
+			{
+				final long more = count - crystalsBefore.getOrDefault(crystal, 0L);
+				if (more > 0L)
+				{
+					gained.put(crystal, more);
+				}
+			});
+			if (!gained.isEmpty())
+			{
+				PhantomManager.getInstance().giveLivingCrystals(player, gained);
+			}
+		}
 		giveQuestReward(player, bot);
 		bot.getDecisions().addTick(now, events);
 
@@ -3434,7 +3458,10 @@ public class HotColdHandoff
 		{
 			captureGear(bot, player, now); // upgrades first, then capture supplies matching the resulting weapon
 		}
-		captureSupplies(bot, player);
+		if (sameClass)
+		{
+			captureSupplies(bot, player); // (another class's shots and arrows are never written into this class's row)
+		}
 		if (PhantomManager.livingBuysCrystals())
 		{
 			// The summoning crystals it still holds replace the row's (the live summons and upkeep spent the rest).

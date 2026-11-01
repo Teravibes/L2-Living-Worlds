@@ -97,6 +97,7 @@ public class ColdBot
 	private boolean _onSub; // whether the subclass is its active class
 	private boolean _noble;
 	private String _otherClass; // the class not active now, ClassRecord text (null without a subclass)
+	private volatile long _classSince; // when it last took or switched class (LivingClock, 0 = not known), for the time share between its classes
 	private final DecisionLog _decisions = new DecisionLog(this); // its own: decisions reach the analysis export with the bot
 	// Lifetime hunting counters for the monitor, persisted next to the decision log in stats_json (no schema change).
 	private volatile double _partyDeathFactor; // zone model: the death factor while hunting in the virtual party (0 = hunting alone); not saved
@@ -1278,12 +1279,12 @@ public class ColdBot
 	 * @param skills its learned skills (SkillPlanner text), may be null
 	 * @param gear its gear (LivingGear text), may be null
 	 */
-	public record ClassRecord(int classId, int level, long expIntoLevel, long sp, String skills, String gear)
+	public record ClassRecord(int classId, int level, long expIntoLevel, long sp, String skills, String gear, int gearTier)
 	{
 		/** @return the record as text: fields joined by "/" ("-" for an absent one) */
 		public String encode()
 		{
-			return classId + "/" + level + "/" + expIntoLevel + "/" + sp + "/" + ((skills == null) ? "-" : skills) + "/" + ((gear == null) ? "-" : gear);
+			return classId + "/" + level + "/" + expIntoLevel + "/" + sp + "/" + ((skills == null) ? "-" : skills) + "/" + ((gear == null) ? "-" : gear) + "/" + gearTier;
 		}
 
 		/** @return the record, or null when the text does not read */
@@ -1294,13 +1295,13 @@ public class ColdBot
 				return null;
 			}
 			final String[] part = text.split("/", -1);
-			if (part.length != 6)
+			if ((part.length != 6) && (part.length != 7))
 			{
-				return null;
+				return null; // (6 fields: saved before the gear tier was kept per class; it reads as tier 0)
 			}
 			try
 			{
-				return new ClassRecord(Integer.parseInt(part[0]), Integer.parseInt(part[1]), Long.parseLong(part[2]), Long.parseLong(part[3]), "-".equals(part[4]) ? null : part[4], "-".equals(part[5]) ? null : part[5]);
+				return new ClassRecord(Integer.parseInt(part[0]), Integer.parseInt(part[1]), Long.parseLong(part[2]), Long.parseLong(part[3]), "-".equals(part[4]) ? null : part[4], "-".equals(part[5]) ? null : part[5], (part.length == 7) ? Integer.parseInt(part[6]) : 0);
 			}
 			catch (NumberFormatException e)
 			{
@@ -1321,7 +1322,7 @@ public class ColdBot
 		{
 			return false;
 		}
-		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear).encode();
+		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear, _gearTier).encode();
 		_subClass = subClass;
 		_onSub = true;
 		_classId = subClass;
@@ -1330,6 +1331,7 @@ public class ColdBot
 		_sp = 0L;
 		_skills = ""; // learns its skills at the trainer like any class
 		_gear = "";
+		_gearTier = 0;
 		return true;
 	}
 
@@ -1344,15 +1346,27 @@ public class ColdBot
 		{
 			return false;
 		}
-		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear).encode();
+		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear, _gearTier).encode();
 		_classId = other.classId();
 		_level = other.level();
 		_expIntoLevel = other.expIntoLevel();
 		_sp = other.sp();
 		_skills = other.skills();
 		_gear = other.gear();
+		_gearTier = other.gearTier();
 		_onSub = !_onSub;
 		return true;
+	}
+
+	/** @return when it last took its subclass or switched class (LivingClock), 0 when not known */
+	public long getClassSince()
+	{
+		return _classSince;
+	}
+
+	public void setClassSince(long classSince)
+	{
+		_classSince = Math.max(0L, classSince);
 	}
 
 	public String getGear()
@@ -1552,7 +1566,7 @@ public class ColdBot
 		}
 		if ((_subClass != 0) || _noble || (_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0))
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_subClass != 0) ? (",\"subClass\":" + _subClass + ",\"onSub\":" + _onSub + ",\"otherClass\":\"" + _otherClass + "\"") : "") + (_noble ? ",\"noble\":true" : "") + "}");
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_subClass != 0) ? (",\"subClass\":" + _subClass + ",\"onSub\":" + _onSub + ",\"otherClass\":\"" + _otherClass + "\"" + ((_classSince > 0L) ? (",\"classSince\":" + _classSince) : "")) : "") + (_noble ? ",\"noble\":true" : "") + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
 	}
@@ -1583,6 +1597,7 @@ public class ColdBot
 		_onSub = false;
 		_noble = false;
 		_otherClass = null;
+		_classSince = 0L;
 		setCarry(0, 0L, null);
 		_traits = null;
 		_partners.clear();
@@ -1656,6 +1671,7 @@ public class ColdBot
 					_subClass = sub.intValue();
 					_onSub = Boolean.TRUE.equals(counters.get("onSub"));
 					_otherClass = other;
+					_classSince = (counters.get("classSince") instanceof Number since) ? Math.max(0L, since.longValue()) : 0L;
 				}
 				_noble = Boolean.TRUE.equals(counters.get("noble"));
 				if (counters.get("petRun") instanceof String petRun)

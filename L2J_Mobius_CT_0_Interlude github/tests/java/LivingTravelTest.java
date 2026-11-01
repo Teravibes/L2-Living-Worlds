@@ -3701,12 +3701,14 @@ public class LivingTravelTest
 		bot.setClassId(88);
 		bot.setGear("weapon:13,chest:24");
 		bot.setSkills("1:1,2:2");
+		bot.setGearTier(5);
 		check("a subclass starts at 40 with nothing learned and no gear, the main class put aside", bot.addSubClass(52) && bot.isOnSub() && (bot.getClassId() == 52) && (bot.getLevel() == 40) && "".equals(bot.getGear()) && "".equals(bot.getSkills()) && (bot.getMainLevel() == 76) && !bot.addSubClass(17));
 		bot.setLevel(55);
 		final ColdBot reloaded = bot(1, "Near Woods", 0L, 0L, 0L, 5000);
 		reloaded.setStatsJson(bot.getStatsJson());
 		check("the subclass and the class put aside survive a restart", (reloaded.getSubClass() == 52) && reloaded.isOnSub() && (reloaded.getMainLevel() == 76));
 		check("switching back restores the main class as it was", bot.switchClass() && !bot.isOnSub() && (bot.getClassId() == 88) && (bot.getLevel() == 76) && "weapon:13,chest:24".equals(bot.getGear()) && "1:1,2:2".equals(bot.getSkills()) && (bot.getSubLevel() == 55));
+		check("each class keeps its own gear tier", (bot.getGearTier() == 5) && bot.switchClass() && (bot.getGearTier() == 0) && bot.switchClass() && (bot.getGearTier() == 5));
 
 		// The path on the real quest data.
 		final ColdQuest.Data data = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
@@ -3718,49 +3720,60 @@ public class LivingTravelTest
 		path.setRace("Human");
 		path.addQuestDone(ColdLife.Q_FATE);
 		final List<DecisionLog.Event> log = new ArrayList<>();
-		check("after Fate's Whisper it goes to Q373's urn for Pure Silver", ColdLife.noblessePath(path, context, log) && path.getSideRun().startsWith(ColdLife.Q_PURE_SILVER + ""));
+		final long at = 10_000_000L;
+		check("after Fate's Whisper it goes to Q373's urn for Pure Silver", ColdLife.noblessePath(path, at, context, log) && path.getSideRun().startsWith(ColdLife.Q_PURE_SILVER + ""));
 		path.setSideRun(null);
 		path.getItems().takeIn(6320, 1L);
-		check("with the Pure Silver it takes Mimir's Elixir", ColdLife.noblessePath(path, context, log) && path.getSideRun().startsWith(ColdLife.Q_MIMIR + ""));
+		check("with the Pure Silver it takes Mimir's Elixir", ColdLife.noblessePath(path, at, context, log) && path.getSideRun().startsWith(ColdLife.Q_MIMIR + ""));
 		path.setSideRun(null);
 		path.addQuestDone(ColdLife.Q_MIMIR);
-		check("then Q373's Lunargent and Hellfire Oil, on its main class", ColdLife.noblessePath(path, context, log) && path.getSideRun().startsWith(ColdLife.Q_REAGENTS + "") && !path.isOnSub());
+		check("then Q373's Lunargent and Hellfire Oil, on its main class", ColdLife.noblessePath(path, at, context, log) && path.getSideRun().startsWith(ColdLife.Q_REAGENTS + "") && !path.isOnSub());
 		path.setSideRun(null);
 		path.getItems().takeIn(6029, 5L);
 		path.getItems().takeIn(6033, 1L);
-		check("then a subclass", ColdLife.noblessePath(path, context, log) && path.isOnSub() && (path.getLevel() == 40) && log.stream().anyMatch(e -> e.text().startsWith("Takes the subclass ")));
-		check("it levels the subclass to 50 before Q241", !ColdLife.noblessePath(path, context, log) && (path.getSideRun() == null));
+		check("then a subclass", ColdLife.noblessePath(path, at, context, log) && path.isOnSub() && (path.getLevel() == 40) && log.stream().anyMatch(e -> e.text().startsWith("Takes the subclass ")));
+		check("it levels the subclass to 50 before Q241", !ColdLife.noblessePath(path, at, context, log) && (path.getSideRun() == null));
 		path.setLevel(50);
-		check("at 50 it takes Possessor of a Precious Soul 1", ColdLife.noblessePath(path, context, log) && path.getSideRun().startsWith("241"));
+		check("at 50 it takes Possessor of a Precious Soul 1", ColdLife.noblessePath(path, at, context, log) && path.getSideRun().startsWith("241"));
 		check("a subclass takes no class change", !ColdLife.classChangePending(path, context));
 		path.setSideRun(null);
 		path.setNoble(true);
-		check("a noble goes back to its main class", ColdLife.noblessePath(path, context, log) && !path.isOnSub() && (path.getLevel() == 76) && (path.getClassId() == 88));
+		check("a noble goes back to its main class", ColdLife.noblessePath(path, at, context, log) && !path.isOnSub() && (path.getLevel() == 76) && (path.getClassId() == 88));
 		check("a bot on its subclass stays cold", path.switchClass() && ColdLife.staysCold(path, context) && path.switchClass() && !path.isOnSub());
 		final ColdBot early = bot(74, "Near Woods", 50_000_000L, 10L, 2L, 5000);
 		early.setClassId(88);
-		check("below 75 the path waits", !ColdLife.noblessePath(early, context, log) && (early.getSideRun() == null));
+		check("below 75 the path waits", !ColdLife.noblessePath(early, at, context, log) && (early.getSideRun() == null));
 		ColdLife.setNoblessePath(true, true);
 		final ColdBot quick = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
 		quick.setClassId(88);
 		quick.getItems().takeIn(6029, 5L);
 		quick.getItems().takeIn(6033, 1L);
-		check("with AltSubClassWithoutQuests the subclass needs no Q234 or Q235", ColdLife.noblessePath(quick, context, log) && quick.isOnSub());
+		check("with AltSubClassWithoutQuests the subclass needs no Q234 or Q235", ColdLife.noblessePath(quick, at, context, log) && quick.isOnSub());
 		ColdLife.setNoblessePath(true, false);
 
 		// Its class changes only in town, and it never stays on its subclass with the way closed.
-		check("out of town it does not switch class", quick.switchClass() && !ColdLife.noblessePath(quick, context, log, false) && !quick.isOnSub());
-		check("in town it goes back to its subclass", ColdLife.noblessePath(quick, context, log, true) && quick.isOnSub());
+		check("out of town it does not switch class", quick.switchClass() && !ColdLife.noblessePath(quick, at, context, log, false) && !quick.isOnSub());
+		check("on its main class it farms an hour before it goes back to its subclass", !ColdLife.noblessePath(quick, at + 3_599_999L, context, log, true) && !quick.isOnSub());
+		check("in town, after the hour, it goes back to its subclass", ColdLife.noblessePath(quick, at + 3_600_000L, context, log, true) && quick.isOnSub() && (quick.getClassSince() == (at + 3_600_000L)));
+		check("it plays its subclass three hours", !ColdLife.noblessePath(quick, at + (4 * 3_600_000L) - 1L, context, log, true) && quick.isOnSub());
+		check("then switches to its main class to farm", ColdLife.noblessePath(quick, at + (4 * 3_600_000L), context, log, true) && !quick.isOnSub() && log.stream().anyMatch(e -> e.text().contains("to farm for a while")));
+		final ColdBot shared = bot(1, "Near Woods", 0L, 0L, 0L, 5000);
+		shared.setStatsJson(quick.getStatsJson());
+		check("the time it switched survives a restart", shared.getClassSince() == (at + (4 * 3_600_000L)));
+		check("and back to the subclass after the hour", ColdLife.noblessePath(quick, at + (5 * 3_600_000L), context, log, true) && quick.isOnSub());
+		ColdLife.setClassShare(3.0, 0.0);
+		check("MainClassHours 0 keeps it on its subclass", !ColdLife.noblessePath(quick, at + (100 * 3_600_000L), context, log, true) && quick.isOnSub());
+		ColdLife.setClassShare(3.0, 1.0);
 		ColdLife.setNoblessePath(false, false);
-		check("with the path switched off a bot on its subclass goes back to its main class", ColdLife.noblessePath(quick, context, log, true) && !quick.isOnSub() && log.stream().anyMatch(e -> e.text().contains("the way to noblesse on its subclass is closed")));
-		check("and does not go back to the subclass", !ColdLife.noblessePath(quick, context, log, true) && !quick.isOnSub());
+		check("with the path switched off a bot on its subclass goes back to its main class", ColdLife.noblessePath(quick, at, context, log, true) && !quick.isOnSub() && log.stream().anyMatch(e -> e.text().contains("the way to noblesse on its subclass is closed")));
+		check("and does not go back to the subclass", !ColdLife.noblessePath(quick, at, context, log, true) && !quick.isOnSub());
 		ColdLife.setNoblessePath(true, false);
 		final ColdQuest.Data trimmed = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
 		ColdQuest.loadPlans(trimmed, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null);
 		trimmed.disable(Set.of(241, 373));
 		check("Q373 off in quests.ini takes the path's Q373 parts out too", (trimmed.plan(ColdLife.Q_PURE_SILVER) == null) && (trimmed.plan(ColdLife.Q_REAGENTS) == null) && (data.plan(ColdLife.Q_PURE_SILVER) != null));
 		final ColdLife.Context trimmedContext = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, null, null, null, null, trimmed, 80);
-		check("with a Possessor quest off a bot on its subclass goes back to its main class", quick.switchClass() && quick.isOnSub() && ColdLife.noblessePath(quick, trimmedContext, log, true) && !quick.isOnSub());
+		check("with a Possessor quest off a bot on its subclass goes back to its main class", quick.switchClass() && quick.isOnSub() && ColdLife.noblessePath(quick, at, trimmedContext, log, true) && !quick.isOnSub());
 		quick.switchClass();
 		quick.setSideRun(new ColdQuest.State(List.of(241), 0, new HashMap<>()).encode());
 		ColdLife.progressSideQuest(quick, 0L, trimmedContext, log, true);
@@ -3775,7 +3788,7 @@ public class LivingTravelTest
 		none.setClassId(88);
 		none.getItems().takeIn(6029, 5L);
 		none.getItems().takeIn(6033, 1L);
-		check("with MaxSubclass 0 no bot takes a subclass or its quests", !ColdLife.noblessePath(none, context, log) && (none.getSubClass() == 0) && (none.getSideRun() == null));
+		check("with MaxSubclass 0 no bot takes a subclass or its quests", !ColdLife.noblessePath(none, at, context, log) && (none.getSubClass() == 0) && (none.getSideRun() == null));
 		ColdLife.setNoblessePath(true, false, true);
 	}
 

@@ -3408,6 +3408,35 @@ public final class ColdLife
 	private static volatile boolean _noblessePath = true;
 	private static volatile boolean _subclassWithoutQuests;
 	private static volatile boolean _subclassesAllowed = true;
+	private static volatile long _subStintMs = 3L * 3_600_000L; // SubclassHours
+	private static volatile long _mainStintMs = 1L * 3_600_000L; // MainClassHours
+
+	/**
+	 * The time share on the way to noblesse: a bot plays its subclass this long, then its main class this long (to farm), and so on, switching in town
+	 * and never in the middle of a quest.
+	 * @param subHours hours on the subclass per stretch (SubclassHours)
+	 * @param mainHours hours on the main class per stretch (MainClassHours); 0 = it goes back to its subclass at once, as without the share
+	 */
+	public static void setClassShare(double subHours, double mainHours)
+	{
+		_subStintMs = Math.max(0L, Math.round(subHours * 3_600_000.0));
+		_mainStintMs = Math.max(0L, Math.round(mainHours * 3_600_000.0));
+	}
+
+	/** Switches the bot's class, notes when, and reads its gear tier from what the class wears (a row saved before the tier was kept per class). */
+	private static boolean switchClass(ColdBot bot, long now, Context context)
+	{
+		if (!bot.switchClass())
+		{
+			return false;
+		}
+		bot.setClassSince(now);
+		if (context.gear() != null)
+		{
+			setGear(bot, gearOf(bot), context.gear());
+		}
+		return true;
+	}
 
 	/**
 	 * @param on whether bots take a subclass and work toward noblesse (NoblessePath)
@@ -3459,15 +3488,15 @@ public final class ColdLife
 	 * 65, Q247 at 75); the last makes it a noble. A noble goes back to its main class and stays there.
 	 * @return whether it did something (took a quest or switched class): no side quest is drawn then
 	 */
-	public static boolean noblessePath(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	public static boolean noblessePath(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{
-		return noblessePath(bot, context, events, true);
+		return noblessePath(bot, now, context, events, true);
 	}
 
 	/**
 	 * @param inTown whether it is in town (its class changes there only, at the village master: never in the middle of a trip to a zone of its other level)
 	 */
-	public static boolean noblessePath(ColdBot bot, Context context, List<DecisionLog.Event> events, boolean inTown)
+	public static boolean noblessePath(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean inTown)
 	{
 		if (bot.isHotLock())
 		{
@@ -3477,7 +3506,7 @@ public final class ColdLife
 		{
 			// The way to noblesse is closed (switched off, a quest taken out, a boss no party goes for): back to its main class, so it is not left on its
 			// subclass (and cold) for good.
-			if (inTown && bot.switchClass())
+			if (inTown && switchClass(bot, now, context))
 			{
 				events.add(new DecisionLog.Event(null, "Goes back to its main class " + ClassPath.name(bot.getClassId()) + ": the way to noblesse on its subclass is closed"));
 				return true;
@@ -3490,7 +3519,7 @@ public final class ColdLife
 		}
 		if (bot.isNoble())
 		{
-			if (inTown && bot.isOnSub() && bot.switchClass())
+			if (inTown && bot.isOnSub() && switchClass(bot, now, context))
 			{
 				events.add(new DecisionLog.Event(null, "Goes back to its main class " + ClassPath.name(bot.getClassId()) + " now that it is a noble"));
 				return true;
@@ -3527,17 +3556,23 @@ public final class ColdLife
 			{
 				return false;
 			}
+			bot.setClassSince(now);
 			events.add(new DecisionLog.Event(null, "Takes the subclass " + ClassPath.name(sub) + " at the village master and plays it from level " + Subclasses.startLevel()));
 			return true;
 		}
 		if (!bot.isOnSub())
 		{
-			if (inTown && !subPathClosed(bot, context) && bot.switchClass())
+			if (inTown && ((now - bot.getClassSince()) >= _mainStintMs) && !subPathClosed(bot, context) && switchClass(bot, now, context))
 			{
 				events.add(new DecisionLog.Event(null, "Switches to its subclass " + ClassPath.name(bot.getClassId()) + " to work toward noblesse"));
 				return true;
 			}
 			return false;
+		}
+		if (inTown && (_mainStintMs > 0L) && ((now - bot.getClassSince()) >= _subStintMs) && switchClass(bot, now, context))
+		{
+			events.add(new DecisionLog.Event(null, "Switches to its main class " + ClassPath.name(bot.getClassId()) + " to farm for a while, then back to its subclass"));
+			return true;
 		}
 		for (int[] step : POSSESSOR)
 		{
@@ -3777,7 +3812,7 @@ public final class ColdLife
 				bot.setSideRun(null);
 				events.add(new DecisionLog.Event(null, "Drops the quest it walked on its subclass"));
 			}
-			noblessePath(bot, context, events, true);
+			noblessePath(bot, now, context, events, true);
 			return;
 		}
 		if ((context.quests() == null) || (bot.getQuest() != null) || petInProgress(bot))
@@ -3799,7 +3834,7 @@ public final class ColdLife
 			}
 			return;
 		}
-		if (noblessePath(bot, context, events, inTown))
+		if (noblessePath(bot, now, context, events, inTown))
 		{
 			return;
 		}

@@ -167,6 +167,7 @@ public class LivingPopulationModule implements GameModule
 		ColdLife.setNoblessePath(context.config().getBoolean("NoblessePath", true), org.l2jmobius.gameserver.config.PlayerConfig.ALT_GAME_SUBCLASS_WITHOUT_QUESTS, org.l2jmobius.gameserver.config.PlayerConfig.MAX_SUBCLASS > 0);
 		Subclasses.setStartLevel(org.l2jmobius.gameserver.config.PlayerConfig.BASE_SUBCLASS_LEVEL);
 		ColdLife.setEnchanting(context.config().getBoolean("BotEnchanting", true));
+		ColdLife.setSpecialAbilities(context.config().getBoolean("BotSpecialAbilities", true));
 
 		// Zone combat: each cold bot's kill and death rates come from its gear and skills against its zone's monsters.
 		LivingPopulationManager.getInstance().setZoneCombat(new ZoneCombat.Params( //

@@ -3847,6 +3847,10 @@ public class LivingPopulationManager
 		_tickOccupancy = occupancy;
 		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : new MerchantWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep()), _storage, _quests, maxLevel, (_questBook == null) ? null : new ColdLife.Quests(_questBook, _questMax, _questBonus)) : null;
 		_handoff.setLife(life); // hot bots make the same decisions, acted out by their live characters
+		if ((life != null) && ColdLife.specialAbilities())
+		{
+			ensureSoulRecipes();
+		}
 		final boolean directing = (_raids != null) && (life != null) && (_gear != null) && combat.enabled();
 		if ((_raids != null) && (directing == _raidsIdle))
 		{
@@ -4074,6 +4078,7 @@ public class LivingPopulationManager
 						bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + lootValue));
 						huntAdena += lootValue;
 					}
+					soulCrystalSpan(bot, kills, events); // its soul crystal absorbs the span's souls
 				}
 				// Gear kept per slot: the weapons and armor its kills dropped are rolled for real; it wears the better ones.
 				if ((_gear != null) && _travelConfig.dropIncome() && (huntedMs > 0))
@@ -4257,6 +4262,141 @@ public class LivingPopulationManager
 		if (town != null)
 		{
 			ColdLife.diedInRaid(bot, town, "the bearer of " + cw.getName(), now, life, events);
+		}
+	}
+
+	private volatile boolean _soulRecipesLoaded;
+	/** Zone and crystal stage to the chance a kill there raises the stage (soulCrystalSpan). */
+	private final Map<String, Double> _zoneCrystalChance = new ConcurrentHashMap<>();
+
+	/**
+	 * Reads the blacksmiths' special ability recipes (SoulCrystals) from the server's multisell lists once: every entry that takes one weapon, one soul
+	 * crystal, gemstones and adena and makes one weapon.
+	 */
+	private void ensureSoulRecipes()
+	{
+		if (_soulRecipesLoaded)
+		{
+			return;
+		}
+		final java.util.Collection<org.l2jmobius.gameserver.model.multisell.ListContainer> lists = org.l2jmobius.gameserver.data.xml.MultisellData.getInstance().getLists();
+		if (lists.isEmpty())
+		{
+			return; // multisells not read yet: tried again next pass
+		}
+		final List<SoulCrystals.Recipe> recipes = new ArrayList<>();
+		for (org.l2jmobius.gameserver.model.multisell.ListContainer list : lists)
+		{
+			for (org.l2jmobius.gameserver.model.multisell.Entry entry : list.getEntries())
+			{
+				if (entry.getProducts().size() != 1)
+				{
+					continue;
+				}
+				final ItemTemplate product = ItemData.getInstance().getTemplate(entry.getProducts().get(0).getItemId());
+				int weapon = 0;
+				int[] crystal = null;
+				int gemId = 0;
+				long gems = 0L;
+				long adena = 0L;
+				boolean other = false;
+				for (org.l2jmobius.gameserver.model.multisell.Ingredient ingredient : entry.getIngredients())
+				{
+					final int id = ingredient.getItemId();
+					final ItemTemplate template = ItemData.getInstance().getTemplate(id);
+					if (id == 57)
+					{
+						adena += ingredient.getItemCount();
+					}
+					else if (SoulCrystals.of(id) != null)
+					{
+						crystal = SoulCrystals.of(id);
+					}
+					else if ((id >= 2130) && (id <= 2134)) // Gemstone D to S
+					{
+						gemId = id;
+						gems += ingredient.getItemCount();
+					}
+					else if ((template instanceof Weapon) && (weapon == 0))
+					{
+						weapon = id;
+					}
+					else
+					{
+						other = true;
+					}
+				}
+				if (!other && (crystal != null) && (weapon != 0) && (product instanceof Weapon))
+				{
+					final String name = product.getName();
+					final int dash = name.lastIndexOf(" - ");
+					recipes.add(new SoulCrystals.Recipe(weapon, crystal[0], crystal[1], gemId, gems, adena, product.getId(), (dash < 0) ? name : name.substring(dash + 3)));
+				}
+			}
+		}
+		SoulCrystals.setRecipes(recipes); // (keeps the regular blacksmiths' stages only)
+		_soulRecipesLoaded = true;
+		LOGGER.info("LivingPopulation: " + recipes.size() + " weapon special ability recipe entries read for the bots.");
+	}
+
+	/**
+	 * @return the chance a kill in a zone raises a soul crystal of this stage: its monsters' LevelUpCrystalData chances (the stock roll is
+	 *         {@code getRandom(100) <= chance}: chance + 1 in 100), by their share of the zone's spawns. Only the last-hit monsters a bot fights alone count
+	 *         (the party ones are raid bosses).
+	 */
+	private double zoneCrystalChance(String zoneName, int stage)
+	{
+		final ZoneCatalog.Zone zone = (zoneName == null) ? null : _catalog.zone(zoneName);
+		if ((zone == null) || zone.monsters().isEmpty())
+		{
+			return 0.0;
+		}
+		return _zoneCrystalChance.computeIfAbsent(zone.name() + '|' + stage, key ->
+		{
+			double total = 0.0;
+			double chance = 0.0;
+			for (ZoneCatalog.Monster monster : zone.monsters())
+			{
+				final int weight = Math.max(0, monster.count());
+				total += weight;
+				final Map<Integer, org.l2jmobius.gameserver.data.holders.LevelingSoulCrystalInfo> info = org.l2jmobius.gameserver.data.xml.LevelUpCrystalData.getInstance().getNpcSoulInfo(monster.npcId());
+				final org.l2jmobius.gameserver.data.holders.LevelingSoulCrystalInfo at = (info == null) ? null : info.get(stage);
+				if ((at != null) && (at.getAbsorbCrystalType() == org.l2jmobius.gameserver.data.enums.AbsorbCrystalType.LAST_HIT))
+				{
+					chance += weight * Math.min(1.0, (at.getChance() + 1) / 100.0);
+				}
+			}
+			return (total > 0.0) ? (chance / total) : 0.0;
+		});
+	}
+
+	/**
+	 * A hunting span's kills raise the soul crystal the bot holds (SoulCrystals.levelUp, at its zone's chances) up to the stage its weapon's recipe takes.
+	 * shortcut: every kill counts as a last hit with the crystal's absorb used (players cast it on the monster at half HP); a live bot's crystal levels
+	 * only through the server's own quest.
+	 */
+	private void soulCrystalSpan(ColdBot bot, double kills, List<DecisionLog.Event> events)
+	{
+		if (!ColdLife.specialAbilities() || (kills <= 0.0))
+		{
+			return;
+		}
+		final int[] crystal = ColdLife.heldCrystal(bot);
+		if (crystal == null)
+		{
+			return;
+		}
+		final int target = ColdLife.crystalTarget(bot, crystal);
+		if (target <= crystal[1])
+		{
+			return;
+		}
+		final String zone = bot.getZone();
+		final int stage = SoulCrystals.levelUp(crystal[1], target, kills, st -> zoneCrystalChance(zone, st), _random);
+		if ((stage > crystal[1]) && bot.getItems().remove(crystal[2], 1L))
+		{
+			bot.getItems().takeIn(SoulCrystals.item(crystal[0], stage), 1L);
+			events.add(new DecisionLog.Event(null, "Its soul crystal absorbed souls while hunting: now stage " + stage + ((stage >= target) ? ", ready for its weapon" : "")));
 		}
 	}
 

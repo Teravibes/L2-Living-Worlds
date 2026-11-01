@@ -38,6 +38,7 @@ import org.l2jmobius.gameserver.livingpop.ColdFishing;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.Enchanting;
+import org.l2jmobius.gameserver.livingpop.SoulCrystals;
 import org.l2jmobius.gameserver.livingpop.ColdCursed;
 import org.l2jmobius.gameserver.livingpop.ColdQuest;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
@@ -158,6 +159,7 @@ public class LivingTravelTest
 		testColdQuestShortcuts();
 		testNoblessePath();
 		testBotEnchanting();
+		testSpecialAbilities();
 		testSideQuestPicking();
 		testSideQuestReview();
 		testPetQuest();
@@ -3684,6 +3686,108 @@ public class LivingTravelTest
 
 	/** The three shortcuts of the quest runner fixed together: quest experience levels the bot, a far NPC costs the walk, Q402's SP follows its coins. */
 	/** Subclasses by the village masters' rules, the row's two classes, and the noblesse path (Q234, Q373, Q235, a subclass, the Possessor quests). */
+	private static void testSpecialAbilities() throws Exception
+	{
+		check("crystal chain: red 0 is 4629, blue 13 is 5914", (SoulCrystals.item(SoulCrystals.RED, 0) == 4629) && (SoulCrystals.item(SoulCrystals.BLUE, 13) == 5914) && java.util.Arrays.equals(SoulCrystals.of(4634), new int[] { SoulCrystals.RED, 5 }) && (SoulCrystals.of(57) == null));
+		check("a sure absorb levels one stage a kill up to the target, a zone with no souls does nothing", (SoulCrystals.levelUp(0, 5, 3.0, st -> 1.0, new Random(1)) == 3) && (SoulCrystals.levelUp(0, 5, 50.0, st -> 1.0, new Random(1)) == 5) && (SoulCrystals.levelUp(2, 5, 1000.0, st -> 0.0, new Random(1)) == 2));
+		long kills = 0;
+		final Random dice = new Random(5);
+		for (int i = 0; i < 2000; i++)
+		{
+			kills += (SoulCrystals.levelUp(0, 1, 100.0, st -> 0.1, dice) == 1) ? 1 : 0;
+		}
+		check("at 10% a kill, 100 kills nearly always level it (1 - 0.9^100)", kills > 1990);
+
+		final Map<Integer, LivingGear.Piece> pieces = new HashMap<>();
+		pieces.put(810, new LivingGear.Piece(810, "Sword of C", LivingGear.Kind.WEAPON, 2, "SWORD", false, false, false, 120, 60, 0, 0, 50_000L));
+		pieces.put(811, new LivingGear.Piece(811, "Sword of C - Haste", LivingGear.Kind.WEAPON, 2, "SWORD", false, false, false, 120, 60, 0, 0, 60_000L));
+		SoulCrystals.setRecipes(List.of(new SoulCrystals.Recipe(810, SoulCrystals.GREEN, 5, 2131, 97L, 291_000L, 812, "Health"), new SoulCrystals.Recipe(810, SoulCrystals.RED, 5, 2131, 97L, 291_000L, 811, "Haste"), new SoulCrystals.Recipe(810, SoulCrystals.BLUE, 5, 2131, 97L, 291_000L, 813, "Focus")));
+		final ColdLife.GearShop shop = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return pieces::get;
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return WARRIOR;
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return List.of();
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return true;
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return 10;
+			}
+		};
+		final ColdLife.PriceBook book = new ColdLife.PriceBook()
+		{
+			@Override
+			public SupplyPlanner.Prices prices(int level, int gearTier)
+			{
+				return LivingTravelTest.prices();
+			}
+
+			@Override
+			public long listPrice(int itemId)
+			{
+				return (itemId == 2131) ? 1000L : 0L;
+			}
+		};
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
+		final ColdLife.Context context = new ColdLife.Context(catalog(), supply(), travel, book, new HashMap<>(), new Random(3), null, level -> 0L, null, null, shop);
+		final ZoneCatalog.Town alpha = context.catalog().town("Alpha");
+		final ColdBot fighter = bot(45, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+		fighter.setGear("weapon:810");
+		fighter.setEnchant(810, 3);
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		ColdLife.specialAbility(fighter, alpha, context, log);
+		check("a fighter takes Q350's crystal of the colour of Haste", fighter.getItems().held().getOrDefault(SoulCrystals.item(SoulCrystals.RED, 0), 0L) == 1L);
+		check("its crystal levels to the stage its weapon takes", ColdLife.crystalTarget(fighter, ColdLife.heldCrystal(fighter)) == 5);
+		check("its crystal is never sold", ColdLife.keep(fighter, storageContext(10, null)).containsKey(SoulCrystals.item(SoulCrystals.RED, 0)));
+		fighter.getItems().remove(SoulCrystals.item(SoulCrystals.RED, 0), 1L);
+		fighter.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 5), 1L);
+		fighter.getItems().takeIn(2131, 10L);
+		ColdLife.specialAbility(fighter, alpha, context, log);
+		check("at the stage, the blacksmith makes the Haste version and the enchant stays", "weapon:811".equals(fighter.getGear()) && (fighter.getEnchant(811) == 3) && (fighter.getEnchant(810) == 0));
+		check("it pays the adena and the gemstones it lacked, and uses those it had", (fighter.getAdena() == (1_000_000L - 291_000L - (87L * 1000L))) && !fighter.getItems().held().containsKey(2131) && (ColdLife.heldCrystal(fighter) == null));
+		ColdLife.specialAbility(fighter, alpha, context, log);
+		check("an ability weapon takes no new crystal", ColdLife.heldCrystal(fighter) == null);
+		final ColdBot poor = bot(45, "Near Woods", 1000L, 10L, 2L, 5000);
+		poor.setGear("weapon:810");
+		poor.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 5), 1L);
+		final boolean farOff = ColdLife.specialAbility(poor, alpha, context, log); // earns nothing yet: the fee is out of reach
+		poor.setIncomeRate(200_000.0); // the rest within a few hours of hunting
+		final boolean saving = ColdLife.specialAbility(poor, alpha, context, log);
+		check("without the money it keeps its crystal; it saves (buys no shop gear) only while its hunting earns the fee within hours", !farOff && saving && "weapon:810".equals(poor.getGear()) && (ColdLife.heldCrystal(poor) != null) && log.stream().anyMatch(e -> e.text().contains("saves for the blacksmith")));
+		final ColdBot changed = bot(45, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+		changed.setGear("weapon:810");
+		changed.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 7), 1L); // levelled for a weapon it no longer wears
+		final boolean changedSaving = ColdLife.specialAbility(changed, alpha, context, log);
+		check("a crystal past the stage its new weapon takes is thrown away for a new one", !changedSaving && (changed.getItems().held().getOrDefault(SoulCrystals.item(SoulCrystals.RED, 7), 0L) == 0L) && (changed.getItems().held().getOrDefault(SoulCrystals.item(SoulCrystals.RED, 0), 0L) == 1L));
+		final ColdBot young = bot(39, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+		young.setGear("weapon:810");
+		ColdLife.specialAbility(young, alpha, context, log);
+		check("below 40 no crystal", ColdLife.heldCrystal(young) == null);
+		SoulCrystals.setRecipes(List.of(new SoulCrystals.Recipe(820, SoulCrystals.RED, 11, 2133, 10L, 1_000_000L, 821, "Haste")));
+		check("Mammon's stage 11-13 recipes are left out (raid boss souls)", SoulCrystals.recipes(820).isEmpty());
+		SoulCrystals.setRecipes(List.of());
+	}
+
 	private static void testBotEnchanting() throws Exception
 	{
 		// The stock bonuses (FuncEnchant) and odds (EnchantItemGroups.xml).

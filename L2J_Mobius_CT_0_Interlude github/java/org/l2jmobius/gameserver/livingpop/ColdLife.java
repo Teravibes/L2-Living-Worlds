@@ -1599,7 +1599,7 @@ public final class ColdLife
 
 	/**
 	 * A bot buys from the town trader's stock (what players and bots sold it) the normal scrolls that take what it wears to the safe level, where a
-	 * scroll cannot fail, out of what it may spend on gear (never its reserve). Past the safe level it reads only the scrolls it finds.
+	 * scroll cannot fail, out of what it may spend on gear (never its reserve, nor the money held back for its next grade). Past the safe level it reads only the scrolls it finds.
 	 */
 	private static void buyScrolls(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
@@ -1614,7 +1614,7 @@ public final class ColdLife
 		for (Map.Entry<LivingGear.Slot, Integer> entry : gear.entrySet())
 		{
 			final LivingGear.Piece piece = shop.items().piece(entry.getValue());
-			if ((piece == null) || (piece.grade() < 1) || piece.shadow() || (java.util.Collections.frequency(gear.values(), entry.getValue()) > 1))
+			if ((piece == null) || (piece.grade() < 1) || piece.shadow() || (entry.getKey() == LivingGear.Slot.SHIELD) || (java.util.Collections.frequency(gear.values(), entry.getValue()) > 1))
 			{
 				continue;
 			}
@@ -1631,7 +1631,7 @@ public final class ColdLife
 			final long spentBefore = bot.getAdena();
 			for (long need = want.getValue() - bot.getItems().held().getOrDefault(want.getKey(), 0L); need > 0L; need--)
 			{
-				if (storage.buyFromTrader(bot, town.name(), List.of(want.getKey()), upgradeBudget(bot, bot.getAdena(), context)) == 0)
+				if (storage.buyFromTrader(bot, town.name(), List.of(want.getKey()), upgradeBudget(bot, bot.getAdena(), context) - bot.getGradeReserve()) == 0)
 				{
 					break; // none left there, or more than it may spend
 				}
@@ -1666,7 +1666,7 @@ public final class ColdLife
 		{
 			return false;
 		}
-		final long budget = upgradeBudget(bot, bot.getAdena(), context);
+		final long budget = upgradeBudget(bot, bot.getAdena(), context) - bot.getGradeReserve(); // what its gear shopping may spend (shopGear)
 		for (LivingGear.Offer offer : withUsed(offersIn(shop, town), town, context, shop))
 		{
 			if ((offer.piece().itemId() == weapon.itemId()) && (offer.price() > 0L) && (offer.price() <= budget))
@@ -1686,12 +1686,13 @@ public final class ColdLife
 		{
 			final LivingGear.Piece piece = items.piece(entry.getValue());
 			final boolean onWeapon = entry.getKey() == LivingGear.Slot.WEAPON;
-			if ((piece == null) || (piece.grade() != scroll.grade()) || (onWeapon != scroll.weapon()) || piece.shadow() || (java.util.Collections.frequency(gear.values(), entry.getValue()) > 1))
+			if ((piece == null) || (piece.grade() != scroll.grade()) || (onWeapon != scroll.weapon()) || piece.shadow() || (entry.getKey() == LivingGear.Slot.SHIELD) || (java.util.Collections.frequency(gear.values(), entry.getValue()) > 1))
 			{
-				continue;
+				continue; // (a shield's enchant adds nothing on this server: FuncEnchant has no shield defence case)
 			}
 			final int level = bot.getEnchant(piece.itemId());
-			final int target = Enchanting.target(scroll, onWeapon, piece.fullBody(), Enchanting.gambler(bot.getId()), onWeapon && !scroll.blessed() && gambleBackup(bot, piece, context));
+			final boolean gambler = onWeapon && !scroll.blessed() && Enchanting.gambler(bot.getId());
+			final int target = Enchanting.target(scroll, onWeapon, piece.fullBody(), gambler, gambler && gambleBackup(bot, piece, context));
 			if ((level < target) && (level < bestLevel))
 			{
 				best = entry.getKey();
@@ -6239,7 +6240,7 @@ public final class ColdLife
 		long loot = 0;
 		for (int itemId : dropped)
 		{
-			final LivingGear.Piece piece = items.piece(itemId);
+			final LivingGear.Piece piece = shop.items().piece(itemId); // a found copy is +0, whatever the worn one of its id is
 			if (piece == null)
 			{
 				continue;
@@ -6406,7 +6407,7 @@ public final class ColdLife
 			final List<LivingGear.Piece> pieces = new ArrayList<>();
 			for (Map.Entry<Integer, Long> entry : held.entrySet())
 			{
-				final LivingGear.Piece piece = shop.wearable(entry.getKey()) ? items.piece(entry.getKey()) : null;
+				final LivingGear.Piece piece = shop.wearable(entry.getKey()) ? shop.items().piece(entry.getKey()) : null; // a bag copy is +0
 				for (long copy = 0; (piece != null) && (copy < Math.min(2L, entry.getValue())); copy++)
 				{
 					pieces.add(piece); // two of a ring or an earring can both be worn
@@ -6864,7 +6865,7 @@ public final class ColdLife
 		final LivingGear.Items items = withEnchants(bot, shop.items()); // its +N pieces count, as findDrops weighs them
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(items.piece(itemId)));
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(shop.items().piece(itemId)));
 		if (worn.isEmpty())
 		{
 			return false;
@@ -6900,7 +6901,7 @@ public final class ColdLife
 		final boolean onFate = (fate != null) && !fate.finished() && fate.quests().contains(234); // Q234's weapon waits in the bag for Reorin, never put on
 		for (Map.Entry<Integer, Long> entry : bot.getItems().held().entrySet())
 		{
-			final LivingGear.Piece piece = (shop.wearable(entry.getKey()) && !(onFate && FATE_WEAPONS.contains(entry.getKey()))) ? items.piece(entry.getKey()) : null;
+			final LivingGear.Piece piece = (shop.wearable(entry.getKey()) && !(onFate && FATE_WEAPONS.contains(entry.getKey()))) ? shop.items().piece(entry.getKey()) : null; // a bag copy is +0
 			for (long copy = 0; (piece != null) && (copy < Math.min(2L, entry.getValue())); copy++)
 			{
 				pieces.add(piece);
@@ -6958,7 +6959,7 @@ public final class ColdLife
 	/**
 	 * What the bot's worn gear gives: the weapon's P.Atk (M.Atk for a mage), the P.Def of its armor and shield, the M.Def of its jewelry.
 	 * Empty slots count at their naked values (underwear 4; fighter chest 31, legs 18, head 12, gloves 8, feet 7; mystic chest 15, legs 8; jewelry 13, 9, 9, 5, 5);
-	 * a full-body chest covers the legs. Set bonuses and enchants are not counted. A bot without a gear record gets the curves of its grade.
+	 * a full-body chest covers the legs. Enchants count (withEnchants); set bonuses do not. A bot without a gear record gets the curves of its grade.
 	 */
 	/**
 	 * @param skills the share of its skills it has learned

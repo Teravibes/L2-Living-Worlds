@@ -198,6 +198,10 @@ public final class Enchanting
 			{
 				return new LivingGear.Piece(piece.itemId(), piece.name(), piece.kind(), piece.grade(), piece.type(), piece.magic(), piece.twoHanded(), piece.fullBody(), piece.pAtk() + pAtkBonus(piece.grade(), piece.twoHanded(), "BOW".equals(piece.type()), level), piece.mAtk() + mAtkBonus(piece.grade(), level), piece.pDef(), piece.mDef(), piece.sellPrice());
 			}
+			case SHIELD:
+			{
+				return piece; // FuncEnchant has no shield defence case: a shield's enchant adds nothing
+			}
 			case NECK:
 			case EAR:
 			case RING:

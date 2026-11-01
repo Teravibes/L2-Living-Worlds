@@ -352,7 +352,11 @@ other quest under way:
   The last makes it a noble, and a noble goes back to its main class. A subclass takes no class change.
 - **Time share** (`SubclassHours` 3, `MainClassHours` 1): until it is a noble, a bot plays its subclass 3 hours, then
   its main class 1 hour to farm adena for both, and so on (in town only, never mid-quest). `MainClassHours = 0` keeps it
-  on its subclass. Each class keeps its own gear tier.
+  on its subclass. Each class keeps its own gear tier, shots and arrows. It does not switch with a gear order under
+  way, and a switch leaves its party.
+- **Crafters** (the Artisan line, the Merchant too) never take a subclass: a crafter is one by the class it plays.
+- The way counts as closed when any Possessor quest still ahead is off or waits on a boss no party goes for; a bot
+  does not start the path then.
 - The path's items stay in its bag until the quest takes them.
 - It changes class only in town (never mid-trip). The subclass starts at the server's `BaseSubclassLevel`; with
   `MaxSubclass = 0` no bot takes one (nor its quests). A bot on its subclass whose way is closed (`NoblessePath` off, a

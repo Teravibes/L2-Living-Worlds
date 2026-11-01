@@ -3423,18 +3423,43 @@ public final class ColdLife
 		_mainStintMs = Math.max(0L, Math.round(mainHours * 3_600_000.0));
 	}
 
-	/** Switches the bot's class, notes when, and reads its gear tier from what the class wears (a row saved before the tier was kept per class). */
+	/** @return whether the bot shares its time between its classes (both stretches set) */
+	private static boolean classShare()
+	{
+		return (_subStintMs > 0L) && (_mainStintMs > 0L);
+	}
+
+	/** @return whether the bot has no gear order a crafter took: a piece being made for one class is fetched before it plays the other (a mere wish is dropped at the switch) */
+	private static boolean noGearOrder(ColdBot bot, Context context)
+	{
+		final GearOrders.Order order = (context.workshop() == null) ? null : context.workshop().gearOrder(bot.getId());
+		return (order == null) || (order.state() == GearOrders.State.WISH);
+	}
+
+	/**
+	 * Switches the bot's class (not while a crafter makes or holds a piece it ordered: it fetches that first), notes when, reads its gear tier from what the class wears (a row saved before the tier was kept per class), leaves its
+	 * party (made for the other class's level) and forgets the other class's hunting rates.
+	 */
 	private static boolean switchClass(ColdBot bot, long now, Context context)
 	{
-		if (!bot.switchClass())
+		if (!noGearOrder(bot, context) || !bot.switchClass())
 		{
 			return false;
 		}
 		bot.setClassSince(now);
-		if (context.gear() != null)
+		if (context.workshop() != null)
+		{
+			context.workshop().gearClear(bot.getId()); // a wish for the other class's piece (an order a crafter took is never left behind: noGearOrder)
+		}
+		if ((context.gear() != null) && (bot.getGear() != null))
 		{
 			setGear(bot, gearOf(bot), context.gear());
 		}
+		bot.setParty(0L, 0L);
+		bot.setKillRate(0.0);
+		bot.setSoloKillRate(0.0);
+		bot.setShotsPerKill(0.0);
+		bot.setPotionRate(0.0);
 		return true;
 	}
 
@@ -3465,16 +3490,16 @@ public final class ColdLife
 		{
 			return true;
 		}
-		for (int[] step : POSSESSOR)
+		final boolean raidsUnread = _raidBosses.on() && _raidBosses.levels().isEmpty(); // a start: the raid director has not read its bosses yet, so raids wait
+		for (int[] step : POSSESSOR) // every quest still ahead, so a raid stop no party goes for closes the way before the bot spends on it
 		{
 			if (!bot.questDone(step[0]))
 			{
 				final ColdQuest.Plan plan = context.quests().plan(step[0]);
-				if ((plan != null) && _raidBosses.on() && _raidBosses.levels().isEmpty())
+				if ((plan == null) || (!raidsUnread && !raidsReachable(plan, Math.max(step[1], bot.isOnSub() ? bot.getLevel() : bot.getSubLevel()))))
 				{
-					return false; // the raid director has not read its bosses yet (a start): not closed, it waits
+					return true;
 				}
-				return (plan == null) || !raidsReachable(plan, Math.max(step[1], bot.isOnSub() ? bot.getLevel() : bot.getSubLevel()));
 			}
 		}
 		return false;
@@ -3513,10 +3538,6 @@ public final class ColdLife
 			}
 			return false;
 		}
-		if (!_noblessePath)
-		{
-			return false;
-		}
 		if (bot.isNoble())
 		{
 			if (inTown && bot.isOnSub() && switchClass(bot, now, context))
@@ -3526,11 +3547,15 @@ public final class ColdLife
 			}
 			return false;
 		}
+		if (!_noblessePath)
+		{
+			return false;
+		}
 		if (bot.getSubClass() == 0)
 		{
-			if (!_subclassesAllowed || (bot.getLevel() < Subclasses.MAIN_LEVEL) || (Subclasses.second(bot.getClassId()) < 0))
+			if (!_subclassesAllowed || (bot.getLevel() < Subclasses.MAIN_LEVEL) || (Subclasses.second(bot.getClassId()) < 0) || isCrafter(bot.getClassId()) || subPathClosed(bot, context))
 			{
-				return false; // (no quests toward a subclass the server does not allow)
+				return false; // (no quests toward a subclass the server does not allow, nor one whose way is closed; a crafter stays a crafter)
 			}
 			if (!_subclassWithoutQuests)
 			{
@@ -3562,17 +3587,22 @@ public final class ColdLife
 		}
 		if (!bot.isOnSub())
 		{
-			if (inTown && ((now - bot.getClassSince()) >= _mainStintMs) && !subPathClosed(bot, context) && switchClass(bot, now, context))
+			if (inTown && (!classShare() || ((now - bot.getClassSince()) >= _mainStintMs)) && !subPathClosed(bot, context) && switchClass(bot, now, context))
 			{
 				events.add(new DecisionLog.Event(null, "Switches to its subclass " + ClassPath.name(bot.getClassId()) + " to work toward noblesse"));
 				return true;
 			}
 			return false;
 		}
-		if (inTown && (_mainStintMs > 0L) && ((now - bot.getClassSince()) >= _subStintMs) && switchClass(bot, now, context))
+		if (classShare() && ((now - bot.getClassSince()) >= _subStintMs))
 		{
-			events.add(new DecisionLog.Event(null, "Switches to its main class " + ClassPath.name(bot.getClassId()) + " to farm for a while, then back to its subclass"));
-			return true;
+			// Its stretch on the subclass is over: no new Possessor quest, it switches to its main class to farm at its next town visit.
+			if (inTown && switchClass(bot, now, context))
+			{
+				events.add(new DecisionLog.Event(null, "Switches to its main class " + ClassPath.name(bot.getClassId()) + " to farm for a while, then back to its subclass"));
+				return true;
+			}
+			return false;
 		}
 		for (int[] step : POSSESSOR)
 		{
@@ -3626,7 +3656,8 @@ public final class ColdLife
 	private static boolean startPathQuest(ColdBot bot, int quest, Context context, List<DecisionLog.Event> events)
 	{
 		final ColdQuest.Plan plan = context.quests().plan(quest);
-		if ((plan == null) || (context.quests().totalCost(quest) > bot.getAdena()) || !raidsReachable(plan, bot.getLevel()))
+		final long sink = ((quest == Q_FATE) && _fateWeaponSink) ? FATE_WEAPON_PRICE : 0L; // Q234WeaponSink: the weapon's price at the last stop
+		if ((plan == null) || ((context.quests().totalCost(quest) + sink) > bot.getAdena()) || !raidsReachable(plan, bot.getLevel()))
 		{
 			return false; // it hunts and comes back to it
 		}
@@ -3850,7 +3881,7 @@ public final class ColdLife
 		double total = 0.0;
 		for (Map.Entry<Integer, ColdQuest.Side> side : context.quests().sides().entrySet())
 		{
-			if ((side.getKey() != Q_FATE) && (side.getKey() != Q_MIMIR) && !((side.getKey() == 234) && (bot.getId() < 0)) && side.getValue().allows(bot.getLevel(), bot.getRace(), mystic, bot.getClassId(), bot::questDone, side.getKey(), gate -> questGate(bot, gate)) && ((context.quests().totalCost(side.getKey()) + (((side.getKey() == 234) && _fateWeaponSink) ? FATE_WEAPON_PRICE : 0L)) <= bot.getAdena()) && raidsReachable(context.quests().plan(side.getKey()), bot.getLevel()))
+			if ((side.getKey() != Q_FATE) && (side.getKey() != Q_MIMIR) && side.getValue().allows(bot.getLevel(), bot.getRace(), mystic, bot.getClassId(), bot::questDone, side.getKey(), gate -> questGate(bot, gate)) && (context.quests().totalCost(side.getKey()) <= bot.getAdena()) && raidsReachable(context.quests().plan(side.getKey()), bot.getLevel()))
 			{
 				final double ratio = sideWorthRatio(bot, side.getKey(), context);
 				final double weight = Double.isNaN(ratio) ? 1.0 : ratio; // no figures yet (a fresh bot): every quest weighs the same

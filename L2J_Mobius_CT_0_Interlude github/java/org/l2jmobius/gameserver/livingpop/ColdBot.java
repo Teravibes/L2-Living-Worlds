@@ -1271,20 +1271,25 @@ public class ColdBot
 	}
 
 	/**
-	 * A class not in use: its class, level, experience into the level, SP, learned skills and gear.
+	 * A class not in use: its class, level, experience into the level, SP, learned skills, gear, and the shots and arrows it fires.
 	 * @param classId the class
 	 * @param level its level
 	 * @param expIntoLevel experience into that level
 	 * @param sp its SP
 	 * @param skills its learned skills (SkillPlanner text), may be null
 	 * @param gear its gear (LivingGear text), may be null
+	 * @param gearTier its gear tier
+	 * @param shotItem the shot item its shot stock is of (0 = none)
+	 * @param shots its shot stock
+	 * @param arrowItem the arrows it carries (0 = none)
+	 * @param arrows how many
 	 */
-	public record ClassRecord(int classId, int level, long expIntoLevel, long sp, String skills, String gear, int gearTier)
+	public record ClassRecord(int classId, int level, long expIntoLevel, long sp, String skills, String gear, int gearTier, int shotItem, long shots, int arrowItem, long arrows)
 	{
 		/** @return the record as text: fields joined by "/" ("-" for an absent one) */
 		public String encode()
 		{
-			return classId + "/" + level + "/" + expIntoLevel + "/" + sp + "/" + ((skills == null) ? "-" : skills) + "/" + ((gear == null) ? "-" : gear) + "/" + gearTier;
+			return classId + "/" + level + "/" + expIntoLevel + "/" + sp + "/" + ((skills == null) ? "-" : skills) + "/" + ((gear == null) ? "-" : gear) + "/" + gearTier + "/" + shotItem + "/" + shots + "/" + arrowItem + "/" + arrows;
 		}
 
 		/** @return the record, or null when the text does not read */
@@ -1295,13 +1300,13 @@ public class ColdBot
 				return null;
 			}
 			final String[] part = text.split("/", -1);
-			if ((part.length != 6) && (part.length != 7))
+			if ((part.length != 6) && (part.length != 7) && (part.length != 11))
 			{
-				return null; // (6 fields: saved before the gear tier was kept per class; it reads as tier 0)
+				return null; // (6 or 7 fields: saved before the gear tier, then its shots and arrows, were kept per class; they read as none)
 			}
 			try
 			{
-				return new ClassRecord(Integer.parseInt(part[0]), Integer.parseInt(part[1]), Long.parseLong(part[2]), Long.parseLong(part[3]), "-".equals(part[4]) ? null : part[4], "-".equals(part[5]) ? null : part[5], (part.length == 7) ? Integer.parseInt(part[6]) : 0);
+				return new ClassRecord(Integer.parseInt(part[0]), Integer.parseInt(part[1]), Long.parseLong(part[2]), Long.parseLong(part[3]), "-".equals(part[4]) ? null : part[4], "-".equals(part[5]) ? null : part[5], (part.length >= 7) ? Integer.parseInt(part[6]) : 0, (part.length == 11) ? Integer.parseInt(part[7]) : 0, (part.length == 11) ? Long.parseLong(part[8]) : 0L, (part.length == 11) ? Integer.parseInt(part[9]) : 0, (part.length == 11) ? Long.parseLong(part[10]) : 0L);
 			}
 			catch (NumberFormatException e)
 			{
@@ -1322,7 +1327,7 @@ public class ColdBot
 		{
 			return false;
 		}
-		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear, _gearTier).encode();
+		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear, _gearTier, _shotItem, _soulshots, _arrowItem, _arrows).encode();
 		_subClass = subClass;
 		_onSub = true;
 		_classId = subClass;
@@ -1332,6 +1337,10 @@ public class ColdBot
 		_skills = ""; // learns its skills at the trainer like any class
 		_gear = "";
 		_gearTier = 0;
+		_shotItem = 0; // its shots and arrows stay with its main class (a class fires its own grade)
+		_soulshots = 0L;
+		_arrowItem = 0;
+		_arrows = 0L;
 		return true;
 	}
 
@@ -1346,7 +1355,7 @@ public class ColdBot
 		{
 			return false;
 		}
-		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear, _gearTier).encode();
+		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear, _gearTier, _shotItem, _soulshots, _arrowItem, _arrows).encode();
 		_classId = other.classId();
 		_level = other.level();
 		_expIntoLevel = other.expIntoLevel();
@@ -1354,6 +1363,10 @@ public class ColdBot
 		_skills = other.skills();
 		_gear = other.gear();
 		_gearTier = other.gearTier();
+		_shotItem = other.shotItem();
+		_soulshots = other.shots();
+		_arrowItem = other.arrowItem();
+		_arrows = other.arrows();
 		_onSub = !_onSub;
 		return true;
 	}

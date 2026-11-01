@@ -3702,12 +3702,18 @@ public class LivingTravelTest
 		bot.setGear("weapon:13,chest:24");
 		bot.setSkills("1:1,2:2");
 		bot.setGearTier(5);
+		bot.setShotItem(1467);
+		bot.setSoulshots(4000L);
+		bot.setArrows(1345, 900L);
 		check("a subclass starts at 40 with nothing learned and no gear, the main class put aside", bot.addSubClass(52) && bot.isOnSub() && (bot.getClassId() == 52) && (bot.getLevel() == 40) && "".equals(bot.getGear()) && "".equals(bot.getSkills()) && (bot.getMainLevel() == 76) && !bot.addSubClass(17));
 		bot.setLevel(55);
 		final ColdBot reloaded = bot(1, "Near Woods", 0L, 0L, 0L, 5000);
 		reloaded.setStatsJson(bot.getStatsJson());
 		check("the subclass and the class put aside survive a restart", (reloaded.getSubClass() == 52) && reloaded.isOnSub() && (reloaded.getMainLevel() == 76));
 		check("switching back restores the main class as it was", bot.switchClass() && !bot.isOnSub() && (bot.getClassId() == 88) && (bot.getLevel() == 76) && "weapon:13,chest:24".equals(bot.getGear()) && "1:1,2:2".equals(bot.getSkills()) && (bot.getSubLevel() == 55));
+		check("each class keeps its own shots and arrows", (bot.getShotItem() == 1467) && (bot.getSoulshots() == 4000L) && (bot.getArrows() == 900L) && bot.switchClass() && (bot.getSoulshots() == 0L) && (bot.getArrowItem() == 0) && bot.switchClass() && (bot.getSoulshots() == 4000L) && (bot.getArrowItem() == 1345));
+		final ColdBot.ClassRecord older = ColdBot.ClassRecord.decode("88/76/0/0/-/weapon:13");
+		check("a class record saved before (6 fields) still reads, with no tier, shots or arrows", (older != null) && (older.level() == 76) && (older.gearTier() == 0) && (older.shots() == 0L) && (ColdBot.ClassRecord.decode(older.encode()) != null));
 		check("each class keeps its own gear tier", (bot.getGearTier() == 5) && bot.switchClass() && (bot.getGearTier() == 0) && bot.switchClass() && (bot.getGearTier() == 5));
 
 		// The path on the real quest data.
@@ -3762,6 +3768,7 @@ public class LivingTravelTest
 		check("the time it switched survives a restart", shared.getClassSince() == (at + (4 * 3_600_000L)));
 		check("and back to the subclass after the hour", ColdLife.noblessePath(quick, at + (5 * 3_600_000L), context, log, true) && quick.isOnSub());
 		ColdLife.setClassShare(3.0, 0.0);
+		check("with its stretch over and away from town it takes no new Possessor quest", (quick.getLevel() >= 0) && !ColdLife.noblessePath(quick, at + (9 * 3_600_000L), context, log, false) && quick.isOnSub() && (quick.getSideRun() == null));
 		check("MainClassHours 0 keeps it on its subclass", !ColdLife.noblessePath(quick, at + (100 * 3_600_000L), context, log, true) && quick.isOnSub());
 		ColdLife.setClassShare(3.0, 1.0);
 		ColdLife.setNoblessePath(false, false);
@@ -3783,6 +3790,27 @@ public class LivingTravelTest
 		later.setClassId(88);
 		check("a subclass starts at the server's BaseSubclassLevel", later.addSubClass(52) && (later.getLevel() == 45));
 		Subclasses.setStartLevel(Subclasses.START_LEVEL);
+		final ColdBot crafter = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		crafter.setClassId(118);
+		crafter.getItems().takeIn(6029, 5L);
+		crafter.getItems().takeIn(6033, 1L);
+		ColdLife.setNoblessePath(true, true);
+		check("a crafter never takes a subclass", !ColdLife.noblessePath(crafter, at, context, log, true) && (crafter.getSubClass() == 0));
+		ColdLife.setNoblessePath(true, false);
+		final ColdQuest.Data noBarakiel = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
+		ColdQuest.loadPlans(noBarakiel, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null);
+		noBarakiel.disable(Set.of(246));
+		final ColdLife.Context noBarakielContext = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, null, null, null, null, noBarakiel, 80);
+		final ColdBot unspent = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		unspent.setClassId(88);
+		unspent.setRace("Human");
+		check("with a later Possessor quest closed it does not start Fate's Whisper", !ColdLife.noblessePath(unspent, at, noBarakielContext, log, true) && (unspent.getSideRun() == null));
+		final ColdBot homeward = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		homeward.setClassId(88);
+		homeward.addSubClass(52);
+		homeward.setNoble(true);
+		ColdLife.setNoblessePath(false, false);
+		check("a noble on its subclass goes back to its main class with the path switched off", ColdLife.noblessePath(homeward, at, context, log, true) && !homeward.isOnSub());
 		ColdLife.setNoblessePath(true, false, false);
 		final ColdBot none = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
 		none.setClassId(88);

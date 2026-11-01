@@ -1246,14 +1246,14 @@ public class PhantomPartyManager
 		{
 			return false; // not on the leader yet: the follow would teleport it there for free; it walks in on its own first
 		}
-		final PartyRole role = PhantomManager.getInstance().adoptFriendForParty(member);
-		if (role == null)
-		{
-			return false;
-		}
-		final Member state;
+		Member state = null;
 		try
 		{
+			final PartyRole role = PhantomManager.getInstance().adoptFriendForParty(member);
+			if (role == null)
+			{
+				return false;
+			}
 			state = new Member(member, role);
 			state.owner = leader;
 			state.partied = true;
@@ -1265,8 +1265,14 @@ public class PhantomPartyManager
 		}
 		catch (Exception e)
 		{
+			// Half adopted: undo it the way a release does, so the bot goes back to its own hunt instead of standing idle.
 			LOGGER.log(Level.WARNING, "PhantomPartyManager: could not hand " + member.getName() + " to its living party's AI", e);
-			PhantomManager.getInstance().despawnRecruit(member); // half adopted: back to its own life, not stuck as a recruit with no AI
+			if (state != null)
+			{
+				restoreAutoSkills(state);
+			}
+			PhantomManager.getInstance().despawnRecruit(member);
+			afterRelease.run();
 			return false;
 		}
 		ensureFollow(state);

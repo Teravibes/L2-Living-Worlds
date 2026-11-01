@@ -37,6 +37,7 @@ import org.l2jmobius.gameserver.livingpop.ClanLife;
 import org.l2jmobius.gameserver.livingpop.ColdFishing;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
+import org.l2jmobius.gameserver.livingpop.ColdOlympiad;
 import org.l2jmobius.gameserver.livingpop.ColdCursed;
 import org.l2jmobius.gameserver.livingpop.ColdQuest;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
@@ -156,6 +157,7 @@ public class LivingTravelTest
 		testColdQuest();
 		testColdQuestShortcuts();
 		testNoblessePath();
+		testColdOlympiad();
 		testSideQuestPicking();
 		testSideQuestReview();
 		testPetQuest();
@@ -3682,6 +3684,43 @@ public class LivingTravelTest
 
 	/** The three shortcuts of the quest runner fixed together: quest experience levels the bot, a far NPC costs the walk, Q402's SP follows its coins. */
 	/** Subclasses by the village masters' rules, the row's two classes, and the noblesse path (Q234, Q373, Q235, a subclass, the Possessor quests). */
+	private static void testColdOlympiad()
+	{
+		check("a match moves the smaller points over 3 (class) or 5, capped", (ColdOlympiad.pointDiff(18, 30, true, 10) == 6) && (ColdOlympiad.pointDiff(18, 30, false, 10) == 3) && (ColdOlympiad.pointDiff(90, 60, true, 10) == 10) && (ColdOlympiad.pointDiff(2, 50, false, 10) == 0));
+		final ColdOlympiad.Duelist strong = new ColdOlympiad.Duelist(200.0, 4000.0, 0.0);
+		final ColdOlympiad.Duelist weak = new ColdOlympiad.Duelist(100.0, 4000.0, 0.0);
+		check("twice as fast a killer wins four times in five", Math.abs(ColdOlympiad.winChance(strong, weak) - 0.8) < 1e-9);
+		check("equal duelists are even", Math.abs(ColdOlympiad.winChance(weak, weak) - 0.5) < 1e-9);
+		final ColdOlympiad.Duelist healer = new ColdOlympiad.Duelist(20.0, 4000.0, 150.0);
+		check("one that outheals the other's damage never loses to it", ColdOlympiad.winChance(healer, weak) == 1.0);
+		check("neither killing the other in the time: equal damage is a draw, more damage wins", (ColdOlympiad.outcome(new ColdOlympiad.Duelist(5.0, 4000.0, 0.0), new ColdOlympiad.Duelist(5.0, 4000.0, 0.0), 360.0, new java.util.Random(1)) == 0) && (ColdOlympiad.outcome(new ColdOlympiad.Duelist(8.0, 4000.0, 0.0), new ColdOlympiad.Duelist(5.0, 4000.0, 0.0), 360.0, new java.util.Random(1)) == 1));
+		check("two healers who outheal each other: the one dealing more damage wins", ColdOlympiad.outcome(new ColdOlympiad.Duelist(30.0, 4000.0, 50.0), new ColdOlympiad.Duelist(20.0, 4000.0, 40.0), 360.0, new java.util.Random(1)) == 1);
+		check("only one able to kill in the time wins", ColdOlympiad.outcome(new ColdOlympiad.Duelist(5.0, 4000.0, 0.0), new ColdOlympiad.Duelist(100.0, 4000.0, 0.0), 360.0, new java.util.Random(1)) == -1);
+		check("a draw costs each its own points over 5, capped", (ColdOlympiad.drawLoss(18, 10) == 3) && (ColdOlympiad.drawLoss(80, 10) == 10) && (ColdOlympiad.drawLoss(4, 10) == 0));
+		boolean interestInRange = true;
+		for (long id = 1L; id <= 500L; id++)
+		{
+			final double i = ColdOlympiad.interest(id);
+			interestInRange &= (i >= 0.1) && (i <= 0.4) && (i == ColdOlympiad.interest(id));
+		}
+		check("a bot's sign-up chance is stable, 0.1 to 0.4", interestInRange);
+		final List<ColdOlympiad.Entrant> entrants = new ArrayList<>();
+		for (long id = 1L; id <= 40L; id++)
+		{
+			entrants.add(new ColdOlympiad.Entrant(id, (int) (88 + (id % 4)), (id == 1L) ? 2 : (id == 2L) ? 4 : 18));
+		}
+		final List<ColdOlympiad.Pairing> pairs = ColdOlympiad.pair(entrants, new java.util.Random(7));
+		final Set<Long> seen = new HashSet<>();
+		boolean rules = !pairs.isEmpty();
+		for (ColdOlympiad.Pairing pair : pairs)
+		{
+			rules &= seen.add(pair.a().botId()) && seen.add(pair.b().botId());
+			rules &= !pair.classed() || (pair.a().classId() == pair.b().classId());
+			rules &= pair.classed() ? ((pair.a().points() >= 3) && (pair.b().points() >= 3)) : ((pair.a().points() >= 5) && (pair.b().points() >= 5));
+		}
+		check("pairs: each bot once, class matches within a class, the stock minimum points", rules && !seen.contains(1L) && (seen.size() >= 32));
+	}
+
 	private static void testNoblessePath() throws Exception
 	{
 		final Set<Integer> gladiator = Subclasses.allowed(2, "Human");

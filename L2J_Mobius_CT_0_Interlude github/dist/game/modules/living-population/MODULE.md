@@ -358,6 +358,25 @@ other quest under way:
 - **shortcut:** a bot playing its subclass stays cold (the live character has no subclass set up); a live noble is made
   noble. Upgrade with a Player subclass sync on the handoff.
 
+## Grand Olympiad for noble bots (`ColdOlympiad`)
+
+A noble bot hunting on its main class plays the Grand Olympiad while the server's Olympiad is in its competition period:
+- Every 30 minutes (real time, as the Olympiad runs) each signs up at its own steady chance (0.1 to 0.4 a round: about 1
+  to 5 matches a day), for a class match or a non-class match, with the stock minimum points (3 and 5).
+- Class matches pair two bots of one class; one left without an opponent waits in the non-class pool.
+- A match is settled on paper: each side is the bot's raid numbers (damage, HP, healing) with the other bot as the
+  "boss" (its P.Def and M.Def). When both can kill the other within `OlympiadBattle`, the faster killer wins more often
+  (twice as fast: four times in five); when only one can, it wins; when neither can, the one dealing more damage wins, and
+  equal damage is a draw (as the stock match ends).
+- Points move as in the stock game: the smaller of the two over 3 (class) or 5 (non-class), capped by `OlympiadMaxPoints`;
+  a draw costs each side its own points over 5. A noble's record follows its main class (the hero choice is by class). Matches done, won, lost and drawn are counted in the server's own nobles records
+  (`LivingOlympiadBridge`), so the stock save, the rankings and the month's hero choice count bots like players.
+- The winner gets the stock Olympiad tokens (`OlympiadBattleRewardItem`).
+
+Shortcuts: bots meet only bots (a player or a phantom noble never meets a cold bot); the duel uses 2.0's raid math, not a
+played fight (no skills, CC or kiting), and a bot's HP is its class's base HP at its level. A bot made hero gets the
+stock hero status; the cold sim does not use hero skills or weapons.
+
 ## Configuration (`config/module.ini`)
 
 | Key | Meaning |

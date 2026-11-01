@@ -3890,6 +3890,11 @@ public class LivingPopulationManager
 			}
 		}
 
+		if (_coldOlympiad && (life != null) && combat.enabled())
+		{
+			olympiadTick(life, new RaidHost(combat));
+		}
+
 		final LivingClans clans = _clans;
 		if (clans != null)
 		{
@@ -4258,6 +4263,103 @@ public class LivingPopulationManager
 		{
 			ColdLife.diedInRaid(bot, town, "the bearer of " + cw.getName(), now, life, events);
 		}
+	}
+
+	/** Whether cold noble bots play the Grand Olympiad (ColdOlympiad setting). */
+	private volatile boolean _coldOlympiad = true;
+	/** When the last round of cold Olympiad matches was paired (real time: the Olympiad runs in real time). */
+	private long _olympiadRoundAt;
+
+	/** @param on whether cold noble bots play the Grand Olympiad (ColdOlympiad) */
+	public void setColdOlympiad(boolean on)
+	{
+		_coldOlympiad = on;
+	}
+
+	/**
+	 * A round of the Grand Olympiad for the cold noble bots (ColdOlympiad), every ColdOlympiad.ROUND_MS of real time while the stock Olympiad is in
+	 * its competition period: the nobles hunting on their main class sign up at their own chance, are paired, and each match is written into the
+	 * stock nobles records (LivingOlympiadBridge), so the stock save, the rankings and the month's heroes count them. A bot's side in a duel is its
+	 * raid numbers against the other (RaidHost.build on 2.0's raid math, the other bot as the boss: its P.Def and M.Def).
+	 * shortcut: bots meet only bots (a player or a phantom noble never meets one); the duel is the raid math's damage, HP and healing, not a
+	 * played fight (no skills, CC or kiting); a bot's HP is its class's base HP at its level. Upgrade with a measured 1v1 on the 4.0 bodies.
+	 */
+	private void olympiadTick(ColdLife.Context life, RaidHost host)
+	{
+		final long real = System.currentTimeMillis();
+		if (((real - _olympiadRoundAt) < ColdOlympiad.ROUND_MS) || !org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.inCompPeriod())
+		{
+			return;
+		}
+		_olympiadRoundAt = real;
+		final Map<Long, ColdBot> byId = new HashMap<>();
+		final List<ColdOlympiad.Entrant> entrants = new ArrayList<>();
+		for (ColdBot bot : _bots)
+		{
+			if (!bot.isNoble() || bot.isOnSub() || bot.isHotLock() || !ColdLife.isHunting(bot.getActivity()) || (_random.nextDouble() >= ColdOlympiad.interest(bot.getId())))
+			{
+				continue;
+			}
+			final int charId = characterOf(bot);
+			if (charId <= 0)
+			{
+				continue;
+			}
+			byId.put(bot.getId(), bot);
+			entrants.add(new ColdOlympiad.Entrant(bot.getId(), bot.getClassId(), org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.points(charId, bot.getClassId(), bot.getName())));
+		}
+		final SiegeBodies bodies = new SiegeBodies(host._model);
+		for (ColdOlympiad.Pairing match : ColdOlympiad.pair(entrants, _random))
+		{
+			final ColdBot a = byId.get(match.a().botId());
+			final ColdBot b = byId.get(match.b().botId());
+			final ColdOlympiad.Duelist da = duelist(a, b, life, host, bodies);
+			final ColdOlympiad.Duelist db = duelist(b, a, life, host, bodies);
+			if ((da == null) || (db == null))
+			{
+				continue;
+			}
+			final int result = ColdOlympiad.outcome(da, db, org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.battleSeconds(), _random);
+			final ColdBot winner = (result < 0) ? b : a;
+			final ColdBot loser = (result < 0) ? a : b;
+			final int diff = ColdOlympiad.pointDiff(match.a().points(), match.b().points(), match.classed(), org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.maxPoints());
+			if (!org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.record((int) winner.getCharId(), (int) loser.getCharId(), diff, result == 0))
+			{
+				continue;
+			}
+			final String type = match.classed() ? "a class match" : "a non-class match";
+			final long at = LivingClock.now();
+			if (result == 0)
+			{
+				final int max = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.maxPoints();
+				a.getDecisions().add(at, "olympiad", "Drew " + type + " in the Grand Olympiad with " + b.getName() + " (-" + ColdOlympiad.drawLoss(match.a().points(), max) + " points)");
+				b.getDecisions().add(at, "olympiad", "Drew " + type + " in the Grand Olympiad with " + a.getName() + " (-" + ColdOlympiad.drawLoss(match.b().points(), max) + " points)");
+				continue;
+			}
+			final int[] reward = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.reward(match.classed());
+			if ((reward[0] > 0) && (reward[1] > 0))
+			{
+				winner.getItems().takeIn(reward[0], reward[1]);
+				_dao.update(winner);
+			}
+			winner.getDecisions().add(at, "olympiad", "Won " + type + " in the Grand Olympiad against " + loser.getName() + " (+" + diff + " points)");
+			loser.getDecisions().add(at, "olympiad", "Lost " + type + " in the Grand Olympiad to " + winner.getName() + " (-" + diff + " points)");
+		}
+	}
+
+	/** @return the bot's side in an Olympiad duel against {@code foe} (its raid numbers with the foe as the boss), or null when it has no template */
+	private ColdOlympiad.Duelist duelist(ColdBot bot, ColdBot foe, ColdLife.Context life, RaidHost host, SiegeBodies bodies)
+	{
+		final RaidDirector.BossInfo plain = new RaidDirector.BossInfo(0, foe.getName(), foe.getLevel(), 1.0, 1.0, 1.0, 1.0, 1.0, 300, null, 0L, 0L, List.of(), 0.0, 0.0, List.of());
+		final RaidPlanner.Member foeSelf = host.build(foe, plain, life, true, false);
+		if (foeSelf == null)
+		{
+			return null;
+		}
+		final ZoneCombat.Stats foeStats = ColdLife.statsOf(foe, life.gear(), host._model);
+		final RaidDirector.BossInfo asBoss = new RaidDirector.BossInfo(0, foe.getName(), foe.getLevel(), foeSelf.hp(), foeSelf.pDef(), bodies.mDef(foe, life), foeStats.attack(), foeStats.attack(), 300, null, 0L, 0L, List.of(), 0.0, 0.0, List.of());
+		final RaidPlanner.Member self = host.build(bot, asBoss, life, true, false);
+		return (self == null) ? null : new ColdOlympiad.Duelist(self.dps(), self.hp(), self.healPerSecond() + self.potionHps());
 	}
 
 	/** @return the bot's character id, making the character (not spawned) when it has none yet; 0 when it cannot be made */

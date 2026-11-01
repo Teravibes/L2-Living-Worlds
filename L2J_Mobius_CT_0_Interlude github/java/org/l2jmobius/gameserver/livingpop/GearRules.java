@@ -255,7 +255,7 @@ public final class GearRules
 	{
 		final Integer chestId = gear.get(LivingGear.Slot.CHEST);
 		final LivingGear.Piece chest = (chestId == null) ? null : items.piece(chestId);
-		if ((chest == null) || chest.type().equals(fit.armor()) || (armor.scores(wearer.role(), LivingGear.allowedGrade(level), chest.itemId()) == null))
+		if ((fit == LivingGear.HELD) || (chest == null) || chest.type().equals(fit.armor()) || (armor.scores(wearer.role(), LivingGear.allowedGrade(level), chest.itemId()) == null))
 		{
 			return fit;
 		}
@@ -303,6 +303,10 @@ public final class GearRules
 	public static List<LivingGear.Change> basket(Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, Wearer wearer, int level, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Set<LivingGear.Slot> locked, Params params, Armor armor, Resale resale, GearPlanner.Valuation value)
 	{
 		final List<LivingGear.Change> bought = new ArrayList<>();
+		if (fit == LivingGear.HELD)
+		{
+			return bought; // its gear is held for a test
+		}
 		long left = Math.max(0L, budget);
 		for (LivingGear.Slot slot : order(gear, level, items))
 		{
@@ -354,6 +358,10 @@ public final class GearRules
 
 	private static LivingGear.Change firstLine(Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, Wearer wearer, int level, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Params params, Armor armor, Resale resale, boolean best, GearPlanner.Valuation value)
 	{
+		if (fit == LivingGear.HELD)
+		{
+			return null; // its gear is held for a test
+		}
 		final LivingGear.Fit worn = wornFit(gear, fit, wearer, level, items, armor);
 		for (LivingGear.Slot slot : order(gear, level, items))
 		{

@@ -4758,6 +4758,46 @@ public final class ColdLife
 	 */
 	public static LivingGear.Fit fitOf(GearShop shop, int classId, long botId, int level)
 	{
+		return HELD_GEAR.contains(botId) ? LivingGear.HELD : classFit(shop, classId, botId, level);
+	}
+
+	/** Bots whose gear is held for a test (the test-gear module): they keep what they wear until released. Not saved. */
+	private static final Set<Long> HELD_GEAR = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	/**
+	 * Holds or releases a bot's gear for a test: while held, every gear rule sees {@link LivingGear#HELD}, so the bot buys,
+	 * puts on and wishes for nothing; drops still go to its bag to be sold.
+	 * @param botId the bot
+	 * @param hold true to hold, false to release
+	 */
+	public static void holdGear(long botId, boolean hold)
+	{
+		if (hold)
+		{
+			HELD_GEAR.add(botId);
+		}
+		else
+		{
+			HELD_GEAR.remove(botId);
+		}
+	}
+
+	/** @return how many bots have their gear held */
+	public static int heldGear()
+	{
+		return HELD_GEAR.size();
+	}
+
+	/**
+	 * What the class wears, ignoring a test hold (see {@link #fitOf}).
+	 * @param shop the shop
+	 * @param classId the bot's class
+	 * @param botId the bot's id
+	 * @param level the bot's level
+	 * @return what it wears
+	 */
+	public static LivingGear.Fit classFit(GearShop shop, int classId, long botId, int level)
+	{
 		final int gearClass = ClassPath.gearClass(classId, botId);
 		LivingGear.Fit fit = shop.fit(gearClass);
 		final boolean early = ClassPath.dualWielder(gearClass) && (level < DUAL_WEAPON_LEVEL);

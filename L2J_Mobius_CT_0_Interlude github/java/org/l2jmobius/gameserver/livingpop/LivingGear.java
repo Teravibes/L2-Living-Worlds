@@ -188,6 +188,9 @@ public final class LivingGear
 	{
 	}
 
+	/** What a bot whose gear is held for a test wears: nothing fits, so it buys, puts on and wishes for no other gear (see {@code ColdLife.holdGear}). */
+	public static final Fit HELD = new Fit("HELD", Set.of(), false, false, 0);
+
 	/** Item facts the gear rules need. */
 	public interface Items
 	{
@@ -231,6 +234,15 @@ public final class LivingGear
 	 */
 	public record Change(Slot slot, Piece piece, long price, boolean shop, int gain, boolean good, List<Integer> removed)
 	{
+	}
+
+	/**
+	 * @param grade a grade (0 no grade to 5 S)
+	 * @return the first level that may wear it
+	 */
+	public static int gradeLevel(int grade)
+	{
+		return GRADE_LEVEL[Math.max(0, Math.min(GRADE_LEVEL.length - 1, grade))];
 	}
 
 	/**
@@ -291,6 +303,10 @@ public final class LivingGear
 	 */
 	public static boolean fits(Piece piece, Fit fit)
 	{
+		if (fit == HELD)
+		{
+			return false;
+		}
 		switch (piece.kind())
 		{
 			case WEAPON:

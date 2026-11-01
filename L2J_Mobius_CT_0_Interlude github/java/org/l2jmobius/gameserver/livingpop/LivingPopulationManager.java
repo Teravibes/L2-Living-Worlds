@@ -599,6 +599,508 @@ public class LivingPopulationManager
 		return hot ? ("Making " + bot.getName() + " live...") : ("Cooling " + bot.getName() + "...");
 	}
 
+	/** The gear each bot wore before a test set was put on it (the test-gear module), by bot id; saved so a release after a restart restores it. */
+	private final Map<Long, String> _testGearBefore = new ConcurrentHashMap<>();
+
+	/**
+	 * @param objectId a character's object id
+	 * @return whether it is a living bot's character
+	 */
+	public boolean isLivingBot(int objectId)
+	{
+		for (ColdBot bot : _bots)
+		{
+			if (bot.getCharId() == objectId)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Puts a full test set on living bots and holds it: each wears the best piece of the grade in every slot for its class
+	 * and buys, puts on and wishes for no other gear until {@link #testGearRelease}. Runs on the population thread.
+	 * @param grade the grade (0 no grade to 5 S), or -1 for the grade each bot's level allows
+	 * @param charIds the characters of the bots to dress, or null for every living bot
+	 * @param reply told the result once done
+	 * @return the answer now
+	 */
+	public String testGear(int grade, Set<Integer> charIds, java.util.function.Consumer<String> reply)
+	{
+		return onPopulationThread(reply, () ->
+		{
+			final GearCatalog gear = _gear;
+			if (gear == null)
+			{
+				return "Bots do not keep gear per slot here (GearSlots off), so there is nothing to dress.";
+			}
+			int dressed = 0;
+			int skipped = 0;
+			int busy = 0;
+			for (ColdBot bot : _bots)
+			{
+				if ((charIds != null) && !charIds.contains((int) bot.getCharId()))
+				{
+					continue;
+				}
+				final int result = dressTestGear(bot, grade, gear);
+				if (result > 0)
+				{
+					dressed++;
+				}
+				else if (result < 0)
+				{
+					busy++;
+				}
+				else
+				{
+					skipped++;
+				}
+			}
+			saveTestGear();
+			return dressed + " bot(s) now wear a held " + ((grade < 0) ? "level-fit" : LivingGear.gradeName(grade)) + " test set" + ((skipped > 0) ? (", " + skipped + " skipped (no set of that grade for the class, or gear not set up yet)") : "") + ((busy > 0) ? (", " + busy + " skipped while going live or cooling (run it again)") : "") + ". Release with .testgear release.";
+		});
+	}
+
+	/**
+	 * Gives every held bot back the gear it wore before its test set, and lets it shop for gear again. Runs on the population thread.
+	 * @param reply told the result once done
+	 * @return the answer now
+	 */
+	public String testGearRelease(java.util.function.Consumer<String> reply)
+	{
+		return onPopulationThread(reply, () ->
+		{
+			final GearCatalog gear = _gear;
+			int restored = 0;
+			for (Map.Entry<Long, String> entry : _testGearBefore.entrySet())
+			{
+				final ColdBot bot = botById(entry.getKey());
+				if ((bot != null) && (gear != null))
+				{
+					final long id = entry.getKey();
+					// The hold ends only once its own gear is back on (for a live bot, after the game thread put it on), so it
+					// buys and puts on nothing in between.
+					wearTestGear(bot, LivingGear.decode(entry.getValue()), gear, "Test set taken off: wears its own gear again", false, () -> ColdLife.holdGear(id, false));
+					restored++;
+				}
+				else
+				{
+					ColdLife.holdGear(entry.getKey(), false);
+				}
+			}
+			_testGearBefore.clear();
+			_testGearGrade.clear();
+			saveTestGear();
+			return restored + " bot(s) wear their own gear again and shop for gear as before.";
+		});
+	}
+
+	/** TestGearBots: OFF (none), AUTO (the grade each bot's level allows) or a grade 0 (no grade) to 5 (S). */
+	public static final int TEST_GEAR_OFF = -2;
+	private static final long TEST_GEAR_EVERY_MS = 60_000L;
+	private volatile int _testGearAll = TEST_GEAR_OFF;
+	private final Map<Long, Integer> _testGearGrade = new ConcurrentHashMap<>(); // the grade the timed pass last dressed (or tried to dress) a bot in
+
+	/**
+	 * Every living bot wears a held test set without a GM command (TestGearBots): {@link #TEST_GEAR_OFF}, -1 for the grade
+	 * each bot's level allows (it is dressed again when it reaches a new grade), or a grade. Turning it off later does not
+	 * undress anyone: {@code .testgear release} does.
+	 * @param grade the setting
+	 */
+	public void setTestGearAll(int grade)
+	{
+		_testGearAll = grade;
+	}
+
+	/** Once a minute with TestGearBots on: dresses each bot not in its test set yet (new bots, a new grade with AUTO). */
+	private void safeTestGearTick()
+	{
+		final int setting = _testGearAll;
+		final GearCatalog gear = _gear;
+		if ((setting == TEST_GEAR_OFF) || (gear == null))
+		{
+			return;
+		}
+		try
+		{
+			boolean changed = false;
+			for (ColdBot bot : _bots)
+			{
+				final int wanted = (setting < 0) ? LivingGear.allowedGrade(bot.getLevel()) : setting;
+				final Integer done = _testGearGrade.get(bot.getId());
+				if (bot.getGear() == null)
+				{
+					continue; // not converted to per-slot gear yet
+				}
+				if ((done != null) && (done == wanted) && _testGearBefore.containsKey(bot.getId()))
+				{
+					if (!bot.isHotLock() && (bot.getSoulshots() < (TEST_SPIRITSHOTS / 5L)))
+					{
+						stockTestBot(bot, gear); // in its set already: its shots topped up
+					}
+					continue;
+				}
+				final int result = dressTestGear(bot, wanted, gear);
+				if (result >= 0)
+				{
+					_testGearGrade.put(bot.getId(), wanted); // dressed, or no set of that grade for it: not tried again until its grade changes
+				}
+				changed |= result > 0;
+			}
+			if (changed)
+			{
+				saveTestGear();
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: test gear for every bot failed: " + e.getMessage(), e);
+		}
+	}
+
+	private volatile GearCatalog _kitCatalog; // item data only, for test sets when bots do not keep gear per slot
+
+	/**
+	 * Gives a real character the test set of its class and grade (into its bag) and puts it on.
+	 * @param player the character
+	 * @param grade 0 (no grade) to 5 (S), or -1 for the grade its level allows
+	 * @return how many pieces it was given, 0 when there is no set
+	 */
+	public int dressPlayer(Player player, int grade)
+	{
+		GearCatalog catalog = _gear;
+		if (catalog == null)
+		{
+			catalog = _kitCatalog;
+			if (catalog == null)
+			{
+				catalog = new GearCatalog(false, 0);
+				_kitCatalog = catalog;
+			}
+		}
+		final int wanted = (grade < 0) ? LivingGear.allowedGrade(player.getLevel()) : grade;
+		final Map<LivingGear.Slot, Integer> set = catalog.kit(player.getPlayerClass().getId(), wanted);
+		int worn = 0;
+		for (int itemId : LivingGear.items(set))
+		{
+			// A piece it already holds (an earlier test set) is put on again rather than given twice.
+			final org.l2jmobius.gameserver.model.item.instance.Item held = player.getInventory().getItemByItemId(itemId);
+			final org.l2jmobius.gameserver.model.item.instance.Item item = (held != null) ? held : player.getInventory().addItem(org.l2jmobius.gameserver.model.item.enums.ItemProcessType.REWARD, itemId, 1, player, null);
+			if (item != null)
+			{
+				player.getInventory().equipItem(item);
+				if (item.isEquipped())
+				{
+					worn++;
+				}
+			}
+		}
+		if (!set.isEmpty())
+		{
+			stockTestConsumables(player, wanted);
+			player.broadcastUserInfo();
+			if (worn < set.size())
+			{
+				player.sendSysMessage("Test gear: " + (set.size() - worn) + " piece(s) could not be put on and are in your bag.");
+			}
+		}
+		return set.size();
+	}
+
+	/** Test loadout amounts: shots, arrows, potions, and casts of each skill's reagent. */
+	private static final long TEST_SOULSHOTS = 10_000L;
+	private static final long TEST_SPIRITSHOTS = 5_000L;
+	private static final long TEST_ARROWS = 10_000L;
+	private static final long TEST_POTIONS = 200L;
+	private static final long TEST_CP_POTIONS = 100L;
+	private static final long TEST_ESCAPES = 5L;
+	private static final long TEST_REAGENT_CASTS = 1_000L;
+	private static final int GREATER_HEALING_POTION = 1539;
+	private static final int GREATER_CP_POTION = 5592;
+
+	/**
+	 * Tops a character up with what a test with this grade of gear needs, so each class can use all it has learned:
+	 * soulshots and blessed spiritshots of the grade, arrows of the grade, Greater Healing and Greater CP potions, a few
+	 * Scrolls of Escape, and the item every skill it knows consumes (Spirit Ore, summoning crystals and the like) for
+	 * {@link #TEST_REAGENT_CASTS} casts. Only what it lacks of each amount is given, so dressing it again adds no pile.
+	 * @param player the character
+	 * @param grade the grade of its test set
+	 */
+	public void stockTestConsumables(Player player, int grade)
+	{
+		final Map<Integer, Long> wanted = new java.util.LinkedHashMap<>();
+		wanted.put(LivingSupplies.shotIdForGrade(0, grade, false), TEST_SOULSHOTS); // class 0 (a fighter): soulshots
+		wanted.put(LivingSupplies.shotIdForGrade(10, grade, true), TEST_SPIRITSHOTS); // class 10 (a mage): blessed spiritshots
+		final org.l2jmobius.gameserver.model.item.instance.Item weapon = player.getActiveWeaponInstance();
+		if ((weapon != null) && (weapon.getItemType() == org.l2jmobius.gameserver.model.item.type.WeaponType.BOW))
+		{
+			wanted.put(LivingSupplies.arrowIdForGrade(grade), TEST_ARROWS);
+		}
+		wanted.put(GREATER_HEALING_POTION, TEST_POTIONS);
+		wanted.put(GREATER_CP_POTION, TEST_CP_POTIONS);
+		wanted.put(LivingSupplies.SCROLL_OF_ESCAPE, TEST_ESCAPES);
+		for (org.l2jmobius.gameserver.model.skill.Skill skill : player.getAllSkills())
+		{
+			if ((skill != null) && !skill.isPassive() && (skill.getItemConsumeId() > 0) && (skill.getItemConsumeCount() > 0))
+			{
+				wanted.merge(skill.getItemConsumeId(), skill.getItemConsumeCount() * TEST_REAGENT_CASTS, Math::max);
+			}
+		}
+		for (Map.Entry<Integer, Long> entry : wanted.entrySet())
+		{
+			final long lack = entry.getValue() - player.getInventory().getInventoryItemCount(entry.getKey(), -1);
+			if ((entry.getKey() > 0) && (lack > 0L) && (ItemData.getInstance().getTemplate(entry.getKey()) != null))
+			{
+				player.getInventory().addItem(org.l2jmobius.gameserver.model.item.enums.ItemProcessType.REWARD, entry.getKey(), (int) Math.min(Integer.MAX_VALUE, lack), player, null);
+			}
+		}
+	}
+
+	/**
+	 * A held bot carries the shots and arrows of its test set's grade, topped up (cold: the counts on its row; live: the
+	 * items too, see {@link #stockTestConsumables}), so it never hunts without them because nobody sells them.
+	 */
+	private void stockTestBot(ColdBot bot, GearCatalog gear)
+	{
+		synchronized (bot)
+		{
+			final int shot = shotOf(bot, gear.tierStep());
+			if (bot.getShotItem() != shot)
+			{
+				bot.setShotItem(shot);
+				bot.setSoulshots(0L);
+			}
+			bot.setSoulshots(Math.max(bot.getSoulshots(), LivingSupplies.isMystic(bot.getClassId()) ? TEST_SPIRITSHOTS : TEST_SOULSHOTS));
+			final int arrow = ColdLife.arrowFor(bot, gear, gear.tierStep());
+			if (arrow != 0)
+			{
+				bot.setArrows(arrow, Math.max((bot.getArrowItem() == arrow) ? bot.getArrows() : 0L, TEST_ARROWS));
+			}
+			bot.setRewardClaimed(true);
+		}
+	}
+
+	/**
+	 * TestGearAll on AUTO: a real character that levels into a new grade gets that grade's test set, as the bots do.
+	 * @param player the character
+	 * @param oldLevel its level before
+	 * @param newLevel its level now
+	 */
+	public void onPlayerLevel(Player player, int oldLevel, int newLevel)
+	{
+		if ((_testGearAll != -1) || (player == null) || (player.getClient() == null) || player.isBuddyBot() || (LivingGear.allowedGrade(newLevel) <= LivingGear.allowedGrade(oldLevel)))
+		{
+			return;
+		}
+		if (dressPlayer(player, -1) > 0)
+		{
+			player.sendSysMessage("Test gear: you reached " + LivingGear.gradeName(LivingGear.allowedGrade(newLevel)) + " grade and got its test set.");
+		}
+	}
+
+	/** @return how many living bots wear a held test set */
+	public int testGearHeld()
+	{
+		int held = 0;
+		for (ColdBot bot : _bots)
+		{
+			if (_testGearBefore.containsKey(bot.getId()))
+			{
+				held++;
+			}
+		}
+		return held;
+	}
+
+	/** Runs a GM command's work on the population thread and tells the result. */
+	private String onPopulationThread(java.util.function.Consumer<String> reply, java.util.function.Supplier<String> work)
+	{
+		final ScheduledExecutorService executor = _executor;
+		if (executor == null)
+		{
+			return "The simulation is not running.";
+		}
+		try
+		{
+			executor.execute(() ->
+			{
+				try
+				{
+					reply.accept(work.get());
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: test gear failed: " + e.getMessage(), e);
+					reply.accept("That failed, see the server log.");
+				}
+			});
+		}
+		catch (RejectedExecutionException e)
+		{
+			return "The simulation is stopping.";
+		}
+		return "Working on it...";
+	}
+
+	/**
+	 * Puts the test set of the grade on one bot and holds it (population thread).
+	 * @return 1 when dressed, 0 when there is no set (no set of that grade for its class, or its row has no per-slot gear
+	 *         yet), -1 when it is between cold and live (its character is not there to dress)
+	 */
+	private int dressTestGear(ColdBot bot, int grade, GearCatalog gear)
+	{
+		final int wanted;
+		final Map<LivingGear.Slot, Integer> set;
+		synchronized (bot)
+		{
+			if (bot.getGear() == null)
+			{
+				return 0; // a row from before gear was kept per slot: the resolver converts it first
+			}
+			if (bot.isHotLock() && ((World.getInstance().getPlayer((int) bot.getCharId()) == null) || !_handoff.isHot(bot.getId())))
+			{
+				return -1;
+			}
+			wanted = (grade < 0) ? LivingGear.allowedGrade(bot.getLevel()) : grade;
+			final LivingGear.Fit fit = ColdLife.classFit(gear, bot.getClassId(), bot.getId(), bot.getLevel());
+			set = gear.kit(fit, wanted, ColdLife.wearerOf(bot, fit));
+			if (set.isEmpty())
+			{
+				return 0;
+			}
+			_testGearBefore.putIfAbsent(bot.getId(), bot.getGear()); // its own gear, not an earlier test set
+			ColdLife.holdGear(bot.getId(), true);
+		}
+		wearTestGear(bot, set, gear, "Wears a held " + LivingGear.gradeName(wanted) + " test set: " + gearNames(set), true, () ->
+		{
+		});
+		stockTestBot(bot, gear);
+		return 1;
+	}
+
+	/** Puts a set on a bot's row, and on its character when it is live (population thread). */
+	/**
+	 * @param dressing whether this puts a test set on (a live bot also gets the test loadout), else its own gear back
+	 * @param after runs once the gear is on the row and, for a live bot, on its character (on the thread that did it)
+	 */
+	private void wearTestGear(ColdBot bot, Map<LivingGear.Slot, Integer> set, GearCatalog gear, String note, boolean dressing, Runnable after)
+	{
+		final boolean live;
+		synchronized (bot)
+		{
+			ColdLife.setGear(bot, set, gear);
+			bot.getDecisions().add(LivingClock.now(), null, note);
+			live = bot.isHotLock();
+			if (!live)
+			{
+				_dao.update(bot);
+			}
+		}
+		final Player player = live ? World.getInstance().getPlayer((int) bot.getCharId()) : null;
+		if (player == null)
+		{
+			after.run();
+			return;
+		}
+		// The live character changes on a game thread, under the bot's monitor like the handoff's own steps.
+		ThreadPool.execute(() ->
+		{
+			synchronized (bot)
+			{
+				if (bot.isHotLock() && _handoff.isHot(bot.getId()) && (World.getInstance().getPlayer((int) bot.getCharId()) == player))
+				{
+					PhantomManager.getInstance().livingWearGear(player, LivingGear.items(set));
+					if (dressing)
+					{
+						stockTestConsumables(player, LivingGear.weaponGrade(set, gear));
+					}
+					ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), gear); // what it could put on
+					after.run();
+					return;
+				}
+			}
+			// It cooled in between and the handoff wrote its live gear back: set the row again on the population thread.
+			final ScheduledExecutorService executor = _executor;
+			if (executor != null)
+			{
+				executor.execute(() ->
+				{
+					synchronized (bot)
+					{
+						if (!bot.isHotLock())
+						{
+							ColdLife.setGear(bot, set, gear);
+							_dao.update(bot);
+						}
+					}
+					after.run();
+				});
+			}
+			else
+			{
+				after.run();
+			}
+		});
+	}
+
+	private Path testGearFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-testgear.txt");
+	}
+
+	private void saveTestGear()
+	{
+		try
+		{
+			final Path file = testGearFile();
+			if (_testGearBefore.isEmpty())
+			{
+				Files.deleteIfExists(file);
+				return;
+			}
+			final StringBuilder sb = new StringBuilder();
+			for (Map.Entry<Long, String> entry : _testGearBefore.entrySet())
+			{
+				sb.append(entry.getKey()).append('\t').append(entry.getValue()).append('\n');
+			}
+			Files.writeString(file, sb.toString(), StandardCharsets.UTF_8);
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not write the test gear file: " + e.getMessage(), e);
+		}
+	}
+
+	/** A hold survives a restart: the bots go on wearing their test set until released. */
+	private void loadTestGear()
+	{
+		try
+		{
+			final Path file = testGearFile();
+			if (!Files.exists(file))
+			{
+				return;
+			}
+			for (String line : Files.readAllLines(file, StandardCharsets.UTF_8))
+			{
+				final int tab = line.indexOf('\t');
+				if (tab > 0)
+				{
+					final long id = Long.parseLong(line.substring(0, tab).trim());
+					_testGearBefore.put(id, line.substring(tab + 1));
+					ColdLife.holdGear(id, true);
+				}
+			}
+			LOGGER.info("LivingPopulation: " + _testGearBefore.size() + " bot(s) still wear a held test set (.testgear release to end it).");
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the test gear file: " + e.getMessage(), e);
+		}
+	}
+
 	/** @return the stuck watchdog's threshold in seconds; 0 = off */
 	public int hotStuckSeconds()
 	{
@@ -3289,6 +3791,7 @@ public class LivingPopulationManager
 		loadGearOrders();
 		loadRequests();
 		removeSummons(); // a reload must not leave a boss the old director summoned in the world
+		loadTestGear();
 		_raids = (_raidConfig == null) ? null : new RaidDirector(_random, _raidConfig);
 		_raidBossesLoaded = false;
 		_raidsIdle = false;
@@ -3415,6 +3918,7 @@ public class LivingPopulationManager
 			LOGGER.info("LivingPopulation: the cold simulation runs at " + LivingClock.speed() + "x (SimSpeed). Bots do not go hot at this speed.");
 		}
 		_executor.scheduleWithFixedDelay(this::safeSnapshotTick, config.snapshotIntervalMs(), config.snapshotIntervalMs(), TimeUnit.MILLISECONDS);
+		_executor.scheduleWithFixedDelay(this::safeTestGearTick, TEST_GEAR_EVERY_MS, TEST_GEAR_EVERY_MS, TimeUnit.MILLISECONDS);
 
 		// Phase 3: the hot/cold handoff runs on the same single thread as the resolver, so cold-row decisions never race
 		// each other; only the actual character spawn/despawn is dispatched to the game thread from inside the handoff.

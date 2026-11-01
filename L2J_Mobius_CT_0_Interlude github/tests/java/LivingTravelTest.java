@@ -3112,6 +3112,11 @@ public class LivingTravelTest
 			palusWeapons.addAll(ColdLife.fitOf(fits, 106, id, 30).weapons());
 		}
 		check("the Palus Knight line always keeps the sword for Sting", palusWeapons.equals(Set.of("SWORD")));
+		ColdLife.holdGear(7L, true);
+		final LivingGear.Piece helmet = new LivingGear.Piece(950, "Helmet", LivingGear.Kind.HEAD, 1, "HEAVY", false, false, false, 0, 0, 20, 0, 100L);
+		check("a held bot's gear rules see nothing that fits, not even a helmet", (ColdLife.fitOf(fits, 19, 7L, 30) == LivingGear.HELD) && !LivingGear.fits(helmet, LivingGear.HELD) && LivingGear.fits(helmet, ColdLife.classFit(fits, 19, 7L, 30)));
+		ColdLife.holdGear(7L, false);
+		check("a released bot fits its class again", ColdLife.fitOf(fits, 19, 7L, 30).equals(ColdLife.classFit(fits, 19, 7L, 30)) && (ColdLife.heldGear() == 0));
 		final Set<String> duelistEarly = new HashSet<>();
 		final Set<String> dancerEarly = new HashSet<>();
 		boolean later = true;
@@ -4808,6 +4813,7 @@ public class LivingTravelTest
 		{
 			check("the shipped armor table reads", false);
 		}
+		check("a bot whose gear is held for a test buys and wishes for nothing under the gear rules", GearRules.basket(new java.util.EnumMap<>(LivingGear.Slot.class), LivingGear.HELD, heavy, 12, 1_000_000L, ng, items, Set.of(), rules, GearRules.NO_TABLE, resale).isEmpty() && (GearRules.wish(new java.util.EnumMap<>(LivingGear.Slot.class), LivingGear.HELD, heavy, 12, 1_000_000L, ng, items, rules, GearRules.NO_TABLE, resale) == null));
 		check("roles: a healer is held back by mana, a summoner by cooldowns, an archer by its bow", (GearRules.wearer(16, new LivingGear.Fit("MAGIC", Set.of(), true, true, 1), false).role() == GearRules.Role.HEALER) && GearRules.wearer(16, new LivingGear.Fit("MAGIC", Set.of(), true, true, 1), false).mpBound() && !GearRules.wearer(96, new LivingGear.Fit("MAGIC", Set.of(), true, true, 1), false).mpBound() && (GearRules.wearer(92, new LivingGear.Fit("LIGHT", Set.of("BOW"), false, false, 0), false).role() == GearRules.Role.BOW) && (GearRules.wearer(91, fighter, true).role() == GearRules.Role.TANK));
 		// The payback tiebreak: two swords the rules rank the same (same P.Atk); the one that earns its price back sooner wins, the cheaper without a valuation.
 		final Map<Integer, LivingGear.Piece> twin = new HashMap<>();

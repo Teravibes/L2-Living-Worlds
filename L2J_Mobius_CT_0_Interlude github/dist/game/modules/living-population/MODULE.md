@@ -366,6 +366,12 @@ and name both match, and only characters on the `living_population` account are 
 the target for this run so waves do not refill the gap; l2admin also writes it to `PopulationSize` so a restart
 keeps it.
 
+## Test gear for everyone (`TestGearAll`, testing only)
+
+Off, Auto or a grade. Every living bot wears a held test
+set (see the test-gear module's MODULE.md) with shots and arrows of its grade; with Auto it is dressed again at each
+new grade, and real players get their new grade's set when they level into it.
+
 ## Configuration (`config/module.ini`)
 
 | Key | Meaning |

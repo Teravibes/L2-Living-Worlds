@@ -166,6 +166,8 @@ public class LivingPopulationModule implements GameModule
 		ColdLife.setQuestGates(LivingClans::questGate); // clan level and clan leader gates read the server's clans
 		ColdLife.setNoblessePath(context.config().getBoolean("NoblessePath", true), org.l2jmobius.gameserver.config.PlayerConfig.ALT_GAME_SUBCLASS_WITHOUT_QUESTS, org.l2jmobius.gameserver.config.PlayerConfig.MAX_SUBCLASS > 0);
 		Subclasses.setStartLevel(org.l2jmobius.gameserver.config.PlayerConfig.BASE_SUBCLASS_LEVEL);
+		ColdLife.setClanReputation(LivingClans::addQuestReputation); // Q508 to Q510 pay their clan reputation
+		ColdLife.setFateWeaponSink(context.config().getBoolean("Q234WeaponSink", false));
 
 		// Zone combat: each cold bot's kill and death rates come from its gear and skills against its zone's monsters.
 		LivingPopulationManager.getInstance().setZoneCombat(new ZoneCombat.Params( //

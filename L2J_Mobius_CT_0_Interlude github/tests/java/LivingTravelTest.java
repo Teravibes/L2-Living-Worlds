@@ -5147,6 +5147,14 @@ public class LivingTravelTest
 		broochHolder.addQuestDone(119);
 		check("Q620's Antique Brooch is kept only while Q119 is walked and not done", broochSold && broochKept && broochOff && !ColdLife.keep(broochHolder, withQuests).containsKey(7262));
 		check("what it does not keep counts toward its purse", bot.getItemsWorth() == (100L + 2000L + 750L));
+		// Clan reputation quests pay the script's reputation; Q234's weapon is one of the script's list the bot owns.
+		final Random rep = new Random(5);
+		final int themis = ColdLife.questReputation(508, rep);
+		check("Q508 gives 65 to 100 clan reputation, Q510 500 (10 claws at 50), Q119 none", (themis >= 65) && (themis <= 100) && (ColdLife.questReputation(510, rep) == 500) && (ColdLife.questReputation(119, rep) == 0));
+		final ColdBot fated = bot(75, "Near Woods", 0L, 10L, 2L, 5000);
+		check("no weapon of Q234's list held", ColdLife.heldFateWeapon(fated) == 0);
+		fated.getItems().takeIn(97, 1L);
+		check("a Lance in its bag is one of Q234's weapons", ColdLife.heldFateWeapon(fated) == 97);
 
 		ColdLife.pickUp(bot, Map.of(IRON_ORE, 20L), context, log);
 		check("materials join the bag as a stack", (bot.getItems().carried().get(IRON_ORE) == 20L) && (bot.getItemsWorth() == 3050L));

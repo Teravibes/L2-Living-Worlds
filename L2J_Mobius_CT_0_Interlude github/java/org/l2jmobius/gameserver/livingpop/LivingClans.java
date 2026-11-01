@@ -134,6 +134,20 @@ public final class LivingClans
 		return false;
 	}
 
+	/**
+	 * A clan quest's reputation (Q508 to Q510, as the script's addReputationScore gives it) for the bot's clan.
+	 * @param bot the bot that finished it
+	 * @param points the reputation
+	 */
+	public static void addQuestReputation(ColdBot bot, int points)
+	{
+		final Clan clan = (bot.getClanId() == 0L) ? null : ClanTable.getInstance().getClan((int) bot.getClanId());
+		if ((clan != null) && (points > 0))
+		{
+			clan.addReputationScore(points);
+		}
+	}
+
 	private static final Logger LOGGER = Logger.getLogger(LivingClans.class.getName());
 	/** Time between director passes (module.ini ClanPassMinutes, 5 by default). */
 	static volatile long PASS_INTERVAL_MS = 300_000L;

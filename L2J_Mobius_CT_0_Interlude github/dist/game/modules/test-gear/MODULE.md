@@ -29,7 +29,8 @@ In the Living Population settings (config editor: Living Population, "Test gear 
 With Auto each bot gets the grade its level allows and is dressed again within a minute of reaching a new grade, for
 leveling and boss tests without gear in the way; real players also get their new grade's set and loadout when they
 level into it (use `.testgear auto me` once for the grade you are at now). Turning it off undresses no one: use
-`.testgear release` (this module on). While it is on, a release is undone within a minute.
+`.testgear release` (this module on). While it is on, a release is undone within a minute. A bot the `.testgear` command
+dressed keeps that set: the timed pass leaves it alone until a release (until a restart, as this is not saved).
 
 ## Notes
 - A hold survives a restart (`LivingPopulation-testgear.txt` next to the population snapshot) until `.testgear release`.
@@ -39,10 +40,16 @@ level into it (use `.testgear auto me` once for the grade you are at now). Turni
 - A held bot is given shots of its set's grade and topped up while held. Once released, a bot dressed above the grade
   its level allows looks for shots it cannot buy. Use `auto` for bots unless the test needs otherwise.
 - Bots in the middle of going live or cooling are skipped (the reply says how many); run the command again.
+- A character the autopilot drives is not dressed (its bag review would sell the gear taken off).
+- A live bot's test shots and arrows come from its row (synced onto the character); it gets no extra reagents or potions.
+- A held bot makes no gear errands and no trip for a crafted piece.
 - Rows that do not keep gear per slot yet are skipped until the population converts them.
 - The core part (the hold) is in the server jar: this module alone is not enough, rebuild the server.
 
 ## Changelog
+- 1.1.1: review fixes: the Auto level-up set is the new grade's; `.testgear` sets are not redressed by `TestGearAll`; a
+  release always lifts the hold; held bots take no crafted-piece trips; no live loadout extras sold as loot; autopilot
+  characters are skipped; old rows convert with their own fit and wear the shadow copy of a C or B weapon from level 40.
 - 1.1.0: sets follow the armor ranking by role (top-ranked chest and its set); test loadout of shots, arrows, potions
   and skill reagents; `TestGearAll` (Off/Auto/grade) dresses every bot without a command, and with Auto again at each
   new grade, players included; a set given again reuses the pieces held; a release ends the hold only once a live bot's own gear is back on. Needs Living Population 0.6.1 (the gear rules).

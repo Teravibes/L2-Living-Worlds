@@ -4892,9 +4892,9 @@ public final class ColdLife
 	private static String[] gearErrand(ColdBot bot, Town town, Context context)
 	{
 		final GearShop shop = context.gear();
-		if ((shop == null) || (town == null))
+		if ((shop == null) || (town == null) || HELD_GEAR.contains(bot.getId()))
 		{
-			return new String[3];
+			return new String[3]; // (its gear held for a test: no gear errand, a crafted piece included)
 		}
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Workshop made = context.workshop();
@@ -5161,9 +5161,9 @@ public final class ColdLife
 	private static boolean shopForCraftedGear(ColdBot bot, Town town, long now, Context context, List<DecisionLog.Event> events)
 	{
 		final Workshop workshop = context.workshop();
-		if ((workshop == null) || (workshop.gearParams() == null) || isMerchant(bot))
+		if ((workshop == null) || (workshop.gearParams() == null) || isMerchant(bot) || HELD_GEAR.contains(bot.getId()))
 		{
-			return false;
+			return false; // (a bot whose gear is held for a test takes no trip for a piece it could not wear)
 		}
 		final GearOrders.Order order = workshop.gearOrder(bot.getId());
 		if ((order == null) || (order.state() != GearOrders.State.READY) || (order.town() == null) || order.town().equals(town.name()))

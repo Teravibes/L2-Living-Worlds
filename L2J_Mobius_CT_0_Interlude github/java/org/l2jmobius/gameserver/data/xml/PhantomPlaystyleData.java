@@ -181,7 +181,7 @@ public class PhantomPlaystyleData implements IXmlReader
 	/** Bumped on every (re)load so cached per-member resolutions know to look again - including the
 	 * "this class had no playstyle" answer, which an object comparison alone could never invalidate. */
 	private volatile int _generation;
-	/** Set once the parser hands over a document; a file that failed to parse never reaches parseDocument. */
+	/** Set once the whole document has been processed; a file that failed to parse, or threw part way, leaves it false. */
 	private boolean _documentRead;
 
 	protected PhantomPlaystyleData()
@@ -198,10 +198,10 @@ public class PhantomPlaystyleData implements IXmlReader
 		parseDatapackFile("data/PhantomPlaystyles.xml");
 		if (!_documentRead)
 		{
-			// IXmlReader logs a file it cannot read or parse and returns without telling the caller. Swapping in the
-			// empty map would silently strip every class of its tactics, so the last good set stays live instead.
+			// IXmlReader logs a file it cannot read, parse or process and returns without telling the caller. Swapping in the
+			// empty or half-built map would silently strip classes of their tactics, so the last good set stays live instead.
 			_building = null;
-			warn("PhantomPlaystyles.xml could not be read or parsed (see the server log for the line). Keeping the previous playstyles for " + _byClassId.size() + " class id(s).");
+			warn("PhantomPlaystyles.xml could not be read or processed (see the server log for the line or the bad value). Keeping the previous playstyles for " + _byClassId.size() + " class id(s).");
 			return;
 		}
 		_byClassId = _building;
@@ -216,7 +216,7 @@ public class PhantomPlaystyleData implements IXmlReader
 		load();
 		if (!_documentRead)
 		{
-			return "PhantomPlaystyles.xml could not be parsed, so nothing changed: the previous playstyles for " + _byClassId.size() + " class id(s) stay in use. Fix the file (the server log names the line) and reload again.";
+			return "PhantomPlaystyles.xml could not be read or processed, so nothing changed: the previous playstyles for " + _byClassId.size() + " class id(s) stay in use. Fix the file (the server log names the line) and reload again.";
 		}
 		final String result = "Reloaded PhantomPlaystyles.xml: playstyles for " + _byClassId.size() + " class id(s). Members pick them up on their next combat tick (no re-recruit needed).";
 		return _warnings.isEmpty() ? result : (result + " " + _warnings.size() + " problem(s) found - see //phantom playstyle check.");
@@ -248,7 +248,6 @@ public class PhantomPlaystyleData implements IXmlReader
 	@Override
 	public void parseDocument(Document document, File file)
 	{
-		_documentRead = true;
 		forEach(document, "list", listNode -> forEach(listNode, "playstyle", playstyleNode ->
 		{
 			final StatSet attrs = new StatSet(parseAttributes(playstyleNode));
@@ -351,6 +350,9 @@ public class PhantomPlaystyleData implements IXmlReader
 				}
 			}
 		}));
+		// Only now is the new set whole: an exception part way through (a non-numeric attribute) leaves this false, and
+		// load() keeps the previous playstyles instead of publishing a half-built map.
+		_documentRead = true;
 	}
 
 	/**

@@ -40,6 +40,7 @@ import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.modules.GameModule;
+import org.l2jmobius.gameserver.modules.ModuleDamage;
 import org.l2jmobius.gameserver.modules.ModuleContext;
 
 /**
@@ -71,7 +72,8 @@ public class CombatMeasureModule implements GameModule
 
 	private static void count(ModuleContext context, Creature attacker, double damage, Skill skill, boolean damageOverTime)
 	{
-		if (damageOverTime || (attacker == null) || !attacker.isPlayer())
+		// Reflected damage also comes with a null skill; it is neither a weapon hit nor a skill hit.
+		if (damageOverTime || (attacker == null) || !attacker.isPlayer() || ModuleDamage.isReflected())
 		{
 			return;
 		}

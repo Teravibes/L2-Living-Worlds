@@ -286,7 +286,8 @@ MP shields, CP bypass, champion scaling, duel survival and overkill rules stay a
 to each actual recipient, retaining the original skill and DOT metadata. CP alone counts; MP absorption does not.
 A pet or servitor is reported as itself. For reflection, `attacker` is the reflector and `skill` is null, including
 transferred portions. Auto attacks also report a null skill. Reflection retains the original skill's native damage
-flags without attributing that cast to the reflector. Lethal damage is published before the synchronous native
+flags without attributing that cast to the reflector. During a listener call, `ModuleDamage.isReflected()` is true
+for a reflected hit (including its transferred portions), so a listener can tell a reflect from an auto attack. Lethal damage is published before the synchronous native
 death event, so a death recap includes the finishing hit.
 
 Healing is the actual HP gained by one successful instant `HEAL` effect of a non-static skill, including GENERAL,

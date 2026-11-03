@@ -231,7 +231,8 @@ Register through `context.damage().addListener((attacker, target, damage, skill,
 including CP-only hits. Rejected damage, MP absorption and overkill contribute nothing. A transfer is credited to
 its actual recipients. Reflected damage names the reflector as `attacker` and reports `skill = null`, including
 transferred damage; the original caster's skill is never credited to the reflector. Auto attacks also have a null
-skill. The finishing hit reaches listeners before the native death event, so a death recap can use it.
+skill. To tell the two apart, call `ModuleDamage.isReflected()` inside the listener: it is true only for reflected
+hits. The finishing hit reaches listeners before the native death event, so a death recap can use it.
 
 Healing covers successful instant `HEAL` effects of non-static skills, including SELF effects. Static/item heals,
 recovery herbs, periodic healing, regeneration and HP redistribution are excluded. A skill with multiple heal effects

@@ -6065,8 +6065,8 @@ public abstract class Creature extends WorldObject
 				return;
 			}
 			
-			// Living World: a phantom cast that reaches here went off; starts its playstyle Auto Attack window, if any.
-			PhantomCastOutcome.landed(this, skill);
+			// Living World: a phantom cast that reaches here was released; starts its playstyle Auto Attack window, if any.
+			PhantomCastOutcome.wentOff(this, skill);
 			
 			// Tame Beast, Beast Lore and Call Companion land in the companion core, outside the provocation and attack paths.
 			if (CompanionBridge.landCoreSkill(this, skill, targets))

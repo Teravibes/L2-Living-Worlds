@@ -65,7 +65,13 @@ import handlers.skill.effects.HealPercent;
 /** Real native damage/status/effect paths; only database construction, packets and periodic tasks are isolated. */
 public class ModuleDamageTest
 {
-	private record Hit(Creature source, Creature target, double amount, Skill skill, boolean dot) { }
+	private record Hit(Creature source, Creature target, double amount, Skill skill, boolean dot, boolean reflected)
+	{
+		Hit(Creature source, Creature target, double amount, Skill skill, boolean dot)
+		{
+			this(source, target, amount, skill, dot, false);
+		}
+	}
 	private static final List<Hit> hits = new ArrayList<>();
 	private static final List<Hit> heals = new ArrayList<>();
 	private static int checks;
@@ -322,6 +328,8 @@ public class ModuleDamageTest
 		check(hits.size() == 1 && amount(hits, attacker) == 100, "ordinary reflection has one actual damage callback");
 		check(hits.getFirst().source() == reflector && hits.getFirst().target() == attacker, "reflector is the reflected damage source");
 		check(hits.getFirst().skill() == null && !hits.getFirst().dot(), "physical-skill reflection has null skill metadata");
+		check(hits.getFirst().reflected(), "a reflected hit reports isReflected() to its listener");
+		check(!ModuleDamage.isReflected(), "isReflected() is false outside a listener call");
 		hits.clear();
 
 		final Player critical = reflectionPlayer(1000, 250);
@@ -339,6 +347,8 @@ public class ModuleDamageTest
 		check(hits.size() == 3 && hits.stream().filter(event -> event.skill() == null && event.amount() == 100).count() == 2,
 			"both critical counter-hits have null skill metadata");
 		check(hits.stream().anyMatch(event -> event.skill() == melee && event.amount() == 5), "callback's independent skill damage does not inherit reflection metadata");
+		check(hits.stream().filter(event -> event.skill() == null && event.amount() == 100).allMatch(Hit::reflected), "both critical counter-hits report isReflected()");
+		check(hits.stream().filter(event -> event.skill() == melee).noneMatch(Hit::reflected), "a nested ordinary hit inside a reflection listener is not reported as reflected");
 		hits.clear();
 
 		final Player directHp = reflectionPlayer(1000, 250);
@@ -556,7 +566,7 @@ public class ModuleDamageTest
 		check(unobservedAttacker.getCurrentCp() == 150 && unobservedAttacker.getCurrentHp() == 1000, "native reflection works with no listener");
 		final ModuleHandles owner = new ModuleHandles("damage-test");
 		final ModuleDamage surface = surface(owner);
-		surface.addListener((source, target, amount, skill, dot) -> hits.add(new Hit(source, target, amount, skill, dot)));
+		surface.addListener((source, target, amount, skill, dot) -> hits.add(new Hit(source, target, amount, skill, dot, ModuleDamage.isReflected())));
 		surface.addHealListener((source, target, amount, skill) -> heals.add(new Hit(source, target, amount, skill, false)));
 		check(owner.size() == 2, "framework owns both registrations");
 		damageCases(attacker);

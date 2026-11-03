@@ -162,7 +162,7 @@ public class PhantomBuddyManager implements IXmlReader
 		List<Skill> knownBuffs; // every buff it knows, before module buff filters: an explicit "give me X" request may use any of them
 		List<Skill> healKit; // all known heals, strongest first (lazy); bestHeal() picks the strongest affordable
 		boolean healKitLookedUp;
-		int kitSkills = -1; // known-skill count the heal kit and buff list were resolved for; a change re-resolves them
+		long kitSkills = Long.MIN_VALUE; // skill signature the heal kit and buff list were resolved for; a new skill or level up re-resolves them
 		Location pendingDestination; // a place the buddy proposed; teleports only once the owner confirms
 		String pendingDestName;
 		long nextChatter; // when the buddy may next open small talk in party chat (0 = not scheduled)
@@ -1713,10 +1713,10 @@ public class PhantomBuddyManager implements IXmlReader
 		return state.knownBuffs;
 	}
 
-	/** Re-resolves the heal kit and buff list when the buddy's known skills changed (a level up or a new skill). */
+	/** Re-resolves the heal kit and buff list when the buddy's known skills changed (a new skill or a higher level of one). */
 	private static void refreshKits(Buddy state, Player buddy)
 	{
-		final int known = buddy.getAllSkills().size();
+		final long known = PhantomPartyManager.skillSignature(buddy);
 		if (state.kitSkills != known)
 		{
 			state.kitSkills = known;

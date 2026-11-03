@@ -54,6 +54,7 @@ public final class PhantomCombatActions
 		final long duration = (skill == null) ? 0 : Math.max(skill.getHitTime() + skill.getCoolTime(), Formulas.calcAtkSpd(npc, skill, skill.getHitTime() + skill.getCoolTime()));
 		final PhantomCombatController.Request request = (action == null) ? null : new PhantomCombatController.Request(skill.getId(), action.target.getObjectId(), skill.hasNegativeEffect(), action.repeatMs, duration, action.priority >= 1000);
 		final long now = System.currentTimeMillis();
+		PhantomCastOutcome.settle(npc); // a watch from an interrupted cast ends here
 		// Armed before the launch: an instant cast lands inside doCast, before the controller reports STARTED.
 		final boolean watched = (action != null) && (action.attackAfterMs > 0);
 		if (watched)
@@ -168,6 +169,7 @@ public final class PhantomCombatActions
 		if (state != null)
 		{
 			PhantomCombatController.observe(state.combat, adapter(npc, null, null), System.currentTimeMillis());
+			PhantomCastOutcome.settle(npc);
 		}
 	}
 

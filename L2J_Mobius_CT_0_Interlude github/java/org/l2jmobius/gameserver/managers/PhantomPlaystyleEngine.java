@@ -161,7 +161,7 @@ public class PhantomPlaystyleEngine
 		int parkedGeneration = -1; // data generation the current parking reflects; a reload bump re-parks (see syncParkingIfReloaded)
 		boolean controllerOwned;
 		// Auto Attack window (attackAfterMs): until this time ordinary offensive skills against this focus wait, so the
-		// weapon keeps swinging. Written by the cast-outcome watch on a cast that went off, read by pick and pickFallback.
+		// weapon keeps swinging. Written by the cast-outcome watch when a cast is released (finished, hit or not), read by pick and pickFallback.
 		volatile long offenseHoldUntil;
 		volatile int offenseHoldFocus;
 		boolean parkedController;
@@ -273,6 +273,32 @@ public class PhantomPlaystyleEngine
 			// count as "this playstyle can field something" - otherwise a class listing only a PULL tag would be
 			// parked out of AutoUse and then stand silent in a fight (pick() skips PULL).
 			if ((entry.use != Use.PULL) && entry.appliesAt(level) && (npc.getKnownSkill(entry.skillId) != null))
+			{
+				count++;
+			}
+		}
+		return count;
+	}
+
+	/**
+	 * Counts the learned, level-fitting damage entries (OPENER, ROTATION, AOE) of a playstyle. MISSING_ONLY fallback asks
+	 * this, not {@link #usableCount}, so a playstyle that lists only buffs, debuffs, panic or stance skills at this level
+	 * still lets fallback supply the attack skills it is missing.
+	 * @param npc the phantom
+	 * @param playstyle the class playstyle, may be null
+	 * @return how many damage entries the phantom can field now
+	 */
+	static int offensiveCount(Player npc, Playstyle playstyle)
+	{
+		if (playstyle == null)
+		{
+			return 0;
+		}
+		final int level = npc.getLevel();
+		int count = 0;
+		for (PlayEntry entry : playstyle.entries)
+		{
+			if (((entry.use == Use.OPENER) || (entry.use == Use.ROTATION) || (entry.use == Use.AOE)) && entry.appliesAt(level) && (npc.getKnownSkill(entry.skillId) != null))
 			{
 				count++;
 			}
@@ -939,11 +965,26 @@ public class PhantomPlaystyleEngine
 	/** @return whether an Auto Attack window is holding ordinary offensive skills against {@code focus} right now */
 	static boolean offenseHeld(PlayState state, Creature focus, long now)
 	{
-		return (focus != null) && (now < state.offenseHoldUntil) && (state.offenseHoldFocus == focus.getObjectId());
+		return (focus != null) && offenseHeld(state, focus.getObjectId(), now);
+	}
+
+	static boolean offenseHeld(PlayState state, int focusId, long now)
+	{
+		if (now >= state.offenseHoldUntil)
+		{
+			return false;
+		}
+		if (state.offenseHoldFocus != focusId)
+		{
+			// A new focus ends the window for good, so switching A to B and back to A does not revive the old window.
+			state.offenseHoldUntil = 0;
+			return false;
+		}
+		return true;
 	}
 
 	/**
-	 * Starts the Auto Attack window of a cast that actually went off. A new focus ends it at once (target died or switched),
+	 * Starts the Auto Attack window of a cast that was released (finished casting, whether it hit or not). A new focus ends it (target died or switched),
 	 * so a window never carries over into another fight.
 	 * @param state the phantom's play state
 	 * @param focusId the focus the cast was aimed at
@@ -992,9 +1033,10 @@ public class PhantomPlaystyleEngine
 		{
 			return null;
 		}
-		// MISSING_ONLY (the default): a class whose playstyle can field something at this level keeps to its list. A
-		// listed skill on cooldown, short of MP or failing its conditions is a quiet tick, not a missing playstyle.
-		if (FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER && !FakePlayersConfig.PHANTOM_SKILL_FALLBACK_HYBRID && (usableCount(npc, state.playstyle) > 0))
+		// MISSING_ONLY (the default): a class whose playstyle lists a damage skill it can use at this level keeps to its
+		// list. A listed skill on cooldown, short of MP or failing its conditions is a quiet tick, not a missing
+		// playstyle. A list with only buffs, debuffs, panic or stance skills does not count as having attacks.
+		if (FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER && !FakePlayersConfig.PHANTOM_SKILL_FALLBACK_HYBRID && (offensiveCount(npc, state.playstyle) > 0))
 		{
 			return null;
 		}

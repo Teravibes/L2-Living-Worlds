@@ -48,7 +48,7 @@
 	                 skill's long floor does not delay the next damage skill. With the controller off,
 	                 this is the previous global pacing floor (default ~1.6-2.5s between casts).
 	  attackAfterMs - ROTATION entries only, with the controller, 250 to 10000: an Auto Attack window. After this
-	                 skill has actually gone off (a refused or interrupted cast does not count), the member's other
+	                 skill is released (a refused or interrupted cast does not count; one that misses or is resisted does), the member's other
 	                 ROTATION skills and the fallback wait this long against the same target, so the weapon keeps
 	                 swinging. It does not choose the next skill. Openers, stances, control, debuffs, area skills,
 	                 PANIC and LIMIT are never held, a new target ends the window, and casters (NUKER, SINGER,
@@ -64,8 +64,8 @@
 	currently cast is harmless - it is simply skipped.
 
 	Unlisted skills: PhantomSkillFallback in FakePlayers.ini allows eligible learned direct attacks. With the default
-	PhantomSkillFallbackMode = MISSING_ONLY they are used only by a class with no playstyle here, or none it can use at
-	its level; a class with a usable playstyle casts only what is listed (cooldowns, low MP or unmet conditions are
+	PhantomSkillFallbackMode = MISSING_ONLY they are used only by a class with no playstyle here, or no OPENER, ROTATION
+	or AOE entry it can use at its level; a class with a usable attack entry casts only what is listed (cooldowns, low MP or unmet conditions are
 	never "missing"). HYBRID restores the previous behavior, where they also complement ordinary damage entries.
 	The controller considers useful damage, casting time, MP cost and interrupted weapon damage. Support, taunt,
 	toggle, channel and suicide skills are excluded; area attacks are eligible only in Olympiad matches. With the

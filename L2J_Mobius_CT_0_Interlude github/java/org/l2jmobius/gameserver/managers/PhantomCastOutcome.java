@@ -30,9 +30,14 @@ import org.l2jmobius.gameserver.model.skill.Skill;
 /**
  * Confirms that a phantom cast actually went off, for the playstyle Auto Attack window ({@code attackAfterMs}). The
  * controller only sees the casting flag clear, which happens both when a cast finishes and when it is interrupted. A cast
- * that reaches {@code Creature.callSkill} has applied its effects, so that is the success signal: a refused or interrupted
- * cast never gets there, and an instant cast gets there inside {@code doCast}, which is why the watch is armed before the
- * cast is launched.
+ * that reaches {@code Creature.callSkill} was released: its hit time passed and its effects are being applied. That is the
+ * success signal, by design not "it hit": a missed or resisted skill still took its cast time, so the weapon phase follows
+ * it too. A refused or interrupted cast never gets there, and an instant cast gets there inside {@code doCast}, which is
+ * why the watch is armed before the cast is launched.
+ * <p>
+ * A watch never outlives its cast: it is dropped when the skill goes off, when the caster is seen no longer casting
+ * (interrupted, or never launched), and any watch past its deadline is purged whenever a new one is armed, so a phantom
+ * that despawns mid-cast leaves nothing behind.
  */
 public final class PhantomCastOutcome
 {
@@ -57,6 +62,11 @@ public final class PhantomCastOutcome
 	 */
 	public static void expect(Creature caster, int skillId, PlayState state, int focusId, int windowMs, long deadline)
 	{
+		if (!WATCHES.isEmpty())
+		{
+			final long now = System.currentTimeMillis();
+			WATCHES.values().removeIf(watch -> watch.deadline() < now);
+		}
 		WATCHES.put(caster.getObjectId(), new Watch(skillId, state, focusId, windowMs, deadline));
 	}
 
@@ -67,11 +77,30 @@ public final class PhantomCastOutcome
 	}
 
 	/**
-	 * Core hook, {@code Creature.callSkill}: the skill's effects are being applied. Cheap when nothing is watched.
-	 * @param caster who cast it
-	 * @param skill what landed
+	 * Drops the caster's watch once it is no longer casting: a timed cast goes off at its hit time while the casting flag is
+	 * still set, so a watch still armed after the flag cleared belongs to an interrupted cast.
+	 * @param caster the phantom, checked on each combat tick before a new cast is armed
 	 */
-	public static void landed(Creature caster, Skill skill)
+	public static void settle(Creature caster)
+	{
+		if (!WATCHES.isEmpty() && !caster.isCastingNow() && !caster.isCastingSimultaneouslyNow())
+		{
+			WATCHES.remove(caster.getObjectId());
+		}
+	}
+
+	/** @return how many watches are armed (diagnostics and tests) */
+	public static int armed()
+	{
+		return WATCHES.size();
+	}
+
+	/**
+	 * Core hook, {@code Creature.callSkill}: the skill was released and its effects are being applied. Cheap when nothing is watched.
+	 * @param caster who cast it
+	 * @param skill what went off
+	 */
+	public static void wentOff(Creature caster, Skill skill)
 	{
 		if (WATCHES.isEmpty() || (skill == null))
 		{

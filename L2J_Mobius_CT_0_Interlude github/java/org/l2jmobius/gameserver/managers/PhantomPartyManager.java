@@ -545,7 +545,7 @@ public class PhantomPartyManager
 		long lastTauntAt; // TANK: when it last taunted, so it doesn't re-taunt every tick and drain its own MP
 		Skill recharge; // lazy (support): Recharge, to refill party casters' MP
 		boolean rechargeLookedUp;
-		int supportKitSkills = -1; // known-skill count the support kits were resolved for; a change (level up, new skill) re-resolves them
+		long supportKitSkills = Long.MIN_VALUE; // skillSignature the support kits were resolved for; a new skill or a level up re-resolves them
 		int lastX; // follow-stuck watchdog
 		int lastY;
 		int stuckTicks;
@@ -8981,11 +8981,12 @@ public class PhantomPartyManager
 
 	/**
 	 * Re-resolves the support kits (heals, res, recharge, buffs) when the support's known skills changed: a member that
-	 * levels or learns a skill while recruited uses it at once instead of keeping the kit it was recruited with.
+	 * learns a skill, or a higher level of one it knows, while recruited uses it at once instead of keeping the kit (and the
+	 * old skill levels) it was recruited with.
 	 */
 	private static void refreshSupportKits(Member state)
 	{
-		final int known = state.npc.getAllSkills().size();
+		final long known = skillSignature(state.npc);
 		if (state.supportKitSkills == known)
 		{
 			return;
@@ -8999,6 +9000,23 @@ public class PhantomPartyManager
 		state.resLookedUp = false;
 		state.rechargeLookedUp = false;
 		state.buffs = null;
+	}
+
+	/**
+	 * A fingerprint of the known skills and their levels: it changes when a skill is learned, forgotten or raised a level
+	 * (a level up replaces the skill object but keeps the skill count). Order independent.
+	 */
+	static long skillSignature(Player player)
+	{
+		long sum = 0;
+		int count = 0;
+		for (Skill skill : player.getAllSkills())
+		{
+			final long key = ((long) skill.getId() << 16) | (skill.getLevel() & 0xFFFF);
+			sum += key * 0x9E3779B97F4A7C15L;
+			count++;
+		}
+		return (sum * 31) + count;
 	}
 
 	/** The first heal in {@code kit} the support can actually cast right now - not disabled, MP covered, reagent in stock. */

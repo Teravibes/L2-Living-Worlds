@@ -74,6 +74,11 @@ public interface ModuleContext
 	ModuleTeams teams();
 
 	/**
+	 * @return which skills phantom healers and buffers use: modules pick the heal or cleanse, the server keeps when and who (section 3.11)
+	 */
+	ModuleSupport support();
+
+	/**
 	 * @return a logger scoped to this module, so its output is attributable
 	 */
 	Logger logging();

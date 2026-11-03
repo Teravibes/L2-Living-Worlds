@@ -23,6 +23,14 @@
 #     stale path can't ship a broken patch.
 #
 # ---- current release -------------------------------------------------------
+# Phantom playstyles, fallback and support skills: Java (in the jar), the playstyle schema and data (attackAfterMs,
+# already listed below), the l2admin Playstyles page (already listed), and the new combat-measure test module (off by
+# default; its module.ini is new, so no tester has customized it). New FakePlayers.ini key PhantomSkillFallbackMode
+# defaults to MISSING_ONLY in Java; mention it in the release notes.
+game/modules/combat-measure/module.json
+game/modules/combat-measure/MODULE.md
+game/modules/combat-measure/config/module.ini
+game/modules/combat-measure/scripts/CombatMeasureModule.java
 # Fermata client support: the server side of the Fermata client features. Java in the jar plus these data files.
 # Fermata.ini is new, so no tester has customized it yet. The Fermata tables are created at server start;
 # the SQL files ship for servers that prefer to run them by hand.

@@ -58,6 +58,7 @@ import org.l2jmobius.gameserver.model.skill.BuffInfo;
 import org.l2jmobius.gameserver.model.effects.EffectType;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.targets.TargetType;
+import org.l2jmobius.gameserver.modules.ModuleSupport;
 import org.l2jmobius.gameserver.network.enums.ChatType;
 import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
 
@@ -158,8 +159,10 @@ public class PhantomBuddyManager implements IXmlReader
 		long graceUntil; // 0 unless the owner is offline / said brb; despawn when exceeded
 		long lastMpWarn;
 		List<Skill> buffs; // beneficial buffs to maintain (lazy)
+		List<Skill> knownBuffs; // every buff it knows, before module buff filters: an explicit "give me X" request may use any of them
 		List<Skill> healKit; // all known heals, strongest first (lazy); bestHeal() picks the strongest affordable
 		boolean healKitLookedUp;
+		int kitSkills = -1; // known-skill count the heal kit and buff list were resolved for; a change re-resolves them
 		Location pendingDestination; // a place the buddy proposed; teleports only once the owner confirms
 		String pendingDestName;
 		long nextChatter; // when the buddy may next open small talk in party chat (0 = not scheduled)
@@ -349,7 +352,7 @@ public class PhantomBuddyManager implements IXmlReader
 				deliver(state, owner, party, "party me first :)");
 				return null;
 			}
-			final Skill known = PhantomBuffs.findKnown(buffList(state, buddy), requested);
+			final Skill known = PhantomBuffs.findKnown(knownBuffs(state, buddy), requested);
 			if (known != null)
 			{
 				// Long-reuse buffs (e.g. Chant of Victory, 20 min) would otherwise be dropped silently by the cast
@@ -1337,7 +1340,11 @@ public class PhantomBuddyManager implements IXmlReader
 	/** Heals a target with the best heal the buddy knows. @return true if a heal was cast. */
 	private boolean tryHeal(Buddy state, Player buddy, Player target)
 	{
-		final Skill heal = bestHeal(state, buddy);
+		Skill heal = bestHeal(state, buddy);
+		if ((heal != null) && ModuleSupport.active())
+		{
+			heal = ModuleSupport.choose(buddy, target, ModuleSupport.Category.HEAL, heal, castableHeals(state, buddy));
+		}
 		if ((heal == null) || (buddy.getCurrentMp() < heal.getMpConsume()) || buddy.isSkillDisabled(heal))
 		{
 			return false;
@@ -1676,6 +1683,7 @@ public class PhantomBuddyManager implements IXmlReader
 	/** Lazily collect the buddy's maintainable buffs: active, continuous, beneficial, not the heal. */
 	private List<Skill> buffList(Buddy state, Player buddy)
 	{
+		refreshKits(state, buddy);
 		if (state.buffs == null)
 		{
 			final List<Skill> list = new ArrayList<>();
@@ -1691,14 +1699,50 @@ public class PhantomBuddyManager implements IXmlReader
 					list.add(skill);
 				}
 			}
-			state.buffs = list;
+			state.knownBuffs = list;
+			state.buffs = ModuleSupport.buffs(buddy, list);
 		}
 		return state.buffs;
 	}
 
 	/** The strongest heal the buddy can actually cast right now - MP covered and any item reagent (Spirit Ore for Major Heal) in stock; walks down to a cheaper/free heal when the top one is unaffordable. */
+	/** Every buff the buddy knows, ignoring module buff filters (an explicit request from the owner). */
+	private List<Skill> knownBuffs(Buddy state, Player buddy)
+	{
+		buffList(state, buddy);
+		return state.knownBuffs;
+	}
+
+	/** Re-resolves the heal kit and buff list when the buddy's known skills changed (a level up or a new skill). */
+	private static void refreshKits(Buddy state, Player buddy)
+	{
+		final int known = buddy.getAllSkills().size();
+		if (state.kitSkills != known)
+		{
+			state.kitSkills = known;
+			state.healKitLookedUp = false;
+			state.buffs = null;
+		}
+	}
+
+	/** Every heal the buddy could cast right now, strongest first: the options a support module picks from. */
+	private List<Skill> castableHeals(Buddy state, Player buddy)
+	{
+		bestHeal(state, buddy); // resolves the kit
+		final List<Skill> out = new ArrayList<>();
+		for (Skill s : state.healKit)
+		{
+			if (!buddy.isSkillDisabled(s) && (buddy.getCurrentMp() >= s.getMpConsume()) && PhantomBuffs.canAffordReagent(buddy, s))
+			{
+				out.add(s);
+			}
+		}
+		return out;
+	}
+
 	private Skill bestHeal(Buddy state, Player buddy)
 	{
+		refreshKits(state, buddy);
 		if (!state.healKitLookedUp)
 		{
 			state.healKitLookedUp = true;

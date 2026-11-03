@@ -47,17 +47,30 @@
 	                 physical 1500ms, plus native reuse and a shared 250ms reaction floor). A control
 	                 skill's long floor does not delay the next damage skill. With the controller off,
 	                 this is the previous global pacing floor (default ~1.6-2.5s between casts).
+	  attackAfterMs - ROTATION entries only, with the controller, 250 to 10000: an Auto Attack window. After this
+	                 skill has actually gone off (a refused or interrupted cast does not count), the member's other
+	                 ROTATION skills and the fallback wait this long against the same target, so the weapon keeps
+	                 swinging. It does not choose the next skill. Openers, stances, control, debuffs, area skills,
+	                 PANIC and LIMIT are never held, a new target ends the window, and casters (NUKER, SINGER,
+	                 DANCER) ignore it. The Playstyles page shows it as an Auto Attack row under its skill.
+
+	Weapon check: with the controller, a physical ROTATION entry with only `when="ALWAYS"` gives way to the weapon
+	in ordinary farming (solo or a safe party, no pressure, a target that dies quickly) when the cast would deal
+	less than the weapon hits it interrupts. Daggers, archers, charge spenders, skills that also apply an effect,
+	entries with any other condition, PvP, raids and durable targets keep their authored use.
 
 	Mechanics (cast range, MP, reuse, reagents, weapon requirements, cast-time HP gates like Frenzy's)
 	come from the skill data at runtime and are never written here. Listing a skill the member can't
 	currently cast is harmless - it is simply skipped.
 
-	Unlisted skills: PhantomSkillFallback in FakePlayers.ini allows eligible learned direct attacks to complement
-	ordinary damage entries. The controller considers useful damage, casting time, MP cost and interrupted
-	weapon damage. Support, taunt, toggle, channel and suicide skills are excluded; area attacks are eligible
-	only in Olympiad matches. With the controller off, the previous attack/debuff fallback applies.
-	Listing a skill hands it to this file: to keep an
-	outgrown skill from coming back through the fallback, list it with a maxLevel. HEALER_READY is always open to a
+	Unlisted skills: PhantomSkillFallback in FakePlayers.ini allows eligible learned direct attacks. With the default
+	PhantomSkillFallbackMode = MISSING_ONLY they are used only by a class with no playstyle here, or none it can use at
+	its level; a class with a usable playstyle casts only what is listed (cooldowns, low MP or unmet conditions are
+	never "missing"). HYBRID restores the previous behavior, where they also complement ordinary damage entries.
+	The controller considers useful damage, casting time, MP cost and interrupted weapon damage. Support, taunt,
+	toggle, channel and suicide skills are excluded; area attacks are eligible only in Olympiad matches. With the
+	controller off, the previous attack/debuff fallback applies. Listing a skill hands it to this file: in HYBRID,
+	to keep an outgrown skill from coming back through the fallback, list it with a maxLevel. HEALER_READY is always open to a
 	solo phantom (a field hunter or an Olympiad noble), which has no party healer to wait for.
 
 	OWNERSHIP: the controller takes offensive AutoUse ownership only when the member has usable class

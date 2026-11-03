@@ -53,14 +53,28 @@ public final class PhantomCombatActions
 		final Skill skill = (action == null) ? null : action.skill;
 		final long duration = (skill == null) ? 0 : Math.max(skill.getHitTime() + skill.getCoolTime(), Formulas.calcAtkSpd(npc, skill, skill.getHitTime() + skill.getCoolTime()));
 		final PhantomCombatController.Request request = (action == null) ? null : new PhantomCombatController.Request(skill.getId(), action.target.getObjectId(), skill.hasNegativeEffect(), action.repeatMs, duration, action.priority >= 1000);
-		final PhantomCombatController.Outcome outcome = PhantomCombatController.execute(state.combat, adapter(npc, focus, action), request, physical, System.currentTimeMillis());
+		final long now = System.currentTimeMillis();
+		// Armed before the launch: an instant cast lands inside doCast, before the controller reports STARTED.
+		final boolean watched = (action != null) && (action.attackAfterMs > 0);
+		if (watched)
+		{
+			PhantomCastOutcome.expect(npc, skill.getId(), state, action.focusObjectId, action.attackAfterMs, now + duration + 3000);
+		}
+		final PhantomCombatController.Outcome outcome = PhantomCombatController.execute(state.combat, adapter(npc, focus, action), request, physical, now);
 		if (outcome == PhantomCombatController.Outcome.STARTED)
 		{
 			PhantomPlaystyleEngine.confirmCast(state, action);
 		}
-		else if (outcome == PhantomCombatController.Outcome.REJECTED)
+		else
 		{
-			PhantomPlaystyleEngine.markRejected(state, action);
+			if (watched)
+			{
+				PhantomCastOutcome.cancel(npc);
+			}
+			if (outcome == PhantomCombatController.Outcome.REJECTED)
+			{
+				PhantomPlaystyleEngine.markRejected(state, action);
+			}
 		}
 		return outcome;
 	}
@@ -138,6 +152,8 @@ public final class PhantomCombatActions
 		if (outcome == PhantomCombatController.Outcome.STARTED)
 		{
 			PhantomPlaystyleEngine.confirmCast(state, action);
+			// The cold timeline has no interruptions: a cast that started goes off when it ends, and the window runs from there.
+			PhantomPlaystyleEngine.startAttackWindow(state, action.focusObjectId, action.attackAfterMs, now + duration);
 			return true;
 		}
 		if (outcome == PhantomCombatController.Outcome.REJECTED)

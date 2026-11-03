@@ -65,6 +65,7 @@ import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
 import org.l2jmobius.gameserver.managers.CaptchaManager;
 import org.l2jmobius.gameserver.managers.IdManager;
 import org.l2jmobius.gameserver.managers.InstanceManager;
+import org.l2jmobius.gameserver.managers.PhantomCastOutcome;
 import org.l2jmobius.gameserver.managers.ScriptManager;
 import org.l2jmobius.gameserver.managers.ZoneManager;
 import org.l2jmobius.gameserver.model.Location;
@@ -6063,6 +6064,9 @@ public abstract class Creature extends WorldObject
 			{
 				return;
 			}
+			
+			// Living World: a phantom cast that reaches here went off; starts its playstyle Auto Attack window, if any.
+			PhantomCastOutcome.landed(this, skill);
 			
 			// Tame Beast, Beast Lore and Call Companion land in the companion core, outside the provocation and attack paths.
 			if (CompanionBridge.landCoreSkill(this, skill, targets))

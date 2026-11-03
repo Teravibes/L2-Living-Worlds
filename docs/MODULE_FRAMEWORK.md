@@ -66,6 +66,7 @@ ModuleContext
   duels        duelists that stand at a spot, take duels and challenge players (section 3.8)
   damage       combat damage and instant healing notifications (section 3.9)
   teams        blue and red event teams with phantom fighters that hunt the other side (section 3.10)
+  support      which heal, cleanse and buffs phantom healers and buffers use (section 3.11)
   config       generic typed access to the module's own configuration
   events       register game event listeners
   handlers     register item, bypass, voiced, admin, effect, and target handlers
@@ -326,6 +327,28 @@ other, enemies can, players outside the event cannot attack them, a team circle 
   A held fighter is not a target for the other side. A healer-class fighter heals teammates below 90% HP and otherwise stays behind its team; melee fighters close in before using skills, and a fighter's auto skills only run with an enemy in reach. Event teammates cannot damage or debuff each other. `lock(player, true)` holds a real player in place and untouchable until freed; `leave` also frees a locked player. `damage().addHealListener(...)` reports the HP each instant heal skill restored (healer, target, amount, skill).
 - Scoring, respawns, prizes and when the event ends are the module's job. Listen to `OnCreatureDeath` for kills and use
   `damage()` for per-player damage.
+
+## 3.11 Support skills
+
+`context.support()` lets a module shape phantom healers and buffers (recruited party supports and support buddies)
+without taking over their judgement. The server keeps every decision about when to heal, cleanse or buff, who needs
+it and how urgent it is. A module only decides which skill.
+
+- `addSkillChooser((supporter, target, category, chosen, options) -> skill)` is asked at each heal (`HEAL`), party
+  heal (`GROUP_HEAL`, the target is the supporter) and cleanse (`CLEANSE`). `options` holds every skill of that kind
+  the supporter can cast right now, `chosen` included; for a cleanse, only skills that remove a debuff the target
+  carries. Return one of the options, or `null` to leave it to the server.
+- `addBuffFilter((supporter, buffs) -> list)` shapes the buffs a supporter keeps up, in the order it casts them. It
+  is read when the supporter is set up and whenever its known skills change. It may drop or reorder buffs, never add
+  one. A player's explicit "give me X" request still uses every buff the supporter knows.
+- Composition: first result for choosers, in module priority order; transform for buff filters. An answer that was
+  not offered, or a chooser that throws, is ignored, so a module can make a healer pick a different heal but can never
+  stop it from healing.
+- Resurrection and Recharge are not offered: each supporter has one skill for them, so there is nothing to choose.
+  The buddy has no cleanse, so it never asks `CLEANSE`.
+
+Inside the server, `PhantomPartyManager` and `PhantomBuddyManager` call `ModuleSupport` at their selection points.
+The service is inert while no module registers.
 
 ## 4. Lifecycle and the levels of removal
 

@@ -171,6 +171,7 @@ import org.l2jmobius.gameserver.ui.Gui;
 import org.l2jmobius.gameserver.util.Broadcast;
 import org.l2jmobius.gameserver.util.argsparse.GameServerLaunchArgs;
 import org.l2jmobius.gameserver.util.argsparse.GameServerLaunchArgumentsParser;
+import org.l2jmobius.gameserver.fermata.FermataBootstrap;
 
 public class GameServer
 {
@@ -245,6 +246,7 @@ public class GameServer
 		
 		printSection("Skills");
 		EffectHandler.getInstance().executeScript();
+		FermataBootstrap.registerEffectHandlers();
 		EnchantSkillTreeData.getInstance();
 		SkillTreeData.getInstance();
 		SkillData.getInstance();
@@ -431,6 +433,8 @@ public class GameServer
 		
 		PunishmentManager.getInstance();
 		
+		FermataBootstrap.init();
+
 		Runtime.getRuntime().addShutdownHook(Shutdown.getInstance());
 		ShutdownRequestManager.getInstance(); // Living Worlds: lets the launcher's Stop button save before exit.
 		LOGGER.info("IdManager: Free ObjectID's remaining: " + IdManager.getInstance().getAvailableIdCount());

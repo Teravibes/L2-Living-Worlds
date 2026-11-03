@@ -172,6 +172,14 @@ import org.l2jmobius.gameserver.taskmanagers.GameTimeTaskManager;
 import org.l2jmobius.gameserver.taskmanagers.MovementTaskManager;
 import org.l2jmobius.gameserver.util.Broadcast;
 import org.l2jmobius.gameserver.util.LocationUtil;
+import java.util.concurrent.atomic.AtomicLongFieldUpdater;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatIdentity;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatScope;
+import org.l2jmobius.gameserver.fermata.combatmeter.HealthCapture;
+import org.l2jmobius.gameserver.fermata.companion.hooks.CompanionBridge;
+import org.l2jmobius.gameserver.fermata.companion.hooks.CombatHooks;
+import org.l2jmobius.gameserver.fermata.targetframe.TargetFrames;
 
 /**
  * Mother class of all character objects of the world (PC, NPC...)<br>
@@ -203,6 +211,8 @@ public abstract class Creature extends WorldObject
 	private Skill _lastSimultaneousSkillCast;
 	
 	private boolean _isDead = false;
+	private static final AtomicLongFieldUpdater<Creature> COMBAT_LIFETIME = AtomicLongFieldUpdater.newUpdater(Creature.class, "_combatMeterLifetime");
+	private volatile long _combatMeterLifetime;
 	private boolean _isImmobilized = false;
 	private boolean _isOverloaded = false; // the char is carrying too much
 	private boolean _isParalyzed = false;
@@ -719,6 +729,8 @@ public abstract class Creature extends WorldObject
 	 */
 	public void broadcastStatusUpdate()
 	{
+		TargetFrames.changed(this);
+		
 		if (_status.getStatusListener().isEmpty() || !needHpUpdate())
 		{
 			return;
@@ -733,7 +745,7 @@ public abstract class Creature extends WorldObject
 		// Send the Server->Client packet StatusUpdate with current HP and MP
 		for (Creature temp : _status.getStatusListener())
 		{
-			if (temp != null)
+			if ((temp != null) && !TargetFrames.replacesTargetStatus(temp, this))
 			{
 				temp.sendPacket(su);
 			}
@@ -997,6 +1009,13 @@ public abstract class Creature extends WorldObject
 	 */
 	public void doAttack(Creature target)
 	{
+		if (!CombatHooks.canTarget(this, target))
+		{
+			sendPacket(ActionFailed.STATIC_PACKET);
+			getAI().setIntention(Intention.ACTIVE);
+			return;
+		}
+		
 		final long stamp = _attackLock.tryWriteLock();
 		if (stamp == 0)
 		{
@@ -1818,6 +1837,8 @@ public abstract class Creature extends WorldObject
 			skillTime = 500;
 		}
 		
+		skillTime = CompanionBridge.castTime(skill, skillTime);
+		
 		// queue herbs and potions
 		if (_isCastingSimultaneouslyNow && simultaneously)
 		{
@@ -1894,7 +1915,11 @@ public abstract class Creature extends WorldObject
 				}
 			}
 			
-			if (reuseDelay > 1000)
+			if (CompanionBridge.startCooldown(this, skill, reuseDelay))
+			{
+				// A companion's own ability: its deadline is tracked and persisted by the companion.
+			}
+			else if (reuseDelay > 1000)
 			{
 				addTimeStamp(skill, reuseDelay);
 			}
@@ -2020,7 +2045,7 @@ public abstract class Creature extends WorldObject
 	 */
 	public boolean checkDoCastConditions(Skill skill)
 	{
-		if ((skill == null) || isSkillDisabled(skill))
+		if ((skill == null) || isSkillDisabled(skill) || !CompanionBridge.canCast(this, skill))
 		{
 			// Send a Server->Client packet ActionFailed to the Player
 			sendPacket(ActionFailed.STATIC_PACKET);
@@ -2444,8 +2469,15 @@ public abstract class Creature extends WorldObject
 			}
 			
 			// now reset currentHp to zero
-			setCurrentHp(0);
-			setDead(true);
+			try (CombatCapture.Life combatLife = CombatCapture.lifecycle(this, killer, false))
+			{
+				try (HealthCapture.Attempt combatAdjustment = combatLife == null ? null : combatLife.healthAdjustment(getCurrentHp()))
+				{
+					setCurrentHp(0);
+				}
+				
+				setDead(true, combatLife);
+			}
 		}
 		
 		// Living World: committed lethal damage must reach a module before its synchronous death recap.
@@ -2657,16 +2689,22 @@ public abstract class Creature extends WorldObject
 		if (!_isTeleporting)
 		{
 			setIsPendingRevive(false);
-			setDead(false);
-			
-			if ((PlayerConfig.RESPAWN_RESTORE_CP > 0) && (_status.getCurrentCp() < (_stat.getMaxCp() * PlayerConfig.RESPAWN_RESTORE_CP)))
+			try (CombatCapture.Life combatLife = CombatCapture.lifecycle(this, null, true))
 			{
-				_status.setCurrentCp(_stat.getMaxCp() * PlayerConfig.RESPAWN_RESTORE_CP);
-			}
-			
-			if ((PlayerConfig.RESPAWN_RESTORE_HP > 0) && (_status.getCurrentHp() < (_stat.getMaxHp() * PlayerConfig.RESPAWN_RESTORE_HP)))
-			{
-				_status.setCurrentHp(_stat.getMaxHp() * PlayerConfig.RESPAWN_RESTORE_HP);
+				setDead(false, combatLife);
+				
+				if ((PlayerConfig.RESPAWN_RESTORE_CP > 0) && (_status.getCurrentCp() < (_stat.getMaxCp() * PlayerConfig.RESPAWN_RESTORE_CP)))
+				{
+					_status.setCurrentCp(_stat.getMaxCp() * PlayerConfig.RESPAWN_RESTORE_CP);
+				}
+				
+				if ((PlayerConfig.RESPAWN_RESTORE_HP > 0) && (_status.getCurrentHp() < (_stat.getMaxHp() * PlayerConfig.RESPAWN_RESTORE_HP)))
+				{
+					try (HealthCapture.Attempt combatAdjustment = combatLife == null ? null : combatLife.healthAdjustment(_status.getCurrentHp()))
+					{
+						_status.setCurrentHp(_stat.getMaxHp() * PlayerConfig.RESPAWN_RESTORE_HP);
+					}
+				}
 			}
 			
 			if ((PlayerConfig.RESPAWN_RESTORE_MP > 0) && (_status.getCurrentMp() < (_stat.getMaxMp() * PlayerConfig.RESPAWN_RESTORE_MP)))
@@ -2864,6 +2902,40 @@ public abstract class Creature extends WorldObject
 	public void setDead(boolean value)
 	{
 		_isDead = value;
+	}
+	
+	/**
+	 * Fermata Combat Meter: a captured lifecycle transition sharing the death monitor. Baseline restore and spawn writes keep the setter above and never manufacture a death or revival.
+	 * @param value the new state
+	 * @param capture the open lifecycle frame, or {@code null}
+	 */
+	public void setDead(boolean value, CombatCapture.Life capture)
+	{
+		if (capture == null)
+		{
+			setDead(value);
+			return;
+		}
+		
+		synchronized (this)
+		{
+			final boolean before = _isDead;
+			_isDead = value;
+			capture.changed(before, value);
+		}
+	}
+	
+	public long getCombatMeterLifetime()
+	{
+		return CombatIdentity.get(this, COMBAT_LIFETIME);
+	}
+	
+	public void resetCombatMeterLifetime()
+	{
+		if (_combatMeterLifetime != 0)
+		{
+			_combatMeterLifetime = 0;
+		}
 	}
 	
 	public boolean isImmobilized()
@@ -4053,6 +4125,8 @@ public abstract class Creature extends WorldObject
 	{
 		if (_isCastingNow || _isCastingSimultaneouslyNow)
 		{
+			CompanionBridge.onCastStopped(this, _lastSkillCast);
+			
 			Future<?> future = _skillCast;
 			
 			// cancels the skill hit scheduled task
@@ -4425,6 +4499,11 @@ public abstract class Creature extends WorldObject
 	 */
 	public void setTarget(WorldObject object)
 	{
+		if ((object != null) && object.isCreature() && !CombatHooks.canTarget(this, object.asCreature()))
+		{
+			return;
+		}
+		
 		if ((object != null) && !object.isSpawned())
 		{
 			_target = null;
@@ -5042,6 +5121,14 @@ public abstract class Creature extends WorldObject
 	 */
 	public void onHitTimer(Creature target, int damageValue, boolean crit, boolean miss, byte shld, boolean soulshot, boolean rechargeShots)
 	{
+		try (CombatCapture.Result combatResult = CombatCapture.basicAttack(this, target, miss, crit, shld, damageValue))
+		{
+			applyHit(target, damageValue, crit, miss, shld, soulshot, rechargeShots, combatResult);
+		}
+	}
+	
+	private void applyHit(Creature target, int damageValue, boolean crit, boolean miss, byte shld, boolean soulshot, boolean rechargeShots, CombatCapture.Result combatResult)
+	{
 		// If the attacker/target is dead or use fake death, notify the AI with CANCEL
 		// and send a Server->Client packet ActionFailed (if attacker is a Player)
 		if ((target == null) || isAlikeDead())
@@ -5077,6 +5164,7 @@ public abstract class Creature extends WorldObject
 			if (target.hasAI())
 			{
 				target.getAI().notifyAction(Action.EVADED, this);
+				CombatHooks.onEvaded(this, target);
 			}
 			
 			notifyAttackAvoid(target, false);
@@ -5145,7 +5233,11 @@ public abstract class Creature extends WorldObject
 			target.notifyDamageReceived(damage, this, null, crit, false);
 			if (reflectedDamage > 0)
 			{
-				reduceCurrentHp(reflectedDamage, target, true, false, null);
+				try (CombatCapture.Result combatReflected = CombatCapture.reflected(combatResult, target, this))
+				{
+					reduceCurrentHp(reflectedDamage, target, true, false, null);
+				}
+				
 				notifyDamageReceived(reflectedDamage, target, null, crit, false);
 			}
 			
@@ -5164,7 +5256,10 @@ public abstract class Creature extends WorldObject
 					
 					if (absorbDamage > 0)
 					{
-						setCurrentHp(_status.getCurrentHp() + absorbDamage);
+						try (HealthCapture.Attempt combatStolen = CombatCapture.lifeSteal(combatResult, this, (absorbPercent / 100.) * damage))
+						{
+							setCurrentHp(_status.getCurrentHp() + absorbDamage);
+						}
 					}
 				}
 				
@@ -5969,6 +6064,12 @@ public abstract class Creature extends WorldObject
 				return;
 			}
 			
+			// Tame Beast, Beast Lore and Call Companion land in the companion core, outside the provocation and attack paths.
+			if (CompanionBridge.landCoreSkill(this, skill, targets))
+			{
+				return;
+			}
+			
 			// Initial checks
 			for (WorldObject obj : targets)
 			{
@@ -6036,7 +6137,13 @@ public abstract class Creature extends WorldObject
 			}
 			
 			// Launch the magic skill and calculate its effects
-			skill.activateSkill(this, targets);
+			final CombatScope combatApplication = CombatCapture.applicationScope(this);
+			if (!CompanionBridge.landAbility(this, skill, targets))
+			{
+				skill.activateSkill(this, targets);
+			}
+			
+			CombatCapture.completed(combatApplication, this, skill);
 			
 			final Player player = asPlayer();
 			if (player != null)
@@ -6486,6 +6593,14 @@ public abstract class Creature extends WorldObject
 			return; // event teammates cannot hurt each other, however the hit got through
 		}
 		
+		// Fermata: companion combat timer and Combat Meter damage hooks.
+		CompanionBridge.noteCombat(this, attacker, isDOT);
+		final CombatHooks.DamageEvent hooked = CombatHooks.beforeDamage(this, attacker, amount, skill, isDOT);
+		if (hooked != null)
+		{
+			amount = hooked.amount();
+		}
+		
 		if (ChampionMonstersConfig.CHAMPION_ENABLE && isChampion() && (ChampionMonstersConfig.CHAMPION_HP != 0))
 		{
 			amount /= ChampionMonstersConfig.CHAMPION_HP;
@@ -6494,12 +6609,15 @@ public abstract class Creature extends WorldObject
 		{
 			amount = 0;
 		}
-
+		
 		// Living World: measure committed HP/CP changes; native status handling still owns all damage rules.
-		try (ModuleDamage.Scope ignored = ModuleDamage.captureDamage(attacker, this, skill, isDOT))
+		try (ModuleDamage.Scope ignored = ModuleDamage.captureDamage(attacker, this, skill, isDOT);
+			CombatCapture.Origin combatOrigin = CombatCapture.damageOrigin(this, attacker, skill))
 		{
 			_status.reduceHp(amount, attacker, awake, isDOT, false);
 		}
+		
+		CombatHooks.afterDamage(hooked);
 	}
 	
 	public void reduceCurrentMp(double amount)
@@ -6778,7 +6896,10 @@ public abstract class Creature extends WorldObject
 				broadcastSkillPacket(new MagicSkillLaunched(this, skill.getDisplayId(), skill.getLevel(), targets), targets);
 				
 				// Launch the magic skill and calculate its effects
-				skill.activateSkill(this, targets);
+				try (CombatCapture.Trigger combatTrigger = CombatCapture.trigger())
+				{
+					skill.activateSkill(this, targets);
+				}
 			}
 		}
 		catch (Exception e)

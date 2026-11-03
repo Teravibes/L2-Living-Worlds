@@ -26,6 +26,7 @@ import org.l2jmobius.gameserver.model.actor.Summon;
 import org.l2jmobius.gameserver.model.actor.holders.player.Duel;
 import org.l2jmobius.gameserver.model.stats.Stat;
 import org.l2jmobius.gameserver.util.LocationUtil;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
 
 public class SummonStatus extends PlayableStatus
 {
@@ -56,6 +57,11 @@ public class SummonStatus extends PlayableStatus
 		}
 		
 		double value = amount;
+		if (!summon.isInvul() || isDOT || isHPConsumption)
+		{
+			CombatCapture.accepted(summon, attacker, value);
+		}
+		
 		final Player caster = summon.getTransferingDamageTo();
 		if (summon.getOwner().getParty() != null)
 		{
@@ -88,7 +94,11 @@ public class SummonStatus extends PlayableStatus
 					
 					if (membersInRange > 0)
 					{
-						caster.reduceCurrentHp(transferDmg / membersInRange, attacker, null);
+						try (CombatCapture.Transfer combatTransfer = CombatCapture.transfer())
+						{
+							caster.reduceCurrentHp(transferDmg / membersInRange, attacker, null);
+						}
+						
 						value -= transferDmg;
 					}
 				}
@@ -112,7 +122,11 @@ public class SummonStatus extends PlayableStatus
 					}
 				}
 				
-				caster.reduceCurrentHp(transferDmg, attacker, null);
+				try (CombatCapture.Transfer combatTransfer = CombatCapture.transfer())
+				{
+					caster.reduceCurrentHp(transferDmg, attacker, null);
+				}
+				
 				value -= transferDmg;
 			}
 		}

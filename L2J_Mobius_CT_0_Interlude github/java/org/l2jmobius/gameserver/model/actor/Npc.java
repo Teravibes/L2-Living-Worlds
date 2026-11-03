@@ -120,6 +120,9 @@ import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.taskmanagers.DecayTaskManager;
 import org.l2jmobius.gameserver.taskmanagers.ItemsAutoDestroyTaskManager;
 import org.l2jmobius.gameserver.util.Broadcast;
+import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatNpcObservers;
+import org.l2jmobius.gameserver.fermata.companion.BeastHerder;
 
 /**
  * This class represents a Non-Player-Creature in the world.<br>
@@ -128,6 +131,19 @@ import org.l2jmobius.gameserver.util.Broadcast;
  */
 public class Npc extends Creature
 {
+	private static final AtomicReferenceFieldUpdater<Npc, CombatNpcObservers.Watch[]> COMBAT_OBSERVERS = AtomicReferenceFieldUpdater.newUpdater(Npc.class, CombatNpcObservers.Watch[].class, "_combatObservers");
+	private volatile CombatNpcObservers.Watch[] _combatObservers;
+	
+	public final CombatNpcObservers.Watch[] combatObservers()
+	{
+		return _combatObservers;
+	}
+	
+	public final boolean compareCombatObservers(CombatNpcObservers.Watch[] before, CombatNpcObservers.Watch[] after)
+	{
+		return COMBAT_OBSERVERS.compareAndSet(this, before, after);
+	}
+	
 	/** The interaction distance of the Npc(is used as offset in MovetoLocation method) */
 	public static final int INTERACTION_DISTANCE = 250;
 	/** Maximum distance where the drop may appear given this NPC position. */
@@ -656,6 +672,12 @@ public class Npc extends Creature
 	{
 		if (canInteract(player))
 		{
+			if ((getId() == BeastHerder.NPC_ID) && command.startsWith("companion_treat"))
+			{
+				BeastHerder.onBypass(this, player, command);
+				return;
+			}
+			
 			if (_isBusy && (_busyMessage.length() > 0))
 			{
 				player.sendPacket(ActionFailed.STATIC_PACKET);
@@ -1258,6 +1280,7 @@ public class Npc extends Creature
 	@Override
 	public void onSpawn()
 	{
+		CombatNpcObservers.spawned(this);
 		super.onSpawn();
 		
 		// Recharge shots
@@ -1310,6 +1333,7 @@ public class Npc extends Creature
 	@Override
 	public void onDecay()
 	{
+		CombatNpcObservers.ended(this);
 		if (_isDecayed)
 		{
 			return;
@@ -1359,6 +1383,7 @@ public class Npc extends Creature
 	@Override
 	public boolean deleteMe()
 	{
+		CombatNpcObservers.ended(this);
 		try
 		{
 			onDecay();

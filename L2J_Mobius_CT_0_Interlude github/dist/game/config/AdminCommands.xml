@@ -587,4 +587,11 @@
 	<admin command="removefence" description="Removes the selected fence." accessLevel="100" />
 	<admin command="listfence" description="List of all fances." accessLevel="100" />
 	<admin command="gofence" description="Teleports you to the selected fence's location." accessLevel="100" />
+	<!-- Fermata client tools. They only do anything for a GM playing on the Fermata client. -->
+	<admin command="spectate" description="Fermata: watch a player through their own view." accessLevel="100" />
+	<admin command="cctv" description="Fermata: open small live views of players." accessLevel="100" />
+	<admin command="weather" description="Fermata: set the server weather shown to Fermata clients." accessLevel="100" />
+	<admin command="polymorph" description="Fermata: show a player as an NPC model to Fermata clients." accessLevel="100" />
+	<admin command="animal_tamer" description="Fermata: grant or remove the Animal Tamer rights (beast taming companions)." accessLevel="100" />
+	<admin command="fermata_catalogs_reload" description="Fermata: rebuild the Atlas and crafting catalogs." accessLevel="100" />
 </list>

@@ -46,6 +46,8 @@ import org.l2jmobius.gameserver.model.spawns.Spawn;
 import org.l2jmobius.gameserver.network.Disconnection;
 import org.l2jmobius.gameserver.network.serverpackets.DeleteObject;
 import org.l2jmobius.gameserver.network.serverpackets.LeaveWorld;
+import org.l2jmobius.gameserver.fermata.coordination.CoordinationService;
+import org.l2jmobius.gameserver.fermata.market.PrivateStoreMarket;
 
 public class World
 {
@@ -205,6 +207,9 @@ public class World
 	public void removeObject(WorldObject object)
 	{
 		_allObjects.remove(object.getObjectId());
+		
+		// Fermata: only true world removal clears a coordination mark. Costs one empty-map check without marks.
+		CoordinationService.despawn(object);
 		if (object.isPlayer())
 		{
 			final Player player = object.asPlayer();
@@ -214,6 +219,7 @@ public class World
 			}
 			
 			_allPlayers.remove(object.getObjectId());
+			PrivateStoreMarket.touchIfOpen(player);
 			
 			if (FactionSystemConfig.FACTION_SYSTEM_ENABLED)
 			{

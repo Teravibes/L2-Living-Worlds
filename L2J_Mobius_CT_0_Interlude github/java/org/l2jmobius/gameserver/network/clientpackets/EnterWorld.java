@@ -107,6 +107,10 @@ import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.network.serverpackets.UserInfo;
 import org.l2jmobius.gameserver.network.serverpackets.ValidateLocation;
 import org.l2jmobius.gameserver.taskmanagers.GameTimeTaskManager;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatContext;
+import org.l2jmobius.gameserver.fermata.companion.CompanionService;
+import org.l2jmobius.gameserver.fermata.macro.MacroSharing;
+import org.l2jmobius.gameserver.fermata.partypresence.PartyRetention;
 
 /**
  * Enter World Packet Handler
@@ -369,6 +373,7 @@ public class EnterWorld extends ClientPacket
 		player.getMacros().sendUpdate();
 		
 		// Send Item List
+		MacroSharing.ready(client);
 		player.sendPacket(new ItemList(player, false));
 		
 		// Send Shortcuts
@@ -400,6 +405,8 @@ public class EnterWorld extends ClientPacket
 			}
 		}
 		
+		CompanionService.getInstance().onEnterWorld(player);
+		
 		if (!PlayerConfig.DISABLE_TUTORIAL)
 		{
 			loadTutorial(player);
@@ -412,6 +419,9 @@ public class EnterWorld extends ClientPacket
 		}
 		
 		player.spawnMe(player.getX(), player.getY(), player.getZ());
+		
+		// Fermata: a character reserved by a retained party rejoins it, after its own UserInfo.
+		PartyRetention.restore(player);
 		// player.sendPacket(new ExRotation(player.getObjectId(), player.getHeading()));
 		
 		if (player.isCursedWeaponEquipped())
@@ -583,6 +593,9 @@ public class EnterWorld extends ClientPacket
 		// Unstuck players that had client open when server crashed.
 		player.sendPacket(ActionFailed.STATIC_PACKET);
 		
+		// Registers only a session that negotiated Fermata automatic use.
+		org.l2jmobius.gameserver.fermata.autouse.AutoUseService.enter(player);
+		
 		// Delayed HWID checks.
 		if (ServerConfig.HARDWARE_INFO_ENABLED)
 		{
@@ -682,6 +695,9 @@ public class EnterWorld extends ClientPacket
 				}
 			}
 		}
+		
+		// Fermata Combat Meter: the archive owner. It starts no recording.
+		CombatContext.ready(getClient());
 		
 		AntiFeedManager.getInstance().removePlayer(AntiFeedManager.OFFLINE_PLAY, player);
 		

@@ -27,6 +27,9 @@ import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.instance.RaidBoss;
 import org.l2jmobius.gameserver.model.spawns.Spawn;
 import org.l2jmobius.gameserver.taskmanagers.GameTimeTaskManager;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
 
 /**
  * @author godson
@@ -52,6 +55,17 @@ public class DayNightSpawnManager
 	public void addNightCreature(Spawn spawnDat)
 	{
 		_nightCreatures.add(spawnDat);
+	}
+	
+	/**
+	 * @return every day or night gated spawn, by identity: spawn equality is location equality.
+	 */
+	public Set<Spawn> getPeriodSpawns()
+	{
+		final Set<Spawn> spawns = Collections.newSetFromMap(new IdentityHashMap<>());
+		spawns.addAll(_dayCreatures);
+		spawns.addAll(_nightCreatures);
+		return spawns;
 	}
 	
 	/**

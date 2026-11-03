@@ -19,6 +19,7 @@ package org.l2jmobius.gameserver.model.actor.tasks.player;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
 
 /**
  * Task dedicated to make damage to the player while drowning.
@@ -42,7 +43,10 @@ public class WaterTask implements Runnable
 		}
 		
 		final double reduceHp = (_player.getMaxHp() / 100.0) < 1 ? 1 : _player.getMaxHp() / 100.0;
-		_player.reduceCurrentHp(reduceHp, _player, false, false, null);
+		try (CombatCapture.Result combatResult = CombatCapture.environment(_player, _player, CombatCapture.Environment.DROWNING))
+		{
+			_player.reduceCurrentHp(reduceHp, _player, false, false, null);
+		}
 		
 		// reduced hp, becouse not rest
 		final SystemMessage sm = new SystemMessage(SystemMessageId.YOU_HAVE_TAKEN_S1_DAMAGE_BECAUSE_YOU_WERE_UNABLE_TO_BREATHE);

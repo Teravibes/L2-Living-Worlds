@@ -5687,10 +5687,22 @@ public class LivingPopulationManager
 		else
 		{
 			final int grade = LivingSupplies.gradeFor(Math.min(bot.getLevel(), tier * step));
-			set = gear.kit(bot.getClassId(), grade);
+			set = new java.util.EnumMap<>(gear.kit(bot.getClassId(), grade));
 			if (set.isEmpty())
 			{
 				return; // the item data is not ready yet: try again next time
+			}
+			// From level 40 a bot wears the shadow copy of a C or B weapon (main's shadow weapon rule), so a converted row does too.
+			final Integer weapon = set.get(LivingGear.Slot.WEAPON);
+			final LivingGear.Piece piece = (weapon == null) ? null : gear.piece(weapon);
+			if ((piece != null) && !piece.shadow() && (bot.getLevel() >= LivingGear.SHADOW_FROM_LEVEL) && ((piece.grade() == 2) || (piece.grade() == 3)))
+			{
+				final int shadow = gear.shadowCopy(weapon);
+				if (shadow > 0)
+				{
+					set.put(LivingGear.Slot.WEAPON, shadow);
+				}
+				// shortcut: a weapon no merchant sells a shadow copy of stays normal; upgrade by picking the best shadow weapon of the grade instead
 			}
 			what = "a full " + LivingGear.gradeName(grade) + " set for its gear tier " + tier;
 		}

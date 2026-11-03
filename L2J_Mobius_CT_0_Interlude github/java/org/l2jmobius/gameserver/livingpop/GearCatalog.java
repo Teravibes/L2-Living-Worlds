@@ -222,6 +222,27 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return ((piece != null) && piece.shadow()) ? ItemData.getInstance().getTemplate(itemId).getDuration() : 0;
 	}
 
+	/**
+	 * @param itemId a normal weapon
+	 * @return the shadow copy of it a weapon merchant sells, or 0 when none does
+	 */
+	public int shadowCopy(int itemId)
+	{
+		for (ShopList list : shopLists())
+		{
+			for (int id : list.prices().keySet())
+			{
+				final LivingGear.Piece piece = piece(id);
+				final ItemTemplate original = ((piece == null) || !piece.shadow()) ? null : shadowOriginal(piece);
+				if ((original != null) && (original.getId() == itemId))
+				{
+					return id;
+				}
+			}
+		}
+		return 0;
+	}
+
 	/** The shadow weapons each town's exchange gives, by town and coupon. */
 	private final Map<String, List<LivingGear.Piece>> _exchanges = new ConcurrentHashMap<>();
 

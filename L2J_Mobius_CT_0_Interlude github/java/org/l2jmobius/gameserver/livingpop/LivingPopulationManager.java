@@ -9365,11 +9365,35 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** How long before its clan's siege a member on its subclass switches to its main class. */
+	private static final long SIEGE_LEAD_MS = 2L * 3_600_000L;
+
+	/** @return whether the clan is in a castle siege (attacking or defending) that is on or starts within {@link #SIEGE_LEAD_MS} */
+	private static boolean siegeSoon(int clanId)
+	{
+		final long now = System.currentTimeMillis();
+		for (org.l2jmobius.gameserver.model.siege.Castle castle : org.l2jmobius.gameserver.managers.CastleManager.getInstance().getCastles())
+		{
+			final org.l2jmobius.gameserver.model.siege.Siege siege = castle.getSiege();
+			if ((siege == null) || ((siege.getAttackerClan(clanId) == null) && (siege.getDefenderClan(clanId) == null) && (castle.getOwnerId() != clanId)))
+			{
+				continue;
+			}
+			final long start = siege.getSiegeDate().getTimeInMillis();
+			if (siege.isInProgress() || ((start > now) && ((start - now) <= SIEGE_LEAD_MS)))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private void startClans()
 	{
 		// The clan quests under way are saved and put back below; a member held on a run that is not put back goes back to hunting (releaseClanQuests).
 		saveClanQuests();
 		final LivingSieges sieges = _clansOn ? new LivingSieges(_random, siegeProfiles()) : null;
+		ColdLife.setSiegeSoon(_clansOn ? LivingPopulationManager::siegeSoon : null); // a member on its subclass plays its main class for its clan's siege
 		final Set<Long> held = new HashSet<>();
 		if ((sieges != null) && (_raids != null) && (_raidConfig != null)) // the siege director runs with the raid director (resolve tick)
 		{

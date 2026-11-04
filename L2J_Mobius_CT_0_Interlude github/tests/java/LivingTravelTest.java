@@ -3759,21 +3759,36 @@ public class LivingTravelTest
 
 		// Its class changes only in town, and it never stays on its subclass with the way closed.
 		check("out of town it does not switch class", quick.switchClass() && !ColdLife.noblessePath(quick, at, context, log, false) && !quick.isOnSub());
-		check("on its main class it farms an hour before it goes back to its subclass", !ColdLife.noblessePath(quick, at + 3_599_999L, context, log, true) && !quick.isOnSub());
-		check("in town, after the hour, it goes back to its subclass", ColdLife.noblessePath(quick, at + 3_600_000L, context, log, true) && quick.isOnSub() && (quick.getClassSince() == (at + 3_600_000L)));
-		check("it plays its subclass three hours", !ColdLife.noblessePath(quick, at + (4 * 3_600_000L) - 1L, context, log, true) && quick.isOnSub());
-		check("then switches to its main class to farm", ColdLife.noblessePath(quick, at + (4 * 3_600_000L), context, log, true) && !quick.isOnSub() && log.stream().anyMatch(e -> e.text().contains("to farm for a while")));
+		check("on its main class with nothing else to do it goes back to levelling its subclass at once", ColdLife.noblessePath(quick, at + 1L, context, log, true) && quick.isOnSub() && (quick.getClassSince() == (at + 1L)) && log.stream().anyMatch(e -> e.text().contains("nothing needs its main class now")));
+		check("on its subclass it stays there", !ColdLife.noblessePath(quick, at + (100 * 3_600_000L), context, log, true) && quick.isOnSub());
 		final ColdBot shared = bot(1, "Near Woods", 0L, 0L, 0L, 5000);
 		shared.setStatsJson(quick.getStatsJson());
-		check("the time it switched survives a restart", shared.getClassSince() == (at + (4 * 3_600_000L)));
-		check("and back to the subclass after the hour", ColdLife.noblessePath(quick, at + (5 * 3_600_000L), context, log, true) && quick.isOnSub());
-		ColdLife.setClassShare(3.0, 0.0);
-		check("with its stretch over and away from town it takes no new Possessor quest", (quick.getLevel() >= 0) && !ColdLife.noblessePath(quick, at + (9 * 3_600_000L), context, log, false) && quick.isOnSub() && (quick.getSideRun() == null));
-		check("MainClassHours 0 keeps it on its subclass", !ColdLife.noblessePath(quick, at + (100 * 3_600_000L), context, log, true) && quick.isOnSub());
-		ColdLife.setClassShare(3.0, 1.0);
+		check("the time it switched survives a restart", shared.getClassSince() == (at + 1L));
+		quick.setClanId(7);
+		ColdLife.setSiegeSoon(clan -> clan == 7);
+		check("away from town its clan's siege does not switch it", !ColdLife.noblessePath(quick, at + 2L, context, log, false) && quick.isOnSub());
+		check("in town its clan's siege takes it to its main class", ColdLife.noblessePath(quick, at + 2L, context, log, true) && !quick.isOnSub() && log.stream().anyMatch(e -> e.text().contains("for its clan's siege")));
+		check("it stays on its main class while the siege is on", !ColdLife.noblessePath(quick, at + 3L, context, log, true) && !quick.isOnSub());
+		ColdLife.setSiegeSoon(null);
+		check("and goes back to its subclass after", ColdLife.noblessePath(quick, at + 4L, context, log, true) && quick.isOnSub());
+		quick.setClanId(0);
+		check("with no siege a bot on its subclass may still be taken to a raid on its main class", ColdLife.mayRaidOnMain(quick, context) && !ColdLife.mayRaidOnMain(early, context));
 		ColdLife.setNoblessePath(false, false);
 		check("with the path switched off a bot on its subclass goes back to its main class", ColdLife.noblessePath(quick, at, context, log, true) && !quick.isOnSub() && log.stream().anyMatch(e -> e.text().contains("the way to noblesse on its subclass is closed")));
 		check("and does not go back to the subclass", !ColdLife.noblessePath(quick, at, context, log, true) && !quick.isOnSub());
+		ColdLife.setNoblessePath(true, false);
+		// It takes its subclass only when it can buy the subclass's gear: never levels it weaponless.
+		final ColdLife.Context geared = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, gearContext().gear(), null, null, null, data, 80);
+		ColdLife.setNoblessePath(true, true);
+		final ColdBot poor = bot(76, "Near Woods", 1000L, 10L, 2L, 5000);
+		poor.setClassId(88);
+		poor.setTown("Alpha");
+		poor.setGear("weapon:13,chest:22,legs:23");
+		poor.getItems().takeIn(6029, 5L);
+		poor.getItems().takeIn(6033, 1L);
+		check("too poor for its subclass's gear it stays on its main class", !ColdLife.noblessePath(poor, at, geared, log, true) && (poor.getSubClass() == 0));
+		poor.setAdena(50_000_000L);
+		check("once it can buy it, it takes the subclass", ColdLife.noblessePath(poor, at, geared, log, true) && poor.isOnSub());
 		ColdLife.setNoblessePath(true, false);
 		final ColdQuest.Data trimmed = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
 		ColdQuest.loadPlans(trimmed, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null);

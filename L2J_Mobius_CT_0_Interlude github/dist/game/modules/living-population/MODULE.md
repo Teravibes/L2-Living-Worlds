@@ -350,10 +350,15 @@ other quest under way:
   level, experience, SP, skills and gear (saved on the row).
 - **On the subclass**: Possessor of a Precious Soul 1-4 (Q241, Q242, Q246, Q247) at subclass levels 50, 60, 65 and 75.
   The last makes it a noble, and a noble goes back to its main class. A subclass takes no class change.
-- **Time share** (`SubclassHours` 3, `MainClassHours` 1): until it is a noble, a bot plays its subclass 3 hours, then
-  its main class 1 hour to farm adena for both, and so on (in town only, never mid-quest). `MainClassHours = 0` keeps it
-  on its subclass. Each class keeps its own gear tier, shots and arrows. It does not switch with a gear order under
-  way, and a switch leaves its party.
+- **Which class it plays**: until it is a noble, a bot levels its subclass unless something more valuable wants its
+  main class. A raid party may take it on its main class when the boss suits its main level and not its sub's (it
+  switches when the party is made); its clan's castle siege takes it to its main class at its town visit within 2 hours
+  of the siege and while it is on. Once that is over, it goes back to its subclass at its next town visit. A bot that is
+  not taken does nothing different. Each class keeps its own gear tier, shots and arrows. It does not switch with a gear
+  order under way, and a switch leaves its party.
+- **Gear first**: it takes its subclass, or goes back to it, only when it can buy what the subclass lacks of the gear
+  milestone at its level (C grade at 40: weapon, armor and shield from the town's shops) out of its gear budget. Until
+  then it farms on its main class. It never levels a class weaponless.
 - **Crafters** (the Artisan line, the Merchant too) never take a subclass: a crafter is one by the class it plays.
 - The way counts as closed when any Possessor quest still ahead is off or waits on a boss no party goes for; a bot
   does not start the path then.

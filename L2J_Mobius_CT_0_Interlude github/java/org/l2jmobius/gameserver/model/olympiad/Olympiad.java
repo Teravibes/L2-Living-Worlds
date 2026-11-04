@@ -77,6 +77,7 @@ public class Olympiad extends ListenersContainer
 	private static final String GET_EACH_CLASS_LEADER_SOULHOUND = "SELECT characters.char_name from olympiad_nobles_eom, characters WHERE characters.charId = olympiad_nobles_eom.charId AND (olympiad_nobles_eom.class_id = ? OR olympiad_nobles_eom.class_id = 133) AND olympiad_nobles_eom.competitions_done >= 9 ORDER BY olympiad_nobles_eom.olympiad_points DESC, olympiad_nobles_eom.competitions_done DESC, olympiad_nobles_eom.competitions_won DESC LIMIT 10";
 	private static final String GET_EACH_CLASS_LEADER_CURRENT_SOULHOUND = "SELECT characters.char_name from olympiad_nobles, characters WHERE characters.charId = olympiad_nobles.charId AND (olympiad_nobles.class_id = ? OR olympiad_nobles.class_id = 133) AND olympiad_nobles.competitions_done >= 9 ORDER BY olympiad_nobles.olympiad_points DESC, olympiad_nobles.competitions_done DESC, olympiad_nobles.competitions_won DESC LIMIT 10";
 	
+	private static final String GET_UNCLAIMED_POINTS = "SELECT val FROM character_variables WHERE charId=? AND var=?";
 	private static final String REMOVE_UNCLAIMED_POINTS = "DELETE FROM character_variables WHERE charId=? AND var=?";
 	private static final String INSERT_UNCLAIMED_POINTS = "INSERT INTO character_variables (charId, var, val) VALUES (?, ?, ?)";
 	public static final String UNCLAIMED_OLYMPIAD_PASSES_VAR = "UNCLAIMED_OLYMPIAD_POINTS";
@@ -385,49 +386,75 @@ public class Olympiad extends ListenersContainer
 				NOBLES_RANK.put(chr.getKey(), 5);
 			}
 		}
-		
-		// Store remaining hero reward points to player variables.
+	}
+	
+	/**
+	 * Works out each ranked noble's Noblesse Gate Pass reward once, at the start of the validation period, and adds it to the noble's unclaimed reward.<br>
+	 * The reward is kept in points; the Olympiad Manager multiplies it by OlympiadGPPerPoint when the noble settles. An unclaimed reward from an earlier period is kept and added to (FPC-399).
+	 */
+	private void storeNoblessePasses()
+	{
 		for (int noblesId : NOBLES.keySet())
 		{
 			final int points = getNoblessePasses(noblesId);
-			if (points > 0)
+			if (points <= 0)
 			{
-				final Player player = World.getInstance().getPlayer(noblesId);
-				if (player != null)
+				continue;
+			}
+			
+			final Player player = World.getInstance().getPlayer(noblesId);
+			if (player != null)
+			{
+				player.getVariables().set(UNCLAIMED_OLYMPIAD_PASSES_VAR, player.getVariables().getInt(UNCLAIMED_OLYMPIAD_PASSES_VAR, 0) + points);
+				continue;
+			}
+			
+			try (Connection con = DatabaseFactory.getConnection())
+			{
+				int previous = 0;
+				try (PreparedStatement statement = con.prepareStatement(GET_UNCLAIMED_POINTS))
 				{
-					player.getVariables().set(UNCLAIMED_OLYMPIAD_PASSES_VAR, points);
+					statement.setInt(1, noblesId);
+					statement.setString(2, UNCLAIMED_OLYMPIAD_PASSES_VAR);
+					try (ResultSet rset = statement.executeQuery())
+					{
+						if (rset.next())
+						{
+							try
+							{
+								previous = Math.max(0, Integer.parseInt(rset.getString(1).trim()));
+							}
+							catch (NumberFormatException e)
+							{
+								previous = 0;
+							}
+						}
+					}
 				}
-				else
+				
+				try (PreparedStatement statement = con.prepareStatement(REMOVE_UNCLAIMED_POINTS))
 				{
-					// Remove previous record.
-					try (Connection con = DatabaseFactory.getConnection();
-						PreparedStatement statement = con.prepareStatement(REMOVE_UNCLAIMED_POINTS))
-					{
-						statement.setInt(1, noblesId);
-						statement.setString(2, UNCLAIMED_OLYMPIAD_PASSES_VAR);
-						statement.execute();
-					}
-					catch (SQLException e)
-					{
-						LOGGER.warning("Olympiad System: Couldn't remove unclaimed olympiad points from DB!");
-					}
-					
-					// Add new value.
-					try (Connection con = DatabaseFactory.getConnection();
-						PreparedStatement statement = con.prepareStatement(INSERT_UNCLAIMED_POINTS))
-					{
-						statement.setInt(1, noblesId);
-						statement.setString(2, UNCLAIMED_OLYMPIAD_PASSES_VAR);
-						statement.setString(3, String.valueOf(points));
-						statement.execute();
-					}
-					catch (SQLException e)
-					{
-						LOGGER.warning("Olympiad System: Couldn't store unclaimed olympiad points to DB!");
-					}
+					statement.setInt(1, noblesId);
+					statement.setString(2, UNCLAIMED_OLYMPIAD_PASSES_VAR);
+					statement.execute();
+				}
+				
+				try (PreparedStatement statement = con.prepareStatement(INSERT_UNCLAIMED_POINTS))
+				{
+					statement.setInt(1, noblesId);
+					statement.setString(2, UNCLAIMED_OLYMPIAD_PASSES_VAR);
+					statement.setString(3, String.valueOf(previous + points));
+					statement.execute();
 				}
 			}
+			catch (SQLException e)
+			{
+				LOGGER.warning("Olympiad System: Couldn't store unclaimed olympiad points to DB!");
+			}
 		}
+		
+		// The points were turned into the reward, so keep the zeroed points across a restart.
+		saveNobleData();
 	}
 	
 	protected void init()
@@ -520,6 +547,7 @@ public class Olympiad extends ListenersContainer
 			_validationEnd = validationEnd.getTimeInMillis() + VALIDATION_PERIOD;
 			
 			loadNoblesRank();
+			storeNoblessePasses();
 			_scheduledValdationTask = ThreadPool.schedule(new ValidationEndTask(), getMillisToValidationEnd());
 		}
 	}
@@ -1577,15 +1605,18 @@ public class Olympiad extends ListenersContainer
 		}
 		
 		final StatSet noble = NOBLES.get(objectId);
-		if ((noble == null) || (noble.getInt(POINTS) == 0))
+		if (noble == null)
 		{
 			return 0;
 		}
 		
-		// Hero point bonus
-		int points = Hero.getInstance().isHero(objectId) ? OlympiadConfig.OLYMPIAD_HERO_POINTS : 0;
-		
-		points *= OlympiadConfig.OLYMPIAD_GP_PER_POINT;
+		// The noble's own points plus the hero bonus. Heroes are picked a moment before this runs and have not claimed yet, so unclaimed heroes count too (FPC-399).
+		// The result stays in points: the Olympiad Manager applies OlympiadGPPerPoint once when the noble settles.
+		int points = Math.max(0, noble.getInt(POINTS));
+		if (Hero.getInstance().isHero(objectId) || Hero.getInstance().isUnclaimedHero(objectId))
+		{
+			points += OlympiadConfig.OLYMPIAD_HERO_POINTS;
+		}
 		
 		// This is a one time calculation.
 		noble.set(POINTS, 0);

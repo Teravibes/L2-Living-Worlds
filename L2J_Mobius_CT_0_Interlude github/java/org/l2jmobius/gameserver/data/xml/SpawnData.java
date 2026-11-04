@@ -57,6 +57,7 @@ import org.l2jmobius.gameserver.model.zone.form.ZoneCuboid;
 import org.l2jmobius.gameserver.model.zone.form.ZoneCylinder;
 import org.l2jmobius.gameserver.model.zone.form.ZoneNPoly;
 import org.l2jmobius.gameserver.model.zone.type.NpcSpawnTerritory;
+import org.l2jmobius.gameserver.fermata.atlas.FermataCatalogs;
 
 /**
  * @author Mobius
@@ -92,6 +93,7 @@ public class SpawnData implements IXmlReader
 			}
 
 			LOGGER.info(getClass().getSimpleName() + ": " + _spawnCount + " spawns have been initialized!");
+			FermataCatalogs.reload();
 		}
 	}
 	

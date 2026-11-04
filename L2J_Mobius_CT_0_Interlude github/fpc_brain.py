@@ -870,6 +870,9 @@ print(f"Memory: {sum(len(v.get(c, [])) for v in _memory.values() if isinstance(v
 INVITE_OUT_OF_BLUE = "*sends you a party invite without saying anything*"
 # Must match FakePlayerChatManager.INVITE_AFTER_TALK. The bot decides now; [[PARTY]] makes it join at once.
 INVITE_AFTER_TALK = "*sends you a party invite after you talked about partying*"
+# Must match FakePlayerChatManager.PARTY_OFFER_OPEN. A living bot that wants a group whispers a player first; the
+# bot writes the opening ask and never adds [[PARTY]] on this turn (Java invites only after the player says yes).
+PARTY_OFFER_OPEN = "*you want a group and whisper this player first to ask if they want to party*"
 
 def whisper_persona(fpc, voice):
     return (GLOBAL_RULES + "\n\n" + voice + "\n\n"
@@ -910,8 +913,15 @@ def whisper_persona(fpc, voice):
             "promise to accept in a moment. Without [[PARTY]] you did not agree, and any invite is declined.\n"
             "- You are standing in town and are not in any party. Never claim to be in another party or busy with "
             "one. If you do not want to go, just say so.\n"
-            "- Only add [[PARTY]] when the player asked about partying with you. Never add it on your own, and never "
-            "while you are still only asking what they want.\n"
+            "- Only add [[PARTY]] when the player asked about partying with you, or said yes to your own party offer. "
+            "Never add it on your own, and never while you are still only asking what they want.\n"
+            "- If the message is exactly " + repr(PARTY_OFFER_OPEN) + ", nobody has said anything yet: you want a group "
+            "and are whispering this player first. Write ONE short casual whisper asking if they want to party, and say "
+            "your class and level (like 'hey, want to party? im a <class> lvl <level>'). Do NOT add [[PARTY]].\n"
+            "- If you asked this player to party earlier in this chat and they now say yes, reply very briefly (like "
+            "'cool, sending inv', 'k inv sent'), because you send the invite, and add [[PARTY]]. If they say no or not "
+            "now, reply briefly and kindly without [[PARTY]]. If they ask something first (where, what level), answer "
+            "it and wait for their yes.\n"
             "- If the message is exactly " + repr(INVITE_OUT_OF_BLUE) + ", they sent you a party invite with no talk "
             "first. You did not accept it. Ask briefly what they want or why ('?', 'wat u need?', 'hm? whats up'), "
             "and do NOT add [[PARTY]].\n"
@@ -1814,8 +1824,8 @@ def chat():
                       + (deal_note or NO_DEAL_NOTE) + knowledge_note(message)
                       + f"\n\nRecent public trade chat you saw:\n{recent}")
             reply = finalize_reply(mode, call_llm(system, list(hist), 80, temperature))
-            if message.strip() == INVITE_OUT_OF_BLUE:
-                reply = strip_party_tag(reply)  # an unasked-for invite is never accepted on this turn
+            if message.strip() in (INVITE_OUT_OF_BLUE, PARTY_OFFER_OPEN):
+                reply = strip_party_tag(reply)  # an unasked-for invite is never accepted, and the bot's own ask is not a yes
             stored = history_text(reply)
             if stored:
                 hist.append({"role": "assistant", "content": stored})

@@ -29,6 +29,8 @@ import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.ExManagePartyRoomMember;
 import org.l2jmobius.gameserver.network.serverpackets.JoinParty;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
+import org.l2jmobius.gameserver.fermata.FermataConfig;
+import org.l2jmobius.gameserver.fermata.partypresence.PartyRetention;
 
 public class RequestAnswerJoinParty extends ClientPacket
 {
@@ -55,6 +57,12 @@ public class RequestAnswerJoinParty extends ClientPacket
 			return;
 		}
 		
+		// Fermata: a character reserved by a retained party cannot accept another invitation, and an offline requestor cannot complete one.
+		if ((_response == 1) && FermataConfig.KEEP_OFFLINE_PARTY_MEMBERS && (player.isInParty() || !Party.isConnected(requestor) || (PartyRetention.find(player.getObjectId()) != null) || (!requestor.isInParty() && (PartyRetention.find(requestor.getObjectId()) != null))))
+		{
+			_response = 0;
+		}
+		
 		requestor.sendPacket(new JoinParty(_response));
 		
 		switch (_response)
@@ -79,7 +87,7 @@ public class RequestAnswerJoinParty extends ClientPacket
 				
 				if (requestor.isInParty())
 				{
-					if (requestor.getParty().getMemberCount() >= 9)
+					if (requestor.getParty().getRetainedMemberCount() >= 9)
 					{
 						final SystemMessage sm = new SystemMessage(SystemMessageId.THE_PARTY_IS_FULL);
 						player.sendPacket(sm);

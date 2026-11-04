@@ -39,6 +39,7 @@ import org.l2jmobius.gameserver.network.PacketLogger;
 import org.l2jmobius.gameserver.network.holders.RequestTrade;
 import org.l2jmobius.gameserver.network.holders.TradeList;
 import org.l2jmobius.gameserver.network.serverpackets.ActionFailed;
+import org.l2jmobius.gameserver.fermata.market.PrivateStoreMarket;
 
 public class RequestPrivateStoreBuy extends ClientPacket
 {
@@ -155,6 +156,7 @@ public class RequestPrivateStoreBuy extends ClientPacket
 		}
 		
 		final int result = storeList.privateStoreBuy(player, _items);
+		PrivateStoreMarket.touch(storePlayer);
 		if (result > 0)
 		{
 			player.sendPacket(ActionFailed.STATIC_PACKET);

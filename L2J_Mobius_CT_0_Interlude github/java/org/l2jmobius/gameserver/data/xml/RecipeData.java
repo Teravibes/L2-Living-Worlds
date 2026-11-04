@@ -32,6 +32,7 @@ import org.l2jmobius.gameserver.data.holders.RecipeStatHolder;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.item.recipe.RecipeList;
+import java.util.Collection;
 
 /**
  * The Class RecipeData.
@@ -218,7 +219,16 @@ public class RecipeData implements IXmlReader
 	{
 		return _recipes.values();
 	}
-
+	
+	/**
+	 * Gets every recipe.
+	 * @return the recipes
+	 */
+	public Collection<RecipeList> getRecipes()
+	{
+		return _recipes.values();
+	}
+	
 	/**
 	 * Gets the recipe by item id.
 	 * @param itemId the item id

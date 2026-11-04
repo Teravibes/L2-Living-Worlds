@@ -21,6 +21,8 @@ package org.l2jmobius.gameserver.livingpop;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.IntPredicate;
 import java.util.function.IntToLongFunction;
 import java.util.function.Supplier;
 
@@ -41,6 +43,7 @@ public final class TownShops implements FakePlayerStoreSupply
 	private final PayOwner _pay;
 	private final IntToLongFunction _floor;
 	private final IntToLongFunction _price;
+	private final IntPredicate _fish;
 
 	/** Pays a bot: the owner's id and the adena. */
 	@FunctionalInterface
@@ -79,11 +82,25 @@ public final class TownShops implements FakePlayerStoreSupply
 	 */
 	public TownShops(TownStock stock, Supplier<List<ZoneCatalog.Town>> towns, PayOwner pay, IntToLongFunction floor, IntToLongFunction price)
 	{
+		this(stock, towns, pay, floor, price, itemId -> false);
+	}
+
+	/**
+	 * @param stock the town stock
+	 * @param towns the towns, for finding the nearest one to a shop
+	 * @param pay pays an owner
+	 * @param floor the lowest unit price an item sells at (the Merchant's production cost plus 1), or 0 for the store's own pricing
+	 * @param price the unit price a line asks (below the NPC shop's for an item a shop sells), or 0 for the store's own pricing
+	 * @param fish the items of which a shop offers only one kind at a time (fish, FPC-388: many kinds of them crowded out the other goods)
+	 */
+	public TownShops(TownStock stock, Supplier<List<ZoneCatalog.Town>> towns, PayOwner pay, IntToLongFunction floor, IntToLongFunction price, IntPredicate fish)
+	{
 		_stock = stock;
 		_towns = towns;
 		_pay = pay;
 		_floor = floor;
 		_price = price;
+		_fish = fish;
 	}
 
 	@Override
@@ -94,7 +111,12 @@ public final class TownShops implements FakePlayerStoreSupply
 		final List<Offer> offers = new ArrayList<>();
 		if (items != null)
 		{
-			items.forEach((itemId, count) -> offers.add(new Offer(itemId, (int) Math.min(Integer.MAX_VALUE, count), town, _floor.applyAsLong(itemId), _price.applyAsLong(itemId))));
+			final List<Offer> fish = new ArrayList<>();
+			items.forEach((itemId, count) -> (_fish.test(itemId) ? fish : offers).add(new Offer(itemId, (int) Math.min(Integer.MAX_VALUE, count), town, _floor.applyAsLong(itemId), _price.applyAsLong(itemId))));
+			if (!fish.isEmpty())
+			{
+				offers.add(fish.get(ThreadLocalRandom.current().nextInt(fish.size()))); // one kind of fish a shop, not a line for each kind
+			}
 		}
 		return offers;
 	}

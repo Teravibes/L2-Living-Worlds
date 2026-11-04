@@ -173,6 +173,15 @@ public class PetDataTable implements IXmlReader
 	 * @param petLevel the level of the pet.
 	 * @return the {@link PetLevelData} containing the pet's parameters for the given ID and level, or the maximum level data if the requested level exceeds it.
 	 */
+	/**
+	 * Registers the data of a pet that is not in the pets directory (the Fermata companions share a few level curves).
+	 * @param data the pet data
+	 */
+	public void addPetData(PetData data)
+	{
+		_pets.put(data.getNpcId(), data);
+	}
+	
 	public PetLevelData getPetLevelData(int petId, int petLevel)
 	{
 		final PetData pd = getPetData(petId);

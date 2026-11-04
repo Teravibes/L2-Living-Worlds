@@ -309,6 +309,11 @@
   .ps-x.del:hover{color:var(--ember);border-color:var(--ember)}
 
   /* row editor */
+  .ps-aa{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:8px 0 0 38px;padding:7px 10px;
+    border:1px dashed var(--line-solid);border-radius:8px;font-size:12.5px;color:var(--stone)}
+  .ps-aa .sw{font-size:15px;line-height:1}
+  .ps-aa b{letter-spacing:.04em}
+  .ps-aa .ps-x{margin-left:auto}
   .ps-edit{grid-column:1/-1;border-top:1px dashed var(--line-solid);margin-top:11px;padding-top:13px}
   .ps-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:12px 16px}
   .ps-f label{display:block;font-size:11px;letter-spacing:.05em;text-transform:uppercase;
@@ -871,6 +876,16 @@ const PANELS = [
       {heading:"Town bot stores"},
       {key:"FakePlayerStorePriceMultiplier", label:"Town bot store prices", type:"float", unit:"x", short:"Raise it to match a higher adena rate.",
        help:"Multiplier on the prices of private stores and crafters run by town bots. Raise it to match an inflated adena rate."},
+      {key:"FakePlayerStoreRecipePriceMultiplier", label:"Recipe prices", type:"float", unit:"x", short:"Extra multiplier for recipes in town bot stores.",
+       help:"Recipes are worth far more to players than their NPC reference price. Town bot stores ask and bid this many times more for them, on top of the store price above. 1 turns it off."},
+      {key:"FakePlayerStoreMaterialPriceMultiplier", label:"Material and part prices", type:"float", unit:"x", short:"Extra multiplier for crafting materials and parts.",
+       help:"Crafting materials and parts (Stem, Varnish, blades, patterns...) are worth far more to players than their NPC reference price. Town bot stores ask and bid this many times more for them, on top of the store price above. 1 turns it off."},
+      {key:"FakePlayerStoreBlessedScrollPriceMultiplier", label:"Blessed enchant scroll prices", type:"float", unit:"x", short:"Extra multiplier for blessed enchant scrolls.",
+       help:"Blessed enchant scrolls are worth far more to players than their NPC reference price. Town bot stores ask and bid this many times more for them, on top of the store price above. Normal enchant scrolls keep their price. 1 turns it off."},
+      {key:"FakePlayerStoreGearBuyMin", label:"Gear bids, low end", type:"float", unit:"x", short:"Least a bot store offers for weapons and armor.",
+       help:"What town bot buy stores offer for a weapon or armor piece, as a share of its store price. An NPC pays 0.5. Kept under 1.0, the lowest a bot asks for gear, so nobody can buy from one bot and sell to another at a profit."},
+      {key:"FakePlayerStoreGearBuyMax", label:"Gear bids, high end", type:"float", unit:"x", short:"Most a bot store offers for weapons and armor.",
+       help:"The highest share of its store price a town bot buy store offers for a weapon or armor piece. Capped at 0.99 for the same reason."},
     ]},
   { id:"phantoms", title:"Phantoms", group:"Phantoms", icon:"phantom", file:"FakePlayers.ini",
     blurb:"Bots that are real characters: field hunters, party recruits, support buddies, friends and Olympiad nobles. Town bots are not affected; their settings are in the Raw editor.",
@@ -936,8 +951,10 @@ const PANELS = [
        help:"Field hunters and Olympiad nobles use class tactics from the Phantom Playstyles tab. With the combat controller enabled, learned attacks also provide a baseline for classes without a playstyle. OFF: field offensive casting returns to native auto-cast."},
       {key:"PhantomCombatController", label:"Role aware combat controller", type:"bool", default:"True", short:"Smarter pacing, positioning and casting.",
        help:"Use shared cast tracking, per-skill tactical pacing, sustainable weapon attacks and spell-range positioning in solo and party combat. OFF: use the previous playstyle selector and fallback for comparison. Restart for a clean comparison."},
-      {key:"PhantomSkillFallback", label:"Use unlisted attack skills", type:"bool", default:"True", short:"Learned attacks fill gaps in class tactics.",
-       help:"Let learned, unlisted direct attacks complement class tactics. The controller considers damage, cast time, MP and weapon attacks; archers favor normal shots on ordinary mobs. Listed skills keep their conditions and level limits. With the controller OFF, this enables the older attack/debuff fallback. Area attacks are considered only in Olympiad matches."},
+      {key:"PhantomSkillFallback", label:"Use unlisted attack skills", type:"bool", default:"True", short:"Learned attacks cover classes without usable tactics.",
+       help:"Let learned direct attacks that the class playstyle does not list be used. Which classes it serves is set by the next setting. The controller considers damage, cast time, MP and weapon attacks; archers favor normal shots on ordinary mobs. Listed skills keep their conditions and level limits. With the controller OFF, this enables the older attack/debuff fallback. Area attacks are considered only in Olympiad matches. Also shown on the Playstyles page."},
+      {key:"PhantomSkillFallbackMode", parent:"PhantomSkillFallback", label:"Fallback mode", type:"enum", options:["MISSING_ONLY","HYBRID"], default:"MISSING_ONLY", short:"Missing only: classes with tactics stick to their list.",
+       help:"MISSING_ONLY: unlisted attacks are used only by a class with no playstyle, or no attack skill in it that it can use at its level (buffs, debuffs and emergency skills alone do not count). Cooldowns, low MP or unmet conditions never count as missing. HYBRID: the previous behavior, unlisted attacks also fill gaps between listed skills."},
       {key:"PhantomHunterRetaliate", label:"Turn on monsters that attack them", type:"bool", default:"True", short:"Off: hunters stay on their first target.",
        help:"A field hunter that gets jumped by a monster it was ignoring turns to fight it. OFF: hunters stay on their first target."},
     ]},
@@ -1431,6 +1448,7 @@ const state = {
 "PhantomPvpSpotRadius":"800",
 "PhantomPvpSpotStealPoints":"2.0",
 "PhantomSkillFallback":"True",
+"PhantomSkillFallbackMode":"MISSING_ONLY",
 "TradeAdClarify":"True",
 "TradeAdEnchantPricing":"True",
 "TradeAdFormatHint":"True",
@@ -1614,6 +1632,51 @@ const state = {
 "WallUpgradePriceLvl2":"1600000",
 "WallUpgradePriceLvl3":"1800000",
 "WallUpgradePriceLvl5":"2000000"
+},
+"Fermata.ini":{
+"CallCastMs":"5000",
+"CallCooldownSeconds":"60",
+"CaptureCooldownSeconds":"300",
+"CombatMeterServerUuid":"",
+"CombatReportDirectory":"data/combat-reports",
+"CompanionsEnabled":"False",
+"EnableAtlas":"True",
+"EnableCombatMeter":"False",
+"EnableCombatReportSharing":"False",
+"EnableCoordination":"True",
+"EnableCraftingPlanner":"False",
+"EnableMonsterDebuffs":"True",
+"EnableNearbyNpcHealth":"False",
+"EnablePartyPings":"True",
+"EnablePrivateStoreBrowser":"False",
+"EnableRaidStatus":"True",
+"EnableTargetFrame":"False",
+"EnableWarehouseOrganization":"False",
+"EquipmentPreviewTime":"100",
+"HabitatGraceSeconds":"10",
+"KeepOfflinePartyMembers":"False",
+"OutOfCombatSeconds":"10",
+"PartyPingMaxRange":"12000",
+"PartyPingRelayRange":"12000",
+"PrivateStoreBrowserScope":"server-wide",
+"StatRollPercent":"10",
+"TameChannelMs":"8000",
+"TameLevelGap":"5",
+"TameWeakenPercent":"30",
+"TargetFrame.ALLIANCE":"hidden,hidden,hidden,false,false,false",
+"TargetFrame.BOSS":"hidden,percent,hidden,true,false,false",
+"TargetFrame.CLAN":"hidden,hidden,hidden,false,false,false",
+"TargetFrame.DOOR":"hidden,bar,hidden,false,false,false",
+"TargetFrame.ENEMY":"hidden,hidden,hidden,false,false,false",
+"TargetFrame.MONSTER":"hidden,percent,hidden,true,false,false",
+"TargetFrame.NPC":"hidden,hidden,hidden,false,false,false",
+"TargetFrame.OWN_SUMMON":"hidden,exact,exact,true,false,false",
+"TargetFrame.PARTY":"exact,exact,exact,true,true,true",
+"TargetFrame.PLAYER":"hidden,hidden,hidden,false,false,false",
+"TargetFrame.SELF":"exact,exact,exact,true,true,true",
+"TargetFrame.SUMMON":"hidden,hidden,hidden,false,false,false",
+"WoundedRestMinutes":"30",
+"WoundedTreatAdenaPerLevel":"2000"
 },
 "FindPvP.ini":{
 "EnableFindPvP":"False"
@@ -2394,7 +2457,13 @@ const state = {
 "DropMaxOccurrencesNormal":"2",
 "DropMaxOccurrencesRaidboss":"7",
 "EventItemMaxLevelDifference":"9",
+"FakePlayerStoreBlessedScrollPriceMultiplier":"2.5",
+"FakePlayerStoreCategoryPriceExcludedItems":"1867,1870,1871,1872,1874,1875,1879,1881,1882,1887,1888,1892,1893,1894,2133,2134,4042,4043,4044,4953,4958,4959,4960,4992,4993,4998,4999,5220,5478,5479,5480,5481,5520,5521,5522,5523,5524,6908,6909,6910,6911,6912,6913,6914,6915,6916",
+"FakePlayerStoreGearBuyMax":"0.95",
+"FakePlayerStoreGearBuyMin":"0.6",
+"FakePlayerStoreMaterialPriceMultiplier":"2.5",
 "FakePlayerStorePriceMultiplier":"1",
+"FakePlayerStoreRecipePriceMultiplier":"2.5",
 "HerbDropAmountMultiplier":"1",
 "HerbDropChanceMultiplier":"1",
 "KarmaDropLimit":"10",
@@ -2706,6 +2775,7 @@ const state = {
 "DirectorMaxCatchUp":"1.35",
 "DirectorSlowdown":"0.85",
 "DowntimeHours":"2",
+"DowntimeLogoutPercent":"50",
 "DowntimePercent":"20",
 "DropIncome":"True",
 "EconomyEnabled":"True",
@@ -5039,7 +5109,11 @@ const PS_MANAGER_OWNED = {
 
 // House attribute order, matching the hand-written file.
 const PS_ATTR_ORDER = ["id","name","use","when","hpBelow","hpAbove","selfHpBelow","mpAbove",
-  "mobsAtLeast","chargesAtLeast","chargesBelow","minLevel","maxLevel","paceMs"];
+  "mobsAtLeast","chargesAtLeast","chargesBelow","minLevel","maxLevel","paceMs","attackAfterMs"];
+// Auto Attack window bounds (attackAfterMs), matching PhantomPlaystyleData and the XSD.
+const PS_AA_MIN = 250, PS_AA_MAX = 10000, PS_AA_DEFAULT = 2000;
+// Roles the engine never gives an Auto Attack window (casters would stand idle or walk into melee).
+const PS_AA_CASTER_ROLES = new Set(["NUKER","SINGER","DANCER"]);
 
 // Levels a recruited member realistically exists at (the validator's coverage gate).
 const PS_COVERAGE_LEVELS = [20,30,40,52,62,76];
@@ -5417,6 +5491,15 @@ function psValidate(ps){
     });
     const lo = parseInt(e.attrs.minLevel || "1", 10), hi = parseInt(e.attrs.maxLevel || "100", 10);
     if (lo > hi) add(label + "minLevel " + lo + " is above maxLevel " + hi + " - it can never fire.", true, i);
+    if (e.attrs.attackAfterMs != null){
+      const aa = parseInt(e.attrs.attackAfterMs, 10);
+      if ((e.attrs.use || "ROTATION") !== "ROTATION")
+        add(label + "Auto Attack only works after a ROTATION skill - the server ignores it on " + e.attrs.use + ".", true, i);
+      else if (!(aa >= PS_AA_MIN && aa <= PS_AA_MAX))
+        add(label + "Auto Attack time must be " + (PS_AA_MIN/1000) + " to " + (PS_AA_MAX/1000) + " seconds.", true, i);
+      else if (PS_AA_CASTER_ROLES.has(role))
+        add(label + "Auto Attack is ignored for " + role + " playstyles - casters never get a weapon window.", false, i);
+    }
   });
 
   // Coverage gate: at every level where a member IS one of these classes, something must be castable.
@@ -5478,6 +5561,7 @@ function psRender(){
     '<span class="spacer"></span>' +
     '<button class="btn btn-ghost btn-sm" onclick="psSelfTest()">Self-test</button>';
   body.appendChild(bar);
+  body.appendChild(psFallbackSwitch());
 
   if (!psState.safe){
     const n = document.createElement("div");
@@ -5509,6 +5593,35 @@ function psRender(){
   body.appendChild(layout);
   psRenderSide();
   psRenderMain();
+}
+
+// The fallback switch is FakePlayers.ini PhantomSkillFallback, the same key as "Use unlisted attack skills" on the
+// Phantoms page, so both places show the same value and it saves with the other settings through the save bar.
+function psFallbackSwitch(){
+  const box = document.createElement("div");
+  box.className = "ps-scrub";
+  const loaded = !!(state.files && state.files["FakePlayers.ini"]);
+  const on = /^true$/i.test(getVal("FakePlayers.ini", "PhantomSkillFallback") || "True");
+  const mode = (getVal("FakePlayers.ini", "PhantomSkillFallbackMode") || "MISSING_ONLY").toUpperCase();
+  box.innerHTML = '<label style="white-space:nowrap"><input id="psFallbackOn" type="checkbox" style="width:auto"' +
+    (loaded ? "" : " disabled") + (loaded && on ? " checked" : "") + '> Fill in missing skills (fallback)</label>' +
+    '<span class="hint" id="psFallbackHint"></span>';
+  const hint = box.querySelector("#psFallbackHint");
+  const explain = (checked) => {
+    if (!loaded){ hint.textContent = "Pick the server folder to change this."; return; }
+    if (!checked){ hint.textContent = "Off: bots use only the skills listed here. A class with no playstyle uses the game's own auto skills."; return; }
+    hint.textContent = (mode === "HYBRID")
+      ? "On (hybrid): bots also use learned attack skills that are not listed here, to fill gaps between listed skills."
+      : "On: a class with no playstyle here, or no attack skill in it that it can use at its level, still fights with its learned attack skills. Classes with a playstyle stick to their list.";
+  };
+  explain(loaded && on);
+  const input = box.querySelector("#psFallbackOn");
+  input.onchange = () => {
+    setVal("FakePlayers.ini", "PhantomSkillFallback", input.checked ? "True" : "False");
+    explain(input.checked);
+    hint.textContent += " Save, then restart the server (or use //reload config) to apply.";
+  };
+  return box;
 }
 
 function psRenderEmpty(body){
@@ -5677,8 +5790,25 @@ function psRow(ps, e, i){
   acts.appendChild(mk("↑", "Move up", () => psMove(i, -1)));
   acts.appendChild(mk("↓", "Move down", () => psMove(i, +1)));
   acts.appendChild(mk("✎", "Edit conditions", () => { psState.openRow = (psState.openRow === i ? -1 : i); psRenderRows(); }));
+  if ((e.attrs.use || "ROTATION") === "ROTATION" && e.attrs.attackAfterMs == null)
+    acts.appendChild(mk("⚔", "Add Auto Attack after this skill", () => { psState.openRow = i; psSetAttr(ps, i, "attackAfterMs", String(PS_AA_DEFAULT)); }));
   acts.appendChild(mk("✕", "Remove", () => psRemoveRow(i), "del"));
   row.appendChild(acts);
+
+  // The Auto Attack row belongs to this skill (attackAfterMs on its line), so it moves and deletes with it.
+  if (e.attrs.attackAfterMs != null){
+    const aa = document.createElement("div");
+    aa.className = "ps-aa";
+    const secs = (parseInt(e.attrs.attackAfterMs, 10) || 0) / 1000;
+    aa.innerHTML = '<span class="sw">⚔</span><span><b>AUTO ATTACK</b> - after ' +
+      escapeHtml((def && def.name) || e.attrs.name || ("skill " + id)) + ' · ' + secs + ' seconds</span>';
+    aa.title = "After this skill is released, ordinary attack skills wait this long so the weapon keeps swinging. " +
+      "Released means the cast finished, even if it then missed or was resisted. " +
+      "It does not pick the next skill. Openers, stances, stuns, debuffs, area skills and emergency skills are not held. " +
+      "A refused or interrupted cast does not start it, and a new target ends it. Casters ignore it.";
+    aa.appendChild(mk("✕", "Remove the Auto Attack", () => psSetAttr(ps, i, "attackAfterMs", ""), "del"));
+    row.appendChild(aa);
+  }
 
   if (psState.openRow === i) row.appendChild(psRowEditor(ps, e, i));
 
@@ -5711,7 +5841,12 @@ function psRowEditor(ps, e, i){
     '<input type="number" data-k="' + key + '" value="' + escapeHtml(e.attrs[key] || "") + '" placeholder="' + (ph||"") + '"></div>';
 
   wrap.innerHTML = '<div class="ps-grid">' + useSel + num("minLevel","Min level","1") +
-    num("maxLevel","Max level","80") + num("paceMs","Skill repeat floor (ms)","default") + '</div>' +
+    num("maxLevel","Max level","80") + num("paceMs","Skill repeat floor (ms)","default") +
+    ((e.attrs.use || "ROTATION") === "ROTATION"
+      ? '<div class="ps-f"><label>Auto Attack after (seconds)</label><input type="number" id="psAA" min="' + (PS_AA_MIN/1000) +
+        '" max="' + (PS_AA_MAX/1000) + '" step="0.1" value="' + (e.attrs.attackAfterMs ? (parseInt(e.attrs.attackAfterMs,10)/1000) : "") +
+        '" placeholder="none" title="After this skill is released (even if it then misses), keep weapon attacking this long before another ordinary attack skill. Empty: none."></div>'
+      : '') + '</div>' +
     '<div style="margin-top:14px"><label style="display:block;font-size:11px;letter-spacing:.05em;' +
     'text-transform:uppercase;color:var(--stone);margin-bottom:6px">Conditions (all must hold)</label>' +
     '<div class="ps-conds" id="psConds"></div></div>' +
@@ -5743,7 +5878,15 @@ function psRowEditor(ps, e, i){
     params.appendChild(f);
   });
 
-  wrap.querySelector("#psUse").onchange = (ev) => psSetAttr(ps, i, "use", ev.target.value);
+  wrap.querySelector("#psUse").onchange = (ev) => {
+    if (ev.target.value !== "ROTATION") delete e.attrs.attackAfterMs; // the window only exists after ROTATION skills
+    psSetAttr(ps, i, "use", ev.target.value);
+  };
+  const aaIn = wrap.querySelector("#psAA");
+  if (aaIn) aaIn.onchange = () => {
+    const v = aaIn.value.trim();
+    psSetAttr(ps, i, "attackAfterMs", v === "" ? "" : String(Math.round(parseFloat(v) * 1000)));
+  };
   wrap.querySelectorAll("input[data-k]").forEach(inp => {
     inp.onchange = () => psSetAttr(ps, i, inp.dataset.k, inp.value.trim());
   });

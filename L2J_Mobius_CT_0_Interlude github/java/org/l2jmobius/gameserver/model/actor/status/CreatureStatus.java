@@ -31,6 +31,8 @@ import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.stats.Formulas;
 import org.l2jmobius.gameserver.modules.ModuleDamage;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
+import org.l2jmobius.gameserver.fermata.combatmeter.HealthCapture;
 
 public class CreatureStatus
 {
@@ -153,6 +155,7 @@ public class CreatureStatus
 		// invul handling
 		if (_creature.isInvul() && !(isDOT || isHPConsumption))
 		{
+			CombatCapture.immune(_creature, attacker);
 			return;
 		}
 		
@@ -165,6 +168,8 @@ public class CreatureStatus
 			}
 		}
 		
+		CombatCapture.accepted(_creature, attacker, value);
+		
 		if (!isDOT && !isHPConsumption)
 		{
 			_creature.stopEffectsOnDamage(awake);
@@ -176,7 +181,10 @@ public class CreatureStatus
 		
 		if (value > 0)
 		{
-			setCurrentHp(Math.max(_currentHp - value, 0));
+			try (HealthCapture.Attempt combatCapture = CombatCapture.damage(_creature, attacker, _currentHp, value, isHPConsumption, _creature.isMortal()))
+			{
+				setCurrentHp(Math.max(_currentHp - value, 0));
+			}
 		}
 		
 		if ((_creature.getCurrentHp() < 0.5) && _creature.isMortal()) // Die
@@ -275,6 +283,15 @@ public class CreatureStatus
 	 */
 	public boolean setCurrentHp(double newHp, boolean broadcastPacket)
 	{
+		// Fermata Combat Meter: an effect handler's own HP write joins its skill frame. Null and free while nothing records.
+		try (HealthCapture.Attempt combatWrite = CombatCapture.hpWrite(_creature, this, _currentHp, newHp))
+		{
+			return applyCurrentHp(newHp, broadcastPacket);
+		}
+	}
+	
+	private boolean applyCurrentHp(double newHp, boolean broadcastPacket)
+	{
 		// Get the Max HP of the Creature
 		final int currentHp = (int) _currentHp;
 		final double maxHp = _creature.getMaxHp();
@@ -314,6 +331,7 @@ public class CreatureStatus
 			}
 			// Living World: only collect here; listeners run after native handling and outside this monitor.
 			ModuleDamage.hpChanged(_creature, hpBefore, _currentHp);
+			HealthCapture.committed(this, hpBefore, _currentHp);
 		}
 		
 		final boolean hpWasChanged = currentHp != _currentHp;
@@ -412,7 +430,10 @@ public class CreatureStatus
 		{
 			final double newHp = _currentHp + Formulas.calcHpRegen(_creature);
 			final double newMp = _currentMp + Formulas.calcMpRegen(_creature);
-			setCurrentHpMp(newHp, newMp);
+			try (HealthCapture.Attempt combatCapture = _currentHp < _creature.getMaxRecoverableHp() ? CombatCapture.adjustment(_creature, HealthCapture.REGENERATION, _currentHp) : null)
+			{
+				setCurrentHpMp(newHp, newMp);
+			}
 		}
 		else
 		{

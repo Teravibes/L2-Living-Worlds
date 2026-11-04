@@ -12,11 +12,11 @@
 #   - Do NOT list files a tester may have customized (e.g. game\config\*.ini,
 #     especially Rates.ini) - overwriting those would reset their settings.
 #     Mention any new config keys in the release notes instead.
-#   - The list covers this release plus the release before it, so a tester one
-#     release behind is brought fully up to date. When you start a new release,
-#     drop the entries that only the older release needed. A tester further
-#     behind must download the full pack; say so in the release notes. The
-#     updater does not check this, so the release notes are the only warning.
+#   - After every commit, re-check this list and report to the owner which
+#     entries are no longer needed. The owner decides on the spot whether each
+#     one stays or goes; never remove an entry without that decision. A tester
+#     the patch no longer covers must download the full pack; say so in the
+#     release notes, because the updater does not check the installed version.
 #     Java fixes need NO entry - they ride in the jar, which is always included.
 #   - The build FAILS if a listed file is missing from the pack, so a typo or a
 #     stale path can't ship a broken patch.

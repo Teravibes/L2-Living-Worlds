@@ -59,21 +59,42 @@ public final class PhantomCastOutcome
 	 * @param focusId the focus the window belongs to
 	 * @param windowMs the Auto Attack window
 	 * @param deadline the latest wall-clock time a landing still counts
+	 * @return whether a watch was armed; {@code false} while the caster is still casting, since the controller then reports
+	 *         BUSY without launching, and the cast in flight keeps its own watch
 	 */
-	public static void expect(Creature caster, int skillId, PlayState state, int focusId, int windowMs, long deadline)
+	public static boolean expect(Creature caster, int skillId, PlayState state, int focusId, int windowMs, long deadline)
 	{
-		if (!WATCHES.isEmpty())
-		{
-			final long now = System.currentTimeMillis();
-			WATCHES.values().removeIf(watch -> watch.deadline() < now);
-		}
-		WATCHES.put(caster.getObjectId(), new Watch(skillId, state, focusId, windowMs, deadline));
+		return expect(caster.getObjectId(), caster.isCastingNow() || caster.isCastingSimultaneouslyNow(), skillId, state, focusId, windowMs, deadline, System.currentTimeMillis());
 	}
 
-	/** Disarms the watch when the cast was not launched. */
+	/**
+	 * The decision behind {@link #expect(Creature, int, PlayState, int, int, long)}, with the caster reduced to its id and
+	 * whether it is casting, so it can be tested without a live character.
+	 * @return whether a watch was armed
+	 */
+	static boolean expect(int casterId, boolean casting, int skillId, PlayState state, int focusId, int windowMs, long deadline, long now)
+	{
+		if (casting)
+		{
+			return false; // never replace the watch of a cast in flight: this attempt can only end BUSY
+		}
+		if (!WATCHES.isEmpty())
+		{
+			WATCHES.values().removeIf(watch -> watch.deadline() < now);
+		}
+		WATCHES.put(casterId, new Watch(skillId, state, focusId, windowMs, deadline));
+		return true;
+	}
+
+	/** Disarms the watch this attempt armed when its cast was not launched. */
 	public static void cancel(Creature caster)
 	{
-		WATCHES.remove(caster.getObjectId());
+		cancel(caster.getObjectId());
+	}
+
+	static void cancel(int casterId)
+	{
+		WATCHES.remove(casterId);
 	}
 
 	/**
@@ -106,13 +127,17 @@ public final class PhantomCastOutcome
 		{
 			return;
 		}
-		final Watch watch = WATCHES.get(caster.getObjectId());
-		if ((watch == null) || (watch.skillId() != skill.getId()))
+		wentOff(caster.getObjectId(), skill.getId(), System.currentTimeMillis());
+	}
+
+	static void wentOff(int casterId, int skillId, long now)
+	{
+		final Watch watch = WATCHES.get(casterId);
+		if ((watch == null) || (watch.skillId() != skillId))
 		{
 			return;
 		}
-		WATCHES.remove(caster.getObjectId(), watch);
-		final long now = System.currentTimeMillis();
+		WATCHES.remove(casterId, watch);
 		if (now <= watch.deadline())
 		{
 			PhantomPlaystyleEngine.startAttackWindow(watch.state(), watch.focusId(), watch.windowMs(), now);

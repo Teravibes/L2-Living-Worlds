@@ -55,12 +55,9 @@ public final class PhantomCombatActions
 		final PhantomCombatController.Request request = (action == null) ? null : new PhantomCombatController.Request(skill.getId(), action.target.getObjectId(), skill.hasNegativeEffect(), action.repeatMs, duration, action.priority >= 1000);
 		final long now = System.currentTimeMillis();
 		PhantomCastOutcome.settle(npc); // a watch from an interrupted cast ends here
-		// Armed before the launch: an instant cast lands inside doCast, before the controller reports STARTED.
-		final boolean watched = (action != null) && (action.attackAfterMs > 0);
-		if (watched)
-		{
-			PhantomCastOutcome.expect(npc, skill.getId(), state, action.focusObjectId, action.attackAfterMs, now + duration + 3000);
-		}
+		// Armed before the launch: an instant cast lands inside doCast, before the controller reports STARTED. Not armed while
+		// an earlier cast is still in flight (the attempt can only end BUSY), so that cast keeps its own window.
+		final boolean watched = (action != null) && (action.attackAfterMs > 0) && PhantomCastOutcome.expect(npc, skill.getId(), state, action.focusObjectId, action.attackAfterMs, now + duration + 3000);
 		final PhantomCombatController.Outcome outcome = PhantomCombatController.execute(state.combat, adapter(npc, focus, action), request, physical, now);
 		if (outcome == PhantomCombatController.Outcome.STARTED)
 		{

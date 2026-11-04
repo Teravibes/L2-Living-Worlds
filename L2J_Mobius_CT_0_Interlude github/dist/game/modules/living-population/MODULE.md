@@ -377,7 +377,8 @@ A noble bot hunting on its main class plays the Grand Olympiad while the server'
   to 5 matches a day), for a class match or a non-class match, with the stock minimum points (3 and 5).
 - Class matches pair two bots of one class; one left without an opponent waits in the non-class pool.
 - A match is settled on paper. On cold sim 4.0 (`ColdModel = 4`, the default) each bot is measured on its own 4.0 body
-  against the world raid boss nearest its level (its damage window, HP, defences, its own heal and potions), and the two
+  against the world raid boss nearest its level band (one boss per 10 levels: its damage window, HP, P.Def, M.Def and magic
+  share, its own heal and the potions it carries), and the two
   are fought both ways as a siege's clash of clans: each side's numbers against the other as a foe. A side's strength is how
   much of it still stands when it has killed the other, over the time that took; the stronger wins more often (its share of
   the two). When neither kills the other within `OlympiadBattle`, the one dealing more damage wins, and equal damage is a

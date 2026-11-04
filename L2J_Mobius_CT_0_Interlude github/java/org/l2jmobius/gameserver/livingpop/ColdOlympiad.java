@@ -201,8 +201,8 @@ public final class ColdOlympiad
 	{
 		final RaidPlanner.Member a = alone(a0, params);
 		final RaidPlanner.Member b = alone(b0, params);
-		final RaidPlanner.Team aWins = RaidPlanner.fight(ClanRules.asFoes(0, List.of(b), refPDef, refMDef, params, 1.0, null), List.of(a), params, null);
-		final RaidPlanner.Team bWins = RaidPlanner.fight(ClanRules.asFoes(0, List.of(a), refPDef, refMDef, params, 1.0, null), List.of(b), params, null);
+		final RaidPlanner.Team aWins = RaidPlanner.fight(ClanRules.asFoes(0, List.of(asFoe(b)), refPDef, refMDef, params, 1.0, null), List.of(a), params, null);
+		final RaidPlanner.Team bWins = RaidPlanner.fight(ClanRules.asFoes(0, List.of(asFoe(a)), refPDef, refMDef, params, 1.0, null), List.of(b), params, null);
 		final double sa = ClanRules.clashStrength(aWins);
 		final double sb = ClanRules.clashStrength(bWins);
 		if ((sa + sb) <= 0.0)
@@ -210,6 +210,12 @@ public final class ColdOlympiad
 			return Double.compare(a.dps(), b.dps()); // time out: the damage dealt
 		}
 		return (dice.nextDouble() < (sa / (sa + sb))) ? 1 : -1;
+	}
+
+	/** @return the member as the other side's foe: its own heal and potions heal it (asFoes counts a healer seat's heal), so they slow the other's kill too */
+	private static RaidPlanner.Member asFoe(RaidPlanner.Member alone)
+	{
+		return new RaidPlanner.Member(alone.id(), RaidPlanner.Seat.HEALER, alone.dps(), alone.hp(), alone.pDef(), alone.potionHps(), alone.buff(), alone.plainDps(), alone.shotSeconds(), 0.0, 0.0, alone.mDef(), alone.magicShare(), alone.shotPhase(), alone.plainPhase());
 	}
 
 	/** @return the member fighting alone: it takes the hits (the fight's tank) and its own heal, with its potions, keeps it up the whole battle */

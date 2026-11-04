@@ -4385,16 +4385,17 @@ public class LivingPopulationManager
 			final ColdBot a = byId.get(match.a().botId());
 			final ColdBot b = byId.get(match.b().botId());
 			final int result;
-			final RaidDirector.BossInfo reference = (_coldModel == 4) ? duelReference(Math.max(a.getLevel(), b.getLevel())) : null;
+			final RaidDirector.Config raidConfig = _raidConfig;
+			final RaidDirector.BossInfo reference = ((_coldModel == 4) && (raidConfig != null)) ? duelReference(Math.max(a.getLevel(), b.getLevel())) : null;
 			if (reference != null)
 			{
-				final RaidPlanner.Member ma = host.build(a, reference, life, true, true);
-				final RaidPlanner.Member mb = host.build(b, reference, life, true, true);
+				final RaidPlanner.Member ma = duelist4(a, reference, life, host, bodies);
+				final RaidPlanner.Member mb = duelist4(b, reference, life, host, bodies);
 				if ((ma == null) || (mb == null))
 				{
 					continue; // still being measured: the pair waits for a later round
 				}
-				final RaidPlanner.Params p = _raidConfig.planner();
+				final RaidPlanner.Params p = raidConfig.planner();
 				final RaidPlanner.Params duel = new RaidPlanner.Params(1, 1, p.minWinChance(), p.hitScale(), p.burst(), p.buffCap(), p.healSeconds(), org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.battleSeconds(), p.skillSeconds(), p.clanWeight());
 				result = ColdOlympiad.duel(ma, mb, reference.pDef(), reference.mDef(), duel, _random);
 			}
@@ -4442,19 +4443,62 @@ public class LivingPopulationManager
 	private RaidDirector.BossInfo duelReference(int level)
 	{
 		final RaidDirector raids = _raids;
-		if ((raids == null) || (_raidConfig == null))
+		if (raids == null)
 		{
 			return null;
 		}
+		final int band = ((level / 10) * 10) + 5; // one reference per 10 levels, so a bot is measured on few bosses whoever it meets
 		RaidDirector.BossInfo best = null;
 		for (RaidDirector.BossInfo boss : raids.bosses())
 		{
-			if ((boss.kind() == RaidDirector.Kind.WORLD) && ((best == null) || (Math.abs(boss.level() - level) < Math.abs(best.level() - level))))
+			if ((boss.kind() == RaidDirector.Kind.WORLD) && ((best == null) || (Math.abs(boss.level() - band) < Math.abs(best.level() - band))))
 			{
 				best = boss;
 			}
 		}
 		return best;
+	}
+
+	/**
+	 * @return a bot's side in a 4.0 duel: measured on its own body against the reference boss (as a raid member that also fights when it heals), with
+	 *         the potions it carries whatever its seat, its own M.Def and its magic share (as a siege's member), or null while it is being measured. The
+	 *         raid bookkeeping the measure writes (its shot rate and pet upkeep for the next raid) is left as it was.
+	 */
+	private RaidPlanner.Member duelist4(ColdBot bot, RaidDirector.BossInfo reference, ColdLife.Context life, RaidHost host, SiegeBodies bodies)
+	{
+		final RaidPlanner.Phase shotRate = _raidShotRate.get(bot.getId());
+		final double[] petUpkeep = _raidPetUpkeep.get(bot.getId());
+		final RaidPlanner.Member measured;
+		try
+		{
+			measured = host.build(bot, reference, life, true, true);
+		}
+		finally
+		{
+			if (shotRate == null)
+			{
+				_raidShotRate.remove(bot.getId());
+			}
+			else
+			{
+				_raidShotRate.put(bot.getId(), shotRate);
+			}
+			if (petUpkeep == null)
+			{
+				_raidPetUpkeep.remove(bot.getId());
+			}
+			else
+			{
+				_raidPetUpkeep.put(bot.getId(), petUpkeep);
+			}
+		}
+		if (measured == null)
+		{
+			return null;
+		}
+		final double[] potions = host.tankPotions(bot, true);
+		final RaidPlanner.Member own = new RaidPlanner.Member(measured.id(), measured.seat(), measured.dps(), measured.hp(), measured.pDef(), measured.healPerSecond(), measured.buff(), measured.plainDps(), measured.shotSeconds(), potions[0], potions[1], measured.mDef(), measured.magicShare(), measured.shotPhase(), measured.plainPhase());
+		return own.withMDef(bodies.mDef(bot, life)).withMagicShare(bodies.magicShare(bot));
 	}
 
 	/** How often the noble bots' Olympiad rewards are looked at (real time). */

@@ -3707,6 +3707,13 @@ public class LivingTravelTest
 			}
 			check("on 4.0 the harder hitter wins most duels (" + hardWins + "/400)", hardWins > 320);
 			check("on 4.0 equal duelists are about even (" + evenWins + "/400)", (evenWins > 150) && (evenWins < 250));
+			final RaidPlanner.Member healer = new RaidPlanner.Member(6, RaidPlanner.Seat.HEALER, 3000.0, 1500.0, 800.0, 200.0, 1.0);
+			int healerWins = 0;
+			for (int i = 0; i < 400; i++)
+			{
+				healerWins += (ColdOlympiad.duel(healer, hard, 800.0, 600.0, duel, dice) > 0) ? 1 : 0;
+			}
+			check("its own heal keeps a duelist up: a healer that hits as hard wins most (" + healerWins + "/400)", healerWins > 220);
 			final RaidPlanner.Member idle = new RaidPlanner.Member(4, RaidPlanner.Seat.DAMAGE, 0.0, 4000.0, 800.0, 0.0, 1.0);
 			check("two duelists that cannot kill each other in the time draw", ColdOlympiad.duel(idle, new RaidPlanner.Member(5, RaidPlanner.Seat.DAMAGE, 0.0, 4000.0, 800.0, 0.0, 1.0), 800.0, 600.0, duel, dice) == 0);
 		}

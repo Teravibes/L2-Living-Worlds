@@ -159,31 +159,44 @@ public final class LivingOlympiadBridge
 		int points = 0;
 		try (Connection con = DatabaseFactory.getConnection())
 		{
+			final boolean autoCommit = con.getAutoCommit();
 			con.setAutoCommit(false);
-			try (PreparedStatement select = con.prepareStatement("SELECT val FROM character_variables WHERE charId=? AND var=? FOR UPDATE"))
+			try
 			{
-				select.setInt(1, charId);
-				select.setString(2, Olympiad.UNCLAIMED_OLYMPIAD_PASSES_VAR);
-				try (java.sql.ResultSet rs = select.executeQuery())
+				try (PreparedStatement select = con.prepareStatement("SELECT val FROM character_variables WHERE charId=? AND var=? FOR UPDATE"))
 				{
-					if (rs.next())
+					select.setInt(1, charId);
+					select.setString(2, Olympiad.UNCLAIMED_OLYMPIAD_PASSES_VAR);
+					try (java.sql.ResultSet rs = select.executeQuery())
 					{
-						points = Math.max(0, Integer.parseInt(rs.getString(1).trim()));
+						if (rs.next())
+						{
+							points = Math.max(0, OlympiadRewardRules.parseStored(rs.getString(1)));
+						}
 					}
 				}
-			}
-			if (points > 0)
-			{
-				try (PreparedStatement delete = con.prepareStatement("DELETE FROM character_variables WHERE charId=? AND var=?"))
+				if (points > 0)
 				{
-					delete.setInt(1, charId);
-					delete.setString(2, Olympiad.UNCLAIMED_OLYMPIAD_PASSES_VAR);
-					delete.executeUpdate();
+					try (PreparedStatement delete = con.prepareStatement("DELETE FROM character_variables WHERE charId=? AND var=?"))
+					{
+						delete.setInt(1, charId);
+						delete.setString(2, Olympiad.UNCLAIMED_OLYMPIAD_PASSES_VAR);
+						delete.executeUpdate();
+					}
 				}
+				con.commit();
 			}
-			con.commit();
+			catch (SQLException e)
+			{
+				con.rollback();
+				throw e;
+			}
+			finally
+			{
+				con.setAutoCommit(autoCommit);
+			}
 		}
-		catch (SQLException | NumberFormatException e)
+		catch (SQLException e)
 		{
 			LOGGER.log(Level.WARNING, "LivingOlympiadBridge: could not take the Olympiad reward of character " + charId + ": " + e.getMessage(), e);
 			return null;

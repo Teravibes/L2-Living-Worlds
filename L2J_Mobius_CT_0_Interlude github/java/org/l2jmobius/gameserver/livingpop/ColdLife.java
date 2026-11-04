@@ -1631,18 +1631,25 @@ public final class ColdLife
 	/** When each bot began saving for the blacksmith (LivingClock): after twice ABILITY_SAVE_HOURS it shops for gear again (its income fell short). */
 	private static final Map<Long, Long> ABILITY_SAVING_SINCE = new java.util.concurrent.ConcurrentHashMap<>();
 
+	/** @return false, and the bot is not saving for the blacksmith (its saving clock, if any, is cleared) */
+	private static boolean notSaving(ColdBot bot)
+	{
+		ABILITY_SAVING_SINCE.remove(bot.getId());
+		return false;
+	}
+
 	public static boolean specialAbility(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
 		if (!_specialAbilities || bot.isHotLock() || (context.gear() == null) || (bot.getGear() == null) || (bot.getLevel() < SoulCrystals.QUEST_LEVEL))
 		{
-			return false;
+			return notSaving(bot);
 		}
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
 		final Integer weapon = gear.get(LivingGear.Slot.WEAPON);
 		final List<SoulCrystals.Recipe> recipes = (weapon == null) ? List.of() : SoulCrystals.recipes(weapon);
 		if (recipes.isEmpty())
 		{
-			return false;
+			return notSaving(bot);
 		}
 		final boolean mage = ZoneCombat.roleOf(bot.getClassId()) == ZoneCombat.Role.MAGE;
 		int[] crystal = heldCrystal(bot);
@@ -1660,12 +1667,12 @@ public final class ColdLife
 			bot.getItems().takeIn(SoulCrystals.item(wanted.color(), 0), 1L);
 			EconomyLedger.get().move(EconomyLedger.Move.QUEST_ITEMS, town.name(), SoulCrystals.item(wanted.color(), 0), 1L, 0L); // Q350's crystal
 			events.add(new DecisionLog.Event(null, "Takes Enhance Your Weapon (Q350) and gets a soul crystal for " + wanted.effect() + " on its weapon"));
-			return false;
+			return notSaving(bot);
 		}
 		final SoulCrystals.Recipe recipe = fits;
 		if (recipe.stage() != crystal[1])
 		{
-			return false; // still levelling
+			return notSaving(bot); // still levelling
 		}
 		final long haveGems = bot.getItems().held().getOrDefault(recipe.gemId(), 0L);
 		final long buyGems = Math.max(0L, recipe.gems() - haveGems);
@@ -1675,7 +1682,7 @@ public final class ColdLife
 		{
 			// No NPC sells gemstones: only what players and bots sold the town trader. It waits until it finds them or the trader has enough.
 			events.add(new DecisionLog.Event("wait-gems", "Its soul crystal is ready for " + recipe.effect() + " but it lacks " + buyGems + " gemstones and the trader in " + town.name() + " has too few"));
-			return false;
+			return notSaving(bot);
 		}
 		final long gemCost = buyGems * gemPrice;
 		final long cost = recipe.adena() + gemCost;

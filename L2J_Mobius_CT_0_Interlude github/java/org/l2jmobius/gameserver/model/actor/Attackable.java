@@ -89,6 +89,7 @@ import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.taskmanagers.DecayTaskManager;
 import org.l2jmobius.gameserver.util.LocationUtil;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatNpcObservers;
 
 public class Attackable extends Npc
 {
@@ -257,6 +258,7 @@ public class Attackable extends Npc
 						_firstCommandChannelAttacked = attacker.getParty().getCommandChannel();
 						if (_firstCommandChannelAttacked != null)
 						{
+							_firstCommandChannelAttacked.grantLootPriority(getObjectId());
 							_commandChannelTimer = new CommandChannelTimer(this);
 							_commandChannelLastAttack = System.currentTimeMillis();
 							ThreadPool.schedule(_commandChannelTimer, 10000); // check for last attack
@@ -1244,6 +1246,7 @@ public class Attackable extends Npc
 	public void clearAggroList()
 	{
 		_aggroList.clear();
+		CombatNpcObservers.ended(this);
 		
 		// clear overhit values
 		_overhit = false;
@@ -1853,6 +1856,11 @@ public class Attackable extends Npc
 	
 	public void setFirstCommandChannelAttacked(CommandChannel firstCommandChannelAttacked)
 	{
+		if ((_firstCommandChannelAttacked != null) && (_firstCommandChannelAttacked != firstCommandChannelAttacked))
+		{
+			_firstCommandChannelAttacked.revokeLootPriority(getObjectId());
+		}
+		
 		_firstCommandChannelAttacked = firstCommandChannelAttacked;
 	}
 	

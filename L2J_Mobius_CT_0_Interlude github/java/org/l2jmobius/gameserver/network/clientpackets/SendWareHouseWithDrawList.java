@@ -38,6 +38,9 @@ import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.EnchantResult;
 import org.l2jmobius.gameserver.network.serverpackets.InventoryUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.StatusUpdate;
+import java.util.ArrayList;
+import java.util.List;
+import org.l2jmobius.gameserver.fermata.warehouse.WarehouseActivity;
 
 /**
  * @version $Revision: 1.2.2.1.2.4 $ $Date: 2005/03/29 23:15:16 $
@@ -188,6 +191,7 @@ public class SendWareHouseWithDrawList extends ClientPacket
 		}
 		
 		// Proceed to the transfer
+		final List<WarehouseActivity.Line> fermataLines = new ArrayList<>(_items.length);
 		final InventoryUpdate playerIU = new InventoryUpdate();
 		for (ItemHolder i : _items)
 		{
@@ -206,6 +210,7 @@ public class SendWareHouseWithDrawList extends ClientPacket
 			}
 			LivingClans.playerMoved(warehouse, i.getId()); // Living clans: a piece a player took out is no longer the clan's to hand out
 			
+			fermataLines.add(WarehouseActivity.line(oldItem, i.getCount()));
 			if (newItem.isStackable() && !player.getInventory().getAllItemsByItemId(newItem.getId()).isEmpty())
 			{
 				playerIU.addModifiedItem(newItem);
@@ -215,6 +220,9 @@ public class SendWareHouseWithDrawList extends ClientPacket
 				playerIU.addNewItem(newItem);
 			}
 		}
+		
+		// Fermata warehouse revision and clan history, while warehouse organization is on.
+		WarehouseActivity.record(warehouse, player, true, fermataLines);
 		
 		// Send updated item list to the player
 		player.sendInventoryUpdate(playerIU);

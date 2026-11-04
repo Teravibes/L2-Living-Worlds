@@ -70,6 +70,8 @@ public class DatabaseIdManager
 		"DELETE FROM item_attributes WHERE item_attributes.itemId NOT IN (SELECT object_id FROM items)",
 		"DELETE FROM cursed_weapons WHERE cursed_weapons.charId NOT IN (SELECT charId FROM characters)",
 		"DELETE FROM heroes WHERE heroes.charId NOT IN (SELECT charId FROM characters)",
+		"DELETE FROM companion_roster WHERE companion_roster.char_id NOT IN (SELECT charId FROM characters)",
+		"DELETE FROM companion_tamers WHERE companion_tamers.char_id NOT IN (SELECT charId FROM characters)",
 		"DELETE FROM olympiad_nobles WHERE olympiad_nobles.charId NOT IN (SELECT charId FROM characters)",
 		"DELETE FROM olympiad_nobles_eom WHERE olympiad_nobles_eom.charId NOT IN (SELECT charId FROM characters)",
 		"DELETE FROM pets WHERE pets.item_obj_id NOT IN (SELECT object_id FROM items)",
@@ -121,6 +123,7 @@ public class DatabaseIdManager
 	{
 		"SELECT charId FROM characters",
 		"SELECT object_id FROM items",
+		"SELECT capture_id FROM companion_roster",
 		"SELECT clan_id FROM clan_data",
 		"SELECT object_id FROM itemsonground",
 		"SELECT messageId FROM messages"

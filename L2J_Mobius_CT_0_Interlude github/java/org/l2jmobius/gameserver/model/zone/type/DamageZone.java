@@ -26,6 +26,7 @@ import org.l2jmobius.gameserver.model.actor.enums.creature.InstanceType;
 import org.l2jmobius.gameserver.model.siege.Castle;
 import org.l2jmobius.gameserver.model.stats.Stat;
 import org.l2jmobius.gameserver.model.zone.ZoneType;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
 
 /**
  * A damage zone
@@ -206,7 +207,10 @@ public class DamageZone extends ZoneType
 					final double multiplier = 1 + (character.calcStat(Stat.DAMAGE_ZONE_VULN, 0, null, null) / 100);
 					if (getHPDamagePerSecond() != 0)
 					{
-						character.reduceCurrentHp(getHPDamagePerSecond() * multiplier, character, null);
+						try (CombatCapture.Result combatResult = CombatCapture.environment(character, character, CombatCapture.Environment.ZONE))
+						{
+							character.reduceCurrentHp(getHPDamagePerSecond() * multiplier, character, null);
+						}
 					}
 					
 					if (getMPDamagePerSecond() != 0)

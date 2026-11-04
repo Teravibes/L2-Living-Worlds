@@ -47,6 +47,8 @@ public class FakePlayerStorePricingTest
 	public static void main(String[] args)
 	{
 		testEffectiveReference();
+		testCategoryMultiplier();
+		testGearBidRange();
 		testClampDealPrice();
 		testNormalizedDealCount();
 		testBulkAmountRange();
@@ -64,6 +66,29 @@ public class FakePlayerStorePricingTest
 			System.exit(1);
 		}
 		System.out.println("OK");
+	}
+
+	private static void testGearBidRange()
+	{
+		eq("[0.6, 0.95]", Arrays.toString(FakePlayerStorePricing.gearBidRange(0.6, 0.95)), "default range kept");
+		eq("[0.6, 0.99]", Arrays.toString(FakePlayerStorePricing.gearBidRange(0.6, 1.5)), "high end capped under the 1.0 ask");
+		eq("[0.99, 0.99]", Arrays.toString(FakePlayerStorePricing.gearBidRange(2.0, 3.0)), "both ends capped");
+		eq("[0.01, 0.95]", Arrays.toString(FakePlayerStorePricing.gearBidRange(-1.0, 0.95)), "negative low end raised");
+		eq("[0.9, 0.9]", Arrays.toString(FakePlayerStorePricing.gearBidRange(0.9, 0.5)), "high end never below the low end");
+	}
+
+	private static void testCategoryMultiplier()
+	{
+		eq(2.5, FakePlayerStorePricing.categoryMultiplier("RECIPE", 2.5, 2.0, 3.0), "recipes use the recipe multiplier");
+		eq(2.0, FakePlayerStorePricing.categoryMultiplier("MATERIAL", 2.5, 2.0, 3.0), "materials use the material multiplier");
+		eq(3.0, FakePlayerStorePricing.categoryMultiplier("BLESS_SCRL_ENCHANT_WP", 2.5, 2.0, 3.0), "blessed weapon scrolls use the scroll multiplier");
+		eq(3.0, FakePlayerStorePricing.categoryMultiplier("BLESS_SCRL_ENCHANT_AM", 2.5, 2.0, 3.0), "blessed armor scrolls use the scroll multiplier");
+		eq(1.0, FakePlayerStorePricing.categoryMultiplier("SCRL_ENCHANT_WP", 2.5, 2.0, 3.0), "normal enchant scrolls keep 1");
+		eq(1.0, FakePlayerStorePricing.categoryMultiplier("POTION", 2.5, 2.0, 3.0), "other etc items keep 1");
+		eq(1.0, FakePlayerStorePricing.categoryMultiplier(null, 2.5, 2.0, 3.0), "gear keeps 1");
+		eq(1.0, FakePlayerStorePricing.categoryMultiplier("RECIPE", 0.0, 2.0, 3.0), "zero configured value treated as 1");
+		eq(1.0, FakePlayerStorePricing.categoryMultiplier("MATERIAL", 2.5, -1.0, 3.0), "negative configured value treated as 1");
+		eq(2500, FakePlayerStorePricing.effectiveReference(1000, 1.0 * FakePlayerStorePricing.categoryMultiplier("RECIPE", 2.5, 2.5, 2.5)), "combined with the base multiplier");
 	}
 
 	private static void testEffectiveReference()

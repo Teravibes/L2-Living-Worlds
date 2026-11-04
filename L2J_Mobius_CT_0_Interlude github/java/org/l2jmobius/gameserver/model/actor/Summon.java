@@ -76,9 +76,17 @@ import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.network.serverpackets.TeleportToLocation;
 import org.l2jmobius.gameserver.taskmanagers.DecayTaskManager;
 import org.l2jmobius.gameserver.util.ArrayUtil;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatOwnership;
 
 public abstract class Summon extends Playable
 {
+	private final CombatOwnership _combatOwnership;
+	
+	public final CombatOwnership getCombatOwnership()
+	{
+		return _combatOwnership;
+	}
+	
 	private Player _owner;
 	private int _attackRange = 36; // Melee range
 	private boolean _follow = true;
@@ -108,6 +116,7 @@ public abstract class Summon extends Playable
 		setInstanceId(owner.getInstanceId()); // set instance to same as owner
 		setShowSummonAnimation(true);
 		_owner = owner;
+		_combatOwnership = new CombatOwnership(owner);
 		getAI();
 		
 		// Make sure summon does not spawn in a wall.

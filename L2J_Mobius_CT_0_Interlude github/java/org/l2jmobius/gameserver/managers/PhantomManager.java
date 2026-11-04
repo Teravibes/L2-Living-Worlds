@@ -327,15 +327,8 @@ public class PhantomManager implements IXmlReader
 	// it never hit it). We hand every support phantom a large stack of whatever reagents its known buffs require,
 	// so the greater buffs actually land and upkeep completes. Weight is a non-issue: diet mode zeroes it.
 	private static final int BUFF_REAGENT_COUNT = 20000;
-	// Heal skill ids a buddy may already know (Heal, Battle Heal, Greater Heal, Greater Battle Heal). If it
-	// knows none (Prophet/Warcryer), it is granted Heal (1011) so every buddy can top its owner up.
-	private static final int[] HEAL_SKILL_IDS =
-	{
-		1011,
-		1015,
-		1217,
-		1218
-	};
+	// Heal (1011). A support that does not learn it in its own class tree (the Warcryer line) must not cast it (FPC-408).
+	private static final int HEAL_SKILL_ID = 1011;
 	// Minimum spacing between phantoms at spawn, so a group does not stack on one tile.
 	private static final int MIN_SEPARATION = 250;
 	// First-occupation FIGHTER class ids per race (verified in FakePlayerAppearanceFactory), weighted by
@@ -585,15 +578,15 @@ public class PhantomManager implements IXmlReader
 	/**
 	 * A buddy is a support-class phantom that idles in a town (no auto-hunt) until a real player whispers it,
 	 * parties it, and uses it as a personal buffer/healer. Each role fixes the exact support class to spawn.
-	 * All three cast (mage gear loadout); Prophet/Warcryer get a basic Heal granted since their Interlude class
-	 * has none, so every buddy can top its owner up.
+	 * All three cast (mage gear loadout) and heal only with their class's own heals: the Elder and the Prophet (Cleric
+	 * heals) heal, the Warcryer keeps the party alive with Chant of Life and Chant of Vampire (FPC-408).
 	 */
 	enum BuddyRole
 	{
 		NONE(0),
 		ELDER(30), // Elven Elder - mage buffs, heals, recharge
-		PROPHET(17), // Prophet - fighter buffs (Heal granted)
-		WARCRYER(52); // Warcryer - Orc buffs (Heal granted)
+		PROPHET(17), // Prophet - fighter buffs, Cleric heals
+		WARCRYER(52); // Warcryer - Orc buffs and chants, no heal
 		// No Bounty Hunter here: it is a physical spoiler run by PhantomPartyManager (PartyRole.BOUNTY_HUNTER). As a
 		// buddy it got the caster loadout, and a befriended class 55 came back as a support buddy (FPC-206).
 
@@ -4657,7 +4650,7 @@ public class PhantomManager implements IXmlReader
 	/**
 	 * Outfits a support buddy: brings it to {@code level}, sets it directly to its fixed support class (no
 	 * random transfer), learns that class's full skill tree, gives it the mage gear loadout (magic weapon +
-	 * robe + spiritshots, so its casts hit faster), tops up its bars and guarantees it can heal. Unlike
+	 * robe + spiritshots, so its casts hit faster), tops up its bars and drops any heal its class does not learn. Unlike
 	 * {@link #outfit}, it does NOT register auto-hunt skills - a buddy never hunts; the PhantomBuddyManager
 	 * casts its buffs/heals by hand on the player it is partied with.
 	 * @param phantom the buddy
@@ -4682,7 +4675,7 @@ public class PhantomManager implements IXmlReader
 			phantom.setBaseClass(role.classId);
 		}
 		learnAllSkills(phantom);
-		grantHeal(phantom, level);
+		removeUnlearnedHeal(phantom);
 		giveBuffReagents(phantom); // Spirit Ore etc. so consumable buffs (Greater Might/Shield, Clarity) actually land
 		gear(phantom, level, true); // cast loadout
 		phantom.setCurrentHpMp(phantom.getMaxHp(), phantom.getMaxMp());
@@ -4712,26 +4705,27 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/**
-	 * Ensures a buddy can heal. The Elven Elder learns heals naturally; Prophet and Warcryer do not have one
-	 * in Interlude, so grant a basic Heal (id 1011) scaled to level - the user wants every buddy able to top
-	 * its owner up (to roughly half health), and this keeps that data-driven rather than per-class hard-coding.
+	 * Removes a Heal (1011) the support does not learn in its own class tree. Supports heal with their class's own heals
+	 * only: the Elder and the Prophet (through Cleric) learn Heal, while the Warcryer line has no heal in Interlude and
+	 * keeps its party alive with Chant of Life and Chant of Vampire. Earlier builds granted every support Heal, so this
+	 * also takes it back from a support that was given it then (FPC-408).
+	 * @param phantom the support
 	 */
-	private void grantHeal(Player phantom, int level)
+	private static void removeUnlearnedHeal(Player phantom)
 	{
-		for (int healId : HEAL_SKILL_IDS)
+		final Skill heal = phantom.getKnownSkill(HEAL_SKILL_ID);
+		if (heal == null)
 		{
-			if (phantom.getKnownSkill(healId) != null)
+			return;
+		}
+		for (SkillLearn learn : SkillTreeData.getInstance().getCompleteClassSkillTree(phantom.getPlayerClass()).values())
+		{
+			if (learn.getSkillId() == HEAL_SKILL_ID)
 			{
-				return; // already has a heal
+				return; // its class learns Heal
 			}
 		}
-		// Heal (1011) has 18 levels; pick one in step with the buddy's level, capped at the table maximum.
-		final int healLevel = Math.max(1, Math.min(18, level / 4));
-		final Skill heal = SkillData.getInstance().getSkill(1011, healLevel);
-		if (heal != null)
-		{
-			phantom.addSkill(heal, true);
-		}
+		phantom.removeSkill(heal, true, true);
 	}
 
 	/**
@@ -7477,7 +7471,7 @@ public class PhantomManager implements IXmlReader
 	 */
 	/**
 	 * Outfits a recruited support member (healer/buffer) already created from its support class template: brings
-	 * it to level, learns the full tree, guarantees a heal, and gives it the caster loadout. Like
+	 * it to level, learns the full tree, drops any heal its class does not learn, and gives it the caster loadout. Like
 	 * {@link #outfitBuddy} but with no class transfer (the class is already correct) - works for both the default
 	 * support class and an explicitly requested one (e.g. Shillien Elder).
 	 */
@@ -7493,7 +7487,7 @@ public class PhantomManager implements IXmlReader
 			}
 		}
 		learnAllSkills(phantom);
-		grantHeal(phantom, level);
+		removeUnlearnedHeal(phantom);
 		giveBuffReagents(phantom); // Spirit Ore etc. so consumable buffs (Greater Might/Shield, Clarity) actually land
 		gearParty(phantom, level, true, role, GearContext.PARTY); // full caster loadout + jewelry + enchant chance, so supports survive content
 		PhantomBuffs.applyFullBuffs(phantom, role == PartyRole.TANK); // a support arrives self-buffed (Acumen/Empower etc.) too

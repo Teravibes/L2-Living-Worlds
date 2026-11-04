@@ -4577,8 +4577,8 @@ public class LivingPopulationManager
 
 	/**
 	 * A hunting span's kills raise the soul crystal the bot holds (SoulCrystals.levelUp, at its zone's chances) up to the stage its weapon's recipe takes.
-	 * shortcut: every kill counts as a last hit with the crystal's absorb used (players cast it on the monster at half HP); a live bot's crystal levels
-	 * only through the server's own quest.
+	 * shortcut: every kill counts as a last hit with the crystal's absorb used (players cast it on the monster at half HP). A live bot's own last hits
+	 * level it through crystalKill.
 	 */
 	private void soulCrystalSpan(ColdBot bot, double kills, List<DecisionLog.Event> events)
 	{

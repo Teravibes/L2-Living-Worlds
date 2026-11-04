@@ -1554,7 +1554,10 @@ public class HotColdHandoff
 				{
 					final List<DecisionLog.Event> events = new ArrayList<>();
 					ColdLife.levelCrystal(bot, 1.0, chanceAt, life.random(), events);
-					bot.getDecisions().addTick(System.currentTimeMillis(), events);
+					if (!events.isEmpty())
+					{
+						bot.getDecisions().addTick(System.currentTimeMillis(), events); // (an empty tick would close the bot's open situations in its log)
+					}
 				}
 			}
 			return;

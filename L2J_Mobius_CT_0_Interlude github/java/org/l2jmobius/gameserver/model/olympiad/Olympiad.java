@@ -288,7 +288,7 @@ public class Olympiad extends ListenersContainer
 			LOGGER.log(Level.WARNING, "Olympiad System: Error loading noblesse data from database: ", e);
 		}
 		
-		// A restart during validation retries any reward whose write failed (FPC-402).
+		// A restart during validation retries any reward whose write failed (FPC-404).
 		if (_period == 1)
 		{
 			storeNoblessePasses();
@@ -400,7 +400,7 @@ public class Olympiad extends ListenersContainer
 	 * Runs when validation starts and again after a restart during validation, so a reward whose write failed is
 	 * retried. Each reward is written in one transaction together with the noble's cleared points, and the points are
 	 * cleared in memory only after that commit, so a failed write never loses the points or an earlier unclaimed
-	 * reward, and a stored reward is never paid twice (FPC-402).
+	 * reward, and a stored reward is never paid twice (FPC-404).
 	 */
 	private void storeNoblessePasses()
 	{
@@ -1654,7 +1654,7 @@ public class Olympiad extends ListenersContainer
 		
 		// The noble's own points plus the hero bonus. Heroes are picked a moment before this runs and have not claimed yet, so unclaimed heroes count too (FPC-399).
 		// The result stays in points: the Olympiad Manager applies OlympiadGPPerPoint once when the noble settles.
-		// No side effect here: the points are cleared only after the reward is stored (FPC-402).
+		// No side effect here: the points are cleared only after the reward is stored (FPC-404).
 		final boolean newHero = Hero.getInstance().isHero(objectId) || Hero.getInstance().isUnclaimedHero(objectId);
 		return OlympiadRewardRules.rewardPoints(true, noble.getInt(POINTS), newHero, OlympiadConfig.OLYMPIAD_HERO_POINTS);
 	}

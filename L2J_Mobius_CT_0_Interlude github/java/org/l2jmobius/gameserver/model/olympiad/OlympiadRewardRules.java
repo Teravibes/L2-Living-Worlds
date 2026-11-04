@@ -3,7 +3,7 @@ package org.l2jmobius.gameserver.model.olympiad;
 import java.util.function.IntConsumer;
 
 /**
- * Pure rules for turning a noble's Olympiad points into an unclaimed Noblesse Gate Pass reward (FPC-399, FPC-402).<br>
+ * Pure rules for turning a noble's Olympiad points into an unclaimed Noblesse Gate Pass reward (FPC-399, FPC-404).<br>
  * The reward is kept in points; the Olympiad Manager multiplies it by OlympiadGPPerPoint once when the noble settles.<br>
  * A noble's period points are cleared only after the store has committed the reward together with the cleared points,
  * so a failed write keeps the points and the reward is retried at the next validation start or restart.

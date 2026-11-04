@@ -4,7 +4,7 @@ import java.util.Map;
 import org.l2jmobius.gameserver.model.olympiad.OlympiadRewardRules;
 
 /**
- * Olympiad Gate Pass reward rules (FPC-399, FPC-402): reward size, and failure injection on the reward write with a
+ * Olympiad Gate Pass reward rules (FPC-399, FPC-404): reward size, and failure injection on the reward write with a
  * simulated restart. The fake store behaves like the real transaction: it either adds the reward and clears the saved
  * points together, or changes nothing.
  */

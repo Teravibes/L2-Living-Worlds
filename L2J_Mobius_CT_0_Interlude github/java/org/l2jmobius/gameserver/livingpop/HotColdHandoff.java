@@ -32,6 +32,7 @@ import java.util.function.BiConsumer;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -325,6 +326,8 @@ public class HotColdHandoff
 	private volatile TownStock _townStock; // where the items of a hot bot's loot are kept, or null
 	private volatile TownWalks _townWalks = TownWalks.none(); // the street walks through each town (FPC-333)
 	private final AtomicBoolean _refreshing = new AtomicBoolean(); // one hot refresh at a time, never overlapping
+	/** The handoff's work dispatched to the game threads and not finished yet (spawns, captures, cooldowns, refreshes, moves), which the shutdown waits for. */
+	private final AtomicInteger _inFlight = new AtomicInteger();
 	private final AtomicBoolean _moving = new AtomicBoolean(); // a move step between the scans is running (FPC-348)
 
 	public HotColdHandoff(ColdBotDao dao)
@@ -1058,7 +1061,7 @@ public class HotColdHandoff
 		{
 			return;
 		}
-		ThreadPool.execute(() ->
+		dispatch(() ->
 		{
 			try
 			{
@@ -1178,7 +1181,7 @@ public class HotColdHandoff
 		{
 			return;
 		}
-		ThreadPool.execute(() ->
+		dispatch(() ->
 		{
 			try
 			{
@@ -2833,7 +2836,7 @@ public class HotColdHandoff
 		// With gear kept per slot it wears exactly its row's pieces; a row not converted yet keeps the tier look.
 		final List<Integer> gear = ((_life != null) && (_life.gear() != null) && (bot.getGear() != null)) ? LivingGear.items(LivingGear.decode(bot.getGear())) : null;
 		final long generation = _generation.get(); // this run's token; a stop bumps it so this callback can detect a restart
-		ThreadPool.execute(() ->
+		dispatch(() ->
 		{
 			try
 			{
@@ -2994,7 +2997,7 @@ public class HotColdHandoff
 		final HotEntry existing = _hot.remove(bot.getId()); // eager: no second cool can be scheduled for this bot
 		_pinned.remove(bot.getId()); // a pin lasts until the bot cools, however that happens
 		final long generation = _generation.get(); // this run's token: the task below must not join a later run
-		ThreadPool.execute(() ->
+		dispatch(() ->
 		{
 			try
 			{
@@ -3071,7 +3074,7 @@ public class HotColdHandoff
 		_pinned.remove(bot.getId());
 		_hot.remove(bot.getId());
 		final long generation = _generation.get(); // this run's token: the task below must not join a later run
-		ThreadPool.execute(() ->
+		dispatch(() ->
 		{
 			try
 			{
@@ -3300,7 +3303,7 @@ public class HotColdHandoff
 		}
 		_pending.add(id);
 		final long generation = _generation.get();
-		ThreadPool.execute(() ->
+		dispatch(() ->
 		{
 			boolean removed = false;
 			try
@@ -3331,6 +3334,101 @@ public class HotColdHandoff
 				}
 			}));
 		});
+	}
+
+	/** Runs handoff work on a game thread, counted in {@link #_inFlight} until it ends. */
+	private void dispatch(Runnable work)
+	{
+		_inFlight.incrementAndGet();
+		try
+		{
+			ThreadPool.execute(() ->
+			{
+				try
+				{
+					work.run();
+				}
+				finally
+				{
+					_inFlight.decrementAndGet();
+				}
+			});
+		}
+		catch (RuntimeException e)
+		{
+			_inFlight.decrementAndGet();
+			throw e;
+		}
+	}
+
+	/**
+	 * The server is shutting down (FPC-402); the resolver has already stopped. Stops new activations and makes any spawn still in flight cool itself
+	 * on completion (as {@link #shutdown()}), waits for the work already dispatched to the game threads, applies the transitions it handed back, then
+	 * writes every hot character's progress (level, experience, purse, consumables, place) to its row, so a hot bot's last minutes are not lost. The
+	 * characters stay in the world for the shutdown's own save; their rows stay hot-locked, which the next start clears. Driven characters of real
+	 * players (pilots) are left as before.
+	 * @param waitMs how long to wait for the dispatched work
+	 */
+	public void quiesceForShutdown(long waitMs)
+	{
+		synchronized (_runLock)
+		{
+			_stopped = true;
+			_generation.incrementAndGet(); // an activation dispatched before this sees itself stale and cools its character
+		}
+		final long deadline = System.currentTimeMillis() + waitMs;
+		while ((_inFlight.get() > 0) && (System.currentTimeMillis() < deadline))
+		{
+			try
+			{
+				Thread.sleep(20);
+			}
+			catch (InterruptedException e)
+			{
+				Thread.currentThread().interrupt();
+				break;
+			}
+		}
+		if (_inFlight.get() > 0)
+		{
+			LOGGER.warning("LivingPopulation: " + _inFlight.get() + " handoff task(s) were still running after " + (waitMs / 1000L) + "s at shutdown.");
+		}
+		drainCompletions();
+		int saved = 0;
+		int failed = 0;
+		final long now = LivingClock.now();
+		for (Map.Entry<Long, HotEntry> hot : _hot.entrySet())
+		{
+			final HotEntry entry = hot.getValue();
+			final Player player = entry._player;
+			final ColdBot bot = entry._bot;
+			if ((player == null) || (bot == null) || _pilots.contains(hot.getKey()) || (World.getInstance().findObject(player.getObjectId()) == null))
+			{
+				continue;
+			}
+			try
+			{
+				synchronized (bot)
+				{
+					capture(bot, player, now);
+					bot.setLastResolvedAt(now);
+					if (_dao.update(bot))
+					{
+						saved++;
+					}
+					else
+					{
+						failed++;
+					}
+				}
+			}
+			catch (Exception e)
+			{
+				failed++;
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not save hot bot " + bot.getId() + " at shutdown: " + e.getMessage(), e);
+			}
+		}
+		LOGGER.info("LivingPopulation: saved " + saved + " hot bot(s) at shutdown" + ((failed > 0) ? (", " + failed + " failed") : "") + ".");
 	}
 
 	/**

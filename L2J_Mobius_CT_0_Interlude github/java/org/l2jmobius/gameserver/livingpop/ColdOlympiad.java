@@ -181,4 +181,42 @@ public final class ColdOlympiad
 	{
 		return Math.max(0, Math.min(points / 5, maxPoints));
 	}
+
+	/**
+	 * A duel on cold sim 4.0, settled as a siege's clash of clans is (LivingSieges): each bot as the raid host measures it on its own 4.0 body against a
+	 * reference boss (its damage window, HP, defences and heals), fought both ways, each side's numbers against the other as a foe
+	 * ({@link ClanRules#asFoes}). A side's strength is how much of it still stands when it has killed the other, over the time that took; the stronger
+	 * wins more often (its share of the two). When neither kills the other within the battle's time, the one dealing more damage wins, as the stock
+	 * match does at time out.<br>
+	 * shortcut: the duel is two measured damage windows on the reference boss, not a played fight between the two bodies (no stuns, kiting or
+	 * buff stealing); upgrade with a body-against-body measure when the 4.0 measurer plays one.
+	 * @param a the first bot's numbers against the reference boss
+	 * @param b the second's
+	 * @param refPDef the reference boss's P.Def (the numbers' damage was measured on it)
+	 * @param refMDef its M.Def
+	 * @param params the fight's terms (one member a side, the battle's time as its longest fight)
+	 * @return 1 when the first wins, -1 when the second does, 0 for a draw
+	 */
+	public static int duel(RaidPlanner.Member a0, RaidPlanner.Member b0, double refPDef, double refMDef, RaidPlanner.Params params, Random dice)
+	{
+		final RaidPlanner.Member a = alone(a0, params);
+		final RaidPlanner.Member b = alone(b0, params);
+		final RaidPlanner.Team aWins = RaidPlanner.fight(ClanRules.asFoes(0, List.of(b), refPDef, refMDef, params, 1.0, null), List.of(a), params, null);
+		final RaidPlanner.Team bWins = RaidPlanner.fight(ClanRules.asFoes(0, List.of(a), refPDef, refMDef, params, 1.0, null), List.of(b), params, null);
+		final double sa = ClanRules.clashStrength(aWins);
+		final double sb = ClanRules.clashStrength(bWins);
+		if ((sa + sb) <= 0.0)
+		{
+			return Double.compare(a.dps(), b.dps()); // time out: the damage dealt
+		}
+		return (dice.nextDouble() < (sa / (sa + sb))) ? 1 : -1;
+	}
+
+	/** @return the member fighting alone: it takes the hits (the fight's tank) and its own heal, with its potions, keeps it up the whole battle */
+	private static RaidPlanner.Member alone(RaidPlanner.Member m, RaidPlanner.Params params)
+	{
+		final double self = m.potionHps() + ((m.seat() == RaidPlanner.Seat.HEALER) ? m.healPerSecond() : 0.0);
+		final double selfSeconds = (m.seat() == RaidPlanner.Seat.HEALER) ? params.maxFightSeconds() : m.potionSeconds();
+		return new RaidPlanner.Member(m.id(), RaidPlanner.Seat.TANK, m.dps(), m.hp(), m.pDef(), 0.0, m.buff(), m.plainDps(), m.shotSeconds(), self, selfSeconds, m.mDef(), m.magicShare(), m.shotPhase(), m.plainPhase());
+	}
 }

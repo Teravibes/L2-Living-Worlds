@@ -3691,6 +3691,25 @@ public class LivingTravelTest
 		final ColdOlympiad.Duelist weak = new ColdOlympiad.Duelist(100.0, 4000.0, 0.0);
 		check("twice as fast a killer wins four times in five", Math.abs(ColdOlympiad.winChance(strong, weak) - 0.8) < 1e-9);
 		check("equal duelists are even", Math.abs(ColdOlympiad.winChance(weak, weak) - 0.5) < 1e-9);
+		// The 4.0 duel: both bots' measured numbers on a reference boss, fought both ways as a siege clash.
+		{
+			final RaidPlanner.Params d = RaidPlanner.Params.defaults();
+			final RaidPlanner.Params duel = new RaidPlanner.Params(1, 1, d.minWinChance(), d.hitScale(), d.burst(), d.buffCap(), d.healSeconds(), 360.0, d.skillSeconds(), d.clanWeight());
+			final RaidPlanner.Member hard = new RaidPlanner.Member(1, RaidPlanner.Seat.DAMAGE, 3000.0, 1500.0, 800.0, 0.0, 1.0);
+			final RaidPlanner.Member soft = new RaidPlanner.Member(2, RaidPlanner.Seat.DAMAGE, 1200.0, 1500.0, 800.0, 0.0, 1.0);
+			int hardWins = 0;
+			int evenWins = 0;
+			final Random dice = new Random(5);
+			for (int i = 0; i < 400; i++)
+			{
+				hardWins += (ColdOlympiad.duel(hard, soft, 800.0, 600.0, duel, dice) > 0) ? 1 : 0;
+				evenWins += (ColdOlympiad.duel(hard, new RaidPlanner.Member(3, RaidPlanner.Seat.DAMAGE, 3000.0, 1500.0, 800.0, 0.0, 1.0), 800.0, 600.0, duel, dice) > 0) ? 1 : 0;
+			}
+			check("on 4.0 the harder hitter wins most duels (" + hardWins + "/400)", hardWins > 320);
+			check("on 4.0 equal duelists are about even (" + evenWins + "/400)", (evenWins > 150) && (evenWins < 250));
+			final RaidPlanner.Member idle = new RaidPlanner.Member(4, RaidPlanner.Seat.DAMAGE, 0.0, 4000.0, 800.0, 0.0, 1.0);
+			check("two duelists that cannot kill each other in the time draw", ColdOlympiad.duel(idle, new RaidPlanner.Member(5, RaidPlanner.Seat.DAMAGE, 0.0, 4000.0, 800.0, 0.0, 1.0), 800.0, 600.0, duel, dice) == 0);
+		}
 		final ColdOlympiad.Duelist healer = new ColdOlympiad.Duelist(20.0, 4000.0, 150.0);
 		check("one that outheals the other's damage never loses to it", ColdOlympiad.winChance(healer, weak) == 1.0);
 		check("neither killing the other in the time: equal damage is a draw, more damage wins", (ColdOlympiad.outcome(new ColdOlympiad.Duelist(5.0, 4000.0, 0.0), new ColdOlympiad.Duelist(5.0, 4000.0, 0.0), 360.0, new java.util.Random(1)) == 0) && (ColdOlympiad.outcome(new ColdOlympiad.Duelist(8.0, 4000.0, 0.0), new ColdOlympiad.Duelist(5.0, 4000.0, 0.0), 360.0, new java.util.Random(1)) == 1));

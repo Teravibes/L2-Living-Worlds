@@ -147,4 +147,47 @@ public final class LivingOlympiadBridge
 	{
 		return new int[] { OlympiadConfig.OLYMPIAD_BATTLE_REWARD_ITEM, classed ? OlympiadConfig.OLYMPIAD_CLASSED_RITEM_C : OlympiadConfig.OLYMPIAD_NONCLASSED_RITEM_C };
 	}
+
+	/**
+	 * A noble bot takes the Noblesse Gate Pass reward the stock Olympiad worked out for its character after a period (kept in points in the
+	 * character's variables, as for a player at the Olympiad Manager), so it is not given twice.
+	 * @param charId the bot's character (not in the world)
+	 * @return {item, count} with OlympiadGPPerPoint applied, or null when it has none
+	 */
+	public static int[] claimPasses(int charId)
+	{
+		int points = 0;
+		try (Connection con = DatabaseFactory.getConnection())
+		{
+			con.setAutoCommit(false);
+			try (PreparedStatement select = con.prepareStatement("SELECT val FROM character_variables WHERE charId=? AND var=? FOR UPDATE"))
+			{
+				select.setInt(1, charId);
+				select.setString(2, Olympiad.UNCLAIMED_OLYMPIAD_PASSES_VAR);
+				try (java.sql.ResultSet rs = select.executeQuery())
+				{
+					if (rs.next())
+					{
+						points = Math.max(0, Integer.parseInt(rs.getString(1).trim()));
+					}
+				}
+			}
+			if (points > 0)
+			{
+				try (PreparedStatement delete = con.prepareStatement("DELETE FROM character_variables WHERE charId=? AND var=?"))
+				{
+					delete.setInt(1, charId);
+					delete.setString(2, Olympiad.UNCLAIMED_OLYMPIAD_PASSES_VAR);
+					delete.executeUpdate();
+				}
+			}
+			con.commit();
+		}
+		catch (SQLException | NumberFormatException e)
+		{
+			LOGGER.log(Level.WARNING, "LivingOlympiadBridge: could not take the Olympiad reward of character " + charId + ": " + e.getMessage(), e);
+			return null;
+		}
+		return (points <= 0) ? null : new int[] { OlympiadConfig.OLYMPIAD_COMP_RITEM, (int) Math.min(Integer.MAX_VALUE, (long) points * OlympiadConfig.OLYMPIAD_GP_PER_POINT) };
+	}
 }

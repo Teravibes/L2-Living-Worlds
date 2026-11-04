@@ -40,9 +40,11 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.IntToLongFunction;
@@ -213,6 +215,10 @@ public class LivingPopulationManager
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
 	private final Random _random = new Random();
 	private volatile ScheduledExecutorService _executor; // read by game threads (GM command, invites)
+	/** Set once the server shuts down (closeForShutdown): every resolver task that starts after it returns at once, so none writes a row once the database is closed. */
+	private volatile boolean _closing;
+	/** How long the shutdown waits for the resolver's tick in progress and the last snapshot (the launcher allows the whole save 120 s). */
+	private static final long SHUTDOWN_WAIT_SECONDS = 30;
 	private volatile Thread _resolverThread; // the executor's one thread
 	private Map<String, Integer> _tickOccupancy; // the bots in each zone this resolve tick (resolver thread)
 	private volatile int _targetLevel = 0;
@@ -3400,6 +3406,51 @@ public class LivingPopulationManager
 	}
 
 	/**
+	 * Called by the server's shutdown before players are saved and the database is closed (FPC-402). The resolver has a thread of its own, which the
+	 * server's thread pools do not stop, so a tick still running would go on writing bot rows after the connection pool closed and those saves were
+	 * lost. This waits for the tick in progress to end, saves one last snapshot (clock, market, stock, clans) on the resolver thread, then stops it.
+	 * Hot bots are saved with every other character by the shutdown, as before.
+	 */
+	public void closeForShutdown()
+	{
+		final ScheduledExecutorService executor = _executor;
+		if ((executor == null) || executor.isShutdown())
+		{
+			_closing = true;
+			return;
+		}
+		try
+		{
+			// The resolver is one thread, so this runs once the task in progress ends; tasks after it see _closing and return.
+			final Future<?> last = executor.submit(() ->
+			{
+				if (!_closing)
+				{
+					safeSnapshotTick();
+				}
+				_closing = true;
+			});
+			last.get(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS);
+			LOGGER.info("LivingPopulation: stopped for shutdown, last snapshot saved.");
+		}
+		catch (TimeoutException e)
+		{
+			LOGGER.warning("LivingPopulation: the resolver was still busy after " + SHUTDOWN_WAIT_SECONDS + "s at shutdown; stopping it anyway, its last tick may not be saved.");
+		}
+		catch (InterruptedException e)
+		{
+			Thread.currentThread().interrupt();
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: the last snapshot at shutdown failed: " + e.getMessage(), e);
+		}
+		_closing = true;
+		executor.shutdownNow();
+		stopRaidMeasurer();
+	}
+
+	/**
 	 * Stops the resolver executor. Reserved for a future hot-unload path; V1 applies enable and disable on restart.
 	 */
 	public void stop()
@@ -3710,6 +3761,10 @@ public class LivingPopulationManager
 	 */
 	private void resolveLoop(ScheduledExecutorService executor)
 	{
+		if (_closing)
+		{
+			return; // the server is shutting down: no tick, and no next one
+		}
 		final long started = System.currentTimeMillis();
 		final long interval = _config.resolveIntervalMs();
 		final int speed = LivingClock.speed();
@@ -5334,6 +5389,10 @@ public class LivingPopulationManager
 
 	private void safeMoveTick()
 	{
+		if (_closing)
+		{
+			return;
+		}
 		try
 		{
 			_handoff.moveTick();
@@ -5346,6 +5405,10 @@ public class LivingPopulationManager
 
 	private void safeHandoffTick()
 	{
+		if (_closing)
+		{
+			return;
+		}
 		if (LivingClock.speed() > 1)
 		{
 			return; // a faster clock is for the cold simulation only: no bot goes hot (or is moved by the hot tick) meanwhile
@@ -5364,6 +5427,10 @@ public class LivingPopulationManager
 
 	private void safeSnapshotTick()
 	{
+		if (_closing)
+		{
+			return;
+		}
 		saveClock(); // first, on its own: a failure further down must not skip it
 		try
 		{
@@ -6007,6 +6074,15 @@ public class LivingPopulationManager
 		final int[] pet = coldPet(bot);
 		final String key = coldBodyKey(bot, reagents, given, newbie, pet);
 		Player body = bodies.get(key);
+		if ((body != null) && (bodies == _coldBodies) && !ColdBody.isIntact(body, bot.getLevel()))
+		{
+			// A real debuff or damage put on the body in an earlier fight killed it, and the server's death penalty took its experience, its level and
+			// most of its skills (Player.calculateDeathExpPenalty, checkPlayerSkills). Build it again, and measure its rows again (FPC-403).
+			bodies.remove(key);
+			_coldRows.remove(key);
+			disposeColdBody(body);
+			body = null;
+		}
 		if (body == null)
 		{
 			body = ColdBody.bot(bot.getClassId(), bot.getLevel(), (bot.getSkills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, gear);

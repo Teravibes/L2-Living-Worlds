@@ -1,0 +1,10 @@
+{
+  "id": "combat-measure",
+  "name": "Phantom combat measuring",
+  "version": "0.1.0",
+  "apiVersion": "1",
+  "entrypoint": "modules.combatmeasure.CombatMeasureModule",
+  "description": "Test only: counts how often phantoms hit with skills and with the weapon, by class, and writes it to log/combat-measure.csv. Off by default.",
+  "author": "Living World",
+  "priority": 200
+}

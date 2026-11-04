@@ -271,6 +271,24 @@ fires('\t<playstyle name="X" classIds="1" role="BOGUS">\n' + ROW + '\n\t</playst
 fires('\t<playstyle name="X" classIds="1">\n\t\t<skill id="255" name="Wrong Name" use="ROTATION" when="ALWAYS" />\n\t</playstyle>',
   "doesn't match the datapack", "a skill name that disagrees with the datapack");
 
+// Auto Attack windows (attackAfterMs) on a skill line.
+fires('\t<playstyle name="X" classIds="1">\n\t\t<skill id="255" name="Power Smash" use="OPENER" when="ALWAYS" attackAfterMs="2000" />\n\t</playstyle>',
+  "Auto Attack only works after a ROTATION skill", "an Auto Attack on a non-ROTATION entry");
+fires('\t<playstyle name="X" classIds="1">\n\t\t<skill id="255" name="Power Smash" use="ROTATION" when="ALWAYS" attackAfterMs="20000" />\n\t</playstyle>',
+  "Auto Attack time must be", "an Auto Attack time outside the allowed range");
+{
+  const ok = findingsFor(wrap('\t<playstyle name="X" classIds="1">\n\t\t<skill id="255" name="Power Smash" use="ROTATION" when="ALWAYS" attackAfterMs="2500" />\n\t</playstyle>'))
+    .filter(f => f.msg.indexOf("Auto Attack") >= 0);
+  check(ok.length === 0, "a 2.5 second Auto Attack after a ROTATION skill is valid");
+  const xml = wrap('\t<playstyle name="X" classIds="1">\n\t\t<skill id="255"  name="Power Smash"  use="ROTATION" when="ALWAYS" attackAfterMs="2500" />\n\t</playstyle>');
+  check(api.psSerialize(api.psParse(xml)) === xml, "a hand-written attackAfterMs line round-trips byte for byte");
+  const doc = api.psParse(xml);
+  const entry = doc.items.find(it => it.t === "ps").entries[0];
+  check(entry.attrs.attackAfterMs === "2500", "attackAfterMs is read from the skill line");
+  entry.edited = true;
+  check(api.psSerialize(doc).indexOf('attackAfterMs="2500"') >= 0, "an edited line keeps its attackAfterMs");
+}
+
 {
   // Rogue (7) legitimately carries BOTH an archer and a dagger playstyle - that must not be a conflict.
   const hits = findingsFor(wrap(

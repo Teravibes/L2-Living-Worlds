@@ -27,6 +27,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -48,16 +49,20 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.actor.Summon;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.actor.instance.Monster;
 import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.groups.PartyDistributionType;
 import org.l2jmobius.gameserver.model.groups.PartyMessageType;
+import org.l2jmobius.gameserver.model.skill.AbnormalType;
 import org.l2jmobius.gameserver.model.skill.BuffInfo;
 import org.l2jmobius.gameserver.model.effects.EffectType;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.targets.TargetType;
+import org.l2jmobius.gameserver.modules.ModuleSupport;
 import org.l2jmobius.gameserver.network.enums.ChatType;
 import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
 
@@ -158,8 +163,10 @@ public class PhantomBuddyManager implements IXmlReader
 		long graceUntil; // 0 unless the owner is offline / said brb; despawn when exceeded
 		long lastMpWarn;
 		List<Skill> buffs; // beneficial buffs to maintain (lazy)
+		List<Skill> knownBuffs; // every buff it knows, before module buff filters: an explicit "give me X" request may use any of them
 		List<Skill> healKit; // all known heals, strongest first (lazy); bestHeal() picks the strongest affordable
 		boolean healKitLookedUp;
+		long kitSkills = Long.MIN_VALUE; // skill signature the heal kit and buff list were resolved for; a new skill or level up re-resolves them
 		Location pendingDestination; // a place the buddy proposed; teleports only once the owner confirms
 		String pendingDestName;
 		long nextChatter; // when the buddy may next open small talk in party chat (0 = not scheduled)
@@ -169,7 +176,7 @@ public class PhantomBuddyManager implements IXmlReader
 		long castSince; // when the current cast began, so a wedged cast can be aborted instead of freezing the buddy
 		boolean rebuffing; // "rebuff" order: recast the whole kit regardless of time left
 		int rebuffIdx; // which buff in the list is next for the current target
-		List<Player> rebuffQueue; // targets still owed a full kit (owner only, a named member, or the whole party)
+		List<Creature> rebuffQueue; // targets still owed a full kit (owner only, a named member, or the whole party with its pets)
 		Set<Integer> rebuffPartyCast; // party-wide buffs (chants, songs, dances) this order already cast (FPC-364)
 		boolean healNow; // "heal me" order: heal the owner once even at full HP
 		Skill pendingBuff; // "give me X" / "X on <name>" order: a specific buff to cast next tick
@@ -349,7 +356,7 @@ public class PhantomBuddyManager implements IXmlReader
 				deliver(state, owner, party, "party me first :)");
 				return null;
 			}
-			final Skill known = PhantomBuffs.findKnown(buffList(state, buddy), requested);
+			final Skill known = PhantomBuffs.findKnown(knownBuffs(state, buddy), requested);
 			if (known != null)
 			{
 				// Long-reuse buffs (e.g. Chant of Victory, 20 min) would otherwise be dropped silently by the cast
@@ -1246,6 +1253,58 @@ public class PhantomBuddyManager implements IXmlReader
 			return true;
 		}
 
+		// 1a) Like a party healer: a critically low party member is healed next, unless a party support already has it.
+		final Player critical = mostHurtMember(state, buddy, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
+		if ((critical != null) && tryHeal(state, buddy, critical))
+		{
+			return true;
+		}
+
+		// 1b) Cleanse: strip a poison, bleed or paralysis off the owner first, then anyone else in the party.
+		if (tryCleanse(buddy, owner))
+		{
+			return true;
+		}
+
+		// 1c) Group heal when several party members are hurt at once, like the party healers do.
+		if (tryGroupHeal(state, buddy, owner))
+		{
+			return true;
+		}
+
+		// 1d) Top off the most hurt party member below the party healer threshold.
+		final Player hurt = mostHurtMember(state, buddy, FakePlayersConfig.PHANTOM_HEALER_PARTY_HP);
+		if ((hurt != null) && tryHeal(state, buddy, hurt))
+		{
+			return true;
+		}
+
+		// 1f) Then party pets and servitors below the same threshold (FPC-401).
+		final Summon hurtPet = PhantomPartyManager.mostHurtSummon(buddy, owner, FakePlayersConfig.PHANTOM_HEALER_PARTY_HP, SUPPORT_RANGE);
+		if ((hurtPet != null) && tryHeal(state, buddy, hurtPet))
+		{
+			return true;
+		}
+
+		// 1g) Raise a dead pet once every player is up and healed (FPC-401). Servitors vanish on death, so pets only.
+		if ((res != null) && !buddy.isSkillDisabled(res) && (buddy.getCurrentMp() >= res.getMpConsume()))
+		{
+			final Summon pet = PhantomPartyManager.petCorpse(buddy, owner, SUPPORT_RANGE, now);
+			if (pet != null)
+			{
+				if (!readyToCast(buddy))
+				{
+					return true;
+				}
+				if (PhantomBuffs.claimRes(pet.getObjectId(), buddy.getObjectId(), RES_CLAIM_MS))
+				{
+					buddy.setTarget(pet);
+					buddy.doCast(res);
+				}
+				return true;
+			}
+		}
+
 		// 1b) On-demand Recharge order ("recharge" / "recharge <name>"): keep refilling the requested member's MP every
 		// tick until it is full or the owner says stop. Placed below res and the reactive heals so a fallen or dying
 		// party member still wins the tick; recharge resumes once nobody needs saving.
@@ -1274,6 +1333,12 @@ public class PhantomBuddyManager implements IXmlReader
 				return true;
 			}
 			// else: out of range or momentarily out of MP / on cooldown - keep the order and retry next tick
+		}
+
+		// 1e) Automatic recharge, by the same rules as a party Elder: healers first, then the tank, then other casters.
+		if ((state.rechargeTarget == null) && tryAutoRecharge(buddy, owner))
+		{
+			return true;
 		}
 
 		// 2) On-demand "(re)buff <who>": recast a full kit on each queued target, one buff per tick. Below heal so a
@@ -1335,9 +1400,13 @@ public class PhantomBuddyManager implements IXmlReader
 	}
 
 	/** Heals a target with the best heal the buddy knows. @return true if a heal was cast. */
-	private boolean tryHeal(Buddy state, Player buddy, Player target)
+	private boolean tryHeal(Buddy state, Player buddy, Creature target)
 	{
-		final Skill heal = bestHeal(state, buddy);
+		Skill heal = bestHeal(state, buddy);
+		if ((heal != null) && ModuleSupport.active())
+		{
+			heal = ModuleSupport.choose(buddy, target, ModuleSupport.Category.HEAL, heal, castableHeals(state, buddy));
+		}
 		if ((heal == null) || (buddy.getCurrentMp() < heal.getMpConsume()) || buddy.isSkillDisabled(heal))
 		{
 			return false;
@@ -1379,11 +1448,241 @@ public class PhantomBuddyManager implements IXmlReader
 			{
 				return castBuff(buddy, state.owner, missing);
 			}
+			// Then the rest of the party in range, like a party buffer keeps everyone buffed. One buff per tick, and a
+			// slot another support is already landing is skipped by the shared reservation in castBuff.
+			if (state.owner.isInParty())
+			{
+				for (Player member : state.owner.getParty().getMembers())
+				{
+					if ((member == buddy) || (member == state.owner) || member.isDead() || (buddy.calculateDistance2D(member) > SUPPORT_RANGE))
+					{
+						continue;
+					}
+					final Skill gap = firstMissingBuff(buffs, buddy, member, PhantomBuffs.Tier.MEMBER);
+					if ((gap != null) && castBuff(buddy, member, gap))
+					{
+						return true;
+					}
+				}
+			}
+			// Pets and servitors last, with the fighter kit (FPC-401).
+			for (Summon summon : PhantomPartyManager.partySummons(state.owner))
+			{
+				if (summon.isDead() || (buddy.calculateDistance2D(summon) > SUPPORT_RANGE))
+				{
+					continue;
+				}
+				final Skill gap = firstMissingBuff(buffs, buddy, summon, PhantomBuffs.Tier.MEMBER);
+				if ((gap != null) && castBuff(buddy, summon, gap))
+				{
+					return true;
+				}
+			}
 		}
 		return false;
 	}
 
-	private Skill firstMissingBuff(List<Skill> buffs, Player buddy, Player target, PhantomBuffs.Tier tier)
+	/**
+	 * The most hurt living party member in range under {@code threshold}, other than the buddy itself, that no party
+	 * support is already healing (a critically low one is healed even then), or {@code null}.
+	 */
+	private static Player mostHurtMember(Buddy state, Player buddy, int threshold)
+	{
+		final Player owner = state.owner;
+		if (!owner.isInParty())
+		{
+			return null; // solo: the owner and self heals above already cover it
+		}
+		Player worst = null;
+		int worstPct = threshold;
+		for (Player member : owner.getParty().getMembers())
+		{
+			if ((member == buddy) || member.isDead() || (buddy.calculateDistance2D(member) > SUPPORT_RANGE) || (member.getCurrentHpPercent() >= worstPct))
+			{
+				continue;
+			}
+			if ((member.getCurrentHpPercent() >= FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP) && PhantomPartyManager.getInstance().healCovered(member))
+			{
+				continue;
+			}
+			worst = member;
+			worstPct = member.getCurrentHpPercent();
+		}
+		return worst;
+	}
+
+	/**
+	 * Casts a cleanse that removes what a party member actually carries, the owner first, then the buddy, then the
+	 * rest of the party in range. Chosen each tick from every cleanse it can cast, so one on reuse gives way to another.
+	 * @return whether the buddy acted (cast, or is standing up to cast)
+	 */
+	private static boolean tryCleanse(Player buddy, Player owner)
+	{
+		final List<Skill> cleanses = PhantomPartyManager.castableCleanses(buddy);
+		if (cleanses.isEmpty())
+		{
+			return false;
+		}
+		final Set<AbnormalType> removable = EnumSet.noneOf(AbnormalType.class);
+		for (Skill known : cleanses)
+		{
+			removable.addAll(PhantomPartyManager.cleansableBy(known.getId()));
+		}
+		Player cursed = null;
+		final List<Player> order = new ArrayList<>();
+		order.add(owner);
+		order.add(buddy);
+		if (owner.isInParty())
+		{
+			order.addAll(owner.getParty().getMembers());
+		}
+		for (Player who : order)
+		{
+			if (!who.isDead() && (buddy.calculateDistance2D(who) <= SUPPORT_RANGE) && PhantomPartyManager.carriesRemovable(who, removable))
+			{
+				cursed = who;
+				break;
+			}
+		}
+		if (cursed == null)
+		{
+			return false;
+		}
+		final List<Skill> fitting = new ArrayList<>(cleanses.size());
+		for (Skill known : cleanses)
+		{
+			if (PhantomPartyManager.carriesRemovable(cursed, PhantomPartyManager.cleansableBy(known.getId())))
+			{
+				fitting.add(known);
+			}
+		}
+		final Skill cleanse = ModuleSupport.choose(buddy, cursed, ModuleSupport.Category.CLEANSE, fitting.get(0), fitting);
+		if (!readyToCast(buddy))
+		{
+			return true; // getting up first; cleanse next tick
+		}
+		buddy.setTarget(cursed);
+		buddy.doCast(cleanse);
+		return true;
+	}
+
+	/**
+	 * Casts a party heal when at least {@link PhantomPartyManager#GROUP_HEAL_MIN_TARGETS} party members in range are
+	 * under the group heal threshold, using the strongest group heal it can afford.
+	 * @return whether the buddy acted
+	 */
+	private static boolean tryGroupHeal(Buddy state, Player buddy, Player owner)
+	{
+		if (!owner.isInParty())
+		{
+			return false;
+		}
+		final List<Skill> options = new ArrayList<>();
+		for (int id : PhantomPartyManager.GROUP_HEAL_PRIORITY)
+		{
+			final Skill known = buddy.getKnownSkill(id);
+			if ((known != null) && !buddy.isSkillDisabled(known) && (buddy.getCurrentMp() >= known.getMpConsume()) && PhantomBuffs.canAffordReagent(buddy, known))
+			{
+				options.add(known);
+			}
+		}
+		if (options.isEmpty())
+		{
+			return false;
+		}
+		int hurt = 0;
+		for (Player member : owner.getParty().getMembers())
+		{
+			if (!member.isDead() && (buddy.calculateDistance2D(member) <= SUPPORT_RANGE) && (member.getCurrentHpPercent() < FakePlayersConfig.PHANTOM_HEALER_GROUP_HEAL_HP))
+			{
+				hurt++;
+			}
+		}
+		if (hurt < PhantomPartyManager.GROUP_HEAL_MIN_TARGETS)
+		{
+			return false;
+		}
+		final Skill heal = ModuleSupport.choose(buddy, buddy, ModuleSupport.Category.GROUP_HEAL, options.get(0), options);
+		if (!readyToCast(buddy))
+		{
+			return true;
+		}
+		buddy.setTarget(buddy); // a party heal resolves the whole party from the caster
+		buddy.doCast(heal);
+		return true;
+	}
+
+	/**
+	 * Recharges the most starved mana user in the party below the party Elder threshold, by the same role order
+	 * (healers, then the tank, then other casters, then a bow archer that ran dry). A class that knows Recharge itself
+	 * cannot be recharged in Interlude and is skipped.
+	 * @return whether the buddy acted
+	 */
+	private static boolean tryAutoRecharge(Player buddy, Player owner)
+	{
+		final Skill rech = buddy.getKnownSkill(RECHARGE_ID);
+		if ((rech == null) || buddy.isSkillDisabled(rech) || (buddy.getCurrentMp() < rech.getMpConsume()))
+		{
+			return false;
+		}
+		Player best = null;
+		int bestScore = Integer.MAX_VALUE;
+		for (Player member : owner.isInParty() ? owner.getParty().getMembers() : List.of(owner))
+		{
+			if ((member == buddy) || member.isDead() || (buddy.calculateDistance2D(member) > SUPPORT_RANGE) || (member.getKnownSkill(RECHARGE_ID) != null))
+			{
+				continue;
+			}
+			final int mp = member.getCurrentMpPercent();
+			if (mp >= PhantomPartyManager.RECHARGE_MP_PERCENT)
+			{
+				continue;
+			}
+			final int prio = PhantomPartyManager.rechargePriority(PhantomPartyManager.getInstance().roleOf(member), mp);
+			if (prio < 0)
+			{
+				continue;
+			}
+			final int score = (prio * 1000) + mp;
+			if (score < bestScore)
+			{
+				bestScore = score;
+				best = member;
+			}
+		}
+		if (best == null)
+		{
+			return false;
+		}
+		if (!readyToCast(buddy))
+		{
+			return true;
+		}
+		buddy.setTarget(best);
+		buddy.doCast(rech);
+		return true;
+	}
+
+	/**
+	 * {@code true} if a support buddy is casting an HP heal on {@code target} right now, so the party healers spread to
+	 * someone else instead of stacking heals with it.
+	 * @param target the member a party healer wants to heal
+	 * @return whether a buddy is already healing it
+	 */
+	public boolean isHealing(Creature target)
+	{
+		for (Buddy b : _buddies.values())
+		{
+			final Player npc = b.npc;
+			if (npc.isCastingNow() && (npc.getTarget() == target) && (npc.getLastSkillCast() != null) && isHealSkill(npc.getLastSkillCast().getId()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private Skill firstMissingBuff(List<Skill> buffs, Player buddy, Creature target, PhantomBuffs.Tier tier)
 	{
 		final boolean caster = PhantomBuffs.isCaster(target);
 		for (Skill buff : buffs)
@@ -1426,7 +1725,7 @@ public class PhantomBuddyManager implements IXmlReader
 	}
 
 	/** Chant of Life is keyed on its own id (an HP-gated HoT): {@code true} if it is missing or about to expire. */
-	private static boolean isExpiringById(Player target, int skillId)
+	private static boolean isExpiringById(Creature target, int skillId)
 	{
 		final BuffInfo info = target.getEffectList().getBuffInfoBySkillId(skillId);
 		return (info == null) || (info.getTime() <= BUFF_REFRESH_SECONDS);
@@ -1435,7 +1734,7 @@ public class PhantomBuddyManager implements IXmlReader
 	/**
 	 * Begins a forced (re)buff: every {@code targets} entry is owed a full archetype kit, served one cast per tick.
 	 */
-	private void startRebuff(Buddy state, List<Player> targets)
+	private void startRebuff(Buddy state, List<Creature> targets)
 	{
 		state.rebuffQueue = targets;
 		state.rebuffIdx = 0;
@@ -1444,9 +1743,9 @@ public class PhantomBuddyManager implements IXmlReader
 	}
 
 	/** Every member of a partied owner's group (or just the owner if solo) - the target list for a "buff all" order. */
-	private static List<Player> partyTargets(Player owner)
+	private static List<Creature> partyTargets(Player owner)
 	{
-		final List<Player> targets = new ArrayList<>();
+		final List<Creature> targets = new ArrayList<>();
 		if (owner.isInParty())
 		{
 			targets.addAll(owner.getParty().getMembers());
@@ -1454,6 +1753,13 @@ public class PhantomBuddyManager implements IXmlReader
 		else
 		{
 			targets.add(owner);
+		}
+		for (Summon summon : PhantomPartyManager.partySummons(owner))
+		{
+			if (!summon.isDead())
+			{
+				targets.add(summon); // pets and servitors after the players (FPC-401)
+			}
 		}
 		return targets;
 	}
@@ -1487,7 +1793,7 @@ public class PhantomBuddyManager implements IXmlReader
 		final List<Skill> all = buffList(state, buddy);
 		while ((state.rebuffQueue != null) && !state.rebuffQueue.isEmpty())
 		{
-			final Player target = state.rebuffQueue.get(0);
+			final Creature target = state.rebuffQueue.get(0);
 			if ((target == null) || target.isDead() || (buddy.calculateDistance2D(target) > SUPPORT_RANGE))
 			{
 				state.rebuffQueue.remove(0); // can't reach/buff this one now - skip to the next target
@@ -1542,7 +1848,7 @@ public class PhantomBuddyManager implements IXmlReader
 		return false;
 	}
 
-	private boolean castBuff(Player buddy, Player target, Skill buff)
+	private boolean castBuff(Player buddy, Creature target, Skill buff)
 	{
 		if (buddy.isSkillDisabled(buff))
 		{
@@ -1676,6 +1982,7 @@ public class PhantomBuddyManager implements IXmlReader
 	/** Lazily collect the buddy's maintainable buffs: active, continuous, beneficial, not the heal. */
 	private List<Skill> buffList(Buddy state, Player buddy)
 	{
+		refreshKits(state, buddy);
 		if (state.buffs == null)
 		{
 			final List<Skill> list = new ArrayList<>();
@@ -1691,14 +1998,50 @@ public class PhantomBuddyManager implements IXmlReader
 					list.add(skill);
 				}
 			}
-			state.buffs = list;
+			state.knownBuffs = list;
+			state.buffs = ModuleSupport.buffs(buddy, list);
 		}
 		return state.buffs;
 	}
 
 	/** The strongest heal the buddy can actually cast right now - MP covered and any item reagent (Spirit Ore for Major Heal) in stock; walks down to a cheaper/free heal when the top one is unaffordable. */
+	/** Every buff the buddy knows, ignoring module buff filters (an explicit request from the owner). */
+	private List<Skill> knownBuffs(Buddy state, Player buddy)
+	{
+		buffList(state, buddy);
+		return state.knownBuffs;
+	}
+
+	/** Re-resolves the heal kit and buff list when the buddy's known skills changed (a new skill or a higher level of one). */
+	private static void refreshKits(Buddy state, Player buddy)
+	{
+		final long known = PhantomPartyManager.skillSignature(buddy);
+		if (state.kitSkills != known)
+		{
+			state.kitSkills = known;
+			state.healKitLookedUp = false;
+			state.buffs = null;
+		}
+	}
+
+	/** Every heal the buddy could cast right now, strongest first: the options a support module picks from. */
+	private List<Skill> castableHeals(Buddy state, Player buddy)
+	{
+		bestHeal(state, buddy); // resolves the kit
+		final List<Skill> out = new ArrayList<>();
+		for (Skill s : state.healKit)
+		{
+			if (!buddy.isSkillDisabled(s) && (buddy.getCurrentMp() >= s.getMpConsume()) && PhantomBuffs.canAffordReagent(buddy, s))
+			{
+				out.add(s);
+			}
+		}
+		return out;
+	}
+
 	private Skill bestHeal(Buddy state, Player buddy)
 	{
+		refreshKits(state, buddy);
 		if (!state.healKitLookedUp)
 		{
 			state.healKitLookedUp = true;

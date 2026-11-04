@@ -213,6 +213,12 @@ public class LivingPopulationManager
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
 	private final Random _random = new Random();
 	private volatile ScheduledExecutorService _executor; // read by game threads (GM command, invites)
+	/** Set once the server shuts down (closeForShutdown): every resolver task that starts after it returns at once and a tick in progress stops after its current bot, so none writes a row once the database is closed. */
+	private volatile boolean _closing;
+	/** How long the shutdown waits for the resolver's tick in progress and the last snapshot, then for its thread to end, then for the handoff's game-thread work (together well inside the 120 s the launcher allows the whole save). */
+	private static final long SHUTDOWN_WAIT_MS = 30_000L;
+	private static final long SHUTDOWN_TERMINATE_MS = 10_000L;
+	private static final long SHUTDOWN_HANDOFF_MS = 10_000L;
 	private volatile Thread _resolverThread; // the executor's one thread
 	private Map<String, Integer> _tickOccupancy; // the bots in each zone this resolve tick (resolver thread)
 	private volatile int _targetLevel = 0;
@@ -1338,6 +1344,10 @@ public class LivingPopulationManager
 					if ((item == null) || !item.isTradeable() || (_catalog.vendorPrice(itemId) <= 0L))
 					{
 						return true;
+					}
+					if (isFish(itemId))
+					{
+						return true; // FPC-388: the trader does not stock fish (nobody buys them, so they filled the town stores); the vendor takes them
 					}
 					if (item.getCrystalType() != CrystalType.NONE)
 					{
@@ -3310,7 +3320,7 @@ public class LivingPopulationManager
 			_stockSaving = _townStockDao.load(_townStock);
 			_dao.setTownStock(_stockSaving ? _townStock : null); // a bot's trader sale is saved with its row
 			_handoff.setTownStock(_townStock);
-			FakePlayerStoreFactory.setSupply(new TownShops(_townStock, () -> (_catalog == null) ? List.of() : _catalog.towns(), (id, adena) -> payOwner(id, adena, EconomyLedger.Flow.STORE_SALES, null), this::shotFloor, this::storePrice));
+			FakePlayerStoreFactory.setSupply(new TownShops(_townStock, () -> (_catalog == null) ? List.of() : _catalog.towns(), (id, adena) -> payOwner(id, adena, EconomyLedger.Flow.STORE_SALES, null), this::shotFloor, this::storePrice, this::isFish));
 		}
 		else
 		{
@@ -3481,6 +3491,32 @@ public class LivingPopulationManager
 	{
 		_questKillListeners.forEach(listener -> listener.getContainer().removeListener(listener));
 		_questKillListeners.clear();
+	}
+
+	/**
+	 * Called by the server's shutdown before players are saved and the database is closed (FPC-402). The resolver has a thread of its own, which the
+	 * server's thread pools do not stop, so a tick still running would go on writing bot rows after the connection pool closed and those saves were
+	 * lost. In order: every resolver task that starts from now returns at once and the tick in progress stops after the bot it is on; one last
+	 * snapshot (clock, market, stock, clans) is saved on the resolver thread; the resolver is stopped and its end awaited; then the hot/cold handoff is
+	 * quiesced (no new activation, the game-thread work it dispatched finished) and every hot bot's progress is written to its row. The characters
+	 * themselves are saved by the shutdown right after this, as before.
+	 */
+	public void closeForShutdown()
+	{
+		_closing = true;
+		final ScheduledExecutorService executor = _executor;
+		if (executor != null)
+		{
+			final ResolverShutdown.Outcome outcome = ResolverShutdown.close(executor, this::writeSnapshot, SHUTDOWN_WAIT_MS, SHUTDOWN_TERMINATE_MS);
+			switch (outcome)
+			{
+				case CLEAN -> LOGGER.info("LivingPopulation: resolver stopped for shutdown, last snapshot saved.");
+				case NO_SNAPSHOT -> LOGGER.warning("LivingPopulation: the resolver stopped for shutdown without its last snapshot (it was still busy after " + (SHUTDOWN_WAIT_MS / 1000L) + "s, or the snapshot failed).");
+				case STILL_RUNNING -> LOGGER.severe("LivingPopulation: the resolver did not stop within " + ((SHUTDOWN_WAIT_MS + SHUTDOWN_TERMINATE_MS) / 1000L) + "s of the shutdown; anything it writes after the database closes is lost.");
+			}
+		}
+		stopRaidMeasurer();
+		_handoff.quiesceForShutdown(SHUTDOWN_HANDOFF_MS);
 	}
 
 	/**
@@ -3794,6 +3830,10 @@ public class LivingPopulationManager
 	 */
 	private void resolveLoop(ScheduledExecutorService executor)
 	{
+		if (_closing)
+		{
+			return; // the server is shutting down: no tick, and no next one
+		}
 		final long started = System.currentTimeMillis();
 		final long interval = _config.resolveIntervalMs();
 		final int speed = LivingClock.speed();
@@ -4015,6 +4055,10 @@ public class LivingPopulationManager
 		int index = (size == 0) ? 0 : (_resolveCursor % size);
 		while ((examined < size) && (resolved < batch))
 		{
+			if (_closing)
+			{
+				break; // the server is shutting down: the bots not reached yet resolve on the next run
+			}
 			final ColdBot bot = _bots.get(index);
 			index = (index + 1) % size;
 			examined++;
@@ -4581,6 +4625,34 @@ public class LivingPopulationManager
 			value += items.sellPrice(fish.getKey()) * fish.getValue();
 		}
 		bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + value));
+	}
+
+	private volatile Set<Integer> _fishItems; // FishData's normal grade fish and treasure chests, the catches of bot fishing; built on first use
+
+	/**
+	 * @param itemId an item
+	 * @return whether it is a fish (or fishing chest) a bot can catch: the town trader never stocks these and a vendor's store shows at most one
+	 */
+	boolean isFish(int itemId)
+	{
+		Set<Integer> fish = _fishItems;
+		if (fish == null)
+		{
+			fish = new HashSet<>();
+			for (int level = 1; level <= 27; level++)
+			{
+				for (int group = 0; group <= 3; group++) // wide, swift, ugly, fish_box: the groups the bots' green lure draws (ColdFishing.group)
+				{
+					for (org.l2jmobius.gameserver.model.fishing.Fish f : org.l2jmobius.gameserver.data.xml.FishData.getInstance().getFish(level, group, 1))
+					{
+						fish.add(f.getItemId());
+					}
+				}
+			}
+			fish = Set.copyOf(fish);
+			_fishItems = fish;
+		}
+		return fish.contains(itemId);
 	}
 
 	private void endFishing(ColdBot bot, long now, ColdLife.Context life, long lurePrice)
@@ -5418,6 +5490,10 @@ public class LivingPopulationManager
 
 	private void safeMoveTick()
 	{
+		if (_closing)
+		{
+			return;
+		}
 		try
 		{
 			_handoff.moveTick();
@@ -5430,6 +5506,10 @@ public class LivingPopulationManager
 
 	private void safeHandoffTick()
 	{
+		if (_closing)
+		{
+			return;
+		}
 		if (LivingClock.speed() > 1)
 		{
 			return; // a faster clock is for the cold simulation only: no bot goes hot (or is moved by the hot tick) meanwhile
@@ -5447,6 +5527,16 @@ public class LivingPopulationManager
 	}
 
 	private void safeSnapshotTick()
+	{
+		if (_closing)
+		{
+			return;
+		}
+		writeSnapshot();
+	}
+
+	/** The snapshot itself: the periodic tick, and once more at shutdown (closeForShutdown) after the resolver's last tick. */
+	private void writeSnapshot()
 	{
 		saveClock(); // first, on its own: a failure further down must not skip it
 		try
@@ -6091,6 +6181,15 @@ public class LivingPopulationManager
 		final int[] pet = coldPet(bot);
 		final String key = coldBodyKey(bot, reagents, given, newbie, pet);
 		Player body = bodies.get(key);
+		if ((body != null) && (bodies == _coldBodies) && !ColdBody.isIntact(body, bot.getLevel()))
+		{
+			// A real debuff or damage put on the body in an earlier fight killed it, and the server's death penalty took its experience, its level and
+			// most of its skills (Player.calculateDeathExpPenalty, checkPlayerSkills). Build it again, and measure its rows again (FPC-403).
+			bodies.remove(key);
+			_coldRows.remove(key);
+			disposeColdBody(body);
+			body = null;
+		}
 		if (body == null)
 		{
 			body = ColdBody.bot(bot.getClassId(), bot.getLevel(), (bot.getSkills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, gear, bot.getEnchants());
@@ -9423,11 +9522,35 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** How long before its clan's siege a member on its subclass switches to its main class. */
+	private static final long SIEGE_LEAD_MS = 2L * 3_600_000L;
+
+	/** @return whether the clan is in a castle siege (attacking or defending) that is on or starts within {@link #SIEGE_LEAD_MS} */
+	private static boolean siegeSoon(int clanId)
+	{
+		final long now = System.currentTimeMillis();
+		for (org.l2jmobius.gameserver.model.siege.Castle castle : org.l2jmobius.gameserver.managers.CastleManager.getInstance().getCastles())
+		{
+			final org.l2jmobius.gameserver.model.siege.Siege siege = castle.getSiege();
+			if ((siege == null) || ((siege.getAttackerClan(clanId) == null) && (siege.getDefenderClan(clanId) == null) && (castle.getOwnerId() != clanId)))
+			{
+				continue;
+			}
+			final long start = siege.getSiegeDate().getTimeInMillis();
+			if (siege.isInProgress() || ((start > now) && ((start - now) <= SIEGE_LEAD_MS)))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private void startClans()
 	{
 		// The clan quests under way are saved and put back below; a member held on a run that is not put back goes back to hunting (releaseClanQuests).
 		saveClanQuests();
 		final LivingSieges sieges = _clansOn ? new LivingSieges(_random, siegeProfiles()) : null;
+		ColdLife.setSiegeSoon(_clansOn ? LivingPopulationManager::siegeSoon : null); // a member on its subclass plays its main class for its clan's siege
 		final Set<Long> held = new HashSet<>();
 		if ((sieges != null) && (_raids != null) && (_raidConfig != null)) // the siege director runs with the raid director (resolve tick)
 		{

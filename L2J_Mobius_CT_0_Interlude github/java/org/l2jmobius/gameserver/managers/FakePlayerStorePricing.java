@@ -64,6 +64,68 @@ public final class FakePlayerStorePricing
 	}
 
 	/**
+	 * The extra price multiplier for an item kind whose NPC reference price is far below what players pay for it
+	 * (FPC-397): recipes, crafting materials and parts, and blessed enchant scrolls. Every other kind keeps 1.
+	 * Takes the etc item type by name so this class stays free of server types.
+	 * @param etcItemType the item's etc item type name ({@code EtcItemType#name()}), or {@code null} for gear
+	 * @param recipe the multiplier for recipes
+	 * @param material the multiplier for crafting materials and parts
+	 * @param blessedScroll the multiplier for blessed enchant scrolls
+	 * @return the multiplier, 1.0 for any other kind or for a non-positive configured value
+	 */
+	public static double categoryMultiplier(String etcItemType, double recipe, double material, double blessedScroll)
+	{
+		if (etcItemType == null)
+		{
+			return 1.0;
+		}
+		final double value;
+		switch (etcItemType)
+		{
+			case "RECIPE":
+			{
+				value = recipe;
+				break;
+			}
+			case "MATERIAL":
+			{
+				value = material;
+				break;
+			}
+			case "BLESS_SCRL_ENCHANT_WP":
+			case "BLESS_SCRL_ENCHANT_AM":
+			{
+				value = blessedScroll;
+				break;
+			}
+			default:
+			{
+				return 1.0;
+			}
+		}
+		return (value > 0) ? value : 1.0;
+	}
+
+	/**
+	 * The share of its store reference a bot bids for a piece of gear (FPC-398), from the configured range made safe:
+	 * both ends within 0.01 to 0.99 and the low end not above the high end. Staying under 1.0, the lowest a bot store
+	 * asks for gear, means a piece bought from one bot never sells to another at a profit.
+	 * @param min the configured low end
+	 * @param max the configured high end
+	 * @return a two-element {@code {low, high}} range
+	 */
+	public static double[] gearBidRange(double min, double max)
+	{
+		final double low = Math.max(0.01, Math.min(0.99, Double.isNaN(min) ? 0.6 : min));
+		final double high = Math.max(low, Math.min(0.99, Double.isNaN(max) ? 0.95 : max));
+		return new double[]
+		{
+			low,
+			high
+		};
+	}
+
+	/**
 	 * Price multiplier for an enchanted item. Safe enchants (+1..+3) add a little; beyond +3 (the risky range) each
 	 * level compounds, because the odds of getting there fall. The effect scales with grade (an enchanted D weapon is
 	 * worth far less than an enchanted S one). +0 and non-positive levels are always 1.0; the result is capped at +16.

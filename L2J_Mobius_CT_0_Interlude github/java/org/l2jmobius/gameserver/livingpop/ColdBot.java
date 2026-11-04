@@ -1254,6 +1254,12 @@ public class ColdBot
 		_noble = noble;
 	}
 
+	/** @return the class it is not playing now (its main class while on its subclass, and the other way round), or null without a subclass */
+	public synchronized ClassRecord otherClass()
+	{
+		return ClassRecord.decode(_otherClass);
+	}
+
 	/** @return the level of its main class, wherever it is now */
 	public synchronized int getMainLevel()
 	{

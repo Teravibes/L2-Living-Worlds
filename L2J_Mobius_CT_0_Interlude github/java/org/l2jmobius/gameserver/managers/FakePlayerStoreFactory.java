@@ -22,6 +22,7 @@ package org.l2jmobius.gameserver.managers;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
@@ -53,7 +54,9 @@ import org.l2jmobius.gameserver.model.item.type.ItemType;
  * <li><b>Realistic pricing</b> - each line is {@link ItemTemplate#getReferencePrice()} times a small
  * markup (sellers ask above, buyers offer below). No hand-tuned price list to maintain. The whole scale is
  * shifted by the live {@code FakePlayerStorePriceMultiplier} rate ({@link #effRef(int)}), so a server on an
- * inflated adena rate can raise store prices to match with one knob without changing the relative prices.</li>
+ * inflated adena rate can raise store prices to match with one knob without changing the relative prices.
+ * Recipes, crafting materials and parts, and blessed enchant scrolls get an extra multiplier on top
+ * ({@link #effRef(ItemTemplate)}, FPC-397), since their reference prices are far below what players pay for them.</li>
  * <li><b>Grade scarcity</b> - equipment is picked by a weighted grade roll (no-grade/D common, S
  * extremely rare) and additionally capped by the vendor's level, so a low-level town never floods with
  * S-grade and high grades stay scarce everywhere.</li>
@@ -409,7 +412,7 @@ public class FakePlayerStoreFactory
 		}
 
 		final int count = Rnd.get(SHOT_STACK_MIN, SHOT_STACK_MAX);
-		final int price = priced(effRef(item.getReferencePrice()), 1.0, 1.25);
+		final int price = priced(effRef(item), 1.0, 1.25);
 		stock.add(line(item, 0, count, price));
 	}
 
@@ -624,7 +627,7 @@ public class FakePlayerStoreFactory
 	/** Effective reference price including the enchant multiplier (a no-op at +0 or with enchant pricing off). */
 	private static int enchantedRef(ItemTemplate item, int enchant)
 	{
-		final int ref = effRef(item.getReferencePrice());
+		final int ref = effRef(item);
 		if (!FakePlayersConfig.TRADE_AD_ENCHANT_PRICING || (enchant <= 0) || !item.isEnchantable())
 		{
 			return ref;
@@ -757,7 +760,7 @@ public class FakePlayerStoreFactory
 		{
 			return true; // unknown item - no reference band to enforce
 		}
-		return clampDealPrice(unitPrice, effRef(item.getReferencePrice()), selling) == unitPrice;
+		return clampDealPrice(unitPrice, effRef(item), selling) == unitPrice;
 	}
 
 	/**
@@ -769,6 +772,21 @@ public class FakePlayerStoreFactory
 	private static int effRef(int referencePrice)
 	{
 		return FakePlayerStorePricing.effectiveReference(referencePrice, RatesConfig.RATE_FAKE_PLAYER_STORE_PRICE);
+	}
+
+	/**
+	 * {@link #effRef(int)} for an item, with the extra multiplier of its kind (FPC-397): recipes, crafting materials and
+	 * parts, and blessed enchant scrolls are priced above their reference, since the reference undervalues them. No NPC
+	 * shop that stands in the world sells any of these, so a bot BUY store at this price never bids above a shop's ask.
+	 * Items in {@code FakePlayerStoreCategoryPriceExcludedItems} (cheap to come by) keep the plain reference.
+	 */
+	private static int effRef(ItemTemplate item)
+	{
+		final boolean excluded = Arrays.binarySearch(RatesConfig.FAKE_PLAYER_STORE_CATEGORY_PRICE_EXCLUDED, item.getId()) >= 0;
+		final String kind = (!excluded && (item.getItemType() instanceof EtcItemType type)) ? type.name() : null;
+		final double extra = FakePlayerStorePricing.categoryMultiplier(kind, RatesConfig.RATE_FAKE_PLAYER_STORE_RECIPE_PRICE, RatesConfig.RATE_FAKE_PLAYER_STORE_MATERIAL_PRICE, RatesConfig.RATE_FAKE_PLAYER_STORE_BLESSED_SCROLL_PRICE);
+		final double base = (RatesConfig.RATE_FAKE_PLAYER_STORE_PRICE > 0) ? RatesConfig.RATE_FAKE_PLAYER_STORE_PRICE : 1.0;
+		return FakePlayerStorePricing.effectiveReference(item.getReferencePrice(), base * extra);
 	}
 
 	/** @return the unit price a supply offer asks for itself, never below its lowest price, clamped to a valid positive int */
@@ -851,7 +869,7 @@ public class FakePlayerStoreFactory
 			final ItemTemplate item = items.contains(offer.itemId()) ? ItemData.getInstance().getTemplate(offer.itemId()) : null;
 			if ((item != null) && (offer.count() > 0))
 			{
-				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (offer.price() > 0) ? supplyPrice(offer) : (int) Math.min(Integer.MAX_VALUE, (offer.minPrice() > 0) ? offer.minPrice() : priced(effRef(item.getReferencePrice()), 1.0, 1.4)), offer.source()));
+				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (offer.price() > 0) ? supplyPrice(offer) : (int) Math.min(Integer.MAX_VALUE, (offer.minPrice() > 0) ? offer.minPrice() : priced(effRef(item), 1.0, 1.4)), offer.source()));
 			}
 		}
 		return stock;
@@ -923,7 +941,7 @@ public class FakePlayerStoreFactory
 			final ItemTemplate item = ItemData.getInstance().getTemplate(offer.itemId());
 			if (item != null)
 			{
-				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (offer.price() > 0) ? supplyPrice(offer) : (int) Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), priced(effRef(item.getReferencePrice()), 1.0, 1.4))), offer.source()));
+				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (offer.price() > 0) ? supplyPrice(offer) : (int) Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), priced(effRef(item), 1.0, 1.4))), offer.source()));
 				return true;
 			}
 		}
@@ -976,7 +994,7 @@ public class FakePlayerStoreFactory
 			final ItemTemplate item = ItemData.getInstance().getTemplate(offer.itemId());
 			if ((item != null) && (offer.count() > 0))
 			{
-				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (offer.price() > 0) ? supplyPrice(offer) : (int) Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), priced(effRef(item.getReferencePrice()), 1.0, 1.4))), offer.source()));
+				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (offer.price() > 0) ? supplyPrice(offer) : (int) Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), priced(effRef(item), 1.0, 1.4))), offer.source()));
 			}
 		}
 		if (stock.size() < MIN_SUPPLY_LINES)
@@ -1023,7 +1041,7 @@ public class FakePlayerStoreFactory
 			}
 			final int count = bulk ? bulkAmount(item.getReferencePrice()) : 1;
 			final int enchant = (!bulk && (item.getCrystalType().ordinal() >= 1) && (Rnd.get(100) < 15)) ? Rnd.get(1, 4) : 0;
-			final int price = priced(effRef(item.getReferencePrice()), bulk ? 1.0 : 1.0, bulk ? 1.4 : 1.7);
+			final int price = priced(effRef(item), bulk ? 1.0 : 1.0, bulk ? 1.4 : 1.7);
 			stock.add(line(item, enchant, count, price));
 		}
 		return stock;
@@ -1051,7 +1069,7 @@ public class FakePlayerStoreFactory
 				continue;
 			}
 			final int count = bulk ? bulkAmount(item.getReferencePrice()) : Rnd.get(1, 3);
-			final int price = priced(effRef(item.getReferencePrice()), 0.45, 0.8);
+			final int price = priced(effRef(item), 0.45, 0.8);
 			stock.add(line(item, 0, count, price));
 		}
 		return stock;

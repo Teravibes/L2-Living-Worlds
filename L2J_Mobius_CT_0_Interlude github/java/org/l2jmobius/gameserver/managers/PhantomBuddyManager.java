@@ -49,7 +49,9 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.actor.Summon;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.actor.instance.Monster;
 import org.l2jmobius.gameserver.model.groups.Party;
@@ -174,7 +176,7 @@ public class PhantomBuddyManager implements IXmlReader
 		long castSince; // when the current cast began, so a wedged cast can be aborted instead of freezing the buddy
 		boolean rebuffing; // "rebuff" order: recast the whole kit regardless of time left
 		int rebuffIdx; // which buff in the list is next for the current target
-		List<Player> rebuffQueue; // targets still owed a full kit (owner only, a named member, or the whole party)
+		List<Creature> rebuffQueue; // targets still owed a full kit (owner only, a named member, or the whole party with its pets)
 		Set<Integer> rebuffPartyCast; // party-wide buffs (chants, songs, dances) this order already cast (FPC-364)
 		boolean healNow; // "heal me" order: heal the owner once even at full HP
 		Skill pendingBuff; // "give me X" / "X on <name>" order: a specific buff to cast next tick
@@ -1277,6 +1279,32 @@ public class PhantomBuddyManager implements IXmlReader
 			return true;
 		}
 
+		// 1f) Then party pets and servitors below the same threshold (FPC-401).
+		final Summon hurtPet = PhantomPartyManager.mostHurtSummon(buddy, owner, FakePlayersConfig.PHANTOM_HEALER_PARTY_HP, SUPPORT_RANGE);
+		if ((hurtPet != null) && tryHeal(state, buddy, hurtPet))
+		{
+			return true;
+		}
+
+		// 1g) Raise a dead pet once every player is up and healed (FPC-401). Servitors vanish on death, so pets only.
+		if ((res != null) && !buddy.isSkillDisabled(res) && (buddy.getCurrentMp() >= res.getMpConsume()))
+		{
+			final Summon pet = PhantomPartyManager.petCorpse(buddy, owner, SUPPORT_RANGE, now);
+			if (pet != null)
+			{
+				if (!readyToCast(buddy))
+				{
+					return true;
+				}
+				if (PhantomBuffs.claimRes(pet.getObjectId(), buddy.getObjectId(), RES_CLAIM_MS))
+				{
+					buddy.setTarget(pet);
+					buddy.doCast(res);
+				}
+				return true;
+			}
+		}
+
 		// 1b) On-demand Recharge order ("recharge" / "recharge <name>"): keep refilling the requested member's MP every
 		// tick until it is full or the owner says stop. Placed below res and the reactive heals so a fallen or dying
 		// party member still wins the tick; recharge resumes once nobody needs saving.
@@ -1372,7 +1400,7 @@ public class PhantomBuddyManager implements IXmlReader
 	}
 
 	/** Heals a target with the best heal the buddy knows. @return true if a heal was cast. */
-	private boolean tryHeal(Buddy state, Player buddy, Player target)
+	private boolean tryHeal(Buddy state, Player buddy, Creature target)
 	{
 		Skill heal = bestHeal(state, buddy);
 		if ((heal != null) && ModuleSupport.active())
@@ -1435,6 +1463,19 @@ public class PhantomBuddyManager implements IXmlReader
 					{
 						return true;
 					}
+				}
+			}
+			// Pets and servitors last, with the fighter kit (FPC-401).
+			for (Summon summon : PhantomPartyManager.partySummons(state.owner))
+			{
+				if (summon.isDead() || (buddy.calculateDistance2D(summon) > SUPPORT_RANGE))
+				{
+					continue;
+				}
+				final Skill gap = firstMissingBuff(buffs, buddy, summon, PhantomBuffs.Tier.MEMBER);
+				if ((gap != null) && castBuff(buddy, summon, gap))
+				{
+					return true;
 				}
 			}
 		}
@@ -1628,7 +1669,7 @@ public class PhantomBuddyManager implements IXmlReader
 	 * @param target the member a party healer wants to heal
 	 * @return whether a buddy is already healing it
 	 */
-	public boolean isHealing(Player target)
+	public boolean isHealing(Creature target)
 	{
 		for (Buddy b : _buddies.values())
 		{
@@ -1641,7 +1682,7 @@ public class PhantomBuddyManager implements IXmlReader
 		return false;
 	}
 
-	private Skill firstMissingBuff(List<Skill> buffs, Player buddy, Player target, PhantomBuffs.Tier tier)
+	private Skill firstMissingBuff(List<Skill> buffs, Player buddy, Creature target, PhantomBuffs.Tier tier)
 	{
 		final boolean caster = PhantomBuffs.isCaster(target);
 		for (Skill buff : buffs)
@@ -1684,7 +1725,7 @@ public class PhantomBuddyManager implements IXmlReader
 	}
 
 	/** Chant of Life is keyed on its own id (an HP-gated HoT): {@code true} if it is missing or about to expire. */
-	private static boolean isExpiringById(Player target, int skillId)
+	private static boolean isExpiringById(Creature target, int skillId)
 	{
 		final BuffInfo info = target.getEffectList().getBuffInfoBySkillId(skillId);
 		return (info == null) || (info.getTime() <= BUFF_REFRESH_SECONDS);
@@ -1693,7 +1734,7 @@ public class PhantomBuddyManager implements IXmlReader
 	/**
 	 * Begins a forced (re)buff: every {@code targets} entry is owed a full archetype kit, served one cast per tick.
 	 */
-	private void startRebuff(Buddy state, List<Player> targets)
+	private void startRebuff(Buddy state, List<Creature> targets)
 	{
 		state.rebuffQueue = targets;
 		state.rebuffIdx = 0;
@@ -1702,9 +1743,9 @@ public class PhantomBuddyManager implements IXmlReader
 	}
 
 	/** Every member of a partied owner's group (or just the owner if solo) - the target list for a "buff all" order. */
-	private static List<Player> partyTargets(Player owner)
+	private static List<Creature> partyTargets(Player owner)
 	{
-		final List<Player> targets = new ArrayList<>();
+		final List<Creature> targets = new ArrayList<>();
 		if (owner.isInParty())
 		{
 			targets.addAll(owner.getParty().getMembers());
@@ -1712,6 +1753,13 @@ public class PhantomBuddyManager implements IXmlReader
 		else
 		{
 			targets.add(owner);
+		}
+		for (Summon summon : PhantomPartyManager.partySummons(owner))
+		{
+			if (!summon.isDead())
+			{
+				targets.add(summon); // pets and servitors after the players (FPC-401)
+			}
 		}
 		return targets;
 	}
@@ -1745,7 +1793,7 @@ public class PhantomBuddyManager implements IXmlReader
 		final List<Skill> all = buffList(state, buddy);
 		while ((state.rebuffQueue != null) && !state.rebuffQueue.isEmpty())
 		{
-			final Player target = state.rebuffQueue.get(0);
+			final Creature target = state.rebuffQueue.get(0);
 			if ((target == null) || target.isDead() || (buddy.calculateDistance2D(target) > SUPPORT_RANGE))
 			{
 				state.rebuffQueue.remove(0); // can't reach/buff this one now - skip to the next target
@@ -1800,7 +1848,7 @@ public class PhantomBuddyManager implements IXmlReader
 		return false;
 	}
 
-	private boolean castBuff(Player buddy, Player target, Skill buff)
+	private boolean castBuff(Player buddy, Creature target, Skill buff)
 	{
 		if (buddy.isSkillDisabled(buff))
 		{

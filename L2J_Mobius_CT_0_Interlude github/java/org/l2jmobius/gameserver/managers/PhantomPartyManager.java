@@ -556,7 +556,7 @@ public class PhantomPartyManager
 		boolean rebuffing; // "rebuff" order: recast the full kit regardless of time left
 		int rebuffIdx; // which buff in the list is next for the current target
 		int rebuffRefusals; // consecutive native refusals of the current rebuff buff (skipped at REBUFF_MAX_REFUSALS)
-		List<Player> rebuffQueue; // targets still owed a full kit (leader only, a named member, or the whole party)
+		List<Creature> rebuffQueue; // targets still owed a full kit (leader only, a named member, or the whole party with its pets)
 		Set<Integer> rebuffPartyCast; // party-wide buffs (chants, songs, dances) this order already cast (FPC-364)
 		boolean healNow; // "heal me" order: heal the leader once even at full HP
 		Skill pendingBuff; // "give me X" / "X on <name>" order: a specific buff to cast next tick
@@ -2570,7 +2570,7 @@ public class PhantomPartyManager
 	 * spot a re-cast loop, e.g. two different skills fighting over the same abnormal slot). Toggle with the existing
 	 * {@code //phantom debug on|off}. {@code via} says which path issued it (upkeep / rebuff / on-demand).
 	 */
-	private void dbgBuff(Player npc, Player target, Skill buff, String via)
+	private void dbgBuff(Player npc, Creature target, Skill buff, String via)
 	{
 		if (DEBUG && (buff != null))
 		{
@@ -6949,7 +6949,7 @@ public class PhantomPartyManager
 		return PhantomCombatActions.execute(npc, null, state.play, action, false) == PhantomCombatController.Outcome.STARTED;
 	}
 
-	private static boolean castClaimedBuff(Member state, Player target, Skill buff)
+	private static boolean castClaimedBuff(Member state, Creature target, Skill buff)
 	{
 		if (castManaged(state, buff))
 		{
@@ -7391,6 +7391,23 @@ public class PhantomPartyManager
 				castManaged(state, res);
 				return;
 			}
+			// Then a dead pet, once no player is waiting (FPC-401).
+			final Summon pet = petCorpse(npc, owner, SUPPORT_RANGE, now);
+			if (pet != null)
+			{
+				if (!readyToCast(npc))
+				{
+					return;
+				}
+				if (!PhantomBuffs.claimRes(pet.getObjectId(), npc.getObjectId(), RES_CLAIM_MS))
+				{
+					return;
+				}
+				dbg("RES " + npc.getName() + " rezzing pet '" + pet.getName() + "'");
+				npc.setTarget(pet);
+				castManaged(state, res);
+				return;
+			}
 		}
 
 		// 2b) Step out of a telegraphed raid AoE - but only now that nobody is dying (emergency heal), debuffed (cleanse)
@@ -7487,6 +7504,26 @@ public class PhantomPartyManager
 				if (castManaged(state, h))
 				{
 					_healedThisTick.add(worst.getObjectId());
+				}
+				return;
+			}
+		}
+
+		// 4a) Pets and servitors: heal the most hurt one below the party threshold once no player needs a heal (FPC-401).
+		final Summon hurtPet = mostHurtSummon(npc, owner, raid ? FakePlayersConfig.PHANTOM_HEALER_RAID_HP : FakePlayersConfig.PHANTOM_HEALER_PARTY_HP, SUPPORT_RANGE);
+		if (hurtPet != null)
+		{
+			final Skill h = supportChoice(state, hurtPet, ModuleSupport.Category.HEAL, anyAffordableHeal(state));
+			if ((h != null) && !npc.isSkillDisabled(h) && (npc.getCurrentMp() >= h.getMpConsume()))
+			{
+				if (!readyToCast(npc))
+				{
+					return;
+				}
+				npc.setTarget(hurtPet);
+				if (castManaged(state, h))
+				{
+					_healedThisTick.add(hurtPet.getObjectId());
 				}
 				return;
 			}
@@ -7759,7 +7796,7 @@ public class PhantomPartyManager
 	 * @param target the member the buddy wants to heal
 	 * @return whether a party support is already healing it
 	 */
-	public boolean healCovered(Player target)
+	public boolean healCovered(Creature target)
 	{
 		if (_healedThisTick.contains(target.getObjectId()))
 		{
@@ -7793,7 +7830,7 @@ public class PhantomPartyManager
 	 * wasting MP and reading as several supports piling buffs on one person. The complementary buffs (a Prophet's
 	 * fighter kit, an Elder's caster kit) are unaffected - only a genuine same-buff/same-target collision is skipped.
 	 */
-	private boolean beingBuffedByAnother(Member state, Player target, Skill buff)
+	private boolean beingBuffedByAnother(Member state, Creature target, Skill buff)
 	{
 		for (Member m : _members.values())
 		{
@@ -8265,7 +8302,90 @@ public class PhantomPartyManager
 				return true;
 			}
 		}
+		// Pets and servitors last, with the fighter kit, once every player is covered (FPC-401).
+		for (Summon summon : partySummons(owner))
+		{
+			if (castFirstMissing(state, summon, PhantomBuffs.Tier.MEMBER))
+			{
+				return true;
+			}
+		}
 		return false;
+	}
+
+	/**
+	 * The pets and servitors of the party's players (or of the solo leader), dead ones included so a pet corpse can be
+	 * raised. {@code Party.getMembers()} holds players only, so the support scans add these on their own (FPC-401).
+	 * @param owner the party leader
+	 * @return every summon out in the party
+	 */
+	static List<Summon> partySummons(Player owner)
+	{
+		List<Summon> out = null;
+		for (Player member : owner.isInParty() ? owner.getParty().getMembers() : List.of(owner))
+		{
+			final Summon summon = member.getSummon();
+			if (summon != null)
+			{
+				if (out == null)
+				{
+					out = new ArrayList<>(4);
+				}
+				out.add(summon);
+			}
+		}
+		return (out == null) ? List.of() : out;
+	}
+
+	/**
+	 * The most hurt living pet or servitor in range under {@code threshold}, for {@code healer}, that nobody is already
+	 * healing (critically low ones even then), or {@code null}.
+	 */
+	static Summon mostHurtSummon(Player healer, Player owner, int threshold, int range)
+	{
+		Summon worst = null;
+		int worstPct = threshold;
+		for (Summon summon : partySummons(owner))
+		{
+			final int pct = (int) ((summon.getCurrentHp() * 100) / Math.max(1, summon.getMaxHp()));
+			if (summon.isDead() || (healer.calculateDistance2D(summon) > range) || (pct >= worstPct))
+			{
+				continue;
+			}
+			if ((pct >= FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP) && (getInstance().healCovered(summon) || PhantomBuddyManager.getInstance().isHealing(summon)))
+			{
+				continue;
+			}
+			worst = summon;
+			worstPct = pct;
+		}
+		return worst;
+	}
+
+	/**
+	 * A dead pet in range that Resurrection can raise (servitors vanish on death) and that nobody is raising yet, or
+	 * {@code null}. A pet whose owner already has a revive offer pending is skipped.
+	 */
+	static Summon petCorpse(Player rezzer, Player owner, int range, long now)
+	{
+		for (Summon summon : partySummons(owner))
+		{
+			if (!summon.isPet() || !summon.isDead() || (rezzer.calculateDistance2D(summon) > range))
+			{
+				continue;
+			}
+			final Player master = summon.getOwner();
+			if ((master != null) && master.isReviveRequested() && master.isRevivingPet())
+			{
+				continue;
+			}
+			if (PhantomBuffs.isResClaimed(summon.getObjectId(), rezzer.getObjectId(), now))
+			{
+				continue;
+			}
+			return summon;
+		}
+		return null;
 	}
 
 	/** The players the support keeps buffed: the leader's party if grouped, otherwise just the leader (solo). */
@@ -8275,13 +8395,13 @@ public class PhantomPartyManager
 	}
 
 	/** True if this buff target is a TANK (recruited role or, for the human leader, its class role) - used to withhold Berserker Spirit. */
-	private static boolean isTankTarget(Player target)
+	private static boolean isTankTarget(Creature target)
 	{
-		return PhantomManager.roleForClass(target.getPlayerClass()) == PartyRole.TANK;
+		return target.isPlayer() && (PhantomManager.roleForClass(target.asPlayer().getPlayerClass()) == PartyRole.TANK);
 	}
 
 	/** Begins a forced (re)buff: every {@code targets} entry is owed a full archetype kit, served one cast per tick. */
-	private void startRebuff(Member state, List<Player> targets)
+	private void startRebuff(Member state, List<Creature> targets)
 	{
 		state.rebuffQueue = targets;
 		state.rebuffIdx = 0;
@@ -8296,7 +8416,7 @@ public class PhantomPartyManager
 	 * {@code getMembers()} would follow the party-list order and could buff a DD before the party's own healers/
 	 * buffers - this guarantees the intended self -> support -> user -> members order for the explicit order too.
 	 */
-	private List<Player> partyTargets(Member state)
+	private List<Creature> partyTargets(Member state)
 	{
 		final Player owner = state.owner;
 		final Player self = state.npc;
@@ -8316,7 +8436,15 @@ public class PhantomPartyManager
 			ordered.add(owner); // the human leader
 		}
 		ordered.addAll(source); // everyone else, in party order (already-queued targets are skipped by the set)
-		return new ArrayList<>(ordered);
+		final List<Creature> out = new ArrayList<>(ordered);
+		for (Summon summon : partySummons(owner))
+		{
+			if (!summon.isDead())
+			{
+				out.add(summon); // pets and servitors last, after every player (FPC-401)
+			}
+		}
+		return out;
 	}
 
 	/**
@@ -8368,7 +8496,7 @@ public class PhantomPartyManager
 		final List<Skill> all = buffs(state);
 		while ((state.rebuffQueue != null) && !state.rebuffQueue.isEmpty())
 		{
-			final Player target = state.rebuffQueue.get(0);
+			final Creature target = state.rebuffQueue.get(0);
 			if ((target == null) || target.isDead() || (npc.calculateDistance2D(target) > SUPPORT_RANGE))
 			{
 				state.rebuffQueue.remove(0); // can't reach/buff this one now - skip to the next target
@@ -8449,7 +8577,7 @@ public class PhantomPartyManager
 	}
 
 	/** Casts the first buff this target is missing/about-to-lose that its archetype + tier actually wants. */
-	private boolean castFirstMissing(Member state, Player target, PhantomBuffs.Tier tier)
+	private boolean castFirstMissing(Member state, Creature target, PhantomBuffs.Tier tier)
 	{
 		final Player npc = state.npc;
 		if (target.isDead() || (npc.calculateDistance2D(target) > SUPPORT_RANGE))

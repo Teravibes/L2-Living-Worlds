@@ -226,7 +226,7 @@ public class Say2 extends ClientPacket
 		}
 	}
 	
-	private boolean checkBot(String text)
+	public static boolean checkBot(String text)
 	{
 		for (String botCommand : WALKER_COMMAND_LIST)
 		{

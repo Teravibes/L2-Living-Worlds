@@ -42,6 +42,8 @@ import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.ActionFailed;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.util.LocationUtil;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
+import org.l2jmobius.gameserver.fermata.combatmeter.HealthCapture;
 
 public class PlayerStatus extends PlayableStatus
 {
@@ -86,6 +88,7 @@ public class PlayerStatus extends PlayableStatus
 		
 		if (player.isInvul() && !(isDOT || isHPConsumption))
 		{
+			CombatCapture.immune(player, attacker);
 			return;
 		}
 		
@@ -144,6 +147,8 @@ public class PlayerStatus extends PlayableStatus
 				}
 			}
 			
+			CombatCapture.accepted(player, attacker, amount);
+			
 			// Check and calculate transfered damage
 			final PlayerStat stat = player.getStat();
 			final Summon summon = player.getSummon();
@@ -155,7 +160,11 @@ public class PlayerStatus extends PlayableStatus
 				tDmg = Math.min((int) summon.getCurrentHp() - 1, tDmg);
 				if (tDmg > 0)
 				{
-					summon.reduceCurrentHp(tDmg, attacker, null);
+					try (CombatCapture.Transfer combatTransfer = CombatCapture.transfer())
+					{
+						summon.reduceCurrentHp(tDmg, attacker, null);
+					}
+					
 					amount -= tDmg;
 					fullValue = (int) amount; // reduce the announced value here as player will get a message about summon damage
 				}
@@ -210,7 +219,11 @@ public class PlayerStatus extends PlayableStatus
 					
 					if (membersInRange > 0)
 					{
-						caster.reduceCurrentHp(transferDmg / membersInRange, attacker, null);
+						try (CombatCapture.Transfer combatTransfer = CombatCapture.transfer())
+						{
+							caster.reduceCurrentHp(transferDmg / membersInRange, attacker, null);
+						}
+						
 						amount -= transferDmg;
 						fullValue = (int) amount;
 					}
@@ -261,8 +274,12 @@ public class PlayerStatus extends PlayableStatus
 			}
 		}
 		
+		CombatCapture.accepted(player, attacker, amount);
+		
 		if (amount > 0)
 		{
+			final double combatBefore = getCurrentHp();
+			final double combatRequested = amount;
 			amount = getCurrentHp() - amount;
 			if (amount <= 0)
 			{
@@ -288,7 +305,10 @@ public class PlayerStatus extends PlayableStatus
 				}
 			}
 			
-			setCurrentHp(amount);
+			try (HealthCapture.Attempt combatCapture = CombatCapture.damage(player, attacker, combatBefore, combatRequested, isHPConsumption, player.isMortal() && !player.isInDuel()))
+			{
+				setCurrentHp(amount);
+			}
 		}
 		
 		if ((player.getCurrentHp() < 0.5) && !isHPConsumption)
@@ -412,7 +432,10 @@ public class PlayerStatus extends PlayableStatus
 		// Modify the current HP of the Creature and broadcast Server->Client packet StatusUpdate
 		if (getCurrentHp() < stat.getMaxRecoverableHp())
 		{
-			setCurrentHp(getCurrentHp() + Formulas.calcHpRegen(player), false);
+			try (HealthCapture.Attempt combatCapture = CombatCapture.adjustment(player, HealthCapture.REGENERATION, getCurrentHp()))
+			{
+				setCurrentHp(getCurrentHp() + Formulas.calcHpRegen(player), false);
+			}
 		}
 		
 		// Modify the current MP of the Creature and broadcast Server->Client packet StatusUpdate

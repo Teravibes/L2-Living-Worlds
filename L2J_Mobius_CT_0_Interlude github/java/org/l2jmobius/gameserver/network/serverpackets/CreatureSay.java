@@ -30,6 +30,9 @@ import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.network.ServerPackets;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.enums.ChatType;
+import org.l2jmobius.gameserver.fermata.FermataProtocol;
+import org.l2jmobius.gameserver.fermata.chat.LinkedChatLine;
+import org.l2jmobius.gameserver.fermata.combatmeter.FightChat;
 
 public class CreatureSay extends ServerPacket
 {
@@ -40,6 +43,8 @@ public class CreatureSay extends ServerPacket
 	private int _charId = 0;
 	private int _messageId = 0;
 	private List<String> _parameters;
+	private LinkedChatLine _fermataLine = null;
+	private FightChat _fightChat = null;
 	
 	public CreatureSay(Creature sender, ChatType chatType, String senderName, String text)
 	{
@@ -47,6 +52,8 @@ public class CreatureSay extends ServerPacket
 		_chatType = chatType;
 		_senderName = senderName;
 		_text = text;
+		_fermataLine = LinkedChatLine.currentFor(text);
+		_fightChat = FightChat.currentFor(text);
 	}
 	
 	public CreatureSay(Creature sender, ChatType chatType, String text)
@@ -54,6 +61,8 @@ public class CreatureSay extends ServerPacket
 		_sender = sender;
 		_chatType = chatType;
 		_text = text;
+		_fermataLine = LinkedChatLine.currentFor(text);
+		_fightChat = FightChat.currentFor(text);
 		if (sender != null)
 		{
 			_senderName = sender.getName();
@@ -82,9 +91,33 @@ public class CreatureSay extends ServerPacket
 		_parameters.add(text);
 	}
 	
+	/**
+	 * A Fermata linked line picks its form per recipient, so its bytes must never be shared.
+	 */
+	@Override
+	public void sendInBroadcast()
+	{
+		if ((_fermataLine == null) && (_fightChat == null))
+		{
+			super.sendInBroadcast();
+		}
+	}
+	
 	@Override
 	public void writeImpl(GameClient client, WritableBuffer buffer)
 	{
+		if ((_fightChat != null) && (_senderName != null) && FermataProtocol.supports(client, FermataProtocol.FIGHT_CHAT))
+		{
+			_fightChat.write(buffer, _sender == null ? 0 : _sender.getObjectId(), _chatType.getClientId(), _senderName);
+			return;
+		}
+		
+		if ((_fermataLine != null) && (_senderName != null) && _fermataLine.canSendTo(client))
+		{
+			_fermataLine.write(buffer, _sender == null ? 0 : _sender.getObjectId(), _chatType.getClientId(), _senderName);
+			return;
+		}
+		
 		ServerPackets.CREATURE_SAY.writeId(this, buffer);
 		buffer.writeInt(_sender == null ? 0 : _sender.getObjectId());
 		buffer.writeInt(_chatType.getClientId());
@@ -103,7 +136,7 @@ public class CreatureSay extends ServerPacket
 		}
 		else if (_text != null)
 		{
-			buffer.writeString(_text);
+			buffer.writeString(_fightChat != null ? _fightChat.getLegacyDisplayText() : _fermataLine != null ? _fermataLine.getFallbackText() : _text);
 		}
 		else if (_parameters != null)
 		{
@@ -119,7 +152,7 @@ public class CreatureSay extends ServerPacket
 	{
 		if (player != null)
 		{
-			player.broadcastSnoop(_chatType, _senderName, _text, this);
+			player.broadcastSnoop(_chatType, _senderName, _fightChat != null ? _fightChat.getLegacyDisplayText() : _fermataLine != null ? _fermataLine.getFallbackText() : _text, this);
 		}
 	}
 }

@@ -21,6 +21,8 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.network.ServerPackets;
+import java.util.List;
+import org.l2jmobius.gameserver.fermata.partypresence.PartyRoster;
 
 /**
  * @author chris_00
@@ -38,12 +40,15 @@ public class ExMPCCShowPartyMemberInfo extends ServerPacket
 	public void writeImpl(GameClient client, WritableBuffer buffer)
 	{
 		ServerPackets.EX_MPCC_SHOW_PARTY_MEMBER_INFO.writeId(this, buffer);
-		buffer.writeInt(_party.getMemberCount());
-		for (Player pc : _party.getMembers())
+		
+		// Fermata: the channel listing includes retained offline members.
+		final List<PartyRoster.Member<Player>> members = _party.rosterMembers();
+		buffer.writeInt(members.size());
+		for (PartyRoster.Member<Player> member : members)
 		{
-			buffer.writeString(pc.getName());
-			buffer.writeInt(pc.getObjectId());
-			buffer.writeInt(pc.getPlayerClass().getId());
+			buffer.writeString(member.identity().name());
+			buffer.writeInt(member.identity().id());
+			buffer.writeInt(member.identity().classId());
 		}
 	}
 }

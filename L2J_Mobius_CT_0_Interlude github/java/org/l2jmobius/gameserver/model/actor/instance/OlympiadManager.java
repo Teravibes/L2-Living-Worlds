@@ -181,7 +181,8 @@ public class OlympiadManager extends Npc
 					if (passes > 0)
 					{
 						player.getVariables().remove(Olympiad.UNCLAIMED_OLYMPIAD_PASSES_VAR);
-						player.addItem(ItemProcessType.REWARD, GATE_PASS, passes * OlympiadConfig.OLYMPIAD_GP_PER_POINT, player, true);
+						// The stored value is in points, so OlympiadGPPerPoint is applied here only (FPC-399).
+						player.addItem(ItemProcessType.REWARD, GATE_PASS, (int) Math.min(Integer.MAX_VALUE, (long) passes * OlympiadConfig.OLYMPIAD_GP_PER_POINT), player, true);
 					}
 					break;
 				}

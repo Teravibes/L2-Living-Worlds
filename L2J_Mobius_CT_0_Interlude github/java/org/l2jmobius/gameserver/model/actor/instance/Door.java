@@ -55,6 +55,7 @@ import org.l2jmobius.gameserver.network.serverpackets.DoorStatusUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.OnEventTrigger;
 import org.l2jmobius.gameserver.network.serverpackets.StaticObjectInfo;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
+import org.l2jmobius.gameserver.fermata.targetframe.TargetFrames;
 
 public class Door extends Creature
 {
@@ -393,6 +394,8 @@ public class Door extends Creature
 	@Override
 	public void broadcastStatusUpdate()
 	{
+		TargetFrames.changed(this);
+		
 		final Collection<Player> knownPlayers = World.getInstance().getVisibleObjects(this, Player.class);
 		if ((knownPlayers == null) || knownPlayers.isEmpty())
 		{

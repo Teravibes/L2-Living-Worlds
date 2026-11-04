@@ -24,6 +24,7 @@ import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.managers.PunishmentManager;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.network.serverpackets.PrivateStoreMsgSell;
+import org.l2jmobius.gameserver.fermata.market.PrivateStoreMarket;
 
 /**
  * @version $Revision: 1.2.4.2 $ $Date: 2005/03/27 15:29:30 $
@@ -56,6 +57,7 @@ public class SetPrivateStoreMsgSell extends ClientPacket
 		}
 		
 		player.getSellList().setTitle(_storeMsg);
+		PrivateStoreMarket.touchIfOpen(player);
 		player.sendPacket(new PrivateStoreMsgSell(player));
 	}
 }

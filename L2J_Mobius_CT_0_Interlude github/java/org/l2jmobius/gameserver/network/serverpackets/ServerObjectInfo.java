@@ -38,6 +38,14 @@ public class ServerObjectInfo extends ServerPacket
 	private final double _collisionRadius;
 	private final String _name;
 	
+	/**
+	 * @return the described NPC, for the Fermata nearby health publication proof
+	 */
+	public Npc getNpc()
+	{
+		return _activeChar;
+	}
+	
 	public ServerObjectInfo(Npc activeChar, Creature actor)
 	{
 		_activeChar = activeChar;

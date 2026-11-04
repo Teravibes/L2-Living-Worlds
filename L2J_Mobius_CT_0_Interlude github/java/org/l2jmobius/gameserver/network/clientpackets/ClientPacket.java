@@ -25,6 +25,7 @@ import org.l2jmobius.commons.util.TraceUtil;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.network.PacketLogger;
+import org.l2jmobius.gameserver.fermata.spectate.SpectateManager;
 
 /**
  * @author Mobius
@@ -55,6 +56,13 @@ public abstract class ClientPacket extends ReadablePacket<GameClient>
 	{
 		try
 		{
+			// Fermata: an admin in a full spectate runs nothing but the maintenance packets.
+			final Player observer = getClient().getPlayer();
+			if ((observer != null) && (observer.getFermataSpectate() != null) && !SpectateManager.allowPacket(observer, this))
+			{
+				return;
+			}
+			
 			runImpl();
 		}
 		catch (Exception e)

@@ -21,6 +21,7 @@
 package org.l2jmobius.gameserver.config;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +49,17 @@ public class RatesConfig
 	// Custom: multiplier applied to fake-player private-store / crafter prices (see FakePlayerStoreFactory).
 	// 1 = retail-like reference prices; raise it to track an inflated adena rate (e.g. 4 on a 4x adena server).
 	public static float RATE_FAKE_PLAYER_STORE_PRICE;
+	// Custom: extra store-price multipliers for goods the item reference price undervalues (FPC-397): recipes,
+	// crafting materials and parts, and blessed enchant scrolls. Applied on top of RATE_FAKE_PLAYER_STORE_PRICE.
+	public static float RATE_FAKE_PLAYER_STORE_RECIPE_PRICE;
+	public static float RATE_FAKE_PLAYER_STORE_MATERIAL_PRICE;
+	public static float RATE_FAKE_PLAYER_STORE_BLESSED_SCROLL_PRICE;
+	// Items of those kinds that keep their reference-based price (sorted, for binary search).
+	public static int[] FAKE_PLAYER_STORE_CATEGORY_PRICE_EXCLUDED;
+	// What town bot BUY stores and deals bid for gear, as a share of its store reference (FPC-398). Kept under 1.0, the
+	// lowest a bot store asks for gear, so a piece bought from one bot never sells to another at a profit.
+	public static float FAKE_PLAYER_STORE_GEAR_BUY_MIN;
+	public static float FAKE_PLAYER_STORE_GEAR_BUY_MAX;
 	public static int RATE_DROP_MANOR;
 	public static float QUEST_ITEM_DROP_AMOUNT_MULTIPLIER;
 	public static float RATE_QUEST_REWARD;
@@ -118,6 +130,12 @@ public class RatesConfig
 		RATE_PARTY_SP = config.getFloat("RatePartySp", 1);
 		RATE_EXTRACTABLE = config.getFloat("RateExtractable", 1);
 		RATE_FAKE_PLAYER_STORE_PRICE = config.getFloat("FakePlayerStorePriceMultiplier", 1);
+		RATE_FAKE_PLAYER_STORE_RECIPE_PRICE = config.getFloat("FakePlayerStoreRecipePriceMultiplier", 2.5f);
+		RATE_FAKE_PLAYER_STORE_MATERIAL_PRICE = config.getFloat("FakePlayerStoreMaterialPriceMultiplier", 2.5f);
+		RATE_FAKE_PLAYER_STORE_BLESSED_SCROLL_PRICE = config.getFloat("FakePlayerStoreBlessedScrollPriceMultiplier", 2.5f);
+		FAKE_PLAYER_STORE_GEAR_BUY_MIN = config.getFloat("FakePlayerStoreGearBuyMin", 0.6f);
+		FAKE_PLAYER_STORE_GEAR_BUY_MAX = config.getFloat("FakePlayerStoreGearBuyMax", 0.95f);
+		FAKE_PLAYER_STORE_CATEGORY_PRICE_EXCLUDED = parseIdList(config.getString("FakePlayerStoreCategoryPriceExcludedItems", "1867,1870,1871,1872,1874,1875,1879,1881,1882,1887,1888,1892,1893,1894,2133,2134,4042,4043,4044,4953,4958,4959,4960,4992,4993,4998,4999,5220,5478,5479,5480,5481,5520,5521,5522,5523,5524,6908,6909,6910,6911,6912,6913,6914,6915,6916"));
 		RATE_DROP_MANOR = config.getInt("RateDropManor", 1);
 		QUEST_ITEM_DROP_AMOUNT_MULTIPLIER = config.getFloat("QuestItemDropAmountMultiplier", 1);
 		RATE_QUEST_REWARD = config.getFloat("RateQuestReward", 1);
@@ -241,5 +259,32 @@ public class RatesConfig
 			}
 			BOSS_DROP_LIST.add(new DropHolder(DropType.DROP, Integer.parseInt(s.split(",")[0]), Integer.parseInt(s.split(",")[1]), Integer.parseInt(s.split(",")[2]), (Double.parseDouble(s.split(",")[3]))));
 		}
+	}
+	
+	/**
+	 * @param value comma separated item ids; blanks and anything that is not a positive number are skipped
+	 * @return the ids, sorted
+	 */
+	private static int[] parseIdList(String value)
+	{
+		final List<Integer> ids = new ArrayList<>();
+		for (String part : value.split(","))
+		{
+			try
+			{
+				final int id = Integer.parseInt(part.trim());
+				if (id > 0)
+				{
+					ids.add(id);
+				}
+			}
+			catch (NumberFormatException e)
+			{
+				// skip blanks and typos
+			}
+		}
+		final int[] result = ids.stream().mapToInt(Integer::intValue).toArray();
+		Arrays.sort(result);
+		return result;
 	}
 }

@@ -23,6 +23,8 @@ package org.l2jmobius.gameserver.network.serverpackets;
 import org.l2jmobius.commons.network.WritableBuffer;
 import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.network.ServerPackets;
+import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.fermata.autouse.AutoUseService;
 
 public class ExAutoSoulShot extends ServerPacket
 {
@@ -41,5 +43,12 @@ public class ExAutoSoulShot extends ServerPacket
 		ServerPackets.EX_AUTO_SOUL_SHOT.writeId(this, buffer);
 		buffer.writeInt(_itemId);
 		buffer.writeInt(_type);
+	}
+	
+	@Override
+	public void runImpl(Player player)
+	{
+		// Shortcut toggles and the Fermata automatic use dock stay one state.
+		AutoUseService.shotChanged(player, _itemId, _type);
 	}
 }

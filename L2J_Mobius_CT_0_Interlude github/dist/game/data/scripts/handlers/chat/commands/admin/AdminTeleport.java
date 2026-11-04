@@ -145,7 +145,15 @@ public class AdminTeleport implements IAdminCommandHandler
 			try
 			{
 				final String val = command.substring(14);
-				teleportTo(activeChar, val);
+				if (val.trim().isEmpty())
+				{
+					// An empty box arrives as "admin_move_to " from some clients (Fermata), so open the menu like a bare command.
+					AdminHtml.showAdminHtml(activeChar, "teleports.htm");
+				}
+				else
+				{
+					teleportTo(activeChar, val);
+				}
 			}
 			catch (StringIndexOutOfBoundsException e)
 			{

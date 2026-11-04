@@ -77,6 +77,8 @@ public class Olympiad extends ListenersContainer
 	private static final String GET_EACH_CLASS_LEADER_SOULHOUND = "SELECT characters.char_name from olympiad_nobles_eom, characters WHERE characters.charId = olympiad_nobles_eom.charId AND (olympiad_nobles_eom.class_id = ? OR olympiad_nobles_eom.class_id = 133) AND olympiad_nobles_eom.competitions_done >= 9 ORDER BY olympiad_nobles_eom.olympiad_points DESC, olympiad_nobles_eom.competitions_done DESC, olympiad_nobles_eom.competitions_won DESC LIMIT 10";
 	private static final String GET_EACH_CLASS_LEADER_CURRENT_SOULHOUND = "SELECT characters.char_name from olympiad_nobles, characters WHERE characters.charId = olympiad_nobles.charId AND (olympiad_nobles.class_id = ? OR olympiad_nobles.class_id = 133) AND olympiad_nobles.competitions_done >= 9 ORDER BY olympiad_nobles.olympiad_points DESC, olympiad_nobles.competitions_done DESC, olympiad_nobles.competitions_won DESC LIMIT 10";
 	
+	private static final String GET_UNCLAIMED_POINTS = "SELECT val FROM character_variables WHERE charId=? AND var=? FOR UPDATE";
+	private static final String CLEAR_NOBLE_POINTS = "UPDATE olympiad_nobles SET olympiad_points = 0 WHERE charId = ?";
 	private static final String REMOVE_UNCLAIMED_POINTS = "DELETE FROM character_variables WHERE charId=? AND var=?";
 	private static final String INSERT_UNCLAIMED_POINTS = "INSERT INTO character_variables (charId, var, val) VALUES (?, ?, ?)";
 	public static final String UNCLAIMED_OLYMPIAD_PASSES_VAR = "UNCLAIMED_OLYMPIAD_POINTS";
@@ -286,6 +288,12 @@ public class Olympiad extends ListenersContainer
 			LOGGER.log(Level.WARNING, "Olympiad System: Error loading noblesse data from database: ", e);
 		}
 		
+		// A restart during validation retries any reward whose write failed (FPC-404).
+		if (_period == 1)
+		{
+			storeNoblessePasses();
+		}
+		
 		LOGGER.info("Olympiad System: Loading Olympiad System....");
 		if (_period == 0)
 		{
@@ -385,48 +393,109 @@ public class Olympiad extends ListenersContainer
 				NOBLES_RANK.put(chr.getKey(), 5);
 			}
 		}
-		
-		// Store remaining hero reward points to player variables.
+	}
+	
+	/**
+	 * Turns each ranked noble's period points into an unclaimed Noblesse Gate Pass reward (FPC-399).<br>
+	 * Runs when validation starts and again after a restart during validation, so a reward whose write failed is
+	 * retried. Each reward is written in one transaction together with the noble's cleared points, and the points are
+	 * cleared in memory only after that commit, so a failed write never loses the points or an earlier unclaimed
+	 * reward, and a stored reward is never paid twice (FPC-404).
+	 */
+	private void storeNoblessePasses()
+	{
 		for (int noblesId : NOBLES.keySet())
 		{
 			final int points = getNoblessePasses(noblesId);
-			if (points > 0)
+			if (!OlympiadRewardRules.settle(noblesId, points, this::transferReward, id -> NOBLES.get(id).set(POINTS, 0)) && (points > 0))
 			{
-				final Player player = World.getInstance().getPlayer(noblesId);
+				LOGGER.warning("Olympiad System: Couldn't store the unclaimed Olympiad reward of " + points + " points for charId " + noblesId + ". The points are kept and the reward is retried after a restart.");
+			}
+		}
+	}
+	
+	/**
+	 * Adds a reward to the noble's unclaimed reward and clears the noble's saved period points in one transaction.
+	 * @param charId the noble
+	 * @param points the reward in points
+	 * @return {@code true} when the transaction committed
+	 */
+	private boolean transferReward(int charId, int points)
+	{
+		final Player player = World.getInstance().getPlayer(charId);
+		try (Connection con = DatabaseFactory.getConnection())
+		{
+			final boolean autoCommit = con.getAutoCommit();
+			con.setAutoCommit(false);
+			try
+			{
+				// For an online player the in-memory value is the current one; it may hold changes not saved yet.
+				int previous = 0;
 				if (player != null)
 				{
-					player.getVariables().set(UNCLAIMED_OLYMPIAD_PASSES_VAR, points);
+					previous = Math.max(0, player.getVariables().getInt(UNCLAIMED_OLYMPIAD_PASSES_VAR, 0));
 				}
 				else
 				{
-					// Remove previous record.
-					try (Connection con = DatabaseFactory.getConnection();
-						PreparedStatement statement = con.prepareStatement(REMOVE_UNCLAIMED_POINTS))
+					try (PreparedStatement statement = con.prepareStatement(GET_UNCLAIMED_POINTS))
 					{
-						statement.setInt(1, noblesId);
+						statement.setInt(1, charId);
 						statement.setString(2, UNCLAIMED_OLYMPIAD_PASSES_VAR);
-						statement.execute();
-					}
-					catch (SQLException e)
-					{
-						LOGGER.warning("Olympiad System: Couldn't remove unclaimed olympiad points from DB!");
-					}
-					
-					// Add new value.
-					try (Connection con = DatabaseFactory.getConnection();
-						PreparedStatement statement = con.prepareStatement(INSERT_UNCLAIMED_POINTS))
-					{
-						statement.setInt(1, noblesId);
-						statement.setString(2, UNCLAIMED_OLYMPIAD_PASSES_VAR);
-						statement.setString(3, String.valueOf(points));
-						statement.execute();
-					}
-					catch (SQLException e)
-					{
-						LOGGER.warning("Olympiad System: Couldn't store unclaimed olympiad points to DB!");
+						try (ResultSet rset = statement.executeQuery())
+						{
+							if (rset.next())
+							{
+								previous = OlympiadRewardRules.parseStored(rset.getString(1));
+							}
+						}
 					}
 				}
+				
+				final int total = OlympiadRewardRules.addToUnclaimed(previous, points);
+				try (PreparedStatement statement = con.prepareStatement(REMOVE_UNCLAIMED_POINTS))
+				{
+					statement.setInt(1, charId);
+					statement.setString(2, UNCLAIMED_OLYMPIAD_PASSES_VAR);
+					statement.execute();
+				}
+				
+				try (PreparedStatement statement = con.prepareStatement(INSERT_UNCLAIMED_POINTS))
+				{
+					statement.setInt(1, charId);
+					statement.setString(2, UNCLAIMED_OLYMPIAD_PASSES_VAR);
+					statement.setString(3, String.valueOf(total));
+					statement.execute();
+				}
+				
+				try (PreparedStatement statement = con.prepareStatement(CLEAR_NOBLE_POINTS))
+				{
+					statement.setInt(1, charId);
+					statement.execute();
+				}
+				
+				con.commit();
+				if (player != null)
+				{
+					player.getVariables().set(UNCLAIMED_OLYMPIAD_PASSES_VAR, total);
+				}
+				
+				return true;
 			}
+			catch (SQLException e)
+			{
+				con.rollback();
+				LOGGER.log(Level.WARNING, "Olympiad System: Unclaimed Olympiad reward transaction rolled back for charId " + charId + ": " + e.getMessage());
+				return false;
+			}
+			finally
+			{
+				con.setAutoCommit(autoCommit);
+			}
+		}
+		catch (SQLException e)
+		{
+			LOGGER.log(Level.WARNING, "Olympiad System: Couldn't store the unclaimed Olympiad reward for charId " + charId + ": " + e.getMessage());
+			return false;
 		}
 	}
 	
@@ -520,6 +589,7 @@ public class Olympiad extends ListenersContainer
 			_validationEnd = validationEnd.getTimeInMillis() + VALIDATION_PERIOD;
 			
 			loadNoblesRank();
+			storeNoblessePasses();
 			_scheduledValdationTask = ThreadPool.schedule(new ValidationEndTask(), getMillisToValidationEnd());
 		}
 	}
@@ -1598,20 +1668,16 @@ public class Olympiad extends ListenersContainer
 		}
 		
 		final StatSet noble = NOBLES.get(objectId);
-		if ((noble == null) || (noble.getInt(POINTS) == 0))
+		if (noble == null)
 		{
 			return 0;
 		}
 		
-		// Hero point bonus
-		int points = Hero.getInstance().isHero(objectId) ? OlympiadConfig.OLYMPIAD_HERO_POINTS : 0;
-		
-		points *= OlympiadConfig.OLYMPIAD_GP_PER_POINT;
-		
-		// This is a one time calculation.
-		noble.set(POINTS, 0);
-		
-		return points;
+		// The noble's own points plus the hero bonus. Heroes are picked a moment before this runs and have not claimed yet, so unclaimed heroes count too (FPC-399).
+		// The result stays in points: the Olympiad Manager applies OlympiadGPPerPoint once when the noble settles.
+		// No side effect here: the points are cleared only after the reward is stored (FPC-404).
+		final boolean newHero = Hero.getInstance().isHero(objectId) || Hero.getInstance().isUnclaimedHero(objectId);
+		return OlympiadRewardRules.rewardPoints(true, noble.getInt(POINTS), newHero, OlympiadConfig.OLYMPIAD_HERO_POINTS);
 	}
 	
 	public boolean isRegisteredInComp(Player player)

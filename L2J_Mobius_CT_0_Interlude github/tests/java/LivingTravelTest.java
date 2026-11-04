@@ -3811,10 +3811,6 @@ public class LivingTravelTest
 			final ZoneCatalog.Town alpha = buying.catalog().town("Alpha");
 			final ColdBot buyer = bot(25, "Near Woods", 10_000_000L, 10L, 2L, 5000);
 			buyer.setGear("weapon:800");
-			buyer.setSaving("Better Sword", 1000L);
-			ColdLife.buyScrolls(buyer, alpha, buying, new ArrayList<>());
-			check("a bot saving for gear buys no scroll", (buyer.getItems().held().getOrDefault(955, 0L) == 0L) && (stock[0] == 3L));
-			buyer.setSaving(null, 0L);
 			buyer.getItems().takeIn(955, 1L);
 			stock[0] = 1L;
 			ColdLife.buyScrolls(buyer, alpha, buying, new ArrayList<>());

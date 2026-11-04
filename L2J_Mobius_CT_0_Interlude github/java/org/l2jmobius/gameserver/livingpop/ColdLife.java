@@ -1653,36 +1653,47 @@ public final class ColdLife
 	/**
 	 * A bot buys from the town trader's stock (what players and bots sold it) the normal scrolls that take a piece it wears to the safe level, where a
 	 * scroll cannot fail. A scroll's price is high for what one level adds, so gear comes first: it buys them only with nothing else to save for (no
-	 * gear wish, no money held back for its next grade), only out of what it may spend on gear, and only all the scrolls a piece takes to its safe level
-	 * at once (a piece is never bought up to +1 or +2 alone). Past the safe level it reads only the scrolls it finds.
+	 * gear wish, no money held back for its next grade, worked out after this visit's shopping), only out of what it may spend on gear, and only all the
+	 * scrolls its pieces of that scroll take to their safe level at once (a piece is never bought up to +1 or +2 alone). Past the safe level it reads only
+	 * the scrolls it finds.
 	 */
 	public static void buyScrolls(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
 		final GearShop shop = context.gear();
 		final Storage storage = context.storage();
-		if (!_enchanting || bot.isHotLock() || (shop == null) || (storage == null) || (bot.getGear() == null) || (bot.getSaving() != null) || (bot.getGradeReserve() > 0L))
+		if (!_enchanting || bot.isHotLock() || (shop == null) || (storage == null) || (bot.getGear() == null))
 		{
 			return;
 		}
-		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final Map<Integer, Long> held = new HashMap<>(bot.getItems().held());
-		for (LivingGear.Slot slot : LivingGear.SHOP_ORDER)
+		gearErrand(bot, town, context); // what it saves for after this visit's shopping (its wish and the money held for its next grade), worked out now
+		if ((bot.getSaving() != null) || (bot.getGradeReserve() > 0L))
 		{
-			final Integer itemId = gear.get(slot);
-			final LivingGear.Piece piece = (itemId == null) ? null : shop.items().piece(itemId);
-			if ((piece == null) || (piece.grade() < 1) || piece.shadow() || (slot == LivingGear.Slot.SHIELD) || (java.util.Collections.frequency(gear.values(), itemId) > 1))
+			return;
+		}
+		// Per scroll, what its gear takes to the safe level: a scroll goes on the least enchanted piece of its grade (enchantTarget), so the pieces that share
+		// a scroll are bought for together.
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		final Map<Integer, Long> wanted = new TreeMap<>();
+		final Map<Integer, String> forWhat = new HashMap<>();
+		for (Map.Entry<LivingGear.Slot, Integer> entry : gear.entrySet())
+		{
+			final LivingGear.Piece piece = shop.items().piece(entry.getValue());
+			if ((piece == null) || (piece.grade() < 1) || piece.shadow() || (entry.getKey() == LivingGear.Slot.SHIELD) || (java.util.Collections.frequency(gear.values(), entry.getValue()) > 1))
 			{
 				continue;
 			}
-			final int scroll = Enchanting.normalScroll(piece.grade(), slot == LivingGear.Slot.WEAPON);
-			final long missing = Enchanting.safe(piece.fullBody()) - bot.getEnchant(piece.itemId());
-			if ((scroll <= 0) || (missing <= 0L))
+			final int missing = Enchanting.safe(piece.fullBody()) - bot.getEnchant(piece.itemId());
+			final int scroll = Enchanting.normalScroll(piece.grade(), entry.getKey() == LivingGear.Slot.WEAPON);
+			if ((missing > 0) && (scroll > 0))
 			{
-				continue;
+				wanted.merge(scroll, (long) missing, Long::sum);
+				forWhat.merge(scroll, piece.name(), (a, b) -> a + ", " + b);
 			}
-			final long have = held.getOrDefault(scroll, 0L);
-			final long buy = Math.max(0L, missing - have);
-			held.put(scroll, Math.max(0L, have - missing)); // the scrolls it holds go to this piece first
+		}
+		for (Map.Entry<Integer, Long> want : wanted.entrySet())
+		{
+			final int scroll = want.getKey();
+			final long buy = want.getValue() - bot.getItems().held().getOrDefault(scroll, 0L);
 			final long price = storage.traderSellPrice(scroll);
 			if ((buy <= 0L) || (price <= 0L) || (storage.traderStock(town.name(), scroll) < buy) || ((buy * price) > upgradeBudget(bot, bot.getAdena(), context)))
 			{
@@ -1696,7 +1707,7 @@ public final class ColdLife
 			}
 			if (bought > 0L)
 			{
-				events.add(new DecisionLog.Event(null, "Bought " + bought + " enchant scroll(s) (item " + scroll + ") from the trader in " + town.name() + " to take its " + piece.name() + " to +" + Enchanting.safe(piece.fullBody()) + ", for " + DecisionLog.num(spentBefore - bot.getAdena()) + " adena"));
+				events.add(new DecisionLog.Event(null, "Bought " + bought + ((bought < buy) ? (" of the " + buy + " (the trader ran short)") : "") + " enchant scroll(s) (item " + scroll + ") from the trader in " + town.name() + " to take its " + forWhat.get(scroll) + " to the safe level, for " + DecisionLog.num(spentBefore - bot.getAdena()) + " adena"));
 			}
 		}
 	}

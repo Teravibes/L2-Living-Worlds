@@ -428,7 +428,8 @@ public final class LivingGear
 			return after - before;
 		}
 		final int gain = score(piece, fit) - worth(gear.get(slot), fit, items);
-		if ((slot == Slot.WEAPON) && (gear.get(Slot.WEAPON) != null) && items.ability(gear.get(Slot.WEAPON)) && (piece.grade() <= grade(gear.get(Slot.WEAPON), items)))
+		final Piece worn = (gear.get(Slot.WEAPON) == null) ? null : items.piece(gear.get(Slot.WEAPON));
+		if ((slot == Slot.WEAPON) && (worn != null) && items.ability(worn.itemId()) && fits(worn, fit) && (piece.grade() <= worn.grade()))
 		{
 			return Math.min(0, gain); // a weapon with a special ability is kept until a higher grade one replaces it (its fee would be lost)
 		}

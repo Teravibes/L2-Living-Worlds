@@ -1382,6 +1382,24 @@ public class LivingPopulationManager
 		}
 
 		@Override
+		public long buyFromTrader(ColdBot bot, String town, int itemId, long count, long maxPrice)
+		{
+			final long price = traderSellPrice(itemId);
+			final long n = ((price <= 0L) || (price > maxPrice)) ? 0L : Math.min(Math.min(count, traderStock(town, itemId)), bot.getAdena() / price);
+			if ((n <= 0L) || (_townStock.take(town, TownStock.TRADER, itemId, n) == null))
+			{
+				return 0L;
+			}
+			final long paid = n * price;
+			bot.setAdena(bot.getAdena() - paid);
+			EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town, paid);
+			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, n, paid);
+			bot.getItems().takeIn(itemId, n);
+			syncShopkeepers();
+			return n;
+		}
+
+		@Override
 		public int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds, long maxPrice)
 		{
 			for (int itemId : itemIds)
@@ -4465,7 +4483,7 @@ public class LivingPopulationManager
 						other = true;
 					}
 				}
-				if (!other && (crystal != null) && (weapon != 0) && (product instanceof Weapon))
+				if (!other && (crystal != null) && (weapon != 0) && (product instanceof Weapon) && ((_gear == null) || _gear.wearable(product.getId()))) // a product the gear list keeps off players is not made
 				{
 					final String name = product.getName();
 					final int dash = name.lastIndexOf(" - ");
@@ -4521,12 +4539,12 @@ public class LivingPopulationManager
 	 * A Cold Sim 4.0 span's real kills raise the soul crystal the bot holds, at each monster's own chance by its share of the kills.
 	 * shortcut: every kill counts as a last hit with the crystal's absorb used, as in the 2.0 span.
 	 */
-	private void soulCrystalKills(ColdBot bot, Map<Integer, Integer> kills, List<DecisionLog.Event> events)
+	private void soulCrystalKills(ColdBot bot, Map<Integer, Integer> kills, double share, List<DecisionLog.Event> events)
 	{
 		final int total = kills.values().stream().mapToInt(Integer::intValue).sum();
 		if (total > 0)
 		{
-			levelCrystal(bot, total, stage -> kills.entrySet().stream().mapToDouble(e -> e.getValue() * npcCrystalChance(e.getKey(), stage)).sum() / total, events);
+			levelCrystal(bot, total * share, stage -> kills.entrySet().stream().mapToDouble(e -> e.getValue() * npcCrystalChance(e.getKey(), stage)).sum() / total, events); // a party member last-hits its share of the party's kills
 		}
 	}
 
@@ -6923,7 +6941,7 @@ public class LivingPopulationManager
 		if (result != null)
 		{
 			kills = result.killCount();
-			huntAdena = creditFour(bot, result, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour);
+			huntAdena = creditFour(bot, result, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour, party ? (1.0 / Math.max(1, partySize)) : 1.0);
 			events.add(new DecisionLog.Event("hunt4", "Hunted " + DecisionLog.num((long) kills) + " monsters in " + zone.name() + " (" + (result.fightMs() / 1000) + " s fighting, " + (result.restMs() / 1000) + " s resting, " + (result.searchMs() / 1000) + " s searching)"));
 			for (double restored : result.revives())
 			{
@@ -7026,7 +7044,7 @@ public class LivingPopulationManager
 	 *        hour, reagent needs) are then left as its hunting set them
 	 * @return the adena it earned (drops, and the worth of what it found)
 	 */
-	private long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour)
+	private long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, double crystalShare)
 	{
 		final double kills = result.killCount();
 		long huntAdena = 0L;
@@ -7060,7 +7078,7 @@ public class LivingPopulationManager
 		bot.setShotsPerKill(result.shots() / kills);
 	}
 			ColdLife.useArrows(bot, kills, result.shots() / kills);
-			soulCrystalKills(bot, result.kills(), events); // its soul crystal absorbs the souls of the monsters it really killed
+			soulCrystalKills(bot, result.kills(), crystalShare, events); // its soul crystal absorbs the souls of the monsters it really killed
 		}
 		bot.drinkPotions(result.potions());
 		if (petOut != null)
@@ -8077,7 +8095,7 @@ public class LivingPopulationManager
 			synchronized (bot)
 			{
 				final List<DecisionLog.Event> events = new ArrayList<>();
-				final long earned = creditFour(bot, result, _now, spentMs(result), _life, _economy, _expToNext, _maxLevel, _targetLevel, _director, _topLevel, events, null, (side == null) ? null : side.pet(), (side == null) ? 1 : side.petOwnerShare(), (side == null) ? 0 : side.summonCrystal(), (side == null) ? 0 : side.summonUpkeepPerHour());
+				final long earned = creditFour(bot, result, _now, spentMs(result), _life, _economy, _expToNext, _maxLevel, _targetLevel, _director, _topLevel, events, null, (side == null) ? null : side.pet(), (side == null) ? 1 : side.petOwnerShare(), (side == null) ? 0 : side.summonCrystal(), (side == null) ? 0 : side.summonUpkeepPerHour(), 1.0);
 				events.add(new DecisionLog.Event("hunt4", "Hunted " + DecisionLog.num(result.killCount()) + " monsters on its clan quest (" + (result.fightMs() / 1000) + " s fighting, " + (result.restMs() / 1000) + " s resting, " + (result.searchMs() / 1000) + " s searching)"));
 				for (double restored : result.revives())
 				{

@@ -3767,6 +3767,72 @@ public class LivingTravelTest
 		fighter.getItems().takeIn(2131, 10L);
 		ColdLife.specialAbility(fighter, alpha, context, log);
 		check("short of gemstones with no trader stock, it waits (no NPC sells gemstones)", "weapon:810".equals(fighter.getGear()) && (ColdLife.heldCrystal(fighter) != null) && log.stream().anyMatch(e -> e.text().contains("lacks 87 gemstones")));
+		{
+			// With the trader holding enough, it buys the 87 it lacks in one go, out of its gear budget.
+			final ColdLife.Storage plain = storageContext(10, null).storage();
+			final long[] gems = {100L};
+			final ColdLife.Storage trader = new ColdLife.Storage()
+			{
+				@Override
+				public BotItems.Catalog catalog()
+				{
+					return plain.catalog();
+				}
+
+				@Override
+				public int carryLimit(ColdBot bot)
+				{
+					return plain.carryLimit(bot);
+				}
+
+				@Override
+				public int warehouseLimit(ColdBot bot)
+				{
+					return plain.warehouseLimit(bot);
+				}
+
+				@Override
+				public String name(int itemId)
+				{
+					return plain.name(itemId);
+				}
+
+				@Override
+				public int futureGearLevels()
+				{
+					return 0;
+				}
+
+				@Override
+				public long traderStock(String town, int itemId)
+				{
+					return (itemId == 2131) ? gems[0] : 0L;
+				}
+
+				@Override
+				public long traderSellPrice(int itemId)
+				{
+					return (itemId == 2131) ? 1000L : 0L;
+				}
+
+				@Override
+				public long buyFromTrader(ColdBot bot, String town, int itemId, long count, long maxPrice)
+				{
+					final long n = Math.min(count, gems[0]);
+					gems[0] -= n;
+					bot.setAdena(bot.getAdena() - (n * 1000L));
+					bot.getItems().takeIn(itemId, n);
+					return n;
+				}
+			};
+			final ColdLife.Context stocked = new ColdLife.Context(catalog(), supply(), travel, book, new HashMap<>(), new Random(3), null, level -> 0L, null, null, shop, null, null, trader);
+			final ColdBot buyer = bot(45, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+			buyer.setGear("weapon:810");
+			buyer.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 5), 1L);
+			buyer.getItems().takeIn(2131, 10L);
+			ColdLife.specialAbility(buyer, alpha, stocked, new ArrayList<>());
+			check("with the trader's stock it buys the gemstones it lacks in one go and has the ability put in", "weapon:811".equals(buyer.getGear()) && (gems[0] == 13L) && !buyer.getItems().held().containsKey(2131));
+		}
 		check("the gemstones it found wait for the blacksmith", ColdLife.keep(fighter, storageContext(10, null)).getOrDefault(2131, 0L) == 10L);
 		fighter.getItems().takeIn(2131, 87L); // found the rest
 		ColdLife.specialAbility(fighter, alpha, context, log);

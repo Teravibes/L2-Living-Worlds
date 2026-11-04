@@ -409,6 +409,15 @@ public final class ColdLife
 			return 0L;
 		}
 
+		/**
+		 * Buys up to {@code count} of one item from the town trader at most {@code maxPrice} each, in one go.
+		 * @return how many it bought
+		 */
+		default long buyFromTrader(ColdBot bot, String town, int itemId, long count, long maxPrice)
+		{
+			return 0L;
+		}
+
 		/** As above, only at a price of at most {@code maxPrice}. */
 		default int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds, long maxPrice)
 		{
@@ -1619,6 +1628,8 @@ public final class ColdLife
 	 */
 	/** A bot whose crystal is ready saves for the fee (and buys no shop gear) only while its hunting earns the rest within this many hours. */
 	static final double ABILITY_SAVE_HOURS = 4.0;
+	/** When each bot began saving for the blacksmith (LivingClock): after twice ABILITY_SAVE_HOURS it shops for gear again (its income fell short). */
+	private static final Map<Long, Long> ABILITY_SAVING_SINCE = new java.util.concurrent.ConcurrentHashMap<>();
 
 	public static boolean specialAbility(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
@@ -1647,6 +1658,7 @@ public final class ColdLife
 		{
 			final SoulCrystals.Recipe wanted = SoulCrystals.best(recipes, mage, -1);
 			bot.getItems().takeIn(SoulCrystals.item(wanted.color(), 0), 1L);
+			EconomyLedger.get().move(EconomyLedger.Move.QUEST_ITEMS, town.name(), SoulCrystals.item(wanted.color(), 0), 1L, 0L); // Q350's crystal
 			events.add(new DecisionLog.Event(null, "Takes Enhance Your Weapon (Q350) and gets a soul crystal for " + wanted.effect() + " on its weapon"));
 			return false;
 		}
@@ -1667,22 +1679,38 @@ public final class ColdLife
 		}
 		final long gemCost = buyGems * gemPrice;
 		final long cost = recipe.adena() + gemCost;
-		if (bot.getAdena() < cost)
+		// Paid out of what it may spend on gear: never its reserve, the money held for its next grade, a class trip or a quest stop.
+		final long budget = Math.max(0L, upgradeBudget(bot, bot.getAdena(), context) - bot.getGradeReserve() - classTripHold(bot, town, context) - questCost(bot, context));
+		if (budget < cost)
 		{
-			events.add(new DecisionLog.Event("wait-ability", "Its soul crystal is ready for " + recipe.effect() + " but it saves for the blacksmith (" + DecisionLog.num(cost) + " adena)"));
-			return (cost - bot.getAdena()) <= (bot.getIncomeRate() * ABILITY_SAVE_HOURS); // it buys no gear meanwhile, unless the fee is out of reach for now
+			final long now = LivingClock.now();
+			if ((cost - budget) > (bot.getIncomeRate() * ABILITY_SAVE_HOURS))
+			{
+				ABILITY_SAVING_SINCE.remove(bot.getId());
+				return false; // out of reach for now: it keeps upgrading its gear
+			}
+			final Long started = ABILITY_SAVING_SINCE.putIfAbsent(bot.getId(), now);
+			if (started == null)
+			{
+				events.add(new DecisionLog.Event("wait-ability", "Its soul crystal is ready for " + recipe.effect() + " and it saves for the blacksmith (" + DecisionLog.num(cost) + " adena)"));
+			}
+			return (started == null) || ((now - started) <= (long) (2 * ABILITY_SAVE_HOURS * 3_600_000L)); // it buys no gear meanwhile, unless it has saved too long (its income fell short)
 		}
-		for (long bought = 0L; bought < buyGems; bought++)
+		ABILITY_SAVING_SINCE.remove(bot.getId());
+		if (buyGems > 0L)
 		{
-			if (storage.buyFromTrader(bot, town.name(), List.of(recipe.gemId()), gemPrice) == 0)
+			if (storage.buyFromTrader(bot, town.name(), recipe.gemId(), buyGems, gemPrice) < buyGems)
 			{
 				return false; // the trader ran short after all: the gemstones bought wait in its bag (keep) for the next visit
 			}
 		}
-		if (!bot.getItems().remove(crystal[2], 1L) || ((recipe.gems() > 0L) && !bot.getItems().remove(recipe.gemId(), recipe.gems())))
+		// The gemstones first: they are never lost; the crystal last, once everything else is taken.
+		if (((recipe.gems() > 0L) && !bot.getItems().remove(recipe.gemId(), recipe.gems())) || !bot.getItems().remove(crystal[2], 1L))
 		{
 			return false;
 		}
+		EconomyLedger.get().move(EconomyLedger.Move.BLACKSMITH_USED, town.name(), recipe.gemId(), recipe.gems(), 0L);
+		EconomyLedger.get().move(EconomyLedger.Move.BLACKSMITH_USED, town.name(), crystal[2], 1L, 0L);
 		bot.setAdena(bot.getAdena() - recipe.adena()); // the gemstones were paid to the trader
 		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), recipe.adena());
 		final int enchant = bot.getEnchant(weapon);

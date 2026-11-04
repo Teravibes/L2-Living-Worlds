@@ -60,6 +60,7 @@ import org.l2jmobius.gameserver.config.RatesConfig;
 import org.l2jmobius.gameserver.data.sql.CharInfoTable;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
+import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.NpcData;
 import org.l2jmobius.gameserver.data.xml.PlayerTemplateData;
 import org.l2jmobius.gameserver.data.xml.SkillTreeData;
@@ -80,6 +81,7 @@ import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.modules.Json;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.groups.PartyDistributionType;
 import org.l2jmobius.gameserver.network.serverpackets.AskJoinParty;
 import org.l2jmobius.gameserver.model.actor.Npc;
@@ -1497,6 +1499,17 @@ public class LivingPopulationManager
 	public void setClans(boolean on)
 	{
 		_clansOn = on;
+	}
+
+	/** Living bot shouts (module.ini LivingShouts and the LivingShout* keys); set before {@link #start}. */
+	private volatile LivingShouts.Settings _shoutSettings = LivingShouts.Settings.defaults();
+	private volatile long _worldLfpAt; // the last looking-for-party shout of any bot (not saved: only spaces lines out)
+	private volatile long _worldRecruitAt; // the last clan recruiting shout of any bot (not saved, the same)
+
+	/** @param settings the living bot shout tuning */
+	public void setShouts(LivingShouts.Settings settings)
+	{
+		_shoutSettings = (settings == null) ? LivingShouts.Settings.defaults() : settings;
 	}
 
 	/** Whether the raid director is idle though raids are on (no zone model, no gear data, no travel): raid stops are then dropped as with raids off. */
@@ -3376,6 +3389,12 @@ public class LivingPopulationManager
 			LOGGER.info("LivingPopulation: the cold simulation runs at " + LivingClock.speed() + "x (SimSpeed). Bots do not go hot at this speed.");
 		}
 		_executor.scheduleWithFixedDelay(this::safeSnapshotTick, config.snapshotIntervalMs(), config.snapshotIntervalMs(), TimeUnit.MILLISECONDS);
+		if (_shoutSettings.enabled())
+		{
+			// Living bot shouts: at most one per pass, inside the world public chat budget the town fakes share.
+			final long shoutMs = Math.max(5_000L, _shoutSettings.intervalMs());
+			_executor.scheduleWithFixedDelay(this::safeShoutTick, shoutMs, shoutMs, TimeUnit.MILLISECONDS);
+		}
 
 		// Phase 3: the hot/cold handoff runs on the same single thread as the resolver, so cold-row decisions never race
 		// each other; only the actual character spawn/despawn is dispatched to the game thread from inside the handoff.
@@ -5440,6 +5459,113 @@ public class LivingPopulationManager
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: handoff tick failed: " + e.getMessage(), e);
 		}
+	}
+
+	private void safeShoutTick()
+	{
+		if (_closing)
+		{
+			return;
+		}
+		try
+		{
+			shoutTick();
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: shout pass failed: " + e.getMessage(), e);
+		}
+	}
+
+	/** One bot fitting its shout in the world chat budget for a living bot shout. */
+	private record ShoutCandidate(ColdBot bot, Player live, LivingShouts.Facts facts, LivingShouts.Shout shout)
+	{
+	}
+
+	/**
+	 * One shout pass (FPC-406): every living bot is looked at, what is no longer news is settled without a shout, and the most
+	 * important shout any bot could give (a raid kill first, a looking-for-party line last) goes out server wide, if the world
+	 * public chat budget (FakePlayerMaxPublicChatsPerMinute, shared with the town fakes) has room. Nothing is said while no real
+	 * player is online. Runs on the simulation thread.
+	 */
+	private void shoutTick()
+	{
+		final LivingShouts.Settings settings = _shoutSettings;
+		if (!settings.enabled() || (humanPlayerLevels().length == 0))
+		{
+			return;
+		}
+		final long now = System.currentTimeMillis();
+		final long sim = LivingClock.now();
+		final LivingClans clans = _clans;
+		final List<ShoutCandidate> candidates = new ArrayList<>();
+		for (ColdBot bot : _bots)
+		{
+			if ((bot.getId() <= 0L) || (bot.getName() == null) || ColdLife.DEAD.equals(bot.getActivity()) || ColdLife.loggedOff(bot, sim))
+			{
+				continue;
+			}
+			final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+			if ((live != null) && (live.isDead() || !live.isOnline()))
+			{
+				continue;
+			}
+			final int level = (live != null) ? live.getLevel() : bot.getLevel();
+			final int classId = (live != null) ? live.getPlayerClass().getId() : bot.getClassId();
+			final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
+			if (playerClass == null)
+			{
+				continue;
+			}
+			final ShoutLog log = bot.getShouts();
+			final int told = log.classId();
+			final PlayerClass toldClass = (told >= 0) ? PlayerClass.getPlayerClass(told) : null;
+			final int boss = log.raidBoss();
+			final NpcTemplate bossTemplate = (boss > 0) ? NpcData.getInstance().getTemplate(boss) : null;
+			// A cold hunter that wants a group and has none: a player can invite it by name (onPartyInvite) or whisper it.
+			final boolean lookingForParty = (live == null) && bot.wantsParty() && (bot.getParty() == 0L) && ColdLife.isHunting(bot.getActivity());
+			String recruitClan = null;
+			int clanLevel = 0;
+			if ((clans != null) && (bot.getClanId() != 0L) && clans.isLivingClan((int) bot.getClanId()))
+			{
+				final Clan clan = ClanTable.getInstance().getClan((int) bot.getClanId());
+				if ((clan != null) && (clan.getLeaderId() == bot.getCharId()) && (clan.getMembersCount() < clan.getMaxNrOfMembers(ClanRules.MAIN)))
+				{
+					recruitClan = clan.getName();
+					clanLevel = clan.getLevel();
+				}
+			}
+			final LivingShouts.Facts facts = new LivingShouts.Facts(level, classId, playerClass.level(), (toldClass == null) ? 0 : toldClass.level(), displayName(playerClass), bot.getZone(), lookingForParty, recruitClan, clanLevel, (bossTemplate == null) ? null : bossTemplate.getName());
+			final LivingShouts.Shout shout = LivingShouts.consider(log, facts, settings, now, _worldLfpAt, _worldRecruitAt, _random);
+			if (shout != null)
+			{
+				candidates.add(new ShoutCandidate(bot, live, facts, shout));
+			}
+		}
+		final ShoutCandidate best = LivingShouts.pick(candidates, ShoutCandidate::shout, _random);
+		if ((best == null) || !FakePlayerChatManager.reservePublicChat())
+		{
+			return; // offered again on the next pass
+		}
+		final CreatureSay packet = new CreatureSay(best.live(), ChatType.SHOUT, best.bot().getName(), best.shout().line());
+		for (Player player : World.getInstance().getPlayers())
+		{
+			if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot())
+			{
+				player.sendPacket(packet);
+			}
+		}
+		LivingShouts.sent(best.bot().getShouts(), best.shout(), best.facts(), now);
+		if (best.shout().kind() == LivingShouts.Kind.LFP)
+		{
+			_worldLfpAt = now;
+			FakePlayerChatManager.openLivingParty(best.bot().getName()); // an invite answering the shout is taken
+		}
+		else if (best.shout().kind() == LivingShouts.Kind.RECRUIT)
+		{
+			_worldRecruitAt = now;
+		}
+		best.bot().getDecisions().add(LivingClock.now(), null, "Shouted: " + best.shout().line());
 	}
 
 	private void safeSnapshotTick()

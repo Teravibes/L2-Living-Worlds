@@ -633,6 +633,18 @@ Every living bot has four traits from 0 to 100: sociability, ambition, loyalty a
 
 Nothing changes behavior yet: the coming clan work reads them (who leads, who joins, who leaves). They show in the l2admin monitor (bot card, "Clan and personality") and in the GM panel's bot details.
 
+## Living bot shouts
+
+Living bots shout server wide about real things that happen to them, the way players do: a raid boss their party
+killed, a class change, levels 52 and 61 (with `ClassChanges` on, the class change shout stands for levels 20, 40 and
+76), their living clan recruiting (the leader, while the clan has room, "pm me": a player can whisper to ask to join),
+and looking for a party (a hunter that wants a group; a player can invite it by name). Every level, class, zone and
+clan in a line is the bot's real one, and the lines are fixed, so it works with the brain off. At most one shout every
+`LivingShoutIntervalSeconds`, the most important first, and only while a real player is online. Shouts share the world
+budget `FakePlayerMaxPublicChatsPerMinute` (FakePlayers.ini) with the town fakes; `FakePlayerPublicChat = False` there
+silences the town fakes' public chat. What each bot last shouted is saved with it, so a restart neither repeats a shout
+nor resets a cooldown. Settings: `LivingShouts` and the `LivingShout*` keys in `config/module.ini`.
+
 ## Castle sieges (living clans)
 
 Living clans of the server's siege level (`SiegeClanMinLevel`) register for castles and siege them, settled on the raid planner. Sieges are on with `LivingClans` and raid parties, and they read the raid settings. See specs/clans.md, "castle sieges". The registration without a player is a core change to `Siege.java`, so the module zip alone does not carry it.

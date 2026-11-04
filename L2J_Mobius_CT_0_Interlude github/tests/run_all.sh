@@ -76,6 +76,8 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/BotParties.java"
 	"java/org/l2jmobius/gameserver/livingpop/BotTraits.java"
 	"java/org/l2jmobius/gameserver/livingpop/PartyHistory.java"
+	"java/org/l2jmobius/gameserver/livingpop/ShoutLog.java"
+	"java/org/l2jmobius/gameserver/livingpop/LivingShouts.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanLife.java"
 	"java/org/l2jmobius/gameserver/livingpop/Crafters.java"
 	"java/org/l2jmobius/gameserver/livingpop/Crystallizer.java"
@@ -172,6 +174,7 @@ JAVA_MAIN_CLASSES=(
 	"SimExportTest"
 	"BotItemsTest"
 	"QuestBookTest"
+	"LivingShoutsTest"
 	"EnchantRatesTest"
 )
 

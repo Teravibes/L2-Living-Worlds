@@ -1074,6 +1074,10 @@ public final class RaidDirector
 					}
 					events.add(new DecisionLog.Event(null, "Killed " + boss.name() + " with a party of " + size + ". Its share: " + loot.get(i).size() + " drops"));
 					ColdLife.raidKilled(bot, boss.id(), life, events); // a side quest waiting on this boss goes on
+					if ((i == 0) && (boss.kind() != Kind.SEPULCHER))
+					{
+						bot.getShouts().raidKilled(boss.id(), System.currentTimeMillis()); // the party's first member tells the world (LivingShouts)
+					}
 				}
 				else
 				{

@@ -709,10 +709,17 @@ public class FakePlayerStoreFactory
 			final int fallbackCount = item.isStackable() ? bulkAmount(item.getReferencePrice()) : Rnd.get(1, 3);
 			final int count = normalizedDealCount(item, requestedCount, fallbackCount);
 			final int ref = enchantedRef(item, enchant);
-			final int price = unitPrice > 0 ? clampDealPrice(unitPrice, ref, false) : FakePlayerStorePricing.naturalizePrice(priced(ref, 0.5, 0.85));
+			final double[] bid = item.isEquipable() ? gearBid() : new double[] { 0.5, 0.85 };
+			final int price = unitPrice > 0 ? clampDealPrice(unitPrice, ref, false) : FakePlayerStorePricing.naturalizePrice(priced(ref, bid[0], bid[1]));
 			stock.add(line(item, usableEnchant(item, enchant), count, price));
 		}
 		return stock;
+	}
+
+	/** @return the share of its store reference a bot bids for gear (FPC-398), always under the 1.0 a bot asks */
+	private static double[] gearBid()
+	{
+		return FakePlayerStorePricing.gearBidRange(RatesConfig.FAKE_PLAYER_STORE_GEAR_BUY_MIN, RatesConfig.FAKE_PLAYER_STORE_GEAR_BUY_MAX);
 	}
 
 	/** A believable stack size for a stackable good, scaled inversely to its unit value. */
@@ -1069,7 +1076,8 @@ public class FakePlayerStoreFactory
 				continue;
 			}
 			final int count = bulk ? bulkAmount(item.getReferencePrice()) : Rnd.get(1, 3);
-			final int price = priced(effRef(item), 0.45, 0.8);
+			final double[] bid = bulk ? null : gearBid();
+			final int price = bulk ? priced(effRef(item), 0.45, 0.8) : priced(effRef(item), bid[0], bid[1]);
 			stock.add(line(item, 0, count, price));
 		}
 		return stock;

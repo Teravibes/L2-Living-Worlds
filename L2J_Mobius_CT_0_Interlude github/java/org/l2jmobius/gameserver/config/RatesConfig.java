@@ -56,6 +56,10 @@ public class RatesConfig
 	public static float RATE_FAKE_PLAYER_STORE_BLESSED_SCROLL_PRICE;
 	// Items of those kinds that keep their reference-based price (sorted, for binary search).
 	public static int[] FAKE_PLAYER_STORE_CATEGORY_PRICE_EXCLUDED;
+	// What town bot BUY stores and deals bid for gear, as a share of its store reference (FPC-398). Kept under 1.0, the
+	// lowest a bot store asks for gear, so a piece bought from one bot never sells to another at a profit.
+	public static float FAKE_PLAYER_STORE_GEAR_BUY_MIN;
+	public static float FAKE_PLAYER_STORE_GEAR_BUY_MAX;
 	public static int RATE_DROP_MANOR;
 	public static float QUEST_ITEM_DROP_AMOUNT_MULTIPLIER;
 	public static float RATE_QUEST_REWARD;
@@ -129,6 +133,8 @@ public class RatesConfig
 		RATE_FAKE_PLAYER_STORE_RECIPE_PRICE = config.getFloat("FakePlayerStoreRecipePriceMultiplier", 2.5f);
 		RATE_FAKE_PLAYER_STORE_MATERIAL_PRICE = config.getFloat("FakePlayerStoreMaterialPriceMultiplier", 2.5f);
 		RATE_FAKE_PLAYER_STORE_BLESSED_SCROLL_PRICE = config.getFloat("FakePlayerStoreBlessedScrollPriceMultiplier", 2.5f);
+		FAKE_PLAYER_STORE_GEAR_BUY_MIN = config.getFloat("FakePlayerStoreGearBuyMin", 0.6f);
+		FAKE_PLAYER_STORE_GEAR_BUY_MAX = config.getFloat("FakePlayerStoreGearBuyMax", 0.95f);
 		FAKE_PLAYER_STORE_CATEGORY_PRICE_EXCLUDED = parseIdList(config.getString("FakePlayerStoreCategoryPriceExcludedItems", "1867,1870,1871,1872,1874,1875,1879,1881,1882,1887,1888,1892,1893,1894,2133,2134,4042,4043,4044,4953,4958,4959,4960,4992,4993,4998,4999,5220,5478,5479,5480,5481,5520,5521,5522,5523,5524,6908,6909,6910,6911,6912,6913,6914,6915,6916"));
 		RATE_DROP_MANOR = config.getInt("RateDropManor", 1);
 		QUEST_ITEM_DROP_AMOUNT_MULTIPLIER = config.getFloat("QuestItemDropAmountMultiplier", 1);

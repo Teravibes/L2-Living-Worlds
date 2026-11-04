@@ -48,6 +48,7 @@ public class FakePlayerStorePricingTest
 	{
 		testEffectiveReference();
 		testCategoryMultiplier();
+		testGearBidRange();
 		testClampDealPrice();
 		testNormalizedDealCount();
 		testBulkAmountRange();
@@ -65,6 +66,15 @@ public class FakePlayerStorePricingTest
 			System.exit(1);
 		}
 		System.out.println("OK");
+	}
+
+	private static void testGearBidRange()
+	{
+		eq("[0.6, 0.95]", Arrays.toString(FakePlayerStorePricing.gearBidRange(0.6, 0.95)), "default range kept");
+		eq("[0.6, 0.99]", Arrays.toString(FakePlayerStorePricing.gearBidRange(0.6, 1.5)), "high end capped under the 1.0 ask");
+		eq("[0.99, 0.99]", Arrays.toString(FakePlayerStorePricing.gearBidRange(2.0, 3.0)), "both ends capped");
+		eq("[0.01, 0.95]", Arrays.toString(FakePlayerStorePricing.gearBidRange(-1.0, 0.95)), "negative low end raised");
+		eq("[0.9, 0.9]", Arrays.toString(FakePlayerStorePricing.gearBidRange(0.9, 0.5)), "high end never below the low end");
 	}
 
 	private static void testCategoryMultiplier()

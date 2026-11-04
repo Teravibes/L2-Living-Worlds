@@ -25,7 +25,8 @@
 # ---- current release -------------------------------------------------------
 # Town bot store prices (FPC-397): Java only (in the jar) plus tools/l2admin/index.html (already listed). New Rates.ini
 # keys FakePlayerStoreRecipePriceMultiplier, FakePlayerStoreMaterialPriceMultiplier,
-# FakePlayerStoreBlessedScrollPriceMultiplier (2.5) and FakePlayerStoreCategoryPriceExcludedItems default in Java;
+# FakePlayerStoreBlessedScrollPriceMultiplier (2.5), FakePlayerStoreCategoryPriceExcludedItems, and (FPC-398)
+# FakePlayerStoreGearBuyMin 0.6 / FakePlayerStoreGearBuyMax 0.95 default in Java;
 # Rates.ini does not ship, so mention them in the release notes.
 # Phantom playstyles, fallback and support skills: Java (in the jar), the playstyle schema and data (attackAfterMs,
 # already listed below), the l2admin Playstyles page (already listed), and the new combat-measure test module (off by

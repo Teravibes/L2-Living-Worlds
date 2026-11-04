@@ -1001,6 +1001,11 @@ public final class LivingSieges
 		synchronized (bot)
 		{
 			final List<DecisionLog.Event> joined = new ArrayList<>();
+			if (ColdLife.mayRaidOnMain(bot, life) && bot.switchClass())
+			{
+				ColdLife.onMainForRaid(bot, now, life); // it sieges on its main class, as it was counted (side); back to its subclass after
+				joined.add(new DecisionLog.Event(null, "Switches to its main class " + ClassPath.name(bot.getClassId()) + " for its clan's siege"));
+			}
 			ColdLife.prepareForRaid(bot, life, joined);
 			ColdLife.moveTo(bot, at);
 			bot.setZone(null);
@@ -1207,22 +1212,39 @@ public final class LivingSieges
 		final List<RaidPlanner.Member> team = new ArrayList<>();
 		final List<ColdBot> rows = new ArrayList<>();
 		long leader = 0L;
-		for (ColdBot bot : bots)
+		final List<ColdBot> switched = new ArrayList<>();
+		try
 		{
-			if ((bot.getClanId() != clan.getId()) || bot.isHotLock() || ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || (bot.getLevel() < (target.minLevel() - config.levelsBelow())))
+			for (ColdBot bot : bots)
 			{
-				continue;
-			}
-			final RaidPlanner.Member member = host.member(bot, target.boss(), life);
-			if (member != null)
-			{
-				team.add(member.withMDef(bodies.mDef(bot, life)).withMagicShare(bodies.magicShare(bot)));
-				rows.add(bot);
-				if (bot.getCharId() == clan.getLeaderId())
+				if ((bot.getClanId() != clan.getId()) || bot.isHotLock())
 				{
-					leader = bot.getId();
+					continue;
+				}
+				// A member levelling its subclass counts on its main class: that is the class it plays for the siege (ColdLife.mainWanted, hold).
+				if (ColdLife.mayRaidOnMain(bot, life) && bot.switchClass())
+				{
+					switched.add(bot);
+				}
+				if (ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || (bot.getLevel() < (target.minLevel() - config.levelsBelow())))
+				{
+					continue;
+				}
+				final RaidPlanner.Member member = host.member(bot, target.boss(), life);
+				if (member != null)
+				{
+					team.add(member.withMDef(bodies.mDef(bot, life)).withMagicShare(bodies.magicShare(bot)));
+					rows.add(bot);
+					if (bot.getCharId() == clan.getLeaderId())
+					{
+						leader = bot.getId();
+					}
 				}
 			}
+		}
+		finally
+		{
+			RaidDirector.settle(switched, null, 0L, life); // back to their subclass until the siege comes (hold)
 		}
 		return (leader != 0L) ? new Side(team, rows, leader) : null;
 	}

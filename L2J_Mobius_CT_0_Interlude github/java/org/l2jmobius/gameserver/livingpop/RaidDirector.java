@@ -422,8 +422,8 @@ public final class RaidDirector
 				}
 				_clanRaids.remove(clan.clanId());
 				final long arrive = now + _config.gatherMs() + travelMs(at, town);
-				settle(switched, team, now, life);
 				start(boss, team, byId, at, now, arrive, arrive, arrive, town, life, taken, host, clan);
+				settle(switched, team, now, life); // after the start: if it threw, the finally puts them back
 			}
 			finally
 			{
@@ -500,8 +500,8 @@ public final class RaidDirector
 				{
 					continue; // the boss waits (or its team's buffs are still being measured)
 				}
-				settle(switched, team, now, life);
 				start(boss, team, byId, at, now, arrive, entry, (window != null) ? window.roomsAt() : arrive, town, life, taken, host, null);
+				settle(switched, team, now, life); // after the start: if it threw, the finally puts them back
 			}
 			finally
 			{
@@ -532,22 +532,23 @@ public final class RaidDirector
 				continue;
 			}
 			// A bot levelling its subclass goes on its main class when that is the one the boss wants (a good raid boss is worth more than its sub's hunt).
-			final boolean onMain = !inRange(boss, bot.getLevel()) && ColdLife.mayRaidOnMain(bot, life) && inRange(boss, bot.getMainLevel()) && bot.switchClass();
+			final boolean onMain = !inRange(boss, bot.getLevel()) && ColdLife.isHunting(bot.getActivity()) && ColdLife.mayRaidOnMain(bot, life) && inRange(boss, bot.getMainLevel()) && bot.switchClass();
+			if (onMain)
+			{
+				switched.add(bot); // in the list at once: settle switches it back whatever happens below
+			}
 			final RaidPlanner.Member member = (ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !inRange(boss, bot.getLevel())) ? null : host.member(bot, boss, life);
 			if (member == null)
 			{
 				if (onMain)
 				{
+					switched.remove(bot);
 					bot.switchClass(); // back to its subclass: not a candidate on its main class either
 				}
 				continue;
 			}
 			candidates.add(member);
 			byId.put(bot.getId(), bot);
-			if (onMain)
-			{
-				switched.add(bot);
-			}
 		}
 		return candidates;
 	}
@@ -557,7 +558,7 @@ public final class RaidDirector
 	 * subclass as if nothing happened.
 	 * @param team the team that goes, or null
 	 */
-	private static void settle(List<ColdBot> switched, RaidPlanner.Team team, long now, ColdLife.Context life)
+	static void settle(List<ColdBot> switched, RaidPlanner.Team team, long now, ColdLife.Context life)
 	{
 		final Set<Long> going = new HashSet<>();
 		if (team != null)

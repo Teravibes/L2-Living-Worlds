@@ -40,11 +40,9 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.IntToLongFunction;
@@ -215,10 +213,12 @@ public class LivingPopulationManager
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
 	private final Random _random = new Random();
 	private volatile ScheduledExecutorService _executor; // read by game threads (GM command, invites)
-	/** Set once the server shuts down (closeForShutdown): every resolver task that starts after it returns at once, so none writes a row once the database is closed. */
+	/** Set once the server shuts down (closeForShutdown): every resolver task that starts after it returns at once and a tick in progress stops after its current bot, so none writes a row once the database is closed. */
 	private volatile boolean _closing;
-	/** How long the shutdown waits for the resolver's tick in progress and the last snapshot (the launcher allows the whole save 120 s). */
-	private static final long SHUTDOWN_WAIT_SECONDS = 30;
+	/** How long the shutdown waits for the resolver's tick in progress and the last snapshot, then for its thread to end, then for the handoff's game-thread work (together well inside the 120 s the launcher allows the whole save). */
+	private static final long SHUTDOWN_WAIT_MS = 30_000L;
+	private static final long SHUTDOWN_TERMINATE_MS = 10_000L;
+	private static final long SHUTDOWN_HANDOFF_MS = 10_000L;
 	private volatile Thread _resolverThread; // the executor's one thread
 	private Map<String, Integer> _tickOccupancy; // the bots in each zone this resolve tick (resolver thread)
 	private volatile int _targetLevel = 0;
@@ -3408,46 +3408,27 @@ public class LivingPopulationManager
 	/**
 	 * Called by the server's shutdown before players are saved and the database is closed (FPC-402). The resolver has a thread of its own, which the
 	 * server's thread pools do not stop, so a tick still running would go on writing bot rows after the connection pool closed and those saves were
-	 * lost. This waits for the tick in progress to end, saves one last snapshot (clock, market, stock, clans) on the resolver thread, then stops it.
-	 * Hot bots are saved with every other character by the shutdown, as before.
+	 * lost. In order: every resolver task that starts from now returns at once and the tick in progress stops after the bot it is on; one last
+	 * snapshot (clock, market, stock, clans) is saved on the resolver thread; the resolver is stopped and its end awaited; then the hot/cold handoff is
+	 * quiesced (no new activation, the game-thread work it dispatched finished) and every hot bot's progress is written to its row. The characters
+	 * themselves are saved by the shutdown right after this, as before.
 	 */
 	public void closeForShutdown()
 	{
-		final ScheduledExecutorService executor = _executor;
-		if ((executor == null) || executor.isShutdown())
-		{
-			_closing = true;
-			return;
-		}
-		try
-		{
-			// The resolver is one thread, so this runs once the task in progress ends; tasks after it see _closing and return.
-			final Future<?> last = executor.submit(() ->
-			{
-				if (!_closing)
-				{
-					safeSnapshotTick();
-				}
-				_closing = true;
-			});
-			last.get(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS);
-			LOGGER.info("LivingPopulation: stopped for shutdown, last snapshot saved.");
-		}
-		catch (TimeoutException e)
-		{
-			LOGGER.warning("LivingPopulation: the resolver was still busy after " + SHUTDOWN_WAIT_SECONDS + "s at shutdown; stopping it anyway, its last tick may not be saved.");
-		}
-		catch (InterruptedException e)
-		{
-			Thread.currentThread().interrupt();
-		}
-		catch (Exception e)
-		{
-			LOGGER.log(Level.WARNING, "LivingPopulation: the last snapshot at shutdown failed: " + e.getMessage(), e);
-		}
 		_closing = true;
-		executor.shutdownNow();
+		final ScheduledExecutorService executor = _executor;
+		if (executor != null)
+		{
+			final ResolverShutdown.Outcome outcome = ResolverShutdown.close(executor, this::writeSnapshot, SHUTDOWN_WAIT_MS, SHUTDOWN_TERMINATE_MS);
+			switch (outcome)
+			{
+				case CLEAN -> LOGGER.info("LivingPopulation: resolver stopped for shutdown, last snapshot saved.");
+				case NO_SNAPSHOT -> LOGGER.warning("LivingPopulation: the resolver stopped for shutdown without its last snapshot (it was still busy after " + (SHUTDOWN_WAIT_MS / 1000L) + "s, or the snapshot failed).");
+				case STILL_RUNNING -> LOGGER.severe("LivingPopulation: the resolver did not stop within " + ((SHUTDOWN_WAIT_MS + SHUTDOWN_TERMINATE_MS) / 1000L) + "s of the shutdown; anything it writes after the database closes is lost.");
+			}
+		}
 		stopRaidMeasurer();
+		_handoff.quiesceForShutdown(SHUTDOWN_HANDOFF_MS);
 	}
 
 	/**
@@ -3986,6 +3967,10 @@ public class LivingPopulationManager
 		int index = (size == 0) ? 0 : (_resolveCursor % size);
 		while ((examined < size) && (resolved < batch))
 		{
+			if (_closing)
+			{
+				break; // the server is shutting down: the bots not reached yet resolve on the next run
+			}
 			final ColdBot bot = _bots.get(index);
 			index = (index + 1) % size;
 			examined++;
@@ -5431,6 +5416,12 @@ public class LivingPopulationManager
 		{
 			return;
 		}
+		writeSnapshot();
+	}
+
+	/** The snapshot itself: the periodic tick, and once more at shutdown (closeForShutdown) after the resolver's last tick. */
+	private void writeSnapshot()
+	{
 		saveClock(); // first, on its own: a failure further down must not skip it
 		try
 		{

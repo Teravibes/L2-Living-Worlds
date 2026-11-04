@@ -255,7 +255,7 @@ public class PhantomPartyManager
 	private static final long TAUNT_REFRESH_MS = 6000; // while already top of aggro, only re-taunt this often (its auto-attacks hold hate; spamming taunt just drains MP)
 	private static final long TAUNT_MIN_INTERVAL = 1500; // floor between ANY two taunts, so the tank auto-attacks in between instead of taunt-spamming and standing idle (the post-res behaviour)
 	private static final int RECHARGE_ID = 1013; // Recharge - an Elder/Shillien Elder refills a party caster's MP
-	private static final int RECHARGE_MP_PERCENT = 45; // recharge a mana-user below this MP%
+	static final int RECHARGE_MP_PERCENT = 45; // recharge a mana-user below this MP%
 	private static final int RECHARGE_RAID_MP_PERCENT = 65; // raid support starts battery work before healers are already dry
 	private static final long CAST_WATCHDOG_FLOOR_MS = 6000; // never abort a cast sooner than this (covers every fast cast)
 	private static final long CAST_WATCHDOG_MARGIN_MS = 2000; // slack over a slow cast's own duration before it counts as wedged
@@ -483,13 +483,13 @@ public class PhantomPartyManager
 	// are slow (7s cast) with a long reuse (25s for 1027/1219), so they're a pre-emptive AoE-damage answer, not a
 	// reactive one; near-death members are covered by the fast emergency heal first. Major Group Heal eats Spirit Ore
 	// (the reagent guard steps down to a free group heal when the stock runs dry).
-	private static final int[] GROUP_HEAL_PRIORITY =
+	static final int[] GROUP_HEAL_PRIORITY =
 	{
 		1402, // Major Group Heal (Bishop 58+, +4 Spirit Ore)
 		1219, // Greater Group Heal (Bishop 40+)
 		1027 // Group Heal (Cleric)
 	};
-	private static final int GROUP_HEAL_MIN_TARGETS = 3; // only worth a slow group heal when at least this many are hurt at once
+	static final int GROUP_HEAL_MIN_TARGETS = 3; // only worth a slow group heal when at least this many are hurt at once
 
 	// Cheap heals for small top-offs, weakest first - so a 15% tank top-off doesn't burn a Greater Battle Heal.
 	private static final int[] LIGHT_HEAL_PRIORITY =
@@ -7739,7 +7739,7 @@ public class PhantomPartyManager
 	 */
 	private boolean beingHealedByAnother(Member state, Player target)
 	{
-		if (_healedThisTick.contains(target.getObjectId()))
+		if (_healedThisTick.contains(target.getObjectId()) || PhantomBuddyManager.getInstance().isHealing(target))
 		{
 			return true;
 		}
@@ -7751,6 +7751,39 @@ public class PhantomPartyManager
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * {@code true} if a recruited party support already covers a heal on {@code target}: it claimed a heal on it this
+	 * tick, or it is casting a heal on it right now. The support buddy asks this so it does not stack heals with them.
+	 * @param target the member the buddy wants to heal
+	 * @return whether a party support is already healing it
+	 */
+	public boolean healCovered(Player target)
+	{
+		if (_healedThisTick.contains(target.getObjectId()))
+		{
+			return true;
+		}
+		for (Member m : _members.values())
+		{
+			if (m.isSupport() && !m.npc.isDead() && m.npc.isCastingNow() && (m.npc.getTarget() == target) && isHpHeal(m.npc.getLastSkillCast()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The party role of a member as the support rules see it: a recruit's own role, otherwise the role of its class.
+	 * @param player a party member
+	 * @return its role
+	 */
+	public PartyRole roleOf(Player player)
+	{
+		final Member m = _members.get(player.getObjectId());
+		return (m != null) ? m.role : PhantomManager.roleForClass(player.getPlayerClass());
 	}
 
 	/**
@@ -7866,7 +7899,7 @@ public class PhantomPartyManager
 	 * party's spells, so it is last). Plain melee and a not-yet-starved archer return -1. Shared by the recruited-member
 	 * scan and the human-leader check so both are judged by the same rules.
 	 */
-	private static int rechargePriority(PartyRole role, int mp)
+	static int rechargePriority(PartyRole role, int mp)
 	{
 		if (role == PartyRole.HEALER)
 		{
@@ -8082,7 +8115,7 @@ public class PhantomPartyManager
 	}
 
 	/** The debuffs one cleanse skill can remove, or {@code null} when {@code id} is not a cleanse. */
-	private static Set<AbnormalType> cleansableBy(int id)
+	static Set<AbnormalType> cleansableBy(int id)
 	{
 		switch (id)
 		{
@@ -8101,7 +8134,7 @@ public class PhantomPartyManager
 	 * Every cleanse this support can cast right now, broadest first (Purify, Cure Poison, Cure Bleeding). Checked each tick,
 	 * so a cleanse on reuse or short of MP gives way to another one that still fits, and a newly learned one is used at once.
 	 */
-	private static List<Skill> castableCleanses(Player npc)
+	static List<Skill> castableCleanses(Player npc)
 	{
 		List<Skill> list = null;
 		for (int id : CLEANSE_PRIORITY)
@@ -8159,7 +8192,7 @@ public class PhantomPartyManager
 	}
 
 	/** {@code true} if {@code who} carries any debuff whose abnormal type is in this cleanse's removable set. */
-	private static boolean carriesRemovable(Player who, Set<AbnormalType> removable)
+	static boolean carriesRemovable(Player who, Set<AbnormalType> removable)
 	{
 		if (who == null)
 		{

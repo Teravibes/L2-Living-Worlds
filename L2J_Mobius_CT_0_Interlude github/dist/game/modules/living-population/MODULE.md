@@ -633,6 +633,12 @@ Every living bot has four traits from 0 to 100: sociability, ambition, loyalty a
 
 Nothing changes behavior yet: the coming clan work reads them (who leads, who joins, who leaves). They show in the l2admin monitor (bot card, "Clan and personality") and in the GM panel's bot details.
 
+## What bots remember about players
+
+Each living bot remembers up to 10 players: how often they met, partied and for how long, how often the player attacked it, killed it or resurrected it, and scores for familiarity, trust and resentment. It also keeps the last 12 whisper lines with each player (dropped after 14 days). Resentment fades a little each day, but a player who killed the bot is never fully forgiven. A pet or summon counts as its owner; olympiad matches, duels, party members and fair PvP do not count. It is saved in the bot's row (`relationships` column, added on startup), so it survives restarts.
+
+A dead live bot accepts a resurrection on its own, since it has no window to click. Nothing else changes behavior yet: a later update makes bots talk and act on it.
+
 ## Castle sieges (living clans)
 
 Living clans of the server's siege level (`SiegeClanMinLevel`) register for castles and siege them, settled on the raid planner. Sieges are on with `LivingClans` and raid parties, and they read the raid settings. See specs/clans.md, "castle sieges". The registration without a player is a core change to `Siege.java`, so the module zip alone does not carry it.

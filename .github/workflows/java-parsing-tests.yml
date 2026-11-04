@@ -179,6 +179,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/BotParties.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotTraits.java" \
             "java/org/l2jmobius/gameserver/livingpop/PartyHistory.java" \
+            "java/org/l2jmobius/gameserver/livingpop/Relationships.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanLife.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanGoals.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanHooks.java" \
@@ -234,6 +235,7 @@ jobs:
           java -cp build/test-classes BotItemsTest
           java -cp build/test-classes EnchantRatesTest
           java -cp build/test-classes QuestBookTest
+          java -cp build/test-classes RelationshipsTest
 
       - name: Set up Node
         uses: actions/setup-node@v4

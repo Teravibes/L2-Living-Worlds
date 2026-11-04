@@ -1,0 +1,531 @@
+/*
+ * Copyright (c) 2013 L2jMobius
+ *
+ * This file is part of the L2J Mobius project.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package org.l2jmobius.gameserver.livingpop;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * What a living bot remembers about each real player it has dealt with (FPC-407, Living Relationships phase 2): counts of
+ * what happened between them, three scores, and the last whisper lines. Keyed by the player's character id, so a rename
+ * keeps the memory; the name is kept for display only. Only events the server confirmed are recorded here, never what the
+ * brain said happened. Saved in its own column of the bot's row ({@code relationships}), so it survives restarts and the
+ * bot going hot and cold.
+ * <p>Two parts with different lifetimes: the facts (counts and scores) last until the player is forgotten for a more
+ * important one; the whisper lines are dropped after {@link #LINE_DAYS} days. Pure and thread safe.
+ */
+public final class Relationships
+{
+	/** The most players a bot remembers. MANUAL value (owner, 2026-11-04). */
+	public static final int MAX_PLAYERS = 10;
+	/** The most whisper lines kept per player, both sides together. MANUAL value (owner, 2026-11-04). */
+	public static final int MAX_LINES = 12;
+	/** The longest whisper line kept, in characters. */
+	public static final int MAX_LINE_LENGTH = 100;
+	/** Whisper lines older than this many days are dropped (the facts stay). */
+	public static final int LINE_DAYS = 14;
+	/** The longest player name kept. */
+	private static final int MAX_NAME_LENGTH = 35;
+
+	private static final long DAY_MS = 86_400_000L;
+	/** A whisper counts toward familiarity at most once per this long (a long chat is one meeting). */
+	static final long WHISPER_GAP_MS = 5L * 60_000L;
+
+	// Score changes. MANUAL values, adjust freely (phase 4 reads the scores for decisions).
+	static final int FAMILIARITY_WHISPER = 1;
+	static final int FAMILIARITY_PARTY = 5;
+	static final int TRUST_PARTY_MAX = 10; // a party run adds 1 trust per 6 minutes together, up to this
+	static final long TRUST_PARTY_STEP_MS = 6L * 60_000L;
+	static final int TRUST_ATTACKED = -10;
+	static final int RESENT_ATTACKED = 15;
+	static final int TRUST_KILLED = -20;
+	static final int RESENT_KILLED = 30;
+	static final int TRUST_RESURRECTED = 10;
+	static final int FAMILIARITY_RESURRECTED = 3;
+	static final int RESENT_FADE_PER_DAY = 2;
+	static final int RESENT_FLOOR_PER_KILL = 10; // resentment never fades below this per kill, up to 3 kills
+	static final int TRUST_START = 50;
+
+	/** One whisper line. */
+	public record Line(boolean fromBot, String text, long at)
+	{
+	}
+
+	/** What the bot remembers about one player. Mutable, guarded by the {@link Relationships} lock. */
+	public static final class Relation
+	{
+		final long _charId;
+		String _name;
+		int _met;
+		int _parties;
+		long _partyMs;
+		int _attacks;
+		int _kills;
+		int _resurrections;
+		int _familiarity;
+		int _trust = TRUST_START;
+		int _resentment;
+		long _resentAt; // when resentment last changed or faded (fading is worked out from it)
+		long _lastAt;
+		long _lastWhisperAt;
+		final List<Line> _lines = new ArrayList<>();
+
+		Relation(long charId)
+		{
+			_charId = charId;
+		}
+
+		public long charId()
+		{
+			return _charId;
+		}
+
+		public String name()
+		{
+			return _name;
+		}
+
+		public int met()
+		{
+			return _met;
+		}
+
+		public int parties()
+		{
+			return _parties;
+		}
+
+		public long partyMs()
+		{
+			return _partyMs;
+		}
+
+		public int attacks()
+		{
+			return _attacks;
+		}
+
+		public int kills()
+		{
+			return _kills;
+		}
+
+		public int resurrections()
+		{
+			return _resurrections;
+		}
+
+		public int familiarity()
+		{
+			return _familiarity;
+		}
+
+		public int trust()
+		{
+			return _trust;
+		}
+
+		public int resentment()
+		{
+			return _resentment;
+		}
+
+		public long lastAt()
+		{
+			return _lastAt;
+		}
+
+		public List<Line> lines()
+		{
+			return List.copyOf(_lines);
+		}
+
+		/** @return how much the bot cares to keep this one: the higher, the later it is forgotten */
+		int value()
+		{
+			return _familiarity + _resentment + Math.abs(_trust - TRUST_START);
+		}
+
+		private int resentFloor()
+		{
+			return RESENT_FLOOR_PER_KILL * Math.min(3, _kills);
+		}
+
+		/** Lets resentment fade by the days passed since it last changed. */
+		void fade(long now)
+		{
+			if ((_resentment > 0) && (_resentAt > 0L) && (now > _resentAt))
+			{
+				final long days = (now - _resentAt) / DAY_MS;
+				if (days > 0)
+				{
+					_resentment = Math.max(Math.min(_resentment, resentFloor()), _resentment - (int) Math.min(100L, days * RESENT_FADE_PER_DAY));
+					_resentAt += days * DAY_MS;
+				}
+			}
+		}
+
+		void resent(int delta, long now)
+		{
+			fade(now);
+			_resentment = clamp(_resentment + delta);
+			_resentAt = now;
+		}
+
+		void dropOldLines(long now)
+		{
+			_lines.removeIf(line -> (now - line.at()) > (LINE_DAYS * DAY_MS));
+		}
+	}
+
+	private final Map<Long, Relation> _players = new HashMap<>();
+
+	/**
+	 * @param charId a player's character id
+	 * @param now the time (real clock), for the fading
+	 * @return what the bot remembers about that player, or null
+	 */
+	public synchronized Relation get(long charId, long now)
+	{
+		final Relation relation = _players.get(charId);
+		if (relation != null)
+		{
+			relation.fade(now);
+			relation.dropOldLines(now);
+		}
+		return relation;
+	}
+
+	/** @return the players it remembers, the most recent first */
+	public synchronized List<Relation> all()
+	{
+		final List<Relation> list = new ArrayList<>(_players.values());
+		list.sort(Comparator.comparingLong((Relation r) -> r._lastAt).reversed().thenComparingLong(r -> r._charId));
+		return list;
+	}
+
+	/** @return how many players it remembers */
+	public synchronized int size()
+	{
+		return _players.size();
+	}
+
+	/** @return whether it remembers nobody */
+	public synchronized boolean isEmpty()
+	{
+		return _players.isEmpty();
+	}
+
+	/**
+	 * A whisper exchange with a player: the player's line and the bot's answer (either may be null, for the bot's own
+	 * offer or an answer to an invite). Counts one meeting per {@link #WHISPER_GAP_MS}.
+	 * @param charId the player
+	 * @param name the player's name now
+	 * @param playerLine what the player whispered, or null
+	 * @param botLine what the bot answered, or null
+	 * @param now the time (real clock)
+	 */
+	public synchronized void whisper(long charId, String name, String playerLine, String botLine, long now)
+	{
+		final Relation relation = touch(charId, name, now);
+		if ((now - relation._lastWhisperAt) >= WHISPER_GAP_MS)
+		{
+			relation._met++;
+			relation._familiarity = clamp(relation._familiarity + FAMILIARITY_WHISPER);
+		}
+		relation._lastWhisperAt = now;
+		addLine(relation, false, playerLine, now);
+		addLine(relation, true, botLine, now);
+		evict();
+	}
+
+	/**
+	 * The bot and the player are in a party together (one call per time they team up).
+	 * @param charId the player
+	 * @param name the player's name now
+	 * @param now the time (real clock)
+	 */
+	public synchronized void partyStarted(long charId, String name, long now)
+	{
+		final Relation relation = touch(charId, name, now);
+		relation._met++;
+		relation._parties++;
+		relation._familiarity = clamp(relation._familiarity + FAMILIARITY_PARTY);
+		evict();
+	}
+
+	/**
+	 * The party with the player ended: time together builds trust.
+	 * @param charId the player
+	 * @param name the player's name now
+	 * @param togetherMs how long they were in the party together
+	 * @param now the time (real clock)
+	 */
+	public synchronized void partyEnded(long charId, String name, long togetherMs, long now)
+	{
+		final Relation relation = touch(charId, name, now);
+		final long ms = Math.max(0L, togetherMs);
+		relation._partyMs += ms;
+		relation._trust = clamp(relation._trust + (int) Math.min(TRUST_PARTY_MAX, ms / TRUST_PARTY_STEP_MS));
+		evict();
+	}
+
+	/**
+	 * The player attacked the bot (once per fight; the caller groups the hits).
+	 * @param charId the player
+	 * @param name the player's name now
+	 * @param now the time (real clock)
+	 */
+	public synchronized void attacked(long charId, String name, long now)
+	{
+		final Relation relation = touch(charId, name, now);
+		relation._attacks++;
+		relation._trust = clamp(relation._trust + TRUST_ATTACKED);
+		relation.resent(RESENT_ATTACKED, now);
+		evict();
+	}
+
+	/**
+	 * The player killed the bot.
+	 * @param charId the player
+	 * @param name the player's name now
+	 * @param now the time (real clock)
+	 */
+	public synchronized void killed(long charId, String name, long now)
+	{
+		final Relation relation = touch(charId, name, now);
+		relation._kills++;
+		relation._trust = clamp(relation._trust + TRUST_KILLED);
+		relation.resent(RESENT_KILLED, now);
+		evict();
+	}
+
+	/**
+	 * The player brought the bot back from death (once per death; the caller only counts a resurrection that stood it up).
+	 * @param charId the player
+	 * @param name the player's name now
+	 * @param now the time (real clock)
+	 */
+	public synchronized void resurrected(long charId, String name, long now)
+	{
+		final Relation relation = touch(charId, name, now);
+		relation._resurrections++;
+		relation._trust = clamp(relation._trust + TRUST_RESURRECTED);
+		relation._familiarity = clamp(relation._familiarity + FAMILIARITY_RESURRECTED);
+		evict();
+	}
+
+	/** Forgets everyone. */
+	public synchronized void clear()
+	{
+		_players.clear();
+	}
+
+	private Relation touch(long charId, String name, long now)
+	{
+		final Relation relation = _players.computeIfAbsent(charId, Relation::new);
+		relation.fade(now);
+		relation.dropOldLines(now);
+		if ((name != null) && !name.isBlank())
+		{
+			relation._name = cut(name, MAX_NAME_LENGTH);
+		}
+		relation._lastAt = Math.max(relation._lastAt, now);
+		return relation;
+	}
+
+	private static void addLine(Relation relation, boolean fromBot, String text, long now)
+	{
+		if ((text == null) || text.isBlank())
+		{
+			return;
+		}
+		relation._lines.add(new Line(fromBot, cut(text.replaceAll("\\s+", " ").trim(), MAX_LINE_LENGTH), now));
+		while (relation._lines.size() > MAX_LINES)
+		{
+			relation._lines.remove(0);
+		}
+	}
+
+	/** Forgets the players past {@link #MAX_PLAYERS}: the one it cares least about first, the longest ago on a tie. */
+	private void evict()
+	{
+		while (_players.size() > MAX_PLAYERS)
+		{
+			final Relation least = _players.values().stream().min(Comparator.comparingInt(Relation::value).thenComparingLong(r -> r._lastAt).thenComparingLong(r -> r._charId)).orElseThrow();
+			_players.remove(least._charId);
+		}
+	}
+
+	/** @return the {@code relationships} column value (null when it remembers nobody) */
+	public synchronized String toJson()
+	{
+		if (_players.isEmpty())
+		{
+			return null;
+		}
+		final StringBuilder sb = new StringBuilder("[");
+		for (Relation r : all())
+		{
+			if (sb.length() > 1)
+			{
+				sb.append(',');
+			}
+			sb.append("{\"id\":").append(r._charId);
+			sb.append(",\"name\":").append(quote(r._name));
+			sb.append(",\"met\":").append(r._met).append(",\"parties\":").append(r._parties).append(",\"partyMs\":").append(r._partyMs);
+			sb.append(",\"attacks\":").append(r._attacks).append(",\"kills\":").append(r._kills).append(",\"res\":").append(r._resurrections);
+			sb.append(",\"fam\":").append(r._familiarity).append(",\"trust\":").append(r._trust).append(",\"resent\":").append(r._resentment).append(",\"resentAt\":").append(r._resentAt);
+			sb.append(",\"at\":").append(r._lastAt).append(",\"whisperAt\":").append(r._lastWhisperAt);
+			sb.append(",\"lines\":[");
+			for (int i = 0; i < r._lines.size(); i++)
+			{
+				final Line line = r._lines.get(i);
+				sb.append((i == 0) ? "" : ",").append('[').append(line.fromBot() ? 1 : 0).append(',').append(line.at()).append(',').append(quote(line.text())).append(']');
+			}
+			sb.append("]}");
+		}
+		return sb.append(']').toString();
+	}
+
+	/**
+	 * Replaces the memory with the stored one. Unreadable entries are skipped; the limits are applied again.
+	 * @param value the parsed {@code relationships} column value (a list), or null
+	 */
+	public synchronized void loadJson(Object value)
+	{
+		_players.clear();
+		if (!(value instanceof List<?> list))
+		{
+			return;
+		}
+		for (Object entry : list)
+		{
+			if (!(entry instanceof Map<?, ?> map) || !(map.get("id") instanceof Number id) || (id.longValue() <= 0L))
+			{
+				continue;
+			}
+			final Relation r = new Relation(id.longValue());
+			r._name = (map.get("name") instanceof String name) ? cut(name, MAX_NAME_LENGTH) : null;
+			r._met = count(map.get("met"));
+			r._parties = count(map.get("parties"));
+			r._partyMs = Math.max(0L, number(map.get("partyMs"), 0L));
+			r._attacks = count(map.get("attacks"));
+			r._kills = count(map.get("kills"));
+			r._resurrections = count(map.get("res"));
+			r._familiarity = clamp((int) number(map.get("fam"), 0L));
+			r._trust = clamp((int) number(map.get("trust"), TRUST_START));
+			r._resentment = clamp((int) number(map.get("resent"), 0L));
+			r._resentAt = Math.max(0L, number(map.get("resentAt"), 0L));
+			r._lastAt = Math.max(0L, number(map.get("at"), 0L));
+			r._lastWhisperAt = Math.max(0L, number(map.get("whisperAt"), 0L));
+			if (map.get("lines") instanceof List<?> lines)
+			{
+				for (Object item : lines)
+				{
+					if ((item instanceof List<?> row) && (row.size() >= 3) && (row.get(0) instanceof Number from) && (row.get(1) instanceof Number at) && (row.get(2) instanceof String text) && !text.isBlank())
+					{
+						r._lines.add(new Line(from.intValue() == 1, cut(text, MAX_LINE_LENGTH), at.longValue()));
+					}
+				}
+				while (r._lines.size() > MAX_LINES)
+				{
+					r._lines.remove(0);
+				}
+			}
+			_players.put(r._charId, r);
+		}
+		evict();
+	}
+
+	/**
+	 * @param text a text
+	 * @return it as a JSON string, quotes, backslashes and control characters escaped ("null" for null)
+	 */
+	static String quote(String text)
+	{
+		if (text == null)
+		{
+			return "null";
+		}
+		final StringBuilder sb = new StringBuilder(text.length() + 2).append('"');
+		for (int i = 0; i < text.length(); i++)
+		{
+			final char c = text.charAt(i);
+			switch (c)
+			{
+				case '"':
+					sb.append("\\\"");
+					break;
+				case '\\':
+					sb.append("\\\\");
+					break;
+				case '\n':
+					sb.append("\\n");
+					break;
+				case '\r':
+					sb.append("\\r");
+					break;
+				case '\t':
+					sb.append("\\t");
+					break;
+				default:
+					if (c < 0x20)
+					{
+						sb.append(String.format(Locale.US, "\\u%04x", (int) c));
+					}
+					else
+					{
+						sb.append(c);
+					}
+			}
+		}
+		return sb.append('"').toString();
+	}
+
+	private static String cut(String text, int max)
+	{
+		if (text.length() <= max)
+		{
+			return text;
+		}
+		// Never split a surrogate pair (an emoji) in half.
+		final int end = Character.isHighSurrogate(text.charAt(max - 1)) ? (max - 1) : max;
+		return text.substring(0, end);
+	}
+
+	private static int clamp(int value)
+	{
+		return Math.max(0, Math.min(100, value));
+	}
+
+	private static int count(Object value)
+	{
+		return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, number(value, 0L)));
+	}
+
+	private static long number(Object value, long fallback)
+	{
+		return (value instanceof Number n) ? n.longValue() : fallback;
+	}
+}

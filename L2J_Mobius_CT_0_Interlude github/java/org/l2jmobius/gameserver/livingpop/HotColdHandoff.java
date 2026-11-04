@@ -189,6 +189,13 @@ public class HotColdHandoff
 	private static final int LOITER_STAY_MIN_MS = 20_000;
 	private static final int LOITER_STAY_MAX_MS = 60_000;
 	private static final int LOITER_SIT_PERCENT = 30;
+	// An AFK bot (a break or its off-hours, FPC-389) hangs out only on the town's street points, never at an NPC's front
+	// spot (in some towns, Dwarven Village among them, those are in a doorway), within AFK_LOITER_RANGE of the gatekeeper and
+	// at least AFK_SPACING from where another live bot hangs out; it sits 5 to 15 minutes at each, then strolls on.
+	private static final double AFK_LOITER_RANGE = 2000.0;
+	private static final double AFK_SPACING = 150.0;
+	private static final int AFK_STAY_MIN_MS = 5 * 60_000;
+	private static final int AFK_STAY_MAX_MS = 15 * 60_000;
 	// Spawn headings of the town NPCs, by the stop point (the NPC's spawn position); -1 when none is known.
 	private static final Map<Point, Integer> STOP_HEADINGS = new ConcurrentHashMap<>();
 	// A bot going hot appears this far from the shared point it stood on cold, and one standing within
@@ -1282,7 +1289,7 @@ public class HotColdHandoff
 		entry._deadSince = 0;
 		final String activity = (bot.getActivity() == null) ? ColdLife.HUNTING : bot.getActivity();
 
-		if (!_pilots.contains(bot.getId()) && ColdLife.staysCold(bot, life))
+		if (!_pilots.contains(bot.getId()) && ColdLife.staysCold(bot, life) && !(_partied.contains(bot.getId()) && ColdLife.loggedOff(bot, now))) // a player's party member never logs off under them
 		{
 			cool(bot, player, now); // the Merchant does her town business and trips cold, so nobody breaks one
 			return;
@@ -1909,7 +1916,7 @@ public class HotColdHandoff
 		final boolean stood = afk || ((entry._dwellUntil > 0L) && (now >= entry._dwellUntil));
 		if ((entry._loiterSpot == null) && stood && (left > LOITER_START_MS))
 		{
-			entry._loiterSpot = loiterSpot(entry, player, bot, town, terrain);
+			entry._loiterSpot = afk ? afkSpot(entry, player, bot, town, terrain) : loiterSpot(entry, player, bot, town, terrain);
 			entry._loiterSince = now;
 			entry._loiterUntil = 0L;
 		}
@@ -1920,7 +1927,7 @@ public class HotColdHandoff
 				final boolean arrived = standingAt(player, entry._loiterSpot, terrain) || walkInTown(entry, player, bot, entry._loiterSpot, now, ERRAND_SPOT_RANGE);
 				if (arrived && (entry._loiterUntil == 0L))
 				{
-					entry._loiterUntil = afk ? (leg.endAt() - LOITER_RETURN_MS) : (now + Rnd.get(LOITER_STAY_MIN_MS, LOITER_STAY_MAX_MS));
+					entry._loiterUntil = afk ? Math.min(leg.endAt() - LOITER_RETURN_MS, now + Rnd.get(AFK_STAY_MIN_MS, AFK_STAY_MAX_MS)) : (now + Rnd.get(LOITER_STAY_MIN_MS, LOITER_STAY_MAX_MS));
 					if (afk || (Rnd.get(100) < LOITER_SIT_PERCENT))
 					{
 						PhantomManager.getInstance().livingSit(player, true);
@@ -1941,6 +1948,44 @@ public class HotColdHandoff
 		final Point spot = frontSpot(seed(entry, bot), town.gatekeeper(), terrain);
 		final boolean there = standingAt(player, spot, terrain) || walkInTown(entry, player, bot, spot, now, ERRAND_SPOT_RANGE);
 		return dwelled(entry, there, now);
+	}
+
+	/**
+	 * @return a street point of the town's walks near its gatekeeper for an AFK bot to hang out at (FPC-389): away from where it
+	 *         stands and from the other live bots' spots; the usual waiting places when the town has no such point
+	 */
+	private Point afkSpot(HotEntry entry, Player player, ColdBot bot, Town town, GeoTerrain terrain)
+	{
+		final List<Point> taken = new ArrayList<>();
+		for (HotEntry other : _hot.values())
+		{
+			final Point spot = other._loiterSpot;
+			if ((other != entry) && (spot != null))
+			{
+				taken.add(spot);
+			}
+		}
+		final long seed = seed(entry, bot);
+		final List<Point> free = new ArrayList<>();
+		final List<Point> any = new ArrayList<>();
+		for (Point point : _townWalks.pointsNear(town.name(), town.gatekeeper(), AFK_LOITER_RANGE))
+		{
+			final Point place = loosen(seed + any.size(), List.of(point), terrain).get(0);
+			if (HandoffPolicy.planarDistance(player.getX(), player.getY(), place.x(), place.y()) <= ERRAND_RANGE)
+			{
+				continue; // where it stands now: it strolls on
+			}
+			any.add(place);
+			if (taken.stream().noneMatch(t -> HandoffPolicy.planarDistance(t.x(), t.y(), place.x(), place.y()) < AFK_SPACING))
+			{
+				free.add(place);
+			}
+		}
+		if (!free.isEmpty())
+		{
+			return free.get(Rnd.get(free.size()));
+		}
+		return any.isEmpty() ? loiterSpot(entry, player, bot, town, terrain) : any.get(Rnd.get(any.size()));
 	}
 
 	/**

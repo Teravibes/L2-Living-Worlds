@@ -36,6 +36,7 @@ class DefaultModuleContext implements ModuleContext
 	private final ModuleDamage _damage;
 	private final ModuleDuels _duels;
 	private final ModuleTeams _teams = new ModuleTeams();
+	private final ModuleSupport _support;
 	private final Logger _logger;
 
 	DefaultModuleContext(String moduleId, ModuleConfig config, ModuleHandlers handlers, ModuleEvents events, ModuleHandles handles)
@@ -45,6 +46,7 @@ class DefaultModuleContext implements ModuleContext
 		_events = events;
 		_damage = new ModuleDamage(handles);
 		_duels = new ModuleDuels(handles);
+		_support = new ModuleSupport(handles);
 		_logger = Logger.getLogger("module." + moduleId);
 	}
 
@@ -100,5 +102,11 @@ class DefaultModuleContext implements ModuleContext
 	public Logger logging()
 	{
 		return _logger;
+	}
+
+	@Override
+	public ModuleSupport support()
+	{
+		return _support;
 	}
 }

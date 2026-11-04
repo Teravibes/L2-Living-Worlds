@@ -1,0 +1,2810 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	Fermata beast taming skills. 9300-9308: the core and status rows. 9310-9408: the 33 family kits (family f: actives 9310 + 3f and 9311 + 3f, passive 9312 + 3f).
+	The cmp* keys are companion numbers the skill table ignores; CompanionTuning reads them from this file. Physical abilities have power 0 (a multiple of the companion's own skill hit) and magic abilities power 100.
+	Skill ids of the form S * 10 + i (93100 and up) are hidden effect carriers of family skill S: each of its effect templates, with its own abnormal type and time, because a Mobius skill has only one. They display as S level 1.
+-->
+<list>
+	<skill id="9300" levels="1" name="Tame Beast">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="8000"/>
+		<set name="reuseDelay" val="0"/>
+		<set name="castRange" val="400"/>
+		<set name="effectRange" val="900"/>
+		<set name="staticReuse" val="true"/>
+	</skill>
+	<skill id="9301" levels="1" name="Beast Lore">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="1000"/>
+		<set name="castRange" val="900"/>
+		<set name="effectRange" val="1400"/>
+		<set name="staticReuse" val="true"/>
+	</skill>
+	<skill id="9302" levels="1" name="Call Companion">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="1"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="5000"/>
+		<set name="reuseDelay" val="0"/>
+		<set name="staticReuse" val="true"/>
+	</skill>
+	<skill id="9303" levels="1" name="Capture Cooldown">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+	</skill>
+	<skill id="9304" levels="1" name="Night-born">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+	</skill>
+	<skill id="9305" levels="1" name="Pack-born">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+	</skill>
+	<skill id="9306" levels="1" name="Battle-scarred">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+	</skill>
+	<skill id="9307" levels="1" name="Region-born">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+	</skill>
+	<skill id="9308" levels="1" name="Wounded">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+	</skill>
+	<skill id="9310" levels="1" name="Leaping Horns">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="12000"/>
+		<set name="castRange" val="500"/>
+		<set name="effectRange" val="1000"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpDamage" val="1.4"/>
+		<set name="cmpDash" val="550"/>
+		<set name="cmpReturnRange" val="900"/>
+		<set name="cmpReturnOffset" val="60"/>
+		<set name="cmpReturnDelayMs" val="700"/>
+	</skill>
+	<skill id="9311" levels="1" name="Geyser">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="1"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1500"/>
+		<set name="coolTime" val="500"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="600"/>
+		<set name="effectRange" val="1100"/>
+		<set name="power" val="100"/>
+		<set name="staticReuse" val="true"/>
+		<set name="element" val="1"/>
+		<set name="elementPower" val="20"/>
+		<set name="cmpMp" val="12"/>
+		<set name="cmpShape" val="area"/>
+		<set name="cmpRadius" val="150"/>
+		<set name="cmpMaxTargets" val="5"/>
+		<set name="cmpDamage" val="1.2"/>
+	</skill>
+	<skill id="9312" levels="1" name="Spring Step">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+	</skill>
+	<skill id="9313" levels="1" name="Fever Bite">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpDamage" val="0.8"/>
+		<set name="cmpPvpMs" val="7000"/>
+	</skill>
+	<skill id="9314" levels="1" name="Scalding Spray">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="1"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1500"/>
+		<set name="coolTime" val="500"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="250"/>
+		<set name="effectRange" val="650"/>
+		<set name="power" val="100"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="element" val="1"/>
+		<set name="elementPower" val="20"/>
+		<set name="cmpMp" val="12"/>
+		<set name="cmpShape" val="cone"/>
+		<set name="cmpRadius" val="250"/>
+		<set name="cmpConeDeg" val="120"/>
+		<set name="cmpMaxTargets" val="5"/>
+		<set name="cmpDamage" val="0.8"/>
+		<set name="cmpPvpMs" val="5000"/>
+	</skill>
+	<skill id="9315" levels="1" name="Sulphur Coat">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<add stat="fireRes" val="20"/>
+				<add stat="waterRes" val="20"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="9316" levels="1" name="Challenging Roar">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="aura"/>
+		<set name="cmpRadius" val="250"/>
+		<set name="cmpMaxTargets" val="5"/>
+		<set name="cmpMonstersOnly" val="true"/>
+		<set name="cmpTauntMs" val="4000"/>
+		<set name="cmpHate" val="5000"/>
+	</skill>
+	<skill id="9317" levels="1" name="Thick Hide">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="120000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="12"/>
+		<set name="cmpShape" val="self"/>
+	</skill>
+	<skill id="9318" levels="1" name="Grizzled Pelt">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<add stat="reflectDam" val="5"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="9319" levels="1" name="Churned Earth">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="150"/>
+		<set name="effectRange" val="550"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="cone"/>
+		<set name="cmpRadius" val="150"/>
+		<set name="cmpConeDeg" val="120"/>
+		<set name="cmpMaxTargets" val="5"/>
+		<set name="cmpDamage" val="0.6"/>
+		<set name="cmpPvpMs" val="1500"/>
+	</skill>
+	<skill id="9320" levels="1" name="Mud Wallow">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="120000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="self"/>
+	</skill>
+	<skill id="9321" levels="1" name="Bristling Temper">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpRadius" val="150"/>
+		<set name="cmpStep" val="0.04"/>
+		<set name="cmpMaxSteps" val="5"/>
+	</skill>
+	<skill id="9322" levels="1" name="Herd Guard">
+		<set name="targetType" val="OWNER_PET"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="120000"/>
+		<set name="castRange" val="150"/>
+		<set name="effectRange" val="550"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="12"/>
+		<set name="cmpShape" val="ownerAndSelf"/>
+		<set name="cmpCastAt" val="owner"/>
+		<set name="cmpRadius" val="150"/>
+		<set name="cmpBreakRange" val="200"/>
+	</skill>
+	<skill id="9323" levels="1" name="Horn Sweep">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="100"/>
+		<set name="effectRange" val="500"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="cone"/>
+		<set name="cmpRadius" val="100"/>
+		<set name="cmpConeDeg" val="120"/>
+		<set name="cmpMaxTargets" val="5"/>
+		<set name="cmpDamage" val="1"/>
+		<set name="cmpStep" val="0.05"/>
+		<set name="cmpMaxSteps" val="5"/>
+	</skill>
+	<skill id="9324" levels="1" name="Steady Hooves">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpTrait_SHOCK" val="1.3"/>
+	</skill>
+	<skill id="9325" levels="1" name="Alarm Thump">
+		<set name="targetType" val="OWNER_PET"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="120000"/>
+		<set name="castRange" val="600"/>
+		<set name="effectRange" val="1000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="ownerAndSelf"/>
+		<set name="cmpCastAt" val="owner"/>
+		<set name="cmpRadius" val="900"/>
+	</skill>
+	<skill id="9326" levels="1" name="Wake Nudge">
+		<set name="targetType" val="OWNER_PET"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="60000"/>
+		<set name="castRange" val="100"/>
+		<set name="effectRange" val="500"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="4"/>
+		<set name="cmpShape" val="owner"/>
+	</skill>
+	<skill id="9327" levels="1" name="Underfoot">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpAreaTaken" val="0.5"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<add stat="rEvas" val="6"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="9328" levels="1" name="Burning Hide">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="1"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="60000"/>
+		<set name="power" val="100"/>
+		<set name="staticReuse" val="true"/>
+		<set name="element" val="0"/>
+		<set name="elementPower" val="20"/>
+		<set name="cmpMp" val="12"/>
+		<set name="cmpShape" val="self"/>
+		<set name="cmpRadius" val="150"/>
+		<set name="cmpMaxTargets" val="5"/>
+		<set name="cmpPulse" val="0.35"/>
+	</skill>
+	<skill id="9329" levels="1" name="Ground Breaker">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="area"/>
+		<set name="cmpRadius" val="100"/>
+		<set name="cmpMaxTargets" val="5"/>
+		<set name="cmpDamage" val="1.2"/>
+		<set name="cmpDamageOthers" val="0.8"/>
+		<set name="cmpBurningBonus" val="1.2"/>
+	</skill>
+	<skill id="9330" levels="1" name="Restless Spirits">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpPeriodMs" val="15000"/>
+	</skill>
+	<skill id="9331" levels="1" name="Sly Feint">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="4"/>
+		<set name="cmpDamage" val="0.5"/>
+		<set name="cmpHateShare" val="0.8"/>
+	</skill>
+	<skill id="9332" levels="1" name="Slip Away">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="45000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="4"/>
+		<set name="cmpShape" val="self"/>
+		<set name="cmpMinDart" val="200"/>
+		<set name="cmpMaxDart" val="300"/>
+	</skill>
+	<skill id="9333" levels="1" name="Nimble Tail">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<add stat="pSkillEvas" val="15"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="9334" levels="1" name="Mocking Cackle">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="aura"/>
+		<set name="cmpRadius" val="300"/>
+		<set name="cmpMaxTargets" val="5"/>
+		<set name="cmpPvpMs" val="5000"/>
+	</skill>
+	<skill id="9335" levels="1" name="Pecking Order">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="element" val="0"/>
+		<set name="elementPower" val="20"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpDamage" val="0.8"/>
+		<set name="cmpPvpMs" val="5000"/>
+	</skill>
+	<skill id="9336" levels="1" name="Keen Eye">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<add stat="accCombat" val="4"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="9337" levels="1" name="Saber Rake">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="12000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="4"/>
+		<set name="cmpDamage" val="1.3"/>
+		<set name="cmpBleed" val="1"/>
+		<set name="cmpBleedTicks" val="5"/>
+	</skill>
+	<skill id="9338" levels="1" name="Throat Clamp">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpDamage" val="1"/>
+	</skill>
+	<skill id="9339" levels="1" name="Deep Wounds">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpBleedFactor" val="1.5"/>
+	</skill>
+	<skill id="9340" levels="1" name="Run Down">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="12000"/>
+		<set name="castRange" val="600"/>
+		<set name="effectRange" val="1100"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="4"/>
+		<set name="cmpDamage" val="1.2"/>
+		<set name="cmpDash" val="650"/>
+		<set name="cmpPvpMs" val="3000"/>
+	</skill>
+	<skill id="9341" levels="1" name="Hunting Howl">
+		<set name="targetType" val="OWNER_PET"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="120000"/>
+		<set name="castRange" val="600"/>
+		<set name="effectRange" val="1000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="ownerAndSelf"/>
+		<set name="cmpCastAt" val="owner"/>
+		<set name="cmpRadius" val="900"/>
+	</skill>
+	<skill id="9342" levels="1" name="Shared Quarry">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpBonus" val="1.1"/>
+	</skill>
+	<skill id="9343" levels="1" name="Scorching Breath">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="1"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1500"/>
+		<set name="coolTime" val="500"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="300"/>
+		<set name="effectRange" val="700"/>
+		<set name="power" val="100"/>
+		<set name="staticReuse" val="true"/>
+		<set name="element" val="0"/>
+		<set name="elementPower" val="20"/>
+		<set name="cmpMp" val="12"/>
+		<set name="cmpShape" val="cone"/>
+		<set name="cmpRadius" val="300"/>
+		<set name="cmpConeDeg" val="90"/>
+		<set name="cmpMaxTargets" val="5"/>
+		<set name="cmpDamage" val="1"/>
+	</skill>
+	<skill id="9344" levels="1" name="Searing Bite">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="12000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="element" val="0"/>
+		<set name="elementPower" val="20"/>
+		<set name="cmpMp" val="4"/>
+		<set name="cmpDamage" val="1"/>
+		<set name="cmpBurn" val="0.45"/>
+	</skill>
+	<skill id="9345" levels="1" name="Plated Scales">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="pDef" val="1.15"/>
+				<add stat="fireRes" val="15"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="9346" levels="1" name="Leeching Bite">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="12000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="4"/>
+		<set name="cmpDamage" val="1.2"/>
+		<set name="cmpLeech" val="0.5"/>
+	</skill>
+	<skill id="9347" levels="1" name="Cave Screech">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="aura"/>
+		<set name="cmpRadius" val="200"/>
+		<set name="cmpMaxTargets" val="5"/>
+		<set name="cmpPvpMs" val="5000"/>
+	</skill>
+	<skill id="9348" levels="1" name="Flitting Wings">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<add stat="rEvas" val="5"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="9349" levels="1" name="Locking Jaws">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpDamage" val="1"/>
+		<set name="cmpPvpMs" val="2000"/>
+	</skill>
+	<skill id="9350" levels="1" name="Thrashing Jaws">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="12000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="4"/>
+		<set name="cmpDamage" val="1.8"/>
+		<set name="cmpDamageFree" val="0.9"/>
+	</skill>
+	<skill id="9351" levels="1" name="Scaled Hide">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpTrait_BOW" val="1.2"/>
+	</skill>
+	<skill id="9352" levels="1" name="Might of the Swamp Tribe">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="120000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="12"/>
+		<set name="cmpShape" val="allies"/>
+		<set name="cmpRadius" val="400"/>
+		<set name="cmpMaxTargets" val="5"/>
+	</skill>
+	<skill id="9353" levels="1" name="Hide-Splitter">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpDamage" val="1"/>
+		<set name="cmpPvpMs" val="7000"/>
+	</skill>
+	<skill id="9354" levels="1" name="Tribal Muster">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpRadius" val="300"/>
+		<set name="cmpStep" val="0.03"/>
+		<set name="cmpMaxSteps" val="4"/>
+	</skill>
+	<skill id="9355" levels="1" name="Granite Vigil">
+		<set name="targetType" val="OWNER_PET"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="120000"/>
+		<set name="castRange" val="100"/>
+		<set name="effectRange" val="500"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="12"/>
+		<set name="cmpShape" val="self"/>
+		<set name="cmpCastAt" val="owner"/>
+		<set name="cmpRange" val="600"/>
+		<set name="cmpShare" val="0.3"/>
+	</skill>
+	<skill id="9356" levels="1" name="Sentinel's Reprisal">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="self"/>
+		<set name="cmpDamage" val="0.6"/>
+		<set name="cmpRange" val="400"/>
+		<set name="cmpGapMs" val="2000"/>
+	</skill>
+	<skill id="9357" levels="1" name="Stoneborn">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpTrait_BLEED" val="1.6"/>
+		<set name="cmpTrait_DAGGER" val="1.2"/>
+		<set name="cmpTrait_POISON" val="1.6"/>
+	</skill>
+	<skill id="9358" levels="1" name="Stone Gaze">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1200"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="400"/>
+		<set name="effectRange" val="900"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="12"/>
+		<set name="cmpMs" val="5000"/>
+		<set name="cmpPoisonedMs" val="7000"/>
+		<set name="cmpPvpMs" val="2500"/>
+		<set name="cmpPvpPoisonedMs" val="3500"/>
+	</skill>
+	<skill id="9359" levels="1" name="Binding Coils">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1200"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="400"/>
+		<set name="effectRange" val="900"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="area"/>
+		<set name="cmpRadius" val="150"/>
+		<set name="cmpMaxTargets" val="3"/>
+		<set name="cmpPvpMs" val="3000"/>
+	</skill>
+	<skill id="9360" levels="1" name="Venomous Locks">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpChance" val="10"/>
+		<set name="cmpPoison" val="0.4"/>
+		<set name="cmpTicks" val="4"/>
+	</skill>
+	<skill id="9361" levels="1" name="Mending Plumes">
+		<set name="targetType" val="OWNER_PET"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="1"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="100"/>
+		<set name="hitTime" val="1500"/>
+		<set name="reuseDelay" val="120000"/>
+		<set name="castRange" val="600"/>
+		<set name="effectRange" val="1100"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="owner"/>
+		<set name="cmpHealShare" val="0.1"/>
+	</skill>
+	<skill id="9362" levels="1" name="Cleansing Gust">
+		<set name="targetType" val="OWNER_PET"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="600"/>
+		<set name="effectRange" val="1100"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="owner"/>
+	</skill>
+	<skill id="9363" levels="1" name="Wakeful Plumage">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpTrait_DERANGEMENT" val="1.6"/>
+		<set name="cmpTrait_SLEEP" val="1.6"/>
+	</skill>
+	<skill id="9364" levels="1" name="Dome Charge">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="500"/>
+		<set name="effectRange" val="1000"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpDamage" val="1.1"/>
+		<set name="cmpMinRange" val="150"/>
+		<set name="cmpDash" val="550"/>
+		<set name="cmpPvpMs" val="1500"/>
+	</skill>
+	<skill id="9365" levels="1" name="Ringing Headbutt">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="15000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="4"/>
+		<set name="cmpDamage" val="1"/>
+		<set name="cmpPvpMs" val="5000"/>
+	</skill>
+	<skill id="9366" levels="1" name="Thick Skull">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="defCritDamage" val="0.7"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="9367" levels="1" name="Searching Light">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="1"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1200"/>
+		<set name="coolTime" val="500"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="600"/>
+		<set name="effectRange" val="1100"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpPvpMs" val="7000"/>
+	</skill>
+	<skill id="9368" levels="1" name="Dazzling Flare">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="1"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="aura"/>
+		<set name="cmpRadius" val="200"/>
+		<set name="cmpMaxTargets" val="5"/>
+		<set name="cmpPvpMs" val="4000"/>
+	</skill>
+	<skill id="9369" levels="1" name="Radiant Touch">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<add stat="holyPower" val="20"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="9370" levels="1" name="Stalker's Rush">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="600"/>
+		<set name="effectRange" val="1100"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpDamage" val="1.5"/>
+		<set name="cmpDash" val="650"/>
+		<set name="cmpCritDistance" val="300"/>
+		<set name="cmpPvpCritChance" val="0.5"/>
+	</skill>
+	<skill id="9371" levels="1" name="Savage Maul">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="12000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="4"/>
+		<set name="cmpDamage" val="1.3"/>
+		<set name="cmpFollowUp" val="0.6"/>
+		<set name="cmpWindowMs" val="5000"/>
+	</skill>
+	<skill id="9372" levels="1" name="Stalker's Patience">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpBonus" val="1.3"/>
+	</skill>
+	<skill id="9373" levels="1" name="Stooping Dive">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="600"/>
+		<set name="effectRange" val="1100"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpDamage" val="1"/>
+		<set name="cmpDash" val="650"/>
+	</skill>
+	<skill id="9374" levels="1" name="Buffeting Wings">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="150"/>
+		<set name="effectRange" val="550"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="cone"/>
+		<set name="cmpRadius" val="150"/>
+		<set name="cmpConeDeg" val="120"/>
+		<set name="cmpMaxTargets" val="5"/>
+		<set name="cmpDamage" val="0.7"/>
+		<set name="cmpPush" val="100"/>
+	</skill>
+	<skill id="9375" levels="1" name="Keen-Eyed Diver">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpBonus" val="1.2"/>
+	</skill>
+	<skill id="9376" levels="1" name="Sickle Claw">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="12000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="4"/>
+		<set name="cmpDamage" val="1.4"/>
+		<set name="cmpCrit" val="0.25"/>
+		<set name="cmpSideCrit" val="0.15"/>
+		<set name="cmpBehindCrit" val="0.3"/>
+	</skill>
+	<skill id="9377" levels="1" name="Mark the Quarry">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="600"/>
+		<set name="effectRange" val="1100"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpPvpMs" val="5000"/>
+		<set name="cmpBonus" val="1.25"/>
+	</skill>
+	<skill id="9378" levels="1" name="Ambush Instinct">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpBonus" val="1.3"/>
+	</skill>
+	<skill id="9379" levels="1" name="Grit Kick">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="12000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="4"/>
+		<set name="cmpDamage" val="1"/>
+		<set name="cmpPvpMs" val="5000"/>
+	</skill>
+	<skill id="9380" levels="1" name="Decoy Chase">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="120000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="aura"/>
+		<set name="cmpRadius" val="300"/>
+		<set name="cmpMaxTargets" val="3"/>
+		<set name="cmpMonstersOnly" val="true"/>
+		<set name="cmpFilter" val="attackingOwner"/>
+		<set name="cmpChaseMs" val="6000"/>
+		<set name="cmpHate" val="5000"/>
+	</skill>
+	<skill id="9381" levels="1" name="Fleet Stride">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="runSpd" val="1.15"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="9382" levels="1" name="Serpent's Hush">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="600"/>
+		<set name="effectRange" val="1100"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpPvpMs" val="3000"/>
+	</skill>
+	<skill id="9383" levels="1" name="Spell Unweaving">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="1"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1500"/>
+		<set name="coolTime" val="500"/>
+		<set name="reuseDelay" val="120000"/>
+		<set name="castRange" val="600"/>
+		<set name="effectRange" val="1100"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="12"/>
+		<set name="cmpMax" val="2"/>
+		<set name="cmpPvpMax" val="1"/>
+		<set name="cmpPower" val="60"/>
+	</skill>
+	<skill id="9384" levels="1" name="Mana Hunger">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpBurn" val="0.1"/>
+		<set name="cmpKeep" val="0.5"/>
+	</skill>
+	<skill id="9385" levels="1" name="Feeding Frenzy">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="120000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="self"/>
+	</skill>
+	<skill id="9386" levels="1" name="Tearing Bite">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="12000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="4"/>
+		<set name="cmpDamage" val="1.1"/>
+		<set name="cmpBleed" val="0.8"/>
+	</skill>
+	<skill id="9387" levels="1" name="Blood Scent">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpBonus" val="1.15"/>
+		<set name="cmpSpeed" val="1.1"/>
+	</skill>
+	<skill id="9388" levels="1" name="Twin Fangs">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="12000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="4"/>
+		<set name="cmpDamage" val="0.75"/>
+		<set name="cmpGapMs" val="300"/>
+	</skill>
+	<skill id="9389" levels="1" name="Marsh Feint">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="self"/>
+		<set name="cmpCounter" val="0.5"/>
+		<set name="cmpGapMs" val="1000"/>
+	</skill>
+	<skill id="9390" levels="1" name="Cornered Fury">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="pAtkSpd" val="1.12">
+					<player hp="40"/>
+				</mul>
+				<mul stat="pAtk" val="1.08">
+					<player hp="40"/>
+				</mul>
+				<mul stat="pDef" val="0.9">
+					<player hp="40"/>
+				</mul>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="9391" levels="1" name="Marsh Mending">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="1"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1500"/>
+		<set name="coolTime" val="500"/>
+		<set name="reuseDelay" val="120000"/>
+		<set name="castRange" val="600"/>
+		<set name="effectRange" val="1100"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="ally"/>
+	</skill>
+	<skill id="9392" levels="1" name="Swamp Miasma">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="1"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1500"/>
+		<set name="coolTime" val="500"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="600"/>
+		<set name="effectRange" val="1100"/>
+		<set name="power" val="100"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="12"/>
+		<set name="cmpShape" val="area"/>
+		<set name="cmpRadius" val="150"/>
+		<set name="cmpMaxTargets" val="5"/>
+		<set name="cmpPoison" val="0.6"/>
+		<set name="cmpPvpMs1" val="6000"/>
+	</skill>
+	<skill id="9393" levels="1" name="Windcaller">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpRange" val="400"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<add stat="windPower" val="20"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="9394" levels="1" name="Long Tongue">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="400"/>
+		<set name="effectRange" val="900"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpDamage" val="0.5"/>
+	</skill>
+	<skill id="9395" levels="1" name="Bloated Toxins">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="4"/>
+		<set name="cmpShape" val="self"/>
+		<set name="cmpPoison" val="0.3"/>
+		<set name="cmpMaxPoisoned" val="5"/>
+	</skill>
+	<skill id="9396" levels="1" name="Slick Skin">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<set name="cmpSlowResist" val="40"/>
+		<set name="cmpTrait_HOLD" val="1.4"/>
+	</skill>
+	<skill id="9397" levels="1" name="Troll Blood">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="120000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="self"/>
+		<set name="cmpHealShare" val="0.3"/>
+	</skill>
+	<skill id="9398" levels="1" name="Crushing Smash">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpDamage" val="1.75"/>
+		<set name="cmpPvpMs" val="1000"/>
+	</skill>
+	<skill id="9399" levels="1" name="Regrowth">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="regHp" val="2">
+					<player hp="50"/>
+				</mul>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="9400" levels="1" name="Primeval Roar">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="120000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="12"/>
+		<set name="cmpShape" val="aura"/>
+		<set name="cmpRadius" val="200"/>
+		<set name="cmpMaxTargets" val="5"/>
+		<set name="cmpPvpMs" val="1500"/>
+	</skill>
+	<skill id="9401" levels="1" name="Rending Jaws">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpShape" val="line"/>
+		<set name="cmpLineLength" val="150"/>
+		<set name="cmpLineWidth" val="50"/>
+		<set name="cmpMaxTargets" val="3"/>
+		<set name="cmpDamage" val="1.7"/>
+		<set name="cmpDamageOthers" val="0.7"/>
+	</skill>
+	<skill id="9402" levels="1" name="Primeval Apex">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="pAtk" val="1.1">
+					<or>
+						<target race="BEAST"/>
+						<target race="ANIMAL"/>
+					</or>
+				</mul>
+				<mul stat="pDef" val="1.11">
+					<or>
+						<target race="BEAST"/>
+						<target race="ANIMAL"/>
+					</or>
+				</mul>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="9403" levels="1" name="Dread Bellow">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="0"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="120000"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="12"/>
+		<set name="cmpShape" val="aura"/>
+		<set name="cmpRadius" val="300"/>
+		<set name="cmpMaxTargets" val="5"/>
+		<set name="cmpPvpMs" val="1500"/>
+	</skill>
+	<skill id="9404" levels="1" name="Executioner's Blow">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpDamage" val="2"/>
+		<set name="cmpThreshold" val="0.3"/>
+		<set name="cmpBonus" val="1"/>
+		<set name="cmpPvpBonus" val="0.5"/>
+	</skill>
+	<skill id="9405" levels="1" name="Tyrant's Brutality">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="critDmg" val="1.25"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="9406" levels="1" name="Steady Escort">
+		<set name="targetType" val="OWNER_PET"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="reuseDelay" val="120000"/>
+		<set name="castRange" val="300"/>
+		<set name="effectRange" val="700"/>
+		<set name="staticReuse" val="true"/>
+		<set name="cmpMp" val="12"/>
+		<set name="cmpShape" val="ownerAndSelf"/>
+		<set name="cmpCastAt" val="owner"/>
+		<set name="cmpRadius" val="350"/>
+		<set name="cmpBreakRange" val="600"/>
+	</skill>
+	<skill id="9407" levels="1" name="Quelling Strike">
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A1"/>
+		<set name="isMagic" val="0"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="hitTime" val="1000"/>
+		<set name="coolTime" val="400"/>
+		<set name="reuseDelay" val="30000"/>
+		<set name="castRange" val="40"/>
+		<set name="effectRange" val="400"/>
+		<set name="power" val="0"/>
+		<set name="staticReuse" val="true"/>
+		<set name="isDebuff" val="true"/>
+		<set name="cmpMp" val="8"/>
+		<set name="cmpDamage" val="1"/>
+		<set name="cmpPvpMs" val="2000"/>
+	</skill>
+	<skill id="9408" levels="1" name="Steadfast Bulk">
+		<set name="targetType" val="SELF"/>
+		<set name="operateType" val="P"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="pDef" val="1.15"/>
+				<mul stat="maxHp" val="1.1"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93120" levels="1" name="Spring Step">
+		<set name="displayId" val="9312"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="4"/>
+		<set name="abnormalType" val="COMPANION_SPRING_STEP"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="rEvas" val="1.2"/>
+				<mul stat="runSpd" val="1.2"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93130" levels="1" name="Fever Bite">
+		<set name="displayId" val="9313"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="15"/>
+		<set name="abnormalType" val="COMPANION_FEVER_BITE"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+				<mul stat="mAtkSpd" val="0.8"/>
+				<mul stat="magicalMpConsumeRate" val="1.3"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93140" levels="1" name="Scalding Spray">
+		<set name="displayId" val="9314"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="1"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_SCALDING_SPRAY"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+				<mul stat="healEffect" val="0.7"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93160" levels="1" name="Challenging Roar">
+		<set name="displayId" val="9316"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="4"/>
+		<set name="abnormalType" val="COMPANION_CHALLENGING_ROAR"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93170" levels="1" name="Thick Hide">
+		<set name="displayId" val="9317"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="15"/>
+		<set name="abnormalType" val="COMPANION_THICK_HIDE"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="pDef" val="1.43"/>
+				<mul stat="mDef" val="1.43"/>
+				<mul stat="pAtk" val="0.8"/>
+				<mul stat="mAtk" val="0.8"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93190" levels="1" name="Churned Earth">
+		<set name="displayId" val="9319"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="3"/>
+		<set name="abnormalType" val="COMPANION_CHURNED_EARTH"/>
+		<set name="abnormalVisualEffect" val="ROOT"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<set name="trait" val="HOLD"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="ROOT"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93200" levels="1" name="Mud Wallow">
+		<set name="displayId" val="9320"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="5"/>
+		<set name="abnormalType" val="COMPANION_MUD_WALLOW"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<add stat="debuffImmunity" val="1"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93220" levels="1" name="Herd Guard">
+		<set name="displayId" val="9322"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="15"/>
+		<set name="abnormalType" val="COMPANION_HERD_GUARD"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="pDef" val="1.18"/>
+				<mul stat="mDef" val="1.18"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93230" levels="1" name="Horn Sweep">
+		<set name="displayId" val="9323"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_HORN_SWEEP"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93250" levels="1" name="Alarm Thump">
+		<set name="displayId" val="9325"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="8"/>
+		<set name="abnormalType" val="COMPANION_ALARM_THUMP"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="runSpd" val="1.25"/>
+				<mul stat="rEvas" val="1.25"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93260" levels="1" name="Wake Nudge">
+		<set name="displayId" val="9326"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="5"/>
+		<set name="abnormalType" val="COMPANION_WAKE_NUDGE"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF" trait_DERANGEMENT="1.9" trait_SLEEP="1.9"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93280" levels="1" name="Burning Hide">
+		<set name="displayId" val="9328"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="1"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_BURNING_HIDE"/>
+		<set name="cmpPeriod" val="2"/>
+		<set name="cmpCount" val="5"/>
+		<effects>
+			<effect name="CompanionTick">
+				<param kind="BUFF" period="2" count="5"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93281" levels="1" name="Burning Hide">
+		<set name="displayId" val="9328"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="1"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="3"/>
+		<set name="abnormalType" val="COMPANION_BURNING_HIDE_BURN"/>
+		<set name="abnormalVisualEffect" val="DOT_FIRE"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93300" levels="1" name="Restless Spirits">
+		<set name="displayId" val="9330"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="17"/>
+		<set name="abnormalType" val="COMPANION_RESTLESS_SPIRITS"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="pAtk" val="1.05"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93301" levels="1" name="Restless Spirits">
+		<set name="displayId" val="9330"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="17"/>
+		<set name="abnormalType" val="COMPANION_RESTLESS_SPIRITS"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="runSpd" val="1.05"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93302" levels="1" name="Restless Spirits">
+		<set name="displayId" val="9330"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="17"/>
+		<set name="abnormalType" val="COMPANION_RESTLESS_SPIRITS"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="pDef" val="1.05"/>
+				<mul stat="mDef" val="1.05"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93303" levels="1" name="Restless Spirits">
+		<set name="displayId" val="9330"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="17"/>
+		<set name="abnormalType" val="COMPANION_RESTLESS_SPIRITS"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="pAtkSpd" val="1.05"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93310" levels="1" name="Sly Feint">
+		<set name="displayId" val="9331"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="0"/>
+		<set name="abnormalType" val="COMPANION_MARK"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionInstant">
+				<param kind="REMOVE_TARGET"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93320" levels="1" name="Slip Away">
+		<set name="displayId" val="9332"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="0"/>
+		<set name="abnormalType" val="COMPANION_MARK"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionInstant">
+				<param kind="REMOVE_TARGET"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93340" levels="1" name="Mocking Cackle">
+		<set name="displayId" val="9334"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_MOCKING_CACKLE"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+				<mul stat="pAtk" val="0.85"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93350" levels="1" name="Pecking Order">
+		<set name="displayId" val="9335"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_PECKING_ORDER"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+				<mul stat="critRate" val="0.8"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93370" levels="1" name="Saber Rake">
+		<set name="displayId" val="9337"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="24"/>
+		<set name="abnormalType" val="COMPANION_SABER_RAKE"/>
+		<set name="abnormalVisualEffect" val="DOT_BLEEDING"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="CON"/>
+		<set name="trait" val="BLEED"/>
+		<set name="cmpPeriod" val="3"/>
+		<set name="cmpCount" val="8"/>
+		<effects>
+			<effect name="CompanionTick">
+				<param kind="DAMAGE" period="3" count="8"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93400" levels="1" name="Run Down">
+		<set name="displayId" val="9340"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="6"/>
+		<set name="abnormalType" val="COMPANION_RUN_DOWN"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+				<mul stat="runSpd" val="0.7"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93410" levels="1" name="Hunting Howl">
+		<set name="displayId" val="9341"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="20"/>
+		<set name="abnormalType" val="COMPANION_HUNTING_HOWL"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="pAtk" val="1.08"/>
+				<mul stat="mAtk" val="1.08"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93440" levels="1" name="Searing Bite">
+		<set name="displayId" val="9344"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="9"/>
+		<set name="abnormalType" val="COMPANION_SEARING_BITE"/>
+		<set name="abnormalVisualEffect" val="DOT_FIRE"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="cmpPeriod" val="3"/>
+		<set name="cmpCount" val="3"/>
+		<effects>
+			<effect name="CompanionTick">
+				<param kind="DAMAGE" period="3" count="3"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93441" levels="1" name="Searing Bite">
+		<set name="displayId" val="9344"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="9"/>
+		<set name="abnormalType" val="COMPANION_SEARING_BITE_RES"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+				<add stat="fireRes" val="-15"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93470" levels="1" name="Cave Screech">
+		<set name="displayId" val="9347"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_CAVE_SCREECH"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+				<mul stat="pAtkSpd" val="0.85"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93490" levels="1" name="Locking Jaws">
+		<set name="displayId" val="9349"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="4"/>
+		<set name="abnormalType" val="COMPANION_LOCKING_JAWS"/>
+		<set name="abnormalVisualEffect" val="ROOT"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<set name="trait" val="HOLD"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="ROOT"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93491" levels="1" name="Locking Jaws">
+		<set name="displayId" val="9349"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="4"/>
+		<set name="abnormalType" val="COMPANION_LOCKING_JAWS_SELF"/>
+		<set name="abnormalVisualEffect" val="ROOT"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="ROOT"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93520" levels="1" name="Might of the Swamp Tribe">
+		<set name="displayId" val="9352"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="20"/>
+		<set name="abnormalType" val="COMPANION_MIGHT_OF_THE_SWAMP_TRIBE"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="pAtk" val="1.08"/>
+				<mul stat="pAtkSpd" val="1.08"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93530" levels="1" name="Hide-Splitter">
+		<set name="displayId" val="9353"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="15"/>
+		<set name="abnormalType" val="COMPANION_HIDE_SPLITTER"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+				<mul stat="pDef" val="0.88"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93550" levels="1" name="Granite Vigil">
+		<set name="displayId" val="9355"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_GRANITE_VIGIL"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="IMMOBILE"/>
+				<mul stat="pDef" val="2"/>
+				<mul stat="mDef" val="2"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93560" levels="1" name="Sentinel's Reprisal">
+		<set name="displayId" val="9356"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="20"/>
+		<set name="abnormalType" val="COMPANION_SENTINELS_REPRISAL"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93580" levels="1" name="Stone Gaze">
+		<set name="displayId" val="9358"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="7"/>
+		<set name="abnormalType" val="COMPANION_STONE_GAZE"/>
+		<set name="abnormalVisualEffect" val="FLESH_STONE"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="70"/>
+		<set name="basicProperty" val="MEN"/>
+		<set name="trait" val="PARALYZE"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="PARALYZE"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93590" levels="1" name="Binding Coils">
+		<set name="displayId" val="9359"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="6"/>
+		<set name="abnormalType" val="COMPANION_BINDING_COILS"/>
+		<set name="abnormalVisualEffect" val="ROOT"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<set name="trait" val="HOLD"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="ROOT"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93600" levels="1" name="Venomous Locks">
+		<set name="displayId" val="9360"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="12"/>
+		<set name="abnormalType" val="COMPANION_VENOMOUS_LOCKS"/>
+		<set name="abnormalVisualEffect" val="DOT_POISON"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="CON"/>
+		<set name="trait" val="POISON"/>
+		<set name="cmpPeriod" val="3"/>
+		<set name="cmpCount" val="4"/>
+		<effects>
+			<effect name="CompanionTick">
+				<param kind="DAMAGE" period="3" count="4"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93610" levels="1" name="Mending Plumes">
+		<set name="displayId" val="9361"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="1"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="15"/>
+		<set name="abnormalType" val="COMPANION_MENDING_PLUMES"/>
+		<set name="cmpPeriod" val="3"/>
+		<set name="cmpCount" val="5"/>
+		<effects>
+			<effect name="CompanionTick">
+				<param kind="HEAL" period="3" count="5"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93640" levels="1" name="Dome Charge">
+		<set name="displayId" val="9364"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="3"/>
+		<set name="abnormalType" val="COMPANION_DOME_CHARGE"/>
+		<set name="abnormalVisualEffect" val="STUN"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="CON"/>
+		<set name="trait" val="SHOCK"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="STUN"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93650" levels="1" name="Ringing Headbutt">
+		<set name="displayId" val="9365"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_RINGING_HEADBUTT"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+				<mul stat="pAtkSpd" val="0.85"/>
+				<mul stat="mAtkSpd" val="0.85"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93670" levels="1" name="Searching Light">
+		<set name="displayId" val="9367"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="1"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="15"/>
+		<set name="abnormalType" val="COMPANION_SEARCHING_LIGHT"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+				<mul stat="pDef" val="0.9"/>
+				<mul stat="mDef" val="0.9"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93680" levels="1" name="Dazzling Flare">
+		<set name="displayId" val="9368"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="1"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="8"/>
+		<set name="abnormalType" val="COMPANION_DAZZLING_FLARE"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+				<mul stat="runSpd" val="0.7"/>
+				<add stat="accCombat" val="-4"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93730" levels="1" name="Stooping Dive">
+		<set name="displayId" val="9373"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="0"/>
+		<set name="abnormalType" val="COMPANION_MARK"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionInstant">
+				<param kind="ABORT_CAST"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93740" levels="1" name="Buffeting Wings">
+		<set name="displayId" val="9374"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="1"/>
+		<set name="abnormalType" val="COMPANION_BUFFETING_WINGS"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93770" levels="1" name="Mark the Quarry">
+		<set name="displayId" val="9377"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_MARK_THE_QUARRY"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93771" levels="1" name="Mark the Quarry">
+		<set name="displayId" val="9377"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_MARK_THE_QUARRY_FOCUS"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93790" levels="1" name="Grit Kick">
+		<set name="displayId" val="9379"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_GRIT_KICK"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+				<add stat="accCombat" val="-4"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93791" levels="1" name="Grit Kick">
+		<set name="displayId" val="9379"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_GRIT_KICK_STRIDE"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<add stat="runSpd" val="30"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93800" levels="1" name="Decoy Chase">
+		<set name="displayId" val="9380"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="6"/>
+		<set name="abnormalType" val="COMPANION_DECOY_CHASE"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="runSpd" val="1.4"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93801" levels="1" name="Decoy Chase">
+		<set name="displayId" val="9380"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="6"/>
+		<set name="abnormalType" val="COMPANION_DECOY_CHASE_LURE"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93820" levels="1" name="Serpent's Hush">
+		<set name="displayId" val="9382"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="6"/>
+		<set name="abnormalType" val="COMPANION_SERPENTS_HUSH"/>
+		<set name="abnormalVisualEffect" val="SILENCE"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<set name="trait" val="DERANGEMENT"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="MUTE"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93850" levels="1" name="Feeding Frenzy">
+		<set name="displayId" val="9385"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_FEEDING_FRENZY"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="pAtkSpd" val="1.25"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93860" levels="1" name="Tearing Bite">
+		<set name="displayId" val="9386"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="12"/>
+		<set name="abnormalType" val="COMPANION_TEARING_BITE"/>
+		<set name="abnormalVisualEffect" val="DOT_BLEEDING"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="CON"/>
+		<set name="trait" val="BLEED"/>
+		<set name="cmpPeriod" val="3"/>
+		<set name="cmpCount" val="4"/>
+		<effects>
+			<effect name="CompanionTick">
+				<param kind="DAMAGE" period="3" count="4"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93890" levels="1" name="Marsh Feint">
+		<set name="displayId" val="9389"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_MARSH_FEINT"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<add stat="rEvas" val="12"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93910" levels="1" name="Marsh Mending">
+		<set name="displayId" val="9391"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="1"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_MARSH_MENDING"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="regHp" val="2"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93920" levels="1" name="Swamp Miasma">
+		<set name="displayId" val="9392"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="1"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="12"/>
+		<set name="abnormalType" val="COMPANION_SWAMP_MIASMA"/>
+		<set name="abnormalVisualEffect" val="DOT_POISON"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="CON"/>
+		<set name="trait" val="POISON"/>
+		<set name="cmpPeriod" val="3"/>
+		<set name="cmpCount" val="4"/>
+		<effects>
+			<effect name="CompanionTick">
+				<param kind="DAMAGE" period="3" count="4"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93921" levels="1" name="Swamp Miasma">
+		<set name="displayId" val="9392"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="1"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="12"/>
+		<set name="abnormalType" val="COMPANION_SWAMP_MIASMA_SLOW"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+				<mul stat="runSpd" val="0.8"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93940" levels="1" name="Long Tongue">
+		<set name="displayId" val="9394"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="1"/>
+		<set name="abnormalType" val="COMPANION_LONG_TONGUE"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="DEBUFF"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93950" levels="1" name="Bloated Toxins">
+		<set name="displayId" val="9395"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_BLOATED_TOXINS"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="pDef" val="1.2"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93951" levels="1" name="Bloated Toxins">
+		<set name="displayId" val="9395"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="12"/>
+		<set name="abnormalType" val="COMPANION_BLOATED_TOXINS_POISON"/>
+		<set name="abnormalVisualEffect" val="DOT_POISON"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="CON"/>
+		<set name="trait" val="POISON"/>
+		<set name="cmpPeriod" val="3"/>
+		<set name="cmpCount" val="4"/>
+		<effects>
+			<effect name="CompanionTick">
+				<param kind="DAMAGE" period="3" count="4"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93970" levels="1" name="Troll Blood">
+		<set name="displayId" val="9397"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="10"/>
+		<set name="abnormalType" val="COMPANION_TROLL_BLOOD"/>
+		<set name="cmpPeriod" val="2"/>
+		<set name="cmpCount" val="5"/>
+		<effects>
+			<effect name="CompanionTick">
+				<param kind="HEAL" period="2" count="5"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="93980" levels="1" name="Crushing Smash">
+		<set name="displayId" val="9398"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="2"/>
+		<set name="abnormalType" val="COMPANION_CRUSHING_SMASH"/>
+		<set name="abnormalVisualEffect" val="STUN"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="CON"/>
+		<set name="trait" val="SHOCK"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="STUN"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="94000" levels="1" name="Primeval Roar">
+		<set name="displayId" val="9400"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="3"/>
+		<set name="abnormalType" val="COMPANION_PRIMEVAL_ROAR"/>
+		<set name="abnormalVisualEffect" val="SILENCE"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<set name="trait" val="DERANGEMENT"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="MUTE"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="94030" levels="1" name="Dread Bellow">
+		<set name="displayId" val="9403"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="3"/>
+		<set name="abnormalType" val="COMPANION_DREAD_BELLOW"/>
+		<set name="abnormalVisualEffect" val="TURN_FLEE"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<set name="trait" val="DERANGEMENT"/>
+		<set name="cmpPeriod" val="1"/>
+		<set name="cmpCount" val="3"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="FEAR"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="94060" levels="1" name="Steady Escort">
+		<set name="displayId" val="9406"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="15"/>
+		<set name="abnormalType" val="COMPANION_STEADY_ESCORT"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF" trait_HOLD="1.5" trait_SHOCK="1.5"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="94061" levels="1" name="Steady Escort">
+		<set name="displayId" val="9406"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="15"/>
+		<set name="abnormalType" val="COMPANION_STEADY_ESCORT_BULK"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="BUFF"/>
+				<mul stat="pDef" val="1.15"/>
+			</effect>
+		</effects>
+	</skill>
+	<skill id="94070" levels="1" name="Quelling Strike">
+		<set name="displayId" val="9407"/>
+		<set name="displayLevel" val="1"/>
+		<set name="targetType" val="ONE"/>
+		<set name="operateType" val="A2"/>
+		<set name="magicLevel" val="-1"/>
+		<set name="isMagic" val="0"/>
+		<set name="abnormalLevel" val="1"/>
+		<set name="abnormalTime" val="4"/>
+		<set name="abnormalType" val="COMPANION_QUELLING_STRIKE"/>
+		<set name="abnormalVisualEffect" val="SILENCE"/>
+		<set name="isDebuff" val="true"/>
+		<set name="effectPoint" val="-100"/>
+		<set name="activateRate" val="80"/>
+		<set name="basicProperty" val="MEN"/>
+		<set name="trait" val="DERANGEMENT"/>
+		<effects>
+			<effect name="CompanionStatus">
+				<param kind="PHYSICAL_MUTE"/>
+			</effect>
+		</effects>
+	</skill>
+</list>

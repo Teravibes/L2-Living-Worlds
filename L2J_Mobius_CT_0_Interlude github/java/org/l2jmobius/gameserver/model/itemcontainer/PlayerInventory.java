@@ -51,6 +51,8 @@ import org.l2jmobius.gameserver.network.holders.TradeList;
 import org.l2jmobius.gameserver.network.serverpackets.InventoryUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.StatusUpdate;
 import org.l2jmobius.gameserver.util.ArrayUtil;
+import org.l2jmobius.gameserver.model.item.enums.BodyPart;
+import org.l2jmobius.gameserver.fermata.equipmentpreview.EquipmentProjectionContext;
 
 public class PlayerInventory extends Inventory
 {
@@ -81,6 +83,40 @@ public class PlayerInventory extends Inventory
 	public Player getOwner()
 	{
 		return _owner;
+	}
+	
+	@Override
+	public Item getPaperdollItem(int slot)
+	{
+		final EquipmentProjectionContext projection = EquipmentProjectionContext.currentFor(_owner);
+		return projection != null ? projection.getPaperdollItem(slot) : super.getPaperdollItem(slot);
+	}
+	
+	@Override
+	public boolean isPaperdollSlotEmpty(int slot)
+	{
+		final EquipmentProjectionContext projection = EquipmentProjectionContext.currentFor(_owner);
+		return projection != null ? projection.getPaperdollItem(slot) == null : super.isPaperdollSlotEmpty(slot);
+	}
+	
+	@Override
+	public Item getPaperdollItemByBodyPart(BodyPart bodyPart)
+	{
+		final EquipmentProjectionContext projection = EquipmentProjectionContext.currentFor(_owner);
+		if (projection == null)
+		{
+			return super.getPaperdollItemByBodyPart(bodyPart);
+		}
+		
+		final int index = getPaperdollIndex(bodyPart);
+		return index == -1 ? null : projection.getPaperdollItem(index);
+	}
+	
+	@Override
+	public int getWearedMask()
+	{
+		final EquipmentProjectionContext projection = EquipmentProjectionContext.currentFor(_owner);
+		return projection != null ? projection.getWearedMask() : super.getWearedMask();
 	}
 	
 	@Override

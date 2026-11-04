@@ -23,6 +23,7 @@ package org.l2jmobius.gameserver.livingpop;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.l2jmobius.gameserver.data.xml.ExperienceData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.data.xml.NpcData;
 import org.l2jmobius.gameserver.data.xml.PlayerTemplateData;
@@ -84,10 +85,23 @@ public final class ColdBody
 		}
 	}
 
+	/**
+	 * @param body a cached body
+	 * @param level the level its bot has now
+	 * @return false when the body died in an earlier fight or is no longer at that level, so it must be built again
+	 */
+	public static boolean isIntact(Player body, int level)
+	{
+		return !body.isDead() && (body.getLevel() == Math.min(Math.max(1, level), ExperienceData.getInstance().getMaxLevel() - 1));
+	}
+
 	private static Player dress(Player body, PlayerClass playerClass, int level, Map<Integer, Integer> skills, Iterable<Integer> gear)
 	{
 		body.setBaseClass(playerClass);
 		body.getStat().setLevel((byte) Math.max(1, level));
+		// Its experience at the start of its level: with none, any experience change the server makes on the body (a death penalty) works its level out
+		// from 0 and drops it to 1, taking its skills with it (FPC-403).
+		body.getStat().setExp(body.getStat().getExpForLevel(body.getLevel()));
 		final Map<Integer, Integer> learned = (skills != null) ? skills : classSkills(playerClass, level);
 		for (Map.Entry<Integer, Integer> entry : learned.entrySet())
 		{

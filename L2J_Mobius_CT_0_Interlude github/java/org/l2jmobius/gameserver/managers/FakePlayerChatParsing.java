@@ -643,6 +643,43 @@ public final class FakePlayerChatParsing
 		return (text != null) && PARTY_ASK.matcher(text).find();
 	}
 
+	private static final Set<String> _OFFER_YES_WORDS = Set.of("y", "yes", "ye", "yea", "yeah", "yep", "yup", "ya", "sure", "ok", "okay", "okey", "k", "kk", "inv", "invite", "ofc", "go", "pls", "please", "plz", "deal", "alright", "aight", "yess", "yesss");
+	private static final Set<String> _OFFER_NO_WORDS = Set.of("n", "no", "nah", "nope", "naw", "pass", "busy", "solo", "later", "afk", "nty");
+
+	/**
+	 * Reads a player's answer to a living bot's party offer ("Hey, want to party? ..."). Phrase and word based, so it
+	 * works without the brain: a yes ("sure", "ok inv", "lets go") or a no ("no thanks", "im good", "maybe later").
+	 * A line with both, or with neither, is unclear and left to the brain or ignored.
+	 * @param text the player's whisper
+	 * @return 1 for yes, -1 for no, 0 when unclear
+	 */
+	public static int partyOfferAnswer(String text)
+	{
+		if (text == null)
+		{
+			return 0;
+		}
+		final String low = text.toLowerCase(Locale.ROOT).trim();
+		boolean no = containsAnyLower(low, "no thanks", "no thank", "no ty", "not now", "not today", "not interested", "im good", "i'm good", "i am good", "im fine", "i'm fine", "maybe later", "another time", "next time", "dont want", "don't want", "do not want", "not really", "rather not", "i solo", "going solo");
+		boolean yes = containsAnyLower(low, "lets go", "let's go", "why not", "sounds good", "sure thing", "of course", "for sure", "come on", "inv me", "send inv", "invite me", "count me in", "im in", "i'm in", "lets do it", "let's do it");
+		for (String token : low.split("[^a-z']+"))
+		{
+			if (_OFFER_NO_WORDS.contains(token))
+			{
+				no = true;
+			}
+			else if (_OFFER_YES_WORDS.contains(token))
+			{
+				yes = true;
+			}
+		}
+		if (yes == no)
+		{
+			return 0;
+		}
+		return yes ? 1 : -1;
+	}
+
 	// ---- WTS/WTB reliability (parser v2) ---------------------------------------------------------------------------
 
 	/** A whole-word trade marker anywhere in the line: "wts ssd", "ssd wtb", "[WTS] ssd", "S> ssd". */

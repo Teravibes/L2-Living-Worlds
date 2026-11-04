@@ -40,6 +40,7 @@ import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
 import org.l2jmobius.gameserver.model.stats.Formulas;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
 
 /**
  * This class is dedicated to the management of weapons.
@@ -373,7 +374,10 @@ public class Weapon extends ItemTemplate
 			return;
 		}
 		
-		onCritSkill.activateSkill(caster, Collections.singletonList(target));
+		try (CombatCapture.Trigger combatTrigger = CombatCapture.trigger())
+		{
+			onCritSkill.activateSkill(caster, Collections.singletonList(target));
+		}
 	}
 	
 	/**
@@ -431,7 +435,10 @@ public class Weapon extends ItemTemplate
 		
 		// Launch the magic skill and calculate its effects
 		// Get the skill handler corresponding to the skill type
-		onMagicSkill.activateSkill(caster, Collections.singletonList(target));
+		try (CombatCapture.Trigger combatTrigger = CombatCapture.trigger())
+		{
+			onMagicSkill.activateSkill(caster, Collections.singletonList(target));
+		}
 		
 		// notify quests of a skill use
 		if (caster.isPlayer())

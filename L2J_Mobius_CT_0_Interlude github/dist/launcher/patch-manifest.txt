@@ -12,226 +12,54 @@
 #   - Do NOT list files a tester may have customized (e.g. game\config\*.ini,
 #     especially Rates.ini) - overwriting those would reset their settings.
 #     Mention any new config keys in the release notes instead.
-#   - ACCUMULATE this list across releases: keep the prior entries AND add the
-#     datapack/config/html files that changed this time. The patch is a whole-file
-#     overlay of CURRENT content, so a single latest patch then brings any tester
-#     fully up to date - even one who skipped an earlier patch. Only remove an
-#     entry if that file was deleted/renamed (or became a customizable config that
-#     must not be overwritten). Java fixes need NO entry - they ride in the jar,
-#     which is always included and always cumulative.
+#   - After every commit, re-check this list and report to the owner which
+#     entries are no longer needed. The owner decides on the spot whether each
+#     one stays or goes; never remove an entry without that decision. A tester
+#     the patch no longer covers must download the full pack; say so in the
+#     release notes, because the updater does not check the installed version.
+#     Java fixes need NO entry - they ride in the jar, which is always included.
 #   - The build FAILS if a listed file is missing from the pack, so a typo or a
 #     stale path can't ship a broken patch.
 #
 # ---- current release -------------------------------------------------------
-# Cold living bots in the GM character list (//admin, Character menu): Java (in the jar) plus the admin script.
-# The new goto_living command is in config/AdminCommands.xml, which is not shipped; the top GM level gets it anyway.
-game/data/scripts/handlers/chat/commands/admin/AdminEditChar.java
-# Cold sim 4.0 bot pets: the pet collar summon script.
-game/data/scripts/handlers/items/SummonItems.java
-# Log caps: 5 files of up to 20 MB per log instead of 20 of 100 MB. The cleanup and Collect logs button ride in
-# LivingWorld.exe.
-game/log.cfg
-login/log.cfg
-# Raid Bosses page on the Community Board: Java (in the jar) plus the board script and its page. MasterHandler.java
-# (registers the board) is already listed below. New CommunityBoard.ini keys default in Java, no ini needed.
-game/data/scripts/handlers/bypass/communityboard/RaidBossBoard.java
-game/data/html/CommunityBoard/Custom/raidboss/main.html
-# Varied town errands for living bots: Java (in the jar), plus game/modules/living-population/data/zones.xml
-# (each town's shops), already listed in the Living Population block below.
-# Living bots town movement and tester bug fixes: Java only (in the jar), plus
-# game/modules/living-population/data/zones.xml (town trainers), already listed in the Living Population block below.
-# This release also changes game/modules/living-population/data/zones.xml (islands, so living bots
-# never walk across the water). It is already listed in the Living Population block below.
-# Upstream L2J Mobius backports (spawns, item, skill and NPC stats, boss and quest scripts, raid boss html).
-# Existing databases get the raid boss spawn fix from the server itself at the next start (RaidBossSpawnFixes).
-# The fresh-install raid boss SQL ships too, so a launcher "wipe server" rebuilds the database with the fixed spawns.
-db_installer/sql/game/raidboss_spawnlist.sql
-db_installer/sql/raidboss_spawnlist_fix_2026-10.sql
-game/data/html/admin/teleports/raid/raid_30.htm
-game/data/html/admin/teleports/raid/raid_40.htm
-game/data/scripts/ai/areas/HotSprings/HotSprings.java
-game/data/scripts/ai/bosses/Orfen/Orfen.java
-game/data/scripts/ai/bosses/QueenAnt/QueenAnt.java
-game/data/scripts/custom/RaidbossInfo/level50.htm
-game/data/scripts/handlers/items/ItemSkillsTemplate.java
-game/data/scripts/handlers/skill/effects/PhysicalMute.java
-game/data/scripts/handlers/skill/targets/ClanMember.java
-game/data/scripts/handlers/skill/effects/Stun.java
-game/data/scripts/quests/Q00103_SpiritOfCraftsman/Q00103_SpiritOfCraftsman.java
-game/data/scripts/quests/Q00216_TrialOfTheGuildsman/Q00216_TrialOfTheGuildsman.java
-game/data/scripts/quests/Q00220_TestimonyOfGlory/Q00220_TestimonyOfGlory.java
-game/data/scripts/quests/Q00227_TestOfTheReformer/Q00227_TestOfTheReformer.java
-game/data/scripts/quests/Q00334_TheWishingPotion/Q00334_TheWishingPotion.java
-game/data/scripts/quests/Q00340_SubjugationOfLizardmen/Q00340_SubjugationOfLizardmen.java
-game/data/scripts/quests/Q00370_AnElderSowsSeeds/Q00370_AnElderSowsSeeds.java
-game/data/scripts/quests/Q00379_FantasyWine/Q00379_FantasyWine.java
-game/data/spawns/Gludio/Wasteland.xml
-game/data/spawns/Goddard/ImperialTomb.xml
-game/data/spawns/Goddard/WallOfArgos.xml
-game/data/spawns/Innadril/FieldOfWhispers.xml
-game/data/spawns/Innadril/GardenOfEva.xml
-game/data/spawns/Others/21_25.xml
-game/data/spawns/Others/TreasureBoxes.xml
-game/data/spawns/Rune/PrimevalIsle.xml
-game/data/spawns/TalkingIsland/TalkingIslandMonsters.xml
-game/data/stats/items/01000-01099.xml
-game/data/stats/items/01100-01199.xml
-game/data/stats/items/01200-01299.xml
-game/data/stats/items/01300-01399.xml
-game/data/stats/items/01400-01499.xml
-game/data/stats/items/01500-01599.xml
-game/data/stats/items/01600-01699.xml
-game/data/stats/items/01800-01899.xml
-game/data/stats/items/03000-03099.xml
-game/data/stats/items/03100-03199.xml
-game/data/stats/items/03400-03499.xml
-game/data/stats/items/03900-03999.xml
-game/data/stats/items/04200-04299.xml
-game/data/stats/items/04900-04999.xml
-game/data/stats/items/05000-05099.xml
-game/data/stats/items/05800-05899.xml
-game/data/stats/items/06300-06399.xml
-game/data/stats/items/06500-06599.xml
-game/data/stats/items/06600-06699.xml
-game/data/stats/items/07600-07699.xml
-game/data/stats/items/07800-07899.xml
-game/data/stats/items/08300-08399.xml
-game/data/stats/items/08400-08499.xml
-game/data/stats/items/08600-08699.xml
-game/data/stats/items/08800-08899.xml
-game/data/stats/items/08900-08999.xml
-game/data/stats/npcs/20000-20099.xml
-game/data/stats/npcs/20200-20299.xml
-game/data/stats/npcs/29000-29099.xml
-game/data/stats/skills/00000-00099.xml
-game/data/stats/skills/01200-01299.xml
-game/data/stats/skills/01400-01499.xml
-game/data/zones/custom_boss.xml
-game/data/scripts/quests/Q00223_TestOfTheChampion/Q00223_TestOfTheChampion.java
-game/data/html/admin/rates.htm
-game/data/scripts/handlers/chat/commands/admin/AdminRates.java
-game/data/scripts/handlers/chat/commands/admin/AdminReload.java
-game/data/scripts/handlers/chat/channels/ChatWhisper.java
-# Living clans: party chat join requests (hook in the party chat handler).
-game/data/scripts/handlers/chat/channels/ChatParty.java
-# Living clans: every member of a living clan may look into the clan warehouse (hook in the clan warehouse bypass).
-game/data/scripts/handlers/bypass/npc/ClanWarehouse.java
-game/data/html/CommunityBoard/Custom/navigation.html
-brain/fpc_brain.py
-brain/knowledge/50_items.txt
-brain/requirements.txt
-brain/setup_brain.bat
-brain/setup_brain.sh
-scripts/Check-Updates.bat
-scripts/Configure-Brain.bat
-launcher/update.ps1
-tools/l2admin/index.html
-tools/l2admin/index_old.html
-tools/l2admin/native-bridge.js
-tools/l2admin/world-map.png
-# One-release exception to the "no customizable configs" rule. These configs changed
-# defaults this release, so they ship in the patch and overwrite the tester's copy:
-#   - FakePlayers.ini: phantom gear enchant is now +0 to +3, duel settings documented.
-#   - PhantomOlympiad.ini: new file for the Phantom Olympiad nobles.
-#   - Olympiad.ini: weekly Olympiad period and the current ranking shown.
-#   - NpcStatMultipliers.ini: raid and grand bosses at 75% of stock HP, P.Atk and M.Atk.
-# Remove these four entries after the next patch so later patches keep tester settings.
+# Town bot store prices (FPC-397): Java only (in the jar) plus tools/l2admin/index.html (listed below). New Rates.ini
+# keys FakePlayerStoreRecipePriceMultiplier, FakePlayerStoreMaterialPriceMultiplier,
+# FakePlayerStoreBlessedScrollPriceMultiplier (2.5), FakePlayerStoreCategoryPriceExcludedItems, and (FPC-398)
+# FakePlayerStoreGearBuyMin 0.6 / FakePlayerStoreGearBuyMax 0.95 default in Java;
+# Rates.ini does not ship, so mention them in the release notes.
+# Phantom playstyles, fallback and support skills: Java (in the jar), the playstyle schema and data (attackAfterMs),
+# the l2admin Playstyles page, and the new combat-measure test module (off by default; its module.ini is new, so no
+# tester has customized it). FakePlayers.ini ships with the new key PhantomSkillFallbackMode (MISSING_ONLY, also the
+# Java default). It overwrites the tester's copy, so mention that in the release notes.
 game/config/Custom/FakePlayers.ini
-game/config/Custom/PhantomOlympiad.ini
-game/config/Olympiad.ini
-game/config/Custom/NpcStatMultipliers.ini
-# One-release exception, same as above: CommunityBoard.ini now ships CustomCommunityBoard = True so the
-# board's navigation column (where module tabs such as Quest Book and Recipe Book appear) shows. Overwrites
-# the tester's copy. Remove after the next patch.
-game/config/Custom/CommunityBoard.ini
 game/data/PhantomPlaystyles.xml
 game/data/xsd/PhantomPlaystyles.xsd
-game/data/PhantomPopulations.xml
-game/data/FakePlayerBehavior.xml
-game/data/BotClans.xml
-game/data/xsd/BotClans.xsd
-# The whole crest library (clan-NNNN and ally-NNNN sets). A directory entry ships every subfolder.
-game/data/crests
-game/data/scripts/handlers/chat/commands/admin/AdminPhantom.java
-game/data/scripts/handlers/MasterHandler.java
-game/data/scripts/handlers/skill/targets/Party.java
-game/data/scripts/handlers/skill/effects/CallPc.java
-game/data/scripts/handlers/skill/effects/DamOverTime.java
-game/data/skill icons
-images
-# Module framework: reference Hello World module. config/module.ini is intentionally
-# omitted so a tester who enabled it is not reset, and game/config/Modules.ini is a
-# protected config shipped only in the full pack; the framework defaults to enabled
-# with no Modules.ini present, so a patch-only tester still works.
-game/modules/hello-world/module.json
-game/modules/hello-world/MODULE.md
-game/modules/hello-world/TESTING.md
-game/modules/hello-world/scripts/HelloWorldModule.java
-# Module framework: reference Custom Item module (resource-root proof). config/module.ini
-# is omitted for the same reason as above; its item definition ships as a normal module file.
-game/modules/custom-item/module.json
-game/modules/custom-item/MODULE.md
-game/modules/custom-item/TESTING.md
-game/modules/custom-item/scripts/CustomItemModule.java
-game/modules/custom-item/data/items/60000-60009.xml
-# Module framework: Alt Companion module (.alt). config/module.ini ships this one time so
-# patch-only testers get the switch; remove it from this list after the next patch.
-game/modules/alt-companion/module.json
-game/modules/alt-companion/MODULE.md
-game/modules/alt-companion/TESTING.md
-game/modules/alt-companion/config/module.ini
-game/modules/alt-companion/scripts/AltCompanionModule.java
-# Module framework: Bot Siege module (GM siege test commands, off by default). config/module.ini ships
-# this one time so patch-only testers get the switch; remove it from this list after the next patch.
-game/modules/bot-siege/module.json
-game/modules/bot-siege/MODULE.md
-game/modules/bot-siege/config/module.ini
-game/modules/bot-siege/scripts/BotSiegeModule.java
-# Module framework: Autopilot module (.autopilot and .follow, GM only by default). config/module.ini ships this one
-# time so patch-only testers get the switch; remove it from this list after the next patch. Needs the GameServer.jar
-# of the same release (PhantomManager.startAutopilot).
-game/modules/autopilot/module.json
-game/modules/autopilot/MODULE.md
-game/modules/autopilot/config/module.ini
-game/modules/autopilot/scripts/AutopilotModule.java
-# Module framework: Living Population module (on by default). config/module.ini ships in the patch
-# for now so patch-only testers get new keys and defaults (Enabled True, PotionStock 30,
-# SoulshotMinPurchase, SpiritshotsPerKill). It overwrites the tester's copy, so a tester who turned the
-# module off or changed a setting must do it again after patching. Remove the module.ini line once its
-# keys settle.
-game/modules/living-population/module.json
+tools/l2admin/index.html
+game/modules/combat-measure/module.json
+game/modules/combat-measure/MODULE.md
+game/modules/combat-measure/config/module.ini
+game/modules/combat-measure/scripts/CombatMeasureModule.java
+# Fish out of town stores and bots logging off for their off-hours (FPC-388, FPC-389): Java (in the jar) plus the
+# Living Population module files. module.ini adds DowntimeLogoutPercent (50, also the script default) and overwrites
+# the tester's copy, so their own changes to it must be redone after patching.
 game/modules/living-population/MODULE.md
-game/modules/living-population/ZONE_COMBAT.md
 game/modules/living-population/config/module.ini
-# Living clans settings (new file; ships so patch-only testers get it. Like module.ini it overwrites a tester's copy.)
-game/modules/living-population/config/clans.ini
-game/modules/living-population/data/zones.xml
-game/modules/living-population/data/town_walks.xml
-# Living bot quests: the starter quests bots take and where they are (generated by tools/build_living_quests.py).
-game/modules/living-population/data/quests.xml
-game/modules/living-population/data/quest_places.xml
-game/modules/living-population/data/zone_combat.tsv
-# Cold sim 4.0 (public PRs #83 to #86 and #98): the quest runner's steps, the clan quest hunts and the siege waves,
-# and the quest switches (new file; like module.ini it overwrites a tester's copy).
-game/modules/living-population/config/quests.ini
-game/modules/living-population/data/fight/quest_steps.tsv
-game/modules/living-population/data/fight/quest_classes.tsv
-game/modules/living-population/data/fight/class_quests.tsv
-game/modules/living-population/data/fight/saga_quests.tsv
-game/modules/living-population/data/fight/pet_quests.tsv
-game/modules/living-population/data/fight/side_quests.tsv
-game/modules/living-population/data/fight/clan_quest_hunts.tsv
-game/modules/living-population/data/fight/siege_waves.tsv
 game/modules/living-population/scripts/LivingPopulationModule.java
-game/modules/living-population/sql/install.sql
-game/modules/living-population/sql/remove.sql
-Start-Server.bat
-Stop-Server.bat
-launcher/launcher.ps1
-launcher/stop.ps1
-# launcher/assets/* is intentionally NOT patched: the running LivingWorld.exe holds
-# these open (e.g. launcher.ico as its window icon), so overwriting them mid-update
-# fails with a file-in-use error and aborts the whole patch. Ship changed launcher
-# assets in the full pack instead.
-# Interlude plus hooks: the NPC click handler fires the global first-talk event, so it ships with the core jar.
-game/data/scripts/handlers/actions/click/NpcClick.java
+# Shutdown save and cold bodies fixes (FPC-402, FPC-403): Java only (in the jar).
+#
+# ---- previous release (kept so a tester one release behind catches up) ----
+# Fermata client support: the server side of the Fermata client features. Java in the jar plus these data files.
+# Fermata.ini is new, so no tester has customized it yet. The Fermata tables are created at server start;
+# the SQL files ship for servers that prefer to run them by hand.
+game/config/Custom/Fermata.ini
+game/data/fermata/companions/families.xml
+game/data/fermata/companions/petdata.xml
+game/data/fermata/companions/regions.xml
+game/data/html/fermata/companions/herder.htm
+game/data/stats/npcs/60000-60278.xml
+game/data/stats/skills/09300-09408.xml
+db_installer/sql/game/fermata_auto_use.sql
+db_installer/sql/game/fermata_companions.sql
+db_installer/sql/game/fermata_warehouse.sql
+# //admin Teleport button with an empty box opens the location menu again (the Fermata client sends a trailing space).
+game/data/scripts/handlers/chat/commands/admin/AdminTeleport.java

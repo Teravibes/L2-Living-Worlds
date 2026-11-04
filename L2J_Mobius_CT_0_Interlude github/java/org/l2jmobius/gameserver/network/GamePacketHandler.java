@@ -26,6 +26,7 @@ import org.l2jmobius.commons.network.PacketHandler;
 import org.l2jmobius.commons.network.ReadableBuffer;
 import org.l2jmobius.commons.network.ReadablePacket;
 import org.l2jmobius.commons.util.TraceUtil;
+import org.l2jmobius.gameserver.fermata.FermataPacketHandler;
 
 /**
  * @author Mobius
@@ -53,6 +54,10 @@ public class GamePacketHandler implements PacketHandler<GameClient>
 		
 		switch (packetId)
 		{
+			case 0xFD: // Fermata client packet.
+			{
+				return FermataPacketHandler.handle(buffer, client);
+			}
 			case 0xD0: // Ex client packet.
 			{
 				// Check if packet id is within valid range.

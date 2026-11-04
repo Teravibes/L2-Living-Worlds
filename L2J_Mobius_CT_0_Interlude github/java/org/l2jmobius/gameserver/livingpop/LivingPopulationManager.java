@@ -188,6 +188,7 @@ public class LivingPopulationManager
 		}
 		return off;
 	}
+	private final List<AbstractEventListener> _crystalKillListeners = new ArrayList<>(); // on the soul-crystal monsters' templates: a live bot's last hit levels its crystal
 	private final List<AbstractEventListener> _questKillListeners = new ArrayList<>(); // on the quest monsters' templates, so a live bot's kill of one rolls its quest drop (item 17C)
 	private volatile ColdQuest.Data _quests; // the class quests the cold quest runner walks (quest_steps.tsv), loaded with the fight tables
 	private volatile boolean _expGap = true; // no hunting experience when outleveled for the zone, like the server
@@ -3236,6 +3237,7 @@ public class LivingPopulationManager
 
 		// The class quest runner (item 17B): the quests it walks step by step, and the live kills that roll their drops (item 17C).
 		dropQuestKillListeners();
+		listenForCrystalKills(); // a live bot's last hits level its soul crystal
 		_quests = null;
 		try
 		{
@@ -3516,8 +3518,33 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** Listens on the templates of the monsters that level soul crystals, so a live bot's last hit on one levels the crystal in its row (once: a reload drops the old set first). */
+	private void listenForCrystalKills()
+	{
+		synchronized (_crystalKillListeners)
+		{
+			dropCrystalKillListenersLocked();
+			for (NpcTemplate template : NpcData.getInstance().getTemplates(t -> org.l2jmobius.gameserver.data.xml.LevelUpCrystalData.getInstance().getNpcSoulInfo(t.getId()) != null))
+			{
+				final int id = template.getId();
+				final Consumer<OnAttackableKill> kill = event -> _handoff.crystalKill(event.getAttacker(), stage -> npcCrystalChance(id, stage));
+				_crystalKillListeners.add(template.addListener(new ConsumerEventListener(template, EventType.ON_ATTACKABLE_KILL, kill, this)));
+			}
+		}
+	}
+
+	private void dropCrystalKillListenersLocked()
+	{
+		_crystalKillListeners.forEach(listener -> listener.getContainer().removeListener(listener));
+		_crystalKillListeners.clear();
+	}
+
 	private void dropQuestKillListeners()
 	{
+		synchronized (_crystalKillListeners)
+		{
+			dropCrystalKillListenersLocked(); // dropped with the quest listeners: at a reload and at stop
+		}
 		_questKillListeners.forEach(listener -> listener.getContainer().removeListener(listener));
 		_questKillListeners.clear();
 	}
@@ -4563,29 +4590,10 @@ public class LivingPopulationManager
 		levelCrystal(bot, kills, st -> zoneCrystalChance(zone, st), events);
 	}
 
-	/** Raises the bot's soul crystal over {@code kills} kills at these chances by stage, up to the stage its weapon takes. */
+	/** Raises the bot's soul crystal over {@code kills} kills at these chances by stage (ColdLife.levelCrystal). */
 	private void levelCrystal(ColdBot bot, double kills, java.util.function.IntToDoubleFunction chanceAt, List<DecisionLog.Event> events)
 	{
-		if (!ColdLife.specialAbilities() || (kills <= 0.0))
-		{
-			return;
-		}
-		final int[] crystal = ColdLife.heldCrystal(bot);
-		if (crystal == null)
-		{
-			return;
-		}
-		final int target = ColdLife.crystalTarget(bot, crystal);
-		if (target <= crystal[1])
-		{
-			return;
-		}
-		final int stage = SoulCrystals.levelUp(crystal[1], target, kills, chanceAt, _random);
-		if ((stage > crystal[1]) && bot.getItems().remove(crystal[2], 1L))
-		{
-			bot.getItems().takeIn(SoulCrystals.item(crystal[0], stage), 1L);
-			events.add(new DecisionLog.Event(null, "Its soul crystal absorbed souls while hunting: now stage " + stage + ((stage >= target) ? ", ready for its weapon" : "")));
-		}
+		ColdLife.levelCrystal(bot, kills, chanceAt, _random, events);
 	}
 
 	/** @return the bot's character id, making the character (not spawned) when it has none yet; 0 when it cannot be made */

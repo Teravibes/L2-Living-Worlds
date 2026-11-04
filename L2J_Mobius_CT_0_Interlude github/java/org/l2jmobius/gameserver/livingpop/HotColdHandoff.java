@@ -1526,6 +1526,41 @@ public class HotColdHandoff
 		}
 	}
 
+	/**
+	 * A live bot's last hit on a monster that levels soul crystals: the crystal in its row's bag levels at that monster's chance (ColdLife.levelCrystal).
+	 * Never a real player's character on autopilot (its crystal is the player's own). Game thread.
+	 */
+	public void crystalKill(Player killer, java.util.function.IntToDoubleFunction chanceAt)
+	{
+		final ColdLife.Context life = _life;
+		if ((life == null) || (killer == null) || !ColdLife.specialAbilities())
+		{
+			return;
+		}
+		for (HotEntry entry : _hot.values())
+		{
+			final ColdBot bot = entry._bot;
+			if ((entry._player != killer) || (bot == null))
+			{
+				continue;
+			}
+			if (_pilots.contains(bot.getId()))
+			{
+				return;
+			}
+			synchronized (bot)
+			{
+				if (_hot.get(bot.getId()) == entry)
+				{
+					final List<DecisionLog.Event> events = new ArrayList<>();
+					ColdLife.levelCrystal(bot, 1.0, chanceAt, life.random(), events);
+					bot.getDecisions().addTick(System.currentTimeMillis(), events);
+				}
+			}
+			return;
+		}
+	}
+
 	/** Gives the live character the experience and SP a quest just gave its row, as a quest script does (Quest.addExpAndSp: the server's rates, levels, skills). */
 	private static void giveQuestReward(Player player, ColdBot bot)
 	{

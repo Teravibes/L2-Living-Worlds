@@ -1606,6 +1606,35 @@ public final class ColdLife
 		return null;
 	}
 
+	/**
+	 * Kills raise the soul crystal it holds (SoulCrystals.levelUp) up to the stage its weapon's recipe takes: a cold hunting span's kills at its zone's
+	 * chances, or one live kill at that monster's chance. The crystal is in the row's bag, hot or cold.
+	 * @param chanceAt the chance one kill raises a crystal of a stage
+	 */
+	public static void levelCrystal(ColdBot bot, double kills, java.util.function.IntToDoubleFunction chanceAt, Random random, List<DecisionLog.Event> events)
+	{
+		if (!_specialAbilities || (kills <= 0.0))
+		{
+			return;
+		}
+		final int[] crystal = heldCrystal(bot);
+		if (crystal == null)
+		{
+			return;
+		}
+		final int target = crystalTarget(bot, crystal);
+		if (target <= crystal[1])
+		{
+			return;
+		}
+		final int stage = SoulCrystals.levelUp(crystal[1], target, kills, chanceAt, random);
+		if ((stage > crystal[1]) && bot.getItems().remove(crystal[2], 1L))
+		{
+			bot.getItems().takeIn(SoulCrystals.item(crystal[0], stage), 1L);
+			events.add(new DecisionLog.Event(null, "Its soul crystal absorbed souls while hunting: now stage " + stage + ((stage >= target) ? ", ready for its weapon" : "")));
+		}
+	}
+
 	/** @return the stage its crystal levels to: the stage its weapon's recipe of the crystal's colour takes (its own stage when none: it stays) */
 	public static int crystalTarget(ColdBot bot, int[] crystal)
 	{
@@ -1618,7 +1647,7 @@ public final class ColdLife
 	 * Weapon special abilities (SoulCrystals), on a town visit. A bot of level 40 or more whose weapon takes an ability and that holds no soul crystal
 	 * takes Q350 and gets a stage 0 crystal of the colour of the ability its role wants most on that weapon; it levels while it hunts (the manager's span,
 	 * LevelUpCrystalData). Once the crystal has the exact stage its weapon's recipe takes, the blacksmith puts it in, with the recipe's gemstones (those it
-	 * lacks bought at their list price) and adena: its weapon becomes the ability version, at the same enchant. Cold bots only.
+	 * lacks bought at their list price) and adena: its weapon becomes the ability version, at the same enchant. Live bots too (their character is re-equipped); never autopilot.
 	 * A crystal its weapon cannot use (the weapon changed) is thrown away for a new one.
 	 * @return whether its crystal is ready and it saves for the blacksmith (it buys no shop gear meanwhile): only while the fee is within
 	 *         ABILITY_SAVE_HOURS of its hunting income, so a bot far from the fee keeps upgrading its gear
@@ -1633,7 +1662,7 @@ public final class ColdLife
 
 	public static boolean specialAbility(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
-		if (!_specialAbilities || bot.isHotLock() || (context.gear() == null) || (bot.getGear() == null) || (bot.getLevel() < SoulCrystals.QUEST_LEVEL))
+		if (!_specialAbilities || (bot.getId() < 0) || (context.gear() == null) || (bot.getGear() == null) || (bot.getLevel() < SoulCrystals.QUEST_LEVEL)) // live bots too; never a real player's character on autopilot (its row id is negative)
 		{
 			return false;
 		}

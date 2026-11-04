@@ -444,10 +444,13 @@ The soul crystal line, by the server's own data (`SoulCrystals`):
 - The crystal is never sold. A crystal its weapon cannot use (the weapon changed) is thrown away for a new one.
 - A weapon with a special ability is kept until a weapon of a higher grade replaces it: a better piece of the same grade
   (in a shop, a drop, a coupon, a crafter's) does not, so the fee is not thrown away.
+- A live bot does the same: its own last hits on a monster that takes the crystal's stage level it (at that monster's
+  chance), and the blacksmith's weapon is put on its character at the same enchant. A real player's character on
+  autopilot never does: its crystal and weapon are the player's.
 
 Shortcuts: Q350's crystal and the blacksmith are had in any town; every kill counts as a last hit with the absorb used; the A and S abilities (stages 11-13, raid boss souls, Blacksmith of
-Mammon) are not done; a live bot's crystal levels only through the server's own quest; the 2.0 gear stats do not count
-the ability.
+Mammon) are not done; a live bot's crystal sits in its row's bag, not in its character's inventory; the 2.0 gear stats
+do not count the ability.
 
 ## Configuration (`config/module.ini`)
 

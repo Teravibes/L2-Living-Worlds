@@ -3840,6 +3840,25 @@ public class LivingTravelTest
 		check("it pays the blacksmith's adena and uses its gemstones", (fighter.getAdena() == (1_000_000L - 291_000L)) && !fighter.getItems().held().containsKey(2131) && (ColdLife.heldCrystal(fighter) == null));
 		ColdLife.specialAbility(fighter, alpha, context, log);
 		check("an ability weapon takes no new crystal", ColdLife.heldCrystal(fighter) == null);
+		{
+			final ColdBot live = bot(45, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+			live.setGear("weapon:810");
+			live.setHotLock(true);
+			live.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 0), 1L);
+			ColdLife.levelCrystal(live, 1.0, stage -> 1.0, new Random(1), new ArrayList<>()); // one live last hit on a monster that surely levels it
+			check("a live bot's last hit raises its crystal one stage", live.getItems().held().getOrDefault(SoulCrystals.item(SoulCrystals.RED, 1), 0L) == 1L);
+			ColdLife.levelCrystal(live, 50.0, stage -> 1.0, new Random(1), new ArrayList<>());
+			check("never past the stage its weapon takes", live.getItems().held().getOrDefault(SoulCrystals.item(SoulCrystals.RED, 5), 0L) == 1L);
+			live.getItems().takeIn(2131, 97L);
+			ColdLife.specialAbility(live, alpha, context, new ArrayList<>());
+			check("a live bot has the blacksmith put the ability in too", "weapon:811".equals(live.getGear()));
+			final ColdBot pilot = bot(45, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+			pilot.setId(-78L); // a real player's character on autopilot
+			pilot.setHotLock(true);
+			pilot.setGear("weapon:810");
+			ColdLife.specialAbility(pilot, alpha, context, new ArrayList<>());
+			check("a real player's character on autopilot takes no crystal", ColdLife.heldCrystal(pilot) == null);
+		}
 		final ColdBot poor = bot(45, "Near Woods", 1000L, 10L, 2L, 5000);
 		poor.setGear("weapon:810");
 		poor.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 5), 1L);

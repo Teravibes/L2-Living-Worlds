@@ -423,6 +423,86 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return map.getOrDefault(itemId, List.of());
 	}
 
+	private static final int DUAL_STAMP = 5126;
+	private volatile List<LivingGear.Smithing> _smithings; // built on first use
+
+	/**
+	 * @return every blacksmith exchange of two swords for a dual sword the bots may wear, from the multisells (the town
+	 *         blacksmiths' D to B lists and the Blacksmith of Mammon's A and S ones); an exchange of a dual for a dual is left out
+	 */
+	@Override
+	public List<LivingGear.Smithing> smithings()
+	{
+		List<LivingGear.Smithing> all = _smithings;
+		if (all != null)
+		{
+			return all;
+		}
+		final Set<LivingGear.Smithing> found = new java.util.LinkedHashSet<>();
+		for (org.l2jmobius.gameserver.model.multisell.ListContainer list : org.l2jmobius.gameserver.data.xml.MultisellData.getInstance().getLists())
+		{
+			for (org.l2jmobius.gameserver.model.multisell.Entry exchange : list.getEntries())
+			{
+				if (exchange.getProducts().size() != 1)
+				{
+					continue;
+				}
+				final int productId = exchange.getProducts().get(0).getItemId();
+				final LivingGear.Piece piece = piece(productId);
+				if ((piece == null) || piece.shadow() || !wearable(productId) || !(ItemData.getInstance().getTemplate(productId) instanceof Weapon dual) || (dual.getItemType() != WeaponType.DUAL))
+				{
+					continue;
+				}
+				final List<Integer> parts = new ArrayList<>();
+				final Map<Integer, Long> items = new HashMap<>();
+				long adena = 0L;
+				long ancient = 0L;
+				int stamps = 0;
+				boolean ok = true;
+				for (org.l2jmobius.gameserver.model.multisell.Ingredient part : exchange.getIngredients())
+				{
+					final int id = part.getItemId();
+					final ItemTemplate item = ItemData.getInstance().getTemplate(id);
+					if (id == 57)
+					{
+						adena += part.getItemCount();
+					}
+					else if (id == SevenSignsRules.ANCIENT_ADENA)
+					{
+						ancient += part.getItemCount();
+					}
+					else if (id == DUAL_STAMP)
+					{
+						stamps += (int) part.getItemCount();
+					}
+					else if ((item instanceof Weapon sword) && (sword.getItemType() != WeaponType.DUAL))
+					{
+						for (long n = 0; n < part.getItemCount(); n++)
+						{
+							parts.add(id);
+						}
+					}
+					else if ((item != null) && !(item instanceof Weapon) && (item.getReferencePrice() > 0))
+					{
+						items.merge(id, (long) part.getItemCount(), Long::sum);
+					}
+					else
+					{
+						ok = false; // a dual given for a dual, or an item with no price
+						break;
+					}
+				}
+				if (ok && (parts.size() == 2))
+				{
+					found.add(new LivingGear.Smithing(productId, List.copyOf(parts), Map.copyOf(items), adena, ancient, stamps));
+				}
+			}
+		}
+		all = List.copyOf(found);
+		_smithings = all;
+		return all;
+	}
+
 	/** @param orderable (piece, buyer) -> whether a bot crafter other than the buyer could take an order for it now */
 	public void setOrderable(TradeBlock orderable)
 	{

@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -234,6 +235,12 @@ public final class ColdLife
 			return (one == null) ? List.of() : List.of(one);
 		}
 
+		/** @return the blacksmiths' exchanges of two swords for a dual sword */
+		default List<LivingGear.Smithing> smithings()
+		{
+			return List.of();
+		}
+
 		/**
 		 * @param itemId an item
 		 * @return whether a bot may wear it when it drops
@@ -428,6 +435,27 @@ public final class ColdLife
 		 */
 		default void toTrader(ColdBot bot, String town, int itemId, long count)
 		{
+		}
+
+		/** @return how many of an item the town's stock holds that a bot may buy (what players' requests set aside is not) */
+		default long stockFor(String town, int itemId)
+		{
+			return 0L;
+		}
+
+		/** @return what a bot pays the town's stock for one, 0 when it has no price */
+		default long stockPrice(int itemId)
+		{
+			return 0L;
+		}
+
+		/**
+		 * A bot buys items out of the town's stock at {@link #stockPrice}, paid from its adena to whoever listed them.
+		 * @return how many it bought (fewer when the stock ran short or it could not pay)
+		 */
+		default long buyStock(ColdBot bot, String town, int itemId, long count)
+		{
+			return 0L;
 		}
 
 		/**
@@ -2323,10 +2351,6 @@ public final class ColdLife
 		{
 			return null;
 		}
-		if ((recipe != null) && (recipe.ancientAdena() > bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L)))
-		{
-			return null; // Mammon's exchange takes Ancient Adena she does not have
-		}
 		final GearCrafting.Quote quote = GearCrafting.quote(recipe, bot.getLevel(), bot.getGearRecipes(), market, budget, surchargeShare);
 		if (quote == null)
 		{
@@ -2422,7 +2446,7 @@ public final class ColdLife
 			final GearCrafting.Recipe recipe = offer.recipe();
 			final GearCrafting.Quote quote = offer.quote();
 			final long advance = offer.advance();
-			final long craftMs = Math.round(GearCrafting.craftMinutes(params.craftBaseMinutes(), recipe.craftLevel(), GearCrafting.craftLevelFor(bot.getLevel())) * 60_000.0 * Math.max(1, recipe.crafts())); // a dual: both swords
+			final long craftMs = Math.round(GearCrafting.craftMinutes(params.craftBaseMinutes(), recipe.craftLevel(), GearCrafting.craftLevelFor(bot.getLevel())) * 60_000.0);
 			final GearAccepted accepted = shop.gearAccept(bot, wish, quote, advance, craftMs, now);
 			if ((accepted == null) || accepted.towns().isEmpty())
 			{
@@ -2439,7 +2463,7 @@ public final class ColdLife
 			EconomyLedger.get().money(EconomyLedger.Flow.BOT_TRADE_IN, bot, town.name(), advance);
 			if (quote.recipeCost() > 0L)
 			{
-				recipe.recipes().forEach(bot::addGearRecipe); // every recipe it bought for the piece (a dual: both swords')
+				bot.addGearRecipe(recipe.recipeItemId());
 			}
 			bot.setActivity(GEAR_SHOP);
 			bot.setLeg(TravelLeg.stay(point(bot), now, Math.max(1, towns.size()) * params.shopLegMs()));
@@ -2501,10 +2525,6 @@ public final class ColdLife
 			if (recipe.productId() == order.productId())
 			{
 				saleTown = recipe.saleTown();
-				if (recipe.crafts() > 1)
-				{
-					events.add(new DecisionLog.Event(null, "Crafted both swords and had " + ((recipe.ancientAdena() > 0L) ? "the Blacksmith of Mammon" : "the blacksmith") + " combine them into item " + order.productId() + " (" + DecisionLog.num(recipe.fee()) + " adena" + ((recipe.ancientAdena() > 0L) ? (", " + DecisionLog.num(recipe.ancientAdena()) + " Ancient Adena") : "") + ")"));
-				}
 			}
 		}
 		final Town dest = context.catalog().town(saleTown);
@@ -5230,9 +5250,9 @@ public final class ColdLife
 				"gear-" + swap.piece().itemId()
 			};
 		}
-		final List<LivingGear.Offer> offers = offersIn(shop, town, bot.getId());
+		final List<LivingGear.Offer> offers = withSmithing(offersIn(shop, town, bot.getId()), bot, town, context, fit, true);
 		// What it saves up for may be a piece it orders from a crafter; the Merchant never orders, so she saves only for what she can buy.
-		final List<LivingGear.Offer> wishes = isMerchant(bot) ? offers : wearable(shop, shop.wishable(town, bot.getId()));
+		final List<LivingGear.Offer> wishes = isMerchant(bot) ? offers : withSmithing(wearable(shop, shop.wishable(town, bot.getId())), bot, town, context, fit, false);
 		// What it will have for gear in town: its purse once the loot is sold, less the supplies it buys first (counting
 		// the Scroll of Escape the trip itself uses, when it uses one rather than walking).
 		final SupplyPlanner.Params supply = supplyFor(bot, context);
@@ -5307,6 +5327,19 @@ public final class ColdLife
 			return;
 		}
 		bot.setSaving(ahead.piece().name() + " at level " + LivingGear.nextGradeLevel(bot.getLevel()), ahead.price() - budget);
+	}
+
+	/** @return the offers with the duals a blacksmith could make this bot ({@link #smithOffers}) */
+	private static List<LivingGear.Offer> withSmithing(List<LivingGear.Offer> base, ColdBot bot, Town town, Context context, LivingGear.Fit fit, boolean now)
+	{
+		final List<LivingGear.Offer> duals = smithOffers(bot, town, context, fit, now);
+		if (duals.isEmpty())
+		{
+			return base;
+		}
+		final List<LivingGear.Offer> offers = new ArrayList<>(base);
+		offers.addAll(duals);
+		return offers;
 	}
 
 	/** @return the town's offers with the piece the Merchant has made for this hunter, when it is parked here (at what it still owes) */
@@ -5447,13 +5480,15 @@ public final class ColdLife
 		{
 			return; // a player's request is going: the hunters' wishes wait until it is done
 		}
-		final LivingGear.Change wish = wishOf(gear, fit, bot.getLevel(), wearable(shop, shop.wishable(town, bot.getId())), shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
-		if (wish == null)
+		final LivingGear.Change wish = wishOf(gear, fit, bot.getLevel(), withSmithing(wearable(shop, shop.wishable(town, bot.getId())), bot, town, context, fit, false), shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
+		final boolean smithed = (wish != null) && shop.smithings().stream().anyMatch(smithing -> smithing.productId() == wish.piece().itemId());
+		final int part = smithed ? partToOrder(bot, town, context, wish.piece().itemId()) : 0;
+		if ((wish == null) || (smithed && (part == 0)))
 		{
-			workshop.gearClear(bot.getId());
+			workshop.gearClear(bot.getId()); // a dual it makes at the blacksmith from swords it can buy: nothing to order
 			return;
 		}
-		workshop.gearWish(bot.getId(), bot.getLevel(), wish.piece().itemId(), upgradeBudget(bot, bot.getAdena(), context), now);
+		workshop.gearWish(bot.getId(), bot.getLevel(), smithed ? part : wish.piece().itemId(), upgradeBudget(bot, bot.getAdena(), context), now); // for a dual, a sword of it only a bot crafter makes
 	}
 
 	/**
@@ -5576,8 +5611,11 @@ public final class ColdLife
 			events.add(new DecisionLog.Event(null, "Its " + ((worn == null) ? "shadow weapon" : worn.name()) + " wore out"));
 		}
 		unseal(bot, gear, shop, events); // before its adena is read: the exchange's adena is spent
-		long adena = bot.getAdena();
 		final Workshop workshop = context.workshop();
+		final GearOrders.Order partOrder = (workshop == null) ? null : workshop.gearOrder(bot.getId());
+		final boolean partHere = (partOrder != null) && (partOrder.state() == GearOrders.State.READY) && town.name().equals(partOrder.town());
+		final boolean smithed = smithDual(bot, town, context, gear, fit, Math.max(0L, (partHere ? rawUpgradeBudget(bot, bot.getAdena(), context) : upgradeBudget(bot, bot.getAdena(), context)) - bot.getGradeReserve()), events); // also before its adena is read
+		long adena = bot.getAdena();
 		final List<String> old = new ArrayList<>();
 		final List<String> broke = new ArrayList<>();
 		final List<String> shared = new ArrayList<>();
@@ -5598,11 +5636,15 @@ public final class ColdLife
 		}
 		// A slot filled on this visit is not shopped again, so it never buys a piece and sells it a round later.
 		final Set<LivingGear.Slot> locked = EnumSet.noneOf(LivingGear.Slot.class);
+		if (smithed)
+		{
+			locked.add(LivingGear.Slot.WEAPON); // its new dual: the weapon slot is done for this visit
+		}
 		// A shadow weapon for a coupon comes before any weapon for adena, and the weapon slot is then left alone this visit; not while
 		// a piece it ordered waits for it here (it came for that one).
 		final GearOrders.Order waiting = (workshop == null) ? null : workshop.gearOrder(bot.getId());
 		final boolean orderHere = (waiting != null) && (waiting.state() == GearOrders.State.READY) && town.name().equals(waiting.town());
-		final CouponSwap swap = orderHere ? null : couponPick(bot, town, context, gear, fit);
+		final CouponSwap swap = (orderHere || smithed) ? null : couponPick(bot, town, context, gear, fit);
 		if (swap != null)
 		{
 			bot.getItems().remove(swap.coupon(), 1L);
@@ -5627,7 +5669,7 @@ public final class ColdLife
 			final boolean paying = (mine != null) && (mine.state() == GearOrders.State.READY) && town.name().equals(mine.town());
 			final List<LivingGear.Offer> offers = withCrafted(offersIn(shop, town, bot.getId()), bot, workshop, town, shop);
 			// Worked out again here, at the level it has now: on reaching the grade the reserve is free to spend on it.
-			final LivingGear.Change ahead = nextGradeWish(bot, shop, isMerchant(bot) ? offers : withCrafted(wearable(shop, shop.wishable(town, bot.getId())), bot, workshop, town, shop));
+			final LivingGear.Change ahead = nextGradeWish(bot, shop, isMerchant(bot) ? offers : withSmithing(withCrafted(wearable(shop, shop.wishable(town, bot.getId())), bot, workshop, town, shop), bot, town, context, fit, false));
 			bot.setGradeReserve((ahead == null) ? 0L : ahead.price());
 			final long budget = Math.max(0L, (paying ? rawUpgradeBudget(bot, cash, context) : upgradeBudget(bot, cash, context)) - bot.getGradeReserve());
 			final List<LivingGear.Change> bought = shopPieces(bot, context, gear, fit, budget, offers, shop.items(), locked);
@@ -5868,7 +5910,7 @@ public final class ColdLife
 				if (recipe.productId() == order.productId())
 				{
 					recipe.ingredients().forEach((itemId, count) -> keep.merge(itemId, (long) count, Long::sum));
-					recipe.recipes().forEach(item -> keep.merge(item, 1L, Long::sum)); // a dual: both swords' recipes
+					keep.merge(recipe.recipeItemId(), 1L, Long::sum);
 					break;
 				}
 			}
@@ -5893,6 +5935,26 @@ public final class ColdLife
 				{
 					keep.merge(itemId, count, Long::sum);
 				}
+			}
+		}
+		// The swords of a dual it can have made are kept for the blacksmith, and once it holds one, the exchange's crystals too.
+		final GearShop smiths = context.gear();
+		final LivingGear.Fit smithFit = ((smiths == null) || (bot.getGear() == null)) ? null : fitOf(smiths, bot.getClassId(), bot.getId(), bot.getLevel());
+		if ((smithFit != null) && smithFit.weapons().contains("DUAL"))
+		{
+			for (LivingGear.Smithing smithing : smiths.smithings())
+			{
+				final LivingGear.Piece dual = smiths.items().piece(smithing.productId());
+				if ((dual == null) || !LivingGear.fits(dual, smithFit) || (dual.grade() > LivingGear.allowedGrade(bot.getLevel())) || smithing.parts().stream().noneMatch(held::containsKey))
+				{
+					continue;
+				}
+				for (int part : new HashSet<>(smithing.parts()))
+				{
+					final long need = smithing.parts().stream().filter(id -> id == part).count(); // a pair takes two
+					keep.merge(part, Math.min(need, held.getOrDefault(part, 0L)), Long::max);
+				}
+				smithing.items().forEach((item, count) -> keep.merge(item, Math.min(count, held.getOrDefault(item, 0L)), Long::max));
 			}
 		}
 		// Ancient Adena it saves is kept, not sold: from A grade a member saves for Mammon's unsealing, and a sealed piece it wears waits for him.
@@ -7021,15 +7083,9 @@ public final class ColdLife
 	 *         bot that the gear filter keeps off players
 	 */
 	/**
-	 * A sealed piece it wears (crafted A and S armor comes sealed: no set bonus) is unsealed when it has the Ancient Adena
-	 * and adena for it, as a player takes it to the Blacksmith of Mammon.<br>
-	 * shortcut: Mammon is taken to be at hand on any town visit (his Seal Validation spawn and the Seal of Gnosis are not
-	 * checked); walk the bot to him when his spawn is followed.
-	 */
-	/**
 	 * @return whether the bot saves its Ancient Adena: a Seven Signs member from A grade (level 61) on saves for Mammon's unsealing
-	 *         (91,000 to 347,000 a piece), and any bot wearing a sealed piece. Crafters do not save for Mammon's A and S dual swords:
-	 *         at the Ancient Adena price those can never be quoted (their Ancient Adena alone is worth more than the sword).
+	 *         (91,000 to 347,000 a piece), a dual wielder from A grade for Mammon's A and S duals (1,757,700 and up), and any bot
+	 *         wearing a sealed piece
 	 */
 	static boolean needsAncientAdena(ColdBot bot, Context context)
 	{
@@ -7042,6 +7098,10 @@ public final class ColdLife
 		{
 			return false;
 		}
+		if ((LivingSupplies.gradeFor(bot.getLevel()) >= 4) && fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()).weapons().contains("DUAL"))
+		{
+			return true; // a dual wielder from A grade saves for Mammon's A and S duals
+		}
 		for (int worn : gearOf(bot).values())
 		{
 			if (shop.unseal(worn) != null)
@@ -7052,6 +7112,12 @@ public final class ColdLife
 		return false;
 	}
 
+	/**
+	 * A sealed piece it wears (crafted A and S armor comes sealed: no set bonus) is unsealed when it has the Ancient Adena
+	 * and adena for it, as a player takes it to the Blacksmith of Mammon.<br>
+	 * shortcut: Mammon is taken to be at hand on any town visit (his Seal Validation spawn and the Seal of Gnosis are not
+	 * checked); walk the bot to him when his spawn is followed.
+	 */
 	private static void unseal(ColdBot bot, Map<LivingGear.Slot, Integer> gear, GearShop shop, List<DecisionLog.Event> events)
 	{
 		boolean changed = false;
@@ -7085,6 +7151,301 @@ public final class ColdLife
 		{
 			setGear(bot, gear, shop);
 		}
+	}
+
+	/** shortcut: the castle-only Dualsword Craft Stamp costs this in adena until castle-holding bots sell it; upgrade when they do. */
+	static final long DUAL_STAMP_FEE = 500_000L;
+
+	/**
+	 * How a bot gets a dual sword made at a blacksmith (its own exchange of two swords, as a player does).
+	 * @param piece the dual
+	 * @param price the adena it pays in all: swords bought, crystals from the stock, the exchange's adena and stamps
+	 * @param fromBag the swords it holds
+	 * @param bought the swords it buys in town (or, for a wish, orders), at their price
+	 * @param toOrder the swords only a bot crafter makes for it (a wish only)
+	 * @param crafted a sword a bot crafter has ready for it in this town, 0 for none
+	 * @param craftedDue what it still owes for that sword
+	 * @param stock the exchange's items it buys from the town's stock (what its bag lacks)
+	 */
+	public record SmithPlan(LivingGear.Smithing smithing, LivingGear.Piece piece, long price, List<Integer> fromBag, List<LivingGear.Offer> bought, List<Integer> toOrder, int crafted, long craftedDue, Map<Integer, Long> stock)
+	{
+	}
+
+	/**
+	 * @param now true: everything is to be had on this visit (else null); false: a wish, valued with the swords a crafter would make
+	 *            at their reference price and the exchange's items at the stock's price
+	 * @return how the bot gets this dual by this exchange, or null
+	 */
+	public static SmithPlan smithPlan(ColdBot bot, Town town, Context context, LivingGear.Smithing smithing, boolean now)
+	{
+		final GearShop shop = context.gear();
+		final Storage storage = context.storage();
+		final LivingGear.Piece piece = (shop == null) ? null : shop.items().piece(smithing.productId());
+		final boolean ancient = bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) >= smithing.ancientAdena();
+		if ((piece == null) || (town == null) || (storage == null) || (!ancient && (now || !isMember(bot, signsState()))))
+		{
+			return null; // Mammon's Ancient Adena: a wish only for a Seven Signs member, who earns it
+		}
+		final Map<Integer, Long> bag = new HashMap<>(bot.getItems().held());
+		final List<LivingGear.Offer> sold = shop.offers(town, bot.getId()); // the town's shops, and other players with GearTrade on
+		final Workshop workshop = context.workshop();
+		final List<LivingGear.Offer> hers = (workshop == null) ? List.of() : workshop.gearOffers(bot.getId(), town.name(), shop.items());
+		long price = smithing.adena() + (smithing.stamps() * DUAL_STAMP_FEE);
+		final List<Integer> fromBag = new ArrayList<>();
+		final List<LivingGear.Offer> bought = new ArrayList<>();
+		final List<Integer> toOrder = new ArrayList<>();
+		int crafted = 0;
+		long due = 0L;
+		for (int part : smithing.parts())
+		{
+			if (bag.getOrDefault(part, 0L) > 0L)
+			{
+				bag.merge(part, -1L, Long::sum);
+				fromBag.add(part);
+				continue;
+			}
+			LivingGear.Offer offer = (crafted == 0) ? cheapest(hers, part) : null;
+			if (offer != null)
+			{
+				crafted = part;
+				due = offer.price();
+				price += due;
+				continue;
+			}
+			offer = cheapest(sold, part);
+			if ((offer == null) && !now)
+			{
+				offer = cheapest(shop.wishable(town, bot.getId()), part); // a sword a bot crafter makes: it orders it
+				if (offer != null)
+				{
+					toOrder.add(part);
+				}
+			}
+			if (offer == null)
+			{
+				return null;
+			}
+			bought.add(offer);
+			price += offer.price();
+		}
+		final Map<Integer, Long> stock = new HashMap<>();
+		for (Map.Entry<Integer, Long> item : smithing.items().entrySet())
+		{
+			final long rest = item.getValue() - Math.min(item.getValue(), bag.getOrDefault(item.getKey(), 0L)); // its own crystals go in first
+			if (rest <= 0L)
+			{
+				continue;
+			}
+			final long unit = storage.stockPrice(item.getKey());
+			if ((unit <= 0L) || (now && (storage.stockFor(town.name(), item.getKey()) < rest)))
+			{
+				return null; // nowhere to get them: it waits
+			}
+			stock.put(item.getKey(), rest);
+			price += rest * unit;
+		}
+		return new SmithPlan(smithing, piece, price, fromBag, bought, toOrder, crafted, due, stock);
+	}
+
+	private static LivingGear.Offer cheapest(List<LivingGear.Offer> offers, int itemId)
+	{
+		LivingGear.Offer best = null;
+		for (LivingGear.Offer offer : offers)
+		{
+			if ((offer.piece().itemId() == itemId) && ((best == null) || (offer.price() < best.price())))
+			{
+				best = offer;
+			}
+		}
+		return best;
+	}
+
+	/** @return the cheapest way to have this dual made, or null */
+	private static SmithPlan bestPlan(ColdBot bot, Town town, Context context, int productId, boolean now)
+	{
+		SmithPlan best = null;
+		for (LivingGear.Smithing smithing : context.gear().smithings())
+		{
+			final SmithPlan plan = (smithing.productId() == productId) ? smithPlan(bot, town, context, smithing, now) : null;
+			if ((plan != null) && ((best == null) || (plan.price() < best.price())))
+			{
+				best = plan;
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * @param now see {@link #smithPlan}
+	 * @return the duals a bot of this fit could have made, each at its cheapest exchange: buyable on this visit (shop) or wished for
+	 */
+	public static List<LivingGear.Offer> smithOffers(ColdBot bot, Town town, Context context, LivingGear.Fit fit, boolean now)
+	{
+		final GearShop shop = context.gear();
+		if ((shop == null) || (town == null) || !fit.weapons().contains("DUAL"))
+		{
+			return List.of();
+		}
+		final Map<Integer, LivingGear.Offer> best = new HashMap<>();
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		for (LivingGear.Smithing smithing : shop.smithings())
+		{
+			final LivingGear.Piece piece = shop.items().piece(smithing.productId());
+			if ((piece == null) || (LivingGear.target(gear, piece, fit, bot.getLevel(), shop.items()) == null))
+			{
+				continue; // not an upgrade it may wear (a plain C or B dual from level 40 is not: the shadow ones are)
+			}
+			final SmithPlan plan = smithPlan(bot, town, context, smithing, now);
+			final LivingGear.Offer held = best.get(piece.itemId());
+			if ((plan != null) && ((held == null) || (plan.price() < held.price())))
+			{
+				best.put(piece.itemId(), new LivingGear.Offer(piece, plan.price(), now));
+			}
+		}
+		return new ArrayList<>(best.values());
+	}
+
+	/** @return the sword of its wished dual it should order from a bot crafter, or 0 when it orders none (the dual is not one, or every sword is to be had otherwise) */
+	private static int partToOrder(ColdBot bot, Town town, Context context, int productId)
+	{
+		final SmithPlan plan = ((context.gear() == null) || (town == null)) ? null : bestPlan(bot, town, context, productId, false);
+		if ((plan == null) || plan.toOrder().isEmpty() || (bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) < plan.smithing().ancientAdena()))
+		{
+			return 0; // no sword is ordered before it holds Mammon's Ancient Adena: it saves the adena meanwhile
+		}
+		return plan.toOrder().get(0);
+	}
+
+	/**
+	 * A dual wielder has a blacksmith make it a dual sword, as a player does: when the planner takes a dual it can have made on
+	 * this visit over what the shops sell, it buys the swords it lacks, takes its crystals from its bag then the town's stock,
+	 * pays the exchange and puts the dual on. Else, a sword a bot crafter made for it here goes into its bag for the next one.<br>
+	 * shortcut: the blacksmith (and Mammon, for A and S) is taken to be in any town it shops in, as a stop of its town visit;
+	 * walk the bot to him when the blacksmiths' spots are read.
+	 * @param budget what it may spend on gear
+	 * @return whether it put a dual on (its weapon slot is then done for this visit)
+	 */
+	public static boolean smithDual(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, long budget, List<DecisionLog.Event> events)
+	{
+		final GearShop shop = context.gear();
+		final List<LivingGear.Offer> duals = smithOffers(bot, town, context, fit, true);
+		if (!duals.isEmpty())
+		{
+			final List<LivingGear.Offer> offers = new ArrayList<>(offersIn(shop, town, bot.getId()));
+			offers.addAll(duals);
+			final Set<LivingGear.Slot> others = EnumSet.allOf(LivingGear.Slot.class);
+			others.remove(LivingGear.Slot.WEAPON);
+			for (LivingGear.Change change : shopPieces(bot, context, new HashMap<>(gear), fit, budget, offers, shop.items(), others))
+			{
+				final SmithPlan plan = ((change.slot() == LivingGear.Slot.WEAPON) && change.shop()) ? bestPlan(bot, town, context, change.piece().itemId(), true) : null;
+				if ((plan != null) && (plan.price() <= budget) && smith(bot, town, context, gear, plan, events))
+				{
+					return true;
+				}
+			}
+		}
+		collectPart(bot, town, context, fit, budget, events);
+		return false;
+	}
+
+	/** The exchange itself. @return whether the dual was made (when the stock ran short, what it bought stays in its bag) */
+	private static boolean smith(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, SmithPlan plan, List<DecisionLog.Event> events)
+	{
+		final GearShop shop = context.gear();
+		final Workshop workshop = context.workshop();
+		final LivingGear.Smithing smithing = plan.smithing();
+		if (plan.crafted() != 0)
+		{
+			if ((workshop == null) || !workshop.gearTrade(bot.getId(), town.name(), plan.crafted(), plan.craftedDue()))
+			{
+				return false;
+			}
+			bot.setAdena(bot.getAdena() - plan.craftedDue());
+			EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), plan.craftedDue());
+			bot.getItems().takeIn(plan.crafted(), 1L);
+		}
+		for (LivingGear.Offer offer : plan.bought())
+		{
+			bot.setAdena(bot.getAdena() - offer.price());
+			EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), offer.price());
+			bot.getItems().takeIn(offer.piece().itemId(), 1L);
+		}
+		for (Map.Entry<Integer, Long> item : plan.stock().entrySet())
+		{
+			if (context.storage().buyStock(bot, town.name(), item.getKey(), item.getValue()) < item.getValue())
+			{
+				events.add(new DecisionLog.Event("wait-smith", "The town's stock ran short of item " + item.getKey() + " for its " + plan.piece().name() + ": it keeps the swords for its next visit"));
+				return false; // the stock moved meanwhile; what it bought waits in its bag
+			}
+		}
+		final long fee = smithing.adena() + (smithing.stamps() * DUAL_STAMP_FEE);
+		for (int part : smithing.parts())
+		{
+			bot.getItems().remove(part, 1L);
+		}
+		smithing.items().forEach((item, count) -> bot.getItems().remove(item, count));
+		if (smithing.ancientAdena() > 0L)
+		{
+			bot.getItems().remove(SevenSignsRules.ANCIENT_ADENA, smithing.ancientAdena());
+		}
+		bot.setAdena(Math.max(0L, bot.getAdena() - fee));
+		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), fee);
+		for (int itemId : LivingGear.put(gear, LivingGear.Slot.WEAPON, plan.piece(), shop.items()))
+		{
+			final LivingGear.Piece old = shop.items().piece(itemId);
+			if ((old != null) && (old.sellPrice() > 0))
+			{
+				bot.getItems().takeIn(itemId, 1L); // its old weapon goes to its bag, sold as loot
+			}
+		}
+		setGear(bot, gear, shop);
+		final StringBuilder parts = new StringBuilder();
+		for (int part : smithing.parts())
+		{
+			final LivingGear.Piece sword = shop.items().piece(part);
+			parts.append((parts.length() == 0) ? "" : " and ").append((sword == null) ? ("item " + part) : sword.name());
+		}
+		events.add(new DecisionLog.Event(null, "Had " + ((smithing.ancientAdena() > 0L) ? "the Blacksmith of Mammon" : "the blacksmith") + " in " + town.name() + " make " + plan.piece().name() + " from its " + parts + " (" + DecisionLog.num(plan.price()) + " adena in all" + ((smithing.ancientAdena() > 0L) ? (", " + DecisionLog.num(smithing.ancientAdena()) + " Ancient Adena") : "") + ")"));
+		return true;
+	}
+
+	/** A sword a bot crafter made for its dual waits in this town: it takes it into its bag, paying what it owes. */
+	private static void collectPart(ColdBot bot, Town town, Context context, LivingGear.Fit fit, long budget, List<DecisionLog.Event> events)
+	{
+		final Workshop workshop = context.workshop();
+		final GearOrders.Order order = (workshop == null) ? null : workshop.gearOrder(bot.getId());
+		if ((order == null) || (order.state() != GearOrders.State.READY) || !town.name().equals(order.town()) || !smithPart(bot, context, fit, order.productId()))
+		{
+			return;
+		}
+		final LivingGear.Offer hers = cheapest(workshop.gearOffers(bot.getId(), town.name(), context.gear().items()), order.productId());
+		if ((hers == null) || (hers.price() > budget) || !workshop.gearTrade(bot.getId(), town.name(), order.productId(), hers.price()))
+		{
+			return;
+		}
+		bot.setAdena(bot.getAdena() - hers.price());
+		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), hers.price());
+		bot.getItems().takeIn(order.productId(), 1L);
+		events.add(new DecisionLog.Event(null, "Took the " + hers.piece().name() + " " + workshop.crafterName(order.crafter()) + " made for its dual sword (" + DecisionLog.num(hers.price()) + " adena)"));
+	}
+
+	/** @return whether an item is a sword of a dual this bot could have made (it keeps it for the blacksmith) */
+	static boolean smithPart(ColdBot bot, Context context, LivingGear.Fit fit, int itemId)
+	{
+		final GearShop shop = context.gear();
+		if ((shop == null) || !fit.weapons().contains("DUAL"))
+		{
+			return false;
+		}
+		for (LivingGear.Smithing smithing : shop.smithings())
+		{
+			final LivingGear.Piece piece = smithing.parts().contains(itemId) ? shop.items().piece(smithing.productId()) : null;
+			if ((piece != null) && LivingGear.fits(piece, fit) && (piece.grade() <= LivingGear.allowedGrade(bot.getLevel())))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static List<LivingGear.Offer> offersIn(GearShop shop, Town town, long buyer)

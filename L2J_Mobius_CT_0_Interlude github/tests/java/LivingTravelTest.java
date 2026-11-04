@@ -186,6 +186,7 @@ public class LivingTravelTest
 		testTownTraders();
 		testGearShopSafety();
 		testCouponWeapons();
+		testDualSmithing();
 		testNotPlayerWeaponSold();
 		testGearTripBudget();
 		testDecisionGuardrails();
@@ -1883,27 +1884,6 @@ public class LivingTravelTest
 		check("a recipe near her limit takes longer than an easy one", GearCrafting.craftMinutes(45.0, 5, 5) > GearCrafting.craftMinutes(45.0, 1, 5));
 		check("a bot is paid its share of the reference price for stock", (GearCrafting.stockPrice(1000L) == 600L) && (GearCrafting.stockPrice(1000L, 0.8) == 800L) && (GearCrafting.stockPrice(1L) == 1L));
 		check("materials come out of the stock at the rolled share", (GearCrafting.craftCost(d, world) == ((4 * 60L) + (2 * 300L))) && (GearCrafting.craftCost(d, sharedMarket(stock, reference, Map.of(), 0.8)) == ((4 * 80L) + (2 * 400L))));
-		{
-			// A dual of two D swords (recipes 900 and 902) at a blacksmith: both swords' materials, its crystals and adena; at Mammon also Ancient Adena.
-			final GearCrafting.Recipe other = new GearCrafting.Recipe(902, 102, 1, Map.of(2, 1), 1, 3);
-			final GearCrafting.Recipe dual = GearCrafting.combine(200, 2, List.of(d, other), Map.of(1, 2), 3000L, 0L);
-			check("a dual takes both swords' materials and the exchange's items", dual.ingredients().equals(Map.of(1, 6, 2, 3)) && (dual.crafts() == 2) && (dual.craftLevel() == 3) && (dual.productId() == 200) && dual.recipes().equals(List.of(900, 902)));
-			final Map<Integer, Long> ref2 = new java.util.HashMap<>(reference);
-			ref2.put(902, 1000L);
-			ref2.put(200, 99_000L);
-			final GearCrafting.Market w2 = market(Map.of(1, 10L, 2, 10L, 900, 1L, 902, 1L), ref2, Map.of());
-			check("the exchange's adena is part of the materials", GearCrafting.craftCost(dual, w2) == ((6 * 60L) + (3 * 300L) + 3000L));
-			check("a dual takes both recipes: one known, the other bought", (GearCrafting.recipeCost(dual, Set.of(900), w2) == 600L) && (GearCrafting.recipeCost(dual, Set.of(900, 902), w2) == 0L));
-			check("a missing part recipe is what she lacks", GearCrafting.missing(dual, 40, Set.of(900), market(Map.of(1, 10L, 2, 10L), ref2, Map.of())).equals(Map.of(902, 1L)));
-			final GearCrafting.Recipe twice = GearCrafting.combine(201, 2, List.of(d, d), Map.of(), 0L, 5000L);
-			check("the same sword twice takes its recipe once, its materials twice", twice.recipes().equals(List.of(900)) && twice.ingredients().equals(Map.of(1, 8, 2, 4)));
-			final GearCrafting.Quote noAa = GearCrafting.quote(dual, 40, Set.of(900, 902), w2, Long.MAX_VALUE, 0.0);
-			final Map<Integer, Long> ref3 = new java.util.HashMap<>(ref2);
-			ref3.put(201, 99_000L);
-			ref3.put(5575, 11L); // Ancient Adena at its price (AncientAdenaPrice)
-			final GearCrafting.Quote withAa = GearCrafting.quote(twice, 40, Set.of(900), market(Map.of(1, 10L, 2, 10L), ref3, Map.of()), Long.MAX_VALUE, 0.0);
-			check("her Ancient Adena is in the price at 11 adena each, not in her outlay", (noAa != null) && (withAa != null) && (withAa.outlay() == ((8 * 60L) + (4 * 300L))) && (withAa.price() >= (withAa.outlay() + (5000L * 11L))));
-		}
 		final GearCrafting.Cost mixed = GearCrafting.cost(1, 5L, market(Map.of(1, 2L), reference, Map.of(1, 150L)));
 		check("what the stock lacks comes from a vendor shop", (mixed != null) && (mixed.fromStock() == 2L) && (mixed.adena() == ((2 * 60L) + (3 * 150L))));
 		check("with neither stock nor vendor the material is not to be had", (GearCrafting.cost(1, 5L, market(Map.of(1, 2L), reference, Map.of())) == null) && (GearCrafting.craftCost(d, market(Map.of(1, 10L), reference, Map.of())) == -1L));
@@ -4770,6 +4750,139 @@ public class LivingTravelTest
 			}
 		};
 		return new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 0L, null, null, shop);
+	}
+
+	/** A dual wielder has the blacksmith make its dual: a sword from its bag, one bought, its own crystals then the stock's, and the fee. */
+	private static void testDualSmithing() throws Exception
+	{
+		final ColdLife.Context base = storageContext(20, null);
+		final LivingGear.Piece dual = weapon(61, "Sword of D*Sword of D", 1, "DUAL", false, true, 90, 40, 30_000);
+		final LivingGear.Piece mammonDual = weapon(62, "Mammon Pair", 1, "DUAL", false, true, 95, 40, 30_000);
+		final LivingGear.Fit dualFit = new LivingGear.Fit("LIGHT", Set.of("DUAL"), false, false, 0);
+		final LivingGear.Smithing smithing = new LivingGear.Smithing(61, List.of(13, 13), Map.of(1458, 10L), 5000L, 0L, 0);
+		final LivingGear.Smithing mammon = new LivingGear.Smithing(62, List.of(13, 13), Map.of(), 0L, 1000L, 1);
+		final ColdLife.GearShop shop = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return id -> (id == 61) ? dual : (id == 62) ? mammonDual : PIECES.get(id);
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return dualFit;
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return List.of(new LivingGear.Offer(PIECES.get(13), 50_000L, true));
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return true;
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return 10;
+			}
+
+			@Override
+			public List<LivingGear.Smithing> smithings()
+			{
+				return List.of(smithing, mammon);
+			}
+		};
+		final ColdLife.Storage plain = base.storage();
+		final long[] stock = {6L};
+		final ColdLife.Storage storage = new ColdLife.Storage()
+		{
+			@Override
+			public BotItems.Catalog catalog()
+			{
+				return plain.catalog();
+			}
+
+			@Override
+			public int carryLimit(ColdBot bot)
+			{
+				return plain.carryLimit(bot);
+			}
+
+			@Override
+			public int warehouseLimit(ColdBot bot)
+			{
+				return plain.warehouseLimit(bot);
+			}
+
+			@Override
+			public String name(int itemId)
+			{
+				return plain.name(itemId);
+			}
+
+			@Override
+			public int futureGearLevels()
+			{
+				return 0;
+			}
+
+			@Override
+			public long stockFor(String town, int itemId)
+			{
+				return (itemId == 1458) ? stock[0] : 0L;
+			}
+
+			@Override
+			public long stockPrice(int itemId)
+			{
+				return (itemId == 1458) ? 300L : 0L;
+			}
+
+			@Override
+			public long buyStock(ColdBot bot, String town, int itemId, long count)
+			{
+				final long n = Math.min(count, stockFor(town, itemId));
+				stock[0] -= n;
+				bot.setAdena(bot.getAdena() - (n * 300L));
+				bot.getItems().takeIn(itemId, n);
+				return n;
+			}
+		};
+		final ColdLife.Context context = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), shop, base.combat(), null, storage);
+		final ZoneCatalog.Town alpha = context.catalog().town("Alpha");
+		final ColdBot bot = bot(45, "Hunt", 500_000L, 10L, 2L, 5000);
+		bot.setGear("weapon:10,chest:20,legs:21");
+		bot.getItems().takeIn(13, 1L);
+		bot.getItems().takeIn(1458, 4L);
+
+		final ColdLife.SmithPlan plan = ColdLife.smithPlan(bot, alpha, context, smithing, true);
+		check("one sword from its bag, one bought, its 4 crystals then 6 from the stock, and the fee (" + ((plan == null) ? "none" : plan.price()) + ")", (plan != null) && plan.fromBag().equals(List.of(13)) && (plan.bought().size() == 1) && plan.stock().equals(Map.of(1458, 6L)) && (plan.price() == (5000L + 50_000L + (6L * 300L))));
+		check("a dual of Mammon's waits for the Ancient Adena it lacks, and a bot outside the Seven Signs never wishes for it", (ColdLife.smithPlan(bot, alpha, context, mammon, true) == null) && (ColdLife.smithPlan(bot, alpha, context, mammon, false) == null));
+		bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 1000L);
+		final ColdLife.SmithPlan atMammon = ColdLife.smithPlan(bot, alpha, context, mammon, true);
+		check("with the Ancient Adena Mammon's exchange is open, the stamp at its 500,000 adena stand-in", (atMammon != null) && (atMammon.price() == (50_000L + 500_000L)));
+		bot.getItems().remove(SevenSignsRules.ANCIENT_ADENA, 1000L);
+		check("only the duals it can have made now are offered", ColdLife.smithOffers(bot, alpha, context, dualFit, true).stream().map(o -> o.piece().itemId()).toList().equals(List.of(61)));
+		check("it keeps the sword and the crystals for the blacksmith", (ColdLife.keep(bot, context).getOrDefault(13, 0L) == 1L) && (ColdLife.keep(bot, context).getOrDefault(1458, 0L) == 4L));
+		check("a bot that does not wield duals is offered none", ColdLife.smithOffers(bot, alpha, context, WARRIOR, true).isEmpty());
+
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		final Map<LivingGear.Slot, Integer> gear = LivingGear.decode(bot.getGear());
+		check("it has the dual made", ColdLife.smithDual(bot, alpha, context, gear, dualFit, 1_000_000L, events));
+		check("and wears it; the swords and crystals are gone and its old weapon is in its bag", (LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON) == 61) && (bot.getItems().held().getOrDefault(13, 0L) == 0L) && (bot.getItems().held().getOrDefault(1458, 0L) == 0L) && (bot.getItems().held().getOrDefault(10, 0L) == 1L));
+		check("it paid the sword, the stock's crystals and the fee", (bot.getAdena() == (500_000L - 56_800L)) && (stock[0] == 0L));
+		check("the log says the blacksmith made it", events.stream().anyMatch(e -> e.text().contains("blacksmith in Alpha make Sword of D*Sword of D")));
+
+		final ColdBot short_ = bot(45, "Hunt", 500_000L, 10L, 2L, 5000);
+		short_.setGear("weapon:10,chest:20,legs:21");
+		check("with the stock out of crystals it waits", ColdLife.smithPlan(short_, alpha, context, smithing, true) == null);
 	}
 
 	/** Miss Queen's weapon exchange coupons: once each, the weapon of her list that suits the class, and a swap. */

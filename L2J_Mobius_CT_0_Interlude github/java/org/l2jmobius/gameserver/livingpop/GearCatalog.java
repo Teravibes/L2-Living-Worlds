@@ -499,7 +499,10 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 			}
 		}
 		all = List.copyOf(found);
-		_smithings = all;
+		if (!all.isEmpty())
+		{
+			_smithings = all; // not cached while the multisells are not loaded yet
+		}
 		return all;
 	}
 

@@ -5614,7 +5614,7 @@ public final class ColdLife
 		final Workshop workshop = context.workshop();
 		final GearOrders.Order partOrder = (workshop == null) ? null : workshop.gearOrder(bot.getId());
 		final boolean partHere = (partOrder != null) && (partOrder.state() == GearOrders.State.READY) && town.name().equals(partOrder.town());
-		final boolean smithed = smithDual(bot, town, context, gear, fit, Math.max(0L, (partHere ? rawUpgradeBudget(bot, bot.getAdena(), context) : upgradeBudget(bot, bot.getAdena(), context)) - bot.getGradeReserve()), events); // also before its adena is read
+		final boolean smithed = smithDual(bot, town, context, gear, fit, partHere ? rawUpgradeBudget(bot, bot.getAdena(), context) : Math.max(0L, upgradeBudget(bot, bot.getAdena(), context) - bot.getGradeReserve()), events); // also before its adena is read
 		long adena = bot.getAdena();
 		final List<String> old = new ArrayList<>();
 		final List<String> broke = new ArrayList<>();
@@ -5942,10 +5942,10 @@ public final class ColdLife
 		final LivingGear.Fit smithFit = ((smiths == null) || (bot.getGear() == null)) ? null : fitOf(smiths, bot.getClassId(), bot.getId(), bot.getLevel());
 		if ((smithFit != null) && smithFit.weapons().contains("DUAL"))
 		{
+			final Map<LivingGear.Slot, Integer> smithGear = gearOf(bot);
 			for (LivingGear.Smithing smithing : smiths.smithings())
 			{
-				final LivingGear.Piece dual = smiths.items().piece(smithing.productId());
-				if ((dual == null) || !LivingGear.fits(dual, smithFit) || (dual.grade() > LivingGear.allowedGrade(bot.getLevel())) || smithing.parts().stream().noneMatch(held::containsKey))
+				if (smithing.parts().stream().noneMatch(held::containsKey) || !smithable(bot, smiths, smithFit, smithGear, smithing))
 				{
 					continue;
 				}
@@ -7079,10 +7079,6 @@ public final class ColdLife
 	}
 
 	/**
-	 * @return what a bot may buy in this town: only pieces it is allowed to wear, so a shop list can never put gear on a
-	 *         bot that the gear filter keeps off players
-	 */
-	/**
 	 * @return whether the bot saves its Ancient Adena: a Seven Signs member from A grade (level 61) on saves for Mammon's unsealing
 	 *         (91,000 to 347,000 a piece), a dual wielder from A grade for Mammon's A and S duals (1,757,700 and up), and any bot
 	 *         wearing a sealed piece
@@ -7098,9 +7094,17 @@ public final class ColdLife
 		{
 			return false;
 		}
-		if ((LivingSupplies.gradeFor(bot.getLevel()) >= 4) && fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()).weapons().contains("DUAL"))
+		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		if ((LivingSupplies.gradeFor(bot.getLevel()) >= 4) && fit.weapons().contains("DUAL"))
 		{
-			return true; // a dual wielder from A grade saves for Mammon's A and S duals
+			final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+			for (LivingGear.Smithing smithing : shop.smithings())
+			{
+				if ((smithing.ancientAdena() > 0L) && smithable(bot, shop, fit, gear, smithing))
+				{
+					return true; // a dual wielder from A grade saves for a Mammon dual that is still an upgrade
+				}
+			}
 		}
 		for (int worn : gearOf(bot).values())
 		{
@@ -7178,18 +7182,32 @@ public final class ColdLife
 	 */
 	public static SmithPlan smithPlan(ColdBot bot, Town town, Context context, LivingGear.Smithing smithing, boolean now)
 	{
+		return smithPlan(bot, town, context, smithing, now, new SmithLook(bot, town, context, now));
+	}
+
+	/** What a bot's town has for its blacksmith plans, looked up once per pass over the exchanges. */
+	private record SmithLook(List<LivingGear.Offer> sold, List<LivingGear.Offer> hers, List<LivingGear.Offer> orderable)
+	{
+		SmithLook(ColdBot bot, Town town, Context context, boolean now)
+		{
+			this(((context.gear() == null) || (town == null)) ? List.of() : context.gear().offers(town, bot.getId()), // the town's shops, and other players with GearTrade on
+				((context.workshop() == null) || (context.gear() == null) || (town == null)) ? List.of() : context.workshop().gearOffers(bot.getId(), town.name(), context.gear().items()),
+				(now || (context.gear() == null) || (town == null)) ? List.of() : context.gear().wishable(town, bot.getId()));
+		}
+	}
+
+	private static SmithPlan smithPlan(ColdBot bot, Town town, Context context, LivingGear.Smithing smithing, boolean now, SmithLook look)
+	{
 		final GearShop shop = context.gear();
 		final Storage storage = context.storage();
 		final LivingGear.Piece piece = (shop == null) ? null : shop.items().piece(smithing.productId());
-		final boolean ancient = bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) >= smithing.ancientAdena();
-		if ((piece == null) || (town == null) || (storage == null) || (!ancient && (now || !isMember(bot, signsState()))))
+		if ((piece == null) || (town == null) || (storage == null) || (bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) < smithing.ancientAdena()))
 		{
-			return null; // Mammon's Ancient Adena: a wish only for a Seven Signs member, who earns it
+			return null; // Mammon's dual is not even wished for before it holds his Ancient Adena: it saves that first, then the adena
 		}
 		final Map<Integer, Long> bag = new HashMap<>(bot.getItems().held());
-		final List<LivingGear.Offer> sold = shop.offers(town, bot.getId()); // the town's shops, and other players with GearTrade on
-		final Workshop workshop = context.workshop();
-		final List<LivingGear.Offer> hers = (workshop == null) ? List.of() : workshop.gearOffers(bot.getId(), town.name(), shop.items());
+		final List<LivingGear.Offer> sold = look.sold();
+		final List<LivingGear.Offer> hers = look.hers();
 		long price = smithing.adena() + (smithing.stamps() * DUAL_STAMP_FEE);
 		final List<Integer> fromBag = new ArrayList<>();
 		final List<LivingGear.Offer> bought = new ArrayList<>();
@@ -7215,7 +7233,7 @@ public final class ColdLife
 			offer = cheapest(sold, part);
 			if ((offer == null) && !now)
 			{
-				offer = cheapest(shop.wishable(town, bot.getId()), part); // a sword a bot crafter makes: it orders it
+				offer = cheapest(look.orderable(), part); // a sword a bot crafter makes: it orders it
 				if (offer != null)
 				{
 					toOrder.add(part);
@@ -7264,9 +7282,10 @@ public final class ColdLife
 	private static SmithPlan bestPlan(ColdBot bot, Town town, Context context, int productId, boolean now)
 	{
 		SmithPlan best = null;
+		final SmithLook look = new SmithLook(bot, town, context, now);
 		for (LivingGear.Smithing smithing : context.gear().smithings())
 		{
-			final SmithPlan plan = (smithing.productId() == productId) ? smithPlan(bot, town, context, smithing, now) : null;
+			final SmithPlan plan = (smithing.productId() == productId) ? smithPlan(bot, town, context, smithing, now, look) : null;
 			if ((plan != null) && ((best == null) || (plan.price() < best.price())))
 			{
 				best = plan;
@@ -7288,6 +7307,7 @@ public final class ColdLife
 		}
 		final Map<Integer, LivingGear.Offer> best = new HashMap<>();
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		SmithLook look = null;
 		for (LivingGear.Smithing smithing : shop.smithings())
 		{
 			final LivingGear.Piece piece = shop.items().piece(smithing.productId());
@@ -7295,7 +7315,8 @@ public final class ColdLife
 			{
 				continue; // not an upgrade it may wear (a plain C or B dual from level 40 is not: the shadow ones are)
 			}
-			final SmithPlan plan = smithPlan(bot, town, context, smithing, now);
+			look = (look != null) ? look : new SmithLook(bot, town, context, now);
+			final SmithPlan plan = smithPlan(bot, town, context, smithing, now, look);
 			final LivingGear.Offer held = best.get(piece.itemId());
 			if ((plan != null) && ((held == null) || (plan.price() < held.price())))
 			{
@@ -7309,11 +7330,7 @@ public final class ColdLife
 	private static int partToOrder(ColdBot bot, Town town, Context context, int productId)
 	{
 		final SmithPlan plan = ((context.gear() == null) || (town == null)) ? null : bestPlan(bot, town, context, productId, false);
-		if ((plan == null) || plan.toOrder().isEmpty() || (bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) < plan.smithing().ancientAdena()))
-		{
-			return 0; // no sword is ordered before it holds Mammon's Ancient Adena: it saves the adena meanwhile
-		}
-		return plan.toOrder().get(0);
+		return ((plan == null) || plan.toOrder().isEmpty()) ? 0 : plan.toOrder().get(0);
 	}
 
 	/**
@@ -7378,7 +7395,15 @@ public final class ColdLife
 				return false; // the stock moved meanwhile; what it bought waits in its bag
 			}
 		}
+		final Map<Integer, Long> needs = new HashMap<>(smithing.items());
+		smithing.parts().forEach(part -> needs.merge(part, 1L, Long::sum));
+		needs.merge(SevenSignsRules.ANCIENT_ADENA, smithing.ancientAdena(), Long::sum);
+		final Map<Integer, Long> held = bot.getItems().held();
 		final long fee = smithing.adena() + (smithing.stamps() * DUAL_STAMP_FEE);
+		if ((bot.getAdena() < fee) || needs.entrySet().stream().anyMatch(need -> held.getOrDefault(need.getKey(), 0L) < need.getValue()))
+		{
+			return false; // something it planned with is gone: what it bought waits in its bag
+		}
 		for (int part : smithing.parts())
 		{
 			bot.getItems().remove(part, 1L);
@@ -7388,7 +7413,7 @@ public final class ColdLife
 		{
 			bot.getItems().remove(SevenSignsRules.ANCIENT_ADENA, smithing.ancientAdena());
 		}
-		bot.setAdena(Math.max(0L, bot.getAdena() - fee));
+		bot.setAdena(bot.getAdena() - fee);
 		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), fee);
 		for (int itemId : LivingGear.put(gear, LivingGear.Slot.WEAPON, plan.piece(), shop.items()))
 		{
@@ -7437,10 +7462,10 @@ public final class ColdLife
 		{
 			return false;
 		}
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
 		for (LivingGear.Smithing smithing : shop.smithings())
 		{
-			final LivingGear.Piece piece = smithing.parts().contains(itemId) ? shop.items().piece(smithing.productId()) : null;
-			if ((piece != null) && LivingGear.fits(piece, fit) && (piece.grade() <= LivingGear.allowedGrade(bot.getLevel())))
+			if (smithing.parts().contains(itemId) && smithable(bot, shop, fit, gear, smithing))
 			{
 				return true;
 			}
@@ -7448,6 +7473,17 @@ public final class ColdLife
 		return false;
 	}
 
+	/** @return whether a dual is one it may make: an upgrade it may wear (the planner's own rule: no plain C or B dual from level 40) */
+	private static boolean smithable(ColdBot bot, GearShop shop, LivingGear.Fit fit, Map<LivingGear.Slot, Integer> gear, LivingGear.Smithing smithing)
+	{
+		final LivingGear.Piece dual = shop.items().piece(smithing.productId());
+		return (dual != null) && (LivingGear.target(gear, dual, fit, bot.getLevel(), shop.items()) != null);
+	}
+
+	/**
+	 * @return what a bot may buy in this town: only pieces it is allowed to wear, so a shop list can never put gear on a
+	 *         bot that the gear filter keeps off players
+	 */
 	private static List<LivingGear.Offer> offersIn(GearShop shop, Town town, long buyer)
 	{
 		return wearable(shop, shop.offers(town, buyer));

@@ -4864,7 +4864,7 @@ public class LivingTravelTest
 
 		final ColdLife.SmithPlan plan = ColdLife.smithPlan(bot, alpha, context, smithing, true);
 		check("one sword from its bag, one bought, its 4 crystals then 6 from the stock, and the fee (" + ((plan == null) ? "none" : plan.price()) + ")", (plan != null) && plan.fromBag().equals(List.of(13)) && (plan.bought().size() == 1) && plan.stock().equals(Map.of(1458, 6L)) && (plan.price() == (5000L + 50_000L + (6L * 300L))));
-		check("a dual of Mammon's waits for the Ancient Adena it lacks, and a bot outside the Seven Signs never wishes for it", (ColdLife.smithPlan(bot, alpha, context, mammon, true) == null) && (ColdLife.smithPlan(bot, alpha, context, mammon, false) == null));
+		check("a dual of Mammon's is neither made nor wished for before it holds his Ancient Adena", (ColdLife.smithPlan(bot, alpha, context, mammon, true) == null) && (ColdLife.smithPlan(bot, alpha, context, mammon, false) == null));
 		bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 1000L);
 		final ColdLife.SmithPlan atMammon = ColdLife.smithPlan(bot, alpha, context, mammon, true);
 		check("with the Ancient Adena Mammon's exchange is open, the stamp at its 500,000 adena stand-in", (atMammon != null) && (atMammon.price() == (50_000L + 500_000L)));

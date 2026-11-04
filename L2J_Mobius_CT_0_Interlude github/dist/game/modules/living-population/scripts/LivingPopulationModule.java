@@ -163,6 +163,7 @@ public class LivingPopulationModule implements GameModule
 		ColdLife.setSideQuestChance(context.config().getDouble("SideQuestChance", 10.0));
 		// Experimental: rotating bot downtime, a share of the population off hunting at a time.
 		ColdLife.setDowntime(context.config().getDouble("DowntimePercent", 20.0), context.config().getDouble("DowntimeHours", 2.0));
+		ColdLife.setDowntimeLogout(context.config().getInt("DowntimeLogoutPercent", 50));
 		ColdLife.setQuestGates(LivingClans::questGate); // clan level and clan leader gates read the server's clans
 		ColdLife.setNoblessePath(context.config().getBoolean("NoblessePath", true), org.l2jmobius.gameserver.config.PlayerConfig.ALT_GAME_SUBCLASS_WITHOUT_QUESTS, org.l2jmobius.gameserver.config.PlayerConfig.MAX_SUBCLASS > 0);
 		ColdLife.setClassShare(context.config().getDouble("SubclassHours", 3.0), context.config().getDouble("MainClassHours", 1.0));

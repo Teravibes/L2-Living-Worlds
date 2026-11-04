@@ -78,6 +78,8 @@ public class FakePlayersConfig
 	public static boolean FAKE_PLAYER_MEET_NEAR_PLAYER;
 	public static boolean PHANTOM_HUNTER_PLAYSTYLES;
 	public static boolean PHANTOM_SKILL_FALLBACK;
+	/** HYBRID: learned unlisted attacks also fill gaps in a usable playstyle (the previous behavior). False: MISSING_ONLY. */
+	public static boolean PHANTOM_SKILL_FALLBACK_HYBRID;
 	public static boolean PHANTOM_COMBAT_CONTROLLER;
 	public static int PHANTOM_MAX_COUNT;
 	public static boolean PHANTOM_ARCHER_KITING;
@@ -180,6 +182,7 @@ public class FakePlayersConfig
 		FAKE_PLAYER_MEET_NEAR_PLAYER = config.getBoolean("FakePlayerMeetNearPlayer", true);
 		PHANTOM_HUNTER_PLAYSTYLES = config.getBoolean("PhantomHunterPlaystyles", true);
 		PHANTOM_SKILL_FALLBACK = config.getBoolean("PhantomSkillFallback", true);
+		PHANTOM_SKILL_FALLBACK_HYBRID = "HYBRID".equalsIgnoreCase(config.getString("PhantomSkillFallbackMode", "MISSING_ONLY").trim());
 		PHANTOM_COMBAT_CONTROLLER = config.getBoolean("PhantomCombatController", true);
 		PHANTOM_MAX_COUNT = Math.max(1, config.getInt("PhantomMaxCount", 5000));
 		PHANTOM_ARCHER_KITING = config.getBoolean("PhantomArcherKiting", true);

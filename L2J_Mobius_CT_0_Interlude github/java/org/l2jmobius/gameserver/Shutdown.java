@@ -374,6 +374,16 @@ public class Shutdown extends Thread
 			LOGGER.log(Level.WARNING, "Error saving offline play groups.", t);
 		}
 		
+		// Living World: stop the Living Population resolver first, so no cold bot row is written after the database closes (FPC-402).
+		try
+		{
+			org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().closeForShutdown();
+		}
+		catch (Throwable t)
+		{
+			LOGGER.log(Level.WARNING, "Error stopping the Living Population.", t);
+		}
+		
 		try
 		{
 			disconnectAllCharacters();

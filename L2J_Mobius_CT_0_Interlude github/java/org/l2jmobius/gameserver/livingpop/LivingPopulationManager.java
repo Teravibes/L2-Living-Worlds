@@ -4543,7 +4543,7 @@ public class LivingPopulationManager
 			{
 				final int weight = Math.max(0, monster.count());
 				total += weight;
-				chance += weight * soulChance(monster.npcId(), stage, true, true); // a bot hunting alone is the killer, its party's random member and its whole party
+				chance += weight * soulChance(monster.npcId(), stage, 1.0, 1.0); // a bot hunting alone is the killer, its party's random member and its whole party
 			}
 			return (total > 0.0) ? (chance / total) : 0.0;
 		});
@@ -4552,10 +4552,10 @@ public class LivingPopulationManager
 	/**
 	 * @return the chance one kill of this monster raises a soul crystal of a stage for one member (LevelUpCrystalData; the stock roll is chance + 1 in 100):
 	 *         the last hit souls go to the killer, the random-member ones to the member drawn, the whole-party ones to every member of the killer's party
-	 * @param killer whether the member landed the last hit
-	 * @param chosen whether it is the member of the killer's party drawn for the random-member souls
+	 * @param killer the member's share of the last hits (1 for the killer, 0 for the others; a cold party member its share of the party's kills)
+	 * @param chosen its share of the draws for the random-member souls (likewise)
 	 */
-	static double soulChance(int npcId, int stage, boolean killer, boolean chosen)
+	static double soulChance(int npcId, int stage, double killer, double chosen)
 	{
 		final Map<Integer, org.l2jmobius.gameserver.data.holders.LevelingSoulCrystalInfo> info = org.l2jmobius.gameserver.data.xml.LevelUpCrystalData.getInstance().getNpcSoulInfo(npcId);
 		final org.l2jmobius.gameserver.data.holders.LevelingSoulCrystalInfo at = (info == null) ? null : info.get(stage);
@@ -4565,8 +4565,8 @@ public class LivingPopulationManager
 		}
 		final double share = switch (at.getAbsorbCrystalType())
 		{
-			case LAST_HIT -> killer ? 1.0 : 0.0;
-			case PARTY_ONE_RANDOM -> chosen ? 1.0 : 0.0;
+			case LAST_HIT -> killer;
+			case PARTY_ONE_RANDOM -> chosen;
 			case PARTY_RANDOM -> 0.33; // each member about a third of the time (Q350: draws while getRandom(100) < 33)
 			case FULL_PARTY -> 1.0;
 		};
@@ -4574,22 +4574,23 @@ public class LivingPopulationManager
 	}
 
 	/**
-	 * A Cold Sim 4.0 span's real kills raise the soul crystal the bot holds, at each monster's own chance by its share of the kills.
-	 * shortcut: every kill counts as a last hit with the crystal's absorb used, as in the 2.0 span.
+	 * A Cold Sim 4.0 span's real kills raise the soul crystal the bot holds, at each monster's own chance by its absorb type (soulChance): a party member
+	 * gets its share of the last-hit and random-member souls and every whole-party soul.
+	 * shortcut: the absorb is taken as used on every kill (players cast it on the monster at half HP).
 	 */
 	private void soulCrystalKills(ColdBot bot, Map<Integer, Integer> kills, double share, List<DecisionLog.Event> events)
 	{
 		final int total = kills.values().stream().mapToInt(Integer::intValue).sum();
 		if (total > 0)
 		{
-			levelCrystal(bot, total * share, stage -> kills.entrySet().stream().mapToDouble(e -> e.getValue() * soulChance(e.getKey(), stage, true, true)).sum() / total, events); // a party member last-hits its share of the party's kills
+			levelCrystal(bot, total, stage -> kills.entrySet().stream().mapToDouble(e -> e.getValue() * soulChance(e.getKey(), stage, share, share)).sum() / total, events); // a party member last-hits (and is drawn for) its share of the party's kills; whole-party souls go to each
 		}
 	}
 
 	/**
 	 * A hunting span's kills raise the soul crystal the bot holds (SoulCrystals.levelUp, at its zone's chances) up to the stage its weapon's recipe takes.
-	 * shortcut: every kill counts as a last hit with the crystal's absorb used (players cast it on the monster at half HP); a live bot's crystal levels
-	 * only through the server's own quest.
+	 * shortcut: the absorb is taken as used on every kill (players cast it on the monster at half HP); alone it takes every absorb type. A live bot's own kills
+	 * level it through crystalKill.
 	 */
 	private void soulCrystalSpan(ColdBot bot, double kills, List<DecisionLog.Event> events)
 	{
@@ -9392,7 +9393,7 @@ public class LivingPopulationManager
 		{
 			if (inKillerParty)
 			{
-				ColdLife.levelCrystal(bot, 1.0, stage -> soulChance(boss.id(), stage, chosen, chosen), _random, events); // (a raid's last hit is drawn as its random member)
+				ColdLife.levelCrystal(bot, 1.0, stage -> soulChance(boss.id(), stage, chosen ? 1.0 : 0.0, chosen ? 1.0 : 0.0), _random, events); // (a raid's last hit is drawn as its random member)
 			}
 		}
 

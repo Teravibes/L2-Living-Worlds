@@ -443,7 +443,8 @@ The soul crystal line, by the server's own data (`SoulCrystals`):
 - On a town visit with the crystal at that stage, the blacksmith puts it in: the recipe's gemstones (those it lacks bought
   from the town trader's stock: no NPC sells gemstones; with too few there it waits, and keeps the ones it found) and adena; its weapon becomes the ability version at the same enchant. The ability version's own
   skill counts on the cold model 4.0 bodies and on the live character (it is the real item). While its crystal is ready and
-  its hunting earns the missing fee within 4 hours, it saves (buys no shop gear; a broken piece is still bought again).
+  its hunting earns the missing fee within 4 hours, it saves (buys no shop gear; a broken piece is still bought again),
+  for at most 8 hours (then its income fell short and it shops again).
 - A weapon with a special ability is kept until a weapon of a higher grade replaces it: a better piece of the same grade
   (in a shop, a drop, a coupon, a crafter's) does not, so the fee is not thrown away.
 - A live bot does the same: its own kills level its crystal by the monster's absorb type, and the blacksmith's weapon is put
@@ -452,7 +453,7 @@ The soul crystal line, by the server's own data (`SoulCrystals`):
 - The crystal is never sold. A crystal its weapon cannot use (the weapon changed) is thrown away for a new one, except one
   past stage 10 (raid souls): that is kept for a weapon that takes it.
 
-Shortcuts: Q350's crystal and the blacksmith are had in any town; every kill counts as a last hit with the absorb used;
+Shortcuts: Q350's crystal and the blacksmith are had in any town; the absorb is taken as used on every kill;
 the Blacksmith of Mammon's A and S abilities are had in any town too (not in the Seven Signs catacombs); bots do not choose
 zones or raids for souls (a raid soul comes when a party happens to go); souls of the grand bosses the raid director does
 not fight (Antharas, Valakas, Frintezza, Zaken) are never had; a live bot's crystal sits in its row's bag, not in its

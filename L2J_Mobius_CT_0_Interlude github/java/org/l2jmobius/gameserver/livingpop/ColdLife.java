@@ -1643,6 +1643,21 @@ public final class ColdLife
 		return ((recipe == null) || (recipe.stage() < crystal[1])) ? crystal[1] : recipe.stage();
 	}
 
+	/** A crystal above this stage (raid boss souls) is never thrown away when its weapon changes: it waits for a weapon that takes it. */
+	static final int KEEP_CRYSTAL_STAGE = 10;
+
+	/** A bot whose crystal is ready saves for the fee (and buys no shop gear) only while its hunting earns the rest within this many hours. */
+	static final double ABILITY_SAVE_HOURS = 4.0;
+	/** When each bot began saving for the blacksmith (LivingClock): after twice ABILITY_SAVE_HOURS it shops for gear again (its income fell short). */
+	private static final Map<Long, Long> ABILITY_SAVING_SINCE = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/** @return false, and the bot is not saving for the blacksmith (its saving clock, if any, is cleared) */
+	private static boolean notSaving(ColdBot bot)
+	{
+		ABILITY_SAVING_SINCE.remove(bot.getId());
+		return false;
+	}
+
 	/**
 	 * Weapon special abilities (SoulCrystals), on a town visit. A bot of level 40 or more whose weapon takes an ability and that holds no soul crystal
 	 * takes Q350 and gets a stage 0 crystal of the colour of the ability its role wants most on that weapon; it levels while it hunts (the manager's span,
@@ -1655,26 +1670,18 @@ public final class ColdLife
 	 * shortcut: Q350's crystal and the blacksmith are had in any town (no trip to Q350's three NPCs or a blacksmith); the Blacksmith of Mammon's A and S
 	 * abilities (stages 11 to 13) are had in any town too.
 	 */
-	/** A crystal above this stage (raid boss souls) is never thrown away when its weapon changes: it waits for a weapon that takes it. */
-	static final int KEEP_CRYSTAL_STAGE = 10;
-
-	/** A bot whose crystal is ready saves for the fee (and buys no shop gear) only while its hunting earns the rest within this many hours. */
-	static final double ABILITY_SAVE_HOURS = 4.0;
-	/** When each bot began saving for the blacksmith (LivingClock): after twice ABILITY_SAVE_HOURS it shops for gear again (its income fell short). */
-	private static final Map<Long, Long> ABILITY_SAVING_SINCE = new java.util.concurrent.ConcurrentHashMap<>();
-
 	public static boolean specialAbility(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
 		if (!_specialAbilities || (bot.getId() < 0) || (context.gear() == null) || (bot.getGear() == null) || (bot.getLevel() < SoulCrystals.QUEST_LEVEL)) // live bots too; never a real player's character on autopilot (its row id is negative)
 		{
-			return false;
+			return notSaving(bot);
 		}
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
 		final Integer weapon = gear.get(LivingGear.Slot.WEAPON);
 		final List<SoulCrystals.Recipe> recipes = (weapon == null) ? List.of() : SoulCrystals.recipes(weapon);
 		if (recipes.isEmpty())
 		{
-			return false;
+			return notSaving(bot);
 		}
 		final boolean mage = ZoneCombat.roleOf(bot.getClassId()) == ZoneCombat.Role.MAGE;
 		int[] crystal = heldCrystal(bot);
@@ -1696,12 +1703,12 @@ public final class ColdLife
 			bot.getItems().takeIn(SoulCrystals.item(wanted.color(), 0), 1L);
 			EconomyLedger.get().move(EconomyLedger.Move.QUEST_ITEMS, town.name(), SoulCrystals.item(wanted.color(), 0), 1L, 0L); // Q350's crystal
 			events.add(new DecisionLog.Event(null, "Takes Enhance Your Weapon (Q350) and gets a soul crystal for " + wanted.effect() + " on its weapon"));
-			return false;
+			return notSaving(bot);
 		}
 		final SoulCrystals.Recipe recipe = fits;
 		if (recipe.stage() != crystal[1])
 		{
-			return false; // still levelling
+			return notSaving(bot); // still levelling
 		}
 		final long haveGems = bot.getItems().held().getOrDefault(recipe.gemId(), 0L);
 		final long buyGems = Math.max(0L, recipe.gems() - haveGems);
@@ -1711,7 +1718,7 @@ public final class ColdLife
 		{
 			// No NPC sells gemstones: only what players and bots sold the town trader. It waits until it finds them or the trader has enough.
 			events.add(new DecisionLog.Event("wait-gems", "Its soul crystal is ready for " + recipe.effect() + " but it lacks " + buyGems + " gemstones and the trader in " + town.name() + " has too few"));
-			return false;
+			return notSaving(bot);
 		}
 		final long gemCost = buyGems * gemPrice;
 		final long cost = recipe.adena() + gemCost;

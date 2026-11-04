@@ -397,6 +397,18 @@ public final class ColdLife
 			return buyFromTrader(bot, town, itemIds, Long.MAX_VALUE);
 		}
 
+		/** @return how many of an item the town trader holds that a bot may buy (what players' requests set aside left out) */
+		default long traderStock(String town, int itemId)
+		{
+			return 0L;
+		}
+
+		/** @return what the town trader asks a bot for one (buyFromTrader's price), 0 when it has no price */
+		default long traderSellPrice(int itemId)
+		{
+			return 0L;
+		}
+
 		/** As above, only at a price of at most {@code maxPrice}. */
 		default int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds, long maxPrice)
 		{
@@ -711,6 +723,47 @@ public final class ColdLife
 	{
 		_downtimeShare = Math.max(0, Math.min(95, percent)) / 100.0;
 		_downtimeMs = Math.max(0L, Math.round(hours * 3_600_000L));
+	}
+
+	/** FPC-389: the share in 100 of off-hours windows a bot spends logged off (out of the world, as a player who logged out) instead of hanging out in town. */
+	private static volatile int _downtimeLogoutPercent = 50;
+
+	/** @param percent module.ini DowntimeLogoutPercent: the chance in 100 that a bot's off-hours are spent logged off rather than in town (0: all hang out) */
+	public static void setDowntimeLogout(int percent)
+	{
+		_downtimeLogoutPercent = Math.max(0, Math.min(100, percent));
+	}
+
+	/**
+	 * Whether a bot spends this off-hours window logged off: rolled once a window, from its id and the window, so it stays the same for the whole window and
+	 * across restarts.
+	 * @param botId the bot
+	 * @param now the time (LivingClock)
+	 * @return whether its current off-hours (if any) are spent logged off
+	 */
+	static boolean logsOff(long botId, long now)
+	{
+		if ((_downtimeShare <= 0) || (_downtimeMs <= 0L) || (_downtimeLogoutPercent <= 0))
+		{
+			return false;
+		}
+		final long cycle = Math.max(_downtimeMs + 1, Math.round(_downtimeMs / _downtimeShare));
+		final long phase = Math.floorMod((botId + 7) * 0x9E3779B97F4A7C15L, cycle);
+		final long window = Math.floorDiv(now + phase, cycle);
+		final long roll = Math.floorMod(((botId * 31L) + window) * 0xBF58476D1CE4E5B9L >>> 17, 100L);
+		return roll < _downtimeLogoutPercent;
+	}
+
+	/**
+	 * FPC-389: a bot sitting out its off-hours logged off (AFK in town in a window {@link #logsOff} picked): it is out of the world, so no player sees it go
+	 * live and the clan window shows it offline.
+	 * @param bot the bot
+	 * @param now the time (LivingClock)
+	 * @return whether it is logged off now
+	 */
+	public static boolean loggedOff(ColdBot bot, long now)
+	{
+		return AFK.equals(bot.getActivity()) && (bot.getParty() == 0L) && (offDutyUntil(bot.getId(), now) > now) && logsOff(bot.getId(), now);
 	}
 
 	/**
@@ -1599,48 +1652,52 @@ public final class ColdLife
 	}
 
 	/**
-	 * A bot buys from the town trader's stock (what players and bots sold it) the normal scrolls that take what it wears to the safe level, where a
-	 * scroll cannot fail, out of what it may spend on gear (never its reserve, nor the money held back for its next grade). Past the safe level it reads only the scrolls it finds.
+	 * A bot buys from the town trader's stock (what players and bots sold it) the normal scrolls that take a piece it wears to the safe level, where a
+	 * scroll cannot fail. A scroll's price is high for what one level adds, so gear comes first: it buys them only with nothing else to save for (no
+	 * gear wish, no money held back for its next grade), only out of what it may spend on gear, and only all the scrolls a piece takes to its safe level
+	 * at once (a piece is never bought up to +1 or +2 alone). Past the safe level it reads only the scrolls it finds.
 	 */
-	private static void buyScrolls(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	public static void buyScrolls(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
 		final GearShop shop = context.gear();
 		final Storage storage = context.storage();
-		if (!_enchanting || (bot.getId() < 0) || (shop == null) || (storage == null) || (bot.getGear() == null)) // never for a real player's character on autopilot
+		if (!_enchanting || (bot.getId() < 0) || (shop == null) || (storage == null) || (bot.getGear() == null) || (bot.getSaving() != null) || (bot.getGradeReserve() > 0L)) // never for a real player's character on autopilot
 		{
 			return;
 		}
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final Map<Integer, Long> wanted = new TreeMap<>(); // scroll item id to how many its gear still takes to the safe level
-		for (Map.Entry<LivingGear.Slot, Integer> entry : gear.entrySet())
+		final Map<Integer, Long> held = new HashMap<>(bot.getItems().held());
+		for (LivingGear.Slot slot : LivingGear.SHOP_ORDER)
 		{
-			final LivingGear.Piece piece = shop.items().piece(entry.getValue());
-			if ((piece == null) || (piece.grade() < 1) || piece.shadow() || (entry.getKey() == LivingGear.Slot.SHIELD) || (java.util.Collections.frequency(gear.values(), entry.getValue()) > 1))
+			final Integer itemId = gear.get(slot);
+			final LivingGear.Piece piece = (itemId == null) ? null : shop.items().piece(itemId);
+			if ((piece == null) || (piece.grade() < 1) || piece.shadow() || (slot == LivingGear.Slot.SHIELD) || (java.util.Collections.frequency(gear.values(), itemId) > 1))
 			{
 				continue;
 			}
-			final int missing = Enchanting.safe(piece.fullBody()) - bot.getEnchant(piece.itemId());
-			final int scroll = Enchanting.normalScroll(piece.grade(), entry.getKey() == LivingGear.Slot.WEAPON);
-			if ((missing > 0) && (scroll > 0))
+			final int scroll = Enchanting.normalScroll(piece.grade(), slot == LivingGear.Slot.WEAPON);
+			final long missing = Enchanting.safe(piece.fullBody()) - bot.getEnchant(piece.itemId());
+			if ((scroll <= 0) || (missing <= 0L))
 			{
-				wanted.merge(scroll, (long) missing, Long::sum);
+				continue;
 			}
-		}
-		for (Map.Entry<Integer, Long> want : wanted.entrySet())
-		{
-			long bought = 0L;
-			final long spentBefore = bot.getAdena();
-			for (long need = want.getValue() - bot.getItems().held().getOrDefault(want.getKey(), 0L); need > 0L; need--)
+			final long have = held.getOrDefault(scroll, 0L);
+			final long buy = Math.max(0L, missing - have);
+			held.put(scroll, Math.max(0L, have - missing)); // the scrolls it holds go to this piece first
+			final long price = storage.traderSellPrice(scroll);
+			if ((buy <= 0L) || (price <= 0L) || (storage.traderStock(town.name(), scroll) < buy) || ((buy * price) > upgradeBudget(bot, bot.getAdena(), context)))
 			{
-				if (storage.buyFromTrader(bot, town.name(), List.of(want.getKey()), upgradeBudget(bot, bot.getAdena(), context) - bot.getGradeReserve()) == 0)
-				{
-					break; // none left there, or more than it may spend
-				}
+				continue; // all of them at once, or none: a level or two alone is not worth its price
+			}
+			final long spentBefore = bot.getAdena();
+			long bought = 0L;
+			while ((bought < buy) && (storage.buyFromTrader(bot, town.name(), List.of(scroll), price) != 0))
+			{
 				bought++;
 			}
 			if (bought > 0L)
 			{
-				events.add(new DecisionLog.Event(null, "Bought " + bought + " enchant scroll(s) (item " + want.getKey() + ") from the trader in " + town.name() + " for " + DecisionLog.num(spentBefore - bot.getAdena()) + " adena"));
+				events.add(new DecisionLog.Event(null, "Bought " + bought + " enchant scroll(s) (item " + scroll + ") from the trader in " + town.name() + " to take its " + piece.name() + " to +" + Enchanting.safe(piece.fullBody()) + ", for " + DecisionLog.num(spentBefore - bot.getAdena()) + " adena"));
 			}
 		}
 	}
@@ -2235,6 +2292,10 @@ public final class ColdLife
 	 */
 	public static boolean staysCold(ColdBot bot, Context context)
 	{
+		if (loggedOff(bot, LivingClock.now()))
+		{
+			return true; // logged off for its off-hours (FPC-389): out of the world until they end
+		}
 		if (RAIDING.equals(bot.getActivity()) || SIEGING.equals(bot.getActivity()) || CLAN_QUEST.equals(bot.getActivity()))
 		{
 			return true; // a raid party, a sieging clan or a clan on its quest is cold from start to end
@@ -3638,25 +3699,80 @@ public final class ColdLife
 	private static volatile boolean _noblessePath = true;
 	private static volatile boolean _subclassWithoutQuests;
 	private static volatile boolean _subclassesAllowed = true;
-	private static volatile long _subStintMs = 3L * 3_600_000L; // SubclassHours
-	private static volatile long _mainStintMs = 1L * 3_600_000L; // MainClassHours
+	private static volatile java.util.function.IntPredicate _siegeSoon = clanId -> false;
 
-	/**
-	 * The time share on the way to noblesse: a bot plays its subclass this long, then its main class this long (to farm), and so on, switching in town
-	 * and never in the middle of a quest.
-	 * @param subHours hours on the subclass per stretch (SubclassHours)
-	 * @param mainHours hours on the main class per stretch (MainClassHours); 0 = it goes back to its subclass at once, as without the share
-	 */
-	public static void setClassShare(double subHours, double mainHours)
+	/** @param soon clan id to whether its castle siege (attacking or defending) is on or starts soon: its members on a subclass play their main class for it */
+	public static void setSiegeSoon(java.util.function.IntPredicate soon)
 	{
-		_subStintMs = Math.max(0L, Math.round(subHours * 3_600_000.0));
-		_mainStintMs = Math.max(0L, Math.round(mainHours * 3_600_000.0));
+		_siegeSoon = (soon == null) ? (clanId -> false) : soon;
 	}
 
-	/** @return whether the bot shares its time between its classes (both stretches set) */
-	private static boolean classShare()
+	/** @return whether something more valuable than levelling its subclass wants its main class now: its clan's siege (a raid takes it on its own, RaidDirector) */
+	private static boolean mainWanted(ColdBot bot)
 	{
-		return (_subStintMs > 0L) && (_mainStintMs > 0L);
+		return (bot.getClanId() != 0) && _siegeSoon.test((int) bot.getClanId());
+	}
+
+	/**
+	 * What the gear its subclass lacks costs: the C grade pieces (and D bridges) the gear milestone fills from the town's shops at the subclass's level
+	 * ({@link LivingGear#fillGaps}), so a bot never takes or plays a subclass it would level weaponless.
+	 * @param subClass the subclass
+	 * @param level its level
+	 * @param gear what it wears (LivingGear text), null or empty for nothing
+	 * @return the adena, 0 without gear kept per slot, {@link Long#MAX_VALUE} when no shop in the town sells it a weapon
+	 */
+	static long subGearCost(ColdBot bot, int subClass, int level, String gear, Context context)
+	{
+		final GearShop shop = context.gear();
+		final Town town = context.catalog().town(bot.getTown());
+		if ((shop == null) || (town == null) || (bot.getGear() == null))
+		{
+			return 0L;
+		}
+		final Map<LivingGear.Slot, Integer> worn = ((gear == null) || gear.isEmpty()) ? new EnumMap<>(LivingGear.Slot.class) : LivingGear.decode(gear);
+		final Map<LivingGear.Slot, Integer> filled = (worn == null) ? new EnumMap<>(LivingGear.Slot.class) : worn;
+		long cost = 0L;
+		for (LivingGear.Change change : LivingGear.fillGaps(filled, fitOf(shop, subClass, bot.getId(), level), level, Long.MAX_VALUE, offersIn(shop, town), shop.items(), Set.of()))
+		{
+			cost += change.price();
+		}
+		return filled.containsKey(LivingGear.Slot.WEAPON) ? cost : Long.MAX_VALUE;
+	}
+
+	/**
+	 * @return whether its subclass has a weapon to go back to (its own, or one it can buy now): the gear it bought for its subclass is kept with it, so
+	 *         only a weapon lost meanwhile (a shadow weapon worn out) holds it on its main class
+	 */
+	private static boolean subArmed(ColdBot bot, ColdBot.ClassRecord sub, Context context)
+	{
+		final Map<LivingGear.Slot, Integer> worn = (sub.gear() == null) ? null : LivingGear.decode(sub.gear());
+		return ((worn != null) && worn.containsKey(LivingGear.Slot.WEAPON)) || subGearAffordable(bot, sub.classId(), sub.level(), sub.gear(), context);
+	}
+
+	/** @return whether it can buy the gear its subclass lacks (see {@link #subGearCost}) */
+	private static boolean subGearAffordable(ColdBot bot, int subClass, int level, String gear, Context context)
+	{
+		final long cost = subGearCost(bot, subClass, level, gear, context);
+		return (cost == 0L) || ((cost != Long.MAX_VALUE) && (cost <= upgradeBudget(bot, bot.getAdena(), context)));
+	}
+
+	/**
+	 * @return whether a bot on its subclass may be taken to a raid on its main class instead (RaidDirector): not a noble (it plays its main class
+	 *         anyway), not live, and with no piece being made for it (it fetches that first)
+	 */
+	public static boolean mayRaidOnMain(ColdBot bot, Context context)
+	{
+		return bot.isOnSub() && !bot.isNoble() && !bot.isHotLock() && noGearOrder(bot, context);
+	}
+
+	/**
+	 * A bot on its subclass was taken to a raid on its main class (RaidDirector switched its row): the switch's bookkeeping. It goes back to its subclass
+	 * at its first town visit after the raid.<br>
+	 * shortcut: it switches where it is, not at a village master (the raid gathers it in town); walk it to one when raids gather at a spot in town.
+	 */
+	public static void onMainForRaid(ColdBot bot, long now, Context context)
+	{
+		afterSwitch(bot, now, context);
 	}
 
 	/** @return whether the bot has no gear order a crafter took: a piece being made for one class is fetched before it plays the other (a mere wish is dropped at the switch) */
@@ -3676,6 +3792,12 @@ public final class ColdLife
 		{
 			return false;
 		}
+		afterSwitch(bot, now, context);
+		return true;
+	}
+
+	private static void afterSwitch(ColdBot bot, long now, Context context)
+	{
 		bot.setClassSince(now);
 		if (context.workshop() != null)
 		{
@@ -3690,7 +3812,6 @@ public final class ColdLife
 		bot.setSoloKillRate(0.0);
 		bot.setShotsPerKill(0.0);
 		bot.setPotionRate(0.0);
-		return true;
 	}
 
 	/**
@@ -3807,7 +3928,11 @@ public final class ColdLife
 				return false;
 			}
 			final int sub = Subclasses.pick(bot.getClassId(), bot.getRace(), LivingSupplies.isMystic(bot.getClassId()), Subclasses.healer(ClassPath.gearClass(bot.getClassId(), bot.getId())), bot.getId());
-			if ((sub <= 0) || !bot.addSubClass(sub))
+			if ((sub <= 0) || !subGearAffordable(bot, sub, Subclasses.startLevel(), null, context))
+			{
+				return false; // it farms on its main class until it can buy its subclass's C grade gear: it never levels a class weaponless
+			}
+			if (!bot.addSubClass(sub))
 			{
 				return false;
 			}
@@ -3817,19 +3942,21 @@ public final class ColdLife
 		}
 		if (!bot.isOnSub())
 		{
-			if (inTown && (!classShare() || ((now - bot.getClassSince()) >= _mainStintMs)) && !subPathClosed(bot, context) && switchClass(bot, now, context))
+			// Back on its main class (for a raid, a siege, or after a restart): it levels its subclass again once nothing more valuable wants its main class.
+			final ColdBot.ClassRecord other = bot.otherClass();
+			if (inTown && !mainWanted(bot) && !subPathClosed(bot, context) && (other != null) && subArmed(bot, other, context) && switchClass(bot, now, context))
 			{
-				events.add(new DecisionLog.Event(null, "Switches to its subclass " + ClassPath.name(bot.getClassId()) + " to work toward noblesse"));
+				events.add(new DecisionLog.Event(null, "Switches to its subclass " + ClassPath.name(bot.getClassId()) + " to level it toward noblesse: nothing needs its main class now"));
 				return true;
 			}
 			return false;
 		}
-		if (classShare() && ((now - bot.getClassSince()) >= _subStintMs))
+		if (mainWanted(bot))
 		{
-			// Its stretch on the subclass is over: no new Possessor quest, it switches to its main class to farm at its next town visit.
+			// Its clan's siege needs it on its main class: no new Possessor quest, it switches at its next town visit and comes back after.
 			if (inTown && switchClass(bot, now, context))
 			{
-				events.add(new DecisionLog.Event(null, "Switches to its main class " + ClassPath.name(bot.getClassId()) + " to farm for a while, then back to its subclass"));
+				events.add(new DecisionLog.Event(null, "Switches to its main class " + ClassPath.name(bot.getClassId()) + " for its clan's siege, then back to its subclass"));
 				return true;
 			}
 			return false;
@@ -5335,7 +5462,7 @@ public final class ColdLife
 		{
 			bot.setActivity(AFK);
 			bot.setLeg(TravelLeg.stay(point(bot), now, offUntil - now));
-			events.add(new DecisionLog.Event(null, "Hangs out in " + town.name() + " for its off-hours (about " + minutes(offUntil - now) + ")"));
+			events.add(new DecisionLog.Event(null, (logsOff(bot.getId(), now) ? ("Logs off in " + town.name() + " for its off-hours (about ") : ("Hangs out in " + town.name() + " for its off-hours (about ")) + minutes(offUntil - now) + ")"));
 			return;
 		}
 		final Zone current = catalog.zone(bot.getZone());

@@ -50,6 +50,8 @@ public class ModuleDamage
 	private record HealRegistration(ModuleHandles owner, HealListener listener) { }
 	private static final List<DamageRegistration> LISTENERS = new CopyOnWriteArrayList<>();
 	private static final ThreadLocal<Scope> CURRENT = new ThreadLocal<>();
+	/** True on this thread while listeners are told about a reflected hit. */
+	private static final ThreadLocal<Boolean> REPORTING_REFLECTED = ThreadLocal.withInitial(() -> Boolean.FALSE);
 	private final ModuleHandles _handles;
 
 	/** Told about every hit that lowers HP. */
@@ -135,6 +137,17 @@ public class ModuleDamage
 		}
 	}
 
+	/**
+	 * Inside a damage listener: whether the hit being reported is reflected damage. A reflected hit, like an auto attack,
+	 * has a {@code null} skill, so a listener that tells weapon hits from skill hits asks this first. Always
+	 * {@code false} outside a listener call.
+	 * @return {@code true} if the current {@link Listener#onDamage} call reports reflected damage
+	 */
+	public static boolean isReflected()
+	{
+		return REPORTING_REFLECTED.get();
+	}
+
 	/** Be told about every hit that lowers HP. */
 	public void addListener(Listener listener)
 	{
@@ -156,13 +169,13 @@ public class ModuleDamage
 		final boolean transfer = (skill == null) && (parent != null) && parent._recording && !parent._heal && !parent._reflection
 			&& (parent._source == attacker) && (parent._target != target);
 		return new Scope(attacker, target, reflection ? null : transfer ? parent._skill : skill,
-			damageOverTime || (transfer && parent._damageOverTime), false, false);
+			damageOverTime || (transfer && parent._damageOverTime), false, false, reflection || (transfer && parent._reflected));
 	}
 
 	/** Core-only: identify reflected damage for observers while retaining the original skill's native damage flags. */
 	public static Scope captureReflection(Creature reflector, Creature target)
 	{
-		return active() ? new Scope(reflector, target, null, false, false, true) : null;
+		return active() ? new Scope(reflector, target, null, false, false, true, true) : null;
 	}
 
 	/** Core-only: isolate each instant effect; only regular HEAL effects receive healing credit. */
@@ -228,11 +241,19 @@ public class ModuleDamage
 		private final boolean _damageOverTime;
 		private final boolean _heal;
 		private final boolean _reflection;
+		/** The damage this scope reports is reflected (see {@link ModuleDamage#isReflected()}); reporting only. */
+		private final boolean _reflected;
 		private boolean _recording = true;
 		private final Map<Creature, Double> _amounts = new LinkedHashMap<>();
 
 		private Scope(Creature source, Creature target, Skill skill, boolean damageOverTime, boolean heal, boolean reflection)
 		{
+			this(source, target, skill, damageOverTime, heal, reflection, false);
+		}
+
+		private Scope(Creature source, Creature target, Skill skill, boolean damageOverTime, boolean heal, boolean reflection, boolean reflected)
+		{
+			_reflected = reflected;
 			_parent = CURRENT.get();
 			_source = source;
 			_target = target;
@@ -261,6 +282,8 @@ public class ModuleDamage
 			_amounts.clear();
 			// A listener can start another native operation. Its mutations must not leak into the parent hit.
 			CURRENT.remove();
+			final boolean outer = REPORTING_REFLECTED.get();
+			REPORTING_REFLECTED.set(_reflected && !_heal);
 			try
 			{
 				for (Map.Entry<Creature, Double> entry : amounts.entrySet())
@@ -277,6 +300,7 @@ public class ModuleDamage
 			}
 			finally
 			{
+				REPORTING_REFLECTED.set(outer);
 				CURRENT.set(this);
 			}
 		}

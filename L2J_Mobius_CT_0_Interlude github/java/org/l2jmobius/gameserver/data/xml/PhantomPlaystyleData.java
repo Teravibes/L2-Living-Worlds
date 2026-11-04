@@ -50,6 +50,9 @@ import org.l2jmobius.gameserver.model.StatSet;
 public class PhantomPlaystyleData implements IXmlReader
 {
 	private static final Logger LOGGER = Logger.getLogger(PhantomPlaystyleData.class.getName());
+	/** Bounds for a ROTATION entry's {@code attackAfterMs} Auto Attack window; out-of-range values are clamped with a warning. */
+	public static final int MIN_ATTACK_AFTER_MS = 250;
+	public static final int MAX_ATTACK_AFTER_MS = 10000;
 
 	/** What kind of moment an entry is for; drives the engine's target choice and MP-reserve handling. */
 	public enum Use
@@ -116,8 +119,20 @@ public class PhantomPlaystyleData implements IXmlReader
 		// skipped anyway); maxLevel is what expresses an OUTGROWN skill - a level 80 archer
 		// still knows Power Shot, so only an explicit cap retires it.
 
+		/**
+		 * Auto Attack window after this ROTATION entry, in ms (0 = none): once its cast has actually gone off, ordinary
+		 * offensive skills wait this long so the weapon keeps swinging. Urgent and tactical entries are not held.
+		 */
+		public final int attackAfterMs;
+
 		PlayEntry(int skillId, Use use, EnumSet<Cond> conds, StatSet set)
 		{
+			this(skillId, use, conds, set, 0);
+		}
+
+		PlayEntry(int skillId, Use use, EnumSet<Cond> conds, StatSet set, int attackAfterMs)
+		{
+			this.attackAfterMs = attackAfterMs;
 			this.skillId = skillId;
 			this.use = use;
 			this.conds = conds;
@@ -166,6 +181,8 @@ public class PhantomPlaystyleData implements IXmlReader
 	/** Bumped on every (re)load so cached per-member resolutions know to look again - including the
 	 * "this class had no playstyle" answer, which an object comparison alone could never invalidate. */
 	private volatile int _generation;
+	/** Set once the whole document has been processed; a file that failed to parse, or threw part way, leaves it false. */
+	private boolean _documentRead;
 
 	protected PhantomPlaystyleData()
 	{
@@ -177,7 +194,16 @@ public class PhantomPlaystyleData implements IXmlReader
 	{
 		_warnings.clear();
 		_building = new HashMap<>();
+		_documentRead = false;
 		parseDatapackFile("data/PhantomPlaystyles.xml");
+		if (!_documentRead)
+		{
+			// IXmlReader logs a file it cannot read, parse or process and returns without telling the caller. Swapping in the
+			// empty or half-built map would silently strip classes of their tactics, so the last good set stays live instead.
+			_building = null;
+			warn("PhantomPlaystyles.xml could not be read or processed (see the server log for the line or the bad value). Keeping the previous playstyles for " + _byClassId.size() + " class id(s).");
+			return;
+		}
 		_byClassId = _building;
 		_building = null;
 		_generation++;
@@ -187,8 +213,11 @@ public class PhantomPlaystyleData implements IXmlReader
 	/** Re-reads the file live ({@code //phantom playstyle}); members re-resolve on their next tick. */
 	public String reload()
 	{
-		_warnings.clear();
 		load();
+		if (!_documentRead)
+		{
+			return "PhantomPlaystyles.xml could not be read or processed, so nothing changed: the previous playstyles for " + _byClassId.size() + " class id(s) stay in use. Fix the file (the server log names the line) and reload again.";
+		}
 		final String result = "Reloaded PhantomPlaystyles.xml: playstyles for " + _byClassId.size() + " class id(s). Members pick them up on their next combat tick (no re-recruit needed).";
 		return _warnings.isEmpty() ? result : (result + " " + _warnings.size() + " problem(s) found - see //phantom playstyle check.");
 	}
@@ -270,7 +299,22 @@ public class PhantomPlaystyleData implements IXmlReader
 						return;
 					}
 				}
-				entries.add(new PlayEntry(id, use, conds, set));
+				int attackAfterMs = set.getInt("attackAfterMs", 0);
+				if (attackAfterMs != 0)
+				{
+					if (use != Use.ROTATION)
+					{
+						warn("Playstyle '" + name + "' skill " + id + " has attackAfterMs on a " + use + " entry - only ROTATION entries take an Auto Attack window, ignored.");
+						attackAfterMs = 0;
+					}
+					else if ((attackAfterMs < MIN_ATTACK_AFTER_MS) || (attackAfterMs > MAX_ATTACK_AFTER_MS))
+					{
+						final int clamped = Math.max(MIN_ATTACK_AFTER_MS, Math.min(MAX_ATTACK_AFTER_MS, attackAfterMs));
+						warn("Playstyle '" + name + "' skill " + id + " has attackAfterMs " + attackAfterMs + " outside " + MIN_ATTACK_AFTER_MS + " to " + MAX_ATTACK_AFTER_MS + " - using " + clamped + ".");
+						attackAfterMs = clamped;
+					}
+				}
+				entries.add(new PlayEntry(id, use, conds, set, attackAfterMs));
 			});
 
 			final Playstyle playstyle = new Playstyle(name, role, Collections.unmodifiableList(entries));
@@ -306,6 +350,9 @@ public class PhantomPlaystyleData implements IXmlReader
 				}
 			}
 		}));
+		// Only now is the new set whole: an exception part way through (a non-numeric attribute) leaves this false, and
+		// load() keeps the previous playstyles instead of publishing a half-built map.
+		_documentRead = true;
 	}
 
 	/**

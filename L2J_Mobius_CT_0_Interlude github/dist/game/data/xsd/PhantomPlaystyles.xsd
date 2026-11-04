@@ -34,6 +34,14 @@
 									<xs:attribute name="chargesAtLeast" type="xs:positiveInteger" />
 									<xs:attribute name="chargesBelow" type="xs:positiveInteger" />
 									<xs:attribute name="paceMs" type="xs:positiveInteger" />
+									<xs:attribute name="attackAfterMs">
+										<xs:simpleType>
+											<xs:restriction base="xs:positiveInteger">
+												<xs:minInclusive value="250" />
+												<xs:maxInclusive value="10000" />
+											</xs:restriction>
+										</xs:simpleType>
+									</xs:attribute>
 									<xs:attribute name="minLevel" type="xs:positiveInteger" />
 									<xs:attribute name="maxLevel" type="xs:positiveInteger" />
 								</xs:complexType>

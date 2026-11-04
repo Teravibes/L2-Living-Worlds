@@ -105,6 +105,8 @@ public class PhantomPlaystyleEngine
 		final double preference;
 		/** True for a CONTROL entry: its landed/failed result feeds the retry estimate (see {@link #controlWorthIt}). */
 		final boolean control;
+		/** The authored Auto Attack window (ms) that starts once this cast has actually gone off; 0 for none. */
+		int attackAfterMs;
 
 		CastAction(Skill skill, Creature target, boolean oncePerTarget, int focusObjectId, int ledgerSkillId)
 		{
@@ -158,6 +160,10 @@ public class PhantomPlaystyleEngine
 		public List<Integer> parkedBuffIds; // playstyle-listed ids pulled out of autoBuffs (PANIC/LIMIT self-buffs AutoUse would burn at full HP)
 		int parkedGeneration = -1; // data generation the current parking reflects; a reload bump re-parks (see syncParkingIfReloaded)
 		boolean controllerOwned;
+		// Auto Attack window (attackAfterMs): until this time ordinary offensive skills against this focus wait, so the
+		// weapon keeps swinging. Written by the cast-outcome watch when a cast is released (finished, hit or not), read by pick and pickFallback.
+		volatile long offenseHoldUntil;
+		volatile int offenseHoldFocus;
 		boolean parkedController;
 		boolean parkedFallback;
 
@@ -275,6 +281,32 @@ public class PhantomPlaystyleEngine
 	}
 
 	/**
+	 * Counts the learned, level-fitting damage entries (OPENER, ROTATION, AOE) of a playstyle. MISSING_ONLY fallback asks
+	 * this, not {@link #usableCount}, so a playstyle that lists only buffs, debuffs, panic or stance skills at this level
+	 * still lets fallback supply the attack skills it is missing.
+	 * @param npc the phantom
+	 * @param playstyle the class playstyle, may be null
+	 * @return how many damage entries the phantom can field now
+	 */
+	static int offensiveCount(Player npc, Playstyle playstyle)
+	{
+		if (playstyle == null)
+		{
+			return 0;
+		}
+		final int level = npc.getLevel();
+		int count = 0;
+		for (PlayEntry entry : playstyle.entries)
+		{
+			if (((entry.use == Use.OPENER) || (entry.use == Use.ROTATION) || (entry.use == Use.AOE)) && entry.appliesAt(level) && (npc.getKnownSkill(entry.skillId) != null))
+			{
+				count++;
+			}
+		}
+		return count;
+	}
+
+	/**
 	 * Selects eligible class tactics by action priority and ordinary damage preference. With the controller
 	 * disabled, retains the previous first-eligible XML selector. Supports have a dedicated support tick.
 	 * @param npc the phantom
@@ -344,6 +376,12 @@ public class PhantomPlaystyleEngine
 			}
 			// Emergencies outrank the human pacing beat; everything else respects it.
 			if (!probe && (modern ? !state.combat.reactionReady(now) : paced) && (entry.use != Use.PANIC))
+			{
+				continue;
+			}
+			// An Auto Attack window holds only ordinary damage. Openers, stances, control, debuffs, area skills, PANIC and
+			// LIMIT stay free, so the window never delays a tactical or emergency action.
+			if (modern && !probe && (entry.use == Use.ROTATION) && offenseHeld(state, focus, now))
 			{
 				continue;
 			}
@@ -419,6 +457,10 @@ public class PhantomPlaystyleEngine
 				{
 					continue;
 				}
+				if (!selfCast && (entry.use == Use.ROTATION) && !caster && weaponBetter(npc, focus, state, entry, skill, roleName, context, pressure))
+				{
+					continue; // plain farming: the weapon hits it would interrupt are worth more than this cast
+				}
 				if ((priority == 100) && !Double.isFinite(preference))
 				{
 					continue; // a damage cast must improve on the weapon attacks it interrupts
@@ -428,6 +470,8 @@ public class PhantomPlaystyleEngine
 					continue; // the odds of landing it, against the damage the cast gives up, no longer favor another try
 				}
 				final CastAction candidate = new CastAction(skill, target, oncePerTarget, focus.getObjectId(), entry.skillId, (entry.paceMs > 0) ? entry.paceMs : (caster ? 0 : 1500), priority, preference, entry.use == Use.CONTROL);
+				// Weapon users only: a caster's window would make it stand idle or walk into melee.
+				candidate.attackAfterMs = caster ? 0 : entry.attackAfterMs;
 				if ((best == null) || (candidate.priority > best.priority) || ((priority == 100) && (best.priority == 100) && (candidate.preference > best.preference)))
 				{
 					best = candidate;
@@ -440,7 +484,7 @@ public class PhantomPlaystyleEngine
 			// instead of being permanently marked spent for the life of this target.
 			return new CastAction(skill, target, oncePerTarget, focus.getObjectId(), entry.skillId);
 		}
-		if (modern && (probe || state.combat.reactionReady(now)) && ((best == null) || (best.priority < 600)))
+		if (modern && (probe || (state.combat.reactionReady(now) && !offenseHeld(state, focus, now))) && ((best == null) || (best.priority < 600)))
 		{
 			final CastAction plan = pickChargePlan(npc, focus, state, healerReady, underAttack, mpReservePercent, roleName, best);
 			if ((plan != null) && ((best == null) || (plan.priority > best.priority)))
@@ -510,6 +554,30 @@ public class PhantomPlaystyleEngine
 		final double normal = 76 * npc.getPAtk(focus) / Math.max(1, focus.getPDef(npc));
 		final int reach = (npc.getActiveWeaponItem() == null) ? 40 : npc.getStat().getPhysicalAttackRange();
 		return PhantomCombatPolicy.obviousWaste(focus.getCurrentHp(), normal, LocationUtil.checkIfInRange(reach, npc, focus, false), skill.isOverhit(), false);
+	}
+
+	/**
+	 * Whether a plain ALWAYS physical ROTATION entry should give way to the weapon on this tick: in ordinary farming (solo
+	 * or a safe party, no pressure, a target that dies quickly) the cast must beat the weapon damage it interrupts, the same
+	 * test caster damage and the learned baseline already pass. Class mechanics the estimate cannot see keep their authored
+	 * use: dagger blows (crit based), bow skills, charge spenders, skills that also apply an effect, and any entry with an
+	 * authored condition (REAR, TARGET_HP_BELOW and the like), as well as PvP, raids, durable targets and danger.
+	 */
+	private static boolean weaponBetter(Player npc, Creature focus, PlayState state, PlayEntry entry, Skill skill, String roleName, Context context, boolean pressure)
+	{
+		if ("DAGGER".equals(roleName) || "ARCHER".equals(roleName) || pressure || ((context != Context.SOLO_PVE) && (context != Context.PARTY_PVE_SAFE)))
+		{
+			return false;
+		}
+		if ((entry.conds.size() != 1) || !entry.conds.contains(Cond.ALWAYS) || (skill.getChargeConsumeCount() > 0) || (skill.getAbnormalTime() > 0) || skill.isMagic() || !ordinaryAttack(skill))
+		{
+			return false;
+		}
+		if (durable(npc, focus, state, skill))
+		{
+			return false;
+		}
+		return !Double.isFinite(damagePreference(npc, focus, skill, false));
 	}
 
 	private static CastAction pickChargePlan(Player npc, Creature focus, PlayState state, boolean healerReady, boolean underAttack, int reserve, String role, CastAction immediate)
@@ -831,6 +899,7 @@ public class PhantomPlaystyleEngine
 		{
 			state.nextCastAt = 0;
 			state.combat.resetReaction();
+			state.offenseHoldUntil = 0;
 		}
 	}
 
@@ -856,6 +925,7 @@ public class PhantomPlaystyleEngine
 		{
 			state.castLedger.clear();
 			state.controlTries.clear();
+			state.offenseHoldUntil = 0;
 		}
 	}
 
@@ -892,6 +962,44 @@ public class PhantomPlaystyleEngine
 		}
 	}
 
+	/** @return whether an Auto Attack window is holding ordinary offensive skills against {@code focus} right now */
+	static boolean offenseHeld(PlayState state, Creature focus, long now)
+	{
+		return (focus != null) && offenseHeld(state, focus.getObjectId(), now);
+	}
+
+	static boolean offenseHeld(PlayState state, int focusId, long now)
+	{
+		if (now >= state.offenseHoldUntil)
+		{
+			return false;
+		}
+		if (state.offenseHoldFocus != focusId)
+		{
+			// A new focus ends the window for good, so switching A to B and back to A does not revive the old window.
+			state.offenseHoldUntil = 0;
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Starts the Auto Attack window of a cast that was released (finished casting, whether it hit or not). A new focus ends it (target died or switched),
+	 * so a window never carries over into another fight.
+	 * @param state the phantom's play state
+	 * @param focusId the focus the cast was aimed at
+	 * @param durationMs the authored window
+	 * @param at when the cast went off (wall clock live, the virtual clock in the cold sim)
+	 */
+	public static void startAttackWindow(PlayState state, int focusId, int durationMs, long at)
+	{
+		if ((state != null) && (durationMs > 0))
+		{
+			state.offenseHoldFocus = focusId;
+			state.offenseHoldUntil = at + durationMs;
+		}
+	}
+
 	private static long rejectedAt(PlayState state, int skillId)
 	{
 		final Long at = state.rejectedAt.get(skillId);
@@ -925,11 +1033,18 @@ public class PhantomPlaystyleEngine
 		{
 			return null;
 		}
+		// MISSING_ONLY (the default): a class whose playstyle lists a damage skill it can use at this level keeps to its
+		// list. A listed skill on cooldown, short of MP or failing its conditions is a quiet tick, not a missing
+		// playstyle. A list with only buffs, debuffs, panic or stance skills does not count as having attacks.
+		if (FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER && !FakePlayersConfig.PHANTOM_SKILL_FALLBACK_HYBRID && (offensiveCount(npc, state.playstyle) > 0))
+		{
+			return null;
+		}
 		final long now = now();
 		final boolean modern = FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER;
 		final boolean caster = casterRole(npc, role);
 		final boolean pressure = modern && PhantomCombatActions.pressure(npc, underAttack);
-		if (!probe && (modern ? !state.combat.reactionReady(now) : ((now < state.nextCastAt) || (npc.getCurrentMpPercent() < mpReservePercent))))
+		if (!probe && (modern ? (!state.combat.reactionReady(now) || offenseHeld(state, focus, now)) : ((now < state.nextCastAt) || (npc.getCurrentMpPercent() < mpReservePercent))))
 		{
 			return null;
 		}

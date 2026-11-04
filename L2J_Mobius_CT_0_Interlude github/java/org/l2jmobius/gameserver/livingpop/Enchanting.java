@@ -43,7 +43,7 @@ public final class Enchanting
 	/** MANUAL: how far a gambler takes its weapon with normal scrolls. */
 	public static final int GAMBLE_TARGET = 5;
 	/** MANUAL: the share of bots that risk their weapon past the safe level. */
-	private static final double GAMBLER_SHARE = 0.3;
+	private static final double GAMBLER_SHARE = 0.05; // few: past the safe level a failure destroys the weapon, a heavy loss on a low rate server
 
 	/** An enchant scroll: the grade it works on (1 D to 5 S), weapon or armor (armor scrolls do jewelry too), blessed or not. */
 	public record Scroll(int itemId, int grade, boolean weapon, boolean blessed)

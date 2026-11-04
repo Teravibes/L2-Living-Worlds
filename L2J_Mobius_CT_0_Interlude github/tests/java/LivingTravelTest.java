@@ -3705,7 +3705,7 @@ public class LivingTravelTest
 			calm = ((calm < 0L) && !g) ? id : calm;
 			bold = ((bold < 0L) && g) ? id : bold;
 		}
-		check("about a third of the bots gamble", (gamblers > 250) && (gamblers < 350));
+		check("about one bot in twenty gambles", (gamblers > 25) && (gamblers < 80));
 
 		// A D sword and a D chest; scrolls in the bag.
 		final Map<Integer, LivingGear.Piece> pieces = new HashMap<>();
@@ -3746,6 +3746,83 @@ public class LivingTravelTest
 		};
 		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
 		final ColdLife.Context context = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(3), null, level -> 0L, null, null, shop);
+		// Scrolls bought from the trader: only with nothing else to save for, and all a piece takes to its safe level at once.
+		{
+			final ColdLife.Storage plain = storageContext(20, null).storage();
+			final long[] stock = {3L};
+			final ColdLife.Storage trader = new ColdLife.Storage()
+			{
+				@Override
+				public BotItems.Catalog catalog()
+				{
+					return plain.catalog();
+				}
+
+				@Override
+				public int carryLimit(ColdBot bot)
+				{
+					return plain.carryLimit(bot);
+				}
+
+				@Override
+				public int warehouseLimit(ColdBot bot)
+				{
+					return plain.warehouseLimit(bot);
+				}
+
+				@Override
+				public String name(int itemId)
+				{
+					return plain.name(itemId);
+				}
+
+				@Override
+				public int futureGearLevels()
+				{
+					return 0;
+				}
+
+				@Override
+				public long traderStock(String town, int itemId)
+				{
+					return (itemId == 955) ? stock[0] : 0L;
+				}
+
+				@Override
+				public long traderSellPrice(int itemId)
+				{
+					return (itemId == 955) ? 50_000L : 0L;
+				}
+
+				@Override
+				public int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds, long maxPrice)
+				{
+					if ((stock[0] <= 0L) || (bot.getAdena() < 50_000L))
+					{
+						return 0;
+					}
+					stock[0]--;
+					bot.setAdena(bot.getAdena() - 50_000L);
+					bot.getItems().takeIn(955, 1L);
+					return 955;
+				}
+			};
+			final ColdLife.Context buying = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(3), null, level -> 0L, null, null, shop, null, null, trader);
+			final ZoneCatalog.Town alpha = buying.catalog().town("Alpha");
+			final ColdBot buyer = bot(25, "Near Woods", 10_000_000L, 10L, 2L, 5000);
+			buyer.setGear("weapon:800");
+			buyer.setSaving("Better Sword", 1000L);
+			ColdLife.buyScrolls(buyer, alpha, buying, new ArrayList<>());
+			check("a bot saving for gear buys no scroll", (buyer.getItems().held().getOrDefault(955, 0L) == 0L) && (stock[0] == 3L));
+			buyer.setSaving(null, 0L);
+			buyer.getItems().takeIn(955, 1L);
+			stock[0] = 1L;
+			ColdLife.buyScrolls(buyer, alpha, buying, new ArrayList<>());
+			check("it buys none when the trader cannot sell all it lacks for +3", (buyer.getItems().held().getOrDefault(955, 0L) == 1L) && (stock[0] == 1L));
+			stock[0] = 3L;
+			ColdLife.buyScrolls(buyer, alpha, buying, new ArrayList<>());
+			check("with nothing else to save for it buys the two it lacks for +3 at once", (buyer.getItems().held().getOrDefault(955, 0L) == 3L) && (stock[0] == 1L) && (buyer.getAdena() == (10_000_000L - 100_000L)));
+		}
 		final ColdBot careful = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
 		careful.setId(calm);
 		careful.setGear("weapon:800,chest:801,ring1:802,ring2:802");

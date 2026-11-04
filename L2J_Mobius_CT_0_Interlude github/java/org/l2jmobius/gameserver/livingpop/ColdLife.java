@@ -397,6 +397,18 @@ public final class ColdLife
 			return buyFromTrader(bot, town, itemIds, Long.MAX_VALUE);
 		}
 
+		/** @return how many of an item the town trader holds that a bot may buy (what players' requests set aside left out) */
+		default long traderStock(String town, int itemId)
+		{
+			return 0L;
+		}
+
+		/** @return what the town trader asks a bot for one (buyFromTrader's price), 0 when it has no price */
+		default long traderSellPrice(int itemId)
+		{
+			return 0L;
+		}
+
 		/** As above, only at a price of at most {@code maxPrice}. */
 		default int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds, long maxPrice)
 		{
@@ -1639,48 +1651,52 @@ public final class ColdLife
 	}
 
 	/**
-	 * A bot buys from the town trader's stock (what players and bots sold it) the normal scrolls that take what it wears to the safe level, where a
-	 * scroll cannot fail, out of what it may spend on gear (never its reserve, nor the money held back for its next grade). Past the safe level it reads only the scrolls it finds.
+	 * A bot buys from the town trader's stock (what players and bots sold it) the normal scrolls that take a piece it wears to the safe level, where a
+	 * scroll cannot fail. A scroll's price is high for what one level adds, so gear comes first: it buys them only with nothing else to save for (no
+	 * gear wish, no money held back for its next grade), only out of what it may spend on gear, and only all the scrolls a piece takes to its safe level
+	 * at once (a piece is never bought up to +1 or +2 alone). Past the safe level it reads only the scrolls it finds.
 	 */
-	private static void buyScrolls(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	public static void buyScrolls(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
 		final GearShop shop = context.gear();
 		final Storage storage = context.storage();
-		if (!_enchanting || bot.isHotLock() || (shop == null) || (storage == null) || (bot.getGear() == null))
+		if (!_enchanting || bot.isHotLock() || (shop == null) || (storage == null) || (bot.getGear() == null) || (bot.getSaving() != null) || (bot.getGradeReserve() > 0L))
 		{
 			return;
 		}
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final Map<Integer, Long> wanted = new TreeMap<>(); // scroll item id to how many its gear still takes to the safe level
-		for (Map.Entry<LivingGear.Slot, Integer> entry : gear.entrySet())
+		final Map<Integer, Long> held = new HashMap<>(bot.getItems().held());
+		for (LivingGear.Slot slot : LivingGear.SHOP_ORDER)
 		{
-			final LivingGear.Piece piece = shop.items().piece(entry.getValue());
-			if ((piece == null) || (piece.grade() < 1) || piece.shadow() || (entry.getKey() == LivingGear.Slot.SHIELD) || (java.util.Collections.frequency(gear.values(), entry.getValue()) > 1))
+			final Integer itemId = gear.get(slot);
+			final LivingGear.Piece piece = (itemId == null) ? null : shop.items().piece(itemId);
+			if ((piece == null) || (piece.grade() < 1) || piece.shadow() || (slot == LivingGear.Slot.SHIELD) || (java.util.Collections.frequency(gear.values(), itemId) > 1))
 			{
 				continue;
 			}
-			final int missing = Enchanting.safe(piece.fullBody()) - bot.getEnchant(piece.itemId());
-			final int scroll = Enchanting.normalScroll(piece.grade(), entry.getKey() == LivingGear.Slot.WEAPON);
-			if ((missing > 0) && (scroll > 0))
+			final int scroll = Enchanting.normalScroll(piece.grade(), slot == LivingGear.Slot.WEAPON);
+			final long missing = Enchanting.safe(piece.fullBody()) - bot.getEnchant(piece.itemId());
+			if ((scroll <= 0) || (missing <= 0L))
 			{
-				wanted.merge(scroll, (long) missing, Long::sum);
+				continue;
 			}
-		}
-		for (Map.Entry<Integer, Long> want : wanted.entrySet())
-		{
-			long bought = 0L;
-			final long spentBefore = bot.getAdena();
-			for (long need = want.getValue() - bot.getItems().held().getOrDefault(want.getKey(), 0L); need > 0L; need--)
+			final long have = held.getOrDefault(scroll, 0L);
+			final long buy = Math.max(0L, missing - have);
+			held.put(scroll, Math.max(0L, have - missing)); // the scrolls it holds go to this piece first
+			final long price = storage.traderSellPrice(scroll);
+			if ((buy <= 0L) || (price <= 0L) || (storage.traderStock(town.name(), scroll) < buy) || ((buy * price) > upgradeBudget(bot, bot.getAdena(), context)))
 			{
-				if (storage.buyFromTrader(bot, town.name(), List.of(want.getKey()), upgradeBudget(bot, bot.getAdena(), context) - bot.getGradeReserve()) == 0)
-				{
-					break; // none left there, or more than it may spend
-				}
+				continue; // all of them at once, or none: a level or two alone is not worth its price
+			}
+			final long spentBefore = bot.getAdena();
+			long bought = 0L;
+			while ((bought < buy) && (storage.buyFromTrader(bot, town.name(), List.of(scroll), price) != 0))
+			{
 				bought++;
 			}
 			if (bought > 0L)
 			{
-				events.add(new DecisionLog.Event(null, "Bought " + bought + " enchant scroll(s) (item " + want.getKey() + ") from the trader in " + town.name() + " for " + DecisionLog.num(spentBefore - bot.getAdena()) + " adena"));
+				events.add(new DecisionLog.Event(null, "Bought " + bought + " enchant scroll(s) (item " + scroll + ") from the trader in " + town.name() + " to take its " + piece.name() + " to +" + Enchanting.safe(piece.fullBody()) + ", for " + DecisionLog.num(spentBefore - bot.getAdena()) + " adena"));
 			}
 		}
 	}

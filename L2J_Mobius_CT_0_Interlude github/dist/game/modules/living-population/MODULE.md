@@ -407,10 +407,12 @@ other quest under way:
 On a town visit, after buying gear (a piece that breaks is bought again on the same visit), a cold bot reads the enchant scrolls it found (drops, spoils) or bought on what it wears, by the
 server's own rules (`Enchanting`: EnchantItemData, EnchantItemGroups, FuncEnchant):
 - A weapon scroll goes on the weapon, an armor scroll on the least enchanted armor or jewelry piece of the scroll's grade.
-- Every bot goes to the safe level (+3, +4 for a full-body armor), where it cannot fail. It buys the normal scrolls for that
-  from the town trader's stock (what players and bots sold it), out of what it may spend on gear.
-- Past it: with blessed scrolls up to +6 (a failure sets the piece back to +0); with normal scrolls only gamblers (about a
-  third of the bots, fixed per bot), only on the weapon, up to +5, and only with a weapon to fall back on: the same weapon on
+- Every bot takes the scrolls it finds to the safe level (+3, +4 for a full-body armor), where it cannot fail. A scroll
+  costs a lot for what a level adds, so gear comes first: it buys normal scrolls from the town trader's stock (what players
+  and bots sold it) only with nothing else to save for (no gear wish, no money held back for its next grade), out of what
+  it may spend on gear, and only all the scrolls a piece takes to its safe level at once (never a piece to +1 or +2 alone).
+- Past it: with blessed scrolls up to +6 (a failure sets the piece back to +0); with normal scrolls only gamblers (about one
+  bot in twenty, fixed per bot: a broken weapon is a heavy loss on a low rate server), only on the weapon, up to +5, and only with a weapon to fall back on: the same weapon on
   sale in town now within what its gear shopping may spend. A
   failed normal scroll (66% to succeed past the safe level) breaks the piece into the crystals the stock failure leaves.
 - It keeps scrolls a piece it wears still wants (of any grade, also while it still wears lower-grade gear), and those of its

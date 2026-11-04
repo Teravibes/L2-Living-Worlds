@@ -1369,17 +1369,28 @@ public class LivingPopulationManager
 		}
 
 		@Override
+		public long traderStock(String town, int itemId)
+		{
+			return Math.max(0L, _townStock.count(town, TownStock.TRADER, itemId) - _requests.reserved(-1L).getOrDefault(itemId, 0L)); // what players' requests set aside is never sold to a bot
+		}
+
+		@Override
+		public long traderSellPrice(int itemId)
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+			return Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
+		}
+
+		@Override
 		public int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds, long maxPrice)
 		{
-			final Map<Integer, Long> reserved = _requests.reserved(-1L); // what players' requests set aside is never sold to a bot
 			for (int itemId : itemIds)
 			{
-				if ((_townStock.count(town, TownStock.TRADER, itemId) - reserved.getOrDefault(itemId, 0L)) <= 0L)
+				if (traderStock(town, itemId) <= 0L)
 				{
 					continue;
 				}
-				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
-				final long price = Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
+				final long price = traderSellPrice(itemId);
 				if ((price <= 0L) || (price > maxPrice) || (bot.getAdena() < price) || (_townStock.take(town, TownStock.TRADER, itemId, 1) == null))
 				{
 					continue;

@@ -22,6 +22,7 @@
 #     stale path can't ship a broken patch.
 #
 # ---- current release -------------------------------------------------------
+# Hunters fight back when a monster attacks them (FPC-405): Java only (in the jar).
 # Town bot store prices (FPC-397): Java only (in the jar) plus tools/l2admin/index.html (listed below). New Rates.ini
 # keys FakePlayerStoreRecipePriceMultiplier, FakePlayerStoreMaterialPriceMultiplier,
 # FakePlayerStoreBlessedScrollPriceMultiplier (2.5), FakePlayerStoreCategoryPriceExcludedItems, and (FPC-398)

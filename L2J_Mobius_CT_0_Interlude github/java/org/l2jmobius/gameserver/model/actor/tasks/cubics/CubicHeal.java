@@ -24,6 +24,8 @@ import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.instance.Cubic;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.network.serverpackets.MagicSkillUse;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatScope;
 
 /**
  * Cubic heal task.
@@ -77,7 +79,13 @@ public class CubicHeal implements Runnable
 			final Creature target = _cubic.getTarget();
 			if ((target != null) && !target.isDead() && ((target.getMaxHp() - target.getCurrentHp()) > skill.getPower()))
 			{
-				skill.activateSkill(_cubic, Collections.singletonList(target));
+				final CombatScope combatApplication = CombatCapture.applicationScope(_cubic.getOwner());
+				try (CombatCapture.CubicHandler combatHandler = CombatCapture.cubicHandler(_cubic, skill))
+				{
+					skill.activateSkill(_cubic, Collections.singletonList(target));
+				}
+				
+				CombatCapture.completed(combatApplication, _cubic, skill);
 				_cubic.getOwner().broadcastPacket(new MagicSkillUse(_cubic.getOwner(), target, skill.getId(), skill.getLevel(), 0, 0));
 			}
 		}

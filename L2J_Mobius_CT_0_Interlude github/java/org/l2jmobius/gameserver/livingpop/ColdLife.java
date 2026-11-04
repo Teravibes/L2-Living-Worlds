@@ -671,6 +671,47 @@ public final class ColdLife
 		_downtimeMs = Math.max(0L, Math.round(hours * 3_600_000L));
 	}
 
+	/** FPC-389: the share in 100 of off-hours windows a bot spends logged off (out of the world, as a player who logged out) instead of hanging out in town. */
+	private static volatile int _downtimeLogoutPercent = 50;
+
+	/** @param percent module.ini DowntimeLogoutPercent: the chance in 100 that a bot's off-hours are spent logged off rather than in town (0: all hang out) */
+	public static void setDowntimeLogout(int percent)
+	{
+		_downtimeLogoutPercent = Math.max(0, Math.min(100, percent));
+	}
+
+	/**
+	 * Whether a bot spends this off-hours window logged off: rolled once a window, from its id and the window, so it stays the same for the whole window and
+	 * across restarts.
+	 * @param botId the bot
+	 * @param now the time (LivingClock)
+	 * @return whether its current off-hours (if any) are spent logged off
+	 */
+	static boolean logsOff(long botId, long now)
+	{
+		if ((_downtimeShare <= 0) || (_downtimeMs <= 0L) || (_downtimeLogoutPercent <= 0))
+		{
+			return false;
+		}
+		final long cycle = Math.max(_downtimeMs + 1, Math.round(_downtimeMs / _downtimeShare));
+		final long phase = Math.floorMod((botId + 7) * 0x9E3779B97F4A7C15L, cycle);
+		final long window = Math.floorDiv(now + phase, cycle);
+		final long roll = Math.floorMod(((botId * 31L) + window) * 0xBF58476D1CE4E5B9L >>> 17, 100L);
+		return roll < _downtimeLogoutPercent;
+	}
+
+	/**
+	 * FPC-389: a bot sitting out its off-hours logged off (AFK in town in a window {@link #logsOff} picked): it is out of the world, so no player sees it go
+	 * live and the clan window shows it offline.
+	 * @param bot the bot
+	 * @param now the time (LivingClock)
+	 * @return whether it is logged off now
+	 */
+	public static boolean loggedOff(ColdBot bot, long now)
+	{
+		return AFK.equals(bot.getActivity()) && (bot.getParty() == 0L) && (offDutyUntil(bot.getId(), now) > now) && logsOff(bot.getId(), now);
+	}
+
 	/**
 	 * @param botId the bot
 	 * @param now the time (LivingClock)
@@ -1561,10 +1602,10 @@ public final class ColdLife
 			shopGear(bot, town, context, events, now);
 		}
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless
-		if (sellOldArrows(bot, town, context, events)) // and a new bow its arrows
-		{
-			buyArrows(bot, town, context, events, 0L);
-		}
+		sellOldArrows(bot, town, context, events); // and a new bow its arrows
+		// Arrows for the bow it wears now, also its first bow: with none to sell before, the grocer run above still saw it
+		// without a bow and bought none, so it left town unable to shoot (FPC-385).
+		buyArrows(bot, town, context, events, 0L);
 		bot.setShoppedAt(now);
 
 		// Gear the Merchant has crafted is on sale in Gludio and Giran: a hunter that can still afford a better piece of hers goes there.
@@ -2016,6 +2057,10 @@ public final class ColdLife
 	 */
 	public static boolean staysCold(ColdBot bot, Context context)
 	{
+		if (loggedOff(bot, LivingClock.now()))
+		{
+			return true; // logged off for its off-hours (FPC-389): out of the world until they end
+		}
 		if (RAIDING.equals(bot.getActivity()) || SIEGING.equals(bot.getActivity()) || CLAN_QUEST.equals(bot.getActivity()))
 		{
 			return true; // a raid party, a sieging clan or a clan on its quest is cold from start to end
@@ -4909,7 +4954,7 @@ public final class ColdLife
 		{
 			bot.setActivity(AFK);
 			bot.setLeg(TravelLeg.stay(point(bot), now, offUntil - now));
-			events.add(new DecisionLog.Event(null, "Hangs out in " + town.name() + " for its off-hours (about " + minutes(offUntil - now) + ")"));
+			events.add(new DecisionLog.Event(null, (logsOff(bot.getId(), now) ? ("Logs off in " + town.name() + " for its off-hours (about ") : ("Hangs out in " + town.name() + " for its off-hours (about ")) + minutes(offUntil - now) + ")"));
 			return;
 		}
 		final Zone current = catalog.zone(bot.getZone());

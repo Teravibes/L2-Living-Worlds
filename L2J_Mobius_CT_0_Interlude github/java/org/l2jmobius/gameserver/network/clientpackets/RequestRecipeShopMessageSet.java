@@ -23,6 +23,7 @@ package org.l2jmobius.gameserver.network.clientpackets;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.managers.PunishmentManager;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.fermata.market.PrivateStoreMarket;
 
 /**
  * @version $Revision: 1.1.2.2.2.2 $ $Date: 2005/03/27 15:29:30 $
@@ -55,5 +56,6 @@ public class RequestRecipeShopMessageSet extends ClientPacket
 		}
 		
 		player.setStoreName(_name);
+		PrivateStoreMarket.touchIfOpen(player);
 	}
 }

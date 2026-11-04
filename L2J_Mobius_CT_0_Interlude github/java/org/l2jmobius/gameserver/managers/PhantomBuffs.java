@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.l2jmobius.gameserver.data.xml.SkillData;
+import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.skill.AbnormalType;
 import org.l2jmobius.gameserver.model.skill.BuffInfo;
@@ -292,9 +293,10 @@ public final class PhantomBuffs
 	}
 
 	/** @return {@code true} if a class is a magic user (caster), so it wants caster buffs, not physical ones. */
-	public static boolean isCaster(Player player)
+	public static boolean isCaster(Creature target)
 	{
-		return player.getPlayerClass().isMage();
+		// A pet or servitor fights in melee, so it gets the fighter kit.
+		return target.isPlayer() && target.asPlayer().getPlayerClass().isMage();
 	}
 
 	/**
@@ -363,7 +365,7 @@ public final class PhantomBuffs
 	 * @param refreshSeconds recast an equal-or-weaker slot when it has this many seconds or fewer left
 	 * @return {@code true} if the buff should be cast now
 	 */
-	public static boolean needsBuff(Player target, Skill buff, int refreshSeconds)
+	public static boolean needsBuff(Creature target, Skill buff, int refreshSeconds)
 	{
 		final AbnormalType slot = buff.getAbnormalType();
 		if ((slot == null) || slot.isNone())
@@ -508,7 +510,7 @@ public final class PhantomBuffs
 	 * @param buff the buff the support is about to force-cast
 	 * @return {@code true} if the cast should be skipped because another buffer covers the slot
 	 */
-	public static boolean coveredByOtherBuffer(Player target, Skill buff)
+	public static boolean coveredByOtherBuffer(Creature target, Skill buff)
 	{
 		final AbnormalType slot = buff.getAbnormalType();
 		if ((slot == null) || slot.isNone())
@@ -539,7 +541,7 @@ public final class PhantomBuffs
 	 * @param castThisOrder ids of the party-wide buffs this order has cast so far
 	 * @return {@code true} if the cast should be skipped for this target
 	 */
-	public static boolean landedThisOrder(Player target, Skill buff, Set<Integer> castThisOrder)
+	public static boolean landedThisOrder(Creature target, Skill buff, Set<Integer> castThisOrder)
 	{
 		return (castThisOrder != null) && castThisOrder.contains(buff.getId()) && (target.getEffectList().getBuffInfoBySkillId(buff.getId()) != null);
 	}

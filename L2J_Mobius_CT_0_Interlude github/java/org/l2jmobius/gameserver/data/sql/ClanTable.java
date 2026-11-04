@@ -291,6 +291,7 @@ public class ClanTable
 		
 		_clans.remove(clanId);
 		IdManager.getInstance().releaseId(clanId);
+		org.l2jmobius.gameserver.fermata.warehouse.WarehouseOrganization.deleteOwner(org.l2jmobius.gameserver.fermata.warehouse.WarehouseOrganization.KIND_CLAN, clanId);
 		
 		try (Connection con = DatabaseFactory.getConnection())
 		{

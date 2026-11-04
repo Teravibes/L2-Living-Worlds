@@ -43,6 +43,8 @@ import org.l2jmobius.gameserver.model.skill.Skill;
  */
 public class Monster extends Attackable
 {
+	private long _fermataDebuffFingerprint;
+	
 	protected boolean _enableMinions = true;
 	
 	private Monster _master = null;
@@ -57,6 +59,19 @@ public class Monster extends Attackable
 		super(template);
 		setInstanceType(InstanceType.Monster);
 		setAutoAttackable(true);
+	}
+	
+	/**
+	 * @return the fingerprint of the debuffs this monster's Fermata listeners last received, or 0 if nobody was listening
+	 */
+	public long getFermataDebuffFingerprint()
+	{
+		return _fermataDebuffFingerprint;
+	}
+	
+	public void setFermataDebuffFingerprint(long fingerprint)
+	{
+		_fermataDebuffFingerprint = fingerprint;
 	}
 	
 	/**

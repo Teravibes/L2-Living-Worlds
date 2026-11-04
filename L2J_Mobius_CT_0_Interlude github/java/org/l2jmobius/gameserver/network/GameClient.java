@@ -45,6 +45,20 @@ import org.l2jmobius.gameserver.network.serverpackets.LeaveWorld;
 import org.l2jmobius.gameserver.network.serverpackets.ServerPacket;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.util.FloodProtectors;
+import org.l2jmobius.gameserver.fermata.FermataClientPacing;
+import org.l2jmobius.gameserver.fermata.FermataCompanions;
+import org.l2jmobius.gameserver.fermata.FermataProtocol;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatService;
+import org.l2jmobius.gameserver.fermata.combatmeter.SharedReportService;
+import org.l2jmobius.gameserver.fermata.coordination.CoordinationView;
+import org.l2jmobius.gameserver.fermata.macro.MacroSharing;
+import org.l2jmobius.gameserver.fermata.partyloot.LootService;
+import org.l2jmobius.gameserver.fermata.partyloot.RateBudget;
+import org.l2jmobius.gameserver.fermata.partyping.PartyPingView;
+import org.l2jmobius.gameserver.fermata.partypresence.PartyRetention;
+import org.l2jmobius.gameserver.fermata.raidstatus.RaidBudget;
+import org.l2jmobius.gameserver.fermata.raidstatus.RaidService;
+import org.l2jmobius.gameserver.fermata.nearbyhealth.NearbyHealthService;
 
 /**
  * Represents a client connected on GameServer.
@@ -57,6 +71,18 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 	
 	private final FloodProtectors _floodProtectors = new FloodProtectors(this);
 	private final ReentrantLock _playerLock = new ReentrantLock();
+	private final FermataClientPacing _fermataPacing = new FermataClientPacing();
+	private volatile int _fermataCapabilities;
+	private volatile boolean _fermataCapabilitiesNegotiated;
+	private volatile CombatService.State _combatMeterState;
+	private volatile SharedReportService.State _sharedReportState;
+	private final CoordinationView _coordinationView = new CoordinationView();
+	private final PartyPingView _partyPingView = new PartyPingView();
+	private final RateBudget _partyLootBudget = new RateBudget();
+	private volatile LootService.Subscription _partyLoot;
+	private final RaidBudget _raidStatusBudget = new RaidBudget(2, 4);
+	private volatile long _lastFermataEquipmentPreview;
+	private volatile Object _macroSharingSession;
 	private ConnectionState _connectionState = ConnectionState.CONNECTED;
 	private Encryption _encryption = null;
 	private String _ip = "N/A";
@@ -87,7 +113,15 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 	public void onDisconnection()
 	{
 		LOGGER_ACCOUNTING.finer("Client disconnected: " + this);
+		CombatService.connectionEnded(this);
+		if (hasFermataCapability(FermataProtocol.NEARBY_NPC_HEALTH))
+		{
+			NearbyHealthService.disconnected(this);
+		}
+		
 		LoginServerThread.getInstance().sendLogout(_accountName);
+		MacroSharing.disconnect(this);
+		closeFermataPartyViews();
 		if ((_player == null) || !_player.isInOfflineMode())
 		{
 			Disconnection.of(this).onDisconnection();
@@ -158,6 +192,15 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 	
 	public void setPlayer(Player player)
 	{
+		if (_player != player)
+		{
+			CombatService.connectionEnded(this);
+			MacroSharing.disconnect(this);
+			closeFermataPartyViews();
+			_coordinationView.reset();
+			_partyPingView.reset();
+		}
+		
 		_player = player;
 	}
 	
@@ -215,11 +258,29 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			return;
 		}
 		
+		// Only a negotiated session pays for the Fermata nearby health publication checks.
+		final boolean nearbyHealth = hasFermataCapability(FermataProtocol.NEARBY_NPC_HEALTH);
+		if (nearbyHealth)
+		{
+			NearbyHealthService.beforePublication(this, packet);
+		}
+		
 		// Send the packet data.
 		writePacket(packet);
 		
+		if (nearbyHealth)
+		{
+			NearbyHealthService.afterPublication(this, packet);
+		}
+		
 		// Run packet implementation.
 		packet.runImpl(_player);
+		
+		// Fermata companions follow their appearance packet. Clients without capabilities pay one field read.
+		if (_fermataCapabilities != 0)
+		{
+			FermataCompanions.afterSend(this, packet);
+		}
 	}
 	
 	public void sendPacket(SystemMessageId systemMessageId)
@@ -234,7 +295,17 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 	
 	public void setDetached(boolean value)
 	{
+		if (value)
+		{
+			CombatService.connectionEnded(this);
+			closeFermataPartyViews();
+		}
+		
 		_isDetached = value;
+		if (value)
+		{
+			MacroSharing.disconnect(this);
+		}
 	}
 	
 	/**
@@ -296,6 +367,8 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 						}
 					}
 					
+					// Fermata: deleting a character, immediately or by setting its delete time, releases its retained party slot.
+					PartyRetention.deleted(objectId);
 					LOGGER_ACCOUNTING.info("Delete, " + objectId + ", " + this);
 				}
 			}
@@ -486,6 +559,15 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 					ps.execute();
 				}
 			}
+			
+			// Fermata tables, last so that an uninstalled table cannot stop the deletion above.
+			try (PreparedStatement ps = con.prepareStatement("DELETE FROM fermata_auto_use WHERE charId=?"))
+			{
+				ps.setInt(1, objectId);
+				ps.execute();
+			}
+			
+			org.l2jmobius.gameserver.fermata.warehouse.WarehouseOrganization.deleteOwner(org.l2jmobius.gameserver.fermata.warehouse.WarehouseOrganization.KIND_PERSONAL, objectId);
 		}
 		catch (Exception e)
 		{
@@ -571,9 +653,151 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 		return info.getObjectId();
 	}
 	
+	public FermataClientPacing getFermataPacing()
+	{
+		return _fermataPacing;
+	}
+	
 	public void setConnectionState(ConnectionState connectionState)
 	{
+		if ((_connectionState == ConnectionState.IN_GAME) && (connectionState != ConnectionState.IN_GAME))
+		{
+			closeFermataPartyViews();
+		}
+		
 		_connectionState = connectionState;
+		
+		// Leaving the world ends the Fermata nearby health subscription.
+		if ((connectionState != ConnectionState.IN_GAME) && hasFermataCapability(FermataProtocol.NEARBY_NPC_HEALTH))
+		{
+			NearbyHealthService.close(this);
+		}
+		
+		// The next character on this connection starts with full Shop Browser buckets.
+		if (connectionState == ConnectionState.ENTERING)
+		{
+			_fermataPacing.resetMarket();
+		}
+		
+		if (connectionState != ConnectionState.IN_GAME)
+		{
+			MacroSharing.disconnect(this);
+		}
+		
+		// Every world entry negotiates the Fermata capabilities again from nothing.
+		if ((connectionState == ConnectionState.ENTERING) || (connectionState == ConnectionState.AUTHENTICATED))
+		{
+			_fermataCapabilities = 0;
+			_fermataCapabilitiesNegotiated = false;
+		}
+	}
+	
+	/**
+	 * Records the one capability selection of the current entering cycle.
+	 * @param capabilities the confirmed families
+	 * @return {@code false} if this cycle has already negotiated
+	 */
+	public boolean negotiateFermataCapabilities(int capabilities)
+	{
+		if (_fermataCapabilitiesNegotiated)
+		{
+			return false;
+		}
+		
+		_fermataCapabilities = capabilities;
+		_fermataCapabilitiesNegotiated = true;
+		return true;
+	}
+	
+	public Object getMacroSharingSession()
+	{
+		return _macroSharingSession;
+	}
+	
+	public void setMacroSharingSession(Object session)
+	{
+		_macroSharingSession = session;
+	}
+	
+	public CoordinationView coordinationView()
+	{
+		return _coordinationView;
+	}
+	
+	public PartyPingView partyPingView()
+	{
+		return _partyPingView;
+	}
+	
+	public RateBudget partyLootBudget()
+	{
+		return _partyLootBudget;
+	}
+	
+	public LootService.Subscription getPartyLoot()
+	{
+		return _partyLoot;
+	}
+	
+	public void setPartyLoot(LootService.Subscription subscription)
+	{
+		_partyLoot = subscription;
+	}
+	
+	public RaidBudget raidStatusBudget()
+	{
+		return _raidStatusBudget;
+	}
+	
+	/**
+	 * Loot and raid subscriptions belong to the connection's stay in the world.
+	 */
+	private void closeFermataPartyViews()
+	{
+		LootService.disconnect(this);
+		RaidService.disconnect(this);
+	}
+	
+	public boolean hasFermataCapability(int capability)
+	{
+		return (_fermataCapabilities & capability) == capability;
+	}
+	
+	/**
+	 * Limits Fermata equipment previews for this connection.
+	 * @param intervalMillis the shortest time between two previews
+	 * @return {@code true} if a preview may run now
+	 */
+	public boolean allowFermataEquipmentPreview(int intervalMillis)
+	{
+		final long now = System.nanoTime();
+		if ((_lastFermataEquipmentPreview != 0) && ((now - _lastFermataEquipmentPreview) < (intervalMillis * 1_000_000L)))
+		{
+			return false;
+		}
+		
+		_lastFermataEquipmentPreview = now;
+		return true;
+	}
+	
+	public CombatService.State getCombatMeterState()
+	{
+		return _combatMeterState;
+	}
+	
+	public void setCombatMeterState(CombatService.State state)
+	{
+		_combatMeterState = state;
+	}
+	
+	public SharedReportService.State getSharedReportState()
+	{
+		return _sharedReportState;
+	}
+	
+	public void setSharedReportState(SharedReportService.State state)
+	{
+		_sharedReportState = state;
 	}
 	
 	public ConnectionState getConnectionState()

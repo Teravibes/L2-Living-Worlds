@@ -216,6 +216,14 @@ report what you contributed. Reach for an event before asking for a new platform
 fires an event, you need no core change. For a moment tied to one specific npc, such as talking to a single quest
 giver, use a normal script or quest in your `scripts/` directory rather than a global listener.
 
+## Choosing support skills
+
+`context.support().addSkillChooser((supporter, target, category, chosen, options) -> ...)` picks the heal, party heal
+or cleanse a phantom support uses. Return a skill from `options` or `null`. `context.support().addBuffFilter((supporter,
+buffs) -> ...)` drops or reorders the buffs it keeps up. The server still decides when and who. See
+`docs/MODULE_FRAMEWORK.md` section 3.11. Scripts compile at Java 8 source level, so write the chooser as a lambda or
+an anonymous class, not with newer syntax.
+
 ## Measuring damage and healing
 
 Register through `context.damage().addListener((attacker, target, damage, skill, dot) -> ...)` or
@@ -223,7 +231,8 @@ Register through `context.damage().addListener((attacker, target, damage, skill,
 including CP-only hits. Rejected damage, MP absorption and overkill contribute nothing. A transfer is credited to
 its actual recipients. Reflected damage names the reflector as `attacker` and reports `skill = null`, including
 transferred damage; the original caster's skill is never credited to the reflector. Auto attacks also have a null
-skill. The finishing hit reaches listeners before the native death event, so a death recap can use it.
+skill. To tell the two apart, call `ModuleDamage.isReflected()` inside the listener: it is true only for reflected
+hits. The finishing hit reaches listeners before the native death event, so a death recap can use it.
 
 Healing covers successful instant `HEAL` effects of non-static skills, including SELF effects. Static/item heals,
 recovery herbs, periodic healing, regeneration and HP redistribution are excluded. A skill with multiple heal effects

@@ -3738,6 +3738,16 @@ public final class ColdLife
 		return filled.containsKey(LivingGear.Slot.WEAPON) ? cost : Long.MAX_VALUE;
 	}
 
+	/**
+	 * @return whether its subclass has a weapon to go back to (its own, or one it can buy now): the gear it bought for its subclass is kept with it, so
+	 *         only a weapon lost meanwhile (a shadow weapon worn out) holds it on its main class
+	 */
+	private static boolean subArmed(ColdBot bot, ColdBot.ClassRecord sub, Context context)
+	{
+		final Map<LivingGear.Slot, Integer> worn = (sub.gear() == null) ? null : LivingGear.decode(sub.gear());
+		return ((worn != null) && worn.containsKey(LivingGear.Slot.WEAPON)) || subGearAffordable(bot, sub.classId(), sub.level(), sub.gear(), context);
+	}
+
 	/** @return whether it can buy the gear its subclass lacks (see {@link #subGearCost}) */
 	private static boolean subGearAffordable(ColdBot bot, int subClass, int level, String gear, Context context)
 	{
@@ -3933,7 +3943,7 @@ public final class ColdLife
 		{
 			// Back on its main class (for a raid, a siege, or after a restart): it levels its subclass again once nothing more valuable wants its main class.
 			final ColdBot.ClassRecord other = bot.otherClass();
-			if (inTown && !mainWanted(bot) && !subPathClosed(bot, context) && (other != null) && subGearAffordable(bot, other.classId(), other.level(), other.gear(), context) && switchClass(bot, now, context))
+			if (inTown && !mainWanted(bot) && !subPathClosed(bot, context) && (other != null) && subArmed(bot, other, context) && switchClass(bot, now, context))
 			{
 				events.add(new DecisionLog.Event(null, "Switches to its subclass " + ClassPath.name(bot.getClassId()) + " to level it toward noblesse: nothing needs its main class now"));
 				return true;

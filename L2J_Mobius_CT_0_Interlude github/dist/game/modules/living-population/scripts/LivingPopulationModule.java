@@ -164,6 +164,7 @@ public class LivingPopulationModule implements GameModule
 		ColdLife.setSideQuestChance(context.config().getDouble("SideQuestChance", 10.0));
 		// Experimental: rotating bot downtime, a share of the population off hunting at a time.
 		ColdLife.setDowntime(context.config().getDouble("DowntimePercent", 20.0), context.config().getDouble("DowntimeHours", 2.0));
+		ColdLife.setDowntimeLogout(context.config().getInt("DowntimeLogoutPercent", 50));
 
 		// Zone combat: each cold bot's kill and death rates come from its gear and skills against its zone's monsters.
 		LivingPopulationManager.getInstance().setZoneCombat(new ZoneCombat.Params( //

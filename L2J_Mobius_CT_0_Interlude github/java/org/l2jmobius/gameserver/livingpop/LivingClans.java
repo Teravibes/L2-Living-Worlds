@@ -262,6 +262,8 @@ public final class LivingClans
 	private static volatile LivingClans ACTIVE;
 	/** The character ids of the living bots: the clan window shows them online, live or not (refreshed every pass). */
 	private static volatile Set<Integer> BOT_CHARS = Set.of();
+	/** The character ids of the living bots logged off for their off-hours (FPC-389): the clan window shows them offline (refreshed every tick). */
+	private static volatile Set<Integer> OFF_CHARS = Set.of();
 	/** Phase 3, refreshed every pass: the bots of each living clan, the living clan of each bot, and the materials each clan's craft still needs. */
 	private static volatile Map<Integer, List<ColdBot>> MATES = Map.of();
 	private static volatile Map<Long, Integer> CLAN_OF = Map.of();
@@ -376,10 +378,25 @@ public final class LivingClans
 			ACTIVE = null;
 			ClanHooks.set(null);
 			BOT_CHARS = Set.of();
+			OFF_CHARS = Set.of();
 			MATES = Map.of();
 			CLAN_OF = Map.of();
 			WANTS = Map.of();
 		}
+	}
+
+	/** @return the character ids of the bots logged off for their off-hours ({@link ColdLife#loggedOff}) */
+	private static Set<Integer> offChars(List<ColdBot> bots, long now)
+	{
+		final Set<Integer> ids = new HashSet<>();
+		for (ColdBot bot : bots)
+		{
+			if ((bot.getCharId() > 0) && ColdLife.loggedOff(bot, now))
+			{
+				ids.add((int) bot.getCharId());
+			}
+		}
+		return ids.isEmpty() ? Set.of() : Set.copyOf(ids);
 	}
 
 	private static Set<Integer> botChars(List<ColdBot> bots)
@@ -398,14 +415,14 @@ public final class LivingClans
 	/**
 	 * Clan window hook (PledgeShowMemberListAll, PledgeShowMemberListAdd, PledgeShowMemberListUpdate): a living bot has no game client,
 	 * so the server counts it offline even while it plays live. It shows online whether it is live or simulated, since it is playing
-	 * either way. Display only: who receives clan packets still follows {@link ClanMember#isOnline}.
+	 * either way, except while it is logged off for its off-hours (FPC-389). Display only: who receives clan packets still follows {@link ClanMember#isOnline}.
 	 * @param objectId the member's character id
 	 * @param online what the server says
 	 * @return whether the clan window shows it online
 	 */
 	public static boolean shownOnline(int objectId, boolean online)
 	{
-		return online || BOT_CHARS.contains(objectId);
+		return online || (BOT_CHARS.contains(objectId) && !OFF_CHARS.contains(objectId));
 	}
 
 	/**
@@ -453,6 +470,7 @@ public final class LivingClans
 		try
 		{
 			reconcile(bots);
+			OFF_CHARS = offChars(bots, now);
 			if (now < _nextPassAt)
 			{
 				return;

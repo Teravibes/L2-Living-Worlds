@@ -32,6 +32,7 @@ import java.util.function.BiConsumer;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -189,6 +190,13 @@ public class HotColdHandoff
 	private static final int LOITER_STAY_MIN_MS = 20_000;
 	private static final int LOITER_STAY_MAX_MS = 60_000;
 	private static final int LOITER_SIT_PERCENT = 30;
+	// An AFK bot (a break or its off-hours, FPC-389) hangs out only on the town's street points, never at an NPC's front
+	// spot (in some towns, Dwarven Village among them, those are in a doorway), within AFK_LOITER_RANGE of the gatekeeper and
+	// at least AFK_SPACING from where another live bot hangs out; it sits 5 to 15 minutes at each, then strolls on.
+	private static final double AFK_LOITER_RANGE = 2000.0;
+	private static final double AFK_SPACING = 150.0;
+	private static final int AFK_STAY_MIN_MS = 5 * 60_000;
+	private static final int AFK_STAY_MAX_MS = 15 * 60_000;
 	// Spawn headings of the town NPCs, by the stop point (the NPC's spawn position); -1 when none is known.
 	private static final Map<Point, Integer> STOP_HEADINGS = new ConcurrentHashMap<>();
 	// A bot going hot appears this far from the shared point it stood on cold, and one standing within
@@ -318,6 +326,8 @@ public class HotColdHandoff
 	private volatile TownStock _townStock; // where the items of a hot bot's loot are kept, or null
 	private volatile TownWalks _townWalks = TownWalks.none(); // the street walks through each town (FPC-333)
 	private final AtomicBoolean _refreshing = new AtomicBoolean(); // one hot refresh at a time, never overlapping
+	/** The handoff's work dispatched to the game threads and not finished yet (spawns, captures, cooldowns, refreshes, moves), which the shutdown waits for. */
+	private final AtomicInteger _inFlight = new AtomicInteger();
 	private final AtomicBoolean _moving = new AtomicBoolean(); // a move step between the scans is running (FPC-348)
 
 	public HotColdHandoff(ColdBotDao dao)
@@ -1052,7 +1062,7 @@ public class HotColdHandoff
 		{
 			return;
 		}
-		ThreadPool.execute(() ->
+		dispatch(() ->
 		{
 			try
 			{
@@ -1172,7 +1182,7 @@ public class HotColdHandoff
 		{
 			return;
 		}
-		ThreadPool.execute(() ->
+		dispatch(() ->
 		{
 			try
 			{
@@ -1283,7 +1293,7 @@ public class HotColdHandoff
 		entry._deadSince = 0;
 		final String activity = (bot.getActivity() == null) ? ColdLife.HUNTING : bot.getActivity();
 
-		if (!_pilots.contains(bot.getId()) && ColdLife.staysCold(bot, life))
+		if (!_pilots.contains(bot.getId()) && ColdLife.staysCold(bot, life) && !(_partied.contains(bot.getId()) && ColdLife.loggedOff(bot, now))) // a player's party member never logs off under them
 		{
 			cool(bot, player, now); // the Merchant does her town business and trips cold, so nobody breaks one
 			return;
@@ -1956,7 +1966,7 @@ public class HotColdHandoff
 		final boolean stood = afk || ((entry._dwellUntil > 0L) && (now >= entry._dwellUntil));
 		if ((entry._loiterSpot == null) && stood && (left > LOITER_START_MS))
 		{
-			entry._loiterSpot = loiterSpot(entry, player, bot, town, terrain);
+			entry._loiterSpot = afk ? afkSpot(entry, player, bot, town, terrain) : loiterSpot(entry, player, bot, town, terrain);
 			entry._loiterSince = now;
 			entry._loiterUntil = 0L;
 		}
@@ -1967,7 +1977,7 @@ public class HotColdHandoff
 				final boolean arrived = standingAt(player, entry._loiterSpot, terrain) || walkInTown(entry, player, bot, entry._loiterSpot, now, ERRAND_SPOT_RANGE);
 				if (arrived && (entry._loiterUntil == 0L))
 				{
-					entry._loiterUntil = afk ? (leg.endAt() - LOITER_RETURN_MS) : (now + Rnd.get(LOITER_STAY_MIN_MS, LOITER_STAY_MAX_MS));
+					entry._loiterUntil = afk ? Math.min(leg.endAt() - LOITER_RETURN_MS, now + Rnd.get(AFK_STAY_MIN_MS, AFK_STAY_MAX_MS)) : (now + Rnd.get(LOITER_STAY_MIN_MS, LOITER_STAY_MAX_MS));
 					if (afk || (Rnd.get(100) < LOITER_SIT_PERCENT))
 					{
 						PhantomManager.getInstance().livingSit(player, true);
@@ -1988,6 +1998,44 @@ public class HotColdHandoff
 		final Point spot = frontSpot(seed(entry, bot), town.gatekeeper(), terrain);
 		final boolean there = standingAt(player, spot, terrain) || walkInTown(entry, player, bot, spot, now, ERRAND_SPOT_RANGE);
 		return dwelled(entry, there, now);
+	}
+
+	/**
+	 * @return a street point of the town's walks near its gatekeeper for an AFK bot to hang out at (FPC-389): away from where it
+	 *         stands and from the other live bots' spots; the usual waiting places when the town has no such point
+	 */
+	private Point afkSpot(HotEntry entry, Player player, ColdBot bot, Town town, GeoTerrain terrain)
+	{
+		final List<Point> taken = new ArrayList<>();
+		for (HotEntry other : _hot.values())
+		{
+			final Point spot = other._loiterSpot;
+			if ((other != entry) && (spot != null))
+			{
+				taken.add(spot);
+			}
+		}
+		final long seed = seed(entry, bot);
+		final List<Point> free = new ArrayList<>();
+		final List<Point> any = new ArrayList<>();
+		for (Point point : _townWalks.pointsNear(town.name(), town.gatekeeper(), AFK_LOITER_RANGE))
+		{
+			final Point place = loosen(seed + any.size(), List.of(point), terrain).get(0);
+			if (HandoffPolicy.planarDistance(player.getX(), player.getY(), place.x(), place.y()) <= ERRAND_RANGE)
+			{
+				continue; // where it stands now: it strolls on
+			}
+			any.add(place);
+			if (taken.stream().noneMatch(t -> HandoffPolicy.planarDistance(t.x(), t.y(), place.x(), place.y()) < AFK_SPACING))
+			{
+				free.add(place);
+			}
+		}
+		if (!free.isEmpty())
+		{
+			return free.get(Rnd.get(free.size()));
+		}
+		return any.isEmpty() ? loiterSpot(entry, player, bot, town, terrain) : any.get(Rnd.get(any.size()));
 	}
 
 	/**
@@ -2839,7 +2887,7 @@ public class HotColdHandoff
 		final int subClass = bot.getSubClass();
 		final boolean onSub = bot.isOnSub();
 		final long generation = _generation.get(); // this run's token; a stop bumps it so this callback can detect a restart
-		ThreadPool.execute(() ->
+		dispatch(() ->
 		{
 			try
 			{
@@ -3000,7 +3048,7 @@ public class HotColdHandoff
 		final HotEntry existing = _hot.remove(bot.getId()); // eager: no second cool can be scheduled for this bot
 		_pinned.remove(bot.getId()); // a pin lasts until the bot cools, however that happens
 		final long generation = _generation.get(); // this run's token: the task below must not join a later run
-		ThreadPool.execute(() ->
+		dispatch(() ->
 		{
 			try
 			{
@@ -3077,7 +3125,7 @@ public class HotColdHandoff
 		_pinned.remove(bot.getId());
 		_hot.remove(bot.getId());
 		final long generation = _generation.get(); // this run's token: the task below must not join a later run
-		ThreadPool.execute(() ->
+		dispatch(() ->
 		{
 			try
 			{
@@ -3306,7 +3354,7 @@ public class HotColdHandoff
 		}
 		_pending.add(id);
 		final long generation = _generation.get();
-		ThreadPool.execute(() ->
+		dispatch(() ->
 		{
 			boolean removed = false;
 			try
@@ -3337,6 +3385,101 @@ public class HotColdHandoff
 				}
 			}));
 		});
+	}
+
+	/** Runs handoff work on a game thread, counted in {@link #_inFlight} until it ends. */
+	private void dispatch(Runnable work)
+	{
+		_inFlight.incrementAndGet();
+		try
+		{
+			ThreadPool.execute(() ->
+			{
+				try
+				{
+					work.run();
+				}
+				finally
+				{
+					_inFlight.decrementAndGet();
+				}
+			});
+		}
+		catch (RuntimeException e)
+		{
+			_inFlight.decrementAndGet();
+			throw e;
+		}
+	}
+
+	/**
+	 * The server is shutting down (FPC-402); the resolver has already stopped. Stops new activations and makes any spawn still in flight cool itself
+	 * on completion (as {@link #shutdown()}), waits for the work already dispatched to the game threads, applies the transitions it handed back, then
+	 * writes every hot character's progress (level, experience, purse, consumables, place) to its row, so a hot bot's last minutes are not lost. The
+	 * characters stay in the world for the shutdown's own save; their rows stay hot-locked, which the next start clears. Driven characters of real
+	 * players (pilots) are left as before.
+	 * @param waitMs how long to wait for the dispatched work
+	 */
+	public void quiesceForShutdown(long waitMs)
+	{
+		synchronized (_runLock)
+		{
+			_stopped = true;
+			_generation.incrementAndGet(); // an activation dispatched before this sees itself stale and cools its character
+		}
+		final long deadline = System.currentTimeMillis() + waitMs;
+		while ((_inFlight.get() > 0) && (System.currentTimeMillis() < deadline))
+		{
+			try
+			{
+				Thread.sleep(20);
+			}
+			catch (InterruptedException e)
+			{
+				Thread.currentThread().interrupt();
+				break;
+			}
+		}
+		if (_inFlight.get() > 0)
+		{
+			LOGGER.warning("LivingPopulation: " + _inFlight.get() + " handoff task(s) were still running after " + (waitMs / 1000L) + "s at shutdown.");
+		}
+		drainCompletions();
+		int saved = 0;
+		int failed = 0;
+		final long now = LivingClock.now();
+		for (Map.Entry<Long, HotEntry> hot : _hot.entrySet())
+		{
+			final HotEntry entry = hot.getValue();
+			final Player player = entry._player;
+			final ColdBot bot = entry._bot;
+			if ((player == null) || (bot == null) || _pilots.contains(hot.getKey()) || (World.getInstance().findObject(player.getObjectId()) == null))
+			{
+				continue;
+			}
+			try
+			{
+				synchronized (bot)
+				{
+					capture(bot, player, now);
+					bot.setLastResolvedAt(now);
+					if (_dao.update(bot))
+					{
+						saved++;
+					}
+					else
+					{
+						failed++;
+					}
+				}
+			}
+			catch (Exception e)
+			{
+				failed++;
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not save hot bot " + bot.getId() + " at shutdown: " + e.getMessage(), e);
+			}
+		}
+		LOGGER.info("LivingPopulation: saved " + saved + " hot bot(s) at shutdown" + ((failed > 0) ? (", " + failed + " failed") : "") + ".");
 	}
 
 	/**

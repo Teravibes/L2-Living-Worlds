@@ -3455,6 +3455,17 @@ public class PhantomManager implements IXmlReader
 
 	/**
 	 * @param phantom a character
+	 * @return whether it holds a bow but carries no arrows that bow can fire, so it cannot auto attack and only casts
+	 *         (FPC-385)
+	 */
+	public static boolean isLivingOutOfArrows(Player phantom)
+	{
+		final Weapon weapon = phantom.getActiveWeaponItem();
+		return (weapon != null) && (weapon.getItemType() == WeaponType.BOW) && (phantom.getInventory().findArrowForBow(weapon) == null);
+	}
+
+	/**
+	 * @param phantom a character
 	 * @return whether a live monster is going for it right now (its target, while in combat), so walking off or resting
 	 *         would only drag the fight along. Unlike being in combat, this ends the moment the last attacker dies.
 	 */

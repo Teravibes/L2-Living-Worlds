@@ -44,6 +44,7 @@ import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListUpdate
 import org.l2jmobius.gameserver.network.serverpackets.SocialAction;
 import org.l2jmobius.gameserver.network.serverpackets.StatusUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
+import org.l2jmobius.gameserver.fermata.equipmentpreview.EquipmentProjectionContext;
 
 public class PlayerStat extends PlayableStat
 {
@@ -435,7 +436,7 @@ public class PlayerStat extends PlayableStat
 		// Get the Max CP (base+modifier) of the Player
 		final Player player = getActiveChar();
 		final int val = (player == null) ? 1 : (int) calcStat(Stat.MAX_CP, player.getTemplate().getBaseCpMax(player.getLevel()));
-		if (val != _oldMaxCp)
+		if ((val != _oldMaxCp) && !EquipmentProjectionContext.isProjecting())
 		{
 			_oldMaxCp = val;
 			
@@ -459,7 +460,7 @@ public class PlayerStat extends PlayableStat
 		// Get the Max HP (base+modifier) of the Player
 		final Player player = getActiveChar();
 		final int val = (player == null) ? 1 : (int) calcStat(Stat.MAX_HP, player.getTemplate().getBaseHpMax(player.getLevel()));
-		if (val != _oldMaxHp)
+		if ((val != _oldMaxHp) && !EquipmentProjectionContext.isProjecting())
 		{
 			_oldMaxHp = val;
 			
@@ -483,7 +484,7 @@ public class PlayerStat extends PlayableStat
 		// Get the Max MP (base+modifier) of the Player
 		final Player player = getActiveChar();
 		final int val = (player == null) ? 1 : (int) calcStat(Stat.MAX_MP, player.getTemplate().getBaseMpMax(player.getLevel()));
-		if (val != _oldMaxMp)
+		if ((val != _oldMaxMp) && !EquipmentProjectionContext.isProjecting())
 		{
 			_oldMaxMp = val;
 			

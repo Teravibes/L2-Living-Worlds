@@ -26,6 +26,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -95,6 +96,7 @@ import org.l2jmobius.gameserver.model.skill.BuffInfo;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.targets.TargetType;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
+import org.l2jmobius.gameserver.modules.ModuleSupport;
 import org.l2jmobius.gameserver.network.enums.ChatType;
 import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
 import org.l2jmobius.gameserver.network.serverpackets.SocialAction;
@@ -254,7 +256,7 @@ public class PhantomPartyManager
 	private static final long TAUNT_REFRESH_MS = 6000; // while already top of aggro, only re-taunt this often (its auto-attacks hold hate; spamming taunt just drains MP)
 	private static final long TAUNT_MIN_INTERVAL = 1500; // floor between ANY two taunts, so the tank auto-attacks in between instead of taunt-spamming and standing idle (the post-res behaviour)
 	private static final int RECHARGE_ID = 1013; // Recharge - an Elder/Shillien Elder refills a party caster's MP
-	private static final int RECHARGE_MP_PERCENT = 45; // recharge a mana-user below this MP%
+	static final int RECHARGE_MP_PERCENT = 45; // recharge a mana-user below this MP%
 	private static final int RECHARGE_RAID_MP_PERCENT = 65; // raid support starts battery work before healers are already dry
 	private static final long CAST_WATCHDOG_FLOOR_MS = 6000; // never abort a cast sooner than this (covers every fast cast)
 	private static final long CAST_WATCHDOG_MARGIN_MS = 2000; // slack over a slow cast's own duration before it counts as wedged
@@ -264,6 +266,10 @@ public class PhantomPartyManager
 	private static final int PURIFY_ID = 1018; // dispels poison / bleed / paralyze / petrify
 	private static final int CURE_POISON_ID = 1012;
 	private static final int CURE_BLEEDING_ID = 61;
+	private static final int[] CLEANSE_PRIORITY = { PURIFY_ID, CURE_POISON_ID, CURE_BLEEDING_ID };
+	private static final Set<AbnormalType> CLEANSE_PURIFY = Collections.unmodifiableSet(EnumSet.of(AbnormalType.POISON, AbnormalType.BLEEDING, AbnormalType.PARALYZE, AbnormalType.TURN_STONE));
+	private static final Set<AbnormalType> CLEANSE_POISON = Collections.unmodifiableSet(EnumSet.of(AbnormalType.POISON));
+	private static final Set<AbnormalType> CLEANSE_BLEEDING = Collections.unmodifiableSet(EnumSet.of(AbnormalType.BLEEDING));
 	// If a raid's tank corpse expires unraised (or the party simply has none), mayAttackRaid held every non-tank
 	// member forever with no visible way out but the player guessing "all attack". Fail open after this long instead.
 	private static final long NO_TANK_FAILOPEN_MS = 20000;
@@ -478,13 +484,13 @@ public class PhantomPartyManager
 	// are slow (7s cast) with a long reuse (25s for 1027/1219), so they're a pre-emptive AoE-damage answer, not a
 	// reactive one; near-death members are covered by the fast emergency heal first. Major Group Heal eats Spirit Ore
 	// (the reagent guard steps down to a free group heal when the stock runs dry).
-	private static final int[] GROUP_HEAL_PRIORITY =
+	static final int[] GROUP_HEAL_PRIORITY =
 	{
 		1402, // Major Group Heal (Bishop 58+, +4 Spirit Ore)
 		1219, // Greater Group Heal (Bishop 40+)
 		1027 // Group Heal (Cleric)
 	};
-	private static final int GROUP_HEAL_MIN_TARGETS = 3; // only worth a slow group heal when at least this many are hurt at once
+	static final int GROUP_HEAL_MIN_TARGETS = 3; // only worth a slow group heal when at least this many are hurt at once
 
 	// Cheap heals for small top-offs, weakest first - so a 15% tank top-off doesn't burn a Greater Battle Heal.
 	private static final int[] LIGHT_HEAL_PRIORITY =
@@ -524,6 +530,7 @@ public class PhantomPartyManager
 		boolean olympiadHeld; // waiting while the owner is in an Olympiad match; rejoins the owner's party after it
 		long graceUntil;
 		List<Skill> buffs; // lazy
+		List<Skill> knownBuffs; // every buff it knows, before module buff filters: an explicit "give me X" request may use any of them
 		List<Skill> fastHealKit; // lazy (known 2s-cast heals, best first); emergencyHeal() picks the strongest affordable
 		boolean fastHealLookedUp;
 		List<Skill> strongHealKit; // lazy (known big heals for non-critical gaps, best first)
@@ -540,9 +547,7 @@ public class PhantomPartyManager
 		long lastTauntAt; // TANK: when it last taunted, so it doesn't re-taunt every tick and drain its own MP
 		Skill recharge; // lazy (support): Recharge, to refill party casters' MP
 		boolean rechargeLookedUp;
-		Skill cleanse; // lazy (support): a debuff strip (Purify / Cure Poison / Cure Bleeding)
-		Set<AbnormalType> cleansable; // which debuffs that cleanse can actually remove, so it isn't cast in vain
-		boolean cleanseLookedUp;
+		long supportKitSkills = Long.MIN_VALUE; // skillSignature the support kits were resolved for; a new skill or a level up re-resolves them
 		int lastX; // follow-stuck watchdog
 		int lastY;
 		int stuckTicks;
@@ -553,7 +558,7 @@ public class PhantomPartyManager
 		boolean rebuffing; // "rebuff" order: recast the full kit regardless of time left
 		int rebuffIdx; // which buff in the list is next for the current target
 		int rebuffRefusals; // consecutive native refusals of the current rebuff buff (skipped at REBUFF_MAX_REFUSALS)
-		List<Player> rebuffQueue; // targets still owed a full kit (leader only, a named member, or the whole party)
+		List<Creature> rebuffQueue; // targets still owed a full kit (leader only, a named member, or the whole party with its pets)
 		Set<Integer> rebuffPartyCast; // party-wide buffs (chants, songs, dances) this order already cast (FPC-364)
 		boolean healNow; // "heal me" order: heal the leader once even at full HP
 		Skill pendingBuff; // "give me X" / "X on <name>" order: a specific buff to cast next tick
@@ -1576,7 +1581,7 @@ public class PhantomPartyManager
 			final String requested = PhantomBuffs.requestedBuff(text);
 			if (requested != null)
 			{
-				final Skill known = PhantomBuffs.findKnown(buffs(state), requested);
+				final Skill known = PhantomBuffs.findKnown(knownBuffs(state), requested);
 				if (known != null)
 				{
 					// Long-reuse buffs (e.g. Chant of Victory, 20 min) would otherwise be dropped silently by the
@@ -2649,7 +2654,7 @@ public class PhantomPartyManager
 	 * spot a re-cast loop, e.g. two different skills fighting over the same abnormal slot). Toggle with the existing
 	 * {@code //phantom debug on|off}. {@code via} says which path issued it (upkeep / rebuff / on-demand).
 	 */
-	private void dbgBuff(Player npc, Player target, Skill buff, String via)
+	private void dbgBuff(Player npc, Creature target, Skill buff, String via)
 	{
 		if (DEBUG && (buff != null))
 		{
@@ -7034,7 +7039,7 @@ public class PhantomPartyManager
 		return PhantomCombatActions.execute(npc, null, state.play, action, false) == PhantomCombatController.Outcome.STARTED;
 	}
 
-	private static boolean castClaimedBuff(Member state, Player target, Skill buff)
+	private static boolean castClaimedBuff(Member state, Creature target, Skill buff)
 	{
 		if (castManaged(state, buff))
 		{
@@ -7252,6 +7257,7 @@ public class PhantomPartyManager
 	{
 		final Player npc = state.npc;
 		final Player owner = state.owner;
+		refreshSupportKits(state);
 
 		// During a raid a healer must keep the TANK in range - the tank fights the boss in melee while the leader
 		// (often a caster) hangs back, so anchoring on the leader left the tank OUT of heal range and it died
@@ -7302,6 +7308,7 @@ public class PhantomPartyManager
 			{
 				emg = anyAffordableHeal(state);
 			}
+			emg = supportChoice(state, urgent, ModuleSupport.Category.HEAL, emg);
 			if ((emg != null) && !npc.isSkillDisabled(emg) && (npc.getCurrentMp() >= emg.getMpConsume()))
 			{
 				if (!readyToCast(npc))
@@ -7359,6 +7366,7 @@ public class PhantomPartyManager
 			{
 				onDemandHeal = anyAffordableHeal(state); // low on MP - use whatever heal we can still cast
 			}
+			onDemandHeal = supportChoice(state, owner, ModuleSupport.Category.HEAL, onDemandHeal);
 			if ((onDemandHeal != null) && !owner.isDead() && !npc.isSkillDisabled(onDemandHeal) && (npc.getCurrentMp() >= onDemandHeal.getMpConsume()))
 			{
 				if (!readyToCast(npc))
@@ -7380,12 +7388,27 @@ public class PhantomPartyManager
 		// first - a paralyzed or held tank loses the boss and the party wipes. Only fires when the support knows a
 		// cleanse that can actually remove the debuff carried, so it isn't wasted. Sits above res so a held tank is
 		// freed before it dies and needs raising.
-		final Skill cleanse = cleanse(state);
-		if ((cleanse != null) && castable(npc, cleanse))
+		final List<Skill> cleanses = castableCleanses(npc);
+		if (!cleanses.isEmpty())
 		{
-			final Player cursed = pickCleanseTarget(state);
+			final Set<AbnormalType> removable = EnumSet.noneOf(AbnormalType.class);
+			for (Skill known : cleanses)
+			{
+				removable.addAll(cleansableBy(known.getId()));
+			}
+			final Player cursed = pickCleanseTarget(state, removable);
 			if (cursed != null)
 			{
+				// Only a cleanse that removes what this member actually carries: Cure Poison never stands in for Purify on a paralysis.
+				final List<Skill> fitting = new ArrayList<>(cleanses.size());
+				for (Skill known : cleanses)
+				{
+					if (carriesRemovable(cursed, cleansableBy(known.getId())))
+					{
+						fitting.add(known);
+					}
+				}
+				final Skill cleanse = ModuleSupport.choose(npc, cursed, ModuleSupport.Category.CLEANSE, fitting.get(0), fitting);
 				if (!readyToCast(npc))
 				{
 					return; // getting up first; cleanse on the next tick
@@ -7417,6 +7440,7 @@ public class PhantomPartyManager
 				{
 					h = anyAffordableHeal(state);
 				}
+				h = supportChoice(state, tank, ModuleSupport.Category.HEAL, h);
 				if ((h != null) && !npc.isSkillDisabled(h) && (npc.getCurrentMp() >= h.getMpConsume()))
 				{
 					if (!readyToCast(npc))
@@ -7454,6 +7478,23 @@ public class PhantomPartyManager
 				}
 				dbg("RES " + npc.getName() + " rezzing " + roleLabel(corpse) + " '" + corpse.getName() + "'");
 				npc.setTarget(corpse);
+				castManaged(state, res);
+				return;
+			}
+			// Then a dead pet, once no player is waiting (FPC-401).
+			final Summon pet = petCorpse(npc, owner, SUPPORT_RANGE, now);
+			if (pet != null)
+			{
+				if (!readyToCast(npc))
+				{
+					return;
+				}
+				if (!PhantomBuffs.claimRes(pet.getObjectId(), npc.getObjectId(), RES_CLAIM_MS))
+				{
+					return;
+				}
+				dbg("RES " + npc.getName() + " rezzing pet '" + pet.getName() + "'");
+				npc.setTarget(pet);
 				castManaged(state, res);
 				return;
 			}
@@ -7503,7 +7544,7 @@ public class PhantomPartyManager
 		// Bishop/Cardinal's signature party healing, which the support never did before. Near-death members are already
 		// covered by the emergency single heal above; this fires only at GROUP_HEAL_MIN_TARGETS+ hurt so it isn't wasted
 		// on one dip. A PARTY-target heal resolves the whole party from the caster, so it targets itself.
-		final Skill groupHeal = groupHeal(state);
+		final Skill groupHeal = supportChoice(state, npc, ModuleSupport.Category.GROUP_HEAL, groupHeal(state));
 		if ((groupHeal != null) && (countHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_GROUP_HEAL_HP) >= GROUP_HEAL_MIN_TARGETS))
 		{
 			if (!readyToCast(npc))
@@ -7538,6 +7579,7 @@ public class PhantomPartyManager
 			{
 				h = anyAffordableHeal(state);
 			}
+			h = supportChoice(state, worst, ModuleSupport.Category.HEAL, h);
 			if ((h != null) && !npc.isSkillDisabled(h) && (npc.getCurrentMp() >= h.getMpConsume()))
 			{
 				if (!readyToCast(npc))
@@ -7552,6 +7594,26 @@ public class PhantomPartyManager
 				if (castManaged(state, h))
 				{
 					_healedThisTick.add(worst.getObjectId());
+				}
+				return;
+			}
+		}
+
+		// 4a) Pets and servitors: heal the most hurt one below the party threshold once no player needs a heal (FPC-401).
+		final Summon hurtPet = mostHurtSummon(npc, owner, raid ? FakePlayersConfig.PHANTOM_HEALER_RAID_HP : FakePlayersConfig.PHANTOM_HEALER_PARTY_HP, SUPPORT_RANGE);
+		if (hurtPet != null)
+		{
+			final Skill h = supportChoice(state, hurtPet, ModuleSupport.Category.HEAL, anyAffordableHeal(state));
+			if ((h != null) && !npc.isSkillDisabled(h) && (npc.getCurrentMp() >= h.getMpConsume()))
+			{
+				if (!readyToCast(npc))
+				{
+					return;
+				}
+				npc.setTarget(hurtPet);
+				if (castManaged(state, h))
+				{
+					_healedThisTick.add(hurtPet.getObjectId());
 				}
 				return;
 			}
@@ -7804,7 +7866,7 @@ public class PhantomPartyManager
 	 */
 	private boolean beingHealedByAnother(Member state, Player target)
 	{
-		if (_healedThisTick.contains(target.getObjectId()))
+		if (_healedThisTick.contains(target.getObjectId()) || PhantomBuddyManager.getInstance().isHealing(target))
 		{
 			return true;
 		}
@@ -7819,13 +7881,46 @@ public class PhantomPartyManager
 	}
 
 	/**
+	 * {@code true} if a recruited party support already covers a heal on {@code target}: it claimed a heal on it this
+	 * tick, or it is casting a heal on it right now. The support buddy asks this so it does not stack heals with them.
+	 * @param target the member the buddy wants to heal
+	 * @return whether a party support is already healing it
+	 */
+	public boolean healCovered(Creature target)
+	{
+		if (_healedThisTick.contains(target.getObjectId()))
+		{
+			return true;
+		}
+		for (Member m : _members.values())
+		{
+			if (m.isSupport() && !m.npc.isDead() && m.npc.isCastingNow() && (m.npc.getTarget() == target) && isHpHeal(m.npc.getLastSkillCast()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The party role of a member as the support rules see it: a recruit's own role, otherwise the role of its class.
+	 * @param player a party member
+	 * @return its role
+	 */
+	public PartyRole roleOf(Player player)
+	{
+		final Member m = _members.get(player.getObjectId());
+		return (m != null) ? m.role : PhantomManager.roleForClass(player.getPlayerClass());
+	}
+
+	/**
 	 * {@code true} if another support in the party is right now casting the same buff on the same target. With a
 	 * buffer (Prophet) and one or more healers (Elder) all maintaining their own kits, the kits overlap on the common
 	 * buffs (Wind Walk etc.); without this guard two supports both see it "missing" on the same tick and both cast it,
 	 * wasting MP and reading as several supports piling buffs on one person. The complementary buffs (a Prophet's
 	 * fighter kit, an Elder's caster kit) are unaffected - only a genuine same-buff/same-target collision is skipped.
 	 */
-	private boolean beingBuffedByAnother(Member state, Player target, Skill buff)
+	private boolean beingBuffedByAnother(Member state, Creature target, Skill buff)
 	{
 		for (Member m : _members.values())
 		{
@@ -7931,7 +8026,7 @@ public class PhantomPartyManager
 	 * party's spells, so it is last). Plain melee and a not-yet-starved archer return -1. Shared by the recruited-member
 	 * scan and the human-leader check so both are judged by the same rules.
 	 */
-	private static int rechargePriority(PartyRole role, int mp)
+	static int rechargePriority(PartyRole role, int mp)
 	{
 		if (role == PartyRole.HEALER)
 		{
@@ -8146,30 +8241,42 @@ public class PhantomPartyManager
 		return true;
 	}
 
-	/** The cleanse this support knows (Purify, else Cure Poison, else Cure Bleeding), or {@code null}; resolved once. */
-	private Skill cleanse(Member state)
+	/** The debuffs one cleanse skill can remove, or {@code null} when {@code id} is not a cleanse. */
+	static Set<AbnormalType> cleansableBy(int id)
 	{
-		if (!state.cleanseLookedUp)
+		switch (id)
 		{
-			state.cleanseLookedUp = true;
-			Skill known = state.npc.getKnownSkill(PURIFY_ID);
-			if (known != null)
+			case PURIFY_ID:
+				return CLEANSE_PURIFY;
+			case CURE_POISON_ID:
+				return CLEANSE_POISON;
+			case CURE_BLEEDING_ID:
+				return CLEANSE_BLEEDING;
+			default:
+				return null;
+		}
+	}
+
+	/**
+	 * Every cleanse this support can cast right now, broadest first (Purify, Cure Poison, Cure Bleeding). Checked each tick,
+	 * so a cleanse on reuse or short of MP gives way to another one that still fits, and a newly learned one is used at once.
+	 */
+	static List<Skill> castableCleanses(Player npc)
+	{
+		List<Skill> list = null;
+		for (int id : CLEANSE_PRIORITY)
+		{
+			final Skill known = npc.getKnownSkill(id);
+			if ((known != null) && castable(npc, known))
 			{
-				state.cleanse = known;
-				state.cleansable = EnumSet.of(AbnormalType.POISON, AbnormalType.BLEEDING, AbnormalType.PARALYZE, AbnormalType.TURN_STONE);
-			}
-			else if ((known = state.npc.getKnownSkill(CURE_POISON_ID)) != null)
-			{
-				state.cleanse = known;
-				state.cleansable = EnumSet.of(AbnormalType.POISON);
-			}
-			else if ((known = state.npc.getKnownSkill(CURE_BLEEDING_ID)) != null)
-			{
-				state.cleanse = known;
-				state.cleansable = EnumSet.of(AbnormalType.BLEEDING);
+				if (list == null)
+				{
+					list = new ArrayList<>(CLEANSE_PRIORITY.length);
+				}
+				list.add(known);
 			}
 		}
-		return state.cleanse;
+		return (list == null) ? List.of() : list;
 	}
 
 	/**
@@ -8177,10 +8284,9 @@ public class PhantomPartyManager
 	 * paralyzed/held tank drops the boss), or {@code null}. Matching the carried debuff against the cleanse's removable
 	 * set keeps it from casting on an uncurable debuff.
 	 */
-	private Player pickCleanseTarget(Member state)
+	private Player pickCleanseTarget(Member state, Set<AbnormalType> removable)
 	{
-		final Set<AbnormalType> removable = state.cleansable;
-		if (removable == null)
+		if (removable.isEmpty())
 		{
 			return null;
 		}
@@ -8213,7 +8319,7 @@ public class PhantomPartyManager
 	}
 
 	/** {@code true} if {@code who} carries any debuff whose abnormal type is in this cleanse's removable set. */
-	private static boolean carriesRemovable(Player who, Set<AbnormalType> removable)
+	static boolean carriesRemovable(Player who, Set<AbnormalType> removable)
 	{
 		if (who == null)
 		{
@@ -8286,7 +8392,90 @@ public class PhantomPartyManager
 				return true;
 			}
 		}
+		// Pets and servitors last, with the fighter kit, once every player is covered (FPC-401).
+		for (Summon summon : partySummons(owner))
+		{
+			if (castFirstMissing(state, summon, PhantomBuffs.Tier.MEMBER))
+			{
+				return true;
+			}
+		}
 		return false;
+	}
+
+	/**
+	 * The pets and servitors of the party's players (or of the solo leader), dead ones included so a pet corpse can be
+	 * raised. {@code Party.getMembers()} holds players only, so the support scans add these on their own (FPC-401).
+	 * @param owner the party leader
+	 * @return every summon out in the party
+	 */
+	static List<Summon> partySummons(Player owner)
+	{
+		List<Summon> out = null;
+		for (Player member : owner.isInParty() ? owner.getParty().getMembers() : List.of(owner))
+		{
+			final Summon summon = member.getSummon();
+			if (summon != null)
+			{
+				if (out == null)
+				{
+					out = new ArrayList<>(4);
+				}
+				out.add(summon);
+			}
+		}
+		return (out == null) ? List.of() : out;
+	}
+
+	/**
+	 * The most hurt living pet or servitor in range under {@code threshold}, for {@code healer}, that nobody is already
+	 * healing (critically low ones even then), or {@code null}.
+	 */
+	static Summon mostHurtSummon(Player healer, Player owner, int threshold, int range)
+	{
+		Summon worst = null;
+		int worstPct = threshold;
+		for (Summon summon : partySummons(owner))
+		{
+			final int pct = (int) ((summon.getCurrentHp() * 100) / Math.max(1, summon.getMaxHp()));
+			if (summon.isDead() || (healer.calculateDistance2D(summon) > range) || (pct >= worstPct))
+			{
+				continue;
+			}
+			if ((pct >= FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP) && (getInstance().healCovered(summon) || PhantomBuddyManager.getInstance().isHealing(summon)))
+			{
+				continue;
+			}
+			worst = summon;
+			worstPct = pct;
+		}
+		return worst;
+	}
+
+	/**
+	 * A dead pet in range that Resurrection can raise (servitors vanish on death) and that nobody is raising yet, or
+	 * {@code null}. A pet whose owner already has a revive offer pending is skipped.
+	 */
+	static Summon petCorpse(Player rezzer, Player owner, int range, long now)
+	{
+		for (Summon summon : partySummons(owner))
+		{
+			if (!summon.isPet() || !summon.isDead() || (rezzer.calculateDistance2D(summon) > range))
+			{
+				continue;
+			}
+			final Player master = summon.getOwner();
+			if ((master != null) && master.isReviveRequested() && master.isRevivingPet())
+			{
+				continue;
+			}
+			if (PhantomBuffs.isResClaimed(summon.getObjectId(), rezzer.getObjectId(), now))
+			{
+				continue;
+			}
+			return summon;
+		}
+		return null;
 	}
 
 	/** The players the support keeps buffed: the leader's party if grouped, otherwise just the leader (solo). */
@@ -8296,13 +8485,13 @@ public class PhantomPartyManager
 	}
 
 	/** True if this buff target is a TANK (recruited role or, for the human leader, its class role) - used to withhold Berserker Spirit. */
-	private static boolean isTankTarget(Player target)
+	private static boolean isTankTarget(Creature target)
 	{
-		return PhantomManager.roleForClass(target.getPlayerClass()) == PartyRole.TANK;
+		return target.isPlayer() && (PhantomManager.roleForClass(target.asPlayer().getPlayerClass()) == PartyRole.TANK);
 	}
 
 	/** Begins a forced (re)buff: every {@code targets} entry is owed a full archetype kit, served one cast per tick. */
-	private void startRebuff(Member state, List<Player> targets)
+	private void startRebuff(Member state, List<Creature> targets)
 	{
 		state.rebuffQueue = targets;
 		state.rebuffIdx = 0;
@@ -8317,7 +8506,7 @@ public class PhantomPartyManager
 	 * {@code getMembers()} would follow the party-list order and could buff a DD before the party's own healers/
 	 * buffers - this guarantees the intended self -> support -> user -> members order for the explicit order too.
 	 */
-	private List<Player> partyTargets(Member state)
+	private List<Creature> partyTargets(Member state)
 	{
 		final Player owner = state.owner;
 		final Player self = state.npc;
@@ -8337,7 +8526,15 @@ public class PhantomPartyManager
 			ordered.add(owner); // the human leader
 		}
 		ordered.addAll(source); // everyone else, in party order (already-queued targets are skipped by the set)
-		return new ArrayList<>(ordered);
+		final List<Creature> out = new ArrayList<>(ordered);
+		for (Summon summon : partySummons(owner))
+		{
+			if (!summon.isDead())
+			{
+				out.add(summon); // pets and servitors last, after every player (FPC-401)
+			}
+		}
+		return out;
 	}
 
 	/**
@@ -8389,7 +8586,7 @@ public class PhantomPartyManager
 		final List<Skill> all = buffs(state);
 		while ((state.rebuffQueue != null) && !state.rebuffQueue.isEmpty())
 		{
-			final Player target = state.rebuffQueue.get(0);
+			final Creature target = state.rebuffQueue.get(0);
 			if ((target == null) || target.isDead() || (npc.calculateDistance2D(target) > SUPPORT_RANGE))
 			{
 				state.rebuffQueue.remove(0); // can't reach/buff this one now - skip to the next target
@@ -8470,7 +8667,7 @@ public class PhantomPartyManager
 	}
 
 	/** Casts the first buff this target is missing/about-to-lose that its archetype + tier actually wants. */
-	private boolean castFirstMissing(Member state, Player target, PhantomBuffs.Tier tier)
+	private boolean castFirstMissing(Member state, Creature target, PhantomBuffs.Tier tier)
 	{
 		final Player npc = state.npc;
 		if (target.isDead() || (npc.calculateDistance2D(target) > SUPPORT_RANGE))
@@ -8940,9 +9137,17 @@ public class PhantomPartyManager
 					list.add(skill);
 				}
 			}
-			state.buffs = list;
+			state.knownBuffs = list;
+			state.buffs = ModuleSupport.buffs(state.npc, list);
 		}
 		return state.buffs;
+	}
+
+	/** Every buff the support knows, ignoring module buff filters (an explicit request from the player). */
+	private List<Skill> knownBuffs(Member state)
+	{
+		buffs(state);
+		return state.knownBuffs;
 	}
 
 	private List<Skill> resolveKit(Member state, int[] ids)
@@ -8979,6 +9184,90 @@ public class PhantomPartyManager
 			state.strongHealKit = resolveKit(state, STRONG_HEAL_PRIORITY);
 		}
 		return state.strongHealKit;
+	}
+
+	/**
+	 * The support skill a module picks for this moment, from every skill of the category the support could cast now; the
+	 * server's own pick when no module answers (see {@link ModuleSupport}).
+	 */
+	private Skill supportChoice(Member state, Creature target, ModuleSupport.Category category, Skill chosen)
+	{
+		if ((chosen == null) || !ModuleSupport.active())
+		{
+			return chosen;
+		}
+		final List<Skill> options = new ArrayList<>();
+		if (category == ModuleSupport.Category.GROUP_HEAL)
+		{
+			addCastable(state, groupHealKit(state), options);
+		}
+		else
+		{
+			addCastable(state, fastHealKit(state), options);
+			addCastable(state, strongHealKit(state), options);
+			final Skill light = lightHeal(state);
+			if (light != null)
+			{
+				addCastable(state, List.of(light), options);
+			}
+		}
+		if (!options.contains(chosen))
+		{
+			options.add(0, chosen);
+		}
+		return ModuleSupport.choose(state.npc, target, category, chosen, options);
+	}
+
+	private void addCastable(Member state, List<Skill> kit, List<Skill> out)
+	{
+		final Player npc = state.npc;
+		for (Skill s : kit)
+		{
+			if (!out.contains(s) && !npc.isSkillDisabled(s) && (npc.getCurrentMp() >= s.getMpConsume()) && PhantomBuffs.canAffordReagent(npc, s))
+			{
+				out.add(s);
+			}
+		}
+	}
+
+	/**
+	 * Re-resolves the support kits (heals, res, recharge, buffs) when the support's known skills changed: a member that
+	 * learns a skill, or a higher level of one it knows, while recruited uses it at once instead of keeping the kit (and the
+	 * old skill levels) it was recruited with.
+	 */
+	private static void refreshSupportKits(Member state)
+	{
+		final long known = skillSignature(state.npc);
+		if (state.supportKitSkills == known)
+		{
+			return;
+		}
+		state.supportKitSkills = known;
+		state.fastHealLookedUp = false;
+		state.strongHealLookedUp = false;
+		state.groupHealLookedUp = false;
+		state.lightHealLookedUp = false;
+		state.lightHeal = null;
+		state.resLookedUp = false;
+		state.rechargeLookedUp = false;
+		state.buffs = null;
+	}
+
+	/**
+	 * A fingerprint of the known skills and their levels: it changes when a skill is learned, forgotten or raised a level
+	 * (a level up replaces the skill object but keeps the skill count). Order independent.
+	 */
+	static long skillSignature(Player player)
+	{
+		long sum = 0;
+		int count = 0;
+		for (Skill skill : player.getAllSkills())
+		{
+			final long key = ((long) skill.getId() << 16) | (skill.getLevel() & 0xFFFF);
+			sum += key * 0x9E3779B97F4A7C15L;
+			count++;
+		}
+		return (sum * 31) + count;
 	}
 
 	/** The first heal in {@code kit} the support can actually cast right now - not disabled, MP covered, reagent in stock. */

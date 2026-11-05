@@ -38,6 +38,10 @@ import org.l2jmobius.gameserver.model.stats.Formulas;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.taskmanagers.GameTimeTaskManager;
+import org.l2jmobius.gameserver.model.actor.instance.Cubic;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
+import org.l2jmobius.gameserver.fermata.combatmeter.CombatOwnership;
+import org.l2jmobius.gameserver.fermata.healing.FermataHealing;
 
 /**
  * Buff Info.<br>
@@ -70,6 +74,12 @@ public class BuffInfo
 	/** If {@code true} then this effect is in use (or has been stop because an Herb took place). */
 	private boolean _isInUse = true;
 	
+	// Fermata Combat Meter. An effect object is a shared template here, so the per-application state lives on this object.
+	private final CombatOwnership _combatOwnership;
+	private Cubic _combatCubic;
+	private volatile long _combatApplicationSequence;
+	private volatile long _combatApplicationEpoch;
+	
 	/**
 	 * Buff Info constructor.
 	 * @param effector
@@ -81,6 +91,7 @@ public class BuffInfo
 		_effector = effector;
 		_effected = effected;
 		_skill = skill;
+		_combatOwnership = (effector != null) && effector.isSummon() ? effector.asSummon().getCombatOwnership() : null;
 		_abnormalTime = Formulas.calcEffectAbnormalTime(effector, effected, skill);
 		_periodStartTicks = GameTimeTaskManager.getInstance().getGameTicks();
 	}
@@ -246,6 +257,8 @@ public class BuffInfo
 			return;
 		}
 		
+		CombatCapture.effectCreated(this);
+		
 		// When effects are initialized, the successfully landed.
 		if (_effected.isPlayer() && (_effected.asPlayer().hasEnteredWorld() || PlayerConfig.SHOW_EFFECT_MESSAGES_ON_LOGIN) && !_skill.isPassive())
 		{
@@ -269,7 +282,10 @@ public class BuffInfo
 			}
 			
 			// Call on start.
-			effect.onStart(_effector, _effected, _skill);
+			try (CombatCapture.Result combatFrame = CombatCapture.effect(_effector, _effected, _skill))
+			{
+				effect.onStart(_effector, _effected, _skill);
+			}
 			
 			// Do not add continuous effect if target just died from the initial effect, otherwise they'll be ticked forever.
 			if (_effected.isDead() && !_skill.isPassive())
@@ -311,7 +327,10 @@ public class BuffInfo
 		if (_isInUse)
 		{
 			// Callback for on action time event.
-			continueForever = effect.onActionTime(_effector, _effected, _skill);
+			try (CombatCapture.Result combatFrame = CombatCapture.periodic(this))
+			{
+				continueForever = FermataHealing.runTick(effect, _effector, _effected, _skill);
+			}
 		}
 		
 		if (!continueForever && _skill.isToggle())
@@ -328,6 +347,37 @@ public class BuffInfo
 				_effected.getEffectList().stopSkillEffects(SkillFinishType.REMOVED, _skill); // Remove the buff from the effect list.
 			}
 		}
+	}
+	
+	public Cubic getCombatCubic()
+	{
+		return _combatCubic;
+	}
+	
+	public void setCombatCubic(Cubic cubic)
+	{
+		_combatCubic = cubic;
+	}
+	
+	public CombatOwnership getCombatOwnership()
+	{
+		return _combatOwnership;
+	}
+	
+	public void setCombatApplication(long epoch, long sequence)
+	{
+		_combatApplicationSequence = sequence;
+		_combatApplicationEpoch = epoch;
+	}
+	
+	public long getCombatApplicationEpoch()
+	{
+		return _combatApplicationEpoch;
+	}
+	
+	public long getCombatApplicationSequence()
+	{
+		return _combatApplicationSequence;
 	}
 	
 	public void finishEffects(boolean broadcast)

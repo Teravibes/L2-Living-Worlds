@@ -28,6 +28,8 @@ import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.network.serverpackets.ServerPacket;
 import org.l2jmobius.gameserver.taskmanagers.AttackStanceTaskManager;
+import org.l2jmobius.gameserver.fermata.partypresence.PartyRetention;
+import org.l2jmobius.gameserver.fermata.spectate.SpectateManager;
 
 /**
  * Handles the disconnection process for a player or client.
@@ -70,6 +72,9 @@ public class Disconnection
 		if (_player != null)
 		{
 			_player.setClient(null);
+			
+			// Fermata: the member is offline from here. Ordinary world cleanup still runs unchanged.
+			PartyRetention.disconnected(_player);
 		}
 	}
 	
@@ -124,6 +129,10 @@ public class Disconnection
 				{
 					LOGGER.warning(getClass().getSimpleName() + ": Autopilot hand-back failed for " + _player.getName() + ": " + e.getMessage());
 				}
+				
+				// Fermata: an observing admin's original location is what gets saved.
+				SpectateManager.disconnected(_player);
+				
 				_player.storeMe();
 				
 				if (_player.isOnline())

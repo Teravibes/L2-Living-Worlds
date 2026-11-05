@@ -1517,6 +1517,22 @@ class LivingVoiceBrainTests(unittest.TestCase):
         self.brain.app.test_client().post("/chat", data="", headers={"X-FPC": "Mirella", "X-Mode": "SHOUTAMBIENT", "X-Player": ""})
         self.assertIn("OR an LFM/LFP ad", self.calls[0])
 
+    def test_living_answer_to_a_player_shout_is_never_an_ad(self):
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "cruma is packed tonight")
+        response = self.brain.app.test_client().post("/chat", data="where is everyone?", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "34", "X-Activity": "hunting in Cruma Tower"})
+        self.assertIn("A real player is talking", self.calls[0])
+        self.assertIn("Do NOT post an LFM/LFP or WTS/WTB ad", self.calls[0])
+        self.assertIn("it is 34; never claim any other", self.calls[0])
+        self.assertEqual("cruma is packed tonight", response.get_data(as_text=True))
+
+    def test_town_fake_answer_to_a_shout_is_unchanged(self):
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "hey there")
+        self.brain.app.test_client().post("/chat", data="where is everyone?", headers={
+            "X-FPC": "Mirella", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true"})
+        self.assertNotIn("WTS/WTB ad", self.calls[0])
+
 
 if __name__ == "__main__":
     unittest.main()

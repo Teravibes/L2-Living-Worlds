@@ -3411,6 +3411,7 @@ public class LivingPopulationManager
 		FakePlayerChatManager.setLivingWhisperLog(this::rememberWhisper);
 		FakePlayerChatManager.setLivingPartyYes(this::onPartyAgreed);
 		FakePlayerChatManager.setLivingTalkSource(this::livingTalk);
+		FakePlayerChatManager.setLivingShoutReplies(this::shoutReply);
 		_executor.scheduleWithFixedDelay(this::safeRelationTick, RELATION_TICK_MS, RELATION_TICK_MS, TimeUnit.MILLISECONDS);
 
 		// Phase 3: the hot/cold handoff runs on the same single thread as the resolver, so cold-row decisions never race
@@ -5852,10 +5853,11 @@ public class LivingPopulationManager
 	}
 
 	/**
-	 * Free living chat (FPC-415, off by default): at most once per interval in the world, a living bot that is online and
-	 * has not shouted for a while says something of its own, picked by sociability. The brain writes the line with its
-	 * real level, class and activity; a line that is an ad or claims another level is dropped. It shares the world's
-	 * public chat budget with every other shout.
+	 * Free living chat (FPC-415): at most once per interval in the world, a living bot that is online and has not shouted
+	 * for a while says something of its own, picked by sociability. The brain writes the line with its real level, class
+	 * and activity; a line that is an ad or claims another level is dropped. It shares the world's public chat budget with
+	 * every other shout, but always leaves one slot of the minute for an event shout. Other living bots may answer it
+	 * ({@link #shoutReply}).
 	 */
 	private void chatterTick(Map<Long, Player> hot, long now, long sim)
 	{
@@ -5869,12 +5871,7 @@ public class LivingPopulationManager
 		final List<Double> weights = new ArrayList<>();
 		for (ColdBot bot : _bots)
 		{
-			if ((bot.getId() <= 0L) || (bot.getName() == null) || ColdLife.DEAD.equals(bot.getActivity()) || ColdLife.loggedOff(bot, sim) || ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()))
-			{
-				continue;
-			}
-			final Player live = hot.get(bot.getId());
-			if (((live != null) && (live.isDead() || !live.isOnline())) || !LivingChatter.mayChat(bot.getShouts(), chatter, shouts.botCooldownMs(), now))
+			if (!canSpeak(bot, hot.get(bot.getId()), sim) || !LivingChatter.mayChat(bot.getShouts(), chatter, shouts.botCooldownMs(), now))
 			{
 				continue;
 			}
@@ -5886,19 +5883,86 @@ public class LivingPopulationManager
 			}
 		}
 		final int chosen = LivingChatter.pick(weights.stream().mapToDouble(Double::doubleValue).toArray(), _random);
-		if ((chosen < 0) || !FakePlayerChatManager.reservePublicChat())
+		if ((chosen < 0) || !FakePlayerChatManager.reserveSparePublicChat())
 		{
 			return;
 		}
 		final ColdBot bot = speakers.get(chosen);
-		final Player live = hot.get(bot.getId());
 		_worldChatAt = now;
 		bot.getShouts().chatted(now); // now, so a slow brain answer cannot make it two lines
+		askShout(bot, hot.get(bot.getId()), "", "", false, 0);
+	}
+
+	/**
+	 * Living bots answer shout (FPC-415, with free chat on): a real player's shout always gets one living bot's answer,
+	 * picked by sociability (quiet bots rarely), and a living bot's line may get another bot's answer, each sociable bot
+	 * rolling FakePlayerBotChatReplyChance, up to FakePlayerBotChatChainDepth hops, like the town fakes.
+	 * @param speakerName who shouted
+	 * @param text what they shouted
+	 * @param human whether a real player shouted
+	 * @param depth the hops so far (0 for a player's shout, 1 for the answer to a bot's own line)
+	 * @return whether a living bot will answer (the town fakes then stay quiet for this shout)
+	 */
+	public boolean shoutReply(String speakerName, String text, boolean human, int depth)
+	{
+		if (!_chatter.enabled() || (speakerName == null) || (text == null) || text.isBlank())
+		{
+			return false;
+		}
+		if (!human && ((depth >= FakePlayersConfig.FAKE_PLAYER_BOT_CHAT_CHAIN_DEPTH) || FakePlayerChatManager.lowContent(text)))
+		{
+			return false; // a thin line ("lol", "gg") never starts a bot thread
+		}
+		final Map<Long, Player> hot = PhantomManager.getInstance().livingPopulationPhantoms();
+		final long sim = LivingClock.now();
+		final List<ColdBot> speakers = new ArrayList<>();
+		final List<Double> weights = new ArrayList<>();
+		for (ColdBot bot : _bots)
+		{
+			if (!canSpeak(bot, hot.get(bot.getId()), sim) || bot.getName().equalsIgnoreCase(speakerName))
+			{
+				continue;
+			}
+			final int sociability = bot.getTraits().sociability();
+			final double weight = human ? LivingChatter.replyWeight(sociability) : LivingChatter.weight(sociability);
+			if ((weight > 0.0) && (human || (_random.nextInt(100) < FakePlayersConfig.FAKE_PLAYER_BOT_CHAT_REPLY_CHANCE)))
+			{
+				speakers.add(bot);
+				weights.add(weight);
+			}
+		}
+		final int chosen = LivingChatter.pick(weights.stream().mapToDouble(Double::doubleValue).toArray(), _random);
+		if ((chosen < 0) || !(human ? FakePlayerChatManager.reservePublicChat() : FakePlayerChatManager.reserveSparePublicChat()))
+		{
+			return false;
+		}
+		final ColdBot bot = speakers.get(chosen);
+		askShout(bot, hot.get(bot.getId()), speakerName, text, human, depth);
+		return true;
+	}
+
+	/** @return whether this living bot can talk in shout now: online, alive, not the crafter. */
+	private static boolean canSpeak(ColdBot bot, Player live, long sim)
+	{
+		if ((bot.getId() <= 0L) || (bot.getName() == null) || ColdLife.DEAD.equals(bot.getActivity()) || ColdLife.loggedOff(bot, sim) || ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()))
+		{
+			return false;
+		}
+		return (live == null) || (!live.isDead() && live.isOnline());
+	}
+
+	/**
+	 * The brain writes the bot's shout (its own line when nothing was heard, else its answer), told its real level, class
+	 * and activity. The line is checked ({@link LivingChatter#accept}), the bot is checked again (the brain is slow: it may
+	 * have died or logged off meanwhile), then it is shouted and other living bots may answer it.
+	 */
+	private void askShout(ColdBot bot, Player live, String speakerName, String heard, boolean human, int depth)
+	{
 		final int level = (live != null) ? live.getLevel() : bot.getLevel();
 		final PlayerClass playerClass = PlayerClass.getPlayerClass((live != null) ? live.getPlayerClass().getId() : bot.getClassId());
 		final String location = (live != null) ? FakePlayerChatManager.nearestLocation(live) : FakePlayerChatManager.nearestLocation(bot.getX(), bot.getY());
 		final String activity = LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown());
-		FakePlayerChatManager.getInstance().askLivingChatter(bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, activity, line ->
+		FakePlayerChatManager.getInstance().askLivingShout(bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, activity, speakerName, heard, human, line ->
 		{
 			final String text = LivingChatter.accept(line, level);
 			if (text == null)
@@ -5906,6 +5970,10 @@ public class LivingPopulationManager
 				return;
 			}
 			final Player speaker = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+			if (!canSpeak(bot, speaker, LivingClock.now()))
+			{
+				return;
+			}
 			final CreatureSay packet = new CreatureSay(speaker, ChatType.SHOUT, bot.getName(), text);
 			for (Player player : World.getInstance().getPlayers())
 			{
@@ -5914,7 +5982,8 @@ public class LivingPopulationManager
 					player.sendPacket(packet);
 				}
 			}
-			bot.getDecisions().add(LivingClock.now(), null, "Chatted in shout: " + text);
+			bot.getDecisions().add(LivingClock.now(), null, (heard.isEmpty() ? "Chatted in shout: " : ("Answered " + speakerName + " in shout: ")) + text);
+			shoutReply(bot.getName(), text, false, depth + 1); // a short "np" to a player does not start a bot thread (lowContent)
 		});
 	}
 

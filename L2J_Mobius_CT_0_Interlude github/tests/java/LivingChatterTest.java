@@ -44,7 +44,12 @@ public class LivingChatterTest
 		check("a level far off is dropped", (LivingChatter.accept("lvl 60 and still no drops", 34) == null) && (LivingChatter.accept("im 52 now lol", 34) == null) && (LivingChatter.accept("my 70 lvl tank says hi", 20) == null));
 		check("numbers that are not levels pass", LivingChatter.accept("spent 80k on ssd today", 20) != null);
 		check("ads are dropped", (LivingChatter.accept("lfm cruma need healer", 34) == null) && (LivingChatter.accept("wts ssd cheap", 34) == null) && (LivingChatter.accept("anyone? pm me", 34) == null));
+		check("a level about a mob or a place passes", (LivingChatter.accept("i killed a level 20 mob lol", 60) != null) && (LivingChatter.accept("anyone know a good lvl 30 spot", 60) != null));
+		check("a three digit level is caught", (LivingChatter.accept("i'm level 100", 60) == null) && (LivingChatter.accept("lvl 100 soon", 60) == null));
+		check("ads in plain words are dropped", (LivingChatter.accept("Need two healers for Cruma", 40) == null) && (LivingChatter.accept("Sell soulshots cheap", 40) == null) && (LivingChatter.accept("looking for party in cruma", 40) == null) && (LivingChatter.accept("need a tank", 40) == null) && (LivingChatter.accept("recruiting for my clan", 40) == null));
+		check("plain talk with need passes", LivingChatter.accept("i need sleep lol, been grinding all day", 40) != null);
 		check("pass, empty and long lines are dropped", (LivingChatter.accept("pass", 34) == null) && (LivingChatter.accept(" ", 34) == null) && (LivingChatter.accept(null, 34) == null) && (LivingChatter.accept("x".repeat(121), 34) == null));
+		check("quiet bots still answer a player, rarely", (LivingChatter.replyWeight(10) == 1.0) && (LivingChatter.replyWeight(80) > LivingChatter.replyWeight(50)));
 		check("quiet bots never talk, sociable ones more", (LivingChatter.weight(20) == 0.0) && (LivingChatter.weight(80) > LivingChatter.weight(50)));
 		final Random dice = new Random(5);
 		int chatty = 0;

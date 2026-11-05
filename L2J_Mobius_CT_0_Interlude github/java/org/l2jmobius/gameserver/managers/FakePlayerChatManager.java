@@ -627,6 +627,17 @@ public class FakePlayerChatManager implements IXmlReader
 		return tryReserve(MESSAGES_THIS_MINUTE, FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE);
 	}
 
+	/**
+	 * Like {@link #reservePublicChat()}, for free chat (FPC-415): it only takes a slot while at least one more stays free
+	 * this minute, so free chat can never use up the room an event shout needs.
+	 * @return whether the slot was taken
+	 */
+	public static boolean reserveSparePublicChat()
+	{
+		startMinuteReset();
+		return tryReserve(MESSAGES_THIS_MINUTE, FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE - 1);
+	}
+
 	/** Post one spontaneous trade line after a jittered delay, then reschedule itself for the next one. */
 	private void scheduleAmbientTrade()
 	{
@@ -2190,6 +2201,12 @@ public class FakePlayerChatManager implements IXmlReader
 	 */
 	private void reactToPlayerShout(Player speaker, String text)
 	{
+		// With free chat on, living bots answer a player's shout and the town fakes stay quiet, so it is never answered twice.
+		final LivingShoutReplies living = _livingShoutReplies;
+		if ((living != null) && living.answer(speaker.getName(), text, true, 0))
+		{
+			return;
+		}
 		if (MESSAGES_THIS_MINUTE.get() >= FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE)
 		{
 			return;
@@ -2973,27 +2990,61 @@ public class FakePlayerChatManager implements IXmlReader
 	}
 
 	/**
-	 * A living bot's free chat line in shout (FPC-415): the brain writes it with the bot's real level, class and activity
-	 * (the activity header marks it as a living bot, so the brain asks for chat, not a party or trade ad). Nothing is
-	 * said when the brain is off.
+	 * A living bot's line in shout (FPC-415): its own free chat when nothing was heard, else its answer to a shout. The
+	 * brain writes it with the bot's real level, class and activity (the activity header marks it as a living bot, so the
+	 * brain asks for chat, not a party or trade ad). Nothing is said when the brain is off.
+	 * @param speakerName who shouted, or empty for free chat
+	 * @param heard what they shouted, or empty for free chat
+	 * @param human whether a real player shouted (the brain then always answers)
 	 * @param onLine told the brain's line (not yet checked), on a brain worker; never told when there is none
 	 */
-	public void askLivingChatter(String botName, int level, String className, String race, String location, String activity, java.util.function.Consumer<String> onLine)
+	public void askLivingShout(String botName, int level, String className, String race, String location, String activity, String speakerName, String heard, boolean human, java.util.function.Consumer<String> onLine)
 	{
 		if ((botName == null) || (onLine == null))
 		{
 			return;
 		}
 		final BotIdentity identity = new BotIdentity(Integer.toString(level), className == null ? "" : className, race == null ? "" : race, "");
+		final boolean own = (heard == null) || heard.isEmpty();
 		scheduleBrainWork(() ->
 		{
-			final String line = callBridge(botName, "SHOUTAMBIENT", "", "", "", location, "", false, null, identity, "", "", activity);
+			final String line = callBridge(botName, own ? "SHOUTAMBIENT" : "SHOUT", "", own ? "" : speakerName, own ? "" : heard, location, "", human, null, identity, "", "", activity);
 			if ((line != null) && !line.isBlank())
 			{
 				final String clean = ANY_TAG.matcher(line).replaceAll("").trim();
 				ThreadPool.schedule(() -> onLine.accept(clean), typingDelayMillis(clean));
 			}
-		}, Rnd.get(FRIEND_THINK_MIN, FRIEND_THINK_MAX));
+		}, own ? Rnd.get(FRIEND_THINK_MIN, FRIEND_THINK_MAX) : Rnd.get(MIN_DELAY, MAX_DELAY));
+	}
+
+	/** Living bots answering shout (FPC-415), registered by the living population. */
+	public interface LivingShoutReplies
+	{
+		/**
+		 * @param speakerName who shouted
+		 * @param text what they shouted
+		 * @param human whether a real player shouted
+		 * @param depth the hops so far
+		 * @return whether a living bot will answer
+		 */
+		boolean answer(String speakerName, String text, boolean human, int depth);
+	}
+
+	private static volatile LivingShoutReplies _livingShoutReplies;
+
+	/** @param replies who answers shout for the living bots, or null */
+	public static void setLivingShoutReplies(LivingShoutReplies replies)
+	{
+		_livingShoutReplies = replies;
+	}
+
+	/**
+	 * @param line a chat line
+	 * @return whether it is too thin to start a bot thread (laughter, an emote, a one-word answer)
+	 */
+	public static boolean lowContent(String line)
+	{
+		return isLowContentBanter(line);
 	}
 
 	/** What a living bot whispers first when it wants a group, when the brain is off or gives nothing. */

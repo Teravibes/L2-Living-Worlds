@@ -2091,6 +2091,11 @@ def chat():
                               "question. Do not merely agree or repeat their key words. If it has nothing useful to add, "
                               "reply with exactly: pass")
 
+                if (mode == "SHOUT") and request.headers.get("X-Activity", "").strip():
+                    # A living bot answering shout (FPC-415): the same answer, but never an ad, and only its real level.
+                    level = request.headers.get("X-Bot-Level", "").strip()
+                    prompt += (" Do NOT post an LFM/LFP or WTS/WTB ad and do not ask people to pm you."
+                               + (f" If you mention your level, it is {level}; never claim any other." if level else ""))
                 if living_chat:
                     grounding = random_knowledge_note(1, allow={"general"}, deny={"town"}, avoid=blocked)
                 elif mode == "SHOUTAMBIENT":

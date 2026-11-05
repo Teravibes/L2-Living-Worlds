@@ -226,7 +226,7 @@ public class LivingPopulationModule implements GameModule
 			Math.max(0.0, context.config().getDouble("TrustClanBonusPercent", 20.0))));
 		// Living Relationships phase 5 (FPC-415): free living chat in shout, off by default.
 		LivingPopulationManager.getInstance().setChatter(new LivingChatter.Settings( //
-			!context.config().getBoolean("LivingShoutEventsOnly", true), //
+			!context.config().getBoolean("LivingShoutEventsOnly", false), //
 			Math.max(10L, context.config().getLong("LivingChatIntervalSeconds", 120L)) * 1000L, //
 			Math.max(1L, context.config().getLong("LivingChatBotCooldownMinutes", 60L)) * 60_000L));
 		LivingPopulationManager.getInstance().setMemoryPrompt("Full".equalsIgnoreCase(context.config().getString("LivingMemoryPrompt", "Short").trim()));

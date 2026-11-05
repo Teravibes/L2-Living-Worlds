@@ -52,9 +52,14 @@ public final class LivingChatter
 	/** Sociability at or below this never chats freely; above it the chance grows with it. */
 	static final int QUIET_SOCIABILITY = 25;
 
-	// "lvl 40", "level 40", "lv40", "40 lvl", "lvl40", "im 40", "i'm 40", "at 40 now"
-	private static final Pattern LEVEL_CLAIM = Pattern.compile("\\b(?:lvl|level|lv)\\s*\\.?\\s*(\\d{1,2})\\b|\\b(\\d{1,2})\\s*(?:lvl|level|lv)\\b|\\bi'?m\\s+(?:now\\s+)?(\\d{1,2})\\b|\\bat\\s+(\\d{1,2})\\s+now\\b", Pattern.CASE_INSENSITIVE);
-	private static final Pattern AD = Pattern.compile("\\b(?:lfm|lfp|lfg|lf\\d|wts|wtb|wtt|selling|buying|pm me)\\b", Pattern.CASE_INSENSITIVE);
+	// "lvl 40", "level 40", "lv40", "40 lvl", "lvl40", "im 40", "i'm 40", "at 40 now" (up to three digits, so "level 100" counts)
+	private static final Pattern LEVEL_CLAIM = Pattern.compile("\\b(?:lvl|level|lv)\\s*\\.?\\s*(\\d{1,3})\\b|\\b(\\d{1,3})\\s*(?:lvl|level|lv)\\b|\\bi'?m\\s+(?:now\\s+)?(\\d{1,3})\\b|\\bat\\s+(\\d{1,3})\\s+now\\b", Pattern.CASE_INSENSITIVE);
+	// A level right before one of these words is about a mob or a place ("a level 20 mob"), not the speaker.
+	private static final Pattern NOT_SELF = Pattern.compile("^\\s*(?:\\+\\s*)?(?:mobs?|monsters?|boss(?:es)?|raids?|rbs?|zones?|areas?|spots?|quests?|dungeons?|places?|camps?)\\b", Pattern.CASE_INSENSITIVE);
+	// Party and trade ads belong to the event shouts: short forms and plain words ("need two healers", "sell ssd cheap").
+	private static final Pattern AD = Pattern.compile("\\b(?:lfm|lfp|lfg|lf\\d?|wts|wtb|wtt|selling|buying|sell|buy|recruiting|cheap|pm me)\\b" //
+		+ "|\\bneed(?:s|ing)?\\s+(?:(?:a|an|one|two|three|some|more|\\d+)\\s+)?(?:healers?|tanks?|buffers?|bishops?|ee|se|pp|bd|sws|dds?|party|pt|members?|people|ppl)\\b" //
+		+ "|\\blooking\\s+for\\s+(?:a\\s+)?(?:party|pt|group|clan|members?|healers?|tanks?|buffers?)\\b", Pattern.CASE_INSENSITIVE);
 
 	/**
 	 * @param sociability the bot's sociability, 0 to 100
@@ -66,9 +71,18 @@ public final class LivingChatter
 	}
 
 	/**
+	 * @param sociability the bot's sociability, 0 to 100
+	 * @return its weight when a real player's shout is answered (quiet bots too, rarely: a player is always answered)
+	 */
+	public static double replyWeight(int sociability)
+	{
+		return Math.max(1, sociability - QUIET_SOCIABILITY);
+	}
+
+	/**
 	 * @param line what the brain wrote
 	 * @param level the speaker's real level
-	 * @return whether every level the line claims is within {@link #LEVEL_SLACK} of the real one
+	 * @return whether every level the line claims for the speaker is within {@link #LEVEL_SLACK} of the real one
 	 */
 	public static boolean levelsFit(String line, int level)
 	{
@@ -78,7 +92,7 @@ public final class LivingChatter
 			for (int group = 1; group <= matcher.groupCount(); group++)
 			{
 				final String value = matcher.group(group);
-				if ((value != null) && (Math.abs(Integer.parseInt(value) - level) > LEVEL_SLACK))
+				if ((value != null) && !NOT_SELF.matcher(line.substring(matcher.end())).find() && (Math.abs(Integer.parseInt(value) - level) > LEVEL_SLACK))
 				{
 					return false;
 				}

@@ -2798,6 +2798,8 @@ public class FakePlayerChatManager implements IXmlReader
 				if (player.isOnline())
 				{
 					player.sendPacket(new CreatureSay(null, ChatType.WHISPER, botName, reply));
+					// The player's own line only: the invite-out-of-the-blue prompt is the server's, not theirs.
+					logLivingWhisper(player, botName, INVITE_OUT_OF_BLUE.equals(message) ? null : message, reply);
 				}
 			}, delay);
 			if (offerYes)
@@ -2809,6 +2811,42 @@ public class FakePlayerChatManager implements IXmlReader
 				offer.onNo().run();
 			}
 		}, Rnd.get(FRIEND_THINK_MIN, FRIEND_THINK_MAX), onComplete));
+	}
+
+	/** Told of each whisper exchange with a living bot (FPC-407): the bot remembers it. */
+	public interface LivingWhisperLog
+	{
+		/**
+		 * @param player the player
+		 * @param botName the bot
+		 * @param playerLine what the player whispered, or null (the bot spoke first, or the line was the server's own)
+		 * @param botLine what the bot answered, or null
+		 */
+		void exchanged(Player player, String botName, String playerLine, String botLine);
+	}
+
+	private static volatile LivingWhisperLog _livingWhisperLog;
+
+	/** @param log who is told of living bot whisper exchanges, or null */
+	public static void setLivingWhisperLog(LivingWhisperLog log)
+	{
+		_livingWhisperLog = log;
+	}
+
+	private static void logLivingWhisper(Player player, String botName, String playerLine, String botLine)
+	{
+		final LivingWhisperLog log = _livingWhisperLog;
+		if (log != null)
+		{
+			try
+			{
+				log.exchanged(player, botName, playerLine, botLine);
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(java.util.logging.Level.WARNING, "Living whisper log failed: " + e.getMessage(), e);
+			}
+		}
 	}
 
 	/**
@@ -2849,6 +2887,7 @@ public class FakePlayerChatManager implements IXmlReader
 				if (player.isOnline())
 				{
 					player.sendPacket(new CreatureSay(null, ChatType.WHISPER, botName, line));
+					logLivingWhisper(player, botName, null, line);
 				}
 			}, typingDelayMillis(line));
 		}, Rnd.get(FRIEND_THINK_MIN, FRIEND_THINK_MAX), onComplete));

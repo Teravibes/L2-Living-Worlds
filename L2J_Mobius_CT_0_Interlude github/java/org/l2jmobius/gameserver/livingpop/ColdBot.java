@@ -73,6 +73,7 @@ public class ColdBot
 	private final PartyHistory _partners = new PartyHistory(); // who it partied with, saved in stats_json
 	private final ClanLife _clanLife = new ClanLife(); // its time in clans (joined, left, mood), saved in stats_json
 	private final ShoutLog _shouts = new ShoutLog(); // what it last shouted about and its shout cooldowns, saved in stats_json
+	private final Relationships _relationships = new Relationships(); // what it remembers about real players, saved in its own column (relationships)
 	private volatile long _soulshots;
 	private volatile int _arrowItem; // the arrows it carries for its bow (0 = none)
 	private volatile long _arrows;
@@ -1587,6 +1588,34 @@ public class ColdBot
 	public ShoutLog getShouts()
 	{
 		return _shouts;
+	}
+
+	/** @return what it remembers about the real players it dealt with (FPC-407), saved in its row */
+	public Relationships getRelationships()
+	{
+		return _relationships;
+	}
+
+	/**
+	 * Loads the {@code relationships} column value. Unreadable content is ignored (the bot starts remembering nobody) so it
+	 * never blocks loading the bot.
+	 * @param json the stored value, or null
+	 */
+	public void loadRelationships(String json)
+	{
+		Object parsed = null;
+		if ((json != null) && !json.isBlank())
+		{
+			try
+			{
+				parsed = Json.parse(json);
+			}
+			catch (Exception e)
+			{
+				parsed = null;
+			}
+		}
+		_relationships.loadJson(parsed);
 	}
 
 	/** @return its real clan's id, 0 for none */

@@ -644,6 +644,11 @@ clan in a line is the bot's real one, and the lines are fixed, so it works with 
 budget `FakePlayerMaxPublicChatsPerMinute` (FakePlayers.ini) with the town fakes; `FakePlayerPublicChat = False` there
 silences the town fakes' public chat. What each bot last shouted is saved with it, so a restart neither repeats a shout
 nor resets a cooldown. Settings: `LivingShouts` and the `LivingShout*` keys in `config/module.ini`.
+## What bots remember about players
+
+Each living bot remembers up to 10 players: how often they met, partied and for how long, how often the player attacked it, killed it or resurrected it, and scores for familiarity, trust and resentment. It also keeps the last 12 whisper lines with each player (dropped after 14 days). Resentment fades a little each day, but a player who killed the bot is never fully forgiven. A pet or summon counts as its owner; olympiad matches, duels, party members and fair PvP do not count. It is saved in the bot's row (`relationships` column, added on startup), so it survives restarts.
+
+A dead live bot accepts a resurrection on its own, since it has no window to click. Nothing else changes behavior yet: a later update makes bots talk and act on it.
 
 ## Castle sieges (living clans)
 

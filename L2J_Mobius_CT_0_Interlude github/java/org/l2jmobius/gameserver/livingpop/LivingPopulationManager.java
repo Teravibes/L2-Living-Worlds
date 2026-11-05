@@ -60,10 +60,13 @@ import org.l2jmobius.gameserver.config.RatesConfig;
 import org.l2jmobius.gameserver.data.sql.CharInfoTable;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
+import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.NpcData;
 import org.l2jmobius.gameserver.data.xml.PlayerTemplateData;
 import org.l2jmobius.gameserver.data.xml.SkillTreeData;
 import org.l2jmobius.gameserver.model.events.EventType;
+import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDamageReceived;
+import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDeath;
 import org.l2jmobius.gameserver.model.events.holders.actor.npc.attackable.OnAttackableKill;
 import org.l2jmobius.gameserver.model.events.listeners.AbstractEventListener;
 import org.l2jmobius.gameserver.model.events.listeners.ConsumerEventListener;
@@ -80,6 +83,7 @@ import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.modules.Json;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.groups.PartyDistributionType;
 import org.l2jmobius.gameserver.network.serverpackets.AskJoinParty;
 import org.l2jmobius.gameserver.model.actor.Npc;
@@ -1497,6 +1501,17 @@ public class LivingPopulationManager
 	public void setClans(boolean on)
 	{
 		_clansOn = on;
+	}
+
+	/** Living bot shouts (module.ini LivingShouts and the LivingShout* keys); set before {@link #start}. */
+	private volatile LivingShouts.Settings _shoutSettings = LivingShouts.Settings.defaults();
+	private volatile long _worldLfpAt; // the last looking-for-party shout of any bot (not saved: only spaces lines out)
+	private volatile long _worldRecruitAt; // the last clan recruiting shout of any bot (not saved, the same)
+
+	/** @param settings the living bot shout tuning */
+	public void setShouts(LivingShouts.Settings settings)
+	{
+		_shoutSettings = (settings == null) ? LivingShouts.Settings.defaults() : settings;
 	}
 
 	/** Whether the raid director is idle though raids are on (no zone model, no gear data, no travel): raid stops are then dropped as with raids off. */
@@ -3376,6 +3391,16 @@ public class LivingPopulationManager
 			LOGGER.info("LivingPopulation: the cold simulation runs at " + LivingClock.speed() + "x (SimSpeed). Bots do not go hot at this speed.");
 		}
 		_executor.scheduleWithFixedDelay(this::safeSnapshotTick, config.snapshotIntervalMs(), config.snapshotIntervalMs(), TimeUnit.MILLISECONDS);
+		if (_shoutSettings.enabled())
+		{
+			// Living bot shouts: at most one per pass, inside the world public chat budget the town fakes share.
+			final long shoutMs = Math.max(5_000L, _shoutSettings.intervalMs());
+			_executor.scheduleWithFixedDelay(this::safeShoutTick, shoutMs, shoutMs, TimeUnit.MILLISECONDS);
+		}
+		// What each bot remembers about real players (FPC-407): whispers come from the chat manager, parties and fights
+		// from a pass over the live bots.
+		FakePlayerChatManager.setLivingWhisperLog(this::rememberWhisper);
+		_executor.scheduleWithFixedDelay(this::safeRelationTick, RELATION_TICK_MS, RELATION_TICK_MS, TimeUnit.MILLISECONDS);
 
 		// Phase 3: the hot/cold handoff runs on the same single thread as the resolver, so cold-row decisions never race
 		// each other; only the actual character spawn/despawn is dispatched to the game thread from inside the handoff.
@@ -3432,6 +3457,7 @@ public class LivingPopulationManager
 			}
 		}
 		stopRaidMeasurer();
+		endPartyMemories(System.currentTimeMillis()); // before the hot bots' rows are saved below
 		_handoff.quiesceForShutdown(SHUTDOWN_HANDOFF_MS);
 	}
 
@@ -5440,6 +5466,341 @@ public class LivingPopulationManager
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: handoff tick failed: " + e.getMessage(), e);
 		}
+	}
+
+	/** How often the pass over the live bots looks at their parties and puts its listeners on new characters (FPC-407). */
+	private static final long RELATION_TICK_MS = 10_000L;
+	/** Hits from one player closer together than this are one fight (one attack remembered). */
+	private static final long FIGHT_GAP_MS = 120_000L;
+	private final Map<String, Long> _partyTogether = new ConcurrentHashMap<>(); // "botId:charId" -> since when the bot and the player share a party
+	private final Map<Long, Player> _relationWatched = new ConcurrentHashMap<>(); // bot id -> the live character carrying the fight listeners
+	private final Map<String, Long> _fightAt = new ConcurrentHashMap<>(); // "botId:charId" -> the last hit, to group hits into one fight
+
+	/** @return whether this is a real player at a game client (not a bot of any kind) */
+	private static boolean isHuman(Player player)
+	{
+		return (player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot();
+	}
+
+	/** A whisper exchange with a living bot (FakePlayerChatManager.LivingWhisperLog): the bot remembers the player and the lines. */
+	private void rememberWhisper(Player player, String botName, String playerLine, String botLine)
+	{
+		if (!isHuman(player))
+		{
+			return;
+		}
+		final ColdBot bot = botNamed(botName);
+		if (bot != null)
+		{
+			bot.getRelationships().whisper(player.getObjectId(), player.getName(), playerLine, botLine, System.currentTimeMillis());
+		}
+	}
+
+	private void safeRelationTick()
+	{
+		if (_closing)
+		{
+			return;
+		}
+		try
+		{
+			relationTick();
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: relationship pass failed: " + e.getMessage(), e);
+		}
+	}
+
+	/**
+	 * The pass over the live bots (FPC-407): a bot that shares a party with a real player remembers the party once when it
+	 * starts and the time together when it ends (the one place either is recorded, so a bot going hot again cannot count a
+	 * party twice); a new live character gets the listeners that remember who hits and kills it.
+	 */
+	private void relationTick()
+	{
+		final long now = System.currentTimeMillis();
+		final Map<Long, Player> live = PhantomManager.getInstance().livingPopulationPhantoms();
+		final Set<String> together = new HashSet<>();
+		for (Map.Entry<Long, Player> entry : live.entrySet())
+		{
+			final long botId = entry.getKey();
+			final Player character = entry.getValue();
+			if (_relationWatched.get(botId) != character)
+			{
+				watchFights(botId, character);
+			}
+			final org.l2jmobius.gameserver.model.groups.Party party = character.getParty();
+			if (party == null)
+			{
+				continue;
+			}
+			for (Player member : party.getMembers())
+			{
+				if (!isHuman(member))
+				{
+					continue;
+				}
+				final String key = botId + ":" + member.getObjectId();
+				together.add(key);
+				if (_partyTogether.putIfAbsent(key, now) == null)
+				{
+					final ColdBot bot = botById(botId);
+					if (bot != null)
+					{
+						bot.getRelationships().partyStarted(member.getObjectId(), member.getName(), now);
+					}
+				}
+			}
+		}
+		for (Map.Entry<String, Long> entry : new ArrayList<>(_partyTogether.entrySet()))
+		{
+			if (!together.contains(entry.getKey()) && _partyTogether.remove(entry.getKey(), entry.getValue()))
+			{
+				endPartyMemory(entry.getKey(), entry.getValue(), now);
+			}
+		}
+		_relationWatched.keySet().removeIf(id -> !live.containsKey(id)); // gone cold: its character is gone
+		_fightAt.values().removeIf(at -> (now - at) > FIGHT_GAP_MS);
+	}
+
+	/** Every party a bot shares with a real player ends now (the server stops): the time together is remembered. */
+	private void endPartyMemories(long now)
+	{
+		for (Map.Entry<String, Long> entry : new ArrayList<>(_partyTogether.entrySet()))
+		{
+			if (_partyTogether.remove(entry.getKey(), entry.getValue()))
+			{
+				endPartyMemory(entry.getKey(), entry.getValue(), now);
+			}
+		}
+	}
+
+	private void endPartyMemory(String key, long since, long now)
+	{
+		final int colon = key.indexOf(':');
+		final ColdBot bot = botById(Long.parseLong(key.substring(0, colon)));
+		if (bot != null)
+		{
+			bot.getRelationships().partyEnded(Long.parseLong(key.substring(colon + 1)), null, now - since, now);
+		}
+	}
+
+	/** Puts the listeners that remember who hits and kills a live bot on its character (once per character). */
+	private void watchFights(long botId, Player character)
+	{
+		final boolean has = character.getListeners(EventType.ON_CREATURE_DAMAGE_RECEIVED).stream().anyMatch(listener -> listener.getOwner() == this);
+		if (!has)
+		{
+			character.addListener(new ConsumerEventListener(character, EventType.ON_CREATURE_DAMAGE_RECEIVED, (OnCreatureDamageReceived event) -> onBotHit(botId, character, event.getAttacker()), this));
+			character.addListener(new ConsumerEventListener(character, EventType.ON_CREATURE_DEATH, (OnCreatureDeath event) -> onBotKilled(botId, character, event.getAttacker()), this));
+		}
+		_relationWatched.put(botId, character);
+	}
+
+	/**
+	 * @param character the live bot
+	 * @param attacker who hurt it
+	 * @param startedFight whether this player already started a fight with it moments ago (then the bot fighting back,
+	 *            flagged, does not clear the player)
+	 * @return the real player behind the attack (the player itself, or the owner of its pet or summon: Summon.asPlayer is its owner), or null when it is
+	 *         no player's doing to hold against them: a monster, a bot, a duel or the Olympiad, a party member, or the bot
+	 *         started it (it was flagged or a player killer)
+	 */
+	private static Player blamed(Player character, org.l2jmobius.gameserver.model.actor.Creature attacker, boolean startedFight)
+	{
+		final Player player = (attacker == null) ? null : attacker.asPlayer();
+		if (!isHuman(player) || (player == character) || player.isInOlympiadMode() || player.isInDuel() || character.isInDuel())
+		{
+			return null;
+		}
+		if ((character.getParty() != null) && (character.getParty() == player.getParty()))
+		{
+			return null;
+		}
+		if (!startedFight && ((character.getPvpFlag() != 0) || (character.getKarma() > 0)))
+		{
+			return null; // it was fighting players itself, or is a player killer: fair game
+		}
+		return player;
+	}
+
+	private void onBotHit(long botId, Player character, org.l2jmobius.gameserver.model.actor.Creature attacker)
+	{
+		final Player acting = (attacker == null) ? null : attacker.asPlayer();
+		final long now = System.currentTimeMillis();
+		final Long started = (acting == null) ? null : _fightAt.get(botId + ":" + acting.getObjectId());
+		final Player player = blamed(character, attacker, (started != null) && ((now - started) <= FIGHT_GAP_MS));
+		if (player == null)
+		{
+			return;
+		}
+		final Long last = _fightAt.put(botId + ":" + player.getObjectId(), now);
+		if ((last == null) || ((now - last) > FIGHT_GAP_MS))
+		{
+			final ColdBot bot = botById(botId);
+			if (bot != null)
+			{
+				bot.getRelationships().attacked(player.getObjectId(), player.getName(), now);
+			}
+		}
+	}
+
+	private void onBotKilled(long botId, Player character, org.l2jmobius.gameserver.model.actor.Creature killer)
+	{
+		final Player acting = (killer == null) ? null : killer.asPlayer();
+		final long now = System.currentTimeMillis();
+		final Long started = (acting == null) ? null : _fightAt.get(botId + ":" + acting.getObjectId());
+		final Player player = blamed(character, killer, (started != null) && ((now - started) <= FIGHT_GAP_MS));
+		if (player == null)
+		{
+			return;
+		}
+		final ColdBot bot = botById(botId);
+		if (bot != null)
+		{
+			bot.getRelationships().killed(player.getObjectId(), player.getName(), now);
+		}
+	}
+
+	/**
+	 * Someone offered to resurrect a live bot (stock hook in Player.reviveRequest, FPC-407). A bot has no client to answer the
+	 * confirm box, so it accepts here; when a real player raised it, the bot remembers that (once per death: the request is
+	 * answered right away, so a second offer for the same death never reaches this point).
+	 * @param character the dead live bot
+	 * @param reviver who cast the resurrection
+	 */
+	public void resurrectionOffered(Player character, Player reviver)
+	{
+		try
+		{
+			final long botId = PhantomManager.getInstance().livingBotIdOf(character);
+			if ((botId <= 0) || !character.isReviveRequested() || character.isRevivingPet())
+			{
+				return;
+			}
+			character.reviveAnswer(1);
+			if (character.isDead() || !isHuman(reviver) || (reviver == character))
+			{
+				return;
+			}
+			final ColdBot bot = botById(botId);
+			if (bot != null)
+			{
+				bot.getRelationships().resurrected(reviver.getObjectId(), reviver.getName(), System.currentTimeMillis());
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: resurrection answer failed: " + e.getMessage(), e);
+		}
+	}
+
+	private void safeShoutTick()
+	{
+		if (_closing)
+		{
+			return;
+		}
+		try
+		{
+			shoutTick();
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: shout pass failed: " + e.getMessage(), e);
+		}
+	}
+
+	/** One bot fitting its shout in the world chat budget for a living bot shout. */
+	private record ShoutCandidate(ColdBot bot, Player live, LivingShouts.Facts facts, LivingShouts.Shout shout)
+	{
+	}
+
+	/**
+	 * One shout pass (FPC-406): every living bot is looked at, what is no longer news is settled without a shout, and the most
+	 * important shout any bot could give (a raid kill first, a looking-for-party line last) goes out server wide, if the world
+	 * public chat budget (FakePlayerMaxPublicChatsPerMinute, shared with the town fakes) has room. Nothing is said while no real
+	 * player is online. Runs on the simulation thread.
+	 */
+	private void shoutTick()
+	{
+		final LivingShouts.Settings settings = _shoutSettings;
+		if (!settings.enabled() || (humanPlayerLevels().length == 0))
+		{
+			return;
+		}
+		final long now = System.currentTimeMillis();
+		final long sim = LivingClock.now();
+		final LivingClans clans = _clans;
+		final List<ShoutCandidate> candidates = new ArrayList<>();
+		for (ColdBot bot : _bots)
+		{
+			if ((bot.getId() <= 0L) || (bot.getName() == null) || ColdLife.DEAD.equals(bot.getActivity()) || ColdLife.loggedOff(bot, sim))
+			{
+				continue;
+			}
+			final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+			if ((live != null) && (live.isDead() || !live.isOnline()))
+			{
+				continue;
+			}
+			final int level = (live != null) ? live.getLevel() : bot.getLevel();
+			final int classId = (live != null) ? live.getPlayerClass().getId() : bot.getClassId();
+			final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
+			if (playerClass == null)
+			{
+				continue;
+			}
+			final ShoutLog log = bot.getShouts();
+			final int told = log.classId();
+			final PlayerClass toldClass = (told >= 0) ? PlayerClass.getPlayerClass(told) : null;
+			final int boss = log.raidBoss();
+			final NpcTemplate bossTemplate = (boss > 0) ? NpcData.getInstance().getTemplate(boss) : null;
+			// A cold hunter that wants a group and has none: a player can invite it by name (onPartyInvite) or whisper it.
+			final boolean lookingForParty = (live == null) && bot.wantsParty() && (bot.getParty() == 0L) && ColdLife.isHunting(bot.getActivity());
+			String recruitClan = null;
+			int clanLevel = 0;
+			if ((clans != null) && (bot.getClanId() != 0L) && clans.isLivingClan((int) bot.getClanId()))
+			{
+				final Clan clan = ClanTable.getInstance().getClan((int) bot.getClanId());
+				if ((clan != null) && (clan.getLeaderId() == bot.getCharId()) && (clan.getMembersCount() < clan.getMaxNrOfMembers(ClanRules.MAIN)))
+				{
+					recruitClan = clan.getName();
+					clanLevel = clan.getLevel();
+				}
+			}
+			final LivingShouts.Facts facts = new LivingShouts.Facts(level, classId, playerClass.level(), (toldClass == null) ? 0 : toldClass.level(), displayName(playerClass), bot.getZone(), lookingForParty, recruitClan, clanLevel, (bossTemplate == null) ? null : bossTemplate.getName());
+			final LivingShouts.Shout shout = LivingShouts.consider(log, facts, settings, now, _worldLfpAt, _worldRecruitAt, _random);
+			if (shout != null)
+			{
+				candidates.add(new ShoutCandidate(bot, live, facts, shout));
+			}
+		}
+		final ShoutCandidate best = LivingShouts.pick(candidates, ShoutCandidate::shout, _random);
+		if ((best == null) || !FakePlayerChatManager.reservePublicChat())
+		{
+			return; // offered again on the next pass
+		}
+		final CreatureSay packet = new CreatureSay(best.live(), ChatType.SHOUT, best.bot().getName(), best.shout().line());
+		for (Player player : World.getInstance().getPlayers())
+		{
+			if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot())
+			{
+				player.sendPacket(packet);
+			}
+		}
+		LivingShouts.sent(best.bot().getShouts(), best.shout(), best.facts(), now);
+		if (best.shout().kind() == LivingShouts.Kind.LFP)
+		{
+			_worldLfpAt = now;
+			FakePlayerChatManager.openLivingParty(best.bot().getName()); // an invite answering the shout is taken
+		}
+		else if (best.shout().kind() == LivingShouts.Kind.RECRUIT)
+		{
+			_worldRecruitAt = now;
+		}
+		best.bot().getDecisions().add(LivingClock.now(), null, "Shouted: " + best.shout().line());
 	}
 
 	private void safeSnapshotTick()

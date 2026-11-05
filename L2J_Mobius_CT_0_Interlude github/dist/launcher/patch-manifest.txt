@@ -22,6 +22,7 @@
 #     stale path can't ship a broken patch.
 #
 # ---- current release -------------------------------------------------------
+# Hunters fight back when a monster attacks them (FPC-405): Java only (in the jar).
 # Town bot store prices (FPC-397): Java only (in the jar) plus tools/l2admin/index.html (listed below). New Rates.ini
 # keys FakePlayerStoreRecipePriceMultiplier, FakePlayerStoreMaterialPriceMultiplier,
 # FakePlayerStoreBlessedScrollPriceMultiplier (2.5), FakePlayerStoreCategoryPriceExcludedItems, and (FPC-398)
@@ -46,6 +47,9 @@ game/modules/living-population/MODULE.md
 game/modules/living-population/config/module.ini
 game/modules/living-population/scripts/LivingPopulationModule.java
 # Shutdown save and cold bodies fixes (FPC-402, FPC-403): Java only (in the jar).
+# Living bots shout real events (FPC-406): Java (in the jar) plus the living-population module.ini (new LivingShout*
+# keys), LivingPopulationModule.java and MODULE.md, FakePlayers.ini (new FakePlayerPublicChat) and
+# tools/l2admin/index.html, all listed above. module.ini and FakePlayers.ini overwrite the tester's copies.
 #
 # ---- previous release (kept so a tester one release behind catches up) ----
 # Fermata client support: the server side of the Fermata client features. Java in the jar plus these data files.

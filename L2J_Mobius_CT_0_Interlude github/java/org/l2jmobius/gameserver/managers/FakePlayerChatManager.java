@@ -173,6 +173,7 @@ public class FakePlayerChatManager implements IXmlReader
 		private static final AtomicInteger MESSAGES_THIS_MINUTE = new AtomicInteger();
 	private static final AtomicInteger TRADE_OFFERS_THIS_MINUTE = new AtomicInteger();
 	private static boolean SOCIAL_STARTED = false;
+	private static final AtomicBoolean MINUTE_RESET_STARTED = new AtomicBoolean();
 	// Base ambient intervals in ms, captured once at startup from config; each cycle self-reschedules with jitter.
 	private static long AMBIENT_TRADE_BASE_MS;
 	private static long AMBIENT_SHOUT_BASE_MS;
@@ -578,11 +579,7 @@ public class FakePlayerChatManager implements IXmlReader
 			return;
 		}
 		SOCIAL_STARTED = true;
-		ThreadPool.scheduleAtFixedRate(() ->
-		{
-			MESSAGES_THIS_MINUTE.set(0);
-			TRADE_OFFERS_THIS_MINUTE.set(0);
-		}, 60000, 60000); // reset rate caps each minute
+		startMinuteReset();
 		// The timers stay on the game ThreadPool, but the ambient body does blocking brain work, so it runs on the
 		// dedicated brain executor (FPC-020). Cadence comes from config (seconds -> ms), clamped to a 5s floor so a
 		// mistyped 0 cannot busy-spin the timer. The base interval is read once here, so an interval change applies on
@@ -604,6 +601,30 @@ public class FakePlayerChatManager implements IXmlReader
 	private static long jitteredDelay(long baseMs)
 	{
 		return Rnd.get((long) (baseMs * 0.6), (long) (baseMs * 1.4));
+	}
+
+	/** Starts the once-a-minute reset of the public chat caps, once (the town fakes' chat or the living bot shouts start it). */
+	private static void startMinuteReset()
+	{
+		if (MINUTE_RESET_STARTED.compareAndSet(false, true))
+		{
+			ThreadPool.scheduleAtFixedRate(() ->
+			{
+				MESSAGES_THIS_MINUTE.set(0);
+				TRADE_OFFERS_THIS_MINUTE.set(0);
+			}, 60000, 60000); // reset rate caps each minute
+		}
+	}
+
+	/**
+	 * Takes one line from the world public chat budget (FakePlayerMaxPublicChatsPerMinute) for a line that is not a town fake's:
+	 * the living bot shouts (FPC-406) share the cap with the town fakes, so the two together never flood the channels.
+	 * @return whether the line may go out this minute
+	 */
+	public static boolean reservePublicChat()
+	{
+		startMinuteReset(); // works with the town fakes' chat off too
+		return tryReserve(MESSAGES_THIS_MINUTE, FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE);
 	}
 
 	/** Post one spontaneous trade line after a jittered delay, then reschedule itself for the next one. */
@@ -2281,6 +2302,10 @@ public class FakePlayerChatManager implements IXmlReader
 
 	private void botSpeaks(Npc bot, String speakerName, String overheard, String channel, boolean human, int depth)
 	{
+		if (!FakePlayersConfig.FAKE_PLAYER_PUBLIC_CHAT)
+		{
+			return; // FakePlayerPublicChat = False: town fakes say nothing on shout, trade or say (whispers and stores go on)
+		}
 		if (MESSAGES_THIS_MINUTE.get() >= FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE)
 		{
 			return;
@@ -2438,7 +2463,7 @@ public class FakePlayerChatManager implements IXmlReader
 
 	private void ambientTradeChat()
 	{
-		if (!SOCIAL_ENABLED || (MESSAGES_THIS_MINUTE.get() >= FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE))
+		if (!SOCIAL_ENABLED || !FakePlayersConfig.FAKE_PLAYER_PUBLIC_CHAT || (MESSAGES_THIS_MINUTE.get() >= FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE))
 		{
 			return;
 		}
@@ -2456,7 +2481,7 @@ public class FakePlayerChatManager implements IXmlReader
 	/** Spontaneous shout: a random bot posts global chit-chat or an LFM/looking-for-party ad now and then. */
 	private void ambientShoutChat()
 	{
-		if (!SOCIAL_ENABLED || (MESSAGES_THIS_MINUTE.get() >= FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE))
+		if (!SOCIAL_ENABLED || !FakePlayersConfig.FAKE_PLAYER_PUBLIC_CHAT || (MESSAGES_THIS_MINUTE.get() >= FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE))
 		{
 			return;
 		}
@@ -2773,6 +2798,8 @@ public class FakePlayerChatManager implements IXmlReader
 				if (player.isOnline())
 				{
 					player.sendPacket(new CreatureSay(null, ChatType.WHISPER, botName, reply));
+					// The player's own line only: the invite-out-of-the-blue prompt is the server's, not theirs.
+					logLivingWhisper(player, botName, INVITE_OUT_OF_BLUE.equals(message) ? null : message, reply);
 				}
 			}, delay);
 			if (offerYes)
@@ -2784,6 +2811,42 @@ public class FakePlayerChatManager implements IXmlReader
 				offer.onNo().run();
 			}
 		}, Rnd.get(FRIEND_THINK_MIN, FRIEND_THINK_MAX), onComplete));
+	}
+
+	/** Told of each whisper exchange with a living bot (FPC-407): the bot remembers it. */
+	public interface LivingWhisperLog
+	{
+		/**
+		 * @param player the player
+		 * @param botName the bot
+		 * @param playerLine what the player whispered, or null (the bot spoke first, or the line was the server's own)
+		 * @param botLine what the bot answered, or null
+		 */
+		void exchanged(Player player, String botName, String playerLine, String botLine);
+	}
+
+	private static volatile LivingWhisperLog _livingWhisperLog;
+
+	/** @param log who is told of living bot whisper exchanges, or null */
+	public static void setLivingWhisperLog(LivingWhisperLog log)
+	{
+		_livingWhisperLog = log;
+	}
+
+	private static void logLivingWhisper(Player player, String botName, String playerLine, String botLine)
+	{
+		final LivingWhisperLog log = _livingWhisperLog;
+		if (log != null)
+		{
+			try
+			{
+				log.exchanged(player, botName, playerLine, botLine);
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(java.util.logging.Level.WARNING, "Living whisper log failed: " + e.getMessage(), e);
+			}
+		}
 	}
 
 	/**
@@ -2824,6 +2887,7 @@ public class FakePlayerChatManager implements IXmlReader
 				if (player.isOnline())
 				{
 					player.sendPacket(new CreatureSay(null, ChatType.WHISPER, botName, line));
+					logLivingWhisper(player, botName, null, line);
 				}
 			}, typingDelayMillis(line));
 		}, Rnd.get(FRIEND_THINK_MIN, FRIEND_THINK_MAX), onComplete));
@@ -2837,6 +2901,21 @@ public class FakePlayerChatManager implements IXmlReader
 	public static boolean isLivingPartyAgreed(Player player, String botName)
 	{
 		return (player != null) && (botName != null) && isPartyAgreed(player, botName);
+	}
+
+	/**
+	 * A living bot shouted that it looks for a party (FPC-406): like a town fake's LFM, it takes anyone's invite for a while,
+	 * so a player who answers the shout with an invite is not turned down. The level gap and the other invite rules still apply.
+	 * @param botName the bot
+	 */
+	public static void openLivingParty(String botName)
+	{
+		if (botName != null)
+		{
+			final long now = System.currentTimeMillis();
+			prunePartyTalk(now);
+			PARTY_OPEN.put(botName.toLowerCase(), now + PARTY_AGREED_MS);
+		}
 	}
 
 	/**

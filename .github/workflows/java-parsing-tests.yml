@@ -16,6 +16,7 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomBuffReservations.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomPvpManager.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomOlympiadRules.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/olympiad/OlympiadRewardRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomEncounterRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/TownFakeInviteRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerGrudgeRules.java"
@@ -53,6 +54,7 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomBuffReservations.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomPvpManager.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomOlympiadRules.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/olympiad/OlympiadRewardRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomEncounterRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/TownFakeInviteRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerGrudgeRules.java"
@@ -109,6 +111,7 @@ jobs:
             "java/org/l2jmobius/gameserver/managers/PhantomBuffReservations.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomPvpManager.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomOlympiadRules.java" \
+            "java/org/l2jmobius/gameserver/model/olympiad/OlympiadRewardRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomEncounterRules.java" \
             "java/org/l2jmobius/gameserver/managers/TownFakeInviteRules.java" \
             "java/org/l2jmobius/gameserver/managers/FakePlayerGrudgeRules.java" \
@@ -179,6 +182,9 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/BotParties.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotTraits.java" \
             "java/org/l2jmobius/gameserver/livingpop/PartyHistory.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ShoutLog.java" \
+            "java/org/l2jmobius/gameserver/livingpop/LivingShouts.java" \
+            "java/org/l2jmobius/gameserver/livingpop/Relationships.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanLife.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanGoals.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanHooks.java" \
@@ -199,6 +205,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/CarriedState.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdCursed.java" \
             "java/org/l2jmobius/gameserver/livingpop/Sepulchers.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ResolverShutdown.java" \
             tests/java/*.java
           java -cp build/test-classes FakePlayerChatParsingTest
           java -cp build/test-classes FakePlayerStorePricingTest
@@ -208,6 +215,7 @@ jobs:
           java -cp build/test-classes PhantomBuffReservationsTest
           java -cp build/test-classes PhantomPvpManagerTest
           java -cp build/test-classes PhantomOlympiadRulesTest
+          java -cp build/test-classes OlympiadRewardRulesTest
           java -cp build/test-classes PhantomEncounterRulesTest
           java -cp build/test-classes PhantomFightRulesTest
           java -cp build/test-classes LootHandoverRulesTest
@@ -234,6 +242,9 @@ jobs:
           java -cp build/test-classes BotItemsTest
           java -cp build/test-classes EnchantRatesTest
           java -cp build/test-classes QuestBookTest
+          java -cp build/test-classes ResolverShutdownTest
+          java -cp build/test-classes LivingShoutsTest
+          java -cp build/test-classes RelationshipsTest
 
       - name: Set up Node
         uses: actions/setup-node@v4

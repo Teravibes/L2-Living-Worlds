@@ -7382,7 +7382,7 @@ public class PhantomManager implements IXmlReader
 
 	/**
 	 * Switches a companion's own soulshots and/or spiritshots (matching its weapon grade; both for a caster that also
-	 * melees) and its best healing potion to
+	 * melees), the beast shots it carries for its servitor or pet, and its best healing potion to
 	 * auto-use. Runtime settings only: nothing is added to its inventory.
 	 */
 	private static void armCompanionSupplies(Player companion, boolean mage)
@@ -7399,6 +7399,17 @@ public class PhantomManager implements IXmlReader
 				{
 					companion.addAutoSoulShot(item.getId());
 				}
+			}
+		}
+		// FPC-410: a servitor only fires beast shots that are on its owner's auto shot list. A real player's client turns
+		// them on; a companion has no client, so its own beast shots are switched on here. They fire only while it has a
+		// servitor out (Summon.rechargeShots), and only from its own stock.
+		for (Item item : companion.getInventory().getItems())
+		{
+			final ActionType action = item.getTemplate().getDefaultAction();
+			if ((action == ActionType.SUMMON_SOULSHOT) || (action == ActionType.SUMMON_SPIRITSHOT))
+			{
+				companion.addAutoSoulShot(item.getId());
 			}
 		}
 		for (int potionId : COMPANION_HP_POTIONS)

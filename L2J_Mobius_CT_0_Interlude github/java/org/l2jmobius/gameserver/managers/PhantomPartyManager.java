@@ -3972,6 +3972,10 @@ public class PhantomPartyManager
 		{
 			return; // a Living Population summoner carries the crystals it bought (cold sim 4.0); nobody tops it up
 		}
+		if (PhantomManager.getInstance().isCompanion(npc))
+		{
+			return; // FPC-409: a companion is a real saved character; it summons only with the crystals it carries
+		}
 		for (int itemId : PhantomServitorRules.CRYSTAL_ITEMS)
 		{
 			if (npc.getInventory().getInventoryItemCount(itemId, -1) < SERVITOR_CRYSTAL_LOW)
@@ -4026,9 +4030,9 @@ public class PhantomPartyManager
 		{
 			return false;
 		}
-		if ((state.buffedPetOid != pet.getObjectId()) && !PhantomManager.getInstance().isLivingPopulation(npc))
+		if ((state.buffedPetOid != pet.getObjectId()) && !PhantomManager.getInstance().isLivingPopulation(npc) && !PhantomManager.getInstance().isCompanion(npc))
 		{
-			// A Living Population bot's servitor gets only the buffs its owner casts (no free kit).
+			// A Living Population bot's or an .alt companion's servitor gets only the buffs that are cast on it (no free kit, FPC-411).
 			state.buffedPetOid = pet.getObjectId();
 			PhantomBuffs.applyFullBuffsToServitor(pet); // same kit a spawned phantom gets, for every new servitor
 		}
@@ -5489,7 +5493,8 @@ public class PhantomPartyManager
 			return false;
 		}
 		// A recruited phantom's D crystals are topped up; a Living Population knight carries what it bought (cold sim 4.0).
-		final boolean freeCrystals = !(PhantomManager.livingBuysCrystals() && PhantomManager.getInstance().isLivingPopulation(npc));
+		// FPC-409: a companion is a real saved character, so it never gets free crystals either.
+		final boolean freeCrystals = !(PhantomManager.livingBuysCrystals() && PhantomManager.getInstance().isLivingPopulation(npc)) && !PhantomManager.getInstance().isCompanion(npc);
 		return summonMissingCubic(npc, wanted, state.urgentCubic, npc.isAttackingNow() || underAttack(npc), freeCrystals, skillId ->
 		{
 			if (state.urgentCubic == skillId)
@@ -5505,7 +5510,7 @@ public class PhantomPartyManager
 	 * @param wanted its wanted cubic summon skills, in order (at most {@link #cubicLimit} of them count)
 	 * @param urgent the summon the leader just asked for, 0 for none: it is cast even while something is hitting the caster
 	 * @param busy something is hitting the caster or it is attacking: plain upkeep waits
-	 * @param freeCrystals a recruited member's D crystals are topped up for free when it runs short; a Living Population hunter carries what it bought, and waits without them
+	 * @param freeCrystals a recruited member's D crystals are topped up for free when it runs short; a Living Population hunter or an .alt companion carries what it has, and waits without them
 	 * @param present called with each wanted cubic found already out
 	 * @param cast casts the summon (the target is set to the caster first); its result is not read, as before
 	 * @return {@code true} if the caster is busy with a summon this tick

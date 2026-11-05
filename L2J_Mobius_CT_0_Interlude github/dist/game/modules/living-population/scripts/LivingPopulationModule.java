@@ -78,9 +78,9 @@ public class LivingPopulationModule implements GameModule
 
 		final LivingPopulationConfig config = new LivingPopulationConfig( //
 			true, //
-			Math.max(0, context.config().getInt("PopulationSize", 100)), //
+			Math.max(0, context.config().getInt("PopulationSize", 500)), //
 			Math.max(1000L, context.config().getLong("ColdResolveIntervalSeconds", 30L) * 1000L), //
-			Math.max(1, context.config().getInt("ColdResolveBatch", 64)), //
+			Math.max(1, context.config().getInt("ColdResolveBatch", 128)), //
 			Math.max(0.0, context.config().getDouble("ColdExpPerMobLevel", 13.0)), //
 			Math.max(0.0, context.config().getDouble("ColdKillsPerMinute", 12.0)), //
 			Math.max(1, context.config().getInt("MaxLevel", 80)), //

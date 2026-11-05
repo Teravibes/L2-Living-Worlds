@@ -406,6 +406,9 @@ public class PhantomManager implements IXmlReader
 	private static final int LIVING_HEALER_POTION_PERCENT = 40; // potions are the backup once it has a heal of its own
 	private static final long LIVING_SELF_HEAL_INTERVAL = 1000;
 	private static final int LIVING_ATTACKER_RANGE = 1500;
+	// How far a hunter looks for a mob that is on it, to fight back: past an archer mob's bow range (Akaste Bone Archer
+	// shoots from 1,100), so a mob shooting from afar is answered too (FPC-405).
+	private static final int RETALIATE_RANGE = 1500;
 	// Share of phantoms that roll a (DD) mage instead of a fighter.
 	private static final int MAGE_CHANCE = 30;
 	// Default chance a spawn uses one of a population's fixed "regular" identities (name/appearance) instead
@@ -11103,7 +11106,14 @@ public class PhantomManager implements IXmlReader
 				{
 					continue; // let AutoPlay finish picking up (e.g. a party member's drops); a new target here made the two fight every tick
 				}
-				final Monster mob = nearestFreeMonster(phantom, owner);
+				// A mob already on it comes first: the free-monster pick weighs level, path, home and whether the fight is
+				// winnable at its current HP, so a hurt bot used to judge the mob hitting it a lost fight and stand there until
+				// it died (FPC-405). It fights back whatever those say; only a real player's kill is still left alone.
+				Monster mob = FakePlayersConfig.PHANTOM_HUNTER_RETALIATE ? nearestAttacker(phantom, owner, null, false) : null;
+				if (mob == null)
+				{
+					mob = nearestFreeMonster(phantom, owner);
+				}
 				if (mob != null)
 				{
 					owner.put(mob.getObjectId(), phantom);
@@ -11309,11 +11319,12 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/**
-	 * The mob a hunter should retaliate against: the nearest live, auto-attackable monster within danger range that
-	 * is currently targeting this phantom, is not its current focus, is not fought by a real player, and is not
+	 * The mob a hunter should retaliate against: the nearest live, auto-attackable monster within {@link #RETALIATE_RANGE}
+	 * that is currently targeting this phantom, is not its current focus, is not fought by a real player, and is not
 	 * already owned by another phantom this tick ({@code claimed}). Free-claim only on purpose - taking a mob a closer
 	 * phantom already owns would require bumping that owner mid-pass, and an attacker on this hunter is almost always
 	 * unclaimed anyway; the acquisition pass handles any residual case next tick.
+	 * @param currentFocus the hunter's current focus, or {@code null} when it has none
 	 * @param aggressiveOnly {@code true} to consider only aggressive attackers (the current focus is already on the hunter)
 	 * @return the attacker to switch to, or {@code null} when the hunter should keep its current focus
 	 */
@@ -11321,7 +11332,7 @@ public class PhantomManager implements IXmlReader
 	{
 		Monster best = null;
 		double bestDistance = Double.MAX_VALUE;
-		for (Monster monster : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, REST_DANGER_RANGE))
+		for (Monster monster : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, RETALIATE_RANGE))
 		{
 			if (monster.isDead() || (monster == currentFocus) || (monster.getTarget() != phantom))
 			{

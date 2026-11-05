@@ -1476,6 +1476,10 @@ class LivingVoiceBrainTests(unittest.TestCase):
         self.assertEqual("", self.whisper("hey", "hey bro :)", mood="hostile", kills=1))
         self.assertEqual("what", self.whisper("hey", "what", mood="hostile", kills=1))
 
+    def test_a_hostile_bot_never_agrees_to_party(self):
+        self.assertEqual("", self.whisper("wanna pt?", "k [[PARTY]]", mood="hostile", kills=1))
+        self.assertEqual("ok [[PARTY]]", self.whisper("wanna pt?", "ok [[PARTY]]", mood="cold"))
+
     def test_a_shared_past_with_a_stranger_is_dropped(self):
         self.assertEqual("", self.whisper("hey", "good to see you again", mood="new", met=0))
         self.assertEqual("", self.whisper("hey", "our last party was fun", mood="neutral", parties=0))

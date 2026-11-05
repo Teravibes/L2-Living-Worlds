@@ -36,6 +36,7 @@ import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationPanel;
 import org.l2jmobius.gameserver.livingpop.LivingShouts;
+import org.l2jmobius.gameserver.livingpop.RelationRules;
 import org.l2jmobius.gameserver.livingpop.LivingSupplies;
 import org.l2jmobius.gameserver.livingpop.RaidDirector;
 import org.l2jmobius.gameserver.livingpop.RaidPlanner;
@@ -216,6 +217,12 @@ public class LivingPopulationModule implements GameModule
 		// Living bot shouts (FPC-406): real events, fixed lines, inside the world public chat budget.
 		// Living Relationships phase 3 (FPC-413): Short sends the brain one remembered fact and the last 4 whisper lines (best
 		// for local models), Full every fact and all saved lines (cloud models).
+		// Living Relationships phase 4 (FPC-414): what a bot does about what it remembers.
+		RelationRules.setSettings(new RelationRules.Settings( //
+			Math.max(0, context.config().getInt("ResentRefuseAbove", 30)), //
+			Math.max(0, context.config().getInt("ResentAvoidOfferAbove", 15)), //
+			Math.max(0.0, context.config().getDouble("TrustOfferWeight", 2.0)), //
+			Math.max(0.0, context.config().getDouble("TrustClanBonusPercent", 20.0))));
 		LivingPopulationManager.getInstance().setMemoryPrompt("Full".equalsIgnoreCase(context.config().getString("LivingMemoryPrompt", "Short").trim()));
 		LivingPopulationManager.getInstance().setShouts(new LivingShouts.Settings( //
 			context.config().getBoolean("LivingShouts", true), //

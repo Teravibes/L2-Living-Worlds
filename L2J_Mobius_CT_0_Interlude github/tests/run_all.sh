@@ -80,6 +80,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/LivingShouts.java"
 	"java/org/l2jmobius/gameserver/livingpop/Relationships.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingVoice.java"
+	"java/org/l2jmobius/gameserver/livingpop/RelationRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanLife.java"
 	"java/org/l2jmobius/gameserver/livingpop/Crafters.java"
 	"java/org/l2jmobius/gameserver/livingpop/Crystallizer.java"
@@ -179,6 +180,7 @@ JAVA_MAIN_CLASSES=(
 	"LivingShoutsTest"
 	"RelationshipsTest"
 	"LivingVoiceTest"
+	"RelationRulesTest"
 	"EnchantRatesTest"
 )
 

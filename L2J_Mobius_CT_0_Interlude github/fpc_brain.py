@@ -947,7 +947,7 @@ _LIVING_MOOD_NOTES = {
     "neutral": "You have met {p} a little. Normal, casual tone.",
     "friendly": "You like {p} and know them. Warm and relaxed, like with a friend.",
     "cold": "You are wary of {p}. Short, guarded answers. Not warm, no emotes.",
-    "hostile": "You dislike {p} because of what they did to you. Very short and cold, a few words. Never friendly, no emotes, do not help them.",
+    "hostile": "You dislike {p} because of what they did to you. Very short and cold, a few words. Never friendly, no emotes, do not help them, and never agree to party with them.",
 }
 # A cold or hostile bot must not sound warm; a bot that never met the player must not claim a shared past.
 _LIVING_WARM_RE = re.compile(r"(<3|:\)|:d\b|\^\^|\bbro\b|\bbuddy\b|\bmate\b|\bfriend\b|\blove\b|\bhappy to\b|"
@@ -1051,7 +1051,9 @@ def check_living_reply(reply, living):
         return reply
     text = strip_party_tag(reply)
     problem = None
-    if living["mood"] in ("cold", "hostile") and _LIVING_WARM_RE.search(text):
+    if living["mood"] == "hostile" and text != reply.strip():
+        problem = "living-hostile-party"  # Java refuses the party anyway (FPC-414), so a yes would only be a lie
+    elif living["mood"] in ("cold", "hostile") and _LIVING_WARM_RE.search(text):
         problem = "living-mood"
     elif living["met"] == 0 and living["parties"] == 0 and _LIVING_PAST_RE.search(text):
         problem = "living-past"

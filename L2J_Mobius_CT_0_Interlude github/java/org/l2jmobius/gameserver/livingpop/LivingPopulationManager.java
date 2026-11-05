@@ -10164,7 +10164,11 @@ public class LivingPopulationManager
 				{
 					return false;
 				}
-				final boolean accept = !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && (Rnd.get(100) < LivingClans.settings().inviteAcceptPercent());
+				// What it remembers of the inviter counts (FPC-414): it never joins a player it resents, and trust adds to the yes.
+				final Relationships.Memory memory = bot.getRelationships().memory(inviter.getObjectId(), System.currentTimeMillis());
+				final boolean resented = isHuman(inviter) && RelationRules.refuses(memory, RelationRules.settings());
+				final double chance = RelationRules.withTrust(LivingClans.settings().inviteAcceptPercent() / 100.0, memory, RelationRules.settings());
+				final boolean accept = !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && !resented && (Rnd.nextDouble() < chance);
 				final int clanId = inviter.getClanId(); // the clan that invited, checked again at the answer
 				ThreadPool.schedule(() -> clans.answerInvite(bot, inviter, target, clanId, accept), Rnd.get(PARTY_ANSWER_MIN_MS, PARTY_ANSWER_MAX_MS));
 				return true;
@@ -10886,6 +10890,11 @@ public class LivingPopulationManager
 		{
 			return;
 		}
+		if (resents(bot, player))
+		{
+			whisper(player, bot.getName(), RelationRules.partyRefusal(bot.getTraits(), java.util.concurrent.ThreadLocalRandom.current()));
+			return; // its words said yes, its memory says no (FPC-414)
+		}
 		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
 		if ((live != null) && live.isInParty() && (live.getParty() == player.getParty()))
 		{
@@ -10975,12 +10984,28 @@ public class LivingPopulationManager
 		final long now = System.currentTimeMillis();
 		_partyOffers.values().removeIf(wait -> (now - wait.at()) > PARTY_OFFER_ANSWER_MS);
 		_partyOfferedAt.values().removeIf(at -> (now - at) > PARTY_OFFER_PLAYER_GAP_MS);
+		// Whom to ask (FPC-414): never a player it resents; a player it trusts is likelier to be asked first.
+		final RelationRules.Settings rules = RelationRules.settings();
+		final List<Player> candidates = new ArrayList<>();
+		final List<Double> weights = new ArrayList<>();
 		for (Player other : World.getInstance().getVisibleObjects(live, Player.class))
 		{
 			if (!mayAskToGroup(live, other) || _partyOffers.containsKey(other.getObjectId()) || _partyOfferedAt.containsKey(other.getObjectId()))
 			{
 				continue;
 			}
+			final Relationships.Memory memory = bot.getRelationships().memory(other.getObjectId(), now);
+			if (RelationRules.avoids(memory, rules))
+			{
+				continue;
+			}
+			candidates.add(other);
+			weights.add(RelationRules.offerWeight(memory, rules));
+		}
+		final int chosen = RelationRules.pick(weights.stream().mapToDouble(Double::doubleValue).toArray(), java.util.concurrent.ThreadLocalRandom.current());
+		if (chosen >= 0)
+		{
+			final Player other = candidates.get(chosen);
 			_partyOffers.put(other.getObjectId(), new PartyOfferWait(bot.getId(), now));
 			_partyOfferedAt.put(other.getObjectId(), now);
 			final PlayerClass playerClass = PlayerClass.getPlayerClass(live.getPlayerClass().getId());
@@ -11114,6 +11139,18 @@ public class LivingPopulationManager
 		invited.addString(bot.getName());
 		owner.sendPacket(invited);
 		final int answerIn = Rnd.get(PARTY_ANSWER_MIN_MS, PARTY_ANSWER_MAX_MS);
+		if (resents(bot, owner))
+		{
+			// It remembers what this player did (FPC-414): no party, whatever was said before.
+			final String line = RelationRules.partyRefusal(bot.getTraits(), java.util.concurrent.ThreadLocalRandom.current());
+			ThreadPool.schedule(() ->
+			{
+				owner.sendPacket(SystemMessageId.THE_PLAYER_DECLINED_TO_JOIN_YOUR_PARTY);
+				whisper(owner, bot.getName(), line);
+			}, answerIn);
+			bot.getDecisions().add(LivingClock.now(), null, "Refused a party invite from " + owner.getName() + " (resents them)");
+			return true;
+		}
 		if (!FakePlayerChatManager.isLivingPartyAgreed(owner, bot.getName()))
 		{
 			// Out of the blue: decline, then ask what they want, in its own voice.
@@ -11203,6 +11240,12 @@ public class LivingPopulationManager
 			final long minutes = Math.max(1L, Math.round(plan.seconds() / 60.0));
 			whisper(owner, bot.getName(), plan.teleports() ? ("omw, gk to " + plan.town() + ", ~" + minutes + " min") : ("omw, ~" + minutes + " min walk"));
 		}
+	}
+
+	/** @return whether the bot resents this real player enough to refuse a party or a clan with them (FPC-414) */
+	private static boolean resents(ColdBot bot, Player player)
+	{
+		return isHuman(player) && RelationRules.refuses(bot.getRelationships().memory(player.getObjectId(), System.currentTimeMillis()), RelationRules.settings());
 	}
 
 	/** A whisper from the bot to the player, by name (the bot needs no live character). */

@@ -2396,7 +2396,15 @@ public final class LivingClans
 			return; // an answer is already on its way
 		}
 		final long waitUntil = _book.refusedUntil(player.getObjectId(), clan.getId(), now);
-		final String rule = (waitUntil > 0L) ? ("I already gave you my answer. Ask again in " + Math.max(1L, (waitUntil - now + 59_999L) / 60_000L) + " minute(s).") : ClanRules.playerRefusal(player.getLevel(), player.getClanId(), player.getClanJoinExpiryTime(), clan.getSubPledgeMembersCount(0), memberCap(clan), clan.getCharPenaltyExpiryTime(), now, settings);
+		// What the leader remembers of this player (FPC-414): a player it resents is turned down, trust adds to the yes.
+		final Relationships.Memory memory = leader.getRelationships().memory(player.getObjectId(), now);
+		final RelationRules.Settings relationRules = RelationRules.settings();
+		String rule = (waitUntil > 0L) ? ("I already gave you my answer. Ask again in " + Math.max(1L, (waitUntil - now + 59_999L) / 60_000L) + " minute(s).") : ClanRules.playerRefusal(player.getLevel(), player.getClanId(), player.getClanJoinExpiryTime(), clan.getSubPledgeMembersCount(0), memberCap(clan), clan.getCharPenaltyExpiryTime(), now, settings);
+		if ((rule == null) && RelationRules.refuses(memory, relationRules))
+		{
+			rule = RelationRules.clanRefusal(leader.getTraits(), _random);
+		}
+		final String answer = rule;
 		boolean yes = false;
 		if (rule == null)
 		{
@@ -2406,14 +2414,14 @@ public final class LivingClans
 				roles.add(ClanRules.roleOf(member.getClassId()));
 			}
 			final boolean fills = ClanRules.roleNeed(ClanRules.roleOf(player.getPlayerClass().getId()), roles) >= 1.0;
-			yes = _random.nextDouble() < ClanRules.playerJoinChance(fills, leader.getTraits().sociability(), settings);
+			yes = _random.nextDouble() < RelationRules.withTrust(ClanRules.playerJoinChance(fills, leader.getTraits().sociability(), settings), memory, relationRules);
 		}
 		final boolean accepted = yes;
 		ThreadPool.schedule(() ->
 		{
 			try
 			{
-				answerPlayer(player, clan, leader, rule, accepted);
+				answerPlayer(player, clan, leader, answer, accepted);
 			}
 			catch (Exception e)
 			{

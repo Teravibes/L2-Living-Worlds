@@ -35,6 +35,7 @@ import org.l2jmobius.gameserver.livingpop.LivingClock;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationPanel;
+import org.l2jmobius.gameserver.livingpop.LivingShouts;
 import org.l2jmobius.gameserver.livingpop.LivingSupplies;
 import org.l2jmobius.gameserver.livingpop.RaidDirector;
 import org.l2jmobius.gameserver.livingpop.RaidPlanner;
@@ -212,6 +213,17 @@ public class LivingPopulationModule implements GameModule
 		org.l2jmobius.gameserver.livingpop.LivingClans.loadSettings("modules/living-population/config/clans.ini");
 		org.l2jmobius.gameserver.livingpop.LivingClans.setPace(context.config().getInt("ClanPassMinutes", 5), context.config().getInt("ClanJoinsPerPass", 50));
 		LivingPopulationManager.getInstance().setClans(context.config().getBoolean("LivingClans", true));
+		// Living bot shouts (FPC-406): real events, fixed lines, inside the world public chat budget.
+		LivingPopulationManager.getInstance().setShouts(new LivingShouts.Settings( //
+			context.config().getBoolean("LivingShouts", true), //
+			Math.max(5L, context.config().getLong("LivingShoutIntervalSeconds", 30L)) * 1000L, //
+			Math.max(0L, context.config().getLong("LivingShoutBotCooldownMinutes", 20L)) * 60_000L, //
+			Math.max(0L, context.config().getLong("LivingShoutLfpCooldownMinutes", 45L)) * 60_000L, //
+			Math.max(0L, context.config().getLong("LivingShoutLfpWorldGapMinutes", 3L)) * 60_000L, //
+			Math.max(0L, context.config().getLong("LivingShoutRecruitHours", 3L)) * 3_600_000L, //
+			Math.max(0L, context.config().getLong("LivingShoutRecruitWorldGapMinutes", 10L)) * 60_000L, //
+			Math.max(1L, context.config().getLong("LivingShoutRaidMaxMinutes", 30L)) * 60_000L, //
+			context.config().getBoolean("ClassChanges", true)));
 		LivingPopulationManager.getInstance().setRaidLootPrice(context.config().getInt("RaidLootPricePercent", 80));
 		LivingPopulationManager.getInstance().setShopPrices(context.config().getInt("TraderShopPriceMin", 70), context.config().getInt("TraderShopPriceMax", 90));
 		LivingPopulationManager.getInstance().setCrafterTrades(Crafters.Weights.parse(context.config().getString("CrafterTrades", "shots:1,gear:1,both:1")));

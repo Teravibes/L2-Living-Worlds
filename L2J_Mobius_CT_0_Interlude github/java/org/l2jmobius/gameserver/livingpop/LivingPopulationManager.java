@@ -7249,7 +7249,7 @@ public class LivingPopulationManager
 				// In a party a kill rolls the quest's drop for one member on that step (questShare, the server's party rule).
 				final List<Integer> killed = new ArrayList<>();
 				((questShare != null) ? questShare : result.kills()).forEach((npc, n) -> killed.addAll(java.util.Collections.nCopies(n, npc)));
-				ColdLife.questKills(bot, ColdLife.questOnSpot(questFight, life.catalog()) ? ColdQuest.sample(questFight, kills, _random) : killed, life, events);
+				ColdLife.questKills(bot, ColdLife.questDrawn(bot, questFight, life.catalog()) ? ColdQuest.sample(questFight, kills, _random) : killed, life, events);
 			}
 			// Its starter quests move along by the same kills, drawn from the zone's mix as on 2.0 (the quest monsters added to a zone for quests have no
 			// spawn to kill). In a party each member stood for the whole party's kills, so a member counts its share of them, as a party drop goes to one member.

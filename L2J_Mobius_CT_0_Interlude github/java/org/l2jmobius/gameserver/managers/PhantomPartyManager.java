@@ -9041,13 +9041,7 @@ public class PhantomPartyManager
 			final List<Skill> list = new ArrayList<>();
 			for (Skill skill : state.npc.getAllSkills())
 			{
-				if (skill.isPassive() || skill.isToggle() || !skill.isActive() || skill.isDebuff())
-				{
-					continue;
-				}
-				// Skip anything that heals - a continuous group heal/HoT (e.g. the Elder's) otherwise leaks into the
-				// buff list and gets recast on cooldown "for no reason", looking like a constant group-heal spam.
-				if (skill.isContinuous() && (skill.getEffectPoint() >= 0) && !isHealId(skill.getId()) && !skill.hasEffectType(EffectType.HEAL, EffectType.CPHEAL, EffectType.MANAHEAL_PERCENT))
+				if (isBuffSkill(skill))
 				{
 					list.add(skill);
 				}
@@ -9056,6 +9050,68 @@ public class PhantomPartyManager
 			state.buffs = ModuleSupport.buffs(state.npc, list);
 		}
 		return state.buffs;
+	}
+
+	/**
+	 * Whether a party support counts {@code skill} as a buff: kept up in upkeep and cast on a "buff" or "give me X" request.
+	 * Anything that heals is left out, so a continuous group heal or HoT (the Elder's) is not recast on cooldown like a buff.
+	 */
+	private static boolean isBuffSkill(Skill skill)
+	{
+		if (skill.isPassive() || skill.isToggle() || !skill.isActive() || skill.isDebuff())
+		{
+			return false;
+		}
+		return skill.isContinuous() && (skill.getEffectPoint() >= 0) && !isHealId(skill.getId()) && !skill.hasEffectType(EffectType.HEAL, EffectType.CPHEAL, EffectType.MANAHEAL_PERCENT);
+	}
+
+	/**
+	 * Whether a recruited party member would use {@code skill} when asked in party chat, with the same rules the request
+	 * handling uses: a support class answers "buff" / "give me X" with any buff it knows (before module buff filters),
+	 * "heal me" with its single target heals, raises the fallen with Resurrection and refills MP with Recharge; any class
+	 * answers "summon" with Summon Friend and "cubic" with its cubic skills. For modules that list the skills an AI can use.
+	 * Automatic support (cleanse, group heal) is not a chat request and is not included.
+	 * @param member the party member (a recruit, or a character that would join as one)
+	 * @param skill the skill to check
+	 * @return {@code true} if the member knows the skill and a chat request can make it cast it
+	 */
+	public static boolean isRequestSkill(Player member, Skill skill)
+	{
+		if ((member == null) || (skill == null) || (member.getKnownSkill(skill.getId()) == null))
+		{
+			return false;
+		}
+		final int id = skill.getId();
+		if ((id == PhantomServitorRules.SUMMON_FRIEND) || CUBIC_BY_SKILL.containsKey(id))
+		{
+			return true;
+		}
+		final Member recruit = getInstance()._members.get(member.getObjectId());
+		final PartyRole role = (recruit != null) ? recruit.role : PhantomManager.roleForClass(member.getPlayerClass());
+		if (!role.isSupport())
+		{
+			return false;
+		}
+		if ((id == RES_SKILL_ID) || (id == RECHARGE_ID) || isBuffSkill(skill))
+		{
+			return true;
+		}
+		for (int[] kit : new int[][]
+		{
+			FAST_HEAL_PRIORITY,
+			STRONG_HEAL_PRIORITY,
+			LIGHT_HEAL_PRIORITY
+		})
+		{
+			for (int healId : kit)
+			{
+				if (healId == id)
+				{
+					return true; // "heal me" uses the fast heal, else any affordable light, fast or strong heal
+				}
+			}
+		}
+		return false;
 	}
 
 	/** Every buff the support knows, ignoring module buff filters (an explicit request from the player). */

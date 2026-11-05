@@ -340,12 +340,12 @@ keeps it.
 |---|---|
 | `Enabled` | Master on/off switch (default `True`). |
 | `WorkOrders` | Adds the read-only Work Orders tab to the Community Board (see "Work Orders"). Default `True`. |
-| `PopulationSize` | Target number of bots (default 100). Raising it adds bots on the next start; lowering it removes none. |
+| `PopulationSize` | Target number of bots (default 500). Raising it adds bots on the next start; lowering it removes none. |
 | `BirthBatch` | Fewest new bots born per wave while the population grows (0 = all at once). Default 10. A large population gets bigger waves so all bots arrive within about three hours. |
 | `BirthIntervalMinutes` | Minutes between waves of new bots. Default 20. |
 | `DirectorLevelGoal` | Level the director pulls the population toward; 0 follows the online players. Default 0. |
 | `ColdResolveIntervalSeconds` | How often the resolver advances due bots. |
-| `ColdResolveBatch` | Maximum bots advanced per resolver tick. |
+| `ColdResolveBatch` | Maximum bots advanced per resolver tick (default 128, so 500 bots are each advanced about every two minutes). |
 | `ColdExpPerMobLevel` | Representative experience a level-appropriate mob gives, per mob level. |
 | `ColdKillsPerMinute` | How many level-appropriate mobs a bot clears per minute. |
 | `DirectorEnabled` / `DirectorBandRadius` / `DirectorMaxCatchUp` / `DirectorSlowdown` / `DirectorCatchUpSlope` | Phase 2 population director tuning. |

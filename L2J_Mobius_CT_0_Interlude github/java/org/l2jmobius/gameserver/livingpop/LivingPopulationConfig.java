@@ -103,7 +103,7 @@ public record LivingPopulationConfig(boolean enabled, int populationSize, long r
 	/** A conservative default used when the module ships with no ini present. */
 	public static LivingPopulationConfig defaults()
 	{
-		return new LivingPopulationConfig(false, 100, 30_000L, 64, 13.0, 12.0, 80, true, 2, 1.35, 0.85, 0.06, true, 5_000L, 3000.0, 4000.0, 30_000L, 0, false, true, 5.0, 6, 1000L, 6.0, 500L, 1000L, 12, 100L, 500L, 60, 10, 50_000L, 5_000L, "log/LivingPopulation.json", 10, 1_200_000L, 0);
+		return new LivingPopulationConfig(false, 500, 30_000L, 128, 13.0, 12.0, 80, true, 2, 1.35, 0.85, 0.06, true, 5_000L, 3000.0, 4000.0, 30_000L, 0, false, true, 5.0, 6, 1000L, 6.0, 500L, 1000L, 12, 100L, 500L, 60, 10, 50_000L, 5_000L, "log/LivingPopulation.json", 10, 1_200_000L, 0);
 	}
 
 	/** @return the director tuning as a {@link PopulationDirector.Params} */

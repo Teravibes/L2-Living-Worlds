@@ -334,7 +334,7 @@ public class LivingPopulationTest
 	{
 		final LivingPopulationConfig defaults = LivingPopulationConfig.defaults();
 		check("defaults are disabled", !defaults.enabled());
-		check("default size is 100", defaults.populationSize() == 100);
+		check("default size is 500", defaults.populationSize() == 500);
 		check("default births are 10 every 20 minutes", (defaults.birthBatch() == 10) && (defaults.birthIntervalMs() == 1_200_000L));
 		check("default level goal follows the players", defaults.levelGoal() == 0);
 		check("default exp per mob level 13", defaults.expPerMobLevel() == 13.0);

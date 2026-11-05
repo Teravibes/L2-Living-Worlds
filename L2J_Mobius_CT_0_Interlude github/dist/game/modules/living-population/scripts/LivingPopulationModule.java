@@ -214,6 +214,9 @@ public class LivingPopulationModule implements GameModule
 		org.l2jmobius.gameserver.livingpop.LivingClans.setPace(context.config().getInt("ClanPassMinutes", 5), context.config().getInt("ClanJoinsPerPass", 50));
 		LivingPopulationManager.getInstance().setClans(context.config().getBoolean("LivingClans", true));
 		// Living bot shouts (FPC-406): real events, fixed lines, inside the world public chat budget.
+		// Living Relationships phase 3 (FPC-413): Short sends the brain one remembered fact and the last 4 whisper lines (best
+		// for local models), Full every fact and all saved lines (cloud models).
+		LivingPopulationManager.getInstance().setMemoryPrompt("Full".equalsIgnoreCase(context.config().getString("LivingMemoryPrompt", "Short").trim()));
 		LivingPopulationManager.getInstance().setShouts(new LivingShouts.Settings( //
 			context.config().getBoolean("LivingShouts", true), //
 			Math.max(5L, context.config().getLong("LivingShoutIntervalSeconds", 30L)) * 1000L, //

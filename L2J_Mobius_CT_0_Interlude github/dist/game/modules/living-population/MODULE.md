@@ -648,7 +648,9 @@ nor resets a cooldown. Settings: `LivingShouts` and the `LivingShout*` keys in `
 
 Each living bot remembers up to 10 players: how often they met, partied and for how long, how often the player attacked it, killed it or resurrected it, and scores for familiarity, trust and resentment. It also keeps the last 12 whisper lines with each player (dropped after 14 days). Resentment fades a little each day, but a player who killed the bot is never fully forgiven. A pet or summon counts as its owner; olympiad matches, duels, party members and fair PvP do not count. It is saved in the bot's row (`relationships` column, added on startup), so it survives restarts.
 
-A dead live bot accepts a resurrection on its own, since it has no window to click. Nothing else changes behavior yet: a later update makes bots talk and act on it.
+A dead live bot accepts a resurrection on its own, since it has no window to click.
+
+Bots talk from this memory. How a bot feels about you (new, neutral, friendly, cold or hostile) follows what you did: one attack makes it cold, a kill hostile, parties and chats friendly. Its personality sets its style (chatty or quiet, blunt or polite). The first time you whisper it after a kill, a fight, a resurrection or a party, it brings that up in a fixed line, which works with the brain off. The brain gets its mood, one thing it remembers and the last 4 lines you two whispered, so the talk carries on after a restart; a reply that is warm from a bot that hates you, or that claims a past you never had, is dropped. `LivingMemoryPrompt = Short` keeps the prompt small for local models; `Full` sends every fact and all saved lines, for cloud models. What bots do about it (refusing invites and so on) comes in a later update.
 
 ## Castle sieges (living clans)
 

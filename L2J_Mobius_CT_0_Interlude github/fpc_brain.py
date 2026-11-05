@@ -6,6 +6,7 @@ import uuid
 import hashlib
 import random
 import threading
+import urllib.parse
 from collections import defaultdict, deque
 from flask import Flask, request, Response
 from openai import OpenAI
@@ -905,7 +906,12 @@ def whisper_persona(fpc, voice):
             "epics, side stories) on the closing line.\n"
             "- Shop tags and meet tags are commands only. Never mention, explain, quote, or read out tags.\n\n"
 
-            "Party behavior:\n"
+            + _whisper_party_rules())
+
+
+def _whisper_party_rules():
+    """The party rules every private whisper prompt shares (the full one and the short living one, FPC-413)."""
+    return ("Party behavior:\n"
             "- If the player asks you to party, group, duo, hunt, farm, xp together or come along, and you are up for "
             "it, agree briefly, tell them to invite you, and end your reply with [[PARTY]] on its own line. Asking "
             "where to go first is fine, but once you say yes, add [[PARTY]] in that same reply.\n"
@@ -928,6 +934,134 @@ def whisper_persona(fpc, voice):
             "- If the message is exactly " + repr(INVITE_AFTER_TALK) + ", they invited you after you two talked about "
             "partying. Decide now: if you want to go, reply very briefly (like 'k', 'omw', 'ty') and add [[PARTY]]; "
             "if not, say briefly why, without [[PARTY]].")
+
+
+# ===== Living bots: memory, mood and style from Java (FPC-413, Living Relationships phase 3) =====
+# Java does the thinking so small local models have little to get wrong: how the bot feels about the player is one mood
+# word, its personality a few style words, its memory one plain fact (all of them with LivingMemoryPrompt = Full), and
+# its saved whisper lines with the player replace the in-memory history, so the talk carries on after a restart.
+
+_LIVING_MOODS = ("new", "neutral", "friendly", "cold", "hostile")
+_LIVING_MOOD_NOTES = {
+    "new": "You have never talked to {p} before. Do not act like you know them.",
+    "neutral": "You have met {p} a little. Normal, casual tone.",
+    "friendly": "You like {p} and know them. Warm and relaxed, like with a friend.",
+    "cold": "You are wary of {p}. Short, guarded answers. Not warm, no emotes.",
+    "hostile": "You dislike {p} because of what they did to you. Very short and cold, a few words. Never friendly, no emotes, do not help them.",
+}
+# A cold or hostile bot must not sound warm; a bot that never met the player must not claim a shared past.
+_LIVING_WARM_RE = re.compile(r"(<3|:\)|:d\b|\^\^|\bbro\b|\bbuddy\b|\bmate\b|\bfriend\b|\blove\b|\bhappy to\b|"
+                             r"\bsure thing\b|\banytime\b|\bglad\b|\bmiss(ed)? (you|u)\b)", re.IGNORECASE)
+_LIVING_PAST_RE = re.compile(r"\b(last time|like (before|old times)|remember (me|when|that)|good to see (you|u) again|"
+                             r"nice to see (you|u) again|been a while)\b", re.IGNORECASE)
+_LIVING_PARTY_PAST_RE = re.compile(r"\b(we partied|our (last )?(party|pt)|partied (with (you|u)|together)|last (party|pt))\b",
+                                   re.IGNORECASE)
+
+
+def living_memory_from_headers():
+    """The X-Living-Memory header Java sends with a living bot's whisper (URL-encoded JSON), or None for any other bot."""
+    raw = request.headers.get("X-Living-Memory", "").strip()
+    if not raw:
+        return None
+    try:
+        data = json.loads(urllib.parse.unquote(raw))
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    mood = str(data.get("mood", "neutral")).strip().lower()
+    lines = []
+    for line in data.get("lines") or []:
+        if isinstance(line, dict) and str(line.get("text", "")).strip():
+            lines.append((bool(line.get("me")), str(line["text"]).strip()[:100]))
+
+    def count(key):
+        try:
+            return max(0, int(data.get(key, 0)))
+        except (ValueError, TypeError):
+            return 0
+
+    facts = [str(f).strip() for f in (data.get("facts") or []) if str(f).strip()]
+    return {
+        "mood": mood if mood in _LIVING_MOODS else "neutral",
+        "style": str(data.get("style", "")).strip()[:120] or "casual",
+        "fact": str(data.get("fact", "")).strip()[:160],
+        "facts": facts[:8],
+        "full": bool(data.get("full")),
+        "met": count("met"),
+        "parties": count("parties"),
+        "kills": count("kills"),
+        "said": str(data.get("said", "")).strip()[:100],
+        "lines": lines[-12:],
+    }
+
+
+def living_voice(fpc, living):
+    """The bot's personality from its traits (Java's style words) instead of its name, keeping the name's typing
+    habits so each bot still types its own way. A cold or hostile bot types plain, and a short prompt runs a little
+    cooler so a small model stays on the facts."""
+    seed = int(hashlib.md5((fpc or "player").encode("utf-8")).hexdigest(), 16)
+    rng = random.Random(seed)
+    rng.choice(_TONES)
+    rng.choice(_INTERESTS)
+    casing, filler, typo = rng.choice(_CASINGS), rng.choice(_FILLERS), rng.choice(_TYPOS)
+    if living["mood"] in ("cold", "hostile"):
+        filler = "Habit: keep it plain, no emotes or filler."
+    style = ("YOUR PERSONALITY (be consistent, this is who you are):\n- Vibe: " + living["style"] + ".\n- "
+             + "\n- ".join([casing, filler, typo]))
+    temperature = round(rng.uniform(0.8, 1.25), 2)
+    if not living["full"]:
+        temperature = min(temperature, 0.9)
+    return style, temperature
+
+
+def living_whisper_persona(fpc, voice):
+    """The short private-chat prompt for a living bot: no trade rules (it levels its own character and never trades),
+    the shared party rules kept."""
+    return (GLOBAL_RULES + "\n\n" + voice + "\n\n"
+            f"You are the player '{fpc}', chatting PRIVATELY with another Lineage 2 player. "
+            "Under 15 words. Sound like a real Interlude player, not an NPC or a helper. "
+            "Do not over-explain and do not repeat the player's words. "
+            "You are leveling your own character: never trade, sell, name prices or set up a meeting to trade.\n\n"
+            + _whisper_party_rules())
+
+
+def living_note(player, living):
+    """How the bot feels about the player and the one thing it remembers, as plain lines."""
+    note = f"\n\nHOW YOU FEEL ABOUT {player}: {living['mood']}. " + _LIVING_MOOD_NOTES[living["mood"]].format(p=player)
+    if living["full"] and living["facts"]:
+        note += "\nWHAT YOU REMEMBER ABOUT THEM:\n- " + "\n- ".join(living["facts"])
+    elif living["fact"]:
+        note += f"\nWHAT YOU REMEMBER ABOUT THEM: {living['fact']}."
+    note += "\nBring it up only when it fits the talk. Never list facts or numbers, and never invent anything else about them."
+    if living["said"]:
+        note += f'\nYou just whispered them: "{living["said"]}". Do not say that again; answer their message.'
+    return note
+
+
+def living_history(living):
+    """The saved whisper lines with this player as chat history (they survive a restart, the in-memory one does not)."""
+    return [{"role": "assistant" if me else "user", "content": text} for me, text in living["lines"]]
+
+
+def check_living_reply(reply, living):
+    """Drops a line that goes against what Java knows: warm words from a cold or hostile bot, a shared past with a
+    player it never met, or a party together that never happened. Java then says a line in the bot's mood."""
+    if not reply:
+        return reply
+    text = strip_party_tag(reply)
+    problem = None
+    if living["mood"] in ("cold", "hostile") and _LIVING_WARM_RE.search(text):
+        problem = "living-mood"
+    elif living["met"] == 0 and living["parties"] == 0 and _LIVING_PAST_RE.search(text):
+        problem = "living-past"
+    elif living["parties"] == 0 and _LIVING_PARTY_PAST_RE.search(text):
+        problem = "living-party-past"
+    if problem:
+        _diag_record_quality_drop(problem)
+        return ""
+    return reply
+
 
 def trade_persona(fpc, voice):
     return (GLOBAL_RULES + "\n\n" + voice + "\n\n"
@@ -1815,6 +1949,25 @@ def chat():
                 list(hist) + [{"role": "user", "content": prompt}], 50, temperature))
             if reply:
                 hist.append({"role": "assistant", "content": reply})
+        elif mode == "WHISPER" and living_memory_from_headers() is not None:
+            # A living bot (FPC-413): its saved lines are the history, its mood and memory come from Java, and a line
+            # against them is dropped. Short (default) keeps the prompt small for local models; Full adds the rest.
+            player = request.headers.get("X-Player", "someone")
+            living = living_memory_from_headers()
+            hist = living_history(living)
+            hist.append({"role": "user", "content": message})
+            lvoice, ltemp = living_voice(fpc, living)
+            if living["full"]:
+                recent = "\n".join(trade_log) if trade_log else "(nothing recent)"
+                system = (whisper_persona(fpc, lvoice) + loc_note + identity_note() + living_note(player, living)
+                          + memory_note(player, ("party", "social"), k=8) + (deal_note or NO_DEAL_NOTE)
+                          + knowledge_note(message) + f"\n\nRecent public trade chat you saw:\n{recent}")
+            else:
+                system = living_whisper_persona(fpc, lvoice) + loc_note + identity_note() + living_note(player, living) + knowledge_note(message, k=2)
+            reply = finalize_reply(mode, call_llm(system, hist, 80, ltemp))
+            if message.strip() in (INVITE_OUT_OF_BLUE, PARTY_OFFER_OPEN):
+                reply = strip_party_tag(reply)
+            reply = check_living_reply(reply, living)
         elif mode == "WHISPER":
             player = request.headers.get("X-Player", "someone")
             hist = conversation_for(player, fpc)

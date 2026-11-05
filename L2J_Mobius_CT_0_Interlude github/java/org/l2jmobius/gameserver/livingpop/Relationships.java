@@ -88,6 +88,10 @@ public final class Relationships
 		long _resentAt; // when resentment last changed or faded (fading is worked out from it)
 		long _lastAt;
 		long _lastWhisperAt;
+		long _killAt; // the last time this player killed the bot
+		long _attackAt; // the last fight this player started with the bot
+		long _resAt; // the last time this player resurrected the bot
+		long _partyEndAt; // the last party together ended
 		final List<Line> _lines = new ArrayList<>();
 
 		Relation(long charId)
@@ -286,6 +290,7 @@ public final class Relationships
 		final Relation relation = touch(charId, name, now);
 		final long ms = Math.max(0L, togetherMs);
 		relation._partyMs += ms;
+		relation._partyEndAt = now;
 		relation._trust = clamp(relation._trust + (int) Math.min(TRUST_PARTY_MAX, ms / TRUST_PARTY_STEP_MS));
 		evict();
 	}
@@ -300,6 +305,7 @@ public final class Relationships
 	{
 		final Relation relation = touch(charId, name, now);
 		relation._attacks++;
+		relation._attackAt = now;
 		relation._trust = clamp(relation._trust + TRUST_ATTACKED);
 		relation.resent(RESENT_ATTACKED, now);
 		evict();
@@ -315,6 +321,7 @@ public final class Relationships
 	{
 		final Relation relation = touch(charId, name, now);
 		relation._kills++;
+		relation._killAt = now;
 		relation._trust = clamp(relation._trust + TRUST_KILLED);
 		relation.resent(RESENT_KILLED, now);
 		evict();
@@ -330,9 +337,61 @@ public final class Relationships
 	{
 		final Relation relation = touch(charId, name, now);
 		relation._resurrections++;
+		relation._resAt = now;
 		relation._trust = clamp(relation._trust + TRUST_RESURRECTED);
 		relation._familiarity = clamp(relation._familiarity + FAMILIARITY_RESURRECTED);
 		evict();
+	}
+
+	/** Something that happened with a player that the bot has not talked about with them since (FPC-413). */
+	public enum Moment
+	{
+		KILLED,
+		ATTACKED,
+		RESURRECTED,
+		PARTIED
+	}
+
+	/** A moment older than this is no longer brought up. */
+	static final long MOMENT_MAX_AGE_MS = 3L * DAY_MS;
+
+	/**
+	 * What the bot remembers about one player, copied under the lock so it can be read anywhere (FPC-413).
+	 * @param moment the latest thing that happened since they last whispered, not yet talked about, or null
+	 * @param momentAt when it happened
+	 */
+	public record Memory(String name, int met, int parties, long partyMs, int attacks, int kills, int resurrections, int familiarity, int trust, int resentment, long lastPartyAt, long killAt, long attackAt, long resAt, Moment moment, long momentAt, List<Line> lines)
+	{
+	}
+
+	/**
+	 * @param charId the player
+	 * @param now the time (real clock)
+	 * @return what the bot remembers about this player, or null when it never met them
+	 */
+	public synchronized Memory memory(long charId, long now)
+	{
+		final Relation r = _players.get(charId);
+		if (r == null)
+		{
+			return null;
+		}
+		r.fade(now);
+		r.dropOldLines(now);
+		Moment moment = null;
+		long momentAt = 0L;
+		final long[] times = { r._killAt, r._attackAt, r._resAt, r._partyEndAt };
+		final Moment[] kinds = { Moment.KILLED, Moment.ATTACKED, Moment.RESURRECTED, Moment.PARTIED };
+		for (int i = 0; i < times.length; i++)
+		{
+			// The latest one wins; a kill and the fight it ended happen together, so the kill (listed first) is kept on a tie.
+			if ((times[i] > r._lastWhisperAt) && ((now - times[i]) <= MOMENT_MAX_AGE_MS) && (times[i] > momentAt))
+			{
+				moment = kinds[i];
+				momentAt = times[i];
+			}
+		}
+		return new Memory(r._name, r._met, r._parties, r._partyMs, r._attacks, r._kills, r._resurrections, r._familiarity, r._trust, r._resentment, r._partyEndAt, r._killAt, r._attackAt, r._resAt, moment, momentAt, List.copyOf(r._lines));
 	}
 
 	/** Forgets everyone. */
@@ -397,6 +456,7 @@ public final class Relationships
 			sb.append(",\"attacks\":").append(r._attacks).append(",\"kills\":").append(r._kills).append(",\"res\":").append(r._resurrections);
 			sb.append(",\"fam\":").append(r._familiarity).append(",\"trust\":").append(r._trust).append(",\"resent\":").append(r._resentment).append(",\"resentAt\":").append(r._resentAt);
 			sb.append(",\"at\":").append(r._lastAt).append(",\"whisperAt\":").append(r._lastWhisperAt);
+			sb.append(",\"killAt\":").append(r._killAt).append(",\"attackAt\":").append(r._attackAt).append(",\"resAt\":").append(r._resAt).append(",\"partyAt\":").append(r._partyEndAt);
 			sb.append(",\"lines\":[");
 			for (int i = 0; i < r._lines.size(); i++)
 			{
@@ -439,6 +499,10 @@ public final class Relationships
 			r._resentAt = Math.max(0L, number(map.get("resentAt"), 0L));
 			r._lastAt = Math.max(0L, number(map.get("at"), 0L));
 			r._lastWhisperAt = Math.max(0L, number(map.get("whisperAt"), 0L));
+			r._killAt = Math.max(0L, number(map.get("killAt"), 0L));
+			r._attackAt = Math.max(0L, number(map.get("attackAt"), 0L));
+			r._resAt = Math.max(0L, number(map.get("resAt"), 0L));
+			r._partyEndAt = Math.max(0L, number(map.get("partyAt"), 0L));
 			if (map.get("lines") instanceof List<?> lines)
 			{
 				for (Object item : lines)

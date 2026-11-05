@@ -1400,5 +1400,91 @@ class TopicCooldownTests(unittest.TestCase):
         self.assertFalse(self.brain.is_low_value_public_line("anyone selling soulshots cheap"))
 
 
+class LivingVoiceBrainTests(unittest.TestCase):
+    """Living bots (FPC-413): mood, style and memory come from Java in X-Living-Memory, and the reply is checked."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.brain = load_brain_module()
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.original = (self.brain.MEMORY_DIR, self.brain.MEMORY_FILE, self.brain._memory, self.brain.call_llm)
+        self.brain.MEMORY_DIR = self.temp_dir.name
+        self.brain.MEMORY_FILE = os.path.join(self.temp_dir.name, "fpc_memory.json")
+        self.brain._memory = {}
+        self.calls = []
+
+    def tearDown(self):
+        self.brain.MEMORY_DIR, self.brain.MEMORY_FILE, self.brain._memory, self.brain.call_llm = self.original
+        self.temp_dir.cleanup()
+
+    def memory(self, **fields):
+        import json
+        import urllib.parse
+        data = {"mood": "neutral", "style": "quiet, blunt", "fact": "you chatted with this player once before, nothing more",
+                "full": False, "met": 1, "parties": 0, "kills": 0, "lines": []}
+        data.update(fields)
+        return urllib.parse.quote(json.dumps(data))
+
+    def whisper(self, text, model_reply, **fields):
+        def fake(system, messages, *a, **k):
+            self.calls.append((system, list(messages)))
+            return model_reply
+        self.brain.call_llm = fake
+        response = self.brain.app.test_client().post("/chat", data=text, headers={
+            "X-FPC": "Dravyn", "X-Mode": "WHISPER", "X-Player": "Nick", "X-Living-Memory": self.memory(**fields)})
+        return response.get_data(as_text=True)
+
+    def test_mood_style_and_one_fact_reach_a_short_prompt(self):
+        self.whisper("hey", "yo", mood="hostile", fact="this player killed you once, last yesterday", kills=1)
+        system, _ = self.calls[0]
+        self.assertIn("HOW YOU FEEL ABOUT Nick: hostile", system)
+        self.assertIn("this player killed you once, last yesterday", system)
+        self.assertIn("Vibe: quiet, blunt.", system)
+        self.assertNotIn("Trade behavior:", system)  # the short prompt leaves the trade rules out
+        self.assertIn("Party behavior:", system)
+
+    def test_saved_lines_are_the_history(self):
+        self.whisper("so?", "k", lines=[{"me": False, "text": "u selling ssd?"}, {"me": True, "text": "nah"}])
+        _, messages = self.calls[0]
+        self.assertEqual([("user", "u selling ssd?"), ("assistant", "nah"), ("user", "so?")],
+                         [(m["role"], m["content"]) for m in messages])
+
+    def test_full_prompt_lists_every_fact(self):
+        self.whisper("hey", "yo", full=True, facts=["you met this player twice", "you partied once"])
+        system, _ = self.calls[0]
+        self.assertIn("- you met this player twice", system)
+        self.assertIn("Trade behavior:", system)
+
+    def test_two_histories_give_different_prompts(self):
+        self.whisper("hey", "yo", mood="friendly", fact="you partied with this player 3 times, last 2 days ago", parties=3)
+        self.whisper("hey", "yo", mood="new", fact="you have never talked to this player before", met=0)
+        self.assertNotEqual(self.calls[0][0], self.calls[1][0])
+        self.assertIn("Do not act like you know them", self.calls[1][0])
+
+    def test_a_warm_line_from_a_hostile_bot_is_dropped(self):
+        self.assertEqual("", self.whisper("hey", "hey bro :)", mood="hostile", kills=1))
+        self.assertEqual("what", self.whisper("hey", "what", mood="hostile", kills=1))
+
+    def test_a_shared_past_with_a_stranger_is_dropped(self):
+        self.assertEqual("", self.whisper("hey", "good to see you again", mood="new", met=0))
+        self.assertEqual("", self.whisper("hey", "our last party was fun", mood="neutral", parties=0))
+        self.assertEqual("our last party was fun", self.whisper("hey", "our last party was fun", mood="friendly", parties=2))
+
+    def test_a_said_moment_is_not_repeated(self):
+        self.whisper("hey", "yo", said="ty for the res")
+        self.assertIn('You just whispered them: "ty for the res"', self.calls[0][0])
+
+    def test_a_party_yes_keeps_its_tag(self):
+        self.assertEqual("sure, inv me [[PARTY]]", self.whisper("wanna pt?", "sure, inv me [[PARTY]]", mood="friendly", parties=1))
+
+    def test_without_the_header_a_whisper_is_unchanged(self):
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(system) or "yo")
+        self.brain.app.test_client().post("/chat", data="hey", headers={"X-FPC": "Dravyn", "X-Mode": "WHISPER", "X-Player": "Nick"})
+        self.assertIn("Trade behavior:", self.calls[0])
+        self.assertNotIn("HOW YOU FEEL", self.calls[0])
+
+
 if __name__ == "__main__":
     unittest.main()

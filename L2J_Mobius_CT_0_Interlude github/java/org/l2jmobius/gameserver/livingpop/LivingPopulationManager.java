@@ -3401,6 +3401,7 @@ public class LivingPopulationManager
 		// from a pass over the live bots.
 		FakePlayerChatManager.setLivingWhisperLog(this::rememberWhisper);
 		FakePlayerChatManager.setLivingPartyYes(this::onPartyAgreed);
+		FakePlayerChatManager.setLivingTalkSource(this::livingTalk);
 		_executor.scheduleWithFixedDelay(this::safeRelationTick, RELATION_TICK_MS, RELATION_TICK_MS, TimeUnit.MILLISECONDS);
 
 		// Phase 3: the hot/cold handoff runs on the same single thread as the resolver, so cold-row decisions never race
@@ -5495,6 +5496,37 @@ public class LivingPopulationManager
 		{
 			bot.getRelationships().whisper(player.getObjectId(), player.getName(), playerLine, botLine, System.currentTimeMillis());
 		}
+	}
+
+	private volatile boolean _memoryPromptFull; // LivingMemoryPrompt = Full: every fact and all saved lines go to the brain
+
+	/** @param full whether living whispers send the brain every fact and all saved lines (cloud models) instead of one fact and the last few (module.ini LivingMemoryPrompt) */
+	public void setMemoryPrompt(boolean full)
+	{
+		_memoryPromptFull = full;
+	}
+
+	/**
+	 * What a living bot brings to a whisper with a real player (FPC-413): its mood, style and memory for the brain, a fixed
+	 * line for a big moment it has not talked about yet, and a line in its mood for when the brain gives nothing.
+	 */
+	private FakePlayerChatManager.LivingTalk livingTalk(Player player, String botName, boolean allowOpener)
+	{
+		if (!isHuman(player))
+		{
+			return null;
+		}
+		final ColdBot bot = botNamed(botName);
+		if (bot == null)
+		{
+			return null;
+		}
+		final long now = System.currentTimeMillis();
+		final Relationships.Memory memory = bot.getRelationships().memory(player.getObjectId(), now);
+		final BotTraits traits = bot.getTraits();
+		final java.util.Random dice = java.util.concurrent.ThreadLocalRandom.current();
+		final String opener = allowOpener ? LivingVoice.momentLine(memory, traits, dice) : null;
+		return new FakePlayerChatManager.LivingTalk(LivingVoice.toJson(memory, traits, now, _memoryPromptFull, opener), opener, LivingVoice.fallback(LivingVoice.mood(memory), dice));
 	}
 
 	private void safeRelationTick()

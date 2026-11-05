@@ -50,6 +50,10 @@ game/modules/living-population/scripts/LivingPopulationModule.java
 # Living bots shout real events (FPC-406): Java (in the jar) plus the living-population module.ini (new LivingShout*
 # keys), LivingPopulationModule.java and MODULE.md, FakePlayers.ini (new FakePlayerPublicChat) and
 # tools/l2admin/index.html, all listed above. module.ini and FakePlayers.ini overwrite the tester's copies.
+# Living bots talk from what they remember: Java (in the jar), the brain (new X-Living-Memory handling), and
+# the living-population module.ini (new LivingMemoryPrompt, Short by default), LivingPopulationModule.java and
+# tools/l2admin/index.html, the last three already listed above. Testers who run the brain must restart it.
+brain/fpc_brain.py
 #
 # ---- previous release (kept so a tester one release behind catches up) ----
 # Fermata client support: the server side of the Fermata client features. Java in the jar plus these data files.

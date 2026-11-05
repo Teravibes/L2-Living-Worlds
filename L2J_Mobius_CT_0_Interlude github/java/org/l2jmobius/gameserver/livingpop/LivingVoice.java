@@ -166,6 +166,16 @@ public final class LivingVoice
 		return (ms / DAY) + " days ago";
 	}
 
+	/**
+	 * @param now the time (real clock)
+	 * @param at when it happened, or 0 when unknown (a record saved before the time was kept)
+	 * @return ", last 2 days ago", or nothing when the time is unknown
+	 */
+	private static String last(long now, long at)
+	{
+		return (at > 0L) ? (", last " + ago(now - at)) : "";
+	}
+
 	private static String times(int count)
 	{
 		return (count == 1) ? "once" : (count == 2) ? "twice" : (count + " times");
@@ -186,20 +196,19 @@ public final class LivingVoice
 		}
 		if (memory.kills() > 0)
 		{
-			return "this player killed you " + times(memory.kills()) + ", last " + ago(now - memory.killAt());
+			return "this player killed you " + times(memory.kills()) + last(now, memory.killAt());
 		}
 		if (memory.resurrections() > 0)
 		{
-			return "this player resurrected you " + times(memory.resurrections()) + ", last " + ago(now - memory.resAt());
+			return "this player resurrected you " + times(memory.resurrections()) + last(now, memory.resAt());
 		}
 		if ((memory.attacks() > 0) && (memory.resentment() > 0))
 		{
-			return "this player attacked you " + times(memory.attacks()) + ", last " + ago(now - memory.attackAt());
+			return "this player attacked you " + times(memory.attacks()) + last(now, memory.attackAt());
 		}
 		if (memory.parties() > 0)
 		{
-			final String last = (memory.lastPartyAt() > 0L) ? (", last " + ago(now - memory.lastPartyAt())) : "";
-			return "you partied with this player " + times(memory.parties()) + last;
+			return "you partied with this player " + times(memory.parties()) + last(now, memory.lastPartyAt());
 		}
 		if (memory.met() > 0)
 		{
@@ -228,19 +237,19 @@ public final class LivingVoice
 		}
 		if (memory.parties() > 0)
 		{
-			facts.add("you partied " + times(memory.parties()) + ", about " + Math.max(1L, memory.partyMs() / MINUTE) + " minutes together in all" + ((memory.lastPartyAt() > 0L) ? (", last " + ago(now - memory.lastPartyAt())) : ""));
+			facts.add("you partied " + times(memory.parties()) + ", about " + Math.max(1L, memory.partyMs() / MINUTE) + " minutes together in all" + last(now, memory.lastPartyAt()));
 		}
 		if (memory.attacks() > 0)
 		{
-			facts.add("this player attacked you " + times(memory.attacks()) + ", last " + ago(now - memory.attackAt()));
+			facts.add("this player attacked you " + times(memory.attacks()) + last(now, memory.attackAt()));
 		}
 		if (memory.kills() > 0)
 		{
-			facts.add("this player killed you " + times(memory.kills()) + ", last " + ago(now - memory.killAt()));
+			facts.add("this player killed you " + times(memory.kills()) + last(now, memory.killAt()));
 		}
 		if (memory.resurrections() > 0)
 		{
-			facts.add("this player resurrected you " + times(memory.resurrections()) + ", last " + ago(now - memory.resAt()));
+			facts.add("this player resurrected you " + times(memory.resurrections()) + last(now, memory.resAt()));
 		}
 		if (facts.isEmpty())
 		{

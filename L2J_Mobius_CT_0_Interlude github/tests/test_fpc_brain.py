@@ -1425,7 +1425,8 @@ class LivingVoiceBrainTests(unittest.TestCase):
         data = {"mood": "neutral", "style": "quiet, blunt", "fact": "you chatted with this player once before, nothing more",
                 "full": False, "met": 1, "parties": 0, "kills": 0, "lines": []}
         data.update(fields)
-        return urllib.parse.quote(json.dumps(data))
+        # The way Java's URLEncoder writes it: a space becomes + (quote_plus), not %20.
+        return urllib.parse.quote_plus(json.dumps(data))
 
     def whisper(self, text, model_reply, **fields):
         def fake(system, messages, *a, **k):
@@ -1444,6 +1445,14 @@ class LivingVoiceBrainTests(unittest.TestCase):
         self.assertIn("Vibe: quiet, blunt.", system)
         self.assertNotIn("Trade behavior:", system)  # the short prompt leaves the trade rules out
         self.assertIn("Party behavior:", system)
+
+    def test_spaces_and_plus_signs_survive_the_header(self):
+        self.whisper("hey", "yo", fact="you partied with this player once", style="quiet, blunt",
+                     lines=[{"me": False, "text": "want to party? c+ grade"}])
+        system, messages = self.calls[0]
+        self.assertIn("you partied with this player once", system)
+        self.assertIn("Vibe: quiet, blunt.", system)
+        self.assertEqual("want to party? c+ grade", messages[0]["content"])
 
     def test_saved_lines_are_the_history(self):
         self.whisper("so?", "k", lines=[{"me": False, "text": "u selling ssd?"}, {"me": True, "text": "nah"}])

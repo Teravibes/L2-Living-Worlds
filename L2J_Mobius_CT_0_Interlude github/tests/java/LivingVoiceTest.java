@@ -102,7 +102,7 @@ public class LivingVoiceTest
 		}
 	}
 
-	private static void testFacts()
+	private static void testFacts() throws Exception
 	{
 		final Relationships memory = new Relationships();
 		memory.whisper(1L, "Nick", "hi", "yo", T0);
@@ -114,6 +114,13 @@ public class LivingVoiceTest
 		check("a kill beats everything", LivingVoice.fact(memory.memory(1L, T0 + 3 * DAY + 3 * 60 * MINUTE), T0 + 3 * DAY + 3 * 60 * MINUTE).equals("this player killed you once, last 3 hours ago"));
 		check("full mode lists every fact", LivingVoice.facts(memory.memory(1L, T0 + 3 * DAY), T0 + 3 * DAY).size() == 3);
 		check("a stranger", LivingVoice.fact(null, T0).contains("never talked"));
+		// A record saved before the event times were kept has the counts but no times: no made-up age.
+		final Relationships old = new Relationships();
+		old.loadJson(Json.parse("[{\"id\":9,\"name\":\"Pk\",\"met\":1,\"parties\":1,\"attacks\":1,\"kills\":1,\"res\":1,\"resent\":40,\"resentAt\":" + T0 + "}]"));
+		final Memory pk = old.memory(9L, T0);
+		check("an old record's fact has no age", LivingVoice.fact(pk, T0).equals("this player killed you once"));
+		check("an old record's facts have no age", LivingVoice.facts(pk, T0).stream().noneMatch(f -> f.contains("ago") || f.contains("last")));
+		check("an old record has no moment", pk.moment() == null);
 	}
 
 	private static void testJson() throws Exception

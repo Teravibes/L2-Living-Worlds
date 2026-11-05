@@ -964,7 +964,7 @@ def living_memory_from_headers():
     if not raw:
         return None
     try:
-        data = json.loads(urllib.parse.unquote(raw))
+        data = json.loads(urllib.parse.unquote_plus(raw))  # Java's URLEncoder writes a space as +
     except (ValueError, TypeError):
         return None
     if not isinstance(data, dict):

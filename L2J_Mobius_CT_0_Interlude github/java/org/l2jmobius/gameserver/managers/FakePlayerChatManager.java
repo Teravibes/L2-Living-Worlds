@@ -2784,23 +2784,24 @@ public class FakePlayerChatManager implements IXmlReader
 		final String key = BrainConversationExecutor.key(playerName, botName);
 		// Talk about partying opens the window in which the bot's own "yes" (the PARTY tag) means it takes an invite.
 		notePartyAsk(player, botName, message);
-		// What the bot remembers about this player (FPC-413); a big moment not talked about yet is said first, in a fixed line.
-		final LivingTalk talk = livingTalk(player, botName, (offer == null) && !INVITE_OUT_OF_BLUE.equals(message));
-		final String opener = (talk == null) ? null : talk.opener();
-		final long openerDelay = (opener == null) ? 0L : typingDelayMillis(opener);
-		if (opener != null)
-		{
-			logLivingWhisper(player, botName, null, opener); // now, so a second quick whisper does not bring it up again
-			ThreadPool.schedule(() ->
-			{
-				if (player.isOnline())
-				{
-					player.sendPacket(new CreatureSay(null, ChatType.WHISPER, botName, opener));
-				}
-			}, openerDelay);
-		}
 		BrainConversationExecutor.submit(key, onComplete -> scheduleBrainWork(() ->
 		{
+			// What the bot remembers about this player (FPC-413), read when this turn runs, so a quick second whisper sees
+			// the first exchange (recorded below before the turn ends). A big moment not talked about yet is said first.
+			final LivingTalk talk = livingTalk(player, botName, (offer == null) && !INVITE_OUT_OF_BLUE.equals(message));
+			final String opener = (talk == null) ? null : talk.opener();
+			final long openerDelay = (opener == null) ? 0L : typingDelayMillis(opener);
+			if (opener != null)
+			{
+				logLivingWhisper(player, botName, null, opener);
+				ThreadPool.schedule(() ->
+				{
+					if (player.isOnline())
+					{
+						player.sendPacket(new CreatureSay(null, ChatType.WHISPER, botName, opener));
+					}
+				}, openerDelay);
+			}
 			final String aiReply = callBridge(botName, "WHISPER", playerName, "", message, location, "", false, null, identity, "", "", activity, (talk == null) ? null : talk.memory());
 			boolean agreed = false;
 			if ((aiReply != null) && PARTY_TAG.matcher(aiReply).find() && !INVITE_OUT_OF_BLUE.equals(message))
@@ -2819,13 +2820,14 @@ public class FakePlayerChatManager implements IXmlReader
 			final boolean offerNo = (offer != null) && (answer < 0);
 			final String reply = !clean.isEmpty() ? clean : offerYes ? (Rnd.nextBoolean() ? "cool, sending inv" : "k, inv sent") : offerNo ? (Rnd.nextBoolean() ? "np, gl" : "ok np") : agreed ? (Rnd.nextBoolean() ? "sure, inv me" : "k inv") : ((talk != null) && (talk.fallback() != null)) ? talk.fallback() : (Rnd.nextBoolean() ? "sec, busy" : "?");
 			final long delay = openerDelay + typingDelayMillis(reply);
+			// Recorded now, before this turn ends, so the next queued whisper's memory has it (FPC-413). The player's own
+			// line only: the invite-out-of-the-blue prompt is the server's, not theirs.
+			logLivingWhisper(player, botName, INVITE_OUT_OF_BLUE.equals(message) ? null : message, reply);
 			ThreadPool.schedule(() ->
 			{
 				if (player.isOnline())
 				{
 					player.sendPacket(new CreatureSay(null, ChatType.WHISPER, botName, reply));
-					// The player's own line only: the invite-out-of-the-blue prompt is the server's, not theirs.
-					logLivingWhisper(player, botName, INVITE_OUT_OF_BLUE.equals(message) ? null : message, reply);
 				}
 			}, delay);
 			if (offerYes)

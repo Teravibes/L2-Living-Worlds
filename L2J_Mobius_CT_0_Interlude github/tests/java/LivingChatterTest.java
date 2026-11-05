@@ -1,0 +1,97 @@
+/*
+ * Copyright (c) 2013 L2jMobius
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be
+ * included in all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+ * WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+ * IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ */
+
+import java.util.Random;
+
+import org.l2jmobius.gameserver.livingpop.LivingChatter;
+import org.l2jmobius.gameserver.livingpop.LivingChatter.Settings;
+import org.l2jmobius.gameserver.livingpop.ShoutLog;
+
+/**
+ * Free living chat in shout ({@link LivingChatter}, FPC-415): only lines true to the speaker's level and no ads get out,
+ * sociable bots talk more, and the cooldowns hold and survive a save. Pure classes.
+ */
+public class LivingChatterTest
+{
+	private static final long MINUTE = 60_000L;
+	private static final long T0 = 1_000_000L * MINUTE;
+
+	private static int checks = 0;
+	private static int failures = 0;
+
+	public static void main(String[] args)
+	{
+		check("plain talk passes", "anyone know if cruma is busy rn?".equals(LivingChatter.accept("  anyone know if cruma is busy rn? ", 34)));
+		check("its own level passes", LivingChatter.accept("finally lvl 36, cruma here i come", 34) != null);
+		check("a level far off is dropped", (LivingChatter.accept("lvl 60 and still no drops", 34) == null) && (LivingChatter.accept("im 52 now lol", 34) == null) && (LivingChatter.accept("my 70 lvl tank says hi", 20) == null));
+		check("numbers that are not levels pass", LivingChatter.accept("spent 80k on ssd today", 20) != null);
+		check("ads are dropped", (LivingChatter.accept("lfm cruma need healer", 34) == null) && (LivingChatter.accept("wts ssd cheap", 34) == null) && (LivingChatter.accept("anyone? pm me", 34) == null));
+		check("pass, empty and long lines are dropped", (LivingChatter.accept("pass", 34) == null) && (LivingChatter.accept(" ", 34) == null) && (LivingChatter.accept(null, 34) == null) && (LivingChatter.accept("x".repeat(121), 34) == null));
+		check("quiet bots never talk, sociable ones more", (LivingChatter.weight(20) == 0.0) && (LivingChatter.weight(80) > LivingChatter.weight(50)));
+		final Random dice = new Random(5);
+		int chatty = 0;
+		for (int i = 0; i < 3000; i++)
+		{
+			if (LivingChatter.pick(new double[] { LivingChatter.weight(40), LivingChatter.weight(85), LivingChatter.weight(10) }, dice) == 1)
+			{
+				chatty++;
+			}
+		}
+		check("the chatty bot talks about 4 times as often", (chatty > 2250) && (chatty < 2550));
+		final Settings settings = new Settings(true, 120_000L, 60 * MINUTE);
+		final ShoutLog log = new ShoutLog();
+		check("a bot that never shouted may chat", LivingChatter.mayChat(log, settings, 20 * MINUTE, T0));
+		log.chatted(T0);
+		check("not again within its cooldown", !LivingChatter.mayChat(log, settings, 20 * MINUTE, T0 + 30 * MINUTE) && LivingChatter.mayChat(log, settings, 20 * MINUTE, T0 + 61 * MINUTE));
+		final ShoutLog saved = new ShoutLog();
+		saved.loadJson(parse(log.toJson()));
+		check("the chat time survives a save", saved.chatAt() == T0);
+		saved.shouted(org.l2jmobius.gameserver.livingpop.LivingShouts.Kind.LFP, T0 + 70 * MINUTE);
+		check("no chat right after an event shout", !LivingChatter.mayChat(saved, settings, 20 * MINUTE, T0 + 80 * MINUTE));
+		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
+		if (failures > 0)
+		{
+			System.exit(1);
+		}
+	}
+
+	private static Object parse(String json)
+	{
+		try
+		{
+			return org.l2jmobius.gameserver.modules.Json.parse(json);
+		}
+		catch (Exception e)
+		{
+			return null;
+		}
+	}
+
+	private static void check(String name, boolean ok)
+	{
+		checks++;
+		if (!ok)
+		{
+			failures++;
+			System.out.println("FAIL " + name);
+		}
+	}
+}

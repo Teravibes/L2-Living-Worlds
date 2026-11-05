@@ -1509,6 +1509,15 @@ public class LivingPopulationManager
 	private volatile long _worldRecruitAt; // the last clan recruiting shout of any bot (not saved, the same)
 
 	/** @param settings the living bot shout tuning */
+	private volatile LivingChatter.Settings _chatter = LivingChatter.OFF;
+	private volatile long _worldChatAt; // the last free chat shout of any bot (not saved: a restart waits one interval at most)
+
+	/** @param settings free living chat in shout (FPC-415), or null for off */
+	public void setChatter(LivingChatter.Settings settings)
+	{
+		_chatter = (settings == null) ? LivingChatter.OFF : settings;
+	}
+
 	public void setShouts(LivingShouts.Settings settings)
 	{
 		_shoutSettings = (settings == null) ? LivingShouts.Settings.defaults() : settings;
@@ -5767,13 +5776,14 @@ public class LivingPopulationManager
 		final long sim = LivingClock.now();
 		final LivingClans clans = _clans;
 		final List<ShoutCandidate> candidates = new ArrayList<>();
+		final Map<Long, Player> hot = PhantomManager.getInstance().livingPopulationPhantoms(); // a new map each call: once per pass
 		for (ColdBot bot : _bots)
 		{
 			if ((bot.getId() <= 0L) || (bot.getName() == null) || ColdLife.DEAD.equals(bot.getActivity()) || ColdLife.loggedOff(bot, sim))
 			{
 				continue;
 			}
-			final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+			final Player live = hot.get(bot.getId());
 			if ((live != null) && (live.isDead() || !live.isOnline()))
 			{
 				continue;
@@ -5811,7 +5821,12 @@ public class LivingPopulationManager
 			}
 		}
 		final ShoutCandidate best = LivingShouts.pick(candidates, ShoutCandidate::shout, _random);
-		if ((best == null) || !FakePlayerChatManager.reservePublicChat())
+		if (best == null)
+		{
+			chatterTick(hot, now, sim); // nothing real to tell: maybe some free chat (FPC-415)
+			return;
+		}
+		if (!FakePlayerChatManager.reservePublicChat())
 		{
 			return; // offered again on the next pass
 		}
@@ -5834,6 +5849,73 @@ public class LivingPopulationManager
 			_worldRecruitAt = now;
 		}
 		best.bot().getDecisions().add(LivingClock.now(), null, "Shouted: " + best.shout().line());
+	}
+
+	/**
+	 * Free living chat (FPC-415, off by default): at most once per interval in the world, a living bot that is online and
+	 * has not shouted for a while says something of its own, picked by sociability. The brain writes the line with its
+	 * real level, class and activity; a line that is an ad or claims another level is dropped. It shares the world's
+	 * public chat budget with every other shout.
+	 */
+	private void chatterTick(Map<Long, Player> hot, long now, long sim)
+	{
+		final LivingChatter.Settings chatter = _chatter;
+		final LivingShouts.Settings shouts = _shoutSettings;
+		if (!chatter.enabled() || ((now - _worldChatAt) < chatter.intervalMs()))
+		{
+			return;
+		}
+		final List<ColdBot> speakers = new ArrayList<>();
+		final List<Double> weights = new ArrayList<>();
+		for (ColdBot bot : _bots)
+		{
+			if ((bot.getId() <= 0L) || (bot.getName() == null) || ColdLife.DEAD.equals(bot.getActivity()) || ColdLife.loggedOff(bot, sim) || ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()))
+			{
+				continue;
+			}
+			final Player live = hot.get(bot.getId());
+			if (((live != null) && (live.isDead() || !live.isOnline())) || !LivingChatter.mayChat(bot.getShouts(), chatter, shouts.botCooldownMs(), now))
+			{
+				continue;
+			}
+			final double weight = LivingChatter.weight(bot.getTraits().sociability());
+			if (weight > 0.0)
+			{
+				speakers.add(bot);
+				weights.add(weight);
+			}
+		}
+		final int chosen = LivingChatter.pick(weights.stream().mapToDouble(Double::doubleValue).toArray(), _random);
+		if ((chosen < 0) || !FakePlayerChatManager.reservePublicChat())
+		{
+			return;
+		}
+		final ColdBot bot = speakers.get(chosen);
+		final Player live = hot.get(bot.getId());
+		_worldChatAt = now;
+		bot.getShouts().chatted(now); // now, so a slow brain answer cannot make it two lines
+		final int level = (live != null) ? live.getLevel() : bot.getLevel();
+		final PlayerClass playerClass = PlayerClass.getPlayerClass((live != null) ? live.getPlayerClass().getId() : bot.getClassId());
+		final String location = (live != null) ? FakePlayerChatManager.nearestLocation(live) : FakePlayerChatManager.nearestLocation(bot.getX(), bot.getY());
+		final String activity = LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown());
+		FakePlayerChatManager.getInstance().askLivingChatter(bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, activity, line ->
+		{
+			final String text = LivingChatter.accept(line, level);
+			if (text == null)
+			{
+				return;
+			}
+			final Player speaker = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+			final CreatureSay packet = new CreatureSay(speaker, ChatType.SHOUT, bot.getName(), text);
+			for (Player player : World.getInstance().getPlayers())
+			{
+				if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot())
+				{
+					player.sendPacket(packet);
+				}
+			}
+			bot.getDecisions().add(LivingClock.now(), null, "Chatted in shout: " + text);
+		});
 	}
 
 	private void safeSnapshotTick()

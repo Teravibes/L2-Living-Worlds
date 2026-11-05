@@ -2972,6 +2972,30 @@ public class FakePlayerChatManager implements IXmlReader
 	{
 	}
 
+	/**
+	 * A living bot's free chat line in shout (FPC-415): the brain writes it with the bot's real level, class and activity
+	 * (the activity header marks it as a living bot, so the brain asks for chat, not a party or trade ad). Nothing is
+	 * said when the brain is off.
+	 * @param onLine told the brain's line (not yet checked), on a brain worker; never told when there is none
+	 */
+	public void askLivingChatter(String botName, int level, String className, String race, String location, String activity, java.util.function.Consumer<String> onLine)
+	{
+		if ((botName == null) || (onLine == null))
+		{
+			return;
+		}
+		final BotIdentity identity = new BotIdentity(Integer.toString(level), className == null ? "" : className, race == null ? "" : race, "");
+		scheduleBrainWork(() ->
+		{
+			final String line = callBridge(botName, "SHOUTAMBIENT", "", "", "", location, "", false, null, identity, "", "", activity);
+			if ((line != null) && !line.isBlank())
+			{
+				final String clean = ANY_TAG.matcher(line).replaceAll("").trim();
+				ThreadPool.schedule(() -> onLine.accept(clean), typingDelayMillis(clean));
+			}
+		}, Rnd.get(FRIEND_THINK_MIN, FRIEND_THINK_MAX));
+	}
+
 	/** What a living bot whispers first when it wants a group, when the brain is off or gives nothing. */
 	public static String partyOfferLine(String className, int level)
 	{

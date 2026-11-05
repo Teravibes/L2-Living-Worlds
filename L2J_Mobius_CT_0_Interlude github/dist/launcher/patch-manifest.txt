@@ -55,6 +55,8 @@ game/modules/living-population/scripts/LivingPopulationModule.java
 # tools/l2admin/index.html, the last three already listed above. Testers who run the brain must restart it.
 # Living bots act on what they remember: Java (in the jar), the brain, and the module.ini keys ResentRefuseAbove,
 # ResentAvoidOfferAbove, TrustOfferWeight and TrustClanBonusPercent (defaults also in the script), all listed above.
+# Free living chat in shout (off by default): Java (in the jar), the brain, and the module.ini keys LivingShoutEventsOnly
+# (True), LivingChatIntervalSeconds and LivingChatBotCooldownMinutes, all files listed here.
 brain/fpc_brain.py
 #
 # ---- previous release (kept so a tester one release behind catches up) ----

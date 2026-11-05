@@ -1498,6 +1498,25 @@ class LivingVoiceBrainTests(unittest.TestCase):
         self.assertIn("Trade behavior:", self.calls[0])
         self.assertNotIn("HOW YOU FEEL", self.calls[0])
 
+    def test_living_free_chat_asks_for_talk_not_ads(self):
+        def fake(system, messages, *a, **k):
+            self.calls.append((system, list(messages)))
+            return "anyone know if cruma is busy rn?"
+        self.brain.call_llm = fake
+        response = self.brain.app.test_client().post("/chat", data="", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUTAMBIENT", "X-Player": "", "X-Bot-Level": "34",
+            "X-Activity": "hunting in Cruma Tower"})
+        _, messages = self.calls[0]
+        prompt = messages[-1]["content"]
+        self.assertIn("Do NOT post an LFM/LFP or a WTS/WTB ad", prompt)
+        self.assertIn("it is 34; never claim any other", prompt)
+        self.assertEqual("anyone know if cruma is busy rn?", response.get_data(as_text=True))
+
+    def test_town_fake_ambient_shout_is_unchanged(self):
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "lfm cruma")
+        self.brain.app.test_client().post("/chat", data="", headers={"X-FPC": "Mirella", "X-Mode": "SHOUTAMBIENT", "X-Player": ""})
+        self.assertIn("OR an LFM/LFP ad", self.calls[0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2042,7 +2042,25 @@ def chat():
                 _diag_record_quality_drop("topic-cooldown-input")
                 reply = ""
             else:
-                if mode == "SHOUTAMBIENT":
+                living_chat = mode == "SHOUTAMBIENT" and bool(request.headers.get("X-Activity", "").strip())
+                if living_chat:
+                    # A living bot's free chat (FPC-415): its own talk about what it is really doing, never an ad (its
+                    # party searches are real event shouts from Java, and it does not trade). Java drops a line that
+                    # claims another level.
+                    rotate = ""
+                    if stale or blocked:
+                        names = ", ".join(sorted(blocked))
+                        rotate = (f"\n\nThe following subject(s) are exhausted for now: {names}. Pick a different "
+                                  "subject. Do not mention them.")
+                    level = request.headers.get("X-Bot-Level", "").strip()
+                    prompt = (f"Recent shout chat (exhausted subjects removed):\n{context}\n\n"
+                              "Post ONE spontaneous shout of your own: a comment, a question or a bit of banter, about "
+                              "what you are doing right now or the game. Say something with real content, not just a "
+                              "greeting or a laugh. Do NOT post an LFM/LFP or a WTS/WTB ad and do not ask people to pm you."
+                              + (f" If you mention your level, it is {level}; never claim any other." if level else "")
+                              + rotate +
+                              "\n\nONE short line. Write ONLY your own message - no name or 'handle:' in front of it.")
+                elif mode == "SHOUTAMBIENT":
                     rotate = ""
                     if stale or blocked:
                         names = ", ".join(sorted(blocked))
@@ -2073,7 +2091,9 @@ def chat():
                               "question. Do not merely agree or repeat their key words. If it has nothing useful to add, "
                               "reply with exactly: pass")
 
-                if mode == "SHOUTAMBIENT":
+                if living_chat:
+                    grounding = random_knowledge_note(1, allow={"general"}, deny={"town"}, avoid=blocked)
+                elif mode == "SHOUTAMBIENT":
                     grounding = ambient_shout_grounding(request.headers.get("X-Bot-Level", "").strip(), blocked)
                 else:
                     grounding = knowledge_note(message)

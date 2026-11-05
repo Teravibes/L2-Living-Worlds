@@ -35,6 +35,7 @@ import org.l2jmobius.gameserver.livingpop.LivingClock;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationPanel;
+import org.l2jmobius.gameserver.livingpop.LivingChatter;
 import org.l2jmobius.gameserver.livingpop.LivingShouts;
 import org.l2jmobius.gameserver.livingpop.RelationRules;
 import org.l2jmobius.gameserver.livingpop.LivingSupplies;
@@ -223,6 +224,11 @@ public class LivingPopulationModule implements GameModule
 			Math.max(0, context.config().getInt("ResentAvoidOfferAbove", 15)), //
 			Math.max(0.0, context.config().getDouble("TrustOfferWeight", 2.0)), //
 			Math.max(0.0, context.config().getDouble("TrustClanBonusPercent", 20.0))));
+		// Living Relationships phase 5 (FPC-415): free living chat in shout, off by default.
+		LivingPopulationManager.getInstance().setChatter(new LivingChatter.Settings( //
+			!context.config().getBoolean("LivingShoutEventsOnly", true), //
+			Math.max(10L, context.config().getLong("LivingChatIntervalSeconds", 120L)) * 1000L, //
+			Math.max(1L, context.config().getLong("LivingChatBotCooldownMinutes", 60L)) * 60_000L));
 		LivingPopulationManager.getInstance().setMemoryPrompt("Full".equalsIgnoreCase(context.config().getString("LivingMemoryPrompt", "Short").trim()));
 		LivingPopulationManager.getInstance().setShouts(new LivingShouts.Settings( //
 			context.config().getBoolean("LivingShouts", true), //

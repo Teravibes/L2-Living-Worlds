@@ -1,0 +1,130 @@
+/*
+ * Copyright (c) 2013 L2jMobius
+ *
+ * This file is part of the L2J Mobius project.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package org.l2jmobius.gameserver.livingpop;
+
+import java.util.Locale;
+import java.util.Random;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Free living chat in shout (FPC-415, Living Relationships phase 5, off by default): now and then a living bot says
+ * something of its own on the world channel, written by the brain with its real level, class and what it is doing.
+ * Sociable bots talk more, quiet ones rarely. A line that claims a level more than {@link #LEVEL_SLACK} away from the
+ * speaker's, or that is a party or trade ad (the event shouts and the trade bots own those), is dropped. Pure: no game
+ * classes.
+ */
+public final class LivingChatter
+{
+	private LivingChatter()
+	{
+	}
+
+	/**
+	 * @param enabled whether living bots chat freely in shout (module.ini LivingShoutEventsOnly = False)
+	 * @param intervalMs the least time between two free chat shouts in the whole world
+	 * @param botCooldownMs the least time between two free chat shouts of one bot
+	 */
+	public record Settings(boolean enabled, long intervalMs, long botCooldownMs)
+	{
+	}
+
+	public static final Settings OFF = new Settings(false, 120_000L, 60L * 60_000L);
+
+	/** A stated level this far from the speaker's is a lie (a level 20 saying "im lvl 40"). */
+	public static final int LEVEL_SLACK = 5;
+	/** Sociability at or below this never chats freely; above it the chance grows with it. */
+	static final int QUIET_SOCIABILITY = 25;
+
+	// "lvl 40", "level 40", "lv40", "40 lvl", "lvl40", "im 40", "i'm 40", "at 40 now"
+	private static final Pattern LEVEL_CLAIM = Pattern.compile("\\b(?:lvl|level|lv)\\s*\\.?\\s*(\\d{1,2})\\b|\\b(\\d{1,2})\\s*(?:lvl|level|lv)\\b|\\bi'?m\\s+(?:now\\s+)?(\\d{1,2})\\b|\\bat\\s+(\\d{1,2})\\s+now\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern AD = Pattern.compile("\\b(?:lfm|lfp|lfg|lf\\d|wts|wtb|wtt|selling|buying|pm me)\\b", Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * @param sociability the bot's sociability, 0 to 100
+	 * @return its weight when the world picks who chats (0: it never does)
+	 */
+	public static double weight(int sociability)
+	{
+		return Math.max(0, sociability - QUIET_SOCIABILITY);
+	}
+
+	/**
+	 * @param line what the brain wrote
+	 * @param level the speaker's real level
+	 * @return whether every level the line claims is within {@link #LEVEL_SLACK} of the real one
+	 */
+	public static boolean levelsFit(String line, int level)
+	{
+		final Matcher matcher = LEVEL_CLAIM.matcher(line);
+		while (matcher.find())
+		{
+			for (int group = 1; group <= matcher.groupCount(); group++)
+			{
+				final String value = matcher.group(group);
+				if ((value != null) && (Math.abs(Integer.parseInt(value) - level) > LEVEL_SLACK))
+				{
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * @param line what the brain wrote, or null
+	 * @param level the speaker's real level
+	 * @return the line to shout, or null when it must be dropped (empty, a pass, an ad, a lie about its level)
+	 */
+	public static String accept(String line, int level)
+	{
+		if (line == null)
+		{
+			return null;
+		}
+		final String text = line.trim();
+		if (text.isEmpty() || text.toLowerCase(Locale.ROOT).equals("pass") || (text.length() > 120) || AD.matcher(text).find() || !levelsFit(text, level))
+		{
+			return null;
+		}
+		return text;
+	}
+
+	/**
+	 * @param log the bot's shout log
+	 * @param settings the rules
+	 * @param botCooldownMs the least time after any event shout of this bot (LivingShoutBotCooldownMinutes)
+	 * @param now the time (real clock)
+	 * @return whether this bot may chat now
+	 */
+	public static boolean mayChat(ShoutLog log, Settings settings, long botCooldownMs, long now)
+	{
+		return ((now - log.chatAt()) >= settings.botCooldownMs()) && ((now - log.lastAt()) >= botCooldownMs);
+	}
+
+	/**
+	 * @param weights the weight of each bot
+	 * @param random the dice
+	 * @return the index of the bot that speaks, or -1 when none would
+	 */
+	public static int pick(double[] weights, Random random)
+	{
+		return RelationRules.pick(weights, random);
+	}
+}

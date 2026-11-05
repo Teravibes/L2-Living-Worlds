@@ -2806,11 +2806,50 @@ public class FakePlayerChatManager implements IXmlReader
 			{
 				ThreadPool.schedule(offer.onYes(), delay + Rnd.get(PARTY_ACCEPT_MIN_MS, PARTY_ACCEPT_MAX_MS));
 			}
+			else if (agreed)
+			{
+				// The bot said yes to the player's own ask (FPC-412): the party forms for real, not only in words.
+				ThreadPool.schedule(() -> livingPartyYes(player, botName), delay + Rnd.get(PARTY_ACCEPT_MIN_MS, PARTY_ACCEPT_MAX_MS));
+			}
 			else if (offerNo)
 			{
 				offer.onNo().run();
 			}
 		}, Rnd.get(FRIEND_THINK_MIN, FRIEND_THINK_MAX), onComplete));
+	}
+
+	/** Told when a living bot says yes in a whisper to a player's party ask (FPC-412): the party then forms. */
+	public interface LivingPartyYes
+	{
+		/**
+		 * @param player who asked
+		 * @param botName the bot that agreed
+		 */
+		void agreed(Player player, String botName);
+	}
+
+	private static volatile LivingPartyYes _livingPartyYes;
+
+	/** @param yes who forms the party when a living bot agrees to one, or null */
+	public static void setLivingPartyYes(LivingPartyYes yes)
+	{
+		_livingPartyYes = yes;
+	}
+
+	private static void livingPartyYes(Player player, String botName)
+	{
+		final LivingPartyYes yes = _livingPartyYes;
+		if (yes != null)
+		{
+			try
+			{
+				yes.agreed(player, botName);
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(java.util.logging.Level.WARNING, "Living party yes failed: " + e.getMessage(), e);
+			}
+		}
 	}
 
 	/** Told of each whisper exchange with a living bot (FPC-407): the bot remembers it. */

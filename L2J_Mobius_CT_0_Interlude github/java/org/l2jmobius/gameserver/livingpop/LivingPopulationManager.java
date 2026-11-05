@@ -3400,6 +3400,7 @@ public class LivingPopulationManager
 		// What each bot remembers about real players (FPC-407): whispers come from the chat manager, parties and fights
 		// from a pass over the live bots.
 		FakePlayerChatManager.setLivingWhisperLog(this::rememberWhisper);
+		FakePlayerChatManager.setLivingPartyYes(this::onPartyAgreed);
 		_executor.scheduleWithFixedDelay(this::safeRelationTick, RELATION_TICK_MS, RELATION_TICK_MS, TimeUnit.MILLISECONDS);
 
 		// Phase 3: the hot/cold handoff runs on the same single thread as the resolver, so cold-row decisions never race
@@ -10803,7 +10804,7 @@ public class LivingPopulationManager
 			return true; // a command for her gear trade: she answered it
 		}
 		final LivingClans clans = _clans;
-		if ((clans != null) && (bot.getClanId() != 0L) && clans.isLivingClan((int) bot.getClanId()) && LivingChat.asksToJoinClan(text))
+		if ((clans != null) && (bot.getClanId() != 0L) && clans.isLivingClan((int) bot.getClanId()) && (LivingChat.asksToJoinClan(text) || (answersRecruiting(bot) && LivingChat.asksToJoin(text))))
 		{
 			final org.l2jmobius.gameserver.model.clan.Clan clan = org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan((int) bot.getClanId());
 			if (clan != null)
@@ -10821,6 +10822,53 @@ public class LivingPopulationManager
 		sender.sendPacket(new CreatureSay(sender, ChatType.WHISPER, "->" + bot.getName(), text));
 		FakePlayerChatManager.getInstance().handleLivingWhisper(sender, bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, activity, text, partyOfferFor(sender, bot));
 		return true;
+	}
+
+	/** How long after a recruiting shout a plain "can I join" to that bot means its clan (FPC-412). */
+	private static final long RECRUIT_ANSWER_MS = 30L * 60_000L;
+
+	/** @return whether the bot's last shout was clan recruiting, recent enough that a join whisper answers it */
+	private static boolean answersRecruiting(ColdBot bot)
+	{
+		final ShoutLog log = bot.getShouts();
+		final long recruitAt = log.recruitAt();
+		return (recruitAt > 0) && (recruitAt >= log.lfpAt()) && ((System.currentTimeMillis() - recruitAt) <= RECRUIT_ANSWER_MS);
+	}
+
+	/**
+	 * A living bot said yes to party in a whisper (the brain's PARTY tag inside the ask window, FPC-412). Its line often
+	 * says "inv sent", so the party now really forms: a live bot invites a player who has no party (the invite dialog);
+	 * otherwise it takes the player's party as if the player had invited it, with the same checks (level gap, class
+	 * change, cursed weapon). A player in someone else's party is left to ask their leader.
+	 * @param player who asked
+	 * @param botName the bot
+	 */
+	private void onPartyAgreed(Player player, String botName)
+	{
+		if ((player == null) || !player.isOnline() || _closing)
+		{
+			return;
+		}
+		final ColdBot bot = botNamed(botName);
+		if (bot == null)
+		{
+			return;
+		}
+		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		if ((live != null) && live.isInParty() && (live.getParty() == player.getParty()))
+		{
+			return; // already together
+		}
+		final org.l2jmobius.gameserver.model.groups.Party party = player.getParty();
+		if ((party == null) && (live != null) && !live.isInParty())
+		{
+			invitePlayer(bot, player);
+			return;
+		}
+		if ((party == null) || party.isLeader(player))
+		{
+			onPartyInvite(player, botName);
+		}
 	}
 
 	// Party invites: a bot answers like a player clicking accept, after a moment.

@@ -6920,6 +6920,7 @@ public class LivingTravelTest
 		check("an older row has an empty clan life and saves none", old.getClanLife().isEmpty() && !old.getStatsJson().contains("\"clan\""));
 
 		check("a whisper asking to join the clan is recognised, party talk is not", LivingChat.asksToJoinClan("hey can I join your clan?") && LivingChat.asksToJoinClan("invite me to the guild pls") && !LivingChat.asksToJoinClan("can I join your party?") && !LivingChat.asksToJoinClan("invite me") && !LivingChat.asksToJoinClan("nice clan crest"));
+		check("after a recruiting shout a plain join answers it, party talk does not", LivingChat.asksToJoin("hey can I join") && LivingChat.asksToJoin("then invite me") && LivingChat.asksToJoin("can i join ur clan") && !LivingChat.asksToJoin("can I join your party?") && !LivingChat.asksToJoin("invite me to pt") && !LivingChat.asksToJoin("lfp, inv?") && !LivingChat.asksToJoin("hi there") && !LivingChat.asksToJoin(null));
 	}
 
 	// Plain has no Newbie Guide; Guide has one. Both are free to hop between at the levels of the Newbie Helper.

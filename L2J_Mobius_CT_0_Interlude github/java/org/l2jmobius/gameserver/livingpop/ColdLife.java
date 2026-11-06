@@ -1400,6 +1400,15 @@ public final class ColdLife
 		events.add(new DecisionLog.Event(null, "Fell to " + against + " and lost " + DecisionLog.num(lost) + " exp"));
 	}
 
+	/** Fell to an enemy clan's member in a clan war skirmish (Phase 6): a clan war death costs a quarter of the usual experience (the server's rule). */
+	static void lostWarSkirmish(ColdBot bot, String against, Context context, List<DecisionLog.Event> events)
+	{
+		final long lost = deathExpLoss(bot, context) / 4L;
+		bot.setExpIntoLevel(bot.getExpIntoLevel() - lost);
+		bot.setDeaths(bot.getDeaths() + 1);
+		events.add(new DecisionLog.Event(null, "Fell to " + against + " and lost " + DecisionLog.num(lost) + " exp"));
+	}
+
 	/**
 	 * A party member that fell and was raised on the spot by a member's resurrection: the death counts, and the experience it costs minus the share the
 	 * raise gave back (Player.restoreExp).

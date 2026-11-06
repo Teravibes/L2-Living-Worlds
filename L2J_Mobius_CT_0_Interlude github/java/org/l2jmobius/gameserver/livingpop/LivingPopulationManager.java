@@ -3557,6 +3557,7 @@ public class LivingPopulationManager
 		saveSieges();
 		_clans = null;
 		_handoff.setClans(null);
+		org.l2jmobius.gameserver.model.events.Containers.Global().removeListenerIf(EventType.ON_PLAYER_PVP_KILL, listener -> listener.getOwner() == this);
 		// Clear in-memory state so a later start() reloads cleanly instead of double-loading the population.
 		_bots.clear();
 		_removals.clear();
@@ -5548,7 +5549,22 @@ public class LivingPopulationManager
 		final LivingLines lines = LivingLines.get();
 		final String opener = allowOpener ? LivingVoice.momentLine(memory, traits, dice, lines, player.getName(), now) : null;
 		final String profile = lines.profile(bot.getId(), traits, bot.getClassId());
-		return new FakePlayerChatManager.LivingTalk(LivingVoice.toJson(memory, traits, now, _memoryPromptFull, opener, profile), opener, LivingVoice.fallback(LivingVoice.mood(memory), traits, dice, lines, player.getName(), now));
+		String json = LivingVoice.toJson(memory, traits, now, _memoryPromptFull, opener, profile);
+		final LivingClans clans = _clans;
+		final int clanId = (int) bot.getClanId();
+		if ((clans != null) && (clanId > 0) && clans.isLivingClan(clanId))
+		{
+			// What the bot's clan thinks of the player (Phase 6): a grudge, or lies it told about the clan, make the bot colder.
+			final ClanGrudges.Settings rules = ClanGrudges.settings();
+			final String feeling = ClanGrudges.feeling(clans.book().grudges().towardPlayer(clanId, player.getObjectId(), rules.temper(clans.stance(clanId)), now));
+			final boolean liar = clans.book().grudges().lies(clanId, player.getObjectId(), now, (long) (rules.lieDays() * ClanGrudges.DAY_MS)) >= rules.liarAt();
+			final Clan clan = ClanTable.getInstance().getClan(clanId);
+			if ((clan != null) && (liar || !feeling.isEmpty()) && json.endsWith("}"))
+			{
+				json = json.substring(0, json.length() - 1) + ",\"ownClan\":" + Relationships.quote(clan.getName()) + (feeling.isEmpty() ? "" : ",\"feel\":" + Relationships.quote(feeling)) + (liar ? ",\"liar\":true" : "") + "}";
+			}
+		}
+		return new FakePlayerChatManager.LivingTalk(json, opener, LivingVoice.fallback(LivingVoice.mood(memory), traits, dice, lines, player.getName(), now));
 	}
 
 	private void safeRelationTick()
@@ -5604,6 +5620,7 @@ public class LivingPopulationManager
 					if (bot != null)
 					{
 						bot.getRelationships().partyStarted(member.getObjectId(), member.getName(), now);
+						LivingClans.playerDeed((int) bot.getClanId(), member.getObjectId(), member.getClanId(), ClanGrudges.Hit.PARTIED, ClanGrudges.Deed.PARTIED);
 					}
 				}
 			}
@@ -5697,6 +5714,7 @@ public class LivingPopulationManager
 			if (bot != null)
 			{
 				bot.getRelationships().attacked(player.getObjectId(), player.getName(), now);
+				LivingClans.playerDeed((int) bot.getClanId(), player.getObjectId(), player.getClanId(), ClanGrudges.Hit.MEMBER_ATTACKED, ClanGrudges.Deed.ATTACKED_BY_PLAYER);
 			}
 		}
 	}
@@ -5715,6 +5733,7 @@ public class LivingPopulationManager
 		if (bot != null)
 		{
 			bot.getRelationships().killed(player.getObjectId(), player.getName(), now);
+			LivingClans.playerDeed((int) bot.getClanId(), player.getObjectId(), player.getClanId(), ClanGrudges.Hit.MEMBER_KILLED, ClanGrudges.Deed.KILLED_BY_PLAYER);
 		}
 	}
 
@@ -5743,6 +5762,7 @@ public class LivingPopulationManager
 			if (bot != null)
 			{
 				bot.getRelationships().resurrected(reviver.getObjectId(), reviver.getName(), System.currentTimeMillis());
+				LivingClans.playerDeed((int) bot.getClanId(), reviver.getObjectId(), reviver.getClanId(), ClanGrudges.Hit.RAISED, ClanGrudges.Deed.RAISED_BY_PLAYER);
 			}
 		}
 		catch (Exception e)
@@ -5991,6 +6011,71 @@ public class LivingPopulationManager
 		return -1;
 	}
 
+	/**
+	 * Credibility (Phase 6, FPC-422): a player who says the named clan killed them is checked against what the clan remembers. Nothing on record
+	 * marks the player as having lied about the clan; a player with too many lies is not believed at all.
+	 * @return the JSON fields for the brain (each starting with a comma), or ""
+	 */
+	private static String credibility(LivingClans clans, int clanId, Player speaker, String heard)
+	{
+		final ClanGrudges grudges = clans.book().grudges();
+		final ClanGrudges.Settings rules = ClanGrudges.settings();
+		final ClanGrudges.Temper temper = rules.temper(clans.stance(clanId));
+		final long now = System.currentTimeMillis();
+		final long lieMs = (long) (rules.lieDays() * ClanGrudges.DAY_MS);
+		final boolean liar = grudges.lies(clanId, speaker.getObjectId(), now, lieMs) >= rules.liarAt();
+		final StringBuilder fields = new StringBuilder();
+		if (ClanGrudges.accusesOfKilling(heard))
+		{
+			final boolean happened = grudges.happened(clanId, speaker.getObjectId(), ClanGrudges.Deed.KILLED_PLAYER, now - (long) (rules.deedDays() * ClanGrudges.DAY_MS));
+			if (!happened)
+			{
+				grudges.lied(clanId, speaker.getObjectId(), now, lieMs);
+			}
+			fields.append(",\"accusation\":").append(Relationships.quote(happened ? "true" : "false"));
+		}
+		if (liar)
+		{
+			fields.append(",\"liar\":true");
+		}
+		final String feeling = ClanGrudges.feeling(grudges.towardPlayer(clanId, speaker.getObjectId(), temper, now));
+		if (!feeling.isEmpty())
+		{
+			fields.append(",\"feel\":").append(Relationships.quote(feeling));
+		}
+		return fields.toString();
+	}
+
+	/**
+	 * What a member of a living clan may bring up about its clan (Phase 6): the clan it is at war with, else the one it holds the biggest grudge against.
+	 * @return the JSON fields for the brain (starting with a comma), or ""
+	 */
+	private static String clanTalk(LivingClans clans, ColdBot bot)
+	{
+		final int clanId = (int) bot.getClanId();
+		if ((clans == null) || (clanId <= 0) || !clans.isLivingClan(clanId))
+		{
+			return "";
+		}
+		final Clan clan = ClanTable.getInstance().getClan(clanId);
+		if (clan == null)
+		{
+			return "";
+		}
+		final StringBuilder fields = new StringBuilder(",\"ownClan\":").append(Relationships.quote(clan.getName()));
+		for (int enemyId : clan.getWarList())
+		{
+			final Clan enemy = ClanTable.getInstance().getClan(enemyId);
+			if (enemy != null)
+			{
+				return fields.append(",\"war\":").append(Relationships.quote(enemy.getName())).toString();
+			}
+		}
+		final ClanGrudges.Temper temper = ClanGrudges.settings().temper(clans.stance(clanId));
+		final Clan rival = ClanTable.getInstance().getClan(clans.book().grudges().rival(clanId, temper, System.currentTimeMillis(), 30.0));
+		return (rival == null) ? "" : fields.append(",\"rival\":").append(Relationships.quote(rival.getName())).toString();
+	}
+
 	/** @return whether this living bot can talk in shout now: online, alive, not the crafter. */
 	private static boolean canSpeak(ColdBot bot, Player live, long sim)
 	{
@@ -6036,7 +6121,13 @@ public class LivingPopulationManager
 		{
 			// The player talks about the bot's own clan: its name and temperament (the stance it rolled when founded).
 			memory.append(",\"clan\":").append(Relationships.quote(named.getName())).append(",\"stance\":").append(Relationships.quote(stance.name().toLowerCase()));
+			final Player speaker = human ? World.getInstance().getPlayer(speakerName) : null;
+			if (speaker != null)
+			{
+				memory.append(credibility(clans, namedClan, speaker, heard));
+			}
 		}
+		memory.append(clanTalk(clans, bot));
 		memory.append('}');
 		FakePlayerChatManager.getInstance().askLivingShout(bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, activity, speakerName, heard, human, memory.toString(), line ->
 		{
@@ -10337,6 +10428,40 @@ public class LivingPopulationManager
 		releaseClanQuests(clans);
 		_clans = clans;
 		_handoff.setClans(clans);
+		watchPvpKills();
+	}
+
+	/**
+	 * Phase 6: a living bot in a living clan that kills a real player is remembered by its clan, so a player who says that clan killed them is believed
+	 * (one listener for the whole server, on the server's own PvP kill event).
+	 */
+	private void watchPvpKills()
+	{
+		if (!org.l2jmobius.gameserver.model.events.Containers.Global().getListeners(EventType.ON_PLAYER_PVP_KILL).stream().anyMatch(listener -> listener.getOwner() == this))
+		{
+			org.l2jmobius.gameserver.model.events.Containers.Global().addListener(new ConsumerEventListener(org.l2jmobius.gameserver.model.events.Containers.Global(), EventType.ON_PLAYER_PVP_KILL, (org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerPvPKill event) -> onPlayerKilledByBot(event.getPlayer(), event.getTarget()), this));
+		}
+	}
+
+	private void onPlayerKilledByBot(Player killer, Player victim)
+	{
+		try
+		{
+			if ((_clans == null) || !isHuman(victim) || (killer == null))
+			{
+				return;
+			}
+			final long botId = PhantomManager.getInstance().livingBotIdOf(killer);
+			final ColdBot bot = (botId > 0) ? botById(botId) : null;
+			if (bot != null)
+			{
+				LivingClans.playerDeed((int) bot.getClanId(), victim.getObjectId(), victim.getClanId(), null, ClanGrudges.Deed.KILLED_PLAYER);
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: remembering a player kill failed: " + e.getMessage(), e);
+		}
 	}
 
 	private Path clanQuestsFile()

@@ -704,3 +704,17 @@ examples, and every bot's profile goes to the brain with its whispers and shouts
 online, bots may say in clan chat that they log off, log in, step away or are back, and now and then tell a clanmate
 what they think of a player who killed, raised or partied with them. The clanmate then feels a little of it too (never
 enough to refuse that player on gossip alone).
+
+## Clan grudges, wars, alliances and credibility (living clans)
+
+Each living clan rolled a temperament (peaceful, aggressive or bloodthirsty) and holds grudges toward other clans and
+real players: members killed or attacked, a contested siege fight or a castle lost raise them; raising members,
+partying with them and standing together in a war lower them. The temperament sets how hard a hit lands and how fast a
+grudge fades. With `ClanWars` on, a clan answers any war declared on it, declares its own once a grudge passes its mark
+(never a peaceful clan; a real player's clan only by a bloodthirsty one whose members it hurt), and stops its side once
+the war is old enough and the grudge faded. Cold members of two clans at war who hunt the same zone may meet; the loser
+dies with a quarter of the usual experience loss. With `ClanAlliances` on, clans that like each other ally under a
+level 5 clan, and allies never fight over a castle. A clan remembers what happened between its members and each player
+for a few days: a player who says in shout that it killed them, with nothing on record, has lied, and a repeat liar is
+not believed or taken in. A clan also turns down a player who hurt its members. Everything is saved with the clan book
+and set in `config/clans.ini`.

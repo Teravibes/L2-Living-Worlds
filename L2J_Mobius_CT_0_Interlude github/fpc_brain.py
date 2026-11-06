@@ -997,6 +997,12 @@ def living_memory_from_headers():
         "examples": [str(e).strip()[:100] for e in (data.get("examples") or []) if str(e).strip()][:3],
         "clan": str(data.get("clan", "")).strip()[:40],
         "stance": str(data.get("stance", "")).strip().lower(),
+        "accusation": str(data.get("accusation", "")).strip().lower(),
+        "liar": bool(data.get("liar")),
+        "feel": str(data.get("feel", "")).strip().lower(),
+        "own_clan": str(data.get("ownClan", "")).strip()[:40],
+        "war": str(data.get("war", "")).strip()[:40],
+        "rival": str(data.get("rival", "")).strip()[:40],
     }
 
 
@@ -1011,9 +1017,61 @@ def living_clan_note(living, who):
     """A player named the bot's own clan in shout (FPC-420): it answers for the clan, in the clan's temperament."""
     if not living or not living.get("clan"):
         return ""
-    return (f"\n\n{who} is talking about YOUR clan, {living['clan']}. Answer as a member of {living['clan']}. "
-            + _CLAN_STANCE_NOTES.get(living.get("stance", ""), "")
-            + " Never invent events; if they accuse your clan of something, you do not know if it happened.")
+    note = (f"\n\n{who} is talking about YOUR clan, {living['clan']}. Answer as a member of {living['clan']}. "
+            + _CLAN_STANCE_NOTES.get(living.get("stance", ""), ""))
+    # Credibility (FPC-422): Java checked the accusation against what the clan remembers.
+    if living.get("accusation") == "true":
+        note += (f" It is TRUE: one of your clan really killed {who} recently. "
+                 + _CLAN_TRUE_NOTES.get(living.get("stance", ""), _CLAN_TRUE_NOTES["peaceful"]))
+    elif living.get("accusation") == "false":
+        note += f" It is FALSE: nobody in your clan killed {who}. Say it never happened and that they are making it up."
+    else:
+        note += " Never invent events; if they accuse your clan of something, you do not know if it happened."
+    if living.get("liar"):
+        note += f" {who} has lied about your clan before: do not believe them and say so, briefly."
+    feel = _CLAN_FEEL_NOTES.get(living.get("feel", ""))
+    if feel:
+        note += " " + feel.format(p=who)
+    return note
+
+
+_CLAN_TRUE_NOTES = {
+    "peaceful": "Apologize briefly or explain it was a misunderstanding.",
+    "aggressive": "Shrug it off: they should have watched out.",
+    "bloodthirsty": "Gloat a little about it.",
+}
+
+_CLAN_FEEL_NOTES = {
+    "hates": "Your clan hates {p} for what they did to your members: be hostile, short.",
+    "dislikes": "Your clan does not like {p}: be cool and short with them.",
+    "likes": "Your clan likes {p}, they helped your members: be friendly.",
+}
+
+
+def living_own_clan_note(living):
+    """What a member of a living clan may bring up about its clan (Phase 6): a war or a rival clan."""
+    if not living or not living.get("own_clan"):
+        return ""
+    if living.get("war"):
+        return (f"\n\nYour clan {living['own_clan']} is at war with the clan {living['war']}. You may mention it now and "
+                "then (watching out for them, a fight with them), never every time, and never invent a specific fight.")
+    if living.get("rival"):
+        return (f"\n\nYour clan {living['own_clan']} has bad blood with the clan {living['rival']}. You may grumble about "
+                "them now and then, never every time, and never invent a specific fight.")
+    return ""
+
+
+def living_clan_feel_note(player, living):
+    """In a whisper (Phase 6): what the bot's clan thinks of the player, and whether the player lied about the clan."""
+    if not living or not living.get("own_clan"):
+        return ""
+    note = ""
+    feel = _CLAN_FEEL_NOTES.get(living.get("feel", ""))
+    if feel:
+        note += "\n" + feel.format(p=player)
+    if living.get("liar"):
+        note += f"\n{player} spread lies about your clan {living['own_clan']} in shout. You do not trust them."
+    return note
 
 
 def living_profile_note(living):
@@ -1071,6 +1129,7 @@ def living_note(player, living):
     elif living["fact"]:
         note += f"\nWHAT YOU REMEMBER ABOUT THEM: {living['fact']}."
     note += "\nBring it up only when it fits the talk. Never list facts or numbers, and never invent anything else about them."
+    note += living_clan_feel_note(player, living)
     if living["said"]:
         note += f'\nYou just whispered them: "{living["said"]}". Do not say that again; answer their message.'
     return note
@@ -2139,6 +2198,8 @@ def chat():
                     prompt += living_profile_note(living_shout) + (living_examples_note(living_shout) if living_chat else "")
                     if mode == "SHOUT":
                         prompt += living_clan_note(living_shout, speaker or "someone")
+                    if not living_shout.get("clan"):
+                        prompt += living_own_clan_note(living_shout)
                 if living_chat:
                     grounding = random_knowledge_note(1, allow={"general"}, deny={"town"}, avoid=blocked)
                 elif mode == "SHOUTAMBIENT":

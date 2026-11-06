@@ -1560,6 +1560,26 @@ class LivingVoiceBrainTests(unittest.TestCase):
         self.assertIn("Nick is talking about YOUR clan, BloodRaven", self.calls[0])
         self.assertIn("Your clan is a PK clan", self.calls[0])
 
+    def test_a_false_accusation_is_denied_and_a_liar_not_believed(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "clan": "BloodRaven", "stance": "peaceful",
+                                                     "accusation": "false", "liar": True}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "never happened")
+        self.brain.app.test_client().post("/chat", data="bloodraven ganked me again", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "34", "X-Activity": "hunting in Cruma Tower", "X-Living-Memory": memory})
+        self.assertIn("It is FALSE", self.calls[0])
+        self.assertIn("Nick has lied about your clan before", self.calls[0])
+
+    def test_a_member_may_mention_its_clan_war(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "ownClan": "BloodRaven", "war": "IronHammer"}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "hammers again")
+        self.brain.app.test_client().post("/chat", data="where do people level at 34", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "34", "X-Activity": "hunting in Cruma Tower", "X-Living-Memory": memory})
+        self.assertIn("is at war with the clan IronHammer", self.calls[0])
+
 
 if __name__ == "__main__":
     unittest.main()

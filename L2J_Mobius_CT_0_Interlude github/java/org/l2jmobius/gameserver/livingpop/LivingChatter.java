@@ -141,6 +141,38 @@ public final class LivingChatter
 		return ((now == Presence.ON) && (before == Presence.AFK) && saidAfk) ? "irl.back" : null;
 	}
 
+	/** A clan name shorter than this (letters and digits) is not looked for in chat: too easy to match by chance. */
+	static final int MIN_CLAN_NAME = 4;
+
+	/**
+	 * The clan a player's shout talks about (FPC-420): its name in the line, spaces, case and signs ignored, so "blood
+	 * raven ganked me" names BloodRaven. The longest name wins when several match.
+	 * @param text the shout
+	 * @param clans clan id to name
+	 * @return the clan id, or -1 when it names none
+	 */
+	public static int namedClan(String text, java.util.Map<Integer, String> clans)
+	{
+		final String line = squash(text);
+		int best = -1;
+		int bestLength = 0;
+		for (java.util.Map.Entry<Integer, String> clan : clans.entrySet())
+		{
+			final String name = squash(clan.getValue());
+			if ((name.length() >= MIN_CLAN_NAME) && (name.length() > bestLength) && line.contains(name))
+			{
+				best = clan.getKey();
+				bestLength = name.length();
+			}
+		}
+		return best;
+	}
+
+	private static String squash(String text)
+	{
+		return (text == null) ? "" : text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+	}
+
 	/**
 	 * @param text a chat line
 	 * @return whether it reads like a party or trade ad

@@ -5905,7 +5905,7 @@ public class LivingPopulationManager
 		final ColdBot bot = speakers.get(chosen);
 		_worldChatAt = now;
 		bot.getShouts().chatted(now); // now, so a slow brain answer cannot make it two lines
-		askShout(bot, hot.get(bot.getId()), "", "", false, 0);
+		askShout(bot, hot.get(bot.getId()), "", "", false, 0, 0);
 	}
 
 	/**
@@ -5930,11 +5930,14 @@ public class LivingPopulationManager
 		}
 		final Map<Long, Player> hot = PhantomManager.getInstance().livingPopulationPhantoms();
 		final long sim = LivingClock.now();
+		// A player who names a living clan ("BloodRaven ganked me") is answered by a member of that clan, in the clan's
+		// temperament (FPC-420); when none of its members is on, anyone answers as usual.
+		final int namedClan = human ? namedLivingClan(text, hot, sim) : -1;
 		final List<ColdBot> speakers = new ArrayList<>();
 		final List<Double> weights = new ArrayList<>();
 		for (ColdBot bot : _bots)
 		{
-			if (!canSpeak(bot, hot.get(bot.getId()), sim) || bot.getName().equalsIgnoreCase(speakerName))
+			if (!canSpeak(bot, hot.get(bot.getId()), sim) || bot.getName().equalsIgnoreCase(speakerName) || ((namedClan > 0) && (bot.getClanId() != namedClan)))
 			{
 				continue;
 			}
@@ -5952,8 +5955,40 @@ public class LivingPopulationManager
 			return false;
 		}
 		final ColdBot bot = speakers.get(chosen);
-		askShout(bot, hot.get(bot.getId()), speakerName, text, human, depth);
+		askShout(bot, hot.get(bot.getId()), speakerName, text, human, depth, (namedClan > 0) ? namedClan : 0);
 		return true;
+	}
+
+	/** @return the living clan the line names that has a member who can answer now, or -1 */
+	private int namedLivingClan(String text, Map<Long, Player> hot, long sim)
+	{
+		final LivingClans clans = _clans;
+		if (clans == null)
+		{
+			return -1;
+		}
+		final Map<Integer, String> names = new HashMap<>();
+		for (int clanId : clans.livingClanIds())
+		{
+			final Clan clan = ClanTable.getInstance().getClan(clanId);
+			if (clan != null)
+			{
+				names.put(clanId, clan.getName());
+			}
+		}
+		final int clanId = LivingChatter.namedClan(text, names);
+		if (clanId <= 0)
+		{
+			return -1;
+		}
+		for (ColdBot bot : _bots)
+		{
+			if ((bot.getClanId() == clanId) && canSpeak(bot, hot.get(bot.getId()), sim) && (LivingChatter.replyWeight(bot.getTraits().sociability()) > 0.0))
+			{
+				return clanId;
+			}
+		}
+		return -1;
 	}
 
 	/** @return whether this living bot can talk in shout now: online, alive, not the crafter. */
@@ -5971,7 +6006,7 @@ public class LivingPopulationManager
 	 * and activity. The line is checked ({@link LivingChatter#accept}), the bot is checked again (the brain is slow: it may
 	 * have died or logged off meanwhile), then it is shouted and other living bots may answer it.
 	 */
-	private void askShout(ColdBot bot, Player live, String speakerName, String heard, boolean human, int depth)
+	private void askShout(ColdBot bot, Player live, String speakerName, String heard, boolean human, int depth, int namedClan)
 	{
 		final int level = (live != null) ? live.getLevel() : bot.getLevel();
 		final int classId = (live != null) ? live.getPlayerClass().getId() : bot.getClassId();
@@ -5993,6 +6028,14 @@ public class LivingPopulationManager
 				memory.append((i == 0) ? "" : ",").append(Relationships.quote(examples.get(i)));
 			}
 			memory.append(']');
+		}
+		final LivingClans clans = _clans;
+		final ClanRules.Stance stance = ((namedClan > 0) && (clans != null)) ? clans.stance(namedClan) : null;
+		final Clan named = (stance != null) ? ClanTable.getInstance().getClan(namedClan) : null;
+		if (named != null)
+		{
+			// The player talks about the bot's own clan: its name and temperament (the stance it rolled when founded).
+			memory.append(",\"clan\":").append(Relationships.quote(named.getName())).append(",\"stance\":").append(Relationships.quote(stance.name().toLowerCase()));
 		}
 		memory.append('}');
 		FakePlayerChatManager.getInstance().askLivingShout(bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, activity, speakerName, heard, human, memory.toString(), line ->

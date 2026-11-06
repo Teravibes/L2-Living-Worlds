@@ -684,6 +684,10 @@ On by default (`LivingShoutEventsOnly = True` turns it off). Living bots chat in
 
 Living bots also answer shout, the way the town fakes do. A real player's shout always gets one living bot's answer (chatty bots answer most often), and the town fakes then stay quiet so it is never answered twice. A living bot's line may get another living bot's answer: each sociable bot rolls `FakePlayerBotChatReplyChance`, up to `FakePlayerBotChatChainDepth` hops (FakePlayers.ini). A thin line such as "lol" never starts a thread.
 
+A real player's shout that names a living clan (spaces and capitals ignored) is answered by a member of that clan when
+one can speak, in the clan's temperament: peaceful clans stay calm and ask for proof, aggressive ones defend their name,
+PK clans taunt.
+
 A line that is a party or trade ad, or that claims a level more than 5 away from the bot's own, is dropped. A bot that died or logged off while the brain wrote its line says nothing. Everything shares `FakePlayerMaxPublicChatsPerMinute`, and free chat and bot answers always leave one slot of the minute for an event shout. The town fakes' own public chat is off by default (`FakePlayerPublicChat = False`), so shout belongs to the living bots.
 
 ### Prewritten lines, player profiles, clan chat and gossip

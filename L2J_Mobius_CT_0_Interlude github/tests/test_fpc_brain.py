@@ -1550,6 +1550,16 @@ class LivingVoiceBrainTests(unittest.TestCase):
         self.assertIn("for tone only, do NOT copy them", self.calls[0])
         self.assertIn("- back to pulling", self.calls[0])
 
+    def test_a_named_clan_answers_in_its_temperament(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "clan": "BloodRaven", "stance": "bloodthirsty"}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "lol cry more")
+        self.brain.app.test_client().post("/chat", data="bloodraven ganked me at cruma", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "34", "X-Activity": "hunting in Cruma Tower", "X-Living-Memory": memory})
+        self.assertIn("Nick is talking about YOUR clan, BloodRaven", self.calls[0])
+        self.assertIn("Your clan is a PK clan", self.calls[0])
+
 
 if __name__ == "__main__":
     unittest.main()

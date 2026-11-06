@@ -2147,6 +2147,27 @@ public final class LivingClans
 		}
 	}
 
+	/**
+	 * @param clanId a clan
+	 * @return the war stance it rolled when it was founded, or null when it is not a living clan
+	 */
+	public ClanRules.Stance stance(int clanId)
+	{
+		final ClanRules.Entry entry = _book.get(clanId);
+		return (entry == null) ? null : entry.roll().stance();
+	}
+
+	/** @return the ids of the living clans */
+	public List<Integer> livingClanIds()
+	{
+		final List<Integer> ids = new ArrayList<>();
+		for (ClanRules.Entry entry : _book.entries())
+		{
+			ids.add(entry.clanId());
+		}
+		return ids;
+	}
+
 	/** @return whether the clan is one the director made (in the book), not a real player's */
 	public boolean isLivingClan(int clanId)
 	{

@@ -141,6 +141,13 @@ public class LivingLinesTest
 		check("back only after saying afk", "irl.back".equals(LivingChatter.presenceLine(LivingChatter.Presence.AFK, LivingChatter.Presence.ON, 0, true)) && (LivingChatter.presenceLine(LivingChatter.Presence.AFK, LivingChatter.Presence.ON, 0, false) == null));
 		check("nothing on the first pass after a start", LivingChatter.presenceLine(null, LivingChatter.Presence.OFF, 0, false) == null);
 
+		// A player's shout that names a living clan is answered by that clan.
+		final Map<Integer, String> clans = Map.of(1, "BloodRaven", 2, "Raven", 3, "Pk", 4, "IronHammer");
+		check("a clan named with spaces and caps", LivingChatter.namedClan("Blood Raven ganked me at cruma!!", clans) == 1);
+		check("the longest name wins", LivingChatter.namedClan("bloodraven sucks", clans) == 1);
+		check("a short name is not looked for", LivingChatter.namedClan("pk in cruma", clans) == -1);
+		check("no clan named", LivingChatter.namedClan("anyone at cruma?", clans) == -1);
+
 		// Styles from traits.
 		check("styles follow traits", LivingLines.styles(new BotTraits(20, 50, 50, 20)).equals(Set.of("quiet", "polite", "any")) && LivingLines.styles(null).equals(Set.of("any")));
 

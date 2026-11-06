@@ -995,7 +995,25 @@ def living_memory_from_headers():
         "lines": lines[-12:],
         "profile": str(data.get("profile", "")).strip()[:600],
         "examples": [str(e).strip()[:100] for e in (data.get("examples") or []) if str(e).strip()][:3],
+        "clan": str(data.get("clan", "")).strip()[:40],
+        "stance": str(data.get("stance", "")).strip().lower(),
     }
+
+
+_CLAN_STANCE_NOTES = {
+    "peaceful": "Your clan is peaceful: stay calm, deny wrongdoing or ask for proof, never threaten anyone.",
+    "aggressive": "Your clan is proud and aggressive: defend its name hard, a bit cocky, never apologize.",
+    "bloodthirsty": "Your clan is a PK clan: own it and taunt them a little, but no threats outside the game.",
+}
+
+
+def living_clan_note(living, who):
+    """A player named the bot's own clan in shout (FPC-420): it answers for the clan, in the clan's temperament."""
+    if not living or not living.get("clan"):
+        return ""
+    return (f"\n\n{who} is talking about YOUR clan, {living['clan']}. Answer as a member of {living['clan']}. "
+            + _CLAN_STANCE_NOTES.get(living.get("stance", ""), "")
+            + " Never invent events; if they accuse your clan of something, you do not know if it happened.")
 
 
 def living_profile_note(living):
@@ -2119,6 +2137,8 @@ def chat():
                 if living_shout:
                     # Who plays the bot, and for its own lines a few prewritten ones in its style (FPC-416).
                     prompt += living_profile_note(living_shout) + (living_examples_note(living_shout) if living_chat else "")
+                    if mode == "SHOUT":
+                        prompt += living_clan_note(living_shout, speaker or "someone")
                 if living_chat:
                     grounding = random_knowledge_note(1, allow={"general"}, deny={"town"}, avoid=blocked)
                 elif mode == "SHOUTAMBIENT":

@@ -2952,6 +2952,13 @@ public class PhantomPartyManager
 			}
 		}
 
+		// In a fight, every member (healers and buffers too) drinks the speed potions it carries when nothing better
+		// holds the slot. A potion does not use the cast bar, so the tick goes on.
+		if (npc.isInCombat())
+		{
+			drinkCombatPotions(state);
+		}
+
 		if (state.isSupport())
 		{
 			supportTick(state, now);
@@ -3773,7 +3780,7 @@ public class PhantomPartyManager
 			stopServitorCombat(npc);
 			return true;
 		}
-		commandServitor(state, focus); // a summoner's servitor respects its master's hold-fire gate
+		commandServitor(state, focus); // a servitor or pet respects its master's hold-fire gate
 		if (castsSpells(state))
 		{
 			// A nuker casts from range - it must NEVER be given a physical ATTACK intention (that walked a caster into
@@ -4070,17 +4077,25 @@ public class PhantomPartyManager
 		return false;
 	}
 
-	/** Sends a summoner's servitor at the member's focus, and now and then has it use one of its own damage skills. */
+	/**
+	 * Sends the member's servitor or pet at its focus. A servitor also uses one of its own damage skills now and then.
+	 * A pet (an .alt's wolf, hatchling or strider) used to be left out, so it only followed in assist and camp mode
+	 * while free hunt (AutoPlay) sent it in.
+	 */
 	private void commandServitor(Member state, Monster focus)
 	{
 		final Summon pet = state.npc.getSummon();
-		if ((pet == null) || !pet.isServitor() || pet.isDead() || (focus == null) || focus.isDead() || pet.isCastingNow())
+		if ((pet == null) || pet.isDead() || (focus == null) || focus.isDead() || pet.isCastingNow())
 		{
 			return;
 		}
 		if ((pet.getAI().getIntention() != Intention.ATTACK) || (pet.getAI().getAttackTarget() != focus))
 		{
 			pet.doSummonAttack(focus);
+		}
+		if (!pet.isServitor())
+		{
+			return; // a pet fights with its normal attack only
 		}
 		final long now = System.currentTimeMillis();
 		if ((now - state.lastServitorSkillAt) < PhantomServitorRules.SERVITOR_SKILL_GAP_MS)
@@ -4104,6 +4119,43 @@ public class PhantomPartyManager
 				}
 			}
 		}
+	}
+
+	/**
+	 * Drinks the attack speed or casting speed potions the member carries, when one beats what holds that slot (Haste,
+	 * Chant of Fury, Acumen, a potion drunk earlier). See {@link PhantomCombatPotions}.
+	 */
+	private void drinkCombatPotions(Member state)
+	{
+		final Player npc = state.npc;
+		if (npc.isDead() || npc.isAlikeDead() || npc.isInsideZone(ZoneId.PEACE))
+		{
+			return;
+		}
+		final boolean physical = PhantomManager.usesPhysicalAttacks(npc, state.role.mage);
+		final boolean caster = state.role.mage;
+		final List<Integer> ids = PhantomCombatPotions.pick(physical, caster, heldLevel(npc, AbnormalType.ATTACK_TIME_DOWN), heldLevel(npc, AbnormalType.CASTING_TIME_DOWN), id ->
+		{
+			final Item potion = npc.getInventory().getItemByItemId(id);
+			return (potion != null) && (potion.getCount() > 0) && (potion.getEtcItem() != null) && (npc.getItemRemainingReuseTime(potion.getObjectId()) <= 0);
+		});
+		for (int id : ids)
+		{
+			final Item potion = npc.getInventory().getItemByItemId(id);
+			final IItemHandler handler = (potion == null) ? null : ItemHandler.getInstance().getHandler(potion.getEtcItem());
+			if (handler != null)
+			{
+				dbg("POTION " + npc.getName() + " drinks " + potion.getName());
+				handler.onItemUse(npc, potion, false);
+			}
+		}
+	}
+
+	/** @return the abnormal level of the effect holding {@code type} on {@code npc}, 0 when none does */
+	private static int heldLevel(Player npc, AbnormalType type)
+	{
+		final BuffInfo info = npc.getEffectList().getBuffInfoByAbnormalType(type);
+		return (info == null) ? 0 : info.getSkill().getAbnormalLevel();
 	}
 
 	/** "summon me": remember who to bring; {@link #serveSummonFriend} carries it out when the cast can land. */

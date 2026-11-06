@@ -1,0 +1,41 @@
+# lines/gossip.rude.txt
+warm | {other} sent me the weirdest angry whisper lol
+warm | {other} got mad over a simple question
+warm | kinda shocked how rude {other} was to me
+warm | {other} was nice in chat, mean in whispers
+warm | i tried being friendly but {other} snapped
+warm | {other} made a tiny problem into a big fight
+warm | hope {other} is having a better day now
+warm | {other} didnt even let me finish typing
+quiet | {other} was rude
+quiet | bad whispers
+quiet | {other} insulted me
+quiet | not friendly
+quiet | ignored my reply
+quiet | {other} got angry
+quiet | not chatting again
+quiet | watch ur words
+blunt | {other} thinks insults make a point
+blunt | that whisper from {other} was pathetic
+blunt | {other} kept blaming me for everything
+blunt | wont waste another minute replying
+blunt | {other} talks big from private chat
+blunt | somebody tell {other} to calm down
+blunt | {other} was picking a fight over nothing
+blunt | im tired of {other}'s attitude
+polite | {other} was rather discourteous in whispers
+polite | i was disappointed by {other}'s response
+polite | {other} could have expressed that more kindly
+polite | im choosing not to argue with {other}
+polite | it was difficult to have a civil exchange
+polite | {other} dismissed my question without reason
+polite | i hope {other} speaks more respectfully to others
+polite | that private conversation ended unpleasantly
+any | {other} kept sending angry messages
+any | {other} replied before reading what i said
+any | {other} made fun of my class in private
+any | {other} complained about my gear for no reason
+any | {other} used all caps in every whisper
+any | {other} accused me of stealing a mob
+any | {other} suddenly turned hostile midchat
+any | {other} ended with an insult then went silent

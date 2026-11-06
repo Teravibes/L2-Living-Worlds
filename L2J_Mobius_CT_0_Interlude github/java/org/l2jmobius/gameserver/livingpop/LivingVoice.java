@@ -20,6 +20,7 @@ package org.l2jmobius.gameserver.livingpop;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 
 import org.l2jmobius.gameserver.livingpop.Relationships.Line;
@@ -74,7 +75,7 @@ public final class LivingVoice
 	 */
 	public static Mood mood(Memory memory)
 	{
-		if ((memory == null) || ((memory.met() == 0) && (memory.parties() == 0) && (memory.attacks() == 0) && (memory.kills() == 0) && (memory.resurrections() == 0)))
+		if ((memory == null) || ((memory.met() == 0) && (memory.parties() == 0) && (memory.attacks() == 0) && (memory.kills() == 0) && (memory.resurrections() == 0) && (memory.heard() == 0)))
 		{
 			return Mood.NEW;
 		}
@@ -210,11 +211,36 @@ public final class LivingVoice
 		{
 			return "you partied with this player " + times(memory.parties()) + last(now, memory.lastPartyAt());
 		}
+		final String heard = heardFact(memory);
 		if (memory.met() > 0)
 		{
-			return "you chatted with this player " + times(memory.met()) + " before, nothing more";
+			return "you chatted with this player " + times(memory.met()) + " before" + ((heard != null) ? (", and " + heard) : ", nothing more");
 		}
-		return "you have never talked to this player before";
+		return (heard != null) ? (heard + ", but you never talked to them yourself") : "you have never talked to this player before";
+	}
+
+	/**
+	 * @param memory what the bot remembers about a player
+	 * @return what a clanmate told it about them (FPC-416), or null
+	 */
+	static String heardFact(Memory memory)
+	{
+		if ((memory == null) || (memory.heard() == 0) || (memory.heardKind() == null))
+		{
+			return null;
+		}
+		final String from = (memory.heardFrom() == null) ? "a clanmate" : ("your clanmate " + memory.heardFrom());
+		switch (memory.heardKind())
+		{
+			case "killer":
+				return from + " told you this player kills people";
+			case "helper":
+				return from + " told you this player raises and buffs people";
+			case "partner":
+				return from + " told you this player is good to party with";
+			default:
+				return null;
+		}
 	}
 
 	/**
@@ -250,6 +276,11 @@ public final class LivingVoice
 		if (memory.resurrections() > 0)
 		{
 			facts.add("this player resurrected you " + times(memory.resurrections()) + last(now, memory.resAt()));
+		}
+		final String heard = heardFact(memory);
+		if (heard != null)
+		{
+			facts.add(heard);
 		}
 		if (facts.isEmpty())
 		{
@@ -294,6 +325,48 @@ public final class LivingVoice
 	}
 
 	/**
+	 * The opening line for a big moment, from the line bank (FPC-416) when it has one that fits the bot, else the few built
+	 * in lines.
+	 * @param lines the line bank
+	 * @param player the player's name
+	 * @param now the time (real clock)
+	 * @return the line, or null when there is no such moment
+	 */
+	public static String momentLine(Memory memory, BotTraits traits, Random random, LivingLines lines, String player, long now)
+	{
+		if ((memory == null) || (memory.moment() == null))
+		{
+			return null;
+		}
+		if (lines != null)
+		{
+			final String line = lines.pick("moment." + memory.moment().name().toLowerCase(), traits, Map.of("player", (player == null) ? "" : player, "ago", ago(now - memory.momentAt())), random, now);
+			if (line != null)
+			{
+				return line;
+			}
+		}
+		return momentLine(memory, traits, random);
+	}
+
+	/**
+	 * What the bot says when the brain is off or its line was dropped, from the line bank (FPC-416) when it has one, else
+	 * the few built in lines.
+	 */
+	public static String fallback(Mood mood, BotTraits traits, Random random, LivingLines lines, String player, long now)
+	{
+		if (lines != null)
+		{
+			final String line = lines.pick("mood." + mood.word(), traits, Map.of("player", (player == null) ? "" : player), random, now);
+			if (line != null)
+			{
+				return line;
+			}
+		}
+		return fallback(mood, random);
+	}
+
+	/**
 	 * What the bot says when the brain is off or its line was dropped, in its mood.
 	 * @param mood how it feels about the player
 	 * @param random the dice
@@ -325,6 +398,15 @@ public final class LivingVoice
 	 */
 	public static String toJson(Memory memory, BotTraits traits, long now, boolean full, String said)
 	{
+		return toJson(memory, traits, now, full, said, null);
+	}
+
+	/**
+	 * As above, with the bot's player profile (FPC-416): who the person playing it is, so it talks like them.
+	 * @param profile the profile, or null
+	 */
+	public static String toJson(Memory memory, BotTraits traits, long now, boolean full, String said, String profile)
+	{
 		final StringBuilder sb = new StringBuilder("{");
 		sb.append("\"mood\":").append(Relationships.quote(mood(memory).word()));
 		sb.append(",\"style\":").append(Relationships.quote(style(traits)));
@@ -346,6 +428,10 @@ public final class LivingVoice
 		if ((said != null) && !said.isBlank())
 		{
 			sb.append(",\"said\":").append(Relationships.quote(said));
+		}
+		if ((profile != null) && !profile.isBlank())
+		{
+			sb.append(",\"profile\":").append(Relationships.quote(profile));
 		}
 		sb.append(",\"lines\":[");
 		final List<Line> lines = (memory == null) ? List.of() : memory.lines();

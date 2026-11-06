@@ -1,0 +1,8 @@
+# lines/irl.back.txt
+# The player is back from being away. Said in clan chat.
+warm | coffee is ready, im back :)
+warm | back from making tea, what did i miss?
+quiet | back now
+polite | back now, ty for waiting
+polite | apologies, had to answer the phone
+any | back after a quick walk around the house

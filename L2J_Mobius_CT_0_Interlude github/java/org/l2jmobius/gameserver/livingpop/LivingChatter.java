@@ -101,6 +101,55 @@ public final class LivingChatter
 		return true;
 	}
 
+	/** Whether a bot is playing, away from the keyboard, or logged off, as its clanmates see it (FPC-416). */
+	public enum Presence
+	{
+		ON,
+		AFK,
+		OFF
+	}
+
+	/** A bot away this many passes in a row says it stepped away (so a bot that goes afk only to log off says goodbye). */
+	static final int AFK_PASSES = 2;
+
+	/**
+	 * The real life line a change in presence calls for, said in clan chat (FPC-416).
+	 * @param before the presence on the last pass, or null when not seen yet (just started)
+	 * @param now the presence now
+	 * @param afkPasses how many passes in a row it has been away, this one included
+	 * @param saidAfk whether it said it stepped away this time
+	 * @return the line file (irl.leave, irl.arrive, irl.afk, irl.back), or null
+	 */
+	public static String presenceLine(Presence before, Presence now, int afkPasses, boolean saidAfk)
+	{
+		if ((before == null) || (now == null))
+		{
+			return null;
+		}
+		if ((now == Presence.OFF) && (before != Presence.OFF))
+		{
+			return "irl.leave";
+		}
+		if ((before == Presence.OFF) && (now != Presence.OFF))
+		{
+			return "irl.arrive";
+		}
+		if ((now == Presence.AFK) && (afkPasses == AFK_PASSES))
+		{
+			return "irl.afk";
+		}
+		return ((now == Presence.ON) && (before == Presence.AFK) && saidAfk) ? "irl.back" : null;
+	}
+
+	/**
+	 * @param text a chat line
+	 * @return whether it reads like a party or trade ad
+	 */
+	public static boolean isAd(String text)
+	{
+		return AD.matcher(text).find();
+	}
+
 	/**
 	 * @param line what the brain wrote, or null
 	 * @param level the speaker's real level

@@ -2647,7 +2647,7 @@ public class FakePlayerChatManager implements IXmlReader
 	 * @return a human-like "typing" delay in ms for {@code line}: a short base pause plus time proportional to
 	 *         length, capped, with +-25% jitter so two bots typing the same-length line don't fire in lockstep.
 	 */
-	private static long typingDelayMillis(String line)
+	public static long typingDelayMillis(String line)
 	{
 		final int len = (line == null) ? 0 : line.length();
 		long ms = TYPE_BASE_MS + (len * TYPE_PER_CHAR_MS);
@@ -2996,9 +2996,10 @@ public class FakePlayerChatManager implements IXmlReader
 	 * @param speakerName who shouted, or empty for free chat
 	 * @param heard what they shouted, or empty for free chat
 	 * @param human whether a real player shouted (the brain then always answers)
-	 * @param onLine told the brain's line (not yet checked), on a brain worker; never told when there is none
+	 * @param livingMemory the bot's profile and tone examples as JSON (FPC-416), or null
+	 * @param onLine told the brain's line (not yet checked) after a typing delay, or null at once when the brain gave none
 	 */
-	public void askLivingShout(String botName, int level, String className, String race, String location, String activity, String speakerName, String heard, boolean human, java.util.function.Consumer<String> onLine)
+	public void askLivingShout(String botName, int level, String className, String race, String location, String activity, String speakerName, String heard, boolean human, String livingMemory, java.util.function.Consumer<String> onLine)
 	{
 		if ((botName == null) || (onLine == null))
 		{
@@ -3008,11 +3009,15 @@ public class FakePlayerChatManager implements IXmlReader
 		final boolean own = (heard == null) || heard.isEmpty();
 		scheduleBrainWork(() ->
 		{
-			final String line = callBridge(botName, own ? "SHOUTAMBIENT" : "SHOUT", "", own ? "" : speakerName, own ? "" : heard, location, "", human, null, identity, "", "", activity);
+			final String line = callBridge(botName, own ? "SHOUTAMBIENT" : "SHOUT", "", own ? "" : speakerName, own ? "" : heard, location, "", human, null, identity, "", "", activity, livingMemory);
 			if ((line != null) && !line.isBlank())
 			{
 				final String clean = ANY_TAG.matcher(line).replaceAll("").trim();
 				ThreadPool.schedule(() -> onLine.accept(clean), typingDelayMillis(clean));
+			}
+			else
+			{
+				onLine.accept(null); // the brain is off or gave nothing: the caller may say a prewritten line
 			}
 		}, own ? Rnd.get(FRIEND_THINK_MIN, FRIEND_THINK_MAX) : Rnd.get(MIN_DELAY, MAX_DELAY));
 	}

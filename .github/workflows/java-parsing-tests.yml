@@ -188,6 +188,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/LivingVoice.java" \
             "java/org/l2jmobius/gameserver/livingpop/RelationRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingChatter.java" \
+            "java/org/l2jmobius/gameserver/livingpop/LivingLines.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanLife.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanGoals.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanHooks.java" \
@@ -251,6 +252,7 @@ jobs:
           java -cp build/test-classes LivingVoiceTest
           java -cp build/test-classes RelationRulesTest
           java -cp build/test-classes LivingChatterTest
+          java -cp build/test-classes LivingLinesTest
 
       - name: Set up Node
         uses: actions/setup-node@v4

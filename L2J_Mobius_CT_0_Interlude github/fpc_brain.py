@@ -993,7 +993,25 @@ def living_memory_from_headers():
         "kills": count("kills"),
         "said": str(data.get("said", "")).strip()[:100],
         "lines": lines[-12:],
+        "profile": str(data.get("profile", "")).strip()[:600],
+        "examples": [str(e).strip()[:100] for e in (data.get("examples") or []) if str(e).strip()][:3],
     }
+
+
+def living_profile_note(living):
+    """Who plays the bot (FPC-416): an imaginary person behind the character, so it talks like that person, not like a
+    character in a story."""
+    if not living or not living.get("profile"):
+        return ""
+    return ("\n\nWHO YOU ARE (the person at the keyboard, not your character): " + living["profile"] + ". "
+            "Let it color how you talk; mention real life only now and then, briefly, and never all of it at once.")
+
+
+def living_examples_note(living):
+    """A few prewritten lines in the bot's style (FPC-416), so a small model gets the tone right without copying them."""
+    if not living or not living.get("examples"):
+        return ""
+    return ("\n\nExamples of how you type (for tone only, do NOT copy them):\n- " + "\n- ".join(living["examples"]))
 
 
 def living_voice(fpc, living):
@@ -1028,7 +1046,8 @@ def living_whisper_persona(fpc, voice):
 
 def living_note(player, living):
     """How the bot feels about the player and the one thing it remembers, as plain lines."""
-    note = f"\n\nHOW YOU FEEL ABOUT {player}: {living['mood']}. " + _LIVING_MOOD_NOTES[living["mood"]].format(p=player)
+    note = living_profile_note(living)
+    note += f"\n\nHOW YOU FEEL ABOUT {player}: {living['mood']}. " + _LIVING_MOOD_NOTES[living["mood"]].format(p=player)
     if living["full"] and living["facts"]:
         note += "\nWHAT YOU REMEMBER ABOUT THEM:\n- " + "\n- ".join(living["facts"])
     elif living["fact"]:
@@ -2096,6 +2115,10 @@ def chat():
                     level = request.headers.get("X-Bot-Level", "").strip()
                     prompt += (" Do NOT post an LFM/LFP or WTS/WTB ad and do not ask people to pm you."
                                + (f" If you mention your level, it is {level}; never claim any other." if level else ""))
+                living_shout = living_memory_from_headers() if request.headers.get("X-Activity", "").strip() else None
+                if living_shout:
+                    # Who plays the bot, and for its own lines a few prewritten ones in its style (FPC-416).
+                    prompt += living_profile_note(living_shout) + (living_examples_note(living_shout) if living_chat else "")
                 if living_chat:
                     grounding = random_knowledge_note(1, allow={"general"}, deny={"town"}, avoid=blocked)
                 elif mode == "SHOUTAMBIENT":

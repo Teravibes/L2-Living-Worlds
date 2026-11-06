@@ -685,3 +685,18 @@ On by default (`LivingShoutEventsOnly = True` turns it off). Living bots chat in
 Living bots also answer shout, the way the town fakes do. A real player's shout always gets one living bot's answer (chatty bots answer most often), and the town fakes then stay quiet so it is never answered twice. A living bot's line may get another living bot's answer: each sociable bot rolls `FakePlayerBotChatReplyChance`, up to `FakePlayerBotChatChainDepth` hops (FakePlayers.ini). A thin line such as "lol" never starts a thread.
 
 A line that is a party or trade ad, or that claims a level more than 5 away from the bot's own, is dropped. A bot that died or logged off while the brain wrote its line says nothing. Everything shares `FakePlayerMaxPublicChatsPerMinute`, and free chat and bot answers always leave one slot of the minute for an event shout. The town fakes' own public chat is off by default (`FakePlayerPublicChat = False`), so shout belongs to the living bots.
+
+### Prewritten lines, player profiles, clan chat and gossip
+
+The folder `game/data/living` holds plain text files the bots draw on, one `tag | text` entry per line. `lines/` has
+prewritten chat lines by situation (openers after a kill, attack, res or party; short whisper replies by mood; free chat
+by activity; real life lines; gossip). `profile/` has pieces of the imaginary person who plays each bot (how they know
+the game, how they play, a bit of real life, a habit, a goal for their kind of class). Blanks such as `{player}`,
+`{zone}` or `{level}` are filled in by the game. Every entry is checked at startup and one that breaks the rules is
+dropped and logged, so the files can be edited by hand safely; a change needs a restart.
+
+With free chat on: a bot whose brain line is missing says a prewritten line instead, the brain gets a few as tone
+examples, and every bot's profile goes to the brain with its whispers and shouts. In a living clan with a real player
+online, bots may say in clan chat that they log off, log in, step away or are back, and now and then tell a clanmate
+what they think of a player who killed, raised or partied with them. The clanmate then feels a little of it too (never
+enough to refuse that player on gossip alone).

@@ -18,6 +18,7 @@
  */
 package org.l2jmobius.gameserver.livingpop;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
@@ -57,6 +59,7 @@ import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.config.RatesConfig;
+import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.data.sql.CharInfoTable;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
@@ -3412,6 +3415,13 @@ public class LivingPopulationManager
 		FakePlayerChatManager.setLivingPartyYes(this::onPartyAgreed);
 		FakePlayerChatManager.setLivingTalkSource(this::livingTalk);
 		FakePlayerChatManager.setLivingShoutReplies(this::shoutReply);
+		final List<String> lineProblems = new ArrayList<>();
+		LivingLines.set(LivingLines.load(new File(ServerConfig.DATAPACK_ROOT, "data/living"), lineProblems));
+		for (String problem : lineProblems.subList(0, Math.min(20, lineProblems.size())))
+		{
+			LOGGER.warning("LivingPopulation: data/living " + problem);
+		}
+		LOGGER.info("LivingPopulation: living chat lines loaded (" + lineProblems.size() + " dropped).");
 		_executor.scheduleWithFixedDelay(this::safeRelationTick, RELATION_TICK_MS, RELATION_TICK_MS, TimeUnit.MILLISECONDS);
 
 		// Phase 3: the hot/cold handoff runs on the same single thread as the resolver, so cold-row decisions never race
@@ -5535,8 +5545,10 @@ public class LivingPopulationManager
 		final Relationships.Memory memory = bot.getRelationships().memory(player.getObjectId(), now);
 		final BotTraits traits = bot.getTraits();
 		final java.util.Random dice = java.util.concurrent.ThreadLocalRandom.current();
-		final String opener = allowOpener ? LivingVoice.momentLine(memory, traits, dice) : null;
-		return new FakePlayerChatManager.LivingTalk(LivingVoice.toJson(memory, traits, now, _memoryPromptFull, opener), opener, LivingVoice.fallback(LivingVoice.mood(memory), dice));
+		final LivingLines lines = LivingLines.get();
+		final String opener = allowOpener ? LivingVoice.momentLine(memory, traits, dice, lines, player.getName(), now) : null;
+		final String profile = lines.profile(bot.getId(), traits, bot.getClassId());
+		return new FakePlayerChatManager.LivingTalk(LivingVoice.toJson(memory, traits, now, _memoryPromptFull, opener, profile), opener, LivingVoice.fallback(LivingVoice.mood(memory), traits, dice, lines, player.getName(), now));
 	}
 
 	private void safeRelationTick()
@@ -5771,6 +5783,7 @@ public class LivingPopulationManager
 		final LivingShouts.Settings settings = _shoutSettings;
 		if (!settings.enabled() || (humanPlayerLevels().length == 0))
 		{
+			_presence.clear(); // nobody saw them: no goodbye for a bot that logged off while no player was on
 			return;
 		}
 		final long now = System.currentTimeMillis();
@@ -5778,6 +5791,8 @@ public class LivingPopulationManager
 		final LivingClans clans = _clans;
 		final List<ShoutCandidate> candidates = new ArrayList<>();
 		final Map<Long, Player> hot = PhantomManager.getInstance().livingPopulationPhantoms(); // a new map each call: once per pass
+		presenceTick(hot, now, sim);
+		gossipTick(hot, now, sim);
 		for (ColdBot bot : _bots)
 		{
 			if ((bot.getId() <= 0L) || (bot.getName() == null) || ColdLife.DEAD.equals(bot.getActivity()) || ColdLife.loggedOff(bot, sim))
@@ -5959,32 +5974,255 @@ public class LivingPopulationManager
 	private void askShout(ColdBot bot, Player live, String speakerName, String heard, boolean human, int depth)
 	{
 		final int level = (live != null) ? live.getLevel() : bot.getLevel();
-		final PlayerClass playerClass = PlayerClass.getPlayerClass((live != null) ? live.getPlayerClass().getId() : bot.getClassId());
+		final int classId = (live != null) ? live.getPlayerClass().getId() : bot.getClassId();
+		final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
 		final String location = (live != null) ? FakePlayerChatManager.nearestLocation(live) : FakePlayerChatManager.nearestLocation(bot.getX(), bot.getY());
 		final String activity = LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown());
-		FakePlayerChatManager.getInstance().askLivingShout(bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, activity, speakerName, heard, human, line ->
+		final boolean own = heard.isEmpty();
+		final LivingLines lines = LivingLines.get();
+		final Map<String, String> blanks = chatBlanks(bot, level, playerClass);
+		final String situation = LivingLines.chatSituation(bot.getActivity());
+		// Who plays the bot, and for its own lines a few prewritten ones in its style to copy the tone from (FPC-416).
+		final StringBuilder memory = new StringBuilder("{\"profile\":").append(Relationships.quote(lines.profile(bot.getId(), bot.getTraits(), classId)));
+		if (own)
 		{
-			final String text = LivingChatter.accept(line, level);
+			memory.append(",\"examples\":[");
+			final List<String> examples = lines.examples(situation, bot.getTraits(), blanks, 3, _random);
+			for (int i = 0; i < examples.size(); i++)
+			{
+				memory.append((i == 0) ? "" : ",").append(Relationships.quote(examples.get(i)));
+			}
+			memory.append(']');
+		}
+		memory.append('}');
+		FakePlayerChatManager.getInstance().askLivingShout(bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, activity, speakerName, heard, human, memory.toString(), line ->
+		{
+			final String checked = LivingChatter.accept(line, level);
+			if (checked != null)
+			{
+				sayInShout(bot, checked, own, speakerName, depth);
+				return;
+			}
+			if (!own)
+			{
+				return; // a prewritten line cannot answer what someone said
+			}
+			// The brain is off or its line was dropped: a prewritten line about what the bot is doing, now and then a
+			// general one or a bit of real life, said after a typing pause.
+			final int roll = _random.nextInt(12);
+			String text = (roll == 0) ? lines.pick("irl.misc", bot.getTraits(), blanks, _random, System.currentTimeMillis()) : null;
 			if (text == null)
 			{
-				return;
+				text = lines.pick((roll <= 3) ? "chat.general" : situation, bot.getTraits(), blanks, _random, System.currentTimeMillis());
 			}
-			final Player speaker = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
-			if (!canSpeak(bot, speaker, LivingClock.now()))
+			if (text == null)
 			{
-				return;
+				text = lines.pick("chat.general", bot.getTraits(), blanks, _random, System.currentTimeMillis());
 			}
-			final CreatureSay packet = new CreatureSay(speaker, ChatType.SHOUT, bot.getName(), text);
-			for (Player player : World.getInstance().getPlayers())
+			if (text != null)
 			{
-				if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot())
+				final String said = text;
+				ThreadPool.schedule(() -> sayInShout(bot, said, true, speakerName, depth), (line == null) ? FakePlayerChatManager.typingDelayMillis(said) : 0L);
+			}
+		});
+	}
+
+	private final Map<Long, LivingChatter.Presence> _presence = new ConcurrentHashMap<>();
+	private final Map<Long, Integer> _afkPasses = new ConcurrentHashMap<>();
+	private final Set<Long> _saidAfk = ConcurrentHashMap.newKeySet();
+	private final Map<Integer, Long> _clanChatAt = new ConcurrentHashMap<>();
+	/** The least time between two real life lines in one clan's chat. */
+	private static final long CLAN_CHAT_GAP_MS = 3L * 60_000L;
+
+	/**
+	 * Real life in clan chat (FPC-416, with free chat on): a living bot that logs off may say goodnight, one that logs in
+	 * hello, one that has been away a minute that it stepped away, and back when it returns. Only in a clan with a real
+	 * player online, at most one line every few minutes per clan, and not after a restart or while no player was on (the
+	 * first pass only notes where everyone is). A prewritten line, no brain.
+	 */
+	private void presenceTick(Map<Long, Player> hot, long now, long sim)
+	{
+		if (!_chatter.enabled())
+		{
+			return;
+		}
+		final LivingLines lines = LivingLines.get();
+		for (ColdBot bot : _bots)
+		{
+			if ((bot.getId() <= 0L) || (bot.getName() == null))
+			{
+				continue;
+			}
+			final long id = bot.getId();
+			final LivingChatter.Presence presence = ColdLife.loggedOff(bot, sim) ? LivingChatter.Presence.OFF : ColdLife.AFK.equals(bot.getActivity()) ? LivingChatter.Presence.AFK : LivingChatter.Presence.ON;
+			final LivingChatter.Presence before = _presence.put(id, presence);
+			final int afkPasses = (presence == LivingChatter.Presence.AFK) ? _afkPasses.merge(id, 1, Integer::sum) : 0;
+			if (presence != LivingChatter.Presence.AFK)
+			{
+				_afkPasses.remove(id);
+			}
+			final boolean saidAfk = (presence == LivingChatter.Presence.ON) ? _saidAfk.remove(id) : _saidAfk.contains(id);
+			if (presence == LivingChatter.Presence.OFF)
+			{
+				_saidAfk.remove(id);
+			}
+			final String situation = LivingChatter.presenceLine(before, presence, afkPasses, saidAfk);
+			if ((situation == null) || (bot.getClanId() == 0L))
+			{
+				continue;
+			}
+			final int chance = situation.equals("irl.leave") ? 60 : situation.equals("irl.arrive") ? 30 : situation.equals("irl.afk") ? 40 : 70;
+			if (_random.nextInt(100) >= chance)
+			{
+				continue;
+			}
+			final String text = lines.pick(situation, bot.getTraits(), Map.of(), _random, now);
+			if ((text != null) && sayInClan(bot, hot.get(id), text, now))
+			{
+				if (situation.equals("irl.afk"))
 				{
-					player.sendPacket(packet);
+					_saidAfk.add(id);
+				}
+				bot.getDecisions().add(sim, null, "Said in clan chat: " + text);
+			}
+		}
+	}
+
+	/** The least time between two pieces of gossip in the world. */
+	private static final long GOSSIP_INTERVAL_MS = 10L * 60_000L;
+	private volatile long _worldGossipAt;
+
+	/**
+	 * Gossip (FPC-416, with free chat on): now and then an online living bot tells an online clanmate what it thinks of a
+	 * player, from its own kill, res or parties with them. The clanmate takes in part of the feeling (never enough to
+	 * refuse the player on gossip alone) and remembers who told it, and a real player in the clan may read it in clan chat
+	 * (never when it is about one of the clan's own members). At most one piece every {@link #GOSSIP_INTERVAL_MS}.
+	 */
+	private void gossipTick(Map<Long, Player> hot, long now, long sim)
+	{
+		if (!_chatter.enabled() || ((now - _worldGossipAt) < GOSSIP_INTERVAL_MS))
+		{
+			return;
+		}
+		_worldGossipAt = now;
+		final Map<Long, List<ColdBot>> byClan = new HashMap<>();
+		for (ColdBot bot : _bots)
+		{
+			if ((bot.getClanId() != 0L) && canSpeak(bot, hot.get(bot.getId()), sim))
+			{
+				byClan.computeIfAbsent(bot.getClanId(), k -> new ArrayList<>()).add(bot);
+			}
+		}
+		final List<ColdBot> tellers = new ArrayList<>();
+		for (List<ColdBot> members : byClan.values())
+		{
+			if (members.size() >= 2)
+			{
+				tellers.addAll(members);
+			}
+		}
+		Collections.shuffle(tellers, _random);
+		for (ColdBot teller : tellers)
+		{
+			for (Relationships.Relation relation : teller.getRelationships().all())
+			{
+				final String kind = Relationships.gossipKind(relation);
+				if ((kind == null) || (relation.name() == null))
+				{
+					continue;
+				}
+				final List<ColdBot> listeners = new ArrayList<>(byClan.get(teller.getClanId()));
+				listeners.remove(teller);
+				Collections.shuffle(listeners, _random);
+				for (ColdBot listener : listeners)
+				{
+					final Relationships.Relation known = listener.getRelationships().get(relation.charId(), now);
+					if (((known != null) && (known.heard() > 0)) || !listener.getRelationships().heard(relation.charId(), relation.name(), kind, teller.getName(), relation.resentment(), relation.trust(), now))
+					{
+						continue; // it heard already, or has no room for a stranger
+					}
+					teller.getDecisions().add(sim, null, "Told " + listener.getName() + " about " + relation.name() + " (" + kind + ")");
+					listener.getDecisions().add(sim, null, teller.getName() + " told me about " + relation.name() + " (" + kind + ")");
+					final Clan clan = ClanTable.getInstance().getClan((int) teller.getClanId());
+					if ((clan != null) && (clan.getClanMember(relation.name()) == null) && _random.nextBoolean())
+					{
+						final String line = LivingLines.get().pick("gossip." + kind, teller.getTraits(), Map.of("other", relation.name(), "zone", (teller.getZone() == null) ? "" : teller.getZone()), _random, now);
+						if (line != null)
+						{
+							sayInClan(teller, hot.get(teller.getId()), line, now);
+						}
+					}
+					return;
 				}
 			}
-			bot.getDecisions().add(LivingClock.now(), null, (heard.isEmpty() ? "Chatted in shout: " : ("Answered " + speakerName + " in shout: ")) + text);
-			shoutReply(bot.getName(), text, false, depth + 1); // a short "np" to a player does not start a bot thread (lowContent)
-		});
+		}
+	}
+
+	/**
+	 * Says a line in the bot's clan chat, when a real player of the clan is online and the clan had no such line lately.
+	 * @return whether it was said
+	 */
+	private boolean sayInClan(ColdBot bot, Player live, String text, long now)
+	{
+		final Clan clan = ClanTable.getInstance().getClan((int) bot.getClanId());
+		if (clan == null)
+		{
+			return false;
+		}
+		final List<Player> humans = new ArrayList<>();
+		for (Player member : clan.getOnlineMembers(0))
+		{
+			if (isHuman(member))
+			{
+				humans.add(member);
+			}
+		}
+		final Long last = _clanChatAt.get(clan.getId());
+		if (humans.isEmpty() || ((last != null) && ((now - last) < CLAN_CHAT_GAP_MS)))
+		{
+			return false;
+		}
+		_clanChatAt.put(clan.getId(), now);
+		final CreatureSay packet = new CreatureSay(live, ChatType.CLAN, bot.getName(), text);
+		for (Player human : humans)
+		{
+			human.sendPacket(packet);
+		}
+		return true;
+	}
+
+	/** The values for a prewritten line's blanks about this bot (FPC-416). */
+	private static Map<String, String> chatBlanks(ColdBot bot, int level, PlayerClass playerClass)
+	{
+		final Map<String, String> blanks = new HashMap<>();
+		blanks.put("level", Integer.toString(level));
+		blanks.put("class", (playerClass == null) ? "" : displayName(playerClass));
+		blanks.put("race", displayName(bot.getRace()));
+		blanks.put("zone", (bot.getZone() == null) ? "" : bot.getZone());
+		blanks.put("town", (bot.getTown() == null) ? "" : bot.getTown());
+		final Clan clan = (bot.getClanId() != 0L) ? ClanTable.getInstance().getClan((int) bot.getClanId()) : null;
+		blanks.put("clan", (clan == null) ? "" : clan.getName());
+		return blanks;
+	}
+
+	/** Shouts the bot's line to everyone, unless it died or logged off meanwhile, and lets other living bots answer it. */
+	private void sayInShout(ColdBot bot, String text, boolean own, String speakerName, int depth)
+	{
+		final Player speaker = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		if (!canSpeak(bot, speaker, LivingClock.now()))
+		{
+			return;
+		}
+		final CreatureSay packet = new CreatureSay(speaker, ChatType.SHOUT, bot.getName(), text);
+		for (Player player : World.getInstance().getPlayers())
+		{
+			if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot())
+			{
+				player.sendPacket(packet);
+			}
+		}
+		bot.getDecisions().add(LivingClock.now(), null, (own ? "Chatted in shout: " : ("Answered " + speakerName + " in shout: ")) + text);
+		shoutReply(bot.getName(), text, false, depth + 1); // a short "np" to a player does not start a bot thread (lowContent)
 	}
 
 	private void safeSnapshotTick()

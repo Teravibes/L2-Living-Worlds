@@ -1533,6 +1533,23 @@ class LivingVoiceBrainTests(unittest.TestCase):
             "X-FPC": "Mirella", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true"})
         self.assertNotIn("WTS/WTB ad", self.calls[0])
 
+    def test_the_player_profile_reaches_a_whisper(self):
+        self.whisper("hey", "yo", mood="neutral", profile="you work night shifts and play when most people are asleep")
+        system, _ = self.calls[0]
+        self.assertIn("WHO YOU ARE (the person at the keyboard, not your character): you work night shifts", system)
+
+    def test_living_free_chat_gets_the_profile_and_tone_examples(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "you solo grind and avoid parties",
+                                                     "examples": ["cruma mobs hit like trucks", "back to pulling"]}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "cruma is quiet")
+        self.brain.app.test_client().post("/chat", data="", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUTAMBIENT", "X-Player": "", "X-Bot-Level": "34",
+            "X-Activity": "hunting in Cruma Tower", "X-Living-Memory": memory})
+        self.assertIn("you solo grind and avoid parties", self.calls[0])
+        self.assertIn("for tone only, do NOT copy them", self.calls[0])
+        self.assertIn("- back to pulling", self.calls[0])
+
 
 if __name__ == "__main__":
     unittest.main()

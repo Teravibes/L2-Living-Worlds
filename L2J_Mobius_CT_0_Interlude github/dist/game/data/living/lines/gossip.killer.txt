@@ -1,0 +1,41 @@
+# lines/gossip.killer.txt
+warm | careful around {other}, they pked someone near me
+warm | {other} has been picking fights in {zone} again
+warm | heard {other} is chasing low hp players, yikes
+warm | i saw {other} attack a hunter for no reason
+warm | watch ur back if {other} shows up lol
+warm | {other} was still looking for another target
+warm | kinda scary how fast {other} can drop ppl
+warm | hope {other} calms down before we meet
+quiet | {other} is pk
+quiet | avoid {other}
+quiet | pk spotted in {zone}
+quiet | {other} has karma
+quiet | saw {other} kill
+quiet | stay alert
+quiet | not safe near {other}
+quiet | keep moving
+blunt | {other} kills people who are grinding
+blunt | that coward {other} waits till u pull mobs
+blunt | {other} thinks random pk is impressive
+blunt | stay away from that troublemaker
+blunt | {other} went after the same victim again
+blunt | {other} never fights fairly
+blunt | cant stand seeing {other} ruin hunts
+blunt | if u see {other}, dont stand still
+polite | please be cautious around {other}
+polite | i witnessed an attack by {other}
+polite | {zone} may not be safe while {other} is there
+polite | it would be wise to avoid a confrontation
+polite | {other} appears to be targeting hunters
+polite | im concerned that others may be caught off guard
+polite | i hope nobody else loses exp to that pk
+polite | kindly warn the clan about {other}
+any | {other} was chasing someone toward the mobs
+any | saw {other} leave a body on the ground
+any | {other} vanished right after the kill
+any | that pk had red name when i saw them
+any | heard {other} was attacking near the path
+any | {other} was circling the hunting spot
+any | somebody used SoE when {other} arrived
+any | {other} turned a quiet pull into a fight

@@ -56,12 +56,13 @@ public final class LivingChatter
 	private static final Pattern LEVEL_CLAIM = Pattern.compile("\\b(?:lvl|level|lv)\\s*\\.?\\s*(\\d{1,3})\\b|\\b(\\d{1,3})\\s*(?:lvl|level|lv)\\b|\\bi'?m\\s+(?:now\\s+)?(\\d{1,3})\\b|\\bat\\s+(\\d{1,3})\\s+now\\b", Pattern.CASE_INSENSITIVE);
 	// A level right before one of these words is about a mob or a place ("a level 20 mob"), not the speaker.
 	/**
-	 * The bot giving a level as its own, just before the number: "i'm lvl 80", "i'm at lvl 80", "i'm actually lvl 80", "my char is lvl 80", "i just
-	 * hit 80". "I think lvl 80 is endgame" talks about the level and is no claim.
+	 * Only the ways a player gives a level as their own: "i'm lvl 80", "i'm at lvl 80", "i'm actually lvl 80", "my lvl is 80", "my character level is
+	 * 80", "my char is lvl 80", "i just hit 80", "i reached lvl 80". "my friend is lvl 80", "i'm looking for lvl 80 players" or "I think lvl 80 is
+	 * endgame" are about someone else or the level itself.
 	 */
-	private static final Pattern SELF_LEVEL = Pattern.compile("\\b(?:i'?m|i\\s+am|i\\s+was|my)\\b[^.,!?;]{0,20}?\\b(?:lvl|level|lv)\\b\\s*(?:is\\s+|of\\s+|=\\s*)?(\\d{1,3})\\b" //
+	private static final Pattern SELF_LEVEL = Pattern.compile("\\b(?:i'?m|i\\s+am|i\\s+was)\\s+(?:(?:now|just|already|finally|actually|only|still|almost|nearly|at)\\s+){0,2}(?:lvl|level|lv)\\s*\\.?\\s*(\\d{1,3})\\b" //
+		+ "|\\bmy\\s+(?:(?:char|character|toon|main)\\s+(?:is\\s+)?)?(?:lvl|level|lv)\\s*(?:is\\s+|=\\s*)?(\\d{1,3})\\b" //
 		+ "|\\bi(?:'?ve)?\\s+(?:just\\s+|finally\\s+)?(?:hit|reached|dinged|made\\s+it\\s+to|got\\s+to)\\s+(?:lvl\\s*|level\\s*|lv\\s*)?(\\d{1,3})\\b", Pattern.CASE_INSENSITIVE);
-	private static final String SELF_CLAIM = "\\b(?:i'?m|i\\s+am|i\\s+was|i\\s+(?:just\\s+)?(?:hit|got|reached|made)|i'?ve\\s+(?:just\\s+)?(?:hit|got|reached|made)|my\\s+(?:char|toon|main|alt|character|level|lvl)\\w*(?:\\s+is)?|me)\\b[^.,!?;]{0,16}?\\b";
 	private static final Pattern NOT_SELF = Pattern.compile("^\\s*(?:\\+\\s*)?(?:mobs?|monsters?|boss(?:es)?|raids?|rbs?|zones?|areas?|spots?|quests?|dungeons?|places?|camps?)\\b", Pattern.CASE_INSENSITIVE);
 	// Party and trade ads belong to the event shouts: short forms and plain words ("need two healers", "sell ssd cheap").
 	private static final Pattern AD = Pattern.compile("\\b(?:lfm|lfp|lfg|lf\\d?|wts|wtb|wtt|selling|buying|sell|buy|recruiting|cheap|pm me)\\b" //
@@ -118,7 +119,7 @@ public final class LivingChatter
 		final Matcher self = SELF_LEVEL.matcher(line);
 		while (self.find())
 		{
-			final String value = (self.group(1) != null) ? self.group(1) : self.group(2);
+			final String value = (self.group(1) != null) ? self.group(1) : (self.group(2) != null) ? self.group(2) : self.group(3);
 			if (Math.abs(Integer.parseInt(value) - level) > LEVEL_SLACK)
 			{
 				return false;
@@ -130,7 +131,7 @@ public final class LivingChatter
 			for (int group = 1; group <= matcher.groupCount(); group++)
 			{
 				final String value = matcher.group(group);
-				final boolean claimed = (group >= 3) || ((value != null) && Pattern.compile(SELF_CLAIM + value + "\\b", Pattern.CASE_INSENSITIVE).matcher(line).find());
+				final boolean claimed = group >= 3; // "i'm 80", "at 80 now"; the other self claims are SELF_LEVEL's
 				if ((value != null) && (claimed || !named.contains(Integer.parseInt(value))) && !NOT_SELF.matcher(line.substring(matcher.end())).find() && (Math.abs(Integer.parseInt(value) - level) > LEVEL_SLACK))
 				{
 					return false;
@@ -460,8 +461,26 @@ public final class LivingChatter
 		}
 		if (KNOWLEDGE_ASK.matcher(text).find())
 		{
-			return -1; // "anyone know lvl 30 gear for a quest?", "which party has lvl 30 drops?": asking to learn something, not to group
+			// "any lvl 30 wanna party? what class are you?": a call to group may come with a question. Each part is read on its own, and a part that
+			// asks to learn something ("anyone know lvl 30 gear for a quest?", "which party has lvl 30 drops?") is never one.
+			for (String clause : text.split("[?.!,;]+"))
+			{
+				if (!clause.isBlank() && !KNOWLEDGE_ASK.matcher(clause).find())
+				{
+					final int asked = groupClause(clause);
+					if (asked >= 0)
+					{
+						return asked;
+					}
+				}
+			}
+			return -1;
 		}
+		return groupClause(text);
+	}
+
+	private static int groupClause(String text)
+	{
 		if (OTHER_TOPIC.matcher(text).find() && !STRONG_GROUP.matcher(text).find())
 		{
 			return -1; // "anyone know lvl 30 gear?", "anyone farming lvl 35 drops?": a question, not a call to group

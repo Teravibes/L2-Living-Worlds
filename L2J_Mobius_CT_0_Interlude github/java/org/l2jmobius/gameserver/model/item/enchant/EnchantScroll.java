@@ -184,7 +184,7 @@ public class EnchantScroll extends AbstractEnchantItem
 			return EnchantResultType.ERROR;
 		}
 		
-		final boolean risky = (chance > 0) && (Math.min(chance + getBonusRate(), 100) < 100); // a real gamble: not a sure success (safe level, crystal scroll) nor a sure failure
+		final boolean risky = ((chance + getBonusRate()) > 0) && (Math.min(chance + getBonusRate(), 100) < 100); // a real gamble: not a sure success (safe level, crystal scroll) nor a sure failure
 		final double bonusRate = getBonusRate() + (risky ? Math.max(0, player.getVariables().getDouble(ENCHANT_BONUS_VAR, 0)) : 0); // Living World: module bonus
 		final double finalChance = Math.min(chance + bonusRate, 100);
 		final double random = 100 * Rnd.nextDouble();

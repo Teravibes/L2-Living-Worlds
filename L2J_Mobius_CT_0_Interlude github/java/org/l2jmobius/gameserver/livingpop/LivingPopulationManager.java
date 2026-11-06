@@ -6223,7 +6223,7 @@ public class LivingPopulationManager
 					}
 				}
 				facts.append(']');
-				plain = ((day == null) ? ("no " + castle.getName() + " siege this week") : "now".equals(day) ? (castle.getName() + " siege is on rn") : (castle.getName() + " siege is " + day)) + (attackerNames.isEmpty() ? "" : (", " + String.join(", ", attackerNames) + " signed up"));
+				plain = ((day == null) ? ("no " + castle.getName() + " siege this week") : "now".equals(day) ? (castle.getName() + " siege is on rn") : (castle.getName() + " siege is " + day)) + (attackerNames.isEmpty() ? "" : (", " + String.join(", ", attackerNames.subList(0, Math.min(2, attackerNames.size()))) + ((attackerNames.size() > 2) ? (" and " + (attackerNames.size() - 2) + " more") : "") + " signed up"));
 			}
 		}
 		else
@@ -6233,7 +6233,7 @@ public class LivingPopulationManager
 			{
 				coming.add(castle.getName() + " " + siegeDay(castle, now));
 			}
-			plain = "sieges this week: " + String.join(", ", coming);
+			plain = "sieges this week: " + String.join(", ", coming.subList(0, Math.min(3, coming.size()))) + ((coming.size() > 3) ? (" and " + (coming.size() - 3) + " more") : "");
 			facts.append(",\"sieges\":[");
 			for (int i = 0; i < asked.size(); i++)
 			{
@@ -6510,7 +6510,7 @@ public class LivingPopulationManager
 			}
 			// The brain is off or dropped its line, but Java knows the answer (FPC-432): say it plainly, so the player is answered
 			// whatever the town fakes' public chat switch says.
-			final String plainAnswer = (!own && human && (depth == 0)) ? plainAnswer(bot, level, playerClass, groupFit, clanFit, worldFallback) : null;
+			final String plainAnswer = (!own && human && (depth == 0)) ? LivingChatter.accept(plainAnswer(bot, level, playerClass, groupFit, clanFit, worldFallback), level, heard) : null; // the same checks as a brain line
 			if (plainAnswer != null)
 			{
 				if (groupFit == 1)
@@ -6747,7 +6747,7 @@ public class LivingPopulationManager
 		if (clanFit == 1)
 		{
 			final Clan clan = ClanTable.getInstance().getClan((int) bot.getClanId());
-			return (clan == null) ? null : (clan.getName() + " has room, pm me");
+			return (clan == null) ? null : (clan.getName() + " has room, whisper me if u want in");
 		}
 		return worldFallback;
 	}

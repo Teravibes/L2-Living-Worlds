@@ -73,6 +73,12 @@ public class LivingChatterTest
 		check("a bot cannot claim the level the shout asked for", (LivingChatter.accept("im lvl 80", 20, "any lvl 80 around?") == null) && (LivingChatter.accept("i'm 80 lol", 20, "any lvl 80 around?") == null));
 		check("a decline", LivingChatter.declines("nah, busy right now") && LivingChatter.declines("sorry cant, about to log") && LivingChatter.declines("no room atm"));
 		check("an offer is no decline", !LivingChatter.declines("sure, inv me") && !LivingChatter.declines("lvl 22 dagger here, wanna duo?") && !LivingChatter.declines("we have room, pm me"));
+		check("a question about gear, a build or drops is not a group ask", (LivingChatter.groupAsk("anyone know lvl 30 gear?") == -1) && (LivingChatter.groupAsk("anyone know a good lvl 30 build?") == -1) && (LivingChatter.groupAsk("anyone farming lvl 35 drops?") == -1) && (LivingChatter.groupAsk("anyone know lvl 30 gear on giran?") == -1));
+		check("a group word still wins over a topic", LivingChatter.groupAsk("anyone lvl 30 wanna party for drops?") == 30);
+		check("any self claim of the asked level is dropped", (LivingChatter.accept("i'm at lvl 80", 20, "any lvl 80 around?") == null) && (LivingChatter.accept("i'm actually lvl 80", 20, "any lvl 80 around?") == null) && (LivingChatter.accept("my char is lvl 80", 20, "any lvl 80 around?") == null));
+		check("a yes with a no word is no decline", !LivingChatter.declines("no problem, inv me") && !LivingChatter.declines("sorry, sure I can join") && !LivingChatter.declines("our clan is full of nice people, join us"));
+		check("the plain clan answer passes the shout checks", LivingChatter.accept("IronHammer has room, whisper me if u want in", 30, "any clan recruiting?") != null);
+		check("a long plain answer is dropped by the shout checks", LivingChatter.accept("sieges this week: Gludio Saturday 18:00, Dion Saturday 18:00, Giran Saturday 18:00, Oren Saturday 18:00, Aden Saturday 18:00, Innadril Saturday 18:00", 30, "any siege?") == null);
 		check("a number past 80 is not a level", LivingChatter.groupAsk("anyone got 100k adena?") == -1);
 		check("an answer may repeat the level the shout asked about", LivingChatter.accept("Level 21 is a decent mark for a fighter", 30, "any level 21 around?") != null);
 		check("an answer still cannot claim another level", LivingChatter.accept("im lvl 60 lol", 30, "any level 21 around?") == null);

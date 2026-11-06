@@ -2359,9 +2359,9 @@ public class FakePlayerChatManager implements IXmlReader
 
 	private void botSpeaks(Npc bot, String speakerName, String overheard, String channel, boolean human, int depth)
 	{
-		if (!FakePlayersConfig.FAKE_PLAYER_PUBLIC_CHAT)
+		if (!publicChatOn(channel))
 		{
-			return; // FakePlayerPublicChat = False: town fakes say nothing on shout, trade or say (whispers and stores go on)
+			return; // FakePlayerPublicChat / FakePlayerTradeChat = False: town fakes say nothing there (whispers and stores go on)
 		}
 		if (MESSAGES_THIS_MINUTE.get() >= FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE)
 		{
@@ -2518,9 +2518,19 @@ public class FakePlayerChatManager implements IXmlReader
 		return bots;
 	}
 
+	/**
+	 * @param channel SAY, SHOUT, SHOUTAMBIENT, TRADE or AMBIENT (trade)
+	 * @return whether the town fakes may talk there: FakePlayerPublicChat opens every channel, FakePlayerTradeChat opens trade alone
+	 */
+	private static boolean publicChatOn(String channel)
+	{
+		final boolean trade = !"SAY".equals(channel) && !channel.startsWith("SHOUT");
+		return FakePlayersConfig.FAKE_PLAYER_PUBLIC_CHAT || (trade && FakePlayersConfig.FAKE_PLAYER_TRADE_CHAT);
+	}
+
 	private void ambientTradeChat()
 	{
-		if (!SOCIAL_ENABLED || !FakePlayersConfig.FAKE_PLAYER_PUBLIC_CHAT || (MESSAGES_THIS_MINUTE.get() >= FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE))
+		if (!SOCIAL_ENABLED || !publicChatOn("AMBIENT") || (MESSAGES_THIS_MINUTE.get() >= FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE))
 		{
 			return;
 		}

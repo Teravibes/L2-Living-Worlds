@@ -60,7 +60,7 @@ public final class LivingChatter
 	 * 80", "my char is lvl 80", "i just hit 80", "i reached lvl 80". "my friend is lvl 80", "i'm looking for lvl 80 players" or "I think lvl 80 is
 	 * endgame" are about someone else or the level itself.
 	 */
-	private static final Pattern SELF_LEVEL = Pattern.compile("\\b(?:i'?m|i\\s+am|i\\s+was)\\s+(?:(?:now|just|already|finally|actually|only|still|almost|nearly|at)\\s+){0,2}(?:lvl|level|lv)\\s*\\.?\\s*(\\d{1,3})\\b" //
+	private static final Pattern SELF_LEVEL = Pattern.compile("\\b(?:i'?m|i\\s+am|i\\s+was)\\s+(?:(?:a|an|now|currently|just|already|finally|actually|only|still|almost|nearly|at|also|about|around|like|basically|probably|prob|technically|literally)\\s+){0,3}(?:lvl|level|lv)\\s*\\.?\\s*(\\d{1,3})\\b" //
 		+ "|\\bmy\\s+(?:(?:char|character|toon|main)\\s+(?:is\\s+)?)?(?:lvl|level|lv)\\s*(?:is\\s+|=\\s*)?(\\d{1,3})\\b" //
 		+ "|\\bi(?:'?ve)?\\s+(?:just\\s+|finally\\s+)?(?:hit|reached|dinged|made\\s+it\\s+to|got\\s+to)\\s+(?:lvl\\s*|level\\s*|lv\\s*)?(\\d{1,3})\\b", Pattern.CASE_INSENSITIVE);
 	private static final Pattern NOT_SELF = Pattern.compile("^\\s*(?:\\+\\s*)?(?:mobs?|monsters?|boss(?:es)?|raids?|rbs?|zones?|areas?|spots?|quests?|dungeons?|places?|camps?)\\b", Pattern.CASE_INSENSITIVE);

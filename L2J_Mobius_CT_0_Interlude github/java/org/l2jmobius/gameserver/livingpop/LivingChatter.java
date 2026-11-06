@@ -86,13 +86,34 @@ public final class LivingChatter
 	 */
 	public static boolean levelsFit(String line, int level)
 	{
+		return levelsFit(line, level, null);
+	}
+
+	/**
+	 * @param line the bot's line
+	 * @param level the bot's real level
+	 * @param heard the shout it answers, or null: a level that shout named is talk about it ("any level 21 around?" answered with "level 21 is a
+	 *            nice spot"), not the bot claiming it
+	 * @return whether every level the line claims is near the bot's own
+	 */
+	public static boolean levelsFit(String line, int level, String heard)
+	{
+		final java.util.Set<Integer> named = new java.util.HashSet<>();
+		if (heard != null)
+		{
+			final Matcher numbers = Pattern.compile("\\b(\\d{1,3})\\b").matcher(heard);
+			while (numbers.find())
+			{
+				named.add(Integer.parseInt(numbers.group(1)));
+			}
+		}
 		final Matcher matcher = LEVEL_CLAIM.matcher(line);
 		while (matcher.find())
 		{
 			for (int group = 1; group <= matcher.groupCount(); group++)
 			{
 				final String value = matcher.group(group);
-				if ((value != null) && !NOT_SELF.matcher(line.substring(matcher.end())).find() && (Math.abs(Integer.parseInt(value) - level) > LEVEL_SLACK))
+				if ((value != null) && !named.contains(Integer.parseInt(value)) && !NOT_SELF.matcher(line.substring(matcher.end())).find() && (Math.abs(Integer.parseInt(value) - level) > LEVEL_SLACK))
 				{
 					return false;
 				}
@@ -189,12 +210,23 @@ public final class LivingChatter
 	 */
 	public static String accept(String line, int level)
 	{
+		return accept(line, level, null);
+	}
+
+	/**
+	 * @param line the brain's line
+	 * @param level the bot's real level
+	 * @param heard the shout it answers, or null for its own line (a level that shout named may be repeated)
+	 * @return the line to say, or null to drop it
+	 */
+	public static String accept(String line, int level, String heard)
+	{
 		if (line == null)
 		{
 			return null;
 		}
 		final String text = line.trim();
-		if (text.isEmpty() || text.toLowerCase(Locale.ROOT).equals("pass") || (text.length() > 120) || AD.matcher(text).find() || !levelsFit(text, level))
+		if (text.isEmpty() || text.toLowerCase(Locale.ROOT).equals("pass") || (text.length() > 120) || AD.matcher(text).find() || !levelsFit(text, level, heard))
 		{
 			return null;
 		}

@@ -2194,7 +2194,9 @@ def chat():
                     # A living bot answering shout (FPC-415): the same answer, but never an ad, and only its real level.
                     level = request.headers.get("X-Bot-Level", "").strip()
                     prompt += (" Do NOT post an LFM/LFP or WTS/WTB ad and do not ask people to pm you."
-                               + (f" If you mention your level, it is {level}; never claim any other." if level else ""))
+                               + (f" If you mention your level, it is {level}; never claim any other." if level else "")
+                               + f" Talk TO {who} (\"you\"), not about them. If they ask who is around at some level, "
+                               "answer for yourself: your own level and whether you could join or what you are doing.")
                 living_shout = living_memory_from_headers() if request.headers.get("X-Activity", "").strip() else None
                 if living_shout:
                     # Who plays the bot, and for its own lines a few prewritten ones in its style (FPC-416).

@@ -6133,7 +6133,7 @@ public class LivingPopulationManager
 		memory.append('}');
 		FakePlayerChatManager.getInstance().askLivingShout(bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, activity, speakerName, heard, human, memory.toString(), line ->
 		{
-			final String checked = LivingChatter.accept(line, level);
+			final String checked = LivingChatter.accept(line, level, own ? null : heard);
 			if (checked != null)
 			{
 				sayInShout(bot, checked, own, speakerName, depth);

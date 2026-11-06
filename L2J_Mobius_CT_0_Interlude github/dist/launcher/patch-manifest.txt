@@ -96,6 +96,10 @@ game/data/living/profile/life.txt
 game/data/living/profile/playstyle.txt
 game/data/living/profile/quirk.txt
 brain/fpc_brain.py
+# Living clans grudges, wars, skirmishes, alliances and credibility: Java (in the jar) plus the
+# new clan war, alliance and grudge keys in the Living Population clans.ini. It overwrites the tester's copy, so their own
+# clan settings must be redone after patching.
+game/modules/living-population/config/clans.ini
 #
 # ---- previous release (kept so a tester one release behind catches up) ----
 # Fermata client support: the server side of the Fermata client features. Java in the jar plus these data files.

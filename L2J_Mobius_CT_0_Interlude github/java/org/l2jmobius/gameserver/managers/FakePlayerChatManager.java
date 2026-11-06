@@ -604,6 +604,28 @@ public class FakePlayerChatManager implements IXmlReader
 	}
 
 	/** Starts the once-a-minute reset of the public chat caps, once (the town fakes' chat or the living bot shouts start it). */
+	/** Counts the budget's minutes, so a slot is only given back in the minute it was taken. */
+	private static final java.util.concurrent.atomic.AtomicLong PUBLIC_CHAT_MINUTE = new java.util.concurrent.atomic.AtomicLong();
+
+	/** @return the budget's current minute (for {@link #refundPublicChat}) */
+	public static long publicChatMinute()
+	{
+		return PUBLIC_CHAT_MINUTE.get();
+	}
+
+	/**
+	 * Gives back a public chat slot that was taken for a line that never went out (a living bot's answer the brain did not give, or that was dropped),
+	 * only while the budget is still in the minute the slot was taken; after the reset there is nothing to give back.
+	 * @param minute {@link #publicChatMinute} read right after the slot was taken
+	 */
+	public static void refundPublicChat(long minute)
+	{
+		if (minute == PUBLIC_CHAT_MINUTE.get())
+		{
+			MESSAGES_THIS_MINUTE.updateAndGet(count -> Math.max(0, count - 1));
+		}
+	}
+
 	private static void startMinuteReset()
 	{
 		if (MINUTE_RESET_STARTED.compareAndSet(false, true))
@@ -612,6 +634,7 @@ public class FakePlayerChatManager implements IXmlReader
 			{
 				MESSAGES_THIS_MINUTE.set(0);
 				TRADE_OFFERS_THIS_MINUTE.set(0);
+				PUBLIC_CHAT_MINUTE.incrementAndGet();
 			}, 60000, 60000); // reset rate caps each minute
 		}
 	}
@@ -625,6 +648,17 @@ public class FakePlayerChatManager implements IXmlReader
 	{
 		startMinuteReset(); // works with the town fakes' chat off too
 		return tryReserve(MESSAGES_THIS_MINUTE, FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE);
+	}
+
+	/**
+	 * Like {@link #reservePublicChat()}, for free chat (FPC-415): it only takes a slot while at least one more stays free
+	 * this minute, so free chat can never use up the room an event shout needs.
+	 * @return whether the slot was taken
+	 */
+	public static boolean reserveSparePublicChat()
+	{
+		startMinuteReset();
+		return tryReserve(MESSAGES_THIS_MINUTE, FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE - 1);
 	}
 
 	/** Post one spontaneous trade line after a jittered delay, then reschedule itself for the next one. */
@@ -1631,6 +1665,13 @@ public class FakePlayerChatManager implements IXmlReader
 			whisperRecruitClarification(speaker, unresolved); // a party call whose class word(s) we couldn't read - ask, don't spawn a default
 			return;
 		}
+		// A player looking for a group or a clan, with no class named (FPC-426): living bots that fit answer it themselves.
+		final LivingShoutReplies living = _livingShoutReplies;
+		if ((living != null) && living.takes(text))
+		{
+			reactToPlayerShout(speaker, text);
+			return;
+		}
 		if (looksLikeLfp(text))
 		{
 			final Player who = speaker;
@@ -2190,11 +2231,27 @@ public class FakePlayerChatManager implements IXmlReader
 	 */
 	private void reactToPlayerShout(Player speaker, String text)
 	{
+		// With free chat on, living bots answer a player's shout and the town fakes stay quiet, so it is never answered twice.
+		final LivingShoutReplies living = _livingShoutReplies;
+		if ((living != null) && living.answer(speaker.getName(), text, true, 0))
+		{
+			return;
+		}
+		townFakesAnswerShout(speaker.getName(), text);
+	}
+
+	/**
+	 * The town fakes answer a real player's shout (when their public chat is on). Also the fallback when the living bot picked to answer gave no line
+	 * (the brain was off or its line was dropped), so the shout is not left unanswered while the town fakes could have answered it.
+	 * @param speakerName who shouted
+	 * @param text what they shouted
+	 */
+	public void townFakesAnswerShout(String speakerName, String text)
+	{
 		if (MESSAGES_THIS_MINUTE.get() >= FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE)
 		{
 			return;
 		}
-		final String speakerName = speaker.getName();
 		final List<Npc> bots = new ArrayList<>();
 		final Set<String> seenNames = new HashSet<>();
 		for (WorldObject object : World.getInstance().getVisibleObjects()) // world-wide: shout is global
@@ -2302,9 +2359,9 @@ public class FakePlayerChatManager implements IXmlReader
 
 	private void botSpeaks(Npc bot, String speakerName, String overheard, String channel, boolean human, int depth)
 	{
-		if (!FakePlayersConfig.FAKE_PLAYER_PUBLIC_CHAT)
+		if (!publicChatOn(channel))
 		{
-			return; // FakePlayerPublicChat = False: town fakes say nothing on shout, trade or say (whispers and stores go on)
+			return; // FakePlayerPublicChat / FakePlayerTradeChat = False: town fakes say nothing there (whispers and stores go on)
 		}
 		if (MESSAGES_THIS_MINUTE.get() >= FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE)
 		{
@@ -2461,9 +2518,19 @@ public class FakePlayerChatManager implements IXmlReader
 		return bots;
 	}
 
+	/**
+	 * @param channel SAY, SHOUT, SHOUTAMBIENT, TRADE or AMBIENT (trade)
+	 * @return whether the town fakes may talk there: FakePlayerPublicChat opens every channel, FakePlayerTradeChat opens trade alone
+	 */
+	private static boolean publicChatOn(String channel)
+	{
+		final boolean trade = !"SAY".equals(channel) && !channel.startsWith("SHOUT");
+		return FakePlayersConfig.FAKE_PLAYER_PUBLIC_CHAT || (trade && FakePlayersConfig.FAKE_PLAYER_TRADE_CHAT);
+	}
+
 	private void ambientTradeChat()
 	{
-		if (!SOCIAL_ENABLED || !FakePlayersConfig.FAKE_PLAYER_PUBLIC_CHAT || (MESSAGES_THIS_MINUTE.get() >= FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE))
+		if (!SOCIAL_ENABLED || !publicChatOn("AMBIENT") || (MESSAGES_THIS_MINUTE.get() >= FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE))
 		{
 			return;
 		}
@@ -2544,6 +2611,11 @@ public class FakePlayerChatManager implements IXmlReader
 
 	private String callBridge(String fpcName, String mode, String playerName, String speakerName, String body, String location, String deal, boolean human, BrainDealContext dealContext, BotIdentity identity, String meetState, String meetSpot, String activity)
 	{
+		return callBridge(fpcName, mode, playerName, speakerName, body, location, deal, human, dealContext, identity, meetState, meetSpot, activity, null);
+	}
+
+	private String callBridge(String fpcName, String mode, String playerName, String speakerName, String body, String location, String deal, boolean human, BrainDealContext dealContext, BotIdentity identity, String meetState, String meetSpot, String activity, String livingMemory)
+	{
 		try
 		{
 			final HttpRequest.Builder builder = HttpRequest.newBuilder() //
@@ -2562,6 +2634,12 @@ public class FakePlayerChatManager implements IXmlReader
 			if ((activity != null) && !activity.isEmpty())
 			{
 				builder.header("X-Activity", activity); // a Living Population bot: what it is really doing right now
+			}
+			if ((livingMemory != null) && !livingMemory.isEmpty())
+			{
+				// A living bot's mood, style, one remembered fact and its last whisper lines with this player (FPC-413), as
+				// URL-encoded JSON: a header must be plain ASCII and player lines may not be.
+				builder.header("X-Living-Memory", java.net.URLEncoder.encode(livingMemory, java.nio.charset.StandardCharsets.UTF_8));
 			}
 			if ((identity != null) && !identity.isEmpty())
 			{
@@ -2619,7 +2697,7 @@ public class FakePlayerChatManager implements IXmlReader
 	 * @return a human-like "typing" delay in ms for {@code line}: a short base pause plus time proportional to
 	 *         length, capped, with +-25% jitter so two bots typing the same-length line don't fire in lockstep.
 	 */
-	private static long typingDelayMillis(String line)
+	public static long typingDelayMillis(String line)
 	{
 		final int len = (line == null) ? 0 : line.length();
 		long ms = TYPE_BASE_MS + (len * TYPE_PER_CHAR_MS);
@@ -2775,7 +2853,23 @@ public class FakePlayerChatManager implements IXmlReader
 		notePartyAsk(player, botName, message);
 		BrainConversationExecutor.submit(key, onComplete -> scheduleBrainWork(() ->
 		{
-			final String aiReply = callBridge(botName, "WHISPER", playerName, "", message, location, "", false, null, identity, "", "", activity);
+			// What the bot remembers about this player (FPC-413), read when this turn runs, so a quick second whisper sees
+			// the first exchange (recorded below before the turn ends). A big moment not talked about yet is said first.
+			final LivingTalk talk = livingTalk(player, botName, (offer == null) && !INVITE_OUT_OF_BLUE.equals(message));
+			final String opener = (talk == null) ? null : talk.opener();
+			final long openerDelay = (opener == null) ? 0L : typingDelayMillis(opener);
+			if (opener != null)
+			{
+				logLivingWhisper(player, botName, null, opener);
+				ThreadPool.schedule(() ->
+				{
+					if (player.isOnline())
+					{
+						player.sendPacket(new CreatureSay(null, ChatType.WHISPER, botName, opener));
+					}
+				}, openerDelay);
+			}
+			final String aiReply = callBridge(botName, "WHISPER", playerName, "", message, location, "", false, null, identity, "", "", activity, (talk == null) ? null : talk.memory());
 			boolean agreed = false;
 			if ((aiReply != null) && PARTY_TAG.matcher(aiReply).find() && !INVITE_OUT_OF_BLUE.equals(message))
 			{
@@ -2791,15 +2885,16 @@ public class FakePlayerChatManager implements IXmlReader
 			final int answer = (offer == null) ? 0 : FakePlayerChatParsing.partyOfferAnswer(message);
 			final boolean offerYes = (offer != null) && ((answer > 0) || ((answer == 0) && (aiReply != null) && PARTY_TAG.matcher(aiReply).find()));
 			final boolean offerNo = (offer != null) && (answer < 0);
-			final String reply = !clean.isEmpty() ? clean : offerYes ? (Rnd.nextBoolean() ? "cool, sending inv" : "k, inv sent") : offerNo ? (Rnd.nextBoolean() ? "np, gl" : "ok np") : agreed ? (Rnd.nextBoolean() ? "sure, inv me" : "k inv") : (Rnd.nextBoolean() ? "sec, busy" : "?");
-			final long delay = typingDelayMillis(reply);
+			final String reply = !clean.isEmpty() ? clean : offerYes ? (Rnd.nextBoolean() ? "cool, sending inv" : "k, inv sent") : offerNo ? (Rnd.nextBoolean() ? "np, gl" : "ok np") : agreed ? (Rnd.nextBoolean() ? "sure, inv me" : "k inv") : ((talk != null) && (talk.fallback() != null)) ? talk.fallback() : (Rnd.nextBoolean() ? "sec, busy" : "?");
+			final long delay = openerDelay + typingDelayMillis(reply);
+			// Recorded now, before this turn ends, so the next queued whisper's memory has it (FPC-413). The player's own
+			// line only: the invite-out-of-the-blue prompt is the server's, not theirs.
+			logLivingWhisper(player, botName, INVITE_OUT_OF_BLUE.equals(message) ? null : message, reply);
 			ThreadPool.schedule(() ->
 			{
 				if (player.isOnline())
 				{
 					player.sendPacket(new CreatureSay(null, ChatType.WHISPER, botName, reply));
-					// The player's own line only: the invite-out-of-the-blue prompt is the server's, not theirs.
-					logLivingWhisper(player, botName, INVITE_OUT_OF_BLUE.equals(message) ? null : message, reply);
 				}
 			}, delay);
 			if (offerYes)
@@ -2852,6 +2947,54 @@ public class FakePlayerChatManager implements IXmlReader
 		}
 	}
 
+	/**
+	 * What a living bot brings to a whisper with one player (FPC-413).
+	 * @param memory the JSON for the brain's X-Living-Memory header (mood, style, one fact, last lines), or null
+	 * @param opener a fixed line about a big moment, said before the answer, or null
+	 * @param fallback the line in its mood when the brain gives nothing, or null
+	 */
+	public record LivingTalk(String memory, String opener, String fallback)
+	{
+	}
+
+	/** Gives what a living bot remembers about a player when they whisper (FPC-413). */
+	public interface LivingTalkSource
+	{
+		/**
+		 * @param player the player
+		 * @param botName the bot
+		 * @param allowOpener whether a moment line may be said now (not for an invite or an answer to the bot's own offer)
+		 * @return what the bot brings, or null
+		 */
+		LivingTalk talk(Player player, String botName, boolean allowOpener);
+	}
+
+	private static volatile LivingTalkSource _livingTalkSource;
+
+	/** @param source who gives a living bot's memory for its whispers, or null */
+	public static void setLivingTalkSource(LivingTalkSource source)
+	{
+		_livingTalkSource = source;
+	}
+
+	private static LivingTalk livingTalk(Player player, String botName, boolean allowOpener)
+	{
+		final LivingTalkSource source = _livingTalkSource;
+		if (source == null)
+		{
+			return null;
+		}
+		try
+		{
+			return source.talk(player, botName, allowOpener);
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(java.util.logging.Level.WARNING, "Living talk failed: " + e.getMessage(), e);
+			return null;
+		}
+	}
+
 	/** Told of each whisper exchange with a living bot (FPC-407): the bot remembers it. */
 	public interface LivingWhisperLog
 	{
@@ -2896,6 +3039,78 @@ public class FakePlayerChatManager implements IXmlReader
 	{
 	}
 
+	/**
+	 * A living bot's line in shout (FPC-415): its own free chat when nothing was heard, else its answer to a shout. The
+	 * brain writes it with the bot's real level, class and activity (the activity header marks it as a living bot, so the
+	 * brain asks for chat, not a party or trade ad). Nothing is said when the brain is off.
+	 * @param speakerName who shouted, or empty for free chat
+	 * @param heard what they shouted, or empty for free chat
+	 * @param human whether a real player shouted (the brain then always answers)
+	 * @param livingMemory the bot's profile and tone examples as JSON (FPC-416), or null
+	 * @param onLine told the brain's line (not yet checked) after a typing delay, or null at once when the brain gave none
+	 */
+	public void askLivingShout(String botName, int level, String className, String race, String location, String activity, String speakerName, String heard, boolean human, String livingMemory, java.util.function.Consumer<String> onLine)
+	{
+		if ((botName == null) || (onLine == null))
+		{
+			return;
+		}
+		final BotIdentity identity = new BotIdentity(Integer.toString(level), className == null ? "" : className, race == null ? "" : race, "");
+		final boolean own = (heard == null) || heard.isEmpty();
+		scheduleBrainWork(() ->
+		{
+			final String line = callBridge(botName, own ? "SHOUTAMBIENT" : "SHOUT", "", own ? "" : speakerName, own ? "" : heard, location, "", human, null, identity, "", "", activity, livingMemory);
+			if ((line != null) && !line.isBlank())
+			{
+				final String clean = ANY_TAG.matcher(line).replaceAll("").trim();
+				ThreadPool.schedule(() -> onLine.accept(clean), typingDelayMillis(clean));
+			}
+			else
+			{
+				onLine.accept(null); // the brain is off or gave nothing: the caller may say a prewritten line
+			}
+		}, own ? Rnd.get(FRIEND_THINK_MIN, FRIEND_THINK_MAX) : Rnd.get(MIN_DELAY, MAX_DELAY));
+	}
+
+	/** Living bots answering shout (FPC-415), registered by the living population. */
+	public interface LivingShoutReplies
+	{
+		/**
+		 * @param speakerName who shouted
+		 * @param text what they shouted
+		 * @param human whether a real player shouted
+		 * @param depth the hops so far
+		 * @return whether a living bot will answer
+		 */
+		boolean answer(String speakerName, String text, boolean human, int depth);
+
+		/**
+		 * @param text a real player's shout
+		 * @return whether living bots take this ask themselves (a player looking for a group or a clan, FPC-426), so it is not read as a party call
+		 */
+		default boolean takes(String text)
+		{
+			return false;
+		}
+	}
+
+	private static volatile LivingShoutReplies _livingShoutReplies;
+
+	/** @param replies who answers shout for the living bots, or null */
+	public static void setLivingShoutReplies(LivingShoutReplies replies)
+	{
+		_livingShoutReplies = replies;
+	}
+
+	/**
+	 * @param line a chat line
+	 * @return whether it is too thin to start a bot thread (laughter, an emote, a one-word answer)
+	 */
+	public static boolean lowContent(String line)
+	{
+		return isLowContentBanter(line);
+	}
+
 	/** What a living bot whispers first when it wants a group, when the brain is off or gives nothing. */
 	public static String partyOfferLine(String className, int level)
 	{
@@ -2918,7 +3133,8 @@ public class FakePlayerChatManager implements IXmlReader
 		final String key = BrainConversationExecutor.key(playerName, botName);
 		BrainConversationExecutor.submit(key, onComplete -> scheduleBrainWork(() ->
 		{
-			final String aiReply = callBridge(botName, "WHISPER", playerName, "", PARTY_OFFER_OPEN, location, "", false, null, identity, "", "", activity);
+			final LivingTalk talk = livingTalk(player, botName, false);
+			final String aiReply = callBridge(botName, "WHISPER", playerName, "", PARTY_OFFER_OPEN, location, "", false, null, identity, "", "", activity, (talk == null) ? null : talk.memory());
 			final String clean = (aiReply == null) ? "" : ANY_TAG.matcher(aiReply).replaceAll("").trim();
 			final String line = !clean.isEmpty() ? clean : partyOfferLine(className, level);
 			ThreadPool.schedule(() ->

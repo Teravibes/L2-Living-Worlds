@@ -1,0 +1,41 @@
+# lines/chat.resting.txt
+warm | finally sitting down, my hp needed a hug lol
+warm | little break in {zone}, then back at it
+warm | my mp bar is taking its sweet time :)
+warm | just enjoying the peace between pulls
+warm | this spot is kinda nice when nothing attacks
+warm | resting before i do something stupid again haha
+warm | anyone else forget to watch their hp sometimes?
+warm | my legs can rest while my buffs tick away :p
+quiet | regen time
+quiet | sitting in {zone}
+quiet | mp still low
+quiet | waiting on hp
+quiet | short break
+quiet | not ready yet
+quiet | staying put
+quiet | nearly full
+blunt | why is regen always this slow
+blunt | mobs better stay away while i sit
+blunt | used too much mp on that stupid pull
+blunt | shouldve rested before the last fight
+blunt | hate wasting buffs doing nothing
+blunt | i can hear the mobs respawning already
+blunt | cant even sit in peace here
+blunt | my hp bar is mocking me
+polite | im resting a moment before continuing
+polite | {zone} is quieter from the ground
+polite | its sensible to recover properly
+polite | im glad i found a safe place to sit
+polite | please excuse the pause, my mp is low
+polite | best not to rush into another fight
+polite | my hp is recovering nicely now
+polite | i hope the next pull is less exhausting
+any | had to stop just before the last mob
+any | counting the seconds till im ready
+any | one bad pull takes ages to recover from
+any | watching other people run past
+any | no point using a SoE when i can sit
+any | saved my last buff for after this break
+any | almost stood up before the regen finished
+any | seems the mob patrol missed me

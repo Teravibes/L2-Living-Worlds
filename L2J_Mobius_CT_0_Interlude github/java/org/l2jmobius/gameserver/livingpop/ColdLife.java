@@ -1400,6 +1400,15 @@ public final class ColdLife
 		events.add(new DecisionLog.Event(null, "Fell to " + against + " and lost " + DecisionLog.num(lost) + " exp"));
 	}
 
+	/** Fell to an enemy clan's member in a clan war skirmish (Phase 6): a clan war death costs a quarter of the usual experience (the server's rule). */
+	static void lostWarSkirmish(ColdBot bot, String against, Context context, List<DecisionLog.Event> events)
+	{
+		final long lost = deathExpLoss(bot, context) / 4L;
+		bot.setExpIntoLevel(bot.getExpIntoLevel() - lost);
+		bot.setDeaths(bot.getDeaths() + 1);
+		events.add(new DecisionLog.Event(null, "Fell to " + against + " and lost " + DecisionLog.num(lost) + " exp"));
+	}
+
 	/**
 	 * A party member that fell and was raised on the spot by a member's resurrection: the death counts, and the experience it costs minus the share the
 	 * raise gave back (Player.restoreExp).
@@ -4071,7 +4080,33 @@ public final class ColdLife
 			return null;
 		}
 		final Zone zone = ColdQuest.zoneOf(context.catalog(), task.ground());
-		return ((zone == null) || zone.name().equals(bot.getZone())) ? task : null;
+		return ((zone == null) || zone.name().equals(bot.getZone()) || questOutOfReach(bot.getLevel(), zone)) ? task : null;
+	}
+
+	/**
+	 * Whether the zone a quest hunt maps to is too strong for the bot to fight in (FPC-419): its monsters stand on average above the
+	 * levels a living bot takes on (PhantomFightRules.LIVING_LEVELS_ABOVE), so going there earns no kill and the quest never moves.
+	 * Tanor Canyon (monsters 46 to 51) is the nearest zone to eleven second-class quests' hunting grounds, open to a level 40 bot.
+	 * shortcut: such a hunt is not walked to; its kills are drawn from the ground's mix by the kills the bot makes where it hunts,
+	 * as for a ground no zone reaches (questOnSpot), upgrade by giving those grounds a spot of their own at the spawns.
+	 * @param level the bot's level
+	 * @param zone the zone the hunt maps to
+	 * @return whether the bot cannot hunt there yet
+	 */
+	public static boolean questOutOfReach(int level, Zone zone)
+	{
+		return (zone != null) && (zone.mobLevel() > (level + org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_LEVELS_ABOVE));
+	}
+
+	/**
+	 * @param bot the bot
+	 * @param task its quest hunt
+	 * @param catalog the zones
+	 * @return whether the hunt's kills are drawn from its ground's mix: on the spot (questOnSpot) or out of the bot's reach (questOutOfReach)
+	 */
+	public static boolean questDrawn(ColdBot bot, ColdQuest.Task task, ZoneCatalog catalog)
+	{
+		return questOnSpot(task, catalog) || questOutOfReach(bot.getLevel(), ColdQuest.zoneOf(catalog, task.ground()));
 	}
 
 	/**
@@ -4102,7 +4137,7 @@ public final class ColdLife
 	{
 		final ColdQuest.Task task = questHunt(bot, context);
 		final Zone zone = (task == null) ? null : ColdQuest.zoneOf(context.catalog(), task.ground());
-		if ((zone == null) || bot.getRisk().avoids(zone.name(), now))
+		if ((zone == null) || bot.getRisk().avoids(zone.name(), now) || questOutOfReach(bot.getLevel(), zone))
 		{
 			return null;
 		}

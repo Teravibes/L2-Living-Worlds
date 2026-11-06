@@ -1,0 +1,41 @@
+# lines/chat.travelling.txt
+warm | omw to {zone}, hope the spot is clear :)
+warm | made it out of {town} without forgetting ss lol
+warm | running past all these mobs like a coward haha
+warm | finally heading home after a long hunt
+warm | this road feels way shorter with good buffs
+warm | im always happy to see {town} again
+warm | made a wrong turn but found my way :D
+warm | that SoE saved my tired legs today
+quiet | on way to {zone}
+quiet | back to {town}
+quiet | still running
+quiet | used SoE
+quiet | not there yet
+quiet | almost at the gate
+quiet | long way around
+quiet | on the move
+blunt | why is the path to {zone} so annoying
+blunt | ran all this way and forgot my shots
+blunt | tired of mobs chasing me on the road
+blunt | teleport wouldve been easier
+blunt | missed the turn again, great
+blunt | if i get aggro now im gonna lose it
+blunt | {town} felt closer when i left
+blunt | this walk is eating my buffs
+polite | im heading toward {zone} now
+polite | a pleasant trip back to {town}
+polite | i hope the road is safe today
+polite | i took a moment to plan my route
+polite | quite glad i remembered my SoE
+polite | im keeping clear of the roaming mobs
+polite | ill arrive after a little more running
+polite | the return journey should be simple
+any | checking my gear while i travel
+any | the road is oddly empty today
+any | had to stop when my hp got low
+any | passing through {town} before i hunt
+any | i took the longer path to avoid trouble
+any | my next stop is {zone}
+any | trying not to arrive with no mp
+any | saw someone sprint past with aggro

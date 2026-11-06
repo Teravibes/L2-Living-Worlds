@@ -35,6 +35,7 @@ public final class ShoutLog
 	private long _recruitAt; // its last clan recruiting shout
 	private int _raidBoss; // a raid boss its party killed, waiting to be shouted (0: none)
 	private long _raidAt; // when that boss died
+	private long _chatAt; // its last free chat shout (FPC-415); kept apart so chat never holds back an event shout
 
 	/** @return whether the director has seen the bot yet (its level and class are known) */
 	public synchronized boolean isSeen()
@@ -96,6 +97,18 @@ public final class ShoutLog
 	}
 
 	/** @return the raid boss waiting to be shouted (0: none) */
+	/** @return its last free chat shout (FPC-415) */
+	public synchronized long chatAt()
+	{
+		return _chatAt;
+	}
+
+	/** @param at when it said a free chat line in shout (FPC-415) */
+	public synchronized void chatted(long at)
+	{
+		_chatAt = at;
+	}
+
 	public synchronized int raidBoss()
 	{
 		return _raidBoss;
@@ -152,7 +165,7 @@ public final class ShoutLog
 	/** @return the {@code shouts} object as stored */
 	public synchronized String toJson()
 	{
-		return "{\"level\":" + _level + ",\"class\":" + _classId + ",\"at\":" + _lastAt + ",\"lfp\":" + _lfpAt + ",\"recruit\":" + _recruitAt + ((_raidBoss > 0) ? (",\"raid\":" + _raidBoss + ",\"raidAt\":" + _raidAt) : "") + "}";
+		return "{\"level\":" + _level + ",\"class\":" + _classId + ",\"at\":" + _lastAt + ",\"lfp\":" + _lfpAt + ",\"recruit\":" + _recruitAt + ((_chatAt > 0L) ? (",\"chat\":" + _chatAt) : "") + ((_raidBoss > 0) ? (",\"raid\":" + _raidBoss + ",\"raidAt\":" + _raidAt) : "") + "}";
 	}
 
 	/**
@@ -166,6 +179,7 @@ public final class ShoutLog
 		_lastAt = 0L;
 		_lfpAt = 0L;
 		_recruitAt = 0L;
+		_chatAt = 0L;
 		clearRaid();
 		if (!(value instanceof Map<?, ?> map))
 		{
@@ -179,6 +193,7 @@ public final class ShoutLog
 		_lastAt = time(map.get("at"));
 		_lfpAt = time(map.get("lfp"));
 		_recruitAt = time(map.get("recruit"));
+		_chatAt = time(map.get("chat"));
 		if ((map.get("raid") instanceof Number raid) && (raid.intValue() > 0))
 		{
 			_raidBoss = raid.intValue();

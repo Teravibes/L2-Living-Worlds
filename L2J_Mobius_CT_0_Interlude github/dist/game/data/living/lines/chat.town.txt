@@ -1,0 +1,41 @@
+# lines/chat.town.txt
+warm | back in {town}, feels good to be safe :)
+warm | spent ages sorting my bags lol
+warm | restocked on ss, ready for another grind
+warm | just wandering around {town} for a bit
+warm | finally found a place to stand without lag
+warm | i love watching everyone run past here
+warm | my bag was full of junk again haha
+warm | might go hunting after a little break
+quiet | in {town}
+quiet | checking gear
+quiet | restocking bss
+quiet | standing afk
+quiet | bags are full
+quiet | back from hunt
+quiet | looking around
+quiet | at the gate
+blunt | why is {town} so crowded today
+blunt | cant even move without bumping into someone
+blunt | i came back for shots and forgot them again
+blunt | my inventory is a disaster
+blunt | all that hunting for this little adena
+blunt | stop blocking the path to the gatekeeper
+blunt | lag is worse here than in the field
+blunt | spent too long staring at my equipment
+polite | its pleasant to return to {town}
+polite | im taking care of my supplies today
+polite | im checking that my armor is in order
+polite | there is a lively crowd in town
+polite | im glad i made it back safely
+polite | just enjoying a little time off from hunting
+polite | i plan to leave with a lighter bag
+polite | its nice to see familiar faces here
+any | got distracted by the market stalls
+any | my weapon needs some attention
+any | checking how many shots i have left
+any | forgot why i came to {town} for a moment
+any | waiting for my clanmates to return
+any | found an empty spot to sit near the gate
+any | still deciding where to hunt next
+any | wishing i had more room in my inventory

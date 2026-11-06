@@ -138,6 +138,7 @@ public final class LivingClans
 			LOGGER.info("LivingPopulation: no " + path + ", the clan settings keep their defaults.");
 			SETTINGS = d;
 			GOALS = ClanGoals.DEFAULTS;
+			ClanGrudges.setSettings(null);
 			return;
 		}
 		final org.l2jmobius.commons.util.ConfigReader c = new org.l2jmobius.commons.util.ConfigReader(path);
@@ -186,6 +187,40 @@ public final class LivingClans
 			Math.max(0, c.getInt("HandOutsPerPass", g.handOutsPerPass())), //
 			Math.max(0L, c.getLong("GoalRetryHours", g.retryMs() / 3_600_000L)) * 3_600_000L, //
 			Math.max(0.0, c.getDouble("GoalBudgetRaisePercent", g.raisePercent())));
+		ClanGrudges.setSettings(grudgeSettings(c));
+	}
+
+	/** The temperaments, grudges, wars, alliances and credibility rules (clans.ini, Phase 6). */
+	private static ClanGrudges.Settings grudgeSettings(org.l2jmobius.commons.util.ConfigReader c)
+	{
+		final ClanGrudges.Settings d = ClanGrudges.DEFAULTS;
+		return new ClanGrudges.Settings( //
+			temper(c, "Peaceful", d.peaceful()), //
+			temper(c, "Aggressive", d.aggressive()), //
+			temper(c, "Bloodthirsty", d.bloodthirsty()), //
+			c.getBoolean("ClanWars", d.wars()), //
+			c.getBoolean("ClanWarOnPlayerClans", d.warOnPlayerClans()), //
+			Math.max(0.0, c.getDouble("ClanWarMinDays", d.warMinDays())), //
+			Math.max(0.0, c.getDouble("ClanPeaceDays", d.peaceDays())), //
+			percent(c.getDouble("ClanSkirmishPercent", d.skirmishPercent())), //
+			c.getBoolean("ClanAlliances", d.alliances()), //
+			Math.max(-100, Math.min(0, c.getInt("ClanAllyAt", d.allyAt()))), //
+			Math.max(0, c.getInt("ClanHurterRefuseAt", d.hurterRefuseAt())), //
+			Math.max(0.0, c.getDouble("ClanDeedDays", d.deedDays())), //
+			Math.max(0.0, c.getDouble("ClanLieDays", d.lieDays())), //
+			Math.max(1, c.getInt("ClanLiarAt", d.liarAt())));
+	}
+
+	private static ClanGrudges.Temper temper(org.l2jmobius.commons.util.ConfigReader c, String name, ClanGrudges.Temper d)
+	{
+		return new ClanGrudges.Temper( //
+			Math.max(0, c.getInt(name + "HitPercent", d.hitPercent())), //
+			Math.max(0.0, c.getDouble(name + "FadePerDay", d.fadePerDay())), //
+			Math.max(0, Math.min(100, c.getInt(name + "WarAt", d.warAt()))), //
+			Math.max(0, Math.min(101, c.getInt(name + "PeaceBelow", d.peaceBelow()))), //
+			Math.max(0, c.getInt(name + "MaxWars", d.maxWars())), //
+			percent(c.getDouble(name + "RivalPercentPerDay", d.rivalPercentPerDay())), //
+			c.getBoolean(name + "TakesStrongHurter", d.takesStrongHurter()));
 	}
 
 	/** The goal settings (clans.ini, Phase 3); the agreed values until it is read. */
@@ -242,6 +277,7 @@ public final class LivingClans
 	static final int PARTY_SIZE = 9;
 	private List<String> _crestSets;
 	private final ClanRules.Pending _pending = new ClanRules.Pending(); // the tithe not yet in a warehouse
+	private final ClanWars _wars; // wars, peaces, skirmishes and alliances (Phase 6)
 	private final Map<Long, Flight> _inFlight = new ConcurrentHashMap<>(); // hot bots whose founding or join waits on the game thread
 	private final ClanGoalDirector _goals;
 	private volatile RaidDirector _raids; // the raid director the last pass saw, for the bosses' names in the tools
@@ -262,6 +298,7 @@ public final class LivingClans
 		_random = random;
 		_dao = dao;
 		_goals = new ClanGoalDirector(this, _book.ledger(), dao, random);
+		_wars = new ClanWars(this, random, dao);
 	}
 
 	public ClanRules.Book book()
@@ -450,6 +487,7 @@ public final class LivingClans
 			crests();
 			officers(byChar);
 			subUnits(byChar);
+			_wars.pass(now, bots, (host == null) ? null : host.life());
 			found(now, bots, rows, byChar);
 			leave(bots, byChar);
 			recruit(now, bots, rows, byChar);
@@ -626,6 +664,60 @@ public final class LivingClans
 				deposit(clan, itemId, (int) Math.min(Integer.MAX_VALUE, count));
 			}
 		}
+	}
+
+	/**
+	 * Something another clan did to a living clan (Phase 6): its grudge grows by the clan's temperament.
+	 * @param clanId the living clan
+	 * @param otherId the other clan
+	 * @param hit what happened
+	 */
+	public static void clanHit(int clanId, int otherId, ClanGrudges.Hit hit)
+	{
+		final LivingClans clans = ACTIVE;
+		if ((clans != null) && clans.isLivingClan(clanId))
+		{
+			clans._book.grudges().hitByClan(clanId, otherId, hit, ClanGrudges.settings().temper(clans.stance(clanId)), System.currentTimeMillis());
+		}
+	}
+
+	/**
+	 * Something a real player did to a member of a living clan (Phase 6): the clan's grudge toward the player (and the player's clan) moves by its
+	 * temperament, and the clan remembers what happened, so it can tell a true accusation from a lie.
+	 * @param clanId the member's clan (nothing happens unless it is a living clan)
+	 * @param playerId the player
+	 * @param playerClanId the player's clan, or 0
+	 * @param hit how it counts, or null for a deed only
+	 * @param deed what happened, or null
+	 */
+	public static void playerDeed(int clanId, int playerId, int playerClanId, ClanGrudges.Hit hit, ClanGrudges.Deed deed)
+	{
+		final LivingClans clans = ACTIVE;
+		if ((clans == null) || (clanId <= 0) || !clans.isLivingClan(clanId))
+		{
+			return;
+		}
+		final long now = System.currentTimeMillis();
+		final ClanGrudges grudges = clans._book.grudges();
+		final ClanGrudges.Temper temper = ClanGrudges.settings().temper(clans.stance(clanId));
+		if (hit != null)
+		{
+			grudges.hitByPlayer(clanId, playerId, hit, temper, now);
+			if ((playerClanId > 0) && (playerClanId != clanId))
+			{
+				grudges.hitByClan(clanId, playerClanId, hit, temper, now);
+			}
+		}
+		if (deed != null)
+		{
+			grudges.deed(clanId, playerId, deed, now);
+		}
+	}
+
+	/** @return the running clans, or null while the module is off */
+	static LivingClans active()
+	{
+		return ACTIVE;
 	}
 
 	/** Adds a line to a living clan's log. */
@@ -2147,6 +2239,27 @@ public final class LivingClans
 		}
 	}
 
+	/**
+	 * @param clanId a clan
+	 * @return the war stance it rolled when it was founded, or null when it is not a living clan
+	 */
+	public ClanRules.Stance stance(int clanId)
+	{
+		final ClanRules.Entry entry = _book.get(clanId);
+		return (entry == null) ? null : entry.roll().stance();
+	}
+
+	/** @return the ids of the living clans */
+	public List<Integer> livingClanIds()
+	{
+		final List<Integer> ids = new ArrayList<>();
+		for (ClanRules.Entry entry : _book.entries())
+		{
+			ids.add(entry.clanId());
+		}
+		return ids;
+	}
+
 	/** @return whether the clan is one the director made (in the book), not a real player's */
 	public boolean isLivingClan(int clanId)
 	{
@@ -2378,6 +2491,38 @@ public final class LivingClans
 	}
 
 	/**
+	 * The living clans that would take this player now (a clan ask in shout, FPC-426): room, the server's rules ({@link ClanRules#playerRefusal}), no
+	 * wait after a no, and nothing the clan holds against the player (a grudge or lies, Phase 6). The leader still decides by its roll when asked.
+	 * @param player the player
+	 * @return the clan ids
+	 */
+	public List<Integer> wouldTake(Player player)
+	{
+		final List<Integer> ids = new ArrayList<>();
+		final long now = System.currentTimeMillis();
+		final ClanGrudges.Settings grudgeRules = ClanGrudges.settings();
+		for (ClanRules.Entry entry : _book.entries())
+		{
+			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
+			if ((clan == null) || (_book.refusedUntil(player.getObjectId(), clan.getId(), now) > 0L))
+			{
+				continue;
+			}
+			if (ClanRules.playerRefusal(player.getLevel(), player.getClanId(), player.getClanJoinExpiryTime(), clan.getSubPledgeMembersCount(0), memberCap(clan), clan.getCharPenaltyExpiryTime(), now, SETTINGS) != null)
+			{
+				continue;
+			}
+			final ClanGrudges.Temper temper = grudgeRules.temper(entry.roll().stance());
+			if (ClanGrudges.refusesHurter(temper, _book.grudges().towardPlayer(clan.getId(), player.getObjectId(), temper, now), grudgeRules.hurterRefuseAt(), player.getLevel() >= averageLevel(clan)) || (_book.grudges().lies(clan.getId(), player.getObjectId(), now, (long) (grudgeRules.lieDays() * ClanGrudges.DAY_MS)) >= grudgeRules.liarAt()))
+			{
+				continue;
+			}
+			ids.add(clan.getId());
+		}
+		return ids;
+	}
+
+	/**
 	 * A real player asks to join a living clan (Phase 2): {@code .clanjoin <clan>} or a whisper to one of its members. The leader, hot
 	 * or cold, answers in a whisper after a moment: no when a rule stands in the way (a clan already, a join penalty, the clan full or
 	 * under a penalty, too low a level), else yes by a chance that grows when the player fills a role the clan lacks and moves with the
@@ -2396,7 +2541,30 @@ public final class LivingClans
 			return; // an answer is already on its way
 		}
 		final long waitUntil = _book.refusedUntil(player.getObjectId(), clan.getId(), now);
-		final String rule = (waitUntil > 0L) ? ("I already gave you my answer. Ask again in " + Math.max(1L, (waitUntil - now + 59_999L) / 60_000L) + " minute(s).") : ClanRules.playerRefusal(player.getLevel(), player.getClanId(), player.getClanJoinExpiryTime(), clan.getSubPledgeMembersCount(0), memberCap(clan), clan.getCharPenaltyExpiryTime(), now, settings);
+		// What the leader remembers of this player (FPC-414): a player it resents is turned down, trust adds to the yes.
+		final Relationships.Memory memory = leader.getRelationships().memory(player.getObjectId(), now);
+		final RelationRules.Settings relationRules = RelationRules.settings();
+		String rule = (waitUntil > 0L) ? ("I already gave you my answer. Ask again in " + Math.max(1L, (waitUntil - now + 59_999L) / 60_000L) + " minute(s).") : ClanRules.playerRefusal(player.getLevel(), player.getClanId(), player.getClanJoinExpiryTime(), clan.getSubPledgeMembersCount(0), memberCap(clan), clan.getCharPenaltyExpiryTime(), now, settings);
+		if ((rule == null) && RelationRules.refuses(memory, relationRules))
+		{
+			rule = RelationRules.clanRefusal(leader.getTraits(), _random);
+		}
+		if (rule == null)
+		{
+			// What the clan as a whole holds against the player (Phase 6): a player who hurt its members, or lied about it in shout, is turned down.
+			final ClanGrudges.Settings grudgeRules = ClanGrudges.settings();
+			final ClanGrudges.Temper temper = grudgeRules.temper(stance(clan.getId()));
+			final double grudge = _book.grudges().towardPlayer(clan.getId(), player.getObjectId(), temper, now);
+			if (ClanGrudges.refusesHurter(temper, grudge, grudgeRules.hurterRefuseAt(), player.getLevel() >= averageLevel(clan)))
+			{
+				rule = RelationRules.clanRefusal(leader.getTraits(), _random);
+			}
+			else if (_book.grudges().lies(clan.getId(), player.getObjectId(), now, (long) (grudgeRules.lieDays() * ClanGrudges.DAY_MS)) >= grudgeRules.liarAt())
+			{
+				rule = "We don't take people who lie about us.";
+			}
+		}
+		final String answer = rule;
 		boolean yes = false;
 		if (rule == null)
 		{
@@ -2406,14 +2574,14 @@ public final class LivingClans
 				roles.add(ClanRules.roleOf(member.getClassId()));
 			}
 			final boolean fills = ClanRules.roleNeed(ClanRules.roleOf(player.getPlayerClass().getId()), roles) >= 1.0;
-			yes = _random.nextDouble() < ClanRules.playerJoinChance(fills, leader.getTraits().sociability(), settings);
+			yes = _random.nextDouble() < RelationRules.withTrust(ClanRules.playerJoinChance(fills, leader.getTraits().sociability(), settings), memory, relationRules);
 		}
 		final boolean accepted = yes;
 		ThreadPool.schedule(() ->
 		{
 			try
 			{
-				answerPlayer(player, clan, leader, rule, accepted);
+				answerPlayer(player, clan, leader, answer, accepted);
 			}
 			catch (Exception e)
 			{
@@ -2424,6 +2592,19 @@ public final class LivingClans
 				_asking.remove(player.getObjectId());
 			}
 		}, 2_000L + _random.nextInt(4_000));
+	}
+
+	/** @return the average level of the clan's members (0 for none) */
+	private static int averageLevel(Clan clan)
+	{
+		int sum = 0;
+		int count = 0;
+		for (ClanMember member : clan.getMembers())
+		{
+			sum += member.getLevel();
+			count++;
+		}
+		return (count == 0) ? 0 : sum / count;
 	}
 
 	private synchronized void answerPlayer(Player player, Clan clan, ColdBot leader, String rule, boolean yes)

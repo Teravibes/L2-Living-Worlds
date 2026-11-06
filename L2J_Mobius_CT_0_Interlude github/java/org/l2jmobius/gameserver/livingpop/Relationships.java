@@ -65,6 +65,14 @@ public final class Relationships
 	static final int RESENT_FADE_PER_DAY = 2;
 	static final int RESENT_FLOOR_PER_KILL = 10; // resentment never fades below this per kill, up to 3 kills
 	static final int TRUST_START = 50;
+	/** Gossip (FPC-416) can make a bot wary of a player (cold, offers skipped) but never hostile: only a real kill does that. */
+	static final int GOSSIP_RESENT_CAP = 20;
+	/** Gossip can make a bot like a player up to friendly. */
+	static final int GOSSIP_TRUST_CAP = 70;
+	/** What a clanmate's resentment is worth when it is passed on: a third. */
+	static final int GOSSIP_SHARE = 3;
+	/** What a clanmate's liking is worth when it is passed on: a half (praise travels better than a grudge). */
+	static final int GOSSIP_TRUST_SHARE = 2;
 
 	/** One whisper line. */
 	public record Line(boolean fromBot, String text, long at)
@@ -88,6 +96,13 @@ public final class Relationships
 		long _resentAt; // when resentment last changed or faded (fading is worked out from it)
 		long _lastAt;
 		long _lastWhisperAt;
+		long _killAt; // the last time this player killed the bot
+		long _attackAt; // the last fight this player started with the bot
+		long _resAt; // the last time this player resurrected the bot
+		long _partyEndAt; // the last party together ended
+		int _heard; // how often a clanmate told it about this player (FPC-416)
+		String _heardKind; // what it heard last: killer, helper or partner
+		String _heardFrom; // who told it
 		final List<Line> _lines = new ArrayList<>();
 
 		Relation(long charId)
@@ -158,6 +173,12 @@ public final class Relationships
 		public List<Line> lines()
 		{
 			return List.copyOf(_lines);
+		}
+
+		/** @return how often a clanmate told it about this player (FPC-416) */
+		public int heard()
+		{
+			return _heard;
 		}
 
 		/** @return how much the bot cares to keep this one: the higher, the later it is forgotten */
@@ -286,6 +307,7 @@ public final class Relationships
 		final Relation relation = touch(charId, name, now);
 		final long ms = Math.max(0L, togetherMs);
 		relation._partyMs += ms;
+		relation._partyEndAt = now;
 		relation._trust = clamp(relation._trust + (int) Math.min(TRUST_PARTY_MAX, ms / TRUST_PARTY_STEP_MS));
 		evict();
 	}
@@ -300,6 +322,7 @@ public final class Relationships
 	{
 		final Relation relation = touch(charId, name, now);
 		relation._attacks++;
+		relation._attackAt = now;
 		relation._trust = clamp(relation._trust + TRUST_ATTACKED);
 		relation.resent(RESENT_ATTACKED, now);
 		evict();
@@ -315,6 +338,7 @@ public final class Relationships
 	{
 		final Relation relation = touch(charId, name, now);
 		relation._kills++;
+		relation._killAt = now;
 		relation._trust = clamp(relation._trust + TRUST_KILLED);
 		relation.resent(RESENT_KILLED, now);
 		evict();
@@ -330,9 +354,123 @@ public final class Relationships
 	{
 		final Relation relation = touch(charId, name, now);
 		relation._resurrections++;
+		relation._resAt = now;
 		relation._trust = clamp(relation._trust + TRUST_RESURRECTED);
 		relation._familiarity = clamp(relation._familiarity + FAMILIARITY_RESURRECTED);
 		evict();
+	}
+
+	/**
+	 * A clanmate told the bot about a player (gossip, FPC-416): a third of the clanmate's resentment or half its liking is
+	 * passed on, never past {@link #GOSSIP_RESENT_CAP} or {@link #GOSSIP_TRUST_CAP}, so gossip alone never makes a bot refuse a
+	 * player. A player it does not know yet is only added while it has room, so gossip never pushes out a real memory.
+	 * @param charId the player
+	 * @param name the player's name
+	 * @param kind what it heard: killer, helper or partner
+	 * @param from who told it
+	 * @param resentment the teller's resentment toward the player
+	 * @param trust the teller's trust in the player
+	 * @param now the time (real clock)
+	 * @return whether it was taken in
+	 */
+	public synchronized boolean heard(long charId, String name, String kind, String from, int resentment, int trust, long now)
+	{
+		if (!_players.containsKey(charId) && (_players.size() >= MAX_PLAYERS))
+		{
+			return false;
+		}
+		final Relation relation = touch(charId, name, now);
+		final int resentShare = resentment / GOSSIP_SHARE;
+		if ((resentShare > 0) && (relation._resentment < GOSSIP_RESENT_CAP))
+		{
+			relation.resent(Math.min(resentShare, GOSSIP_RESENT_CAP - relation._resentment), now);
+		}
+		final int trustShare = (trust - TRUST_START) / ((trust > TRUST_START) ? GOSSIP_TRUST_SHARE : GOSSIP_SHARE);
+		if ((trustShare > 0) && (relation._trust < GOSSIP_TRUST_CAP))
+		{
+			relation._trust = Math.min(GOSSIP_TRUST_CAP, relation._trust + trustShare);
+		}
+		else if (trustShare < 0)
+		{
+			relation._trust = clamp(Math.min(relation._trust, TRUST_START + trustShare));
+		}
+		relation._heard++;
+		relation._heardKind = kind;
+		relation._heardFrom = cut(from, MAX_NAME_LENGTH);
+		return true;
+	}
+
+	/** A bot passes on only strong feelings of its own, from a kill, a res or parties together (never what it heard). */
+	static final int GOSSIP_MIN_RESENT = 15;
+	static final int GOSSIP_MIN_HELPER_TRUST = 60;
+	static final int GOSSIP_MIN_PARTNER_TRUST = 65;
+
+	/**
+	 * @param relation what a bot knows first hand about a player
+	 * @return what it would tell a clanmate about them (killer, helper, partner), or null for nothing worth telling
+	 */
+	public static String gossipKind(Relation relation)
+	{
+		if ((relation.kills() > 0) && (relation.resentment() >= GOSSIP_MIN_RESENT))
+		{
+			return "killer";
+		}
+		if ((relation.resurrections() > 0) && (relation.trust() >= GOSSIP_MIN_HELPER_TRUST))
+		{
+			return "helper";
+		}
+		return ((relation.parties() >= 2) && (relation.trust() >= GOSSIP_MIN_PARTNER_TRUST)) ? "partner" : null;
+	}
+
+	/** Something that happened with a player that the bot has not talked about with them since (FPC-413). */
+	public enum Moment
+	{
+		KILLED,
+		ATTACKED,
+		RESURRECTED,
+		PARTIED
+	}
+
+	/** A moment older than this is no longer brought up. */
+	static final long MOMENT_MAX_AGE_MS = 3L * DAY_MS;
+
+	/**
+	 * What the bot remembers about one player, copied under the lock so it can be read anywhere (FPC-413).
+	 * @param moment the latest thing that happened since they last whispered, not yet talked about, or null
+	 * @param momentAt when it happened
+	 */
+	public record Memory(String name, int met, int parties, long partyMs, int attacks, int kills, int resurrections, int familiarity, int trust, int resentment, long lastPartyAt, long killAt, long attackAt, long resAt, Moment moment, long momentAt, List<Line> lines, int heard, String heardKind, String heardFrom)
+	{
+	}
+
+	/**
+	 * @param charId the player
+	 * @param now the time (real clock)
+	 * @return what the bot remembers about this player, or null when it never met them
+	 */
+	public synchronized Memory memory(long charId, long now)
+	{
+		final Relation r = _players.get(charId);
+		if (r == null)
+		{
+			return null;
+		}
+		r.fade(now);
+		r.dropOldLines(now);
+		Moment moment = null;
+		long momentAt = 0L;
+		final long[] times = { r._killAt, r._attackAt, r._resAt, r._partyEndAt };
+		final Moment[] kinds = { Moment.KILLED, Moment.ATTACKED, Moment.RESURRECTED, Moment.PARTIED };
+		for (int i = 0; i < times.length; i++)
+		{
+			// The latest one wins; a kill and the fight it ended happen together, so the kill (listed first) is kept on a tie.
+			if ((times[i] > r._lastWhisperAt) && ((now - times[i]) <= MOMENT_MAX_AGE_MS) && (times[i] > momentAt))
+			{
+				moment = kinds[i];
+				momentAt = times[i];
+			}
+		}
+		return new Memory(r._name, r._met, r._parties, r._partyMs, r._attacks, r._kills, r._resurrections, r._familiarity, r._trust, r._resentment, r._partyEndAt, r._killAt, r._attackAt, r._resAt, moment, momentAt, List.copyOf(r._lines), r._heard, r._heardKind, r._heardFrom);
 	}
 
 	/** Forgets everyone. */
@@ -397,6 +535,11 @@ public final class Relationships
 			sb.append(",\"attacks\":").append(r._attacks).append(",\"kills\":").append(r._kills).append(",\"res\":").append(r._resurrections);
 			sb.append(",\"fam\":").append(r._familiarity).append(",\"trust\":").append(r._trust).append(",\"resent\":").append(r._resentment).append(",\"resentAt\":").append(r._resentAt);
 			sb.append(",\"at\":").append(r._lastAt).append(",\"whisperAt\":").append(r._lastWhisperAt);
+			if (r._heard > 0)
+			{
+				sb.append(",\"heard\":").append(r._heard).append(",\"heardKind\":").append(quote(r._heardKind)).append(",\"heardFrom\":").append(quote(r._heardFrom));
+			}
+			sb.append(",\"killAt\":").append(r._killAt).append(",\"attackAt\":").append(r._attackAt).append(",\"resAt\":").append(r._resAt).append(",\"partyAt\":").append(r._partyEndAt);
 			sb.append(",\"lines\":[");
 			for (int i = 0; i < r._lines.size(); i++)
 			{
@@ -439,6 +582,13 @@ public final class Relationships
 			r._resentAt = Math.max(0L, number(map.get("resentAt"), 0L));
 			r._lastAt = Math.max(0L, number(map.get("at"), 0L));
 			r._lastWhisperAt = Math.max(0L, number(map.get("whisperAt"), 0L));
+			r._killAt = Math.max(0L, number(map.get("killAt"), 0L));
+			r._attackAt = Math.max(0L, number(map.get("attackAt"), 0L));
+			r._resAt = Math.max(0L, number(map.get("resAt"), 0L));
+			r._partyEndAt = Math.max(0L, number(map.get("partyAt"), 0L));
+			r._heard = count(map.get("heard"));
+			r._heardKind = (map.get("heardKind") instanceof String kind) ? cut(kind, MAX_NAME_LENGTH) : null;
+			r._heardFrom = (map.get("heardFrom") instanceof String from) ? cut(from, MAX_NAME_LENGTH) : null;
 			if (map.get("lines") instanceof List<?> lines)
 			{
 				for (Object item : lines)

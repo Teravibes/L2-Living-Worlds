@@ -1,0 +1,41 @@
+# lines/chat.crafting.txt
+warm | shots are coming out nicely today :)
+warm | just another dwarf surrounded by materials lol
+warm | i actually like the sound of a successful craft
+warm | {town} is a comfy place to work
+warm | my bag was made for this kind of mess haha
+warm | finished a tricky craft without a headache
+warm | nothing better than seeing the work pay off
+warm | restocking my own ss feels pretty good
+quiet | crafting in {town}
+quiet | materials sorted
+quiet | making bss
+quiet | checking recipe
+quiet | craft done
+quiet | need more space
+quiet | back to work
+quiet | shots ready
+blunt | why does crafting eat so many materials
+blunt | all that work and my bag is still full
+blunt | im tired of sorting these stacks
+blunt | another failed craft, just perfect
+blunt | shouldve checked the recipe first
+blunt | running out of materials midcraft again
+blunt | my fingers hurt from making shots
+blunt | {town} is too noisy to concentrate
+polite | im carefully preparing my next craft
+polite | its satisfying to make useful gear
+polite | im glad these materials wont go to waste
+polite | i always check the recipe before starting
+polite | crafting requires a little patience
+polite | my workshop is busy today
+polite | im keeping my supplies neatly arranged
+polite | i hope the next attempt succeeds
+any | my materials filled the last free slot
+any | counting shots before the next batch
+any | trying a different recipe this time
+any | saved the good materials for gear
+any | had to stop and clear my inventory
+any | my clan goes through ss so quickly
+any | finished working just as my buffs expired
+any | still deciding what to craft next

@@ -1,0 +1,41 @@
+# lines/chat.fishing.txt
+warm | just fishing in {town}, dont mind me :)
+warm | finally taking a break from mobs lol
+warm | this is more relaxing than grinding exp
+warm | maybe this next cast will be the lucky one
+warm | love the quiet moments by the water
+warm | my fishing is improving, i think haha
+warm | im getting more splashes than catches
+warm | nice to do something different for a change
+quiet | fishing now
+quiet | by the water
+quiet | still casting
+quiet | fish got away
+quiet | waiting on a bite
+quiet | quiet here
+quiet | trying again
+quiet | in {town}
+blunt | that fish had no business escaping
+blunt | im better at fighting mobs than this
+blunt | how many casts can go wrong in a row
+blunt | this is supposed to be relaxing?
+blunt | i swear the fish are laughing at me
+blunt | wasted another chance by being impatient
+blunt | my timing is terrible today
+blunt | this water owes me a decent catch
+polite | im enjoying a peaceful fishing break
+polite | {town} looks lovely from the shore
+polite | i shall try another careful cast
+polite | its nice to learn a different skill
+polite | im happy to wait for a good bite
+polite | perhaps patience will help me catch one
+polite | this has been a pleasant afternoon
+polite | i think i am getting the hang of it
+any | thought i had a bite but missed it
+any | my next cast landed too close to shore
+any | watching the ripples instead of the mobs
+any | not sure whether to keep fishing or leave
+any | almost forgot my hunting plans
+any | that last catch was unexpectedly easy
+any | standing here with a full inventory
+any | trying not to scare the fish away

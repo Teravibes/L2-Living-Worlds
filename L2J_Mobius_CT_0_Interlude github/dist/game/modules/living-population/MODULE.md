@@ -648,7 +648,10 @@ nor resets a cooldown. Settings: `LivingShouts` and the `LivingShout*` keys in `
 
 Each living bot remembers up to 10 players: how often they met, partied and for how long, how often the player attacked it, killed it or resurrected it, and scores for familiarity, trust and resentment. It also keeps the last 12 whisper lines with each player (dropped after 14 days). Resentment fades a little each day, but a player who killed the bot is never fully forgiven. A pet or summon counts as its owner; olympiad matches, duels, party members and fair PvP do not count. It is saved in the bot's row (`relationships` column, added on startup), so it survives restarts.
 
-A dead live bot accepts a resurrection on its own, since it has no window to click. Nothing else changes behavior yet: a later update makes bots talk and act on it.
+A dead live bot accepts a resurrection on its own, since it has no window to click.
+
+Bots talk from this memory. How a bot feels about you (new, neutral, friendly, cold or hostile) follows what you did: one attack makes it cold, a kill hostile, parties and chats friendly. Its personality sets its style (chatty or quiet, blunt or polite). The first time you whisper it after a kill, a fight, a resurrection or a party, it brings that up in a fixed line, which works with the brain off. The brain gets its mood, one thing it remembers and the last 4 lines you two whispered, so the talk carries on after a restart; a reply that is warm from a bot that hates you, or that claims a past you never had, is dropped. `LivingMemoryPrompt = Short` keeps the prompt small for local models; `Full` sends every fact and all saved lines, for cloud models.
+And they act on it. A bot that resents you (by default one kill, `ResentRefuseAbove = 30`) refuses your party invites, your requests to join its clan and your clan invites, in its own words. After an attack (`ResentAvoidOfferAbove = 15`) it never offers you a party. When it looks for a group it asks the players it trusts first (`TrustOfferWeight`), and trust helps a clan say yes (`TrustClanBonusPercent`). Resentment fades by 2 a day: a kill, with the fight before it, keeps a bot refusing you for about a week and avoiding you for about two, and it never fully forgets. The level gap and every other game rule stay the same.
 
 ## Castle sieges (living clans)
 
@@ -675,3 +678,51 @@ A living clan at level 3 runs Q501 (Alliance Manifesto) and at level 4 Q503 (Sea
 - **Sub-units**: levels 7 and 8 need 50 and 80 members, more than the 40 a main pledge holds. The leader makes the units the clan needs to hold the members it aims for, through the server's own call: the academy at clan level 5 (free), a royal guard at level 6 (`CreateRoyalGuardCost`, 5000 reputation) and an order of knights at level 7 (`CreateKnightUnitCost`, 10000), each with a captain from the main pledge: the highest level living bot there that leads no unit (a real player is never made captain by the leader). While the pledges it has can already hold the next level's members, the reputation goes to that level first. Recruits fill the academy first (only bots of level 40 or below without their 2nd class, the server's rule), then the main pledge and the units, each up to its cap. A bot still picks its clan by fit; the clan's room counts every pledge, so a clan whose main pledge is full keeps recruiting into its academy and units. A graduate leaves with no rejoin wait (the server gives it no join penalty) and may come back into the main pledge.
 - **Academy graduation**: an academy bot that makes its 2nd class change graduates as the server does it: the clan gets 650 reputation for a bot that joined at level 16 or below, 20 less for each level above, at least 190 from level 39 (`CompleteAcademyMaxPoints`, `CompleteAcademyMinPoints`), the bot leaves the clan with no join penalty and gets the academy circlet. A hot bot graduates through the server itself; a cold one at the next clan pass.
 
+## Free living chat
+
+On by default (`LivingShoutEventsOnly = True` turns it off). Living bots chat in shout when no event is waiting: a comment, a question or banter about what they are really doing, written by the brain with their real level and class (so it needs the brain). Sociable bots talk more and quiet ones almost never. At most one line every `LivingChatIntervalSeconds` (120) in the world and once every `LivingChatBotCooldownMinutes` (60) per bot.
+
+Living bots also answer shout, the way the town fakes do. A real player's shout always gets one living bot's answer (chatty bots answer most often), and the town fakes then stay quiet so it is never answered twice. A living bot's line may get another living bot's answer: each sociable bot rolls `FakePlayerBotChatReplyChance`, up to `FakePlayerBotChatChainDepth` hops (FakePlayers.ini). A thin line such as "lol" never starts a thread.
+
+A real player who asks in shout for someone to group with ("any level 21 around?", "anyone wanna party?") is answered by
+a living bot within 3 levels that is free to group, when one is on: it offers itself and takes the player's invite. "looking for party", "lfp" and "lfg" count too. A
+player asking for a clan ("any clan recruiting?", "looking for clan") is answered by a member of a living clan that would
+take them; whispering that member "can I join?" goes to its leader. A raid question ("anyone going to Queen Ant?") is answered by a member of a bot
+raid party going for it, or by a bot who says none is going; "anyone in Giran?" by a bot that is there; "where to level
+at 30?" by any bot, naming the zones where bots around that level hunt now. "who's sieging Giran?" or "who owns Aden?" is answered by a member of the living clan
+that holds the castle or registered for its siege, or by any bot with the real facts.
+
+A real player's shout that names a living clan (spaces and capitals ignored) is answered by a member of that clan when
+one can speak, in the clan's temperament: peaceful clans stay calm and ask for proof, aggressive ones defend their name,
+PK clans taunt.
+
+A line that is a party or trade ad, or that claims a level more than 5 away from the bot's own, is dropped. A bot that died or logged off while the brain wrote its line says nothing. Everything shares `FakePlayerMaxPublicChatsPerMinute`, and free chat and bot answers always leave one slot of the minute for an event shout. The town fakes' own public chat is off by default (`FakePlayerPublicChat = False`), so shout belongs to the living bots. `FakePlayerTradeChat = True` keeps the town fakes on the trade channel only.
+
+### Prewritten lines, player profiles, clan chat and gossip
+
+The folder `game/data/living` holds plain text files the bots draw on, one `tag | text` entry per line. `lines/` has
+prewritten chat lines by situation (openers after a kill, attack, res or party; short whisper replies by mood; free chat
+by activity; real life lines; gossip). `profile/` has pieces of the imaginary person who plays each bot (how they know
+the game, how they play, a bit of real life, a habit, a goal for their kind of class). Blanks such as `{player}`,
+`{zone}` or `{level}` are filled in by the game. Every entry is checked at startup and one that breaks the rules is
+dropped and logged, so the files can be edited by hand safely; a change needs a restart.
+
+With free chat on: a bot whose brain line is missing says a prewritten line instead, the brain gets a few as tone
+examples, and every bot's profile goes to the brain with its whispers and shouts. In a living clan with a real player
+online, bots may say in clan chat that they log off, log in, step away or are back, and now and then tell a clanmate
+what they think of a player who killed, raised or partied with them. The clanmate then feels a little of it too (never
+enough to refuse that player on gossip alone).
+
+## Clan grudges, wars, alliances and credibility (living clans)
+
+Each living clan rolled a temperament (peaceful, aggressive or bloodthirsty) and holds grudges toward other clans and
+real players: members killed or attacked, a contested siege fight or a castle lost raise them; raising members,
+partying with them and standing together in a war lower them. The temperament sets how hard a hit lands and how fast a
+grudge fades. With `ClanWars` on, a clan answers any war declared on it, declares its own once a grudge passes its mark
+(never a peaceful clan; a real player's clan only by a bloodthirsty one whose members it hurt), and stops its side once
+the war is old enough and the grudge faded. Cold members of two clans at war who hunt the same zone may meet; the loser
+dies with a quarter of the usual experience loss. With `ClanAlliances` on, clans that like each other ally under a
+level 5 clan, and allies never fight over a castle. A clan remembers what happened between its members and each player
+for a few days: a player who says in shout that it killed them, with nothing on record, has lied, and a repeat liar is
+not believed or taken in. A clan also turns down a player who hurt its members. Everything is saved with the clan book
+and set in `config/clans.ini`.

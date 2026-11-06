@@ -492,6 +492,17 @@ public final class ColdRotation
 		body.setChargedShot(ShotType.SPIRITSHOTS, shots.spiritshots() && !shots.blessed());
 		body.setChargedShot(ShotType.BLESSED_SPIRITSHOTS, shots.spiritshots() && shots.blessed());
 		ColdHits.face(body, mob, false);
+		// The monster's body is one cached template shared by every fight (ColdBody.monster): a real skill hit can bring its HP to 0
+		// and mark it dead, and a dead target makes every later cast unavailable, so a caster that never swings would stalemate
+		// against it in every fight after the first (FPC-417). Each fight starts it, and the bot's body, alive.
+		if (mob.isDead())
+		{
+			mob.setDead(false);
+		}
+		if (body.isDead())
+		{
+			body.setDead(false);
+		}
 		mob.setCurrentHp(mob.getMaxHp());
 		body.setCurrentHp(body.getMaxHp());
 		double mp = Math.min(body.getMaxMp(), startMp);

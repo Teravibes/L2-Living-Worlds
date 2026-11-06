@@ -684,6 +684,9 @@ On by default (`LivingShoutEventsOnly = True` turns it off). Living bots chat in
 
 Living bots also answer shout, the way the town fakes do. A real player's shout always gets one living bot's answer (chatty bots answer most often), and the town fakes then stay quiet so it is never answered twice. A living bot's line may get another living bot's answer: each sociable bot rolls `FakePlayerBotChatReplyChance`, up to `FakePlayerBotChatChainDepth` hops (FakePlayers.ini). A thin line such as "lol" never starts a thread.
 
+A real player who asks in shout for someone to group with ("any level 21 around?", "anyone wanna party?") is answered by
+a living bot within 3 levels that is free to group, when one is on: it offers itself and takes the player's invite.
+
 A real player's shout that names a living clan (spaces and capitals ignored) is answered by a member of that clan when
 one can speak, in the clan's temperament: peaceful clans stay calm and ask for proof, aggressive ones defend their name,
 PK clans taunt.

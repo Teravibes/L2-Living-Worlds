@@ -45,6 +45,13 @@ public class LivingChatterTest
 		check("numbers that are not levels pass", LivingChatter.accept("spent 80k on ssd today", 20) != null);
 		check("ads are dropped", (LivingChatter.accept("lfm cruma need healer", 34) == null) && (LivingChatter.accept("wts ssd cheap", 34) == null) && (LivingChatter.accept("anyone? pm me", 34) == null));
 		check("a level about a mob or a place passes", (LivingChatter.accept("i killed a level 20 mob lol", 60) != null) && (LivingChatter.accept("anyone know a good lvl 30 spot", 60) != null));
+		check("a level ask", LivingChatter.groupAsk("any level 21 around?") == 21);
+		check("a level ask with a plus", LivingChatter.groupAsk("anyone 20+ wanna duo") == 20);
+		check("who is", LivingChatter.groupAsk("who is 21 here") == 21);
+		check("a party ask with no level", LivingChatter.groupAsk("anyone wanna party?") == 0);
+		check("a level spot question is not a group ask", LivingChatter.groupAsk("anyone know a good lvl 30 spot") == -1);
+		check("plain talk is not a group ask", (LivingChatter.groupAsk("cruma is packed today") == -1) && (LivingChatter.groupAsk("lol gg") == -1));
+		check("a number past 80 is not a level", LivingChatter.groupAsk("anyone got 100k adena?") == -1);
 		check("an answer may repeat the level the shout asked about", LivingChatter.accept("Level 21 is a decent mark for a fighter", 30, "any level 21 around?") != null);
 		check("an answer still cannot claim another level", LivingChatter.accept("im lvl 60 lol", 30, "any level 21 around?") == null);
 		check("a three digit level is caught", (LivingChatter.accept("i'm level 100", 60) == null) && (LivingChatter.accept("lvl 100 soon", 60) == null));

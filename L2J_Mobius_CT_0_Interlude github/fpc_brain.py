@@ -1005,6 +1005,7 @@ def living_memory_from_headers():
         "own_clan": str(data.get("ownClan", "")).strip()[:40],
         "war": str(data.get("war", "")).strip()[:40],
         "rival": str(data.get("rival", "")).strip()[:40],
+        "group": str(data.get("group", "")).strip().lower(),
     }
 
 
@@ -1063,6 +1064,20 @@ def living_own_clan_note(living):
     if living.get("rival"):
         return (f"\n\nYour clan {living['own_clan']} has bad blood with the clan {living['rival']}. You may grumble about "
                 "them now and then, never every time, and never invent a specific fight.")
+    return ""
+
+
+def living_group_note(living, who, level):
+    """A player asked in shout for someone to group with: Java picked a bot that fits, or none fits (living shout answers)."""
+    if not living:
+        return ""
+    if living.get("group") == "fit":
+        return (f"\n\n{who} is looking for someone to group with and YOU fit (you are level {level or 'close to it'} "
+                "and free). Say so in one short casual line with your level and class and offer to group, for example "
+                "\"me, 22 bd, inv?\". No LFM/LFP words, and do not ask them to pm you.")
+    if living.get("group") == "nofit":
+        return (f"\n\n{who} is looking for someone to group with, but you do not fit (you are level {level or 'far from it'}). "
+                "Say so briefly or point them to a spot for their level; do not offer to group.")
     return ""
 
 
@@ -2207,6 +2222,8 @@ def chat():
                         prompt += living_clan_note(living_shout, speaker or "someone")
                     if not living_shout.get("clan"):
                         prompt += living_own_clan_note(living_shout)
+                    if mode == "SHOUT":
+                        prompt += living_group_note(living_shout, speaker or "someone", request.headers.get("X-Bot-Level", "").strip())
                 if living_chat:
                     grounding = random_knowledge_note(1, allow={"general"}, deny={"town"}, avoid=blocked)
                 elif mode == "SHOUTAMBIENT":

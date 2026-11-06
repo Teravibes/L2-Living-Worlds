@@ -1604,6 +1604,16 @@ class LivingVoiceBrainTests(unittest.TestCase):
     def test_keep_warm_does_not_retry_a_failed_load(self):
         self.assertEqual(1, self._start_keep_warm([TimeoutError()]))
 
+    def test_a_fitting_bot_offers_itself_for_a_group(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "group": "fit"}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "me, 22 bd, inv?")
+        self.brain.app.test_client().post("/chat", data="any level 21 around?", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "22", "X-Activity": "hunting in Ruins of Agony", "X-Living-Memory": memory})
+        self.assertIn("YOU fit (you are level 22", self.calls[0])
+        self.assertIn("Talk TO Nick", self.calls[0])
+
 
 if __name__ == "__main__":
     unittest.main()

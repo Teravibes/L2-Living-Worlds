@@ -233,6 +233,36 @@ public final class LivingChatter
 		return text;
 	}
 
+	/** A bot this many levels from the level a player asks for counts as fitting. */
+	public static final int GROUP_LEVEL_FIT = 3;
+
+	private static final Pattern LEVEL_ASK = Pattern.compile("\\b(?:any|anyone|any1|anybody|who|who'?s|whos|someone|somebody)\\b[^.!]{0,25}?\\b(?:lvl|level|lv)?\\s*(\\d{1,2})\\s*\\+?(?=\\W|$)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern GROUP_WORDS = Pattern.compile("\\b(?:pt|party|group|grp|duo|trio|hunt|hunting|grind|grinding|exp|xp|lvl up|level up|join|around|here|online|on|up|free|playing)\\b|\\?\\s*$", Pattern.CASE_INSENSITIVE);
+	private static final Pattern PARTY_ASK = Pattern.compile("\\b(?:wanna|want to|anyone|any1|anybody|who|someone)\\b[^.!]{0,25}?\\b(?:pt|party|group|grp|duo|trio)\\b", Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * A real player asking in shout for someone to group with: "any level 21 around?", "anyone 20+ wanna duo", "anyone wanna party?".
+	 * @param text the shout
+	 * @return the level asked for (1 to 80), 0 for a group ask with no level, or -1 when the shout is not one
+	 */
+	public static int groupAsk(String text)
+	{
+		if (text == null)
+		{
+			return -1;
+		}
+		final Matcher level = LEVEL_ASK.matcher(text);
+		if (level.find())
+		{
+			final int asked = Integer.parseInt(level.group(1));
+			if ((asked >= 1) && (asked <= 80) && GROUP_WORDS.matcher(text).find() && !NOT_SELF.matcher(text.substring(level.end())).find())
+			{
+				return asked;
+			}
+		}
+		return PARTY_ASK.matcher(text).find() ? 0 : -1;
+	}
+
 	/**
 	 * @param log the bot's shout log
 	 * @param settings the rules

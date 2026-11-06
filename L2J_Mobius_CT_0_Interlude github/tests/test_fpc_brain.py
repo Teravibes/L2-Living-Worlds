@@ -5,8 +5,10 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -1580,6 +1582,27 @@ class LivingVoiceBrainTests(unittest.TestCase):
             "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
             "X-Bot-Level": "34", "X-Activity": "hunting in Cruma Tower", "X-Living-Memory": memory})
         self.assertIn("is at war with the clan IronHammer", self.calls[0])
+
+    def _start_keep_warm(self, refresh_effects):
+        with mock.patch.object(self.brain, "_ollama_refresh_model", side_effect=refresh_effects) as refresh, \
+                mock.patch.object(self.brain.time, "sleep"), \
+                mock.patch.object(self.brain.threading, "Thread") as thread, \
+                redirect_stdout(io.StringIO()):
+            self.brain.start_ollama_keep_warm()
+        thread.return_value.start.assert_called_once()
+        return refresh.call_count
+
+    def test_keep_warm_waits_for_ollama_to_start(self):
+        refused = urllib.error.URLError(ConnectionRefusedError())
+        self.assertEqual(2, self._start_keep_warm([refused, None]))
+
+    def test_keep_warm_stops_waiting_for_ollama_after_the_limit(self):
+        refused = urllib.error.URLError(ConnectionRefusedError())
+        with mock.patch.object(self.brain, "OLLAMA_STARTUP_WAIT_SECONDS", 0):
+            self.assertEqual(1, self._start_keep_warm([refused]))
+
+    def test_keep_warm_does_not_retry_a_failed_load(self):
+        self.assertEqual(1, self._start_keep_warm([TimeoutError()]))
 
 
 if __name__ == "__main__":

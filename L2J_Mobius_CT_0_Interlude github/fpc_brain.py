@@ -6,7 +6,9 @@ import uuid
 import hashlib
 import random
 import threading
+import urllib.error
 import urllib.parse
+import urllib.request
 from collections import defaultdict, deque
 from flask import Flask, request, Response
 from openai import OpenAI
@@ -2293,6 +2295,58 @@ def chat():
         int((time.time() - started) * 1000), message, pre_validate, reply)
     return Response(reply, mimetype="text/plain")
 
+# Keep the local Ollama model loaded. A cold load can take longer than LLM_TIMEOUT_SECONDS when the models are on a
+# hard drive, and a timed out chat call cancels the load, so the model would never finish loading. So load it before
+# accepting chat, without the chat timeout, then refresh it regularly because Ollama unloads an idle model and each
+# chat call resets the idle timer to Ollama's default. It unloads OLLAMA_KEEP_WARM_IDLE after the brain stops.
+# Set BRAIN_OLLAMA_KEEP_WARM=0 in .env to turn this off and free the GPU memory between chats.
+OLLAMA_KEEP_WARM = os.getenv("BRAIN_OLLAMA_KEEP_WARM", "1").strip() != "0"
+OLLAMA_LOAD_TIMEOUT_SECONDS = 300
+OLLAMA_REFRESH_SECONDS = 120
+OLLAMA_STARTUP_WAIT_SECONDS = 180
+OLLAMA_KEEP_WARM_IDLE = "5m"
+
+def _ollama_refresh_model():
+    """Load the model if needed and restart its idle timer. A request with no prompt generates nothing."""
+    body = json.dumps({"model": MODEL, "keep_alive": OLLAMA_KEEP_WARM_IDLE}).encode("utf-8")
+    url = _cfg["base_url"].removesuffix("/v1") + "/api/generate"
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=OLLAMA_LOAD_TIMEOUT_SECONDS) as resp:
+        resp.read()
+
+def _ollama_keep_warm_loop():
+    while True:
+        time.sleep(OLLAMA_REFRESH_SECONDS)
+        try:
+            _ollama_refresh_model()
+        except Exception as exc:
+            print(f"Could not refresh {MODEL} in Ollama: {exc}")
+
+def start_ollama_keep_warm():
+    """Load the model before the server starts, then keep it loaded. A failure here never stops the brain."""
+    print(f"Loading {MODEL} into Ollama, this can take a minute or two on a hard drive...")
+    started = time.time()
+    while True:
+        try:
+            _ollama_refresh_model()
+            print(f"{MODEL} loaded in {time.time() - started:.0f}s")
+            break
+        except urllib.error.URLError as exc:
+            # After a reboot the brain can start before Ollama does, so give Ollama time to come up.
+            refused = isinstance(exc.reason, ConnectionRefusedError)
+            if refused and time.time() - started < OLLAMA_STARTUP_WAIT_SECONDS:
+                print("Waiting for Ollama to start...")
+                time.sleep(5)
+                continue
+            print(f"Could not load {MODEL} before starting, chat may time out until it loads: {exc}")
+            break
+        except Exception as exc:
+            print(f"Could not load {MODEL} before starting, chat may time out until it loads: {exc}")
+            break
+    threading.Thread(target=_ollama_keep_warm_loop, daemon=True).start()
+
 if __name__ == "__main__":
+    if PROVIDER == "ollama" and OLLAMA_KEEP_WARM:
+        start_ollama_keep_warm()
     print(f"FPC brain running: {PROVIDER} ({MODEL})")
     app.run(host="127.0.0.1", port=5000)

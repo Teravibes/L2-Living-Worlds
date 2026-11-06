@@ -5938,7 +5938,7 @@ public class LivingPopulationManager
 		final ColdBot bot = speakers.get(chosen);
 		_worldChatAt = now;
 		bot.getShouts().chatted(now); // now, so a slow brain answer cannot make it two lines
-		askShout(bot, hot.get(bot.getId()), "", "", false, 0, 0, -1L, -1, -1, "");
+		askShout(bot, hot.get(bot.getId()), "", "", false, 0, 0, -1L, -1, -1, "", null);
 	}
 
 	/**
@@ -6036,7 +6036,7 @@ public class LivingPopulationManager
 		}
 		final long slotMinute = FakePlayerChatManager.publicChatMinute();
 		final ColdBot bot = speakers.get(chosen);
-		askShout(bot, hot.get(bot.getId()), speakerName, text, human, depth, (namedClan > 0) ? namedClan : 0, slotMinute, groupFit, clanFit, (worldAsk == null) ? "" : worldAsk.memory().apply(bot));
+		askShout(bot, hot.get(bot.getId()), speakerName, text, human, depth, (namedClan > 0) ? namedClan : 0, slotMinute, groupFit, clanFit, (worldAsk == null) ? "" : worldAsk.memory().apply(bot), (worldAsk == null) ? null : worldAsk.fallback());
 		return true;
 	}
 
@@ -6044,8 +6044,9 @@ public class LivingPopulationManager
 	 * What a shout about the world asks, and who can answer it (FPC-427).
 	 * @param speakers the bots that know (null: anyone may answer)
 	 * @param memory the facts for the brain, for the bot that answers (JSON fields, each starting with a comma)
+	 * @param fallback the same facts as a plain line, said when the brain is off or its line is dropped (null: none)
 	 */
-	private record WorldAsk(Set<Long> speakers, java.util.function.Function<ColdBot, String> memory)
+	private record WorldAsk(Set<Long> speakers, java.util.function.Function<ColdBot, String> memory, String fallback)
 	{
 	}
 
@@ -6089,7 +6090,7 @@ public class LivingPopulationManager
 						if (!members.isEmpty())
 						{
 							final String boss = news.boss();
-							return new WorldAsk(members, bot -> ",\"raid\":" + Relationships.quote("going") + ",\"boss\":" + Relationships.quote(boss));
+							return new WorldAsk(members, bot -> ",\"raid\":" + Relationships.quote("going") + ",\"boss\":" + Relationships.quote(boss), "yeah we're heading to " + boss + " rn");
 						}
 					}
 				}
@@ -6100,7 +6101,9 @@ public class LivingPopulationManager
 					status = (state == org.l2jmobius.gameserver.model.actor.enums.npc.RaidBossStatus.ALIVE) ? "up" : (state == org.l2jmobius.gameserver.model.actor.enums.npc.RaidBossStatus.DEAD) ? "dead" : "";
 				}
 				final String fields = ",\"raid\":" + Relationships.quote("none") + ((bossId > 0) ? (",\"boss\":" + Relationships.quote(bosses.get(bossId))) : "") + (status.isEmpty() ? "" : (",\"bossState\":" + Relationships.quote(status)));
-				return new WorldAsk(null, bot -> fields);
+				final String bossName = (bossId > 0) ? bosses.get(bossId) : null;
+				final String plain = "no " + ((bossName != null) ? (bossName + " ") : "raid ") + "group going that i know of" + ("up".equals(status) ? ", its up tho" : "dead".equals(status) ? ", its dead atm" : "");
+				return new WorldAsk(null, bot -> fields, plain);
 			}
 		}
 		final Map<String, Set<Long>> at = new HashMap<>(); // place -> the bots there
@@ -6128,7 +6131,7 @@ public class LivingPopulationManager
 		final String place = LivingChatter.placeAsk(text, at.keySet());
 		if (place != null)
 		{
-			return new WorldAsk(at.get(place), bot -> ",\"here\":" + Relationships.quote(place));
+			return new WorldAsk(at.get(place), bot -> ",\"here\":" + Relationships.quote(place), "im at " + place + " rn");
 		}
 		final int spotLevel = LivingChatter.spotAsk(text);
 		if (spotLevel >= 0)
@@ -6158,7 +6161,8 @@ public class LivingPopulationManager
 				fields.append((i == 0) ? "" : ",").append(Relationships.quote(top.get(i)));
 			}
 			final String json = fields.append(']').toString();
-			return new WorldAsk(null, bot -> json);
+			final String plain = "ppl around " + level + " are at " + String.join(" or ", top.subList(0, Math.min(2, top.size()))) + " rn";
+			return new WorldAsk(null, bot -> json, plain);
 		}
 		return null;
 	}
@@ -6191,19 +6195,22 @@ public class LivingPopulationManager
 		}
 		if ((ask.castleId() == 0) && asked.isEmpty())
 		{
-			return new WorldAsk(null, bot -> ",\"castleAsk\":" + Relationships.quote("siege") + ",\"sieges\":[]");
+			return new WorldAsk(null, bot -> ",\"castleAsk\":" + Relationships.quote("siege") + ",\"sieges\":[]", "no sieges this week");
 		}
 		final LivingClans clans = _clans;
 		final Map<Integer, String> roles = new HashMap<>(); // living clan id -> its part ("owner", "attacker", "defender") and castle
+		String plain;
 		final StringBuilder facts = new StringBuilder(",\"castleAsk\":").append(Relationships.quote(ask.siege() ? "siege" : "owner"));
 		if (ask.castleId() > 0)
 		{
 			final org.l2jmobius.gameserver.model.siege.Castle castle = asked.get(0);
 			final Clan owner = ClanTable.getInstance().getClan(castle.getOwnerId());
+			plain = (owner != null) ? (owner.getName() + " holds " + castle.getName()) : ("nobody holds " + castle.getName() + " rn");
 			facts.append(",\"castle\":").append(Relationships.quote(castle.getName())).append(",\"castleOwner\":").append(Relationships.quote((owner != null) ? owner.getName() : ""));
 			if (ask.siege())
 			{
 				final String day = siegeDay(castle, now);
+				final List<String> attackerNames = new ArrayList<>();
 				facts.append(",\"siegeDay\":").append(Relationships.quote((day != null) ? day : "")).append(",\"attackers\":[");
 				int listed = 0;
 				for (org.l2jmobius.gameserver.model.siege.SiegeClan attacker : (castle.getSiege() == null) ? java.util.List.<org.l2jmobius.gameserver.model.siege.SiegeClan>of() : castle.getSiege().getAttackerClans())
@@ -6212,13 +6219,21 @@ public class LivingPopulationManager
 					if ((clan != null) && (listed < 4))
 					{
 						facts.append((listed++ == 0) ? "" : ",").append(Relationships.quote(clan.getName()));
+						attackerNames.add(clan.getName());
 					}
 				}
 				facts.append(']');
+				plain = ((day == null) ? ("no " + castle.getName() + " siege this week") : "now".equals(day) ? (castle.getName() + " siege is on rn") : (castle.getName() + " siege is " + day)) + (attackerNames.isEmpty() ? "" : (", " + String.join(", ", attackerNames) + " signed up"));
 			}
 		}
 		else
 		{
+			final List<String> coming = new ArrayList<>();
+			for (org.l2jmobius.gameserver.model.siege.Castle castle : asked)
+			{
+				coming.add(castle.getName() + " " + siegeDay(castle, now));
+			}
+			plain = "sieges this week: " + String.join(", ", coming);
 			facts.append(",\"sieges\":[");
 			for (int i = 0; i < asked.size(); i++)
 			{
@@ -6261,6 +6276,7 @@ public class LivingPopulationManager
 			}
 		}
 		final String shared = facts.toString();
+		final String said = plain;
 		return new WorldAsk(members.isEmpty() ? null : members, bot ->
 		{
 			final String role = roles.get((int) bot.getClanId());
@@ -6271,7 +6287,7 @@ public class LivingPopulationManager
 			final ClanRules.Stance stance = clans.stance((int) bot.getClanId());
 			final int colon = role.indexOf(':');
 			return shared + ",\"castleRole\":" + Relationships.quote(role.substring(0, colon)) + ",\"roleCastle\":" + Relationships.quote(role.substring(colon + 1)) + ((stance != null) ? (",\"castleStance\":" + Relationships.quote(stance.name().toLowerCase())) : "");
-		});
+		}, said);
 	}
 
 	/** @return when the castle's next siege is ("now", or the day and time within a week), or null when none is coming */
@@ -6423,7 +6439,7 @@ public class LivingPopulationManager
 	 * and activity. The line is checked ({@link LivingChatter#accept}), the bot is checked again (the brain is slow: it may
 	 * have died or logged off meanwhile), then it is shouted and other living bots may answer it.
 	 */
-	private void askShout(ColdBot bot, Player live, String speakerName, String heard, boolean human, int depth, int namedClan, long slotMinute, int groupFit, int clanFit, String worldFacts)
+	private void askShout(ColdBot bot, Player live, String speakerName, String heard, boolean human, int depth, int namedClan, long slotMinute, int groupFit, int clanFit, String worldFacts, String worldFallback)
 	{
 		final int level = (live != null) ? live.getLevel() : bot.getLevel();
 		final int classId = (live != null) ? live.getPlayerClass().getId() : bot.getClassId();
@@ -6480,15 +6496,32 @@ public class LivingPopulationManager
 			final String checked = LivingChatter.accept(line, level, own ? null : heard);
 			if (checked != null)
 			{
-				if (groupFit == 1)
+				final boolean declined = LivingChatter.declines(checked); // the brain may still turn the player down: no invite window then
+				if ((groupFit == 1) && !declined)
 				{
 					FakePlayerChatManager.openLivingParty(bot.getName()); // it offered itself: the player's invite is taken, as after its own LFP shout
 				}
-				if ((clanFit == 1) && (bot.getClanId() != 0L))
+				if ((clanFit == 1) && !declined && (bot.getClanId() != 0L))
 				{
 					bot.getShouts().shouted(LivingShouts.Kind.RECRUIT, System.currentTimeMillis()); // it offered its clan: "can I join?" whispered to it goes to the leader
 				}
 				sayInShout(bot, checked, own, speakerName, depth);
+				return;
+			}
+			// The brain is off or dropped its line, but Java knows the answer (FPC-432): say it plainly, so the player is answered
+			// whatever the town fakes' public chat switch says.
+			final String plainAnswer = (!own && human && (depth == 0)) ? plainAnswer(bot, level, playerClass, groupFit, clanFit, worldFallback) : null;
+			if (plainAnswer != null)
+			{
+				if (groupFit == 1)
+				{
+					FakePlayerChatManager.openLivingParty(bot.getName());
+				}
+				if ((clanFit == 1) && (bot.getClanId() != 0L))
+				{
+					bot.getShouts().shouted(LivingShouts.Kind.RECRUIT, System.currentTimeMillis());
+				}
+				ThreadPool.schedule(() -> sayInShout(bot, plainAnswer, false, speakerName, depth), (line == null) ? FakePlayerChatManager.typingDelayMillis(plainAnswer) : 0L);
 				return;
 			}
 			if (!own)
@@ -6701,6 +6734,24 @@ public class LivingPopulationManager
 	}
 
 	/** Shouts the bot's line to everyone, unless it died or logged off meanwhile, and lets other living bots answer it. */
+	/**
+	 * @return the answer Java can give without the brain to an ask it already decided (FPC-432): a fitting bot offers itself, a clan with room
+	 *         says so, a raid, place, spot or castle ask gets its facts; null for anything else
+	 */
+	private static String plainAnswer(ColdBot bot, int level, PlayerClass playerClass, int groupFit, int clanFit, String worldFallback)
+	{
+		if (groupFit == 1)
+		{
+			return "lvl " + level + " " + displayName(playerClass).toLowerCase(java.util.Locale.ROOT) + " here, inv me";
+		}
+		if (clanFit == 1)
+		{
+			final Clan clan = ClanTable.getInstance().getClan((int) bot.getClanId());
+			return (clan == null) ? null : (clan.getName() + " has room, pm me");
+		}
+		return worldFallback;
+	}
+
 	private void sayInShout(ColdBot bot, String text, boolean own, String speakerName, int depth)
 	{
 		final Player speaker = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());

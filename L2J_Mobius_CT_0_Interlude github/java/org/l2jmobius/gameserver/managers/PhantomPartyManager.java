@@ -2954,7 +2954,9 @@ public class PhantomPartyManager
 
 		// In a fight, every member (healers and buffers too) drinks the speed potions it carries when nothing better
 		// holds the slot. A potion does not use the cast bar, so the tick goes on.
-		if (npc.isInCombat())
+		// A pure healer never auto attacks and may never be hit, so its own combat flag stays off through a whole fight:
+		// the party's fight counts too (the owner fighting, a raid engaged, or a monster on the party).
+		if (npc.isInCombat() || ((state.owner != null) && state.owner.isInCombat()) || raidEngaged(state) || ((state.role.mage || state.isSupport()) && partyUnderAttack(state)))
 		{
 			drinkCombatPotions(state);
 		}
@@ -4077,6 +4079,18 @@ public class PhantomPartyManager
 		return false;
 	}
 
+	/** Summons that never attack on command (Summon.PASSIVE_SUMMONS, private there). */
+	private static final java.util.Set<Integer> PASSIVE_SUMMONS = java.util.Set.of(12564, 12621, 14702, 14703, 14704, 14705, 14706, 14707, 14708, 14709, 14710, 14711, 14712, 14713, 14714, 14715, 14716, 14717, 14718, 14719, 14720, 14721, 14722, 14723, 14724, 14725, 14726, 14727, 14728, 14729, 14730, 14731, 14732, 14733, 14734, 14735, 14736);
+
+	/**
+	 * The checks a player's own attack order goes through (Summon.canAttack), without the owner's target: a passive summon,
+	 * a hungry pet that no longer obeys, or a pet more than 20 levels above its owner is not sent in.
+	 */
+	private static boolean mayAttack(Summon pet, Player owner)
+	{
+		return !PASSIVE_SUMMONS.contains(pet.getId()) && !pet.isBetrayed() && !(pet.isPet() && ((pet.getLevel() - owner.getLevel()) > 20));
+	}
+
 	/**
 	 * Sends the member's servitor or pet at its focus. A servitor also uses one of its own damage skills now and then.
 	 * A pet (an .alt's wolf, hatchling or strider) used to be left out, so it only followed in assist and camp mode
@@ -4086,6 +4100,10 @@ public class PhantomPartyManager
 	{
 		final Summon pet = state.npc.getSummon();
 		if ((pet == null) || pet.isDead() || (focus == null) || focus.isDead() || pet.isCastingNow())
+		{
+			return;
+		}
+		if (!mayAttack(pet, state.npc))
 		{
 			return;
 		}
@@ -4146,7 +4164,10 @@ public class PhantomPartyManager
 			if (handler != null)
 			{
 				dbg("POTION " + npc.getName() + " drinks " + potion.getName());
-				handler.onItemUse(npc, potion, false);
+				if (handler.onItemUse(npc, potion, false) && (potion.getReuseDelay() > 0))
+				{
+					npc.addTimeStampItem(potion, potion.getReuseDelay()); // the item's own reuse, as UseItem records it for a player
+				}
 			}
 		}
 	}

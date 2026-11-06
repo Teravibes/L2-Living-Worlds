@@ -68,6 +68,11 @@ public class LivingChatterTest
 		check("a party ask with no level", LivingChatter.groupAsk("anyone wanna party?") == 0);
 		check("a level spot question is not a group ask", LivingChatter.groupAsk("anyone know a good lvl 30 spot") == -1);
 		check("plain talk is not a group ask", (LivingChatter.groupAsk("cruma is packed today") == -1) && (LivingChatter.groupAsk("lol gg") == -1));
+		check("an item count is not a level", (LivingChatter.groupAsk("anyone got 20 adena?") == -1) && (LivingChatter.groupAsk("anyone selling 20 soulshots?") == -1) && (LivingChatter.groupAsk("who has 10 scrolls?") == -1) && (LivingChatter.groupAsk("anyone selling 20 ssd on giran?") == -1));
+		check("a level with no group word", (LivingChatter.groupAsk("any lvl 21?") == 21) && (LivingChatter.groupAsk("anyone 20+?") == 20));
+		check("a bot cannot claim the level the shout asked for", (LivingChatter.accept("im lvl 80", 20, "any lvl 80 around?") == null) && (LivingChatter.accept("i'm 80 lol", 20, "any lvl 80 around?") == null));
+		check("a decline", LivingChatter.declines("nah, busy right now") && LivingChatter.declines("sorry cant, about to log") && LivingChatter.declines("no room atm"));
+		check("an offer is no decline", !LivingChatter.declines("sure, inv me") && !LivingChatter.declines("lvl 22 dagger here, wanna duo?") && !LivingChatter.declines("we have room, pm me"));
 		check("a number past 80 is not a level", LivingChatter.groupAsk("anyone got 100k adena?") == -1);
 		check("an answer may repeat the level the shout asked about", LivingChatter.accept("Level 21 is a decent mark for a fighter", 30, "any level 21 around?") != null);
 		check("an answer still cannot claim another level", LivingChatter.accept("im lvl 60 lol", 30, "any level 21 around?") == null);

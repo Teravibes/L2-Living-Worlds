@@ -6493,15 +6493,20 @@ public class LivingPopulationManager
 		memory.append('}');
 		FakePlayerChatManager.getInstance().askLivingShout(bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, activity, speakerName, heard, human, memory.toString(), line ->
 		{
-			final String checked = LivingChatter.accept(line, level, own ? null : heard);
+			String checked = LivingChatter.accept(line, level, own ? null : heard);
+			if ((checked != null) && ((groupFit == 1) || (clanFit == 1)) && LivingChatter.declines(checked))
+			{
+				// Java decided this bot offers itself (or its clan): a brain line with any no in it gives way to the plain offer, so what the player
+				// reads and the open invite window always agree.
+				checked = null;
+			}
 			if (checked != null)
 			{
-				final boolean declined = LivingChatter.declines(checked); // the brain may still turn the player down: no invite window then
-				if ((groupFit == 1) && !declined)
+				if (groupFit == 1)
 				{
 					FakePlayerChatManager.openLivingParty(bot.getName()); // it offered itself: the player's invite is taken, as after its own LFP shout
 				}
-				if ((clanFit == 1) && !declined && (bot.getClanId() != 0L))
+				if ((clanFit == 1) && (bot.getClanId() != 0L))
 				{
 					bot.getShouts().shouted(LivingShouts.Kind.RECRUIT, System.currentTimeMillis()); // it offered its clan: "can I join?" whispered to it goes to the leader
 				}
@@ -6510,7 +6515,7 @@ public class LivingPopulationManager
 			}
 			// The brain is off or dropped its line, but Java knows the answer (FPC-432): say it plainly, so the player is answered
 			// whatever the town fakes' public chat switch says.
-			final String plainAnswer = (!own && human && (depth == 0)) ? LivingChatter.accept(plainAnswer(bot, level, playerClass, groupFit, clanFit, worldFallback), level, heard) : null; // the same checks as a brain line
+			final String plainAnswer = (!own && human && (depth == 0)) ? LivingChatter.accept(plainAnswer(bot, level, playerClass, groupFit, clanFit, worldFallback, heard), level, heard) : null; // the same checks as a brain line
 			if (plainAnswer != null)
 			{
 				if (groupFit == 1)
@@ -6738,8 +6743,17 @@ public class LivingPopulationManager
 	 * @return the answer Java can give without the brain to an ask it already decided (FPC-432): a fitting bot offers itself, a clan with room
 	 *         says so, a raid, place, spot or castle ask gets its facts; null for anything else
 	 */
-	private static String plainAnswer(ColdBot bot, int level, PlayerClass playerClass, int groupFit, int clanFit, String worldFallback)
+	private static String plainAnswer(ColdBot bot, int level, PlayerClass playerClass, int groupFit, int clanFit, String worldFallback, String heard)
 	{
+		if (groupFit == 0)
+		{
+			final int wanted = LivingChatter.groupAsk(heard); // no living bot fits: say so rather than leave the player unanswered
+			return (wanted > 0) ? ("dont think anyone around " + wanted + " is free rn") : "dont think anyone is free for a party rn";
+		}
+		if (clanFit == 0)
+		{
+			return "dont know a clan with room for u rn";
+		}
 		if (groupFit == 1)
 		{
 			return "lvl " + level + " " + displayName(playerClass).toLowerCase(java.util.Locale.ROOT) + " here, inv me";

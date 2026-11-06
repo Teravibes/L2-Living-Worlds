@@ -4146,7 +4146,8 @@ public class PhantomPartyManager
 	private void drinkCombatPotions(Member state)
 	{
 		final Player npc = state.npc;
-		if (npc.isDead() || npc.isAlikeDead() || npc.isInsideZone(ZoneId.PEACE))
+		// The same state checks UseItem makes for a player: potions are a simultaneous cast, which skips Player.useMagic's own.
+		if (npc.isDead() || npc.isAlikeDead() || npc.isInsideZone(ZoneId.PEACE) || npc.isStunned() || npc.isParalyzed() || npc.isSleeping() || npc.isAfraid())
 		{
 			return;
 		}
@@ -4160,7 +4161,7 @@ public class PhantomPartyManager
 		for (int id : ids)
 		{
 			final Item potion = npc.getInventory().getItemByItemId(id);
-			final IItemHandler handler = (potion == null) ? null : ItemHandler.getInstance().getHandler(potion.getEtcItem());
+			final IItemHandler handler = ((potion == null) || !npc.getInventory().canManipulateWithItemId(id) || !potion.getTemplate().checkCondition(npc, npc, false)) ? null : ItemHandler.getInstance().getHandler(potion.getEtcItem());
 			if (handler != null)
 			{
 				dbg("POTION " + npc.getName() + " drinks " + potion.getName());

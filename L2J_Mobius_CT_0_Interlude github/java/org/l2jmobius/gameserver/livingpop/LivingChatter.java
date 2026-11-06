@@ -56,10 +56,10 @@ public final class LivingChatter
 	private static final Pattern LEVEL_CLAIM = Pattern.compile("\\b(?:lvl|level|lv)\\s*\\.?\\s*(\\d{1,3})\\b|\\b(\\d{1,3})\\s*(?:lvl|level|lv)\\b|\\bi'?m\\s+(?:now\\s+)?(\\d{1,3})\\b|\\bat\\s+(\\d{1,3})\\s+now\\b", Pattern.CASE_INSENSITIVE);
 	// A level right before one of these words is about a mob or a place ("a level 20 mob"), not the speaker.
 	/**
-	 * A line that speaks of the bot itself anywhere ("i'm at lvl 80", "my char is lvl 80"): a level the shout named is then no excuse, only talk
-	 * about that level with no "i" or "my" in it is ("lvl 21 is a decent mark").
+	 * The bot giving a level as its own, just before the number: "i'm lvl 80", "i'm at lvl 80", "i'm actually lvl 80", "my char is lvl 80", "i just
+	 * hit 80". "I think lvl 80 is endgame" talks about the level and is no claim.
 	 */
-	private static final Pattern SELF = Pattern.compile("\\b(?:i|i'm|im|i'?ve|ive|i'?ll|i'?d|me|my|mine|myself|i\\s+am)\\b", Pattern.CASE_INSENSITIVE);
+	private static final String SELF_CLAIM = "\\b(?:i'?m|i\\s+am|i\\s+was|i\\s+(?:just\\s+)?(?:hit|got|reached|made)|i'?ve\\s+(?:just\\s+)?(?:hit|got|reached|made)|my\\s+(?:char|toon|main|alt|character|level|lvl)\\w*(?:\\s+is)?|me)\\b[^.,!?;]{0,16}?\\b";
 	private static final Pattern NOT_SELF = Pattern.compile("^\\s*(?:\\+\\s*)?(?:mobs?|monsters?|boss(?:es)?|raids?|rbs?|zones?|areas?|spots?|quests?|dungeons?|places?|camps?)\\b", Pattern.CASE_INSENSITIVE);
 	// Party and trade ads belong to the event shouts: short forms and plain words ("need two healers", "sell ssd cheap").
 	private static final Pattern AD = Pattern.compile("\\b(?:lfm|lfp|lfg|lf\\d?|wts|wtb|wtt|selling|buying|sell|buy|recruiting|cheap|pm me)\\b" //
@@ -118,7 +118,7 @@ public final class LivingChatter
 			for (int group = 1; group <= matcher.groupCount(); group++)
 			{
 				final String value = matcher.group(group);
-				final boolean claimed = (group >= 3) || SELF.matcher(line).find();
+				final boolean claimed = (group >= 3) || ((value != null) && Pattern.compile(SELF_CLAIM + value + "\\b", Pattern.CASE_INSENSITIVE).matcher(line).find());
 				if ((value != null) && (claimed || !named.contains(Integer.parseInt(value))) && !NOT_SELF.matcher(line.substring(matcher.end())).find() && (Math.abs(Integer.parseInt(value) - level) > LEVEL_SLACK))
 				{
 					return false;
@@ -387,8 +387,6 @@ public final class LivingChatter
 		return text;
 	}
 
-	/** A line that says yes anywhere ("no problem, inv me", "sorry, sure I can join") is no decline. */
-	private static final Pattern ACCEPT = Pattern.compile("\\b(?:inv|invite|sure|yes|yeah|yea|yep|ok|okay|k|np|join|joining|come|coming|omw|down|pm|whisper|welcome)\\b", Pattern.CASE_INSENSITIVE);
 	private static final Pattern DECLINE = Pattern.compile("\\b(?:nah|nope|no|not now|not rn|not today|busy|sorry|sry|cant|can't|cannot|won't|wont|pass|full|later|maybe later|gotta go|about to log|logging|afk)\\b", Pattern.CASE_INSENSITIVE);
 
 	/**
@@ -397,7 +395,7 @@ public final class LivingChatter
 	 */
 	public static boolean declines(String line)
 	{
-		return (line != null) && DECLINE.matcher(line).find() && !ACCEPT.matcher(line).find();
+		return (line != null) && DECLINE.matcher(line).find();
 	}
 
 	/** A bot this many levels from the level a player asks for counts as fitting. */
@@ -426,11 +424,13 @@ public final class LivingChatter
 	{
 		return LEVEL_WORD_BEFORE.matcher(text.substring(0, level.start(1))).find() || AFTER_LEVEL.matcher(text.substring(level.end(1))).find();
 	}
+	/** Asking for a partner without a party word: "to farm with me", "for a quest", "help me with". */
+	private static final String PARTNER = "\\b(?:with\\s+(?:me|us)|for\\s+(?:a|the|my)\\s+quest|help\\s+me|to\\s+(?:farm|quest|hunt|grind|level|lvl|exp)\\b)";
 	private static final Pattern LEVEL_ENDS = Pattern.compile("\\+?\\s*[?!.]*\\s*");
 	/** A question about something else (gear, a build, drops, a skill, where to go): a level in it is not a call to group. */
-	private static final Pattern OTHER_TOPIC = Pattern.compile("\\b(?:know|knows|where|what|which|how|gear|build|builds|drops?|weapons?|armou?r|skills?|quests?|spots?|zones?|farming|farm|sell\\w*|buy\\w*|price)\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern OTHER_TOPIC = Pattern.compile("\\b(?:know|knows|where|what|which|how|gear|build|builds|drops?|weapons?|armou?r|skills?|spots?|zones?|sell\\w*|buy\\w*|price)\\b", Pattern.CASE_INSENSITIVE);
 	/** Words that only a call to group uses. */
-	private static final Pattern STRONG_GROUP = Pattern.compile("\\b(?:pt|party|group|grp|duo|trio|join|inv|invite)\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern STRONG_GROUP = Pattern.compile("\\b(?:pt|party|group|grp|duo|trio|join|inv|invite)\\b|" + PARTNER, Pattern.CASE_INSENSITIVE);
 	private static final Pattern PARTY_ASK = Pattern.compile("\\b(?:wanna|want to|anyone|any1|anybody|who|someone)\\b[^.!]{0,25}?\\b(?:pt|party|group|grp|duo|trio)\\b", Pattern.CASE_INSENSITIVE);
 
 	/**
@@ -452,7 +452,7 @@ public final class LivingChatter
 		if (level.find())
 		{
 			final int asked = Integer.parseInt(level.group(1));
-			if ((asked >= 1) && (asked <= 80) && !NOT_SELF.matcher(text.substring(level.end())).find() && readsAsLevel(text, level) && (GROUP_WORDS.matcher(text).find() || namesLevel(text, level)))
+			if ((asked >= 1) && (asked <= 80) && !NOT_SELF.matcher(text.substring(level.end())).find() && readsAsLevel(text, level) && (GROUP_WORDS.matcher(text).find() || namesLevel(text, level) || Pattern.compile(PARTNER, Pattern.CASE_INSENSITIVE).matcher(text).find()))
 			{
 				return asked;
 			}

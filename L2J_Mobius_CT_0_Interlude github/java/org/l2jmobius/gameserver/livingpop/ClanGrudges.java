@@ -284,13 +284,49 @@ public final class ClanGrudges
 		return false;
 	}
 
+	/** @return whether anything at all happened between the clan's members and the player since then */
+	public synchronized boolean met(int clanId, int playerId, long since)
+	{
+		final Deque<long[]> list = _deeds.get(key(clanId, playerId));
+		if (list != null)
+		{
+			for (long[] d : list)
+			{
+				if (d[1] >= since)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/** Lies told within this long of the last one count once (saying it again in the same hour is not a new lie). */
+	static final long LIE_GAP_MS = 3_600_000L;
+
 	/** The player lied about the clan. @return its lies now */
 	public synchronized int lied(int clanId, int playerId, long now, long lieMs)
 	{
 		final int before = lies(clanId, playerId, now, lieMs);
+		final long[] last = _lies.get(key(clanId, playerId));
+		if ((before > 0) && (last != null) && ((now - last[1]) < LIE_GAP_MS))
+		{
+			return before; // the same claim again: one lie
+		}
 		_lies.put(key(clanId, playerId), new long[] { before + 1, now });
 		_dirty = true;
 		return before + 1;
+	}
+
+	/**
+	 * Credibility: what to make of a player's claim that the clan killed them.
+	 * @param killed a member of the clan killed the player recently (on record)
+	 * @param met anything at all happened between them recently
+	 * @return "true" (it happened), "unsure" (they crossed paths, no kill on record: not held against the player) or "false" (no contact at all: a lie)
+	 */
+	public static String judge(boolean killed, boolean met)
+	{
+		return killed ? "true" : (met ? "unsure" : "false");
 	}
 
 	/** @return the player's lies about the clan that still count (all of them fade together after the last one) */
@@ -503,10 +539,13 @@ public final class ClanGrudges
 	// Decisions
 	// ---------------------------------------------------------------------------------------------------------------
 
-	/** A shout that accuses someone of killing a player: a gank, a PK, a kill. */
-	private static final Pattern KILL_ACCUSATION = Pattern.compile("(?i)\\b(gank(ed|ing|s)?|pk(ed|d|ing|er|ers|s)?|kill(ed|s|ing)?\\s+(me|us|my|our)|killers?|murder(ed|ers?)?|camp(ed|ing)?\\s+(me|us))\\b");
+	/**
+	 * A shout in which the speaker says they themselves were killed: "ganked me", "pked me", "killed me", "murdered me", "camping me".
+	 * "BloodRaven are killers" or "pkers everywhere" says nothing about the speaker and is not an accusation.
+	 */
+	private static final Pattern KILL_ACCUSATION = Pattern.compile("(?i)\\b(gank(ed|ing|s)?|pk'?(ed|d|ing|s)?|kill(ed|s|ing)?|murder(ed|ing|s)?|camp(ed|ing|s)?|one ?shot(ted|s)?)\\s+(me|us)\\b|\\bi\\s+(got|get|was|keep getting)\\s+(ganked|pk'?e?d|killed|murdered)\\b");
 
-	/** @return whether the shout accuses someone of killing the player (the one accusation a clan can check) */
+	/** @return whether the shout says the speaker was killed (the one accusation a clan can check) */
 	public static boolean accusesOfKilling(String text)
 	{
 		return (text != null) && KILL_ACCUSATION.matcher(text).find();

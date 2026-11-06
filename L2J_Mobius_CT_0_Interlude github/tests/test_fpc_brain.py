@@ -1464,7 +1464,8 @@ class LivingVoiceBrainTests(unittest.TestCase):
         self.whisper("hey", "yo", full=True, facts=["you met this player twice", "you partied once"])
         system, _ = self.calls[0]
         self.assertIn("- you met this player twice", system)
-        self.assertIn("Trade behavior:", system)
+        self.assertNotIn("Trade behavior:", system)  # Full adds memory, never the town fakes' trade rules
+        self.assertIn("never trade", system)
 
     def test_two_histories_give_different_prompts(self):
         self.whisper("hey", "yo", mood="friendly", fact="you partied with this player 3 times, last 2 days ago", parties=3)

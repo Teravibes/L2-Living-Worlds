@@ -604,6 +604,28 @@ public class FakePlayerChatManager implements IXmlReader
 	}
 
 	/** Starts the once-a-minute reset of the public chat caps, once (the town fakes' chat or the living bot shouts start it). */
+	/** Counts the budget's minutes, so a slot is only given back in the minute it was taken. */
+	private static final java.util.concurrent.atomic.AtomicLong PUBLIC_CHAT_MINUTE = new java.util.concurrent.atomic.AtomicLong();
+
+	/** @return the budget's current minute (for {@link #refundPublicChat}) */
+	public static long publicChatMinute()
+	{
+		return PUBLIC_CHAT_MINUTE.get();
+	}
+
+	/**
+	 * Gives back a public chat slot that was taken for a line that never went out (a living bot's answer the brain did not give, or that was dropped),
+	 * only while the budget is still in the minute the slot was taken; after the reset there is nothing to give back.
+	 * @param minute {@link #publicChatMinute} read right after the slot was taken
+	 */
+	public static void refundPublicChat(long minute)
+	{
+		if (minute == PUBLIC_CHAT_MINUTE.get())
+		{
+			MESSAGES_THIS_MINUTE.updateAndGet(count -> Math.max(0, count - 1));
+		}
+	}
+
 	private static void startMinuteReset()
 	{
 		if (MINUTE_RESET_STARTED.compareAndSet(false, true))
@@ -612,6 +634,7 @@ public class FakePlayerChatManager implements IXmlReader
 			{
 				MESSAGES_THIS_MINUTE.set(0);
 				TRADE_OFFERS_THIS_MINUTE.set(0);
+				PUBLIC_CHAT_MINUTE.incrementAndGet();
 			}, 60000, 60000); // reset rate caps each minute
 		}
 	}
@@ -2207,11 +2230,21 @@ public class FakePlayerChatManager implements IXmlReader
 		{
 			return;
 		}
+		townFakesAnswerShout(speaker.getName(), text);
+	}
+
+	/**
+	 * The town fakes answer a real player's shout (when their public chat is on). Also the fallback when the living bot picked to answer gave no line
+	 * (the brain was off or its line was dropped), so the shout is not left unanswered while the town fakes could have answered it.
+	 * @param speakerName who shouted
+	 * @param text what they shouted
+	 */
+	public void townFakesAnswerShout(String speakerName, String text)
+	{
 		if (MESSAGES_THIS_MINUTE.get() >= FakePlayersConfig.FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE)
 		{
 			return;
 		}
-		final String speakerName = speaker.getName();
 		final List<Npc> bots = new ArrayList<>();
 		final Set<String> seenNames = new HashSet<>();
 		for (WorldObject object : World.getInstance().getVisibleObjects()) // world-wide: shout is global

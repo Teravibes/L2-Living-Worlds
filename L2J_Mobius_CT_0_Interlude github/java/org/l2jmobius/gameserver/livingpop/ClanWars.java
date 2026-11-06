@@ -195,7 +195,7 @@ final class ClanWars
 			if (ClanGrudges.wantsPeace(temper, grudge, grudges.warSince(clanId, otherId), now, settings.warMinDays()))
 			{
 				final Clan other = ClanTable.getInstance().getClan(otherId);
-				ClanTable.getInstance().deleteClanWars(clanId, otherId);
+				stopOwnSide(clan, other, otherId);
 				grudges.peace(clanId, otherId, now + (long) (settings.peaceDays() * ClanGrudges.DAY_MS));
 				LivingClans.logClan(clanId, "Stopped the war with " + ((other == null) ? "a gone clan" : other.getName()));
 				LOGGER.info("LivingPopulation: clan " + clan.getName() + " stopped its war with " + ((other == null) ? otherId : other.getName()) + ".");
@@ -354,6 +354,40 @@ final class ClanWars
 		grudges().hitByClan(loserClan.getId(), winnerClan.getId(), ClanGrudges.Hit.SKIRMISH_LOST, temper(loserClan.getId()), now);
 		LivingClans.logClan(loserClan.getId(), loser.getName() + " fell to " + winner.getName() + " of " + winnerClan.getName() + " in " + zone);
 		LivingClans.logClan(winnerClan.getId(), winner.getName() + " beat " + loser.getName() + " of " + loserClan.getName() + " in " + zone);
+	}
+
+	/**
+	 * Stops this clan's side of a war only. The server's {@code ClanTable.deleteClanWars} deletes the rows of both sides from {@code clan_wars}
+	 * while clearing only this side in memory, so a war the other clan declared on its own would be gone after a restart; this deletes only this
+	 * clan's row and clears the same in memory, with the server's messages.
+	 */
+	private static void stopOwnSide(Clan clan, Clan other, int otherId)
+	{
+		try (java.sql.Connection con = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
+			java.sql.PreparedStatement ps = con.prepareStatement("DELETE FROM clan_wars WHERE clan1=? AND clan2=?"))
+		{
+			ps.setInt(1, clan.getId());
+			ps.setInt(2, otherId);
+			ps.execute();
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not stop the war of clan " + clan.getName() + ": " + e.getMessage(), e);
+			return; // nothing changed in memory either: tried again on the next pass
+		}
+		clan.getWarList().remove(otherId); // Clan.deleteEnemyClan takes a Clan, and the other may be gone
+		clan.broadcastClanStatus();
+		org.l2jmobius.gameserver.network.serverpackets.SystemMessage msg = new org.l2jmobius.gameserver.network.serverpackets.SystemMessage(org.l2jmobius.gameserver.network.SystemMessageId.THE_WAR_AGAINST_S1_CLAN_HAS_BEEN_STOPPED);
+		msg.addString((other == null) ? "" : other.getName());
+		clan.broadcastToOnlineMembers(msg);
+		if (other != null)
+		{
+			other.deleteAttackerClan(clan);
+			other.broadcastClanStatus();
+			msg = new org.l2jmobius.gameserver.network.serverpackets.SystemMessage(org.l2jmobius.gameserver.network.SystemMessageId.THE_CLAN_S1_HAS_DECIDED_TO_STOP_THE_WAR);
+			msg.addString(clan.getName());
+			other.broadcastToOnlineMembers(msg);
+		}
 	}
 
 	/** Living clans that like each other ally: a level 5 clan leads, the others join, up to the server's alliance size. */

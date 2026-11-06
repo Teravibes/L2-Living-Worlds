@@ -85,7 +85,11 @@ public class ClanGrudgesTest
 
 		// Credibility.
 		check("a gank is an accusation", ClanGrudges.accusesOfKilling("BloodRaven ganked me at cruma"));
-		check("a pk is an accusation", ClanGrudges.accusesOfKilling("raven pkers everywhere"));
+		check("pked me is an accusation", ClanGrudges.accusesOfKilling("raven pked me again"));
+		check("i got ganked is an accusation", ClanGrudges.accusesOfKilling("i got ganked by bloodraven"));
+		check("calling a clan killers is not", !ClanGrudges.accusesOfKilling("BloodRaven are killers"));
+		check("pkers everywhere is not", !ClanGrudges.accusesOfKilling("raven pkers everywhere"));
+		check("murdered them is not", !ClanGrudges.accusesOfKilling("we murdered them at the siege"));
 		check("killed me is an accusation", ClanGrudges.accusesOfKilling("those guys killed me twice"));
 		check("a question is not", !ClanGrudges.accusesOfKilling("is bloodraven recruiting?"));
 		check("killing mobs is not", !ClanGrudges.accusesOfKilling("killing mobs in cruma with raven"));
@@ -99,7 +103,13 @@ public class ClanGrudgesTest
 		}
 		check("deeds are capped", !g.happened(3, 902, Deed.PARTIED, 0) || g.happened(3, 902, Deed.PARTIED, t0 + 4));
 		check("one lie", g.lied(3, 901, t0, 7 * DAY) == 1);
+		check("the same claim within the hour is one lie", g.lied(3, 901, t0 + 60_000L, 7 * DAY) == 1);
 		check("two lies", g.lied(3, 901, t0 + DAY, 7 * DAY) == 2);
+		check("a kill on record is true", ClanGrudges.judge(true, true).equals("true"));
+		check("crossed paths with no kill is unsure, not a lie", ClanGrudges.judge(false, true).equals("unsure"));
+		check("no contact at all is a lie", ClanGrudges.judge(false, false).equals("false"));
+		g.deed(3, 903, Deed.ATTACKED_BY_PLAYER, t0);
+		check("any contact counts as met", g.met(3, 903, t0 - DAY) && !g.met(3, 904, 0));
 		check("lies count", g.lies(3, 901, t0 + (2 * DAY), 7 * DAY) == 2);
 		check("lies are forgotten", g.lies(3, 901, t0 + (9 * DAY), 7 * DAY) == 0);
 		check("feelings", ClanGrudges.feeling(55).equals("hates") && ClanGrudges.feeling(25).equals("dislikes") && ClanGrudges.feeling(-30).equals("likes") && ClanGrudges.feeling(5).isEmpty());

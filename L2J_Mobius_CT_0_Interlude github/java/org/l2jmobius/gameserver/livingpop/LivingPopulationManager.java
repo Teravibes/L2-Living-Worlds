@@ -5925,7 +5925,7 @@ public class LivingPopulationManager
 		final ColdBot bot = speakers.get(chosen);
 		_worldChatAt = now;
 		bot.getShouts().chatted(now); // now, so a slow brain answer cannot make it two lines
-		askShout(bot, hot.get(bot.getId()), "", "", false, 0, 0);
+		askShout(bot, hot.get(bot.getId()), "", "", false, 0, 0, -1L);
 	}
 
 	/**
@@ -5974,8 +5974,9 @@ public class LivingPopulationManager
 		{
 			return false;
 		}
+		final long slotMinute = FakePlayerChatManager.publicChatMinute();
 		final ColdBot bot = speakers.get(chosen);
-		askShout(bot, hot.get(bot.getId()), speakerName, text, human, depth, (namedClan > 0) ? namedClan : 0);
+		askShout(bot, hot.get(bot.getId()), speakerName, text, human, depth, (namedClan > 0) ? namedClan : 0, slotMinute);
 		return true;
 	}
 
@@ -6027,12 +6028,13 @@ public class LivingPopulationManager
 		final StringBuilder fields = new StringBuilder();
 		if (ClanGrudges.accusesOfKilling(heard))
 		{
-			final boolean happened = grudges.happened(clanId, speaker.getObjectId(), ClanGrudges.Deed.KILLED_PLAYER, now - (long) (rules.deedDays() * ClanGrudges.DAY_MS));
-			if (!happened)
+			final long since = now - (long) (rules.deedDays() * ClanGrudges.DAY_MS);
+			final String verdict = ClanGrudges.judge(grudges.happened(clanId, speaker.getObjectId(), ClanGrudges.Deed.KILLED_PLAYER, since), grudges.met(clanId, speaker.getObjectId(), since));
+			if ("false".equals(verdict))
 			{
-				grudges.lied(clanId, speaker.getObjectId(), now, lieMs);
+				grudges.lied(clanId, speaker.getObjectId(), now, lieMs); // only with no contact at all on record
 			}
-			fields.append(",\"accusation\":").append(Relationships.quote(happened ? "true" : "false"));
+			fields.append(",\"accusation\":").append(Relationships.quote(verdict));
 		}
 		if (liar)
 		{
@@ -6091,7 +6093,7 @@ public class LivingPopulationManager
 	 * and activity. The line is checked ({@link LivingChatter#accept}), the bot is checked again (the brain is slow: it may
 	 * have died or logged off meanwhile), then it is shouted and other living bots may answer it.
 	 */
-	private void askShout(ColdBot bot, Player live, String speakerName, String heard, boolean human, int depth, int namedClan)
+	private void askShout(ColdBot bot, Player live, String speakerName, String heard, boolean human, int depth, int namedClan, long slotMinute)
 	{
 		final int level = (live != null) ? live.getLevel() : bot.getLevel();
 		final int classId = (live != null) ? live.getPlayerClass().getId() : bot.getClassId();
@@ -6139,7 +6141,14 @@ public class LivingPopulationManager
 			}
 			if (!own)
 			{
-				return; // a prewritten line cannot answer what someone said
+				// A prewritten line cannot answer what someone said. The slot goes back (in the same minute), and a real player's shout goes to the
+				// town fakes, who answer when their public chat is on, so it is not left unanswered because a living bot was picked.
+				FakePlayerChatManager.refundPublicChat(slotMinute);
+				if (human && (depth == 0))
+				{
+					FakePlayerChatManager.getInstance().townFakesAnswerShout(speakerName, heard);
+				}
+				return;
 			}
 			// The brain is off or its line was dropped: a prewritten line about what the bot is doing, now and then a
 			// general one or a bit of real life, said after a typing pause.

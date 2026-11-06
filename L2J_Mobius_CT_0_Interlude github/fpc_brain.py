@@ -1025,6 +1025,9 @@ def living_clan_note(living, who):
                  + _CLAN_TRUE_NOTES.get(living.get("stance", ""), _CLAN_TRUE_NOTES["peaceful"]))
     elif living.get("accusation") == "false":
         note += f" It is FALSE: nobody in your clan killed {who}. Say it never happened and that they are making it up."
+    elif living.get("accusation") == "unsure":
+        note += (f" Your clan has crossed paths with {who} lately but you do not know of any kill. Say you have not "
+                 "heard of it and ask what happened; do not call them a liar.")
     else:
         note += " Never invent events; if they accuse your clan of something, you do not know if it happened."
     if living.get("liar"):
@@ -2056,10 +2059,10 @@ def chat():
             hist.append({"role": "user", "content": message})
             lvoice, ltemp = living_voice(fpc, living)
             if living["full"]:
-                recent = "\n".join(trade_log) if trade_log else "(nothing recent)"
-                system = (whisper_persona(fpc, lvoice) + loc_note + identity_note() + living_note(player, living)
-                          + memory_note(player, ("party", "social"), k=8) + (deal_note or NO_DEAL_NOTE)
-                          + knowledge_note(message) + f"\n\nRecent public trade chat you saw:\n{recent}")
+                # Full adds history and context, never other behavior: a living bot never trades (the town fakes' trade
+                # rules, meet and shop tags stay out of its prompt).
+                system = (living_whisper_persona(fpc, lvoice) + loc_note + identity_note() + living_note(player, living)
+                          + memory_note(player, ("party", "social"), k=8) + knowledge_note(message))
             else:
                 system = living_whisper_persona(fpc, lvoice) + loc_note + identity_note() + living_note(player, living) + knowledge_note(message, k=2)
             reply = finalize_reply(mode, call_llm(system, hist, 80, ltemp))

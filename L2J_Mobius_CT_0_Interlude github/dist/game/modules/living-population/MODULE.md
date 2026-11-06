@@ -689,7 +689,8 @@ a living bot within 3 levels that is free to group, when one is on: it offers it
 player asking for a clan ("any clan recruiting?", "looking for clan") is answered by a member of a living clan that would
 take them; whispering that member "can I join?" goes to its leader. A raid question ("anyone going to Queen Ant?") is answered by a member of a bot
 raid party going for it, or by a bot who says none is going; "anyone in Giran?" by a bot that is there; "where to level
-at 30?" by any bot, naming the zones where bots around that level hunt now.
+at 30?" by any bot, naming the zones where bots around that level hunt now. "who's sieging Giran?" or "who owns Aden?" is answered by a member of the living clan
+that holds the castle or registered for its siege, or by any bot with the real facts.
 
 A real player's shout that names a living clan (spaces and capitals ignored) is answered by a member of that clan when
 one can speak, in the clan's temperament: peaceful clans stay calm and ask for proof, aggressive ones defend their name,

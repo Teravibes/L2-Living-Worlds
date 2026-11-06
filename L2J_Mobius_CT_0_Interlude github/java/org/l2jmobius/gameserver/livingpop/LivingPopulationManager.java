@@ -6057,6 +6057,11 @@ public class LivingPopulationManager
 	 */
 	private WorldAsk worldAsk(String text, String speakerName, Map<Long, Player> hot, long sim)
 	{
+		final WorldAsk castle = castleAsk(text, hot, sim);
+		if (castle != null)
+		{
+			return castle;
+		}
 		final RaidDirector raids = _raids;
 		if (raids != null)
 		{
@@ -6156,6 +6161,137 @@ public class LivingPopulationManager
 			return new WorldAsk(null, bot -> json);
 		}
 		return null;
+	}
+
+	/**
+	 * "who's sieging Giran?" or "who owns Aden?" (FPC-428): a member of a living clan in it answers (the owner, or a clan registered for the
+	 * siege), in its clan's temperament; with none, anyone answers with the real facts. "any siege this week?" names the coming sieges.
+	 * @return the ask, or null when the shout is not one
+	 */
+	private WorldAsk castleAsk(String text, Map<Long, Player> hot, long sim)
+	{
+		final Map<Integer, String> names = new HashMap<>();
+		for (org.l2jmobius.gameserver.model.siege.Castle castle : org.l2jmobius.gameserver.managers.CastleManager.getInstance().getCastles())
+		{
+			names.put(castle.getResidenceId(), castle.getName());
+		}
+		final LivingChatter.CastleAsk ask = LivingChatter.castleAsk(text, names);
+		if (ask == null)
+		{
+			return null;
+		}
+		final long now = System.currentTimeMillis();
+		final List<org.l2jmobius.gameserver.model.siege.Castle> asked = new ArrayList<>();
+		for (org.l2jmobius.gameserver.model.siege.Castle castle : org.l2jmobius.gameserver.managers.CastleManager.getInstance().getCastles())
+		{
+			if ((ask.castleId() > 0) ? (castle.getResidenceId() == ask.castleId()) : (siegeDay(castle, now) != null))
+			{
+				asked.add(castle);
+			}
+		}
+		if ((ask.castleId() == 0) && asked.isEmpty())
+		{
+			return new WorldAsk(null, bot -> ",\"castleAsk\":" + Relationships.quote("siege") + ",\"sieges\":[]");
+		}
+		final LivingClans clans = _clans;
+		final Map<Integer, String> roles = new HashMap<>(); // living clan id -> its part ("owner", "attacker", "defender") and castle
+		final StringBuilder facts = new StringBuilder(",\"castleAsk\":").append(Relationships.quote(ask.siege() ? "siege" : "owner"));
+		if (ask.castleId() > 0)
+		{
+			final org.l2jmobius.gameserver.model.siege.Castle castle = asked.get(0);
+			final Clan owner = ClanTable.getInstance().getClan(castle.getOwnerId());
+			facts.append(",\"castle\":").append(Relationships.quote(castle.getName())).append(",\"castleOwner\":").append(Relationships.quote((owner != null) ? owner.getName() : ""));
+			if (ask.siege())
+			{
+				final String day = siegeDay(castle, now);
+				facts.append(",\"siegeDay\":").append(Relationships.quote((day != null) ? day : "")).append(",\"attackers\":[");
+				int listed = 0;
+				for (org.l2jmobius.gameserver.model.siege.SiegeClan attacker : (castle.getSiege() == null) ? java.util.List.<org.l2jmobius.gameserver.model.siege.SiegeClan>of() : castle.getSiege().getAttackerClans())
+				{
+					final Clan clan = ClanTable.getInstance().getClan(attacker.getClanId());
+					if ((clan != null) && (listed < 4))
+					{
+						facts.append((listed++ == 0) ? "" : ",").append(Relationships.quote(clan.getName()));
+					}
+				}
+				facts.append(']');
+			}
+		}
+		else
+		{
+			facts.append(",\"sieges\":[");
+			for (int i = 0; i < asked.size(); i++)
+			{
+				facts.append((i == 0) ? "" : ",").append(Relationships.quote(asked.get(i).getName() + " " + siegeDay(asked.get(i), now)));
+			}
+			facts.append(']');
+		}
+		for (org.l2jmobius.gameserver.model.siege.Castle castle : asked)
+		{
+			if (castle.getOwnerId() > 0)
+			{
+				roles.put(castle.getOwnerId(), "owner:" + castle.getName());
+			}
+			if (ask.siege() && (castle.getSiege() != null))
+			{
+				for (org.l2jmobius.gameserver.model.siege.SiegeClan attacker : castle.getSiege().getAttackerClans())
+				{
+					roles.putIfAbsent(attacker.getClanId(), "attacker:" + castle.getName());
+				}
+				for (org.l2jmobius.gameserver.model.siege.SiegeClan defender : castle.getSiege().getDefenderClans())
+				{
+					roles.putIfAbsent(defender.getClanId(), "defender:" + castle.getName());
+				}
+			}
+		}
+		if (clans != null)
+		{
+			roles.keySet().removeIf(clanId -> clans.stance(clanId) == null);
+		}
+		else
+		{
+			roles.clear();
+		}
+		final Set<Long> members = new HashSet<>();
+		for (ColdBot bot : _bots)
+		{
+			if (roles.containsKey((int) bot.getClanId()) && canSpeak(bot, hot.get(bot.getId()), sim))
+			{
+				members.add(bot.getId());
+			}
+		}
+		final String shared = facts.toString();
+		return new WorldAsk(members.isEmpty() ? null : members, bot ->
+		{
+			final String role = roles.get((int) bot.getClanId());
+			if (role == null)
+			{
+				return shared;
+			}
+			final ClanRules.Stance stance = clans.stance((int) bot.getClanId());
+			final int colon = role.indexOf(':');
+			return shared + ",\"castleRole\":" + Relationships.quote(role.substring(0, colon)) + ",\"roleCastle\":" + Relationships.quote(role.substring(colon + 1)) + ((stance != null) ? (",\"castleStance\":" + Relationships.quote(stance.name().toLowerCase())) : "");
+		});
+	}
+
+	/** @return when the castle's next siege is ("now", or the day and time within a week), or null when none is coming */
+	private static String siegeDay(org.l2jmobius.gameserver.model.siege.Castle castle, long now)
+	{
+		final org.l2jmobius.gameserver.model.siege.Siege siege = castle.getSiege();
+		if (siege == null)
+		{
+			return null;
+		}
+		if (siege.isInProgress())
+		{
+			return "now";
+		}
+		final java.util.Calendar date = siege.getSiegeDate();
+		if ((date == null) || (date.getTimeInMillis() <= now) || ((date.getTimeInMillis() - now) > (7L * 24 * 60 * 60 * 1000)))
+		{
+			return null;
+		}
+		return date.getDisplayName(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.LONG, java.util.Locale.ENGLISH) + String.format(java.util.Locale.ROOT, " %02d:%02d", date.get(java.util.Calendar.HOUR_OF_DAY), date.get(java.util.Calendar.MINUTE));
 	}
 
 	/** @return whether the bot could group with someone at that level now: within {@link LivingChatter#GROUP_LEVEL_FIT} levels and free */

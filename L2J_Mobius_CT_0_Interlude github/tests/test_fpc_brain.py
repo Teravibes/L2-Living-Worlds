@@ -1641,6 +1641,27 @@ class LivingVoiceBrainTests(unittest.TestCase):
             "X-Bot-Level": "40", "X-Activity": "raiding", "X-Living-Memory": memory})
         self.assertIn("You are in a party going for Queen Ant", self.calls[0])
 
+    def test_a_siege_question_gets_the_real_attackers(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "castleAsk": "siege", "castle": "Giran", "castleOwner": "IronHammer",
+                                                     "siegeDay": "Sunday 20:00", "attackers": ["BloodRaven"], "castleRole": "attacker",
+                                                     "roleCastle": "Giran", "castleStance": "bloodthirsty"}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "we are, see you sunday")
+        self.brain.app.test_client().post("/chat", data="who's sieging Giran?", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "40", "X-Activity": "shopping in Giran", "X-Living-Memory": memory})
+        self.assertIn("Registered to attack: BloodRaven", self.calls[0])
+        self.assertIn("Your own clan is attacking Giran", self.calls[0])
+
+    def test_an_owner_question_with_no_owner(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "castleAsk": "owner", "castle": "Aden", "castleOwner": ""}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "nobody holds aden")
+        self.brain.app.test_client().post("/chat", data="who owns aden?", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "40", "X-Activity": "shopping in Giran", "X-Living-Memory": memory})
+        self.assertIn("No clan holds Aden castle right now", self.calls[0])
+
 
 if __name__ == "__main__":
     unittest.main()

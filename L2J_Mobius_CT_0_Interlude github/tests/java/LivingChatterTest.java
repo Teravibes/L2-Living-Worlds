@@ -53,6 +53,10 @@ public class LivingChatterTest
 		check("an unknown place is no place ask", LivingChatter.placeAsk("anyone in dion?", places) == null);
 		final java.util.Map<Integer, String> bosses = java.util.Map.of(29001, "Queen Ant", 29006, "Core");
 		check("a raid ask naming a boss", (LivingChatter.raidAsk("anyone going to Queen Ant?", bosses) == 29001) && (LivingChatter.raidAsk("is qa up?", bosses) == 29001) && (LivingChatter.raidAsk("core up?", bosses) == 29006));
+		final java.util.Map<Integer, String> castles = java.util.Map.of(3, "Giran", 5, "Aden", 6, "Innadril");
+		check("a siege ask", new LivingChatter.CastleAsk(3, true).equals(LivingChatter.castleAsk("who's sieging Giran?", castles)) && new LivingChatter.CastleAsk(0, true).equals(LivingChatter.castleAsk("any siege this week?", castles)));
+		check("an owner ask", new LivingChatter.CastleAsk(5, false).equals(LivingChatter.castleAsk("who owns aden?", castles)) && new LivingChatter.CastleAsk(6, false).equals(LivingChatter.castleAsk("who holds heine castle?", castles)));
+		check("not a castle ask", (LivingChatter.castleAsk("anyone in giran?", castles) == null) && (LivingChatter.castleAsk("anyone registered for oly?", castles) == null) && new LivingChatter.CastleAsk(3, true).equals(LivingChatter.castleAsk("who is attacking giran?", castles)) && (LivingChatter.castleAsk("aden is nice", castles) == null));
 		check("a raid ask naming none", LivingChatter.raidAsk("any raid tonight?", bosses) == 0);
 		check("not a raid ask", LivingChatter.raidAsk("cruma is packed", bosses) == -1);
 		check("looking for party is a group ask", (LivingChatter.groupAsk("looking for party") == 0) && (LivingChatter.groupAsk("lfp") == 0) && (LivingChatter.groupAsk("lf pt anyone") == 0) && (LivingChatter.groupAsk("need a party") == 0));

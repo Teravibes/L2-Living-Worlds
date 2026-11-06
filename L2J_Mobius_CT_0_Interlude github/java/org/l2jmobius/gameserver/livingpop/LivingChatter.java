@@ -292,6 +292,51 @@ public final class LivingChatter
 		return RAID_ASK.matcher(text).find() ? 0 : -1;
 	}
 
+	private static final Pattern SIEGE_ASK = Pattern.compile("\\b(?:sieges?|sieging|siegeing)\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern SIEGE_NAMED = Pattern.compile("\\b(?:attacking|attack|registered|reg)\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern OWNER_ASK = Pattern.compile("\\b(?:owns?|owner|holds?|holding|lord|whose|controls?)\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern CASTLE_INTENT = Pattern.compile("\\?|\\b(?:who|whos|who's|which|any|anyone|any1|when)\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern HEINE = Pattern.compile("\\bheine\\b", Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * A siege or castle question in shout (FPC-428).
+	 * @param castleId the castle it names, 0 for none ("any siege this week?")
+	 * @param siege true for who sieges it, false for who owns it
+	 */
+	public record CastleAsk(int castleId, boolean siege)
+	{
+	}
+
+	/**
+	 * A player asking about a siege or a castle (FPC-428): "who's sieging Giran?", "who owns Aden?", "any siege this week?".
+	 * @param text the shout
+	 * @param castles castle id to name
+	 * @return the ask, or null when it is not one
+	 */
+	public static CastleAsk castleAsk(String text, java.util.Map<Integer, String> castles)
+	{
+		if ((text == null) || !CASTLE_INTENT.matcher(text).find())
+		{
+			return null;
+		}
+		int castle = namedClan(text, castles); // the same longest-name match
+		if ((castle <= 0) && HEINE.matcher(text).find())
+		{
+			for (java.util.Map.Entry<Integer, String> entry : castles.entrySet())
+			{
+				if ("innadril".equalsIgnoreCase(entry.getValue()))
+				{
+					castle = entry.getKey();
+				}
+			}
+		}
+		if (SIEGE_ASK.matcher(text).find() || ((castle > 0) && SIEGE_NAMED.matcher(text).find()))
+		{
+			return new CastleAsk(Math.max(0, castle), true);
+		}
+		return ((castle > 0) && OWNER_ASK.matcher(text).find()) ? new CastleAsk(castle, false) : null;
+	}
+
 	private static String squash(String text)
 	{
 		return (text == null) ? "" : text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");

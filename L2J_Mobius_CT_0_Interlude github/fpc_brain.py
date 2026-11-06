@@ -1014,6 +1014,15 @@ def living_memory_from_headers():
         "here": str(data.get("here", "")).strip()[:40],
         "spot_level": int(data.get("spotLevel") or 0) if str(data.get("spotLevel") or "0").isdigit() else 0,
         "spots": [str(z).strip()[:40] for z in (data.get("spots") or []) if str(z).strip()][:3],
+        "castle_ask": str(data.get("castleAsk", "")).strip().lower(),
+        "castle": str(data.get("castle", "")).strip()[:40],
+        "castle_owner": str(data.get("castleOwner", "")).strip()[:40],
+        "siege_day": str(data.get("siegeDay", "")).strip()[:40],
+        "attackers": [str(c).strip()[:40] for c in (data.get("attackers") or []) if str(c).strip()][:4],
+        "sieges": [str(c).strip()[:60] for c in (data.get("sieges") or []) if str(c).strip()][:9],
+        "castle_role": str(data.get("castleRole", "")).strip().lower(),
+        "role_castle": str(data.get("roleCastle", "")).strip()[:40],
+        "castle_stance": str(data.get("castleStance", "")).strip().lower(),
     }
 
 
@@ -1100,6 +1109,8 @@ def living_world_note(living, who):
     """A player asked about the world in shout (FPC-427): Java picked the bot that knows, or gave the real facts."""
     if not living:
         return ""
+    if living.get("castle_ask") in ("siege", "owner"):
+        return living_castle_note(living, who)
     if living.get("raid") == "going" and living.get("boss"):
         return (f"\n\n{who} is asking about a raid. You are in a party going for {living['boss']} right now: say so in "
                 "one short line. Do not invite them or promise a spot in the party.")
@@ -1117,6 +1128,34 @@ def living_world_note(living, who):
                 "around that level are hunting at: " + ", ".join(living["spots"]) + ". Recommend one or two of these, "
                 "in one short line. Never name another place.")
     return ""
+
+
+def living_castle_note(living, who):
+    """A player asked about a siege or a castle in shout (FPC-428): only the real facts, and the bot's own clan part."""
+    castle = living.get("castle")
+    if living["castle_ask"] == "owner":
+        owner = living.get("castle_owner")
+        facts = f"{castle} castle is held by the clan {owner}." if owner else f"No clan holds {castle} castle right now."
+    elif castle:
+        day = living.get("siege_day")
+        when = ("The siege is on right now." if day == "now" else f"The next siege is {day}." if day
+                else "No siege date is set within the week.")
+        attackers = living.get("attackers") or []
+        owner = living.get("castle_owner")
+        facts = (f"{castle} castle: " + (f"held by {owner}. " if owner else "no owner. ") + when + " "
+                 + (("Registered to attack: " + ", ".join(attackers) + ".") if attackers else "No clan has registered to attack."))
+    else:
+        sieges = living.get("sieges") or []
+        facts = ("Sieges coming this week: " + ", ".join(sieges) + ".") if sieges else "No siege is coming this week."
+    note = f"\n\n{who} is asking about castles. The facts: {facts}"
+    role = living.get("castle_role")
+    if role:
+        part = {"owner": "holds", "attacker": "is attacking", "defender": "is defending"}.get(role, "")
+        note += f" Your own clan {part} {living.get('role_castle')}: answer for it, proudly."
+        stance = _CLAN_STANCE_NOTES.get(living.get("castle_stance", ""))
+        if stance:
+            note += " " + stance
+    return note + " Answer in one short line, using only these facts. Never make up a clan, a date or a time."
 
 
 def living_clan_feel_note(player, living):

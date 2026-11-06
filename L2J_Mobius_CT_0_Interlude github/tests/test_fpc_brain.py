@@ -1623,6 +1623,24 @@ class LivingVoiceBrainTests(unittest.TestCase):
             "X-Bot-Level": "40", "X-Activity": "shopping in Giran", "X-Living-Memory": memory})
         self.assertIn("Your clan IronHammer has room", self.calls[0])
 
+    def test_a_spot_question_gets_the_real_zones(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "spotLevel": 30, "spots": ["Cruma Tower", "Sea of Spores"]}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "cruma tower is good")
+        self.brain.app.test_client().post("/chat", data="where to level at 30?", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "40", "X-Activity": "shopping in Giran", "X-Living-Memory": memory})
+        self.assertIn("hunting at: Cruma Tower, Sea of Spores", self.calls[0])
+
+    def test_a_raid_member_answers_a_raid_question(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "raid": "going", "boss": "Queen Ant"}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "omw to qa now")
+        self.brain.app.test_client().post("/chat", data="anyone going to qa?", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "40", "X-Activity": "raiding", "X-Living-Memory": memory})
+        self.assertIn("You are in a party going for Queen Ant", self.calls[0])
+
 
 if __name__ == "__main__":
     unittest.main()

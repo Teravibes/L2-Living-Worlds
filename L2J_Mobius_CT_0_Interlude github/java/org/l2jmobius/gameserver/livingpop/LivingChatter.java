@@ -189,6 +189,109 @@ public final class LivingChatter
 		return best;
 	}
 
+	private static final Pattern SPOT_ASK = Pattern.compile("\\bwhere\\b[^.!]{0,30}?\\b(?:level|lvl|lv|leveling|lvling|exp|xp|grind|farm|hunt|go)\\b|\\b(?:good|best|nice|decent)\\s+(?:spot|zone|place|area)s?\\b|\\b(?:spot|zone|place|area)s?\\s+(?:for|at)\\s+(?:lvl|level|lv)?\\s*\\d", Pattern.CASE_INSENSITIVE);
+	private static final Pattern NUMBER = Pattern.compile("\\b(\\d{1,2})\\s*\\+?(?=\\W|$)");
+
+	/**
+	 * A player asking where to level (FPC-427): "where to level at 30?", "good spot for 30?", "where should i go at 35".
+	 * @param text the shout
+	 * @return the level asked about (1 to 80), 0 when it names none, or -1 when it is not a spot question
+	 */
+	public static int spotAsk(String text)
+	{
+		if ((text == null) || !SPOT_ASK.matcher(text).find())
+		{
+			return -1;
+		}
+		final Matcher number = NUMBER.matcher(text);
+		while (number.find())
+		{
+			final int level = Integer.parseInt(number.group(1));
+			if ((level >= 1) && (level <= 80))
+			{
+				return level;
+			}
+		}
+		return 0;
+	}
+
+	private static final Pattern PLACE_ASK = Pattern.compile("\\b(?:any|anyone|any1|anybody|who|whos|who's|someone|somebody|ppl|people)\\b[^.!]{0,20}?\\b(?:in|at|near|around|by)\\s+(.{3,40})", Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * A player asking who is at a place (FPC-427): "anyone in Giran?", "anyone near Cruma?".
+	 * @param text the shout
+	 * @param places the place names bots are at now (towns and hunting zones)
+	 * @return the place it names, or null
+	 */
+	public static String placeAsk(String text, java.util.Collection<String> places)
+	{
+		if (text == null)
+		{
+			return null;
+		}
+		final Matcher matcher = PLACE_ASK.matcher(text);
+		if (!matcher.find())
+		{
+			return null;
+		}
+		final String asked = squash(matcher.group(1));
+		String best = null;
+		int bestLength = 0;
+		for (String place : places)
+		{
+			final String name = squash(place);
+			// "cruma" finds "Cruma Tower", "giran" finds "Giran"; a name word of 4 letters or more is enough
+			for (String word : place.toLowerCase(Locale.ROOT).split("[^a-z0-9]+"))
+			{
+				if ((word.length() >= MIN_CLAN_NAME) && asked.startsWith(word) && (name.length() > bestLength))
+				{
+					best = place;
+					bestLength = name.length();
+				}
+			}
+			if (asked.startsWith(name) && (name.length() >= MIN_CLAN_NAME) && (name.length() >= bestLength))
+			{
+				best = place;
+				bestLength = name.length() + 100; // the whole name beats a word of it
+			}
+		}
+		return best;
+	}
+
+	private static final Pattern RAID_ASK = Pattern.compile("\\b(?:any|anyone|any1|who|whos|who's|someone|going|goin|tonight|today)\\b[^.!]{0,30}?\\b(?:raids?|rbs?|boss(?:es)?)\\b|\\b(?:raids?|rbs?)\\s+(?:tonight|today|now|anyone|going)\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern RAID_INTENT = Pattern.compile("\\?|\\b(?:any|anyone|any1|who|whos|who's|going|goin|tonight|today|up|alive|dead|spawned)\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern QUEEN_ANT = Pattern.compile("\\b(?:qa|aq)\\b", Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * A player asking about a raid (FPC-427): "anyone going to Queen Ant?", "is core up?", "any raid tonight?".
+	 * @param text the shout
+	 * @param bosses boss id to name
+	 * @return the boss it names, 0 for a raid question naming none, or -1 when it is not one
+	 */
+	public static int raidAsk(String text, java.util.Map<Integer, String> bosses)
+	{
+		if ((text == null) || !RAID_INTENT.matcher(text).find())
+		{
+			return -1;
+		}
+		int boss = namedClan(text, bosses); // the same longest-name match
+		if ((boss <= 0) && QUEEN_ANT.matcher(text).find())
+		{
+			for (java.util.Map.Entry<Integer, String> entry : bosses.entrySet())
+			{
+				if ("queen ant".equalsIgnoreCase(entry.getValue()))
+				{
+					boss = entry.getKey();
+				}
+			}
+		}
+		if (boss > 0)
+		{
+			return boss;
+		}
+		return RAID_ASK.matcher(text).find() ? 0 : -1;
+	}
+
 	private static String squash(String text)
 	{
 		return (text == null) ? "" : text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");

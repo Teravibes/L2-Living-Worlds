@@ -5938,7 +5938,7 @@ public class LivingPopulationManager
 		final ColdBot bot = speakers.get(chosen);
 		_worldChatAt = now;
 		bot.getShouts().chatted(now); // now, so a slow brain answer cannot make it two lines
-		askShout(bot, hot.get(bot.getId()), "", "", false, 0, 0, -1L, -1, -1);
+		askShout(bot, hot.get(bot.getId()), "", "", false, 0, 0, -1L, -1, -1, "");
 	}
 
 	/**
@@ -5999,6 +5999,8 @@ public class LivingPopulationManager
 			takers.removeIf(clanId -> _bots.stream().noneMatch(bot -> (bot.getClanId() == clanId) && canSpeak(bot, hot.get(bot.getId()), sim) && (LivingChatter.replyWeight(bot.getTraits().sociability()) > 0.0)));
 			clanFit = takers.isEmpty() ? 0 : 1;
 		}
+		// Raids, places and spots (FPC-427): the bot that knows answers, or anyone with the real facts.
+		final WorldAsk worldAsk = (human && (namedClan <= 0) && (asked < 0) && (clanFit < 0)) ? worldAsk(text, speakerName, hot, sim) : null;
 		final List<ColdBot> speakers = new ArrayList<>();
 		final List<Double> weights = new ArrayList<>();
 		for (ColdBot bot : _bots)
@@ -6012,6 +6014,10 @@ public class LivingPopulationManager
 				continue;
 			}
 			if ((clanFit == 1) && !takers.contains((int) bot.getClanId()))
+			{
+				continue;
+			}
+			if ((worldAsk != null) && (worldAsk.speakers() != null) && !worldAsk.speakers().contains(bot.getId()))
 			{
 				continue;
 			}
@@ -6030,8 +6036,126 @@ public class LivingPopulationManager
 		}
 		final long slotMinute = FakePlayerChatManager.publicChatMinute();
 		final ColdBot bot = speakers.get(chosen);
-		askShout(bot, hot.get(bot.getId()), speakerName, text, human, depth, (namedClan > 0) ? namedClan : 0, slotMinute, groupFit, clanFit);
+		askShout(bot, hot.get(bot.getId()), speakerName, text, human, depth, (namedClan > 0) ? namedClan : 0, slotMinute, groupFit, clanFit, (worldAsk == null) ? "" : worldAsk.memory().apply(bot));
 		return true;
+	}
+
+	/**
+	 * What a shout about the world asks, and who can answer it (FPC-427).
+	 * @param speakers the bots that know (null: anyone may answer)
+	 * @param memory the facts for the brain, for the bot that answers (JSON fields, each starting with a comma)
+	 */
+	private record WorldAsk(Set<Long> speakers, java.util.function.Function<ColdBot, String> memory)
+	{
+	}
+
+	/**
+	 * A raid question ("anyone going to Queen Ant?") is answered by a member of a raid party under way for it, else by anyone who says none is going
+	 * (and whether the boss is up, as the server knows). "anyone in Giran?" is answered by a bot that is there. "where to level at 30?" is answered by
+	 * anyone, told where bots around that level really hunt now.
+	 * @return the ask, or null when the shout is none of these
+	 */
+	private WorldAsk worldAsk(String text, String speakerName, Map<Long, Player> hot, long sim)
+	{
+		final RaidDirector raids = _raids;
+		if (raids != null)
+		{
+			final Map<Integer, String> bosses = new HashMap<>();
+			for (RaidDirector.BossInfo boss : raids.bosses())
+			{
+				bosses.put(boss.id(), boss.name());
+			}
+			final int bossId = LivingChatter.raidAsk(text, bosses);
+			if (bossId >= 0)
+			{
+				for (RaidDirector.RaidNews news : raids.news())
+				{
+					if ((bossId == 0) || (news.bossId() == bossId))
+					{
+						final Set<Long> members = new HashSet<>();
+						for (long id : news.members())
+						{
+							final ColdBot member = botById(id);
+							if ((member != null) && canSpeak(member, hot.get(id), sim))
+							{
+								members.add(id);
+							}
+						}
+						if (!members.isEmpty())
+						{
+							final String boss = news.boss();
+							return new WorldAsk(members, bot -> ",\"raid\":" + Relationships.quote("going") + ",\"boss\":" + Relationships.quote(boss));
+						}
+					}
+				}
+				String status = "";
+				if (bossId > 0)
+				{
+					final org.l2jmobius.gameserver.model.actor.enums.npc.RaidBossStatus state = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getRaidBossStatusId(bossId);
+					status = (state == org.l2jmobius.gameserver.model.actor.enums.npc.RaidBossStatus.ALIVE) ? "up" : (state == org.l2jmobius.gameserver.model.actor.enums.npc.RaidBossStatus.DEAD) ? "dead" : "";
+				}
+				final String fields = ",\"raid\":" + Relationships.quote("none") + ((bossId > 0) ? (",\"boss\":" + Relationships.quote(bosses.get(bossId))) : "") + (status.isEmpty() ? "" : (",\"bossState\":" + Relationships.quote(status)));
+				return new WorldAsk(null, bot -> fields);
+			}
+		}
+		final Map<String, Set<Long>> at = new HashMap<>(); // place -> the bots there
+		for (ColdBot bot : _bots)
+		{
+			final Player live = hot.get(bot.getId());
+			if (!canSpeak(bot, live, sim))
+			{
+				continue;
+			}
+			if ((live == null) && (bot.getZone() != null) && ColdLife.isHunting(bot.getActivity()))
+			{
+				at.computeIfAbsent(bot.getZone(), k -> new HashSet<>()).add(bot.getId());
+			}
+			else if ((live == null) && (bot.getTown() != null) && ColdLife.IN_TOWN.equals(bot.getActivity()))
+			{
+				at.computeIfAbsent(bot.getTown(), k -> new HashSet<>()).add(bot.getId());
+			}
+			else if (live != null)
+			{
+				final String near = FakePlayerChatManager.nearestLocation(live).replaceFirst("^(?:in|near)\\s+", "");
+				at.computeIfAbsent(near, k -> new HashSet<>()).add(bot.getId());
+			}
+		}
+		final String place = LivingChatter.placeAsk(text, at.keySet());
+		if (place != null)
+		{
+			return new WorldAsk(at.get(place), bot -> ",\"here\":" + Relationships.quote(place));
+		}
+		final int spotLevel = LivingChatter.spotAsk(text);
+		if (spotLevel >= 0)
+		{
+			final Player asker = World.getInstance().getPlayer(speakerName);
+			final int level = (spotLevel > 0) ? spotLevel : (asker != null) ? asker.getLevel() : 0;
+			if (level <= 0)
+			{
+				return null;
+			}
+			final Map<String, Integer> zones = new HashMap<>();
+			for (ColdBot bot : _bots)
+			{
+				if ((bot.getZone() != null) && ColdLife.isHunting(bot.getActivity()) && (Math.abs(bot.getLevel() - level) <= LivingChatter.GROUP_LEVEL_FIT))
+				{
+					zones.merge(bot.getZone(), 1, Integer::sum);
+				}
+			}
+			final List<String> top = zones.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(3).map(Map.Entry::getKey).toList();
+			if (top.isEmpty())
+			{
+				return null;
+			}
+			final StringBuilder fields = new StringBuilder(",\"spotLevel\":").append(level).append(",\"spots\":[");
+			for (int i = 0; i < top.size(); i++)
+			{
+				fields.append((i == 0) ? "" : ",").append(Relationships.quote(top.get(i)));
+			}
+			final String json = fields.append(']').toString();
+			return new WorldAsk(null, bot -> json);
+		}
+		return null;
 	}
 
 	/** @return whether the bot could group with someone at that level now: within {@link LivingChatter#GROUP_LEVEL_FIT} levels and free */
@@ -6163,7 +6287,7 @@ public class LivingPopulationManager
 	 * and activity. The line is checked ({@link LivingChatter#accept}), the bot is checked again (the brain is slow: it may
 	 * have died or logged off meanwhile), then it is shouted and other living bots may answer it.
 	 */
-	private void askShout(ColdBot bot, Player live, String speakerName, String heard, boolean human, int depth, int namedClan, long slotMinute, int groupFit, int clanFit)
+	private void askShout(ColdBot bot, Player live, String speakerName, String heard, boolean human, int depth, int namedClan, long slotMinute, int groupFit, int clanFit, String worldFacts)
 	{
 		final int level = (live != null) ? live.getLevel() : bot.getLevel();
 		final int classId = (live != null) ? live.getPlayerClass().getId() : bot.getClassId();
@@ -6204,6 +6328,7 @@ public class LivingPopulationManager
 		{
 			memory.append(",\"group\":").append(Relationships.quote((groupFit == 1) ? "fit" : "nofit"));
 		}
+		memory.append(worldFacts);
 		if (clanFit >= 0)
 		{
 			final Clan offered = (clanFit == 1) ? ClanTable.getInstance().getClan((int) bot.getClanId()) : null;

@@ -1008,6 +1008,12 @@ def living_memory_from_headers():
         "group": str(data.get("group", "")).strip().lower(),
         "clan_ask": str(data.get("clanAsk", "")).strip().lower(),
         "recruit_clan": str(data.get("recruitClan", "")).strip()[:40],
+        "raid": str(data.get("raid", "")).strip().lower(),
+        "boss": str(data.get("boss", "")).strip()[:40],
+        "boss_state": str(data.get("bossState", "")).strip().lower(),
+        "here": str(data.get("here", "")).strip()[:40],
+        "spot_level": int(data.get("spotLevel") or 0) if str(data.get("spotLevel") or "0").isdigit() else 0,
+        "spots": [str(z).strip()[:40] for z in (data.get("spots") or []) if str(z).strip()][:3],
     }
 
 
@@ -1087,6 +1093,29 @@ def living_group_note(living, who, level):
     if living.get("group") == "nofit":
         return (f"\n\n{who} is looking for someone to group with, but you do not fit (you are level {level or 'far from it'}). "
                 "Say so briefly or point them to a spot for their level; do not offer to group.")
+    return ""
+
+
+def living_world_note(living, who):
+    """A player asked about the world in shout (FPC-427): Java picked the bot that knows, or gave the real facts."""
+    if not living:
+        return ""
+    if living.get("raid") == "going" and living.get("boss"):
+        return (f"\n\n{who} is asking about a raid. You are in a party going for {living['boss']} right now: say so in "
+                "one short line. Do not invite them or promise a spot in the party.")
+    if living.get("raid") == "none":
+        boss = living.get("boss")
+        state = {"up": f"{boss} is up right now", "dead": f"{boss} is dead right now"}.get(living.get("boss_state", ""), "")
+        return (f"\n\n{who} is asking about a raid. You do not know of any group going"
+                + (f" for {boss}" if boss else "") + " right now; say so briefly."
+                + (f" You know that {state}." if state else "") + " Never make up a raid or a time.")
+    if living.get("here"):
+        return (f"\n\n{who} is asking who is at {living['here']}. You are there right now: say so in one short line "
+                "(what you are doing there). Do not invite them unless they ask.")
+    if living.get("spots"):
+        return (f"\n\n{who} is asking where to level at {living.get('spot_level') or 'their level'}. Right now people "
+                "around that level are hunting at: " + ", ".join(living["spots"]) + ". Recommend one or two of these, "
+                "in one short line. Never name another place.")
     return ""
 
 
@@ -2233,6 +2262,7 @@ def chat():
                         prompt += living_own_clan_note(living_shout)
                     if mode == "SHOUT":
                         prompt += living_group_note(living_shout, speaker or "someone", request.headers.get("X-Bot-Level", "").strip())
+                        prompt += living_world_note(living_shout, speaker or "someone")
                 if living_chat:
                     grounding = random_knowledge_note(1, allow={"general"}, deny={"town"}, avoid=blocked)
                 elif mode == "SHOUTAMBIENT":

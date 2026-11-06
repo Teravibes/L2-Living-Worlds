@@ -3583,6 +3583,26 @@ public class LivingTravelTest
 			}
 		}
 		check("some quest hunts map to Tanor Canyon, which a level 40 bot now hunts where it stands (" + tanorHunts + ")", tanorHunts > 0);
+		// FPC-434: a Rogue on Path to a Rogue's Cat's Eye Bandit hunt starts its spans from the Abandoned Camp spot nearest the bandits, not the one nearest where it stands.
+		final ColdQuest.Plan rogue = actual.plan(403);
+		int bandits = -1;
+		for (int i = 0; i < rogue.tasks().size(); i++)
+		{
+			if (rogue.tasks().get(i).hunt() && rogue.tasks().get(i).ground().counts().containsKey(27038))
+			{
+				bandits = i;
+			}
+		}
+		final ColdBot runner = bot(40, "Abandoned Camp", 20_000L, 10L, 2L, 5000);
+		runner.setClassId(0);
+		runner.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 7, 0L));
+		runner.setQuestRun(new ColdQuest.State(List.of(403), Math.max(0, bandits), new HashMap<>(Map.of(1181, 1, 1182, 1))).encode());
+		final ZoneCatalog.Zone camp = shipped.zone("Abandoned Camp");
+		final ZoneCatalog.Point questHome = ColdLife.questHome(runner, camp, actual, shipped);
+		final ZoneCatalog.Point bandit = rogue.tasks().get(Math.max(0, bandits)).ground().at();
+		check("the Rogue's quest home is the Abandoned Camp spot nearest the Cat's Eye Bandits, within its hunt radius", (bandits >= 0) && (questHome != null) && camp.spots().stream().allMatch(spot -> spot.distance(bandit) >= questHome.distance(bandit)) && (questHome.distance(bandit) <= org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_HUNT_RADIUS));
+		runner.setQuestSkipAt(1L);
+		check("and none while the quest runs on the timer", ColdLife.questHome(runner, camp, actual, shipped) == null);
 		check("the 28 quests the generator marks run are all walked", (actual.planned().size() == 28) && actual.planned().containsAll(Set.of(401, 402, 211, 212, 217, 218, 222, 228)));
 		check("a first class change on the runner has no timer reason, one on a quest it leaves has", (actual.timerReason(0, 1) == null) && actual.timerReason(44, 45).startsWith("Q414: shortcut: drop chance depends on the items held") && actual.timerReason(53, 54).startsWith("Q417: shortcut:"));
 		final ColdQuest.Plan warrior = actual.plan(401);
@@ -3743,6 +3763,43 @@ public class LivingTravelTest
 		stop.setQuestRun(new ColdQuest.State(List.of(9201), 0, new HashMap<>()).encode());
 		ColdLife.questKills(stop, List.of(20120), capped, new ArrayList<>());
 		check("and stops at the level cap", (stop.getLevel() == 21) && (stop.getExpIntoLevel() == 0L));
+
+		// FPC-434: a walked hunt step that does not move for QuestStallMinutes of hunting stops being walked, then finishes on the timer with its reward.
+		ColdLife.setQuestStallMinutes(180L);
+		final ColdBot stalled = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		stalled.setClassId(200);
+		stalled.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
+		stalled.setQuestRun(new ColdQuest.State(List.of(9201), 0, new HashMap<>()).encode());
+		final List<DecisionLog.Event> stallLog = new ArrayList<>();
+		ColdLife.questHunted(stalled, 3_600_000L, 0L, context, stallLog); // the first span on the step starts the timing
+		ColdLife.questHunted(stalled, 7_200_000L, 0L, context, stallLog);
+		check("two hours of hunting on a step that does not move is not yet a stall", (stalled.getQuestSkipAt() == 0L) && (stalled.getQuestStallMs() == 7_200_000L) && (ColdLife.questHunt(stalled, context) != null));
+		ColdLife.questHunted(stalled, 3_600_000L, 1_000L, context, stallLog);
+		check("three hours is: it stops walking the quest, which finishes on the timer, and says so", (stalled.getQuestSkipAt() > 1_000L) && (ColdLife.questHunt(stalled, context) == null) && stallLog.stream().anyMatch(e -> e.text().startsWith("Gave up walking the class change quest Big Quest at step 1")));
+		ColdLife.questHunted(stalled, 600_000L, stalled.getQuestSkipAt(), context, stallLog);
+		check("when the timer ends the quest pays its reward as if walked and the class master is next", (stalled.getQuestSkipAt() == 0L) && (stalled.getQuest().stage() == ClassPath.Stage.RETURN) && (stalled.getLevel() == 22) && stallLog.stream().anyMatch(e -> e.text().equals("Finished the class change quest Big Quest on the timer")));
+		final ColdBot moving = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		moving.setClassId(200);
+		moving.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
+		moving.setQuestRun(new ColdQuest.State(List.of(9201), 0, new HashMap<>()).encode());
+		ColdLife.questHunted(moving, 3_600_000L, 0L, context, new ArrayList<>());
+		ColdLife.questHunted(moving, 7_200_000L, 0L, context, new ArrayList<>());
+		moving.setQuestRun(new ColdQuest.State(List.of(9201), 0, new HashMap<>(Map.of(5100, 0))).encode()); // its bag moved
+		ColdLife.questHunted(moving, 3_600_000L, 0L, context, new ArrayList<>());
+		check("a step whose bag moves starts its timing again", (moving.getQuestSkipAt() == 0L) && (moving.getQuestStallMs() == 0L));
+		final ColdQuest.Advance skipped = ColdQuest.skip(data, new ColdQuest.State(List.of(9201, 9204), 0, new HashMap<>()), null);
+		check("skipping a quest gives its last task's reward and moves to the next quest of the run", (skipped.done() == 9201) && (skipped.exp() == 250_000L) && skipped.state().quests().equals(List.of(9204)) && (skipped.state().bag().getOrDefault(5300, 0) == 1));
+		ColdLife.setQuestStallMinutes(0L);
+		final ColdBot off = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		off.setClassId(200);
+		off.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
+		off.setQuestRun(new ColdQuest.State(List.of(9201), 0, new HashMap<>()).encode());
+		for (int i = 0; i < 6; i++)
+		{
+			ColdLife.questHunted(off, 3_600_000L, 0L, context, new ArrayList<>());
+		}
+		check("QuestStallMinutes 0 turns the check off", off.getQuestSkipAt() == 0L);
+		ColdLife.setQuestStallMinutes(180L);
 
 		// 2. A far NPC: the nearest town to it is Beta (no grocer), so the bot takes the gatekeeper there and walks the rest.
 		final ColdBot walker = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);

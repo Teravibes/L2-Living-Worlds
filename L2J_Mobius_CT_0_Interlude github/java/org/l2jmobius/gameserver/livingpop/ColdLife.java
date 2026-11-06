@@ -3419,6 +3419,15 @@ public final class ColdLife
 		_sideQuestChance = Math.max(0, Math.min(100, percent)) / 100.0;
 	}
 
+	/** How long a bot hunts on one walked quest step that does not move before it stops walking that quest (FPC-434); 0 never. */
+	private static volatile long _questStallMs = 3L * 60 * 60 * 1000;
+
+	/** @param minutes hunting minutes on a step that does not move before the quest finishes on the timer instead (0: never) */
+	public static void setQuestStallMinutes(long minutes)
+	{
+		_questStallMs = Math.max(0L, minutes) * 60_000L;
+	}
+
 	/**
 	 * Side quests: a bot with no class change, pet quest or side quest under way takes, at {@link #_sideQuestChance} a town visit, one of the side quests it may
 	 * start (ColdQuest.Side: its level window, race, class, fighter or mystic, the quests it needs done, a one-time quest not done yet) and can pay for (the adena
@@ -4063,6 +4072,10 @@ public final class ColdLife
 	 */
 	public static ColdQuest.Task questHunt(ColdBot bot, Context context)
 	{
+		if (bot.getQuestSkipAt() > 0L)
+		{
+			return null; // a stalled quest it no longer walks: it hunts where it fits until the timer ends it (FPC-434)
+		}
 		final ColdQuest.Task task = ColdQuest.current(context.quests(), questState(bot, context));
 		return ((task != null) && task.hunt()) ? task : null;
 	}
@@ -4107,6 +4120,110 @@ public final class ColdLife
 	public static boolean questDrawn(ColdBot bot, ColdQuest.Task task, ZoneCatalog catalog)
 	{
 		return questOnSpot(task, catalog) || questOutOfReach(bot.getLevel(), ColdQuest.zoneOf(catalog, task.ground()));
+	}
+
+	/**
+	 * The spot a cold bot hunts its quest from (FPC-434): its zone's spot nearest the quest monsters' spawns, so they stand within its hunt radius
+	 * (a bot that hunted from the spot nearest where it stood could hunt for hours beside them and never meet one).
+	 * @param bot the bot
+	 * @param zone the zone it hunts
+	 * @param quests the quest tables
+	 * @param catalog the zones
+	 * @return that spot, or null when it hunts no walked quest there or its quest's kills are drawn
+	 */
+	public static ZoneCatalog.Point questHome(ColdBot bot, Zone zone, ColdQuest.Data quests, ZoneCatalog catalog)
+	{
+		if ((zone == null) || (quests == null) || (bot.getQuestSkipAt() > 0L))
+		{
+			return null;
+		}
+		final ColdQuest.Task task = ColdQuest.current(quests, questState(bot, quests));
+		if ((task == null) || !task.hunt() || (task.ground() == null) || (task.ground().at() == null) || questOnSpot(task, catalog))
+		{
+			return null;
+		}
+		final Zone mapped = ColdQuest.zoneOf(catalog, task.ground());
+		if ((mapped == null) || !mapped.name().equals(zone.name()))
+		{
+			return null;
+		}
+		ZoneCatalog.Point best = null;
+		for (ZoneCatalog.Point spot : zone.spots())
+		{
+			if ((best == null) || (spot.distance(task.ground().at()) < best.distance(task.ground().at())))
+			{
+				best = spot;
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * The stall check for every walked quest (class change, pet, side), FPC-434: hunting time on a hunt step that does not move adds up, and past the
+	 * limit the bot stops walking it. A class or pet quest then finishes on the flat quest timer (the bot hunts where it fits meanwhile) and pays its
+	 * reward as if walked; a side quest is dropped. Called after each hunting span, after its kills were counted.
+	 * @param bot the bot
+	 * @param huntedMs the span's hunting time
+	 * @param now the sim time
+	 * @param context the world
+	 * @param events its decisions
+	 */
+	public static void questHunted(ColdBot bot, long huntedMs, long now, Context context, List<DecisionLog.Event> events)
+	{
+		if ((context == null) || (context.quests() == null))
+		{
+			return;
+		}
+		final ColdQuest.State state = questState(bot, context);
+		if (bot.getQuestSkipAt() > 0L)
+		{
+			if ((state == null) || state.finished())
+			{
+				bot.setQuestSkipAt(0L); // its quest ended some other way meanwhile
+			}
+			else if (now >= bot.getQuestSkipAt())
+			{
+				bot.setQuestSkipAt(0L);
+				bot.setQuestStall(null, 0L);
+				events.add(new DecisionLog.Event(null, "Finished the " + questKind(bot) + " " + ColdQuest.name(context.quests(), state) + " on the timer"));
+				questAdvanced(bot, state, ColdQuest.skip(context.quests(), state, rewardWorth(bot, context)), context, events);
+			}
+			return;
+		}
+		final ColdQuest.Task task = ColdQuest.current(context.quests(), state);
+		if ((task == null) || !task.hunt() || (_questStallMs <= 0L))
+		{
+			if (bot.getQuestStall() != null)
+			{
+				bot.setQuestStall(null, 0L);
+			}
+			return;
+		}
+		final String step = questKind(bot) + ":" + state.encode();
+		if (!step.equals(bot.getQuestStall()))
+		{
+			bot.setQuestStall(step, 0L); // a new step, or the bag moved: it starts timing again
+			return;
+		}
+		final long stalled = bot.getQuestStallMs() + Math.max(0L, huntedMs);
+		if (stalled < _questStallMs)
+		{
+			bot.setQuestStall(step, stalled);
+			return;
+		}
+		bot.setQuestStall(null, 0L);
+		final String name = ColdQuest.name(context.quests(), state);
+		if ((bot.getQuest() == null) && !petInProgress(bot))
+		{
+			bot.setSideRun(null);
+			events.add(new DecisionLog.Event(null, "Gave up the quest " + name + " at step " + (state.task() + 1) + ": it did not move in " + minutes(stalled) + " of hunting"));
+			return;
+		}
+		final long[] questMs = context.classQuestMs();
+		final int tier = (bot.getQuest() == null) ? 0 : ClassPath.tier(bot.getClassId());
+		final long timerMs = ((questMs == null) || (questMs.length == 0)) ? 3_600_000L : Math.max(60_000L, questMs[Math.max(0, Math.min(questMs.length - 1, tier))]);
+		bot.setQuestSkipAt(now + timerMs);
+		events.add(new DecisionLog.Event(null, "Gave up walking the " + questKind(bot) + " " + name + " at step " + (state.task() + 1) + " (no progress in " + minutes(stalled) + " of hunting): finishes it on the timer in about " + minutes(timerMs) + ", hunting where it fits meanwhile"));
 	}
 
 	/**

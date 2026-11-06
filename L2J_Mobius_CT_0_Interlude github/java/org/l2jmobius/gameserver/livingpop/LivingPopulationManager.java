@@ -4138,6 +4138,10 @@ public class LivingPopulationManager
 				// shortcut: the 2.0 kill model kills the quest's monsters by their share of the ground, upgrade by ColdModel = 4 (real kills).
 				ColdLife.questKills(bot, ColdQuest.sample(questFight, huntKills, _random), life, events);
 			}
+			if ((life != null) && (huntedMs > 0) && ColdLife.isHunting(bot.getActivity()))
+			{
+				ColdLife.questHunted(bot, huntedMs, now, life, events); // FPC-434
+			}
 			// SP comes with the experience, at the zone monsters' own SP to experience ratio (a hot bot earns it for real).
 			if (travel && _travelConfig.skillTraining() && (huntExp > 0))
 			{
@@ -6820,12 +6824,21 @@ public class LivingPopulationManager
 			{
 				json = json.substring(0, json.length() - 1) + ",\"clans\":" + clans.statusJson(_bots) + "}"; // the l2admin monitor's Clans tab
 			}
-			final Path path = Path.of(_config.snapshotFile());
-			if (path.getParent() != null)
+			// The status file is only the monitor's view: another program holding it open (the l2admin monitor, an editor, a sync tool)
+			// must not cost the saves below, which keep the world across restarts, the last one at shutdown included (FPC-433).
+			try
 			{
-				Files.createDirectories(path.getParent());
+				final Path path = Path.of(_config.snapshotFile());
+				if (path.getParent() != null)
+				{
+					Files.createDirectories(path.getParent());
+				}
+				Files.write(path, json.getBytes(StandardCharsets.UTF_8));
 			}
-			Files.write(path, json.getBytes(StandardCharsets.UTF_8));
+			catch (java.io.IOException e)
+			{
+				LOGGER.warning("LivingPopulation: status file not written (another program may have it open): " + e.getMessage());
+			}
 			sweepTownStock();
 			overflowTownStock();
 			checkRequests();
@@ -7703,6 +7716,11 @@ public class LivingPopulationManager
 				home = spot;
 			}
 		}
+		final ZoneCatalog.Point questHome = ColdLife.questHome(bot, zone, _quests, _catalog); // a quest hunt starts beside its monsters (FPC-434)
+		if (questHome != null)
+		{
+			home = questHome;
+		}
 		return coldStart(bot, body, here, home, ColdGround.of(zone).restOf(zone, home), side, pack, questPrefer(bot));
 	}
 
@@ -8049,6 +8067,7 @@ public class LivingPopulationManager
 				((questShare != null) ? questShare : result.kills()).forEach((npc, n) -> killed.addAll(java.util.Collections.nCopies(n, npc)));
 				ColdLife.questKills(bot, ColdLife.questDrawn(bot, questFight, life.catalog()) ? ColdQuest.sample(questFight, kills, _random) : killed, life, events);
 			}
+			ColdLife.questHunted(bot, huntedMs, now, life, events); // a walked quest that stopped moving finishes on the timer (FPC-434)
 			// Its starter quests move along by the same kills, drawn from the zone's mix as on 2.0 (the quest monsters added to a zone for quests have no
 			// spawn to kill). In a party each member stood for the whole party's kills, so a member counts its share of them, as a party drop goes to one member.
 			if (kills > 0)
@@ -8287,7 +8306,7 @@ public class LivingPopulationManager
 		{
 			return java.util.Set.of();
 		}
-		final ColdQuest.Task task = ColdQuest.current(quests, ColdLife.questState(bot, quests)); // its class quest, or its pet quest
+		final ColdQuest.Task task = (bot.getQuestSkipAt() > 0L) ? null : ColdQuest.current(quests, ColdLife.questState(bot, quests)); // its class quest, or its pet quest (none while a stalled one runs on the timer, FPC-434)
 		return ((task != null) && task.hunt() && (task.ground() != null) && !ColdLife.questOnSpot(task, _catalog)) ? task.ground().counts().keySet() : java.util.Set.of();
 	}
 

@@ -146,6 +146,9 @@ public class ColdBot
 	private volatile String _petRun; // its pet quest as ColdQuest.State text ("done" once it has its pet, null before), kept with the counters
 	private volatile String _sideRun; // a quest it took for its own reward (not a class change or its pet) as ColdQuest.State text, or null; kept with the counters
 	private volatile String _questsDone = ""; // the one-time side quests it has finished, "q;q;q", kept with the counters
+	private volatile String _questStall; // the walked quest step whose hunt it is timing (kind and ColdQuest.State text), or null (FPC-434); kept with the counters
+	private volatile long _questStallMs; // hunting time spent on that step without it moving
+	private volatile long _questSkipAt; // a stalled quest it no longer walks: when it finishes on the timer (sim time), 0 for none
 	private final Map<Integer, Long> _questItems = new LinkedHashMap<>(); // quest reward items (id -> count) waiting for the live character of a hot bot (holdQuestItem); not saved
 
 	/** @return the death factor of the virtual party the bot hunts in, 0 when it hunts alone (not saved) */
@@ -1191,6 +1194,39 @@ public class ColdBot
 		_questRun = questRun;
 	}
 
+	/** @return the walked quest step whose hunt it is timing (FPC-434), or null */
+	public String getQuestStall()
+	{
+		return _questStall;
+	}
+
+	/** @return the hunting time spent on that step without it moving */
+	public long getQuestStallMs()
+	{
+		return _questStallMs;
+	}
+
+	/**
+	 * @param step the step it is timing, or null
+	 * @param ms the hunting time on it so far
+	 */
+	public void setQuestStall(String step, long ms)
+	{
+		_questStall = step;
+		_questStallMs = Math.max(0L, ms);
+	}
+
+	/** @return when a stalled quest it no longer walks finishes on the timer (sim time), 0 for none */
+	public long getQuestSkipAt()
+	{
+		return _questSkipAt;
+	}
+
+	public void setQuestSkipAt(long at)
+	{
+		_questSkipAt = Math.max(0L, at);
+	}
+
 	/** @return its class-change quest in progress, or null */
 	public ClassPath.Quest getQuest()
 	{
@@ -1424,9 +1460,9 @@ public class ColdBot
 		{
 			extra.append(",\"shouts\":").append(_shouts.toJson());
 		}
-		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0))
+		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0))
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "")  + "}");
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "")  + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
 	}
@@ -1530,6 +1566,15 @@ public class ColdBot
 				if (counters.get("sideRun") instanceof String sideRun)
 				{
 					_sideRun = sideRun;
+				}
+				if (counters.get("questStall") instanceof String stall)
+				{
+					_questStall = stall;
+					_questStallMs = (counters.get("questStallMs") instanceof Number stallMs) ? Math.max(0L, stallMs.longValue()) : 0L;
+				}
+				if (counters.get("questSkipAt") instanceof Number skipAt)
+				{
+					_questSkipAt = Math.max(0L, skipAt.longValue());
 				}
 				if (counters.get("questsDone") instanceof String done)
 				{

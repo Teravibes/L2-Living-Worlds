@@ -2491,6 +2491,38 @@ public final class LivingClans
 	}
 
 	/**
+	 * The living clans that would take this player now (a clan ask in shout, FPC-426): room, the server's rules ({@link ClanRules#playerRefusal}), no
+	 * wait after a no, and nothing the clan holds against the player (a grudge or lies, Phase 6). The leader still decides by its roll when asked.
+	 * @param player the player
+	 * @return the clan ids
+	 */
+	public List<Integer> wouldTake(Player player)
+	{
+		final List<Integer> ids = new ArrayList<>();
+		final long now = System.currentTimeMillis();
+		final ClanGrudges.Settings grudgeRules = ClanGrudges.settings();
+		for (ClanRules.Entry entry : _book.entries())
+		{
+			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
+			if ((clan == null) || (_book.refusedUntil(player.getObjectId(), clan.getId(), now) > 0L))
+			{
+				continue;
+			}
+			if (ClanRules.playerRefusal(player.getLevel(), player.getClanId(), player.getClanJoinExpiryTime(), clan.getSubPledgeMembersCount(0), memberCap(clan), clan.getCharPenaltyExpiryTime(), now, SETTINGS) != null)
+			{
+				continue;
+			}
+			final ClanGrudges.Temper temper = grudgeRules.temper(entry.roll().stance());
+			if (ClanGrudges.refusesHurter(temper, _book.grudges().towardPlayer(clan.getId(), player.getObjectId(), temper, now), grudgeRules.hurterRefuseAt(), player.getLevel() >= averageLevel(clan)) || (_book.grudges().lies(clan.getId(), player.getObjectId(), now, (long) (grudgeRules.lieDays() * ClanGrudges.DAY_MS)) >= grudgeRules.liarAt()))
+			{
+				continue;
+			}
+			ids.add(clan.getId());
+		}
+		return ids;
+	}
+
+	/**
 	 * A real player asks to join a living clan (Phase 2): {@code .clanjoin <clan>} or a whisper to one of its members. The leader, hot
 	 * or cold, answers in a whisper after a moment: no when a rule stands in the way (a clan already, a join penalty, the clan full or
 	 * under a penalty, too low a level), else yes by a chance that grows when the player fills a role the clan lacks and moves with the

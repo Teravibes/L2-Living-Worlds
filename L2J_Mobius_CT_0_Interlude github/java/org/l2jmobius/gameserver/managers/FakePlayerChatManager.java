@@ -1665,6 +1665,13 @@ public class FakePlayerChatManager implements IXmlReader
 			whisperRecruitClarification(speaker, unresolved); // a party call whose class word(s) we couldn't read - ask, don't spawn a default
 			return;
 		}
+		// A player looking for a group or a clan, with no class named (FPC-426): living bots that fit answer it themselves.
+		final LivingShoutReplies living = _livingShoutReplies;
+		if ((living != null) && living.takes(text))
+		{
+			reactToPlayerShout(speaker, text);
+			return;
+		}
 		if (looksLikeLfp(text))
 		{
 			final Player who = speaker;
@@ -3066,6 +3073,15 @@ public class FakePlayerChatManager implements IXmlReader
 		 * @return whether a living bot will answer
 		 */
 		boolean answer(String speakerName, String text, boolean human, int depth);
+
+		/**
+		 * @param text a real player's shout
+		 * @return whether living bots take this ask themselves (a player looking for a group or a clan, FPC-426), so it is not read as a party call
+		 */
+		default boolean takes(String text)
+		{
+			return false;
+		}
 	}
 
 	private static volatile LivingShoutReplies _livingShoutReplies;

@@ -1006,6 +1006,8 @@ def living_memory_from_headers():
         "war": str(data.get("war", "")).strip()[:40],
         "rival": str(data.get("rival", "")).strip()[:40],
         "group": str(data.get("group", "")).strip().lower(),
+        "clan_ask": str(data.get("clanAsk", "")).strip().lower(),
+        "recruit_clan": str(data.get("recruitClan", "")).strip()[:40],
     }
 
 
@@ -1075,6 +1077,13 @@ def living_group_note(living, who, level):
         return (f"\n\n{who} is looking for someone to group with and YOU fit (you are level {level or 'close to it'} "
                 "and free). Say so in one short casual line with your level and class and offer to group, for example "
                 "\"me, 22 bd, inv?\". No LFM/LFP words, and do not ask them to pm you.")
+    if living.get("clan_ask") == "fit" and living.get("recruit_clan"):
+        return (f"\n\n{who} is looking for a clan. Your clan {living['recruit_clan']} has room and would take them. Say "
+                "so in one short casual line, name your clan and tell them to whisper you to join. No 'recruiting' or "
+                "LFM words, no ad.")
+    if living.get("clan_ask") == "nofit":
+        return (f"\n\n{who} is looking for a clan, but you cannot offer them one (no room, or you are not in a clan that "
+                "would take them). Answer briefly without inviting them; never make up a clan.")
     if living.get("group") == "nofit":
         return (f"\n\n{who} is looking for someone to group with, but you do not fit (you are level {level or 'far from it'}). "
                 "Say so briefly or point them to a spot for their level; do not offer to group.")

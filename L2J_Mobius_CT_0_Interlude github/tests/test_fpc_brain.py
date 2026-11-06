@@ -1614,6 +1614,15 @@ class LivingVoiceBrainTests(unittest.TestCase):
         self.assertIn("YOU fit (you are level 22", self.calls[0])
         self.assertIn("Talk TO Nick", self.calls[0])
 
+    def test_a_clan_with_room_offers_itself(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "clanAsk": "fit", "recruitClan": "IronHammer"}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "IronHammer has room, pm me")
+        self.brain.app.test_client().post("/chat", data="any clan recruiting?", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "40", "X-Activity": "shopping in Giran", "X-Living-Memory": memory})
+        self.assertIn("Your clan IronHammer has room", self.calls[0])
+
 
 if __name__ == "__main__":
     unittest.main()

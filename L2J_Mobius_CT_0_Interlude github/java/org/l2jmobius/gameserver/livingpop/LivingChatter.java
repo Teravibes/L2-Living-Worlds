@@ -260,7 +260,31 @@ public final class LivingChatter
 				return asked;
 			}
 		}
-		return PARTY_ASK.matcher(text).find() ? 0 : -1;
+		return (PARTY_ASK.matcher(text).find() || SELF_LFP.matcher(text).find()) ? 0 : -1;
+	}
+
+	/** A player looking for a party for themselves: "looking for party", "lfp", "lfg", "lf pt", "need a party". */
+	private static final Pattern SELF_LFP = Pattern.compile("\\b(?:lfp|lfg|lf\\s*(?:a\\s+)?(?:party|pt|grp|group)|looking\\s+for\\s+(?:a\\s+)?(?:party|pt|grp|group|people to (?:hunt|level|lvl|exp|xp) with)|need\\s+(?:a\\s+)?(?:party|pt|group|grp))\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern CLAN_ASK = Pattern.compile("\\b(?:any|anyone|any1|which|what|who|some)\\b[^.!]{0,25}?\\b(?:clans?|guilds?)\\b[^.!]{0,25}?\\b(?:recruit\\w*|looking|taking|accept\\w*|open|need\\w*|want\\w*|room|lvl|level|members?)\\b" //
+		+ "|\\b(?:looking\\s+for|lf|lfc|need|want|searching\\s+for)\\s+(?:a\\s+|an\\s+)?(?:active\\s+|good\\s+|new\\s+)?(?:clan|guild)\\b" //
+		+ "|\\b(?:any|anyone|any1)\\b[^.!]{0,15}?\\brecruit\\w*", Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * @param text a real player's shout
+	 * @return whether it asks for a clan to join: "any clan recruiting?", "looking for clan", "lf clan", "anyone recruiting?"
+	 */
+	public static boolean clanAsk(String text)
+	{
+		return (text != null) && CLAN_ASK.matcher(text).find();
+	}
+
+	/**
+	 * @param text a real player's shout
+	 * @return whether a living bot answers it itself (a group or clan ask), so the town fakes' party recruiting from shout leaves it alone
+	 */
+	public static boolean livingAsk(String text)
+	{
+		return (groupAsk(text) >= 0) || clanAsk(text);
 	}
 
 	/**

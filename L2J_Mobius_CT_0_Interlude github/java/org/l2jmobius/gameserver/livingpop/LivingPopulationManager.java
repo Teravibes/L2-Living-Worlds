@@ -3414,7 +3414,20 @@ public class LivingPopulationManager
 		FakePlayerChatManager.setLivingWhisperLog(this::rememberWhisper);
 		FakePlayerChatManager.setLivingPartyYes(this::onPartyAgreed);
 		FakePlayerChatManager.setLivingTalkSource(this::livingTalk);
-		FakePlayerChatManager.setLivingShoutReplies(this::shoutReply);
+		FakePlayerChatManager.setLivingShoutReplies(new FakePlayerChatManager.LivingShoutReplies()
+		{
+			@Override
+			public boolean answer(String speakerName, String text, boolean human, int depth)
+			{
+				return shoutReply(speakerName, text, human, depth);
+			}
+
+			@Override
+			public boolean takes(String text)
+			{
+				return _chatter.enabled() && LivingChatter.livingAsk(text);
+			}
+		});
 		final List<String> lineProblems = new ArrayList<>();
 		LivingLines.set(LivingLines.load(new File(ServerConfig.DATAPACK_ROOT, "data/living"), lineProblems));
 		for (String problem : lineProblems.subList(0, Math.min(20, lineProblems.size())))
@@ -5925,7 +5938,7 @@ public class LivingPopulationManager
 		final ColdBot bot = speakers.get(chosen);
 		_worldChatAt = now;
 		bot.getShouts().chatted(now); // now, so a slow brain answer cannot make it two lines
-		askShout(bot, hot.get(bot.getId()), "", "", false, 0, 0, -1L, -1);
+		askShout(bot, hot.get(bot.getId()), "", "", false, 0, 0, -1L, -1, -1);
 	}
 
 	/**
@@ -5972,6 +5985,20 @@ public class LivingPopulationManager
 			}
 		}
 		final int groupFit = (wanted <= 0) ? -1 : anyFits ? 1 : 0;
+		// A player looking for a clan ("any clan recruiting?", "lf clan", FPC-426) is answered by a member of a living clan that would take them.
+		final Set<Integer> takers = new HashSet<>();
+		int clanFit = -1;
+		final LivingClans livingClans = _clans;
+		if (human && (namedClan <= 0) && (asked < 0) && LivingChatter.clanAsk(text) && (livingClans != null))
+		{
+			final Player seeker = World.getInstance().getPlayer(speakerName);
+			if (seeker != null)
+			{
+				takers.addAll(livingClans.wouldTake(seeker));
+			}
+			takers.removeIf(clanId -> _bots.stream().noneMatch(bot -> (bot.getClanId() == clanId) && canSpeak(bot, hot.get(bot.getId()), sim) && (LivingChatter.replyWeight(bot.getTraits().sociability()) > 0.0)));
+			clanFit = takers.isEmpty() ? 0 : 1;
+		}
 		final List<ColdBot> speakers = new ArrayList<>();
 		final List<Double> weights = new ArrayList<>();
 		for (ColdBot bot : _bots)
@@ -5981,6 +6008,10 @@ public class LivingPopulationManager
 				continue;
 			}
 			if ((groupFit == 1) && !fitsGroup(bot, hot.get(bot.getId()), wanted))
+			{
+				continue;
+			}
+			if ((clanFit == 1) && !takers.contains((int) bot.getClanId()))
 			{
 				continue;
 			}
@@ -5999,7 +6030,7 @@ public class LivingPopulationManager
 		}
 		final long slotMinute = FakePlayerChatManager.publicChatMinute();
 		final ColdBot bot = speakers.get(chosen);
-		askShout(bot, hot.get(bot.getId()), speakerName, text, human, depth, (namedClan > 0) ? namedClan : 0, slotMinute, groupFit);
+		askShout(bot, hot.get(bot.getId()), speakerName, text, human, depth, (namedClan > 0) ? namedClan : 0, slotMinute, groupFit, clanFit);
 		return true;
 	}
 
@@ -6132,7 +6163,7 @@ public class LivingPopulationManager
 	 * and activity. The line is checked ({@link LivingChatter#accept}), the bot is checked again (the brain is slow: it may
 	 * have died or logged off meanwhile), then it is shouted and other living bots may answer it.
 	 */
-	private void askShout(ColdBot bot, Player live, String speakerName, String heard, boolean human, int depth, int namedClan, long slotMinute, int groupFit)
+	private void askShout(ColdBot bot, Player live, String speakerName, String heard, boolean human, int depth, int namedClan, long slotMinute, int groupFit, int clanFit)
 	{
 		final int level = (live != null) ? live.getLevel() : bot.getLevel();
 		final int classId = (live != null) ? live.getPlayerClass().getId() : bot.getClassId();
@@ -6173,6 +6204,15 @@ public class LivingPopulationManager
 		{
 			memory.append(",\"group\":").append(Relationships.quote((groupFit == 1) ? "fit" : "nofit"));
 		}
+		if (clanFit >= 0)
+		{
+			final Clan offered = (clanFit == 1) ? ClanTable.getInstance().getClan((int) bot.getClanId()) : null;
+			memory.append(",\"clanAsk\":").append(Relationships.quote((offered != null) ? "fit" : "nofit"));
+			if (offered != null)
+			{
+				memory.append(",\"recruitClan\":").append(Relationships.quote(offered.getName()));
+			}
+		}
 		memory.append('}');
 		FakePlayerChatManager.getInstance().askLivingShout(bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, activity, speakerName, heard, human, memory.toString(), line ->
 		{
@@ -6182,6 +6222,10 @@ public class LivingPopulationManager
 				if (groupFit == 1)
 				{
 					FakePlayerChatManager.openLivingParty(bot.getName()); // it offered itself: the player's invite is taken, as after its own LFP shout
+				}
+				if ((clanFit == 1) && (bot.getClanId() != 0L))
+				{
+					bot.getShouts().shouted(LivingShouts.Kind.RECRUIT, System.currentTimeMillis()); // it offered its clan: "can I join?" whispered to it goes to the leader
 				}
 				sayInShout(bot, checked, own, speakerName, depth);
 				return;

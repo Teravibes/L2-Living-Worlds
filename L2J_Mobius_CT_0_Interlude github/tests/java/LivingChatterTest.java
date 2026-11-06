@@ -46,6 +46,10 @@ public class LivingChatterTest
 		check("ads are dropped", (LivingChatter.accept("lfm cruma need healer", 34) == null) && (LivingChatter.accept("wts ssd cheap", 34) == null) && (LivingChatter.accept("anyone? pm me", 34) == null));
 		check("a level about a mob or a place passes", (LivingChatter.accept("i killed a level 20 mob lol", 60) != null) && (LivingChatter.accept("anyone know a good lvl 30 spot", 60) != null));
 		check("a level ask", LivingChatter.groupAsk("any level 21 around?") == 21);
+		check("looking for party is a group ask", (LivingChatter.groupAsk("looking for party") == 0) && (LivingChatter.groupAsk("lfp") == 0) && (LivingChatter.groupAsk("lf pt anyone") == 0) && (LivingChatter.groupAsk("need a party") == 0));
+		check("a clan ask", LivingChatter.clanAsk("any clan recruiting?") && LivingChatter.clanAsk("looking for clan") && LivingChatter.clanAsk("lf clan") && LivingChatter.clanAsk("anyone recruiting?") && LivingChatter.clanAsk("which clans are taking members?") && LivingChatter.clanAsk("looking for an active clan"));
+		check("clan talk is not a clan ask", !LivingChatter.clanAsk("my clan is level 5 now") && !LivingChatter.clanAsk("gg bloodraven"));
+		check("an LFM with classes is left to the party recruiting", !LivingChatter.livingAsk("lfm cruma need healer and tank"));
 		check("a level ask with a plus", LivingChatter.groupAsk("anyone 20+ wanna duo") == 20);
 		check("who is", LivingChatter.groupAsk("who is 21 here") == 21);
 		check("a party ask with no level", LivingChatter.groupAsk("anyone wanna party?") == 0);

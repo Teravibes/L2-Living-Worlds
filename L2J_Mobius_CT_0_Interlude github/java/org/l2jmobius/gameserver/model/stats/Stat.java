@@ -160,6 +160,7 @@ public enum Stat
 	ABSORB_MANA_DAMAGE_PERCENT("absorbDamMana"),
 	
 	WEIGHT_LIMIT("weightLimit"),
+	BUFF_TIME("buffTime"), // Living World: multiplies the duration of buffs on the creature (not debuffs, toggles or passives; not its own buffs of 2 min or less)
 	WEIGHT_PENALTY("weightPenalty"),
 	
 	// ExSkill

@@ -1919,6 +1919,13 @@ public class Formulas
 			time *= 2;
 		}
 		
+		// Living World: BUFF_TIME lengthens the buffs on the target. Its own short buffs (2 min or less: bursts such as Frenzy,
+		// Zealot, Rapid Fire) are left as they are.
+		if ((target != null) && (time > 0) && !skill.isDebuff() && ((caster != target) || (skill.getAbnormalTime() > 120)))
+		{
+			time = (int) Math.round(target.calcStat(Stat.BUFF_TIME, time, caster, skill));
+		}
+		
 		// Debuffs Duration Affected by Resistances.
 		if ((caster != null) && (target != null) && skill.isDebuff() && GeneralConfig.DEBUFF_DURATION_USES_RESISTS)
 		{

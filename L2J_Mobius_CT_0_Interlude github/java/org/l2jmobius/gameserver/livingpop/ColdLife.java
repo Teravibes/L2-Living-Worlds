@@ -5039,6 +5039,39 @@ public final class ColdLife
 		return GearRules.wearer(gearClass, classFit, ClassPath.tank(gearClass));
 	}
 
+	/**
+	 * Gear rules: what the bot's coupons do for its weapon this visit, so the shopping list does not spend adena on a weapon
+	 * the coupons supply. Worked out fresh each time, so the weapon goes back to the front of the list once the coupons
+	 * are gone, the coupon weapon wears out or falls a grade behind, or the exchange has nothing better for it.
+	 * @param town the town it is in or heads for (null: none known)
+	 * @return {@link GearRules.Cover#COUPONS} while it holds Shadow Item Exchange Coupons of its grade and the town either has
+	 *         no exchange (the next one swaps them) or its exchange gives a better weapon; else {@link GearRules.Cover#WORN}
+	 *         while it wears a Miss Queen coupon weapon or a shadow weapon of its grade; else {@link GearRules.Cover#NONE}
+	 */
+	static GearRules.Cover weaponCover(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit)
+	{
+		final GearShop shop = context.gear();
+		if (shop == null)
+		{
+			return GearRules.Cover.NONE;
+		}
+		final int allowed = LivingGear.allowedGrade(bot.getLevel());
+		final int coupon = (allowed == 1) ? COUPON_D : ((allowed == 2) ? COUPON_C : 0);
+		if ((coupon != 0) && (bot.getItems().held().getOrDefault(coupon, 0L) > 0L) && ((town == null) || shop.exchange(town, coupon).isEmpty() || (couponPick(bot, town, context, gear, fit) != null)))
+		{
+			return GearRules.Cover.COUPONS;
+		}
+		final Integer worn = gear.get(LivingGear.Slot.WEAPON);
+		final LivingGear.Piece piece = (worn == null) ? null : shop.items().piece(worn);
+		if ((piece == null) || (piece.grade() != allowed))
+		{
+			return GearRules.Cover.NONE;
+		}
+		final Quests quests = context.starterQuests();
+		final boolean couponWeapon = piece.shadow() || ((quests != null) && (quests.book() != null) && (quests.book().couponOf(worn) != null));
+		return couponWeapon ? GearRules.Cover.WORN : GearRules.Cover.NONE;
+	}
+
 	/** @return what a bot gets in this town for a piece it takes off: the trader's price while the trader has room, else the vendor's (a shadow piece sells for nothing) */
 	private static GearRules.Resale resaleIn(ColdBot bot, Town town, Context context, GearShop shop)
 	{
@@ -5158,7 +5191,7 @@ public final class ColdLife
 			return new String[3]; // only small pieces it can afford: it buys them on its next visit, no trip of their own
 		}
 		final GearRules.Params rules = _gearRules;
-		final LivingGear.Change wish = (rules != null) ? GearRules.wish(gearOf(bot), fit, wearerOf(bot, fit), bot.getLevel(), budget, offers, shop.items(), rules, shop.armor(), resaleIn(bot, town, context, shop), value) : wishOf(gearOf(bot), fit, bot.getLevel(), offers, shop.items(), value, (value == null) ? 0.0 : gearHorizon(bot, context), wishCap(bot, context));
+		final LivingGear.Change wish = (rules != null) ? GearRules.wish(gearOf(bot), fit, wearerOf(bot, fit), bot.getLevel(), budget, offers, shop.items(), rules, shop.armor(), resaleIn(bot, town, context, shop), value, weaponCover(bot, town, context, gearOf(bot), fit)) : wishOf(gearOf(bot), fit, bot.getLevel(), offers, shop.items(), value, (value == null) ? 0.0 : gearHorizon(bot, context), wishCap(bot, context));
 		if (wish == null)
 		{
 			saveForGrade(bot, ahead, full);
@@ -5273,7 +5306,7 @@ public final class ColdLife
 		final GearShop shop = context.gear();
 		if ((rules != null) && (shop != null))
 		{
-			return GearRules.basket(gear, fit, wearerOf(bot, fit), bot.getLevel(), budget, offers, items, locked, rules, shop.armor(), resaleIn(bot, town, context, shop), gearValue(bot, context));
+			return GearRules.basket(gear, fit, wearerOf(bot, fit), bot.getLevel(), budget, offers, items, locked, rules, shop.armor(), resaleIn(bot, town, context, shop), gearValue(bot, context), weaponCover(bot, town, context, gear, fit));
 		}
 		final List<LivingGear.Change> bought = new ArrayList<>(LivingGear.fillGaps(gear, fit, bot.getLevel(), budget, offers, items, locked));
 		long left = budget;
@@ -5346,7 +5379,7 @@ public final class ColdLife
 		final GearRules.Params rules = _gearRules;
 		final List<LivingGear.Offer> wishable = offersIn(shop, town);
 		// With the gear rules, the order is the goal piece of its first open slot: the best one, to have crafted.
-		final LivingGear.Change wish = (rules != null) ? GearRules.goal(gear, fit, wearerOf(bot, fit), bot.getLevel(), upgradeBudget(bot, bot.getAdena(), context), wishable, shop.items(), rules, shop.armor(), resaleIn(bot, town, context, shop), gearValue(bot, context)) : wishOf(gear, fit, bot.getLevel(), wishable, shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
+		final LivingGear.Change wish = (rules != null) ? GearRules.goal(gear, fit, wearerOf(bot, fit), bot.getLevel(), upgradeBudget(bot, bot.getAdena(), context), wishable, shop.items(), rules, shop.armor(), resaleIn(bot, town, context, shop), gearValue(bot, context), weaponCover(bot, town, context, gear, fit)) : wishOf(gear, fit, bot.getLevel(), wishable, shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
 		if (wish == null)
 		{
 			workshop.gearClear(bot.getId());
@@ -5907,7 +5940,7 @@ public final class ColdLife
 		{
 			final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 			// Shop offers only: the director prices the goal as a shop sale, and a second-hand piece already reaches it as the town stock's own seller.
-			return GearRules.wish(gearOf(bot), fit, wearerOf(bot, fit), bot.getLevel(), upgradeBudget(bot, bot.getAdena(), context), offersIn(shop, town), shop.items(), rules, shop.armor(), resaleIn(bot, town, context, shop), gearValue(bot, context));
+			return GearRules.wish(gearOf(bot), fit, wearerOf(bot, fit), bot.getLevel(), upgradeBudget(bot, bot.getAdena(), context), offersIn(shop, town), shop.items(), rules, shop.armor(), resaleIn(bot, town, context, shop), gearValue(bot, context), weaponCover(bot, town, context, gearOf(bot), fit));
 		}
 		return wishOf(gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), bot.getLevel(), offersIn(shop, town), shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
 	}

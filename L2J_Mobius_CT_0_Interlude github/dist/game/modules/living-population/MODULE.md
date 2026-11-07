@@ -235,6 +235,11 @@ How a bot chooses its gear the way a player does. **Off by default** (`GearRules
 - **Second-hand gear (with town traders on):** the pieces it takes off go to the town trader while there is room (the
   vendor otherwise), and other bots buy them out of the trader's stock at the stores' price, as a cheaper step. A piece a
   crafter parked for a hunter is never sold this way.
+- **Coupon weapons:** while a bot still holds Shadow Item Exchange Coupons of its grade that give it a better weapon, it
+  buys no weapon for adena (the coupons supply it). While it wears a coupon weapon of its grade (Miss Queen's Traveler's
+  or Apprentice's weapon, or a shadow weapon), the weapon moves to the end of the list, after armor and jewelry. Both
+  are checked again on every visit, so the weapon is back at the front once the coupons run out, the coupon weapon wears
+  out, or the bot reaches the next grade.
 - Not changed by the rules: the grade save (`GradeSaveLevels`), shadow weapon coupons, crafter orders, clan hand-me-downs,
   the trip gate, class fit and the weapon rules by class.
 

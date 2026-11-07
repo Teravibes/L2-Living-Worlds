@@ -4875,6 +4875,16 @@ public class LivingTravelTest
 		lag.put(LivingGear.Slot.CHEST, 10);
 		check("a slot two grades behind goes first", GearRules.order(lag, 45, items).get(0) == LivingGear.Slot.CHEST);
 
+		// Coupon cover: a coupon weapon it wears goes to the end of the list; spare shadow coupons take the weapon off it;
+		// with no cover the weapon is back at the front.
+		final List<LivingGear.Slot> wornOrder = GearRules.order(new java.util.EnumMap<>(atD), 22, items, GearRules.Cover.WORN);
+		check("a worn coupon weapon goes last", wornOrder.get(wornOrder.size() - 1) == LivingGear.Slot.WEAPON);
+		check("spare coupons take the weapon off the list", !GearRules.order(new java.util.EnumMap<>(atD), 22, items, GearRules.Cover.COUPONS).contains(LivingGear.Slot.WEAPON));
+		check("no cover: the usual order, weapon first among the slots that do not lag", GearRules.order(new java.util.EnumMap<>(atD), 22, items, GearRules.Cover.NONE).equals(GearRules.order(new java.util.EnumMap<>(atD), 22, items)) && GearRules.order(lag, 25, items, GearRules.Cover.NONE).indexOf(LivingGear.Slot.WEAPON) < GearRules.order(lag, 25, items, GearRules.Cover.WORN).indexOf(LivingGear.Slot.WEAPON));
+		check("spare coupons: no weapon bought for adena", GearRules.basket(new java.util.EnumMap<>(atD), fighter, heavy, 22, 25_000L, withD, items, Set.of(), rules, GearRules.NO_TABLE, resale, null, GearRules.Cover.COUPONS).stream().noneMatch(c -> c.slot() == LivingGear.Slot.WEAPON));
+		check("spare coupons: the wish is not the weapon", (GearRules.wish(new java.util.EnumMap<>(atD), fighter, heavy, 22, 25_000L, withD, items, rules, GearRules.NO_TABLE, resale, null, GearRules.Cover.COUPONS) == null) || (GearRules.wish(new java.util.EnumMap<>(atD), fighter, heavy, 22, 25_000L, withD, items, rules, GearRules.NO_TABLE, resale, null, GearRules.Cover.COUPONS).slot() != LivingGear.Slot.WEAPON));
+		check("a worn coupon weapon is still upgraded with money left", GearRules.basket(new java.util.EnumMap<>(atD), fighter, heavy, 22, 25_000L, withD, items, Set.of(), rules, GearRules.NO_TABLE, resale, null, GearRules.Cover.WORN).stream().anyMatch(c -> c.piece().itemId() == 30));
+
 		// Jewelry gate: with the first sword and chest, the better ring waits until sword and chest are a step ahead.
 		final Map<LivingGear.Slot, Integer> low = new java.util.EnumMap<>(LivingGear.Slot.class);
 		low.put(LivingGear.Slot.WEAPON, 1);

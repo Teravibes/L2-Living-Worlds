@@ -35,7 +35,6 @@ import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.holders.EnchantSkillLearn;
-import org.l2jmobius.gameserver.model.stats.Stat;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.ShortcutRegister;
 import org.l2jmobius.gameserver.network.serverpackets.StatusUpdate;
@@ -119,11 +118,6 @@ public class RequestExEnchantSkill extends ClientPacket
 			requiredExp = s.getExp();
 			rate = s.getRate(player);
 			baseLevel = s.getBaseLevel();
-		}
-		
-		if ((rate > 0) && (rate < 100)) // Living World: a skill enchant bonus (e.g. an Interlude+ Sigil) on a real gamble only
-		{
-			rate = (byte) Math.min(100, rate + (int) player.calcStat(Stat.SKILL_ENCHANT_RATE, 0, null, null));
 		}
 		
 		if ((counts == 0) && !PlayerConfig.ALT_GAME_SKILL_LEARN)

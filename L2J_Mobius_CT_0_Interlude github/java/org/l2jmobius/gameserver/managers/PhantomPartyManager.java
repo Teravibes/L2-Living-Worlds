@@ -4743,7 +4743,7 @@ public class PhantomPartyManager
 		int switched = 0;
 		for (Member m : _members.values())
 		{
-			if ((m.owner == leader) && m.partied)
+			if ((m.owner == leader) && m.partied && !m.olympiadHeld)
 			{
 				setFree(m, false);
 				m.following = true;
@@ -4766,8 +4766,17 @@ public class PhantomPartyManager
 		{
 			return false;
 		}
-		stopCamp(leader);
-		return startCamp(leader, anchor);
+		_camps.remove(leader.getObjectId()); // replace whatever camp was set, in one step with the new one below
+		_camps.put(leader.getObjectId(), new Camp(anchor));
+		for (Member m : _members.values())
+		{
+			if ((m.owner == leader) && m.partied && !m.olympiadHeld)
+			{
+				setFree(m, false); // out of free-hunt; campTick drives movement and targeting from here
+				m.following = true;
+			}
+		}
+		return true;
 	}
 
 	/**

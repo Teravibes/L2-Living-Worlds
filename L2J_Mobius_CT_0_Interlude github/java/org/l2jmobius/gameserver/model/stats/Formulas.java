@@ -521,7 +521,9 @@ public class Formulas
 	
 	/**
 	 * Living World: takes the target's flat per-hit damage reduction ({@link Stat#FLAT_DAMAGE_REDUCE}, e.g. from an Interlude+ shirt) off a
-	 * direct hit. A hit that did damage never drops below 1; a hit that did nothing stays at nothing.
+	 * direct hit. A hit that did damage never drops below 1 (so with a cut set, a hit under 1 rounds up to 1); a hit that did nothing
+	 * stays at nothing. Applied where the formula returns: a dual swing is cut once and then halved, a blow is cut before its critical
+	 * doubling, and multipliers a skill effect applies after the formula scale the cut with the hit.
 	 * @param target the creature taking the hit
 	 * @param damage the hit after every other modifier
 	 * @return the damage left

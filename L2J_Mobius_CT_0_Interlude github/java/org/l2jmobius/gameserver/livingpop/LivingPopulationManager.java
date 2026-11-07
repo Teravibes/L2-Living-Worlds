@@ -1846,6 +1846,20 @@ public class LivingPopulationManager
 		}
 
 		@Override
+		public boolean wantRecipe(ColdBot crafter, String town, int recipeItemId, long now)
+		{
+			// Its product is the recipe itself: one want for each recipe, whichever shot crafter posts it first.
+			final boolean fresh = _wanted.entries().stream().noneMatch(e -> (e.productId() == recipeItemId) && (e.itemId() == recipeItemId));
+			if ((_wanted.want(town, recipeItemId, recipeItemId, crafter.getId(), 1L, now) == null) || !fresh)
+			{
+				return false;
+			}
+			final ItemTemplate item = ItemData.getInstance().getTemplate(recipeItemId);
+			crafter.getDecisions().add(now, null, "Posted a want in " + town + " for 1 " + ((item == null) ? ("item " + recipeItemId) : item.getName()) + ": no town's traders have it, and it needs it to craft the shots hunters want");
+			return true;
+		}
+
+		@Override
 		public long recipePrice(int recipeItemId)
 		{
 			final ItemTemplate item = ItemData.getInstance().getTemplate(recipeItemId);

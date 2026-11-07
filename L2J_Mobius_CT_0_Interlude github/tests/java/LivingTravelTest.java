@@ -1138,6 +1138,7 @@ public class LivingTravelTest
 		final Set<Integer> bought = new HashSet<>();
 		final Map<String, Long> shotStock = new HashMap<>();
 		final List<String> sold = new ArrayList<>();
+		final List<Integer> recipeWants = new ArrayList<>();
 		final ColdLife.Workshop workshop = new ColdLife.Workshop()
 		{
 			@Override
@@ -1201,6 +1202,12 @@ public class LivingTravelTest
 			}
 
 			@Override
+			public boolean wantRecipe(ColdBot crafter, String town, int recipeItemId, long now)
+			{
+				return recipeWants.add(recipeItemId);
+			}
+
+			@Override
 			public long recipePrice(int recipeItemId)
 			{
 				return 5000L;
@@ -1259,6 +1266,15 @@ public class LivingTravelTest
 		runUntil(merchant, now, context, log, b -> !ColdLife.DELIVERING.equals(b.getActivity()));
 		check("the shots go on sale in Gludio under its id", listed.equals(List.of("Gludio:1:1463:2028")) && (merchant.getCarryCount() == 0L));
 		check("then it goes back to hunting", ColdLife.TO_ZONE.equals(merchant.getActivity()));
+		check("a recipe in a town's stock is bought, not posted as a want", recipeWants.isEmpty());
+
+		// FPC-444: a shot crafter that lacks a recipe no town's stock holds posts it on the wanted list for the hunters.
+		merchant.setRecipes(0);
+		merchant.setTown("Giran");
+		merchant.setActivity(ColdLife.IN_TOWN);
+		merchant.setLeg(TravelLeg.stay(new Point(0, 0, 0), now, 0L));
+		runUntil(merchant, now, context, log, b -> !recipeWants.isEmpty());
+		check("a recipe no town holds is posted as a want (FPC-444)", recipeWants.contains(1804) && ((merchant.getRecipes() & ShotCrafting.bit(ssD)) == 0));
 
 		// The craft goal: a Merchant who knows her recipes and is well supplied still goes to town when the hunters want
 		// shots nobody has on sale. (Before this goal she kept hunting forever: she only crafted when she was in town for

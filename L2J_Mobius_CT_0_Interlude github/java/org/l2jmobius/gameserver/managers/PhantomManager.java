@@ -2890,6 +2890,7 @@ public class PhantomManager implements IXmlReader
 		// Teardown (best-effort): unpark AutoUse, stop the tasks, drop the runtime bot-clan membership.
 		try
 		{
+			PhantomPartyManager.getInstance().leaveLivingBotParty(phantom); // gives back the skills the party AI parked
 			if (data != null)
 			{
 				unparkHunterPlaystyle(phantom, data);
@@ -7250,13 +7251,14 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/**
-	 * Why an autopilot leader should hold before its next pull, or null when it may go: a party member (alive, not
-	 * teleported far away) that is out of range or low on HP or MP. Always null for anything but an autopilot leader.
+	 * Why an autopilot leader, or a living bot leading a party of living bots, should hold before its next pull, or null
+	 * when it may go: a party member (alive, not teleported far away) that is out of range or low on HP or MP. Always
+	 * null for anything else.
 	 */
-	private static String autopilotPartyWait(PhantomData data)
+	private String autopilotPartyWait(PhantomData data)
 	{
 		final Player leader = data.player;
-		final Party party = data.autopilot ? leader.getParty() : null;
+		final Party party = (data.autopilot || leadsLivingParty(data)) ? leader.getParty() : null;
 		if (party == null)
 		{
 			return null;
@@ -11822,6 +11824,10 @@ public class PhantomManager implements IXmlReader
 				// support / sustain). They never hunt, rest, roam or proximity-despawn on their own.
 				if (data.recruited)
 				{
+					if (data.livingBotId != 0)
+					{
+						livingPickPotion(phantom); // Mobius clears the auto potion when a kind runs out: move on to the next one it carries
+					}
 					PhantomPartyManager.getInstance().supervise(phantom);
 					continue;
 				}
@@ -12084,6 +12090,54 @@ public class PhantomManager implements IXmlReader
 		}
 		final Player leader = party.getLeader();
 		return ((leader == null) || (leader == phantom) || leader.isDead() || !livingOnly(party)) ? null : leader;
+	}
+
+	/** @return whether this living bot leads a party of living bots, so it waits for its members as an autopilot leader does */
+	private boolean leadsLivingParty(PhantomData data)
+	{
+		final Party party = (data.livingBotId == 0) ? null : data.player.getParty();
+		return (party != null) && party.isLeader(data.player) && livingOnly(party);
+	}
+
+	/**
+	 * Hands a hot living bot in a party of living bots to {@link PhantomPartyManager}, with the party's living leader as its
+	 * owner, so the party plays like a player's party of recruits (heals, buffs, recharge, res, taunts, MP floors, resting
+	 * together, loot) instead of each member following the leader in its own hunter logic. Only while both the bot and its
+	 * leader hunt (neither one's life step is driving it). Game thread.
+	 * @param member the hot character
+	 * @param onRelease run when the party AI lets go of it (left the party, its or its leader's life took over, cooled)
+	 * @return whether the party AI drives it now
+	 */
+	public boolean livingPartyAi(Player member, Runnable onRelease)
+	{
+		final PhantomData data = _phantoms.get(member.getObjectId());
+		final Party party = member.getParty();
+		final Player leader = (party == null) ? null : party.getLeader();
+		final PhantomData leaderData = (leader == null) ? null : _phantoms.get(leader.getObjectId());
+		if ((data == null) || (data.livingBotId == 0) || data.autopilot || data.livingIdle || member.isDead() || (leader == null) || (leader == member) || (leaderData == null) || leaderData.autopilot || leaderData.livingIdle || !livingOnly(party))
+		{
+			return false;
+		}
+		return PhantomPartyManager.getInstance().joinLivingBotParty(leader, member, onRelease);
+	}
+
+	/**
+	 * @return whether the party AI may keep driving this living bot for this leader: same party, the leader still leads it,
+	 *         is in the world, and neither one's own life step has taken over (town, travel)
+	 */
+	public boolean livingPartyHolds(Player member, Player leader)
+	{
+		final PhantomData data = _phantoms.get(member.getObjectId());
+		final PhantomData leaderData = (leader == null) ? null : _phantoms.get(leader.getObjectId());
+		final Party party = member.getParty();
+		return (data != null) && (leaderData != null) && !leaderData.autopilot && !data.livingIdle && !leaderData.livingIdle && (party != null) && (party == leader.getParty()) && party.isLeader(leader) && (World.getInstance().findObject(leader.getObjectId()) != null);
+	}
+
+	/** @return whether the phantom is a recruited party member already (a player's, or a living party's) */
+	boolean isRecruited(Player bot)
+	{
+		final PhantomData data = _phantoms.get(bot.getObjectId());
+		return (data != null) && data.recruited;
 	}
 
 	/** @return whether every member of the party is a living bot (no real player or other phantom in it) */

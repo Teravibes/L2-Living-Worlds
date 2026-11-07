@@ -366,6 +366,24 @@ public class LivingTravelTest
 		final List<BotParties.Join> big = BotParties.form(full, () -> next[0]++, params);
 		check("six seekers make a party of four and one of two", (big.stream().filter(j -> j.party() == big.get(0).party()).count() == 4L) && (big.stream().filter(j -> j.party() != big.get(0).party()).count() == 2L));
 		check("parties off: nobody groups", BotParties.form(full, () -> next[0]++, new BotParties.Params(false, 5, 4, 1L, 2L, 2, 0.75)).isEmpty());
+		// FPC-441: healers and buffers do not attack in a party fight, so a party of them alone is not formed or joined.
+		final List<BotParties.Join> healers = BotParties.form(List.of(
+			new BotParties.Member(30, 25, "Mines", 0, true, true, true),
+			new BotParties.Member(31, 26, "Mines", 0, true, true, true),
+			new BotParties.Member(32, 22, "Mines", 0, false, true, true, 0L, false)), () -> next[0]++, params); // a buffer
+		check("FPC-441: two healers and a buffer form no party", healers.isEmpty());
+		final List<BotParties.Join> withDealer = BotParties.form(List.of(
+			new BotParties.Member(33, 25, "Mines", 0, true, true, true),
+			new BotParties.Member(34, 26, "Mines", 0, true, true, true),
+			new BotParties.Member(35, 27, "Mines", 0, false, true, true)), () -> next[0]++, params);
+		check("with one member that attacks the three group", (withDealer.size() == 3) && withDealer.stream().map(BotParties.Join::party).distinct().count() == 1L);
+		final List<BotParties.Join> intoHealers = BotParties.form(List.of(
+			new BotParties.Member(36, 25, "Mines", 900, true, false, true),
+			new BotParties.Member(37, 26, "Mines", 900, true, false, true),
+			new BotParties.Member(38, 25, "Mines", 0, true, true, true),
+			new BotParties.Member(39, 26, "Mines", 0, false, true, true)), () -> next[0]++, params);
+		check("a healer does not join a party where nobody attacks, one that attacks does", intoHealers.stream().anyMatch(j -> (j.id() == 39L) && (j.party() == 900L)) && intoHealers.stream().noneMatch(j -> (j.id() == 38L) && (j.party() == 900L)));
+		check("the Warcryer line swings, other supports do not", BotParties.swings(52, true) && BotParties.swings(116, true) && !BotParties.swings(30, true) && BotParties.swings(30, false));
 
 		// Leaving: an urgent errand, deaths, level drift, or its rolled time.
 		check("an urgent errand makes it leave", "Potions low (0 of 10)".equals(BotParties.leaveReason(0L, 10L, 0, new int[] { 30, 31 }, "Potions low (0 of 10)", params)));
@@ -3846,8 +3864,19 @@ public class LivingTravelTest
 		ColdLife.questHunted(moving, 3_600_000L, 0L, context, new ArrayList<>());
 		ColdLife.questHunted(moving, 7_200_000L, 0L, context, new ArrayList<>());
 		moving.setQuestRun(new ColdQuest.State(List.of(9201), 0, new HashMap<>(Map.of(5100, 0))).encode()); // its bag moved
-		ColdLife.questHunted(moving, 3_600_000L, 0L, context, new ArrayList<>());
-		check("a step whose bag moves starts its timing again", (moving.getQuestSkipAt() == 0L) && (moving.getQuestStallMs() == 0L));
+		ColdLife.questHunted(moving, 1_800_000L, 0L, context, new ArrayList<>());
+		check("FPC-442: a bag that moves keeps the step's timing (a rare drop trickling in is not a reason to sit on for ever)", (moving.getQuestSkipAt() == 0L) && (moving.getQuestStallMs() == 9_000_000L));
+		ColdLife.questHunted(moving, 1_800_000L, 1_000L, context, new ArrayList<>());
+		check("and three hours on the step is the limit as before", moving.getQuestSkipAt() > 1_000L);
+		final ColdBot stepping = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		stepping.setClassId(200);
+		stepping.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
+		stepping.setQuestRun(new ColdQuest.State(List.of(9201, 9204), 0, new HashMap<>()).encode());
+		ColdLife.questHunted(stepping, 3_600_000L, 0L, context, new ArrayList<>());
+		ColdLife.questHunted(stepping, 7_200_000L, 0L, context, new ArrayList<>());
+		stepping.setQuestRun(new ColdQuest.State(List.of(9204), 0, new HashMap<>()).encode()); // the next hunt step, of the run's next quest
+		ColdLife.questHunted(stepping, 3_600_000L, 0L, context, new ArrayList<>());
+		check("a new step starts its timing again", (stepping.getQuestSkipAt() == 0L) && (stepping.getQuestStallMs() == 0L) && (stepping.getQuestStall() != null));
 		final ColdQuest.Advance skipped = ColdQuest.skip(data, new ColdQuest.State(List.of(9201, 9204), 0, new HashMap<>()), null);
 		check("skipping a quest gives its last task's reward and moves to the next quest of the run", (skipped.done() == 9201) && (skipped.exp() == 250_000L) && skipped.state().quests().equals(List.of(9204)) && (skipped.state().bag().getOrDefault(5300, 0) == 1));
 		ColdLife.setQuestStallMinutes(0L);

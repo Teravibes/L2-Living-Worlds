@@ -4742,6 +4742,13 @@ public class LivingPopulationManager
 	}
 
 
+	/** @return whether the bot attacks in a party fight: healers and buffers do not, the Warcryer line does (BotParties.swings) */
+	private static boolean swingsInParty(ColdBot bot)
+	{
+		final org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass playerClass = org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass.getPlayerClass(bot.getClassId());
+		return BotParties.swings(bot.getClassId(), (playerClass != null) && org.l2jmobius.gameserver.managers.PhantomManager.roleForClass(playerClass).isSupport());
+	}
+
 	/**
 	 * Real parties of living bots, once a tick on the resolver thread: members that have a reason leave (an urgent errand
 	 * took them away, a player's party, deaths, level drift or their rolled time), a party of one breaks up, then the bots
@@ -4801,6 +4808,17 @@ public class LivingPopulationManager
 					changed.add(member);
 				}
 			}
+			if ((members.size() >= 2) && members.stream().noneMatch(LivingPopulationManager::swingsInParty))
+			{
+				// Healers and buffers alone kill nothing (ColdParty: they do not attack): they part and hunt on their own (FPC-441).
+				for (ColdBot member : members)
+				{
+					member.setParty(0L, 0L);
+					member.getDecisions().add(now, null, "Left its party: nobody in it attacks, so it hunts on alone");
+					changed.add(member);
+				}
+				members.clear();
+			}
 			if (members.size() == 1)
 			{
 				final ColdBot last = members.get(0);
@@ -4830,7 +4848,7 @@ public class LivingPopulationManager
 				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> m.isHotLock() || _handoff.isHot(m.getId()));
 				if (open)
 				{
-					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty(), free, bot.getClanId()));
+					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty(), free, bot.getClanId(), swingsInParty(bot)));
 					byId.put(bot.getId(), bot);
 				}
 			}

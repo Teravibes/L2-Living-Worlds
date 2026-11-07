@@ -4280,8 +4280,9 @@ public final class ColdLife
 	}
 
 	/**
-	 * The stall check for every walked quest (class change, pet, side), FPC-434: hunting time on a hunt step that does not move adds up, and past the
-	 * limit the bot stops walking it. A class or pet quest then finishes on the flat quest timer (the bot hunts where it fits meanwhile) and pays its
+	 * The stall check for every walked quest (class change, pet, side), FPC-434: hunting time on one hunt step adds up, and past the limit the bot
+	 * stops walking it. Items trickling in do not start the count again (FPC-442): a step whose drop is rare (Path to a Scavenger's Honey Jars, 4%
+	 * from three Hunter Bears) moved now and then and so never stalled, while the bot outlevelled the zone. A class or pet quest then finishes on the flat quest timer (the bot hunts where it fits meanwhile) and pays its
 	 * reward as if walked; a side quest is dropped. Called after each hunting span, after its kills were counted.
 	 * @param bot the bot
 	 * @param huntedMs the span's hunting time
@@ -4320,10 +4321,10 @@ public final class ColdLife
 			}
 			return;
 		}
-		final String step = questKind(bot) + ":" + state.encode();
+		final String step = questKind(bot) + ":" + state.quests() + ":" + state.task(); // the step, not its bag (FPC-442)
 		if (!step.equals(bot.getQuestStall()))
 		{
-			bot.setQuestStall(step, 0L); // a new step, or the bag moved: it starts timing again
+			bot.setQuestStall(step, 0L); // a new step: it starts timing again
 			return;
 		}
 		final long stalled = bot.getQuestStallMs() + Math.max(0L, huntedMs);
@@ -4337,14 +4338,14 @@ public final class ColdLife
 		if ((bot.getQuest() == null) && !petInProgress(bot))
 		{
 			bot.setSideRun(null);
-			events.add(new DecisionLog.Event(null, "Gave up the quest " + name + " at step " + (state.task() + 1) + ": it did not move in " + minutes(stalled) + " of hunting"));
+			events.add(new DecisionLog.Event(null, "Gave up the quest " + name + " at step " + (state.task() + 1) + ": still not done after " + minutes(stalled) + " of hunting on it"));
 			return;
 		}
 		final long[] questMs = context.classQuestMs();
 		final int tier = (bot.getQuest() == null) ? 0 : ClassPath.tier(bot.getClassId());
 		final long timerMs = ((questMs == null) || (questMs.length == 0)) ? 3_600_000L : Math.max(60_000L, questMs[Math.max(0, Math.min(questMs.length - 1, tier))]);
 		bot.setQuestSkipAt(now + timerMs);
-		events.add(new DecisionLog.Event(null, "Gave up walking the " + questKind(bot) + " " + name + " at step " + (state.task() + 1) + " (no progress in " + minutes(stalled) + " of hunting): finishes it on the timer in about " + minutes(timerMs) + ", hunting where it fits meanwhile"));
+		events.add(new DecisionLog.Event(null, "Gave up walking the " + questKind(bot) + " " + name + " at step " + (state.task() + 1) + " (still not done after " + minutes(stalled) + " of hunting on it): finishes it on the timer in about " + minutes(timerMs) + ", hunting where it fits meanwhile"));
 	}
 
 	/**

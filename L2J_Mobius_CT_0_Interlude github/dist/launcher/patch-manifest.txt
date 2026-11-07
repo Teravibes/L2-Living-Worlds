@@ -46,6 +46,7 @@ game/modules/combat-measure/scripts/CombatMeasureModule.java
 game/modules/living-population/MODULE.md
 game/modules/living-population/config/module.ini
 game/modules/living-population/scripts/LivingPopulationModule.java
+game/modules/living-population/data/armor_ranks.tsv
 # Shutdown save and cold bodies fixes (FPC-402, FPC-403): Java only (in the jar).
 # Living bots shout real events (FPC-406): Java (in the jar) plus the living-population module.ini (new LivingShout*
 # keys), LivingPopulationModule.java and MODULE.md, FakePlayers.ini (new FakePlayerPublicChat) and

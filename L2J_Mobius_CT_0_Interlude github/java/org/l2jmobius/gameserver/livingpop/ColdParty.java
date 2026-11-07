@@ -72,8 +72,6 @@ public final class ColdParty
 	private static final long DECISION_MS = 1000;
 	/** The party AI's caster MP floor (PhantomPartyManager.CASTER_MIN_MP): below it a caster stops casting and rests. */
 	private static final int CASTER_REST_MP = 20;
-	/** Classes of the Warcryer line, the only supports that swing in the hot party AI (Warcryer, Doomcryer). */
-	private static final Set<Integer> SWINGING_SUPPORTS = Set.of(52, 116);
 
 	/**
 	 * A member going in.
@@ -143,7 +141,7 @@ public final class ColdParty
 			hpRegen = Formulas.calcHpRegen(body) / ColdLoop.REGEN_TICK_S;
 			mpRegen = Formulas.calcMpRegen(body) / ColdLoop.REGEN_TICK_S;
 			speed = Math.max(1, body.getRunSpeed());
-			swings = !member.support() || SWINGING_SUPPORTS.contains(member.classId());
+			swings = BotParties.swings(member.classId(), member.support());
 			tank = LivingSupplies.isTank(member.classId());
 			hp = Math.min(maxHp, member.start().hp());
 			mp = Math.min(maxMp, member.start().mp());

@@ -10,8 +10,8 @@ module is enabled.
   starting location, like a real new player. New bots spread evenly over the nine starting classes (fighters and
   mystics of every race, the Dwarf fighter) and get a random name no character uses. Bots from older versions
   named Human000 and so on are renamed on the next start, their characters too. A growing population is born in
-  waves (at least `BirthBatch` bots every `BirthIntervalMinutes`, bigger waves for a large population so all arrive
-  within about three hours), so levels spread out over time.
+  waves (`BirthBatch` bots every `BirthIntervalMinutes`; with `BirthSpreadHours` set, bigger waves for a large
+  population so all arrive within that time), so levels spread out over time.
 - Advances the population cheaply over time (the "cold" state): bots gain experience and level up as if
   hunting, with no actor spawned in the world.
 - Keeps the world peered to the online players (Phase 2 director): bots below the players' median level catch
@@ -196,6 +196,53 @@ exactly what Giran gains, nobody is paid again, and nothing ever moves back.
   grade and better, while it is under its cap) at 1.2 times the vendor price, and the rest to the NPC vendor. No
   grade ones go only to the vendor. Sateya buys shots back only when there are no traders. A trader pays 0.6 of
   what the grocer charges, so buying and reselling never pays.
+- **No grade (levels 1 to 19).** No-grade soulshots cost about what a kill drops, so a bot buys none there
+  (`NoGradeSoulshots = False`; it still fires the newbie reward's) and carries at most `NoGradePotionStock` (5) potions,
+  for emergencies. `NoGradeSoulshots = True` buys them as before.
+- **D grade and better shots only while somebody sells them.** No NPC grocer sells graded shots on this server; they
+  come only from the shops' town stock (Sateya's and the crafters', and outgrown shots sold to the trader). A bot plans
+  for them, goes to town for them and holds adena back for them only while the town that sells its grade holds at least
+  a batch. Otherwise it hunts on without shots (Cold Sim 4.0 fights it without them) and looks again on its next town
+  visit. With `MerchantCrafting = False` nobody makes shots, so the grocer sells them at their price, as before.
+  `TestShotsAtCost = True` (testing only) has every bot buy whatever shots it fires in town at their price.
+
+## Gear rules (`GearRules`)
+
+How a bot chooses its gear the way a player does. **Off by default** (`GearRules = False`): bots then buy as before
+(the gear milestone, payback within a horizon, then the stat rule). On, the rules take the place of that planner:
+
+- **One shopping list a town visit:** weapon first, then armor (chest, legs, head, gloves, feet, shield), then jewelry.
+  A slot more than one grade behind its level (or empty) goes first.
+- **Grade floor:** weapon and armor only of the bot's own grade; jewelry at most one grade lower. Keeping last grade's
+  piece is fine when it ranks higher.
+- **Small steps:** each slot takes the best piece it can afford, priced at what it costs less what the outgoing piece
+  sells for, so it skips steps when its purse allows.
+- **Ties go to payback:** between two pieces the rules rank the same, it buys the one that earns its net price back
+  soonest by the gear valuation (the same valuation the old planner uses); without a valuation, the cheaper.
+- **Horizon:** `GearHorizonLevels` (3) before its next grade it buys no weapon or armor that grade would replace,
+  unless the piece costs at most `GearSmallSharePercent` (10%) of its budget. An empty or lagging slot is still filled.
+- **Jewelry:** never of a higher grade than the weapon or chest, a step behind them on its ladder (the first step is
+  always open: the first visit buys weapon, armor and jewelry together), and after the first set at most
+  `GearJewelrySharePercent` (10%) of the budget.
+- **Armor by role:** chests follow `data/armor_ranks.tsv` (`cd dist/game && python3 ../../tools/gear_data/rank_sets.py data tsv`):
+  heavy damage, tank, light, bow, mage and healer, scored against the best set for the role at that grade. Within
+  `GearArmorTie` (3) points of the best, sets rank by their second score. Mages and healers use the MP column when mana
+  holds them back (healers, nukers) and the cast column otherwise (buffers, summoners). The legs, head, gloves and feet
+  follow the chest's set; a heavy fighter may wear the light set its role ranks first. A dropped chest that ranks lower
+  is not put on.
+- **Two picks a slot:** it saves for the next step it cannot afford yet, and orders the best piece (the goal) from the
+  crafters.
+- **Second-hand gear (with town traders on):** the pieces it takes off go to the town trader while there is room (the
+  vendor otherwise), and other bots buy them out of the trader's stock at the stores' price, as a cheaper step. A piece a
+  crafter parked for a hunter is never sold this way.
+- **Coupon weapons:** while a bot still holds Shadow Item Exchange Coupons of its grade that give it a better weapon, it
+  buys no weapon for adena (the coupons supply it). While it wears a coupon weapon of its grade (Miss Queen's Traveler's
+  or Apprentice's weapon, or a shadow weapon), the weapon moves to the end of the list, after armor and jewelry. Both
+  are checked again on every visit, so the weapon is back at the front once the coupons run out, the coupon weapon wears
+  out, or the bot reaches the next grade. The same coupon check applies with `GearRules` off: the older planner leaves the
+  weapon out while spare coupons cover it, and buys for a worn coupon weapon only with what armor and jewelry leave.
+- Not changed by the rules: the grade save (`GradeSaveLevels`), shadow weapon coupons, crafter orders, clan hand-me-downs,
+  the trip gate, class fit and the weapon rules by class.
 
 ## Quests
 
@@ -263,9 +310,25 @@ dropped on the bot's next town visit. The text below describes the book for ques
   or when it moves to another zone. A party of one breaks up.
 - **Nobody to party with.** A bot that wants a group and finds nobody keeps the imagined party described under
   `ColdParty`, and its decision log says "Wanted a party but no free bot ... so it hunts in an imagined party".
-- **Live.** The members go hot and cool together. Their characters form a real game party (random loot), the others
-  follow the leader and join its fight, and the game itself shares exp and loot. A live bot in a bot party answers a
-  player's invite with "already in a pt". The party is saved in the row's `party` column, so it survives restarts.
+- **Live.** The members go hot and cool together. Their characters form a real game party (random loot) and the game
+  itself shares exp and loot. The leader hunts with its own hunter logic; every other member is run by the same party AI
+  as a player's recruits (`PhantomPartyManager`), with the leader as its owner: it follows the leader and assists its
+  target, healers and buffers heal (fast heal below the critical mark, group heal when three are hurt), Recharge
+  casters below 45% MP, cleanse, resurrect a fallen member (the corpse is kept up to 60 s before it stands up in
+  town) and keep the party buffed one buff per tick, every cast paid with its own MP. Supports do not swing, except
+  the Warcryer line. The tank taunts (1.5 s floor, 6 s refresh) and pops Ultimate Defense below 30% HP; nukers sleep or
+  root a loose add (15 s apart). MP floors are the party AI's: fighters 10%, archers park their skills at 30% and resume
+  at 55%, casters stop at 20% and rest. Members sit down with a sitting leader and rest to full; the leader starts no
+  new pull while a member is below 60% HP or 30% MP (then waits for 85% HP and full MP, at most 5 minutes) or is
+  farther than 900 (at most 60 s), as an autopilot leader does. Members pick up the drops as recruits do. No chat: no
+  player is in the party to hear it. As in a player's party, buffs are not kept up while a raid boss is engaged. The
+  party AI lets go of a member the moment it or its leader leaves the party or goes off on its own errand (town,
+  travel), and the member goes back to its own hunt. A live bot in a bot party answers a player's invite with "already
+  in a pt". The party is saved in the row's `party` column, so it survives restarts. A member is taken over only once it
+  is within 2000 of its leader (closer than the party AI's catch-up teleport, so it never gets a free teleport to the
+  leader); farther away it walks in on its own. A held member takes no whispered orders. It rolls its potions on to the
+  next kind it carries, and every crystal and reagent it uses is its own (main's crystal rules). While held it does not
+  feed or call its pet and does not read a Scroll: Recovery; both resume once the party AI lets it go.
 - **Off.** `RealParties = False` turns real parties off; the imagined party stays as it was.
 - **On 4.0 (`ColdModel = 4`).** A party whose members are all cold and hunting the same zone spends its span together on real
   monsters (`ColdParty`), settled from the members' own matchup tables. The tank holds the monster; its area skills hit every
@@ -341,8 +404,9 @@ keeps it.
 | `Enabled` | Master on/off switch (default `True`). |
 | `WorkOrders` | Adds the read-only Work Orders tab to the Community Board (see "Work Orders"). Default `True`. |
 | `PopulationSize` | Target number of bots (default 500). Raising it adds bots on the next start; lowering it removes none. |
-| `BirthBatch` | Fewest new bots born per wave while the population grows (0 = all at once). Default 10. A large population gets bigger waves so all bots arrive within about three hours. |
+| `BirthBatch` | New bots born per wave while the population grows (0 = all at once). Default 10. |
 | `BirthIntervalMinutes` | Minutes between waves of new bots. Default 20. |
+| `BirthSpreadHours` | Longest the whole population may take to arrive, in hours. When set, a large population gets waves bigger than `BirthBatch` to fit. Default 0 (off: waves are always `BirthBatch`). |
 | `DirectorLevelGoal` | Level the director pulls the population toward; 0 follows the online players. Default 0. |
 | `ColdResolveIntervalSeconds` | How often the resolver advances due bots. |
 | `ColdResolveBatch` | Maximum bots advanced per resolver tick (default 128, so 500 bots are each advanced about every two minutes). |
@@ -477,16 +541,16 @@ it is the first step of the CraftManager (wanted items and bounties come later).
 
 ## Merchant (shot crafting)
 
-An Artisan or Warsmith cold bot supplies the D and C soulshots and blessed spiritshots that no NPC shop sells (`MerchantCrafting`, settings in `module.ini`).
+An Artisan, Warsmith or Maestro cold bot supplies the D to S soulshots and blessed spiritshots that no NPC shop sells (`MerchantCrafting`, settings in `module.ini`).
 
 - **Demand.** Each town records the shots its hunters fire and want per hour (`LivingPopulationManager.shotDemand()`). Every hunter's D shot demand is counted as Gludio's and every C shot's as Giran's, and the Merchant reads it there. It is saved to `LivingPopulation-shotdemand.txt` next to the snapshot (on every snapshot and on stop) and loaded at start, with the downtime left out, so a restart does not lose it.
-- **Recipes.** It learns the Soulshot D/C and Blessed Spiritshot D/C recipes by buying them from the towns' stock at their reference price (the owner is paid), travelling by gatekeeper to the town that holds one. Recipe ids 1804, 1805, 3953, 3954.
+- **Recipes.** It learns the Soulshot D/C and Blessed Spiritshot D/C recipes by buying them from the towns' stock at their reference price (the owner is paid), travelling by gatekeeper to the town that holds one. Recipe ids 1804 to 1808 (soulshots D to S) and 3953 to 3957 (blessed spiritshots D to S). B, A and S take Create Item 6, 7 and 8 (levels 49, 55 and 62).
 - **Trip.** It buys the materials in Giran (Soul Ore, Spirit Ore, crystals at their production cost), pays the gatekeeper to Devil's Isle (free at or below `FreeTeleportLevel`), and sits there `MerchantCraftMinutes`. The mana cost of crafting is skipped: the materials leave its inventory and the shots replace them. It reads a Scroll of Escape (it always carries one) to land in Giran, then sells in Giran (C) or pays the gatekeeper to Gludio (D) and puts the shots on sale. The town's fake-player vendors sell them, never below production cost plus 1 adena. Unsold shots do not clear from the stock.
 - **Craft goal.** The Merchant's shot business is a planner goal, not only something she does when she happens to be in town. When the hunters want shots nobody has on sale (or a recipe she can learn is in stock) and she can afford it, the planner sends her to town at priority 55: below her own supplies (potions, soulshots), gear and a zone change, above the trainer. It is blocked, and she keeps hunting, when she carries unsold goods or has no Scroll of Escape for the isle; there is no errand at all when the stock on sale already covers the demand, no money, or no recipe in reach, so she does not loop. A hunter's gear order is a craft errand too: with a wish quoted and the materials in reach she makes the trip for it, under the same blockers. A bot with no potions and no money to buy any is not picked for a raid.
 - **Price.** Never below production cost plus 1 adena. While a shop holds fewer shots than hunters want for `MerchantHoursOfStock` hours, the price is up to `MerchantMaxMarkup` (default 50%) above that, falling linearly as the shop fills; once it holds enough the price is the floor.
 - **Shops.** The shots are sold by two named phantoms, SatDShots in Gludio (D) and SatCShots in Giran (C); the town's crowd vendors do not sell them. The Merchant is a dwarf named Sateya, born at level 1 as a Dwarven Fighter, who becomes an Artisan.
 - **Travel.** Sateya pays no gatekeeper fee between towns (a merchant moves money by alt and goods by warehouse); only the gatekeeper to Devil's Isle is charged, and that is free at or below `FreeTeleportLevel`.
-- **Priorities.** From level 20 it covers all D demand before it spends adena on its own gear; at level 40 it takes on C, still D first.
+- **Priorities.** From level 20 it covers all D demand before it spends adena on its own gear; at level 40 it takes on C, still D first, and so on up to S: the lowest grade's demand first. B and better crystals cost `MerchantBCrystalCost`, `MerchantACrystalCost` and `MerchantSCrystalCost` (the cheapest gear of the grade per crystal it breaks into, plus 10% tax). B and better shots sell in Giran.
 - **Simplified for the first version.** The Merchant's trips between towns (Giran for materials, Gludio to sell) cost no gatekeeper fee. This stands in for how a min-maxing merchant plays: a character under level 41 uses the free gatekeepers for the shopping trips, and the warehouse or a second account moves goods, so the real merchant pays almost nothing to move. Modeling that alt and warehouse network would add a lot of complexity, so the first version just charges nothing. Only her trip to Devil's Isle follows the normal fee rule (free at or below `FreeTeleportLevel`).
 - **Her class path.** She crafts as an Artisan (level 20), a Warsmith (level 40) and a Maestro (level 76). Her class change comes first like any bot's, before her shopping and crafting. After a crafting trip she visits her trainer for any skills that wait, since crafting comes before the trainer in the town errands.
 - **Not yet.** Hunters do not buy from these shops yet (they hunt without shots when out); the Merchant does not drop its trips when it is a live character.

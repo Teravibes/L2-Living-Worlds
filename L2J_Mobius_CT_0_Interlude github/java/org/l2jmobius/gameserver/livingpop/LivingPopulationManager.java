@@ -205,7 +205,7 @@ public class LivingPopulationManager
 	private final Map<String, Map<Integer, Double>> _zoneItems = new ConcurrentHashMap<>(); // zone|level|spoiler -> sellable items per kill
 	private final TownStock _townStock = new TownStock(); // the items each town holds (what cold bots hunted and sold there)
 	private final TownStockDao _townStockDao = new TownStockDao();
-	private static final Set<Integer> SHOT_ITEMS = Set.of(1463, 1464, 3948, 3949); // a Merchant's shots stay on sale until they sell
+	private static final Set<Integer> SHOT_ITEMS = ShotCrafting.RECIPES.stream().map(ShotCrafting.Recipe::shotItemId).collect(java.util.stream.Collectors.toUnmodifiableSet()); // a Merchant's shots stay on sale until they sell
 	private volatile MerchantConfig _merchant; // null = Merchants do not craft
 	private volatile Crafters.Weights _crafterWeights = Crafters.Weights.defaults(); // CrafterTrades: how the Artisan line bots share out shots and gear
 	private final ShotDemand _shotDemand = new ShotDemand(); // shots fired per hour by each town's hunters (what a Merchant produces for)
@@ -1374,6 +1374,56 @@ public class LivingPopulationManager
 		public long traderPrice(int itemId)
 		{
 			return (_catalog.vendorPrice(itemId) * _traders.pricePercent()) / 100L;
+		}
+
+		@Override
+		public Map<Integer, Long> usedGear(String town)
+		{
+			final GearCatalog gear = _gear;
+			if ((town == null) || !_townStockShops || (gear == null))
+			{
+				return Map.of();
+			}
+			final Map<Integer, Long> used = new HashMap<>();
+			final Map<Integer, Long> reserved = _requests.reserved(-1L); // what players' requests set aside is never sold to a bot
+			// Only what the trader holds: a crafter's parked piece belongs to the hunter it was made for.
+			_townStock.totals().getOrDefault(town, Map.of()).forEach((itemId, count) ->
+			{
+				final long free = _townStock.count(town, TownStock.TRADER, itemId) - reserved.getOrDefault(itemId, 0L);
+				if ((free > 0L) && (gear.piece(itemId) != null))
+				{
+					used.put(itemId, free);
+				}
+			});
+			return used;
+		}
+
+		@Override
+		public long usedPrice(int itemId)
+		{
+			// What the town's SELL stores ask, at the middle of their range, never below what the trader paid.
+			final GearCatalog gear = _gear;
+			final long shop = (gear == null) ? 0L : gear.vendorPrice(itemId);
+			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+			final long vendor = (item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L);
+			if (shop <= 0L)
+			{
+				return Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no shop sells it: the stores' lowest price
+			}
+			return TownStock.shopListPrice(shop, vendor, _traders.pricePercent(), (_shopPriceMin + _shopPriceMax) / 200.0);
+		}
+
+		@Override
+		public boolean buyUsed(ColdBot bot, String town, int itemId, long price)
+		{
+			// From the trader's own stock only (it paid for it once: the price leaves the bot economy, as for a player buyer), never what a player's request set aside.
+			if (((_townStock.count(town, TownStock.TRADER, itemId) - _requests.reserved(-1L).getOrDefault(itemId, 0L)) <= 0L) || (_townStock.take(town, TownStock.TRADER, itemId, 1) == null))
+			{
+				return false;
+			}
+			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, 1L, price);
+			syncShopkeepers();
+			return true;
 		}
 
 		@Override
@@ -3604,8 +3654,8 @@ public class LivingPopulationManager
 
 	private void seed(long now)
 	{
-		// Grow toward the target in waves, like new players arriving: at least BirthBatch bots now (more for a large
-		// population, so all arrive within about three hours), the next wave after BirthIntervalMinutes. Every bot starts
+		// Grow toward the target in waves, like new players arriving: BirthBatch bots now (more for a large population
+		// when BirthSpreadHours is set, so all arrive within that time), the next wave after BirthIntervalMinutes. Every bot starts
 		// at level 1, so the waves spread the population's levels out over time.
 		// New bots take the starting classes the population has least of and a random name no character uses.
 		final int wanted = Math.max(0, _populationTarget);
@@ -3618,7 +3668,7 @@ public class LivingPopulationManager
 		{
 			return;
 		}
-		final int needed = (missing <= 0) ? 0 : LivingPopulationConfig.birthWave(_config.birthBatch(), _config.birthIntervalMs(), wanted, missing);
+		final int needed = (missing <= 0) ? 0 : LivingPopulationConfig.birthWave(_config.birthBatch(), _config.birthIntervalMs(), _config.birthSpreadMs(), wanted, missing);
 		_nextBirthAt = now + _config.birthIntervalMs();
 		final Set<String> existing = new HashSet<>();
 		final Map<Integer, Integer> classes = new HashMap<>();
@@ -4692,6 +4742,13 @@ public class LivingPopulationManager
 	}
 
 
+	/** @return whether the bot attacks in a party fight: healers and buffers do not, the Warcryer line does (BotParties.swings) */
+	private static boolean swingsInParty(ColdBot bot)
+	{
+		final org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass playerClass = org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass.getPlayerClass(bot.getClassId());
+		return BotParties.swings(bot.getClassId(), (playerClass != null) && org.l2jmobius.gameserver.managers.PhantomManager.roleForClass(playerClass).isSupport());
+	}
+
 	/**
 	 * Real parties of living bots, once a tick on the resolver thread: members that have a reason leave (an urgent errand
 	 * took them away, a player's party, deaths, level drift or their rolled time), a party of one breaks up, then the bots
@@ -4751,6 +4808,17 @@ public class LivingPopulationManager
 					changed.add(member);
 				}
 			}
+			if ((members.size() >= 2) && members.stream().noneMatch(LivingPopulationManager::swingsInParty))
+			{
+				// Healers and buffers alone kill nothing (ColdParty: they do not attack): they part and hunt on their own (FPC-441).
+				for (ColdBot member : members)
+				{
+					member.setParty(0L, 0L);
+					member.getDecisions().add(now, null, "Left its party: nobody in it attacks, so it hunts on alone");
+					changed.add(member);
+				}
+				members.clear();
+			}
 			if (members.size() == 1)
 			{
 				final ColdBot last = members.get(0);
@@ -4780,7 +4848,7 @@ public class LivingPopulationManager
 				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> m.isHotLock() || _handoff.isHot(m.getId()));
 				if (open)
 				{
-					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty(), free, bot.getClanId()));
+					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty(), free, bot.getClanId(), swingsInParty(bot)));
 					byId.put(bot.getId(), bot);
 				}
 			}
@@ -8074,6 +8142,10 @@ public class LivingPopulationManager
 				bot.setZ(next.z());
 				events.add(new DecisionLog.Event("spot-dry", "Its spot in " + zone.name() + " ran dry, so it moves to another"));
 			}
+			if (!spanDied && (life != null))
+			{
+				ColdLife.zoneHunted(bot, zone, kills, huntedMs, now, life, events); // a zone with nothing it can fight is left (FPC-438)
+			}
 			assignWanted(bot, bot.getLevel(), now, events);
 		}
 		if ((result != null) && (life != null))
@@ -8180,7 +8252,11 @@ public class LivingPopulationManager
 		{
 			final int shot = shotOf(bot, (_combat != null) ? _combat.tierStep() : _config.gearTierLevelStep());
 			final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shot);
-			_shotDemand.record((recipe == null) ? bot.getTown() : recipe.saleTown(), shot, result.shots(), result.shots(), now);
+			// What it would have fired with shots in its bag, not only what it fired: a bot hunting without (nobody sells its grade)
+			// still asks for them, or no crafter ever learns the recipe and the shelf stays empty (as 2.0's recordShotDemand).
+			final double perKill = (bot.getShotsPerKill() > 0.0) ? bot.getShotsPerKill() : economyParams.soulshotsPerKill();
+			final long wanted = bot.isRewardClaimed() ? Math.max(result.shots(), Math.round(kills * Math.max(0.0, perKill))) : result.shots();
+			_shotDemand.record((recipe == null) ? bot.getTown() : recipe.saleTown(), shot, result.shots(), wanted, now);
 			if (zone != null)
 	{
 		bot.setShotsPerKill(result.shots() / kills);
@@ -12553,7 +12629,11 @@ public class LivingPopulationManager
 		final ColdLife.Context life = _handoff.life();
 		final LivingPartyTravel travel = new LivingPartyTravel((life == null) ? null : life.catalog(), (life == null) ? 120.0 : life.travel().moveSpeed(), (life == null) ? 0 : life.travel().freeTeleportLevel());
 		_handoff.setPartied(bot, true);
-		PhantomManager.getInstance().adoptLivingForParty(live);
+		synchronized (live) // the bot party sync adopts under this lock too: it cannot slip in between the two
+		{
+			PhantomPartyManager.getInstance().leaveLivingBotParty(live); // out of its bots' party AI before the player's takes it
+			PhantomManager.getInstance().adoptLivingForParty(live);
+		}
 		if (!PhantomPartyManager.getInstance().joinFromTownFake(owner, live, lastSeen -> _handoff.setPartied(bot, false), travel))
 		{
 			return; // released at once: back on its own

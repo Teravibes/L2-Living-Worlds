@@ -42,6 +42,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Predicate;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -525,6 +526,7 @@ public class PhantomPartyManager
 		// A member that reaches its owner its own way while far (a Living Population bot travelling on the clock): true
 		// while it is still on the way, and the party behavior (follow, assist, catch-up teleport) stands aside.
 		BiPredicate<Player, Player> travel;
+		boolean livingParty; // a Living Population bot in a party of living bots: the owner is the living leader, not a player
 		long pendingSince; // spawn time; despawn if never invited within RECRUIT_TIMEOUT
 		boolean olympiadHeld; // waiting while the owner is in an Olympiad match; rejoins the owner's party after it
 		long graceUntil;
@@ -1074,7 +1076,7 @@ public class PhantomPartyManager
 	public Player getRecruitOwner(Player member)
 	{
 		final Member state = (member != null) ? _members.get(member.getObjectId()) : null;
-		return ((state != null) && state.partied) ? state.owner : null;
+		return ((state != null) && state.partied && !state.livingParty) ? state.owner : null; // a living leader is no player to credit
 	}
 
 	/**
@@ -1217,6 +1219,84 @@ public class PhantomPartyManager
 	}
 
 	/**
+	 * Runs this party AI for a hot Living Population bot in a party of living bots, the living leader as its owner (it is
+	 * already in the leader's game party; see {@link PhantomManager#livingPartyAi}). The leader keeps its own hunter logic
+	 * and waits for its members like an autopilot leader. Nothing is said in chat (no player hears it). On release the bot
+	 * goes back to its own life and {@code afterRelease} runs. Calling it again with a new leader moves the bot over.
+	 * @return whether the party AI drives the bot now
+	 */
+	public boolean joinLivingBotParty(Player leader, Player member, Runnable afterRelease)
+	{
+		synchronized (member)
+		{
+			return joinLivingBotPartyLocked(leader, member, afterRelease);
+		}
+	}
+
+	private boolean joinLivingBotPartyLocked(Player leader, Player member, Runnable afterRelease)
+	{
+		final Member existing = _members.get(member.getObjectId());
+		if (existing != null)
+		{
+			if (existing.livingParty)
+			{
+				existing.owner = leader; // the party's leader changed
+			}
+			return existing.livingParty;
+		}
+		if (!member.isInParty() || (member.getParty() != leader.getParty()) || PhantomManager.getInstance().isRecruited(member))
+		{
+			return false; // a player's recruit (taken between the sync's look and now) stays the player's
+		}
+		if (member.calculateDistance2D(leader) > CATCHUP_TP_RANGE)
+		{
+			return false; // not on the leader yet: the follow would teleport it there for free; it walks in on its own first
+		}
+		Member state = null;
+		try
+		{
+			final PartyRole role = PhantomManager.getInstance().adoptFriendForParty(member);
+			if (role == null)
+			{
+				return false;
+			}
+			state = new Member(member, role);
+			state.owner = leader;
+			state.partied = true;
+			state.livingParty = true;
+			state.afterRelease = lastSeen -> afterRelease.run();
+			parkPanicButtons(state);
+			PhantomPlaystyleEngine.parkAutoSkills(member, state.play, role.name()); // the playstyle engine owns offensive casting, like any recruit
+			_members.put(member.getObjectId(), state);
+		}
+		catch (Exception e)
+		{
+			// Half adopted: undo it the way a release does, so the bot goes back to its own hunt instead of standing idle.
+			LOGGER.log(Level.WARNING, "PhantomPartyManager: could not hand " + member.getName() + " to its living party's AI", e);
+			if (state != null)
+			{
+				restoreAutoSkills(state);
+			}
+			PhantomManager.getInstance().despawnRecruit(member);
+			afterRelease.run();
+			return false;
+		}
+		ensureFollow(state);
+		startTicking();
+		return true;
+	}
+
+	/** Lets a living bot out of its living party's AI at once (it is cooling, or a player's invite takes it). */
+	public void leaveLivingBotParty(Player member)
+	{
+		final Member state = _members.get(member.getObjectId());
+		if ((state != null) && state.livingParty)
+		{
+			release(state, false);
+		}
+	}
+
+	/**
 	 * Binds a party companion (a real player's own character that {@link PhantomManager#addCompanion} just brought into
 	 * the world) into the owner's party with the full recruited-member AI. Same path as a town fake, with nothing to
 	 * restore afterwards: the release despawns it, and PhantomManager saves it instead of deleting it.
@@ -1233,9 +1313,9 @@ public class PhantomPartyManager
 	public String handleWhisper(Player owner, Player member, String message)
 	{
 		final Member state = _members.get(member.getObjectId());
-		if ((state == null) || (owner == null) || (message == null))
+		if ((state == null) || (owner == null) || (message == null) || state.livingParty)
 		{
-			return null;
+			return null; // a living party's member takes no orders: it is no player's recruit
 		}
 		if (!tryCommand(state, owner, message, true)) // a whisper is always addressed to this one member
 		{
@@ -2325,7 +2405,7 @@ public class PhantomPartyManager
 	/** Speaks a member reply after a short human-like pause, on party chat if partied else a whisper. */
 	private void deliver(Member state, String text)
 	{
-		if ((text == null) || text.isEmpty())
+		if ((text == null) || text.isEmpty() || state.livingParty)
 		{
 			return;
 		}
@@ -2370,6 +2450,10 @@ public class PhantomPartyManager
 	 */
 	private void speakEvent(Member state, boolean asShout, String situation, String fallback)
 	{
+		if (state.livingParty)
+		{
+			return; // a party of living bots has no player to talk to: no brain call, no chat
+		}
 		final int memberId = state.npc.getObjectId();
 		final String ownerName = (state.owner != null) ? state.owner.getName() : "";
 		final PartyRole role = state.role;
@@ -2780,6 +2864,12 @@ public class PhantomPartyManager
 		final Player npc = state.npc;
 		final Player owner = state.owner;
 
+		// A living party is the bots' own: the AI lets go as soon as the bot or its leader leaves it or goes about its own life.
+		if (state.livingParty && !PhantomManager.getInstance().livingPartyHolds(npc, owner))
+		{
+			release(state, false);
+			return false;
+		}
 		if (!isPartiedWith(state) && state.expelled)
 		{
 			// The leader kicked it: leave as before, without trying to put it back.
@@ -7789,7 +7879,7 @@ public class PhantomPartyManager
 			{
 				return member; // a fallen human - top priority
 			}
-			if ((botCorpse == null) && _members.containsKey(member.getObjectId()))
+			if ((botCorpse == null) && (_members.containsKey(member.getObjectId()) || (state.livingParty && (member == state.owner))))
 			{
 				botCorpse = member; // a fallen recruited member - raise once no human needs it
 			}
@@ -9719,7 +9809,7 @@ public class PhantomPartyManager
 		}
 		try
 		{
-			if (npc.isInParty())
+			if (npc.isInParty() && !state.livingParty) // a living party's game party is the module's to change (HotColdHandoff)
 			{
 				npc.getParty().removePartyMember(npc, PartyMessageType.LEFT);
 			}

@@ -1131,8 +1131,9 @@ const PANELS = [
       {key:"Enabled", master:true, label:"Run the simulation", type:"bool", default:"True", short:"Master switch for the whole Living Population.", help:"Master switch for the whole Living Population. Restart required."},
       {heading:"Population"},
       {key:"PopulationSize", label:"Number of bots", type:"int", default:"500", unit:"bots", short:"Raising it adds bots in waves.", help:"How many bots the world holds. Raising it adds bots in waves (below). Lowering it here removes none: use Reduce in the monitor's Overview to remove bots."},
-      {key:"BirthBatch", parent:"PopulationSize", label:"New bots per wave", type:"int", default:"10", unit:"bots", short:"Born at level 1. 0: all at once.", help:"While the population is below the number of bots, at least this many are born at a time, at level 1 in their starting village. A large population gets bigger waves so every bot arrives within about three hours. 0 = all at once."},
+      {key:"BirthBatch", parent:"PopulationSize", label:"New bots per wave", type:"int", default:"10", unit:"bots", short:"Born at level 1. 0: all at once.", help:"While the population is below the number of bots, this many are born at a time, at level 1 in their starting village. 0 = all at once."},
       {key:"BirthIntervalMinutes", parent:"PopulationSize", label:"Time between waves", type:"int", default:"20", unit:"min", short:"Spreads levels out, like new players joining.", help:"Time between waves of new bots. Waves spread the levels out, like new players joining over time."},
+      {key:"BirthSpreadHours", parent:"PopulationSize", label:"Arrive within", type:"int", default:"0", unit:"h", short:"0: off, waves stay at New bots per wave.", help:"Longest the whole population may take to arrive. When set, a large population gets waves bigger than New bots per wave so every bot is born within about this time (3 h with 500 bots and 20 minute waves gives about 56 per wave). 0 = off."},
       {heading:"Leveling"},
       {key:"DirectorEnabled", label:"Level director", type:"bool", default:"True", short:"Bots below the goal level faster, above it slower.", help:"Steer bot leveling toward a target level: bots below it level faster, bots above it slower."},
       {key:"DirectorLevelGoal", parent:"DirectorEnabled", label:"Level goal", type:"int", default:"0", unit:"lv", short:"0 follows the online players' level.", help:"The level the director steers toward. 0 = follow the online players' level; any other number is a fixed goal."},
@@ -1151,6 +1152,12 @@ const PANELS = [
       {key:"SkillTraining", label:"Skill training", type:"bool", default:"True", short:"Learn from trainers with SP and adena.", help:"Bots learn skills from their trainer with SP and adena instead of knowing every skill of their level."},
       {key:"GearSlots", label:"Gear per slot", type:"bool", default:"True", short:"Buy and wear gear piece by piece.", help:"Bots buy and wear gear piece by piece and wear better drops."},
       {key:"GearTrade", label:"Buy gear shops do not sell", type:"bool", default:"True", short:"At reference price, as if from a player.", help:"Gear no town shop sells is bought at its reference price as if from another player."},
+      {key:"NoGradeSoulshots", label:"Shots before D grade", type:"bool", default:"False", short:"Off: no soulshots bought at levels 1-19.", help:"No-grade soulshots cost about what a kill drops, so by default a bot buys none before D grade (it still fires the newbie reward's) and carries only a few potions (NoGradePotionStock). On: it buys them as before."},
+      {key:"TestShotsAtCost", label:"Test: shots at cost", type:"bool", default:"False", short:"Testing: bots buy any shots in town at their price.", help:"For tests only. On: every bot buys whatever shots it fires (D to S too) in town at their price, so a test is not slowed by bots hunting without shots. Off: D and better shots come only from the crafters' shop stock, and a bot hunts without them while nobody sells them."},
+      {key:"GearRules", label:"Gear rules", type:"bool", default:"False", short:"Weapon, then armor, then jewelry, one list a visit.", help:"ON: each town visit a bot buys from one shopping list: weapon first, then armor (chests ranked by role), then jewelry. Weapon and armor only at its own grade, jewelry one grade lower at most, small steps priced after resale, ties to the piece that pays back soonest, and outgrown pieces go to the town trader for other bots to buy. OFF (default): the planner as before (gear milestone, payback, then any stat upgrade)."},
+      {key:"GearJewelrySharePercent", parent:"GearRules", label:"Jewelry budget share", type:"int", default:"10", unit:"%", short:"Most a jewelry step may cost.", help:"After its first set, a jewelry step costs at most this share of what a bot can spend on gear."},
+      {key:"GearHorizonLevels", parent:"GearRules", label:"No buys before next grade", type:"int", default:"3", unit:"levels", short:"Levels before a grade with no weapon or armor buys.", help:"This many levels before its next grade a bot buys no weapon or armor that grade replaces, unless the piece is cheap (see small share)."},
+      {key:"GearSmallSharePercent", parent:"GearRules", label:"Small buy share", type:"int", default:"10", unit:"%", short:"Cheap enough to buy anyway.", help:"Before its next grade a piece costing at most this share of the gear budget is still bought."},
       {heading:"Monitor"},
       {key:"SnapshotIntervalSeconds", label:"Monitor update", type:"int", default:"5", unit:"sec", short:"Lower is fresher.", help:"How often the server writes what the Living Population monitor shows. Lower is fresher."},
     ]},
@@ -2796,10 +2803,12 @@ const state = {
 "AnalysisExport":"False",
 "AnalysisMaxMb":"50",
 "AnalysisSampleMinutes":"10",
+"ArmorRanksFile":"modules/living-population/data/armor_ranks.tsv",
 "ArrowBatch":"2000",
 "AvoidZoneMinutes":"60",
 "BirthBatch":"10",
 "BirthIntervalMinutes":"20",
+"BirthSpreadHours":"0",
 "BlessedSpiritshotDamage":"2.0",
 "BlessedSpiritshotShare":"0.0",
 "BotFishingChampionshipCatches":"20",
@@ -2858,7 +2867,12 @@ const state = {
 "FightLog":"False",
 "FreeBuffSuite":"False",
 "FreeTeleportLevel":"-1",
+"GearArmorTie":"3",
+"GearHorizonLevels":"3",
+"GearJewelrySharePercent":"10",
+"GearRules":"False",
 "GearSlots":"True",
+"GearSmallSharePercent":"10",
 "GearTierLevelStep":"10",
 "GearTrade":"True",
 "GearUpgradeCost":"50000",
@@ -2889,6 +2903,8 @@ const state = {
 "MaxKillsPerMinute":"24",
 "MaxLevel":"80",
 "MeleeAttackSeconds":"1.4",
+"MerchantACrystalCost":"12793",
+"MerchantBCrystalCost":"6382",
 "MerchantCCrystalCost":"2799",
 "MerchantCraftMinutes":"30",
 "MerchantCrafting":"True",
@@ -2905,6 +2921,7 @@ const state = {
 "MerchantMaxMarkup":"0.5",
 "MerchantMeetMinutes":"20",
 "MerchantReadyHours":"6",
+"MerchantSCrystalCost":"22000",
 "MerchantShopLegSeconds":"120",
 "MerchantSoulOrePrice":"275",
 "MerchantSpiritOrePrice":"440",
@@ -2915,6 +2932,8 @@ const state = {
 "MerchantWorkingCapital":"3000000",
 "MinDeathFactor":"0.25",
 "MoveSpeed":"120",
+"NoGradePotionStock":"5",
+"NoGradeSoulshots":"False",
 "OverflowCap":"20",
 "OverflowCaps":"",
 "OverflowMinutes":"60",
@@ -2996,6 +3015,7 @@ const state = {
 "SpiritshotDamage":"1.41",
 "SpiritshotsPerKill":"2",
 "StartingBuffs":"True",
+"TestShotsAtCost":"False",
 "TownStockHalfLifeHours":"1.0",
 "TownStockShops":"True",
 "TraderCap":"5",
@@ -3814,8 +3834,10 @@ function lpClanGoalsHtml(c){
     const share = Math.max(0, Math.min(100, Math.round(100 * (Number(g.progress) || 0) / need)));
     const since = g.setAt ? ('since ' + new Date(Number(g.setAt)).toLocaleString()) : '';
     const budget = Number(g.budget);
-    const spent = (budget >= 0 && g.budget !== undefined) ? ('spent ' + (Number(g.spent) || 0).toLocaleString() + ' of ' + budget.toLocaleString() + ' adena') : '';
-    const sub = [g.kind === 'craft' ? ('materials ' + (Number(g.progress) || 0) + ' / ' + need) : '', spent, since].filter(Boolean).join(' \u00b7 ');
+    // A goal that buys nothing (a level paid in SP and adena, a raid) shows what it waits on instead of a budget.
+    const spent = (g.spends !== false && budget >= 0 && g.budget !== undefined) ? ('spent ' + (Number(g.spent) || 0).toLocaleString() + ' of ' + budget.toLocaleString() + ' adena') : '';
+    const waits = g.waits ? String(g.waits) : '';
+    const sub = [g.kind === 'craft' ? ('materials ' + (Number(g.progress) || 0) + ' / ' + need) : '', spent, waits, since].filter(Boolean).join(' \u00b7 ');
     return '<div class="lp-row"' + (Number(g.forBot) > 0 ? ' data-lp-bot="' + escapeHtml(String(g.forBot)) + '"' : '') + '>' +
       '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(g.text)) + ' <span class="lp-muted">' + escapeHtml(kinds[g.kind] || String(g.kind)) + '</span></div>' +
       '<div class="lp-row-sub">' + escapeHtml(sub) + '</div></div>' +

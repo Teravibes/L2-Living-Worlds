@@ -41,10 +41,10 @@ public final class MerchantPlanner
 			this(recipe, crafts, shots, cost, 0L);
 		}
 
-		/** @return the crystal item its crafts use (D or C) */
+		/** @return the crystal item its crafts use (of the shot's grade) */
 		public int crystalItem()
 		{
-			return Crystallizer.Yield.crystalItem(recipe.cGrade() ? 2 : 1);
+			return Crystallizer.Yield.crystalItem(recipe.grade());
 		}
 	}
 
@@ -78,18 +78,25 @@ public final class MerchantPlanner
 	 */
 	public static Plan decide(int known, int level, Map<Integer, Double> wantedPerHour, Map<Integer, Long> onSale, double hoursOfStock, long maxCrafts, long budget, ShotCrafting.Prices prices, Map<Integer, Long> ownCrystals, boolean fallback)
 	{
-		// D grade first: the Merchant covers all D demand before it turns to C.
-		final Plan d = decide(known, level, wantedPerHour, onSale, hoursOfStock, maxCrafts, budget, prices, false, ownCrystals, fallback);
-		return (d != null) ? d : decide(known, level, wantedPerHour, onSale, hoursOfStock, maxCrafts, budget, prices, true, ownCrystals, fallback);
+		// The lowest grade first: the Merchant covers all D demand before she turns to C, all C before B, and so on.
+		for (int grade = 1; grade <= 5; grade++)
+		{
+			final Plan plan = decide(known, level, wantedPerHour, onSale, hoursOfStock, maxCrafts, budget, prices, grade, ownCrystals, fallback);
+			if (plan != null)
+			{
+				return plan;
+			}
+		}
+		return null;
 	}
 
-	private static Plan decide(int known, int level, Map<Integer, Double> wantedPerHour, Map<Integer, Long> onSale, double hoursOfStock, long maxCrafts, long budget, ShotCrafting.Prices prices, boolean cGrade, Map<Integer, Long> ownCrystals, boolean fallback)
+	private static Plan decide(int known, int level, Map<Integer, Double> wantedPerHour, Map<Integer, Long> onSale, double hoursOfStock, long maxCrafts, long budget, ShotCrafting.Prices prices, int grade, Map<Integer, Long> ownCrystals, boolean fallback)
 	{
 		Plan best = null;
 		double bestGap = 0.0;
 		for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)
 		{
-			if ((recipe.cGrade() != cGrade) || ((known & ShotCrafting.bit(recipe)) == 0) || (level < recipe.minLevel()))
+			if ((recipe.grade() != grade) || ((known & ShotCrafting.bit(recipe)) == 0) || (level < recipe.minLevel()))
 			{
 				continue;
 			}
@@ -99,11 +106,11 @@ public final class MerchantPlanner
 				continue;
 			}
 			final long cost = ShotCrafting.craftCost(recipe, prices);
-			final long crystalCost = recipe.crystals() * (recipe.cGrade() ? prices.cCrystal() : prices.dCrystal());
+			final long crystalCost = recipe.crystals() * prices.crystal(grade);
 			final long oreCost = cost - crystalCost;
 			final long wantedCrafts = Math.min(maxCrafts, (long) Math.ceil(gap / recipe.perCraft()));
 			// The crafts its own crystals cover cost only the ore; the rest cost the whole recipe, if it may buy crystals at all.
-			final long own = (recipe.crystals() > 0) ? (Math.max(0L, ownCrystals.getOrDefault(Crystallizer.Yield.crystalItem(cGrade ? 2 : 1), 0L)) / recipe.crystals()) : 0L;
+			final long own = (recipe.crystals() > 0) ? (Math.max(0L, ownCrystals.getOrDefault(Crystallizer.Yield.crystalItem(grade), 0L)) / recipe.crystals()) : 0L;
 			final long cheap = Math.min(wantedCrafts, Math.min(own, (oreCost > 0L) ? (budget / oreCost) : wantedCrafts));
 			final long left = budget - (cheap * oreCost);
 			final long bought = !fallback ? 0L : Math.min(wantedCrafts - cheap, (cost > 0L) ? (left / cost) : 0L);

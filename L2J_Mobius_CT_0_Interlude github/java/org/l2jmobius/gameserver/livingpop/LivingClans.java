@@ -257,6 +257,8 @@ public final class LivingClans
 	private static volatile Map<Integer, List<ColdBot>> MATES = Map.of();
 	private static volatile Map<Long, Integer> CLAN_OF = Map.of();
 	private static volatile Map<Integer, Map<Integer, Long>> WANTS = Map.of();
+	/** The SP each living clan leader keeps from its trainer for its clan's next level (FPC-439), by bot id (refreshed every pass). */
+	private static volatile Map<Long, Long> LEADER_SP = Map.of();
 
 	private final Random _random;
 	private final ColdBotDao _dao;
@@ -359,6 +361,12 @@ public final class LivingClans
 		{
 			return LivingClans.clanmatesFirst(crafter, wishes);
 		}
+
+		@Override
+		public long leaderSpToKeep(ColdBot bot)
+		{
+			return LivingClans.leaderSpToKeep(bot);
+		}
 	};
 
 	/** The module stopped: the server's hooks go back to the stock rules. */
@@ -373,6 +381,7 @@ public final class LivingClans
 			MATES = Map.of();
 			CLAN_OF = Map.of();
 			WANTS = Map.of();
+			LEADER_SP = Map.of();
 		}
 	}
 
@@ -948,6 +957,46 @@ public final class LivingClans
 	 * to the live character, which levels the clan through {@code levelUpClan} itself, paying real SP, adena and item.
 	 */
 	private synchronized void levelUp(List<ColdBot> bots, Map<Long, ColdBot> byChar)
+	{
+		try
+		{
+			levelUpClans(byChar);
+		}
+		finally
+		{
+			LEADER_SP = leaderSp(_book.entries(), byChar);
+		}
+	}
+
+	/**
+	 * Skill keep hook (ClanHooks.leaderSpToKeep, FPC-439): a leader whose clan is below the level it aims for keeps the SP the next level-up
+	 * takes (Clan.levelUpClan charges it to the leader), so its trainer does not spend it on skills before the clan can level.
+	 * @param bot the bot
+	 * @return the SP it keeps, 0 when it leads no living clan that still levels with SP
+	 */
+	public static long leaderSpToKeep(ColdBot bot)
+	{
+		return (ACTIVE == null) ? 0L : LEADER_SP.getOrDefault(bot.getId(), 0L);
+	}
+
+	/** @return the SP each living clan leader keeps for its clan's next level, by bot id */
+	private static Map<Long, Long> leaderSp(java.util.Collection<ClanRules.Entry> entries, Map<Long, ColdBot> byChar)
+	{
+		final Map<Long, Long> keep = new HashMap<>();
+		for (ClanRules.Entry entry : new ArrayList<>(entries))
+		{
+			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
+			final ColdBot leader = (clan == null) ? null : byChar.get((long) clan.getLeaderId());
+			final ClanRules.Cost cost = ((leader == null) || (clan.getLevel() >= entry.roll().ambition())) ? null : ClanRules.levelCost(clan.getLevel());
+			if ((cost != null) && (cost.sp() > 0L))
+			{
+				keep.put(leader.getId(), cost.sp());
+			}
+		}
+		return Map.copyOf(keep);
+	}
+
+	private void levelUpClans(Map<Long, ColdBot> byChar)
 	{
 		Map<Long, Player> hot = null;
 		for (ClanRules.Entry entry : new ArrayList<>(_book.entries()))
@@ -2976,7 +3025,36 @@ public final class LivingClans
 					sb.append(firstGoal ? "" : ",").append("{\"kind\":").append(ColdBotStatus.quote(goal.kind().name().toLowerCase()));
 					sb.append(",\"text\":").append(ColdBotStatus.quote(ClanGoalDirector.describe(goal, mates, _raids)));
 					sb.append(",\"forBot\":").append(goal.forBot()).append(",\"setAt\":").append(goal.setAt());
-					sb.append(",\"progress\":").append(goal.progress()).append(",\"need\":").append(goal.need()).append(",\"budget\":").append(goal.allowance()).append(",\"spent\":").append(goal.spent()).append('}');
+					sb.append(",\"progress\":").append(goal.progress()).append(",\"need\":").append(goal.need()).append(",\"budget\":").append(goal.allowance()).append(",\"spent\":").append(goal.spent());
+					// What the goal waits on and whether it buys with its budget at all (FPC-439): a level paid in SP and adena, and a raid, buy nothing.
+					final ClanRules.Cost cost = (goal.kind() == ClanGoals.Kind.LEVEL) ? ClanRules.levelCost(clan.getLevel()) : null;
+					sb.append(",\"spends\":").append((goal.kind() == ClanGoals.Kind.GEAR) || (goal.kind() == ClanGoals.Kind.CRAFT) || ((cost != null) && (cost.item() != 0)));
+					if (cost != null)
+					{
+						final StringBuilder waits = new StringBuilder("the level-up takes");
+						if (cost.sp() > 0L)
+						{
+							waits.append(' ').append(DecisionLog.num(cost.sp())).append(" SP from the leader");
+							if (leaderBot != null)
+							{
+								waits.append(" (has ").append(DecisionLog.num(leaderBot.getSp())).append(')');
+							}
+						}
+						if (cost.adena() > 0L)
+						{
+							waits.append((cost.sp() > 0L) ? " and " : " ").append(DecisionLog.num(cost.adena())).append(" adena from the treasury");
+						}
+						if (cost.item() != 0)
+						{
+							waits.append((cost.sp() > 0L) ? " and " : " ").append("a ").append(ClanGoalDirector.name(cost.item()));
+						}
+						sb.append(",\"waits\":").append(ColdBotStatus.quote(waits.toString()));
+					}
+					else if (goal.kind() == ClanGoals.Kind.RAID)
+					{
+						sb.append(",\"waits\":").append(ColdBotStatus.quote("waits for a party of members in range of the boss"));
+					}
+					sb.append('}');
 					firstGoal = false;
 				}
 				sb.append("],\"log\":[");

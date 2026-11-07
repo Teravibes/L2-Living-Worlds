@@ -10,8 +10,8 @@ module is enabled.
   starting location, like a real new player. New bots spread evenly over the nine starting classes (fighters and
   mystics of every race, the Dwarf fighter) and get a random name no character uses. Bots from older versions
   named Human000 and so on are renamed on the next start, their characters too. A growing population is born in
-  waves (at least `BirthBatch` bots every `BirthIntervalMinutes`, bigger waves for a large population so all arrive
-  within about three hours), so levels spread out over time.
+  waves (`BirthBatch` bots every `BirthIntervalMinutes`; with `BirthSpreadHours` set, bigger waves for a large
+  population so all arrive within that time), so levels spread out over time.
 - Advances the population cheaply over time (the "cold" state): bots gain experience and level up as if
   hunting, with no actor spawned in the world.
 - Keeps the world peered to the online players (Phase 2 director): bots below the players' median level catch
@@ -404,8 +404,9 @@ keeps it.
 | `Enabled` | Master on/off switch (default `True`). |
 | `WorkOrders` | Adds the read-only Work Orders tab to the Community Board (see "Work Orders"). Default `True`. |
 | `PopulationSize` | Target number of bots (default 500). Raising it adds bots on the next start; lowering it removes none. |
-| `BirthBatch` | Fewest new bots born per wave while the population grows (0 = all at once). Default 10. A large population gets bigger waves so all bots arrive within about three hours. |
+| `BirthBatch` | New bots born per wave while the population grows (0 = all at once). Default 10. |
 | `BirthIntervalMinutes` | Minutes between waves of new bots. Default 20. |
+| `BirthSpreadHours` | Longest the whole population may take to arrive, in hours. When set, a large population gets waves bigger than `BirthBatch` to fit. Default 0 (off: waves are always `BirthBatch`). |
 | `DirectorLevelGoal` | Level the director pulls the population toward; 0 follows the online players. Default 0. |
 | `ColdResolveIntervalSeconds` | How often the resolver advances due bots. |
 | `ColdResolveBatch` | Maximum bots advanced per resolver tick (default 128, so 500 bots are each advanced about every two minutes). |

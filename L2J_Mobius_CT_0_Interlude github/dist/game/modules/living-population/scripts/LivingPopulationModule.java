@@ -117,6 +117,7 @@ public class LivingPopulationModule implements GameModule
 			context.config().getString("SnapshotFile", "log/LivingPopulation.json"), //
 			Math.max(0, context.config().getInt("BirthBatch", 10)), //
 			Math.max(60_000L, context.config().getLong("BirthIntervalMinutes", 20L) * 60_000L), //
+			Math.max(0L, context.config().getLong("BirthSpreadHours", 0L) * 3_600_000L), //
 			Math.max(0, context.config().getInt("DirectorLevelGoal", 0)));
 
 		// Phase 5: travel between zones and towns, shopping only in town, player-like supplies.

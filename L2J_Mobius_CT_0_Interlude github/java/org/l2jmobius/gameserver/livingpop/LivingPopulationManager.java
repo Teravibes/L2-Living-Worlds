@@ -3654,8 +3654,8 @@ public class LivingPopulationManager
 
 	private void seed(long now)
 	{
-		// Grow toward the target in waves, like new players arriving: at least BirthBatch bots now (more for a large
-		// population, so all arrive within about three hours), the next wave after BirthIntervalMinutes. Every bot starts
+		// Grow toward the target in waves, like new players arriving: BirthBatch bots now (more for a large population
+		// when BirthSpreadHours is set, so all arrive within that time), the next wave after BirthIntervalMinutes. Every bot starts
 		// at level 1, so the waves spread the population's levels out over time.
 		// New bots take the starting classes the population has least of and a random name no character uses.
 		final int wanted = Math.max(0, _populationTarget);
@@ -3668,7 +3668,7 @@ public class LivingPopulationManager
 		{
 			return;
 		}
-		final int needed = (missing <= 0) ? 0 : LivingPopulationConfig.birthWave(_config.birthBatch(), _config.birthIntervalMs(), wanted, missing);
+		final int needed = (missing <= 0) ? 0 : LivingPopulationConfig.birthWave(_config.birthBatch(), _config.birthIntervalMs(), _config.birthSpreadMs(), wanted, missing);
 		_nextBirthAt = now + _config.birthIntervalMs();
 		final Set<String> existing = new HashSet<>();
 		final Map<Integer, Integer> classes = new HashMap<>();

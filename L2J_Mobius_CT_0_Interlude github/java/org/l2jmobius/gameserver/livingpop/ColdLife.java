@@ -3276,7 +3276,13 @@ public final class ColdLife
 		{
 			return null;
 		}
-		return SkillPlanner.learn(context.skills().tree(bot.getClassId()), SkillPlanner.decode(bot.getSkills()), bot.getLevel(), bot.getSp(), budget);
+		return SkillPlanner.learn(context.skills().tree(bot.getClassId()), SkillPlanner.decode(bot.getSkills()), bot.getLevel(), trainableSp(bot), budget);
+	}
+
+	/** @return the SP it may spend at its trainer: a living clan leader keeps what its clan's next level takes (FPC-439) */
+	private static long trainableSp(ColdBot bot)
+	{
+		return Math.max(0L, bot.getSp() - ClanHooks.leaderSpToKeep(bot));
 	}
 
 	/**
@@ -3306,7 +3312,7 @@ public final class ColdLife
 			return;
 		}
 		final Map<Integer, Integer> known = SkillPlanner.decode(bot.getSkills());
-		final SkillPlanner.Lesson lesson = SkillPlanner.learn(context.skills().tree(bot.getClassId()), known, bot.getLevel(), bot.getSp(), trainingBudget(bot, bot.getAdena(), context));
+		final SkillPlanner.Lesson lesson = SkillPlanner.learn(context.skills().tree(bot.getClassId()), known, bot.getLevel(), trainableSp(bot), trainingBudget(bot, bot.getAdena(), context));
 		if (!lesson.any())
 		{
 			return;

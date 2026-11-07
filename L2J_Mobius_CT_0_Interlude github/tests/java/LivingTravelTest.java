@@ -7229,6 +7229,10 @@ public class LivingTravelTest
 		// Lifetime budget per goal (user decision, 2026-10-29).
 		final ClanGoals.Goal fresh = ClanGoals.assess(goal, 1_000_000L, 0L, goalSet);
 		check("clan goals: a new goal's allowance is its share of the treasury then", (goal.allowance() == -1L) && (fresh.allowance() == 300_000L) && (fresh.base() == 1_000_000L) && (fresh.spent() == 0L) && (ClanGoals.spendable(goal, 1_000_000L, 0L, goalSet) == 0L));
+		// FPC-439: a goal that bought nothing follows its share of the treasury now (Xanuranor's Mage Staff waited at 221,740 while the
+		// treasury had grown to 1,163,850 with 650,000 kept for the level-up).
+		final ClanGoals.Goal unspent = ClanGoals.assess(ClanGoals.assess(goal, 871_740L, 650_000L, goalSet), 1_163_850L, 650_000L, goalSet);
+		check("clan goals: an unspent goal's allowance follows the treasury, never the level-up money", (ClanGoals.assess(goal, 871_740L, 650_000L, goalSet).allowance() == 221_740L) && (unspent.allowance() == 349_155L) && (unspent.base() == 1_163_850L) && (ClanGoals.spendable(unspent, 1_163_850L, 650_000L, goalSet) == 349_155L) && (ClanGoals.assess(unspent, 700_000L, 650_000L, goalSet).allowance() == 50_000L) && ClanGoals.assess(unspent, 1_163_850L, 650_000L, goalSet).equals(unspent));
 		final ClanGoals.Goal spentSome = fresh.spending(250_000L);
 		check("clan goals: a goal spends what is left of its allowance, never more than its share of the treasury now", (ClanGoals.spendable(spentSome, 750_000L, 0L, goalSet) == 50_000L) && (ClanGoals.spendable(spentSome, 100_000L, 0L, goalSet) == 30_000L) && (ClanGoals.spendable(spentSome, 750_000L, 740_000L, goalSet) == 10_000L) && (ClanGoals.spendable(spentSome.spending(50_000L), 750_000L, 0L, goalSet) == 0L));
 		check("clan goals: the allowance is not set again while the treasury has not doubled", ClanGoals.assess(spentSome, 1_900_000L, 0L, goalSet).equals(spentSome) && !ClanGoals.raiseDue(1_000_000L, 1_999_999L, goalSet) && ClanGoals.raiseDue(1_000_000L, 2_000_000L, goalSet) && !ClanGoals.raiseDue(1_000_000L, 5_000_000L, new ClanGoals.Settings(1, 3, 1L, 30.0, 50.0, 120.0, true, 1L, 5, 1L, 0.0)));

@@ -3834,8 +3834,10 @@ function lpClanGoalsHtml(c){
     const share = Math.max(0, Math.min(100, Math.round(100 * (Number(g.progress) || 0) / need)));
     const since = g.setAt ? ('since ' + new Date(Number(g.setAt)).toLocaleString()) : '';
     const budget = Number(g.budget);
-    const spent = (budget >= 0 && g.budget !== undefined) ? ('spent ' + (Number(g.spent) || 0).toLocaleString() + ' of ' + budget.toLocaleString() + ' adena') : '';
-    const sub = [g.kind === 'craft' ? ('materials ' + (Number(g.progress) || 0) + ' / ' + need) : '', spent, since].filter(Boolean).join(' \u00b7 ');
+    // A goal that buys nothing (a level paid in SP and adena, a raid) shows what it waits on instead of a budget.
+    const spent = (g.spends !== false && budget >= 0 && g.budget !== undefined) ? ('spent ' + (Number(g.spent) || 0).toLocaleString() + ' of ' + budget.toLocaleString() + ' adena') : '';
+    const waits = g.waits ? String(g.waits) : '';
+    const sub = [g.kind === 'craft' ? ('materials ' + (Number(g.progress) || 0) + ' / ' + need) : '', spent, waits, since].filter(Boolean).join(' \u00b7 ');
     return '<div class="lp-row"' + (Number(g.forBot) > 0 ? ' data-lp-bot="' + escapeHtml(String(g.forBot)) + '"' : '') + '>' +
       '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(g.text)) + ' <span class="lp-muted">' + escapeHtml(kinds[g.kind] || String(g.kind)) + '</span></div>' +
       '<div class="lp-row-sub">' + escapeHtml(sub) + '</div></div>' +

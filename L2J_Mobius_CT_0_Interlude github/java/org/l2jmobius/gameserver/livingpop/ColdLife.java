@@ -4233,6 +4233,46 @@ public final class ColdLife
 		return best;
 	}
 
+	/** How long a bot hunts a zone without a single kill before it leaves it (FPC-438). */
+	public static final long DRY_ZONE_MS = 30L * 60 * 1000;
+
+	/**
+	 * A zone where the bot finds nothing it can fight (FPC-438): its hunting time there since its last kill adds up, and past
+	 * {@link #DRY_ZONE_MS} it stays away from the zone for the risk's avoid time (ColdRisk avoidZone), so the planner moves it to
+	 * another zone that fits. A kill, or another zone, starts the count again.
+	 * @param bot the bot
+	 * @param zone the zone it hunted
+	 * @param kills its kills in the span
+	 * @param huntedMs the span's hunting time
+	 * @param now the sim time
+	 * @param context the world
+	 * @param events its decisions
+	 * @return whether it gave up on the zone
+	 */
+	public static boolean zoneHunted(ColdBot bot, Zone zone, double kills, long huntedMs, long now, Context context, List<DecisionLog.Event> events)
+	{
+		if ((zone == null) || zone.isStarter() || (kills > 0))
+		{
+			if (bot.getDryZone() != null)
+			{
+				bot.setDry(null, 0L);
+			}
+			return false;
+		}
+		final long dry = (zone.name().equals(bot.getDryZone()) ? bot.getDryMs() : 0L) + Math.max(0L, huntedMs);
+		if (dry < DRY_ZONE_MS)
+		{
+			bot.setDry(zone.name(), dry);
+			return false;
+		}
+		bot.setDry(null, 0L);
+		final long avoidMs = ((context != null) && (context.risk() != null)) ? context.risk().avoidMs() : 3_600_000L;
+		final ColdRisk.State risk = bot.getRisk();
+		bot.setRisk(new ColdRisk.State(risk.huntedSinceRestMs(), risk.deathZone(), risk.zoneDeaths(), risk.lastDeathAt(), zone.name(), now + avoidMs));
+		events.add(new DecisionLog.Event(null, "Found nothing it could fight in " + zone.name() + " for " + minutes(dry) + " of hunting: stays away from it for " + minutes(avoidMs) + " and hunts another zone"));
+		return true;
+	}
+
 	/**
 	 * The stall check for every walked quest (class change, pet, side), FPC-434: hunting time on a hunt step that does not move adds up, and past the
 	 * limit the bot stops walking it. A class or pet quest then finishes on the flat quest timer (the bot hunts where it fits meanwhile) and pays its

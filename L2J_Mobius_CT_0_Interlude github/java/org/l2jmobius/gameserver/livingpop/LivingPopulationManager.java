@@ -8124,6 +8124,10 @@ public class LivingPopulationManager
 				bot.setZ(next.z());
 				events.add(new DecisionLog.Event("spot-dry", "Its spot in " + zone.name() + " ran dry, so it moves to another"));
 			}
+			if (!spanDied && (life != null))
+			{
+				ColdLife.zoneHunted(bot, zone, kills, huntedMs, now, life, events); // a zone with nothing it can fight is left (FPC-438)
+			}
 			assignWanted(bot, bot.getLevel(), now, events);
 		}
 		if ((result != null) && (life != null))

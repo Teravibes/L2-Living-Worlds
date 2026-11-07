@@ -3621,6 +3621,19 @@ public class LivingTravelTest
 		// FPC-419: a hunt mapped to a zone above the bot's reach (Tanor Canyon, monsters 46 to 51, for a level 40 second-class quest) is drawn where it hunts.
 		final ZoneCatalog.Zone tanor = shipped.zone("Tanor Canyon");
 		check("Tanor Canyon is out of a level 40 bot's reach for a quest hunt, within a level 43 bot's, and a zone with no monster level never is", (tanor != null) && ColdLife.questOutOfReach(40, tanor) && !ColdLife.questOutOfReach(43, tanor) && !ColdLife.questOutOfReach(1, null));
+		// FPC-438: a zone takes one bot per two monsters it spawns at most, and a bot that finds nothing to fight leaves it.
+		final ZoneCatalog.Zone plateau = shipped.zone("The Immortal Plateau");
+		final ZoneCatalog.Zone forest = shipped.zone("Elven Forest");
+		check("The Immortal Plateau (11 monsters) takes 6 bots, the Elven Forest keeps the full ZoneCapacity, and 0 stays unlimited", (plateau != null) && (forest != null) && (ZoneChooser.capacityOf(plateau, 16) == 6) && (ZoneChooser.capacityOf(forest, 16) == 16) && (ZoneChooser.capacityOf(plateau, 0) == 0));
+		final ColdBot orc = bot(11, "The Immortal Plateau", 20_000L, 10L, 2L, 5000);
+		final List<DecisionLog.Event> dryLog = new ArrayList<>();
+		final boolean early = ColdLife.zoneHunted(orc, plateau, 0, 20L * 60_000L, 1_000L, null, dryLog);
+		final long dryAfter20 = orc.getDryMs();
+		ColdLife.zoneHunted(orc, plateau, 1, 5L * 60_000L, 2_000L, null, dryLog);
+		final boolean reset = (orc.getDryZone() == null);
+		ColdLife.zoneHunted(orc, plateau, 0, 20L * 60_000L, 3_000L, null, dryLog);
+		final boolean left = ColdLife.zoneHunted(orc, plateau, 0, 10L * 60_000L, 4_000L, null, dryLog);
+		check("20 minutes without a kill is not yet enough, a kill starts the count again, and 30 minutes makes it stay away from the zone", !early && (dryAfter20 == 20L * 60_000L) && reset && left && orc.getRisk().avoids("The Immortal Plateau", 5_000L) && dryLog.stream().anyMatch(e -> e.text().startsWith("Found nothing it could fight in The Immortal Plateau for 30 min")));
 		long tanorHunts = 0;
 		for (int quest : actual.planned())
 		{
@@ -5684,10 +5697,11 @@ public class LivingTravelTest
 		final ZoneCatalog catalog = catalog();
 		final ZoneCatalog.Town alpha = catalog.town("Alpha");
 		final Map<String, Integer> atLimit = new HashMap<>();
-		atLimit.put("Near Woods", 8);
+		// Near Woods spawns 4 monsters, so it takes 3 bots however high ZoneCapacity is (FPC-438: one bot per two monsters, at least 3).
+		atLimit.put("Near Woods", 3);
 		check("keeps a zone at its limit", "Near Woods".equals(ZoneChooser.choose(new ZoneChooser.Situation(16, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, atLimit, 8), catalog, null).zone().name()));
-		atLimit.put("Near Woods", 10);
-		check("leaves one a quarter over", "Far Hills".equals(ZoneChooser.choose(new ZoneChooser.Situation(16, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, atLimit, 8), catalog, null).zone().name()));
+		atLimit.put("Near Woods", 4);
+		check("leaves one a quarter over (and at least one) over its limit", "Far Hills".equals(ZoneChooser.choose(new ZoneChooser.Situation(16, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, atLimit, 8), catalog, null).zone().name()));
 		final ZoneChooser.Choice walk = ZoneChooser.walkFallback(new ZoneChooser.Situation(25, "Elf", null, alpha, 0L, null, 8), catalog);
 		check("the broke walk goes to the nearest fitting zone", (walk != null) && "Far Hills".equals(walk.zone().name()) && (walk.way() == ZoneChooser.Way.WALK) && (walk.fee() == 0L));
 		final Map<String, Integer> fullHills = new HashMap<>();

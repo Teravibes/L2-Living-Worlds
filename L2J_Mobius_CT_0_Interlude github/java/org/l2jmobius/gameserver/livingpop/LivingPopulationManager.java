@@ -11544,6 +11544,7 @@ public class LivingPopulationManager
 						}
 					}
 				}
+				leaveClanBeforeDelete(bot);
 				GameClient.deleteCharByObjId((int) bot.getCharId());
 			}
 			_bots.remove(bot);
@@ -11569,13 +11570,72 @@ public class LivingPopulationManager
 	}
 
 	/**
+	 * A removed bot leaves its clan before its character is deleted: the stock delete does not touch the clan, so the clan would keep a
+	 * member that no longer exists until the next restart. A leader stays: a living clan's leader goes when the reset dissolves the clan.
+	 */
+	private void leaveClanBeforeDelete(ColdBot bot)
+	{
+		final int charId = (int) bot.getCharId();
+		final Clan clan = (bot.getClanId() == 0L) ? null : ClanTable.getInstance().getClan((int) bot.getClanId());
+		if ((clan == null) || !clan.isMember(charId) || (clan.getLeaderId() == charId))
+		{
+			return;
+		}
+		try
+		{
+			clan.removeClanMember(charId, 0); // no join penalty: the character is deleted right after
+			bot.setClanId(0L);
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not take removed bot " + bot.getName() + " out of clan " + clan.getName() + ": " + e.getMessage(), e);
+		}
+	}
+
+	/**
+	 * The living clans end with the reset population ({@link LivingClans#dissolveAll}). With clans off, the book is read from its file,
+	 * so the clans the director made are dissolved all the same.
+	 */
+	private void dissolveClans()
+	{
+		try
+		{
+			final LivingClans clans = _clans;
+			final int dissolved;
+			if (clans != null)
+			{
+				dissolved = clans.dissolveAll();
+				saveClans();
+				saveClanQuests();
+			}
+			else
+			{
+				if (!Files.exists(clansFile()))
+				{
+					return;
+				}
+				final ClanRules.Book book = new ClanRules.Book();
+				book.decode(Files.readString(clansFile(), StandardCharsets.UTF_8));
+				dissolved = LivingClans.dissolveAll(book);
+				writeAtomic(clansFile(), book.encode());
+			}
+			LOGGER.info("LivingPopulation: population reset dissolved " + dissolved + " living clan(s).");
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not dissolve the living clans on the population reset: " + e.getMessage(), e);
+		}
+	}
+
+	/**
 	 * The second half of a population reset, once every bot is gone: the money and market counters, the town stock (its
 	 * rows are deleted on the save), the shot demand, the gear orders and the players' craft requests start from nothing
-	 * (an advance a player paid is refunded). Money owed to real players and the raid timers are kept. Births then refill
-	 * the population.
+	 * (an advance a player paid is refunded), and the living clans are dissolved (their castles freed). Money owed to real
+	 * players, real players' own clans and the raid timers are kept. Births then refill the population.
 	 */
 	private void wipeMarket()
 	{
+		dissolveClans(); // first: a stop after it finds the clans gone, and the book entries of gone clans are dropped at the next start
 		// A player's request is an order in the same book, and its materials or finished piece sit in the stock wiped below,
 		// so the requests are cancelled too: an advance the player paid comes back, and the player is told. The advance is
 		// paid when Sateya starts crafting, and that is also when the request leaves the open requests, so every player

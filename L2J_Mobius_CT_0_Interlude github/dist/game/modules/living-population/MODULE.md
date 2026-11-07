@@ -206,6 +206,38 @@ exactly what Giran gains, nobody is paid again, and nothing ever moves back.
   visit. With `MerchantCrafting = False` nobody makes shots, so the grocer sells them at their price, as before.
   `TestShotsAtCost = True` (testing only) has every bot buy whatever shots it fires in town at their price.
 
+## Gear rules (`GearRules`)
+
+How a bot chooses its gear the way a player does. **Off by default** (`GearRules = False`): bots then buy as before
+(the gear milestone, payback within a horizon, then the stat rule). On, the rules take the place of that planner:
+
+- **One shopping list a town visit:** weapon first, then armor (chest, legs, head, gloves, feet, shield), then jewelry.
+  A slot more than one grade behind its level (or empty) goes first.
+- **Grade floor:** weapon and armor only of the bot's own grade; jewelry at most one grade lower. Keeping last grade's
+  piece is fine when it ranks higher.
+- **Small steps:** each slot takes the best piece it can afford, priced at what it costs less what the outgoing piece
+  sells for, so it skips steps when its purse allows.
+- **Ties go to payback:** between two pieces the rules rank the same, it buys the one that earns its net price back
+  soonest by the gear valuation (the same valuation the old planner uses); without a valuation, the cheaper.
+- **Horizon:** `GearHorizonLevels` (3) before its next grade it buys no weapon or armor that grade would replace,
+  unless the piece costs at most `GearSmallSharePercent` (10%) of its budget. An empty or lagging slot is still filled.
+- **Jewelry:** never of a higher grade than the weapon or chest, a step behind them on its ladder (the first step is
+  always open: the first visit buys weapon, armor and jewelry together), and after the first set at most
+  `GearJewelrySharePercent` (10%) of the budget.
+- **Armor by role:** chests follow `data/armor_ranks.tsv` (`cd dist/game && python3 ../../tools/gear_data/rank_sets.py data tsv`):
+  heavy damage, tank, light, bow, mage and healer, scored against the best set for the role at that grade. Within
+  `GearArmorTie` (3) points of the best, sets rank by their second score. Mages and healers use the MP column when mana
+  holds them back (healers, nukers) and the cast column otherwise (buffers, summoners). The legs, head, gloves and feet
+  follow the chest's set; a heavy fighter may wear the light set its role ranks first. A dropped chest that ranks lower
+  is not put on.
+- **Two picks a slot:** it saves for the next step it cannot afford yet, and orders the best piece (the goal) from the
+  crafters.
+- **Second-hand gear (with town traders on):** the pieces it takes off go to the town trader while there is room (the
+  vendor otherwise), and other bots buy them out of the trader's stock at the stores' price, as a cheaper step. A piece a
+  crafter parked for a hunter is never sold this way.
+- Not changed by the rules: the grade save (`GradeSaveLevels`), shadow weapon coupons, crafter orders, clan hand-me-downs,
+  the trip gate, class fit and the weapon rules by class.
+
 ## Quests
 
 Living bots take the starter quests of levels 1 to 25, the way a new player does, for the adena and the items.

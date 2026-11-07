@@ -11178,9 +11178,10 @@ public class LivingPopulationManager
 	 * A real clan invited a character: when it is a living bot it answers like a player would, after a moment, with the party invite's
 	 * chance of saying yes (clans.ini ClanInviteAcceptPercent); the Merchant keeps her shop and never joins. Called by the invite
 	 * packet after the server's own join checks.
+	 * @param pledgeType the unit the invite is for (the main clan, the academy, a royal guard or an order of knights), as the invite packet sent it
 	 * @return whether the target is a living bot (the stock invite is skipped)
 	 */
-	public boolean onClanInvite(Player inviter, Player target)
+	public boolean onClanInvite(Player inviter, Player target, int pledgeType)
 	{
 		final LivingClans clans = _clans;
 		if (clans == null)
@@ -11202,7 +11203,7 @@ public class LivingPopulationManager
 				final double chance = RelationRules.withTrust(LivingClans.settings().inviteAcceptPercent() / 100.0, memory, RelationRules.settings());
 				final boolean accept = !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && !resented && (Rnd.nextDouble() < chance);
 				final int clanId = inviter.getClanId(); // the clan that invited, checked again at the answer
-				ThreadPool.schedule(() -> clans.answerInvite(bot, inviter, target, clanId, accept), Rnd.get(PARTY_ANSWER_MIN_MS, PARTY_ANSWER_MAX_MS));
+				ThreadPool.schedule(() -> clans.answerInvite(bot, inviter, target, clanId, pledgeType, accept), Rnd.get(PARTY_ANSWER_MIN_MS, PARTY_ANSWER_MAX_MS));
 				return true;
 			}
 		}

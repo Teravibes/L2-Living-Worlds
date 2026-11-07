@@ -3169,17 +3169,24 @@ public final class LivingClans
 	}
 
 	/**
-	 * A real player's clan invited a hot bot: it joins when the roll says yes (the same MANUAL chance as a party invite) and the clan has room.
-	 * Runs on the thread that answers, after the delay.
+	 * A real player's clan invited a hot bot: it joins the unit it was invited to when the roll says yes (the same MANUAL chance as a party invite)
+	 * and that unit has room. Runs on the thread that answers, after the delay.
 	 */
-	public synchronized void answerInvite(ColdBot bot, Player inviter, Player player, int clanId, boolean accept)
+	public synchronized void answerInvite(ColdBot bot, Player inviter, Player player, int clanId, int pledgeType, boolean accept)
 	{
 		// Checked again at the answer, as the server does when a player accepts (RequestAnswerJoinPledge): the clan that invited still
 		// stands and the inviter is still in it, the character is still the bot's live one, and the server's join rules still allow it.
 		final Clan clan = ClanTable.getInstance().getClan(clanId);
-		final boolean valid = (clan != null) && inviter.isOnline() && (inviter.getClan() == clan) && stillLive(bot, player) && clan.checkClanJoinCondition(inviter, player, 0);
-		if (accept && valid && (bot.getClanId() == 0L) && join(bot, clan)) // a second clan's invite answered in the same moment finds it taken
+		final boolean valid = (clan != null) && inviter.isOnline() && (inviter.getClan() == clan) && stillLive(bot, player) && clan.checkClanJoinCondition(inviter, player, pledgeType);
+		if (accept && valid && (bot.getClanId() == 0L) && join(bot, clan, pledgeType, player.getLevel(), player.getPlayerClass().level())) // a second clan's invite answered in the same moment finds it taken
 		{
+			// The live character takes the unit as RequestAnswerJoinPledge sets it (lines 84-91), as joinHot does.
+			player.setPledgeType(pledgeType);
+			if (pledgeType == ClanRules.ACADEMY)
+			{
+				player.setPowerGrade(ClanRules.ACADEMY_GRADE);
+				player.setLvlJoinedAcademy(player.getLevel());
+			}
 			attach(player, clan);
 			final SystemMessage joined = new SystemMessage(SystemMessageId.S1_HAS_JOINED_THE_CLAN);
 			joined.addString(player.getName());

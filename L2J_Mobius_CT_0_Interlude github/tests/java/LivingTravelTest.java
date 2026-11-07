@@ -537,6 +537,10 @@ public class LivingTravelTest
 		check("reserve fraction", SupplyPlanner.reserve(10, 100_000L, params) == 10_000L);
 		check("no soulshots before the newbie reward", SupplyPlanner.soulshotTarget(false, params) == 0L);
 		check("soulshot stock is minutes of hunting", SupplyPlanner.soulshotTarget(true, params) == 2160L);
+		final SupplyPlanner.Params noGrade = params.noGrade(false, 5);
+		check("before D grade no soulshots are bought, potions only for emergencies", (SupplyPlanner.soulshotTarget(true, noGrade) == 0L) && (noGrade.potionStock() == 5) && (params.noGrade(false, 50).potionStock() == params.potionStock()) && (SupplyPlanner.soulshotTarget(true, params.noGrade(true, 5)) == 2160L));
+		final SupplyPlanner.Purchase ngShop = SupplyPlanner.shop(15, 100_000L, 2L, 0L, 0L, 1, true, prices(), noGrade);
+		check("a no-grade shopping trip buys 5 potions and no soulshots", (ngShop.soulshots() == 0L) && (ngShop.potions() == 5L));
 
 		// Tight budget: 2500 reserve out of 3500 leaves 1000: two scrolls (800) first, then potions up to the floor (4 of 10, 360) even
 		// though only 200 is left above the reserve, and no more past the floor.
@@ -891,7 +895,7 @@ public class LivingTravelTest
 		check("errands take the walk to both NPCs plus a stop at each", errandsEnd > (20_000L + 20_000L));
 
 		ColdLife.advance(bot, errandsEnd, errandsEnd - 20_000L, context, events);
-		check("shopped in town", (bot.getPotions() == 10L) && (bot.getEscapes() == 2L) && (bot.getAdena() < 20_000L));
+		check("shopped in town", (bot.getPotions() == 5L) && (bot.getEscapes() == 2L) && (bot.getAdena() < 20_000L));
 		check("heads back to its zone", ColdLife.TO_ZONE.equals(bot.getActivity()) && "Near Woods".equals(bot.getZone()) && (bot.getTown() == null));
 		check("the purchase is logged", events.stream().anyMatch(e -> e.text().startsWith("Shopped in Alpha")));
 
@@ -931,7 +935,7 @@ public class LivingTravelTest
 		check("arrival always starts the errands", ColdLife.IN_TOWN.equals(bot.getActivity()));
 		final long errandsEnd = bot.getLeg().endAt();
 		ColdLife.advance(bot, errandsEnd, errandsEnd - 20_000L, afkContext, events);
-		check("a sure AFK roll goes AFK after shopping, by the gatekeeper", ColdLife.AFK.equals(bot.getActivity()) && (bot.getLeg().durationMs() == 60_000L) && (bot.getPotions() == 10L) && (bot.getX() == 100) && (bot.getY() == 0));
+		check("a sure AFK roll goes AFK after shopping, by the gatekeeper", ColdLife.AFK.equals(bot.getActivity()) && (bot.getLeg().durationMs() == 60_000L) && (bot.getPotions() == 5L) && (bot.getX() == 100) && (bot.getY() == 0));
 		ColdLife.advance(bot, errandsEnd + 60_000L, 60_000L, afkContext, events);
 		check("back from AFK it heads out", ColdLife.TO_ZONE.equals(bot.getActivity()) && events.stream().anyMatch(e -> e.text().equals("Back from AFK")));
 
@@ -1089,6 +1093,16 @@ public class LivingTravelTest
 		check("it crafts what its budget pays for", MerchantPlanner.decide(all, 45, wanted, Map.of(), 2.0, 100L, 3000L, prices).crafts() == 2L);
 		check("a trip makes at most its crafts cap", MerchantPlanner.decide(all, 45, Map.of(1463, 1_000_000.0), Map.of(), 2.0, 100L, 100_000_000L, prices).crafts() == 100L);
 		check("it learns the recipe hunters want most that its level allows", MerchantPlanner.recipeToLearn(0, 25, wanted) == ssD);
+		// B to S: the same plumbing, Giran's shop, and the lowest grade's demand first.
+		final ShotCrafting.Recipe ssB = ShotCrafting.byShot(1465);
+		final ShotCrafting.Recipe bspsS = ShotCrafting.byShot(3952);
+		check("B to S shot recipes are crafted too, sold in Giran", (ssB != null) && (bspsS != null) && (ShotCrafting.byShot(1467) != null) && "Giran".equals(ssB.saleTown()) && (ssB.minLevel() == ShotCrafting.B_LEVEL) && (ShotCrafting.craftCost(ssB, prices) == ((54L * 275L) + 6382L)) && (ShotCrafting.craftCost(bspsS, prices) == ((50L * 440L) + (2L * 22000L))));
+		final int upToB = all | ShotCrafting.bit(ssB);
+		final Map<Integer, Double> wantedB = Map.of(1464, 500.0, 1465, 500.0);
+		check("C demand is covered before B", MerchantPlanner.decide(upToB, 52, wantedB, Map.of(), 2.0, 100L, 10_000_000L, prices).recipe() == ssC);
+		final MerchantPlanner.Plan bPlan = MerchantPlanner.decide(upToB, 52, wantedB, Map.of(1464, 5000L), 2.0, 100L, 10_000_000L, prices);
+		check("with C covered it makes B shots from B crystals", (bPlan != null) && (bPlan.recipe() == ssB) && (bPlan.crystalItem() == Crystallizer.Yield.crystalItem(3)));
+		check("below Create Item 6 it makes no B shots", MerchantPlanner.decide(ShotCrafting.bit(ssB), ShotCrafting.B_LEVEL - 1, wantedB, Map.of(), 2.0, 100L, 10_000_000L, prices) == null);
 		check("a recipe it knows is not learned again", MerchantPlanner.recipeToLearn(ShotCrafting.bit(ssD), 25, wanted) == bspsD);
 		check("C recipes wait for level 40", MerchantPlanner.recipeToLearn(ShotCrafting.bit(ssD) | ShotCrafting.bit(bspsD), 39, wanted) == null);
 
@@ -2429,7 +2443,7 @@ public class LivingTravelTest
 		final long errandsEnd = bot.getLeg().endAt();
 		ColdLife.advance(bot, errandsEnd, errandsEnd - 20_000L, context, events);
 		check("the loot is sold in town", (bot.getLoot() == 0L) && events.stream().anyMatch(e -> e.text().equals("Sold its loot in Alpha for 20,000 adena")));
-		check("and the proceeds buy supplies", (bot.getPotions() == 10L) && (bot.getAdena() > 600L) && (bot.getAdena() < 20_600L));
+		check("and the proceeds buy supplies", (bot.getPotions() == 5L) && (bot.getAdena() > 600L) && (bot.getAdena() < 20_600L));
 	}
 
 	private static void testColdRisk()
@@ -3270,7 +3284,38 @@ public class LivingTravelTest
 		final int tier = raider.getGearTier();
 		final List<DecisionLog.Event> raidLog = new ArrayList<>();
 		ColdLife.prepareForRaid(raider, context(0), raidLog);
+		// No Merchant system here (MerchantCrafting off: nobody makes shots), so the grocer sells its graded shots at their price, as before.
 		check("a bot picked for a raid sells its loot and buys potions and shots first", (raider.getLoot() == 0L) && (raider.getPotions() > 0L) && (raider.getSoulshots() > 0L) && raidLog.stream().anyMatch(e -> e.text().startsWith("Stopped at the grocer in Alpha to stock up for the raid")));
+		// With the Merchant system on and nobody selling its D shots, the grocer sells it none; the test option buys them at cost anyway.
+		final GearOrders.Order[] noOrder =
+		{
+			null
+		};
+		final ColdLife.Context unsoldShots = storageContext(10, orderWorkshop(noOrder, new GearCrafting.Recipe(RECIPE, 13, 1, Map.of(IRON_ORE, 30), 1, 20)));
+		final ColdBot dryRaider = bot(40, "Near Woods", 50_000L, 0L, 2L, 0);
+		dryRaider.setSoulshots(0L);
+		ColdLife.prepareForRaid(dryRaider, unsoldShots, new ArrayList<>());
+		check("with the Merchant system on and no D shots on sale, a bot buys none at the grocer", dryRaider.getSoulshots() == 0L);
+		ColdLife.setTestShotsAtCost(true);
+		try
+		{
+			final ColdBot tester = bot(40, "Near Woods", 50_000L, 0L, 2L, 0);
+			tester.setSoulshots(0L);
+			ColdLife.prepareForRaid(tester, unsoldShots, new ArrayList<>());
+			check("with TestShotsAtCost on it buys them in town at their price", tester.getSoulshots() > 0L);
+		}
+		finally
+		{
+			ColdLife.setTestShotsAtCost(false);
+		}
+		// D and better shots are needed only while somebody sells them: with nobody selling, a trip for them is never chosen.
+		final GoalPlanner.View shotless = new GoalPlanner.View(40, 500_000L, 50L, 0L, 3L, 0, true, null, 0, 0, null);
+		final SupplyPlanner.Prices unsold = new SupplyPlanner.Prices(prices().potion(), SupplyPlanner.NOT_SOLD, prices().escape(), SupplyPlanner.NOT_SOLD);
+		final GoalPlanner.Plan noSeller = GoalPlanner.plan(shotless, unsold, supply());
+		final SupplyPlanner.Prices sold = new SupplyPlanner.Prices(prices().potion(), 20L, prices().escape(), SupplyPlanner.NOT_SOLD);
+		final GoalPlanner.Plan seller = GoalPlanner.plan(shotless, sold, supply());
+		check("graded shots nobody sells: no trip for them, it hunts on and looks again later", (noSeller.chosen().goal() == GoalPlanner.Goal.HUNT) && GoalPlanner.describe(noSeller).contains("nobody sells them now"));
+		check("graded shots on sale: the trip for them is taken", (seller.chosen().goal() == GoalPlanner.Goal.TOWN) && seller.chosen().reason().startsWith("Soulshots low"));
 		check("but no gear", raider.getGearTier() == tier);
 		final ColdBot stocked = bot(40, "Near Woods", 50_000L, 15L, 2L, 0);
 		final List<DecisionLog.Event> stockedLog = new ArrayList<>();

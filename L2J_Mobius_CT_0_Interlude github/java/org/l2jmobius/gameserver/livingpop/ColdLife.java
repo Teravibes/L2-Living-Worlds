@@ -479,7 +479,7 @@ public final class ColdLife
 		}
 
 		/**
-		 * Takes D or C shots a bot has outgrown back into the shop that sells them: the shots go onto the shop's shelf and the
+		 * Takes D and better shots a bot has outgrown back into the shop that sells them: the shots go onto the shop's shelf and the
 		 * Merchant pays for them at the price the shop sells at now.
 		 * @return the adena the bot is paid, or -1 when these are not the Merchant's shots
 		 */
@@ -613,8 +613,8 @@ public final class ColdLife
 		}
 	}
 
-	/** The price of a shot at the grocer when the shop sells it instead: too high to buy (a bot buys D and better shots only from the Merchant's shops). */
-	private static final long NO_GROCER_SHOTS = Long.MAX_VALUE / 4L;
+	/** The price of something nobody sells to the bot: too high to buy (no NPC sells D and better shots; they come only from the shops). */
+	private static final long NO_GROCER_SHOTS = SupplyPlanner.NOT_SOLD;
 
 	/**
 	 * @param activity an activity label
@@ -1111,7 +1111,7 @@ public final class ColdLife
 			betterZone = ((zone == null) || !questWay.zone().name().equals(zone.name())) ? questWay.zone().name() : null; // the quest's monsters are where it hunts them
 		}
 
-		final SupplyPlanner.Prices prices = pricesFor(bot, context);
+		final SupplyPlanner.Prices prices = plannedPrices(bot, context);
 		// It plans with what it will have once its loot is sold, which it does first thing in town.
 		final Needs needs = needsOf(bot, town, context, now);
 		final String[] classErrand = needs.classErrand();
@@ -1341,7 +1341,7 @@ public final class ColdLife
 			return true;
 		}
 		final SupplyPlanner.Prices listed = pricesFor(bot, context);
-		final SupplyPlanner.Prices prices = new SupplyPlanner.Prices(listed.potion(), buysShotsInShops(bot, context) ? NO_GROCER_SHOTS : listed.soulshot(), listed.escape(), NO_GROCER_SHOTS);
+		final SupplyPlanner.Prices prices = new SupplyPlanner.Prices(listed.potion(), gradedShots(bot, context) ? NO_GROCER_SHOTS : listed.soulshot(), listed.escape(), NO_GROCER_SHOTS);
 		final long adena = purse(bot);
 		final SupplyPlanner.Purchase bought = SupplyPlanner.shop(bot.getLevel(), adena, bot.getEscapes(), bot.getPotions(), bot.getSoulshots(), bot.getGearTier(), bot.isRewardClaimed(), prices, supply);
 		return !SupplyPlanner.potionsLow(bot.getPotions() + bought.potions(), supply);
@@ -1364,7 +1364,7 @@ public final class ColdLife
 		}
 		sellItems(bot, town, context, events);
 		final SupplyPlanner.Prices listed = pricesFor(bot, context);
-		final SupplyPlanner.Prices prices = new SupplyPlanner.Prices(listed.potion(), buysShotsInShops(bot, context) ? NO_GROCER_SHOTS : listed.soulshot(), listed.escape(), NO_GROCER_SHOTS);
+		final SupplyPlanner.Prices prices = new SupplyPlanner.Prices(listed.potion(), gradedShots(bot, context) ? NO_GROCER_SHOTS : listed.soulshot(), listed.escape(), NO_GROCER_SHOTS);
 		final SupplyPlanner.Params supply = supplyFor(bot, context);
 		final SupplyPlanner.Purchase bought = SupplyPlanner.shop(bot.getLevel(), bot.getAdena(), bot.getEscapes(), bot.getPotions(), bot.getSoulshots(), bot.getGearTier(), bot.isRewardClaimed(), prices, supply);
 		if (!bought.any())
@@ -1570,7 +1570,7 @@ public final class ColdLife
 			return;
 		}
 
-		// D and better shots come from the Merchant's shops, in Gludio (D) and Giran (C).
+		// D and better shots come from the Merchant's shops, in Gludio (D) and Giran (C to S).
 		if (shopForShots(bot, town, now, context, events))
 		{
 			bot.setShoppedAt(now);
@@ -1656,8 +1656,8 @@ public final class ColdLife
 		}
 		final long spendable = Math.max(0L, bot.getAdena() - hold);
 		final SupplyPlanner.Prices listed = pricesFor(bot, context);
-		// The grocer does not sell D and better shots: those come from the Merchant's shops.
-		final SupplyPlanner.Prices prices = buysShotsInShops(bot, context) ? new SupplyPlanner.Prices(listed.potion(), NO_GROCER_SHOTS, listed.escape(), listed.nextTier()) : listed;
+		// The grocer sells no grade shots only: D and better come from the shops, or from nobody yet.
+		final SupplyPlanner.Prices prices = gradedShots(bot, context) ? new SupplyPlanner.Prices(listed.potion(), NO_GROCER_SHOTS, listed.escape(), listed.nextTier()) : listed;
 		final SupplyPlanner.Params supply = supplyFor(bot, context);
 		final SupplyPlanner.Purchase bought = SupplyPlanner.shop(bot.getLevel(), spendable, bot.getEscapes(), bot.getPotions(), bot.getSoulshots(), bot.getGearTier(), bot.isRewardClaimed(), prices, supply);
 		if (bought.any())
@@ -1762,7 +1762,7 @@ public final class ColdLife
 	private static void sellOldShots(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
 		final Workshop shop = context.workshop();
-		final int current = (shop != null) ? shop.shotFor(bot) : LivingSupplies.shotIdForGrade(bot.getClassId(), gradesOf(bot, context.gear(), context.supply().gearTierLevelStep())[0], false);
+		final int current = shotOf(bot, context);
 		final int old = bot.getShotItem();
 		bot.setShotItem(current);
 		if ((old == 0) || (old == current) || (bot.getSoulshots() <= 0L))
@@ -1956,16 +1956,61 @@ public final class ColdLife
 		};
 	}
 
-	/** @return whether this bot fires shots only the Merchant makes (D grade and better) */
-	private static boolean buysShotsInShops(ColdBot bot, Context context)
+	/** @return the shots the bot fires now (by its class and weapon grade) */
+	private static int shotOf(ColdBot bot, Context context)
 	{
 		final Workshop shop = context.workshop();
-		if (shop == null)
+		return (shop != null) ? shop.shotFor(bot) : LivingSupplies.shotIdForGrade(bot.getClassId(), gradesOf(bot, context.gear(), context.supply().gearTierLevelStep())[0], false);
+	}
+
+	/**
+	 * @return whether the bot fires D or better shots, which no grocer sells: they come only from the shops' stock. Not while the
+	 *         Merchant system is off (MerchantCrafting: nobody makes them, so the grocer sells them at their price, as before), nor
+	 *         with the TestShotsAtCost test option on.
+	 */
+	private static boolean gradedShots(ColdBot bot, Context context)
+	{
+		return !_testShotsAtCost && (context.workshop() != null) && !LivingSupplies.noGradeShot(shotOf(bot, context));
+	}
+
+	private static volatile boolean _testShotsAtCost; // TestShotsAtCost: every bot buys its shots in town at their price (testing)
+
+	/** @param on TestShotsAtCost: for testing, every bot buys whatever shots it fires in town at their price, as before the shot supply rules */
+	public static void setTestShotsAtCost(boolean on)
+	{
+		_testShotsAtCost = on;
+	}
+
+	/**
+	 * What the bot plans to pay for its shots. No grade shots cost the grocer's price. D and better shots are needed only
+	 * while somebody sells them: the shop's price while the town that sells them holds at least a batch, and otherwise
+	 * none at all, so the bot neither goes to town for them nor holds adena back for them. It hunts on without and looks
+	 * again on its next town visit.
+	 * @param listed the grocer's prices
+	 * @return the shot price to plan with
+	 */
+	private static long plannedShotPrice(ColdBot bot, Context context, SupplyPlanner.Prices listed)
+	{
+		if (!gradedShots(bot, context))
 		{
-			return false;
+			return listed.soulshot();
 		}
-		final int shot = shop.shotFor(bot);
-		return (ShotCrafting.byShot(shot) != null) && shop.suppliesShot(shot);
+		final int shot = shotOf(bot, context);
+		final Workshop shop = context.workshop();
+		final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shot);
+		if ((shop == null) || (recipe == null))
+		{
+			return NO_GROCER_SHOTS;
+		}
+		final long batch = Math.max(1L, SupplyPlanner.soulshotMinPurchase(bot.isRewardClaimed(), supplyFor(bot, context)));
+		return (shop.onSale(recipe.saleTown(), shot) >= batch) ? Math.max(1L, shop.shotPrice(recipe.saleTown(), shot)) : NO_GROCER_SHOTS;
+	}
+
+	/** @return the grocer's prices with the shot price the bot plans with ({@link #plannedShotPrice}) */
+	private static SupplyPlanner.Prices plannedPrices(ColdBot bot, Context context)
+	{
+		final SupplyPlanner.Prices listed = pricesFor(bot, context);
+		return new SupplyPlanner.Prices(listed.potion(), plannedShotPrice(bot, context, listed), listed.escape(), listed.nextTier());
 	}
 
 	/**
@@ -2116,7 +2161,7 @@ public final class ColdLife
 		return Crafters.isCrafter(classId);
 	}
 
-	/** @return the D and C crystals in its bag it may put into shots (it made them by crystallizing gear) */
+	/** @return the D to S crystals in its bag it may put into shots (it made them by crystallizing gear) */
 	private static Map<Integer, Long> ownCrystals(ColdBot bot, Context context)
 	{
 		if ((context.storage() == null) || bot.getItems().isEmpty())
@@ -2125,7 +2170,7 @@ public final class ColdLife
 		}
 		final Map<Integer, Long> held = bot.getItems().held();
 		final Map<Integer, Long> own = new HashMap<>();
-		for (int grade = 1; grade <= 2; grade++)
+		for (int grade = 1; grade <= 5; grade++)
 		{
 			final int crystal = Crystallizer.Yield.crystalItem(grade);
 			final long count = held.getOrDefault(crystal, 0L);
@@ -4974,7 +5019,7 @@ public final class ColdLife
 		// What it will have for gear in town: its purse once the loot is sold, less the supplies it buys first (counting
 		// the Scroll of Escape the trip itself uses, when it uses one rather than walking).
 		final SupplyPlanner.Params supply = supplyFor(bot, context);
-		final SupplyPlanner.Prices prices = pricesFor(bot, context);
+		final SupplyPlanner.Prices prices = plannedPrices(bot, context);
 		final long escapesLeft = usesEscape(bot, town, context) ? (bot.getEscapes() - 1) : bot.getEscapes();
 		final SupplyPlanner.Purchase supplies = SupplyPlanner.shop(bot.getLevel(), purse(bot), Math.max(0L, escapesLeft), bot.getPotions(), bot.getSoulshots(), bot.getGearTier(), bot.isRewardClaimed(), prices, supply);
 		final long adena = Math.max(0L, purse(bot) - supplies.cost());
@@ -6238,7 +6283,11 @@ public final class ColdLife
 
 	private static SupplyPlanner.Params supplyFor(ColdBot bot, Context context)
 	{
-		final SupplyPlanner.Params supply = context.supply().withPotionStock(potionStockOf(bot, context.supply())).withKillsPerMinute(bot.getKillRate()); // its own kill rate, as the zone model last gave it
+		SupplyPlanner.Params supply = context.supply().withPotionStock(potionStockOf(bot, context.supply())).withKillsPerMinute(bot.getKillRate()); // its own kill rate, as the zone model last gave it
+		if (LivingGear.allowedGrade(bot.getLevel()) == 0)
+		{
+			supply = supply.noGrade(_noGradeSoulshots, _noGradePotions); // before D grade: no shots bought, potions for emergencies
+		}
 		// Its hits per kill with the skills it has learned and the shots it fires, as the hunting span last worked them out; before that, the zone model at full skills.
 		final double hits = (bot.getShotsPerKill() > 0.0) ? bot.getShotsPerKill() : shotsPerKill(bot, context.gear(), context.combat(), 1.0, false);
 		if (hits > 0.0)
@@ -6503,6 +6552,19 @@ public final class ColdLife
 	 * @param gradeSaveLevels how many levels before its next grade a hunter holds back the price of that grade's piece from
 	 *            other gear (GradeSaveLevels, 0 = never)
 	 */
+	private static volatile boolean _noGradeSoulshots;
+	private static volatile int _noGradePotions = 5;
+
+	/**
+	 * @param soulshots whether a bot in no grade still buys soulshots (NoGradeSoulshots)
+	 * @param potions the most potions a bot in no grade carries (NoGradePotionStock)
+	 */
+	public static void setNoGradeSupplies(boolean soulshots, int potions)
+	{
+		_noGradeSoulshots = soulshots;
+		_noGradePotions = Math.max(0, potions);
+	}
+
 	public static void setGoals(GoalRoute.Params route, int gradeSaveLevels)
 	{
 		_goalRoute = (route == null) ? GoalRoute.Params.defaults() : route;

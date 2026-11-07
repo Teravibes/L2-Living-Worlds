@@ -790,7 +790,7 @@
 		<monster npcId="20478" count="4" />
 		<monster npcId="20479" count="4" />
 	</zone>
-	<zone name="Abandoned Coal Mines" minLevel="12" maxLevel="17" mobLevel="14.4">
+	<zone name="Abandoned Coal Mines" minLevel="11" maxLevel="17" mobLevel="14.4">
 		<teleport town="Dwarven Village" x="139714" y="-177456" z="-1536" fee="690" />
 		<spot x="141981" y="-177668" z="366" />
 		<spot x="136230" y="-172676" z="-1777" />

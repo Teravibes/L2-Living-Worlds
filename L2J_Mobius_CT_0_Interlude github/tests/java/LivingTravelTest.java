@@ -4912,6 +4912,7 @@ public class LivingTravelTest
 		final Map<LivingGear.Slot, Integer> lightGear = new java.util.EnumMap<>(dWorn);
 		final List<LivingGear.Change> light = GearRules.basket(lightGear, fighter, heavy, 25, 100_000L, dArmor, items, Set.of(), rules, apart, resale);
 		check("a heavy fighter wears the light set its role ranks first, with its light legs", light.stream().anyMatch(c -> c.piece().itemId() == 32) && light.stream().anyMatch(c -> c.piece().itemId() == 34) && "LIGHT".equals(GearRules.wornFit(lightGear, fighter, heavy, 25, items, apart).armor()));
+		check("at the next grade its light D set keeps its armor type until a new chest replaces it", "LIGHT".equals(GearRules.wornFit(lightGear, fighter, heavy, 41, items, apart).armor()));
 		final GearRules.Armor loop = GearRules.table(List.of("HEAVY D 31 90 50", "HEAVY D 32 92 40", "HEAVY D 35 94 30"), chest -> Set.of());
 		final Map<LivingGear.Slot, Integer> in92 = new java.util.EnumMap<>(Map.of(LivingGear.Slot.WEAPON, 30, LivingGear.Slot.CHEST, 32));
 		final Map<LivingGear.Slot, Integer> in94 = new java.util.EnumMap<>(Map.of(LivingGear.Slot.WEAPON, 30, LivingGear.Slot.CHEST, 35));

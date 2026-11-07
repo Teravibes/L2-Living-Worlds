@@ -255,11 +255,20 @@ public final class GearRules
 	{
 		final Integer chestId = gear.get(LivingGear.Slot.CHEST);
 		final LivingGear.Piece chest = (chestId == null) ? null : items.piece(chestId);
-		if ((chest == null) || chest.type().equals(fit.armor()) || (armor.scores(wearer.role(), LivingGear.allowedGrade(level), chest.itemId()) == null))
+		if ((chest == null) || chest.type().equals(fit.armor()) || !rankedFor(chest, wearer, level, armor))
 		{
 			return fit;
 		}
 		return withArmor(fit, chest.type());
+	}
+
+	/**
+	 * @return whether the table ranks this chest for the bot's role: at the grade its level allows, or else at the chest's own
+	 *         grade (a set it chose last grade keeps its armor type until a new chest replaces it)
+	 */
+	public static boolean rankedFor(LivingGear.Piece chest, Wearer wearer, int level, Armor armor)
+	{
+		return (armor.scores(wearer.role(), LivingGear.allowedGrade(level), chest.itemId()) != null) || ((chest.grade() > 0) && (armor.scores(wearer.role(), chest.grade(), chest.itemId()) != null));
 	}
 
 	/**
@@ -277,7 +286,8 @@ public final class GearRules
 		return (scores != null) && beats(scores, rankOf(gear.get(LivingGear.Slot.CHEST), wearer, grade, armor, params), params);
 	}
 
-	private static LivingGear.Fit withArmor(LivingGear.Fit fit, String type)
+	/** @return the fit with this armor type */
+	public static LivingGear.Fit withArmor(LivingGear.Fit fit, String type)
 	{
 		return new LivingGear.Fit(type, fit.weapons(), fit.mage(), fit.shield(), fit.hands());
 	}

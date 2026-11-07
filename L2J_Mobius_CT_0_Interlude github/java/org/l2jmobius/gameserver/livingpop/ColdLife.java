@@ -5614,7 +5614,11 @@ public final class ColdLife
 			// In the town where its piece waits, its own money for the piece is free to spend; anywhere else it stays spoken for.
 			final GearOrders.Order mine = (workshop == null) ? null : workshop.gearOrder(bot.getId());
 			final boolean paying = (mine != null) && (mine.state() == GearOrders.State.READY) && town.name().equals(mine.town());
-			final List<LivingGear.Offer> offers = withCrafted(withUsed(offersIn(shop, town), town, context, shop), bot, workshop, town, shop);
+			final List<LivingGear.Offer> inShops = offersIn(shop, town);
+			final List<LivingGear.Offer> withSecondHand = withUsed(inShops, town, context, shop);
+			// Where each second-hand offer came from, fixed now: a piece bought at one of these prices comes out of the trader's stock or not at all.
+			final Map<Integer, Long> secondHand = usedOffers(inShops, withSecondHand);
+			final List<LivingGear.Offer> offers = withCrafted(withSecondHand, bot, workshop, town, shop);
 			// Worked out again here, at the level it has now: on reaching the grade the reserve is free to spend on it.
 			final LivingGear.Change ahead = nextGradeWish(bot, shop, offers);
 			bot.setGradeReserve((ahead == null) ? 0L : ahead.price());
@@ -5628,16 +5632,25 @@ public final class ColdLife
 			{
 				adena -= change.price();
 				locked.add(change.slot());
-				if (usedHere(town, context, change))
+				boolean secondHandBuy = false;
+				if (usedHere(secondHand, change))
 				{
-					if (!context.storage().buyUsed(bot, town.name(), change.piece().itemId(), change.price()))
+					if (context.storage().buyUsed(bot, town.name(), change.piece().itemId(), change.price()))
 					{
-						// Gone from the stock (another slot of this list took the last one): not bought, its old piece goes back on.
+						secondHandBuy = true;
+					}
+					else if (!alsoSold(inShops, change))
+					{
+						// Gone from the stock (another slot of this list, or another bot, took the last one) and no shop sells it at that
+						// price: not bought, its old piece goes back on.
 						adena += change.price();
 						locked.remove(change.slot());
 						undo(gear, change, shop.items());
 						continue;
 					}
+				}
+				if (secondHandBuy)
+				{
 					events.add(new DecisionLog.Event(null, "Bought " + LivingGear.describe(change, fit) + " second-hand in " + town.name() + " for " + DecisionLog.num(change.price()) + " adena"));
 				}
 				else
@@ -5713,10 +5726,43 @@ public final class ColdLife
 	}
 
 	/** @return whether a piece bought on this visit came from the town's second-hand stock (at the stock's price) */
-	private static boolean usedHere(Town town, Context context, LivingGear.Change change)
+	/** @return whether the bot chose this piece from the town's second-hand stock (the stock's price when the list was made) */
+	private static boolean usedHere(Map<Integer, Long> secondHand, LivingGear.Change change)
 	{
-		final Storage storage = context.storage();
-		return (_gearRules != null) && (storage != null) && (storage.usedGear(town.name()).getOrDefault(change.piece().itemId(), 0L) > 0L) && (storage.usedPrice(change.piece().itemId()) == change.price());
+		final Long price = secondHand.get(change.piece().itemId());
+		return (price != null) && (price == change.price());
+	}
+
+	/** @return whether a town shop also sells this piece at this price, so it can be bought there when the second-hand one is gone */
+	private static boolean alsoSold(List<LivingGear.Offer> shops, LivingGear.Change change)
+	{
+		for (LivingGear.Offer offer : shops)
+		{
+			if ((offer.piece().itemId() == change.piece().itemId()) && (offer.price() == change.price()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * @param base the town's shop offers
+	 * @param withUsed the same with the second-hand offers added ({@link #withUsed})
+	 * @return the second-hand offers, item id to price, as they were when the bot chose
+	 */
+	private static Map<Integer, Long> usedOffers(List<LivingGear.Offer> base, List<LivingGear.Offer> withUsed)
+	{
+		if (withUsed == base)
+		{
+			return Map.of();
+		}
+		final Map<Integer, Long> used = new HashMap<>();
+		for (LivingGear.Offer offer : withUsed.subList(base.size(), withUsed.size()))
+		{
+			used.put(offer.piece().itemId(), offer.price());
+		}
+		return used;
 	}
 
 	/**
@@ -5760,8 +5806,30 @@ public final class ColdLife
 				}
 			}
 		}
-		final LivingGear.Fit fit = (rules == null) ? classFit : GearRules.wornFit(gear, classFit, wearerOf(bot, classFit), bot.getLevel(), shop.items(), shop.armor());
-		return LivingGear.wearDrops(gear, allowed, fit, bot.getLevel(), shop.items());
+		if (rules == null)
+		{
+			return LivingGear.wearDrops(gear, allowed, classFit, bot.getLevel(), shop.items());
+		}
+		// A chest of another armor type the table ranks higher for its role (a heavy fighter's light set) is weighed in its own
+		// armor type, as the shopping list weighs it; the rest are then weighed in the armor type it wears after that.
+		final GearRules.Wearer wearer = wearerOf(bot, classFit);
+		final List<LivingGear.Change> worn = new ArrayList<>();
+		final List<LivingGear.Piece> rest = new ArrayList<>();
+		for (LivingGear.Piece piece : allowed)
+		{
+			final LivingGear.Fit now = GearRules.wornFit(gear, classFit, wearer, bot.getLevel(), shop.items(), shop.armor());
+			final boolean crossType = (piece.kind() == LivingGear.Kind.CHEST) && !piece.type().equals(now.armor()) && (shop.armor().scores(wearer.role(), LivingGear.allowedGrade(bot.getLevel()), piece.itemId()) != null);
+			if (!crossType)
+			{
+				rest.add(piece);
+			}
+			else if (GearRules.chestAllowed(gear, piece, wearer, bot.getLevel(), rules, shop.armor()))
+			{
+				worn.addAll(LivingGear.wearDrops(gear, List.of(piece), GearRules.withArmor(classFit, piece.type()), bot.getLevel(), shop.items()));
+			}
+		}
+		worn.addAll(LivingGear.wearDrops(gear, rest, GearRules.wornFit(gear, classFit, wearer, bot.getLevel(), shop.items(), shop.armor()), bot.getLevel(), shop.items()));
+		return worn;
 	}
 
 	/**

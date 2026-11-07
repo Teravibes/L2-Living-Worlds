@@ -239,7 +239,8 @@ How a bot chooses its gear the way a player does. **Off by default** (`GearRules
   buys no weapon for adena (the coupons supply it). While it wears a coupon weapon of its grade (Miss Queen's Traveler's
   or Apprentice's weapon, or a shadow weapon), the weapon moves to the end of the list, after armor and jewelry. Both
   are checked again on every visit, so the weapon is back at the front once the coupons run out, the coupon weapon wears
-  out, or the bot reaches the next grade.
+  out, or the bot reaches the next grade. The same coupon check applies with `GearRules` off: the older planner leaves the
+  weapon out while spare coupons cover it, and buys for a worn coupon weapon only with what armor and jewelry leave.
 - Not changed by the rules: the grade save (`GradeSaveLevels`), shadow weapon coupons, crafter orders, clan hand-me-downs,
   the trip gate, class fit and the weapon rules by class.
 

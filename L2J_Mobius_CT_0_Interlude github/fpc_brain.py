@@ -911,12 +911,22 @@ def whisper_persona(fpc, voice):
             + _whisper_party_rules())
 
 
-def _whisper_party_rules():
-    """The party rules every private whisper prompt shares (the full one and the short living one, FPC-413)."""
+def _whisper_party_rules(living=False):
+    """The party rules every private whisper prompt shares (the full one and the short living one, FPC-413). A living
+    bot sends the invite itself and the game brings it to the player once they accept, so it never promises to walk
+    over or to meet somewhere (FPC-435)."""
+    if living:
+        yes_rule = ("- If the player asks you to party, group, duo, hunt, farm, xp together, come along or meet up, and "
+                    "you are up for it, agree briefly (like 'sure', 'k lets go') and end your reply with [[PARTY]] on "
+                    "its own line. The game then sends them your party invite and, once they accept, brings you to "
+                    "them. Never promise to walk, run, teleport or come over, never say 'omw', and never name a place "
+                    "to meet (no 'meet u at wh'). If they say they will come to you, say where you are.\n")
+    else:
+        yes_rule = ("- If the player asks you to party, group, duo, hunt, farm, xp together or come along, and you are up "
+                    "for it, agree briefly, tell them to invite you, and end your reply with [[PARTY]] on its own line. "
+                    "Asking where to go first is fine, but once you say yes, add [[PARTY]] in that same reply.\n")
     return ("Party behavior:\n"
-            "- If the player asks you to party, group, duo, hunt, farm, xp together or come along, and you are up for "
-            "it, agree briefly, tell them to invite you, and end your reply with [[PARTY]] on its own line. Asking "
-            "where to go first is fine, but once you say yes, add [[PARTY]] in that same reply.\n"
+            + yes_rule +
             "- The game handles invites, not you. Never say you accepted, joined or are in their party, and never "
             "promise to accept in a moment. Without [[PARTY]] you did not agree, and any invite is declined.\n"
             "- You are standing in town and are not in any party. Never claim to be in another party or busy with "
@@ -1091,7 +1101,8 @@ def living_group_note(living, who, level):
     if living.get("group") == "fit":
         return (f"\n\n{who} is looking for someone to group with and YOU fit (you are level {level or 'close to it'} "
                 "and free). Say so in one short casual line with your level and class and offer to group, for example "
-                "\"me, 22 bd, inv?\". No LFM/LFP words, and do not ask them to pm you.")
+                "\"me, 22 bd, inv?\". No LFM/LFP words, and do not ask them to pm you. Never say you are on your way, "
+                "coming, or will meet them somewhere: when they say yes, the game sends them your invite.")
     if living.get("clan_ask") == "fit" and living.get("recruit_clan"):
         return (f"\n\n{who} is looking for a clan. Your clan {living['recruit_clan']} has room and would take them. Say "
                 "so in one short casual line, name your clan and tell them to whisper you to join. No 'recruiting' or "
@@ -1214,7 +1225,7 @@ def living_whisper_persona(fpc, voice):
             "Under 15 words. Sound like a real Interlude player, not an NPC or a helper. "
             "Do not over-explain and do not repeat the player's words. "
             "You are leveling your own character: never trade, sell, name prices or set up a meeting to trade.\n\n"
-            + _whisper_party_rules())
+            + _whisper_party_rules(living=True))
 
 
 def living_note(player, living):

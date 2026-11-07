@@ -1631,6 +1631,14 @@ public class FakePlayerChatManager implements IXmlReader
 			return;
 		}
 
+		// A yes to a living bot's group offer ("me", "inv me", "im at Dion wh", FPC-436): that bot sends the invite, so the
+		// line is not read as a party call or banter.
+		final LivingShoutReplies offers = _livingShoutReplies;
+		if ((offers != null) && offers.takesOfferYes(speaker.getName(), text))
+		{
+			return;
+		}
+
 		// LFM/LFP: a real player looking for party members. Parse the wanted roles and recruit a party that walks
 		// over (works brain-off via keywords; with the brain online a free-form call is classified for its roles).
 		// On a recruit we do NOT also run plain shout banter - the answer IS the bots showing up.
@@ -2849,8 +2857,17 @@ public class FakePlayerChatManager implements IXmlReader
 		final String playerName = player.getName();
 		final BotIdentity identity = new BotIdentity(Integer.toString(level), className == null ? "" : className, race == null ? "" : race, "");
 		final String key = BrainConversationExecutor.key(playerName, botName);
-		// Talk about partying opens the window in which the bot's own "yes" (the PARTY tag) means it takes an invite.
+		// Talk about partying opens the window in which the bot's own "yes" (the PARTY tag) means it takes an invite. For a
+		// living bot, asking to meet up ("come to me", "im at Dion") is party talk too (FPC-435).
 		notePartyAsk(player, botName, message);
+		final boolean meetUpAsk = FakePlayerChatParsing.isMeetUpAsk(message) || FakePlayerChatParsing.comesToBot(message);
+		if (meetUpAsk)
+		{
+			final long now = System.currentTimeMillis();
+			prunePartyTalk(now);
+			PARTY_ASKED.put(dealKey(playerName, botName), now);
+		}
+		final boolean partyAskNow = meetUpAsk || FakePlayerChatParsing.isPartyAsk(message);
 		BrainConversationExecutor.submit(key, onComplete -> scheduleBrainWork(() ->
 		{
 			// What the bot remembers about this player (FPC-413), read when this turn runs, so a quick second whisper sees
@@ -2870,22 +2887,48 @@ public class FakePlayerChatManager implements IXmlReader
 				}, openerDelay);
 			}
 			final String aiReply = callBridge(botName, "WHISPER", playerName, "", message, location, "", false, null, identity, "", "", activity, (talk == null) ? null : talk.memory());
+			final String clean = (aiReply == null) ? "" : ANY_TAG.matcher(aiReply).replaceAll("").trim();
+			final boolean tagged = (aiReply != null) && PARTY_TAG.matcher(aiReply).find();
+			// An answer to the bot's own party offer: the plain words decide, the brain's tag only settles an unclear line.
+			// "ill come to u" and "im at Dion wh" are a yes too (FPC-436).
+			final int answer = (offer == null) ? 0 : FakePlayerChatParsing.livingOfferAnswer(message);
+			boolean offerYes = (offer != null) && ((answer > 0) || ((answer == 0) && tagged));
+			final boolean offerNo = (offer != null) && (answer < 0);
+			// The bot's own yes to the player's ask (FPC-435): Java reads it, not only the brain's tag. Inside the party talk
+			// window, a line that promises to come or to invite ("omw", "meet u at wh", "sending inv") is a yes, and so is a
+			// plain yes ("sure", "k") to a line that asks to party or meet now; a line that turns them down never is.
 			boolean agreed = false;
-			if ((aiReply != null) && PARTY_TAG.matcher(aiReply).find() && !INVITE_OUT_OF_BLUE.equals(message))
+			if ((offer == null) && !INVITE_OUT_OF_BLUE.equals(message) && hasRecentPartyTalk(player, botName))
 			{
-				final Long asked = PARTY_ASKED.get(dealKey(playerName, botName));
-				if ((asked != null) && ((System.currentTimeMillis() - asked) <= PARTY_ASK_WINDOW_MS))
+				final int botAnswer = FakePlayerChatParsing.partyOfferAnswer(clean);
+				agreed = (botAnswer >= 0) && (tagged || FakePlayerChatParsing.promisesToCome(clean) || (partyAskNow && (botAnswer > 0)));
+			}
+			String refusal = null;
+			if (agreed || offerYes)
+			{
+				// What the server would say no for (level gap, a party the player does not lead, ...) is said instead of a yes it cannot keep.
+				refusal = livingPartyRefusal(player, botName);
+				if (refusal != null)
 				{
-					notePartyAgreed(playerName, botName);
-					agreed = true;
+					agreed = false;
+					offerYes = false;
 				}
 			}
-			final String clean = (aiReply == null) ? "" : ANY_TAG.matcher(aiReply).replaceAll("").trim();
-			// An answer to the bot's own party offer: the plain words decide, the brain's tag only settles an unclear line.
-			final int answer = (offer == null) ? 0 : FakePlayerChatParsing.partyOfferAnswer(message);
-			final boolean offerYes = (offer != null) && ((answer > 0) || ((answer == 0) && (aiReply != null) && PARTY_TAG.matcher(aiReply).find()));
-			final boolean offerNo = (offer != null) && (answer < 0);
-			final String reply = !clean.isEmpty() ? clean : offerYes ? (Rnd.nextBoolean() ? "cool, sending inv" : "k, inv sent") : offerNo ? (Rnd.nextBoolean() ? "np, gl" : "ok np") : agreed ? (Rnd.nextBoolean() ? "sure, inv me" : "k inv") : ((talk != null) && (talk.fallback() != null)) ? talk.fallback() : (Rnd.nextBoolean() ? "sec, busy" : "?");
+			if (agreed)
+			{
+				notePartyAgreed(playerName, botName);
+			}
+			String said = !clean.isEmpty() ? clean : offerYes ? (Rnd.nextBoolean() ? "cool, sending inv" : "k, inv sent") : offerNo ? (Rnd.nextBoolean() ? "np, gl" : "ok np") : agreed ? (Rnd.nextBoolean() ? "sure, lets go" : "k, lets do it") : ((talk != null) && (talk.fallback() != null)) ? talk.fallback() : (Rnd.nextBoolean() ? "sec, busy" : "?");
+			if ((refusal != null) && !refusal.isEmpty())
+			{
+				said = refusal;
+			}
+			else if (!agreed && !offerYes && FakePlayerChatParsing.promisesToCome(said))
+			{
+				said = Rnd.nextBoolean() ? "cant come over rn, sry" : "nah cant rn"; // no party forms, so it does not promise to come (FPC-435)
+			}
+			final String reply = said;
+			final boolean comeToBot = FakePlayerChatParsing.comesToBot(message);
 			final long delay = openerDelay + typingDelayMillis(reply);
 			// Recorded now, before this turn ends, so the next queued whisper's memory has it (FPC-413). The player's own
 			// line only: the invite-out-of-the-blue prompt is the server's, not theirs.
@@ -2899,12 +2942,12 @@ public class FakePlayerChatManager implements IXmlReader
 			}, delay);
 			if (offerYes)
 			{
-				ThreadPool.schedule(offer.onYes(), delay + Rnd.get(PARTY_ACCEPT_MIN_MS, PARTY_ACCEPT_MAX_MS));
+				ThreadPool.schedule(() -> offer.onYes().accept(comeToBot), delay + Rnd.get(PARTY_ACCEPT_MIN_MS, PARTY_ACCEPT_MAX_MS));
 			}
 			else if (agreed)
 			{
 				// The bot said yes to the player's own ask (FPC-412): the party forms for real, not only in words.
-				ThreadPool.schedule(() -> livingPartyYes(player, botName), delay + Rnd.get(PARTY_ACCEPT_MIN_MS, PARTY_ACCEPT_MAX_MS));
+				ThreadPool.schedule(() -> livingPartyYes(player, botName, comeToBot), delay + Rnd.get(PARTY_ACCEPT_MIN_MS, PARTY_ACCEPT_MAX_MS));
 			}
 			else if (offerNo)
 			{
@@ -2919,8 +2962,20 @@ public class FakePlayerChatManager implements IXmlReader
 		/**
 		 * @param player who asked
 		 * @param botName the bot that agreed
+		 * @param comeToBot whether the player said they come to the bot (it then waits instead of travelling, FPC-436)
 		 */
-		void agreed(Player player, String botName);
+		void agreed(Player player, String botName, boolean comeToBot);
+
+		/**
+		 * @param player who asked
+		 * @param botName the bot
+		 * @return what the bot whispers when the server would not form the party now (FPC-435), an empty line when it is
+		 *         already answering an invite, or null when nothing stands in the way
+		 */
+		default String refusal(Player player, String botName)
+		{
+			return null;
+		}
 	}
 
 	private static volatile LivingPartyYes _livingPartyYes;
@@ -2931,14 +2986,33 @@ public class FakePlayerChatManager implements IXmlReader
 		_livingPartyYes = yes;
 	}
 
-	private static void livingPartyYes(Player player, String botName)
+	/** @return what the bot says instead of a yes the server cannot keep, or null (see {@link LivingPartyYes#refusal}) */
+	private static String livingPartyRefusal(Player player, String botName)
+	{
+		final LivingPartyYes yes = _livingPartyYes;
+		if (yes == null)
+		{
+			return null;
+		}
+		try
+		{
+			return yes.refusal(player, botName);
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(java.util.logging.Level.WARNING, "Living party refusal check failed: " + e.getMessage(), e);
+			return null;
+		}
+	}
+
+	private static void livingPartyYes(Player player, String botName, boolean comeToBot)
 	{
 		final LivingPartyYes yes = _livingPartyYes;
 		if (yes != null)
 		{
 			try
 			{
-				yes.agreed(player, botName);
+				yes.agreed(player, botName, comeToBot);
 			}
 			catch (Exception e)
 			{
@@ -3032,10 +3106,10 @@ public class FakePlayerChatManager implements IXmlReader
 	}
 
 	/**
-	 * A living bot's waiting party offer to one player: what it does when the player says yes (sends the invite) and no
-	 * (forgets the offer).
+	 * A living bot's waiting party offer to one player: what it does when the player says yes (sends the invite; told
+	 * whether the player said they come to the bot, FPC-436) and no (forgets the offer).
 	 */
-	public record PartyOffer(Runnable onYes, Runnable onNo)
+	public record PartyOffer(java.util.function.Consumer<Boolean> onYes, Runnable onNo)
 	{
 	}
 
@@ -3089,6 +3163,16 @@ public class FakePlayerChatManager implements IXmlReader
 		 * @return whether living bots take this ask themselves (a player looking for a group or a clan, FPC-426), so it is not read as a party call
 		 */
 		default boolean takes(String text)
+		{
+			return false;
+		}
+
+		/**
+		 * @param speakerName a real player who shouted
+		 * @param text what they shouted
+		 * @return whether it says yes to a living bot's group offer, which that bot now acts on (FPC-436)
+		 */
+		default boolean takesOfferYes(String speakerName, String text)
 		{
 			return false;
 		}
@@ -3170,6 +3254,19 @@ public class FakePlayerChatManager implements IXmlReader
 			final long now = System.currentTimeMillis();
 			prunePartyTalk(now);
 			PARTY_OPEN.put(botName.toLowerCase(), now + PARTY_AGREED_MS);
+		}
+	}
+
+	/**
+	 * A living bot agreed to group with this player (FPC-436): their invite to it is taken, as after a whisper yes.
+	 * @param player the player
+	 * @param botName the bot
+	 */
+	public static void openLivingPartyFor(Player player, String botName)
+	{
+		if ((player != null) && (botName != null))
+		{
+			notePartyAgreed(player.getName(), botName);
 		}
 	}
 

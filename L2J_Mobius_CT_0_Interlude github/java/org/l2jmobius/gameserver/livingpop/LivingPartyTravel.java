@@ -26,6 +26,7 @@ import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.actor.instance.Monster;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.ai.Intention;
 
@@ -192,7 +193,13 @@ public final class LivingPartyTravel implements BiPredicate<Player, Player>
 		if (distance <= ARRIVE_RANGE)
 		{
 			_plan = null; // arrived; a later trip (the leader teleported away) is planned afresh
+			_waiting = false; // the leader came to it: from now on it follows and travels as usual
 			return false;
+		}
+		if (_waiting)
+		{
+			defend(bot); // the leader said they come to it: it stays where it is, fighting only what attacks it
+			return true;
 		}
 		if (_plan == null)
 		{
@@ -239,6 +246,48 @@ public final class LivingPartyTravel implements BiPredicate<Player, Player>
 		}
 		place(bot, toward(here, target, Math.min(step, Math.max(0.0, left - APPEAR_RANGE + 100.0))));
 		return true;
+	}
+
+	// While it waits for the leader to come to it (FPC-436): it stays put until the leader is close.
+	private volatile boolean _waiting;
+	// How far it looks for a monster attacking it while it waits.
+	private static final int DEFEND_RANGE = 900;
+
+	/**
+	 * The leader said they come to the bot (FPC-436): it waits where it is instead of travelling, until the leader is
+	 * within {@link #ARRIVE_RANGE}. After that it travels as usual whenever the leader goes far.
+	 */
+	public void waitForLeader()
+	{
+		_waiting = true;
+	}
+
+	/** @return whether it is still waiting for the leader to come to it */
+	public boolean isWaiting()
+	{
+		return _waiting;
+	}
+
+	/** While it waits: fights back a monster that attacks it, so it is not killed standing still. */
+	private static void defend(Player bot)
+	{
+		if (bot.isDead() || bot.isCastingNow() || (bot.getAI().getIntention() == Intention.ATTACK))
+		{
+			return;
+		}
+		for (Monster monster : World.getInstance().getVisibleObjectsInRange(bot, Monster.class, DEFEND_RANGE))
+		{
+			if (!monster.isDead() && (monster.getTarget() == bot))
+			{
+				if (bot.isSitting())
+				{
+					bot.standUp();
+				}
+				bot.setTarget(monster);
+				bot.getAI().setIntention(Intention.ATTACK, monster);
+				return;
+			}
+		}
 	}
 
 	/** Pays the gatekeeper and lands at the town nearest the leader; walks the whole way if it cannot pay any more. */

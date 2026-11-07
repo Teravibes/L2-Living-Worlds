@@ -681,6 +681,16 @@ public final class ColdLoop
 	}
 
 	/**
+	 * A monster titled "Quest Monster" is left alone by every hunter, except by a bot whose class quest hunts it (FPC-443): Path to a Rogue's
+	 * Cat's Eye Bandit has spawns in Abandoned Camp, and a Rogue that skipped it there could never finish the quest.
+	 * @return whether the monster is one its quest's hunt asks for
+	 */
+	static boolean questTarget(Monster m, Start start)
+	{
+		return start.prefer().contains(m.getId());
+	}
+
+	/**
 	 * The hot pick (PhantomManager.nearestFreeMonster), on what a cold bot may take: in its level window and home radius,
 	 * of the 8 nearest the one that pulls the fewest aggressive joiners, never one it would lose to.
 	 */
@@ -696,7 +706,7 @@ public final class ColdLoop
 				continue;
 			}
 			nearby.add(m);
-			if ((Math.hypot(m.getX() - x, m.getY() - y) > searchRange()) || (Math.abs(m.getZ() - z) >= HEIGHT_LIMIT) || !free(m, taken) || PhantomManager.isPhantomForbiddenTarget(m))
+			if ((Math.hypot(m.getX() - x, m.getY() - y) > searchRange()) || (Math.abs(m.getZ() - z) >= HEIGHT_LIMIT) || !free(m, taken) || (PhantomManager.isPhantomForbiddenTarget(m) && !questTarget(m, start)))
 			{
 				continue;
 			}

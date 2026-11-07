@@ -159,6 +159,8 @@ public class ModuleDamage
 	 * Called by the core for each hit before it lands, with no change when nothing intercepts.
 	 * @return the damage to apply
 	 */
+	// Notes: the caller applies the returned damage to CP/HP; reflect, life steal and damage-received listeners on the auto-attack
+	// path still use the original hit (an absorbed hit still reflects). Lethal Strike / Half-Kill set HP directly and bypass this.
 	public static double intercept(Creature attacker, Creature target, double damage, double survivable, boolean damageOverTime)
 	{
 		double result = damage;
@@ -172,7 +174,11 @@ public class ModuleDamage
 					result = changed;
 				}
 			}
-			catch (Exception e)
+			catch (VirtualMachineError e)
+			{
+				throw e;
+			}
+			catch (Throwable e) // a module's LinkageError or AssertionError must not abort the hit
 			{
 				LOGGER.log(Level.WARNING, "Pre-damage interceptor from module '" + registration.owner().getModuleId() + "' failed.", e);
 			}

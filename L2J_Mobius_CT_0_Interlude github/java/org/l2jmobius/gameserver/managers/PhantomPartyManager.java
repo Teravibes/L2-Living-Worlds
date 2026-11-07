@@ -93,6 +93,7 @@ import org.l2jmobius.gameserver.model.effects.EffectType;
 import org.l2jmobius.gameserver.model.skill.AbnormalType;
 import org.l2jmobius.gameserver.model.skill.BuffInfo;
 import org.l2jmobius.gameserver.model.skill.Skill;
+import org.l2jmobius.gameserver.model.stats.Formulas;
 import org.l2jmobius.gameserver.model.skill.targets.TargetType;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
 import org.l2jmobius.gameserver.modules.ModuleSupport;
@@ -2860,9 +2861,9 @@ public class PhantomPartyManager
 		}
 		// Cast watchdog: a clientless caster can wedge with its casting flag stuck; abort an over-long cast so the
 		// member recovers instead of freezing (stops buffing/healing AND following). The limit tracks the LIVE skill's
-		// own expected duration (hit + cool time is the pre-haste ceiling; casting speed only shortens it) plus a
-		// margin, floored at 6s - so a legitimate slow cast (base Resurrection 6s, Group/Greater Group Heal 7s) runs
-		// to completion instead of being aborted at a flat 6s, while a truly stuck flag (which never clears) still trips.
+		// own expected duration at the member's real casting speed (a caster below 333 casts slower than the skill's
+		// base time, FPC-437) plus a margin, floored at 6s - so a legitimate slow cast (base Resurrection 6s, Greater
+		// Group Heal 7s, any heal from a slow caster) runs to completion, while a truly stuck flag (which never clears) still trips.
 		if (npc.isCastingNow())
 		{
 			if (state.castSince == 0)
@@ -2872,7 +2873,7 @@ public class PhantomPartyManager
 			else
 			{
 				final Skill casting = npc.getLastSkillCast();
-				final long limit = (casting == null) ? CAST_WATCHDOG_FLOOR_MS : Math.max(CAST_WATCHDOG_FLOOR_MS, casting.getHitTime() + casting.getCoolTime() + CAST_WATCHDOG_MARGIN_MS);
+				final long limit = (casting == null) ? CAST_WATCHDOG_FLOOR_MS : Math.max(CAST_WATCHDOG_FLOOR_MS, castDuration(npc, casting) + CAST_WATCHDOG_MARGIN_MS);
 				if ((now - state.castSince) > limit)
 				{
 					npc.abortCast();
@@ -2970,6 +2971,16 @@ public class PhantomPartyManager
 			combatTick(state);
 		}
 		return true;
+	}
+
+	/**
+	 * @return how long this cast really takes: the skill's hit and cool time at the caster's own casting or attack speed,
+	 *         never less than the base time (a slow caster takes longer than the base, FPC-437)
+	 */
+	private static long castDuration(Player npc, Skill skill)
+	{
+		final int base = skill.getHitTime() + skill.getCoolTime();
+		return Math.max(base, Formulas.calcAtkSpd(npc, skill, base));
 	}
 
 	/**

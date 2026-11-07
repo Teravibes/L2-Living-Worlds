@@ -221,7 +221,7 @@ public class FakePlayersConfig
 		FAKE_PLAYER_AMBIENT_SHOUT_INTERVAL_SECONDS = config.getInt("FakePlayerAmbientShoutIntervalSeconds", 120);
 		FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE = config.getInt("FakePlayerMaxPublicChatsPerMinute", 8);
 		FAKE_PLAYER_PUBLIC_CHAT = config.getBoolean("FakePlayerPublicChat", false);
-		FAKE_PLAYER_TRADE_CHAT = config.getBoolean("FakePlayerTradeChat", false);
+		FAKE_PLAYER_TRADE_CHAT = config.getBoolean("FakePlayerTradeChat", true);
 		FAKE_PLAYER_BOT_CHAT_CHAIN_DEPTH = Math.max(0, config.getInt("FakePlayerBotChatChainDepth", 2));
 		FAKE_PLAYER_BOT_CHAT_REPLY_CHANCE = Math.min(100, Math.max(0, config.getInt("FakePlayerBotChatReplyChance", 15)));
 		TRADE_AD_PARSER_V2 = config.getBoolean("TradeAdParserV2", true);

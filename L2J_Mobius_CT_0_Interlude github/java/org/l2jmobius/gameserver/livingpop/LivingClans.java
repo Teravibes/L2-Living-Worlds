@@ -2267,6 +2267,58 @@ public final class LivingClans
 	}
 
 	/**
+	 * A population reset: the living clans end with the bots that made them (see {@link #dissolveAll(ClanRules.Book)}). The clan quests,
+	 * retry times, saved reputations and tithes still waiting for those clans go too. Called once every bot is gone.
+	 * @return how many clans were dissolved
+	 */
+	public synchronized int dissolveAll()
+	{
+		_runs.clear();
+		_questRetryAt.clear();
+		_savedReputation.clear();
+		_pending.drain();
+		_questsDirty = true;
+		return dissolveAll(_book);
+	}
+
+	/**
+	 * Dissolves every clan in the book the server's way ({@link ClanTable#destroyClan}: its rows, warehouse, skills, sub-units, wars and
+	 * siege registrations). A castle the clan holds goes back to no owner first, since destroyClan only zeroes its tax. Each entry, with
+	 * its goals and log, leaves the book. A real player's clan that bots joined is not in the book and is left alone; a real player who
+	 * joined a living clan loses that clan with it.
+	 * @param book the running director's book, or the one read from its file while clans are off
+	 * @return how many clans were dissolved
+	 */
+	public static int dissolveAll(ClanRules.Book book)
+	{
+		int dissolved = 0;
+		for (ClanRules.Entry entry : book.entries())
+		{
+			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
+			if (clan != null)
+			{
+				final Castle castle = (clan.getCastleId() > 0) ? CastleManager.getInstance().getCastleById(clan.getCastleId()) : null;
+				if (castle != null)
+				{
+					try
+					{
+						castle.removeOwner(clan);
+					}
+					catch (Exception e)
+					{
+						LOGGER.log(Level.WARNING, "LivingPopulation: could not free " + castle.getName() + " from clan " + clan.getName() + ": " + e.getMessage(), e);
+					}
+				}
+				ClanTable.getInstance().destroyClan(clan.getId());
+				LOGGER.info("LivingPopulation: dissolved living clan " + clan.getName() + ((castle != null) ? (" and freed " + castle.getName()) : "") + " (population reset).");
+				dissolved++;
+			}
+			book.remove(entry.clanId());
+		}
+		return dissolved;
+	}
+
+	/**
 	 * The bot leaves its clan the way a player withdraws (RequestWithdrawalPledge): the server's removal with the join penalty
 	 * ({@code DaysBeforeJoinAClan}), the clan told. A hot one does it on the game thread, and not in combat (the server's rule).
 	 * @return whether it left, or will on the game thread
@@ -3117,17 +3169,24 @@ public final class LivingClans
 	}
 
 	/**
-	 * A real player's clan invited a hot bot: it joins when the roll says yes (the same MANUAL chance as a party invite) and the clan has room.
-	 * Runs on the thread that answers, after the delay.
+	 * A real player's clan invited a hot bot: it joins the unit it was invited to when the roll says yes (the same MANUAL chance as a party invite)
+	 * and that unit has room. Runs on the thread that answers, after the delay.
 	 */
-	public synchronized void answerInvite(ColdBot bot, Player inviter, Player player, int clanId, boolean accept)
+	public synchronized void answerInvite(ColdBot bot, Player inviter, Player player, int clanId, int pledgeType, boolean accept)
 	{
 		// Checked again at the answer, as the server does when a player accepts (RequestAnswerJoinPledge): the clan that invited still
 		// stands and the inviter is still in it, the character is still the bot's live one, and the server's join rules still allow it.
 		final Clan clan = ClanTable.getInstance().getClan(clanId);
-		final boolean valid = (clan != null) && inviter.isOnline() && (inviter.getClan() == clan) && stillLive(bot, player) && clan.checkClanJoinCondition(inviter, player, 0);
-		if (accept && valid && (bot.getClanId() == 0L) && join(bot, clan)) // a second clan's invite answered in the same moment finds it taken
+		final boolean valid = (clan != null) && inviter.isOnline() && (inviter.getClan() == clan) && stillLive(bot, player) && clan.checkClanJoinCondition(inviter, player, pledgeType);
+		if (accept && valid && (bot.getClanId() == 0L) && join(bot, clan, pledgeType, player.getLevel(), player.getPlayerClass().level())) // a second clan's invite answered in the same moment finds it taken
 		{
+			// The live character takes the unit as RequestAnswerJoinPledge sets it (lines 84-91), as joinHot does.
+			player.setPledgeType(pledgeType);
+			if (pledgeType == ClanRules.ACADEMY)
+			{
+				player.setPowerGrade(ClanRules.ACADEMY_GRADE);
+				player.setLvlJoinedAcademy(player.getLevel());
+			}
 			attach(player, clan);
 			final SystemMessage joined = new SystemMessage(SystemMessageId.S1_HAS_JOINED_THE_CLAN);
 			joined.addString(player.getName());

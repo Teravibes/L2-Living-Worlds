@@ -73,6 +73,7 @@ public enum Stat
 	PVE_BOW_SKILL_DMG("pveBowSkillsDmg"),
 	PVE_MAGICAL_DMG("pveMagicalDmg"),
 	PVE_DAMAGE_TAKEN("pveDamageTaken"), // Living World: multiplies damage a playable takes from monsters (the stat sees the monster)
+	FLAT_DAMAGE_REDUCE("flatDamageReduce"), // Living World: flat damage taken off every direct hit (auto attacks, physical and magic skills, blows), after all other modifiers, never below 1
 	
 	// ATTACK & DEFENCE RATES
 	EVASION_RATE("rEvas"),
@@ -173,6 +174,7 @@ public enum Stat
 	CRAFT_RATE("craftRate"), // Living World: + percent points of craft success
 	CRAFT_MP_COST("craftMpCost"), // Living World: multiplies the MP a craft costs
 	CRAFT_DOUBLE("craftDouble"), // Living World: percent chance a successful craft makes twice the items
+	SKILL_ENCHANT_RATE("skillEnchantRate"), // Living World: + percent points of skill enchant success, only when the stock chance is a gamble (above 0, below 100)
 	
 	// C4 Stats
 	PHYSICAL_MP_CONSUME_RATE("physicalMpConsumeRate"),

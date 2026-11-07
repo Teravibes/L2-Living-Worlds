@@ -519,6 +519,23 @@ public class Formulas
 		return 1.5; // If all is true, then modifier will be 50% more
 	}
 	
+	/**
+	 * Living World: takes the target's flat per-hit damage reduction ({@link Stat#FLAT_DAMAGE_REDUCE}, e.g. from an Interlude+ shirt) off a
+	 * direct hit. A hit that did damage never drops below 1; a hit that did nothing stays at nothing.
+	 * @param target the creature taking the hit
+	 * @param damage the hit after every other modifier
+	 * @return the damage left
+	 */
+	public static double flatReduce(Creature target, double damage)
+	{
+		if (damage <= 0)
+		{
+			return damage;
+		}
+		final double cut = target.calcStat(Stat.FLAT_DAMAGE_REDUCE, 0, null, null);
+		return (cut > 0) ? Math.max(1, damage - cut) : damage;
+	}
+	
 	public static double calcBlowDamage(Creature attacker, Creature target, Skill skill, byte shld, boolean ss)
 	{
 		double defence = target.getPDef(attacker);
@@ -590,7 +607,7 @@ public class Formulas
 		damage *= attributeMod;
 		damage *= weaponMod;
 		
-		return Math.max(damage, 1);
+		return flatReduce(target, Math.max(damage, 1));
 	}
 	
 	public static double calcBackstabDamage(Creature attacker, Creature target, Skill skill, byte shld, boolean ss)
@@ -655,7 +672,7 @@ public class Formulas
 		damage *= attributeMod;
 		damage *= weaponMod;
 		
-		return Math.max(damage, 1);
+		return flatReduce(target, Math.max(damage, 1));
 	}
 	
 	/**
@@ -823,7 +840,7 @@ public class Formulas
 			damage *= Math.max(0.1, target.calcStat(Stat.PVE_DAMAGE_TAKEN, 1, attacker, skill)); // Living World: damage taken from monsters, which can depend on the monster (never below 10%)
 		}
 		
-		return damage;
+		return flatReduce(target, damage);
 	}
 	
 	public static double calcMagicDam(Creature attacker, Creature target, Skill skill, byte shld, boolean sps, boolean bss, boolean mcrit)
@@ -955,7 +972,7 @@ public class Formulas
 			damage *= Math.max(0.1, target.calcStat(Stat.PVE_DAMAGE_TAKEN, 1, attacker, skill)); // Living World: damage taken from monsters, which can depend on the monster (never below 10%)
 		}
 		
-		return damage;
+		return flatReduce(target, damage);
 	}
 	
 	public static double calcMagicDam(Cubic attacker, Creature target, Skill skill, boolean mcrit, byte shld)
@@ -1036,7 +1053,7 @@ public class Formulas
 			damage *= ClassBalanceConfig.PVE_MAGICAL_SKILL_DAMAGE_MULTIPLIERS[owner.getPlayerClass().getId()];
 		}
 		
-		return damage;
+		return flatReduce(target, damage);
 	}
 	
 	public static boolean calcCrit(Creature attacker, Creature target)

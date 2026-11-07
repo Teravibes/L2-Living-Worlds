@@ -856,8 +856,15 @@ const PANELS = [
     blurb:"Loot from monsters, spoil, herbs and raid bosses. Retail is 1.",
     fields:[
       {heading:"Monsters"},
-      {key:"DeathDropAmountMultiplier", label:"Drop amount", type:"float", unit:"x", short:"How much drops per kill.", help:"How much drops per kill."},
-      {key:"DeathDropChanceMultiplier", label:"Drop chance", type:"float", unit:"x", short:"How often something drops.", help:"How often something drops."},
+      {key:"DeathDropAmountMultiplier", label:"Drop amount", type:"float", unit:"x", short:"How much drops per kill. Not adena.",
+       help:"How much drops per kill. Adena has its own rate below and does not follow this one."},
+      {key:"DeathDropChanceMultiplier", label:"Drop chance", type:"float", unit:"x", short:"How often something drops. Not adena.",
+       help:"How often something drops. Adena has its own rate below and does not follow this one."},
+      {heading:"Adena"},
+      {key:"DropAmountMultiplierByItemId:57", label:"Adena amount", type:"float", unit:"x", default:"1", short:"How much adena drops per kill.",
+       help:"How much adena monsters drop per kill. Set it to your server's adena rate, for example 100 on a x100 server. It is the 57 entry of DropAmountMultiplierByItemId; the other entries of that list are kept as they are."},
+      {key:"DropChanceMultiplierByItemId:57", label:"Adena chance", type:"float", unit:"x", default:"1", short:"How often adena drops.",
+       help:"How often monsters drop adena. The server caps the adena chance at 100%, so most servers leave this at 1 and raise the amount instead. It is the 57 entry of DropChanceMultiplierByItemId."},
       {heading:"Spoil and herbs"},
       {key:"SpoilDropAmountMultiplier", label:"Spoil amount",        type:"float", unit:"x", short:"Sweep yield from spoiled monsters.", help:"Sweep yield from spoiled mobs."},
       {key:"SpoilDropChanceMultiplier", label:"Spoil chance",        type:"float", unit:"x", short:"Chance a sweep yields items.", help:"Chance a sweep yields items."},
@@ -3094,7 +3101,29 @@ function commentAbove(lines, idx){
 }
 
 /* ---------- value helpers ---------- */
+// "List:id" names one entry of an "id,value;id,value" list setting, such as the adena (57) entry of
+// DropAmountMultiplierByItemId. Reading it gives that entry's value; writing it changes only that entry.
+function subKey(key){
+  const m = /^(.+):(\d+)$/.exec(key || "");
+  return m ? { list:m[1], id:m[2] } : null;
+}
+function listEntry(listValue, id){
+  if (listValue == null) return null;
+  for (const part of listValue.split(";")){
+    const kv = part.trim().split(",");
+    if (kv.length === 2 && kv[0].trim() === id) return kv[1].trim();
+  }
+  return null;
+}
+function withListEntry(listValue, id, value){
+  const parts = (listValue || "").split(";").map(x => x.trim()).filter(x => x);
+  const i = parts.findIndex(x => x.split(",")[0].trim() === id);
+  if (i >= 0) parts[i] = id + "," + value; else parts.unshift(id + "," + value);
+  return parts.join(";");
+}
 function getVal(basename, key){
+  const sub = subKey(key);
+  if (sub) return listEntry(getVal(basename, sub.list), sub.id);
   const f = state.files[basename];
   if (!f) return null;
   const idx = f.keyIndex[key];
@@ -3103,6 +3132,13 @@ function getVal(basename, key){
 }
 function isBoolVal(v){ return /^(true|false)$/i.test((v||"").trim()); }
 function setVal(basename, key, value){
+  const sub = subKey(key);
+  if (sub){
+    const v = String(value == null ? "" : value).trim();
+    if (!v || /[,;]/.test(v)) return; // a blank or malformed entry would break the whole list on the server
+    setVal(basename, sub.list, withListEntry(getVal(basename, sub.list), sub.id, v));
+    return;
+  }
   const f = state.files[basename];
   if (!f) return;
   let idx = f.keyIndex[key];
@@ -4612,6 +4648,8 @@ function lpSwitchHtml(active){
 /* ---------- settings rows ---------- */
 // The value the file had when it was loaded or last saved, so a row can show it was changed.
 function savedVal(file, key){
+  const sub = subKey(key);
+  if (sub) return listEntry(savedVal(file, sub.list), sub.id);
   const f = state.files[file];
   if (!f) return null;
   if (!f._orig || f._origText !== f.original){ f._orig = parseIni(f.original); f._origText = f.original; }
@@ -4789,6 +4827,7 @@ function ovRender(){
   const R = "Rates.ini", F = "FakePlayers.ini", O = "PhantomOlympiad.ini", N = "NPC.ini";
   if (state.files[R]) card("xp", "xp", "Rates", [["XP and SP", v(R,"RateXp") + "x / " + v(R,"RateSp") + "x"],
     ["Drops", v(R,"DeathDropAmountMultiplier") + "x amount, " + v(R,"DeathDropChanceMultiplier") + "x chance"],
+    ["Adena drops", v(R,"DropAmountMultiplierByItemId:57") + "x amount, " + v(R,"DropChanceMultiplierByItemId:57") + "x chance"],
     ["Quest rewards", v(R,"RateQuestRewardXP") + "x XP, " + v(R,"RateQuestRewardAdena") + "x adena"]]);
   if (state.files[F]){
     card("phantoms", "phantom", "Phantoms", [["Share party XP", onOff(F,"FakePlayerPartyExpShare")], ["Share loot", onOff(F,"FakePlayerPartyLootShare")],

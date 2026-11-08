@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import org.l2jmobius.gameserver.livingpop.ClanCastleRules;
 import org.l2jmobius.gameserver.livingpop.ClanGoals;
 import org.l2jmobius.gameserver.livingpop.ClanQuests;
 import org.l2jmobius.gameserver.livingpop.ClanRules;
@@ -107,6 +108,7 @@ public class LivingTravelTest
 	public static void main(String[] args) throws Exception
 	{
 		testSaleReservationsAndAmmo();
+		testClanCastleRules();
 		testCatalogParse();
 		testColdCursed();
 		testGearSources();
@@ -7018,6 +7020,58 @@ public class LivingTravelTest
 				return play.apply(() -> live.fight(team, foes));
 			}
 		};
+	}
+
+	private static void testClanCastleRules()
+	{
+		check("castle tax limit follows the Seal of Strife: Dawn 25, Dusk 5, none 15", (ClanCastleRules.taxLimit(true, false) == 25) && (ClanCastleRules.taxLimit(false, true) == 5) && (ClanCastleRules.taxLimit(false, false) == 15));
+		final int greedy = ClanCastleRules.taxPick(new BotTraits(0, 100, 50, 100), 15);
+		final int kind = ClanCastleRules.taxPick(new BotTraits(100, 0, 50, 0), 15);
+		check("castle tax: a driven aggressive lord taxes more than a sociable gentle one, both inside 1 to the limit, no traits is the middle", (greedy > kind) && (kind >= 1) && (greedy <= 15) && (ClanCastleRules.taxPick(null, 15) == ClanCastleRules.taxPick(new BotTraits(50, 50, 50, 50), 15)) && (ClanCastleRules.taxPick(null, 0) == 0));
+		check("castle tax changes rarely: not again inside the rest, at once when never set or over the new limit, never to the same rate", (ClanCastleRules.taxChange(9, 12, 15, 1_000L) == -1) && (ClanCastleRules.taxChange(9, 12, 15, ClanCastleRules.TAX_REST_MS) == 12) && (ClanCastleRules.taxChange(0, 9, 15, 0L) == 9) && (ClanCastleRules.taxChange(20, 5, 5, 0L) == 5) && (ClanCastleRules.taxChange(9, 9, 15, Long.MAX_VALUE) == -1));
+		// seed 5016 style numbers: limit 8100 seeds at 5 to 10 adena, crops 9000 at 3 to 9
+		final ClanCastleRules.Crop busy = new ClanCastleRules.Crop(5016, 5073, 10, 8100, 9000, 5, 10, 6, 3, 9, 4, 40, 0, 0);
+		final ClanCastleRules.Crop sold = new ClanCastleRules.Crop(5017, 5068, 13, 8100, 9000, 5, 10, 6, 3, 9, 4, 0, 1000, 200);
+		final ClanCastleRules.Crop idle = new ClanCastleRules.Crop(5018, 5065, 16, 8100, 9000, 5, 10, 6, 3, 9, 4, 0, 0, 0);
+		final ClanCastleRules.ManorPlan plan = ClanCastleRules.manorPlan(List.of(busy, sold, idle), 100_000_000L);
+		check("manor plan: sized from hunters and last sales, a crop nobody wants is left out", (plan.seeds().size() == 2) && (plan.seeds().get(0).id() == 5017) && (plan.seeds().get(0).amount() == 1200) && (plan.seeds().get(1).id() == 5016) && (plan.seeds().get(1).amount() == 400) && (plan.crops().size() == 2));
+		boolean sane = true;
+		for (ClanCastleRules.Line line : plan.seeds())
+		{
+			sane &= (line.amount() > 0) && (line.amount() <= 8100) && (line.price() >= 5) && (line.price() <= 10);
+		}
+		for (ClanCastleRules.Line line : plan.crops())
+		{
+			sane &= (line.amount() > 0) && (line.amount() <= 9000) && (line.price() >= 3) && (line.price() <= 9);
+		}
+		check("manor plan stays inside the server's limits and price ranges", sane);
+		final ClanCastleRules.ManorPlan poor = ClanCastleRules.manorPlan(List.of(busy, sold), 10_000L);
+		check("manor plan costs at most half the treasury, and nothing is planned from an empty treasury or a world with no demand", (poor.cost() <= 5_000L) && (poor.cost() > 0L) && ClanCastleRules.manorPlan(List.of(busy), 0L).isEmpty() && ClanCastleRules.manorPlan(List.of(idle), 100_000_000L).isEmpty());
+		check("manor price: the reference inside the range, never 0", (ClanCastleRules.price(2, 5, 10) == 5) && (ClanCastleRules.price(50, 5, 10) == 10) && (ClanCastleRules.price(0, 0, 0) == 1));
+		final int[] none =
+		{
+			0,
+			0,
+			0,
+			0
+		};
+		final java.util.function.IntBinaryOperator prices = (kindId, level) -> (kindId == 1 ? 3_000_000 : kindId == 2 ? 750_000 : 1_600_000) * (level == 2 ? 1 : level == 3 ? 2 : 3);
+		check("defence: nothing is spent from a treasury at its reserve, the reserve is the larger of 1M and 40%", ClanCastleRules.defensePlan(1_000_000L, none, prices).isEmpty() && (ClanCastleRules.reserve(10_000_000L) == 4_000_000L) && (ClanCastleRules.reserve(100L) == 1_000_000L));
+		final List<ClanCastleRules.Upgrade> bought = ClanCastleRules.defensePlan(10_000_000L, none, prices);
+		long total = 0L;
+		for (ClanCastleRules.Upgrade upgrade : bought)
+		{
+			total += upgrade.price();
+		}
+		check("defence: the cheapest door first, the best level the money above the reserve pays for, the reserve kept", (bought.get(0).kind() == 2) && (bought.get(0).level() == 5) && (total <= (10_000_000L - ClanCastleRules.reserve(10_000_000L))));
+		final int[] done =
+		{
+			0,
+			5,
+			5,
+			3
+		};
+		check("defence: a door already at the level is not bought again, a better level is", ClanCastleRules.defensePlan(1_000_000_000L, done, prices).stream().allMatch(u -> u.kind() == 3 ? (u.level() == 5) : false) && (ClanCastleRules.defensePlan(1_000_000_000L, done, prices).size() == 1));
 	}
 
 	private static void testClanTreasury()

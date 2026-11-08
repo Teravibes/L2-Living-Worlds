@@ -44,7 +44,7 @@ public class RaceManager extends Npc
 	/** The item id of a Monster Race Ticket. */
 	public static final int TICKET_ID = 4443;
 	
-	public static final int[] TICKET_PRICES =
+	private static final int[] TICKET_PRICES =
 	{
 		100,
 		500,
@@ -59,6 +59,17 @@ public class RaceManager extends Npc
 	public RaceManager(NpcTemplate template)
 	{
 		super(template);
+	}
+	
+	/** @return the stakes the Race Manager sells, in adena, in its order (a copy) */
+	public static long[] ticketPrices()
+	{
+		final long[] prices = new long[TICKET_PRICES.length];
+		for (int i = 0; i < prices.length; i++)
+		{
+			prices[i] = TICKET_PRICES[i];
+		}
+		return prices;
 	}
 	
 	/**

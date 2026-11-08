@@ -79,6 +79,8 @@ public final class BotRace
 	public static final Point MANAGER = new Point(12962, 181603, -3560);
 	/** A ticket not paid in this long is dropped (MANUAL: about two weeks of sim time, as the lottery's). */
 	public static final long KEEP_MS = BotLottery.KEEP_MS;
+	/** After a trip that paid and bought nothing (a delete that failed, bets closed on arrival) it does not ride again for this long (MANUAL: 30 sim minutes). */
+	public static final long COOLDOWN_MS = 30L * 60_000L;
 
 	private BotRace()
 	{
@@ -151,7 +153,8 @@ public final class BotRace
 		if (held != null)
 		{
 			final int objectId = (int) held[4];
-			if ((held[0] > desk.race()) || ((now - held[3]) > KEEP_MS) || !desk.holds(bot, objectId))
+			// shortcut: an old ticket is dropped unpaid only when the server no longer has its result (history reset); one it can still pay is paid, however old. No limit on how long a result is kept
+			if ((held[0] > desk.race()) || (((now - held[3]) > KEEP_MS) && (desk.payout((int) held[0], (int) held[1], (int) held[2]) < 0L)) || !desk.holds(bot, objectId))
 			{
 				if (desk.remove(bot, objectId)) // a failed delete keeps the ticket, tried again next visit
 				{
@@ -165,11 +168,16 @@ public final class BotRace
 		{
 			return false;
 		}
-		if (held != null)
+		if (!bot.isRaceTripDone() && (bot.getRaceTripAt() > 0L) && ((now - bot.getRaceTripAt()) < COOLDOWN_MS))
 		{
-			return claimable((int) held[0], desk.race()); // a race still running: one ticket at a time
+			return false; // its last trip did nothing: not again at once
 		}
-		return desk.betting() && (random.nextInt(100) < BotLottery.VISIT_PERCENT) && (stake(desk.prices(), spare, random) > 0);
+		final boolean go = (held != null) ? claimable((int) held[0], desk.race()) : (desk.betting() && (random.nextInt(100) < BotLottery.VISIT_PERCENT) && (stake(desk.prices(), spare, random) > 0)); // a race still running: one ticket at a time
+		if (go)
+		{
+			bot.setRaceTrip(now, false); // done once the trip claims or bets
+		}
+		return go;
 	}
 
 	/**
@@ -204,6 +212,7 @@ public final class BotRace
 				return; // not deleted, so not paid: claimed again next time
 			}
 			bot.setRaceTicket(null);
+			bot.setRaceTrip(bot.getRaceTripAt(), true);
 			claimed = true;
 			if (prize < 0L)
 			{
@@ -238,6 +247,7 @@ public final class BotRace
 		}
 		bot.setAdena(bot.getAdena() - prices[index - 1]);
 		EconomyLedger.get().money(EconomyLedger.Flow.RACE_BETS, bot, town, prices[index - 1]);
+		bot.setRaceTrip(bot.getRaceTripAt(), true);
 		bot.setRaceTicket(race + ":" + lane + ":" + index + ":" + now + ":" + objectId);
 		events.add(new DecisionLog.Event(null, "Bet " + DecisionLog.num(prices[index - 1]) + " adena on lane " + lane + " of race " + race + " at the Race Manager"));
 	}

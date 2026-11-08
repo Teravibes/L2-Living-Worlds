@@ -7339,6 +7339,8 @@ public class LivingTravelTest
 		final long[] recorded = { 0L }; // what the server's result pays a ticket of race 5
 		final Set<Integer> items = new HashSet<>();
 		final int[] laneBets = new int[9];
+		final boolean[] removeFails = { false };
+		final boolean[] noRecord = { false };
 		BotRace.install(new BotRace.Desk()
 		{
 			private int next = 500;
@@ -7370,6 +7372,10 @@ public class LivingTravelTest
 			@Override
 			public boolean remove(ColdBot bot, int objectId)
 			{
+				if (removeFails[0])
+				{
+					return false;
+				}
 				items.remove(objectId);
 				return true;
 			}
@@ -7395,7 +7401,7 @@ public class LivingTravelTest
 			@Override
 			public long payout(int r, int lane, int priceIndex)
 			{
-				return (r < race[0]) ? recorded[0] : -1L;
+				return ((r < race[0]) && !noRecord[0]) ? recorded[0] : -1L;
 			}
 		});
 		long gamblerId = 1;
@@ -7466,6 +7472,58 @@ public class LivingTravelTest
 		check("the 7th race ticket is held", ticket.startsWith("7:"));
 		race[0] = 3;
 		check("a ticket of a race number the server no longer has is dropped, unpaid", !BotRace.wantsTrip(stale, "Giran", 1_000_000L, NOW0, never, events) && (stale.getRaceTicket() == null) && items.isEmpty());
+		// A delete that fails: the claim trip does nothing, and the bot does not ride out again at once.
+		final ColdBot loop = new ColdBot();
+		loop.setId(gamblerId);
+		loop.setAdena(1_000_000L);
+		race[0] = 10;
+		betting[0] = true;
+		BotRace.atManager(loop, "Giran", 1_000_000L, NOW0, zero, events); // a ticket of race 10
+		race[0] = 11;
+		betting[0] = false;
+		check("a ticket whose race is over sends it out", BotRace.wantsTrip(loop, "Giran", 1_000_000L, NOW0, never, events));
+		removeFails[0] = true;
+		BotRace.atManager(loop, "Giran", 1_000_000L, NOW0, never, events);
+		check("a failed delete pays nothing and keeps the ticket", (loop.getRaceTicket() != null) && (loop.getAdena() == 999_900L));
+		check("and it does not ride out again right away", !BotRace.wantsTrip(loop, "Giran", 1_000_000L, NOW0 + 60_000L, never, events));
+		check("but it may after the cooldown", BotRace.wantsTrip(loop, "Giran", 1_000_000L, NOW0 + BotRace.COOLDOWN_MS + 1L, never, events));
+		final ColdBot loopBack = new ColdBot();
+		loopBack.setId(gamblerId);
+		loopBack.setStatsJson(loop.getStatsJson());
+		check("the cooldown survives a restart", loopBack.getRaceTripAt() == loop.getRaceTripAt());
+		removeFails[0] = false;
+		BotRace.atManager(loop, "Giran", 1_000_000L, NOW0, never, events);
+		check("a trip that paid clears the cooldown", loop.isRaceTripDone() && (loop.getRaceTicket() == null));
+
+		// An old ticket: paid while the server still has its result, dropped only when it does not.
+		final ColdBot old = new ColdBot();
+		old.setId(gamblerId);
+		old.setAdena(1_000_000L);
+		race[0] = 20;
+		betting[0] = true;
+		BotRace.atManager(old, "Giran", 1_000_000L, NOW0, zero, events);
+		race[0] = 21;
+		final long later = NOW0 + BotRace.KEEP_MS + 1L;
+		check("an old ticket whose result is on record still sends it to be paid", BotRace.wantsTrip(old, "Giran", 1_000_000L, later, never, events) && (old.getRaceTicket() != null));
+		noRecord[0] = true;
+		old.setRaceTrip(0L, false);
+		check("an old ticket with no result on record is dropped unpaid", !BotRace.wantsTrip(old, "Giran", 1_000_000L, later, never, events) && (old.getRaceTicket() == null) && items.isEmpty());
+
+		// payout < 0 at the manager: a ticket with no result on record is dropped, nothing paid.
+		noRecord[0] = false;
+		final ColdBot gone = new ColdBot();
+		gone.setId(gamblerId);
+		gone.setAdena(1_000_000L);
+		race[0] = 30;
+		BotRace.atManager(gone, "Giran", 1_000_000L, NOW0, zero, events);
+		race[0] = 31;
+		betting[0] = false;
+		noRecord[0] = true;
+		BotRace.atManager(gone, "Giran", 1_000_000L, NOW0, never, events);
+		check("no result on record: the ticket is dropped and nothing is paid", (gone.getRaceTicket() == null) && (gone.getAdena() == 999_900L) && items.isEmpty());
+		check("the ride back is told once", !gone.takeRaceBack());
+		gone.setRaceBack(true);
+		check("a ride back skips the gambling once", gone.takeRaceBack() && !gone.takeRaceBack());
 		BotRace.install(null);
 	}
 

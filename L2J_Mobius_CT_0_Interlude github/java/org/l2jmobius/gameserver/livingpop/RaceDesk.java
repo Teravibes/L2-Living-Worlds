@@ -49,7 +49,7 @@ public final class RaceDesk extends TicketDesk implements BotRace.Desk
 		final int objectId = issueItem(bot, () -> RaceManager.newTicket(race, lane, priceIndex));
 		if (objectId > 0)
 		{
-			races.setBetOnLane(lane, RaceManager.TICKET_PRICES[priceIndex - 1], true); // the lane's pool, which sets the odds, as the Race Manager does after a sale
+			races.setBetOnLane(lane, RaceManager.ticketPrices()[priceIndex - 1], true); // the lane's pool, which sets the odds, as the Race Manager does after a sale
 		}
 		return objectId;
 	}
@@ -69,12 +69,7 @@ public final class RaceDesk extends TicketDesk implements BotRace.Desk
 	@Override
 	public long[] prices()
 	{
-		final long[] prices = new long[RaceManager.TICKET_PRICES.length];
-		for (int i = 0; i < prices.length; i++)
-		{
-			prices[i] = RaceManager.TICKET_PRICES[i];
-		}
-		return prices;
+		return RaceManager.ticketPrices();
 	}
 
 	@Override
@@ -87,6 +82,6 @@ public final class RaceDesk extends TicketDesk implements BotRace.Desk
 			return -1L; // not over, or no such race
 		}
 		final HistoryInfo info = history.get(race - 1);
-		return (info.getRaceId() == race) ? RaceManager.payout(info, lane, RaceManager.TICKET_PRICES[priceIndex - 1]) : -1L; // the Race Manager's own lookup, but only for a result recorded for that very race
+		return (info.getRaceId() == race) ? RaceManager.payout(info, lane, (int) RaceManager.ticketPrices()[priceIndex - 1]) : -1L; // the Race Manager's own lookup, but only for a result recorded for that very race
 	}
 }

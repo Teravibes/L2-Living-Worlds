@@ -1469,8 +1469,10 @@ public class HotColdHandoff
 			}
 			case ColdLife.RACE_TRACK:
 			{
+				// shortcut: the hot track walk is almost never seen: the teleport takes the bot from the players near it and the next scan cools it, so the cold trip finishes it. It only plays out when a player stands at the track. Upgrade by keeping a bot hot while it is on a trip.
 				// On the track: walks up to the Race Manager. The bet or the claim is the step's, made by the server's own ticket calls (RaceDesk).
 				final boolean there = walkToward(entry, player, leg.to(), now, RACE_MANAGER_RANGE);
+				// shortcut: buys where it stands after 3 min overtime, upgrade by teleporting to the manager
 				if (leg.done(now) && (there || (now > (leg.endAt() + ERRAND_OVERTIME_MS))))
 				{
 					step(entry, player, bot, life, now);

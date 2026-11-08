@@ -1577,6 +1577,7 @@ public final class ColdLife
 			return;
 		}
 
+		final boolean justBack = bot.takeRaceBack();
 		// Whatever brought it to town (a hunting trip, a death, a raid whose experience made levels), it looks at its class
 		// change again before anything else: the quest may have fallen due while it was away from hunting.
 		progressClassQuest(bot, now, context, events);
@@ -1643,11 +1644,15 @@ public final class ColdLife
 		buyArrows(bot, town, context, events, 0L);
 		bot.setShoppedAt(now);
 		// A bot with a gambling streak buys a lottery ticket now and then, and claims a drawn one, with what is spare after its shopping.
-		BotLottery.visit(bot, town.name(), gamblingSpare(bot, context), now, context.random(), events);
-		// The same gamblers ride to the Monster Race Track now and then to bet or to claim a finished race's ticket.
-		if (raceTrip(bot, town, now, context, events))
+		// Not on the visit that follows a ride back from the track: that one is the same visit run again.
+		if (!justBack)
 		{
-			return;
+			BotLottery.visit(bot, town.name(), gamblingSpare(bot, context), now, context.random(), events);
+			// The same gamblers ride to the Monster Race Track now and then to bet or to claim a finished race's ticket.
+			if (raceTrip(bot, town, now, context, events))
+			{
+				return;
+			}
 		}
 
 		// Gear the Merchant has crafted is on sale in Gludio and Giran: a hunter that can still afford a better piece of hers goes there.
@@ -4930,6 +4935,7 @@ public final class ColdLife
 			return;
 		}
 		BotRace.atManager(bot, town.name(), gamblingSpare(bot, context), now, context.random(), events);
+		bot.setRaceBack(true);
 		bot.setActivity(TO_TOWN);
 		bot.setLeg(TravelLeg.stay(point(bot), now, context.travel().escapeCastMs()));
 		events.add(new DecisionLog.Event(null, "Rode back to " + town.name() + " from the Race Manager (free)"));

@@ -517,6 +517,14 @@ A bot setting off from a town to hunt goes fishing instead, `BotFishingPercent` 
 - When the trip ends (or the server restarts mid-trip) the bot walks back to its town, where the fish are sold or stored on the usual town visit. A bot invited into a player's party stops fishing and hunts with them.
 - The town traders do not buy fish: bots sell them to the NPC vendor, so fish never fill the town stock. A store shows at most one kind of fish (for fish already in a town's stock).
 
+## Gamblers: lottery and Monster Race
+
+About 8 in 100 bots have a gambling streak (`BotLottery.isGambler`, the same bots for both games). On a town visit a gambler may buy a lottery ticket (a ticket seller town) and may ride to the Monster Race Track (`BotRace`). Both keep the ticket as a real item (lottery 4442, race 4443) on the bot's character, live when hot and a stored row when cold, so the server's own draw or race result sees it and it survives the hot and cold handoff. A claim deletes the item before it pays, so a ticket cannot pay twice. Stakes are at most 2% of the bot's spare adena; the chance per visit is 20%; there are no `module.ini` settings (the race follows the server's `AllowRace`).
+
+The race trip: from a town whose gatekeeper goes to the track (all but the Elven, Dark Elf, Dwarven and Orc villages and Talking Island) the bot takes the free ride, walks to the Race Manager, claims a ticket whose race is over by the result the server recorded (`MonsterRaceManager` history, `RaceManager.payout`), and bets on a random lane with a stake from the Race Manager's table while the server takes bets, then rides back. A trip that paid and bought nothing is not repeated for 30 sim minutes. The visit after a ride back skips the gambling rolls. A ticket older than 14 sim days is paid if its result is still in the server's history, else dropped.
+
+Shortcut: the hot walk to the Race Manager is almost never played. The teleport takes the bot away from the players near it and the next scan cools it, so the cold trip finishes it; it only plays out when a player stands at the track. A hot bot that overruns its walk by 3 minutes bets where it stands.
+
 ## Cursed weapons (Zariche, Akamanah)
 
 Cold bots take part: before this, only a live player's kill could drop one, so nobody saw them. Turn the drop rate up with `CursedWeaponDropRate` in `config/General.ini` to test.

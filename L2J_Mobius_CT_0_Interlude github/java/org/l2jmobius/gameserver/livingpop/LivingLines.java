@@ -526,6 +526,7 @@ public final class LivingLines
 			case "gear_shop":
 			case "gear_meet":
 			case "delivering":
+			case "race_track":
 				return "chat.town";
 			case "class_master":
 			case "trainer":

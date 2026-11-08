@@ -99,6 +99,7 @@ import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
 import org.l2jmobius.gameserver.model.sevensigns.SevenSigns;
+import org.l2jmobius.gameserver.model.sevensigns.SevenSignsFestival;
 import org.l2jmobius.gameserver.model.item.type.CrystalType;
 import org.l2jmobius.gameserver.model.item.type.EtcItemType;
 import org.l2jmobius.gameserver.model.item.type.MaterialType;
@@ -369,6 +370,12 @@ public class LivingPopulationManager
 			return (long) (sp * RatesConfig.RATE_QUEST_REWARD_SP);
 		}
 	};
+
+	/** @param on whether bot parties play the Festival of Darkness on paper (BotFestival) */
+	public void setBotFestival(boolean on)
+	{
+		_festival.setEnabled(on);
+	}
 
 	/** @param params real parties between living bots (phase 5): who groups, for how long, and when they split */
 	public void setRealParties(BotParties.Params params)
@@ -1493,6 +1500,7 @@ public class LivingPopulationManager
 
 	private volatile RaidDirector.Config _raidConfig; // null = no raid parties
 	private volatile RaidDirector _raids;
+	private final FestivalDirector _festival = new FestivalDirector(true); // cold parties in the Festival of Darkness (BotFestival)
 	private boolean _raidBossesLoaded;
 	private volatile boolean _clansOn; // real clans for the bots (LivingClans)
 	private volatile LivingClans _clans;
@@ -3079,6 +3087,22 @@ public class LivingPopulationManager
 			}
 		});
 
+		// The Festival of Darkness bonus the server pays a winning party's member is collected at the priest (the server's own share of its pool).
+		ColdLife.setFestivalDesk(new ColdLife.FestivalDesk()
+		{
+			@Override
+			public long pending(ColdBot bot)
+			{
+				return SevenSignsFestival.getInstance().pendingBonus(bot.getName(), bot.getSignsCabal());
+			}
+
+			@Override
+			public long collect(ColdBot bot)
+			{
+				return SevenSignsFestival.getInstance().distribAccumulatedBonus(bot.getName(), bot.getSignsCabal());
+			}
+		});
+
 		if (!_started.compareAndSet(false, true))
 		{
 			return;
@@ -3367,6 +3391,7 @@ public class LivingPopulationManager
 				walkBackFromFishing(bot, now); // a fishing trip does not survive a restart: back to its town
 			}
 		}
+		_festival.recover(_bots); // nor does a festival party
 		if (_raids != null)
 		{
 			_raids.recover(_bots); // a raid does not survive a restart: its party goes back to hunting
@@ -3972,6 +3997,11 @@ public class LivingPopulationManager
 			{
 				LOGGER.warning("LivingPopulation: raid outlier: " + alert);
 			}
+		}
+
+		if (life != null)
+		{
+			_festival.tick(now, System.currentTimeMillis(), _bots, _partyMembers, life, new FestivalHost());
 		}
 
 		final LivingClans clans = _clans;
@@ -8308,6 +8338,79 @@ public class LivingPopulationManager
 	}
 
 	/** What the raid director needs from the manager. */
+	/** The server's festival for the festival director: its open window and its ranking, as the guide and the witch use them. */
+	private final class FestivalHost implements FestivalDirector.Host
+	{
+		@Override
+		public boolean open()
+		{
+			// The stock guide's signup check and the manager's own (SevenSignsFestival.FestivalManager.run): no validation period, no festival under way, and the next
+			// period not due before a cycle ends. Without a schedule that last one never holds, and the server runs no festival at all.
+			final SevenSigns signs = SevenSigns.getInstance();
+			return !signs.isSealValidationPeriod() && !SevenSignsFestival.getInstance().isFestivalInitialized() && (signs.getMilliToPeriodChange() >= FeatureConfig.ALT_FESTIVAL_CYCLE_LENGTH);
+		}
+
+		@Override
+		public boolean running()
+		{
+			return SevenSignsFestival.getInstance().isFestivalInProgress();
+		}
+
+		@Override
+		public boolean scoring()
+		{
+			return !SevenSigns.getInstance().isSealValidationPeriod();
+		}
+
+		@Override
+		public int minSize()
+		{
+			return FeatureConfig.ALT_FESTIVAL_MIN_PLAYER;
+		}
+
+		@Override
+		public long[] timing()
+		{
+			return new long[] { FeatureConfig.ALT_FESTIVAL_LENGTH, FeatureConfig.ALT_FESTIVAL_FIRST_SPAWN, FeatureConfig.ALT_FESTIVAL_SECOND_SPAWN };
+		}
+
+		@Override
+		public int[] spawns(int oracle, int bracket)
+		{
+			return SevenSignsFestival.monsterSpawns(oracle, bracket);
+		}
+
+		@Override
+		public long msToPeriodChange()
+		{
+			return SevenSigns.getInstance().getMilliToPeriodChange();
+		}
+
+		@Override
+		public boolean cold(ColdBot bot)
+		{
+			return !bot.isHotLock() && !_handoff.isHot(bot.getId()) && !_handoff.isPartied(bot.getId());
+		}
+
+		@Override
+		public void paid(int bracket, int stone, long count)
+		{
+			SevenSignsFestival.getInstance().addAccumulatedBonus(bracket, stone, (int) count);
+		}
+
+		@Override
+		public boolean submit(int oracle, int bracket, long score, List<String> names)
+		{
+			return SevenSignsFestival.getInstance().setFinalScore(oracle, bracket, score, names);
+		}
+
+		@Override
+		public void save(ColdBot bot)
+		{
+			_dao.update(bot);
+		}
+	}
+
 	private final class RaidHost implements RaidDirector.Host
 	{
 		private final ZoneCombat _model;

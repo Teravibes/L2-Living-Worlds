@@ -140,6 +140,7 @@ public class ColdBot
 	private volatile int _signsSeal; // the seal it chose when it joined the Dusk side of the Seven Signs (0 = not a member), kept with the counters
 	private volatile int _signsCycle; // the Seven Signs cycle it joined in: the server forgets members when the cycle ends, kept with the counters
 	private volatile int _signsScore; // the seal stone score it has contributed this cycle (SignsPriest case 6), saved with the counters
+	private volatile int _festivalPaid; // the Seven Signs cycle whose Festival of Darkness bonus it has collected (0 = none), saved with the counters
 	private volatile long _signsOwed; // the Ancient Adena its contributions are worth that it has not collected yet (SevenSigns ancient_adena_amount)
 	private volatile int _recipes; // a Merchant: bits of the shot recipes it has learned (ShotCrafting.bit), kept with the counters
 	private volatile int _carryItem; // a Merchant: the shots it crafted and has yet to put on sale
@@ -1352,6 +1353,18 @@ public class ColdBot
 		return _signsScore;
 	}
 
+	/** @return the Seven Signs cycle whose festival bonus it collected, 0 for none */
+	public int getFestivalPaid()
+	{
+		return _festivalPaid;
+	}
+
+	/** @param cycle the Seven Signs cycle whose festival bonus it collected */
+	public void setFestivalPaid(int cycle)
+	{
+		_festivalPaid = Math.max(1, cycle); // the server's cycles start at 1
+	}
+
 	/** @return the Ancient Adena its contributions are worth that it has not collected yet */
 	public long getSignsOwed()
 	{
@@ -1490,9 +1503,9 @@ public class ColdBot
 		{
 			extra.append(",\"clan\":").append(_clanLife.toJson());
 		}
-		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_signsSeal != 0) || (_signsScore > 0) || (_signsOwed > 0L))
+		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_signsSeal != 0) || (_signsScore > 0) || (_signsOwed > 0L) || (_festivalPaid > 0))
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle + ",\"signsCabal\":" + getSignsCabal() + ",\"signsRound\":" + _signsRound) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + "}");
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle + ",\"signsCabal\":" + getSignsCabal() + ",\"signsRound\":" + _signsRound) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + ((_festivalPaid > 0) ? (",\"festivalPaid\":" + _festivalPaid) : "") + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
 	}
@@ -1522,6 +1535,7 @@ public class ColdBot
 		setSigns(0, 0);
 		setSignsSide(0, 0);
 		setSignsAccount(0, 0L);
+		_festivalPaid = 0;
 		setCarry(0, 0L, null);
 		_traits = null;
 		_partners.clear();
@@ -1568,6 +1582,7 @@ public class ColdBot
 					setSignsSide((counters.get("signsCabal") instanceof Number cabal) ? cabal.intValue() : 0, (counters.get("signsRound") instanceof Number round) ? round.intValue() : 0);
 				}
 				setSignsAccount((counters.get("signsScore") instanceof Number score) ? score.intValue() : 0, (counters.get("signsOwed") instanceof Number owed) ? owed.longValue() : 0L);
+				_festivalPaid = (counters.get("festivalPaid") instanceof Number paid) ? Math.max(0, paid.intValue()) : 0;
 				if (counters.get("recipes") instanceof Number recipes)
 				{
 					_recipes = Math.max(0, recipes.intValue());

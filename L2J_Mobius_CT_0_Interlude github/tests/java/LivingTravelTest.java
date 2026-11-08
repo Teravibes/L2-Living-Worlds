@@ -79,6 +79,7 @@ import org.l2jmobius.gameserver.livingpop.TravelConfig;
 import org.l2jmobius.gameserver.livingpop.TravelLeg;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
+import org.l2jmobius.gameserver.livingpop.FestivalRules;
 import org.l2jmobius.gameserver.livingpop.SevenSignsRules;
 import org.l2jmobius.gameserver.livingpop.StrifeContest;
 import org.l2jmobius.gameserver.livingpop.ZoneChooser;
@@ -212,6 +213,7 @@ public class LivingTravelTest
 		testSevenSignsEntrance();
 		testSealStones();
 		testStrifeContest();
+		testFestivalRules();
 		testSevenSignsData();
 
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
@@ -7367,6 +7369,51 @@ public class LivingTravelTest
 	}
 
 	/** The Seal of Strife contest of the no-schedule mode, the sides bots take by their clan's castle, and the instant stone exchange. */
+	private static void testFestivalRules()
+	{
+		final int dusk = SevenSignsRules.CABAL_DUSK;
+		final int dawn = SevenSignsRules.CABAL_DAWN;
+		// Brackets: the lowest one whose cap takes the party's highest level (31, 42, 53, 64, none).
+		check("festival: level 31 is the first bracket, 32 the second", (FestivalRules.bracketFor(31) == 0) && (FestivalRules.bracketFor(32) == 1) && (FestivalRules.bracketFor(64) == 3) && (FestivalRules.bracketFor(65) == 4) && (FestivalRules.bracketFor(80) == 4));
+		check("festival: the fee is the guide's (900 blue, 540 green, 270 red for the first)", java.util.Arrays.equals(FestivalRules.fee(0), new long[] { 900, 540, 270 }) && java.util.Arrays.equals(FestivalRules.fee(4), new long[] { 6000, 3600, 1800 }));
+		// Splitting a fee: equal shares, a short member pays what it has and the rest share the remainder; nothing when the party holds too little.
+		final long[] split = FestivalRules.split(new long[] { 10, 500, 500 }, 900);
+		check("festival: a short member pays all it has, the others share the rest", (split != null) && (split[0] == 10) && (split[1] == 445) && (split[2] == 445));
+		check("festival: a party that holds too few stones pays nothing", FestivalRules.split(new long[] { 100, 100 }, 201) == null);
+		check("festival: the shares add up to the fee", java.util.Arrays.stream(FestivalRules.split(new long[] { 7, 300, 1, 300, 300 }, 541)).sum() == 541);
+		// Entry: five members of one side, the stones between them cover a kind.
+		final long[] rich = { 0, 0, 100 };
+		final java.util.List<FestivalRules.Member> party = new java.util.ArrayList<>();
+		for (int i = 0; i < 5; i++)
+		{
+			party.add(new FestivalRules.Member(i + 1, 28 + i, dusk, rich.clone()));
+		}
+		final FestivalRules.Entry entry = FestivalRules.entry(party, 5);
+		check("festival: five Dusk members with 500 red stones between them enter the second bracket (highest level 32) for 450 red", (entry != null) && (entry.oracle() == dusk) && (entry.bracket() == 1) && (entry.stone() == SevenSignsRules.STONE_RED) && (entry.count() == 450));
+		check("festival: the fee comes out of the members' stones in full", (entry != null) && (java.util.Arrays.stream(entry.pay()).sum() == 450));
+		final java.util.List<FestivalRules.Member> poor = new java.util.ArrayList<>();
+		for (int i = 0; i < 5; i++)
+		{
+			poor.add(new FestivalRules.Member(i + 1, 20, dusk, new long[] { 0, 0, 10 }));
+		}
+		check("festival: fifty red stones do not cover the first bracket's 270", FestivalRules.entry(poor, 5) == null);
+		check("festival: fewer members than the minimum do not enter", FestivalRules.entry(party.subList(0, 4), 5) == null);
+		final java.util.List<FestivalRules.Member> mixed = new java.util.ArrayList<>(party);
+		mixed.set(2, new FestivalRules.Member(3, 30, dawn, rich.clone()));
+		check("festival: a party with a member of the other side does not enter", FestivalRules.entry(mixed, 5) == null);
+		mixed.set(2, new FestivalRules.Member(3, 30, SevenSignsRules.CABAL_NULL, rich.clone()));
+		check("festival: a party with an unregistered member does not enter", FestivalRules.entry(mixed, 5) == null);
+		// Offerings: kills at the party's pace, scaled by level against the monsters, capped by the monsters the arena spawns.
+		final long min = 60_000L;
+		final long strong = FestivalRules.offerings(10.0, 31, 0, 30, 20, 18 * min, 2 * min, 9 * min);
+		final long weak = FestivalRules.offerings(10.0, 20, 0, 30, 20, 18 * min, 2 * min, 9 * min);
+		check("festival: a party at the monsters' level collects 10 kills a minute for the 16 minutes (160)", strong == 160);
+		check("festival: a party under the monsters' level collects fewer", (weak > 0) && (weak < strong));
+		check("festival: the arena's monsters cap the kills (2 first-spawn spots, 17 monsters each; none from the second)", FestivalRules.offerings(1000.0, 31, 0, 2, 0, 18 * min, 2 * min, 9 * min) == 34);
+		check("festival: a party that kills nothing collects nothing", FestivalRules.offerings(0.0, 31, 0, 30, 20, 18 * min, 2 * min, 9 * min) == 0);
+		check("festival: an offering is worth 5 points", FestivalRules.score(160) == 800);
+	}
+
 	private static void testStrifeContest() throws Exception
 	{
 		final int dawn = SevenSignsRules.CABAL_DAWN;

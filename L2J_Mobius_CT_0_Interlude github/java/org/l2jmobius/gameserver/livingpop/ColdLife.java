@@ -80,6 +80,8 @@ public final class ColdLife
 	public static final String CLAN_QUEST = "clan quest";
 	/** Away at a castle siege with its clan (LivingSieges): held like a raid until the siege director sends it home. */
 	public static final String SIEGING = "sieging";
+	/** In a Festival of Darkness party on paper (FestivalDirector): held like a raid until the festival director sends it home. */
+	public static final String FESTIVAL = "festival";
 	/** Fishing by its town for a while instead of going hunting (LivingPopulationManager.fishingTick plays the trip and sends it back to town). */
 	public static final String FISHING = "fishing";
 	/** Where the materials are bought. */
@@ -881,6 +883,10 @@ public final class ColdLife
 			case SIEGING:
 			{
 				break; // the siege director ends the siege and sends the clan home
+			}
+			case FESTIVAL:
+			{
+				break; // the festival director ends the festival and sends the party home
 			}
 			case FISHING:
 			{
@@ -2061,9 +2067,9 @@ public final class ColdLife
 		{
 			return true; // logged off for its off-hours (FPC-389): out of the world until they end
 		}
-		if (RAIDING.equals(bot.getActivity()) || SIEGING.equals(bot.getActivity()) || CLAN_QUEST.equals(bot.getActivity()))
+		if (RAIDING.equals(bot.getActivity()) || SIEGING.equals(bot.getActivity()) || CLAN_QUEST.equals(bot.getActivity()) || FESTIVAL.equals(bot.getActivity()))
 		{
-			return true; // a raid party, a sieging clan or a clan on its quest is cold from start to end
+			return true; // a raid party, a sieging clan, a clan on its quest or a festival party is cold from start to end
 		}
 		final ColdQuest.Task hunt = (context == null) ? null : questHunt(bot, context);
 		if ((hunt != null) && isHunting(bot.getActivity()) && questOnSpot(hunt, context.catalog()))
@@ -4770,7 +4776,31 @@ public final class ColdLife
 		void claimed(ColdBot bot);
 	}
 
+	/** The server's festival bonus for a member of a winning festival party (the bonus is the server's own, FestivalDirector submits the scores). */
+	public interface FestivalDesk
+	{
+		/** @return the Ancient Adena the server would pay this bot's festival party share now, 0 when none (not taken out of the pool) */
+		long pending(ColdBot bot);
+
+		/** @return the share the server pays out and takes out of its pool ({@code SevenSignsFestival.distribAccumulatedBonus}) */
+		long collect(ColdBot bot);
+	}
+
 	private static volatile SignsDesk _desk;
+	private static volatile FestivalDesk _festivalDesk;
+
+	/** @param desk the server's festival bonus, or null for none */
+	public static void setFestivalDesk(FestivalDesk desk)
+	{
+		_festivalDesk = desk;
+	}
+
+	/** @return whether the validation period's festival bonus waits for this winning-side bot (once a cycle: a second claim would take another share) */
+	private static boolean festivalPending(ColdBot bot, SevenSignsRules.State state)
+	{
+		final FestivalDesk desk = _festivalDesk;
+		return (desk != null) && (state.period() == SevenSignsRules.PERIOD_SEAL_VALIDATION) && (state.winner() == bot.getSignsCabal()) && (bot.getFestivalPaid() != Math.max(1, state.cycle())) && (desk.pending(bot) > 0L);
+	}
 
 	/** @param desk where the priestess visits are written to the server's Seven Signs, or null for none */
 	public static void setSignsDesk(SignsDesk desk)
@@ -4800,7 +4830,7 @@ public final class ColdLife
 			final long[] take = SevenSignsRules.contribute(bot.getSignsScore(), state.maxContribution(), have[0], have[1], have[2]);
 			return (take[0] + take[1] + take[2]) > 0;
 		}
-		return (state.period() == SevenSignsRules.PERIOD_SEAL_VALIDATION) && (state.winner() == bot.getSignsCabal()) && (((have[0] + have[1] + have[2]) > 0) || (bot.getSignsOwed() >= SevenSignsRules.MIN_CLAIM));
+		return (state.period() == SevenSignsRules.PERIOD_SEAL_VALIDATION) && (state.winner() == bot.getSignsCabal()) && (((have[0] + have[1] + have[2]) > 0) || (bot.getSignsOwed() >= SevenSignsRules.MIN_CLAIM) || festivalPending(bot, state));
 	}
 
 	/**
@@ -4883,6 +4913,16 @@ public final class ColdLife
 					desk.claimed(bot);
 				}
 				events.add(new DecisionLog.Event(null, "Collected " + DecisionLog.num(owed) + " Ancient Adena for its seal stones from " + priestName));
+			}
+			if (festivalPending(bot, state))
+			{
+				final long bonus = _festivalDesk.collect(bot);
+				bot.setFestivalPaid(state.cycle()); // once a cycle, whatever the server paid
+				if (bonus > 0L)
+				{
+					bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, bonus);
+					events.add(new DecisionLog.Event(null, "Collected " + DecisionLog.num(bonus) + " Ancient Adena, its share of the Festival of Darkness bonus"));
+				}
 			}
 			final int value = SevenSignsRules.stoneValue(have[0], have[1], have[2]);
 			if (value > 0)

@@ -1524,6 +1524,26 @@ public class SevenSignsFestival
 	 */
 	public boolean setFinalScore(Player player, int oracle, int festivalId, long offeringScore)
 	{
+		final List<Integer> prevParticipants = getPreviousParticipants(oracle, festivalId);
+		final List<String> names = new ArrayList<>();
+		for (Integer partyMember : prevParticipants)
+		{
+			names.add(CharInfoTable.getInstance().getNameById(partyMember));
+		}
+		
+		return setFinalScore(oracle, festivalId, offeringScore, names);
+	}
+	
+	/**
+	 * The same ranking as the witch's score registration, for a party the caller names (the Living Population's paper festival parties, which hold no slot here).
+	 * @param oracle
+	 * @param festivalId
+	 * @param offeringScore
+	 * @param memberNames the party's members, recorded with the score
+	 * @return boolean isHighestScore
+	 */
+	public boolean setFinalScore(int oracle, int festivalId, long offeringScore, List<String> memberNames)
+	{
 		final int currDawnHighScore = getHighestScore(SevenSigns.CABAL_DAWN, festivalId);
 		final int currDuskHighScore = getHighestScore(SevenSigns.CABAL_DUSK, festivalId);
 		int thisCabalHighScore = 0;
@@ -1553,13 +1573,11 @@ public class SevenSignsFestival
 				return false;
 			}
 			
-			final List<Integer> prevParticipants = getPreviousParticipants(oracle, festivalId);
-			
 			// Record a string list of the party members involved.
 			final StringJoiner sj = new StringJoiner(",");
-			for (Integer partyMember : prevParticipants)
+			for (String partyMember : memberNames)
 			{
-				sj.add(CharInfoTable.getInstance().getNameById(partyMember));
+				sj.add(partyMember);
 			}
 			
 			// Update the highest scores and party list.
@@ -1582,6 +1600,20 @@ public class SevenSignsFestival
 		}
 		
 		return false;
+	}
+	
+	/**
+	 * @param oracle {@link SevenSigns#CABAL_DAWN} or {@link SevenSigns#CABAL_DUSK}
+	 * @param festivalId the level bracket
+	 * @return the monsters the arena spawns at the start and at the second spawn (an archer or not, each respawns after {@link #FESTIVAL_DEFAULT_RESPAWN} seconds), for a caller that plays a festival on paper
+	 */
+	public static int[] monsterSpawns(int oracle, int festivalId)
+	{
+		return new int[]
+		{
+			((oracle == SevenSigns.CABAL_DAWN) ? FESTIVAL_DAWN_PRIMARY_SPAWNS : FESTIVAL_DUSK_PRIMARY_SPAWNS)[festivalId].length,
+			((oracle == SevenSigns.CABAL_DAWN) ? FESTIVAL_DAWN_SECONDARY_SPAWNS : FESTIVAL_DUSK_SECONDARY_SPAWNS)[festivalId].length
+		};
 	}
 	
 	public int getAccumulatedBonus(int festivalId)
@@ -1634,9 +1666,33 @@ public class SevenSignsFestival
 	 */
 	public int distribAccumulatedBonus(Player player)
 	{
+		return distribAccumulatedBonus(player.getName(), SevenSigns.getInstance().getPlayerCabal(player.getObjectId()));
+	}
+	
+	/**
+	 * @param name a character's name (a simulated Living Population bot has no Player)
+	 * @param cabal the side it belongs to
+	 * @return what {@link #distribAccumulatedBonus(String, int)} would give it now, without taking it out of the pool
+	 */
+	public int pendingBonus(String name, int cabal)
+	{
+		return bonusShare(name, cabal, false);
+	}
+	
+	/**
+	 * {@link #distribAccumulatedBonus(Player)} for a name and side.
+	 * @param playerName
+	 * @param playerCabal
+	 * @return playerBonus
+	 */
+	public int distribAccumulatedBonus(String playerName, int playerCabal)
+	{
+		return bonusShare(playerName, playerCabal, true);
+	}
+	
+	private int bonusShare(String playerName, int playerCabal, boolean take)
+	{
 		int playerBonus = 0;
-		final String playerName = player.getName();
-		final int playerCabal = SevenSigns.getInstance().getPlayerCabal(player.getObjectId());
 		if (playerCabal != SevenSigns.getInstance().getCabalHighestScore())
 		{
 			return 0;
@@ -1653,7 +1709,10 @@ public class SevenSignsFestival
 					final int numPartyMembers = festivalData.getString("members").split(",").length;
 					final int totalAccumBonus = _accumulatedBonuses.get(festivalId);
 					playerBonus = totalAccumBonus / numPartyMembers;
-					_accumulatedBonuses.set(festivalId, totalAccumBonus - playerBonus);
+					if (take)
+					{
+						_accumulatedBonuses.set(festivalId, totalAccumBonus - playerBonus);
+					}
 					break;
 				}
 			}

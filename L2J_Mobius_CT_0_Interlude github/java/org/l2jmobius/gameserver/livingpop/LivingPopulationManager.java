@@ -3079,6 +3079,28 @@ public class LivingPopulationManager
 			}
 		});
 
+		// Where Mammon's two NPCs stand now, read from the server's random spawns (they only exist in the seal validation and results periods).
+		ColdLife.setMammonDesk(_mammonVisits ? new ColdLife.MammonDesk()
+		{
+			@Override
+			public ZoneCatalog.Point blacksmith()
+			{
+				return mammonAt(MammonRules.BLACKSMITH);
+			}
+
+			@Override
+			public ZoneCatalog.Point merchant()
+			{
+				return mammonAt(MammonRules.MERCHANT);
+			}
+
+			@Override
+			public boolean strict()
+			{
+				return FeatureConfig.ALT_STRICT_SEVENSIGNS;
+			}
+		} : null);
+
 		if (!_started.compareAndSet(false, true))
 		{
 			return;
@@ -9864,6 +9886,34 @@ public class LivingPopulationManager
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the Seal of Strife contest: " + e.getMessage(), e);
 		}
+	}
+
+	private volatile boolean _mammonVisits = true; // MammonVisits
+
+	/** @param on MammonVisits: whether bots unseal gear at the Blacksmith of Mammon (read at server start) */
+	public void setMammonVisits(boolean on)
+	{
+		_mammonVisits = on;
+	}
+
+	/**
+	 * Read-only look at the server's random spawn of a Mammon NPC (the cold loop reads it, as it reads the clans' castles).
+	 * @param npcId the Blacksmith or the Merchant
+	 * @return where his spawned NPC stands, or null when he is not spawned
+	 */
+	private static ZoneCatalog.Point mammonAt(int npcId)
+	{
+		for (org.l2jmobius.gameserver.model.spawns.AutoSpawnHandler.AutoSpawnInstance spawn : org.l2jmobius.gameserver.model.spawns.AutoSpawnHandler.getInstance().getAutoSpawnInstances(npcId))
+		{
+			for (org.l2jmobius.gameserver.model.actor.Npc npc : spawn.getNpcList())
+			{
+				if (npc.isSpawned() && !npc.isDecayed())
+				{
+					return new ZoneCatalog.Point(npc.getX(), npc.getY(), npc.getZ());
+				}
+			}
+		}
+		return null;
 	}
 
 	/**

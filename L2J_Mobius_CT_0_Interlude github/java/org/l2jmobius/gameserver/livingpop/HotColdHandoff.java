@@ -1225,7 +1225,7 @@ public class HotColdHandoff
 	/** @return whether a live bot in this activity walks, so its walk is kept moving between the handoff scans */
 	private static boolean walksBetweenScans(String activity)
 	{
-		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.SIGNS_PRIEST.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity);
+		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.MAMMON.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.SIGNS_PRIEST.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity);
 	}
 
 	/**
@@ -1326,7 +1326,7 @@ public class HotColdHandoff
 		}
 
 		final TravelLeg leg = bot.getLeg();
-		final boolean walking = ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity);
+		final boolean walking = ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.MAMMON.equals(activity);
 		if (walking && phantoms.isLivingEngaged(player))
 		{
 			// Attacked on the road: fight back like a player would, for a while, then carry on even if still harassed
@@ -1388,6 +1388,7 @@ public class HotColdHandoff
 			case ColdLife.WALKING_TO_TOWN:
 			case ColdLife.TO_ZONE:
 			case ColdLife.TO_ENTRANCE:
+			case ColdLife.MAMMON: // inside the dungeon, on foot to the Blacksmith's real spot; the unsealing is the step on arrival
 			{
 				if ((entry._gatekeeperTown != null) && (ColdLife.TO_ZONE.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity)) && teleportPending(player, leg))
 				{
@@ -1666,6 +1667,11 @@ public class HotColdHandoff
 				case ColdLife.TO_TOWN:
 				{
 					phantoms.setLivingIdle(player, true);
+					phantoms.livingSit(player, false);
+					break;
+				}
+				case ColdLife.MAMMON:
+				{
 					phantoms.livingSit(player, false);
 					break;
 				}

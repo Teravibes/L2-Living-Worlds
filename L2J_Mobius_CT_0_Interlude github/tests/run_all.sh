@@ -98,6 +98,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/SupplyPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/GoalPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/SevenSignsRules.java"
+	"java/org/l2jmobius/gameserver/livingpop/MammonRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/StrifeContest.java"
 	"java/org/l2jmobius/gameserver/livingpop/ZoneChooser.java"
 	"java/org/l2jmobius/gameserver/livingpop/TravelLeg.java"

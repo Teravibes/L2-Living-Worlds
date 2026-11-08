@@ -169,6 +169,112 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return ((piece != null) && piece.shadow()) ? ItemData.getInstance().getTemplate(itemId).getDuration() : 0;
 	}
 
+	private volatile List<MammonRules.Unseal> _unseals;
+	private volatile List<MammonRules.Good> _goods;
+
+	/** @return the Blacksmith of Mammon's unsealings, read from his multisell lists once (a sealed piece and Ancient Adena for the same piece unsealed) */
+	@Override
+	public List<MammonRules.Unseal> unseals()
+	{
+		List<MammonRules.Unseal> out = _unseals;
+		if (out == null)
+		{
+			final List<MammonRules.Unseal> read = new ArrayList<>();
+			for (ListContainer list : MultisellData.getInstance().getLists())
+			{
+				if ((list.getNpcsAllowed() == null) || !list.getNpcsAllowed().contains(MammonRules.BLACKSMITH))
+				{
+					continue;
+				}
+				for (Entry entry : list.getEntries())
+				{
+					// A sealed piece and Ancient Adena for the piece unsealed; the list that puts a seal back (its product is a sealed piece) is left out.
+					if ((entry.getIngredients().size() != 2) || (entry.getProducts().size() != 1) || (entry.getIngredients().get(1).getItemId() != SevenSignsRules.ANCIENT_ADENA) || !sealed(entry.getIngredients().get(0).getItemId()) || sealed(entry.getProducts().get(0).getItemId()))
+					{
+						continue;
+					}
+					read.add(new MammonRules.Unseal(entry.getIngredients().get(0).getItemId(), entry.getProducts().get(0).getItemId(), entry.getIngredients().get(1).getItemCount()));
+				}
+			}
+			out = List.copyOf(read);
+			_unseals = out;
+		}
+		return out;
+	}
+
+	private static boolean sealed(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		return (item != null) && item.getName().startsWith("Sealed ");
+	}
+
+	/** @return what the Merchant of Mammon sells, read from his multisell once (Ancient Adena, and Blank Scrolls for the scrolls) */
+	@Override
+	public List<MammonRules.Good> merchantGoods()
+	{
+		List<MammonRules.Good> out = _goods;
+		if (out == null)
+		{
+			final List<MammonRules.Good> read = new ArrayList<>();
+			for (ListContainer list : MultisellData.getInstance().getLists())
+			{
+				if ((list.getNpcsAllowed() == null) || !list.getNpcsAllowed().contains(MammonRules.MERCHANT))
+				{
+					continue;
+				}
+				for (Entry entry : list.getEntries())
+				{
+					if (entry.getProducts().size() != 1)
+					{
+						continue;
+					}
+					long aa = 0L;
+					long extra = 0L;
+					for (org.l2jmobius.gameserver.model.multisell.Ingredient part : entry.getIngredients())
+					{
+						final ItemTemplate item = ItemData.getInstance().getTemplate(part.getItemId());
+						if (part.getItemId() == SevenSignsRules.ANCIENT_ADENA)
+						{
+							aa += part.getItemCount();
+						}
+						else
+						{
+							extra += (long) part.getItemCount() * ((item == null) ? 0L : item.getReferencePrice());
+						}
+					}
+					final ItemTemplate product = ItemData.getInstance().getTemplate(entry.getProducts().get(0).getItemId());
+					if (product != null)
+					{
+						read.add(new MammonRules.Good(product.getId(), product.getName(), aa, extra, product.getReferencePrice()));
+					}
+				}
+			}
+			out = List.copyOf(read);
+			_goods = out;
+		}
+		return out;
+	}
+
+	@Override
+	public long ancientAdenaPrice()
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(SevenSignsRules.ANCIENT_ADENA);
+		return (item == null) ? 0L : Math.max(0L, item.getReferencePrice());
+	}
+
+	/** @return whether the bot economy already buys this item: a shot, a potion or a recipe (gear is judged by what wearing it gains) */
+	@Override
+	public boolean mammonWanted(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		if (item == null)
+		{
+			return false;
+		}
+		final org.l2jmobius.gameserver.model.item.type.ActionType action = item.getDefaultAction();
+		return (item.getItemType() == org.l2jmobius.gameserver.model.item.type.EtcItemType.POTION) || (item.getItemType() == org.l2jmobius.gameserver.model.item.type.EtcItemType.RECIPE) || (action == org.l2jmobius.gameserver.model.item.type.ActionType.SOULSHOT) || (action == org.l2jmobius.gameserver.model.item.type.ActionType.SPIRITSHOT);
+	}
+
 	/** The shadow weapons each town's exchange gives, by town and coupon. */
 	private final Map<String, List<LivingGear.Piece>> _exchanges = new ConcurrentHashMap<>();
 

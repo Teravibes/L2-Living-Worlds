@@ -110,7 +110,8 @@ public final class EconomyLedger
 		VENDORED(false, "Sold to NPC vendors"),
 		CRYSTALLIZED(false, "Gear crystallized by crafters"),
 		CRYSTALS_MADE(true, "Crystals made by crafters"),
-		CRYSTALS_USED(false, "Crystals used in crafts");
+		CRYSTALS_USED(false, "Crystals used in crafts"),
+		UNSEALED(false, "Sealed gear unsealed at Mammon's Blacksmith (value of the Ancient Adena paid)");
 
 		private final boolean _in;
 		private final String _label;

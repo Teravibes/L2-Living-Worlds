@@ -79,6 +79,7 @@ import org.l2jmobius.gameserver.livingpop.TravelConfig;
 import org.l2jmobius.gameserver.livingpop.TravelLeg;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
+import org.l2jmobius.gameserver.livingpop.MammonRules;
 import org.l2jmobius.gameserver.livingpop.SevenSignsRules;
 import org.l2jmobius.gameserver.livingpop.StrifeContest;
 import org.l2jmobius.gameserver.livingpop.ZoneChooser;
@@ -213,6 +214,7 @@ public class LivingTravelTest
 		testSealStones();
 		testStrifeContest();
 		testSevenSignsData();
+		testMammon();
 
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0)
@@ -7461,6 +7463,28 @@ public class LivingTravelTest
 	}
 
 	/** The shipped catalog and fight tables: the dungeons are in them, apart from the surface, and read from the datapack. */
+	/** The Mammon rules: who may use them, whether the bot can pay, whether unsealing pays, and what the Merchant sells to the bots. */
+	private static void testMammon()
+	{
+		final int dusk = SevenSignsRules.CABAL_DUSK;
+		final int dawn = SevenSignsRules.CABAL_DAWN;
+		check("Mammon: anybody uses him when the server is not strict", MammonRules.mayUse(false, dawn, dusk, SevenSignsRules.CABAL_NULL));
+		check("Mammon, strict: the winning side that owns the seal uses him", MammonRules.mayUse(true, dawn, dawn, dawn));
+		check("Mammon, strict: not the losing side, not a seal owned by the other, not on a tie", !MammonRules.mayUse(true, dawn, dawn, dusk) && !MammonRules.mayUse(true, dawn, dusk, dawn) && !MammonRules.mayUse(true, SevenSignsRules.CABAL_NULL, SevenSignsRules.CABAL_NULL, SevenSignsRules.CABAL_NULL));
+		check("Mammon: it can pay with exactly the cost, not with one less", MammonRules.canAfford(87000L, 87000L) && !MammonRules.canAfford(86999L, 87000L));
+		// Dark Crystal Gloves: 87,000 Ancient Adena (multisell 311262506), reference price 1,160,000, sells at half; Ancient Adena 11 adena each.
+		final long aaValue = 87000L * 11L;
+		check("Mammon: an upgrade within the gear budget pays", MammonRules.pays(40L, 87000L, 11L, 580000L, 580000L, aaValue + 580000L));
+		check("Mammon: an upgrade past the gear budget does not", !MammonRules.pays(40L, 87000L, 11L, 580000L, 580000L, aaValue + 579999L));
+		check("Mammon: no upgrade and no gain on sale (same price sealed and unsealed) does not", !MammonRules.pays(0L, 87000L, 11L, 580000L, 580000L, Long.MAX_VALUE));
+		check("Mammon: no upgrade but worth more sold than it costs would pay", MammonRules.pays(0L, 100L, 11L, 1000L, 5000L, 0L));
+		check("Mammon: a worn piece's sale price is part of the cost", !MammonRules.pays(1L, 100L, 11L, 1000L, 1000L, 2099L) && MammonRules.pays(1L, 100L, 11L, 1000L, 1000L, 2100L));
+		check("Merchant: a wanted good below its market price is bought", MammonRules.merchantBuys(true, 1000L, 11L, 0L, 11000L));
+		check("Merchant: not above its market price (a Blessed Scroll of Escape is 150,000 Ancient Adena)", !MammonRules.merchantBuys(true, 150000L, 11L, 0L, 1000L));
+		check("Merchant: not something the bot economy does not want, however cheap", !MammonRules.merchantBuys(false, 1L, 11L, 0L, 1000000L));
+		check("Merchant: the Blank Scrolls it takes count toward the cost", !MammonRules.merchantBuys(true, 1000L, 11L, 1L, 11000L));
+	}
+
 	private static void testSevenSignsData() throws Exception
 	{
 		final java.nio.file.Path module = java.nio.file.Path.of("dist/game/modules/living-population/data");

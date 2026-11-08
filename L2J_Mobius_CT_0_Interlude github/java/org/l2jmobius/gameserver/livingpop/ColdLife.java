@@ -6089,6 +6089,17 @@ public final class ColdLife
 				keep.merge(entry.getKey(), entry.getValue(), Long::sum);
 			}
 		}
+		// Its chest keys stay with it while it uses them (a key that fits the chests of its level, and Thief Keys for Unlock): only the others sell.
+		final Map<Integer, Integer> known = SkillPlanner.decode(bot.getSkills());
+		final int unlock = (known == null) ? 0 : known.getOrDefault(ChestRules.UNLOCK_SKILL, 0);
+		for (int keyItem : ChestRules.CARRIED)
+		{
+			final long keys = held.getOrDefault(keyItem, 0L);
+			if ((keys > 0L) && ChestRules.keeps(keyItem, bot.getLevel(), unlock))
+			{
+				keep.merge(keyItem, keys, Long::sum);
+			}
+		}
 		// A crafter keeps the crystals it can use in its own crafts, up to its reserve: only the spare ones sell.
 		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());
 		if ((grade > 0) && (storage.crystalKeep() > 0L))

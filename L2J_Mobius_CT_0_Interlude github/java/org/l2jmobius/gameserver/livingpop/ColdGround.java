@@ -183,6 +183,52 @@ public final class ColdGround
 		return SHAPES.get(zone.name());
 	}
 
+	/**
+	 * The treasure boxes that live near a zone's spots.
+	 * @param npcId the chest's npc id
+	 * @param count how many spawn there
+	 * @param respawnSec the seconds one takes to come back (the average of its spawns)
+	 */
+	public record Chests(int npcId, int count, long respawnSec)
+	{
+	}
+
+	private static final Map<String, List<Chests>> CHESTS = new ConcurrentHashMap<>();
+
+	/**
+	 * @param zone a zone of the catalog
+	 * @return the treasure boxes within reach of its spots, from the live spawns (made once; empty for a zone with none)
+	 */
+	public static List<Chests> chestsOf(ZoneCatalog.Zone zone)
+	{
+		// shortcut: no walkability check to each box (the hunting shape checks its monsters), upgrade by reusing reachable() from the spot's rest point.
+		return CHESTS.computeIfAbsent(zone.name(), name ->
+		{
+			final List<Chests> found = new ArrayList<>();
+			for (int id = 18265; id <= 18298; id++)
+			{
+				long count = 0;
+				long respawnMs = 0;
+				for (Spawn spawn : SpawnTable.getInstance().getSpawns(id))
+				{
+					final ZoneForm territory = (spawn.getSpawnTerritory() == null) ? null : spawn.getSpawnTerritory().getTerritory();
+					final boolean fixed = (territory == null) && ((spawn.getX() != 0) || (spawn.getY() != 0));
+					if ((fixed ? nearPoint(zone, spawn.getX(), spawn.getY(), spawn.getZ()) : ((territory != null) ? nearTerritory(zone, territory, SPOT_REACH) : -1)) >= 0)
+					{
+						final int amount = Math.max(1, spawn.getAmount());
+						count += amount;
+						respawnMs += (long) spawn.getRespawnDelay() * amount;
+					}
+				}
+				if (count > 0)
+				{
+					found.add(new Chests(id, (int) count, respawnMs / count / 1000L));
+				}
+			}
+			return List.copyOf(found);
+		});
+	}
+
 	private static Shape build(ZoneCatalog.Zone zone)
 	{
 		final Set<Integer> ids = new HashSet<>();

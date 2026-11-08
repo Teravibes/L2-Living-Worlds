@@ -74,6 +74,7 @@ import org.l2jmobius.gameserver.managers.PhantomWeaponSets.WeaponKind;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
+import org.l2jmobius.gameserver.livingpop.ChestRules;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
@@ -1256,6 +1257,9 @@ public class PhantomManager implements IXmlReader
 		int lastMobY;
 		volatile boolean buddyEngaged; // buddy is partied/claimed by a player: skip the proximity despawn (grace)
 		volatile boolean recruited; // recruited combat party member: PhantomPartyManager owns it; skip ALL hunter logic
+		long nextChestAt; // a living bot: earliest time it looks for a treasure box again
+		long chestUntil; // a living bot walking to a box and opening it: until when the hunt leaves it alone
+		int chestTried; // the object id of the last box it tried (one attempt per box)
 		volatile boolean autopilot; // a real player's own character on autopilot: hunts like a field phantom, never revived, never starts PvP
 		int friendOwnerId; // objectId of the real player this regular was login-spawned to accompany (0 = not a friend spawn)
 		volatile long livingBotId; // id of the Living Population cold row this phantom materializes (0 = not a living-population bot)
@@ -4418,6 +4422,10 @@ public class PhantomManager implements IXmlReader
 		if (LIVING_PET_ITEMS.contains(id) || ((LIVING_PET_FOODS.contains(id) || LIVING_PET_REVIVE_ITEMS.contains(id)) && hasPetItem(phantom)))
 		{
 			return true; // never sold: a pet lives on its collar (its pets row is keyed by the collar); its food and revive scrolls only with one
+		}
+		if (ChestRules.CARRIED.contains(id) && ChestRules.keeps(id, phantom.getLevel(), phantom.getSkillLevel(ChestRules.UNLOCK_SKILL)))
+		{
+			return true; // never sold while it uses them: the keys that fit the chests of its level, and Thief Keys for Unlock
 		}
 		if ((id == LIVING_ESCAPE_ID) || ((id >= 8594) && (id <= 8599)))
 		{
@@ -10953,6 +10961,10 @@ public class PhantomManager implements IXmlReader
 					continue;
 				}
 
+				if (chestBusy(phantom, data, now))
+				{
+					continue; // a Living Population hunter opening a treasure box: the hunt must not take the box for a monster
+				}
 				if (tendHunterCubics(phantom, data))
 				{
 					continue; // a Living Population hunter busy summoning a cubic
@@ -11117,6 +11129,10 @@ public class PhantomManager implements IXmlReader
 				// winnable at its current HP, so a hurt bot used to judge the mob hitting it a lost fight and stand there until
 				// it died (FPC-405). It fights back whatever those say; only a real player's kill is still left alone.
 				Monster mob = FakePlayersConfig.PHANTOM_HUNTER_RETALIATE ? nearestAttacker(phantom, owner, null, false) : null;
+				if ((mob == null) && tryOpenChest(phantom, data))
+				{
+					continue; // it goes to a treasure box with a key before the next monster
+				}
 				if (mob == null)
 				{
 					mob = nearestFreeMonster(phantom, owner);
@@ -11169,6 +11185,137 @@ public class PhantomManager implements IXmlReader
 		}
 		final AggroInfo info = monster.getAggroList().get(hunter);
 		return (info != null) && (info.getDamage() > 0);
+	}
+
+	/** How far a living bot looks for a treasure box, and how often. */
+	private static final int CHEST_REACH = 900;
+	private static final long CHEST_SCAN_MS = 5_000L;
+	private static final long CHEST_OPEN_MS = 12_000L;
+
+	/** @return whether a living bot is still on its way to open the box it picked (the box is untouched and alive), so the hunt leaves it alone */
+	private static boolean chestBusy(Player phantom, PhantomData data, long now)
+	{
+		return (data.chestUntil > now) && (phantom.getTarget() instanceof Chest chest) && !chest.isDead() && !chest.isInteracted() && (chest.getObjectId() == data.chestTried);
+	}
+
+	/**
+	 * A living bot with a key that fits (or Unlock with its Thief Keys) opens the nearest treasure box it sees when the box pays for the key (the cold rule,
+	 * {@link ChestRules#best}), once per box and never one a real player has a hand on: the key item goes through its item handler and Unlock through the
+	 * skill, so the server's own OpenChest effect rolls the chance. It never attacks a box (that makes it explode).
+	 * @return whether it is busy with a box
+	 */
+	private boolean tryOpenChest(Player phantom, PhantomData data)
+	{
+		if ((data.livingBotId == 0) || data.recruited)
+		{
+			return false;
+		}
+		final long now = System.currentTimeMillis();
+		if (chestBusy(phantom, data, now))
+		{
+			return true;
+		}
+		if ((now < data.nextChestAt) || phantom.isCastingNow() || phantom.isDead())
+		{
+			return false;
+		}
+		data.nextChestAt = now + CHEST_SCAN_MS;
+		final Map<Integer, Long> held = new HashMap<>();
+		for (int itemId : ChestRules.CARRIED)
+		{
+			final long count = phantom.getInventory().getInventoryItemCount(itemId, -1);
+			if (count > 0)
+			{
+				held.put(itemId, count);
+			}
+		}
+		final int unlock = phantom.getSkillLevel(ChestRules.UNLOCK_SKILL);
+		if (held.isEmpty() || ((unlock <= 0) && held.keySet().stream().noneMatch(ChestRules.KEY_ITEMS::contains)))
+		{
+			return false;
+		}
+		Chest nearest = null;
+		for (Chest chest : World.getInstance().getVisibleObjectsInRange(phantom, Chest.class, CHEST_REACH))
+		{
+			if (chest.isDead() || chest.isInteracted() || !chest.isBox() || (chest.getObjectId() == data.chestTried) || isContestedByPlayer(chest, phantom) || realPlayerOn(chest, phantom))
+			{
+				continue;
+			}
+			if (!GeoEngine.getInstance().canSeeTarget(phantom, chest) || (Math.abs(phantom.getZ() - chest.getZ()) >= 400) || !GeoEngine.getInstance().canMoveToTarget(phantom.getX(), phantom.getY(), phantom.getZ(), chest.getX(), chest.getY(), chest.getZ(), phantom.getInstanceId()))
+			{
+				continue;
+			}
+			if ((nearest == null) || (phantom.calculateDistance2D(chest) < phantom.calculateDistance2D(nearest)))
+			{
+				nearest = chest;
+			}
+		}
+		if (nearest == null)
+		{
+			return false;
+		}
+		final ChestRules.Way way = ChestRules.best(held, nearest.getLevel(), unlock, LivingPopulationManager.getInstance().chestValue(nearest.getId(), phantom.getLevel()), LivingPopulationManager::chestKeyPrice);
+		if (way == null)
+		{
+			data.chestTried = nearest.getObjectId(); // looked at and left: not weighed again every scan
+			return false;
+		}
+		data.chestTried = nearest.getObjectId();
+		data.chestUntil = now + CHEST_OPEN_MS;
+		phantom.setTarget(nearest);
+		try
+		{
+			final Item key = (way.itemId() == ChestRules.THIEF_KEY) ? null : phantom.getInventory().getItemByItemId(way.itemId());
+			final boolean used = (key != null) ? ItemHandler.getInstance().getHandler(key.getEtcItem()).onItemUse(phantom, key, false) : phantom.useMagic(phantom.getKnownSkill(ChestRules.UNLOCK_SKILL), false, false);
+			LOGGER.info(PhantomManager.class.getSimpleName() + ": " + phantom.getName() + " " + (used ? "goes to open" : "could not start opening") + " " + nearest.getName() + " (level " + nearest.getLevel() + ") with " + ((key != null) ? key.getName() : ("Unlock (" + way.count() + " Thief Keys)")) + " at " + way.chance() + "%");
+			if (!used)
+			{
+				data.chestUntil = 0;
+				return false;
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning(PhantomManager.class.getSimpleName() + ": Chest opening failed for " + phantom.getName() + ": " + e.getMessage());
+			data.chestUntil = 0;
+			return false;
+		}
+		return true;
+	}
+
+	/** @return whether a real player (not the hunter or its party) has the box selected: it may be about to open it */
+	private static boolean realPlayerOn(Chest chest, Player hunter)
+	{
+		for (Player player : World.getInstance().getVisibleObjectsInRange(chest, Player.class, 1000))
+		{
+			if (!player.isInOfflineMode() && !isOwnSide(hunter, player) && (player.getTarget() == chest))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * A living bot buys the Thief Keys its Unlock will spend on its zone's boxes (the cold rule, LivingPopulationManager.chestKeysWanted), at the shop price,
+	 * less what it carries. Game thread only.
+	 * @param wanted the Thief Keys it wants to carry
+	 * @return the adena it spent
+	 */
+	public long livingBuyChestKeys(Player phantom, long wanted)
+	{
+		final long unit = LivingPopulationManager.chestKeyPrice(ChestRules.THIEF_KEY);
+		if ((phantom == null) || phantom.isDead() || (phantom.getKarma() > 0) || (wanted <= 0) || (unit <= 0))
+		{
+			return 0;
+		}
+		final long buy = Math.min(Math.max(0, wanted - phantom.getInventory().getInventoryItemCount(ChestRules.THIEF_KEY, -1)), phantom.getAdena() / unit);
+		if ((buy > 0) && phantom.reduceAdena(ItemProcessType.BUY, (int) (buy * unit), null, false))
+		{
+			phantom.getInventory().addItem(ItemProcessType.BUY, ChestRules.THIEF_KEY, (int) buy, phantom, null);
+			return buy * unit;
+		}
+		return 0;
 	}
 
 	/**

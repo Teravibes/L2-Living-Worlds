@@ -737,11 +737,11 @@ public class HotColdHandoff
 		return out;
 	}
 
-	/** @return the pet items a bot carries in its row (ColdLife.PET_ITEMS, PET_FOODS, PET_REVIVE_ITEMS), by item id */
+	/** @return the pet items and chest keys a bot carries in its row (ColdLife.PET_ITEMS, PET_FOODS, PET_REVIVE_ITEMS, ChestRules.CARRIED), by item id */
 	private static Map<Integer, Long> petItemsOf(ColdBot bot)
 	{
 		final Map<Integer, Long> out = new HashMap<>();
-		for (List<Integer> ids : List.of(ColdLife.PET_ITEMS, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
+		for (List<Integer> ids : List.of(ColdLife.PET_ITEMS, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, ChestRules.CARRIED))
 		{
 			for (int id : ids)
 			{
@@ -835,7 +835,7 @@ public class HotColdHandoff
 		}
 	}
 
-	/** The pet items the live character holds replace the row's: its pet ate food and used scrolls, and it bought more (PhantomManager.livingBuyPetFood). */
+	/** The pet items and chest keys the live character holds replace the row's (the keys it spent opening chests are gone): its pet ate food and used scrolls, and it bought more (PhantomManager.livingBuyPetFood). */
 	private static void capturePetItems(ColdBot bot, Player player)
 	{
 		if ((player.getSummon() != null) && player.getSummon().isPet())
@@ -851,7 +851,7 @@ public class HotColdHandoff
 				}
 			}
 		}
-		for (List<Integer> ids : List.of(ColdLife.PET_ITEMS, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
+		for (List<Integer> ids : List.of(ColdLife.PET_ITEMS, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, ChestRules.CARRIED))
 		{
 			for (int id : ids)
 			{
@@ -1774,6 +1774,8 @@ public class HotColdHandoff
 			}
 			// Its pet's food for an hour of fighting and a revive scroll (bot pets): the row pays what the live purse paid.
 			bot.setAdena(Math.max(0L, bot.getAdena() - phantoms.livingBuyPetFood(player)));
+			// The Thief Keys its Unlock spends on its zone's chests, as cold shopping buys them (the row pays what the live purse paid).
+			bot.setAdena(Math.max(0L, bot.getAdena() - phantoms.livingBuyChestKeys(player, LivingPopulationManager.getInstance().chestKeysWanted(bot))));
 		}
 		if (teleported)
 		{

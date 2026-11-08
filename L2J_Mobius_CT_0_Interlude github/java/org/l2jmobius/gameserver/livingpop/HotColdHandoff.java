@@ -3768,12 +3768,14 @@ public class HotColdHandoff
 	{
 		private final List<BotStores.Line> _sell;
 		private final List<BotStores.Line> _buy; // shortcut: one buy line, priced when staged and not refreshed when the shelf restocks; the store closes with the break (reprice when buy stores matter)
+		private final List<BotStores.Line> _craft; // a dwarven manufacture store's recipes (recipe item id, 1, fee); nothing of the bot's bag is staged for it
 		private boolean _live;
 
-		private Staged(List<BotStores.Line> sell, List<BotStores.Line> buy)
+		private Staged(List<BotStores.Line> sell, List<BotStores.Line> buy, List<BotStores.Line> craft)
 		{
 			_sell = sell;
 			_buy = buy;
+			_craft = craft;
 		}
 	}
 
@@ -3794,12 +3796,25 @@ public class HotColdHandoff
 	 */
 	public boolean stageStore(ColdBot bot, List<BotStores.Line> sell, List<BotStores.Line> buy)
 	{
+		return stageStore(bot, sell, buy, List.of());
+	}
+
+	/**
+	 * Stages a hot bot's private store, or, with {@code craft} lines, its dwarven manufacture store.
+	 * @param bot the bot
+	 * @param sell the lines to sell
+	 * @param buy the lines to buy
+	 * @param craft the recipes to list (recipe item id, 1, fee)
+	 * @return whether it was staged
+	 */
+	public boolean stageStore(ColdBot bot, List<BotStores.Line> sell, List<BotStores.Line> buy, List<BotStores.Line> craft)
+	{
 		final HotEntry entry = _hot.get(bot.getId());
 		if ((entry == null) || (entry._player == null) || _pilots.contains(bot.getId()))
 		{
 			return false; // an autopilot is a real player's own character: never given a store
 		}
-		return _stores.putIfAbsent(bot.getId(), new Staged(sell, buy)) == null;
+		return _stores.putIfAbsent(bot.getId(), new Staged(sell, buy, craft)) == null;
 	}
 
 	/**
@@ -3862,7 +3877,7 @@ public class HotColdHandoff
 		}
 		else if (player.isSitting() && !player.isDead() && !phantoms.isLivingEngaged(player))
 		{
-			final List<BotStores.Line> rejected = phantoms.livingOpenStore(player, staged._sell, staged._buy);
+			final List<BotStores.Line> rejected = staged._craft.isEmpty() ? phantoms.livingOpenStore(player, staged._sell, staged._buy) : phantoms.livingOpenWorkshop(player, staged._craft);
 			if (player.getPrivateStoreType() == org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.NONE)
 			{
 				closeLiveStore(bot, player); // nothing could be listed (a no-store zone, a refused item): everything goes back to the bag
@@ -3870,7 +3885,7 @@ public class HotColdHandoff
 			}
 			rejected.stream().filter(line -> staged._sell.stream().anyMatch(sold -> sold.itemId() == line.itemId())).forEach(line -> bot.getItems().takeIn(line.itemId(), line.count())); // sell lines it could not list (a buy line has no goods to return)
 			staged._live = true; // from here the close reads the character, not _sell, so the refused lines above are not returned twice
-			LOGGER.info("LivingPopulation: " + bot.getName() + " sits in a private store in " + bot.getTown() + " (" + staged._sell.size() + " sell lines, " + staged._buy.size() + " buy lines, " + rejected.size() + " refused)");
+			LOGGER.info("LivingPopulation: " + bot.getName() + " sits in a private store in " + bot.getTown() + " (" + staged._sell.size() + " sell lines, " + staged._buy.size() + " buy lines, " + staged._craft.size() + " manufacture lines, " + rejected.size() + " refused)");
 		}
 	}
 

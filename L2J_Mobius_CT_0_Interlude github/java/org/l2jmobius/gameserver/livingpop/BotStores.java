@@ -37,6 +37,8 @@ public final class BotStores
 	public static final int MAX_LINES = 4;
 	/** The share of its spendable adena a BUY store may commit. */
 	public static final double BUY_BUDGET_SHARE = 0.5;
+	/** The share of a craft's product value a dwarven manufacture store asks as its fee (the customer also brings the materials). */
+	public static final double CRAFT_FEE_SHARE = 0.10;
 
 	private BotStores()
 	{
@@ -123,5 +125,26 @@ public final class BotStores
 		}
 		final long count = Math.min(wanted, (long) (spendable * BUY_BUDGET_SHARE) / shelfPrice);
 		return (count < Math.max(1L, minimum)) ? null : new Line(shotId, count, shelfPrice);
+	}
+
+	/**
+	 * Picks what a dwarven manufacture store lists: the recipes the crafter knows, the dearest products first, each at a fee of
+	 * {@link #CRAFT_FEE_SHARE} of what one craft yields at the town price (at least 1 adena). The customer brings the materials.
+	 * @param crafts what each known recipe yields per craft, at the town price (recipe item id to adena; 0: unpriced, never listed)
+	 * @param maxLines the store's line limit
+	 * @return lines of (recipe item id, 1, fee), empty when it knows none worth listing
+	 */
+	public static List<Line> craftLines(Map<Integer, Long> crafts, int maxLines)
+	{
+		final List<Line> lines = new ArrayList<>();
+		crafts.forEach((recipeItemId, value) ->
+		{
+			if (value > 0L)
+			{
+				lines.add(new Line(recipeItemId, 1L, Math.max(1L, Math.round(value * CRAFT_FEE_SHARE))));
+			}
+		});
+		lines.sort(Comparator.comparingLong(Line::price).reversed().thenComparingInt(Line::itemId));
+		return (lines.size() > maxLines) ? new ArrayList<>(lines.subList(0, Math.max(0, maxLines))) : lines;
 	}
 }

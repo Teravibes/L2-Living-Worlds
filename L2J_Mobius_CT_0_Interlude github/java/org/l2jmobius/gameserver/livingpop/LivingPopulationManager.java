@@ -1437,6 +1437,12 @@ public class LivingPopulationManager
 		}
 
 		@Override
+		public boolean openWorkshop(ColdBot bot, List<BotStores.Line> craft)
+		{
+			return bot.isHotLock() && _handoff.stageStore(bot, List.of(), List.of(), craft); // hot only: a cold crafter has no customer
+		}
+
+		@Override
 		public Map<Integer, Long> closeStore(ColdBot bot)
 		{
 			if (_handoff.hasStore(bot.getId()))

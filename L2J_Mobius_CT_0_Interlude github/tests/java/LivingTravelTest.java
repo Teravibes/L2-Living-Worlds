@@ -5718,6 +5718,10 @@ public class LivingTravelTest
 		check("kept, unpriced and junk-only items are never listed", BotStores.sellLines(held, keep, price, id -> id != 105, 10).stream().noneMatch(l -> (l.itemId() == 101) || (l.itemId() == 103) || (l.itemId() == 105)));
 		check("a BUY store asks for the shots it lacks within half its spendable adena, only when the shelf cannot serve it", (BotStores.buyLine(1463, 400L, 50L, 0L, 11L, 2000L).count() == 90L) && (BotStores.buyLine(1463, 400L, 50L, 60L, 11L, 2000L) == null) && (BotStores.buyLine(1463, 30L, 50L, 0L, 11L, 2000L) == null) && (BotStores.buyLine(1463, 400L, 50L, 0L, 11L, 300L) == null));
 
+		// Manufacture store: the dearest products first, fee a tenth of one craft's value (at least 1), unpriced recipes and extra lines dropped.
+		final List<BotStores.Line> crafts = BotStores.craftLines(Map.of(1804, 1000L, 1805, 5000L, 3953, 0L, 3954, 4L, 3955, 300L), 3);
+		check("a manufacture store lists the dearest recipes first at a tenth of the craft's value, at least 1 adena, never an unpriced one, within the line limit", (crafts.size() == 3) && (crafts.get(0).itemId() == 1805) && (crafts.get(0).price() == 500L) && (crafts.get(1).itemId() == 1804) && (crafts.get(1).price() == 100L) && (crafts.get(2).itemId() == 3955) && (crafts.get(2).price() == 30L) && (BotStores.craftLines(Map.of(3954, 4L), 3).get(0).price() == 1L) && BotStores.craftLines(Map.of(3953, 0L), 3).isEmpty());
+
 		// Closing a live store: after a partial sale only the unsold units come back, once; a store that never went live returns all it staged.
 		final List<BotStores.Line> staged = List.of(new BotStores.Line(100, 10L, 20L), new BotStores.Line(104, 5L, 8L));
 		final Map<Integer, Long> afterSale = BotStores.closeBack(true, staged, Map.of(100, 6L, 104, 5L)); // four of item 100 were bought

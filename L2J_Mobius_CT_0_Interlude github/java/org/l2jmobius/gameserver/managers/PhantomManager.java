@@ -67,6 +67,7 @@ import org.l2jmobius.gameserver.data.xml.PetSkillData;
 import org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData;
 import org.l2jmobius.gameserver.data.xml.InitialEquipmentData;
 import org.l2jmobius.gameserver.data.xml.PlayerTemplateData;
+import org.l2jmobius.gameserver.data.xml.RecipeData;
 import org.l2jmobius.gameserver.data.xml.SkillData;
 import org.l2jmobius.gameserver.data.xml.SkillTreeData;
 import org.l2jmobius.gameserver.managers.PhantomWeaponSets.GearContext;
@@ -142,6 +143,9 @@ import org.l2jmobius.gameserver.model.skill.BuffInfo;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.holders.SkillLearn;
 import org.l2jmobius.gameserver.model.skill.targets.TargetType;
+import org.l2jmobius.gameserver.model.item.recipe.ManufactureItem;
+import org.l2jmobius.gameserver.model.item.recipe.RecipeList;
+import org.l2jmobius.gameserver.model.skill.CommonSkill;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
 import org.l2jmobius.gameserver.modules.ModuleTeams;
 import org.l2jmobius.gameserver.network.Disconnection;
@@ -154,6 +158,7 @@ import org.l2jmobius.gameserver.network.serverpackets.L2Friend;
 import org.l2jmobius.gameserver.network.serverpackets.MagicSkillUse;
 import org.l2jmobius.gameserver.network.serverpackets.PrivateStoreMsgBuy;
 import org.l2jmobius.gameserver.network.serverpackets.PrivateStoreMsgSell;
+import org.l2jmobius.gameserver.network.serverpackets.RecipeShopMsg;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.taskmanagers.AttackStanceTaskManager;
 import org.l2jmobius.gameserver.taskmanagers.AutoPlayTaskManager;
@@ -4305,6 +4310,46 @@ public class PhantomManager implements IXmlReader
 		return rejected;
 	}
 
+	/**
+	 * Sits a hot crafter in a dwarven manufacture store. The server's own manufacture code does the rest: a customer within reach
+	 * orders a recipe, brings the materials, pays the fee, and the crafter spends its MP. Only recipes the character may really craft
+	 * are listed: a dwarven recipe whose level its Create Item skill reaches. The recipe goes into the character's book (in memory only).
+	 * @param phantom the hot character, already sitting
+	 * @param craft lines of (recipe item id, 1, fee)
+	 * @return the lines that could not be listed
+	 */
+	public List<BotStores.Line> livingOpenWorkshop(Player phantom, List<BotStores.Line> craft)
+	{
+		final List<BotStores.Line> rejected = new ArrayList<>();
+		if (!phantom.canOpenPrivateStore() || AttackStanceTaskManager.getInstance().hasAttackStanceTask(phantom) || phantom.isInsideZone(ZoneId.NO_STORE) || !phantom.getAccessLevel().allowTransaction())
+		{
+			rejected.addAll(craft);
+			return rejected;
+		}
+		final int skill = phantom.getSkillLevel(CommonSkill.CREATE_DWARVEN.getId());
+		phantom.getManufactureItems().clear();
+		for (BotStores.Line line : craft)
+		{
+			final RecipeList recipe = RecipeData.getInstance().getRecipeByItemId(line.itemId());
+			if ((recipe == null) || !recipe.isDwarvenRecipe() || (recipe.getLevel() > skill) || (line.price() > Integer.MAX_VALUE))
+			{
+				rejected.add(line); // shortcut: common recipes (Create Common) are not listed, upgrade when a bot knows any
+				continue;
+			}
+			phantom.registerDwarvenRecipeList(recipe, false);
+			phantom.getManufactureItems().put(recipe.getId(), new ManufactureItem(recipe.getId(), (int) line.price()));
+		}
+		if (phantom.getManufactureItems().isEmpty())
+		{
+			return rejected;
+		}
+		phantom.setStoreName("Dwarven crafting");
+		phantom.setPrivateStoreType(PrivateStoreType.MANUFACTURE);
+		phantom.broadcastUserInfo();
+		phantom.broadcastPacket(new RecipeShopMsg(phantom));
+		return rejected;
+	}
+
 	/** Gives the character the goods of one line as real items and lists them; returns how many it could not list (those are taken off the character again). */
 	private long listLivingLine(Player phantom, TradeList list, BotStores.Line line)
 	{
@@ -4369,6 +4414,10 @@ public class PhantomManager implements IXmlReader
 		else if (phantom.getPrivateStoreType() == PrivateStoreType.BUY)
 		{
 			phantom.getBuyList().clear();
+		}
+		else if (phantom.getPrivateStoreType() == PrivateStoreType.MANUFACTURE)
+		{
+			phantom.getManufactureItems().clear(); // the fees are already in its purse; the customers' materials and products never touched it
 		}
 		if (phantom.getPrivateStoreType() != PrivateStoreType.NONE)
 		{

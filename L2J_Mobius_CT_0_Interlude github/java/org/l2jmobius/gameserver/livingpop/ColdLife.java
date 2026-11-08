@@ -417,6 +417,18 @@ public final class ColdLife
 		}
 
 		/**
+		 * Opens a dwarven manufacture store on a hot crafter's live character: the server's own manufacture code takes the order,
+		 * the customer's materials and the fee. A cold crafter has no customer, so nothing is opened for it.
+		 * @param bot the crafter
+		 * @param craft lines of (recipe item id, 1, fee)
+		 * @return whether the store is staged
+		 */
+		default boolean openWorkshop(ColdBot bot, List<BotStores.Line> craft)
+		{
+			return false;
+		}
+
+		/**
 		 * Closes the bot's store.
 		 * @param bot the bot
 		 * @return what is left unsold, to go back into its bag (item id to count)
@@ -843,7 +855,8 @@ public final class ColdLife
 		}
 		final String activity = bot.getActivity();
 		final Town town = context.catalog().town(bot.getTown());
-		final boolean idle = (town != null) && (bot.getParty() == 0L) && !isCrafter(bot.getClassId()) && (AFK.equals(activity) || RESTING.equals(activity)); // a crafter's stock under its id is its own trade (shortcut: no dwarven manufacture store, see MODULE.md)
+		final boolean crafter = isCrafter(bot.getClassId());
+		final boolean idle = (town != null) && (bot.getParty() == 0L) && (!crafter || (bot.isHotLock() && !isMerchant(bot))) && (AFK.equals(activity) || RESTING.equals(activity)); // a crafter's stock under its id is its own trade: it opens a manufacture store instead (hot only; Sateya has her own trade)
 		if (storage.storeOpen(bot))
 		{
 			if (idle && !storage.storeStale(bot))
@@ -858,6 +871,11 @@ public final class ColdLife
 		}
 		if (now < _storeRetryAt.getOrDefault(bot.getId(), 0L))
 		{
+			return;
+		}
+		if (crafter)
+		{
+			tendWorkshop(bot, now, context, storage, events);
 			return;
 		}
 		final Map<Integer, Long> keep = keep(bot, context);
@@ -881,6 +899,43 @@ public final class ColdLife
 		}
 		events.add(new DecisionLog.Event(null, sell.isEmpty() ? ("Opened a private store in " + town.name() + " to buy " + DecisionLog.num(buy.get(0).count()) + " shots at " + DecisionLog.num(buy.get(0).price()) + " each")
 			: ("Opened a private store in " + town.name() + " selling " + describe(sell.stream().collect(java.util.stream.Collectors.toMap(BotStores.Line::itemId, BotStores.Line::count)), storage))));
+	}
+
+	/**
+	 * A hot crafter idle in town opens a dwarven manufacture store listing a few of the recipes it knows (shot recipes by the
+	 * bits it learned, gear recipes by item id), the fee a share of what one craft yields at the town price. Players order
+	 * through the stock manufacture flow; the live character takes the fee, and the customer's materials and the product never
+	 * touch the crafter, so the capture reads only its purse.
+	 */
+	private static void tendWorkshop(ColdBot bot, long now, Context context, Storage storage, List<DecisionLog.Event> events)
+	{
+		final Workshop shop = context.workshop();
+		final Map<Integer, Long> crafts = new HashMap<>();
+		for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)
+		{
+			if ((bot.getRecipes() & ShotCrafting.bit(recipe)) != 0)
+			{
+				crafts.put(recipe.recipeItemId(), storage.usedPrice(recipe.shotItemId()) * recipe.perCraft());
+			}
+		}
+		if (shop != null)
+		{
+			for (GearCrafting.Recipe recipe : shop.gearRecipes())
+			{
+				if (bot.getGearRecipes().contains(recipe.recipeItemId()))
+				{
+					crafts.put(recipe.recipeItemId(), storage.usedPrice(recipe.productId()) * recipe.perCraft());
+				}
+			}
+		}
+		final List<BotStores.Line> craft = BotStores.craftLines(crafts, BotStores.MAX_LINES);
+		if (craft.isEmpty() || !storage.openWorkshop(bot, craft))
+		{
+			_storeRetryAt.put(bot.getId(), now + STORE_RETRY_MS); // nothing to list: it looks again in a minute, not on every step
+			return;
+		}
+		_storeRetryAt.remove(bot.getId());
+		events.add(new DecisionLog.Event(null, "Opened a dwarven manufacture store in " + bot.getTown() + " with " + craft.size() + " recipes"));
 	}
 
 	/** Closes a bot's store and puts what is left of its goods back in its bag. */

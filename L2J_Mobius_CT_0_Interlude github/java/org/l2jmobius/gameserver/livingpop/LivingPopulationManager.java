@@ -220,6 +220,7 @@ public class LivingPopulationManager
 	private final Map<String, Double> _spRatios = new ConcurrentHashMap<>(); // zone -> SP earned per experience point
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
 	private final Random _random = new Random();
+	private final BotDuels _duels = new BotDuels(_random, _dao::update);
 	private volatile ScheduledExecutorService _executor; // read by game threads (GM command, invites)
 	/** Set once the server shuts down (closeForShutdown): every resolver task that starts after it returns at once and a tick in progress stops after its current bot, so none writes a row once the database is closed. */
 	private volatile boolean _closing;
@@ -768,6 +769,22 @@ public class LivingPopulationManager
 	public boolean isPinned(long botId)
 	{
 		return _handoff.isPinned(botId);
+	}
+
+	/**
+	 * @param botId a bot's row id
+	 * @return its personality, or null when no such bot is loaded
+	 */
+	public BotTraits traitsOf(long botId)
+	{
+		for (ColdBot bot : _bots)
+		{
+			if (bot.getId() == botId)
+			{
+				return bot.getTraits();
+			}
+		}
+		return null;
 	}
 
 	/** @return a class id's display name, or null when it is not a known class */
@@ -4076,6 +4093,11 @@ public class LivingPopulationManager
 			{
 				LOGGER.warning("LivingPopulation: raid outlier: " + alert);
 			}
+		}
+
+		if (life != null)
+		{
+			_duels.pass(now, _bots);
 		}
 
 		final LivingClans clans = _clans;

@@ -31,6 +31,7 @@ import org.l2jmobius.gameserver.livingpop.ClanGoals;
 import org.l2jmobius.gameserver.livingpop.ClanQuests;
 import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
+import org.l2jmobius.gameserver.livingpop.BotDuels;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
 import org.l2jmobius.gameserver.livingpop.ClanLife;
@@ -7131,6 +7132,11 @@ public class LivingTravelTest
 
 	private static void testTraitsAndPartners()
 	{
+		final BotTraits fighter = new BotTraits(50, 50, 50, 60);
+		check("a bot with enough aggression accepts a duel within 5 levels", BotDuels.accepts(fighter, 40, 45) && BotDuels.accepts(fighter, 40, 35));
+		check("a bot declines a duel more than 5 levels apart", !BotDuels.accepts(fighter, 40, 46) && !BotDuels.accepts(fighter, 40, 34));
+		check("a meek bot declines every duel", !BotDuels.accepts(new BotTraits(50, 50, 50, 29), 40, 40));
+		check("only an aggressive bot challenges", BotDuels.mayChallenge(fighter) && !BotDuels.mayChallenge(new BotTraits(50, 50, 50, 59)) && !BotDuels.mayChallenge(null));
 		final BotTraits first = BotTraits.roll(4242L);
 		check("traits are rolled the same for the same bot id", first.equals(BotTraits.roll(4242L)));
 		boolean differ = false;

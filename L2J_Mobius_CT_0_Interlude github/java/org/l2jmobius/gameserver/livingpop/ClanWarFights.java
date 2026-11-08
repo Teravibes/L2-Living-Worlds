@@ -46,12 +46,12 @@ public final class ClanWarFights
 	 * @param mutualWar whether each clan has declared war on the other (the server's state)
 	 * @param ownLevel the fighter's level
 	 * @param otherLevel the enemy's level
-	 * @param otherIsBot whether the enemy is a bot (a real player is fought only when {@code playersAllowed})
+	 * @param otherIsLivingBot whether the enemy is a Living Population bot (anything else, a real player, an autopilot or a fake player, is fought only when {@code playersAllowed})
 	 * @param playersAllowed {@code BotWarFightPlayers}
 	 * @return whether the fighter may start a war fight with that enemy
 	 */
-	public static boolean mayStart(boolean mutualWar, int ownLevel, int otherLevel, boolean otherIsBot, boolean playersAllowed)
+	public static boolean mayStart(boolean mutualWar, int ownLevel, int otherLevel, boolean otherIsLivingBot, boolean playersAllowed)
 	{
-		return mutualWar && (otherIsBot || playersAllowed) && (Math.abs(ownLevel - otherLevel) <= MAX_LEVEL_GAP);
+		return mutualWar && (otherIsLivingBot || playersAllowed) && (Math.abs(ownLevel - otherLevel) <= MAX_LEVEL_GAP);
 	}
 }

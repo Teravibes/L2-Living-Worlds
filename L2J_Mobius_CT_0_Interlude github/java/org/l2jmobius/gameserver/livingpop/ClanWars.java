@@ -283,6 +283,8 @@ final class ClanWars
 		}
 	}
 
+	private volatile Map<Long, ColdBot> _botsById = new HashMap<>(); // the bots of the latest pass, for the enemy's decision log when a fight starts
+
 	private boolean inHotFight(long botId, long now)
 	{
 		final Long since = _hotFights.get(botId);
@@ -298,39 +300,38 @@ final class ClanWars
 	{
 		_hotFights.values().removeIf(since -> (now - since) >= HOT_FIGHT_MS);
 		Map<Long, Player> live = null;
-		Map<Long, ColdBot> byId = null;
+		final Map<Long, ColdBot> byId = new HashMap<>(); // only this pass; the asks hold the latest copy through _botsById
+		for (ColdBot b : bots)
+		{
+			byId.put(b.getId(), b);
+		}
+		_botsById = byId;
 		for (ColdBot bot : bots)
 		{
 			final int clanId = (int) bot.getClanId();
-			if ((clanId <= 0) || !bot.isHotLock() || (bot.getParty() != 0L) || inHotFight(bot.getId(), now) || !_clans.isLivingClan(clanId) || !ClanWarFights.wants(bot.getTraits().aggression(), _random.nextInt(100)) || !hasMutualWar(clanId))
+			if ((clanId <= 0) || !bot.isHotLock() || (bot.getParty() != 0L) || !ColdLife.isHunting(bot.getActivity()) || _clans.onQuest(bot.getId()) || inHotFight(bot.getId(), now) || !_clans.isLivingClan(clanId) || !ClanWarFights.wants(bot.getTraits().aggression(), _random.nextInt(100)) || !hasMutualWar(clanId))
 			{
 				continue;
 			}
 			if (live == null)
 			{
 				live = PhantomManager.getInstance().livingPopulationPhantoms();
-				byId = new HashMap<>();
-				for (ColdBot b : bots)
-				{
-					byId.put(b.getId(), b);
-				}
 			}
 			final Player fighter = live.get(bot.getId());
 			if (fighter == null)
 			{
 				continue;
 			}
-			final Map<Long, ColdBot> botsById = byId;
 			PhantomManager.getInstance().requestLivingWarFight(fighter, LivingClans.WAR_FIGHT_PLAYERS, enemy ->
 			{
-				final long enemyBotId = PhantomManager.getInstance().livingBotId(enemy);
+				final long enemyBotId = PhantomManager.getInstance().livingBotIdOf(enemy);
 				final long when = LivingClock.now();
 				_hotFights.put(bot.getId(), when);
 				if (enemyBotId > 0)
 				{
 					_hotFights.put(enemyBotId, when);
 				}
-				final ColdBot enemyBot = (enemyBotId > 0) ? botsById.get(enemyBotId) : null;
+				final ColdBot enemyBot = (enemyBotId > 0) ? _botsById.get(enemyBotId) : null;
 				final String enemyClan = (enemy.getClan() == null) ? "?" : enemy.getClan().getName();
 				bot.getDecisions().add(when, null, "Fights " + enemy.getName() + " of the enemy clan " + enemyClan + " (clan war)");
 				if (enemyBot != null)

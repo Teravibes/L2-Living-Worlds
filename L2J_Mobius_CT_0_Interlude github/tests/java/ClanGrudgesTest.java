@@ -49,6 +49,7 @@ public class ClanGrudgesTest
 		check("an aggression 0 bot never wants a war fight", !ClanWarFights.wants(0, 0) && ClanWarFights.wants(70, 69) && !ClanWarFights.wants(70, 70));
 		check("a war fight needs a mutual war", !ClanWarFights.mayStart(false, 40, 40, true, true) && ClanWarFights.mayStart(true, 40, 40, true, false));
 		check("a war fight allows a gap of 10 and no more", ClanWarFights.mayStart(true, 40, 50, true, false) && ClanWarFights.mayStart(true, 50, 40, true, false) && !ClanWarFights.mayStart(true, 40, 51, true, false));
+		check("an autopilot or fake player (not a living bot) is not fought by default", !ClanWarFights.mayStart(true, 40, 40, false, false));
 		check("a real player is fought only when allowed", !ClanWarFights.mayStart(true, 40, 40, false, false) && ClanWarFights.mayStart(true, 40, 40, false, true));
 		check("a peaceful clan takes half a kill", near(g.hitByClan(1, 2, Hit.MEMBER_KILLED, peaceful, t0), 7.5));
 		check("an aggressive clan takes a whole kill", near(g.hitByClan(3, 2, Hit.MEMBER_KILLED, aggressive, t0), 15));

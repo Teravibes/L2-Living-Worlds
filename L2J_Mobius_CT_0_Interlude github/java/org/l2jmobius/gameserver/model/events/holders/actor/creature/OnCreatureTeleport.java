@@ -23,6 +23,12 @@ import org.l2jmobius.gameserver.model.events.holders.IBaseEvent;
 /**
  * A creature is about to teleport. Fired before anything moves; a listener that returns a terminating TerminateReturn
  * refuses the teleport, and the creature stays where it is. ON_CREATURE_TELEPORTED still fires after a teleport that happens.
+ * <p>
+ * Every teleport asks, forced ones too: a boat's oust, a zone sending a player out (boss, siege, no-restart, Olympiad stadium), an
+ * instance's exit, an Olympiad port, entering and leaving observer mode. Their callers change state first (a vehicle left, an instance
+ * id or a mode set), so a listener refuses only what is safe to refuse and returns {@code null} otherwise; a refusal should be
+ * {@code new TerminateReturn(true, true, true)} so another listener cannot mask it. A dead or reviving creature is never asked.
+ * Gatekeepers ask before taking the fee (Creature.isTeleportRefused); a skill's own items are better refused at ON_CREATURE_SKILL_USE.
  */
 public class OnCreatureTeleport implements IBaseEvent
 {

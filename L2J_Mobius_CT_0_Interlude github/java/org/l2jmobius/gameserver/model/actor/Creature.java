@@ -788,14 +788,9 @@ public abstract class Creature extends WorldObject
 		}
 		
 		// A module may refuse a teleport before anything moves (a hauler cannot teleport); a refused teleport changes nothing here.
-		// Callers have already done their own part (an item or a fee taken, a vehicle left): listeners refuse only teleports where that is safe.
-		if (EventDispatcher.getInstance().hasListener(EventType.ON_CREATURE_TELEPORT, this))
+		if (isTeleportRefused(xValue, yValue, zValue, instanceId))
 		{
-			final TerminateReturn term = EventDispatcher.getInstance().notifyEvent(new OnCreatureTeleport(this, xValue, yValue, zValue, instanceId), this, TerminateReturn.class);
-			if ((term != null) && term.terminate())
-			{
-				return;
-			}
+			return;
 		}
 		
 		int x = xValue;
@@ -879,6 +874,21 @@ public abstract class Creature extends WorldObject
 		}
 		
 		revalidateZone(true);
+	}
+	
+	/**
+	 * Asks the ON_CREATURE_TELEPORT listeners whether a teleport to this place is refused. A dead or reviving creature is never refused
+	 * (its restart must happen). Every teleport asks this; a caller that takes a fee or an item first (a gatekeeper) asks before taking it.
+	 * @return {@code true} if a module refuses the teleport
+	 */
+	public boolean isTeleportRefused(int x, int y, int z, int instanceId)
+	{
+		if (isDead() || _isPendingRevive || !EventDispatcher.getInstance().hasListener(EventType.ON_CREATURE_TELEPORT, this))
+		{
+			return false;
+		}
+		final TerminateReturn term = EventDispatcher.getInstance().notifyEvent(new OnCreatureTeleport(this, x, y, z, instanceId), this, TerminateReturn.class);
+		return (term != null) && term.terminate();
 	}
 	
 	public void teleToLocation(int x, int y, int z, int heading, int instanceId, boolean randomOffset)

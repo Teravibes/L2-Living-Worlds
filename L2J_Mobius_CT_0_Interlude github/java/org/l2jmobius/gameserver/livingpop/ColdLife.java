@@ -1094,6 +1094,16 @@ public final class ColdLife
 				return;
 			}
 		}
+		// A train another bot towed onto this one: rolled with its own death odds for the span the setting names.
+		final long trained = bot.takeTrained();
+		if ((trained > 0L) && (context.risk() != null) && !bot.isHotLock() && (zone != null))
+		{
+			events.add(new DecisionLog.Event(null, "Monsters that another bot ran from came for it in " + zone.name()));
+			if (dies(bot, zone, now, trained, context, events))
+			{
+				return;
+			}
+		}
 		plan(bot, now, context, events);
 	}
 
@@ -1170,11 +1180,17 @@ public final class ColdLife
 		// Its off-hours (DowntimePercent): a hunter that has nothing else in town goes there anyway and hangs out (see finishErrands).
 		final long offUntil = (bot.getParty() == 0L) ? offDutyUntil(bot.getId(), now) : 0L;
 		final boolean offTrip = (offUntil - now) >= DOWNTIME_TRIP_MIN_MS; // a window nearly over is not worth a scroll or a fee
-		if (((plan.chosen().goal() == GoalPlanner.Goal.HUNT) && !offTrip) || (town == null))
+		final boolean emergency = bot.isEmergencyTrip(); // a hot bot that ran from a train wants town now, whatever the plan says
+		bot.setEmergencyTrip(false);
+		if (((plan.chosen().goal() == GoalPlanner.Goal.HUNT) && !offTrip && !emergency) || (town == null))
 		{
 			return;
 		}
-		if (plan.chosen().goal() == GoalPlanner.Goal.HUNT)
+		if (emergency && (plan.chosen().goal() == GoalPlanner.Goal.HUNT))
+		{
+			events.add(new DecisionLog.Event(null, "Ran from a train of monsters: heads to " + town.name() + " now"));
+		}
+		else if (plan.chosen().goal() == GoalPlanner.Goal.HUNT)
 		{
 			events.add(new DecisionLog.Event(null, "Its off-hours: stops hunting and heads to " + town.name() + " to hang out for about " + minutes(offUntil - now)));
 		}

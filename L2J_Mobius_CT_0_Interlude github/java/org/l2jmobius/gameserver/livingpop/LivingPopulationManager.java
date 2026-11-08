@@ -8119,6 +8119,36 @@ public class LivingPopulationManager
 	}
 
 	/**
+	 * A cold bot lost its fight on a spot: the monsters that killed it can go on to another solo cold bot hunting the same zone (setting
+	 * ColdTrains, default off). That bot is rolled at its next step for a span of danger with its own death odds, so a train costs what the
+	 * zone's model says a bad span costs, never more.
+	 * shortcut: the trigger is a death (the cold model has no flight), and the other bot cannot flee or lose time, only die; upgrade if the model gains a flight.
+	 */
+	private void towTrain(ColdBot fallen, ZoneCatalog.Zone zone, List<DecisionLog.Event> events)
+	{
+		final FlagTrainRules.Settings settings = FlagTrainRules.settings();
+		if (!settings.coldTrains() || (_random.nextInt(100) >= settings.coldTrainPercent()))
+		{
+			return;
+		}
+		final List<ColdBot> mates = new ArrayList<>();
+		for (ColdBot other : _bots)
+		{
+			if ((other != fallen) && !other.isHotLock() && (other.getParty() == 0L) && ColdLife.isHunting(other.getActivity()) && zone.name().equals(other.getZone()))
+			{
+				mates.add(other);
+			}
+		}
+		if (mates.isEmpty())
+		{
+			return;
+		}
+		final ColdBot victim = mates.get(_random.nextInt(mates.size()));
+		victim.addTrained(settings.coldTrainWindowMs());
+		events.add(new DecisionLog.Event(null, "The monsters that killed it went on to " + victim.getName() + " on the same spot"));
+	}
+
+	/**
 	 * What a 4.0 span earned goes where 2.0's span sends it (the purse, the bag or the town's stock, the gear it wears), its deaths are its own, and the
 	 * planning of the life step runs as before. Solo ({@link #resolveFour}) and party ({@link #resolveFourParty}) spans alike.
 	 */
@@ -8146,6 +8176,10 @@ public class LivingPopulationManager
 				deathPenalty(bot, deathBody, events);
 				bot.setCarriedState(CarriedState.NONE.withPenalty(bot.getCarriedState().penalty()));
 				spanDied = ColdLife.died(bot, zone, now, life, events, ""); // false when no town takes it in: then it has not died
+				if (spanDied && !party)
+				{
+					towTrain(bot, zone, events);
+				}
 			}
 			else if (result.dry() && (zone.spots().size() > 1))
 			{

@@ -75,6 +75,7 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
+import org.l2jmobius.gameserver.livingpop.FlagTrainRules;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.SupplyPlanner;
@@ -103,6 +104,7 @@ import org.l2jmobius.gameserver.model.actor.holders.player.Duel;
 import org.l2jmobius.gameserver.model.actor.holders.npc.AggroInfo;
 import org.l2jmobius.gameserver.model.actor.holders.npc.FakePlayerAppearance;
 import org.l2jmobius.gameserver.model.actor.instance.Chest;
+import org.l2jmobius.gameserver.model.actor.instance.Guard;
 import org.l2jmobius.gameserver.model.actor.instance.Monster;
 import org.l2jmobius.gameserver.model.actor.instance.Pet;
 import org.l2jmobius.gameserver.model.actor.templates.PlayerTemplate;
@@ -1259,6 +1261,13 @@ public class PhantomManager implements IXmlReader
 		volatile boolean autopilot; // a real player's own character on autopilot: hunts like a field phantom, never revived, never starts PvP
 		int friendOwnerId; // objectId of the real player this regular was login-spawned to accompany (0 = not a friend spawn)
 		volatile long livingBotId; // id of the Living Population cold row this phantom materializes (0 = not a living-population bot)
+		// Monster train (FlagTrainRules): monsters it did not pull came for this living bot. It runs until trainFleeUntil; trainEscape asks the
+		// module to read a Scroll of Escape once nothing is hitting it (until trainEscapeUntil); livingNote is the line for its decision log.
+		long trainFleeUntil;
+		long trainFightNoteAt; // the fight line is logged once a minute, not every tick of a long fight
+		volatile boolean trainEscape;
+		volatile long trainEscapeUntil;
+		volatile String livingNote;
 		volatile boolean livingBlessed; // its row buys blessed spiritshots: hot stocks, fires and reads back blessed ones (livingUseShot)
 		// Living Population travel or town visit (walking, casting a Scroll of Escape, shopping, AFK): the module drives the
 		// character through the living* methods, so every hunter tick (supervise, assignTargets, mageCombat) stands aside.
@@ -10160,6 +10169,15 @@ public class PhantomManager implements IXmlReader
 	/** Begins a PvP engagement: records the opponent, detaches the phantom from the hunt, and drives the first decision. */
 	private void beginPvp(Player phantom, PhantomData data, Player attacker, long now)
 	{
+		// Hitting a player who is neither flagged nor red flags the bot: not beside a town guard (an encounter actor is a module's, it is not asked).
+		if (!data.encounterActor && FlagTrainRules.settings().avoidGuards() && !FlagTrainRules.mayFlagHere((attacker.getPvpFlag() != 0) || (attacker.getKarma() > 0), guardNear(phantom)))
+		{
+			if (data.livingBotId != 0)
+			{
+				data.livingNote = "Would have fought " + attacker.getName() + " but that would flag it beside a guard, so it left it";
+			}
+			return;
+		}
 		// Claim atomically (FPC-114); nextPvpDecisionAt starts at 0 so stand-or-flee is decided now.
 		if (!claimEngagement(data, attacker.getObjectId(), now + PVP_ENGAGE_MAX_MS, DUEL_NONE))
 		{
@@ -10171,6 +10189,164 @@ public class PhantomManager implements IXmlReader
 		// round-robin AutoUse dump, and a mage kites and nukes instead of meleeing. A no-playstyle phantom has nothing
 		// parked, so its AutoUse keeps casting as before.
 		drivePvp(phantom, data, attacker, now);
+	}
+
+	/** @return whether a live town guard stands within the setting's range of the character */
+	private static boolean guardNear(Player phantom)
+	{
+		for (Guard guard : World.getInstance().getVisibleObjectsInRange(phantom, Guard.class, FlagTrainRules.settings().guardRange()))
+		{
+			if (!guard.isDead())
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * A living hunter that monsters it did not pull are going for (at least TrainMinMobs): it fights when it can win, else it runs for
+	 * TrainFleeSeconds, steering away from other players so the train does not land on them, and with a Scroll of Escape in its bag it also asks
+	 * the module to read it once nothing is hitting it. It remembers nobody for it: no per-bot grudge list exists to keep a name in.
+	 * @return whether it is running, so the hunt leaves it alone this tick
+	 */
+	private boolean livingTrainReaction(Player phantom, PhantomData data, long now)
+	{
+		final FlagTrainRules.Settings settings = FlagTrainRules.settings();
+		if (!settings.trainReact() || data.autopilot || data.recruited || data.encounterActor || phantom.isDead() || phantom.isInsideZone(ZoneId.PEACE))
+		{
+			return false;
+		}
+		if (data.trainFleeUntil != 0)
+		{
+			if (now < data.trainFleeUntil)
+			{
+				trainFleeStep(phantom, settings);
+				return true;
+			}
+			data.trainFleeUntil = 0;
+			enableAutoHunt(phantom, data.mage, data); // the run is over: back to hunting (it fights whatever is still on it)
+			return false;
+		}
+		final WorldObject focus = phantom.getTarget();
+		final List<Monster> foreign = new ArrayList<>();
+		for (Monster monster : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, LIVING_ATTACKER_RANGE))
+		{
+			if (!monster.isDead() && monster.isInCombat() && (monster.getTarget() == phantom) && (monster != focus) && (monster.getObjectId() != data.claimedOid))
+			{
+				foreign.add(monster);
+			}
+		}
+		if (foreign.size() < Math.max(1, settings.trainMinMobs()))
+		{
+			return false;
+		}
+		final boolean outmatched = outmatchedBy(phantom, foreign.get(0), foreign.subList(1, foreign.size()));
+		final boolean scroll = phantom.getInventory().getInventoryItemCount(LIVING_ESCAPE_ID, -1) > 0;
+		final FlagTrainRules.Reaction reaction = FlagTrainRules.trainReaction(foreign.size(), settings.trainMinMobs(), outmatched, scroll);
+		if (reaction == FlagTrainRules.Reaction.FIGHT)
+		{
+			if (now >= data.trainFightNoteAt)
+			{
+				data.trainFightNoteAt = now + 60_000L;
+				data.livingNote = foreign.size() + " monsters it did not pull came for it: it can win, so it fights";
+			}
+			return false;
+		}
+		data.livingNote = foreign.size() + " monsters it did not pull came for it and it would lose: " + ((reaction == FlagTrainRules.Reaction.ESCAPE) ? "runs, then reads a Scroll of Escape" : "runs");
+		data.trainFleeUntil = now + settings.trainFleeMs();
+		if (reaction == FlagTrainRules.Reaction.ESCAPE)
+		{
+			data.trainEscape = true;
+			data.trainEscapeUntil = now + 60_000L;
+		}
+		detachFromHunt(phantom, data);
+		phantom.setTarget(null);
+		trainFleeStep(phantom, settings);
+		return true;
+	}
+
+	/** One short step of the run, re-issued as each finishes (see fleeFrom): straight away from the monsters, turned off other players. */
+	private void trainFleeStep(Player phantom, FlagTrainRules.Settings settings)
+	{
+		if (phantom.isCastingNow() || phantom.isMoving())
+		{
+			return;
+		}
+		double sx = 0;
+		double sy = 0;
+		for (Monster monster : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, LIVING_ATTACKER_RANGE))
+		{
+			if (!monster.isDead() && (monster.getTarget() == phantom))
+			{
+				sx += monster.getX() - phantom.getX();
+				sy += monster.getY() - phantom.getY();
+			}
+		}
+		double angle = Math.atan2(-sy, -sx); // straight away from the crowd
+		if (settings.trainFleeSteer())
+		{
+			final List<Player> others = new ArrayList<>();
+			for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, LIVING_ATTACKER_RANGE))
+			{
+				if ((p != phantom) && !p.isDead() && ((phantom.getParty() == null) || (phantom.getParty() != p.getParty())))
+				{
+					others.add(p);
+				}
+			}
+			final double[] px = new double[others.size()];
+			final double[] py = new double[others.size()];
+			for (int i = 0; i < px.length; i++)
+			{
+				px[i] = others.get(i).getX();
+				py[i] = others.get(i).getY();
+			}
+			angle = FlagTrainRules.fleeAngle(phantom.getX(), phantom.getY(), angle, px, py);
+		}
+		final int x = phantom.getX() + (int) (Math.cos(angle) * PVP_FLEE_STEP);
+		final int y = phantom.getY() + (int) (Math.sin(angle) * PVP_FLEE_STEP);
+		phantom.setRunning();
+		phantom.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(phantom, new Location(x, y, phantom.getZ())));
+	}
+
+	/**
+	 * @param phantom a hot Living Population character
+	 * @return the line for its decision log about a flag or train decision since the last call (one per call), or {@code null}
+	 */
+	public String takeLivingNote(Player phantom)
+	{
+		final PhantomData data = _phantoms.get(phantom.getObjectId());
+		if ((data == null) || (data.livingNote == null))
+		{
+			return null;
+		}
+		final String note = data.livingNote;
+		data.livingNote = null;
+		return note;
+	}
+
+	/**
+	 * @param phantom a hot Living Population character
+	 * @return whether a trained bot that ran wants to go to town now (it has a scroll and nothing is hitting it); asked once, then forgotten
+	 */
+	public boolean takeLivingTrainEscape(Player phantom)
+	{
+		final PhantomData data = _phantoms.get(phantom.getObjectId());
+		if ((data == null) || !data.trainEscape)
+		{
+			return false;
+		}
+		if (System.currentTimeMillis() >= data.trainEscapeUntil)
+		{
+			data.trainEscape = false; // it never got clear of them in time: it fights it out
+			return false;
+		}
+		if (isLivingUnderAttack(phantom))
+		{
+			return false;
+		}
+		data.trainEscape = false;
+		return true;
 	}
 
 	/**
@@ -10935,6 +11111,12 @@ public class PhantomManager implements IXmlReader
 				// PvP owns this phantom this tick: the pvpCombat tick has it engaged with (or fleeing from) a player.
 				// Leave its target and intention alone so the hunt loop does not yank it back onto a monster.
 				if (data.pvpTargetOid != 0)
+				{
+					continue;
+				}
+
+				// A train of monsters it did not pull: it fights if it can win, else runs or escapes.
+				if ((data.livingBotId != 0) && livingTrainReaction(phantom, data, now))
 				{
 					continue;
 				}

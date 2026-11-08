@@ -5910,7 +5910,7 @@ public abstract class Creature extends WorldObject
 			}
 			if (hpForMp > 0)
 			{
-				_status.reduceHp(hpForMp, this, true);
+				_status.reduceHp(Math.min(hpForMp, Math.max(0, _status.getCurrentHp() - 1)), this, true); // a hit since the check cannot make the cost kill
 				su.addAttribute(StatusUpdate.CUR_HP, (int) _status.getCurrentHp());
 				isSendStatus = true;
 			}

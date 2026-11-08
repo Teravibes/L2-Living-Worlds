@@ -4874,16 +4874,16 @@ public class LivingPopulationManager
 					hotParties.add(party.getKey());
 				}
 			}
-			final List<BotParties.Join> joins = BotParties.form(candidates, () -> _nextParty++, params);
-			final int[] room = {_handoff.liveRoom()};
-			for (BotParties.Join join : BotParties.capHotJoins(joins, hotParties, id -> (room[0] > 0) && _handoff.canGoHot(byId.get(id), now), BotParties.HOT_PULLS_PER_PASS))
+			final int room = _handoff.liveRoom();
+			final List<BotParties.Join> joins = BotParties.form(candidates, () -> _nextParty++, params, hotParties, id -> (room > 0) && _handoff.canGoHot(byId.get(id), now));
+			for (BotParties.Join join : BotParties.capHotJoins(joins, hotParties, Math.min(BotParties.HOT_PULLS_PER_PASS, room)))
 			{
 				final ColdBot bot = byId.get(join.id());
 				if (hotParties.contains(join.party()))
 				{
-					room[0]--;
-					bot.getDecisions().add(now, null, "Called to a live party in " + bot.getZone() + ": a seat is open, so it goes hot beside it");
-					LOGGER.info("LivingPopulation: " + bot.getName() + " (" + bot.getLevel() + ") is pulled hot into live party " + join.party() + " in " + bot.getZone());
+					_handoff.markPulled(bot.getId(), now);
+					bot.getDecisions().add(now, null, "Called to a live party in " + bot.getZone() + ": a seat is open there");
+					LOGGER.info("LivingPopulation: " + bot.getName() + " (" + bot.getLevel() + ") is called to live party " + join.party() + " in " + bot.getZone());
 				}
 				bot.setParty(join.party(), now + BotParties.rollStay(params, _random));
 				final List<ColdBot> party = parties.computeIfAbsent(join.party(), p -> new ArrayList<>());

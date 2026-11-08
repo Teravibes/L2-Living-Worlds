@@ -7520,6 +7520,7 @@ public class LivingPopulationManager
 				perHour += ChestRules.met(kind.count(), kind.respawnSec(), 1.0);
 			}
 		}
+		// shortcut: a flat hour of boxes is bought, not what the bot's next trip will use, upgrade by sizing it to the hunting time until its next town visit.
 		return (long) Math.ceil(perHour) * cost;
 	}
 
@@ -8310,6 +8311,7 @@ public class LivingPopulationManager
 				cursedSpan(bot, kills, huntedMs, spanDied, life, now, events);
 			}
 		}
+		// shortcut: a span that ended in a death opens no chests (a flat pass, not when in the span they were met), upgrade by drawing the meetings along the span.
 		if ((result != null) && (life != null) && !spanDied)
 		{
 			huntChests(bot, zone, huntedMs, now, life, events); // the treasure boxes of its ground (cold: the hot character opens the ones it meets)

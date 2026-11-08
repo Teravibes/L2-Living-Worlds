@@ -1259,7 +1259,8 @@ public class PhantomManager implements IXmlReader
 		volatile boolean recruited; // recruited combat party member: PhantomPartyManager owns it; skip ALL hunter logic
 		long nextChestAt; // a living bot: earliest time it looks for a treasure box again
 		long chestUntil; // a living bot walking to a box and opening it: until when the hunt leaves it alone
-		int chestTried; // the object id of the last box it tried (one attempt per box)
+		int chestOid; // the box it is walking to open (0 for none)
+		final java.util.Set<Integer> chestsTried = new java.util.HashSet<>(); // the boxes it started opening (one attempt per box), emptied when long
 		volatile boolean autopilot; // a real player's own character on autopilot: hunts like a field phantom, never revived, never starts PvP
 		int friendOwnerId; // objectId of the real player this regular was login-spawned to accompany (0 = not a friend spawn)
 		volatile long livingBotId; // id of the Living Population cold row this phantom materializes (0 = not a living-population bot)
@@ -11193,9 +11194,30 @@ public class PhantomManager implements IXmlReader
 	private static final long CHEST_OPEN_MS = 12_000L;
 
 	/** @return whether a living bot is still on its way to open the box it picked (the box is untouched and alive), so the hunt leaves it alone */
-	private static boolean chestBusy(Player phantom, PhantomData data, long now)
+	private boolean chestBusy(Player phantom, PhantomData data, long now)
 	{
-		return (data.chestUntil > now) && (phantom.getTarget() instanceof Chest chest) && !chest.isDead() && !chest.isInteracted() && (chest.getObjectId() == data.chestTried);
+		if (data.chestOid == 0)
+		{
+			return false;
+		}
+		final boolean attacked = phantom.isInCombat() || isLivingUnderAttack(phantom);
+		final WorldObject box = World.getInstance().findObject(data.chestOid);
+		if (!attacked && (data.chestUntil > now) && (box instanceof Chest chest) && !chest.isDead() && !chest.isInteracted() && (phantom.getTarget() == chest))
+		{
+			return true;
+		}
+		// Over: it opened (the box died or the server deleted it), ran out of time, or was attacked. An opened box leaves drops: the kill's loot window picks them up.
+		final boolean opened = !attacked && ((box == null) || ((box instanceof Chest chest) && (chest.isDead() || chest.isInteracted())));
+		data.chestOid = 0;
+		data.chestUntil = 0;
+		if (opened)
+		{
+			data.lastMobX = phantom.getX();
+			data.lastMobY = phantom.getY();
+			beginHuntPause(phantom, data, now);
+			return true;
+		}
+		return false;
 	}
 
 	/**
@@ -11237,7 +11259,7 @@ public class PhantomManager implements IXmlReader
 		Chest nearest = null;
 		for (Chest chest : World.getInstance().getVisibleObjectsInRange(phantom, Chest.class, CHEST_REACH))
 		{
-			if (chest.isDead() || chest.isInteracted() || !chest.isBox() || (chest.getObjectId() == data.chestTried) || isContestedByPlayer(chest, phantom) || realPlayerOn(chest, phantom))
+			if (chest.isDead() || chest.isInteracted() || !chest.isBox() || data.chestsTried.contains(chest.getObjectId()) || isContestedByPlayer(chest, phantom) || realPlayerOn(chest, phantom))
 			{
 				continue;
 			}
@@ -11257,29 +11279,36 @@ public class PhantomManager implements IXmlReader
 		final ChestRules.Way way = ChestRules.best(held, nearest.getLevel(), unlock, LivingPopulationManager.getInstance().chestValue(nearest.getId(), phantom.getLevel()), LivingPopulationManager::chestKeyPrice);
 		if (way == null)
 		{
-			data.chestTried = nearest.getObjectId(); // looked at and left: not weighed again every scan
-			return false;
+			return false; // looked at and left: weighed again at the next scan (its keys may have changed)
 		}
-		data.chestTried = nearest.getObjectId();
-		data.chestUntil = now + CHEST_OPEN_MS;
 		phantom.setTarget(nearest);
 		try
 		{
-			final Item key = (way.itemId() == ChestRules.THIEF_KEY) ? null : phantom.getInventory().getItemByItemId(way.itemId());
-			final boolean used = (key != null) ? ItemHandler.getInstance().getHandler(key.getEtcItem()).onItemUse(phantom, key, false) : phantom.useMagic(phantom.getKnownSkill(ChestRules.UNLOCK_SKILL), false, false);
-			LOGGER.info(PhantomManager.class.getSimpleName() + ": " + phantom.getName() + " " + (used ? "goes to open" : "could not start opening") + " " + nearest.getName() + " (level " + nearest.getLevel() + ") with " + ((key != null) ? key.getName() : ("Unlock (" + way.count() + " Thief Keys)")) + " at " + way.chance() + "%");
+			final boolean unlockWay = way.itemId() == ChestRules.THIEF_KEY;
+			final Item key = unlockWay ? null : phantom.getInventory().getItemByItemId(way.itemId());
+			if (!unlockWay && ((key == null) || (key.getEtcItem() == null)))
+			{
+				return false; // the key is gone: no other way in is tried
+			}
+			final boolean used = unlockWay ? phantom.useMagic(phantom.getKnownSkill(ChestRules.UNLOCK_SKILL), false, false) : ItemHandler.getInstance().getHandler(key.getEtcItem()).onItemUse(phantom, key, false);
+			LOGGER.info(PhantomManager.class.getSimpleName() + ": " + phantom.getName() + " " + (used ? "goes to open" : "could not start opening") + " " + nearest.getName() + " (level " + nearest.getLevel() + ") with " + (unlockWay ? ("Unlock (" + way.count() + " Thief Keys)") : key.getName()) + " at " + way.chance() + "%");
 			if (!used)
 			{
-				data.chestUntil = 0;
 				return false;
 			}
 		}
 		catch (Exception e)
 		{
 			LOGGER.warning(PhantomManager.class.getSimpleName() + ": Chest opening failed for " + phantom.getName() + ": " + e.getMessage());
-			data.chestUntil = 0;
 			return false;
 		}
+		if (data.chestsTried.size() >= 32)
+		{
+			data.chestsTried.clear();
+		}
+		data.chestsTried.add(nearest.getObjectId());
+		data.chestOid = nearest.getObjectId();
+		data.chestUntil = now + CHEST_OPEN_MS;
 		return true;
 	}
 
@@ -11305,15 +11334,17 @@ public class PhantomManager implements IXmlReader
 	public long livingBuyChestKeys(Player phantom, long wanted)
 	{
 		final long unit = LivingPopulationManager.chestKeyPrice(ChestRules.THIEF_KEY);
-		if ((phantom == null) || phantom.isDead() || (phantom.getKarma() > 0) || (wanted <= 0) || (unit <= 0))
+		if ((phantom == null) || phantom.isDead() || (phantom.getKarma() > 0) || (wanted <= 0) || (unit <= 0) || !phantom.isInsideZone(ZoneId.PEACE))
 		{
-			return 0;
+			return 0; // only in town, where the shop is
 		}
-		final long buy = Math.min(Math.max(0, wanted - phantom.getInventory().getInventoryItemCount(ChestRules.THIEF_KEY, -1)), phantom.getAdena() / unit);
-		if ((buy > 0) && phantom.reduceAdena(ItemProcessType.BUY, (int) (buy * unit), null, false))
+		// shortcut: the purchase is not written to the EconomyLedger (as pet food), upgrade by adding a SUPPLIES entry here and in the cold buy.
+		final long buy = Math.min(Math.min(Math.max(0, wanted - phantom.getInventory().getInventoryItemCount(ChestRules.THIEF_KEY, -1)), phantom.getAdena() / unit), Integer.MAX_VALUE);
+		final long cost = buy * unit; // long math: at most the purse, which is an int's worth of adena
+		if ((buy > 0) && (cost <= Integer.MAX_VALUE) && phantom.reduceAdena(ItemProcessType.BUY, (int) cost, null, false))
 		{
 			phantom.getInventory().addItem(ItemProcessType.BUY, ChestRules.THIEF_KEY, (int) buy, phantom, null);
-			return buy * unit;
+			return cost;
 		}
 		return 0;
 	}

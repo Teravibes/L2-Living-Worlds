@@ -202,7 +202,11 @@ public final class ColdGround
 	public static List<Chests> chestsOf(ZoneCatalog.Zone zone)
 	{
 		// shortcut: no walkability check to each box (the hunting shape checks its monsters), upgrade by reusing reachable() from the spot's rest point.
-		return CHESTS.computeIfAbsent(zone.name(), name ->
+		final List<Chests> cached = CHESTS.get(zone.name());
+		if (cached != null)
+		{
+			return cached;
+		}
 		{
 			final List<Chests> found = new ArrayList<>();
 			for (int id = 18265; id <= 18298; id++)
@@ -225,8 +229,13 @@ public final class ColdGround
 					found.add(new Chests(id, (int) count, respawnMs / count / 1000L));
 				}
 			}
-			return List.copyOf(found);
-		});
+			final List<Chests> result = List.copyOf(found);
+			if (!result.isEmpty())
+			{
+				CHESTS.put(zone.name(), result); // an empty result is not kept: the spawn table may not be loaded yet
+			}
+			return result;
+		}
 	}
 
 	private static Shape build(ZoneCatalog.Zone zone)

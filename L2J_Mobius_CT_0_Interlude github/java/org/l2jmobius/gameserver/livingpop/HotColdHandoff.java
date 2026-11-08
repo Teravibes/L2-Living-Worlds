@@ -1096,7 +1096,7 @@ public class HotColdHandoff
 							}
 							if (life != null)
 							{
-								capture(bot, player, now);
+								captureLive(bot, player, now);
 								if ((now >= entry._wearCheckAt) && !player.isDead() && !PhantomManager.getInstance().isLivingEngaged(player))
 								{
 									entry._wearCheckAt = now + WEAR_CHECK_MS;
@@ -1336,6 +1336,7 @@ public class HotColdHandoff
 			return;
 		}
 
+		tendLiveStore(player, bot);
 		if (ColdLife.isHunting(activity))
 		{
 			if (!ColdLife.HUNTING.equals(entry._applied))
@@ -1610,6 +1611,7 @@ public class HotColdHandoff
 		if (!after.equals(before))
 		{
 			entry._townWalkTarget = null; // a new errand plans its own town walk
+			closeLiveStore(bot, player); // the break is over: the store closes before it stands up
 			standUp(player, entry);
 			newVisit(entry, bot, life);
 			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after))
@@ -2842,6 +2844,14 @@ public class HotColdHandoff
 			return;
 		}
 		bot.setHotLock(true);
+		final ColdLife.Context warm = _life;
+		if (warm != null)
+		{
+			synchronized (bot)
+			{
+				ColdLife.recallStore(bot, warm); // a cold listing in the town stock comes back to the bag: the live character sits in a real store instead
+			}
+		}
 		bot.setPhase("hot");
 		bot.setUpdatedAt(now);
 		_dao.update(bot);
@@ -3560,6 +3570,13 @@ public class HotColdHandoff
 	 */
 	private void capture(ColdBot bot, Player player, long now)
 	{
+		closeLiveStore(bot, player); // cooling, shutdown or logout: the unsold goods go back to the row's bag before the character is read
+		captureLive(bot, player, now);
+	}
+
+	/** The capture of a bot that stays hot: a store it sits in stays open (its goods are not loot, see {@code livingReviewBag}). */
+	private void captureLive(ColdBot bot, Player player, long now)
+	{
 		final int level = player.getLevel();
 		bot.setLevel(level);
 		bot.setExpIntoLevel(Math.max(0L, player.getExp() - ExperienceData.getInstance().getExpForLevel(level)));
@@ -3744,6 +3761,110 @@ public class HotColdHandoff
 			bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + bag.loot()));
 		}
 		ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+	}
+
+	/** A hot bot's private store: staged by the life step (its goods already out of the row's bag), live once the character sits in it. */
+	private static final class Staged
+	{
+		private final List<BotStores.Line> _sell;
+		private final List<BotStores.Line> _buy;
+		private boolean _live;
+
+		private Staged(List<BotStores.Line> sell, List<BotStores.Line> buy)
+		{
+			_sell = sell;
+			_buy = buy;
+		}
+	}
+
+	private final ConcurrentHashMap<Long, Staged> _stores = new ConcurrentHashMap<>();
+
+	/** @return whether a hot bot has a private store staged or open */
+	public boolean hasStore(long id)
+	{
+		return _stores.containsKey(id);
+	}
+
+	/**
+	 * Stages a hot bot's private store; the live character opens it once it sits.
+	 * @param bot the bot (its goods are already out of the row's bag)
+	 * @param sell the lines to sell
+	 * @param buy the lines to buy
+	 * @return whether it was staged (not for a bot with no live character here)
+	 */
+	public boolean stageStore(ColdBot bot, List<BotStores.Line> sell, List<BotStores.Line> buy)
+	{
+		final HotEntry entry = _hot.get(bot.getId());
+		if ((entry == null) || (entry._player == null) || _pilots.contains(bot.getId()))
+		{
+			return false; // an autopilot is a real player's own character: never given a store
+		}
+		return _stores.putIfAbsent(bot.getId(), new Staged(sell, buy)) == null;
+	}
+
+	/**
+	 * Closes a hot bot's store.
+	 * @param bot the bot
+	 * @return the goods left unsold, for the row's bag (item id to count)
+	 */
+	public Map<Integer, Long> unstageStore(ColdBot bot)
+	{
+		final Staged staged = _stores.remove(bot.getId());
+		final HotEntry entry = _hot.get(bot.getId());
+		final Map<Integer, Long> back = new HashMap<>();
+		if (staged == null)
+		{
+			return back;
+		}
+		if (staged._live && (entry != null) && (entry._player != null))
+		{
+			back.putAll(PhantomManager.getInstance().livingCloseStore(entry._player));
+			LOGGER.info("LivingPopulation: " + bot.getName() + " closed its private store, " + back + " unsold");
+		}
+		else
+		{
+			staged._sell.forEach(line -> back.merge(line.itemId(), line.count(), Long::sum)); // never opened: everything goes back
+		}
+		return back;
+	}
+
+	/** Closes a live character's store into the row's bag (cooling, a changed activity, shutdown). Caller holds the bot's monitor. */
+	private void closeLiveStore(ColdBot bot, Player player)
+	{
+		if (_stores.containsKey(bot.getId()))
+		{
+			unstageStore(bot).forEach((itemId, count) -> bot.getItems().takeIn(itemId, count));
+		}
+	}
+
+	/** Opens a staged store when the character sits, and closes an open one the character left (stood up, fought or died). Game thread, under the bot's monitor. */
+	private void tendLiveStore(Player player, ColdBot bot)
+	{
+		final Staged staged = _stores.get(bot.getId());
+		if (staged == null)
+		{
+			return;
+		}
+		final PhantomManager phantoms = PhantomManager.getInstance();
+		if (staged._live)
+		{
+			if (!player.isSitting() || player.isDead() || phantoms.isLivingEngaged(player) || (player.getPrivateStoreType() == org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.NONE))
+			{
+				closeLiveStore(bot, player);
+			}
+		}
+		else if (player.isSitting() && !player.isDead() && !phantoms.isLivingEngaged(player))
+		{
+			final List<BotStores.Line> rejected = phantoms.livingOpenStore(player, staged._sell, staged._buy);
+			if (player.getPrivateStoreType() == org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.NONE)
+			{
+				closeLiveStore(bot, player); // nothing could be listed (a no-store zone, a refused item): everything goes back to the bag
+				return;
+			}
+			rejected.stream().filter(line -> staged._sell.stream().anyMatch(sold -> sold.itemId() == line.itemId())).forEach(line -> bot.getItems().takeIn(line.itemId(), line.count())); // sell lines it could not list (a buy line has no goods to return)
+			staged._live = true;
+			LOGGER.info("LivingPopulation: " + bot.getName() + " sits in a private store in " + bot.getTown() + " (" + staged._sell.size() + " sell lines, " + staged._buy.size() + " buy lines, " + rejected.size() + " refused)");
+		}
 	}
 
 	/** The progress a cooled bot carries back to its row, in plain words for its decision log. */

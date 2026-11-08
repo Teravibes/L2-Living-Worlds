@@ -790,3 +790,10 @@ level 5 clan, and allies never fight over a castle. A clan remembers what happen
 for a few days: a player who says in shout that it killed them, with nothing on record, has lied, and a repeat liar is
 not believed or taken in. A clan also turns down a player who hurt its members. Everything is saved with the clan book
 and set in `config/clans.ini`.
+
+## Private stores (PrivateStores)
+A bot AFK or resting in town, not in a party and not a crafter, opens its own private store (`ColdLife.tendStore`, rules in `BotStores`).
+- SELL: it lists the surplus its bag holds beyond what it keeps (what the town trader had no room for), at `Storage.usedPrice` (the price the town stores ask, never below the trader price), up to 4 lines. Cold: the items move from the bag into the town stock under the bot's id, which the crowd vendors already show (a sale pays the bot through the existing owner payout). Hot: the live character sits in a real private sell store (`PhantomManager.livingOpenStore`); players buy through the server's own trade code and the purse is read back at capture.
+- BUY (hot only): with nothing to sell, a bot short of shots while the shot shelf holds too few asks for them at the shelf price, within half its spendable adena.
+- Closing: when the break ends or the bot leaves town, goes cold, goes hot or its character is captured, the store closes and the unsold items go back into the bag. Items still on a hot character after a failed close are swept into the bag by the next bag review (`livingReviewBag` skips only items listed in an open store).
+- Not built: dwarven manufacture store, package sell, potions in a BUY store, a cold BUY store (no one can trade with a cold bot).

@@ -396,6 +396,42 @@ public final class ColdLife
 			return Map.of();
 		}
 
+		/** @return whether the bot has a private store open now (a cold listing in the town stock, or a hot character sitting in one) */
+		default boolean storeOpen(ColdBot bot)
+		{
+			return false;
+		}
+
+		/**
+		 * Opens the bot's store. The caller has already taken the SELL lines out of the bot's bag. A cold bot's lines go into the
+		 * town stock under its own id (the crowd vendors show them); a hot bot's go to its live character, which sits in a real store.
+		 * @param bot the bot
+		 * @param town the town
+		 * @param sell the lines to sell
+		 * @param buy the line it wants to buy when it sells nothing (hot bots only: a cold bot has no one to trade with)
+		 * @return whether the store is open (when not, the caller gives the lines back)
+		 */
+		default boolean openStore(ColdBot bot, String town, List<BotStores.Line> sell, List<BotStores.Line> buy)
+		{
+			return false;
+		}
+
+		/**
+		 * Closes the bot's store.
+		 * @param bot the bot
+		 * @return what is left unsold, to go back into its bag (item id to count)
+		 */
+		default Map<Integer, Long> closeStore(ColdBot bot)
+		{
+			return Map.of();
+		}
+
+		/** @return whether the open store is of the wrong kind now (a cold listing of a bot that has since gone hot) */
+		default boolean storeStale(ColdBot bot)
+		{
+			return false;
+		}
+
 		/** @return what a second-hand piece costs in the town's stores (0 when it is not sold there) */
 		default long usedPrice(int itemId)
 		{
@@ -774,6 +810,107 @@ public final class ColdLife
 	 * @param events receives the decisions made, for the decision log
 	 */
 	public static void advance(ColdBot bot, long now, long elapsedMs, Context context, List<DecisionLog.Event> events)
+	{
+		tendStore(bot, now, context, events);
+		advanceLife(bot, now, elapsedMs, context, events);
+		tendStore(bot, now, context, events); // the step may have ended the break
+	}
+
+	/** Whether bots open private stores while they sit in town (module.ini PrivateStores). */
+	private static volatile boolean _privateStores = true;
+
+	/** @param on module.ini PrivateStores */
+	public static void setPrivateStores(boolean on)
+	{
+		_privateStores = on;
+	}
+
+	/**
+	 * A bot AFK or resting in town opens a private store: it SELLS the surplus its bag holds (what the trader would not take at
+	 * its visit), or, with nothing to sell and its shots short while the shot shelf is empty, BUYS shots. The store closes, with
+	 * the unsold items back in its bag, as soon as it is no longer idle in town, so no item is listed twice or lost.
+	 */
+	private static void tendStore(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
+	{
+		final Storage storage = context.storage();
+		if ((storage == null) || !_privateStores)
+		{
+			return;
+		}
+		final String activity = bot.getActivity();
+		final Town town = context.catalog().town(bot.getTown());
+		final boolean idle = (town != null) && (bot.getParty() == 0L) && !isCrafter(bot.getClassId()) && (AFK.equals(activity) || RESTING.equals(activity)); // a crafter's stock under its id is its own trade (shortcut: no dwarven manufacture store, see MODULE.md)
+		if (storage.storeOpen(bot))
+		{
+			if (idle && !storage.storeStale(bot))
+			{
+				return;
+			}
+			closeStore(bot, storage, events);
+		}
+		if (!idle)
+		{
+			return;
+		}
+		final Map<Integer, Long> keep = keep(bot, context);
+		final BotItems.Market market = storage.market(bot, town.name());
+		final List<BotStores.Line> sell = BotStores.sellLines(bot.getItems().held(), keep, storage::usedPrice, itemId -> (market == null) || !market.vendorOnly(itemId), BotStores.MAX_LINES);
+		final List<BotStores.Line> buy = (!sell.isEmpty() || !bot.isHotLock()) ? List.of() : shotBuyLine(bot, context);
+		if (sell.isEmpty() && buy.isEmpty())
+		{
+			return;
+		}
+		for (BotStores.Line line : sell)
+		{
+			bot.getItems().remove(line.itemId(), line.count());
+		}
+		if (!storage.openStore(bot, town.name(), sell, buy))
+		{
+			sell.forEach(line -> bot.getItems().takeIn(line.itemId(), line.count()));
+			return;
+		}
+		events.add(new DecisionLog.Event(null, sell.isEmpty() ? ("Opened a private store in " + town.name() + " to buy " + DecisionLog.num(buy.get(0).count()) + " shots at " + DecisionLog.num(buy.get(0).price()) + " each")
+			: ("Opened a private store in " + town.name() + " selling " + describe(sell.stream().collect(java.util.stream.Collectors.toMap(BotStores.Line::itemId, BotStores.Line::count)), storage))));
+	}
+
+	/** Closes a bot's store and puts what is left of its goods back in its bag. */
+	private static void closeStore(ColdBot bot, Storage storage, List<DecisionLog.Event> events)
+	{
+		final Map<Integer, Long> back = storage.closeStore(bot);
+		back.forEach((itemId, count) -> bot.getItems().takeIn(itemId, count));
+		events.add(new DecisionLog.Event(null, back.isEmpty() ? "Closed its private store" : ("Closed its private store with " + describe(back, storage) + " unsold, back in its bag")));
+	}
+
+	/**
+	 * Called when a cold bot goes hot, before the live character takes over: a cold listing in the town stock comes back to its
+	 * bag, so the items are not offered twice.
+	 */
+	static void recallStore(ColdBot bot, Context context)
+	{
+		final Storage storage = context.storage();
+		if ((storage != null) && storage.storeOpen(bot) && storage.storeStale(bot))
+		{
+			closeStore(bot, storage, new ArrayList<>());
+		}
+	}
+
+	/** @return the shots a hot bot asks for in a BUY store: what it lacks, when the shot shelf holds too few to serve it */
+	private static List<BotStores.Line> shotBuyLine(ColdBot bot, Context context)
+	{
+		final Workshop shop = context.workshop();
+		final int shot = (shop == null) ? 0 : shop.shotFor(bot);
+		final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shot);
+		if (recipe == null)
+		{
+			return List.of();
+		}
+		final SupplyPlanner.Params supply = supplyFor(bot, context);
+		final long spendable = SupplyPlanner.spendable(bot.getAdena(), SupplyPlanner.reserve(bot.getLevel(), bot.getAdena(), supply));
+		final BotStores.Line line = BotStores.buyLine(shot, SupplyPlanner.soulshotTarget(bot.isRewardClaimed(), supply) - bot.getSoulshots(), Math.max(1L, SupplyPlanner.soulshotMinPurchase(bot.isRewardClaimed(), supply)), shop.onSale(recipe.saleTown(), shot), shop.shotPrice(recipe.saleTown(), shot), spendable);
+		return (line == null) ? List.of() : List.of(line);
+	}
+
+	private static void advanceLife(ColdBot bot, long now, long elapsedMs, Context context, List<DecisionLog.Event> events)
 	{
 		trackSkills(bot, context, events);
 		final String activity = bot.getActivity();

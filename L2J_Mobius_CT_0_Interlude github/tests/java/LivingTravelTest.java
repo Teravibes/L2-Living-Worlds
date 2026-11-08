@@ -53,6 +53,7 @@ import org.l2jmobius.gameserver.livingpop.TownWalks;
 import org.l2jmobius.gameserver.livingpop.GearPlanner;
 import org.l2jmobius.gameserver.livingpop.GearSources;
 import org.l2jmobius.gameserver.livingpop.PotionPlanner;
+import org.l2jmobius.gameserver.livingpop.BotStores;
 import org.l2jmobius.gameserver.livingpop.QuestBook;
 import org.l2jmobius.gameserver.livingpop.RaidLoot;
 import org.l2jmobius.gameserver.livingpop.RaidPlanner;
@@ -177,6 +178,7 @@ public class LivingTravelTest
 		testNotPlayerWeaponSold();
 		testGearTripBudget();
 		testDecisionGuardrails();
+		testBotStores();
 		testGearGuardrails();
 		testShadowCoupons();
 		testIslands();
@@ -5703,6 +5705,113 @@ public class LivingTravelTest
 		ColdLife.advance(near, 0L, 0L, context, nearLog);
 		check("a trip by scroll sets a new scroll aside", farLog.stream().anyMatch(e -> e.text().endsWith("it can spend 250")));
 		check("a walk to a close town keeps the scroll and its price", nearLog.stream().anyMatch(e -> e.text().endsWith("it can spend 650")));
+	}
+
+	private static void testBotStores() throws Exception
+	{
+		// Pick and price: surplus beyond what it keeps, priced, listable, dearest lines first, capped.
+		final Map<Integer, Long> held = new HashMap<>(Map.of(100, 10L, 101, 3L, 102, 5L, 103, 1L, 104, 50L, 105, 2L));
+		final Map<Integer, Long> keep = Map.of(101, 3L, 102, 2L);
+		final java.util.function.IntToLongFunction price = id -> (id == 103) ? 0L : id * 2L;
+		final List<BotStores.Line> lines = BotStores.sellLines(held, keep, price, id -> id != 105, 3);
+		check("a store lists the surplus beyond what the bot keeps, the dearest lines first, within the line limit", (lines.size() == 3) && (lines.get(0).itemId() == 104) && (lines.get(0).count() == 50L) && (lines.get(1).itemId() == 100) && (lines.get(2).itemId() == 102) && (lines.get(2).count() == 3L));
+		check("kept, unpriced and junk-only items are never listed", BotStores.sellLines(held, keep, price, id -> id != 105, 10).stream().noneMatch(l -> (l.itemId() == 101) || (l.itemId() == 103) || (l.itemId() == 105)));
+		check("a BUY store asks for the shots it lacks within half its spendable adena, only when the shelf cannot serve it", (BotStores.buyLine(1463, 400L, 50L, 0L, 11L, 2000L).count() == 90L) && (BotStores.buyLine(1463, 400L, 50L, 60L, 11L, 2000L) == null) && (BotStores.buyLine(1463, 30L, 50L, 0L, 11L, 2000L) == null) && (BotStores.buyLine(1463, 400L, 50L, 0L, 11L, 300L) == null));
+
+		// Cold side: AFK in town lists the surplus out of the bag; leaving town takes back what is unsold, once.
+		final Map<Integer, Long> listed = new HashMap<>();
+		final ColdLife.Storage storage = new ColdLife.Storage()
+		{
+			private boolean _open;
+
+			@Override
+			public BotItems.Catalog catalog()
+			{
+				return new BotItems.Catalog()
+				{
+					@Override
+					public long vendorPrice(int itemId)
+					{
+						return 5L;
+					}
+
+					@Override
+					public boolean stackable(int itemId)
+					{
+						return true;
+					}
+				};
+			}
+
+			@Override
+			public int carryLimit(ColdBot bot)
+			{
+				return 20;
+			}
+
+			@Override
+			public int warehouseLimit(ColdBot bot)
+			{
+				return 100;
+			}
+
+			@Override
+			public String name(int itemId)
+			{
+				return "Item " + itemId;
+			}
+
+			@Override
+			public int futureGearLevels()
+			{
+				return 5;
+			}
+
+			@Override
+			public long usedPrice(int itemId)
+			{
+				return 20L;
+			}
+
+			@Override
+			public boolean storeOpen(ColdBot bot)
+			{
+				return _open;
+			}
+
+			@Override
+			public boolean openStore(ColdBot bot, String town, List<BotStores.Line> sell, List<BotStores.Line> buy)
+			{
+				sell.forEach(l -> listed.merge(l.itemId(), l.count(), Long::sum));
+				_open = true;
+				return true;
+			}
+
+			@Override
+			public Map<Integer, Long> closeStore(ColdBot bot)
+			{
+				_open = false;
+				listed.put(IRON_ORE, listed.get(IRON_ORE) - 4L); // four sold meanwhile
+				return new HashMap<>(listed);
+			}
+		};
+		final ColdLife.Context base = context(0);
+		final ColdLife.Context context = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), base.gear(), base.combat(), null, storage);
+		final ColdBot idler = bot(15, "Near Woods", 5000L, 10L, 1L, 0);
+		idler.setTown("Alpha");
+		idler.setActivity(ColdLife.AFK);
+		idler.setLeg(org.l2jmobius.gameserver.livingpop.TravelLeg.stay(new org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point(0, 0, 0), 0L, 600_000L));
+		idler.getItems().takeIn(IRON_ORE, 10L);
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		ColdLife.advance(idler, 1000L, 1000L, context, log);
+		check("an idle bot in town lists its surplus: it leaves the bag and the log says so", (listed.getOrDefault(IRON_ORE, 0L) == 10L) && (idler.getItems().held().getOrDefault(IRON_ORE, 0L) == 0L) && log.stream().anyMatch(e -> e.text().startsWith("Opened a private store in Alpha")));
+		ColdLife.advance(idler, 2000L, 1000L, context, new ArrayList<>());
+		check("it lists once while the break lasts", listed.get(IRON_ORE) == 10L);
+		idler.setActivity(ColdLife.HUNTING);
+		idler.setLeg(null);
+		final List<DecisionLog.Event> closed = new ArrayList<>();
+		ColdLife.advance(idler, 3000L, 1000L, context, closed);
+		check("when the break is over the store closes and only the unsold six are back in the bag", (idler.getItems().held().getOrDefault(IRON_ORE, 0L) == 6L) && closed.stream().anyMatch(e -> e.text().startsWith("Closed its private store")));
 	}
 
 	private static void testDecisionGuardrails() throws Exception

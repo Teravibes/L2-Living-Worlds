@@ -329,6 +329,54 @@ public final class ColdLife
 		}
 	}
 
+	/**
+	 * The castle manor as the manager reads it from the server (CastleManorManager): the seeds a castle sells, the crops it buys and what is left of
+	 * each, and the monsters of a zone. Null (no manor) keeps bots off manor work; a test stubs it.
+	 */
+	public interface Manor
+	{
+		/** @return the castle whose land the zone lies on, 0 for none */
+		int castleOfZone(String zone);
+
+		/** @return the castle whose land the town stands on, 0 for none */
+		int castleOfTown(String town);
+
+		/** @return the castle's name, for the decision log */
+		String castleName(int castle);
+
+		/** @return the zone's monsters */
+		List<ManorPlanner.Mob> mobs(String zone);
+
+		/** @return every seed the castle grows, with the price and amount the manager has now (amount 0 when he has none) */
+		List<ManorPlanner.Seed> seeds(int castle);
+
+		/** @return what the castle's manager buys now, by crop */
+		Map<Integer, ManorPlanner.Procure> procures(int castle);
+
+		/** @return the server's manor drop rate */
+		int rate();
+
+		/** @return what a vendor pays for one of an item */
+		long vendorPrice(int itemId);
+
+		/** @return what a Harvester costs */
+		long harvesterPrice();
+
+		/** @return seeds bought from the manager's stock for the listed price (the castle's treasury is paid), fewer or none when he has fewer */
+		long buySeeds(int castle, int seedId, long count);
+
+		/** @return {reward item, how many, crops taken} the manager paid for the crops, taking them off his list ({0, 0, 0} when he took none) */
+		long[] sellCrops(int castle, int cropId, long count);
+	}
+
+	private static volatile Manor _manor; // null: bots do no manor work
+
+	/** @param manor the manor bots sow for, or null for none */
+	public static void setManor(Manor manor)
+	{
+		_manor = manor;
+	}
+
 	/** How bots keep their items by id: the item facts and the slots of their bag and warehouse. */
 	public interface Storage
 	{
@@ -1719,6 +1767,7 @@ public final class ColdLife
 		}
 		buyArrows(bot, town, context, events, hold);
 		buyCrystals(bot, town, context, events, hold);
+		shopAtManor(bot, town, context, events, hold);
 		readRecovery(bot, town, context, events, hold);
 	}
 
@@ -1790,6 +1839,166 @@ public final class ColdLife
 			bot.getItems().takeIn(crystal, count);
 			EconomyLedger.get().money(EconomyLedger.Flow.SUPPLIES, bot, town.name(), cost);
 			events.add(new DecisionLog.Event(null, "Bought " + DecisionLog.num(count) + " " + (org.l2jmobius.gameserver.managers.PhantomServitorRules.isCrystal(crystal) ? "crystals" : "skill reagents") + " (item " + crystal + ") in " + town.name() + " for " + DecisionLog.num(cost) + " adena"));
+		}
+	}
+
+	/**
+	 * The manor work that pays this bot in the zone it hunts, weighed against the kills its casts cost (the potion planner's rule, {@link ManorPlanner}).
+	 * @param buying true: among the seeds the castle's manager has in stock, to buy; false: among the seeds it holds, to sow
+	 * @return the plan, or null when it does no manor work (no manor, in a party, no zone or no earnings to weigh against yet, nothing pays)
+	 */
+	static ManorPlanner.Plan manorPlan(ColdBot bot, boolean buying)
+	{
+		final Manor manor = _manor;
+		if ((manor == null) || (bot.getZone() == null) || (bot.getParty() != 0L) || (bot.getKillRate() <= 0.0) || (bot.getIncomeRate() <= 0.0))
+		{
+			return null;
+		}
+		final int castle = manor.castleOfZone(bot.getZone());
+		if (castle <= 0)
+		{
+			return null;
+		}
+		final List<ManorPlanner.Seed> offered = new ArrayList<>();
+		for (ManorPlanner.Seed seed : manor.seeds(castle))
+		{
+			if (buying ? (seed.amount() > 0L) : (bot.getItems().carried().getOrDefault(seed.seedId(), 0L) > 0L))
+			{
+				offered.add(seed);
+			}
+		}
+		if (offered.isEmpty())
+		{
+			return null;
+		}
+		final double valuePerKill = (bot.getIncomeRate() / (bot.getKillRate() * 60.0)) * (1.0 + POTION_EXP_WEIGHT);
+		return ManorPlanner.choose(offered, manor.procures(castle), manor::vendorPrice, manor.mobs(bot.getZone()), bot.getLevel(), manor.rate(), bot.getKillRate(), valuePerKill);
+	}
+
+	/**
+	 * @param killsPerMinute the bot's kills a minute without manor work
+	 * @param minutes the span's length
+	 * @return the share of its hunting time it keeps while it sows and harvests, 1 when it does no manor work or holds no seeds
+	 */
+	public static double manorTimeShare(ColdBot bot, double killsPerMinute, double minutes)
+	{
+		final ManorPlanner.Plan plan = manorPlan(bot, false);
+		return ManorPlanner.timeShare(plan, (plan == null) ? 0L : bot.getItems().carried().getOrDefault(plan.seed().seedId(), 0L), killsPerMinute, minutes);
+	}
+
+	/**
+	 * A cold bot's kills in a span: it sows its seeds on the monsters where that pays, harvests them, and puts the crops in its bag. The seeds it
+	 * holds limit the sows; the expected crops are rounded by chance. A bot that does no manor work (see {@link #manorPlan}) does nothing.
+	 * @param kills the kills of its span
+	 */
+	public static void sowAndHarvest(ColdBot bot, double kills, Context context, List<DecisionLog.Event> events)
+	{
+		final ManorPlanner.Plan plan = (kills > 0.0) ? manorPlan(bot, false) : null;
+		final Storage storage = context.storage();
+		if ((plan == null) || (storage == null))
+		{
+			return;
+		}
+		final int seedId = plan.seed().seedId();
+		final long sows = Math.min(bot.getItems().carried().getOrDefault(seedId, 0L), roundBy(kills * plan.sown(), context.random()));
+		if (sows <= 0L)
+		{
+			return;
+		}
+		final long crops = roundBy(sows * plan.cropsPerSow(), context.random());
+		bot.getItems().remove(seedId, sows);
+		if (crops > 0L)
+		{
+			pickUp(bot, Map.of(plan.seed().cropId(), crops), context, events);
+		}
+		events.add(new DecisionLog.Event(null, "Sowed " + DecisionLog.num(sows) + " seeds of " + describe(Map.of(seedId, 1L), storage) + " on its kills in " + bot.getZone() + " and harvested " + DecisionLog.num(crops) + " crops"));
+	}
+
+	/** @return the count rounded down or up by chance, so the expected value is kept */
+	private static long roundBy(double value, Random random)
+	{
+		final long whole = (long) Math.floor(Math.max(0.0, value));
+		return whole + ((random.nextDouble() < (value - whole)) ? 1L : 0L);
+	}
+
+	/**
+	 * In a town of the castle whose land it hunts, a bot that manor work pays buys the seeds of the zone's monsters from the castle's manager (the real
+	 * stock and price, taken off his list and paid to the castle's treasury) for the same minutes of stock as its shots, and a Harvester once. It buys
+	 * nothing it cannot pay above its reserve.
+	 * shortcut: it plans for the zone it hunts now; if it moves to another castle's land the seeds wait or are not used.
+	 */
+	private static void shopAtManor(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events, long hold)
+	{
+		final Manor manor = _manor;
+		final Storage storage = context.storage();
+		if ((manor == null) || (storage == null) || (bot.getZone() == null))
+		{
+			return;
+		}
+		final int castle = manor.castleOfTown(town.name());
+		if ((castle <= 0) || (castle != manor.castleOfZone(bot.getZone())))
+		{
+			return;
+		}
+		final ManorPlanner.Plan plan = manorPlan(bot, true);
+		if (plan == null)
+		{
+			return;
+		}
+		final int seedId = plan.seed().seedId();
+		final long price = Math.max(1L, plan.seed().price());
+		final long wanted = (long) Math.ceil(plan.sown() * bot.getKillRate() * context.supply().soulshotStockMinutes()) - bot.getItems().carried().getOrDefault(seedId, 0L);
+		final long harvester = (bot.getItems().carried().getOrDefault(ManorPlanner.HARVESTER, 0L) > 0L) ? 0L : Math.max(1L, manor.harvesterPrice());
+		final long spendable = Math.max(0L, SupplyPlanner.spendable(bot.getAdena(), SupplyPlanner.reserve(bot.getLevel(), bot.getAdena(), context.supply())) - hold);
+		final long count = Math.min(wanted, (spendable - harvester) / price);
+		if (count <= 0L)
+		{
+			return;
+		}
+		final long bought = manor.buySeeds(castle, seedId, count);
+		if (bought <= 0L)
+		{
+			return;
+		}
+		final long cost = bought * price;
+		bot.setAdena(Math.max(0L, bot.getAdena() - cost - harvester));
+		bot.getItems().takeIn(seedId, bought);
+		if (harvester > 0L)
+		{
+			bot.getItems().takeIn(ManorPlanner.HARVESTER, 1L);
+		}
+		EconomyLedger.get().money(EconomyLedger.Flow.SUPPLIES, bot, town.name(), cost + harvester);
+		events.add(new DecisionLog.Event(null, "Bought " + DecisionLog.num(bought) + " seeds of " + describe(Map.of(seedId, 1L), storage) + " for zone " + bot.getZone() + " from the " + manor.castleName(castle) + " manor for " + DecisionLog.num(cost) + " adena" + ((harvester > 0L) ? (" and a Harvester for " + DecisionLog.num(harvester)) : "")));
+	}
+
+	/**
+	 * In a town, a bot sells the crops it holds to the castle manager under his list: what he still takes, at his price, in his reward items (which
+	 * the vendor sale after this turns into adena). The rest of the crops go to the vendor with its other loot.
+	 */
+	private static void sellCrops(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final Manor manor = _manor;
+		final Storage storage = context.storage();
+		final int castle = (manor == null) ? 0 : manor.castleOfTown(town.name());
+		if ((castle <= 0) || (storage == null) || bot.getItems().isEmpty())
+		{
+			return;
+		}
+		final Map<Integer, ManorPlanner.Procure> procures = manor.procures(castle);
+		for (Map.Entry<Integer, Long> held : new TreeMap<>(bot.getItems().carried()).entrySet())
+		{
+			final ManorPlanner.Sale sale = ManorPlanner.sell(held.getValue(), procures.get(held.getKey()), manor.vendorPrice(held.getKey()));
+			if (sale.crops() <= 0L)
+			{
+				continue;
+			}
+			final long[] paid = manor.sellCrops(castle, held.getKey(), sale.crops());
+			if ((paid[1] <= 0L) || !bot.getItems().remove(held.getKey(), paid[2]))
+			{
+				continue;
+			}
+			bot.getItems().takeIn((int) paid[0], paid[1]);
+			events.add(new DecisionLog.Event(null, "Sold " + DecisionLog.num(paid[2]) + " crops (" + describe(Map.of(held.getKey(), 1L), storage) + ") to the " + manor.castleName(castle) + " manor for " + describe(Map.of((int) paid[0], paid[1]), storage) + ", about " + DecisionLog.num(paid[1] * manor.vendorPrice((int) paid[0])) + " adena"));
 		}
 	}
 
@@ -6089,6 +6298,22 @@ public final class ColdLife
 				keep.merge(entry.getKey(), entry.getValue(), Long::sum);
 			}
 		}
+		// Its Harvester and the seeds of the castle whose land it hunts stay with it for sowing (the crops sell at the manor).
+		final Manor manor = _manor;
+		if ((manor != null) && (bot.getZone() != null))
+		{
+			if (held.containsKey(ManorPlanner.HARVESTER))
+			{
+				keep.put(ManorPlanner.HARVESTER, held.get(ManorPlanner.HARVESTER));
+			}
+			for (ManorPlanner.Seed seed : manor.seeds(manor.castleOfZone(bot.getZone())))
+			{
+				if (held.containsKey(seed.seedId()))
+				{
+					keep.put(seed.seedId(), held.get(seed.seedId()));
+				}
+			}
+		}
 		// A crafter keeps the crystals it can use in its own crafts, up to its reserve: only the spare ones sell.
 		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());
 		if ((grade > 0) && (storage.crystalKeep() > 0L))
@@ -6275,6 +6500,7 @@ public final class ColdLife
 			bot.setLoot(0L);
 			paid += sold;
 		}
+		sellCrops(bot, town, context, events);
 		final Storage storage = context.storage();
 		if ((storage == null) || bot.getItems().isEmpty())
 		{

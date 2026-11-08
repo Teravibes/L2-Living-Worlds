@@ -838,6 +838,20 @@ public class LivingPopulationManager
 	private static final int FISH_SPOT_RANGE = 20_000;
 	private final Map<Long, Integer> _fishEntered = new ConcurrentHashMap<>(); // bot -> catches entered in this week's Fishing Championship
 	private volatile long _fishWeek; // the championship's end the counts are for
+	private volatile LivingManor _manor; // the castle manor the bots sow for (null: no manor work)
+
+	/**
+	 * Bots use the castle manor: they buy seeds and a Harvester from the Manor Manager, sow and harvest on their kills where that pays more than the
+	 * kills it costs, and sell the crops to the manager under his list.
+	 * @param on whether bots do manor work
+	 * @param steward whether a castle nobody has set the manor of gets a default stock
+	 * @param stewardHours hours between the steward's refills
+	 */
+	public void setManor(boolean on, boolean steward, int stewardHours)
+	{
+		_manor = on ? new LivingManor(() -> _catalog, steward, stewardHours) : null;
+		ColdLife.setManor(_manor);
+	}
 
 	/**
 	 * Bots fishing (user 2026-10-20).
@@ -4078,6 +4092,12 @@ public class LivingPopulationManager
 			}
 		}
 
+		final LivingManor stewardOf = _manor;
+		if (stewardOf != null)
+		{
+			stewardOf.tick(now);
+		}
+
 		final LivingClans clans = _clans;
 		if (clans != null)
 		{
@@ -4270,6 +4290,10 @@ public class LivingPopulationManager
 						bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + lootValue));
 						huntAdena += lootValue;
 					}
+				}
+				if ((huntedMs > 0) && (partyNow == null))
+				{
+					ColdLife.sowAndHarvest(bot, huntKills, life, events); // its seeds sown on those kills and the crops harvested
 				}
 				// Gear kept per slot: the weapons and armor its kills dropped are rolled for real; it wears the better ones.
 				if ((_gear != null) && _travelConfig.dropIncome() && (huntedMs > 0))
@@ -4933,6 +4957,12 @@ public class LivingPopulationManager
 	 * @return the bot's kills per minute in its zone
 	 */
 	private double ratePerMinute(ZoneCombat combat, ColdBot bot, int level, double flat, long huntedMs, ColdEconomy.Params economyParams, Map<String, Integer> occupancy)
+	{
+		final double rate = unsownRate(combat, bot, level, flat, huntedMs, economyParams, occupancy);
+		return rate * ColdLife.manorTimeShare(bot, rate, huntedMs / 60_000.0); // the seconds its sowing and harvesting take (1 without manor work)
+	}
+
+	private double unsownRate(ZoneCombat combat, ColdBot bot, int level, double flat, long huntedMs, ColdEconomy.Params economyParams, Map<String, Integer> occupancy)
 	{
 		final double full = killsPerMinuteOf(combat, bot, level, flat, 1.0, huntedMs);
 		if (!combat.knows(bot.getZone()))
@@ -7744,6 +7774,10 @@ public class LivingPopulationManager
 		final ZoneCatalog.Zone zone = _catalog.zone(bot.getZone());
 		long budget = huntedMs - bot.getColdDebtMs();
 		bot.setColdDebtMs(Math.max(0L, -budget));
+		if (budget > 0)
+		{
+			budget = Math.round(budget * ColdLife.manorTimeShare(bot, bot.getKillRate(), budget / 60_000.0)); // the seconds its sowing and harvesting take (1 without manor work)
+		}
 		ColdLoop.Result result = null;
 		Player deathBody = null; // its body, read for the death penalty roll
 		int summonCrystal = 0;
@@ -8161,6 +8195,10 @@ public class LivingPopulationManager
 				ColdLife.zoneHunted(bot, zone, kills, huntedMs, now, life, events); // a zone with nothing it can fight is left (FPC-438)
 			}
 			assignWanted(bot, bot.getLevel(), now, events);
+			if (!party && (life != null))
+			{
+				ColdLife.sowAndHarvest(bot, kills, life, events); // its seeds sown on those kills and the crops harvested
+			}
 		}
 		if ((result != null) && (life != null))
 		{

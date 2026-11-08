@@ -790,3 +790,13 @@ level 5 clan, and allies never fight over a castle. A clan remembers what happen
 for a few days: a player who says in shout that it killed them, with nothing on record, has lied, and a repeat liar is
 not believed or taken in. A clan also turns down a player who hurt its members. Everything is saved with the clan book
 and set in `config/clans.ini`.
+
+## Castle manor (bots sow, harvest and sell crops)
+Settings: `BotManor`, `ManorSteward`, `ManorStewardHours` (module.ini). Code: `ManorPlanner` (the weighing and the selling math, pure), `LivingManor` (reads and changes the real `CastleManorManager`), `ColdLife.manorPlan / shopAtManor / sellCrops / sowAndHarvest`, and for a live bot `PhantomManager.trySow / harvestCorpse`.
+- **Who**: a solo hunter, each span, weighs manor work like potions against resting (`ManorPlanner.pays`): the crops a kill brings (the server's own sow and harvest chances, Strong Type multipliers and the level bonus, at what the castle's manager pays for the crop, the vendor's price once his list would be full) less the seed, against the kills the sowing (about 2 s) and harvesting (about 1.5 s) cost, with the kill value the potion planner uses. It also needs the Sowing skill's 10 s rest to allow it. It sows only on the monsters where the crops beat the seed.
+- **Town**: in a town of the castle whose land it hunts, it buys the seeds (the real stock and price, the castle's treasury is paid, the stock goes down) and a Harvester once, with its other supplies. It sells the crops it holds to the castle's manager under his crop list (what he still takes, at his price, in his reward items; the list goes down) before the vendor sale; the rest go to the vendor.
+- **Cold**: the span's kills x sow share x chances x crops, the seeds used, the kill rate cut by the seconds the casts take, the crops put in the bag.
+- **Hot**: the live character uses the seed item on its target after claiming it (the Seed handler and Sowing skill) and the Harvester on the corpse in the post-kill window. Seeds and the Harvester ride on the character both ways like crystals; the crops it harvests are loot and go to the row's bag.
+- **Steward**: a castle nobody has set the manor of has no seeds or crops, so with `ManorSteward` a steward stocks it (every seed it grows and every crop at reference prices, first reward item) and refills it every `ManorStewardHours`. A castle whose owner sets the manor is left alone. Castle owners setting the manor (bot clans) is not built.
+- **Needs a live test**: the Sowing cast not being cut short by the next attack, the Harvester cast on the corpse, the steward's lists next to a client reading them.
+

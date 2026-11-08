@@ -6721,7 +6721,7 @@ public final class ColdLife
 		final LivingGear.Piece weapon = piece(gear, LivingGear.Slot.WEAPON, items);
 		final Augments.Rules augments = _augments ? shop.augments() : null;
 		// The augmentation's flat P.Atk, M.Atk, P.Def and M.Def count with the weapon it was made on; its other stats and skills are not modeled.
-		// shortcut: only the augmentation's flat P.Atk, M.Atk, P.Def and M.Def are read; its HP/MP/CP, regeneration, crit, accuracy, evasion, base stats and skills are not modeled, upgrade when the 4.0 matchup tables take item stats
+		// shortcut: this 2.0 zone-model path reads only the augmentation's flat P.Atk, M.Atk, P.Def and M.Def; the 4.0 cold body carries the real augmentation with every stat and skill (ColdBody), so this goes when the 2.0 path does
 		final double[] augment = (augments == null) ? new double[4] : Augments.bonus(gear.getOrDefault(LivingGear.Slot.WEAPON, 0), bot.getAugWeapon(), bot.getAugId(), augments);
 		final double attack = ((weapon == null) ? 4.0 : (mage ? weapon.mAtk() : weapon.pAtk())) + (mage ? augment[1] : augment[0]);
 		final LivingGear.Piece chest = piece(gear, LivingGear.Slot.CHEST, items);

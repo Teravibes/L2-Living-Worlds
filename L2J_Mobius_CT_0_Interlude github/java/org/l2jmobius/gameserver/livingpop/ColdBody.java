@@ -67,6 +67,17 @@ public final class ColdBody
 	 */
 	public static Player bot(int classId, int level, Map<Integer, Integer> skills, Iterable<Integer> gear)
 	{
+		return bot(classId, level, skills, gear, 0, 0);
+	}
+
+	/**
+	 * As above, with the augmentation its weapon carries: the server's own Augmentation, put on the body's weapon before it is equipped, so the
+	 * equip applies every stat and skill of it exactly as for the live character (Inventory.equipItem).
+	 * @param augWeapon the weapon (item id) that is augmented, or 0
+	 * @param augId the augmentation id
+	 */
+	public static Player bot(int classId, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, int augWeapon, int augId)
+	{
 		final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
 		final PlayerTemplate template = (playerClass == null) ? null : PlayerTemplateData.getInstance().getTemplate(playerClass);
 		if (template == null)
@@ -76,7 +87,7 @@ public final class ColdBody
 		final Player body = Player.createDetached(template);
 		try
 		{
-			return dress(body, playerClass, level, skills, gear);
+			return dress(body, playerClass, level, skills, gear, augWeapon, augId);
 		}
 		catch (RuntimeException e)
 		{
@@ -95,7 +106,7 @@ public final class ColdBody
 		return !body.isDead() && (body.getLevel() == Math.min(Math.max(1, level), ExperienceData.getInstance().getMaxLevel() - 1));
 	}
 
-	private static Player dress(Player body, PlayerClass playerClass, int level, Map<Integer, Integer> skills, Iterable<Integer> gear)
+	private static Player dress(Player body, PlayerClass playerClass, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, int augWeapon, int augId)
 	{
 		body.setBaseClass(playerClass);
 		body.getStat().setLevel((byte) Math.max(1, level));
@@ -116,7 +127,12 @@ public final class ColdBody
 			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 			if (item != null)
 			{
-				body.getInventory().equipItem(new Item(IdManager.getInstance().getNextId(), item));
+				final Item worn = new Item(IdManager.getInstance().getNextId(), item);
+				if ((augId != 0) && (itemId == augWeapon) && (item instanceof org.l2jmobius.gameserver.model.item.Weapon) && !worn.isAugmented())
+				{
+					worn.setAugmentationUnsaved(new org.l2jmobius.gameserver.model.options.Augmentation(augId));
+				}
+				body.getInventory().equipItem(worn);
 			}
 		}
 		body.setCurrentHpMp(body.getMaxHp(), body.getMaxMp());

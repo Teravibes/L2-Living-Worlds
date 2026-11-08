@@ -38,7 +38,8 @@ import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
  * Live (hot) bots recommending (/evaluate) now and then, with the recommendations the server gives their character
  * ({@link RecommendRules} picks whom). It goes through the character's own {@code giveRecom}, so the credits, the daily
  * 13:00 reset, the once-per-target rule and the 255 cap are the server's. Hot bots only: a cold bot has no character in
- * the world to give or receive a recommendation (see the class notes on the branch). Called from the hot sync.
+ * the world to give or receive a recommendation. Called from the hot sync.
+ * shortcut: hot only, cold bots never recommend: a recommendation is a character's credit and count (rec_have, rec_left, character_recommends), and a cold bot has no character to hold them; upgrade only with a safe write path for offline characters.
  */
 public final class BotRecommends
 {
@@ -113,7 +114,8 @@ public final class BotRecommends
 		for (PartyHistory.Partner partner : bot.getPartners().partners())
 		{
 			// shortcut: the day counts from when the pair last joined a party (the history keeps no end); upgrade if a long party's partner is missed
-			add(bot, live, PhantomManager.getInstance().livingPopulationPhantoms().get(partner.botId()), now - (LivingClock.now() - partner.lastAt()), now, rules, targets, candidates);
+			// The history stamps are LivingClock time; every time here is real time, so take the clock's offset off.
+			add(bot, live, PhantomManager.getInstance().livingPopulationPhantoms().get(partner.botId()), partner.lastAt() - LivingClock.offset(), now, rules, targets, candidates);
 		}
 		final int pick = RecommendRules.pick(candidates, now, live.getLevel(), live.getRecomLeft(), ThreadLocalRandom.current());
 		if (pick < 0)
@@ -121,6 +123,7 @@ public final class BotRecommends
 			return;
 		}
 		final Player target = targets.get(pick);
+		// shortcut: giveRecom inserts into character_recommends synchronously on this pool thread (a few rows an hour across all bots); move it to ThreadPool.execute if the database slows the sync
 		live.giveRecom(target);
 		final SystemMessage sm = new SystemMessage(SystemMessageId.YOU_HAVE_BEEN_RECOMMENDED_BY_S1);
 		sm.addPcName(live);

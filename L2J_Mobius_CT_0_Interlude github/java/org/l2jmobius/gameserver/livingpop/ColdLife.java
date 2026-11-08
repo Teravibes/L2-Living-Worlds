@@ -478,6 +478,16 @@ public final class ColdLife
 		/** @return what a recipe costs (its reference price) */
 		long recipePrice(int recipeItemId);
 
+		/**
+		 * A shot crafter that wants a recipe no town's stock holds posts it on the wanted list (FPC-444), so hunters farm it and sell
+		 * it to a trader, where the crafter buys it.
+		 * @return whether it posted a new want (false when one is up already, wants are off, or the same want ran out lately)
+		 */
+		default boolean wantRecipe(ColdBot crafter, String town, int recipeItemId, long now)
+		{
+			return false;
+		}
+
 		/** Takes the recipe out of the town's stock and pays its owner. @return whether it was still there */
 		boolean buyRecipe(String town, int recipeItemId, long price);
 
@@ -2268,7 +2278,12 @@ public final class ColdLife
 		if (learn != null)
 		{
 			final long price = shop.recipePrice(learn.recipeItemId());
-			final String holder = (bot.getAdena() >= (price + reserve)) ? shop.recipeTown(learn.recipeItemId(), town.name()) : null;
+			final String inStock = shop.recipeTown(learn.recipeItemId(), town.name());
+			if (inStock == null)
+			{
+				shop.wantRecipe(bot, town.name(), learn.recipeItemId(), now); // no town holds it: the hunters farm it (FPC-444)
+			}
+			final String holder = (bot.getAdena() >= (price + reserve)) ? inStock : null;
 			if (holder != null)
 			{
 				if (!holder.equals(town.name()))

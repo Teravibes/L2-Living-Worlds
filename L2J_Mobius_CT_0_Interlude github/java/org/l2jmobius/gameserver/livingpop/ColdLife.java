@@ -1119,6 +1119,7 @@ public final class ColdLife
 			{
 				betterZone = choice.zone().name();
 				moveReason = ZoneChooser.leaveReason(here, catalog);
+				final String leaveWhy = moveReason; // an avoided zone stays the reason: the party planner sends such a bot at once
 				final int wanted = (context.storage() == null) ? 0 : context.storage().chasing(bot);
 				if ((moveReason != null) && (wanted > 0) && (bot.getFarming() == null))
 				{
@@ -1132,6 +1133,10 @@ public final class ColdLife
 				else if ((moveReason != null) && (farmedBefore != null) && (zone != null) && farmedBefore.equals(zone.name()))
 				{
 					moveReason = "it is done farming adena for its goal and goes back to leveling";
+				}
+				if (ZoneChooser.isAvoidMove(leaveWhy))
+				{
+					moveReason = leaveWhy;
 				}
 			}
 			else if ((choice == null) && (zone != null) && (bot.getLevel() > zone.lastLevel()))
@@ -4288,10 +4293,21 @@ public final class ColdLife
 		}
 		bot.setDry(null, 0L);
 		final long avoidMs = ((context != null) && (context.risk() != null)) ? context.risk().avoidMs() : 3_600_000L;
-		final ColdRisk.State risk = bot.getRisk();
-		bot.setRisk(new ColdRisk.State(risk.huntedSinceRestMs(), risk.deathZone(), risk.zoneDeaths(), risk.lastDeathAt(), zone.name(), now + avoidMs));
+		avoidZone(bot, zone.name(), now, avoidMs);
 		events.add(new DecisionLog.Event(null, "Found nothing it could fight in " + zone.name() + " for " + minutes(dry) + " of hunting: stays away from it for " + minutes(avoidMs) + " and hunts another zone"));
 		return true;
+	}
+
+	/**
+	 * Adds a zone to the ones the bot stays away from (up to {@link ColdRisk#MAX_AVOIDS}, each with its own end), without erasing the others.
+	 * @param bot the bot
+	 * @param zoneName the zone
+	 * @param now the sim time
+	 * @param avoidMs how long
+	 */
+	public static void avoidZone(ColdBot bot, String zoneName, long now, long avoidMs)
+	{
+		bot.setRisk(bot.getRisk().withAvoid(zoneName, now + avoidMs, now));
 	}
 
 	/**
@@ -6807,11 +6823,13 @@ public final class ColdLife
 		}
 		// After dying twice in a zone it stays away from it, and hunts a little below its level meanwhile.
 		final ColdRisk.State risk = bot.getRisk();
-		final boolean avoiding = risk.avoiding(now) && !newbieGrounds(bot, risk.avoidZone(), context);
+		final List<String> avoided = new ArrayList<>(risk.avoidedZones(now));
+		avoided.removeIf(name -> newbieGrounds(bot, name, context));
+		final boolean avoiding = !avoided.isEmpty();
 		final int level = avoiding ? Math.max(1, bot.getLevel() - ColdRisk.AVOID_LEVEL_PENALTY) : bot.getLevel();
 		final ColdRisk.Params riskParams = context.risk();
-		final String wary = (!avoiding && (riskParams != null) && (risk.deathZone() != null) && (risk.zoneDeaths() > 0) && ((now - risk.lastDeathAt()) < riskParams.avoidMs()) && !newbieGrounds(bot, risk.deathZone(), context)) ? risk.deathZone() : null;
-		return new ZoneChooser.Situation(level, bot.getRace(), current, town, budget, occupancy, context.travel().zoneCapacity(), avoiding ? risk.avoidZone() : null, freeTeleport(bot, context), bot.getEscapes() > 0, wary, zoneWorth(bot, occupancy, context));
+		final String wary = ((riskParams != null) && (risk.deathZone() != null) && !avoided.contains(risk.deathZone()) && (risk.zoneDeaths() > 0) && ((now - risk.lastDeathAt()) < riskParams.avoidMs()) && !newbieGrounds(bot, risk.deathZone(), context)) ? risk.deathZone() : null;
+		return new ZoneChooser.Situation(level, bot.getRace(), current, town, budget, occupancy, context.travel().zoneCapacity(), avoiding ? avoided.get(0) : null, freeTeleport(bot, context), bot.getEscapes() > 0, wary, zoneWorth(bot, occupancy, context), avoided);
 	}
 
 	/**

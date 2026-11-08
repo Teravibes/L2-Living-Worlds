@@ -93,6 +93,7 @@ public final class ZoneChooser
 	 * @param occupancy how many bots are in or heading to each zone (the bot itself excluded)
 	 * @param capacity how many bots a zone takes before it counts as full
 	 * @param avoid a zone it is staying away from after dying there, or null
+	 * @param avoided all the zones it is staying away from (it can remember up to {@link ColdRisk#MAX_AVOIDS}), also those in {@code avoid}
 	 * @param freeTeleport whether the bot's own level is low enough for the gatekeepers to teleport it for free (the server's
 	 *            MaxFreeTeleportLevel); its own level, not {@code level}, which drops while it avoids a zone
 	 * @param hasEscape whether the bot carries a Scroll of Escape. Without one it does not go where there is no way home on foot
@@ -100,8 +101,13 @@ public final class ZoneChooser
 	 * @param wary a zone it died in once not long ago, or null
 	 * @param scorer what hunting a zone is worth this bot, in net experience an hour (after the experience its deaths cost), or null to choose by level fit alone; NaN for a zone it cannot judge
 	 */
-	public record Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary, java.util.function.ToDoubleFunction<Zone> scorer)
+	public record Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary, java.util.function.ToDoubleFunction<Zone> scorer, List<String> avoided)
 	{
+		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary, java.util.function.ToDoubleFunction<Zone> scorer)
+		{
+			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, freeTeleport, hasEscape, wary, scorer, List.of());
+		}
+
 		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary)
 		{
 			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, freeTeleport, hasEscape, wary, null);
@@ -135,7 +141,7 @@ public final class ZoneChooser
 
 		boolean avoids(Zone zone)
 		{
-			return (avoid != null) && avoid.equals(zone.name());
+			return ((avoid != null) && avoid.equals(zone.name())) || ((avoided != null) && avoided.contains(zone.name()));
 		}
 
 		/** @return what the zone is worth this bot, or NaN when there is no scorer or the zone is not one it can judge */
@@ -222,7 +228,7 @@ public final class ZoneChooser
 			}
 		}
 		// One death in a zone is a warning: it moves on to another zone that fits when there is one. With none, it stays.
-		if (options.size() > 1)
+		if ((options.size() > 1) || !crowded.isEmpty())
 		{
 			final List<Choice> others = new ArrayList<>(options);
 			others.removeIf(c -> situation.warns(c.zone()));
@@ -230,6 +236,12 @@ public final class ZoneChooser
 			{
 				options.clear();
 				options.addAll(others);
+			}
+			else if (crowded.stream().anyMatch(c -> !situation.warns(c.zone())))
+			{
+				// Only the warned zone is open and the others that fit are just crowded: crowded is a preference, a death is a warning.
+				options.clear();
+				crowded.removeIf(c -> situation.warns(c.zone()));
 			}
 		}
 		retreatIfLosing(options, crowded, situation, catalog, town);
@@ -540,7 +552,7 @@ public final class ZoneChooser
 	/** @return the bot's own level: {@link Situation#level()} is two lower while it avoids a zone ({@link ColdRisk#AVOID_LEVEL_PENALTY}) */
 	private static int ownLevel(Situation situation)
 	{
-		return (situation.avoid() != null) ? (situation.level() + ColdRisk.AVOID_LEVEL_PENALTY) : situation.level();
+		return ((situation.avoid() != null) || ((situation.avoided() != null) && !situation.avoided().isEmpty())) ? (situation.level() + ColdRisk.AVOID_LEVEL_PENALTY) : situation.level();
 	}
 
 	private static int occupancy(Zone zone, Situation situation)
@@ -582,6 +594,16 @@ public final class ZoneChooser
 		return Math.max(MIN_ZONE_CAPACITY, Math.min(capacity, (int) Math.ceil(monsters / MONSTERS_PER_BOT)));
 	}
 
+	/** The leave reason for a zone it avoids; also what makes a party member go at once ({@link #isAvoidMove}). */
+	private static final String LEAVE_AVOIDS = "it stays away from it for now (deaths, or nothing it could fight there)";
+	private static final String LEAVE_WARY = "it died there not long ago";
+
+	/** @return whether a leave reason is the bot avoiding or fearing its zone, not a mere preference */
+	public static boolean isAvoidMove(String reason)
+	{
+		return LEAVE_AVOIDS.equals(reason) || LEAVE_WARY.equals(reason);
+	}
+
 	/**
 	 * Why a bot would leave a zone that still fits its level in the middle of a hunt, the way a player moves on from a spot
 	 * that went bad: it died there not long ago, it got crowded, it loses experience there, or another zone it can reach
@@ -592,17 +614,17 @@ public final class ZoneChooser
 	{
 		final Zone current = situation.currentZone();
 		final Town town = situation.town();
-		if ((current == null) || (town == null) || current.isStarter() || (situation.level() < current.minLevel()) || (situation.level() > current.lastLevel()))
+		if ((current == null) || (town == null) || current.isStarter() || (ownLevel(situation) < current.minLevel()) || (situation.level() > current.lastLevel()))
 		{
 			return null;
 		}
 		if (situation.warns(current))
 		{
-			return "it died there not long ago";
+			return LEAVE_WARY;
 		}
 		if (situation.avoids(current))
 		{
-			return "it stays away from it for now (deaths, or nothing it could fight there)";
+			return LEAVE_AVOIDS;
 		}
 		if (overFull(current, situation))
 		{

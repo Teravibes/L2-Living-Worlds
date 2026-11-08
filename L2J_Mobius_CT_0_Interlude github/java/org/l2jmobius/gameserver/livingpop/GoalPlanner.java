@@ -289,7 +289,7 @@ public final class GoalPlanner
 			// Mid-hunt, a zone that still fits but went bad: it moves on, as a player leaves a spot that stopped paying.
 			else if ((view.moveReason() != null) && (view.betterZone() != null) && !view.betterZone().equals(view.zoneName()))
 			{
-				candidates.add(new Candidate(Goal.RELOCATE, MOVE_PRIORITY, "Leaves " + view.zoneName() + " for " + view.betterZone() + ": " + view.moveReason(), null, "move-" + view.zoneName() + "-" + view.betterZone()));
+				candidates.add(new Candidate(Goal.RELOCATE, MOVE_PRIORITY, "Leaves " + view.zoneName() + " for " + view.betterZone() + ": " + view.moveReason(), null, (ZoneChooser.isAvoidMove(view.moveReason()) ? "avoid-" : "move-") + view.zoneName() + "-" + view.betterZone()));
 			}
 		}
 		else if (view.betterZone() != null)
@@ -312,6 +312,7 @@ public final class GoalPlanner
 		return new Plan(chosen, List.copyOf(candidates));
 	}
 
+	// A move "avoid-..." (it avoids the zone after deaths or finding nothing) is not held back in a party: the member leaves the party and goes.
 	/** The town errands a bot in a party of living bots leaves it for: running out of supplies, or its class change. */
 	private static final Set<String> URGENT_IN_PARTY = Set.of("potions", "arrows", "class");
 

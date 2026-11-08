@@ -140,6 +140,7 @@ public class LivingTravelTest
 		testColdRisk();
 		testColdDeathAndRest();
 		testWaryAfterDeath();
+		testLeaveBadZones();
 		testPartyDrinksNoPotions();
 		testGearPayback();
 		testGearFillAfterPayback();
@@ -2555,6 +2556,56 @@ public class LivingTravelTest
 		final List<DecisionLog.Event> newbieEvents = new ArrayList<>();
 		runUntil(newbie, 2_000L, context, newbieEvents, b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
 		check("but a young bot goes back to its newbie grounds", "Newbie Field".equals(newbie.getZone()));
+	}
+
+	private static void testLeaveBadZones() throws Exception
+	{
+		final ColdRisk.Params params = new ColdRisk.Params(0.0, 90_000L, 1_000_000_000L, 60_000L, 3_600_000L);
+		final ZoneCatalog catalog = catalog();
+		final ZoneCatalog.Town alpha = catalog.town("Alpha");
+		// A dry avoid does not erase an earlier death avoid; the list holds three; each zone keeps its own end.
+		ColdRisk.State state = ColdRisk.died(ColdRisk.died(ColdRisk.State.EMPTY, "Devil's Isle", 0L, params), "Devil's Isle", 1_000L, params);
+		final ColdBot bot = bot(35, "Tanor Canyon", 100_000L, 10L, 2L, 0);
+		bot.setRisk(state);
+		ColdLife.avoidZone(bot, "Tanor Canyon", 2_000_000L, 1_800_000L);
+		check("a dry avoid keeps the earlier death avoid", bot.getRisk().avoids("Devil's Isle", 2_000_000L) && bot.getRisk().avoids("Tanor Canyon", 2_000_000L));
+		check("each zone has its own end", !bot.getRisk().avoids("Tanor Canyon", 3_800_000L) && bot.getRisk().avoids("Devil's Isle", 3_000_000L) && !bot.getRisk().avoids("Devil's Isle", 3_700_000L));
+		ColdLife.avoidZone(bot, "Cruma Tower", 2_100_000L, 3_000_000L);
+		ColdLife.avoidZone(bot, "Alligator Island", 2_200_000L, 3_000_000L);
+		check("the list is capped at three, the soonest to end going first", (bot.getRisk().avoidedZones(2_300_000L).size() == 3) && !bot.getRisk().avoids("Devil's Isle", 2_300_000L) && bot.getRisk().avoids("Tanor Canyon", 2_300_000L));
+		ColdLife.avoidZone(bot, "Cruma Tower", 2_400_000L, 100_000L);
+		check("an avoid already listed is refreshed, never shortened", bot.getRisk().avoids("Cruma Tower", 5_000_000L) && (bot.getRisk().avoidedZones(2_400_000L).size() == 3));
+		final ColdRisk.State round = ColdRisk.State.decode(bot.getRisk().encode());
+		check("the list round-trips through the row text", round.equals(bot.getRisk()) && (round.encode().length() < 255));
+		final ColdRisk.State old = ColdRisk.State.decode("5|Near Woods|1|10|Far Hills|99");
+		check("old six-field text still loads, with one avoid", old.avoids("Far Hills", 50L) && (old.olderAvoids().isEmpty()) && "Near Woods".equals(old.deathZone()));
+		check("a damaged list gives an empty state", ColdRisk.State.decode("5||0|0|Far Hills|99|nonsense") == ColdRisk.State.EMPTY);
+		// Bug B: a bot at its zone's lowest level, avoiding it, has a reason to leave (its situation level is 2 lower).
+		final ZoneChooser.Situation atMin = new ZoneChooser.Situation(8, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, null, 0, "Near Woods");
+		check("a bot at the zone's minimum level that avoids it has a reason to leave", ZoneChooser.isAvoidMove(ZoneChooser.leaveReason(atMin, catalog)));
+		// Every listed zone counts as avoided, not only the newest.
+		final ZoneChooser.Situation two = new ZoneChooser.Situation(18, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, null, 0, "Beyond", false, true, null, null, List.of("Beyond", "Near Woods"));
+		final ZoneChooser.Choice moved = ZoneChooser.choose(two, catalog, null);
+		check("a zone avoided earlier is avoided too", (moved != null) && "Far Hills".equals(moved.zone().name()) && ZoneChooser.isAvoidMove(ZoneChooser.leaveReason(two, catalog)));
+		// Bug A: in a party an avoid-move is not held back, an ordinary move is.
+		final SupplyPlanner.Params supply = supply();
+		final String avoidWhy = ZoneChooser.leaveReason(atMin, catalog);
+		final GoalPlanner.Plan avoidMove = GoalPlanner.inParty(GoalPlanner.plan(new GoalPlanner.View(12, 1_000_000L, 10L, 5000L, 2L, 1, true, "Near Woods", 10, 20, "Far Hills", null, null, null, null, null, null, null, 20, null, null, null, null, null, null, false, avoidWhy), prices(), supply));
+		check("a party member that avoids its zone leaves at once", (avoidMove.chosen().goal() == GoalPlanner.Goal.RELOCATE) && avoidMove.chosen().key().startsWith("avoid-"));
+		final GoalPlanner.Plan crowdedMove = GoalPlanner.inParty(GoalPlanner.plan(new GoalPlanner.View(12, 1_000_000L, 10L, 5000L, 2L, 1, true, "Near Woods", 10, 20, "Far Hills", null, null, null, null, null, null, null, 20, null, null, null, null, null, null, false, "it is crowded (9 bots for 5)"), prices(), supply));
+		check("but an ordinary move still waits for a break", crowdedMove.chosen().goal() == GoalPlanner.Goal.HUNT);
+		// One death is a warning even while another zone is avoided, and even when the other zones that fit are only crowded.
+		final ZoneChooser.Choice crowdedElse = ZoneChooser.choose(new ZoneChooser.Situation(18, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, new HashMap<>(Map.of("Far Hills", 5)), 2, null, false, true, "Near Woods"), catalog, null);
+		check("a warned zone is not returned to while a crowded one fits", (crowdedElse != null) && "Far Hills".equals(crowdedElse.zone().name()));
+		final ColdLife.Context context = riskyContext(0.0, 1_000_000_000L);
+		final ColdBot hurt = bot(18, "Near Woods", 100_000L, 10L, 2L, 0);
+		hurt.setRisk(ColdRisk.died(ColdRisk.State.EMPTY, "Near Woods", 0L, params));
+		ColdLife.avoidZone(hurt, "Beyond", 0L, 3_600_000L);
+		hurt.setTown("Alpha");
+		hurt.setActivity(ColdLife.IN_TOWN);
+		hurt.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		runUntil(hurt, 1L, context, new ArrayList<>(), b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("a death warning still counts while another zone is avoided", "Far Hills".equals(hurt.getZone()));
 	}
 
 	private static void testMerchantGearErrand() throws Exception

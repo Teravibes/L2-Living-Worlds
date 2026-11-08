@@ -312,14 +312,14 @@ public final class GoalPlanner
 		return new Plan(chosen, List.copyOf(candidates));
 	}
 
-	// A move "avoid-..." (it avoids the zone after deaths or finding nothing) is not held back in a party: the member leaves the party and goes.
 	/** The town errands a bot in a party of living bots leaves it for: running out of supplies, or its class change. */
 	private static final Set<String> URGENT_IN_PARTY = Set.of("potions", "arrows", "class");
 
 	/**
 	 * A plan for a bot hunting in a party of living bots: routine town errands (an optional upgrade, skill training, the
 	 * Merchant's business, a full bag, a soulshot top-up) wait for a break, as a player in a party puts them off. Running
-	 * out of potions or arrows, its class change and a zone it is too low for still win, and make it leave the party.
+	 * out of potions or arrows, its class change, a zone it is too low for and a zone it avoids (after deaths, or finding
+	 * nothing it could fight: an "avoid-" move) still win, and make it leave the party.
 	 * @param plan the plan it would make alone
 	 * @return the plan in the party
 	 */
@@ -328,7 +328,7 @@ public final class GoalPlanner
 		final List<Candidate> candidates = new ArrayList<>();
 		for (Candidate candidate : plan.considered())
 		{
-			// A mid-hunt move waits too: the party picked its zone together.
+			// A mid-hunt move waits too: the party picked its zone together. An "avoid-" move is not held back: the member leaves the party and goes.
 			final boolean routine = (((candidate.goal() == Goal.TOWN) && !URGENT_IN_PARTY.contains(candidate.key())) || candidate.key().startsWith("move-")) && candidate.available();
 			candidates.add(routine ? new Candidate(candidate.goal(), candidate.priority(), candidate.reason(), "it hunts with its party until a break", candidate.key()) : candidate);
 		}

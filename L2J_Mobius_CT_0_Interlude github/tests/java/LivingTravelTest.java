@@ -2594,6 +2594,38 @@ public class LivingTravelTest
 		check("a party member that avoids its zone leaves at once", (avoidMove.chosen().goal() == GoalPlanner.Goal.RELOCATE) && avoidMove.chosen().key().startsWith("avoid-"));
 		final GoalPlanner.Plan crowdedMove = GoalPlanner.inParty(GoalPlanner.plan(new GoalPlanner.View(12, 1_000_000L, 10L, 5000L, 2L, 1, true, "Near Woods", 10, 20, "Far Hills", null, null, null, null, null, null, null, 20, null, null, null, null, null, null, false, "it is crowded (9 bots for 5)"), prices(), supply));
 		check("but an ordinary move still waits for a break", crowdedMove.chosen().goal() == GoalPlanner.Goal.HUNT);
+		// A bot that avoids the zone it hunts in is not free to group (the manager builds free=false for it), so it neither forms nor joins a party.
+		final long[] nextParty = { 1L };
+		final List<BotParties.Join> seekers = BotParties.form(List.of(
+			new BotParties.Member(1, 30, "Cruma Tower", 0, false, true, false),
+			new BotParties.Member(2, 30, "Cruma Tower", 0, false, true, true),
+			new BotParties.Member(3, 30, "Cruma Tower", 0, false, true, true)), () -> nextParty[0]++, BotParties.Params.defaults());
+		check("a bot that avoids its zone is left out of the party", seekers.stream().noneMatch(j -> j.id() == 1L) && seekers.stream().anyMatch(j -> j.id() == 2L));
+		// The manager's own condition (bot.getRisk().avoids(zone, now) in the candidates loop) cannot be run without the whole manager; its input is this:
+		final ColdBot avoider = bot(35, "Cruma Tower", 100_000L, 10L, 2L, 0);
+		ColdLife.avoidZone(avoider, "Cruma Tower", 0L, 3_600_000L);
+		check("and the risk answers that it avoids the zone it is in", avoider.getRisk().avoids(avoider.getZone(), 1_000L));
+		// Leaving town with every zone that fits avoided: it does not go back to the avoided zone, it waits and tries again.
+		final ColdBot stuck = bot(12, "Near Woods", 100_000L, 10L, 2L, 0);
+		ColdLife.avoidZone(stuck, "Near Woods", 0L, 3_600_000L);
+		stuck.setTown("Alpha");
+		stuck.setActivity(ColdLife.IN_TOWN);
+		stuck.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> stuckEvents = new ArrayList<>();
+		final ColdLife.Context stuckContext = riskyContext(0.0, 1_000_000_000L);
+		ColdLife.advance(stuck, 1L, 1L, stuckContext, stuckEvents);
+		check("a bot whose only fitting zone is avoided is not sent back to it", stuckEvents.stream().noneMatch(e -> e.text().startsWith("Back to Near Woods")) && stuckEvents.stream().noneMatch(e -> e.text().startsWith("Moving on to Near Woods")));
+		check("it takes the walk to a zone it can hunt instead", !"Near Woods".equals(stuck.getZone()) && ColdLife.TO_ZONE.equals(stuck.getActivity()));
+		// The saved text is cut to the column width, dropping the avoid that ends soonest.
+		ColdRisk.State longest = ColdRisk.State.EMPTY;
+		final String[] names = { "Giran large temple area (gatekeeper and Priest of Dawn area)", "Talking Island, Western Territory (Northern Area)", "Giran western coridor (up to the Dusk Priestess)", "no_bookmark_20_26_basetower_inner_restart_01" };
+		for (int i = 0; i < names.length; i++)
+		{
+			longest = longest.withAvoid(names[i], 9_000_000_000_000L + i, 0L);
+		}
+		check("the saved risk text fits 255 characters with the longest zone names", longest.encode().length() <= 255);
+		final ColdRisk.State loaded = ColdRisk.State.decode(longest.encode());
+		check("and what is cut is the avoid ending soonest, the newest stays", loaded.avoids(names[3], 1L) && (loaded.avoidZone() != null) && (loaded.avoidedZones(1L).size() >= 1));
 		// One death is a warning even while another zone is avoided, and even when the other zones that fit are only crowded.
 		final ZoneChooser.Choice crowdedElse = ZoneChooser.choose(new ZoneChooser.Situation(18, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, new HashMap<>(Map.of("Far Hills", 5)), 2, null, false, true, "Near Woods"), catalog, null);
 		check("a warned zone is not returned to while a crowded one fits", (crowdedElse != null) && "Far Hills".equals(crowdedElse.zone().name()));

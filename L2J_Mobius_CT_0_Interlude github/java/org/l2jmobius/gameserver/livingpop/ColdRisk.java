@@ -37,6 +37,8 @@ public final class ColdRisk
 	public static final int AVOID_LEVEL_PENALTY = 2;
 	/** How many zones a bot remembers avoiding at once. */
 	public static final int MAX_AVOIDS = 3;
+	/** The most characters the saved risk text may have (the row's column width). */
+	private static final int MAX_TEXT = 255;
 
 	private ColdRisk()
 	{
@@ -82,8 +84,7 @@ public final class ColdRisk
 			olderAvoids = (olderAvoids == null) ? List.of() : List.copyOf(olderAvoids);
 		}
 
-		// shortcut: this old 6-arg form has no way to see the older avoids, so a caller that builds a new state from the old one's
-		// fields drops them; callers should use ColdLife.avoidZone / withAvoid instead (switch feat/pvp-spot-disputes when merging).
+		// shortcut: callers of this old constructor drop the older avoids, use ColdLife.avoidZone instead; when the last such caller is gone, remove it.
 		public State(long huntedSinceRestMs, String deathZone, int zoneDeaths, long lastDeathAt, String avoidZone, long avoidUntil)
 		{
 			this(huntedSinceRestMs, deathZone, zoneDeaths, lastDeathAt, avoidZone, avoidUntil, List.of());
@@ -179,12 +180,21 @@ public final class ColdRisk
 			{
 				return base; // the old six-field text, so older code still reads it
 			}
-			final StringBuilder sb = new StringBuilder(base).append('|');
-			for (int i = 0; i < olderAvoids.size(); i++)
+			// The row column holds 255 characters: drop the older avoid that ends soonest until the text fits.
+			final List<Avoid> kept = new ArrayList<>(olderAvoids);
+			while (true)
 			{
-				sb.append((i == 0) ? "" : ";").append(text(olderAvoids.get(i).zone()).replace(';', '/').replace('=', '/')).append('=').append(olderAvoids.get(i).until());
+				final StringBuilder sb = new StringBuilder(base);
+				for (int i = 0; i < kept.size(); i++)
+				{
+					sb.append((i == 0) ? "|" : ";").append(text(kept.get(i).zone()).replace(';', '/').replace('=', '/')).append('=').append(kept.get(i).until());
+				}
+				if ((sb.length() <= MAX_TEXT) || kept.isEmpty())
+				{
+					return sb.toString();
+				}
+				kept.remove(kept.stream().min(java.util.Comparator.comparingLong(Avoid::until)).get());
 			}
-			return sb.toString();
 		}
 
 		/**

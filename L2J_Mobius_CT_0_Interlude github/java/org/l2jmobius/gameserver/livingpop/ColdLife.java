@@ -4936,7 +4936,7 @@ public final class ColdLife
 			final ZoneChooser.Choice back = ZoneChooser.route(current, town, catalog, situation.freeTeleport());
 			// Not to a zone it has outgrown: a fitting zone on foot comes first (below), and the old one is the last resort.
 			final boolean outgrown = bot.getLevel() > current.lastLevel();
-			if ((back != null) && !outgrown && (back.fee() <= bot.getAdena()) && !situation.cannotReturnFrom(current, catalog))
+			if ((back != null) && !outgrown && (back.fee() <= bot.getAdena()) && !situation.cannotReturnFrom(current, catalog) && !situation.avoids(current))
 			{
 				choice = back;
 			}
@@ -4953,7 +4953,7 @@ public final class ColdLife
 		{
 			// Nothing on foot either: the zone it has outgrown beats waiting in town where it earns nothing.
 			final ZoneChooser.Choice back = ZoneChooser.route(current, town, catalog, situation.freeTeleport());
-			if ((back != null) && (back.fee() <= bot.getAdena()) && !situation.cannotReturnFrom(current, catalog))
+			if ((back != null) && (back.fee() <= bot.getAdena()) && !situation.cannotReturnFrom(current, catalog) && !situation.avoids(current))
 			{
 				choice = back;
 			}

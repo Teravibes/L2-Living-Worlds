@@ -31,6 +31,7 @@ import org.l2jmobius.gameserver.livingpop.ClanGoals;
 import org.l2jmobius.gameserver.livingpop.ClanQuests;
 import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
+import org.l2jmobius.gameserver.livingpop.BotMounts;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
 import org.l2jmobius.gameserver.livingpop.ClanLife;
@@ -158,6 +159,7 @@ public class LivingTravelTest
 		testSideQuestPicking();
 		testSideQuestReview();
 		testPetQuest();
+		testStriderRiding();
 		testDowntime();
 		testGearRulesBasket();
 		testSecondHandGear();
@@ -3877,6 +3879,40 @@ public class LivingTravelTest
 		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/pet_quests.tsv"), id -> true);
 		ColdLife.setPetQuestChance(7);
 		check("the shipped pet table walks Get a Pet for the five races, Little Wing and its Big Adventure (Q421, Mimyu takes the flute)", actual.planned().containsAll(Set.of(41900, 41901, 41902, 41903, 41904, 420, 421)) && (actual.planned().size() == classPlans + 7) && (actual.plan(421).tasks().size() == 6) && (actual.plan(421).tasks().get(5).reward().equals(Map.of(4422, 1))) && (actual.plan(41900).tasks().size() == 7) && (actual.plan(420).tasks().size() == 11) && (actual.cost(420, 3) > 0L));
+	}
+
+	/** A bot with a Dragon Bugle rides its walks outside a fight when that is faster, and the legs are timed at the strider's speed. */
+	private static void testStriderRiding() throws Exception
+	{
+		check("a level 55 strider ridden by a level 60 bot runs at 150, a level 80 one at 170", (BotMounts.speed(55, 60) == 150.0) && (BotMounts.speed(80, 80) == 170.0) && (BotMounts.speed(60, 60) == 152.0));
+		check("a strider 10 or more levels over its rider is halved, 9 is not", (BotMounts.speed(55, 45) == 75.0) && (BotMounts.speed(55, 46) == 150.0));
+		check("it rides only with a strider that beats its walking speed", BotMounts.rides(120.0, true, 55, 60) && !BotMounts.rides(120.0, false, 55, 60) && !BotMounts.rides(120.0, true, 55, 45) && !BotMounts.rides(150.0, true, 55, 60) && !BotMounts.rides(120.0, true, 0, 60));
+		check("the leg speed is the strider's when riding, else the walk", (BotMounts.legSpeed(120.0, true, 55, 60) == 150.0) && (BotMounts.legSpeed(120.0, true, 55, 45) == 120.0) && (BotMounts.legSpeed(120.0, false, 55, 60) == 120.0));
+		check("it buys strider food up to the stock, no more than it can pay", (BotMounts.foodToBuy(0L, 10_000L, 200L) == BotMounts.FOOD_STOCK) && (BotMounts.foodToBuy(4L, 10_000L, 200L) == BotMounts.FOOD_STOCK - 4L) && (BotMounts.foodToBuy(0L, 450L, 200L) == 2L) && (BotMounts.foodToBuy(BotMounts.FOOD_STOCK, 10_000L, 200L) == 0L) && (BotMounts.foodToBuy(0L, 10_000L, 0L) == 0L));
+
+		final ColdLife.Context context = context(0);
+		final ColdBot foot = bot(46, "Far Hills", 600L, 10L, 2L, 0);
+		final ColdBot rider = bot(46, "Far Hills", 600L, 10L, 2L, 0);
+		rider.setPet("55:1");
+		rider.getItems().takeIn(4422, 1L);
+		final List<DecisionLog.Event> footLog = new ArrayList<>();
+		final List<DecisionLog.Event> riderLog = new ArrayList<>();
+		for (ColdBot b : List.of(foot, rider))
+		{
+			b.setActivity(ColdLife.IN_TOWN);
+			b.setTown("Alpha");
+			b.setGearTier(2);
+			b.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		}
+		ColdLife.advance(foot, 1L, 1L, context, footLog);
+		ColdLife.advance(rider, 1L, 1L, context, riderLog);
+		check("both walk out to the same zone", ColdLife.TO_ZONE.equals(foot.getActivity()) && ColdLife.TO_ZONE.equals(rider.getActivity()) && foot.getLeg().to().equals(rider.getLeg().to()));
+		check("the rider's walk takes two thirds of the time (150 against 100) and the log says it rides", (rider.getLeg().durationMs() < foot.getLeg().durationMs()) && (Math.abs(rider.getLeg().durationMs() - (foot.getLeg().durationMs() * 100.0 / 150.0)) < 2.0) && riderLog.stream().anyMatch(e -> e.text().contains("riding its strider")) && footLog.stream().anyMatch(e -> e.text().contains("on foot")));
+		check("the bugle keeps its bag, and strider food is kept like pet food", ColdLife.bugleOf(rider) == 4422 && ColdLife.bugleOf(foot) == 0 && ColdLife.PET_FOODS.contains(BotMounts.FOOD));
+		final ColdBot weak = bot(40, "Far Hills", 600L, 10L, 2L, 0);
+		weak.setPet("55:1");
+		weak.getItems().takeIn(4422, 1L);
+		check("a strider too far over its rider is not ridden", !ColdLife.rides(weak, 100.0) && ColdLife.rides(rider, 100.0));
 	}
 
 	private static ColdBot stored0(ColdBot like)

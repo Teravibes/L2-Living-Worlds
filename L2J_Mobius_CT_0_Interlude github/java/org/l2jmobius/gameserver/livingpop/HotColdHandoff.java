@@ -1331,6 +1331,10 @@ public class HotColdHandoff
 		}
 		entry._deadSince = 0;
 		final String activity = (bot.getActivity() == null) ? ColdLife.HUNTING : bot.getActivity();
+		if (!ColdLife.WALKING_TO_TOWN.equals(activity) && !ColdLife.TO_ZONE.equals(activity) && phantoms.isLivingMounted(player))
+		{
+			phantoms.livingDismount(player, now); // it rides only on a walk: never in a town, a fight or a stop (weapon and shield back in its hands)
+		}
 
 		if (!_pilots.contains(bot.getId()) && ColdLife.staysCold(bot, life) && !(_partied.contains(bot.getId()) && ColdLife.loggedOff(bot, now))) // a player's party member never logs off under them
 		{
@@ -1364,6 +1368,7 @@ public class HotColdHandoff
 			if (entry._fightingSince == 0)
 			{
 				entry._fightingSince = now;
+				phantoms.livingDismount(player, now); // never fights mounted
 				phantoms.setLivingIdle(player, false);
 				entry._applied = null;
 				entry._route = null; // the fight moves it off its route: plan again from where it ends
@@ -1431,8 +1436,13 @@ public class HotColdHandoff
 					break;
 				}
 				entry._gatekeeperTown = null;
+				if (ColdLife.rides(bot, life.travel().moveSpeed()) && (phantoms.livingMount(player, now) == PhantomManager.LIVING_MOUNT_BUSY))
+				{
+					break; // calling its strider (a cast), then mounting it; it walks on after if the strider cannot be ridden
+				}
 				if (walkToward(entry, player, leg.to(), now, ARRIVE_RANGE))
 				{
+					phantoms.livingDismount(player, now); // arrived: off the strider before the next stop (a town, a fight)
 					// Arrived: close the leg now whatever its estimated time said, and take the next decision.
 					bot.setLeg(new TravelLeg(leg.from(), leg.to(), leg.startAt(), Math.min(leg.endAt(), now)));
 					step(entry, player, bot, life, now);
@@ -3053,6 +3063,7 @@ public class HotColdHandoff
 			return; // a real player's character on autopilot: never cooled
 		}
 		PhantomManager.getInstance().livingStopFishing(player); // the rod goes back in the bag before the bag is read
+		PhantomManager.getInstance().livingDismount(player, now); // and the strider's rider gets its weapon and shield back
 		final HotEntry existing = _hot.remove(bot.getId()); // eager: no second cool can be scheduled for this bot
 		_pinned.remove(bot.getId()); // a pin lasts until the bot cools, however that happens
 		final long generation = _generation.get(); // this run's token: the task below must not join a later run
@@ -3719,9 +3730,9 @@ public class HotColdHandoff
 	 */
 	private void captureGear(ColdBot bot, Player player, long now)
 	{
-		if (PhantomManager.getInstance().isLivingFishing(player))
+		if (PhantomManager.getInstance().isLivingFishing(player) || PhantomManager.getInstance().isLivingMounted(player))
 		{
-			return; // the rod is in its hands: the row keeps the gear it set off with
+			return; // the rod is in its hands, or riding took its weapon off: the row keeps the gear it set off with
 		}
 		final ColdLife.Context life = _life;
 		final ColdLife.GearShop shop = (life == null) ? null : life.gear();

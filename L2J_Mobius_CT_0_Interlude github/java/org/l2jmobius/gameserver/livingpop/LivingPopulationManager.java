@@ -7423,6 +7423,20 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** In town after its shopping, a cold bot with a Dragon Bugle tops its Food for Strider up to {@link BotMounts#FOOD_STOCK}: its live character's mount eats it by itself when hungry. */
+	private static void buyColdStriderFood(ColdBot bot, List<DecisionLog.Event> events)
+	{
+		final long price = org.l2jmobius.gameserver.managers.PhantomManager.striderFoodPrice();
+		final long buy = (ColdLife.bugleOf(bot) == 0) ? 0L : BotMounts.foodToBuy(bot.getItems().carried().getOrDefault(BotMounts.FOOD, 0L), bot.getAdena(), price);
+		if (buy > 0)
+		{
+			bot.setAdena(bot.getAdena() - (buy * price));
+			bot.getItems().takeIn(BotMounts.FOOD, buy);
+			EconomyLedger.get().money(EconomyLedger.Flow.SUPPLIES, bot, (bot.getTown() == null) ? "" : bot.getTown(), buy * price);
+			events.add(new DecisionLog.Event(null, "Bought " + buy + " strider food for " + DecisionLog.num(buy * price) + " adena"));
+		}
+	}
+
 	/** The server's death penalty debuff and its highest level (Player.increaseDeathPenaltyBuffLevel). */
 	private static final int DEATH_PENALTY_SKILL = 5076;
 	private static final int DEATH_PENALTY_MAX = 15;
@@ -8196,6 +8210,7 @@ public class LivingPopulationManager
 		if (bot.getShoppedAt() != shoppedBefore)
 		{
 			buyColdPetFood(bot, events); // its pet's food with the rest of its town shopping
+			buyColdStriderFood(bot, events); // and its strider's
 		}
 		bot.getDecisions().addTick(now, events);
 		bot.addHunting(kills, huntAdena);

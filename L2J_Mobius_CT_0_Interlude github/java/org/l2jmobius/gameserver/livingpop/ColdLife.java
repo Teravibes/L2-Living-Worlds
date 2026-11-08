@@ -1205,10 +1205,10 @@ public final class ColdLife
 		}
 		else
 		{
-			final TravelLeg walk = TravelLeg.walk(from, shops, now, context.travel().moveSpeed());
+			final TravelLeg walk = TravelLeg.walk(from, shops, now, travelSpeed(bot, context.travel().moveSpeed()));
 			bot.setActivity(WALKING_TO_TOWN);
 			bot.setLeg(walk);
-			events.add(new DecisionLog.Event(null, ((bot.getEscapes() > 0) ? (town.name() + " is close, so walks there") : ("Has no Scroll of Escape, so walks to " + town.name())) + " (about " + minutes(walk.durationMs()) + ")"));
+			events.add(new DecisionLog.Event(null, ((bot.getEscapes() > 0) ? (town.name() + " is close, so " + (rides(bot, context.travel().moveSpeed()) ? "rides its strider there" : "walks there")) : ("Has no Scroll of Escape, so walks to " + town.name())) + " (about " + minutes(walk.durationMs()) + ")"));
 		}
 	}
 
@@ -3436,7 +3436,7 @@ public final class ColdLife
 		{
 			// Too poor for the way (or no gatekeeper goes there): it runs, as a player with no money would.
 			final Point from = point(bot);
-			final TravelLeg walk = TravelLeg.walk(from, shopsOf(walkTo), now, context.travel().moveSpeed());
+			final TravelLeg walk = TravelLeg.walk(from, shopsOf(walkTo), now, travelSpeed(bot, context.travel().moveSpeed()));
 			bot.setTown(walkTo.name());
 			bot.setActivity(WALKING_TO_TOWN);
 			bot.setLeg(walk);
@@ -4130,8 +4130,8 @@ public final class ColdLife
 	public static final List<Integer> STRIDER_ITEMS = List.of(4422, 4423, 4424);
 	/** Every item a bot keeps for its pet: PET_ITEMS and STRIDER_ITEMS. A strider is no fighting pet in the cold model, so only PET_ITEMS call a pet to a fight. */
 	public static final List<Integer> PET_KEPT = List.of(2375, 3500, 3501, 3502, 4422, 4423, 4424);
-	/** Pet foods a bot keeps for its pet: Food For Wolves and Food For Hatchling (the pet XMLs' food). */
-	public static final List<Integer> PET_FOODS = List.of(2515, 4038);
+	/** Pet foods a bot keeps for its pet: Food For Wolves, Food For Hatchling and Food for Strider (the pet XMLs' food). */
+	public static final List<Integer> PET_FOODS = List.of(2515, 4038, BotMounts.FOOD);
 	/** What revives a dead pet, first found first used: Blessed Scroll of Resurrection: Pet (skill 2179) and Scroll of Resurrection (skill 2014). */
 	public static final List<Integer> PET_REVIVE_ITEMS = List.of(6387, 737);
 	/** The race order of Q419's slayer lists (3418 + this index) and of its pet quest ids in pet_quests.tsv (41900 + this index). */
@@ -4149,6 +4149,36 @@ public final class ColdLife
 			count += have;
 		}
 		return (count == 1L) ? flute : 0;
+	}
+
+	/** @return the Dragon Bugle the bot holds (bag and warehouse as {@link #fluteOf}), or 0 */
+	public static int bugleOf(ColdBot bot)
+	{
+		final Map<Integer, Long> items = bot.isHotLock() ? bot.getItems().carried() : bot.getItems().held();
+		for (int id : STRIDER_ITEMS)
+		{
+			if (items.getOrDefault(id, 0L) > 0L)
+			{
+				return id;
+			}
+		}
+		return 0;
+	}
+
+	/**
+	 * @param bot the bot
+	 * @param walkSpeed its speed on foot
+	 * @return whether it rides its strider on a walk outside a fight (see {@link BotMounts#rides})
+	 */
+	public static boolean rides(ColdBot bot, double walkSpeed)
+	{
+		return BotMounts.rides(walkSpeed, bugleOf(bot) != 0, bot.getPetLevel(), bot.getLevel());
+	}
+
+	/** @return the speed the bot walks a leg outside a fight at: its strider's when it rides it, else {@code walkSpeed} */
+	private static double travelSpeed(ColdBot bot, double walkSpeed)
+	{
+		return BotMounts.legSpeed(walkSpeed, bugleOf(bot) != 0, bot.getPetLevel(), bot.getLevel());
 	}
 
 	/**
@@ -4519,7 +4549,7 @@ public final class ColdLife
 		}
 		if (context.catalog().sameLand(town.arrival(), target.arrival()))
 		{
-			final TravelLeg walk = TravelLeg.walk(from, shopsOf(target), now, context.travel().moveSpeed());
+			final TravelLeg walk = TravelLeg.walk(from, shopsOf(target), now, travelSpeed(bot, context.travel().moveSpeed()));
 			bot.setTown(target.name());
 			bot.setActivity(WALKING_TO_TOWN);
 			bot.setLeg(walk);
@@ -5052,7 +5082,7 @@ public final class ColdLife
 			default:
 			{
 				start = point(bot); // sets off on foot from where it finished its errands
-				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ") on foot" + (broke ? ", as it cannot afford a gatekeeper" : "")));
+				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ") " + (rides(bot, context.travel().moveSpeed()) ? "riding its strider" : "on foot") + (broke ? ", as it cannot afford a gatekeeper" : "")));
 				break;
 			}
 		}
@@ -5062,7 +5092,7 @@ public final class ColdLife
 		bot.setZone(zone.name());
 		bot.setTown(null);
 		bot.setActivity(TO_ZONE);
-		bot.setLeg(TravelLeg.walk(start, spot, now, context.travel().moveSpeed()));
+		bot.setLeg(TravelLeg.walk(start, spot, now, travelSpeed(bot, context.travel().moveSpeed())));
 	}
 
 	/**
@@ -6160,7 +6190,7 @@ public final class ColdLife
 			}
 		}
 		// Its pet's items stay with it: the collar or flute, and the food and revive scrolls of a bot that has one.
-		final boolean hasPet = PET_ITEMS.stream().anyMatch(held::containsKey);
+		final boolean hasPet = PET_KEPT.stream().anyMatch(held::containsKey);
 		for (Map.Entry<Integer, Long> entry : held.entrySet())
 		{
 			if (PET_KEPT.contains(entry.getKey()) || (hasPet && (PET_FOODS.contains(entry.getKey()) || PET_REVIVE_ITEMS.contains(entry.getKey()))))

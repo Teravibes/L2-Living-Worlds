@@ -4095,7 +4095,7 @@ public class LivingPopulationManager
 			}
 		}
 
-		if (life != null)
+		if ((life != null) && !_closing)
 		{
 			_duels.pass(now, _bots);
 		}

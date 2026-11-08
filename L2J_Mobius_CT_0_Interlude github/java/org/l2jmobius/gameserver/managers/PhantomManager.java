@@ -10843,7 +10843,7 @@ public class PhantomManager implements IXmlReader
 			{
 				continue;
 			}
-			if (!PhantomPvpManager.mayIssueDuel(data.honor, phantom.getLevel(), p.getLevel()))
+			if ((data.livingBotId != 0) ? (Math.abs(phantom.getLevel() - p.getLevel()) > BotDuels.MAX_LEVEL_GAP) : !PhantomPvpManager.mayIssueDuel(data.honor, phantom.getLevel(), p.getLevel()))
 			{
 				continue;
 			}

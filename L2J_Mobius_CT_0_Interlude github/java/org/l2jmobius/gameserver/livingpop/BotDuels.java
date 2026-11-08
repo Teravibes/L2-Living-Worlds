@@ -36,7 +36,7 @@ import java.util.function.Consumer;
 public final class BotDuels
 {
 	/** A bot accepts a challenger at most this many levels above or below it. */
-	static final int MAX_LEVEL_GAP = 5;
+	public static final int MAX_LEVEL_GAP = 5;
 	/** A bot with less aggression than this declines every duel. */
 	static final int MIN_AGGRESSION_TO_ACCEPT = 30;
 	/** Only a bot with at least this aggression challenges (the rest only answer). */
@@ -50,7 +50,7 @@ public final class BotDuels
 	private final Consumer<ColdBot> _save;
 	private long _nextPassAt;
 
-	BotDuels(Random random, Consumer<ColdBot> save)
+	public BotDuels(Random random, Consumer<ColdBot> save)
 	{
 		_random = random;
 		_save = save;
@@ -82,7 +82,7 @@ public final class BotDuels
 	 * @param now the time
 	 * @param bots the bots
 	 */
-	void pass(long now, List<ColdBot> bots)
+	public void pass(long now, List<ColdBot> bots)
 	{
 		if (now < _nextPassAt)
 		{
@@ -96,7 +96,7 @@ public final class BotDuels
 		final Map<String, List<ColdBot>> byTown = new HashMap<>();
 		for (ColdBot bot : bots)
 		{
-			if ((bot.getTown() != null) && ColdLife.IN_TOWN.equals(bot.getActivity()) && !bot.isHotLock() && (bot.getParty() == 0L))
+			if (free(bot))
 			{
 				byTown.computeIfAbsent(bot.getTown(), k -> new ArrayList<>()).add(bot);
 			}
@@ -127,26 +127,35 @@ public final class BotDuels
 		}
 	}
 
+	/** @return whether the bot is cold, in a town and in no party */
+	private static boolean free(ColdBot bot)
+	{
+		return (bot.getTown() != null) && ColdLife.IN_TOWN.equals(bot.getActivity()) && !bot.isHotLock() && (bot.getParty() == 0L);
+	}
+
 	private void duel(long now, ColdBot a, ColdBot b, String town)
 	{
-		final boolean aWins = _random.nextDouble() < ClanGrudges.skirmishWinChance(a.getLevel(), b.getLevel()); // shortcut: level odds, not a bot-versus-bot ColdMatchup (it only has monster rows), when a body-versus-body table exists
-		log(now, a, b, aWins, town);
-		log(now, b, a, !aWins, town);
+		final ColdBot first = (a.getId() <= b.getId()) ? a : b; // one lock order, so two passes never deadlock
+		final ColdBot second = (first == a) ? b : a;
+		synchronized (first)
+		{
+			synchronized (second)
+			{
+				if (!free(a) || !free(b))
+				{
+					return; // one went live, left town or joined a party since it was picked: no duel
+				}
+				final boolean aWins = _random.nextDouble() < ClanGrudges.skirmishWinChance(a.getLevel(), b.getLevel()); // shortcut: level odds, not a bot-versus-bot ColdMatchup (it only has monster rows), when a body-versus-body table exists
+				log(now, a, b, aWins, town);
+				log(now, b, a, !aWins, town);
+			}
+		}
 	}
 
 	private void log(long now, ColdBot bot, ColdBot other, boolean won, String town)
 	{
-		synchronized (bot)
-		{
-			if (bot.isHotLock())
-			{
-				return; // it went live meanwhile
-			}
-			final List<DecisionLog.Event> events = new ArrayList<>();
-			events.add(new DecisionLog.Event(null, (won ? "Won a friendly duel against " : "Lost a friendly duel against ") + other.getName() + " in " + town + " (nothing lost or won)"));
-			bot.getDecisions().addTick(now, events);
-			bot.setUpdatedAt(now);
-			_save.accept(bot);
-		}
+		bot.getDecisions().add(now, null, (won ? "Won a friendly duel against " : "Lost a friendly duel against ") + other.getName() + " in " + town + " (nothing lost or won)");
+		bot.setUpdatedAt(now);
+		_save.accept(bot);
 	}
 }

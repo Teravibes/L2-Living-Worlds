@@ -7137,6 +7137,34 @@ public class LivingTravelTest
 		check("a bot declines a duel more than 5 levels apart", !BotDuels.accepts(fighter, 40, 46) && !BotDuels.accepts(fighter, 40, 34));
 		check("a meek bot declines every duel", !BotDuels.accepts(new BotTraits(50, 50, 50, 29), 40, 40));
 		check("only an aggressive bot challenges", BotDuels.mayChallenge(fighter) && !BotDuels.mayChallenge(new BotTraits(50, 50, 50, 59)) && !BotDuels.mayChallenge(null));
+		{
+			final ColdBot d1 = bot(40, "x", 0, 0, 0, 0);
+			final ColdBot d2 = bot(41, "x", 0, 0, 0, 0);
+			final ColdBot d3 = bot(40, "x", 0, 0, 0, 0);
+			final ColdBot d4 = bot(40, "x", 0, 0, 0, 0);
+			d1.setId(1);
+			d2.setId(2);
+			d3.setId(3);
+			d4.setId(4);
+			for (ColdBot d : List.of(d1, d2, d3, d4))
+			{
+				d.setActivity(ColdLife.IN_TOWN);
+				d.setTown("Giran");
+				d.setTraits(new BotTraits(50, 50, 50, 90));
+			}
+			d3.setHotLock(true);
+			d4.setParty(7L, 0L);
+			final long adena = d1.getAdena() + d2.getAdena();
+			final int deaths = d1.getDeaths() + d2.getDeaths();
+			final BotDuels duels = new BotDuels(new Random(1), b -> {});
+			for (int pass = 0; (pass < 400) && d1.getDecisions().newestFirst().isEmpty(); pass++)
+			{
+				duels.pass(pass * 3_600_000L, List.of(d1, d2, d3, d4));
+			}
+			final int lines1 = d1.getDecisions().newestFirst().size();
+			check("cold town duels exactly one log line each for the two free bots, none for a hot or partied one", (lines1 == 1) && (lines1 == d2.getDecisions().newestFirst().size()) && d3.getDecisions().newestFirst().isEmpty() && d4.getDecisions().newestFirst().isEmpty());
+			check("a cold duel changes nothing but the log", (adena == (d1.getAdena() + d2.getAdena())) && (deaths == (d1.getDeaths() + d2.getDeaths())) && ColdLife.IN_TOWN.equals(d1.getActivity()));
+		}
 		final BotTraits first = BotTraits.roll(4242L);
 		check("traits are rolled the same for the same bot id", first.equals(BotTraits.roll(4242L)));
 		boolean differ = false;

@@ -544,7 +544,7 @@ public class MonsterRaceManager
 	 * @param amount : The amount to add.
 	 * @param saveOnDb : Should it be saved on db or not.
 	 */
-	public void setBetOnLane(int lane, long amount, boolean saveOnDb)
+	public synchronized void setBetOnLane(int lane, long amount, boolean saveOnDb)
 	{
 		final long sum = (_betsPerLane.containsKey(lane)) ? _betsPerLane.get(lane) + amount : amount;
 		

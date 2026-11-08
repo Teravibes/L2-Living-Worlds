@@ -41,7 +41,10 @@ import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 
 public class RaceManager extends Npc
 {
-	protected static final int[] TICKET_PRICES =
+	/** The item id of a Monster Race Ticket. */
+	public static final int TICKET_ID = 4443;
+	
+	public static final int[] TICKET_PRICES =
 	{
 		100,
 		500,
@@ -56,6 +59,34 @@ public class RaceManager extends Npc
 	public RaceManager(NpcTemplate template)
 	{
 		super(template);
+	}
+	
+	/**
+	 * Makes a Monster Race Ticket the way the Race Manager sells it (also used for the Living Population's bots).
+	 * @param raceNumber the race it is for
+	 * @param lane the lane bet on, 1 to 8
+	 * @param priceIndex the stake, 1 to 8, an index into {@link #TICKET_PRICES}
+	 * @return the new ticket item, not yet in any inventory
+	 */
+	public static Item newTicket(int raceNumber, int lane, int priceIndex)
+	{
+		final Item item = new Item(IdManager.getInstance().getNextId(), TICKET_ID);
+		item.setCount(1);
+		item.setEnchantLevel(raceNumber);
+		item.setCustomType1(lane);
+		item.setCustomType2(TICKET_PRICES[priceIndex - 1] / 100);
+		return item;
+	}
+	
+	/**
+	 * @param info the recorded result of the ticket's race
+	 * @param lane the ticket's lane
+	 * @param bet the ticket's stake in adena
+	 * @return what the ticket pays: the stake times the race's odds on the winning lane, else a hundredth of it
+	 */
+	public static int payout(HistoryInfo info, int lane, int bet)
+	{
+		return (int) (bet * ((lane == (info.getFirst() + 1)) ? info.getOddRate() : 0.01));
 	}
 	
 	@Override
@@ -168,15 +199,11 @@ public class RaceManager extends Npc
 				
 				player.setRaceTicket(0, 0);
 				player.setRaceTicket(1, 0);
-				Item item = new Item(IdManager.getInstance().getNextId(), 4443);
-				item.setCount(1);
-				item.setEnchantLevel(MonsterRaceManager.getInstance().getRaceNumber());
-				item.setCustomType1(ticket);
-				item.setCustomType2(TICKET_PRICES[priceId - 1] / 100);
+				Item item = newTicket(MonsterRaceManager.getInstance().getRaceNumber(), ticket, priceId);
 				player.addItem(ItemProcessType.QUEST, item, player, false);
 				final SystemMessage msg = new SystemMessage(SystemMessageId.ACQUIRED_S1_S2);
 				msg.addInt(MonsterRaceManager.getInstance().getRaceNumber());
-				msg.addItemName(4443);
+				msg.addItemName(TICKET_ID);
 				player.sendPacket(msg);
 				
 				// Refresh lane bet.
@@ -248,7 +275,7 @@ public class RaceManager extends Npc
 			final StringBuilder sb = new StringBuilder();
 			
 			// Retrieve player's tickets.
-			for (Item ticket : player.getInventory().getAllItemsByItemId(4443))
+			for (Item ticket : player.getInventory().getAllItemsByItemId(TICKET_ID))
 			{
 				// Don't list current race tickets.
 				if (ticket.getEnchantLevel() == MonsterRaceManager.getInstance().getRaceNumber())
@@ -341,7 +368,7 @@ public class RaceManager extends Npc
 			// Destroy the ticket.
 			if (player.destroyItem(ItemProcessType.FEE, ticket, this, true))
 			{
-				player.addAdena(ItemProcessType.REWARD, (int) (bet * ((lane == (info.getFirst() + 1)) ? info.getOddRate() : 0.01)), this, true);
+				player.addAdena(ItemProcessType.REWARD, payout(info, lane, bet), this, true);
 			}
 			
 			super.onBypassFeedback(player, "Chat 0");

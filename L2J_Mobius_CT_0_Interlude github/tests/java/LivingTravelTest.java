@@ -32,6 +32,7 @@ import org.l2jmobius.gameserver.livingpop.ClanQuests;
 import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
 import org.l2jmobius.gameserver.livingpop.BotLottery;
+import org.l2jmobius.gameserver.livingpop.BotRace;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
 import org.l2jmobius.gameserver.livingpop.ClanLife;
@@ -191,6 +192,7 @@ public class LivingTravelTest
 		testClanmateParties();
 		testTraitsAndPartners();
 		testBotLottery();
+		testBotRace();
 		testClanMembership();
 		testClanQuests();
 		testClanQuestReplay();
@@ -7309,6 +7311,162 @@ public class LivingTravelTest
 		check("the next visit claims it and pays once", (stale.getAdena() == 1_000_700L) && (stale.getLottoTicket() == null));
 		check("a damaged saved ticket reads as none", (BotLottery.parse("5:1:1:2") == null) && (BotLottery.parse("a:b") == null) && (BotLottery.parse("5:1:1:2:3").length == 5));
 		BotLottery.install(null);
+	}
+
+	private static void testBotRace()
+	{
+		final long[] prices = { 100L, 500L, 1000L, 5000L, 10000L, 20000L, 50000L, 100000L };
+		check("a stake is picked among those within 2 percent of the spare adena", (BotRace.stake(prices, 5_000L, new Random(1L)) == 1) && (BotRace.stake(prices, 4_999L, new Random(1L)) == 0) && (BotRace.stake(prices, 0L, new Random(1L)) == 0));
+		boolean inRange = true;
+		for (int i = 0; i < 200; i++)
+		{
+			final int pick = BotRace.stake(prices, 100_000L, new Random(i)); // 2000 at most: stakes 1 to 3
+			inRange &= (pick >= 1) && (pick <= 3);
+		}
+		check("a rich-enough bot never stakes above the slice", inRange);
+		boolean lanes = true;
+		for (int i = 0; i < 200; i++)
+		{
+			final int lane = BotRace.lane(new Random(i));
+			lanes &= (lane >= 1) && (lane <= 8);
+		}
+		check("a lane is one of the 8", lanes);
+		check("a ticket is claimable once its race is over, not before", BotRace.claimable(4, 5) && !BotRace.claimable(5, 5) && !BotRace.claimable(6, 5) && !BotRace.claimable(0, 5));
+		check("a damaged or impossible saved ticket reads as none", (BotRace.parse("5:1:1:2") == null) && (BotRace.parse("5:9:1:2:3") == null) && (BotRace.parse("5:1:0:2:3") == null) && (BotRace.parse("a:b") == null) && (BotRace.parse("5:8:8:2:3").length == 5));
+
+		final int[] race = { 5 };
+		final boolean[] betting = { true };
+		final long[] recorded = { 0L }; // what the server's result pays a ticket of race 5
+		final Set<Integer> items = new HashSet<>();
+		final int[] laneBets = new int[9];
+		BotRace.install(new BotRace.Desk()
+		{
+			private int next = 500;
+
+			@Override
+			public int issue(ColdBot bot, int r, int lane, int priceIndex)
+			{
+				if (!betting[0] || (r != race[0]))
+				{
+					return 0;
+				}
+				laneBets[lane] += (int) prices[priceIndex - 1];
+				items.add(++next);
+				return next;
+			}
+
+			@Override
+			public boolean holds(ColdBot bot, int objectId)
+			{
+				return items.contains(objectId);
+			}
+
+			@Override
+			public boolean busy(ColdBot bot)
+			{
+				return false;
+			}
+
+			@Override
+			public boolean remove(ColdBot bot, int objectId)
+			{
+				items.remove(objectId);
+				return true;
+			}
+
+			@Override
+			public boolean betting()
+			{
+				return betting[0];
+			}
+
+			@Override
+			public int race()
+			{
+				return race[0];
+			}
+
+			@Override
+			public long[] prices()
+			{
+				return prices;
+			}
+
+			@Override
+			public long payout(int r, int lane, int priceIndex)
+			{
+				return (r < race[0]) ? recorded[0] : -1L;
+			}
+		});
+		long gamblerId = 1;
+		while (!BotLottery.isGambler(gamblerId))
+		{
+			gamblerId++;
+		}
+		final Random zero = new Random()
+		{
+			@Override
+			public int nextInt(int bound)
+			{
+				return 0;
+			}
+		};
+		final Random never = new Random()
+		{
+			@Override
+			public int nextInt(int bound)
+			{
+				return bound - 1;
+			}
+		};
+		final long NOW0 = 9_000_000L;
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		final ColdBot gambler = new ColdBot();
+		gambler.setId(gamblerId);
+		gambler.setAdena(1_000_000L);
+		check("no trip from a town whose gatekeeper does not go to the track", !BotRace.wantsTrip(gambler, "Dark Elf Village", 1_000_000L, NOW0, zero, events));
+		check("a gambler that does not roll the chance stays home", !BotRace.wantsTrip(gambler, "Giran", 1_000_000L, NOW0, never, events));
+		betting[0] = false;
+		check("and none while the server takes no bets", !BotRace.wantsTrip(gambler, "Giran", 1_000_000L, NOW0, zero, events));
+		betting[0] = true;
+		check("a gambler that rolls the chance with a stake that fits rides to the track", BotRace.wantsTrip(gambler, "Giran", 1_000_000L, NOW0, zero, events));
+		check("one with too little spare adena does not", !BotRace.wantsTrip(gambler, "Giran", 4_000L, NOW0, zero, events));
+		BotRace.atManager(gambler, "Giran", 1_000_000L, NOW0, zero, events);
+		check("at the manager it gets a real ticket item and pays the stake into the lane", (gambler.getAdena() == 999_900L) && gambler.getRaceTicket().startsWith("5:1:1:") && (items.size() == 1) && (laneBets[1] == 100));
+		check("it holds one ticket while the race runs: no trip, no second bet", !BotRace.wantsTrip(gambler, "Giran", 1_000_000L, NOW0, zero, events));
+		final ColdBot reloaded = new ColdBot();
+		reloaded.setId(gamblerId);
+		reloaded.setStatsJson(gambler.getStatsJson());
+		check("the ticket and its item id survive a restart", gambler.getRaceTicket().equals(reloaded.getRaceTicket()));
+		BotRace.atManager(gambler, "Giran", 1_000_000L, NOW0, zero, events);
+		check("at the manager before the race is over it is left alone", (gambler.getAdena() == 999_900L) && (items.size() == 1));
+		race[0] = 6;
+		betting[0] = false;
+		check("once its race is over a ticket sends it to the track, even with no bets taken", BotRace.wantsTrip(gambler, "Giran", 1_000_000L, NOW0, never, events));
+		recorded[0] = 125L;
+		BotRace.atManager(gambler, "Giran", 1_000_000L, NOW0, never, events);
+		check("the server's recorded result pays it and the item is deleted", (gambler.getAdena() == 1_000_025L) && (gambler.getRaceTicket() == null) && items.isEmpty());
+		BotRace.atManager(reloaded, "Giran", 1_000_000L, NOW0, never, events);
+		check("the same ticket on a copy of the bot (a handoff) cannot pay twice: its item is gone", (reloaded.getAdena() == 0L));
+		BotRace.wantsTrip(reloaded, "Giran", 1_000_000L, NOW0, never, events);
+		check("and the copy drops the dead ticket at its next town visit", reloaded.getRaceTicket() == null);
+		betting[0] = true;
+		gambler.setAdena(1_000_000L);
+		BotRace.atManager(gambler, "Giran", 1_000_000L, NOW0, zero, events);
+		check("a bot that came to bet bets at once in the new race", gambler.getRaceTicket().startsWith("6:"));
+		race[0] = 7;
+		recorded[0] = -0L;
+		BotRace.atManager(gambler, "Giran", 1_000_000L, NOW0, never, events);
+		check("a claim that wins nothing pays nothing and the claimer rolls again before it bets", (gambler.getRaceTicket() == null) && (items.isEmpty()));
+		final ColdBot stale = new ColdBot();
+		stale.setId(gamblerId);
+		stale.setAdena(1_000_000L);
+		BotRace.atManager(stale, "Giran", 1_000_000L, NOW0, zero, events);
+		final String ticket = stale.getRaceTicket();
+		check("the 7th race ticket is held", ticket.startsWith("7:"));
+		race[0] = 3;
+		check("a ticket of a race number the server no longer has is dropped, unpaid", !BotRace.wantsTrip(stale, "Giran", 1_000_000L, NOW0, never, events) && (stale.getRaceTicket() == null) && items.isEmpty());
+		BotRace.install(null);
 	}
 
 	private static int[] packed(int... numbers)

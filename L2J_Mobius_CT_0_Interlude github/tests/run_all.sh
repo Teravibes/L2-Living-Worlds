@@ -76,6 +76,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ColdCursed.java"
 	"java/org/l2jmobius/gameserver/livingpop/BotParties.java"
 	"java/org/l2jmobius/gameserver/livingpop/BotLottery.java"
+	"java/org/l2jmobius/gameserver/livingpop/BotRace.java"
 	"java/org/l2jmobius/gameserver/livingpop/BotTraits.java"
 	"java/org/l2jmobius/gameserver/livingpop/PartyHistory.java"
 	"java/org/l2jmobius/gameserver/livingpop/ShoutLog.java"

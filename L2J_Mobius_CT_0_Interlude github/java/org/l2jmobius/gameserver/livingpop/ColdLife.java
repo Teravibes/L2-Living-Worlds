@@ -860,13 +860,17 @@ public final class ColdLife
 		{
 			return;
 		}
+		final boolean bought = buyIdleShots(bot, town, context, events);
 		final Map<Integer, Long> keep = keep(bot, context);
 		final BotItems.Market market = storage.market(bot, town.name());
 		final List<BotStores.Line> sell = BotStores.sellLines(bot.getItems().held(), keep, storage::usedPrice, itemId -> (market != null) && !market.vendorOnly(itemId), BotStores.MAX_LINES);
 		final List<BotStores.Line> buy = (!sell.isEmpty() || !bot.isHotLock()) ? List.of() : shotBuyLine(bot, context);
 		if (sell.isEmpty() && buy.isEmpty())
 		{
-			_storeRetryAt.put(bot.getId(), now + STORE_RETRY_MS); // nothing to list: it looks again in a minute, not on every step
+			if (!bought)
+			{
+				_storeRetryAt.put(bot.getId(), now + STORE_RETRY_MS); // nothing to list or buy: it looks again in a minute, not on every step
+			}
 			return;
 		}
 		for (BotStores.Line line : sell)
@@ -904,8 +908,39 @@ public final class ColdLife
 		}
 	}
 
+	/**
+	 * The cold side of the shots BUY store: an idle bot short of shots, in the town that sells them, buys what the shelf holds as soon as it
+	 * holds a worthwhile batch, through the Merchant's own shelf ({@code Workshop.buyShots}: the shots leave her stock and she is paid once).
+	 * The want is not posted again: a bot that hunts without the shots already records them as wanted in {@code ShotDemand}, which is what
+	 * the Merchant reads to restock. Same budget rule as the hot BUY line ({@link BotStores#shelfCount}).
+	 * @return whether it bought any
+	 */
+	private static boolean buyIdleShots(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final Workshop shop = context.workshop();
+		final int shot = (shop == null) ? 0 : shop.shotFor(bot);
+		final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shot);
+		if ((recipe == null) || !recipe.saleTown().equals(town.name()))
+		{
+			return false; // the shelf stands in the sale town only; an idle bot does not travel for it
+		}
+		final SupplyPlanner.Params supply = supplyFor(bot, context);
+		final long spendable = SupplyPlanner.spendable(bot.getAdena(), SupplyPlanner.reserve(bot.getLevel(), bot.getAdena(), supply));
+		final long price = Math.max(1L, shop.shotPrice(town.name(), shot));
+		final long count = BotStores.shelfCount(SupplyPlanner.soulshotTarget(bot.isRewardClaimed(), supply) - bot.getSoulshots(), Math.max(1L, SupplyPlanner.soulshotMinPurchase(bot.isRewardClaimed(), supply)), shop.onSale(town.name(), shot), price, spendable);
+		if ((count <= 0L) || !shop.buyShots(town.name(), shot, count, price))
+		{
+			return false;
+		}
+		bot.setAdena(bot.getAdena() - (count * price));
+		EconomyLedger.get().money(EconomyLedger.Flow.SHOP_SHOTS, bot, town.name(), count * price);
+		bot.setSoulshots(bot.getSoulshots() + count);
+		events.add(new DecisionLog.Event(null, "Bought " + DecisionLog.num(count) + " shots from the shop in " + town.name() + " for " + DecisionLog.num(count * price) + " adena (" + DecisionLog.num(price) + " each) while it sat in town"));
+		return true;
+	}
+
 	/** @return the shots a hot bot asks for in a BUY store: what it lacks, when the shot shelf holds too few to serve it */
-	private static List<BotStores.Line> shotBuyLine(ColdBot bot, Context context) // shortcut: BUY stores are hot-only and hold one shots line (potions come from the grocer), see MODULE.md
+	private static List<BotStores.Line> shotBuyLine(ColdBot bot, Context context) // shortcut: the BUY store holds one shots line (potions come from the grocer), see MODULE.md
 	{
 		final Workshop shop = context.workshop();
 		final int shot = (shop == null) ? 0 : shop.shotFor(bot);

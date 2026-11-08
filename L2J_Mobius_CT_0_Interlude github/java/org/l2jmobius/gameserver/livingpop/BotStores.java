@@ -83,6 +83,26 @@ public final class BotStores
 	}
 
 	/**
+	 * How many shots an idle bot buys off the Merchant's shelf: what it lacks, what the shelf holds and no more than the same share of its
+	 * spendable adena the BUY line commits.
+	 * @param wanted how many it lacks
+	 * @param minimum the least worth a purchase
+	 * @param onShelf how many the shelf holds
+	 * @param price the shelf's unit price
+	 * @param spendable the adena it can spend
+	 * @return the count, 0 when under the minimum
+	 */
+	public static long shelfCount(long wanted, long minimum, long onShelf, long price, long spendable)
+	{
+		if (price <= 0L)
+		{
+			return 0L;
+		}
+		final long count = Math.min(wanted, Math.min(onShelf, (long) (spendable * BUY_BUDGET_SHARE) / price));
+		return (count < Math.max(1L, minimum)) ? 0L : count;
+	}
+
+	/**
 	 * What goes back to the bag when a store closes: a store that went live holds what the character still has (players bought
 	 * the rest), one that never did returns everything staged. Never both, so no unit comes back twice.
 	 * @param live whether the store was opened on the character

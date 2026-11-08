@@ -5718,6 +5718,8 @@ public class LivingTravelTest
 		check("kept, unpriced and junk-only items are never listed", BotStores.sellLines(held, keep, price, id -> id != 105, 10).stream().noneMatch(l -> (l.itemId() == 101) || (l.itemId() == 103) || (l.itemId() == 105)));
 		check("a BUY store asks for the shots it lacks within half its spendable adena, only when the shelf cannot serve it", (BotStores.buyLine(1463, 400L, 50L, 0L, 11L, 2000L).count() == 90L) && (BotStores.buyLine(1463, 400L, 50L, 60L, 11L, 2000L) == null) && (BotStores.buyLine(1463, 30L, 50L, 0L, 11L, 2000L) == null) && (BotStores.buyLine(1463, 400L, 50L, 0L, 11L, 300L) == null));
 
+		check("an idle bot buys the shelf's batch within half its spendable adena", (BotStores.shelfCount(400L, 50L, 120L, 11L, 2000L) == 90L) && (BotStores.shelfCount(400L, 50L, 70L, 11L, 5000L) == 70L) && (BotStores.shelfCount(400L, 50L, 30L, 11L, 5000L) == 0L) && (BotStores.shelfCount(40L, 50L, 300L, 11L, 5000L) == 0L) && (BotStores.shelfCount(400L, 50L, 300L, 0L, 5000L) == 0L));
+
 		// Closing a live store: after a partial sale only the unsold units come back, once; a store that never went live returns all it staged.
 		final List<BotStores.Line> staged = List.of(new BotStores.Line(100, 10L, 20L), new BotStores.Line(104, 5L, 8L));
 		final Map<Integer, Long> afterSale = BotStores.closeBack(true, staged, Map.of(100, 6L, 104, 5L)); // four of item 100 were bought

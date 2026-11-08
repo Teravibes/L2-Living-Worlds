@@ -1499,6 +1499,12 @@ public final class LivingSieges
 	 */
 	static void prebuild(Map<Integer, ClanRules.SiegeProfile> profiles)
 	{
+		prebuild(profiles, false);
+	}
+
+	/** @param monsters whether a kind that is no Defender is read off a plain Monster body (a clan hall's room) */
+	static void prebuild(Map<Integer, ClanRules.SiegeProfile> profiles, boolean monsters)
+	{
 		final java.util.Set<Integer> ids = new java.util.TreeSet<>();
 		for (ClanRules.SiegeProfile profile : profiles.values())
 		{
@@ -1512,7 +1518,11 @@ public final class LivingSieges
 			for (int npcId : ids)
 			{
 				final NpcTemplate template = NpcData.getInstance().getTemplate(npcId);
-				final org.l2jmobius.gameserver.model.actor.instance.Monster body = (template == null) ? null : (ColdBody.guard(npcId) != null) ? ColdBody.guard(npcId) : ColdBody.monster(npcId); // a clan hall's boss and guards are plain Monsters
+				org.l2jmobius.gameserver.model.actor.instance.Monster body = (template == null) ? null : ColdBody.guard(npcId);
+				if ((body == null) && (template != null) && monsters)
+				{
+					body = ColdBody.monster(npcId); // only a clan hall's room (LivingHallSieges): its boss and guards are plain Monsters; castles keep their Defender-only rule
+				}
 				if (body == null)
 				{
 					LOGGER.warning("LivingSieges: castle guard " + npcId + " has no Defender body; its castle is left alone.");

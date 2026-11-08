@@ -429,6 +429,14 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 		try
 		{
 			endSiege();
+			// The stock free() leaves the old owner's hideout id set, which registerBlock rejects for every hall: cleared for the clans that did not win.
+			for (Clan clan : ClanTable.getInstance().getClans())
+			{
+				if ((clan.getHideoutId() == _hall.getId()) && (clan != winner))
+				{
+					clan.setHideoutId(0);
+				}
+			}
 		}
 		finally
 		{
@@ -568,7 +576,10 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 		@Override
 		public void run()
 		{
-			endSiege();
+			synchronized (ClanHallSiegeEngine.this) // endSiegeBy holds it: the two ends do not interleave
+			{
+				endSiege();
+			}
 		}
 	}
 }

@@ -49,6 +49,8 @@ import org.l2jmobius.gameserver.model.zone.type.SiegeZone;
  * boss, and the siege ends through the server's own end ({@link ClanHallSiegeEngine#endSiegeBy}), so the hall's owner is real. Hot bots (live characters) are
  * not fielded; real players are never fought on paper: a clan does not register for a hall a real clan is registered for or owns, and a siege with a real
  * clan or a real player in its zone is left alone.
+ * shortcut: a hall's running paper siege is not saved over a restart (its members go back to hunting, the server's own siege timer ends the siege); upgrade as LivingSieges.save does.
+ * shortcut: a hall whose boss room cannot be read stays unread until a restart; upgrade by retrying after a day.
  * shortcut: the live fight (hot bots hitting the boss, flags, the guards beyond the boss's room) is not built; upgrade by a hot siege behaviour in PhantomManager.
  */
 final class LivingHallSieges
@@ -272,7 +274,8 @@ final class LivingHallSieges
 		}
 		final int winnerId = HallSieges.winner(entries, random);
 		final long siegeLeft = Math.max(1L, (hall.getSiegeDate().getTimeInMillis() + hall.getSiegeLength()) - now);
-		long endAt = now + siegeLeft;
+		// A draw ends a couple of passes before the real timer (ClanHallSiegeEngine.SiegeEnds), so endSiegeBy runs first and the losers are paid.
+		long endAt = Math.max(now + 1L, now + siegeLeft - (2L * config.checkMs()));
 		final List<Held> held = new ArrayList<>();
 		for (int i = 0; i < going.size(); i++)
 		{
@@ -384,7 +387,7 @@ final class LivingHallSieges
 			final Map<Integer, Integer> room = HallSieges.room(hall.getSiege().guardRows(), boss.getId(), privates);
 			final Location at = zone.getZone().getCenterPoint();
 			final ClanRules.SiegeProfile built = new ClanRules.SiegeProfile(at.getX(), at.getY(), at.getZ(), List.of(new ClanRules.SiegeWave(room, 0, 0.0, 0.0, 0.0)));
-			LivingSieges.prebuild(Map.of(hall.getId(), built));
+			LivingSieges.prebuild(Map.of(hall.getId(), built), true);
 			if (room.keySet().stream().allMatch(id -> LivingSieges.guardStats(id) != null))
 			{
 				profile = built;

@@ -163,6 +163,7 @@ public class FortressOfResistance extends ClanHallSiegeEngine
 	@Override
 	public void onSiegeStarts()
 	{
+		_nurka.startRespawn(); // onSiegeEnds stops it, and init() loops while doSpawn() returns null with respawn off
 		_nurka.init();
 	}
 	

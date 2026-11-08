@@ -117,6 +117,7 @@ public final class BotHennas
 	 */
 	public static int slots(int tier)
 	{
+		// shortcut: 0 at a base class while the server's Player.getHennaEmptySlots allows 3 at level 0; upgrade if base-class bots should draw (the row decides).
 		return (tier <= 0) ? 0 : ((tier == 1) ? 2 : 3);
 	}
 
@@ -161,6 +162,7 @@ public final class BotHennas
 	 */
 	public static List<Dye> pick(Role role, List<Dye> worn, List<Dye> options, int slots, long budget)
 	{
+		// shortcut: a greedy fill, one best dye at a time, not the best set of dyes; upgrade if pairs of dyes should be scored together.
 		final List<Dye> have = new ArrayList<>(worn);
 		final List<Dye> bought = new ArrayList<>();
 		long left = budget;

@@ -3263,6 +3263,8 @@ public class PhantomManager implements IXmlReader
 		for (int slot = 1; slot <= 3; slot++)
 		{
 			final Henna worn = phantom.getHenna(slot);
+			// The cancel fee Player.removeHenna takes from the live purse is the one charge: the row paid it too, and the single net charge
+			// relies on livingSyncSupplies forcing the live purse to the row's right after this sync.
 			if ((worn != null) && !wanted.remove(Integer.valueOf(worn.getDyeId())))
 			{
 				phantom.removeHenna(slot);
@@ -3271,9 +3273,33 @@ public class PhantomManager implements IXmlReader
 		for (int dyeId : wanted)
 		{
 			final Henna henna = HennaData.getInstance().getHenna(dyeId);
-			if ((henna != null) && henna.isAllowedClass(phantom.getPlayerClass()) && !phantom.addHenna(henna))
+			// shortcut: a dye its class may not wear, or with no free slot, is skipped with a log line and the next capture overwrites the row; upgrade by refunding the row's adena.
+			if ((henna == null) || !henna.isAllowedClass(phantom.getPlayerClass()))
 			{
-				break; // no free slot
+				LOGGER.warning("LivingPopulation: " + phantom.getName() + " (class " + phantom.getPlayerClass().getId() + ") can not wear the dye " + dyeId + " its row names; skipped.");
+				continue;
+			}
+			if (!phantom.addHenna(henna))
+			{
+				LOGGER.warning("LivingPopulation: " + phantom.getName() + " has no free henna slot for the dye " + dyeId + " its row names; skipped.");
+				break;
+			}
+		}
+		// Player.removeHenna (also at a class change) hands the dye items back, but the row already dropped them and was paid nothing for them:
+		// destroy them all, or the live bot sells them for adena from nothing. Dye items are vendor-priced, so the sweep matters.
+		final Set<Integer> dyeItems = new HashSet<>();
+		for (PlayerClass playerClass : PlayerClass.values())
+		{
+			for (Henna henna : HennaData.getInstance().getHennaList(playerClass))
+			{
+				dyeItems.add(henna.getDyeItemId());
+			}
+		}
+		for (int itemId : dyeItems)
+		{
+			if (phantom.getInventory().getItemByItemId(itemId) != null)
+			{
+				phantom.getInventory().destroyItemByItemId(ItemProcessType.DESTROY, itemId, Integer.MAX_VALUE, phantom, null);
 			}
 		}
 	}

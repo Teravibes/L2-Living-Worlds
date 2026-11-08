@@ -1894,12 +1894,18 @@ public abstract class Creature extends WorldObject
 			reuseDelay = (int) (reuseDelay * ClassBalanceConfig.SKILL_REUSE_MULTIPLIERS[asPlayer().getPlayerClass().getId()]);
 		}
 		
-		// Check if this skill consume mp on start casting
+		// Check if this skill consume mp on start casting (the MP_COST_AS_HP part is paid with HP; the cast checks made sure the HP can pay it)
 		final int initmpcons = _stat.getMpInitialConsume(skill);
 		if (initmpcons > 0)
 		{
-			_status.reduceMp(initmpcons);
+			final int inithpcons = Math.min(_stat.getMpCostAsHp(initmpcons, skill), (int) _status.getCurrentHp() - 1);
 			final StatusUpdate su = new StatusUpdate(this);
+			if (inithpcons > 0)
+			{
+				_status.reduceHp(inithpcons, this, true);
+				su.addAttribute(StatusUpdate.CUR_HP, (int) _status.getCurrentHp());
+			}
+			_status.reduceMp(initmpcons - Math.max(0, inithpcons));
 			su.addAttribute(StatusUpdate.CUR_MP, (int) _status.getCurrentMp());
 			sendPacket(su);
 		}
@@ -2053,8 +2059,11 @@ public abstract class Creature extends WorldObject
 			return false;
 		}
 		
-		// Check if the caster has enough MP
-		if (_status.getCurrentMp() < (_stat.getMpConsume(skill) + _stat.getMpInitialConsume(skill)))
+		// Check if the caster has enough MP (the part of the cost paid with HP, MP_COST_AS_HP, is checked with the HP below)
+		final int initialMp = _stat.getMpInitialConsume(skill);
+		final int mainMp = _stat.getMpConsume(skill);
+		final int mpAsHp = _stat.getMpCostAsHp(initialMp, skill) + _stat.getMpCostAsHp(mainMp, skill);
+		if (_status.getCurrentMp() < ((initialMp + mainMp) - mpAsHp))
 		{
 			// Send a System Message to the caster
 			sendPacket(SystemMessageId.NOT_ENOUGH_MP);
@@ -2065,7 +2074,7 @@ public abstract class Creature extends WorldObject
 		}
 		
 		// Check if the caster has enough HP
-		if (_status.getCurrentHp() <= skill.getHpConsume())
+		if (_status.getCurrentHp() <= (skill.getHpConsume() + mpAsHp))
 		{
 			// Send a System Message to the caster
 			sendPacket(SystemMessageId.NOT_ENOUGH_HP);
@@ -5873,7 +5882,19 @@ public abstract class Creature extends WorldObject
 			boolean isSendStatus = false;
 			
 			// Consume MP of the Creature and Send the Server->Client packet StatusUpdate with current HP and MP to all other Player to inform
-			final double mpConsume = _stat.getMpConsume(skill);
+			// The MP_COST_AS_HP part of the cost is paid with HP; a cast the HP cannot pay (with the skill's own HP cost) stops like one without MP.
+			final int fullMpConsume = _stat.getMpConsume(skill);
+			final int hpForMp = _stat.getMpCostAsHp(fullMpConsume, skill);
+			final double mpConsume = fullMpConsume - hpForMp;
+			if (hpForMp > 0)
+			{
+				if ((hpForMp + skill.getHpConsume()) >= _status.getCurrentHp())
+				{
+					sendPacket(SystemMessageId.NOT_ENOUGH_HP);
+					abortCast();
+					return;
+				}
+			}
 			if (mpConsume > 0)
 			{
 				if (mpConsume > _status.getCurrentMp())
@@ -5885,6 +5906,12 @@ public abstract class Creature extends WorldObject
 				
 				_status.reduceMp(mpConsume);
 				su.addAttribute(StatusUpdate.CUR_MP, (int) _status.getCurrentMp());
+				isSendStatus = true;
+			}
+			if (hpForMp > 0)
+			{
+				_status.reduceHp(hpForMp, this, true);
+				su.addAttribute(StatusUpdate.CUR_HP, (int) _status.getCurrentHp());
 				isSendStatus = true;
 			}
 			

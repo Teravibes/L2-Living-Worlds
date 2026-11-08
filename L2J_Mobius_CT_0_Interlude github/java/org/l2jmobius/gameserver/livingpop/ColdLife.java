@@ -4125,6 +4125,7 @@ public final class ColdLife
 	/** The petRun of a bot that has its pet. */
 	public static final String PET_DONE = "done";
 	/** The items that call a pet (SummonItems): the Wolf Collar from Q419, the three Dragonflutes from Q420, and the baby pets' Panpipe, Chime and Ocarina. */
+	// Merge note: feat/bot-striders defines PET_KEPT as a literal list; when merged with it, PET_KEPT must include 6648, 6649 and 6650.
 	public static final List<Integer> PET_ITEMS = List.of(2375, 3500, 3501, 3502, 6648, 6649, 6650);
 	/** Pet foods a bot keeps for its pet: Food For Wolves, Food For Hatchling and the baby pets' Baby Spice (the pet XMLs' food). */
 	public static final List<Integer> PET_FOODS = List.of(2515, 4038, 7582);

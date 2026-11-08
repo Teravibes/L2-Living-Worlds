@@ -3713,6 +3713,19 @@ public class LivingTravelTest
 	/** Pet quests on the quest runner: each bot picks a wolf (Q419) or a hatchling (Q420) once, walks the quest when it has the level, and gets the pet's item. */
 	private static void testPetQuest() throws Exception
 	{
+		try
+		{
+			testPetQuestBody();
+		}
+		finally
+		{
+			ColdLife.setPetQuestChance(7); // a failed check must not leave the globals changed
+			ColdLife.setBabyPetShare(25);
+		}
+	}
+
+	private static void testPetQuestBody() throws Exception
+	{
 		final String header = String.join("\t", "quest_id", "quest_name", "quest_run", "quest_timer_reason", "task", "kind", "npc_id", "npc_name", "npc_spawns", "spawn_at", "monster_ids", "item_id", "need_count", "chance", "count_rule", "gives", "takes", "next_step", "reward_items", "reward_exp", "reward_sp", "equip_item", "requires", "ground", "sp_per_item", "adena");
 		final String woods = "T:5000,0,0:1000000:20120=3";
 		final java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("petquest");

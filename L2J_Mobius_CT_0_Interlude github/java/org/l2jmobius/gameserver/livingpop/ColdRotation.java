@@ -563,8 +563,11 @@ public final class ColdRotation
 		long nextPetSwing = 0;
 		// A baby pet's heals on its owner (BabyPet.CastTask): Greater Heal Trick under 15% HP on 75% of its thinks, Heal Trick under 80% on 25%, as expected values.
 		// shortcut: its MP does not regenerate inside one fight and it casts no buff (the three pets' data has only the two heals), upgrade by reading the pet's MP regen.
-		final Skill babyMajor = babyHeal(ownPet, BABY_HEAL_MAJOR);
-		final Skill babyMinor = babyHeal(ownPet, BABY_HEAL_MINOR);
+		// shortcut: the heal is applied through the real status of the shared dummy body (a combat capture could record it), and the pet's MP resets each fight so cold heals slightly
+		// stronger than hot, upgrade by healing a copy of the status and carrying the pet's MP across fights.
+		final Skill babyMinor0 = babyHeal(ownPet, BABY_HEAL_MINOR);
+		final Skill babyMajor = (babyHeal(ownPet, BABY_HEAL_MAJOR) != null) ? babyHeal(ownPet, BABY_HEAL_MAJOR) : babyMinor0; // with one heal known, BabyPet.onSpawn sets both to it
+		final Skill babyMinor = (babyMinor0 != null) ? babyMinor0 : babyMajor;
 		double babyMp = (babyMajor == null) ? 0 : ownPet.getMaxMp();
 		double babyCredit = 0;
 		long nextBabyThink = 3000;

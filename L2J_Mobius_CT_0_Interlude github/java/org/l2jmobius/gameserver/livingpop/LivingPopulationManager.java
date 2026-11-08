@@ -5957,8 +5957,9 @@ public class LivingPopulationManager
 			final PlayerClass toldClass = (told >= 0) ? PlayerClass.getPlayerClass(told) : null;
 			final int boss = log.raidBoss();
 			final NpcTemplate bossTemplate = (boss > 0) ? NpcData.getInstance().getTemplate(boss) : null;
-			// A cold hunter that wants a group and has none: a player can invite it by name (onPartyInvite) or whisper it.
-			final boolean lookingForParty = (live == null) && bot.wantsParty() && (bot.getParty() == 0L) && ColdLife.isHunting(bot.getActivity());
+			// A hunter that wants a group and has none, cold or hot: a player can invite it by name (onPartyInvite) or whisper it.
+			// A hot one shouts from its live character, and not while it serves in a party already.
+			final boolean lookingForParty = bot.wantsParty() && (bot.getParty() == 0L) && ColdLife.isHunting(bot.getActivity()) && ((live == null) || (!live.isInParty() && !_handoff.isPartied(bot.getId())));
 			String recruitClan = null;
 			int clanLevel = 0;
 			if ((clans != null) && (bot.getClanId() != 0L) && clans.isLivingClan((int) bot.getClanId()))

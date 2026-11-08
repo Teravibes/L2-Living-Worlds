@@ -720,11 +720,11 @@ final class ClanGoalDirector
 		return owed;
 	}
 
-	/** @return the adena the treasury keeps back for the next level-up, while the clan is below its ambition */
+	/** @return the adena the treasury keeps back for the next level-up, while the clan is below its ambition, and for its clan hall's rent */
 	static long reserve(Clan clan, ClanRules.Entry entry)
 	{
 		final ClanRules.Cost cost = (clan.getLevel() < entry.roll().ambition()) ? ClanRules.levelCost(clan.getLevel()) : null;
-		return (cost == null) ? 0L : cost.adena();
+		return ((cost == null) ? 0L : cost.adena()) + ClanHallPass.rent(clan);
 	}
 
 	/**

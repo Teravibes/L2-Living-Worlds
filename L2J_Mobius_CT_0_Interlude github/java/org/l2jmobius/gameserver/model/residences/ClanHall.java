@@ -522,7 +522,8 @@ public abstract class ClanHall
 	
 	private void applyFunction(int type, int level, int lease, long rate, boolean addNew)
 	{
-		if (addNew)
+		final ClanHallFunction function = _functions.get(type); // may be gone meanwhile (the fee task removed it): then it is added anew
+		if (addNew || ((function == null) && ((level != 0) || (lease != 0))))
 		{
 			_functions.put(type, new ClanHallFunction(type, level, lease, 0, rate, 0, false));
 		}
@@ -530,16 +531,16 @@ public abstract class ClanHall
 		{
 			removeFunction(type);
 		}
-		else if ((lease - _functions.get(type).getLease()) > 0)
+		else if ((lease - function.getLease()) > 0)
 		{
 			_functions.remove(type);
 			_functions.put(type, new ClanHallFunction(type, level, lease, 0, rate, -1, false));
 		}
 		else
 		{
-			_functions.get(type).setLease(lease);
-			_functions.get(type).setLevel(level);
-			_functions.get(type).dbSave();
+			function.setLease(lease);
+			function.setLevel(level);
+			function.dbSave();
 		}
 	}
 	

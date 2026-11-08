@@ -1029,7 +1029,7 @@ public final class LivingClans
 					continue;
 				}
 			}
-			final ClanRules.Cost cost = ClanRules.levelUpCost(clan.getLevel(), entry.roll().ambition(), (live != null) ? live.getSp() : leader.getSp(), clan.getWarehouse().getAdena(), item -> clan.getWarehouse().getItemByItemId(item) != null);
+			final ClanRules.Cost cost = ClanRules.levelUpCost(clan.getLevel(), entry.roll().ambition(), (live != null) ? live.getSp() : leader.getSp(), Math.max(0L, clan.getWarehouse().getAdena() - ClanHallPass.rent(clan)), item -> clan.getWarehouse().getItemByItemId(item) != null);
 			if (cost == null)
 			{
 				// Levels 6 to 8: the clan's reputation and members (Clan.java:2637-2675), the same server rule for a cold or a hot leader.

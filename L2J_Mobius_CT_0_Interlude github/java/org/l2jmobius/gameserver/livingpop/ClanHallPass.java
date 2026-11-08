@@ -82,8 +82,10 @@ final class ClanHallPass
 	 * @param byChar the bots by character id
 	 * @param now the time
 	 */
-	void pass(LivingClans clans, Map<Long, ColdBot> byChar, long now)
+	void pass(LivingClans clans, Map<Long, ColdBot> byChar, long simNow)
 	{
+		final long now = System.currentTimeMillis(); // the auction ends and the clan penalties are wall-clock times, not the simulation's
+		pruneBids();
 		for (ClanRules.Entry entry : new ArrayList<>(clans.book().entries()))
 		{
 			try
@@ -113,15 +115,13 @@ final class ClanHallPass
 				if (hall != null)
 				{
 					final Player leaderPlayer = live;
-					final long budget = spare - ((long) ClanHalls.RENT_WEEKS * hall.getLease());
 					if (leaderPlayer == null)
 					{
-						functions(clan, hall, null, budget);
+						functions(clan, hall, null, spare); // the spare money is already net of the rent reserve (ClanGoalDirector.reserve)
 					}
 					else
 					{
-						_busy.add(clan.getId());
-						ThreadPool.execute(() -> hot(clan, () -> functions(clan, hall, leaderPlayer, budget)));
+						async(clan, leader, leaderPlayer, () -> functions(clan, hall, leaderPlayer, spare));
 					}
 				}
 				else if (clan.getAuctionBiddedAt() == 0)
@@ -136,10 +136,29 @@ final class ClanHallPass
 		}
 	}
 
-	private void hot(Clan clan, Runnable action)
+	/** Runs a hot leader's step on the game side: marks the clan busy inside the try, and runs only if the character is still that bot's online living phantom. */
+	private void async(Clan clan, ColdBot leader, Player live, Runnable action)
+	{
+		_busy.add(clan.getId());
+		try
+		{
+			ThreadPool.execute(() -> hot(clan, leader, live, action));
+		}
+		catch (RuntimeException e)
+		{
+			_busy.remove(clan.getId());
+			throw e;
+		}
+	}
+
+	private void hot(Clan clan, ColdBot leader, Player live, Runnable action)
 	{
 		try
 		{
+			if (!live.isOnline() || (PhantomManager.getInstance().livingPopulationPhantoms().get(leader.getId()) != live) || !leader.isHotLock())
+			{
+				return; // it went cold or was replaced since the pass picked it: the next pass decides again
+			}
 			action.run();
 		}
 		catch (Exception e)
@@ -235,15 +254,25 @@ final class ClanHallPass
 			}
 			return;
 		}
-		_busy.add(clan.getId());
-		ThreadPool.execute(() -> hot(clan, () ->
+		async(clan, leader, live, () ->
 		{
 			auction.setBid(live, amount); // the Auctioneer's own bid: the adena leaves the clan warehouse
 			if (clan.getAuctionBiddedAt() == auction.getId())
 			{
 				logBid(clan, pick, amount);
 			}
-		}));
+		});
+	}
+
+	/** Forgets the bids of auctions that ended (the key is clan:auction:end). shortcut: a clan never bids again in an auction it was outbid in, upgrade by re-bidding once outbid (the server charges the full new bid again). */
+	private void pruneBids()
+	{
+		final Set<String> live = new HashSet<>();
+		for (ClanHallAuction auction : new ArrayList<>(ClanHallAuctionManager.getInstance().getAuctions()))
+		{
+			live.add(auction.getId() + ":" + auction.getEndDate());
+		}
+		_bid.removeIf(key -> !live.contains(key.substring(key.indexOf(':') + 1)));
 	}
 
 	private static String key(Clan clan, ClanHallAuction auction)
@@ -295,11 +324,6 @@ final class ClanHallPass
 			7,
 			8
 		}, FeatureConfig.CH_SUPPORT1_FEE, FeatureConfig.CH_SUPPORT2_FEE, FeatureConfig.CH_SUPPORT3_FEE, FeatureConfig.CH_SUPPORT4_FEE, FeatureConfig.CH_SUPPORT5_FEE, FeatureConfig.CH_SUPPORT6_FEE, FeatureConfig.CH_SUPPORT7_FEE, FeatureConfig.CH_SUPPORT8_FEE));
-		tiers.put(ClanHall.FUNC_TELEPORT, tiers(new int[]
-		{
-			1,
-			2
-		}, FeatureConfig.CH_TELE1_FEE, FeatureConfig.CH_TELE2_FEE));
 		return tiers;
 	}
 
@@ -316,7 +340,7 @@ final class ClanHallPass
 	/** @return how long a fee of each function type covers (the server's ratios) */
 	private static Map<Integer, Long> periods()
 	{
-		return Map.of(ClanHall.FUNC_RESTORE_HP, FeatureConfig.CH_HPREG_FEE_RATIO, ClanHall.FUNC_RESTORE_MP, FeatureConfig.CH_MPREG_FEE_RATIO, ClanHall.FUNC_SUPPORT, FeatureConfig.CH_SUPPORT_FEE_RATIO, ClanHall.FUNC_TELEPORT, FeatureConfig.CH_TELE_FEE_RATIO);
+		return Map.of(ClanHall.FUNC_RESTORE_HP, FeatureConfig.CH_HPREG_FEE_RATIO, ClanHall.FUNC_RESTORE_MP, FeatureConfig.CH_MPREG_FEE_RATIO, ClanHall.FUNC_SUPPORT, FeatureConfig.CH_SUPPORT_FEE_RATIO);
 	}
 
 	private static String functionName(int type)
@@ -326,7 +350,7 @@ final class ClanHallPass
 			case ClanHall.FUNC_RESTORE_HP -> "HP regeneration";
 			case ClanHall.FUNC_RESTORE_MP -> "MP regeneration";
 			case ClanHall.FUNC_SUPPORT -> "support buffs";
-			default -> "teleport";
+			default -> "function " + type;
 		};
 	}
 
@@ -367,7 +391,7 @@ final class ClanHallPass
 			}
 			if (change(clan, hall, live, pick.type(), pick.level(), (int) pick.fee(), periods.get(pick.type()), function == null))
 			{
-				LivingClans.logClan(clan.getId(), "Bought " + functionName(pick.type()) + " " + (((pick.type() == ClanHall.FUNC_RESTORE_HP) || (pick.type() == ClanHall.FUNC_RESTORE_MP)) ? (pick.level() + "%") : ("level " + pick.level())) + " in the clan hall " + describe(hall.getId()) + " for " + pick.fee() + " adena a " + ((pick.type() == ClanHall.FUNC_TELEPORT) ? "week" : "day"));
+				LivingClans.logClan(clan.getId(), "Bought " + functionName(pick.type()) + " " + (((pick.type() == ClanHall.FUNC_RESTORE_HP) || (pick.type() == ClanHall.FUNC_RESTORE_MP)) ? (pick.level() + "%") : ("level " + pick.level())) + " in the clan hall " + describe(hall.getId()) + " for " + pick.fee() + " adena a day");
 			}
 		}
 	}
@@ -395,6 +419,13 @@ final class ClanHallPass
 			LivingClans.deposit(clan, Inventory.ADENA_ID, fee); // refused: the fee goes back to the treasury
 		}
 		return false;
+	}
+
+	/** @return the adena a clan keeps for its hall's rent (0 for no hall): {@link ClanHalls#RENT_WEEKS} weeks, as the bid required */
+	static long rent(Clan clan)
+	{
+		final AuctionableHall hall = ClanHallTable.getInstance().getClanHallByOwner(clan);
+		return (hall == null) ? 0L : ((long) ClanHalls.RENT_WEEKS * hall.getLease());
 	}
 
 	/** @return the hall of the bot's living clan when it stands in the bot's town, else null */
@@ -430,19 +461,35 @@ final class ClanHallPass
 		return ((hall == null) || (hall.getZone() == null)) ? null : hall.getZone().getSpawnLoc();
 	}
 
+	private static final Map<Long, int[]> ASKED = new ConcurrentHashMap<>(); // bot -> {stay it asked in, asks made}
+	private static final Map<Integer, Long> HALL_FREE_AT = new ConcurrentHashMap<>(); // hall -> wall time its chamberlain may be asked again
+
 	/**
-	 * The hot member takes the hall's support buffs through the chamberlain's own handler, a few seconds apart (an NPC casts one at a time). Only
-	 * the skills of the page of the function's level are asked for, and only while the clan still owns the hall and the member is still in it.
-	 * @param player the hot character, already in the hall
+	 * The hot member takes the hall's support buffs through the chamberlain's own handler, one skill a step at most, and one at a time per hall (the
+	 * chamberlain is one NPC that casts one skill at a time, shared by every member in the hall). Called from the hot step (the handoff's thread), only
+	 * while the clan still owns the hall and the member is in it.
+	 * @param player the hot character, in the hall
 	 * @param bot the row
+	 * @param wall the wall clock
 	 */
-	static void support(Player player, ColdBot bot)
+	static void support(Player player, ColdBot bot, long wall)
 	{
 		final AuctionableHall hall = hallIn(bot, bot.getTown());
 		final ClanHall.ClanHallFunction function = (hall == null) ? null : hall.getFunction(ClanHall.FUNC_SUPPORT);
-		if ((function == null) || (function.getLevel() <= 0))
+		final TravelLeg leg = bot.getLeg();
+		if ((function == null) || (function.getLevel() <= 0) || (leg == null) || (hall.getZone() == null) || !hall.getZone().isInsideZone(player.getX(), player.getY(), player.getZ()) || (hall.getOwnerId() != player.getClanId()) || (wall < HALL_FREE_AT.getOrDefault(hall.getId(), 0L)))
 		{
 			return;
+		}
+		final int[] asked = ASKED.computeIfAbsent(bot.getId(), id -> new int[]
+		{
+			-1,
+			0
+		});
+		if (asked[0] != (int) leg.startAt())
+		{
+			asked[0] = (int) leg.startAt();
+			asked[1] = 0;
 		}
 		final List<String> asks = new ArrayList<>();
 		try
@@ -458,24 +505,18 @@ final class ClanHallPass
 			LOGGER.fine("LivingPopulation: no support page for level " + function.getLevel() + ": " + e.getMessage());
 			return;
 		}
-		for (int i = 0; i < asks.size(); i++)
+		if (asked[1] >= asks.size())
 		{
-			final String ask = asks.get(i);
-			ThreadPool.schedule(() ->
+			return;
+		}
+		for (ClanHallManager npc : World.getInstance().getVisibleObjectsInRange(player, ClanHallManager.class, 1500))
+		{
+			if (npc.getClanHall() == hall)
 			{
-				if (!player.isOnline() || (hall.getOwnerId() != player.getClanId()) || (hall.getZone() == null) || !hall.getZone().isInsideZone(player.getX(), player.getY(), player.getZ()))
-				{
-					return;
-				}
-				for (ClanHallManager npc : World.getInstance().getVisibleObjectsInRange(player, ClanHallManager.class, 1500))
-				{
-					if (npc.getClanHall() == hall)
-					{
-						npc.onBypassFeedback(player, ask);
-						return;
-					}
-				}
-			}, 2500L + (i * 3000L));
+				HALL_FREE_AT.put(hall.getId(), wall + 3000L);
+				npc.onBypassFeedback(player, asks.get(asked[1]++));
+				return;
+			}
 		}
 	}
 }

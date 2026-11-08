@@ -272,9 +272,15 @@ public class ClanHallAuction
 		final int requiredAdena = _highestBidderName.equals(bidder.getClan().getLeaderName()) ? bid - _highestBidderMaxBid : bid;
 		if ((((_highestBidderId > 0) && (bid > _highestBidderMaxBid)) || ((_highestBidderId == 0) && (bid >= _startingBid))) && takeItem(bidder, requiredAdena))
 		{
-			updateInDB(bidder.getClan(), bidder.getName(), bid);
-			bidder.sendPacket(SystemMessageId.YOU_HAVE_BID_IN_A_CLAN_HALL_AUCTION);
-			bidder.getClan().setAuctionBiddedAt(_id, true);
+			if (updateInDB(bidder.getClan(), bidder.getName(), bid))
+			{
+				bidder.sendPacket(SystemMessageId.YOU_HAVE_BID_IN_A_CLAN_HALL_AUCTION);
+				bidder.getClan().setAuctionBiddedAt(_id, true);
+			}
+			else
+			{
+				returnItem(bidder.getClan().getName(), requiredAdena, false); // the bid was not written: the adena taken goes back
+			}
 			return;
 		}
 		
@@ -300,7 +306,12 @@ public class ClanHallAuction
 		}
 		
 		clan.getWarehouse().destroyItemByItemId(ItemProcessType.BUY, ADENA_ID, requiredAdena, null, null);
-		updateInDB(clan, clan.getLeaderName(), bid);
+		if (!updateInDB(clan, clan.getLeaderName(), bid))
+		{
+			returnItem(clan.getName(), requiredAdena, false); // the bid was not written: the adena taken goes back
+			return false;
+		}
+		
 		clan.setAuctionBiddedAt(_id, true);
 		return true;
 	}
@@ -362,8 +373,9 @@ public class ClanHallAuction
 	 * @param clan the bidding clan
 	 * @param bidderName the name stored for a new bid row
 	 * @param bid
+	 * @return whether the bid was written
 	 */
-	private void updateInDB(Clan clan, String bidderName, int bid)
+	private boolean updateInDB(Clan clan, String bidderName, int bid)
 	{
 		try (Connection con = DatabaseFactory.getConnection())
 		{
@@ -413,10 +425,13 @@ public class ClanHallAuction
 				_bidders.get(_highestBidderId).setBid(bid);
 				_bidders.get(_highestBidderId).setTimeBid(currentTime);
 			}
+			
+			return true;
 		}
 		catch (Exception e)
 		{
 			LOGGER.log(Level.SEVERE, "Exception: Auction.updateInDB(Player bidder, int bid): " + e.getMessage(), e);
+			return false;
 		}
 	}
 	

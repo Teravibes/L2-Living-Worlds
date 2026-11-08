@@ -4423,6 +4423,10 @@ public class PhantomManager implements IXmlReader
 		{
 			return true; // Scrolls of Escape, and Scrolls: Recovery for a death penalty (FPC-338)
 		}
+		if (id == 4442)
+		{
+			return true; // a gambler bot's lottery ticket (BotLottery): the bag sweep must not sell it for its reference price
+		}
 		if (_livingBuysCrystals)
 		{
 			if (PhantomServitorRules.isCrystal(id) || reagentItems().contains(id))

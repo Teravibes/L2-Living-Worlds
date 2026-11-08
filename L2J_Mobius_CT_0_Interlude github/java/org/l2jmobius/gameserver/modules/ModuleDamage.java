@@ -67,6 +67,27 @@ public class ModuleDamage
 		void onDamage(Creature attacker, Creature target, double damage, Skill skill, boolean damageOverTime);
 	}
 
+	private record InterceptorRegistration(ModuleHandles owner, Interceptor interceptor) { }
+	private static final List<InterceptorRegistration> INTERCEPTORS = new CopyOnWriteArrayList<>();
+
+	/**
+	 * Sees a hit BEFORE it lands: before CP and HP are lowered and before death is decided, so a module can shrink,
+	 * absorb or grow it. Runs on the native thread outside the target's status monitor; keep it quick, and do not
+	 * start another hit on the same target from it.
+	 */
+	public interface Interceptor
+	{
+		/**
+		 * @param attacker who deals it (may be {@code null})
+		 * @param target who would take it
+		 * @param damage the damage about to land, after earlier interceptors
+		 * @param survivable the most damage the target can take and still have 1 HP left (CP counted when this hit goes through CP); a result up to this value cannot kill
+		 * @param damageOverTime {@code true} for a damage-over-time tick (the skill is not known this deep in the core)
+		 * @return the damage to apply: {@code 0} absorbs the hit; a negative or non-finite result is read as no change
+		 */
+		double beforeDamage(Creature attacker, Creature target, double damage, double survivable, boolean damageOverTime);
+	}
+
 	private static final List<HealRegistration> HEAL_LISTENERS = new CopyOnWriteArrayList<>();
 
 	/** Told about every instant heal that restored HP. */
@@ -119,6 +140,50 @@ public class ModuleDamage
 	public static boolean active()
 	{
 		return !LISTENERS.isEmpty();
+	}
+
+	/** Be asked about every hit before it lands (see {@link Interceptor}); a core without this method has no pre-damage hook. */
+	public void addInterceptor(Interceptor interceptor)
+	{
+		INTERCEPTORS.add(new InterceptorRegistration(_handles, Objects.requireNonNull(interceptor)));
+		_handles.record("pre-damage interceptor");
+	}
+
+	/** @return {@code true} if anything intercepts hits, so the core can skip the work when no module does */
+	public static boolean intercepting()
+	{
+		return !INTERCEPTORS.isEmpty();
+	}
+
+	/**
+	 * Called by the core for each hit before it lands, with no change when nothing intercepts.
+	 * @return the damage to apply
+	 */
+	// Notes: the caller applies the returned damage to CP/HP; reflect, life steal and damage-received listeners on the auto-attack
+	// path still use the original hit (an absorbed hit still reflects). Lethal Strike / Half-Kill set HP directly and bypass this.
+	public static double intercept(Creature attacker, Creature target, double damage, double survivable, boolean damageOverTime)
+	{
+		double result = damage;
+		for (InterceptorRegistration registration : INTERCEPTORS)
+		{
+			try
+			{
+				final double changed = registration.interceptor().beforeDamage(attacker, target, result, survivable, damageOverTime);
+				if (Double.isFinite(changed) && (changed >= 0))
+				{
+					result = changed;
+				}
+			}
+			catch (VirtualMachineError e)
+			{
+				throw e;
+			}
+			catch (Throwable e) // a module's LinkageError or AssertionError must not abort the hit
+			{
+				LOGGER.log(Level.WARNING, "Pre-damage interceptor from module '" + registration.owner().getModuleId() + "' failed.", e);
+			}
+		}
+		return result;
 	}
 
 	/** Called by the core for each hit that lowers HP. */

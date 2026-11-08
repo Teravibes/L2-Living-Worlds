@@ -1636,7 +1636,7 @@ public final class ColdLife
 		buyArrows(bot, town, context, events, 0L);
 		bot.setShoppedAt(now);
 		// A bot with a gambling streak buys a lottery ticket now and then, and claims a drawn one, with what is spare after its shopping.
-		BotLottery.visit(bot, town.name(), SupplyPlanner.spendable(bot.getAdena(), SupplyPlanner.reserve(bot.getLevel(), bot.getAdena(), context.supply())), context.random(), events);
+		BotLottery.visit(bot, town.name(), SupplyPlanner.spendable(bot.getAdena(), SupplyPlanner.reserve(bot.getLevel(), bot.getAdena(), context.supply())), now, context.random(), events);
 
 		// Gear the Merchant has crafted is on sale in Gludio and Giran: a hunter that can still afford a better piece of hers goes there.
 		if (shopForCraftedGear(bot, town, now, context, events))

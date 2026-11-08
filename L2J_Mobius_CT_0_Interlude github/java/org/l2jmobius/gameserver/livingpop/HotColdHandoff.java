@@ -1790,22 +1790,28 @@ public class HotColdHandoff
 		}
 	}
 
+	/** @return the live character of a bot that is hot and spawned, or null (a bot in flight or cold has none) */
+	Player lottoHolder(ColdBot bot)
+	{
+		final HotEntry entry = _hot.get(bot.getId());
+		return (entry == null) ? null : entry._player;
+	}
+
 	/** Puts the live character's lottery ticket item (Lottery Ticket 4442: draw, packed numbers) in line with the row's ticket, as the seller's own purchase makes it; none when the row holds none. */
 	private static void syncLotteryTicket(Player player, String ticket)
 	{
-		// shortcut: the item follows the row only on the visit that buys or claims, so a bot that turns hot holding a ticket has none on its body until then, when the item should be rebuilt on every handoff
 		for (org.l2jmobius.gameserver.model.item.instance.Item old : player.getInventory().getAllItemsByItemId(4442))
 		{
 			player.destroyItem(ItemProcessType.FEE, old, null, false);
 		}
-		final int[] held = BotLottery.parse(ticket);
+		final long[] held = BotLottery.parse(ticket);
 		if (held != null)
 		{
 			final org.l2jmobius.gameserver.model.item.instance.Item item = new org.l2jmobius.gameserver.model.item.instance.Item(org.l2jmobius.gameserver.managers.IdManager.getInstance().getNextId(), 4442);
 			item.setCount(1);
-			item.setCustomType1(held[0]);
-			item.setEnchantLevel(held[1]);
-			item.setCustomType2(held[2]);
+			item.setCustomType1((int) held[0]);
+			item.setEnchantLevel((int) held[1]);
+			item.setCustomType2((int) held[2]);
 			player.getInventory().addItem(ItemProcessType.QUEST, item, player, null);
 		}
 	}
@@ -2951,6 +2957,9 @@ public class HotColdHandoff
 							applyCarried(phantom, bot.getCarriedState()); // its charges, self buffs and servitor go with it
 							PhantomManager.getInstance().setLivingPack(phantom, bot.getPackSize()); // its pack verdict: the hot gatherPack pulls that many
 						}
+						// A ticket from an earlier spell (or one the character kept through a crash) is not carried over: cooling destroys the item, and a row ticket without its item the draw counts would be paid from nothing.
+						syncLotteryTicket(phantom, null);
+						bot.setLottoTicket(null);
 						final HotEntry entry = new HotEntry(bot);
 						entry._player = phantom;
 						entry._errandStep = errandStep;

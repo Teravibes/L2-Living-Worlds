@@ -35,6 +35,15 @@ public final class BotLottery
 	/** The server's lottery, as the ticket seller sees it. */
 	public interface Desk
 	{
+		/** @return whether the bot is a live character now (the server's draw counts only real ticket items, so only a live bot plays) */
+		boolean live(ColdBot bot);
+
+		/** @return whether the live character holds that ticket as a real item the draw counts */
+		boolean holds(ColdBot bot, int draw, int enchant, int type2);
+
+		/** @return whether that draw has been held, so its ticket can be checked */
+		boolean drawn(int draw);
+
 		/** @return the ticket price, or 0 when tickets are not on sale now (lottery off, or between sales) */
 		long price();
 
@@ -62,6 +71,10 @@ public final class BotLottery
 	/** The towns with a Lottery Ticket Seller (the spawn files); Dark Elf, Dwarven and Orc villages, Schuttgart and Giran Harbor have none. */
 	public static final Set<String> TOWNS = Set.of("Aden", "Dion", "Elven Village", "Giran", "Gludin Village", "Gludio", "Goddard", "Heine", "Hunters Village", "Oren", "Rune", "Talking Island Village");
 	private static final long SALT = 0x6C6F74746FL; // "lotto"
+
+	/** A ticket not claimed in this long is dropped (MANUAL: about two weeks of sim time). */
+	public static final long KEEP_MS = 14L * 24L * 3_600_000L;
+	private static final java.util.logging.Logger LOGGER = java.util.logging.Logger.getLogger(BotLottery.class.getName());
 
 	private static volatile Desk _desk;
 
@@ -140,30 +153,51 @@ public final class BotLottery
 	}
 
 	/**
-	 * One town visit: a held ticket whose draw is over is claimed (its prize joins the purse, the ticket goes), then a gambler with
-	 * no ticket may buy one. Only in a town with a seller and for a bot with the streak.
+	 * One town visit of a live (hot) gambler: a held ticket is dropped when it is stale, from a reset lottery or not a real item;
+	 * one whose draw is over is claimed (the server's prize joins the purse, the ticket goes); then a gambler with no ticket may
+	 * buy one. A cold bot holds and buys nothing: the server's draw counts tickets only as real items of a character, and it
+	 * reserves prize shares from those counts, so a ticket kept only in the bot's row would be paid from nowhere.
 	 * @param bot the bot
 	 * @param town the town it is in
 	 * @param spare its adena above its reserve
+	 * @param now the time
 	 * @param random the dice
 	 * @param events where the decision is told
 	 */
-	public static void visit(ColdBot bot, String town, long spare, Random random, List<DecisionLog.Event> events)
+	public static void visit(ColdBot bot, String town, long spare, long now, Random random, List<DecisionLog.Event> events)
 	{
-		// shortcut: settled at the end of the town visit with no walk to the seller, and skipped on visits that end early (shot or craft trips), when a bot should walk to the seller
 		final Desk desk = _desk;
-		if ((desk == null) || (town == null) || !TOWNS.contains(town) || !isGambler(bot.getId()))
+		if (desk == null)
 		{
 			return;
 		}
-		final int[] held = parse(bot.getLottoTicket());
+		// shortcut: only a live bot gambles (cold bots have no character to hold the real ticket item the server's draw counts), when cold bots should play, give each a character row and write the items row as the seller does
+		final boolean live = desk.live(bot);
+		final long[] held = parse(bot.getLottoTicket());
+		if ((held != null) && (!live || (held[0] > desk.draw()) || ((now - held[3]) > KEEP_MS) || !desk.holds(bot, (int) held[0], (int) held[1], (int) held[2])))
+		{
+			bot.setLottoTicket(null);
+			events.add(new DecisionLog.Event(null, "Lost its lottery ticket for draw " + held[0] + " (" + (live ? "reset, too old or gone from its bag" : "no longer live") + ")"));
+			return;
+		}
+		if ((town == null) || !TOWNS.contains(town) || !isGambler(bot.getId()) || !live)
+		{
+			return;
+		}
 		if (held != null)
 		{
 			if (held[0] >= desk.draw())
 			{
 				return; // its draw is not over: one ticket at a time
 			}
-			final long prize = Math.max(0L, desk.prize(held[0], held[1], held[2]));
+			if (!desk.drawn((int) held[0]))
+			{
+				LOGGER.warning("BotLottery: no finished draw " + held[0] + " in the lottery table for bot " + bot.getId() + ", ticket dropped");
+				bot.setLottoTicket(null);
+				events.add(new DecisionLog.Event(null, "Its lottery ticket for draw " + held[0] + " has no draw on record and was dropped"));
+				return;
+			}
+			final long prize = Math.max(0L, desk.prize((int) held[0], (int) held[1], (int) held[2]));
 			bot.setLottoTicket(null);
 			if (prize > 0L)
 			{
@@ -181,15 +215,15 @@ public final class BotLottery
 		bot.setAdena(bot.getAdena() - price);
 		desk.sold(price);
 		EconomyLedger.get().money(EconomyLedger.Flow.LOTTERY_TICKETS, bot, town, price);
-		bot.setLottoTicket(desk.draw() + ":" + ticket[0] + ":" + ticket[1]);
+		bot.setLottoTicket(desk.draw() + ":" + ticket[0] + ":" + ticket[1] + ":" + now);
 		events.add(new DecisionLog.Event(null, "Bought a lottery ticket for draw " + desk.draw() + " in " + town + " for " + DecisionLog.num(price) + " adena, numbers " + numbers(ticket[0], ticket[1])));
 	}
 
 	/**
 	 * @param text a saved ticket ("draw:enchant:type2")
-	 * @return [draw, enchant, type2], or null when there is none or it cannot be read
+	 * @return [draw, enchant, type2, boughtAt] (the last as a long in index 3 of a long array), or null when there is none or it cannot be read
 	 */
-	public static int[] parse(String text)
+	public static long[] parse(String text)
 	{
 		if ((text == null) || text.isBlank())
 		{
@@ -198,11 +232,12 @@ public final class BotLottery
 		final String[] f = text.split(":");
 		try
 		{
-			return (f.length == 3) ? new int[]
+			return (f.length == 4) ? new long[]
 			{
 				Integer.parseInt(f[0]),
 				Integer.parseInt(f[1]),
-				Integer.parseInt(f[2])
+				Integer.parseInt(f[2]),
+				Long.parseLong(f[3])
 			} : null;
 		}
 		catch (NumberFormatException e)

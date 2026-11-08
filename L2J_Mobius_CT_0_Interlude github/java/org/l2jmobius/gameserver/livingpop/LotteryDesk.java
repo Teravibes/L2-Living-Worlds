@@ -27,6 +27,43 @@ import org.l2jmobius.gameserver.managers.games.LotteryManager;
  */
 public final class LotteryDesk implements BotLottery.Desk
 {
+	private final HotColdHandoff _handoff;
+
+	public LotteryDesk(HotColdHandoff handoff)
+	{
+		_handoff = handoff;
+	}
+
+	@Override
+	public boolean live(ColdBot bot)
+	{
+		return _handoff.lottoHolder(bot) != null;
+	}
+
+	@Override
+	public boolean holds(ColdBot bot, int draw, int enchant, int type2)
+	{
+		final org.l2jmobius.gameserver.model.actor.Player player = _handoff.lottoHolder(bot);
+		if (player == null)
+		{
+			return false;
+		}
+		for (org.l2jmobius.gameserver.model.item.instance.Item item : player.getInventory().getAllItemsByItemId(4442))
+		{
+			if ((item.getCustomType1() == draw) && (item.getEnchantLevel() == enchant) && (item.getCustomType2() == type2))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	@Override
+	public boolean drawn(int draw)
+	{
+		return LotteryManager.getInstance().isDrawn(draw);
+	}
+
 	@Override
 	public long price()
 	{

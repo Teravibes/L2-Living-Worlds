@@ -1160,6 +1160,14 @@ public class HotColdHandoff
 				{
 					LOGGER.log(Level.FINE, "LivingPopulation: live party sync failed: " + e.getMessage(), e);
 				}
+				try
+				{
+					syncPartyRooms();
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.FINE, "LivingPopulation: party room sync failed: " + e.getMessage(), e);
+				}
 			}
 			finally
 			{
@@ -1225,6 +1233,22 @@ public class HotColdHandoff
 	private static boolean walksBetweenScans(String activity)
 	{
 		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity);
+	}
+
+	/** Shows the live bots to real players in the party matching window (waiting list and rooms). Game thread. */
+	private void syncPartyRooms()
+	{
+		final List<BotPartyRooms.Hot> hot = new ArrayList<>();
+		for (HotEntry entry : _hot.values())
+		{
+			final Player player = entry._player;
+			final ColdBot bot = entry._bot;
+			if ((player != null) && (bot != null) && !_pilots.contains(bot.getId()) && (World.getInstance().findObject(player.getObjectId()) != null))
+			{
+				hot.add(new BotPartyRooms.Hot(bot, player, _partied.contains(bot.getId())));
+			}
+		}
+		BotPartyRooms.sync(hot);
 	}
 
 	/**
@@ -3034,6 +3058,7 @@ public class HotColdHandoff
 		}
 		PhantomManager.getInstance().livingStopFishing(player); // the rod goes back in the bag before the bag is read
 		final HotEntry existing = _hot.remove(bot.getId()); // eager: no second cool can be scheduled for this bot
+		BotPartyRooms.withdraw(player); // out of the party window before the character goes (a room would pass to another member)
 		_pinned.remove(bot.getId()); // a pin lasts until the bot cools, however that happens
 		final long generation = _generation.get(); // this run's token: the task below must not join a later run
 		dispatch(() ->

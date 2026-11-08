@@ -45,12 +45,21 @@ public final class LotteryDesk implements BotLottery.Desk
 	private static final int TICKET = 4442;
 
 	private final HotColdHandoff _handoff;
+	private final ColdBotDao _dao;
 
-	public LotteryDesk(HotColdHandoff handoff)
+	public LotteryDesk(HotColdHandoff handoff, ColdBotDao dao)
 	{
 		_handoff = handoff;
+		_dao = dao;
 	}
 
+	@Override
+	public boolean busy(ColdBot bot)
+	{
+		return bot.isHotLock() && (_handoff.lottoHolder(bot) == null); // being spawned or cooled: the character may still be in memory and would write the row back
+	}
+
+	// shortcut: blocking JDBC on the cold tick (about 3 queries per gambler visit, 8% of bots), when visits get frequent cache the item ids or move it off the tick
 	@Override
 	public int issue(ColdBot bot, int draw, int enchant, int type2)
 	{
@@ -68,6 +77,7 @@ public final class LotteryDesk implements BotLottery.Desk
 					return 0;
 				}
 				bot.setCharId(charId);
+				_dao.update(bot); // saved at once, as LivingClans.characterOf does
 			}
 		}
 		final Item item = new Item(IdManager.getInstance().getNextId(), TICKET);
@@ -98,8 +108,9 @@ public final class LotteryDesk implements BotLottery.Desk
 		return (bot.getCharId() > 0) && stored((int) bot.getCharId(), objectId);
 	}
 
+	// shortcut: blocking JDBC on the cold tick, see issue
 	@Override
-	public void remove(ColdBot bot, int objectId)
+	public boolean remove(ColdBot bot, int objectId)
 	{
 		final Player player = _handoff.lottoHolder(bot);
 		if (player != null)
@@ -107,39 +118,32 @@ public final class LotteryDesk implements BotLottery.Desk
 			final Item item = player.getInventory().getItemByObjectId(objectId);
 			if ((item != null) && (item.getId() == TICKET))
 			{
-				player.destroyItem(ItemProcessType.FEE, item, null, false);
+				return player.destroyItem(ItemProcessType.FEE, item, null, false);
 			}
-			return;
+			return true; // already gone
 		}
 		if (bot.getCharId() <= 0)
 		{
-			return;
+			return true;
 		}
 		try (Connection con = DatabaseFactory.getConnection();
-			PreparedStatement ps = con.prepareStatement("SELECT * FROM items WHERE object_id=? AND item_id=? AND owner_id=?"))
+			PreparedStatement ps = con.prepareStatement("DELETE FROM items WHERE object_id=? AND item_id=? AND owner_id=?"))
 		{
 			ps.setInt(1, objectId);
 			ps.setInt(2, TICKET);
 			ps.setInt(3, (int) bot.getCharId());
-			try (ResultSet rs = ps.executeQuery())
-			{
-				if (rs.next())
-				{
-					final Item item = Item.restoreFromDb((int) bot.getCharId(), rs);
-					if (item != null)
-					{
-						item.setCount(0);
-						item.updateDatabase(true); // the server's own delete of an emptied item row
-					}
-				}
-			}
+			ps.executeUpdate();
 		}
 		catch (SQLException e)
 		{
 			LOGGER.log(Level.WARNING, "BotLottery: could not delete ticket " + objectId + " of bot " + bot.getId() + ": " + e.getMessage(), e);
+			return false;
 		}
+		IdManager.getInstance().releaseId(objectId); // only after the delete went through
+		return true;
 	}
 
+	// shortcut: blocking JDBC on the cold tick, see issue
 	private static boolean stored(int charId, int objectId)
 	{
 		try (Connection con = DatabaseFactory.getConnection();

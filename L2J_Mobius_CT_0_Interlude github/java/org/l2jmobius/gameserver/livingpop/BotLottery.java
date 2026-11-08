@@ -45,8 +45,11 @@ public final class BotLottery
 		/** @return whether the bot still holds that ticket item */
 		boolean holds(ColdBot bot, int objectId);
 
-		/** Deletes the bot's ticket item (claimed, stale or lost track of), live or stored. */
-		void remove(ColdBot bot, int objectId);
+		/** @return whether the bot is being spawned or cooled (hot-locked with no live character yet or any more): its items are not touched then */
+		boolean busy(ColdBot bot);
+
+		/** Deletes the bot's ticket item (claimed, stale or lost track of), live or stored. @return false when it could not be deleted (the caller keeps the ticket and tries again) */
+		boolean remove(ColdBot bot, int objectId);
 
 		/** @return whether that draw has been held, so its ticket can be checked */
 		boolean drawn(int draw);
@@ -174,7 +177,7 @@ public final class BotLottery
 	public static void visit(ColdBot bot, String town, long spare, long now, Random random, List<DecisionLog.Event> events)
 	{
 		final Desk desk = _desk;
-		if ((desk == null) || !isGambler(bot.getId()))
+		if ((desk == null) || !isGambler(bot.getId()) || desk.busy(bot))
 		{
 			return;
 		}
@@ -184,7 +187,10 @@ public final class BotLottery
 			final int objectId = (int) held[4];
 			if ((held[0] > desk.draw()) || ((now - held[3]) > KEEP_MS) || !desk.holds(bot, objectId))
 			{
-				desk.remove(bot, objectId);
+				if (!desk.remove(bot, objectId))
+				{
+					return; // the delete failed: keep the ticket, try again next visit
+				}
 				bot.setLottoTicket(null);
 				events.add(new DecisionLog.Event(null, "Lost its lottery ticket for draw " + held[0] + " (reset, too old or gone from its bag)"));
 				return;
@@ -203,13 +209,18 @@ public final class BotLottery
 			if (!desk.drawn((int) held[0]))
 			{
 				LOGGER.warning("BotLottery: no finished draw " + held[0] + " in the lottery table for bot " + bot.getId() + ", ticket dropped");
-				desk.remove(bot, (int) held[4]);
-				bot.setLottoTicket(null);
+				if (desk.remove(bot, (int) held[4]))
+				{
+					bot.setLottoTicket(null);
+				}
 				events.add(new DecisionLog.Event(null, "Its lottery ticket for draw " + held[0] + " has no draw on record and was dropped"));
 				return;
 			}
 			final long prize = Math.max(0L, desk.prize((int) held[0], (int) held[1], (int) held[2]));
-			desk.remove(bot, (int) held[4]);
+			if (!desk.remove(bot, (int) held[4]))
+			{
+				return; // not deleted, so not paid: the ticket is claimed again next visit
+			}
 			bot.setLottoTicket(null);
 			if (prize > 0L)
 			{
@@ -247,6 +258,7 @@ public final class BotLottery
 		{
 			return null;
 		}
+		// shortcut: a 4-field ticket of the first version (no item id) reads as none and is dropped, it never had a real item the draw counts; no upgrade needed
 		final String[] f = text.split(":");
 		try
 		{

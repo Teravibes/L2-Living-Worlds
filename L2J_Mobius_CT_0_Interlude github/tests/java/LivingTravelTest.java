@@ -7147,6 +7147,7 @@ public class LivingTravelTest
 		final int[] draw = { 5 };
 		final boolean[] drawn = { true };
 		final boolean[] issueFails = { false };
+		final boolean[] removeFails = { false };
 		final Set<Integer> items = new HashSet<>(); // the ticket items that exist
 		BotLottery.install(new BotLottery.Desk()
 		{
@@ -7170,9 +7171,20 @@ public class LivingTravelTest
 			}
 
 			@Override
-			public void remove(ColdBot bot, int objectId)
+			public boolean busy(ColdBot bot)
 			{
+				return false;
+			}
+
+			@Override
+			public boolean remove(ColdBot bot, int objectId)
+			{
+				if (removeFails[0])
+				{
+					return false;
+				}
 				items.remove(objectId);
+				return true;
 			}
 
 			@Override
@@ -7278,6 +7290,23 @@ public class LivingTravelTest
 		drawn[0] = false;
 		BotLottery.visit(stale, "Giran", 1_000_000L, NOW0, always, events);
 		check("a draw missing at claim drops the ticket and its item unpaid", (stale.getAdena() == 1_000_000L) && (stale.getLottoTicket() == null) && items.isEmpty());
+		items.add(7);
+		stale.setLottoTicket("3:1:1:" + NOW0 + ":7");
+		drawn[0] = true;
+		draw[0] = 6;
+		removeFails[0] = true;
+		BotLottery.visit(stale, "Giran", 1_000_000L, NOW0, always, events);
+		check("a ticket whose item cannot be deleted is kept and not paid", (stale.getAdena() == 1_000_000L) && (stale.getLottoTicket() != null));
+		removeFails[0] = false;
+		BotLottery.visit(stale, "Giran", 1_000_000L, NOW0, new Random()
+		{
+			@Override
+			public int nextInt(int bound)
+			{
+				return bound - 1;
+			}
+		}, events);
+		check("the next visit claims it and pays once", (stale.getAdena() == 1_000_700L) && (stale.getLottoTicket() == null));
 		check("a damaged saved ticket reads as none", (BotLottery.parse("5:1:1:2") == null) && (BotLottery.parse("a:b") == null) && (BotLottery.parse("5:1:1:2:3").length == 5));
 		BotLottery.install(null);
 	}

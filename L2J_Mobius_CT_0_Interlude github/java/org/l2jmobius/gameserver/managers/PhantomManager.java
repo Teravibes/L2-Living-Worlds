@@ -3038,7 +3038,7 @@ public class PhantomManager implements IXmlReader
 	 * @param classId the bot's class
 	 * @return the character object id (an existing living-population character of that name is reused), 0 when it cannot be made
 	 */
-	public int livingCharacterId(String name, int classId)
+	public synchronized int livingCharacterId(String name, int classId)
 	{
 		if (CharInfoTable.getInstance().doesCharNameExist(name))
 		{

@@ -18,6 +18,9 @@
  */
 package org.l2jmobius.gameserver.livingpop;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Random;
 
@@ -44,6 +47,58 @@ public final class RecommendRules
 	
 	private RecommendRules()
 	{
+	}
+	
+	/**
+	 * A character's recommendation counts and when the server last reset them.
+	 * @param have how many it has received
+	 * @param left how many it can still give
+	 * @param lastUpdate when the credits were last reset (ms)
+	 * @param reset whether this call reset them (the character's given-recommendation rows are cleared then)
+	 */
+	public record Credits(int have, int left, long lastUpdate, boolean reset)
+	{
+	}
+	
+	/**
+	 * The server's daily reset for a character that is not loaded (Player.checkRecom and restartRecom): a day after the last
+	 * reset, from level 10, it gets 3, 6 or 9 credits (under 20, under 40, 40 and up) and loses 1, 2 or 3 of the
+	 * recommendations it has; the reset time becomes 13:00 today (yesterday before 13:00).
+	 * @param level the character's level
+	 * @param have recommendations received
+	 * @param left credits left
+	 * @param lastUpdate when it was last reset (ms)
+	 * @param now the time now (ms)
+	 * @param zone the server's time zone
+	 * @return the counts as the server would have them now
+	 */
+	public static Credits dailyReset(int level, int have, int left, long lastUpdate, long now, ZoneId zone)
+	{
+		final ZonedDateTime nowAt = Instant.ofEpochMilli(now).atZone(zone);
+		if ((level < MIN_LEVEL) || Instant.ofEpochMilli(lastUpdate).atZone(zone).plusDays(1).isAfter(nowAt))
+		{
+			return new Credits(have, left, lastUpdate, false);
+		}
+		final int credits = (level < 20) ? 3 : ((level < 40) ? 6 : 9);
+		ZonedDateTime stamp = nowAt.withHour(13).withMinute(0).withSecond(0).withNano(0);
+		if (nowAt.getHour() < 13)
+		{
+			stamp = stamp.minusDays(1);
+		}
+		return new Credits(Math.max(0, have - (credits / 3)), credits, stamp.toInstant().toEpochMilli(), true);
+	}
+	
+	/**
+	 * @param level the giver's level
+	 * @param credits its counts now (after {@link #dailyReset})
+	 * @param alreadyGave whether it already recommended this target today
+	 * @param altRecommend whether the server lets a character recommend the same target again (AltRecommend)
+	 * @param targetHave how many the target has received
+	 * @return whether the server would let it give this recommendation
+	 */
+	public static boolean mayGive(int level, Credits credits, boolean alreadyGave, boolean altRecommend, int targetHave)
+	{
+		return (level >= MIN_LEVEL) && (credits.left() > 0) && (targetHave < MAX_HAVE) && (altRecommend || !alreadyGave);
 	}
 	
 	/**

@@ -1963,7 +1963,38 @@ public class Player extends Playable
 	
 	public boolean canRecom(Player target)
 	{
-		return !_recomChars.contains(target.getObjectId());
+		return canRecom(target.getObjectId());
+	}
+	
+	// Public for BotRecommends: a Living Population bot recommends a partner whose character is not in the world.
+	public boolean canRecom(int targetId)
+	{
+		return !_recomChars.contains(targetId);
+	}
+	
+	/**
+	 * Gives a recommendation to a character that is not in the world: spends a credit and records the target as giveRecom does.
+	 * The target's own count is the caller's to raise (in the database).
+	 * @param targetId the target's character id
+	 */
+	public void giveRecomToOffline(int targetId)
+	{
+		decRecomLeft();
+		_recomChars.add(targetId);
+		if (!PlayerConfig.ALT_RECOMMEND)
+		{
+			try (Connection con = DatabaseFactory.getConnection();
+				PreparedStatement ps = con.prepareStatement(ADD_CHAR_RECOM))
+			{
+				ps.setInt(1, getObjectId());
+				ps.setInt(2, targetId);
+				ps.execute();
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.SEVERE, "Failed updating character recommendations for player: " + getObjectId(), e);
+			}
+		}
 	}
 	
 	/**

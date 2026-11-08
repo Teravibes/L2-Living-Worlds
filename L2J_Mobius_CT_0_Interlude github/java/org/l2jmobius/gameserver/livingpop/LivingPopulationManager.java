@@ -4913,6 +4913,14 @@ public class LivingPopulationManager
 		}
 		_partyMembers = live;
 		_handoff.setParties(live);
+		try
+		{
+			OfflineRecommends.pass(_bots, _handoff); // cold bots recommend cold party partners with the server's own counts
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: cold recommendations failed: " + e.getMessage(), e);
+		}
 		changed.addAll(partnered);
 		for (ColdBot bot : changed)
 		{

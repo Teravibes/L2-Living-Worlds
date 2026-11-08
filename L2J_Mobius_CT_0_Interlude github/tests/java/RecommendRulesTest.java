@@ -19,11 +19,14 @@
  * IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
 
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Random;
 
 import org.l2jmobius.gameserver.livingpop.RecommendRules;
 import org.l2jmobius.gameserver.livingpop.RecommendRules.Candidate;
+import org.l2jmobius.gameserver.livingpop.RecommendRules.Credits;
 
 /**
  * Whom a live bot recommends ({@link RecommendRules}): only with a credit and from level 10, only someone it partied
@@ -58,6 +61,22 @@ public class RecommendRulesTest
 			}
 		}
 		check("a real player is picked about 3 times as often as a bot", (humanFirst > 2850) && (humanFirst < 3150));
+		final ZoneId zone = ZoneId.of("UTC");
+		final long noon = ZonedDateTime.of(2026, 11, 8, 12, 0, 0, 0, zone).toInstant().toEpochMilli(); // before 13:00
+		final long evening = ZonedDateTime.of(2026, 11, 8, 18, 0, 0, 0, zone).toInstant().toEpochMilli();
+		final long yesterday13 = ZonedDateTime.of(2026, 11, 7, 13, 0, 0, 0, zone).toInstant().toEpochMilli();
+		final long today13 = ZonedDateTime.of(2026, 11, 8, 13, 0, 0, 0, zone).toInstant().toEpochMilli();
+		final Credits same = RecommendRules.dailyReset(45, 10, 2, yesterday13, noon, zone);
+		check("less than a day since the reset: counts stay", !same.reset() && (same.left() == 2) && (same.have() == 10));
+		final Credits reset = RecommendRules.dailyReset(45, 10, 2, yesterday13, evening, zone);
+		check("a day later at 40+: 9 credits, 3 fewer received, stamped 13:00 today", reset.reset() && (reset.left() == 9) && (reset.have() == 7) && (reset.lastUpdate() == today13));
+		final Credits early = RecommendRules.dailyReset(25, 1, 0, yesterday13 - 86_400_000L, noon, zone);
+		check("a reset before 13:00 is stamped yesterday 13:00; 6 credits under 40, 2 fewer received (not below 0)", early.reset() && (early.left() == 6) && (early.have() == 0) && (early.lastUpdate() == yesterday13));
+		check("under 20: 3 credits", RecommendRules.dailyReset(15, 5, 0, yesterday13, evening, zone).left() == 3);
+		check("under level 10 never resets", !RecommendRules.dailyReset(9, 5, 0, yesterday13 - 86_400_000L, evening, zone).reset());
+		check("may give with a credit", RecommendRules.mayGive(40, new Credits(5, 1, 0L, false), false, false, 10));
+		check("no credit, low level, target at 255, or already given: no", !RecommendRules.mayGive(40, new Credits(5, 0, 0L, false), false, false, 10) && !RecommendRules.mayGive(9, new Credits(5, 3, 0L, false), false, false, 10) && !RecommendRules.mayGive(40, new Credits(5, 3, 0L, false), false, false, 255) && !RecommendRules.mayGive(40, new Credits(5, 3, 0L, false), true, false, 10));
+		check("AltRecommend allows the same target again", RecommendRules.mayGive(40, new Credits(5, 3, 0L, false), true, true, 10));
 		final long next = RecommendRules.nextCheckMs(DICE);
 		check("it looks again in 10 to 60 minutes", (next >= 600_000L) && (next <= 3_600_000L));
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");

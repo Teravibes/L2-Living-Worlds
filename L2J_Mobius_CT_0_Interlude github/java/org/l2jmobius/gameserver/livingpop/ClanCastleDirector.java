@@ -31,13 +31,18 @@ import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.config.FeatureConfig;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
+import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.managers.CastleManager;
 import org.l2jmobius.gameserver.managers.CastleManorManager;
+import org.l2jmobius.gameserver.managers.MercTicketManager;
 import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.instance.Door;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.clan.ClanAccess;
+import org.l2jmobius.gameserver.model.Location;
+import org.l2jmobius.gameserver.geoengine.GeoEngine;
+import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.sevensigns.SevenSigns;
 import org.l2jmobius.gameserver.model.siege.Castle;
@@ -169,6 +174,7 @@ final class ClanCastleDirector
 				{
 					tax(clan, castle, leader, live, now);
 					defend(clan, castle, leader, live, now);
+					mercenaries(clan, castle, leader, live, now);
 					crown(clan, castle, leader, live, now);
 				}
 				manor(clan, castle, leader, live, hunterLevels, now);
@@ -252,6 +258,106 @@ final class ClanCastleDirector
 			}
 			note(clan, leader, now, "Reinforced " + castle.getName() + "'s " + KIND_NAMES[upgrade.kind()] + " to level " + upgrade.level() + " for " + DecisionLog.num(upgrade.price()) + " adena before the siege");
 		}
+	}
+
+	/**
+	 * Places a few mercenary tickets in the keep when a siege is near, after the upgrades, paying the cheapest allowed ticket's price from the
+	 * treasury above the reserve. The checks are the ticket handler's (handlers.items.MercTicket: the lord, no siege running, the Seven Signs
+	 * period and seal, the castle and type limits, the distance between tickets) and the placing is MercTicketManager.addTicket.
+	 * shortcut: the spots are the owner restart points of the castle's zone and four steps of {@link #MERC_STEP} around each (kept if the
+	 * geodata lets one walk there and the server's distance rule passes), not a chosen defensive line; pick spots from the siege layout later.
+	 */
+	private void mercenaries(Clan clan, Castle castle, ColdBot leader, Player live, long now)
+	{
+		final long start = castle.getSiege().getSiegeDate().getTimeInMillis();
+		if (((live != null) && (!live.hasAccess(ClanAccess.CASTLE_MERCENARIES) || !live.isCastleLord(castle.getResidenceId()))) || (start < System.currentTimeMillis()) || (start > (System.currentTimeMillis() + ClanCastleRules.DEFENSE_LEAD_MS)) || (SevenSigns.getInstance().getCurrentPeriod() != SevenSigns.PERIOD_SEAL_VALIDATION))
+		{
+			return;
+		}
+		final MercTicketManager tickets = MercTicketManager.getInstance();
+		final int[] all = tickets.getItemIds();
+		final int perCastle = all.length / 9;
+		final int[] ids = java.util.Arrays.copyOfRange(all, (castle.getResidenceId() - 1) * perCastle, castle.getResidenceId() * perCastle);
+		final int seal = SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE);
+		final int ticket = ClanCastleRules.cheapestTicket(ids, id -> (seal == SevenSigns.CABAL_DAWN) || ((seal == SevenSigns.CABAL_DUSK) ? SevenSigns.getInstance().checkIsRookiePostingTicket(id) : !SevenSigns.getInstance().checkIsDawnPostingTicket(id)), ClanCastleDirector::ticketPrice);
+		if (ticket == 0)
+		{
+			return;
+		}
+		int placed = 0;
+		for (org.l2jmobius.gameserver.model.item.instance.Item item : tickets.getDroppedTickets())
+		{
+			if (tickets.getTicketCastleId(item.getId()) == castle.getResidenceId())
+			{
+				placed++;
+			}
+		}
+		final int price = ticketPrice(ticket);
+		int bought = 0;
+		for (Location spot : mercSpots(castle))
+		{
+			if ((bought >= ClanCastleRules.mercCount(castle.getTreasury(), price, placed + bought, ClanCastleRules.MERC_CAP)) || tickets.isAtCasleLimit(ticket) || tickets.isAtTypeLimit(ticket))
+			{
+				break;
+			}
+			if (tickets.isTooCloseToAnotherTicket(spot.getX(), spot.getY(), spot.getZ()))
+			{
+				continue;
+			}
+			// shortcut: the treasury is paid in two steps as in defend() (no lock against income landing between them).
+			if (!castle.addToTreasuryNoTax(-(long) price))
+			{
+				break;
+			}
+			if (tickets.addTicket(ticket, castle, spot.getX(), spot.getY(), spot.getZ(), 0) < 0)
+			{
+				castle.addToTreasuryNoTax(price); // not placed: the money goes back
+				break;
+			}
+			bought++;
+		}
+		if (bought > 0)
+		{
+			note(clan, leader, now, "Posted " + bought + " mercenaries (ticket " + ticket + ") at " + castle.getName() + " for " + DecisionLog.num((long) bought * price) + " adena before the siege");
+		}
+	}
+
+	/** How far a spot is from its restart point, in game units (the server keeps tickets 25 apart). */
+	private static final int MERC_STEP = 40;
+
+	/** @return the spots in the keep to try, the restart points first and then their neighbours the geodata lets one walk to */
+	private static List<Location> mercSpots(Castle castle)
+	{
+		final List<Location> spots = new ArrayList<>();
+		final int[][] steps =
+		{
+			{0, 0},
+			{MERC_STEP, 0},
+			{0, MERC_STEP},
+			{-MERC_STEP, 0},
+			{0, -MERC_STEP}
+		};
+		for (int[] step : steps)
+		{
+			for (Location base : castle.getResidenceZone().getSpawns())
+			{
+				final int x = base.getX() + step[0];
+				final int y = base.getY() + step[1];
+				if (((step[0] != 0) || (step[1] != 0)) && (!GeoEngine.getInstance().canMoveToTarget(base.getX(), base.getY(), base.getZ(), x, y, base.getZ(), 0) || (CastleManager.getInstance().getCastle(x, y, base.getZ()) != castle)))
+				{
+					continue;
+				}
+				spots.add(new Location(x, y, base.getZ()));
+			}
+		}
+		return spots;
+	}
+
+	/** @return the ticket's price (the item's own, as the merchant sells it), 0 when it has none */
+	private static int ticketPrice(int itemId)
+	{
+		final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
+		return (template == null) ? 0 : template.getReferencePrice();
 	}
 
 	/** @return 1 outer gate, 2 inner gate, 3 wall, 0 for any other door (the chamberlain's door lists name these, see Doors.xml) */

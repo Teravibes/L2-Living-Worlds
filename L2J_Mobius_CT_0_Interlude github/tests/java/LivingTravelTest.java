@@ -7024,6 +7024,8 @@ public class LivingTravelTest
 
 	private static void testClanCastleRules()
 	{
+		check("castle mercenaries: the cheapest allowed ticket wins (lowest id on a tie), none when nothing is allowed or priced", (ClanCastleRules.cheapestTicket(new int[]{1, 2, 3, 4}, id -> id != 2, id -> (id == 4) ? 0 : (id == 3) ? 10 : 20) == 3) && (ClanCastleRules.cheapestTicket(new int[]{5, 6}, id -> true, id -> 7) == 5) && (ClanCastleRules.cheapestTicket(new int[]{5}, id -> false, id -> 7) == 0));
+		check("castle mercenaries: bought up to the cap less those placed, only from the treasury above the reserve", (ClanCastleRules.mercCount(10_000_000L, 50_000, 0, 5) == 5) && (ClanCastleRules.mercCount(10_000_000L, 50_000, 3, 5) == 2) && (ClanCastleRules.mercCount(10_000_000L, 50_000, 5, 5) == 0) && (ClanCastleRules.mercCount(1_100_000L, 50_000, 0, 5) == 2) && (ClanCastleRules.mercCount(900_000L, 50_000, 0, 5) == 0) && (ClanCastleRules.mercCount(10_000_000L, 0, 0, 5) == 0));
 		check("castle tax limit follows the Seal of Strife: Dawn 25, Dusk 5, none 15", (ClanCastleRules.taxLimit(true, false) == 25) && (ClanCastleRules.taxLimit(false, true) == 5) && (ClanCastleRules.taxLimit(false, false) == 15));
 		final int greedy = ClanCastleRules.taxPick(new BotTraits(0, 100, 50, 100), 15);
 		final int kind = ClanCastleRules.taxPick(new BotTraits(100, 0, 50, 0), 15);

@@ -312,11 +312,21 @@ public class MercTicketManager
 	 */
 	public int addTicket(int itemId, Player player)
 	{
-		final int x = player.getX();
-		final int y = player.getY();
-		final int z = player.getZ();
-		final int heading = player.getHeading();
-		final Castle castle = CastleManager.getInstance().getCastle(player);
+		return addTicket(itemId, CastleManager.getInstance().getCastle(player), player.getX(), player.getY(), player.getZ(), player.getHeading());
+	}
+	
+	/**
+	 * The same as {@link #addTicket(int, Player)} for a spot given as a place, so a lord that is not standing there (a living clan's) places it too.
+	 * @param itemId the ticket
+	 * @param castle the castle the spot is in
+	 * @param x
+	 * @param y
+	 * @param z
+	 * @param heading
+	 * @return the id of the mercenary npc, or -1 if it fails
+	 */
+	public int addTicket(int itemId, Castle castle, int x, int y, int z, int heading)
+	{
 		if (castle == null)
 		{
 			return -1;

@@ -22,6 +22,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.IntBinaryOperator;
+import java.util.function.IntPredicate;
+import java.util.function.IntUnaryOperator;
 
 /**
  * What a living clan that holds a castle decides about it: the tax rate, the next manor period and the door and wall upgrades before a siege.
@@ -71,6 +73,9 @@ public final class ClanCastleRules
 	};
 	/** A lord upgrades when the siege starts within this long (MANUAL). */
 	public static final long DEFENSE_LEAD_MS = 3L * 24L * 3_600_000L;
+
+	/** The most mercenary tickets a lord has placed at its castle before a siege (MANUAL; the server's own per-castle and per-type limits still apply). */
+	public static final int MERC_CAP = 5;
 
 	private ClanCastleRules()
 	{
@@ -308,5 +313,44 @@ public final class ClanCastleRules
 			}
 		}
 		return plan;
+	}
+
+	/**
+	 * @param ids the castle's mercenary tickets
+	 * @param allowed whether the server lets the lord place the ticket now (the seal and period rules of the ticket's handler)
+	 * @param price the ticket's price, 0 when it has none
+	 * @return the cheapest allowed ticket (the lowest id among equals), 0 when none
+	 */
+	public static int cheapestTicket(int[] ids, IntPredicate allowed, IntUnaryOperator price)
+	{
+		int best = 0;
+		int bestPrice = Integer.MAX_VALUE;
+		for (int id : ids)
+		{
+			final int cost = price.applyAsInt(id);
+			if ((cost > 0) && allowed.test(id) && ((cost < bestPrice) || ((cost == bestPrice) && (id < best))))
+			{
+				best = id;
+				bestPrice = cost;
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * @param treasury the castle's treasury
+	 * @param price the ticket's price
+	 * @param placed the tickets already at the castle
+	 * @param cap the most the lord wants there
+	 * @return how many more tickets to buy: up to the cap, with the treasury above the reserve paying for them
+	 */
+	public static int mercCount(long treasury, int price, int placed, int cap)
+	{
+		if (price <= 0)
+		{
+			return 0;
+		}
+		final long spendable = treasury - reserve(treasury);
+		return (int) Math.max(0L, Math.min(cap - placed, spendable / price));
 	}
 }

@@ -7145,21 +7145,34 @@ public class LivingTravelTest
 		check("the seller's packing: 1, 2, 16, 17 and 20", java.util.Arrays.equals(new int[] { 1 + 2 + 32768, 1 + 8 }, packed(1, 2, 16, 17, 20)));
 		final long[] jackpot = { 0L };
 		final int[] draw = { 5 };
-		final boolean[] live = { true };
 		final boolean[] drawn = { true };
-		final boolean[] held = { true };
+		final boolean[] issueFails = { false };
+		final Set<Integer> items = new HashSet<>(); // the ticket items that exist
 		BotLottery.install(new BotLottery.Desk()
 		{
+			private int next = 100;
+
 			@Override
-			public boolean live(ColdBot bot)
+			public int issue(ColdBot bot, int d, int enchant, int type2)
 			{
-				return live[0];
+				if (issueFails[0])
+				{
+					return 0;
+				}
+				items.add(++next);
+				return next;
 			}
 
 			@Override
-			public boolean holds(ColdBot bot, int d, int enchant, int type2)
+			public boolean holds(ColdBot bot, int objectId)
 			{
-				return held[0];
+				return items.contains(objectId);
+			}
+
+			@Override
+			public void remove(ColdBot bot, int objectId)
+			{
+				items.remove(objectId);
 			}
 
 			@Override
@@ -7218,20 +7231,24 @@ public class LivingTravelTest
 		plain.setId(plainId);
 		plain.setAdena(1_000_000L);
 		BotLottery.visit(plain, "Giran", 1_000_000L, NOW0, always, events);
-		check("a bot without the streak buys no ticket", (plain.getLottoTicket() == null) && (plain.getAdena() == 1_000_000L));
+		check("a bot without the streak buys no ticket", (plain.getLottoTicket() == null) && (plain.getAdena() == 1_000_000L) && items.isEmpty());
 		final ColdBot gambler = new ColdBot();
 		gambler.setId(gamblerId);
 		gambler.setAdena(1_000_000L);
 		BotLottery.visit(gambler, "Dark Elf Village", 1_000_000L, NOW0, always, events);
 		check("no ticket where there is no seller", gambler.getLottoTicket() == null);
+		issueFails[0] = true;
 		BotLottery.visit(gambler, "Giran", 1_000_000L, NOW0, always, events);
-		check("a gambler pays the price into the jackpot and holds the ticket", (gambler.getAdena() == 998_000L) && (jackpot[0] == 2000L) && gambler.getLottoTicket().startsWith("5:"));
+		check("a bot that cannot hold the ticket item pays nothing", (gambler.getAdena() == 1_000_000L) && (jackpot[0] == 0L) && (gambler.getLottoTicket() == null));
+		issueFails[0] = false;
 		BotLottery.visit(gambler, "Giran", 1_000_000L, NOW0, always, events);
-		check("it holds one ticket until the draw is over", (gambler.getAdena() == 998_000L) && (jackpot[0] == 2000L));
+		check("a gambler (cold or hot alike) gets a real ticket item, pays the price into the jackpot and holds it", (gambler.getAdena() == 998_000L) && (jackpot[0] == 2000L) && gambler.getLottoTicket().startsWith("5:") && (items.size() == 1));
+		BotLottery.visit(gambler, "Giran", 1_000_000L, NOW0, always, events);
+		check("it holds one ticket until the draw is over", (gambler.getAdena() == 998_000L) && (jackpot[0] == 2000L) && (items.size() == 1));
 		final ColdBot reloaded = new ColdBot();
 		reloaded.setId(gamblerId);
 		reloaded.setStatsJson(gambler.getStatsJson());
-		check("the ticket survives a restart", gambler.getLottoTicket().equals(reloaded.getLottoTicket()));
+		check("the ticket and its item id survive a restart", gambler.getLottoTicket().equals(reloaded.getLottoTicket()));
 		draw[0] = 6;
 		BotLottery.visit(gambler, "Giran", 1_000_000L, NOW0, new Random()
 		{
@@ -7241,37 +7258,27 @@ public class LivingTravelTest
 				return bound - 1;
 			}
 		}, events);
-		check("after the draw the server's prize is paid and the ticket goes", (gambler.getAdena() == 998_700L) && (gambler.getLottoTicket() == null));
-		// A cold bot buys nothing and loses a ticket it somehow holds (the draw counts only real items).
-		live[0] = false;
-		final ColdBot cold = new ColdBot();
-		cold.setId(gamblerId);
-		cold.setAdena(1_000_000L);
-		BotLottery.visit(cold, "Giran", 1_000_000L, NOW0, always, events);
-		check("a cold bot buys no ticket", (cold.getLottoTicket() == null) && (cold.getAdena() == 1_000_000L));
-		cold.setLottoTicket("5:1:1:" + NOW0);
-		BotLottery.visit(cold, "Giran", 1_000_000L, NOW0, always, events);
-		check("a cold bot's ticket is dropped, not paid", (cold.getLottoTicket() == null) && (cold.getAdena() == 1_000_000L));
-		live[0] = true;
+		check("after the draw the server's prize is paid and the ticket item is deleted", (gambler.getAdena() == 998_700L) && (gambler.getLottoTicket() == null) && items.isEmpty());
 		final ColdBot stale = new ColdBot();
 		stale.setId(gamblerId);
 		stale.setAdena(1_000_000L);
-		stale.setLottoTicket("9:1:1:" + NOW0);
+		items.add(7);
+		stale.setLottoTicket("9:1:1:" + NOW0 + ":7");
 		BotLottery.visit(stale, "Giran", 1_000_000L, NOW0, always, events);
-		check("a ticket from a draw ahead of the lottery (a reset) is dropped", (stale.getLottoTicket() == null) && (stale.getAdena() == 1_000_000L));
-		stale.setLottoTicket("3:1:1:" + NOW0);
+		check("a ticket from a draw ahead of the lottery (a reset) is dropped unpaid and its item deleted", (stale.getLottoTicket() == null) && (stale.getAdena() == 1_000_000L) && items.isEmpty());
+		items.add(7);
+		stale.setLottoTicket("3:1:1:" + NOW0 + ":7");
 		BotLottery.visit(stale, "Giran", 1_000_000L, NOW0 + BotLottery.KEEP_MS + 1L, always, events);
-		check("a ticket older than two weeks is dropped unpaid", (stale.getAdena() == 1_000_000L) && ((stale.getLottoTicket() == null) || stale.getLottoTicket().startsWith("6:")));
-		stale.setAdena(1_000_000L);
-		stale.setLottoTicket("3:1:1:" + NOW0);
-		held[0] = false;
+		check("a ticket older than two weeks is dropped unpaid", (stale.getAdena() == 1_000_000L) && (stale.getLottoTicket() == null) && items.isEmpty());
+		stale.setLottoTicket("3:1:1:" + NOW0 + ":8");
 		BotLottery.visit(stale, "Giran", 1_000_000L, NOW0, always, events);
-		check("a row ticket whose item is gone is dropped unpaid", stale.getAdena() == 1_000_000L);
-		held[0] = true;
-		stale.setLottoTicket("3:1:1:" + NOW0);
+		check("a row ticket whose item is gone is dropped unpaid", (stale.getAdena() == 1_000_000L) && (stale.getLottoTicket() == null));
+		items.add(7);
+		stale.setLottoTicket("3:1:1:" + NOW0 + ":7");
 		drawn[0] = false;
 		BotLottery.visit(stale, "Giran", 1_000_000L, NOW0, always, events);
-		check("a draw missing at claim drops the ticket unpaid", (stale.getAdena() == 1_000_000L) && (stale.getLottoTicket() == null));
+		check("a draw missing at claim drops the ticket and its item unpaid", (stale.getAdena() == 1_000_000L) && (stale.getLottoTicket() == null) && items.isEmpty());
+		check("a damaged saved ticket reads as none", (BotLottery.parse("5:1:1:2") == null) && (BotLottery.parse("a:b") == null) && (BotLottery.parse("5:1:1:2:3").length == 5));
 		BotLottery.install(null);
 	}
 

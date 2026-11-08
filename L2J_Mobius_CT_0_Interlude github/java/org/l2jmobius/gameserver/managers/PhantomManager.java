@@ -2882,11 +2882,6 @@ public class PhantomManager implements IXmlReader
 			return true;
 		}
 		livingStopFishing(phantom); // the rod is never saved on the character
-		// A bot's lottery ticket is a real item the draw counts: it is destroyed here so no ticket row is left for a character that is cold (its row drops the ticket).
-		for (Item ticket : phantom.getInventory().getAllItemsByItemId(4442))
-		{
-			phantom.destroyItem(ItemProcessType.FEE, ticket, null, false);
-		}
 
 		final int objectId = phantom.getObjectId();
 		final String name = phantom.getName(); // capture before deleteMe, so the cool log line can still name it

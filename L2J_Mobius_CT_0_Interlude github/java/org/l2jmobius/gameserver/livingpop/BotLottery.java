@@ -35,11 +35,18 @@ public final class BotLottery
 	/** The server's lottery, as the ticket seller sees it. */
 	public interface Desk
 	{
-		/** @return whether the bot is a live character now (the server's draw counts only real ticket items, so only a live bot plays) */
-		boolean live(ColdBot bot);
+		/**
+		 * Gives the bot a real Lottery Ticket item (on its live character when hot, as a stored row of its own character when cold),
+		 * the way the seller makes it, so the server's draw counts it.
+		 * @return the ticket item's object id, or 0 when it could not be made (the bot then pays nothing)
+		 */
+		int issue(ColdBot bot, int draw, int enchant, int type2);
 
-		/** @return whether the live character holds that ticket as a real item the draw counts */
-		boolean holds(ColdBot bot, int draw, int enchant, int type2);
+		/** @return whether the bot still holds that ticket item */
+		boolean holds(ColdBot bot, int objectId);
+
+		/** Deletes the bot's ticket item (claimed, stale or lost track of), live or stored. */
+		void remove(ColdBot bot, int objectId);
 
 		/** @return whether that draw has been held, so its ticket can be checked */
 		boolean drawn(int draw);
@@ -153,10 +160,10 @@ public final class BotLottery
 	}
 
 	/**
-	 * One town visit of a live (hot) gambler: a held ticket is dropped when it is stale, from a reset lottery or not a real item;
-	 * one whose draw is over is claimed (the server's prize joins the purse, the ticket goes); then a gambler with no ticket may
-	 * buy one. A cold bot holds and buys nothing: the server's draw counts tickets only as real items of a character, and it
-	 * reserves prize shares from those counts, so a ticket kept only in the bot's row would be paid from nowhere.
+	 * One town visit of a gambler: a held ticket is dropped (item deleted, nothing paid) when it is stale, from a reset lottery or
+	 * gone from the bot; one whose draw is over is claimed (the server's prize joins the purse, the item is deleted); then a gambler
+	 * with no ticket may buy one. The ticket is always a real item the server's draw counts (see {@link Desk#issue}), so the
+	 * prizes it reserves cover what is paid out. Only gamblers ever get a stored character for it.
 	 * @param bot the bot
 	 * @param town the town it is in
 	 * @param spare its adena above its reserve
@@ -167,20 +174,23 @@ public final class BotLottery
 	public static void visit(ColdBot bot, String town, long spare, long now, Random random, List<DecisionLog.Event> events)
 	{
 		final Desk desk = _desk;
-		if (desk == null)
+		if ((desk == null) || !isGambler(bot.getId()))
 		{
 			return;
 		}
-		// shortcut: only a live bot gambles (cold bots have no character to hold the real ticket item the server's draw counts), when cold bots should play, give each a character row and write the items row as the seller does
-		final boolean live = desk.live(bot);
 		final long[] held = parse(bot.getLottoTicket());
-		if ((held != null) && (!live || (held[0] > desk.draw()) || ((now - held[3]) > KEEP_MS) || !desk.holds(bot, (int) held[0], (int) held[1], (int) held[2])))
+		if (held != null)
 		{
-			bot.setLottoTicket(null);
-			events.add(new DecisionLog.Event(null, "Lost its lottery ticket for draw " + held[0] + " (" + (live ? "reset, too old or gone from its bag" : "no longer live") + ")"));
-			return;
+			final int objectId = (int) held[4];
+			if ((held[0] > desk.draw()) || ((now - held[3]) > KEEP_MS) || !desk.holds(bot, objectId))
+			{
+				desk.remove(bot, objectId);
+				bot.setLottoTicket(null);
+				events.add(new DecisionLog.Event(null, "Lost its lottery ticket for draw " + held[0] + " (reset, too old or gone from its bag)"));
+				return;
+			}
 		}
-		if ((town == null) || !TOWNS.contains(town) || !isGambler(bot.getId()) || !live)
+		if ((town == null) || !TOWNS.contains(town))
 		{
 			return;
 		}
@@ -193,11 +203,13 @@ public final class BotLottery
 			if (!desk.drawn((int) held[0]))
 			{
 				LOGGER.warning("BotLottery: no finished draw " + held[0] + " in the lottery table for bot " + bot.getId() + ", ticket dropped");
+				desk.remove(bot, (int) held[4]);
 				bot.setLottoTicket(null);
 				events.add(new DecisionLog.Event(null, "Its lottery ticket for draw " + held[0] + " has no draw on record and was dropped"));
 				return;
 			}
 			final long prize = Math.max(0L, desk.prize((int) held[0], (int) held[1], (int) held[2]));
+			desk.remove(bot, (int) held[4]);
 			bot.setLottoTicket(null);
 			if (prize > 0L)
 			{
@@ -212,16 +224,22 @@ public final class BotLottery
 			return;
 		}
 		final int[] ticket = pick(random);
+		final int draw = desk.draw();
+		final int objectId = desk.issue(bot, draw, ticket[0], ticket[1]); // the item first: a bot that cannot hold one pays nothing
+		if (objectId <= 0)
+		{
+			return;
+		}
 		bot.setAdena(bot.getAdena() - price);
 		desk.sold(price);
 		EconomyLedger.get().money(EconomyLedger.Flow.LOTTERY_TICKETS, bot, town, price);
-		bot.setLottoTicket(desk.draw() + ":" + ticket[0] + ":" + ticket[1] + ":" + now);
-		events.add(new DecisionLog.Event(null, "Bought a lottery ticket for draw " + desk.draw() + " in " + town + " for " + DecisionLog.num(price) + " adena, numbers " + numbers(ticket[0], ticket[1])));
+		bot.setLottoTicket(draw + ":" + ticket[0] + ":" + ticket[1] + ":" + now + ":" + objectId);
+		events.add(new DecisionLog.Event(null, "Bought a lottery ticket for draw " + draw + " in " + town + " for " + DecisionLog.num(price) + " adena, numbers " + numbers(ticket[0], ticket[1])));
 	}
 
 	/**
 	 * @param text a saved ticket ("draw:enchant:type2")
-	 * @return [draw, enchant, type2, boughtAt] (the last as a long in index 3 of a long array), or null when there is none or it cannot be read
+	 * @return [draw, enchant, type2, boughtAt, itemObjectId], or null when there is none or it cannot be read
 	 */
 	public static long[] parse(String text)
 	{
@@ -232,12 +250,13 @@ public final class BotLottery
 		final String[] f = text.split(":");
 		try
 		{
-			return (f.length == 4) ? new long[]
+			return (f.length == 5) ? new long[]
 			{
 				Integer.parseInt(f[0]),
 				Integer.parseInt(f[1]),
 				Integer.parseInt(f[2]),
-				Long.parseLong(f[3])
+				Long.parseLong(f[3]),
+				Integer.parseInt(f[4])
 			} : null;
 		}
 		catch (NumberFormatException e)

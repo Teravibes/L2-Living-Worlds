@@ -1598,7 +1598,6 @@ public class HotColdHandoff
 		final int classId = bot.getClassId();
 		final String skills = bot.getSkills();
 		final String gear = bot.getGear();
-		final String lotto = bot.getLottoTicket();
 
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		ColdLife.advance(bot, now, 0L, life, events);
@@ -1752,11 +1751,6 @@ public class HotColdHandoff
 		{
 			phantoms.livingWearGear(player, LivingGear.items(LivingGear.decode(bot.getGear())));
 		}
-		// A lottery ticket bought or claimed on this visit: the live character gets the real ticket item the seller would give, or loses it (the purse follows below).
-		if (!java.util.Objects.equals(lotto, bot.getLottoTicket()))
-		{
-			syncLotteryTicket(player, bot.getLottoTicket());
-		}
 		// Shopping, a gatekeeper fee or a new potion grade for its level: bring the live inventory in line with the row.
 		final int gearTierNow = bot.getGearTier();
 		if ((adena != bot.getAdena()) || (soulshots != bot.getSoulshots()) || !potions.equals(bot.encodePotions()) || (arrowItem != bot.getArrowItem()) || (arrows != bot.getArrows()) || (escapes != bot.getEscapes()) || (gearTier != gearTierNow))
@@ -1795,25 +1789,6 @@ public class HotColdHandoff
 	{
 		final HotEntry entry = _hot.get(bot.getId());
 		return (entry == null) ? null : entry._player;
-	}
-
-	/** Puts the live character's lottery ticket item (Lottery Ticket 4442: draw, packed numbers) in line with the row's ticket, as the seller's own purchase makes it; none when the row holds none. */
-	private static void syncLotteryTicket(Player player, String ticket)
-	{
-		for (org.l2jmobius.gameserver.model.item.instance.Item old : player.getInventory().getAllItemsByItemId(4442))
-		{
-			player.destroyItem(ItemProcessType.FEE, old, null, false);
-		}
-		final long[] held = BotLottery.parse(ticket);
-		if (held != null)
-		{
-			final org.l2jmobius.gameserver.model.item.instance.Item item = new org.l2jmobius.gameserver.model.item.instance.Item(org.l2jmobius.gameserver.managers.IdManager.getInstance().getNextId(), 4442);
-			item.setCount(1);
-			item.setCustomType1((int) held[0]);
-			item.setEnchantLevel((int) held[1]);
-			item.setCustomType2((int) held[2]);
-			player.getInventory().addItem(ItemProcessType.QUEST, item, player, null);
-		}
 	}
 
 	/**
@@ -2957,9 +2932,6 @@ public class HotColdHandoff
 							applyCarried(phantom, bot.getCarriedState()); // its charges, self buffs and servitor go with it
 							PhantomManager.getInstance().setLivingPack(phantom, bot.getPackSize()); // its pack verdict: the hot gatherPack pulls that many
 						}
-						// A ticket from an earlier spell (or one the character kept through a crash) is not carried over: cooling destroys the item, and a row ticket without its item the draw counts would be paid from nothing.
-						syncLotteryTicket(phantom, null);
-						bot.setLottoTicket(null);
 						final HotEntry entry = new HotEntry(bot);
 						entry._player = phantom;
 						entry._errandStep = errandStep;

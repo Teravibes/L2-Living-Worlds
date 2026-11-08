@@ -72,7 +72,7 @@ public class ColdBot
 	private volatile BotTraits _traits; // its personality, saved in stats_json; rolled from its id the first time it is asked for
 	private final PartyHistory _partners = new PartyHistory(); // who it partied with, saved in stats_json
 	private final ClanLife _clanLife = new ClanLife(); // its time in clans (joined, left, mood), saved in stats_json
-	private volatile String _lottoTicket; // its lottery ticket ("draw:enchant:type2") until the draw is over, saved in stats_json
+	private volatile String _lottoTicket; // its lottery ticket ("draw:enchant:type2:boughtAt:itemObjectId") until the draw is over, saved in stats_json
 	private final ShoutLog _shouts = new ShoutLog(); // what it last shouted about and its shout cooldowns, saved in stats_json
 	private final Relationships _relationships = new Relationships(); // what it remembers about real players, saved in its own column (relationships)
 	private volatile long _soulshots;
@@ -1665,7 +1665,7 @@ public class ColdBot
 		return _partners;
 	}
 
-	/** @return its lottery ticket ("draw:enchant:type2"), or null when it holds none */
+	/** @return its lottery ticket (see BotLottery.parse), or null when it holds none */
 	public String getLottoTicket()
 	{
 		return _lottoTicket;

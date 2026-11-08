@@ -7048,6 +7048,7 @@ public class LivingTravelTest
 		final ClanCastleRules.ManorPlan poor = ClanCastleRules.manorPlan(List.of(busy, sold), 10_000L);
 		check("manor plan costs at most half the treasury, and nothing is planned from an empty treasury or a world with no demand", (poor.cost() <= 5_000L) && (poor.cost() > 0L) && ClanCastleRules.manorPlan(List.of(busy), 0L).isEmpty() && ClanCastleRules.manorPlan(List.of(idle), 100_000_000L).isEmpty());
 		check("manor price: the reference inside the range, never 0", (ClanCastleRules.price(2, 5, 10) == 5) && (ClanCastleRules.price(50, 5, 10) == 10) && (ClanCastleRules.price(0, 0, 0) == 1));
+		check("door upgrade price follows the Seal of Strife: x3 Dusk, x0.8 Dawn, as the chamberlain's", (ClanCastleRules.sealPrice(3_000_000, false, false) == 3_000_000) && (ClanCastleRules.sealPrice(3_000_000, true, false) == 2_400_000) && (ClanCastleRules.sealPrice(750_000, false, true) == 2_250_000) && (ClanCastleRules.sealPrice(1_600_001, true, false) == 1_280_000));
 		final int[] none =
 		{
 			0,

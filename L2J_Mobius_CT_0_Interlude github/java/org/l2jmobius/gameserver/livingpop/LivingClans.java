@@ -542,6 +542,11 @@ public final class LivingClans
 		{
 			return;
 		}
+		final Clan lord = ClanTable.getInstance().getClan(clanId);
+		if ((lord != null) && (lord.getCastleId() > 0) && (lord.getLeaderId() == bot.getCharId()) && (held.getOrDefault(ClanCastleDirector.CROWN, 0L) > 0L))
+		{
+			keep.merge(ClanCastleDirector.CROWN, held.get(ClanCastleDirector.CROWN), Math::max); // the lord's crown is never sold
+		}
 		final Map<Integer, Long> wants = WANTS.getOrDefault(clanId, Map.of());
 		final boolean share = GOALS.shareGear() && (context.gear() != null);
 		for (Map.Entry<Integer, Long> entry : held.entrySet())

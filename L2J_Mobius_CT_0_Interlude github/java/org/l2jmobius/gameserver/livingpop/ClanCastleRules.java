@@ -249,6 +249,18 @@ public final class ClanCastleRules
 	}
 
 	/**
+	 * The chamberlain's price after the Seal of Strife (CastleChamberlain.getDoorUpgradePrice): triple under Dusk, 0.8 under Dawn (truncated).
+	 * @param base the configured price
+	 * @param dawn whether Dawn owns the seal
+	 * @param dusk whether Dusk owns the seal
+	 * @return the price
+	 */
+	public static int sealPrice(int base, boolean dawn, boolean dusk)
+	{
+		return dusk ? base * 3 : dawn ? (int) (base * 0.8) : base;
+	}
+
+	/**
 	 * @param treasury the castle's treasury
 	 * @return what the lord keeps of it whatever it spends on defence
 	 */

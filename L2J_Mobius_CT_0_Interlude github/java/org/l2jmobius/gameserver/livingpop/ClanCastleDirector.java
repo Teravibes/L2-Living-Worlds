@@ -63,7 +63,7 @@ final class ClanCastleDirector
 	private static final Logger LOGGER = Logger.getLogger(ClanCastleDirector.class.getName());
 
 	/** The Lord's Crown (CastleChamberlain.CROWN). */
-	private static final int CROWN = 6841;
+	static final int CROWN = 6841;
 	private static final String[] KIND_NAMES =
 	{
 		"",
@@ -79,8 +79,12 @@ final class ClanCastleDirector
 
 	private final LivingClans _clans;
 	private final ColdBotDao _dao;
+	// Everything below is timed on the real clock (System.currentTimeMillis), never the sim clock the pass gets as now: the siege date, the manor
+	// window and the tax rest are the server's real calendar time, and the sim clock (LivingClock) can run faster.
 	private final Map<Integer, Long> _taxAt = new ConcurrentHashMap<>();
-	private final Map<Integer, Long> _planned = new ConcurrentHashMap<>();
+	private final Map<Integer, String> _planned = new ConcurrentHashMap<>();
+	private final Map<Integer, Integer> _owner = new ConcurrentHashMap<>();
+	private final Map<Integer, String> _written = new ConcurrentHashMap<>();
 	private final Map<Integer, Sales> _sales = new ConcurrentHashMap<>();
 	private final Set<Long> _crowned = ConcurrentHashMap.newKeySet();
 
@@ -152,6 +156,14 @@ final class ClanCastleDirector
 				{
 					return; // the character changed hands: a later pass decides again
 				}
+				final Integer before = _owner.put(castle.getResidenceId(), clan.getId());
+				if ((before != null) && (before != clan.getId()))
+				{
+					_taxAt.remove(castle.getResidenceId()); // a new owner starts without the old one's memory
+					_planned.remove(castle.getResidenceId());
+					_sales.remove(castle.getResidenceId());
+					_written.remove(castle.getResidenceId());
+				}
 				final boolean siege = castle.getSiege().isInProgress();
 				if (!siege)
 				{
@@ -177,14 +189,20 @@ final class ClanCastleDirector
 		final int owner = SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE);
 		final int limit = ClanCastleRules.taxLimit(owner == SevenSigns.CABAL_DAWN, owner == SevenSigns.CABAL_DUSK);
 		final int target = ClanCastleRules.taxPick(leader.getTraits(), limit);
+		final long real = System.currentTimeMillis();
 		final Long last = _taxAt.get(castle.getResidenceId());
-		final int set = ClanCastleRules.taxChange(castle.getTaxPercent(), target, limit, (last == null) ? Long.MAX_VALUE : (now - last));
+		if ((last == null) && (castle.getTaxPercent() > 0) && (castle.getTaxPercent() <= limit))
+		{
+			_taxAt.put(castle.getResidenceId(), real); // first sight (a restart): the rate may be a real officer's, leave it for a rest
+			return;
+		}
+		final int set = ClanCastleRules.taxChange(castle.getTaxPercent(), target, limit, (last == null) ? Long.MAX_VALUE : (real - last));
 		if (set < 0)
 		{
 			return;
 		}
 		castle.setTaxPercent(set);
-		_taxAt.put(castle.getResidenceId(), now);
+		_taxAt.put(castle.getResidenceId(), real);
 		note(clan, leader, now, "Set " + castle.getName() + "'s tax to " + set + "%");
 	}
 
@@ -192,7 +210,7 @@ final class ClanCastleDirector
 	private void defend(Clan clan, Castle castle, ColdBot leader, Player live, long now)
 	{
 		final long start = castle.getSiege().getSiegeDate().getTimeInMillis();
-		if (((live != null) && !live.hasAccess(ClanAccess.CASTLE_MANAGE_FUNCTIONS)) || (start < now) || (start > (now + ClanCastleRules.DEFENSE_LEAD_MS)))
+		if (((live != null) && !live.hasAccess(ClanAccess.CASTLE_MANAGE_FUNCTIONS)) || (start < System.currentTimeMillis()) || (start > (System.currentTimeMillis() + ClanCastleRules.DEFENSE_LEAD_MS)))
 		{
 			return;
 		}
@@ -222,6 +240,8 @@ final class ClanCastleDirector
 		}
 		for (ClanCastleRules.Upgrade upgrade : ClanCastleRules.defensePlan(castle.getTreasury(), current, ClanCastleDirector::doorPrice))
 		{
+			// shortcut: the treasury is read for the plan and paid in two steps with no lock against shop and tax income landing between them
+			// (addToTreasuryNoTax refuses if it fell short, which is the only check); upgrade by a core lock if this ever shows.
 			if (!castle.addToTreasuryNoTax(-(long) upgrade.price()))
 			{
 				return; // the treasury was less than it read
@@ -275,7 +295,7 @@ final class ClanCastleDirector
 			}
 		}
 		final int owner = SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE);
-		return (owner == SevenSigns.CABAL_DUSK) ? price * 3 : (owner == SevenSigns.CABAL_DAWN) ? (int) (price * 0.8) : price;
+		return ClanCastleRules.sealPrice(price, owner == SevenSigns.CABAL_DAWN, owner == SevenSigns.CABAL_DUSK);
 	}
 
 	private void crown(Clan clan, Castle castle, ColdBot leader, Player live, long now)
@@ -320,12 +340,21 @@ final class ClanCastleDirector
 		{
 			return;
 		}
-		// The window is one night (20:06 to 04:30 by default); its key is the day it opened on.
-		final long window = Math.floorDiv(System.currentTimeMillis() - (12L * 3_600_000L), 86_400_000L);
-		final Long planned = _planned.get(id);
-		if ((planned != null) && (planned == window))
+		// shortcut: the mode can flip to APPROVED between the check above and the writes below (the server's own packets race the same way);
+		// the write then lands in the next-period lists after the change and is read at the following one. Upgrade by taking the manor's lock.
+		// The window's key is the time the manor next changes mode (constant while the window is open, whatever the configured hours).
+		final String window = manor.getNextModeChange();
+		if (window.equals(_planned.get(id)))
 		{
 			return;
+		}
+		final List<SeedProduction> nextSeeds = orEmpty(manor.getSeedProduction(id, true));
+		final List<CropProcure> nextCrops = orEmpty(manor.getCropProcure(id, true));
+		final boolean empty = nextSeeds.isEmpty() && nextCrops.isEmpty();
+		if (!empty && !signature(nextSeeds, nextCrops).equals(_written.get(id)))
+		{
+			_planned.put(id, window);
+			return; // a real officer set this period's plan: leave it
 		}
 		_planned.put(id, window);
 		final Sales sales = _sales.getOrDefault(id, new Sales(Map.of(), Map.of()));
@@ -360,11 +389,9 @@ final class ClanCastleDirector
 		else
 		{
 			// Nothing to size from: the current period again, unless the next one is already set.
-			final List<SeedProduction> nextSeeds = manor.getSeedProduction(id, true);
-			final List<CropProcure> nextCrops = manor.getCropProcure(id, true);
-			if (((nextSeeds != null) && !nextSeeds.isEmpty()) || ((nextCrops != null) && !nextCrops.isEmpty()))
+			if (manor.getSeedProduction(id, false) == null || manor.getCropProcure(id, false) == null || manor.getManorCost(id, false) > (long) (castle.getTreasury() * ClanCastleRules.MANOR_SHARE))
 			{
-				return;
+				return; // the server blanked it as unaffordable at the change: do not arm it again
 			}
 			for (SeedProduction sp : orEmpty(manor.getSeedProduction(id, false)))
 			{
@@ -382,6 +409,7 @@ final class ClanCastleDirector
 		}
 		manor.setNextSeedProduction(seeds, id);
 		manor.setNextCropProcure(procure, id);
+		_written.put(id, signature(seeds, procure));
 		long seedCount = 0L;
 		for (SeedProduction sp : seeds)
 		{
@@ -393,6 +421,24 @@ final class ClanCastleDirector
 			cropCount += cp.getStartAmount();
 		}
 		note(clan, leader, now, "Set the next manor period of " + castle.getName() + ": " + DecisionLog.num(seedCount) + " seeds, " + DecisionLog.num(cropCount) + " crops" + how);
+	}
+
+	/**
+	 * What a plan holds, to tell the bot's own plan from an officer's. The content, not the list objects: at the period change the server copies
+	 * the next-period lists into new ones with the amounts reset, so the bot's plan is the same plan in a new list.
+	 */
+	private static String signature(List<SeedProduction> seeds, List<CropProcure> crops)
+	{
+		final StringBuilder sb = new StringBuilder();
+		for (SeedProduction sp : seeds)
+		{
+			sb.append('s').append(sp.getId()).append(':').append(sp.getStartAmount()).append(':').append(sp.getPrice()).append(';');
+		}
+		for (CropProcure cp : crops)
+		{
+			sb.append('c').append(cp.getId()).append(':').append(cp.getStartAmount()).append(':').append(cp.getPrice()).append(';');
+		}
+		return sb.toString();
 	}
 
 	private static <T> List<T> orEmpty(List<T> list)

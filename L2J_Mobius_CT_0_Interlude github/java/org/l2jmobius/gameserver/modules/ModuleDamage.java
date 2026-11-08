@@ -214,14 +214,15 @@ public class ModuleDamage
 	}
 
 	/**
-	 * Inside an {@link Interceptor}: the skill of the hit being asked about. {@code null} for an auto attack, reflected damage or
-	 * a hit the core does not track (the core tracks hits only while a module has a damage listener, see {@link #addListener}).
+	 * Inside an {@link Interceptor}: the skill of the hit being asked about. {@code null} for an auto attack, reflected damage, a share
+	 * of a hit passed on to a servitor or by a transfer (the whole hit was already asked about) or a hit the core does not track (the
+	 * core tracks hits only while a module has a damage listener, see {@link #addListener}).
 	 * @return the hit's skill, or {@code null}
 	 */
 	public static Skill interceptedSkill()
 	{
 		final Scope scope = CURRENT.get();
-		return ((scope == null) || scope._heal || scope._reflection || scope._reflected) ? null : scope._skill;
+		return ((scope == null) || scope._heal || scope._reflection || scope._reflected || scope._transfer) ? null : scope._skill;
 	}
 
 	/** Be told about every hit that lowers HP. */
@@ -244,8 +245,10 @@ public class ModuleDamage
 		// Native status transfers call reduceCurrentHp with a null skill; retain their originating hit's metadata.
 		final boolean transfer = (skill == null) && (parent != null) && parent._recording && !parent._heal && !parent._reflection
 			&& (parent._source == attacker) && (parent._target != target);
-		return new Scope(attacker, target, reflection ? null : transfer ? parent._skill : skill,
+		final Scope scope = new Scope(attacker, target, reflection ? null : transfer ? parent._skill : skill,
 			damageOverTime || (transfer && parent._damageOverTime), false, false, reflection || (transfer && parent._reflected));
+		scope._transfer = transfer;
+		return scope;
 	}
 
 	/** Core-only: identify reflected damage for observers while retaining the original skill's native damage flags. */
@@ -319,6 +322,8 @@ public class ModuleDamage
 		private final boolean _reflection;
 		/** The damage this scope reports is reflected (see {@link ModuleDamage#isReflected()}); reporting only. */
 		private final boolean _reflected;
+		/** A share of another hit passed on (a servitor's or a Transfer Pain share): interceptors were already asked about the whole hit. */
+		private boolean _transfer;
 		private boolean _recording = true;
 		private final Map<Creature, Double> _amounts = new LinkedHashMap<>();
 

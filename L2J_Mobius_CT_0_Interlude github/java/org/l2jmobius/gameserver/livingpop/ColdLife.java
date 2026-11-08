@@ -4126,6 +4126,19 @@ public final class ColdLife
 	public static final String PET_DONE = "done";
 	/** The items that call a pet (SummonItems): the Wolf Collar from Q419 and the three Dragonflutes from Q420. */
 	public static final List<Integer> PET_ITEMS = List.of(2375, 3500, 3501, 3502);
+	/** @return the first collar or flute the bot holds, in its bag or its warehouse (a town visit stores kept items), or 0 */
+	public static int petItemOf(ColdBot bot)
+	{
+		for (int id : PET_ITEMS)
+		{
+			if (bot.getItems().held().getOrDefault(id, 0L) > 0)
+			{
+				return id;
+			}
+		}
+		return 0;
+	}
+
 	/** Pet foods a bot keeps for its pet: Food For Wolves and Food For Hatchling (the pet XMLs' food). */
 	public static final List<Integer> PET_FOODS = List.of(2515, 4038);
 	/** What revives a dead pet, first found first used: Blessed Scroll of Resurrection: Pet (skill 2179) and Scroll of Resurrection (skill 2014). */

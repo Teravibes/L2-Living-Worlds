@@ -3801,6 +3801,10 @@ public class LivingTravelTest
 		final List<Integer> heldItems = List.copyOf(hot.takeQuestItems().keySet());
 		check("a hot hatchling bot gets a Dragonflute held for its character (Wind or Star) and none in the row", (heldItems.size() == 1) && Set.of(3500, 3501).contains(heldItems.get(0)) && (hot.getItems().carried().getOrDefault(heldItems.get(0), 0L) == 0L) && hot.takeQuestItems().isEmpty());
 
+		final ColdBot warehoused = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		warehoused.setItems(BotItems.decode(null, "3500:1"));
+		check("a flute in the warehouse is still the bot's pet item, so its pet keeps fighting and eating", (ColdLife.petItemOf(warehoused) == 3500) && (ColdLife.petItemOf(bot(45, "Near Woods", 20_000L, 10L, 2L, 5000)) == 0));
+
 		// The shipped table: one Get a Pet plan per race and Little Wing, Maria's materials paid.
 		final ColdQuest.Data actual = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
 		final int classPlans = actual.planned().size();

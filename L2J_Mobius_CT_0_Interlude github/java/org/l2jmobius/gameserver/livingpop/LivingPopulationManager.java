@@ -7307,11 +7307,7 @@ public class LivingPopulationManager
 	 */
 	private static int[] coldPet(ColdBot bot)
 	{
-		int collar = 0;
-		for (int id : ColdLife.PET_ITEMS)
-		{
-			collar = ((collar == 0) && (bot.getItems().carried().getOrDefault(id, 0L) > 0)) ? id : collar;
-		}
+		final int collar = ColdLife.petItemOf(bot);
 		final org.l2jmobius.gameserver.data.holders.PetData data = (collar == 0) ? null : org.l2jmobius.gameserver.data.xml.PetDataTable.getInstance().getPetDataByItemId(collar);
 		if ((data == null) || LivingSupplies.isSummoner(bot.getClassId()))
 		{
@@ -7331,7 +7327,7 @@ public class LivingPopulationManager
 			bot.setPet(state[0] + ":" + state[1]);
 		}
 		final long[] food = org.l2jmobius.gameserver.managers.PhantomManager.petFood(collar, (int) state[0]);
-		if ((food != null) && (bot.getItems().carried().getOrDefault((int) food[0], 0L) <= 0))
+		if ((food != null) && (bot.getItems().held().getOrDefault((int) food[0], 0L) <= 0))
 		{
 			return null; // no food: it leaves the pet in its collar rather than starve it
 		}
@@ -7390,7 +7386,7 @@ public class LivingPopulationManager
 			final double feed = ((result.fightMs() * (double) food[2]) + ((result.restMs() + result.walkMs() + result.searchMs()) * (double) food[3])) / 10_000.0;
 			final double eaten = feed / food[1];
 			final long whole = (long) eaten + ((_random.nextDouble() < (eaten - (long) eaten)) ? 1 : 0);
-			final long have = bot.getItems().carried().getOrDefault((int) food[0], 0L);
+			final long have = bot.getItems().held().getOrDefault((int) food[0], 0L);
 			if (Math.min(have, whole) > 0)
 			{
 				bot.getItems().remove((int) food[0], Math.min(have, whole));
@@ -7401,11 +7397,7 @@ public class LivingPopulationManager
 	/** In town after its shopping, a cold bot with a pet buys what its pet eats in an hour of fighting, less what it carries (PhantomManager.livingBuyPetFood's rule). */
 	private static void buyColdPetFood(ColdBot bot, List<DecisionLog.Event> events)
 	{
-		int collar = 0;
-		for (int id : ColdLife.PET_ITEMS)
-		{
-			collar = ((collar == 0) && (bot.getItems().carried().getOrDefault(id, 0L) > 0)) ? id : collar;
-		}
+		final int collar = ColdLife.petItemOf(bot);
 		final long[] state = (collar == 0) ? null : petState(bot);
 		final long[] food = (state == null) ? null : org.l2jmobius.gameserver.managers.PhantomManager.petFood(collar, (int) state[0]);
 		if (food == null)
@@ -7413,7 +7405,7 @@ public class LivingPopulationManager
 			return;
 		}
 		final long wanted = (long) Math.ceil((360.0 * food[2]) / food[1]); // 360 feed ticks an hour
-		final long buy = Math.min(Math.max(0, wanted - bot.getItems().carried().getOrDefault((int) food[0], 0L)), bot.getAdena() / food[4]);
+		final long buy = Math.min(Math.max(0, wanted - bot.getItems().held().getOrDefault((int) food[0], 0L)), bot.getAdena() / food[4]);
 		if (buy > 0)
 		{
 			bot.setAdena(bot.getAdena() - (buy * food[4]));

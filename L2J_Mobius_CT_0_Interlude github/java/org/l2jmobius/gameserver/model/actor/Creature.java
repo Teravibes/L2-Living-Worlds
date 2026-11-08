@@ -104,6 +104,7 @@ import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDe
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureKilled;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureSee;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureSkillUse;
+import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureTeleport;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureTeleported;
 import org.l2jmobius.gameserver.model.events.holders.actor.npc.OnNpcSkillSee;
 import org.l2jmobius.gameserver.model.events.holders.actor.npc.attackable.OnAttackableFactionCall;
@@ -784,6 +785,17 @@ public abstract class Creature extends WorldObject
 		if (isPlayer() && !asPlayer().isOnline())
 		{
 			return;
+		}
+		
+		// A module may refuse a teleport before anything moves (a hauler cannot teleport); a refused teleport changes nothing here.
+		// Callers have already done their own part (an item or a fee taken, a vehicle left): listeners refuse only teleports where that is safe.
+		if (EventDispatcher.getInstance().hasListener(EventType.ON_CREATURE_TELEPORT, this))
+		{
+			final TerminateReturn term = EventDispatcher.getInstance().notifyEvent(new OnCreatureTeleport(this, xValue, yValue, zValue, instanceId), this, TerminateReturn.class);
+			if ((term != null) && term.terminate())
+			{
+				return;
+			}
 		}
 		
 		int x = xValue;

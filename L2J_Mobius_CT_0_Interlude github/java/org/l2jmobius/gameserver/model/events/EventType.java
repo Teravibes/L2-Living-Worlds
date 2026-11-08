@@ -33,6 +33,7 @@ import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDe
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureKilled;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureSee;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureSkillUse;
+import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureTeleport;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureTeleported;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureZoneEnter;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureZoneExit;
@@ -144,6 +145,7 @@ public enum EventType
 	ON_CREATURE_KILLED(OnCreatureKilled.class, void.class, TerminateReturn.class),
 	ON_CREATURE_SEE(OnCreatureSee.class, void.class),
 	ON_CREATURE_SKILL_USE(OnCreatureSkillUse.class, void.class, TerminateReturn.class),
+	ON_CREATURE_TELEPORT(OnCreatureTeleport.class, void.class, TerminateReturn.class),
 	ON_CREATURE_TELEPORTED(OnCreatureTeleported.class, void.class),
 	ON_CREATURE_ZONE_ENTER(OnCreatureZoneEnter.class, void.class),
 	ON_CREATURE_ZONE_EXIT(OnCreatureZoneExit.class, void.class),

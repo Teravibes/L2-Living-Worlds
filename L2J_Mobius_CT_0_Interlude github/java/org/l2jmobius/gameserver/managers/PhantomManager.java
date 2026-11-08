@@ -1264,6 +1264,8 @@ public class PhantomManager implements IXmlReader
 		volatile long livingBotId; // id of the Living Population cold row this phantom materializes (0 = not a living-population bot)
 		int beastOid; // the Beast Farm beast it is feeding (tendBeastFeed), and how many spices it gave that one
 		int beastFeeds;
+		int beastX; // where the beast it fed stood, so a grown one that turns on it is told from another
+		int beastY;
 		long beastFedAt; // when it last fed one: a grown beast that turns on it a moment later is the one it raised
 		volatile boolean livingBlessed; // its row buys blessed spiritshots: hot stocks, fires and reads back blessed ones (livingUseShot)
 		// Living Population travel or town visit (walking, casting a Scroll of Escape, shopping, AFK): the module drives the
@@ -4413,31 +4415,35 @@ public class PhantomManager implements IXmlReader
 	 */
 	private boolean tendBeastFeed(Player phantom, PhantomData data)
 	{
-		if ((data.livingBotId == 0) || phantom.isCastingNow() || phantom.isDead() || phantom.isInsideZone(ZoneId.PEACE) || (phantom.getKarma() > 0))
+		if ((data.livingBotId == 0) || phantom.isDead() || phantom.isInsideZone(ZoneId.PEACE) || (phantom.getKarma() > 0))
 		{
 			return false;
 		}
 		final long now = System.currentTimeMillis();
+		if (phantom.isCastingNow())
+		{
+			return (now - data.beastFedAt) < 2000; // its own spice cast: the hunt loop must not retarget it
+		}
+		// shortcut: nothing buys or stocks spices and cold bots do not feed (no Beast Farm zone), so this stays dormant until a bot holds spices; upgrade with a spice purchase and the cold feed.
 		FeedableBeast best = null;
+		Item spice = null;
 		for (FeedableBeast beast : World.getInstance().getVisibleObjectsInRange(phantom, FeedableBeast.class, 500))
 		{
-			if (!(beast instanceof TamedBeast) && !beast.isDead() && (BeastFeeding.stage(beast.getId()) >= 0) && ((best == null) || (phantom.calculateDistance2D(beast) < phantom.calculateDistance2D(best))))
+			final int spiceId = (beast instanceof TamedBeast) || beast.isDead() ? 0 : BeastFeeding.spiceFor(beast.getId()); // 0 for a grown beast too
+			final Item held = (spiceId == 0) ? null : phantom.getInventory().getItemByItemId(spiceId);
+			if ((held != null) && ((best == null) || (phantom.calculateDistance2D(beast) < phantom.calculateDistance2D(best))))
 			{
 				best = beast;
+				spice = held;
 			}
 		}
 		if (best == null)
 		{
 			return false;
 		}
-		final int spiceId = BeastFeeding.spiceFor(best.getId());
-		final Item spice = (spiceId == 0) ? null : phantom.getInventory().getItemByItemId(spiceId);
-		if (spice == null)
-		{
-			return false;
-		}
 		final int feeds = (data.beastOid == best.getObjectId()) ? data.beastFeeds : 0;
-		final boolean raisedByUs = ((now - data.beastFedAt) < 8000) && (best.getTarget() == phantom);
+		// A hostile grown beast it raised: the one that turned on it within a few seconds, from where the fed one stood.
+		final boolean raisedByUs = ((now - data.beastFedAt) < 8000) && (best.getTarget() == phantom) && (Math.hypot(best.getX() - data.beastX, best.getY() - data.beastY) <= 50) && (phantom.getCurrentHp() >= (phantom.getMaxHp() * 0.5));
 		boolean realNear = false;
 		for (Player other : World.getInstance().getVisibleObjectsInRange(best, Player.class, 900))
 		{
@@ -4460,6 +4466,8 @@ public class PhantomManager implements IXmlReader
 		data.beastOid = best.getObjectId();
 		data.beastFeeds = feeds + 1;
 		data.beastFedAt = now;
+		data.beastX = best.getX();
+		data.beastY = best.getY();
 		LOGGER.info("LivingPopulation: " + phantom.getName() + " fed a " + best.getName() + " (stage " + BeastFeeding.stage(best.getId()) + ", feed " + data.beastFeeds + ") with " + spice.getTemplate().getName());
 		return true;
 	}

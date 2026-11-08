@@ -4176,7 +4176,8 @@ public final class ColdLife
 	}
 
 	/** @return the speed the bot walks a leg outside a fight at: its strider's when it rides it, else {@code walkSpeed} */
-	private static double travelSpeed(ColdBot bot, double walkSpeed)
+	// shortcut: the other TravelLeg.walk estimates (route and teleport choices, town errands) still use the walking speed, and a hungry strider's halved speed is not modeled cold (hot checks hunger at mount time only), upgrade by passing travelSpeed to them.
+	public static double travelSpeed(ColdBot bot, double walkSpeed)
 	{
 		return BotMounts.legSpeed(walkSpeed, bugleOf(bot) != 0, bot.getPetLevel(), bot.getLevel());
 	}

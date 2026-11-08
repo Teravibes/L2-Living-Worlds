@@ -1365,10 +1365,10 @@ public class HotColdHandoff
 		{
 			// Attacked on the road: fight back like a player would, for a while, then carry on even if still harassed
 			// (the fight clock only resets once it is out of combat, so it cannot be held in a fight forever).
+			phantoms.livingDismount(player, now); // never fights mounted: asked every engaged tick, so a refused dismount is tried again
 			if (entry._fightingSince == 0)
 			{
 				entry._fightingSince = now;
-				phantoms.livingDismount(player, now); // never fights mounted
 				phantoms.setLivingIdle(player, false);
 				entry._applied = null;
 				entry._route = null; // the fight moves it off its route: plan again from where it ends
@@ -3676,7 +3676,7 @@ public class HotColdHandoff
 			}
 			else
 			{
-				bot.setLeg(TravelLeg.walk(here, leg.to(), now, life.travel().moveSpeed()));
+				bot.setLeg(TravelLeg.walk(here, leg.to(), now, ColdLife.travelSpeed(bot, life.travel().moveSpeed()))); // a ride goes on at the strider's speed
 			}
 		}
 	}

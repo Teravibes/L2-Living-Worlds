@@ -240,6 +240,7 @@ public class HotColdHandoff
 		private long _fightingSince; // when it started fighting back on the road (0 = not fighting)
 		private long _deadSince; // when the live character died (0 = alive)
 		private long _wearCheckAt; // when it next looks through its bag for better pieces to put on
+		private volatile boolean _planNow; // a spot dispute sent it away: it plans even in a fight, once
 		private long _planAfter; // a hunting bot that just went hot keeps hunting until then before it plans a trip (FPC-312)
 		// The planned route of the current walk (FPC-278): its waypoints, the next one, and what it leads to.
 		private List<Point> _route;
@@ -1346,8 +1347,9 @@ public class HotColdHandoff
 			// Never plan a trip in the middle of a fight, nor right after going hot: every bot that went hot in one scan
 			// planned in the same tick, so a whole crowd read its Scroll of Escape together in front of the player. An archer
 			// out of arrows is the exception: it can only cast, so it plans its trip for more even in a fight (FPC-385).
-			if ((!phantoms.isLivingEngaged(player) || PhantomManager.isLivingOutOfArrows(player)) && (now >= entry._planAfter))
+			if ((!phantoms.isLivingEngaged(player) || PhantomManager.isLivingOutOfArrows(player) || entry._planNow) && (now >= entry._planAfter))
 			{
+				entry._planNow = false;
 				step(entry, player, bot, life, now);
 			}
 			return;
@@ -3173,6 +3175,17 @@ public class HotColdHandoff
 	public void setFishDone(BiConsumer<ColdBot, Long> fishDone)
 	{
 		_fishDone = fishDone;
+	}
+
+	/** Makes a hot hunter plan on its next life step even in a fight (a spot dispute sent it away); a bot that is not hunting plans when it is done anyway. */
+	public void planNow(long id)
+	{
+		final HotEntry entry = _hot.get(id);
+		if (entry != null)
+		{
+			entry._planNow = true;
+			entry._planAfter = 0L;
+		}
 	}
 
 	public boolean isHot(long id)

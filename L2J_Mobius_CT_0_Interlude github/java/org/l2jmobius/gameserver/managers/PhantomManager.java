@@ -8524,7 +8524,7 @@ public class PhantomManager implements IXmlReader
 	 */
 	private boolean botOnBotSpot(Player phantom, Player p)
 	{
-		return LivingPopulationManager.getInstance().spotDisputesOn() && (livingBotIdOf(phantom) > 0) && (livingBotIdOf(p) > 0) && (!p.isInParty() || p.getParty().getMembers().stream().allMatch(m -> livingBotIdOf(m) > 0));
+		return LivingPopulationManager.getInstance().spotDisputesOn() && (livingBotIdOf(phantom) > 0) && (livingBotIdOf(p) > 0) && (!phantom.isInParty() || phantom.getParty().getMembers().stream().allMatch(m -> livingBotIdOf(m) > 0)) && (!p.isInParty() || p.getParty().getMembers().stream().allMatch(m -> livingBotIdOf(m) > 0));
 	}
 
 	/** @return whether this real player is out hunting where the hunter could be annoyed by it. */

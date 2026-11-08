@@ -4097,6 +4097,8 @@ public class LivingPopulationManager
 			}
 		}
 
+		spotDisputePass(now, life);
+
 		if (travel && combat.enabled())
 		{
 			partyTick(now);
@@ -8442,22 +8444,114 @@ public class LivingPopulationManager
 		return SpotDisputes.enabled();
 	}
 
+	private final SpotDisputes _spotDisputes = new SpotDisputes(_random);
+	private long _nextSpotDisputeAt;
+
+	/** Bots against bots over a crowded zone (cold), once per clan pass, also with clans off so clanless solos dispute too. */
+	private void spotDisputePass(long now, ColdLife.Context life)
+	{
+		if ((life == null) || (now < _nextSpotDisputeAt))
+		{
+			return;
+		}
+		_nextSpotDisputeAt = now + LivingClans.PASS_INTERVAL_MS;
+		try
+		{
+			_spotDisputes.pass(now, _bots, life, new SpotDisputes.Env()
+			{
+				@Override
+				public boolean atWar(long clanA, long clanB)
+				{
+					return spotAtWar(clanA, clanB);
+				}
+
+				@Override
+				public boolean allied(long clanA, long clanB)
+				{
+					final Clan a = ClanTable.getInstance().getClan((int) clanA);
+					final Clan b = ClanTable.getInstance().getClan((int) clanB);
+					return (a != null) && (b != null) && (a.getAllyId() != 0) && (a.getAllyId() == b.getAllyId());
+				}
+
+				@Override
+				public boolean onQuest(long botId)
+				{
+					final LivingClans clans = _clans;
+					return (clans != null) && clans.onQuest(botId);
+				}
+
+				@Override
+				public boolean busy(long botId)
+				{
+					return _handoff.isHot(botId) || _handoff.isPartied(botId);
+				}
+
+				@Override
+				public double skirmishPercent()
+				{
+					final ClanGrudges.Settings settings = ClanGrudges.settings();
+					return settings.wars() ? settings.skirmishPercent() : 0.0;
+				}
+
+				@Override
+				public boolean warFight(ColdBot winner, ColdBot loser, String zone, long fightAt)
+				{
+					final LivingClans clans = _clans;
+					return (clans != null) && clans.warSkirmished(winner, loser, zone, fightAt, life);
+				}
+
+				@Override
+				public void save(ColdBot bot)
+				{
+					_dao.update(bot);
+				}
+			});
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: the spot dispute pass failed: " + e.getMessage(), e);
+		}
+	}
+
+	private static boolean spotAtWar(long clanA, long clanB)
+	{
+		if ((clanA <= 0) || (clanB <= 0) || (clanA == clanB))
+		{
+			return false;
+		}
+		final Clan a = ClanTable.getInstance().getClan((int) clanA);
+		final Clan b = ClanTable.getInstance().getClan((int) clanB);
+		return (a != null) && (b != null) && a.isAtWarWith((int) clanB) && b.isAtWarWith((int) clanA);
+	}
+
 	/**
-	 * Hot: a hot living bot's ultimatum to another hot living bot over its hunting spot ran out. The other bot answers: it leaves (and moves on to another spot
-	 * through the planner) or fights back.
+	 * Hot: a hot living bot's ultimatum to another hot living bot over its hunting spot ran out. The other bot answers: it leaves (it avoids the zone and plans
+	 * at once, so it moves to another spot through the hot life step) or fights back.
 	 * @param ownerBotId the bot that defends the spot
 	 * @param intruderBotId the bot on it
-	 * @return {@code true} if the intruder stands and fights, {@code false} if it left, {@code null} if there is no dispute (off, not both hot living bots)
+	 * @return {@code true} if the intruder stands and fights, {@code false} if it left, {@code null} if there is no dispute (off, not both hot living bots
+	 *         outside a player's party, not in one zone by their live positions)
 	 */
 	public Boolean answerSpotDispute(long ownerBotId, long intruderBotId)
 	{
 		final ColdBot owner = botById(ownerBotId);
 		final ColdBot intruder = botById(intruderBotId);
-		if ((owner == null) || (intruder == null))
+		final ColdLife.Context life = _handoff.life();
+		final Map<Long, Player> live = PhantomManager.getInstance().livingPopulationPhantoms();
+		final Player ownerBody = live.get(ownerBotId);
+		final Player intruderBody = live.get(intruderBotId);
+		if ((owner == null) || (intruder == null) || (life == null) || (life.risk() == null) || (ownerBody == null) || (intruderBody == null) || _handoff.isPartied(ownerBotId) || _handoff.isPartied(intruderBotId))
 		{
 			return null;
 		}
-		final SpotDisputeRules.Outcome outcome = SpotDisputes.answer(owner, intruder, LivingClock.now());
+		// The row's zone is null or stale for a hot bot: the zone is that of the live body.
+		final ZoneCatalog.Zone ownerZone = _catalog.zoneAt(new ZoneCatalog.Point(ownerBody.getX(), ownerBody.getY(), ownerBody.getZ()), 3000);
+		final ZoneCatalog.Zone intruderZone = _catalog.zoneAt(new ZoneCatalog.Point(intruderBody.getX(), intruderBody.getY(), intruderBody.getZ()), 3000);
+		final SpotDisputeRules.Outcome outcome = SpotDisputes.answer(owner, intruder, (ownerZone == null) ? null : ownerZone.name(), (intruderZone == null) ? null : intruderZone.name(), spotAtWar(owner.getClanId(), intruder.getClanId()), LivingClock.now(), life.risk().avoidMs());
+		if (outcome == SpotDisputeRules.Outcome.INTRUDER_YIELDS)
+		{
+			_handoff.planNow(intruderBotId); // a hunter in a fight does not plan on its own: it plans now and moves on
+		}
 		return (outcome == null) ? null : (outcome == SpotDisputeRules.Outcome.FIGHT);
 	}
 

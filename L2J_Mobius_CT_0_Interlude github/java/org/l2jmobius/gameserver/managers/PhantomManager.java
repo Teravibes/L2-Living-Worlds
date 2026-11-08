@@ -4246,6 +4246,65 @@ public class PhantomManager implements IXmlReader
 		LOGGER.info("LivingPopulation: " + phantom.getName() + " is off its strider");
 	}
 
+	/** The Wyvern Managers of the castles (WyvernManager's MANAGERS, castle type). shortcut: copied from the script's private table, upgrade by reading it. */
+	private static final Set<Integer> WYVERN_MANAGERS = Set.of(35101, 35143, 35185, 35227, 35275, 35317, 35364, 35510, 35536, 35556);
+	/** How far around a lord it looks for the Wyvern Manager of its castle. */
+	private static final int WYVERN_MANAGER_RANGE = 4000;
+
+	/** @return whether the character leads a clan that owns a castle: it keeps the crystals of a wyvern ride and the bag review leaves them */
+	private static boolean isLivingLord(Player phantom)
+	{
+		return phantom.isClanLeader() && (phantom.getClan() != null) && (phantom.getClan().getCastleId() > 0);
+	}
+
+	/** @return the Wyvern Manager of the castle this lord's clan owns, among the NPCs around it, or null */
+	public Npc livingWyvernManager(Player phantom)
+	{
+		if (!isLivingLord(phantom))
+		{
+			return null;
+		}
+		Npc best = null;
+		double bestDistance = Double.MAX_VALUE;
+		for (Npc npc : World.getInstance().getVisibleObjectsInRange(phantom, Npc.class, WYVERN_MANAGER_RANGE))
+		{
+			final double distance = phantom.calculateDistance2D(npc);
+			if (WYVERN_MANAGERS.contains(npc.getId()) && (npc.getCastle() != null) && (npc.getCastle().getResidenceId() == phantom.getClan().getCastleId()) && (distance < bestDistance))
+			{
+				best = npc;
+				bestDistance = distance;
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * A castle lord on its strider rents a wyvern at its castle's Wyvern Manager through the script's own "RideWyvern" event, the call its dialogue makes:
+	 * the script checks the owner, the siege, the Seven Signs, the strider and the crystals, takes the fee and swaps the strider for the wyvern. Game thread only.
+	 * @param phantom the hot lord, standing near the manager and riding its strider
+	 * @param manager the Wyvern Manager
+	 * @return whether it now rides a wyvern (false when the script refused: nothing was taken then)
+	 */
+	public boolean livingRentWyvern(Player phantom, Npc manager)
+	{
+		final org.l2jmobius.gameserver.model.script.Quest script = ScriptManager.getInstance().getScript("WyvernManager");
+		if ((script == null) || (manager == null) || !phantom.isMounted() || (phantom.getMountType() != MountType.STRIDER))
+		{
+			return false;
+		}
+		script.notifyEvent("RideWyvern", manager, phantom);
+		final boolean flies = phantom.getMountType() == MountType.WYVERN;
+		LOGGER.info("LivingPopulation: " + phantom.getName() + (flies ? " rents a wyvern at the Wyvern Manager" : " was refused a wyvern at the Wyvern Manager"));
+		return flies;
+	}
+
+	/** Sends a character riding a wyvern flying straight to a point (a flyer ignores the geodata, Creature.moveToLocation). Game thread only. */
+	public void livingFlyTo(Player phantom, int x, int y, int z)
+	{
+		phantom.setRunning();
+		phantom.getAI().setIntention(Intention.MOVE_TO, new Location(x, y, z));
+	}
+
 	/** @return whether this Living Population bot is fishing (holding the rod) */
 	public boolean isLivingFishing(Player phantom)
 	{
@@ -4591,6 +4650,10 @@ public class PhantomManager implements IXmlReader
 		if (ColdLife.PET_KEPT.contains(id) || ((LIVING_PET_FOODS.contains(id) || LIVING_PET_REVIVE_ITEMS.contains(id)) && hasPetItem(phantom)))
 		{
 			return true; // never sold: a pet lives on its collar (its pets row is keyed by the collar); its food and revive scrolls only with one
+		}
+		if ((id == BotMounts.WYVERN_CRYSTAL) && isLivingLord(phantom))
+		{
+			return true; // a castle lord's B-grade crystals pay its wyvern ride
 		}
 		if ((id == LIVING_ESCAPE_ID) || ((id >= 8594) && (id <= 8599)))
 		{

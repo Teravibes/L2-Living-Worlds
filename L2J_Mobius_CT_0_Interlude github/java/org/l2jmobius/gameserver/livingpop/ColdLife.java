@@ -4175,6 +4175,19 @@ public final class ColdLife
 		return BotMounts.rides(walkSpeed, bugleOf(bot) != 0, bot.getPetLevel(), bot.getLevel());
 	}
 
+	/**
+	 * @param bot the bot, leaving {@code town} on foot
+	 * @param town the town it leaves
+	 * @param random the dice
+	 * @return whether this lord rents a wyvern for the trip: it leads the clan that owns this town's castle, the castle is open, it owns a strider of level 55 and holds the fee, and the dice say so
+	 */
+	public static boolean wantsWyvern(ColdBot bot, String town, Random random)
+	{
+		final long crystals = bot.isHotLock() ? bot.getItems().carried().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L) : bot.getItems().held().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L);
+		final String castle = ClanHooks.castleTown(bot);
+		return (castle != null) && castle.equals(town) && BotMounts.canRentWyvern(true, ClanHooks.wyvernOpen(bot), bugleOf(bot) != 0, bot.getPetLevel(), crystals) && (random.nextDouble() < BotMounts.WYVERN_CHANCE);
+	}
+
 	/** @return the speed the bot walks a leg outside a fight at: its strider's when it rides it, else {@code walkSpeed} */
 	// shortcut: the other TravelLeg.walk estimates (route and teleport choices, town errands) still use the walking speed, and a hungry strider's halved speed is not modeled cold (hot checks hunger at mount time only), upgrade by passing travelSpeed to them.
 	public static double travelSpeed(ColdBot bot, double walkSpeed)
@@ -5066,6 +5079,7 @@ public final class ColdLife
 		final Point spot = zone.spots().get(context.random().nextInt(zone.spots().size()));
 		final String change = ((current == null) || !current.name().equals(zone.name())) ? "Moving on to " : "Back to ";
 		final Point start;
+		boolean flies = false;
 		switch (choice.way())
 		{
 			case GATEKEEPER:
@@ -5083,7 +5097,14 @@ public final class ColdLife
 			default:
 			{
 				start = point(bot); // sets off on foot from where it finished its errands
-				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ") " + (rides(bot, context.travel().moveSpeed()) ? "riding its strider" : "on foot") + (broke ? ", as it cannot afford a gatekeeper" : "")));
+				// A castle lord sometimes rents a wyvern for a trip on foot from its castle town. A hot lord rents it at the Wyvern Manager itself (HotColdHandoff.step), the script takes the crystals and the capture reads them back.
+				flies = !bot.isHotLock() && wantsWyvern(bot, town.name(), context.random());
+				if (flies)
+				{
+					bot.getItems().remove(BotMounts.WYVERN_CRYSTAL, BotMounts.WYVERN_FEE); // paid up front
+					EconomyLedger.get().move(EconomyLedger.Move.WYVERN_RIDES, town.name(), BotMounts.WYVERN_CRYSTAL, BotMounts.WYVERN_FEE, 0L);
+				}
+				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ") " + (flies ? ("on a wyvern from the " + town.name() + " castle (paid " + BotMounts.WYVERN_FEE + " B-grade crystals)") : (rides(bot, context.travel().moveSpeed()) ? "riding its strider" : "on foot")) + (broke ? ", as it cannot afford a gatekeeper" : "")));
 				break;
 			}
 		}
@@ -5093,7 +5114,7 @@ public final class ColdLife
 		bot.setZone(zone.name());
 		bot.setTown(null);
 		bot.setActivity(TO_ZONE);
-		bot.setLeg(TravelLeg.walk(start, spot, now, travelSpeed(bot, context.travel().moveSpeed())));
+		bot.setLeg(TravelLeg.walk(start, spot, now, flies ? BotMounts.WYVERN_SPEED : travelSpeed(bot, context.travel().moveSpeed())));
 	}
 
 	/**
@@ -6198,6 +6219,12 @@ public final class ColdLife
 			{
 				keep.merge(entry.getKey(), entry.getValue(), Long::sum);
 			}
+		}
+		// A castle lord keeps the crystals of one wyvern ride.
+		final long wyvernKeep = BotMounts.wyvernCrystalsToKeep(ClanHooks.castleTown(bot) != null, held.getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L));
+		if (wyvernKeep > 0L)
+		{
+			keep.merge(BotMounts.WYVERN_CRYSTAL, wyvernKeep, Long::sum);
 		}
 		// A crafter keeps the crystals it can use in its own crafts, up to its reserve: only the spare ones sell.
 		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());

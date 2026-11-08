@@ -209,6 +209,12 @@ public class HotColdHandoff
 	private static final int PLAN_GRACE_MAX_MS = 120_000;
 	// How long past its estimated errand time a live bot may still be walking to the shops before it moves on anyway.
 	private static final long ERRAND_OVERTIME_MS = 180_000L;
+	/** A lord that has not rented its wyvern by then walks on (the manager is far, or it is stuck); nothing was paid. */
+	private static final long WYVERN_ERRAND_MS = 300_000L;
+	/** A flight that has not landed by then is ended where it is (a wyvern's feed lasts about 8 minutes). */
+	private static final long WYVERN_FLIGHT_MS = 180_000L;
+	/** How near the Wyvern Manager it stands to rent. */
+	private static final double WYVERN_TALK_RANGE = 300.0;
 	// A walk that gains no ground for this long is stuck on terrain: the character is placed at its next waypoint.
 	private static final long STUCK_MS = 30_000L;
 	// A bot attacked on the road fights back, but returns to its route after this long even if something keeps aggroing it.
@@ -238,6 +244,8 @@ public class HotColdHandoff
 		private double _bestDistance = Double.MAX_VALUE; // closest it has come to the current walk target
 		private long _progressAt; // when it last gained ground
 		private long _fightingSince; // when it started fighting back on the road (0 = not fighting)
+		private int _wyvern; // a castle lord's wyvern trip: 0 none, 1 riding its strider to the Wyvern Manager, 2 flying
+		private long _wyvernSince; // when that stage began
 		private long _deadSince; // when the live character died (0 = alive)
 		private long _wearCheckAt; // when it next looks through its bag for better pieces to put on
 		private long _planAfter; // a hunting bot that just went hot keeps hunting until then before it plans a trip (FPC-312)
@@ -752,6 +760,11 @@ public class HotColdHandoff
 				}
 			}
 		}
+		final long crystals = bot.getItems().carried().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L);
+		if ((crystals > 0) && (ClanHooks.castleTown(bot) != null))
+		{
+			out.put(BotMounts.WYVERN_CRYSTAL, crystals); // a castle lord's wyvern fee goes with it (the script takes it from the live bag, read back at capture)
+		}
 		return out;
 	}
 
@@ -867,6 +880,21 @@ public class HotColdHandoff
 				{
 					bot.getItems().remove(id, had - count);
 				}
+			}
+		}
+		// A castle lord's wyvern crystals: the script took the fee from the live bag, so the live count replaces the row's. Only for a lord: the others were never given any, and what their live bag picks up is sold by the bag review.
+		// shortcut: a lord that loses its castle while hot has the crystals it was given sold by the bag review and still counted in the row (at most one fee), upgrade by remembering the amount given in the hot entry.
+		if (ClanHooks.castleTown(bot) != null)
+		{
+			final long crystals = player.getInventory().getInventoryItemCount(BotMounts.WYVERN_CRYSTAL, -1);
+			final long haveCrystals = bot.getItems().carried().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L);
+			if (crystals > haveCrystals)
+			{
+				bot.getItems().takeIn(BotMounts.WYVERN_CRYSTAL, crystals - haveCrystals);
+			}
+			else if (crystals < haveCrystals)
+			{
+				bot.getItems().remove(BotMounts.WYVERN_CRYSTAL, haveCrystals - crystals);
 			}
 		}
 	}
@@ -1436,6 +1464,10 @@ public class HotColdHandoff
 					break;
 				}
 				entry._gatekeeperTown = null;
+				if ((entry._wyvern != 0) && wyvernTrip(entry, player, leg, now))
+				{
+					break;
+				}
 				if (ColdLife.rides(bot, life.travel().moveSpeed()) && (phantoms.livingMount(player, now) == PhantomManager.LIVING_MOUNT_BUSY))
 				{
 					break; // calling its strider (a cast), then mounting it; it walks on after if the strider cannot be ridden
@@ -1639,6 +1671,7 @@ public class HotColdHandoff
 		boolean teleported = false;
 		if (!after.equals(before))
 		{
+			entry._wyvern = 0; // a wyvern trip lasts one activity
 			entry._townWalkTarget = null; // a new errand plans its own town walk
 			standUp(player, entry);
 			newVisit(entry, bot, life);
@@ -1718,6 +1751,11 @@ public class HotColdHandoff
 				case ColdLife.TO_ZONE:
 				{
 					phantoms.livingSit(player, false);
+					if ((townBefore != null) && (bot.getWalkedFrom() != null) && ColdLife.wantsWyvern(bot, townBefore, ThreadLocalRandom.current()))
+					{
+						entry._wyvern = 1; // a trip on foot from its castle town: it rides to the Wyvern Manager first
+						entry._wyvernSince = now;
+					}
 					if ((leg != null) && teleportPending(player, leg))
 					{
 						final Town from = (townBefore == null) ? null : life.catalog().town(townBefore);
@@ -1812,6 +1850,60 @@ public class HotColdHandoff
 			// Teleported away from whoever was watching: let the next scan cool it at once if nobody is near the new spot.
 			entry._lastNearAt = 0L;
 		}
+	}
+
+	/**
+	 * A castle lord's wyvern trip, one tick: on its strider to the Wyvern Manager of its castle, the script's own rent (it takes the crystals from the live
+	 * bag and the capture reads them back, so the row is not charged), then straight to the end of the leg by air. Any refusal, a missing manager or a timeout
+	 * drops the trip with nothing paid, and the plain walk goes on.
+	 * @return whether the trip used this tick (false: walk on as usual, also at the end of the flight)
+	 */
+	private boolean wyvernTrip(HotEntry entry, Player player, TravelLeg leg, long now)
+	{
+		final PhantomManager phantoms = PhantomManager.getInstance();
+		if (entry._wyvern == 2)
+		{
+			if (!player.isMounted() || (player.getMountType() != org.l2jmobius.gameserver.model.actor.enums.player.MountType.WYVERN))
+			{
+				entry._wyvern = 0; // down already (its feed ran out and the server landed it)
+				return false;
+			}
+			if ((HandoffPolicy.planarDistance(player.getX(), player.getY(), leg.to().x(), leg.to().y()) <= ARRIVE_RANGE) || ((now - entry._wyvernSince) > WYVERN_FLIGHT_MS))
+			{
+				entry._wyvern = 0;
+				phantoms.livingDismount(player, now); // landed (or ended where it is): the strider's rider gets its hands back, the bugle stays in the bag
+				return false;
+			}
+			if (!player.isMoving())
+			{
+				phantoms.livingFlyTo(player, leg.to().x(), leg.to().y(), leg.to().z());
+			}
+			return true;
+		}
+		final org.l2jmobius.gameserver.model.actor.Npc manager = ((now - entry._wyvernSince) > WYVERN_ERRAND_MS) ? null : phantoms.livingWyvernManager(player);
+		final int ride = (manager == null) ? PhantomManager.LIVING_MOUNT_NO : phantoms.livingMount(player, now);
+		if (ride == PhantomManager.LIVING_MOUNT_BUSY)
+		{
+			return true;
+		}
+		if (ride == PhantomManager.LIVING_MOUNT_NO)
+		{
+			entry._wyvern = 0; // no manager in reach, no strider to ride, or out of time
+			return false;
+		}
+		if (!walkToward(entry, player, new Point(manager.getX(), manager.getY(), manager.getZ()), now, WYVERN_TALK_RANGE))
+		{
+			return true;
+		}
+		clearRoute(entry);
+		if (phantoms.livingRentWyvern(player, manager))
+		{
+			entry._wyvern = 2;
+			entry._wyvernSince = now;
+			return true;
+		}
+		entry._wyvern = 0; // refused (a siege, the Dusk seal, no crystals left): nothing was taken
+		return false;
 	}
 
 	/**

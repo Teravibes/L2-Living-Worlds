@@ -32,6 +32,7 @@ import org.l2jmobius.gameserver.livingpop.ClanQuests;
 import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
 import org.l2jmobius.gameserver.livingpop.BotMounts;
+import org.l2jmobius.gameserver.livingpop.ClanHooks;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
 import org.l2jmobius.gameserver.livingpop.ClanLife;
@@ -3889,6 +3890,8 @@ public class LivingTravelTest
 		check("it rides only with a strider that beats its walking speed", BotMounts.rides(120.0, true, 55, 60) && !BotMounts.rides(120.0, false, 55, 60) && !BotMounts.rides(120.0, true, 55, 45) && !BotMounts.rides(150.0, true, 55, 60) && !BotMounts.rides(120.0, true, 0, 60));
 		check("the leg speed is the strider's when riding, else the walk", (BotMounts.legSpeed(120.0, true, 55, 60) == 150.0) && (BotMounts.legSpeed(120.0, true, 55, 45) == 120.0) && (BotMounts.legSpeed(120.0, false, 55, 60) == 120.0));
 		check("it buys strider food up to the stock, no more than it can pay", (BotMounts.foodToBuy(0L, 10_000L, 200L) == BotMounts.FOOD_STOCK) && (BotMounts.foodToBuy(4L, 10_000L, 200L) == BotMounts.FOOD_STOCK - 4L) && (BotMounts.foodToBuy(0L, 450L, 200L) == 2L) && (BotMounts.foodToBuy(BotMounts.FOOD_STOCK, 10_000L, 200L) == 0L) && (BotMounts.foodToBuy(0L, 10_000L, 0L) == 0L));
+		check("a wyvern ride needs a castle lord at an open castle with a level 55 strider and 25 B crystals", BotMounts.canRentWyvern(true, true, true, 55, 25L) && !BotMounts.canRentWyvern(false, true, true, 55, 25L) && !BotMounts.canRentWyvern(true, false, true, 55, 25L) && !BotMounts.canRentWyvern(true, true, false, 55, 25L) && !BotMounts.canRentWyvern(true, true, true, 54, 25L) && !BotMounts.canRentWyvern(true, true, true, 55, 24L));
+		check("a lord keeps the crystals of one ride, no more than it holds, and others keep none", (BotMounts.wyvernCrystalsToKeep(true, 40L) == BotMounts.WYVERN_FEE) && (BotMounts.wyvernCrystalsToKeep(true, 10L) == 10L) && (BotMounts.wyvernCrystalsToKeep(false, 40L) == 0L));
 
 		final ColdLife.Context context = context(0);
 		final ColdBot foot = bot(46, "Far Hills", 600L, 10L, 2L, 0);
@@ -3913,6 +3916,78 @@ public class LivingTravelTest
 		weak.setPet("55:1");
 		weak.getItems().takeIn(4422, 1L);
 		check("a strider too far over its rider is not ridden", !ColdLife.rides(weak, 100.0) && ColdLife.rides(rider, 100.0));
+		ClanHooks.set(new ClanHooks.Hooks()
+		{
+			@Override
+			public void clanKeeps(ColdBot b, ColdLife.Context c, Map<Integer, Long> held, Map<Integer, Long> keep)
+			{
+			}
+
+			@Override
+			public boolean giveOutgrown(ColdBot b, int itemId, ColdLife.Context c)
+			{
+				return false;
+			}
+
+			@Override
+			public List<GearOrders.Order> clanmatesFirst(ColdBot crafter, List<GearOrders.Order> wishes)
+			{
+				return wishes;
+			}
+
+			@Override
+			public String castleTown(ColdBot b)
+			{
+				return "Alpha";
+			}
+
+			@Override
+			public boolean wyvernOpen(ColdBot b)
+			{
+				return b.getId() != 77L; // 77 is a castle in a siege
+			}
+		});
+		final Random always = new Random()
+		{
+			@Override
+			public double nextDouble()
+			{
+				return 0.0;
+			}
+		};
+		final ColdBot lord = bot(46, "Far Hills", 600L, 10L, 2L, 0);
+		lord.setClanId(5L);
+		lord.setPet("55:1");
+		lord.getItems().takeIn(4422, 1L);
+		lord.getItems().takeIn(BotMounts.WYVERN_CRYSTAL, 40L);
+		check("a lord with the means rents in its castle town only", ColdLife.wantsWyvern(lord, "Alpha", always) && !ColdLife.wantsWyvern(lord, "Beta", always) && !ColdLife.wantsWyvern(lord, "Alpha", new Random()
+		{
+			@Override
+			public double nextDouble()
+			{
+				return 0.99;
+			}
+		}));
+		lord.setId(77L);
+		check("never in a siege, nor without a strider or the fee", !ColdLife.wantsWyvern(lord, "Alpha", always) && !ColdLife.wantsWyvern(bot(46, "Far Hills", 600L, 10L, 2L, 0), "Alpha", always));
+		ColdBot flier = null;
+		for (int i = 0; (i < 200) && (flier == null); i++)
+		{
+			final ColdBot candidate = bot(46, "Far Hills", 600L, 10L, 2L, 0);
+			candidate.setClanId(5L);
+			candidate.setPet("55:1");
+			candidate.getItems().takeIn(4422, 1L);
+			candidate.getItems().takeIn(BotMounts.WYVERN_CRYSTAL, 40L);
+			candidate.setActivity(ColdLife.IN_TOWN);
+			candidate.setTown("Alpha");
+			candidate.setGearTier(2);
+			candidate.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+			final List<DecisionLog.Event> log = new ArrayList<>();
+			ColdLife.advance(candidate, 1L, 1L, context, log);
+			flier = (candidate.getItems().held().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L) < 40L) ? candidate : null;
+		}
+		check("a lord that flies pays 25 crystals up front once and covers the leg faster than a strider", (flier != null) && (flier.getItems().held().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L) == 15L) && (flier.getLeg().durationMs() < rider.getLeg().durationMs()));
+		ClanHooks.set(null);
 	}
 
 	private static ColdBot stored0(ColdBot like)

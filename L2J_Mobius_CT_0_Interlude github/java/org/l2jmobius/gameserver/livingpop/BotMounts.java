@@ -33,8 +33,40 @@ public final class BotMounts
 	/** How many of them a riding bot keeps. shortcut: a fixed stock, not sized to the riding done, upgrade with a feed model (the full tank lasts about 78 minutes of riding at level 55). */
 	public static final long FOOD_STOCK = 10L;
 
+	/** The B-grade crystal a wyvern ride costs (WyvernManager CRYSTAL_B_GRADE). */
+	public static final int WYVERN_CRYSTAL = 1460;
+	/** How many of them one ride costs (WyvernManager WYVERN_FEE). The strider level it asks is {@link #FIRST_LEVEL} (STRIDER_LEVEL). */
+	public static final long WYVERN_FEE = 25L;
+	/** The wyvern's run and fly speed (pet XML 12621, speed_on_ride). */
+	public static final double WYVERN_SPEED = 250.0;
+	/** The chance a lord with the means flies a trip on foot it makes from its castle town. shortcut: a flat chance, not shaped by the lord's purse or mood, upgrade with a taste trait. */
+	public static final double WYVERN_CHANCE = 0.15;
+
 	private BotMounts()
 	{
+	}
+
+	/**
+	 * @param leadsCastle whether it leads a clan that owns a castle (WyvernManager.isOwnerClan)
+	 * @param open whether the castle lets a wyvern out now: no siege, and not the Dusk seal of strife (the script's own refusals)
+	 * @param hasStrider whether it holds a Dragon Bugle
+	 * @param petLevel its strider's level
+	 * @param crystals the B-grade crystals it holds
+	 * @return whether it may rent a wyvern: a lord at an open castle with a strider of level 55 and the fee in crystals
+	 */
+	public static boolean canRentWyvern(boolean leadsCastle, boolean open, boolean hasStrider, int petLevel, long crystals)
+	{
+		return leadsCastle && open && hasStrider && (petLevel >= FIRST_LEVEL) && (crystals >= WYVERN_FEE);
+	}
+
+	/**
+	 * @param leadsCastle whether it leads a castle clan
+	 * @param held the B-grade crystals it holds
+	 * @return how many of them it keeps (does not sell) for its next ride
+	 */
+	public static long wyvernCrystalsToKeep(boolean leadsCastle, long held)
+	{
+		return leadsCastle ? Math.min(Math.max(0L, held), WYVERN_FEE) : 0L;
 	}
 
 	/**

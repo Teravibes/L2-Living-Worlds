@@ -2398,15 +2398,38 @@ public final class ColdLife
 		{
 			return false;
 		}
-		// A crafter other than Sateya sitting out a break (AFK or RESTING) with no craft errand to start goes hot like any bot, so a player can use its manufacture store.
-		return isMerchant(bot) || !(AFK.equals(activity) || RESTING.equals(activity)) || craftErrandPending(bot, context);
+		// A crafter other than Sateya sitting out a break (AFK or RESTING) on its own, with no craft errand to start, goes hot like any bot, so a player can use its manufacture store.
+		return isMerchant(bot) || !(AFK.equals(activity) || RESTING.equals(activity)) || (bot.getParty() != 0L) || craftErrandPending(bot, context);
 	}
 
-	/** @return whether a craft errand (or a gear order) is waiting for this crafter; also true when its town is unknown, so it stays cold */
+	/** When a crafter's errand answer was last worked out (bot id to {valid until, 1 when an errand waits}), so the scan does not plan for every idle crafter every pass. */
+	private static final java.util.concurrent.ConcurrentHashMap<Long, long[]> _errandSeen = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/**
+	 * @return whether a craft errand (or a gear order) is waiting for this crafter; also true when its town or the world is unknown, so it stays cold.
+	 *         A crafter that is already hot on its break stays hot until the break ends (a wish turning up must not close a store a player is using),
+	 *         and a cold one is asked once a minute, not on every scan.
+	 */
 	private static boolean craftErrandPending(ColdBot bot, Context context)
 	{
+		if (context == null)
+		{
+			return true;
+		}
+		if (bot.isHotLock())
+		{
+			return false;
+		}
+		final long now = LivingClock.now();
+		final long[] seen = _errandSeen.get(bot.getId());
+		if ((seen != null) && (now < seen[0]))
+		{
+			return seen[1] == 1L;
+		}
 		final Town town = (bot.getTown() == null) ? null : context.catalog().town(bot.getTown());
-		return (town == null) || (craftErrand(bot, town, context, LivingClock.now())[0] != null);
+		final boolean pending = (town == null) || (craftErrand(bot, town, context, now)[0] != null);
+		_errandSeen.put(bot.getId(), new long[] {now + STORE_RETRY_MS, pending ? 1L : 0L});
+		return pending;
 	}
 
 	/**

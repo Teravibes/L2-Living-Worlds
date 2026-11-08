@@ -2761,7 +2761,21 @@ public class LivingTravelTest
 		final boolean idleCold = ColdLife.staysCold(idler, context);
 		// A hunter's wish: any gear crafter may take it, and only one does.
 		book.wish(8L, 40, 100, 50_000L, 1000L);
-		final boolean busyCold = ColdLife.staysCold(idler, context);
+		final ColdBot busy = merchant.get();
+		busy.setName("Other");
+		busy.setId(32);
+		busy.setTown("Giran");
+		busy.setActivity(ColdLife.AFK);
+		final boolean busyCold = ColdLife.staysCold(busy, context);
+		busy.setHotLock(true); // already hot on its break: a wish turning up does not cool it
+		final boolean busyHot = !ColdLife.staysCold(busy, context);
+		final ColdBot partied = merchant.get();
+		partied.setName("Other");
+		partied.setId(33);
+		partied.setTown("Giran");
+		partied.setActivity(ColdLife.AFK);
+		partied.setParty(5L, 0L);
+		final boolean partiedCold = ColdLife.staysCold(partied, context);
 		final ColdBot sateyaIdle = merchant.get();
 		sateyaIdle.setTown("Giran");
 		sateyaIdle.setActivity(ColdLife.AFK);
@@ -2770,7 +2784,7 @@ public class LivingTravelTest
 		walking.setId(31);
 		walking.setTown("Giran");
 		walking.setActivity(ColdLife.WALKING_TO_TOWN);
-		check("an idle crafter is not pinned cold, one with an order waiting is, Sateya and a crafter on a trip are", !idleCold && busyCold && ColdLife.staysCold(sateyaIdle, context) && ColdLife.staysCold(walking, context));
+		check("an idle crafter is not pinned cold, one with an order waiting is, a hot one stays hot, a partied one, Sateya and a crafter on a trip are cold", !idleCold && busyCold && busyHot && partiedCold && ColdLife.staysCold(sateyaIdle, context) && ColdLife.staysCold(walking, context));
 		final ColdBot shotsOnly = merchant.get();
 		shotsOnly.setName("Shots");
 		shotsOnly.setId(20);

@@ -322,6 +322,37 @@ public final class BotParties
 		return joins;
 	}
 
+	/** The most cold bots one party pass pulls into live parties (each goes hot to fill a seat, so it costs a spawn). */
+	public static final int HOT_PULLS_PER_PASS = 2;
+
+	/**
+	 * Limits the joins into parties that have a live member: each such join makes a cold bot go hot, so only bots that can
+	 * go hot now count, and no more than {@code cap} a pass. Joins into cold parties pass untouched.
+	 * @param joins the joins {@link #form} chose, in order
+	 * @param hotParties the parties with a live member
+	 * @param canGoHot whether that bot can be made live now (room under the live cap, not a bot that stays cold)
+	 * @param cap the most joins into live parties
+	 * @return the joins to apply
+	 */
+	public static List<Join> capHotJoins(List<Join> joins, Set<Long> hotParties, java.util.function.LongPredicate canGoHot, int cap)
+	{
+		final List<Join> kept = new ArrayList<>();
+		int pulled = 0;
+		for (Join join : joins)
+		{
+			if (!hotParties.contains(join.party()))
+			{
+				kept.add(join);
+			}
+			else if ((pulled < cap) && canGoHot.test(join.id()))
+			{
+				pulled++;
+				kept.add(join);
+			}
+		}
+		return kept;
+	}
+
 	/**
 	 * Pairs bots up nearest in level first (they are sorted by level) and fills each new party while they fit. A party of
 	 * healers and buffers only is not formed: nobody in it would attack (FPC-441).

@@ -358,6 +358,19 @@ public class LivingTravelTest
 			new BotParties.Member(9, 34, "Woods", 0, false, true, true));
 		final List<BotParties.Join> fill = BotParties.form(later, () -> next[0]++, params);
 		check("a seeker joins a party with room before a new one forms", fill.size() == 2 && fill.stream().allMatch(j -> j.party() == 100L));
+		// A party with live members (not free, so never seekers) takes cold seekers of its zone and level; the pulls are capped.
+		final List<BotParties.Member> liveLed = List.of(
+			new BotParties.Member(40, 30, "Woods", 200, false, true, false),
+			new BotParties.Member(41, 32, "Woods", 200, true, true, false),
+			new BotParties.Member(42, 31, "Woods", 0, false, true, true),
+			new BotParties.Member(43, 33, "Woods", 0, false, true, true),
+			new BotParties.Member(44, 60, "Woods", 0, false, true, true),
+			new BotParties.Member(45, 31, "Hills", 0, false, true, true));
+		final List<BotParties.Join> pick = BotParties.form(liveLed, () -> next[0]++, params);
+		check("cold bots of the zone and level fill the live party's seats", pick.stream().map(BotParties.Join::id).toList().equals(List.of(42L, 43L)) && pick.stream().allMatch(j -> j.party() == 200L));
+		check("the live party's pulls are capped per pass", BotParties.capHotJoins(pick, Set.of(200L), id -> true, 1).size() == 1);
+		check("a bot that cannot go hot now is not pulled", BotParties.capHotJoins(pick, Set.of(200L), id -> id != 42L, 5).stream().map(BotParties.Join::id).toList().equals(List.of(43L)));
+		check("joins into cold parties are not capped", BotParties.capHotJoins(pick, Set.of(), id -> false, 0).size() == 2);
 		final List<BotParties.Member> full = new ArrayList<>();
 		for (int i = 0; i < 6; i++)
 		{

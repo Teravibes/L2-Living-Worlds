@@ -61,6 +61,7 @@ INSIDE = {
 ZONES = [
     # Early levels, near the starting villages
     ("Obelisk of Victory", 6, 12),
+    ("Dark Forest", 9, 13),
     ("Talking Island, Western Territory (Northern Area)", 11, 15),
     ("Singing Waterfall", 11, 16),
     ("Elven Forest", 10, 15),
@@ -74,6 +75,8 @@ ZONES = [
     ("Elven Ruins", 15, 20),
     # 15 to 25
     ("Eastern Mining Zone (Northeastern Shore)", 17, 21),
+    ("Neutral Zone", 17, 21),
+    ("Cave of Trials", 17, 22),
     ("Windmill Hill", 17, 21),
     ("Abandoned Camp", 17, 23),
     ("Ruins of Agony", 17, 22),
@@ -85,6 +88,7 @@ ZONES = [
     ("Windawood Manor", 21, 25),
     # 24 to 35
     ("Plains of Dion", 23, 27),
+    ("Wastelands", 23, 28),
     ("Orc Barracks", 24, 30),
     ("Forgotten Temple", 26, 30),
     ("Fortress of Resistance", 26, 31),
@@ -92,6 +96,7 @@ ZONES = [
     ("Crypts of Disgrace", 28, 33),
     ("The Ant Nest", 28, 35),
     ("Breka's Stronghold", 29, 35),
+    ("Red Rock Ridge", 31, 35),
     ("Plunderous Plains", 30, 36),
     # 35 to 45
     ("Cruma Tower", 35, 45),
@@ -99,6 +104,7 @@ ZONES = [
     ("Plains of the Lizardmen", 35, 40),
     ("Field of Whispers", 35, 39),
     ("Field of Silence", 36, 40),
+    ("Dragon Valley", 35, 38),
     ("Alligator Island", 39, 43),
     ("Sea of Spores", 40, 44),
     ("Ivory Tower", 41, 46),
@@ -117,10 +123,13 @@ ZONES = [
     ("Seal of Shilen", 55, 63),
     # 58 to 80
     ("Fields of Massacre", 58, 70),
+    ("Antharas' Lair", 58, 63),
     ("Valley of Saints", 60, 64),
     ("Forest of the Dead", 62, 68),
+    ("Ancient Battleground", 62, 66),
     ("Tower of Insolence", 64, 73),
     ("Swamp of Screams", 66, 70),
+    ("Wild Beast Pastures", 66, 70),
     ("Wall of Argos", 67, 71),
     ("Blazing Swamp", 70, 75),
     ("Hot Springs", 72, 76),
@@ -128,6 +137,11 @@ ZONES = [
     ("Varka Silenos Stronghold", 76, 80),
     ("Monastery of Silence", 78, 80),
 ]
+
+# Seven Signs dungeons (data/spawns/Catacombs, data/spawns/SevenSigns) are not open hunting grounds: their monsters never count for a zone.
+# shortcut: these two older zones still list the dungeon monsters that stand within reach of them (50 of Forest of Mirrors' 61), kept so
+# their combat rows do not change; drop them from this tuple, re-run the generators and re-sim when the owner decides.
+SEVEN_SIGNS_KEPT = ("Forest of Mirrors", "Fields of Massacre")
 
 # Newbie grounds around each starting village: (zone name, race, gatekeeper destination used as the center,
 # min level, max level). A new bot hunts here first, like a new player.
@@ -205,6 +219,19 @@ def load_spawns(npcs):
                 elif centroid:
                     out.append((npc_id, centroid[0], centroid[1], centroid[2], count))
     return out
+
+
+def seven_signs_only(spawns_dir=None):
+    """Monster ids that spawn only in the Seven Signs dungeons (Catacombs and SevenSigns spawn folders)."""
+    dungeon, open_world = set(), set()
+    for path in glob.glob(os.path.join(spawns_dir or os.path.join(DATA, "spawns"), "**", "*.xml"), recursive=True):
+        try:
+            root = ET.parse(path).getroot()
+        except ET.ParseError:
+            continue
+        ids = {int(npc.get("id")) for npc in root.iter("npc")}
+        (dungeon if os.path.basename(os.path.dirname(path)) in ("Catacombs", "SevenSigns") else open_world).update(ids)
+    return dungeon - open_world
 
 
 def load_gatekeepers():
@@ -361,6 +388,8 @@ def main():
     trainers = skill_trainers()
     titles = load_titles()
     guides = guide_ids()
+    dungeon_ids = seven_signs_only()
+    open_spawns = [s for s in spawns if s[0] not in dungeon_ids]
 
     def nearest_region(point):
         return min(regions, key=lambda r: dist(r[1], point))
@@ -489,11 +518,12 @@ def main():
         if name in INSIDE:
             tx, ty, tz = INSIDE[name]
             found = [(town, (tx, ty, tz, fee)) for town, (_x, _y, _z, fee) in found]
-        spots = pick_spots((tx, ty), spawns, npcs, lo, hi, SPOT_RADIUS)
+        zone_spawns = spawns if name in SEVEN_SIGNS_KEPT else open_spawns
+        spots = pick_spots((tx, ty), zone_spawns, npcs, lo, hi, SPOT_RADIUS)
         if not spots:
             problems.append("zone %s: no monster spawns in its level range" % name)
             continue
-        monsters = zone_monsters((tx, ty), spawns, npcs, lo, hi, SPOT_RADIUS)
+        monsters = zone_monsters((tx, ty), zone_spawns, npcs, lo, hi, SPOT_RADIUS)
         # The monsters' average level, weighted by spawn count: bots move on once they are more than 5 levels above it,
         # where the monsters' drops start to fade (FPC-301).
         mob_level = sum(npcs[npc_id][0] * count for npc_id, count in monsters.items()) / max(1, sum(monsters.values()))

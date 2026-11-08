@@ -37,6 +37,7 @@
 	<town name="Dark Elf Village" x="12501" y="16768" z="-4500">
 		<gatekeeper npcId="30134" x="9670" y="15537" z="-4568" />
 		<grocer npcId="30137" x="11951" y="15661" z="-4554" />
+		<newbieGuide npcId="30600" x="12111" y="16686" z="-4584" />
 		<trainer npcId="30143" x="11283" y="14226" z="-4240" classes="31,32,33,34,35,36,37" />
 		<trainer npcId="30144" x="10344" y="14445" z="-4240" classes="38,39,40,41,42,43" />
 		<trainer npcId="30145" x="11258" y="14431" z="-4240" classes="38,39,40,41,42,43" />
@@ -49,7 +50,6 @@
 		<shop npcId="30307" x="10580" y="17574" z="-4552" />
 		<shop npcId="30350" x="13763" y="17501" z="-4542" />
 		<shop npcId="31415" x="10730" y="14480" z="-4240" />
-		<newbieGuide npcId="30600" x="12111" y="16686" z="-4584" />
 		<route town="Dwarven Village" fee="22000" />
 		<route town="Gludio" fee="10000" />
 		<route town="Orc Village" fee="13000" />
@@ -96,6 +96,7 @@
 	<town name="Dwarven Village" x="116176" y="-182448" z="-1400">
 		<gatekeeper npcId="30540" x="115072" y="-178176" z="-880" />
 		<grocer npcId="30519" x="116268" y="-177524" z="-880" />
+		<newbieGuide npcId="30601" x="115632" y="-177996" z="-896" />
 		<trainer npcId="30516" x="115741" y="-181645" z="-1320" classes="53,54,55,56,57" />
 		<trainer npcId="30520" x="115205" y="-180024" z="-872" classes="53,54,55" />
 		<trainer npcId="30521" x="114716" y="-180018" z="-872" classes="53,54,55" />
@@ -104,7 +105,6 @@
 		<trainer npcId="30527" x="115271" y="-182692" z="-1440" classes="53,56,57" />
 		<shop npcId="30517" x="116192" y="-181072" z="-1336" />
 		<shop npcId="30518" x="115900" y="-177316" z="-880" />
-		<newbieGuide npcId="30601" x="115632" y="-177996" z="-896" />
 		<route town="Dark Elf Village" fee="22000" />
 		<route town="Elven Village" fee="23000" />
 		<route town="Gludio" fee="32000" />
@@ -115,6 +115,7 @@
 	<town name="Elven Village" x="45487" y="49767" z="-2950">
 		<gatekeeper npcId="30146" x="46926" y="51511" z="-2976" />
 		<grocer npcId="30150" x="42766" y="50037" z="-2984" />
+		<newbieGuide npcId="30599" x="45475" y="48359" z="-3056" />
 		<trainer npcId="30155" x="45725" y="52105" z="-2792" classes="18,19,20,21,22,23,24" />
 		<trainer npcId="30156" x="44823" y="52414" z="-2792" classes="18,19,20,21,22,23,24" />
 		<trainer npcId="30157" x="45000" y="52101" z="-2792" classes="25,26,27,28" />
@@ -127,7 +128,6 @@
 		<shop npcId="30153" x="47780" y="49568" z="-2984" />
 		<shop npcId="30363" x="44476" y="47153" z="-2984" />
 		<shop npcId="31414" x="45443" y="52041" z="-2792" />
-		<newbieGuide npcId="30599" x="45475" y="48359" z="-3056" />
 		<route town="Dwarven Village" fee="23000" />
 		<route town="Gludio" fee="9200" />
 		<route town="Orc Village" fee="18000" />
@@ -396,6 +396,7 @@
 	<town name="Orc Village" x="-44316" y="-113136" z="-80">
 		<gatekeeper npcId="30576" x="-45264" y="-112512" z="-240" />
 		<grocer npcId="30561" x="-43950" y="-115457" z="-194" />
+		<newbieGuide npcId="30602" x="-45032" y="-113598" z="-192" />
 		<trainer npcId="30569" x="-45952" y="-114784" z="-200" classes="44,45,46,47,48" />
 		<trainer npcId="30570" x="-45952" y="-114496" z="-200" classes="44,45,46,47,48" />
 		<trainer npcId="30571" x="-45863" y="-112621" z="-200" classes="49,50,51,52" />
@@ -407,7 +408,6 @@
 		<shop npcId="30563" x="-43114" y="-113404" z="-216" />
 		<shop npcId="30564" x="-43264" y="-112532" z="-216" />
 		<shop npcId="31424" x="-46397" y="-112935" z="-229" />
-		<newbieGuide npcId="30602" x="-45032" y="-113598" z="-192" />
 		<route town="Dark Elf Village" fee="13000" />
 		<route town="Dwarven Village" fee="17000" />
 		<route town="Elven Village" fee="18000" />
@@ -554,6 +554,7 @@
 	<town name="Talking Island Village" x="-83990" y="243336" z="-3700">
 		<gatekeeper npcId="30006" x="-84108" y="244604" z="-3728" />
 		<grocer npcId="30004" x="-84204" y="240403" z="-3720" />
+		<newbieGuide npcId="30598" x="-84081" y="243227" z="-3728" />
 		<trainer npcId="30027" x="-83020" y="242553" z="-3720" classes="0,1,2,3,4,5,6,7,8,9" />
 		<trainer npcId="30028" x="-82809" y="242751" z="-3720" classes="0,1,2,3,4,5,6,7,8,9" />
 		<trainer npcId="30029" x="-83175" y="243065" z="-3720" classes="0,1,2,3,4,5,6,7,8,9" />
@@ -569,7 +570,6 @@
 		<shop npcId="30055" x="-81840" y="243534" z="-3712" />
 		<shop npcId="30283" x="-85026" y="242689" z="-3720" />
 		<shop npcId="31413" x="-85312" y="244752" z="-3725" />
-		<newbieGuide npcId="30598" x="-84081" y="243227" z="-3728" />
 		<route town="Dark Elf Village" fee="24000" />
 		<route town="Dwarven Village" fee="46000" />
 		<route town="Elven Village" fee="23000" />
@@ -702,6 +702,16 @@
 		<monster npcId="20343" count="9" />
 		<monster npcId="20442" count="6" />
 		<monster npcId="27004" count="1" />
+	</zone>
+	<zone name="Dark Forest" minLevel="9" maxLevel="13" mobLevel="10.9">
+		<teleport town="Dark Elf Village" x="-22224" y="14168" z="-3232" fee="890" />
+		<spot x="-20563" y="15742" z="-3328" />
+		<spot x="-17544" y="10659" z="-3268" />
+		<monster npcId="20321" count="8" />
+		<monster npcId="20385" count="5" />
+		<monster npcId="20387" count="12" />
+		<monster npcId="20388" count="13" />
+		<monster npcId="20400" count="5" />
 	</zone>
 	<zone name="Talking Island, Western Territory (Northern Area)" minLevel="11" maxLevel="15" mobLevel="13.7">
 		<teleport town="Talking Island Village" x="-106696" y="214691" z="-3424" fee="1000" />
@@ -891,6 +901,34 @@
 		<monster npcId="21128" count="2" />
 		<monster npcId="21129" count="3" />
 	</zone>
+	<zone name="Neutral Zone" minLevel="17" maxLevel="21" mobLevel="18.4">
+		<teleport town="Dark Elf Village" x="-10612" y="75881" z="-3592" fee="1700" />
+		<teleport town="Elven Village" x="-10612" y="75881" z="-3592" fee="1700" />
+		<spot x="-9603" y="76427" z="-3592" />
+		<spot x="-16302" y="74948" z="-3496" />
+		<spot x="-13237" y="81115" z="-3464" />
+		<spot x="-7516" y="80898" z="-3416" />
+		<spot x="-8556" y="72333" z="-3512" />
+		<spot x="-13644" y="77168" z="-3400" />
+		<spot x="-5292" y="78268" z="-3392" />
+		<spot x="-10754" y="79743" z="-3552" />
+		<monster npcId="20039" count="3" />
+		<monster npcId="20043" count="11" />
+		<monster npcId="20049" count="12" />
+		<monster npcId="20369" count="14" />
+		<monster npcId="20410" count="1" />
+		<monster npcId="27031" count="2" />
+	</zone>
+	<zone name="Cave of Trials" minLevel="17" maxLevel="22" mobLevel="18.8">
+		<teleport town="Orc Village" x="9340" y="-112509" z="-2536" fee="1500" />
+		<spot x="6011" y="-110184" z="-2020" />
+		<spot x="14491" y="-109929" z="-3416" />
+		<spot x="5909" y="-114873" z="-1919" />
+		<monster npcId="20491" count="1" />
+		<monster npcId="21117" count="9" />
+		<monster npcId="21118" count="8" />
+		<monster npcId="21257" count="8" />
+	</zone>
 	<zone name="Windmill Hill" minLevel="17" maxLevel="21" mobLevel="17.3">
 		<teleport town="Gludin Village" x="-75437" y="168800" z="-3632" fee="550" />
 		<spot x="-76234" y="168135" z="-3692" />
@@ -1057,6 +1095,18 @@
 		<monster npcId="20206" count="17" />
 		<monster npcId="20250" count="2" />
 	</zone>
+	<zone name="Wastelands" minLevel="23" maxLevel="28" mobLevel="24.9">
+		<teleport town="Gludin Village" x="-16526" y="208032" z="-3664" fee="3400" />
+		<spot x="-13214" y="204534" z="-2701" />
+		<spot x="-16601" y="213921" z="-3704" />
+		<spot x="-19313" y="203668" z="-3660" />
+		<spot x="-15149" y="213639" z="-3704" />
+		<monster npcId="20066" count="1" />
+		<monster npcId="20067" count="3" />
+		<monster npcId="20068" count="1" />
+		<monster npcId="20070" count="2" />
+		<monster npcId="20357" count="2" />
+	</zone>
 	<zone name="Orc Barracks" minLevel="24" maxLevel="30" mobLevel="27.0">
 		<teleport town="Gludin Village" x="-89763" y="105359" z="-3576" fee="1800" />
 		<spot x="-87843" y="104019" z="-3272" />
@@ -1180,6 +1230,20 @@
 		<monster npcId="20270" count="3" />
 		<monster npcId="20271" count="2" />
 	</zone>
+	<zone name="Red Rock Ridge" minLevel="31" maxLevel="35" mobLevel="33.3">
+		<teleport town="Gludin Village" x="-42256" y="198333" z="-2800" fee="3700" />
+		<spot x="-39110" y="197220" z="-3399" />
+		<spot x="-41877" y="192484" z="-3152" />
+		<spot x="-39789" y="194522" z="-3337" />
+		<spot x="-37871" y="194960" z="-3164" />
+		<spot x="-37827" y="197707" z="-2949" />
+		<spot x="-42286" y="193693" z="-3045" />
+		<spot x="-38746" y="195058" z="-3371" />
+		<spot x="-37823" y="197083" z="-2841" />
+		<monster npcId="21013" count="5" />
+		<monster npcId="21014" count="9" />
+		<monster npcId="21015" count="12" />
+	</zone>
 	<zone name="Plunderous Plains" minLevel="30" maxLevel="36" mobLevel="33.1">
 		<teleport town="Schuttgart" x="111965" y="-154172" z="-1528" fee="1600" />
 		<spot x="109258" y="-154754" z="-2047" />
@@ -1284,6 +1348,16 @@
 		<monster npcId="21643" count="2" />
 		<monster npcId="21644" count="8" />
 		<monster npcId="21645" count="2" />
+	</zone>
+	<zone name="Dragon Valley" minLevel="35" maxLevel="38" mobLevel="36.0">
+		<teleport town="Giran" x="73024" y="118485" z="-3688" fee="1800" />
+		<spot x="71356" y="121144" z="-3616" />
+		<spot x="70264" y="114591" z="-3496" />
+		<spot x="68220" y="119957" z="-3584" />
+		<spot x="71341" y="123826" z="-3580" />
+		<monster npcId="20176" count="7" />
+		<monster npcId="20550" count="9" />
+		<monster npcId="20551" count="7" />
 	</zone>
 	<zone name="Alligator Island" minLevel="39" maxLevel="43" mobLevel="40.5">
 		<teleport town="Heine" x="115583" y="192261" z="-3488" fee="2100" />
@@ -1548,6 +1622,18 @@
 		<monster npcId="21010" count="5" />
 		<monster npcId="21229" count="14" />
 	</zone>
+	<zone name="Antharas&apos; Lair" minLevel="58" maxLevel="63" mobLevel="60.3">
+		<teleport town="Giran" x="131557" y="114509" z="-3712" fee="7000" />
+		<spot x="128085" y="114445" z="-3658" />
+		<spot x="136669" y="114287" z="-3660" />
+		<spot x="135443" y="114405" z="-3648" />
+		<monster npcId="18001" count="3" />
+		<monster npcId="20134" count="3" />
+		<monster npcId="20246" count="3" />
+		<monster npcId="20620" count="5" />
+		<monster npcId="20621" count="6" />
+		<monster npcId="21084" count="5" />
+	</zone>
 	<zone name="Valley of Saints" minLevel="60" maxLevel="64" mobLevel="61.0">
 		<teleport town="Rune" x="65307" y="-71445" z="-3688" fee="3800" />
 		<spot x="66918" y="-72319" z="-3644" />
@@ -1601,6 +1687,18 @@
 		<monster npcId="21576" count="5" />
 		<monster npcId="21577" count="6" />
 		<monster npcId="21596" count="11" />
+	</zone>
+	<zone name="Ancient Battleground" minLevel="62" maxLevel="66" mobLevel="64.0">
+		<teleport town="Aden" x="106517" y="-2871" z="-3416" fee="5900" />
+		<spot x="107829" y="-2001" z="-3252" />
+		<spot x="105568" y="2290" z="-3236" />
+		<spot x="110123" y="1487" z="-3684" />
+		<spot x="110692" y="-1224" z="-4008" />
+		<spot x="105236" y="420" z="-3836" />
+		<spot x="109677" y="-3" z="-3610" />
+		<spot x="109591" y="-2053" z="-3453" />
+		<spot x="109109" y="2194" z="-3529" />
+		<monster npcId="20956" count="11" />
 	</zone>
 	<zone name="Tower of Insolence" minLevel="64" maxLevel="73" mobLevel="68.4">
 		<teleport town="Aden" x="114649" y="11115" z="-5120" fee="4200" />
@@ -1662,6 +1760,19 @@
 		<monster npcId="21510" count="18" />
 		<monster npcId="21511" count="13" />
 		<monster npcId="21512" count="5" />
+	</zone>
+	<zone name="Wild Beast Pastures" minLevel="66" maxLevel="70" mobLevel="68.0">
+		<teleport town="Rune" x="43805" y="-88010" z="-2752" fee="4800" />
+		<spot x="45831" y="-88806" z="-2681" />
+		<spot x="45697" y="-93694" z="-2374" />
+		<spot x="48577" y="-86006" z="-2983" />
+		<spot x="49163" y="-90702" z="-2443" />
+		<spot x="45102" y="-91178" z="-2650" />
+		<spot x="48939" y="-88004" z="-2682" />
+		<spot x="46793" y="-92877" z="-2514" />
+		<spot x="49002" y="-89218" z="-2438" />
+		<monster npcId="21449" count="7" />
+		<monster npcId="21450" count="6" />
 	</zone>
 	<zone name="Wall of Argos" minLevel="67" maxLevel="71" mobLevel="68.4">
 		<teleport town="Goddard" x="164564" y="-48145" z="-3536" fee="2200" />

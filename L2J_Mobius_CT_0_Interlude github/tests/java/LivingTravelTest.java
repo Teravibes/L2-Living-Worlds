@@ -6673,6 +6673,7 @@ public class LivingTravelTest
 		check("a clan skill helping the members' roles beats a cheaper one that helps all", ClanRules.pickSkill(skillOptions, tankDamage, 5_000, 0).skillId() == 376);
 		check("a clan skill for a role the clan lacks is not taken (Clarity needs a healer or buffer)", ClanRules.pickSkill(java.util.List.of(new ClanRules.SkillOption(375, 1, 900, true)), tankDamage, 5_000, 0) == null);
 		check("the reputation reserve is kept: what leaves it short is skipped, the universal skill is taken", ClanRules.pickSkill(skillOptions, tankDamage, 1_900, 1_000).skillId() == 370);
+		check("the clan skill items are not special raid loot: the trader never buys them (they reach the bag, then the warehouse)", ClanRules.isSkillItem(8166) && ClanRules.isSkillItem(8176) && !ClanRules.isSkillItem(1419));
 		check("a skill whose item the clan lacks is not taken", ClanRules.pickSkill(java.util.List.of(new ClanRules.SkillOption(378, 1, 900, false)), tankDamage, 9_000, 0) == null);
 		check("the reserve is the next level's cost while below the ambition, plus the wanted unit", (ClanRules.skillReserve(5, 8, new int[] {5_000, 10_000, 20_000}, 0) == 5_000) && (ClanRules.skillReserve(8, 8, new int[] {5_000, 10_000, 20_000}, 0) == 0) && (ClanRules.skillReserve(6, 6, new int[] {5_000, 10_000, 20_000}, 3_000) == 3_000));
 		final int[] req = { 30, 50, 80 };

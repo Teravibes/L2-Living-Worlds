@@ -115,8 +115,14 @@ public final class ClanRules
 
 	/** The items the server takes for clan levels 3, 4 and 5 (Clan.java:2584, 2599, 2614): Blood Mark, Alliance Manifesto, Seal of Aspiration. */
 	public static final int[] CLAN_ITEMS = {1419, 3874, 3870};
-	/** The items the server takes for clan skills (pledgeSkillTree.xml): the A-grade trophies the pledge skills list. */
+	/** The items the server takes for clan skills (pledgeSkillTree.xml): the A-grade raid trophies the pledge skills list. 8175 (Cradle of Creation) has no source on this server, so Clan Luck (390) is never learnable. */
 	public static final int[] SKILL_ITEMS = {8160, 8163, 8166, 8169, 8172, 8175, 8176};
+	/** @param itemId an item id
+	 * @return whether it is an item a clan skill takes: raid loot that must reach the bag and the clan warehouse, never the trader */
+	public static boolean isSkillItem(int itemId)
+	{
+		return java.util.Arrays.stream(SKILL_ITEMS).anyMatch(id -> id == itemId);
+	}
 	/** What a bot in a clan keeps from selling and hands to the clan warehouse: the level-up items and the skill items. */
 	public static final int[] HANDED_IN = java.util.stream.IntStream.concat(java.util.Arrays.stream(CLAN_ITEMS), java.util.Arrays.stream(SKILL_ITEMS)).toArray();
 	/**

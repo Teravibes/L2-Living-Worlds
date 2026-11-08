@@ -1150,8 +1150,8 @@ public final class LivingClans
 	 * A graduate (cold: just graduated above; hot: graduated by the server itself at its class change) joins the main pledge of the clan it graduated
 	 * from when that has room, as a recruit would: a free member the clan keeps. Then the pass remembers who is in an academy now. A graduate the main
 	 * pledge cannot take is left to the recruiting pass.
-	 * shortcut: the memory of who is in an academy is not saved, so a graduate during a restart is recruited like any free bot; upgrade by reading the
-	 * academy members from the character rows at start.
+	 * shortcut: the memory of who is in an academy is not saved, so a graduate during a restart, or a bot that joins and graduates within one pass gap,
+	 * is recruited like any free bot; upgrade by reading the academy members from the character rows at start.
 	 */
 	private synchronized void graduatesJoin(List<ColdBot> bots)
 	{
@@ -1274,7 +1274,7 @@ public final class LivingClans
 			if (live != null)
 			{
 				final Player leaderPlayer = live;
-				ThreadPool.execute(() -> learnHot(clan, leader, leaderPlayer, pick));
+				ThreadPool.execute(() -> learnHot(clan, entry, leader, leaderPlayer, pick, byChar));
 				continue;
 			}
 			learnWithItems(clan, leader, pick);
@@ -1345,12 +1345,22 @@ public final class LivingClans
 		{
 			if (!withdraw(clan, item.getId(), (int) item.getCount()))
 			{
-				taken.forEach(back -> deposit(clan, back.getId(), (int) back.getCount())); // one was gone after all: what was taken goes back
+				taken.forEach(back -> putBack(clan, back)); // one was gone after all: what was taken goes back
 				return false;
 			}
 			taken.add(item);
 		}
 		return true;
+	}
+
+	/** Returns skill items to the warehouse and logs what it did not take back. */
+	private static void putBack(Clan clan, ItemHolder item)
+	{
+		final int added = deposit(clan, item.getId(), (int) item.getCount());
+		if (added < item.getCount())
+		{
+			LOGGER.warning("LivingPopulation: clan " + clan.getName() + " lost " + (item.getCount() - added) + " of item " + item.getId() + " returning a failed skill's items.");
+		}
 	}
 
 	/** The cold leader's learning: the reputation is taken and the skill added, as RequestAcquireSkill does. */
@@ -1372,13 +1382,13 @@ public final class LivingClans
 	}
 
 	/**
-	 * The hot leader's learning on the game thread (its live character is the clan's leader, so the members' skill lists and packets are the server's);
-	 * a skill that is no longer the next level (queued twice) is left alone.
+	 * The hot leader's learning, on a ThreadPool thread under the LivingClans lock like {@link #levelUpHot}: the pick is made again and learned only if
+	 * it is still the same (two queued picks could overspend the reserve), and a skill that is no longer the next level is left alone.
 	 */
-	private synchronized void learnHot(Clan clan, ColdBot leader, Player player, ClanRules.SkillOption pick)
+	private synchronized void learnHot(Clan clan, ClanRules.Entry entry, ColdBot leader, Player player, ClanRules.SkillOption pick, Map<Long, ColdBot> byChar)
 	{
 		final Skill known = clan.getSkills().get(pick.skillId());
-		if ((ClanTable.getInstance().getClan(clan.getId()) != clan) || !player.isClanLeader() || (((known == null) ? 1 : (known.getLevel() + 1)) != pick.level()))
+		if ((ClanTable.getInstance().getClan(clan.getId()) != clan) || !player.isClanLeader() || (((known == null) ? 1 : (known.getLevel() + 1)) != pick.level()) || !pick.equals(skillToLearn(clan, entry, byChar)))
 		{
 			return;
 		}
@@ -1390,7 +1400,7 @@ public final class LivingClans
 	{
 		if (takeSkillItems(clan, pick) && !learn(clan, leader, pick) && PlayerConfig.LIFE_CRYSTAL_NEEDED)
 		{
-			SkillTreeData.getInstance().getPledgeSkill(pick.skillId(), pick.level()).getRequiredItems().forEach(item -> deposit(clan, item.getId(), (int) item.getCount()));
+			SkillTreeData.getInstance().getPledgeSkill(pick.skillId(), pick.level()).getRequiredItems().forEach(item -> putBack(clan, item));
 		}
 	}
 
@@ -2145,7 +2155,10 @@ public final class LivingClans
 			final Clan clan = ClanTable.getInstance().getClan((int) bot.getClanId());
 			if ((clan == null) || !clan.isMember((int) bot.getCharId()))
 			{
-				bot.getClanLife().left((int) bot.getClanId(), System.currentTimeMillis()); // it stays away from that clan for the rejoin wait
+				if (!(_academyOf.containsKey(bot.getId()) && ClanRules.graduates(1, ClassPath.tier(bot.getClassId()))))
+				{
+					bot.getClanLife().left((int) bot.getClanId(), System.currentTimeMillis()); // it stays away from that clan for the rejoin wait (not a graduate: the server gives it none)
+				}
 				bot.setClanId(0L); // dismissed by a real clan's leader, or the clan is gone
 				continue;
 			}

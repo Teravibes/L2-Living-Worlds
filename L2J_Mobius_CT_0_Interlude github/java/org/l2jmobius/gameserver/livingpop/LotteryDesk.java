@@ -132,14 +132,16 @@ public final class LotteryDesk implements BotLottery.Desk
 			ps.setInt(1, objectId);
 			ps.setInt(2, TICKET);
 			ps.setInt(3, (int) bot.getCharId());
-			ps.executeUpdate();
+			if (ps.executeUpdate() > 0)
+			{
+				IdManager.getInstance().releaseId(objectId); // only for a row this delete removed: an id whose row was already gone may belong to another object by now
+			}
 		}
 		catch (SQLException e)
 		{
 			LOGGER.log(Level.WARNING, "BotLottery: could not delete ticket " + objectId + " of bot " + bot.getId() + ": " + e.getMessage(), e);
 			return false;
 		}
-		IdManager.getInstance().releaseId(objectId); // only after the delete went through
 		return true;
 	}
 

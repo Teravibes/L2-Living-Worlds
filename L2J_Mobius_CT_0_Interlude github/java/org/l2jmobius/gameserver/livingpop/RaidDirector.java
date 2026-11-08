@@ -424,7 +424,7 @@ public final class RaidDirector
 			}
 		}
 		final List<BossInfo> bosses = new ArrayList<>(_bosses);
-		bosses.addAll(_rifts);
+		bosses.addAll(_rifts); // a stated choice: rift areas sort in with the world bosses by level, so a rift can take bots before lower-level bosses are considered
 		bosses.sort((x, y) -> Integer.compare(y.level(), x.level())); // the best loot first
 		for (ClanRaid clan : new ArrayList<>(_clanRaids.values()))
 		{
@@ -452,6 +452,10 @@ public final class RaidDirector
 		{
 			if (boss.kind() == Kind.RIFT)
 			{
+				if (fastClock)
+				{
+					continue; // the rooms' jump timers are wall time (DimensionalRift): no runs are planned while the cold simulation runs faster
+				}
 				startRift(boss, bots, life, host, taken, now);
 				continue;
 			}
@@ -541,7 +545,7 @@ public final class RaidDirector
 		final List<RaidPlanner.Member> candidates = new ArrayList<>();
 		for (ColdBot bot : bots)
 		{
-			if (taken.contains(bot.getId()) || (_cooldownUntil.getOrDefault(bot.getId(), 0L) > now) || bot.isHotLock() || ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !((boss.kind() == Kind.RIFT) ? riftReady(boss, bot) : inRange(boss, bot.getLevel())))
+			if (taken.contains(bot.getId()) || (_cooldownUntil.getOrDefault(bot.getId(), 0L) > now) || bot.isHotLock() || ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !((boss.kind() == Kind.RIFT) ? riftReady(riftRules(), DimensionalRifts.typeOf(boss.id()), bot) : inRange(boss, bot.getLevel())))
 			{
 				continue;
 			}
@@ -765,16 +769,16 @@ public final class RaidDirector
 		return new DimensionalRifts.Rules(GeneralConfig.RIFT_MIN_PARTY_SIZE, GeneralConfig.RIFT_MAX_JUMPS, List.of(GeneralConfig.RIFT_ENTER_COST_RECRUIT, GeneralConfig.RIFT_ENTER_COST_SOLDIER, GeneralConfig.RIFT_ENTER_COST_OFFICER, GeneralConfig.RIFT_ENTER_COST_CAPTAIN, GeneralConfig.RIFT_ENTER_COST_COMMANDER, GeneralConfig.RIFT_ENTER_COST_HERO), GeneralConfig.RIFT_SPAWN_DELAY, GeneralConfig.RIFT_AUTO_JUMPS_TIME_MIN, GeneralConfig.RIFT_AUTO_JUMPS_TIME_MAX, GeneralConfig.RIFT_BOSS_ROOM_TIME_MUTIPLY);
 	}
 
-	/** @return the Dimensional Fragments the bot carries (none unless something gave it some: no bot source exists on main) */
+	/** @return the Dimensional Fragments the bot holds, bag and warehouse as BotItems.remove takes them (none unless something gave it some: no bot source exists on main) */
 	private static long fragments(ColdBot bot)
 	{
-		return bot.getItems().carried().getOrDefault(DimensionalRifts.FRAGMENT, 0L);
+		return bot.getItems().held(DimensionalRifts.FRAGMENT);
 	}
 
-	/** @return whether the bot may go into the area: its level in the band and the entry cost in its bag */
-	private static boolean riftReady(BossInfo area, ColdBot bot)
+	/** @return whether the bot may go into the area: its level in the band first (no item lookup for the rest), then the entry cost in its items */
+	private static boolean riftReady(DimensionalRifts.Rules rules, int type, ColdBot bot)
 	{
-		return DimensionalRifts.mayGo(riftRules(), DimensionalRifts.typeOf(area.id()), bot.getLevel(), fragments(bot));
+		return DimensionalRifts.inBand(type, bot.getLevel()) && (fragments(bot) >= DimensionalRifts.cost(rules, type));
 	}
 
 	/**
@@ -788,7 +792,7 @@ public final class RaidDirector
 	{
 		final DimensionalRifts.Rules rules = riftRules();
 		final int type = DimensionalRifts.typeOf(area.id());
-		if ((bots.stream().filter(bot -> !taken.contains(bot.getId()) && riftReady(area, bot)).count() < DimensionalRifts.minParty(rules)) || !free(area, now, host) || (_random.nextDouble() >= DimensionalRifts.RUN_CHANCE))
+		if ((bots.stream().filter(bot -> !taken.contains(bot.getId()) && riftReady(rules, type, bot)).count() < DimensionalRifts.minParty(rules)) || !free(area, now, host) || (_random.nextDouble() >= DimensionalRifts.RUN_CHANCE))
 		{
 			return;
 		}
@@ -854,14 +858,28 @@ public final class RaidDirector
 		{
 			return false;
 		}
+		final List<ColdBot> paid = new ArrayList<>();
 		for (ColdBot member : raid.members())
 		{
+			boolean took;
 			synchronized (member)
 			{
-				member.getItems().remove(DimensionalRifts.FRAGMENT, cost);
+				took = member.getItems().remove(DimensionalRifts.FRAGMENT, cost);
 			}
-			host.save(member); // the fragments are spent whether the run is won or lost
+			if (!took)
+			{
+				for (ColdBot back : paid) // one member can no longer pay: the others get theirs back and the party turns back
+				{
+					synchronized (back)
+					{
+						back.getItems().takeIn(DimensionalRifts.FRAGMENT, cost);
+					}
+				}
+				return false;
+			}
+			paid.add(member);
 		}
+		raid.members().forEach(host::save); // the fragments are spent whether the run is won or lost
 		LOGGER.info("LivingPopulation: a party of " + raid.members().size() + " entered the Dimensional Rift (" + raid.boss().name() + "), " + cost + " fragments each.");
 		return true;
 	}

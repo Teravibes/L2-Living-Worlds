@@ -347,6 +347,9 @@ public final class ColdLife
 		/** @return the zone's monsters */
 		List<ManorPlanner.Mob> mobs(String zone);
 
+		/** @return whether the item is a seed of any castle */
+		boolean isSeed(int itemId);
+
 		/** @return every seed the castle grows, with the price and amount the manager has now (amount 0 when he has none) */
 		List<ManorPlanner.Seed> seeds(int castle);
 
@@ -1871,19 +1874,28 @@ public final class ColdLife
 		{
 			return null;
 		}
-		final double valuePerKill = (bot.getIncomeRate() / (bot.getKillRate() * 60.0)) * (1.0 + POTION_EXP_WEIGHT);
-		return ManorPlanner.choose(offered, manor.procures(castle), manor::vendorPrice, manor.mobs(bot.getZone()), bot.getLevel(), manor.rate(), bot.getKillRate(), valuePerKill);
+		final double valuePerKill = (bot.getIncomeRate() / (bot.getKillRate() * 60.0)) * (1.0 + POTION_EXP_WEIGHT); // income and kills both come from the same (sowing) span, so the ratio is per kill
+		return ManorPlanner.choose(offered, manor.procures(castle), manor::vendorPrice, manor.mobs(bot.getZone()), bot.getLevel(), manor.rate(), unsownRate(bot), valuePerKill);
+	}
+
+	/** @return the bot's kills a minute without the time sowing takes: its stored rate (measured while sowing) over its manor share */
+	public static double unsownRate(ColdBot bot)
+	{
+		return bot.getKillRate() / Math.max(1e-9, bot.getManorShare());
 	}
 
 	/**
-	 * @param killsPerMinute the bot's kills a minute without manor work
+	 * @param killsPerMinute the bot's kills a minute without manor work (never a rate already cut by sowing)
 	 * @param minutes the span's length
-	 * @return the share of its hunting time it keeps while it sows and harvests, 1 when it does no manor work or holds no seeds
+	 * @return the share of its hunting time it keeps while it sows and harvests, 1 when it does no manor work or holds no seeds; also kept on the bot
+	 *         so the rate stored from the span can be put back without it
 	 */
 	public static double manorTimeShare(ColdBot bot, double killsPerMinute, double minutes)
 	{
 		final ManorPlanner.Plan plan = manorPlan(bot, false);
-		return ManorPlanner.timeShare(plan, (plan == null) ? 0L : bot.getItems().carried().getOrDefault(plan.seed().seedId(), 0L), killsPerMinute, minutes);
+		final double share = ManorPlanner.timeShare(plan, (plan == null) ? 0L : bot.getItems().carried().getOrDefault(plan.seed().seedId(), 0L), killsPerMinute, minutes);
+		bot.setManorShare(share);
+		return share;
 	}
 
 	/**
@@ -1992,8 +2004,16 @@ public final class ColdLife
 			{
 				continue;
 			}
+			if (!bot.getItems().remove(held.getKey(), sale.crops()))
+			{
+				continue; // the crops leave the bag first: nothing is paid for crops it no longer holds
+			}
 			final long[] paid = manor.sellCrops(castle, held.getKey(), sale.crops());
-			if ((paid[1] <= 0L) || !bot.getItems().remove(held.getKey(), paid[2]))
+			if (paid[2] < sale.crops())
+			{
+				bot.getItems().takeIn(held.getKey(), sale.crops() - paid[2]); // what the manager did not take comes back
+			}
+			if (paid[1] <= 0L)
 			{
 				continue;
 			}
@@ -6298,19 +6318,15 @@ public final class ColdLife
 				keep.merge(entry.getKey(), entry.getValue(), Long::sum);
 			}
 		}
-		// Its Harvester and the seeds of the castle whose land it hunts stay with it for sowing (the crops sell at the manor).
+		// Its Harvester and every seed stay with it, whatever the manor is doing now (in maintenance, or in a zone without a castle): the vendor pays half for them.
 		final Manor manor = _manor;
-		if ((manor != null) && (bot.getZone() != null))
+		if (manor != null)
 		{
-			if (held.containsKey(ManorPlanner.HARVESTER))
+			for (Map.Entry<Integer, Long> entry : held.entrySet())
 			{
-				keep.put(ManorPlanner.HARVESTER, held.get(ManorPlanner.HARVESTER));
-			}
-			for (ManorPlanner.Seed seed : manor.seeds(manor.castleOfZone(bot.getZone())))
-			{
-				if (held.containsKey(seed.seedId()))
+				if ((entry.getKey() == ManorPlanner.HARVESTER) || manor.isSeed(entry.getKey()))
 				{
-					keep.put(seed.seedId(), held.get(seed.seedId()));
+					keep.put(entry.getKey(), entry.getValue());
 				}
 			}
 		}

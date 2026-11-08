@@ -4291,10 +4291,6 @@ public class LivingPopulationManager
 						huntAdena += lootValue;
 					}
 				}
-				if ((huntedMs > 0) && (partyNow == null))
-				{
-					ColdLife.sowAndHarvest(bot, huntKills, life, events); // its seeds sown on those kills and the crops harvested
-				}
 				// Gear kept per slot: the weapons and armor its kills dropped are rolled for real; it wears the better ones.
 				if ((_gear != null) && _travelConfig.dropIncome() && (huntedMs > 0))
 				{
@@ -4317,6 +4313,10 @@ public class LivingPopulationManager
 				{
 					// What this stretch earned an hour, kills and loot, whether the loot went to the bot or the town's stock.
 					bot.setIncomeRate(botKillsPerMinute * 60.0 * lootScale * (yield.adena() + yield.loot()));
+				}
+				if ((huntedMs > 0) && (partyNow == null))
+				{
+					ColdLife.sowAndHarvest(bot, huntKills, life, events); // its seeds sown on those kills and the crops harvested (after the income figure: the crops are not counted in what a kill is worth)
 				}
 				// An archer fires an arrow an attack, about as many as the shots a kill takes.
 				ColdLife.useArrows(bot, botKillsPerMinute * (huntedMs / 60_000.0), shotsEach);
@@ -7776,7 +7776,7 @@ public class LivingPopulationManager
 		bot.setColdDebtMs(Math.max(0L, -budget));
 		if (budget > 0)
 		{
-			budget = Math.round(budget * ColdLife.manorTimeShare(bot, bot.getKillRate(), budget / 60_000.0)); // the seconds its sowing and harvesting take (1 without manor work)
+			budget = Math.round(budget * ColdLife.manorTimeShare(bot, ColdLife.unsownRate(bot), budget / 60_000.0)); // the seconds its sowing and harvesting take (1 without manor work)
 		}
 		ColdLoop.Result result = null;
 		Player deathBody = null; // its body, read for the death penalty roll

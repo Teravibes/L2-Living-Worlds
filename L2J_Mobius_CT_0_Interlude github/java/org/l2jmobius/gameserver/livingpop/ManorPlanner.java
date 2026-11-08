@@ -26,6 +26,32 @@ public final class ManorPlanner
 	{
 	}
 
+	/** What the steward does to a castle's current manor lists. */
+	public enum Steward
+	{
+		NONE,
+		STOCK,
+		REFILL,
+		CLEAR
+	}
+
+	/**
+	 * The steward only ever serves a castle nobody owns: the server credits an owner's treasury and warehouse for the lists at every rollover, so stock
+	 * on an owned castle would print money.
+	 * @param owned whether the castle has an owner
+	 * @param listsEmpty whether its current seed and crop lists are both empty
+	 * @param due whether the refill interval has passed
+	 * @param wasSteward whether the steward stocked the lists it holds (it then clears them once an owner appears)
+	 */
+	public static Steward steward(boolean owned, boolean listsEmpty, boolean due, boolean wasSteward)
+	{
+		if (owned)
+		{
+			return (wasSteward && !listsEmpty) ? Steward.CLEAR : Steward.NONE;
+		}
+		return listsEmpty ? Steward.STOCK : (due ? Steward.REFILL : Steward.NONE);
+	}
+
 	/**
 	 * A seed the manor sells.
 	 * @param seedId the seed item
@@ -172,6 +198,7 @@ public final class ManorPlanner
 	 * @param secondsPerKill seconds a kill takes now
 	 * @param valuePerKill what a kill is worth to the bot (its adena and loot, and its experience weighed the way potions weigh it)
 	 */
+	// shortcut: the Harvester (bought once, about 500 adena) is not weighed in, upgrade by amortising its price over the kills a bot is expected to make with it.
 	public static boolean pays(double net, double lostSeconds, double secondsPerKill, double valuePerKill)
 	{
 		return (net > 0.0) && (net > ((lostSeconds / Math.max(1e-9, secondsPerKill)) * valuePerKill));

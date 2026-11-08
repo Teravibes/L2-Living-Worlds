@@ -32,6 +32,9 @@ import org.l2jmobius.gameserver.model.siege.manor.SeedProduction;
  * refilled every few hours, so bots have a manor to trade with until bot clans that own castles set their own.
  * shortcut: the steward's prices are the reference ones and its stock the seed data's limits; upgrade by letting castle owners set the manor.
  * shortcut: the steward adds to the manager's own lists in place, so a client reading a list at that very moment could see it change.
+ * shortcut: crops are sold only to the manor of the town the bot stands in (never to another castle's for a better price, so the 5% fee for that never arises).
+ * shortcut: a zone's monster list is cached for the run, upgrade by clearing it when the catalog reloads.
+ * shortcut: with AltManorSaveAllActions on, each sale writes the castle's current list to the database on the simulation thread; upgrade by batching per tick.
  */
 public final class LivingManor implements ColdLife.Manor
 {
@@ -44,7 +47,7 @@ public final class LivingManor implements ColdLife.Manor
 
 	private final Supplier<ZoneCatalog> _catalog;
 	private final Map<String, List<ManorPlanner.Mob>> _mobs = new ConcurrentHashMap<>();
-	private final Map<Integer, List<SeedProduction>> _stocked = new HashMap<>(); // the steward's lists, by castle: a castle whose list is another has been set by its owner
+	private final java.util.Set<Integer> _stewarded = new java.util.HashSet<>(); // castles whose current lists the steward holds (it clears them if the castle gets an owner)
 	private final boolean _steward;
 	private final long _stewardMs;
 	private long _stewardAt;
@@ -67,15 +70,20 @@ public final class LivingManor implements ColdLife.Manor
 		return GeneralConfig.ALLOW_MANOR && !CastleManorManager.getInstance().isUnderMaintenance();
 	}
 
-	/** Called from the simulation's tick: stocks and refills the steward's castles when due. */
+	/**
+	 * Called from the simulation's tick: the steward serves only castles nobody owns (see {@link ManorPlanner#steward}). An ownerless castle's current
+	 * lists are always the steward's, so a restart or a lost castle (lists cleared in place) is stocked again; when a castle gets an owner while it still
+	 * holds the steward's lists they are cleared at once, before a rollover can credit them.
+	 */
 	public synchronized void tick(long now)
 	{
-		if (!_steward || !GeneralConfig.ALLOW_MANOR || (now < (_stewardAt + _stewardMs)))
+		if (!_steward || !GeneralConfig.ALLOW_MANOR)
 		{
 			return;
 		}
-		_stewardAt = now;
+		final boolean due = now >= (_stewardAt + _stewardMs);
 		final CastleManorManager manor = CastleManorManager.getInstance();
+		boolean refilled = false;
 		for (Castle castle : CastleManager.getInstance().getCastles())
 		{
 			final int id = castle.getResidenceId();
@@ -87,26 +95,59 @@ public final class LivingManor implements ColdLife.Manor
 				{
 					continue;
 				}
-				if (_stocked.get(id) == production)
+				final boolean owned = castle.getOwner() != null;
+				final boolean empty = production.isEmpty() && procure.isEmpty();
+				if (!owned && !empty)
 				{
-					production.forEach(sp -> sp.setAmount(sp.getStartAmount())); // still the steward's: bots bought from it, so it is refilled
-					procure.forEach(cp -> cp.setAmount(cp.getStartAmount()));
+					_stewarded.add(id);
 				}
-				else if (production.isEmpty() && procure.isEmpty() && manor.getSeedProduction(id, true).isEmpty() && manor.getCropProcure(id, true).isEmpty())
+				switch (ManorPlanner.steward(owned, empty, due, _stewarded.contains(id)))
 				{
-					for (Seed seed : manor.getSeedsForCastle(id))
+					case STOCK:
 					{
-						production.add(new SeedProduction(seed.getSeedId(), seed.getSeedLimit(), seed.getSeedReferencePrice(), seed.getSeedLimit()));
-						procure.add(new CropProcure(seed.getCropId(), seed.getCropLimit(), STEWARD_REWARD, seed.getCropLimit(), seed.getCropReferencePrice()));
+						for (Seed seed : manor.getSeedsForCastle(id))
+						{
+							production.add(new SeedProduction(seed.getSeedId(), seed.getSeedLimit(), seed.getSeedReferencePrice(), seed.getSeedLimit()));
+							procure.add(new CropProcure(seed.getCropId(), seed.getCropLimit(), STEWARD_REWARD, seed.getCropLimit(), seed.getCropReferencePrice()));
+						}
+						_stewarded.add(id);
+						refilled = true;
+						LOGGER.info("LivingPopulation: " + castle.getName() + " has no owner to set its manor: the steward stocked it with " + production.size() + " seeds and " + procure.size() + " crops.");
+						break;
 					}
-					_stocked.put(id, production);
-					LOGGER.info("LivingPopulation: the manor of " + castle.getName() + " had no one to set it: the steward stocked it with " + production.size() + " seeds and " + procure.size() + " crops.");
+					case REFILL:
+					{
+						production.forEach(sp -> sp.setAmount(sp.getStartAmount()));
+						procure.forEach(cp -> cp.setAmount(cp.getStartAmount()));
+						refilled = true;
+						break;
+					}
+					case CLEAR:
+					{
+						production.clear();
+						procure.clear();
+						_stewarded.remove(id);
+						LOGGER.info("LivingPopulation: " + castle.getName() + " has an owner now: the steward took its stock away.");
+						break;
+					}
+					default:
+					{
+						if (owned)
+						{
+							_stewarded.remove(id);
+						}
+						break;
+					}
 				}
 			}
 			catch (UnsupportedOperationException e)
 			{
-				LOGGER.log(Level.FINE, "LivingPopulation: the manor lists of " + castle.getName() + " cannot be stocked: " + e.getMessage());
+				LOGGER.log(Level.FINE, "LivingPopulation: the manor lists of " + castle.getName() + " cannot be changed: " + e.getMessage());
 			}
+		}
+		if (refilled || due)
+		{
+			_stewardAt = now;
 		}
 	}
 
@@ -232,6 +273,12 @@ public final class LivingManor implements ColdLife.Manor
 	}
 
 	@Override
+	public boolean isSeed(int itemId)
+	{
+		return GeneralConfig.ALLOW_MANOR && (CastleManorManager.getInstance().getSeed(itemId) != null);
+	}
+
+	@Override
 	public long vendorPrice(int itemId)
 	{
 		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
@@ -253,7 +300,15 @@ public final class LivingManor implements ColdLife.Manor
 			return 0L;
 		}
 		final CastleManorManager manor = CastleManorManager.getInstance();
-		final SeedProduction sold = manor.getSeedProduct(castle, seedId, false);
+		final SeedProduction sold;
+		try
+		{
+			sold = manor.getSeedProduct(castle, seedId, false);
+		}
+		catch (ConcurrentModificationException e)
+		{
+			return 0L; // a player's packet or the steward is changing the list: it buys at its next visit
+		}
 		if ((sold == null) || (sold.getPrice() <= 0))
 		{
 			return 0L;
@@ -296,7 +351,15 @@ public final class LivingManor implements ColdLife.Manor
 			return none;
 		}
 		final CastleManorManager manor = CastleManorManager.getInstance();
-		final CropProcure crop = manor.getCropProcure(castle, cropId, false);
+		final CropProcure crop;
+		try
+		{
+			crop = manor.getCropProcure(castle, cropId, false);
+		}
+		catch (ConcurrentModificationException e)
+		{
+			return none;
+		}
 		final Seed seed = (crop == null) ? null : manor.getSeedByCrop(cropId, castle);
 		final ItemTemplate reward = (seed == null) ? null : ItemData.getInstance().getTemplate(seed.getReward(crop.getReward()));
 		if ((reward == null) || (reward.getReferencePrice() <= 0) || (crop.getPrice() <= 0))

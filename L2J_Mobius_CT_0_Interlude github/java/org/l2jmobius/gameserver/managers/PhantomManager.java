@@ -544,6 +544,8 @@ public class PhantomManager implements IXmlReader
 	private static final int LOOT_WALK_RANGE = 180;
 	private static final long LOOT_WALK_MAX = 20000;
 	private static final int SOWING_SKILL_ID = 2097; // the skill every seed uses
+	private static final int SOW_MIN_HP_PERCENT = 60; // a hunter hurt worse than this fights without sowing
+	private static final int SOWN_REMEMBERED = 4; // monsters it keeps in mind to harvest
 	private static final long HARVEST_CAST_MS = 1500; // the Harvesting cast (half a second) and the walk to the corpse
 	// Post-kill looting: the hunt loop collects drops itself (the native AutoPlay pickup only fires when a phantom
 	// has no target, which the hunt loop almost never lets happen). Scan radius for reachable drops around the
@@ -1285,7 +1287,7 @@ public class PhantomManager implements IXmlReader
 		volatile boolean classRecovering; // safe class sustain owns the scanner until its cast/effect ends
 		volatile boolean livingNoPet; // a Living Population summoner whose cold verdict says its servitor does not pay at its spot
 		volatile ManorPlanner.Plan livingSow; // a Living Population bot's cold verdict on the castle manor: the seed it sows on its target (null: no manor work)
-		int sownOid; // the monster it last sowed on (whether or not it took), harvested once it is dead
+		final java.util.LinkedHashSet<Integer> sown = new java.util.LinkedHashSet<>(); // the last few monsters it sowed on (whether or not it took), harvested once dead
 		long harvestUntil; // while its Harvester cast is under way
 		volatile Set<Integer> livingSkippedSetups = Set.of(); // a Living Population bot's cold verdict: debuff and control skills that do not pay at its spot
 		volatile int livingPack = 1; // a Living Population bot's cold verdict on AoE farming: the monsters its pull gathers for a fight at its spot, 1 = it fights what comes
@@ -11398,7 +11400,7 @@ public class PhantomManager implements IXmlReader
 	private boolean trySow(Player phantom, PhantomData data, Monster monster)
 	{
 		final ManorPlanner.Plan plan = data.livingSow;
-		if ((plan == null) || (data.sownOid == monster.getObjectId()) || monster.isSeeded() || monster.isRaid() || (monster.getCurrentHpPercent() < 99) || !monster.getTemplate().canBeSown())
+		if (plan == null)
 		{
 			return false;
 		}
@@ -11406,10 +11408,27 @@ public class PhantomManager implements IXmlReader
 		{
 			return (phantom.getLastSkillCast() != null) && (phantom.getLastSkillCast().getId() == SOWING_SKILL_ID);
 		}
-		data.sownOid = monster.getObjectId();
+		if (data.sown.contains(monster.getObjectId()) || monster.isSeeded() || monster.isRaid() || (monster.getCurrentHpPercent() < 99) || !monster.getTemplate().canBeSown())
+		{
+			return false;
+		}
+		if ((phantom.getCurrentHpPercent() < SOW_MIN_HP_PERCENT) || isLivingUnderAttack(phantom))
+		{
+			return false; // hurt, or something else is on it: it fights first (and tries this monster again next tick)
+		}
 		final Item seed = phantom.getInventory().getItemByItemId(plan.seed().seedId());
 		final IItemHandler handler = (seed == null) ? null : ItemHandler.getInstance().getHandler(seed.getEtcItem());
-		if ((handler == null) || !plan.sowOn(phantom.getLevel(), monster.getLevel(), LivingManor.strongOf(monster.getTemplate())))
+		final org.l2jmobius.gameserver.model.skill.holders.SkillHolder[] skills = (seed == null) ? null : seed.getTemplate().getSkills();
+		if ((handler == null) || (skills == null) || (skills.length == 0) || phantom.isSkillDisabled(skills[0].getSkill()))
+		{
+			return false; // the Sowing skill is still resting
+		}
+		data.sown.add(monster.getObjectId());
+		while (data.sown.size() > SOWN_REMEMBERED)
+		{
+			data.sown.remove(data.sown.iterator().next());
+		}
+		if (!plan.sowOn(phantom.getLevel(), monster.getLevel(), LivingManor.strongOf(monster.getTemplate())))
 		{
 			return false;
 		}
@@ -11418,8 +11437,9 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/**
-	 * After the kill, a bot that sowed on the monster uses its Harvester on the corpse (the item's own handler and Harvesting skill) inside the same
-	 * bounded post-kill window as the sweep and the pickup. The crops land in its bag like any loot.
+	 * After the kill, a bot that sowed on a monster uses its Harvester on the corpse (the item's own handler and Harvesting skill) inside the same
+	 * bounded post-kill window as the sweep and the pickup. The crops land in its bag like any loot. It remembers the last few monsters it sowed on, so
+	 * the next claim does not lose the previous corpse.
 	 * @return {@code true} while the harvest is being cast
 	 */
 	private boolean harvestCorpse(Player phantom, PhantomData data, long now)
@@ -11428,31 +11448,34 @@ public class PhantomManager implements IXmlReader
 		{
 			return true;
 		}
-		if (data.sownOid == 0)
-		{
-			return false;
-		}
-		final WorldObject found = World.getInstance().findObject(data.sownOid);
-		if (!(found instanceof Monster) || !((Monster) found).isDead())
-		{
-			data.sownOid = 0; // it is gone, or not dead yet (then the hunt goes on and the window is not this kill's)
-			return false;
-		}
-		final Monster corpse = (Monster) found;
-		final Item harvester = phantom.getInventory().getItemByItemId(ManorPlanner.HARVESTER);
+		final Item harvester = data.sown.isEmpty() ? null : phantom.getInventory().getItemByItemId(ManorPlanner.HARVESTER);
 		final IItemHandler handler = (harvester == null) ? null : ItemHandler.getInstance().getHandler(harvester.getEtcItem());
-		data.sownOid = 0;
-		if ((handler == null) || !corpse.isSeeded() || (corpse.getSeederId() != phantom.getObjectId()) || (phantom.calculateDistance2D(corpse) > FIELD_SWEEP_RANGE))
+		for (java.util.Iterator<Integer> it = data.sown.iterator(); it.hasNext();)
 		{
-			return false;
+			final WorldObject found = World.getInstance().findObject(it.next());
+			if (!(found instanceof Monster))
+			{
+				it.remove(); // gone
+				continue;
+			}
+			final Monster corpse = (Monster) found;
+			if (!corpse.isDead())
+			{
+				continue; // still alive: its turn comes after its kill
+			}
+			it.remove();
+			if ((handler == null) || !corpse.isSeeded() || (corpse.getSeederId() != phantom.getObjectId()) || (phantom.calculateDistance2D(corpse) > FIELD_SWEEP_RANGE))
+			{
+				continue;
+			}
+			phantom.setTarget(corpse);
+			if (handler.onItemUse(phantom, harvester, false))
+			{
+				data.harvestUntil = now + HARVEST_CAST_MS;
+				return true;
+			}
 		}
-		phantom.setTarget(corpse);
-		if (!handler.onItemUse(phantom, harvester, false))
-		{
-			return false;
-		}
-		data.harvestUntil = now + HARVEST_CAST_MS;
-		return true;
+		return false;
 	}
 
 	/**

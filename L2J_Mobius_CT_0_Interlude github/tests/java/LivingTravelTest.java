@@ -5708,7 +5708,7 @@ public class LivingTravelTest
 	}
 
 	/** The castle manor: the server's sow and harvest chances, whether manor work pays against the kills it costs, and selling crops under the manager's list. */
-	private static void testManorPlanner()
+	private static void testManorPlanner() throws Exception
 	{
 		check("a plain seed on a monster of its level takes 90 times in 99", ManorPlanner.sowChance(10, false, 10, 10) == (90 / 99.0));
 		check("an alternative seed takes 20 in 99, and less 5 for each level the monster is out of the seed's window and the player's reach", (ManorPlanner.sowChance(10, true, 10, 10) == (20 / 99.0)) && (ManorPlanner.sowChance(10, false, 10, 0) == (40 / 99.0)));
@@ -5740,6 +5740,34 @@ public class LivingTravelTest
 		check("one crop is worth less than one item: no sale", ManorPlanner.sell(1L, list, 25L).crops() == 0L);
 		check("a vendor who pays more for the crops than the items fetch gets them", ManorPlanner.sell(100L, new ManorPlanner.Procure(5073, 30L, 100L, 1864, 100L, 50L), 25L).crops() == 0L);
 		check("a list with nothing left buys nothing", ManorPlanner.sell(100L, new ManorPlanner.Procure(5073, 50L, 0L, 1864, 100L, 50L), 25L).crops() == 0L);
+
+		// The steward serves only a castle nobody owns: an owner is credited for the lists at every rollover.
+		check("the steward stocks an empty ownerless castle and refills a drained one when due", (ManorPlanner.steward(false, true, false, false) == ManorPlanner.Steward.STOCK) && (ManorPlanner.steward(false, false, true, true) == ManorPlanner.Steward.REFILL) && (ManorPlanner.steward(false, false, false, true) == ManorPlanner.Steward.NONE));
+		check("the steward never stocks or refills an owned castle, and clears its own lists once an owner appears", (ManorPlanner.steward(true, true, true, false) == ManorPlanner.Steward.NONE) && (ManorPlanner.steward(true, false, true, false) == ManorPlanner.Steward.NONE) && (ManorPlanner.steward(true, false, false, true) == ManorPlanner.Steward.CLEAR));
+
+		// Seeds and the Harvester are kept whatever the manor does (a zone without a castle, maintenance), so the vendor never gets them at half price.
+		ColdLife.setManor(new ColdLife.Manor()
+		{
+			public int castleOfZone(String zone) { return 0; }
+			public int castleOfTown(String town) { return 0; }
+			public String castleName(int castle) { return "none"; }
+			public List<ManorPlanner.Mob> mobs(String zone) { return List.of(); }
+			public boolean isSeed(int itemId) { return itemId == 5016; }
+			public List<ManorPlanner.Seed> seeds(int castle) { return List.of(); }
+			public Map<Integer, ManorPlanner.Procure> procures(int castle) { return Map.of(); }
+			public int rate() { return 1; }
+			public long vendorPrice(int itemId) { return 0L; }
+			public long harvesterPrice() { return 500L; }
+			public long buySeeds(int castle, int seedId, long count) { return 0L; }
+			public long[] sellCrops(int castle, int cropId, long count) { return new long[] { 0L, 0L, 0L }; }
+		});
+		final ColdBot farmer = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
+		farmer.getItems().takeIn(5016, 40L);
+		farmer.getItems().takeIn(ManorPlanner.HARVESTER, 1L);
+		farmer.getItems().takeIn(5017, 7L); // a seed this stub does not know
+		final Map<Integer, Long> kept = ColdLife.keep(farmer, storageContext(20, null));
+		ColdLife.setManor(null);
+		check("a bot keeps its seeds and Harvester even in a zone with no castle, and not what is no seed", (kept.getOrDefault(5016, 0L) == 40L) && (kept.getOrDefault(ManorPlanner.HARVESTER, 0L) == 1L) && !kept.containsKey(5017));
 	}
 
 	private static void testDecisionGuardrails() throws Exception

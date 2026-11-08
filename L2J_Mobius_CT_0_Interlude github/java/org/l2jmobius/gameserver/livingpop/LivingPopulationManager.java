@@ -8700,6 +8700,7 @@ public class LivingPopulationManager
 		}
 		_raids.setBosses(bosses);
 		_raids.setRifts(riftAreas(config));
+		ColdLife.setRiftRules(RaidDirector.riftRules()); // bots go for rift fragments (Q634) when the rift can run
 		LOGGER.info("LivingPopulation: " + bosses.size() + " raid bosses of level " + config.minLevel() + " to " + config.maxLevel() + " are open to cold raid parties.");
 	}
 

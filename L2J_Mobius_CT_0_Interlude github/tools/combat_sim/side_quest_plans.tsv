@@ -1678,7 +1678,6 @@ quest_id	quest_name	task	kind	npc_id	gives	takes	monster_ids	item_id	need_count	
 633	In the Forgotten Village	2	hunt				21581	7544	200	0.395	1				spawn														L46-62;L179-199			
 633	In the Forgotten Village	2	hunt				21583	7544	200	0.397	1				spawn														L46-62;L179-199			
 633	In the Forgotten Village	3	talk	31388		7544:200											done	57:25000	305235	0									L111-123	Zombie Liver (7545, dropped by the Undead group) is never used for a reward, so not hunted. Monster 21584 (0.401) left out: no datapack spawn (21583 has the same name and is hunted)		
-634	In Search of Fragments of Dimension	1	skip																											no reward and no hand-in: the script only hands out Dimension Fragments (7079) as a 8% drop from monsters 21208-21255 and never takes them or finishes the quest (it ends only when the player aborts, 05.htm); the fragments only pay the Q635 rift entry, which is itself not doable		
 635	In the Dimensional Rift	1	skip																											no reward: the quest only teleports the player into the Dimensional Rift (room instance run by another script) and back; nothing is given or taken, and the rift rooms need a party		
 636	Truth Beyond the Gate	1	talk	31329																		73				yes			L64-66;L87-99	start; the script accepts level > 72		
 636	Truth Beyond the Gate	2	talk	32010													done	8064:1	0	0									L68-73;L108-119	talk once to set cond 2, then the 32010-02 event gives Visitor's Mark (8064); the mark turns into a Faded Visitor's Mark (8065) only on entering zone 30100		
@@ -1812,3 +1811,15 @@ quest_id	quest_name	task	kind	npc_id	gives	takes	monster_ids	item_id	need_count	
 688	Defeat the Elrokian Raiders!	2	hunt				22214	8785	100	0.5	1				spawn														L129-140			
 688	Defeat the Elrokian Raiders!	3	talk	32105		8785:-1											done	57:450000	0	0		75				yes			L86-99	batch of 100 pays the 450000 bonus (instead of 3000 each)		
 999	T0 Tutorial	1	skip																											skip: the new-character tutorial helper, started by first talk to the newbie helpers and tied to Q255 Tutorial; no start branch or accept, only 50 SP and novice shots for characters under level 10		
+634	In Search of Fragments of Dimension	1	talk	31501																		45	99			yes						
+634	In Search of Fragments of Dimension	2	hunt				21208;21209;21232;21233	7079	40	0.08	5				spawn														Q00634 L97-110	each kill of these monsters (level 20-22) gives 5 fragments at 8%		
+634	In Search of Fragments of Dimension	2	hunt				21210;21211;21234;21235	7079	40	0.08	6				spawn														Q00634 L97-110			
+634	In Search of Fragments of Dimension	2	hunt				21212;21213;21214;21236;21237;21238	7079	40	0.08	7				spawn														Q00634 L97-110			
+634	In Search of Fragments of Dimension	2	hunt				21215;21216;21217;21239;21240;21241	7079	40	0.08	8				spawn														Q00634 L97-110			
+634	In Search of Fragments of Dimension	2	hunt				21218;21219;21242;21243	7079	40	0.08	9				spawn														Q00634 L97-110			
+634	In Search of Fragments of Dimension	2	hunt				21220;21221;21222;21244;21245;21246	7079	40	0.08	10				spawn														Q00634 L97-110			
+634	In Search of Fragments of Dimension	2	hunt				21223;21224;21225;21247;21248;21249	7079	40	0.08	11				spawn														Q00634 L97-110			
+634	In Search of Fragments of Dimension	2	hunt				21226;21227;21250;21251	7079	40	0.08	12				spawn														Q00634 L97-110			
+634	In Search of Fragments of Dimension	2	hunt				21228;21229;21230;21252;21253;21254	7079	40	0.08	13				spawn														Q00634 L97-110			
+634	In Search of Fragments of Dimension	2	hunt				21231;21255	7079	40	0.08	14				spawn														Q00634 L97-110			
+634	In Search of Fragments of Dimension	3	talk	31501		7079:-1											done	7079:40				45	99			yes			Q00634 L57-60	shortcut: the script hands every fragment out as it drops and the quest has no end; folded as a batch of 40 collected in the quest and handed over at the gatekeeper (same count in the bag at the end, so the bot holds them for the rift). Level gate 20 as the script; no top level. The gatekeeper is the Witch catacomb one (31501), any of 31494-31507 starts it.		

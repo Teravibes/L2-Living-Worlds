@@ -80,6 +80,35 @@ public final class DimensionalRifts
 		return (level >= (lowestLevel(type) - 2)) && (level <= (lowestLevel(type) + 7));
 	}
 
+	/** @return the area 1-6 whose band holds this level, 0 for none (the six bands meet, so a level has at most one) */
+	public static int bandOf(int level)
+	{
+		for (int type = 1; type <= TYPES; type++)
+		{
+			if (inBand(type, level))
+			{
+				return type;
+			}
+		}
+		return 0;
+	}
+
+	/** @return whether a bot of this level is in a rift band, so it keeps the Fragments it holds (never sold) */
+	public static boolean keepsFragments(int level)
+	{
+		return bandOf(level) > 0;
+	}
+
+	/** The runs of its area's cost a bot collects Fragments for before it stops (Q634). */
+	public static final int KEEP_RUNS = 2;
+
+	/** @return whether a bot of this level holding this many Fragments should go for more: it is in a band and holds less than {@link #KEEP_RUNS} runs of its area's cost */
+	public static boolean wantsFragments(Rules rules, int level, long held)
+	{
+		final int type = bandOf(level);
+		return (type > 0) && (held < ((long) KEEP_RUNS * cost(rules, type)));
+	}
+
 	/** @return the Fragments each member pays at entry (RecruitCost..HeroCost) */
 	public static int cost(Rules rules, int type)
 	{

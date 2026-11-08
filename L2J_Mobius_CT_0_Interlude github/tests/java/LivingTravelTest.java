@@ -4049,7 +4049,7 @@ public class LivingTravelTest
 		check("Halisha's marks: 700, five at half the kills (the script's 1-4, mean 2.5)", phoenix.tasks().stream().flatMap(t -> t.hunts().stream()).anyMatch(h -> (h.item() == 7485) && (h.need() == 700) && (h.perDrop() == 5) && (h.chance() == 0.5)));
 		final int withSagas = actual.planned().size();
 		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null); // the side quests
-		check("the 249 side quests are walked, each with who may take it", (actual.planned().size() == withSagas + 249) && (actual.sides().size() == 249) && actual.sides().containsKey(1) && (actual.sides().get(343).classes().size() == 10) && actual.sides().get(27).after().equals(Set.of(50)) && (actual.totalCost(42) == 409_000L));
+		check("the 250 side quests are walked, each with who may take it", (actual.planned().size() == withSagas + 250) && (actual.sides().size() == 250) && actual.sides().containsKey(1) && (actual.sides().get(343).classes().size() == 10) && actual.sides().get(27).after().equals(Set.of(50)) && (actual.totalCost(42) == 409_000L) && actual.sides().get(634).repeat() && (actual.sides().get(634).minLevel() == 45) && (actual.plan(634).tasks().size() == 3) && (actual.plan(634).tasks().get(2).reward().get(7079) == 40));
 		check("14 side quests wait on raid bosses, 17 have side gates (Q620 walks its sepulcher shortcut), 16 offer a reward choice (Q234: 12 A-grade weapons)", (actual.sides().keySet().stream().filter(q -> actual.plan(q).tasks().stream().anyMatch(ColdQuest.Task::raid)).count() == 14) && (actual.sides().values().stream().filter(s -> !s.gatesOpen()).count() == 17) && (actual.sides().keySet().stream().filter(q -> !actual.plan(q).tasks().get(actual.plan(q).tasks().size() - 1).choices().isEmpty()).count() == 16) && (actual.plan(234).tasks().get(actual.plan(234).tasks().size() - 1).choices().size() == 12));
 		final List<ColdQuest.Task> grim = actual.plan(325).tasks();
 		check("Q325 walks every body piece (1350-1357), Varsak's skeleton, and pays the expected 2,633", grim.stream().flatMap(t -> t.hunts().stream()).map(ColdQuest.Hunt::item).collect(java.util.stream.Collectors.toSet()).equals(Set.of(1350, 1351, 1352, 1353, 1354, 1355, 1356, 1357)) && grim.stream().anyMatch(t -> (t.npc() == 30342) && t.gives().equals(Map.of(1358, 1))) && grim.get(grim.size() - 1).reward().equals(Map.of(57, 2633)));
@@ -5438,6 +5438,28 @@ public class LivingTravelTest
 		check("the bag holds what it did not wear and what it took off", bot.getItems().carried().equals(Map.of(10, 1L, 12, 1L, 13, 1L, 50, 1L)));
 		check("it says what it picked up", log.stream().anyMatch(e -> e.text().equals("Picked up Bow, Helmet, Sword of D while hunting")));
 		check("a D sword it can wear at 20 is kept for later", ColdLife.keep(bot, context).equals(Map.of(13, 1L)));
+		// Q634 fragments: kept (never sold) in a rift band, sold below it; wanted below two runs of the area's cost, by the minded only
+		final ColdBot fragments = bot(50, "Near Woods", 0L, 10L, 2L, 5000);
+		fragments.getItems().takeIn(7079, 30L);
+		final ColdBot lowFragments = bot(20, "Near Woods", 0L, 10L, 2L, 5000);
+		lowFragments.getItems().takeIn(7079, 30L);
+		check("fragments are kept in a rift band and not below it", (ColdLife.keep(fragments, context).get(7079) == 30L) && !ColdLife.keep(lowFragments, context).containsKey(7079));
+		final org.l2jmobius.gameserver.livingpop.DimensionalRifts.Rules fragRules = new org.l2jmobius.gameserver.livingpop.DimensionalRifts.Rules(2, 4, List.of(18, 21, 24, 27, 30, 33), 10_000L, 480, 600, 1.5);
+		check("a bot wants fragments in a band below two runs of its area's cost (level 50: area 3, 24 each)", org.l2jmobius.gameserver.livingpop.DimensionalRifts.wantsFragments(fragRules, 50, 47) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.wantsFragments(fragRules, 50, 48) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.wantsFragments(fragRules, 20, 0) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.wantsFragments(fragRules, 90, 0));
+		int minded = 0;
+		int mindedClan = 0;
+		final ColdBot pick = new ColdBot();
+		for (long id = 1; id <= 4000; id++)
+		{
+			pick.setId(id);
+			pick.setClanId(0L);
+			minded += ColdLife.riftMinded(pick) ? 1 : 0;
+			pick.setClanId(7L);
+			mindedClan += ColdLife.riftMinded(pick) ? 1 : 0;
+		}
+		check("about 10% of clanless bots and 30% of clan members go for fragments", (minded > 320) && (minded < 480) && (mindedClan > 1100) && (mindedClan < 1300));
+		ColdLife.setRiftRules(null);
+		check("with no rift rules no bot wants fragments", !ColdLife.wantsFragments(fragments));
 		check("what it does not keep counts toward its purse", bot.getItemsWorth() == (100L + 2000L + 750L));
 
 		ColdLife.pickUp(bot, Map.of(IRON_ORE, 20L), context, log);

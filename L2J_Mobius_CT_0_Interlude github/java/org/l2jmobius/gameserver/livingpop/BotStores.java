@@ -83,6 +83,28 @@ public final class BotStores
 	}
 
 	/**
+	 * What goes back to the bag when a store closes: a store that went live holds what the character still has (players bought
+	 * the rest), one that never did returns everything staged. Never both, so no unit comes back twice.
+	 * @param live whether the store was opened on the character
+	 * @param staged the lines staged
+	 * @param onCharacter what the character still held in its open store (item id to count)
+	 * @return the unsold goods (item id to count)
+	 */
+	public static Map<Integer, Long> closeBack(boolean live, List<Line> staged, Map<Integer, Long> onCharacter)
+	{
+		final Map<Integer, Long> back = new java.util.HashMap<>();
+		if (live)
+		{
+			back.putAll(onCharacter);
+		}
+		else
+		{
+			staged.forEach(line -> back.merge(line.itemId(), line.count(), Long::sum));
+		}
+		return back;
+	}
+
+	/**
 	 * Picks what a BUY store asks for: the shots the bot lacks, only when the shot shelf holds too little to serve it (the
 	 * shop phantoms are empty), for no more than the shelf price and within its budget.
 	 * @param shotId the shot it fires

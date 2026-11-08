@@ -5718,6 +5718,12 @@ public class LivingTravelTest
 		check("kept, unpriced and junk-only items are never listed", BotStores.sellLines(held, keep, price, id -> id != 105, 10).stream().noneMatch(l -> (l.itemId() == 101) || (l.itemId() == 103) || (l.itemId() == 105)));
 		check("a BUY store asks for the shots it lacks within half its spendable adena, only when the shelf cannot serve it", (BotStores.buyLine(1463, 400L, 50L, 0L, 11L, 2000L).count() == 90L) && (BotStores.buyLine(1463, 400L, 50L, 60L, 11L, 2000L) == null) && (BotStores.buyLine(1463, 30L, 50L, 0L, 11L, 2000L) == null) && (BotStores.buyLine(1463, 400L, 50L, 0L, 11L, 300L) == null));
 
+		// Closing a live store: after a partial sale only the unsold units come back, once; a store that never went live returns all it staged.
+		final List<BotStores.Line> staged = List.of(new BotStores.Line(100, 10L, 20L), new BotStores.Line(104, 5L, 8L));
+		final Map<Integer, Long> afterSale = BotStores.closeBack(true, staged, Map.of(100, 6L, 104, 5L)); // four of item 100 were bought
+		check("a store closed after a partial sale returns exactly the unsold units", (afterSale.get(100) == 6L) && (afterSale.get(104) == 5L) && (afterSale.size() == 2));
+		check("a sold-out live store returns nothing, and a store that never went live returns everything staged", BotStores.closeBack(true, staged, Map.of()).isEmpty() && (BotStores.closeBack(false, staged, Map.of()).get(100) == 10L));
+
 		// Cold side: AFK in town lists the surplus out of the bag; leaving town takes back what is unsold, once.
 		final Map<Integer, Long> listed = new HashMap<>();
 		final ColdLife.Storage storage = new ColdLife.Storage()
@@ -5765,6 +5771,25 @@ public class LivingTravelTest
 			public int futureGearLevels()
 			{
 				return 5;
+			}
+
+			@Override
+			public BotItems.Market market(ColdBot bot, String town)
+			{
+				return new BotItems.Market()
+				{
+					@Override
+					public long room(int itemId)
+					{
+						return 100L;
+					}
+
+					@Override
+					public boolean vendorOnly(int itemId)
+					{
+						return false;
+					}
+				};
 			}
 
 			@Override

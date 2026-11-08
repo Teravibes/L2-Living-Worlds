@@ -3362,16 +3362,16 @@ public class PhantomManager implements IXmlReader
 		if (weapon != null)
 		{
 			final int shotId = livingShotIdFor(phantom, weapon.getCrystalType(), weapon.isMagicWeapon());
-			shots = phantom.getInventory().getInventoryItemCount(shotId, -1);
+			shots = Math.max(0L, phantom.getInventory().getInventoryItemCount(shotId, -1) - listedInLivingStore(phantom, shotId)); // units listed in its store are the row's loot, not its supply
 		}
 		long potions = 0;
 		final long[] kinds = new long[LIVING_POTION_IDS.length];
 		for (int i = 0; i < LIVING_POTION_IDS.length; i++)
 		{
-			kinds[i] = phantom.getInventory().getInventoryItemCount(LIVING_POTION_IDS[i], -1);
+			kinds[i] = Math.max(0L, phantom.getInventory().getInventoryItemCount(LIVING_POTION_IDS[i], -1) - listedInLivingStore(phantom, LIVING_POTION_IDS[i]));
 			potions += kinds[i];
 		}
-		final long escapes = phantom.getInventory().getInventoryItemCount(LIVING_ESCAPE_ID, -1);
+		final long escapes = Math.max(0L, phantom.getInventory().getInventoryItemCount(LIVING_ESCAPE_ID, -1) - listedInLivingStore(phantom, LIVING_ESCAPE_ID));
 		int arrowId = 0;
 		long arrows = 0;
 		for (Item item : phantom.getInventory().getItems())
@@ -3379,7 +3379,7 @@ public class PhantomManager implements IXmlReader
 			if ((item != null) && (item.getItemType() == EtcItemType.ARROW) && isLivingSupply(phantom, item) && (item.getCount() > arrows))
 			{
 				arrowId = item.getId();
-				arrows = item.getCount();
+				arrows = Math.max(0L, item.getCount() - listedInLivingStore(phantom, item.getId()));
 			}
 		}
 		final long[] result = new long[6 + kinds.length];
@@ -4201,6 +4201,23 @@ public class PhantomManager implements IXmlReader
 	 */
 	public record LivingBag(List<LivingGear.Change> worn, long loot, int sold, Map<Integer, Long> items)
 	{
+	}
+
+	/** @return how many units of an item sit in the bot's open private SELL store (they are in its inventory but already counted in the row's bag) */
+	private static long listedInLivingStore(Player phantom, int itemId)
+	{
+		long listed = 0;
+		if (phantom.getPrivateStoreType() == PrivateStoreType.SELL)
+		{
+			for (TradeItem line : phantom.getSellList().getItems())
+			{
+				if (line.getItem().getId() == itemId)
+				{
+					listed += line.getCount();
+				}
+			}
+		}
+		return listed;
 	}
 
 	/** @return whether an item sits in the bot's open private SELL store (its goods are not loot and not for wearing) */
@@ -7286,11 +7303,11 @@ public class PhantomManager implements IXmlReader
 		final Map<Integer, Long> out = new HashMap<>();
 		for (int id : PhantomServitorRules.CRYSTAL_ITEMS)
 		{
-			out.put(id, (long) phantom.getInventory().getInventoryItemCount(id, -1));
+			out.put(id, Math.max(0L, phantom.getInventory().getInventoryItemCount(id, -1) - listedInLivingStore(phantom, id)));
 		}
 		for (int id : reagentItems())
 		{
-			out.put(id, (long) phantom.getInventory().getInventoryItemCount(id, -1)); // the reagents it bought go back with it too
+			out.put(id, Math.max(0L, phantom.getInventory().getInventoryItemCount(id, -1) - listedInLivingStore(phantom, id))); // the reagents it bought go back with it too
 		}
 		return out;
 	}

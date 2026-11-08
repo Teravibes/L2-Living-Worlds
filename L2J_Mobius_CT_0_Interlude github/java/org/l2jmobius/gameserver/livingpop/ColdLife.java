@@ -816,6 +816,10 @@ public final class ColdLife
 		tendStore(bot, now, context, events); // the step may have ended the break
 	}
 
+	/** When an idle bot with nothing to list looks again (bot id to LivingClock time). */
+	private static final java.util.concurrent.ConcurrentHashMap<Long, Long> _storeRetryAt = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final long STORE_RETRY_MS = 60_000L;
+
 	/** Whether bots open private stores while they sit in town (module.ini PrivateStores). */
 	private static volatile boolean _privateStores = true;
 
@@ -852,18 +856,24 @@ public final class ColdLife
 		{
 			return;
 		}
+		if (now < _storeRetryAt.getOrDefault(bot.getId(), 0L))
+		{
+			return;
+		}
 		final Map<Integer, Long> keep = keep(bot, context);
 		final BotItems.Market market = storage.market(bot, town.name());
-		final List<BotStores.Line> sell = BotStores.sellLines(bot.getItems().held(), keep, storage::usedPrice, itemId -> (market == null) || !market.vendorOnly(itemId), BotStores.MAX_LINES);
+		final List<BotStores.Line> sell = BotStores.sellLines(bot.getItems().held(), keep, storage::usedPrice, itemId -> (market != null) && !market.vendorOnly(itemId), BotStores.MAX_LINES);
 		final List<BotStores.Line> buy = (!sell.isEmpty() || !bot.isHotLock()) ? List.of() : shotBuyLine(bot, context);
 		if (sell.isEmpty() && buy.isEmpty())
 		{
+			_storeRetryAt.put(bot.getId(), now + STORE_RETRY_MS); // nothing to list: it looks again in a minute, not on every step
 			return;
 		}
 		for (BotStores.Line line : sell)
 		{
 			bot.getItems().remove(line.itemId(), line.count());
 		}
+		_storeRetryAt.remove(bot.getId());
 		if (!storage.openStore(bot, town.name(), sell, buy))
 		{
 			sell.forEach(line -> bot.getItems().takeIn(line.itemId(), line.count()));
@@ -895,7 +905,7 @@ public final class ColdLife
 	}
 
 	/** @return the shots a hot bot asks for in a BUY store: what it lacks, when the shot shelf holds too few to serve it */
-	private static List<BotStores.Line> shotBuyLine(ColdBot bot, Context context)
+	private static List<BotStores.Line> shotBuyLine(ColdBot bot, Context context) // shortcut: BUY stores are hot-only and hold one shots line (potions come from the grocer), see MODULE.md
 	{
 		final Workshop shop = context.workshop();
 		final int shot = (shop == null) ? 0 : shop.shotFor(bot);

@@ -1422,7 +1422,7 @@ public class LivingPopulationManager
 			}
 			if (!_townStockShops || sell.isEmpty())
 			{
-				return false; // a cold bot has no one to buy from: only its listing in the town stock is seen
+				return false; // shortcut: a cold listing only when the town stock shops are on, and never a cold BUY store: a cold bot has no one to trade with, a cold BUY needs a fake NPC buyer has no one to buy from: only its listing in the town stock is seen
 			}
 			final Map<Integer, Long> items = new HashMap<>();
 			for (BotStores.Line line : sell)
@@ -1441,7 +1441,7 @@ public class LivingPopulationManager
 		{
 			if (_handoff.hasStore(bot.getId()))
 			{
-				return _handoff.unstageStore(bot);
+				return _handoff.unstageStore(bot, null);
 			}
 			final String town = _storeTown.remove(bot.getId());
 			final Map<Integer, Long> items = _storeItems.remove(bot.getId());

@@ -3594,7 +3594,7 @@ public class HotColdHandoff
 				player.reduceAdena(ItemProcessType.TRANSFER, (int) paid, null, false);
 			}
 		}
-		EconomyLedger.get().livePlay(bot, bot.getAdena(), player.getAdena(), now);
+		EconomyLedger.get().livePlay(bot, bot.getAdena(), player.getAdena(), now); // shortcut: adena from its private store sales is booked as live play income, not as a store sale, until the ledger gets a store flow
 		bot.setAdena(player.getAdena()); // capture the shared purse (hot earnings/spends) back to the row
 		if (bot.getSkills() != null)
 		{
@@ -3767,7 +3767,7 @@ public class HotColdHandoff
 	private static final class Staged
 	{
 		private final List<BotStores.Line> _sell;
-		private final List<BotStores.Line> _buy;
+		private final List<BotStores.Line> _buy; // shortcut: one buy line, priced when staged and not refreshed when the shelf restocks; the store closes with the break (reprice when buy stores matter)
 		private boolean _live;
 
 		private Staged(List<BotStores.Line> sell, List<BotStores.Line> buy)
@@ -3803,28 +3803,35 @@ public class HotColdHandoff
 	}
 
 	/**
-	 * Closes a hot bot's store.
+	 * Closes a hot bot's store. An open store is read from the character itself (what players bought is gone), a store that never
+	 * went live returns everything staged; {@link BotStores#closeBack} is the rule.
 	 * @param bot the bot
+	 * @param character the live character the caller holds (the entry may already be out of {@code _hot} when cooling), or null to look it up
 	 * @return the goods left unsold, for the row's bag (item id to count)
 	 */
-	public Map<Integer, Long> unstageStore(ColdBot bot)
+	public Map<Integer, Long> unstageStore(ColdBot bot, Player character)
 	{
 		final Staged staged = _stores.remove(bot.getId());
-		final HotEntry entry = _hot.get(bot.getId());
-		final Map<Integer, Long> back = new HashMap<>();
 		if (staged == null)
 		{
-			return back;
+			return new HashMap<>();
 		}
-		if (staged._live && (entry != null) && (entry._player != null))
+		final HotEntry entry = _hot.get(bot.getId());
+		final Player player = (character != null) ? character : ((entry == null) ? null : entry._player);
+		Map<Integer, Long> onCharacter = Map.of();
+		if (staged._live)
 		{
-			back.putAll(PhantomManager.getInstance().livingCloseStore(entry._player));
-			LOGGER.info("LivingPopulation: " + bot.getName() + " closed its private store, " + back + " unsold");
+			if (player == null)
+			{
+				LOGGER.warning("LivingPopulation: " + bot.getName() + " had a private store open but no character to close it on: its unsold goods are not returned to the bag.");
+			}
+			else
+			{
+				onCharacter = PhantomManager.getInstance().livingCloseStore(player);
+			}
 		}
-		else
-		{
-			staged._sell.forEach(line -> back.merge(line.itemId(), line.count(), Long::sum)); // never opened: everything goes back
-		}
+		final Map<Integer, Long> back = BotStores.closeBack(staged._live, staged._sell, onCharacter);
+		LOGGER.info("LivingPopulation: " + bot.getName() + " closed its private store, " + back + " unsold");
 		return back;
 	}
 
@@ -3833,7 +3840,7 @@ public class HotColdHandoff
 	{
 		if (_stores.containsKey(bot.getId()))
 		{
-			unstageStore(bot).forEach((itemId, count) -> bot.getItems().takeIn(itemId, count));
+			unstageStore(bot, player).forEach((itemId, count) -> bot.getItems().takeIn(itemId, count));
 		}
 	}
 
@@ -3862,7 +3869,7 @@ public class HotColdHandoff
 				return;
 			}
 			rejected.stream().filter(line -> staged._sell.stream().anyMatch(sold -> sold.itemId() == line.itemId())).forEach(line -> bot.getItems().takeIn(line.itemId(), line.count())); // sell lines it could not list (a buy line has no goods to return)
-			staged._live = true;
+			staged._live = true; // from here the close reads the character, not _sell, so the refused lines above are not returned twice
 			LOGGER.info("LivingPopulation: " + bot.getName() + " sits in a private store in " + bot.getTown() + " (" + staged._sell.size() + " sell lines, " + staged._buy.size() + " buy lines, " + rejected.size() + " refused)");
 		}
 	}

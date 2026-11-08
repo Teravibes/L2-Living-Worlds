@@ -758,6 +758,7 @@ public class HotColdHandoff
 	/** @return the collar, flute or bugle the character holds, or null */
 	private static org.l2jmobius.gameserver.model.item.instance.Item collarOf(Player player)
 	{
+		// shortcut: the first match wins, so a bot holding a collar and a bugle syncs the collar (the model has one pet slot), upgrade with a slot per pet.
 		for (int id : ColdLife.PET_KEPT)
 		{
 			final org.l2jmobius.gameserver.model.item.instance.Item collar = player.getInventory().getItemByItemId(id);
@@ -775,6 +776,7 @@ public class HotColdHandoff
 	 */
 	private static void syncPet(ColdBot bot, Player player)
 	{
+		// shortcut: it returns early while any summon is out, so a bugle given while a non-pet servitor is out gets no level or pets row (harmless for a mount), upgrade by unsummoning first.
 		final org.l2jmobius.gameserver.model.item.instance.Item collar = collarOf(player);
 		final long[] state = LivingPopulationManager.petState(bot);
 		final org.l2jmobius.gameserver.data.holders.PetData data = (collar == null) ? null : org.l2jmobius.gameserver.data.xml.PetDataTable.getInstance().getPetDataByItemId(collar.getId());
@@ -1582,6 +1584,8 @@ public class HotColdHandoff
 					continue; // no half swap: the live character keeps what it has, the next capture reads it back
 				}
 				player.getInventory().addItem(ItemProcessType.REWARD, item.getKey(), 1, player, null);
+				bot.addQuestDone(421); // done only now that the swap happened (ColdLife.striderSwap leaves it to this step)
+				bot.getDecisions().addTick(System.currentTimeMillis(), List.of(ColdLife.striderEvent(item.getKey())));
 				syncPet(bot, player);
 				continue;
 			}

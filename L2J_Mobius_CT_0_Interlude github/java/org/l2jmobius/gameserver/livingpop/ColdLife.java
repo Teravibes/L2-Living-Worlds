@@ -4144,7 +4144,7 @@ public final class ColdLife
 		long count = 0;
 		for (int id : List.of(3500, 3501, 3502))
 		{
-			final long have = bot.getItems().held().getOrDefault(id, 0L);
+			final long have = bot.isHotLock() ? bot.getItems().carried().getOrDefault(id, 0L) : bot.getItems().held().getOrDefault(id, 0L); // a live character holds only what the row carries (petItemsOf)
 			flute = (have > 0) ? id : flute;
 			count += have;
 		}
@@ -4770,7 +4770,7 @@ public final class ColdLife
 	 * Q421's last stop: Mimyu takes the Dragonflute and gives the Dragon Bugle of its id + 922 (Q00421: giveItems(i + 922) at the flute's enchant level, the pet's
 	 * level), and the pet keeps its level and experience (the row's pet text is untouched). A hot bot's live character is swapped by HotColdHandoff
 	 * (the bugle is held for it; it takes the flute out); the next capture reads both back.
-	 * Not atomic when hot: the quest is marked done here, the live swap follows in giveQuestReward right after advance (both paths).
+	 * Hot: the quest is marked done only when the live swap succeeds (giveQuestReward, right after advance); a missing live flute leaves it undone, so it may start again.
 	 * shortcut: the strider is no fighting pet in the model (it is a mount, it earns nothing more), its level and experience stay as they were, upgrade if mounts ever matter.
 	 */
 	private static void striderSwap(ColdBot bot, List<DecisionLog.Event> events)
@@ -4781,17 +4781,21 @@ public final class ColdLife
 			return; // the flute is gone (the script curses a bot that changed flutes): nothing to swap
 		}
 		final int bugle = flute + 922;
-		bot.addQuestDone(421);
+		bot.getItems().remove(flute, 1L); // the row is swapped at once either way, so the quest cannot start again in this same advance
+		bot.getItems().takeIn(bugle, 1L);
 		if (bot.isHotLock())
 		{
-			bot.holdQuestItem(bugle);
+			bot.holdQuestItem(bugle); // HotColdHandoff.giveQuestReward does the live swap, marks Q421 done and logs it only when it really happens; if the live flute is missing the next capture drops the bugle again
+			return;
 		}
-		else
-		{
-			bot.getItems().remove(flute, 1L);
-			bot.getItems().takeIn(bugle, 1L);
-		}
-		events.add(new DecisionLog.Event(null, "Finished Little Wing's Big Adventure: the hatchling became a " + ((bugle == 4422) ? "Wind" : (bugle == 4423) ? "Star" : "Twilight") + " Strider"));
+		bot.addQuestDone(421);
+		events.add(striderEvent(bugle));
+	}
+
+	/** @return the decision log line for the swap to this bugle */
+	public static DecisionLog.Event striderEvent(int bugle)
+	{
+		return new DecisionLog.Event(null, "Finished Little Wing's Big Adventure: the hatchling became a " + ((bugle == 4422) ? "Wind" : (bugle == 4423) ? "Star" : "Twilight") + " Strider");
 	}
 
 	/** At the class master: takes the quest, or hands it in and changes class. */

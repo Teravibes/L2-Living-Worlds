@@ -3850,14 +3850,26 @@ public class LivingTravelTest
 		final boolean startsFromWarehouse = ColdLife.wantsStrider(stored);
 		runUntil(stored, 0L, striderContext, new ArrayList<>(), b -> b.questDone(421));
 		check("a flute in the warehouse still starts Q421 and the swap takes it from there", startsFromWarehouse && (stored.getItems().held().getOrDefault(4422, 0L) == 1L) && (stored.getItems().held().getOrDefault(3500, 0L) == 0L));
+		final ColdBot hotStored = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		hotStored.setId(hatchId);
+		hotStored.setPetRun(ColdLife.PET_DONE);
+		hotStored.setPet("55:9");
+		hotStored.setItems(BotItems.decode(null, "3500:1"));
+		hotStored.setHotLock(true);
+		check("a hot bot with the flute only in the warehouse does not start Q421 (its live character never gets it), a cold one does", !ColdLife.wantsStrider(hotStored) && ColdLife.wantsStrider(stored0(hotStored)));
 		final ColdBot hotGrown = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
 		hotGrown.setId(hatchId);
 		hotGrown.setPetRun(ColdLife.PET_DONE);
 		hotGrown.setPet("60:5");
 		hotGrown.getItems().takeIn(3502, 1L);
 		hotGrown.setHotLock(true);
-		runUntil(hotGrown, 0L, striderContext, new ArrayList<>(), b -> ColdLife.PET_DONE.equals(b.getPetRun()) && b.questDone(421));
-		check("a hot bot's Twilight flute becomes a Twilight bugle (4424) held for its character, the row waits for the capture", hotGrown.takeQuestItems().equals(Map.of(4424, 1L)) && !ColdLife.wantsStrider(hotGrown));
+		final Map<Integer, Long> hotHeld = new HashMap<>();
+		runUntil(hotGrown, 0L, striderContext, new ArrayList<>(), b ->
+		{
+			hotHeld.putAll(b.takeQuestItems());
+			return !hotHeld.isEmpty();
+		});
+		check("a hot bot's Twilight flute becomes a Twilight bugle (4424) held for its character, the quest is not done until the live swap, the row waits for the capture", hotHeld.equals(Map.of(4424, 1L)) && !hotGrown.questDone(421) && ColdLife.PET_DONE.equals(hotGrown.getPetRun()) && (hotGrown.getItems().carried().getOrDefault(4424, 0L) == 1L) && (hotGrown.getItems().carried().getOrDefault(3502, 0L) == 0L));
 
 		// The shipped table: one Get a Pet plan per race and Little Wing, Maria's materials paid.
 		final ColdQuest.Data actual = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
@@ -3865,6 +3877,17 @@ public class LivingTravelTest
 		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/pet_quests.tsv"), id -> true);
 		ColdLife.setPetQuestChance(7);
 		check("the shipped pet table walks Get a Pet for the five races, Little Wing and its Big Adventure (Q421, Mimyu takes the flute)", actual.planned().containsAll(Set.of(41900, 41901, 41902, 41903, 41904, 420, 421)) && (actual.planned().size() == classPlans + 7) && (actual.plan(421).tasks().size() == 6) && (actual.plan(421).tasks().get(5).reward().equals(Map.of(4422, 1))) && (actual.plan(41900).tasks().size() == 7) && (actual.plan(420).tasks().size() == 11) && (actual.cost(420, 3) > 0L));
+	}
+
+	private static ColdBot stored0(ColdBot like)
+	{
+		final ColdBot cold = new ColdBot();
+		cold.setId(like.getId());
+		cold.setLevel(like.getLevel());
+		cold.setPetRun(like.getPetRun());
+		cold.setPet(like.getPet());
+		cold.setItems(BotItems.decode(null, "3500:1"));
+		return cold;
 	}
 
 	/** The three shortcuts of the quest runner fixed together: quest experience levels the bot, a far NPC costs the walk, Q402's SP follows its coins. */

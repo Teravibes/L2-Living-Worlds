@@ -291,6 +291,19 @@ public class LivingTravelTest
 		runner.mixPotionRate(50.0, 1.0 / 3600.0);
 		runner.mixKillRate(2.0, 1.0 / 3600.0);
 		runner.mixShotsPerKill(4.0, 1.0 / 3600.0);
+		final ColdBot zoned = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		zoned.reseedRatesFor("Near Woods");
+		zoned.mixKillRate(4.0, 1.0);
+		zoned.mixIncomeRate(4_000.0, 1.0);
+		zoned.mixKillRate(2.0, 0.5);
+		zoned.mixIncomeRate(2_000.0, 0.5);
+		check("income an hour averages with the kills a minute, so adena a kill stays 16.67", Math.abs((zoned.getIncomeRate() / (zoned.getKillRate() * 60.0)) - (1000.0 / 60.0)) < 1e-9);
+		zoned.reseedRatesFor("Near Woods");
+		check("the same zone keeps its averages", zoned.getKillRate() > 2.0);
+		zoned.reseedRatesFor("Far Hills");
+		zoned.mixKillRate(7.0, 10.0 / 3600.0);
+		zoned.mixPotionUse(5.0, 10.0 / 3600.0);
+		check("a new zone starts the averages fresh: a ten second span gives its own value", (zoned.getKillRate() == 7.0) && (zoned.getPotionUse() == 5.0) && (zoned.getIncomeRate() == 0.0));
 		check("the plain setters still reset to 0, and the next span then starts fresh", (runner.getPotionRate() == 50.0) && (runner.getKillRate() == 2.0) && (runner.getShotsPerKill() == 4.0));
 	}
 

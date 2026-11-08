@@ -4330,7 +4330,6 @@ public class PhantomManager implements IXmlReader
 	 * @param craft lines of (recipe item id, 1, fee)
 	 * @return the lines that could not be listed
 	 */
-	// shortcut: hot only, a cold crafter has no customer to order; upgrade if a cold manufacture stock is ever added
 	public List<BotStores.Line> livingOpenWorkshop(Player phantom, List<BotStores.Line> craft)
 	{
 		final Set<Integer> added = new HashSet<>();

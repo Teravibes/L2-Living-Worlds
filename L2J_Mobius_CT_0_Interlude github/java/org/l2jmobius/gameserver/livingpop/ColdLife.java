@@ -909,7 +909,8 @@ public final class ColdLife
 	 * A hot crafter idle in town opens a dwarven manufacture store listing a few of the recipes it knows (shot recipes by the
 	 * bits it learned, gear recipes by item id), the fee a share of what one craft yields at the town price. Players order
 	 * through the stock manufacture flow; the live character takes the fee, and the customer's materials and the product never
-	 * touch the crafter, so the capture reads only its purse.
+	 * touch the crafter, so the capture reads only its purse. A cold crafter needs no such store: it already serves the hunters
+	 * through the gear order book ({@link #gearTrip}), shots included, at its materials plus {@link GearCrafting#MARGIN}.
 	 */
 	private static void tendWorkshop(ColdBot bot, long now, Context context, Storage storage, List<DecisionLog.Event> events)
 	{

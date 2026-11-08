@@ -399,6 +399,10 @@ public final class LivingGear
 		{
 			return null; // a bot of this level buys shadow weapons at C and B grade and sells the drops
 		}
+		if ((piece.kind() == Kind.WEAPON) && ColdHeroes.isWeapon(gear.get(Slot.WEAPON)))
+		{
+			return null; // a hero keeps the Monument's weapon until its period ends (ColdHeroes)
+		}
 		final Slot slot = slotFor(gear, piece, fit, items);
 		if (slot == null)
 		{

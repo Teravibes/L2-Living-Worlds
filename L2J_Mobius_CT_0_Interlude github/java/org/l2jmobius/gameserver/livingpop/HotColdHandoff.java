@@ -1710,6 +1710,7 @@ public class HotColdHandoff
 			phantoms.livingSyncSkills(player, SkillPlanner.decode(bot.getSkills()), bot.getSp());
 		}
 
+		heroStep(player, bot, life, now);
 		// Bought gear piece by piece: the live character puts on what the row now says it wears (the old pieces were sold).
 		final boolean slots = (life.gear() != null) && (bot.getGear() != null);
 		// Also when the row's weapon is the same as before but the live one is gone (a shadow weapon wore out and the same one was swapped for again).
@@ -1756,6 +1757,57 @@ public class HotColdHandoff
 	 * then the gatekeeper), standing a while at each before the gatekeeper (FPC-349). What it buys and sells is settled at
 	 * the end of the visit, wherever it walked.
 	 */
+	/** When the next hero shout is due (all hot heroes share one beat, as the ambient shouts do); 0 = not set yet. */
+	private volatile long _heroShoutAt;
+
+	/**
+	 * An Olympiad hero among the live bots: the stock Hero list decides (the cold Olympiad feeds the nobles records it picks from). A hero of the
+	 * month claims the status as a player does at the Monument of Heroes (stock claimHero: skills, aura, clan reputation), the row takes the weapon
+	 * of its class and the gear sync below puts it on; when the period ends the stock code has taken the status and the weapon off the character
+	 * and the row loses it. Now and then a hero speaks in the hero channel. Game thread, under the bot's monitor. Not for a bot on its subclass.
+	 * shortcut: no walk to a Monument; the hero channel ignores the faction chat split.
+	 */
+	private void heroStep(Player player, ColdBot bot, ColdLife.Context life, long now)
+	{
+		if (!bot.isNoble() || bot.isOnSub() || (life.gear() == null) || _pilots.contains(bot.getId()))
+		{
+			return; // a player's own character on autopilot claims at the Monument itself
+		}
+		int state = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.heroState(player.getObjectId());
+		if (state == ColdHeroes.UNCLAIMED)
+		{
+			org.l2jmobius.gameserver.model.olympiad.Hero.getInstance().claimHero(player);
+			state = ColdHeroes.HERO;
+			LOGGER.info("LivingPopulation: " + bot.getName() + " (live) claimed the hero status");
+			bot.getDecisions().add(now, "hero", "Claimed the hero status at the Monument of Heroes");
+		}
+		if (player.isHero() != (state == ColdHeroes.HERO))
+		{
+			PhantomManager.getInstance().livingSetHero(player, state == ColdHeroes.HERO);
+		}
+		final String change = ColdHeroes.sync(bot, state, life.gear());
+		if (change != null)
+		{
+			LOGGER.info("LivingPopulation: " + bot.getName() + " (live): " + change);
+			bot.getDecisions().add(now, "hero", change);
+		}
+		if (state == ColdHeroes.HERO)
+		{
+			final long base = Math.max(5, org.l2jmobius.gameserver.config.custom.FakePlayersConfig.FAKE_PLAYER_AMBIENT_SHOUT_INTERVAL_SECONDS) * 1000L;
+			final long real = System.currentTimeMillis(); // real time, as the ambient shouts are paced
+			final java.util.Random dice = ThreadLocalRandom.current();
+			if (_heroShoutAt == 0L)
+			{
+				_heroShoutAt = ColdHeroes.nextShout(real, base, dice); // the first one a gap after the first hero is seen, not at once
+			}
+			else if (real >= _heroShoutAt)
+			{
+				_heroShoutAt = ColdHeroes.nextShout(real, base, dice);
+				PhantomManager.getInstance().livingHeroShout(player, ColdHeroes.shoutLine(dice));
+			}
+		}
+	}
+
 	private void runErrands(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
 		final Town town = life.catalog().town(bot.getTown());

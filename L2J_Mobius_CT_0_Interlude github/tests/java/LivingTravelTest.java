@@ -37,6 +37,7 @@ import org.l2jmobius.gameserver.livingpop.ClanLife;
 import org.l2jmobius.gameserver.livingpop.ColdFishing;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
+import org.l2jmobius.gameserver.livingpop.ColdHeroes;
 import org.l2jmobius.gameserver.livingpop.ColdOlympiad;
 import org.l2jmobius.gameserver.livingpop.ColdCursed;
 import org.l2jmobius.gameserver.livingpop.ColdQuest;
@@ -158,6 +159,7 @@ public class LivingTravelTest
 		testColdQuestShortcuts();
 		testNoblessePath();
 		testColdOlympiad();
+		testColdHeroes();
 		testSideQuestPicking();
 		testSideQuestReview();
 		testPetQuest();
@@ -3684,6 +3686,95 @@ public class LivingTravelTest
 
 	/** The three shortcuts of the quest runner fixed together: quest experience levels the bot, a far NPC costs the walk, Q402's SP follows its coins. */
 	/** Subclasses by the village masters' rules, the row's two classes, and the noblesse path (Q234, Q373, Q235, a subclass, the Possessor quests). */
+	/** The Monument's weapons as the gear rules read them (type, hands, magic), and the pieces a hero swaps. */
+	private static final Map<Integer, LivingGear.Piece> HERO_PIECES = new HashMap<>();
+	static
+	{
+		for (Object[] row : new Object[][]
+		{
+			{ 6611, "Infinity Blade", "SWORD", false, false }, { 6612, "Infinity Cleaver", "SWORD", false, true }, { 6613, "Infinity Axe", "BLUNT", false, false },
+			{ 6614, "Infinity Rod", "BLUNT", true, false }, { 6615, "Infinity Crusher", "BLUNT", false, true }, { 6616, "Infinity Scepter", "BLUNT", true, true },
+			{ 6617, "Infinity Stinger", "DAGGER", false, false }, { 6618, "Infinity Fang", "DUALFIST", false, true }, { 6619, "Infinity Bow", "BOW", false, true },
+			{ 6620, "Infinity Wing", "DUAL", false, true }, { 6621, "Infinity Spear", "POLE", false, true }
+		})
+		{
+			final boolean magic = (Boolean) row[3];
+			HERO_PIECES.put((Integer) row[0], weapon((Integer) row[0], (String) row[1], 5, (String) row[2], magic, (Boolean) row[4], magic ? 169 : 379, magic ? 379 : 169, 0L));
+		}
+		HERO_PIECES.put(50, weapon(50, "Shop Sword", 4, "SWORD", false, false, 300, 100, 5000L));
+		HERO_PIECES.put(51, weapon(51, "Shop Great Sword", 4, "SWORD", false, true, 320, 100, 5000L));
+		HERO_PIECES.put(52, weapon(52, "Better Sword", 5, "SWORD", false, false, 500, 100, 5000L));
+		HERO_PIECES.put(53, armor(53, "Shield", LivingGear.Kind.SHIELD, "NONE", false, 200, 0, 3000L));
+	}
+
+	private static void testColdHeroes()
+	{
+		final LivingGear.Items items = HERO_PIECES::get;
+		check("a sword and shield class takes the Infinity Blade", ColdHeroes.pick(new LivingGear.Fit("HEAVY", Set.of("SWORD", "BLUNT"), false, true, 1), items) == 6611);
+		check("a two-handed sword class takes the Cleaver", ColdHeroes.pick(new LivingGear.Fit("HEAVY", Set.of("SWORD"), false, false, 2), items) == 6612);
+		check("a blunt one-hander takes the Axe, a mage with a rod the Rod, a mage with a staff the Scepter", (ColdHeroes.pick(new LivingGear.Fit("LIGHT", Set.of("BLUNT"), false, true, 1), items) == 6613) && (ColdHeroes.pick(new LivingGear.Fit("MAGIC", Set.of("BLUNT"), true, true, 1), items) == 6614) && (ColdHeroes.pick(new LivingGear.Fit("MAGIC", Set.of("BLUNT"), true, false, 2), items) == 6616));
+		check("dagger, bow, spear, dual fists and dual swords take their own", (ColdHeroes.pick(new LivingGear.Fit("LIGHT", Set.of("DAGGER"), false, false, 1), items) == 6617) && (ColdHeroes.pick(new LivingGear.Fit("LIGHT", Set.of("BOW"), false, false, 2), items) == 6619) && (ColdHeroes.pick(new LivingGear.Fit("HEAVY", Set.of("POLE"), false, false, 2), items) == 6621) && (ColdHeroes.pick(new LivingGear.Fit("LIGHT", Set.of("DUALFIST"), false, false, 2), items) == 6618) && (ColdHeroes.pick(new LivingGear.Fit("LIGHT", Set.of("DUAL"), false, false, 2), items) == 6620));
+		check("a class none of them fits takes none", ColdHeroes.pick(new LivingGear.Fit("HEAVY", Set.of("RAPIER"), false, false, 1), items) == 0);
+		final LivingGear.Fit knight = new LivingGear.Fit("HEAVY", Set.of("SWORD"), false, true, 1);
+		final Map<LivingGear.Slot, Integer> gear = new java.util.EnumMap<>(LivingGear.Slot.class);
+		gear.put(LivingGear.Slot.WEAPON, 50);
+		gear.put(LivingGear.Slot.SHIELD, 53);
+		final List<Integer> removed = new ArrayList<>();
+		check("a hero puts the weapon on and the old one comes off", (ColdHeroes.wear(gear, knight, items, removed) != null) && (gear.get(LivingGear.Slot.WEAPON) == 6611) && removed.equals(List.of(50)) && (gear.get(LivingGear.Slot.SHIELD) == 53));
+		check("it does not take a second one", ColdHeroes.wear(gear, knight, items, new ArrayList<>()) == null);
+		check("a better shop weapon does not replace it", LivingGear.target(gear, HERO_PIECES.get(52), knight, 80, items) == null);
+		final Map<LivingGear.Slot, Integer> plain = new java.util.EnumMap<>(LivingGear.Slot.class);
+		plain.put(LivingGear.Slot.WEAPON, 50);
+		check("without it a better weapon is still taken", LivingGear.target(plain, HERO_PIECES.get(52), knight, 80, items) == LivingGear.Slot.WEAPON);
+		final Map<LivingGear.Slot, Integer> great = new java.util.EnumMap<>(LivingGear.Slot.class);
+		great.put(LivingGear.Slot.WEAPON, 6612);
+		great.put(LivingGear.Slot.SHIELD, 53);
+		check("when the period ends the weapon goes and nothing else", ColdHeroes.strip(gear) && !gear.containsKey(LivingGear.Slot.WEAPON) && (gear.get(LivingGear.Slot.SHIELD) == 53) && !ColdHeroes.strip(gear) && ColdHeroes.strip(great));
+		final ColdLife.GearShop shop = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return items;
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return knight;
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return List.of();
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return true;
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return 10;
+			}
+		};
+		final ColdBot hero = bot(80, "Z", 0L, 0L, 0L, 0);
+		hero.setGear("weapon:50,shield:53");
+		check("an unclaimed hero changes nothing yet", (ColdHeroes.sync(hero, ColdHeroes.UNCLAIMED, shop) == null) && "weapon:50,shield:53".equals(hero.getGear()));
+		final String took = ColdHeroes.sync(hero, ColdHeroes.HERO, shop);
+		check("a claimed hero wears the weapon and keeps the old one in its bag to sell", (took != null) && took.contains("Infinity Blade") && "weapon:6611,shield:53".equals(hero.getGear()) && (hero.getItems().held().getOrDefault(50, 0L) == 1L));
+		check("the weapon's grade raises its gear tier", hero.getGearTier() == LivingGear.tierFor(5, 10));
+		check("no second weapon on the next pass", ColdHeroes.sync(hero, ColdHeroes.HERO, shop) == null);
+		check("a bot that is no hero any more loses it", (ColdHeroes.sync(hero, ColdHeroes.NONE, shop) != null) && "shield:53".equals(hero.getGear()) && (ColdHeroes.sync(hero, ColdHeroes.NONE, shop) == null));
+		final Random dice = new Random(3);
+		final long due = ColdHeroes.nextShout(1000L, 120_000L, dice);
+		check("a shout comes 0.6 to 1.4 gaps on, with a line", (due >= (1000L + 72_000L)) && (due <= (1000L + 168_000L)) && !ColdHeroes.shoutLine(dice).isBlank());
+	}
+
 	private static void testColdOlympiad()
 	{
 		check("a match moves the smaller points over 3 (class) or 5, capped", (ColdOlympiad.pointDiff(18, 30, true, 10) == 6) && (ColdOlympiad.pointDiff(18, 30, false, 10) == 3) && (ColdOlympiad.pointDiff(90, 60, true, 10) == 10) && (ColdOlympiad.pointDiff(2, 50, false, 10) == 0));

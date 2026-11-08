@@ -4129,6 +4129,34 @@ public class PhantomManager implements IXmlReader
 		}
 	}
 	
+	/**
+	 * Makes a live Living Population bot a hero or not, as the stock code does for a player (hero skills in or out) and shows it to those who see it (the aura).
+	 * @param phantom the bot
+	 * @param hero whether it is a hero
+	 */
+	public void livingSetHero(Player phantom, boolean hero)
+	{
+		phantom.setHero(hero);
+		showLivingLook(phantom);
+	}
+
+	/**
+	 * A live hero speaks in the hero channel, as ChatHeroVoice sends a player's line: to every player who has not blocked it.
+	 * @param phantom the hero
+	 * @param text what it says
+	 */
+	public void livingHeroShout(Player phantom, String text)
+	{
+		final CreatureSay cs = new CreatureSay(phantom, ChatType.HERO_VOICE, phantom.getName(), text);
+		for (Player player : World.getInstance().getPlayers())
+		{
+			if ((player != null) && !org.l2jmobius.gameserver.model.actor.holders.player.BlockList.isBlocked(player, phantom))
+			{
+				player.sendPacket(cs);
+			}
+		}
+	}
+
 	private static void showLivingLook(Player phantom)
 	{
 		phantom.broadcastUserInfo();

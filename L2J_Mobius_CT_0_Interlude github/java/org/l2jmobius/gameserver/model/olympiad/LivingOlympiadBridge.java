@@ -28,6 +28,7 @@ import java.util.logging.Logger;
 
 import org.l2jmobius.commons.database.DatabaseFactory;
 import org.l2jmobius.gameserver.config.OlympiadConfig;
+import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.model.StatSet;
 
 /**
@@ -128,6 +129,33 @@ public final class LivingOlympiadBridge
 			}
 			return true;
 		}
+	}
+
+	/** A character that is no hero (ColdHeroes.NONE). */
+	public static final int HERO_NONE = 0;
+	/** A hero of the month that has not claimed the status yet. */
+	public static final int HERO_UNCLAIMED = 1;
+	/** A hero that has claimed the status. */
+	public static final int HERO_CLAIMED = 2;
+
+	/**
+	 * @param charId a character
+	 * @return its hero status as the stock {@link Hero} holds it: {@link #HERO_NONE}, {@link #HERO_UNCLAIMED} or {@link #HERO_CLAIMED}
+	 */
+	public static int heroState(int charId)
+	{
+		final Hero hero = Hero.getInstance();
+		return hero.isHero(charId) ? HERO_CLAIMED : (hero.isUnclaimedHero(charId) ? HERO_UNCLAIMED : HERO_NONE);
+	}
+
+	/**
+	 * A cold hero bot claims its status, as a player does at the Monument of Heroes.
+	 * @param charId the bot's character (not in the world)
+	 * @param clanId its clan, 0 for none
+	 */
+	public static void claimHero(int charId, int clanId)
+	{
+		Hero.getInstance().claimHero(charId, (clanId == 0) ? null : ClanTable.getInstance().getClan(clanId));
 	}
 
 	/** @return the match's time limit in seconds (OlympiadBattle) */

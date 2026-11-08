@@ -394,8 +394,23 @@ A noble bot hunting on its main class plays the Grand Olympiad while the server'
 
 Shortcuts: bots meet only bots (a player or a phantom noble never meets a cold bot); the 4.0 duel is two measured damage
 windows on a reference boss, not a played fight between the two bodies (no stuns, kiting or buff stealing); a bot takes its
-Gate Pass reward wherever it is, not at an Olympiad Manager. A bot made hero gets the stock hero status; the cold sim does
-not use hero skills or weapons.
+Gate Pass reward wherever it is, not at an Olympiad Manager.
+
+### Heroes (`ColdHeroes`)
+
+The server picks the month's heroes (top of each class in the nobles records above) with its own code, so a bot that tops its
+class becomes one exactly as a player does; nothing extra feeds the points.
+- A hero bot claims the status (stock `Hero`: clan reputation, diary) and takes the Infinity weapon that fits its class (type,
+  hands, magic as the gear rules read them; the best score of those it can use). The weapon is gear in its row, so the cold
+  model reads its stats and its grade like any weapon's; the weapon it replaced goes into the bag to be sold at the next town
+  visit. A hero keeps the weapon: the gear rules take no other weapon while it is worn.
+- Hot: the live character is made hero by the stock code (hero skills, aura), wears the weapon through the gear sync, and
+  now and then one hot hero speaks in the hero channel, on the beat of `FakePlayerAmbientShoutIntervalSeconds`. A player's own
+  autopilot character is never made hero by the module.
+- When the period ends the stock code takes status and weapon off a live character; the row loses the weapon (cold bots
+  within the hour). A bot without a weapon then buys one at its next town visit, as when a shadow weapon wears out.
+- Shortcuts: claimed wherever the bot is (cold: hourly pass), not at a Monument; the cold sim does not use hero skills; a bot on
+  its subclass is made hero or loses it back on its main class; faction chat split ignored in the hero channel.
 
 ## Configuration (`config/module.ini`)
 

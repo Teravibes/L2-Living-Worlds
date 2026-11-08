@@ -3959,7 +3959,7 @@ public class LivingPopulationManager
 		if (_coldOlympiad && (life != null) && combat.enabled())
 		{
 			olympiadTick(life, new RaidHost(combat));
-			olympiadClaims();
+			olympiadClaims(life);
 		}
 
 		final LivingClans clans = _clans;
@@ -4510,7 +4510,7 @@ public class LivingPopulationManager
 	 * takes at the Olympiad Manager. A noble bot takes its own the same way, into its bag, hourly.<br>
 	 * shortcut: it is taken wherever the bot is, not at an Olympiad Manager; walk it to one when bots visit the Olympiad Manager.
 	 */
-	private void olympiadClaims()
+	private void olympiadClaims(ColdLife.Context life)
 	{
 		final long real = System.currentTimeMillis();
 		if ((real - _olympiadClaimAt) < OLYMPIAD_CLAIM_MS)
@@ -4531,6 +4531,38 @@ public class LivingPopulationManager
 				_dao.update(bot);
 				bot.getDecisions().add(LivingClock.now(), "olympiad", "Took its Grand Olympiad reward: " + reward[1] + " Noblesse Gate Passes");
 			}
+			olympiadHero(bot, life);
+		}
+	}
+
+	/**
+	 * A cold noble bot is a hero when the stock Hero list says so (the month's top of its class in the nobles records the cold Olympiad writes):
+	 * it claims the status as a player does at the Monument of Heroes, takes the weapon of its class, and loses both when its period ends
+	 * ({@link ColdHeroes}). A hot bot's character is looked after in the handoff step.<br>
+	 * shortcut: claimed wherever the bot is, at the next hourly pass, not at a Monument; a period's end shows here up to an hour late, and walk it to
+	 * a Monument when bots visit one. Hero skills are not used by the cold model.
+	 */
+	private void olympiadHero(ColdBot bot, ColdLife.Context life)
+	{
+		if (bot.isOnSub())
+		{
+			return; // heroes are made on the main class: a bot on its subclass takes the weapon (or loses it) when it is back on the main
+		}
+		final int charId = (int) bot.getCharId();
+		int state = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.heroState(charId);
+		if (state == ColdHeroes.UNCLAIMED)
+		{
+			org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.claimHero(charId, (int) bot.getClanId());
+			state = ColdHeroes.HERO;
+			LOGGER.info("LivingPopulation: " + bot.getName() + " claimed the hero status");
+			bot.getDecisions().add(LivingClock.now(), "hero", "Claimed the hero status at the Monument of Heroes");
+		}
+		final String change = ColdHeroes.sync(bot, state, life.gear());
+		if (change != null)
+		{
+			LOGGER.info("LivingPopulation: " + bot.getName() + ": " + change);
+			bot.getDecisions().add(LivingClock.now(), "hero", change);
+			_dao.update(bot);
 		}
 	}
 

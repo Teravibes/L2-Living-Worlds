@@ -1752,7 +1752,10 @@ public class HotColdHandoff
 			phantoms.livingWearGear(player, LivingGear.items(LivingGear.decode(bot.getGear())));
 		}
 		// Augmented at the Blacksmith (or its weapon was swapped for a new copy): the real weapon takes the row's augmentation, the server's own object.
-		phantoms.livingAugment(player, bot.getAugWeapon(), bot.getAugId());
+		if (ColdLife.augmenting())
+		{
+			phantoms.livingAugment(player, bot.getAugWeapon(), bot.getAugId());
+		}
 		// Shopping, a gatekeeper fee or a new potion grade for its level: bring the live inventory in line with the row.
 		final int gearTierNow = bot.getGearTier();
 		if ((adena != bot.getAdena()) || (soulshots != bot.getSoulshots()) || !potions.equals(bot.encodePotions()) || (arrowItem != bot.getArrowItem()) || (arrows != bot.getArrows()) || (escapes != bot.getEscapes()) || (gearTier != gearTierNow))
@@ -2889,7 +2892,11 @@ public class HotColdHandoff
 					failActivation(generation, bot, "spawn returned null");
 					return;
 				}
-				PhantomManager.getInstance().livingAugment(phantom, augWeapon, augId); // its augmented weapon is augmented for real
+				if (ColdLife.augmenting())
+				{
+					PhantomManager.getInstance().livingAugment(phantom, augWeapon, augId);
+				}
+				// its augmented weapon is augmented for real
 				final long newbieNow = LivingClock.now(); // the row's buff end is in sim time
 				PhantomManager.getInstance().livingApplyNewbieBuffs(phantom, ColdLife.activeNewbieBuffs(bot, newbieNow), bot.getNewbieBuffUntil() - newbieNow); // the Newbie Helper's buffs it still has go with it
 

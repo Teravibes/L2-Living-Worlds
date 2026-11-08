@@ -6122,8 +6122,11 @@ public final class ColdLife
 		if ((augments != null) && (bot.getGear() != null))
 		{
 			// A Life Stone it can use on its weapon, and the gemstones of the fee it has, are not sold: the weapon is augmented in a town with a Blacksmith.
+			// Only while it expects to keep that weapon by its grade and the grade horizon (the shopping wish is left out here: keep() runs on every pickup). Otherwise they sell like loot.
+			// shortcut: a stone is not held back for a later weapon of its band, upgrade by keeping it once the next grade's weapon is bought
 			final int weapon = gearOf(bot).getOrDefault(LivingGear.Slot.WEAPON, 0);
-			Augments.keep(weapon, bot.getAugWeapon() == weapon, held, bot.getLevel(), augments).forEach((itemId, count) -> keep.merge(itemId, count, Long::sum));
+			final boolean stays = Augments.keeps(LivingGear.weaponGrade(gearOf(bot), shop.items()), LivingGear.allowedGrade(bot.getLevel()), bot.getLevel(), LivingGear.nextGradeLevel(bot.getLevel()), storage.futureGearLevels(), false);
+			(stays ? Augments.keep(weapon, bot.getAugWeapon() == weapon, held, bot.getLevel(), augments) : Map.<Integer, Long> of()).forEach((itemId, count) -> keep.merge(itemId, count, Long::sum));
 		}
 		if ((shop != null) && (bot.getGear() != null))
 		{
@@ -6718,6 +6721,7 @@ public final class ColdLife
 		final LivingGear.Piece weapon = piece(gear, LivingGear.Slot.WEAPON, items);
 		final Augments.Rules augments = _augments ? shop.augments() : null;
 		// The augmentation's flat P.Atk, M.Atk, P.Def and M.Def count with the weapon it was made on; its other stats and skills are not modeled.
+		// shortcut: only the augmentation's flat P.Atk, M.Atk, P.Def and M.Def are read; its HP/MP/CP, regeneration, crit, accuracy, evasion, base stats and skills are not modeled, upgrade when the 4.0 matchup tables take item stats
 		final double[] augment = (augments == null) ? new double[4] : Augments.bonus(gear.getOrDefault(LivingGear.Slot.WEAPON, 0), bot.getAugWeapon(), bot.getAugId(), augments);
 		final double attack = ((weapon == null) ? 4.0 : (mage ? weapon.mAtk() : weapon.pAtk())) + (mage ? augment[1] : augment[0]);
 		final LivingGear.Piece chest = piece(gear, LivingGear.Slot.CHEST, items);
@@ -7079,6 +7083,12 @@ public final class ColdLife
 	private static volatile int _gradeSaveLevels = 0;
 	private static volatile GearRules.Params _gearRules; // GearRules: null (the default) keeps the planner as before
 	private static volatile boolean _augments = true; // BotAugmentation: bots augment their weapon with a Life Stone
+
+	/** @return whether bots augment their weapon (BotAugmentation), for the live character to agree with the cold model */
+	public static boolean augmenting()
+	{
+		return _augments;
+	}
 
 	/** @param on whether bots augment their weapon (BotAugmentation) */
 	public static void setAugments(boolean on)

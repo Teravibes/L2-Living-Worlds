@@ -4032,6 +4032,7 @@ public class PhantomManager implements IXmlReader
 			return false;
 		}
 		final Augmentation augmentation = new Augmentation(augmentId);
+		// shortcut: setAugmentation writes item_attributes synchronously on the game thread, once per spawn; queue the DB write if it ever hitches
 		if (!weapon.setAugmentation(augmentation))
 		{
 			return false;

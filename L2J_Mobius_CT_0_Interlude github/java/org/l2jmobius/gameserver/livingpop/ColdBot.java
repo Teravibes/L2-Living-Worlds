@@ -72,6 +72,7 @@ public class ColdBot
 	private volatile BotTraits _traits; // its personality, saved in stats_json; rolled from its id the first time it is asked for
 	private final PartyHistory _partners = new PartyHistory(); // who it partied with, saved in stats_json
 	private final ClanLife _clanLife = new ClanLife(); // its time in clans (joined, left, mood), saved in stats_json
+	private volatile String _lottoTicket; // its lottery ticket ("draw:enchant:type2") until the draw is over, saved in stats_json
 	private final ShoutLog _shouts = new ShoutLog(); // what it last shouted about and its shout cooldowns, saved in stats_json
 	private final Relationships _relationships = new Relationships(); // what it remembers about real players, saved in its own column (relationships)
 	private volatile long _soulshots;
@@ -1480,6 +1481,10 @@ public class ColdBot
 		{
 			extra.append(",\"clan\":").append(_clanLife.toJson());
 		}
+		if (_lottoTicket != null)
+		{
+			extra.append(",\"lotto\":\"").append(_lottoTicket).append('"');
+		}
 		if (_shouts.isSeen())
 		{
 			extra.append(",\"shouts\":").append(_shouts.toJson());
@@ -1518,6 +1523,7 @@ public class ColdBot
 		_partners.clear();
 		_clanLife.clear();
 		_shouts.loadJson(null);
+		_lottoTicket = null;
 		if ((statsJson == null) || statsJson.isBlank())
 		{
 			return;
@@ -1531,6 +1537,7 @@ public class ColdBot
 				_partners.loadJson(root.get("partners"));
 				_clanLife.loadJson(root.get("clan"));
 				_shouts.loadJson(root.get("shouts"));
+				_lottoTicket = (root.get("lotto") instanceof String lotto) && (BotLottery.parse(lotto) != null) ? lotto : null;
 			}
 			if ((parsed instanceof Map<?, ?> root) && (root.get("counters") instanceof Map<?, ?> counters))
 			{
@@ -1656,6 +1663,18 @@ public class ColdBot
 	public PartyHistory getPartners()
 	{
 		return _partners;
+	}
+
+	/** @return its lottery ticket ("draw:enchant:type2"), or null when it holds none */
+	public String getLottoTicket()
+	{
+		return _lottoTicket;
+	}
+
+	/** @param ticket its lottery ticket, or null once claimed */
+	public void setLottoTicket(String ticket)
+	{
+		_lottoTicket = ticket;
 	}
 
 	/** @return what it last shouted about and its shout cooldowns, saved with it */

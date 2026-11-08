@@ -31,6 +31,7 @@ import org.l2jmobius.gameserver.livingpop.ClanGoals;
 import org.l2jmobius.gameserver.livingpop.ClanQuests;
 import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
+import org.l2jmobius.gameserver.livingpop.BotLottery;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
 import org.l2jmobius.gameserver.livingpop.ClanLife;
@@ -189,6 +190,7 @@ public class LivingTravelTest
 		testClanTreasury();
 		testClanmateParties();
 		testTraitsAndPartners();
+		testBotLottery();
 		testClanMembership();
 		testClanQuests();
 		testClanQuestReplay();
@@ -7127,6 +7129,116 @@ public class LivingTravelTest
 		}
 		check("seekers of one clan form their own party first", (pairs.size() == 4) && partyOf.get(12L).equals(partyOf.get(14L)) && partyOf.get(11L).equals(partyOf.get(13L)) && !partyOf.get(11L).equals(partyOf.get(12L)));
 		check("a bot without the clan argument is in no clan", new BotParties.Member(1, 30, "Woods", 0, false, true, true).clan() == 0L);
+	}
+
+	private static void testBotLottery()
+	{
+		int gamblers = 0;
+		for (long id = 1; id <= 1000; id++)
+		{
+			gamblers += BotLottery.isGambler(id) ? 1 : 0;
+		}
+		check("a small share of bots gamble, the same ones every time", (gamblers > 40) && (gamblers < 130) && (BotLottery.isGambler(77L) == BotLottery.isGambler(77L)));
+		check("a ticket costs at most 2 percent of the spare adena", BotLottery.affordable(2000L, 100_000L) && !BotLottery.affordable(2000L, 99_999L) && !BotLottery.affordable(2000L, 0L) && !BotLottery.affordable(0L, 100_000L));
+		final int[] picked = BotLottery.pick(new Random(5L));
+		check("a pick is five different numbers from 1 to 20 packed as the seller packs them", (BotLottery.numbers(picked[0], picked[1]).size() == 5) && BotLottery.numbers(picked[0], picked[1]).stream().allMatch(n -> (n >= 1) && (n <= 20)));
+		check("the seller's packing: 1, 2, 16, 17 and 20", java.util.Arrays.equals(new int[] { 1 + 2 + 32768, 1 + 8 }, packed(1, 2, 16, 17, 20)));
+		final long[] jackpot = { 0L };
+		final int[] draw = { 5 };
+		BotLottery.install(new BotLottery.Desk()
+		{
+			@Override
+			public long price()
+			{
+				return 2000L;
+			}
+
+			@Override
+			public int draw()
+			{
+				return draw[0];
+			}
+
+			@Override
+			public void sold(long price)
+			{
+				jackpot[0] += price;
+			}
+
+			@Override
+			public long prize(int d, int enchant, int type2)
+			{
+				return 700L;
+			}
+		});
+		long gamblerId = 1;
+		while (!BotLottery.isGambler(gamblerId))
+		{
+			gamblerId++;
+		}
+		long plainId = 1;
+		while (BotLottery.isGambler(plainId))
+		{
+			plainId++;
+		}
+		final Random always = new Random()
+		{
+			private int count;
+
+			@Override
+			public int nextInt(int bound)
+			{
+				return (bound == 100) ? 0 : (count++ % bound); // the visit roll always buys; the picks are different numbers
+			}
+		};
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		final ColdBot plain = new ColdBot();
+		plain.setId(plainId);
+		plain.setAdena(1_000_000L);
+		BotLottery.visit(plain, "Giran", 1_000_000L, always, events);
+		check("a bot without the streak buys no ticket", (plain.getLottoTicket() == null) && (plain.getAdena() == 1_000_000L));
+		final ColdBot gambler = new ColdBot();
+		gambler.setId(gamblerId);
+		gambler.setAdena(1_000_000L);
+		BotLottery.visit(gambler, "Dark Elf Village", 1_000_000L, always, events);
+		check("no ticket where there is no seller", gambler.getLottoTicket() == null);
+		BotLottery.visit(gambler, "Giran", 1_000_000L, always, events);
+		check("a gambler pays the price into the jackpot and holds the ticket", (gambler.getAdena() == 998_000L) && (jackpot[0] == 2000L) && gambler.getLottoTicket().startsWith("5:"));
+		BotLottery.visit(gambler, "Giran", 1_000_000L, always, events);
+		check("it holds one ticket until the draw is over", (gambler.getAdena() == 998_000L) && (jackpot[0] == 2000L));
+		final ColdBot reloaded = new ColdBot();
+		reloaded.setId(gamblerId);
+		reloaded.setStatsJson(gambler.getStatsJson());
+		check("the ticket survives a restart", gambler.getLottoTicket().equals(reloaded.getLottoTicket()));
+		draw[0] = 6;
+		BotLottery.visit(gambler, "Giran", 1_000_000L, new Random()
+		{
+			@Override
+			public int nextInt(int bound)
+			{
+				return bound - 1;
+			}
+		}, events);
+		check("after the draw the server's prize is paid and the ticket goes", (gambler.getAdena() == 998_700L) && (gambler.getLottoTicket() == null));
+		BotLottery.install(null);
+	}
+
+	private static int[] packed(int... numbers)
+	{
+		int enchant = 0;
+		int type2 = 0;
+		for (int n : numbers)
+		{
+			if (n < 17)
+			{
+				enchant += 1 << (n - 1);
+			}
+			else
+			{
+				type2 += 1 << (n - 17);
+			}
+		}
+		return new int[] { enchant, type2 };
 	}
 
 	private static void testTraitsAndPartners()

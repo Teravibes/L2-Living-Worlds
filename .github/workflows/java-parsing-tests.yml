@@ -184,6 +184,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/SimExport.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotItems.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotParties.java" \
+            "java/org/l2jmobius/gameserver/livingpop/BotLottery.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotTraits.java" \
             "java/org/l2jmobius/gameserver/livingpop/PartyHistory.java" \
             "java/org/l2jmobius/gameserver/livingpop/ShoutLog.java" \

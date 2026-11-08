@@ -3321,6 +3321,7 @@ public class LivingPopulationManager
 		{
 			LOGGER.info("LivingPopulation: analysis export on: decisions and a state sample every " + (_exportSampleMs / 60_000L) + " sim minute(s) go to " + exportFolder + ".");
 		}
+		BotLottery.install(new LotteryDesk()); // the gamblers among the bots buy and claim tickets at the server's lottery
 		_handoff.setFishDone((bot, at) -> endFishing(bot, at, null, Math.max(1L, price(ColdFishing.LURE_ID)))); // a trip that ends while the bot is hot
 		_townStock.clear(); // a restart of the module reloads the saved stock instead of adding it twice
 		_lastStockSweep = LivingClock.now(); // downtime does not clear stock

@@ -1598,6 +1598,7 @@ public class HotColdHandoff
 		final int classId = bot.getClassId();
 		final String skills = bot.getSkills();
 		final String gear = bot.getGear();
+		final String lotto = bot.getLottoTicket();
 
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		ColdLife.advance(bot, now, 0L, life, events);
@@ -1751,6 +1752,11 @@ public class HotColdHandoff
 		{
 			phantoms.livingWearGear(player, LivingGear.items(LivingGear.decode(bot.getGear())));
 		}
+		// A lottery ticket bought or claimed on this visit: the live character gets the real ticket item the seller would give, or loses it (the purse follows below).
+		if (!java.util.Objects.equals(lotto, bot.getLottoTicket()))
+		{
+			syncLotteryTicket(player, bot.getLottoTicket());
+		}
 		// Shopping, a gatekeeper fee or a new potion grade for its level: bring the live inventory in line with the row.
 		final int gearTierNow = bot.getGearTier();
 		if ((adena != bot.getAdena()) || (soulshots != bot.getSoulshots()) || !potions.equals(bot.encodePotions()) || (arrowItem != bot.getArrowItem()) || (arrows != bot.getArrows()) || (escapes != bot.getEscapes()) || (gearTier != gearTierNow))
@@ -1781,6 +1787,26 @@ public class HotColdHandoff
 			entry._townWalkTarget = null;
 			// Teleported away from whoever was watching: let the next scan cool it at once if nobody is near the new spot.
 			entry._lastNearAt = 0L;
+		}
+	}
+
+	/** Puts the live character's lottery ticket item (Lottery Ticket 4442: draw, packed numbers) in line with the row's ticket, as the seller's own purchase makes it; none when the row holds none. */
+	private static void syncLotteryTicket(Player player, String ticket)
+	{
+		// shortcut: the item follows the row only on the visit that buys or claims, so a bot that turns hot holding a ticket has none on its body until then, when the item should be rebuilt on every handoff
+		for (org.l2jmobius.gameserver.model.item.instance.Item old : player.getInventory().getAllItemsByItemId(4442))
+		{
+			player.destroyItem(ItemProcessType.FEE, old, null, false);
+		}
+		final int[] held = BotLottery.parse(ticket);
+		if (held != null)
+		{
+			final org.l2jmobius.gameserver.model.item.instance.Item item = new org.l2jmobius.gameserver.model.item.instance.Item(org.l2jmobius.gameserver.managers.IdManager.getInstance().getNextId(), 4442);
+			item.setCount(1);
+			item.setCustomType1(held[0]);
+			item.setEnchantLevel(held[1]);
+			item.setCustomType2(held[2]);
+			player.getInventory().addItem(ItemProcessType.QUEST, item, player, null);
 		}
 	}
 

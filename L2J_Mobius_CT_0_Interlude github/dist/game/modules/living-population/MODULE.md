@@ -405,7 +405,7 @@ class becomes one exactly as a player does; nothing extra feeds the points.
   model reads its stats and its grade like any weapon's; the weapon it replaced goes into the bag to be sold at the next town
   visit. A hero keeps the weapon: the gear rules take no other weapon while it is worn.
 - Hot: the live character is made hero by the stock code (hero skills, aura), wears the weapon through the gear sync, and
-  now and then one hot hero speaks in the hero channel, on the beat of `FakePlayerAmbientShoutIntervalSeconds`. A player's own
+  now and then one hero speaks in the hero channel, on the beat of `FakePlayerAmbientShoutIntervalSeconds`. One beat serves every hero, cold or hot (a cold hero's line comes from its name, with no character). A player's own
   autopilot character is never made hero by the module.
 - When the period ends the stock code takes status and weapon off a live character; the row loses the weapon (cold bots
   within the hour). A bot without a weapon then buys one at its next town visit, as when a shadow weapon wears out.

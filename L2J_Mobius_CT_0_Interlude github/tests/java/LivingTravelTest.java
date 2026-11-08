@@ -3772,6 +3772,7 @@ public class LivingTravelTest
 		check("a bot that is no hero any more loses it", (ColdHeroes.sync(hero, ColdHeroes.NONE, shop) != null) && "shield:53".equals(hero.getGear()) && (ColdHeroes.sync(hero, ColdHeroes.NONE, shop) == null));
 		final Random dice = new Random(3);
 		final long due = ColdHeroes.nextShout(1000L, 120_000L, dice);
+		check("the shared beat: the first call only sets it, then one speaker per beat", !ColdHeroes.shoutDue(1000L, 120_000L, new Random(5)) && !ColdHeroes.shoutDue(1500L, 120_000L, new Random(5)) && ColdHeroes.shoutDue(1000L + 200_000L, 120_000L, new Random(5)) && !ColdHeroes.shoutDue(1000L + 200_001L, 120_000L, new Random(5)));
 		check("a shout comes 0.6 to 1.4 gaps on, with a line", (due >= (1000L + 72_000L)) && (due <= (1000L + 168_000L)) && !ColdHeroes.shoutLine(dice).isBlank());
 	}
 

@@ -3963,6 +3963,7 @@ public class LivingPopulationManager
 		}
 		if ((life != null) && combat.enabled())
 		{
+			coldHeroShout();
 			olympiadHeroes(life); // also with the cold Olympiad off: a hero weapon still goes when the status does
 		}
 
@@ -4538,6 +4539,38 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** The cold bots found to be heroes at the last hourly pass; they speak in the hero channel on the beat all heroes share. */
+	private final java.util.Set<ColdBot> _coldHeroes = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	/**
+	 * A cold hero now and then speaks in the hero channel, on the same beat as the live ones ({@link ColdHeroes#shoutDue}): one shout a beat for
+	 * all heroes, from a random cold hero that is still cold.
+	 */
+	private void coldHeroShout()
+	{
+		if (_coldHeroes.isEmpty())
+		{
+			return;
+		}
+		final long base = Math.max(5, org.l2jmobius.gameserver.config.custom.FakePlayersConfig.FAKE_PLAYER_AMBIENT_SHOUT_INTERVAL_SECONDS) * 1000L;
+		if (!ColdHeroes.shoutDue(System.currentTimeMillis(), base, _random))
+		{
+			return;
+		}
+		final List<ColdBot> speakers = new ArrayList<>();
+		for (ColdBot hero : _coldHeroes)
+		{
+			if (!hero.isHotLock())
+			{
+				speakers.add(hero);
+			}
+		}
+		if (!speakers.isEmpty())
+		{
+			PhantomManager.getInstance().livingHeroShout(speakers.get(_random.nextInt(speakers.size())).getName(), ColdHeroes.shoutLine(_random));
+		}
+	}
+
 	/** How often the bots' hero status is looked at (real time). */
 	private long _olympiadHeroAt;
 
@@ -4564,8 +4597,7 @@ public class LivingPopulationManager
 	 * it claims the status as a player does at the Monument of Heroes, takes the weapon of its class, and loses both when its period ends
 	 * ({@link ColdHeroes}). A hot bot's character is looked after in the handoff step.<br>
 	 * shortcut: claimed wherever the bot is, at the next hourly pass, not at a Monument; a period's end shows here up to an hour late (a pass less
-	 * often, or one at the period roll, closes that); walk it to a Monument when bots visit one. Hero skills are not used by the cold model, and a cold
-	 * hero never shouts in the hero channel (only live ones do).
+	 * often, or one at the period roll, closes that); walk it to a Monument when bots visit one. Hero skills are not used by the cold model.
 	 */
 	private void olympiadHero(ColdBot bot, ColdLife.Context life)
 	{
@@ -4581,6 +4613,14 @@ public class LivingPopulationManager
 			state = ColdHeroes.HERO;
 			LOGGER.info("LivingPopulation: " + bot.getName() + " claimed the hero status");
 			bot.getDecisions().add(LivingClock.now(), "hero", "Claimed the hero status at the Monument of Heroes");
+		}
+		if (state == ColdHeroes.HERO)
+		{
+			_coldHeroes.add(bot);
+		}
+		else
+		{
+			_coldHeroes.remove(bot);
 		}
 		final String change = ColdHeroes.sync(bot, state, life.gear());
 		if (change != null)

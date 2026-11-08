@@ -4167,6 +4167,23 @@ public class PhantomManager implements IXmlReader
 		}
 	}
 
+	/**
+	 * A cold hero (no character in the world) speaks in the hero channel, as a whisper from a cold bot is sent: a line from its name, no sender object.
+	 * @param name the hero's name
+	 * @param text what it says
+	 */
+	public void livingHeroShout(String name, String text)
+	{
+		final CreatureSay cs = new CreatureSay(null, ChatType.HERO_VOICE, name, text);
+		for (Player player : World.getInstance().getPlayers())
+		{
+			if (player != null)
+			{
+				player.sendPacket(cs); // shortcut: a block list is not looked up for a name with no character
+			}
+		}
+	}
+
 	private static void showLivingLook(Player phantom)
 	{
 		phantom.broadcastUserInfo();

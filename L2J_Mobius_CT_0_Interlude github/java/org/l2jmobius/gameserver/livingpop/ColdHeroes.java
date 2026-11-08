@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Olympiad heroes among the bots. The stock {@code Hero} decides who is a hero (the month's top of each class from the nobles records the
@@ -208,6 +209,28 @@ public final class ColdHeroes
 	public static long nextShout(long now, long baseMs, Random random)
 	{
 		return now + Math.round(baseMs * (0.6 + (0.8 * random.nextDouble())));
+	}
+
+	/** When the next hero shout is due; one beat for every hero, cold or hot. 0 = not set yet. */
+	private static final AtomicLong NEXT_SHOUT = new AtomicLong();
+
+	/**
+	 * The shared hero-chat beat: true for one caller when a shout is due (that caller speaks), false for everyone else. The first call only sets the
+	 * beat, so the first shout comes a gap after the first hero is seen, not at once.
+	 * @param real the real time
+	 * @param baseMs the shout channel's usual gap
+	 * @param random the dice
+	 * @return whether the caller speaks now
+	 */
+	public static boolean shoutDue(long real, long baseMs, Random random)
+	{
+		final long due = NEXT_SHOUT.get();
+		if (due == 0L)
+		{
+			NEXT_SHOUT.compareAndSet(0L, nextShout(real, baseMs, random));
+			return false;
+		}
+		return (real >= due) && NEXT_SHOUT.compareAndSet(due, nextShout(real, baseMs, random));
 	}
 
 	/**

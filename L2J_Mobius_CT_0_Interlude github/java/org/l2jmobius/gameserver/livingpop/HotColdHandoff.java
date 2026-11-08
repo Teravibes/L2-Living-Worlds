@@ -1757,9 +1757,6 @@ public class HotColdHandoff
 	 * then the gatekeeper), standing a while at each before the gatekeeper (FPC-349). What it buys and sells is settled at
 	 * the end of the visit, wherever it walked.
 	 */
-	/** When the next hero shout is due (all hot heroes share one beat, as the ambient shouts do); 0 = not set yet. */
-	private volatile long _heroShoutAt;
-
 	/**
 	 * An Olympiad hero among the live bots: the stock Hero list decides (the cold Olympiad feeds the nobles records it picks from). A hero of the
 	 * month claims the status as a player does at the Monument of Heroes (stock claimHero: skills, aura, clan reputation), the row takes the weapon
@@ -1817,15 +1814,9 @@ public class HotColdHandoff
 		if (state == ColdHeroes.HERO)
 		{
 			final long base = Math.max(5, org.l2jmobius.gameserver.config.custom.FakePlayersConfig.FAKE_PLAYER_AMBIENT_SHOUT_INTERVAL_SECONDS) * 1000L;
-			final long real = System.currentTimeMillis(); // real time, as the ambient shouts are paced
 			final java.util.Random dice = ThreadLocalRandom.current();
-			if (_heroShoutAt == 0L)
+			if (ColdHeroes.shoutDue(System.currentTimeMillis(), base, dice)) // real time, as the ambient shouts are paced; one beat for every hero
 			{
-				_heroShoutAt = ColdHeroes.nextShout(real, base, dice); // the first one a gap after the first hero is seen, not at once
-			}
-			else if (real >= _heroShoutAt)
-			{
-				_heroShoutAt = ColdHeroes.nextShout(real, base, dice);
 				PhantomManager.getInstance().livingHeroShout(player, ColdHeroes.shoutLine(dice));
 			}
 		}

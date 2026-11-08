@@ -282,6 +282,7 @@ public final class LivingClans
 	private final ClanWars _wars; // wars, peaces, skirmishes and alliances (Phase 6)
 	private final Map<Long, Flight> _inFlight = new ConcurrentHashMap<>(); // hot bots whose founding or join waits on the game thread
 	private final ClanGoalDirector _goals;
+	private final ClanHallPass _halls;
 	private volatile RaidDirector _raids; // the raid director the last pass saw, for the bosses' names in the tools
 
 	/** A hot founding (its clan name, crest and the leader's gear class) or a join ({@link #JOINING}) still waiting on the game thread. */
@@ -300,6 +301,7 @@ public final class LivingClans
 		_random = random;
 		_dao = dao;
 		_goals = new ClanGoalDirector(this, _book.ledger(), dao, random);
+		_halls = new ClanHallPass(_goals);
 		_wars = new ClanWars(this, random, dao);
 	}
 
@@ -366,6 +368,12 @@ public final class LivingClans
 		public long leaderSpToKeep(ColdBot bot)
 		{
 			return LivingClans.leaderSpToKeep(bot);
+		}
+
+		@Override
+		public long recoverMs(ColdBot bot, String town, long baseMs)
+		{
+			return ClanHallPass.recoverMs(bot, town, baseMs);
 		}
 	};
 
@@ -493,6 +501,7 @@ public final class LivingClans
 			levelUp(bots, byChar);
 			_raids = (host == null) ? null : host.raids();
 			_goals.pass(now, bots, byChar, host);
+			_halls.pass(this, byChar, now);
 			crests();
 			officers(byChar);
 			subUnits(byChar);

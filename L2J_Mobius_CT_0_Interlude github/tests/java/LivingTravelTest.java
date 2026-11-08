@@ -28,6 +28,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import org.l2jmobius.gameserver.livingpop.ClanGoals;
+import org.l2jmobius.gameserver.livingpop.ClanHalls;
 import org.l2jmobius.gameserver.livingpop.ClanQuests;
 import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
@@ -7247,6 +7248,21 @@ public class LivingTravelTest
 
 		final ClanGoals.Settings goalSet = ClanGoals.DEFAULTS;
 		check("clan goals: 1 goal at the lowest ambition, 3 at the top, 2 between", (ClanGoals.goalCount(2, goalSet) == 1) && (ClanGoals.goalCount(5, goalSet) == 2) && (ClanGoals.goalCount(7, goalSet) == 2) && (ClanGoals.goalCount(8, goalSet) == 3));
+		final long hallEnd = 10L * 86_400_000L;
+		final ClanHalls.Offer hallOffer = new ClanHalls.Offer(22, "Gludio", ClanHalls.needed(20_000_000L, 0L), 500_000L, hallEnd);
+		check("clan halls: the Auctioneer's rules (clan level 2, no hall, one auction at a time) and the lowest leading bid", ClanHalls.canBid(2, 0, 0, 22) && ClanHalls.canBid(3, 0, 22, 22) && !ClanHalls.canBid(1, 0, 0, 22) && !ClanHalls.canBid(3, 24, 0, 22) && !ClanHalls.canBid(3, 0, 23, 22) && (hallOffer.needed() == 20_000_000L) && (ClanHalls.needed(20_000_000L, 21_000_000L) == 21_000_000L + 1L));
+		check("clan halls: bids only in the last day, within twice the starting bid, and with the bid and 3 weeks of rent spare", ClanHalls.bids(hallOffer, 20_000_000L, 21_500_000L, hallEnd - 86_400_000L) && !ClanHalls.bids(hallOffer, 20_000_000L, 21_500_000L, hallEnd - 86_400_001L) && !ClanHalls.bids(hallOffer, 20_000_000L, 21_499_999L, hallEnd) && !ClanHalls.bids(new ClanHalls.Offer(22, "Gludio", 40_000_001L, 1L, hallEnd), 20_000_000L, 900_000_000L, hallEnd));
+		final ClanHalls.Offer giranHall = new ClanHalls.Offer(42, "Giran", 50_000_000L, 1_000_000L, hallEnd);
+		final ClanHalls.Offer gludioDear = new ClanHalls.Offer(23, "Gludio", 30_000_000L, 500_000L, hallEnd);
+		check("clan halls: prefers the home town's hall even when dearer, else the cheapest, ties to the lowest id", (ClanHalls.pick(List.of(giranHall, gludioDear, hallOffer), "Gludio").hallId() == 22) && (ClanHalls.pick(List.of(giranHall, gludioDear), "Gludio").hallId() == 23) && (ClanHalls.pick(List.of(giranHall, gludioDear), "Dion").hallId() == 23) && (ClanHalls.pick(List.of(), "Dion") == null));
+		final Map<Integer, List<ClanHalls.Tier>> hallTiers = Map.of(3, List.of(new ClanHalls.Tier(20, 700L), new ClanHalls.Tier(40, 800L), new ClanHalls.Tier(80, 1_000L)), 4, List.of(new ClanHalls.Tier(5, 2_000L), new ClanHalls.Tier(10, 3_750L)), 6, List.of(new ClanHalls.Tier(1, 2_500L), new ClanHalls.Tier(2, 5_000L)), 1, List.of(new ClanHalls.Tier(1, 7_000L)));
+		final Map<Integer, Long> hallDay = Map.of(3, 86_400_000L, 4, 86_400_000L, 6, 86_400_000L, 1, 604_800_000L);
+		final List<ClanHalls.Pick> hallRich = ClanHalls.pickFunctions(1_000_000L, hallTiers, hallDay);
+		final List<ClanHalls.Pick> hallThin = ClanHalls.pickFunctions(25_000L, hallTiers, hallDay);
+		check("clan halls: a rich clan buys HP, MP and support at the top level and a cheap teleport; a thin one a lower HP level and nothing else", (hallRich.size() == 4) && (hallRich.get(0).level() == 80) && (hallRich.get(1).level() == 10) && (hallRich.get(2).level() == 2) && (hallRich.get(3).type() == 1) && (hallThin.size() == 1) && (hallThin.get(0).type() == 3) && (hallThin.get(0).level() == 40));
+		final List<ClanHalls.Pick> hallHeld = List.of(new ClanHalls.Pick(3, 80, 1_000L), new ClanHalls.Pick(6, 2, 5_000L));
+		check("clan halls: drops the dearest function a day first until 3 days of fees fit the spare money, keeps all when they fit", ClanHalls.drops(hallHeld, hallDay, 18_000L).isEmpty() && ClanHalls.drops(hallHeld, hallDay, 17_999L).equals(List.of(6)) && ClanHalls.drops(hallHeld, hallDay, 2_999L).equals(List.of(6, 3)));
+		check("clan halls: the regeneration shortens a recovery stay by half the stay per function, none without a hall's function", (ClanHalls.recoverMs(600_000L, 0, 0) == 600_000L) && (ClanHalls.recoverMs(600_000L, 100, 100) == 300_000L) && (ClanHalls.recoverMs(600_000L, 100, 0) == 450_000L));
 		final ClanGoals.Goal goal = new ClanGoals.Goal(ClanGoals.Kind.GEAR, 2499, 0, 7L, 1_000L, 0, 1);
 		check("clan goals: a goal stalls after 3 days", !ClanGoals.stale(goal, 1_000L + (3L * 86_400_000L), goalSet) && ClanGoals.stale(goal, 1_001L + (3L * 86_400_000L), goalSet));
 		check("clan goals: a goal spends at most 30% of the treasury and never the next level-up's adena", (ClanGoals.budget(1_000_000L, 0L, goalSet) == 300_000L) && (ClanGoals.budget(1_000_000L, 800_000L, goalSet) == 200_000L) && (ClanGoals.budget(500_000L, 650_000L, goalSet) == 0L));

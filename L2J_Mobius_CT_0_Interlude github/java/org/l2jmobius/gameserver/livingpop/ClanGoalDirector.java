@@ -709,8 +709,19 @@ final class ClanGoalDirector
 		return 0;
 	}
 
+	/** @return the adena the clan's goals may still spend (their allowances less what they spent), which a clan hall must leave alone */
+	long owed(int clanId)
+	{
+		long owed = 0L;
+		for (ClanGoals.Goal goal : _ledger.goals(clanId))
+		{
+			owed += Math.max(0L, goal.allowance() - goal.spent());
+		}
+		return owed;
+	}
+
 	/** @return the adena the treasury keeps back for the next level-up, while the clan is below its ambition */
-	private static long reserve(Clan clan, ClanRules.Entry entry)
+	static long reserve(Clan clan, ClanRules.Entry entry)
 	{
 		final ClanRules.Cost cost = (clan.getLevel() < entry.roll().ambition()) ? ClanRules.levelCost(clan.getLevel()) : null;
 		return (cost == null) ? 0L : cost.adena();

@@ -499,6 +499,29 @@ public abstract class ClanHall
 			return false;
 		}
 		
+		applyFunction(type, level, lease, rate, addNew);
+		return true;
+	}
+	
+	/**
+	 * The same as {@link #updateFunctions(Player, int, int, int, long, boolean)} for a clan with no player at hand (a cold bot clan): the lease comes
+	 * from the clan warehouse instead of the player's bag.
+	 * @param clan the owning clan
+	 * @return whether the clan could pay
+	 */
+	public boolean updateFunctions(Clan clan, int type, int level, int lease, long rate, boolean addNew)
+	{
+		if ((clan == null) || (clan.getId() != _ownerId) || ((lease > 0) && ((clan.getWarehouse().getAdena() < lease) || (clan.getWarehouse().destroyItemByItemId(ItemProcessType.FEE, Inventory.ADENA_ID, lease, null, null) == null))))
+		{
+			return false;
+		}
+		
+		applyFunction(type, level, lease, rate, addNew);
+		return true;
+	}
+	
+	private void applyFunction(int type, int level, int lease, long rate, boolean addNew)
+	{
 		if (addNew)
 		{
 			_functions.put(type, new ClanHallFunction(type, level, lease, 0, rate, 0, false));
@@ -518,8 +541,6 @@ public abstract class ClanHall
 			_functions.get(type).setLevel(level);
 			_functions.get(type).dbSave();
 		}
-		
-		return true;
 	}
 	
 	public int getGrade()

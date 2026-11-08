@@ -45,6 +45,12 @@ public final class ClanHooks
 		{
 			return 0L;
 		}
+
+		/** @return how long a member recovers in a town: shorter where its clan's hall is (the hall's regeneration) */
+		default long recoverMs(ColdBot bot, String town, long baseMs)
+		{
+			return baseMs;
+		}
 	}
 
 	private static volatile Hooks HOOKS;
@@ -72,6 +78,12 @@ public final class ClanHooks
 	{
 		final Hooks hooks = HOOKS;
 		return ((hooks == null) || (bot.getClanId() == 0L)) ? 0L : hooks.leaderSpToKeep(bot);
+	}
+
+	public static long recoverMs(ColdBot bot, String town, long baseMs)
+	{
+		final Hooks hooks = HOOKS;
+		return ((hooks == null) || (bot.getClanId() == 0L)) ? baseMs : hooks.recoverMs(bot, town, baseMs);
 	}
 
 	public static boolean giveOutgrown(ColdBot bot, int itemId, ColdLife.Context context)

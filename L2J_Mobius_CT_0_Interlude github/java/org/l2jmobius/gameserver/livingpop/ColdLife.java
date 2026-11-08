@@ -1358,7 +1358,7 @@ public final class ColdLife
 		moveTo(bot, town.arrival());
 		bot.setTown(town.name());
 		bot.setActivity(DEAD);
-		bot.setLeg(TravelLeg.stay(town.arrival(), now, risk.recoverMs()));
+		bot.setLeg(TravelLeg.stay(town.arrival(), now, ClanHooks.recoverMs(bot, town.name(), risk.recoverMs())));
 		return true;
 	}
 
@@ -1493,7 +1493,7 @@ public final class ColdLife
 		moveTo(bot, town.arrival());
 		bot.setTown(town.name());
 		bot.setActivity(DEAD);
-		bot.setLeg(TravelLeg.stay(town.arrival(), now, context.risk().recoverMs()));
+		bot.setLeg(TravelLeg.stay(town.arrival(), now, ClanHooks.recoverMs(bot, town.name(), context.risk().recoverMs())));
 	}
 
 	/**
@@ -1529,7 +1529,7 @@ public final class ColdLife
 		moveTo(bot, where);
 		bot.setTown(town.name());
 		bot.setActivity(DEAD);
-		bot.setLeg(TravelLeg.stay(where, now, risk.recoverMs()));
+		bot.setLeg(TravelLeg.stay(where, now, ClanHooks.recoverMs(bot, town.name(), risk.recoverMs())));
 		return town;
 	}
 

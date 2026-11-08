@@ -52,6 +52,7 @@ import org.l2jmobius.gameserver.managers.PhantomBuffs;
 import org.l2jmobius.gameserver.managers.ZoneManager;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.Location;
+import org.l2jmobius.gameserver.model.zone.ZoneId;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.Summon;
@@ -1399,6 +1400,7 @@ public class HotColdHandoff
 			if ((ColdLife.AFK.equals(activity) && !strollsInTown(bot, life)) || ColdLife.RESTING.equals(activity) || ColdLife.DEAD.equals(activity) || ColdLife.CRAFTING.equals(activity))
 			{
 				phantoms.livingSit(player, true); // AFK, resting, or back on its feet in town after dying while cold
+				recoverInHall(phantoms, player, bot);
 			}
 			newVisit(entry, bot, life);
 			entry._visitSeed = 0L; // keeps the spot it appeared at (a town stop's front spot, see spawnSpot)
@@ -1612,7 +1614,7 @@ public class HotColdHandoff
 			entry._townWalkTarget = null; // a new errand plans its own town walk
 			standUp(player, entry);
 			newVisit(entry, bot, life);
-			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after))
+			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after) || (ColdLife.DEAD.equals(before) && player.isInsideZone(ZoneId.CLAN_HALL)))
 			{
 				// The cast is over, or the gatekeeper was paid: appear at the town's arrival point (the row already moved there).
 				final Point arrival = arrivalSpot(bot, new Point(bot.getX(), bot.getY(), bot.getZ()));
@@ -1664,6 +1666,7 @@ public class HotColdHandoff
 				{
 					phantoms.setLivingIdle(player, true);
 					phantoms.livingSit(player, true);
+					recoverInHall(phantoms, player, bot);
 					break;
 				}
 				case ColdLife.IN_TOWN:
@@ -1873,6 +1876,30 @@ public class HotColdHandoff
 		final Set<Point> npcs = new LinkedHashSet<>(town.masters().values());
 		npcs.addAll(town.trainers().values());
 		return new ArrayList<>(npcs);
+	}
+
+	/**
+	 * A member of a living clan recovering from a death in the town its clan's hall is in recovers in the hall: it goes in, sits, and takes the hall's
+	 * support buffs from the chamberlain (ClanHallPass). The cold stay was already shortened by the hall's regeneration (ClanHooks.recoverMs). It is
+	 * taken back to the town's arrival point when the stay ends (the hall's doors are shut).
+	 */
+	private static void recoverInHall(PhantomManager phantoms, Player player, ColdBot bot)
+	{
+		if (!ColdLife.DEAD.equals(bot.getActivity()))
+		{
+			return;
+		}
+		final Location spot = ClanHallPass.spot(bot);
+		if (spot == null)
+		{
+			return;
+		}
+		if (!player.isInsideZone(ZoneId.CLAN_HALL))
+		{
+			phantoms.livingTeleport(player, spot.getX(), spot.getY(), spot.getZ());
+			phantoms.livingSit(player, true);
+		}
+		ClanHallPass.support(player, bot);
 	}
 
 	/** @return whether the leg starts far from the character: a gatekeeper trip it has not teleported on yet */

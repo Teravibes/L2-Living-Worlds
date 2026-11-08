@@ -1059,6 +1059,15 @@ public class LivingTravelTest
 		ColdLife.advance(poor, 1L, 1L, context, events);
 		check("a planned move it cannot afford is dropped, said so, and the fresh pick decides", !"Far Hills".equals(poor.getZone()) && (poor.getMoveTarget() == null) && events.stream().anyMatch(e -> e.text().equals("Its planned move to Far Hills is off: it cannot afford the 2,000 adena way")));
 
+		final ColdBot mover = inAlpha(17, 50_000L, "Far Hills");
+		mover.setZone("Beyond");
+		check("setZone drops a planned move (every other mover goes through it)", mover.getMoveTarget() == null);
+
+		final ColdBot walker = bot(25, "Near Woods", 600L, 10L, 2L, 0);
+		walker.setGearTier(2);
+		ColdLife.advance(walker, 1L, 1L, context, new ArrayList<>());
+		check("a walk-fallback zone picked while too poor is not stored as a plan", walker.getMoveTarget() == null);
+
 		final ColdBot misfit = inAlpha(17, 50_000L, "Beyond");
 		events.clear();
 		ColdLife.advance(misfit, 1L, 1L, context, events);

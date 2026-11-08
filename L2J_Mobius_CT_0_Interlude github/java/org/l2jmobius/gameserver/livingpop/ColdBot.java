@@ -1022,6 +1022,7 @@ public class ColdBot
 	public void setZone(String zone)
 	{
 		_zone = zone;
+		_moveTarget = null; // any move to another zone makes the plan stale
 	}
 
 	/** @return the town the bot is in or heading to (Phase 5), or null while in the field */

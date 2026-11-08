@@ -1109,6 +1109,7 @@ public final class ColdLife
 		progressSideQuest(bot, now, context, events);
 		String betterZone = null;
 		String moveReason = null;
+		boolean lastResort = false; // betterZone is a walk-fallback pick made while too poor: not worth holding the bot to later
 		if (town != null)
 		{
 			final long budget = SupplyPlanner.spendable(purse(bot), context.supply().reserveFloor());
@@ -1141,6 +1142,7 @@ public final class ColdLife
 				if ((walk != null) && walk.zone().suits(bot.getLevel()) && !walk.zone().name().equals(zone.name()))
 				{
 					betterZone = walk.zone().name();
+					lastResort = true;
 				}
 			}
 		}
@@ -1148,6 +1150,7 @@ public final class ColdLife
 		final ZoneChooser.Choice questWay = (town == null) ? null : questWay(bot, town, now, context);
 		if (questWay != null)
 		{
+			lastResort = false;
 			betterZone = ((zone == null) || !questWay.zone().name().equals(zone.name())) ? questWay.zone().name() : null; // the quest's monsters are where it hunts them
 		}
 
@@ -1168,7 +1171,7 @@ public final class ColdLife
 		events.add(new DecisionLog.Event(planKey(plan), GoalPlanner.describe(plan)));
 		if (plan.chosen().goal() == GoalPlanner.Goal.RELOCATE)
 		{
-			bot.setMoveTarget(betterZone); // the town stop goes where the plan decided (leaveTown), not where a fresh pick lands
+			bot.setMoveTarget(lastResort ? null : betterZone); // the town stop goes where the plan decided (leaveTown), not where a fresh pick lands
 		}
 		else if (plan.chosen().goal() == GoalPlanner.Goal.HUNT)
 		{
@@ -5049,8 +5052,7 @@ public final class ColdLife
 		moveTo(bot, start);
 		countMove(context.occupancy(), bot.getZone(), zone.name());
 		bot.setWalkedFrom((choice.way() == ZoneChooser.Way.WALK) ? town.name() : null); // only a trip on foot can be turned into fishing by the town
-		bot.setZone(zone.name());
-		bot.setMoveTarget(null);
+		bot.setZone(zone.name()); // also drops its planned move
 		bot.setTown(null);
 		bot.setActivity(TO_ZONE);
 		bot.setLeg(TravelLeg.walk(start, spot, now, context.travel().moveSpeed()));

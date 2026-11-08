@@ -211,6 +211,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/ColdQuest.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanQuests.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdFishing.java" \
+            "java/org/l2jmobius/gameserver/livingpop/FishRewards.java" \
             "java/org/l2jmobius/gameserver/livingpop/CarriedState.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdCursed.java" \
             "java/org/l2jmobius/gameserver/livingpop/Sepulchers.java" \

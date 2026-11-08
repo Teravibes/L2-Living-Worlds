@@ -353,6 +353,12 @@ public final class ColdLife
 			return Long.MAX_VALUE;
 		}
 
+		/** @return what fishing gives on this server (openings, the guild's exchange, its expansion skills), or null when not loaded */
+		default FishRewards.Data fishRewards()
+		{
+			return null;
+		}
+
 		/** @return the share of its bag's slots or weight (0 to 1) at which a bot heads to town to empty it */
 		default double townAt()
 		{
@@ -6014,6 +6020,10 @@ public final class ColdLife
 		{
 			return keep;
 		}
+		if (held.containsKey(FishRewards.PROOF))
+		{
+			keep.put(FishRewards.PROOF, held.get(FishRewards.PROOF)); // no shop buys a Proof of Catching a Fish: kept for the guild's skills
+		}
 		for (int coupon : new int[]
 		{
 			COUPON_D,
@@ -6287,6 +6297,7 @@ public final class ColdLife
 		}
 		wearSaved(bot, context, events);
 		crystallize(bot, town, context, events);
+		fishingGuild(bot, town, context, events);
 		final BotItems.Catalog catalog = storage.catalog();
 		final BotItems.Visit visit = bot.getItems().visit(keep(bot, context), storage.warehouseLimit(bot), catalog, storage.market(bot, town.name()));
 		long traded = 0;
@@ -6345,6 +6356,67 @@ public final class ColdLife
 		}
 		refreshWorth(bot, context); // what it kept for the trader still counts
 		return paid;
+	}
+
+	/**
+	 * At the Fishing Guild member of the town (shortcut: every town has one), a bot opens the fish and chests that are worth opening, exchanges the oil, scales, gems and bones that
+	 * are worth more as proofs than sold, and learns the Expand Inventory / Expand Storage level its proofs pay for ({@link FishRewards}). It exchanges only when its bag is crowded
+	 * (nearly as full as the share that sends it to town) or it already holds proofs; skills not tracked: nothing but a sale.
+	 */
+	private static void fishingGuild(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final Storage storage = context.storage();
+		final FishRewards.Data data = (storage == null) ? null : storage.fishRewards();
+		if ((data == null) || bot.getItems().isEmpty())
+		{
+			return;
+		}
+		final BotItems.Catalog catalog = storage.catalog();
+		final Map<Integer, Integer> known = SkillPlanner.decode(bot.getSkills());
+		final boolean pressed = bot.getItems().held().getOrDefault(FishRewards.PROOF, 0L) > 0L || (bot.getItems().carriedSlots(catalog) >= Math.max(1.0, Math.ceil(storage.carryLimit(bot) * storage.townAt())));
+		final FishRewards.Bag bag = new FishRewards.Bag()
+		{
+			@Override
+			public long held(int itemId)
+			{
+				return bot.getItems().held().getOrDefault(itemId, 0L);
+			}
+			
+			@Override
+			public void take(int itemId, long count)
+			{
+				bot.getItems().remove(itemId, count);
+			}
+			
+			@Override
+			public void give(int itemId, long count)
+			{
+				bot.getItems().takeIn(itemId, count);
+			}
+		};
+		final FishRewards.Result done = FishRewards.visit(data, bag, itemId -> Math.max(0L, catalog.vendorPrice(itemId)), known, bot.getLevel(), pressed, bot.getItems().held().keySet(), context.random());
+		if (!done.any())
+		{
+			return;
+		}
+		if (!done.opened().isEmpty())
+		{
+			events.add(new DecisionLog.Event(null, "Opened " + describe(done.opened(), storage) + " in " + town.name() + " into " + (done.got().isEmpty() ? "nothing" : describe(done.got(), storage)) + ": worth more than selling them"));
+		}
+		if (!done.exchanged().isEmpty())
+		{
+			events.add(new DecisionLog.Event(null, "Exchanged " + describe(done.exchanged(), storage) + " at the Fisherman in " + town.name() + " for " + DecisionLog.num(done.proofs()) + " Proof of Catching a Fish: worth more than selling them"));
+		}
+		for (FishRewards.Step step : done.learned())
+		{
+			final boolean bag1 = step.skillId() == FishRewards.INVENTORY_SKILL;
+			events.add(new DecisionLog.Event(null, "Used " + DecisionLog.num(step.proofs()) + " Proof of Catching a Fish for " + (bag1 ? "Expand Inventory " : "Expand Storage ") + step.level() + ": " + (bag1 ? "bag" : "warehouse") + " +" + FishRewards.SLOTS_PER_LEVEL + " slots (" + (step.level() * FishRewards.SLOTS_PER_LEVEL) + " in all)"));
+		}
+		if (!done.learned().isEmpty())
+		{
+			bot.setSkills(SkillPlanner.encode(known));
+		}
+		refreshWorth(bot, context);
 	}
 
 	/**

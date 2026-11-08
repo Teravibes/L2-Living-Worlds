@@ -121,7 +121,8 @@ public class ColdBot
 	private volatile String _craftTrade; // what it crafts (shots, gear, both), null when it does not; set by the manager for the monitor, not saved
 	private volatile String _saving; // what it saves up for (a piece of gear, its next grade), null for nothing; worked out again on each look, not saved
 	private volatile long _savingGap; // the adena it still lacks for it
-	private volatile String _moveTarget; // the zone its plan decided to move to, kept for the trip through town; saved
+	private volatile String _moveTarget; // the zone its plan decided to move to, kept for the trip through town; not saved
+	// shortcut: planned move is not saved, a restart re-picks the zone in town; save it if restarts mid-trip turn out to matter
 	private volatile String _farming; // the zone it farms adena in for its goal instead of leveling, null while it levels; not saved
 	private volatile long _gradeReserve; // adena it holds back from gear for its next grade's piece, a few levels before it; not saved
 	private volatile boolean _wantsParty; // it last wanted a group (not saved)

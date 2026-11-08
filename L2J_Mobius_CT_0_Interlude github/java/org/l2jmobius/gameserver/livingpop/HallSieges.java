@@ -34,6 +34,18 @@ public final class HallSieges
 	public static final int FORTRESS_OF_RESISTANCE = 21;
 	/** Devastated Castle (kill Gustav). */
 	public static final int DEVASTATED_CASTLE = 34;
+	/** Fortress of the Dead (kill Lidia von Hellmann; the siege starts at night). */
+	public static final int FORTRESS_OF_DEAD = 64;
+	/** Bandit Stronghold (flag war). */
+	public static final int BANDIT_STRONGHOLD = 35;
+	/** Wild Beast Reserve (flag war). */
+	public static final int BEAST_FARM = 63;
+	/** A flag war takes at most this many clans (the messenger's own cap). */
+	public static final int FLAG_MAX = 5;
+	/** A flag war with fewer clans is called off for lack of interest (the script's own rule). */
+	public static final int FLAG_MIN = 2;
+	/** The adena the messenger's fee route takes from the clan leader (the quest-item route, Q504 / Q655, is not played by bots). */
+	public static final long FLAG_FEE = 200_000L;
 	/** The guards of the hall that stand within this of the boss's spawn fight with him (MANUAL: his room; the rest are met on the way, not on paper). */
 	public static final double ROOM_RADIUS = 1000.0;
 
@@ -41,16 +53,87 @@ public final class HallSieges
 	{
 	}
 
-	/** @return whether living clans take part in this hall (the boss-kill halls; the flag, beast and mini-game halls are follow-ups) */
+	/** @return whether living clans take part in this hall (the boss-kill halls and the flag wars; Rainbow Springs Chateau is not built) */
 	public static boolean supported(int hallId)
 	{
-		return (hallId == FORTRESS_OF_RESISTANCE) || (hallId == DEVASTATED_CASTLE);
+		return bossHall(hallId) || flagWar(hallId);
 	}
 
-	/** @return the boss whose death ends the hall's siege (Gustav, Bloody Lord Nurka), 0 for a hall living clans stay out of */
+	/** @return whether the hall's siege ends with a boss's death */
+	public static boolean bossHall(int hallId)
+	{
+		return (hallId == FORTRESS_OF_RESISTANCE) || (hallId == DEVASTATED_CASTLE) || (hallId == FORTRESS_OF_DEAD);
+	}
+
+	/** @return whether the hall's siege is a flag war (each clan's ally warrior stands for the clan; the last clan with its warrior takes the hall) */
+	public static boolean flagWar(int hallId)
+	{
+		return (hallId == BANDIT_STRONGHOLD) || (hallId == BEAST_FARM);
+	}
+
+	/** @return the boss whose death ends the hall's siege (Gustav, Bloody Lord Nurka, Lidia), 0 for a hall with none */
 	public static int boss(int hallId)
 	{
-		return (hallId == DEVASTATED_CASTLE) ? 35410 : (hallId == FORTRESS_OF_RESISTANCE) ? 35375 : 0;
+		return (hallId == DEVASTATED_CASTLE) ? 35410 : (hallId == FORTRESS_OF_RESISTANCE) ? 35375 : (hallId == FORTRESS_OF_DEAD) ? 35629 : 0;
+	}
+
+	/** @return the five ally warriors a clan picks from in a flag war (the script's ALLY_1 to ALLY_5), none for another hall */
+	public static int[] allies(int hallId)
+	{
+		final int first = (hallId == BANDIT_STRONGHOLD) ? 35428 : (hallId == BEAST_FARM) ? 35618 : 0;
+		return (first == 0) ? new int[0] : new int[]
+		{
+			first,
+			first + 1,
+			first + 2,
+			first + 3,
+			first + 4
+		};
+	}
+
+	/**
+	 * @param hallId the hall
+	 * @param taken the allies the registered clans hold already (the server lets two clans share one, and then killing it removes both)
+	 * @return the first ally nobody holds, 0 when all are held
+	 */
+	public static int pickAlly(int hallId, java.util.Collection<Integer> taken)
+	{
+		for (int ally : allies(hallId))
+		{
+			if (!taken.contains(ally))
+			{
+				return ally;
+			}
+		}
+		return 0;
+	}
+
+	/**
+	 * @param attackers the clans registered
+	 * @param leaderAdena what the clan's leader holds
+	 * @return whether a flag war has a place for another clan and its leader can pay the fee
+	 */
+	public static boolean flagRoom(int attackers, long leaderAdena)
+	{
+		return (attackers < FLAG_MAX) && (leaderAdena >= FLAG_FEE);
+	}
+
+	/**
+	 * @param clanAllies the ally of each clan on the field (npc id, 0 for none chosen)
+	 * @param clanIndex the clan whose rivals are wanted
+	 * @return the rivals' warriors as a wave (npc id to count): the clan's paper fight in a flag war. Clans with no ally have no warrior to kill.
+	 */
+	public static Map<Integer, Integer> rivals(List<Integer> clanAllies, int clanIndex)
+	{
+		final Map<Integer, Integer> wave = new LinkedHashMap<>();
+		for (int i = 0; i < clanAllies.size(); i++)
+		{
+			if ((i != clanIndex) && (clanAllies.get(i) > 0))
+			{
+				wave.merge(clanAllies.get(i), 1, Integer::sum);
+			}
+		}
+		return wave;
 	}
 
 	/**

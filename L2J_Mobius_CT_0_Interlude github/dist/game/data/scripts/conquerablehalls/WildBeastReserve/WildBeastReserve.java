@@ -431,7 +431,7 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 		if (_hall.isInSiege())
 		{
 			final int npcId = npc.getId();
-			for (int keys : _data.keySet())
+			for (int keys : new ArrayList<>(_data.keySet())) // removeParticipant edits the map: two clans may hold the same ally
 			{
 				if (_data.get(keys).npc == npcId)
 				{
@@ -529,6 +529,7 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 			onSiegeEnds();
 			getAttackers().clear();
 			_hall.updateNextSiege();
+			reopenRegistration();
 			final SystemMessage sm = new SystemMessage(SystemMessageId.THE_SIEGE_OF_S1_HAS_BEEN_CANCELED_DUE_TO_LACK_OF_INTEREST);
 			sm.addString(ClanHallTable.getInstance().getClanHallById(_hall.getId()).getName());
 			Broadcast.toAllOnlinePlayers(sm);
@@ -566,7 +567,7 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 			
 			_hall.getZone().banishNonSiegeParticipants();
 			
-			startSiege();
+			super.startSiege(); // was startSiege(): it called this method again, so the siege never began and the doors opened every five minutes for good
 		}, 300000);
 	}
 	
@@ -792,6 +793,73 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 	
 	public boolean canPayRegistration()
 	{
+		return true;
+	}
+	
+	@Override
+	public int[] allyChoices()
+	{
+		return new int[]
+		{
+			ALLY_1,
+			ALLY_2,
+			ALLY_3,
+			ALLY_4,
+			ALLY_5
+		};
+	}
+	
+	@Override
+	public int allyOf(int clanId)
+	{
+		final ClanData data = _data.get(clanId);
+		return (data == null) ? 0 : data.npc;
+	}
+	
+	private boolean allyTaken(int ally)
+	{
+		for (ClanData data : _data.values())
+		{
+			if (data.npc == ally)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+	
+	/**
+	 * A living clan registers as the messenger does after its fee (the caller takes it): flag, leader and ally, if the hall is registering, has a place and the
+	 * clan is neither registered nor the owner, and no clan holds the ally.
+	 */
+	@Override
+	public synchronized boolean registerLiving(Clan clan, int ally)
+	{
+		if (!_hall.isRegistering() || (getAttackers().size() >= 5) || checkIsAttacker(clan) || (_hall.getOwnerId() == clan.getId()) || java.util.Arrays.stream(allyChoices()).noneMatch(choice -> choice == ally))
+		{
+			return false;
+		}
+		
+		if (allyTaken(ally))
+		{
+			return false;
+		}
+		
+		registerClan(clan);
+		return chooseAlly(clan.getId(), ally);
+	}
+	
+	@Override
+	public synchronized boolean chooseAlly(int clanId, int ally)
+	{
+		final ClanData data = _data.get(clanId);
+		if ((data == null) || (data.npc != 0) || java.util.Arrays.stream(allyChoices()).noneMatch(choice -> choice == ally) || allyTaken(ally))
+		{
+			return false;
+		}
+		
+		data.npc = ally;
+		saveNpc(ally, clanId);
 		return true;
 	}
 	

@@ -43,7 +43,9 @@ import org.l2jmobius.gameserver.model.siege.clanhalls.SiegableHall;
 import org.l2jmobius.gameserver.model.zone.type.SiegeZone;
 
 /**
- * Living clans in the siegeable clan halls that end with a boss's death (Devastated Castle, Fortress of Resistance), cold bots only. A clan that meets the
+ * Living clans in the siegeable clan halls that end with a boss's death (Devastated Castle, Fortress of Resistance, Fortress of the Dead) and in the flag wars
+ * (Bandit Stronghold, Wild Beast Reserve), cold bots only. A flag-war clan registers by the messenger's fee, takes an ally warrior nobody holds, and on paper
+ * fights its rivals' warriors (the same fight model, a wave of them); the clan that clears them first takes the hall. Rainbow Springs Chateau is not played. A clan that meets the
  * hall's rules and whose members clear the boss on paper (the siege's fight model, the boss's room as one wave) registers through the server's registration
  * ({@link CHSiegeManager#registerClan(Clan, SiegableHall)}); on siege day its free members are held at the hall, the paper fight decides which clan kills the
  * boss, and the siege ends through the server's own end ({@link ClanHallSiegeEngine#endSiegeBy}), so the hall's owner is real. Hot bots (live characters) are
@@ -51,7 +53,8 @@ import org.l2jmobius.gameserver.model.zone.type.SiegeZone;
  * clan or a real player in its zone is left alone.
  * shortcut: a hall's running paper siege is not saved over a restart (its members go back to hunting, the server's own siege timer ends the siege); upgrade as LivingSieges.save does.
  * shortcut: a hall whose boss room cannot be read stays unread until a restart; upgrade by retrying after a day.
- * shortcut: the live fight (hot bots hitting the boss, flags, the guards beyond the boss's room) is not built; upgrade by a hot siege behaviour in PhantomManager.
+ * shortcut: a flag war is played as one round on paper (the owner's second round, with the doors, is not), and the clans do not hurt each other, only the rivals' warriors.
+ * shortcut: the live fight (hot bots hitting the boss or the warriors, flags, the guards beyond the boss's room) is not built; upgrade by a hot siege behaviour in PhantomManager.
  */
 final class LivingHallSieges
 {
@@ -139,6 +142,10 @@ final class LivingHallSieges
 				{
 					register(hall, now, bots, book, life, host, config, bodies);
 				}
+				else if (HallSieges.flagWar(hall.getId()) && hall.isWaitingBattle())
+				{
+					giveAllies(hall, book); // the owner is registered by the siege itself, with no ally
+				}
 			}
 			catch (Exception e)
 			{
@@ -168,6 +175,11 @@ final class LivingHallSieges
 		{
 			return;
 		}
+		final boolean flags = HallSieges.flagWar(hall.getId());
+		if (flags && (engine.getAttackerClans().size() >= HallSieges.FLAG_MAX))
+		{
+			return;
+		}
 		final List<ColdBot> ready = ready(bots);
 		for (ClanRules.Entry entry : book.entries())
 		{
@@ -194,7 +206,7 @@ final class LivingHallSieges
 			{
 				LOGGER.info("LivingPopulation: clan " + clan.getName() + " stays out of " + hall.getName() + ": its win chance on paper is " + Math.round(played.winChance() * 100.0) + "%, under the bar.");
 			}
-			else if (CHSiegeManager.getInstance().registerClan(clan, hall))
+			else if (flags ? enrollFlag(hall, clan, side, bots, host) : CHSiegeManager.getInstance().registerClan(clan, hall))
 			{
 				LOGGER.info("LivingPopulation: clan " + clan.getName() + " registered for the siege of " + hall.getName() + " (win chance on paper " + Math.round(played.winChance() * 100.0) + "%).");
 			}
@@ -232,17 +244,37 @@ final class LivingHallSieges
 			return;
 		}
 		final ClanRules.SiegeProfile profile = profile(hall);
-		final LivingSieges.Target target = (profile == null) ? null : LivingSieges.target(profile, hall.getName(), config);
-		final Town town = (target == null) ? null : life.catalog().nearestShoppingTown(target.at());
+		final LivingSieges.Target base = (profile == null) ? null : LivingSieges.target(profile, hall.getName(), config);
+		final Town town = (base == null) ? null : life.catalog().nearestShoppingTown(base.at());
 		if (town == null)
 		{
 			return;
 		}
-		final List<ColdBot> ready = ready(bots);
-		final List<LivingSieges.Side> sides = new ArrayList<>();
-		final List<Clan> going = new ArrayList<>();
+		final boolean flags = HallSieges.flagWar(hall.getId());
+		final List<Integer> allies = new ArrayList<>(); // each registered clan's flag-war warrior (0: none)
 		for (Clan clan : clans)
 		{
+			allies.add(engine.allyOf(clan.getId()));
+		}
+		final List<ColdBot> ready = ready(bots);
+		final List<LivingSieges.Side> sides = new ArrayList<>();
+		final List<LivingSieges.Target> targets = new ArrayList<>();
+		final List<Clan> going = new ArrayList<>();
+		for (int i = 0; i < clans.size(); i++)
+		{
+			final Clan clan = clans.get(i);
+			if (flags && (allies.get(i) == 0))
+			{
+				LOGGER.info("LivingPopulation: clan " + clan.getName() + " has no ally warrior in the siege of " + hall.getName() + " and stays out of the paper fight.");
+				continue;
+			}
+			// A flag war's clan fights its rivals' warriors (each clan has its own wave); a boss hall's clans fight the one room.
+			final LivingSieges.Target target = !flags ? base : LivingSieges.target(new ClanRules.SiegeProfile(profile.x(), profile.y(), profile.z(), List.of(new ClanRules.SiegeWave(HallSieges.rivals(allies, i), 0, 0.0, 0.0, 0.0))), hall.getName(), config);
+			if (target == null)
+			{
+				LOGGER.info("LivingPopulation: clan " + clan.getName() + " has no rival warrior to fight in the siege of " + hall.getName() + ".");
+				continue;
+			}
 			final LivingSieges.Side side = LivingSieges.side(clan, target, ready, life, host, config, bodies);
 			if (side == null)
 			{
@@ -250,6 +282,7 @@ final class LivingHallSieges
 				continue;
 			}
 			sides.add(side);
+			targets.add(target);
 			going.add(clan);
 		}
 		if (sides.isEmpty())
@@ -257,10 +290,14 @@ final class LivingHallSieges
 			_left.put(hall.getId(), started);
 			return;
 		}
-		final RaidPlanner.Buffs buffs = host.buffs(target.boss(), LivingSieges.byId(bots));
-		final List<List<RaidPlanner.Member>> teams = new ArrayList<>();
-		sides.forEach(side -> teams.add(side.team()));
-		if (!LivingSieges.settled(host, buffs, teams))
+		final List<RaidPlanner.Buffs> buffs = new ArrayList<>();
+		boolean measured = true;
+		for (int i = 0; i < going.size(); i++)
+		{
+			buffs.add(host.buffs(targets.get(i).boss(), LivingSieges.byId(bots)));
+			measured &= LivingSieges.settled(host, buffs.get(i), List.of(sides.get(i).team()));
+		}
+		if (!measured)
 		{
 			return; // the buffs its parties give are being measured: played on a later pass
 		}
@@ -268,7 +305,7 @@ final class LivingHallSieges
 		final List<HallSieges.Entry> entries = new ArrayList<>();
 		for (int i = 0; i < going.size(); i++)
 		{
-			final RaidPlanner.Siege siege = play(hall, sides.get(i), target, config, bodies, host, buffs);
+			final RaidPlanner.Siege siege = play(hall, sides.get(i), targets.get(i), config, bodies, host, buffs.get(i));
 			played.add(siege);
 			entries.add(new HallSieges.Entry(going.get(i).getId(), siege.winChance(), siege.killSeconds() + siege.buffSeconds()));
 		}
@@ -290,9 +327,9 @@ final class LivingHallSieges
 			final LivingSieges.Side side = sides.get(i);
 			for (ColdBot bot : side.bots())
 			{
-				LivingSieges.hold(bot, target.at(), now, endAt, "Went to the siege of " + hall.getName() + " with " + side.bots().size() + " of the clan " + clan.getName() + ". Win chance " + Math.round(played.get(i).winChance() * 100.0) + "%", life, host);
+				LivingSieges.hold(bot, base.at(), now, endAt, "Went to the siege of " + hall.getName() + " with " + side.bots().size() + " of the clan " + clan.getName() + ". Win chance " + Math.round(played.get(i).winChance() * 100.0) + "%", life, host);
 			}
-			held.add(new Held(clan.getId(), side.bots(), played.get(i), LivingSieges.exp(side.bots(), played.get(i), target)));
+			held.add(new Held(clan.getId(), side.bots(), played.get(i), LivingSieges.exp(side.bots(), played.get(i), targets.get(i))));
 			LOGGER.info("LivingPopulation: clan " + clan.getName() + " storms " + hall.getName() + " with " + side.bots().size() + " (win chance on paper " + Math.round(played.get(i).winChance() * 100.0) + "%).");
 		}
 		_runs.put(hall.getId(), new Run(hall.getId(), hall.getName(), endAt, winnerId, held, town.name()));
@@ -374,7 +411,31 @@ final class LivingHallSieges
 		ClanRules.SiegeProfile profile = null;
 		final NpcTemplate boss = NpcData.getInstance().getTemplate(HallSieges.boss(hall.getId()));
 		final SiegeZone zone = hall.getSiegeZone();
-		if ((boss != null) && (zone != null))
+		if (HallSieges.flagWar(hall.getId()) && (zone != null))
+		{
+			// A flag war has no boss: the gate is one warrior of its strongest ally (a clan that cannot beat one stays out); each clan's own wave is its rivals' warriors (start).
+			final Map<Integer, Integer> all = new HashMap<>();
+			for (int ally : HallSieges.allies(hall.getId()))
+			{
+				all.put(ally, 1);
+			}
+			final Location at = zone.getZone().getCenterPoint();
+			LivingSieges.prebuild(Map.of(hall.getId(), new ClanRules.SiegeProfile(at.getX(), at.getY(), at.getZ(), List.of(new ClanRules.SiegeWave(all, 0, 0.0, 0.0, 0.0)))), true);
+			int strongest = 0;
+			for (int ally : all.keySet())
+			{
+				final ClanRules.GuardStats row = LivingSieges.guardStats(ally);
+				if ((row != null) && ((strongest == 0) || (row.hp() > LivingSieges.guardStats(strongest).hp())))
+				{
+					strongest = ally;
+				}
+			}
+			if (all.keySet().stream().allMatch(id -> LivingSieges.guardStats(id) != null))
+			{
+				profile = new ClanRules.SiegeProfile(at.getX(), at.getY(), at.getZ(), List.of(new ClanRules.SiegeWave(Map.of(strongest, 1), 0, 0.0, 0.0, 0.0)));
+			}
+		}
+		else if ((boss != null) && (zone != null))
 		{
 			final Map<Integer, Integer> privates = new HashMap<>();
 			for (MinionHolder minion : boss.getParameters().getMinionList("Privates"))
@@ -399,6 +460,66 @@ final class LivingHallSieges
 		}
 		_profiles.put(hall.getId(), profile);
 		return profile;
+	}
+
+	/**
+	 * Registers a living clan for a flag war as the messenger's fee route does: the leader pays the fee up front (taken under its lock, given back if the server
+	 * refuses), then the server's registration puts the clan on the list with its flag, its leader and an ally nobody holds.
+	 * shortcut: the quest-item route (Q504 / Q655: 30 amulets or stones for the proof) is not played, bots always pay the fee; upgrade by a bot quest for the proof.
+	 * shortcut: only the leader is entered as a member (the server's registration does that); the 17 more a clan may enter (RegisterMember) are not, as the paper fight uses the clan's whole fielded side.
+	 * @return whether the clan is registered
+	 */
+	private static boolean enrollFlag(SiegableHall hall, Clan clan, LivingSieges.Side side, List<ColdBot> bots, RaidDirector.Host host)
+	{
+		final ClanHallSiegeEngine engine = hall.getSiege();
+		final ColdBot leader = LivingSieges.byId(bots).get(side.leaderId());
+		if (leader == null)
+		{
+			return false;
+		}
+		final List<Integer> taken = new ArrayList<>();
+		for (SiegeClan attacker : engine.getAttackerClans())
+		{
+			taken.add(engine.allyOf(attacker.getClanId()));
+		}
+		final int ally = HallSieges.pickAlly(hall.getId(), taken);
+		synchronized (leader)
+		{
+			if ((ally == 0) || !HallSieges.flagRoom(engine.getAttackerClans().size(), leader.getAdena()))
+			{
+				return false;
+			}
+			leader.setAdena(leader.getAdena() - HallSieges.FLAG_FEE);
+			final boolean registered = engine.registerLiving(clan, ally);
+			if (!registered)
+			{
+				leader.setAdena(leader.getAdena() + HallSieges.FLAG_FEE);
+			}
+			host.save(leader);
+			return registered;
+		}
+	}
+
+	/** Gives the clans registered in a flag war with no ally one (the owner, whom the siege registers itself when the registration closes). */
+	private static void giveAllies(SiegableHall hall, ClanRules.Book book)
+	{
+		final ClanHallSiegeEngine engine = hall.getSiege();
+		final List<Integer> taken = new ArrayList<>();
+		for (SiegeClan attacker : engine.getAttackerClans())
+		{
+			taken.add(engine.allyOf(attacker.getClanId()));
+		}
+		for (SiegeClan attacker : engine.getAttackerClans())
+		{
+			if ((book.get(attacker.getClanId()) != null) && (engine.allyOf(attacker.getClanId()) == 0))
+			{
+				final int ally = HallSieges.pickAlly(hall.getId(), taken);
+				if ((ally != 0) && engine.chooseAlly(attacker.getClanId(), ally))
+				{
+					taken.add(ally);
+				}
+			}
+		}
 	}
 
 	/** @return the bots a siege may take: hunting with a Scroll of Escape (the rest of the raid rules are the side's) */

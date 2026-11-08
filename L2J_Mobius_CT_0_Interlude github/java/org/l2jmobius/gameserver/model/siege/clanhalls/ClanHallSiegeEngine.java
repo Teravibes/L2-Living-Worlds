@@ -311,8 +311,7 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 			onSiegeEnds();
 			_attackers.clear();
 			_hall.updateNextSiege();
-			_siegeTask = ThreadPool.schedule(new PrepareOwner(), _hall.getSiegeDate().getTimeInMillis());
-			_hall.updateSiegeStatus(SiegeStatus.WAITING_BATTLE);
+			reopenRegistration();
 			final SystemMessage sm = new SystemMessage(SystemMessageId.THE_SIEGE_OF_S1_HAS_BEEN_CANCELED_DUE_TO_LACK_OF_INTEREST);
 			sm.addString(_hall.getName());
 			Broadcast.toAllOnlinePlayers(sm);
@@ -409,6 +408,58 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 		LOGGER.config("Siege of " + _hall.getName() + " scheduled for " + _hall.getSiegeDate().getTime() + ".");
 		_hall.updateSiegeStatus(SiegeStatus.REGISTERING);
 		unSpawnSiegeGuards();
+	}
+	
+	/**
+	 * After a siege called off for lack of interest: the next registration opens as it does after a siege (stock left the hall waiting for a battle for
+	 * good, with the next preparation set a whole epoch away, so no clan could ever register again until a restart).
+	 */
+	public void reopenRegistration()
+	{
+		_hall.updateSiegeStatus(SiegeStatus.REGISTERING);
+		_siegeTask = ThreadPool.schedule(new PrepareOwner(), Math.max(0L, _hall.getNextSiegeTime() - System.currentTimeMillis() - 3600000));
+	}
+	
+	/**
+	 * Flag-war halls only (the clan's own warrior stands for it): the five allies a clan picks from.
+	 * @return the ally npc ids, none for a hall that is no flag war
+	 */
+	public int[] allyChoices()
+	{
+		return new int[0];
+	}
+	
+	/**
+	 * @param clanId a registered clan
+	 * @return its chosen ally warrior in a flag war, 0 for none (or another kind of hall)
+	 */
+	public int allyOf(int clanId)
+	{
+		return 0;
+	}
+	
+	/**
+	 * Registers a living clan the way the hall's own messenger does (fee and level are the caller's): on the plain attacker list, and in a flag war with its flag,
+	 * its leader and its chosen ally as well.
+	 * @param clan the clan
+	 * @param ally the flag-war ally the clan picks (ignored by the other halls)
+	 * @return whether the clan is registered now
+	 */
+	public boolean registerLiving(Clan clan, int ally)
+	{
+		_hall.addAttacker(clan);
+		return checkIsAttacker(clan);
+	}
+	
+	/**
+	 * Flag-war halls only: gives a registered clan that has none an ally (the owner, whom the siege registers itself).
+	 * @param clanId the clan
+	 * @param ally the ally npc id
+	 * @return whether the clan has this ally now
+	 */
+	public boolean chooseAlly(int clanId, int ally)
+	{
+		return false;
 	}
 	
 	/**

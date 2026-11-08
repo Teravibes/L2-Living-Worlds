@@ -1353,7 +1353,7 @@ public class LivingPopulationManager
 				catch (Exception e)
 				{
 					LOGGER.log(Level.WARNING, "LivingPopulation: could not read what fishing gives, bots sell their catch: " + e.getMessage(), e);
-					data = new FishRewards.Data(Map.of(), Map.of(), Map.of());
+					data = new FishRewards.Data(Map.of(), Map.of(), Map.of()); // shortcut: a failed read caches empty data until restart, upgrade to a retry if the files can change live
 				}
 				_fishRewards = data;
 			}
@@ -4680,7 +4680,7 @@ public class LivingPopulationManager
 			_fishRolled.put(bot.getId(), leg.startAt()); // one roll per departure
 			// shortcut: the nearest town with a grocer (it buys its lures there), so a bot leaving one without (Giran Harbor) fishes by the next; add an any-town lookup if that shows
 			final ZoneCatalog.Town town = life.catalog().nearestShoppingTown(leg.from());
-			if ((town == null) || (_random.nextInt(100) >= _fishPercent) || (bot.getAdena() < (lurePrice * 10L)))
+			if ((town == null) || (hot && _handoff.isPartied(bot.getId())) || (_random.nextInt(100) >= _fishPercent) || (bot.getAdena() < (lurePrice * 10L)))
 			{
 				continue;
 			}
@@ -4688,6 +4688,10 @@ public class LivingPopulationManager
 			final ZoneCatalog.Point at = (spot == null) ? town.arrival() : new ZoneCatalog.Point(spot.x(), spot.y(), spot.z());
 			synchronized (bot)
 			{
+				if (!ColdLife.TO_ZONE.equals(bot.getActivity()) || (hot && _handoff.isPartied(bot.getId())))
+				{
+					continue; // it changed since the roll (or a hot bot is in a player's party): no trip
+				}
 				if (!hot)
 				{
 					ColdLife.moveTo(bot, at); // a hot bot walks there on its live character (HotColdHandoff)

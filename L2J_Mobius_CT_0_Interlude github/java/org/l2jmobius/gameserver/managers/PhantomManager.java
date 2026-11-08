@@ -4419,6 +4419,10 @@ public class PhantomManager implements IXmlReader
 		{
 			return true; // never sold: a pet lives on its collar (its pets row is keyed by the collar); its food and revive scrolls only with one
 		}
+		if (id == 7609)
+		{
+			return true; // Proof of Catching a Fish: never sold, the row holds it for the Fishing Guild's skills (mirrored back by the handoff)
+		}
 		if ((id == LIVING_ESCAPE_ID) || ((id >= 8594) && (id <= 8599)))
 		{
 			return true; // Scrolls of Escape, and Scrolls: Recovery for a death penalty (FPC-338)

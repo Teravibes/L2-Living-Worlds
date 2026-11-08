@@ -6359,10 +6359,12 @@ public final class ColdLife
 	}
 
 	/**
-	 * At the Fishing Guild member of the town (shortcut: every town has one), a bot opens the fish and chests that are worth opening, exchanges the oil, scales, gems and bones that
+	 * At the Fishing Guild member of the town a bot opens the fish and chests that are worth opening, exchanges the oil, scales, gems and bones that
 	 * are worth more as proofs than sold, and learns the Expand Inventory / Expand Storage level its proofs pay for ({@link FishRewards}). It exchanges only when its bag is crowded
 	 * (nearly as full as the share that sends it to town) or it already holds proofs; skills not tracked: nothing but a sale.
 	 */
+	// shortcut: every town counts as having a Fishing Guild member and a hot bot does not walk to him (the row settles it in place), upgrade when guild NPC locations are in the catalog
+	// shortcut: proofs are kept forever by a bot below level 10 or with every level learned, upgrade to selling them if that piles up
 	private static void fishingGuild(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
 		final Storage storage = context.storage();

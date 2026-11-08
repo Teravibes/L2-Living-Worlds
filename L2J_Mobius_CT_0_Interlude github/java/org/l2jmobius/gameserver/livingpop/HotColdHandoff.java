@@ -289,6 +289,8 @@ public class HotColdHandoff
 	private volatile BiConsumer<ColdBot, Long> _fishDone;
 	/** How near a hot fishing bot has to stand to a fishing spot to cast there. */
 	private static final int FISH_SPOT_RANGE = 300;
+	/** How long a hot bot may take to walk to its fishing spot before the trip is given up. */
+	private static final long FISH_WALK_LIMIT_MS = 600_000L;
 	private final ConcurrentHashMap<Long, HotEntry> _hot = new ConcurrentHashMap<>();
 	// Bots serving in a player's party: they stay live however far from players, and the party drives them (no life step).
 	private final Set<Long> _partied = ConcurrentHashMap.newKeySet();
@@ -743,7 +745,7 @@ public class HotColdHandoff
 	 */
 	private static void mirrorProofs(ColdBot bot, Player player)
 	{
-		final long row = bot.getItems().carried().getOrDefault(FishRewards.PROOF, 0L);
+		final long row = bot.getItems().held().getOrDefault(FishRewards.PROOF, 0L); // bag and warehouse: the live character carries both
 		final long live = player.getInventory().getInventoryItemCount(FishRewards.PROOF, -1);
 		if (row > live)
 		{
@@ -1461,12 +1463,19 @@ public class HotColdHandoff
 				final FishingSpots.Spot spot = FishingSpots.near(player.getX(), player.getY(), FISH_SPOT_RANGE);
 				if (!leg.done(now))
 				{
-					// A trip a hot bot set off on starts where it stands: it walks to the spot first (the timer only starts there).
+					// A trip a hot bot set off on starts where it stands: it walks to the spot first, and the timer starts on arrival.
 					final Point stand = leg.to();
-					if ((HandoffPolicy.planarDistance(player.getX(), player.getY(), stand.x(), stand.y()) > ARRIVE_RANGE) && !walkToward(entry, player, stand, now, ARRIVE_RANGE))
+					if (!phantoms.isLivingFishing(player))
 					{
-						bot.setLeg(TravelLeg.stay(stand, now, leg.durationMs()));
-						break;
+						if ((HandoffPolicy.planarDistance(player.getX(), player.getY(), stand.x(), stand.y()) > ARRIVE_RANGE) && !walkToward(entry, player, stand, now, ARRIVE_RANGE))
+						{
+							if ((now - leg.startAt()) > FISH_WALK_LIMIT_MS)
+							{
+								bot.setLeg(TravelLeg.stay(stand, now, 0L)); // shortcut: a spot it cannot reach ends the trip as if fished there; upgrade to a fresh spot pick when that shows
+							}
+							break;
+						}
+						bot.setLeg(TravelLeg.stay(stand, now, leg.durationMs())); // arrived: the fishing time starts now (once, before the rod is out)
 					}
 					if (spot != null)
 					{

@@ -74,6 +74,7 @@ import org.l2jmobius.gameserver.managers.PhantomWeaponSets.WeaponKind;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
+import org.l2jmobius.gameserver.livingpop.ClanWarFights;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
@@ -8132,6 +8133,11 @@ public class PhantomManager implements IXmlReader
 				{
 					continue; // Zariche/Akamanah nearby: its bearer is fought, a dropped one is taken up
 				}
+				servePendingWarFight(phantom, data);
+				if (data.pvpTargetOid != 0)
+				{
+					continue; // a clan war fight just began
+				}
 				reactToFlagged(phantom, data, now);
 				if (data.pvpTargetOid == 0)
 				{
@@ -8373,6 +8379,70 @@ public class PhantomManager implements IXmlReader
 			return true;
 		}
 		return false;
+	}
+
+	private final Map<Integer, Object[]> _pendingWarFights = new java.util.concurrent.ConcurrentHashMap<>(); // phantom oid -> {playersAllowed, Consumer<Player> told who it fights}
+
+	/**
+	 * Asks for a clan war fight on the next phantom tick (pvpCombat), so it starts on the thread that drives PvP. A second ask before then replaces the first.
+	 * shortcut: an ask waits until the bot is next idle in pvpCombat and a despawned bot's ask is never removed (one small entry); upgrade by stamping and expiring asks
+	 * @param phantom the live bot of a clan at war
+	 * @param playersAllowed whether a real player of the enemy clan is a target too (BotWarFightPlayers)
+	 * @param fights told which enemy it fights, if it found one
+	 */
+	public void requestLivingWarFight(Player phantom, boolean playersAllowed, java.util.function.Consumer<Player> fights)
+	{
+		_pendingWarFights.put(phantom.getObjectId(), new Object[]
+		{
+			playersAllowed,
+			fights
+		});
+	}
+
+	/** @return the cold row id of this live bot, or 0 when it is not a Living Population bot */
+	public long livingBotId(Player player)
+	{
+		final PhantomData data = (player == null) ? null : _phantoms.get(player.getObjectId());
+		return (data == null) ? 0L : data.livingBotId;
+	}
+
+	/** @return whether both clans have declared war on each other (the server's own mutual war, which ignores academy members) */
+	private static boolean mutualWar(Player a, Player b)
+	{
+		final Clan ca = a.getClan();
+		final Clan cb = b.getClan();
+		return (ca != null) && (cb != null) && (ca != cb) && (a.getPledgeType() != Clan.SUBUNIT_ACADEMY) && (b.getPledgeType() != Clan.SUBUNIT_ACADEMY) && ca.isAtWarWith(cb.getId()) && cb.isAtWarWith(ca.getId());
+	}
+
+	@SuppressWarnings("unchecked")
+	private void servePendingWarFight(Player phantom, PhantomData data)
+	{
+		final Object[] ask = _pendingWarFights.remove(phantom.getObjectId());
+		if ((ask == null) || (phantom.getClan() == null) || phantom.isDead() || data.recruited || data.role.isBuddy() || data.encounterActor || data.teamFighter || data.arenaDuelist || data.resting || phantom.isInParty() || phantom.isInDuel() || (phantom.getInstanceId() != 0) || phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP))
+		{
+			return;
+		}
+		Player best = null;
+		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE))
+		{
+			if (p.isDead() || p.isGM() || p.isInDuel() || p.isInOlympiadMode() || (p.getInstanceId() != 0) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP) || !validPvpOpponent(phantom, p) || !ClanWarFights.mayStart(mutualWar(phantom, p), phantom.getLevel(), p.getLevel(), isPhantom(p), (Boolean) ask[0]))
+			{
+				continue;
+			}
+			if ((best == null) || (phantom.calculateDistance2D(p) < phantom.calculateDistance2D(best)))
+			{
+				best = p;
+			}
+		}
+		if (best == null)
+		{
+			return;
+		}
+		beginPvp(phantom, data, best, System.currentTimeMillis());
+		if (data.pvpTargetOid == best.getObjectId())
+		{
+			((java.util.function.Consumer<Player>) ask[1]).accept(best);
+		}
 	}
 
 	private static final String[] SPOT_WARN_LINES =

@@ -47,22 +47,35 @@ public class FlagTrainRulesTest
 		check("a train it would lose, with a scroll: escape", FlagTrainRules.trainReaction(6, 4, true, true) == Reaction.ESCAPE);
 
 		final double away = 0.0; // east
-		check("no players: straight away", FlagTrainRules.fleeAngle(0, 0, away, new double[0], new double[0]) == away);
-		final double angle = FlagTrainRules.fleeAngle(0, 0, away, new double[]
+		final double[] none = new double[0];
+		check("no players: straight away, unlimited clearance", (FlagTrainRules.fleeHeading(0, 0, away, none, none, 300).angle() == away) && FlagTrainRules.mayRun(FlagTrainRules.fleeHeading(0, 0, away, none, none, 300).clearance()));
+		final FlagTrainRules.Heading ahead = FlagTrainRules.fleeHeading(0, 0, away, new double[]
 		{
-			600
+			300
 		}, new double[]
 		{
 			0
-		});
-		check("a player straight ahead: it turns", Math.abs(angle - away) > 0.1);
-		check("a player behind the bot does not turn it", FlagTrainRules.fleeAngle(0, 0, away, new double[]
+		}, 300);
+		check("a player straight ahead: it turns", Math.abs(ahead.angle() - away) > 0.1);
+		check("a player behind the bot does not turn it", FlagTrainRules.fleeHeading(0, 0, away, new double[]
 		{
 			-600
 		}, new double[]
 		{
 			0
-		}) == away);
+		}, 300).angle() == away);
+		final FlagTrainRules.Heading boxed = FlagTrainRules.fleeHeading(0, 0, away, new double[]
+		{
+			300,
+			0,
+			0
+		}, new double[]
+		{
+			0,
+			300,
+			-300
+		}, 300);
+		check("players on every side: no safe run", !FlagTrainRules.mayRun(boxed.clearance()));
 
 		System.out.println(checks + " checks, " + failures + " failed");
 		if (failures > 0)

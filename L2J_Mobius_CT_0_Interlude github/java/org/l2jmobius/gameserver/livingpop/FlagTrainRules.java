@@ -55,7 +55,8 @@ public final class FlagTrainRules
 		ESCAPE
 	}
 
-	private static final double STEER_STEP = 600.0;
+	/** A run that would end this close to a real player is not taken: the train would follow it onto them. */
+	public static final double REAL_PLAYER_CLEARANCE = 600.0;
 	private static final double[] STEER_OFFSETS =
 	{
 		0.0,
@@ -119,23 +120,30 @@ public final class FlagTrainRules
 		return hasScroll ? Reaction.ESCAPE : Reaction.FLEE;
 	}
 
+	/** A run heading and how far from the nearest listed player a run of one step along it ends. */
+	public record Heading(double angle, double clearance)
+	{
+	}
+
 	/**
 	 * @param x where the bot is
 	 * @param y where the bot is
 	 * @param awayAngle straight away from the monsters, in radians
 	 * @param playerX the other players' x
 	 * @param playerY the other players' y
-	 * @return the direction to run: straight away, or turned up to 90 degrees when that keeps it farther from every player
+	 * @param step the length of one run step, the distance the probe is scored at
+	 * @return the direction to run: straight away, or turned up to 90 degrees when that keeps it farther from every player, and the
+	 *         clearance of that heading (Double.MAX_VALUE with no players)
 	 */
-	public static double fleeAngle(double x, double y, double awayAngle, double[] playerX, double[] playerY)
+	public static Heading fleeHeading(double x, double y, double awayAngle, double[] playerX, double[] playerY, double step)
 	{
 		double best = awayAngle;
 		double bestClear = -1.0;
 		for (double offset : STEER_OFFSETS)
 		{
 			final double angle = awayAngle + offset;
-			final double endX = x + (Math.cos(angle) * STEER_STEP);
-			final double endY = y + (Math.sin(angle) * STEER_STEP);
+			final double endX = x + (Math.cos(angle) * step);
+			final double endY = y + (Math.sin(angle) * step);
 			double clear = Double.MAX_VALUE;
 			for (int i = 0; i < playerX.length; i++)
 			{
@@ -147,6 +155,15 @@ public final class FlagTrainRules
 				best = angle;
 			}
 		}
-		return best;
+		return new Heading(best, bestClear);
+	}
+
+	/**
+	 * @param bestClearance the clearance of the best heading to the nearest REAL player
+	 * @return whether running is safe for them: below {@link #REAL_PLAYER_CLEARANCE} every way leads the train onto a real player
+	 */
+	public static boolean mayRun(double bestClearance)
+	{
+		return bestClearance >= REAL_PLAYER_CLEARANCE;
 	}
 }

@@ -8145,7 +8145,7 @@ public class LivingPopulationManager
 		}
 		final ColdBot victim = mates.get(_random.nextInt(mates.size()));
 		victim.addTrained(settings.coldTrainWindowMs());
-		events.add(new DecisionLog.Event(null, "The monsters that killed it went on to " + victim.getName() + " on the same spot"));
+		events.add(new DecisionLog.Event(null, "The monsters that killed it went on to " + victim.getName() + " in the same zone"));
 	}
 
 	/**

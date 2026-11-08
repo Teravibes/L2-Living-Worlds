@@ -39,6 +39,8 @@ import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 import java.util.logging.Level;
@@ -1263,11 +1265,11 @@ public class PhantomManager implements IXmlReader
 		volatile long livingBotId; // id of the Living Population cold row this phantom materializes (0 = not a living-population bot)
 		// Monster train (FlagTrainRules): monsters it did not pull came for this living bot. It runs until trainFleeUntil; trainEscape asks the
 		// module to read a Scroll of Escape once nothing is hitting it (until trainEscapeUntil); livingNote is the line for its decision log.
-		long trainFleeUntil;
+		volatile long trainFleeUntil; // non-zero while it runs from a train: the mage and supervise ticks leave it alone
 		long trainFightNoteAt; // the fight line is logged once a minute, not every tick of a long fight
-		volatile boolean trainEscape;
+		final AtomicBoolean trainEscape = new AtomicBoolean();
 		volatile long trainEscapeUntil;
-		volatile String livingNote;
+		final AtomicReference<String> livingNote = new AtomicReference<>();
 		volatile boolean livingBlessed; // its row buys blessed spiritshots: hot stocks, fires and reads back blessed ones (livingUseShot)
 		// Living Population travel or town visit (walking, casting a Scroll of Escape, shopping, AFK): the module drives the
 		// character through the living* methods, so every hunter tick (supervise, assignTargets, mageCombat) stands aside.
@@ -7591,7 +7593,7 @@ public class PhantomManager implements IXmlReader
 	{
 		for (PhantomData data : _phantoms.values())
 		{
-			if (!data.mage || data.olympian || data.role.isBuddy() || data.recruited || data.dormant || data.resting || data.dispersing || data.livingIdle || (data.huntPauseUntil > 0) || (data.pvpTargetOid != 0))
+			if (!data.mage || data.olympian || data.role.isBuddy() || data.recruited || data.dormant || data.resting || data.dispersing || data.livingIdle || (data.huntPauseUntil > 0) || (data.pvpTargetOid != 0) || (data.trainFleeUntil != 0))
 			{
 				continue; // buddies/recruits never auto-hunt; otherwise skip if fanning out, on a breather, resting, asleep, or PvP-engaged
 			}
@@ -8668,6 +8670,16 @@ public class PhantomManager implements IXmlReader
 				_duelTargetCooldownUntil.put(worst.getObjectId(), now + DUEL_TARGET_COOLDOWN_MS);
 			}
 			// The selected duel is authoritative. An unavailable challenge never becomes ordinary PvP.
+			return;
+		}
+		// Hitting a player who is neither flagged nor red flags the bot: not beside a town guard. Only this unprovoked start asks (self-defense and
+		// defending clan or party are never held back); it runs once per spot cooldown, so the scan and the note cannot repeat every tick.
+		if (FlagTrainRules.settings().avoidGuards() && !FlagTrainRules.mayFlagHere((worst.getPvpFlag() != 0) || (worst.getKarma() > 0), guardNear(phantom)))
+		{
+			if (data.livingBotId != 0)
+			{
+				data.livingNote.set("Would have fought " + worst.getName() + " over the spot but that would flag it beside a guard, so it left it");
+			}
 			return;
 		}
 		_pvpVictimCooldownUntil.put(worst.getObjectId(), now + cooldownMs);
@@ -10169,15 +10181,6 @@ public class PhantomManager implements IXmlReader
 	/** Begins a PvP engagement: records the opponent, detaches the phantom from the hunt, and drives the first decision. */
 	private void beginPvp(Player phantom, PhantomData data, Player attacker, long now)
 	{
-		// Hitting a player who is neither flagged nor red flags the bot: not beside a town guard (an encounter actor is a module's, it is not asked).
-		if (!data.encounterActor && FlagTrainRules.settings().avoidGuards() && !FlagTrainRules.mayFlagHere((attacker.getPvpFlag() != 0) || (attacker.getKarma() > 0), guardNear(phantom)))
-		{
-			if (data.livingBotId != 0)
-			{
-				data.livingNote = "Would have fought " + attacker.getName() + " but that would flag it beside a guard, so it left it";
-			}
-			return;
-		}
 		// Claim atomically (FPC-114); nextPvpDecisionAt starts at 0 so stand-or-flee is decided now.
 		if (!claimEngagement(data, attacker.getObjectId(), now + PVP_ENGAGE_MAX_MS, DUEL_NONE))
 		{
@@ -10219,12 +10222,11 @@ public class PhantomManager implements IXmlReader
 		}
 		if (data.trainFleeUntil != 0)
 		{
-			if (now < data.trainFleeUntil)
+			if ((now < data.trainFleeUntil) && trainFleeStep(phantom, settings))
 			{
-				trainFleeStep(phantom, settings);
 				return true;
 			}
-			data.trainFleeUntil = 0;
+			data.trainFleeUntil = 0; // over, or a real player is in the way: back to the hunt
 			enableAutoHunt(phantom, data.mage, data); // the run is over: back to hunting (it fights whatever is still on it)
 			return false;
 		}
@@ -10249,30 +10251,55 @@ public class PhantomManager implements IXmlReader
 			if (now >= data.trainFightNoteAt)
 			{
 				data.trainFightNoteAt = now + 60_000L;
-				data.livingNote = foreign.size() + " monsters it did not pull came for it: it can win, so it fights";
+				data.livingNote.set(foreign.size() + " monsters it did not pull came for it: it can win, so it fights");
 			}
 			return false;
 		}
-		data.livingNote = foreign.size() + " monsters it did not pull came for it and it would lose: " + ((reaction == FlagTrainRules.Reaction.ESCAPE) ? "runs, then reads a Scroll of Escape" : "runs");
-		data.trainFleeUntil = now + settings.trainFleeMs();
+		// Running leads the train wherever it goes: with a real player on every side it does not run (it fights, or only reads its scroll).
+		final boolean mayRun = FlagTrainRules.mayRun(trainHeading(phantom, settings.trainFleeSteer()).clearance());
+		if (!mayRun && (reaction == FlagTrainRules.Reaction.FLEE))
+		{
+			if (now >= data.trainFightNoteAt)
+			{
+				data.trainFightNoteAt = now + 60_000L;
+				data.livingNote.set(foreign.size() + " monsters it did not pull came for it and it would lose, but a player is in every way out: it holds and fights");
+			}
+			return false;
+		}
+		if (now >= data.trainFightNoteAt)
+		{
+			data.trainFightNoteAt = now + 60_000L;
+			data.livingNote.set(foreign.size() + " monsters it did not pull came for it and it would lose: " + (mayRun ? "runs" : "stays put") + ((reaction == FlagTrainRules.Reaction.ESCAPE) ? ", then reads a Scroll of Escape" : ""));
+		}
 		if (reaction == FlagTrainRules.Reaction.ESCAPE)
 		{
-			data.trainEscape = true;
+			data.trainEscape.set(true);
 			data.trainEscapeUntil = now + 60_000L;
 		}
+		if (!mayRun)
+		{
+			return false; // the scroll, once nothing is hitting it, is all it does
+		}
+		data.trainFleeUntil = now + settings.trainFleeMs();
 		detachFromHunt(phantom, data);
 		phantom.setTarget(null);
 		trainFleeStep(phantom, settings);
 		return true;
 	}
 
-	/** One short step of the run, re-issued as each finishes (see fleeFrom): straight away from the monsters, turned off other players. */
-	private void trainFleeStep(Player phantom, FlagTrainRules.Settings settings)
+	/** @return whether this player is a real person: not a phantom, or a real player's character on autopilot */
+	private boolean isRealPlayer(Player p)
 	{
-		if (phantom.isCastingNow() || phantom.isMoving())
-		{
-			return;
-		}
+		final PhantomData other = _phantoms.get(p.getObjectId());
+		return (other == null) || other.autopilot;
+	}
+
+	/**
+	 * The heading of the next run step: straight away from the monsters, turned off other players, scored at one step.
+	 * @return the heading and its clearance to the nearest REAL player (Double.MAX_VALUE when none is near)
+	 */
+	private FlagTrainRules.Heading trainHeading(Player phantom, boolean steer)
+	{
 		double sx = 0;
 		double sy = 0;
 		for (Monster monster : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, LIVING_ATTACKER_RANGE))
@@ -10283,30 +10310,76 @@ public class PhantomManager implements IXmlReader
 				sy += monster.getY() - phantom.getY();
 			}
 		}
-		double angle = Math.atan2(-sy, -sx); // straight away from the crowd
-		if (settings.trainFleeSteer())
+		final double away = Math.atan2(-sy, -sx); // straight away from the crowd
+		final List<Player> others = new ArrayList<>();
+		final List<Player> real = new ArrayList<>();
+		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, LIVING_ATTACKER_RANGE))
 		{
-			final List<Player> others = new ArrayList<>();
-			for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, LIVING_ATTACKER_RANGE))
+			if ((p != phantom) && !p.isDead() && ((phantom.getParty() == null) || (phantom.getParty() != p.getParty())))
 			{
-				if ((p != phantom) && !p.isDead() && ((phantom.getParty() == null) || (phantom.getParty() != p.getParty())))
+				others.add(p);
+				if (isRealPlayer(p))
 				{
-					others.add(p);
+					real.add(p);
 				}
 			}
-			final double[] px = new double[others.size()];
-			final double[] py = new double[others.size()];
-			for (int i = 0; i < px.length; i++)
-			{
-				px[i] = others.get(i).getX();
-				py[i] = others.get(i).getY();
-			}
-			angle = FlagTrainRules.fleeAngle(phantom.getX(), phantom.getY(), angle, px, py);
 		}
-		final int x = phantom.getX() + (int) (Math.cos(angle) * PVP_FLEE_STEP);
-		final int y = phantom.getY() + (int) (Math.sin(angle) * PVP_FLEE_STEP);
+		final FlagTrainRules.Heading steered = FlagTrainRules.fleeHeading(phantom.getX(), phantom.getY(), away, xs(steer ? others : real), ys(steer ? others : real), PVP_FLEE_STEP);
+		if (!steer)
+		{
+			return steered;
+		}
+		// The chosen heading keeps away from everyone; whether running is safe at all is about real players only.
+		final double endX = phantom.getX() + (Math.cos(steered.angle()) * PVP_FLEE_STEP);
+		final double endY = phantom.getY() + (Math.sin(steered.angle()) * PVP_FLEE_STEP);
+		double clear = Double.MAX_VALUE;
+		for (Player p : real)
+		{
+			clear = Math.min(clear, Math.hypot(p.getX() - endX, p.getY() - endY));
+		}
+		return new FlagTrainRules.Heading(steered.angle(), clear);
+	}
+
+	private static double[] xs(List<Player> players)
+	{
+		final double[] result = new double[players.size()];
+		for (int i = 0; i < result.length; i++)
+		{
+			result[i] = players.get(i).getX();
+		}
+		return result;
+	}
+
+	private static double[] ys(List<Player> players)
+	{
+		final double[] result = new double[players.size()];
+		for (int i = 0; i < result.length; i++)
+		{
+			result[i] = players.get(i).getY();
+		}
+		return result;
+	}
+
+	/**
+	 * One short step of the run, re-issued as each finishes (see fleeFrom).
+	 * @return {@code false} when running would lead the train onto a real player: the run is off
+	 */
+	private boolean trainFleeStep(Player phantom, FlagTrainRules.Settings settings)
+	{
+		final FlagTrainRules.Heading heading = trainHeading(phantom, settings.trainFleeSteer());
+		if (!FlagTrainRules.mayRun(heading.clearance()))
+		{
+			return false;
+		}
+		if (phantom.isCastingNow() || phantom.isMoving())
+		{
+			return true;
+		}
+		final int x = phantom.getX() + (int) (Math.cos(heading.angle()) * PVP_FLEE_STEP);
+		final int y = phantom.getY() + (int) (Math.sin(heading.angle()) * PVP_FLEE_STEP);
 		phantom.setRunning();
 		phantom.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(phantom, new Location(x, y, phantom.getZ())));
+		return true;
 	}
 
 	/**
@@ -10316,13 +10389,7 @@ public class PhantomManager implements IXmlReader
 	public String takeLivingNote(Player phantom)
 	{
 		final PhantomData data = _phantoms.get(phantom.getObjectId());
-		if ((data == null) || (data.livingNote == null))
-		{
-			return null;
-		}
-		final String note = data.livingNote;
-		data.livingNote = null;
-		return note;
+		return (data == null) ? null : data.livingNote.getAndSet(null);
 	}
 
 	/**
@@ -10332,21 +10399,16 @@ public class PhantomManager implements IXmlReader
 	public boolean takeLivingTrainEscape(Player phantom)
 	{
 		final PhantomData data = _phantoms.get(phantom.getObjectId());
-		if ((data == null) || !data.trainEscape)
+		if ((data == null) || !data.trainEscape.get())
 		{
 			return false;
 		}
 		if (System.currentTimeMillis() >= data.trainEscapeUntil)
 		{
-			data.trainEscape = false; // it never got clear of them in time: it fights it out
+			data.trainEscape.set(false); // it never got clear of them in time: it fights it out
 			return false;
 		}
-		if (isLivingUnderAttack(phantom))
-		{
-			return false;
-		}
-		data.trainEscape = false;
-		return true;
+		return !isLivingUnderAttack(phantom) && data.trainEscape.getAndSet(false);
 	}
 
 	/**
@@ -12128,9 +12190,9 @@ public class PhantomManager implements IXmlReader
 				// PvP-engaged: the pvpCombat tick owns this phantom's target and movement while it fights or flees a
 				// player. Don't let the rest/roam/idle-clear logic below (whose danger check only sees monsters) sit it
 				// down, clear its target, or wander it off mid-fight.
-				if (data.pvpTargetOid != 0)
+				if ((data.pvpTargetOid != 0) || (data.trainFleeUntil != 0))
 				{
-					continue;
+					continue; // (a train's run is driven by livingTrainReaction)
 				}
 
 				// Resting: when safe and low on HP/MP, sit to regen; stand when recovered or threatened.

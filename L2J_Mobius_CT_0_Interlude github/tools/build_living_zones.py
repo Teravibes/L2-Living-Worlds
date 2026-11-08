@@ -64,25 +64,27 @@ LEVEL_SLACK = 2  # a spawn counts when its level is within the zone range widene
 #  2. MERGE: neighbouring groups are joined, most alike first, while all of these hold:
 #       - neighbours: some pair of their spawns lies within MERGE_GAP on the map and within Z_LINK in height (a different floor or
 #         cave interior is not a neighbour however close it is on the map, and a larger gap is not either: that is a distance split),
-#       - the same mix: the monster mixes overlap by at least MIX_SAME, where overlap = the sum over monster kinds (npc ids) of the
+#       - the same mix: the monster mixes (each counting the spawns within HALO of the group too, so a mosaic of single-monster cells in
+#         one field reads as one mix) overlap by at least MIX_SAME, where overlap = the sum over monster kinds (npc ids) of the
 #         smaller of the two spawn-weighted shares (1 = identical mix, 0 = nothing in common),
 #       - no level step: the groups' average monster levels differ by less than LEVEL_STEP,
 #       - the merged group is no wider than MAX_SPAN (past that the ground splits by distance alone).
 #     A change of mix or a level step is a boundary even when the spawns touch; the same mix and level merge across a small gap.
 #     The merged group's mix is recomputed from all its spawns after each join.
-#  3. THIN: an area under MIN_PART spawns (monster count) joins a neighbour on the same floor (within MERGE_GAP first, then any distance)
-#     whose mix overlaps its own most, if that neighbour's average level is within LEVEL_STEP of its own; if none is, it stays (the review
-#     page flags areas under 10 spawns).
+#  3. THIN areas stay: an area with few spawns that differs in mix or level from its neighbours is its own zone (the owner would rather a
+#     bot never pick a poor place than never consider it); the chooser scores it low on its own exp, capacity and risk. The review page
+#     flags areas under MIN_PART (10) spawns.
 # An area's level band is the ground's band clipped to the area's own monsters (spawn-weighted 10th to 90th percentile of their
 # levels), at least MIN_BAND levels wide. One area: the ground keeps its own name and band.
 CELL = 2000
+HALO = 2000
 Z_BAND = 700
 Z_LINK = 600
-MERGE_GAP = 4000
+MERGE_GAP = 3000
 MIX_SAME = 0.5
 LEVEL_STEP = 3
 MAX_SPAN = 9000
-MIN_PART = 10
+MIN_PART = 10  # the review page calls an area thin under this many spawns (nothing is folded or dropped for it)
 MIN_BAND = 3
 
 # The maintainer's decisions about sub-zones, applied after the automatic split, in order, and kept across regenerations. Each entry is
@@ -100,16 +102,33 @@ MIN_BAND = 3
 #       adds an AREAS entry (G is the ground it was merged into or skipped next to); "recenter" (optional) moves the center to the densest
 #       spot of its monsters within that reach of the destination, as RECENTER does for a thin landing
 OVERRIDES = [
-    # PROPOSED by the review page's checks (see MERGE_REVIEW): not applied until the owner removes "proposed". The numbers are on the page.
-    {"ground": "Abandoned Coal Mines", "action": "keep_separate", "proposed": True, "area": ("Abandoned Coal Mines, Center", "The Center of the Abandoned Coal Mines", 11, 17, None, None, None)},
-    {"ground": "Mithril Mines", "action": "keep_separate", "proposed": True, "area": ("Mithril Mines, Center", "The Center of the Mithril Mines", 20, 25, None, None, None)},
-    {"ground": "Neutral Zone", "action": "keep_separate", "proposed": True, "area": ("Neutral Zone, Center", "The Center of the Neutral Zone", 17, 21, None, None, None)},
-    {"ground": "Hot Springs", "action": "keep_separate", "proposed": True, "area": ("Hot Springs, Center", "The Center of the Hot Springs", 72, 76, None, None, None)},
-    {"ground": "Cursed Village", "action": "keep_separate", "proposed": True, "area": ("Forest of the Dead, Center", "The Center of the Forest of the Dead", 62, 68, None, None, None)},
-    {"ground": None, "action": "keep_separate", "proposed": True, "recenter": 12000, "area": ("Anghel Waterfall", "Anghel Waterfall", 49, 53, None, None, None)},
-    {"ground": None, "action": "keep_separate", "proposed": True, "recenter": 12000, "area": ("Cruma Marshlands", "The Center of the Cruma Marshlands", 41, 45, None, None, None)},
-    {"ground": "Enchanted Valley, Center", "action": "keep_separate", "proposed": True, "recenter": 12000, "area": ("Enchanted Valley, Northern Region", "Enchanted Valley, Northern Region", 40, 44, None, None, None)},
-    {"ground": None, "action": "keep_separate", "proposed": True, "recenter": 12000, "area": ("Frozen Labyrinth", "Frozen Labyrinth", 50, 54, None, None, None)},
+    # Accepted by the owner ("I'd rather be overly thorough and bots just never take a place because it sucks rather than it never being
+    # considered"): every real hunting place stays in the catalog, thin or not. Centers whose spawns no ground holds:
+    {"ground": "Abandoned Coal Mines", "action": "keep_separate", "area": ("Abandoned Coal Mines, Center", "The Center of the Abandoned Coal Mines", 11, 17, None, None, None)},
+    {"ground": "Mithril Mines", "action": "keep_separate", "area": ("Mithril Mines, Center", "The Center of the Mithril Mines", 20, 25, None, None, None)},
+    {"ground": "Neutral Zone", "action": "keep_separate", "area": ("Neutral Zone, Center", "The Center of the Neutral Zone", 17, 21, None, None, None)},
+    {"ground": "Hot Springs", "action": "keep_separate", "area": ("Hot Springs, Center", "The Center of the Hot Springs", 72, 76, None, None, None)},
+    {"ground": "Cursed Village", "action": "keep_separate", "area": ("Forest of the Dead, Center", "The Center of the Forest of the Dead", 62, 68, None, None, None)},
+    # Grounds a thin landing hid (centered on their monsters, as Dragon Valley and the Wastelands are):
+    {"ground": None, "action": "keep_separate", "recenter": 12000, "area": ("Anghel Waterfall", "Anghel Waterfall", 49, 53, None, None, None)},
+    {"ground": None, "action": "keep_separate", "recenter": 12000, "area": ("Cruma Marshlands", "The Center of the Cruma Marshlands", 41, 45, None, None, None)},
+    {"ground": "Enchanted Valley, Center", "action": "keep_separate", "recenter": 12000, "area": ("Enchanted Valley, Northern Region", "Enchanted Valley, Northern Region", 40, 44, None, None, None)},
+    {"ground": None, "action": "keep_separate", "recenter": 12000, "area": ("Frozen Labyrinth", "Frozen Labyrinth", 50, 54, None, None, None)},
+    {"ground": None, "action": "keep_separate", "recenter": 12000, "area": ("Frost Lake", "Frost Lake", 50, 54, None, None, None)},
+    {"ground": "Imperial Tomb", "action": "keep_separate", "recenter": 12000, "area": ("Imperial Tomb (Outer Part)", "Imperial Tomb", 74, 78, -4999, None, None)},
+    # Every other gatekeeper destination with monsters in no ground (levels: the busiest 5 levels there; not towns, arenas or the Four Sepulchers):
+    {"ground": None, "action": "keep_separate", "recenter": 12000, "area": ("Stakato Nest", "Stakato Nest", 74, 78, None, None, None)},
+    {"ground": None, "action": "keep_separate", "recenter": 12000, "area": ("Dark Forest, Center", "The Center of the Dark Forest", 6, 10, None, None, None)},
+    {"ground": None, "action": "keep_separate", "recenter": 12000, "area": ("Wastelands, Western Region", "Wastelands, Western Region", 27, 31, None, None, None)},
+    {"ground": "Forge of the Gods", "action": "keep_separate", "recenter": 12000, "area": ("Forge of the Gods, Top Level", "Forge of the Gods - Top Level", 74, 78, None, None, None)},
+    {"ground": None, "action": "keep_separate", "recenter": 12000, "area": ("Gorgon's Flower Garden", "Gorgon's Flower Garden", 29, 33, None, None, None)},
+    {"ground": "The Immortal Plateau", "action": "keep_separate", "recenter": 12000, "area": ("Immortal Plateau, Northern Region", "Immortal Plateau, Northern Region", 8, 12, None, None, None)},
+    {"ground": "Tower of Insolence", "action": "keep_separate", "recenter": 12000, "area": ("Tower of Insolence (Middle Floors)", "Tower of Insolence, 7th Floor", 65, 69, -3499, 4999, None)},
+    {"ground": None, "action": "keep_separate", "recenter": 12000, "area": ("Antharas' Lair, Magic Force Field Bridge", "Antharas' Lair - Magic Force Field Bridge", 64, 68, None, None, None)},
+    {"ground": "Death Pass", "action": "keep_separate", "recenter": 12000, "area": ("Dragon Valley Entrance", "Dragon Valley", 31, 35, None, None, None)},
+    {"ground": "Garden of Eva (Lower Levels)", "action": "keep_separate", "recenter": 12000, "area": ("Garden of Eva (3rd Level)", "Garden of Eva - 3rd Level", 44, 48, None, None, None)},
+    {"ground": None, "action": "keep_separate", "recenter": 12000, "area": ("Inside the Garden of Eva", "Inside the Garden of Eva", 42, 46, None, None, None)},
+    {"ground": None, "action": "keep_separate", "recenter": 12000, "area": ("Giran Territory", "Giran Territory", 44, 48, None, None, None)},
 ]
 
 # Hand-picked leveling zones: (gatekeeper destination name, min level, max level). The name must match a
@@ -284,8 +303,7 @@ MERGE_REVIEW = [
     ("Imperial Tomb, outer part", "skipped", "Imperial Tomb", -5000, None, None, None, "Imperial Tomb", "Skipped as thin: the part of the Imperial Tomb above z -5000 (the zone keeps z -5000 and below)."),
     ("Anghel Waterfall", "skipped", "Anghel Waterfall", None, None, None, None, None, "Skipped as thin."),
     ("Frost Lake", "skipped", "Frost Lake", None, None, None, None, None, "Skipped as thin."),
-    ("Cruma Marshlands", "skipped", "Cruma Marshlands", None, None, None, None, None, "Skipped as thin."),
-    ("Cruma Marshlands, center", "skipped", "The Center of the Cruma Marshlands", None, None, None, None, None, "Skipped as thin (the Cruma Marshlands' center point)."),
+    ("Cruma Marshlands", "skipped", "The Center of the Cruma Marshlands", None, None, None, None, None, "Skipped as thin (its gatekeeper landing holds 1 spawn; the Marshlands' own center point, used as the center, holds 82)."),
     ("Enchanted Valley, Northern Region", "skipped", "Enchanted Valley, Northern Region", None, None, None, None, "Enchanted Valley, Center", "Skipped as thin (its gatekeeper point is the entry of Enchanted Valley, Center)."),
     ("Frozen Labyrinth", "skipped", "Frozen Labyrinth", None, None, None, None, None, "Skipped as thin."),
 ]
@@ -604,7 +622,11 @@ def split_points(points):
             if i < j:
                 near[(i, j)], wide[(i, j)] = reach(groups[i], groups[j])
     diam = {i: diameter(groups[i]) for i in ids}
-    mixes = {i: mix_of(groups[i]) for i in ids}
+    def halo_mix(group):
+        # a group's mix counts the spawns within HALO of it too, so a mosaic of single-monster cells that share a field reads as one mix
+        return mix_of([q for q in points if any(abs(q[0] - p[0]) <= HALO and abs(q[1] - p[1]) <= HALO and abs(q[2] - p[2]) <= Z_LINK for p in group)])
+
+    mixes = {i: halo_mix(groups[i]) for i in ids}
     fresh = len(ids)
 
     def key(i, j):
@@ -628,7 +650,7 @@ def split_points(points):
         _alike, _n, i, j = best
         new, fresh = fresh, fresh + 1
         groups[new] = groups.pop(i) + groups.pop(j)
-        mixes[new] = mix_of(groups[new])
+        mixes[new] = halo_mix(groups[new])
         diam[new] = max(diam.pop(i), diam.pop(j), wide[key(i, j)])
         for c in groups:
             if c == new:
@@ -637,31 +659,7 @@ def split_points(points):
             near[key(new, c)] = nj if ni is None else (ni if nj is None else min(ni, nj))
             wide[key(new, c)] = max(wide[key(i, c)], wide[key(j, c)])
         mixes.pop(i), mixes.pop(j)
-    return merge_thin(list(groups.values()))
-
-
-def merge_thin(parts):
-    """Step 3: an area under MIN_PART spawns joins the neighbour whose mix overlaps its own most (average levels within LEVEL_STEP)."""
-    stuck = set()
-    while True:
-        thin = [i for i, part in enumerate(parts) if spawn_count(part) < MIN_PART and id(part) not in stuck]
-        if not thin or len(parts) < 2:
-            return parts
-        i = min(thin, key=lambda k: spawn_count(parts[k]))
-        mine = mix_of(parts[i])
-        like = []
-        for j, other in enumerate(parts):
-            if j == i or abs(mean_level(other) - mean_level(parts[i])) >= LEVEL_STEP:
-                continue
-            n, _w = reach(parts[i], other)
-            if n is not None:  # a thin area may join across any gap (not across a floor): a stray few spawns is not worth a zone
-                like.append((n > MERGE_GAP, -overlap(mine, mix_of(other)), n, j))
-        if not like:
-            stuck.add(id(parts[i]))
-            continue
-        j = min(like)[3]
-        parts[j] = parts[j] + parts[i]
-        del parts[i]
+    return list(groups.values())
 
 
 def walk_key(part, landing):
@@ -1052,6 +1050,9 @@ def main():
         cx, cy, _cz = destinations[centre_dest]
         if entry is None:
             reachable = [d for d in {d for r in gatekeepers.values() for d in r} if routes_to(d) and d in destinations and land_of(destinations[d]) == land_of((cx, cy))]
+            if not reachable:
+                problems.append("area %s: no gatekeeper destination on its land to enter from" % name)
+                continue
             entry = min(reachable, key=lambda d: dist(destinations[d], (cx, cy)))
         found = routes_to(entry)
         if not found:
@@ -1106,18 +1107,21 @@ def main():
                "monsters": sorted(([npc_id, npcs[npc_id][2], count, npcs[npc_id][0]] for npc_id, count in monster_counts(points).items()), key=lambda m: -m[2])}
         real = max(out["spawns"], out["recentered"]["spawns"])
         out["realSpawns"] = real
+        applied = any(o["action"] == "keep_separate" and not o.get("proposed") and o["area"][1] == dest for o in OVERRIDES)
+        out["applied"] = applied
         if kind == "skipped":
             covered2 = spawn_count([p for p in points2 if (p[3], p[0], p[1], p[2]) in everywhere])
             out["recentered"]["coveredAnywhere"] = covered2
             fresh = out["recentered"]["spawns"] - covered2
-            out["verdict"] = ("Not thin: %d spawns at the destination, %d when re-centered (%d of those in no other ground), levels %d-%d. Proposed: keep separate." % (out["spawns"], out["recentered"]["spawns"], fresh, lo, hi)) if fresh >= MIN_PART else ("Thin: %d spawns at the destination, %d re-centered (%d in no other ground), levels %d-%d. Stays skipped." % (out["spawns"], out["recentered"]["spawns"], fresh, lo, hi))
-            out["proposeSeparate"] = fresh >= MIN_PART
+            out["verdict"] = "%s: %d spawns at the destination, %d when re-centered (%d of those in no other ground), levels %d-%d.%s" % (
+                "Thin" if fresh < MIN_PART else "Not thin", out["spawns"], out["recentered"]["spawns"], fresh, lo, hi, " Kept as its own zone (thin places stay in the catalog)." if applied else " NOT in the catalog: add a keep_separate override.")
+            out["proposeSeparate"] = not applied
         else:
             share = (out["uniqueAnywhere"] / float(out["spawns"])) if out["spawns"] else 0.0
             out["uniqueShare"] = round(share, 2)
             head = "%d of %d spawns are in %s (%d in some ground, %d in none)" % (out["shared"], out["spawns"], target, out["coveredAnywhere"], out["uniqueAnywhere"])
-            out["proposeSeparate"] = out["uniqueAnywhere"] >= MIN_PART and share >= REVIEW_SHARE
-            out["verdict"] = head + (". Proposed: keep separate." if out["proposeSeparate"] else ". Stays merged.")
+            out["proposeSeparate"] = out["uniqueAnywhere"] >= 1 and not applied
+            out["verdict"] = head + (". Kept as its own zone." if applied else (". Stays merged." if not out["proposeSeparate"] else ". Not in the catalog: add a keep_separate override."))
         return out
 
     by_name = {g["name"]: g for g in review}
@@ -1132,7 +1136,7 @@ def main():
     os.makedirs(os.path.dirname(REVIEW_JSON), exist_ok=True)
     with open(REVIEW_JSON, "w", encoding="utf-8", newline="\n") as handle:
         json.dump({"grounds": review, "checks": checks, "overrides": [{k: v for k, v in o.items()} for o in OVERRIDES],
-                   "rule": {"cell": CELL, "zBand": Z_BAND, "zLink": Z_LINK, "mergeGap": MERGE_GAP, "mixSame": MIX_SAME, "levelStep": LEVEL_STEP, "maxSpan": MAX_SPAN, "minPart": MIN_PART, "minBand": MIN_BAND}}, handle, indent=0)
+                   "rule": {"cell": CELL, "halo": HALO, "zBand": Z_BAND, "zLink": Z_LINK, "mergeGap": MERGE_GAP, "mixSame": MIX_SAME, "levelStep": LEVEL_STEP, "maxSpan": MAX_SPAN, "minPart": MIN_PART, "minBand": MIN_BAND}}, handle, indent=0)
     print("Wrote %s: %d towns, %d zones in %d grounds." % (os.path.relpath(OUT, ROOT), len(towns), sum(1 for l in lines if l.startswith("\t<zone ")), len(review)))
     for problem in problems:
         print("  skipped: " + problem)

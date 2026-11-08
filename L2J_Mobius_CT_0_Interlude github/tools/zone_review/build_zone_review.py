@@ -251,16 +251,21 @@ def main():
     page = ["<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Hunting areas review</title><style>%s</style></head><body><main>" % CSS]
     page.append("<h1>Hunting areas review</h1>")
     page.append('<p>%d grounds became %d areas (%d grounds split, %d stayed whole). The catalog also holds the 5 newbie grounds, unsplit (%d zones in all). %d grounds carry a flag.</p>' % (len(grounds), parts, split, len(grounds) - split, in_catalog, flagged))
-    page.append("<h3>How areas are made</h3><p>Spawns are binned into %(cell)d-unit cells per height band (%(zBand)d). Neighbouring groups are joined, most alike first, when they lie within %(mergeGap)d on the map and %(zLink)d in height, their monster mixes overlap by at least %(mixPct)d%% (the sum over monster kinds of the smaller share), their average levels differ by less than %(levelStep)d, and the result is no wider than %(maxSpan)d. A different mix or a level step is a boundary even where spawns touch. Areas under %(minPart)d spawns join a neighbour on the same floor. Areas are numbered by walk order from the entry. Decisions live in <code>OVERRIDES</code> in <code>tools/build_living_zones.py</code>.</p>" % dict(rule, mixPct=round(100 * rule["mixSame"])))
+    page.append("<h3>How areas are made</h3><p>Spawns are binned into %(cell)d-unit cells per height band (%(zBand)d). Neighbouring groups are joined, most alike first, when they lie within %(mergeGap)d on the map and %(zLink)d in height, their monster mixes overlap by at least %(mixPct)d%% (the sum over monster kinds of the smaller share), their average levels differ by less than %(levelStep)d, and the result is no wider than %(maxSpan)d. A different mix or a level step is a boundary even where spawns touch. Each group's mix also counts the spawns within %(halo)d of it. Nothing is folded away for being small: a thin area that differs in mix or level stays its own zone (listed under Thin areas). Areas are numbered by walk order from the entry. Decisions live in <code>OVERRIDES</code> in <code>tools/build_living_zones.py</code>.</p>" % dict(rule, mixPct=round(100 * rule["mixSame"])))
     page.append("<p class=\"mute\">Boundaries between area pairs in split grounds: %s.</p>" % esc(", ".join("%s %d" % (SIGNAL_TEXT.get(k, k) if "+" not in k else " + ".join(SIGNAL_TEXT[x] for x in k.split("+")), n) for k, n in signals.most_common())))
     proposed = [o for o in data["overrides"] if o.get("proposed")]
-    page.append('<nav><a href="#checks">Merged or skipped</a> <a href="#proposed">Proposed overrides (%d)</a></nav>' % len(proposed))
+    thin = [(g, part) for g in grounds for part in g["parts"] if part["spawns"] < THIN]
+    page.append('<nav><a href="#thin">Thin areas (%d)</a> <a href="#checks">Merged or skipped</a> <a href="#proposed">Proposed overrides (%d)</a></nav>' % (len(thin), len(proposed)))
+    page.append('<h2 id="thin">Thin areas</h2><p>Areas under %d spawns. They stay in the catalog: a bot that finds one poor simply never picks it (its kills per minute are capped by its respawns, its capacity is at least 3, and its experience, risk and crowding are scored like any zone).</p><div class="scroll"><table><tr><th>Area</th><th>Levels</th><th class="n">Spawns</th><th>Monsters</th></tr>' % THIN)
+    for g, part in thin:
+        page.append('<tr><td><a href="#g%d">%s</a></td><td>%d-%d</td><td class="n">%d</td><td>%s</td></tr>' % (grounds.index(g), esc(part["name"]), part["minLevel"], part["maxLevel"], part["spawns"], mix_text(part, 4)))
+    page.append("</table></div>")
     for i, g in enumerate(grounds):
         page.append(ground_section(g, rule, i))
     page.append('<h1 id="checks">Merged or skipped</h1><p>What an earlier pass folded into another ground or left out as thin, measured again. Heights are compared too: a ground that sits on another floor is not swallowed by the one above it.</p>')
     for check in data.get("checks", []):
         page.append(check_section(check))
-    page.append('<h1 id="proposed">Proposed overrides</h1><p>Not applied. To accept one, delete <code>"proposed": True</code> in <code>OVERRIDES</code> and re-run the generators.</p><table><tr><th>Action</th><th>Ground</th><th>Entry</th></tr>')
+    page.append('<h1 id="proposed">Proposed overrides</h1><p>%s To accept one, delete <code>"proposed": True</code> in <code>OVERRIDES</code> and re-run the generators.</p><table><tr><th>Action</th><th>Ground</th><th>Entry</th></tr>' % ("Not applied." if proposed else "None are waiting: the owner accepted every proposal, and every place with monsters is in the catalog."))
     for o in proposed:
         page.append("<tr><td>%s</td><td>%s</td><td>%s</td></tr>" % (esc(o["action"]), esc(o["ground"] or "-"), esc(o["area"][0] if o.get("area") else "")))
     page.append("</table></main></body></html>")

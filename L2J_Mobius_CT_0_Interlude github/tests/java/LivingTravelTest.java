@@ -3683,10 +3683,10 @@ public class LivingTravelTest
 			for (ColdQuest.Task task : actual.plan(quest).tasks())
 			{
 				final ZoneCatalog.Zone mapped = task.hunt() ? ColdQuest.zoneOf(shipped, task.ground()) : null;
-				tanorHunts += ((mapped != null) && mapped.name().equals("Tanor Canyon")) ? 1 : 0;
+				tanorHunts += ((mapped != null) && ColdLife.questOutOfReach(40, mapped)) ? 1 : 0;
 			}
 		}
-		check("some quest hunts map to Tanor Canyon, which a level 40 bot now hunts where it stands (" + tanorHunts + ")", tanorHunts > 0);
+		check("some quest hunts map to a zone above a level 40 bot's reach (Tanor Canyon or another), which it now hunts where it stands (" + tanorHunts + ")", tanorHunts > 0);
 		// A level 11 Dwarf that outgrew its newbie grounds hunts on its own land (Abandoned Coal Mines from 11), not across the map at Talking Island.
 		final ZoneChooser.Choice dwarf11 = ZoneChooser.choose(new ZoneChooser.Situation(11, "Dwarf", shipped.zone("Dwarven Village newbie grounds"), shipped.town("Dwarven Village"), 0L, null, 0, null, true, false), shipped, null);
 		check("a level 11 Dwarf with no adena and no scroll leaves its newbie grounds for a part of the Abandoned Coal Mines (" + ((dwarf11 == null) ? "none" : dwarf11.zone().name()) + ")", (dwarf11 != null) && dwarf11.zone().ground().equals("Abandoned Coal Mines"));

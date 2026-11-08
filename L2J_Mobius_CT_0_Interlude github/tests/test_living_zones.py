@@ -56,13 +56,26 @@ class LivingZonesTest(unittest.TestCase):
         # same mix and level with a small gap: one area
         self.assertEqual(len(tool.split_points(ghouls + [spawn(5500, 1, 36)])), 1)
         # touching, but another monster mix: two areas
-        self.assertEqual(len(tool.split_points(ghouls + [spawn(x, 2, 36) for x in (3500, 5000, 6500)])), 2)
+        self.assertEqual(len(tool.split_points(ghouls + [spawn(x, 2, 36) for x in (5500, 7000, 8500)])), 2)
         # touching, the same kinds in other proportions but a level step: two areas
-        self.assertEqual(len(tool.split_points([spawn(x, 1, 36) for x in (0, 1500, 3000)] + [spawn(x, 3, 41) for x in (3500, 5000, 6500)])), 2)
+        self.assertEqual(len(tool.split_points([spawn(x, 1, 36) for x in (0, 1500, 3000)] + [spawn(x, 3, 41) for x in (5500, 7000, 8500)])), 2)
         # close on the map, but 3000 higher (a cave under the field): two areas
         self.assertEqual(len(tool.split_points(ghouls + [spawn(x, 1, 36, z=3000) for x in (0, 1500, 3000)])), 2)
+        # a thin area that differs in mix stays its own area (nothing is folded into a neighbour for being small)
+        thin = tool.split_points(ghouls + [spawn(5500, 2, 36, count=1)])
+        self.assertEqual(sorted(tool.spawn_count(part) for part in thin), [1, 15])
         # far apart: two areas
         self.assertEqual(len(tool.split_points(ghouls + [spawn(x, 1, 36) for x in (20000, 21500, 23000)])), 2)
+
+    def test_every_accepted_override_area_and_every_skipped_place_is_in_the_catalog(self):
+        names = {z.get("ground") for z in ET.parse(tool.OUT).getroot().iter("zone")}
+        for entry in tool.OVERRIDES:
+            if entry["action"] == "keep_separate" and not entry.get("proposed"):
+                self.assertIn(entry["area"][0], names, entry["area"][0] + " is accepted in OVERRIDES but not in zones.xml")
+        applied = {o["area"][1] for o in tool.OVERRIDES if o["action"] == "keep_separate" and not o.get("proposed")}
+        for label, kind, dest, *_rest in tool.MERGE_REVIEW:
+            if kind == "skipped":
+                self.assertTrue(dest in applied or any(dest == a[1] for a in tool.AREAS), label + " was skipped as thin but thin places stay in the catalog")
 
     def test_areas_are_numbered_by_walk_order_and_overrides_apply(self):
         near = [(x, 0, 0, 1, 5, 36) for x in (1000, 2500)]

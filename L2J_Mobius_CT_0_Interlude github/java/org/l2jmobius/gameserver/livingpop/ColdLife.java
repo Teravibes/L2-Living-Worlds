@@ -938,6 +938,12 @@ public final class ColdLife
 		events.add(new DecisionLog.Event(null, "Opened a dwarven manufacture store in " + bot.getTown() + " with " + craft.size() + " recipes"));
 	}
 
+	/** Holds a bot's next store attempt back by the retry delay (a hot store that could not open, so it is not restaged every step). */
+	static void deferStore(ColdBot bot, long now)
+	{
+		_storeRetryAt.put(bot.getId(), now + STORE_RETRY_MS);
+	}
+
 	/** Closes a bot's store and puts what is left of its goods back in its bag. */
 	private static void closeStore(ColdBot bot, Storage storage, List<DecisionLog.Event> events)
 	{

@@ -4310,16 +4310,30 @@ public class PhantomManager implements IXmlReader
 		return rejected;
 	}
 
+	private final Map<Integer, Set<Integer>> _livingAddedRecipes = new java.util.concurrent.ConcurrentHashMap<>(); // recipes a manufacture store put in a character's book in memory, to take out again on close
+
+	/** Takes out of the character's dwarven book the recipes its manufacture store added (never one it already knew). */
+	private void dropLivingRecipes(Player phantom)
+	{
+		final Set<Integer> added = _livingAddedRecipes.remove(phantom.getObjectId());
+		if (added != null)
+		{
+			phantom.getDwarvenRecipeBook().removeIf(recipe -> added.contains(recipe.getId()));
+		}
+	}
+
 	/**
 	 * Sits a hot crafter in a dwarven manufacture store. The server's own manufacture code does the rest: a customer within reach
-	 * orders a recipe, brings the materials, pays the fee, and the crafter spends its MP. Only recipes the character may really craft
-	 * are listed: a dwarven recipe whose level its Create Item skill reaches. The recipe goes into the character's book (in memory only).
+	 * orders a recipe, brings the materials, pays the fee, and the crafter spends its MP. Only dwarven recipes whose level its Create Item
+	 * skill reaches are listed. Each is put in the character's book in memory only, and taken out again when the store closes.
 	 * @param phantom the hot character, already sitting
 	 * @param craft lines of (recipe item id, 1, fee)
 	 * @return the lines that could not be listed
 	 */
+	// shortcut: hot only, a cold crafter has no customer to order; upgrade if a cold manufacture stock is ever added
 	public List<BotStores.Line> livingOpenWorkshop(Player phantom, List<BotStores.Line> craft)
 	{
+		final Set<Integer> added = new HashSet<>();
 		final List<BotStores.Line> rejected = new ArrayList<>();
 		if (!phantom.canOpenPrivateStore() || AttackStanceTaskManager.getInstance().hasAttackStanceTask(phantom) || phantom.isInsideZone(ZoneId.NO_STORE) || !phantom.getAccessLevel().allowTransaction())
 		{
@@ -4336,11 +4350,20 @@ public class PhantomManager implements IXmlReader
 				rejected.add(line); // shortcut: common recipes (Create Common) are not listed, upgrade when a bot knows any
 				continue;
 			}
+			if (!phantom.hasRecipeList(recipe.getId()))
+			{
+				added.add(recipe.getId());
+			}
 			phantom.registerDwarvenRecipeList(recipe, false);
 			phantom.getManufactureItems().put(recipe.getId(), new ManufactureItem(recipe.getId(), (int) line.price()));
 		}
+		if (!added.isEmpty())
+		{
+			_livingAddedRecipes.put(phantom.getObjectId(), added);
+		}
 		if (phantom.getManufactureItems().isEmpty())
 		{
+			dropLivingRecipes(phantom);
 			return rejected;
 		}
 		phantom.setStoreName("Dwarven crafting");
@@ -4417,7 +4440,8 @@ public class PhantomManager implements IXmlReader
 		}
 		else if (phantom.getPrivateStoreType() == PrivateStoreType.MANUFACTURE)
 		{
-			phantom.getManufactureItems().clear(); // the fees are already in its purse; the customers' materials and products never touched it
+			phantom.getManufactureItems().clear(); // the fees are already in its purse; the customers' materials and products never touched it. Cleared, so StoreRecipeShopList never saves a bot's list
+			dropLivingRecipes(phantom);
 		}
 		if (phantom.getPrivateStoreType() != PrivateStoreType.NONE)
 		{

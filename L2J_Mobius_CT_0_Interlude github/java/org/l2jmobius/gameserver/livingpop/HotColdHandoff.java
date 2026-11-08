@@ -3881,6 +3881,7 @@ public class HotColdHandoff
 			if (player.getPrivateStoreType() == org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.NONE)
 			{
 				closeLiveStore(bot, player); // nothing could be listed (a no-store zone, a refused item): everything goes back to the bag
+				ColdLife.deferStore(bot, LivingClock.now()); // and it does not restage the same store on the next step
 				return;
 			}
 			rejected.stream().filter(line -> staged._sell.stream().anyMatch(sold -> sold.itemId() == line.itemId())).forEach(line -> bot.getItems().takeIn(line.itemId(), line.count())); // sell lines it could not list (a buy line has no goods to return)

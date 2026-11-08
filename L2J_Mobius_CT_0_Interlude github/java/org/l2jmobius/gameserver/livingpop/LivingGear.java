@@ -777,15 +777,22 @@ public final class LivingGear
 		{
 			return inReserve.get(0);
 		}
+		final Offer cheapest = cheapestWeapon(gear, fit, level, cash, weapons, items);
+		return (cheapest == null) ? null : new Change(Slot.WEAPON, cheapest.piece(), cheapest.price(), cheapest.shop(), gain(gear, Slot.WEAPON, cheapest.piece(), fit, items), true, put(gear, Slot.WEAPON, cheapest.piece(), items));
+	}
+
+	/** @return the cheapest weapon its class uses and its level allows that {@code cash} pays for (the stop-gap of {@link #bridgeWeapon}), or null */
+	public static Offer cheapestWeapon(Map<Slot, Integer> gear, Fit fit, int level, long cash, List<Offer> offers, Items items)
+	{
 		Offer cheapest = null;
-		for (Offer offer : weapons)
+		for (Offer offer : offers)
 		{
-			if ((offer.price() > 0) && (offer.price() <= cash) && (target(gear, offer.piece(), fit, level, items) == Slot.WEAPON) && ((cheapest == null) || (offer.price() < cheapest.price()) || ((offer.price() == cheapest.price()) && better(offer, cheapest))))
+			if ((offer.piece().kind() == Kind.WEAPON) && (offer.price() > 0) && (offer.price() <= cash) && (target(gear, offer.piece(), fit, level, items) == Slot.WEAPON) && ((cheapest == null) || (offer.price() < cheapest.price()) || ((offer.price() == cheapest.price()) && better(offer, cheapest))))
 			{
 				cheapest = offer;
 			}
 		}
-		return (cheapest == null) ? null : new Change(Slot.WEAPON, cheapest.piece(), cheapest.price(), cheapest.shop(), gain(gear, Slot.WEAPON, cheapest.piece(), fit, items), true, put(gear, Slot.WEAPON, cheapest.piece(), items));
+		return cheapest;
 	}
 
 	/**

@@ -179,6 +179,7 @@ public class LivingTravelTest
 		testDecisionGuardrails();
 		testGearGuardrails();
 		testShadowCoupons();
+		testBridgeWeapon();
 		testIslands();
 		testGiranOverflow();
 		testRouteOverBridge();
@@ -5880,6 +5881,80 @@ public class LivingTravelTest
 		catch (Exception e)
 		{
 			throw new IllegalStateException(e);
+		}
+	}
+
+	/** The bridge weapon of an unarmed bot, through the whole town visit (buyBridge, bridgeChange, bridgeHold, shopGear's quest gate). */
+	private static void testBridgeWeapon() throws Exception
+	{
+		final ColdLife.Context context = gearContext(); // no exchange in any town; the shop sells a Long Sword (5,000) and a Sword of D (50,000)
+		// Little money: the cheapest usable weapon, even out of its reserve; the grocer does not spend its price on potions.
+		final ColdBot stocked = bot(15, "Near Woods", 8_500L, 10L, 2L, 5000);
+		stocked.setGear("chest:24,shield:30,ring1:41,ring2:41,neck:41");
+		final List<DecisionLog.Event> stockedLog = new ArrayList<>();
+		ColdLife.advance(stocked, 0L, 0L, context, stockedLog);
+		check("an unarmed bot with potions still goes to town for a weapon it can afford", ColdLife.ESCAPING.equals(stocked.getActivity()) && stockedLog.stream().anyMatch(e -> e.text().contains("Wears no weapon: can afford Long Sword")));
+		final ColdBot poor = bot(15, "Near Woods", 5_300L, 0L, 2L, 5000);
+		poor.setGear("chest:22,legs:23");
+		final List<DecisionLog.Event> poorLog = new ArrayList<>();
+		ColdLife.advance(poor, 0L, 0L, context, poorLog);
+		runUntil(poor, 0L, context, poorLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("it buys it before the grocer's potions use the money", poor.getGear().contains("weapon:11") && poorLog.stream().anyMatch(e -> e.text().startsWith("Wore no weapon: bought Long Sword") && e.text().contains("out of its reserve")));
+
+		// Enough money for its wish: the wish, not a bridge.
+		final ColdBot rich = bot(25, "Near Woods", 200_000L, 10L, 2L, 5000);
+		rich.setGear("chest:22,legs:23");
+		final List<DecisionLog.Event> richLog = new ArrayList<>();
+		ColdLife.advance(rich, 0L, 0L, context, richLog);
+		runUntil(rich, 0L, context, richLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("with the money it buys the weapon it wished for", rich.getGear().contains("weapon:13"));
+
+		// A coupon holder in a town with no exchange buys the cheapest weapon, not the best.
+		final ColdBot coupons = bot(25, "Near Woods", 200_000L, 10L, 2L, 5000);
+		coupons.setGear("chest:22,legs:23");
+		coupons.getItems().takeIn(ColdLife.COUPON_D, 3L);
+		final List<DecisionLog.Event> couponLog = new ArrayList<>();
+		ColdLife.advance(coupons, 0L, 0L, context, couponLog);
+		runUntil(coupons, 0L, context, couponLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a coupon holder in a town that cannot swap bridges with the cheapest weapon", coupons.getGear().contains("weapon:11") && !coupons.getGear().contains("weapon:13") && (coupons.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 3L));
+
+		// Where it can swap a coupon, it swaps and buys no bridge.
+		final ColdLife.Context exchange = couponContext(0L);
+		final ColdBot swapper = bot(20, "Near Woods", 30_000L, 10L, 2L, 5000);
+		swapper.setGear("chest:20,legs:21");
+		swapper.getItems().takeIn(ColdLife.COUPON_D, 3L);
+		final List<DecisionLog.Event> swapLog = new ArrayList<>();
+		ColdLife.advance(swapper, 0L, 0L, exchange, swapLog);
+		runUntil(swapper, 0L, exchange, swapLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("where the exchange swaps a coupon it buys no bridge", swapper.getGear().contains("weapon:16") && swapLog.stream().noneMatch(e -> e.text().startsWith("Wore no weapon")));
+
+		// Second-hand stock gone and no shop sells it at that price: nothing bought as a bridge, nothing lost.
+		ColdLife.setGearRules(GearRules.Params.defaults());
+		try
+		{
+			final Map<String, Map<Integer, Long>> stock = new HashMap<>();
+			stock.put("Alpha", new HashMap<>(Map.of(11, 1L)));
+			final ColdLife.Context traded = traderContext(100, stock, 20L);
+			final ColdLife.Storage plain = traded.storage();
+			final ColdLife.Storage gone = (ColdLife.Storage) java.lang.reflect.Proxy.newProxyInstance(ColdLife.Storage.class.getClassLoader(), new Class<?>[] { ColdLife.Storage.class }, (proxy, method, args) ->
+			{
+				if (method.getName().equals("buyUsed"))
+				{
+					return false; // another bot took the last one
+				}
+				return method.invoke(plain, args);
+			});
+			final ColdLife.Context goneContext = new ColdLife.Context(traded.catalog(), traded.supply(), traded.travel(), traded.priceBook(), traded.occupancy(), traded.random(), traded.risk(), traded.expToNext(), traded.classQuestMs(), traded.skills(), traded.gear(), traded.combat(), null, gone);
+			final ColdBot late = bot(15, "Near Woods", 5_300L, 10L, 2L, 5000);
+			late.setGear("chest:22,legs:23");
+			final List<DecisionLog.Event> lateLog = new ArrayList<>();
+			ColdLife.advance(late, 0L, 0L, goneContext, lateLog);
+			runUntil(late, 0L, goneContext, lateLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+			check("a second-hand weapon that is gone is not charged: the shop's one is bought instead", lateLog.stream().noneMatch(e -> e.text().contains("second-hand")) && lateLog.stream().anyMatch(e -> e.text().startsWith("Wore no weapon: bought Long Sword") && e.text().contains("for 5,000 adena")) && late.getGear().contains("weapon:11") && (stock.get("Alpha").get(11) == 1L));
+		}
+		finally
+		{
+			ColdLife.setGearRules(null);
 		}
 	}
 

@@ -1422,7 +1422,7 @@ public class LivingPopulationManager
 			}
 			if (!_townStockShops || sell.isEmpty())
 			{
-				return false; // shortcut: a cold listing only when the town stock shops are on, and never a cold BUY store: a cold bot has no one to trade with, a cold BUY needs a fake NPC buyer has no one to buy from: only its listing in the town stock is seen
+				return false; // shortcut: a cold listing only when the town stock shops are on. A cold bot's BUY is not a store: it buys off the Merchant's shelf while idle (ColdLife.buyIdleShots) has no one to buy from: only its listing in the town stock is seen
 			}
 			final Map<Integer, Long> items = new HashMap<>();
 			for (BotStores.Line line : sell)

@@ -1160,6 +1160,22 @@ public class HotColdHandoff
 				{
 					LOGGER.log(Level.FINE, "LivingPopulation: live party sync failed: " + e.getMessage(), e);
 				}
+				try
+				{
+					final List<BotRecommends.Hot> recommenders = new ArrayList<>();
+					for (HotEntry entry : _hot.values())
+					{
+						if ((entry._player != null) && (entry._bot != null) && !_pilots.contains(entry._bot.getId()) && (World.getInstance().findObject(entry._player.getObjectId()) != null))
+						{
+							recommenders.add(new BotRecommends.Hot(entry._bot, entry._player));
+						}
+					}
+					BotRecommends.sync(recommenders);
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.FINE, "LivingPopulation: recommend sync failed: " + e.getMessage(), e);
+				}
 			}
 			finally
 			{

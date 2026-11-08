@@ -4166,6 +4166,7 @@ public class LivingPopulationManager
 			final double keptShots = bot.getShotsPerKill();
 			final double keptPotionRate = bot.getPotionRate();
 			final double keptPotionUse = bot.getPotionUse();
+			final double keptIncome = bot.getIncomeRate();
 			// This bot's own kill rate: its stats against the average monster of the zone it hunts (the flat rate when the model is off).
 			final java.util.function.IntToDoubleFunction perKillAt = level ->
 			{
@@ -4345,6 +4346,7 @@ public class LivingPopulationManager
 				bot.setShotsPerKill(keptShots);
 				bot.setPotionRate(keptPotionRate);
 				bot.setPotionUse(keptPotionUse);
+				bot.setIncomeRate(keptIncome); // adena a kill is income over the kill rate: both stay the averages
 			}
 			bot.setUpdatedAt(now);
 			_dao.update(bot);

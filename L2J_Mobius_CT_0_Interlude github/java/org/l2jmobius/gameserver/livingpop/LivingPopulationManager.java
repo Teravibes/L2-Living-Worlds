@@ -1399,6 +1399,12 @@ public class LivingPopulationManager
 		}
 
 		@Override
+		public long stocked(String town, int itemId)
+		{
+			return ((town == null) || !_townStockShops) ? 0L : Math.max(0L, _townStock.count(town, TownStock.TRADER, itemId) - _requests.reserved(-1L).getOrDefault(itemId, 0L));
+		}
+
+		@Override
 		public long usedPrice(int itemId)
 		{
 			// What the town's SELL stores ask, at the middle of their range, never below what the trader paid.

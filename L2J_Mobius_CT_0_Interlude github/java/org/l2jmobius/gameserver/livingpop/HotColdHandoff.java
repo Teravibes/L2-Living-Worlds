@@ -1751,6 +1751,8 @@ public class HotColdHandoff
 		{
 			phantoms.livingWearGear(player, LivingGear.items(LivingGear.decode(bot.getGear())));
 		}
+		// Augmented at the Blacksmith (or its weapon was swapped for a new copy): the real weapon takes the row's augmentation, the server's own object.
+		phantoms.livingAugment(player, bot.getAugWeapon(), bot.getAugId());
 		// Shopping, a gatekeeper fee or a new potion grade for its level: bring the live inventory in line with the row.
 		final int gearTierNow = bot.getGearTier();
 		if ((adena != bot.getAdena()) || (soulshots != bot.getSoulshots()) || !potions.equals(bot.encodePotions()) || (arrowItem != bot.getArrowItem()) || (arrows != bot.getArrows()) || (escapes != bot.getEscapes()) || (gearTier != gearTierNow))
@@ -2874,6 +2876,8 @@ public class HotColdHandoff
 		final long sp = Math.max(0L, bot.getSp());
 		// With gear kept per slot it wears exactly its row's pieces; a row not converted yet keeps the tier look.
 		final List<Integer> gear = ((_life != null) && (_life.gear() != null) && (bot.getGear() != null)) ? LivingGear.items(LivingGear.decode(bot.getGear())) : null;
+		final int augWeapon = bot.getAugWeapon();
+		final int augId = bot.getAugId();
 		final long generation = _generation.get(); // this run's token; a stop bumps it so this callback can detect a restart
 		dispatch(() ->
 		{
@@ -2885,6 +2889,7 @@ public class HotColdHandoff
 					failActivation(generation, bot, "spawn returned null");
 					return;
 				}
+				PhantomManager.getInstance().livingAugment(phantom, augWeapon, augId); // its augmented weapon is augmented for real
 				final long newbieNow = LivingClock.now(); // the row's buff end is in sim time
 				PhantomManager.getInstance().livingApplyNewbieBuffs(phantom, ColdLife.activeNewbieBuffs(bot, newbieNow), bot.getNewbieBuffUntil() - newbieNow); // the Newbie Helper's buffs it still has go with it
 
@@ -3713,6 +3718,7 @@ public class HotColdHandoff
 		{
 			// Left the world outside the simulation: only read what it wears, do not touch its bag.
 			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+			captureAugment(bot, player);
 			return;
 		}
 		final LivingGear.Fit fit = ColdLife.fitOf(bot, shop);
@@ -3744,6 +3750,20 @@ public class HotColdHandoff
 			bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + bag.loot()));
 		}
 		ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+		captureAugment(bot, player);
+	}
+
+	/**
+	 * The augmentation on the live weapon is the row's (an augmented weapon it wears is read back). A live weapon with none
+	 * leaves the row's alone: the row's was made this step and the next one puts it on the weapon.
+	 */
+	private static void captureAugment(ColdBot bot, Player player)
+	{
+		final int augment = PhantomManager.getInstance().livingAugmentOf(player);
+		if (augment != 0)
+		{
+			bot.setAugment(PhantomManager.getInstance().livingGearOf(player).getOrDefault(LivingGear.Slot.WEAPON, 0), augment);
+		}
 	}
 
 	/** The progress a cooled bot carries back to its row, in plain words for its decision log. */

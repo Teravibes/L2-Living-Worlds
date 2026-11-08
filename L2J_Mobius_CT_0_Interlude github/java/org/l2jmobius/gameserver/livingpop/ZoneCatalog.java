@@ -73,9 +73,15 @@ public final class ZoneCatalog
 	 * @param shops the town's other shops (traders, warehouse keepers, blacksmiths, more grocers), which a bot looks in on
 	 * @param newbieGuide the Newbie Guide's position (support magic for levels 8-25), or null when the town has none
 	 *            some visits besides the grocer
+	 * @param smith the Blacksmith who augments items, or null when the town has none
 	 */
-	public record Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops, Point newbieGuide)
+	public record Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops, Point newbieGuide, Point smith)
 	{
+		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops, Point newbieGuide)
+		{
+			this(name, arrival, gatekeeper, grocer, routes, masters, trainers, shops, newbieGuide, null);
+		}
+
 		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters)
 		{
 			this(name, arrival, gatekeeper, grocer, routes, masters, Map.of(), List.of(), null);
@@ -741,6 +747,7 @@ public final class ZoneCatalog
 				Point gatekeeper = null;
 				Point grocer = null;
 				Point newbieGuide = null;
+				Point smith = null;
 				final Map<String, Long> routes = new LinkedHashMap<>();
 				final Map<String, Point> masters = new LinkedHashMap<>();
 				final Map<Integer, Point> trainers = new LinkedHashMap<>();
@@ -787,12 +794,16 @@ public final class ZoneCatalog
 					{
 						newbieGuide = point(child);
 					}
+					else if ("smith".equals(child.getTagName()) && (smith == null))
+					{
+						smith = point(child);
+					}
 					else if ("route".equals(child.getTagName()))
 					{
 						routes.put(child.getAttribute("town"), Long.parseLong(child.getAttribute("fee")));
 					}
 				}
-				towns.add(new Town(element.getAttribute("name"), point(element), gatekeeper, grocer, Map.copyOf(routes), Map.copyOf(masters), Map.copyOf(trainers), List.copyOf(shops), newbieGuide));
+				towns.add(new Town(element.getAttribute("name"), point(element), gatekeeper, grocer, Map.copyOf(routes), Map.copyOf(masters), Map.copyOf(trainers), List.copyOf(shops), newbieGuide, smith));
 			}
 			else if ("island".equals(element.getTagName()))
 			{

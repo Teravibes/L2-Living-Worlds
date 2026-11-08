@@ -228,6 +228,12 @@ public final class ColdLife
 		{
 			return GearRules.NO_TABLE;
 		}
+
+		/** @return the server's augmentation rules, or null when bots do not augment (no item data) */
+		default Augments.Rules augments()
+		{
+			return null;
+		}
 	}
 
 	/**
@@ -409,6 +415,12 @@ public final class ColdLife
 		default boolean buyUsed(ColdBot bot, String town, int itemId, long price)
 		{
 			return false;
+		}
+
+		/** @return how many of an item the town's trader holds that no player's request has set aside (what a bot can buy of it) */
+		default long stocked(String town, int itemId)
+		{
+			return 0L;
 		}
 
 		/**
@@ -1628,6 +1640,7 @@ public final class ColdLife
 		if (questCost(bot, context) <= 0L)
 		{
 			shopGear(bot, town, context, events, now);
+			augmentWeapon(bot, town, context, events);
 		}
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless
 		sellOldArrows(bot, town, context, events); // and a new bow its arrows
@@ -5768,6 +5781,73 @@ public final class ColdLife
 		setGear(bot, gear, shop);
 	}
 
+	/**
+	 * In a town with a Blacksmith that augments, a bot augments the weapon it wears, once: when the weapon can be augmented, is
+	 * not yet, it holds a Life Stone it can use and the gemstones of the fee (what is missing it buys from the town trader's
+	 * stock, or it waits), and it expects to keep the weapon (it is of the grade its level allows, that grade lasts, and it is
+	 * not saving for another weapon). The augmentation is rolled by the server's own code and belongs to that weapon. A live
+	 * bot's character gets it on its real weapon from the row (HotColdHandoff).
+	 * shortcut: the Blacksmith is not walked to (the town visit is the errand), and gemstones come from the trader's stock only
+	 * (never the grocer), until bots should buy them at a shop.
+	 */
+	public static void augmentWeapon(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final GearShop shop = context.gear();
+		final Storage storage = context.storage();
+		final Augments.Rules rules = (!_augments || (shop == null) || (storage == null) || (town.smith() == null) || (bot.getGear() == null)) ? null : shop.augments();
+		if (rules == null)
+		{
+			return;
+		}
+		final int weapon = gearOf(bot).getOrDefault(LivingGear.Slot.WEAPON, 0);
+		final Augments.Plan plan = Augments.plan(weapon, bot.getAugWeapon() == weapon, bot.getItems().held(), bot.getLevel(), rules);
+		if ((plan == null) || !keepsWeapon(bot, weapon, shop, context, storage))
+		{
+			return;
+		}
+		final long missing = plan.gemstones() - bot.getItems().held().getOrDefault(plan.gemstoneId(), 0L);
+		if (missing > 0L)
+		{
+			final long price = storage.usedPrice(plan.gemstoneId());
+			if ((price <= 0L) || (storage.stocked(town.name(), plan.gemstoneId()) < missing) || ((price * missing) > upgradeBudget(bot, bot.getAdena(), context)))
+			{
+				return; // no gemstones to buy here, or no money for them: it waits (what it holds stays in its bag)
+			}
+			long paid = 0L;
+			for (long i = 0L; i < missing; i++)
+			{
+				if (!storage.buyUsed(bot, town.name(), plan.gemstoneId(), price))
+				{
+					break;
+				}
+				paid += price;
+				bot.getItems().takeIn(plan.gemstoneId(), 1L);
+			}
+			bot.setAdena(Math.max(0L, bot.getAdena() - paid));
+			EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), paid);
+		}
+		final int augment = rules.roll(plan.stoneId(), weapon);
+		if ((augment == 0) || (bot.getItems().held().getOrDefault(plan.gemstoneId(), 0L) < plan.gemstones()) || !bot.getItems().remove(plan.stoneId(), 1L))
+		{
+			return;
+		}
+		bot.getItems().remove(plan.gemstoneId(), plan.gemstones());
+		bot.setAugment(weapon, augment);
+		final LivingGear.Piece piece = shop.items().piece(weapon);
+		final String stone = storage.name(plan.stoneId());
+		events.add(new DecisionLog.Event(null, "Augmented " + ((piece == null) ? "its weapon" : piece.name()) + " with a " + ((stone == null) ? "Life Stone" : stone.replace(": level ", " of level ")) + ": " + rules.effect(augment)));
+	}
+
+	/**
+	 * @return whether the bot expects to keep this weapon, so augmenting it is not wasted: {@link Augments#keeps} with the gear
+	 *         grade of its level, the levels it looks ahead for gear, and its own wish for a weapon
+	 */
+	private static boolean keepsWeapon(ColdBot bot, int weapon, GearShop shop, Context context, Storage storage)
+	{
+		final LivingGear.Change wish = clanWish(bot, context);
+		return Augments.keeps(LivingGear.weaponGrade(gearOf(bot), shop.items()), LivingGear.allowedGrade(bot.getLevel()), bot.getLevel(), LivingGear.nextGradeLevel(bot.getLevel()), storage.futureGearLevels(), (wish != null) && (wish.slot() == LivingGear.Slot.WEAPON));
+	}
+
 	/** Takes a piece back off and puts on again what it replaced (in its own slot, a full-body chest's legs, a two-hander's shield). */
 	private static void undo(Map<LivingGear.Slot, Integer> gear, LivingGear.Change change, LivingGear.Items items)
 	{
@@ -6038,6 +6118,13 @@ public final class ColdLife
 			}
 		}
 		final GearShop shop = context.gear();
+		final Augments.Rules augments = ((shop != null) && _augments) ? shop.augments() : null;
+		if ((augments != null) && (bot.getGear() != null))
+		{
+			// A Life Stone it can use on its weapon, and the gemstones of the fee it has, are not sold: the weapon is augmented in a town with a Blacksmith.
+			final int weapon = gearOf(bot).getOrDefault(LivingGear.Slot.WEAPON, 0);
+			Augments.keep(weapon, bot.getAugWeapon() == weapon, held, bot.getLevel(), augments).forEach((itemId, count) -> keep.merge(itemId, count, Long::sum));
+		}
 		if ((shop != null) && (bot.getGear() != null))
 		{
 			final LivingGear.Items items = shop.items();
@@ -6629,9 +6716,12 @@ public final class ColdLife
 		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
 		final boolean mage = ZoneCombat.roleOf(bot.getClassId()) == ZoneCombat.Role.MAGE;
 		final LivingGear.Piece weapon = piece(gear, LivingGear.Slot.WEAPON, items);
-		final double attack = (weapon == null) ? 4.0 : (mage ? weapon.mAtk() : weapon.pAtk());
+		final Augments.Rules augments = _augments ? shop.augments() : null;
+		// The augmentation's flat P.Atk, M.Atk, P.Def and M.Def count with the weapon it was made on; its other stats and skills are not modeled.
+		final double[] augment = (augments == null) ? new double[4] : Augments.bonus(gear.getOrDefault(LivingGear.Slot.WEAPON, 0), bot.getAugWeapon(), bot.getAugId(), augments);
+		final double attack = ((weapon == null) ? 4.0 : (mage ? weapon.mAtk() : weapon.pAtk())) + (mage ? augment[1] : augment[0]);
 		final LivingGear.Piece chest = piece(gear, LivingGear.Slot.CHEST, items);
-		double pDef = 4.0;
+		double pDef = 4.0 + augment[2];
 		pDef += (chest != null) ? chest.pDef() : (mystic ? 15 : 31);
 		final boolean fullBody = (chest != null) && chest.fullBody();
 		final LivingGear.Piece legs = piece(gear, LivingGear.Slot.LEGS, items);
@@ -6641,7 +6731,7 @@ public final class ColdLife
 		pDef += slotDef(gear, LivingGear.Slot.FEET, items, 7);
 		final LivingGear.Piece shield = piece(gear, LivingGear.Slot.SHIELD, items);
 		pDef += (shield != null) ? shield.pDef() : 0.0;
-		double mDef = 0.0;
+		double mDef = augment[3];
 		mDef += jewel(gear, LivingGear.Slot.NECK, items, 13);
 		mDef += jewel(gear, LivingGear.Slot.EAR1, items, 9);
 		mDef += jewel(gear, LivingGear.Slot.EAR2, items, 9);
@@ -6988,6 +7078,13 @@ public final class ColdLife
 	private static volatile GoalRoute.Params _goalRoute = GoalRoute.Params.defaults();
 	private static volatile int _gradeSaveLevels = 0;
 	private static volatile GearRules.Params _gearRules; // GearRules: null (the default) keeps the planner as before
+	private static volatile boolean _augments = true; // BotAugmentation: bots augment their weapon with a Life Stone
+
+	/** @param on whether bots augment their weapon (BotAugmentation) */
+	public static void setAugments(boolean on)
+	{
+		_augments = on;
+	}
 
 	/**
 	 * @param rules how bots choose gear (GearRules and its tuning), or null for the older planner (payback and the stat rule)

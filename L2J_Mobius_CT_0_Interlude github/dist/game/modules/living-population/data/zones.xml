@@ -4,6 +4,7 @@
 	<town name="Aden" x="146494" y="30584" z="-2420">
 		<gatekeeper npcId="30848" x="146737" y="25807" z="-2013" />
 		<grocer npcId="30839" x="146054" y="27988" z="-2250" />
+		<smith npcId="30846" x="150608" y="28510" z="-2247" />
 		<master script="DwarfBlacksmithChange2" npcId="30847" x="150337" y="28398" z="-2246" />
 		<master script="DwarfWarehouseChange2" npcId="30845" x="148960" y="26145" z="-2218" />
 		<master script="OrcChange2" npcId="30865" x="144512" y="25696" z="-2125" />
@@ -37,6 +38,7 @@
 	<town name="Dark Elf Village" x="12501" y="16768" z="-4500">
 		<gatekeeper npcId="30134" x="9670" y="15537" z="-4568" />
 		<grocer npcId="30137" x="11951" y="15661" z="-4554" />
+		<newbieGuide npcId="30600" x="12111" y="16686" z="-4584" />
 		<trainer npcId="30143" x="11283" y="14226" z="-4240" classes="31,32,33,34,35,36,37" />
 		<trainer npcId="30144" x="10344" y="14445" z="-4240" classes="38,39,40,41,42,43" />
 		<trainer npcId="30145" x="11258" y="14431" z="-4240" classes="38,39,40,41,42,43" />
@@ -49,7 +51,6 @@
 		<shop npcId="30307" x="10580" y="17574" z="-4552" />
 		<shop npcId="30350" x="13763" y="17501" z="-4542" />
 		<shop npcId="31415" x="10730" y="14480" z="-4240" />
-		<newbieGuide npcId="30600" x="12111" y="16686" z="-4584" />
 		<route town="Dwarven Village" fee="22000" />
 		<route town="Gludio" fee="10000" />
 		<route town="Orc Village" fee="13000" />
@@ -58,6 +59,7 @@
 	<town name="Dion" x="19025" y="145245" z="-3107">
 		<gatekeeper npcId="30059" x="15631" y="142885" z="-2704" />
 		<grocer npcId="30063" x="19223" y="146228" z="-3069" />
+		<smith npcId="30458" x="19737" y="143122" z="-3028" />
 		<master script="DarkElfChange1" npcId="30462" x="17168" y="146720" z="-3085" />
 		<master script="DwarfBlacksmithChange1" npcId="30595" x="19712" y="143307" z="-3025" />
 		<master script="DwarfWarehouseChange1" npcId="30594" x="21017" y="144481" z="-3065" />
@@ -96,6 +98,7 @@
 	<town name="Dwarven Village" x="116176" y="-182448" z="-1400">
 		<gatekeeper npcId="30540" x="115072" y="-178176" z="-880" />
 		<grocer npcId="30519" x="116268" y="-177524" z="-880" />
+		<newbieGuide npcId="30601" x="115632" y="-177996" z="-896" />
 		<trainer npcId="30516" x="115741" y="-181645" z="-1320" classes="53,54,55,56,57" />
 		<trainer npcId="30520" x="115205" y="-180024" z="-872" classes="53,54,55" />
 		<trainer npcId="30521" x="114716" y="-180018" z="-872" classes="53,54,55" />
@@ -104,7 +107,6 @@
 		<trainer npcId="30527" x="115271" y="-182692" z="-1440" classes="53,56,57" />
 		<shop npcId="30517" x="116192" y="-181072" z="-1336" />
 		<shop npcId="30518" x="115900" y="-177316" z="-880" />
-		<newbieGuide npcId="30601" x="115632" y="-177996" z="-896" />
 		<route town="Dark Elf Village" fee="22000" />
 		<route town="Elven Village" fee="23000" />
 		<route town="Gludio" fee="32000" />
@@ -115,6 +117,7 @@
 	<town name="Elven Village" x="45487" y="49767" z="-2950">
 		<gatekeeper npcId="30146" x="46926" y="51511" z="-2976" />
 		<grocer npcId="30150" x="42766" y="50037" z="-2984" />
+		<newbieGuide npcId="30599" x="45475" y="48359" z="-3056" />
 		<trainer npcId="30155" x="45725" y="52105" z="-2792" classes="18,19,20,21,22,23,24" />
 		<trainer npcId="30156" x="44823" y="52414" z="-2792" classes="18,19,20,21,22,23,24" />
 		<trainer npcId="30157" x="45000" y="52101" z="-2792" classes="25,26,27,28" />
@@ -127,7 +130,6 @@
 		<shop npcId="30153" x="47780" y="49568" z="-2984" />
 		<shop npcId="30363" x="44476" y="47153" z="-2984" />
 		<shop npcId="31414" x="45443" y="52041" z="-2792" />
-		<newbieGuide npcId="30599" x="45475" y="48359" z="-3056" />
 		<route town="Dwarven Village" fee="23000" />
 		<route town="Gludio" fee="9200" />
 		<route town="Orc Village" fee="18000" />
@@ -136,6 +138,7 @@
 	<town name="Giran" x="82480" y="149087" z="-3350">
 		<gatekeeper npcId="30080" x="83396" y="147904" z="-3404" />
 		<grocer npcId="30081" x="80518" y="147922" z="-3506" />
+		<smith npcId="30300" x="77458" y="148169" z="-3595" />
 		<master script="DarkElfChange2" npcId="30474" x="79059" y="149457" z="-3596" />
 		<master script="DwarfBlacksmithChange2" npcId="30512" x="77659" y="148089" z="-3595" />
 		<master script="DwarfWarehouseChange2" npcId="30511" x="83263" y="146667" z="-3464" />
@@ -245,6 +248,7 @@
 		<gatekeeper npcId="30256" x="-12736" y="122816" z="-3114" />
 		<grocer npcId="30254" x="-14934" y="124468" z="-3114" />
 		<newbieGuide npcId="31077" x="-13920" y="121977" z="-2984" />
+		<smith npcId="30298" x="-15349" y="124763" z="-3113" />
 		<master script="DarkElfChange1" npcId="30297" x="-12892" y="123143" z="-3102" />
 		<master script="DwarfBlacksmithChange1" npcId="30504" x="-15190" y="124756" z="-3112" />
 		<master script="DwarfWarehouseChange1" npcId="30503" x="-13323" y="124989" z="-3118" />
@@ -289,6 +293,7 @@
 	<town name="Goddard" x="148560" y="-55904" z="-2779">
 		<gatekeeper npcId="31275" x="147966" y="-55228" z="-2728" />
 		<grocer npcId="31263" x="149312" y="-57360" z="-2966" />
+		<smith npcId="31271" x="146396" y="-58696" z="-2976" />
 		<master script="DarkElfChange2" npcId="31285" x="145080" y="-54592" z="-2965" />
 		<master script="DwarfBlacksmithChange2" npcId="31272" x="146432" y="-58784" z="-2976" />
 		<master script="DwarfWarehouseChange2" npcId="31269" x="146528" y="-57936" z="-2965" />
@@ -333,6 +338,7 @@
 	<town name="Heine" x="107568" y="218256" z="-3624">
 		<gatekeeper npcId="30899" x="111386" y="219413" z="-3536" />
 		<grocer npcId="30893" x="107141" y="216674" z="-3595" />
+		<smith npcId="30898" x="107763" y="218725" z="-3659" />
 		<master script="DwarfBlacksmithChange2" npcId="30897" x="108003" y="218963" z="-3656" />
 		<master script="DwarfWarehouseChange2" npcId="30894" x="109627" y="220168" z="-3520" />
 		<master script="ElfHumanClericChange2" npcId="30905" x="111385" y="216821" z="-3458" />
@@ -363,6 +369,7 @@
 	<town name="Hunters Village" x="116127" y="76015" z="-2729">
 		<gatekeeper npcId="30233" x="117129" y="76917" z="-2689" />
 		<grocer npcId="30301" x="116646" y="74820" z="-2581" />
+		<smith npcId="30688" x="117613" y="75310" z="-2648" />
 		<master script="DarkElfChange2" npcId="30699" x="120249" y="76031" z="-2259" />
 		<master script="DwarfBlacksmithChange2" npcId="30687" x="117649" y="75415" z="-2646" />
 		<master script="DwarfWarehouseChange2" npcId="30685" x="115647" y="77114" z="-2649" />
@@ -396,6 +403,7 @@
 	<town name="Orc Village" x="-44316" y="-113136" z="-80">
 		<gatekeeper npcId="30576" x="-45264" y="-112512" z="-240" />
 		<grocer npcId="30561" x="-43950" y="-115457" z="-194" />
+		<newbieGuide npcId="30602" x="-45032" y="-113598" z="-192" />
 		<trainer npcId="30569" x="-45952" y="-114784" z="-200" classes="44,45,46,47,48" />
 		<trainer npcId="30570" x="-45952" y="-114496" z="-200" classes="44,45,46,47,48" />
 		<trainer npcId="30571" x="-45863" y="-112621" z="-200" classes="49,50,51,52" />
@@ -407,7 +415,6 @@
 		<shop npcId="30563" x="-43114" y="-113404" z="-216" />
 		<shop npcId="30564" x="-43264" y="-112532" z="-216" />
 		<shop npcId="31424" x="-46397" y="-112935" z="-229" />
-		<newbieGuide npcId="30602" x="-45032" y="-113598" z="-192" />
 		<route town="Dark Elf Village" fee="13000" />
 		<route town="Dwarven Village" fee="17000" />
 		<route town="Elven Village" fee="18000" />
@@ -418,6 +425,7 @@
 	<town name="Oren" x="80304" y="56241" z="-1500">
 		<gatekeeper npcId="30177" x="82992" y="53171" z="-1492" />
 		<grocer npcId="30180" x="79451" y="54973" z="-1541" />
+		<smith npcId="30678" x="83684" y="55631" z="-1509" />
 		<master script="DarkElfChange2" npcId="30195" x="83201" y="55005" z="-1508" />
 		<master script="DwarfBlacksmithChange2" npcId="30677" x="83741" y="55410" z="-1508" />
 		<master script="DwarfWarehouseChange2" npcId="30676" x="81655" y="54736" z="-1504" />
@@ -460,6 +468,7 @@
 		<gatekeeper npcId="31698" x="38208" y="-48048" z="899" />
 		<gatekeeper npcId="31699" x="38384" y="-48064" z="-1151" />
 		<grocer npcId="31307" x="45120" y="-47452" z="-796" />
+		<smith npcId="31316" x="45072" y="-48784" z="-800" />
 		<master script="DarkElfChange2" npcId="31324" x="38368" y="-47096" z="-1143" />
 		<master script="DwarfWarehouseChange2" npcId="31314" x="43560" y="-48912" z="-800" />
 		<master script="ElfHumanClericChange2" npcId="31328" x="36476" y="-49032" z="-1104" />
@@ -502,6 +511,7 @@
 	<town name="Schuttgart" x="88240" y="-142736" z="-1341">
 		<gatekeeper npcId="31964" x="87048" y="-143448" z="-1293" />
 		<grocer npcId="31952" x="85753" y="-141360" z="-1528" />
+		<smith npcId="31960" x="88467" y="-139841" z="-1533" />
 		<master script="DarkElfChange2" npcId="31974" x="90559" y="-141911" z="-1527" />
 		<master script="DwarfBlacksmithChange1" npcId="32093" x="88427" y="-139823" z="-1533" />
 		<master script="DwarfBlacksmithChange2" npcId="31961" x="88405" y="-139769" z="-1533" />
@@ -554,6 +564,7 @@
 	<town name="Talking Island Village" x="-83990" y="243336" z="-3700">
 		<gatekeeper npcId="30006" x="-84108" y="244604" z="-3728" />
 		<grocer npcId="30004" x="-84204" y="240403" z="-3720" />
+		<newbieGuide npcId="30598" x="-84081" y="243227" z="-3728" />
 		<trainer npcId="30027" x="-83020" y="242553" z="-3720" classes="0,1,2,3,4,5,6,7,8,9" />
 		<trainer npcId="30028" x="-82809" y="242751" z="-3720" classes="0,1,2,3,4,5,6,7,8,9" />
 		<trainer npcId="30029" x="-83175" y="243065" z="-3720" classes="0,1,2,3,4,5,6,7,8,9" />
@@ -569,7 +580,6 @@
 		<shop npcId="30055" x="-81840" y="243534" z="-3712" />
 		<shop npcId="30283" x="-85026" y="242689" z="-3720" />
 		<shop npcId="31413" x="-85312" y="244752" z="-3725" />
-		<newbieGuide npcId="30598" x="-84081" y="243227" z="-3728" />
 		<route town="Dark Elf Village" fee="24000" />
 		<route town="Dwarven Village" fee="46000" />
 		<route town="Elven Village" fee="23000" />

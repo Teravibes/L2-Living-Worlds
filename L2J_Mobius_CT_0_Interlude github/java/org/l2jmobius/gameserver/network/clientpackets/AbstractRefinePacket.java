@@ -27,6 +27,7 @@ import java.util.Map;
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.item.Armor;
+import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.enums.ItemLocation;
@@ -142,6 +143,36 @@ public abstract class AbstractRefinePacket extends ClientPacket
 	}
 	
 	/**
+	 * @param itemId an item
+	 * @return the player level a Life Stone needs, or 0 when the item is not a Life Stone
+	 */
+	public static int lifeStonePlayerLevel(int itemId)
+	{
+		final LifeStone stone = _lifeStones.get(itemId);
+		return (stone == null) ? 0 : stone.getPlayerLevel();
+	}
+	
+	/**
+	 * @param itemId a Life Stone
+	 * @return its grade (0 none, 1 mid, 2 high, 3 top)
+	 */
+	public static int lifeStoneGrade(int itemId)
+	{
+		final LifeStone stone = _lifeStones.get(itemId);
+		return (stone == null) ? 0 : stone.getGrade();
+	}
+	
+	/**
+	 * @param itemId a Life Stone
+	 * @return its level (0 to 9)
+	 */
+	public static int lifeStoneLevel(int itemId)
+	{
+		final LifeStone stone = _lifeStones.get(itemId);
+		return (stone == null) ? 0 : stone.getLevel();
+	}
+	
+	/**
 	 * Checks player, source item, lifestone and gemstone validity for augmentation process
 	 * @param player
 	 * @param item
@@ -251,37 +282,12 @@ public abstract class AbstractRefinePacket extends ClientPacket
 			return false;
 		}
 		
-		if (item.isHeroItem())
-		{
-			return false;
-		}
-		
 		if (item.isShadowItem())
 		{
 			return false;
 		}
 		
-		if (item.isCommonItem())
-		{
-			return false;
-		}
-		
-		if (item.isEtcItem())
-		{
-			return false;
-		}
-		
 		if (item.isTimeLimitedItem())
-		{
-			return false;
-		}
-		
-		if (item.isPvp() && !PlayerConfig.ALT_ALLOW_AUGMENT_PVP_ITEMS)
-		{
-			return false;
-		}
-		
-		if (item.getTemplate().getCrystalType().isLesser(CrystalType.C))
 		{
 			return false;
 		}
@@ -300,9 +306,34 @@ public abstract class AbstractRefinePacket extends ClientPacket
 			}
 		}
 		
-		if (item.getTemplate() instanceof Weapon)
+		return augmentable(item.getTemplate());
+	}
+	
+	/**
+	 * The augmentation rules that hold for an item kind alone (the ones the Living Population bots check without an item instance).
+	 * @param template the item
+	 * @return whether items of this kind can be augmented
+	 */
+	public static boolean augmentable(ItemTemplate template)
+	{
+		if (template.isHeroItem() || template.isCommon() || (template.getDuration() >= 0) || template.isEtcItem())
 		{
-			switch (((Weapon) item.getTemplate()).getItemType())
+			return false; // hero, common, shadow, or not gear
+		}
+		
+		if (template.isPvpItem() && !PlayerConfig.ALT_ALLOW_AUGMENT_PVP_ITEMS)
+		{
+			return false;
+		}
+		
+		if (template.getCrystalType().isLesser(CrystalType.C))
+		{
+			return false;
+		}
+		
+		if (template instanceof Weapon)
+		{
+			switch (((Weapon) template).getItemType())
 			{
 				case NONE:
 				case FISHINGROD:
@@ -315,10 +346,10 @@ public abstract class AbstractRefinePacket extends ClientPacket
 				}
 			}
 		}
-		else if (item.getTemplate() instanceof Armor)
+		else if (template instanceof Armor)
 		{
 			// Only accessories can be augmented.
-			switch (item.getTemplate().getBodyPart())
+			switch (template.getBodyPart())
 			{
 				case BodyPart.LR_FINGER:
 				case BodyPart.LR_EAR:
@@ -338,7 +369,7 @@ public abstract class AbstractRefinePacket extends ClientPacket
 		}
 		
 		// blacklist check
-		if (Arrays.binarySearch(PlayerConfig.AUGMENTATION_BLACKLIST, item.getId()) >= 0)
+		if (Arrays.binarySearch(PlayerConfig.AUGMENTATION_BLACKLIST, template.getId()) >= 0)
 		{
 			return false;
 		}
@@ -406,7 +437,7 @@ public abstract class AbstractRefinePacket extends ClientPacket
 	 * @param itemGrade
 	 * @return GemStone itemId based on item grade
 	 */
-	protected static int getGemStoneId(CrystalType itemGrade)
+	public static int getGemStoneId(CrystalType itemGrade)
 	{
 		switch (itemGrade)
 		{
@@ -433,7 +464,7 @@ public abstract class AbstractRefinePacket extends ClientPacket
 	 * @param lifeStoneGrade
 	 * @return GemStone count based on item grade and life stone grade
 	 */
-	protected static int getGemStoneCount(CrystalType itemGrade, int lifeStoneGrade)
+	public static int getGemStoneCount(CrystalType itemGrade, int lifeStoneGrade)
 	{
 		switch (itemGrade)
 		{

@@ -788,7 +788,7 @@ public abstract class Creature extends WorldObject
 		}
 		
 		// A module may refuse a teleport before anything moves (a hauler cannot teleport); a refused teleport changes nothing here.
-		if (isTeleportRefused(xValue, yValue, zValue, instanceId))
+		if (isTeleportRefused(xValue, yValue, zValue, (instanceId < 0) ? getInstanceId() : instanceId)) // -1 keeps the current instance
 		{
 			return;
 		}
@@ -878,7 +878,9 @@ public abstract class Creature extends WorldObject
 	
 	/**
 	 * Asks the ON_CREATURE_TELEPORT listeners whether a teleport to this place is refused. A dead or reviving creature is never refused
-	 * (its restart must happen). Every teleport asks this; a caller that takes a fee or an item first (a gatekeeper) asks before taking it.
+	 * (its restart must happen). Every teleport asks this; a gatekeeper (TeleportHolder) also asks before taking its fee, so a listener can
+	 * be asked twice for one teleport (also for a player leaving a vehicle): keep listeners free of side effects on a "let through".
+	 * @param instanceId the destination instance, never -1 (pass the current one for "keep")
 	 * @return {@code true} if a module refuses the teleport
 	 */
 	public boolean isTeleportRefused(int x, int y, int z, int instanceId)

@@ -26,9 +26,11 @@ import org.l2jmobius.gameserver.model.events.holders.IBaseEvent;
  * <p>
  * Every teleport asks, forced ones too: a boat's oust, a zone sending a player out (boss, siege, no-restart, Olympiad stadium), an
  * instance's exit, an Olympiad port, entering and leaving observer mode. Their callers change state first (a vehicle left, an instance
- * id or a mode set), so a listener refuses only what is safe to refuse and returns {@code null} otherwise; a refusal should be
- * {@code new TerminateReturn(true, true, true)} so another listener cannot mask it. A dead or reviving creature is never asked.
- * Gatekeepers ask before taking the fee (Creature.isTeleportRefused); a skill's own items are better refused at ON_CREATURE_SKILL_USE.
+ * id or a mode set), so a listener refuses only what is safe to refuse and returns {@code null} otherwise. A refusal is
+ * {@code new TerminateReturn(true, true, true)}; a later listener can still replace it only with override set. A dead or reviving creature
+ * is never asked. Gatekeepers (TeleportHolder) ask before taking the fee; other callers that take items or adena first (Seven Signs
+ * priests, the Dimensional Rift, the Community Board teleport, wedding, some quest scripts) do not, so a listener should refuse those at
+ * their own entry (NPC talk, skill use) instead. The same teleport may be asked about twice (gatekeeper, leaving a vehicle).
  */
 public class OnCreatureTeleport implements IBaseEvent
 {

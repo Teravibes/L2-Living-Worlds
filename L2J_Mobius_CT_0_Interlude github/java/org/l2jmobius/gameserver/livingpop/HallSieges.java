@@ -1,0 +1,131 @@
+/*
+ * Copyright (c) 2013 L2jMobius
+ *
+ * This file is part of the L2J Mobius project.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package org.l2jmobius.gameserver.livingpop;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+/**
+ * The rules of a living clan's part in a siegeable clan hall (pure, no game types): which halls, who may register, which rows of the hall's guards stand
+ * in the boss's room, and who takes the hall when several clans clear the boss. The server's own registration rules are kept by CHSiegeManager.
+ */
+public final class HallSieges
+{
+	/** Fortress of Resistance (kill Bloody Lord Nurka). */
+	public static final int FORTRESS_OF_RESISTANCE = 21;
+	/** Devastated Castle (kill Gustav). */
+	public static final int DEVASTATED_CASTLE = 34;
+	/** The guards of the hall that stand within this of the boss's spawn fight with him (MANUAL: his room; the rest are met on the way, not on paper). */
+	public static final double ROOM_RADIUS = 1000.0;
+
+	private HallSieges()
+	{
+	}
+
+	/** @return whether living clans take part in this hall (the boss-kill halls; the flag, beast and mini-game halls are follow-ups) */
+	public static boolean supported(int hallId)
+	{
+		return (hallId == FORTRESS_OF_RESISTANCE) || (hallId == DEVASTATED_CASTLE);
+	}
+
+	/** @return the boss whose death ends the hall's siege (Gustav, Bloody Lord Nurka), 0 for a hall living clans stay out of */
+	public static int boss(int hallId)
+	{
+		return (hallId == DEVASTATED_CASTLE) ? 35410 : (hallId == FORTRESS_OF_RESISTANCE) ? 35375 : 0;
+	}
+
+	/**
+	 * @param clanLevel the clan's level
+	 * @param minLevel the hall's minimum clan level (ConquerableHallSiege.ini MinClanLevel)
+	 * @param realClanHere a real player's clan is registered for the hall
+	 * @param realOwner a real player's clan owns the hall (it is registered at once when the registration closes)
+	 * @return whether a living clan registers: the level, and nobody real in the hall's siege (no paper win over real players)
+	 */
+	public static boolean mayRegister(int clanLevel, int minLevel, boolean realClanHere, boolean realOwner)
+	{
+		return (clanLevel >= minLevel) && !realClanHere && !realOwner;
+	}
+
+	/**
+	 * @param rows the hall's guards as {npc id, x, y}
+	 * @param bossId the boss
+	 * @param privates the boss's own privates (npc id to count, from its template)
+	 * @return the boss's wave (npc id to count): the boss, his privates, and every guard row within {@link #ROOM_RADIUS} of the boss's row (none when the boss
+	 *         is not in the rows, as Nurka is spawned by his script)
+	 */
+	public static Map<Integer, Integer> room(List<int[]> rows, int bossId, Map<Integer, Integer> privates)
+	{
+		final Map<Integer, Integer> wave = new LinkedHashMap<>();
+		wave.put(bossId, 1);
+		privates.forEach((id, count) -> wave.merge(id, count, Integer::sum));
+		for (int[] boss : rows)
+		{
+			if (boss[0] != bossId)
+			{
+				continue;
+			}
+			for (int[] row : rows)
+			{
+				if ((row[0] != bossId) && (Math.hypot(row[1] - boss[1], row[2] - boss[2]) <= ROOM_RADIUS))
+				{
+					wave.merge(row[0], 1, Integer::sum);
+				}
+			}
+			break;
+		}
+		return wave;
+	}
+
+	/** A clan that fought the boss on paper: its chance to kill him and how long that takes. */
+	public record Entry(int clanId, double winChance, double killSeconds)
+	{
+	}
+
+	/**
+	 * Who takes the hall: each clan kills the boss at its chance; of those that do, the fastest takes the hall (the boss dies once, and the clan that did the
+	 * most to him gets the hall: the server's rule, with the quickest kill standing for the most damage). The lower clan id breaks a tie.
+	 * shortcut: the clans do not hurt each other or share the boss's HP on paper; upgrade by playing them against each other as castle sieges do.
+	 * @param entries the clans
+	 * @param dice the dice
+	 * @return the clan id, or 0 when none kills the boss (the siege ends in a draw)
+	 */
+	public static int winner(List<Entry> entries, Random dice)
+	{
+		final List<Entry> killers = new ArrayList<>();
+		for (Entry entry : entries)
+		{
+			if (dice.nextDouble() < entry.winChance())
+			{
+				killers.add(entry);
+			}
+		}
+		Entry best = null;
+		for (Entry entry : killers)
+		{
+			if ((best == null) || (entry.killSeconds() < best.killSeconds()) || ((entry.killSeconds() == best.killSeconds()) && (entry.clanId() < best.clanId())))
+			{
+				best = entry;
+			}
+		}
+		return (best == null) ? 0 : best.clanId();
+	}
+}

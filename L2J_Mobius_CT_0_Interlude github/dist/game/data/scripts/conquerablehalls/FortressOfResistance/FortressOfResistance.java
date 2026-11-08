@@ -170,6 +170,12 @@ public class FortressOfResistance extends ClanHallSiegeEngine
 	public void onSiegeEnds()
 	{
 		buildMessengerMessage();
+		// A siege that ends with Nurka alive (time out, or decided on paper by living clans) takes him away; a kill already did.
+		_nurka.stopRespawn();
+		if ((_nurka.getLastSpawn() != null) && _nurka.getLastSpawn().isSpawned())
+		{
+			_nurka.getLastSpawn().deleteMe();
+		}
 	}
 	
 	public static void main(String[] args)

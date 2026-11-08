@@ -77,6 +77,7 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 	public SiegableHall _hall;
 	public ScheduledFuture<?> _siegeTask;
 	public boolean _missionAccomplished = false;
+	private Clan _decided; // the winner a paper siege of living clans decided (endSiegeBy)
 	
 	public ClanHallSiegeEngine(int hallId)
 	{
@@ -352,7 +353,7 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 		end.addString(_hall.getName());
 		Broadcast.toAllOnlinePlayers(end);
 		
-		final Clan winner = getWinner();
+		final Clan winner = (_decided != null) ? _decided : getWinner();
 		SystemMessage finalMsg = null;
 		if (_missionAccomplished && (winner != null))
 		{
@@ -408,6 +409,62 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 		LOGGER.config("Siege of " + _hall.getName() + " scheduled for " + _hall.getSiegeDate().getTime() + ".");
 		_hall.updateSiegeStatus(SiegeStatus.REGISTERING);
 		unSpawnSiegeGuards();
+	}
+	
+	/**
+	 * Ends a running siege through the server's own end ({@link #endSiege}: owner, announcements, zone, next date) with a winner decided elsewhere: a paper
+	 * siege of living clans (LivingHallSieges), where nobody hits the boss.
+	 * @param winner the clan that takes the hall, or null for a draw
+	 */
+	public synchronized void endSiegeBy(Clan winner)
+	{
+		if (!_hall.isInSiege())
+		{
+			return;
+		}
+		
+		_decided = winner;
+		_missionAccomplished = winner != null;
+		cancelSiegeTask();
+		try
+		{
+			endSiege();
+		}
+		finally
+		{
+			_decided = null;
+			_missionAccomplished = false;
+		}
+	}
+	
+	/**
+	 * @return the siege guards of this hall as {npc id, x, y} rows (clanhall_siege_guards), read from the database
+	 */
+	public List<int[]> guardRows()
+	{
+		final List<int[]> rows = new ArrayList<>();
+		try (Connection con = DatabaseFactory.getConnection();
+			PreparedStatement ps = con.prepareStatement(SQL_LOAD_GUARDS))
+		{
+			ps.setInt(1, _hall.getId());
+			try (ResultSet rset = ps.executeQuery())
+			{
+				while (rset.next())
+				{
+					rows.add(new int[]
+					{
+						rset.getInt("npcId"),
+						rset.getInt("x"),
+						rset.getInt("y")
+					});
+				}
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning(getName() + ": Could not read siege guards!");
+		}
+		return rows;
 	}
 	
 	@Override

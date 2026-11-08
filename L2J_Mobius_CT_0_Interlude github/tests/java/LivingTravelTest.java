@@ -3662,6 +3662,9 @@ public class LivingTravelTest
 			}
 		}
 		check("some quest hunts map to Tanor Canyon, which a level 40 bot now hunts where it stands (" + tanorHunts + ")", tanorHunts > 0);
+		// A level 11 Dwarf that outgrew its newbie grounds hunts on its own land (Abandoned Coal Mines from 11), not across the map at Talking Island.
+		final ZoneChooser.Choice dwarf11 = ZoneChooser.choose(new ZoneChooser.Situation(11, "Dwarf", shipped.zone("Dwarven Village newbie grounds"), shipped.town("Dwarven Village"), 0L, null, 0, null, true, false), shipped, null);
+		check("a level 11 Dwarf with no adena and no scroll leaves its newbie grounds for Abandoned Coal Mines (" + ((dwarf11 == null) ? "none" : dwarf11.zone().name()) + ")", (dwarf11 != null) && dwarf11.zone().name().equals("Abandoned Coal Mines"));
 		// FPC-434: a Rogue on Path to a Rogue's Cat's Eye Bandit hunt starts its spans from the Abandoned Camp spot nearest the bandits, not the one nearest where it stands.
 		final ColdQuest.Plan rogue = actual.plan(403);
 		int bandits = -1;

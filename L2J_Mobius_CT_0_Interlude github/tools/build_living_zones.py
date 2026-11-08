@@ -68,7 +68,7 @@ ZONES = [
     ("Swampland", 12, 16),
     ("The Immortal Plateau", 11, 15),
     ("Frozen Waterfall", 13, 17),
-    ("Abandoned Coal Mines", 12, 17),
+    ("Abandoned Coal Mines", 11, 17),
     ("Western Mining Zone (Central Shore)", 12, 16),
     ("Fellmere Harvesting Grounds", 14, 18),
     ("Elven Ruins", 15, 20),

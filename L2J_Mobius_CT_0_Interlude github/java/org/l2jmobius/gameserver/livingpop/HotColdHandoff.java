@@ -1569,13 +1569,23 @@ public class HotColdHandoff
 	{
 		for (Map.Entry<Integer, Long> item : bot.takeQuestItems().entrySet())
 		{
-			player.getInventory().addItem(ItemProcessType.REWARD, item.getKey(), (int) Math.min(Integer.MAX_VALUE, item.getValue()), player, null); // a pet quest's collar or flute, a side quest's reward items and adena (the next capture puts them in the row)
 			if (ColdLife.STRIDER_ITEMS.contains(item.getKey()))
 			{
-				// Q421: Mimyu takes the Dragonflute (the bugle's id - 922) and the bugle carries the pet's level and experience (as syncPet gives a collar's).
-				player.getInventory().destroyItemByItemId(ItemProcessType.QUEST, item.getKey() - 922, 1, player, null);
+				// Q421: Mimyu takes the Dragonflute (the bugle's id - 922) with its hatchling put away, then gives the bugle, which carries the pet's level and experience (syncPet).
+				if ((player.getSummon() != null) && player.getSummon().isPet())
+				{
+					player.getSummon().unSummon(player);
+				}
+				if (player.getInventory().destroyItemByItemId(ItemProcessType.QUEST, item.getKey() - 922, 1, player, null) == null)
+				{
+					LOGGER.warning("LivingPopulation: " + bot.getName() + " has no Dragonflute " + (item.getKey() - 922) + " for the Dragon Bugle; the swap is skipped");
+					continue; // no half swap: the live character keeps what it has, the next capture reads it back
+				}
+				player.getInventory().addItem(ItemProcessType.REWARD, item.getKey(), 1, player, null);
 				syncPet(bot, player);
+				continue;
 			}
+			player.getInventory().addItem(ItemProcessType.REWARD, item.getKey(), (int) Math.min(Integer.MAX_VALUE, item.getValue()), player, null); // a pet quest's collar or flute, a side quest's reward items and adena (the next capture puts them in the row)
 		}
 		final long[] reward = bot.takeQuestReward();
 		if (reward != null)

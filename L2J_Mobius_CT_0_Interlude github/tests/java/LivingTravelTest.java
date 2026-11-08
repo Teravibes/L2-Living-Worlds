@@ -3842,6 +3842,14 @@ public class LivingTravelTest
 		final List<String> striderTexts = striderLog.stream().map(DecisionLog.Event::text).toList();
 		check("the Star flute (3501) became the Dragon Bugle of Star (4423) with the pet's level and experience kept, and the log says so", (grown.getItems().carried().getOrDefault(4423, 0L) == 1L) && (grown.getItems().carried().getOrDefault(3501, 0L) == 0L) && "55:1234567".equals(grown.getPet()) && striderTexts.contains("Finished Little Wing's Big Adventure: the hatchling became a Star Strider"));
 		check("the finished bot does not take Q421 again, and the bugle calls no fighting pet", !ColdLife.wantsStrider(grown) && !ColdLife.PET_ITEMS.contains(4423) && ColdLife.PET_KEPT.contains(4423));
+		final ColdBot stored = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		stored.setId(hatchId);
+		stored.setPetRun(ColdLife.PET_DONE);
+		stored.setPet("55:9");
+		stored.setItems(BotItems.decode(null, "3500:1")); // a town visit put its kept flute in the warehouse
+		final boolean startsFromWarehouse = ColdLife.wantsStrider(stored);
+		runUntil(stored, 0L, striderContext, new ArrayList<>(), b -> b.questDone(421));
+		check("a flute in the warehouse still starts Q421 and the swap takes it from there", startsFromWarehouse && (stored.getItems().held().getOrDefault(4422, 0L) == 1L) && (stored.getItems().held().getOrDefault(3500, 0L) == 0L));
 		final ColdBot hotGrown = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
 		hotGrown.setId(hatchId);
 		hotGrown.setPetRun(ColdLife.PET_DONE);
@@ -5478,6 +5486,9 @@ public class LivingTravelTest
 		check("the bag holds what it did not wear and what it took off", bot.getItems().carried().equals(Map.of(10, 1L, 12, 1L, 13, 1L, 50, 1L)));
 		check("it says what it picked up", log.stream().anyMatch(e -> e.text().equals("Picked up Bow, Helmet, Sword of D while hunting")));
 		check("a D sword it can wear at 20 is kept for later", ColdLife.keep(bot, context).equals(Map.of(13, 1L)));
+		final ColdBot strider = bot(15, "Near Woods", 0L, 10L, 2L, 5000);
+		strider.getItems().takeIn(4423, 1L);
+		check("a Dragon Bugle is kept, not sold at the next town visit", ColdLife.keep(strider, context).getOrDefault(4423, 0L) == 1L);
 		check("what it does not keep counts toward its purse", bot.getItemsWorth() == (100L + 2000L + 750L));
 
 		ColdLife.pickUp(bot, Map.of(IRON_ORE, 20L), context, log);

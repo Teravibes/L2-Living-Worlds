@@ -4137,14 +4137,14 @@ public final class ColdLife
 	/** The race order of Q419's slayer lists (3418 + this index) and of its pet quest ids in pet_quests.tsv (41900 + this index). */
 	private static final List<String> PET_RACES = List.of("Human", "Elf", "DarkElf", "Orc", "Dwarf");
 
-	/** @return the flute the bot's row holds when it holds exactly one flute (Q00421: three flutes of any kind in total count as the wrong number), else 0 */
+	/** @return the flute the bot holds (bag and warehouse: a town visit stores kept items) when it holds exactly one flute (Q00421: flutes of any kind in total), else 0 */
 	public static int fluteOf(ColdBot bot)
 	{
 		int flute = 0;
 		long count = 0;
 		for (int id : List.of(3500, 3501, 3502))
 		{
-			final long have = bot.getItems().carried().getOrDefault(id, 0L);
+			final long have = bot.getItems().held().getOrDefault(id, 0L);
 			flute = (have > 0) ? id : flute;
 			count += have;
 		}
@@ -4770,6 +4770,7 @@ public final class ColdLife
 	 * Q421's last stop: Mimyu takes the Dragonflute and gives the Dragon Bugle of its id + 922 (Q00421: giveItems(i + 922) at the flute's enchant level, the pet's
 	 * level), and the pet keeps its level and experience (the row's pet text is untouched). A hot bot's live character is swapped by HotColdHandoff
 	 * (the bugle is held for it; it takes the flute out); the next capture reads both back.
+	 * Not atomic when hot: the quest is marked done here, the live swap follows in giveQuestReward right after advance (both paths).
 	 * shortcut: the strider is no fighting pet in the model (it is a mount, it earns nothing more), its level and experience stay as they were, upgrade if mounts ever matter.
 	 */
 	private static void striderSwap(ColdBot bot, List<DecisionLog.Event> events)
@@ -6158,7 +6159,7 @@ public final class ColdLife
 		final boolean hasPet = PET_ITEMS.stream().anyMatch(held::containsKey);
 		for (Map.Entry<Integer, Long> entry : held.entrySet())
 		{
-			if (PET_ITEMS.contains(entry.getKey()) || (hasPet && (PET_FOODS.contains(entry.getKey()) || PET_REVIVE_ITEMS.contains(entry.getKey()))))
+			if (PET_KEPT.contains(entry.getKey()) || (hasPet && (PET_FOODS.contains(entry.getKey()) || PET_REVIVE_ITEMS.contains(entry.getKey()))))
 			{
 				keep.merge(entry.getKey(), entry.getValue(), Long::sum);
 			}

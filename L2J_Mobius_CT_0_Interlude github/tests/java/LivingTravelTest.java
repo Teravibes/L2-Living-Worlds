@@ -839,6 +839,17 @@ public class LivingTravelTest
 		final LivingGear.Change next = LivingGear.gapWish(gear("weapon:13,chest:60"), WARRIOR, 40, window, items, Set.of());
 		check("a D chest at level 40 saves for the C chest", (next != null) && (next.piece().itemId() == 61));
 		check("a locked slot is no gap this visit", LivingGear.gapWish(gear("weapon:13,chest:60"), WARRIOR, 40, window, items, Set.of(LivingGear.Slot.CHEST)) == null);
+
+		// An unarmed bot whose wish (the 25,000 D sword) is out of reach buys the weapon it can afford now, of any grade; the wish replaces it later.
+		final Map<LivingGear.Slot, Integer> bare = gear("chest:22,legs:23");
+		final LivingGear.Change stopGap = LivingGear.bridgeWeapon(bare, WARRIOR, 25, 0L, 3000L, window, items);
+		check("an unarmed bot out of reserve still buys the cheapest usable weapon it can afford", (stopGap != null) && (stopGap.piece().itemId() == 11) && (bare.get(LivingGear.Slot.WEAPON) == 11));
+		check("with no money for any weapon it buys none", LivingGear.bridgeWeapon(gear("chest:22"), WARRIOR, 25, 1000L, 1000L, window, items) == null);
+		final LivingGear.Change rich = LivingGear.bridgeWeapon(gear("chest:22"), WARRIOR, 25, 30_000L, 30_000L, window, items);
+		check("within its reserve it buys the best weapon it can afford (the D sword)", (rich != null) && (rich.piece().itemId() == 13));
+		check("an armed bot gets no bridge", LivingGear.bridgeWeapon(gear("weapon:10"), WARRIOR, 25, 30_000L, 30_000L, window, items) == null);
+		final List<LivingGear.Change> later = LivingGear.fillGaps(bare, WARRIOR, 25, 30_000L, window, items, Set.of());
+		check("the wish replaces the bridge once it is affordable, selling the bridge", later.stream().anyMatch(c -> (c.slot() == LivingGear.Slot.WEAPON) && (c.piece().itemId() == 13) && c.removed().contains(11)));
 	}
 
 	/** FPC-351: after the payback picks, the money left buys any other good upgrade it can afford, within its grade. */

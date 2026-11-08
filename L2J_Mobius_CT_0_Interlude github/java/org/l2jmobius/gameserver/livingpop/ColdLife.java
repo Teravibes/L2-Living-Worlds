@@ -5247,6 +5247,16 @@ public final class ColdLife
 				};
 			}
 		}
+		final LivingGear.Change bridge = bridgeFor(bot, town, context, fit, adena, full, offers);
+		if (bridge != null)
+		{
+			return new String[]
+			{
+				"Wears no weapon: can afford " + bridge.piece().name() + " for " + DecisionLog.num(bridge.price()) + " adena until its wished weapon is within reach",
+				null,
+				"gear-" + bridge.piece().itemId()
+			};
+		}
 		if (!affordable.isEmpty())
 		{
 			saveForGrade(bot, ahead, full);
@@ -5744,6 +5754,7 @@ public final class ColdLife
 				}
 			}
 		}
+		adena -= buyBridge(bot, town, context, gear, fit, Math.min(ColdEconomy.MAX_ADENA, adena + sold), locked, events, old);
 		wishFor(bot, town, context, gear, fit, now);
 		if (!broke.isEmpty())
 		{
@@ -5766,6 +5777,71 @@ public final class ColdLife
 		EconomyLedger.get().money(EconomyLedger.Flow.TRADER_SALES, bot, town.name(), traded);
 		bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, Math.max(0L, adena + sold)));
 		setGear(bot, gear, shop);
+	}
+
+	/**
+	 * The stop-gap weapon an unarmed bot (its shadow weapon wore out, no coupon) can buy in this town, or null: the best it can afford above its
+	 * reserve, else the cheapest it can afford out of its reserve (a player never hunts without a weapon). Not while its coupons cover the weapon.
+	 * @param cash what it has (its purse less the supplies it buys first)
+	 * @param budget what it may spend above its reserve
+	 */
+	private static LivingGear.Change bridgeFor(ColdBot bot, Town town, Context context, LivingGear.Fit fit, long cash, long budget, List<LivingGear.Offer> offers)
+	{
+		final GearShop shop = context.gear();
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		if ((shop == null) || (gear.get(LivingGear.Slot.WEAPON) != null) || (weaponCover(bot, town, context, gear, fit) == GearRules.Cover.COUPONS))
+		{
+			return null;
+		}
+		return LivingGear.bridgeWeapon(gear, fit, bot.getLevel(), Math.max(0L, budget - bot.getGradeReserve()), cash, offers, shop.items());
+	}
+
+	/**
+	 * Buys the stop-gap weapon of {@link #bridgeFor} on a town visit, with the second-hand stock as the other gear buys. The wish stays and
+	 * replaces it later through the normal upgrade path (the bridge is sold like any replaced piece).
+	 * shortcut: a piece the bridge displaces (a two-hander over a shield) goes to the vendor or trader, not the clan warehouse or a crystallizer; a class with a shield wears one-handers, so it does not occur, upgrade if it does.
+	 * @param cash its adena once the sales are counted
+	 * @return the adena it paid, less what the displaced piece sold for
+	 */
+	private static long buyBridge(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, long cash, Set<LivingGear.Slot> locked, List<DecisionLog.Event> events, List<String> old)
+	{
+		final GearShop shop = context.gear();
+		if ((shop == null) || locked.contains(LivingGear.Slot.WEAPON) || (gear.get(LivingGear.Slot.WEAPON) != null) || (weaponCover(bot, town, context, gear, fit) == GearRules.Cover.COUPONS))
+		{
+			return 0L;
+		}
+		final List<LivingGear.Offer> inShops = offersIn(shop, town);
+		final List<LivingGear.Offer> offers = withUsed(inShops, town, context, shop);
+		final Map<Integer, Long> secondHand = usedOffers(inShops, offers);
+		final long budget = Math.max(0L, upgradeBudget(bot, cash, context) - bot.getGradeReserve());
+		final LivingGear.Change change = LivingGear.bridgeWeapon(gear, fit, bot.getLevel(), budget, cash, offers, shop.items());
+		if (change == null)
+		{
+			return 0L;
+		}
+		boolean usedStock = false;
+		if (usedHere(secondHand, change))
+		{
+			usedStock = context.storage().buyUsed(bot, town.name(), change.piece().itemId(), change.price());
+			if (!usedStock && !alsoSold(inShops, change))
+			{
+				undo(gear, change, shop.items()); // gone from the stock and no shop sells it at that price
+				return 0L;
+			}
+		}
+		final boolean outOfReserve = change.price() > budget;
+		events.add(new DecisionLog.Event(null, "Wore no weapon: bought " + LivingGear.describe(change, fit) + (usedStock ? " second-hand" : "") + " in " + town.name() + " for " + DecisionLog.num(change.price()) + " adena as a stop-gap" + (outOfReserve ? " (out of its reserve: a bot never hunts unarmed)" : "")));
+		long paid = change.price();
+		for (int itemId : change.removed())
+		{
+			final LivingGear.Piece piece = shop.items().piece(itemId);
+			if (piece != null)
+			{
+				old.add(piece.name());
+				paid -= sellOldPiece(bot, itemId, piece, town, context)[0];
+			}
+		}
+		return paid;
 	}
 
 	/** Takes a piece back off and puts on again what it replaced (in its own slot, a full-body chest's legs, a two-hander's shield). */

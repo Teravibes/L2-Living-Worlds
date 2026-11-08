@@ -39,6 +39,7 @@ import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.data.SpawnTable;
 import org.l2jmobius.gameserver.model.actor.Npc;
+import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
@@ -479,6 +480,34 @@ public class DimensionalRiftManager
 		}
 		
 		return (count < (_rooms.get(type).size() - 1));
+	}
+	
+	/**
+	 * @param type the area 1-6
+	 * @return whether a real player (a character with a client, not a bot) stands in any room of the area: the cold bots' paper rift runs keep out of it
+	 */
+	public boolean hasPlayerInside(byte type)
+	{
+		final Map<Byte, DimensionalRiftRoom> rooms = _rooms.get(type);
+		if (rooms == null)
+		{
+			return false;
+		}
+		for (Player player : World.getInstance().getPlayers())
+		{
+			if ((player == null) || !player.isOnline() || (player.getClient() == null) || player.isBuddyBot())
+			{
+				continue;
+			}
+			for (DimensionalRiftRoom room : rooms.values())
+			{
+				if (room.checkIfInZone(player.getX(), player.getY(), player.getZ()))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 	
 	public List<Byte> getFreeRooms(byte type)

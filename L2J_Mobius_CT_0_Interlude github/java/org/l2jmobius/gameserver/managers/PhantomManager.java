@@ -8432,8 +8432,8 @@ public class PhantomManager implements IXmlReader
 		Player best = null;
 		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE))
 		{
-			final boolean bot = isPhantom(p);
-			if ((!bot && !againstPlayers) || p.isDead() || p.isGM() || (p.getPvpFlag() != 0) || p.isInDuel() || p.isInOlympiadMode() || (p.getInstanceId() != 0) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP) || !validPvpOpponent(phantom, p))
+			// Only a living-population bot counts as a bot: isPhantom is also true for a real player's own character on autopilot.
+			if (!ColdKarma.mayTarget(isLivingPopulation(p), againstPlayers) || p.isDead() || p.isGM() || (p.getPvpFlag() != 0) || p.isInDuel() || p.isInOlympiadMode() || (p.getInstanceId() != 0) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP) || !validPvpOpponent(phantom, p))
 			{
 				continue;
 			}

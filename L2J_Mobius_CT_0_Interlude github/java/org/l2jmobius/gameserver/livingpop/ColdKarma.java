@@ -120,6 +120,16 @@ public final class ColdKarma
 	}
 
 	/**
+	 * @param livingBot whether the target is a living-population bot (not a real player, and not a real player's character on autopilot)
+	 * @param againstPlayers module.ini BotPkPlayers
+	 * @return whether a player killer may pick it: a bot always, anything else (a real player, an autopilot) only when BotPkPlayers is on
+	 */
+	public static boolean mayTarget(boolean livingBot, boolean againstPlayers)
+	{
+		return livingBot || againstPlayers;
+	}
+
+	/**
 	 * @param killerLevel the aggressor's level
 	 * @param victimLevel the target's level
 	 * @param victimKarma the target's karma (a red name is fair game and gives no PK)

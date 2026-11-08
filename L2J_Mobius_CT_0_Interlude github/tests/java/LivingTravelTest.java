@@ -33,6 +33,8 @@ import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
+import org.l2jmobius.gameserver.livingpop.Revenge;
+import org.l2jmobius.gameserver.livingpop.ColdRevenge;
 import org.l2jmobius.gameserver.livingpop.ClanLife;
 import org.l2jmobius.gameserver.livingpop.ColdFishing;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
@@ -190,6 +192,7 @@ public class LivingTravelTest
 		testClanmateParties();
 		testTraitsAndPartners();
 		testClanMembership();
+		testRevenge();
 		testClanQuests();
 		testClanQuestReplay();
 		testClanQuestRuns();
@@ -7423,6 +7426,122 @@ public class LivingTravelTest
 		check("buffs are on before a death", ColdLife.activeNewbieBuffs(inGuide, until - 1L).length == 3);
 		inGuide.setNewbieBuff(0L, 0);
 		check("and gone after one", ColdLife.activeNewbieBuffs(inGuide, until - 1L).length == 0);
+	}
+
+	private static ColdBot revengeBot(long id, String name, int level, long clan)
+	{
+		final ColdBot b = bot(level, "Near Woods", 1_000L, 10L, 2L, 5000);
+		b.setId(id);
+		b.setName(name);
+		b.setClanId(clan);
+		return b;
+	}
+
+	/** Revenge, calls for help, corpse camping: the pure rules, the list on the row, and the cold paper fight. */
+	private static void testRevenge() throws Exception
+	{
+		final Revenge.Settings on = Revenge.DEFAULTS;
+		final long hour = 3_600_000L;
+		check("any bot is remembered, a real player only when it started the fight", Revenge.recordable(false, false) && Revenge.recordable(true, true) && !Revenge.recordable(true, false));
+		final Revenge list = new Revenge();
+		check("a killer is remembered once and counted", (list.killedBy(false, 7L, "Rex", 1_000L, hour) == 1) && (list.killedBy(false, 7L, "Rex", 2_000L, hour) == 2) && (list.entries(2_000L, hour).size() == 1));
+		check("a real player and a bot with the same id are different killers", (list.killedBy(true, 7L, "Rex", 3_000L, hour) == 1) && (list.entries(3_000L, hour).size() == 2));
+		check("a killer expires by the wall clock", list.entries(3_000L + hour + 1L, hour).isEmpty() && (list.find(false, 7L, 3_000L + hour + 1L, hour) == null));
+		final Revenge many = new Revenge();
+		for (long i = 1; i <= 8; i++)
+		{
+			many.killedBy(false, i, "K" + i, i * 10L, hour);
+		}
+		check("the list is bounded and forgets the oldest killer", (many.entries(100L, hour).size() == Revenge.MAX_ENTRIES) && (many.find(false, 1L, 100L, hour) == null) && (many.find(false, 8L, 100L, hour) != null));
+		final Revenge saved = new Revenge();
+		saved.loadJson(org.l2jmobius.gameserver.modules.Json.parse(many.toJson()));
+		check("the list survives saving", saved.entries(100L, hour).size() == Revenge.MAX_ENTRIES);
+		// Eligibility.
+		check("a fair, legal, lone target is attacked", Revenge.mayAttack(on, false, false, 1_000L, 2_000L, true, 0, 20, 20, 100));
+		check("not when it is not legal to attack, not alone, hurt, too strong, or the wrong kind", !Revenge.mayAttack(on, false, false, 1_000L, 2_000L, false, 0, 20, 20, 100) && !Revenge.mayAttack(on, false, false, 1_000L, 2_000L, true, 1, 20, 20, 100)
+			&& !Revenge.mayAttack(on, false, false, 1_000L, 2_000L, true, 0, 20, 20, 50) && !Revenge.mayAttack(on, false, false, 1_000L, 2_000L, true, 0, 20, 26, 100) && !Revenge.mayAttack(on, false, true, 1_000L, 2_000L, true, 0, 20, 20, 100));
+		check("not after the grudge expired, nor with revenge off", !Revenge.mayAttack(on, false, false, 1_000L, 1_000L + on.ttlMs() + 1L, true, 0, 20, 20, 100) && !Revenge.mayAttack(new Revenge.Settings(false, true, false, hour, hour, 2, 3, 1800, 3), false, false, 1_000L, 2_000L, true, 0, 20, 20, 100));
+		// Help.
+		check("a bot shouts when it expects to lose, not when it expects to win, and not twice in a minute", Revenge.shouldCallForHelp(on, 0.3, 0L, 100_000L) && !Revenge.shouldCallForHelp(on, 0.7, 0L, 100_000L) && !Revenge.shouldCallForHelp(on, 0.3, 90_000L, 100_000L) && Revenge.shouldCallForHelp(on, 0.3, 30_000L, 100_000L));
+		check("a call carries only so far and not to another height", Revenge.inHelpRange(1_700.0, 100, 1800) && !Revenge.inHelpRange(1_900.0, 0, 1800) && !Revenge.inHelpRange(500.0, 900, 1800) && !Revenge.shouldCallForHelp(new Revenge.Settings(true, false, false, hour, hour, 2, 3, 1800, 3), 0.1, 0L, 100_000L));
+		check("helpers change the odds", Revenge.winChance(12, 0, 13, 0) < 0.5 && Revenge.winChance(12, 1, 13, 0) > 0.5);
+		// Camping and giving up: off by default, bots only.
+		final Revenge.Settings camp = new Revenge.Settings(true, true, true, hour, 600_000L, 2, 3, 1800, 3);
+		check("corpse camping is off by default", !Revenge.DEFAULTS.corpseCamping() && !Revenge.shouldCamp(on, 5, true) && !Revenge.shouldGiveUp(on, 9, true));
+		check("it camps a bot that keeps coming back, never a real player", Revenge.shouldCamp(camp, 2, true) && !Revenge.shouldCamp(camp, 1, true) && !Revenge.shouldCamp(camp, 5, false));
+		check("a camped bot gives up after the set deaths, and only to a bot", Revenge.shouldGiveUp(camp, 3, true) && !Revenge.shouldGiveUp(camp, 2, true) && !Revenge.shouldGiveUp(camp, 9, false));
+		final Revenge waiting = new Revenge();
+		waiting.startCamp(9L, 5_000L);
+		check("a camp ends by the clock", (waiting.campVictim(4_999L) == 9L) && (waiting.campVictim(5_000L) == 0L));
+
+		// The cold paper fight: Rex (12) killed Max (12) once; Max hunts the same zone, with a clanmate who comes to help.
+		final ColdLife.Context life = riskyContext(0.0, 0L);
+		final Random always = new Random()
+		{
+			@Override
+			protected int next(int bits)
+			{
+				return 0; // every roll is 0.0: the fight happens and the first side wins
+			}
+		};
+		final List<Integer> grudges = new ArrayList<>();
+		final ColdRevenge cold = new ColdRevenge(always, row -> { }, (victim, killer) -> grudges.add(victim * 1000 + killer));
+		final ColdBot max = revengeBot(1L, "Max", 12, 5L);
+		final ColdBot rex = revengeBot(2L, "Rex", 13, 6L);
+		final ColdBot pal = revengeBot(3L, "Pal", 12, 5L);
+		for (ColdBot b : List.of(max, rex, pal))
+		{
+			b.setExpIntoLevel(50_000L);
+		}
+		final long wall = 10_000_000L;
+		max.getRevenge().killedBy(false, 2L, "Rex", wall - 1_000L, on.ttlMs());
+		check("a bot with a score to settle fights the killer in its zone", cold.pass(60_000L, wall, List.of(max, rex, pal), life) == 1);
+		check("a losing side pulled in its clanmate", max.getDecisions().toJson().contains("Called its clanmates for help against Rex") && pal.getDecisions().toJson().contains("Came to help Max against Rex"));
+		check("the loser paid a death and remembers the winner, the winner forgot the score", (rex.getDeaths() == 1) && (rex.getExpIntoLevel() < 50_000L) && (rex.getRevenge().find(false, 1L, wall, on.ttlMs()) != null) && (max.getRevenge().find(false, 2L, wall, on.ttlMs()) == null));
+		check("the clans' grudge grew (victim clan toward killer clan)", grudges.equals(List.of(6 * 1000 + 5)));
+		check("the revenge list is on the row, so it survives the handoff and a restart", saveAndReload(rex).getRevenge().find(false, 1L, wall, on.ttlMs()) != null);
+		check("the pass waits between runs", cold.pass(70_000L, wall + 1_000L, List.of(max, rex, pal), life) == 0);
+		check("nothing happens with revenge off", offPass(life) == 0);
+		// Camping and giving up, switched on.
+		Revenge.setSettings(new Revenge.Settings(true, true, true, hour, 600_000L, 1, 1, 1800, 3));
+		try
+		{
+			final ColdBot hunter = revengeBot(4L, "Hunter", 20, 0L);
+			final ColdBot prey = revengeBot(5L, "Prey", 18, 0L);
+			prey.setExpIntoLevel(50_000L);
+			prey.getRevenge().killedBy(false, 4L, "Hunter", wall - 1_000L, hour); // it has died to Hunter before
+			hunter.getRevenge().killedBy(false, 5L, "Prey", wall - 1_000L, hour); // and Hunter's list names it, so they meet
+			new ColdRevenge(always, row -> { }, (a, b) -> { }).pass(60_000L, wall, List.of(hunter, prey), life);
+			check("the camper waits for the bot that keeps coming back", hunter.getRevenge().campVictim(wall) == 5L);
+			check("the victim gives up the zone and the revenge after enough deaths", prey.getRisk().avoids("Near Woods", 60_000L) && (prey.getRevenge().find(false, 4L, wall, hour) == null));
+		}
+		finally
+		{
+			Revenge.setSettings(null);
+		}
+	}
+
+	private static int offPass(ColdLife.Context life) throws Exception
+	{
+		Revenge.setSettings(new Revenge.Settings(false, true, false, 1L, 1L, 2, 3, 1800, 3));
+		try
+		{
+			final ColdBot a = revengeBot(1L, "A", 12, 0L);
+			final ColdBot b = revengeBot(2L, "B", 12, 0L);
+			a.getRevenge().killedBy(false, 2L, "B", 1L, 1_000_000L);
+			return new ColdRevenge(new Random(1), row -> { }, (x, y) -> { }).pass(1L, 1_000_000_000L, List.of(a, b), life);
+		}
+		finally
+		{
+			Revenge.setSettings(null);
+		}
+	}
+
+	private static ColdBot saveAndReload(ColdBot bot)
+	{
+		final ColdBot copy = new ColdBot();
+		copy.setStatsJson(bot.getStatsJson());
+		return copy;
 	}
 
 	private static void check(String label, boolean condition)

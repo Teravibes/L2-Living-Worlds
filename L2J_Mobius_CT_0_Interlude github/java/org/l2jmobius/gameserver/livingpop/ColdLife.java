@@ -4258,6 +4258,19 @@ public final class ColdLife
 	public static final long DRY_ZONE_MS = 30L * 60 * 1000;
 
 	/**
+	 * The bot stays away from a zone for a while (the same state a zone it fled or found dry puts it in): the planner moves it to another zone that fits.
+	 * @param bot the bot
+	 * @param zoneName the zone to leave
+	 * @param now the sim time
+	 * @param avoidMs how long it stays away
+	 */
+	public static void avoidZone(ColdBot bot, String zoneName, long now, long avoidMs)
+	{
+		final ColdRisk.State risk = bot.getRisk();
+		bot.setRisk(new ColdRisk.State(risk.huntedSinceRestMs(), risk.deathZone(), risk.zoneDeaths(), risk.lastDeathAt(), zoneName, now + avoidMs));
+	}
+
+	/**
 	 * A zone where the bot finds nothing it can fight (FPC-438): its hunting time there since its last kill adds up, and past
 	 * {@link #DRY_ZONE_MS} it stays away from the zone for the risk's avoid time (ColdRisk avoidZone), so the planner moves it to
 	 * another zone that fits. A kill, or another zone, starts the count again.
@@ -4288,8 +4301,7 @@ public final class ColdLife
 		}
 		bot.setDry(null, 0L);
 		final long avoidMs = ((context != null) && (context.risk() != null)) ? context.risk().avoidMs() : 3_600_000L;
-		final ColdRisk.State risk = bot.getRisk();
-		bot.setRisk(new ColdRisk.State(risk.huntedSinceRestMs(), risk.deathZone(), risk.zoneDeaths(), risk.lastDeathAt(), zone.name(), now + avoidMs));
+		avoidZone(bot, zone.name(), now, avoidMs);
 		events.add(new DecisionLog.Event(null, "Found nothing it could fight in " + zone.name() + " for " + minutes(dry) + " of hunting: stays away from it for " + minutes(avoidMs) + " and hunts another zone"));
 		return true;
 	}

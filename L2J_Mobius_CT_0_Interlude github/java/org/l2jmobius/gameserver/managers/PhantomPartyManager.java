@@ -7241,7 +7241,6 @@ public class PhantomPartyManager
 	private Player defendTarget(Member state, long now, boolean selfOnly)
 	{
 		final Player npc = state.npc;
-		final int radius = FakePlayersConfig.PHANTOM_PVP_DEFEND_RADIUS;
 		final List<Player> protectedList = new ArrayList<>();
 		protectedList.add(npc); // self-defense always applies
 		if (!selfOnly)
@@ -7271,7 +7270,7 @@ public class PhantomPartyManager
 						continue;
 					}
 					final Player mate = (Player) victim;
-					if ((mate != npc) && !mate.isDead() && (npc.calculateDistance2D(mate) <= radius) && PhantomManager.sameClanOrAlly(npc, mate) && !protectedList.contains(mate))
+					if ((mate != npc) && !mate.isDead() && pm.withinDefendRange(npc, mate, now) && PhantomManager.sameClanOrAlly(npc, mate) && !protectedList.contains(mate))
 					{
 						protectedList.add(mate);
 					}
@@ -7283,7 +7282,7 @@ public class PhantomPartyManager
 		final PhantomManager manager = PhantomManager.getInstance();
 		for (Player prot : protectedList)
 		{
-			if ((prot == null) || prot.isDead() || (npc.calculateDistance2D(prot) > radius))
+			if ((prot == null) || prot.isDead() || !manager.withinDefendRange(npc, prot, now))
 			{
 				continue;
 			}

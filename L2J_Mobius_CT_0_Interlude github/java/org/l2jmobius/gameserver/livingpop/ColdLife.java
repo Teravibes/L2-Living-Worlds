@@ -3570,7 +3570,7 @@ public final class ColdLife
 			{
 				if (side.getKey() == FRAGMENT_QUEST)
 				{
-					wantsFragments = wantsFragments(bot); // not drawn by its pay (it pays nothing but the fragments): taken when the bot wants them
+					wantsFragments = wantsFragments(bot, now); // not drawn by its pay (it pays nothing but the fragments): taken when the bot wants them
 					continue;
 				}
 				final double ratio = sideWorthRatio(bot, side.getKey(), context);
@@ -3585,6 +3585,7 @@ public final class ColdLife
 		}
 		if (wantsFragments)
 		{
+			// shortcut: the forced pick skips sideWorthRatio, questerTrait and the weights (Q634 pays only fragments, which the ratio cannot value); upgrade by pricing a fragment against the rift's loot
 			final ColdQuest.State state = new ColdQuest.State(List.of(FRAGMENT_QUEST), 0, new HashMap<>());
 			bot.setSideRun(state.encode());
 			events.add(new DecisionLog.Event(null, "Takes the quest " + ColdQuest.name(context.quests(), state) + " for fragments to enter the Dimensional Rift"));
@@ -3611,6 +3612,8 @@ public final class ColdLife
 
 	/** Q634 In Search of Fragments of Dimension: the side quest whose fragments pay the Dimensional Rift entry (DimensionalRifts.FRAGMENT). */
 	public static final int FRAGMENT_QUEST = 634;
+	/** How long a bot that gave up Q634 (stalled) is not drawn to it again: it would burn the stall time (3 h) on every cycle. */
+	public static final long FRAGMENT_REST_MS = 6L * 60 * 60 * 1000;
 	/** The share of clan members, and of the others, that go for rift fragments (a stable pick per bot). */
 	public static final double RIFT_SHARE_CLAN = 0.30;
 	public static final double RIFT_SHARE_ALONE = 0.10;
@@ -3634,10 +3637,10 @@ public final class ColdLife
 	}
 
 	/** @return whether the bot should take Q634 now: it is rift minded, in a rift level band and holds fewer fragments than DimensionalRifts.KEEP_RUNS runs of its area cost */
-	public static boolean wantsFragments(ColdBot bot)
+	public static boolean wantsFragments(ColdBot bot, long now)
 	{
 		final DimensionalRifts.Rules rules = _riftRules;
-		return (rules != null) && riftMinded(bot) && DimensionalRifts.wantsFragments(rules, bot.getLevel(), bot.getItems().held(DimensionalRifts.FRAGMENT));
+		return (rules != null) && (now >= bot.getFragmentRestUntil()) && riftMinded(bot) && DimensionalRifts.wantsFragments(rules, bot.getLevel(), bot.getItems().held(DimensionalRifts.FRAGMENT));
 	}
 
 	/** The lowest and highest quester trait (questerTrait): how much less (or more) than hunting a side quest may pay a bot an hour and still be taken. */
@@ -4397,6 +4400,10 @@ public final class ColdLife
 		if ((bot.getQuest() == null) && !petInProgress(bot))
 		{
 			bot.setSideRun(null);
+			if (state.quests().get(0) == FRAGMENT_QUEST)
+			{
+				bot.setFragmentRestUntil(now + FRAGMENT_REST_MS);
+			}
 			events.add(new DecisionLog.Event(null, "Gave up the quest " + name + " at step " + (state.task() + 1) + ": still not done after " + minutes(stalled) + " of hunting on it"));
 			return;
 		}
@@ -4686,7 +4693,7 @@ public final class ColdLife
 			{
 				continue;
 			}
-			final long count = ColdQuest.rewardItem(item.getKey(), item.getValue());
+			final long count = (item.getKey() == DimensionalRifts.FRAGMENT) ? item.getValue() : ColdQuest.rewardItem(item.getKey(), item.getValue()); // fragments are drops in the script (no quest reward rate)
 			if (count > 0L)
 			{
 				items.put(item.getKey(), count);

@@ -5446,6 +5446,20 @@ public class LivingTravelTest
 		check("fragments are kept in a rift band and not below it", (ColdLife.keep(fragments, context).get(7079) == 30L) && !ColdLife.keep(lowFragments, context).containsKey(7079));
 		final org.l2jmobius.gameserver.livingpop.DimensionalRifts.Rules fragRules = new org.l2jmobius.gameserver.livingpop.DimensionalRifts.Rules(2, 4, List.of(18, 21, 24, 27, 30, 33), 10_000L, 480, 600, 1.5);
 		check("a bot wants fragments in a band below two runs of its area's cost (level 50: area 3, 24 each)", org.l2jmobius.gameserver.livingpop.DimensionalRifts.wantsFragments(fragRules, 50, 47) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.wantsFragments(fragRules, 50, 48) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.wantsFragments(fragRules, 20, 0) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.wantsFragments(fragRules, 90, 0));
+		ColdLife.setRiftRules(new org.l2jmobius.gameserver.livingpop.DimensionalRifts.Rules(2, 4, List.of(18, 21, 24, 27, 30, 33), 10_000L, 480, 600, 1.5));
+		final ColdBot rested = bot(50, "Near Woods", 0L, 10L, 2L, 5000);
+		long mindedId = 1;
+		rested.setId(mindedId);
+		while (!ColdLife.riftMinded(rested))
+		{
+			rested.setId(++mindedId);
+		}
+		final boolean wantsNow = ColdLife.wantsFragments(rested, 0L);
+		rested.setFragmentRestUntil(ColdLife.FRAGMENT_REST_MS);
+		final ColdBot restLoaded = bot(50, "Near Woods", 0L, 10L, 2L, 5000);
+		restLoaded.setId(mindedId);
+		restLoaded.setStatsJson(rested.getStatsJson());
+		check("a rift-minded bot in a band wants fragments, and not during the 6 h rest after it gave up Q634 (kept in the saved counters)", wantsNow && !ColdLife.wantsFragments(rested, ColdLife.FRAGMENT_REST_MS - 1L) && ColdLife.wantsFragments(rested, ColdLife.FRAGMENT_REST_MS) && (restLoaded.getFragmentRestUntil() == ColdLife.FRAGMENT_REST_MS));
 		int minded = 0;
 		int mindedClan = 0;
 		final ColdBot pick = new ColdBot();
@@ -5459,7 +5473,7 @@ public class LivingTravelTest
 		}
 		check("about 10% of clanless bots and 30% of clan members go for fragments", (minded > 320) && (minded < 480) && (mindedClan > 1100) && (mindedClan < 1300));
 		ColdLife.setRiftRules(null);
-		check("with no rift rules no bot wants fragments", !ColdLife.wantsFragments(fragments));
+		check("with no rift rules no bot wants fragments", !ColdLife.wantsFragments(fragments, 0L));
 		check("what it does not keep counts toward its purse", bot.getItemsWorth() == (100L + 2000L + 750L));
 
 		ColdLife.pickUp(bot, Map.of(IRON_ORE, 20L), context, log);

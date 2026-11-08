@@ -2073,8 +2073,8 @@ public abstract class Creature extends WorldObject
 			return false;
 		}
 		
-		// Check if the caster has enough HP
-		if (_status.getCurrentHp() <= (skill.getHpConsume() + mpAsHp))
+		// Check if the caster has enough HP (with an MP_COST_AS_HP part the cost must leave at least 1 HP: HP is fractional)
+		if ((mpAsHp > 0) ? ((skill.getHpConsume() + mpAsHp) > (_status.getCurrentHp() - 1)) : (_status.getCurrentHp() <= skill.getHpConsume()))
 		{
 			// Send a System Message to the caster
 			sendPacket(SystemMessageId.NOT_ENOUGH_HP);
@@ -5888,7 +5888,7 @@ public abstract class Creature extends WorldObject
 			final double mpConsume = fullMpConsume - hpForMp;
 			if (hpForMp > 0)
 			{
-				if ((hpForMp + skill.getHpConsume()) >= _status.getCurrentHp())
+				if ((hpForMp + skill.getHpConsume()) > (_status.getCurrentHp() - 1)) // must leave at least 1 HP (HP is fractional)
 				{
 					sendPacket(SystemMessageId.NOT_ENOUGH_HP);
 					abortCast();

@@ -7423,6 +7423,25 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** In town after its shopping, a cold bot that hunts near the Beast Farm buys the Golden Spices a tamed beast takes in an hour, when its buffs pay for them (ColdLife.spicesToBuy). */
+	private static void buyColdSpices(ColdBot bot, ColdLife.Context life, List<DecisionLog.Event> events)
+	{
+		if (life == null)
+		{
+			return;
+		}
+		final ItemTemplate template = ItemData.getInstance().getTemplate(BeastFeeding.GOLDEN_SPICE);
+		final long price = (template == null) ? 0L : template.getReferencePrice();
+		final long buy = ColdLife.spicesToBuy(bot, life, price);
+		if (buy > 0)
+		{
+			bot.setAdena(bot.getAdena() - (buy * price));
+			bot.getItems().takeIn(BeastFeeding.GOLDEN_SPICE, buy);
+			EconomyLedger.get().money(EconomyLedger.Flow.SUPPLIES, bot, (bot.getTown() == null) ? "" : bot.getTown(), buy * price);
+			events.add(new DecisionLog.Event(null, "Bought " + buy + " Golden Spice for " + DecisionLog.num(buy * price) + " adena to feed a Beast Farm beast"));
+		}
+	}
+
 	/** The server's death penalty debuff and its highest level (Player.increaseDeathPenaltyBuffLevel). */
 	private static final int DEATH_PENALTY_SKILL = 5076;
 	private static final int DEATH_PENALTY_MAX = 15;
@@ -8196,6 +8215,7 @@ public class LivingPopulationManager
 		if (bot.getShoppedAt() != shoppedBefore)
 		{
 			buyColdPetFood(bot, events); // its pet's food with the rest of its town shopping
+			buyColdSpices(bot, life, events); // and the Beast Farm spices, when it hunts there and they pay
 		}
 		bot.getDecisions().addTick(now, events);
 		bot.addHunting(kills, huntAdena);

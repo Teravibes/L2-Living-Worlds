@@ -5728,6 +5728,12 @@ public class LivingTravelTest
 		check("a hot bot feeds a stage-0 beast, and a higher one only if it raised it", BeastFeeding.feedNow(21451, 0, false, false, 5L) && !BeastFeeding.feedNow(21460, 0, false, false, 5L) && BeastFeeding.feedNow(21460, 1, true, false, 5L));
 		check("a hot bot never feeds past the cap, with a real player by, with no spice or a grown beast", !BeastFeeding.feedNow(21451, BeastFeeding.MAX_FEEDS_PER_BEAST, false, false, 5L) && !BeastFeeding.feedNow(21451, 0, false, true, 5L) && !BeastFeeding.feedNow(21451, 0, false, false, 0L) && !BeastFeeding.feedNow(21468, 0, true, false, 5L));
 
+		// Buying spices: only near the farm, only when the beast's buffs pay, cut to the budget and the purse, less what it holds.
+		check("a point in the farm is near it, Valley of Saints is not", BeastFeeding.nearFarm(53663, -83971) && !BeastFeeding.nearFarm(70000, -50000));
+		check("it buys nothing away from the farm or with no kills known", (BeastFeeding.toBuy(false, 3.0, 1000.0, 50L, 100.0, 0L, 100000L) == 0L) && (BeastFeeding.toBuy(true, 0.0, 1000.0, 50L, 100.0, 0L, 100000L) == 0L));
+		check("it buys an hour of spices when the buffs pay, none when kills are worth too little", (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 0L, 100000L) == 90L) && (BeastFeeding.toBuy(true, 3.0, 10.0, 50L, 100.0, 0L, 100000L) == 0L));
+		check("the budget, the purse and the stock it holds cut the buy", (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 40.0, 0L, 100000L) == 40L) && (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 0L, 1000L) == 20L) && (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 85L, 100000L) == 5L));
+
 		// Which potion to drink: the cheapest per HP that keeps up with the need (prices as in the item data: 90 / 330 / 900).
 		final java.util.function.IntToLongFunction shopPrice = id -> (id == 1060) ? 90L : (id == 1061) ? 330L : (id == 1539) ? 900L : 0L;
 		check("a small need takes the potion cheapest for its HP", LivingSupplies.bestPotion(40, 50.0, shopPrice).itemId() == 1060);

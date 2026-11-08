@@ -25,6 +25,18 @@ public final class BeastFeeding
 	/** The chance a stage-2 beast that grows becomes a tamed one (FeedableBeasts.spawnNext: getRandom(2) == 0). */
 	public static final double TAME_SHARE = 0.5;
 
+	/** The Beast Farm's middle (the spawns of data/spawns/Rune/BeastFarm.xml run x 44745 to 58847, y -93694 to -78043) and how far from it a hunting ground counts as near. */
+	private static final int FARM_X = 51500;
+	private static final int FARM_Y = -86000;
+	private static final int NEAR_RANGE = 10000;
+	/** How long a tamed beast lasts with its spice, in minutes: 20 of life, fed each minute (20 seconds more per spice). */
+	public static final double TAMED_MINUTES = 30.0;
+	/**
+	 * The share of kills a tamed beast's buffs add (Haste or Wind Walk, Vampiric Rage or Acumen, Guidance and the rest, half of them kept on the owner).
+	 * shortcut: a flat guess, not worked from the buff skills through the combat model; upgrade by rating the bot's kills a minute with the beast's buffs on.
+	 */
+	public static final double BUFF_KILL_GAIN = 0.10;
+
 	private static final int FIRST_ID = 21451; // Alpen Kookaburra, stage 0
 	private static final int PER_KIND = 19; // ids of one kind: 1 + 8 + 8 + 2
 	private static final int LAST_ID = 21507;
@@ -112,6 +124,34 @@ public final class BeastFeeding
 		final double need = spicesPerBeastHour(tamedMinutes);
 		final DoubleUnaryOperator kills = p -> killsPerMinuteWithout + ((killsPerMinuteWith - killsPerMinuteWithout) * Math.min(1.0, p / need));
 		return PotionPlanner.choose(kills, need, valuePerKill, spicePrice);
+	}
+
+	/** @return whether a point is within reach of the Beast Farm's beasts */
+	public static boolean nearFarm(int x, int y)
+	{
+		return Math.hypot(x - FARM_X, y - FARM_Y) <= NEAR_RANGE;
+	}
+
+	/**
+	 * How many Golden Spices a bot buys on a town visit: an hour of a tamed beast ({@link #spicesPerHour}), when it hunts near the farm and the beast's buffs
+	 * pay for them, cut to what it can spend an hour (as potions are) and to what it can pay, less what it holds.
+	 * @param nearFarm whether it hunts within reach of the beasts
+	 * @param killsPerMinute its kills a minute
+	 * @param valuePerKill what a kill is worth to it, in adena (as the potion weighing counts it)
+	 * @param price adena a spice costs
+	 * @param ceiling the most spices an hour it can afford
+	 * @param held spices it carries
+	 * @param adena its purse
+	 * @return the spices to buy, 0 for none
+	 */
+	public static long toBuy(boolean nearFarm, double killsPerMinute, double valuePerKill, long price, double ceiling, long held, long adena)
+	{
+		if (!nearFarm || (killsPerMinute <= 0.0) || (price <= 0L) || (ceiling <= 0.0))
+		{
+			return 0L;
+		}
+		final double perHour = Math.min(ceiling, spicesPerHour(killsPerMinute * (1.0 + BUFF_KILL_GAIN), killsPerMinute, valuePerKill, price, TAMED_MINUTES));
+		return Math.max(0L, Math.min((long) Math.ceil(perHour) - held, adena / price));
 	}
 
 	/**

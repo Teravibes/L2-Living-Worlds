@@ -4424,7 +4424,8 @@ public class PhantomManager implements IXmlReader
 		{
 			return (now - data.beastFedAt) < 2000; // its own spice cast: the hunt loop must not retarget it
 		}
-		// shortcut: nothing buys or stocks spices and cold bots do not feed (no Beast Farm zone), so this stays dormant until a bot holds spices; upgrade with a spice purchase and the cold feed.
+		// shortcut: bots buy Golden Spices (ColdLife.spicesToBuy) only when their hunting ground has a spot within reach of the farm, and no such zone is in zones.xml yet (it needs the combat-sim builders), so no bot buys or feeds;
+		// cold bots never feed (no farm zone to hunt) and Crystal Spice is never bought; upgrade by adding the Beast Farm zone, then the cold feed.
 		FeedableBeast best = null;
 		Item spice = null;
 		for (FeedableBeast beast : World.getInstance().getVisibleObjectsInRange(phantom, FeedableBeast.class, 500))
@@ -11811,6 +11812,34 @@ public class PhantomManager implements IXmlReader
 			phantom.getInventory().addItem(ItemProcessType.BUY, revive.getId(), 1, phantom, null);
 		}
 		return before - phantom.getAdena();
+	}
+
+	/** @return adena a Golden Spice costs (the Feed Seller's price, the item's own), 0 when the item is unknown */
+	public long spicePrice()
+	{
+		final ItemTemplate spice = ItemData.getInstance().getTemplate(BeastFeeding.GOLDEN_SPICE);
+		return (spice == null) ? 0L : Math.max(0L, spice.getReferencePrice());
+	}
+
+	/**
+	 * A living bot buys Golden Spices at the shop price, as many as the planner asked for ({@link ColdLife#spicesToBuy}) and its purse allows. Game thread only.
+	 * @return the adena it spent
+	 */
+	public long livingBuySpices(Player phantom, long wanted)
+	{
+		final long price = spicePrice();
+		if ((phantom == null) || phantom.isDead() || (phantom.getKarma() > 0) || (wanted <= 0) || (price <= 0))
+		{
+			return 0;
+		}
+		final long buy = Math.min(wanted, phantom.getAdena() / price);
+		if ((buy > 0) && phantom.reduceAdena(ItemProcessType.BUY, (int) (buy * price), null, false))
+		{
+			phantom.getInventory().addItem(ItemProcessType.BUY, BeastFeeding.GOLDEN_SPICE, (int) buy, phantom, null);
+			LOGGER.info("LivingPopulation: " + phantom.getName() + " bought " + buy + " Golden Spice for " + (buy * price) + " adena to feed a Beast Farm beast");
+			return buy * price;
+		}
+		return 0;
 	}
 
 	/**

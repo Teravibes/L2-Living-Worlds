@@ -1774,6 +1774,8 @@ public class HotColdHandoff
 			}
 			// Its pet's food for an hour of fighting and a revive scroll (bot pets): the row pays what the live purse paid.
 			bot.setAdena(Math.max(0L, bot.getAdena() - phantoms.livingBuyPetFood(player)));
+			// and the Beast Farm spices when it hunts there and they pay (ColdLife.spicesToBuy, the rule the cold bot follows): the row pays what the purse paid.
+			bot.setAdena(Math.max(0L, bot.getAdena() - phantoms.livingBuySpices(player, ColdLife.spicesToBuy(bot, life, phantoms.spicePrice()))));
 		}
 		if (teleported)
 		{

@@ -6902,6 +6902,28 @@ public final class ColdLife
 		return PotionPlanner.choose(p -> Math.min(killCap, combat.killsPerMinute(zone, bot.getClassId(), level, stats, skills, 1.0, blessed, p)), need, perKill * (1.0 + POTION_EXP_WEIGHT), bot.getPotionPrice());
 	}
 
+	/**
+	 * The Golden Spices a bot buys on a town visit (cold and hot alike): see {@link BeastFeeding#toBuy}. The spice is the one every stage-0 beast takes.
+	 * shortcut: bought with the rest of its town shopping wherever it is, not walked to the Feed Seller (31366, Rune); upgrade with a stop on its errand route.
+	 * @param price adena a spice costs
+	 * @return the spices to buy, 0 for none (not near the farm, no income figure yet, or it does not pay)
+	 */
+	public static long spicesToBuy(ColdBot bot, Context context, long price)
+	{
+		final ZoneCatalog.Zone zone = (bot.getZone() == null) ? null : context.catalog().zone(bot.getZone());
+		boolean near = false;
+		for (ZoneCatalog.Point spot : (zone == null) ? List.<ZoneCatalog.Point>of() : zone.spots())
+		{
+			near |= BeastFeeding.nearFarm(spot.x(), spot.y());
+		}
+		if ((bot.getKillRate() <= 0.0) || (bot.getIncomeRate() <= 0.0) || (price <= 0L))
+		{
+			return 0L;
+		}
+		final double perKill = bot.getIncomeRate() / (bot.getKillRate() * 60.0);
+		return BeastFeeding.toBuy(near, bot.getKillRate(), perKill * (1.0 + POTION_EXP_WEIGHT), price, (bot.getIncomeRate() * POTION_SPEND_SHARE) / price, bot.getItems().carried().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L), bot.getAdena());
+	}
+
 	/** @return the most potions an hour this bot drinks: what it can afford once it has earned, else the flat habit for its class */
 	public static double potionCeiling(ColdBot bot, double flatHabit)
 	{

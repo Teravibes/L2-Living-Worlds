@@ -220,7 +220,12 @@ public class LivingPopulationManager
 	private final Map<String, Double> _spRatios = new ConcurrentHashMap<>(); // zone -> SP earned per experience point
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
 	private final Random _random = new Random();
-	private final ColdRevenge _coldRevenge = new ColdRevenge(_random, _dao::update, (victimClan, killerClan) -> LivingClans.clanHit(victimClan, killerClan, ClanGrudges.Hit.MEMBER_KILLED));
+	private final ColdRevenge _coldRevenge = new ColdRevenge(_random, _dao::update, (victimClan, killerClan) -> LivingClans.clanHit(victimClan, killerClan, ClanGrudges.Hit.MEMBER_KILLED), (clanA, clanB) ->
+	{
+		final Clan clan = ClanTable.getInstance().getClan(clanA);
+		return (clan != null) && clan.isAtWarWith(clanB);
+	});
+	private final Map<String, Long> _botStartedAt = new ConcurrentHashMap<>(); // bot id and real player's object id -> when the bot last attacked that player (wall clock)
 	private volatile ScheduledExecutorService _executor; // read by game threads (GM command, invites)
 	/** Set once the server shuts down (closeForShutdown): every resolver task that starts after it returns at once and a tick in progress stops after its current bot, so none writes a row once the database is closed. */
 	private volatile boolean _closing;
@@ -5884,7 +5889,7 @@ public class LivingPopulationManager
 		}
 		final long killerBot = PhantomManager.getInstance().livingBotIdOf(acting);
 		final boolean human = isHuman(acting);
-		if (!Revenge.recordable(human, blamedHuman != null) || (!human && (killerBot <= 0L)))
+		if (!Revenge.recordable(human, (blamedHuman != null) && !botStartedIt(botId, acting)) || (!human && (killerBot <= 0L)))
 		{
 			return; // a real player that did not start it, or neither a real player nor a living bot (a plain phantom): nothing to remember
 		}
@@ -5898,17 +5903,15 @@ public class LivingPopulationManager
 			return;
 		}
 		final long id = human ? acting.getObjectId() : killerBot;
-		final int deaths;
-		synchronized (bot)
+		// No bot lock here: this runs on the game thread, the bot is hot (the resolver skips it), and the list and the log take their own monitors.
+		// A hot victim reads the avoid state when it stands up in town and picks its next zone (ColdLife.diedHot keeps it), so it does leave the zone.
+		final int deaths = bot.getRevenge().killedBy(human, id, acting.getName(), wall, settings.ttlMs());
+		bot.getDecisions().add(LivingClock.now(), null, "Was killed by " + acting.getName() + (human ? "" : " (a bot)") + " (" + deaths + "x): remembers it");
+		if (!human && (bot.getZone() != null) && Revenge.shouldGiveUp(settings, deaths, true))
 		{
-			deaths = bot.getRevenge().killedBy(human, id, acting.getName(), wall, settings.ttlMs());
-			bot.getDecisions().add(LivingClock.now(), null, "Was killed by " + acting.getName() + (human ? "" : " (a bot)") + " (" + deaths + "x): remembers it");
-			if (!human && (bot.getZone() != null) && Revenge.shouldGiveUp(settings, deaths, true))
-			{
-				bot.getRevenge().forget(false, id);
-				ColdLife.avoidZone(bot, bot.getZone(), LivingClock.now(), _travelConfig.riskParams().avoidMs());
-				bot.getDecisions().add(LivingClock.now(), null, "Gave up on " + acting.getName() + " after dying to it " + deaths + " times and leaves " + bot.getZone());
-			}
+			bot.getRevenge().forget(false, id);
+			ColdLife.avoidZone(bot, bot.getZone(), LivingClock.now(), _travelConfig.riskParams().avoidMs());
+			bot.getDecisions().add(LivingClock.now(), null, "Gave up on " + acting.getName() + " after dying to it " + deaths + " times and leaves " + bot.getZone());
 		}
 		if (human)
 		{
@@ -5919,20 +5922,42 @@ public class LivingPopulationManager
 		{
 			return;
 		}
-		synchronized (killer)
+		killer.getRevenge().forget(false, botId); // the score is settled if it was the one it hunted
+		final Revenge.Entry hunted = bot.getRevenge().find(false, killerBot, wall, settings.ttlMs());
+		if ((hunted != null) && Revenge.shouldCamp(settings, hunted.deaths(), true))
 		{
-			killer.getRevenge().forget(false, botId); // the score is settled if it was the one it hunted
-			final Revenge.Entry hunted = bot.getRevenge().find(false, killerBot, wall, settings.ttlMs());
-			if ((hunted != null) && Revenge.shouldCamp(settings, hunted.deaths(), true))
-			{
-				killer.getRevenge().startCamp(botId, wall + settings.campMs());
-				killer.getDecisions().add(LivingClock.now(), null, "Waits here for " + bot.getName() + " to come back (killed it " + hunted.deaths() + "x)");
-			}
+			killer.getRevenge().startCamp(botId, wall + settings.campMs());
+			killer.getDecisions().add(LivingClock.now(), null, "Waits here for " + bot.getName() + " to come back (killed it " + hunted.deaths() + "x)");
 		}
 		if ((bot.getClanId() > 0L) && (killer.getClanId() > 0L) && (bot.getClanId() != killer.getClanId()))
 		{
 			LivingClans.clanHit((int) bot.getClanId(), (int) killer.getClanId(), ClanGrudges.Hit.MEMBER_KILLED);
 		}
+	}
+
+	/** A live bot started a fight with a real player (revenge or reacting to a flagged player): the player hitting back is not the aggressor. */
+	public void botAttacked(long botId, Player target)
+	{
+		_botStartedAt.put(botId + ":" + target.getObjectId(), System.currentTimeMillis());
+		if (_botStartedAt.size() > 2000)
+		{
+			final long now = System.currentTimeMillis();
+			_botStartedAt.values().removeIf(at -> (now - at) > Revenge.STARTED_MS);
+		}
+	}
+
+	/** @return whether this live bot attacked that real player lately (so the player did not start the fight) */
+	public boolean botStartedIt(long botId, Player human)
+	{
+		final Long at = _botStartedAt.get(botId + ":" + human.getObjectId());
+		return (at != null) && ((System.currentTimeMillis() - at) <= Revenge.STARTED_MS);
+	}
+
+	/** @return the bot a live camper waits for (0 when it is not camping) */
+	public long campVictim(long botId)
+	{
+		final ColdBot bot = botById(botId);
+		return (bot == null) ? 0L : bot.getRevenge().campVictim(System.currentTimeMillis());
 	}
 
 	/** @return who the live bot remembers killing it (still within the time they are held against), for the hot revenge scan */

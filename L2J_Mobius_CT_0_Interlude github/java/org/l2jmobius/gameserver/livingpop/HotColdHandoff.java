@@ -215,8 +215,6 @@ public class HotColdHandoff
 	private static final long FIGHT_LIMIT_MS = 90_000L;
 	// A dead live bot lies this long before it stands up in a town, like a player pressing "to village".
 	private static final long REVIVE_DELAY_MS = 15_000L;
-	/** The applied state of a bot waiting for a bot that keeps coming back (corpse camping). */
-	private static final String CAMPING = "camping";
 	// A live bot looks through its bag for better pieces it picked up this often, out of a fight (not only when it cools).
 	private static final long WEAR_CHECK_MS = 60_000L;
 	// The server's "to village" point is used when a town with shops is this close to it; otherwise the bot wakes at that town.
@@ -1340,25 +1338,6 @@ public class HotColdHandoff
 
 		if (ColdLife.isHunting(activity))
 		{
-			if (Revenge.settings().corpseCamping() && (bot.getRevenge().campVictim(System.currentTimeMillis()) != 0L))
-			{
-				// Corpse camping (bots only, bounded minutes): it waits where it killed the bot that keeps coming back instead of hunting. It still fights
-				// whoever attacks it, like any live bot, and goes back to hunting when the wait ends.
-				if (phantoms.isLivingEngaged(player))
-				{
-					if (entry._applied != null)
-					{
-						phantoms.setLivingIdle(player, false);
-						entry._applied = null;
-					}
-				}
-				else if (!CAMPING.equals(entry._applied))
-				{
-					phantoms.setLivingIdle(player, true);
-					entry._applied = CAMPING;
-				}
-				return;
-			}
 			if (!ColdLife.HUNTING.equals(entry._applied))
 			{
 				phantoms.setLivingIdle(player, false);

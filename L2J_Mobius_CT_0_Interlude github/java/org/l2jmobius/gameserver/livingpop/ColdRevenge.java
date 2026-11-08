@@ -26,7 +26,10 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+
+import org.l2jmobius.gameserver.managers.PhantomPvpManager;
 
 /**
  * The cold side of revenge, calls for help and corpse camping: a cold bot that remembers a killer (a {@link Revenge} entry against another
@@ -46,18 +49,22 @@ public final class ColdRevenge
 	private final Random _random;
 	private final Consumer<ColdBot> _save;
 	private final BiConsumer<Integer, Integer> _clanGrudge;
+	private final BiPredicate<Integer, Integer> _atWar;
+	private final Map<Long, Long> _fought = new HashMap<>(); // (bot, bot) -> when they last fought on paper (wall clock; not saved)
 	private long _nextAt;
 
 	/**
 	 * @param random the dice
 	 * @param save writes a changed bot row
 	 * @param clanGrudge adds a "member killed" grudge: the victim's clan toward the killer's clan
+	 * @param atWar whether two clans are at war (ClanWars plays those fights; this pass leaves such pairs alone)
 	 */
-	public ColdRevenge(Random random, Consumer<ColdBot> save, BiConsumer<Integer, Integer> clanGrudge)
+	public ColdRevenge(Random random, Consumer<ColdBot> save, BiConsumer<Integer, Integer> clanGrudge, BiPredicate<Integer, Integer> atWar)
 	{
 		_random = random;
 		_save = save;
 		_clanGrudge = clanGrudge;
+		_atWar = atWar;
 	}
 
 	/**
@@ -71,11 +78,12 @@ public final class ColdRevenge
 	public int pass(long now, long wall, List<ColdBot> bots, ColdLife.Context life)
 	{
 		final Revenge.Settings settings = Revenge.settings();
-		if (!settings.revenge() || (life == null) || (wall < _nextAt))
+		if (!settings.revenge() || (life == null) || (wall < _nextAt) || !PhantomPvpManager.pvpEnabled() || !PhantomPvpManager.betweenPhantomsEnabled())
 		{
 			return 0;
 		}
 		_nextAt = wall + PASS_MS;
+		_fought.values().removeIf(at -> (wall - at) >= Revenge.PAIR_COOLDOWN_MS);
 		final Map<Long, ColdBot> byId = new HashMap<>();
 		final Map<String, List<ColdBot>> zones = new HashMap<>();
 		for (ColdBot bot : bots)
@@ -115,7 +123,7 @@ public final class ColdRevenge
 		{
 			final ColdBot b = byId.get(camp);
 			// A camper waits for the bot to come back and meets it every pass, but only picks a fight it expects to win.
-			return ((b != null) && group.contains(b) && !busy.contains(b.getId()) && (Revenge.fightChance(a.getLevel(), b.getLevel(), 100) >= 0.5)) ? b : null;
+			return ((b != null) && group.contains(b) && free(a, b, busy, wall, Revenge.CAMP_PAIR_COOLDOWN_MS) && (Revenge.fightChance(a.getLevel(), b.getLevel(), 100) >= 0.5)) ? b : null;
 		}
 		if (_random.nextDouble() * 100.0 >= FIGHT_PERCENT)
 		{
@@ -124,13 +132,26 @@ public final class ColdRevenge
 		for (Revenge.Entry entry : a.getRevenge().entries(wall, settings.ttlMs()))
 		{
 			final ColdBot b = entry.human() ? null : byId.get(entry.id());
-			if ((b != null) && (b != a) && group.contains(b) && !busy.contains(b.getId()) && ((a.getClanId() == 0L) || (a.getClanId() != b.getClanId())) //
+			// shortcut: targetLegal is always true, cold bots have no flag or karma model; add one with a cold PK system
+			if ((b != null) && (b != a) && group.contains(b) && free(a, b, busy, wall, Revenge.PAIR_COOLDOWN_MS) && ((a.getClanId() == 0L) || (a.getClanId() != b.getClanId())) //
 				&& Revenge.mayAttack(settings, false, false, entry.lastAt(), wall, true, 0, a.getLevel(), b.getLevel(), 100))
 			{
 				return b;
 			}
 		}
 		return null;
+	}
+
+	private static long pair(ColdBot a, ColdBot b)
+	{
+		return (Math.min(a.getId(), b.getId()) << 32) ^ Math.max(a.getId(), b.getId());
+	}
+
+	/** @return whether the pair may fight now: neither is busy this pass, their clans are not at war (ClanWars plays those), and they did not fight lately */
+	private boolean free(ColdBot a, ColdBot b, Set<Long> busy, long wall, long cooldownMs)
+	{
+		return !busy.contains(b.getId()) && !b.isHotLock() && Revenge.pairReady(_fought.getOrDefault(pair(a, b), 0L), wall, cooldownMs) //
+			&& !((a.getClanId() > 0L) && (b.getClanId() > 0L) && _atWar.test((int) a.getClanId(), (int) b.getClanId()));
 	}
 
 	/** Clanmates of {@code bot} in the zone who are free to join (at most the setting's helpers). */
@@ -143,7 +164,7 @@ public final class ColdRevenge
 		}
 		for (ColdBot mate : group)
 		{
-			if ((out.size() < settings.helpers()) && (mate != bot) && (mate != other) && (mate.getClanId() == bot.getClanId()) && !busy.contains(mate.getId()) && (mate.getClanId() != other.getClanId()))
+			if ((out.size() < settings.helpers()) && !mate.isHotLock() && (mate != bot) && (mate != other) && (mate.getClanId() == bot.getClanId()) && !busy.contains(mate.getId()) && (mate.getClanId() != other.getClanId()))
 			{
 				out.add(mate);
 			}
@@ -155,6 +176,7 @@ public final class ColdRevenge
 	{
 		busy.add(a.getId());
 		busy.add(b.getId());
+		_fought.put(pair(a, b), wall);
 		final String zone = a.getZone();
 		// A side that expects to lose shouts for its clanmates in the zone (the same odds that make a hot bot call).
 		List<ColdBot> helpA = List.of();
@@ -163,35 +185,33 @@ public final class ColdRevenge
 		{
 			helpA = helpers(a, b, group, busy, settings);
 			helpA.forEach(h -> busy.add(h.getId()));
-			note(a, now, "Called its clanmates for help against " + b.getName() + " in " + zone + ": " + helpA.size() + " came");
 		}
 		if (Revenge.shouldCallForHelp(settings, Revenge.winChance(b.getLevel(), 0, a.getLevel(), 0), 0L, wall))
 		{
 			helpB = helpers(b, a, group, busy, settings);
 			helpB.forEach(h -> busy.add(h.getId()));
-			note(b, now, "Called its clanmates for help against " + a.getName() + " in " + zone + ": " + helpB.size() + " came");
 		}
 		final boolean aWins = _random.nextDouble() < Revenge.winChance(a.getLevel(), helpA.size(), b.getLevel(), helpB.size());
 		final ColdBot winner = aWins ? a : b;
 		final ColdBot loser = aWins ? b : a;
-		for (ColdBot h : aWins ? helpA : helpB)
+		final List<ColdBot> helpWinner = aWins ? helpA : helpB;
+		final List<ColdBot> helpLoser = aWins ? helpB : helpA;
+		if (winner.isHotLock())
 		{
-			note(h, now, "Came to help " + winner.getName() + " against " + loser.getName() + " in " + zone + " and won");
+			return; // it went hot meanwhile: no fight on paper
 		}
-		for (ColdBot h : aWins ? helpB : helpA)
-		{
-			note(h, now, "Came to help " + loser.getName() + " against " + winner.getName() + " in " + zone + " and lost");
-		}
-		int deaths = 0;
+		final int deaths;
+		final List<DecisionLog.Event> events = new ArrayList<>();
 		synchronized (loser)
 		{
 			if (loser.isHotLock() || !ColdLife.isHunting(loser.getActivity()))
 			{
 				return; // it went hot or left the hunt meanwhile: no fight on paper
 			}
-			final List<DecisionLog.Event> events = new ArrayList<>();
 			ColdLife.lostClash(loser, winner.getName() + " in a revenge fight in " + zone, life, events);
-			deaths = loser.getRevenge().killedBy(false, winner.getId(), winner.getName(), wall, settings.ttlMs());
+			// A paper fight never records the winner as a new killer (that would renew the grudge and feed the next fight); it only counts one more death
+			// to a killer the loser already held against it.
+			deaths = loser.getRevenge().addDeath(false, winner.getId(), wall, settings.ttlMs());
 			if (Revenge.shouldGiveUp(settings, deaths, true))
 			{
 				loser.getRevenge().forget(false, winner.getId());
@@ -201,20 +221,36 @@ public final class ColdRevenge
 			}
 			loser.getDecisions().addTick(now, events);
 			loser.setUpdatedAt(now);
-			_save.accept(loser);
+		}
+		_save.accept(loser);
+		if (!helpA.isEmpty())
+		{
+			note(a, now, "Called its clanmates for help against " + b.getName() + " in " + zone + ": " + helpA.size() + " came");
+		}
+		if (!helpB.isEmpty())
+		{
+			note(b, now, "Called its clanmates for help against " + a.getName() + " in " + zone + ": " + helpB.size() + " came");
+		}
+		for (ColdBot h : helpWinner)
+		{
+			note(h, now, "Came to help " + winner.getName() + " against " + loser.getName() + " in " + zone + " and won");
+		}
+		for (ColdBot h : helpLoser)
+		{
+			note(h, now, "Came to help " + loser.getName() + " against " + winner.getName() + " in " + zone + " and lost");
 		}
 		synchronized (winner)
 		{
 			winner.getRevenge().forget(false, loser.getId()); // the score is settled
-			winner.getDecisions().add(now, null, "Beat " + loser.getName() + " in " + zone + ((winner == a) ? " (revenge)" : ""));
+			winner.getDecisions().add(now, null, "Beat " + loser.getName() + " in " + zone + ((winner == a) ? " (revenge)" : "") + (helpWinner.isEmpty() ? "" : (" with " + helpWinner.size() + " clanmate(s) helping")));
 			if (Revenge.shouldCamp(settings, deaths, true))
 			{
 				winner.getRevenge().startCamp(loser.getId(), wall + settings.campMs());
 				winner.getDecisions().add(now, null, "Waits in " + zone + " for " + loser.getName() + " to come back");
 			}
 			winner.setUpdatedAt(now);
-			_save.accept(winner);
 		}
+		_save.accept(winner);
 		if ((loser.getClanId() > 0L) && (winner.getClanId() > 0L) && (loser.getClanId() != winner.getClanId()))
 		{
 			_clanGrudge.accept((int) loser.getClanId(), (int) winner.getClanId());
@@ -223,11 +259,8 @@ public final class ColdRevenge
 
 	private void note(ColdBot bot, long now, String text)
 	{
-		synchronized (bot)
-		{
-			bot.getDecisions().add(now, null, text);
-			bot.setUpdatedAt(now);
-		}
+		bot.getDecisions().add(now, null, text);
+		bot.setUpdatedAt(now);
 		_save.accept(bot);
 	}
 }

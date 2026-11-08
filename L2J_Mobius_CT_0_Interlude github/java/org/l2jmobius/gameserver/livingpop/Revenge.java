@@ -62,6 +62,12 @@ public final class Revenge
 	public static final int REVENGE_MIN_HP_PERCENT = 70;
 	/** A bot shouts for help at most this often. */
 	public static final long HELP_REPEAT_MS = 60_000L;
+	/** Two cold bots fight on paper at most this often (the same pair), so a fight cannot feed the next one. */
+	public static final long PAIR_COOLDOWN_MS = 3_600_000L;
+	/** The same, for a camper and the bot it waits for (a camp lasts minutes). */
+	public static final long CAMP_PAIR_COOLDOWN_MS = 300_000L;
+	/** A bot that attacked a real player first is not told the player was the aggressor when they hit back, for this long. */
+	public static final long STARTED_MS = 600_000L;
 	/** A call for help is heard for this long. */
 	public static final long HELP_HEARD_MS = 30_000L;
 
@@ -179,15 +185,21 @@ public final class Revenge
 		return settings.corpseCamping() && victimIsBot && (killsOfThisBot >= settings.campAfterKills());
 	}
 
+	/** @return whether a pair that last fought at {@code lastFightAt} (0: never) may fight again */
+	public static boolean pairReady(long lastFightAt, long now, long cooldownMs)
+	{
+		return (lastFightAt == 0L) || ((now - lastFightAt) >= cooldownMs);
+	}
+
 	/**
 	 * @param settings the switches
 	 * @param deathsToOneKiller how many times one bot killed this one
 	 * @param killerIsBot whether the killer is a living bot
-	 * @return whether the bot gives up on the zone and the revenge
+	 * @return whether the bot gives up on the zone and the revenge (with revenge on; it does not depend on the camping switch)
 	 */
 	public static boolean shouldGiveUp(Settings settings, int deathsToOneKiller, boolean killerIsBot)
 	{
-		return settings.corpseCamping() && killerIsBot && (deathsToOneKiller >= settings.giveUpDeaths());
+		return settings.revenge() && killerIsBot && (deathsToOneKiller >= settings.giveUpDeaths());
 	}
 
 	// ---- the list ----
@@ -222,6 +234,25 @@ public final class Revenge
 			_entries.remove(_entries.stream().min(Comparator.comparingLong(Entry::lastAt)).orElseThrow());
 		}
 		return deaths;
+	}
+
+	/**
+	 * Counts one more death to a killer already remembered, without renewing the time it is held against them (a paper fight must not feed itself).
+	 * @return the deaths now, or 0 when the killer is not remembered
+	 */
+	public synchronized int addDeath(boolean human, long id, long now, long ttlMs)
+	{
+		prune(now, ttlMs);
+		for (int i = 0; i < _entries.size(); i++)
+		{
+			final Entry e = _entries.get(i);
+			if ((e.human() == human) && (e.id() == id))
+			{
+				_entries.set(i, new Entry(human, id, e.name(), e.deaths() + 1, e.lastAt()));
+				return e.deaths() + 1;
+			}
+		}
+		return 0;
 	}
 
 	private void prune(long now, long ttlMs)

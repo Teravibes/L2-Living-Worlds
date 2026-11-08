@@ -33,6 +33,7 @@ import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
+import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
 import org.l2jmobius.gameserver.livingpop.Revenge;
 import org.l2jmobius.gameserver.livingpop.ColdRevenge;
 import org.l2jmobius.gameserver.livingpop.ClanLife;
@@ -7467,7 +7468,12 @@ public class LivingTravelTest
 		check("helpers change the odds", Revenge.winChance(12, 0, 13, 0) < 0.5 && Revenge.winChance(12, 1, 13, 0) > 0.5);
 		// Camping and giving up: off by default, bots only.
 		final Revenge.Settings camp = new Revenge.Settings(true, true, true, hour, 600_000L, 2, 3, 1800, 3);
-		check("corpse camping is off by default", !Revenge.DEFAULTS.corpseCamping() && !Revenge.shouldCamp(on, 5, true) && !Revenge.shouldGiveUp(on, 9, true));
+		check("corpse camping is off by default", !Revenge.DEFAULTS.corpseCamping() && !Revenge.shouldCamp(on, 5, true));
+		check("giving up does not depend on the camping switch", Revenge.shouldGiveUp(on, 3, true) && !Revenge.shouldGiveUp(on, 2, true) && !Revenge.shouldGiveUp(new Revenge.Settings(false, true, true, hour, hour, 2, 3, 1800, 3), 9, true));
+		check("a pair fights again only after its cooldown", Revenge.pairReady(0L, 5L, Revenge.PAIR_COOLDOWN_MS) && !Revenge.pairReady(1_000L, 2_000L, Revenge.PAIR_COOLDOWN_MS) && Revenge.pairReady(1_000L, 1_000L + Revenge.PAIR_COOLDOWN_MS, Revenge.PAIR_COOLDOWN_MS));
+		final Revenge counted = new Revenge();
+		counted.killedBy(false, 3L, "Kay", 1_000L, hour);
+		check("a paper death adds a death without renewing the grudge, and adds nothing for a stranger", (counted.addDeath(false, 3L, 2_000L, hour) == 2) && (counted.find(false, 3L, 2_000L, hour).lastAt() == 1_000L) && (counted.addDeath(false, 9L, 2_000L, hour) == 0));
 		check("it camps a bot that keeps coming back, never a real player", Revenge.shouldCamp(camp, 2, true) && !Revenge.shouldCamp(camp, 1, true) && !Revenge.shouldCamp(camp, 5, false));
 		check("a camped bot gives up after the set deaths, and only to a bot", Revenge.shouldGiveUp(camp, 3, true) && !Revenge.shouldGiveUp(camp, 2, true) && !Revenge.shouldGiveUp(camp, 9, false));
 		final Revenge waiting = new Revenge();
@@ -7475,6 +7481,10 @@ public class LivingTravelTest
 		check("a camp ends by the clock", (waiting.campVictim(4_999L) == 9L) && (waiting.campVictim(5_000L) == 0L));
 
 		// The cold paper fight: Rex (12) killed Max (12) once; Max hunts the same zone, with a clanmate who comes to help.
+		final boolean pvpWas = FakePlayersConfig.PHANTOM_PVP_ENABLED;
+		final boolean betweenWas = FakePlayersConfig.PHANTOM_PVP_BETWEEN_PHANTOMS;
+		FakePlayersConfig.PHANTOM_PVP_ENABLED = true;
+		FakePlayersConfig.PHANTOM_PVP_BETWEEN_PHANTOMS = true;
 		final ColdLife.Context life = riskyContext(0.0, 0L);
 		final Random always = new Random()
 		{
@@ -7485,7 +7495,7 @@ public class LivingTravelTest
 			}
 		};
 		final List<Integer> grudges = new ArrayList<>();
-		final ColdRevenge cold = new ColdRevenge(always, row -> { }, (victim, killer) -> grudges.add(victim * 1000 + killer));
+		final ColdRevenge cold = new ColdRevenge(always, row -> { }, (victim, killer) -> grudges.add(victim * 1000 + killer), (x, y) -> false);
 		final ColdBot max = revengeBot(1L, "Max", 12, 5L);
 		final ColdBot rex = revengeBot(2L, "Rex", 13, 6L);
 		final ColdBot pal = revengeBot(3L, "Pal", 12, 5L);
@@ -7497,11 +7507,41 @@ public class LivingTravelTest
 		max.getRevenge().killedBy(false, 2L, "Rex", wall - 1_000L, on.ttlMs());
 		check("a bot with a score to settle fights the killer in its zone", cold.pass(60_000L, wall, List.of(max, rex, pal), life) == 1);
 		check("a losing side pulled in its clanmate", max.getDecisions().toJson().contains("Called its clanmates for help against Rex") && pal.getDecisions().toJson().contains("Came to help Max against Rex"));
-		check("the loser paid a death and remembers the winner, the winner forgot the score", (rex.getDeaths() == 1) && (rex.getExpIntoLevel() < 50_000L) && (rex.getRevenge().find(false, 1L, wall, on.ttlMs()) != null) && (max.getRevenge().find(false, 2L, wall, on.ttlMs()) == null));
+		check("the loser paid a death and did not record the winner, the winner forgot the score", (rex.getDeaths() == 1) && (rex.getExpIntoLevel() < 50_000L) && (rex.getRevenge().find(false, 1L, wall, on.ttlMs()) == null) && (max.getRevenge().find(false, 2L, wall, on.ttlMs()) == null));
 		check("the clans' grudge grew (victim clan toward killer clan)", grudges.equals(List.of(6 * 1000 + 5)));
-		check("the revenge list is on the row, so it survives the handoff and a restart", saveAndReload(rex).getRevenge().find(false, 1L, wall, on.ttlMs()) != null);
+		check("the revenge list is on the row, so it survives the handoff and a restart", saveAndReload(max).getRevenge().isEmpty() && saveAndReload(prey0(wall, on.ttlMs())).getRevenge().find(false, 2L, wall, on.ttlMs()) != null);
 		check("the pass waits between runs", cold.pass(70_000L, wall + 1_000L, List.of(max, rex, pal), life) == 0);
 		check("nothing happens with revenge off", offPass(life) == 0);
+		// The attacker loses: the pair does not fight again within the cooldown, and the grudge is not renewed by the fight.
+		final double[] dice = {0.0, 0.999, 0.0, 0.0, 0.0, 0.999}; // pass 1: roll, outcome; pass 2: a roll per bot; pass 3: roll, outcome
+		final int[] at = {0};
+		final Random scripted = new Random()
+		{
+			@Override
+			public double nextDouble()
+			{
+				return (at[0] < dice.length) ? dice[at[0]++] : 0.0;
+			}
+		};
+		final ColdRevenge again = new ColdRevenge(scripted, row -> { }, (x, y) -> { }, (x, y) -> false);
+		final ColdBot ann = revengeBot(6L, "Ann", 13, 0L);
+		final ColdBot bob = revengeBot(7L, "Bob", 14, 0L);
+		ann.setExpIntoLevel(50_000L);
+		ann.getRevenge().killedBy(false, 7L, "Bob", wall - 1_000L, on.ttlMs());
+		check("a revenger that loses pays the death", (again.pass(60_000L, wall, List.of(ann, bob), life) == 1) && (ann.getDeaths() == 1) && (bob.getDeaths() == 0));
+		check("and the fight did not renew the grudge", (ann.getRevenge().find(false, 7L, wall, on.ttlMs()).lastAt() == wall - 1_000L) && (ann.getRevenge().find(false, 7L, wall, on.ttlMs()).deaths() == 2) && (bob.getRevenge().find(false, 6L, wall, on.ttlMs()) == null));
+		check("the same pair does not fight again within the cooldown", again.pass(120_000L, wall + 60_000L, List.of(ann, bob), life) == 0);
+		check("but may after it", again.pass(180_000L, wall + Revenge.PAIR_COOLDOWN_MS + 60_000L, List.of(ann, bob), life) == 1);
+		// Clans at war are left to ClanWars.
+		final ColdBot cat = revengeBot(8L, "Cat", 13, 11L);
+		final ColdBot dan = revengeBot(9L, "Dan", 13, 12L);
+		cat.getRevenge().killedBy(false, 9L, "Dan", wall - 1_000L, on.ttlMs());
+		check("a pair whose clans are at war is not played here", new ColdRevenge(always, row -> { }, (x, y) -> { }, (x, y) -> true).pass(60_000L, wall, List.of(cat, dan), life) == 0);
+		// The PvP master switch and the bot-versus-bot switch gate it.
+		final boolean savedPvp = FakePlayersConfig.PHANTOM_PVP_ENABLED;
+		FakePlayersConfig.PHANTOM_PVP_ENABLED = false;
+		check("with PvP off nothing is played", new ColdRevenge(always, row -> { }, (x, y) -> { }, (x, y) -> false).pass(60_000L, wall, List.of(cat, dan), life) == 0);
+		FakePlayersConfig.PHANTOM_PVP_ENABLED = savedPvp;
 		// Camping and giving up, switched on.
 		Revenge.setSettings(new Revenge.Settings(true, true, true, hour, 600_000L, 1, 1, 1800, 3));
 		try
@@ -7511,14 +7551,23 @@ public class LivingTravelTest
 			prey.setExpIntoLevel(50_000L);
 			prey.getRevenge().killedBy(false, 4L, "Hunter", wall - 1_000L, hour); // it has died to Hunter before
 			hunter.getRevenge().killedBy(false, 5L, "Prey", wall - 1_000L, hour); // and Hunter's list names it, so they meet
-			new ColdRevenge(always, row -> { }, (a, b) -> { }).pass(60_000L, wall, List.of(hunter, prey), life);
+			new ColdRevenge(always, row -> { }, (a, b) -> { }, (x, y) -> false).pass(60_000L, wall, List.of(hunter, prey), life);
 			check("the camper waits for the bot that keeps coming back", hunter.getRevenge().campVictim(wall) == 5L);
 			check("the victim gives up the zone and the revenge after enough deaths", prey.getRisk().avoids("Near Woods", 60_000L) && (prey.getRevenge().find(false, 4L, wall, hour) == null));
 		}
 		finally
 		{
 			Revenge.setSettings(null);
+			FakePlayersConfig.PHANTOM_PVP_ENABLED = pvpWas;
+			FakePlayersConfig.PHANTOM_PVP_BETWEEN_PHANTOMS = betweenWas;
 		}
+	}
+
+	private static ColdBot prey0(long wall, long ttl)
+	{
+		final ColdBot b = revengeBot(1L, "Max", 12, 0L);
+		b.getRevenge().killedBy(false, 2L, "Rex", wall, ttl);
+		return b;
 	}
 
 	private static int offPass(ColdLife.Context life) throws Exception
@@ -7529,7 +7578,7 @@ public class LivingTravelTest
 			final ColdBot a = revengeBot(1L, "A", 12, 0L);
 			final ColdBot b = revengeBot(2L, "B", 12, 0L);
 			a.getRevenge().killedBy(false, 2L, "B", 1L, 1_000_000L);
-			return new ColdRevenge(new Random(1), row -> { }, (x, y) -> { }).pass(1L, 1_000_000_000L, List.of(a, b), life);
+			return new ColdRevenge(new Random(1), row -> { }, (x, y) -> { }, (x, y) -> false).pass(1L, 1_000_000_000L, List.of(a, b), life);
 		}
 		finally
 		{

@@ -81,7 +81,7 @@ public final class ColdLife
 	/** Where the materials are bought. */
 	public static final String MATERIALS_TOWN = "Giran";
 	/** The zone a Merchant crafts in. */
-	public static final String CRAFT_ZONE = "Devil's Isle";
+	public static final String CRAFT_ZONE = "Devil's Isle"; // a ground: split into parts in the catalog, all with the same gatekeeper route
 
 	/** Skill levels waiting at the trainer that make a trip of their own worthwhile. */
 	public static final int SKILL_TRIP_MIN = 3;
@@ -2172,7 +2172,7 @@ public final class ColdLife
 		final Map<Integer, Double> wanted = trade.shots() ? shop.wanted() : Map.of();
 		final ShotCrafting.Recipe learn = MerchantPlanner.recipeToLearn(bot.getRecipes(), bot.getLevel(), wanted);
 		final boolean learnable = (learn != null) && (bot.getAdena() >= (shop.recipePrice(learn.recipeItemId()) + reserve)) && (shop.recipeTown(learn.recipeItemId(), town.name()) != null);
-		final Zone isle = context.catalog().zone(CRAFT_ZONE);
+		final Zone isle = context.catalog().anyOfGround(CRAFT_ZONE);
 		final ZoneCatalog.Teleport way = (isle == null) ? null : isle.teleportFrom(MATERIALS_TOWN);
 		final boolean canIsle = (way != null) && (bot.getEscapes() >= SupplyPlanner.MIN_ESCAPES);
 		final long fee = (!canIsle || freeTeleport(bot, context)) ? 0L : way.fee();
@@ -2300,7 +2300,7 @@ public final class ColdLife
 			}
 		}
 
-		final Zone isle = context.catalog().zone(CRAFT_ZONE);
+		final Zone isle = context.catalog().anyOfGround(CRAFT_ZONE);
 		final ZoneCatalog.Teleport way = (isle == null) ? null : isle.teleportFrom(MATERIALS_TOWN);
 		// Without a way to the isle or a scroll to leave it, only a small batch (crafted on the spot) is possible.
 		final boolean canIsle = (way != null) && (bot.getEscapes() >= SupplyPlanner.MIN_ESCAPES);
@@ -4961,19 +4961,19 @@ public final class ColdLife
 			case GATEKEEPER:
 			{
 				start = choice.arrival();
-				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ")" + ((choice.fee() > 0) ? (". Paid the " + town.name() + " gatekeeper " + DecisionLog.num(choice.fee()) + " adena") : (" by the " + town.name() + " gatekeeper, free at its level"))));
+				events.add(new DecisionLog.Event(null, change + zone.name() + zone.levelsText() + ((choice.fee() > 0) ? (". Paid the " + town.name() + " gatekeeper " + DecisionLog.num(choice.fee()) + " adena") : (" by the " + town.name() + " gatekeeper, free at its level"))));
 				break;
 			}
 			case HOP:
 			{
 				start = choice.arrival();
-				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ") by gatekeeper through " + choice.viaTown() + ((choice.fee() > 0) ? (", " + DecisionLog.num(choice.fee()) + " adena in fees") : ", free at its level")));
+				events.add(new DecisionLog.Event(null, change + zone.name() + zone.levelsText() + " by gatekeeper through " + choice.viaTown() + ((choice.fee() > 0) ? (", " + DecisionLog.num(choice.fee()) + " adena in fees") : ", free at its level")));
 				break;
 			}
 			default:
 			{
 				start = point(bot); // sets off on foot from where it finished its errands
-				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ") on foot" + (broke ? ", as it cannot afford a gatekeeper" : "")));
+				events.add(new DecisionLog.Event(null, change + zone.name() + zone.levelsText() + " on foot" + (broke ? ", as it cannot afford a gatekeeper" : "")));
 				break;
 			}
 		}

@@ -178,8 +178,12 @@ public final class ZoneCatalog
 	 * @param spots real monster spawn points to hunt at (never empty)
 	 * @param monsters the monsters living there, whose real drop lists pay a cold bot (empty in an older catalog)
 	 * @param mobLevel the average level of those monsters, weighted by how many spawn (0 when unknown)
+	 * @param ground the hunting ground this zone is a part of ("Cruma Tower" for "Cruma Tower: Ricenseo"); its own name when the ground is not split
+	 *            (see {@code tools/build_living_zones.py}). Every part is a zone in its own right (level band, monsters, spots, crowding); the ground only
+	 *            groups them where something must treat the place as one ({@link ZoneCatalog#groundOf})
+	 * @param description a few words the owner wrote about this part ("past the first rock pillars"), empty when none
 	 */
-	public record Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel)
+	public record Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel, String ground, String description)
 	{
 		/**
 		 * How far above its monsters' average level a bot hunts a zone before it has outgrown it (FPC-301). Past 5 levels
@@ -188,9 +192,31 @@ public final class ZoneCatalog
 		 */
 		public static final int OUTGROWN_GAP = 5;
 
+		public Zone
+		{
+			ground = ((ground == null) || ground.isEmpty()) ? name : ground;
+			description = (description == null) ? "" : description;
+		}
+
+		public Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel, String ground)
+		{
+			this(name, minLevel, maxLevel, starterRace, teleports, spots, monsters, mobLevel, ground, "");
+		}
+
+		/** @return the level range and, when the part has one, its description, as the decision log words it: " (levels 40 to 42, past the first rock pillars)" */
+		public String levelsText()
+		{
+			return " (levels " + minLevel + " to " + maxLevel + (description.isEmpty() ? "" : (", " + description)) + ")";
+		}
+
+		public Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel)
+		{
+			this(name, minLevel, maxLevel, starterRace, teleports, spots, monsters, mobLevel, name, "");
+		}
+
 		public Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters)
 		{
-			this(name, minLevel, maxLevel, starterRace, teleports, spots, monsters, 0.0);
+			this(name, minLevel, maxLevel, starterRace, teleports, spots, monsters, 0.0, name, "");
 		}
 
 		/**
@@ -346,6 +372,33 @@ public final class ZoneCatalog
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * @param ground a hunting ground's name ("Devil's Isle")
+	 * @return the zones that are parts of it (the one zone of that name when the ground is not split), empty when there is none
+	 */
+	public List<Zone> groundOf(String ground)
+	{
+		final List<Zone> parts = new ArrayList<>();
+		for (Zone zone : _zones)
+		{
+			if (zone.ground().equals(ground))
+			{
+				parts.add(zone);
+			}
+		}
+		return parts;
+	}
+
+	/**
+	 * @param ground a hunting ground's name
+	 * @return its first part, or null: for what every part shares (the gatekeeper routes in, the land it lies on)
+	 */
+	public Zone anyOfGround(String ground)
+	{
+		final List<Zone> parts = groundOf(ground);
+		return parts.isEmpty() ? null : parts.get(0);
 	}
 
 	/**
@@ -824,7 +877,7 @@ public final class ZoneCatalog
 				}
 				final String race = element.getAttribute("starterRace");
 				final String mobLevel = element.getAttribute("mobLevel");
-				zones.add(new Zone(element.getAttribute("name"), Integer.parseInt(element.getAttribute("minLevel")), Integer.parseInt(element.getAttribute("maxLevel")), race.isEmpty() ? null : race, List.copyOf(teleports), List.copyOf(spots), List.copyOf(monsters), mobLevel.isEmpty() ? 0.0 : Double.parseDouble(mobLevel)));
+				zones.add(new Zone(element.getAttribute("name"), Integer.parseInt(element.getAttribute("minLevel")), Integer.parseInt(element.getAttribute("maxLevel")), race.isEmpty() ? null : race, List.copyOf(teleports), List.copyOf(spots), List.copyOf(monsters), mobLevel.isEmpty() ? 0.0 : Double.parseDouble(mobLevel), element.getAttribute("ground"), element.getAttribute("description")));
 			}
 		}
 		return new ZoneCatalog(towns, zones, islands);

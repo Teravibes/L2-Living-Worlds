@@ -3657,8 +3657,17 @@ public class LivingTravelTest
 		check("Tanor Canyon is out of a level 40 bot's reach for a quest hunt, within a level 43 bot's, and a zone with no monster level never is", (tanor != null) && ColdLife.questOutOfReach(40, tanor) && !ColdLife.questOutOfReach(43, tanor) && !ColdLife.questOutOfReach(1, null));
 		// FPC-438: a zone takes one bot per two monsters it spawns at most, and a bot that finds nothing to fight leaves it.
 		final ZoneCatalog.Zone plateau = shipped.zone("The Immortal Plateau");
-		final ZoneCatalog.Zone forest = shipped.zone("Elven Forest");
-		check("The Immortal Plateau (11 monsters) takes 6 bots, the Elven Forest keeps the full ZoneCapacity, and 0 stays unlimited", (plateau != null) && (forest != null) && (ZoneChooser.capacityOf(plateau, 16) == 6) && (ZoneChooser.capacityOf(forest, 16) == 16) && (ZoneChooser.capacityOf(plateau, 0) == 0));
+		check("The Immortal Plateau (11 monsters) takes 6 bots, a zone of 32 monsters or more keeps the full ZoneCapacity, and 0 stays unlimited", (plateau != null) && (ZoneChooser.capacityOf(plateau, 16) == 6) && shipped.zones().stream().anyMatch(z -> ZoneChooser.capacityOf(z, 16) == 16) && (ZoneChooser.capacityOf(plateau, 0) == 0));
+		// Sub-zones: each part of a ground is a zone of its own that names its ground; the crafting trip resolves its ground, whatever the parts.
+		final ZoneCatalog parted = ZoneCatalog.parse("<zones><town name=\"T\" x=\"0\" y=\"0\" z=\"0\"><grocer npcId=\"1\" x=\"0\" y=\"0\" z=\"0\"/></town>"
+			+ "<zone name=\"Valley: Area 1\" minLevel=\"36\" maxLevel=\"39\" ground=\"Valley\"><teleport town=\"T\" x=\"1\" y=\"1\" z=\"1\" fee=\"5\"/><spot x=\"1\" y=\"1\" z=\"1\"/></zone>"
+			+ "<zone name=\"Valley: Area 2\" minLevel=\"40\" maxLevel=\"42\" ground=\"Valley\" description=\"past the pillars\"><teleport town=\"T\" x=\"1\" y=\"1\" z=\"1\" fee=\"5\"/><spot x=\"9\" y=\"9\" z=\"1\"/></zone>"
+			+ "<zone name=\"Plain\" minLevel=\"1\" maxLevel=\"5\"><spot x=\"1\" y=\"1\" z=\"1\"/></zone></zones>");
+		check("a part names its ground (its own name when unsplit), a ground lists its parts, and the decision log words a part's description",
+			parted.zone("Valley: Area 2").ground().equals("Valley") && parted.zone("Plain").ground().equals("Plain") && (parted.groundOf("Valley").size() == 2) && parted.anyOfGround("Valley").name().equals("Valley: Area 1")
+				&& parted.zone("Valley: Area 2").levelsText().equals(" (levels 40 to 42, past the pillars)") && parted.zone("Valley: Area 1").levelsText().equals(" (levels 36 to 39)"));
+		final ZoneCatalog.Zone craft = shipped.anyOfGround(ColdLife.CRAFT_ZONE);
+		check("the Merchant's crafting ground resolves in the shipped catalog and has a gatekeeper route from the materials town", (craft != null) && (craft.teleportFrom(ColdLife.MATERIALS_TOWN) != null));
 		final ColdBot orc = bot(11, "The Immortal Plateau", 20_000L, 10L, 2L, 5000);
 		final List<DecisionLog.Event> dryLog = new ArrayList<>();
 		final boolean early = ColdLife.zoneHunted(orc, plateau, 0, 20L * 60_000L, 1_000L, null, dryLog);
@@ -3680,7 +3689,7 @@ public class LivingTravelTest
 		check("some quest hunts map to Tanor Canyon, which a level 40 bot now hunts where it stands (" + tanorHunts + ")", tanorHunts > 0);
 		// A level 11 Dwarf that outgrew its newbie grounds hunts on its own land (Abandoned Coal Mines from 11), not across the map at Talking Island.
 		final ZoneChooser.Choice dwarf11 = ZoneChooser.choose(new ZoneChooser.Situation(11, "Dwarf", shipped.zone("Dwarven Village newbie grounds"), shipped.town("Dwarven Village"), 0L, null, 0, null, true, false), shipped, null);
-		check("a level 11 Dwarf with no adena and no scroll leaves its newbie grounds for Abandoned Coal Mines (" + ((dwarf11 == null) ? "none" : dwarf11.zone().name()) + ")", (dwarf11 != null) && dwarf11.zone().name().equals("Abandoned Coal Mines"));
+		check("a level 11 Dwarf with no adena and no scroll leaves its newbie grounds for a part of the Abandoned Coal Mines (" + ((dwarf11 == null) ? "none" : dwarf11.zone().name()) + ")", (dwarf11 != null) && dwarf11.zone().ground().equals("Abandoned Coal Mines"));
 		// FPC-434: a Rogue on Path to a Rogue's Cat's Eye Bandit hunt starts its spans from the Abandoned Camp spot nearest the bandits, not the one nearest where it stands.
 		final ColdQuest.Plan rogue = actual.plan(403);
 		int bandits = -1;
@@ -3691,14 +3700,14 @@ public class LivingTravelTest
 				bandits = i;
 			}
 		}
-		final ColdBot runner = bot(40, "Abandoned Camp", 20_000L, 10L, 2L, 5000);
+		final ZoneCatalog.Zone camp = ColdQuest.zoneOf(shipped, rogue.tasks().get(Math.max(0, bandits)).ground()); // the Abandoned Camp part that holds the bandits
+		final ColdBot runner = bot(40, camp.name(), 20_000L, 10L, 2L, 5000);
 		runner.setClassId(0);
 		runner.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 7, 0L));
 		runner.setQuestRun(new ColdQuest.State(List.of(403), Math.max(0, bandits), new HashMap<>(Map.of(1181, 1, 1182, 1))).encode());
-		final ZoneCatalog.Zone camp = shipped.zone("Abandoned Camp");
 		final ZoneCatalog.Point questHome = ColdLife.questHome(runner, camp, actual, shipped);
 		final ZoneCatalog.Point bandit = rogue.tasks().get(Math.max(0, bandits)).ground().at();
-		check("the Rogue's quest home is the Abandoned Camp spot nearest the Cat's Eye Bandits, within its hunt radius", (bandits >= 0) && (questHome != null) && camp.spots().stream().allMatch(spot -> spot.distance(bandit) >= questHome.distance(bandit)) && (questHome.distance(bandit) <= org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_HUNT_RADIUS));
+		check("the Rogue's quest home is the Abandoned Camp (" + camp.name() + ") spot nearest the Cat's Eye Bandits, within its hunt radius", (bandits >= 0) && (questHome != null) && camp.spots().stream().allMatch(spot -> spot.distance(bandit) >= questHome.distance(bandit)) && (questHome.distance(bandit) <= org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_HUNT_RADIUS));
 		runner.setQuestSkipAt(1L);
 		check("and none while the quest runs on the timer", ColdLife.questHome(runner, camp, actual, shipped) == null);
 		check("the 28 quests the generator marks run are all walked", (actual.planned().size() == 28) && actual.planned().containsAll(Set.of(401, 402, 211, 212, 217, 218, 222, 228)));

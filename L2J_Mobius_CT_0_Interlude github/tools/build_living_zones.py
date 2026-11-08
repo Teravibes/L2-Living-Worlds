@@ -26,6 +26,12 @@ maintainer) with the server's own data, so every coordinate is real:
   see SHOP_TITLES) are placed from data/spawns. A bot visits one or two of them on some town visits, in a random order
   with the grocer, so bots do not all walk the same way.
 
+Sub-zones: a hunting ground is not one blob. Its monster spawns are clustered (see "Sub-zones" below) and every part becomes a
+normal zone named "Ground: part" with its own level band, monsters, spots and capacity, so the bots judge where to hunt per part.
+A ground that clusters into one part stays one zone under its own name. The `ground` attribute names the parent. OVERRIDES holds the
+maintainer's decisions (merge, split, rename, drop, keep separate), which survive regeneration. The tool also writes
+tools/zone_review/parts.json, which tools/zone_review/build_zone_review.py turns into the review page.
+
 Edit ZONES to change which zones bots use or their level ranges, then re-run:
 
     cd "L2J_Mobius_CT_0_Interlude github"
@@ -33,6 +39,8 @@ Edit ZONES to change which zones bots use or their level ranges, then re-run:
 """
 
 import glob
+import heapq
+import json
 import math
 import os
 import re
@@ -42,12 +50,67 @@ import xml.etree.ElementTree as ET
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "dist", "game", "data")
 OUT = os.path.join(ROOT, "dist", "game", "modules", "living-population", "data", "zones.xml")
+REVIEW_JSON = os.path.join(ROOT, "tools", "zone_review", "parts.json")
 
 SCROLL_OF_ESCAPE = 736
 SPOT_RADIUS = 6000  # how far from the teleport point a monster spawn may be to count as part of the zone
 STARTER_RADIUS = 16000
 MAX_SPOTS = 8
 LEVEL_SLACK = 2  # a spawn counts when its level is within the zone range widened by this
+
+# Sub-zones. A ground's spawns (the same ones that used to make the one zone) are split into areas, numbered by walk order from the
+# ground's entry ("Dragon Valley: Area 1" is the nearest). The strongest sign of a new area is a change in what spawns, so the rule is:
+#  1. SEEDS: spawns are binned into CELL x CELL map cells, one set per height band (Z_BAND), a cave under a field is another set;
+#  2. MERGE: neighbouring groups are joined, most alike first, while all of these hold:
+#       - neighbours: some pair of their spawns lies within MERGE_GAP on the map and within Z_LINK in height (a different floor or
+#         cave interior is not a neighbour however close it is on the map, and a larger gap is not either: that is a distance split),
+#       - the same mix: the monster mixes overlap by at least MIX_SAME, where overlap = the sum over monster kinds (npc ids) of the
+#         smaller of the two spawn-weighted shares (1 = identical mix, 0 = nothing in common),
+#       - no level step: the groups' average monster levels differ by less than LEVEL_STEP,
+#       - the merged group is no wider than MAX_SPAN (past that the ground splits by distance alone).
+#     A change of mix or a level step is a boundary even when the spawns touch; the same mix and level merge across a small gap.
+#     The merged group's mix is recomputed from all its spawns after each join.
+#  3. THIN: an area under MIN_PART spawns (monster count) joins a neighbour on the same floor (within MERGE_GAP first, then any distance)
+#     whose mix overlaps its own most, if that neighbour's average level is within LEVEL_STEP of its own; if none is, it stays (the review
+#     page flags areas under 10 spawns).
+# An area's level band is the ground's band clipped to the area's own monsters (spawn-weighted 10th to 90th percentile of their
+# levels), at least MIN_BAND levels wide. One area: the ground keeps its own name and band.
+CELL = 2000
+Z_BAND = 700
+Z_LINK = 600
+MERGE_GAP = 4000
+MIX_SAME = 0.5
+LEVEL_STEP = 3
+MAX_SPAN = 9000
+MIN_PART = 10
+MIN_BAND = 3
+
+# The maintainer's decisions about sub-zones, applied after the automatic split, in order, and kept across regenerations. Each entry is
+# a dict with "ground" (the ground's name in ZONES or AREAS), an "action" and, for most, "part": the part's automatic name as the review
+# page shows it ("Cruma Tower: Area 2") or its number there ("#2"; these automatic numbers are the walk order before any override). An entry with "proposed": True is NOT applied: it is a suggestion the
+# review page and the report show for the owner to accept (delete the key) or discard. Actions:
+#   {"ground": G, "action": "whole"}                              keep the ground as one zone (no split)
+#   {"ground": G, "action": "merge", "parts": ["#1", "#3"]}       join parts into one
+#   {"ground": G, "action": "split", "part": "#2", "monsters": [[npc ids], [npc ids]]}   cut a part by monster ids (leftovers stay one part)
+#   {"ground": G, "action": "drop", "part": "#4"}                 bots do not hunt this part (its spawns leave the catalog)
+#   {"ground": G, "action": "rename", "part": "#1", "name": "Ruins"}   the zone becomes "G: Ruins" instead of "G: Area 2"
+#   {"ground": G, "action": "describe", "part": "#2", "text": "past the first rock pillars"}   a short description of the area, shown on
+#       the review page and kept in zones.xml (description="...") for the bot decision log
+#   {"ground": G, "action": "keep_separate", "area": (name, destination, min level, max level, min z, max z, entry), "recenter": 12000}
+#       adds an AREAS entry (G is the ground it was merged into or skipped next to); "recenter" (optional) moves the center to the densest
+#       spot of its monsters within that reach of the destination, as RECENTER does for a thin landing
+OVERRIDES = [
+    # PROPOSED by the review page's checks (see MERGE_REVIEW): not applied until the owner removes "proposed". The numbers are on the page.
+    {"ground": "Abandoned Coal Mines", "action": "keep_separate", "proposed": True, "area": ("Abandoned Coal Mines, Center", "The Center of the Abandoned Coal Mines", 11, 17, None, None, None)},
+    {"ground": "Mithril Mines", "action": "keep_separate", "proposed": True, "area": ("Mithril Mines, Center", "The Center of the Mithril Mines", 20, 25, None, None, None)},
+    {"ground": "Neutral Zone", "action": "keep_separate", "proposed": True, "area": ("Neutral Zone, Center", "The Center of the Neutral Zone", 17, 21, None, None, None)},
+    {"ground": "Hot Springs", "action": "keep_separate", "proposed": True, "area": ("Hot Springs, Center", "The Center of the Hot Springs", 72, 76, None, None, None)},
+    {"ground": "Cursed Village", "action": "keep_separate", "proposed": True, "area": ("Forest of the Dead, Center", "The Center of the Forest of the Dead", 62, 68, None, None, None)},
+    {"ground": None, "action": "keep_separate", "proposed": True, "recenter": 12000, "area": ("Anghel Waterfall", "Anghel Waterfall", 49, 53, None, None, None)},
+    {"ground": None, "action": "keep_separate", "proposed": True, "recenter": 12000, "area": ("Cruma Marshlands", "The Center of the Cruma Marshlands", 41, 45, None, None, None)},
+    {"ground": "Enchanted Valley, Center", "action": "keep_separate", "proposed": True, "recenter": 12000, "area": ("Enchanted Valley, Northern Region", "Enchanted Valley, Northern Region", 40, 44, None, None, None)},
+    {"ground": None, "action": "keep_separate", "proposed": True, "recenter": 12000, "area": ("Frozen Labyrinth", "Frozen Labyrinth", 50, 54, None, None, None)},
+]
 
 # Hand-picked leveling zones: (gatekeeper destination name, min level, max level). The name must match a
 # gatekeeper destination in data/teleporters/town exactly. Level ranges follow the monsters actually spawned
@@ -199,6 +262,34 @@ AREAS = [
     ("Ketra Orc Village", "Ketra Orc Village", 78, 80, None, None, None),
     ("Varka Silenos Village", "Varka Silenos Village", 78, 80, None, None, None),
 ]
+
+# Destinations an earlier pass left out of the catalog, which the review page shows again for the owner to judge: merged into another
+# ground as a near-duplicate, or skipped as too thin. (label, kind, destination name, min z, max z, min level, max level, ground it was
+# merged into or None, note). Levels None: the best 5-level window of the monsters there is used. A line here only adds the entry to
+# the review page; to make one a zone, add a "keep_separate" entry to OVERRIDES. The earlier pass did not record its reasons in the
+# repo, so the note says only what was decided.
+MERGE_REVIEW = [
+    ("Abandoned Coal Mines, center", "merged", "The Center of the Abandoned Coal Mines", None, None, 11, 17, "Abandoned Coal Mines", "Center point merged into the ground's own gatekeeper point."),
+    ("Mithril Mines, center", "merged", "The Center of the Mithril Mines", None, None, 20, 25, "Mithril Mines", "Center point merged into the ground's own gatekeeper point."),
+    ("Neutral Zone, center", "merged", "The Center of the Neutral Zone", None, None, 17, 21, "Neutral Zone", "Center point merged into the ground's own gatekeeper point."),
+    ("Dark Forest, center", "merged", "The Center of the Dark Forest", None, None, 9, 13, "Dark Forest", "Center point merged into the ground's own gatekeeper point (same coordinates)."),
+    ("Elven Ruins, center", "merged", "Center of the Elven Ruins", None, None, 15, 20, "Elven Ruins", "Center point merged into the ground's own entry."),
+    ("Hot Springs, center", "merged", "The Center of the Hot Springs", None, None, 72, 76, "Hot Springs", "Center point merged into the ground's own gatekeeper point."),
+    ("Forest of Evil Cavern", "merged", "Forest of Evil", None, -4000, 45, 48, "Ivory Tower", "The cavern below the Forest of Evil (z under -4000) merged into the Ivory Tower ground."),
+    ("Forest of the Dead, center", "merged", "The Center of the Forest of the Dead", None, None, 62, 68, "Cursed Village", "Center merged into the Cursed Village ground."),
+    ("Immortal Plateau, Northern Region", "merged", "Immortal Plateau, Northern Region", None, None, 11, 15, "The Immortal Plateau", "Northern region merged into the Immortal Plateau ground."),
+    ("Forge of the Gods, Top Level", "merged", "Forge of the Gods - Top Level", None, None, 78, 80, "Forge of the Gods", "Top level merged into the Lower Level ground."),
+    ("Execution Ground, low band", "merged", "Execution Ground", None, None, 28, 31, "Execution Ground", "Execution Ground's two level bands kept as one ground (this is the low half of 28-35)."),
+    ("Execution Ground, high band", "merged", "Execution Ground", None, None, 32, 35, "Execution Ground", "Execution Ground's two level bands kept as one ground (this is the high half of 28-35)."),
+    ("Imperial Tomb, outer part", "skipped", "Imperial Tomb", -5000, None, None, None, "Imperial Tomb", "Skipped as thin: the part of the Imperial Tomb above z -5000 (the zone keeps z -5000 and below)."),
+    ("Anghel Waterfall", "skipped", "Anghel Waterfall", None, None, None, None, None, "Skipped as thin."),
+    ("Frost Lake", "skipped", "Frost Lake", None, None, None, None, None, "Skipped as thin."),
+    ("Cruma Marshlands", "skipped", "Cruma Marshlands", None, None, None, None, None, "Skipped as thin."),
+    ("Cruma Marshlands, center", "skipped", "The Center of the Cruma Marshlands", None, None, None, None, None, "Skipped as thin (the Cruma Marshlands' center point)."),
+    ("Enchanted Valley, Northern Region", "skipped", "Enchanted Valley, Northern Region", None, None, None, None, "Enchanted Valley, Center", "Skipped as thin (its gatekeeper point is the entry of Enchanted Valley, Center)."),
+    ("Frozen Labyrinth", "skipped", "Frozen Labyrinth", None, None, None, None, None, "Skipped as thin."),
+]
+REVIEW_SHARE = 0.30  # a merged entry is proposed as its own zone when at least MIN_PART of its spawns, and this share of them, are in no ground of the catalog
 
 # Newbie grounds around each starting village: (zone name, race, gatekeeper destination used as the center,
 # min level, max level). A new bot hunts here first, like a new player.
@@ -420,25 +511,306 @@ def dist(a, b):
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
 
-def pick_spots(center, spawns, npcs, lo, hi, radius):
-    """Up to MAX_SPOTS monster spawn points near center whose level fits, spread out (farthest-point sampling)."""
-    candidates = []
-    for npc_id, x, y, z, _count in spawns:
+def candidates(center, spawns, npcs, lo, hi, radius):
+    """The monster spawns of a ground as (x, y, z, npc id, count, monster level): level inside the band widened by LEVEL_SLACK, within radius of center."""
+    out = []
+    for npc_id, x, y, z, count in spawns:
         level, kind, _name = npcs[npc_id]
-        if kind != "Monster":
-            continue
-        if (lo - LEVEL_SLACK) <= level <= (hi + LEVEL_SLACK) and dist((x, y), center) <= radius:
-            candidates.append((x, y, z))
-    if not candidates:
+        if kind == "Monster" and (lo - LEVEL_SLACK) <= level <= (hi + LEVEL_SLACK) and dist((x, y), center) <= radius:
+            out.append((x, y, z, npc_id, count, level))
+    return out
+
+
+def densest(center, reach_, spawns, npcs, lo, hi):
+    """The spawn point within reach_ of center with the most monsters (of the band) within SPOT_RADIUS of it: where a thin landing's ground really is."""
+    near = [(p[0], p[1]) for p in candidates(center, spawns, npcs, lo, hi, reach_)]
+    if not near:
+        return center
+    return max(near, key=lambda c: spawn_count(candidates(c, spawns, npcs, lo, hi, SPOT_RADIUS)))
+
+
+def pick_from(points, center):
+    """Up to MAX_SPOTS of the points (x, y, z, ...), spread out (farthest-point sampling), the one nearest center first."""
+    pool = sorted(((p[0], p[1], p[2]) for p in points), key=lambda p: dist(p, center))
+    if not pool:
         return []
-    candidates.sort(key=lambda p: dist(p, center))
-    chosen = [candidates[0]]
+    chosen = [pool[0]]
     while len(chosen) < MAX_SPOTS:
-        best = max(candidates, key=lambda p: min(dist(p, c) for c in chosen))
+        best = max(pool, key=lambda p: min(dist(p, c) for c in chosen))
         if min(dist(best, c) for c in chosen) < 400:
             break
         chosen.append(best)
     return chosen
+
+
+def pick_spots(center, spawns, npcs, lo, hi, radius):
+    """Up to MAX_SPOTS monster spawn points near center whose level fits, spread out (farthest-point sampling)."""
+    return pick_from(candidates(center, spawns, npcs, lo, hi, radius), center)
+
+
+def spawn_count(points):
+    return sum(p[4] for p in points)
+
+
+def mean_level(points):
+    return sum(p[5] * p[4] for p in points) / max(1, spawn_count(points))
+
+
+def mix_of(points):
+    """The spawn-weighted share of each monster kind (npc id) in the points."""
+    total = max(1, spawn_count(points))
+    shares = {}
+    for p in points:
+        shares[p[3]] = shares.get(p[3], 0.0) + p[4] / total
+    return shares
+
+
+def overlap(a, b):
+    """How alike two monster mixes are: the sum over kinds of the smaller share (1 = the same mix, 0 = nothing in common)."""
+    return sum(min(share, b[kind]) for kind, share in a.items() if kind in b)
+
+
+def reach(a, b):
+    """(closest, widest) distance between two point groups on the map; closest counts only pairs within Z_LINK in height (None when no pair is)."""
+    near, wide = None, 0.0
+    for p in a:
+        for q in b:
+            d = dist(p, q)
+            wide = max(wide, d)
+            if abs(p[2] - q[2]) <= Z_LINK and (near is None or d < near):
+                near = d
+    return near, wide
+
+
+def gap(a, b):
+    """The closest the two groups come on the map, ignoring height."""
+    return min(dist(p, q) for p in a for q in b)
+
+
+def diameter(points):
+    return max((dist(p, q) for p in points for q in points), default=0.0)
+
+
+def split_points(points):
+    """The automatic split of a ground's points into areas (lists of points), in no particular order (see "Sub-zones" above)."""
+    cells = {}
+    for point in points:
+        cells.setdefault((int(point[0] // CELL), int(point[1] // CELL), int(point[2] // Z_BAND)), []).append(point)
+    groups = {i: pts for i, pts in enumerate(cells.values())}
+    ids = list(groups)
+    near, wide = {}, {}
+    for i in ids:
+        for j in ids:
+            if i < j:
+                near[(i, j)], wide[(i, j)] = reach(groups[i], groups[j])
+    diam = {i: diameter(groups[i]) for i in ids}
+    mixes = {i: mix_of(groups[i]) for i in ids}
+    fresh = len(ids)
+
+    def key(i, j):
+        return (i, j) if i < j else (j, i)
+
+    while True:
+        best = None
+        live = sorted(groups)
+        for x, i in enumerate(live):
+            for j in live[x + 1:]:
+                n, w = near[key(i, j)], wide[key(i, j)]
+                if n is None or n > MERGE_GAP or max(diam[i], diam[j], w) > MAX_SPAN:
+                    continue
+                if abs(mean_level(groups[i]) - mean_level(groups[j])) >= LEVEL_STEP:
+                    continue
+                alike = overlap(mixes[i], mixes[j])
+                if alike >= MIX_SAME and (best is None or (alike, -n) > (best[0], -best[1])):
+                    best = (alike, n, i, j)
+        if best is None:
+            break
+        _alike, _n, i, j = best
+        new, fresh = fresh, fresh + 1
+        groups[new] = groups.pop(i) + groups.pop(j)
+        mixes[new] = mix_of(groups[new])
+        diam[new] = max(diam.pop(i), diam.pop(j), wide[key(i, j)])
+        for c in groups:
+            if c == new:
+                continue
+            ni, nj = near[key(i, c)], near[key(j, c)]
+            near[key(new, c)] = nj if ni is None else (ni if nj is None else min(ni, nj))
+            wide[key(new, c)] = max(wide[key(i, c)], wide[key(j, c)])
+        mixes.pop(i), mixes.pop(j)
+    return merge_thin(list(groups.values()))
+
+
+def merge_thin(parts):
+    """Step 3: an area under MIN_PART spawns joins the neighbour whose mix overlaps its own most (average levels within LEVEL_STEP)."""
+    stuck = set()
+    while True:
+        thin = [i for i, part in enumerate(parts) if spawn_count(part) < MIN_PART and id(part) not in stuck]
+        if not thin or len(parts) < 2:
+            return parts
+        i = min(thin, key=lambda k: spawn_count(parts[k]))
+        mine = mix_of(parts[i])
+        like = []
+        for j, other in enumerate(parts):
+            if j == i or abs(mean_level(other) - mean_level(parts[i])) >= LEVEL_STEP:
+                continue
+            n, _w = reach(parts[i], other)
+            if n is not None:  # a thin area may join across any gap (not across a floor): a stray few spawns is not worth a zone
+                like.append((n > MERGE_GAP, -overlap(mine, mix_of(other)), n, j))
+        if not like:
+            stuck.add(id(parts[i]))
+            continue
+        j = min(like)[3]
+        parts[j] = parts[j] + parts[i]
+        del parts[i]
+
+
+def walk_key(part, landing):
+    """Walk order from the entry: the closest a spawn of the area lies to the landing (in 500s, so areas at one distance go by level)."""
+    return (int(min(math.sqrt((p[0] - landing[0]) ** 2 + (p[1] - landing[1]) ** 2 + (p[2] - landing[2]) ** 2) for p in part) // 500), mean_level(part))
+
+
+def boundary(a, b):
+    """Why two areas are separate, as (signals, overlap, level difference, gap): signals is a list of "distance", "height", "mix",
+    "level" or "span" (they were alike and touching but the merged area would be wider than MAX_SPAN)."""
+    n, w = reach(a, b)
+    alike = overlap(mix_of(a), mix_of(b))
+    step = abs(mean_level(a) - mean_level(b))
+    signals = []
+    if n is None or n > MERGE_GAP:
+        signals.append("height" if gap(a, b) <= MERGE_GAP else "distance")
+    else:
+        if alike < MIX_SAME:
+            signals.append("mix")
+        if step >= LEVEL_STEP:
+            signals.append("level")
+        if not signals:
+            signals.append("span")
+    return signals, round(alike, 2), round(step, 1), int(gap(a, b))
+
+
+def monster_counts(points):
+    counts = {}
+    for p in points:
+        counts[p[3]] = counts.get(p[3], 0) + p[4]
+    return counts
+
+
+def centroid(points):
+    total = max(1, spawn_count(points))
+    return (sum(p[0] * p[4] for p in points) / total, sum(p[1] * p[4] for p in points) / total)
+
+
+def direction(origin, point):
+    """Compass word for point as seen from origin (north is the smaller y on this map), or "center" when it is close."""
+    dx, dy = point[0] - origin[0], point[1] - origin[1]
+    if math.hypot(dx, dy) < 1500:
+        return "center"
+    names = ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"]
+    return names[int(round(math.atan2(dy, dx) / (math.pi / 4))) % 8]
+
+
+def name_parts(parts, npcs, origin):
+    """Part names: the main (most numerous) monster, or "monster, direction" when two parts share one."""
+    mains = []
+    for part in parts:
+        counts = monster_counts(part)
+        mains.append(npcs[max(counts, key=lambda k: (counts[k], -k))][2])
+    names = [main if mains.count(main) == 1 else "%s, %s" % (main, direction(origin, centroid(part))) for part, main in zip(parts, mains)]
+    for i, name in enumerate(names):
+        if names.count(name) > 1:
+            names[i] = "%s %d" % (name, names[:i + 1].count(name))
+    return names
+
+
+def level_band(points, lo, hi):
+    """A part's band: the ground's band clipped to the part's monster levels (weighted 10th to 90th percentile), MIN_BAND wide at least."""
+    ordered = sorted((p[5], p[4]) for p in points)
+    total = sum(count for _l, count in ordered)
+
+    def percentile(share):
+        running = 0
+        for level, count in ordered:
+            running += count
+            if running >= share * total:
+                return level
+        return ordered[-1][0]
+
+    a = min(hi, max(lo, percentile(0.10)))
+    b = max(a, min(hi, max(lo, percentile(0.90))))
+    grow_top = True
+    while b - a + 1 < MIN_BAND and (b < hi or a > lo):
+        if (grow_top and b < hi) or a <= lo:
+            b += 1
+        else:
+            a -= 1
+        grow_top = not grow_top
+    return a, b
+
+
+def capacity_of(spawns):
+    """What ZoneChooser.capacityOf gives a zone of this many spawns (ZoneCapacity from module.ini, 16 when it cannot be read)."""
+    setting = 16
+    try:
+        text = open(os.path.join(ROOT, "dist", "game", "modules", "living-population", "config", "module.ini"), encoding="utf-8").read()
+        found = re.search(r"^ZoneCapacity\s*=\s*(\d+)", text, re.M)
+        setting = int(found.group(1)) if found else 16
+    except OSError:
+        pass
+    return setting if spawns <= 0 else max(3, min(setting, int(math.ceil(spawns / 2.0))))
+
+
+def apply_overrides(ground, parts, problems, landing):
+    """Apply the (not proposed) OVERRIDES of one ground to its automatic parts. Returns (parts, renames, describes): each part is {"points", "tags"},
+    a tag being the part's automatic number "#n" (or "#n.k" after a split); renames are (part reference, new name); descriptions are
+    (part reference, text). The result is in walk order from the landing."""
+    parts = sorted(parts, key=lambda part: walk_key(part, landing))
+    work = [{"points": part, "tags": {"#%d" % (i + 1)}} for i, part in enumerate(parts)]
+    renames, describes = [], []
+    for entry in OVERRIDES:
+        if entry["ground"] != ground or entry.get("proposed"):
+            continue
+        action = entry["action"]
+
+        def find(ref):
+            hits = [w for w in work if ref in w["tags"]]
+            if len(hits) != 1:
+                problems.append("override on %s: %s matches %d parts" % (ground, ref, len(hits)))
+                return None
+            return hits[0]
+
+        if action == "whole":
+            work = [{"points": [p for w in work for p in w["points"]], "tags": set().union(*(w["tags"] for w in work))}]
+        elif action == "merge":
+            hits = [find(ref) for ref in entry["parts"]]
+            if None in hits or len({id(h) for h in hits}) < 2:
+                continue
+            joined = {"points": [p for h in hits for p in h["points"]], "tags": set().union(*(h["tags"] for h in hits))}
+            work = [w for w in work if all(w is not h for h in hits)] + [joined]
+        elif action == "split":
+            hit = find(entry["part"])
+            if hit is None:
+                continue
+            base, kids, rest = sorted(hit["tags"])[0], [], list(hit["points"])
+            for ids in entry["monsters"]:
+                kid = [p for p in hit["points"] if p[3] in ids]
+                rest = [p for p in rest if p[3] not in ids]
+                if kid:
+                    kids.append({"points": kid, "tags": {"%s.%d" % (base, len(kids) + 1)}})
+            if rest:
+                kids.append({"points": rest, "tags": {"%s.%d" % (base, len(kids) + 1)}})
+            work = [w for w in work if w is not hit] + kids
+        elif action == "drop":
+            hit = find(entry["part"])
+            if hit is not None:
+                work = [w for w in work if w is not hit]
+        elif action == "rename":
+            renames.append((entry["part"], entry["name"]))
+        elif action == "describe":
+            describes.append((entry["part"], entry["text"]))
+        elif action != "keep_separate":  # keep_separate adds an AREAS entry, see main()
+            problems.append("override on %s: unknown action %s" % (ground, action))
+    work.sort(key=lambda w: walk_key(w["points"], landing))
+    return work, renames, describes
 
 
 def zone_monsters(center, spawns, npcs, lo, hi, radius):
@@ -582,30 +954,78 @@ def main():
         if not spots:
             problems.append("starter zone %s: no monster spawns found" % name)
             continue
-        lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d" starterRace="%s">' % (name, lo, hi, race))
+        lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d" starterRace="%s" ground="%s">' % (name, lo, hi, race, name))  # shortcut: newbie grounds are not split into parts, a new bot starts on its race's one ground; split them when the owner reviews them
         for x, y, z in spots:
             lines.append('\t\t<spot x="%d" y="%d" z="%d" />' % (x, y, z))
         lines.extend(monster_lines(zone_monsters((cx, cy), spawns, npcs, lo, hi, STARTER_RADIUS)))
         lines.append("\t</zone>")
 
-    def emit_zone(name, lo, hi, found, center, zone_spawns):
-        """One <zone>: the teleports in found, and spots and monsters around center. Returns the zone's spot and spawn counts."""
-        spots = pick_spots(center, zone_spawns, npcs, lo, hi, SPOT_RADIUS)
-        if not spots:
+    review = []  # one record per ground, for tools/zone_review/parts.json
+
+    def emit_zone(name, lo, hi, found, center, zone_spawns, radius=SPOT_RADIUS):
+        """The <zone> elements of one ground: one per part (see "Sub-zones" above), or one under the ground's own name. Returns the parts' count."""
+        points = candidates(center, zone_spawns, npcs, lo, hi, radius)
+        if not points:
             problems.append("zone %s: no monster spawns in its level range" % name)
             return None
-        monsters = zone_monsters(center, zone_spawns, npcs, lo, hi, SPOT_RADIUS)
-        # The monsters' average level, weighted by spawn count: bots move on once they are more than 5 levels above it,
-        # where the monsters' drops start to fade (FPC-301).
-        mob_level = sum(npcs[npc_id][0] * count for npc_id, count in monsters.items()) / max(1, sum(monsters.values()))
-        lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d"%s>' % (name.replace("'", "&apos;"), lo, hi, (' mobLevel="%.1f"' % mob_level) if monsters else ""))
-        for town, (x, y, z, fee) in sorted(found, key=lambda f: f[1][3]):
-            lines.append('\t\t<teleport town="%s" x="%d" y="%d" z="%d" fee="%d" />' % (town, x, y, z, fee))
-        for x, y, z in spots:
-            lines.append('\t\t<spot x="%d" y="%d" z="%d" />' % (x, y, z))
-        lines.extend(monster_lines(monsters))
-        lines.append("\t</zone>")
-        return len(spots), sum(monsters.values())
+        best = min(found, key=lambda f: f[1][3])[1]
+        landing = (best[0], best[1], best[2])
+        auto = split_points(points)
+        parts, renames, describes = apply_overrides(name, auto, problems, landing)
+        if not parts:
+            problems.append("zone %s: every part was dropped by OVERRIDES" % name)
+            return None
+        origin = centroid(points)
+        labels = name_parts([w["points"] for w in parts], npcs, origin)
+        names = [name] if len(parts) == 1 else ["%s: Area %d" % (name, i + 1) for i in range(len(parts))]
+
+        def hit_of(ref):
+            hit = [i for i, w in enumerate(parts) if ref in w["tags"] or names[i] == ref or names[i] == "%s: %s" % (name, ref)]
+            if len(hit) != 1:
+                problems.append("override on %s: %s matches %d parts" % (name, ref, len(hit)))
+            return hit[0] if len(hit) == 1 else None
+
+        descriptions = {}
+        if len(parts) > 1:
+            for ref, new_name in renames:
+                i = hit_of(ref)
+                if i is not None:
+                    names[i] = "%s: %s" % (name, new_name)
+        for ref, text in describes:
+            i = hit_of(ref)
+            if i is not None:
+                descriptions[i] = text
+        record = {"name": name, "minLevel": lo, "maxLevel": hi, "center": [int(center[0]), int(center[1])], "origin": [int(origin[0]), int(origin[1])],
+                  "landing": list(landing), "teleports": [{"town": town, "x": x, "y": y, "z": z, "fee": fee} for town, (x, y, z, fee) in sorted(found, key=lambda f: f[1][3])], "parts": []}
+        for i, (part_name, work) in enumerate(zip(names, parts)):
+            part = work["points"]
+            spots = pick_from(part, center)
+            counts = monster_counts(part)
+            mob_level = sum(npcs[npc_id][0] * count for npc_id, count in counts.items()) / max(1, sum(counts.values()))
+            band_lo, band_hi = (lo, hi) if len(parts) == 1 else level_band(part, lo, hi)
+            lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d" mobLevel="%.1f" ground="%s"%s>' % (part_name.replace("'", "&apos;"), band_lo, band_hi, mob_level, name.replace("'", "&apos;"),
+                         (' description="%s"' % descriptions[i].replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")) if i in descriptions else ""))
+            for town, (x, y, z, fee) in sorted(found, key=lambda f: f[1][3]):
+                lines.append('\t\t<teleport town="%s" x="%d" y="%d" z="%d" fee="%d" />' % (town, x, y, z, fee))
+            for x, y, z in spots:
+                lines.append('\t\t<spot x="%d" y="%d" z="%d" />' % (x, y, z))
+            lines.extend(monster_lines(counts))
+            lines.append("\t</zone>")
+            record["parts"].append({
+                "name": part_name, "area": i + 1, "label": labels[i], "description": descriptions.get(i, ""), "tags": sorted(work["tags"]),
+                "minLevel": band_lo, "maxLevel": band_hi, "mobLevel": round(mob_level, 1),
+                "spawns": spawn_count(part), "points": [list(p) for p in part], "spots": [list(s_) for s_ in spots],
+                "monsters": [[npc_id, npcs[npc_id][2], counts[npc_id], npcs[npc_id][0]] for npc_id in sorted(counts, key=lambda k: (-counts[k], k))],
+                "capacity": capacity_of(spawn_count(part)), "walkToFirstSpot": int(dist(landing, spots[0])), "walkMean": int(sum(dist(landing, s_) for s_ in spots) / len(spots)),
+                "levelMin": min(p[5] for p in part), "levelMax": max(p[5] for p in part)})
+        pairs = []
+        for i in range(len(parts)):
+            for j in range(i + 1, len(parts)):
+                signals, alike, step, gap_ = boundary(parts[i]["points"], parts[j]["points"])
+                pairs.append({"a": names[i], "b": names[j], "signals": signals, "overlap": alike, "levelStep": step, "gap": gap_})
+        record["pairs"] = pairs
+        review.append(record)
+        return len(parts)
 
     for name, lo, hi in ZONES:
         found = routes_to(name)
@@ -619,13 +1039,13 @@ def main():
         zone_spawns = spawns if name in SEVEN_SIGNS_KEPT else open_spawns
         center = (tx, ty)
         if name in RECENTER:
-            near = [(x, y) for _id, x, y, _z, _c in zone_spawns if dist((x, y), center) <= RECENTER[name] and (lo - LEVEL_SLACK) <= npcs[_id][0] <= (hi + LEVEL_SLACK) and npcs[_id][1] == "Monster"]
-            if near:
-                center = max(near, key=lambda p: sum(count for _i, x, y, _z, count in zone_spawns if dist((x, y), p) <= SPOT_RADIUS and (lo - LEVEL_SLACK) <= npcs[_i][0] <= (hi + LEVEL_SLACK) and npcs[_i][1] == "Monster"))
+            center = densest(center, RECENTER[name], zone_spawns, npcs, lo, hi)
         emit_zone(name, lo, hi, found, center, zone_spawns)
 
     destinations = load_destinations()
-    for name, centre_dest, lo, hi, z_min, z_max, entry in AREAS:
+    areas = list(AREAS) + [o["area"] for o in OVERRIDES if o["action"] == "keep_separate" and not o.get("proposed")]
+    area_recenter = {o["area"][0]: o["recenter"] for o in OVERRIDES if o["action"] == "keep_separate" and not o.get("proposed") and o.get("recenter")}
+    for name, centre_dest, lo, hi, z_min, z_max, entry in areas:
         if centre_dest not in destinations:
             problems.append("area %s: no destination called %s" % (name, centre_dest))
             continue
@@ -638,15 +1058,82 @@ def main():
             problems.append("area %s: no gatekeeper route to %s" % (name, entry))
             continue
         area_spawns = [sp for sp in open_spawns if (z_min is None or sp[3] >= z_min) and (z_max is None or sp[3] <= z_max)]
-        done = emit_zone(name, lo, hi, found, (cx, cy), area_spawns)
+        center = densest((cx, cy), area_recenter[name], area_spawns, npcs, lo, hi) if name in area_recenter else (cx, cy)
+        done = emit_zone(name, lo, hi, found, center, area_spawns)
         if done:
-            print("  area %-44s enter %-28s walk %6d  spots %d  spawns %d" % (name, entry, dist(found[0][1][:2], (cx, cy)), done[0], done[1]))
+            print("  area %-44s enter %-28s walk %6d  parts %d" % (name, entry, dist(found[0][1][:2], (cx, cy)), done))
+
+    def review_entry(label, kind, dest, z_min, z_max, lo, hi, target, note, review_by_name):
+        """One MERGE_REVIEW line measured: its monsters around the destination, and how much of that the target ground already holds."""
+        if dest not in destinations:
+            return {"label": label, "kind": kind, "error": "no destination called %s" % dest}
+        dx, dy, dz = destinations[dest]
+        pool = [sp for sp in open_spawns if (z_min is None or sp[3] >= z_min) and (z_max is None or sp[3] <= z_max)]
+        auto = lo is None
+
+        def window(center):
+            best = (0, 1)
+            for first in range(1, 77):
+                count = spawn_count(candidates(center, pool, npcs, first, first + 4, SPOT_RADIUS))
+                if count > best[0]:
+                    best = (count, first)
+            return best[1], best[1] + 4
+        if auto:
+            lo, hi = window((dx, dy))
+        points = candidates((dx, dy), pool, npcs, lo, hi, SPOT_RADIUS)
+        near = [(p[0], p[1]) for p in candidates((dx, dy), pool, npcs, lo, hi, 12000)]
+        center2 = max(near, key=lambda c: spawn_count([q for q in candidates(c, pool, npcs, lo, hi, SPOT_RADIUS)])) if near else (dx, dy)
+        points2 = candidates(center2, pool, npcs, lo, hi, SPOT_RADIUS)
+        ground = review_by_name.get(target) if target else None
+        held = {(p[3], p[0], p[1], p[2]) for part in (ground["parts"] if ground else []) for p in part["points"]}
+        held_xy = [(p[0], p[1], p[2]) for part in (ground["parts"] if ground else []) for p in part["points"]]
+        everywhere = {(p[3], p[0], p[1], p[2]) for g in review_by_name.values() for part in g["parts"] for p in part["points"]}
+        covered = [p for p in points if (p[3], p[0], p[1], p[2]) in everywhere]
+        shared = [p for p in points if (p[3], p[0], p[1], p[2]) in held]
+        same_floor = [p for p in points if any(dist(p, h) <= 1500 and abs(p[2] - h[2]) <= 800 for h in held_xy)]
+        other_floor = [p for p in points if any(dist(p, h) <= 1500 and abs(p[2] - h[2]) > 800 for h in held_xy) and p not in same_floor]
+        unique = spawn_count(points) - spawn_count(shared)
+        z_of = sorted(p[2] for p in points)
+        out = {"label": label, "kind": kind, "dest": dest, "destPoint": [dx, dy, dz], "zMin": z_min, "zMax": z_max, "minLevel": lo, "maxLevel": hi, "autoBand": auto,
+               "target": target, "note": note, "spawns": spawn_count(points), "spawnPoints": len(points), "shared": spawn_count(shared), "unique": unique,
+               "coveredAnywhere": spawn_count(covered), "uniqueAnywhere": spawn_count(points) - spawn_count(covered),
+               "sameFloorNear": spawn_count(same_floor), "otherFloorNear": spawn_count(other_floor),
+               "zRange": [z_of[0], z_of[-1]] if z_of else None, "points": [list(p) for p in points],
+               "recentered": {"center": [int(center2[0]), int(center2[1])], "spawns": spawn_count(points2), "points": [list(p) for p in points2]},
+               "targetPoints": [list(p) for part in (ground["parts"] if ground else []) for p in part["points"]],
+               "targetLanding": ground["teleports"][0] if ground else None, "targetBand": [ground["minLevel"], ground["maxLevel"]] if ground else None,
+               "targetZRange": [min(h[2] for h in held_xy), max(h[2] for h in held_xy)] if held_xy else None,
+               "monsters": sorted(([npc_id, npcs[npc_id][2], count, npcs[npc_id][0]] for npc_id, count in monster_counts(points).items()), key=lambda m: -m[2])}
+        real = max(out["spawns"], out["recentered"]["spawns"])
+        out["realSpawns"] = real
+        if kind == "skipped":
+            covered2 = spawn_count([p for p in points2 if (p[3], p[0], p[1], p[2]) in everywhere])
+            out["recentered"]["coveredAnywhere"] = covered2
+            fresh = out["recentered"]["spawns"] - covered2
+            out["verdict"] = ("Not thin: %d spawns at the destination, %d when re-centered (%d of those in no other ground), levels %d-%d. Proposed: keep separate." % (out["spawns"], out["recentered"]["spawns"], fresh, lo, hi)) if fresh >= MIN_PART else ("Thin: %d spawns at the destination, %d re-centered (%d in no other ground), levels %d-%d. Stays skipped." % (out["spawns"], out["recentered"]["spawns"], fresh, lo, hi))
+            out["proposeSeparate"] = fresh >= MIN_PART
+        else:
+            share = (out["uniqueAnywhere"] / float(out["spawns"])) if out["spawns"] else 0.0
+            out["uniqueShare"] = round(share, 2)
+            head = "%d of %d spawns are in %s (%d in some ground, %d in none)" % (out["shared"], out["spawns"], target, out["coveredAnywhere"], out["uniqueAnywhere"])
+            out["proposeSeparate"] = out["uniqueAnywhere"] >= MIN_PART and share >= REVIEW_SHARE
+            out["verdict"] = head + (". Proposed: keep separate." if out["proposeSeparate"] else ". Stays merged.")
+        return out
+
+    by_name = {g["name"]: g for g in review}
+    checks = [review_entry(entry[0], entry[1], entry[2], entry[3], entry[4], entry[5], entry[6], entry[7], entry[8], by_name) for entry in MERGE_REVIEW]
+    for check in checks:
+        print("  review %-38s %s" % (check["label"], check.get("verdict", check.get("error"))))
     lines.append("</zones>")
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("\n".join(lines) + "\n")
-    print("Wrote %s: %d towns, %d zones." % (os.path.relpath(OUT, ROOT), len(towns), sum(1 for l in lines if l.startswith("\t<zone "))))
+    os.makedirs(os.path.dirname(REVIEW_JSON), exist_ok=True)
+    with open(REVIEW_JSON, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump({"grounds": review, "checks": checks, "overrides": [{k: v for k, v in o.items()} for o in OVERRIDES],
+                   "rule": {"cell": CELL, "zBand": Z_BAND, "zLink": Z_LINK, "mergeGap": MERGE_GAP, "mixSame": MIX_SAME, "levelStep": LEVEL_STEP, "maxSpan": MAX_SPAN, "minPart": MIN_PART, "minBand": MIN_BAND}}, handle, indent=0)
+    print("Wrote %s: %d towns, %d zones in %d grounds." % (os.path.relpath(OUT, ROOT), len(towns), sum(1 for l in lines if l.startswith("\t<zone ")), len(review)))
     for problem in problems:
         print("  skipped: " + problem)
     return 0

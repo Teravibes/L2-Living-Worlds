@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS living_population_bots (
 	quests TEXT DEFAULT NULL,
 	carried_state VARCHAR(1024) DEFAULT NULL,
 	relationships MEDIUMTEXT DEFAULT NULL,
+	hennas VARCHAR(32) DEFAULT NULL,
 	PRIMARY KEY (id),
 	UNIQUE KEY uk_living_population_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

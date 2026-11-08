@@ -4033,7 +4033,7 @@ public class LivingPopulationManager
 		};
 		final Map<String, Integer> occupancy = (travel || (_respawnLimit && combat.enabled())) ? zoneOccupancy() : null;
 		_tickOccupancy = occupancy;
-		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : new MerchantWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep()), _storage, _quests, maxLevel, (_questBook == null) ? null : new ColdLife.Quests(_questBook, _questMax, _questBonus)) : null;
+		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : new MerchantWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep()), _storage, _quests, maxLevel, (_questBook == null) ? null : new ColdLife.Quests(_questBook, _questMax, _questBonus), HennaBook.INSTANCE) : null;
 		_handoff.setLife(life); // hot bots make the same decisions, acted out by their live characters
 		final boolean directing = (_raids != null) && (life != null) && (_gear != null) && combat.enabled();
 		if ((_raids != null) && (directing == _raidsIdle))
@@ -7288,7 +7288,7 @@ public class LivingPopulationManager
 	/** @return the key a bot's body and matchup rows are shared under */
 	private static String coldKey(ColdBot bot, List<Integer> gear, ColdRotation.Shots shots, Map<Integer, Long> reagents, int[] newbie, int[] pet)
 	{
-		return bot.getClassId() + "/" + bot.getLevel() + "/" + bot.getSkills() + "/" + new java.util.TreeSet<>(gear) + "/" + shots + "/" + reagents.keySet() + "/p" + bot.getCarriedState().penalty() + "/n" + java.util.Arrays.toString(newbie) + ((pet == null) ? "" : ("/pet" + pet[0] + ":" + pet[1]));
+		return bot.getClassId() + "/" + bot.getLevel() + "/" + bot.getSkills() + "/h" + bot.getHennas() + "/" + new java.util.TreeSet<>(gear) + "/" + shots + "/" + reagents.keySet() + "/p" + bot.getCarriedState().penalty() + "/n" + java.util.Arrays.toString(newbie) + ((pet == null) ? "" : ("/pet" + pet[0] + ":" + pet[1]));
 	}
 
 	/**
@@ -7576,7 +7576,7 @@ public class LivingPopulationManager
 		}
 		if (body == null)
 		{
-			body = ColdBody.bot(bot.getClassId(), bot.getLevel(), (bot.getSkills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, gear);
+			body = ColdBody.bot(bot.getClassId(), bot.getLevel(), (bot.getSkills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, gear, BotHennas.decode(bot.getHennas(), HennaBook.INSTANCE).stream().map(BotHennas.Dye::id).toList());
 			if (body == null)
 			{
 				return null;

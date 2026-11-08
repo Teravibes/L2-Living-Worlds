@@ -8520,6 +8520,23 @@ public class Player extends Playable
 	}
 	
 	/**
+	 * Puts hennas on a detached body (see {@link #createDetached}) and works out their stats, with no database row, dye items or packets.
+	 * @param hennas the hennas to wear (at most three are kept)
+	 */
+	public void setDetachedHennas(Iterable<Henna> hennas)
+	{
+		int slot = 0;
+		for (Henna henna : hennas)
+		{
+			if (slot < _henna.length)
+			{
+				_henna[slot++] = henna;
+			}
+		}
+		recalcHennaStats();
+	}
+	
+	/**
 	 * @return the INT Henna modifier of this Player.
 	 */
 	public int getHennaStatINT()

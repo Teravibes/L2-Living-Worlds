@@ -30,6 +30,7 @@ import java.util.function.Supplier;
 import org.l2jmobius.gameserver.livingpop.ClanGoals;
 import org.l2jmobius.gameserver.livingpop.ClanQuests;
 import org.l2jmobius.gameserver.livingpop.ClanRules;
+import org.l2jmobius.gameserver.livingpop.BotHennas;
 import org.l2jmobius.gameserver.livingpop.BotItems;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
@@ -107,6 +108,7 @@ public class LivingTravelTest
 	public static void main(String[] args) throws Exception
 	{
 		testSaleReservationsAndAmmo();
+		testBotHennas();
 		testCatalogParse();
 		testColdCursed();
 		testGearSources();
@@ -250,6 +252,78 @@ public class LivingTravelTest
 		check("a level 18 skips the wide zone it has outgrown", (older != null) && "Next Field".equals(older.zone().name()));
 		final GoalPlanner.Plan low = GoalPlanner.plan(new GoalPlanner.View(14, 1_000_000L, 10L, 5000L, 2L, 0, true, "Low Field", 6, 12, "Next Field", null, null, null, null, null, null, null, 13), prices(), params);
 		check("the planner moves it on at the same level", low.considered().stream().anyMatch(c -> (c.goal() == GoalPlanner.Goal.RELOCATE) && (c.blocker() == null)));
+	}
+
+	private static BotHennas.Dye dye(int id, long cost, int... stats)
+	{
+		return new BotHennas.Dye(id, 4000 + id, stats, 10, cost - 100L, 10L, 50L);
+	}
+
+	/** Slots by class level, the dye a role picks, the +5 cap, and the Symbol Maker errand with a class change. */
+	private static void testBotHennas() throws Exception
+	{
+		check("a base class holds no symbol, the first class two, later classes three", (BotHennas.slots(0) == 0) && (BotHennas.slots(1) == 2) && (BotHennas.slots(2) == 3) && (BotHennas.slots(3) == 3));
+		// STR, CON, DEX, INT, MEN, WIT
+		final BotHennas.Dye strCon = dye(1, 1000L, 1, -1, 0, 0, 0, 0);
+		final BotHennas.Dye strDex = dye(2, 1000L, 1, 0, -3, 0, 0, 0);
+		final BotHennas.Dye intMen = dye(3, 1000L, 0, 0, 0, 1, -1, 0);
+		final BotHennas.Dye conStr = dye(4, 1000L, -3, 2, 0, 0, 0, 0);
+		final BotHennas.Dye intBig = dye(5, 5000L, 0, 0, 0, 3, -1, 0);
+		final List<BotHennas.Dye> all = List.of(strCon, strDex, intMen, conStr, intBig);
+		check("a fighter takes the dye that adds the most power", BotHennas.pick(GearRules.Role.HEAVY, List.of(), all, 2, 10_000L).get(0).id() == 1);
+		check("a mage takes the INT dye, the dearer one that adds more when it can pay", (BotHennas.pick(GearRules.Role.MAGE, List.of(), all, 2, 10_000L).get(0).id() == 5) && (BotHennas.pick(GearRules.Role.MAGE, List.of(), all, 2, 2000L).get(0).id() == 3));
+		check("no dye that adds less than the minimum is drawn", BotHennas.pick(GearRules.Role.HEAVY, List.of(), List.of(strDex, conStr), 2, 10_000L).isEmpty());
+		check("it fills only the free slots and never past its budget", (BotHennas.pick(GearRules.Role.HEAVY, List.of(strCon), List.of(strCon), 2, 10_000L).size() == 1) && BotHennas.pick(GearRules.Role.HEAVY, List.of(), all, 2, 999L).isEmpty());
+		check("a stat's gain stops at +5", BotHennas.total(List.of(intBig, intBig))[3] == 5);
+		check("a dye is described by its stats", "STR+1 CON-1".equals(BotHennas.describe(strCon)) && "1,3".equals(BotHennas.encode(List.of(strCon, intMen))));
+
+		// The errand: a knight (class 19, first class) in a Symbol Maker town draws one dye; its second class cannot keep it.
+		final Map<Integer, BotHennas.Dye> byId = new HashMap<>();
+		all.forEach(d -> byId.put(d.id(), d));
+		final BotHennas.Book book = new BotHennas.Book()
+		{
+			@Override
+			public List<BotHennas.Dye> allowed(int classId)
+			{
+				return (classId == 19) ? List.of(strCon) : List.of(conStr);
+			}
+
+			@Override
+			public int tier(int classId)
+			{
+				return (classId == 19) ? 1 : 2;
+			}
+
+			@Override
+			public BotHennas.Dye dye(int dyeId)
+			{
+				return byId.get(dyeId);
+			}
+
+			@Override
+			public boolean symbolMaker(String town)
+			{
+				return "Alpha".equals(town);
+			}
+		};
+		final ColdLife.Context base = context(0);
+		final ColdLife.Context life = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), base.gear(), base.combat(), null, null, null, Integer.MAX_VALUE, null, book);
+		final ColdBot knight = bot(25, "Near Woods", 500_000L, 0L, 2L, 5000);
+		knight.setClassId(19);
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		runUntil(knight, 0L, life, events, b -> ColdLife.TO_ZONE.equals(b.getActivity()) || ColdLife.HUNTING.equals(b.getActivity()) && !events.isEmpty() && "Alpha".equals(b.getTown()));
+		check("a knight in town fills both slots and the log says where and for how much", "1,1".equals(knight.getHennas()) && (events.stream().filter(e -> e.text().equals("Got the dye STR+1 CON-1 at Alpha's symbol maker for 1,000 adena")).count() == 2));
+		// A second class that cannot keep the dye takes it off and pays the cancel fee (50 each), then finds nothing worth drawing.
+		knight.setClassId(20);
+		knight.setPotions(0L);
+		knight.setActivity(ColdLife.HUNTING);
+		knight.setZone("Near Woods");
+		knight.setLeg(null);
+		final long purse = knight.getAdena();
+		final List<DecisionLog.Event> again = new ArrayList<>();
+		runUntil(knight, 10_000_000L, life, again, b -> again.stream().anyMatch(e -> e.text().startsWith("Moving on")) || again.stream().anyMatch(e -> e.text().startsWith("Heading back")));
+		check("a new class takes off the dye it can not keep", knight.getHennas().isEmpty() && again.stream().anyMatch(e -> e.text().equals("Its new class can not keep the dye STR+1 CON-1: the symbol came off")) && (knight.getAdena() < purse));
+		check("a bot without hennas in the context draws nothing", base.hennas() == null);
 	}
 
 	private static ZoneCatalog catalog() throws Exception

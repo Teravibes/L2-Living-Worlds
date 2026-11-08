@@ -270,9 +270,16 @@ public final class ColdLife
 	 * @param quests the class quests the quest runner walks (ColdQuest), or null for the flat quest timer only
 	 * @param maxLevel the highest level a bot reaches (a quest's experience stops there; the shorter constructors leave it open)
 	 * @param starterQuests the starter quests bots take (QuestBook), or null when they take none
+	 * @param hennas the henna list for the Symbol Maker errand, or null when bots wear no hennas
 	 */
-	public record Context(ZoneCatalog catalog, SupplyPlanner.Params supply, Params travel, PriceBook priceBook, Map<String, Integer> occupancy, Random random, ColdRisk.Params risk, IntToLongFunction expToNext, long[] classQuestMs, SkillBook skills, GearShop gear, ZoneCombat combat, Workshop workshop, Storage storage, ColdQuest.Data quests, int maxLevel, Quests starterQuests)
+	public record Context(ZoneCatalog catalog, SupplyPlanner.Params supply, Params travel, PriceBook priceBook, Map<String, Integer> occupancy, Random random, ColdRisk.Params risk, IntToLongFunction expToNext, long[] classQuestMs, SkillBook skills, GearShop gear, ZoneCombat combat, Workshop workshop, Storage storage, ColdQuest.Data quests, int maxLevel, Quests starterQuests, BotHennas.Book hennas)
 	{
+		public Context(ZoneCatalog catalog, SupplyPlanner.Params supply, Params travel, PriceBook priceBook, Map<String, Integer> occupancy, Random random, ColdRisk.Params risk, IntToLongFunction expToNext, long[] classQuestMs, SkillBook skills, GearShop gear, ZoneCombat combat, Workshop workshop, Storage storage, ColdQuest.Data quests, int maxLevel, Quests starterQuests)
+		{
+			this(catalog, supply, travel, priceBook, occupancy, random, risk, expToNext, classQuestMs, skills, gear, combat, workshop, storage, quests, maxLevel, starterQuests, null);
+		}
+
+
 		public Context(ZoneCatalog catalog, SupplyPlanner.Params supply, Params travel, PriceBook priceBook, Map<String, Integer> occupancy, Random random, ColdRisk.Params risk, IntToLongFunction expToNext, long[] classQuestMs, SkillBook skills, GearShop gear, ZoneCombat combat, Workshop workshop, Storage storage, ColdQuest.Data quests, int maxLevel)
 		{
 			this(catalog, supply, travel, priceBook, occupancy, random, risk, expToNext, classQuestMs, skills, gear, combat, workshop, storage, quests, maxLevel, null);
@@ -1628,6 +1635,7 @@ public final class ColdLife
 		if (questCost(bot, context) <= 0L)
 		{
 			shopGear(bot, town, context, events, now);
+			shopHennas(bot, town, context, events); // with what the gear left
 		}
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless
 		sellOldArrows(bot, town, context, events); // and a new bow its arrows
@@ -4746,6 +4754,7 @@ public final class ColdLife
 		}
 		final int tierBefore = ClassPath.tier(bot.getClassId());
 		bot.setClassId(quest.target());
+		dropHennas(bot, context, events);
 		bot.setQuest(null);
 		bot.setQuestRun(null);
 		events.add(new DecisionLog.Event(null, "Became a " + ClassPath.name(quest.target()) + " at the class master in " + where));
@@ -5766,6 +5775,84 @@ public final class ColdLife
 		EconomyLedger.get().money(EconomyLedger.Flow.TRADER_SALES, bot, town.name(), traded);
 		bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, Math.max(0L, adena + sold)));
 		setGear(bot, gear, shop);
+	}
+
+	/**
+	 * Takes off the hennas its class can not keep, as the server does at a class change (Player.setPlayerClass): the symbol
+	 * goes and the Symbol Maker's cancel fee is paid as far as the purse reaches.
+	 * shortcut: the dye items the server hands back are not kept (the row tracks no dyes); upgrade when bots sell or reuse dyes.
+	 */
+	private static void dropHennas(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final BotHennas.Book book = context.hennas();
+		if (book == null)
+		{
+			return;
+		}
+		final List<BotHennas.Dye> worn = BotHennas.decode(bot.getHennas(), book);
+		final List<BotHennas.Dye> allowed = book.allowed(bot.getClassId());
+		final List<BotHennas.Dye> kept = new ArrayList<>();
+		long fee = 0L;
+		for (BotHennas.Dye dye : worn)
+		{
+			if (allowed.stream().anyMatch(option -> option.id() == dye.id()))
+			{
+				kept.add(dye);
+			}
+			else
+			{
+				fee += dye.cancelFee();
+				events.add(new DecisionLog.Event(null, "Its new class can not keep the dye " + BotHennas.describe(dye) + ": the symbol came off"));
+			}
+		}
+		if (kept.size() != worn.size())
+		{
+			final long paid = Math.min(bot.getAdena(), fee);
+			bot.setAdena(bot.getAdena() - paid);
+			EconomyLedger.get().money(EconomyLedger.Flow.HENNAS, bot, null, paid);
+			bot.setHennas(BotHennas.encode(kept));
+		}
+	}
+
+	/**
+	 * Fills the free henna slots at the town's Symbol Maker with what is left above the bot's reserve after its gear: the dye
+	 * its role scores best among those its class may wear ({@link BotHennas#pick}), the dye items and the fee paid in adena.
+	 * shortcut: the dye is bought at its list price in the same stop, with no walk to the Symbol Maker and no dye stock in the grocers; upgrade with a Symbol Maker point in the town data.
+	 */
+	private static void shopHennas(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final BotHennas.Book book = context.hennas();
+		if ((book == null) || (town == null) || !book.symbolMaker(town.name()))
+		{
+			return;
+		}
+		dropHennas(bot, context, events);
+		final List<BotHennas.Dye> worn = BotHennas.decode(bot.getHennas(), book);
+		final int slots = BotHennas.slots(book.tier(bot.getClassId()));
+		if (worn.size() >= slots)
+		{
+			return;
+		}
+		final long budget = Math.max(0L, upgradeBudget(bot, bot.getAdena(), context) - bot.getGradeReserve());
+		for (BotHennas.Dye dye : BotHennas.pick(hennaRole(bot, context), worn, book.allowed(bot.getClassId()), slots, budget))
+		{
+			worn.add(dye);
+			bot.setAdena(Math.max(0L, bot.getAdena() - dye.cost()));
+			EconomyLedger.get().money(EconomyLedger.Flow.HENNAS, bot, town.name(), dye.cost());
+			events.add(new DecisionLog.Event(null, "Got the dye " + BotHennas.describe(dye) + " at " + town.name() + "'s symbol maker for " + DecisionLog.num(dye.cost()) + " adena"));
+		}
+		bot.setHennas(BotHennas.encode(worn));
+	}
+
+	/** @return the role a bot picks its dyes for: its gear role (the class its path ends in), else mage or fighter by class */
+	private static GearRules.Role hennaRole(ColdBot bot, Context context)
+	{
+		final GearShop shop = context.gear();
+		if (shop != null)
+		{
+			return wearerOf(bot, fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel())).role();
+		}
+		return LivingSupplies.isMystic(bot.getClassId()) ? GearRules.Role.MAGE : GearRules.Role.HEAVY;
 	}
 
 	/** Takes a piece back off and puts on again what it replaced (in its own slot, a full-body chest's legs, a two-hander's shield). */

@@ -20,10 +20,13 @@
  */
 package org.l2jmobius.gameserver.livingpop;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
+import org.l2jmobius.gameserver.data.xml.HennaData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.data.xml.NpcData;
 import org.l2jmobius.gameserver.data.xml.PlayerTemplateData;
@@ -36,6 +39,7 @@ import org.l2jmobius.gameserver.model.actor.instance.Monster;
 import org.l2jmobius.gameserver.model.actor.instance.Servitor;
 import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
 import org.l2jmobius.gameserver.model.actor.templates.PlayerTemplate;
+import org.l2jmobius.gameserver.model.item.Henna;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
@@ -67,6 +71,15 @@ public final class ColdBody
 	 */
 	public static Player bot(int classId, int level, Map<Integer, Integer> skills, Iterable<Integer> gear)
 	{
+		return bot(classId, level, skills, gear, List.of());
+	}
+
+	/**
+	 * @param hennas the symbols it wears (the henna list's dye ids), whose stats the server's formulas then count
+	 * @see #bot(int, int, Map, Iterable)
+	 */
+	public static Player bot(int classId, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, List<Integer> hennas)
+	{
 		final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
 		final PlayerTemplate template = (playerClass == null) ? null : PlayerTemplateData.getInstance().getTemplate(playerClass);
 		if (template == null)
@@ -76,6 +89,16 @@ public final class ColdBody
 		final Player body = Player.createDetached(template);
 		try
 		{
+			final List<Henna> worn = new ArrayList<>();
+			for (int id : hennas)
+			{
+				final Henna henna = HennaData.getInstance().getHenna(id);
+				if (henna != null)
+				{
+					worn.add(henna);
+				}
+			}
+			body.setDetachedHennas(worn);
 			return dress(body, playerClass, level, skills, gear);
 		}
 		catch (RuntimeException e)

@@ -57,6 +57,7 @@ import org.l2jmobius.gameserver.config.custom.AutoPlayConfig;
 import org.l2jmobius.gameserver.data.sql.CharInfoTable;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
+import org.l2jmobius.gameserver.data.xml.HennaData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
 import org.l2jmobius.gameserver.config.RatesConfig;
@@ -117,6 +118,7 @@ import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.groups.PartyDistributionType;
 import org.l2jmobius.gameserver.model.groups.PartyMessageType;
 import org.l2jmobius.gameserver.model.item.Armor;
+import org.l2jmobius.gameserver.model.item.Henna;
 import org.l2jmobius.gameserver.model.item.EtcItem;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.Weapon;
@@ -3243,6 +3245,52 @@ public class PhantomManager implements IXmlReader
 			parkHunterPlaystyle(phantom, data);
 		}
 		showLivingLook(phantom);
+	}
+
+	/**
+	 * Brings a live Living Population bot's hennas in line with its row: symbols that are not in the row come off (Player.removeHenna, as the server
+	 * does), and the row's missing ones go on (Player.addHenna). The row has paid the dyes and the fee in adena, so no dye items or fee are taken here.
+	 * @param phantom the bot
+	 * @param dyeIds the symbol ids its row says it wears
+	 */
+	public void livingSyncHennas(Player phantom, List<Integer> dyeIds)
+	{
+		if ((phantom == null) || (dyeIds == null))
+		{
+			return;
+		}
+		final List<Integer> wanted = new ArrayList<>(dyeIds);
+		for (int slot = 1; slot <= 3; slot++)
+		{
+			final Henna worn = phantom.getHenna(slot);
+			if ((worn != null) && !wanted.remove(Integer.valueOf(worn.getDyeId())))
+			{
+				phantom.removeHenna(slot);
+			}
+		}
+		for (int dyeId : wanted)
+		{
+			final Henna henna = HennaData.getInstance().getHenna(dyeId);
+			if ((henna != null) && henna.isAllowedClass(phantom.getPlayerClass()) && !phantom.addHenna(henna))
+			{
+				break; // no free slot
+			}
+		}
+	}
+
+	/** @return the symbol ids a live Living Population bot wears, in slot order */
+	public List<Integer> livingHennasOf(Player phantom)
+	{
+		final List<Integer> ids = new ArrayList<>();
+		for (int slot = 1; slot <= 3; slot++)
+		{
+			final Henna henna = phantom.getHenna(slot);
+			if (henna != null)
+			{
+				ids.add(henna.getDyeId());
+			}
+		}
+		return ids;
 	}
 
 	/**

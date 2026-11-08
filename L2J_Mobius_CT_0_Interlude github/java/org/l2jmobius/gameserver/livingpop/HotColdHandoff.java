@@ -1598,6 +1598,7 @@ public class HotColdHandoff
 		final int classId = bot.getClassId();
 		final String skills = bot.getSkills();
 		final String gear = bot.getGear();
+		final String hennasBefore = bot.getHennas();
 
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		ColdLife.advance(bot, now, 0L, life, events);
@@ -1741,6 +1742,12 @@ public class HotColdHandoff
 		if ((bot.getSkills() != null) && !bot.getSkills().equals(skills))
 		{
 			phantoms.livingSyncSkills(player, SkillPlanner.decode(bot.getSkills()), bot.getSp());
+		}
+
+		// Drew or lost symbols at the Symbol Maker or a class change: the live character wears what the row says.
+		if (!bot.getHennas().equals(hennasBefore) && (life.hennas() != null))
+		{
+			phantoms.livingSyncHennas(player, BotHennas.decode(bot.getHennas(), life.hennas()).stream().map(BotHennas.Dye::id).toList());
 		}
 
 		// Bought gear piece by piece: the live character puts on what the row now says it wears (the old pieces were sold).
@@ -2871,6 +2878,7 @@ public class HotColdHandoff
 		final Location location = new Location(spot.x(), spot.y(), spot.z());
 		// With skill training on, it knows only what it learned at its trainer; otherwise every skill of its level.
 		final Map<Integer, Integer> skills = ((_life != null) && (_life.skills() != null)) ? SkillPlanner.decode(bot.getSkills()) : null;
+		final String hennas = bot.getHennas(); // read now, the callback below runs later on the game thread
 		final long sp = Math.max(0L, bot.getSp());
 		// With gear kept per slot it wears exactly its row's pieces; a row not converted yet keeps the tier look.
 		final List<Integer> gear = ((_life != null) && (_life.gear() != null) && (bot.getGear() != null)) ? LivingGear.items(LivingGear.decode(bot.getGear())) : null;
@@ -2887,6 +2895,10 @@ public class HotColdHandoff
 				}
 				final long newbieNow = LivingClock.now(); // the row's buff end is in sim time
 				PhantomManager.getInstance().livingApplyNewbieBuffs(phantom, ColdLife.activeNewbieBuffs(bot, newbieNow), bot.getNewbieBuffUntil() - newbieNow); // the Newbie Helper's buffs it still has go with it
+				if ((_life != null) && (_life.hennas() != null))
+				{
+					PhantomManager.getInstance().livingSyncHennas(phantom, BotHennas.decode(hennas, _life.hennas()).stream().map(BotHennas.Dye::id).toList()); // the symbols its row says it wears
+				}
 
 				// This callback runs on the game thread, possibly long after dispatch. If a stop happened since (this run
 				// ended, or a new run started on the same singleton), do NOT register it: its ColdBot belongs to the
@@ -3582,6 +3594,10 @@ public class HotColdHandoff
 		if (bot.getSkills() != null)
 		{
 			bot.setSp(player.getSp()); // SP earned for real, spent only at the trainer (the row's skills are the source of truth)
+		}
+		if ((_life != null) && (_life.hennas() != null))
+		{
+			bot.setHennas(String.join(",", PhantomManager.getInstance().livingHennasOf(player).stream().map(String::valueOf).toList())); // the live symbols are the truth between ticks
 		}
 		captureGear(bot, player, now); // upgrades first, then capture supplies matching the resulting weapon
 		captureSupplies(bot, player);

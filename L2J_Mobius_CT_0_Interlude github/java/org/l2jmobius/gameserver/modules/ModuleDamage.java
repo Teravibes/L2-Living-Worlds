@@ -213,6 +213,17 @@ public class ModuleDamage
 		return REPORTING_REFLECTED.get();
 	}
 
+	/**
+	 * Inside an {@link Interceptor}: the skill of the hit being asked about. {@code null} for an auto attack, reflected damage or
+	 * a hit the core does not track (the core tracks hits only while a module has a damage listener, see {@link #addListener}).
+	 * @return the hit's skill, or {@code null}
+	 */
+	public static Skill interceptedSkill()
+	{
+		final Scope scope = CURRENT.get();
+		return ((scope == null) || scope._heal || scope._reflection || scope._reflected) ? null : scope._skill;
+	}
+
 	/** Be told about every hit that lowers HP. */
 	public void addListener(Listener listener)
 	{

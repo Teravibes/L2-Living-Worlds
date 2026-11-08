@@ -914,6 +914,7 @@ public final class ColdLife
 	 */
 	private static void tendWorkshop(ColdBot bot, long now, Context context, Storage storage, List<DecisionLog.Event> events)
 	{
+		// shortcut: unreachable today, staysCold keeps every crafter cold while it is not hunting, so no crafter is hot while idle in town; upgrade by letting non-Sateya crafters stay hot when AFK or RESTING with no craft errand (Sateriok's call)
 		final Workshop shop = context.workshop();
 		final Map<Integer, Long> crafts = new HashMap<>();
 		for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)

@@ -6028,7 +6028,7 @@ public final class ColdLife
 		}
 		if (bot.getClanId() != 0L)
 		{
-			for (int clanItem : ClanRules.CLAN_ITEMS)
+			for (int clanItem : ClanRules.HANDED_IN)
 			{
 				final long held1 = held.getOrDefault(clanItem, 0L);
 				if (held1 > 0L)

@@ -115,6 +115,10 @@ public final class ClanRules
 
 	/** The items the server takes for clan levels 3, 4 and 5 (Clan.java:2584, 2599, 2614): Blood Mark, Alliance Manifesto, Seal of Aspiration. */
 	public static final int[] CLAN_ITEMS = {1419, 3874, 3870};
+	/** The items the server takes for clan skills (pledgeSkillTree.xml): the A-grade trophies the pledge skills list. */
+	public static final int[] SKILL_ITEMS = {8160, 8163, 8166, 8169, 8172, 8175, 8176};
+	/** What a bot in a clan keeps from selling and hands to the clan warehouse: the level-up items and the skill items. */
+	public static final int[] HANDED_IN = java.util.stream.IntStream.concat(java.util.Arrays.stream(CLAN_ITEMS), java.util.Arrays.stream(SKILL_ITEMS)).toArray();
 	/**
 	 * MANUAL (for the user to confirm): the tithe a bot pays a real player's clan. The server has no clan tax or tithe of its own
 	 * (checked: only castle taxes), and a player's clan rolls nothing, so it is the middle band of the rolled ones (3 to 5 percent).
@@ -325,6 +329,99 @@ public final class ClanRules
 			return min;
 		}
 		return max - ((lvlJoinedAcademy - 16) * 20);
+	}
+
+	/** A pledge skill a clan could learn now: the next level of one it has, or level 1 (SkillTreeData.getAvailablePledgeSkills), with the server's cost. */
+	public record SkillOption(int skillId, int level, int cost, boolean itemHeld)
+	{
+	}
+
+	/**
+	 * The members' roles a clan skill helps, read from its effect in skills/00300-00399.xml (370-391). Empty: it helps every member (HP, CP, regeneration,
+	 * resistances, march, luck, Imperium).
+	 * @param skillId the pledge skill
+	 * @return the roles it helps
+	 */
+	public static Set<ClanRole> skillRoles(int skillId)
+	{
+		switch (skillId)
+		{
+			case 376: // Might (P.Atk)
+			case 380: // Guidance (accuracy)
+			case 381: // Agility (evasion)
+			{
+				return Set.of(ClanRole.DAMAGE, ClanRole.SPOILER);
+			}
+			case 378: // Empowerment (M.Atk)
+			{
+				return Set.of(ClanRole.DAMAGE);
+			}
+			case 377: // Aegis (P.Def)
+			case 379: // Magic Protection (M.Def)
+			case 382: // Withstand-Attack (shield rate)
+			case 383: // Shield Boost (shield defence)
+			{
+				return Set.of(ClanRole.TANK);
+			}
+			case 372: // Essence (max MP)
+			case 375: // Clarity (MP regeneration)
+			{
+				return Set.of(ClanRole.HEALER, ClanRole.BUFFER);
+			}
+			default:
+			{
+				return Set.of();
+			}
+		}
+	}
+
+	/**
+	 * The reputation a clan keeps for its other needs: the next clan level's cost while it is below its ambition (levels 6 to 8, Clan.levelUpClan) plus
+	 * the royal guard or order of knights it still wants to make (nextSubUnit).
+	 * @param level the clan's level
+	 * @param ambition the level it aims for
+	 * @param levelCosts the reputation each level costs from level 5 up
+	 * @param unitCost the reputation of the paid sub-unit it wants next, 0 for none
+	 * @return the reserve
+	 */
+	public static int skillReserve(int level, int ambition, int[] levelCosts, int unitCost)
+	{
+		final int step = level - 5;
+		return (((level < ambition) && (step >= 0) && (step < levelCosts.length)) ? levelCosts[step] : 0) + unitCost;
+	}
+
+	/**
+	 * The pledge skill a clan learns next: among those it can pay (reputation left above the reserve, and the items the server takes), the cheapest that
+	 * helps a role among its members; when none does, the cheapest that helps everyone. Ties go to the lower skill id and level.
+	 * @param options what it can learn now
+	 * @param roles the roles of its members
+	 * @param reputation its reputation score
+	 * @param reserve what it keeps ({@link #skillReserve})
+	 * @return the skill, or null when it learns none now
+	 */
+	public static SkillOption pickSkill(List<SkillOption> options, Set<ClanRole> roles, int reputation, int reserve)
+	{
+		SkillOption best = null;
+		boolean bestHelps = false;
+		for (SkillOption option : options)
+		{
+			if (!option.itemHeld() || ((reputation - option.cost()) < reserve))
+			{
+				continue;
+			}
+			final Set<ClanRole> helps = skillRoles(option.skillId());
+			final boolean forRoles = helps.stream().anyMatch(roles::contains);
+			if (!helps.isEmpty() && !forRoles)
+			{
+				continue; // helps roles this clan does not have
+			}
+			if ((best == null) || (forRoles && !bestHelps) || ((forRoles == bestHelps) && (Comparator.comparingInt(SkillOption::cost).thenComparingInt(SkillOption::skillId).thenComparingInt(SkillOption::level).compare(option, best) < 0)))
+			{
+				best = option;
+				bestHelps = forRoles;
+			}
+		}
+		return best;
 	}
 
 	/**

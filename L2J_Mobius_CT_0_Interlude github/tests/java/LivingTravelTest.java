@@ -336,6 +336,14 @@ public class LivingTravelTest
 		check("Q422 takes 1 to 10 PKs off and zeroes a count that is not above it", inRange && (ColdKarma.relieved(11, 5) == 6) && (ColdKarma.relieved(5, 5) == 0) && (ColdKarma.relieved(3, 10) == 0));
 		final ColdQuest.Side repent = new ColdQuest.Side(41, 99, Set.of(), -1, true, Set.of(), Set.of(), Set.of("pk>=1", ColdQuest.SIN_EATER_GATE));
 		check("Q422's PK gate opens with a PK, its other gates stay closed", !repent.gatesOpen(0) && repent.gatesOpen(1) && repent.allows(45, "Human", false, 1, q -> false, 422, 3) && !repent.allows(45, "Human", false, 1, q -> false, 422, 0) && !repent.allows(45, "Human", false, 1, q -> false, 422) && !new ColdQuest.Side(1, 99, Set.of(), -1, true, Set.of(), Set.of(), Set.of("pk>=1", "noble")).gatesOpen(9));
+		check("a pass that spanned a hot run counts no experience or deaths (they would be taken twice)", ColdKarma.coldSince(2, 2, false) && !ColdKarma.coldSince(2, 3, false) && !ColdKarma.coldSince(2, 2, true));
+		final ColdBot runs = bot(50, "Near Woods", 0L, 0L, 0L, 0);
+		final int before = runs.getHotRuns();
+		runs.setHotLock(true);
+		runs.setHotLock(true);
+		runs.setHotLock(false);
+		check("a bot's hot runs count each time it turns hot", runs.getHotRuns() == (before + 1));
+		check("a drop skips shadow, time-limited, quest, cursed or hero, listed and pet items", ColdKarma.mayDrop(true, false, false, false, false, false, false) && !ColdKarma.mayDrop(false, false, false, false, false, false, false) && !ColdKarma.mayDrop(true, true, false, false, false, false, false) && !ColdKarma.mayDrop(true, false, true, false, false, false, false) && !ColdKarma.mayDrop(true, false, false, true, false, false, false) && !ColdKarma.mayDrop(true, false, false, false, true, false, false) && !ColdKarma.mayDrop(true, false, false, false, false, true, false) && !ColdKarma.mayDrop(true, false, false, false, false, false, true));
 		final ColdBot red = bot(50, "Near Woods", 0L, 0L, 0L, 0);
 		red.setKarma(1234);
 		red.setPkKills(7);

@@ -27,12 +27,14 @@ import java.util.Random;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.config.PvpConfig;
 import org.l2jmobius.gameserver.config.RatesConfig;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
 import org.l2jmobius.gameserver.data.xml.KarmaLossData;
+import org.l2jmobius.gameserver.managers.CursedWeaponsManager;
 import org.l2jmobius.gameserver.managers.PhantomManager;
+import org.l2jmobius.gameserver.model.item.ItemTemplate;
+import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.stats.Formulas;
 
@@ -51,12 +53,12 @@ final class LivingPk
 {
 	private static final Logger LOGGER = Logger.getLogger(LivingPk.class.getName());
 
-	/** Time between two passes. shortcut: a round number, not a measured rate; upgrade by tuning BotPkChancePercent against how often the live population meets. */
+	/** Time between two passes, in LivingClock (sim) time like the {@code now} the resolver passes in. shortcut: a round number, not a measured rate; upgrade by tuning BotPkChancePercent against how often the live population meets. */
 	static final long PASS_INTERVAL_MS = 10L * 60_000L;
 
 	private final ColdBotDao _dao;
 	private final Random _random;
-	private final Map<Long, long[]> _seen = new HashMap<>(); // bot id -> {total experience, deaths} at the last pass
+	private final Map<Long, long[]> _seen = new HashMap<>(); // bot id -> {total experience, deaths, hot runs} at the last pass
 	private long _nextPassAt;
 
 	LivingPk(ColdBotDao dao, Random random)
@@ -103,12 +105,26 @@ final class LivingPk
 		final long[] last = _seen.put(bot.getId(), new long[]
 		{
 			total,
-			bot.getDeaths()
+			bot.getDeaths(),
+			bot.getHotRuns()
 		});
-		if ((last == null) || bot.isHotLock() || (bot.getKarma() <= 0))
+		// A pass that spanned a hot run counts nothing: the character took those deaths and that experience under the server's own rules (the row reads the karma back).
+		if ((last == null) || !ColdKarma.coldSince((int) last[2], bot.getHotRuns(), bot.isHotLock()) || (bot.getKarma() <= 0))
 		{
 			return;
 		}
+		synchronized (bot)
+		{
+			if (bot.isHotLock())
+			{
+				return; // turned hot meanwhile: its character owns the karma now
+			}
+			workOff(bot, now, total, last);
+		}
+	}
+
+	private void workOff(ColdBot bot, long now, long total, long[] last)
+	{
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		final long gained = total - last[0];
 		if (gained > 0L)
@@ -154,9 +170,10 @@ final class LivingPk
 			});
 		}
 		bot.getItems().carried().keySet().forEach(itemId -> pieces.add(new ColdKarma.Piece(itemId, false, false)));
-		pieces.removeIf(piece -> Arrays.binarySearch(PvpConfig.KARMA_LIST_NONDROPPABLE_ITEMS, piece.itemId()) >= 0);
+		pieces.removeIf(piece -> !droppable(piece.itemId()));
 		final ColdKarma.DropRates rates = new ColdKarma.DropRates(RatesConfig.KARMA_RATE_DROP, RatesConfig.KARMA_RATE_DROP_EQUIP, RatesConfig.KARMA_RATE_DROP_EQUIP_WEAPON, RatesConfig.KARMA_RATE_DROP_ITEM, RatesConfig.KARMA_DROP_LIMIT, PvpConfig.KARMA_PK_LIMIT);
 		final List<ColdKarma.Piece> dropped = ColdKarma.dropped(_random, bot.getKarma(), bot.getPkKills(), rates, pieces);
+		// shortcut: a piece worn in two slots (two rings, two earrings) maps to one slot, so only one of them can drop; upgrade by keying the pieces by slot
 		// shortcut: what a red name drops is lost (the server leaves it on the floor for anyone), shadow and time-limited pieces are not told apart, and shots, potions and arrows (kept as counts on the row) never drop; upgrade by putting the drops on the ground for the killer
 		for (ColdKarma.Piece piece : dropped)
 		{
@@ -182,7 +199,24 @@ final class LivingPk
 		events.add(new DecisionLog.Event(null, "Its death took a quarter of its karma: " + bot.getKarma() + " left"));
 	}
 
-	/** PK-prone cold bots hunting a zone with a weaker lone cold bot may strike it. */
+	/** Player.onDieDropItem's filter: not shadow, time-limited, quest, non-dropable or listed items, no pet items the bot keeps, no cursed or hero weapons. */
+	private static boolean droppable(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		if (item == null)
+		{
+			return false;
+		}
+		final boolean listed = (Arrays.binarySearch(PvpConfig.KARMA_LIST_NONDROPPABLE_ITEMS, itemId) >= 0) || (Arrays.binarySearch(PvpConfig.KARMA_LIST_NONDROPPABLE_PET_ITEMS, itemId) >= 0);
+		final boolean petItem = ColdLife.PET_ITEMS.contains(itemId) || ColdLife.PET_FOODS.contains(itemId) || ColdLife.PET_REVIVE_ITEMS.contains(itemId);
+		return ColdKarma.mayDrop(item.isDropable(), item.getType2() == ItemTemplate.TYPE2_QUEST, item.getDuration() > 0, item.getTime() > 0, item.isHeroItem() || CursedWeaponsManager.getInstance().isCursed(itemId), listed, petItem);
+	}
+
+	/**
+	 * PK-prone cold bots hunting a zone with a weaker lone cold bot may strike it.
+	 * shortcut: the zone is not checked for PvP, siege or peace rules (the server gives no PK in a PvP or siege zone, and lostByExp's no-karma-work-off in a PvP zone is skipped too); upgrade by reading the zone's type from the catalog.
+	 * shortcut: a clanmate is spared but an ally is not (a live bot spares both); upgrade by reading the clans' alliance.
+	 */
 	private void coldStrikes(long now, List<ColdBot> bots, ColdLife.Context life)
 	{
 		final Map<String, List<ColdBot>> zones = new HashMap<>();
@@ -232,6 +266,10 @@ final class LivingPk
 		final boolean pk = killerWins && ColdKarma.diedUnflagged(win, _random.nextDouble());
 		final ColdBot loser = killerWins ? victim : killer;
 		final ColdBot winner = killerWins ? killer : victim;
+		if (winner.isHotLock())
+		{
+			return null;
+		}
 		synchronized (loser)
 		{
 			if (loser.isHotLock() || !ColdLife.isHunting(loser.getActivity()))
@@ -246,6 +284,10 @@ final class LivingPk
 		}
 		synchronized (winner)
 		{
+			if (winner.isHotLock())
+			{
+				return loser; // turned hot meanwhile: its character is not given a PK it did not make
+			}
 			if (killerWins)
 			{
 				final boolean flaggedVictim = !pk;
@@ -254,6 +296,12 @@ final class LivingPk
 					final int gain = Formulas.calculateKarmaGain(killer.getPkKills(), false);
 					killer.setKarma(killer.getKarma() + gain);
 					killer.setPkKills(killer.getPkKills() + 1);
+					_seen.put(killer.getId(), new long[]
+					{
+						ExperienceData.getInstance().getExpForLevel(killer.getLevel()) + killer.getExpIntoLevel(),
+						killer.getDeaths(),
+						killer.getHotRuns()
+					}); // what came before it turned red is not a red name's death or experience
 					killer.getDecisions().add(now, null, "Killed " + victim.getName() + " (level " + victim.getLevel() + ") in " + zone + ": a PK, +" + gain + " karma (" + killer.getKarma() + "), PK count " + killer.getPkKills());
 					LOGGER.info("LivingPopulation: PK: " + killer.getName() + " (level " + killer.getLevel() + ") killed " + victim.getName() + " (level " + victim.getLevel() + ") in " + zone + ", karma +" + gain + " to " + killer.getKarma() + ", PK count " + killer.getPkKills() + ".");
 				}
@@ -293,21 +341,11 @@ final class LivingPk
 			{
 				continue;
 			}
-			ThreadPool.execute(() ->
+			// The phantom tick (pvpCombat) picks the target and starts the fight on its own thread; this only asks.
+			PhantomManager.getInstance().requestLivingStrike(attacker, ColdKarma.againstPlayers(), target ->
 			{
-				try
-				{
-					final Player target = PhantomManager.getInstance().livingStrike(attacker, ColdKarma.againstPlayers());
-					if (target != null)
-					{
-						bot.getDecisions().add(LivingClock.now(), null, "Attacks " + target.getName() + " (level " + target.getLevel() + ") as a player killer");
-						LOGGER.info("LivingPopulation: PK-prone " + attacker.getName() + " (level " + attacker.getLevel() + ") attacks " + target.getName() + " (level " + target.getLevel() + ").");
-					}
-				}
-				catch (Exception e)
-				{
-					LOGGER.log(Level.WARNING, "LivingPopulation: a live PK strike failed: " + e.getMessage(), e);
-				}
+				bot.getDecisions().add(LivingClock.now(), null, "Attacks " + target.getName() + " (level " + target.getLevel() + ") as a player killer");
+				LOGGER.info("LivingPopulation: PK-prone " + attacker.getName() + " (level " + attacker.getLevel() + ") attacks " + target.getName() + " (level " + target.getLevel() + ").");
 			});
 		}
 	}

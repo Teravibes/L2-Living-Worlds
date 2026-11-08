@@ -1225,7 +1225,7 @@ public final class ColdLife
 		{
 			moveTo(bot, town.arrival()); // a walker is already where its walk ended, at the shops
 		}
-		if (!bot.isHotLock() && (bot.getKarma() > 0))
+		if (!bot.isHotLock() && (bot.getKarma() > 0) && !onRepentRun(bot))
 		{
 			// The town guards (type Guard, level 80) attack a red name in sight (AttackableAI); a hot bot's live character meets them for real.
 			// shortcut: every cold red name dies to them whatever its level, and the shops after its recovery are not guarded; upgrade by a guard matchup row
@@ -3612,10 +3612,19 @@ public final class ColdLife
 	/** Q422 Repent Your Sins: takes the PK count down. */
 	public static final int REPENT_QUEST = 422;
 
+	/** @return whether the bot is on its Q422 run: its Black Judge visits are not met with guards (shortcut: the guards' attack on the Black Judge's towns is skipped for the run; upgrade with a guard row) */
+	private static boolean onRepentRun(ColdBot bot)
+	{
+		final ColdQuest.State run = ColdQuest.State.decode(bot.getSideRun());
+		return (run != null) && run.quests().contains(REPENT_QUEST);
+	}
+
 	/** Starts Q422 for a bot with a lot of PKs when it may take it (its level window, the adena its visits cost). */
 	private static boolean startRepent(ColdBot bot, Context context, List<DecisionLog.Event> events)
 	{
-		final ColdQuest.Side side = context.quests().sides().get(REPENT_QUEST);
+		final ColdQuest.Side listed = context.quests().sides().get(REPENT_QUEST);
+		// The script has no level cap, but the table gives a side quest without one 10 levels above its minimum (Q422 would end at 51): a repent has no cap here, as in the script.
+		final ColdQuest.Side side = (listed == null) ? null : new ColdQuest.Side(listed.minLevel(), Integer.MAX_VALUE, listed.races(), listed.mage(), listed.repeat(), listed.after(), listed.classes(), listed.gates());
 		if ((side == null) || !side.allows(bot.getLevel(), bot.getRace(), LivingSupplies.isMystic(bot.getClassId()), bot.getClassId(), bot::questDone, REPENT_QUEST, bot.getPkKills()) || (context.quests().totalCost(REPENT_QUEST) > bot.getAdena()))
 		{
 			return false;

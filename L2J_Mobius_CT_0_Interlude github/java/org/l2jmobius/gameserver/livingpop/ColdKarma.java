@@ -38,7 +38,7 @@ public final class ColdKarma
 	/** A PK-prone bot's aggression is at least this and its sociability at most {@link #PRONE_SOCIABILITY}: about 3 bots in 100 (each trait is the average of two even rolls, so each side holds 18 in 100). */
 	public static final int PRONE_AGGRESSION = 70;
 	public static final int PRONE_SOCIABILITY = 30;
-	/** A strike's victim is 1 to this many levels below the killer (a gap of 10 gives a newbie its protection against a red name, PlayableAI). */
+	/** A strike's victim is 1 to this many levels below the killer: at 10 or more a victim under the Protection Blessing could not be attacked by a red name (PlayableAI.onIntentionAttack), so the cold model stays inside the gap a live bot can use. */
 	public static final int MAX_LEVEL_GAP = 9;
 
 	/**
@@ -131,6 +131,34 @@ public final class ColdKarma
 	{
 		final int gap = killerLevel - victimLevel;
 		return (gap >= 1) && (gap <= MAX_LEVEL_GAP) && (victimKarma <= 0) && !victimPartied && !sameClan;
+	}
+
+	/**
+	 * Whether the experience and deaths counted since the last pass belong to cold life only.
+	 * @param lastRuns the bot's hot runs at the last pass
+	 * @param runs its hot runs now
+	 * @param hot whether it is hot now
+	 * @return false when it was hot at some point since (the character lived those under the server's own rules, so they must not be counted again)
+	 */
+	public static boolean coldSince(int lastRuns, int runs, boolean hot)
+	{
+		return (lastRuns == runs) && !hot;
+	}
+
+	/**
+	 * Player.onDieDropItem's filter on one item.
+	 * @param dropable the template's isDropable
+	 * @param quest a quest item
+	 * @param shadow a shadow item (it has mana)
+	 * @param timeLimited a time-limited item
+	 * @param cursedOrHero a cursed or hero weapon (never dropped here)
+	 * @param listed in KARMA_LIST_NONDROPPABLE_ITEMS or KARMA_LIST_NONDROPPABLE_PET_ITEMS
+	 * @param petItem a pet's collar, food or revive item the bot keeps (ColdLife.PET_ITEMS and kin)
+	 * @return whether the item may drop
+	 */
+	public static boolean mayDrop(boolean dropable, boolean quest, boolean shadow, boolean timeLimited, boolean cursedOrHero, boolean listed, boolean petItem)
+	{
+		return dropable && !quest && !shadow && !timeLimited && !cursedOrHero && !listed && !petItem;
 	}
 
 	/**

@@ -90,6 +90,7 @@ public class ColdBot
 	private volatile long _itemsWorth; // what its unprotected items fetch at the vendor (worked out when they change); not saved
 	private final Set<String> _soldToTrader = new LinkedHashSet<>(); // town and item of trader stock it added since its row was saved; not saved
 	private volatile int _deaths;
+	private volatile int _hotRuns;
 	private volatile int _karma; // its karma (a red name when above 0), saved in the counters; a hot bot's live character holds the real value and capture reads it back
 	private volatile int _pkKills; // its PK count, saved in the counters
 	private volatile int _pkRelief; // PKs a quest took off a hot bot, waiting for the live character (holdPkRelief); not saved
@@ -596,7 +597,17 @@ public class ColdBot
 
 	public void setHotLock(boolean hotLock)
 	{
+		if (hotLock && !_hotLock)
+		{
+			_hotRuns++;
+		}
 		_hotLock = hotLock;
+	}
+
+	/** @return how many times the bot has turned hot since the server started (not saved): LivingPk skips the experience and deaths of a pass that spanned one */
+	public int getHotRuns()
+	{
+		return _hotRuns;
 	}
 
 	/**

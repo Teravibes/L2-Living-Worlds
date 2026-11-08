@@ -8129,6 +8129,11 @@ public class PhantomManager implements IXmlReader
 				// Phase 2: an idle aggressor may react to a nearby flagged (purple) or red (PK) target. Personality,
 				// a per-consideration roll, cooldowns, level band, newbie protection, peace zones, and clan/ally
 				// membership all gate it, so reacting is occasional and never touches a friendly target.
+				servePendingStrike(phantom, data);
+				if (data.pvpTargetOid != 0)
+				{
+					continue; // a player-killer strike began
+				}
 				if (seekCursed(phantom, data, now))
 				{
 					continue; // Zariche/Akamanah nearby: its bearer is fought, a dropped one is taken up
@@ -8384,7 +8389,40 @@ public class PhantomManager implements IXmlReader
 	 * @param againstPlayers whether a real player is a target too (module.ini BotPkPlayers)
 	 * @return the target it attacks, or null when it is busy or has none
 	 */
-	public Player livingStrike(Player phantom, boolean againstPlayers)
+	private final Map<Integer, Object[]> _pendingStrikes = new java.util.concurrent.ConcurrentHashMap<>(); // phantom oid -> {againstPlayers, Consumer<Player> told who it attacked}
+
+	/**
+	 * Asks for a {@link #livingStrike} on the next phantom tick (pvpCombat), so the fight starts on the thread that drives PvP. A second ask before then replaces the first.
+	 * shortcut: an ask waits until the bot is next idle in pvpCombat (long if it goes to town) and a despawned bot's ask is never removed (one small entry); upgrade by stamping and expiring asks
+	 * @param phantom the live bot
+	 * @param againstPlayers whether a real player is a target too
+	 * @param attacked told which target it attacked, if it found one
+	 */
+	public void requestLivingStrike(Player phantom, boolean againstPlayers, java.util.function.Consumer<Player> attacked)
+	{
+		_pendingStrikes.put(phantom.getObjectId(), new Object[]
+		{
+			againstPlayers,
+			attacked
+		});
+	}
+
+	@SuppressWarnings("unchecked")
+	private void servePendingStrike(Player phantom, PhantomData data)
+	{
+		final Object[] ask = _pendingStrikes.remove(phantom.getObjectId());
+		if (ask == null)
+		{
+			return;
+		}
+		final Player target = livingStrike(phantom, (Boolean) ask[0]);
+		if (target != null)
+		{
+			((java.util.function.Consumer<Player>) ask[1]).accept(target);
+		}
+	}
+
+	private Player livingStrike(Player phantom, boolean againstPlayers)
 	{
 		final PhantomData data = _phantoms.get(phantom.getObjectId());
 		if ((data == null) || !PhantomPvpManager.pvpEnabled() || phantom.isDead() || data.recruited || data.role.isBuddy() || data.olympian || data.encounterActor || data.teamFighter || data.arenaDuelist || data.dormant || data.dispersing || data.resting || (data.pvpTargetOid != 0) || phantom.isInParty() || phantom.isInDuel() || (phantom.getInstanceId() != 0) || phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP))

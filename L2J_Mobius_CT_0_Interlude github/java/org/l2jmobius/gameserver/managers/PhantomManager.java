@@ -75,6 +75,7 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
+import org.l2jmobius.gameserver.livingpop.ColdHeroes;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.SupplyPlanner;
@@ -3990,6 +3991,15 @@ public class PhantomManager implements IXmlReader
 	{
 		final Weapon before = phantom.getActiveWeaponItem();
 		final List<Integer> wanted = new ArrayList<>(gear);
+		// A hero weapon is only worn by a hero (the inventory refuses it on anyone else): one asked for before the character is a hero would be made and left in the bag.
+		wanted.removeIf(id -> ColdHeroes.isWeapon(id) && !phantom.isHero());
+		for (Item stray : new ArrayList<>(phantom.getInventory().getItems()))
+		{
+			if (!stray.isEquipped() && ColdHeroes.isWeapon(stray.getId()))
+			{
+				phantom.getInventory().destroyItem(ItemProcessType.DESTROY, stray, phantom, null); // an unworn copy from an earlier refusal; a new one is made below when it is wanted
+			}
+		}
 		wanted.removeIf(CursedWeaponsManager.getInstance()::isCursed); // the real one is equipped on load (equipHeld); one lost while cold must not come back as a copy
 		final Set<Integer> seen = new HashSet<>();
 		for (int slot : LIVING_GEAR_SLOTS)

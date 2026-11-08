@@ -946,15 +946,14 @@ public class Hero
 	 * @param charId the character
 	 * @param clan its clan, or null
 	 */
-	public void claimHero(int charId, Clan clan)
+	public synchronized void claimHero(int charId, Clan clan)
 	{
-		StatSet hero = HEROES.get(charId);
-		if (hero == null)
+		if (!isUnclaimedHero(charId))
 		{
-			hero = new StatSet();
-			HEROES.put(charId, hero);
+			return; // a period roll (computeNewHeroes) or another claim got there first
 		}
 		
+		final StatSet hero = HEROES.get(charId);
 		hero.set(CLAIMED, true);
 		if ((clan != null) && (clan.getLevel() >= 5))
 		{

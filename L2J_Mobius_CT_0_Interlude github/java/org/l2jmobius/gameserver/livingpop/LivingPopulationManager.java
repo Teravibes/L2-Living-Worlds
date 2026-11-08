@@ -3959,7 +3959,11 @@ public class LivingPopulationManager
 		if (_coldOlympiad && (life != null) && combat.enabled())
 		{
 			olympiadTick(life, new RaidHost(combat));
-			olympiadClaims(life);
+			olympiadClaims();
+		}
+		if ((life != null) && combat.enabled())
+		{
+			olympiadHeroes(life); // also with the cold Olympiad off: a hero weapon still goes when the status does
 		}
 
 		final LivingClans clans = _clans;
@@ -4510,7 +4514,7 @@ public class LivingPopulationManager
 	 * takes at the Olympiad Manager. A noble bot takes its own the same way, into its bag, hourly.<br>
 	 * shortcut: it is taken wherever the bot is, not at an Olympiad Manager; walk it to one when bots visit the Olympiad Manager.
 	 */
-	private void olympiadClaims(ColdLife.Context life)
+	private void olympiadClaims()
 	{
 		final long real = System.currentTimeMillis();
 		if ((real - _olympiadClaimAt) < OLYMPIAD_CLAIM_MS)
@@ -4531,7 +4535,27 @@ public class LivingPopulationManager
 				_dao.update(bot);
 				bot.getDecisions().add(LivingClock.now(), "olympiad", "Took its Grand Olympiad reward: " + reward[1] + " Noblesse Gate Passes");
 			}
-			olympiadHero(bot, life);
+		}
+	}
+
+	/** How often the bots' hero status is looked at (real time). */
+	private long _olympiadHeroAt;
+
+	/** Hourly: every cold bot with a character gets its hero claim, weapon or loss (see {@link #olympiadHero}). */
+	private void olympiadHeroes(ColdLife.Context life)
+	{
+		final long real = System.currentTimeMillis();
+		if ((real - _olympiadHeroAt) < OLYMPIAD_CLAIM_MS)
+		{
+			return;
+		}
+		_olympiadHeroAt = real;
+		for (ColdBot bot : _bots)
+		{
+			if (!bot.isHotLock() && (bot.getCharId() > 0))
+			{
+				olympiadHero(bot, life);
+			}
 		}
 	}
 
@@ -4539,8 +4563,9 @@ public class LivingPopulationManager
 	 * A cold noble bot is a hero when the stock Hero list says so (the month's top of its class in the nobles records the cold Olympiad writes):
 	 * it claims the status as a player does at the Monument of Heroes, takes the weapon of its class, and loses both when its period ends
 	 * ({@link ColdHeroes}). A hot bot's character is looked after in the handoff step.<br>
-	 * shortcut: claimed wherever the bot is, at the next hourly pass, not at a Monument; a period's end shows here up to an hour late, and walk it to
-	 * a Monument when bots visit one. Hero skills are not used by the cold model.
+	 * shortcut: claimed wherever the bot is, at the next hourly pass, not at a Monument; a period's end shows here up to an hour late (a pass less
+	 * often, or one at the period roll, closes that); walk it to a Monument when bots visit one. Hero skills are not used by the cold model, and a cold
+	 * hero never shouts in the hero channel (only live ones do).
 	 */
 	private void olympiadHero(ColdBot bot, ColdLife.Context life)
 	{

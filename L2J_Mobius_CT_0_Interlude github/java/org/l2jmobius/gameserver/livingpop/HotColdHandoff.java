@@ -1765,15 +1765,38 @@ public class HotColdHandoff
 	 * month claims the status as a player does at the Monument of Heroes (stock claimHero: skills, aura, clan reputation), the row takes the weapon
 	 * of its class and the gear sync below puts it on; when the period ends the stock code has taken the status and the weapon off the character
 	 * and the row loses it. Now and then a hero speaks in the hero channel. Game thread, under the bot's monitor. Not for a bot on its subclass.
-	 * shortcut: no walk to a Monument; the hero channel ignores the faction chat split.
+	 * shortcut: no walk to a Monument; the hero channel ignores the faction chat split; the shout beat is shared and stays set while no hero exists, so the
+	 * first hero after a gap may shout at once; the main class's weapon of a bot that lost the status on its subclass goes when it is back on the main.
 	 */
 	private void heroStep(Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
-		if (!bot.isNoble() || bot.isOnSub() || (life.gear() == null) || _pilots.contains(bot.getId()))
+		if ((life.gear() == null) || _pilots.contains(bot.getId()))
 		{
 			return; // a player's own character on autopilot claims at the Monument itself
 		}
 		int state = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.heroState(player.getObjectId());
+		if (bot.isOnSub())
+		{
+			// Not made hero on its subclass, but a period's end still takes status and weapon away (else the row keeps asking for a weapon the character cannot wear).
+			if (state == ColdHeroes.NONE)
+			{
+				if (player.isHero())
+				{
+					PhantomManager.getInstance().livingSetHero(player, false);
+				}
+				final String lost = ColdHeroes.sync(bot, state, life.gear());
+				if (lost != null)
+				{
+					LOGGER.info("LivingPopulation: " + bot.getName() + " (live): " + lost);
+					bot.getDecisions().add(now, "hero", lost);
+				}
+			}
+			return;
+		}
+		if (state == ColdHeroes.UNCLAIMED && !bot.isNoble())
+		{
+			return;
+		}
 		if (state == ColdHeroes.UNCLAIMED)
 		{
 			org.l2jmobius.gameserver.model.olympiad.Hero.getInstance().claimHero(player);

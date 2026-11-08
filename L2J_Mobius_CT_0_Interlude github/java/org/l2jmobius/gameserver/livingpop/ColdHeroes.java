@@ -189,6 +189,7 @@ public final class ColdHeroes
 		for (int itemId : removed)
 		{
 			final LivingGear.Piece old = shop.items().piece(itemId);
+			// shortcut: a replaced weapon that no shop buys (sell price 0, e.g. a shadow weapon) is not kept and vanishes; keep it when bots wear such weapons for long
 			if ((old != null) && (old.sellPrice() > 0L))
 			{
 				bot.getItems().takeIn(itemId, 1L);

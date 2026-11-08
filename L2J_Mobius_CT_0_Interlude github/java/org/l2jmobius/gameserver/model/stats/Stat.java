@@ -183,6 +183,7 @@ public enum Stat
 	DANCE_MP_CONSUME_RATE("danceMpConsumeRate"),
 	BOW_MP_CONSUME_RATE("bowMpConsumeRate"),
 	MP_CONSUME("mpConsume"),
+	MP_COST_AS_HP("mpCostAsHp"), // Living World: share (0 to 1) of a skill's MP cost paid with HP instead; a cast the HP cannot pay is refused like a stock HP-cost skill
 	
 	// Shield Stats
 	SHIELD_DEFENCE_ANGLE("shieldDefAngle"),

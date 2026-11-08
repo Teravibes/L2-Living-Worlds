@@ -1124,6 +1124,21 @@ public class ColdBot
 		return _pet;
 	}
 
+	/** @return its pet's level, 0 before it has one */
+	public int getPetLevel()
+	{
+		final String pet = _pet;
+		final int colon = (pet == null) ? -1 : pet.indexOf(':');
+		try
+		{
+			return (colon < 0) ? 0 : Integer.parseInt(pet.substring(0, colon));
+		}
+		catch (NumberFormatException e)
+		{
+			return 0;
+		}
+	}
+
 	/** @param pet its pet's "level:exp", or null */
 	public void setPet(String pet)
 	{

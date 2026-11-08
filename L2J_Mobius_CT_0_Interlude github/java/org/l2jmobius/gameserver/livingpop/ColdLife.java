@@ -4126,6 +4126,10 @@ public final class ColdLife
 	public static final String PET_DONE = "done";
 	/** The items that call a pet (SummonItems): the Wolf Collar from Q419 and the three Dragonflutes from Q420. */
 	public static final List<Integer> PET_ITEMS = List.of(2375, 3500, 3501, 3502);
+	/** The Dragon Bugles of Wind, Star and Twilight (Q421 turns a Dragonflute into the bugle of its id + 922): a bot's strider, kept in its bag. */
+	public static final List<Integer> STRIDER_ITEMS = List.of(4422, 4423, 4424);
+	/** Every item a bot keeps for its pet: PET_ITEMS and STRIDER_ITEMS. A strider is no fighting pet in the cold model, so only PET_ITEMS call a pet to a fight. */
+	public static final List<Integer> PET_KEPT = List.of(2375, 3500, 3501, 3502, 4422, 4423, 4424);
 	/** Pet foods a bot keeps for its pet: Food For Wolves and Food For Hatchling (the pet XMLs' food). */
 	public static final List<Integer> PET_FOODS = List.of(2515, 4038);
 	/** What revives a dead pet, first found first used: Blessed Scroll of Resurrection: Pet (skill 2179) and Scroll of Resurrection (skill 2014). */
@@ -4133,13 +4137,50 @@ public final class ColdLife
 	/** The race order of Q419's slayer lists (3418 + this index) and of its pet quest ids in pet_quests.tsv (41900 + this index). */
 	private static final List<String> PET_RACES = List.of("Human", "Elf", "DarkElf", "Orc", "Dwarf");
 
+	/** @return the flute the bot's row holds when it holds exactly one flute (Q00421: three flutes of any kind in total count as the wrong number), else 0 */
+	public static int fluteOf(ColdBot bot)
+	{
+		int flute = 0;
+		long count = 0;
+		for (int id : List.of(3500, 3501, 3502))
+		{
+			final long have = bot.getItems().carried().getOrDefault(id, 0L);
+			flute = (have > 0) ? id : flute;
+			count += have;
+		}
+		return (count == 1L) ? flute : 0;
+	}
+
+	/**
+	 * @param bot the bot
+	 * @return whether it starts Q421 now: it chose a hatchling (never a wolf), earned its flute (pet quest done), is level 45, its pet is level 55 and it
+	 *         holds that one flute (Q00421_LittleWingsBigAdventure.java), and has not done the quest
+	 */
+	public static boolean wantsStrider(ColdBot bot)
+	{
+		return PET_DONE.equals(bot.getPetRun()) && petIsHatchling(bot.getId()) && (bot.getLevel() >= 45) && (bot.getPetLevel() >= 55) && (fluteOf(bot) != 0) && !bot.questDone(421);
+	}
+
 	/**
 	 * Starts the pet quest of a bot without one and without a class change due: each bot picks a wolf (Q419, from level 15) or a hatchling (Q420, from level
 	 * 35) at random once (seeded by its id, the same pick every time) and takes the quest when it has the level. Martin's quiz is always answered right.
 	 */
 	private static void progressPetQuest(ColdBot bot, Context context, List<DecisionLog.Event> events)
 	{
-		if ((context.quests() == null) || (bot.getQuest() != null) || (bot.getPetRun() != null) || !wantsPet(bot.getId(), bot.getClassId()))
+		if ((context.quests() == null) || (bot.getQuest() != null))
+		{
+			return;
+		}
+		if (wantsStrider(bot)) // its hatchling is grown: Q421 in the same pet slot, after a class change due (bot.getQuest() above)
+		{
+			if (context.quests().plan(421) != null)
+			{
+				bot.setPetRun(new ColdQuest.State(List.of(421), 0, new HashMap<>()).encode());
+				events.add(new DecisionLog.Event(null, "Its hatchling is level " + bot.getPetLevel() + ": takes the pet quest " + ColdQuest.name(context.quests(), new ColdQuest.State(List.of(421), 0, new HashMap<>()))));
+			}
+			return;
+		}
+		if ((bot.getPetRun() != null) || !wantsPet(bot.getId(), bot.getClassId()))
 		{
 			return;
 		}
@@ -4706,6 +4747,12 @@ public final class ColdLife
 			bot.setPetRun(step.state().encode());
 			return;
 		}
+		if (step.done() == 421)
+		{
+			striderSwap(bot, events);
+			bot.setPetRun(PET_DONE);
+			return;
+		}
 		final int item = (step.done() != 420) ? 2375 : (context.random().nextInt(100) < 85) ? 3500 : 3501;
 		bot.setPetRun(PET_DONE);
 		if (bot.isHotLock())
@@ -4717,6 +4764,33 @@ public final class ColdLife
 			bot.getItems().takeIn(item, 1L);
 		}
 		events.add(new DecisionLog.Event(null, "Finished the pet quest " + ColdQuest.name(context.quests(), before) + ": got " + ((item == 2375) ? "a Wolf Collar" : (item == 3500) ? "a Dragonflute of Wind" : "a Dragonflute of Star")));
+	}
+
+	/**
+	 * Q421's last stop: Mimyu takes the Dragonflute and gives the Dragon Bugle of its id + 922 (Q00421: giveItems(i + 922) at the flute's enchant level, the pet's
+	 * level), and the pet keeps its level and experience (the row's pet text is untouched). A hot bot's live character is swapped by HotColdHandoff
+	 * (the bugle is held for it; it takes the flute out); the next capture reads both back.
+	 * shortcut: the strider is no fighting pet in the model (it is a mount, it earns nothing more), its level and experience stay as they were, upgrade if mounts ever matter.
+	 */
+	private static void striderSwap(ColdBot bot, List<DecisionLog.Event> events)
+	{
+		final int flute = fluteOf(bot);
+		if (flute == 0)
+		{
+			return; // the flute is gone (the script curses a bot that changed flutes): nothing to swap
+		}
+		final int bugle = flute + 922;
+		bot.addQuestDone(421);
+		if (bot.isHotLock())
+		{
+			bot.holdQuestItem(bugle);
+		}
+		else
+		{
+			bot.getItems().remove(flute, 1L);
+			bot.getItems().takeIn(bugle, 1L);
+		}
+		events.add(new DecisionLog.Event(null, "Finished Little Wing's Big Adventure: the hatchling became a " + ((bugle == 4422) ? "Wind" : (bugle == 4423) ? "Star" : "Twilight") + " Strider"));
 	}
 
 	/** At the class master: takes the quest, or hands it in and changes class. */

@@ -2603,7 +2603,7 @@ public class PhantomManager implements IXmlReader
 			// collar or flute (the server's pets row is keyed by that item's object id, Pet.restore).
 			for (Item item : new ArrayList<>(phantom.getInventory().getItems()))
 			{
-				if (!CursedWeaponsManager.getInstance().isCursed(item.getId()) && !ColdLife.PET_ITEMS.contains(item.getId()))
+				if (!CursedWeaponsManager.getInstance().isCursed(item.getId()) && !ColdLife.PET_KEPT.contains(item.getId()))
 				{
 					phantom.getInventory().destroyItem(ItemProcessType.DESTROY, item, phantom, null);
 				}
@@ -4415,7 +4415,7 @@ public class PhantomManager implements IXmlReader
 	private static boolean isLivingSupply(Player phantom, Item item)
 	{
 		final int id = item.getId();
-		if (LIVING_PET_ITEMS.contains(id) || ((LIVING_PET_FOODS.contains(id) || LIVING_PET_REVIVE_ITEMS.contains(id)) && hasPetItem(phantom)))
+		if (ColdLife.PET_KEPT.contains(id) || ((LIVING_PET_FOODS.contains(id) || LIVING_PET_REVIVE_ITEMS.contains(id)) && hasPetItem(phantom)))
 		{
 			return true; // never sold: a pet lives on its collar (its pets row is keyed by the collar); its food and revive scrolls only with one
 		}

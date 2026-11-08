@@ -1269,12 +1269,6 @@ quest_id	quest_name	quest_run	task	kind	npc_id	npc_name	npc_spawns	spawn_at	give
 386	Stolen Dignity	yes	2	hunt							21114	6363	100	0.352	1			T:138229,-2964,0:918656:21108=1;21110=1									58				yes				
 386	Stolen Dignity	yes	2	hunt							21116	6363	100	0.487	1			T:138229,-2964,0:918656:21108=1;21110=1									58				yes				
 386	Stolen Dignity	yes	3	talk	30843	Romp	Aden/AdenNPCs@148859,27258,-2216			6363:100									done	5529:1	0	0					58				yes				
-421	Little Wing's Big Adventure	yes	1	talk	30610	Cronos	Hunters/HuntersNPCs@117866,76483,-2692																				45				yes			pet_level>=55	
-421	Little Wing's Big Adventure	yes	2	talk	30747	Mimyu	Others/23_19@110395,41625,-4619																				45				yes			pet_level>=55	
-421	Little Wing's Big Adventure	yes	3	talk	30747	Mimyu	Others/23_19@110395,41625,-4619		4325:4																		45				yes			pet_level>=55	
-421	Little Wing's Big Adventure	yes	4	hunt							27185;27186;27187;27188		4	1	1			P:113356,93848,-2072:76028359:27185=1;27186=1;27187=1;27188=1									45				yes			pet_level>=55	
-421	Little Wing's Big Adventure	yes	5	talk	30747	Mimyu	Others/23_19@110395,41625,-4619																				45				yes			pet_level>=55	
-421	Little Wing's Big Adventure	yes	6	talk	30747	Mimyu	Others/23_19@110395,41625,-4619			3500:1									done	4422:1	0	0					45				yes			pet_level>=55	
 422	Repent Your Sins	yes	1	talk	30981	Black Judge	Dion/FloranVillageNPCs@15520,174572,-3637;(+2 more)																				41				yes			pk>=1;other:Sin Eater pet gains a level before the final hand-in	
 422	Repent Your Sins	yes	2	talk	30718	Joan	Oren/IvoryTowerNPCs@84985,15991,-2285																				41				yes			pk>=1;other:Sin Eater pet gains a level before the final hand-in	
 422	Repent Your Sins	yes	3	hunt							20561	4329	3	1	1			T:49877,22679,0:2882136:20561=2									41				yes			pk>=1;other:Sin Eater pet gains a level before the final hand-in	

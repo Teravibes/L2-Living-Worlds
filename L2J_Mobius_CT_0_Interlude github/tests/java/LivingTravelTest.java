@@ -3801,12 +3801,62 @@ public class LivingTravelTest
 		final List<Integer> heldItems = List.copyOf(hot.takeQuestItems().keySet());
 		check("a hot hatchling bot gets a Dragonflute held for its character (Wind or Star) and none in the row", (heldItems.size() == 1) && Set.of(3500, 3501).contains(heldItems.get(0)) && (hot.getItems().carried().getOrDefault(heldItems.get(0), 0L) == 0L) && hot.takeQuestItems().isEmpty());
 
+		// Q421: a grown hatchling (pet level 55, owner level 45, one flute) swaps its flute for the matching bugle, keeping the pet's level and experience.
+		final java.nio.file.Path stridersDir = java.nio.file.Files.createTempDirectory("striderquest");
+		java.nio.file.Files.write(stridersDir.resolve("quest_steps.tsv"), List.of(header));
+		java.nio.file.Files.write(stridersDir.resolve("quest_classes.tsv"), List.of("tier\tclass_id\tclass\tfrom_class_id\tfrom_class\tmark_items\tmaster_script\tquests"));
+		java.nio.file.Files.write(stridersDir.resolve("pet_quests.tsv"), List.of(header,
+			questRow("quest_id", "421", "quest_name", "Little Wing's Big Adventure", "quest_run", "yes", "task", "1", "kind", "talk", "npc_id", "7003", "npc_name", "Mimyu", "npc_spawns", "7003@0,500,0", "next_step", "done", "reward_items", "4422:1", "reward_exp", "0", "reward_sp", "0")));
+		final ColdQuest.Data striders = ColdQuest.load(stridersDir, id -> id == 20120);
+		ColdQuest.loadPlans(striders, stridersDir.resolve("pet_quests.tsv"), id -> id == 20120);
+		final ColdLife.Context striderContext = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, null, null, null, null, null, null, striders);
+		final ColdBot grown = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		grown.setId(hatchId);
+		grown.setPetRun(ColdLife.PET_DONE);
+		grown.setPet("55:1234567");
+		grown.getItems().takeIn(3501, 1L);
+		final ColdBot wolfy = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		wolfy.setId(wolfId);
+		wolfy.setPetRun(ColdLife.PET_DONE);
+		wolfy.setPet("55:1234567");
+		wolfy.getItems().takeIn(3501, 1L);
+		final ColdBot smallPet = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		smallPet.setId(hatchId);
+		smallPet.setPetRun(ColdLife.PET_DONE);
+		smallPet.setPet("54:1");
+		smallPet.getItems().takeIn(3500, 1L);
+		final ColdBot twoFlutes = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		twoFlutes.setId(hatchId);
+		twoFlutes.setPetRun(ColdLife.PET_DONE);
+		twoFlutes.setPet("55:1");
+		twoFlutes.getItems().takeIn(3500, 1L);
+		twoFlutes.getItems().takeIn(3502, 1L);
+		final ColdBot lowOwner = bot(44, "Near Woods", 20_000L, 10L, 2L, 5000);
+		lowOwner.setId(hatchId);
+		lowOwner.setPetRun(ColdLife.PET_DONE);
+		lowOwner.setPet("55:1");
+		lowOwner.getItems().takeIn(3500, 1L);
+		check("Q421 starts only for a hatchling bot at level 45 with one flute and a pet of level 55, never a wolf bot", ColdLife.wantsStrider(grown) && !ColdLife.wantsStrider(wolfy) && !ColdLife.wantsStrider(smallPet) && !ColdLife.wantsStrider(twoFlutes) && !ColdLife.wantsStrider(lowOwner));
+		final List<DecisionLog.Event> striderLog = new ArrayList<>();
+		runUntil(grown, 0L, striderContext, striderLog, b -> ColdLife.PET_DONE.equals(b.getPetRun()) && b.questDone(421));
+		final List<String> striderTexts = striderLog.stream().map(DecisionLog.Event::text).toList();
+		check("the Star flute (3501) became the Dragon Bugle of Star (4423) with the pet's level and experience kept, and the log says so", (grown.getItems().carried().getOrDefault(4423, 0L) == 1L) && (grown.getItems().carried().getOrDefault(3501, 0L) == 0L) && "55:1234567".equals(grown.getPet()) && striderTexts.contains("Finished Little Wing's Big Adventure: the hatchling became a Star Strider"));
+		check("the finished bot does not take Q421 again, and the bugle calls no fighting pet", !ColdLife.wantsStrider(grown) && !ColdLife.PET_ITEMS.contains(4423) && ColdLife.PET_KEPT.contains(4423));
+		final ColdBot hotGrown = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		hotGrown.setId(hatchId);
+		hotGrown.setPetRun(ColdLife.PET_DONE);
+		hotGrown.setPet("60:5");
+		hotGrown.getItems().takeIn(3502, 1L);
+		hotGrown.setHotLock(true);
+		runUntil(hotGrown, 0L, striderContext, new ArrayList<>(), b -> ColdLife.PET_DONE.equals(b.getPetRun()) && b.questDone(421));
+		check("a hot bot's Twilight flute becomes a Twilight bugle (4424) held for its character, the row waits for the capture", hotGrown.takeQuestItems().equals(Map.of(4424, 1L)) && !ColdLife.wantsStrider(hotGrown));
+
 		// The shipped table: one Get a Pet plan per race and Little Wing, Maria's materials paid.
 		final ColdQuest.Data actual = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
 		final int classPlans = actual.planned().size();
 		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/pet_quests.tsv"), id -> true);
 		ColdLife.setPetQuestChance(7);
-		check("the shipped pet table walks Get a Pet for the five races and Little Wing", actual.planned().containsAll(Set.of(41900, 41901, 41902, 41903, 41904, 420)) && (actual.planned().size() == classPlans + 6) && (actual.plan(41900).tasks().size() == 7) && (actual.plan(420).tasks().size() == 11) && (actual.cost(420, 3) > 0L));
+		check("the shipped pet table walks Get a Pet for the five races, Little Wing and its Big Adventure (Q421, Mimyu takes the flute)", actual.planned().containsAll(Set.of(41900, 41901, 41902, 41903, 41904, 420, 421)) && (actual.planned().size() == classPlans + 7) && (actual.plan(421).tasks().size() == 6) && (actual.plan(421).tasks().get(5).reward().equals(Map.of(4422, 1))) && (actual.plan(41900).tasks().size() == 7) && (actual.plan(420).tasks().size() == 11) && (actual.cost(420, 3) > 0L));
 	}
 
 	/** The three shortcuts of the quest runner fixed together: quest experience levels the bot, a far NPC costs the walk, Q402's SP follows its coins. */
@@ -4049,8 +4099,8 @@ public class LivingTravelTest
 		check("Halisha's marks: 700, five at half the kills (the script's 1-4, mean 2.5)", phoenix.tasks().stream().flatMap(t -> t.hunts().stream()).anyMatch(h -> (h.item() == 7485) && (h.need() == 700) && (h.perDrop() == 5) && (h.chance() == 0.5)));
 		final int withSagas = actual.planned().size();
 		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null); // the side quests
-		check("the 249 side quests are walked, each with who may take it", (actual.planned().size() == withSagas + 249) && (actual.sides().size() == 249) && actual.sides().containsKey(1) && (actual.sides().get(343).classes().size() == 10) && actual.sides().get(27).after().equals(Set.of(50)) && (actual.totalCost(42) == 409_000L));
-		check("14 side quests wait on raid bosses, 17 have side gates (Q620 walks its sepulcher shortcut), 16 offer a reward choice (Q234: 12 A-grade weapons)", (actual.sides().keySet().stream().filter(q -> actual.plan(q).tasks().stream().anyMatch(ColdQuest.Task::raid)).count() == 14) && (actual.sides().values().stream().filter(s -> !s.gatesOpen()).count() == 17) && (actual.sides().keySet().stream().filter(q -> !actual.plan(q).tasks().get(actual.plan(q).tasks().size() - 1).choices().isEmpty()).count() == 16) && (actual.plan(234).tasks().get(actual.plan(234).tasks().size() - 1).choices().size() == 12));
+		check("the 248 side quests are walked, each with who may take it", (actual.planned().size() == withSagas + 248) && (actual.sides().size() == 248) && actual.sides().containsKey(1) && (actual.sides().get(343).classes().size() == 10) && actual.sides().get(27).after().equals(Set.of(50)) && (actual.totalCost(42) == 409_000L));
+		check("14 side quests wait on raid bosses, 16 have side gates (Q620 walks its sepulcher shortcut), 16 offer a reward choice (Q234: 12 A-grade weapons)", (actual.sides().keySet().stream().filter(q -> actual.plan(q).tasks().stream().anyMatch(ColdQuest.Task::raid)).count() == 14) && (actual.sides().values().stream().filter(s -> !s.gatesOpen()).count() == 16) && (actual.sides().keySet().stream().filter(q -> !actual.plan(q).tasks().get(actual.plan(q).tasks().size() - 1).choices().isEmpty()).count() == 16) && (actual.plan(234).tasks().get(actual.plan(234).tasks().size() - 1).choices().size() == 12));
 		final List<ColdQuest.Task> grim = actual.plan(325).tasks();
 		check("Q325 walks every body piece (1350-1357), Varsak's skeleton, and pays the expected 2,633", grim.stream().flatMap(t -> t.hunts().stream()).map(ColdQuest.Hunt::item).collect(java.util.stream.Collectors.toSet()).equals(Set.of(1350, 1351, 1352, 1353, 1354, 1355, 1356, 1357)) && grim.stream().anyMatch(t -> (t.npc() == 30342) && t.gives().equals(Map.of(1358, 1))) && grim.get(grim.size() - 1).reward().equals(Map.of(57, 2633)));
 		check("Q384's bingo pays its expected value over 300 medals, not one sure scroll", actual.plan(384).tasks().get(actual.plan(384).tasks().size() - 1).reward().equals(Map.of(1888, 1, 1887, 1, 1894, 1, 952, 2, 1890, 1, 1893, 1)));

@@ -741,7 +741,7 @@ public class HotColdHandoff
 	private static Map<Integer, Long> petItemsOf(ColdBot bot)
 	{
 		final Map<Integer, Long> out = new HashMap<>();
-		for (List<Integer> ids : List.of(ColdLife.PET_ITEMS, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
+		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
 		{
 			for (int id : ids)
 			{
@@ -755,10 +755,10 @@ public class HotColdHandoff
 		return out;
 	}
 
-	/** @return the collar or flute the character holds, or null */
+	/** @return the collar, flute or bugle the character holds, or null */
 	private static org.l2jmobius.gameserver.model.item.instance.Item collarOf(Player player)
 	{
-		for (int id : ColdLife.PET_ITEMS)
+		for (int id : ColdLife.PET_KEPT)
 		{
 			final org.l2jmobius.gameserver.model.item.instance.Item collar = player.getInventory().getItemByItemId(id);
 			if (collar != null)
@@ -851,7 +851,7 @@ public class HotColdHandoff
 				}
 			}
 		}
-		for (List<Integer> ids : List.of(ColdLife.PET_ITEMS, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
+		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
 		{
 			for (int id : ids)
 			{
@@ -1570,6 +1570,12 @@ public class HotColdHandoff
 		for (Map.Entry<Integer, Long> item : bot.takeQuestItems().entrySet())
 		{
 			player.getInventory().addItem(ItemProcessType.REWARD, item.getKey(), (int) Math.min(Integer.MAX_VALUE, item.getValue()), player, null); // a pet quest's collar or flute, a side quest's reward items and adena (the next capture puts them in the row)
+			if (ColdLife.STRIDER_ITEMS.contains(item.getKey()))
+			{
+				// Q421: Mimyu takes the Dragonflute (the bugle's id - 922) and the bugle carries the pet's level and experience (as syncPet gives a collar's).
+				player.getInventory().destroyItemByItemId(ItemProcessType.QUEST, item.getKey() - 922, 1, player, null);
+				syncPet(bot, player);
+			}
 		}
 		final long[] reward = bot.takeQuestReward();
 		if (reward != null)

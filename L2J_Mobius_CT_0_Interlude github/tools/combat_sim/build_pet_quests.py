@@ -88,6 +88,13 @@ def main():
     rows.append(hunt_row(qid, name, 9, [20202], 3831, 20, 1.0, requires="has 3830"))
     rows.append(npc_row(qid, name, 10, 30752, takes="3831:19;3830:1"))
     rows.append(npc_row(qid, name, 11, 30747, takes="3831:1", reward="3500:1", at="30747@110395,41625,-4619"))
+    qid, name = 421, "Little Wing's Big Adventure"
+    rows.append(npc_row(qid, name, 1, 30610))
+    rows.append(npc_row(qid, name, 2, 30747, at="30747@110395,41625,-4619"))
+    rows.append(npc_row(qid, name, 3, 30747, gives="4325:4", at="30747@110395,41625,-4619"))
+    rows.append(hunt_row(qid, name, 4, [27185, 27186, 27187, 27188], "", 4, 1))
+    rows.append(npc_row(qid, name, 5, 30747, at="30747@110395,41625,-4619"))
+    rows.append(npc_row(qid, name, 6, 30747, takes="3500:1", reward="4422:1", at="30747@110395,41625,-4619"))
     with open(OUT, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, COLS, delimiter="\t", lineterminator="\n", restval="")
         w.writeheader()

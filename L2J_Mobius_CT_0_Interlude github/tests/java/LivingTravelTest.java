@@ -52,6 +52,7 @@ import org.l2jmobius.gameserver.livingpop.TownErrands;
 import org.l2jmobius.gameserver.livingpop.TownWalks;
 import org.l2jmobius.gameserver.livingpop.GearPlanner;
 import org.l2jmobius.gameserver.livingpop.GearSources;
+import org.l2jmobius.gameserver.livingpop.BeastFeeding;
 import org.l2jmobius.gameserver.livingpop.PotionPlanner;
 import org.l2jmobius.gameserver.livingpop.QuestBook;
 import org.l2jmobius.gameserver.livingpop.RaidLoot;
@@ -5718,6 +5719,14 @@ public class LivingTravelTest
 		check("potions that cost more than the kills they add are not: the bot rests", PotionPlanner.choose(flatGain, 100.0, 10.0, 100.0) == 0.0);
 		check("with fading returns it drinks some and rests for the rest", PotionPlanner.choose(fadingGain, 100.0, 10.0, 30.0) == 25.0);
 		check("with no value or price known it drinks what it needs, and nothing when it needs none", (PotionPlanner.choose(flatGain, 100.0, 0.0, 30.0) == 100.0) && (PotionPlanner.choose(flatGain, 100.0, 10.0, 0.0) == 100.0) && (PotionPlanner.choose(flatGain, 0.0, 10.0, 30.0) == 0.0));
+
+		// The Beast Farm: the script's growth steps, which spice each beast eats, and when feeding pays or a hot bot may feed.
+		check("beast stages follow the script's ids", (BeastFeeding.stage(21451) == 0) && (BeastFeeding.stage(21452) == 1) && (BeastFeeding.stage(21459) == 1) && (BeastFeeding.stage(21460) == 2) && (BeastFeeding.stage(21467) == 2) && (BeastFeeding.stage(21468) == 3) && (BeastFeeding.stage(21470) == 0) && (BeastFeeding.stage(21489) == 0) && (BeastFeeding.stage(21507) == 3) && (BeastFeeding.stage(21826) == 3) && (BeastFeeding.stage(21450) == -1));
+		check("a stage-1 or 2 beast eats only the spice it grew on", (BeastFeeding.spiceFor(21452) == BeastFeeding.GOLDEN_SPICE) && (BeastFeeding.spiceFor(21455) == BeastFeeding.GOLDEN_SPICE) && (BeastFeeding.spiceFor(21456) == BeastFeeding.CRYSTAL_SPICE) && (BeastFeeding.spiceFor(21460) == BeastFeeding.GOLDEN_SPICE) && (BeastFeeding.spiceFor(21464) == BeastFeeding.CRYSTAL_SPICE) && (BeastFeeding.spiceFor(21451) == BeastFeeding.GOLDEN_SPICE) && (BeastFeeding.spiceFor(21468) == 0));
+		check("raising a beast takes 1 + 2.5 + 4 spices, an hour of a tamed beast 60 + two raisings", (Math.abs(BeastFeeding.spicesToRaise() - 7.5) < 1e-9) && (Math.abs(BeastFeeding.spicesPerBeastHour(30.0) - 90.0) < 1e-9));
+		check("a beast that adds kills worth more than its spices is kept; one that adds none is not", (BeastFeeding.spicesPerHour(3.0, 2.0, 100.0, 50.0, 30.0) > 0.0) && (BeastFeeding.spicesPerHour(2.0, 2.0, 100.0, 50.0, 30.0) == 0.0));
+		check("a hot bot feeds a stage-0 beast, and a higher one only if it raised it", BeastFeeding.feedNow(21451, 0, false, false, 5L) && !BeastFeeding.feedNow(21460, 0, false, false, 5L) && BeastFeeding.feedNow(21460, 1, true, false, 5L));
+		check("a hot bot never feeds past the cap, with a real player by, with no spice or a grown beast", !BeastFeeding.feedNow(21451, BeastFeeding.MAX_FEEDS_PER_BEAST, false, false, 5L) && !BeastFeeding.feedNow(21451, 0, false, true, 5L) && !BeastFeeding.feedNow(21451, 0, false, false, 0L) && !BeastFeeding.feedNow(21468, 0, true, false, 5L));
 
 		// Which potion to drink: the cheapest per HP that keeps up with the need (prices as in the item data: 90 / 330 / 900).
 		final java.util.function.IntToLongFunction shopPrice = id -> (id == 1060) ? 90L : (id == 1061) ? 330L : (id == 1539) ? 900L : 0L;

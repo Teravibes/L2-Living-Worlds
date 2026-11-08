@@ -6089,6 +6089,15 @@ public final class ColdLife
 				keep.merge(entry.getKey(), entry.getValue(), Long::sum);
 			}
 		}
+		// The Beast Farm spices it carries are never sold (BeastFeeding): it feeds beasts and a tamed beast with them.
+		for (int spice : BeastFeeding.SPICES)
+		{
+			final long spices = held.getOrDefault(spice, 0L);
+			if (spices > 0L)
+			{
+				keep.merge(spice, spices, Long::sum);
+			}
+		}
 		// A crafter keeps the crystals it can use in its own crafts, up to its reserve: only the spare ones sell.
 		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());
 		if ((grade > 0) && (storage.crystalKeep() > 0L))

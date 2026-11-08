@@ -371,6 +371,12 @@ public final class LivingClans
 		}
 
 		@Override
+		public void recovered(ColdBot bot, String town, long now)
+		{
+			ClanHallPass.recovered(bot, town, now);
+		}
+
+		@Override
 		public long recoverMs(ColdBot bot, String town, long baseMs)
 		{
 			return ClanHallPass.recoverMs(bot, town, baseMs);

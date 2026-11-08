@@ -584,6 +584,13 @@ public class LivingPopulationTest
 		final ColdBot loaded = new ColdBot();
 		loaded.setStatsJson(json);
 		check("counters survive a reload", (Math.abs(loaded.getKills() - 12.5) < 1e-9) && (loaded.getAdenaEarned() == 400L));
+		final ColdBot hall = new ColdBot();
+		hall.setHallBuff(1_200_000L, 3);
+		final ColdBot hallLoaded = new ColdBot();
+		hallLoaded.setStatsJson(hall.getStatsJson());
+		check("the buffs taken in a clan hall survive a reload, and a zero end clears the level", (hallLoaded.getHallBuffUntil() == 1_200_000L) && (hallLoaded.getHallBuffLevel() == 3));
+		hall.setHallBuff(0L, 3);
+		check("no hall buffs write no counters", (hall.getHallBuffLevel() == 0) && !hall.getStatsJson().contains("hall"));
 		loaded.setStatsJson("{\"decisions\":[],\"counters\":\"junk\"}");
 		check("bad counters load as zero", (loaded.getKills() == 0.0) && (loaded.getAdenaEarned() == 0L));
 		loaded.setStatsJson("{\"decisions\":[],\"counters\":{\"kills\":3,\"exp\":900,\"adena\":5}}");

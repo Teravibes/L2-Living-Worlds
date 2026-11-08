@@ -846,6 +846,7 @@ public final class ColdLife
 					bot.setActivity(HUNTING);
 					break;
 				}
+				ClanHooks.recovered(bot, town.name(), now); // in its clan's hall it leaves with the hall's support buffs
 				events.add(new DecisionLog.Event(null, "Back on its feet in " + town.name() + ". Heading to the shops"));
 				startErrands(bot, now, context);
 				break;

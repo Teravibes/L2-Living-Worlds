@@ -63,6 +63,8 @@ final class ClanHallPass
 	private static final Logger LOGGER = Logger.getLogger(ClanHallPass.class.getName());
 	private static final Pattern SUPPORT = Pattern.compile("_support (\\d+) (\\d+)");
 	/** Which of a hall's functions the support NPC lists, by the pages of its levels. */
+	/** How long the buffs of the hall last on a cold body: the skills' own abnormal time (data/stats/skills, 1200 s for the 4342-4360 support set). */
+	static final long BUFF_MS = 1_200_000L;
 	private static final String SUPPORT_PAGE = "data/html/clanHallManager/support%d.htm";
 
 	private final ClanGoalDirector _goals;
@@ -461,6 +463,63 @@ final class ClanHallPass
 		return ((hall == null) || (hall.getZone() == null)) ? null : hall.getZone().getSpawnLoc();
 	}
 
+	/** @return the {skill, level} pairs the chamberlain's page for a support function level lists, empty when the page cannot be read */
+	static List<int[]> page(int level)
+	{
+		final List<int[]> skills = new ArrayList<>();
+		try
+		{
+			final Matcher m = SUPPORT.matcher(Files.readString(new java.io.File(ServerConfig.DATAPACK_ROOT, String.format(SUPPORT_PAGE, level)).toPath()));
+			while (m.find())
+			{
+				skills.add(new int[]
+				{
+					Integer.parseInt(m.group(1)),
+					Integer.parseInt(m.group(2))
+				});
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.fine("LivingPopulation: no support page for level " + level + ": " + e.getMessage());
+		}
+		return skills;
+	}
+
+	/** Cold side of the support function (ClanHooks.recovered): the member leaves the hall's town with the buffs of its function level, for the cold body to wear. */
+	static void recovered(ColdBot bot, String town, long now)
+	{
+		final AuctionableHall hall = hallIn(bot, town);
+		final ClanHall.ClanHallFunction function = (hall == null) ? null : hall.getFunction(ClanHall.FUNC_SUPPORT);
+		if ((function != null) && (function.getLevel() > 0))
+		{
+			bot.setHallBuff(now + BUFF_MS, function.getLevel());
+		}
+	}
+
+	/**
+	 * @param bot a cold bot
+	 * @param now the time
+	 * @return the skills it wears from its clan's hall now (the real skills of its function level's page), none after they end
+	 */
+	static List<org.l2jmobius.gameserver.model.skill.Skill> buffs(ColdBot bot, long now)
+	{
+		final List<org.l2jmobius.gameserver.model.skill.Skill> skills = new ArrayList<>();
+		if ((now >= bot.getHallBuffUntil()) || (bot.getHallBuffLevel() <= 0))
+		{
+			return skills;
+		}
+		for (int[] ask : page(bot.getHallBuffLevel()))
+		{
+			final org.l2jmobius.gameserver.model.skill.Skill skill = org.l2jmobius.gameserver.data.xml.SkillData.getInstance().getSkill(ask[0], ask[1]);
+			if (skill != null)
+			{
+				skills.add(skill);
+			}
+		}
+		return skills;
+	}
+
 	private static final Map<Long, int[]> ASKED = new ConcurrentHashMap<>(); // bot -> {stay it asked in, asks made}
 	private static final Map<Integer, Long> HALL_FREE_AT = new ConcurrentHashMap<>(); // hall -> wall time its chamberlain may be asked again
 
@@ -492,18 +551,9 @@ final class ClanHallPass
 			asked[1] = 0;
 		}
 		final List<String> asks = new ArrayList<>();
-		try
+		for (int[] ask : page(function.getLevel()))
 		{
-			final Matcher m = SUPPORT.matcher(Files.readString(new java.io.File(ServerConfig.DATAPACK_ROOT, String.format(SUPPORT_PAGE, function.getLevel())).toPath()));
-			while (m.find())
-			{
-				asks.add("support " + m.group(1) + " " + m.group(2));
-			}
-		}
-		catch (Exception e)
-		{
-			LOGGER.fine("LivingPopulation: no support page for level " + function.getLevel() + ": " + e.getMessage());
-			return;
+			asks.add("support " + ask[0] + " " + ask[1]);
 		}
 		if (asked[1] >= asks.size())
 		{

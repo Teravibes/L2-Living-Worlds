@@ -46,6 +46,11 @@ public final class ClanHooks
 			return 0L;
 		}
 
+		/** A member got back on its feet in the town: in its clan's hall it leaves with the hall's support buffs (sets them on its row). */
+		default void recovered(ColdBot bot, String town, long now)
+		{
+		}
+
 		/** @return how long a member recovers in a town: shorter where its clan's hall is (the hall's regeneration) */
 		default long recoverMs(ColdBot bot, String town, long baseMs)
 		{
@@ -84,6 +89,15 @@ public final class ClanHooks
 	{
 		final Hooks hooks = HOOKS;
 		return ((hooks == null) || (bot.getClanId() == 0L)) ? baseMs : hooks.recoverMs(bot, town, baseMs);
+	}
+
+	public static void recovered(ColdBot bot, String town, long now)
+	{
+		final Hooks hooks = HOOKS;
+		if ((hooks != null) && (bot.getClanId() != 0L))
+		{
+			hooks.recovered(bot, town, now);
+		}
 	}
 
 	public static boolean giveOutgrown(ColdBot bot, int itemId, ColdLife.Context context)

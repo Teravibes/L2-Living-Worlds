@@ -62,6 +62,24 @@ def hunt_row(qid, name, task, monsters, item, need, chance, requires=""):
             "need_count": need, "chance": chance, "count_rule": 1, "requires": requires, "ground": ground}
 
 
+def baby_rows():
+    """Baby pets: Q42 Help the Uncle (Buffalo), Q43 Help the Sister (Cougar), Q44 Help the Son (Kookaburra), copied from side_quests.tsv under the ids
+    4201, 4301 and 4401. The script ends by giving a Pet Exchange Ticket (7583 to 7585); the runner's last stop gives the pet's item instead (6648 to 6650):
+    the quest giver is a pet manager (multisell 101), so the ticket is swapped on the spot and never held."""
+    items = {42: 6648, 43: 6649, 44: 6650}
+    out = []
+    with open(os.path.join(os.path.dirname(OUT), "side_quests.tsv"), encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f, delimiter="\t"):
+            if r["quest_id"] in ("42", "43", "44"):
+                qid = int(r["quest_id"])
+                r = {c: r[c] for c in COLS}
+                r["quest_id"] = qid * 100 + 1
+                if r["next_step"] == "done":
+                    r["reward_items"] = f"{items[qid]}:1"
+                out.append(r)
+    return out
+
+
 def main():
     rows = []
     # Q419, one plan per race: quest id 41900 + the race's ordinal (Race enum order: Human, Elf, Dark Elf, Orc, Dwarf).
@@ -88,6 +106,7 @@ def main():
     rows.append(hunt_row(qid, name, 9, [20202], 3831, 20, 1.0, requires="has 3830"))
     rows.append(npc_row(qid, name, 10, 30752, takes="3831:19;3830:1"))
     rows.append(npc_row(qid, name, 11, 30747, takes="3831:1", reward="3500:1", at="30747@110395,41625,-4619"))
+    rows += baby_rows()
     with open(OUT, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, COLS, delimiter="\t", lineterminator="\n", restval="")
         w.writeheader()

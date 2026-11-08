@@ -4124,12 +4124,37 @@ public final class ColdLife
 
 	/** The petRun of a bot that has its pet. */
 	public static final String PET_DONE = "done";
-	/** The items that call a pet (SummonItems): the Wolf Collar from Q419 and the three Dragonflutes from Q420. */
-	public static final List<Integer> PET_ITEMS = List.of(2375, 3500, 3501, 3502);
-	/** Pet foods a bot keeps for its pet: Food For Wolves and Food For Hatchling (the pet XMLs' food). */
-	public static final List<Integer> PET_FOODS = List.of(2515, 4038);
+	/** The items that call a pet (SummonItems): the Wolf Collar from Q419, the three Dragonflutes from Q420, and the baby pets' Panpipe, Chime and Ocarina. */
+	public static final List<Integer> PET_ITEMS = List.of(2375, 3500, 3501, 3502, 6648, 6649, 6650);
+	/** Pet foods a bot keeps for its pet: Food For Wolves, Food For Hatchling and the baby pets' Baby Spice (the pet XMLs' food). */
+	public static final List<Integer> PET_FOODS = List.of(2515, 4038, 7582);
+	/** The baby pet quests of pet_quests.tsv (Q42 Help the Uncle, Q43 Help the Sister, Q44 Help the Son, each cut to its pet manager's exchange) and the item each ends with. */
+	private static final Map<Integer, Integer> BABY_QUESTS = Map.of(4201, 6648, 4301, 6649, 4401, 6650);
+	/** The share of the fighters that want a pet who take a baby pet instead of a wolf or hatchling (module.ini BabyPetShare, a percent; 25% by default). */
+	private static volatile double _babyPetShare = 0.25;
+
+	/** @param percent the share, in percent, of the pet-wanting fighters that take a baby pet (module.ini BabyPetShare) */
+	public static void setBabyPetShare(double percent)
+	{
+		_babyPetShare = Math.max(0, Math.min(100, percent)) / 100.0;
+	}
+
+	/**
+	 * @return the baby pet quest this bot takes in place of a wolf or hatchling (4201 Buffalo, 4301 Cougar, 4401 Kookaburra), or 0. Only fighters take one:
+	 *         a mystic has its own heals and a summoner its servitors, and the baby pet is a heal for a class that has none. Fixed per bot, from its id.
+	 */
+	public static int babyPetQuest(long botId, int classId)
+	{
+		if (LivingSupplies.isMystic(classId) || LivingSupplies.isSummoner(classId) || (((((botId + 1) * 0x94D049BB133111EBL) >>> 11) * 0x1.0p-53) >= _babyPetShare))
+		{
+			return 0;
+		}
+		return List.of(4201, 4301, 4401).get((int) Long.remainderUnsigned((botId * 0xD6E8FEB86659FD93L) >>> 3, 3));
+	}
 	/** What revives a dead pet, first found first used: Blessed Scroll of Resurrection: Pet (skill 2179) and Scroll of Resurrection (skill 2014). */
 	public static final List<Integer> PET_REVIVE_ITEMS = List.of(6387, 737);
+	/** The level a bot takes a baby pet quest: the highest of Q42 (25), Q43 (26) and Q44 (24). */
+	private static final int BABY_PET_LEVEL = 26;
 	/** The race order of Q419's slayer lists (3418 + this index) and of its pet quest ids in pet_quests.tsv (41900 + this index). */
 	private static final List<String> PET_RACES = List.of("Human", "Elf", "DarkElf", "Orc", "Dwarf");
 
@@ -4143,15 +4168,16 @@ public final class ColdLife
 		{
 			return;
 		}
-		final boolean hatchling = petIsHatchling(bot.getId());
-		final int quest = hatchling ? 420 : (41900 + PET_RACES.indexOf(bot.getRace()));
-		if ((bot.getLevel() < (hatchling ? 35 : 15)) || (context.quests().plan(quest) == null))
+		final int baby = babyPetQuest(bot.getId(), bot.getClassId());
+		final boolean hatchling = (baby == 0) && petIsHatchling(bot.getId());
+		final int quest = (baby != 0) ? baby : hatchling ? 420 : (41900 + PET_RACES.indexOf(bot.getRace()));
+		if ((bot.getLevel() < ((baby != 0) ? BABY_PET_LEVEL : hatchling ? 35 : 15)) || (context.quests().plan(quest) == null))
 		{
 			return;
 		}
 		final ColdQuest.State state = new ColdQuest.State(List.of(quest), 0, new HashMap<>());
 		bot.setPetRun(state.encode());
-		events.add(new DecisionLog.Event(null, "Reached level " + bot.getLevel() + ": wants a " + (hatchling ? "hatchling" : "wolf") + ". Takes the pet quest " + ColdQuest.name(context.quests(), state)));
+		events.add(new DecisionLog.Event(null, "Reached level " + bot.getLevel() + ": wants a " + ((baby != 0) ? "baby pet" : hatchling ? "hatchling" : "wolf") + ". Takes the pet quest " + ColdQuest.name(context.quests(), state)));
 	}
 
 	/** @return the stop the bot is on when it is a visit (talk, hand in), else null */
@@ -4706,7 +4732,7 @@ public final class ColdLife
 			bot.setPetRun(step.state().encode());
 			return;
 		}
-		final int item = (step.done() != 420) ? 2375 : (context.random().nextInt(100) < 85) ? 3500 : 3501;
+		final int item = BABY_QUESTS.containsKey(step.done()) ? BABY_QUESTS.get(step.done()) : (step.done() != 420) ? 2375 : (context.random().nextInt(100) < 85) ? 3500 : 3501;
 		bot.setPetRun(PET_DONE);
 		if (bot.isHotLock())
 		{
@@ -4716,7 +4742,7 @@ public final class ColdLife
 		{
 			bot.getItems().takeIn(item, 1L);
 		}
-		events.add(new DecisionLog.Event(null, "Finished the pet quest " + ColdQuest.name(context.quests(), before) + ": got " + ((item == 2375) ? "a Wolf Collar" : (item == 3500) ? "a Dragonflute of Wind" : "a Dragonflute of Star")));
+		events.add(new DecisionLog.Event(null, "Finished the pet quest " + ColdQuest.name(context.quests(), before) + ": got " + ((item == 2375) ? "a Wolf Collar" : (item == 3500) ? "a Dragonflute of Wind" : (item == 6648) ? "a Baby Buffalo Panpipe" : (item == 6649) ? "a Baby Cougar Chime" : (item == 6650) ? "a Baby Kookaburra Ocarina" : "a Dragonflute of Star")));
 	}
 
 	/** At the class master: takes the quest, or hands it in and changes class. */

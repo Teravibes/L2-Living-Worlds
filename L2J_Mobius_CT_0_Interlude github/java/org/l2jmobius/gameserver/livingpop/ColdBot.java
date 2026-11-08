@@ -182,6 +182,39 @@ public class ColdBot
 		_shotsPerKill = Math.max(0.0, perKill);
 	}
 
+	/** The hunting time the supply rates (kills a minute, potions an hour wanted and drunk, shots a kill) average over: a span of this many hours moves a rate about two thirds of the way. */
+	public static final double RATE_AVERAGE_HOURS = 1.0; // 60 minutes
+
+	/** @return the running average after a span: the old value moved toward the span's by the span's hours against {@link #RATE_AVERAGE_HOURS}; the span's own when there is no old value */
+	static double mixed(double old, double span, double spanHours, boolean unset)
+	{
+		return unset ? span : (old + ((span - old) * (1.0 - Math.exp(-Math.max(0.0, spanHours) / RATE_AVERAGE_HOURS))));
+	}
+
+	/** As {@link #setShotsPerKill}, but a hunting span moves the average (0, as after a reset, takes the span's value). */
+	public void mixShotsPerKill(double perKill, double spanHours)
+	{
+		_shotsPerKill = Math.max(0.0, mixed(_shotsPerKill, perKill, spanHours, _shotsPerKill <= 0.0));
+	}
+
+	/** As {@link #setPotionUse}, but a hunting span moves the average (below 0, as before the first span, takes the span's value). */
+	public void mixPotionUse(double perHour, double spanHours)
+	{
+		_potionUse = Math.max(0.0, mixed(_potionUse, perHour, spanHours, _potionUse < 0.0));
+	}
+
+	/** As {@link #setPotionRate}, but a hunting span moves the average (0 or below, as after a reset, takes the span's value). */
+	public void mixPotionRate(double perHour, double spanHours)
+	{
+		_potionRate = Math.max(0.0, mixed(_potionRate, perHour, spanHours, _potionRate <= 0.0));
+	}
+
+	/** As {@link #setKillRate}, but a hunting span moves the average (0, as after a reset, takes the span's value). */
+	public void mixKillRate(double killsPerMinute, double spanHours)
+	{
+		_killRate = Math.max(0.0, mixed(_killRate, killsPerMinute, spanHours, _killRate <= 0.0));
+	}
+
 	/** @return adena an hour the last stretch of hunting earned (kills and loot), or 0 before it has one */
 	public double getIncomeRate()
 	{

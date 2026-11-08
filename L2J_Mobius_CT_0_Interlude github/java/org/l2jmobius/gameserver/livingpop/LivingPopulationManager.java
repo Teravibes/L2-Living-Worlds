@@ -8271,9 +8271,9 @@ public class LivingPopulationManager
 			final double perKill = (bot.getShotsPerKill() > 0.0) ? bot.getShotsPerKill() : economyParams.soulshotsPerKill();
 			final long wanted = bot.isRewardClaimed() ? Math.max(result.shots(), Math.round(kills * Math.max(0.0, perKill))) : result.shots();
 			_shotDemand.record((recipe == null) ? bot.getTown() : recipe.saleTown(), shot, result.shots(), wanted, now);
-			if (zone != null)
+			if ((zone != null) && (result.shots() > 0.0)) // a span without shots (none in the bag) says nothing about shots a kill, and a 0 would drag the average to a target of nothing
 	{
-		bot.setShotsPerKill(result.shots() / kills);
+		bot.mixShotsPerKill(result.shots() / kills, huntedMs / 3_600_000.0); // a running average, so one short span cannot swing the shot stock
 	}
 			ColdLife.useArrows(bot, kills, result.shots() / kills);
 		}
@@ -8313,11 +8313,11 @@ public class LivingPopulationManager
 		{
 			needs.putAll(reagentProbe(bot, zone, kills, huntedMs, needs.keySet()));
 			bot.setCrystalNeeds(needs);
-			bot.setPotionUse(result.potions() / hours);
-			bot.setPotionRate(result.potionsWanted() / hours);
+			bot.mixPotionUse(result.potions() / hours, hours); // the supply rates are a running average over about an hour of hunting
+			bot.mixPotionRate(result.potionsWanted() / hours, hours);
 			bot.tallyCold(result.killCount(), result.fightMs(), result.restMs(), result.walkMs(), result.searchMs());
 			bot.tallyColdKills(result.kills()); // 3.0: its stock follows what its fights reached for, with or without one in the bag
-			bot.setKillRate(kills / Math.max(1e-9, huntedMs / 60_000.0));
+			bot.mixKillRate(kills / Math.max(1e-9, huntedMs / 60_000.0), hours);
 		}
 		// The items its kills dropped: gear it may wear, the rest to its bag (or the town's stock, or its loot's worth).
 		final long worthBefore = bot.getItemsWorth();

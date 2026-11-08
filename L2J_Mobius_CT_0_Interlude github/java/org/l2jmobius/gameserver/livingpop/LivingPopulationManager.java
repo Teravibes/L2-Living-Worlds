@@ -3961,6 +3961,10 @@ public class LivingPopulationManager
 			olympiadTick(life, new RaidHost(combat));
 			olympiadClaims();
 		}
+		if (_hotOlympiad)
+		{
+			olympiadHotTick();
+		}
 		if ((life != null) && combat.enabled())
 		{
 			coldHeroShout();
@@ -4352,6 +4356,48 @@ public class LivingPopulationManager
 		_coldOlympiad = on;
 	}
 
+	/** Whether live noble bots sign up in the server's real Olympiad queue (HotOlympiad setting). */
+	private volatile boolean _hotOlympiad = true;
+	/** When the last round of real sign-ups was rolled (real time, as the cold round's). */
+	private long _olympiadHotAt;
+
+	/** @param on whether live noble bots sign up in the real Olympiad queue (HotOlympiad) */
+	public void setHotOlympiad(boolean on)
+	{
+		_hotOlympiad = on;
+	}
+
+	/** @return whether the bot is signed up in the real Olympiad (a live bot only); the cold paper Olympiad never counts it, and it stays live while it is */
+	public boolean isOlympiadHeld(long botId)
+	{
+		return _handoff.olympiadHeld(botId);
+	}
+
+	/**
+	 * The hot side of the Grand Olympiad: on the cold round's beat ({@link ColdOlympiad#ROUND_MS}), while the stock competition period runs, each live
+	 * noble bot the cold plan would sign up (same stable chance, same pick of match) signs up in the server's REAL queue through the stock registration
+	 * ({@link HotColdHandoff#olympiadSignUp}); the server matches it with players and other queued nobles, the live character fights the game and the
+	 * server writes the points. A bot is in the real queue or the paper round, never both: a signed-up bot stays live until its game ends, and the paper round
+	 * skips a live bot.<br>
+	 * shortcut: a bot is rolled only if it is live when the beat comes, so a bot live a short while signs up less often than a cold one.
+	 */
+	private void olympiadHotTick()
+	{
+		final long real = System.currentTimeMillis();
+		if (((real - _olympiadHotAt) < ColdOlympiad.ROUND_MS) || !org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.inCompPeriod())
+		{
+			return;
+		}
+		_olympiadHotAt = real;
+		for (ColdBot bot : _bots)
+		{
+			if (bot.isHotLock() && (bot.getId() > 0) && bot.isNoble() && !bot.isOnSub() && ColdLife.isHunting(bot.getActivity()) && (_random.nextDouble() < ColdOlympiad.interest(bot.getId())))
+			{
+				_handoff.olympiadSignUp(bot, _random.nextBoolean());
+			}
+		}
+	}
+
 	/**
 	 * A round of the Grand Olympiad for the cold noble bots (ColdOlympiad), every ColdOlympiad.ROUND_MS of real time while the stock Olympiad is in
 	 * its competition period: the nobles hunting on their main class sign up at their own chance, are paired, and each match is written into the
@@ -4372,7 +4418,7 @@ public class LivingPopulationManager
 		final List<ColdOlympiad.Entrant> entrants = new ArrayList<>();
 		for (ColdBot bot : _bots)
 		{
-			if (!bot.isNoble() || bot.isOnSub() || bot.isHotLock() || !ColdLife.isHunting(bot.getActivity()) || (_random.nextDouble() >= ColdOlympiad.interest(bot.getId())))
+			if (!bot.isNoble() || bot.isOnSub() || bot.isHotLock() || _handoff.olympiadHeld(bot.getId()) || !ColdLife.isHunting(bot.getActivity()) || (_random.nextDouble() >= ColdOlympiad.interest(bot.getId())))
 			{
 				continue;
 			}

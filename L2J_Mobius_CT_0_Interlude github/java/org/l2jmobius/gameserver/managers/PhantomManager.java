@@ -78,6 +78,7 @@ import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.ColdHeroes;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
+import org.l2jmobius.gameserver.model.olympiad.PhantomOlympiadBridge;
 import org.l2jmobius.gameserver.livingpop.SupplyPlanner;
 import org.l2jmobius.gameserver.handler.IItemHandler;
 import org.l2jmobius.gameserver.handler.BypassHandler;
@@ -8091,7 +8092,7 @@ public class PhantomManager implements IXmlReader
 					resetSpotObservation(data);
 				}
 			}
-			if (data.olympian || data.autopilot)
+			if (data.olympian || data.autopilot || phantom.isInOlympiadMode())
 			{
 				continue; // an Olympiad noble fights only in its matches, driven by serviceOlympian; an autopilot never starts PvP
 			}
@@ -11856,6 +11857,11 @@ public class PhantomManager implements IXmlReader
 				{
 					continue;
 				}
+				// A live bot in a real Olympiad game is driven by PhantomOlympiadManager's tick (serviceLivingOlympian), not by the hunter logic.
+				if ((data.livingBotId != 0) && !data.autopilot && (data.olyInMatch || phantom.isInOlympiadMode()))
+				{
+					continue;
+				}
 
 				// Recruited combat party members are driven entirely by PhantomPartyManager (follow / assist /
 				// support / sustain). They never hunt, rest, roam or proximity-despawn on their own.
@@ -12576,59 +12582,9 @@ public class PhantomManager implements IXmlReader
 		}
 		try
 		{
-			// The stock match teleports (to the stadium and back) only finish by themselves for a player with a client;
-			// a clientless one stays decayed and frozen until onTeleported runs, so finish them here. Only on a later
-			// tick than the one that first saw it: the stock teleport runs on another thread and sets the flag before it
-			// decays and moves the body, so finishing at once could respawn the noble at its old spot and leave the moved
-			// body out of the world with the flag already cleared (FPC-124).
-			if (noble.isTeleporting())
+			if (olympiadMatchTick(noble, data, now))
 			{
-				if (data.olyTeleportSeenAt == 0)
-				{
-					data.olyTeleportSeenAt = now;
-				}
-				else if (!noble.isSpawned())
-				{
-					data.olyTeleportSeenAt = 0;
-					noble.onTeleported();
-					noble.broadcastUserInfo();
-				}
-			}
-			else
-			{
-				data.olyTeleportSeenAt = 0;
-				if (!noble.isSpawned() && (World.getInstance().getPlayer(noble.getObjectId()) == noble))
-				{
-					// A body left out of the world with no teleport pending (and not logging out): put it back where it
-					// stands.
-					noble.spawnMe(noble.getX(), noble.getY(), noble.getZ());
-					noble.broadcastUserInfo();
-				}
-			}
-			if (noble.isInOlympiadMode())
-			{
-				if (!data.olyInMatch)
-				{
-					data.olyInMatch = true;
-					// Checks the "Olympiad bug after update" report: where the noble really is when its match starts.
-					LOGGER.info(getClass().getSimpleName() + ": Olympiad noble " + noble.getName() + " match start at " + noble.getX() + ", " + noble.getY() + ", " + noble.getZ() + " (spawned " + noble.isSpawned() + ", teleporting " + noble.isTeleporting() + ", region " + (noble.getWorldRegion() != null) + ", online " + noble.isOnline() + ").");
-					prepareOlympiadFight(noble, data);
-				}
-				final Player opponent = (noble.isDead() || !noble.isOlympiadStart()) ? null : olympiadOpponent(noble);
-				if ((opponent == null) || opponent.isDead())
-				{
-					holdOlympiadPosition(noble); // the countdown, a finished fight, or no opponent in sight
-					return;
-				}
-				keepOlympiadShots(noble, data);
-				pvpStandCombat(noble, data, opponent);
 				return;
-			}
-			if (data.olyInMatch)
-			{
-				data.olyInMatch = false;
-				endOlympiadFight(noble, data);
-				PhantomOlympiadManager.getInstance().onMatchEnded(noble, now);
 			}
 			if (noble.isDead())
 			{
@@ -12652,6 +12608,113 @@ public class PhantomManager implements IXmlReader
 		catch (Exception e)
 		{
 			LOGGER.warning(getClass().getSimpleName() + ": Olympiad noble error for " + noble.getName() + ": " + e.getMessage());
+		}
+	}
+
+	/**
+	 * The match part of a noble's tick, for a roster noble and for a live (Living Population) bot signed up in the real queue alike: finishes the stock
+	 * teleports, fights the match with the same stand-and-fight combat as PvP, and takes the fight kit off when the match is over.
+	 * @return {@code true} while the noble is in a match (the tick is its fight), {@code false} otherwise
+	 */
+	private boolean olympiadMatchTick(Player noble, PhantomData data, long now)
+	{
+		// The stock match teleports (to the stadium and back) only finish by themselves for a player with a client;
+		// a clientless one stays decayed and frozen until onTeleported runs, so finish them here. Only on a later
+		// tick than the one that first saw it: the stock teleport runs on another thread and sets the flag before it
+		// decays and moves the body, so finishing at once could respawn the noble at its old spot and leave the moved
+		// body out of the world with the flag already cleared (FPC-124).
+		if (noble.isTeleporting())
+		{
+			if (data.olyTeleportSeenAt == 0)
+			{
+				data.olyTeleportSeenAt = now;
+			}
+			else if (!noble.isSpawned())
+			{
+				data.olyTeleportSeenAt = 0;
+				noble.onTeleported();
+				noble.broadcastUserInfo();
+			}
+		}
+		else
+		{
+			data.olyTeleportSeenAt = 0;
+			if (!noble.isSpawned() && (World.getInstance().getPlayer(noble.getObjectId()) == noble))
+			{
+				// A body left out of the world with no teleport pending (and not logging out): put it back where it
+				// stands.
+				noble.spawnMe(noble.getX(), noble.getY(), noble.getZ());
+				noble.broadcastUserInfo();
+			}
+		}
+		if (noble.isInOlympiadMode())
+		{
+			if (!data.olyInMatch)
+			{
+				data.olyInMatch = true;
+				if (data.livingBotId != 0)
+				{
+					setLivingIdle(noble, true); // a live bot's hunt and town life stand aside for the match
+				}
+				// Checks the "Olympiad bug after update" report: where the noble really is when its match starts.
+				LOGGER.info(getClass().getSimpleName() + ": Olympiad noble " + noble.getName() + " match start at " + noble.getX() + ", " + noble.getY() + ", " + noble.getZ() + " (spawned " + noble.isSpawned() + ", teleporting " + noble.isTeleporting() + ", region " + (noble.getWorldRegion() != null) + ", online " + noble.isOnline() + ").");
+				prepareOlympiadFight(noble, data);
+			}
+			final Player opponent = (noble.isDead() || !noble.isOlympiadStart()) ? null : olympiadOpponent(noble);
+			if ((opponent == null) || opponent.isDead())
+			{
+				holdOlympiadPosition(noble); // the countdown, a finished fight, or no opponent in sight
+				return true;
+			}
+			keepOlympiadShots(noble, data);
+			pvpStandCombat(noble, data, opponent);
+			return true;
+		}
+		if (data.olyInMatch)
+		{
+			data.olyInMatch = false;
+			endOlympiadFight(noble, data);
+			if (data.olympian)
+			{
+				PhantomOlympiadManager.getInstance().onMatchEnded(noble, now);
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * @return the live (Living Population) bots that a real Olympiad game holds or just held: in a stadium, with a teleport of the game's to finish, or signed
+	 *         up and picked for a game. The bot signs itself up in the handoff; this is the fight side.
+	 */
+	public List<Player> livingInOlympiad()
+	{
+		final List<Player> out = new ArrayList<>();
+		for (PhantomData data : _phantoms.values())
+		{
+			final Player player = data.player;
+			if ((data.livingBotId != 0) && !data.autopilot && (player != null) && (data.olyInMatch || (data.olyTeleportSeenAt != 0) || player.isInOlympiadMode() || (LivingPopulationManager.getInstance().isOlympiadHeld(data.livingBotId) && (PhantomOlympiadBridge.stage(player) == 2))))
+			{
+				out.add(player);
+			}
+		}
+		return out;
+	}
+
+	/** One tick of a live bot's real Olympiad game (see {@link #olympiadMatchTick}), from PhantomOlympiadManager's tick. */
+	public void serviceLivingOlympian(Player bot, long now)
+	{
+		final PhantomData data = _phantoms.get(bot.getObjectId());
+		if ((data == null) || (data.livingBotId == 0) || data.autopilot)
+		{
+			return;
+		}
+		try
+		{
+			olympiadMatchTick(bot, data, now);
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning(getClass().getSimpleName() + ": Olympiad game error for live bot " + bot.getName() + ": " + e.getMessage());
 		}
 	}
 

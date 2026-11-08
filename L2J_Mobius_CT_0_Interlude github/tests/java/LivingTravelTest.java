@@ -39,6 +39,7 @@ import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdHeroes;
 import org.l2jmobius.gameserver.livingpop.ColdOlympiad;
+import org.l2jmobius.gameserver.livingpop.HotOlympiad;
 import org.l2jmobius.gameserver.livingpop.ColdCursed;
 import org.l2jmobius.gameserver.livingpop.ColdQuest;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
@@ -159,6 +160,7 @@ public class LivingTravelTest
 		testColdQuestShortcuts();
 		testNoblessePath();
 		testColdOlympiad();
+		testHotOlympiad();
 		testColdHeroes();
 		testSideQuestPicking();
 		testSideQuestReview();
@@ -3774,6 +3776,14 @@ public class LivingTravelTest
 		final long due = ColdHeroes.nextShout(1000L, 120_000L, dice);
 		check("the shared beat: the first call only sets it, then one speaker per beat", !ColdHeroes.shoutDue(1000L, 120_000L, new Random(5)) && !ColdHeroes.shoutDue(1500L, 120_000L, new Random(5)) && ColdHeroes.shoutDue(1000L + 200_000L, 120_000L, new Random(5)) && !ColdHeroes.shoutDue(1000L + 200_001L, 120_000L, new Random(5)));
 		check("a shout comes 0.6 to 1.4 gaps on, with a line", (due >= (1000L + 72_000L)) && (due <= (1000L + 168_000L)) && !ColdHeroes.shoutLine(dice).isBlank());
+	}
+
+	private static void testHotOlympiad()
+	{
+		check("a sign-up takes the pick when it has the points, a class match only below 5 points, none below 3", (ColdOlympiad.matchKind(9, true) == ColdOlympiad.MatchKind.CLASSED) && (ColdOlympiad.matchKind(9, false) == ColdOlympiad.MatchKind.NON_CLASSED) && (ColdOlympiad.matchKind(4, false) == ColdOlympiad.MatchKind.CLASSED) && (ColdOlympiad.matchKind(2, true) == ColdOlympiad.MatchKind.NONE));
+		check("a hot bot signs up only as a noble hunting on its main class, alive, not already signed up and not a player's autopilot", HotOlympiad.maySignUp(true, false, true, true, false, false) && !HotOlympiad.maySignUp(false, false, true, true, false, false) && !HotOlympiad.maySignUp(true, true, true, true, false, false) && !HotOlympiad.maySignUp(true, false, false, true, false, false) && !HotOlympiad.maySignUp(true, false, true, false, false, false) && !HotOlympiad.maySignUp(true, false, true, true, true, false) && !HotOlympiad.maySignUp(true, false, true, true, false, true));
+		check("a bot stays hot in a game and while it waits in the queue, then may cool when the wait runs out, the queue drops it or the game ends", HotOlympiad.holdsHot(HotOlympiad.Stage.IN_GAME, Long.MAX_VALUE) && HotOlympiad.holdsHot(HotOlympiad.Stage.QUEUED, 1L) && !HotOlympiad.holdsHot(HotOlympiad.Stage.QUEUED, HotOlympiad.MAX_QUEUE_MS) && !HotOlympiad.holdsHot(HotOlympiad.Stage.IDLE, 0L));
+		check("cooling is refused in a game, takes a queued bot off the queue first, and goes on otherwise", (HotOlympiad.coolAction(HotOlympiad.Stage.IN_GAME) == HotOlympiad.CoolAction.REFUSE) && (HotOlympiad.coolAction(HotOlympiad.Stage.QUEUED) == HotOlympiad.CoolAction.UNREGISTER_FIRST) && (HotOlympiad.coolAction(HotOlympiad.Stage.IDLE) == HotOlympiad.CoolAction.COOL));
 	}
 
 	private static void testColdOlympiad()

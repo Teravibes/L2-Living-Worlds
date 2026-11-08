@@ -77,6 +77,26 @@ public final class ColdOlympiad
 		return MIN_INTEREST + (roll * (MAX_INTEREST - MIN_INTEREST));
 	}
 
+	/** The match a sign-up takes: a class match, a non-class match, or none (too few points for either). */
+	public enum MatchKind
+	{
+		CLASSED, NON_CLASSED, NONE
+	}
+
+	/**
+	 * @param points the bot's points
+	 * @param wantsClassed the bot's pick, a class match or not
+	 * @return the match it signs up for: its pick when it has the points; a bot with the points for a class match only takes that one
+	 */
+	public static MatchKind matchKind(int points, boolean wantsClassed)
+	{
+		if ((wantsClassed && (points >= CLASSED_MIN_POINTS)) || ((points >= CLASSED_MIN_POINTS) && (points < NON_CLASSED_MIN_POINTS)))
+		{
+			return MatchKind.CLASSED;
+		}
+		return (points >= NON_CLASSED_MIN_POINTS) ? MatchKind.NON_CLASSED : MatchKind.NONE;
+	}
+
 	/**
 	 * @param entrants the bots signing up this round
 	 * @param dice the dice (which match type each picks, and the order of the pairing)
@@ -91,12 +111,12 @@ public final class ColdOlympiad
 		final List<Entrant> open = new ArrayList<>();
 		for (Entrant entrant : order)
 		{
-			final boolean wantsClassed = dice.nextBoolean();
-			if ((wantsClassed && (entrant.points() >= CLASSED_MIN_POINTS)) || ((entrant.points() >= CLASSED_MIN_POINTS) && (entrant.points() < NON_CLASSED_MIN_POINTS)))
+			final MatchKind kind = matchKind(entrant.points(), dice.nextBoolean());
+			if (kind == MatchKind.CLASSED)
 			{
 				byClass.computeIfAbsent(entrant.classId(), k -> new ArrayList<>()).add(entrant);
 			}
-			else if (entrant.points() >= NON_CLASSED_MIN_POINTS)
+			else if (kind == MatchKind.NON_CLASSED)
 			{
 				open.add(entrant);
 			}

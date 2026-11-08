@@ -44,6 +44,7 @@ import org.l2jmobius.gameserver.network.serverpackets.ExManagePartyRoomMember;
  * player who joins the room gets the stock party invite from the bot; the stock answer handler seats them. Hot bots
  * only: cold bots are not characters in the world, so the window cannot list them. Called from the hot sync on the game
  * pool, after the bots' parties are made.
+ * shortcut: cold bots are not in the party window (it lists only characters in the world); upgrade only if cold bots ever get characters.
  */
 public final class BotPartyRooms
 {
@@ -53,6 +54,10 @@ public final class BotPartyRooms
 	}
 	
 	private static final Logger LOGGER = Logger.getLogger(BotPartyRooms.class.getName());
+	/** A room stays open this many passes of showing nothing (a short town trip must not boot the players in it). */
+	private static final int CLOSE_AFTER_PASSES = 4;
+	/** Bot character object id to how many passes in a row it showed nothing while keeping a room. */
+	private static final Map<Integer, Integer> IDLE = new HashMap<>();
 	/** Bot character object id to the id of the room it keeps. */
 	private static final Map<Integer, Integer> ROOMS = new HashMap<>();
 	/** Object ids of room joiners already invited (to the room id), so a refusal is not asked again.
@@ -105,6 +110,11 @@ public final class BotPartyRooms
 	{
 		final ColdBot bot = entry.bot();
 		final Player live = entry.player();
+		if (live.isDead())
+		{
+			withdraw(live); // a dead leader neither waits nor keeps a room
+			return;
+		}
 		final Party party = live.getParty();
 		final PartyMatchRoom mine = ownRoom(live);
 		final boolean blocked = (CursedWeaponsManager.getInstance().checkOwnsWeaponId(live.getObjectId()) >= 0) || (live.isInPartyMatchRoom() && (mine == null)); // in a player's room: theirs to run
@@ -119,13 +129,22 @@ public final class BotPartyRooms
 		waiting.removePlayer(live);
 		if (show == PartyRoomRules.Show.NOTHING)
 		{
+			if ((mine != null) && (IDLE.merge(live.getObjectId(), 1, Integer::sum) < CLOSE_AFTER_PASSES))
+			{
+				return; // keep the room through a short break
+			}
 			closeRoom(live.getObjectId());
 			return;
 		}
+		IDLE.remove(live.getObjectId());
 		PartyMatchRoom room = mine;
 		if (room == null)
 		{
 			room = openRoom(bot, live, party);
+		}
+		if (room == null)
+		{
+			return;
 		}
 		seatPartyMembers(room, party);
 		inviteJoiners(bot, live, party, room);
@@ -148,9 +167,18 @@ public final class BotPartyRooms
 	private static PartyMatchRoom openRoom(ColdBot bot, Player live, Party party)
 	{
 		final PartyMatchRoomList list = PartyMatchRoomList.getInstance();
-		final int id = list.getMaxId();
-		final PartyMatchRoom room = new PartyMatchRoom(id, PartyRoomRules.title(bot.getZone()), party.getDistributionType().getId(), PartyRoomRules.minLevel(live.getLevel(), LivingPopulationManager.PARTY_LEVEL_GAP), PartyRoomRules.maxLevel(live.getLevel(), LivingPopulationManager.PARTY_LEVEL_GAP), PartyRoomRules.MAX_MEMBERS, live);
-		list.addPartyMatchRoom(id, room);
+		final int id;
+		final PartyMatchRoom room;
+		synchronized (list) // addPartyMatchRoom is synchronized on the list too: the id is read and taken in one step
+		{
+			id = list.getMaxId();
+			if (list.getRoom(id) != null)
+			{
+				return null; // a player's room took this id: the next pass tries again
+			}
+			room = new PartyMatchRoom(id, PartyRoomRules.title(bot.getZone()), party.getDistributionType().getId(), PartyRoomRules.minLevel(live.getLevel(), LivingPopulationManager.PARTY_LEVEL_GAP), PartyRoomRules.maxLevel(live.getLevel(), LivingPopulationManager.PARTY_LEVEL_GAP), PartyRoomRules.MAX_MEMBERS, live);
+			list.addPartyMatchRoom(id, room);
+		}
 		live.setPartyRoom(id);
 		ROOMS.put(live.getObjectId(), id);
 		return room;
@@ -160,24 +188,27 @@ public final class BotPartyRooms
 	private static void seatPartyMembers(PartyMatchRoom room, Party party)
 	{
 		final PhantomManager phantoms = PhantomManager.getInstance();
-		for (Player member : party.getMembers())
+		synchronized (room) // the room's member list is a plain list that the stock packets change too
 		{
-			if ((member != null) && !room.getPartyMembers().contains(member) && !member.isInPartyMatchRoom())
+			for (Player member : party.getMembers())
 			{
-				member.setPartyRoom(room.getId());
-				room.addMember(member);
-				for (Player inRoom : room.getPartyMembers())
+				if ((member != null) && !room.getPartyMembers().contains(member) && !member.isInPartyMatchRoom())
 				{
-					inRoom.sendPacket(new ExManagePartyRoomMember(member, room, 0));
+					member.setPartyRoom(room.getId());
+					room.addMember(member);
+					for (Player inRoom : new ArrayList<>(room.getPartyMembers()))
+					{
+						inRoom.sendPacket(new ExManagePartyRoomMember(member, room, 0));
+					}
 				}
 			}
-		}
-		for (Player inRoom : new ArrayList<>(room.getPartyMembers()))
-		{
-			if ((inRoom != room.getOwner()) && phantoms.isPhantom(inRoom) && (inRoom.getParty() != party))
+			for (Player inRoom : new ArrayList<>(room.getPartyMembers()))
 			{
-				inRoom.setPartyRoom(0);
-				room.deleteMember(inRoom);
+				if ((inRoom != room.getOwner()) && phantoms.isPhantom(inRoom) && (inRoom.getParty() != party))
+				{
+					inRoom.setPartyRoom(0);
+					room.deleteMember(inRoom);
+				}
 			}
 		}
 	}
@@ -188,7 +219,12 @@ public final class BotPartyRooms
 	 */
 	private static void inviteJoiners(ColdBot bot, Player live, Party party, PartyMatchRoom room)
 	{
-		for (Player joiner : new ArrayList<>(room.getPartyMembers()))
+		final List<Player> inRoom;
+		synchronized (room)
+		{
+			inRoom = new ArrayList<>(room.getPartyMembers());
+		}
+		for (Player joiner : inRoom)
 		{
 			if ((joiner == live) || PhantomManager.getInstance().isPhantom(joiner) || joiner.isInParty() || (INVITED.get(joiner.getObjectId()) != null) || (joiner.getClient() == null) || !joiner.isOnline())
 			{
@@ -213,10 +249,23 @@ public final class BotPartyRooms
 	
 	private static void closeRoom(int ownerId)
 	{
+		IDLE.remove(ownerId);
 		final Integer id = ROOMS.remove(ownerId);
-		if ((id != null) && (PartyMatchRoomList.getInstance().getRoom(id) != null))
+		final PartyMatchRoom room = (id == null) ? null : PartyMatchRoomList.getInstance().getRoom(id);
+		if (room == null)
 		{
-			PartyMatchRoomList.getInstance().deleteRoom(id);
+			return; // already closed (the owner left it, or a stock packet deleted it)
+		}
+		try
+		{
+			synchronized (room)
+			{
+				PartyMatchRoomList.getInstance().deleteRoom(id);
+			}
+		}
+		catch (NullPointerException e)
+		{
+			// deleted by a stock packet between the look and the delete: nothing left to close
 		}
 	}
 }

@@ -3058,7 +3058,14 @@ public class HotColdHandoff
 		}
 		PhantomManager.getInstance().livingStopFishing(player); // the rod goes back in the bag before the bag is read
 		final HotEntry existing = _hot.remove(bot.getId()); // eager: no second cool can be scheduled for this bot
-		BotPartyRooms.withdraw(player); // out of the party window before the character goes (a room would pass to another member)
+		try
+		{
+			BotPartyRooms.withdraw(player); // out of the party window before the character goes (a room would pass to another member)
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not close " + bot.getName() + "'s party room before cooling: " + e.getMessage(), e);
+		}
 		_pinned.remove(bot.getId()); // a pin lasts until the bot cools, however that happens
 		final long generation = _generation.get(); // this run's token: the task below must not join a later run
 		dispatch(() ->

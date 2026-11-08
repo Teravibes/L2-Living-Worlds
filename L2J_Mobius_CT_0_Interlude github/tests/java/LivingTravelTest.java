@@ -121,6 +121,7 @@ public class LivingTravelTest
 		testTownTripWithScroll();
 		testWalkWithoutScroll();
 		testAfkAndStuck();
+		testPlannedMove();
 		testErrandPosition();
 		testStarterZone();
 		testDropYield();
@@ -1025,6 +1026,43 @@ public class LivingTravelTest
 		ColdLife.advance(stuck, 1L, 1L, context, events);
 		check("with no fitting zone it walks to the highest one below its level", ColdLife.TO_ZONE.equals(stuck.getActivity()) && "Beyond".equals(stuck.getZone()));
 		check("and no longer waits in town", events.stream().noneMatch(e -> "stuck-Alpha".equals(e.key())));
+	}
+
+	private static ColdBot inAlpha(int level, long adena, String target)
+	{
+		final ColdBot bot = bot(level, "Near Woods", adena, 10L, 2L, 0);
+		bot.setActivity(ColdLife.IN_TOWN);
+		bot.setTown("Alpha");
+		bot.setGearTier(2);
+		bot.setMoveTarget(target);
+		bot.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		return bot;
+	}
+
+	/** A move the plan decided is the move it makes from town; one that no longer makes sense falls back to the fresh pick and says so. */
+	private static void testPlannedMove() throws Exception
+	{
+		final ColdLife.Context context = context(0);
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		final ColdBot control = inAlpha(17, 50_000L, null);
+		ColdLife.advance(control, 1L, 1L, context, events);
+		check("without a plan the fresh pick keeps its old zone", "Near Woods".equals(control.getZone()));
+
+		final ColdBot planned = inAlpha(17, 50_000L, "Far Hills");
+		events.clear();
+		ColdLife.advance(planned, 1L, 1L, context, events);
+		check("a planned move is made even though the fresh pick would keep the old zone", "Far Hills".equals(planned.getZone()) && (planned.getAdena() == 48_000L));
+		check("it is used up on arrival and logs no drop", (planned.getMoveTarget() == null) && events.stream().noneMatch(e -> e.text().startsWith("Its planned move")));
+
+		final ColdBot poor = inAlpha(17, 1_000L, "Far Hills");
+		events.clear();
+		ColdLife.advance(poor, 1L, 1L, context, events);
+		check("a planned move it cannot afford is dropped, said so, and the fresh pick decides", !"Far Hills".equals(poor.getZone()) && (poor.getMoveTarget() == null) && events.stream().anyMatch(e -> e.text().equals("Its planned move to Far Hills is off: it cannot afford the 2,000 adena way")));
+
+		final ColdBot misfit = inAlpha(17, 50_000L, "Beyond");
+		events.clear();
+		ColdLife.advance(misfit, 1L, 1L, context, events);
+		check("a planned zone that does not suit its level is dropped", "Near Woods".equals(misfit.getZone()) && events.stream().anyMatch(e -> e.text().equals("Its planned move to Beyond is off: it no longer suits its level")));
 	}
 
 	private static void testErrandPosition() throws Exception

@@ -549,7 +549,7 @@ public final class ZoneChooser
 		return (count == null) ? 0 : count.intValue();
 	}
 
-	private static boolean full(Zone zone, Situation situation)
+	static boolean full(Zone zone, Situation situation)
 	{
 		final Integer count = (situation.occupancy() == null) ? null : situation.occupancy().get(zone.name());
 		final int capacity = capacityOf(zone, situation.capacity());

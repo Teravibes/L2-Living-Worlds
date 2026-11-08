@@ -2818,6 +2818,7 @@ public class HotColdHandoff
 	}
 
 	/** @return the bot of the population with this row id, or null */
+	// shortcut: the manager's lookup scans the population list; index by id when it grows past a few thousand.
 	public ColdBot botById(long id)
 	{
 		final java.util.function.LongFunction<ColdBot> lookup = _botLookup;

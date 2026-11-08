@@ -80,7 +80,7 @@ public final class RecommendRules
 			return new Credits(have, left, lastUpdate, false);
 		}
 		final int credits = (level < 20) ? 3 : ((level < 40) ? 6 : 9);
-		ZonedDateTime stamp = nowAt.withHour(13).withMinute(0).withSecond(0).withNano(0);
+		ZonedDateTime stamp = nowAt.withHour(13); // as Player.restartRecom: only the hour is set, the minute and second stay
 		if (nowAt.getHour() < 13)
 		{
 			stamp = stamp.minusDays(1);

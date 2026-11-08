@@ -65,13 +65,12 @@ public class RecommendRulesTest
 		final long noon = ZonedDateTime.of(2026, 11, 8, 12, 0, 0, 0, zone).toInstant().toEpochMilli(); // before 13:00
 		final long evening = ZonedDateTime.of(2026, 11, 8, 18, 0, 0, 0, zone).toInstant().toEpochMilli();
 		final long yesterday13 = ZonedDateTime.of(2026, 11, 7, 13, 0, 0, 0, zone).toInstant().toEpochMilli();
-		final long today13 = ZonedDateTime.of(2026, 11, 8, 13, 0, 0, 0, zone).toInstant().toEpochMilli();
 		final Credits same = RecommendRules.dailyReset(45, 10, 2, yesterday13, noon, zone);
 		check("less than a day since the reset: counts stay", !same.reset() && (same.left() == 2) && (same.have() == 10));
 		final Credits reset = RecommendRules.dailyReset(45, 10, 2, yesterday13, evening, zone);
-		check("a day later at 40+: 9 credits, 3 fewer received, stamped 13:00 today", reset.reset() && (reset.left() == 9) && (reset.have() == 7) && (reset.lastUpdate() == today13));
+		check("a day later at 40+: 9 credits, 3 fewer received, stamped hour 13 today", reset.reset() && (reset.left() == 9) && (reset.have() == 7) && (ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(reset.lastUpdate()), zone).getHour() == 13));
 		final Credits early = RecommendRules.dailyReset(25, 1, 0, yesterday13 - 86_400_000L, noon, zone);
-		check("a reset before 13:00 is stamped yesterday 13:00; 6 credits under 40, 2 fewer received (not below 0)", early.reset() && (early.left() == 6) && (early.have() == 0) && (early.lastUpdate() == yesterday13));
+		check("a reset before 13:00 is stamped yesterday 13:00; 6 credits under 40, 2 fewer received (not below 0)", early.reset() && (early.left() == 6) && (early.have() == 0) && (ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(early.lastUpdate()), zone).toLocalDate().equals(java.time.LocalDate.of(2026, 11, 7))));
 		check("under 20: 3 credits", RecommendRules.dailyReset(15, 5, 0, yesterday13, evening, zone).left() == 3);
 		check("under level 10 never resets", !RecommendRules.dailyReset(9, 5, 0, yesterday13 - 86_400_000L, evening, zone).reset());
 		check("may give with a credit", RecommendRules.mayGive(40, new Credits(5, 1, 0L, false), false, false, 10));

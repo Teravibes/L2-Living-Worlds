@@ -132,6 +132,9 @@ public class LivingPopulationManager
 	private final AtomicBoolean _started = new AtomicBoolean(false);
 	private final ColdBotDao _dao = new ColdBotDao();
 	private final HotColdHandoff _handoff = new HotColdHandoff(_dao);
+	{
+		_handoff.setBotLookup(id -> botById(id)); // set once: a hot bot's cold-partner path needs it before the first party pass
+	}
 
 	private LivingPopulationConfig _config = LivingPopulationConfig.defaults();
 	private TravelConfig _travelConfig = TravelConfig.defaults();

@@ -32,6 +32,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.l2jmobius.commons.database.DatabaseFactory;
+import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.config.PlayerConfig;
 
 /**
@@ -41,12 +42,14 @@ import org.l2jmobius.gameserver.config.PlayerConfig;
  * the only record of a cold bot's credits, so they can never pass the server's allowance. The write runs only while
  * neither bot is hot, going hot or orphaned, under both bots' locks ({@link HotColdHandoff#whileCold}), so a cold to hot
  * load never reads old counts or writes over this one.
+ * shortcut: the credit tier uses the bot row's level, not characters.level (cold progress is saved only to the row; the character's level is set when it spawns); upgrade if the two ever drift visibly.
  * shortcut: a cold bot whose character was never created (charId 0) neither gives nor receives; upgrade when rows get their character at creation.
  */
 final class OfflineRecommends
 {
 	private static final Logger LOGGER = Logger.getLogger(OfflineRecommends.class.getName());
 	/** Bot row id to when it next looks for a partner to recommend (real time); the first look comes one interval after it is first seen. */
+	// shortcut: never pruned (one small entry per bot ever seen, a few thousand at most); prune when bots can be deleted at run time.
 	private static final Map<Long, Long> NEXT = new ConcurrentHashMap<>();
 
 	private OfflineRecommends()
@@ -60,7 +63,6 @@ final class OfflineRecommends
 	 */
 	static void pass(Collection<ColdBot> bots, HotColdHandoff handoff)
 	{
-		handoff.setBotLookup(id -> bots.stream().filter(b -> b.getId() == id).findFirst().orElse(null));
 		final long now = System.currentTimeMillis();
 		for (ColdBot bot : bots)
 		{
@@ -76,7 +78,7 @@ final class OfflineRecommends
 			NEXT.put(bot.getId(), now + RecommendRules.nextCheckMs(ThreadLocalRandom.current()));
 			if (due != null)
 			{
-				recommend(bot, handoff, now);
+				ThreadPool.execute(() -> recommend(bot, handoff, now)); // the locked database writes stay off the party pass
 			}
 		}
 	}

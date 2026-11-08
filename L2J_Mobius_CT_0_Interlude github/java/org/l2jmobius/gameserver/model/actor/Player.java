@@ -1969,7 +1969,7 @@ public class Player extends Playable
 	// Public for BotRecommends: a Living Population bot recommends a partner whose character is not in the world.
 	public boolean canRecom(int targetId)
 	{
-		return !_recomChars.contains(targetId);
+		return (targetId != getObjectId()) && !_recomChars.contains(targetId); // as RequestEvaluate: not itself, not twice (it has no target level rule)
 	}
 	
 	/**
@@ -1980,7 +1980,6 @@ public class Player extends Playable
 	public void giveRecomToOffline(int targetId)
 	{
 		decRecomLeft();
-		_recomChars.add(targetId);
 		if (!PlayerConfig.ALT_RECOMMEND)
 		{
 			try (Connection con = DatabaseFactory.getConnection();
@@ -1993,7 +1992,13 @@ public class Player extends Playable
 			catch (Exception e)
 			{
 				LOGGER.log(Level.SEVERE, "Failed updating character recommendations for player: " + getObjectId(), e);
+				return; // not recorded, so not remembered either
 			}
+		}
+		_recomChars.add(targetId);
+		if (getClient() != null)
+		{
+			updateUserInfo(); // the refresh RequestEvaluate sends the giver
 		}
 	}
 	

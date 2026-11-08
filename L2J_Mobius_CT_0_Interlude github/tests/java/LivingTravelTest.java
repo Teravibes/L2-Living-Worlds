@@ -33,6 +33,7 @@ import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
+import org.l2jmobius.gameserver.livingpop.SpotDisputeRules;
 import org.l2jmobius.gameserver.livingpop.ClanLife;
 import org.l2jmobius.gameserver.livingpop.ColdFishing;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
@@ -104,6 +105,20 @@ public class LivingTravelTest
 		+ "<zone name=\"Nowhere\" minLevel=\"1\" maxLevel=\"80\"></zone>" //
 		+ "</zones>";
 
+	/** Bot-vs-bot spot disputes: who yields and who fights. */
+	private static void testSpotDisputeRules()
+	{
+		final SpotDisputeRules.Outcome calm = SpotDisputeRules.decide(20, 40, 20, 40, false, false);
+		check("two calm bots of one strength: the newcomer yields", calm == SpotDisputeRules.Outcome.INTRUDER_YIELDS);
+		check("a PvP-minded owner fights for the spot", SpotDisputeRules.decide(80, 40, 20, 40, false, false) == SpotDisputeRules.Outcome.FIGHT);
+		check("a PvP-minded intruder fights for it", SpotDisputeRules.decide(20, 40, 80, 40, false, false) == SpotDisputeRules.Outcome.FIGHT);
+		check("clans at war fight even when both are calm", SpotDisputeRules.decide(10, 40, 10, 40, true, false) == SpotDisputeRules.Outcome.FIGHT);
+		check("a much stronger intruder makes a calm owner give the spot up", SpotDisputeRules.decide(20, 40, 20, 44, false, false) == SpotDisputeRules.Outcome.OWNER_YIELDS);
+		check("a stronger intruder fights back once the owner committed to attack", SpotDisputeRules.decide(20, 40, 20, 44, false, true) == SpotDisputeRules.Outcome.FIGHT);
+		check("a slightly stronger intruder still yields to a committed owner", SpotDisputeRules.decide(20, 40, 20, 42, false, true) == SpotDisputeRules.Outcome.INTRUDER_YIELDS);
+		check("the higher level wins a fight on the skirmish math", SpotDisputeRules.ownerWins(45, 40, 0.5) && !SpotDisputeRules.ownerWins(40, 45, 0.5));
+	}
+
 	public static void main(String[] args) throws Exception
 	{
 		testSaleReservationsAndAmmo();
@@ -117,6 +132,7 @@ public class LivingTravelTest
 		testGoalPlanner();
 		testRolesAndPrices();
 		testZoneChooser();
+		testSpotDisputeRules();
 		testTravelLeg();
 		testTownTripWithScroll();
 		testWalkWithoutScroll();

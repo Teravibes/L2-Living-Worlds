@@ -279,6 +279,7 @@ public final class LivingClans
 	static final int PARTY_SIZE = 9;
 	private List<String> _crestSets;
 	private final ClanRules.Pending _pending = new ClanRules.Pending(); // the tithe not yet in a warehouse
+	private final SpotDisputes _disputes; // bots against bots over a crowded hunting spot
 	private final ClanWars _wars; // wars, peaces, skirmishes and alliances (Phase 6)
 	private final Map<Long, Flight> _inFlight = new ConcurrentHashMap<>(); // hot bots whose founding or join waits on the game thread
 	private final ClanGoalDirector _goals;
@@ -301,6 +302,7 @@ public final class LivingClans
 		_dao = dao;
 		_goals = new ClanGoalDirector(this, _book.ledger(), dao, random);
 		_wars = new ClanWars(this, random, dao);
+		_disputes = new SpotDisputes(this, random, dao);
 	}
 
 	public ClanRules.Book book()
@@ -497,6 +499,7 @@ public final class LivingClans
 			officers(byChar);
 			subUnits(byChar);
 			_wars.pass(now, bots, (host == null) ? null : host.life());
+			_disputes.pass(now, bots, (host == null) ? null : host.life());
 			found(now, bots, rows, byChar);
 			leave(bots, byChar);
 			recruit(now, bots, rows, byChar);
@@ -504,6 +507,17 @@ public final class LivingClans
 		catch (Exception e)
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: the clan pass failed: " + e.getMessage(), e);
+		}
+	}
+
+	/** A spot dispute between two clans at war that came to blows: the clan war skirmish's paper death, grudge and clan log. */
+	void warSkirmished(ColdBot winner, ColdBot loser, String zone, long now, ColdLife.Context life)
+	{
+		final Clan winnerClan = ClanTable.getInstance().getClan((int) winner.getClanId());
+		final Clan loserClan = ClanTable.getInstance().getClan((int) loser.getClanId());
+		if ((winnerClan != null) && (loserClan != null) && isLivingClan(winnerClan.getId()) && isLivingClan(loserClan.getId()))
+		{
+			_wars.skirmished(winner, loser, winnerClan, loserClan, zone, now, life);
 		}
 	}
 

@@ -8391,6 +8391,13 @@ public class PhantomManager implements IXmlReader
 		"i'm done asking. move it",
 		"you want this spot? come and take it"
 	};
+	private static final String[] SPOT_YIELD_LINES =
+	{
+		"fine, fine, i'll go",
+		"ok ok, it's yours. moving on",
+		"not worth it, i'll find another spot",
+		"alright, leaving"
+	};
 
 	/** @return a currently eligible real player with positive native damage against this monster. */
 	private Player realPlayerOn(Player phantom, Monster monster, long now)
@@ -8511,10 +8518,19 @@ public class PhantomManager implements IXmlReader
 		data.spotScores.merge(thief.getObjectId(), FakePlayersConfig.PHANTOM_PVP_SPOT_STEAL_POINTS, Double::sum);
 	}
 
+	/**
+	 * @return whether this is a bot-vs-bot spot dispute (SpotDisputes in the module.ini): both are living population bots, not a real player's autopilot or
+	 *         companion (those have no positive bot id), and the other bot is not in a party with a real player
+	 */
+	private boolean botOnBotSpot(Player phantom, Player p)
+	{
+		return LivingPopulationManager.getInstance().spotDisputesOn() && (livingBotIdOf(phantom) > 0) && (livingBotIdOf(p) > 0) && (!p.isInParty() || p.getParty().getMembers().stream().allMatch(m -> livingBotIdOf(m) > 0));
+	}
+
 	/** @return whether this real player is out hunting where the hunter could be annoyed by it. */
 	private boolean spotOffender(Player phantom, Player p, long now)
 	{
-		if (_phantoms.containsKey(p.getObjectId()) || p.isInOfflineMode() || p.isDead() || phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP))
+		if ((_phantoms.containsKey(p.getObjectId()) && !botOnBotSpot(phantom, p)) || p.isInOfflineMode() || p.isDead() || phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP))
 		{
 			return false;
 		}
@@ -8650,8 +8666,24 @@ public class PhantomManager implements IXmlReader
 		final long cooldownMs = FakePlayersConfig.PHANTOM_PVP_SPOT_COOLDOWN_SECONDS * 1000L;
 		data.spotCooldownUntil = now + cooldownMs;
 		final boolean attackable = worst.isAutoAttackable(phantom);
+		boolean botFights = false;
+		if (livingBotIdOf(worst) > 0)
+		{
+			// Another bot: it answers the ultimatum. It leaves (and moves on to another spot), or it fights back (stronger, or either is PvP-minded).
+			final Boolean fights = LivingPopulationManager.getInstance().answerSpotDispute(livingBotIdOf(phantom), livingBotIdOf(worst));
+			if (fights == null)
+			{
+				return; // disputes are off, or one of the two just went cold: dropped, nothing marked
+			}
+			if (!fights)
+			{
+				sayNearby(worst, SPOT_YIELD_LINES);
+				return;
+			}
+			botFights = true;
+		}
 		// A clean white farmer can be warned and challenged, but never gains a forced PvP exception.
-		final boolean realFight = attackable && PhantomSpotRules.realFight(Rnd.get(100), FakePlayersConfig.PHANTOM_PVP_SPOT_FIGHT_PERCENT);
+		final boolean realFight = attackable && (botFights || PhantomSpotRules.realFight(Rnd.get(100), FakePlayersConfig.PHANTOM_PVP_SPOT_FIGHT_PERCENT));
 		if (!realFight)
 		{
 			if (PhantomPvpManager.duelsEnabled() && phantom.canDuel() && worst.canDuel() && !phantom.isProcessingRequest() && !worst.isProcessingRequest() && armDuel(data, worst, DUEL_APPROACH))

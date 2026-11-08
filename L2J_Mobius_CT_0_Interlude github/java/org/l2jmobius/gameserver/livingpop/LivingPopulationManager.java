@@ -8430,6 +8430,37 @@ public class LivingPopulationManager
 		return ((task != null) && task.hunt() && (task.ground() != null) && !ColdLife.questOnSpot(task, _catalog)) ? task.ground().counts().keySet() : java.util.Set.of();
 	}
 
+	/** Bot-vs-bot spot disputes on or off (module.ini SpotDisputes), cold and hot. */
+	public void setSpotDisputes(boolean enabled)
+	{
+		SpotDisputes.setEnabled(enabled);
+	}
+
+	/** @return whether bots dispute hunting spots with other bots (module.ini SpotDisputes) */
+	public boolean spotDisputesOn()
+	{
+		return SpotDisputes.enabled();
+	}
+
+	/**
+	 * Hot: a hot living bot's ultimatum to another hot living bot over its hunting spot ran out. The other bot answers: it leaves (and moves on to another spot
+	 * through the planner) or fights back.
+	 * @param ownerBotId the bot that defends the spot
+	 * @param intruderBotId the bot on it
+	 * @return {@code true} if the intruder stands and fights, {@code false} if it left, {@code null} if there is no dispute (off, not both hot living bots)
+	 */
+	public Boolean answerSpotDispute(long ownerBotId, long intruderBotId)
+	{
+		final ColdBot owner = botById(ownerBotId);
+		final ColdBot intruder = botById(intruderBotId);
+		if ((owner == null) || (intruder == null))
+		{
+			return null;
+		}
+		final SpotDisputeRules.Outcome outcome = SpotDisputes.answer(owner, intruder, LivingClock.now());
+		return (outcome == null) ? null : (outcome == SpotDisputeRules.Outcome.FIGHT);
+	}
+
 	/** @return the bot with this id, or null when it is not in the population (a real player, say) */
 	private ColdBot botById(long id)
 	{

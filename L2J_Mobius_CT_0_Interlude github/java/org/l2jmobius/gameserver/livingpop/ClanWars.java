@@ -334,7 +334,7 @@ final class ClanWars
 		}
 	}
 
-	private void skirmished(ColdBot winner, ColdBot loser, Clan winnerClan, Clan loserClan, String zone, long now, ColdLife.Context life)
+	void skirmished(ColdBot winner, ColdBot loser, Clan winnerClan, Clan loserClan, String zone, long now, ColdLife.Context life)
 	{
 		synchronized (loser)
 		{

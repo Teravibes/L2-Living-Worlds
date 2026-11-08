@@ -846,7 +846,7 @@ public final class ColdLife
 	 * its visit), or, with nothing to sell and its shots short while the shot shelf is empty, BUYS shots. The store closes, with
 	 * the unsold items back in its bag, as soon as it is no longer idle in town, so no item is listed twice or lost.
 	 */
-	private static void tendStore(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
+	static void tendStore(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{
 		final Storage storage = context.storage();
 		if ((storage == null) || !_privateStores)
@@ -914,7 +914,6 @@ public final class ColdLife
 	 */
 	private static void tendWorkshop(ColdBot bot, long now, Context context, Storage storage, List<DecisionLog.Event> events)
 	{
-		// shortcut: unreachable today, staysCold keeps every crafter cold while it is not hunting, so no crafter is hot while idle in town; upgrade by letting non-Sateya crafters stay hot when AFK or RESTING with no craft errand (Sateriok's call)
 		final Workshop shop = context.workshop();
 		final Map<Integer, Long> crafts = new HashMap<>();
 		for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)
@@ -2368,7 +2367,8 @@ public final class ColdLife
 
 	/**
 	 * A crafter does its town business and crafting trips cold, so a player walking up to it cannot break a trip in the
-	 * middle. It is only a live character while it hunts or walks to its hunting zone.
+	 * middle. It is a live character while it hunts or walks to its hunting zone, and (Sateya apart) while it sits out a break
+	 * with no craft errand waiting, which is when it keeps a manufacture store.
 	 * @param bot a bot
 	 * @param context the life context
 	 * @return whether the bot has to be cold now
@@ -2394,7 +2394,19 @@ public final class ColdLife
 			return false;
 		}
 		final String activity = bot.getActivity();
-		return !isHunting(activity) && !TO_ZONE.equals(activity);
+		if (isHunting(activity) || TO_ZONE.equals(activity))
+		{
+			return false;
+		}
+		// A crafter other than Sateya sitting out a break (AFK or RESTING) with no craft errand to start goes hot like any bot, so a player can use its manufacture store.
+		return isMerchant(bot) || !(AFK.equals(activity) || RESTING.equals(activity)) || craftErrandPending(bot, context);
+	}
+
+	/** @return whether a craft errand (or a gear order) is waiting for this crafter; also true when its town is unknown, so it stays cold */
+	private static boolean craftErrandPending(ColdBot bot, Context context)
+	{
+		final Town town = (bot.getTown() == null) ? null : context.catalog().town(bot.getTown());
+		return (town == null) || (craftErrand(bot, town, context, LivingClock.now())[0] != null);
 	}
 
 	/**

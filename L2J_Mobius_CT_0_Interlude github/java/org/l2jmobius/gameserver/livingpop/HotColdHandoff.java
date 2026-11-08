@@ -1405,6 +1405,12 @@ public class HotColdHandoff
 			entry._visitSeed = 0L; // keeps the spot it appeared at (a town stop's front spot, see spawnSpot)
 			resetProgress(entry, now);
 			entry._applied = activity;
+			if (ColdLife.AFK.equals(activity) || ColdLife.RESTING.equals(activity))
+			{
+				final List<DecisionLog.Event> events = new ArrayList<>();
+				ColdLife.tendStore(bot, now, life, events); // it went hot in the middle of its break: the store a break opens is staged now, not only when a step next runs
+				bot.getDecisions().addTick(now, events);
+			}
 		}
 		if (leg == null)
 		{

@@ -2752,8 +2752,25 @@ public class LivingTravelTest
 		artisan.setName("Other");
 		ColdLife.advance(artisan, 3_600_000L, 3_600_000L, context, new ArrayList<>());
 		check("another Artisan never takes a real player's request (players deal with Sateya)", ColdLife.HUNTING.equals(artisan.getActivity()) && (artisan.getTown() == null));
+		// Idle crafters may go hot: a non-Sateya crafter on a break with no order waiting is not pinned cold, one with an order is, Sateya always is.
+		final ColdBot idler = merchant.get();
+		idler.setName("Other");
+		idler.setId(30);
+		idler.setTown("Giran");
+		idler.setActivity(ColdLife.AFK);
+		final boolean idleCold = ColdLife.staysCold(idler, context);
 		// A hunter's wish: any gear crafter may take it, and only one does.
 		book.wish(8L, 40, 100, 50_000L, 1000L);
+		final boolean busyCold = ColdLife.staysCold(idler, context);
+		final ColdBot sateyaIdle = merchant.get();
+		sateyaIdle.setTown("Giran");
+		sateyaIdle.setActivity(ColdLife.AFK);
+		final ColdBot walking = merchant.get();
+		walking.setName("Other");
+		walking.setId(31);
+		walking.setTown("Giran");
+		walking.setActivity(ColdLife.WALKING_TO_TOWN);
+		check("an idle crafter is not pinned cold, one with an order waiting is, Sateya and a crafter on a trip are", !idleCold && busyCold && ColdLife.staysCold(sateyaIdle, context) && ColdLife.staysCold(walking, context));
 		final ColdBot shotsOnly = merchant.get();
 		shotsOnly.setName("Shots");
 		shotsOnly.setId(20);

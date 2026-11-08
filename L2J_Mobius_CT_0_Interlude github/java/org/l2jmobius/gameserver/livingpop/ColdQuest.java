@@ -301,7 +301,16 @@ public final class ColdQuest
 		 */
 		public boolean allows(int level, String race, boolean mystic, int classId, IntPredicate done, int quest)
 		{
-			return gatesOpen() && (classes.isEmpty() || classes.contains(classId)) && (level >= minLevel) && (level <= maxLevel) && (races.isEmpty() || races.contains(race)) && ((mage < 0) || ((mage == 1) == mystic)) && (repeat || !done.test(quest)) && after.stream().allMatch(done::test);
+			return allows(level, race, mystic, classId, done, quest, 0);
+		}
+
+		/**
+		 * @param pkKills the bot's PK count (the {@code pk>=N} gate)
+		 * @see #allows(int, String, boolean, int, IntPredicate, int)
+		 */
+		public boolean allows(int level, String race, boolean mystic, int classId, IntPredicate done, int quest, int pkKills)
+		{
+			return gatesOpen(pkKills) && (classes.isEmpty() || classes.contains(classId)) && (level >= minLevel) && (level <= maxLevel) && (races.isEmpty() || races.contains(race)) && ((mage < 0) || ((mage == 1) == mystic)) && (repeat || !done.test(quest)) && after.stream().allMatch(done::test);
 		}
 
 		/**
@@ -313,7 +322,28 @@ public final class ColdQuest
 		{
 			return gates.isEmpty();
 		}
+
+		/**
+		 * @param pkKills the bot's PK count
+		 * @return whether the bot meets the side gates it can: {@code pk>=N} from its PK count, and Q422's Sin Eater gate counted as met. The other gates stay closed.
+		 *         shortcut: a bot has no Sin Eater to level, so the quest's run stands for one Sin Eater level (ColdKarma.reliefRoll); upgrade when bot pets level on hunts
+		 */
+		public boolean gatesOpen(int pkKills)
+		{
+			for (String gate : gates)
+			{
+				final boolean met = SIN_EATER_GATE.equals(gate) || (gate.startsWith("pk>=") && (pkKills >= Integer.parseInt(gate.substring(4).trim())));
+				if (!met)
+				{
+					return false;
+				}
+			}
+			return true;
+		}
 	}
+
+	/** Q422's side_gate text for the Sin Eater (side_quests.tsv). */
+	public static final String SIN_EATER_GATE = "other:Sin Eater pet gains a level before the final hand-in";
 
 	/** Levels above a side quest's lowest start level a bot still takes it, when the script sets no cap (it does not go back to quests far below it). */
 	public static final int SIDE_LEVEL_SPAN = 10;

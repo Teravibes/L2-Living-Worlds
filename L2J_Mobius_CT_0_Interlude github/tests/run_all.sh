@@ -74,6 +74,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ColdBot.java"
 	"java/org/l2jmobius/gameserver/livingpop/CarriedState.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdCursed.java"
+	"java/org/l2jmobius/gameserver/livingpop/ColdKarma.java"
 	"java/org/l2jmobius/gameserver/livingpop/BotParties.java"
 	"java/org/l2jmobius/gameserver/livingpop/BotTraits.java"
 	"java/org/l2jmobius/gameserver/livingpop/PartyHistory.java"

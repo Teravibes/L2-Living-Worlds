@@ -42,6 +42,7 @@ import org.l2jmobius.gameserver.livingpop.LivingSupplies;
 import org.l2jmobius.gameserver.livingpop.RaidDirector;
 import org.l2jmobius.gameserver.livingpop.RaidPlanner;
 import org.l2jmobius.gameserver.livingpop.BotParties;
+import org.l2jmobius.gameserver.livingpop.ColdKarma;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.Crafters;
 import org.l2jmobius.gameserver.livingpop.GoalRoute;
@@ -166,6 +167,8 @@ public class LivingPopulationModule implements GameModule
 		ColdLife.setPetQuestChance(context.config().getDouble("PetQuestChance", 7.0));
 		ColdLife.setSideQuestChance(context.config().getDouble("SideQuestChance", 10.0));
 		ColdLife.setQuestStallMinutes(context.config().getLong("QuestStallMinutes", 180L));
+		// Player killers: a small share of bots are prone to killing weaker lone bots; a bot with many PKs repents at Q422.
+		ColdKarma.configure(context.config().getDouble("BotPkChancePercent", 5.0), context.config().getBoolean("BotPkPlayers", false), context.config().getInt("BotRepentPkKills", 10), org.l2jmobius.gameserver.config.RatesConfig.RATE_KARMA_EXP_LOST);
 		// Experimental: rotating bot downtime, a share of the population off hunting at a time.
 		ColdLife.setDowntime(context.config().getDouble("DowntimePercent", 20.0), context.config().getDouble("DowntimeHours", 2.0));
 		ColdLife.setDowntimeLogout(context.config().getInt("DowntimeLogoutPercent", 50));

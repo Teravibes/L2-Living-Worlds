@@ -74,6 +74,7 @@ import org.l2jmobius.gameserver.managers.PhantomWeaponSets.WeaponKind;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
+import org.l2jmobius.gameserver.livingpop.ColdKarma;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
@@ -8373,6 +8374,46 @@ public class PhantomManager implements IXmlReader
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * A PK-prone live bot picks a weaker lone white target in sight and attacks it. Nothing here gives karma: the attack flags the bot and a kill of an
+	 * unflagged player is a PK by the server's own rules (Player.onKillUpdatePvPKarma), karma, red name and drops included. The target fights back through the
+	 * usual self-defense. Needs PvP on (FakePlayers.ini PhantomPvpEnabled) and, for a bot target, PhantomPvpBetweenPhantoms.
+	 * @param phantom the live bot
+	 * @param againstPlayers whether a real player is a target too (module.ini BotPkPlayers)
+	 * @return the target it attacks, or null when it is busy or has none
+	 */
+	public Player livingStrike(Player phantom, boolean againstPlayers)
+	{
+		final PhantomData data = _phantoms.get(phantom.getObjectId());
+		if ((data == null) || !PhantomPvpManager.pvpEnabled() || phantom.isDead() || data.recruited || data.role.isBuddy() || data.olympian || data.encounterActor || data.teamFighter || data.arenaDuelist || data.dormant || data.dispersing || data.resting || (data.pvpTargetOid != 0) || phantom.isInParty() || phantom.isInDuel() || (phantom.getInstanceId() != 0) || phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP))
+		{
+			return null;
+		}
+		Player best = null;
+		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE))
+		{
+			final boolean bot = isPhantom(p);
+			if ((!bot && !againstPlayers) || p.isDead() || p.isGM() || (p.getPvpFlag() != 0) || p.isInDuel() || p.isInOlympiadMode() || (p.getInstanceId() != 0) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP) || !validPvpOpponent(phantom, p))
+			{
+				continue;
+			}
+			if (!ColdKarma.mayStrike(phantom.getLevel(), p.getLevel(), p.getKarma(), p.isInParty(), sameClanOrAlly(phantom, p)))
+			{
+				continue;
+			}
+			if ((best == null) || (phantom.calculateDistance2D(p) < phantom.calculateDistance2D(best)))
+			{
+				best = p;
+			}
+		}
+		if (best == null)
+		{
+			return null;
+		}
+		beginPvp(phantom, data, best, System.currentTimeMillis());
+		return (data.pvpTargetOid == best.getObjectId()) ? best : null;
 	}
 
 	private static final String[] SPOT_WARN_LINES =

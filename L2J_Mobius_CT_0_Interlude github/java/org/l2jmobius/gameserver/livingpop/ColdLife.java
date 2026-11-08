@@ -1225,6 +1225,14 @@ public final class ColdLife
 		{
 			moveTo(bot, town.arrival()); // a walker is already where its walk ended, at the shops
 		}
+		if (!bot.isHotLock() && (bot.getKarma() > 0))
+		{
+			// The town guards (type Guard, level 80) attack a red name in sight (AttackableAI); a hot bot's live character meets them for real.
+			// shortcut: every cold red name dies to them whatever its level, and the shops after its recovery are not guarded; upgrade by a guard matchup row
+			events.add(new DecisionLog.Event(null, "Arrived in " + town.name() + " as a red name (karma " + bot.getKarma() + ") and the guards attacked it"));
+			diedInRaid(bot, town, "the town guards", now, context, events);
+			return;
+		}
 		events.add(new DecisionLog.Event(null, "Arrived in " + town.name() + ". Heading to the shops"));
 		startErrands(bot, now, context);
 	}
@@ -1422,7 +1430,8 @@ public final class ColdLife
 	/** The experience a death costs this bot: the real death rate for its level, never more than it has into the level. */
 	private static long deathExpLoss(ColdBot bot, Context context)
 	{
-		return Math.min(bot.getExpIntoLevel(), Math.round(context.expToNext().applyAsLong(bot.getLevel()) * (ColdRisk.expLossPercent(bot.getLevel()) / 100.0)));
+		final double karmaFactor = (bot.getKarma() > 0) ? ColdKarma.karmaExpLostRate() : 1.0; // Player.calculateDeathExpPenalty: RateKarmaExpLost for a red name
+		return Math.min(bot.getExpIntoLevel(), Math.round(context.expToNext().applyAsLong(bot.getLevel()) * (ColdRisk.expLossPercent(bot.getLevel()) * karmaFactor / 100.0)));
 	}
 
 	/**
@@ -3555,6 +3564,10 @@ public final class ColdLife
 			}
 			return;
 		}
+		if ((bot.getPkKills() >= ColdKarma.repentPkKills()) && startRepent(bot, context, events))
+		{
+			return; // a bot with this many PKs goes to the Black Judge before anything else
+		}
 		if (context.random().nextDouble() >= _sideQuestChance)
 		{
 			return;
@@ -3565,7 +3578,7 @@ public final class ColdLife
 		double total = 0.0;
 		for (Map.Entry<Integer, ColdQuest.Side> side : context.quests().sides().entrySet())
 		{
-			if (side.getValue().allows(bot.getLevel(), bot.getRace(), mystic, bot.getClassId(), bot::questDone, side.getKey()) && (context.quests().totalCost(side.getKey()) <= bot.getAdena()) && raidsReachable(context.quests().plan(side.getKey()), bot.getLevel()))
+			if (side.getValue().allows(bot.getLevel(), bot.getRace(), mystic, bot.getClassId(), bot::questDone, side.getKey(), bot.getPkKills()) && (context.quests().totalCost(side.getKey()) <= bot.getAdena()) && raidsReachable(context.quests().plan(side.getKey()), bot.getLevel()))
 			{
 				final double ratio = sideWorthRatio(bot, side.getKey(), context);
 				final double weight = Double.isNaN(ratio) ? 1.0 : ratio; // no figures yet (a fresh bot): every quest weighs the same
@@ -3594,6 +3607,36 @@ public final class ColdLife
 		}
 		bot.setSideRun(state.encode());
 		events.add(new DecisionLog.Event(null, "Takes the quest " + ColdQuest.name(context.quests(), state) + " for its reward"));
+	}
+
+	/** Q422 Repent Your Sins: takes the PK count down. */
+	public static final int REPENT_QUEST = 422;
+
+	/** Starts Q422 for a bot with a lot of PKs when it may take it (its level window, the adena its visits cost). */
+	private static boolean startRepent(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final ColdQuest.Side side = context.quests().sides().get(REPENT_QUEST);
+		if ((side == null) || !side.allows(bot.getLevel(), bot.getRace(), LivingSupplies.isMystic(bot.getClassId()), bot.getClassId(), bot::questDone, REPENT_QUEST, bot.getPkKills()) || (context.quests().totalCost(REPENT_QUEST) > bot.getAdena()))
+		{
+			return false;
+		}
+		final ColdQuest.State state = new ColdQuest.State(List.of(REPENT_QUEST), 0, new HashMap<>());
+		bot.setSideRun(state.encode());
+		events.add(new DecisionLog.Event(null, "Takes the quest " + ColdQuest.name(context.quests(), state) + " to work off its " + bot.getPkKills() + " PKs"));
+		return true;
+	}
+
+	/** Q422 done: a Sin Eater level took 1 to 10 PKs off (ColdKarma.reliefRoll). A hot bot's live character loses them at its next quest reward (HotColdHandoff). */
+	private static void repented(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final int removed = ColdKarma.reliefRoll(context.random());
+		final int left = ColdKarma.relieved(bot.getPkKills(), removed);
+		if (bot.isHotLock())
+		{
+			bot.holdPkRelief(removed);
+		}
+		bot.setPkKills(left);
+		events.add(new DecisionLog.Event(null, "Repented at the Black Judge: " + removed + " PKs gone, " + left + " left"));
 	}
 
 	/** The lowest and highest quester trait (questerTrait): how much less (or more) than hunting a side quest may pay a bot an hour and still be taken. */
@@ -4647,6 +4690,10 @@ public final class ColdLife
 			{
 				items.put(item.getKey(), count);
 			}
+		}
+		if (step.done() == REPENT_QUEST)
+		{
+			repented(bot, context, events);
 		}
 		bot.addQuestDone(step.done()); // a repeatable one too: a later quest may need it done (Side.after); Side.allows still lets a repeatable be taken again
 		bot.setSideRun(null);

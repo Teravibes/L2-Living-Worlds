@@ -264,8 +264,8 @@ final class ClanCastleDirector
 	 * Places a few mercenary tickets in the keep when a siege is near, after the upgrades, paying the cheapest allowed ticket's price from the
 	 * treasury above the reserve. The checks are the ticket handler's (handlers.items.MercTicket: the lord, no siege running, the Seven Signs
 	 * period and seal, the castle and type limits, the distance between tickets) and the placing is MercTicketManager.addTicket.
-	 * shortcut: the spots are the owner restart points of the castle's zone and four steps of {@link #MERC_STEP} around each (kept if the
-	 * geodata lets one walk there and the server's distance rule passes), not a chosen defensive line; pick spots from the siege layout later.
+	 * shortcut: the spots are the owner restart points of the castle's zone and four steps of {@link #MERC_STEP} around each (kept if in sight of the
+	 * restart point at the geodata's height and the server's distance rule passes), not a chosen defensive line; pick spots from the siege layout later.
 	 */
 	private void mercenaries(Clan clan, Castle castle, ColdBot leader, Player live, long now)
 	{
@@ -276,7 +276,7 @@ final class ClanCastleDirector
 		}
 		final MercTicketManager tickets = MercTicketManager.getInstance();
 		final int[] all = tickets.getItemIds();
-		final int perCastle = all.length / 9;
+		final int perCastle = MercTicketManager.GUARDIAN_TYPES_COUNT;
 		final int[] ids = java.util.Arrays.copyOfRange(all, (castle.getResidenceId() - 1) * perCastle, castle.getResidenceId() * perCastle);
 		final int seal = SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE);
 		final int ticket = ClanCastleRules.cheapestTicket(ids, id -> (seal == SevenSigns.CABAL_DAWN) || ((seal == SevenSigns.CABAL_DUSK) ? SevenSigns.getInstance().checkIsRookiePostingTicket(id) : !SevenSigns.getInstance().checkIsDawnPostingTicket(id)), ClanCastleDirector::ticketPrice);
@@ -296,7 +296,7 @@ final class ClanCastleDirector
 		int bought = 0;
 		for (Location spot : mercSpots(castle))
 		{
-			if ((bought >= ClanCastleRules.mercCount(castle.getTreasury(), price, placed + bought, ClanCastleRules.MERC_CAP)) || tickets.isAtCasleLimit(ticket) || tickets.isAtTypeLimit(ticket))
+			if ((ClanCastleRules.mercCount(castle.getTreasury(), price, placed + bought, ClanCastleRules.MERC_CAP) <= 0) || tickets.isAtCasleLimit(ticket) || tickets.isAtTypeLimit(ticket))
 			{
 				break;
 			}
@@ -309,7 +309,16 @@ final class ClanCastleDirector
 			{
 				break;
 			}
-			if (tickets.addTicket(ticket, castle, spot.getX(), spot.getY(), spot.getZ(), 0) < 0)
+			boolean placedOk = false;
+			try
+			{
+				placedOk = tickets.addTicket(ticket, castle, spot.getX(), spot.getY(), spot.getZ(), 0) >= 0;
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: placing a mercenary at " + castle.getName() + " failed: " + e.getMessage(), e);
+			}
+			if (!placedOk)
 			{
 				castle.addToTreasuryNoTax(price); // not placed: the money goes back
 				break;
@@ -343,11 +352,13 @@ final class ClanCastleDirector
 			{
 				final int x = base.getX() + step[0];
 				final int y = base.getY() + step[1];
-				if (((step[0] != 0) || (step[1] != 0)) && (!GeoEngine.getInstance().canMoveToTarget(base.getX(), base.getY(), base.getZ(), x, y, base.getZ(), 0) || (CastleManager.getInstance().getCastle(x, y, base.getZ()) != castle)))
+				final boolean moved = (step[0] != 0) || (step[1] != 0);
+				final int z = moved ? GeoEngine.getInstance().getHeight(x, y, base.getZ()) : base.getZ();
+				if ((CastleManager.getInstance().getCastle(x, y, z) != castle) || (moved && !GeoEngine.getInstance().canSeeTarget(base.getX(), base.getY(), base.getZ(), x, y, z)))
 				{
 					continue;
 				}
-				spots.add(new Location(x, y, base.getZ()));
+				spots.add(new Location(x, y, z));
 			}
 		}
 		return spots;

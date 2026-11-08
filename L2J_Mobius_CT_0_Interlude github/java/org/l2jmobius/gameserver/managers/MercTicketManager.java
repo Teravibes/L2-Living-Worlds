@@ -105,7 +105,7 @@ public class MercTicketManager
 	};
 	// @formatter:on
 	
-	private static final int GUARDIAN_TYPES_COUNT = 52;
+	public static final int GUARDIAN_TYPES_COUNT = 52;
 	
 	protected MercTicketManager()
 	{

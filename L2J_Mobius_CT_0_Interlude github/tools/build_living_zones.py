@@ -104,7 +104,6 @@ ZONES = [
     ("Plains of the Lizardmen", 35, 40),
     ("Field of Whispers", 35, 39),
     ("Field of Silence", 36, 40),
-    ("Dragon Valley", 35, 38),
     ("Alligator Island", 39, 43),
     ("Sea of Spores", 40, 44),
     ("Ivory Tower", 41, 46),
@@ -142,6 +141,64 @@ ZONES = [
 # shortcut: these two older zones still list the dungeon monsters that stand within reach of them (50 of Forest of Mirrors' 61), kept so
 # their combat rows do not change; drop them from this tuple, re-run the generators and re-sim when the owner decides.
 SEVEN_SIGNS_KEPT = ("Forest of Mirrors", "Fields of Massacre")
+
+# Zones whose landing point is too thin to be the ground: the center moves to the densest spot of the zone's monsters within this
+# reach of the landing (the gatekeeper still drops the bot at the landing and it walks from there).
+RECENTER = {"Wastelands": 12000}
+
+# Hunting grounds with no gatekeeper destination of their own. Players reach them on foot from a normal gatekeeper destination or a
+# town (the Noblesse list only adds direct hops), so a bot takes that gatekeeper and walks the real distance, as it does from the
+# landing point of any zone. (zone name, destination that gives the center, min level, max level, min z, max z, entry destination)
+# - the center is that destination's own coordinates in data/teleporters (normal or Noblesse list), so nothing is typed by hand;
+# - min z / max z (or None) keep one floor of a stacked place (the Tower of Insolence is the same spot on every floor);
+# - the entry is the normal destination nearest the center on the same land when None, and an exact name when a name is given.
+AREAS = [
+    # Early levels
+    ("Altar of Rites", "Altar of Rites", 11, 18, None, None, None),
+    ("School of Dark Arts (Upper Floors)", "Center of the School of Dark Arts", 10, 14, None, None, None),
+    ("School of Dark Arts (Lower Floors)", "Center of the School of Dark Arts", 18, 22, None, None, None),
+    ("Evil Hunting Grounds", "Evil Hunting Grounds", 16, 20, None, None, None),
+    # 25 to 40
+    ("Execution Ground", "Execution Ground", 28, 35, None, None, None),
+    ("Floran Agricultural Area", "Floran Agricultural Area", 30, 35, None, None, None),
+    ("Gorgon Flower Garden", "Gorgon Flower Garden", 33, 36, None, None, None),
+    ("Cruma Tower (Lower Floors)", "Cruma Tower - Second Floor", 29, 35, None, None, None),
+    ("Forgotten Temple, Center", "Center of the Forgotten Temple", 31, 33, None, None, None),
+    ("Death Pass", "Death Pass", 35, 38, None, None, "Dragon Valley"),
+    ("Field of Silence (Western Section)", "Field of Silence (Western Section)", 36, 38, None, None, None),
+    ("Field of Whispers (Eastern Section)", "Field of Whispers (Eastern Section)", 36, 38, None, None, None),
+    ("Sky Wagon Relic", "Sky Wagon Relic", 38, 40, None, None, None),
+    # 40 to 60
+    ("Alligator Island, Center", "The Center of Alligator Island", 41, 45, None, None, None),
+    ("Timak Outpost", "Timak Outpost", 41, 45, None, None, None),
+    ("Hunters Valley", "Hunters Valley", 43, 45, None, None, None),
+    ("Plains of Glory", "Plains of Glory", 45, 47, None, None, None),
+    ("Forest of Evil", "Forest of Evil", 45, 48, -4000, None, None),
+    ("War-Torn Plains", "War-Torn Plains", 48, 50, None, None, None),
+    ("Garden of Eva (Upper Levels)", "Garden of Eva - 2nd level", 40, 45, None, None, None),
+    ("Garden of Eva (Lower Levels)", "Garden of Eva - 5th level", 45, 50, None, None, None),
+    ("Cruma Tower (Upper Floors)", "Cruma Tower - First Floor", 46, 50, None, None, None),
+    ("Enchanted Valley, Center", "The Center of the Enchanted Valley", 48, 55, None, None, None),
+    ("Forest of Mirrors, Center", "The Center of the Forest of Mirrors", 50, 55, None, None, None),
+    ("Giant's Cave Entrance", "Entrance to The Giant's Cave", 55, 60, None, None, None),
+    ("Dragon Valley", "The Center of Dragon Valley", 57, 60, None, None, None),
+    # 60 to 80
+    ("Tower of Insolence (Lower Floors)", "Tower of Insolence, 3rd Floor", 60, 62, None, -3500, None),
+    ("Antharas' Lair (1st Level)", "Antharas' Lair - 1st Level", 63, 69, None, None, None),
+    ("Valley of Saints, Center", "The Center of the Valley of Saints", 61, 65, None, None, None),
+    ("Devil's Pass", "Devil's Pass", 65, 69, None, None, None),
+    ("Garden of Wild Beasts", "Garden of Wild Beasts", 69, 71, None, None, None),
+    ("Antharas' Lair (2nd Level)", "Antharas' Lair - 2nd Level", 69, 72, None, None, None),
+    ("Cursed Village", "Cursed Village", 69, 73, None, None, None),
+    ("Shrine of Loyalty", "Shrine of Loyalty", 70, 75, None, None, None),
+    ("Wall of Argos, Center", "The Center of the Wall of Argos", 70, 75, None, None, None),
+    ("Tower of Insolence (Upper Floors)", "Tower of Insolence, 13th Floor", 73, 77, 5000, None, None),
+    ("Antharas' Lair (Heart)", "The Heart of Antharas' Lair", 73, 77, None, None, None),
+    ("Imperial Tomb", "Imperial Tomb", 79, 80, None, -5000, None),
+    ("Forge of the Gods", "Forge of the Gods - Lower Level", 78, 80, None, None, None),
+    ("Ketra Orc Village", "Ketra Orc Village", 78, 80, None, None, None),
+    ("Varka Silenos Village", "Varka Silenos Village", 78, 80, None, None, None),
+]
 
 # Newbie grounds around each starting village: (zone name, race, gatekeeper destination used as the center,
 # min level, max level). A new bot hunts here first, like a new player.
@@ -219,6 +276,28 @@ def load_spawns(npcs):
                 elif centroid:
                     out.append((npc_id, centroid[0], centroid[1], centroid[2], count))
     return out
+
+
+def load_destinations():
+    """destination name -> (x, y, z) for every gatekeeper destination, the normal list first and then the Noblesse list."""
+    normal, noble = {}, {}
+    for path in glob.glob(os.path.join(DATA, "teleporters", "town", "*.xml")):
+        for teleport in ET.parse(path).getroot().iter("teleport"):
+            for loc in teleport.iter("location"):
+                point = (int(loc.get("x")), int(loc.get("y")), int(loc.get("z")))
+                if teleport.get("type") == "NORMAL" and loc.get("feeId") in (None, "57"):
+                    normal.setdefault(loc.get("name"), point)
+                elif teleport.get("type") == "NOBLES_ADENA":
+                    noble.setdefault(loc.get("name"), point)
+    return {**noble, **normal}
+
+
+def land_of(point):
+    """The island a point lies on (ISLANDS), or None for the mainland."""
+    for name, min_x, max_x, min_y, max_y in ISLANDS:
+        if min_x <= point[0] <= max_x and min_y <= point[1] <= max_y:
+            return name
+    return None
 
 
 def seven_signs_only(spawns_dir=None):
@@ -509,21 +588,13 @@ def main():
         lines.extend(monster_lines(zone_monsters((cx, cy), spawns, npcs, lo, hi, STARTER_RADIUS)))
         lines.append("\t</zone>")
 
-    for name, lo, hi in ZONES:
-        found = routes_to(name)
-        if not found:
-            problems.append("zone %s: no gatekeeper route" % name)
-            continue
-        tx, ty, tz, _fee = found[0][1]
-        if name in INSIDE:
-            tx, ty, tz = INSIDE[name]
-            found = [(town, (tx, ty, tz, fee)) for town, (_x, _y, _z, fee) in found]
-        zone_spawns = spawns if name in SEVEN_SIGNS_KEPT else open_spawns
-        spots = pick_spots((tx, ty), zone_spawns, npcs, lo, hi, SPOT_RADIUS)
+    def emit_zone(name, lo, hi, found, center, zone_spawns):
+        """One <zone>: the teleports in found, and spots and monsters around center. Returns the zone's spot and spawn counts."""
+        spots = pick_spots(center, zone_spawns, npcs, lo, hi, SPOT_RADIUS)
         if not spots:
             problems.append("zone %s: no monster spawns in its level range" % name)
-            continue
-        monsters = zone_monsters((tx, ty), zone_spawns, npcs, lo, hi, SPOT_RADIUS)
+            return None
+        monsters = zone_monsters(center, zone_spawns, npcs, lo, hi, SPOT_RADIUS)
         # The monsters' average level, weighted by spawn count: bots move on once they are more than 5 levels above it,
         # where the monsters' drops start to fade (FPC-301).
         mob_level = sum(npcs[npc_id][0] * count for npc_id, count in monsters.items()) / max(1, sum(monsters.values()))
@@ -534,6 +605,42 @@ def main():
             lines.append('\t\t<spot x="%d" y="%d" z="%d" />' % (x, y, z))
         lines.extend(monster_lines(monsters))
         lines.append("\t</zone>")
+        return len(spots), sum(monsters.values())
+
+    for name, lo, hi in ZONES:
+        found = routes_to(name)
+        if not found:
+            problems.append("zone %s: no gatekeeper route" % name)
+            continue
+        tx, ty, tz, _fee = found[0][1]
+        if name in INSIDE:
+            tx, ty, tz = INSIDE[name]
+            found = [(town, (tx, ty, tz, fee)) for town, (_x, _y, _z, fee) in found]
+        zone_spawns = spawns if name in SEVEN_SIGNS_KEPT else open_spawns
+        center = (tx, ty)
+        if name in RECENTER:
+            near = [(x, y) for _id, x, y, _z, _c in zone_spawns if dist((x, y), center) <= RECENTER[name] and (lo - LEVEL_SLACK) <= npcs[_id][0] <= (hi + LEVEL_SLACK) and npcs[_id][1] == "Monster"]
+            if near:
+                center = max(near, key=lambda p: sum(count for _i, x, y, _z, count in zone_spawns if dist((x, y), p) <= SPOT_RADIUS and (lo - LEVEL_SLACK) <= npcs[_i][0] <= (hi + LEVEL_SLACK) and npcs[_i][1] == "Monster"))
+        emit_zone(name, lo, hi, found, center, zone_spawns)
+
+    destinations = load_destinations()
+    for name, centre_dest, lo, hi, z_min, z_max, entry in AREAS:
+        if centre_dest not in destinations:
+            problems.append("area %s: no destination called %s" % (name, centre_dest))
+            continue
+        cx, cy, _cz = destinations[centre_dest]
+        if entry is None:
+            reachable = [d for d in {d for r in gatekeepers.values() for d in r} if routes_to(d) and d in destinations and land_of(destinations[d]) == land_of((cx, cy))]
+            entry = min(reachable, key=lambda d: dist(destinations[d], (cx, cy)))
+        found = routes_to(entry)
+        if not found:
+            problems.append("area %s: no gatekeeper route to %s" % (name, entry))
+            continue
+        area_spawns = [sp for sp in open_spawns if (z_min is None or sp[3] >= z_min) and (z_max is None or sp[3] <= z_max)]
+        done = emit_zone(name, lo, hi, found, (cx, cy), area_spawns)
+        if done:
+            print("  area %-44s enter %-28s walk %6d  spots %d  spawns %d" % (name, entry, dist(found[0][1][:2], (cx, cy)), done[0], done[1]))
     lines.append("</zones>")
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

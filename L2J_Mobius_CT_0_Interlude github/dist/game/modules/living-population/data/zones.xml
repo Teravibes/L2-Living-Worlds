@@ -1095,17 +1095,24 @@
 		<monster npcId="20206" count="17" />
 		<monster npcId="20250" count="2" />
 	</zone>
-	<zone name="Wastelands" minLevel="23" maxLevel="28" mobLevel="24.9">
+	<zone name="Wastelands" minLevel="23" maxLevel="28" mobLevel="27.0">
 		<teleport town="Gludin Village" x="-16526" y="208032" z="-3664" fee="3400" />
-		<spot x="-13214" y="204534" z="-2701" />
-		<spot x="-16601" y="213921" z="-3704" />
-		<spot x="-19313" y="203668" z="-3660" />
-		<spot x="-15149" y="213639" z="-3704" />
-		<monster npcId="20066" count="1" />
-		<monster npcId="20067" count="3" />
-		<monster npcId="20068" count="1" />
-		<monster npcId="20070" count="2" />
-		<monster npcId="20357" count="2" />
+		<spot x="-14832" y="198189" z="-3742" />
+		<spot x="-9191" y="200230" z="-2960" />
+		<spot x="-19855" y="195297" z="-4036" />
+		<spot x="-19131" y="201799" z="-3898" />
+		<spot x="-11161" y="193987" z="-3745" />
+		<spot x="-12384" y="202940" z="-2800" />
+		<spot x="-19347" y="198655" z="-3990" />
+		<spot x="-16009" y="200985" z="-3898" />
+		<monster npcId="20059" count="5" />
+		<monster npcId="20063" count="6" />
+		<monster npcId="20066" count="4" />
+		<monster npcId="20068" count="6" />
+		<monster npcId="20070" count="5" />
+		<monster npcId="20072" count="10" />
+		<monster npcId="20190" count="5" />
+		<monster npcId="20191" count="12" />
 	</zone>
 	<zone name="Orc Barracks" minLevel="24" maxLevel="30" mobLevel="27.0">
 		<teleport town="Gludin Village" x="-89763" y="105359" z="-3576" fee="1800" />
@@ -1348,16 +1355,6 @@
 		<monster npcId="21643" count="2" />
 		<monster npcId="21644" count="8" />
 		<monster npcId="21645" count="2" />
-	</zone>
-	<zone name="Dragon Valley" minLevel="35" maxLevel="38" mobLevel="36.0">
-		<teleport town="Giran" x="73024" y="118485" z="-3688" fee="1800" />
-		<spot x="71356" y="121144" z="-3616" />
-		<spot x="70264" y="114591" z="-3496" />
-		<spot x="68220" y="119957" z="-3584" />
-		<spot x="71341" y="123826" z="-3580" />
-		<monster npcId="20176" count="7" />
-		<monster npcId="20550" count="9" />
-		<monster npcId="20551" count="7" />
 	</zone>
 	<zone name="Alligator Island" minLevel="39" maxLevel="43" mobLevel="40.5">
 		<teleport town="Heine" x="115583" y="192261" z="-3488" fee="2100" />
@@ -1859,5 +1856,777 @@
 		<monster npcId="22123" count="1" />
 		<monster npcId="22124" count="8" />
 		<monster npcId="22126" count="6" />
+	</zone>
+	<zone name="Altar of Rites" minLevel="11" maxLevel="18" mobLevel="14.6">
+		<teleport town="Dark Elf Village" x="-61095" y="75104" z="-3352" fee="3600" />
+		<spot x="-46883" y="77224" z="-3312" />
+		<spot x="-47835" y="73071" z="-3352" />
+		<spot x="-50194" y="77791" z="-3296" />
+		<spot x="-49860" y="74910" z="-3464" />
+		<spot x="-46414" y="74617" z="-3424" />
+		<spot x="-48642" y="76191" z="-3312" />
+		<spot x="-48903" y="73922" z="-3328" />
+		<spot x="-49983" y="76180" z="-3312" />
+		<monster npcId="20034" count="8" />
+		<monster npcId="20038" count="4" />
+		<monster npcId="20380" count="5" />
+		<monster npcId="27070" count="11" />
+	</zone>
+	<zone name="School of Dark Arts (Upper Floors)" minLevel="10" maxLevel="14" mobLevel="13.6">
+		<teleport town="Dark Elf Village" x="-61095" y="75104" z="-3352" fee="3600" />
+		<spot x="-50012" y="49087" z="-5912" />
+		<spot x="-47050" y="54928" z="-4888" />
+		<spot x="-44279" y="47466" z="-5400" />
+		<spot x="-50699" y="53087" z="-4888" />
+		<spot x="-50731" y="45118" z="-5400" />
+		<spot x="-45522" y="52186" z="-4888" />
+		<spot x="-49501" y="55345" z="-4888" />
+		<spot x="-44551" y="49919" z="-5912" />
+		<monster npcId="20022" count="7" />
+		<monster npcId="20348" count="13" />
+		<monster npcId="20349" count="5" />
+		<monster npcId="20350" count="7" />
+		<monster npcId="20381" count="3" />
+		<monster npcId="20382" count="5" />
+		<monster npcId="20455" count="8" />
+		<monster npcId="20517" count="8" />
+		<monster npcId="20518" count="3" />
+	</zone>
+	<zone name="School of Dark Arts (Lower Floors)" minLevel="18" maxLevel="22" mobLevel="19.4">
+		<teleport town="Dark Elf Village" x="-61095" y="75104" z="-3352" fee="3600" />
+		<spot x="-50012" y="49087" z="-5912" />
+		<spot x="-45061" y="45509" z="-5400" />
+		<spot x="-49943" y="43838" z="-5400" />
+		<spot x="-44353" y="49281" z="-5912" />
+		<spot x="-47318" y="47525" z="-5912" />
+		<spot x="-47250" y="43940" z="-5400" />
+		<spot x="-47631" y="50345" z="-5720" />
+		<spot x="-49267" y="46000" z="-5400" />
+		<monster npcId="20031" count="5" />
+		<monster npcId="20041" count="5" />
+		<monster npcId="20046" count="10" />
+		<monster npcId="20048" count="11" />
+		<monster npcId="20052" count="7" />
+		<monster npcId="20057" count="10" />
+		<monster npcId="20350" count="7" />
+		<monster npcId="27022" count="1" />
+	</zone>
+	<zone name="Evil Hunting Grounds" minLevel="16" maxLevel="20" mobLevel="18.3">
+		<teleport town="Dion" x="-12787" y="122779" z="-3114" fee="3400" />
+		<teleport town="Gludin Village" x="-12694" y="122776" z="-3114" fee="7300" />
+		<teleport town="Elven Village" x="-12694" y="122776" z="-3114" fee="9200" />
+		<teleport town="Dark Elf Village" x="-12694" y="122776" z="-3114" fee="10000" />
+		<teleport town="Orc Village" x="-12694" y="122776" z="-3114" fee="23000" />
+		<teleport town="Giran" x="-12694" y="122776" z="-3114" fee="29000" />
+		<teleport town="Dwarven Village" x="-12694" y="122776" z="-3114" fee="32000" />
+		<teleport town="Oren" x="-12694" y="122776" z="-3114" fee="35000" />
+		<teleport town="Heine" x="-12694" y="122776" z="-3114" fee="47000" />
+		<teleport town="Rune" x="-12694" y="122776" z="-3114" fee="53000" />
+		<teleport town="Aden" x="-12694" y="122776" z="-3114" fee="56000" />
+		<teleport town="Goddard" x="-12694" y="122776" z="-3114" fee="71000" />
+		<teleport town="Schuttgart" x="-12694" y="122776" z="-3114" fee="85000" />
+		<spot x="-7043" y="109634" z="-3972" />
+		<spot x="-4936" y="103952" z="-2995" />
+		<spot x="-5177" y="115216" z="-3345" />
+		<spot x="-1285" y="110689" z="-3704" />
+		<spot x="-4443" y="111782" z="-3353" />
+		<spot x="-3704" y="108452" z="-3334" />
+		<spot x="-2351" y="105921" z="-3485" />
+		<spot x="-6676" y="113029" z="-3356" />
+		<monster npcId="20032" count="6" />
+		<monster npcId="20358" count="17" />
+		<monster npcId="20360" count="5" />
+		<monster npcId="20775" count="19" />
+		<monster npcId="21093" count="19" />
+		<monster npcId="21094" count="19" />
+	</zone>
+	<zone name="Execution Ground" minLevel="28" maxLevel="35" mobLevel="32.5">
+		<teleport town="Dion" x="60374" y="164301" z="-2856" fee="3900" />
+		<spot x="46621" y="148391" z="-3581" />
+		<spot x="44577" y="153705" z="-2700" />
+		<spot x="48858" y="144740" z="-3552" />
+		<spot x="49739" y="151047" z="-3386" />
+		<spot x="43438" y="147029" z="-3517" />
+		<spot x="48260" y="153823" z="-2673" />
+		<spot x="49589" y="147581" z="-3538" />
+		<spot x="43859" y="149867" z="-3584" />
+		<monster npcId="20083" count="11" />
+		<monster npcId="20144" count="19" />
+		<monster npcId="20160" count="7" />
+		<monster npcId="20198" count="9" />
+		<monster npcId="20199" count="2" />
+		<monster npcId="20200" count="9" />
+		<monster npcId="20201" count="16" />
+		<monster npcId="20202" count="22" />
+	</zone>
+	<zone name="Floran Agricultural Area" minLevel="30" maxLevel="35" mobLevel="32.7">
+		<teleport town="Gludio" x="15671" y="142994" z="-2704" fee="3400" />
+		<teleport town="Giran" x="15671" y="142994" z="-2704" fee="6800" />
+		<teleport town="Heine" x="15472" y="142880" z="-2699" fee="12000" />
+		<teleport town="Oren" x="15671" y="142994" z="-2704" fee="33000" />
+		<teleport town="Aden" x="15671" y="142994" z="-2704" fee="52000" />
+		<teleport town="Rune" x="15671" y="142994" z="-2704" fee="57000" />
+		<teleport town="Goddard" x="15671" y="142994" z="-2704" fee="71000" />
+		<teleport town="Schuttgart" x="15671" y="142994" z="-2704" fee="88000" />
+		<spot x="14441" y="161997" z="-3612" />
+		<spot x="19992" y="164834" z="-3400" />
+		<spot x="15671" y="156352" z="-3601" />
+		<spot x="9583" y="163665" z="-3666" />
+		<spot x="11120" y="158586" z="-2740" />
+		<spot x="13479" y="165624" z="-3659" />
+		<spot x="17793" y="162100" z="-3504" />
+		<spot x="14265" y="158784" z="-3294" />
+		<monster npcId="20781" count="6" />
+		<monster npcId="21102" count="6" />
+		<monster npcId="21103" count="7" />
+		<monster npcId="21104" count="9" />
+		<monster npcId="21105" count="10" />
+		<monster npcId="21106" count="10" />
+		<monster npcId="21107" count="3" />
+	</zone>
+	<zone name="Gorgon Flower Garden" minLevel="33" maxLevel="36" mobLevel="34.0">
+		<teleport town="Hunters Village" x="105846" y="109762" z="-3170" fee="3400" />
+		<teleport town="Giran" x="105918" y="109759" z="-3170" fee="4400" />
+		<teleport town="Oren" x="105884" y="109744" z="-3170" fee="6100" />
+		<spot x="113453" y="137142" z="-3212" />
+		<spot x="108773" y="135856" z="-3428" />
+		<monster npcId="20158" count="11" />
+		<monster npcId="20176" count="11" />
+		<monster npcId="20249" count="11" />
+	</zone>
+	<zone name="Cruma Tower (Lower Floors)" minLevel="29" maxLevel="35" mobLevel="32.0">
+		<teleport town="Dion" x="17225" y="114173" z="-3440" fee="2300" />
+		<spot x="17362" y="111402" z="-3531" />
+		<spot x="19460" y="103353" z="-3531" />
+		<spot x="13830" y="104934" z="-3531" />
+		<spot x="21178" y="107594" z="-3531" />
+		<spot x="14324" y="108983" z="-3531" />
+		<spot x="14108" y="112435" z="-3531" />
+		<spot x="20559" y="110956" z="-3531" />
+		<monster npcId="20157" count="7" />
+		<monster npcId="20229" count="16" />
+		<monster npcId="20230" count="24" />
+		<monster npcId="20231" count="25" />
+		<monster npcId="20232" count="25" />
+		<monster npcId="20233" count="17" />
+		<monster npcId="20234" count="7" />
+	</zone>
+	<zone name="Forgotten Temple, Center" minLevel="31" maxLevel="33" mobLevel="31.8">
+		<teleport town="Gludin Village" x="-53001" y="191425" z="-3568" fee="2000" />
+		<spot x="-53473" y="179975" z="-3212" />
+		<spot x="-53115" y="173592" z="-3672" />
+		<spot x="-59664" y="181357" z="-4811" />
+		<spot x="-54690" y="185108" z="-4512" />
+		<spot x="-48891" y="181926" z="-3352" />
+		<spot x="-50858" y="176817" z="-3653" />
+		<spot x="-55840" y="176228" z="-3368" />
+		<spot x="-56769" y="179320" z="-4811" />
+		<monster npcId="20609" count="3" />
+		<monster npcId="20610" count="6" />
+		<monster npcId="20611" count="5" />
+		<monster npcId="20612" count="5" />
+		<monster npcId="20617" count="6" />
+		<monster npcId="20618" count="13" />
+		<monster npcId="20619" count="8" />
+		<monster npcId="20747" count="5" />
+		<monster npcId="20749" count="3" />
+		<monster npcId="21011" count="2" />
+		<monster npcId="21012" count="15" />
+		<monster npcId="21013" count="3" />
+		<monster npcId="21014" count="5" />
+	</zone>
+	<zone name="Death Pass" minLevel="35" maxLevel="38" mobLevel="36.0">
+		<teleport town="Giran" x="73024" y="118485" z="-3688" fee="1800" />
+		<spot x="71356" y="121144" z="-3616" />
+		<spot x="70264" y="114591" z="-3496" />
+		<spot x="68220" y="119957" z="-3584" />
+		<spot x="71341" y="123826" z="-3580" />
+		<monster npcId="20176" count="7" />
+		<monster npcId="20550" count="9" />
+		<monster npcId="20551" count="7" />
+	</zone>
+	<zone name="Field of Silence (Western Section)" minLevel="36" maxLevel="38" mobLevel="37.1">
+		<teleport town="Heine" x="91088" y="182384" z="-3192" fee="2500" />
+		<spot x="72922" y="184340" z="-3158" />
+		<spot x="74030" y="187715" z="-3275" />
+		<monster npcId="20784" count="3" />
+		<monster npcId="20785" count="6" />
+		<monster npcId="21034" count="5" />
+		<monster npcId="21639" count="4" />
+		<monster npcId="21640" count="8" />
+		<monster npcId="21641" count="5" />
+	</zone>
+	<zone name="Field of Whispers (Eastern Section)" minLevel="36" maxLevel="38" mobLevel="36.8">
+		<teleport town="Giran Harbor" x="111333" y="219345" z="-3546" fee="7100" />
+		<teleport town="Giran" x="111455" y="219400" z="-3546" fee="7600" />
+		<teleport town="Dion" x="111455" y="219400" z="-3546" fee="12000" />
+		<teleport town="Gludio" x="111455" y="219400" z="-3546" fee="47000" />
+		<teleport town="Oren" x="111455" y="219400" z="-3546" fee="50000" />
+		<teleport town="Aden" x="111455" y="219400" z="-3546" fee="59000" />
+		<teleport town="Rune" x="111455" y="219400" z="-3546" fee="82000" />
+		<teleport town="Goddard" x="111455" y="219400" z="-3546" fee="83000" />
+		<teleport town="Schuttgart" x="111455" y="219400" z="-3546" fee="100000" />
+		<spot x="95396" y="206778" z="-3402" />
+		<spot x="92743" y="210283" z="-3402" />
+		<monster npcId="20789" count="8" />
+		<monster npcId="20790" count="9" />
+		<monster npcId="20791" count="3" />
+	</zone>
+	<zone name="Sky Wagon Relic" minLevel="38" maxLevel="40" mobLevel="39.0">
+		<teleport town="Schuttgart" x="111965" y="-154172" z="-1528" fee="1600" />
+		<spot x="120577" y="-143741" z="-3040" />
+		<spot x="127097" y="-143274" z="-3233" />
+		<spot x="116058" y="-142322" z="-3096" />
+		<spot x="117847" y="-143764" z="-2979" />
+		<spot x="124922" y="-142566" z="-3207" />
+		<spot x="119046" y="-142740" z="-2744" />
+		<spot x="116757" y="-144394" z="-3148" />
+		<spot x="125871" y="-142647" z="-3165" />
+		<monster npcId="22025" count="8" />
+		<monster npcId="22028" count="8" />
+	</zone>
+	<zone name="Alligator Island, Center" minLevel="41" maxLevel="45" mobLevel="43.5">
+		<teleport town="Heine" x="115583" y="192261" z="-3488" fee="2100" />
+		<spot x="112290" y="181148" z="-3494" />
+		<spot x="111986" y="172674" z="-3594" />
+		<spot x="116905" y="175948" z="-3564" />
+		<spot x="114546" y="173152" z="-3586" />
+		<monster npcId="20804" count="4" />
+		<monster npcId="20805" count="5" />
+		<monster npcId="20806" count="6" />
+		<monster npcId="20807" count="8" />
+		<monster npcId="20808" count="7" />
+		<monster npcId="20991" count="3" />
+	</zone>
+	<zone name="Timak Outpost" minLevel="41" maxLevel="45" mobLevel="43.0">
+		<teleport town="Hunters Village" x="82956" y="53162" z="-1470" fee="4100" />
+		<teleport town="Aden" x="82971" y="53207" z="-1470" fee="6900" />
+		<teleport town="Giran" x="83011" y="53207" z="-1470" fee="9400" />
+		<teleport town="Rune" x="82956" y="53162" z="-1470" fee="10000" />
+		<teleport town="Dion" x="83011" y="53207" z="-1470" fee="33000" />
+		<teleport town="Gludio" x="83011" y="53207" z="-1470" fee="35000" />
+		<teleport town="Goddard" x="82971" y="53207" z="-1488" fee="37000" />
+		<teleport town="Heine" x="83011" y="53207" z="-1470" fee="50000" />
+		<teleport town="Schuttgart" x="83011" y="53207" z="-1470" fee="59000" />
+		<spot x="71306" y="68181" z="-3732" />
+		<spot x="71338" y="71910" z="-3704" />
+		<monster npcId="20584" count="1" />
+		<monster npcId="20585" count="8" />
+		<monster npcId="20586" count="6" />
+		<monster npcId="20587" count="5" />
+		<monster npcId="20767" count="3" />
+	</zone>
+	<zone name="Hunters Valley" minLevel="43" maxLevel="45" mobLevel="43.8">
+		<teleport town="Oren" x="117110" y="76883" z="-2670" fee="4100" />
+		<teleport town="Aden" x="117110" y="76883" z="-2670" fee="5900" />
+		<spot x="113809" y="88108" z="-3051" />
+		<spot x="119969" y="86872" z="-2889" />
+		<spot x="117414" y="90414" z="-3764" />
+		<spot x="110555" y="90121" z="-2510" />
+		<spot x="113553" y="91629" z="-2460" />
+		<spot x="110341" y="87064" z="-3236" />
+		<spot x="117821" y="88321" z="-3813" />
+		<spot x="118372" y="85784" z="-2885" />
+		<monster npcId="20603" count="9" />
+		<monster npcId="20604" count="11" />
+		<monster npcId="20605" count="5" />
+	</zone>
+	<zone name="Plains of Glory" minLevel="45" maxLevel="47" mobLevel="46.2">
+		<teleport town="Hunters Village" x="146705" y="25840" z="-2000" fee="5900" />
+		<teleport town="Oren" x="146783" y="25808" z="-2000" fee="6900" />
+		<teleport town="Goddard" x="146705" y="25840" z="-2000" fee="8100" />
+		<teleport town="Giran" x="146705" y="25840" z="-2000" fee="13000" />
+		<teleport town="Rune" x="146705" y="25840" z="-2000" fee="37000" />
+		<teleport town="Dion" x="146705" y="25840" z="-2000" fee="52000" />
+		<teleport town="Schuttgart" x="146705" y="25840" z="-2000" fee="53000" />
+		<teleport town="Gludio" x="146705" y="25840" z="-2000" fee="56000" />
+		<teleport town="Heine" x="146705" y="25840" z="-2000" fee="59000" />
+		<spot x="137467" y="20401" z="-3552" />
+		<spot x="138893" y="15427" z="-3740" />
+		<spot x="134607" y="24619" z="-3484" />
+		<monster npcId="20681" count="10" />
+		<monster npcId="20682" count="19" />
+		<monster npcId="20683" count="18" />
+	</zone>
+	<zone name="Forest of Evil" minLevel="45" maxLevel="48" mobLevel="46.7">
+		<teleport town="Oren" x="85391" y="16228" z="-3640" fee="3700" />
+		<spot x="95459" y="13873" z="-3420" />
+		<spot x="92723" y="22139" z="-3448" />
+		<spot x="95258" y="12468" z="-3358" />
+		<monster npcId="20568" count="5" />
+		<monster npcId="20569" count="12" />
+		<monster npcId="20570" count="13" />
+		<monster npcId="20571" count="10" />
+	</zone>
+	<zone name="War-Torn Plains" minLevel="48" maxLevel="50" mobLevel="49.0">
+		<teleport town="Hunters Village" x="146705" y="25840" z="-2000" fee="5900" />
+		<teleport town="Oren" x="146783" y="25808" z="-2000" fee="6900" />
+		<teleport town="Goddard" x="146705" y="25840" z="-2000" fee="8100" />
+		<teleport town="Giran" x="146705" y="25840" z="-2000" fee="13000" />
+		<teleport town="Rune" x="146705" y="25840" z="-2000" fee="37000" />
+		<teleport town="Dion" x="146705" y="25840" z="-2000" fee="52000" />
+		<teleport town="Schuttgart" x="146705" y="25840" z="-2000" fee="53000" />
+		<teleport town="Gludio" x="146705" y="25840" z="-2000" fee="56000" />
+		<teleport town="Heine" x="146705" y="25840" z="-2000" fee="59000" />
+		<spot x="155073" y="10993" z="-4060" />
+		<spot x="158324" y="5554" z="-4160" />
+		<spot x="160538" y="12690" z="-3848" />
+		<spot x="155260" y="16075" z="-3820" />
+		<spot x="155395" y="6223" z="-4228" />
+		<monster npcId="20662" count="19" />
+		<monster npcId="20663" count="16" />
+		<monster npcId="20664" count="18" />
+	</zone>
+	<zone name="Garden of Eva (Upper Levels)" minLevel="40" maxLevel="45" mobLevel="43.9">
+		<teleport town="Heine" x="84413" y="234334" z="-3656" fee="2400" />
+		<spot x="79371" y="247379" z="-9278" />
+		<spot x="84380" y="244301" z="-7925" />
+		<spot x="77025" y="252737" z="-9328" />
+		<spot x="84329" y="248338" z="-10352" />
+		<spot x="79178" y="250328" z="-10352" />
+		<spot x="76315" y="250015" z="-8750" />
+		<spot x="82655" y="246295" z="-9253" />
+		<spot x="77368" y="247715" z="-8816" />
+		<monster npcId="20793" count="7" />
+		<monster npcId="20794" count="10" />
+		<monster npcId="20796" count="8" />
+		<monster npcId="20797" count="7" />
+		<monster npcId="20798" count="10" />
+		<monster npcId="20799" count="6" />
+		<monster npcId="20800" count="12" />
+	</zone>
+	<zone name="Garden of Eva (Lower Levels)" minLevel="45" maxLevel="50" mobLevel="47.2">
+		<teleport town="Heine" x="84413" y="234334" z="-3656" fee="2400" />
+		<spot x="82023" y="254693" z="-10845" />
+		<spot x="84550" y="247053" z="-9840" />
+		<spot x="77636" y="249320" z="-9328" />
+		<spot x="88527" y="252525" z="-9328" />
+		<spot x="86052" y="256657" z="-9278" />
+		<spot x="77577" y="254829" z="-9328" />
+		<spot x="81910" y="249421" z="-10845" />
+		<spot x="79876" y="252068" z="-10845" />
+		<monster npcId="20796" count="10" />
+		<monster npcId="20797" count="15" />
+		<monster npcId="20798" count="29" />
+		<monster npcId="20799" count="20" />
+		<monster npcId="20800" count="29" />
+		<monster npcId="20801" count="22" />
+		<monster npcId="20802" count="30" />
+		<monster npcId="20803" count="23" />
+		<monster npcId="20994" count="15" />
+	</zone>
+	<zone name="Cruma Tower (Upper Floors)" minLevel="46" maxLevel="50" mobLevel="47.9">
+		<teleport town="Dion" x="17225" y="114173" z="-3440" fee="2300" />
+		<spot x="17606" y="113113" z="-6580" />
+		<spot x="20359" y="119328" z="-9044" />
+		<spot x="12667" y="116799" z="-9043" />
+		<spot x="23262" y="113442" z="-9043" />
+		<spot x="13343" y="109935" z="-9065" />
+		<spot x="20424" y="108792" z="-9044" />
+		<spot x="11793" y="113177" z="-9065" />
+		<spot x="15242" y="119037" z="-9044" />
+		<monster npcId="20136" count="6" />
+		<monster npcId="20217" count="6" />
+		<monster npcId="20219" count="6" />
+		<monster npcId="20220" count="9" />
+		<monster npcId="20221" count="4" />
+		<monster npcId="20222" count="23" />
+		<monster npcId="20751" count="1" />
+		<monster npcId="20753" count="3" />
+		<monster npcId="21036" count="1" />
+		<monster npcId="21037" count="9" />
+		<monster npcId="21038" count="16" />
+		<monster npcId="29009" count="7" />
+		<monster npcId="29010" count="1" />
+		<monster npcId="29011" count="11" />
+		<monster npcId="29012" count="5" />
+		<monster npcId="29013" count="2" />
+	</zone>
+	<zone name="Enchanted Valley, Center" minLevel="48" maxLevel="55" mobLevel="51.9">
+		<teleport town="Hunters Village" x="104426" y="33746" z="-3825" fee="3600" />
+		<spot x="114244" y="46044" z="-4696" />
+		<spot x="112840" y="38522" z="-3576" />
+		<spot x="117746" y="40484" z="-4504" />
+		<spot x="109589" y="41668" z="-4588" />
+		<spot x="113816" y="42271" z="-3864" />
+		<spot x="119004" y="43759" z="-3852" />
+		<spot x="114733" y="48601" z="-4534" />
+		<spot x="117610" y="45829" z="-3492" />
+		<monster npcId="20590" count="5" />
+		<monster npcId="20592" count="8" />
+		<monster npcId="20593" count="7" />
+		<monster npcId="20594" count="9" />
+		<monster npcId="20595" count="3" />
+		<monster npcId="20596" count="8" />
+		<monster npcId="20597" count="5" />
+		<monster npcId="20598" count="6" />
+		<monster npcId="20599" count="6" />
+		<monster npcId="21797" count="20" />
+	</zone>
+	<zone name="Forest of Mirrors, Center" minLevel="50" maxLevel="55" mobLevel="53.4">
+		<teleport town="Aden" x="170838" y="55776" z="-5280" fee="6100" />
+		<spot x="165850" y="74798" z="-3164" />
+		<spot x="165796" y="81166" z="-2046" />
+		<spot x="160377" y="75710" z="-3255" />
+		<spot x="162289" y="70974" z="-3358" />
+		<spot x="162182" y="79310" z="-2692" />
+		<spot x="163551" y="76768" z="-2740" />
+		<spot x="164952" y="71974" z="-3176" />
+		<spot x="163148" y="73590" z="-3017" />
+		<monster npcId="20640" count="3" />
+		<monster npcId="20641" count="1" />
+		<monster npcId="20642" count="2" />
+		<monster npcId="20643" count="9" />
+		<monster npcId="20644" count="9" />
+		<monster npcId="20645" count="9" />
+	</zone>
+	<zone name="Giant&apos;s Cave Entrance" minLevel="55" maxLevel="60" mobLevel="56.7">
+		<teleport town="Aden" x="170838" y="55776" z="-5280" fee="6100" />
+		<spot x="181153" y="42452" z="-3708" />
+		<spot x="185836" y="48819" z="-4284" />
+		<spot x="183514" y="41181" z="-3653" />
+		<spot x="178528" y="42096" z="-3810" />
+		<spot x="181195" y="40605" z="-3647" />
+		<spot x="182278" y="41297" z="-3633" />
+		<spot x="180162" y="41162" z="-3723" />
+		<spot x="180804" y="41644" z="-3976" />
+		<monster npcId="20646" count="8" />
+		<monster npcId="20647" count="8" />
+		<monster npcId="20648" count="8" />
+		<monster npcId="21019" count="2" />
+		<monster npcId="21020" count="3" />
+		<monster npcId="21021" count="2" />
+		<monster npcId="21022" count="1" />
+		<monster npcId="21058" count="1" />
+	</zone>
+	<zone name="Dragon Valley" minLevel="57" maxLevel="60" mobLevel="58.3">
+		<teleport town="Giran" x="131557" y="114509" z="-3712" fee="7000" />
+		<spot x="124639" y="109352" z="-2948" />
+		<spot x="117532" y="110507" z="-2960" />
+		<spot x="121762" y="115355" z="-3688" />
+		<spot x="125510" y="115010" z="-3616" />
+		<spot x="120862" y="109024" z="-2948" />
+		<spot x="120495" y="112707" z="-3708" />
+		<spot x="125338" y="111900" z="-3288" />
+		<spot x="122731" y="108320" z="-2912" />
+		<monster npcId="18001" count="8" />
+		<monster npcId="20134" count="17" />
+		<monster npcId="20137" count="15" />
+		<monster npcId="20246" count="18" />
+	</zone>
+	<zone name="Tower of Insolence (Lower Floors)" minLevel="60" maxLevel="62" mobLevel="61.2">
+		<teleport town="Aden" x="114649" y="11115" z="-5120" fee="4200" />
+		<spot x="113331" y="17388" z="-5044" />
+		<spot x="115968" y="14729" z="-5003" />
+		<spot x="115958" y="17421" z="-5036" />
+		<spot x="113343" y="14753" z="-5004" />
+		<spot x="114648" y="16079" z="-3544" />
+		<monster npcId="20809" count="12" />
+		<monster npcId="20810" count="28" />
+		<monster npcId="20811" count="12" />
+		<monster npcId="20812" count="14" />
+		<monster npcId="20813" count="14" />
+		<monster npcId="20814" count="12" />
+		<monster npcId="20815" count="16" />
+		<monster npcId="21075" count="5" />
+	</zone>
+	<zone name="Antharas&apos; Lair (1st Level)" minLevel="63" maxLevel="69" mobLevel="65.5">
+		<teleport town="Giran" x="131557" y="114509" z="-3712" fee="7000" />
+		<spot x="145711" y="120117" z="-3853" />
+		<spot x="148988" y="114977" z="-5417" />
+		<spot x="141435" y="121460" z="-3851" />
+		<spot x="142899" y="116926" z="-3865" />
+		<spot x="149205" y="120908" z="-4824" />
+		<spot x="148493" y="117951" z="-3653" />
+		<spot x="145637" y="115738" z="-3660" />
+		<spot x="142195" y="119085" z="-3855" />
+		<monster npcId="20621" count="6" />
+		<monster npcId="20622" count="36" />
+		<monster npcId="20623" count="17" />
+		<monster npcId="20624" count="37" />
+		<monster npcId="20625" count="23" />
+		<monster npcId="20626" count="19" />
+		<monster npcId="20627" count="20" />
+		<monster npcId="20628" count="7" />
+		<monster npcId="20629" count="3" />
+		<monster npcId="20761" count="7" />
+		<monster npcId="21085" count="2" />
+	</zone>
+	<zone name="Valley of Saints, Center" minLevel="61" maxLevel="65" mobLevel="63.5">
+		<teleport town="Rune" x="65307" y="-71445" z="-3688" fee="3800" />
+		<spot x="85972" y="-80127" z="-3509" />
+		<spot x="80163" y="-76731" z="-3838" />
+		<spot x="85369" y="-74373" z="-3391" />
+		<spot x="84696" y="-84508" z="-3427" />
+		<spot x="89530" y="-77806" z="-3610" />
+		<spot x="79357" y="-80719" z="-3840" />
+		<spot x="82352" y="-79301" z="-3850" />
+		<spot x="87652" y="-84177" z="-3491" />
+		<monster npcId="21523" count="8" />
+		<monster npcId="21524" count="8" />
+		<monster npcId="21526" count="8" />
+		<monster npcId="21527" count="7" />
+		<monster npcId="21530" count="9" />
+		<monster npcId="21531" count="13" />
+		<monster npcId="21532" count="12" />
+		<monster npcId="21533" count="12" />
+		<monster npcId="21541" count="4" />
+		<monster npcId="21544" count="3" />
+	</zone>
+	<zone name="Devil&apos;s Pass" minLevel="65" maxLevel="69" mobLevel="67.1">
+		<teleport town="Goddard" x="106414" y="-87799" z="-2920" fee="10000" />
+		<teleport town="Rune" x="106414" y="-87799" z="-2920" fee="14000" />
+		<spot x="105795" y="-61713" z="-2812" />
+		<spot x="100605" y="-60411" z="-2693" />
+		<spot x="103511" y="-59921" z="-2360" />
+		<spot x="101781" y="-59539" z="-2428" />
+		<spot x="104463" y="-61228" z="-2441" />
+		<spot x="102306" y="-60350" z="-2332" />
+		<spot x="103387" y="-60847" z="-2321" />
+		<spot x="102647" y="-59263" z="-2286" />
+		<monster npcId="21438" count="8" />
+		<monster npcId="21439" count="10" />
+		<monster npcId="21440" count="9" />
+		<monster npcId="21441" count="10" />
+		<monster npcId="21442" count="10" />
+	</zone>
+	<zone name="Garden of Wild Beasts" minLevel="69" maxLevel="71" mobLevel="69.7">
+		<teleport town="Goddard" x="146990" y="-67128" z="-3640" fee="1800" />
+		<spot x="134454" y="-59927" z="-3290" />
+		<spot x="132794" y="-55149" z="-3292" />
+		<spot x="137588" y="-57567" z="-3415" />
+		<spot x="135009" y="-56915" z="-3145" />
+		<spot x="132175" y="-57330" z="-2923" />
+		<spot x="138315" y="-59403" z="-3374" />
+		<spot x="136062" y="-59976" z="-3315" />
+		<spot x="136136" y="-56045" z="-3273" />
+		<monster npcId="21282" count="4" />
+		<monster npcId="21283" count="2" />
+		<monster npcId="21284" count="3" />
+		<monster npcId="21285" count="5" />
+		<monster npcId="21286" count="8" />
+		<monster npcId="21287" count="8" />
+		<monster npcId="21288" count="8" />
+		<monster npcId="21289" count="3" />
+		<monster npcId="21293" count="1" />
+	</zone>
+	<zone name="Antharas&apos; Lair (2nd Level)" minLevel="69" maxLevel="72" mobLevel="70.8">
+		<teleport town="Giran" x="131557" y="114509" z="-3712" fee="7000" />
+		<spot x="150442" y="111712" z="-5455" />
+		<spot x="151286" y="118282" z="-3813" />
+		<spot x="154629" y="108520" z="-5096" />
+		<spot x="154190" y="114682" z="-5188" />
+		<spot x="150606" y="107401" z="-4738" />
+		<spot x="146343" y="111220" z="-3545" />
+		<spot x="148988" y="114977" z="-5417" />
+		<spot x="153887" y="112114" z="-5467" />
+		<monster npcId="20626" count="6" />
+		<monster npcId="20627" count="8" />
+		<monster npcId="20628" count="28" />
+		<monster npcId="20629" count="55" />
+		<monster npcId="20761" count="2" />
+		<monster npcId="21085" count="20" />
+		<monster npcId="21086" count="27" />
+		<monster npcId="21087" count="29" />
+		<monster npcId="21088" count="13" />
+	</zone>
+	<zone name="Cursed Village" minLevel="69" maxLevel="73" mobLevel="71.5">
+		<teleport town="Rune" x="52107" y="-54328" z="-3158" fee="1200" />
+		<spot x="57873" y="-43092" z="-3216" />
+		<spot x="52008" y="-42109" z="-2624" />
+		<spot x="54795" y="-46782" z="-3155" />
+		<spot x="61564" y="-45859" z="-2537" />
+		<spot x="58867" y="-47212" z="-3247" />
+		<spot x="55456" y="-41439" z="-3038" />
+		<spot x="60586" y="-42404" z="-2999" />
+		<spot x="55112" y="-44053" z="-2931" />
+		<monster npcId="21570" count="2" />
+		<monster npcId="21571" count="4" />
+		<monster npcId="21572" count="1" />
+		<monster npcId="21573" count="2" />
+		<monster npcId="21574" count="4" />
+		<monster npcId="21576" count="2" />
+		<monster npcId="21577" count="1" />
+		<monster npcId="21578" count="2" />
+		<monster npcId="21579" count="4" />
+		<monster npcId="21580" count="1" />
+		<monster npcId="21581" count="5" />
+		<monster npcId="21582" count="6" />
+		<monster npcId="21583" count="3" />
+		<monster npcId="21585" count="7" />
+		<monster npcId="21586" count="7" />
+		<monster npcId="21588" count="4" />
+		<monster npcId="21589" count="5" />
+		<monster npcId="21591" count="2" />
+		<monster npcId="21592" count="6" />
+		<monster npcId="21594" count="2" />
+		<monster npcId="21595" count="5" />
+		<monster npcId="21599" count="5" />
+	</zone>
+	<zone name="Shrine of Loyalty" minLevel="70" maxLevel="75" mobLevel="73.0">
+		<teleport town="Goddard" x="164564" y="-48145" z="-3536" fee="2200" />
+		<spot x="189373" y="-59944" z="-2968" />
+		<spot x="182859" y="-58878" z="-2986" />
+		<spot x="186157" y="-64171" z="-3034" />
+		<spot x="193802" y="-58767" z="-2899" />
+		<spot x="187444" y="-57168" z="-2820" />
+		<spot x="190035" y="-63235" z="-2847" />
+		<spot x="186425" y="-61608" z="-2960" />
+		<spot x="191852" y="-58951" z="-2868" />
+		<monster npcId="21296" count="4" />
+		<monster npcId="21297" count="9" />
+		<monster npcId="21646" count="5" />
+		<monster npcId="21647" count="6" />
+		<monster npcId="21648" count="7" />
+		<monster npcId="21649" count="5" />
+		<monster npcId="21650" count="4" />
+		<monster npcId="21651" count="4" />
+	</zone>
+	<zone name="Wall of Argos, Center" minLevel="70" maxLevel="75" mobLevel="73.5">
+		<teleport town="Goddard" x="164564" y="-48145" z="-3536" fee="2200" />
+		<spot x="180486" y="-52818" z="-3209" />
+		<spot x="187444" y="-57168" z="-2820" />
+		<spot x="187696" y="-50220" z="-2833" />
+		<spot x="182859" y="-58878" z="-2986" />
+		<spot x="183627" y="-48812" z="-3038" />
+		<spot x="184754" y="-50682" z="-2999" />
+		<spot x="180554" y="-51156" z="-3159" />
+		<monster npcId="21296" count="2" />
+		<monster npcId="21297" count="6" />
+		<monster npcId="21299" count="2" />
+		<monster npcId="21301" count="1" />
+		<monster npcId="21302" count="3" />
+		<monster npcId="21306" count="13" />
+		<monster npcId="21307" count="10" />
+		<monster npcId="21308" count="2" />
+		<monster npcId="21309" count="2" />
+		<monster npcId="21312" count="1" />
+	</zone>
+	<zone name="Tower of Insolence (Upper Floors)" minLevel="73" maxLevel="77" mobLevel="73.7">
+		<teleport town="Aden" x="114649" y="11115" z="-5120" fee="4200" />
+		<spot x="115193" y="16587" z="7056" />
+		<spot x="112222" y="16061" z="6044" />
+		<spot x="114648" y="13646" z="6048" />
+		<spot x="113716" y="18308" z="6056" />
+		<spot x="116364" y="14361" z="6048" />
+		<spot x="113719" y="15114" z="7048" />
+		<spot x="116360" y="17764" z="6056" />
+		<spot x="113536" y="17155" z="5118" />
+		<monster npcId="20830" count="12" />
+		<monster npcId="20831" count="10" />
+		<monster npcId="20983" count="3" />
+		<monster npcId="21066" count="22" />
+		<monster npcId="21067" count="19" />
+		<monster npcId="21069" count="22" />
+		<monster npcId="21070" count="10" />
+		<monster npcId="21072" count="13" />
+		<monster npcId="21081" count="2" />
+	</zone>
+	<zone name="Antharas&apos; Lair (Heart)" minLevel="73" maxLevel="77" mobLevel="74.1">
+		<teleport town="Giran" x="131557" y="114509" z="-3712" fee="7000" />
+		<spot x="152144" y="121585" z="-3770" />
+		<spot x="150664" y="117779" z="-3657" />
+		<spot x="153882" y="118897" z="-3745" />
+		<spot x="152445" y="119657" z="-3756" />
+		<spot x="151766" y="118682" z="-3839" />
+		<spot x="151999" y="120727" z="-3751" />
+		<spot x="151286" y="118282" z="-3813" />
+		<monster npcId="21087" count="24" />
+		<monster npcId="21088" count="11" />
+		<monster npcId="21089" count="26" />
+		<monster npcId="21090" count="8" />
+	</zone>
+	<zone name="Imperial Tomb" minLevel="79" maxLevel="80" mobLevel="79.9">
+		<teleport town="Goddard" x="164564" y="-48145" z="-3536" fee="2200" />
+		<spot x="186549" y="-78099" z="-6497" />
+		<spot x="183664" y="-80987" z="-5217" />
+		<spot x="189445" y="-80970" z="-6518" />
+		<spot x="186556" y="-80988" z="-5865" />
+		<spot x="183669" y="-78109" z="-5862" />
+		<spot x="189446" y="-78099" z="-7163" />
+		<monster npcId="21401" count="9" />
+		<monster npcId="21406" count="4" />
+		<monster npcId="21407" count="8" />
+		<monster npcId="21414" count="4" />
+		<monster npcId="21415" count="2" />
+		<monster npcId="21416" count="6" />
+		<monster npcId="21417" count="3" />
+		<monster npcId="21418" count="6" />
+		<monster npcId="21422" count="6" />
+		<monster npcId="21423" count="6" />
+		<monster npcId="21424" count="12" />
+		<monster npcId="21425" count="6" />
+		<monster npcId="21432" count="9" />
+	</zone>
+	<zone name="Forge of the Gods" minLevel="78" maxLevel="80" mobLevel="79.8">
+		<teleport town="Goddard" x="144880" y="-113468" z="-2560" fee="9300" />
+		<spot x="179715" y="-112865" z="-3651" />
+		<spot x="181953" y="-106687" z="-6001" />
+		<spot x="185733" y="-111019" z="-5870" />
+		<spot x="176033" y="-109504" z="-3603" />
+		<spot x="179259" y="-116976" z="-3547" />
+		<spot x="182694" y="-115064" z="-6074" />
+		<spot x="176079" y="-112920" z="-3431" />
+		<spot x="181389" y="-109946" z="-5794" />
+		<monster npcId="21376" count="4" />
+		<monster npcId="21377" count="4" />
+		<monster npcId="21378" count="4" />
+		<monster npcId="21382" count="2" />
+		<monster npcId="21383" count="2" />
+		<monster npcId="21384" count="2" />
+		<monster npcId="21385" count="16" />
+		<monster npcId="21386" count="16" />
+		<monster npcId="21387" count="16" />
+		<monster npcId="21388" count="12" />
+		<monster npcId="21389" count="12" />
+		<monster npcId="21390" count="12" />
+		<monster npcId="21391" count="15" />
+		<monster npcId="21392" count="17" />
+		<monster npcId="21393" count="21" />
+		<monster npcId="21394" count="11" />
+		<monster npcId="21395" count="15" />
+		<monster npcId="21652" count="6" />
+		<monster npcId="21654" count="3" />
+		<monster npcId="21655" count="24" />
+		<monster npcId="21656" count="12" />
+		<monster npcId="21657" count="14" />
+	</zone>
+	<zone name="Ketra Orc Village" minLevel="78" maxLevel="80" mobLevel="79.7">
+		<teleport town="Goddard" x="146990" y="-67128" z="-3640" fee="1800" />
+		<spot x="148510" y="-77699" z="-4678" />
+		<spot x="153749" y="-83438" z="-4924" />
+		<spot x="148038" y="-84241" z="-5226" />
+		<spot x="152622" y="-76968" z="-4516" />
+		<spot x="148039" y="-74466" z="-4822" />
+		<spot x="154305" y="-80336" z="-4654" />
+		<spot x="150223" y="-84795" z="-4698" />
+		<monster npcId="21327" count="6" />
+		<monster npcId="21328" count="6" />
+		<monster npcId="21329" count="6" />
+		<monster npcId="21330" count="6" />
+		<monster npcId="21331" count="12" />
+		<monster npcId="21332" count="10" />
+		<monster npcId="21333" count="12" />
+		<monster npcId="21334" count="10" />
+		<monster npcId="21335" count="6" />
+		<monster npcId="21336" count="4" />
+		<monster npcId="21337" count="4" />
+		<monster npcId="21338" count="4" />
+		<monster npcId="21339" count="14" />
+		<monster npcId="21340" count="12" />
+		<monster npcId="21341" count="12" />
+		<monster npcId="21342" count="10" />
+		<monster npcId="21345" count="4" />
+		<monster npcId="21347" count="2" />
+	</zone>
+	<zone name="Varka Silenos Village" minLevel="78" maxLevel="80" mobLevel="80.0">
+		<teleport town="Goddard" x="125740" y="-40864" z="-3736" fee="4200" />
+		<spot x="107756" y="-47930" z="-2050" />
+		<spot x="111183" y="-55324" z="-2734" />
+		<monster npcId="21365" count="10" />
+		<monster npcId="21366" count="8" />
+		<monster npcId="21367" count="10" />
+		<monster npcId="21368" count="10" />
+		<monster npcId="21373" count="4" />
 	</zone>
 </zones>

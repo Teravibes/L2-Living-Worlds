@@ -15,7 +15,9 @@ class LivingZonesTest(unittest.TestCase):
         catalog = ET.parse(tool.OUT).getroot()
         zones = {z.get("name"): z for z in catalog.iter("zone")}
         dungeon = tool.seven_signs_only()
-        for name, lo, hi in tool.ZONES:
+        listed = [(name, lo, hi) for name, lo, hi in tool.ZONES] + [(a[0], a[2], a[3]) for a in tool.AREAS]
+        self.assertEqual(len({n for n, _lo, _hi in listed}), len(listed), "a zone name is listed twice")
+        for name, lo, hi in listed:
             zone = zones.get(name.replace("'", "&apos;")) or zones.get(name)
             self.assertIsNotNone(zone, name + " is in ZONES but missing from zones.xml (re-run tools/build_living_zones.py)")
             self.assertEqual((int(zone.get("minLevel")), int(zone.get("maxLevel"))), (lo, hi), name)

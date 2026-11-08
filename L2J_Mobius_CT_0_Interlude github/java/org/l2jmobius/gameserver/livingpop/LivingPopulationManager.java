@@ -7543,7 +7543,26 @@ public class LivingPopulationManager
 	/** @return the key its body is kept under in a body cache */
 	private static String coldBodyKey(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given)
 	{
-		return coldBodyKey(bot, reagents, given, newbieBuffsOn(bot), coldPet(bot));
+		return coldBodyKey(bot, reagents, withHall(bot, given), newbieBuffsOn(bot), coldPet(bot));
+	}
+
+	/** @return the buffs given to a bot and those it took in its clan's hall (one skill id once, the party's first), for its cold body */
+	private static List<org.l2jmobius.gameserver.model.skill.Skill> withHall(ColdBot bot, List<org.l2jmobius.gameserver.model.skill.Skill> given)
+	{
+		final List<org.l2jmobius.gameserver.model.skill.Skill> hall = ClanHallPass.buffs(bot, LivingClock.now());
+		if (hall.isEmpty())
+		{
+			return given;
+		}
+		final List<org.l2jmobius.gameserver.model.skill.Skill> all = new java.util.ArrayList<>(given);
+		for (org.l2jmobius.gameserver.model.skill.Skill skill : hall)
+		{
+			if (all.stream().noneMatch(s -> s.getId() == skill.getId()))
+			{
+				all.add(skill);
+			}
+		}
+		return all;
 	}
 
 	/** As above, with the Newbie Helper buffs and pet already read (the key and the body must use the same set). */
@@ -7557,8 +7576,9 @@ public class LivingPopulationManager
 	 * @param bodies the body cache: _coldBodies (hunting, with rows shared in _coldRows), or _raidBuffedBodies (raid gain measuring: rows of its own,
 	 *            so it pushes no hunting rows out either), or _siegeRunBodies (siege walk speeds)
 	 */
-	private ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given, Map<String, Player> bodies)
+	private ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> partyGiven, Map<String, Player> bodies)
 	{
+		final List<org.l2jmobius.gameserver.model.skill.Skill> given = withHall(bot, partyGiven);
 		final List<Integer> gear = (bot.getGear() != null) ? LivingGear.items(ColdLife.gearOf(bot)) : List.of();
 		final ColdRotation.Shots shots = coldShots(bot);
 		final int[] newbie = newbieBuffsOn(bot); // read once: the key and the body's buffs must be the same set

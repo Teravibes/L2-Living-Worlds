@@ -49,7 +49,6 @@ public final class ClanHalls
 		3, // restore HP
 		4, // restore MP
 		6 // support
-		// shortcut: support is a hot-only buff (cold bots get no buff effect from it), upgrade by giving cold a buff effect
 		// shortcut: no teleport (no member uses it, cold or hot), upgrade with a member teleport trip through the hall
 	};
 	private static final double[] SHARE =

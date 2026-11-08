@@ -1008,7 +1008,7 @@ public class SevenSignsFestival
 	 * Stores current festival data, basic settings to the properties file and past high score data to the database. If updateSettings = true, then all Seven Signs data is updated in the database.
 	 * @param updateSettings
 	 */
-	public void saveFestivalData(boolean updateSettings)
+	public synchronized void saveFestivalData(boolean updateSettings)
 	{
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement psInsert = con.prepareStatement("REPLACE INTO seven_signs_festival (festivalId, cabal, cycle, date, score, members) VALUES (?,?,?,?,?,?)"))
@@ -1150,7 +1150,7 @@ public class SevenSignsFestival
 	 * Used to reset all festival data at the beginning of a new quest event period.
 	 * @param updateSettings
 	 */
-	protected void resetFestivalData(boolean updateSettings)
+	protected synchronized void resetFestivalData(boolean updateSettings)
 	{
 		_festivalCycle = 0;
 		_signsCycle = SevenSigns.getInstance().getCurrentCycle();
@@ -1522,11 +1522,11 @@ public class SevenSignsFestival
 	 * @param offeringScore
 	 * @return boolean isHighestScore
 	 */
-	public boolean setFinalScore(Player player, int oracle, int festivalId, long offeringScore)
+	public synchronized boolean setFinalScore(Player player, int oracle, int festivalId, long offeringScore)
 	{
 		final List<Integer> prevParticipants = getPreviousParticipants(oracle, festivalId);
 		final List<String> names = new ArrayList<>();
-		for (Integer partyMember : prevParticipants)
+		for (Integer partyMember : (prevParticipants == null) ? List.<Integer> of() : prevParticipants) // a score is only worth recording with its party, as before
 		{
 			names.add(CharInfoTable.getInstance().getNameById(partyMember));
 		}
@@ -1542,7 +1542,7 @@ public class SevenSignsFestival
 	 * @param memberNames the party's members, recorded with the score
 	 * @return boolean isHighestScore
 	 */
-	public boolean setFinalScore(int oracle, int festivalId, long offeringScore, List<String> memberNames)
+	public synchronized boolean setFinalScore(int oracle, int festivalId, long offeringScore, List<String> memberNames)
 	{
 		final int currDawnHighScore = getHighestScore(SevenSigns.CABAL_DAWN, festivalId);
 		final int currDuskHighScore = getHighestScore(SevenSigns.CABAL_DUSK, festivalId);
@@ -1632,7 +1632,7 @@ public class SevenSignsFestival
 		return totalAccumBonus;
 	}
 	
-	public void addAccumulatedBonus(int festivalId, int stoneType, int stoneAmount)
+	public synchronized void addAccumulatedBonus(int festivalId, int stoneType, int stoneAmount)
 	{
 		int eachStoneBonus = 0;
 		
@@ -1664,7 +1664,7 @@ public class SevenSignsFestival
 	 * @param player
 	 * @return playerBonus (the share of the bonus for the party)
 	 */
-	public int distribAccumulatedBonus(Player player)
+	public synchronized int distribAccumulatedBonus(Player player)
 	{
 		return distribAccumulatedBonus(player.getName(), SevenSigns.getInstance().getPlayerCabal(player.getObjectId()));
 	}
@@ -1685,12 +1685,12 @@ public class SevenSignsFestival
 	 * @param playerCabal
 	 * @return playerBonus
 	 */
-	public int distribAccumulatedBonus(String playerName, int playerCabal)
+	public synchronized int distribAccumulatedBonus(String playerName, int playerCabal)
 	{
 		return bonusShare(playerName, playerCabal, true);
 	}
 	
-	private int bonusShare(String playerName, int playerCabal, boolean take)
+	private synchronized int bonusShare(String playerName, int playerCabal, boolean take)
 	{
 		int playerBonus = 0;
 		if (playerCabal != SevenSigns.getInstance().getCabalHighestScore())
@@ -1701,9 +1701,11 @@ public class SevenSignsFestival
 		final Map<Integer, StatSet> festivalDataMap = _festivalData.get(_signsCycle);
 		if (festivalDataMap != null)
 		{
+			final String side = SevenSigns.getCabalShortName(playerCabal);
 			for (StatSet festivalData : festivalDataMap.values())
 			{
-				if (festivalData.getString("members").contains(playerName))
+				// A whole name in the winning side's entries (a plain substring paid "Kai" for a party with "Kaito").
+				if (side.equals(festivalData.getString("cabal")) && org.l2jmobius.gameserver.livingpop.FestivalRules.lists(festivalData.getString("members"), playerName))
 				{
 					final int festivalId = festivalData.getInt("festivalId");
 					final int numPartyMembers = festivalData.getString("members").split(",").length;

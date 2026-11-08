@@ -37,7 +37,7 @@ import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
  * <p>
  * Cold from start to end, as raid and siege parties are: a party with a member hot (or in a player's party) is not taken, and a member in the festival stays cold
  * ({@link ColdLife#staysCold}). The festival's period-end bonus is the server's own, claimed at the priest ({@link ColdLife.FestivalDesk}).
- * shortcut: runs are not saved (a restart sends the party back to hunting; the fee is lost), upgrade by saving them like the sieges.
+ * shortcut: runs are not saved (a restart sends the party back to hunting; the stones it paid are gone, the server's pool keeps the credit), upgrade by saving them like the sieges.
  */
 public final class FestivalDirector
 {
@@ -278,6 +278,7 @@ public final class FestivalDirector
 			{
 				party.get(i).getItems().remove(entry.stone(), entry.pay()[i]);
 			}
+			party.get(i).setActivity(ColdLife.FESTIVAL); // under the lock: nothing takes it between the fee and the move
 		}
 		return true;
 	}
@@ -293,7 +294,14 @@ public final class FestivalDirector
 			{
 				names.add(bot.getName());
 			}
-			best = host.submit(run.oracle(), run.bracket(), score, names);
+			try
+			{
+				best = host.submit(run.oracle(), run.bracket(), score, names);
+			}
+			catch (RuntimeException e)
+			{
+				java.util.logging.Logger.getLogger(FestivalDirector.class.getName()).log(java.util.logging.Level.WARNING, "FestivalDirector: could not register a festival score: " + e.getMessage(), e); // the party still goes home
+			}
 		}
 		final Town town = life.catalog().town(run.town());
 		for (ColdBot bot : run.members())

@@ -3101,6 +3101,15 @@ public class LivingPopulationManager
 			{
 				return SevenSignsFestival.getInstance().distribAccumulatedBonus(bot.getName(), bot.getSignsCabal());
 			}
+
+			@Override
+			public void saved(ColdBot bot)
+			{
+				if (!bot.isHotLock() && !_handoff.isHot(bot.getId()))
+				{
+					_dao.update(bot);
+				}
+			}
 		});
 
 		if (!_started.compareAndSet(false, true))
@@ -3717,6 +3726,7 @@ public class LivingPopulationManager
 	 */
 	private void renamePlaceholders(List<ColdBot> bots)
 	{
+		// shortcut: a placeholder renamed at start loses its name in a festival party's saved member list (the bonus is paid by name), upgrade by renaming the entry; real names are never renamed and festivals start after this.
 		final Set<String> names = new HashSet<>();
 		for (ColdBot bot : bots)
 		{
@@ -8396,6 +8406,7 @@ public class LivingPopulationManager
 		public void paid(int bracket, int stone, long count)
 		{
 			SevenSignsFestival.getInstance().addAccumulatedBonus(bracket, stone, (int) count);
+			SevenSignsFestival.getInstance().saveFestivalData(true); // the pool credit survives a restart, as the fee the members paid is gone for good
 		}
 
 		@Override

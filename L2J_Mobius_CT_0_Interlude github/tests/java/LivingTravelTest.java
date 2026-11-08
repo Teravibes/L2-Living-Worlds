@@ -79,6 +79,7 @@ import org.l2jmobius.gameserver.livingpop.TravelConfig;
 import org.l2jmobius.gameserver.livingpop.TravelLeg;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
+import org.l2jmobius.gameserver.livingpop.FestivalDirector;
 import org.l2jmobius.gameserver.livingpop.FestivalRules;
 import org.l2jmobius.gameserver.livingpop.SevenSignsRules;
 import org.l2jmobius.gameserver.livingpop.StrifeContest;
@@ -7368,8 +7369,7 @@ public class LivingTravelTest
 		ColdLife.setSevenSigns(null);
 	}
 
-	/** The Seal of Strife contest of the no-schedule mode, the sides bots take by their clan's castle, and the instant stone exchange. */
-	private static void testFestivalRules()
+	private static void testFestivalRules() throws Exception
 	{
 		final int dusk = SevenSignsRules.CABAL_DUSK;
 		final int dawn = SevenSignsRules.CABAL_DAWN;
@@ -7412,8 +7412,114 @@ public class LivingTravelTest
 		check("festival: the arena's monsters cap the kills (2 first-spawn spots, 17 monsters each; none from the second)", FestivalRules.offerings(1000.0, 31, 0, 2, 0, 18 * min, 2 * min, 9 * min) == 34);
 		check("festival: a party that kills nothing collects nothing", FestivalRules.offerings(0.0, 31, 0, 30, 20, 18 * min, 2 * min, 9 * min) == 0);
 		check("festival: an offering is worth 5 points", FestivalRules.score(160) == 800);
+		check("festival: the saved party matches whole names only", FestivalRules.lists("Kaito,Mira", "Kaito") && !FestivalRules.lists("Kaito,Mira", "Kai") && !FestivalRules.lists("Kaito,Mira", "ira") && !FestivalRules.lists("", "Kai"));
+		testFestivalDirector();
 	}
 
+	private static void testFestivalDirector() throws Exception
+	{
+		final SevenSignsRules.State state = signs(SevenSignsRules.PERIOD_COMPETITION, 0, 0, 0);
+		ColdLife.setSevenSigns(() -> state);
+		final int[] paid = new int[1];
+		final FestivalDirector.Host host = new FestivalDirector.Host()
+		{
+			@Override
+			public boolean open()
+			{
+				return true;
+			}
+
+			@Override
+			public boolean running()
+			{
+				return false;
+			}
+
+			@Override
+			public boolean scoring()
+			{
+				return true;
+			}
+
+			@Override
+			public int minSize()
+			{
+				return 5;
+			}
+
+			@Override
+			public long[] timing()
+			{
+				return new long[] { 18 * 60_000L, 2 * 60_000L, 9 * 60_000L };
+			}
+
+			@Override
+			public int[] spawns(int oracle, int bracket)
+			{
+				return new int[] { 30, 20 };
+			}
+
+			@Override
+			public long msToPeriodChange()
+			{
+				return Long.MAX_VALUE;
+			}
+
+			@Override
+			public boolean cold(ColdBot bot)
+			{
+				return true;
+			}
+
+			@Override
+			public void paid(int bracket, int stone, long count)
+			{
+				paid[0]++;
+			}
+
+			@Override
+			public boolean submit(int oracle, int bracket, long score, List<String> names)
+			{
+				return true;
+			}
+
+			@Override
+			public void save(ColdBot bot)
+			{
+			}
+		};
+		for (long each : new long[] { 50L, 60L }) // 250 red between five members cannot pay the 270 of the first bracket, 300 can
+		{
+			final List<ColdBot> party = new ArrayList<>();
+			for (int i = 0; i < 5; i++)
+			{
+				final ColdBot member = signsBot(300 + i, 28);
+				member.setActivity(ColdLife.HUNTING);
+				member.setSigns(SevenSignsRules.SEAL_STRIFE, 3);
+				member.setSignsSide(SevenSignsRules.CABAL_DUSK, 0);
+				member.setSoloKillRate(3.0);
+				member.getItems().takeIn(SevenSignsRules.STONE_RED, each);
+				party.add(member);
+			}
+			final FestivalDirector director = new FestivalDirector(true);
+			director.tick(1_000L, 1_000L, party, java.util.Map.of(1L, party), signsContext(), host);
+			long left = 0;
+			for (ColdBot member : party)
+			{
+				left += member.getItems().held().getOrDefault(SevenSignsRules.STONE_RED, 0L);
+			}
+			if (each == 50L)
+			{
+				check("festival: a party short of the fee loses no stones, enters nothing and is told nothing to the server", (left == 250) && (paid[0] == 0) && ColdLife.HUNTING.equals(party.get(0).getActivity()));
+			}
+			else
+			{
+				check("festival: a party that can pay gives the fee (270 of 300) up front and is in the festival", (left == 30) && (paid[0] == 1) && ColdLife.FESTIVAL.equals(party.get(4).getActivity()));
+			}
+		}
+	}
+
+	/** The Seal of Strife contest of the no-schedule mode, the sides bots take by their clan's castle, and the instant stone exchange. */
 	private static void testStrifeContest() throws Exception
 	{
 		final int dawn = SevenSignsRules.CABAL_DAWN;

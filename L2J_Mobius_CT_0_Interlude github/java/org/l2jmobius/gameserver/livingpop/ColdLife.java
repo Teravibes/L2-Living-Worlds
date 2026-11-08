@@ -4784,6 +4784,9 @@ public final class ColdLife
 
 		/** @return the share the server pays out and takes out of its pool ({@code SevenSignsFestival.distribAccumulatedBonus}) */
 		long collect(ColdBot bot);
+
+		/** Writes the bot's row now (a cold bot's; a live one is saved by the handoff). */
+		void saved(ColdBot bot);
 	}
 
 	private static volatile SignsDesk _desk;
@@ -4923,6 +4926,7 @@ public final class ColdLife
 					bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, bonus);
 					events.add(new DecisionLog.Event(null, "Collected " + DecisionLog.num(bonus) + " Ancient Adena, its share of the Festival of Darkness bonus"));
 				}
+				_festivalDesk.saved(bot); // the server's pool is down: the row says so now (with the Ancient Adena), or a restart would claim again
 			}
 			final int value = SevenSignsRules.stoneValue(have[0], have[1], have[2]);
 			if (value > 0)

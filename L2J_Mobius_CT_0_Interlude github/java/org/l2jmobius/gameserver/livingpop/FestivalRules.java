@@ -217,6 +217,27 @@ public final class FestivalRules
 	}
 
 	/**
+	 * @param members a festival score's saved party, names joined with commas
+	 * @param name a character's name
+	 * @return whether the list holds exactly that name (a plain substring paid "Kai" for a party with "Kaito")
+	 */
+	public static boolean lists(String members, String name)
+	{
+		if ((members == null) || (name == null) || name.isEmpty())
+		{
+			return false;
+		}
+		for (String member : members.split(","))
+		{
+			if (member.equals(name))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * @param offerings the Blood Offerings handed to the witch
 	 * @return the score ({@code Festival.java} case 3)
 	 */

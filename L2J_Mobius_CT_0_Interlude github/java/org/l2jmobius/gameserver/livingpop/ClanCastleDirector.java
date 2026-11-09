@@ -76,6 +76,15 @@ final class ClanCastleDirector
 		_enabled = on;
 	}
 
+	/** module.ini CastleMercenaries: off, a lord posts no mercenary tickets (the rest of the castle work goes on). */
+	private static volatile boolean _mercenaries = true;
+
+	/** @param on module.ini CastleMercenaries */
+	static void setMercenaries(boolean on)
+	{
+		_mercenaries = on;
+	}
+
 	/** The Lord's Crown (CastleChamberlain.CROWN). */
 	static final int CROWN = 6841;
 	private static final String[] KIND_NAMES =
@@ -187,7 +196,10 @@ final class ClanCastleDirector
 				{
 					tax(clan, castle, leader, live, now);
 					defend(clan, castle, leader, live, now);
-					mercenaries(clan, castle, leader, live, now);
+					if (_mercenaries)
+					{
+						mercenaries(clan, castle, leader, live, now);
+					}
 					crown(clan, castle, leader, live, now);
 				}
 				manor(clan, castle, leader, live, hunterLevels, now);

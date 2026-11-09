@@ -290,6 +290,12 @@ public final class LivingClans
 		ClanCastleDirector.setEnabled(on);
 	}
 
+	/** @param on module.ini CastleMercenaries: whether a lord posts mercenary tickets in its keep before a siege */
+	public static void setCastleMercenaries(boolean on)
+	{
+		ClanCastleDirector.setMercenaries(on);
+	}
+
 	private volatile RaidDirector _raids; // the raid director the last pass saw, for the bosses' names in the tools
 
 	/** A hot founding (its clan name, crest and the leader's gear class) or a join ({@link #JOINING}) still waiting on the game thread. */

@@ -731,6 +731,13 @@ Living clans of the server's siege level (`SiegeClanMinLevel`) register for cast
 - **Real players**: a siege with a real player or a real clan in it is left alone.
 - **Saved**: a siege under way and each clan's paper chance are saved in `LivingPopulation-sieges.txt`; after a restart the siege goes on to its end.
 
+## Castle mercenaries (CastleMercenaries)
+Part of the castle pass (`ClanCastleDirector.mercenaries`). Within the lead time before a siege date, in the Seal Validation period, a lord posts mercenary tickets in its keep.
+- **Cold lord.** Picks the cheapest ticket the Strife seal's owner allows, and while the treasury (above the reserve) pays and the castle and type limits and the 25-unit spacing allow, places up to 5 at spots around the castle's owner restart points. It pays the treasury first and refunds it if the ticket manager refuses or throws.
+- **Hot lord.** The same, through the same calls on the game thread, after the checks of a player lord (castle rights for mercenaries, castle lord).
+- **Switch.** `CastleMercenaries` (default `True`), also off when `ClanCastleOps` is off.
+- **Shortcuts.** The spots are the owner restart points and four steps of 40 around each (kept if in sight at the geodata's height), not a chosen defensive line. The treasury is paid in two steps with no lock against income landing between them.
+
 ## Castle operations (ClanCastleOps)
 A living clan that holds a castle runs it from the clan pass (`ClanCastleDirector`, rules in `ClanCastleRules`):
 - **Cold lord.** Sets the tax rate (within the Seven Signs limit, rested between changes), plans the next manor period from its hunters' levels (seed and crop limits and price range as the chamberlain checks), reinforces the outer gate, inner gate and walls before a siege, and takes the Lord's Crown once. Writes the real castle at once.

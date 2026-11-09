@@ -737,11 +737,11 @@ public class HotColdHandoff
 		return out;
 	}
 
-	/** @return the pet items a bot carries in its row (ColdLife.PET_ITEMS, PET_FOODS, PET_REVIVE_ITEMS), by item id */
+	/** @return the pet items a bot carries in its row (ColdLife.PET_ITEMS, PET_FOODS, PET_REVIVE_ITEMS) and its Beast Farm spices, by item id */
 	private static Map<Integer, Long> petItemsOf(ColdBot bot)
 	{
 		final Map<Integer, Long> out = new HashMap<>();
-		for (List<Integer> ids : List.of(ColdLife.PET_ITEMS, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
+		for (List<Integer> ids : List.of(ColdLife.PET_ITEMS, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES))
 		{
 			for (int id : ids)
 			{
@@ -851,7 +851,7 @@ public class HotColdHandoff
 				}
 			}
 		}
-		for (List<Integer> ids : List.of(ColdLife.PET_ITEMS, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
+		for (List<Integer> ids : List.of(ColdLife.PET_ITEMS, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES))
 		{
 			for (int id : ids)
 			{
@@ -1778,6 +1778,8 @@ public class HotColdHandoff
 			}
 			// Its pet's food for an hour of fighting and a revive scroll (bot pets): the row pays what the live purse paid.
 			bot.setAdena(Math.max(0L, bot.getAdena() - phantoms.livingBuyPetFood(player)));
+			// and the Beast Farm spices when it hunts there and they pay (ColdLife.spicesToBuy, the rule the cold bot follows): the row pays what the purse paid.
+			bot.setAdena(Math.max(0L, bot.getAdena() - phantoms.livingBuySpices(player, ColdLife.spicesToBuy(bot, life, phantoms.spicePrice()))));
 		}
 		if (teleported)
 		{

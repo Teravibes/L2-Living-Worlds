@@ -7555,6 +7555,26 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** In town after its shopping, a cold bot that hunts near the Beast Farm buys the Golden Spices a tamed beast takes in an hour, when its buffs pay for them (ColdLife.spicesToBuy). */
+	private static void buyColdSpices(ColdBot bot, ColdLife.Context life, List<DecisionLog.Event> events)
+	{
+		if (life == null)
+		{
+			return;
+		}
+		final ItemTemplate template = ItemData.getInstance().getTemplate(BeastFeeding.GOLDEN_SPICE);
+		final long price = (template == null) ? 0L : template.getReferencePrice();
+		// shortcut: the 2.0 model has no per-bot buff hook, so a bot it settles buys none; upgrade with the beast's gain in ZoneCombat.
+		final long buy = (bot.getColdModel() == 4) ? ColdLife.spicesToBuy(bot, life, price) : 0L;
+		if (buy > 0)
+		{
+			bot.setAdena(bot.getAdena() - (buy * price));
+			bot.getItems().takeIn(BeastFeeding.GOLDEN_SPICE, buy);
+			EconomyLedger.get().money(EconomyLedger.Flow.SUPPLIES, bot, (bot.getTown() == null) ? "" : bot.getTown(), buy * price);
+			events.add(new DecisionLog.Event(null, "Bought " + buy + " Golden Spice for " + DecisionLog.num(buy * price) + " adena to feed a Beast Farm beast"));
+		}
+	}
+
 	/** The server's death penalty debuff and its highest level (Player.increaseDeathPenaltyBuffLevel). */
 	private static final int DEATH_PENALTY_SKILL = 5076;
 	private static final int DEATH_PENALTY_MAX = 15;
@@ -7669,7 +7689,33 @@ public class LivingPopulationManager
 	 */
 	private ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given)
 	{
-		return coldTable(bot, reagents, given, _coldBodies);
+		return coldTable(bot, reagents, withBeastBuffs(bot, given, _catalog), _coldBodies);
+	}
+
+	/** The buffs each fed cold bot's beast has up this hunt span, rolled afresh each span (cleared where a span starts) and kept so every table of the span agrees. */
+	private final Map<Long, List<org.l2jmobius.gameserver.model.skill.Skill>> _beastRolls = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/**
+	 * @param given the buffs its party gives it
+	 * @param catalog the zones
+	 * @return those buffs plus its tamed beast's ({@link ColdBody#beastBuffs}) while a cold bot holds Golden Spice and hunts a Beast Farm ground (ColdLife.beastFed); a hot bot has its real beast
+	 */
+	List<org.l2jmobius.gameserver.model.skill.Skill> withBeastBuffs(ColdBot bot, List<org.l2jmobius.gameserver.model.skill.Skill> given, ZoneCatalog catalog)
+	{
+		if (!ColdLife.beastFed(bot, catalog))
+		{
+			return given;
+		}
+		final Map<Object, org.l2jmobius.gameserver.model.skill.Skill> best = new HashMap<>();
+		for (org.l2jmobius.gameserver.model.skill.Skill skill : given)
+		{
+			best.merge(skill.getAbnormalType(), skill, (a, b) -> (b.getAbnormalLevel() > a.getAbnormalLevel()) ? b : a);
+		}
+		for (org.l2jmobius.gameserver.model.skill.Skill skill : _beastRolls.computeIfAbsent(bot.getId(), id -> ColdBody.beastBuffs(LivingSupplies.isMystic(bot.getClassId()), _random)))
+		{
+			best.merge(skill.getAbnormalType(), skill, (a, b) -> (b.getAbnormalLevel() > a.getAbnormalLevel()) ? b : a);
+		}
+		return new ArrayList<>(best.values());
 	}
 
 	/** @return the key its body is kept under in a body cache */
@@ -7869,6 +7915,7 @@ public class LivingPopulationManager
 	{
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		bot.setColdModel(4);
+		_beastRolls.remove(bot.getId()); // a new span: its beast's buffs are rolled again
 		if ((_gear != null) && (bot.getGear() == null))
 		{
 			convertGear(bot, events);
@@ -8027,6 +8074,7 @@ public class LivingPopulationManager
 		for (ColdBot member : members)
 		{
 			member.setColdModel(4);
+			_beastRolls.remove(member.getId());
 			if (member != bot)
 			{
 				// What it can afford on potions, as the due bot's was set before the span.
@@ -8328,6 +8376,7 @@ public class LivingPopulationManager
 		if (bot.getShoppedAt() != shoppedBefore)
 		{
 			buyColdPetFood(bot, events); // its pet's food with the rest of its town shopping
+			buyColdSpices(bot, life, events); // and the Beast Farm spices, when it hunts there and they pay
 		}
 		bot.getDecisions().addTick(now, events);
 		bot.addHunting(kills, huntAdena);

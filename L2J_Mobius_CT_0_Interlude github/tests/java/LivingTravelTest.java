@@ -53,6 +53,7 @@ import org.l2jmobius.gameserver.livingpop.TownErrands;
 import org.l2jmobius.gameserver.livingpop.TownWalks;
 import org.l2jmobius.gameserver.livingpop.GearPlanner;
 import org.l2jmobius.gameserver.livingpop.GearSources;
+import org.l2jmobius.gameserver.livingpop.BeastFeeding;
 import org.l2jmobius.gameserver.livingpop.PotionPlanner;
 import org.l2jmobius.gameserver.livingpop.QuestBook;
 import org.l2jmobius.gameserver.livingpop.RaidLoot;
@@ -5987,6 +5988,39 @@ public class LivingTravelTest
 		check("potions that cost more than the kills they add are not: the bot rests", PotionPlanner.choose(flatGain, 100.0, 10.0, 100.0) == 0.0);
 		check("with fading returns it drinks some and rests for the rest", PotionPlanner.choose(fadingGain, 100.0, 10.0, 30.0) == 25.0);
 		check("with no value or price known it drinks what it needs, and nothing when it needs none", (PotionPlanner.choose(flatGain, 100.0, 0.0, 30.0) == 100.0) && (PotionPlanner.choose(flatGain, 100.0, 10.0, 0.0) == 100.0) && (PotionPlanner.choose(flatGain, 0.0, 10.0, 30.0) == 0.0));
+
+		// The Beast Farm: the script's growth steps, which spice each beast eats, and when feeding pays or a hot bot may feed.
+		check("beast stages follow the script's ids", (BeastFeeding.stage(21451) == 0) && (BeastFeeding.stage(21452) == 1) && (BeastFeeding.stage(21459) == 1) && (BeastFeeding.stage(21460) == 2) && (BeastFeeding.stage(21467) == 2) && (BeastFeeding.stage(21468) == 3) && (BeastFeeding.stage(21470) == 0) && (BeastFeeding.stage(21489) == 0) && (BeastFeeding.stage(21507) == 3) && (BeastFeeding.stage(21826) == 3) && (BeastFeeding.stage(21450) == -1));
+		check("a stage-1 or 2 beast eats only the spice it grew on", (BeastFeeding.spiceFor(21452) == BeastFeeding.GOLDEN_SPICE) && (BeastFeeding.spiceFor(21455) == BeastFeeding.GOLDEN_SPICE) && (BeastFeeding.spiceFor(21456) == BeastFeeding.CRYSTAL_SPICE) && (BeastFeeding.spiceFor(21460) == BeastFeeding.GOLDEN_SPICE) && (BeastFeeding.spiceFor(21464) == BeastFeeding.CRYSTAL_SPICE) && (BeastFeeding.spiceFor(21451) == BeastFeeding.GOLDEN_SPICE) && (BeastFeeding.spiceFor(21468) == 0));
+		check("raising a beast takes 1 + 2.5 + 4 spices, an hour of a tamed beast 60 + two raisings", (Math.abs(BeastFeeding.spicesToRaise() - 7.5) < 1e-9) && (Math.abs(BeastFeeding.spicesPerBeastHour(30.0) - 90.0) < 1e-9));
+		check("a beast that adds kills worth more than its spices is kept; one that adds none is not", (BeastFeeding.spicesPerHour(3.0, 2.0, 100.0, 50.0, 30.0) > 0.0) && (BeastFeeding.spicesPerHour(2.0, 2.0, 100.0, 50.0, 30.0) == 0.0));
+		check("a hot bot feeds a stage-0 beast, and a higher one only if it raised it", BeastFeeding.feedNow(21451, 0, false, false, 5L) && !BeastFeeding.feedNow(21460, 0, false, false, 5L) && BeastFeeding.feedNow(21460, 1, true, false, 5L));
+		check("a hot bot never feeds past the cap, with a real player by, with no spice or a grown beast", !BeastFeeding.feedNow(21451, BeastFeeding.MAX_FEEDS_PER_BEAST, false, false, 5L) && !BeastFeeding.feedNow(21451, 0, false, true, 5L) && !BeastFeeding.feedNow(21451, 0, false, false, 0L) && !BeastFeeding.feedNow(21468, 0, true, false, 5L));
+
+		// Buying spices: only near the farm, only when the beast's buffs pay, cut to the budget and the purse, less what it holds.
+		check("a point in the farm is near it, Valley of Saints is not", BeastFeeding.nearFarm(53663, -83971) && !BeastFeeding.nearFarm(70000, -50000));
+		final String farmXml = "<zones><town name=\"Rune\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/><grocer npcId=\"2\" x=\"0\" y=\"100\" z=\"0\"/></town>" //
+			+ "<zone name=\"Wild Beast Pastures: Area 1\" ground=\"Wild Beast Pastures\" minLevel=\"66\" maxLevel=\"68\"><teleport town=\"Rune\" x=\"43805\" y=\"-88010\" z=\"0\" fee=\"4800\"/><spot x=\"45831\" y=\"-88806\" z=\"0\"/></zone>" //
+			+ "<zone name=\"Wild Beast Pastures: Area 2\" ground=\"Wild Beast Pastures\" minLevel=\"68\" maxLevel=\"70\"><teleport town=\"Rune\" x=\"43805\" y=\"-88010\" z=\"0\" fee=\"4800\"/><spot x=\"49163\" y=\"-90702\" z=\"0\"/></zone>" //
+			+ "<zone name=\"Valley of Saints\" ground=\"Valley of Saints\" minLevel=\"66\" maxLevel=\"70\"><teleport town=\"Rune\" x=\"70000\" y=\"-50000\" z=\"0\" fee=\"900\"/><spot x=\"70000\" y=\"-50000\" z=\"0\"/></zone></zones>";
+		final ZoneCatalog farmCatalog = ZoneCatalog.parse(farmXml);
+		final ColdLife.Context farmLife = new ColdLife.Context(farmCatalog, supply(), new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 4.0, 8, 300_000L, 2500.0), (level, tier) -> prices(), new HashMap<>(), new Random(7));
+		final ColdBot farmer = bot(68, "Wild Beast Pastures: Area 2", 1_000_000L, 0L, 0L, 0);
+		farmer.setKillRate(3.0);
+		farmer.setIncomeRate(100000.0);
+		final ColdBot elsewhere = bot(68, "Valley of Saints", 1_000_000L, 0L, 0L, 0);
+		elsewhere.setKillRate(3.0);
+		elsewhere.setIncomeRate(100000.0);
+		check("a bot in any Beast Farm area wants spices, one in another ground does not", ColdLife.huntsBeastFarm(farmer, farmCatalog) && (ColdLife.spicesToBuy(farmer, farmLife, 50L) > 0L) && !ColdLife.huntsBeastFarm(elsewhere, farmCatalog) && (ColdLife.spicesToBuy(elsewhere, farmLife, 50L) == 0L));
+		final ColdBot keeper = bot(68, "Wild Beast Pastures: Area 1", 1_000_000L, 0L, 0L, 0);
+		keeper.getItems().takeIn(BeastFeeding.GOLDEN_SPICE, 5);
+		final ColdBot spiceless = bot(68, "Wild Beast Pastures: Area 1", 1_000_000L, 0L, 0L, 0);
+		final ColdBot strayed = bot(68, "Valley of Saints", 1_000_000L, 0L, 0L, 0);
+		strayed.getItems().takeIn(BeastFeeding.GOLDEN_SPICE, 5);
+		check("a cold bot has its tamed beast's buffs only with spices on a farm ground", ColdLife.beastFed(keeper, farmCatalog) && !ColdLife.beastFed(spiceless, farmCatalog) && !ColdLife.beastFed(strayed, farmCatalog));
+		check("it buys nothing away from the farm or with no kills known", (BeastFeeding.toBuy(false, 3.0, 1000.0, 50L, 100.0, 0L, 100000L) == 0L) && (BeastFeeding.toBuy(true, 0.0, 1000.0, 50L, 100.0, 0L, 100000L) == 0L));
+		check("it buys an hour of spices when the buffs pay, none when kills are worth too little", (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 0L, 100000L) == 90L) && (BeastFeeding.toBuy(true, 3.0, 10.0, 50L, 100.0, 0L, 100000L) == 0L));
+		check("the budget, the purse and the stock it holds cut the buy", (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 40.0, 0L, 100000L) == 40L) && (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 0L, 1000L) == 20L) && (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 85L, 100000L) == 5L));
 
 		// Which potion to drink: the cheapest per HP that keeps up with the need (prices as in the item data: 90 / 330 / 900).
 		final java.util.function.IntToLongFunction shopPrice = id -> (id == 1060) ? 90L : (id == 1061) ? 330L : (id == 1539) ? 900L : 0L;

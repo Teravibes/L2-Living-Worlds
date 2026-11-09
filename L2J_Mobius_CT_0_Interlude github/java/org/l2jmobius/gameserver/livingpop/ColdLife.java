@@ -1047,8 +1047,36 @@ public final class ColdLife
 		return true;
 	}
 
+	/** @return whether a cold bot has a tamed beast's buffs now: it holds Golden Spice and hunts a Beast Farm ground (a hot bot has its real beast) */
+	public static boolean beastFed(ColdBot bot, ZoneCatalog catalog)
+	{
+		return BeastFeeding.enabled() && !bot.isHotLock() && (bot.getItems().carried().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L) > 0L) && huntsBeastFarm(bot, catalog);
+	}
+
+	/**
+	 * A cold bot hunting a Beast Farm ground feeds its tamed beast the spices it bought: an hour of a beast eats {@link BeastFeeding#spicesPerBeastHour}. A hot bot's
+	 * spices are eaten by the real beasts (PhantomManager.tendBeastFeed), so only a cold one is charged here.
+	 * The beast's buffs reach its 4.0 body through LivingPopulationManager.withBeastBuffs.
+	 */
+	private static void feedColdBeast(ColdBot bot, long elapsedMs, Context context)
+	{
+		final long held = bot.getItems().carried().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L);
+		if (!BeastFeeding.enabled() || bot.isHotLock() || (held <= 0L) || (elapsedMs <= 0L) || !huntsBeastFarm(bot, context.catalog()))
+		{
+			return;
+		}
+		final double expected = (elapsedMs / 3_600_000.0) * BeastFeeding.spicesPerBeastHour(BeastFeeding.TAMED_MINUTES);
+		long eaten = (long) Math.floor(expected);
+		if (context.random().nextDouble() < (expected - eaten))
+		{
+			eaten++;
+		}
+		bot.getItems().remove(BeastFeeding.GOLDEN_SPICE, Math.min(held, eaten));
+	}
+
 	private static void hunt(ColdBot bot, long now, long elapsedMs, Context context, List<DecisionLog.Event> events)
 	{
+		feedColdBeast(bot, elapsedMs, context);
 		// Cold sim 4.0: the fight loop drank its potions, rested and rolled its deaths fight by fight; only the planning below runs.
 		if (bot.getColdModel() == 4)
 		{
@@ -6189,6 +6217,15 @@ public final class ColdLife
 				keep.merge(entry.getKey(), entry.getValue(), Long::sum);
 			}
 		}
+		// The Beast Farm spices it carries are never sold (BeastFeeding): it feeds beasts and a tamed beast with them.
+		for (int spice : BeastFeeding.SPICES)
+		{
+			final long spices = held.getOrDefault(spice, 0L);
+			if (spices > 0L)
+			{
+				keep.merge(spice, spices, Long::sum);
+			}
+		}
 		// A crafter keeps the crystals it can use in its own crafts, up to its reserve: only the spare ones sell.
 		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());
 		if ((grade > 0) && (storage.crystalKeep() > 0L))
@@ -7019,6 +7056,53 @@ public final class ColdLife
 		}
 		final double perKill = bot.getIncomeRate() / (bot.getKillRate() * 60.0);
 		return PotionPlanner.choose(p -> Math.min(killCap, combat.killsPerMinute(zone, bot.getClassId(), level, stats, skills, 1.0, blessed, p)), need, perKill * (1.0 + POTION_EXP_WEIGHT), bot.getPotionPrice());
+	}
+
+	/**
+	 * @param bot a bot
+	 * @param catalog the zones
+	 * @return whether the ground its zone belongs to has a hunting spot within reach of the Beast Farm's beasts (any area of the ground counts, as areas share the ground)
+	 */
+	public static boolean huntsBeastFarm(ColdBot bot, ZoneCatalog catalog)
+	{
+		final ZoneCatalog.Zone zone = (bot.getZone() == null) ? null : catalog.zone(bot.getZone());
+		if (zone == null)
+		{
+			return false;
+		}
+		for (ZoneCatalog.Zone part : catalog.groundOf(zone.ground()))
+		{
+			for (ZoneCatalog.Point spot : part.spots())
+			{
+				if (BeastFeeding.nearFarm(spot.x(), spot.y()))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The Golden Spices a bot buys on a town visit (cold and hot alike): see {@link BeastFeeding#toBuy}. The spice is the one every stage-0 beast takes.
+	 * shortcut: bought with the rest of its town shopping wherever it is, not walked to the Feed Seller (31366, Rune); upgrade with a stop on its errand route.
+	 * @param bot the bot
+	 * @param context the world
+	 * @param price adena a spice costs
+	 * @return the spices to buy, 0 for none (not near the farm, no income figure yet, or it does not pay)
+	 */
+	public static long spicesToBuy(ColdBot bot, Context context, long price)
+	{
+		if (!huntsBeastFarm(bot, context.catalog()))
+		{
+			return 0L;
+		}
+		if ((bot.getKillRate() <= 0.0) || (bot.getIncomeRate() <= 0.0) || (price <= 0L))
+		{
+			return 0L;
+		}
+		final double perKill = bot.getIncomeRate() / (bot.getKillRate() * 60.0);
+		return BeastFeeding.toBuy(true, bot.getKillRate(), perKill * (1.0 + POTION_EXP_WEIGHT), price, (bot.getIncomeRate() * POTION_SPEND_SHARE) / price, bot.getItems().carried().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L), bot.getAdena());
 	}
 
 	/** @return the most potions an hour this bot drinks: what it can afford once it has earned, else the flat habit for its class */

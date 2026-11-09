@@ -710,7 +710,8 @@ Nothing changes behavior yet: the coming clan work reads them (who leads, who jo
 Living bots shout server wide about real things that happen to them, the way players do: a raid boss their party
 killed, a class change, levels 52 and 61 (with `ClassChanges` on, the class change shout stands for levels 20, 40 and
 76), their living clan recruiting (the leader, while the clan has room, "pm me": a player can whisper to ask to join),
-and looking for a party (a hunter that wants a group; a player can invite it by name). Every level, class, zone and
+and looking for a party (a hunter that wants a group; a player can invite it by name). The looking-for-party shout is made by
+cold hunters and by hot ones alike (a hot bot shouts from its live character, and not while it serves in a party). Every level, class, zone and
 clan in a line is the bot's real one, and the lines are fixed, so it works with the brain off. At most one shout every
 `LivingShoutIntervalSeconds`, the most important first, and only while a real player is online. Shouts share the world
 budget `FakePlayerMaxPublicChatsPerMinute` (FakePlayers.ini) with the town fakes; `FakePlayerPublicChat = False` there

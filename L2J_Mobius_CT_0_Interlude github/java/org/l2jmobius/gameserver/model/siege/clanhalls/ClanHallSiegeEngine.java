@@ -173,6 +173,11 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 	
 	private void spawnSiegeGuards()
 	{
+		if (_guards == null)
+		{
+			return; // a hall that spawns its own (Rainbow Springs) loads none
+		}
+		
 		for (Spawn guard : _guards)
 		{
 			guard.init();
@@ -404,9 +409,8 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 		
 		onSiegeEnds();
 		
-		_siegeTask = ThreadPool.schedule(new PrepareOwner(), _hall.getNextSiegeTime() - System.currentTimeMillis() - 3600000);
+		reopenRegistration();
 		LOGGER.config("Siege of " + _hall.getName() + " scheduled for " + _hall.getSiegeDate().getTime() + ".");
-		_hall.updateSiegeStatus(SiegeStatus.REGISTERING);
 		unSpawnSiegeGuards();
 	}
 	
@@ -449,6 +453,16 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 	{
 		_hall.addAttacker(clan);
 		return checkIsAttacker(clan);
+	}
+	
+	/**
+	 * Takes a living clan off the hall's list again (a real clan registered after it), with whatever the hall's own registration saved for it.
+	 * @param clanId the clan
+	 * @return whether the clan was registered and is not now
+	 */
+	public boolean unregisterLiving(int clanId)
+	{
+		return getAttackers().remove(clanId) != null;
 	}
 	
 	/**
@@ -629,7 +643,10 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 		{
 			synchronized (ClanHallSiegeEngine.this) // endSiegeBy holds it: the two ends do not interleave
 			{
-				endSiege();
+				if (_hall.isInSiege()) // a siege already ended (a kill, a paper decision) is not ended twice
+				{
+					endSiege();
+				}
 			}
 		}
 	}

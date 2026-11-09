@@ -44,8 +44,8 @@ import org.l2jmobius.gameserver.model.zone.type.SiegeZone;
 
 /**
  * Living clans in the siegeable clan halls that end with a boss's death (Devastated Castle, Fortress of Resistance, Fortress of the Dead) and in the flag wars
- * (Bandit Stronghold, Wild Beast Reserve), cold bots only. A flag-war clan registers by the messenger's fee, takes an ally warrior nobody holds, and on paper
- * fights its rivals' warriors (the same fight model, a wave of them); the clan that clears them first takes the hall. Rainbow Springs Chateau is not played. A clan that meets the
+ * (Bandit Stronghold, Wild Beast Reserve) and Rainbow Springs Chateau, cold bots only. A flag-war clan registers by the messenger's fee, takes an ally warrior nobody holds, and on paper
+ * fights its rivals' warriors (the same fight model, a wave of them); the clan that clears them first takes the hall. Rainbow Springs registers only a clan whose leader really carries war decrees (no bot can get one, so it stays inert), and plays one gourd on paper. A clan that meets the
  * hall's rules and whose members clear the boss on paper (the siege's fight model, the boss's room as one wave) registers through the server's registration
  * ({@link CHSiegeManager#registerClan(Clan, SiegableHall)}); on siege day its free members are held at the hall, the paper fight decides which clan kills the
  * boss, and the siege ends through the server's own end ({@link ClanHallSiegeEngine#endSiegeBy}), so the hall's owner is real. Hot bots (live characters) are
@@ -74,6 +74,13 @@ final class LivingHallSieges
 	private final Map<Integer, ClanRules.SiegeProfile> _profiles = new HashMap<>(); // hall -> its boss's room (null: unusable, logged once)
 	private final Map<Long, Long> _retryAt = new HashMap<>(); // hall x clan -> not played again before
 	private final Map<Integer, Integer> _left = new HashMap<>(); // hall -> the siege start it was left alone for
+	/** What a clan's leader paid to register (adena in a flag war, war decrees in Rainbow Springs), given back if a real clan registers after it. */
+	private record Paid(long botId, long amount)
+	{
+	}
+
+	private final Map<Long, Paid> _paid = new HashMap<>(); // hall x clan -> its registration cost
+	private final Map<Integer, Long> _began = new HashMap<>(); // hall -> when a pass first saw its siege running (a hall may wait for night)
 	private final Map<Integer, Integer> _said = new HashMap<>(); // hall -> the registration it said real players hold (logged once per siege)
 	private long _nextCheck;
 
@@ -131,14 +138,23 @@ final class LivingHallSieges
 			}
 			try
 			{
+				final boolean sharing = HallSieges.flagWar(hall.getId()) || HallSieges.game(hall.getId());
 				if (hall.isInSiege())
 				{
+					_began.putIfAbsent(hall.getId(), now);
+					_paid.keySet().removeIf(k -> (int) (k >> 32) == hall.getId());
 					if (!_runs.containsKey(hall.getId()))
 					{
 						start(hall, now, bots, book, life, host, config, bodies, random);
 					}
+					continue;
 				}
-				else if (hall.isRegistering())
+				_began.remove(hall.getId());
+				if (sharing && (hall.isRegistering() || hall.isWaitingBattle()))
+				{
+					withdraw(hall, book, bots, host); // a real clan came after the bots: the places are the real clans' (see withdraw)
+				}
+				if (hall.isRegistering())
 				{
 					register(hall, now, bots, book, life, host, config, bodies);
 				}
@@ -176,16 +192,22 @@ final class LivingHallSieges
 			return;
 		}
 		final boolean flags = HallSieges.flagWar(hall.getId());
-		if (flags && (engine.getAttackerClans().size() >= HallSieges.FLAG_MAX))
+		final boolean game = HallSieges.game(hall.getId());
+		int living = 0;
+		for (SiegeClan attacker : engine.getAttackerClans())
 		{
-			return;
+			living += (book.get(attacker.getClanId()) != null) ? 1 : 0;
+		}
+		if (living >= HallSieges.maxBots(hall.getId()))
+		{
+			return; // a real clan always has a place
 		}
 		final List<ColdBot> ready = ready(bots);
 		for (ClanRules.Entry entry : book.entries())
 		{
 			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
 			final long key = key(hall.getId(), entry.clanId());
-			if ((clan == null) || !HallSieges.mayRegister(clan.getLevel(), ConquerableHallSiegeConfig.CHS_CLAN_MINLEVEL, false, false) || (CHSiegeManager.getInstance().registerBlock(clan, hall) != null) || (_retryAt.getOrDefault(key, 0L) > now))
+			if ((clan == null) || !HallSieges.mayRegister(clan.getLevel(), ConquerableHallSiegeConfig.CHS_CLAN_MINLEVEL, false, false) || (game && (clan.getMembersCount() < HallSieges.GAME_MIN_MEMBERS)) || (CHSiegeManager.getInstance().registerBlock(clan, hall) != null) || (_retryAt.getOrDefault(key, 0L) > now))
 			{
 				continue;
 			}
@@ -193,6 +215,11 @@ final class LivingHallSieges
 			if (side == null)
 			{
 				_retryAt.put(key, now + LivingSieges.RETRY_MS); // its leader cannot go: not looked at again for a day
+				continue;
+			}
+			if (game && (decrees(LivingSieges.byId(bots).get(side.leaderId())) < 1L))
+			{
+				_retryAt.put(key, now + LivingSieges.RETRY_MS); // no war decree in its leader's bag, and none can be made: not looked at again for a day
 				continue;
 			}
 			final RaidPlanner.Buffs buffs = host.buffs(target.boss(), LivingSieges.byId(bots));
@@ -206,7 +233,7 @@ final class LivingHallSieges
 			{
 				LOGGER.info("LivingPopulation: clan " + clan.getName() + " stays out of " + hall.getName() + ": its win chance on paper is " + Math.round(played.winChance() * 100.0) + "%, under the bar.");
 			}
-			else if (flags ? enrollFlag(hall, clan, side, bots, host) : CHSiegeManager.getInstance().registerClan(clan, hall))
+			else if ((flags || game) ? enroll(hall, clan, side, bots, host) : CHSiegeManager.getInstance().registerClan(clan, hall))
 			{
 				LOGGER.info("LivingPopulation: clan " + clan.getName() + " registered for the siege of " + hall.getName() + " (win chance on paper " + Math.round(played.winChance() * 100.0) + "%).");
 			}
@@ -310,7 +337,7 @@ final class LivingHallSieges
 			entries.add(new HallSieges.Entry(going.get(i).getId(), siege.winChance(), siege.killSeconds() + siege.buffSeconds()));
 		}
 		final int winnerId = HallSieges.winner(entries, random);
-		final long siegeLeft = Math.max(1L, (hall.getSiegeDate().getTimeInMillis() + hall.getSiegeLength()) - now);
+		final long siegeLeft = HallSieges.siegeLeft(_began.getOrDefault(hall.getId(), now), hall.getSiegeLength(), now); // from when the siege began: a hall may wait for night, so not from its date
 		// A draw ends a couple of passes before the real timer (ClanHallSiegeEngine.SiegeEnds), so endSiegeBy runs first and the losers are paid.
 		long endAt = Math.max(now + 1L, now + siegeLeft - (2L * config.checkMs()));
 		final List<Held> held = new ArrayList<>();
@@ -435,6 +462,17 @@ final class LivingHallSieges
 				profile = new ClanRules.SiegeProfile(at.getX(), at.getY(), at.getZ(), List.of(new ClanRules.SiegeWave(Map.of(strongest, 1), 0, 0.0, 0.0, 0.0)));
 			}
 		}
+		else if (HallSieges.game(hall.getId()) && (zone != null))
+		{
+			// shortcut: the arena mini-game (letters, the yeti, the debuffs) is not played; a clan's paper fight is against one Hot Springs Gourd, the thing it must break; upgrade by a hot party that plays the arena.
+			final Location at = zone.getZone().getCenterPoint();
+			final ClanRules.SiegeProfile built = new ClanRules.SiegeProfile(at.getX(), at.getY(), at.getZ(), List.of(new ClanRules.SiegeWave(Map.of(HallSieges.GOURD, 1), 0, 0.0, 0.0, 0.0)));
+			LivingSieges.prebuild(Map.of(hall.getId(), built), true);
+			if (LivingSieges.guardStats(HallSieges.GOURD) != null)
+			{
+				profile = built;
+			}
+		}
 		else if ((boss != null) && (zone != null))
 		{
 			final Map<Integer, Integer> privates = new HashMap<>();
@@ -462,14 +500,21 @@ final class LivingHallSieges
 		return profile;
 	}
 
+	/** @return the war decrees a bot carries */
+	private static long decrees(ColdBot bot)
+	{
+		return (bot == null) ? 0L : bot.getItems().carried().getOrDefault(HallSieges.WAR_DECREE, 0L);
+	}
+
 	/**
-	 * Registers a living clan for a flag war as the messenger's fee route does: the leader pays the fee up front (taken under its lock, given back if the server
-	 * refuses), then the server's registration puts the clan on the list with its flag, its leader and an ally nobody holds.
-	 * shortcut: the quest-item route (Q504 / Q655: 30 amulets or stones for the proof) is not played, bots always pay the fee; upgrade by a bot quest for the proof.
-	 * shortcut: only the leader is entered as a member (the server's registration does that); the 17 more a clan may enter (RegisterMember) are not, as the paper fight uses the clan's whole fielded side.
+	 * Registers a living clan for a flag war or Rainbow Springs as the messenger does, the leader paying up front under its lock and given the cost back if
+	 * the server refuses or throws ({@link HallSieges#enroll}). A flag war: the 200000 fee, then the server's registration with the clan's flag, leader and an ally nobody
+	 * holds. Rainbow Springs: the war decrees the leader really carries (all of them, as the messenger takes them: they are the bid); nothing makes one for a bot.
+	 * shortcut: the flag war's quest-item route (Q504 / Q655: 30 amulets or stones for the proof) is not played, bots always pay the fee; upgrade by a bot quest for the proof.
+	 * shortcut: only the leader is entered as a flag-war member (the server's registration does that); the 17 more a clan may enter (RegisterMember) are not.
 	 * @return whether the clan is registered
 	 */
-	private static boolean enrollFlag(SiegableHall hall, Clan clan, LivingSieges.Side side, List<ColdBot> bots, RaidDirector.Host host)
+	private boolean enroll(SiegableHall hall, Clan clan, LivingSieges.Side side, List<ColdBot> bots, RaidDirector.Host host)
 	{
 		final ClanHallSiegeEngine engine = hall.getSiege();
 		final ColdBot leader = LivingSieges.byId(bots).get(side.leaderId());
@@ -477,26 +522,89 @@ final class LivingHallSieges
 		{
 			return false;
 		}
+		final boolean flags = HallSieges.flagWar(hall.getId());
 		final List<Integer> taken = new ArrayList<>();
 		for (SiegeClan attacker : engine.getAttackerClans())
 		{
 			taken.add(engine.allyOf(attacker.getClanId()));
 		}
-		final int ally = HallSieges.pickAlly(hall.getId(), taken);
+		final int ally = flags ? HallSieges.pickAlly(hall.getId(), taken) : 0;
 		synchronized (leader)
 		{
-			if ((ally == 0) || !HallSieges.flagRoom(engine.getAttackerClans().size(), leader.getAdena()))
+			final long cost = flags ? HallSieges.FLAG_FEE : decrees(leader);
+			if ((flags && ((ally == 0) || !HallSieges.flagRoom(engine.getAttackerClans().size(), leader.getAdena()))) || (cost < 1L))
 			{
 				return false;
 			}
-			leader.setAdena(leader.getAdena() - HallSieges.FLAG_FEE);
-			final boolean registered = engine.registerLiving(clan, ally);
-			if (!registered)
+			boolean registered = false;
+			try
 			{
-				leader.setAdena(leader.getAdena() + HallSieges.FLAG_FEE);
+				registered = HallSieges.enroll(change -> pay(leader, flags, change), () -> engine.registerLiving(clan, flags ? ally : (int) Math.min(cost, Integer.MAX_VALUE)), cost);
 			}
-			host.save(leader);
+			finally
+			{
+				host.save(leader);
+			}
+			if (registered)
+			{
+				_paid.put(key(hall.getId(), clan.getId()), new Paid(leader.getId(), cost));
+			}
 			return registered;
+		}
+	}
+
+	/** Adds to what a leader holds (adena, or war decrees); a take it cannot cover throws, so nothing is registered on a cost not paid. */
+	private static void pay(ColdBot leader, boolean adena, long change)
+	{
+		if (adena)
+		{
+			leader.setAdena(leader.getAdena() + change);
+		}
+		else if (change < 0L)
+		{
+			if (!leader.getItems().remove(HallSieges.WAR_DECREE, -change))
+			{
+				throw new IllegalStateException("the leader has no war decrees to hand in");
+			}
+		}
+		else
+		{
+			leader.getItems().takeIn(HallSieges.WAR_DECREE, change);
+		}
+	}
+
+	/**
+	 * The rule for a hall where a real clan is registered or owns it (a flag war, Rainbow Springs): the bot clans that registered earlier are taken off the list
+	 * (the owner stays, as the siege registers it itself) and their leaders get their cost back, so a real clan fights real clans and the hall is never decided
+	 * between a real clan and the warriors or arenas of bots that are not there. A real clan alone is then called off for lack of interest, as stock does; its hall stays.
+	 * shortcut: a cost paid before a restart is not remembered, so it is not given back; upgrade by saving it with the registration.
+	 */
+	private void withdraw(SiegableHall hall, ClanRules.Book book, List<ColdBot> bots, RaidDirector.Host host)
+	{
+		final ClanHallSiegeEngine engine = hall.getSiege();
+		final boolean realOwner = (hall.getOwnerId() != 0) && (book.get(hall.getOwnerId()) == null);
+		if (!realOwner && !realAttacker(engine, book))
+		{
+			return;
+		}
+		for (SiegeClan attacker : new ArrayList<>(engine.getAttackerClans()))
+		{
+			final int clanId = attacker.getClanId();
+			if ((book.get(clanId) == null) || (clanId == hall.getOwnerId()) || !engine.unregisterLiving(clanId))
+			{
+				continue;
+			}
+			LOGGER.info("LivingPopulation: clan " + clanId + " withdraws from the siege of " + hall.getName() + ": a real clan is in it.");
+			final Paid paid = _paid.remove(key(hall.getId(), clanId));
+			final ColdBot leader = (paid == null) ? null : LivingSieges.byId(bots).get(paid.botId());
+			if (leader != null)
+			{
+				synchronized (leader)
+				{
+					pay(leader, HallSieges.flagWar(hall.getId()), paid.amount());
+					host.save(leader);
+				}
+			}
 		}
 	}
 

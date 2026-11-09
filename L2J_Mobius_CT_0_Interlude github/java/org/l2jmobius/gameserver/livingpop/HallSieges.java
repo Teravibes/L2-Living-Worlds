@@ -40,6 +40,16 @@ public final class HallSieges
 	public static final int BANDIT_STRONGHOLD = 35;
 	/** Wild Beast Reserve (flag war). */
 	public static final int BEAST_FARM = 63;
+	/** Rainbow Springs Chateau (the arena mini-game). */
+	public static final int RAINBOW_SPRINGS = 62;
+	/** Rainbow Springs' war decree: the ticket a clan leader hands in to register, and the clan's bid (more decrees rank higher). Fishing in Goddard gives it; nothing a bot does does. */
+	public static final int WAR_DECREE = 8034;
+	/** The Hot Springs Gourd a Rainbow Springs clan must break in its arena; on paper the clan's fight against one stands for the mini-game. */
+	public static final int GOURD = 35588;
+	/** Rainbow Springs lets four clans into its arenas (the script's cap), each with a party of at least five. */
+	public static final int GAME_MAX = 4;
+	/** The members a Rainbow Springs clan needs (the messenger's rule). */
+	public static final int GAME_MIN_MEMBERS = 5;
 	/** A flag war takes at most this many clans (the messenger's own cap). */
 	public static final int FLAG_MAX = 5;
 	/** A flag war with fewer clans is called off for lack of interest (the script's own rule). */
@@ -53,10 +63,82 @@ public final class HallSieges
 	{
 	}
 
-	/** @return whether living clans take part in this hall (the boss-kill halls and the flag wars; Rainbow Springs Chateau is not built) */
+	/** @return whether living clans take part in this hall (the boss-kill halls, the flag wars and Rainbow Springs Chateau) */
 	public static boolean supported(int hallId)
 	{
-		return bossHall(hallId) || flagWar(hallId);
+		return bossHall(hallId) || flagWar(hallId) || game(hallId);
+	}
+
+	/** @return whether the hall's siege is the Rainbow Springs mini-game */
+	public static boolean game(int hallId)
+	{
+		return hallId == RAINBOW_SPRINGS;
+	}
+
+	/**
+	 * @param hallId the hall
+	 * @return the most clans bots fill in the hall's registration: one place less than the hall has, so a real clan always has one (no cap in the boss halls)
+	 */
+	public static int maxBots(int hallId)
+	{
+		return flagWar(hallId) ? (FLAG_MAX - 1) : game(hallId) ? (GAME_MAX - 1) : Integer.MAX_VALUE;
+	}
+
+	/**
+	 * Takes a cost, runs the registration, and gives the cost back when it did not register or threw.
+	 * @param adjust changes what the payer holds by this much (negative: takes)
+	 * @param register the registration
+	 * @param cost what it costs
+	 * @return whether the registration went through
+	 */
+	public static boolean enroll(java.util.function.LongConsumer adjust, java.util.function.BooleanSupplier register, long cost)
+	{
+		boolean charged = false;
+		boolean registered = false;
+		try
+		{
+			adjust.accept(-cost);
+			charged = true;
+			registered = register.getAsBoolean();
+			return registered;
+		}
+		finally
+		{
+			if (charged && !registered)
+			{
+				adjust.accept(cost);
+			}
+		}
+	}
+
+	/**
+	 * @param began when the siege began (the first pass that saw it running: a hall may wait for night, so not its date)
+	 * @param length the hall's siege length
+	 * @param now now
+	 * @return how long the siege still has, at least 1
+	 */
+	public static long siegeLeft(long began, long length, long now)
+	{
+		return Math.max(1L, (began + length) - now);
+	}
+
+	/**
+	 * @param decrees clan id to the war decrees it handed in
+	 * @param slots the arenas
+	 * @return the clans that take the arenas: the most decrees first, the lower clan id on a tie, each once
+	 */
+	public static List<Integer> topClans(Map<Integer, Integer> decrees, int slots)
+	{
+		final List<Integer> ranked = new ArrayList<>();
+		for (Map.Entry<Integer, Integer> entry : decrees.entrySet())
+		{
+			if (entry.getValue() > 0)
+			{
+				ranked.add(entry.getKey());
+			}
+		}
+		ranked.sort((a, b) -> (decrees.get(a).equals(decrees.get(b))) ? Integer.compare(a, b) : Integer.compare(decrees.get(b), decrees.get(a)));
+		return new ArrayList<>(ranked.subList(0, Math.min(slots, ranked.size())));
 	}
 
 	/** @return whether the hall's siege ends with a boss's death */
@@ -89,6 +171,84 @@ public final class HallSieges
 			first + 3,
 			first + 4
 		};
+	}
+
+	/** What a flag war does after a clan's warrior fell. */
+	public enum FlagStep
+	{
+		/** Goes on. */
+		NONE,
+		/** The owner and one challenger are all that is left: the final, after a break. */
+		FINAL,
+		/** One clan is left with its warrior: it takes the hall, and the server's end reopens the registration. */
+		WIN
+	}
+
+	/**
+	 * Retail flag-war rules as the script plays them: the last clan with its warrior wins in either round; with an owner, round one goes on until only the owner and one
+	 * challenger are left, and then they fight the final; with no owner, or the owner gone, the last clan wins.
+	 * @param left the clans left
+	 * @param firstRound whether round one is under way
+	 * @param ownerLeft whether the hall's owner is among them
+	 * @return the step
+	 */
+	public static FlagStep flagStep(int left, boolean firstRound, boolean ownerLeft)
+	{
+		if (left <= 0)
+		{
+			return FlagStep.NONE;
+		}
+		if (left == 1)
+		{
+			return FlagStep.WIN;
+		}
+		return (firstRound && (left == 2) && ownerLeft) ? FlagStep.FINAL : FlagStep.NONE;
+	}
+
+	/**
+	 * @param hasOwner whether the hall has an owner
+	 * @param clans the clans at the start
+	 * @param ownerIn whether the owner is among them
+	 * @return whether the siege opens with round one (an owner and one challenger go straight to the final)
+	 */
+	public static boolean flagFirstRound(boolean hasOwner, int clans, boolean ownerIn)
+	{
+		return !(hasOwner && (clans == 2) && ownerIn);
+	}
+
+	/**
+	 * @param royal the hall's royal flag npc id (the owner's); the five red flags follow it
+	 * @param owner whether the clan is the owner
+	 * @param held the flags the registered clans hold
+	 * @return the flag: the royal one for the owner, else the first red one nobody holds, 0 when all five are held (stock gave the royal id plus the list's size, so the
+	 *         first challenger got the royal flag)
+	 */
+	public static int flagNumber(int royal, boolean owner, java.util.Collection<Integer> held)
+	{
+		if (owner)
+		{
+			return royal;
+		}
+		for (int red = royal + 1; red <= (royal + FLAG_MAX); red++)
+		{
+			if (!held.contains(red))
+			{
+				return red;
+			}
+		}
+		return 0;
+	}
+
+	/**
+	 * @param royal the hall's royal flag npc id
+	 * @param flag the clan's flag
+	 * @param firstRound whether round one is under way
+	 * @param owner whether the clan is the owner
+	 * @return the place its warrior stands at (FLAG_COORDS): round one a challenger at its red flag's place 0 to 4 and the owner at 5; the final the owner at 5 and the challenger at 6
+	 */
+	public static int flagPlace(int royal, int flag, boolean firstRound, boolean owner)
+	{
+		return firstRound ? ((flag == royal) ? 5 : (flag - royal - 1)) : (owner ? 5 : 6);
 	}
 
 	/**

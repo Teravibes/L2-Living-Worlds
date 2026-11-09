@@ -38,6 +38,7 @@ import org.l2jmobius.gameserver.data.sql.ClanHallTable;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.MapRegionData;
 import org.l2jmobius.gameserver.data.xml.SkillData;
+import org.l2jmobius.gameserver.livingpop.HallSieges;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Npc;
@@ -320,6 +321,9 @@ public class RainbowSpringsChateau extends ClanHallSiegeEngine
 							{
 								player.addItem(ItemProcessType.REFUND, WAR_DECREES, _warDecreesCount.get(clan.getId()) / 2, npc, true);
 								_warDecreesCount.remove(clan.getId());
+								getAttackers().remove(clan.getId());
+								rebuildAccepted();
+								updateAttacker(clan.getId(), 0, true);
 								htmltext = "35604-14.htm";
 							}
 							else
@@ -815,19 +819,27 @@ public class RainbowSpringsChateau extends ClanHallSiegeEngine
 	@Override
 	public void startSiege()
 	{
-		if ((_acceptedClans == null) || _acceptedClans.isEmpty() || (_acceptedClans.size() < 2))
+		if (_acceptedClans.size() < 2)
 		{
 			onSiegeEnds();
 			_acceptedClans.clear();
+			getAttackers().clear();
+			_warDecreesCount.clear();
 			_hall.updateNextSiege();
+			reopenRegistration();
 			final SystemMessage sm = new SystemMessage(SystemMessageId.THE_SIEGE_OF_S1_HAS_BEEN_CANCELED_DUE_TO_LACK_OF_INTEREST);
 			sm.addString(ClanHallTable.getInstance().getClanHallById(_hall.getId()).getName());
 			Broadcast.toAllOnlinePlayers(sm);
 			return;
 		}
 		
-		spawnGourds();
-		spawnYetis();
+		// Stock never called super here, so the siege never ran (the hall stayed waiting for its battle, its timer never set, and a hall that nobody won stayed so for good).
+		super.startSiege();
+		if (_hall.isInSiege())
+		{
+			spawnGourds();
+			spawnYetis();
+		}
 	}
 	
 	@Override
@@ -1062,47 +1074,75 @@ public class RainbowSpringsChateau extends ClanHallSiegeEngine
 		}
 	}
 	
-	private void registerClan(Clan clan, int count, boolean register)
+	private synchronized void registerClan(Clan clan, int count, boolean register)
 	{
 		if (register)
 		{
-			final SiegeClan sc = new SiegeClan(clan.getId(), SiegeClanType.ATTACKER);
-			getAttackers().put(clan.getId(), sc);
-			
-			final int spotLeft = 4;
-			for (int i = 0; i < spotLeft; i++)
-			{
-				long counter = 0;
-				Clan fightclan = null;
-				for (int clanId : _warDecreesCount.keySet())
-				{
-					final Clan actingClan = ClanTable.getInstance().getClan(clanId);
-					if ((actingClan == null) || (actingClan.getDissolvingExpiryTime() > 0))
-					{
-						_warDecreesCount.remove(clanId);
-						continue;
-					}
-					
-					final int counts = _warDecreesCount.get(clanId);
-					if (counts > counter)
-					{
-						counter = counts;
-						fightclan = actingClan;
-					}
-				}
-				
-				if ((fightclan != null) && (_acceptedClans.size() < 4))
-				{
-					_acceptedClans.add(clan);
-				}
-			}
-			
+			getAttackers().put(clan.getId(), new SiegeClan(clan.getId(), SiegeClanType.ATTACKER));
+			_warDecreesCount.putIfAbsent(clan.getId(), count);
+			rebuildAccepted();
 			updateAttacker(clan.getId(), count, false);
 		}
 		else
 		{
+			_warDecreesCount.remove(clan.getId());
+			getAttackers().remove(clan.getId());
+			rebuildAccepted();
 			updateAttacker(clan.getId(), 0, true);
 		}
+	}
+	
+	/**
+	 * The arenas go to the clans that handed in the most war decrees, each once (stock added the registering clan up to four times, so one clan held every
+	 * arena, and it dropped a dissolving clan from the map it was reading).
+	 */
+	private void rebuildAccepted()
+	{
+		_warDecreesCount.keySet().removeIf(clanId ->
+		{
+			final Clan clan = ClanTable.getInstance().getClan(clanId);
+			return (clan == null) || (clan.getDissolvingExpiryTime() > 0);
+		});
+		_acceptedClans.clear();
+		for (int clanId : HallSieges.topClans(_warDecreesCount, 4))
+		{
+			_acceptedClans.add(ClanTable.getInstance().getClan(clanId));
+		}
+	}
+	
+	/**
+	 * A living clan registers as the messenger does for a clan that hands in its war decrees (the caller has taken them): the decrees are its bid.
+	 * shortcut: the arena mini-game is not played by bots (the caller decides the siege on paper); upgrade by a hot party that plays it.
+	 */
+	@Override
+	public synchronized boolean registerLiving(Clan clan, int decrees)
+	{
+		if (!_hall.isRegistering() || (decrees < 1) || (getAttackers().size() >= 4) || checkIsAttacker(clan) || (_hall.getOwnerId() == clan.getId()) || _warDecreesCount.containsKey(clan.getId()))
+		{
+			return false;
+		}
+		
+		registerClan(clan, decrees, true);
+		return checkIsAttacker(clan);
+	}
+	
+	@Override
+	public synchronized boolean unregisterLiving(int clanId)
+	{
+		final Clan clan = ClanTable.getInstance().getClan(clanId);
+		if ((clan == null) || !checkIsAttacker(clan))
+		{
+			return false;
+		}
+		
+		registerClan(clan, 0, false);
+		return true;
+	}
+	
+	@Override
+	public void loadGuards()
+	{
+		// The hall spawns its own gourds and yetis (the table's rows are the same ones, at other places): none from the table.
 	}
 	
 	private void updateAttacker(int clanId, int count, boolean remove)
@@ -1141,17 +1181,16 @@ public class RainbowSpringsChateau extends ClanHallSiegeEngine
 			while (rset.next())
 			{
 				final int clanId = rset.getInt("clanId");
-				final int count = rset.getInt("war_decrees_count");
-				_warDecreesCount.put(clanId, count);
-				for (int clan : _warDecreesCount.keySet())
+				_warDecreesCount.put(clanId, rset.getInt("war_decrees_count"));
+				if (ClanTable.getInstance().getClan(clanId) != null)
 				{
-					final Clan loadClan = ClanTable.getInstance().getClan(clan);
-					_acceptedClans.add(loadClan);
+					getAttackers().put(clanId, new SiegeClan(clanId, SiegeClanType.ATTACKER));
 				}
 			}
 			
 			rset.close();
 			statement.close();
+			rebuildAccepted();
 		}
 		catch (Exception e)
 		{

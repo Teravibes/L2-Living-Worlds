@@ -57,6 +57,7 @@ import org.l2jmobius.gameserver.config.custom.AutoPlayConfig;
 import org.l2jmobius.gameserver.data.sql.CharInfoTable;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
+import org.l2jmobius.gameserver.data.xml.HennaData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
 import org.l2jmobius.gameserver.config.RatesConfig;
@@ -117,6 +118,7 @@ import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.groups.PartyDistributionType;
 import org.l2jmobius.gameserver.model.groups.PartyMessageType;
 import org.l2jmobius.gameserver.model.item.Armor;
+import org.l2jmobius.gameserver.model.item.Henna;
 import org.l2jmobius.gameserver.model.item.EtcItem;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.Weapon;
@@ -3243,6 +3245,78 @@ public class PhantomManager implements IXmlReader
 			parkHunterPlaystyle(phantom, data);
 		}
 		showLivingLook(phantom);
+	}
+
+	/**
+	 * Brings a live Living Population bot's hennas in line with its row: symbols that are not in the row come off (Player.removeHenna, as the server
+	 * does), and the row's missing ones go on (Player.addHenna). The row has paid the dyes and the fee in adena, so no dye items or fee are taken here.
+	 * @param phantom the bot
+	 * @param dyeIds the symbol ids its row says it wears
+	 */
+	public void livingSyncHennas(Player phantom, List<Integer> dyeIds)
+	{
+		if ((phantom == null) || (dyeIds == null))
+		{
+			return;
+		}
+		final List<Integer> wanted = new ArrayList<>(dyeIds);
+		for (int slot = 1; slot <= 3; slot++)
+		{
+			final Henna worn = phantom.getHenna(slot);
+			// The cancel fee Player.removeHenna takes from the live purse is the one charge: the row paid it too, and the single net charge
+			// relies on livingSyncSupplies forcing the live purse to the row's right after this sync.
+			if ((worn != null) && !wanted.remove(Integer.valueOf(worn.getDyeId())))
+			{
+				phantom.removeHenna(slot);
+			}
+		}
+		for (int dyeId : wanted)
+		{
+			final Henna henna = HennaData.getInstance().getHenna(dyeId);
+			// shortcut: a dye its class may not wear, or with no free slot, is skipped with a log line and the next capture overwrites the row; upgrade by refunding the row's adena.
+			if ((henna == null) || !henna.isAllowedClass(phantom.getPlayerClass()))
+			{
+				LOGGER.warning("LivingPopulation: " + phantom.getName() + " (class " + phantom.getPlayerClass().getId() + ") can not wear the dye " + dyeId + " its row names; skipped.");
+				continue;
+			}
+			if (!phantom.addHenna(henna))
+			{
+				LOGGER.warning("LivingPopulation: " + phantom.getName() + " has no free henna slot for the dye " + dyeId + " its row names; skipped.");
+				break;
+			}
+		}
+		// Player.removeHenna (also at a class change) hands the dye items back, but the row already dropped them and was paid nothing for them:
+		// destroy them all, or the live bot sells them for adena from nothing. Dye items are vendor-priced, so the sweep matters.
+		final Set<Integer> dyeItems = new HashSet<>();
+		for (PlayerClass playerClass : PlayerClass.values())
+		{
+			for (Henna henna : HennaData.getInstance().getHennaList(playerClass))
+			{
+				dyeItems.add(henna.getDyeItemId());
+			}
+		}
+		for (int itemId : dyeItems)
+		{
+			if (phantom.getInventory().getItemByItemId(itemId) != null)
+			{
+				phantom.getInventory().destroyItemByItemId(ItemProcessType.DESTROY, itemId, Integer.MAX_VALUE, phantom, null);
+			}
+		}
+	}
+
+	/** @return the symbol ids a live Living Population bot wears, in slot order */
+	public List<Integer> livingHennasOf(Player phantom)
+	{
+		final List<Integer> ids = new ArrayList<>();
+		for (int slot = 1; slot <= 3; slot++)
+		{
+			final Henna henna = phantom.getHenna(slot);
+			if (henna != null)
+			{
+				ids.add(henna.getDyeId());
+			}
+		}
+		return ids;
 	}
 
 	/**

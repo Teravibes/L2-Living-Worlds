@@ -182,6 +182,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/EconomyLedger.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingClock.java" \
             "java/org/l2jmobius/gameserver/livingpop/SimExport.java" \
+            "java/org/l2jmobius/gameserver/livingpop/BotHennas.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotItems.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotParties.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotTraits.java" \

@@ -546,6 +546,13 @@ Chests, Dimensional Rift invaders and feedable beasts are marked, since nobody h
 its recipe's own sources. Quests are not read, so a recipe with no other source is shown as a possible quest reward. Read-only: nothing here changes what bots do;
 it is the first step of the CraftManager (wanted items and bounties come later).
 
+## Dyes (BotDyes)
+Hennas (symbols) are the server's own (`hennaList.xml`, via `HennaBook`); `BotHennas` holds the rules (which dye, how many slots by class tier).
+- **Cold.** On a town visit in a town with a Symbol Maker (`ColdLife.shopHennas`), after its gear, a bot fills its free henna slots with the dye its role scores best among those its class may wear, within what is left above its reserve; the dye price (the item plus the fee) comes from its adena and goes in the ledger. The symbols add to its stats in the cold combat body. At a class change (`dropHennas`) it takes off the symbols the new class cannot keep and pays the cancel fee as far as its purse reaches.
+- **Hot.** The row decides in the same town visit; `PhantomManager.livingSyncHennas` then puts on or takes off the symbols on the live character (`Player.addHenna` and `removeHenna`, so the server's own rules and the single net fee apply), and the live symbols are read back into the row at capture.
+- **Switch.** `BotDyes` in `config/module.ini` (default `True`); off, no bot draws or drops a henna, cold or hot (symbols already worn stay).
+- **Shortcuts.** The dye is bought at its list price in the same stop, with no walk to the Symbol Maker and no dye stock in the grocers; the dye items the server hands back at a class change are not kept (the row tracks no dyes); the Symbol Maker towns are listed in `HennaBook`, not read from the spawns; a dye a live character cannot take (class, no free slot) is skipped with a log line.
+
 ## Merchant (shot crafting)
 
 An Artisan, Warsmith or Maestro cold bot supplies the D to S soulshots and blessed spiritshots that no NPC shop sells (`MerchantCrafting`, settings in `module.ini`).

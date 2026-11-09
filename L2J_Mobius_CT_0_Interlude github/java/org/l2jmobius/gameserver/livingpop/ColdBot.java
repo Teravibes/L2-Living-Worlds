@@ -94,6 +94,7 @@ public class ColdBot
 	private volatile ClassPath.Quest _quest;
 	private volatile QuestBook.State _quests = new QuestBook.State();
 	private volatile String _skills;
+	private volatile String _hennas = ""; // the dye ids of its hennas, as BotHennas.encode text (column hennas)
 	private volatile String _gear;
 	private final DecisionLog _decisions = new DecisionLog(this); // its own: decisions reach the analysis export with the bot
 	// Lifetime hunting counters for the monitor, persisted next to the decision log in stats_json (no schema change).
@@ -1282,6 +1283,17 @@ public class ColdBot
 	public void setSkills(String skills)
 	{
 		_skills = skills;
+	}
+
+	/** @return the dye ids of the hennas it wears, as {@link BotHennas#encode} text ("" for none) */
+	public String getHennas()
+	{
+		return _hennas;
+	}
+
+	public void setHennas(String hennas)
+	{
+		_hennas = (hennas == null) ? "" : hennas;
 	}
 
 	/** @return the gear it wears, as {@link LivingGear#encode} text, or null when not kept per slot yet */

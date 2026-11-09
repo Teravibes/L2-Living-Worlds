@@ -55,6 +55,7 @@ import org.l2jmobius.gameserver.livingpop.GearSources;
 import org.l2jmobius.gameserver.livingpop.PotionPlanner;
 import org.l2jmobius.gameserver.livingpop.QuestBook;
 import org.l2jmobius.gameserver.livingpop.RaidLoot;
+import org.l2jmobius.gameserver.livingpop.GrandBossEntry;
 import org.l2jmobius.gameserver.livingpop.RaidPlanner;
 import org.l2jmobius.gameserver.livingpop.GearCrafting;
 import org.l2jmobius.gameserver.livingpop.GearOrders;
@@ -131,6 +132,7 @@ public class LivingTravelTest
 		testRaids();
 		testRaidPhases();
 		testColdFishing();
+		testGrandBossEntry();
 		testRaidStats();
 		testGearCrafting();
 		testGearOrders();
@@ -1658,6 +1660,45 @@ public class LivingTravelTest
 		calls[0] = 0;
 		RaidPlanner.assemble(boss, weakOnly, unweighted, id -> 0L, counting);
 		check("clan fallback: runs only when some candidate has a clan", (weightedCalls > 0) && (weightedCalls == calls[0]));
+	}
+
+	private static void testGrandBossEntry()
+	{
+		final GrandBossEntry.Rule antharas = GrandBossEntry.of(29019);
+		final GrandBossEntry.Rule frintezza = GrandBossEntry.of(29045);
+		final GrandBossEntry.Rule zaken = GrandBossEntry.of(29022);
+		check("all eight grand bosses have a lair rule and a plain raid boss has none", (GrandBossEntry.of(29001) != null) && (GrandBossEntry.of(29006) != null) && (GrandBossEntry.of(29014) != null) && (zaken != null) && (antharas != null) && (GrandBossEntry.of(29028) != null) && (GrandBossEntry.of(29020) != null) && (frintezza != null) && (GrandBossEntry.of(25202) == null));
+		// Eligibility and entry items: every member needs the item (owned, or bought at the price); Frintezza's scroll only the leader.
+		check("a bot with no item and too little adena cannot enter Antharas", !GrandBossEntry.qualifies(antharas, 79, false, 0L, GrandBossEntry.ITEM_PRICE - 1L));
+		check("a bot with the adena can enter Antharas (it buys the stone)", GrandBossEntry.qualifies(antharas, 79, false, 0L, GrandBossEntry.ITEM_PRICE));
+		check("a bot that owns the stone needs no adena", GrandBossEntry.qualifies(antharas, 79, false, 1L, 0L));
+		check("Frintezza lets in only level 74 and up", !GrandBossEntry.qualifies(frintezza, 73, true, 1L, 0L) && GrandBossEntry.qualifies(frintezza, 74, true, 1L, 0L));
+		check("Frintezza's scroll is the leader's alone: a member needs no item, the tank does", GrandBossEntry.qualifies(frintezza, 80, false, 0L, 0L) && !GrandBossEntry.qualifies(frintezza, 80, true, 0L, 0L) && !GrandBossEntry.needsItem(frintezza, false) && GrandBossEntry.needsItem(frintezza, true));
+		check("Zaken and the plain lairs need no item", !GrandBossEntry.needsItem(zaken, true) && !GrandBossEntry.needsItem(GrandBossEntry.of(29006), true) && GrandBossEntry.qualifies(zaken, 1, false, 0L, 0L));
+		check("a spare tank that is not the leader needs no scroll for Frintezza, the elected one does", GrandBossEntry.affords(frintezza, false, 0L, 0L) && !GrandBossEntry.affords(frintezza, true, 0L, GrandBossEntry.ITEM_PRICE - 1L) && GrandBossEntry.affords(frintezza, true, 0L, GrandBossEntry.ITEM_PRICE));
+		check("the four entry items are never sold", java.util.Arrays.equals(GrandBossEntry.ENTRY_ITEMS, new int[] { 3865, 7267, 4295, 8073 }));
+		// Team size.
+		final RaidPlanner.Params base = RaidPlanner.Params.defaults();
+		check("Antharas takes up to 200, over the module's cap", GrandBossEntry.params(antharas, base).maxSize() == 200);
+		check("Frintezza takes a channel of 4 to 5 parties: 28 to 45 bots", (GrandBossEntry.params(frintezza, base).minSize() == 28) && (GrandBossEntry.params(frintezza, base).maxSize() == 45) && (RaidPlanner.parties(28) == 4) && (RaidPlanner.parties(45) == 5));
+		check("a plain lair keeps the module's limits", GrandBossEntry.params(zaken, base).minSize() == base.minSize() && GrandBossEntry.params(zaken, base).maxSize() == base.maxSize());
+		check("the lair's floor never goes below the module's", GrandBossEntry.params(frintezza, new RaidPlanner.Params(40, 45, 0.8, 70.0, 1.0, 1.8, 240.0, 1800.0, 15.0)).minSize() == 40);
+		// When the bots stay away.
+		check("an idle boss with nobody near is open", GrandBossEntry.why(true, antharas, 0, false, false) == null);
+		check("a player in or near the lair keeps the bots out", GrandBossEntry.why(true, antharas, 0, false, true) != null);
+		check("a boss players have started (waiting, fighting) or that is dead is left alone", (GrandBossEntry.why(true, antharas, 1, false, false) != null) && (GrandBossEntry.why(true, antharas, 2, false, false) != null) && (GrandBossEntry.why(true, antharas, 3, false, false) != null));
+		check("Zaken is raided at night only", (GrandBossEntry.why(true, zaken, 0, false, false) != null) && (GrandBossEntry.why(true, zaken, 0, true, false) == null));
+		check("the others do not care whether it is night", GrandBossEntry.why(true, antharas, 0, true, false) == null);
+		// BotGrandBosses off (the default): every grand boss is closed, whatever its state, so no bot gathers for, buys for, enters or kills one.
+		boolean anyOpen = false;
+		for (int id : new int[] { 29001, 29006, 29014, 29022, 29019, 29028, 29020, 29045 })
+		{
+			anyOpen |= GrandBossEntry.why(false, GrandBossEntry.of(id), 0, true, false) == null;
+		}
+		check("the switch off closes all eight grand bosses even when idle, at night and with nobody there", !anyOpen);
+		check("the switch on changes nothing else: an idle boss with nobody near is open", GrandBossEntry.why(true, antharas, 0, false, false) == null);
+		// The write is asked again right before it, with the real-player check: a player who arrived since the party was picked blocks it, whatever the switch says.
+		check("a real player in the lair blocks the status write, and with nobody there it goes through", (GrandBossEntry.why(true, GrandBossEntry.of(29020), GrandBossEntry.IDLE, false, true) != null) && (GrandBossEntry.why(true, GrandBossEntry.of(29020), GrandBossEntry.IDLE, false, false) == null));
 	}
 
 	private static void testRaids()

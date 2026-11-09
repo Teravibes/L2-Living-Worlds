@@ -58,6 +58,7 @@ public final class EconomyLedger
 		GEAR(false, true, "Gear"),
 		TELEPORTS(false, true, "Teleports"),
 		SKILLS(false, true, "Skills and spellbooks"),
+		ENTRY_ITEMS(false, true, "Grand boss entry items"),
 		RECIPES(false, false, "Recipes from town stock"),
 		CRAFT_MATERIALS(false, true, "Crafting materials from NPC shops"),
 		BOT_TRADE_OUT(false, false, "Paid to other bots"),

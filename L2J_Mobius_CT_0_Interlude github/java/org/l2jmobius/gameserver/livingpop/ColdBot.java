@@ -101,6 +101,7 @@ public class ColdBot
 	private volatile double _partyDeaths = -1.0; // zone model: deaths an hour in the virtual party from the HP model (-1 = none); not saved
 	private volatile double _killRate; // zone model: kills a minute last given (0 = none yet); not saved
 	private volatile String _walkedFrom; // the town its current trip to a zone left on foot (null = by gatekeeper, or not known since a restart); not saved
+	private volatile double _manorShare = 1.0; // the share of its hunting time it keeps while it sows and harvests (1 = none); its kill rate is this much lower than without; not saved
 	private volatile double _incomeRate; // adena an hour its hunting last earned, kills and loot together (0 = none yet); not saved
 	private volatile double _potionCap = -1.0; // potions an hour it can afford to drink (-1 = not worked out yet, use the flat habit); not saved
 	private volatile double _potionRate = -1.0; // potions an hour it last needed in its zone (-1 = none yet); not saved
@@ -182,6 +183,17 @@ public class ColdBot
 	public void setShotsPerKill(double perKill)
 	{
 		_shotsPerKill = Math.max(0.0, perKill);
+	}
+
+	/** @return the share of its hunting time it keeps while it sows and harvests, 1 when it does no manor work */
+	public double getManorShare()
+	{
+		return _manorShare;
+	}
+
+	public void setManorShare(double share)
+	{
+		_manorShare = (share > 0.0) ? Math.min(1.0, share) : 1.0;
 	}
 
 	/** @return adena an hour the last stretch of hunting earned (kills and loot), or 0 before it has one */

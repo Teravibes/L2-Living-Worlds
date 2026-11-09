@@ -836,6 +836,59 @@ public class HotColdHandoff
 		}
 	}
 
+	/** @return whether the item is one the live character keeps for manor work: the Harvester and the manor's seeds */
+	private static boolean isManorItem(int itemId)
+	{
+		return org.l2jmobius.gameserver.config.GeneralConfig.ALLOW_MANOR && ((itemId == ManorPlanner.HARVESTER) || (org.l2jmobius.gameserver.managers.CastleManorManager.getInstance().getSeed(itemId) != null));
+	}
+
+	/** @return the Harvester and seeds the row's bag holds, by item id */
+	private static Map<Integer, Long> manorItemsOf(ColdBot bot)
+	{
+		final Map<Integer, Long> out = new HashMap<>();
+		bot.getItems().carried().forEach((id, count) ->
+		{
+			if ((count > 0) && isManorItem(id))
+			{
+				out.put(id, count);
+			}
+		});
+		return out;
+	}
+
+	/** The seeds and Harvester the live character holds replace the row's (it sowed seeds and bought none): the character is the truth while it is live. */
+	private static void captureManorItems(ColdBot bot, Player player)
+	{
+		final Map<Integer, Long> live = new HashMap<>();
+		for (org.l2jmobius.gameserver.model.item.instance.Item item : player.getInventory().getItems())
+		{
+			if (isManorItem(item.getId()))
+			{
+				live.merge(item.getId(), (long) item.getCount(), Long::sum);
+			}
+		}
+		final Map<Integer, Long> row = manorItemsOf(bot);
+		for (Map.Entry<Integer, Long> entry : live.entrySet())
+		{
+			final long had = row.getOrDefault(entry.getKey(), 0L);
+			if (entry.getValue() > had)
+			{
+				bot.getItems().takeIn(entry.getKey(), entry.getValue() - had);
+			}
+			else if (entry.getValue() < had)
+			{
+				bot.getItems().remove(entry.getKey(), had - entry.getValue());
+			}
+		}
+		row.forEach((id, count) ->
+		{
+			if (!live.containsKey(id))
+			{
+				bot.getItems().remove(id, count); // none left on the character
+			}
+		});
+	}
+
 	/** The pet items the live character holds replace the row's: its pet ate food and used scrolls, and it bought more (PhantomManager.livingBuyPetFood). */
 	private static void capturePetItems(ColdBot bot, Player player)
 	{
@@ -1609,7 +1662,15 @@ public class HotColdHandoff
 		final String gear = bot.getGear();
 
 		final List<DecisionLog.Event> events = new ArrayList<>();
+		final Map<Integer, Long> manorBefore = manorItemsOf(bot);
 		ColdLife.advance(bot, now, 0L, life, events);
+		final Map<Integer, Long> manorBought = manorItemsOf(bot);
+		manorBought.replaceAll((id, count) -> count - manorBefore.getOrDefault(id, 0L));
+		manorBought.values().removeIf(count -> count <= 0L);
+		if (!manorBought.isEmpty())
+		{
+			phantoms.giveLivingCrystals(player, manorBought); // seeds and a Harvester bought on this town visit (the row paid; the supply sync below takes the adena off the character)
+		}
 		giveQuestReward(player, bot);
 		bot.getDecisions().addTick(now, events);
 
@@ -2952,6 +3013,7 @@ public class HotColdHandoff
 						final Map<Integer, Long> petItems = petItemsOf(bot);
 						petItems.replaceAll((item, count) -> count - phantom.getInventory().getInventoryItemCount(item, -1)); // a collar it kept on its body is not given again
 						PhantomManager.getInstance().giveLivingCrystals(phantom, petItems); // its pet's items go with it (read back at capture)
+						PhantomManager.getInstance().giveLivingCrystals(phantom, manorItemsOf(bot)); // its seeds and Harvester go with it (read back at capture)
 						syncPet(bot, phantom); // and the pet it calls has the level its cold hunting gave it
 						if (_carryHpMp)
 						{
@@ -3635,6 +3697,8 @@ public class HotColdHandoff
 			});
 		}
 		capturePetItems(bot, player);
+		captureManorItems(bot, player);
+		PhantomManager.getInstance().setLivingSow(player, ColdLife.manorPlan(bot, false)); // its cold verdict on sowing, for the live hunt
 		capturePet(bot, player);
 		if (_carryHpMp)
 		{

@@ -748,6 +748,54 @@ public final class LivingGear
 	}
 
 	/**
+	 * A stop-gap weapon for a bot that wears none (its shadow weapon wore out and its wish is out of reach): of the weapons its class
+	 * uses and its level allows, of any grade, the best it can afford within {@code budget} (as {@link #shop}); when that is none, the
+	 * cheapest it can afford with all its {@code cash}, out of its operating reserve (a player never hunts without a weapon). The wish
+	 * stays on its list and replaces the bridge through the normal upgrade path.
+	 * @param gear what it wears; updated in place when it buys
+	 * @param budget what it may spend above its reserve
+	 * @param cash everything it can spend
+	 * @return the weapon bought, or null when it wears one already or can afford none
+	 */
+	public static Change bridgeWeapon(Map<Slot, Integer> gear, Fit fit, int level, long budget, long cash, List<Offer> offers, Items items)
+	{
+		if (gear.get(Slot.WEAPON) != null)
+		{
+			return null;
+		}
+		final List<Offer> weapons = new ArrayList<>();
+		for (Offer offer : offers)
+		{
+			if (offer.piece().kind() == Kind.WEAPON)
+			{
+				weapons.add(offer);
+			}
+		}
+		final Set<Slot> others = java.util.EnumSet.complementOf(java.util.EnumSet.of(Slot.WEAPON));
+		final List<Change> inReserve = shop(gear, fit, level, budget, weapons, items, others);
+		if (!inReserve.isEmpty())
+		{
+			return inReserve.get(0);
+		}
+		final Offer cheapest = cheapestWeapon(gear, fit, level, cash, weapons, items);
+		return (cheapest == null) ? null : new Change(Slot.WEAPON, cheapest.piece(), cheapest.price(), cheapest.shop(), gain(gear, Slot.WEAPON, cheapest.piece(), fit, items), true, put(gear, Slot.WEAPON, cheapest.piece(), items));
+	}
+
+	/** @return the cheapest weapon its class uses and its level allows that {@code cash} pays for (the stop-gap of {@link #bridgeWeapon}), or null */
+	public static Offer cheapestWeapon(Map<Slot, Integer> gear, Fit fit, int level, long cash, List<Offer> offers, Items items)
+	{
+		Offer cheapest = null;
+		for (Offer offer : offers)
+		{
+			if ((offer.piece().kind() == Kind.WEAPON) && (offer.price() > 0) && (offer.price() <= cash) && (target(gear, offer.piece(), fit, level, items) == Slot.WEAPON) && ((cheapest == null) || (offer.price() < cheapest.price()) || ((offer.price() == cheapest.price()) && better(offer, cheapest))))
+			{
+				cheapest = offer;
+			}
+		}
+		return cheapest;
+	}
+
+	/**
 	 * Puts on the drops that are better than what it wears, best first. The rest are left for the caller to sell.
 	 * @param gear what it wears; updated in place
 	 * @param drops the pieces that dropped

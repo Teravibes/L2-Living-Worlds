@@ -1588,9 +1588,10 @@ public final class ColdLife
 		// Its class change comes before any shopping, and what it buys cannot eat the money for the way to the class master:
 		// the fees of the whole route stay in the purse and only the rest buys supplies, potions on the way.
 		final long hold = classTripHold(bot, town, context) + questCost(bot, context); // and a pet quest's paid stop (Maria's materials) is saved for
+		final long weaponHold = bridgeHold(bot, town, context); // an unarmed bot's weapon money is not spent on shots
 		if (hold > 0L)
 		{
-			shopAtGrocer(bot, town, context, events, hold);
+			shopAtGrocer(bot, town, context, events, hold + weaponHold);
 		}
 		if (visitClassMaster(bot, town, now, context, events))
 		{
@@ -1602,7 +1603,7 @@ public final class ColdLife
 		}
 		if (hold <= 0L)
 		{
-			shopAtGrocer(bot, town, context, events, 0L);
+			shopAtGrocer(bot, town, context, events, weaponHold);
 		}
 		// No guide here: it shops first, then takes the gatekeeper to a town with one.
 		if ((town.newbieGuide() == null) && visitGuide(bot, town, now, context, events))
@@ -1624,11 +1625,8 @@ public final class ColdLife
 			return;
 		}
 
-		// Gear, piece by piece, with what is left after supplies (none while it saves for a paid quest stop).
-		if (questCost(bot, context) <= 0L)
-		{
-			shopGear(bot, town, context, events, now);
-		}
+		// Gear, piece by piece, with what is left after supplies (while it saves for a paid quest stop, only a stop-gap weapon).
+		shopGear(bot, town, context, events, now, questCost(bot, context) > 0L);
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless
 		sellOldArrows(bot, town, context, events); // and a new bow its arrows
 		// Arrows for the bow it wears now, also its first bow: with none to sell before, the grocer run above still saw it
@@ -1711,7 +1709,7 @@ public final class ColdLife
 			{
 				bot.setGearTier(bot.getGearTier() + 1);
 			}
-			events.add(new DecisionLog.Event(null, "Shopped in " + town.name() + ": " + describe(bought, bot.getGearTier(), LivingSupplies.isMystic(bot.getClassId())) + " for " + DecisionLog.num(bought.cost()) + " adena (keeps " + DecisionLog.num(SupplyPlanner.reserve(bot.getLevel(), spendable, supply)) + " in reserve" + ((hold > 0L) ? (" and " + DecisionLog.num(hold) + " for the way to its class master") : "") + ")"));
+			events.add(new DecisionLog.Event(null, "Shopped in " + town.name() + ": " + describe(bought, bot.getGearTier(), LivingSupplies.isMystic(bot.getClassId())) + " for " + DecisionLog.num(bought.cost()) + " adena (keeps " + DecisionLog.num(SupplyPlanner.reserve(bot.getLevel(), spendable, supply)) + " in reserve" + ((hold > 0L) ? (" and " + DecisionLog.num(hold) + " held back for the way to its class master or a weapon") : "") + ")"));
 		}
 		else
 		{
@@ -5247,6 +5245,16 @@ public final class ColdLife
 				};
 			}
 		}
+		final LivingGear.Change bridge = bridgeChange(bot, town, context, fit, gearOf(bot), adena);
+		if (bridge != null)
+		{
+			return new String[]
+			{
+				"Wears no weapon: can afford " + bridge.piece().name() + " for " + DecisionLog.num(bridge.price()) + " adena until its wished weapon is within reach",
+				null,
+				"gear-" + bridge.piece().itemId()
+			};
+		}
 		if (!affordable.isEmpty())
 		{
 			saveForGrade(bot, ahead, full);
@@ -5607,8 +5615,9 @@ public final class ColdLife
 
 	/**
 	 * Buys gear piece by piece on a town visit (see {@link LivingGear#shop}) and sells what it replaces.
+	 * @param bridgeOnly money is held for a paid quest stop: only the stop-gap weapon of an unarmed bot is bought
 	 */
-	private static void shopGear(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events, long now)
+	private static void shopGear(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events, long now, boolean bridgeOnly)
 	{
 		final GearShop shop = context.gear();
 		if (shop == null)
@@ -5668,9 +5677,14 @@ public final class ColdLife
 			locked.add(LivingGear.Slot.WEAPON);
 			events.add(new DecisionLog.Event(null, "Swapped a Shadow Item Exchange Coupon for " + swap.piece().name() + " in " + town.name() + " (" + bot.getItems().held().getOrDefault(swap.coupon(), 0L) + " coupons left)"));
 		}
+		// An unarmed bot gets a weapon before armor and jewelry spend the money.
+		final long[] bridge = buyBridge(bot, town, context, gear, fit, Math.min(ColdEconomy.MAX_ADENA, adena + sold), locked, events, old);
+		adena -= bridge[0];
+		sold += bridge[1];
+		traded += bridge[2];
 		// The old pieces are sold in the same visit, so their money can buy the next piece now rather than pull it back to
 		// town a minute later: shop again with it until nothing more is affordable.
-		for (int pass = 0; pass < GEAR_SHOP_PASSES; pass++)
+		for (int pass = 0; pass < (bridgeOnly ? 0 : GEAR_SHOP_PASSES); pass++)
 		{
 			final long cash = Math.min(ColdEconomy.MAX_ADENA, adena + sold);
 			// In the town where its piece waits, its own money for the piece is free to spend; anywhere else it stays spoken for.
@@ -5744,7 +5758,10 @@ public final class ColdLife
 				}
 			}
 		}
-		wishFor(bot, town, context, gear, fit, now);
+		if (!bridgeOnly)
+		{
+			wishFor(bot, town, context, gear, fit, now);
+		}
 		if (!broke.isEmpty())
 		{
 			events.add(new DecisionLog.Event(null, "Crystallized its old " + String.join(", ", broke) + ": worth more as crystals than sold to the vendor"));
@@ -5766,6 +5783,134 @@ public final class ColdLife
 		EconomyLedger.get().money(EconomyLedger.Flow.TRADER_SALES, bot, town.name(), traded);
 		bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, Math.max(0L, adena + sold)));
 		setGear(bot, gear, shop);
+	}
+
+	/** @return what the bridge weapon is bought from in this town: the shops and the second-hand stock (the one list the errand and the purchase both use) */
+	private static List<LivingGear.Offer> bridgeOffers(ColdBot bot, GearShop shop, Town town, Context context)
+	{
+		return withUsed(offersIn(shop, town), town, context, shop);
+	}
+
+	/** @return the money a bot can put toward a bridge weapon: its cash less what it owes the Merchant for a gear order and what is held for a paid quest stop */
+	private static long bridgeCash(ColdBot bot, long cash, Context context)
+	{
+		long owed = 0L;
+		final Workshop workshop = context.workshop();
+		if ((workshop != null) && (workshop.gearParams() != null) && !isMerchant(bot))
+		{
+			final GearOrders.Order order = workshop.gearOrder(bot.getId());
+			if ((order != null) && (order.state() != GearOrders.State.WISH))
+			{
+				owed = order.due(); // as upgradeBudget: spoken for
+			}
+		}
+		return Math.max(0L, cash - owed - questCost(bot, context));
+	}
+
+	/**
+	 * The stop-gap weapon an unarmed bot (its shadow weapon wore out) can buy in this town, or null: the best it can afford above its
+	 * reserve, else the cheapest it can afford out of its reserve (a player never hunts without a weapon). Not where it can swap a coupon
+	 * for one. A coupon holder in a town that cannot swap buys the cheapest only, so it spends no real money before it reaches an exchange.
+	 * shortcut: a coupon holder is not routed to an exchange town; it bridges with the cheapest weapon until it happens to shop in one
+	 * @param gear what it wears; the bridge is put on in it
+	 * @param cash what it has (the errand: its purse less the supplies it buys first)
+	 */
+	private static LivingGear.Change bridgeChange(ColdBot bot, Town town, Context context, LivingGear.Fit fit, Map<LivingGear.Slot, Integer> gear, long cash)
+	{
+		final GearShop shop = context.gear();
+		return (shop == null) ? null : bridgeChange(bot, town, context, fit, gear, cash, bridgeOffers(bot, shop, town, context));
+	}
+
+	/** {@link #bridgeChange} from these offers. */
+	private static LivingGear.Change bridgeChange(ColdBot bot, Town town, Context context, LivingGear.Fit fit, Map<LivingGear.Slot, Integer> gear, long cash, List<LivingGear.Offer> offers)
+	{
+		final GearShop shop = context.gear();
+		if ((shop == null) || (town == null) || isMerchant(bot) || (gear.get(LivingGear.Slot.WEAPON) != null) || (couponPick(bot, town, context, gear, fit) != null))
+		{
+			return null;
+		}
+		final boolean coupons = weaponCover(bot, town, context, gear, fit) == GearRules.Cover.COUPONS; // it holds coupons and this town cannot swap them
+		final long budget = coupons ? 0L : Math.max(0L, upgradeBudget(bot, cash, context) - bot.getGradeReserve() - questCost(bot, context));
+		return LivingGear.bridgeWeapon(gear, fit, bot.getLevel(), budget, bridgeCash(bot, cash, context), offers, shop.items());
+	}
+
+	/** @return the price of the cheapest weapon an unarmed bot could bridge with here, to hold back from the grocer; 0 when it wears one or can afford none */
+	private static long bridgeHold(ColdBot bot, Town town, Context context)
+	{
+		final GearShop shop = context.gear();
+		if ((shop == null) || isMerchant(bot))
+		{
+			return 0L;
+		}
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		if ((gear.get(LivingGear.Slot.WEAPON) != null) || (couponPick(bot, town, context, gear, fit) != null))
+		{
+			return 0L;
+		}
+		final LivingGear.Offer cheapest = LivingGear.cheapestWeapon(gear, fit, bot.getLevel(), bridgeCash(bot, bot.getAdena(), context), bridgeOffers(bot, shop, town, context), shop.items());
+		if (cheapest == null)
+		{
+			return 0L;
+		}
+		// Survival first: its first Scroll of Escape and its potion floor are still bought; only what is left above them is held for the weapon.
+		final SupplyPlanner.Prices prices = pricesFor(bot, context);
+		final long floor = (Math.max(0L, SupplyPlanner.MIN_ESCAPES - bot.getEscapes()) * prices.escape()) + (Math.max(0L, SupplyPlanner.potionFloor(supplyFor(bot, context)) - bot.getPotions()) * prices.potion());
+		return Math.min(cheapest.price(), Math.max(0L, bot.getAdena() - floor));
+	}
+
+	/**
+	 * Buys the stop-gap weapon of {@link #bridgeChange} on a town visit, before armor and jewelry spend the money. The wish stays and replaces it
+	 * later through the normal upgrade path (the bridge is sold like any replaced piece). The weapon slot is locked for the visit.
+	 * shortcut: a piece the bridge displaces (a two-hander over a shield) goes to the vendor or trader, not the clan warehouse or a crystallizer; a class with a shield wears one-handers, so it does not occur, upgrade if it does.
+	 * @param cash its adena once the sales are counted
+	 * @return what it paid, what the displaced pieces sold for, and of that what the trader paid (all 0 when it bought nothing)
+	 */
+	private static long[] buyBridge(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, long cash, Set<LivingGear.Slot> locked, List<DecisionLog.Event> events, List<String> old)
+	{
+		final long[] none = new long[3];
+		final GearShop shop = context.gear();
+		if ((shop == null) || locked.contains(LivingGear.Slot.WEAPON))
+		{
+			return none;
+		}
+		final List<LivingGear.Offer> inShops = offersIn(shop, town);
+		LivingGear.Change change = bridgeChange(bot, town, context, fit, gear, cash);
+		if (change == null)
+		{
+			return none;
+		}
+		boolean usedStock = false;
+		if (usedHere(usedOffers(inShops, bridgeOffers(bot, shop, town, context)), change))
+		{
+			usedStock = context.storage().buyUsed(bot, town.name(), change.piece().itemId(), change.price());
+			if (!usedStock && !alsoSold(inShops, change))
+			{
+				// Gone from the stock and no shop sells it at that price: its old state back, and the best the shops sell instead.
+				undo(gear, change, shop.items());
+				change = bridgeChange(bot, town, context, fit, gear, cash, inShops);
+				if (change == null)
+				{
+					return none;
+				}
+			}
+		}
+		locked.add(LivingGear.Slot.WEAPON);
+		final boolean outOfReserve = change.price() > Math.max(0L, upgradeBudget(bot, cash, context) - bot.getGradeReserve() - questCost(bot, context));
+		events.add(new DecisionLog.Event(null, "Wore no weapon: bought " + LivingGear.describe(change, fit) + (usedStock ? " second-hand" : "") + " in " + town.name() + " for " + DecisionLog.num(change.price()) + " adena as a stop-gap" + (outOfReserve ? " (out of its reserve: a bot never hunts unarmed)" : "")));
+		final long[] result = { change.price(), 0L, 0L };
+		for (int itemId : change.removed())
+		{
+			final LivingGear.Piece piece = shop.items().piece(itemId);
+			if (piece != null)
+			{
+				old.add(piece.name());
+				final long[] paid = sellOldPiece(bot, itemId, piece, town, context);
+				result[1] += paid[0];
+				result[2] += paid[1];
+			}
+		}
+		return result;
 	}
 
 	/** Takes a piece back off and puts on again what it replaced (in its own slot, a full-body chest's legs, a two-hander's shield). */

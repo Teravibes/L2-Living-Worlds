@@ -120,6 +120,7 @@ public class LivingTravelTest
 		testTravelLeg();
 		testTownTripWithScroll();
 		testWalkWithoutScroll();
+		testAreaWalks();
 		testAfkAndStuck();
 		testErrandPosition();
 		testStarterZone();
@@ -250,6 +251,34 @@ public class LivingTravelTest
 		check("a level 18 skips the wide zone it has outgrown", (older != null) && "Next Field".equals(older.zone().name()));
 		final GoalPlanner.Plan low = GoalPlanner.plan(new GoalPlanner.View(14, 1_000_000L, 10L, 5000L, 2L, 0, true, "Low Field", 6, 12, "Next Field", null, null, null, null, null, null, null, 13), prices(), params);
 		check("the planner moves it on at the same level", low.considered().stream().anyMatch(c -> (c.goal() == GoalPlanner.Goal.RELOCATE) && (c.blocker() == null)));
+	}
+
+	/** A hunter that moves to another area of its own ground walks there; a different ground, or a town errand, still goes through town. */
+	private static void testAreaWalks() throws Exception
+	{
+		final String town = "<town name=\"Alpha\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/><grocer npcId=\"2\" x=\"0\" y=\"100\" z=\"0\"/></town>";
+		final String one = "<zone name=\"Vale: Area 1\" ground=\"Vale\" minLevel=\"20\" maxLevel=\"24\"><spot x=\"5000\" y=\"0\" z=\"0\"/></zone>";
+		final ZoneCatalog sameGround = ZoneCatalog.parse("<zones>" + town + one + "<zone name=\"Vale: Area 2\" ground=\"Vale\" minLevel=\"28\" maxLevel=\"32\"><spot x=\"9000\" y=\"0\" z=\"0\"/></zone></zones>");
+		final ZoneCatalog otherGround = ZoneCatalog.parse("<zones>" + town + one + "<zone name=\"Hills\" minLevel=\"28\" maxLevel=\"32\"><teleport town=\"Alpha\" x=\"50000\" y=\"0\" z=\"0\" fee=\"2000\"/><spot x=\"52000\" y=\"0\" z=\"0\"/></zone></zones>");
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 4.0, 8, 300_000L, 2500.0);
+		final ColdLife.Context walkContext = new ColdLife.Context(sameGround, supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7));
+		final ColdBot walker = bot(30, "Vale: Area 1", 100_000L, 10L, 2L, 5000);
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		ColdLife.advance(walker, 0L, 0L, walkContext, events);
+		check("an outgrown bot walks to the next area of its ground: no town, no fee, the walk on the real distance", ColdLife.TO_ZONE.equals(walker.getActivity()) && "Vale: Area 2".equals(walker.getZone()) && (walker.getTown() == null)
+			&& (walker.getAdena() == 100_000L) && (walker.getEscapes() == 2L) && walker.getLeg().from().equals(new Point(5000, 0, 0)) && walker.getLeg().to().equals(new Point(9000, 0, 0)) && (walker.getLeg().durationMs() == TravelLeg.walk(new Point(5000, 0, 0), new Point(9000, 0, 0), 0L, travel.moveSpeed()).durationMs()));
+		check("and says so", events.stream().anyMatch(e -> e.text().startsWith("Walks on from Vale: Area 1 to Vale: Area 2") && e.text().contains("no trip to town")));
+		ColdLife.advance(walker, walker.getLeg().endAt(), walker.getLeg().endAt(), walkContext, events);
+		check("it hunts on arrival", ColdLife.HUNTING.equals(walker.getActivity()) && "Vale: Area 2".equals(walker.getZone()));
+
+		final ColdLife.Context hopContext = new ColdLife.Context(otherGround, supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7));
+		final ColdBot hopper = bot(30, "Vale: Area 1", 100_000L, 10L, 2L, 5000);
+		ColdLife.advance(hopper, 0L, 0L, hopContext, new ArrayList<>());
+		check("another ground still goes through town", ColdLife.ESCAPING.equals(hopper.getActivity()) || ColdLife.WALKING_TO_TOWN.equals(hopper.getActivity()));
+
+		final ColdBot needy = bot(30, "Vale: Area 1", 100_000L, 0L, 2L, 5000);
+		ColdLife.advance(needy, 0L, 0L, walkContext, new ArrayList<>());
+		check("a bot out of potions goes to town for them, not straight to the next area", (ColdLife.ESCAPING.equals(needy.getActivity()) || ColdLife.WALKING_TO_TOWN.equals(needy.getActivity())) && "Vale: Area 1".equals(needy.getZone()));
 	}
 
 	private static ZoneCatalog catalog() throws Exception

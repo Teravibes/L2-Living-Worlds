@@ -1167,6 +1167,11 @@ public final class ColdLife
 		bot.setGoal(goalLabel(plan.chosen().goal()));
 		events.add(new DecisionLog.Event(planKey(plan), GoalPlanner.describe(plan)));
 
+		if (areaWalk(bot, zone, betterZone, plan, now, context, events, moveReason))
+		{
+			return;
+		}
+
 		// Its off-hours (DowntimePercent): a hunter that has nothing else in town goes there anyway and hangs out (see finishErrands).
 		final long offUntil = (bot.getParty() == 0L) ? offDutyUntil(bot.getId(), now) : 0L;
 		final boolean offTrip = (offUntil - now) >= DOWNTIME_TRIP_MIN_MS; // a window nearly over is not worth a scroll or a fee
@@ -1210,6 +1215,44 @@ public final class ColdLife
 			bot.setLeg(walk);
 			events.add(new DecisionLog.Event(null, ((bot.getEscapes() > 0) ? (town.name() + " is close, so walks there") : ("Has no Scroll of Escape, so walks to " + town.name())) + " (about " + minutes(walk.durationMs()) + ")"));
 		}
+	}
+
+	/**
+	 * A bot whose only reason to leave its area is a better area of the same ground walks there on foot, on the real distance, without
+	 * the trip to town and the gatekeeper's fee (the same walking leg a trip from town ends in, so a hot bot walks it as it walks any zone leg).
+	 * A bot with a town errand, a party, water or more than a zone walk between the areas goes through town as before.
+	 * // shortcut: only the planner's relocate goal walks (a town visit still picks its area through the gatekeeper), and the chooser still prices the area as a gatekeeper trip, upgrade if poor bots miss moves.
+	 * @return whether it set off
+	 */
+	private static boolean areaWalk(ColdBot bot, Zone zone, String betterZone, GoalPlanner.Plan plan, long now, Context context, List<DecisionLog.Event> events, String moveReason)
+	{
+		final ZoneCatalog catalog = context.catalog();
+		final Zone target = (betterZone == null) ? null : catalog.zone(betterZone);
+		if ((zone == null) || (target == null) || (plan.chosen().goal() != GoalPlanner.Goal.RELOCATE) || !plan.chosen().available() || (bot.getParty() != 0L)
+			|| target.name().equals(zone.name()) || !target.ground().equals(zone.ground()) || plan.considered().stream().anyMatch(c -> (c.goal() == GoalPlanner.Goal.TOWN) && c.available()))
+		{
+			return false;
+		}
+		final Point from = point(bot);
+		Point spot = null;
+		for (Point candidate : target.spots())
+		{
+			if ((spot == null) || (candidate.distance(from) < spot.distance(from)))
+			{
+				spot = candidate;
+			}
+		}
+		if ((spot == null) || (spot.distance(from) > ZoneChooser.WALK_RANGE) || !catalog.sameLand(from, spot))
+		{
+			return false;
+		}
+		countMove(context.occupancy(), zone.name(), target.name());
+		bot.setWalkedFrom(null);
+		bot.setZone(target.name());
+		bot.setActivity(TO_ZONE);
+		bot.setLeg(TravelLeg.walk(from, spot, now, context.travel().moveSpeed()));
+		events.add(new DecisionLog.Event(null, "Walks on from " + zone.name() + " to " + target.name() + target.levelsText() + ", the same ground, no trip to town" + ((moveReason == null) ? "" : (": " + moveReason))));
+		return true;
 	}
 
 	private static void arriveInTown(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean escaped)

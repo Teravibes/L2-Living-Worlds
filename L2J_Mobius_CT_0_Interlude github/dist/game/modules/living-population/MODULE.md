@@ -61,6 +61,12 @@ ground ("im at Cruma Tower"), never "Cruma Tower: Area 2"; the decision log keep
 (for example "Cruma Tower") is moved at load to the area of that ground that suits its level, or Area 1 (the entrance), and the
 list of moved names is logged once at start.
 
+**Moving between areas**: a hunter whose only reason to move is a better area of its own ground (outgrown, crowded, a death, a
+quest) walks there on foot on the real distance, with no trip to town and no gatekeeper fee, cold and hot alike (the same walking
+leg a trip from town ends in; a hot bot walks it with its usual route finding). It still goes through town when it has any town
+errand (supplies, selling, gear), is in a party, the next area is farther than a zone walk (`ZoneChooser.WALK_RANGE`) or water lies
+between, and a move to another ground still goes through the gatekeeper.
+
 **How the areas are cut** (constants at the top of the clustering section of `tools/build_living_zones.py`; the maintainer
 tunes them and regenerates):
 

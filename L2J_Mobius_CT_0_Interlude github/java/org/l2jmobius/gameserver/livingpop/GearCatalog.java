@@ -134,7 +134,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		public boolean augmentable(int weaponId)
 		{
 			final ItemTemplate item = ItemData.getInstance().getTemplate(weaponId);
-			return (item instanceof Weapon) && AbstractRefinePacket.augmentable(item);
+			return (item instanceof Weapon) && (item.getDuration() < 0) && AbstractRefinePacket.augmentable(item); // a shadow weapon has a duration (isValid checks the item's mana for real players)
 		}
 
 		@Override

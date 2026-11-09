@@ -316,9 +316,9 @@ public abstract class AbstractRefinePacket extends ClientPacket
 	 */
 	public static boolean augmentable(ItemTemplate template)
 	{
-		if (template.isHeroItem() || template.isCommon() || (template.getDuration() >= 0) || template.isEtcItem())
+		if (template.isHeroItem() || template.isCommon() || template.isEtcItem())
 		{
-			return false; // hero, common, shadow, or not gear
+			return false; // hero, common, or not gear (shadow and time limited are item instance state, checked by isValid)
 		}
 		
 		if (template.isPvpItem() && !PlayerConfig.ALT_ALLOW_AUGMENT_PVP_ITEMS)

@@ -5749,7 +5749,8 @@ public class LivingTravelTest
 		check("no stone it can use gives none", (Augments.usableStone(Map.of(8762, 1L), 60, rules) == 0) && (Augments.usableStone(Map.of(8733, 0L), 60, rules) == 0));
 		check("a weapon of its grade with a far grade is kept, one a grade behind or about to be replaced is not", Augments.keeps(2, 2, 46, 52, 5, false) && !Augments.keeps(1, 2, 46, 52, 5, false) && !Augments.keeps(2, 2, 50, 52, 5, false) && !Augments.keeps(2, 2, 46, 52, 5, true) && Augments.keeps(5, 5, 80, 0, 5, false));
 		check("it plans the stone and the fee, none for a weapon that cannot be augmented or already is", (Augments.plan(100, false, Map.of(8723, 1L), 46, rules).equals(new Augments.Plan(8723, 2130, 20))) && (Augments.plan(102, false, Map.of(8723, 1L), 46, rules) == null) && (Augments.plan(100, true, Map.of(8723, 1L), 46, rules) == null) && (Augments.plan(100, false, Map.of(), 46, rules) == null));
-		check("it keeps the stone and the gemstones it has, nothing for a weapon that cannot take them", Augments.keep(100, false, Map.of(8723, 3L, 2130, 7L), 46, rules).equals(Map.of(8723, 1L, 2130, 7L)) && Augments.keep(102, false, Map.of(8723, 1L), 46, rules).isEmpty() && Augments.keep(100, true, Map.of(8723, 1L), 46, rules).isEmpty());
+		check("it keeps one stone and the fee's gemstones (no more), nothing for a weapon that cannot take them or has one", Augments.keep(100, false, Map.of(8723, 3L, 8762, 1L, 2130, 27L), 46, rules, 50L, 0L).equals(Map.of(8723, 1L, 2130, 20L)) && Augments.keep(102, false, Map.of(8723, 1L), 46, rules, 50L, 9999L).isEmpty() && Augments.keep(100, true, Map.of(8723, 1L), 46, rules, 50L, 9999L).isEmpty());
+		check("a plan it cannot pay the fee for keeps nothing", Augments.keep(100, false, Map.of(8723, 1L, 2130, 5L), 46, rules, 50L, 700L).isEmpty() && Augments.keep(100, false, Map.of(8723, 1L), 46, rules, 0L, 9999L).isEmpty() && Augments.keep(100, false, Map.of(2130, 20L), 46, rules, 50L, 9999L).isEmpty());
 		check("the augmentation counts for the weapon it was made on only", (Augments.bonus(100, 100, 5, rules)[0] == 10.0) && (Augments.bonus(101, 100, 5, rules)[0] == 0.0) && (Augments.bonus(100, 100, 0, rules)[0] == 0.0));
 
 		// The errand, with the town trader's gemstones in stock.
@@ -5887,6 +5888,18 @@ public class LivingTravelTest
 		ColdLife.augmentWeapon(buyer, smithy, context, buyLog);
 		check("no gemstones in stock: it waits and keeps its stone", (buyer.getAugId() == 0) && (buyer.getItems().held().getOrDefault(8723, 0L) == 1L) && (buyer.getAdena() == 100_000L));
 		check("what it holds is kept, not sold", ColdLife.keep(buyer, context).equals(Map.of(8723, 1L, 2130, 5L)));
+		// One planned augment keeps exactly that many stones and gems; the rest is sold. No plan keeps none.
+		final ColdBot planned = bot(46, "Near Woods", 100_000L, 10L, 2L, 5000);
+		planned.setGear("weapon:100,chest:20");
+		planned.getItems().takeIn(8723, 4L);
+		planned.getItems().takeIn(8733, 2L);
+		planned.getItems().takeIn(2130, 27L);
+		check("one planned augment keeps one stone and the fee's 20 gemstones, the rest is sold", ColdLife.keep(planned, context).equals(Map.of(8733, 1L, 2130, 20L)));
+		final ColdBot unplanned = bot(46, "Near Woods", 100_000L, 10L, 2L, 5000);
+		unplanned.setGear("weapon:100,chest:20");
+		unplanned.getItems().takeIn(2130, 27L);
+		unplanned.getItems().takeIn(8762, 3L);
+		check("no usable stone, no plan: it keeps none of the gemstones or stones", ColdLife.keep(unplanned, context).isEmpty());
 		stock.put(2130, 30L);
 		ColdLife.augmentWeapon(buyer, smithy, context, buyLog);
 		check("it buys the 15 gemstones it lacks (50 each) and augments", (buyer.getAugWeapon() == 100) && (buyer.getAdena() == (100_000L - 750L)) && (stock.get(2130) == 15L) && buyer.getItems().held().isEmpty());

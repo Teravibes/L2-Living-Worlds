@@ -105,32 +105,38 @@ public final class Augments
 	}
 
 	/**
-	 * What a bot holds back from selling for augmenting its weapon: its best usable Life Stone and the gemstones of the fee
-	 * it already has. Nothing when the weapon cannot be augmented or already is.
+	 * What a bot holds back from selling for its next augmentation, and nothing more: the one Life Stone of its {@link #plan}
+	 * and the gemstones of the fee it holds, and only when it can complete the plan, that is when it holds the whole fee or can
+	 * pay for the gemstones it lacks. Otherwise the stones sell like other loot, so the stores stock them.
+	 * shortcut: whether the town trader has the missing gemstones in stock is not asked (the keep has no town), so a bot that can
+	 * pay but finds none keeps its stone and gemstones; upgrade by passing the stock when the keep knows the bot's town.
 	 * @param weaponId the weapon it wears (0 for none)
 	 * @param augmented whether that weapon is augmented
 	 * @param held what it holds
 	 * @param level its level
 	 * @param rules the server's rules
+	 * @param gemstonePrice what one gemstone of the fee costs it at the trader (0 when the trader does not sell it)
+	 * @param budget the adena it may spend on the fee
 	 * @return item id to how many it keeps
 	 */
-	public static Map<Integer, Long> keep(int weaponId, boolean augmented, Map<Integer, Long> held, int level, Rules rules)
+	public static Map<Integer, Long> keep(int weaponId, boolean augmented, Map<Integer, Long> held, int level, Rules rules, long gemstonePrice, long budget)
 	{
 		final Map<Integer, Long> keep = new HashMap<>();
-		if ((weaponId <= 0) || augmented || !rules.augmentable(weaponId))
+		final Plan plan = plan(weaponId, augmented, held, level, rules);
+		if (plan == null)
 		{
 			return keep;
 		}
-		final int stone = usableStone(held, level, rules);
-		if (stone > 0)
+		final long have = held.getOrDefault(plan.gemstoneId(), 0L);
+		final long missing = Math.max(0L, plan.gemstones() - have);
+		if ((missing > 0L) && ((gemstonePrice <= 0L) || ((gemstonePrice * missing) > budget)))
 		{
-			keep.put(stone, 1L);
-			final int gem = rules.gemstoneId(weaponId);
-			final long have = held.getOrDefault(gem, 0L);
-			if ((gem > 0) && (have > 0L))
-			{
-				keep.put(gem, Math.min(have, rules.gemstones(weaponId)));
-			}
+			return keep; // it cannot complete the plan: nothing is held back
+		}
+		keep.put(plan.stoneId(), 1L);
+		if (have > 0L)
+		{
+			keep.put(plan.gemstoneId(), Math.min(have, plan.gemstones()));
 		}
 		return keep;
 	}

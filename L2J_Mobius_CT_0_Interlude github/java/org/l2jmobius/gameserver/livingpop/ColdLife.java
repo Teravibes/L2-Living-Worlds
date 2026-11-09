@@ -6121,12 +6121,12 @@ public final class ColdLife
 		final Augments.Rules augments = ((shop != null) && _augments) ? shop.augments() : null;
 		if ((augments != null) && (bot.getGear() != null))
 		{
-			// A Life Stone it can use on its weapon, and the gemstones of the fee it has, are not sold: the weapon is augmented in a town with a Blacksmith.
+			// The one Life Stone of its next augmentation, and the gemstones of the fee it holds, are not sold, when it can complete it (it holds or can pay the whole fee): the weapon is augmented in a town with a Blacksmith.
 			// Only while it expects to keep that weapon by its grade and the grade horizon (the shopping wish is left out here: keep() runs on every pickup). Otherwise they sell like loot.
 			// shortcut: a stone is not held back for a later weapon of its band, upgrade by keeping it once the next grade's weapon is bought
 			final int weapon = gearOf(bot).getOrDefault(LivingGear.Slot.WEAPON, 0);
 			final boolean stays = Augments.keeps(LivingGear.weaponGrade(gearOf(bot), shop.items()), LivingGear.allowedGrade(bot.getLevel()), bot.getLevel(), LivingGear.nextGradeLevel(bot.getLevel()), storage.futureGearLevels(), false);
-			(stays ? Augments.keep(weapon, bot.getAugWeapon() == weapon, held, bot.getLevel(), augments) : Map.<Integer, Long> of()).forEach((itemId, count) -> keep.merge(itemId, count, Long::sum));
+			(stays ? Augments.keep(weapon, bot.getAugWeapon() == weapon, held, bot.getLevel(), augments, storage.usedPrice(augments.gemstoneId(weapon)), upgradeBudget(bot, bot.getAdena(), context)) : Map.<Integer, Long> of()).forEach((itemId, count) -> keep.merge(itemId, count, Long::sum));
 		}
 		if ((shop != null) && (bot.getGear() != null))
 		{

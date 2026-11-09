@@ -6018,6 +6018,16 @@ public class LivingTravelTest
 		final ColdBot strayed = bot(68, "Valley of Saints", 1_000_000L, 0L, 0L, 0);
 		strayed.getItems().takeIn(BeastFeeding.GOLDEN_SPICE, 5);
 		check("a cold bot has its tamed beast's buffs only with spices on a farm ground", ColdLife.beastFed(keeper, farmCatalog) && !ColdLife.beastFed(spiceless, farmCatalog) && !ColdLife.beastFed(strayed, farmCatalog));
+		final ColdBot stored = bot(68, "Wild Beast Pastures: Area 1", 1_000_000L, 0L, 0L, 0);
+		stored.setKillRate(3.0);
+		stored.setIncomeRate(100000.0);
+		stored.setItems(BotItems.decode(null, BeastFeeding.GOLDEN_SPICE + ":100"));
+		check("spices kept in the warehouse still feed the beast and count against the buy", ColdLife.beastFed(stored, farmCatalog) && (ColdLife.spicesToBuy(stored, farmLife, 50L) == 0L));
+		final ZoneCatalog.Zone pasture = farmCatalog.zone("Wild Beast Pastures: Area 1");
+		final ZoneChooser.Situation fine = new ZoneChooser.Situation(68, "Elf", pasture, farmCatalog.town("Rune"), 1_000_000L, null, 0, null, false, true, null, zone -> 1.0);
+		final ZoneChooser.Situation losing = new ZoneChooser.Situation(68, "Elf", pasture, farmCatalog.town("Rune"), 1_000_000L, null, 0, null, false, true, null, zone -> -1.0);
+		final ZoneChooser.Situation warned = new ZoneChooser.Situation(68, "Elf", pasture, farmCatalog.town("Rune"), 1_000_000L, null, 0, null, false, true, "Wild Beast Pastures", zone -> 1.0);
+		check("the area-walk cooldown never holds a bot in a zone it loses experience in, or died in", !ColdLife.mustLeave(fine, pasture) && ColdLife.mustLeave(losing, pasture) && ColdLife.mustLeave(warned, pasture));
 		check("it buys nothing away from the farm or with no kills known", (BeastFeeding.toBuy(false, 3.0, 1000.0, 50L, 100.0, 0L, 100000L) == 0L) && (BeastFeeding.toBuy(true, 0.0, 1000.0, 50L, 100.0, 0L, 100000L) == 0L));
 		check("it buys an hour of spices when the buffs pay, none when kills are worth too little", (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 0L, 100000L) == 90L) && (BeastFeeding.toBuy(true, 3.0, 10.0, 50L, 100.0, 0L, 100000L) == 0L));
 		check("the budget, the purse and the stock it holds cut the buy", (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 40.0, 0L, 100000L) == 40L) && (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 0L, 1000L) == 20L) && (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 85L, 100000L) == 5L));

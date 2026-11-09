@@ -1050,7 +1050,7 @@ public final class ColdLife
 	/** @return whether a cold bot has a tamed beast's buffs now: it holds Golden Spice and hunts a Beast Farm ground (a hot bot has its real beast) */
 	public static boolean beastFed(ColdBot bot, ZoneCatalog catalog)
 	{
-		return BeastFeeding.enabled() && !bot.isHotLock() && (bot.getItems().carried().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L) > 0L) && huntsBeastFarm(bot, catalog);
+		return BeastFeeding.enabled() && !bot.isHotLock() && (bot.getItems().held().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L) > 0L) && huntsBeastFarm(bot, catalog);
 	}
 
 	/**
@@ -1060,7 +1060,7 @@ public final class ColdLife
 	 */
 	private static void feedColdBeast(ColdBot bot, long elapsedMs, Context context)
 	{
-		final long held = bot.getItems().carried().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L);
+		final long held = bot.getItems().held().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L);
 		if (!BeastFeeding.enabled() || bot.isHotLock() || (held <= 0L) || (elapsedMs <= 0L) || !huntsBeastFarm(bot, context.catalog()))
 		{
 			return;
@@ -1307,7 +1307,7 @@ public final class ColdLife
 		if (zone.suits(bot.getLevel()))
 		{
 			final ZoneChooser.Situation here = situation(bot, zone, townFor(bot, zone, catalog), SupplyPlanner.spendable(purse(bot), context.supply().reserveFloor()), now, context);
-			if (!here.warns(zone) && !here.avoids(zone))
+			if (!mustLeave(here, zone))
 			{
 				if ((now - bot.getAreaWalkAt()) < AREA_WALK_COOLDOWN_MS)
 				{
@@ -1330,6 +1330,12 @@ public final class ColdLife
 		bot.setLeg(TravelLeg.walk(from, spot, now, context.travel().moveSpeed()));
 		events.add(new DecisionLog.Event(null, "Walks on from " + zone.name() + " to " + target.name() + target.levelsText() + ", the same ground, no trip to town" + ((moveReason == null) ? "" : (": " + moveReason))));
 		return true;
+	}
+
+	/** @return whether a hard exit holds in the zone, which no cooldown waits out: a death warning, an avoided area, or a loss of more experience than it earns (ZoneChooser.leaveReason) */
+	public static boolean mustLeave(ZoneChooser.Situation here, Zone zone)
+	{
+		return here.warns(zone) || here.avoids(zone) || (here.worth(zone) < 0.0);
 	}
 
 	/** How long after an area walk a bot whose area still fits waits before it walks to another. */
@@ -7107,7 +7113,7 @@ public final class ColdLife
 			return 0L;
 		}
 		final double perKill = bot.getIncomeRate() / (bot.getKillRate() * 60.0);
-		return BeastFeeding.toBuy(true, bot.getKillRate(), perKill * (1.0 + POTION_EXP_WEIGHT), price, (bot.getIncomeRate() * POTION_SPEND_SHARE) / price, bot.getItems().carried().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L), bot.getAdena());
+		return BeastFeeding.toBuy(true, bot.getKillRate(), perKill * (1.0 + POTION_EXP_WEIGHT), price, (bot.getIncomeRate() * POTION_SPEND_SHARE) / price, bot.getItems().held().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L), bot.getAdena());
 	}
 
 	/** @return the most potions an hour this bot drinks: what it can afford once it has earned, else the flat habit for its class */

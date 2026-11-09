@@ -4179,11 +4179,11 @@ public final class ColdLife
 	 * @param bot the bot, leaving {@code town} on foot
 	 * @param town the town it leaves
 	 * @param random the dice
+	 * @param crystals the B-grade crystals it holds: the row's count for a cold bot, the live bag's for a hot one
 	 * @return whether this lord rents a wyvern for the trip: it leads the clan that owns this town's castle, the castle is open, it owns a strider of level 55 and holds the fee, and the dice say so
 	 */
-	public static boolean wantsWyvern(ColdBot bot, String town, Random random)
+	public static boolean wantsWyvern(ColdBot bot, String town, Random random, long crystals)
 	{
-		final long crystals = bot.isHotLock() ? bot.getItems().carried().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L) : bot.getItems().held().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L);
 		final String castle = ClanHooks.castleTown(bot);
 		return (castle != null) && castle.equals(town) && BotMounts.canRentWyvern(true, ClanHooks.wyvernOpen(bot), bugleOf(bot) != 0, bot.getPetLevel(), crystals) && (random.nextDouble() < BotMounts.WYVERN_CHANCE);
 	}
@@ -5097,8 +5097,8 @@ public final class ColdLife
 			default:
 			{
 				start = point(bot); // sets off on foot from where it finished its errands
-				// A castle lord sometimes rents a wyvern for a trip on foot from its castle town. A hot lord rents it at the Wyvern Manager itself (HotColdHandoff.step), the script takes the crystals and the capture reads them back.
-				flies = !bot.isHotLock() && wantsWyvern(bot, town.name(), context.random());
+				// A castle lord sometimes rents a wyvern for a trip on foot from its castle town. A hot lord rents it at the Wyvern Manager itself (HotColdHandoff.step, the same way out), the script takes the crystals and the capture reads them back.
+				flies = !bot.isHotLock() && wantsWyvern(bot, town.name(), context.random(), bot.getItems().held().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L));
 				if (flies)
 				{
 					bot.getItems().remove(BotMounts.WYVERN_CRYSTAL, BotMounts.WYVERN_FEE); // paid up front
@@ -5115,6 +5115,24 @@ public final class ColdLife
 		bot.setTown(null);
 		bot.setActivity(TO_ZONE);
 		bot.setLeg(TravelLeg.walk(start, spot, now, flies ? BotMounts.WYVERN_SPEED : travelSpeed(bot, context.travel().moveSpeed())));
+		bot.setFlightEnd(flies ? bot.getLeg().endAt() : 0L);
+	}
+
+	/**
+	 * A cold lord that paid for a flight goes hot before it lands: the live character rides its strider on from where it stands, so the fee goes back to its bag.
+	 * @return whether it was refunded
+	 */
+	public static boolean refundFlight(ColdBot bot, long now)
+	{
+		if ((bot.getFlightEnd() <= now) || !TO_ZONE.equals(bot.getActivity()))
+		{
+			bot.setFlightEnd(0L);
+			return false;
+		}
+		bot.setFlightEnd(0L);
+		bot.getItems().takeIn(BotMounts.WYVERN_CRYSTAL, BotMounts.WYVERN_FEE);
+		EconomyLedger.get().move(EconomyLedger.Move.WYVERN_REFUNDS, bot.getTown(), BotMounts.WYVERN_CRYSTAL, BotMounts.WYVERN_FEE, 0L);
+		return true;
 	}
 
 	/**

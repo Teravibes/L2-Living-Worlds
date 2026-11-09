@@ -68,6 +68,7 @@ public class ColdBot
 	private long _questExp; // quest reward waiting for the live character of a hot bot (holdQuestReward); not saved
 	private long _questSp;
 	private volatile long _charId;
+	private volatile long _flightEnd; // when the wyvern flight it paid for ends, 0 for none (not saved)
 	private volatile long _clanId; // its real clan, 0 for none (not saved: LivingClans reads it from the server's clan membership at start)
 	private volatile BotTraits _traits; // its personality, saved in stats_json; rolled from its id the first time it is asked for
 	private final PartyHistory _partners = new PartyHistory(); // who it partied with, saved in stats_json
@@ -373,6 +374,17 @@ public class ColdBot
 	public void setWalkedFrom(String town)
 	{
 		_walkedFrom = town;
+	}
+
+	/** @return when the wyvern flight it paid for ends (the leg's end on the sim clock), 0 for none; not saved */
+	public long getFlightEnd()
+	{
+		return _flightEnd;
+	}
+
+	public void setFlightEnd(long end)
+	{
+		_flightEnd = end;
 	}
 
 	public void setKillRate(double killsPerMinute)

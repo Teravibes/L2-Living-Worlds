@@ -109,4 +109,26 @@ public final class BotMounts
 	{
 		return (price <= 0L) ? 0L : Math.min(Math.max(0L, FOOD_STOCK - have), Math.max(0L, adena) / price);
 	}
+
+	/**
+	 * @param lord whether it leads a castle clan now
+	 * @param count the B-grade crystals in its live bag
+	 * @return how many of them the bag review may sell: all but the fee of one ride for a lord, all of them for the rest
+	 */
+	public static long wyvernCrystalsToSell(boolean lord, long count)
+	{
+		return Math.max(0L, count) - wyvernCrystalsToKeep(lord, count);
+	}
+
+	/**
+	 * @param given whether the row handed its crystals to the live character at heat-up
+	 * @param lord whether it leads a castle clan now
+	 * @param live the B-grade crystals the live bag holds at capture
+	 * @param row the row's count
+	 * @return the row's count after the capture: the live count when the row handed them over (the script took the fee, or the bag review sold the spare, even after the castle was lost), only a gain for a lord that was given none, else untouched
+	 */
+	public static long wyvernCrystalsReadBack(boolean given, boolean lord, long live, long row)
+	{
+		return given ? live : (lord ? Math.max(row, live) : row);
+	}
 }

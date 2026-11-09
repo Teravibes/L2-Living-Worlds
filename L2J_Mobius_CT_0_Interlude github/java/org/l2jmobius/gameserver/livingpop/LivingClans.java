@@ -380,7 +380,7 @@ public final class LivingClans
 		public boolean wyvernOpen(ColdBot bot)
 		{
 			final Castle castle = castleLedBy(bot);
-			// The Wyvern Manager's refusals: the castle zone is in a siege (its isInSiege), and the Seven Signs rule unless the server always allows it. Never during a siege, whatever AllowRideWyvernDuringSiege says.
+			// The Wyvern Manager's refusals: the Seven Signs rule (unless the server always allows it). The script lets the castle lord ride in a siege (AllowRideWyvernDuringSiege); we are stricter on purpose: no flight while the castle is in a siege.
 			return (castle != null) && !castle.getSiege().isInProgress() && !castle.getZone().isActive() && (FeatureConfig.ALLOW_WYVERN_ALWAYS || !(SevenSigns.getInstance().isSealValidationPeriod() && (SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE) == SevenSigns.CABAL_DUSK)));
 		}
 	};

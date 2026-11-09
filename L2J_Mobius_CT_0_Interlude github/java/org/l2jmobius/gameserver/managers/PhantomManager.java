@@ -4251,7 +4251,7 @@ public class PhantomManager implements IXmlReader
 	/** How far around a lord it looks for the Wyvern Manager of its castle. */
 	private static final int WYVERN_MANAGER_RANGE = 4000;
 
-	/** @return whether the character leads a clan that owns a castle: it keeps the crystals of a wyvern ride and the bag review leaves them */
+	/** @return whether the character leads a clan that owns a castle: the bag review leaves it the crystals of one wyvern ride */
 	private static boolean isLivingLord(Player phantom)
 	{
 		return phantom.isClanLeader() && (phantom.getClan() != null) && (phantom.getClan().getCastleId() > 0);
@@ -4508,10 +4508,16 @@ public class PhantomManager implements IXmlReader
 				{
 					continue;
 				}
-				loot += (item.getTemplate().getReferencePrice() / 2L) * item.getCount();
+				// A castle lord keeps the fee of one wyvern ride in B-grade crystals (the cold keep's amount) and sells the spare.
+				final int count = (int) ((item.getId() == BotMounts.WYVERN_CRYSTAL) ? BotMounts.wyvernCrystalsToSell(isLivingLord(phantom), item.getCount()) : item.getCount());
+				if (count <= 0)
+				{
+					continue;
+				}
+				loot += (item.getTemplate().getReferencePrice() / 2L) * count;
 				sold++;
-				soldItems.merge(item.getId(), (long) item.getCount(), Long::sum);
-				phantom.getInventory().destroyItem(ItemProcessType.DESTROY, item, phantom, null);
+				soldItems.merge(item.getId(), (long) count, Long::sum);
+				phantom.getInventory().destroyItem(ItemProcessType.DESTROY, item, count, phantom, null);
 			}
 		}
 		if (!worn.isEmpty())
@@ -4650,10 +4656,6 @@ public class PhantomManager implements IXmlReader
 		if (ColdLife.PET_KEPT.contains(id) || ((LIVING_PET_FOODS.contains(id) || LIVING_PET_REVIVE_ITEMS.contains(id)) && hasPetItem(phantom)))
 		{
 			return true; // never sold: a pet lives on its collar (its pets row is keyed by the collar); its food and revive scrolls only with one
-		}
-		if ((id == BotMounts.WYVERN_CRYSTAL) && isLivingLord(phantom))
-		{
-			return true; // a castle lord's B-grade crystals pay its wyvern ride
 		}
 		if ((id == LIVING_ESCAPE_ID) || ((id >= 8594) && (id <= 8599)))
 		{

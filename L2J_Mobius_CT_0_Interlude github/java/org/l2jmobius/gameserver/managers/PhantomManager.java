@@ -78,6 +78,7 @@ import org.l2jmobius.gameserver.livingpop.ClanWarFights;
 import org.l2jmobius.gameserver.livingpop.ColdKarma;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
+import org.l2jmobius.gameserver.livingpop.BotDuels;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.SupplyPlanner;
 import org.l2jmobius.gameserver.handler.IItemHandler;
@@ -10710,6 +10711,11 @@ public class PhantomManager implements IXmlReader
 		{
 			return true; // a duelist is there to be dueled
 		}
+		if (data.livingBotId != 0)
+		{
+			// A Living Population bot answers by its own personality (aggression) and the level gap, not the phantom honor roll.
+			return BotDuels.accepts(LivingPopulationManager.getInstance().traitsOf(data.livingBotId), phantom.getLevel(), challenger.getLevel());
+		}
 		return PhantomPvpManager.shouldAcceptDuel(Rnd.get(100), data.honor, phantom.getLevel(), challenger.getLevel());
 	}
 
@@ -10969,7 +10975,7 @@ public class PhantomManager implements IXmlReader
 			return;
 		}
 		data.nextDuelConsiderAt = now + DUEL_CONSIDER_INTERVAL_MS;
-		if ((data.honor < PhantomPvpManager.DUEL_CHALLENGER_MIN_HONOR) || data.resting || (data.claimedOid != 0) || (data.huntPauseUntil > 0))
+		if (((data.livingBotId != 0) ? !BotDuels.mayChallenge(LivingPopulationManager.getInstance().traitsOf(data.livingBotId)) : (data.honor < PhantomPvpManager.DUEL_CHALLENGER_MIN_HONOR)) || data.resting || (data.claimedOid != 0) || (data.huntPauseUntil > 0))
 		{
 			return; // not the challenging kind, or busy with a monster, a breather, or a rest
 		}
@@ -11001,7 +11007,7 @@ public class PhantomManager implements IXmlReader
 			{
 				continue;
 			}
-			if (!PhantomPvpManager.mayIssueDuel(data.honor, phantom.getLevel(), p.getLevel()))
+			if ((data.livingBotId != 0) ? (Math.abs(phantom.getLevel() - p.getLevel()) > BotDuels.MAX_LEVEL_GAP) : !PhantomPvpManager.mayIssueDuel(data.honor, phantom.getLevel(), p.getLevel()))
 			{
 				continue;
 			}

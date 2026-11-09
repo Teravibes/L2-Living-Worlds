@@ -176,6 +176,8 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/ClanRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanGrudges.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanWarFights.java" \
+            "java/org/l2jmobius/gameserver/livingpop/SpotDisputeRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/SpotDisputes.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearCrafting.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearOrders.java" \
             "java/org/l2jmobius/gameserver/livingpop/PlayerRequests.java" \

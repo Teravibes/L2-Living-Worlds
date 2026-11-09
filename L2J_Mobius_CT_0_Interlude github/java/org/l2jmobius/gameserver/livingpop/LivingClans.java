@@ -511,6 +511,19 @@ public final class LivingClans
 		}
 	}
 
+	/** A spot dispute between two clans at war that came to blows: the clan war skirmish's paper death, grudge and clan log. */
+	boolean warSkirmished(ColdBot winner, ColdBot loser, String zone, long now, ColdLife.Context life)
+	{
+		final Clan winnerClan = ClanTable.getInstance().getClan((int) winner.getClanId());
+		final Clan loserClan = ClanTable.getInstance().getClan((int) loser.getClanId());
+		if ((winnerClan != null) && (loserClan != null) && isLivingClan(winnerClan.getId()) && isLivingClan(loserClan.getId()))
+		{
+			_wars.skirmished(winner, loser, winnerClan, loserClan, zone, now, life);
+			return true;
+		}
+		return false;
+	}
+
 	/** The goal pass's views of the living clans' bots (Phase 3). */
 	static void setViews(Map<Integer, List<ColdBot>> mates, Map<Long, Integer> clanOf)
 	{

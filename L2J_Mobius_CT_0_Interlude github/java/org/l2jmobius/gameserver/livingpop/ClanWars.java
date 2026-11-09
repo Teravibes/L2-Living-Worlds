@@ -376,7 +376,7 @@ final class ClanWars
 		for (ColdBot bot : bots)
 		{
 			final int clanId = (int) bot.getClanId();
-			if ((clanId > 0) && (bot.getZone() != null) && !bot.isHotLock() && !inHotFight(bot.getId(), now) && (bot.getParty() == 0L) && ColdLife.isHunting(bot.getActivity()) && !_clans.onQuest(bot.getId()) && _clans.isLivingClan(clanId))
+			if ((clanId > 0) && (bot.getZone() != null) && !bot.isHotLock() && !inHotFight(bot.getId(), now) && (bot.getParty() == 0L) && ColdLife.isHunting(bot.getActivity()) && !_clans.onQuest(bot.getId()) && !SpotDisputes.recentlyFought(bot.getId(), now) && _clans.isLivingClan(clanId))
 			{
 				hunters.computeIfAbsent(clanId, k -> new HashMap<>()).computeIfAbsent(bot.getZone(), k -> new ArrayList<>()).add(bot);
 			}
@@ -416,12 +416,14 @@ final class ClanWars
 				final Clan winnerClan = aWins ? clan : other;
 				final Clan loserClan = aWins ? other : clan;
 				skirmished(winner, loser, winnerClan, loserClan, zone, now, life);
+				SpotDisputes.fought(winner.getId(), now); // a spot dispute this pass does not put a second loss on either
+				SpotDisputes.fought(loser.getId(), now);
 				(aWins ? hunters.get(otherId) : hunters.get(clanId)).get(zone).remove(loser); // it died: no second fight this pass
 			}
 		}
 	}
 
-	private void skirmished(ColdBot winner, ColdBot loser, Clan winnerClan, Clan loserClan, String zone, long now, ColdLife.Context life)
+	void skirmished(ColdBot winner, ColdBot loser, Clan winnerClan, Clan loserClan, String zone, long now, ColdLife.Context life)
 	{
 		synchronized (loser)
 		{

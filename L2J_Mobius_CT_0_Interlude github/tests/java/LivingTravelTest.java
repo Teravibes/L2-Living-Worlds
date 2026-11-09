@@ -34,6 +34,8 @@ import org.l2jmobius.gameserver.livingpop.BotItems;
 import org.l2jmobius.gameserver.livingpop.BotDuels;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
+import org.l2jmobius.gameserver.livingpop.SpotDisputeRules;
+import org.l2jmobius.gameserver.livingpop.SpotDisputes;
 import org.l2jmobius.gameserver.livingpop.ClanLife;
 import org.l2jmobius.gameserver.livingpop.ColdFishing;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
@@ -106,6 +108,164 @@ public class LivingTravelTest
 		+ "<zone name=\"Nowhere\" minLevel=\"1\" maxLevel=\"80\"></zone>" //
 		+ "</zones>";
 
+	/** The environment of a spot dispute pass: nobody busy, clans at war when asked, a war fight counted. */
+	private static final class DisputeEnv implements SpotDisputes.Env
+	{
+		boolean war;
+		double skirmish = 100.0;
+		final Set<Long> busy = new HashSet<>();
+		int warFights;
+		int saves;
+
+		@Override
+		public boolean atWar(long clanA, long clanB)
+		{
+			return war;
+		}
+
+		@Override
+		public boolean allied(long clanA, long clanB)
+		{
+			return false;
+		}
+
+		@Override
+		public boolean onQuest(long botId)
+		{
+			return false;
+		}
+
+		@Override
+		public boolean busy(long botId)
+		{
+			return busy.contains(botId);
+		}
+
+		@Override
+		public double skirmishPercent()
+		{
+			return skirmish;
+		}
+
+		@Override
+		public boolean warFight(ColdBot winner, ColdBot loser, String zone, long now)
+		{
+			warFights++;
+			return true;
+		}
+
+		@Override
+		public void save(ColdBot bot)
+		{
+			saves++;
+		}
+	}
+
+	private static ColdBot disputer(long id, int level, long clan)
+	{
+		final ColdBot bot = bot(level, "Near Woods", 600L, 10L, 2L, 0);
+		bot.setId(id);
+		bot.setName("Disputer" + id);
+		bot.setClanId(clan);
+		bot.setTraits(new BotTraits(50, 50, 50, 10)); // calm: only a war makes it fight
+		return bot;
+	}
+
+	private static ColdLife.Context crowdedContext() throws Exception
+	{
+		final ColdLife.Context base = context(0);
+		base.occupancy().put("Near Woods", 99);
+		return new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), new ColdRisk.Params(0.3, 90_000L, 600_000L, 60_000L, 3_600_000L), base.expToNext(), base.classQuestMs(), base.skills(), base.gear(), base.combat(), null, null);
+	}
+
+	private static boolean avoids(ColdBot bot)
+	{
+		return "Near Woods".equals(bot.getRisk().avoidZone());
+	}
+
+	/** The bot-vs-bot dispute passes: the hot answer by the live zone, a hot unit left alone, and a loss applied once. */
+	private static void testSpotDisputes() throws Exception
+	{
+		final long now = 1_000_000L;
+		// Hot answer: the row zone is null (stale), the zone comes from the live body.
+		final ColdBot owner = disputer(11, 40, 0L);
+		final ColdBot intruder = disputer(12, 40, 0L);
+		owner.setZone(null);
+		intruder.setZone(null);
+		owner.setHotLock(true);
+		intruder.setHotLock(true);
+		check("a hot answer to another zone is no dispute", SpotDisputes.answer(owner, intruder, "Near Woods", "Far Hills", false, now, 3_600_000L) == null);
+		check("and neither is one with no live zone", SpotDisputes.answer(owner, intruder, null, null, false, now, 3_600_000L) == null);
+		final SpotDisputeRules.Outcome answer = SpotDisputes.answer(owner, intruder, "Near Woods", "Near Woods", false, now, 3_600_000L);
+		final ColdRisk.State risk = intruder.getRisk();
+		check("a hot intruder on the live zone leaves: it avoids the zone for the hour, with no fake death", (answer == SpotDisputeRules.Outcome.INTRUDER_YIELDS) && avoids(intruder) && (risk.avoidUntil() == (now + 3_600_000L)) && (risk.zoneDeaths() == 0) && (risk.deathZone() == null) && !avoids(owner));
+
+		// A pass skips a unit that is hot (or busy in the handoff) and leaves the other alone with no rival.
+		final ColdLife.Context life = crowdedContext();
+		final ColdBot cold = disputer(21, 40, 0L);
+		final ColdBot hot = disputer(22, 40, 0L);
+		hot.setHotLock(true);
+		final DisputeEnv env = new DisputeEnv();
+		for (int seed = 0; seed < 20; seed++)
+		{
+			new SpotDisputes(new Random(seed)).pass(now + (seed * SpotDisputes.FIGHT_PAUSE_MS), List.of(cold, hot), life, env);
+		}
+		check("a hot unit is never disputed, and its rival is not alone against it", !avoids(cold) && !avoids(hot) && (env.saves == 0));
+		hot.setHotLock(false);
+		env.busy.add(22L);
+		new SpotDisputes(new Random(1)).pass(now, List.of(cold, hot), life, env);
+		check("a bot the handoff holds (hot, going hot, in a player's party) is skipped too", !avoids(cold) && !avoids(hot));
+		env.busy.clear();
+		boolean marked = false;
+		for (int seed = 0; (seed < 40) && !marked; seed++)
+		{
+			new SpotDisputes(new Random(seed)).pass(now + ((seed + 100) * SpotDisputes.FIGHT_PAUSE_MS), List.of(cold, hot), life, env);
+			marked = avoids(cold) || avoids(hot);
+		}
+		check("two cold solos in a full zone do dispute it: the weaker one avoids the zone, no fake death", marked && (avoids(hot) ? hot : cold).getRisk().zoneDeaths() == 0);
+
+		// A war loss is applied once: a pair that already fought (the war skirmish pass) is not disputed again, and a dispute is not repeated.
+		final ColdBot a = disputer(31, 40, 5L);
+		final ColdBot b = disputer(32, 40, 6L);
+		final DisputeEnv war = new DisputeEnv();
+		war.war = true;
+		final long later = now + (10_000L * SpotDisputes.FIGHT_PAUSE_MS);
+		SpotDisputes.fought(31, later); // ClanWars.skirmishes fought it this pass
+		for (int seed = 0; seed < 20; seed++)
+		{
+			new SpotDisputes(new Random(seed)).pass(later, List.of(a, b), life, war);
+		}
+		check("a pair that just skirmished is not put through a second loss", (war.warFights == 0) && !avoids(a) && !avoids(b));
+		final long evenLater = later + (2 * SpotDisputes.FIGHT_PAUSE_MS);
+		for (int seed = 0; seed < 40; seed++)
+		{
+			new SpotDisputes(new Random(seed)).pass(evenLater, List.of(a, b), life, war);
+		}
+		check("a war fight in a dispute happens once, however many passes follow", war.warFights == 1);
+		war.skirmish = 0.0;
+		final ColdBot c = disputer(41, 40, 5L);
+		final ColdBot d = disputer(42, 40, 6L);
+		for (int seed = 0; seed < 40; seed++)
+		{
+			new SpotDisputes(new Random(seed)).pass(evenLater + (10_000L * SpotDisputes.FIGHT_PAUSE_MS) + (seed * SpotDisputes.FIGHT_PAUSE_MS), List.of(c, d), life, war);
+		}
+		check("with the skirmishes off, a war pair duels: no war fight", war.warFights == 1);
+	}
+
+	/** Bot-vs-bot spot disputes: who yields and who fights. */
+	private static void testSpotDisputeRules()
+	{
+		final SpotDisputeRules.Outcome calm = SpotDisputeRules.decide(20, 40, 20, 40, false, false);
+		check("two calm bots of one strength: the newcomer yields", calm == SpotDisputeRules.Outcome.INTRUDER_YIELDS);
+		check("a PvP-minded owner fights for the spot", SpotDisputeRules.decide(80, 40, 20, 40, false, false) == SpotDisputeRules.Outcome.FIGHT);
+		check("a PvP-minded intruder fights for it", SpotDisputeRules.decide(20, 40, 80, 40, false, false) == SpotDisputeRules.Outcome.FIGHT);
+		check("clans at war fight even when both are calm", SpotDisputeRules.decide(10, 40, 10, 40, true, false) == SpotDisputeRules.Outcome.FIGHT);
+		check("a much stronger intruder makes a calm owner give the spot up", SpotDisputeRules.decide(20, 40, 20, 44, false, false) == SpotDisputeRules.Outcome.OWNER_YIELDS);
+		check("a stronger intruder fights back once the owner committed to attack", SpotDisputeRules.decide(20, 40, 20, 44, false, true) == SpotDisputeRules.Outcome.FIGHT);
+		check("a slightly stronger intruder still yields to a committed owner", SpotDisputeRules.decide(20, 40, 20, 42, false, true) == SpotDisputeRules.Outcome.INTRUDER_YIELDS);
+		check("the higher level wins a fight on the skirmish math", SpotDisputeRules.ownerWins(45, 40, 0.5) && !SpotDisputeRules.ownerWins(40, 45, 0.5));
+	}
+
 	public static void main(String[] args) throws Exception
 	{
 		testSaleReservationsAndAmmo();
@@ -120,6 +280,8 @@ public class LivingTravelTest
 		testGoalPlanner();
 		testRolesAndPrices();
 		testZoneChooser();
+		testSpotDisputeRules();
+		testSpotDisputes();
 		testTravelLeg();
 		testTownTripWithScroll();
 		testWalkWithoutScroll();

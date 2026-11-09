@@ -216,7 +216,8 @@
   .muted{color:var(--stone)}
   code.inl{font-family:var(--mono);background:#00000038;padding:1px 6px;border-radius:3px;color:var(--gold-bright);font-size:.92em}
 
-  /* =====================================================     Phantom playstyles
+  /* ============================================================
+     Phantom playstyles
      ============================================================ */
   .ps-empty{text-align:center;padding:54px 20px;border:1px dashed var(--line-solid);border-radius:8px;background:#ffffff04}
   .ps-empty h3{font-size:1.15rem;margin-bottom:8px}
@@ -581,7 +582,8 @@ body.lp-active { overflow-x: hidden; }
 }
 
 
-/* =====================================================   App shell: slim top bar, grouped sidebar, one calm column of settings
+/* ============================================================
+   App shell: slim top bar, grouped sidebar, one calm column of settings
    ============================================================ */
 .menu-btn{display:none}
 .search{flex:1;max-width:440px;margin:0 auto;display:flex;align-items:center;gap:9px;height:34px;padding:0 10px;
@@ -835,7 +837,8 @@ body.show-keys .row-key{display:block}
 <script>
 "use strict";
 
-/* ===================================================== * Curated schema. Each panel maps to one .ini file (by basename).
+/* ============================================================
+ * Curated schema. Each panel maps to one .ini file (by basename).
  * type: bool | int | float | text | enum(options)
  * ============================================================ */
 const PANELS = [
@@ -1169,7 +1172,8 @@ const PANELS = [
 
 ];
 
-/* ===================================================== * State
+/* ============================================================
+ * State
  * ============================================================ */
 const state = {
   mode: null,             // 'fs' | 'download'
@@ -3158,7 +3162,8 @@ function recomputeDirty(basename){
   refreshDirtyUI();
 }
 
-/* ===================================================== * Folder loading (File System Access API)
+/* ============================================================
+ * Folder loading (File System Access API)
  * ============================================================ */
 /* ---------- remember the chosen folder across visits (IndexedDB) ---------- */
 // A FileSystemDirectoryHandle is structured-cloneable, so it can be stored in IndexedDB and
@@ -3376,7 +3381,8 @@ function afterLoad(name){
   refreshDirtyUI();
 }
 
-/* ===================================================== * UI build
+/* ============================================================
+ * UI build
  * ============================================================ */
 function buildTabs(){
   const tabs = document.getElementById("tabs");
@@ -3420,7 +3426,8 @@ function buildTabs(){
   psRender();
 }
 
-/* ===================================================== * Living Population monitor (read-only)
+/* ============================================================
+ * Living Population monitor (read-only)
  * ------------------------------------------------------------
  * Renders the JSON snapshot the living-population module writes. It never edits anything: it reads
  * game/log/LivingPopulation.json from the same picked folder as the other tabs, or a file you pick, and
@@ -4552,7 +4559,8 @@ function makeControl(file, fd, cur){
   return box;
 }
 
-/* ===================================================== * Navigation: grouped sidebar, overview, search, review
+/* ============================================================
+ * Navigation: grouped sidebar, overview, search, review
  * ------------------------------------------------------------
  * The sidebar replaces the old row of tabs. Every entry is still a ".tab" button with a data-tab id and every
  * page a ".panel" section, so switchTab and the data tabs (playstyles, clans, population map, monitor) work
@@ -5091,7 +5099,8 @@ function switchTab(id){
   window.scrollTo({ top:0 });
 }
 
-/* ===================================================== * Dirty tracking + save
+/* ============================================================
+ * Dirty tracking + save
  * ============================================================ */
 function dirtyFiles(){ return Object.keys(state.files).filter(n => state.files[n].dirty); }
 
@@ -5198,7 +5207,8 @@ function discardAll(){
   toast("Reverted to saved values.");
 }
 
-/* ===================================================== * PHANTOM PLAYSTYLES - visual editor for data/PhantomPlaystyles.xml
+/* ============================================================
+ * PHANTOM PLAYSTYLES - visual editor for data/PhantomPlaystyles.xml
  *
  * The file decides how every recruited phantom fights, and DOCUMENT ORDER IS PRIORITY: the engine
  * casts the first listed entry whose conditions pass. That ordering is invisible in a text editor,
@@ -5383,7 +5393,8 @@ function psRoundTripOk(){
   return psSerialize(psState.doc) === psState.original;
 }
 
-/* ===================================================== * Datapack index (skills + skill trees), cached in IndexedDB
+/* ============================================================
+ * Datapack index (skills + skill trees), cached in IndexedDB
  * ============================================================ */
 async function psGetDir(dir, ...path){
   let d = dir;
@@ -5564,7 +5575,8 @@ function psClassName(cid){
 }
 function psTierForLevel(lv){ return lv < 20 ? 0 : lv < 40 ? 1 : lv < 76 ? 2 : 3; }
 
-/* ===================================================== * Validation - the same rule set as research/validate_playstyles.py, shown inline
+/* ============================================================
+ * Validation - the same rule set as research/validate_playstyles.py, shown inline
  * ============================================================ */
 function psValidate(ps){
   const out = [];
@@ -5654,7 +5666,8 @@ function psValidate(ps){
   return out;
 }
 
-/* ===================================================== * Panel
+/* ============================================================
+ * Panel
  * ============================================================ */
 function psBuildPanel(){
   const sec = document.createElement("section");
@@ -6097,7 +6110,8 @@ async function psUseIconFolder(dir, announce){
   }
 }
 
-/* ===================================================== * Edit actions
+/* ============================================================
+ * Edit actions
  * ============================================================ */
 function psTouch(){ psState.learnCache = {}; refreshDirtyUI(); }
 
@@ -6348,7 +6362,8 @@ function psSelfTest(){
   toast("Round-trip differs in line endings at line " + line + " - editing remains disabled.", true);
 }
 
-/* ===================================================== * Loading
+/* ============================================================
+ * Loading
  * ============================================================ */
 async function psPickDataFolder(){
   if (!FS_OK) return;
@@ -6449,7 +6464,8 @@ async function psSave(){
   psState.original = text;
 }
 
-/* ===================================================== * Bot Clans - edits data/BotClans.xml (clans + alliances) and the crests/
+/* ============================================================
+ * Bot Clans - edits data/BotClans.xml (clans + alliances) and the crests/
  * folder. Reads game/data, like the playstyle tab. Same safety standard:
  * a comment-preserving line model, and editing is disabled unless the file
  * round-trips byte for byte. Changes apply on server restart (bot clans are
@@ -7294,7 +7310,8 @@ async function bcSave(){
   bcState.original = text;
 }
 
-/* ===================================================== * utils
+/* ============================================================
+ * utils
  * ============================================================ */
 function toggleTheme(){
   const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
@@ -7339,7 +7356,8 @@ if (!FS_OK){
   bcInitRemembered();
 }
 
-/* =================================================================== * Population editor (ported from tools/fpc-editor). The whole engine lives
+/* ==========================================================================
+ * Population editor (ported from tools/fpc-editor). The whole engine lives
  * inside fpcMount() so its ~280 identifiers never touch l2admin's globals,
  * and every element lookup is scoped to #fpcRoot via FPCGID. It mounts once,
  * lazily, the first time the Population tab is opened, and loads game/data

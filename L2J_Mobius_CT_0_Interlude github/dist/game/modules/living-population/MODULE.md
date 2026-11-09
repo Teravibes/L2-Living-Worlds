@@ -94,7 +94,7 @@ the `ground`, an `action` and the part by its review-page name or number (`"#2"`
 the gatekeeper lists but no ground holds, with an optional `recenter` reach). An entry with `"proposed": True` is only shown on the
 review page. `MERGE_REVIEW` lists the places once merged or skipped so the page re-measures them.
 
-**Review page**: `tools/zone_review/index.html` (self-contained: a map per ground in walk order with the level bands, a table per
+**Review page** (generated, not committed): `tools/zone_review/index.html` (self-contained: a map per ground in walk order with the level bands, a table per
 ground, the mix overlap matrix, the boundary table, flags for thin areas, merged or skipped places and proposed overrides).
 
 **Regenerate** (none of these simulate fights), from the `L2J_Mobius_CT_0_Interlude github` folder:

@@ -7427,7 +7427,7 @@ public class LivingPopulationManager
 	private static void buyColdStriderFood(ColdBot bot, List<DecisionLog.Event> events)
 	{
 		final long price = org.l2jmobius.gameserver.managers.PhantomManager.striderFoodPrice();
-		final long buy = (ColdLife.bugleOf(bot) == 0) ? 0L : BotMounts.foodToBuy(bot.getItems().carried().getOrDefault(BotMounts.FOOD, 0L), bot.getAdena(), price);
+		final long buy = (!ColdLife.mountsOn() || (ColdLife.bugleOf(bot) == 0)) ? 0L : BotMounts.foodToBuy(bot.getItems().carried().getOrDefault(BotMounts.FOOD, 0L), bot.getAdena(), price);
 		if (buy > 0)
 		{
 			bot.setAdena(bot.getAdena() - (buy * price));

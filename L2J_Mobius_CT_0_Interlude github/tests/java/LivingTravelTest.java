@@ -3889,6 +3889,9 @@ public class LivingTravelTest
 			return !hotHeld.isEmpty();
 		});
 		check("a hot bot's Twilight flute becomes a Twilight bugle (4424) held for its character, the quest is not done until the live swap, the row waits for the capture", hotHeld.equals(Map.of(4424, 1L)) && !hotGrown.questDone(421) && ColdLife.PET_DONE.equals(hotGrown.getPetRun()) && (hotGrown.getItems().carried().getOrDefault(4424, 0L) == 1L) && (hotGrown.getItems().carried().getOrDefault(3502, 0L) == 0L));
+		final ColdBot warehoused = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		warehoused.setItems(BotItems.decode(null, "3500:1"));
+		check("a flute in the warehouse is still the bot's pet item, so its pet keeps fighting and eating", (ColdLife.petItemOf(warehoused) == 3500) && (ColdLife.petItemOf(bot(45, "Near Woods", 20_000L, 10L, 2L, 5000)) == 0));
 
 		// The shipped table: one Get a Pet plan per race and Little Wing, Maria's materials paid.
 		final ColdQuest.Data actual = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);

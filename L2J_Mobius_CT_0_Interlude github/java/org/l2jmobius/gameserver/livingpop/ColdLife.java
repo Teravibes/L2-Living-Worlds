@@ -4155,6 +4155,20 @@ public final class ColdLife
 		}
 		return List.of(4201, 4301, 4401).get((int) Long.remainderUnsigned((botId * 0xD6E8FEB86659FD93L) >>> 3, 3));
 	}
+
+	/** @return the first collar or flute the bot holds, in its bag or its warehouse (a town visit stores kept items), or 0 */
+	public static int petItemOf(ColdBot bot)
+	{
+		for (int id : PET_ITEMS)
+		{
+			if (bot.getItems().held().getOrDefault(id, 0L) > 0)
+			{
+				return id;
+			}
+		}
+		return 0;
+	}
+
 	/** What revives a dead pet, first found first used: Blessed Scroll of Resurrection: Pet (skill 2179) and Scroll of Resurrection (skill 2014). */
 	public static final List<Integer> PET_REVIVE_ITEMS = List.of(6387, 737);
 	/** The level a bot takes a baby pet quest: the highest of Q42 (25), Q43 (26) and Q44 (24). */

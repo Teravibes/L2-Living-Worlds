@@ -429,6 +429,7 @@ final class ClanWars
 		{
 			if (loser.isHotLock() || !ColdLife.isHunting(loser.getActivity()))
 			{
+				_referee.release(List.of(winner, loser)); // the fight never happened: give both claims back
 				return;
 			}
 			final List<DecisionLog.Event> events = new ArrayList<>();

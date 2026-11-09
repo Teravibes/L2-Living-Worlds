@@ -5817,6 +5817,12 @@ public class LivingTravelTest
 		elsewhere.setKillRate(3.0);
 		elsewhere.setIncomeRate(100000.0);
 		check("a bot in any Beast Farm area wants spices, one in another ground does not", ColdLife.huntsBeastFarm(farmer, farmCatalog) && (ColdLife.spicesToBuy(farmer, farmLife, 50L) > 0L) && !ColdLife.huntsBeastFarm(elsewhere, farmCatalog) && (ColdLife.spicesToBuy(elsewhere, farmLife, 50L) == 0L));
+		final ColdBot keeper = bot(68, "Wild Beast Pastures: Area 1", 1_000_000L, 0L, 0L, 0);
+		keeper.getItems().takeIn(BeastFeeding.GOLDEN_SPICE, 5);
+		final ColdBot spiceless = bot(68, "Wild Beast Pastures: Area 1", 1_000_000L, 0L, 0L, 0);
+		final ColdBot strayed = bot(68, "Valley of Saints", 1_000_000L, 0L, 0L, 0);
+		strayed.getItems().takeIn(BeastFeeding.GOLDEN_SPICE, 5);
+		check("a cold bot has its tamed beast's buffs only with spices on a farm ground", ColdLife.beastFed(keeper, farmCatalog) && !ColdLife.beastFed(spiceless, farmCatalog) && !ColdLife.beastFed(strayed, farmCatalog));
 		check("it buys nothing away from the farm or with no kills known", (BeastFeeding.toBuy(false, 3.0, 1000.0, 50L, 100.0, 0L, 100000L) == 0L) && (BeastFeeding.toBuy(true, 0.0, 1000.0, 50L, 100.0, 0L, 100000L) == 0L));
 		check("it buys an hour of spices when the buffs pay, none when kills are worth too little", (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 0L, 100000L) == 90L) && (BeastFeeding.toBuy(true, 3.0, 10.0, 50L, 100.0, 0L, 100000L) == 0L));
 		check("the budget, the purse and the stock it holds cut the buy", (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 40.0, 0L, 100000L) == 40L) && (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 0L, 1000L) == 20L) && (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 85L, 100000L) == 5L));

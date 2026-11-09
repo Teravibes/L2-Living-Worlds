@@ -1047,10 +1047,16 @@ public final class ColdLife
 		return true;
 	}
 
+	/** @return whether a cold bot has a tamed beast's buffs now: it holds Golden Spice and hunts a Beast Farm ground (a hot bot has its real beast) */
+	public static boolean beastFed(ColdBot bot, ZoneCatalog catalog)
+	{
+		return !bot.isHotLock() && (bot.getItems().carried().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L) > 0L) && huntsBeastFarm(bot, catalog);
+	}
+
 	/**
 	 * A cold bot hunting a Beast Farm ground feeds its tamed beast the spices it bought: an hour of a beast eats {@link BeastFeeding#spicesPerBeastHour}. A hot bot's
 	 * spices are eaten by the real beasts (PhantomManager.tendBeastFeed), so only a cold one is charged here.
-	 * shortcut: the beast's buffs are not added to a cold bot's kill rate (the fight loop has no tamed beast); upgrade by rating its kills with the beast's buffs on.
+	 * The beast's buffs reach its 4.0 body through LivingPopulationManager.withBeastBuffs.
 	 */
 	private static void feedColdBeast(ColdBot bot, long elapsedMs, Context context)
 	{

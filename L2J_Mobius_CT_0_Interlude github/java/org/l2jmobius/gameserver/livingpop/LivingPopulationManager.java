@@ -7458,7 +7458,8 @@ public class LivingPopulationManager
 		}
 		final ItemTemplate template = ItemData.getInstance().getTemplate(BeastFeeding.GOLDEN_SPICE);
 		final long price = (template == null) ? 0L : template.getReferencePrice();
-		final long buy = ColdLife.spicesToBuy(bot, life, price);
+		// shortcut: the 2.0 model has no per-bot buff hook, so a bot it settles buys none; upgrade with the beast's gain in ZoneCombat.
+		final long buy = (bot.getColdModel() == 4) ? ColdLife.spicesToBuy(bot, life, price) : 0L;
 		if (buy > 0)
 		{
 			bot.setAdena(bot.getAdena() - (buy * price));
@@ -7582,7 +7583,30 @@ public class LivingPopulationManager
 	 */
 	private ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given)
 	{
-		return coldTable(bot, reagents, given, _coldBodies);
+		return coldTable(bot, reagents, withBeastBuffs(bot, given, _catalog), _coldBodies);
+	}
+
+	/**
+	 * @param given the buffs its party gives it
+	 * @param catalog the zones
+	 * @return those buffs plus its tamed beast's ({@link ColdBody#beastBuffs}) while a cold bot holds Golden Spice and hunts a Beast Farm ground (ColdLife.beastFed); a hot bot has its real beast
+	 */
+	static List<org.l2jmobius.gameserver.model.skill.Skill> withBeastBuffs(ColdBot bot, List<org.l2jmobius.gameserver.model.skill.Skill> given, ZoneCatalog catalog)
+	{
+		if (!ColdLife.beastFed(bot, catalog))
+		{
+			return given;
+		}
+		final Map<Object, org.l2jmobius.gameserver.model.skill.Skill> best = new HashMap<>();
+		for (org.l2jmobius.gameserver.model.skill.Skill skill : given)
+		{
+			best.merge(skill.getAbnormalType(), skill, (a, b) -> (b.getAbnormalLevel() > a.getAbnormalLevel()) ? b : a);
+		}
+		for (org.l2jmobius.gameserver.model.skill.Skill skill : ColdBody.beastBuffs(LivingSupplies.isMystic(bot.getClassId()), bot.getId()))
+		{
+			best.merge(skill.getAbnormalType(), skill, (a, b) -> (b.getAbnormalLevel() > a.getAbnormalLevel()) ? b : a);
+		}
+		return new ArrayList<>(best.values());
 	}
 
 	/** @return the key its body is kept under in a body cache */

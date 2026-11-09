@@ -191,6 +191,12 @@ public final class ColdLife
 		 */
 		boolean wearable(int itemId);
 
+		/** @return whether the gear data {@link #wearable} reads is loaded (before it, nothing is wearable and nothing may be dropped for it) */
+		default boolean ready()
+		{
+			return true;
+		}
+
 		/** @return levels per gear tier (the tier then follows the weapon's grade) */
 		int tierStep();
 
@@ -2013,6 +2019,42 @@ public final class ColdLife
 	private static boolean gradedShots(ColdBot bot, Context context)
 	{
 		return !_testShotsAtCost && (context.workshop() != null) && !LivingSupplies.noGradeShot(shotOf(bot, context));
+	}
+
+	/**
+	 * Once for each bot row, takes off the worn pieces that are no longer gear a player can get (a row saved when the GM shop lists
+	 * allowed them): they go without a refund, and the normal shopping fills the slot. Waits until the gear data is loaded.
+	 * @param bot the bot
+	 * @param shop the gear shop, or null when gear is not kept per slot
+	 * @param events the bot's log; one line is added when something is dropped
+	 * @return whether it dropped anything
+	 */
+	public static boolean dropUnwearable(ColdBot bot, GearShop shop, List<DecisionLog.Event> events)
+	{
+		if ((shop == null) || bot.isGearChecked() || (bot.getGear() == null) || !shop.ready())
+		{
+			return false;
+		}
+		bot.setGearChecked(true);
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		final List<String> dropped = new ArrayList<>();
+		for (java.util.Iterator<Map.Entry<LivingGear.Slot, Integer>> it = gear.entrySet().iterator(); it.hasNext();)
+		{
+			final int itemId = it.next().getValue();
+			if (!shop.wearable(itemId))
+			{
+				final LivingGear.Piece piece = shop.items().piece(itemId);
+				dropped.add((piece == null) ? ("item " + itemId) : piece.name());
+				it.remove();
+			}
+		}
+		if (dropped.isEmpty())
+		{
+			return false;
+		}
+		setGear(bot, gear, shop);
+		events.add(new DecisionLog.Event(null, "Dropped gear no player can get: " + String.join(", ", dropped)));
+		return true;
 	}
 
 	private static volatile boolean _bridgeWeapon = true; // BridgeWeapon: a bot with no weapon buys a stop-gap one it can afford

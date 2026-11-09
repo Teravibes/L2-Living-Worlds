@@ -107,7 +107,15 @@ public class PlayerGearRulesTest
 		final Set<Integer> starter = new HashSet<>(ints(parse(DATA.resolve("stats/players/initialEquipment.xml").toFile()), "item", "id"));
 
 		final Set<Integer> obtainable = PlayerGearRules.obtainable(buyLists, multisells, spawned::contains, dropped, recipes, PlayerGearRules.QUEST_GEAR, starter);
-		final Set<Integer> allowed = PlayerGearRules.allowed(items.values(), obtainable);
+		// The path the server takes: every buylist as BuyListData loads it, the GM lists (9001 to 9998) among them, through the one function FakePlayerGearFilter calls.
+		final List<Shelf> loaded = buyLists; // readBuyLists puts the GM lists in here too
+		final Set<Integer> allowed = PlayerGearRules.allowedFrom(items.values(), loaded, multisells, spawned::contains, dropped, recipes, starter);
+		check("the filter path allows what the sources give, with the GM lists loaded beside them", allowed.equals(PlayerGearRules.allowed(items.values(), obtainable)));
+		check("Mist Sword (137), sold only on a GM list, is not allowed through the filter path", gmItems(gmLists).contains(137) && !allowed.contains(137));
+		final Set<Integer> gmOnly = new HashSet<>(gmItems(gmLists));
+		gmOnly.removeAll(obtainable);
+		gmOnly.retainAll(PlayerGearRules.allowed(items.values(), gmItems(gmLists)));
+		check("nothing that only a GM list sells gets through the filter path (" + gmOnly.size() + " pieces)", gmOnly.stream().noneMatch(allowed::contains));
 		final Set<Integer> before = PlayerGearRules.allowed(items.values(), gmItems(gmLists)); // what the GM shop lists allowed
 
 		testTestWeapons(items, allowed, gmLists);

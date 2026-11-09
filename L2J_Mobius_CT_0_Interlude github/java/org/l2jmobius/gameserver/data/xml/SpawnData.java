@@ -44,6 +44,7 @@ import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
 import org.l2jmobius.gameserver.data.SpawnTable;
 import org.l2jmobius.gameserver.managers.DayNightSpawnManager;
+import org.l2jmobius.gameserver.managers.FakePlayerGearFilter;
 import org.l2jmobius.gameserver.managers.ZoneManager;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.StatSet;
@@ -95,6 +96,7 @@ public class SpawnData implements IXmlReader
 			LOGGER.info(getClass().getSimpleName() + ": " + _spawnCount + " spawns have been initialized!");
 			FermataCatalogs.reload();
 		}
+		FakePlayerGearFilter.invalidate(); // the gear allow-list needs the merchants' spawns: one built before this holds none
 	}
 	
 	/**

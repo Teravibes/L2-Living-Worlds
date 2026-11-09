@@ -235,6 +235,22 @@ public final class PlayerGearRules
 	}
 
 	/**
+	 * The whole decision from loaded data: what bots may wear. The one entry the filter and the test both use.
+	 * @param items every weapon and armor item
+	 * @param buyLists the buylists, GM lists included (a list no world merchant opens gives nothing)
+	 * @param multisells the multisell lists
+	 * @param spawned whether an npc has a spawn
+	 * @param dropped what monsters drop or spoil
+	 * @param recipes each recipe as {scroll item id, product item id}
+	 * @param starter what a new character starts with
+	 * @return the ids of the gear bots may wear
+	 */
+	public static Set<Integer> allowedFrom(Collection<Facts> items, Collection<Shelf> buyLists, Collection<Shelf> multisells, IntPredicate spawned, Collection<Integer> dropped, List<int[]> recipes, Collection<Integer> starter)
+	{
+		return allowed(items, obtainable(buyLists, multisells, spawned, dropped, recipes, QUEST_GEAR, starter));
+	}
+
+	/**
 	 * @param items every item
 	 * @param obtainable what a player can get ({@link #obtainable})
 	 * @return the ids of the gear bots may wear: obtainable and render-safe

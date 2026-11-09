@@ -222,7 +222,7 @@ and replaces the stop-gap through the normal upgrade path (the stop-gap is sold 
 The rates a cold bot plans its stock by (kills a minute, potions wanted and drunk an hour, shots a kill, adena an hour) are running
 averages over about an hour of hunting: a span moves the average toward its own value by its length against the hour. A span without
 shots, or one that emptied the shot bag, leaves the shots a kill alone. A bot that hunts another zone than the averages came from
-starts them fresh, and a resolve that is not hunting (travel, town) keeps them, so the shop in town sees the targets the plan in the
+starts them fresh (the zone is not saved, so after a restart the first zone is taken as the averages' own and the first span blends in), and a resolve that is not hunting (travel, town) keeps them, so the shop in town sees the targets the plan in the
 field used. A hot bot's real fights do not feed these rates; a long hot stay keeps the last cold average.
 `SmoothSupplyRates = False` has each hunting span replace the rates, as before.
 
@@ -238,6 +238,12 @@ real name, not an NPC's, not a quest tool, not a raid jewel (the item skill), no
 Knife 1305 have 30,000 P.Atk) and not a piece known to have no model on some race (Tunic of Mana). The same rule decides the gear
 of living bots (cold and hot) and of the field phantoms: shops, drops, gear sets, appearance and party gear.
 The quest gear list is kept by hand in `PlayerGearRules.QUEST_GEAR`; a test checks it against the quest scripts.
+
+The allow-list is built once the buylists, drops and spawns are loaded, and again whenever a buylist, multisell, NPC, recipe or spawn
+reload happens (the spawn table loads after the first bot ticks start, so a list built too early would miss merchants and is not kept).
+A bot row saved while the GM shop lists allowed more is checked once when it loads (cold) or spawns (hot): every worn piece that is no
+longer allowed is taken off, with no adena back, and one line in the bot's log names them; its next shopping fills the slot.
+Field phantoms have no saved gear; they rebuild it from the same allow-list at each spawn.
 
 ## Gear rules (`GearRules`)
 

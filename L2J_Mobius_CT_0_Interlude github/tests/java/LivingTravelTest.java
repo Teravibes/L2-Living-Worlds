@@ -181,6 +181,8 @@ public class LivingTravelTest
 		testGearGuardrails();
 		testShadowCoupons();
 		testBridgeWeapon();
+		testDropUnwearable();
+		testRateZoneAfterRestart();
 		testIslands();
 		testGiranOverflow();
 		testRouteOverBridge();
@@ -5934,6 +5936,89 @@ public class LivingTravelTest
 		{
 			throw new IllegalStateException(e);
 		}
+	}
+
+	/** A saved row that wears gear no player can get loses it once, with a log line and no refund; the gear data not being loaded yet drops nothing. */
+	private static void testDropUnwearable() throws Exception
+	{
+		final ColdLife.Context context = gearContext(); // item 50 (Helmet) is not wearable here, like the GM-list-only gear a row saved before the change may hold
+		final ColdBot worn = bot(15, "Near Woods", 5_000L, 10L, 2L, 5000);
+		worn.setGear("weapon:11,chest:24,head:50");
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		check("a decoded row wearing a disallowed piece loses it", ColdLife.dropUnwearable(worn, context.gear(), log) && !worn.getGear().contains("head:50") && worn.getGear().contains("weapon:11") && worn.getGear().contains("chest:24"));
+		check("with one log line naming it, and no adena back", (log.size() == 1) && log.get(0).text().contains("Helmet") && (worn.getAdena() == 5_000L));
+		worn.setGear("weapon:11,chest:24,head:50");
+		check("it is checked once for each run: a piece put on later is not touched", !ColdLife.dropUnwearable(worn, context.gear(), log) && worn.getGear().contains("head:50"));
+		final ColdBot clean = bot(15, "Near Woods", 5_000L, 10L, 2L, 5000);
+		clean.setGear("weapon:11,chest:24");
+		check("a row of allowed gear is left alone and logs nothing", !ColdLife.dropUnwearable(clean, context.gear(), new ArrayList<>()));
+		final ColdLife.GearShop open = context.gear();
+		final ColdLife.GearShop loading = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return open.items();
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return open.fit(classId);
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return open.offers(town);
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return false;
+			}
+
+			@Override
+			public boolean ready()
+			{
+				return false;
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return open.tierStep();
+			}
+
+			@Override
+			public int shadowMinutes(int itemId)
+			{
+				return 0;
+			}
+
+			@Override
+			public List<LivingGear.Piece> exchange(ZoneCatalog.Town town, int couponId)
+			{
+				return List.of();
+			}
+		};
+		final ColdBot early = bot(15, "Near Woods", 5_000L, 10L, 2L, 5000);
+		early.setGear("weapon:11,chest:24");
+		check("before the gear data is loaded nothing is dropped, and the row is checked later", !ColdLife.dropUnwearable(early, loading, new ArrayList<>()) && early.getGear().contains("weapon:11") && !early.isGearChecked());
+	}
+
+	/** After a restart the zone of the averaged rates is unknown: the first zone is adopted and blends in, only a different zone reseeds. */
+	private static void testRateZoneAfterRestart() throws Exception
+	{
+		final ColdBot restarted = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		restarted.mixKillRate(6.0, 1.0); // averages held from before (the rates are not saved, so this stands for any earlier span)
+		restarted.reseedRatesFor("Near Woods");
+		check("a first zone after load keeps the averages it already holds", restarted.getKillRate() == 6.0);
+		restarted.mixKillRate(2.0, 10.0 / 3600.0);
+		check("and the next span blends into them instead of replacing them", (restarted.getKillRate() > 5.9) && (restarted.getKillRate() < 6.0));
+		restarted.reseedRatesFor("Far Hills");
+		check("a different zone after that still starts fresh", restarted.getKillRate() == 0.0);
 	}
 
 	/** The bridge weapon of an unarmed bot, through the whole town visit (buyBridge, bridgeChange, bridgeHold, shopGear's quest gate). */

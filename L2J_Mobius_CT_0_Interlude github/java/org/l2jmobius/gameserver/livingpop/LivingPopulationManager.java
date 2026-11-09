@@ -4214,6 +4214,10 @@ public class LivingPopulationManager
 			{
 				events.add(new DecisionLog.Event("imagined-party", "Wanted a party but no free bot within " + _realParties.levelRange() + " levels hunts " + bot.getZone() + ", so it hunts in an imagined party until one comes"));
 			}
+			if (travel && (_gear != null))
+			{
+				ColdLife.dropUnwearable(bot, _gear, events);
+			}
 			if (travel && (_gear != null) && (bot.getGear() == null))
 			{
 				convertGear(bot, events);
@@ -7753,6 +7757,7 @@ public class LivingPopulationManager
 	{
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		bot.setColdModel(4);
+		ColdLife.dropUnwearable(bot, _gear, events);
 		if ((_gear != null) && (bot.getGear() == null))
 		{
 			convertGear(bot, events);
@@ -7919,6 +7924,7 @@ public class LivingPopulationManager
 				member.setPotionCap(ColdLife.potionCapFor(member, unit));
 			}
 			final List<DecisionLog.Event> own = new ArrayList<>();
+			ColdLife.dropUnwearable(member, _gear, own);
 			if ((_gear != null) && (member.getGear() == null))
 			{
 				convertGear(member, own);

@@ -1586,6 +1586,11 @@ public class HotColdHandoff
 	private void step(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
 		final PhantomManager phantoms = PhantomManager.getInstance();
+		final List<DecisionLog.Event> dropLog = new ArrayList<>();
+		if (ColdLife.dropUnwearable(bot, life.gear(), dropLog)) // before the snapshot below, so the live character is brought in line with the row
+		{
+			bot.getDecisions().addTick(now, dropLog);
+		}
 		final String before = (bot.getActivity() == null) ? ColdLife.HUNTING : bot.getActivity();
 		final String townBefore = bot.getTown();
 		final long adena = bot.getAdena();
@@ -2873,6 +2878,11 @@ public class HotColdHandoff
 		final Map<Integer, Integer> skills = ((_life != null) && (_life.skills() != null)) ? SkillPlanner.decode(bot.getSkills()) : null;
 		final long sp = Math.max(0L, bot.getSp());
 		// With gear kept per slot it wears exactly its row's pieces; a row not converted yet keeps the tier look.
+		final List<DecisionLog.Event> dropLog = new ArrayList<>();
+		if ((_life != null) && ColdLife.dropUnwearable(bot, _life.gear(), dropLog))
+		{
+			bot.getDecisions().addTick(LivingClock.now(), dropLog); // a saved row that wore GM-list gear spawns without it
+		}
 		final List<Integer> gear = ((_life != null) && (_life.gear() != null) && (bot.getGear() != null)) ? LivingGear.items(LivingGear.decode(bot.getGear())) : null;
 		final long generation = _generation.get(); // this run's token; a stop bumps it so this callback can detect a restart
 		dispatch(() ->

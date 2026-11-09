@@ -106,6 +106,7 @@ public class ColdBot
 	private volatile double _potionRate = -1.0; // potions an hour it last needed in its zone (-1 = none yet); not saved
 	private volatile double _potionUse = -1.0; // potions an hour it chose to drink after weighing them against resting (-1 = not worked out yet); not saved
 	private volatile long _potionPrice; // adena one unit of potion costs it now (0 = unknown); not saved
+	private volatile boolean _gearChecked; // its worn gear was checked against the gear allow-list this run; not saved
 	private volatile String _rateZone; // the zone the averaged supply rates came from; not saved
 	private volatile double _shotsPerKill; // zone model: shots a kill takes it with its real skills and shot kind (0 = none yet); not saved
 	private volatile double _kills;
@@ -195,6 +196,18 @@ public class ColdBot
 		_smoothRates = on;
 	}
 
+	/** @return whether {@link ColdLife#dropUnwearable} has checked this row's worn gear */
+	public boolean isGearChecked()
+	{
+		return _gearChecked;
+	}
+
+	/** @param checked see {@link #isGearChecked} */
+	public void setGearChecked(boolean checked)
+	{
+		_gearChecked = checked;
+	}
+
 	/** @return whether the supply and income rates are running averages ({@code SmoothSupplyRates}) */
 	public static boolean smoothRates()
 	{
@@ -214,7 +227,11 @@ public class ColdBot
 	 */
 	public void reseedRatesFor(String zone)
 	{
-		if (_smoothRates && (zone != null) && !zone.equals(_rateZone))
+		if (_smoothRates && (_rateZone == null) && (zone != null))
+		{
+			_rateZone = zone; // after a restart the zone is not known: adopt it and blend into the rates it already holds
+		}
+		else if (_smoothRates && (zone != null) && !zone.equals(_rateZone))
 		{
 			_rateZone = zone;
 			setKillRate(0.0);

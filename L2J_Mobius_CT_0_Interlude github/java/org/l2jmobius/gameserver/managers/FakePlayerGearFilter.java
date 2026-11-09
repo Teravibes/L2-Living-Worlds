@@ -70,10 +70,10 @@ public class FakePlayerGearFilter
 	}
 
 	/**
-	 * Invalidates the allow-list after {@link BuyListData} finishes loading. Dependent gear caches compare
-	 * {@link #getVersion()} before use and rebuild lazily when this version changes.
+	 * Invalidates the allow-list. Called when the buylists, multisells, npcs, recipes or spawns finish (re)loading: the allow-list
+	 * reads all of them. Dependent gear caches compare {@link #getVersion()} before use and rebuild lazily when this version changes.
 	 */
-	public static synchronized void onBuyListsReloaded()
+	public static synchronized void invalidate()
 	{
 		_allowed = null;
 		_version++;
@@ -161,7 +161,6 @@ public class FakePlayerGearFilter
 			{
 				return Set.of();
 			}
-			final Set<Integer> obtainable = PlayerGearRules.obtainable(buyLists, multisells, npcId -> !SpawnTable.getInstance().getSpawns(npcId).isEmpty(), dropped, recipes, PlayerGearRules.QUEST_GEAR, starter);
 			final List<Facts> items = new ArrayList<>();
 			for (ItemTemplate item : ItemData.getInstance().getAllItems())
 			{
@@ -170,8 +169,8 @@ public class FakePlayerGearFilter
 					items.add(facts(item));
 				}
 			}
-			_obtainable = obtainable;
-			_allowed = set = PlayerGearRules.allowed(items, obtainable);
+			_obtainable = PlayerGearRules.obtainable(buyLists, multisells, npcId -> !SpawnTable.getInstance().getSpawns(npcId).isEmpty(), dropped, recipes, PlayerGearRules.QUEST_GEAR, starter);
+			_allowed = set = PlayerGearRules.allowedFrom(items, buyLists, multisells, npcId -> !SpawnTable.getInstance().getSpawns(npcId).isEmpty(), dropped, recipes, starter);
 			return set;
 		}
 	}
@@ -203,6 +202,12 @@ public class FakePlayerGearFilter
 	public static boolean isPlayerGear(ItemTemplate item)
 	{
 		return (item != null) && allowed().contains(item.getId());
+	}
+
+	/** @return whether the data the allow-list reads is loaded (an allow-list built before is empty and not cached) */
+	public static boolean isReady()
+	{
+		return !allowed().isEmpty();
 	}
 
 	/** @return {@code true} if a player can get {@code itemId} (any item, gear or not: a shop, a drop, a recipe, an exchange, a quest). */

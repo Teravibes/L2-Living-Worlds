@@ -43,6 +43,7 @@ import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
 import org.l2jmobius.gameserver.managers.FakePlayerGearFilter;
 import org.l2jmobius.gameserver.managers.PhantomManager;
+import org.l2jmobius.gameserver.managers.PlayerGearRules;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.buylist.BuyListHolder;
 import org.l2jmobius.gameserver.model.buylist.Product;
@@ -208,6 +209,12 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	public GearRules.Armor armor()
 	{
 		return ARMOR;
+	}
+
+	@Override
+	public boolean ready()
+	{
+		return FakePlayerGearFilter.isReady();
 	}
 
 	@Override
@@ -540,9 +547,9 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		final List<Point> merchants = new ArrayList<>();
 		for (int npcId : npcIds)
 		{
-			if ((npcId >= 35000) && (npcId < 37000))
+			if (!PlayerGearRules.merchantInWorld(npcId, true))
 			{
-				continue;
+				continue; // a castle, fortress or clan hall npc
 			}
 			for (Spawn spawn : SpawnTable.getInstance().getSpawns(npcId))
 			{

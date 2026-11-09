@@ -37,7 +37,7 @@
 ],
 "minLevel": 9,
 "maxLevel": 11,
-"mobLevel": 9.2,
+"mobLevel": 12.0,
 "spawns": 4,
 "points": [
 [
@@ -99,7 +99,7 @@
 ],
 "minLevel": 6,
 "maxLevel": 8,
-"mobLevel": 5.8,
+"mobLevel": 12.0,
 "spawns": 14,
 "points": [
 [
@@ -205,7 +205,7 @@
 ],
 "minLevel": 8,
 "maxLevel": 10,
-"mobLevel": 9.2,
+"mobLevel": 12.0,
 "spawns": 11,
 "points": [
 [
@@ -274,9 +274,9 @@
 "tags": [
 "#4"
 ],
-"minLevel": 10,
+"minLevel": 9,
 "maxLevel": 12,
-"mobLevel": 11.0,
+"mobLevel": 12.0,
 "spawns": 10,
 "points": [
 [
@@ -333,7 +333,7 @@
 ],
 "minLevel": 7,
 "maxLevel": 9,
-"mobLevel": 8.0,
+"mobLevel": 12.0,
 "spawns": 11,
 "points": [
 [
@@ -418,7 +418,7 @@
 ],
 "minLevel": 6,
 "maxLevel": 8,
-"mobLevel": 5.6,
+"mobLevel": 12.0,
 "spawns": 10,
 "points": [
 [
@@ -684,7 +684,7 @@
 ],
 "minLevel": 9,
 "maxLevel": 12,
-"mobLevel": 11.2,
+"mobLevel": 12.0,
 "spawns": 20,
 "points": [
 [
@@ -769,7 +769,7 @@
 ],
 "minLevel": 9,
 "maxLevel": 12,
-"mobLevel": 10.5,
+"mobLevel": 12.0,
 "spawns": 23,
 "points": [
 [
@@ -895,7 +895,7 @@
 ],
 "minLevel": 13,
 "maxLevel": 15,
-"mobLevel": 14.4,
+"mobLevel": 17.0,
 "spawns": 7,
 "points": [
 [
@@ -1127,7 +1127,7 @@
 ],
 "minLevel": 14,
 "maxLevel": 16,
-"mobLevel": 15.4,
+"mobLevel": 17.0,
 "spawns": 11,
 "points": [
 [
@@ -1198,7 +1198,7 @@
 ],
 "minLevel": 11,
 "maxLevel": 13,
-"mobLevel": 11.4,
+"mobLevel": 12.0,
 "spawns": 8,
 "points": [
 [
@@ -1294,9 +1294,9 @@
 "tags": [
 "#1"
 ],
-"minLevel": 11,
+"minLevel": 10,
 "maxLevel": 13,
-"mobLevel": 11.9,
+"mobLevel": 14.0,
 "spawns": 17,
 "points": [
 [
@@ -1386,9 +1386,9 @@
 "tags": [
 "#2"
 ],
-"minLevel": 12,
+"minLevel": 10,
 "maxLevel": 14,
-"mobLevel": 13.1,
+"mobLevel": 17.0,
 "spawns": 27,
 "points": [
 [
@@ -1513,9 +1513,9 @@
 "tags": [
 "#3"
 ],
-"minLevel": 11,
+"minLevel": 10,
 "maxLevel": 13,
-"mobLevel": 12.0,
+"mobLevel": 14.0,
 "spawns": 17,
 "points": [
 [
@@ -1607,7 +1607,7 @@
 ],
 "minLevel": 10,
 "maxLevel": 12,
-"mobLevel": 8.0,
+"mobLevel": 11.0,
 "spawns": 1,
 "points": [
 [
@@ -1995,7 +1995,7 @@
 ],
 "minLevel": 13,
 "maxLevel": 15,
-"mobLevel": 13.3,
+"mobLevel": 14.0,
 "spawns": 22,
 "points": [
 [
@@ -2253,7 +2253,7 @@
 ],
 "minLevel": 13,
 "maxLevel": 15,
-"mobLevel": 13.7,
+"mobLevel": 16.0,
 "spawns": 26,
 "points": [
 [
@@ -2555,7 +2555,7 @@
 ],
 "minLevel": 12,
 "maxLevel": 14,
-"mobLevel": 13.0,
+"mobLevel": 14.0,
 "spawns": 4,
 "points": [
 [
@@ -2675,7 +2675,7 @@
 ],
 "minLevel": 14,
 "maxLevel": 16,
-"mobLevel": 14.2,
+"mobLevel": 16.0,
 "spawns": 4,
 "points": [
 [
@@ -3081,7 +3081,7 @@
 ],
 "minLevel": 13,
 "maxLevel": 15,
-"mobLevel": 13.7,
+"mobLevel": 14.0,
 "spawns": 9,
 "points": [
 [
@@ -4296,7 +4296,7 @@
 ],
 "minLevel": 12,
 "maxLevel": 14,
-"mobLevel": 12.3,
+"mobLevel": 14.0,
 "spawns": 9,
 "points": [
 [
@@ -4612,7 +4612,7 @@
 ],
 "minLevel": 14,
 "maxLevel": 16,
-"mobLevel": 14.8,
+"mobLevel": 20.0,
 "spawns": 18,
 "points": [
 [
@@ -4838,7 +4838,7 @@
 ],
 "minLevel": 14,
 "maxLevel": 18,
-"mobLevel": 16.4,
+"mobLevel": 19.0,
 "spawns": 26,
 "points": [
 [
@@ -5330,7 +5330,7 @@
 ],
 "minLevel": 15,
 "maxLevel": 20,
-"mobLevel": 18.5,
+"mobLevel": 22.0,
 "spawns": 42,
 "points": [
 [
@@ -6370,7 +6370,7 @@
 ],
 "minLevel": 17,
 "maxLevel": 20,
-"mobLevel": 18.2,
+"mobLevel": 19.0,
 "spawns": 20,
 "points": [
 [
@@ -6618,7 +6618,7 @@
 ],
 "minLevel": 17,
 "maxLevel": 20,
-"mobLevel": 18.5,
+"mobLevel": 19.0,
 "spawns": 13,
 "points": [
 [
@@ -7366,7 +7366,7 @@
 ],
 "minLevel": 17,
 "maxLevel": 19,
-"mobLevel": 17.5,
+"mobLevel": 20.0,
 "spawns": 39,
 "points": [
 [
@@ -7828,7 +7828,7 @@
 ],
 "minLevel": 17,
 "maxLevel": 19,
-"mobLevel": 16.3,
+"mobLevel": 20.0,
 "spawns": 6,
 "points": [
 [
@@ -10540,7 +10540,7 @@
 ],
 "minLevel": 17,
 "maxLevel": 19,
-"mobLevel": 17.4,
+"mobLevel": 19.0,
 "spawns": 23,
 "points": [
 [
@@ -10812,7 +10812,7 @@
 ],
 "minLevel": 17,
 "maxLevel": 19,
-"mobLevel": 17.5,
+"mobLevel": 19.0,
 "spawns": 30,
 "points": [
 [
@@ -11134,7 +11134,7 @@
 ],
 "minLevel": 17,
 "maxLevel": 19,
-"mobLevel": 17.6,
+"mobLevel": 19.0,
 "spawns": 20,
 "points": [
 [
@@ -43949,7 +43949,7 @@
 ],
 "minLevel": 11,
 "maxLevel": 17,
-"mobLevel": 13.0,
+"mobLevel": 19.0,
 "spawns": 16,
 "points": [
 [
@@ -44157,9 +44157,9 @@
 "tags": [
 "#2"
 ],
-"minLevel": 16,
+"minLevel": 13,
 "maxLevel": 18,
-"mobLevel": 16.8,
+"mobLevel": 19.0,
 "spawns": 12,
 "points": [
 [
@@ -44385,7 +44385,7 @@
 ],
 "minLevel": 11,
 "maxLevel": 14,
-"mobLevel": 12.7,
+"mobLevel": 14.0,
 "spawns": 38,
 "points": [
 [
@@ -45228,9 +45228,9 @@
 "tags": [
 "#2"
 ],
-"minLevel": 20,
+"minLevel": 19,
 "maxLevel": 22,
-"mobLevel": 21.7,
+"mobLevel": 22.0,
 "spawns": 9,
 "points": [
 [
@@ -45430,7 +45430,7 @@
 ],
 "minLevel": 18,
 "maxLevel": 22,
-"mobLevel": 19.2,
+"mobLevel": 22.0,
 "spawns": 43,
 "points": [
 [
@@ -76623,7 +76623,7 @@
 ],
 "minLevel": 17,
 "maxLevel": 20,
-"mobLevel": 17.2,
+"mobLevel": 19.0,
 "spawns": 19,
 "points": [
 [
@@ -84024,7 +84024,7 @@
 ],
 "minLevel": 8,
 "maxLevel": 10,
-"mobLevel": 10.5,
+"mobLevel": 12.0,
 "spawns": 23,
 "points": [
 [
@@ -84109,7 +84109,7 @@
 ],
 "minLevel": 8,
 "maxLevel": 10,
-"mobLevel": 10.6,
+"mobLevel": 12.0,
 "spawns": 25,
 "points": [
 [
@@ -84194,7 +84194,7 @@
 ],
 "minLevel": 8,
 "maxLevel": 10,
-"mobLevel": 10.2,
+"mobLevel": 12.0,
 "spawns": 25,
 "points": [
 [
@@ -84350,7 +84350,7 @@
 ],
 "minLevel": 8,
 "maxLevel": 10,
-"mobLevel": 8.4,
+"mobLevel": 12.0,
 "spawns": 14,
 "points": [
 [
@@ -84421,7 +84421,7 @@
 ],
 "minLevel": 8,
 "maxLevel": 10,
-"mobLevel": 9.5,
+"mobLevel": 12.0,
 "spawns": 15,
 "points": [
 [
@@ -84492,7 +84492,7 @@
 ],
 "minLevel": 8,
 "maxLevel": 10,
-"mobLevel": 8.5,
+"mobLevel": 12.0,
 "spawns": 15,
 "points": [
 [
@@ -89492,7 +89492,7 @@
 "tags": [
 "#1"
 ],
-"minLevel": 10,
+"minLevel": 8,
 "maxLevel": 12,
 "mobLevel": 13.1,
 "spawns": 11,
@@ -89563,7 +89563,7 @@
 "tags": [
 "#2"
 ],
-"minLevel": 10,
+"minLevel": 8,
 "maxLevel": 12,
 "mobLevel": 13.0,
 "spawns": 12,
@@ -89636,7 +89636,7 @@
 ],
 "minLevel": 8,
 "maxLevel": 10,
-"mobLevel": 9.0,
+"mobLevel": 14.0,
 "spawns": 4,
 "points": [
 [
@@ -89677,7 +89677,7 @@
 "tags": [
 "#4"
 ],
-"minLevel": 10,
+"minLevel": 8,
 "maxLevel": 12,
 "mobLevel": 13.0,
 "spawns": 18,
@@ -89750,7 +89750,7 @@
 ],
 "minLevel": 9,
 "maxLevel": 11,
-"mobLevel": 9.8,
+"mobLevel": 14.0,
 "spawns": 16,
 "points": [
 [

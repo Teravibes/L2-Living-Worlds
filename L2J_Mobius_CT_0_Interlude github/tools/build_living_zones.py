@@ -38,6 +38,7 @@ Edit ZONES to change which zones bots use or their level ranges, then re-run:
     python3 tools/build_living_zones.py
 """
 
+import functools
 import glob
 import heapq
 import json
@@ -725,6 +726,30 @@ def name_parts(parts, npcs, origin):
     return names
 
 
+@functools.lru_cache(maxsize=None)
+def quest_levels():
+    """npc id -> (lowest, highest) level of the quests whose steps need that monster (data/quests.xml), so an area holding one keeps the levels it serves."""
+    path = os.path.join(ROOT, "dist", "game", "modules", "living-population", "data", "quests.xml")
+    found = {}
+    for quest in ET.parse(path).getroot().iter("quest"):
+        low, high = int(quest.get("minLevel")), int(quest.get("maxLevel"))
+        for source in quest.iter("from"):
+            old = found.get(int(source.get("npc")), (low, high))
+            found[int(source.get("npc"))] = (min(old[0], low), max(old[1], high))
+    return found
+
+
+def serve_quests(band_lo, band_hi, mob_level, counts, quests, lo):
+    """An area that holds a quest monster keeps the levels its quests serve: the bot hunts a zone from 3 levels under its band (ColdLife.questHuntable) up to 5
+    over its monsters, so the band starts no higher than the quest's lowest level plus 3 and the monsters' level reads no lower than the quest's highest minus 5.
+    Never below the ground's own band. Only areas holding such a monster change; the percentile clip stays for the rest."""
+    ranges = [quests[npc] for npc in counts if npc in quests]
+    if not ranges:
+        return band_lo, band_hi, mob_level
+    low, high = min(r[0] for r in ranges), max(r[1] for r in ranges)
+    return max(lo, min(band_lo, low + 3)), band_hi, max(mob_level, high - 5.0)
+
+
 def level_band(points, lo, hi):
     """A part's band: the ground's band clipped to the part's monster levels (weighted 10th to 90th percentile), MIN_BAND wide at least."""
     ordered = sorted((p[5], p[4]) for p in points)
@@ -1006,6 +1031,8 @@ def main():
             counts = monster_counts(part)
             mob_level = sum(npcs[npc_id][0] * count for npc_id, count in counts.items()) / max(1, sum(counts.values()))
             band_lo, band_hi = (lo, hi) if len(parts) == 1 else level_band(part, lo, hi)
+            if len(parts) > 1:
+                band_lo, band_hi, mob_level = serve_quests(band_lo, band_hi, mob_level, counts, quest_levels(), lo)
             lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d" mobLevel="%.1f" ground="%s"%s>' % (part_name.replace("'", "&apos;"), band_lo, band_hi, mob_level, name.replace("'", "&apos;"),
                          (' description="%s"' % descriptions[i].replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")) if i in descriptions else ""))
             for town, (x, y, z, fee) in sorted(found, key=lambda f: f[1][3]):

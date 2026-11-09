@@ -4151,6 +4151,20 @@ public final class ColdLife
 		return (count == 1L) ? flute : 0;
 	}
 
+	private static volatile boolean _mounts = true; // module.ini BotMounts
+
+	/** @param on module.ini BotMounts: whether a bot with a Dragon Bugle rides its strider on walks outside a fight */
+	public static void setMounts(boolean on)
+	{
+		_mounts = on;
+	}
+
+	/** @return whether bots ride their striders (module.ini BotMounts) */
+	public static boolean mountsOn()
+	{
+		return _mounts;
+	}
+
 	/** @return the Dragon Bugle the bot holds (bag and warehouse as {@link #fluteOf}), or 0 */
 	public static int bugleOf(ColdBot bot)
 	{
@@ -4172,14 +4186,22 @@ public final class ColdLife
 	 */
 	public static boolean rides(ColdBot bot, double walkSpeed)
 	{
-		return BotMounts.rides(walkSpeed, bugleOf(bot) != 0, bot.getPetLevel(), bot.getLevel());
+		return BotMounts.rides(walkSpeed, _mounts && (bugleOf(bot) != 0), bot.getPetLevel(), bot.getLevel());
 	}
 
 	/** @return the speed the bot walks a leg outside a fight at: its strider's when it rides it, else {@code walkSpeed} */
 	// shortcut: the other TravelLeg.walk estimates (route and teleport choices, town errands) still use the walking speed, and a hungry strider's halved speed is not modeled cold (hot checks hunger at mount time only), upgrade by passing travelSpeed to them.
 	public static double travelSpeed(ColdBot bot, double walkSpeed)
 	{
-		return BotMounts.legSpeed(walkSpeed, bugleOf(bot) != 0, bot.getPetLevel(), bot.getLevel());
+		return BotMounts.legSpeed(walkSpeed, _mounts && (bugleOf(bot) != 0), bot.getPetLevel(), bot.getLevel());
+	}
+
+	private static volatile boolean _striders = true; // module.ini BotStriders
+
+	/** @param on module.ini BotStriders: whether a bot with a grown hatchling takes Q421 and gets its strider */
+	public static void setStriders(boolean on)
+	{
+		_striders = on;
 	}
 
 	/**
@@ -4189,7 +4211,7 @@ public final class ColdLife
 	 */
 	public static boolean wantsStrider(ColdBot bot)
 	{
-		return PET_DONE.equals(bot.getPetRun()) && petIsHatchling(bot.getId()) && (bot.getLevel() >= 45) && (bot.getPetLevel() >= 55) && (fluteOf(bot) != 0) && !bot.questDone(421);
+		return _striders && PET_DONE.equals(bot.getPetRun()) && petIsHatchling(bot.getId()) && (bot.getLevel() >= 45) && (bot.getPetLevel() >= 55) && (fluteOf(bot) != 0) && !bot.questDone(421);
 	}
 
 	/**

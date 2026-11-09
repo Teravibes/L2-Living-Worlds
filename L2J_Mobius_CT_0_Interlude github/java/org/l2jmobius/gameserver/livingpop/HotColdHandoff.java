@@ -1767,9 +1767,9 @@ public class HotColdHandoff
 	 */
 	private void heroStep(Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
-		if ((life.gear() == null) || _pilots.contains(bot.getId()))
+		if (!ColdHeroes.enabled() || (life.gear() == null) || _pilots.contains(bot.getId()))
 		{
-			return; // a player's own character on autopilot claims at the Monument itself
+			return; // BotHeroes off, or a player's own character on autopilot claims at the Monument itself
 		}
 		int state = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.heroState(player.getObjectId());
 		if (bot.isOnSub())

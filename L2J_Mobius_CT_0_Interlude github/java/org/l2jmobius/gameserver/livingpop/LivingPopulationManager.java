@@ -4548,7 +4548,7 @@ public class LivingPopulationManager
 	 */
 	private void coldHeroShout()
 	{
-		if (_coldHeroes.isEmpty())
+		if (!ColdHeroes.enabled() || _coldHeroes.isEmpty())
 		{
 			return;
 		}
@@ -4601,6 +4601,10 @@ public class LivingPopulationManager
 	 */
 	private void olympiadHero(ColdBot bot, ColdLife.Context life)
 	{
+		if (!ColdHeroes.enabled())
+		{
+			return; // BotHeroes off
+		}
 		if (bot.isOnSub())
 		{
 			return; // heroes are made on the main class: a bot on its subclass takes the weapon (or loses it) when it is back on the main

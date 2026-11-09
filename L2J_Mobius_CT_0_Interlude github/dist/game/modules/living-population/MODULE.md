@@ -398,6 +398,8 @@ Gate Pass reward wherever it is, not at an Olympiad Manager.
 
 ### Heroes (`ColdHeroes`)
 
+Switch: `BotHeroes` (True). Off: no bot claims the status, takes the weapon or shouts, cold or hot (the hourly cold pass and the live handoff step both stop); a hero already made keeps what it has until the period ends.
+
 The server picks the month's heroes (top of each class in the nobles records above) with its own code, so a bot that tops its
 class becomes one exactly as a player does; nothing extra feeds the points.
 - A hero bot claims the status (stock `Hero`: clan reputation, diary) and takes the Infinity weapon that fits its class (type,

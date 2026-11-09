@@ -26,6 +26,12 @@ def pre_split_names():
     return None if text is None else sorted(z.get("name") for z in ET.fromstring(text).iter("zone"))
 
 
+# (quest id, step number) -> why no zone can ever offer it. Empty: every step of every quest is huntable at every level of its range, a few of them
+# in a zone up to FAR_HUNT_RADIUS from the monster's spawns (build_living_quests prints them as "far:"). A step with no spawn in the datapack or an
+# event-only monster would be listed here with that reason, never faked.
+IMPOSSIBLE_QUEST_STEPS = {}
+
+
 class LivingZonesTest(unittest.TestCase):
     def test_every_listed_zone_is_in_the_catalog_and_none_hunts_seven_signs_dungeons(self):
         catalog = ET.parse(tool.OUT).getroot()
@@ -119,7 +125,7 @@ class LivingZonesTest(unittest.TestCase):
         finally:
             tool.OVERRIDES[:] = saved
 
-    def test_every_quest_hunt_is_in_a_real_area_and_no_quest_step_lost_a_level_since_main_and_q159_is_huntable(self):
+    def test_every_quest_hunt_is_in_a_real_area_and_every_quest_step_is_huntable_at_every_level(self):
         data = ROOT / "dist" / "game" / "modules" / "living-population" / "data"
         zones = reach.zones_of((data / "zones.xml").read_text(encoding="utf-8"))
         hunts = reach.hunts_of((data / "quest_places.xml").read_text(encoding="utf-8"))
@@ -134,15 +140,13 @@ class LivingZonesTest(unittest.TestCase):
             if key[0] == 159:
                 self.assertEqual(reach.unreachable_levels(zones, hunts, key, monsters), [], "Q159 (levels 12 to 19) cannot be hunted at some level")
                 self.assertFalse(any(zones[z][3] for z in zones if monsters & hunts.get(z, set())), "Q159's monster is added to a newbie ground, which ends at level 10")
-        old = old_file("quest_places.xml"), old_file("zones.xml")
-        if None in old:
-            self.skipTest("origin/main is not available to compare with")
-        before_zones, before_hunts = reach.zones_of(old[1]), reach.hunts_of(old[0])
-        lost = set()
+        impossible = {key: why for key, why in IMPOSSIBLE_QUEST_STEPS.items()}
         for key, monsters in steps.items():
-            was = set(reach.unreachable_levels(before_zones, before_hunts, key, monsters))
-            lost |= {(key[0], key[4], lv) for lv in reach.unreachable_levels(zones, hunts, key, monsters) if lv not in was}
-        self.assertEqual(lost, set(), "quest steps that origin/main could hunt at a level of their range and the areas cannot (an area holding a quest monster keeps the levels its quests serve: build_living_zones.serve_quests, build_living_quests)")
+            gap = reach.unreachable_levels(zones, hunts, key, monsters)
+            if (key[0], key[4]) in impossible:
+                self.assertTrue(gap, "quest %d step %d is listed as impossible (%s) but can be hunted: remove it from IMPOSSIBLE_QUEST_STEPS" % (key[0], key[4], impossible[(key[0], key[4])]))
+            else:
+                self.assertEqual(gap, [], "quest %d %s step %d cannot be hunted at levels %s (an area holding a quest monster keeps the levels its quests serve: build_living_zones.serve_quests; build_living_quests places the rest)" % (key[0], key[1], key[4], gap))
 
     def test_every_pre_split_zone_name_is_a_zone_or_a_ground_for_the_bot_row_migration(self):
         names = pre_split_names()

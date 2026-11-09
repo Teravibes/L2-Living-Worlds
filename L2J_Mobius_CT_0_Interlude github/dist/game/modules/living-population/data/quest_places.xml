@@ -40,30 +40,49 @@
 	<giver quest="258" town="Talking Island Village" npc="30001" x="-86385" y="243267" />
 	<giver quest="264" town="Dark Elf Village" npc="30136" x="10823" y="18013" />
 	<giver quest="271" town="Orc Village" npc="30577" x="-46576" y="-117311" />
-	<hunt zone="Elven Forest: Area 2" npc="20033" count="18" /><!-- Shade Horror -->
+	<hunt zone="Dark Forest, Center: Area 7" npc="20004" count="19" /><!-- Imp -->
+	<hunt zone="Dark Forest, Center: Area 7" npc="20005" count="18" /><!-- Imp Elder -->
+	<hunt zone="Elven Fortress" npc="20033" count="18" /><!-- Shade Horror -->
+	<hunt zone="Singing Waterfall: Area 2" npc="20093" count="17" /><!-- Orc Fighter -->
 	<hunt zone="Execution Ground: Area 1" npc="20203" count="9" /><!-- Dion Grizzly -->
+	<hunt zone="Ruins of Despair: Area 1" npc="20203" count="9" /><!-- Dion Grizzly -->
 	<hunt zone="Elven Forest: Area 2" npc="20308" count="30" /><!-- Hook Spider -->
+	<hunt zone="Immortal Plateau, Northern Region: Area 5" npc="20311" count="25" /><!-- Rakeclaw Imp -->
+	<hunt zone="Immortal Plateau, Northern Region: Area 5" npc="20312" count="37" /><!-- Rakeclaw Imp Hunter -->
 	<hunt zone="Immortal Plateau, Northern Region: Area 5" npc="20313" count="8" /><!-- Rakeclaw Imp Chieftain -->
-	<hunt zone="Western Mining Zone (Central Shore): Area 3" npc="20323" count="29" /><!-- Goblin Brigand Leader -->
-	<hunt zone="Dwarven Village newbie grounds" npc="20323" count="29" /><!-- Goblin Brigand Leader -->
+	<hunt zone="Immortal Plateau, Northern Region: Area 5" npc="20319" count="29" /><!-- Goblin Grave Robber -->
+	<hunt zone="Western Mining Zone (Central Shore): Area 3" npc="20322" count="18" /><!-- Goblin Brigand -->
+	<hunt zone="Western Mining Zone (Central Shore): Area 1" npc="20323" count="29" /><!-- Goblin Brigand Leader -->
 	<hunt zone="Western Mining Zone (Central Shore): Area 3" npc="20324" count="20" /><!-- Goblin Brigand Lieutenant -->
-	<hunt zone="Dwarven Village newbie grounds" npc="20324" count="20" /><!-- Goblin Brigand Lieutenant -->
-	<hunt zone="Elven Forest: Area 2" npc="20345" count="17" /><!-- Dark Terror -->
+	<hunt zone="Abandoned Coal Mines: Area 4" npc="20327" count="4" /><!-- Goblin Snooper -->
+	<hunt zone="Elven Fortress" npc="20345" count="17" /><!-- Dark Terror -->
 	<hunt zone="Elven Ruins: Area 1" npc="20361" count="3" /><!-- Tunath Orc Marksman -->
 	<hunt zone="Elven Ruins: Area 1" npc="20362" count="4" /><!-- Tunath Orc Warrior -->
-	<hunt zone="Elven Forest: Area 2" npc="20371" count="10" /><!-- Mist Terror -->
+	<hunt zone="Elven Fortress" npc="20371" count="10" /><!-- Mist Terror -->
+	<hunt zone="Abandoned Coal Mines: Area 2" npc="20446" count="5" /><!-- Utuku Orc -->
+	<hunt zone="Western Mining Zone (Central Shore): Area 3" npc="20447" count="17" /><!-- Utuku Orc Archer -->
+	<hunt zone="Abandoned Coal Mines: Area 2" npc="20448" count="8" /><!-- Utuku Orc Grunt -->
 	<hunt zone="Neutral Zone: Area 4" npc="20466" count="52" /><!-- Pincer Spider -->
+	<hunt zone="Elven Forest: Area 1" npc="20468" count="22" /><!-- Kaboo Orc -->
+	<hunt zone="Elven Forest: Area 1" npc="20469" count="29" /><!-- Kaboo Orc Archer -->
+	<hunt zone="Elven Forest: Area 1" npc="20470" count="40" /><!-- Kaboo Orc Grunt -->
+	<hunt zone="Elven Forest: Area 1" npc="20471" count="61" /><!-- Kaboo Orc Fighter -->
 	<hunt zone="Western Mining Zone (Central Shore): Area 3" npc="20480" count="13" /><!-- Blade Bat -->
-	<hunt zone="Elven Forest: Area 2" npc="20504" count="16" /><!-- Dread Soldier -->
+	<hunt zone="Elven Fortress" npc="20504" count="16" /><!-- Dread Soldier -->
+	<hunt zone="Elven Forest: Area 1" npc="20509" count="79" /><!-- Spore Fungus -->
+	<hunt zone="Obelisk of Victory: Area 6" npc="27003" count="1" /><!-- Spirit Of Mirrors -->
 	<hunt zone="Singing Waterfall: Area 2" npc="27005" count="1" /><!-- Spirit Of Mirrors -->
 	<hunt zone="Elven Forest: Area 3" npc="27017" count="9" /><!-- Plague Zombie -->
 	<hunt zone="Neutral Zone: Area 5" npc="27021" count="1" /><!-- Kirunak -->
 	<hunt zone="Cruma Tower (Lower Floors): Area 6" npc="27021" count="1" /><!-- Kirunak -->
+	<hunt zone="Fortress of Resistance: Area 3" npc="27021" count="1" /><!-- Kirunak -->
 	<hunt zone="Frozen Waterfall: Area 2" npc="27041" count="1" /><!-- Baranka's Messenger -->
 	<hunt zone="Elven Forest: Area 3" npc="27059" count="1" /><!-- Uoph -->
-	<hunt zone="Elven Forest: Area 4" npc="27061" count="1" /><!-- Batoh -->
-	<hunt zone="Elven Forest: Area 4" npc="27064" count="1" /><!-- Turel -->
-	<hunt zone="Elven Forest: Area 4" npc="27065" count="1" /><!-- Roko -->
+	<hunt zone="Elven Forest: Area 4" npc="27060" count="1" /><!-- Kracha -->
+	<hunt zone="Elven Fortress" npc="27061" count="1" /><!-- Batoh -->
+	<hunt zone="Elven Fortress" npc="27064" count="1" /><!-- Turel -->
+	<hunt zone="Elven Fortress" npc="27065" count="1" /><!-- Roko -->
 	<hunt zone="Elven Fortress" npc="27067" count="1" /><!-- Kamut -->
 	<hunt zone="Elven Village newbie grounds" npc="27068" count="1" /><!-- Murtika -->
+	<hunt zone="Elven Fortress" npc="27068" count="1" /><!-- Murtika -->
 </places>

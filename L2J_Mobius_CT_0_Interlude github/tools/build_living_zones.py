@@ -739,15 +739,28 @@ def quest_levels():
     return found
 
 
-def serve_quests(band_lo, band_hi, mob_level, counts, quests, lo):
-    """An area that holds a quest monster keeps the levels its quests serve: the bot hunts a zone from 3 levels under its band (ColdLife.questHuntable) up to 5
-    over its monsters, so the band starts no higher than the quest's lowest level plus 3 and the monsters' level reads no lower than the quest's highest minus 5.
-    Never below the ground's own band. Only areas holding such a monster change; the percentile clip stays for the rest."""
+def serve_quests(band_lo, band_hi, mob_level, counts, quests):
+    """The levels an area's quest monsters serve beyond its band: (questMin, questLast), 0 for none. The bot hunts a zone for a quest from 3 levels under its
+    band (ColdLife.questHuntable) up to 5 over its monsters, so questMin is the quest's lowest level plus 3 and questLast its highest level, each written only
+    when it reaches past the band. The band itself and the monsters' level stay as they are, so ordinary hunting is not widened; only the quest gate is."""
     ranges = [quests[npc] for npc in counts if npc in quests]
     if not ranges:
-        return band_lo, band_hi, mob_level
+        return 0, 0
     low, high = min(r[0] for r in ranges), max(r[1] for r in ranges)
-    return max(lo, min(band_lo, low + 3)), band_hi, max(mob_level, high - 5.0)
+    last = int(mob_level + 5) if mob_level > 0 else band_hi + 4  # ZoneCatalog.Zone.lastLevel
+    return (low + 3 if low + 3 < band_lo else 0), (high if high > last else 0)
+
+
+QUEST_HELD = 6000  # a quest monster standing this close (on the map) and within Z_LINK in height to an area's spawns is part of the area, whatever its level
+
+
+def held_quest_monsters(part, quest_spawns, counts):
+    """npc id -> 1 for quest monsters that stand in the area though its level slack leaves them out of its monster list, so the area keeps their quests' levels."""
+    held = {}
+    for x, y, z, npc_id in quest_spawns:
+        if npc_id not in counts and npc_id not in held and any(abs(p[2] - z) <= Z_LINK and (p[0] - x) ** 2 + (p[1] - y) ** 2 <= QUEST_HELD ** 2 for p in part):
+            held[npc_id] = 1
+    return held
 
 
 def level_band(points, lo, hi):
@@ -869,6 +882,7 @@ def main():
     guides = guide_ids()
     dungeon_ids = seven_signs_only()
     open_spawns = [s for s in spawns if s[0] not in dungeon_ids]
+    quest_spawns = [(x, y, z, n) for n, x, y, z, _c in open_spawns if n in quest_levels()]
 
     def nearest_region(point):
         return min(regions, key=lambda r: dist(r[1], point))
@@ -1031,10 +1045,10 @@ def main():
             counts = monster_counts(part)
             mob_level = sum(npcs[npc_id][0] * count for npc_id, count in counts.items()) / max(1, sum(counts.values()))
             band_lo, band_hi = (lo, hi) if len(parts) == 1 else level_band(part, lo, hi)
-            if len(parts) > 1:
-                band_lo, band_hi, mob_level = serve_quests(band_lo, band_hi, mob_level, counts, quest_levels(), lo)
-            lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d" mobLevel="%.1f" ground="%s"%s>' % (part_name.replace("'", "&apos;"), band_lo, band_hi, mob_level, name.replace("'", "&apos;"),
-                         (' description="%s"' % descriptions[i].replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")) if i in descriptions else ""))
+            quest_min, quest_last = serve_quests(band_lo, band_hi, mob_level, counts | held_quest_monsters(part, quest_spawns, counts), quest_levels())
+            lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d" mobLevel="%.1f" ground="%s"%s%s>' % (part_name.replace("'", "&apos;"), band_lo, band_hi, mob_level, name.replace("'", "&apos;"),
+                         (' description="%s"' % descriptions[i].replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")) if i in descriptions else "",
+                         ((' questMin="%d"' % quest_min) if quest_min else "") + ((' questLast="%d"' % quest_last) if quest_last else "")))
             for town, (x, y, z, fee) in sorted(found, key=lambda f: f[1][3]):
                 lines.append('\t\t<teleport town="%s" x="%d" y="%d" z="%d" fee="%d" />' % (town, x, y, z, fee))
             for x, y, z in spots:

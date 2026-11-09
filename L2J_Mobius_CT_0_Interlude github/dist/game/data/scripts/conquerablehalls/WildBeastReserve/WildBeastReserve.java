@@ -273,10 +273,20 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 						LOGGER.warning(getClass().getSimpleName() + "->select_clan_npc->Wrong mahum warrior id: " + var[1]);
 					}
 					
-					if ((id > 0) && ((htmltext = getAllyHtml(id)) != null))
+					final int answer = (id > 0) ? selectAlly(clan.getId(), id) : HallSieges.ALLY_UNKNOWN;
+					if (answer == HallSieges.ALLY_OK)
 					{
-						_data.get(clan.getId()).npc = id;
-						saveNpc(id, clan.getId());
+						htmltext = getAllyHtml(id);
+					}
+					else if (answer == HallSieges.ALLY_TAKEN)
+					{
+						// No retail text for this is shipped: the choice page again, with a plain line.
+						player.sendMessage("Another clan has already allied with that one. Choose another.");
+						htmltext = "35627-21.htm";
+					}
+					else
+					{
+						htmltext = null; // not one of the five: stock gave no page either
 					}
 				}
 				else
@@ -864,16 +874,31 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 		return (data == null) ? 0 : data.npc;
 	}
 	
-	private boolean allyTaken(int ally)
+	/**
+	 * The ally choice, real clans and bots alike, under the lock registration holds, so two clans never hold one ally.
+	 * @return {@link HallSieges#ALLY_OK} (chosen and saved), {@link HallSieges#ALLY_UNKNOWN} or {@link HallSieges#ALLY_TAKEN}
+	 */
+	private synchronized int selectAlly(int clanId, int ally)
 	{
-		for (ClanData data : _data.values())
+		if (_data.get(clanId) == null)
 		{
-			if (data.npc == ally)
-			{
-				return true;
-			}
+			return HallSieges.ALLY_UNKNOWN;
 		}
-		return false;
+		
+		final Map<Integer, Integer> held = new java.util.HashMap<>();
+		for (Entry<Integer, ClanData> other : _data.entrySet())
+		{
+			held.put(other.getKey(), other.getValue().npc);
+		}
+		
+		final int answer = HallSieges.allyChoice(allyChoices(), held, clanId, ally);
+		if (answer == HallSieges.ALLY_OK)
+		{
+			_data.get(clanId).npc = ally;
+			saveNpc(ally, clanId);
+		}
+		
+		return answer;
 	}
 	
 	/**
@@ -888,12 +913,13 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 			return false;
 		}
 		
-		if (allyTaken(ally))
+		final Map<Integer, Integer> held = new java.util.HashMap<>();
+		for (Entry<Integer, ClanData> other : _data.entrySet())
 		{
-			return false;
+			held.put(other.getKey(), other.getValue().npc);
 		}
 		
-		if (!registerClan(clan))
+		if ((HallSieges.allyChoice(allyChoices(), held, clan.getId(), ally) != HallSieges.ALLY_OK) || !registerClan(clan))
 		{
 			return false;
 		}
@@ -919,14 +945,7 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 	public synchronized boolean chooseAlly(int clanId, int ally)
 	{
 		final ClanData data = _data.get(clanId);
-		if ((data == null) || (data.npc != 0) || Arrays.stream(allyChoices()).noneMatch(choice -> choice == ally) || allyTaken(ally))
-		{
-			return false;
-		}
-		
-		data.npc = ally;
-		saveNpc(ally, clanId);
-		return true;
+		return (data != null) && (data.npc == 0) && (selectAlly(clanId, ally) == HallSieges.ALLY_OK);
 	}
 	
 	private void sendRegistrationPageDate(Player player)

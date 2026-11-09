@@ -182,6 +182,16 @@ public final class RaidDirector
 		void save(ColdBot bot);
 
 		/**
+		 * Gives a bot back something it paid (a clan hall registration), whether it is cold or hot at this moment: a cold bot on its row under its lock, a hot one through
+		 * its live character's bag on a game thread.
+		 * @param bot the bot
+		 * @param itemId the item (57 for adena)
+		 * @param count how many
+		 * @return whether it was paid; false only while the bot is between cold and hot (no row to write and no character to pay), so the caller tries again
+		 */
+		boolean refund(ColdBot bot, int itemId, long count);
+
+		/**
 		 * The raid points a member of the party that killed the boss earns (RaidBoss.doDie, RaidBoss.java:83: each member of the killer's party), which rank it
 		 * for the weekly clan reputation of the raid ranking (RaidBossPointsManager.java:173).
 		 */

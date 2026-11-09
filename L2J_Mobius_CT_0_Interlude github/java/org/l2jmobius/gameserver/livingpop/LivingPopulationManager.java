@@ -102,6 +102,7 @@ import org.l2jmobius.gameserver.model.actor.templates.PlayerTemplate;
 import org.l2jmobius.gameserver.model.item.EtcItem;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
+import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
@@ -10674,6 +10675,45 @@ public class LivingPopulationManager
 		public void save(ColdBot bot)
 		{
 			_dao.update(bot);
+		}
+
+		@Override
+		public boolean refund(ColdBot bot, int itemId, long count)
+		{
+			if (count <= 0L)
+			{
+				return true;
+			}
+			final boolean adena = itemId == Inventory.ADENA_ID;
+			if (_handoff.isHot(bot.getId()) || bot.isHotLock())
+			{
+				// Hot: its live bag (the row is the character's to write back, so a write to it here would be lost or paid twice).
+				final int amount = (int) Math.min(Integer.MAX_VALUE, count);
+				if (adena)
+				{
+					return _handoff.payHot(bot.getId(), amount);
+				}
+				final Player live = World.getInstance().getPlayer((int) bot.getCharId());
+				if (live == null)
+				{
+					return false;
+				}
+				ThreadPool.execute(() -> live.addItem(ItemProcessType.REFUND, itemId, amount, null, false));
+				return true;
+			}
+			synchronized (bot)
+			{
+				if (adena)
+				{
+					bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + count));
+				}
+				else
+				{
+					bot.getItems().takeIn(itemId, count);
+				}
+			}
+			_dao.update(bot);
+			return true;
 		}
 
 		@Override

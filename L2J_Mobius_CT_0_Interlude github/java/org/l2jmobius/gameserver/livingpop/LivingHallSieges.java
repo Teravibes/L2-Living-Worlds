@@ -37,6 +37,7 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.holders.npc.MinionHolder;
 import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
 import org.l2jmobius.gameserver.model.clan.Clan;
+import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.siege.SiegeClan;
 import org.l2jmobius.gameserver.model.siege.clanhalls.ClanHallSiegeEngine;
 import org.l2jmobius.gameserver.model.siege.clanhalls.SiegableHall;
@@ -238,6 +239,10 @@ final class LivingHallSieges
 	private void start(SiegableHall hall, long now, List<ColdBot> bots, ClanRules.Book book, ColdLife.Context life, RaidDirector.Host host, RaidDirector.Config config, LivingSieges.Bodies bodies, Random random)
 	{
 		final ClanHallSiegeEngine engine = hall.getSiege();
+		if (HallSieges.flagWar(hall.getId()) || HallSieges.game(hall.getId()))
+		{
+			withdraw(hall, book, bots, host); // a clan whose leader could not be paid back before is paid back now, if a real clan is in it
+		}
 		final int started = (int) (hall.getSiegeDate().getTimeInMillis() / 60_000L);
 		if (Integer.valueOf(started).equals(_left.get(hall.getId())))
 		{
@@ -597,23 +602,18 @@ final class LivingHallSieges
 			{
 				continue;
 			}
-			synchronized (leader)
+			// Paid back first, off the list second: a clan is never off the list unpaid. A leader between cold and hot cannot be paid this instant, so the clan stays and the
+			// next pass (and the siege's start) tries again.
+			final boolean adena = HallSieges.flagWar(hall.getId());
+			if (!host.refund(leader, adena ? Inventory.ADENA_ID : HallSieges.WAR_DECREE, HallSieges.refund(hall.getId(), engine.bidOf(clanId))))
 			{
-				final long refund = HallSieges.refund(hall.getId(), engine.bidOf(clanId));
-				if (!engine.unregisterLiving(clanId))
-				{
-					continue;
-				}
-				try
-				{
-					pay(leader, HallSieges.flagWar(hall.getId()), refund);
-				}
-				finally
-				{
-					host.save(leader);
-				}
-				LOGGER.info("LivingPopulation: clan " + clan.getName() + " withdraws from the siege of " + hall.getName() + ": a real clan is in it. Its leader has its cost back.");
+				continue;
 			}
+			if (!engine.unregisterLiving(clanId))
+			{
+				LOGGER.warning("LivingPopulation: clan " + clan.getName() + " was paid back for the siege of " + hall.getName() + " but was already off its list.");
+			}
+			LOGGER.info("LivingPopulation: clan " + clan.getName() + " withdraws from the siege of " + hall.getName() + ": a real clan is in it. Its leader has its cost back.");
 		}
 	}
 

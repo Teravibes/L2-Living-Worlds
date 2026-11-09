@@ -288,6 +288,43 @@ public final class HallSieges
 		return (attackers < FLAG_MAX) && (leaderAdena >= FLAG_FEE);
 	}
 
+	/** The answers of {@link #allyChoice}. */
+	public static final int ALLY_OK = 0;
+	/** Not one of the hall's five. */
+	public static final int ALLY_UNKNOWN = 1;
+	/** Another clan, real or living, holds it. */
+	public static final int ALLY_TAKEN = 2;
+
+	/**
+	 * A flag-war clan's pick of ally, one clan to an ally (stock let two clans hold one, and then killing it removed both). Real clans and bots choose through this,
+	 * under the one lock the registration holds.
+	 * @param choices the hall's five allies
+	 * @param held clan id to its ally (0 for none), every registered clan
+	 * @param clanId the clan choosing (it may pick again what it holds)
+	 * @param ally the ally
+	 * @return {@link #ALLY_OK}, {@link #ALLY_UNKNOWN} or {@link #ALLY_TAKEN}
+	 */
+	public static int allyChoice(int[] choices, Map<Integer, Integer> held, int clanId, int ally)
+	{
+		boolean known = false;
+		for (int choice : choices)
+		{
+			known |= choice == ally;
+		}
+		if (!known)
+		{
+			return ALLY_UNKNOWN;
+		}
+		for (Map.Entry<Integer, Integer> other : held.entrySet())
+		{
+			if ((other.getKey() != clanId) && (other.getValue() == ally))
+			{
+				return ALLY_TAKEN;
+			}
+		}
+		return ALLY_OK;
+	}
+
 	/**
 	 * @param clanAllies the ally of each clan on the field (npc id, 0 for none chosen)
 	 * @param clanIndex the clan whose rivals are wanted

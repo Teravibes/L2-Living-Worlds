@@ -67,6 +67,15 @@ final class ClanCastleDirector
 {
 	private static final Logger LOGGER = Logger.getLogger(ClanCastleDirector.class.getName());
 
+	/** module.ini ClanCastleOps: off, the pass leaves every castle as it is (cold and hot lords alike). */
+	private static volatile boolean _enabled = true;
+
+	/** @param on module.ini ClanCastleOps */
+	static void setEnabled(boolean on)
+	{
+		_enabled = on;
+	}
+
 	/** The Lord's Crown (CastleChamberlain.CROWN). */
 	static final int CROWN = 6841;
 	private static final String[] KIND_NAMES =
@@ -107,6 +116,10 @@ final class ClanCastleDirector
 	 */
 	void pass(long now, List<ColdBot> bots, Map<Long, ColdBot> byChar)
 	{
+		if (!_enabled)
+		{
+			return;
+		}
 		int[] levels = null;
 		Map<Long, Player> hot = null;
 		for (ClanRules.Entry entry : new ArrayList<>(_clans.book().entries()))

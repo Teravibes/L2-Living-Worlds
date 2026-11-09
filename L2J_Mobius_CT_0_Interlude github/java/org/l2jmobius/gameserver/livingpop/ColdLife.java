@@ -6815,18 +6815,17 @@ public final class ColdLife
 		final CrowdRules.Params crowdParams = _crowdParams;
 		final Map<String, Integer> exact = occupancy;
 		final int capacity = context.travel().zoneCapacity();
-		final long wall = System.currentTimeMillis(); // the busy hours are the wall clock's, not the sim clock's
-		// Learned crowding: what it knows or expects of each area, not the exact count (which still decides which areas are full, in the chooser).
+		// Learned crowding: what it believes of each area, its own included, the same measure for all (the exact count still decides which areas are full, in the chooser).
+		// The busy hours are the wall clock's, read once for this choice; above sim speed 1 they are not used.
+		final int hour = (crowd == null) ? -1 : crowd.hourAt(System.currentTimeMillis(), CrowdRules.useBusyHours(crowdParams.busyHours(), LivingClock.speed()));
 		final java.util.function.ToIntFunction<String> believed = (crowd == null || !crowdParams.learn()) ? (name -> (exact == null) ? 0 : exact.getOrDefault(name, 0)) : (name ->
 		{
 			final Zone area = context.catalog().zone(name);
-			if (name.equals(bot.getZone()) && isHunting(bot.getActivity()))
-			{
-				return (exact == null) ? 0 : exact.getOrDefault(name, 0); // it is there: it sees it
-			}
-			return (area == null) ? 0 : crowd.estimate(bot.getId(), name, ZoneChooser.capacityOf(area, capacity), now, wall, crowdParams.busyHours());
+			return (area == null) ? 0 : crowd.believed(bot.getId(), name, name.equals(bot.getZone()) && isHunting(bot.getActivity()), (exact == null) ? 0 : exact.getOrDefault(name, 0), ZoneChooser.capacityOf(area, capacity), now, hour);
 		});
-		final CrowdRules.Stay stay = ((crowd == null) || !crowdParams.sticky() || (bot.getZone() == null)) ? null : new CrowdRules.Stay(crowd.stayed(bot.getId(), bot.getZone(), now), crowdParams.minStayMs());
+		// The stay counts from when it began hunting there; on a trip or in town it is not locked (it is deciding where to go) but the trip still counts against a move.
+		final long minStay = crowdParams.minStayMs();
+		final CrowdRules.Stay stay = ((crowd == null) || !crowdParams.sticky() || (bot.getZone() == null)) ? null : new CrowdRules.Stay(isHunting(bot.getActivity()) ? crowd.stayed(bot.getId(), bot.getZone(), now) : minStay, minStay);
 		return new ZoneChooser.Situation(level, bot.getRace(), current, town, budget, occupancy, capacity, avoiding ? risk.avoidZone() : null, freeTeleport(bot, context), bot.getEscapes() > 0, wary, zoneWorth(bot, believed, context), stay);
 	}
 

@@ -667,12 +667,13 @@ public final class ZoneChooser
 			{
 				if (sticky)
 				{
-					// shortcut: the trip is the straight line from the zone it hunts (a walk) or a minute a gatekeeper leg, not the road from town; upgrade when the road length is at hand
+					// shortcut: a hop counts as 2 gatekeeper legs (a guess), and the trip is the straight line from the zone it hunts (a walk) or a minute a gatekeeper leg, not the road from town; upgrade when the road length is at hand
 					worth = CrowdRules.afterTravel(worth, CrowdRules.travelMinutes(choice.way() == Way.WALK, (choice.way() == Way.HOP) ? 2 : 1, current.center().distance(zone.center())));
 				}
 				best = Math.max(best, worth);
 			}
 		}
+		// shortcut: up to CrowdMinStayMinutes in a dry or full-but-not-overfull area, hard exits still apply (the death warning, the overfull limit, a losing zone and an outgrown zone are checked before this)
 		return CrowdRules.leaves(here, best, STAY_SHARE, situation.stay());
 	}
 

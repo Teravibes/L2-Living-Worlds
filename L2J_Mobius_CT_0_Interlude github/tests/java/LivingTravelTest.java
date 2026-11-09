@@ -4714,7 +4714,27 @@ public class LivingTravelTest
 		check("only a PvP-minded bot goes on to dispute", CrowdRules.shareStep(true, false, CrowdRules.SHARE_WINDOW_MS, true, true) == CrowdRules.Step.DISPUTE);
 		check("a PvP-minded bot still looks for a party before it disputes", CrowdRules.shareStep(true, false, 0L, true, true) == CrowdRules.Step.SEEK_PARTY);
 		check("with share-first off it does not wait for a party", CrowdRules.shareStep(true, false, 0L, false, false) == CrowdRules.Step.TAKE_SHARED);
-		check("over its share means as many as it takes", CrowdRules.overShare(16, 16) && !CrowdRules.overShare(15, 16) && !CrowdRules.overShare(99, 0));
+		check("at its share means the bot would fill the last place (the chooser never sends a bot past the capacity)", CrowdRules.overShare(15, 16) && !CrowdRules.overShare(14, 16) && !CrowdRules.overShare(99, 0));
+		// The manager's per-tick decision (CrowdRules.stepFor), at the real threshold: 16 bots in an area of 16 counts this one, so 15 others.
+		final CrowdRules.Params on = CrowdRules.Params.defaults();
+		final CrowdRules.Params shareOff = new CrowdRules.Params(true, false, true, true, 30 * 60_000L);
+		check("the 16th bot of 16 looks for a party", CrowdRules.stepFor(on, 16, 16, false, 0L, false) == CrowdRules.Step.SEEK_PARTY);
+		check("the 15th of 16 does not", CrowdRules.stepFor(on, 15, 16, false, 0L, false) == CrowdRules.Step.NONE);
+		check("a bot already there when the window ends takes the shared yield", CrowdRules.stepFor(on, 16, 16, false, CrowdRules.SHARE_WINDOW_MS, false) == CrowdRules.Step.TAKE_SHARED);
+		check("with CrowdShareFirst off it never waits for a party", CrowdRules.stepFor(shareOff, 16, 16, false, 0L, false) == CrowdRules.Step.TAKE_SHARED);
+		check("a bot in a party shares by being in it", CrowdRules.stepFor(on, 16, 16, true, 0L, false) == CrowdRules.Step.NONE);
+		check("no limit, no crowd", CrowdRules.stepFor(on, 99, 0, false, 0L, false) == CrowdRules.Step.NONE);
+		final CrowdRules.Memory clock = new CrowdRules.Memory(java.time.ZoneOffset.UTC);
+		clock.arrive(5L, "Low Field", 0L);
+		check("the stay counts from when it began hunting", clock.stayed(5L, "Low Field", 100L) == 100L);
+		check("one share invite per arrival", clock.claimInvite(5L) && !clock.claimInvite(5L));
+		clock.leave(5L);
+		check("a town trip stops the clock", clock.stayed(5L, "Low Field", 150L) == 0L && !clock.claimInvite(5L));
+		clock.arrive(5L, "Low Field", 200L);
+		check("coming back to the same zone starts it again, with a new invite", (clock.stayed(5L, "Low Field", 250L) == 50L) && clock.claimInvite(5L));
+		clock.see(5L, "Low Field", 1, 200L);
+		clock.retain(Set.of(6L));
+		check("a bot that left the world is forgotten", (clock.known(5L, "Low Field") == null) && (clock.stayed(5L, "Low Field", 250L) == 0L));
 
 		// Stickiness: no leaving inside the minimum stay; after it only for an alternative clearly better after the trip.
 		final CrowdRules.Stay young = new CrowdRules.Stay(3 * 60_000L, 30 * 60_000L);
@@ -4735,6 +4755,19 @@ public class LivingTravelTest
 		final ZoneChooser.Situation fresh = new ZoneChooser.Situation(11, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, null, 0, null, false, true, null, worth, young);
 		check("before: a bot moves on as soon as another zone pays 120 against 80", "Wide Field".equals(ZoneChooser.choose(old, mobs, null).zone().name()));
 		check("now: the same bot, three minutes in, stays", "Low Field".equals(ZoneChooser.choose(fresh, mobs, null).zone().name()));
+		final ZoneChooser.Situation expired = new ZoneChooser.Situation(11, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, null, 0, null, false, true, null, zone -> "Low Field".equals(zone.name()) ? 80.0 : 200.0, settled);
+		check("after the minimum stay it leaves for a zone clearly better after the trip", "Wide Field".equals(ZoneChooser.choose(expired, mobs, null).zone().name()));
+		// Hard exits beat a young stay.
+		final Map<String, Integer> overfull = new HashMap<>();
+		overfull.put("Low Field", 3);
+		check("a young stay does not keep a bot in an overfull area", "Wide Field".equals(ZoneChooser.choose(new ZoneChooser.Situation(11, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, overfull, 2, null, false, true, null, worth, young), mobs, null).zone().name()));
+		check("nor in one that loses experience", "Wide Field".equals(ZoneChooser.choose(new ZoneChooser.Situation(11, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, null, 0, null, false, true, null, zone -> "Low Field".equals(zone.name()) ? -5.0 : 10.0, young), mobs, null).zone().name()));
+		check("nor after a death there", "Wide Field".equals(ZoneChooser.choose(new ZoneChooser.Situation(11, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, null, 0, null, false, true, "Low Field", worth, young), mobs, null).zone().name()));
+		check("nor once outgrown", "Wide Field".equals(ZoneChooser.choose(new ZoneChooser.Situation(14, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, null, 0, null, false, true, null, worth, young), mobs, null).zone().name()));
+		// The exact count still caps: a zone the scorer loves but that is exactly full is not picked while another fits.
+		final Map<String, Integer> fullWide = new HashMap<>();
+		fullWide.put("Wide Field", 2);
+		check("the exact count keeps a full area out whatever the bot believes of it", "Low Field".equals(ZoneChooser.choose(new ZoneChooser.Situation(11, "Elf", null, mobs.town("Home"), 0L, fullWide, 2, null, false, true, null, worth), mobs, null).zone().name()));
 
 		// Busy-hour memory: an hour is trusted after MIN_DAYS days of samples, the hour of the day is the wall clock's.
 		final long day0 = Math.floorDiv(1_700_000_000_000L, 86_400_000L) * 86_400_000L;
@@ -4748,9 +4781,22 @@ public class LivingTravelTest
 		crowd.sample("Low Field", 0, day0 + (3 * 86_400_000L)); // closes the third evening
 		check("three evenings of samples average to 12 at 20:00", Math.abs(crowd.busyAt("Low Field", day0 + evening) - 12.0) < 1e-9);
 		check("another hour of the day is still unknown", Double.isNaN(crowd.busyAt("Low Field", day0 + (3 * 3_600_000L))));
-		check("an unseen area is expected at its usual crowd", crowd.estimate(9L, "Low Field", 16, 0L, day0 + evening - 5 * 60_000L, true) == 12);
-		check("with the memory off it is the prior", crowd.estimate(9L, "Low Field", 16, 0L, day0 + evening, false) == 8);
-		check("an hour without enough days is the prior", crowd.estimate(9L, "Low Field", 16, 0L, day0 + (3 * 3_600_000L), true) == 8);
+		check("an unseen area is expected at its usual crowd (read ten minutes ahead)", crowd.estimate(9L, "Low Field", 16, 0L, crowd.hourAt(day0 + evening - 5 * 60_000L, true)) == 12);
+		check("with the memory off it is the prior", crowd.estimate(9L, "Low Field", 16, 0L, crowd.hourAt(day0 + evening, false)) == 8);
+		check("an hour without enough days is the prior", crowd.estimate(9L, "Low Field", 16, 0L, crowd.hourAt(day0 + (3 * 3_600_000L), true)) == 8);
+		check("above sim speed 1 the busy hours are neither read nor written", CrowdRules.useBusyHours(true, 1) && !CrowdRules.useBusyHours(true, 2) && !CrowdRules.useBusyHours(false, 1)
+			&& (crowd.hourAt(day0 + evening, CrowdRules.useBusyHours(true, 5)) == -1) && (crowd.estimate(9L, "Low Field", 16, 0L, crowd.hourAt(day0 + evening, CrowdRules.useBusyHours(true, 5))) == 8));
+		// The believed crowd (what ColdLife.situation hands the scorer): unknown areas at the prior, a sighting believed, the own area exact until seen.
+		check("believed: an unknown area is at the prior", crowd.believed(40L, "Wide Field", false, 99, 16, 0L, -1) == 8);
+		check("believed: the exact count of an area it is not in is not used", crowd.believed(41L, "Wide Field", false, 0, 16, 0L, -1) == 8);
+		check("believed: its own area, not yet seen, is the exact count", crowd.believed(42L, "Wide Field", true, 3, 16, 0L, -1) == 3);
+		crowd.see(42L, "Wide Field", 5, 0L);
+		check("believed: its own area, once seen, is the sighting like any other", crowd.believed(42L, "Wide Field", true, 3, 16, 0L, -1) == 5);
+		check("an estimate is never negative or past the cap", (CrowdRules.estimate(new CrowdRules.Sighting(-5, 0L), 0L, -3.0) == 0) && (CrowdRules.estimate(null, 0L, Double.POSITIVE_INFINITY) == 0) && (CrowdRules.estimate(null, 0L, 1e18) == 500) && (CrowdRules.estimate(null, 0L, Double.NaN) == 0) && (CrowdRules.estimate(new CrowdRules.Sighting(7, 0L), 0L, 1e18) == 7));
+		// A busy-hours file with CRLF lines, a corrupt line, Infinity and an absurd figure.
+		final CrowdRules.Memory file = new CrowdRules.Memory(java.time.ZoneOffset.UTC);
+		final int readLines = file.decode("Low Field\t20\t12.0\t3\r\nWide Field\t20\tInfinity\t3\r\nWide Field\t21\tNaN\t3\nWide Field\t22\t-4\t3\nbroken\nWide Field\t23\t1e9\t3\r\n");
+		check("a CRLF file parses, bad and non-finite lines are skipped, an absurd figure is capped", (readLines == 2) && Math.abs(file.busyAt("Low Field", day0 + evening) - 12.0) < 1e-9 && Double.isNaN(file.busyAt("Wide Field", day0 + evening)) && (file.busyAtHour("Wide Field", 23) == CrowdRules.MAX_CROWD));
 		final CrowdRules.Memory restored = new CrowdRules.Memory(java.time.ZoneOffset.UTC);
 		check("the busy hours survive a save and load", (restored.decode(crowd.encode()) >= 1) && Math.abs(restored.busyAt("Low Field", day0 + evening) - 12.0) < 1e-9);
 		check("a malformed line is skipped", restored.decode("Low Field\t99\t1.0\t3\nnonsense\nLow Field\t5\tx\t3") == 0);

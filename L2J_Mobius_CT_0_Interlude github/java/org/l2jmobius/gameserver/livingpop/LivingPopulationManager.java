@@ -4792,19 +4792,25 @@ public class LivingPopulationManager
 		final Map<String, List<Long>> byZone = new HashMap<>();
 		final Map<Long, List<Long>> byParty = new HashMap<>();
 		final Map<Long, List<Long>> byClan = new HashMap<>();
+		final Set<Long> alive = new HashSet<>();
+		final Set<Long> seekers = new HashSet<>();
+		final CrowdRules.Params params = _crowdParams;
 		for (ColdBot bot : _bots)
 		{
+			alive.add(bot.getId());
 			final String zone = bot.getZone();
 			if (zone == null)
 			{
 				continue;
 			}
-			_crowd.arrive(bot.getId(), zone, now);
 			if (!ColdLife.isHunting(bot.getActivity()))
 			{
+				_crowd.leave(bot.getId()); // its stay and its share window start again when it hunts
 				continue;
 			}
-			_crowd.see(bot.getId(), zone, Math.max(0, occupancy.getOrDefault(zone, 1) - 1), now);
+			_crowd.arrive(bot.getId(), zone, now);
+			final int headCount = occupancy.getOrDefault(zone, 1);
+			_crowd.see(bot.getId(), zone, Math.max(0, headCount - 1), now);
 			byZone.computeIfAbsent(zone, z -> new ArrayList<>()).add(bot.getId());
 			if (bot.getParty() != 0L)
 			{
@@ -4814,7 +4820,28 @@ public class LivingPopulationManager
 			{
 				byClan.computeIfAbsent(bot.getClanId(), c -> new ArrayList<>()).add(bot.getId());
 			}
+			// Share before fighting, decided here once a tick: a party first, then the shared yield.
+			final ZoneCatalog.Zone area = _catalog.zone(zone);
+			if (area == null)
+			{
+				continue;
+			}
+			final boolean inParty = bot.getParty() != 0L;
+			final boolean pvpMinded = false; // shortcut: no bot is PvP-minded in this stack; feat/pvp-spot-disputes supplies it, and its dispute goes where the DISPUTE step is handled below
+			final CrowdRules.Step step = CrowdRules.stepFor(params, headCount, ZoneChooser.capacityOf(area, _travelConfig.zoneCapacity()), inParty, _crowd.stayed(bot.getId(), zone, now), pvpMinded);
+			if (step == CrowdRules.Step.SEEK_PARTY)
+			{
+				seekers.add(bot.getId());
+			}
+			else if ((step == CrowdRules.Step.TAKE_SHARED) && !zone.equals(_shareNoted.put(bot.getId(), zone)))
+			{
+				bot.getDecisions().add(now, null, zone + " is crowded and no party took it, so it hunts on and shares the yield");
+			}
+			// else DISPUTE: the hook for feat/pvp-spot-disputes (a PvP-minded bot would contest the spot here); nothing in this stack does.
 		}
+		_crowd.retain(alive); // bots that left or were deleted
+		_shareNoted.keySet().retainAll(alive);
+		_seekers = seekers;
 		for (List<Long> group : byZone.values())
 		{
 			_crowd.share(group);
@@ -4828,7 +4855,7 @@ public class LivingPopulationManager
 			_crowd.share(group);
 		}
 		// The busy hours are the wall clock's. Above speed 1 the sim's days no longer follow it, so nothing is recorded then.
-		if (_crowdParams.busyHours() && (LivingClock.speed() == 1))
+		if (CrowdRules.useBusyHours(params.busyHours(), LivingClock.speed()))
 		{
 			final long wall = System.currentTimeMillis();
 			for (ZoneCatalog.Zone zone : _catalog.zones())
@@ -4838,35 +4865,8 @@ public class LivingPopulationManager
 		}
 	}
 
-	/**
-	 * Share before fighting: whether a hunting bot without a party is at an area over its share and still looks for a party (the existing party pass pairs it
-	 * by its level range and roles; a live bot offers one to a real player next to it through the usual invite path, which the player answers).
-	 * Past the window it takes the shared yield. A PvP-minded bot would dispute the spot instead; that is on feat/pvp-spot-disputes.
-	 */
-	private boolean seeksShare(ColdBot bot, long now)
-	{
-		final CrowdRules.Params params = _crowdParams;
-		final Map<String, Integer> occupancy = _tickOccupancy;
-		final ZoneCatalog.Zone zone = (bot.getZone() == null) ? null : _catalog.zone(bot.getZone());
-		if (!params.shareFirst() || (occupancy == null) || (zone == null) || (bot.getParty() != 0L) || !ColdLife.isHunting(bot.getActivity()))
-		{
-			return false;
-		}
-		final boolean over = CrowdRules.overShare(Math.max(0, occupancy.getOrDefault(zone.name(), 1) - 1), ZoneChooser.capacityOf(zone, _travelConfig.zoneCapacity()));
-		// shortcut: no bot is PvP-minded in this stack (pvpMinded is always false); the dispute hook is the DISPUTE step, handled by feat/pvp-spot-disputes
-		final CrowdRules.Step step = CrowdRules.shareStep(over, false, _crowd.stayed(bot.getId(), zone.name(), now), false, true);
-		if (_shareNoted.size() > 10_000)
-		{
-			_shareNoted.clear(); // bounded; a note may repeat after this
-		}
-		if ((step == CrowdRules.Step.TAKE_SHARED) && _shareNoted.add(bot.getId() + ":" + zone.name()))
-		{
-			bot.getDecisions().add(now, null, zone.name() + " is crowded and no party took it, so it hunts on and shares the yield");
-		}
-		return step == CrowdRules.Step.SEEK_PARTY;
-	}
-
-	private final Set<String> _shareNoted = ConcurrentHashMap.newKeySet(); // "bot id:area" once its crowded-area decision was logged (bounded by the bots; cleared on reset)
+	private volatile Set<Long> _seekers = Set.of(); // the bots that look for a party because their area is at its share (rebuilt each crowdTick)
+	private final Map<Long, String> _shareNoted = new ConcurrentHashMap<>(); // bot id -> the area whose crowded-area decision was logged (pruned with the bots)
 
 	/**
 	 * Real parties of living bots, once a tick on the resolver thread: members that have a reason leave (an urgent errand
@@ -4967,7 +4967,7 @@ public class LivingPopulationManager
 				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> m.isHotLock() || _handoff.isHot(m.getId()));
 				if (open)
 				{
-					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty() || seeksShare(bot, now), free, bot.getClanId(), swingsInParty(bot)));
+					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty() || _seekers.contains(bot.getId()), free, bot.getClanId(), swingsInParty(bot)));
 					byId.put(bot.getId(), bot);
 				}
 			}
@@ -5001,7 +5001,7 @@ public class LivingPopulationManager
 		// A live bot that wants a group cannot join a cold party, so it whispers a real player next to it first, and invites on a yes.
 		for (ColdBot bot : _bots)
 		{
-			if ((bot.wantsParty() || seeksShare(bot, now)) && (bot.getParty() == 0L) && _handoff.isHot(bot.getId()) && !_handoff.isPartied(bot.getId()) && !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && (_inviteRollAt.getOrDefault(bot.getId(), 0L) <= now))
+			if ((bot.getParty() == 0L) && _handoff.isHot(bot.getId()) && !_handoff.isPartied(bot.getId()) && !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && (_inviteRollAt.getOrDefault(bot.getId(), 0L) <= now) && (bot.wantsParty() || (_seekers.contains(bot.getId()) && _crowd.claimInvite(bot.getId()))))
 			{
 				_inviteRollAt.put(bot.getId(), now + INVITE_WINDOW_MS);
 				ThreadPool.execute(() -> offerPartyToNearbyPlayer(bot));
@@ -8693,42 +8693,66 @@ public class LivingPopulationManager
 		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-busyhours.txt");
 	}
 
+	private final Object _busyLock = new Object(); // one load or save at a time
+	private boolean _busyLoaded; // false after a load that threw: the file on disk may be good, so a save must not replace it with an empty record
+
 	private void loadBusyHours()
 	{
-		try
+		synchronized (_busyLock)
 		{
-			final Path file = busyHoursFile();
-			if (Files.exists(file))
+			try
 			{
-				LOGGER.info("LivingPopulation: restored " + _crowd.decode(Files.readString(file, StandardCharsets.UTF_8)) + " busy-hour records.");
+				final Path file = busyHoursFile();
+				if (Files.exists(file))
+				{
+					LOGGER.info("LivingPopulation: restored " + _crowd.decode(Files.readString(file, StandardCharsets.UTF_8)) + " busy-hour records.");
+				}
+				_busyLoaded = true;
 			}
-		}
-		catch (Exception e)
-		{
-			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the busy hours file: " + e.getMessage(), e);
+			catch (Exception e)
+			{
+				_busyLoaded = false;
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not read the busy hours file, so it is left alone and not saved over: " + e.getMessage(), e);
+			}
 		}
 	}
 
-	/** Saves the busy hours (only the finished days; the hour being collected is lost on a restart). Nothing is written while there are none. */
+	/** Saves the busy hours (only the finished days; the hour being collected is lost on a restart): to a temp file, then moved into place. Nothing is written while there are none. */
 	private void saveBusyHours()
 	{
-		try
+		synchronized (_busyLock)
 		{
-			final String text = _crowd.encode();
-			final Path file = busyHoursFile();
-			if (text.isEmpty() && !Files.exists(file))
+			if (!_busyLoaded)
 			{
 				return;
 			}
-			if (file.getParent() != null)
+			try
 			{
-				Files.createDirectories(file.getParent());
+				final String text = _crowd.encode();
+				final Path file = busyHoursFile();
+				if (text.isEmpty() && !Files.exists(file))
+				{
+					return;
+				}
+				if (file.getParent() != null)
+				{
+					Files.createDirectories(file.getParent());
+				}
+				final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+				Files.write(temp, text.getBytes(StandardCharsets.UTF_8));
+				try
+				{
+					Files.move(temp, file, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+				}
+				catch (java.nio.file.AtomicMoveNotSupportedException e)
+				{
+					Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+				}
 			}
-			Files.write(file, text.getBytes(StandardCharsets.UTF_8));
-		}
-		catch (Exception e)
-		{
-			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the busy hours: " + e.getMessage(), e);
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not save the busy hours: " + e.getMessage(), e);
+			}
 		}
 	}
 
@@ -11914,6 +11938,10 @@ public class LivingPopulationManager
 		_shotDemand.clear();
 		_crowd.clear();
 		_shareNoted.clear();
+		synchronized (_busyLock)
+		{
+			_busyLoaded = true; // the record is empty on purpose now: the file is replaced by it
+		}
 		_gearOrders.clear();
 		_wanted.clear(); // the crafters that posted these are gone
 		saveLedger();

@@ -47,9 +47,13 @@ public final class CrowdRules
 	/** The most areas a bot remembers the crowd of. */
 	public static final int MAX_KNOWN = 8;
 	/** What a bot expects of an area it knows nothing about: this share of the area's capacity. */
+	// shortcut: a guessed half, not measured from the world; upgrade when the busy-hour memory covers most areas (then the prior is rarely used)
 	public static final double PRIOR_FILL = 0.5;
 	/** The busy-hour memory is read this far ahead of now (about how long a trip takes). */
+	// shortcut: a fixed guess instead of the trip's real time; upgrade by passing the choice's travel minutes in
 	public static final long ARRIVAL_LEAD_MS = 10 * 60_000L;
+	/** The largest crowd the busy-hour memory or an estimate may hold (a corrupt file cannot push a bot's belief past it). */
+	public static final double MAX_CROWD = 500.0;
 	/** The busy-hour memory is trusted for an hour of the day once it has this many days of samples. */
 	public static final int MIN_DAYS = 3;
 	/** How far one day's average moves the remembered average of an hour (about a week of memory). */
@@ -61,6 +65,7 @@ public final class CrowdRules
 	/** A walk covers this many game units a minute (the module's default MoveSpeed of 120 a second). */
 	public static final double WALK_UNITS_PER_MIN = 7200.0;
 	/** A gatekeeper trip takes about this many minutes. */
+	// shortcut: a guess (cast and arrival), the same for every town; upgrade when the gatekeeper's real delay is known (a hop is counted as 2 legs by the chooser, also a guess)
 	public static final double GATE_MIN = 1.0;
 	private static final long HOUR_MS = 3_600_000L;
 
@@ -132,22 +137,49 @@ public final class CrowdRules
 	 */
 	public static int estimate(Sighting seen, long now, double expected)
 	{
+		final double wanted = Double.isFinite(expected) ? Math.max(0.0, Math.min(MAX_CROWD, expected)) : 0.0;
 		if (seen == null)
 		{
-			return (int) Math.max(0L, Math.round(expected));
+			return (int) Math.round(wanted);
 		}
 		final double fresh = Math.max(0.0, 1.0 - (Math.max(0L, now - seen.at()) / (double) STALE_MS));
-		return (int) Math.max(0L, Math.round((fresh * seen.count()) + ((1.0 - fresh) * expected)));
+		return (int) Math.max(0L, Math.min((long) MAX_CROWD, Math.round((fresh * Math.max(0, seen.count())) + ((1.0 - fresh) * wanted))));
 	}
 
 	/**
-	 * @param others the other bots in the area
+	 * @param others the other bots in the area, the bot itself not counted
 	 * @param capacity the area's capacity (0 or less: no limit)
-	 * @return whether the area is over its share: it already holds as many as it takes, so the bot would be one too many
+	 * @return whether the area is at its share: with the bot it holds as many as it takes. The chooser stops sending bots in at the capacity, so
+	 *         others never reaches it, and the bot that takes the last place is the one that must share
 	 */
 	public static boolean overShare(int others, int capacity)
 	{
-		return (capacity > 0) && (others >= capacity);
+		return (capacity > 0) && ((others + 1) >= capacity);
+	}
+
+	/**
+	 * What a hunting bot does about the crowd of its area, as the manager decides it once a tick.
+	 * @param params the settings
+	 * @param headCount the bots in the area, this one counted (the occupancy)
+	 * @param capacity the area's capacity
+	 * @param inParty whether it is in a party
+	 * @param huntedMs how long it has hunted the area (from the time it began hunting there)
+	 * @param pvpMinded whether it settles spots by force
+	 * @return the step
+	 */
+	public static Step stepFor(Params params, int headCount, int capacity, boolean inParty, long huntedMs, boolean pvpMinded)
+	{
+		return shareStep(overShare(Math.max(0, headCount - 1), capacity), inParty, huntedMs, pvpMinded, params.shareFirst());
+	}
+
+	/**
+	 * @param busyHours the CrowdBusyHours setting
+	 * @param speed the sim speed (LivingClock.speed())
+	 * @return whether the busy-hour memory is read and written: above speed 1 the sim's days no longer follow the wall clock
+	 */
+	public static boolean useBusyHours(boolean busyHours, int speed)
+	{
+		return busyHours && (speed == 1);
 	}
 
 	/**
@@ -203,6 +235,7 @@ public final class CrowdRules
 	 */
 	public static boolean leaves(double here, double bestAfterTravel, double share, Stay stay)
 	{
+		// shortcut: up to CrowdMinStayMinutes in a dry or full-but-not-overfull area, hard exits still apply (the callers keep the death warning, the overfull limit, a losing zone and an outgrown zone ahead of this)
 		if ((stay != null) && (stay.stayedMs() < stay.minStayMs()))
 		{
 			return false;
@@ -226,6 +259,7 @@ public final class CrowdRules
 		final Map<String, Sighting> seen = new HashMap<>();
 		String zone;
 		long since;
+		boolean invited; // it already asked someone to group for this arrival
 	}
 
 	/** One area's busy-hour record: the average crowd of each hour of the day, and the hour being collected now. */
@@ -254,7 +288,7 @@ public final class CrowdRules
 			_zone = zone;
 		}
 
-		/** Notes where the bot hunts, so {@link #stayed} counts from the time it came. */
+		/** Notes that the bot hunts this zone, so {@link #stayed} counts from the time it began. Call it only while it hunts. */
 		public void arrive(long botId, String zone, long now)
 		{
 			final Known known = _known.computeIfAbsent(botId, id -> new Known());
@@ -264,8 +298,47 @@ public final class CrowdRules
 				{
 					known.zone = zone;
 					known.since = now;
+					known.invited = false;
 				}
 			}
+		}
+
+		/** The bot stopped hunting (a trip, a town visit): coming back to the same zone starts its stay and its share window again. */
+		public void leave(long botId)
+		{
+			final Known known = _known.get(botId);
+			if (known != null)
+			{
+				synchronized (known)
+				{
+					known.zone = null;
+				}
+			}
+		}
+
+		/** @return true once per arrival: the bot may ask someone to group for this crowd (a live bot's whisper to a real player) */
+		public boolean claimInvite(long botId)
+		{
+			final Known known = _known.get(botId);
+			if (known == null)
+			{
+				return false;
+			}
+			synchronized (known)
+			{
+				if (known.invited || (known.zone == null))
+				{
+					return false;
+				}
+				known.invited = true;
+				return true;
+			}
+		}
+
+		/** Forgets every bot that is not in the set (it left the world or was deleted). */
+		public void retain(java.util.Set<Long> botIds)
+		{
+			_known.keySet().retainAll(botIds);
 		}
 
 		/** @return how long the bot has hunted this zone, 0 when it has not been noted there */
@@ -380,15 +453,26 @@ public final class CrowdRules
 			}
 		}
 
-		/** @return the usual crowd of the zone at this hour of the day, or NaN before {@link #MIN_DAYS} days of samples */
+		/** @return the hour of the day to read the busy hours at for a bot that arrives soon, or -1 when they are not used (off, or the sim runs faster than the wall clock) */
+		public int hourAt(long wallMs, boolean useBusyHours)
+		{
+			return useBusyHours ? hourOf(wallMs + ARRIVAL_LEAD_MS, _zone) : -1;
+		}
+
+		/** @return the usual crowd of the zone at this hour of the day (wall clock), or NaN before {@link #MIN_DAYS} days of samples */
 		public double busyAt(String zone, long wallMs)
 		{
+			return busyAtHour(zone, hourOf(wallMs, _zone));
+		}
+
+		/** @return as {@link #busyAt} for an hour of the day; NaN for an hour out of range (-1: not used) */
+		public double busyAtHour(String zone, int hour)
+		{
 			final Busy busy = _busy.get(zone);
-			if (busy == null)
+			if ((busy == null) || (hour < 0) || (hour > 23))
 			{
 				return Double.NaN;
 			}
-			final int hour = hourOf(wallMs, _zone);
 			synchronized (busy)
 			{
 				return (busy.days[hour] >= MIN_DAYS) ? busy.average[hour] : Double.NaN;
@@ -400,14 +484,28 @@ public final class CrowdRules
 		 * @param zone the area
 		 * @param capacity the area's capacity
 		 * @param now the sim time
-		 * @param wallMs the wall-clock time
-		 * @param useBusyHours whether the busy-hour memory feeds the expectation
+		 * @param hour the hour of the day to read the busy hours at ({@link #hourAt}), -1 for the prior only
 		 * @return the crowd the bot believes is in the area
 		 */
-		public int estimate(long botId, String zone, int capacity, long now, long wallMs, boolean useBusyHours)
+		public int estimate(long botId, String zone, int capacity, long now, int hour)
 		{
-			final double busy = useBusyHours ? busyAt(zone, wallMs + ARRIVAL_LEAD_MS) : Double.NaN;
+			final double busy = busyAtHour(zone, hour);
 			return CrowdRules.estimate(known(botId, zone), now, Double.isNaN(busy) ? prior(capacity) : busy);
+		}
+
+		/**
+		 * What a bot believes of an area, the same measure for the area it hunts and every other: its own sighting, faded into the expectation.
+		 * It falls back to the exact count only for its own area when it has not seen it yet.
+		 * @param here whether the bot hunts this area now
+		 * @param exact the exact count of the other bots there
+		 */
+		public int believed(long botId, String zone, boolean here, int exact, int capacity, long now, int hour)
+		{
+			if (here && (known(botId, zone) == null))
+			{
+				return Math.max(0, exact);
+			}
+			return estimate(botId, zone, capacity, now, hour);
 		}
 
 		/** @return the busy hours as lines "zone, hour, average, days" for the days that have samples */
@@ -436,7 +534,7 @@ public final class CrowdRules
 			int read = 0;
 			for (String line : text.split("\n"))
 			{
-				final String[] part = line.split("\t");
+				final String[] part = line.strip().split("\t");
 				if (part.length != 4)
 				{
 					continue;
@@ -446,15 +544,15 @@ public final class CrowdRules
 					final int hour = Integer.parseInt(part[1]);
 					final double average = Double.parseDouble(part[2]);
 					final int days = Integer.parseInt(part[3]);
-					if ((hour < 0) || (hour > 23) || (days <= 0) || Double.isNaN(average) || (average < 0.0))
+					if ((hour < 0) || (hour > 23) || (days <= 0) || !Double.isFinite(average) || (average < 0.0))
 					{
 						continue;
 					}
 					final Busy busy = _busy.computeIfAbsent(part[0], z -> new Busy());
 					synchronized (busy)
 					{
-						busy.average[hour] = average;
-						busy.days[hour] = days;
+						busy.average[hour] = Math.min(MAX_CROWD, average);
+						busy.days[hour] = Math.min(days, 100_000);
 					}
 					read++;
 				}

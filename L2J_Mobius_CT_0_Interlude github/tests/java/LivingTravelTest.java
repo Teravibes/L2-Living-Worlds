@@ -31,6 +31,7 @@ import org.l2jmobius.gameserver.livingpop.ClanGoals;
 import org.l2jmobius.gameserver.livingpop.ClanQuests;
 import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotHennas;
+import org.l2jmobius.gameserver.livingpop.Augments;
 import org.l2jmobius.gameserver.livingpop.BotItems;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
@@ -179,6 +180,7 @@ public class LivingTravelTest
 		testGearShopSafety();
 		testCouponWeapons();
 		testNotPlayerWeaponSold();
+		testBotAugmentation();
 		testGearTripBudget();
 		testDecisionGuardrails();
 		testGearGuardrails();
@@ -5831,6 +5833,254 @@ public class LivingTravelTest
 		ColdLife.advance(keeps, 0L, 0L, plain, keepLog);
 		runUntil(keeps, 0L, plain, keepLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
 		check("a player weapon is kept", keeps.getGear().contains("weapon:15"));
+	}
+
+	/** Bots augment their weapon: the decision rule, the stones kept, the fee bought from stock, the saved augmentation. */
+	private static void testBotAugmentation() throws Exception
+	{
+		// The server's rules as a stand-in: ids 100 (C) and 101 (S) can be augmented, 102 is a shadow weapon; Life Stones 8723 to 8762 need 46 to 76.
+		final int[] needs = {46, 49, 52, 55, 58, 61, 64, 67, 70, 76};
+		final Augments.Rules rules = new Augments.Rules()
+		{
+			@Override
+			public boolean augmentable(int weaponId)
+			{
+				return (weaponId == 100) || (weaponId == 101);
+			}
+
+			@Override
+			public int stoneLevel(int itemId)
+			{
+				return ((itemId >= 8723) && (itemId <= 8762)) ? needs[(itemId - 8723) % 10] : 0;
+			}
+
+			@Override
+			public int gemstoneId(int weaponId)
+			{
+				return (weaponId == 101) ? 2131 : 2130;
+			}
+
+			@Override
+			public int gemstones(int weaponId)
+			{
+				return (weaponId == 101) ? 25 : 20;
+			}
+
+			@Override
+			public int roll(int stoneId, int weaponId)
+			{
+				return (stoneId * 7) + weaponId;
+			}
+
+			@Override
+			public double[] bonus(int augmentId)
+			{
+				return new double[]
+				{
+					10.0,
+					0.0,
+					2.0,
+					0.0
+				};
+			}
+
+			@Override
+			public String effect(int augmentId)
+			{
+				return "pAtk +10.0";
+			}
+		};
+		check("the best usable Life Stone is the highest id its level can use", Augments.usableStone(Map.of(8723, 1L, 8733, 1L, 8762, 1L), 60, rules) == 8733);
+		check("no stone it can use gives none", (Augments.usableStone(Map.of(8762, 1L), 60, rules) == 0) && (Augments.usableStone(Map.of(8733, 0L), 60, rules) == 0));
+		check("a weapon of its grade with a far grade is kept, one a grade behind or about to be replaced is not", Augments.keeps(2, 2, 46, 52, 5, false) && !Augments.keeps(1, 2, 46, 52, 5, false) && !Augments.keeps(2, 2, 50, 52, 5, false) && !Augments.keeps(2, 2, 46, 52, 5, true) && Augments.keeps(5, 5, 80, 0, 5, false));
+		check("it plans the stone and the fee, none for a weapon that cannot be augmented or already is", (Augments.plan(100, false, Map.of(8723, 1L), 46, rules).equals(new Augments.Plan(8723, 2130, 20))) && (Augments.plan(102, false, Map.of(8723, 1L), 46, rules) == null) && (Augments.plan(100, true, Map.of(8723, 1L), 46, rules) == null) && (Augments.plan(100, false, Map.of(), 46, rules) == null));
+		check("it keeps one stone and the fee's gemstones (no more), nothing for a weapon that cannot take them or has one", Augments.keep(100, false, Map.of(8723, 3L, 8762, 1L, 2130, 27L), 46, rules, 50L, 0L).equals(Map.of(8723, 1L, 2130, 20L)) && Augments.keep(102, false, Map.of(8723, 1L), 46, rules, 50L, 9999L).isEmpty() && Augments.keep(100, true, Map.of(8723, 1L), 46, rules, 50L, 9999L).isEmpty());
+		check("a plan it cannot pay the fee for keeps nothing", Augments.keep(100, false, Map.of(8723, 1L, 2130, 5L), 46, rules, 50L, 700L).isEmpty() && Augments.keep(100, false, Map.of(8723, 1L), 46, rules, 0L, 9999L).isEmpty() && Augments.keep(100, false, Map.of(2130, 20L), 46, rules, 50L, 9999L).isEmpty());
+		check("the augmentation counts for the weapon it was made on only", (Augments.bonus(100, 100, 5, rules)[0] == 10.0) && (Augments.bonus(101, 100, 5, rules)[0] == 0.0) && (Augments.bonus(100, 100, 0, rules)[0] == 0.0));
+
+		// The errand, with the town trader's gemstones in stock.
+		final ColdLife.Context base = storageContext(10, null);
+		final ColdLife.Storage plain = base.storage();
+		final Map<Integer, Long> stock = new HashMap<>();
+		final LivingGear.Items items = id -> (id == 100) ? new LivingGear.Piece(100, "C Sword", LivingGear.Kind.WEAPON, 2, "SWORD", false, false, false, 100, 50, 0, 0, 5000L) : (id == 101) ? new LivingGear.Piece(101, "S Sword", LivingGear.Kind.WEAPON, 5, "SWORD", false, false, false, 300, 90, 0, 0, 50_000L) : (id == 102) ? new LivingGear.Piece(102, "Shadow Item: C Sword", LivingGear.Kind.WEAPON, 2, "SWORD", false, false, false, 100, 50, 0, 0, 0L) : PIECES.get(id);
+		final ColdLife.GearShop shop = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return items;
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return WARRIOR;
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return List.of();
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return true;
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return 10;
+			}
+
+			@Override
+			public Augments.Rules augments()
+			{
+				return rules;
+			}
+		};
+		final ColdLife.Storage storage = new ColdLife.Storage()
+		{
+			@Override
+			public BotItems.Catalog catalog()
+			{
+				return plain.catalog();
+			}
+
+			@Override
+			public int carryLimit(ColdBot bot)
+			{
+				return 50;
+			}
+
+			@Override
+			public int warehouseLimit(ColdBot bot)
+			{
+				return 50;
+			}
+
+			@Override
+			public String name(int itemId)
+			{
+				return (itemId == 8723) ? "Life Stone: level 46" : (itemId == 8762) ? "Top-Grade Life Stone: level 76" : plain.name(itemId);
+			}
+
+			@Override
+			public int futureGearLevels()
+			{
+				return 5;
+			}
+
+			@Override
+			public long stocked(String town, int itemId)
+			{
+				return stock.getOrDefault(itemId, 0L);
+			}
+
+			@Override
+			public long usedPrice(int itemId)
+			{
+				return 50L;
+			}
+
+			@Override
+			public boolean buyUsed(ColdBot bot, String town, int itemId, long price)
+			{
+				if (stock.getOrDefault(itemId, 0L) <= 0L)
+				{
+					return false;
+				}
+				stock.merge(itemId, -1L, Long::sum);
+				return true;
+			}
+		};
+		final ColdLife.Context context = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), shop, base.combat(), null, storage);
+		final ZoneCatalog.Point spot = new ZoneCatalog.Point(0, 0, 0);
+		final ZoneCatalog.Town smithy = new ZoneCatalog.Town("Alpha", spot, spot, spot, Map.of(), Map.of(), Map.of(), List.of(), null, spot);
+		final ZoneCatalog.Town noSmith = new ZoneCatalog.Town("Alpha", spot, spot, spot, Map.of(), Map.of());
+
+		// It holds the stone and the whole fee: augmented at once, and both are used up.
+		final ColdBot rich = bot(46, "Near Woods", 100_000L, 10L, 2L, 5000);
+		rich.setGear("weapon:100,chest:20");
+		rich.getItems().takeIn(8723, 1L);
+		rich.getItems().takeIn(2130, 20L);
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		ColdLife.augmentWeapon(rich, noSmith, context, log);
+		check("a town without a Blacksmith augments nothing", (rich.getAugId() == 0) && log.isEmpty());
+		ColdLife.augmentWeapon(rich, smithy, context, log);
+		check("a bot with the stone and the fee augments its weapon", (rich.getAugWeapon() == 100) && (rich.getAugId() == (8723 * 7) + 100) && rich.getItems().held().isEmpty());
+		check("and says so with the stone and the effect", log.stream().anyMatch(e -> e.text().equals("Augmented C Sword with a Life Stone of level 46: pAtk +10.0")));
+		ColdLife.augmentWeapon(rich, smithy, context, log);
+		check("one augment, no re-roll", rich.getAugId() == (8723 * 7) + 100);
+
+		// The augmentation is saved with the bot, and goes with the weapon.
+		final ColdBot reloaded = bot(46, "Near Woods", 0L, 10L, 2L, 5000);
+		reloaded.setStatsJson(rich.getStatsJson());
+		check("the augmentation survives a save and load (and so a hand-off)", (reloaded.getAugWeapon() == 100) && (reloaded.getAugId() == rich.getAugId()));
+		reloaded.setGear("weapon:100,chest:22");
+		check("the same weapon keeps it", reloaded.getAugId() != 0);
+		reloaded.setGear("weapon:101,chest:22");
+		check("another weapon leaves it behind", (reloaded.getAugWeapon() == 0) && (reloaded.getAugId() == 0));
+
+		// Missing gemstones come from the trader's stock and are paid for; with none in stock it waits.
+		final ColdBot buyer = bot(46, "Near Woods", 100_000L, 10L, 2L, 5000);
+		buyer.setGear("weapon:100,chest:20");
+		buyer.getItems().takeIn(8723, 1L);
+		buyer.getItems().takeIn(2130, 5L);
+		final List<DecisionLog.Event> buyLog = new ArrayList<>();
+		ColdLife.augmentWeapon(buyer, smithy, context, buyLog);
+		check("no gemstones in stock: it waits and keeps its stone", (buyer.getAugId() == 0) && (buyer.getItems().held().getOrDefault(8723, 0L) == 1L) && (buyer.getAdena() == 100_000L));
+		check("what it holds is kept, not sold", ColdLife.keep(buyer, context).equals(Map.of(8723, 1L, 2130, 5L)));
+		// One planned augment keeps exactly that many stones and gems; the rest is sold. No plan keeps none.
+		final ColdBot planned = bot(46, "Near Woods", 100_000L, 10L, 2L, 5000);
+		planned.setGear("weapon:100,chest:20");
+		planned.getItems().takeIn(8723, 4L);
+		planned.getItems().takeIn(8733, 2L);
+		planned.getItems().takeIn(2130, 27L);
+		check("one planned augment keeps one stone and the fee's 20 gemstones, the rest is sold", ColdLife.keep(planned, context).equals(Map.of(8733, 1L, 2130, 20L)));
+		final ColdBot unplanned = bot(46, "Near Woods", 100_000L, 10L, 2L, 5000);
+		unplanned.setGear("weapon:100,chest:20");
+		unplanned.getItems().takeIn(2130, 27L);
+		unplanned.getItems().takeIn(8762, 3L);
+		check("no usable stone, no plan: it keeps none of the gemstones or stones", ColdLife.keep(unplanned, context).isEmpty());
+		stock.put(2130, 30L);
+		ColdLife.augmentWeapon(buyer, smithy, context, buyLog);
+		check("it buys the 15 gemstones it lacks (50 each) and augments", (buyer.getAugWeapon() == 100) && (buyer.getAdena() == (100_000L - 750L)) && (stock.get(2130) == 15L) && buyer.getItems().held().isEmpty());
+
+		// A bot that cannot pay for the missing gemstones does not buy them.
+		final ColdBot poor = bot(46, "Near Woods", 400L, 10L, 2L, 5000);
+		poor.setGear("weapon:100,chest:20");
+		poor.getItems().takeIn(8723, 1L);
+		ColdLife.augmentWeapon(poor, smithy, context, new ArrayList<>());
+		check("without the adena for the fee it buys nothing", (poor.getAugId() == 0) && (poor.getAdena() == 400L) && (stock.get(2130) == 15L));
+
+		// A weapon about to be replaced (the next grade opens in 2 levels) is not augmented; a shadow weapon never is.
+		final ColdBot soon = bot(50, "Near Woods", 100_000L, 10L, 2L, 5000);
+		soon.setGear("weapon:100,chest:20");
+		soon.getItems().takeIn(8723, 1L);
+		soon.getItems().takeIn(2130, 20L);
+		ColdLife.augmentWeapon(soon, smithy, context, new ArrayList<>());
+		check("a weapon it is about to outgrow is left alone", soon.getAugId() == 0);
+		final ColdBot shadow = bot(46, "Near Woods", 100_000L, 10L, 2L, 5000);
+		shadow.setGear("weapon:102,chest:20");
+		shadow.getItems().takeIn(8723, 1L);
+		shadow.getItems().takeIn(2130, 20L);
+		ColdLife.augmentWeapon(shadow, smithy, context, new ArrayList<>());
+		check("a shadow weapon is never augmented, and its stone is not kept", (shadow.getAugId() == 0) && !ColdLife.keep(shadow, context).containsKey(8723));
+
+		// A stone above its level goes to the trader like other loot; a top weapon at the top grade is kept for good.
+		final ColdBot low = bot(46, "Near Woods", 100_000L, 10L, 2L, 5000);
+		low.setGear("weapon:100,chest:20");
+		low.getItems().takeIn(8762, 1L);
+		check("a stone its level cannot use is not kept", !ColdLife.keep(low, context).containsKey(8762));
+		final ColdBot top = bot(80, "Near Woods", 100_000L, 10L, 2L, 5000);
+		top.setGear("weapon:101,chest:20");
+		top.getItems().takeIn(8762, 1L);
+		top.getItems().takeIn(2131, 25L);
+		ColdLife.augmentWeapon(top, smithy, context, new ArrayList<>());
+		check("an S weapon takes the S fee in C gemstones", (top.getAugWeapon() == 101) && top.getItems().held().isEmpty());
 	}
 
 	private static void testGearTripBudget() throws Exception

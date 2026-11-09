@@ -126,6 +126,7 @@ import org.l2jmobius.gameserver.model.item.holders.InitialEquipment;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.model.options.Augmentation;
 import org.l2jmobius.gameserver.util.LocationUtil;
 import org.l2jmobius.gameserver.network.serverpackets.ExFishingStart;
 import org.l2jmobius.gameserver.network.serverpackets.ExFishingEnd;
@@ -4086,6 +4087,43 @@ public class PhantomManager implements IXmlReader
 		}
 		livingWeaponChanged(phantom, before);
 		showLivingLook(phantom);
+	}
+
+	/**
+	 * Puts the augmentation its row records on the weapon a live Living Population bot wears, as the server's refine does
+	 * (the bonuses apply at once, as on an equip). Does nothing when the live weapon is not that weapon or is augmented
+	 * already, so it can run every step. Game thread only.
+	 * @param phantom the bot
+	 * @param weaponId the weapon the augmentation was made on
+	 * @param augmentId the augmentation id (0 for none)
+	 * @return whether it was applied now
+	 */
+	public boolean livingAugment(Player phantom, int weaponId, int augmentId)
+	{
+		final Item weapon = phantom.getInventory().getPaperdollItem(Inventory.PAPERDOLL_RHAND);
+		if ((augmentId == 0) || (weapon == null) || (weapon.getId() != weaponId) || weapon.isAugmented() || !(weapon.getTemplate() instanceof Weapon))
+		{
+			return false;
+		}
+		final Augmentation augmentation = new Augmentation(augmentId);
+		// shortcut: setAugmentation writes item_attributes synchronously on the game thread, once per spawn; queue the DB write if it ever hitches
+		if (!weapon.setAugmentation(augmentation))
+		{
+			return false;
+		}
+		augmentation.applyBonus(phantom);
+		showLivingLook(phantom);
+		return true;
+	}
+
+	/**
+	 * @param phantom the bot
+	 * @return the augmentation id on the weapon a live Living Population bot wears (0 when it has none)
+	 */
+	public int livingAugmentOf(Player phantom)
+	{
+		final Item weapon = phantom.getInventory().getPaperdollItem(Inventory.PAPERDOLL_RHAND);
+		return ((weapon != null) && (weapon.getTemplate() instanceof Weapon) && weapon.isAugmented()) ? weapon.getAugmentation().getAugmentationId() : 0;
 	}
 
 	/**

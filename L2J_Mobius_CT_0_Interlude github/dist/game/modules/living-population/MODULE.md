@@ -244,6 +244,25 @@ How a bot chooses its gear the way a player does. **Off by default** (`GearRules
 - Not changed by the rules: the grade save (`GradeSaveLevels`), shadow weapon coupons, crafter orders, clan hand-me-downs,
   the trip gate, class fit and the weapon rules by class.
 
+## Weapon augmentation (`BotAugmentation`)
+
+On by default. In a town whose Blacksmith augments (`<smith>` in zones.xml: Gludio, Giran, Dion, Oren, Hunters Village, Aden, Heine,
+Goddard, Rune, Schuttgart), a bot augments the weapon it wears, once, when:
+- the weapon can be augmented by the server's own rule (`AbstractRefinePacket.augmentable`: C grade or better, not shadow, hero,
+  common, PvP-only or blacklisted) and is not augmented yet;
+- it holds a Life Stone its level can use (the best one: grade first, then level) and the gemstones of the fee (Gemstone D for C and
+  B weapons, Gemstone C for A and S, the server's count). Missing gemstones are bought from the town trader's stock at the stores'
+  price, from the gear budget; with none in stock it waits;
+- it expects to keep the weapon: the grade its level allows, that grade not running out within `futureGearLevels` levels, and no
+  weapon on its shopping wish.
+
+The stone is rolled by the server's `AugmentationData` (the same rolls and chances as a player's), and the augmentation id is stored
+on the bot (`augWeapon` and `augId` in its counters) and goes when it wears another weapon. A Life Stone it can use, and the fee
+gemstones it holds, are kept; other stones sell like loot. The cold fight model adds the augmentation's flat P.Atk, M.Atk, P.Def and
+M.Def to the weapon and armor stats; its other stats (HP, MP, CP, regeneration, critical, accuracy, evasion, base stats) and its
+active, passive and chance skills are not modeled. A live bot's real weapon carries the augmentation (applied when it goes live and
+each step, read back when it cools). Decision log: "Augmented X with a Life Stone of level N: effect".
+
 ## Quests
 
 Living bots take the starter quests of levels 1 to 25, the way a new player does, for the adena and the items.

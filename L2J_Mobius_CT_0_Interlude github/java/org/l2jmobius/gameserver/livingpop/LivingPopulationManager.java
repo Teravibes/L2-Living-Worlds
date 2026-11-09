@@ -1463,6 +1463,12 @@ public class LivingPopulationManager
 		}
 
 		@Override
+		public long stocked(String town, int itemId)
+		{
+			return ((town == null) || !_townStockShops) ? 0L : Math.max(0L, _townStock.count(town, TownStock.TRADER, itemId) - _requests.reserved(-1L).getOrDefault(itemId, 0L));
+		}
+
+		@Override
 		public long usedPrice(int itemId)
 		{
 			// What the town's SELL stores ask, at the middle of their range, never below what the trader paid.
@@ -7359,7 +7365,7 @@ public class LivingPopulationManager
 	/** @return the key a bot's body and matchup rows are shared under */
 	private static String coldKey(ColdBot bot, List<Integer> gear, ColdRotation.Shots shots, Map<Integer, Long> reagents, int[] newbie, int[] pet)
 	{
-		return bot.getClassId() + "/" + bot.getLevel() + "/" + bot.getSkills() + "/h" + java.util.Arrays.stream(bot.getHennas().split(",")).sorted().toList() + "/" + new java.util.TreeSet<>(gear) + "/" + shots + "/" + reagents.keySet() + "/p" + bot.getCarriedState().penalty() + "/n" + java.util.Arrays.toString(newbie) + ((pet == null) ? "" : ("/pet" + pet[0] + ":" + pet[1]));
+		return bot.getClassId() + "/" + bot.getLevel() + "/" + bot.getSkills() + "/h" + java.util.Arrays.stream(bot.getHennas().split(",")).sorted().toList() + "/" + new java.util.TreeSet<>(gear) + ((bot.getAugId() == 0) ? "" : ("/aug" + bot.getAugWeapon() + ":" + bot.getAugId())) + "/" + shots + "/" + reagents.keySet() + "/p" + bot.getCarriedState().penalty() + "/n" + java.util.Arrays.toString(newbie) + ((pet == null) ? "" : ("/pet" + pet[0] + ":" + pet[1]));
 	}
 
 	/**
@@ -7647,7 +7653,7 @@ public class LivingPopulationManager
 		}
 		if (body == null)
 		{
-			body = ColdBody.bot(bot.getClassId(), bot.getLevel(), (bot.getSkills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, gear, BotHennas.decode(bot.getHennas(), HennaBook.INSTANCE).stream().map(BotHennas.Dye::id).toList());
+			body = ColdBody.bot(bot.getClassId(), bot.getLevel(), (bot.getSkills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, gear, BotHennas.decode(bot.getHennas(), HennaBook.INSTANCE).stream().map(BotHennas.Dye::id).toList(), ColdLife.augmenting() ? bot.getAugWeapon() : 0, ColdLife.augmenting() ? bot.getAugId() : 0);
 			if (body == null)
 			{
 				return null;

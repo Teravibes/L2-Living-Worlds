@@ -189,12 +189,11 @@ public final class ColdBody
 	/**
 	 * The buffs a tamed beast keeps on its owner, read from the beast's own template (the ids and levels of the stock data), chosen as the server's
 	 * TamedBeast.CheckOwnerBuffs keeps them: it casts one random buff of its continuous, non-debuff skills until the owner has two thirds of them (the heal never stays on the owner, so a fighter's beast keeps 4 of its 5 lasting buffs, a mystic's 3 of 5).
-	 * shortcut: the two thirds are a fixed pick per bot (seeded by its id) instead of changing as the beast re-rolls every few seconds; upgrade by rolling the pick each span.
 	 * @param mystic whether the owner is a mystic (the beast with Empower, Acumen, Blessed Soul, Wind Walk, Concentration) or not (Haste, Vampiric Rage, Guidance, Regeneration, Blessed Body)
-	 * @param seed the owner's id
+	 * @param random the owner's random: each call is a fresh roll of which buffs the beast has up
 	 * @return the skills, empty when the beast's template is missing
 	 */
-	public static java.util.List<Skill> beastBuffs(boolean mystic, long seed)
+	public static java.util.List<Skill> beastBuffs(boolean mystic, java.util.Random random)
 	{
 		final NpcTemplate template = NpcData.getInstance().getTemplate(mystic ? MYSTIC_BEAST : FIGHTER_BEAST);
 		if (template == null)
@@ -215,7 +214,7 @@ public final class ColdBody
 			}
 		}
 		buffs.sort(java.util.Comparator.comparingInt(Skill::getId));
-		java.util.Collections.shuffle(buffs, new java.util.Random(seed));
+		java.util.Collections.shuffle(buffs, random);
 		return java.util.List.copyOf(buffs.subList(0, Math.min(buffs.size(), (counted * 2) / 3)));
 	}
 

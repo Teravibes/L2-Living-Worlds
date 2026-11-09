@@ -7586,12 +7586,15 @@ public class LivingPopulationManager
 		return coldTable(bot, reagents, withBeastBuffs(bot, given, _catalog), _coldBodies);
 	}
 
+	/** The buffs each fed cold bot's beast has up this hunt span, rolled afresh each span (cleared where a span starts) and kept so every table of the span agrees. */
+	private final Map<Long, List<org.l2jmobius.gameserver.model.skill.Skill>> _beastRolls = new java.util.concurrent.ConcurrentHashMap<>();
+
 	/**
 	 * @param given the buffs its party gives it
 	 * @param catalog the zones
 	 * @return those buffs plus its tamed beast's ({@link ColdBody#beastBuffs}) while a cold bot holds Golden Spice and hunts a Beast Farm ground (ColdLife.beastFed); a hot bot has its real beast
 	 */
-	static List<org.l2jmobius.gameserver.model.skill.Skill> withBeastBuffs(ColdBot bot, List<org.l2jmobius.gameserver.model.skill.Skill> given, ZoneCatalog catalog)
+	List<org.l2jmobius.gameserver.model.skill.Skill> withBeastBuffs(ColdBot bot, List<org.l2jmobius.gameserver.model.skill.Skill> given, ZoneCatalog catalog)
 	{
 		if (!ColdLife.beastFed(bot, catalog))
 		{
@@ -7602,7 +7605,7 @@ public class LivingPopulationManager
 		{
 			best.merge(skill.getAbnormalType(), skill, (a, b) -> (b.getAbnormalLevel() > a.getAbnormalLevel()) ? b : a);
 		}
-		for (org.l2jmobius.gameserver.model.skill.Skill skill : ColdBody.beastBuffs(LivingSupplies.isMystic(bot.getClassId()), bot.getId()))
+		for (org.l2jmobius.gameserver.model.skill.Skill skill : _beastRolls.computeIfAbsent(bot.getId(), id -> ColdBody.beastBuffs(LivingSupplies.isMystic(bot.getClassId()), _random)))
 		{
 			best.merge(skill.getAbnormalType(), skill, (a, b) -> (b.getAbnormalLevel() > a.getAbnormalLevel()) ? b : a);
 		}
@@ -7806,6 +7809,7 @@ public class LivingPopulationManager
 	{
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		bot.setColdModel(4);
+		_beastRolls.remove(bot.getId()); // a new span: its beast's buffs are rolled again
 		if ((_gear != null) && (bot.getGear() == null))
 		{
 			convertGear(bot, events);
@@ -7964,6 +7968,7 @@ public class LivingPopulationManager
 		for (ColdBot member : members)
 		{
 			member.setColdModel(4);
+			_beastRolls.remove(member.getId());
 			if (member != bot)
 			{
 				// What it can afford on potions, as the due bot's was set before the span.

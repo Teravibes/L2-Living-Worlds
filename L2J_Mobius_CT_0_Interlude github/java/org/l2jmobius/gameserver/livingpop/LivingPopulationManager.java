@@ -950,9 +950,9 @@ public class LivingPopulationManager
 	 */
 	private boolean specialRaidLoot(ItemTemplate item)
 	{
-		if ((item == null) || !item.isTradeable() || (item.getReferencePrice() <= 0))
+		if ((item == null) || !item.isTradeable() || (item.getReferencePrice() <= 0) || ClanRules.isSkillItem(item.getId()))
 		{
-			return false;
+			return false; // the clan skill items go to the member's bag and then the clan warehouse (LivingClans.handIn)
 		}
 		final GearCatalog gear = _gear;
 		if ((gear != null) && (gear.vendorPrice(item.getId()) > 0L))

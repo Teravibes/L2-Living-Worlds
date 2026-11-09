@@ -659,6 +659,14 @@ Settings: `config/clans.ini` (its own file; every value below can be changed the
 - Players: `.clanjoin <clan>` (alone it lists the clans with room), or a whisper or party chat line to a member that says join and clan. The leader answers in a whisper: no when a rule stands in the way (a clan already, a join penalty, below level 20, the clan at its rolled size or the server's cap), otherwise yes 60% of the time (more when the player fills a missing role, and by the leader's sociability). A yes joins the player the server's normal way. After a no the player waits an hour to ask that clan again. Real players are never tithed.
 - Saved: membership is the server's own; each bot's join time, last clan left and mood are in its row, and players' waits are in `LivingPopulation-clans.txt`, so all of it survives a restart. The mood shows in the l2admin bot card and the GM panel bot details.
 
+## Clan skills and academy graduates (ClanSkills, AcademyGraduates)
+Both run in the clan pass (`LivingClans.learnSkills`, `graduatesJoin`; rules in `ClanRules`).
+- **Clan skills, cold.** A clan's leader learns one pledge skill a pass: from the skills the server lists as learnable for the clan's level, among those it can pay in reputation above the reserve (the next clan level's cost and the next royal guard or knight order) and whose items the warehouse holds (`LifeCrystalNeeded`), the cheapest that helps a role among its members, else the cheapest that helps everyone. It uses the server's own `Clan.addNewSkill`. Raid trophies the pledge skills take (items 8160 to 8176) are kept out of the town trader and handed to the clan warehouse by members.
+- **Clan skills, hot.** The same pick, made again on the game thread through the live leader, learned only if it is still the same pick; the online members get the skill as the server gives it.
+- **Graduates, cold and hot.** A bot that graduates from the academy (on its second class change; for a hot bot the server graduates it itself) joins the main pledge of the clan it graduated from when that has room, with no rejoin wait. The pass remembers who is in an academy by the previous pass.
+- **Switches.** `ClanSkills` and `AcademyGraduates` in `config/module.ini` (default `True`). The skill items are still handed to the warehouse when `ClanSkills` is off.
+- **Shortcuts.** The cold combat model does not count clan skills in a fight (only live characters get the effect). Clan Luck is never learnable (item 8175 has no source here). Who is in an academy is not saved, so a graduate during a restart is recruited like any free bot.
+
 ## Clan management
 
 - Online: the clan window shows every living bot online, whether it plays live near a player or in the background, since it is playing either way. It is display only (the server's clan packets still go to real clients only).

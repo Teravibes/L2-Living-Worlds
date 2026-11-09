@@ -42,6 +42,8 @@ import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.ItemData;
+import org.l2jmobius.gameserver.data.xml.SkillData;
+import org.l2jmobius.gameserver.data.xml.SkillTreeData;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
 import org.l2jmobius.gameserver.managers.BotClanManager;
 import org.l2jmobius.gameserver.managers.CastleManager;
@@ -53,6 +55,9 @@ import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.clan.ClanAccess;
 import org.l2jmobius.gameserver.model.clan.ClanMember;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
+import org.l2jmobius.gameserver.model.skill.Skill;
+import org.l2jmobius.gameserver.model.skill.holders.SkillLearn;
+import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
 import org.l2jmobius.commons.util.StringUtil;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
@@ -66,6 +71,7 @@ import org.l2jmobius.gameserver.network.enums.ChatType;
 import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
 import org.l2jmobius.gameserver.network.serverpackets.JoinPledge;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeCrest;
+import org.l2jmobius.gameserver.network.serverpackets.PledgeSkillList;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowInfoUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAdd;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAll;
@@ -266,6 +272,22 @@ public final class LivingClans
 	private long _nextPassAt;
 	private final Map<Integer, QuestRun> _runs = new HashMap<>(); // clan -> its clan quest under way (resolver thread only)
 	private final Map<Integer, Long> _questRetryAt = new HashMap<>(); // clan -> no new clan quest before (after a failed run)
+	private final Map<Long, Integer> _academyOf = new HashMap<>(); // bot id -> the clan whose academy it was in at the last pass (so a graduate, cold or hot, is found)
+
+	/** module.ini ClanSkills: off, no clan learns a pledge skill. */
+	private static volatile boolean _clanSkills = true;
+	/** module.ini AcademyGraduates: off, a graduate is not taken into its academy's main pledge (the recruiting pass sees it like any free bot). */
+	private static volatile boolean _graduatesJoin = true;
+
+	/**
+	 * @param skills module.ini ClanSkills: whether a clan learns pledge skills with its reputation
+	 * @param graduates module.ini AcademyGraduates: whether an academy graduate joins the main pledge of its clan
+	 */
+	public static void setClanSkills(boolean skills, boolean graduates)
+	{
+		_clanSkills = skills;
+		_graduatesJoin = graduates;
+	}
 	private final Map<Integer, Integer> _savedReputation = new HashMap<>(); // clan -> its reputation as last saved (the first pass after a start saves none: it was just read)
 	private boolean _questsDirty; // the runs changed since they were last saved
 	private volatile Map<String, ColdQuest.Ground> _questGrounds = Map.of(); // "quest:hunt" -> ground (clan_quest_hunts.tsv)
@@ -525,6 +547,10 @@ public final class LivingClans
 			flush();
 			handIn(bots);
 			graduate(bots, rows);
+			if (_graduatesJoin)
+			{
+				graduatesJoin(bots);
+			}
 			saveReputation();
 			levelUp(bots, byChar);
 			_raids = (host == null) ? null : host.raids();
@@ -534,6 +560,10 @@ public final class LivingClans
 			crests();
 			officers(byChar);
 			subUnits(byChar);
+			if (_clanSkills)
+			{
+				learnSkills(byChar);
+			}
 			_wars.pass(now, bots, (host == null) ? null : host.life());
 			found(now, bots, rows, byChar);
 			leave(bots, byChar);
@@ -949,7 +979,7 @@ public final class LivingClans
 			{
 				continue;
 			}
-			for (int itemId : ClanRules.CLAN_ITEMS)
+			for (int itemId : ClanRules.HANDED_IN)
 			{
 				final int count = (int) Math.min(Integer.MAX_VALUE, bot.getItems().held().getOrDefault(itemId, 0L)); // a warehouse stack holds an int
 				if ((count > 0) && bot.getItems().remove(itemId, count))
@@ -972,7 +1002,7 @@ public final class LivingClans
 	public synchronized void collect(ColdBot bot, Player player)
 	{
 		final Clan clan = (bot.getClanId() == 0L) ? null : ClanTable.getInstance().getClan((int) bot.getClanId());
-		for (int itemId : ClanRules.CLAN_ITEMS)
+		for (int itemId : ClanRules.HANDED_IN)
 		{
 			final Item held = player.getInventory().getItemByItemId(itemId);
 			if (held == null)
@@ -1181,6 +1211,47 @@ public final class LivingClans
 	}
 
 	/**
+	 * A graduate (cold: just graduated above; hot: graduated by the server itself at its class change) joins the main pledge of the clan it graduated
+	 * from when that has room, as a recruit would: a free member the clan keeps. Then the pass remembers who is in an academy now. A graduate the main
+	 * pledge cannot take is left to the recruiting pass.
+	 * shortcut: the memory of who is in an academy is not saved, so a graduate during a restart, or a bot that joins and graduates within one pass gap,
+	 * is recruited like any free bot; upgrade by reading the academy members from the character rows at start.
+	 */
+	private synchronized void graduatesJoin(List<ColdBot> bots)
+	{
+		for (ColdBot bot : bots)
+		{
+			final Integer from = _academyOf.get(bot.getId());
+			if ((from != null) && (bot.getClanId() == 0L) && !_inFlight.containsKey(bot.getId()) && ClanRules.graduates(1, ClassPath.tier(bot.getClassId())))
+			{
+				_academyOf.remove(bot.getId());
+				final Clan clan = ClanTable.getInstance().getClan(from);
+				if ((clan != null) && joinRecruited(bot, clan, ClanRules.MAIN))
+				{
+					LOGGER.info("LivingPopulation: " + bot.getName() + " joined the main pledge of clan " + clan.getName() + " after its academy.");
+				}
+			}
+			else if (bot.getClanId() == 0L)
+			{
+				_academyOf.remove(bot.getId()); // left or was dismissed: not a graduate
+			}
+			else
+			{
+				final Clan clan = ClanTable.getInstance().getClan((int) bot.getClanId());
+				final ClanMember member = (clan == null) ? null : clan.getClanMember((int) bot.getCharId());
+				if ((member != null) && (member.getPledgeType() == ClanRules.ACADEMY))
+				{
+					_academyOf.put(bot.getId(), clan.getId());
+				}
+				else
+				{
+					_academyOf.remove(bot.getId());
+				}
+			}
+		}
+	}
+
+	/**
 	 * A leader makes the sub-units its clan needs to hold the members it aims for (ClanRules.nextSubUnit: the academy at clan level 5, a royal guard at 6 for
 	 * CreateRoyalGuardCost reputation, an order of knights at 7 for CreateKnightUnitCost), one a pass, through the server's own Clan.createSubPledge with the
 	 * checks VillageMaster.createSubPledge makes first (VillageMaster.java:1002-1075): a valid name no unit of any clan uses, and for a guard or an order a
@@ -1229,6 +1300,171 @@ public final class LivingClans
 				continue;
 			}
 			createUnit(clan, leader, null, type);
+		}
+	}
+
+	/**
+	 * A leader's clan learns one pledge skill a pass with its reputation (RequestAcquireSkill.java, case PLEDGE): the skill the server lists as learnable
+	 * for the clan's level, its reputation cost (levelUpSp) and, while LifeCrystalNeeded is on, its items from the clan warehouse; which one is picked,
+	 * and the reserve kept for the next clan level and the next paid unit, is {@link ClanRules#pickSkill}. Learning is the server's own Clan.addNewSkill,
+	 * which gives the skill to the online members as the server does. A hot leader learns it on the game thread through its live character.
+	 * shortcut: the cold combat model does not count clan skills in a fight (it reads no clan buff), only the live characters get their effect; upgrade
+	 * by adding the skills' stats where the model reads party buffs.
+	 */
+	private synchronized void learnSkills(Map<Long, ColdBot> byChar)
+	{
+		for (ClanRules.Entry entry : new ArrayList<>(_book.entries()))
+		{
+			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
+			final ColdBot leader = (clan == null) ? null : byChar.get((long) clan.getLeaderId());
+			if ((leader == null) || (System.currentTimeMillis() < clan.getDissolvingExpiryTime()))
+			{
+				continue;
+			}
+			Player live = null;
+			if (leader.isHotLock())
+			{
+				live = PhantomManager.getInstance().livingPopulationPhantoms().get(leader.getId());
+				if ((live == null) || !live.isClanLeader())
+				{
+					continue;
+				}
+			}
+			final ClanRules.SkillOption pick = skillToLearn(clan, entry, byChar);
+			if (pick == null)
+			{
+				continue;
+			}
+			if (live != null)
+			{
+				final Player leaderPlayer = live;
+				ThreadPool.execute(() -> learnHot(clan, entry, leader, leaderPlayer, pick, byChar));
+				continue;
+			}
+			learnWithItems(clan, leader, pick);
+		}
+	}
+
+	/** @return the skill the clan learns now, or null (ClanRules.pickSkill over what the server lists as learnable) */
+	private ClanRules.SkillOption skillToLearn(Clan clan, ClanRules.Entry entry, Map<Long, ColdBot> byChar)
+	{
+		final List<ClanRules.SkillOption> options = new ArrayList<>();
+		for (SkillLearn learn : SkillTreeData.getInstance().getAvailablePledgeSkills(clan))
+		{
+			boolean held = true;
+			if (PlayerConfig.LIFE_CRYSTAL_NEEDED)
+			{
+				for (ItemHolder item : learn.getRequiredItems())
+				{
+					final Item stored = clan.getWarehouse().getItemByItemId(item.getId());
+					held &= (stored != null) && (stored.getCount() >= item.getCount());
+				}
+			}
+			options.add(new ClanRules.SkillOption(learn.getSkillId(), learn.getSkillLevel(), learn.getLevelUpSp(), held));
+		}
+		if (options.isEmpty())
+		{
+			return null;
+		}
+		final Set<ClanRules.ClanRole> roles = new HashSet<>();
+		for (ClanMember member : clan.getMembers())
+		{
+			final ColdBot bot = byChar.get((long) member.getObjectId());
+			roles.add(ClanRules.roleOf((bot == null) ? member.getClassId() : ClassPath.gearClass(bot.getClassId(), bot.getId())));
+		}
+		final Set<Integer> existing = new HashSet<>();
+		int capacity = clan.getMaxNrOfMembers(ClanRules.MAIN);
+		for (Clan.SubPledge unit : clan.getAllSubPledges())
+		{
+			existing.add(unit.getId());
+			capacity += clan.getMaxNrOfMembers(unit.getId());
+		}
+		final int[] requirements =
+		{
+			FeatureConfig.CLAN_LEVEL_6_REQUIREMENT,
+			FeatureConfig.CLAN_LEVEL_7_REQUIREMENT,
+			FeatureConfig.CLAN_LEVEL_8_REQUIREMENT
+		};
+		final int unit = ClanRules.nextSubUnit(clan.getLevel(), entry.roll().ambition(), Integer.MAX_VALUE, entry.roll().size(), capacity, existing, FeatureConfig.ROYAL_GUARD_COST, FeatureConfig.KNIGHT_UNIT_COST, requirements);
+		final int unitCost = (unit == ClanRules.MAIN) || (unit == ClanRules.ACADEMY) ? 0 : (unit > 1000) ? FeatureConfig.KNIGHT_UNIT_COST : FeatureConfig.ROYAL_GUARD_COST;
+		final int reserve = ClanRules.skillReserve(clan.getLevel(), entry.roll().ambition(), new int[]
+		{
+			FeatureConfig.CLAN_LEVEL_6_COST,
+			FeatureConfig.CLAN_LEVEL_7_COST,
+			FeatureConfig.CLAN_LEVEL_8_COST
+		}, unitCost);
+		return ClanRules.pickSkill(options, roles, clan.getReputationScore(), reserve);
+	}
+
+	/** @return whether the skill's items left the clan warehouse (none are taken when the server does not ask for them) */
+	private static boolean takeSkillItems(Clan clan, ClanRules.SkillOption pick)
+	{
+		if (!PlayerConfig.LIFE_CRYSTAL_NEEDED)
+		{
+			return true;
+		}
+		final SkillLearn learn = SkillTreeData.getInstance().getPledgeSkill(pick.skillId(), pick.level());
+		final List<ItemHolder> taken = new ArrayList<>();
+		for (ItemHolder item : learn.getRequiredItems())
+		{
+			if (!withdraw(clan, item.getId(), (int) item.getCount()))
+			{
+				taken.forEach(back -> putBack(clan, back)); // one was gone after all: what was taken goes back
+				return false;
+			}
+			taken.add(item);
+		}
+		return true;
+	}
+
+	/** Returns skill items to the warehouse and logs what it did not take back. */
+	private static void putBack(Clan clan, ItemHolder item)
+	{
+		final int added = deposit(clan, item.getId(), (int) item.getCount());
+		if (added < item.getCount())
+		{
+			LOGGER.warning("LivingPopulation: clan " + clan.getName() + " lost " + (item.getCount() - added) + " of item " + item.getId() + " returning a failed skill's items.");
+		}
+	}
+
+	/** The cold leader's learning: the reputation is taken and the skill added, as RequestAcquireSkill does. */
+	private boolean learn(Clan clan, ColdBot leader, ClanRules.SkillOption pick)
+	{
+		final Skill skill = SkillData.getInstance().getSkill(pick.skillId(), pick.level());
+		if ((skill == null) || (clan.getReputationScore() < pick.cost()))
+		{
+			return false;
+		}
+		clan.takeReputationScore(pick.cost());
+		clan.addNewSkill(skill);
+		clan.broadcastToOnlineMembers(new PledgeSkillList(clan));
+		clan.updateClanInDB(); // the server saves no reputation change by itself
+		_savedReputation.put(clan.getId(), clan.getReputationScore());
+		leader.getDecisions().add(System.currentTimeMillis(), null, "The clan " + clan.getName() + " learned " + skill.getName() + " " + skill.getLevel() + " for " + pick.cost() + " reputation");
+		LOGGER.info("LivingPopulation: clan " + clan.getName() + " learned the clan skill " + skill.getName() + " " + skill.getLevel() + " (" + pick.cost() + " reputation).");
+		return true;
+	}
+
+	/**
+	 * The hot leader's learning, on a ThreadPool thread under the LivingClans lock like {@link #levelUpHot}: the pick is made again and learned only if
+	 * it is still the same (two queued picks could overspend the reserve), and a skill that is no longer the next level is left alone.
+	 */
+	private synchronized void learnHot(Clan clan, ClanRules.Entry entry, ColdBot leader, Player player, ClanRules.SkillOption pick, Map<Long, ColdBot> byChar)
+	{
+		final Skill known = clan.getSkills().get(pick.skillId());
+		if ((ClanTable.getInstance().getClan(clan.getId()) != clan) || !player.isClanLeader() || (((known == null) ? 1 : (known.getLevel() + 1)) != pick.level()) || !pick.equals(skillToLearn(clan, entry, byChar)))
+		{
+			return;
+		}
+		learnWithItems(clan, leader, pick);
+	}
+
+	/** Takes the skill's items from the warehouse and learns it; the items go back when it fails. */
+	private void learnWithItems(Clan clan, ColdBot leader, ClanRules.SkillOption pick)
+	{
+		if (takeSkillItems(clan, pick) && !learn(clan, leader, pick) && PlayerConfig.LIFE_CRYSTAL_NEEDED)
+		{
+			SkillTreeData.getInstance().getPledgeSkill(pick.skillId(), pick.level()).getRequiredItems().forEach(item -> putBack(clan, item));
 		}
 	}
 
@@ -1983,7 +2219,10 @@ public final class LivingClans
 			final Clan clan = ClanTable.getInstance().getClan((int) bot.getClanId());
 			if ((clan == null) || !clan.isMember((int) bot.getCharId()))
 			{
-				bot.getClanLife().left((int) bot.getClanId(), System.currentTimeMillis()); // it stays away from that clan for the rejoin wait
+				if (!(_academyOf.containsKey(bot.getId()) && ClanRules.graduates(1, ClassPath.tier(bot.getClassId()))))
+				{
+					bot.getClanLife().left((int) bot.getClanId(), System.currentTimeMillis()); // it stays away from that clan for the rejoin wait (not a graduate: the server gives it none)
+				}
 				bot.setClanId(0L); // dismissed by a real clan's leader, or the clan is gone
 				continue;
 			}

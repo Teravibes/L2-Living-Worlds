@@ -5849,7 +5849,14 @@ public final class ColdLife
 			return 0L;
 		}
 		final LivingGear.Offer cheapest = LivingGear.cheapestWeapon(gear, fit, bot.getLevel(), bridgeCash(bot, bot.getAdena(), context), bridgeOffers(bot, shop, town, context), shop.items());
-		return (cheapest == null) ? 0L : cheapest.price();
+		if (cheapest == null)
+		{
+			return 0L;
+		}
+		// Survival first: its first Scroll of Escape and its potion floor are still bought; only what is left above them is held for the weapon.
+		final SupplyPlanner.Prices prices = pricesFor(bot, context);
+		final long floor = (Math.max(0L, SupplyPlanner.MIN_ESCAPES - bot.getEscapes()) * prices.escape()) + (Math.max(0L, SupplyPlanner.potionFloor(supplyFor(bot, context)) - bot.getPotions()) * prices.potion());
+		return Math.min(cheapest.price(), Math.max(0L, bot.getAdena() - floor));
 	}
 
 	/**

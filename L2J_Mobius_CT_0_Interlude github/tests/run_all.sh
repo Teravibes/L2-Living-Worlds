@@ -140,6 +140,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/SpotDisputes.java"
 	"java/org/l2jmobius/gameserver/livingpop/Revenge.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdRevenge.java"
+	"java/org/l2jmobius/gameserver/livingpop/PvpReferee.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanGoals.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanHooks.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdFishing.java"

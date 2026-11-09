@@ -71,10 +71,4 @@ public final class SpotDisputeRules
 		}
 		return Outcome.INTRUDER_YIELDS;
 	}
-
-	/** @return whether the owner wins a fight with the intruder, given a roll in [0, 1): the skirmish's level math */
-	public static boolean ownerWins(int ownerLevel, int intruderLevel, double roll)
-	{
-		return roll < ClanGrudges.skirmishWinChance(ownerLevel, intruderLevel);
-	}
 }

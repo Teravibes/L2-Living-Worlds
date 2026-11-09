@@ -155,6 +155,19 @@ public class PhantomPvpManager
 	}
 
 	/**
+	 * The rule behind {@link PhantomManager#isRealPlayer}: a real player is a character with a real client, which includes a real player's own character on
+	 * autopilot (the manager registers it as a phantom, so "registered" alone says nothing). Pure, so it is unit tested without a world.
+	 * @param registered whether the manager holds the character as a phantom of any kind
+	 * @param autopilot whether it is a real player's character on autopilot
+	 * @param buddyBot whether it is a buddy bot
+	 * @return {@code true} for a real player
+	 */
+	public static boolean isRealPlayer(boolean registered, boolean autopilot, boolean buddyBot)
+	{
+		return !buddyBot && (!registered || autopilot);
+	}
+
+	/**
 	 * Whether a phantom may fight an opponent of the given kind. A real player is always allowed; a phantom opponent
 	 * (phantom-versus-phantom) is allowed only when {@code betweenPhantomsAllowed}. Pure, so the participant rule is
 	 * unit tested without a world; the world-facing {@code validPvpOpponent} in {@link PhantomManager} calls this.

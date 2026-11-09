@@ -188,6 +188,7 @@ public final class LivingClans
 			Math.max(0L, c.getLong("GoalRetryHours", g.retryMs() / 3_600_000L)) * 3_600_000L, //
 			Math.max(0.0, c.getDouble("GoalBudgetRaisePercent", g.raisePercent())));
 		ClanGrudges.setSettings(grudgeSettings(c));
+		WAR_FIGHTS = c.getBoolean("BotWarFights", true);
 		WAR_FIGHT_PLAYERS = c.getBoolean("BotWarFightPlayers", false);
 	}
 
@@ -223,6 +224,9 @@ public final class LivingClans
 			percent(c.getDouble(name + "RivalPercentPerDay", d.rivalPercentPerDay())), //
 			c.getBoolean(name + "TakesStrongHurter", d.takesStrongHurter()));
 	}
+
+	/** Whether live bots of a clan at war look for fights with the enemy clan (clans.ini BotWarFights). */
+	static volatile boolean WAR_FIGHTS = true;
 
 	/** Whether live bots of a clan at war also fight real players of the enemy clan (clans.ini BotWarFightPlayers). */
 	static volatile boolean WAR_FIGHT_PLAYERS;
@@ -299,12 +303,12 @@ public final class LivingClans
 
 	private static final Flight JOINING = new Flight(null, null, 0);
 
-	public LivingClans(Random random, ColdBotDao dao)
+	public LivingClans(Random random, ColdBotDao dao, PvpReferee referee)
 	{
 		_random = random;
 		_dao = dao;
 		_goals = new ClanGoalDirector(this, _book.ledger(), dao, random);
-		_wars = new ClanWars(this, random, dao);
+		_wars = new ClanWars(this, random, dao, referee);
 	}
 
 	public ClanRules.Book book()

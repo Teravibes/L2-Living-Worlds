@@ -48,12 +48,21 @@ public final class BotDuels
 
 	private final Random _random;
 	private final Consumer<ColdBot> _save;
+	private final PvpReferee _referee;
 	private long _nextPassAt;
+	private static volatile boolean ENABLED = true;
 
-	public BotDuels(Random random, Consumer<ColdBot> save)
+	public BotDuels(Random random, Consumer<ColdBot> save, PvpReferee referee)
 	{
 		_random = random;
 		_save = save;
+		_referee = referee;
+	}
+
+	/** Bot duels on or off (module.ini BotDuels), cold and hot: off, no bot challenges and every challenge is declined. */
+	public static void setEnabled(boolean enabled)
+	{
+		ENABLED = enabled;
 	}
 
 	/**
@@ -64,7 +73,7 @@ public final class BotDuels
 	 */
 	public static boolean accepts(BotTraits traits, int selfLevel, int challengerLevel)
 	{
-		return (traits != null) && (traits.aggression() >= MIN_AGGRESSION_TO_ACCEPT) && (Math.abs(selfLevel - challengerLevel) <= MAX_LEVEL_GAP);
+		return ENABLED && (traits != null) && (traits.aggression() >= MIN_AGGRESSION_TO_ACCEPT) && (Math.abs(selfLevel - challengerLevel) <= MAX_LEVEL_GAP);
 	}
 
 	/**
@@ -73,7 +82,7 @@ public final class BotDuels
 	 */
 	public static boolean mayChallenge(BotTraits traits)
 	{
-		return (traits != null) && (traits.aggression() >= MIN_AGGRESSION_TO_CHALLENGE);
+		return ENABLED && (traits != null) && (traits.aggression() >= MIN_AGGRESSION_TO_CHALLENGE);
 	}
 
 	/**
@@ -84,7 +93,7 @@ public final class BotDuels
 	 */
 	public void pass(long now, List<ColdBot> bots)
 	{
-		if (now < _nextPassAt)
+		if (!ENABLED || (now < _nextPassAt))
 		{
 			return;
 		}
@@ -96,7 +105,7 @@ public final class BotDuels
 		final Map<String, List<ColdBot>> byTown = new HashMap<>();
 		for (ColdBot bot : bots)
 		{
-			if (free(bot))
+			if (free(bot) && _referee.free(bot.getId(), now))
 			{
 				byTown.computeIfAbsent(bot.getTown(), k -> new ArrayList<>()).add(bot);
 			}
@@ -145,7 +154,12 @@ public final class BotDuels
 				{
 					return; // one went live, left town or joined a party since it was picked: no duel
 				}
-				final boolean aWins = _random.nextDouble() < ClanGrudges.skirmishWinChance(a.getLevel(), b.getLevel()); // shortcut: level odds, not a bot-versus-bot ColdMatchup (it only has monster rows), when a body-versus-body table exists
+				final PvpReferee.Verdict verdict = _referee.fight(_random, now, List.of(a), List.of(b), a.getLevel(), 0, b.getLevel(), 0);
+				if (verdict == null)
+				{
+					return; // one of them took another fight or penalty in this pass
+				}
+				final boolean aWins = verdict.firstWins();
 				log(now, a, b, aWins, town);
 				log(now, b, a, !aWins, town);
 			}

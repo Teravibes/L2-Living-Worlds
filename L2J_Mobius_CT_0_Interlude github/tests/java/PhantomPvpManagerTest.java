@@ -245,6 +245,10 @@ public class PhantomPvpManagerTest
 		eqBool(true, PhantomPvpManager.opponentKindAllowed(false, false), "real player opponent always allowed (between off)");
 		eqBool(true, PhantomPvpManager.opponentKindAllowed(false, true), "real player opponent always allowed (between on)");
 		eqBool(true, PhantomPvpManager.opponentKindAllowed(true, true), "phantom opponent allowed when between-phantoms on");
+		eqBool(true, PhantomPvpManager.isRealPlayer(false, false, false), "a character the manager does not hold is a real player");
+		eqBool(true, PhantomPvpManager.isRealPlayer(true, true, false), "a real player on autopilot is a real player (isPhantom is true for it)");
+		eqBool(false, PhantomPvpManager.isRealPlayer(true, false, false), "a field phantom or a living bot is not a real player");
+		eqBool(false, PhantomPvpManager.isRealPlayer(false, false, true), "a buddy bot is not a real player");
 		eqBool(false, PhantomPvpManager.opponentKindAllowed(true, false), "phantom opponent blocked when between-phantoms off");
 	}
 

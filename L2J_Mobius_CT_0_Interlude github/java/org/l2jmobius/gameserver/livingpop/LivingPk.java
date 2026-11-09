@@ -58,13 +58,15 @@ final class LivingPk
 
 	private final ColdBotDao _dao;
 	private final Random _random;
+	private final PvpReferee _referee;
 	private final Map<Long, long[]> _seen = new HashMap<>(); // bot id -> {total experience, deaths, hot runs} at the last pass
 	private long _nextPassAt;
 
-	LivingPk(ColdBotDao dao, Random random)
+	LivingPk(ColdBotDao dao, Random random, PvpReferee referee)
 	{
 		_dao = dao;
 		_random = random;
+		_referee = referee;
 	}
 
 	/**
@@ -232,14 +234,14 @@ final class LivingPk
 			final List<ColdBot> here = zone.getValue();
 			for (ColdBot killer : new ArrayList<>(here))
 			{
-				if (!here.contains(killer) || !ColdKarma.prone(killer.getTraits()))
+				if (!_referee.free(killer.getId(), now) || !ColdKarma.prone(killer.getTraits()))
 				{
 					continue;
 				}
 				final List<ColdBot> victims = new ArrayList<>();
 				for (ColdBot other : here)
 				{
-					if ((other != killer) && ColdKarma.mayStrike(killer.getLevel(), other.getLevel(), other.getKarma(), false, (killer.getClanId() > 0) && (killer.getClanId() == other.getClanId())))
+					if ((other != killer) && _referee.free(other.getId(), now) && ColdKarma.mayStrike(killer.getLevel(), other.getLevel(), other.getKarma(), false, (killer.getClanId() > 0) && (killer.getClanId() == other.getClanId())))
 					{
 						victims.add(other);
 					}
@@ -249,32 +251,32 @@ final class LivingPk
 					continue;
 				}
 				final ColdBot victim = victims.get(_random.nextInt(victims.size()));
-				final ColdBot dead = strike(killer, victim, zone.getKey(), now, life);
-				if (dead != null)
-				{
-					here.remove(dead); // it died: no second fight this pass
-				}
+				strike(killer, victim, zone.getKey(), now, life);
 			}
 		}
 	}
 
-	/** @return the one that died, or null when nothing happened */
-	private ColdBot strike(ColdBot killer, ColdBot victim, String zone, long now, ColdLife.Context life)
+	private void strike(ColdBot killer, ColdBot victim, String zone, long now, ColdLife.Context life)
 	{
-		final double win = ClanGrudges.skirmishWinChance(killer.getLevel(), victim.getLevel());
-		final boolean killerWins = _random.nextDouble() < win;
+		final PvpReferee.Verdict verdict = _referee.fight(_random, now, List.of(killer), List.of(victim), killer.getLevel(), 0, victim.getLevel(), 0);
+		if (verdict == null)
+		{
+			return; // one of them took another fight or penalty in this pass
+		}
+		final double win = verdict.chance();
+		final boolean killerWins = verdict.firstWins();
 		final boolean pk = killerWins && ColdKarma.diedUnflagged(win, _random.nextDouble());
 		final ColdBot loser = killerWins ? victim : killer;
 		final ColdBot winner = killerWins ? killer : victim;
 		if (winner.isHotLock())
 		{
-			return null;
+			return;
 		}
 		synchronized (loser)
 		{
 			if (loser.isHotLock() || !ColdLife.isHunting(loser.getActivity()))
 			{
-				return null;
+				return;
 			}
 			final List<DecisionLog.Event> events = new ArrayList<>();
 			ColdLife.lostClash(loser, killerWins ? (killer.getName() + " (a player killer) in " + zone) : (victim.getName() + ", whom it attacked in " + zone), life, events);
@@ -286,7 +288,7 @@ final class LivingPk
 		{
 			if (winner.isHotLock())
 			{
-				return loser; // turned hot meanwhile: its character is not given a PK it did not make
+				return; // turned hot meanwhile: its character is not given a PK it did not make
 			}
 			if (killerWins)
 			{
@@ -319,7 +321,6 @@ final class LivingPk
 			winner.setUpdatedAt(now);
 			_dao.update(winner);
 		}
-		return loser;
 	}
 
 	/** PK-prone live bots may attack a weaker lone bot in sight (the server's own flag, karma and drop rules do the rest). */

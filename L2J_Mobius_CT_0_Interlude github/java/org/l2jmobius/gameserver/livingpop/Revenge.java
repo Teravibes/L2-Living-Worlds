@@ -122,7 +122,7 @@ public final class Revenge
 	/** @return the chance the first side wins a fight, from its level and the helpers each side has (the clan skirmish odds, a helper is worth {@link #HELPER_LEVELS} levels) */
 	public static double winChance(int levelA, int helpersA, int levelB, int helpersB)
 	{
-		return ClanGrudges.skirmishWinChance(levelA + (HELPER_LEVELS * Math.max(0, helpersA)), levelB + (HELPER_LEVELS * Math.max(0, helpersB)));
+		return PvpReferee.winChance(levelA, helpersA, levelB, helpersB);
 	}
 
 	/** @return the chance a bot wins its fight now: the level odds, cut by how hurt it is below 40% health */

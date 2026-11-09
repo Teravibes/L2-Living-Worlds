@@ -24,7 +24,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Zone;
 
@@ -64,17 +63,15 @@ public final class SpotDisputes
 		void save(ColdBot bot);
 	}
 
-	/** Bots that fought a clan war skirmish or a spot dispute, with when (sim time): neither fights again within {@link #FIGHT_PAUSE_MS}, so one loss is applied once. */
-	private static final Map<Long, Long> FOUGHT = new ConcurrentHashMap<>();
-	/** A bot that fought is left alone by both passes this long (one clan pass). */
-	public static final long FIGHT_PAUSE_MS = 300_000L;
 	private static volatile boolean ENABLED = true;
 
 	private final Random _random;
+	private final PvpReferee _referee;
 
-	public SpotDisputes(Random random)
+	public SpotDisputes(Random random, PvpReferee referee)
 	{
 		_random = random;
+		_referee = referee;
 	}
 
 	public static boolean enabled()
@@ -87,22 +84,9 @@ public final class SpotDisputes
 		ENABLED = enabled;
 	}
 
-	/** Records that the bot fought, so neither the war skirmishes nor the disputes put a second loss on it. */
-	public static void fought(long botId, long now)
-	{
-		FOUGHT.put(botId, now);
-	}
-
-	public static boolean recentlyFought(long botId, long now)
-	{
-		final Long at = FOUGHT.get(botId);
-		return (at != null) && (Math.abs(now - at) < FIGHT_PAUSE_MS);
-	}
-
 	/** One pass: at most one dispute per full zone. */
 	public void pass(long now, List<ColdBot> bots, ColdLife.Context life, Env env)
 	{
-		FOUGHT.values().removeIf(at -> Math.abs(now - at) >= FIGHT_PAUSE_MS);
 		if (!ENABLED || (life == null) || (life.occupancy() == null) || (life.risk() == null))
 		{
 			return;
@@ -113,7 +97,7 @@ public final class SpotDisputes
 		{
 			final String key = (bot.getParty() != 0L) ? ("p" + bot.getParty()) : ("b" + bot.getId());
 			units.computeIfAbsent(key, k -> new ArrayList<>()).add(bot);
-			if (bot.isHotLock() || env.busy(bot.getId()) || (bot.getZone() == null) || !ColdLife.isHunting(bot.getActivity()) || env.onQuest(bot.getId()) || recentlyFought(bot.getId(), now))
+			if (bot.isHotLock() || env.busy(bot.getId()) || (bot.getZone() == null) || !ColdLife.isHunting(bot.getActivity()) || env.onQuest(bot.getId()) || !_referee.free(bot.getId(), now))
 			{
 				broken.put(key, Boolean.TRUE);
 			}
@@ -195,15 +179,26 @@ public final class SpotDisputes
 		final SpotDisputeRules.Outcome outcome = SpotDisputeRules.decide(o.getTraits().aggression(), level(owner), i.getTraits().aggression(), level(intruder), war, false);
 		if (outcome == SpotDisputeRules.Outcome.INTRUDER_YIELDS)
 		{
-			giveUpAll(intruder, o, zone, now, avoidMs, "was told off the spot by", env);
+			if (_referee.claim(now, intruder)) // giving up a spot is a penalty: one per bot
+			{
+				giveUpAll(intruder, o, zone, now, avoidMs, "was told off the spot by", env);
+			}
 			return;
 		}
 		if (outcome == SpotDisputeRules.Outcome.OWNER_YIELDS)
 		{
-			giveUpAll(owner, i, zone, now, avoidMs, "was outmatched on the spot by", env);
+			if (_referee.claim(now, owner))
+			{
+				giveUpAll(owner, i, zone, now, avoidMs, "was outmatched on the spot by", env);
+			}
 			return;
 		}
-		final boolean ownerWins = SpotDisputeRules.ownerWins(level(owner), level(intruder), _random.nextDouble());
+		final PvpReferee.Verdict verdict = _referee.fight(_random, now, owner, intruder, level(owner), 0, level(intruder), 0); // every member of both units is claimed
+		if (verdict == null)
+		{
+			return;
+		}
+		final boolean ownerWins = verdict.firstWins();
 		final List<ColdBot> winners = ownerWins ? owner : intruder;
 		final List<ColdBot> losers = ownerWins ? intruder : owner;
 		boolean death = false;
@@ -213,14 +208,6 @@ public final class SpotDisputes
 			final List<ColdBot> dead = inClanOf(losers);
 			final List<ColdBot> won = inClanOf(winners);
 			death = !dead.isEmpty() && !won.isEmpty() && env.warFight(won.get(_random.nextInt(won.size())), dead.get(_random.nextInt(dead.size())), zone, now);
-		}
-		for (ColdBot bot : first)
-		{
-			fought(bot.getId(), now);
-		}
-		for (ColdBot bot : second)
-		{
-			fought(bot.getId(), now);
 		}
 		giveUpAll(losers, leader(winners), zone, now, avoidMs, "lost the fight for the spot against", env);
 		for (ColdBot bot : winners)
@@ -298,9 +285,9 @@ public final class SpotDisputes
 	 * @param intruderZone the zone of the intruder's live body
 	 * @return the outcome, or null when disputes are off, either bot is no longer hot, or they are not in one zone (nothing is logged or marked then)
 	 */
-	public static SpotDisputeRules.Outcome answer(ColdBot owner, ColdBot intruder, String ownerZone, String intruderZone, boolean war, long now, long avoidMs)
+	public static SpotDisputeRules.Outcome answer(PvpReferee referee, ColdBot owner, ColdBot intruder, String ownerZone, String intruderZone, boolean war, long now, long avoidMs)
 	{
-		if (!ENABLED || !owner.isHotLock() || !intruder.isHotLock() || (ownerZone == null) || !ownerZone.equals(intruderZone) || recentlyFought(owner.getId(), now) || recentlyFought(intruder.getId(), now))
+		if (!ENABLED || !owner.isHotLock() || !intruder.isHotLock() || (ownerZone == null) || !ownerZone.equals(intruderZone) || !referee.free(owner.getId(), now) || !referee.free(intruder.getId(), now))
 		{
 			return null;
 		}
@@ -309,6 +296,7 @@ public final class SpotDisputes
 		{
 			// No ColdBot lock: the caller holds the phantom's data lock and the handoff takes the two the other way round.
 			// shortcut: unlocked write of the risk field, upgrade if it is ever written from two threads at once.
+			referee.mark(intruder.getId(), now);
 			if (!markGaveUp(intruder, owner, ownerZone, intruderZone, now, avoidMs, "was warned off the spot by", true))
 			{
 				return null;
@@ -317,8 +305,8 @@ public final class SpotDisputes
 		}
 		else
 		{
-			fought(owner.getId(), now);
-			fought(intruder.getId(), now);
+			referee.mark(owner.getId(), now);
+			referee.mark(intruder.getId(), now);
 			owner.getDecisions().add(now, null, "Fights " + intruder.getName() + " for its hunting spot in " + ownerZone);
 			intruder.getDecisions().add(now, null, "Fights " + owner.getName() + " back for the hunting spot in " + ownerZone);
 		}

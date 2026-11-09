@@ -220,13 +220,14 @@ public class LivingPopulationManager
 	private final Map<String, Double> _spRatios = new ConcurrentHashMap<>(); // zone -> SP earned per experience point
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
 	private final Random _random = new Random();
-	private final LivingPk _pk = new LivingPk(_dao, _random); // player killing, karma and repenting among the bots
-	private final BotDuels _duels = new BotDuels(_random, _dao::update);
+	private final PvpReferee _referee = new PvpReferee(); // every cold PvP feature goes through it
+	private final LivingPk _pk = new LivingPk(_dao, _random, _referee); // player killing, karma and repenting among the bots
+	private final BotDuels _duels = new BotDuels(_random, _dao::update, _referee);
 	private final ColdRevenge _coldRevenge = new ColdRevenge(_random, _dao::update, (victimClan, killerClan) -> LivingClans.clanHit(victimClan, killerClan, ClanGrudges.Hit.MEMBER_KILLED), (clanA, clanB) ->
 	{
 		final Clan clan = ClanTable.getInstance().getClan(clanA);
 		return (clan != null) && clan.isAtWarWith(clanB);
-	});
+	}, _referee);
 	private final Map<String, Long> _botStartedAt = new ConcurrentHashMap<>(); // bot id and real player's object id -> when the bot last attacked that player (wall clock)
 	private volatile ScheduledExecutorService _executor; // read by game threads (GM command, invites)
 	/** Set once the server shuts down (closeForShutdown): every resolver task that starts after it returns at once and a tick in progress stops after its current bot, so none writes a row once the database is closed. */
@@ -5653,10 +5654,10 @@ public class LivingPopulationManager
 	private final Map<Long, Player> _relationWatched = new ConcurrentHashMap<>(); // bot id -> the live character carrying the fight listeners
 	private final Map<String, Long> _fightAt = new ConcurrentHashMap<>(); // "botId:charId" -> the last hit, to group hits into one fight
 
-	/** @return whether this is a real player at a game client (not a bot of any kind) */
+	/** @return whether this is a real player at a game client (not a bot of any kind): PhantomManager.isRealPlayer, the one test, and a live client */
 	private static boolean isHuman(Player player)
 	{
-		return (player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot();
+		return PhantomManager.getInstance().isRealPlayer(player) && player.isOnline() && (player.getClient() != null);
 	}
 
 	/** A whisper exchange with a living bot (FakePlayerChatManager.LivingWhisperLog): the bot remembers the player and the lines. */
@@ -5836,7 +5837,7 @@ public class LivingPopulationManager
 	private static Player blamed(Player character, org.l2jmobius.gameserver.model.actor.Creature attacker, boolean startedFight)
 	{
 		final Player player = (attacker == null) ? null : attacker.asPlayer();
-		if (!isHuman(player) || (player == character) || player.isInOlympiadMode() || player.isInDuel() || character.isInDuel())
+		if (!PhantomManager.getInstance().isRealPlayer(player) || (player == character) || player.isInOlympiadMode() || player.isInDuel() || character.isInDuel())
 		{
 			return null;
 		}
@@ -5914,7 +5915,7 @@ public class LivingPopulationManager
 			return;
 		}
 		final long killerBot = PhantomManager.getInstance().livingBotIdOf(acting);
-		final boolean human = isHuman(acting);
+		final boolean human = PhantomManager.getInstance().isRealPlayer(acting);
 		if (!Revenge.recordable(human, (blamedHuman != null) && !botStartedIt(botId, acting)) || (!human && (killerBot <= 0L)))
 		{
 			return; // a real player that did not start it, or neither a real player nor a living bot (a plain phantom): nothing to remember
@@ -8304,7 +8305,7 @@ public class LivingPopulationManager
 	 * zone's model says a bad span costs, never more.
 	 * shortcut: the trigger is a death (the cold model has no flight), and the other bot cannot flee or lose time, only die; upgrade if the model gains a flight.
 	 */
-	private void towTrain(ColdBot fallen, ZoneCatalog.Zone zone, List<DecisionLog.Event> events)
+	private void towTrain(ColdBot fallen, ZoneCatalog.Zone zone, long now, List<DecisionLog.Event> events)
 	{
 		final FlagTrainRules.Settings settings = FlagTrainRules.settings();
 		if (!settings.coldTrains() || (_random.nextInt(100) >= settings.coldTrainPercent()))
@@ -8314,7 +8315,7 @@ public class LivingPopulationManager
 		final List<ColdBot> mates = new ArrayList<>();
 		for (ColdBot other : _bots)
 		{
-			if ((other != fallen) && !other.isHotLock() && (other.getParty() == 0L) && ColdLife.isHunting(other.getActivity()) && zone.name().equals(other.getZone()))
+			if ((other != fallen) && !other.isHotLock() && (other.getParty() == 0L) && ColdLife.isHunting(other.getActivity()) && zone.name().equals(other.getZone()) && _referee.free(other.getId(), now))
 			{
 				mates.add(other);
 			}
@@ -8324,6 +8325,10 @@ public class LivingPopulationManager
 			return;
 		}
 		final ColdBot victim = mates.get(_random.nextInt(mates.size()));
+		if (!_referee.claim(now, List.of(victim))) // a train is a penalty: one per bot with the fights
+		{
+			return;
+		}
 		victim.addTrained(settings.coldTrainWindowMs());
 		events.add(new DecisionLog.Event(null, "The monsters that killed it went on to " + victim.getName() + " in the same zone"));
 	}
@@ -8358,7 +8363,7 @@ public class LivingPopulationManager
 				spanDied = ColdLife.died(bot, zone, now, life, events, ""); // false when no town takes it in: then it has not died
 				if (spanDied && !party)
 				{
-					towTrain(bot, zone, events);
+					towTrain(bot, zone, now, events);
 				}
 			}
 			else if (result.dry() && (zone.spots().size() > 1))
@@ -8656,7 +8661,7 @@ public class LivingPopulationManager
 		return SpotDisputes.enabled();
 	}
 
-	private final SpotDisputes _spotDisputes = new SpotDisputes(_random);
+	private final SpotDisputes _spotDisputes = new SpotDisputes(_random, _referee);
 	private long _nextSpotDisputeAt;
 
 	/** Bots against bots over a crowded zone (cold), once per clan pass, also with clans off so clanless solos dispute too. */
@@ -8759,7 +8764,7 @@ public class LivingPopulationManager
 		// The row's zone is null or stale for a hot bot: the zone is that of the live body.
 		final ZoneCatalog.Zone ownerZone = _catalog.zoneAt(new ZoneCatalog.Point(ownerBody.getX(), ownerBody.getY(), ownerBody.getZ()), 3000);
 		final ZoneCatalog.Zone intruderZone = _catalog.zoneAt(new ZoneCatalog.Point(intruderBody.getX(), intruderBody.getY(), intruderBody.getZ()), 3000);
-		final SpotDisputeRules.Outcome outcome = SpotDisputes.answer(owner, intruder, (ownerZone == null) ? null : ownerZone.name(), (intruderZone == null) ? null : intruderZone.name(), spotAtWar(owner.getClanId(), intruder.getClanId()), LivingClock.now(), life.risk().avoidMs());
+		final SpotDisputeRules.Outcome outcome = SpotDisputes.answer(_referee, owner, intruder, (ownerZone == null) ? null : ownerZone.name(), (intruderZone == null) ? null : intruderZone.name(), spotAtWar(owner.getClanId(), intruder.getClanId()), LivingClock.now(), life.risk().avoidMs());
 		if (outcome == SpotDisputeRules.Outcome.INTRUDER_YIELDS)
 		{
 			_handoff.planNow(intruderBotId); // a hunter in a fight does not plan on its own: it plans now and moves on
@@ -11294,7 +11299,7 @@ public class LivingPopulationManager
 			_sieges = null;
 			return;
 		}
-		final LivingClans clans = new LivingClans(_random, _dao);
+		final LivingClans clans = new LivingClans(_random, _dao, _referee);
 		_sieges = sieges;
 		try
 		{
@@ -11349,7 +11354,7 @@ public class LivingPopulationManager
 	{
 		try
 		{
-			if (!isHuman(victim) || (killer == null))
+			if (!PhantomManager.getInstance().isRealPlayer(victim) || (killer == null))
 			{
 				return;
 			}

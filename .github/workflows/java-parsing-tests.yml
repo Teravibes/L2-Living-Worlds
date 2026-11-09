@@ -180,6 +180,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/SpotDisputes.java" \
             "java/org/l2jmobius/gameserver/livingpop/Revenge.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdRevenge.java" \
+            "java/org/l2jmobius/gameserver/livingpop/PvpReferee.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearCrafting.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearOrders.java" \
             "java/org/l2jmobius/gameserver/livingpop/PlayerRequests.java" \

@@ -3716,6 +3716,19 @@ public class LivingTravelTest
 	/** Pet quests on the quest runner: each bot picks a wolf (Q419) or a hatchling (Q420) once, walks the quest when it has the level, and gets the pet's item. */
 	private static void testPetQuest() throws Exception
 	{
+		try
+		{
+			testPetQuestBody();
+		}
+		finally
+		{
+			ColdLife.setPetQuestChance(7); // a failed check must not leave the globals changed
+			ColdLife.setBabyPetShare(25);
+		}
+	}
+
+	private static void testPetQuestBody() throws Exception
+	{
 		final String header = String.join("\t", "quest_id", "quest_name", "quest_run", "quest_timer_reason", "task", "kind", "npc_id", "npc_name", "npc_spawns", "spawn_at", "monster_ids", "item_id", "need_count", "chance", "count_rule", "gives", "takes", "next_step", "reward_items", "reward_exp", "reward_sp", "equip_item", "requires", "ground", "sp_per_item", "adena");
 		final String woods = "T:5000,0,0:1000000:20120=3";
 		final java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("petquest");
@@ -3726,10 +3739,12 @@ public class LivingTravelTest
 			questRow("quest_id", "41901", "quest_name", "Get a Pet", "quest_run", "yes", "task", "1", "kind", "talk", "npc_id", "7001", "npc_name", "Pet Giver", "npc_spawns", "7001@0,500,0", "gives", "3419:1"),
 			questRow("quest_id", "41901", "quest_name", "Get a Pet", "quest_run", "yes", "task", "2", "kind", "hunt", "monster_ids", "20120", "item_id", "3424", "need_count", "2", "chance", "1.0", "count_rule", "1", "ground", woods),
 			questRow("quest_id", "41901", "quest_name", "Get a Pet", "quest_run", "yes", "task", "3", "kind", "talk", "npc_id", "7002", "npc_name", "Pet Taker", "npc_spawns", "7002@0,600,0", "takes", "3419:1;3424:-1", "next_step", "done", "reward_items", "2375:1", "reward_exp", "0", "reward_sp", "0", "adena", "300"),
-			questRow("quest_id", "420", "quest_name", "Little Wing", "quest_run", "yes", "task", "1", "kind", "talk", "npc_id", "7003", "npc_name", "Wing Giver", "npc_spawns", "7003@0,500,0", "next_step", "done", "reward_items", "3500:1", "reward_exp", "0", "reward_sp", "0")));
+			questRow("quest_id", "420", "quest_name", "Little Wing", "quest_run", "yes", "task", "1", "kind", "talk", "npc_id", "7003", "npc_name", "Wing Giver", "npc_spawns", "7003@0,500,0", "next_step", "done", "reward_items", "3500:1", "reward_exp", "0", "reward_sp", "0"),
+			// 4201: a baby pet quest cut to one hand-in that gives the Baby Buffalo Panpipe
+			questRow("quest_id", "4201", "quest_name", "Help the Uncle!", "quest_run", "yes", "task", "1", "kind", "talk", "npc_id", "7003", "npc_name", "Wing Giver", "npc_spawns", "7003@0,500,0", "next_step", "done", "reward_items", "6648:1", "reward_exp", "0", "reward_sp", "0")));
 		final ColdQuest.Data data = ColdQuest.load(dir, id -> id == 20120);
 		ColdQuest.loadPlans(data, dir.resolve("pet_quests.tsv"), id -> id == 20120);
-		check("the pet plans load beside the class quests, with the hand-in's cost on its task", data.planned().equals(Set.of(41901, 420)) && (data.cost(41901, 2) == 300L) && (data.cost(41901, 1) == 0L));
+		check("the pet plans load beside the class quests, with the hand-in's cost on its task", data.planned().equals(Set.of(41901, 420, 4201)) && (data.cost(41901, 2) == 300L) && (data.cost(41901, 1) == 0L));
 		// PetQuestChance: about that share of bots want a pet, summoners never; the rest of the test lets every bot want one.
 		long wanting = 0;
 		for (long id = 1; id <= 10_000; id++)
@@ -3738,6 +3753,7 @@ public class LivingTravelTest
 		}
 		check("at the default 7%, about 700 of 10,000 bots want a pet (" + wanting + ")", (wanting > 600) && (wanting < 800));
 		ColdLife.setPetQuestChance(100);
+		ColdLife.setBabyPetShare(0); // the wolf and hatchling walks below are for bots that pick them
 		check("a summoner never wants a pet, even at 100%", ColdLife.wantsPet(1, 0) && !ColdLife.wantsPet(1, 14)); // 14: Warlock
 		int wolfId = 1;
 		while (ColdLife.petIsHatchling(wolfId))
@@ -3879,7 +3895,36 @@ public class LivingTravelTest
 		final int classPlans = actual.planned().size();
 		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/pet_quests.tsv"), id -> true);
 		ColdLife.setPetQuestChance(7);
-		check("the shipped pet table walks Get a Pet for the five races, Little Wing and its Big Adventure (Q421, Mimyu takes the flute)", actual.planned().containsAll(Set.of(41900, 41901, 41902, 41903, 41904, 420, 421)) && (actual.planned().size() == classPlans + 7) && (actual.plan(421).tasks().size() == 6) && (actual.plan(421).tasks().get(5).reward().equals(Map.of(4422, 1))) && (actual.plan(41900).tasks().size() == 7) && (actual.plan(420).tasks().size() == 11) && (actual.cost(420, 3) > 0L));
+		// Baby pets: fighters only, about BabyPetShare of them, all three pets picked; the quest ends with the pet's item.
+		ColdLife.setBabyPetShare(25);
+		long babies = 0;
+		final Set<Integer> picked = new java.util.HashSet<>();
+		boolean casters = false;
+		for (long id = 1; id <= 4000; id++)
+		{
+			final int quest = ColdLife.babyPetQuest(id, 0); // 0: Human Fighter
+			babies += (quest != 0) ? 1 : 0;
+			picked.add(quest);
+			casters |= (ColdLife.babyPetQuest(id, 10) != 0) || (ColdLife.babyPetQuest(id, 14) != 0); // 10: Human Mystic, 14: Warlock
+		}
+		check("about 25% of fighters take a baby pet, all three kinds, and no mystic or summoner does (" + babies + ")", (babies > 800) && (babies < 1200) && picked.containsAll(Set.of(4201, 4301, 4401)) && !casters);
+		ColdLife.setBabyPetShare(100);
+		ColdLife.setPetQuestChance(100);
+		long babyId = 1;
+		while (ColdLife.babyPetQuest(babyId, 0) != 4201)
+		{
+			babyId++;
+		}
+		final ColdBot baby = bot(25, "Near Woods", 20_000L, 10L, 2L, 5000);
+		baby.setId(babyId);
+		ColdLife.advance(baby, 60_000L, 60_000L, context, new ArrayList<>());
+		check("a baby pet bot below 26 takes no pet quest", baby.getPetRun() == null);
+		baby.setLevel(26);
+		runUntil(baby, 60_000L, context, new ArrayList<>(), b -> ColdLife.PET_DONE.equals(b.getPetRun()));
+		check("a baby pet bot at 26 walks the quest and ends with the Baby Buffalo Panpipe", (baby.getItems().carried().getOrDefault(6648, 0L) == 1L) && ColdLife.PET_DONE.equals(baby.getPetRun()));
+		ColdLife.setPetQuestChance(7);
+		ColdLife.setBabyPetShare(25);
+		check("the shipped pet table walks Get a Pet for the five races, Little Wing, its Big Adventure and the three baby pets (Q421, Mimyu takes the flute)", actual.planned().containsAll(Set.of(41900, 41901, 41902, 41903, 41904, 420, 421)) && actual.planned().containsAll(Set.of(4201, 4301, 4401)) && (actual.planned().size() == classPlans + 10) && (actual.plan(421).tasks().size() == 6) && (actual.plan(421).tasks().get(5).reward().equals(Map.of(4422, 1))) && (actual.plan(41900).tasks().size() == 7) && (actual.plan(420).tasks().size() == 11) && (actual.cost(420, 3) > 0L));
 	}
 
 	/** A bot with a Dragon Bugle rides its walks outside a fight when that is faster, and the legs are timed at the strider's speed. */

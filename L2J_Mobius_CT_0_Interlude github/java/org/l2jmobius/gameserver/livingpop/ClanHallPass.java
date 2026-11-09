@@ -67,6 +67,15 @@ final class ClanHallPass
 	static final long BUFF_MS = 1_200_000L;
 	private static final String SUPPORT_PAGE = "data/html/clanHallManager/support%d.htm";
 
+	/** module.ini ClanHalls: off, the pass does nothing and no member uses a hall (the hall's own rent and functions go on by the server's rules). */
+	private static volatile boolean _enabled = true;
+
+	/** @param on module.ini ClanHalls */
+	static void setEnabled(boolean on)
+	{
+		_enabled = on;
+	}
+
 	private final ClanGoalDirector _goals;
 	private final Map<Integer, Integer> _bidding = new HashMap<>(); // clan -> the auction it was seen bidding in
 	private final Map<Integer, Integer> _owned = new HashMap<>(); // clan -> the hall it was seen owning
@@ -86,6 +95,10 @@ final class ClanHallPass
 	 */
 	void pass(LivingClans clans, Map<Long, ColdBot> byChar, long simNow)
 	{
+		if (!_enabled)
+		{
+			return;
+		}
 		final long now = System.currentTimeMillis(); // the auction ends and the clan penalties are wall-clock times, not the simulation's
 		pruneBids();
 		for (ClanRules.Entry entry : new ArrayList<>(clans.book().entries()))
@@ -434,7 +447,7 @@ final class ClanHallPass
 	private static AuctionableHall hallIn(ColdBot bot, String town)
 	{
 		final LivingClans clans = LivingClans.active();
-		if ((clans == null) || (town == null) || (bot.getClanId() == 0L) || !clans.isLivingClan((int) bot.getClanId()))
+		if (!_enabled || (clans == null) || (town == null) || (bot.getClanId() == 0L) || !clans.isLivingClan((int) bot.getClanId()))
 		{
 			return null;
 		}
@@ -505,7 +518,7 @@ final class ClanHallPass
 	static List<org.l2jmobius.gameserver.model.skill.Skill> buffs(ColdBot bot, long now)
 	{
 		final List<org.l2jmobius.gameserver.model.skill.Skill> skills = new ArrayList<>();
-		if ((now >= bot.getHallBuffUntil()) || (bot.getHallBuffLevel() <= 0))
+		if (!_enabled || (now >= bot.getHallBuffUntil()) || (bot.getHallBuffLevel() <= 0))
 		{
 			return skills;
 		}

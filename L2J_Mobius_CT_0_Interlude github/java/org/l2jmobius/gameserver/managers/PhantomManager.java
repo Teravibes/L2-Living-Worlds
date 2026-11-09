@@ -67,6 +67,7 @@ import org.l2jmobius.gameserver.data.xml.PetSkillData;
 import org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData;
 import org.l2jmobius.gameserver.data.xml.InitialEquipmentData;
 import org.l2jmobius.gameserver.data.xml.PlayerTemplateData;
+import org.l2jmobius.gameserver.data.xml.RecipeData;
 import org.l2jmobius.gameserver.data.xml.SkillData;
 import org.l2jmobius.gameserver.data.xml.SkillTreeData;
 import org.l2jmobius.gameserver.managers.PhantomWeaponSets.GearContext;
@@ -74,6 +75,7 @@ import org.l2jmobius.gameserver.managers.PhantomWeaponSets.WeaponKind;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
+import org.l2jmobius.gameserver.livingpop.BotStores;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
@@ -133,11 +135,17 @@ import org.l2jmobius.gameserver.model.item.type.ActionType;
 import org.l2jmobius.gameserver.model.item.type.EtcItemType;
 import org.l2jmobius.gameserver.model.item.type.WeaponType;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
+import org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType;
+import org.l2jmobius.gameserver.network.holders.TradeItem;
+import org.l2jmobius.gameserver.network.holders.TradeList;
 import org.l2jmobius.gameserver.model.skill.AbnormalType;
 import org.l2jmobius.gameserver.model.skill.BuffInfo;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.holders.SkillLearn;
 import org.l2jmobius.gameserver.model.skill.targets.TargetType;
+import org.l2jmobius.gameserver.model.item.recipe.ManufactureItem;
+import org.l2jmobius.gameserver.model.item.recipe.RecipeList;
+import org.l2jmobius.gameserver.model.skill.CommonSkill;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
 import org.l2jmobius.gameserver.modules.ModuleTeams;
 import org.l2jmobius.gameserver.network.Disconnection;
@@ -148,6 +156,9 @@ import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
 import org.l2jmobius.gameserver.network.serverpackets.ExDuelAskStart;
 import org.l2jmobius.gameserver.network.serverpackets.L2Friend;
 import org.l2jmobius.gameserver.network.serverpackets.MagicSkillUse;
+import org.l2jmobius.gameserver.network.serverpackets.PrivateStoreMsgBuy;
+import org.l2jmobius.gameserver.network.serverpackets.PrivateStoreMsgSell;
+import org.l2jmobius.gameserver.network.serverpackets.RecipeShopMsg;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.taskmanagers.AttackStanceTaskManager;
 import org.l2jmobius.gameserver.taskmanagers.AutoPlayTaskManager;
@@ -3356,16 +3367,16 @@ public class PhantomManager implements IXmlReader
 		if (weapon != null)
 		{
 			final int shotId = livingShotIdFor(phantom, weapon.getCrystalType(), weapon.isMagicWeapon());
-			shots = phantom.getInventory().getInventoryItemCount(shotId, -1);
+			shots = Math.max(0L, phantom.getInventory().getInventoryItemCount(shotId, -1) - listedInLivingStore(phantom, shotId)); // units listed in its store are the row's loot, not its supply
 		}
 		long potions = 0;
 		final long[] kinds = new long[LIVING_POTION_IDS.length];
 		for (int i = 0; i < LIVING_POTION_IDS.length; i++)
 		{
-			kinds[i] = phantom.getInventory().getInventoryItemCount(LIVING_POTION_IDS[i], -1);
+			kinds[i] = Math.max(0L, phantom.getInventory().getInventoryItemCount(LIVING_POTION_IDS[i], -1) - listedInLivingStore(phantom, LIVING_POTION_IDS[i]));
 			potions += kinds[i];
 		}
-		final long escapes = phantom.getInventory().getInventoryItemCount(LIVING_ESCAPE_ID, -1);
+		final long escapes = Math.max(0L, phantom.getInventory().getInventoryItemCount(LIVING_ESCAPE_ID, -1) - listedInLivingStore(phantom, LIVING_ESCAPE_ID));
 		int arrowId = 0;
 		long arrows = 0;
 		for (Item item : phantom.getInventory().getItems())
@@ -3373,7 +3384,7 @@ public class PhantomManager implements IXmlReader
 			if ((item != null) && (item.getItemType() == EtcItemType.ARROW) && isLivingSupply(phantom, item) && (item.getCount() > arrows))
 			{
 				arrowId = item.getId();
-				arrows = item.getCount();
+				arrows = Math.max(0L, item.getCount() - listedInLivingStore(phantom, item.getId()));
 			}
 		}
 		final long[] result = new long[6 + kinds.length];
@@ -4197,6 +4208,248 @@ public class PhantomManager implements IXmlReader
 	{
 	}
 
+	/** @return how many units of an item sit in the bot's open private SELL store (they are in its inventory but already counted in the row's bag) */
+	private static long listedInLivingStore(Player phantom, int itemId)
+	{
+		long listed = 0;
+		if (phantom.getPrivateStoreType() == PrivateStoreType.SELL)
+		{
+			for (TradeItem line : phantom.getSellList().getItems())
+			{
+				if (line.getItem().getId() == itemId)
+				{
+					listed += line.getCount();
+				}
+			}
+		}
+		return listed;
+	}
+
+	/** @return whether an item sits in the bot's open private SELL store (its goods are not loot and not for wearing) */
+	private static boolean inLivingStore(Player phantom, int objectId)
+	{
+		if (phantom.getPrivateStoreType() != PrivateStoreType.SELL)
+		{
+			return false;
+		}
+		for (TradeItem line : phantom.getSellList().getItems())
+		{
+			if (line.getObjectId() == objectId)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Sits a hot Living Population bot in a private store with goods the row has already taken out of its bag: a SELL store
+	 * lists them as real items in its inventory, a BUY store asks for shots. A purchase runs through the server's own trade code,
+	 * so the items and the adena move on the character, and the next capture reads the purse and the shots back into the row.
+	 * @param phantom the hot character, already sitting
+	 * @param sell the lines to sell
+	 * @param buy the lines to buy (used only when there is nothing to sell)
+	 * @return the lines that could not be listed; the sell lines among them are still to go back to the row's bag
+	 */
+	public List<BotStores.Line> livingOpenStore(Player phantom, List<BotStores.Line> sell, List<BotStores.Line> buy)
+	{
+		final List<BotStores.Line> rejected = new ArrayList<>();
+		if (!phantom.canOpenPrivateStore() || AttackStanceTaskManager.getInstance().hasAttackStanceTask(phantom) || !phantom.getAccessLevel().allowTransaction())
+		{
+			rejected.addAll(sell);
+			rejected.addAll(buy);
+			return rejected;
+		}
+		if (!sell.isEmpty())
+		{
+			final TradeList list = phantom.getSellList();
+			list.clear();
+			list.setPackaged(false);
+			int lines = 0;
+			for (BotStores.Line line : sell)
+			{
+				final long unlisted = (lines >= phantom.getPrivateSellStoreLimit()) ? line.count() : listLivingLine(phantom, list, line);
+				if (unlisted < line.count())
+				{
+					lines++;
+				}
+				if (unlisted > 0)
+				{
+					rejected.add(new BotStores.Line(line.itemId(), unlisted, line.price()));
+				}
+			}
+			if (list.getItemCount() == 0)
+			{
+				return rejected;
+			}
+			list.setTitle("Selling");
+			phantom.setPrivateStoreType(PrivateStoreType.SELL);
+			phantom.broadcastUserInfo();
+			phantom.broadcastPacket(new PrivateStoreMsgSell(phantom));
+			return rejected;
+		}
+		final TradeList list = phantom.getBuyList();
+		list.clear();
+		long cost = 0;
+		for (BotStores.Line line : buy)
+		{
+			cost += line.total();
+			if ((cost > phantom.getAdena()) || (line.count() > Integer.MAX_VALUE) || (line.price() > Integer.MAX_VALUE) || (list.addItemByItemId(line.itemId(), (int) line.count(), (int) line.price()) == null))
+			{
+				rejected.add(line);
+			}
+		}
+		if (list.getItemCount() == 0)
+		{
+			return rejected;
+		}
+		list.setTitle("Buying");
+		phantom.setPrivateStoreType(PrivateStoreType.BUY);
+		phantom.broadcastUserInfo();
+		phantom.broadcastPacket(new PrivateStoreMsgBuy(phantom));
+		return rejected;
+	}
+
+	private final Map<Integer, Set<Integer>> _livingAddedRecipes = new java.util.concurrent.ConcurrentHashMap<>(); // recipes a manufacture store put in a character's book in memory, to take out again on close
+
+	/** Takes out of the character's dwarven book the recipes its manufacture store added (never one it already knew). */
+	private void dropLivingRecipes(Player phantom)
+	{
+		final Set<Integer> added = _livingAddedRecipes.remove(phantom.getObjectId());
+		if (added != null)
+		{
+			phantom.getDwarvenRecipeBook().removeIf(recipe -> added.contains(recipe.getId()));
+		}
+	}
+
+	/**
+	 * Sits a hot crafter in a dwarven manufacture store. The server's own manufacture code does the rest: a customer within reach
+	 * orders a recipe, brings the materials, pays the fee, and the crafter spends its MP. Only dwarven recipes whose level its Create Item
+	 * skill reaches are listed. Each is put in the character's book in memory only, and taken out again when the store closes.
+	 * @param phantom the hot character, already sitting
+	 * @param craft lines of (recipe item id, 1, fee)
+	 * @return the lines that could not be listed
+	 */
+	public List<BotStores.Line> livingOpenWorkshop(Player phantom, List<BotStores.Line> craft)
+	{
+		final Set<Integer> added = new HashSet<>();
+		final List<BotStores.Line> rejected = new ArrayList<>();
+		if (!phantom.canOpenPrivateStore() || AttackStanceTaskManager.getInstance().hasAttackStanceTask(phantom) || phantom.isInsideZone(ZoneId.NO_STORE) || !phantom.getAccessLevel().allowTransaction())
+		{
+			rejected.addAll(craft);
+			return rejected;
+		}
+		final int skill = phantom.getSkillLevel(CommonSkill.CREATE_DWARVEN.getId());
+		phantom.getManufactureItems().clear();
+		for (BotStores.Line line : craft)
+		{
+			final RecipeList recipe = RecipeData.getInstance().getRecipeByItemId(line.itemId());
+			if ((recipe == null) || !recipe.isDwarvenRecipe() || (recipe.getLevel() > skill) || (line.price() > Integer.MAX_VALUE))
+			{
+				rejected.add(line); // shortcut: common recipes (Create Common) are not listed, upgrade when a bot knows any
+				continue;
+			}
+			if (!phantom.hasRecipeList(recipe.getId()))
+			{
+				added.add(recipe.getId());
+			}
+			phantom.registerDwarvenRecipeList(recipe, false);
+			phantom.getManufactureItems().put(recipe.getId(), new ManufactureItem(recipe.getId(), (int) line.price()));
+		}
+		if (!added.isEmpty())
+		{
+			_livingAddedRecipes.put(phantom.getObjectId(), added);
+		}
+		if (phantom.getManufactureItems().isEmpty())
+		{
+			dropLivingRecipes(phantom);
+			return rejected;
+		}
+		phantom.setStoreName("Dwarven crafting");
+		phantom.setPrivateStoreType(PrivateStoreType.MANUFACTURE);
+		phantom.broadcastUserInfo();
+		phantom.broadcastPacket(new RecipeShopMsg(phantom));
+		return rejected;
+	}
+
+	/** Gives the character the goods of one line as real items and lists them; returns how many it could not list (those are taken off the character again). */
+	private long listLivingLine(Player phantom, TradeList list, BotStores.Line line)
+	{
+		final ItemTemplate template = ItemData.getInstance().getTemplate(line.itemId());
+		if ((template == null) || !template.isTradeable() || template.isQuestItem() || (line.price() > Integer.MAX_VALUE) || (line.count() > Integer.MAX_VALUE))
+		{
+			return line.count();
+		}
+		final Set<Integer> before = new HashSet<>();
+		for (Item item : phantom.getInventory().getAllItemsByItemId(line.itemId(), true))
+		{
+			before.add(item.getObjectId());
+		}
+		final int count = (int) line.count();
+		phantom.addItem(ItemProcessType.REWARD, line.itemId(), count, null, false);
+		long listed = 0;
+		for (Item item : phantom.getInventory().getAllItemsByItemId(line.itemId(), false))
+		{
+			final boolean fresh = !before.contains(item.getObjectId());
+			if (!template.isStackable() && !fresh)
+			{
+				continue; // a twin it already carried is not for sale
+			}
+			final int want = template.isStackable() ? (int) (count - listed) : 1;
+			if ((listed < count) && (list.addItem(item.getObjectId(), want, (int) line.price()) != null))
+			{
+				listed += want;
+			}
+			else if (fresh && !template.isStackable())
+			{
+				phantom.getInventory().destroyItem(ItemProcessType.DESTROY, item, phantom, null); // given for the line but not listed
+			}
+		}
+		if (template.isStackable() && (listed < count))
+		{
+			phantom.destroyItemByItemId(ItemProcessType.DESTROY, line.itemId(), (int) (count - listed), phantom, false); // shortcut: a stack that would not list takes its unlisted part off again by id
+		}
+		return count - listed;
+	}
+
+	/**
+	 * Closes a hot bot's private store. What is left in a SELL store is taken off the character and returned for the row's bag;
+	 * anything the character still carries that was not taken off is swept into the row's bag by the next bag review as loot, so
+	 * nothing is lost and nothing is counted twice.
+	 * @param phantom the hot character
+	 * @return the unsold goods that left the character (item id to count)
+	 */
+	public Map<Integer, Long> livingCloseStore(Player phantom)
+	{
+		final Map<Integer, Long> back = new HashMap<>();
+		if (phantom.getPrivateStoreType() == PrivateStoreType.SELL)
+		{
+			for (TradeItem line : new ArrayList<>(phantom.getSellList().getItems()))
+			{
+				if ((line.getCount() > 0) && (phantom.getInventory().destroyItem(ItemProcessType.DESTROY, line.getObjectId(), line.getCount(), phantom, null) != null))
+				{
+					back.merge(line.getItem().getId(), (long) line.getCount(), Long::sum);
+				}
+			}
+			phantom.getSellList().clear();
+		}
+		else if (phantom.getPrivateStoreType() == PrivateStoreType.BUY)
+		{
+			phantom.getBuyList().clear();
+		}
+		else if (phantom.getPrivateStoreType() == PrivateStoreType.MANUFACTURE)
+		{
+			phantom.getManufactureItems().clear(); // the fees are already in its purse; the customers' materials and products never touched it. Cleared, so StoreRecipeShopList never saves a bot's list
+			dropLivingRecipes(phantom);
+		}
+		if (phantom.getPrivateStoreType() != PrivateStoreType.NONE)
+		{
+			phantom.setPrivateStoreType(PrivateStoreType.NONE);
+			phantom.broadcastUserInfo();
+		}
+		return back;
+	}
+
 	/**
 	 * Goes through what a hot Living Population bot picked up: it puts on the pieces that are better than what it wears
 	 * and that its class uses (the same rules as a cold bot's drops), and, when {@code sell} is set, turns the rest of its
@@ -4225,7 +4478,7 @@ public class PhantomManager implements IXmlReader
 			final List<LivingGear.Piece> found = new ArrayList<>();
 			for (Item item : phantom.getInventory().getItems())
 			{
-				if (!item.isEquipped() && wearable.test(item.getId()) && canEquip(phantom, item.getTemplate()) && !(phantom.isCursedWeaponEquipped() && isWeaponOrShield(item.getTemplate())))
+				if (!item.isEquipped() && !inLivingStore(phantom, item.getObjectId()) && wearable.test(item.getId()) && canEquip(phantom, item.getTemplate()) && !(phantom.isCursedWeaponEquipped() && isWeaponOrShield(item.getTemplate())))
 				{
 					final LivingGear.Piece piece = items.piece(item.getId());
 					if (piece != null)
@@ -4272,7 +4525,7 @@ public class PhantomManager implements IXmlReader
 		{
 			for (Item item : new ArrayList<>(phantom.getInventory().getItems()))
 			{
-				if (item.isEquipped() || CursedWeaponsManager.getInstance().isCursed(item.getId()) || (item.getId() == Inventory.ADENA_ID) || item.isQuestItem() || !item.getTemplate().isSellable() || (item.getTemplate().getReferencePrice() <= 0) || isLivingSupply(phantom, item) || (phantom.isCursedWeaponEquipped() && isWeaponOrShield(item.getTemplate())))
+				if (item.isEquipped() || inLivingStore(phantom, item.getObjectId()) || CursedWeaponsManager.getInstance().isCursed(item.getId()) || (item.getId() == Inventory.ADENA_ID) || item.isQuestItem() || !item.getTemplate().isSellable() || (item.getTemplate().getReferencePrice() <= 0) || isLivingSupply(phantom, item) || (phantom.isCursedWeaponEquipped() && isWeaponOrShield(item.getTemplate())))
 				{
 					continue;
 				}
@@ -7122,11 +7375,11 @@ public class PhantomManager implements IXmlReader
 		final Map<Integer, Long> out = new HashMap<>();
 		for (int id : PhantomServitorRules.CRYSTAL_ITEMS)
 		{
-			out.put(id, (long) phantom.getInventory().getInventoryItemCount(id, -1));
+			out.put(id, Math.max(0L, phantom.getInventory().getInventoryItemCount(id, -1) - listedInLivingStore(phantom, id)));
 		}
 		for (int id : reagentItems())
 		{
-			out.put(id, (long) phantom.getInventory().getInventoryItemCount(id, -1)); // the reagents it bought go back with it too
+			out.put(id, Math.max(0L, phantom.getInventory().getInventoryItemCount(id, -1) - listedInLivingStore(phantom, id))); // the reagents it bought go back with it too
 		}
 		return out;
 	}

@@ -1398,6 +1398,75 @@ public class LivingPopulationManager
 			return used;
 		}
 
+		private final Map<Long, String> _storeTown = new java.util.concurrent.ConcurrentHashMap<>(); // cold bots' open listings: bot id to the town
+		private final Map<Long, Map<Integer, Long>> _storeItems = new java.util.concurrent.ConcurrentHashMap<>(); // and what they listed (shortcut: not saved, a restart leaves the listing to sell or decay to its owner)
+
+		@Override
+		public boolean storeOpen(ColdBot bot)
+		{
+			return _storeTown.containsKey(bot.getId()) || _handoff.hasStore(bot.getId());
+		}
+
+		@Override
+		public boolean storeStale(ColdBot bot)
+		{
+			return bot.isHotLock() && _storeTown.containsKey(bot.getId());
+		}
+
+		@Override
+		public boolean openStore(ColdBot bot, String town, List<BotStores.Line> sell, List<BotStores.Line> buy)
+		{
+			if (bot.isHotLock())
+			{
+				return _handoff.stageStore(bot, sell, buy); // a real store on the live character, opened when it sits
+			}
+			if (!_townStockShops || sell.isEmpty())
+			{
+				return false; // shortcut: a cold listing only when the town stock shops are on. A cold bot's BUY is not a store: it buys off the Merchant's shelf while idle (ColdLife.buyIdleShots) has no one to buy from: only its listing in the town stock is seen
+			}
+			final Map<Integer, Long> items = new HashMap<>();
+			for (BotStores.Line line : sell)
+			{
+				_townStock.add(town, bot.getId(), line.itemId(), line.count()); // the crowd vendors show it and pay the bot when it sells
+				items.merge(line.itemId(), line.count(), Long::sum);
+			}
+			_storeTown.put(bot.getId(), town);
+			_storeItems.put(bot.getId(), items);
+			LOGGER.info("LivingPopulation: " + bot.getName() + " listed " + items + " in the " + town + " stock (private store)");
+			return true;
+		}
+
+		@Override
+		public boolean openWorkshop(ColdBot bot, List<BotStores.Line> craft)
+		{
+			return bot.isHotLock() && _handoff.stageStore(bot, List.of(), List.of(), craft); // hot only: a cold crafter has no customer
+		}
+
+		@Override
+		public Map<Integer, Long> closeStore(ColdBot bot)
+		{
+			if (_handoff.hasStore(bot.getId()))
+			{
+				return _handoff.unstageStore(bot, null);
+			}
+			final String town = _storeTown.remove(bot.getId());
+			final Map<Integer, Long> items = _storeItems.remove(bot.getId());
+			final Map<Integer, Long> back = new HashMap<>();
+			if ((town != null) && (items != null))
+			{
+				items.forEach((itemId, count) ->
+				{
+					final long here = Math.min(count, _townStock.count(town, bot.getId(), itemId)); // the rest sold, and its price was paid to the bot
+					if ((here > 0L) && (_townStock.take(town, bot.getId(), itemId, here) != null))
+					{
+						back.put(itemId, here);
+					}
+				});
+				LOGGER.info("LivingPopulation: " + bot.getName() + " closed its " + town + " listing, takes back " + back);
+			}
+			return back;
+		}
+
 		@Override
 		public long usedPrice(int itemId)
 		{

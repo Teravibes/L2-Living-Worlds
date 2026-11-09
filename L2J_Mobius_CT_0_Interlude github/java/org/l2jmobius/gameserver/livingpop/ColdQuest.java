@@ -990,10 +990,13 @@ public final class ColdQuest
 		return out;
 	}
 
+	/** How far from the ground a zone that lists its monsters may be and still be where they are fought (the quest tool's own HUNT_RADIUS). */
+	private static final double LISTED_REACH = 30_000;
+
 	/**
 	 * @param catalog the catalog
 	 * @param ground the hunt's ground
-	 * @return the hunting zone nearest its spawns (the walk to the real spawns is not modelled; of a split ground, the nearest part that lists its monsters), or null for a ground on the spot
+	 * @return the nearest hunting zone that lists one of the ground's monsters when one lies within {@link #LISTED_REACH} (a split ground's nearest part may not list them while a sibling part, or a ground that grew closer, does), else the nearest zone (the walk to the real spawns is not modelled); null for a ground on the spot
 	 */
 	public static ZoneCatalog.Zone zoneOf(ZoneCatalog catalog, Ground ground)
 	{
@@ -1003,8 +1006,11 @@ public final class ColdQuest
 		}
 		ZoneCatalog.Zone best = null;
 		double bestDistance = Double.MAX_VALUE;
+		ZoneCatalog.Zone holder = null;
+		double holderDistance = Double.MAX_VALUE;
 		for (ZoneCatalog.Zone zone : catalog.zones())
 		{
+			final boolean lists = zone.monsters().stream().anyMatch(m -> ground.counts().containsKey(m.npcId()));
 			for (Point spot : zone.spots())
 			{
 				final double d = spot.distance(ground.at());
@@ -1013,35 +1019,13 @@ public final class ColdQuest
 					best = zone;
 					bestDistance = d;
 				}
-			}
-		}
-		if (best == null)
-		{
-			return null;
-		}
-		// A ground split into parts: the nearest part may not list the quest's monsters, a sibling part of the same ground does, and that is where they are fought.
-		ZoneCatalog.Zone holder = null;
-		double holderDistance = Double.MAX_VALUE;
-		for (ZoneCatalog.Zone part : catalog.groundOf(best.ground()))
-		{
-			if (part.monsters().stream().noneMatch(m -> ground.counts().containsKey(m.npcId())))
-			{
-				continue;
-			}
-			for (Point spot : part.spots())
-			{
-				final double d = spot.distance(ground.at());
-				if (d < holderDistance)
+				if (lists && (d < holderDistance))
 				{
-					holder = part;
+					holder = zone;
 					holderDistance = d;
 				}
 			}
 		}
-		if (holder != null)
-		{
-			return holder;
-		}
-		return best;
+		return ((holder != null) && (holderDistance <= LISTED_REACH)) ? holder : best;
 	}
 }

@@ -6920,7 +6920,7 @@ public final class ColdLife
 		}
 		final ZoneCombat.Stats stats = statsOf(bot, shop, combat);
 		final int level = bot.getLevel();
-		final double kills = Math.max(0.3, Math.min(combat.killsPerMinute(bot.getZone(), bot.getClassId(), level, stats, 1.0, 1.0, false, Math.max(0.0, bot.getPotionRate())), combat.respawnCap(bot.getZone(), 1, ZONE_SHARE)));
+		final double kills = Math.min(combat.killsPerMinute(bot.getZone(), bot.getClassId(), level, stats, 1.0, 1.0, false, Math.max(0.0, bot.getPotionRate())), combat.respawnCap(bot.getZone(), 1, ZONE_SHARE));
 		final double rate = combat.deathsPerHour(bot.getZone(), bot.getClassId(), level, stats);
 		final double deaths = (rate >= 0.0) ? ColdRisk.fromRate(rate, bot.getPotions()).deathsPerHour() : 0.0;
 		final double lossPerDeath = (ColdRisk.expLossPercent(level) / 100.0) * context.expToNext().applyAsLong(level);
@@ -6968,7 +6968,7 @@ public final class ColdLife
 		return gear ->
 		{
 			final ZoneCombat.Stats stats = statsOf(bot, gear, shop, combat);
-			final double kills = Math.max(0.3, Math.min(combat.killsPerMinute(zone, bot.getClassId(), level, stats, 1.0, 1.0, false, potions), cap));
+			final double kills = Math.min(combat.killsPerMinute(zone, bot.getClassId(), level, stats, 1.0, 1.0, false, potions), cap);
 			final double rate = combat.deathsPerHour(zone, bot.getClassId(), level, stats);
 			final double deaths = (rate >= 0.0) ? ColdRisk.fromRate(rate, bot.getPotions()).deathsPerHour() : 0.0;
 			return (kills * 60.0 * adenaPerKill * (1.0 + POTION_EXP_WEIGHT)) - (deaths * lossPerDeath * perExp);
@@ -7066,7 +7066,7 @@ public final class ColdLife
 			final double loss = (ColdRisk.expLossPercent(level) / 100.0) * context.expToNext().applyAsLong(level);
 			final Map<String, double[]> seen = new HashMap<>();
 			final java.util.function.Function<Zone, double[]> judged = zone -> seen.computeIfAbsent(zone.name(), name -> judge.judge(bot, zone, (occupancy == null) ? 0 : occupancy.getOrDefault(name, 0), loss));
-			kills = zone -> Math.max(0.3, judged.apply(zone)[1] / 60.0);
+			kills = zone -> judged.apply(zone)[1] / 60.0;
 			exp = zone -> judged.apply(zone)[0];
 		}
 		else
@@ -7078,7 +7078,7 @@ public final class ColdLife
 			{
 				final double cap = combat.respawnCap(zone.name(), (occupancy == null ? 0 : occupancy.getOrDefault(zone.name(), 0)) + 1, ZONE_SHARE);
 				final double perHour = (bot.getPotions() > 0) ? weighedPotions(combat, bot, zone.name(), level, stats, 1.0, false, habit, cap) : 0.0;
-				return Math.max(0.3, Math.min(combat.killsPerMinute(zone.name(), bot.getClassId(), level, stats, 1.0, 1.0, false, perHour), cap));
+				return Math.min(combat.killsPerMinute(zone.name(), bot.getClassId(), level, stats, 1.0, 1.0, false, perHour), cap);
 			};
 				exp = zone ->
 			{

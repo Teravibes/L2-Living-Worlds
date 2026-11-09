@@ -3640,6 +3640,7 @@ public class LivingTravelTest
 		final ZoneCatalog shipped = ZoneCatalog.parse(java.nio.file.Files.readString(java.nio.file.Path.of("dist/game/modules/living-population/data/zones.xml")));
 		long reached = 0;
 		long hunts = 0;
+		final List<String> unlisted = new ArrayList<>(); // class-quest hunts whose mapped area lists none of the hunt's monsters
 		for (int quest : actual.planned())
 		{
 			for (ColdQuest.Task task : actual.plan(quest).tasks())
@@ -3648,9 +3649,17 @@ public class LivingTravelTest
 				{
 					hunts++;
 					reached += ColdLife.questOnSpot(task, shipped) ? 0 : 1;
+					final ZoneCatalog.Zone mapped = (task.ground() == null) ? null : ColdQuest.zoneOf(shipped, task.ground());
+					// Monsters no zone lists stand apart and are drawn from the ground; where a zone within 30000 does list one, the hunt must map to a zone that does.
+					if ((mapped != null) && mapped.monsters().stream().noneMatch(m -> task.ground().counts().containsKey(m.npcId()))
+						&& shipped.zones().stream().anyMatch(z -> z.monsters().stream().anyMatch(m -> task.ground().counts().containsKey(m.npcId())) && z.spots().stream().anyMatch(spot -> spot.distance(task.ground().at()) <= 30_000)))
+					{
+						unlisted.add("quest " + quest + " task " + task.number() + " -> " + mapped.name());
+					}
 				}
 			}
 		}
+		check("every class-quest hunt maps to an area that lists its monsters when one lies within reach (the unlisted: " + unlisted + ")", unlisted.isEmpty());
 		check("some quest hunts are fought on real spawns, the rest are drawn from their ground (" + reached + " of " + hunts + " real)", (reached > 0) && (reached < hunts));
 		// FPC-419: a hunt mapped to a zone above the bot's reach (Tanor Canyon, monsters 46 to 51, for a level 40 second-class quest) is drawn where it hunts.
 		final ZoneCatalog.Zone tanor = shipped.zone("Tanor Canyon");
@@ -3666,6 +3675,20 @@ public class LivingTravelTest
 		check("a part names its ground (its own name when unsplit), a ground lists its parts, and the decision log words a part's description",
 			parted.zone("Valley: Area 2").ground().equals("Valley") && parted.zone("Plain").ground().equals("Plain") && (parted.groundOf("Valley").size() == 2) && parted.anyOfGround("Valley").name().equals("Valley: Area 1")
 				&& parted.zone("Valley: Area 2").levelsText().equals(" (levels 40 to 42, past the pillars)") && parted.zone("Valley: Area 1").levelsText().equals(" (levels 36 to 39)"));
+		// A bot saved before the split names a ground as its zone: it moves to the area of that ground that suits its level, else Area 1; names that are zones stay.
+		check("a saved pre-split zone name maps to the ground's area for the bot's level (else Area 1), and a current name, null or unknown name is kept",
+			"Valley: Area 2".equals(parted.migrated("Valley", 41)) && "Valley: Area 1".equals(parted.migrated("Valley", 20)) && "Valley: Area 1".equals(parted.migrated("Valley: Area 1", 41))
+				&& "Plain".equals(parted.migrated("Plain", 3)) && (parted.migrated(null, 3) == null) && "Nowhere".equals(parted.migrated("Nowhere", 3)));
+		final java.util.List<String> unmapped = new ArrayList<>();
+		for (String old : java.util.List.of("Abandoned Camp", "Cruma Tower", "Elven Forest", "Plains of Dion", "Ivory Tower", "Swampland", "The Immortal Plateau, Southern Region", "Tower of Insolence", "Windy Hill", "Hot Springs"))
+		{
+			final String moved = shipped.migrated(old, 40);
+			if ((shipped.zone(moved) == null) || !shipped.zone(moved).ground().equals(old))
+			{
+				unmapped.add(old + " -> " + moved);
+			}
+		}
+		check("the old zone names bots may have saved all map to an area of the same ground (" + unmapped + ")", unmapped.isEmpty());
 		final ZoneCatalog.Zone craft = shipped.anyOfGround(ColdLife.CRAFT_ZONE);
 		check("the Merchant's crafting ground resolves in the shipped catalog and has a gatekeeper route from the materials town", (craft != null) && (craft.teleportFrom(ColdLife.MATERIALS_TOWN) != null));
 		final ColdBot orc = bot(11, "The Immortal Plateau", 20_000L, 10L, 2L, 5000);

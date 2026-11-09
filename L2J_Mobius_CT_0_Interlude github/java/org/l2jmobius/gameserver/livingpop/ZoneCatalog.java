@@ -392,6 +392,30 @@ public final class ZoneCatalog
 	}
 
 	/**
+	 * Maps a zone name a saved bot holds to a zone that exists now. Before the grounds were split into areas a ground was one zone
+	 * under its own name; that name is now the ground, so the bot goes to the area of it that suits its level, or Area 1 (the entrance).
+	 * @param name the saved zone name
+	 * @param level the bot's level
+	 * @return the name itself when it is a zone (or unknown, or null), else the area of the ground of that name
+	 */
+	public String migrated(String name, int level)
+	{
+		if ((name == null) || (zone(name) != null))
+		{
+			return name;
+		}
+		final List<Zone> parts = groundOf(name);
+		for (Zone part : parts)
+		{
+			if (part.suits(level))
+			{
+				return part.name();
+			}
+		}
+		return parts.isEmpty() ? name : parts.get(0).name();
+	}
+
+	/**
 	 * @param ground a hunting ground's name
 	 * @return its first part, or null: for what every part shares (the gatekeeper routes in, the land it lies on)
 	 */

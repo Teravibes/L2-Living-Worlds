@@ -750,7 +750,7 @@ public class HotColdHandoff
 		return out;
 	}
 
-	/** @return the pet items a bot carries in its row (ColdLife.PET_ITEMS, PET_FOODS, PET_REVIVE_ITEMS), by item id */
+	/** @return the pet items a bot holds in its row, bag and warehouse (a town visit stores kept items; the cold pet reads both), by item id (ColdLife.PET_KEPT, PET_FOODS, PET_REVIVE_ITEMS) */
 	private static Map<Integer, Long> petItemsOf(ColdBot bot)
 	{
 		final Map<Integer, Long> out = new HashMap<>();
@@ -758,7 +758,7 @@ public class HotColdHandoff
 		{
 			for (int id : ids)
 			{
-				final long count = bot.getItems().carried().getOrDefault(id, 0L);
+				final long count = bot.getItems().held().getOrDefault(id, 0L);
 				if (count > 0)
 				{
 					out.put(id, count);
@@ -875,16 +875,8 @@ public class HotColdHandoff
 		{
 			for (int id : ids)
 			{
-				final long count = player.getInventory().getInventoryItemCount(id, -1);
-				final long had = bot.getItems().carried().getOrDefault(id, 0L);
-				if (count > had)
-				{
-					bot.getItems().takeIn(id, count - had);
-				}
-				else if (count < had)
-				{
-					bot.getItems().remove(id, had - count);
-				}
+				// The live count replaces what the row holds in bag and warehouse together (both were handed over), so an item stored cold is not counted twice.
+				bot.getItems().setHeld(id, player.getInventory().getInventoryItemCount(id, -1));
 			}
 		}
 		// The B-grade crystals of a wyvern ride: the script took the fee from the live bag, and the bag review sold the spare (all of them once the castle is lost), so the live count replaces the row's for whoever the row handed them to.

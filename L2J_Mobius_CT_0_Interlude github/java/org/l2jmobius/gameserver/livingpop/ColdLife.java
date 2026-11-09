@@ -4129,7 +4129,7 @@ public final class ColdLife
 	/** The Dragon Bugles of Wind, Star and Twilight (Q421 turns a Dragonflute into the bugle of its id + 922): a bot's strider, kept in its bag. */
 	public static final List<Integer> STRIDER_ITEMS = List.of(4422, 4423, 4424);
 	/** Every item a bot keeps for its pet: PET_ITEMS and STRIDER_ITEMS. A strider is no fighting pet in the cold model, so only PET_ITEMS call a pet to a fight. */
-	public static final List<Integer> PET_KEPT = List.of(2375, 3500, 3501, 3502, 6648, 6649, 6650, 4422, 4423, 4424);
+	public static final List<Integer> PET_KEPT = java.util.stream.Stream.concat(PET_ITEMS.stream(), STRIDER_ITEMS.stream()).toList();
 	/** Pet foods a bot keeps for its pet: Food For Wolves, Food For Hatchling, the baby pets' Baby Spice and Food for Strider (the pet XMLs' food). */
 	public static final List<Integer> PET_FOODS = List.of(2515, 4038, 7582, BotMounts.FOOD);
 	/** The baby pet quests of pet_quests.tsv (Q42 Help the Uncle, Q43 Help the Sister, Q44 Help the Son, each cut to its pet manager's exchange) and the item each ends with. */
@@ -4183,7 +4183,7 @@ public final class ColdLife
 		long count = 0;
 		for (int id : List.of(3500, 3501, 3502))
 		{
-			final long have = bot.isHotLock() ? bot.getItems().carried().getOrDefault(id, 0L) : bot.getItems().held().getOrDefault(id, 0L); // a live character holds only what the row carries (petItemsOf)
+			final long have = bot.getItems().held().getOrDefault(id, 0L); // bag and warehouse, cold or hot: the hand-over gives the live character both (petItemsOf)
 			flute = (have > 0) ? id : flute;
 			count += have;
 		}
@@ -4215,7 +4215,7 @@ public final class ColdLife
 	/** @return the Dragon Bugle the bot holds (bag and warehouse as {@link #fluteOf}), or 0 */
 	public static int bugleOf(ColdBot bot)
 	{
-		final Map<Integer, Long> items = bot.isHotLock() ? bot.getItems().carried() : bot.getItems().held();
+		final Map<Integer, Long> items = bot.getItems().held();
 		for (int id : STRIDER_ITEMS)
 		{
 			if (items.getOrDefault(id, 0L) > 0L)

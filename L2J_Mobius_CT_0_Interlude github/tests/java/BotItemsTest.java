@@ -99,6 +99,7 @@ public class BotItemsTest
 		testVisit();
 		testTrader();
 		testNothingMadeOrLost();
+		testSetHeld();
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
@@ -107,6 +108,21 @@ public class BotItemsTest
 			System.exit(1);
 		}
 		System.out.println("OK");
+	}
+
+	/** A live character handed bag and warehouse together reports one total back: nothing is counted twice, the bag is used up first. */
+	private static void testSetHeld()
+	{
+		final BotItems same = BotItems.decode("3500:1", "3500:1"); // a flute in the bag and one stored
+		same.setHeld(3500, 2L);
+		check("the same live count leaves bag and warehouse as they were", same.carried().equals(Map.of(3500, 1L)) && same.warehouse().equals(Map.of(3500, 1L)));
+		same.setHeld(3500, 1L);
+		check("one used up comes from the bag first", same.carried().isEmpty() && same.warehouse().equals(Map.of(3500, 1L)));
+		same.setHeld(3500, 0L);
+		check("then from the warehouse", same.isEmpty());
+		final BotItems more = BotItems.decode("2515:5", "2515:5");
+		more.setHeld(2515, 13L);
+		check("more is taken into the bag only", more.carried().equals(Map.of(2515, 8L)) && more.warehouse().equals(Map.of(2515, 5L)) && (more.held().get(2515) == 13L));
 	}
 
 	private static void testSaving()

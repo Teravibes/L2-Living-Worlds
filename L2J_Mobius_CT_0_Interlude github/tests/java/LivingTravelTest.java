@@ -3875,7 +3875,7 @@ public class LivingTravelTest
 		hotStored.setPet("55:9");
 		hotStored.setItems(BotItems.decode(null, "3500:1"));
 		hotStored.setHotLock(true);
-		check("a hot bot with the flute only in the warehouse does not start Q421 (its live character never gets it), a cold one does", !ColdLife.wantsStrider(hotStored) && ColdLife.wantsStrider(stored0(hotStored)));
+		check("a hot bot with the flute only in the warehouse starts Q421 like a cold one (the hand-over gives its live character the stored flute)", ColdLife.wantsStrider(hotStored) && ColdLife.wantsStrider(stored0(hotStored)));
 		final ColdBot hotGrown = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
 		hotGrown.setId(hatchId);
 		hotGrown.setPetRun(ColdLife.PET_DONE);

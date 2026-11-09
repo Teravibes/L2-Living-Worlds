@@ -308,6 +308,11 @@ dropped on the bot's next town visit. The text below describes the book for ques
 - **Leaving.** A member also leaves after its rolled stay (`RealPartyStayMinMinutes` to `RealPartyStayMaxMinutes`,
   60 to 180), after `RealPartyMaxDeaths` (2) deaths in the party, when the levels drift further apart than the range,
   or when it moves to another zone. A party of one breaks up.
+- **Mixed parties (`HotPartyPulls`).** Cold: the party pass lets a free cold hunter join a party that has a live member
+  (not a player's party), at most 2 a pass and within the live cap; the bot is marked as called. Hot: a called bot waits up
+  to 60 s for a live member standing out of a fight, then goes hot beside it (else at its cold spot) and fights with the
+  party; the party's cold and hot members go cool together as before. `False` closes a party with a live member to cold
+  bots again. Shortcuts: the 2 pulls a pass is fixed, the spot is the first calm live member with no terrain check.
 - **Nobody to party with.** A bot that wants a group and finds nobody keeps the imagined party described under
   `ColdParty`, and its decision log says "Wanted a party but no free bot ... so it hunts in an imagined party".
 - **Live.** The members go hot and cool together. Their characters form a real game party (random loot) and the game

@@ -373,10 +373,18 @@ public class LivingPopulationManager
 		}
 	};
 
+	private volatile boolean _hotPartyPulls = true;
+
 	/** @param params real parties between living bots (phase 5): who groups, for how long, and when they split */
 	public void setRealParties(BotParties.Params params)
 	{
 		_realParties = (params == null) ? BotParties.Params.defaults() : params;
+	}
+
+	/** @param on module.ini HotPartyPulls: whether the party pass calls cold bots into parties with a live member (off: such a party is closed to them) */
+	public void setHotPartyPulls(boolean on)
+	{
+		_hotPartyPulls = on;
 	}
 
 	public void setParty(boolean on, boolean healers, ZoneCombat.PartyParams params)
@@ -4927,17 +4935,34 @@ public class LivingPopulationManager
 			for (ColdBot bot : _bots)
 			{
 				final boolean free = !bot.isHotLock() && ColdLife.isHunting(bot.getActivity()) && !_handoff.isPartied(bot.getId()) && !_handoff.isHot(bot.getId()) && !holdsCursed(bot); // a cursed weapon's bearer cannot group
-				// A hot member's party stays as it is; other bots join it only while it is cold (they would have to go hot with it).
-				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> m.isHotLock() || _handoff.isHot(m.getId()));
+				// A party with a live member takes cold joiners too: they are pulled hot beside it (HotColdHandoff step 4). Not a player's party: its recruiting is the player's.
+				// HotPartyPulls off: a party with a live member stays closed to cold bots, as before.
+				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> _hotPartyPulls ? _handoff.isPartied(m.getId()) : (m.isHotLock() || _handoff.isHot(m.getId())));
 				if (open)
 				{
 					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty(), free, bot.getClanId(), swingsInParty(bot)));
 					byId.put(bot.getId(), bot);
 				}
 			}
-			for (BotParties.Join join : BotParties.form(candidates, () -> _nextParty++, params))
+			final Set<Long> hotParties = new HashSet<>();
+			for (Map.Entry<Long, List<ColdBot>> party : parties.entrySet())
+			{
+				if (_hotPartyPulls && party.getValue().stream().anyMatch(m -> m.isHotLock() || _handoff.isHot(m.getId())))
+				{
+					hotParties.add(party.getKey());
+				}
+			}
+			final int room = _handoff.liveRoom();
+			final List<BotParties.Join> joins = BotParties.form(candidates, () -> _nextParty++, params, hotParties, id -> (room > 0) && _handoff.canGoHot(byId.get(id), now));
+			for (BotParties.Join join : BotParties.capHotJoins(joins, hotParties, Math.min(BotParties.HOT_PULLS_PER_PASS, room)))
 			{
 				final ColdBot bot = byId.get(join.id());
+				if (hotParties.contains(join.party()))
+				{
+					_handoff.markPulled(bot.getId(), now);
+					bot.getDecisions().add(now, null, "Called to a live party in " + bot.getZone() + ": a seat is open there");
+					LOGGER.info("LivingPopulation: " + bot.getName() + " (" + bot.getLevel() + ") is called to live party " + join.party() + " in " + bot.getZone());
+				}
 				bot.setParty(join.party(), now + BotParties.rollStay(params, _random));
 				final List<ColdBot> party = parties.computeIfAbsent(join.party(), p -> new ArrayList<>());
 				for (ColdBot mate : party)

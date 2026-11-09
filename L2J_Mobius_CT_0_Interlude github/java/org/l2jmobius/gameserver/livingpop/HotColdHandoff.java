@@ -300,6 +300,12 @@ public class HotColdHandoff
 	private volatile List<String[]> _stuck = List.of(); // the bots the watchdog holds stuck now, for the GM panel
 	private volatile Map<Long, List<ColdBot>> _parties = Map.of(); // real parties of living bots, from the party pass
 	private final Set<Long> _pending = ConcurrentHashMap.newKeySet();
+	/** Where a bot joining a party of living bots appears (beside a live member), by bot id; read once by the spawn. */
+	private final ConcurrentHashMap<Long, Point> _joinAt = new ConcurrentHashMap<>();
+	/** Bots the party pass called into a party of living bots, by bot id, with when: only these wait for a calm member and appear beside it. */
+	private final ConcurrentHashMap<Long, Long> _pulled = new ConcurrentHashMap<>();
+	/** The longest a called bot waits for a calm live member before it goes hot at its cold spot. */
+	private static final long PULL_WAIT_MS = 60_000L;
 	// Autopilot (testing tool): real players' own characters run by the hot life step. Their rows are in memory only
 	// (negative ids), never in the population list, so nothing cools, saves, adopts or deletes them.
 	private final Set<Long> _pilots = ConcurrentHashMap.newKeySet();
@@ -627,10 +633,26 @@ public class HotColdHandoff
 				{
 					continue;
 				}
+				final Long pulledAt = _pulled.get(member.getId());
+				if (pulledAt != null)
+				{
+					final Point beside = joinSpot(members);
+					// shortcut: waits 60 s for a calm live member, then goes hot at its cold spot; upgrade to a walk-in from the cold spot if that proves far
+					if ((beside == null) && ((now - pulledAt) < PULL_WAIT_MS))
+					{
+						continue; // every live member is fighting or away: it goes hot beside them once they stand
+					}
+					if (beside != null)
+					{
+						_joinAt.put(member.getId(), beside);
+					}
+				}
 				member.getDecisions().add(now, null, "Going hot with its party: a member is live. Becomes a live character");
+				_pulled.remove(member.getId());
 				activate(member, now);
 			}
 		}
+		_pulled.values().removeIf(at -> (now - at) > 600_000L); // called but never went hot (left its party, stays cold): forgotten
 
 		watchForStuck(now);
 
@@ -2647,6 +2669,50 @@ public class HotColdHandoff
 	 * then picks its plans again from where it stands (a new hunting spot for its level) and cools once no one is near.
 	 * Game thread.
 	 */
+	/** @return how many more bots may go live now (the live cap less those live or on their way) */
+	public int liveRoom()
+	{
+		final HandoffPolicy.Params params = _params;
+		return (params == null) ? 0 : Math.max(0, params.maxHotBots() - _hot.size() - _pending.size());
+	}
+
+	/** Notes that the party pass called this bot into a party of living bots at {@code now}. */
+	public void markPulled(long id, long now)
+	{
+		_pulled.put(id, now);
+	}
+
+	/** @return whether this cold bot can be made live now: not locked, live, pending or kept cold, not sped up, and past its spawn retry backoff */
+	public boolean canGoHot(ColdBot bot, long now)
+	{
+		if (bot == null)
+		{
+			return false;
+		}
+		final Long retry = _retryAfter.get(bot.getId());
+		return !bot.isHotLock() && !_hot.containsKey(bot.getId()) && !_pending.contains(bot.getId()) && !_orphans.contains(bot.getId()) && !ColdLife.staysCold(bot, _life) && (LivingClock.speed() <= 1) && ((retry == null) || (now >= retry.longValue()));
+	}
+
+	/**
+	 * @param members the members of one party of living bots
+	 * @return where a bot joining that party goes live: beside a hunting live member that is standing out of a fight, or
+	 *         null when there is none now (the bot waits cold in the party)
+	 */
+	private Point joinSpot(List<ColdBot> members)
+	{
+		// shortcut: takes the first calm live member, no check of terrain or of where the fight is; upgrade to the nearest one to the bot's cold spot
+		for (ColdBot member : members)
+		{
+			final HotEntry entry = _hot.get(member.getId());
+			final Player player = (entry == null) ? null : entry._player;
+			if ((player != null) && ColdLife.isHunting(member.getActivity()) && !player.isDead() && !player.isInCombat() && (World.getInstance().findObject(player.getObjectId()) != null))
+			{
+				return new Point(player.getX(), player.getY(), player.getZ());
+			}
+		}
+		return null;
+	}
+
 	/**
 	 * @param parties the real parties of living bots of two or more, by party id, members by id (set by the party pass)
 	 */
@@ -2811,9 +2877,10 @@ public class HotColdHandoff
 	 */
 	private Point spawnSpot(ColdBot bot)
 	{
-		final Point here = new Point(bot.getX(), bot.getY(), bot.getZ());
+		final Point beside = _joinAt.remove(bot.getId()); // set when it joins a live party: it appears beside it
+		final Point here = (beside != null) ? beside : new Point(bot.getX(), bot.getY(), bot.getZ());
 		final LivingRoute.Terrain terrain = new GeoTerrain(0);
-		final Point stop = townStopAt(bot);
+		final Point stop = (beside != null) ? null : townStopAt(bot);
 		if (stop != null)
 		{
 			// On the customer side, where it would stand at that NPC: a spot all around it can be behind the counter.
@@ -3594,6 +3661,8 @@ public class HotColdHandoff
 		_pending.clear();
 		_partied.clear();
 		_retryAfter.clear();
+		_joinAt.clear();
+		_pulled.clear();
 		// Bots locked for taking back a character are cleared at the next load (see LivingPopulationManager.start), and
 		// the character, if still tracked, is found again by the next run.
 		_orphans.clear();

@@ -219,6 +219,20 @@ public final class BotParties
 	 */
 	public static List<Join> form(List<Member> bots, java.util.function.LongSupplier nextParty, Params params)
 	{
+		return form(bots, nextParty, params, Set.of(), id -> true);
+	}
+
+	/**
+	 * As {@link #form(List, java.util.function.LongSupplier, Params)}, but a bot that cannot go hot now (canGoHot false) takes no seat in a live party.
+	 * @param bots every bot to consider
+	 * @param nextParty gives a new party id each call
+	 * @param params the tuning
+	 * @param liveParties the parties with a live member (joining one makes the bot go hot)
+	 * @param canGoHot whether a bot can be made live now
+	 * @return who joins which party, in order
+	 */
+	public static List<Join> form(List<Member> bots, java.util.function.LongSupplier nextParty, Params params, Set<Long> liveParties, java.util.function.LongPredicate canGoHot)
+	{
 		final List<Join> joins = new ArrayList<>();
 		if (!params.enabled() || (params.maxSize() < 2))
 		{
@@ -269,6 +283,10 @@ public final class BotParties
 				{
 					final List<Integer> levels = party.getValue();
 					// A party where nobody swings kills nothing: a healer or buffer joins only one with a member that attacks (FPC-441).
+					if (liveParties.contains(party.getKey()) && !canGoHot.test(bot.id()))
+					{
+						continue; // it would have to go hot and cannot now: it keeps its seat for a bot that can
+					}
 					if ((levels.size() < params.maxSize()) && fits(levels, bot.level(), params.levelRange()) && (bot.swings() || fighting.contains(party.getKey())))
 					{
 						final boolean clanmate = (bot.clan() != 0L) && clans.get(party.getKey()).contains(bot.clan());
@@ -320,6 +338,37 @@ public final class BotParties
 			pairUp(rest, nextParty, params, joins, grouped);
 		}
 		return joins;
+	}
+
+	/** The most cold bots one party pass pulls into live parties (each goes hot to fill a seat, so it costs a spawn). */
+	// shortcut: a fixed 2 per pass, not a module setting; make it a PartyHotPulls key if he wants to tune it
+	public static final int HOT_PULLS_PER_PASS = 2;
+
+	/**
+	 * Limits the joins into parties that have a live member: each such join makes a cold bot go hot, so no more than
+	 * {@code cap} a pass. Joins into cold parties pass untouched.
+	 * @param joins the joins {@link #form} chose, in order
+	 * @param hotParties the parties with a live member
+	 * @param cap the most joins into live parties (the pull limit, or the room left under the live cap if smaller)
+	 * @return the joins to apply
+	 */
+	public static List<Join> capHotJoins(List<Join> joins, Set<Long> hotParties, int cap)
+	{
+		final List<Join> kept = new ArrayList<>();
+		int pulled = 0;
+		for (Join join : joins)
+		{
+			if (!hotParties.contains(join.party()))
+			{
+				kept.add(join);
+			}
+			else if (pulled < cap)
+			{
+				pulled++;
+				kept.add(join);
+			}
+		}
+		return kept;
 	}
 
 	/**

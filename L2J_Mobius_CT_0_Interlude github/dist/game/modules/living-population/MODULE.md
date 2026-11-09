@@ -339,6 +339,12 @@ dropped on the bot's next town visit. The text below describes the book for ques
   party rests together. Each member's own time is evened out over spans. A party with a member hot, away or in another zone stays
   on the kill-rate sharing above. The limits are listed in `ColdParty`'s class comment.
 
+## Party rooms (PartyRooms)
+- **Hot.** A live bot with no party that wants one stands in the server's party matching waiting list (a player invites it by name). A live bot that leads a party with seats open keeps a real party room; a player who joins it gets the stock party invite from the bot. Rules in `PartyRoomRules`, window calls in `BotPartyRooms`, run from the hot sync. A room stays open through a short break (4 passes), closes for a dead leader, and the bot leaves the window when it cools.
+- **Cold.** Nothing: a cold bot is not a character in the world, so it cannot be listed. It becomes listed when it goes hot.
+- **Switch.** `PartyRooms` in `config/module.ini` (default `True`). Off: the sync takes every live bot out of the window and closes its room.
+- **Shortcuts.** A joiner is asked once per room, not again after a decline; cold bots are not in the window.
+
 ## Crafters, crystals and goals
 
 Switch `CraftersStayHot` (True). On: a non-Sateya crafter on a break (AFK or resting in town) with no craft errand, gear order or party is a live character, so a player can use its manufacture store (`ManufactureStores`); the handoff keeps it live through the break, asks again once a minute, and takes it back cold for any errand. Off: it is cold whenever it is not hunting or walking to its zone. Hunting and walking crafters are live either way; cold crafters do the same errands and trips on the model, so cold and live play the same trade.

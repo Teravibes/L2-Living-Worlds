@@ -155,6 +155,7 @@ public class FeatureConfig
 	public static boolean ALT_STRICT_SEVENSIGNS;
 	public static boolean ALT_SEVENSIGNS_LAZY_UPDATE;
 	public static boolean ALT_SEVENSIGNS_NO_SCHEDULE;
+	public static boolean FESTIVAL_PAY_ON_COMPLETION;
 	public static int SSQ_DAWN_TICKET_QUANTITY;
 	public static int SSQ_DAWN_TICKET_PRICE;
 	public static int SSQ_DAWN_TICKET_BUNDLE;
@@ -337,6 +338,7 @@ public class FeatureConfig
 		ALT_STRICT_SEVENSIGNS = config.getBoolean("StrictSevenSigns", true);
 		ALT_SEVENSIGNS_LAZY_UPDATE = config.getBoolean("AltSevenSignsLazyUpdate", true);
 		ALT_SEVENSIGNS_NO_SCHEDULE = config.getBoolean("SevenSignsNoSchedule", true);
+		FESTIVAL_PAY_ON_COMPLETION = config.getBoolean("FestivalPayOnCompletion", true);
 		SSQ_DAWN_TICKET_QUANTITY = config.getInt("SevenSignsDawnTicketQuantity", 300);
 		SSQ_DAWN_TICKET_PRICE = config.getInt("SevenSignsDawnTicketPrice", 1000);
 		SSQ_DAWN_TICKET_BUNDLE = config.getInt("SevenSignsDawnTicketBundle", 10);

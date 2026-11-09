@@ -8355,9 +8355,9 @@ public class LivingPopulationManager
 		public boolean open()
 		{
 			// The stock guide's signup check and the manager's own (SevenSignsFestival.FestivalManager.run): no validation period, no festival under way, and the next
-			// period not due before a cycle ends. Without a schedule that last one never holds, and the server runs no festival at all.
+			// period not due before a cycle ends (which does not apply without a schedule: FestivalRules.cycleFits).
 			final SevenSigns signs = SevenSigns.getInstance();
-			return !signs.isSealValidationPeriod() && !SevenSignsFestival.getInstance().isFestivalInitialized() && (signs.getMilliToPeriodChange() >= FeatureConfig.ALT_FESTIVAL_CYCLE_LENGTH);
+			return !signs.isSealValidationPeriod() && !SevenSignsFestival.getInstance().isFestivalInitialized() && FestivalRules.cycleFits(FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE, signs.getMilliToPeriodChange(), FeatureConfig.ALT_FESTIVAL_CYCLE_LENGTH);
 		}
 
 		@Override
@@ -8393,7 +8393,7 @@ public class LivingPopulationManager
 		@Override
 		public long msToPeriodChange()
 		{
-			return SevenSigns.getInstance().getMilliToPeriodChange();
+			return FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE ? Long.MAX_VALUE : SevenSigns.getInstance().getMilliToPeriodChange(); // no period change is ever due without a schedule
 		}
 
 		@Override
@@ -8407,6 +8407,12 @@ public class LivingPopulationManager
 		{
 			SevenSignsFestival.getInstance().addAccumulatedBonus(bracket, stone, (int) count);
 			SevenSignsFestival.getInstance().saveFestivalData(true); // the pool credit survives a restart, as the fee the members paid is gone for good
+		}
+
+		@Override
+		public long payout(int oracle, int bracket, long score, int members)
+		{
+			return SevenSignsFestival.getInstance().payOnCompletion(oracle, bracket, score, members, members);
 		}
 
 		@Override

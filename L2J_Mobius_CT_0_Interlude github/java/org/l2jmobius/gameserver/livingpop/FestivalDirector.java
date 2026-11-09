@@ -74,6 +74,9 @@ public final class FestivalDirector
 		/** @return whether the score is the highest of its side so far (the witch's registration) */
 		boolean submit(int oracle, int bracket, long score, List<String> names);
 
+		/** @return each member's Ancient Adena from the bracket's pool for a score just registered (taken out of the pool, saved), 0 when none */
+		long payout(int oracle, int bracket, long score, int members);
+
 		/** Writes a bot's row now. */
 		void save(ColdBot bot);
 	}
@@ -303,11 +306,28 @@ public final class FestivalDirector
 				java.util.logging.Logger.getLogger(FestivalDirector.class.getName()).log(java.util.logging.Level.WARNING, "FestivalDirector: could not register a festival score: " + e.getMessage(), e); // the party still goes home
 			}
 		}
+		long each = 0;
+		if (host.scoring() && (score > 0))
+		{
+			try
+			{
+				each = host.payout(run.oracle(), run.bracket(), score, run.members().size());
+			}
+			catch (RuntimeException e)
+			{
+				java.util.logging.Logger.getLogger(FestivalDirector.class.getName()).log(java.util.logging.Level.WARNING, "FestivalDirector: could not pay a festival party: " + e.getMessage(), e);
+			}
+		}
 		final Town town = life.catalog().town(run.town());
 		for (ColdBot bot : run.members())
 		{
 			synchronized (bot)
 			{
+				if (each > 0)
+				{
+					bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, each); // its row, saved below; the pool gave it up under the festival lock
+					bot.getDecisions().addTick(now, List.of(new DecisionLog.Event(null, "Paid " + DecisionLog.num(each) + " Ancient Adena from the festival's bonus pool")));
+				}
 				final String result = !host.scoring() ? "The seal validation period began first: no score could be registered" : ("Festival over: " + DecisionLog.num(run.offerings()) + " Blood Offerings, a score of " + DecisionLog.num(score) + (best ? ", the best of its side so far" : ""));
 				bot.getDecisions().addTick(now, List.of(new DecisionLog.Event(null, result)));
 				if (town != null)

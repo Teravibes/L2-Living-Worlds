@@ -1690,9 +1690,39 @@ public class SevenSignsFestival
 		return bonusShare(playerName, playerCabal, true);
 	}
 	
+	/**
+	 * FestivalPayOnCompletion: the share each member of a party that has just registered a score is paid now, out of the bracket's accumulated bonus. All under the festival
+	 * lock: the pool is read, the paid shares are taken out and the lot saved. Nothing without the setting, and nothing for a run with no score.
+	 * @param oracle the party's side
+	 * @param festivalId the bracket
+	 * @param score the party's score
+	 * @param members the party's size
+	 * @param recipients the members paid now (the ones that can be: online players, the bots)
+	 * @return each paid member's Ancient Adena
+	 */
+	public synchronized long payOnCompletion(int oracle, int festivalId, long score, int members, int recipients)
+	{
+		if (!FeatureConfig.FESTIVAL_PAY_ON_COMPLETION)
+		{
+			return 0;
+		}
+		final long best = Math.max(getHighestScore(SevenSigns.CABAL_DAWN, festivalId), getHighestScore(SevenSigns.CABAL_DUSK, festivalId));
+		final long[] paid = org.l2jmobius.gameserver.livingpop.FestivalRules.completion(_accumulatedBonuses.get(festivalId), score, best, members, recipients);
+		if (paid[1] > 0)
+		{
+			_accumulatedBonuses.set(festivalId, (int) (_accumulatedBonuses.get(festivalId) - paid[1]));
+			saveFestivalData(true);
+		}
+		return paid[0];
+	}
+	
 	private synchronized int bonusShare(String playerName, int playerCabal, boolean take)
 	{
 		int playerBonus = 0;
+		if (FeatureConfig.FESTIVAL_PAY_ON_COMPLETION)
+		{
+			return 0; // the pool is paid out as runs end
+		}
 		if (playerCabal != SevenSigns.getInstance().getCabalHighestScore())
 		{
 			return 0;
@@ -1819,7 +1849,8 @@ public class SevenSignsFestival
 				
 				// If the next period is due to start before the end of this
 				// festival cycle, then don't run it.
-				if (SevenSigns.getInstance().getMilliToPeriodChange() < FeatureConfig.ALT_FESTIVAL_CYCLE_LENGTH)
+				// Without a schedule (SevenSignsNoSchedule) no period change is ever due, so the cycle always fits.
+				if (!org.l2jmobius.gameserver.livingpop.FestivalRules.cycleFits(FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE, SevenSigns.getInstance().getMilliToPeriodChange(), FeatureConfig.ALT_FESTIVAL_CYCLE_LENGTH))
 				{
 					return;
 				}

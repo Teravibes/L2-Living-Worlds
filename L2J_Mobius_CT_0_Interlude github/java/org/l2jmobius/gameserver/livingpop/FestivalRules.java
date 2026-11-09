@@ -217,6 +217,39 @@ public final class FestivalRules
 	}
 
 	/**
+	 * The stock manager's guard ({@code SevenSignsFestival.FestivalManager.run}): a cycle only starts when the next period change is not due within it. With no
+	 * schedule ({@code SevenSignsNoSchedule}) the period never changes on its own, so the guard does not apply (an admin or the priest closes the competition).
+	 * @param noSchedule {@code SevenSignsNoSchedule}
+	 * @param msToPeriodChange the ms until the period changes (meaningless without a schedule)
+	 * @param cycleMs {@code AltFestivalCycleLength}
+	 * @return whether a festival cycle may run
+	 */
+	public static boolean cycleFits(boolean noSchedule, long msToPeriodChange, long cycleMs)
+	{
+		return noSchedule || (msToPeriodChange >= cycleMs);
+	}
+
+	/**
+	 * What a party is paid when its run ends (FestivalPayOnCompletion): the bracket's pool times its score over the best score of the cycle (the best, or better, takes
+	 * the whole pool), shared by its members; what the members that are not there to be paid would have had stays in the pool.
+	 * @param pool the Ancient Adena the bracket's accumulated bonus holds
+	 * @param score the party's score
+	 * @param best the best score of the bracket this cycle, either side (the party's own included or not)
+	 * @param members the party's members
+	 * @param recipients the members that are paid now
+	 * @return each paid member's share, then what leaves the pool
+	 */
+	public static long[] completion(long pool, long score, long best, int members, int recipients)
+	{
+		if ((pool <= 0) || (score <= 0) || (members <= 0) || (recipients <= 0))
+		{
+			return new long[] { 0, 0 };
+		}
+		final long each = ((pool * score) / Math.max(score, best)) / members;
+		return new long[] { each, each * Math.min(members, recipients) };
+	}
+
+	/**
 	 * @param members a festival score's saved party, names joined with commas
 	 * @param name a character's name
 	 * @return whether the list holds exactly that name (a plain substring paid "Kai" for a party with "Kaito")

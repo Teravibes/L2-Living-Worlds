@@ -7413,6 +7413,18 @@ public class LivingTravelTest
 		check("festival: a party that kills nothing collects nothing", FestivalRules.offerings(0.0, 31, 0, 30, 20, 18 * min, 2 * min, 9 * min) == 0);
 		check("festival: an offering is worth 5 points", FestivalRules.score(160) == 800);
 		check("festival: the saved party matches whole names only", FestivalRules.lists("Kaito,Mira", "Kaito") && !FestivalRules.lists("Kaito,Mira", "Kai") && !FestivalRules.lists("Kaito,Mira", "ira") && !FestivalRules.lists("", "Kai"));
+		check("festival: a cycle needs the next period change to be a cycle away on a schedule", FestivalRules.cycleFits(false, 2_280_000L, 2_280_000L) && !FestivalRules.cycleFits(false, 2_279_999L, 2_280_000L) && !FestivalRules.cycleFits(false, -5L, 2_280_000L));
+		check("festival: without a schedule the cycle always fits", FestivalRules.cycleFits(true, -5L, 2_280_000L) && FestivalRules.cycleFits(true, 0L, 2_280_000L));
+		// Pay on completion: the pool times the score over the bracket's best, shared by the members, and what is paid leaves the pool.
+		final long[] best = FestivalRules.completion(1000, 400, 400, 5, 5);
+		check("festival payout: the best score takes the whole pool, shared by five (200 each, 1000 out)", (best[0] == 200) && (best[1] == 1000));
+		final long[] half = FestivalRules.completion(1000, 200, 400, 5, 5);
+		check("festival payout: half the best score takes half the pool (100 each, 500 out)", (half[0] == 100) && (half[1] == 500));
+		check("festival payout: a score above the best does not take more than the pool", FestivalRules.completion(1000, 900, 400, 5, 5)[1] == 1000);
+		final long[] absent = FestivalRules.completion(1000, 400, 400, 5, 3);
+		check("festival payout: the share of a member who is not there stays in the pool (3 of 5 paid: 600 out)", (absent[0] == 200) && (absent[1] == 600));
+		check("festival payout: a run with no offerings is paid nothing, nor an empty pool", (FestivalRules.completion(1000, 0, 400, 5, 5)[1] == 0) && (FestivalRules.completion(0, 400, 400, 5, 5)[0] == 0) && (FestivalRules.completion(1000, 400, 400, 5, 0)[1] == 0));
+		check("festival payout: the paid shares never pass the pool", FestivalRules.completion(7, 400, 400, 5, 5)[1] <= 7);
 		testFestivalDirector();
 	}
 
@@ -7475,6 +7487,12 @@ public class LivingTravelTest
 			public void paid(int bracket, int stone, long count)
 			{
 				paid[0]++;
+			}
+
+			@Override
+			public long payout(int oracle, int bracket, long score, int members)
+			{
+				return 0;
 			}
 
 			@Override

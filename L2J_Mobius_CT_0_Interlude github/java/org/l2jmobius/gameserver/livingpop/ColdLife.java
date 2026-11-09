@@ -81,7 +81,7 @@ public final class ColdLife
 	/** Where the materials are bought. */
 	public static final String MATERIALS_TOWN = "Giran";
 	/** The zone a Merchant crafts in. */
-	public static final String CRAFT_ZONE = "Devil's Isle";
+	public static final String CRAFT_ZONE = "Devil's Isle"; // a ground: split into parts in the catalog, all with the same gatekeeper route
 
 	/** Skill levels waiting at the trainer that make a trip of their own worthwhile. */
 	public static final int SKILL_TRIP_MIN = 3;
@@ -2172,7 +2172,7 @@ public final class ColdLife
 		final Map<Integer, Double> wanted = trade.shots() ? shop.wanted() : Map.of();
 		final ShotCrafting.Recipe learn = MerchantPlanner.recipeToLearn(bot.getRecipes(), bot.getLevel(), wanted);
 		final boolean learnable = (learn != null) && (bot.getAdena() >= (shop.recipePrice(learn.recipeItemId()) + reserve)) && (shop.recipeTown(learn.recipeItemId(), town.name()) != null);
-		final Zone isle = context.catalog().zone(CRAFT_ZONE);
+		final Zone isle = context.catalog().anyOfGround(CRAFT_ZONE);
 		final ZoneCatalog.Teleport way = (isle == null) ? null : isle.teleportFrom(MATERIALS_TOWN);
 		final boolean canIsle = (way != null) && (bot.getEscapes() >= SupplyPlanner.MIN_ESCAPES);
 		final long fee = (!canIsle || freeTeleport(bot, context)) ? 0L : way.fee();
@@ -2300,7 +2300,7 @@ public final class ColdLife
 			}
 		}
 
-		final Zone isle = context.catalog().zone(CRAFT_ZONE);
+		final Zone isle = context.catalog().anyOfGround(CRAFT_ZONE);
 		final ZoneCatalog.Teleport way = (isle == null) ? null : isle.teleportFrom(MATERIALS_TOWN);
 		// Without a way to the isle or a scroll to leave it, only a small batch (crafted on the spot) is possible.
 		final boolean canIsle = (way != null) && (bot.getEscapes() >= SupplyPlanner.MIN_ESCAPES);
@@ -4961,19 +4961,19 @@ public final class ColdLife
 			case GATEKEEPER:
 			{
 				start = choice.arrival();
-				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ")" + ((choice.fee() > 0) ? (". Paid the " + town.name() + " gatekeeper " + DecisionLog.num(choice.fee()) + " adena") : (" by the " + town.name() + " gatekeeper, free at its level"))));
+				events.add(new DecisionLog.Event(null, change + zone.name() + zone.levelsText() + ((choice.fee() > 0) ? (". Paid the " + town.name() + " gatekeeper " + DecisionLog.num(choice.fee()) + " adena") : (" by the " + town.name() + " gatekeeper, free at its level"))));
 				break;
 			}
 			case HOP:
 			{
 				start = choice.arrival();
-				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ") by gatekeeper through " + choice.viaTown() + ((choice.fee() > 0) ? (", " + DecisionLog.num(choice.fee()) + " adena in fees") : ", free at its level")));
+				events.add(new DecisionLog.Event(null, change + zone.name() + zone.levelsText() + " by gatekeeper through " + choice.viaTown() + ((choice.fee() > 0) ? (", " + DecisionLog.num(choice.fee()) + " adena in fees") : ", free at its level")));
 				break;
 			}
 			default:
 			{
 				start = point(bot); // sets off on foot from where it finished its errands
-				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ") on foot" + (broke ? ", as it cannot afford a gatekeeper" : "")));
+				events.add(new DecisionLog.Event(null, change + zone.name() + zone.levelsText() + " on foot" + (broke ? ", as it cannot afford a gatekeeper" : "")));
 				break;
 			}
 		}
@@ -6811,7 +6811,35 @@ public final class ColdLife
 		final int level = avoiding ? Math.max(1, bot.getLevel() - ColdRisk.AVOID_LEVEL_PENALTY) : bot.getLevel();
 		final ColdRisk.Params riskParams = context.risk();
 		final String wary = (!avoiding && (riskParams != null) && (risk.deathZone() != null) && (risk.zoneDeaths() > 0) && ((now - risk.lastDeathAt()) < riskParams.avoidMs()) && !newbieGrounds(bot, risk.deathZone(), context)) ? risk.deathZone() : null;
-		return new ZoneChooser.Situation(level, bot.getRace(), current, town, budget, occupancy, context.travel().zoneCapacity(), avoiding ? risk.avoidZone() : null, freeTeleport(bot, context), bot.getEscapes() > 0, wary, zoneWorth(bot, occupancy, context));
+		final CrowdRules.Memory crowd = _crowd;
+		final CrowdRules.Params crowdParams = _crowdParams;
+		final Map<String, Integer> exact = occupancy;
+		final int capacity = context.travel().zoneCapacity();
+		// Learned crowding: what it believes of each area, its own included, the same measure for all (the exact count still decides which areas are full, in the chooser).
+		// The busy hours are the wall clock's, read once for this choice; above sim speed 1 they are not used.
+		final int hour = (crowd == null) ? -1 : crowd.hourAt(System.currentTimeMillis(), CrowdRules.useBusyHours(crowdParams.busyHours(), LivingClock.speed()));
+		final java.util.function.ToIntFunction<String> believed = (crowd == null || !crowdParams.learn()) ? (name -> (exact == null) ? 0 : exact.getOrDefault(name, 0)) : (name ->
+		{
+			final Zone area = context.catalog().zone(name);
+			return (area == null) ? 0 : crowd.believed(bot.getId(), name, name.equals(bot.getZone()) && isHunting(bot.getActivity()), (exact == null) ? 0 : exact.getOrDefault(name, 0), ZoneChooser.capacityOf(area, capacity), now, hour);
+		});
+		// The stay counts from when it began hunting there; on a trip or in town it is not locked (it is deciding where to go) but the trip still counts against a move.
+		final long minStay = crowdParams.minStayMs();
+		final CrowdRules.Stay stay = ((crowd == null) || !crowdParams.sticky() || (bot.getZone() == null)) ? null : new CrowdRules.Stay(isHunting(bot.getActivity()) ? crowd.stayed(bot.getId(), bot.getZone(), now) : minStay, minStay);
+		return new ZoneChooser.Situation(level, bot.getRace(), current, town, budget, occupancy, capacity, avoiding ? risk.avoidZone() : null, freeTeleport(bot, context), bot.getEscapes() > 0, wary, zoneWorth(bot, believed, context), stay);
+	}
+
+	private static volatile CrowdRules.Memory _crowd; // null: bots read the exact live count of every area, as before
+	private static volatile CrowdRules.Params _crowdParams = CrowdRules.Params.defaults();
+
+	/**
+	 * @param memory what the bots know about crowds (shared by cold and hot bots, keyed by bot id), or null for the exact live count of every area
+	 * @param params the crowding settings
+	 */
+	public static void setCrowd(CrowdRules.Memory memory, CrowdRules.Params params)
+	{
+		_crowd = memory;
+		_crowdParams = (params == null) ? CrowdRules.Params.defaults() : params;
 	}
 
 	/**
@@ -7048,7 +7076,7 @@ public final class ColdLife
 		_judge4 = judge;
 	}
 
-	private static java.util.function.ToDoubleFunction<Zone> zoneWorth(ColdBot bot, Map<String, Integer> occupancy, Context context)
+	private static java.util.function.ToDoubleFunction<Zone> zoneWorth(ColdBot bot, java.util.function.ToIntFunction<String> crowd, Context context)
 	{
 		final ZoneJudge judge = _judge4;
 		final ZoneCombat combat = context.combat();
@@ -7065,7 +7093,7 @@ public final class ColdLife
 			// experience an hour come from it; the goal farming and wanted-item hunting below read them as they read 2.0's.
 			final double loss = (ColdRisk.expLossPercent(level) / 100.0) * context.expToNext().applyAsLong(level);
 			final Map<String, double[]> seen = new HashMap<>();
-			final java.util.function.Function<Zone, double[]> judged = zone -> seen.computeIfAbsent(zone.name(), name -> judge.judge(bot, zone, (occupancy == null) ? 0 : occupancy.getOrDefault(name, 0), loss));
+			final java.util.function.Function<Zone, double[]> judged = zone -> seen.computeIfAbsent(zone.name(), name -> judge.judge(bot, zone, crowd.applyAsInt(name), loss));
 			kills = zone -> Math.max(0.3, judged.apply(zone)[1] / 60.0);
 			exp = zone -> judged.apply(zone)[0];
 		}
@@ -7076,7 +7104,7 @@ public final class ColdLife
 			final double lossPerDeath = (ColdRisk.expLossPercent(level) / 100.0) * context.expToNext().applyAsLong(level);
 			kills = zone ->
 			{
-				final double cap = combat.respawnCap(zone.name(), (occupancy == null ? 0 : occupancy.getOrDefault(zone.name(), 0)) + 1, ZONE_SHARE);
+				final double cap = combat.respawnCap(zone.name(), crowd.applyAsInt(zone.name()) + 1, ZONE_SHARE);
 				final double perHour = (bot.getPotions() > 0) ? weighedPotions(combat, bot, zone.name(), level, stats, 1.0, false, habit, cap) : 0.0;
 				return Math.max(0.3, Math.min(combat.killsPerMinute(zone.name(), bot.getClassId(), level, stats, 1.0, 1.0, false, perHour), cap));
 			};

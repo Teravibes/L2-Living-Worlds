@@ -993,7 +993,7 @@ public final class ColdQuest
 	/**
 	 * @param catalog the catalog
 	 * @param ground the hunt's ground
-	 * @return the hunting zone nearest its spawns (the walk to the real spawns is not modelled), or null for a ground on the spot
+	 * @return the hunting zone nearest its spawns (the walk to the real spawns is not modelled; of a split ground, the nearest part that lists its monsters), or null for a ground on the spot
 	 */
 	public static ZoneCatalog.Zone zoneOf(ZoneCatalog catalog, Ground ground)
 	{
@@ -1014,6 +1014,33 @@ public final class ColdQuest
 					bestDistance = d;
 				}
 			}
+		}
+		if (best == null)
+		{
+			return null;
+		}
+		// A ground split into parts: the nearest part may not list the quest's monsters, a sibling part of the same ground does, and that is where they are fought.
+		ZoneCatalog.Zone holder = null;
+		double holderDistance = Double.MAX_VALUE;
+		for (ZoneCatalog.Zone part : catalog.groundOf(best.ground()))
+		{
+			if (part.monsters().stream().noneMatch(m -> ground.counts().containsKey(m.npcId())))
+			{
+				continue;
+			}
+			for (Point spot : part.spots())
+			{
+				final double d = spot.distance(ground.at());
+				if (d < holderDistance)
+				{
+					holder = part;
+					holderDistance = d;
+				}
+			}
+		}
+		if (holder != null)
+		{
+			return holder;
 		}
 		return best;
 	}

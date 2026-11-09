@@ -145,6 +145,7 @@ public class LivingTravelTest
 		testColdDeathAndRest();
 		testWaryAfterDeath();
 		testLeaveBadZones();
+		testGroundAvoidsAndPlannedAreas();
 		testPartyDrinksNoPotions();
 		testGearPayback();
 		testGearFillAfterPayback();
@@ -2705,7 +2706,7 @@ public class LivingTravelTest
 		final ZoneChooser.Situation atMin = new ZoneChooser.Situation(8, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, null, 0, "Near Woods");
 		check("a bot at the zone's minimum level that avoids it has a reason to leave", ZoneChooser.isAvoidMove(ZoneChooser.leaveReason(atMin, catalog)));
 		// Every listed zone counts as avoided, not only the newest.
-		final ZoneChooser.Situation two = new ZoneChooser.Situation(18, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, null, 0, "Beyond", false, true, null, null, List.of("Beyond", "Near Woods"));
+		final ZoneChooser.Situation two = new ZoneChooser.Situation(18, "Elf", catalog.zone("Near Woods"), alpha, 100_000L, null, 0, "Beyond", false, true, null, null, null, List.of("Beyond", "Near Woods"));
 		final ZoneChooser.Choice moved = ZoneChooser.choose(two, catalog, null);
 		check("a zone avoided earlier is avoided too", (moved != null) && "Far Hills".equals(moved.zone().name()) && ZoneChooser.isAvoidMove(ZoneChooser.leaveReason(two, catalog)));
 		// Bug A: in a party an avoid-move is not held back, an ordinary move is.
@@ -2759,6 +2760,88 @@ public class LivingTravelTest
 		hurt.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
 		runUntil(hurt, 1L, context, new ArrayList<>(), b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
 		check("a death warning still counts while another zone is avoided", "Far Hills".equals(hurt.getZone()));
+	}
+
+	private static final String GROUNDS_XML = "<zones><town name=\"T\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/><grocer npcId=\"2\" x=\"0\" y=\"100\" z=\"0\"/></town>"
+		+ "<zone name=\"Valley: Area 1\" ground=\"Valley\" minLevel=\"36\" maxLevel=\"40\"><spot x=\"3000\" y=\"0\" z=\"0\"/></zone><zone name=\"Valley: Area 2\" ground=\"Valley\" minLevel=\"36\" maxLevel=\"40\"><spot x=\"3500\" y=\"0\" z=\"0\"/></zone>"
+		+ "<zone name=\"Marsh: Area 1\" ground=\"Marsh\" minLevel=\"36\" maxLevel=\"40\"><spot x=\"6000\" y=\"0\" z=\"0\"/></zone><zone name=\"Marsh: Area 2\" ground=\"Marsh\" minLevel=\"36\" maxLevel=\"40\"><spot x=\"6500\" y=\"0\" z=\"0\"/></zone>"
+		+ "<zone name=\"Ridge: Area 1\" ground=\"Ridge\" minLevel=\"36\" maxLevel=\"40\"><spot x=\"9000\" y=\"0\" z=\"0\"/></zone><zone name=\"Ridge: Area 2\" ground=\"Ridge\" minLevel=\"36\" maxLevel=\"40\"><spot x=\"9500\" y=\"0\" z=\"0\"/></zone>"
+		+ "<zone name=\"Plain\" minLevel=\"36\" maxLevel=\"40\"><spot x=\"12000\" y=\"0\" z=\"0\"/></zone></zones>";
+
+	/** Avoids are per ground (up to three, mixed with an area it was dry in), and a planned move to an area follows the avoids, the old names and the area-walk cooldown. */
+	private static void testGroundAvoidsAndPlannedAreas() throws Exception
+	{
+		final ZoneCatalog grounds = ZoneCatalog.parse(GROUNDS_XML);
+		final ColdRisk.Params params = new ColdRisk.Params(0.0, 90_000L, 1_000_000_000L, 60_000L, 3_600_000L);
+		// Two deaths in Area 2 avoid Valley, Marsh and Ridge in turn: every area of each is avoided, and all three are kept.
+		ColdRisk.State state = ColdRisk.State.EMPTY;
+		long at = 1_000L;
+		for (String ground : new String[] { "Valley", "Marsh", "Ridge" })
+		{
+			state = ColdRisk.died(ColdRisk.died(state, ground, at, params), ground, at + 1_000L, params);
+			at += 10_000L;
+		}
+		final long probe = at;
+		boolean all = true;
+		for (ZoneCatalog.Zone zone : grounds.zones())
+		{
+			all &= zone.name().equals("Plain") ? !state.avoids(zone.name(), zone.ground(), probe) : state.avoids(zone.name(), zone.ground(), probe);
+		}
+		check("two deaths in one area avoid every area of its ground, and three grounds are remembered at once", all);
+		final ZoneChooser.Situation avoiding = new ZoneChooser.Situation(37, "Elf", null, grounds.town("T"), 100_000L, null, 8, state.avoidZone(), false, true, null, null, null, state.avoidedZones(probe));
+		final ZoneChooser.Choice picked = ZoneChooser.choose(avoiding, grounds, null);
+		check("a bot avoiding three grounds picks the one area left", (picked != null) && "Plain".equals(picked.zone().name()));
+		// A fourth avoid (an area it was dry in) pushes out the one ending soonest, the first ground; the other two still hold for all their areas.
+		final ColdBot dry = bot(37, "Plain", 100_000L, 10L, 2L, 0);
+		dry.setRisk(state);
+		ColdLife.avoidZone(dry, "Plain", at, 3_600_000L);
+		final ColdRisk.State four = dry.getRisk();
+		check("a fourth avoid drops the soonest ground whole and keeps the rest per ground",
+			!four.avoids("Valley: Area 1", "Valley", probe) && !four.avoids("Valley: Area 2", "Valley", probe) && four.avoids("Marsh: Area 1", "Marsh", probe) && four.avoids("Ridge: Area 2", "Ridge", probe) && four.avoids("Plain", "Plain", probe) && (four.avoidedZones(probe).size() == 3));
+		check("a ground avoid survives the row text and a restart's zone migration", ColdLife.migrateZones(dry, grounds).equals("Plain") && ColdRisk.State.decode(dry.getRisk().encode()).avoids("Ridge: Area 1", "Ridge", probe) && dry.getRisk().avoids("Marsh: Area 2", "Marsh", probe));
+
+		// A planned move from town: to the area the plan chose; dropped when that area's ground is avoided; an old ground name stands for its fitting area.
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 4.0, 8, 300_000L, 2500.0);
+		final ColdLife.Context context = new ColdLife.Context(grounds, supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7));
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		final ColdBot goes = townBot("Plain", "Marsh: Area 2");
+		ColdLife.advance(goes, 1L, 1L, context, events);
+		check("a planned move goes to the area the plan chose", "Marsh: Area 2".equals(goes.getZone()) && (goes.getMoveTarget() == null));
+		final ColdBot avoided = townBot("Plain", "Marsh: Area 2");
+		avoided.setRisk(ColdRisk.died(ColdRisk.died(ColdRisk.State.EMPTY, "Marsh", 0L, params), "Marsh", 1_000L, params));
+		events.clear();
+		ColdLife.advance(avoided, 2_000L, 1L, context, events);
+		check("a planned area is dropped once its ground is avoided, said so, and the fresh pick decides",
+			(avoided.getMoveTarget() == null) && !"Marsh: Area 2".equals(avoided.getZone()) && events.stream().anyMatch(e -> e.text().startsWith("Its planned move to Marsh: Area 2 is off")));
+		final ColdBot old = townBot("Plain", "Ridge");
+		events.clear();
+		ColdLife.advance(old, 1L, 1L, context, events);
+		check("a planned old ground name goes to an area of that ground", (old.getZone() != null) && old.getZone().startsWith("Ridge: Area"));
+		final ColdBot gone = townBot("Plain", "Swamp: Area 9");
+		events.clear();
+		ColdLife.advance(gone, 1L, 1L, context, events);
+		check("a planned area that no longer exists is dropped", (gone.getMoveTarget() == null) && events.stream().anyMatch(e -> e.text().equals("Its planned move to Swamp: Area 9 is off: that zone is gone")));
+
+		// The cooldown wait keeps the bot hunting and drops the plan, so a later town stop does not skip the cooldown through the gatekeeper.
+		final Map<String, Integer> crowd = new HashMap<>();
+		crowd.put("Valley: Area 1", 20);
+		final ColdLife.Context crowded = new ColdLife.Context(ZoneCatalog.parse(GROUNDS_XML.substring(0, GROUNDS_XML.indexOf("<zone name=\"Marsh: Area 1")) + "</zones>"), supply(), travel, (level, tier) -> prices(), crowd, new Random(7));
+		final ColdBot waiting = bot(37, "Valley: Area 1", 100_000L, 10L, 2L, 3000);
+		waiting.setAreaWalkAt(-1L);
+		events.clear();
+		ColdLife.advance(waiting, 60_000L, 60_000L, crowded, events);
+		check("a bot waiting out the area-walk cooldown keeps hunting with no planned move", "Valley: Area 1".equals(waiting.getZone()) && ColdLife.HUNTING.equals(waiting.getActivity()) && (waiting.getMoveTarget() == null));
+	}
+
+	private static ColdBot townBot(String zone, String target)
+	{
+		final ColdBot bot = bot(37, zone, 100_000L, 10L, 2L, 0);
+		bot.setActivity(ColdLife.IN_TOWN);
+		bot.setTown("T");
+		bot.setGearTier(3);
+		bot.setMoveTarget(target);
+		bot.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		return bot;
 	}
 
 	private static void testMerchantGearErrand() throws Exception
@@ -3927,9 +4010,9 @@ public class LivingTravelTest
 		saved.setRisk(new ColdRisk.State(7L, "Swampland", 1, 99L, "Hot Springs", 123L));
 		final String movedTo = ColdLife.migrateZones(saved, shipped);
 		final ZoneCatalog.Zone movedZone = shipped.zone(movedTo);
-		check("a saved row's zone, farming, dry, death and avoid zones all move to areas of their grounds, keeping the counters",
+		check("a saved row's zone, farming and dry zones move to areas of their grounds; its death and avoid names stay grounds, which every area of the ground matches, keeping the counters",
 			(movedZone != null) && movedZone.ground().equals("Cruma Tower") && shipped.zone(saved.getFarming()).ground().equals("Ivory Tower") && shipped.zone(saved.getDryZone()).ground().equals("Elven Forest") && (saved.getDryMs() == 5_000L)
-				&& shipped.zone(saved.getRisk().deathZone()).ground().equals("Swampland") && shipped.zone(saved.getRisk().avoidZone()).ground().equals("Hot Springs")
+				&& "Swampland".equals(saved.getRisk().deathZone()) && "Hot Springs".equals(saved.getRisk().avoidZone()) && saved.getRisk().avoids(shipped.groundOf("Hot Springs").get(0).name(), "Hot Springs", 100L)
 				&& (saved.getRisk().huntedSinceRestMs() == 7L) && (saved.getRisk().zoneDeaths() == 1) && (saved.getRisk().lastDeathAt() == 99L) && (saved.getRisk().avoidUntil() == 123L));
 		final ColdBot clean = bot(40, "Near Woods", 0L, 0L, 0L, 0);
 		clean.setRisk(ColdRisk.State.EMPTY);

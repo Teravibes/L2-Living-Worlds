@@ -1132,7 +1132,9 @@ public final class ColdLife
 	}
 
 	/**
-	 * Points every zone name a saved bot holds (its zone, farming zone, dry zone, and the death and avoid zones of its risk) at a zone that exists now.
+	 * Points the zone names a saved bot holds (its zone, farming zone and dry zone) at a zone that exists now. The death and avoid names of its
+	 * risk stay as they are: they are grounds, and an old saved zone name is the ground it became, which the avoid checks match for every area of it
+	 * (moving one to a single area would shrink the avoid to that area on every restart).
 	 * @param bot the loaded bot
 	 * @param catalog the zones
 	 * @return the zone name it holds after the move
@@ -1143,8 +1145,6 @@ public final class ColdLife
 		bot.setZone(catalog.migrated(bot.getZone(), level));
 		bot.setFarming(catalog.migrated(bot.getFarming(), level));
 		bot.setDry(catalog.migrated(bot.getDryZone(), level), bot.getDryMs());
-		final ColdRisk.State risk = bot.getRisk();
-		bot.setRisk(new ColdRisk.State(risk.huntedSinceRestMs(), catalog.migrated(risk.deathZone(), level), risk.zoneDeaths(), risk.lastDeathAt(), catalog.migrated(risk.avoidZone(), level), risk.avoidUntil()));
 		return bot.getZone();
 	}
 
@@ -1236,6 +1236,7 @@ public final class ColdLife
 
 		if (areaWalk(bot, zone, betterZone, plan, now, context, events, moveReason))
 		{
+			bot.setMoveTarget(null); // walked on, or waiting out the cooldown: a wait must not turn into a town trip to the same area that skips it
 			return;
 		}
 
@@ -5063,11 +5064,12 @@ public final class ColdLife
 	 */
 	private static ZoneChooser.Choice plannedMove(ColdBot bot, Town town, ZoneChooser.Situation situation, ZoneCatalog catalog, List<DecisionLog.Event> events)
 	{
-		final String name = bot.getMoveTarget();
-		if (name == null)
+		final String planned = bot.getMoveTarget();
+		if (planned == null)
 		{
 			return null;
 		}
+		final String name = catalog.migrated(planned, situation.level()); // a ground's old name stands for the area of it that suits the bot
 		final Zone target = catalog.zone(name);
 		final ZoneChooser.Choice way = (target == null) ? null : ZoneChooser.route(target, town, catalog, situation.freeTeleport());
 		final String why;

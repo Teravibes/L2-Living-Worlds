@@ -4487,6 +4487,12 @@ public class LivingPopulationManager
 		return (found == null) ? zone : found.ground();
 	}
 
+	/** @return whether the bot is staying away from the zone it hunts in (its own name, or its ground): it is leaving, so no party takes it in */
+	private boolean avoidsOwnZone(ColdBot bot, long now)
+	{
+		return (bot.getZone() != null) && bot.getRisk().avoids(bot.getZone(), ground(bot.getZone()), now);
+	}
+
 	/** A saved bot may name a zone from before the grounds were split into areas; point it at the area that exists now (cold and hot bots both load here). */
 	private void migrateZones(List<ColdBot> bots)
 	{
@@ -4988,7 +4994,7 @@ public class LivingPopulationManager
 			final Map<Long, ColdBot> byId = new HashMap<>();
 			for (ColdBot bot : _bots)
 			{
-				final boolean free = !bot.isHotLock() && ColdLife.isHunting(bot.getActivity()) && !_handoff.isPartied(bot.getId()) && !_handoff.isHot(bot.getId()) && !holdsCursed(bot) && !((bot.getZone() != null) && bot.getRisk().avoids(bot.getZone(), now)); // a cursed weapon's bearer cannot group; a bot avoiding the zone it hunts in is leaving it, not grouping there
+				final boolean free = !bot.isHotLock() && ColdLife.isHunting(bot.getActivity()) && !_handoff.isPartied(bot.getId()) && !_handoff.isHot(bot.getId()) && !holdsCursed(bot) && !avoidsOwnZone(bot, now); // a cursed weapon's bearer cannot group; a bot avoiding the zone it hunts in is leaving it, not grouping there
 				// A hot member's party stays as it is; other bots join it only while it is cold (they would have to go hot with it).
 				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> m.isHotLock() || _handoff.isHot(m.getId()));
 				if (open)

@@ -74,12 +74,6 @@ final class LivingHallSieges
 	private final Map<Integer, ClanRules.SiegeProfile> _profiles = new HashMap<>(); // hall -> its boss's room (null: unusable, logged once)
 	private final Map<Long, Long> _retryAt = new HashMap<>(); // hall x clan -> not played again before
 	private final Map<Integer, Integer> _left = new HashMap<>(); // hall -> the siege start it was left alone for
-	/** What a clan's leader paid to register (adena in a flag war, war decrees in Rainbow Springs), given back if a real clan registers after it. */
-	private record Paid(long botId, long amount)
-	{
-	}
-
-	private final Map<Long, Paid> _paid = new HashMap<>(); // hall x clan -> its registration cost
 	private final Map<Integer, Long> _began = new HashMap<>(); // hall -> when a pass first saw its siege running (a hall may wait for night)
 	private final Map<Integer, Integer> _said = new HashMap<>(); // hall -> the registration it said real players hold (logged once per siege)
 	private long _nextCheck;
@@ -142,7 +136,6 @@ final class LivingHallSieges
 				if (hall.isInSiege())
 				{
 					_began.putIfAbsent(hall.getId(), now);
-					_paid.keySet().removeIf(k -> (int) (k >> 32) == hall.getId());
 					if (!_runs.containsKey(hall.getId()))
 					{
 						start(hall, now, bots, book, life, host, config, bodies, random);
@@ -545,10 +538,6 @@ final class LivingHallSieges
 			{
 				host.save(leader);
 			}
-			if (registered)
-			{
-				_paid.put(key(hall.getId(), clan.getId()), new Paid(leader.getId(), cost));
-			}
 			return registered;
 		}
 	}
@@ -575,9 +564,10 @@ final class LivingHallSieges
 
 	/**
 	 * The rule for a hall where a real clan is registered or owns it (a flag war, Rainbow Springs): the bot clans that registered earlier are taken off the list
-	 * (the owner stays, as the siege registers it itself) and their leaders get their cost back, so a real clan fights real clans and the hall is never decided
+	 * (the owner stays, as the siege registers it itself) and their leaders get their cost back at once, so a real clan fights real clans and the hall is never decided
 	 * between a real clan and the warriors or arenas of bots that are not there. A real clan alone is then called off for lack of interest, as stock does; its hall stays.
-	 * shortcut: a cost paid before a restart is not remembered, so it is not given back; upgrade by saving it with the registration.
+	 * The cost is worked out from the hall's own list (the flag war's fee, the bid Rainbow Springs keeps), not remembered, so a restart loses nothing. A clan whose leader is not
+	 * a cold bot right now (a hot one holds its own bag) stays on the list and is looked at again next pass: nothing is taken off the list unless it is paid back.
 	 */
 	private void withdraw(SiegableHall hall, ClanRules.Book book, List<ColdBot> bots, RaidDirector.Host host)
 	{
@@ -590,20 +580,39 @@ final class LivingHallSieges
 		for (SiegeClan attacker : new ArrayList<>(engine.getAttackerClans()))
 		{
 			final int clanId = attacker.getClanId();
-			if ((book.get(clanId) == null) || (clanId == hall.getOwnerId()) || !engine.unregisterLiving(clanId))
+			final Clan clan = ClanTable.getInstance().getClan(clanId);
+			if ((book.get(clanId) == null) || (clanId == hall.getOwnerId()) || (clan == null))
 			{
 				continue;
 			}
-			LOGGER.info("LivingPopulation: clan " + clanId + " withdraws from the siege of " + hall.getName() + ": a real clan is in it.");
-			final Paid paid = _paid.remove(key(hall.getId(), clanId));
-			final ColdBot leader = (paid == null) ? null : LivingSieges.byId(bots).get(paid.botId());
-			if (leader != null)
+			ColdBot leader = null;
+			for (ColdBot bot : bots)
 			{
-				synchronized (leader)
+				if (bot.getCharId() == clan.getLeaderId())
 				{
-					pay(leader, HallSieges.flagWar(hall.getId()), paid.amount());
+					leader = bot;
+				}
+			}
+			if (leader == null)
+			{
+				continue;
+			}
+			synchronized (leader)
+			{
+				final long refund = HallSieges.refund(hall.getId(), engine.bidOf(clanId));
+				if (!engine.unregisterLiving(clanId))
+				{
+					continue;
+				}
+				try
+				{
+					pay(leader, HallSieges.flagWar(hall.getId()), refund);
+				}
+				finally
+				{
 					host.save(leader);
 				}
+				LOGGER.info("LivingPopulation: clan " + clan.getName() + " withdraws from the siege of " + hall.getName() + ": a real clan is in it. Its leader has its cost back.");
 			}
 		}
 	}

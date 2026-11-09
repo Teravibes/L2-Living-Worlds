@@ -112,6 +112,16 @@ public final class HallSieges
 	}
 
 	/**
+	 * @param hallId the hall
+	 * @param bid what the hall's list keeps of the clan's payment (Rainbow Springs: its decrees)
+	 * @return what a withdrawing clan's leader gets back: a flag war's fee is a fixed sum, Rainbow Springs' bid is the decrees it handed in
+	 */
+	public static long refund(int hallId, long bid)
+	{
+		return flagWar(hallId) ? FLAG_FEE : Math.max(0L, bid);
+	}
+
+	/**
 	 * @param began when the siege began (the first pass that saw it running: a hall may wait for night, so not its date)
 	 * @param length the hall's siege length
 	 * @param now now

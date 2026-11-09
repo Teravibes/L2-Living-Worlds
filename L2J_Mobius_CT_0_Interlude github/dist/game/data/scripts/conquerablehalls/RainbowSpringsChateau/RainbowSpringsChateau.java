@@ -1127,6 +1127,12 @@ public class RainbowSpringsChateau extends ClanHallSiegeEngine
 	}
 	
 	@Override
+	public long bidOf(int clanId)
+	{
+		return _warDecreesCount.getOrDefault(clanId, 0);
+	}
+	
+	@Override
 	public synchronized boolean unregisterLiving(int clanId)
 	{
 		final Clan clan = ClanTable.getInstance().getClan(clanId);

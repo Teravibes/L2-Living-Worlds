@@ -443,6 +443,15 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 	}
 	
 	/**
+	 * @param clanId a registered clan
+	 * @return what the hall's list keeps of the clan's payment (Rainbow Springs: the war decrees it handed in), 0 for none
+	 */
+	public long bidOf(int clanId)
+	{
+		return 0L;
+	}
+	
+	/**
 	 * Registers a living clan the way the hall's own messenger does (fee and level are the caller's): on the plain attacker list, and in a flag war with its flag,
 	 * its leader and its chosen ally as well.
 	 * @param clan the clan

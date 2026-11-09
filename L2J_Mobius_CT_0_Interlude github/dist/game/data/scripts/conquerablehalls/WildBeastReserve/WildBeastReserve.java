@@ -170,8 +170,9 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 	{
 		String htmltext = event;
 		final Clan clan = player.getClan();
+		final String action = event.split(" ")[0]; // each event is matched whole: stock matched by prefix, so "RegisterMember" always ran as "Register"
 		
-		if (event.startsWith("Register"))
+		if (action.equals("Register"))
 		{
 			if (!_hall.isRegistering())
 			{
@@ -247,7 +248,7 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 				}
 			}
 		}
-		else if (event.startsWith("Select_NPC"))
+		else if (action.equals("Select_NPC"))
 		{
 			if (!player.isClanLeader())
 			{
@@ -284,7 +285,7 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 				}
 			}
 		}
-		else if (event.startsWith("View"))
+		else if (action.equals("View"))
 		{
 			ClanData cd = null;
 			if (clan == null)
@@ -304,7 +305,7 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 				htmltext = getAllyHtml(cd.npc);
 			}
 		}
-		else if (event.startsWith("RegisterMember"))
+		else if (action.equals("RegisterMember"))
 		{
 			if (clan == null)
 			{
@@ -314,30 +315,33 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 			{
 				htmltext = "35627-02.htm";
 			}
-			else if (!_data.containsKey(clan.getId()))
+			else if (_data.get(clan.getId()) == null)
 			{
 				htmltext = "35627-03.htm";
-			}
-			else if (_data.get(clan.getId()).players.size() >= 18)
-			{
-				htmltext = "35627-12.htm";
 			}
 			else
 			{
 				final ClanData data = _data.get(clan.getId());
-				data.players.add(player.getObjectId());
-				saveMember(clan.getId(), player.getObjectId());
-				if (data.npc == 0)
+				synchronized (data.players) // the cap, the duplicate check and the add are one step: stock let a player register again and again
 				{
-					htmltext = "35627-11.htm";
-				}
-				else
-				{
-					htmltext = "35627-13.htm";
+					if (data.players.size() >= 18)
+					{
+						htmltext = "35627-12.htm";
+					}
+					else if (data.players.contains(player.getObjectId()))
+					{
+						htmltext = "35627-05.htm"; // already on the list
+					}
+					else
+					{
+						data.players.add(player.getObjectId());
+						saveMember(clan.getId(), player.getObjectId());
+						htmltext = (data.npc == 0) ? "35627-11.htm" : "35627-05.htm";
+					}
 				}
 			}
 		}
-		else if (event.startsWith("Attackers"))
+		else if (action.equals("Attackers"))
 		{
 			if (_hall.isRegistering())
 			{
@@ -355,7 +359,7 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 					continue;
 				}
 				
-				htmltext = htmltext.replaceAll("%clan" + i + "%", clan.getName());
+				htmltext = htmltext.replaceAll("%clan" + i + "%", attacker.getName()); // stock printed the asking player's own clan in every row
 				htmltext = htmltext.replaceAll("%clanMem" + i + "%", String.valueOf(clanData.getValue().players.size()));
 				i++;
 			}
@@ -369,7 +373,7 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 				}
 			}
 		}
-		else if (event.startsWith("CheckQuest"))
+		else if (action.equals("CheckQuest"))
 		{
 			if ((clan == null) || (clan.getLevel() < 4))
 			{

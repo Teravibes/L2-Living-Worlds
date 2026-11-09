@@ -675,6 +675,13 @@ The clan pass (`ClanHallPass`, rules in `ClanHalls`) lets a living clan with no 
 - **Switch.** `ClanHalls` in `config/module.ini` (default `True`). Off: no bidding, no functions bought, no faster recovery, no buffs. A hall a clan already owns still costs its rent by the server's rules.
 - **Shortcuts.** The hot leader acts where it stands (no walk to the Auctioneer or chamberlain). A clan never bids again in an auction it was outbid in. The "won" and "lost" clan log lines come from a pass seeing the change, so a change while the module was off is not logged.
 
+## Clan hall sieges (HallSieges)
+Part of the siege pass (`LivingHallSieges`, rules in `HallSieges`), for the two boss-kill halls (Fortress of Resistance, Devastated Castle).
+- **Cold.** In a hall's registration, the first living clan (level and registration rules of the server, `CHSiegeManager.registerBlock`) whose free members clear the boss's room on paper registers through the server's registration. On siege day its free members are held at the hall, the paper fight (the boss, his privates and the guards within 1000 of him as one wave) decides which clan kills him, and the siege ends through `ClanHallSiegeEngine.endSiegeBy`, so the owner is real. A clan never registers for a hall a real clan is registered for or owns, and a siege with a real clan or player in its zone is left alone.
+- **Hot.** Not fielded: only cold bots are held and fight; a hot member of a clan does not take part.
+- **Switch.** `HallSieges` in `config/module.ini` (default `True`). Off: no new registering or siege start; a paper siege already under way still ends.
+- **Shortcuts.** A running paper siege is not saved over a restart (its members go back to hunting). A hall whose boss room cannot be read stays unread until a restart. The clans do not hurt each other or share the boss's HP on paper (the quickest kill wins). Flag, beast and mini-game halls are not built.
+
 ## Clan goals
 
 Each pass the leader of a living clan works a few goals, 1 for the least ambitious clans up to 3 for the most ambitious, one of each kind at most. Among the kinds it can set now the leader picks by weight from its own traits, with some chance: ambition toward a level, sociability toward gear, loyalty toward a craft, aggression toward a raid. Every kind keeps some weight.

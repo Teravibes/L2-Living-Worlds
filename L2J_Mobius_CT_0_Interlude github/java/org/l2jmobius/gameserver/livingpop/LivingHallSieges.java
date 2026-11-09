@@ -67,6 +67,15 @@ final class LivingHallSieges
 	{
 	}
 
+	/** module.ini HallSieges: off, no clan registers or starts a hall siege (a paper siege under way still ends). */
+	private static volatile boolean _enabled = true;
+
+	/** @param on module.ini HallSieges */
+	static void setEnabled(boolean on)
+	{
+		_enabled = on;
+	}
+
 	private final Map<Integer, Run> _runs = new HashMap<>(); // hall -> its running paper siege
 	private final Map<Integer, ClanRules.SiegeProfile> _profiles = new HashMap<>(); // hall -> its boss's room (null: unusable, logged once)
 	private final Map<Long, Long> _retryAt = new HashMap<>(); // hall x clan -> not played again before
@@ -115,7 +124,7 @@ final class LivingHallSieges
 				}
 			}
 		}
-		if (now < _nextCheck)
+		if (!_enabled || (now < _nextCheck))
 		{
 			return;
 		}

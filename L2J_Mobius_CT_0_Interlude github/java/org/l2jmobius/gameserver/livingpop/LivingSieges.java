@@ -164,6 +164,12 @@ public final class LivingSieges
 	private boolean _dirty;
 	private final LivingHallSieges _halls = new LivingHallSieges(); // living clans in the boss-kill clan halls
 
+	/** @param on module.ini HallSieges: whether living clans register for and fight the boss-kill clan hall sieges */
+	public static void setHallSieges(boolean on)
+	{
+		LivingHallSieges.setEnabled(on);
+	}
+
 	/**
 	 * @param random the dice
 	 * @param profiles each castle's siege waves (a castle with none is left alone)

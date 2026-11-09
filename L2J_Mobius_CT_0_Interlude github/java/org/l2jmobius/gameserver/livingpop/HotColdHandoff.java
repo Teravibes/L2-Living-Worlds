@@ -545,10 +545,25 @@ public class HotColdHandoff
 				continue; // spawn still in flight; decided next tick
 			}
 
-			if ((World.getInstance().findObject(player.getObjectId()) == null) && _olympiad.containsKey(bot.getId()) && (World.getInstance().getPlayer(player.getObjectId()) != null))
+			final Signed signed = _olympiad.get(bot.getId());
+			if (signed != null)
 			{
-				entry._lastNearAt = now; // the Olympiad's own teleport to or from a stadium: out of the object list a moment, not gone
-				continue;
+				if (World.getInstance().findObject(player.getObjectId()) != null)
+				{
+					signed.missingAt = 0L;
+				}
+				else
+				{
+					if (signed.missingAt == 0L)
+					{
+						signed.missingAt = System.currentTimeMillis(); // when it first went missing: the grace counts from here
+					}
+					if ((World.getInstance().getPlayer(player.getObjectId()) != null) && HotOlympiad.teleportGrace(System.currentTimeMillis() - signed.missingAt))
+					{
+						entry._lastNearAt = now; // the Olympiad's own teleport to or from a stadium: out of the object list a moment, not gone (releaseGone after the grace)
+						continue;
+					}
+				}
 			}
 			if (World.getInstance().findObject(player.getObjectId()) == null)
 			{
@@ -572,6 +587,24 @@ public class HotColdHandoff
 		}
 
 		_olympiad.keySet().removeIf(id -> !_hot.containsKey(id)); // a bot that left hot (gone, released) is no longer held by a queue it cannot be in
+		if (_life == null)
+		{
+			// Without the life model the live step never runs (it tends the queue), so the tick does: a queued bot leaves after its wait, or at once when dead or its bag is full.
+			for (Map.Entry<Long, Signed> held : _olympiad.entrySet())
+			{
+				final HotEntry heldEntry = _hot.get(held.getKey());
+				if ((heldEntry != null) && (heldEntry._player != null) && (heldEntry._bot != null))
+				{
+					dispatch(() ->
+					{
+						synchronized (heldEntry._bot)
+						{
+							olympiadTend(heldEntry, heldEntry._player, heldEntry._bot);
+						}
+					});
+				}
+			}
+		}
 
 		// 2) Take back characters no run owns any more (an earlier run's failed cooldown, a stop that could not remove one).
 		adoptOrphans(bots, now);
@@ -1097,7 +1130,8 @@ public class HotColdHandoff
 							{
 								continue; // cooled or re-tracked since this run began
 							}
-							if (_olympiad.containsKey(bot.getId()) && (olympiadStage(player) == HotOlympiad.Stage.IN_GAME))
+							final Signed inGame = _olympiad.get(bot.getId());
+							if ((inGame != null) && (olympiadStage(inGame, player) == HotOlympiad.Stage.IN_GAME))
 							{
 								continue; // in a stadium: its place and health are the game's, the row is written once it is back
 							}
@@ -3080,9 +3114,11 @@ public class HotColdHandoff
 		{
 			return; // a real player's character on autopilot: never cooled
 		}
-		if (_olympiad.containsKey(bot.getId()))
+		final Signed signed = _olympiad.get(bot.getId());
+		if (signed != null)
 		{
-			switch (HotOlympiad.coolAction(olympiadStage(player)))
+			final HotOlympiad.Stage stage = olympiadStage(signed, player);
+			switch (HotOlympiad.coolAction(stage, inGameMs(signed, stage)))
 			{
 				case REFUSE:
 				{
@@ -3092,7 +3128,7 @@ public class HotColdHandoff
 				{
 					dispatch(() ->
 					{
-						if (PhantomOlympiadBridge.unregister(player) || (olympiadStage(player) == HotOlympiad.Stage.IDLE)) // the server takes it off its list (or it is off already)
+						if (PhantomOlympiadBridge.unregister(player) || (olympiadStage(signed, player) == HotOlympiad.Stage.IDLE)) // the server takes it off its list (or it is off already)
 						{
 							_olympiad.remove(bot.getId());
 							bot.getDecisions().add(LivingClock.now(), "olympiad", "Left the real Grand Olympiad queue to cool");
@@ -3103,7 +3139,11 @@ public class HotColdHandoff
 				}
 				default:
 				{
-					_olympiad.remove(bot.getId());
+					if (stage == HotOlympiad.Stage.IN_GAME)
+					{
+						LOGGER.warning("LivingPopulation: " + bot.getName() + " (live) has been in a real Olympiad game for over " + (HotOlympiad.MAX_GAME_MS / 60_000L) + " minutes; cooling it anyway.");
+					}
+					_olympiad.remove(bot.getId()); // its winner's tokens go to the row with the capture below
 					break;
 				}
 			}
@@ -3251,8 +3291,17 @@ public class HotColdHandoff
 		_fishDone = fishDone;
 	}
 
-	/** Hot bots signed up in the REAL Olympiad queue (see {@link HotOlympiad}): bot id to the real time it signed up (server state, so the wall clock). */
-	private final ConcurrentHashMap<Long, Long> _olympiad = new ConcurrentHashMap<>();
+	/** A hot bot signed up in the REAL Olympiad queue: when it signed up, the stage the server last showed for it and since when, and since when its character has been out of the world (0 = in it). Real time (server state). */
+	private static final class Signed
+	{
+		private final long _since = System.currentTimeMillis();
+		private volatile HotOlympiad.Stage _stage = HotOlympiad.Stage.QUEUED;
+		private volatile long _stageAt = _since;
+		private volatile long missingAt;
+	}
+
+	/** Hot bots signed up in the REAL Olympiad queue (see {@link HotOlympiad}). */
+	private final ConcurrentHashMap<Long, Signed> _olympiad = new ConcurrentHashMap<>();
 
 	/** @return whether the bot is signed up in the real Olympiad (queued or in a game); the cold paper Olympiad leaves it alone */
 	public boolean olympiadHeld(long id)
@@ -3260,23 +3309,51 @@ public class HotColdHandoff
 		return _olympiad.containsKey(id);
 	}
 
-	/** @return where the server has the bot's character: in no queue, waiting in one, or picked for a game */
-	private static HotOlympiad.Stage olympiadStage(Player player)
+	/** @return where the server has the bot's character: in no queue, waiting in one, or picked for a game (the stage clock restarts when it changes) */
+	private static HotOlympiad.Stage olympiadStage(Signed signed, Player player)
 	{
-		return HotOlympiad.Stage.values()[PhantomOlympiadBridge.stage(player)];
+		final HotOlympiad.Stage stage = HotOlympiad.Stage.values()[PhantomOlympiadBridge.stage(player)];
+		if (stage != signed._stage)
+		{
+			signed._stage = stage;
+			signed._stageAt = System.currentTimeMillis();
+		}
+		return stage;
 	}
 
-	/** @return whether the bot must stay hot (in a game, or queued within the wait): the cooling scan leaves it be */
+	private static long inGameMs(Signed signed, HotOlympiad.Stage stage)
+	{
+		return (stage == HotOlympiad.Stage.IN_GAME) ? (System.currentTimeMillis() - signed._stageAt) : 0L;
+	}
+
+	/** @return whether the bot must stay hot (in a game within its cap, or queued within the wait): the cooling scan leaves it be */
 	private boolean olympiadHolds(ColdBot bot, Player player)
 	{
-		final Long since = _olympiad.get(bot.getId());
-		return (since != null) && HotOlympiad.holdsHot(olympiadStage(player), System.currentTimeMillis() - since);
+		final Signed signed = _olympiad.get(bot.getId());
+		if (signed == null)
+		{
+			return false;
+		}
+		final HotOlympiad.Stage stage = olympiadStage(signed, player);
+		return HotOlympiad.holdsHot(stage, System.currentTimeMillis() - signed._since, inGameMs(signed, stage));
+	}
+
+	/** The winner's tokens the live character holds go into the row (and leave the character, so no later read counts them twice), as the pet items are read back. Caller holds the bot's monitor. */
+	private static void captureOlympiadTokens(ColdBot bot, Player player)
+	{
+		final int item = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.reward(false)[0];
+		final int count = (item <= 0) ? 0 : (int) Math.min(Integer.MAX_VALUE, player.getInventory().getInventoryItemCount(item, -1));
+		if ((count > 0) && player.destroyItemByItemId(ItemProcessType.TRANSFER, item, count, null, false))
+		{
+			HotOlympiad.takeTokens(bot, item, count);
+		}
 	}
 
 	/**
 	 * Signs a hot noble up in the REAL Olympiad queue as a player does (the stock registration, on the game thread), for the match its cold plan
 	 * picked. The server matches it with whoever else is queued; the points and results are the server's. It stays hot until its game ends or the queue
-	 * drops it ({@link HotOlympiad}).<br>
+	 * drops it ({@link HotOlympiad}). Refused for a bot in a party, a pilot, or one the cold model keeps cold (a raid, a siege, a clan quest, logged off).
+	 * There is no festival flag on a bot, so none is checked.<br>
 	 * shortcut: it signs up where it stands (no walk to an Olympiad Manager); upgrade when bots visit one.
 	 * @param bot a hot bot
 	 * @param wantsClassed its pick, as the cold round's dice give it
@@ -3285,7 +3362,7 @@ public class HotColdHandoff
 	{
 		final HotEntry entry = _hot.get(bot.getId());
 		final Player player = (entry == null) ? null : entry._player;
-		if ((player == null) || !HotOlympiad.maySignUp(bot.isNoble(), bot.isOnSub(), ColdLife.isHunting(bot.getActivity()), !player.isDead(), _olympiad.containsKey(bot.getId()), _pilots.contains(bot.getId()) || (bot.getId() <= 0)))
+		if ((player == null) || !HotOlympiad.maySignUp(bot.isNoble(), bot.isOnSub(), ColdLife.isHunting(bot.getActivity()), !player.isDead(), _olympiad.containsKey(bot.getId()), _pilots.contains(bot.getId()) || (bot.getId() <= 0), _partied.contains(bot.getId()) || (bot.getParty() != 0L), ColdLife.staysCold(bot, _life)))
 		{
 			return;
 		}
@@ -3293,7 +3370,7 @@ public class HotColdHandoff
 		{
 			try
 			{
-				if ((_hot.get(bot.getId()) != entry) || player.isDead() || _olympiad.containsKey(bot.getId()) || (olympiadStage(player) != HotOlympiad.Stage.IDLE))
+				if ((_hot.get(bot.getId()) != entry) || player.isDead() || _olympiad.containsKey(bot.getId()) || (HotOlympiad.Stage.values()[PhantomOlympiadBridge.stage(player)] != HotOlympiad.Stage.IDLE))
 				{
 					return;
 				}
@@ -3301,7 +3378,7 @@ public class HotColdHandoff
 				final ColdOlympiad.MatchKind kind = ColdOlympiad.matchKind(points, wantsClassed);
 				if ((kind != ColdOlympiad.MatchKind.NONE) && PhantomOlympiadBridge.register(player, kind == ColdOlympiad.MatchKind.CLASSED))
 				{
-					_olympiad.put(bot.getId(), System.currentTimeMillis());
+					_olympiad.put(bot.getId(), new Signed());
 					bot.getDecisions().add(LivingClock.now(), "olympiad", "Signed up for " + ((kind == ColdOlympiad.MatchKind.CLASSED) ? "a class match" : "a non-class match") + " in the real Grand Olympiad (stays live until its game ends)");
 				}
 			}
@@ -3314,31 +3391,53 @@ public class HotColdHandoff
 
 	/**
 	 * The live step of a bot signed up in the real Olympiad. In a game the server and PhantomManager play it, so the life step stands aside. Queued, it
-	 * lives on, until the wait is over and it leaves the queue. Back from a game, or dropped by the queue, it carries on as before.
-	 * @return true while a game holds the bot
+	 * waits idle where it stands (a hunting bot that died or filled its bag would make the stock game cancel the real opponent's match), and leaves the
+	 * queue when it is dead, at 80% inventory, or after its wait. Back from a game, dropped by the queue, or past the game cap, it carries on as before.
+	 * Its winner's tokens go to the row before it is let go. Game thread, under the bot's monitor.
+	 * @return true while the bot is held (in a game, queued, or in the game's return teleport)
 	 */
 	private boolean olympiadTend(HotEntry entry, Player player, ColdBot bot)
 	{
-		final Long since = _olympiad.get(bot.getId());
-		if (since == null)
+		final Signed signed = _olympiad.get(bot.getId());
+		if (signed == null)
 		{
 			return false;
 		}
-		switch (olympiadStage(player))
+		final HotOlympiad.Stage stage = olympiadStage(signed, player);
+		switch (stage)
 		{
 			case IN_GAME:
 			{
+				if (!HotOlympiad.holdsHot(stage, 0L, inGameMs(signed, stage)))
+				{
+					LOGGER.warning("LivingPopulation: " + bot.getName() + " (live) has been in a real Olympiad game for over " + (HotOlympiad.MAX_GAME_MS / 60_000L) + " minutes; letting it go on.");
+					captureOlympiadTokens(bot, player);
+					_olympiad.remove(bot.getId());
+					entry._applied = null;
+					return false;
+				}
 				entry._applied = null; // after the game the hunt is put on again
 				return true;
 			}
 			case QUEUED:
 			{
-				if (!HotOlympiad.holdsHot(HotOlympiad.Stage.QUEUED, System.currentTimeMillis() - since) && PhantomOlympiadBridge.unregister(player))
+				if (HotOlympiad.queueAction(player.isDead(), player.getInventory().getSize(), player.getInventoryLimit(), System.currentTimeMillis() - signed._since) == HotOlympiad.QueueAction.LEAVE)
 				{
-					_olympiad.remove(bot.getId());
-					bot.getDecisions().add(LivingClock.now(), "olympiad", "Gave up waiting in the real Grand Olympiad queue");
+					if (PhantomOlympiadBridge.unregister(player))
+					{
+						_olympiad.remove(bot.getId());
+						entry._applied = null;
+						bot.getDecisions().add(LivingClock.now(), "olympiad", "Left the real Grand Olympiad queue (dead, bag nearly full, or waited long enough)");
+						return false;
+					}
+					return olympiadStage(signed, player) != HotOlympiad.Stage.IDLE; // picked for a game meanwhile: the next tick sees it in the game
 				}
-				return false;
+				if (!player.isDead())
+				{
+					PhantomManager.getInstance().setLivingIdle(player, true); // waits where it stands, as a player does
+					entry._applied = null;
+				}
+				return true;
 			}
 			default:
 			{
@@ -3346,6 +3445,7 @@ public class HotColdHandoff
 				{
 					return true; // the game's return teleport has not landed
 				}
+				captureOlympiadTokens(bot, player);
 				_olympiad.remove(bot.getId());
 				entry._applied = null;
 				bot.getDecisions().add(LivingClock.now(), "olympiad", "Out of the real Grand Olympiad (its game is over or the queue dropped it)");
@@ -3628,7 +3728,7 @@ public class HotColdHandoff
 			{
 				synchronized (bot)
 				{
-					capture(bot, player, now);
+					captureForShutdown(bot, player, now);
 					bot.setLastResolvedAt(now);
 					if (_dao.update(bot))
 					{
@@ -3664,6 +3764,7 @@ public class HotColdHandoff
 		drainCompletions(); // transitions queued for the resolver, which has stopped: apply them here
 		_pinned.clear();
 		_stuck = List.of();
+		_olympiad.keySet().removeIf(id -> !_hot.containsKey(id));
 		for (Long id : _hot.keySet())
 		{
 			final HotEntry entry = _hot.remove(id);
@@ -3692,7 +3793,7 @@ public class HotColdHandoff
 					{
 						synchronized (bot)
 						{
-							capture(bot, player, LivingClock.now());
+							captureForShutdown(bot, player, LivingClock.now());
 						}
 					}
 				}
@@ -3724,6 +3825,7 @@ public class HotColdHandoff
 		drainCompletions();
 		_pending.clear();
 		_partied.clear();
+		_olympiad.clear(); // the server drops a logged-out noble from its queue itself; every bot was unregistered above or is in a game that ends with the character
 		_retryAfter.clear();
 		// Bots locked for taking back a character are cleared at the next load (see LivingPopulationManager.start), and
 		// the character, if still tracked, is found again by the next run.
@@ -3737,6 +3839,25 @@ public class HotColdHandoff
 	 * under way continues from where the character actually stands: a walk is re-timed from here to its target, and a
 	 * timed stay (casting, shopping, AFK) keeps its end time. Caller holds the bot's monitor.
 	 */
+	private void captureForShutdown(ColdBot bot, Player player, long now)
+	{
+		final Signed signed = _olympiad.get(bot.getId());
+		if (signed != null)
+		{
+			final HotOlympiad.Stage stage = olympiadStage(signed, player);
+			if (stage == HotOlympiad.Stage.QUEUED)
+			{
+				PhantomOlympiadBridge.unregister(player); // out of the server's queue before the character goes
+			}
+			else if (stage == HotOlympiad.Stage.IN_GAME)
+			{
+				captureOlympiadTokens(bot, player); // its place and health are the stadium's: the row keeps where it was before the game
+				return;
+			}
+		}
+		capture(bot, player, now);
+	}
+
 	private void capture(ColdBot bot, Player player, long now)
 	{
 		final int level = player.getLevel();
@@ -3782,6 +3903,7 @@ public class HotColdHandoff
 		}
 		capturePetItems(bot, player);
 		capturePet(bot, player);
+		captureOlympiadTokens(bot, player); // the winner's tokens of a real Olympiad game
 		if (_carryHpMp)
 		{
 			// The cold fight loop carries on from the HP and MP the character has (a dead one comes back whole after its recovery).

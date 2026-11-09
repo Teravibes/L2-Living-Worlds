@@ -4360,6 +4360,9 @@ public class LivingPopulationManager
 	private volatile boolean _hotOlympiad = true;
 	/** When the last round of real sign-ups was rolled (real time, as the cold round's). */
 	private long _olympiadHotAt;
+	/** The bots the last paper round rolled in, and those the last real round rolled in: a bot rolled by one round is left out of the other's for the cycle, so it is never in both. */
+	private final java.util.Set<Long> _olympiadPaperIds = new java.util.HashSet<>();
+	private final java.util.Set<Long> _olympiadHotIds = new java.util.HashSet<>();
 
 	/** @param on whether live noble bots sign up in the real Olympiad queue (HotOlympiad) */
 	public void setHotOlympiad(boolean on)
@@ -4377,9 +4380,9 @@ public class LivingPopulationManager
 	 * The hot side of the Grand Olympiad: on the cold round's beat ({@link ColdOlympiad#ROUND_MS}), while the stock competition period runs, each live
 	 * noble bot the cold plan would sign up (same stable chance, same pick of match) signs up in the server's REAL queue through the stock registration
 	 * ({@link HotColdHandoff#olympiadSignUp}); the server matches it with players and other queued nobles, the live character fights the game and the
-	 * server writes the points. A bot is in the real queue or the paper round, never both: a signed-up bot stays live until its game ends, and the paper round
-	 * skips a live bot.<br>
-	 * shortcut: a bot is rolled only if it is live when the beat comes, so a bot live a short while signs up less often than a cold one.
+	 * server writes the points. A bot is in the real queue or the paper round, never both: a signed-up bot stays live until its game ends and the paper round
+	 * skips a bot that is signed up; and a bot either round rolled in is left out of the other round for that cycle (one round length).<br>
+	 * shortcut: a bot is rolled only if it is live when the beat comes, so a bot live a short while signs up less often than a cold one; upgrade by rolling a bot when it goes hot.
 	 */
 	private void olympiadHotTick()
 	{
@@ -4389,10 +4392,13 @@ public class LivingPopulationManager
 			return;
 		}
 		_olympiadHotAt = real;
+		_olympiadHotIds.clear();
+		final boolean paperCycle = (real - _olympiadRoundAt) < ColdOlympiad.ROUND_MS;
 		for (ColdBot bot : _bots)
 		{
-			if (bot.isHotLock() && (bot.getId() > 0) && bot.isNoble() && !bot.isOnSub() && ColdLife.isHunting(bot.getActivity()) && (_random.nextDouble() < ColdOlympiad.interest(bot.getId())))
+			if (bot.isHotLock() && (bot.getId() > 0) && bot.isNoble() && !bot.isOnSub() && ColdLife.isHunting(bot.getActivity()) && !(paperCycle && _olympiadPaperIds.contains(bot.getId())) && (_random.nextDouble() < ColdOlympiad.interest(bot.getId())))
 			{
+				_olympiadHotIds.add(bot.getId());
 				_handoff.olympiadSignUp(bot, _random.nextBoolean());
 			}
 		}
@@ -4414,14 +4420,17 @@ public class LivingPopulationManager
 			return;
 		}
 		_olympiadRoundAt = real;
+		_olympiadPaperIds.clear();
+		final boolean hotCycle = (real - _olympiadHotAt) < ColdOlympiad.ROUND_MS;
 		final Map<Long, ColdBot> byId = new HashMap<>();
 		final List<ColdOlympiad.Entrant> entrants = new ArrayList<>();
 		for (ColdBot bot : _bots)
 		{
-			if (!bot.isNoble() || bot.isOnSub() || bot.isHotLock() || _handoff.olympiadHeld(bot.getId()) || !ColdLife.isHunting(bot.getActivity()) || (_random.nextDouble() >= ColdOlympiad.interest(bot.getId())))
+			if (!bot.isNoble() || bot.isOnSub() || bot.isHotLock() || _handoff.olympiadHeld(bot.getId()) || (hotCycle && _olympiadHotIds.contains(bot.getId())) || !ColdLife.isHunting(bot.getActivity()) || (_random.nextDouble() >= ColdOlympiad.interest(bot.getId())))
 			{
 				continue;
 			}
+			_olympiadPaperIds.add(bot.getId());
 			final int charId = characterOf(bot);
 			if (charId <= 0)
 			{
@@ -4444,7 +4453,7 @@ public class LivingPopulationManager
 				final RaidPlanner.Member mb = duelist4(b, reference, life, host, bodies);
 				if ((ma == null) || (mb == null))
 				{
-					continue; // still being measured: the pair waits for a later round
+					continue; // shortcut: a pair whose numbers are still being measured sits this cycle out (its sign-up is spent), no retry before the next round; upgrade by keeping the pair for the measure to finish
 				}
 				final RaidPlanner.Params p = raidConfig.planner();
 				final RaidPlanner.Params duel = new RaidPlanner.Params(1, 1, p.minWinChance(), p.hitScale(), p.burst(), p.buffCap(), p.healSeconds(), org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.battleSeconds(), p.skillSeconds(), p.clanWeight());
@@ -4456,7 +4465,7 @@ public class LivingPopulationManager
 				final ColdOlympiad.Duelist db = duelist(b, a, life, host, bodies);
 				if ((da == null) || (db == null))
 				{
-					continue;
+					continue; // shortcut: a bot with no raid numbers on 2.0 sits this cycle out like a pair still being measured; upgrade with a fallback duel
 				}
 				result = ColdOlympiad.outcome(da, db, org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.battleSeconds(), _random);
 			}

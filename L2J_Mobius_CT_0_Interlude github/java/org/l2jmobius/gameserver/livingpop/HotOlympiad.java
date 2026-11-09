@@ -44,29 +44,70 @@ public final class HotOlympiad
 	{
 	}
 
+	/** MANUAL: the longest a game holds a bot hot; past it a stuck game (a lost stage read, a game the server never cleared) cannot keep it live forever. */
+	public static final long MAX_GAME_MS = 20L * 60_000L;
+	/** MANUAL: how long a character may be out of the world for the game's own teleport before it counts as gone. */
+	public static final long TELEPORT_GRACE_MS = 2L * 60_000L;
+
+	/** What a queued bot does this tick: wait idle in the queue, or leave it. */
+	public enum QueueAction
+	{
+		HOLD, LEAVE
+	}
+
 	/**
 	 * @return whether a hot bot signs up for the real queue this round: the cold plan's own conditions (a noble hunting on its main class), the
-	 *         character alive and free to go, not already signed up, and not a player's own character on autopilot
+	 *         character alive and free to go, not already signed up, not a player's autopilot, not in a player's or a living party, and not one the
+	 *         cold model keeps cold (a raid, siege or clan quest, a logged-off stretch)
 	 */
-	public static boolean maySignUp(boolean noble, boolean onSub, boolean hunting, boolean alive, boolean held, boolean pilot)
+	public static boolean maySignUp(boolean noble, boolean onSub, boolean hunting, boolean alive, boolean held, boolean pilot, boolean partied, boolean staysCold)
 	{
-		return noble && !onSub && hunting && alive && !held && !pilot;
+		return noble && !onSub && hunting && alive && !held && !pilot && !partied && !staysCold;
 	}
 
-	/** @return whether the bot stays hot: while it is in a game, or waits in the queue within {@link #MAX_QUEUE_MS} */
-	public static boolean holdsHot(Stage stage, long queuedMs)
+	/**
+	 * @return whether a queued bot stays in the queue. The stock game cancels the real opponent's match when a queued noble is dead or has its bag at 80%
+	 *         (checkDefaulted), so such a bot leaves the queue at once, as it does when its wait is over
+	 */
+	public static QueueAction queueAction(boolean dead, int bagSize, long bagLimit, long queuedMs)
 	{
-		return (stage == Stage.IN_GAME) || ((stage == Stage.QUEUED) && (queuedMs < MAX_QUEUE_MS));
+		return (dead || ((bagLimit * 0.8) <= bagSize) || (queuedMs >= MAX_QUEUE_MS)) ? QueueAction.LEAVE : QueueAction.HOLD;
 	}
 
-	/** @return what a cool request does at this stage: never cools a bot in a game, takes a queued one off the queue first */
-	public static CoolAction coolAction(Stage stage)
+	/** @return whether the bot stays hot: while it is in a game (up to {@link #MAX_GAME_MS}), or waits in the queue within {@link #MAX_QUEUE_MS} */
+	public static boolean holdsHot(Stage stage, long queuedMs, long inGameMs)
+	{
+		return ((stage == Stage.IN_GAME) && (inGameMs < MAX_GAME_MS)) || ((stage == Stage.QUEUED) && (queuedMs < MAX_QUEUE_MS));
+	}
+
+	/** @return what a cool request does at this stage: never cools a bot in a game (until the cap), takes a queued one off the queue first */
+	public static CoolAction coolAction(Stage stage, long inGameMs)
 	{
 		return switch (stage)
 		{
-			case IN_GAME -> CoolAction.REFUSE;
+			case IN_GAME -> (inGameMs >= MAX_GAME_MS) ? CoolAction.COOL : CoolAction.REFUSE;
 			case QUEUED -> CoolAction.UNREGISTER_FIRST;
 			default -> CoolAction.COOL;
 		};
+	}
+
+	/** @return whether a character out of the world for this long is still in the game's own teleport (else it is gone) */
+	public static boolean teleportGrace(long missingMs)
+	{
+		return missingMs < TELEPORT_GRACE_MS;
+	}
+
+	/**
+	 * The winner's tokens the live character holds go into the row's bag (the character's copy is destroyed by the caller, so a later read does not count them twice).
+	 * @return the count taken
+	 */
+	public static long takeTokens(ColdBot bot, int itemId, long liveCount)
+	{
+		if ((itemId <= 0) || (liveCount <= 0))
+		{
+			return 0L;
+		}
+		bot.getItems().takeIn(itemId, liveCount);
+		return liveCount;
 	}
 }

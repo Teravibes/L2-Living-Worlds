@@ -267,6 +267,7 @@ public class LivingPopulationModule implements GameModule
 				new RaidPlanner.Params(Math.max(2, context.config().getInt("RaidMinParty", 6)), Math.min(200, Math.max(2, context.config().getInt("RaidMaxParty", 45))), Math.max(0.0, Math.min(1.0, context.config().getDouble("RaidMinWinChance", 0.8))), 70.0, Math.max(0.1, context.config().getDouble("RaidBossBurst", 1.0)), 1.8, 240.0, Math.max(60.0, context.config().getDouble("RaidMaxFightMinutes", 30.0) * 60.0), Math.max(1.0, context.config().getDouble("RaidBossSkillSeconds", 15.0)), Math.max(1.0, context.config().getDouble("RaidClanWeight", 3.0))), context.config().getBoolean("RaidWorldSync", true), idsOf(context.config().getString("RaidExcludeBosses", "")), context.config().getBoolean("RaidQuestBosses", true))
 			: null);
 		LivingPopulationManager.getInstance().setSelfHeal(context.config().getBoolean("SelfHeal", true));
+		RaidDirector.setRiftRuns(context.config().getBoolean("BotDimensionalRift", true));
 		LivingPopulationManager.getInstance().setStartingBuffs(context.config().getBoolean("StartingBuffs", true));
 		LivingPopulationManager.getInstance().setRestAndEvasion(context.config().getBoolean("ZoneRest", true), context.config().getBoolean("ZoneEvasion", true));
 		LivingPopulationManager.getInstance().setRotationTtk(context.config().getBoolean("ZoneRotationTtk", true));

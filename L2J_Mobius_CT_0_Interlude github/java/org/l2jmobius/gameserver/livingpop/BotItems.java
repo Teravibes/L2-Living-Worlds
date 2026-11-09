@@ -357,7 +357,8 @@ public final class BotItems
 		return !_carried.isEmpty() && (cheapestLoose(keep, catalog, 0) == null);
 	}
 
-	private long held(int itemId)
+	/** @return how many of an item it holds, bag and warehouse together (no copy of the maps) */
+	public synchronized long held(int itemId)
 	{
 		return _carried.getOrDefault(itemId, 0L) + _warehouse.getOrDefault(itemId, 0L);
 	}

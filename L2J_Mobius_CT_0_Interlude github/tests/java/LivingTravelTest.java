@@ -4054,7 +4054,7 @@ public class LivingTravelTest
 		check("Halisha's marks: 700, five at half the kills (the script's 1-4, mean 2.5)", phoenix.tasks().stream().flatMap(t -> t.hunts().stream()).anyMatch(h -> (h.item() == 7485) && (h.need() == 700) && (h.perDrop() == 5) && (h.chance() == 0.5)));
 		final int withSagas = actual.planned().size();
 		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null); // the side quests
-		check("the 249 side quests are walked, each with who may take it", (actual.planned().size() == withSagas + 249) && (actual.sides().size() == 249) && actual.sides().containsKey(1) && (actual.sides().get(343).classes().size() == 10) && actual.sides().get(27).after().equals(Set.of(50)) && (actual.totalCost(42) == 409_000L));
+		check("the 250 side quests are walked, each with who may take it", (actual.planned().size() == withSagas + 250) && (actual.sides().size() == 250) && actual.sides().containsKey(1) && (actual.sides().get(343).classes().size() == 10) && actual.sides().get(27).after().equals(Set.of(50)) && (actual.totalCost(42) == 409_000L) && actual.sides().get(634).repeat() && (actual.sides().get(634).minLevel() == 45) && (actual.plan(634).tasks().size() == 3) && (actual.plan(634).tasks().get(2).reward().get(7079) == 40));
 		check("14 side quests wait on raid bosses, 17 have side gates (Q620 walks its sepulcher shortcut), 16 offer a reward choice (Q234: 12 A-grade weapons)", (actual.sides().keySet().stream().filter(q -> actual.plan(q).tasks().stream().anyMatch(ColdQuest.Task::raid)).count() == 14) && (actual.sides().values().stream().filter(s -> !s.gatesOpen()).count() == 17) && (actual.sides().keySet().stream().filter(q -> !actual.plan(q).tasks().get(actual.plan(q).tasks().size() - 1).choices().isEmpty()).count() == 16) && (actual.plan(234).tasks().get(actual.plan(234).tasks().size() - 1).choices().size() == 12));
 		final List<ColdQuest.Task> grim = actual.plan(325).tasks();
 		check("Q325 walks every body piece (1350-1357), Varsak's skeleton, and pays the expected 2,633", grim.stream().flatMap(t -> t.hunts().stream()).map(ColdQuest.Hunt::item).collect(java.util.stream.Collectors.toSet()).equals(Set.of(1350, 1351, 1352, 1353, 1354, 1355, 1356, 1357)) && grim.stream().anyMatch(t -> (t.npc() == 30342) && t.gives().equals(Map.of(1358, 1))) && grim.get(grim.size() - 1).reward().equals(Map.of(57, 2633)));
@@ -4372,6 +4372,16 @@ public class LivingTravelTest
 		check("a party needs 4 members, each with an Entrance Pass", !org.l2jmobius.gameserver.livingpop.Sepulchers.canEnter(List.of(pass, pass, pass)) && org.l2jmobius.gameserver.livingpop.Sepulchers.canEnter(List.of(pass, pass, pass, pass)) && !org.l2jmobius.gameserver.livingpop.Sepulchers.canEnter(List.of(pass, pass, pass, Map.of(7260, 1))));
 		final Map<Integer, Integer> after = org.l2jmobius.gameserver.livingpop.Sepulchers.enter(pass);
 		check("entry takes one pass and every Chapel Key and gives a Used Grave Pass", after.equals(Map.of(7075, 1, 7261, 1)) && org.l2jmobius.gameserver.livingpop.Sepulchers.enter(Map.of(7075, 1, 7262, 1)).equals(Map.of(7262, 1)));
+		// 5b. The Dimensional Rift's entry rules, cost, rooms and times (cold bot rift runs).
+		final org.l2jmobius.gameserver.livingpop.DimensionalRifts.Rules rift = new org.l2jmobius.gameserver.livingpop.DimensionalRifts.Rules(2, 4, List.of(18, 21, 24, 27, 30, 33), 10_000L, 480, 600, 1.5);
+		check("a rift area costs what its setting says and Anakazel names the area", (org.l2jmobius.gameserver.livingpop.DimensionalRifts.cost(rift, 1) == 18) && (org.l2jmobius.gameserver.livingpop.DimensionalRifts.cost(rift, 6) == 33) && (org.l2jmobius.gameserver.livingpop.DimensionalRifts.typeOf(25335) == 3) && (org.l2jmobius.gameserver.livingpop.DimensionalRifts.typeOf(25001) == 0));
+		check("the level bands meet without a gap or an overlap (28-37 recruit, 38-47 soldier)", org.l2jmobius.gameserver.livingpop.DimensionalRifts.inBand(1, 28) && org.l2jmobius.gameserver.livingpop.DimensionalRifts.inBand(1, 37) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.inBand(1, 38) && org.l2jmobius.gameserver.livingpop.DimensionalRifts.inBand(2, 38) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.inBand(1, 27));
+		final int[] riftLevels = { 33, 34 };
+		check("a party enters with the minimum size, its levels in the band and every member holding the cost", org.l2jmobius.gameserver.livingpop.DimensionalRifts.canEnter(rift, 1, riftLevels, new long[] { 18, 40 }));
+		check("a member one fragment short, a level out of the band or a party below the minimum may not enter", !org.l2jmobius.gameserver.livingpop.DimensionalRifts.canEnter(rift, 1, riftLevels, new long[] { 17, 40 }) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.canEnter(rift, 1, new int[] { 33, 40 }, new long[] { 18, 18 }) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.canEnter(rift, 1, new int[] { 33 }, new long[] { 18 }) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.canEnter(rift, 1, riftLevels, new long[] { 0, 0 }));
+		final org.l2jmobius.gameserver.livingpop.DimensionalRifts.Rules riftBig = new org.l2jmobius.gameserver.livingpop.DimensionalRifts.Rules(5, 9, rift.costs(), 10_000L, 480, 600, 1.5);
+		check("a run has MaxRiftJumps rooms (4), 4 when the setting is outside 1 to 8, and distinct rooms", (org.l2jmobius.gameserver.livingpop.DimensionalRifts.roomCount(rift) == 4) && (org.l2jmobius.gameserver.livingpop.DimensionalRifts.roomCount(riftBig) == 4) && (new java.util.HashSet<>(org.l2jmobius.gameserver.livingpop.DimensionalRifts.pickRooms(rift, new Random(5))).size() == 4) && (org.l2jmobius.gameserver.livingpop.DimensionalRifts.minParty(riftBig) == 5));
+		check("a room lasts 540 s (the middle of the jump timer) and the boss room x1.5; a run holds the party for all of them", (org.l2jmobius.gameserver.livingpop.DimensionalRifts.windowMs(rift, 3) == 540_000L) && (org.l2jmobius.gameserver.livingpop.DimensionalRifts.windowMs(rift, 9) == 810_000L) && (org.l2jmobius.gameserver.livingpop.DimensionalRifts.holdMs(rift, List.of(1, 2, 9)) == 1_890_000L) && (org.l2jmobius.gameserver.livingpop.DimensionalRifts.fightMs(rift, List.of(1, 2, 9)) == 1_860_000L));
 		final Map<Integer, Double> box = org.l2jmobius.gameserver.livingpop.Sepulchers.BOX;
 		// 1 in 5 for 10,000 adena; Coarse Bone Powder 1884: 1/5 x 84.8% x 43/1000 x 42; Sealed Tateossian Earring Part 6698: 1/5 x 32.9% x 88/1000
 		check("a Sealed Box pays 2,000 adena on average and the script's odds per item", (box.get(57) == 2000.0) && (Math.abs(box.get(1884) - (0.2 * 0.848 * 0.043 * 42)) < 1e-12) && (Math.abs(box.get(6698) - (0.2 * 0.329 * 0.088)) < 1e-12));
@@ -5433,6 +5443,42 @@ public class LivingTravelTest
 		check("the bag holds what it did not wear and what it took off", bot.getItems().carried().equals(Map.of(10, 1L, 12, 1L, 13, 1L, 50, 1L)));
 		check("it says what it picked up", log.stream().anyMatch(e -> e.text().equals("Picked up Bow, Helmet, Sword of D while hunting")));
 		check("a D sword it can wear at 20 is kept for later", ColdLife.keep(bot, context).equals(Map.of(13, 1L)));
+		// Q634 fragments: kept (never sold) in a rift band, sold below it; wanted below two runs of the area's cost, by the minded only
+		final ColdBot fragments = bot(50, "Near Woods", 0L, 10L, 2L, 5000);
+		fragments.getItems().takeIn(7079, 30L);
+		final ColdBot lowFragments = bot(20, "Near Woods", 0L, 10L, 2L, 5000);
+		lowFragments.getItems().takeIn(7079, 30L);
+		check("fragments are kept in a rift band and not below it", (ColdLife.keep(fragments, context).get(7079) == 30L) && !ColdLife.keep(lowFragments, context).containsKey(7079));
+		final org.l2jmobius.gameserver.livingpop.DimensionalRifts.Rules fragRules = new org.l2jmobius.gameserver.livingpop.DimensionalRifts.Rules(2, 4, List.of(18, 21, 24, 27, 30, 33), 10_000L, 480, 600, 1.5);
+		check("a bot wants fragments in a band below two runs of its area's cost (level 50: area 3, 24 each)", org.l2jmobius.gameserver.livingpop.DimensionalRifts.wantsFragments(fragRules, 50, 47) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.wantsFragments(fragRules, 50, 48) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.wantsFragments(fragRules, 20, 0) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.wantsFragments(fragRules, 90, 0));
+		ColdLife.setRiftRules(new org.l2jmobius.gameserver.livingpop.DimensionalRifts.Rules(2, 4, List.of(18, 21, 24, 27, 30, 33), 10_000L, 480, 600, 1.5));
+		final ColdBot rested = bot(50, "Near Woods", 0L, 10L, 2L, 5000);
+		long mindedId = 1;
+		rested.setId(mindedId);
+		while (!ColdLife.riftMinded(rested))
+		{
+			rested.setId(++mindedId);
+		}
+		final boolean wantsNow = ColdLife.wantsFragments(rested, 0L);
+		rested.setFragmentRestUntil(ColdLife.FRAGMENT_REST_MS);
+		final ColdBot restLoaded = bot(50, "Near Woods", 0L, 10L, 2L, 5000);
+		restLoaded.setId(mindedId);
+		restLoaded.setStatsJson(rested.getStatsJson());
+		check("a rift-minded bot in a band wants fragments, and not during the 6 h rest after it gave up Q634 (kept in the saved counters)", wantsNow && !ColdLife.wantsFragments(rested, ColdLife.FRAGMENT_REST_MS - 1L) && ColdLife.wantsFragments(rested, ColdLife.FRAGMENT_REST_MS) && (restLoaded.getFragmentRestUntil() == ColdLife.FRAGMENT_REST_MS));
+		int minded = 0;
+		int mindedClan = 0;
+		final ColdBot pick = new ColdBot();
+		for (long id = 1; id <= 4000; id++)
+		{
+			pick.setId(id);
+			pick.setClanId(0L);
+			minded += ColdLife.riftMinded(pick) ? 1 : 0;
+			pick.setClanId(7L);
+			mindedClan += ColdLife.riftMinded(pick) ? 1 : 0;
+		}
+		check("about 10% of clanless bots and 30% of clan members go for fragments", (minded > 320) && (minded < 480) && (mindedClan > 1100) && (mindedClan < 1300));
+		ColdLife.setRiftRules(null);
+		check("with no rift rules no bot wants fragments", !ColdLife.wantsFragments(fragments, 0L));
 		check("what it does not keep counts toward its purse", bot.getItemsWorth() == (100L + 2000L + 750L));
 
 		ColdLife.pickUp(bot, Map.of(IRON_ORE, 20L), context, log);

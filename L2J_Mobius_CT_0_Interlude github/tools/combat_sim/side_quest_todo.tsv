@@ -35,7 +35,6 @@ quest_id	quest_name	why
 509	The Clan's Prestige	walked, but not taken: start gate clan_leader;clan_level>=6 (no bot meets it yet)
 510	A Clan's Reputation	walked, but not taken: start gate clan_leader;clan_level>=5 (no bot meets it yet)
 620	Four Goblets	walked, as a shortcut: Q620 sepulcher runs are a temporary shortcut; the Four Sepulchers dungeon runner needs to be built later to replace it (RaidDirector SEPULCHER: rooms fought on paper as plain waves)
-634	In Search of Fragments of Dimension	not walked: no reward and no hand-in: the script only hands out Dimension Fragments (7079) as a 8% drop from monsters 21208-21255 and never takes them or finishes the quest (it ends only when the player aborts, 05.htm); the fragments only pay the Q635 rift entry, which is itself not doable
 635	In the Dimensional Rift	not walked: no reward: the quest only teleports the player into the Dimensional Rift (room instance run by another script) and back; nothing is given or taken, and the rift rooms need a party
 637	Through the Gate Once More	walked, but not taken: start gate other:faded visitor's mark (enter zone 30100 holding the Visitor's Mark from Q636) (no bot meets it yet)
 650	A Broken Dream	not walked: skip: the script pays nothing; Dream Fragments (monster 22027 has no spawn, only 22028 does) are only spent in the Ghost's multisell shop 320540001, which the runner cannot express; also needs Q117 completed and level 39

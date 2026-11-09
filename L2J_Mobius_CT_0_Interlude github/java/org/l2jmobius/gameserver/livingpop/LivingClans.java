@@ -283,6 +283,12 @@ public final class LivingClans
 	private final Map<Long, Flight> _inFlight = new ConcurrentHashMap<>(); // hot bots whose founding or join waits on the game thread
 	private final ClanGoalDirector _goals;
 	private final ClanHallPass _halls;
+
+	/** @param on module.ini ClanHalls: whether living clans bid for halls, keep their functions and use them */
+	public static void setClanHalls(boolean on)
+	{
+		ClanHallPass.setEnabled(on);
+	}
 	private volatile RaidDirector _raids; // the raid director the last pass saw, for the bosses' names in the tools
 
 	/** A hot founding (its clan name, crest and the leader's gear class) or a join ({@link #JOINING}) still waiting on the game thread. */

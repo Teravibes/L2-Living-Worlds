@@ -242,6 +242,8 @@ public class HotColdHandoff
 		private long _wearCheckAt; // when it next looks through its bag for better pieces to put on
 		private volatile boolean _planNow; // a spot dispute sent it away: it plans even in a fight, once
 		private long _planAfter; // a hunting bot that just went hot keeps hunting until then before it plans a trip (FPC-312)
+		private long _flagSince; // wall clock ms it was first seen flagged while waiting out the flag before a town trip (0 = not waiting)
+		private boolean _flagGaveUp; // the wait ran out and it went anyway: logged once
 		// The planned route of the current walk (FPC-278): its waypoints, the next one, and what it leads to.
 		private List<Point> _route;
 		private int _routeIndex;
@@ -560,7 +562,8 @@ public class HotColdHandoff
 				continue;
 			}
 
-			if (HandoffPolicy.shouldCool(entry._lastNearAt, now, params.cooldownGraceMs()))
+			// A flagged bot stays live until the flag wears off (a cold bot has no flag, and would walk into town with it).
+			if (HandoffPolicy.shouldCool(entry._lastNearAt, now, params.cooldownGraceMs()) && !coolHeldByFlag(entry, player))
 			{
 				cool(bot, player, now);
 			}
@@ -1298,6 +1301,51 @@ public class HotColdHandoff
 		}
 	}
 
+	/** @return whether a flagged bot is kept live a while longer instead of cooled (same cap as its trip wait, from the same first-seen stamp) */
+	private boolean coolHeldByFlag(HotEntry entry, Player player)
+	{
+		final FlagTrainRules.Settings settings = FlagTrainRules.settings();
+		if (!settings.waitOutFlag() || (player.getPvpFlag() == 0))
+		{
+			return false;
+		}
+		final long wall = System.currentTimeMillis();
+		if (entry._flagSince == 0L)
+		{
+			entry._flagSince = wall;
+		}
+		return FlagTrainRules.holdTrip(true, entry._flagSince, wall, settings.waitMaxMs());
+	}
+
+	/**
+	 * A flagged (purple) hot bot keeps hunting instead of planning a town trip until the server clears the flag, but never longer than the
+	 * setting (the flag renews while it fights, so a bot in a long fight would never go). Wall clock: the flag is the server's, not the sim's.
+	 * @return whether the trip waits
+	 */
+	private boolean holdsForFlag(HotEntry entry, Player player, ColdBot bot, long now)
+	{
+		final FlagTrainRules.Settings settings = FlagTrainRules.settings();
+		if (!settings.waitOutFlag() || (player.getPvpFlag() == 0))
+		{
+			entry._flagSince = 0L;
+			entry._flagGaveUp = false;
+			return false;
+		}
+		final long wall = System.currentTimeMillis();
+		if (entry._flagSince == 0L)
+		{
+			entry._flagSince = wall;
+			bot.getDecisions().add(now, null, "Flagged for PvP: keeps hunting and stays out of town until the flag wears off");
+		}
+		final boolean hold = FlagTrainRules.holdTrip(true, entry._flagSince, wall, settings.waitMaxMs());
+		if (!hold && !entry._flagGaveUp)
+		{
+			entry._flagGaveUp = true;
+			bot.getDecisions().add(now, null, "Still flagged after " + (settings.waitMaxMs() / 1000L) + " s: goes to town anyway");
+		}
+		return hold;
+	}
+
 	/**
 	 * Phase 5 for a hot bot: the same decisions a cold bot makes ({@link ColdLife}), acted out by the live character. It
 	 * hunts until it decides to go to town, then casts a Scroll of Escape (or walks), runs its errands at the grocer and
@@ -1347,10 +1395,30 @@ public class HotColdHandoff
 			// Never plan a trip in the middle of a fight, nor right after going hot: every bot that went hot in one scan
 			// planned in the same tick, so a whole crowd read its Scroll of Escape together in front of the player. An archer
 			// out of arrows is the exception: it can only cast, so it plans its trip for more even in a fight (FPC-385).
-			if ((!phantoms.isLivingEngaged(player) || PhantomManager.isLivingOutOfArrows(player) || entry._planNow) && (now >= entry._planAfter))
+			final String note = phantoms.takeLivingNote(player); // a flag or train decision the live character made
+			if (note != null)
+			{
+				bot.getDecisions().add(now, null, note);
+			}
+			if (phantoms.takeLivingTrainEscape(player))
+			{
+				bot.setEmergencyTrip(true); // it ran from a train and has a scroll: the next plan takes it to town whatever it planned
+				entry._planAfter = now;
+			}
+			final boolean emergency = bot.isEmergencyTrip();
+			final boolean hold = !emergency && holdsForFlag(entry, player, bot, now);
+			if ((!phantoms.isLivingEngaged(player) || PhantomManager.isLivingOutOfArrows(player) || emergency || entry._planNow) && (now >= entry._planAfter))
 			{
 				entry._planNow = false;
-				step(entry, player, bot, life, now);
+				bot.setHoldTrip(hold); // the step still runs (quest rewards, class change, refills it can do), but plans no trip to town
+				try
+				{
+					step(entry, player, bot, life, now);
+				}
+				finally
+				{
+					bot.setHoldTrip(false);
+				}
 			}
 			return;
 		}
@@ -2850,6 +2918,8 @@ public class HotColdHandoff
 			return;
 		}
 		bot.setHotLock(true);
+		bot.setEmergencyTrip(false); // a train's leftovers do not follow it into a live life
+		bot.takeTrained();
 		bot.setPhase("hot");
 		bot.setUpdatedAt(now);
 		_dao.update(bot);
@@ -3356,6 +3426,8 @@ public class HotColdHandoff
 		if ((bot != null) && _orphans.add(id))
 		{
 			bot.setHotLock(true);
+			bot.setEmergencyTrip(false);
+			bot.takeTrained();
 			bot.setPhase("hot");
 			bot.setUpdatedAt(now);
 			bot.getDecisions().add(now, null, "Found its character still in the world with no owner (left over from a restart or a stop). Taking it back");
@@ -3582,6 +3654,8 @@ public class HotColdHandoff
 	 */
 	private void capture(ColdBot bot, Player player, long now)
 	{
+		bot.setEmergencyTrip(false); // asked and answered in one live() pass; never stale
+		bot.takeTrained(); // a hot bot is not rolled for a cold train
 		final int level = player.getLevel();
 		bot.setLevel(level);
 		bot.setExpIntoLevel(Math.max(0L, player.getExp() - ExperienceData.getInstance().getExpForLevel(level)));

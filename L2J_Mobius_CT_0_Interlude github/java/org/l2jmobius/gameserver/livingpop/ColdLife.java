@@ -1049,6 +1049,17 @@ public final class ColdLife
 
 	private static void hunt(ColdBot bot, long now, long elapsedMs, Context context, List<DecisionLog.Event> events)
 	{
+		// A train another bot towed onto this one (either cold model): rolled with its own death odds for the span the setting names.
+		final long trained = bot.takeTrained();
+		final Zone trainZone = (trained > 0L) ? context.catalog().zone(bot.getZone()) : null;
+		if ((trainZone != null) && (context.risk() != null) && !bot.isHotLock())
+		{
+			events.add(new DecisionLog.Event(null, "Monsters that another bot ran from came for it in " + trainZone.name()));
+			if (dies(bot, trainZone, now, trained, context, events))
+			{
+				return;
+			}
+		}
 		// Cold sim 4.0: the fight loop drank its potions, rested and rolled its deaths fight by fight; only the planning below runs.
 		if (bot.getColdModel() == 4)
 		{
@@ -1170,11 +1181,17 @@ public final class ColdLife
 		// Its off-hours (DowntimePercent): a hunter that has nothing else in town goes there anyway and hangs out (see finishErrands).
 		final long offUntil = (bot.getParty() == 0L) ? offDutyUntil(bot.getId(), now) : 0L;
 		final boolean offTrip = (offUntil - now) >= DOWNTIME_TRIP_MIN_MS; // a window nearly over is not worth a scroll or a fee
-		if (((plan.chosen().goal() == GoalPlanner.Goal.HUNT) && !offTrip) || (town == null))
+		final boolean emergency = bot.isEmergencyTrip(); // a hot bot that ran from a train wants town now, whatever the plan says
+		bot.setEmergencyTrip(false);
+		if (((plan.chosen().goal() == GoalPlanner.Goal.HUNT) && !offTrip && !emergency) || (town == null) || (bot.isHoldTrip() && !emergency)) // a flagged hot bot plans all but the trip
 		{
 			return;
 		}
-		if (plan.chosen().goal() == GoalPlanner.Goal.HUNT)
+		if (emergency && (plan.chosen().goal() == GoalPlanner.Goal.HUNT))
+		{
+			events.add(new DecisionLog.Event(null, "Ran from a train of monsters: heads to " + town.name() + " now"));
+		}
+		else if (plan.chosen().goal() == GoalPlanner.Goal.HUNT)
 		{
 			events.add(new DecisionLog.Event(null, "Its off-hours: stops hunting and heads to " + town.name() + " to hang out for about " + minutes(offUntil - now)));
 		}
@@ -1183,7 +1200,7 @@ public final class ColdLife
 		bot.setTown(town.name());
 		// On foot a bot heads straight for the shops; a scroll lands it at the town's arrival point.
 		final Point shops = shopsOf(town);
-		if (usesEscape(bot, town, context))
+		if ((emergency && (bot.getEscapes() > 0)) || usesEscape(bot, town, context)) // a bot that ran from a train reads its scroll, it does not walk back through it
 		{
 			bot.setEscapes(bot.getEscapes() - 1);
 			bot.setActivity(ESCAPING);

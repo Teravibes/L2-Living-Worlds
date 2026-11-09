@@ -65,6 +65,9 @@ public class ColdBot
 	private volatile long _lastResolvedAt;
 	private volatile long _nextResolveAt;
 	private volatile boolean _hotLock;
+	private volatile long _trainedMs; // danger towed onto this cold bot by another bot's flight, rolled at its next step; not saved
+	private volatile boolean _holdTrip; // a flagged hot bot: this step plans everything but a trip to town; not saved
+	private volatile boolean _emergencyTrip; // a trained hot bot wants town now (it ran out of fight); the next plan takes it; not saved
 	private long _questExp; // quest reward waiting for the live character of a hot bot (holdQuestReward); not saved
 	private long _questSp;
 	private volatile long _charId;
@@ -594,6 +597,40 @@ public class ColdBot
 		_questExp = 0L;
 		_questSp = 0L;
 		return reward;
+	}
+
+	/** Adds danger a train towed onto this cold bot, for its next step to roll with its own death odds. */
+	public synchronized void addTrained(long ms)
+	{
+		_trainedMs += ms;
+	}
+
+	/** @return the danger towed onto it since its last step, and forgets it */
+	public synchronized long takeTrained()
+	{
+		final long ms = _trainedMs;
+		_trainedMs = 0L;
+		return ms;
+	}
+
+	public boolean isHoldTrip()
+	{
+		return _holdTrip;
+	}
+
+	public void setHoldTrip(boolean holdTrip)
+	{
+		_holdTrip = holdTrip;
+	}
+
+	public boolean isEmergencyTrip()
+	{
+		return _emergencyTrip;
+	}
+
+	public void setEmergencyTrip(boolean emergencyTrip)
+	{
+		_emergencyTrip = emergencyTrip;
 	}
 
 	public void setHotLock(boolean hotLock)

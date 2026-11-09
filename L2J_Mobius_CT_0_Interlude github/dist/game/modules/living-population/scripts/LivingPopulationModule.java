@@ -31,6 +31,7 @@ import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.handler.CommunityBoardHandler;
 import org.l2jmobius.gameserver.handler.IParseBoardHandler;
 import org.l2jmobius.gameserver.handler.IVoicedCommandHandler;
+import org.l2jmobius.gameserver.livingpop.FlagTrainRules;
 import org.l2jmobius.gameserver.livingpop.LivingClock;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
@@ -214,6 +215,11 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setShotModel(context.config().getBoolean("ShotsFromHits", true), context.config().getDouble("MeleeAttackSeconds", 1.4), context.config().getDouble("BowAttackSeconds", 2.4), context.config().getDouble("CastSeconds", 2.2));
 		LivingSupplies.setArrowBatch(context.config().getLong("ArrowBatch", 2000L));
 		LivingPopulationManager.getInstance().setTownStockShops(context.config().getBoolean("TownStockShops", true));
+		FlagTrainRules.setSettings(new FlagTrainRules.Settings( //
+			context.config().getBoolean("FlagWaitOut", true), Math.max(0L, context.config().getLong("FlagWaitMaxSeconds", 180L)) * 1000L, //
+			context.config().getBoolean("FlagAvoidGuards", true), Math.max(0, context.config().getInt("FlagGuardRange", 900)), //
+			context.config().getBoolean("TrainReact", true), Math.max(1, context.config().getInt("TrainMinMobs", 4)), Math.max(1L, context.config().getLong("TrainFleeSeconds", 8L)) * 1000L, context.config().getBoolean("TrainFleeSteer", true), //
+			context.config().getBoolean("ColdTrains", false), Math.max(0, Math.min(100, context.config().getInt("ColdTrainPercent", 10))), Math.max(1L, context.config().getLong("ColdTrainMinutes", 10L)) * 60_000L));
 		LivingPopulationManager.getInstance().setFishing(context.config().getInt("BotFishingPercent", 5), context.config().getInt("BotFishingMinutes", 60), context.config().getInt("BotFishingChampionshipCatches", 20));
 		LivingPopulationManager.getInstance().setBotItems(context.config().getBoolean("BotItems", true), context.config().getInt("BotItemsFutureGearLevels", 5), context.config().getInt("BotItemsLoadPercent", 50), context.config().getInt("BotItemsTownAtPercent", 80));
 		LivingPopulationManager.getInstance().setTownStockHalfLife(context.config().getDouble("TownStockHalfLifeHours", 1.0));

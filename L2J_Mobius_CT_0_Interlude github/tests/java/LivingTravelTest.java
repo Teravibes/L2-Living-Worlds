@@ -3739,7 +3739,7 @@ public class LivingTravelTest
 		for (int level = 12; level <= 19; level++)
 		{
 			final int atLevel = level;
-			everyLevel &= waterZones.stream().anyMatch(z -> !z.isStarter() && (atLevel >= (z.minLevel() - 3)) && (atLevel <= z.lastLevel()));
+			everyLevel &= waterZones.stream().anyMatch(z -> !z.isStarter() && (atLevel >= (z.questFirst() - 3)) && (atLevel <= z.questLastLevel()));
 		}
 		check("Q159's Plague Zombie is huntable at every level 12 to 19 in zones the quest gate allows (" + waterZones.stream().map(ZoneCatalog.Zone::name).toList() + ")", everyLevel && waterZones.stream().noneMatch(ZoneCatalog.Zone::isStarter));
 		check("some quest hunts are fought on real spawns, the rest are drawn from their ground (" + reached + " of " + hunts + " real)", (reached > 0) && (reached < hunts));
@@ -3782,6 +3782,11 @@ public class LivingTravelTest
 		final ZoneChooser.Choice elsewhere = ZoneChooser.choose(new ZoneChooser.Situation(37, "Elf", null, avoidCatalog.town("T"), 1000L, null, 8, "Valley", false, false, null), avoidCatalog, null);
 		check("a bot avoiding a ground picks no area of it", (elsewhere != null) && "Plain".equals(elsewhere.zone().name()));
 		check("the catalog finds a zone and a ground's parts from maps built once", (parted.zone("Nowhere") == null) && (parted.zone(null) == null) && parted.groundOf("Nothing").isEmpty() && parted.monsterIds(parted.zone("Plain")).isEmpty());
+		// A zone that holds a quest monster serves the quest's levels beyond its band (questMin, questLast), and only for quests: its band and lastLevel stay.
+		final ZoneCatalog questy = ZoneCatalog.parse("<zones><zone name=\"Q\" minLevel=\"20\" maxLevel=\"24\" mobLevel=\"21.0\" questMin=\"13\" questLast=\"30\"><spot x=\"1\" y=\"1\" z=\"1\"/></zone><zone name=\"P\" minLevel=\"20\" maxLevel=\"24\" mobLevel=\"21.0\"><spot x=\"1\" y=\"1\" z=\"1\"/></zone></zones>");
+		check("questFirst and questLastLevel reach past the band for a quest zone and equal the band's for others",
+			(questy.zone("Q").questFirst() == 13) && (questy.zone("Q").questLastLevel() == 30) && (questy.zone("Q").minLevel() == 20) && (questy.zone("Q").lastLevel() == 26)
+				&& (questy.zone("P").questFirst() == 20) && (questy.zone("P").questLastLevel() == 26) && !questy.zone("Q").suits(15));
 		// A saved row: all five zone names it keeps (zone, farming, dry zone, the death and avoid zones) are moved; names that exist stay.
 		final ColdBot saved = bot(40, "Cruma Tower", 0L, 0L, 0L, 0);
 		saved.setFarming("Ivory Tower");

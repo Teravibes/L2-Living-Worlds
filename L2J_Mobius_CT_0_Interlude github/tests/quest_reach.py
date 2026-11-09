@@ -16,7 +16,8 @@ def last_level(zone):
     mob = float(zone.get("mobLevel") or 0)
     if zone.get("starterRace"):
         return int(zone.get("maxLevel"))
-    return int(mob + OUTGROWN_GAP) if mob > 0 else int(zone.get("maxLevel")) + OUTLEVEL_SLACK
+    last = int(mob + OUTGROWN_GAP) if mob > 0 else int(zone.get("maxLevel")) + OUTLEVEL_SLACK
+    return max(last, int(zone.get("questLast") or 0))  # ZoneCatalog.Zone.questLastLevel
 
 
 def islands_of(zones_xml):
@@ -35,7 +36,7 @@ def zones_of(zones_xml):
     """name -> (ground, minLevel, lastLevel, starterRace or None, listed monster ids, spots)."""
     out = {}
     for z in ET.fromstring(zones_xml).iter("zone"):
-        out[z.get("name")] = (z.get("ground") or z.get("name"), int(z.get("minLevel")), last_level(z), z.get("starterRace"), {int(m.get("npcId")) for m in z.iter("monster")}, [(int(s.get("x")), int(s.get("y"))) for s in z.iter("spot")])
+        out[z.get("name")] = (z.get("ground") or z.get("name"), min(int(z.get("minLevel")), int(z.get("questMin") or 99)), last_level(z), z.get("starterRace"), {int(m.get("npcId")) for m in z.iter("monster")}, [(int(s.get("x")), int(s.get("y"))) for s in z.iter("spot")])
     return out
 
 

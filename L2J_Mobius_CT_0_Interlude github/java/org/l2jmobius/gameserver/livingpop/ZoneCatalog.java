@@ -183,7 +183,7 @@ public final class ZoneCatalog
 	 *            groups them where something must treat the place as one ({@link ZoneCatalog#groundOf})
 	 * @param description a few words the owner wrote about this part ("past the first rock pillars"), empty when none
 	 */
-	public record Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel, String ground, String description)
+	public record Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel, String ground, String description, int questMin, int questLast)
 	{
 		/**
 		 * How far above its monsters' average level a bot hunts a zone before it has outgrown it (FPC-301). Past 5 levels
@@ -196,6 +196,25 @@ public final class ZoneCatalog
 		{
 			ground = ((ground == null) || ground.isEmpty()) ? name : ground;
 			description = (description == null) ? "" : description;
+		}
+
+		public Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel, String ground, String description)
+		{
+			this(name, minLevel, maxLevel, starterRace, teleports, spots, monsters, mobLevel, ground, description, 0, 0);
+		}
+
+		/**
+		 * @return the lowest level a bot hunts here for a quest: its band's, or lower when the quest monsters it holds serve lower levels (0 in zones.xml means none; see tools/build_living_zones.py serve_quests)
+		 */
+		public int questFirst()
+		{
+			return (questMin > 0) ? Math.min(minLevel, questMin) : minLevel;
+		}
+
+		/** @return the highest level a bot hunts here for a quest: {@link #lastLevel()}, or higher when the quest monsters it holds serve higher levels */
+		public int questLastLevel()
+		{
+			return Math.max(lastLevel(), questLast);
 		}
 
 		public Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel, String ground)
@@ -903,7 +922,7 @@ public final class ZoneCatalog
 				}
 				final String race = element.getAttribute("starterRace");
 				final String mobLevel = element.getAttribute("mobLevel");
-				zones.add(new Zone(element.getAttribute("name"), Integer.parseInt(element.getAttribute("minLevel")), Integer.parseInt(element.getAttribute("maxLevel")), race.isEmpty() ? null : race, List.copyOf(teleports), List.copyOf(spots), List.copyOf(monsters), mobLevel.isEmpty() ? 0.0 : Double.parseDouble(mobLevel), element.getAttribute("ground"), element.getAttribute("description")));
+				zones.add(new Zone(element.getAttribute("name"), Integer.parseInt(element.getAttribute("minLevel")), Integer.parseInt(element.getAttribute("maxLevel")), race.isEmpty() ? null : race, List.copyOf(teleports), List.copyOf(spots), List.copyOf(monsters), mobLevel.isEmpty() ? 0.0 : Double.parseDouble(mobLevel), element.getAttribute("ground"), element.getAttribute("description"), element.getAttribute("questMin").isEmpty() ? 0 : Integer.parseInt(element.getAttribute("questMin")), element.getAttribute("questLast").isEmpty() ? 0 : Integer.parseInt(element.getAttribute("questLast"))));
 			}
 		}
 		return new ZoneCatalog(towns, zones, islands);

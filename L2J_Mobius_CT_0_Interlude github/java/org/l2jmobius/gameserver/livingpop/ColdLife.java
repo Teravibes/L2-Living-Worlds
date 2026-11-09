@@ -3180,7 +3180,7 @@ public final class ColdLife
 		final java.util.Set<Integer> targets = QuestBook.targets(quest, progress);
 		for (Zone zone : context.catalog().zones())
 		{
-			if (zone.isStarter() ? (!zone.starterRace().equals(bot.getRace()) || (bot.getLevel() > zone.maxLevel())) : ((bot.getLevel() < (zone.minLevel() - 3)) || (bot.getLevel() > zone.lastLevel())))
+			if (zone.isStarter() ? (!zone.starterRace().equals(bot.getRace()) || (bot.getLevel() > zone.maxLevel())) : ((bot.getLevel() < (zone.questFirst() - 3)) || (bot.getLevel() > zone.questLastLevel())))
 			{
 				continue;
 			}

@@ -40,24 +40,24 @@ ZONE	Dark Forest, Center: Area 6	8	10	9.5	241	54.7	40.4	23.9	9.6	45.0	1	53	342	4
 ZONE	Dark Forest, Center: Area 7	8	10	8.5	213	54.4	40.2	21.0	8.1	45.0	1	0	304	2.5	278	6.45	0.0
 ZONE	Immortal Plateau, Northern Region: Area 3	8	10	9.0	226	53.2	39.3	22.9	9.2	11.4	1	0	321	4.8	278	4.4	0.0
 ZONE	Obelisk of Victory: Area 3	8	10	9.2	233	57.0	42.1	22.1	8.4	33.0	1	36	330	9.0	278	1.1	0.0
-ZONE	Immortal Plateau, Northern Region: Area 1	8	12	13.1	342	75.6	75.4	28.9	10.3	31.8	1	0	535	3.5	278	5.6	0.0
-ZONE	Immortal Plateau, Northern Region: Area 2	8	12	13.0	340	74.9	73.3	28.8	10.3	34.6	1	0	526	3.2	278	5.87	0.0
-ZONE	Immortal Plateau, Northern Region: Area 4	8	12	13.0	340	74.9	73.3	28.8	10.3	51.9	1	0	526	3.2	278	5.87	0.0
 ZONE	Immortal Plateau, Northern Region: Area 5	9	11	9.8	251	58.0	42.9	23.6	9.2	45.7	1	0	347	4.8	278	4.4	0.0
 ZONE	Obelisk of Victory: Area 1	9	11	9.2	234	59.2	44.8	21.4	7.8	9.3	2	0	241	7.9	278	1.93	0.0
 ZONE	Dark Forest: Area 1	9	12	11.2	296	59.5	44.0	28.5	11.7	60.0	1	30	404	4.3	278	4.84	0.0
 ZONE	Dark Forest: Area 2	9	12	10.5	274	59.7	44.1	25.7	10.1	69.0	1	26	378	2.5	278	6.5	0.0
-ZONE	Obelisk of Victory: Area 4	9	12	11.0	287	58.3	43.1	28.0	11.5	30.0	1	100	400	9.0	278	1.1	0.0
 ZONE	Elven Forest: Area 4	10	12	8.0	197	55.8	45.4	18.9	6.8	0.3	1	0	0	4.8	278	4.4	0.0
-ZONE	Elven Forest: Area 1	10	13	11.9	314	73.5	54.3	25.3	8.7	68.0	2	35	428	4.8	278	4.4	0.0
-ZONE	Elven Forest: Area 3	10	13	12.0	316	73.7	54.5	25.4	8.7	68.0	2	41	430	4.8	278	4.4	0.0
-ZONE	Elven Forest: Area 2	10	14	13.1	341	76.3	56.4	28.7	10.2	108.0	3	44	469	4.8	278	4.4	0.0
+ZONE	Immortal Plateau, Northern Region: Area 1	10	12	13.1	342	75.6	75.4	28.9	10.3	31.8	1	0	535	3.5	278	5.6	0.0
+ZONE	Immortal Plateau, Northern Region: Area 2	10	12	13.0	340	74.9	73.3	28.8	10.3	34.6	1	0	526	3.2	278	5.87	0.0
+ZONE	Immortal Plateau, Northern Region: Area 4	10	12	13.0	340	74.9	73.3	28.8	10.3	51.9	1	0	526	3.2	278	5.87	0.0
+ZONE	Obelisk of Victory: Area 4	10	12	11.0	287	58.3	43.1	28.0	11.5	30.0	1	100	400	9.0	278	1.1	0.0
 ZONE	Abandoned Coal Mines: Area 2	11	13	11.6	305	67.3	57.4	26.8	10.1	24.7	8	21	370	3.4	278	5.66	0.0
 ZONE	Abandoned Coal Mines: Area 3	11	13	11.6	303	68.2	62.4	26.1	9.6	15.9	6	11	378	4.2	278	4.89	0.0
+ZONE	Elven Forest: Area 1	11	13	11.9	314	73.5	54.3	25.3	8.7	68.0	2	35	428	4.8	278	4.4	0.0
+ZONE	Elven Forest: Area 3	11	13	12.0	316	73.7	54.5	25.4	8.7	68.0	2	41	430	4.8	278	4.4	0.0
 ZONE	Singing Waterfall: Area 2	11	13	11.4	301	66.9	49.4	25.9	9.7	24.0	1	38	412	4.8	278	4.4	0.0
 ZONE	School of Dark Arts (Upper Floors): Area 1	11	14	12.7	333	64.6	47.7	32.5	13.4	36.0	8	50	383	2.3	278	6.69	0.0
 ZONE	Abandoned Coal Mines, Center: Area 2	11	16	12.6	331	68.7	55.7	30.8	12.1	58.2	8	27	400	3.3	278	5.73	0.0
 ZONE	Altar of Rites: Area 1	11	17	13.0	343	71.5	71.1	31.1	11.9	21.3	8	12	279	4.8	278	4.4	0.0
+ZONE	Elven Forest: Area 2	12	14	13.1	341	76.3	56.4	28.7	10.2	108.0	3	44	469	4.8	278	4.4	0.0
 ZONE	School of Dark Arts (Upper Floors): Area 2	12	14	15.2	397	70.4	52.0	41.7	17.9	11.2	7	58	458	4.0	278	5.13	0.0
 ZONE	School of Dark Arts (Upper Floors): Area 3	12	14	15.0	390	69.6	51.5	40.7	17.4	9.0	5	44	449	3.7	278	5.38	0.0
 ZONE	Swampland: Area 3	12	14	13.0	339	63.7	100.4	33.7	14.1	15.0	3	0	654	4.8	278	4.4	0.0
@@ -70,7 +70,6 @@ ZONE	Talking Island, Western Territory (Northern Area): Area 1	13	15	14.4	375	75
 ZONE	Talking Island, Western Territory (Northern Area): Area 2	13	15	13.4	350	74.5	107.0	30.6	11.3	21.0	1	0	676	4.8	278	4.4	0.0
 ZONE	Talking Island, Western Territory (Northern Area): Area 3	13	15	13.4	349	74.4	106.8	30.6	11.3	36.0	1	0	675	4.8	278	4.4	0.0
 ZONE	Western Mining Zone (Central Shore): Area 1	13	15	14.0	364	66.6	49.2	37.0	15.7	18.0	2	0	498	4.8	278	4.4	0.0
-ZONE	Altar of Rites: Area 2	13	18	16.8	441	77.0	62.4	47.4	20.3	33.3	8	50	611	4.8	278	4.4	0.0
 ZONE	Fellmere Harvesting Grounds: Area 1	14	16	14.8	386	70.0	51.8	39.7	16.8	43.2	8	33	532	6.2	278	3.3	0.0
 ZONE	Fellmere Harvesting Grounds: Area 3	14	16	15.0	390	69.6	109.7	40.7	17.4	2.0	1	0	755	4.8	278	4.4	0.0
 ZONE	Fellmere Harvesting Grounds: Area 4	14	16	15.0	390	69.6	51.4	40.7	17.4	4.8	2	0	534	4.8	278	4.4	0.0
@@ -93,6 +92,7 @@ ZONE	Abandoned Coal Mines: Area 1	15	17	17.7	468	85.4	78.1	48.2	19.7	24.7	8	0	59
 ZONE	Elven Ruins: Area 2	15	17	14.3	374	72.1	71.3	36.5	14.9	1.8	2	33	486	6.0	278	3.67	0.0
 ZONE	Frozen Waterfall: Area 1	15	17	15.8	411	75.6	55.9	41.9	17.4	48.3	1	25	577	4.8	278	4.4	0.0
 ZONE	Elven Ruins: Area 1	15	20	18.5	672	82.4	61.1	56.1	24.6	24.7	8	62	736	7.6	278	2.28	0.0
+ZONE	Altar of Rites: Area 2	16	18	16.8	441	77.0	62.4	47.4	20.3	33.3	8	50	611	4.8	278	4.4	0.0
 ZONE	Evil Hunting Grounds: Area 3	16	19	17.4	460	76.7	59.1	49.5	21.1	38.0	8	26	624	2.8	278	6.25	0.0
 ZONE	Cave of Trials: Area 3	17	19	15.0	390	69.6	51.4	40.7	17.4	0.9	1	100	454	4.8	278	4.4	0.0
 ZONE	Evil Hunting Grounds: Area 2	17	19	18.0	477	95.7	70.8	44.2	16.1	4.0	2	0	640	0.0	278	8.8	0.0
@@ -136,7 +136,6 @@ ZONE	Langk Lizardman Dwellings: Area 3	19	22	18.8	504	89.3	66.0	53.3	21.8	15.0	3
 ZONE	Ruins of Agony: Area 1	19	22	21.0	576	108.7	80.3	57.8	21.7	10.0	4	40	780	1.9	278	7.04	0.0
 ZONE	Ruins of Despair: Area 1	19	22	20.3	553	89.2	111.8	64.7	28.6	66.0	8	42	938	5.3	278	4.0	0.0
 ZONE	Ruins of Despair: Area 2	19	22	20.5	560	88.1	65.1	67.1	30.2	6.0	2	0	750	4.8	278	4.4	0.0
-ZONE	School of Dark Arts (Lower Floors): Area 2	19	22	21.7	600	93.4	69.8	73.0	32.9	9.2	7	89	604	4.8	278	4.4	0.0
 ZONE	Langk Lizardman Dwellings: Area 1	19	24	21.9	609	106.9	80.2	65.2	25.7	93.0	8	42	826	5.2	278	4.08	0.0
 ZONE	Abandoned Camp: Area 5	20	22	21.0	576	98.7	72.9	63.3	26.0	2.2	1	0	787	0.0	278	8.8	0.0
 ZONE	Abandoned Camp: Area 6	20	22	21.0	576	98.7	72.9	63.3	26.0	2.2	1	0	787	0.0	278	8.8	0.0
@@ -144,6 +143,7 @@ ZONE	Mithril Mines, Center: Area 1	20	22	20.3	552	87.3	64.5	65.7	29.5	39.0	8	100
 ZONE	Mithril Mines, Center: Area 6	20	22	20.4	557	87.6	65.2	66.2	29.7	37.5	8	100	654	4.9	278	4.27	0.0
 ZONE	Mithril Mines: Area 1	20	22	20.4	554	87.5	64.7	66.0	29.7	79.5	8	100	650	4.8	278	4.4	0.0
 ZONE	Ruins of Despair: Area 4	20	22	21.0	576	108.6	80.2	57.6	21.6	3.0	1	0	764	4.8	278	4.4	0.0
+ZONE	School of Dark Arts (Lower Floors): Area 2	20	22	21.7	600	93.4	69.8	73.0	32.9	9.2	7	89	604	4.8	278	4.4	0.0
 ZONE	Abandoned Camp: Area 1	21	23	20.9	575	98.1	72.9	64.2	27.0	33.1	8	0	736	3.1	278	5.97	0.0
 ZONE	Abandoned Camp: Area 2	21	23	22.4	627	105.6	78.1	71.6	30.1	51.4	8	10	848	4.8	278	4.4	0.0
 ZONE	Abandoned Camp: Area 7	21	23	22.0	612	93.6	69.2	75.8	34.6	3.0	1	0	821	4.8	278	4.4	0.0

@@ -162,6 +162,15 @@ public final class BotLottery
 		return list;
 	}
 
+	/** module.ini BotLottery: off, no gambler buys a lottery ticket (a ticket it holds is still checked and paid). */
+	private static volatile boolean _enabled = true;
+
+	/** @param on module.ini BotLottery */
+	public static void setEnabled(boolean on)
+	{
+		_enabled = on;
+	}
+
 	/**
 	 * One town visit of a gambler: a held ticket is dropped (item deleted, nothing paid) when it is stale, from a reset lottery or
 	 * gone from the bot; one whose draw is over is claimed (the server's prize joins the purse, the item is deleted); then a gambler
@@ -228,6 +237,10 @@ public final class BotLottery
 				EconomyLedger.get().money(EconomyLedger.Flow.LOTTERY_PRIZES, bot, town, prize);
 			}
 			events.add(new DecisionLog.Event(null, "Checked its lottery ticket for draw " + held[0] + " in " + town + ": " + ((prize > 0L) ? ("won " + DecisionLog.num(prize) + " adena") : "nothing")));
+		}
+		if (!_enabled)
+		{
+			return;
 		}
 		final long price = desk.price();
 		if ((random.nextInt(100) >= VISIT_PERCENT) || !affordable(price, spare) || (bot.getAdena() < price))

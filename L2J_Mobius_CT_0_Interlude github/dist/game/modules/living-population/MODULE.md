@@ -580,6 +580,12 @@ Sateya also crafts armor and weapons, on order. It runs after the shots: when th
 
 - **Staying cold.** Sateya is a live character only while she hunts or walks to her zone: her town business and trips run cold, so a player walking up to her cannot break one. If she is live when she leaves the hunt, she cools.
 
+## Lottery (BotLottery)
+About 8 in 100 bots have a gambling streak (`BotLottery.isGambler`).
+- **Cold and hot.** On a town visit (a ticket seller town) a gambler with no ticket rolls 20 in 100, and buys one ticket of at most 2 in 100 of its spare adena at the server's price, with five picked numbers. The ticket is a real Lottery Ticket item (a stored row of the bot's own character when cold, an item on the live character when hot), so the server's draw counts it and the price joins the jackpot; a prize is paid by the server's `checkTicket` rules once the draw is over. One ticket at a time. A ticket from a reset lottery, gone from the bag, or older than 14 days is dropped unpaid. The bag sweep keeps a gambler's ticket.
+- **Switch.** `BotLottery` in `config/module.ini` (default `True`); off, no gambler buys a ticket, and one it holds is still checked and paid.
+- **Shortcuts.** Blocking database calls on the cold tick (about 3 queries per gambler visit); a ticket of the first version without an item id is dropped.
+
 ## Raid parties
 
 Raid bosses are hunted by the cold bots themselves, no bot decides it. Every `RaidCheckMinutes` the module looks at each raid boss of `RaidMinLevel` to `RaidMaxLevel` that is up, highest level first. It builds a team from the cold bots that are hunting, have a Scroll of Escape and are `RaidLevelsBelow` below to `RaidLevelsAbove` (8) above the boss's level (never more than 8 while the server gives the raid curse, which strikes 9 or more levels above a boss): the sturdiest tank, the best healer and buffer, then the strongest damage dealers, the smallest party of `RaidMinParty` to `RaidMaxParty` that clears `RaidMinWinChance`. If none does, the boss waits.

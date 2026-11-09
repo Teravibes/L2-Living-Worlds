@@ -453,6 +453,14 @@ public class LivingPopulationManager
 		_townStockShops = on;
 	}
 
+	private volatile boolean _botDyes = true;
+
+	/** @param on module.ini BotDyes: whether bots draw and drop hennas at a Symbol Maker (off: the Context has no henna list, so cold and hot do none; worn symbols stay) */
+	public void setBotDyes(boolean on)
+	{
+		_botDyes = on;
+	}
+
 	private boolean _exportOn;
 	private long _exportSampleMs;
 	private long _exportMaxBytes;
@@ -4033,7 +4041,7 @@ public class LivingPopulationManager
 		};
 		final Map<String, Integer> occupancy = (travel || (_respawnLimit && combat.enabled())) ? zoneOccupancy() : null;
 		_tickOccupancy = occupancy;
-		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : new MerchantWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep()), _storage, _quests, maxLevel, (_questBook == null) ? null : new ColdLife.Quests(_questBook, _questMax, _questBonus), HennaBook.INSTANCE) : null;
+		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : new MerchantWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep()), _storage, _quests, maxLevel, (_questBook == null) ? null : new ColdLife.Quests(_questBook, _questMax, _questBonus), _botDyes ? HennaBook.INSTANCE : null) : null;
 		_handoff.setLife(life); // hot bots make the same decisions, acted out by their live characters
 		final boolean directing = (_raids != null) && (life != null) && (_gear != null) && combat.enabled();
 		if ((_raids != null) && (directing == _raidsIdle))

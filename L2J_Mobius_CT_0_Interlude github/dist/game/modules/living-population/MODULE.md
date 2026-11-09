@@ -594,6 +594,13 @@ Raid bosses are hunted by the cold bots themselves, no bot decides it. Every `Ra
 - **Minions come back**: in every raid a killed minion returns as the server brings it back (NPC.ini `CustomMinionsRespawnTime`, else `RaidMinionRespawnTime`), so the party re-kills it during a long fight; minions that heal their boss add their healing.
 - **Experience in a command channel** goes to each party by its share of the damage, then is split with that party's bonus.
 
+### Dimensional Rift runs (`BotDimensionalRift`)
+
+Switch: `BotDimensionalRift` (True). Off: no party plans a rift run; a run already under way finishes.
+- Cold: now and then (`DimensionalRifts.RUN_CHANCE` of the raid director's checks) a party of enough free Dimensional Fragment holders of one area's level band pays the area's entry cost (the server's `General.ini` costs and minimum party), is checked on paper against the real room monsters (`RaidPlanner.fightWaves`) and, when its win chance clears the raid bar, fights the rooms for their jump timers. Fragments are paid at entry, or refunded when the entry fails. With no fragment source, no bot ever qualifies, so the feature stays dormant. No runs at a fast sim clock (the jump timers are wall time).
+- Hot: a live bot never starts a run and is not drawn into one; Real players and phantoms in the rift are the server's own.
+- Shortcuts: only cold bots are sent, nothing walks to the Ziggurat, and room chests, invader skills and respawns inside a room are not modeled; upgrade with a live runner into `DimensionalRiftManager.start`.
+
 ### Needs a live test
 
 Gear crafting and the player requests also need a live test, in particular: a craft resumed after a restart, the refund when a player or hunter does not pay, the 10-minute question to a player and its yes/no, the `trade` distance check, a live hunter paying for its piece, and the 4 to 10 order streak and the rest after it.

@@ -4151,6 +4151,14 @@ public final class ColdLife
 		return (count == 1L) ? flute : 0;
 	}
 
+	private static volatile boolean _striders = true; // module.ini BotStriders
+
+	/** @param on module.ini BotStriders: whether a bot with a grown hatchling takes Q421 and gets its strider */
+	public static void setStriders(boolean on)
+	{
+		_striders = on;
+	}
+
 	/**
 	 * @param bot the bot
 	 * @return whether it starts Q421 now: it chose a hatchling (never a wolf), earned its flute (pet quest done), is level 45, its pet is level 55 and it
@@ -4158,7 +4166,7 @@ public final class ColdLife
 	 */
 	public static boolean wantsStrider(ColdBot bot)
 	{
-		return PET_DONE.equals(bot.getPetRun()) && petIsHatchling(bot.getId()) && (bot.getLevel() >= 45) && (bot.getPetLevel() >= 55) && (fluteOf(bot) != 0) && !bot.questDone(421);
+		return _striders && PET_DONE.equals(bot.getPetRun()) && petIsHatchling(bot.getId()) && (bot.getLevel() >= 45) && (bot.getPetLevel() >= 55) && (fluteOf(bot) != 0) && !bot.questDone(421);
 	}
 
 	/**

@@ -292,6 +292,13 @@ dropped on the bot's next town visit. The text below describes the book for ques
   like any other weapon. Event and NPC items stay out. The GM shop gear lists, which decide all other gear, have none.
 - **Not yet.** No trips to another town only to hand in a quest, no delivery or talk quests, nothing above level 25.
 
+## Striders (BotStriders)
+A bot that took a hatchling in its pet quest (`PetQuestChance`) keeps it grown: at bot level 45 and a pet level of 55 it runs Q421 Little Wing's Big Adventure in the same pet slot (after a class change that is due).
+- **Cold.** The quest is walked from `pet_quests.tsv`; on the last step `ColdLife.striderSwap` takes the Dragonflute from the row and gives the Dragon Bugle (flute id + 922), and marks Q421 done. The pet's level and experience stay as they were.
+- **Hot.** The live character walks the same quest; at the end `HotColdHandoff.giveQuestReward` swaps the live flute for the bugle (with the hatchling put away) and marks it done only when the swap really happens. A missing live flute leaves it undone. Bugles ride with the character like flutes and collars.
+- **Switch.** `BotStriders` in `config/module.ini` (default `True`): off, no bot starts Q421. Needs `PetQuestChance` above 0.
+- **Shortcuts.** The strider is no fighting pet in the cold model; a bot holding both a collar and a bugle syncs the collar (one pet slot); a bugle given while a non-pet servitor is out gets no level or pets row.
+
 ## Real bot parties
 
 - **Who.** A bot that wants a group (healers always, others by the level chance of `ColdParty`, or once hunting alone

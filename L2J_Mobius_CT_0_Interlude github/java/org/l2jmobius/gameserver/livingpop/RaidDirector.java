@@ -280,6 +280,15 @@ public final class RaidDirector
 		_config = config;
 	}
 
+	/** Whether cold parties plan Dimensional Rift runs (module.ini BotDimensionalRift); a run already under way finishes. */
+	private static volatile boolean _riftRuns = true;
+
+	/** @param on module.ini BotDimensionalRift */
+	public static void setRiftRuns(boolean on)
+	{
+		_riftRuns = on;
+	}
+
 	/** @param areas the Dimensional Rift areas cold parties may run (Kind.RIFT, one per area) */
 	public synchronized void setRifts(List<BossInfo> areas)
 	{
@@ -424,7 +433,10 @@ public final class RaidDirector
 			}
 		}
 		final List<BossInfo> bosses = new ArrayList<>(_bosses);
-		bosses.addAll(_rifts); // a stated choice: rift areas sort in with the world bosses by level, so a rift can take bots before lower-level bosses are considered
+		if (_riftRuns)
+		{
+			bosses.addAll(_rifts); // a stated choice: rift areas sort in with the world bosses by level, so a rift can take bots before lower-level bosses are considered
+		}
 		bosses.sort((x, y) -> Integer.compare(y.level(), x.level())); // the best loot first
 		for (ClanRaid clan : new ArrayList<>(_clanRaids.values()))
 		{

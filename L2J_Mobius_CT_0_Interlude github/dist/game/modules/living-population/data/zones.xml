@@ -6337,4 +6337,549 @@
 		<monster npcId="20941" count="4" />
 		<monster npcId="20944" count="6" />
 	</zone>
+	<zone name="Dark Elf Imp Fields: Area 1" minLevel="5" maxLevel="7" mobLevel="5.3" ground="Dark Elf Imp Fields" questLast="12">
+		<teleport town="Gludio" x="9716" y="15502" z="-4500" fee="10000" />
+		<teleport town="Orc Village" x="9716" y="15502" z="-4500" fee="13000" />
+		<teleport town="Gludin Village" x="9709" y="15566" z="-4568" fee="16000" />
+		<teleport town="Dwarven Village" x="9716" y="15502" z="-4500" fee="22000" />
+		<teleport town="Talking Island Village" x="9716" y="15502" z="-4500" fee="24000" />
+		<spot x="19946" y="6930" z="-3485" />
+		<monster npcId="20003" count="4" />
+		<monster npcId="20004" count="3" />
+		<monster npcId="20005" count="2" />
+		<monster npcId="20456" count="3" />
+	</zone>
+	<zone name="Dark Elf Imp Fields: Area 2" minLevel="5" maxLevel="7" mobLevel="5.8" ground="Dark Elf Imp Fields" questLast="12">
+		<teleport town="Gludio" x="9716" y="15502" z="-4500" fee="10000" />
+		<teleport town="Orc Village" x="9716" y="15502" z="-4500" fee="13000" />
+		<teleport town="Gludin Village" x="9709" y="15566" z="-4568" fee="16000" />
+		<teleport town="Dwarven Village" x="9716" y="15502" z="-4500" fee="22000" />
+		<teleport town="Talking Island Village" x="9716" y="15502" z="-4500" fee="24000" />
+		<spot x="25164" y="5511" z="-3563" />
+		<monster npcId="20004" count="4" />
+		<monster npcId="20005" count="4" />
+		<monster npcId="20456" count="3" />
+	</zone>
+	<zone name="Dark Elf Imp Fields: Area 3" minLevel="5" maxLevel="7" mobLevel="6.3" ground="Dark Elf Imp Fields" questLast="12">
+		<teleport town="Gludio" x="9716" y="15502" z="-4500" fee="10000" />
+		<teleport town="Orc Village" x="9716" y="15502" z="-4500" fee="13000" />
+		<teleport town="Gludin Village" x="9709" y="15566" z="-4568" fee="16000" />
+		<teleport town="Dwarven Village" x="9716" y="15502" z="-4500" fee="22000" />
+		<teleport town="Talking Island Village" x="9716" y="15502" z="-4500" fee="24000" />
+		<spot x="29788" y="7489" z="-3563" />
+		<monster npcId="20003" count="2" />
+		<monster npcId="20004" count="3" />
+		<monster npcId="20005" count="5" />
+	</zone>
+	<zone name="Dion Grizzly Plains: Area 1" minLevel="19" maxLevel="21" mobLevel="22.0" ground="Dion Grizzly Plains">
+		<teleport town="Gludio" x="15671" y="142994" z="-2704" fee="3400" />
+		<teleport town="Giran" x="15671" y="142994" z="-2704" fee="6800" />
+		<teleport town="Heine" x="15472" y="142880" z="-2699" fee="12000" />
+		<teleport town="Oren" x="15671" y="142994" z="-2704" fee="33000" />
+		<teleport town="Aden" x="15671" y="142994" z="-2704" fee="52000" />
+		<teleport town="Rune" x="15671" y="142994" z="-2704" fee="57000" />
+		<teleport town="Goddard" x="15671" y="142994" z="-2704" fee="71000" />
+		<teleport town="Schuttgart" x="15671" y="142994" z="-2704" fee="88000" />
+		<spot x="18327" y="141472" z="-3214" />
+		<monster npcId="20265" count="1" />
+	</zone>
+	<zone name="Dion Grizzly Plains: Area 2" minLevel="19" maxLevel="21" mobLevel="21.4" ground="Dion Grizzly Plains">
+		<teleport town="Gludio" x="15671" y="142994" z="-2704" fee="3400" />
+		<teleport town="Giran" x="15671" y="142994" z="-2704" fee="6800" />
+		<teleport town="Heine" x="15472" y="142880" z="-2699" fee="12000" />
+		<teleport town="Oren" x="15671" y="142994" z="-2704" fee="33000" />
+		<teleport town="Aden" x="15671" y="142994" z="-2704" fee="52000" />
+		<teleport town="Rune" x="15671" y="142994" z="-2704" fee="57000" />
+		<teleport town="Goddard" x="15671" y="142994" z="-2704" fee="71000" />
+		<teleport town="Schuttgart" x="15671" y="142994" z="-2704" fee="88000" />
+		<spot x="21700" y="142373" z="-3442" />
+		<spot x="25823" y="138221" z="-3307" />
+		<spot x="19370" y="137122" z="-3553" />
+		<spot x="25156" y="141530" z="-3058" />
+		<spot x="22585" y="138405" z="-3486" />
+		<spot x="20544" y="139791" z="-3528" />
+		<spot x="17706" y="138656" z="-3304" />
+		<spot x="23092" y="140431" z="-3399" />
+		<monster npcId="20062" count="6" />
+		<monster npcId="20147" count="2" />
+		<monster npcId="20203" count="7" />
+		<monster npcId="20224" count="2" />
+		<monster npcId="20265" count="5" />
+		<monster npcId="20291" count="6" />
+		<monster npcId="20292" count="1" />
+	</zone>
+	<zone name="Dion Grizzly Plains: Area 3" minLevel="19" maxLevel="21" mobLevel="21.0" ground="Dion Grizzly Plains">
+		<teleport town="Gludio" x="15671" y="142994" z="-2704" fee="3400" />
+		<teleport town="Giran" x="15671" y="142994" z="-2704" fee="6800" />
+		<teleport town="Heine" x="15472" y="142880" z="-2699" fee="12000" />
+		<teleport town="Oren" x="15671" y="142994" z="-2704" fee="33000" />
+		<teleport town="Aden" x="15671" y="142994" z="-2704" fee="52000" />
+		<teleport town="Rune" x="15671" y="142994" z="-2704" fee="57000" />
+		<teleport town="Goddard" x="15671" y="142994" z="-2704" fee="71000" />
+		<teleport town="Schuttgart" x="15671" y="142994" z="-2704" fee="88000" />
+		<spot x="21185" y="147206" z="-3419" />
+		<spot x="19516" y="147261" z="-3399" />
+		<spot x="19898" y="148082" z="-3394" />
+		<monster npcId="20147" count="1" />
+		<monster npcId="20203" count="1" />
+		<monster npcId="20224" count="1" />
+	</zone>
+	<zone name="Dion Grizzly Plains: Area 4" minLevel="19" maxLevel="21" mobLevel="22.1" ground="Dion Grizzly Plains">
+		<teleport town="Gludio" x="15671" y="142994" z="-2704" fee="3400" />
+		<teleport town="Giran" x="15671" y="142994" z="-2704" fee="6800" />
+		<teleport town="Heine" x="15472" y="142880" z="-2699" fee="12000" />
+		<teleport town="Oren" x="15671" y="142994" z="-2704" fee="33000" />
+		<teleport town="Aden" x="15671" y="142994" z="-2704" fee="52000" />
+		<teleport town="Rune" x="15671" y="142994" z="-2704" fee="57000" />
+		<teleport town="Goddard" x="15671" y="142994" z="-2704" fee="71000" />
+		<teleport town="Schuttgart" x="15671" y="142994" z="-2704" fee="88000" />
+		<spot x="22926" y="144348" z="-3355" />
+		<spot x="26843" y="140108" z="-3015" />
+		<spot x="22408" y="147650" z="-3267" />
+		<spot x="26722" y="143141" z="-2853" />
+		<spot x="24206" y="142218" z="-3164" />
+		<spot x="25426" y="144866" z="-3121" />
+		<spot x="23996" y="145995" z="-3450" />
+		<spot x="27500" y="141882" z="-2822" />
+		<monster npcId="20062" count="5" />
+		<monster npcId="20147" count="1" />
+		<monster npcId="20203" count="1" />
+		<monster npcId="20224" count="6" />
+		<monster npcId="20265" count="3" />
+		<monster npcId="20291" count="1" />
+	</zone>
+	<zone name="Dion Grizzly Plains: Area 5" minLevel="19" maxLevel="21" mobLevel="21.0" ground="Dion Grizzly Plains">
+		<teleport town="Gludio" x="15671" y="142994" z="-2704" fee="3400" />
+		<teleport town="Giran" x="15671" y="142994" z="-2704" fee="6800" />
+		<teleport town="Heine" x="15472" y="142880" z="-2699" fee="12000" />
+		<teleport town="Oren" x="15671" y="142994" z="-2704" fee="33000" />
+		<teleport town="Aden" x="15671" y="142994" z="-2704" fee="52000" />
+		<teleport town="Rune" x="15671" y="142994" z="-2704" fee="57000" />
+		<teleport town="Goddard" x="15671" y="142994" z="-2704" fee="71000" />
+		<teleport town="Schuttgart" x="15671" y="142994" z="-2704" fee="88000" />
+		<spot x="23511" y="136980" z="-3210" />
+		<monster npcId="20291" count="1" />
+	</zone>
+	<zone name="Dion Grizzly Plains: Area 6" minLevel="19" maxLevel="21" mobLevel="23.0" ground="Dion Grizzly Plains">
+		<teleport town="Gludio" x="15671" y="142994" z="-2704" fee="3400" />
+		<teleport town="Giran" x="15671" y="142994" z="-2704" fee="6800" />
+		<teleport town="Heine" x="15472" y="142880" z="-2699" fee="12000" />
+		<teleport town="Oren" x="15671" y="142994" z="-2704" fee="33000" />
+		<teleport town="Aden" x="15671" y="142994" z="-2704" fee="52000" />
+		<teleport town="Rune" x="15671" y="142994" z="-2704" fee="57000" />
+		<teleport town="Goddard" x="15671" y="142994" z="-2704" fee="71000" />
+		<teleport town="Schuttgart" x="15671" y="142994" z="-2704" fee="88000" />
+		<spot x="25093" y="146799" z="-3071" />
+		<monster npcId="20062" count="1" />
+	</zone>
+	<zone name="Kirunak&apos;s Hill: Area 1" minLevel="21" maxLevel="23" mobLevel="19.0" ground="Kirunak&apos;s Hill" questMin="18" questLast="27">
+		<teleport town="Dark Elf Village" x="-10612" y="75881" z="-3592" fee="1700" />
+		<teleport town="Elven Village" x="-10612" y="75881" z="-3592" fee="1700" />
+		<spot x="4864" y="77212" z="-3600" />
+		<monster npcId="20044" count="3" />
+	</zone>
+	<zone name="Kirunak&apos;s Hill: Area 2" minLevel="21" maxLevel="23" mobLevel="19.0" ground="Kirunak&apos;s Hill" questMin="18" questLast="27">
+		<teleport town="Dark Elf Village" x="-10612" y="75881" z="-3592" fee="1700" />
+		<teleport town="Elven Village" x="-10612" y="75881" z="-3592" fee="1700" />
+		<spot x="4753" y="81796" z="-3514" />
+		<spot x="4841" y="82836" z="-3494" />
+		<monster npcId="20044" count="8" />
+	</zone>
+	<zone name="Kirunak&apos;s Hill: Area 3" minLevel="21" maxLevel="23" mobLevel="22.0" ground="Kirunak&apos;s Hill" questMin="15">
+		<teleport town="Dark Elf Village" x="-10612" y="75881" z="-3592" fee="1700" />
+		<teleport town="Elven Village" x="-10612" y="75881" z="-3592" fee="1700" />
+		<spot x="8837" y="78441" z="-3727" />
+		<monster npcId="27021" count="1" />
+	</zone>
+	<zone name="Kirunak&apos;s Hill: Area 4" minLevel="21" maxLevel="23" mobLevel="19.9" ground="Kirunak&apos;s Hill" questMin="15" questLast="27">
+		<teleport town="Dark Elf Village" x="-10612" y="75881" z="-3592" fee="1700" />
+		<teleport town="Elven Village" x="-10612" y="75881" z="-3592" fee="1700" />
+		<spot x="10680" y="76367" z="-3840" />
+		<spot x="10471" y="82240" z="-3840" />
+		<spot x="13660" y="79110" z="-4096" />
+		<spot x="13970" y="76396" z="-4170" />
+		<spot x="12116" y="80928" z="-4116" />
+		<spot x="12528" y="75327" z="-4176" />
+		<spot x="10858" y="74700" z="-3840" />
+		<spot x="12794" y="77771" z="-4176" />
+		<monster npcId="20047" count="8" />
+		<monster npcId="20351" count="18" />
+		<monster npcId="20353" count="5" />
+		<monster npcId="27020" count="1" />
+	</zone>
+	<zone name="Murtika&apos;s Lair" minLevel="7" maxLevel="9" mobLevel="8.0" ground="Murtika&apos;s Lair" questLast="16">
+		<teleport town="Gludio" x="46890" y="51531" z="-2976" fee="9200" />
+		<teleport town="Gludin Village" x="46890" y="51531" z="-2976" fee="16000" />
+		<teleport town="Orc Village" x="46890" y="51531" z="-2976" fee="18000" />
+		<teleport town="Talking Island Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<teleport town="Dwarven Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<spot x="58086" y="77350" z="-3536" />
+		<monster npcId="27068" count="1" />
+	</zone>
+	<zone name="Rakeclaw Imp Hills: Area 1" minLevel="5" maxLevel="7" mobLevel="5.0" ground="Rakeclaw Imp Hills" questLast="17">
+		<teleport town="Dark Elf Village" x="-45186" y="-112459" z="-236" fee="13000" />
+		<teleport town="Schuttgart" x="-45158" y="-112583" z="-236" fee="13000" />
+		<teleport town="Dwarven Village" x="-45186" y="-112459" z="-236" fee="17000" />
+		<teleport town="Elven Village" x="-45186" y="-112459" z="-236" fee="18000" />
+		<teleport town="Gludio" x="-45186" y="-112459" z="-236" fee="23000" />
+		<teleport town="Gludin Village" x="-45186" y="-112459" z="-236" fee="26000" />
+		<teleport town="Talking Island Village" x="-45186" y="-112459" z="-236" fee="35000" />
+		<spot x="-39501" y="-109525" z="-1840" />
+		<spot x="-42592" y="-109016" z="-1634" />
+		<spot x="-39918" y="-109287" z="-1818" />
+		<monster npcId="20311" count="5" />
+		<monster npcId="20312" count="2" />
+		<monster npcId="20319" count="8" />
+		<monster npcId="20475" count="8" />
+	</zone>
+	<zone name="Rakeclaw Imp Hills: Area 2" minLevel="5" maxLevel="7" mobLevel="5.7" ground="Rakeclaw Imp Hills" questLast="17">
+		<teleport town="Dark Elf Village" x="-45186" y="-112459" z="-236" fee="13000" />
+		<teleport town="Schuttgart" x="-45158" y="-112583" z="-236" fee="13000" />
+		<teleport town="Dwarven Village" x="-45186" y="-112459" z="-236" fee="17000" />
+		<teleport town="Elven Village" x="-45186" y="-112459" z="-236" fee="18000" />
+		<teleport town="Gludio" x="-45186" y="-112459" z="-236" fee="23000" />
+		<teleport town="Gludin Village" x="-45186" y="-112459" z="-236" fee="26000" />
+		<teleport town="Talking Island Village" x="-45186" y="-112459" z="-236" fee="35000" />
+		<spot x="-37376" y="-117467" z="-1788" />
+		<spot x="-40561" y="-117892" z="-1846" />
+		<spot x="-37493" y="-118052" z="-1696" />
+		<monster npcId="20311" count="8" />
+		<monster npcId="20312" count="5" />
+		<monster npcId="20319" count="7" />
+		<monster npcId="20475" count="3" />
+		<monster npcId="20477" count="4" />
+	</zone>
+	<zone name="Rakeclaw Imp Hills: Area 3" minLevel="5" maxLevel="7" mobLevel="5.8" ground="Rakeclaw Imp Hills" questLast="17">
+		<teleport town="Dark Elf Village" x="-45186" y="-112459" z="-236" fee="13000" />
+		<teleport town="Schuttgart" x="-45158" y="-112583" z="-236" fee="13000" />
+		<teleport town="Dwarven Village" x="-45186" y="-112459" z="-236" fee="17000" />
+		<teleport town="Elven Village" x="-45186" y="-112459" z="-236" fee="18000" />
+		<teleport town="Gludio" x="-45186" y="-112459" z="-236" fee="23000" />
+		<teleport town="Gludin Village" x="-45186" y="-112459" z="-236" fee="26000" />
+		<teleport town="Talking Island Village" x="-45186" y="-112459" z="-236" fee="35000" />
+		<spot x="-38309" y="-112516" z="-1880" />
+		<spot x="-37242" y="-112232" z="-1908" />
+		<monster npcId="20311" count="5" />
+		<monster npcId="20312" count="2" />
+		<monster npcId="20319" count="5" />
+		<monster npcId="20477" count="5" />
+	</zone>
+	<zone name="Rakeclaw Chieftain Ridge: Area 1" minLevel="9" maxLevel="11" mobLevel="12.4" ground="Rakeclaw Chieftain Ridge" questMin="8">
+		<teleport town="Orc Village" x="-10983" y="-117484" z="-2464" fee="960" />
+		<spot x="-16307" y="-103789" z="-1054" />
+		<monster npcId="20320" count="3" />
+		<monster npcId="20333" count="2" />
+	</zone>
+	<zone name="Rakeclaw Chieftain Ridge: Area 2" minLevel="9" maxLevel="11" mobLevel="11.7" ground="Rakeclaw Chieftain Ridge" questMin="8" questLast="19">
+		<teleport town="Orc Village" x="-10983" y="-117484" z="-2464" fee="960" />
+		<spot x="-21359" y="-104988" z="-1690" />
+		<monster npcId="20143" count="4" />
+		<monster npcId="20313" count="4" />
+		<monster npcId="20320" count="4" />
+		<monster npcId="20333" count="3" />
+	</zone>
+	<zone name="Rakeclaw Chieftain Ridge: Area 3" minLevel="9" maxLevel="11" mobLevel="9.7" ground="Rakeclaw Chieftain Ridge" questMin="8" questLast="19">
+		<teleport town="Orc Village" x="-10983" y="-117484" z="-2464" fee="960" />
+		<spot x="-18185" y="-101032" z="-1932" />
+		<monster npcId="20313" count="4" />
+		<monster npcId="20363" count="4" />
+		<monster npcId="20426" count="4" />
+	</zone>
+	<zone name="Goblin Brigand Camp: Area 1" minLevel="7" maxLevel="9" mobLevel="8.3" ground="Goblin Brigand Camp" questLast="19">
+		<teleport town="Schuttgart" x="115120" y="-178224" z="-917" fee="4400" />
+		<teleport town="Orc Village" x="115120" y="-178112" z="-916" fee="17000" />
+		<teleport town="Dark Elf Village" x="115120" y="-178224" z="-917" fee="22000" />
+		<teleport town="Elven Village" x="115120" y="-178112" z="-916" fee="23000" />
+		<teleport town="Gludio" x="115120" y="-178112" z="-916" fee="32000" />
+		<teleport town="Gludin Village" x="115120" y="-178224" z="-917" fee="38000" />
+		<teleport town="Talking Island Village" x="115120" y="-178112" z="-916" fee="46000" />
+		<spot x="117458" y="-197595" z="-3358" />
+		<spot x="120348" y="-192969" z="-3368" />
+		<spot x="118008" y="-201492" z="-3690" />
+		<spot x="121473" y="-195606" z="-3559" />
+		<spot x="118561" y="-195057" z="-3468" />
+		<spot x="116564" y="-195406" z="-3343" />
+		<spot x="117568" y="-199562" z="-3392" />
+		<monster npcId="20307" count="13" />
+		<monster npcId="20322" count="13" />
+		<monster npcId="20447" count="12" />
+	</zone>
+	<zone name="Goblin Brigand Camp: Area 2" minLevel="7" maxLevel="9" mobLevel="8.4" ground="Goblin Brigand Camp" questLast="19">
+		<teleport town="Schuttgart" x="115120" y="-178224" z="-917" fee="4400" />
+		<teleport town="Orc Village" x="115120" y="-178112" z="-916" fee="17000" />
+		<teleport town="Dark Elf Village" x="115120" y="-178224" z="-917" fee="22000" />
+		<teleport town="Elven Village" x="115120" y="-178112" z="-916" fee="23000" />
+		<teleport town="Gludio" x="115120" y="-178112" z="-916" fee="32000" />
+		<teleport town="Gludin Village" x="115120" y="-178224" z="-917" fee="38000" />
+		<teleport town="Talking Island Village" x="115120" y="-178112" z="-916" fee="46000" />
+		<spot x="120298" y="-200652" z="-3552" />
+		<spot x="121833" y="-198524" z="-3576" />
+		<spot x="119877" y="-202136" z="-3476" />
+		<monster npcId="20307" count="8" />
+		<monster npcId="20322" count="5" />
+		<monster npcId="20447" count="5" />
+	</zone>
+	<zone name="Brigand Lieutenant Den: Area 1" minLevel="9" maxLevel="11" mobLevel="10.4" ground="Brigand Lieutenant Den" questMin="8" questLast="19">
+		<teleport town="Dwarven Village" x="136910" y="-205082" z="-3664" fee="970" />
+		<spot x="122310" y="-211512" z="-3663" />
+		<spot x="121681" y="-213477" z="-3588" />
+		<monster npcId="20153" count="4" />
+		<monster npcId="20324" count="5" />
+		<monster npcId="20480" count="2" />
+	</zone>
+	<zone name="Brigand Lieutenant Den: Area 2" minLevel="9" maxLevel="11" mobLevel="10.7" ground="Brigand Lieutenant Den" questMin="8" questLast="19">
+		<teleport town="Dwarven Village" x="136910" y="-205082" z="-3664" fee="970" />
+		<spot x="120300" y="-208334" z="-3634" />
+		<monster npcId="20153" count="2" />
+		<monster npcId="20324" count="1" />
+	</zone>
+	<zone name="Brigand Lieutenant Den: Area 3" minLevel="9" maxLevel="11" mobLevel="10.3" ground="Brigand Lieutenant Den" questMin="8" questLast="19">
+		<teleport town="Dwarven Village" x="136910" y="-205082" z="-3664" fee="970" />
+		<spot x="118436" y="-204868" z="-3642" />
+		<monster npcId="20153" count="2" />
+		<monster npcId="20324" count="3" />
+		<monster npcId="20480" count="2" />
+	</zone>
+	<zone name="Brigand Lieutenant Den: Area 4" minLevel="9" maxLevel="11" mobLevel="10.4" ground="Brigand Lieutenant Den" questMin="8" questLast="19">
+		<teleport town="Dwarven Village" x="136910" y="-205082" z="-3664" fee="970" />
+		<spot x="117273" y="-207732" z="-3604" />
+		<monster npcId="20153" count="3" />
+		<monster npcId="20324" count="2" />
+		<monster npcId="20480" count="2" />
+	</zone>
+	<zone name="Brigand Lieutenant Den: Area 5" minLevel="9" maxLevel="11" mobLevel="10.4" ground="Brigand Lieutenant Den" questMin="8" questLast="19">
+		<teleport town="Dwarven Village" x="136910" y="-205082" z="-3664" fee="970" />
+		<spot x="117386" y="-211254" z="-3308" />
+		<monster npcId="20153" count="3" />
+		<monster npcId="20324" count="3" />
+		<monster npcId="20480" count="2" />
+	</zone>
+	<zone name="Goblin Snooper Trail: Area 1" minLevel="5" maxLevel="7" mobLevel="4.9" ground="Goblin Snooper Trail" questLast="19">
+		<teleport town="Schuttgart" x="115120" y="-178224" z="-917" fee="4400" />
+		<teleport town="Orc Village" x="115120" y="-178112" z="-916" fee="17000" />
+		<teleport town="Dark Elf Village" x="115120" y="-178224" z="-917" fee="22000" />
+		<teleport town="Elven Village" x="115120" y="-178112" z="-916" fee="23000" />
+		<teleport town="Gludio" x="115120" y="-178112" z="-916" fee="32000" />
+		<teleport town="Gludin Village" x="115120" y="-178224" z="-917" fee="38000" />
+		<teleport town="Talking Island Village" x="115120" y="-178112" z="-916" fee="46000" />
+		<spot x="121338" y="-181266" z="-1856" />
+		<spot x="119336" y="-180368" z="-2214" />
+		<monster npcId="20317" count="3" />
+		<monster npcId="20327" count="2" />
+		<monster npcId="20446" count="2" />
+	</zone>
+	<zone name="Goblin Snooper Trail: Area 2" minLevel="5" maxLevel="7" mobLevel="5.0" ground="Goblin Snooper Trail" questLast="19">
+		<teleport town="Schuttgart" x="115120" y="-178224" z="-917" fee="4400" />
+		<teleport town="Orc Village" x="115120" y="-178112" z="-916" fee="17000" />
+		<teleport town="Dark Elf Village" x="115120" y="-178224" z="-917" fee="22000" />
+		<teleport town="Elven Village" x="115120" y="-178112" z="-916" fee="23000" />
+		<teleport town="Gludio" x="115120" y="-178112" z="-916" fee="32000" />
+		<teleport town="Gludin Village" x="115120" y="-178224" z="-917" fee="38000" />
+		<teleport town="Talking Island Village" x="115120" y="-178112" z="-916" fee="46000" />
+		<spot x="119265" y="-185475" z="-3071" />
+		<monster npcId="20317" count="2" />
+		<monster npcId="20327" count="2" />
+		<monster npcId="20446" count="2" />
+	</zone>
+	<zone name="Goblin Snooper Trail: Area 3" minLevel="5" maxLevel="7" mobLevel="6.6" ground="Goblin Snooper Trail" questLast="19">
+		<teleport town="Schuttgart" x="115120" y="-178224" z="-917" fee="4400" />
+		<teleport town="Orc Village" x="115120" y="-178112" z="-916" fee="17000" />
+		<teleport town="Dark Elf Village" x="115120" y="-178224" z="-917" fee="22000" />
+		<teleport town="Elven Village" x="115120" y="-178112" z="-916" fee="23000" />
+		<teleport town="Gludio" x="115120" y="-178112" z="-916" fee="32000" />
+		<teleport town="Gludin Village" x="115120" y="-178224" z="-917" fee="38000" />
+		<teleport town="Talking Island Village" x="115120" y="-178112" z="-916" fee="46000" />
+		<spot x="124598" y="-179439" z="-1320" />
+		<spot x="124788" y="-177358" z="-1232" />
+		<spot x="125625" y="-180602" z="-1752" />
+		<monster npcId="20318" count="4" />
+		<monster npcId="20448" count="6" />
+	</zone>
+	<zone name="Kaboo Orc Hills: Area 1" minLevel="6" maxLevel="8" mobLevel="4.5" ground="Kaboo Orc Hills" questLast="17">
+		<teleport town="Gludio" x="46890" y="51531" z="-2976" fee="9200" />
+		<teleport town="Gludin Village" x="46890" y="51531" z="-2976" fee="16000" />
+		<teleport town="Orc Village" x="46890" y="51531" z="-2976" fee="18000" />
+		<teleport town="Talking Island Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<teleport town="Dwarven Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<spot x="48712" y="55466" z="-3492" />
+		<monster npcId="20325" count="1" />
+		<monster npcId="20525" count="1" />
+	</zone>
+	<zone name="Kaboo Orc Hills: Area 2" minLevel="6" maxLevel="8" mobLevel="6.0" ground="Kaboo Orc Hills" questLast="17">
+		<teleport town="Gludio" x="46890" y="51531" z="-2976" fee="9200" />
+		<teleport town="Gludin Village" x="46890" y="51531" z="-2976" fee="16000" />
+		<teleport town="Orc Village" x="46890" y="51531" z="-2976" fee="18000" />
+		<teleport town="Talking Island Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<teleport town="Dwarven Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<spot x="51707" y="50504" z="-3534" />
+		<spot x="54714" y="51620" z="-3640" />
+		<spot x="54347" y="50891" z="-3540" />
+		<monster npcId="20325" count="8" />
+		<monster npcId="20468" count="9" />
+		<monster npcId="20470" count="8" />
+	</zone>
+	<zone name="Kaboo Orc Hills: Area 3" minLevel="6" maxLevel="8" mobLevel="4.6" ground="Kaboo Orc Hills" questLast="17">
+		<teleport town="Gludio" x="46890" y="51531" z="-2976" fee="9200" />
+		<teleport town="Gludin Village" x="46890" y="51531" z="-2976" fee="16000" />
+		<teleport town="Orc Village" x="46890" y="51531" z="-2976" fee="18000" />
+		<teleport town="Talking Island Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<teleport town="Dwarven Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<spot x="50556" y="46156" z="-3544" />
+		<monster npcId="20325" count="7" />
+		<monster npcId="20525" count="4" />
+	</zone>
+	<zone name="Kaboo Orc Hills: Area 4" minLevel="6" maxLevel="8" mobLevel="5.0" ground="Kaboo Orc Hills" questLast="17">
+		<teleport town="Gludio" x="46890" y="51531" z="-2976" fee="9200" />
+		<teleport town="Gludin Village" x="46890" y="51531" z="-2976" fee="16000" />
+		<teleport town="Orc Village" x="46890" y="51531" z="-2976" fee="18000" />
+		<teleport town="Talking Island Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<teleport town="Dwarven Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<spot x="52624" y="55138" z="-3492" />
+		<monster npcId="20325" count="6" />
+		<monster npcId="20468" count="5" />
+		<monster npcId="20525" count="5" />
+	</zone>
+	<zone name="Kaboo Orc Hills: Area 5" minLevel="6" maxLevel="8" mobLevel="4.9" ground="Kaboo Orc Hills" questLast="17">
+		<teleport town="Gludio" x="46890" y="51531" z="-2976" fee="9200" />
+		<teleport town="Gludin Village" x="46890" y="51531" z="-2976" fee="16000" />
+		<teleport town="Orc Village" x="46890" y="51531" z="-2976" fee="18000" />
+		<teleport town="Talking Island Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<teleport town="Dwarven Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<spot x="53733" y="45731" z="-3650" />
+		<spot x="53667" y="44890" z="-3596" />
+		<monster npcId="20325" count="5" />
+		<monster npcId="20468" count="4" />
+		<monster npcId="20525" count="5" />
+	</zone>
+	<zone name="Plague Zombie Grounds" minLevel="13" maxLevel="15" mobLevel="14.0" ground="Plague Zombie Grounds">
+		<teleport town="Elven Village" x="21362" y="51122" z="-3688" fee="710" />
+		<spot x="34357" y="36004" z="-3624" />
+		<spot x="34994" y="35244" z="-3624" />
+		<spot x="34994" y="36156" z="-3672" />
+		<monster npcId="27017" count="9" />
+	</zone>
+	<zone name="Spirit of Mirrors Shrine: Area 1" minLevel="10" maxLevel="12" mobLevel="14.0" ground="Spirit of Mirrors Shrine" questLast="22">
+		<teleport town="Talking Island Village" x="-112367" y="234703" z="-3688" fee="830" />
+		<spot x="-119037" y="235649" z="-2862" />
+		<monster npcId="20101" count="2" />
+	</zone>
+	<zone name="Spirit of Mirrors Shrine: Area 2" minLevel="10" maxLevel="12" mobLevel="11.0" ground="Spirit of Mirrors Shrine">
+		<teleport town="Talking Island Village" x="-112367" y="234703" z="-3688" fee="830" />
+		<spot x="-121206" y="235888" z="-3672" />
+		<monster npcId="27005" count="1" />
+	</zone>
+	<zone name="Baranka&apos;s Messenger Spot: Area 1" minLevel="11" maxLevel="13" mobLevel="12.1" ground="Baranka&apos;s Messenger Spot">
+		<teleport town="Orc Village" x="9340" y="-112509" z="-2536" fee="1500" />
+		<spot x="15217" y="-116877" z="-3232" />
+		<spot x="19283" y="-113344" z="-3280" />
+		<spot x="16184" y="-113944" z="-3115" />
+		<spot x="14972" y="-115184" z="-3321" />
+		<spot x="17282" y="-115023" z="-3115" />
+		<spot x="16427" y="-114895" z="-3168" />
+		<spot x="14999" y="-114519" z="-3321" />
+		<spot x="16795" y="-113951" z="-3115" />
+		<monster npcId="20340" count="6" />
+		<monster npcId="20368" count="8" />
+		<monster npcId="20427" count="5" />
+		<monster npcId="20429" count="1" />
+		<monster npcId="20489" count="1" />
+	</zone>
+	<zone name="Baranka&apos;s Messenger Spot: Area 2" minLevel="11" maxLevel="13" mobLevel="14.0" ground="Baranka&apos;s Messenger Spot">
+		<teleport town="Orc Village" x="9340" y="-112509" z="-2536" fee="1500" />
+		<spot x="15937" y="-118260" z="-3248" />
+		<spot x="19358" y="-120406" z="-3160" />
+		<spot x="19330" y="-117987" z="-3136" />
+		<spot x="17067" y="-120575" z="-3196" />
+		<spot x="18213" y="-120374" z="-3192" />
+		<spot x="19074" y="-119079" z="-3200" />
+		<spot x="16447" y="-119745" z="-3200" />
+		<spot x="19646" y="-119469" z="-3161" />
+		<monster npcId="20340" count="1" />
+		<monster npcId="20429" count="7" />
+		<monster npcId="20489" count="2" />
+	</zone>
+	<zone name="Baranka&apos;s Messenger Spot: Area 3" minLevel="11" maxLevel="13" mobLevel="12.0" ground="Baranka&apos;s Messenger Spot">
+		<teleport town="Orc Village" x="9340" y="-112509" z="-2536" fee="1500" />
+		<spot x="16576" y="-118592" z="-760" />
+		<monster npcId="27041" count="1" />
+		<monster npcId="27042" count="4" />
+	</zone>
+	<zone name="Baranka&apos;s Messenger Spot: Area 4" minLevel="11" maxLevel="13" mobLevel="15.0" ground="Baranka&apos;s Messenger Spot">
+		<teleport town="Orc Village" x="9340" y="-112509" z="-2536" fee="1500" />
+		<spot x="20546" y="-115050" z="-3292" />
+		<monster npcId="20491" count="1" />
+	</zone>
+	<zone name="Baranka&apos;s Messenger Spot: Area 5" minLevel="11" maxLevel="13" mobLevel="15.0" ground="Baranka&apos;s Messenger Spot">
+		<teleport town="Orc Village" x="9340" y="-112509" z="-2536" fee="1500" />
+		<spot x="21705" y="-121189" z="-672" />
+		<monster npcId="20479" count="3" />
+	</zone>
+	<zone name="Kracha&apos;s Camp: Area 1" minLevel="10" maxLevel="12" mobLevel="9.1" ground="Kracha&apos;s Camp" questMin="9" questLast="17">
+		<teleport town="Gludio" x="46890" y="51531" z="-2976" fee="9200" />
+		<teleport town="Gludin Village" x="46890" y="51531" z="-2976" fee="16000" />
+		<teleport town="Orc Village" x="46890" y="51531" z="-2976" fee="18000" />
+		<teleport town="Talking Island Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<teleport town="Dwarven Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<spot x="36910" y="61471" z="-3616" />
+		<spot x="37491" y="58731" z="-3610" />
+		<spot x="39463" y="62032" z="-3572" />
+		<spot x="35399" y="62904" z="-3602" />
+		<monster npcId="20336" count="7" />
+		<monster npcId="20469" count="7" />
+		<monster npcId="20471" count="16" />
+		<monster npcId="20509" count="19" />
+		<monster npcId="27060" count="1" />
+	</zone>
+	<zone name="Kracha&apos;s Camp: Area 2" minLevel="10" maxLevel="12" mobLevel="8.8" ground="Kracha&apos;s Camp" questMin="9" questLast="17">
+		<teleport town="Gludio" x="46890" y="51531" z="-2976" fee="9200" />
+		<teleport town="Gludin Village" x="46890" y="51531" z="-2976" fee="16000" />
+		<teleport town="Orc Village" x="46890" y="51531" z="-2976" fee="18000" />
+		<teleport town="Talking Island Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<teleport town="Dwarven Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<spot x="41197" y="64482" z="-3654" />
+		<monster npcId="20336" count="3" />
+		<monster npcId="20469" count="2" />
+		<monster npcId="20471" count="3" />
+		<monster npcId="20509" count="4" />
+	</zone>
+	<zone name="Kracha&apos;s Camp: Area 3" minLevel="10" maxLevel="12" mobLevel="10.1" ground="Kracha&apos;s Camp" questMin="9" questLast="19">
+		<teleport town="Gludio" x="46890" y="51531" z="-2976" fee="9200" />
+		<teleport town="Gludin Village" x="46890" y="51531" z="-2976" fee="16000" />
+		<teleport town="Orc Village" x="46890" y="51531" z="-2976" fee="18000" />
+		<teleport town="Talking Island Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<teleport town="Dwarven Village" x="46890" y="51531" z="-2976" fee="23000" />
+		<spot x="31295" y="61887" z="-3518" />
+		<spot x="31011" y="62417" z="-3612" />
+		<monster npcId="20471" count="5" />
+		<monster npcId="20473" count="6" />
+		<monster npcId="20509" count="4" />
+	</zone>
+	<zone name="Batoh and Roko&apos;s Camp: Area 1" minLevel="9" maxLevel="11" mobLevel="11.0" ground="Batoh and Roko&apos;s Camp">
+		<teleport town="Elven Village" x="29294" y="74968" z="-3776" fee="820" />
+		<spot x="31884" y="80876" z="-3456" />
+		<monster npcId="27061" count="1" />
+	</zone>
+	<zone name="Batoh and Roko&apos;s Camp: Area 2" minLevel="8" maxLevel="10" mobLevel="8.0" ground="Batoh and Roko&apos;s Camp" questLast="16">
+		<teleport town="Elven Village" x="29294" y="74968" z="-3776" fee="820" />
+		<spot x="36148" y="81950" z="-3592" />
+		<monster npcId="27065" count="1" />
+	</zone>
+	<zone name="Turel&apos;s Camp: Area 1" minLevel="10" maxLevel="12" mobLevel="11.0" ground="Turel&apos;s Camp" questMin="9" questLast="17">
+		<teleport town="Elven Village" x="29294" y="74968" z="-3776" fee="820" />
+		<spot x="40494" y="68888" z="-3548" />
+		<monster npcId="27064" count="1" />
+	</zone>
+	<zone name="Turel&apos;s Camp: Area 2" minLevel="10" maxLevel="12" mobLevel="8.8" ground="Turel&apos;s Camp" questMin="9" questLast="17">
+		<teleport town="Elven Village" x="29294" y="74968" z="-3776" fee="820" />
+		<spot x="41197" y="64482" z="-3654" />
+		<monster npcId="20336" count="3" />
+		<monster npcId="20469" count="2" />
+		<monster npcId="20471" count="3" />
+		<monster npcId="20509" count="4" />
+	</zone>
+	<zone name="Kamut&apos;s Camp" minLevel="10" maxLevel="12" mobLevel="11.0" ground="Kamut&apos;s Camp">
+		<teleport town="Dion" x="47382" y="111278" z="-2104" fee="1700" />
+		<spot x="45499" y="91692" z="-3552" />
+		<monster npcId="27067" count="1" />
+	</zone>
 </zones>

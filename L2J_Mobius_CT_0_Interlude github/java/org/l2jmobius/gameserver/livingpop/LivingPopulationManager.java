@@ -373,10 +373,18 @@ public class LivingPopulationManager
 		}
 	};
 
+	private volatile boolean _hotPartyPulls = true;
+
 	/** @param params real parties between living bots (phase 5): who groups, for how long, and when they split */
 	public void setRealParties(BotParties.Params params)
 	{
 		_realParties = (params == null) ? BotParties.Params.defaults() : params;
+	}
+
+	/** @param on module.ini HotPartyPulls: whether the party pass calls cold bots into parties with a live member (off: such a party is closed to them) */
+	public void setHotPartyPulls(boolean on)
+	{
+		_hotPartyPulls = on;
 	}
 
 	public void setParty(boolean on, boolean healers, ZoneCombat.PartyParams params)
@@ -4859,7 +4867,8 @@ public class LivingPopulationManager
 			{
 				final boolean free = !bot.isHotLock() && ColdLife.isHunting(bot.getActivity()) && !_handoff.isPartied(bot.getId()) && !_handoff.isHot(bot.getId()) && !holdsCursed(bot); // a cursed weapon's bearer cannot group
 				// A party with a live member takes cold joiners too: they are pulled hot beside it (HotColdHandoff step 4). Not a player's party: its recruiting is the player's.
-				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> _handoff.isPartied(m.getId()));
+				// HotPartyPulls off: a party with a live member stays closed to cold bots, as before.
+				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> _hotPartyPulls ? _handoff.isPartied(m.getId()) : (m.isHotLock() || _handoff.isHot(m.getId())));
 				if (open)
 				{
 					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty(), free, bot.getClanId(), swingsInParty(bot)));
@@ -4869,7 +4878,7 @@ public class LivingPopulationManager
 			final Set<Long> hotParties = new HashSet<>();
 			for (Map.Entry<Long, List<ColdBot>> party : parties.entrySet())
 			{
-				if (party.getValue().stream().anyMatch(m -> m.isHotLock() || _handoff.isHot(m.getId())))
+				if (_hotPartyPulls && party.getValue().stream().anyMatch(m -> m.isHotLock() || _handoff.isHot(m.getId())))
 				{
 					hotParties.add(party.getKey());
 				}

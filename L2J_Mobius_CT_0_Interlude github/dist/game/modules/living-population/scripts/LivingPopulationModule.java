@@ -36,6 +36,7 @@ import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationPanel;
 import org.l2jmobius.gameserver.livingpop.LivingChatter;
+import org.l2jmobius.gameserver.livingpop.Revenge;
 import org.l2jmobius.gameserver.livingpop.LivingShouts;
 import org.l2jmobius.gameserver.livingpop.RelationRules;
 import org.l2jmobius.gameserver.livingpop.LivingSupplies;
@@ -247,6 +248,16 @@ public class LivingPopulationModule implements GameModule
 			Math.max(0L, context.config().getLong("LivingShoutRecruitWorldGapMinutes", 10L)) * 60_000L, //
 			Math.max(1L, context.config().getLong("LivingShoutRaidMaxMinutes", 30L)) * 60_000L, //
 			context.config().getBoolean("ClassChanges", true)));
+		Revenge.setSettings(new Revenge.Settings( //
+			context.config().getBoolean("PvpRevenge", true), //
+			context.config().getBoolean("PvpCallForHelp", true), //
+			context.config().getBoolean("PvpCorpseCamping", false), //
+			Math.max(1L, context.config().getLong("PvpRevengeHours", 24L)) * 3_600_000L, //
+			Math.max(1L, context.config().getLong("PvpCampMinutes", 10L)) * 60_000L, //
+			Math.max(1, context.config().getInt("PvpCampAfterKills", 2)), //
+			Math.max(1, context.config().getInt("PvpCampGiveUpDeaths", 3)), //
+			Revenge.DEFAULTS.helpRadius(), //
+			Revenge.DEFAULTS.helpers()));
 		LivingPopulationManager.getInstance().setRaidLootPrice(context.config().getInt("RaidLootPricePercent", 80));
 		LivingPopulationManager.getInstance().setShopPrices(context.config().getInt("TraderShopPriceMin", 70), context.config().getInt("TraderShopPriceMax", 90));
 		LivingPopulationManager.getInstance().setCrafterTrades(Crafters.Weights.parse(context.config().getString("CrafterTrades", "shots:1,gear:1,both:1")));

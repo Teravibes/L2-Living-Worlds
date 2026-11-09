@@ -80,6 +80,7 @@ import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.BotDuels;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
+import org.l2jmobius.gameserver.livingpop.Revenge;
 import org.l2jmobius.gameserver.livingpop.SupplyPlanner;
 import org.l2jmobius.gameserver.handler.IItemHandler;
 import org.l2jmobius.gameserver.handler.BypassHandler;
@@ -1309,6 +1310,8 @@ public class PhantomManager implements IXmlReader
 		// Phase 2 (react to flagged/PK): earliest time this aggressor phantom next CONSIDERS initiating on a flagged
 		// target. Set after each consideration so reacting is occasional, not a per-tick scan. Non-aggressors never set it.
 		volatile long nextInitiateAt;
+		volatile long nextRevengeAt; // living bot: earliest next scan for a killer it holds a grudge against
+		volatile long lastHelpCallAt; // living bot: when it last shouted for help (0 = never)
 		// Phase 3 duel state (see DUEL_* constants). Armed from the duel answer task and driven by the pvpCombat tick.
 		volatile int duelPhase; // DUEL_NONE unless the current engagement is a formal duel
 		volatile long duelAnsweredAt; // challenger side: when its pending request was first seen answered or expired
@@ -1389,6 +1392,15 @@ public class PhantomManager implements IXmlReader
 	// so several phantoms do not dogpile the same flagged player. Stamped when a phantom starts a reaction; entries
 	// are short-lived (PhantomPvpEngageCooldownSeconds) and pruned lazily on read.
 	private final ConcurrentHashMap<Integer, Long> _pvpVictimCooldownUntil = new ConcurrentHashMap<>();
+	/** Victims (object id) whose call for help is still heard, until when: clanmates and party members come from further away for them. */
+	private final ConcurrentHashMap<Integer, HelpCall> _helpCalls = new ConcurrentHashMap<>();
+
+	/** One call for help: how long it is heard and who has come from beyond the normal radius (at most the setting's helpers). */
+	private record HelpCall(long until, Set<Integer> joined)
+	{
+	}
+	/** A living bot looks for a killer it holds a grudge against this often. */
+	private static final long REVENGE_SCAN_MS = 3000L;
 	// One record of "who last hit victim V, and when", keyed by victim objectId, for every watched player: each phantom
 	// (its own ON_CREATURE_DAMAGE_RECEIVED listener) and each watched real owner. Self-defense reads a phantom's own
 	// entry; party/clan defense reads an owner's or a party-mate's; clan defense iterates the (small) live entries to
@@ -8100,6 +8112,7 @@ public class PhantomManager implements IXmlReader
 				// recruited member / buddy that PhantomPartyManager peeled onto an attacker for party/clan defense.
 				if (data.pvpTargetOid != 0)
 				{
+					maybeCallForHelp(phantom, data, resolvePvpTarget(data), now); // a fight it is losing: it shouts once the odds turn
 					continuePvp(phantom, data, now);
 					continue;
 				}
@@ -8114,6 +8127,7 @@ public class PhantomManager implements IXmlReader
 					final Player attacker = hostilePvpAttacker(phantom, data, now);
 					if (attacker != null)
 					{
+						maybeCallForHelp(phantom, data, attacker, now);
 						beginPvp(phantom, data, attacker, now);
 						continue;
 					}
@@ -8126,9 +8140,22 @@ public class PhantomManager implements IXmlReader
 					final Player defendAgainst = clanDefendTarget(phantom, now);
 					if (defendAgainst != null)
 					{
+						if (data.livingBotId > 0)
+						{
+							LivingPopulationManager.getInstance().noteDecision(data.livingBotId, "Went to help a clanmate against " + defendAgainst.getName());
+						}
 						beginPvp(phantom, data, defendAgainst, now);
 						continue;
 					}
+				}
+				// A living bot that remembers who killed it goes after that killer when it meets it alone and fairly (only a killer that
+				// started it, for a real player). Same stand-or-flee driver as any other engagement.
+				final Player avenge = revengeTarget(phantom, data, now);
+				if (avenge != null)
+				{
+					stampBotAttack(data, avenge);
+					beginPvp(phantom, data, avenge, now);
+					continue;
 				}
 				// Phase 2: an idle aggressor may react to a nearby flagged (purple) or red (PK) target. Personality,
 				// a per-consideration roll, cooldowns, level band, newbie protection, peace zones, and clan/ally
@@ -8342,6 +8369,7 @@ public class PhantomManager implements IXmlReader
 		if ((target.getKarma() > 0) ? PhantomPvpManager.rollRedReactEngage() : PhantomPvpManager.rollReactEngage())
 		{
 			_pvpVictimCooldownUntil.put(target.getObjectId(), now + cooldownMs); // stop other phantoms dogpiling it
+			stampBotAttack(data, target);
 			beginPvp(phantom, data, target, now);
 		}
 	}
@@ -9121,7 +9149,6 @@ public class PhantomManager implements IXmlReader
 	 */
 	private Player clanDefendTarget(Player defender, long now)
 	{
-		final int radius = FakePlayersConfig.PHANTOM_PVP_DEFEND_RADIUS;
 		Player best = null;
 		double bestDistance = Double.MAX_VALUE;
 		for (int victimOid : _recentPvpVictims.keySet())
@@ -9133,7 +9160,7 @@ public class PhantomManager implements IXmlReader
 			}
 			final Player victim = (Player) victimObject;
 			// A clanmate/allymate being hit, near enough to reach, and not the defender itself.
-			if ((victim == defender) || victim.isDead() || (defender.calculateDistance2D(victim) > radius) || !sameClanOrAlly(defender, victim))
+			if ((victim == defender) || victim.isDead() || !withinDefendRange(defender, victim, now) || !sameClanOrAlly(defender, victim))
 			{
 				continue;
 			}
@@ -9163,6 +9190,133 @@ public class PhantomManager implements IXmlReader
 				bestDistance = distance;
 				best = attacker;
 			}
+		}
+		return best;
+	}
+
+	/**
+	 * @param defender a phantom that may come to help
+	 * @param victim the one being attacked
+	 * @param now the current time
+	 * @return whether the defender is close enough to help: within the defend radius, or, for a victim whose call for help is still heard, within the
+	 *         call's reach (same height band)
+	 */
+	public boolean withinDefendRange(Player defender, Player victim, long now)
+	{
+		final double distance = defender.calculateDistance2D(victim);
+		if (distance <= FakePlayersConfig.PHANTOM_PVP_DEFEND_RADIUS)
+		{
+			return true;
+		}
+		final HelpCall call = _helpCalls.get(victim.getObjectId());
+		if ((call == null) || (now >= call.until()) || !Revenge.inHelpRange(distance, defender.getZ() - victim.getZ(), Revenge.settings().helpRadius()))
+		{
+			return false;
+		}
+		synchronized (call.joined())
+		{
+			return call.joined().contains(defender.getObjectId()) || ((call.joined().size() < Revenge.settings().helpers()) && call.joined().add(defender.getObjectId()));
+		}
+	}
+
+	/**
+	 * A living bot in a fight it is losing shouts in its party chat (or its clan chat) with a short line, and for a while its clanmates and party
+	 * members come from further away (through the clanmate and party defense that already exist). Once a minute at most.
+	 */
+	private void maybeCallForHelp(Player phantom, PhantomData data, Player attacker, long now)
+	{
+		final Revenge.Settings settings = Revenge.settings();
+		if ((data.livingBotId <= 0) || (attacker == null) || !settings.callForHelp() || attacker.isDead() //
+			|| !Revenge.shouldCallForHelp(settings, Revenge.fightChance(phantom.getLevel(), attacker.getLevel(), (int) phantom.getCurrentHpPercent()), data.lastHelpCallAt, now))
+		{
+			return;
+		}
+		data.lastHelpCallAt = now;
+		// A real player is called on only when they started it: not one the bot went after, and not one hitting a bot that was already flagged or a player killer.
+		if ((livingBotIdOf(attacker) <= 0) && (LivingPopulationManager.getInstance().botStartedIt(data.livingBotId, attacker) || (phantom.getPvpFlag() != 0) || (phantom.getKarma() > 0)))
+		{
+			return;
+		}
+		if (LivingPopulationManager.getInstance().callForHelp(data.livingBotId, phantom, attacker.getName()))
+		{
+			_helpCalls.put(phantom.getObjectId(), new HelpCall(now + Revenge.HELP_HEARD_MS, new HashSet<>()));
+		}
+	}
+
+	/** A living bot starts a fight with a real player: the player hitting back is not the aggressor. */
+	private void stampBotAttack(PhantomData data, Player target)
+	{
+		if ((data.livingBotId > 0) && (livingBotIdOf(target) <= 0))
+		{
+			LivingPopulationManager.getInstance().botAttacked(data.livingBotId, target);
+		}
+	}
+
+	/**
+	 * @return the killer this living bot holds a grudge against, when it is in sight, may legally be attacked, has nobody of its side with it, and
+	 *         the bot has a fair chance against it; otherwise {@code null}. A real player matches only a remembered entry for that player (kept
+	 *         only when the player started the fight), a bot only an entry for that bot.
+	 */
+	private Player revengeTarget(Player phantom, PhantomData data, long now)
+	{
+		final Revenge.Settings settings = Revenge.settings();
+		if (!settings.revenge() || (data.livingBotId <= 0) || !PhantomPvpManager.pvpEnabled() || (now < data.nextRevengeAt))
+		{
+			return null;
+		}
+		data.nextRevengeAt = now + REVENGE_SCAN_MS;
+		final List<Revenge.Entry> entries = LivingPopulationManager.getInstance().revengeEntries(data.livingBotId);
+		final long camped = settings.corpseCamping() ? LivingPopulationManager.getInstance().campVictim(data.livingBotId) : 0L;
+		if (entries.isEmpty() && (camped == 0L))
+		{
+			return null;
+		}
+		final Collection<Player> near = World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE);
+		final int hp = (int) phantom.getCurrentHpPercent();
+		Player best = null;
+		double bestDistance = Double.MAX_VALUE;
+		for (Player p : near)
+		{
+			if (p.isDead() || p.isInsideZone(ZoneId.PEACE) || sameClanOrAlly(phantom, p) || !validPvpOpponent(phantom, p))
+			{
+				continue;
+			}
+			final long botId = livingBotIdOf(p);
+			final boolean human = (botId <= 0);
+			final long id = human ? p.getObjectId() : botId;
+			Revenge.Entry entry = null;
+			for (Revenge.Entry e : entries)
+			{
+				if ((e.human() == human) && (e.id() == id))
+				{
+					entry = e;
+					break;
+				}
+			}
+			// A camper (bots only, for minutes) also takes on the bot it waits for when it shows up, if that bot is legal to attack; shortcut: it never starts a fight with an unflagged bot.
+			final boolean campTarget = !human && (botId == camped) && p.isAutoAttackable(phantom) && (Revenge.fightChance(phantom.getLevel(), p.getLevel(), hp) >= 0.5);
+			if ((entry == null) && !campTarget)
+			{
+				continue;
+			}
+			int others = 0; // its side in sight: clanmates, allies, party
+			for (Player o : near)
+			{
+				if ((o != p) && !o.isDead() && (sameClanOrAlly(p, o) || ((p.getParty() != null) && (p.getParty() == o.getParty()))))
+				{
+					others++;
+				}
+			}
+			final double distance = phantom.calculateDistance2D(p);
+			if ((distance < bestDistance) && (others == 0) && (campTarget || Revenge.mayAttack(settings, entry.human(), human, entry.lastAt(), now, p.isAutoAttackable(phantom), others, phantom.getLevel(), p.getLevel(), hp)))
+			{
+				bestDistance = distance;
+				best = p;
+			}
+		}
+		if (best != null)
+		{
+			LivingPopulationManager.getInstance().noteDecision(data.livingBotId, "Went after " + best.getName() + (((camped != 0L) && (livingBotIdOf(best) == camped)) ? ", the bot it waits for" : ", who killed it: revenge"));
 		}
 		return best;
 	}
@@ -10401,7 +10555,9 @@ public class PhantomManager implements IXmlReader
 			return;
 		}
 		final Player target = resolvePvpTarget(data);
-		final boolean gone = (target == null) || target.isDead() || target.isInsideZone(ZoneId.PEACE) || (phantom.calculateDistance2D(target) > PVP_LEASH_RANGE);
+		// A living bot never turns flagged or a player killer from a fight with a real player: once the player is no longer legal to attack (the flag ran out) it stops.
+		final boolean illegal = (data.livingBotId > 0) && (target != null) && (livingBotIdOf(target) <= 0) && !target.isAutoAttackable(phantom);
+		final boolean gone = (target == null) || illegal || target.isDead() || target.isInsideZone(ZoneId.PEACE) || (phantom.calculateDistance2D(target) > PVP_LEASH_RANGE);
 		if ((now >= data.pvpUntil) || gone || warOver(phantom, data, target))
 		{
 			endPvp(phantom, data, target);

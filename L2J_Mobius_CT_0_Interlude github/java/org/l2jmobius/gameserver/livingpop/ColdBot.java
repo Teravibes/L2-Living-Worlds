@@ -73,6 +73,7 @@ public class ColdBot
 	private final PartyHistory _partners = new PartyHistory(); // who it partied with, saved in stats_json
 	private final ClanLife _clanLife = new ClanLife(); // its time in clans (joined, left, mood), saved in stats_json
 	private final ShoutLog _shouts = new ShoutLog(); // what it last shouted about and its shout cooldowns, saved in stats_json
+	private final Revenge _revenge = new Revenge(); // who killed it and whom it waits for, saved in stats_json (here, not in a map, so the handoff and a restart carry it)
 	private final Relationships _relationships = new Relationships(); // what it remembers about real players, saved in its own column (relationships)
 	private volatile long _soulshots;
 	private volatile int _arrowItem; // the arrows it carries for its bow (0 = none)
@@ -1534,6 +1535,10 @@ public class ColdBot
 		{
 			extra.append(",\"shouts\":").append(_shouts.toJson());
 		}
+		if (!_revenge.entries(0L, Long.MAX_VALUE).isEmpty())
+		{
+			extra.append(",\"revenge\":").append(_revenge.toJson());
+		}
 		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_karma > 0) || (_pkKills > 0))
 		{
 			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_karma > 0) ? (",\"karma\":" + _karma) : "") + ((_pkKills > 0) ? (",\"pk\":" + _pkKills) : "") + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "")  + "}");
@@ -1570,6 +1575,7 @@ public class ColdBot
 		_partners.clear();
 		_clanLife.clear();
 		_shouts.loadJson(null);
+		_revenge.clear();
 		if ((statsJson == null) || statsJson.isBlank())
 		{
 			return;
@@ -1583,6 +1589,7 @@ public class ColdBot
 				_partners.loadJson(root.get("partners"));
 				_clanLife.loadJson(root.get("clan"));
 				_shouts.loadJson(root.get("shouts"));
+				_revenge.loadJson(root.get("revenge"));
 			}
 			if ((parsed instanceof Map<?, ?> root) && (root.get("counters") instanceof Map<?, ?> counters))
 			{
@@ -1722,6 +1729,12 @@ public class ColdBot
 	public ShoutLog getShouts()
 	{
 		return _shouts;
+	}
+
+	/** @return who killed it and whom it waits for */
+	public Revenge getRevenge()
+	{
+		return _revenge;
 	}
 
 	/** @return what it remembers about the real players it dealt with (FPC-407), saved in its row */

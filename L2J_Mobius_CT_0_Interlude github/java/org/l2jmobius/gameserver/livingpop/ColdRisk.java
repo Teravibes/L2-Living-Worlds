@@ -35,6 +35,10 @@ public final class ColdRisk
 	public static final int AVOID_AFTER_DEATHS = 2;
 	/** How many levels lower a bot picks its zones while avoiding one (L2Solo drops 2 to 6). */
 	public static final int AVOID_LEVEL_PENALTY = 2;
+	/** How many zones a bot remembers avoiding at once. */
+	public static final int MAX_AVOIDS = 3;
+	/** The most characters the saved risk text may have (the row's column width). */
+	private static final int MAX_TEXT = 255;
 
 	private ColdRisk()
 	{
@@ -53,6 +57,14 @@ public final class ColdRisk
 	}
 
 	/**
+	 * @param zone a zone being avoided
+	 * @param until until when
+	 */
+	public record Avoid(String zone, long until)
+	{
+	}
+
+	/**
 	 * What a bot remembers about the risks it took. Stored on the row as text.
 	 * @param huntedSinceRestMs hunting time since its last rest
 	 * @param deathZone the zone it last died in, or null
@@ -60,10 +72,81 @@ public final class ColdRisk
 	 * @param lastDeathAt when it last died
 	 * @param avoidZone the zone it is avoiding, or null
 	 * @param avoidUntil until when
+	 * @param olderAvoids the other zones it is still avoiding (each with its own end), up to {@link #MAX_AVOIDS} with the
+	 *            newest in avoidZone; a dry-zone avoid no longer erases an earlier death avoid
 	 */
-	public record State(long huntedSinceRestMs, String deathZone, int zoneDeaths, long lastDeathAt, String avoidZone, long avoidUntil)
+	public record State(long huntedSinceRestMs, String deathZone, int zoneDeaths, long lastDeathAt, String avoidZone, long avoidUntil, List<Avoid> olderAvoids)
 	{
 		public static final State EMPTY = new State(0L, null, 0, 0L, null, 0L);
+
+		public State
+		{
+			olderAvoids = (olderAvoids == null) ? List.of() : List.copyOf(olderAvoids);
+		}
+
+		// shortcut: callers of this old constructor drop the older avoids, use ColdLife.avoidZone instead; when the last such caller is gone, remove it.
+		public State(long huntedSinceRestMs, String deathZone, int zoneDeaths, long lastDeathAt, String avoidZone, long avoidUntil)
+		{
+			this(huntedSinceRestMs, deathZone, zoneDeaths, lastDeathAt, avoidZone, avoidUntil, List.of());
+		}
+
+		/**
+		 * @param now the time
+		 * @return the zones it still avoids, newest first
+		 */
+		public List<String> avoidedZones(long now)
+		{
+			final List<String> zones = new ArrayList<>();
+			if ((avoidZone != null) && (now < avoidUntil))
+			{
+				zones.add(avoidZone);
+			}
+			for (Avoid older : olderAvoids)
+			{
+				if ((now < older.until()) && !zones.contains(older.zone()))
+				{
+					zones.add(older.zone());
+				}
+			}
+			return zones;
+		}
+
+		/**
+		 * Adds a zone to avoid. One already listed keeps the later of the two ends; ended ones are dropped; at most
+		 * {@link ColdRisk#MAX_AVOIDS} stay, the one ending soonest going first.
+		 * @param zoneName the zone
+		 * @param until until when
+		 * @param now the time
+		 * @return the new state
+		 */
+		public State withAvoid(String zoneName, long until, long now)
+		{
+			final List<Avoid> all = new ArrayList<>();
+			long end = until;
+			if ((avoidZone != null) && (now < avoidUntil))
+			{
+				all.add(new Avoid(avoidZone, avoidUntil));
+			}
+			all.addAll(olderAvoids);
+			final List<Avoid> kept = new ArrayList<>();
+			for (Avoid avoid : all)
+			{
+				if (avoid.zone().equals(zoneName))
+				{
+					end = Math.max(end, avoid.until());
+				}
+				else if (now < avoid.until())
+				{
+					kept.add(avoid);
+				}
+			}
+			kept.sort((a, b) -> Long.compare(b.until(), a.until()));
+			while (kept.size() >= MAX_AVOIDS)
+			{
+				kept.remove(kept.size() - 1);
+			}
+			return new State(huntedSinceRestMs, deathZone, zoneDeaths, lastDeathAt, zoneName, end, kept);
+		}
 
 		/**
 		 * @param zoneName a zone
@@ -72,7 +155,7 @@ public final class ColdRisk
 		 */
 		public boolean avoids(String zoneName, long now)
 		{
-			return (zoneName != null) && zoneName.equals(avoidZone) && (now < avoidUntil);
+			return (zoneName != null) && avoidedZones(now).contains(zoneName);
 		}
 
 		/**
@@ -92,18 +175,37 @@ public final class ColdRisk
 		 */
 		public boolean avoiding(long now)
 		{
-			return (avoidZone != null) && (now < avoidUntil);
+			return !avoidedZones(now).isEmpty();
 		}
 
 		public State withHunted(long huntedMs)
 		{
-			return new State(huntedMs, deathZone, zoneDeaths, lastDeathAt, avoidZone, avoidUntil);
+			return new State(huntedMs, deathZone, zoneDeaths, lastDeathAt, avoidZone, avoidUntil, olderAvoids);
 		}
 
 		/** @return the row text */
 		public String encode()
 		{
-			return huntedSinceRestMs + "|" + text(deathZone) + "|" + zoneDeaths + "|" + lastDeathAt + "|" + text(avoidZone) + "|" + avoidUntil;
+			final String base = huntedSinceRestMs + "|" + text(deathZone) + "|" + zoneDeaths + "|" + lastDeathAt + "|" + text(avoidZone) + "|" + avoidUntil;
+			if (olderAvoids.isEmpty())
+			{
+				return base; // the old six-field text, so older code still reads it
+			}
+			// The row column holds 255 characters: drop the older avoid that ends soonest until the text fits.
+			final List<Avoid> kept = new ArrayList<>(olderAvoids);
+			while (true)
+			{
+				final StringBuilder sb = new StringBuilder(base);
+				for (int i = 0; i < kept.size(); i++)
+				{
+					sb.append((i == 0) ? "|" : ";").append(text(kept.get(i).zone()).replace(';', '/').replace('=', '/')).append('=').append(kept.get(i).until());
+				}
+				if ((sb.length() <= MAX_TEXT) || kept.isEmpty())
+				{
+					return sb.toString();
+				}
+				kept.remove(kept.stream().min(java.util.Comparator.comparingLong(Avoid::until)).get());
+			}
 		}
 
 		/**
@@ -117,15 +219,24 @@ public final class ColdRisk
 				return EMPTY;
 			}
 			final String[] parts = text.split("\\|", -1);
-			if (parts.length != 6)
+			if ((parts.length != 6) && (parts.length != 7))
 			{
 				return EMPTY;
 			}
 			try
 			{
-				return new State(Long.parseLong(parts[0]), zone(parts[1]), Integer.parseInt(parts[2]), Long.parseLong(parts[3]), zone(parts[4]), Long.parseLong(parts[5]));
+				final List<Avoid> older = new ArrayList<>();
+				if ((parts.length == 7) && !parts[6].isEmpty())
+				{
+					for (String entry : parts[6].split(";"))
+					{
+						final int eq = entry.lastIndexOf('=');
+						older.add(new Avoid(entry.substring(0, eq), Long.parseLong(entry.substring(eq + 1))));
+					}
+				}
+				return new State(Long.parseLong(parts[0]), zone(parts[1]), Integer.parseInt(parts[2]), Long.parseLong(parts[3]), zone(parts[4]), Long.parseLong(parts[5]), older);
 			}
-			catch (NumberFormatException e)
+			catch (NumberFormatException | IndexOutOfBoundsException e)
 			{
 				return EMPTY;
 			}
@@ -284,9 +395,9 @@ public final class ColdRisk
 		final int deaths = sameZone ? (state.zoneDeaths() + 1) : 1;
 		if ((zoneName != null) && (deaths >= AVOID_AFTER_DEATHS))
 		{
-			return new State(0L, null, 0, now, zoneName, now + params.avoidMs());
+			return new State(0L, null, 0, now, state.avoidZone(), state.avoidUntil(), state.olderAvoids()).withAvoid(zoneName, now + params.avoidMs(), now);
 		}
-		return new State(0L, zoneName, deaths, now, state.avoidZone(), state.avoidUntil());
+		return new State(0L, zoneName, deaths, now, state.avoidZone(), state.avoidUntil(), state.olderAvoids());
 	}
 
 	/**

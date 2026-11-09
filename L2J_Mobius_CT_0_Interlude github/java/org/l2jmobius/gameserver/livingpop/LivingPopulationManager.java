@@ -4988,7 +4988,7 @@ public class LivingPopulationManager
 			final Map<Long, ColdBot> byId = new HashMap<>();
 			for (ColdBot bot : _bots)
 			{
-				final boolean free = !bot.isHotLock() && ColdLife.isHunting(bot.getActivity()) && !_handoff.isPartied(bot.getId()) && !_handoff.isHot(bot.getId()) && !holdsCursed(bot); // a cursed weapon's bearer cannot group
+				final boolean free = !bot.isHotLock() && ColdLife.isHunting(bot.getActivity()) && !_handoff.isPartied(bot.getId()) && !_handoff.isHot(bot.getId()) && !holdsCursed(bot) && !((bot.getZone() != null) && bot.getRisk().avoids(bot.getZone(), now)); // a cursed weapon's bearer cannot group; a bot avoiding the zone it hunts in is leaving it, not grouping there
 				// A hot member's party stays as it is; other bots join it only while it is cold (they would have to go hot with it).
 				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> m.isHotLock() || _handoff.isHot(m.getId()));
 				if (open)

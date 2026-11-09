@@ -305,6 +305,13 @@ A bot that took a hatchling in its pet quest (`PetQuestChance`) keeps it grown: 
 - **Switch.** `BotMounts` in `config/module.ini` (default `True`); off, no bot rides or buys strider food.
 - **Shortcuts.** The route and teleport choices and town errands still estimate at walking speed; a hungry strider's halved speed is not modeled cold (hot checks hunger when it mounts); the food stock is a fixed 10.
 
+## Wyverns (BotWyvern)
+- **Who.** The leader of a clan that owns a castle, holding a Dragon Bugle with a level 55 strider and 25 B-grade crystals, on a trip on foot from its castle town while the castle lets a wyvern out (no siege, not the Dusk seal of strife). The dice say so on 15% of such trips.
+- **Cold.** The 25 crystals are paid up front from the row and the leg runs at the wyvern's speed (250). If the lord goes hot mid-flight the fee is given back.
+- **Hot.** The live lord rides its strider to the Wyvern Manager of its castle, rents the wyvern through the script's own rent (the script takes the crystals from the live bag, read back at capture), flies to the end of the leg and lands (asked every tick until it is down). A refusal, a missing manager or a timeout drops the trip with nothing paid; a lord in the air lands before it cools.
+- **Switch.** `BotWyvern` in `config/module.ini` (default `True`); off, no lord rents a wyvern and none keeps crystals for one. It needs a strider (`BotStriders`) but not `BotMounts`.
+- **Shortcuts.** The 15% chance is flat, not shaped by the lord's purse or mood.
+
 ## Real bot parties
 
 - **Who.** A bot that wants a group (healers always, others by the level chance of `ColdParty`, or once hunting alone

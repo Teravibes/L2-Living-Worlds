@@ -4159,6 +4159,14 @@ public final class ColdLife
 		_mounts = on;
 	}
 
+	private static volatile boolean _wyverns = true; // module.ini BotWyvern
+
+	/** @param on module.ini BotWyvern: whether a castle lord with a strider rents a wyvern for a trip on foot from its castle town */
+	public static void setWyverns(boolean on)
+	{
+		_wyverns = on;
+	}
+
 	/** @return whether bots ride their striders (module.ini BotMounts) */
 	public static boolean mountsOn()
 	{
@@ -4198,7 +4206,7 @@ public final class ColdLife
 	 */
 	public static boolean wantsWyvern(ColdBot bot, String town, Random random, long crystals)
 	{
-		final String castle = ClanHooks.castleTown(bot);
+		final String castle = _wyverns ? ClanHooks.castleTown(bot) : null;
 		return (castle != null) && castle.equals(town) && BotMounts.canRentWyvern(true, ClanHooks.wyvernOpen(bot), bugleOf(bot) != 0, bot.getPetLevel(), crystals) && (random.nextDouble() < BotMounts.WYVERN_CHANCE);
 	}
 
@@ -6261,7 +6269,7 @@ public final class ColdLife
 			}
 		}
 		// A castle lord keeps the crystals of one wyvern ride.
-		final long wyvernKeep = BotMounts.wyvernCrystalsToKeep(ClanHooks.castleTown(bot) != null, held.getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L));
+		final long wyvernKeep = BotMounts.wyvernCrystalsToKeep(_wyverns && (ClanHooks.castleTown(bot) != null), held.getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L));
 		if (wyvernKeep > 0L)
 		{
 			keep.merge(BotMounts.WYVERN_CRYSTAL, wyvernKeep, Long::sum);

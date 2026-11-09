@@ -187,11 +187,25 @@ public class ColdBot
 	/** The hunting time the supply rates (kills a minute, potions an hour wanted and drunk, shots a kill) average over: a span of this many hours moves a rate about two thirds of the way. */
 	public static final double RATE_AVERAGE_HOURS = 1.0; // 60 minutes
 
+	private static volatile boolean _smoothRates = true; // SmoothSupplyRates
+
+	/** @param on SmoothSupplyRates: the supply and income rates are running averages of the hunting spans; off = each span replaces them, as before */
+	public static void setSmoothRates(boolean on)
+	{
+		_smoothRates = on;
+	}
+
+	/** @return whether the supply and income rates are running averages ({@code SmoothSupplyRates}) */
+	public static boolean smoothRates()
+	{
+		return _smoothRates;
+	}
+
 	// shortcut: 0 (or below) reads as unset, so a true average of 0 is re-seeded by the next span; and a tiny first span seeds the average and is only diluted by later ones. Upgrade with an explicit 'seeded' flag if either matters.
 	/** @return the running average after a span: the old value moved toward the span's by the span's hours against {@link #RATE_AVERAGE_HOURS}; the span's own when there is no old value */
 	static double mixed(double old, double span, double spanHours, boolean unset)
 	{
-		return unset ? span : (old + ((span - old) * (1.0 - Math.exp(-Math.max(0.0, spanHours) / RATE_AVERAGE_HOURS))));
+		return (unset || !_smoothRates) ? span : (old + ((span - old) * (1.0 - Math.exp(-Math.max(0.0, spanHours) / RATE_AVERAGE_HOURS))));
 	}
 
 	/**
@@ -200,7 +214,7 @@ public class ColdBot
 	 */
 	public void reseedRatesFor(String zone)
 	{
-		if ((zone != null) && !zone.equals(_rateZone))
+		if (_smoothRates && (zone != null) && !zone.equals(_rateZone))
 		{
 			_rateZone = zone;
 			setKillRate(0.0);

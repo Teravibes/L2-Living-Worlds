@@ -206,6 +206,26 @@ exactly what Giran gains, nobody is paid again, and nothing ever moves back.
   visit. With `MerchantCrafting = False` nobody makes shots, so the grocer sells them at their price, as before.
   `TestShotsAtCost = True` (testing only) has every bot buy whatever shots it fires in town at their price.
 
+## Stop-gap weapon (`BridgeWeapon`)
+
+A bot whose weapon is gone (a shadow weapon wore out) while its wished weapon is still out of reach does not hunt unarmed.
+On a town visit, before armor and jewelry spend the money, it buys the best weapon its class uses and its level allows that it
+can afford above its reserve, else the cheapest one it can pay for out of the reserve (a player never hunts without a weapon).
+A Shadow Item Exchange Coupon is swapped first where the town has an exchange; a coupon holder in a town that cannot swap buys
+the cheapest weapon only, so it spends no real money before it reaches one. The grocer run holds back that weapon's price, above
+the first Scroll of Escape and the potion floor, and a bot saving for a paid quest stop still buys it. The wish stays on its list
+and replaces the stop-gap through the normal upgrade path (the stop-gap is sold like any replaced piece).
+`BridgeWeapon = False` brings the old behavior back: an unarmed bot waits until it can afford its wish.
+
+## Smoothed supply rates (`SmoothSupplyRates`)
+
+The rates a cold bot plans its stock by (kills a minute, potions wanted and drunk an hour, shots a kill, adena an hour) are running
+averages over about an hour of hunting: a span moves the average toward its own value by its length against the hour. A span without
+shots, or one that emptied the shot bag, leaves the shots a kill alone. A bot that hunts another zone than the averages came from
+starts them fresh, and a resolve that is not hunting (travel, town) keeps them, so the shop in town sees the targets the plan in the
+field used. A hot bot's real fights do not feed these rates; a long hot stay keeps the last cold average.
+`SmoothSupplyRates = False` has each hunting span replace the rates, as before.
+
 ## Which gear bots may wear
 
 Bots and phantoms never use a GM shop, and no GM shop list decides what they may wear. A piece is allowed when a player can really
@@ -504,6 +524,8 @@ keeps it.
 | `SkillTraining` | Bots earn SP and learn skills at their trainer (the class masters of their line), paying SP and buying spellbooks at real prices, instead of knowing every skill of their level. |
 | `GearSlots` | Bots keep gear per slot and gear up piece by piece: on a town visit they buy, slot by slot, the best piece their class uses, their level allows and they can afford, and they wear the better weapon and armor drops (cold bots roll their zone's real drops, hot bots what they pick up). False keeps whole gear tiers. **Gear milestone first:** from level 20 a bot owes itself D grade weapon and armor, from 40 C grade, and so on. A weapon or armor slot that is empty or below that grade is a gap; weapon first, then chest, legs, helmet, gloves, boots and shield, it buys the cheapest piece of the full grade it can afford, or the cheapest D piece as a bridge while the slot is still below D. A weapon it cannot afford yet never holds back armor it can buy, but while a gap is left it buys nothing else and saves for it. Jewelry is never a gap. **Which piece next** (once the milestone is met, when the zone model and an income figure are available): each candidate piece is put on a copy of the gear and the whole set is valued by the zone model (kills an hour with that gear, each worth the zone's adena and loot plus its experience, less the experience its deaths cost at that defence). The bot buys, within its money, the piece that pays its price back soonest (price less what the old piece sells for, over the hourly gain), and names the best-paying piece it cannot afford yet as what it saves for (that is also what the Merchant is asked to craft). Only pieces that pay back inside the time they are worth count first: the hours until the next grade opens up at the bot's net experience an hour (4 to 200). Then, with the money left, it buys any other piece at least 15 percent better that it can afford in the slots not bought yet, so a slow-paying weapon or armor upgrade within its grade is never left on the shelf while it has the money. Without a valuation (no income figure yet after a restart, or an unknown zone) the old rule alone applies. |
 | `GearTrade` | Gear no shop in the bot's town sells (town shops stop at D grade) can be bought as if from another player, at the item's reference price. A stand-in until bots trade with each other (`GearCatalog.tradePrice`); with it off, better gear comes only from drops. |
+| `BridgeWeapon` | On by default. A bot with no weapon (its shadow weapon wore out) and a wished weapon out of reach buys a stop-gap weapon in town before armor and jewelry; see Stop-gap weapon above. Off = it waits until it can afford its wish. |
+| `SmoothSupplyRates` | On by default. The rates a bot plans its stock by are running averages over about an hour of hunting; see Smoothed supply rates above. Off = each hunting span replaces them. |
 | `FreeTeleportLevel` | The highest level at which gatekeepers teleport a bot for free. -1 (the default) follows the server's `MaxFreeTeleportLevel` (40); 0 makes every bot pay. Bots above it pay the listed fee. |
 | `MaxLevel` | Level at which cold progression stops. |
 | `SnapshotIntervalSeconds` | How often the monitoring snapshot is written. |

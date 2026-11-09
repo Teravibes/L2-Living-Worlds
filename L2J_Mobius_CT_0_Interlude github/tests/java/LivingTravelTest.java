@@ -306,6 +306,19 @@ public class LivingTravelTest
 		zoned.mixPotionUse(5.0, 10.0 / 3600.0);
 		check("a new zone starts the averages fresh: a ten second span gives its own value", (zoned.getKillRate() == 7.0) && (zoned.getPotionUse() == 5.0) && (zoned.getIncomeRate() == 0.0));
 		check("the plain setters still reset to 0, and the next span then starts fresh", (runner.getPotionRate() == 50.0) && (runner.getKillRate() == 2.0) && (runner.getShotsPerKill() == 4.0));
+		ColdBot.setSmoothRates(false);
+		try
+		{
+			final ColdBot plain = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+			plain.mixKillRate(6.0, 1.0);
+			plain.mixKillRate(2.0, 10.0 / 3600.0);
+			plain.reseedRatesFor("Far Hills");
+			check("with SmoothSupplyRates off a span replaces the rate and a new zone reseeds nothing", (plain.getKillRate() == 2.0) && !ColdBot.smoothRates());
+		}
+		finally
+		{
+			ColdBot.setSmoothRates(true);
+		}
 	}
 
 	private static ColdLife.Context context(int afkChance) throws Exception
@@ -5939,6 +5952,22 @@ public class LivingTravelTest
 		ColdLife.advance(poor, 0L, 0L, context, poorLog);
 		runUntil(poor, 0L, context, poorLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
 		check("it buys it before the grocer's potions use the money", poor.getGear().contains("weapon:11") && poorLog.stream().anyMatch(e -> e.text().startsWith("Wore no weapon: bought Long Sword") && e.text().contains("out of its reserve")));
+
+		// BridgeWeapon off: the same poor bot buys no weapon at all and waits for its wish.
+		ColdLife.setBridgeWeapon(false);
+		try
+		{
+			final ColdBot off = bot(15, "Near Woods", 5_300L, 0L, 2L, 5000);
+			off.setGear("chest:22,legs:23");
+			final List<DecisionLog.Event> offLog = new ArrayList<>();
+			ColdLife.advance(off, 0L, 0L, context, offLog);
+			runUntil(off, 0L, context, offLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()) || ColdLife.HUNTING.equals(b.getActivity()));
+			check("with BridgeWeapon off an unarmed bot buys no stop-gap weapon", !off.getGear().contains("weapon:") && offLog.stream().noneMatch(e -> e.text().startsWith("Wore no weapon")));
+		}
+		finally
+		{
+			ColdLife.setBridgeWeapon(true);
+		}
 
 		// Enough money for its wish: the wish, not a bridge.
 		final ColdBot rich = bot(25, "Near Woods", 200_000L, 10L, 2L, 5000);

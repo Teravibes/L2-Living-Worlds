@@ -1625,8 +1625,12 @@ public final class ColdLife
 			return;
 		}
 
-		// Gear, piece by piece, with what is left after supplies (while it saves for a paid quest stop, only a stop-gap weapon).
-		shopGear(bot, town, context, events, now, questCost(bot, context) > 0L);
+		// Gear, piece by piece, with what is left after supplies (while it saves for a paid quest stop, only a stop-gap weapon, or none with BridgeWeapon off).
+		final boolean saving = questCost(bot, context) > 0L;
+		if (_bridgeWeapon || !saving)
+		{
+			shopGear(bot, town, context, events, now, saving);
+		}
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless
 		sellOldArrows(bot, town, context, events); // and a new bow its arrows
 		// Arrows for the bow it wears now, also its first bow: with none to sell before, the grocer run above still saw it
@@ -2009,6 +2013,14 @@ public final class ColdLife
 	private static boolean gradedShots(ColdBot bot, Context context)
 	{
 		return !_testShotsAtCost && (context.workshop() != null) && !LivingSupplies.noGradeShot(shotOf(bot, context));
+	}
+
+	private static volatile boolean _bridgeWeapon = true; // BridgeWeapon: a bot with no weapon buys a stop-gap one it can afford
+
+	/** @param on BridgeWeapon: an unarmed bot buys a stop-gap weapon before armor and jewelry, even out of its reserve; off = it waits for its wished weapon */
+	public static void setBridgeWeapon(boolean on)
+	{
+		_bridgeWeapon = on;
 	}
 
 	private static volatile boolean _testShotsAtCost; // TestShotsAtCost: every bot buys its shots in town at their price (testing)
@@ -5825,7 +5837,7 @@ public final class ColdLife
 	private static LivingGear.Change bridgeChange(ColdBot bot, Town town, Context context, LivingGear.Fit fit, Map<LivingGear.Slot, Integer> gear, long cash, List<LivingGear.Offer> offers)
 	{
 		final GearShop shop = context.gear();
-		if ((shop == null) || (town == null) || isMerchant(bot) || (gear.get(LivingGear.Slot.WEAPON) != null) || (couponPick(bot, town, context, gear, fit) != null))
+		if (!_bridgeWeapon || (shop == null) || (town == null) || isMerchant(bot) || (gear.get(LivingGear.Slot.WEAPON) != null) || (couponPick(bot, town, context, gear, fit) != null))
 		{
 			return null;
 		}
@@ -5838,7 +5850,7 @@ public final class ColdLife
 	private static long bridgeHold(ColdBot bot, Town town, Context context)
 	{
 		final GearShop shop = context.gear();
-		if ((shop == null) || isMerchant(bot))
+		if (!_bridgeWeapon || (shop == null) || isMerchant(bot))
 		{
 			return 0L;
 		}

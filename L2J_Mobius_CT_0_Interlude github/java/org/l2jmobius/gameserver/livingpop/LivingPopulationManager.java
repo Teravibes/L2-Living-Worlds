@@ -4161,7 +4161,7 @@ public class LivingPopulationManager
 
 			// Cold sim 4.0 keeps the supply rates as a running average of its hunting spans: a resolve that is not hunting (travelling, in town) runs the 2.0 model below only for
 			// the economy, and must not overwrite them with 2.0 numbers (or 0), or the shop in town sees other targets than the plan in the field did.
-			final boolean keepRates = fourHunts && (huntedMs == 0L);
+			final boolean keepRates = ColdBot.smoothRates() && fourHunts && (huntedMs == 0L);
 			final double keptKill = bot.getKillRate();
 			final double keptShots = bot.getShotsPerKill();
 			final double keptPotionRate = bot.getPotionRate();
@@ -8291,7 +8291,7 @@ public class LivingPopulationManager
 			final double perKill = (bot.getShotsPerKill() > 0.0) ? bot.getShotsPerKill() : economyParams.soulshotsPerKill();
 			final long wanted = bot.isRewardClaimed() ? Math.max(result.shots(), Math.round(kills * Math.max(0.0, perKill))) : result.shots();
 			_shotDemand.record((recipe == null) ? bot.getTown() : recipe.saleTown(), shot, result.shots(), wanted, now);
-			if ((zone != null) && (result.shots() > 0.0) && (bot.getSoulshots() > 0L)) // a span without shots, or one that emptied the bag (ColdLoop caps the shots by it), says too little about shots a kill
+			if ((zone != null) && (!ColdBot.smoothRates() || ((result.shots() > 0.0) && (bot.getSoulshots() > 0L)))) // a span without shots, or one that emptied the bag (ColdLoop caps the shots by it), says too little about shots a kill
 	{
 		bot.mixShotsPerKill(result.shots() / kills, huntedMs / 3_600_000.0); // a running average, so one short span cannot swing the shot stock
 	}

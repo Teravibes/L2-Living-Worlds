@@ -6811,7 +6811,36 @@ public final class ColdLife
 		final int level = avoiding ? Math.max(1, bot.getLevel() - ColdRisk.AVOID_LEVEL_PENALTY) : bot.getLevel();
 		final ColdRisk.Params riskParams = context.risk();
 		final String wary = (!avoiding && (riskParams != null) && (risk.deathZone() != null) && (risk.zoneDeaths() > 0) && ((now - risk.lastDeathAt()) < riskParams.avoidMs()) && !newbieGrounds(bot, risk.deathZone(), context)) ? risk.deathZone() : null;
-		return new ZoneChooser.Situation(level, bot.getRace(), current, town, budget, occupancy, context.travel().zoneCapacity(), avoiding ? risk.avoidZone() : null, freeTeleport(bot, context), bot.getEscapes() > 0, wary, zoneWorth(bot, occupancy, context));
+		final CrowdRules.Memory crowd = _crowd;
+		final CrowdRules.Params crowdParams = _crowdParams;
+		final Map<String, Integer> exact = occupancy;
+		final int capacity = context.travel().zoneCapacity();
+		final long wall = System.currentTimeMillis(); // the busy hours are the wall clock's, not the sim clock's
+		// Learned crowding: what it knows or expects of each area, not the exact count (which still decides which areas are full, in the chooser).
+		final java.util.function.ToIntFunction<String> believed = (crowd == null || !crowdParams.learn()) ? (name -> (exact == null) ? 0 : exact.getOrDefault(name, 0)) : (name ->
+		{
+			final Zone area = context.catalog().zone(name);
+			if (name.equals(bot.getZone()) && isHunting(bot.getActivity()))
+			{
+				return (exact == null) ? 0 : exact.getOrDefault(name, 0); // it is there: it sees it
+			}
+			return (area == null) ? 0 : crowd.estimate(bot.getId(), name, ZoneChooser.capacityOf(area, capacity), now, wall, crowdParams.busyHours());
+		});
+		final CrowdRules.Stay stay = ((crowd == null) || !crowdParams.sticky() || (bot.getZone() == null)) ? null : new CrowdRules.Stay(crowd.stayed(bot.getId(), bot.getZone(), now), crowdParams.minStayMs());
+		return new ZoneChooser.Situation(level, bot.getRace(), current, town, budget, occupancy, capacity, avoiding ? risk.avoidZone() : null, freeTeleport(bot, context), bot.getEscapes() > 0, wary, zoneWorth(bot, believed, context), stay);
+	}
+
+	private static volatile CrowdRules.Memory _crowd; // null: bots read the exact live count of every area, as before
+	private static volatile CrowdRules.Params _crowdParams = CrowdRules.Params.defaults();
+
+	/**
+	 * @param memory what the bots know about crowds (shared by cold and hot bots, keyed by bot id), or null for the exact live count of every area
+	 * @param params the crowding settings
+	 */
+	public static void setCrowd(CrowdRules.Memory memory, CrowdRules.Params params)
+	{
+		_crowd = memory;
+		_crowdParams = (params == null) ? CrowdRules.Params.defaults() : params;
 	}
 
 	/**
@@ -7048,7 +7077,7 @@ public final class ColdLife
 		_judge4 = judge;
 	}
 
-	private static java.util.function.ToDoubleFunction<Zone> zoneWorth(ColdBot bot, Map<String, Integer> occupancy, Context context)
+	private static java.util.function.ToDoubleFunction<Zone> zoneWorth(ColdBot bot, java.util.function.ToIntFunction<String> crowd, Context context)
 	{
 		final ZoneJudge judge = _judge4;
 		final ZoneCombat combat = context.combat();
@@ -7065,7 +7094,7 @@ public final class ColdLife
 			// experience an hour come from it; the goal farming and wanted-item hunting below read them as they read 2.0's.
 			final double loss = (ColdRisk.expLossPercent(level) / 100.0) * context.expToNext().applyAsLong(level);
 			final Map<String, double[]> seen = new HashMap<>();
-			final java.util.function.Function<Zone, double[]> judged = zone -> seen.computeIfAbsent(zone.name(), name -> judge.judge(bot, zone, (occupancy == null) ? 0 : occupancy.getOrDefault(name, 0), loss));
+			final java.util.function.Function<Zone, double[]> judged = zone -> seen.computeIfAbsent(zone.name(), name -> judge.judge(bot, zone, crowd.applyAsInt(name), loss));
 			kills = zone -> Math.max(0.3, judged.apply(zone)[1] / 60.0);
 			exp = zone -> judged.apply(zone)[0];
 		}
@@ -7076,7 +7105,7 @@ public final class ColdLife
 			final double lossPerDeath = (ColdRisk.expLossPercent(level) / 100.0) * context.expToNext().applyAsLong(level);
 			kills = zone ->
 			{
-				final double cap = combat.respawnCap(zone.name(), (occupancy == null ? 0 : occupancy.getOrDefault(zone.name(), 0)) + 1, ZONE_SHARE);
+				final double cap = combat.respawnCap(zone.name(), crowd.applyAsInt(zone.name()) + 1, ZONE_SHARE);
 				final double perHour = (bot.getPotions() > 0) ? weighedPotions(combat, bot, zone.name(), level, stats, 1.0, false, habit, cap) : 0.0;
 				return Math.max(0.3, Math.min(combat.killsPerMinute(zone.name(), bot.getClassId(), level, stats, 1.0, 1.0, false, perHour), cap));
 			};

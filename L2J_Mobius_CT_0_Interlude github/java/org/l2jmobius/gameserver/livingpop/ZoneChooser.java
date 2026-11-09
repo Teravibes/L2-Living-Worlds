@@ -99,9 +99,15 @@ public final class ZoneChooser
 	 *            or by gatekeeper (an island without a town; see {@link #needsEscape})
 	 * @param wary a zone it died in once not long ago, or null
 	 * @param scorer what hunting a zone is worth this bot, in net experience an hour (after the experience its deaths cost), or null to choose by level fit alone; NaN for a zone it cannot judge
+	 * @param stay how long it has hunted its zone and the shortest stay (CrowdStickiness), or null for the old rule: it leaves at once for a zone that is clearly better, the trip not counted
 	 */
-	public record Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary, java.util.function.ToDoubleFunction<Zone> scorer)
+	public record Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary, java.util.function.ToDoubleFunction<Zone> scorer, CrowdRules.Stay stay)
 	{
+		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary, java.util.function.ToDoubleFunction<Zone> scorer)
+		{
+			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, freeTeleport, hasEscape, wary, scorer, null);
+		}
+
 		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary)
 		{
 			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, freeTeleport, hasEscape, wary, null);
@@ -640,6 +646,7 @@ public final class ZoneChooser
 		}
 		final Point home = (situation.level() <= LOCAL_UNTIL_LEVEL) ? home(situation.race(), catalog) : null;
 		double best = Double.NEGATIVE_INFINITY;
+		final boolean sticky = situation.stay() != null;
 		for (Zone zone : catalog.zones())
 		{
 			if (zone.isStarter() || !zone.suits(situation.level()) || situation.avoids(zone) || situation.cannotReturnFrom(zone, catalog) || ((zone != current) && full(zone, situation)))
@@ -655,13 +662,18 @@ public final class ZoneChooser
 			{
 				continue;
 			}
-			final double worth = situation.worth(zone);
+			double worth = situation.worth(zone);
 			if (!Double.isNaN(worth))
 			{
+				if (sticky)
+				{
+					// shortcut: the trip is the straight line from the zone it hunts (a walk) or a minute a gatekeeper leg, not the road from town; upgrade when the road length is at hand
+					worth = CrowdRules.afterTravel(worth, CrowdRules.travelMinutes(choice.way() == Way.WALK, (choice.way() == Way.HOP) ? 2 : 1, current.center().distance(zone.center())));
+				}
 				best = Math.max(best, worth);
 			}
 		}
-		return (best > 0.0) && (here < (best * STAY_SHARE));
+		return CrowdRules.leaves(here, best, STAY_SHARE, situation.stay());
 	}
 
 	private static double fitScore(Zone zone, int level)

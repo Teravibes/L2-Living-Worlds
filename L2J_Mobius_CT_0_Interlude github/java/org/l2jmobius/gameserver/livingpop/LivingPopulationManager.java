@@ -151,6 +151,8 @@ public class LivingPopulationManager
 	private volatile boolean _partyHealers = true; // healers always hunt in the party
 	private volatile ZoneCombat.PartyParams _partyParams = ZoneCombat.PartyParams.defaults();
 	private volatile BotParties.Params _realParties = BotParties.Params.defaults();
+	private final CrowdRules.Memory _crowd = new CrowdRules.Memory(java.time.ZoneId.systemDefault()); // what bots know of area crowds, and each area's busy hours (wall clock)
+	private volatile CrowdRules.Params _crowdParams = CrowdRules.Params.defaults();
 	private volatile Map<Long, List<ColdBot>> _partyMembers = Map.of(); // real parties of living bots, rebuilt each tick
 	private volatile Map<String, Map<Long, Integer>> _clansByZone = Map.of(); // zone -> clan id -> clan members hunting it, rebuilt each party tick
 	private long _nextParty; // the next real party id (resolver thread)
@@ -377,6 +379,15 @@ public class LivingPopulationManager
 	public void setRealParties(BotParties.Params params)
 	{
 		_realParties = (params == null) ? BotParties.Params.defaults() : params;
+	}
+
+	/**
+	 * @param params the crowding settings: learned crowding, share before fighting, stickiness, busy hours (CrowdRules). All off keeps the exact live count
+	 */
+	public void setCrowd(CrowdRules.Params params)
+	{
+		_crowdParams = (params == null) ? CrowdRules.Params.defaults() : params;
+		ColdLife.setCrowd((_crowdParams.learn() || _crowdParams.sticky()) ? _crowd : null, _crowdParams);
 	}
 
 	public void setParty(boolean on, boolean healers, ZoneCombat.PartyParams params)
@@ -3339,6 +3350,7 @@ public class LivingPopulationManager
 			FakePlayerStoreFactory.setSupply(null);
 		}
 		loadShotDemand();
+		loadBusyHours();
 		loadLedger();
 		loadGearOrders();
 		loadRequests();
@@ -3636,6 +3648,7 @@ public class LivingPopulationManager
 			_townStockDao.save(_townStock);
 		}
 		saveShotDemand();
+		saveBusyHours();
 		saveLedger();
 		saveGearOrders();
 		saveRequests();
@@ -4099,6 +4112,7 @@ public class LivingPopulationManager
 
 		if (travel && combat.enabled())
 		{
+			crowdTick(now);
 			partyTick(now);
 			fishingTick(now, life);
 		}
@@ -4764,6 +4778,97 @@ public class LivingPopulationManager
 	}
 
 	/**
+	 * Once a tick on the resolver thread, after the head counts: every bot notes where it hunts and sees the crowd there, bots that hunt together
+	 * (a party, a clan, one area) tell each other what they saw, and each area's head count goes into its busy-hour record. Cold and hot bots alike
+	 * (a hot bot is in the same list); the memory is keyed by bot id, so a handoff either way loses nothing.
+	 */
+	private void crowdTick(long now)
+	{
+		final Map<String, Integer> occupancy = _tickOccupancy;
+		if (occupancy == null)
+		{
+			return;
+		}
+		final Map<String, List<Long>> byZone = new HashMap<>();
+		final Map<Long, List<Long>> byParty = new HashMap<>();
+		final Map<Long, List<Long>> byClan = new HashMap<>();
+		for (ColdBot bot : _bots)
+		{
+			final String zone = bot.getZone();
+			if (zone == null)
+			{
+				continue;
+			}
+			_crowd.arrive(bot.getId(), zone, now);
+			if (!ColdLife.isHunting(bot.getActivity()))
+			{
+				continue;
+			}
+			_crowd.see(bot.getId(), zone, Math.max(0, occupancy.getOrDefault(zone, 1) - 1), now);
+			byZone.computeIfAbsent(zone, z -> new ArrayList<>()).add(bot.getId());
+			if (bot.getParty() != 0L)
+			{
+				byParty.computeIfAbsent(bot.getParty(), p -> new ArrayList<>()).add(bot.getId());
+			}
+			if (bot.getClanId() != 0L)
+			{
+				byClan.computeIfAbsent(bot.getClanId(), c -> new ArrayList<>()).add(bot.getId());
+			}
+		}
+		for (List<Long> group : byZone.values())
+		{
+			_crowd.share(group);
+		}
+		for (List<Long> group : byParty.values())
+		{
+			_crowd.share(group);
+		}
+		for (List<Long> group : byClan.values())
+		{
+			_crowd.share(group);
+		}
+		// The busy hours are the wall clock's. Above speed 1 the sim's days no longer follow it, so nothing is recorded then.
+		if (_crowdParams.busyHours() && (LivingClock.speed() == 1))
+		{
+			final long wall = System.currentTimeMillis();
+			for (ZoneCatalog.Zone zone : _catalog.zones())
+			{
+				_crowd.sample(zone.name(), occupancy.getOrDefault(zone.name(), 0), wall);
+			}
+		}
+	}
+
+	/**
+	 * Share before fighting: whether a hunting bot without a party is at an area over its share and still looks for a party (the existing party pass pairs it
+	 * by its level range and roles; a live bot offers one to a real player next to it through the usual invite path, which the player answers).
+	 * Past the window it takes the shared yield. A PvP-minded bot would dispute the spot instead; that is on feat/pvp-spot-disputes.
+	 */
+	private boolean seeksShare(ColdBot bot, long now)
+	{
+		final CrowdRules.Params params = _crowdParams;
+		final Map<String, Integer> occupancy = _tickOccupancy;
+		final ZoneCatalog.Zone zone = (bot.getZone() == null) ? null : _catalog.zone(bot.getZone());
+		if (!params.shareFirst() || (occupancy == null) || (zone == null) || (bot.getParty() != 0L) || !ColdLife.isHunting(bot.getActivity()))
+		{
+			return false;
+		}
+		final boolean over = CrowdRules.overShare(Math.max(0, occupancy.getOrDefault(zone.name(), 1) - 1), ZoneChooser.capacityOf(zone, _travelConfig.zoneCapacity()));
+		// shortcut: no bot is PvP-minded in this stack (pvpMinded is always false); the dispute hook is the DISPUTE step, handled by feat/pvp-spot-disputes
+		final CrowdRules.Step step = CrowdRules.shareStep(over, false, _crowd.stayed(bot.getId(), zone.name(), now), false, true);
+		if (_shareNoted.size() > 10_000)
+		{
+			_shareNoted.clear(); // bounded; a note may repeat after this
+		}
+		if ((step == CrowdRules.Step.TAKE_SHARED) && _shareNoted.add(bot.getId() + ":" + zone.name()))
+		{
+			bot.getDecisions().add(now, null, zone.name() + " is crowded and no party took it, so it hunts on and shares the yield");
+		}
+		return step == CrowdRules.Step.SEEK_PARTY;
+	}
+
+	private final Set<String> _shareNoted = ConcurrentHashMap.newKeySet(); // "bot id:area" once its crowded-area decision was logged (bounded by the bots; cleared on reset)
+
+	/**
 	 * Real parties of living bots, once a tick on the resolver thread: members that have a reason leave (an urgent errand
 	 * took them away, a player's party, deaths, level drift or their rolled time), a party of one breaks up, then the bots
 	 * that want a group are matched in their zones. Changed cold rows are saved; hot ones are saved by the handoff.
@@ -4862,7 +4967,7 @@ public class LivingPopulationManager
 				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> m.isHotLock() || _handoff.isHot(m.getId()));
 				if (open)
 				{
-					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty(), free, bot.getClanId(), swingsInParty(bot)));
+					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty() || seeksShare(bot, now), free, bot.getClanId(), swingsInParty(bot)));
 					byId.put(bot.getId(), bot);
 				}
 			}
@@ -4896,7 +5001,7 @@ public class LivingPopulationManager
 		// A live bot that wants a group cannot join a cold party, so it whispers a real player next to it first, and invites on a yes.
 		for (ColdBot bot : _bots)
 		{
-			if (bot.wantsParty() && (bot.getParty() == 0L) && _handoff.isHot(bot.getId()) && !_handoff.isPartied(bot.getId()) && !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && (_inviteRollAt.getOrDefault(bot.getId(), 0L) <= now))
+			if ((bot.wantsParty() || seeksShare(bot, now)) && (bot.getParty() == 0L) && _handoff.isHot(bot.getId()) && !_handoff.isPartied(bot.getId()) && !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && (_inviteRollAt.getOrDefault(bot.getId(), 0L) <= now))
 			{
 				_inviteRollAt.put(bot.getId(), now + INVITE_WINDOW_MS);
 				ThreadPool.execute(() -> offerPartyToNearbyPlayer(bot));
@@ -6959,6 +7064,7 @@ public class LivingPopulationManager
 			saveTownStock();
 			saveMarket();
 			saveShotDemand();
+			saveBusyHours();
 			saveGearOrders();
 			saveRequests();
 			if ((_raids != null) && _raids.dirty())
@@ -8579,6 +8685,51 @@ public class LivingPopulationManager
 	private Path shotDemandFile()
 	{
 		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-shotdemand.txt");
+	}
+
+	/** @return the file that keeps each area's busy hours across restarts, next to the snapshot */
+	private Path busyHoursFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-busyhours.txt");
+	}
+
+	private void loadBusyHours()
+	{
+		try
+		{
+			final Path file = busyHoursFile();
+			if (Files.exists(file))
+			{
+				LOGGER.info("LivingPopulation: restored " + _crowd.decode(Files.readString(file, StandardCharsets.UTF_8)) + " busy-hour records.");
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the busy hours file: " + e.getMessage(), e);
+		}
+	}
+
+	/** Saves the busy hours (only the finished days; the hour being collected is lost on a restart). Nothing is written while there are none. */
+	private void saveBusyHours()
+	{
+		try
+		{
+			final String text = _crowd.encode();
+			final Path file = busyHoursFile();
+			if (text.isEmpty() && !Files.exists(file))
+			{
+				return;
+			}
+			if (file.getParent() != null)
+			{
+				Files.createDirectories(file.getParent());
+			}
+			Files.write(file, text.getBytes(StandardCharsets.UTF_8));
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the busy hours: " + e.getMessage(), e);
+		}
 	}
 
 	private Path raidTimersFile()
@@ -11761,10 +11912,13 @@ public class LivingPopulationManager
 		EconomyLedger.get().clear();
 		_townStock.wipe();
 		_shotDemand.clear();
+		_crowd.clear();
+		_shareNoted.clear();
 		_gearOrders.clear();
 		_wanted.clear(); // the crafters that posted these are gone
 		saveLedger();
 		saveShotDemand();
+		saveBusyHours();
 		saveRequests(); // before the orders: what is owed to players is on disk before their orders are gone
 		saveGearOrders();
 		try

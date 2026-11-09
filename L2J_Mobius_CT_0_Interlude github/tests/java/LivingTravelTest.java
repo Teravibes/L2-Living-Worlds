@@ -2799,6 +2799,13 @@ public class LivingTravelTest
 		walking.setTown("Giran");
 		walking.setActivity(ColdLife.WALKING_TO_TOWN);
 		check("an idle crafter is not pinned cold, one with an order waiting is, a hot one stays hot, a partied one, Sateya and a crafter on a trip are cold", !idleCold && busyCold && busyHot && partiedCold && ColdLife.staysCold(sateyaIdle, context) && ColdLife.staysCold(walking, context));
+		ColdLife.setManufactureStores(false);
+		final boolean noStoreCold = ColdLife.staysCold(idler, context);
+		ColdLife.setManufactureStores(true);
+		ColdLife.setPrivateStores(false);
+		final boolean noPrivateCold = ColdLife.staysCold(idler, context);
+		ColdLife.setPrivateStores(true);
+		check("an idle crafter stays cold when no store could open (ManufactureStores or PrivateStores off), so it holds no live slot for nothing", noStoreCold && noPrivateCold && !ColdLife.staysCold(idler, context));
 		final ColdBot shotsOnly = merchant.get();
 		shotsOnly.setName("Shots");
 		shotsOnly.setId(20);

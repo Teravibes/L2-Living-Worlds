@@ -2419,8 +2419,8 @@ public final class ColdLife
 		{
 			return false;
 		}
-		// A crafter other than Sateya sitting out a break (AFK or RESTING) on its own, with no craft errand to start, goes hot like any bot, so a player can use its manufacture store.
-		return !_craftersHot || isMerchant(bot) || !(AFK.equals(activity) || RESTING.equals(activity)) || (bot.getParty() != 0L) || craftErrandPending(bot, context);
+		// A crafter other than Sateya sitting out a break (AFK or RESTING) on its own, with no craft errand to start, goes hot like any bot, so a player can use its manufacture store; with no store able to open (PrivateStores or ManufactureStores off) it would hold a live slot for nothing, so it stays cold.
+		return !(_craftersHot && _privateStores && _manufactureStores) || isMerchant(bot) || !(AFK.equals(activity) || RESTING.equals(activity)) || (bot.getParty() != 0L) || craftErrandPending(bot, context);
 	}
 
 	/** When a crafter's errand answer was last worked out (bot id to {valid until, 1 when an errand waits}), so the scan does not plan for every idle crafter every pass. */

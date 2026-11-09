@@ -74,6 +74,7 @@ import org.l2jmobius.gameserver.managers.PhantomWeaponSets.WeaponKind;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
+import org.l2jmobius.gameserver.livingpop.ClanWarFights;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
@@ -1290,6 +1291,8 @@ public class PhantomManager implements IXmlReader
 		// hunt/deconflict ticks (assignTargets, mageCombat, supervise) to defer to PvP, so these are volatile: the
 		// tasks run on different pool threads and a stale read of pvpTargetOid would let the hunt yank the phantom
 		// off its PvP target.
+		volatile int warClanId; // clan war fight: this phantom's clan (0 = not a war fight)
+		volatile int warEnemyClanId; // clan war fight: the enemy's clan
 		volatile int pvpTargetOid; // objectId of the Player this phantom is currently fighting in PvP (0 = not engaged)
 		volatile boolean freshEngagement; // set when a PvP engagement is claimed; the first playstyle tick clears the PvE pacing so the opener fires at once
 		volatile long pvpUntil; // hard cap on the current PvP engagement, so a phantom never stays locked on a vanished target
@@ -8132,6 +8135,11 @@ public class PhantomManager implements IXmlReader
 				{
 					continue; // Zariche/Akamanah nearby: its bearer is fought, a dropped one is taken up
 				}
+				servePendingWarFight(phantom, data);
+				if (data.pvpTargetOid != 0)
+				{
+					continue; // a clan war fight just began
+				}
 				reactToFlagged(phantom, data, now);
 				if (data.pvpTargetOid == 0)
 				{
@@ -8373,6 +8381,81 @@ public class PhantomManager implements IXmlReader
 			return true;
 		}
 		return false;
+	}
+
+	private record WarAsk(boolean playersAllowed, long expiresAt, java.util.function.Consumer<Player> fights)
+	{
+	}
+
+	private static final long WAR_ASK_MS = 10_000L; // an ask not served in this long is dropped (the bot was busy)
+
+	private final Map<Integer, WarAsk> _pendingWarFights = new java.util.concurrent.ConcurrentHashMap<>(); // phantom oid -> its ask
+
+	/**
+	 * Asks for a clan war fight on the next phantom tick (pvpCombat), so it starts on the thread that drives PvP. A second ask before then replaces the first;
+	 * an ask not served within {@link #WAR_ASK_MS} is dropped.
+	 * @param phantom the live bot of a clan at war
+	 * @param playersAllowed whether a real player of the enemy clan is a target too (BotWarFightPlayers)
+	 * @param fights told which enemy it fights, if it found one
+	 */
+	public void requestLivingWarFight(Player phantom, boolean playersAllowed, java.util.function.Consumer<Player> fights)
+	{
+		final long now = System.currentTimeMillis();
+		_pendingWarFights.values().removeIf(ask -> ask.expiresAt() < now);
+		_pendingWarFights.put(phantom.getObjectId(), new WarAsk(playersAllowed, now + WAR_ASK_MS, fights));
+	}
+
+	/** @return whether both clans have declared war on each other (the server's own mutual war, which ignores academy members) */
+	private static boolean mutualWar(Player a, Player b)
+	{
+		final Clan ca = a.getClan();
+		final Clan cb = b.getClan();
+		return (ca != null) && (cb != null) && (ca != cb) && (a.getPledgeType() != Clan.SUBUNIT_ACADEMY) && (b.getPledgeType() != Clan.SUBUNIT_ACADEMY) && ca.isAtWarWith(cb.getId()) && cb.isAtWarWith(ca.getId());
+	}
+
+	/** @return whether a fighter or target may not be in a war fight right now */
+	private static boolean warBusy(Player p)
+	{
+		return p.isDead() || p.isGM() || p.isInDuel() || p.isInOlympiadMode() || p.isOnEvent() || p.isInSiege() || (p.getInstanceId() != 0) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP);
+	}
+
+	private void servePendingWarFight(Player phantom, PhantomData data)
+	{
+		final WarAsk ask = _pendingWarFights.remove(phantom.getObjectId());
+		if ((ask == null) || (ask.expiresAt() < System.currentTimeMillis()) || data.autopilot || data.dormant || data.dispersing || (phantom.getClan() == null) || data.recruited || data.role.isBuddy() || data.encounterActor || data.teamFighter || data.arenaDuelist || data.resting || phantom.isInParty() || warBusy(phantom))
+		{
+			return;
+		}
+		Player best = null;
+		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE))
+		{
+			final PhantomData other = _phantoms.get(p.getObjectId());
+			if (warBusy(p) || p.isInParty() || ((other != null) && (other.dormant || other.dispersing)) || !validPvpOpponent(phantom, p) || !ClanWarFights.mayStart(mutualWar(phantom, p), phantom.getLevel(), p.getLevel(), (other != null) && (other.livingBotId > 0), ask.playersAllowed()))
+			{
+				continue;
+			}
+			if ((best == null) || (phantom.calculateDistance2D(p) < phantom.calculateDistance2D(best)))
+			{
+				best = p;
+			}
+		}
+		if (best == null)
+		{
+			return;
+		}
+		beginPvp(phantom, data, best, System.currentTimeMillis());
+		if (data.pvpTargetOid == best.getObjectId())
+		{
+			data.warClanId = phantom.getClanId();
+			data.warEnemyClanId = best.getClanId();
+			ask.fights().accept(best);
+		}
+	}
+
+	/** @return whether a war fight no longer has its war: not mutual any more or a side left its clan, and the target is not flagged (a flagged target is fought as any PvP) */
+	private static boolean warOver(Player phantom, PhantomData data, Player target)
+	{
+		return (data.warClanId != 0) && (target != null) && (target.getPvpFlag() == 0) && (!mutualWar(phantom, target) || (phantom.getClanId() != data.warClanId) || (target.getClanId() != data.warEnemyClanId));
 	}
 
 	private static final String[] SPOT_WARN_LINES =
@@ -10207,7 +10290,7 @@ public class PhantomManager implements IXmlReader
 		}
 		final Player target = resolvePvpTarget(data);
 		final boolean gone = (target == null) || target.isDead() || target.isInsideZone(ZoneId.PEACE) || (phantom.calculateDistance2D(target) > PVP_LEASH_RANGE);
-		if ((now >= data.pvpUntil) || gone)
+		if ((now >= data.pvpUntil) || gone || warOver(phantom, data, target))
 		{
 			endPvp(phantom, data, target);
 			return;
@@ -10411,6 +10494,8 @@ public class PhantomManager implements IXmlReader
 			data.duelAnsweredAt = 0;
 			data.duelOutcome = DUEL_OUTCOME_NONE;
 			data.pvpTargetOid = 0; // last, under the claim lock (FPC-114)
+			data.warClanId = 0;
+			data.warEnemyClanId = 0;
 		}
 		if (phantom.isDead() || data.dormant || data.dispersing)
 		{

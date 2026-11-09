@@ -188,6 +188,7 @@ public final class LivingClans
 			Math.max(0L, c.getLong("GoalRetryHours", g.retryMs() / 3_600_000L)) * 3_600_000L, //
 			Math.max(0.0, c.getDouble("GoalBudgetRaisePercent", g.raisePercent())));
 		ClanGrudges.setSettings(grudgeSettings(c));
+		WAR_FIGHT_PLAYERS = c.getBoolean("BotWarFightPlayers", false);
 	}
 
 	/** The temperaments, grudges, wars, alliances and credibility rules (clans.ini, Phase 6). */
@@ -222,6 +223,9 @@ public final class LivingClans
 			percent(c.getDouble(name + "RivalPercentPerDay", d.rivalPercentPerDay())), //
 			c.getBoolean(name + "TakesStrongHurter", d.takesStrongHurter()));
 	}
+
+	/** Whether live bots of a clan at war also fight real players of the enemy clan (clans.ini BotWarFightPlayers). */
+	static volatile boolean WAR_FIGHT_PLAYERS;
 
 	/** The goal settings (clans.ini, Phase 3); the agreed values until it is read. */
 	static volatile ClanGoals.Settings GOALS = ClanGoals.DEFAULTS;

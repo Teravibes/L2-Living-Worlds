@@ -4487,10 +4487,14 @@ public class LivingPopulationManager
 		return (found == null) ? zone : found.ground();
 	}
 
-	/** @return whether the bot is staying away from the zone it hunts in (its own name, or its ground): it is leaving, so no party takes it in */
-	private boolean avoidsOwnZone(ColdBot bot, long now)
+	/**
+	 * @param bot the bot
+	 * @param now the sim time
+	 * @return whether the bot is leaving the ground it hunts in (it avoids it, or died there not long ago): no party takes it in, and it invites no one
+	 */
+	boolean avoidsOwnZone(ColdBot bot, long now)
 	{
-		return (bot.getZone() != null) && bot.getRisk().avoids(bot.getZone(), ground(bot.getZone()), now);
+		return (bot.getZone() != null) && bot.getRisk().leaving(bot.getZone(), ground(bot.getZone()), now, (_travelConfig == null) ? 3_600_000L : _travelConfig.avoidZoneMs());
 	}
 
 	/** A saved bot may name a zone from before the grounds were split into areas; point it at the area that exists now (cold and hot bots both load here). */
@@ -5033,7 +5037,7 @@ public class LivingPopulationManager
 		// A live bot that wants a group cannot join a cold party, so it whispers a real player next to it first, and invites on a yes.
 		for (ColdBot bot : _bots)
 		{
-			if ((bot.getParty() == 0L) && _handoff.isHot(bot.getId()) && !_handoff.isPartied(bot.getId()) && !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && (_inviteRollAt.getOrDefault(bot.getId(), 0L) <= now) && (bot.wantsParty() || (_seekers.contains(bot.getId()) && _crowd.claimInvite(bot.getId()))))
+			if ((bot.getParty() == 0L) && _handoff.isHot(bot.getId()) && !_handoff.isPartied(bot.getId()) && !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && (_inviteRollAt.getOrDefault(bot.getId(), 0L) <= now) && !avoidsOwnZone(bot, now) && (bot.wantsParty() || (_seekers.contains(bot.getId()) && _crowd.claimInvite(bot.getId()))))
 			{
 				_inviteRollAt.put(bot.getId(), now + INVITE_WINDOW_MS);
 				ThreadPool.execute(() -> offerPartyToNearbyPlayer(bot));

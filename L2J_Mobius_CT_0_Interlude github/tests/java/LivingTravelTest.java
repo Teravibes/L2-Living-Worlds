@@ -314,7 +314,7 @@ public class LivingTravelTest
 		final ColdBot swap = bot(30, "Vale: Area 2", 100_000L, 10L, 2L, 9000);
 		swap.setAreaWalkAt(0L);
 		ColdLife.advance(swap, 60_000L, 60_000L, new ColdLife.Context(twins, supply(), travel, (level, tier) -> prices(), back, new Random(7)), new ArrayList<>());
-		check("and does not walk back inside the cooldown, nor go through town for the same move", ColdLife.HUNTING.equals(swap.getActivity()) && "Vale: Area 2".equals(swap.getZone()));
+		check("an over-full area is a hard exit: the cooldown does not hold the bot in it, and it walks on without a trip to town", ColdLife.TO_ZONE.equals(swap.getActivity()) && "Vale: Area 1".equals(swap.getZone()));
 		final ColdBot later = bot(30, "Vale: Area 2", 100_000L, 10L, 2L, 9000);
 		later.setAreaWalkAt(0L);
 		ColdLife.advance(later, ColdLife.AREA_WALK_COOLDOWN_MS + 1L, 60_000L, new ColdLife.Context(twins, supply(), travel, (level, tier) -> prices(), back, new Random(7)), new ArrayList<>());
@@ -2822,15 +2822,57 @@ public class LivingTravelTest
 		ColdLife.advance(gone, 1L, 1L, context, events);
 		check("a planned area that no longer exists is dropped", (gone.getMoveTarget() == null) && events.stream().anyMatch(e -> e.text().equals("Its planned move to Swamp: Area 9 is off: that zone is gone")));
 
-		// The cooldown wait keeps the bot hunting and drops the plan, so a later town stop does not skip the cooldown through the gatekeeper.
-		final Map<String, Integer> crowd = new HashMap<>();
-		crowd.put("Valley: Area 1", 20);
-		final ColdLife.Context crowded = new ColdLife.Context(ZoneCatalog.parse(GROUNDS_XML.substring(0, GROUNDS_XML.indexOf("<zone name=\"Marsh: Area 1")) + "</zones>"), supply(), travel, (level, tier) -> prices(), crowd, new Random(7));
-		final ColdBot waiting = bot(37, "Valley: Area 1", 100_000L, 10L, 2L, 3000);
-		waiting.setAreaWalkAt(-1L);
+		// The cooldown wait: the plan is told once, the bot keeps hunting with no planned move (a later town stop cannot skip the cooldown), and it walks when the cooldown ends.
+		final ZoneCatalog valley = ZoneCatalog.parse(GROUNDS_XML.substring(0, GROUNDS_XML.indexOf("<zone name=\"Marsh: Area 1")) + "</zones>");
+		final ColdLife.Context judged = new ColdLife.Context(valley, supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 1000L);
+		ColdLife.setJudge4((b, zone, others, loss) -> new double[] { "Valley: Area 2".equals(zone.name()) ? 1000.0 : 100.0, 60.0 });
+		try
+		{
+			final ColdBot waiting = bot(37, "Valley: Area 1", 100_000L, 10L, 2L, 3000);
+			waiting.setAreaWalkAt(50_000L);
+			events.clear();
+			ColdLife.advance(waiting, 60_000L, 60_000L, judged, events);
+			check("a clearly better area of its ground is planned (RELOCATE) and the cooldown holds it: it keeps hunting, nothing is stored",
+				events.stream().anyMatch(e -> e.text().contains("Leaves Valley: Area 1 for Valley: Area 2")) && "Valley: Area 1".equals(waiting.getZone()) && ColdLife.HUNTING.equals(waiting.getActivity()) && (waiting.getMoveTarget() == null));
+			events.clear();
+			ColdLife.advance(waiting, 120_000L, 60_000L, judged, events);
+			check("the wait does not repeat the plan line", events.stream().noneMatch(e -> e.text().contains("Leaves ")) && "Valley: Area 1".equals(waiting.getZone()));
+			events.clear();
+			ColdLife.advance(waiting, 50_000L + ColdLife.AREA_WALK_COOLDOWN_MS + 60_000L, 60_000L, judged, events);
+			final ColdBot viaTown = bot(37, "Valley: Area 1", 100_000L, 10L, 2L, 3000);
+			viaTown.setAreaWalkAt(50_000L);
+			viaTown.setWantsParty(true); // no area walk for a bot that wants a party: it would go through town, where a stored target skips the cooldown
+			events.clear();
+			ColdLife.advance(viaTown, 60_000L, 60_000L, judged, events);
+			check("a move the cooldown holds back is not stored for the town stop either", events.stream().anyMatch(e -> e.text().contains("Leaves Valley: Area 1 for Valley: Area 2")) && (viaTown.getMoveTarget() == null));
+			check("once the cooldown is over it walks to the better area", "Valley: Area 2".equals(waiting.getZone()) && ColdLife.TO_ZONE.equals(waiting.getActivity()));
+		}
+		finally
+		{
+			ColdLife.setJudge4(null);
+		}
+
+		// The death warning counts for the party builder and the hot invite as much as an avoid; the manager passes the bot's ground to this.
+		final ColdRisk.State warned = ColdRisk.died(ColdRisk.State.EMPTY, "Valley", 1_000L, params);
+		check("a bot with a death warning on its ground is leaving it (any area), until the warning ends",
+			warned.leaving("Valley: Area 2", "Valley", 2_000L, 3_600_000L) && !warned.leaving("Marsh: Area 1", "Marsh", 2_000L, 3_600_000L) && !warned.leaving("Valley: Area 2", "Valley", 3_700_000L, 3_600_000L));
+		check("a bot avoiding the ground is leaving every area of it, a bot avoiding one dry area only that one",
+			state.leaving("Marsh: Area 2", "Marsh", probe, 3_600_000L) && !ColdRisk.State.EMPTY.leaving("Marsh: Area 2", "Marsh", probe, 3_600_000L)
+				&& dry.getRisk().leaving("Plain", "Plain", probe, 3_600_000L));
+
+		// Every area that fits is avoided: it waits in town and says why, not that it cannot afford the way.
+		final ColdBot shut = townBot("Valley: Area 1", null);
+		ColdRisk.State shutState = ColdRisk.State.EMPTY;
+		for (String ground : new String[] { "Valley", "Marsh", "Ridge" })
+		{
+			shutState = ColdRisk.died(ColdRisk.died(shutState, ground, 1_000L, params), ground, 2_000L, params);
+		}
+		shut.setRisk(shutState);
+		final ZoneCatalog threeGrounds = ZoneCatalog.parse(GROUNDS_XML.substring(0, GROUNDS_XML.indexOf("<zone name=\"Plain")) + "</zones>");
+		final ColdLife.Context shutContext = new ColdLife.Context(threeGrounds, supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7));
 		events.clear();
-		ColdLife.advance(waiting, 60_000L, 60_000L, crowded, events);
-		check("a bot waiting out the area-walk cooldown keeps hunting with no planned move", "Valley: Area 1".equals(waiting.getZone()) && ColdLife.HUNTING.equals(waiting.getActivity()) && (waiting.getMoveTarget() == null));
+		ColdLife.advance(shut, 3_000L, 1L, shutContext, events);
+		check("with every area avoided it waits in town and says so", ColdLife.IN_TOWN.equals(shut.getActivity()) && events.stream().anyMatch(e -> e.text().contains("every zone that fits is avoided")) && events.stream().noneMatch(e -> e.text().startsWith("Cannot afford")));
 	}
 
 	private static ColdBot townBot(String zone, String target)
@@ -5102,18 +5144,18 @@ public class LivingTravelTest
 			+ "</zones>");
 		final java.util.function.ToDoubleFunction<ZoneCatalog.Zone> worth = zone -> "Low Field".equals(zone.name()) ? 80.0 : 120.0;
 		final ZoneChooser.Situation old = new ZoneChooser.Situation(11, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, null, 0, null, false, true, null, worth);
-		final ZoneChooser.Situation fresh = new ZoneChooser.Situation(11, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, null, 0, null, false, true, null, worth, young);
+		final ZoneChooser.Situation fresh = new ZoneChooser.Situation(11, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, null, 0, null, false, true, null, worth, young, List.of());
 		check("before: a bot moves on as soon as another zone pays 120 against 80", "Wide Field".equals(ZoneChooser.choose(old, mobs, null).zone().name()));
 		check("now: the same bot, three minutes in, stays", "Low Field".equals(ZoneChooser.choose(fresh, mobs, null).zone().name()));
-		final ZoneChooser.Situation expired = new ZoneChooser.Situation(11, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, null, 0, null, false, true, null, zone -> "Low Field".equals(zone.name()) ? 80.0 : 200.0, settled);
+		final ZoneChooser.Situation expired = new ZoneChooser.Situation(11, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, null, 0, null, false, true, null, zone -> "Low Field".equals(zone.name()) ? 80.0 : 200.0, settled, List.of());
 		check("after the minimum stay it leaves for a zone clearly better after the trip", "Wide Field".equals(ZoneChooser.choose(expired, mobs, null).zone().name()));
 		// Hard exits beat a young stay.
 		final Map<String, Integer> overfull = new HashMap<>();
 		overfull.put("Low Field", 3);
-		check("a young stay does not keep a bot in an overfull area", "Wide Field".equals(ZoneChooser.choose(new ZoneChooser.Situation(11, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, overfull, 2, null, false, true, null, worth, young), mobs, null).zone().name()));
-		check("nor in one that loses experience", "Wide Field".equals(ZoneChooser.choose(new ZoneChooser.Situation(11, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, null, 0, null, false, true, null, zone -> "Low Field".equals(zone.name()) ? -5.0 : 10.0, young), mobs, null).zone().name()));
-		check("nor after a death there", "Wide Field".equals(ZoneChooser.choose(new ZoneChooser.Situation(11, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, null, 0, null, false, true, "Low Field", worth, young), mobs, null).zone().name()));
-		check("nor once outgrown", "Wide Field".equals(ZoneChooser.choose(new ZoneChooser.Situation(14, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, null, 0, null, false, true, null, worth, young), mobs, null).zone().name()));
+		check("a young stay does not keep a bot in an overfull area", "Wide Field".equals(ZoneChooser.choose(new ZoneChooser.Situation(11, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, overfull, 2, null, false, true, null, worth, young, List.of()), mobs, null).zone().name()));
+		check("nor in one that loses experience", "Wide Field".equals(ZoneChooser.choose(new ZoneChooser.Situation(11, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, null, 0, null, false, true, null, zone -> "Low Field".equals(zone.name()) ? -5.0 : 10.0, young, List.of()), mobs, null).zone().name()));
+		check("nor after a death there", "Wide Field".equals(ZoneChooser.choose(new ZoneChooser.Situation(11, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, null, 0, null, false, true, "Low Field", worth, young, List.of()), mobs, null).zone().name()));
+		check("nor once outgrown", "Wide Field".equals(ZoneChooser.choose(new ZoneChooser.Situation(14, "Elf", mobs.zone("Low Field"), mobs.town("Home"), 0L, null, 0, null, false, true, null, worth, young, List.of()), mobs, null).zone().name()));
 		// The exact count still caps: a zone the scorer loves but that is exactly full is not picked while another fits.
 		final Map<String, Integer> fullWide = new HashMap<>();
 		fullWide.put("Wide Field", 2);

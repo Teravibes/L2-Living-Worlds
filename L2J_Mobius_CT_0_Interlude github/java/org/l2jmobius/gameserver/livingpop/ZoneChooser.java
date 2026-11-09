@@ -109,11 +109,6 @@ public final class ZoneChooser
 			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, freeTeleport, hasEscape, wary, scorer, null, List.of());
 		}
 
-		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary, java.util.function.ToDoubleFunction<Zone> scorer, CrowdRules.Stay stay)
-		{
-			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, freeTeleport, hasEscape, wary, scorer, stay, List.of());
-		}
-
 		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary)
 		{
 			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, freeTeleport, hasEscape, wary, null);
@@ -648,7 +643,7 @@ public final class ZoneChooser
 	}
 
 	/** @return whether a zone is clearly over its limit: a quarter more bots than it takes, and at least one more */
-	private static boolean overFull(Zone zone, Situation situation)
+	static boolean overFull(Zone zone, Situation situation)
 	{
 		final Integer count = (situation.occupancy() == null) ? null : situation.occupancy().get(zone.name());
 		final int capacity = capacityOf(zone, situation.capacity());

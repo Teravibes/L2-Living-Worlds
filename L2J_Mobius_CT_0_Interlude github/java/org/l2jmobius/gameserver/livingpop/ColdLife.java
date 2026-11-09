@@ -1223,11 +1223,17 @@ public final class ColdLife
 		final GoalPlanner.View view = new GoalPlanner.View(bot.getLevel(), purse(bot), bot.getPotions(), bot.getSoulshots(), bot.getEscapes(), bot.getGearTier(), bot.isRewardClaimed(), (zone == null) ? null : zone.name(), (zone == null) ? 0 : zone.minLevel(), (zone == null) ? 0 : zone.maxLevel(), betterZone, classErrand[0], classErrand[1], skillErrand[0], skillErrand[1], gearErrand[0], gearErrand[1], gearErrand[2], (zone == null) ? 0 : zone.lastLevel(), craftErrand[0], craftErrand[1], bagErrand[0], bagErrand[1], arrowErrand[0], arrowErrand[1], (arrowErrand[0] != null) && ((bot.getArrows() == 0L) || (bot.getArrowItem() != arrowFor(bot, context))), moveReason, newbieErrand);
 		final GoalPlanner.Plan alone = GoalPlanner.plan(view, prices, supplyFor(bot, context), LivingSupplies.isMystic(bot.getClassId()));
 		final GoalPlanner.Plan plan = (bot.getParty() != 0L) ? GoalPlanner.inParty(alone) : alone; // routine errands wait while it hunts with a party
+		final boolean relocating = plan.chosen().goal() == GoalPlanner.Goal.RELOCATE;
+		final boolean waits = relocating && (zone != null) && areaWalkWaits(bot, zone, (betterZone == null) ? null : catalog.zone(betterZone), now, context);
+		final boolean told = waits && goalLabel(GoalPlanner.Goal.RELOCATE).equals(bot.getGoal()); // the wait already said so
 		bot.setGoal(goalLabel(plan.chosen().goal()));
-		events.add(new DecisionLog.Event(planKey(plan), GoalPlanner.describe(plan)));
-		if (plan.chosen().goal() == GoalPlanner.Goal.RELOCATE)
+		if (!told)
 		{
-			bot.setMoveTarget(lastResort ? null : betterZone); // the town stop goes where the plan decided (leaveTown), not where a fresh pick lands
+			events.add(new DecisionLog.Event(planKey(plan), GoalPlanner.describe(plan)));
+		}
+		if (relocating)
+		{
+			bot.setMoveTarget((lastResort || waits) ? null : betterZone); // the town stop goes where the plan decided (leaveTown), not where a fresh pick lands; never an area the cooldown holds back
 		}
 		else if (plan.chosen().goal() == GoalPlanner.Goal.HUNT)
 		{
@@ -1318,25 +1324,10 @@ public final class ColdLife
 		{
 			return false;
 		}
-		// A swap A to B to A: while the area it is in still fits it, it waits out a cooldown after the last walk and moves only for an area clearly better.
 		// Waiting means it keeps hunting (returns true): falling through would send it to town for the same move, with a scroll and a fee, and the swap would happen anyway.
-		// A death warning or an avoided area (a hard exit) is not waited out.
-		if (zone.suits(bot.getLevel()))
+		if (areaWalkWaits(bot, zone, target, now, context))
 		{
-			final ZoneChooser.Situation here = situation(bot, zone, townFor(bot, zone, catalog), SupplyPlanner.spendable(purse(bot), context.supply().reserveFloor()), now, context);
-			if (!mustLeave(here, zone))
-			{
-				if ((now - bot.getAreaWalkAt()) < AREA_WALK_COOLDOWN_MS)
-				{
-					return true;
-				}
-				final double now0 = here.worth(zone);
-				final double there = here.worth(target);
-				if (!Double.isNaN(now0) && !Double.isNaN(there) && (now0 > 0.0) && (there < (now0 / ZoneChooser.POOL_SHARE)))
-				{
-					return true;
-				}
-			}
+			return true;
 		}
 		countMove(context.occupancy(), zone.name(), target.name());
 		bot.setWalkedFrom(null);
@@ -1349,10 +1340,36 @@ public final class ColdLife
 		return true;
 	}
 
-	/** @return whether a hard exit holds in the zone, which no cooldown waits out: a death warning, an avoided area, or a loss of more experience than it earns (ZoneChooser.leaveReason) */
+	/**
+	 * A swap A to B to A: while the area it is in still fits it, it waits out a cooldown after the last walk and moves only for an area clearly better.
+	 * A hard exit (mustLeave) is not waited out. Both the area walk and the planned move through town ask this, so neither skips the cooldown.
+	 * @return whether a move from the zone to another area of its ground is held back for now
+	 */
+	private static boolean areaWalkWaits(ColdBot bot, Zone zone, Zone target, long now, Context context)
+	{
+		if ((target == null) || target.name().equals(zone.name()) || !target.ground().equals(zone.ground()) || !zone.suits(bot.getLevel()))
+		{
+			return false;
+		}
+		final ZoneCatalog catalog = context.catalog();
+		final ZoneChooser.Situation here = situation(bot, zone, townFor(bot, zone, catalog), SupplyPlanner.spendable(purse(bot), context.supply().reserveFloor()), now, context);
+		if (mustLeave(here, zone))
+		{
+			return false;
+		}
+		if ((now - bot.getAreaWalkAt()) < AREA_WALK_COOLDOWN_MS)
+		{
+			return true;
+		}
+		final double now0 = here.worth(zone);
+		final double there = here.worth(target);
+		return !Double.isNaN(now0) && !Double.isNaN(there) && (now0 > 0.0) && (there < (now0 / ZoneChooser.POOL_SHARE));
+	}
+
+	/** @return whether a hard exit holds in the zone, which no cooldown waits out: a death warning, an avoided area, a zone over its limit, or a loss of more experience than it earns (ZoneChooser.leaveReason) */
 	public static boolean mustLeave(ZoneChooser.Situation here, Zone zone)
 	{
-		return here.warns(zone) || here.avoids(zone) || (here.worth(zone) < 0.0);
+		return here.warns(zone) || here.avoids(zone) || ZoneChooser.overFull(zone, here) || (here.worth(zone) < 0.0);
 	}
 
 	/** How long after an area walk a bot whose area still fits waits before it walks to another. */
@@ -4446,7 +4463,7 @@ public final class ColdLife
 		}
 		bot.setDry(null, 0L);
 		final long avoidMs = ((context != null) && (context.risk() != null)) ? context.risk().avoidMs() : 3_600_000L;
-		avoidZone(bot, zone.name(), now, avoidMs);
+		avoidZone(bot, zone.name(), zone.ground(), now, avoidMs);
 		events.add(new DecisionLog.Event(null, "Found nothing it could fight in " + zone.name() + " for " + minutes(dry) + " of hunting: stays away from it for " + minutes(avoidMs) + " and hunts another zone"));
 		return true;
 	}
@@ -4460,7 +4477,19 @@ public final class ColdLife
 	 */
 	public static void avoidZone(ColdBot bot, String zoneName, long now, long avoidMs)
 	{
-		bot.setRisk(bot.getRisk().withAvoid(zoneName, now + avoidMs, now));
+		avoidZone(bot, zoneName, null, now, avoidMs);
+	}
+
+	/**
+	 * As {@link #avoidZone(ColdBot, String, long, long)}, but does nothing when the bot already avoids that zone or its ground: a second entry for it would only push an older avoid out of the slots.
+	 * @param ground the zone's ground, or null
+	 */
+	public static void avoidZone(ColdBot bot, String zoneName, String ground, long now, long avoidMs)
+	{
+		if (!bot.getRisk().avoids(zoneName, ground, now))
+		{
+			bot.setRisk(bot.getRisk().withAvoid(zoneName, now + avoidMs, now));
+		}
 	}
 
 	/**
@@ -5175,7 +5204,8 @@ public final class ColdLife
 		{
 			bot.setActivity(IN_TOWN);
 			bot.setLeg(TravelLeg.stay(point(bot), now, context.travel().retryMs()));
-			events.add(new DecisionLog.Event("stuck-" + town.name(), "Cannot afford the way to a zone that fits from " + town.name() + " yet. Waits in town"));
+			final boolean allAvoided = catalog.zones().stream().anyMatch(z -> !z.isStarter() && z.suits(bot.getLevel())) && catalog.zones().stream().noneMatch(z -> !z.isStarter() && z.suits(bot.getLevel()) && !situation.avoids(z));
+			events.add(new DecisionLog.Event("stuck-" + town.name(), allAvoided ? ("Waits in " + town.name() + ": every zone that fits is avoided for now") : ("Cannot afford the way to a zone that fits from " + town.name() + " yet. Waits in town")));
 			return;
 		}
 

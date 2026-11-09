@@ -170,6 +170,18 @@ public final class ColdRisk
 		}
 
 		/**
+		 * @param zoneName a zone's name
+		 * @param ground its ground
+		 * @param now the time
+		 * @param avoidMs how long a death warning lasts
+		 * @return whether the bot is on its way out of that zone: it avoids it, or its ground, or died on that ground not long ago
+		 */
+		public boolean leaving(String zoneName, String ground, long now, long avoidMs)
+		{
+			return avoids(zoneName, ground, now) || ((zoneDeaths > 0) && (ground != null) && ground.equals(deathZone) && ((now - lastDeathAt) < avoidMs));
+		}
+
+		/**
 		 * @param now the time
 		 * @return whether it is avoiding any zone (and so picks zones a little below its level)
 		 */

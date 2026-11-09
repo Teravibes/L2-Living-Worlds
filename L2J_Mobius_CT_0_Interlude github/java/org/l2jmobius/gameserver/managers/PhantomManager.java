@@ -75,6 +75,7 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
 import org.l2jmobius.gameserver.livingpop.ClanWarFights;
+import org.l2jmobius.gameserver.livingpop.ColdKarma;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
@@ -8131,6 +8132,11 @@ public class PhantomManager implements IXmlReader
 				// Phase 2: an idle aggressor may react to a nearby flagged (purple) or red (PK) target. Personality,
 				// a per-consideration roll, cooldowns, level band, newbie protection, peace zones, and clan/ally
 				// membership all gate it, so reacting is occasional and never touches a friendly target.
+				servePendingStrike(phantom, data);
+				if (data.pvpTargetOid != 0)
+				{
+					continue; // a player-killer strike began
+				}
 				if (seekCursed(phantom, data, now))
 				{
 					continue; // Zariche/Akamanah nearby: its bearer is fought, a dropped one is taken up
@@ -8456,6 +8462,79 @@ public class PhantomManager implements IXmlReader
 	private static boolean warOver(Player phantom, PhantomData data, Player target)
 	{
 		return (data.warClanId != 0) && (target != null) && (target.getPvpFlag() == 0) && (!mutualWar(phantom, target) || (phantom.getClanId() != data.warClanId) || (target.getClanId() != data.warEnemyClanId));
+	}
+
+	/**
+	 * A PK-prone live bot picks a weaker lone white target in sight and attacks it. Nothing here gives karma: the attack flags the bot and a kill of an
+	 * unflagged player is a PK by the server's own rules (Player.onKillUpdatePvPKarma), karma, red name and drops included. The target fights back through the
+	 * usual self-defense. Needs PvP on (FakePlayers.ini PhantomPvpEnabled) and, for a bot target, PhantomPvpBetweenPhantoms.
+	 * @param phantom the live bot
+	 * @param againstPlayers whether a real player is a target too (module.ini BotPkPlayers)
+	 * @return the target it attacks, or null when it is busy or has none
+	 */
+	private final Map<Integer, Object[]> _pendingStrikes = new java.util.concurrent.ConcurrentHashMap<>(); // phantom oid -> {againstPlayers, Consumer<Player> told who it attacked}
+
+	/**
+	 * Asks for a {@link #livingStrike} on the next phantom tick (pvpCombat), so the fight starts on the thread that drives PvP. A second ask before then replaces the first.
+	 * shortcut: an ask waits until the bot is next idle in pvpCombat (long if it goes to town) and a despawned bot's ask is never removed (one small entry); upgrade by stamping and expiring asks
+	 * @param phantom the live bot
+	 * @param againstPlayers whether a real player is a target too
+	 * @param attacked told which target it attacked, if it found one
+	 */
+	public void requestLivingStrike(Player phantom, boolean againstPlayers, java.util.function.Consumer<Player> attacked)
+	{
+		_pendingStrikes.put(phantom.getObjectId(), new Object[]
+		{
+			againstPlayers,
+			attacked
+		});
+	}
+
+	@SuppressWarnings("unchecked")
+	private void servePendingStrike(Player phantom, PhantomData data)
+	{
+		final Object[] ask = _pendingStrikes.remove(phantom.getObjectId());
+		if (ask == null)
+		{
+			return;
+		}
+		final Player target = livingStrike(phantom, (Boolean) ask[0]);
+		if (target != null)
+		{
+			((java.util.function.Consumer<Player>) ask[1]).accept(target);
+		}
+	}
+
+	private Player livingStrike(Player phantom, boolean againstPlayers)
+	{
+		final PhantomData data = _phantoms.get(phantom.getObjectId());
+		if ((data == null) || !PhantomPvpManager.pvpEnabled() || phantom.isDead() || data.recruited || data.role.isBuddy() || data.olympian || data.encounterActor || data.teamFighter || data.arenaDuelist || data.dormant || data.dispersing || data.resting || (data.pvpTargetOid != 0) || phantom.isInParty() || phantom.isInDuel() || (phantom.getInstanceId() != 0) || phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP))
+		{
+			return null;
+		}
+		Player best = null;
+		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE))
+		{
+			// Only a living-population bot counts as a bot: isPhantom is also true for a real player's own character on autopilot.
+			if (!ColdKarma.mayTarget(isLivingPopulation(p), againstPlayers) || p.isDead() || p.isGM() || (p.getPvpFlag() != 0) || p.isInDuel() || p.isInOlympiadMode() || (p.getInstanceId() != 0) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP) || !validPvpOpponent(phantom, p))
+			{
+				continue;
+			}
+			if (!ColdKarma.mayStrike(phantom.getLevel(), p.getLevel(), p.getKarma(), p.isInParty(), sameClanOrAlly(phantom, p)))
+			{
+				continue;
+			}
+			if ((best == null) || (phantom.calculateDistance2D(p) < phantom.calculateDistance2D(best)))
+			{
+				best = p;
+			}
+		}
+		if (best == null)
+		{
+			return null;
+		}
+		beginPvp(phantom, data, best, System.currentTimeMillis());
+		return (data.pvpTargetOid == best.getObjectId()) ? best : null;
 	}
 
 	private static final String[] SPOT_WARN_LINES =

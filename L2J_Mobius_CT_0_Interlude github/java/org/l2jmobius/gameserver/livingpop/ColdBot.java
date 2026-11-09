@@ -90,6 +90,10 @@ public class ColdBot
 	private volatile long _itemsWorth; // what its unprotected items fetch at the vendor (worked out when they change); not saved
 	private final Set<String> _soldToTrader = new LinkedHashSet<>(); // town and item of trader stock it added since its row was saved; not saved
 	private volatile int _deaths;
+	private volatile int _hotRuns;
+	private volatile int _karma; // its karma (a red name when above 0), saved in the counters; a hot bot's live character holds the real value and capture reads it back
+	private volatile int _pkKills; // its PK count, saved in the counters
+	private volatile int _pkRelief; // PKs a quest took off a hot bot, waiting for the live character (holdPkRelief); not saved
 	private volatile ColdRisk.State _risk = ColdRisk.State.EMPTY;
 	private volatile ClassPath.Quest _quest;
 	private volatile QuestBook.State _quests = new QuestBook.State();
@@ -593,7 +597,17 @@ public class ColdBot
 
 	public void setHotLock(boolean hotLock)
 	{
+		if (hotLock && !_hotLock)
+		{
+			_hotRuns++;
+		}
 		_hotLock = hotLock;
+	}
+
+	/** @return how many times the bot has turned hot since the server started (not saved): LivingPk skips the experience and deaths of a pass that spanned one */
+	public int getHotRuns()
+	{
+		return _hotRuns;
 	}
 
 	/**
@@ -1100,6 +1114,42 @@ public class ColdBot
 		_deaths = deaths;
 	}
 
+	/** @return its karma: above 0 it is a red name */
+	public int getKarma()
+	{
+		return _karma;
+	}
+
+	public void setKarma(int karma)
+	{
+		_karma = Math.max(0, karma);
+	}
+
+	/** @return how many players it has killed unflagged (the PK count) */
+	public int getPkKills()
+	{
+		return _pkKills;
+	}
+
+	public void setPkKills(int pkKills)
+	{
+		_pkKills = Math.max(0, pkKills);
+	}
+
+	/** Holds the PKs a quest took off a hot bot, for the live character to lose (the row is read back from it at the next capture); not saved. */
+	public synchronized void holdPkRelief(int removed)
+	{
+		_pkRelief += removed;
+	}
+
+	/** @return the held PK relief and forgets it */
+	public synchronized int takePkRelief()
+	{
+		final int removed = _pkRelief;
+		_pkRelief = 0;
+		return removed;
+	}
+
 	/** @return its rest timing, recent deaths and any zone it is avoiding (never null) */
 	public ColdRisk.State getRisk()
 	{
@@ -1484,9 +1534,9 @@ public class ColdBot
 		{
 			extra.append(",\"shouts\":").append(_shouts.toJson());
 		}
-		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0))
+		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_karma > 0) || (_pkKills > 0))
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "")  + "}");
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_karma > 0) ? (",\"karma\":" + _karma) : "") + ((_pkKills > 0) ? (",\"pk\":" + _pkKills) : "") + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "")  + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
 	}
@@ -1507,6 +1557,8 @@ public class ColdBot
 		_gearStreak = 0;
 		_gearCap = 0;
 		_shotItem = 0;
+		_karma = 0;
+		_pkKills = 0;
 		_newbieBuffUntil = 0L;
 		_newbieBuffLevel = 0;
 		_petRun = null;
@@ -1546,6 +1598,14 @@ public class ColdBot
 				if (counters.get("shoppedAt") instanceof Number shoppedAt)
 				{
 					_shoppedAt = Math.max(0L, shoppedAt.longValue());
+				}
+				if (counters.get("karma") instanceof Number karma)
+				{
+					_karma = Math.max(0, karma.intValue());
+				}
+				if (counters.get("pk") instanceof Number pk)
+				{
+					_pkKills = Math.max(0, pk.intValue());
 				}
 				if (counters.get("shotItem") instanceof Number shotItem)
 				{

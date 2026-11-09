@@ -220,6 +220,7 @@ public class LivingPopulationManager
 	private final Map<String, Double> _spRatios = new ConcurrentHashMap<>(); // zone -> SP earned per experience point
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
 	private final Random _random = new Random();
+	private final LivingPk _pk = new LivingPk(_dao, _random); // player killing, karma and repenting among the bots
 	private volatile ScheduledExecutorService _executor; // read by game threads (GM command, invites)
 	/** Set once the server shuts down (closeForShutdown): every resolver task that starts after it returns at once and a tick in progress stops after its current bot, so none writes a row once the database is closed. */
 	private volatile boolean _closing;
@@ -4101,6 +4102,7 @@ public class LivingPopulationManager
 		{
 			partyTick(now);
 			fishingTick(now, life);
+			_pk.tick(now, _bots, life);
 		}
 
 		// Resolve up to resolveBatch due bots, starting from a rotating cursor so a population larger than the batch is

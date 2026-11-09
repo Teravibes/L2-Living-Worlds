@@ -214,6 +214,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/ColdFishing.java" \
             "java/org/l2jmobius/gameserver/livingpop/CarriedState.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdCursed.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ColdKarma.java" \
             "java/org/l2jmobius/gameserver/livingpop/Sepulchers.java" \
             "java/org/l2jmobius/gameserver/livingpop/ResolverShutdown.java" \
             tests/java/*.java

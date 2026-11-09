@@ -1571,6 +1571,12 @@ public class HotColdHandoff
 		{
 			player.getInventory().addItem(ItemProcessType.REWARD, item.getKey(), (int) Math.min(Integer.MAX_VALUE, item.getValue()), player, null); // a pet quest's collar or flute, a side quest's reward items and adena (the next capture puts them in the row)
 		}
+		final int relief = bot.takePkRelief();
+		if (relief > 0)
+		{
+			player.setPkKills(ColdKarma.relieved(player.getPkKills(), relief)); // Q422's Sin Eater level, as the quest script does
+			player.updateUserInfo();
+		}
 		final long[] reward = bot.takeQuestReward();
 		if (reward != null)
 		{
@@ -2903,6 +2909,9 @@ public class HotColdHandoff
 							bot.setCharId(phantom.getObjectId());
 							_dao.update(bot);
 						}
+						// Its karma and PK count go with it (a red name stays red), and come back at capture.
+						phantom.setPkKills(bot.getPkKills());
+						phantom.setKarma(bot.getKarma());
 						// Cold sim 4.0: it arrives with the HP and MP it had cold (the fight loop carries them), not a free full heal (3.0).
 						if (_carryHpMp && (bot.getSimHp() > 0))
 						{
@@ -3579,6 +3588,13 @@ public class HotColdHandoff
 		}
 		EconomyLedger.get().livePlay(bot, bot.getAdena(), player.getAdena(), now);
 		bot.setAdena(player.getAdena()); // capture the shared purse (hot earnings/spends) back to the row
+		if (player.getPkKills() > bot.getPkKills())
+		{
+			bot.getDecisions().add(now, null, "Killed a player unflagged: a PK, karma " + player.getKarma() + ", PK count " + player.getPkKills());
+			LOGGER.info("LivingPopulation: " + bot.getName() + " (live) made a PK: karma " + player.getKarma() + ", PK count " + player.getPkKills() + ".");
+		}
+		bot.setKarma(player.getKarma()); // the server's own karma rules ran on the character: the row follows
+		bot.setPkKills(player.getPkKills());
 		if (bot.getSkills() != null)
 		{
 			bot.setSp(player.getSp()); // SP earned for real, spent only at the trainer (the row's skills are the source of truth)

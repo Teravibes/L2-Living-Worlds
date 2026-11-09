@@ -266,7 +266,7 @@ public class LivingTravelTest
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		ColdLife.advance(walker, 0L, 0L, walkContext, events);
 		check("an outgrown bot walks to the next area of its ground: no town, no fee, the walk on the real distance", ColdLife.TO_ZONE.equals(walker.getActivity()) && "Vale: Area 2".equals(walker.getZone()) && (walker.getTown() == null)
-			&& (walker.getAdena() == 100_000L) && (walker.getEscapes() == 2L) && walker.getLeg().from().equals(new Point(5000, 0, 0)) && walker.getLeg().to().equals(new Point(9000, 0, 0)) && (walker.getLeg().durationMs() == TravelLeg.walk(new Point(5000, 0, 0), new Point(9000, 0, 0), 0L, travel.moveSpeed()).durationMs()));
+			&& (walker.getAdena() == 100_000L) && (walker.getEscapes() == 2L) && (walker.getTown() == null) && walker.getLeg().from().equals(new Point(5000, 0, 0)) && walker.getLeg().to().equals(new Point(9000, 0, 0)) && (walker.getLeg().durationMs() == TravelLeg.walk(new Point(5000, 0, 0), new Point(9000, 0, 0), 0L, travel.moveSpeed()).durationMs()));
 		check("and says so", events.stream().anyMatch(e -> e.text().startsWith("Walks on from Vale: Area 1 to Vale: Area 2") && e.text().contains("no trip to town")));
 		ColdLife.advance(walker, walker.getLeg().endAt(), walker.getLeg().endAt(), walkContext, events);
 		check("it hunts on arrival", ColdLife.HUNTING.equals(walker.getActivity()) && "Vale: Area 2".equals(walker.getZone()));
@@ -275,6 +275,48 @@ public class LivingTravelTest
 		final ColdBot hopper = bot(30, "Vale: Area 1", 100_000L, 10L, 2L, 5000);
 		ColdLife.advance(hopper, 0L, 0L, hopContext, new ArrayList<>());
 		check("another ground still goes through town", ColdLife.ESCAPING.equals(hopper.getActivity()) || ColdLife.WALKING_TO_TOWN.equals(hopper.getActivity()));
+
+		// What keeps a bot off the direct walk: a party, a target beyond a zone walk, across water, on another floor, or an errand in town.
+		final ColdBot partied = bot(30, "Vale: Area 1", 100_000L, 10L, 2L, 5000);
+		partied.setParty(7L, Long.MAX_VALUE);
+		ColdLife.advance(partied, 0L, 0L, walkContext, new ArrayList<>());
+		check("a bot in a party does not walk to another area on its own", !ColdLife.TO_ZONE.equals(partied.getActivity()) && "Vale: Area 1".equals(partied.getZone()));
+		final String gate = "<teleport town=\"Alpha\" x=\"60000\" y=\"0\" z=\"0\" fee=\"2000\"/>";
+		final String[] blocked =
+		{
+			"<zone name=\"Vale: Area 2\" ground=\"Vale\" minLevel=\"28\" maxLevel=\"32\">" + gate + "<spot x=\"30000\" y=\"0\" z=\"0\"/></zone></zones>", // beyond a zone walk
+			"<zone name=\"Vale: Area 2\" ground=\"Vale\" minLevel=\"28\" maxLevel=\"32\">" + gate + "<spot x=\"9000\" y=\"0\" z=\"900\"/></zone></zones>", // another floor
+			"<island name=\"Isle\" minX=\"8000\" maxX=\"10000\" minY=\"-1000\" maxY=\"1000\"/><zone name=\"Vale: Area 2\" ground=\"Vale\" minLevel=\"28\" maxLevel=\"32\">" + gate + "<spot x=\"9000\" y=\"0\" z=\"0\"/></zone></zones>" // across water
+		};
+		for (int i = 0; i < blocked.length; i++)
+		{
+			final ZoneCatalog blockedCatalog = ZoneCatalog.parse("<zones>" + town + one + blocked[i]);
+			final ColdBot stays = bot(30, "Vale: Area 1", 100_000L, 10L, 2L, 5000);
+			ColdLife.advance(stays, 0L, 0L, new ColdLife.Context(blockedCatalog, supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7)), new ArrayList<>());
+			check("an area it cannot walk to on foot (case " + i + ") is reached through town, not by an area walk", !ColdLife.TO_ZONE.equals(stays.getActivity()) && (stays.getAreaWalkAt() < 0L));
+		}
+
+		// A swap back and forth: a bot whose area still fits (it left only for crowding) waits out the cooldown after a walk.
+		final ZoneCatalog twins = ZoneCatalog.parse("<zones>" + town + "<zone name=\"Vale: Area 1\" ground=\"Vale\" minLevel=\"28\" maxLevel=\"32\"><spot x=\"5000\" y=\"0\" z=\"0\"/></zone><zone name=\"Vale: Area 2\" ground=\"Vale\" minLevel=\"28\" maxLevel=\"32\"><spot x=\"9000\" y=\"0\" z=\"0\"/></zone></zones>");
+		final Map<String, Integer> crowd = new HashMap<>();
+		crowd.put("Vale: Area 1", 30);
+		final ColdBot crowded = bot(30, "Vale: Area 1", 100_000L, 10L, 2L, 5000);
+		ColdLife.advance(crowded, 0L, 0L, new ColdLife.Context(twins, supply(), travel, (level, tier) -> prices(), crowd, new Random(7)), new ArrayList<>());
+		check("a bot in a crowded area walks to the other area of its ground", ColdLife.TO_ZONE.equals(crowded.getActivity()) && "Vale: Area 2".equals(crowded.getZone()) && (crowded.getAreaWalkAt() == 0L));
+		final Map<String, Integer> back = new HashMap<>();
+		back.put("Vale: Area 2", 30);
+		final ColdBot swap = bot(30, "Vale: Area 2", 100_000L, 10L, 2L, 9000);
+		swap.setAreaWalkAt(0L);
+		ColdLife.advance(swap, 60_000L, 60_000L, new ColdLife.Context(twins, supply(), travel, (level, tier) -> prices(), back, new Random(7)), new ArrayList<>());
+		check("and does not walk back inside the cooldown", !ColdLife.TO_ZONE.equals(swap.getActivity()) && "Vale: Area 2".equals(swap.getZone()));
+		final ColdBot later = bot(30, "Vale: Area 2", 100_000L, 10L, 2L, 9000);
+		later.setAreaWalkAt(0L);
+		ColdLife.advance(later, ColdLife.AREA_WALK_COOLDOWN_MS + 1L, 60_000L, new ColdLife.Context(twins, supply(), travel, (level, tier) -> prices(), back, new Random(7)), new ArrayList<>());
+		check("but may after it", ColdLife.TO_ZONE.equals(later.getActivity()) && "Vale: Area 1".equals(later.getZone()));
+
+		// The hot character stops hunting when its row leaves a hunt for a walk (HotColdHandoff reads this rule before it walks).
+		check("a hot bot idles when a hunt becomes a walk to a zone, and not for other changes", ColdLife.walksOnFromHunt(ColdLife.HUNTING, ColdLife.TO_ZONE) && ColdLife.walksOnFromHunt(null, ColdLife.TO_ZONE)
+			&& !ColdLife.walksOnFromHunt(ColdLife.IN_TOWN, ColdLife.TO_ZONE) && !ColdLife.walksOnFromHunt(ColdLife.HUNTING, ColdLife.WALKING_TO_TOWN));
 
 		final ColdBot needy = bot(30, "Vale: Area 1", 100_000L, 0L, 2L, 5000);
 		ColdLife.advance(needy, 0L, 0L, walkContext, new ArrayList<>());

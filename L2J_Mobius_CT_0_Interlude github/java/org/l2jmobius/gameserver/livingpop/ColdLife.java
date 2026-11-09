@@ -1097,6 +1097,12 @@ public final class ColdLife
 		plan(bot, now, context, events);
 	}
 
+	/** @return whether a bot that was in the activity {@code before} and is now in {@code after} has set off from its hunt on an area walk (the hot bot must stop hunting first) */
+	public static boolean walksOnFromHunt(String before, String after)
+	{
+		return isHunting(before) && TO_ZONE.equals(after);
+	}
+
 	/**
 	 * Points every zone name a saved bot holds (its zone, farming zone, dry zone, and the death and avoid zones of its risk) at a zone that exists now.
 	 * @param bot the loaded bot
@@ -1245,31 +1251,63 @@ public final class ColdLife
 	{
 		final ZoneCatalog catalog = context.catalog();
 		final Zone target = (betterZone == null) ? null : catalog.zone(betterZone);
-		if ((zone == null) || (target == null) || (plan.chosen().goal() != GoalPlanner.Goal.RELOCATE) || !plan.chosen().available() || (bot.getParty() != 0L)
+		if ((zone == null) || (target == null) || (plan.chosen().goal() != GoalPlanner.Goal.RELOCATE) || !plan.chosen().available() || (bot.getParty() != 0L) || bot.wantsParty()
 			|| target.name().equals(zone.name()) || !target.ground().equals(zone.ground()) || plan.considered().stream().anyMatch(c -> (c.goal() == GoalPlanner.Goal.TOWN) && c.available()))
 		{
 			return false;
 		}
 		final Point from = point(bot);
 		Point spot = null;
+		double reach = Double.MAX_VALUE;
 		for (Point candidate : target.spots())
 		{
-			if ((spot == null) || (candidate.distance(from) < spot.distance(from)))
+			final double d = walkDistance(from, candidate);
+			if (d < reach)
 			{
 				spot = candidate;
+				reach = d;
 			}
 		}
-		if ((spot == null) || (spot.distance(from) > ZoneChooser.WALK_RANGE) || !catalog.sameLand(from, spot))
+		// No ramp data: another floor (a height gap over AREA_WALK_Z_GAP) is not walked to, and the height counts toward the distance.
+		if ((spot == null) || (reach > ZoneChooser.WALK_RANGE) || (Math.abs(spot.z() - from.z()) > AREA_WALK_Z_GAP) || !catalog.sameLand(from, spot))
 		{
 			return false;
 		}
+		// A swap A to B to A: while the area it is in still fits it, it waits out a cooldown after the last walk and moves only for an area clearly better.
+		if (zone.suits(bot.getLevel()))
+		{
+			if ((now - bot.getAreaWalkAt()) < AREA_WALK_COOLDOWN_MS)
+			{
+				return false;
+			}
+			final ZoneChooser.Situation here = situation(bot, zone, townFor(bot, zone, catalog), SupplyPlanner.spendable(purse(bot), context.supply().reserveFloor()), now, context);
+			final double now0 = here.worth(zone);
+			final double there = here.worth(target);
+			if (!Double.isNaN(now0) && !Double.isNaN(there) && (now0 > 0.0) && (there < (now0 / ZoneChooser.POOL_SHARE)))
+			{
+				return false;
+			}
+		}
 		countMove(context.occupancy(), zone.name(), target.name());
 		bot.setWalkedFrom(null);
+		bot.setTown(null);
+		bot.setAreaWalkAt(now);
 		bot.setZone(target.name());
 		bot.setActivity(TO_ZONE);
 		bot.setLeg(TravelLeg.walk(from, spot, now, context.travel().moveSpeed()));
 		events.add(new DecisionLog.Event(null, "Walks on from " + zone.name() + " to " + target.name() + target.levelsText() + ", the same ground, no trip to town" + ((moveReason == null) ? "" : (": " + moveReason))));
 		return true;
+	}
+
+	/** How long after an area walk a bot whose area still fits waits before it walks to another. */
+	public static final long AREA_WALK_COOLDOWN_MS = 30 * 60_000L;
+	/** The height gap (z) between two areas of a ground over which no walk is made without ramp data. */
+	public static final int AREA_WALK_Z_GAP = 500;
+
+	/** @return the planar distance and the height gap together: a cliff or another floor is a longer walk */
+	private static double walkDistance(Point from, Point to)
+	{
+		return Math.hypot(from.distance(to), from.z() - to.z());
 	}
 
 	private static void arriveInTown(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean escaped)

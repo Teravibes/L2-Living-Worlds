@@ -2377,6 +2377,15 @@ public final class ColdLife
 		return true;
 	}
 
+	/** Whether an idle crafter may be a live character on its break (module.ini CraftersStayHot); false keeps every crafter cold off the hunt, as before. */
+	private static volatile boolean _craftersHot = true;
+
+	/** @param on module.ini CraftersStayHot */
+	public static void setCraftersHot(boolean on)
+	{
+		_craftersHot = on;
+	}
+
 	/**
 	 * A crafter does its town business and crafting trips cold, so a player walking up to it cannot break a trip in the
 	 * middle. It is a live character while it hunts or walks to its hunting zone, and (Sateya apart) while it sits out a break
@@ -2411,7 +2420,7 @@ public final class ColdLife
 			return false;
 		}
 		// A crafter other than Sateya sitting out a break (AFK or RESTING) on its own, with no craft errand to start, goes hot like any bot, so a player can use its manufacture store.
-		return isMerchant(bot) || !(AFK.equals(activity) || RESTING.equals(activity)) || (bot.getParty() != 0L) || craftErrandPending(bot, context);
+		return !_craftersHot || isMerchant(bot) || !(AFK.equals(activity) || RESTING.equals(activity)) || (bot.getParty() != 0L) || craftErrandPending(bot, context);
 	}
 
 	/** When a crafter's errand answer was last worked out (bot id to {valid until, 1 when an errand waits}), so the scan does not plan for every idle crafter every pass. */

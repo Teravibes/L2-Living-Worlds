@@ -171,6 +171,7 @@ public class LivingPopulationModule implements GameModule
 		ColdLife.setDowntimeLogout(context.config().getInt("DowntimeLogoutPercent", 50));
 		ColdLife.setPrivateStores(context.config().getBoolean("PrivateStores", true));
 		ColdLife.setManufactureStores(context.config().getBoolean("ManufactureStores", true));
+		ColdLife.setCraftersHot(context.config().getBoolean("CraftersStayHot", true));
 
 		// Zone combat: each cold bot's kill and death rates come from its gear and skills against its zone's monsters.
 		LivingPopulationManager.getInstance().setZoneCombat(new ZoneCombat.Params( //

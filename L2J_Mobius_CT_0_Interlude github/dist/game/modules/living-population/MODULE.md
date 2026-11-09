@@ -341,6 +341,8 @@ dropped on the bot's next town visit. The text below describes the book for ques
 
 ## Crafters, crystals and goals
 
+Switch `CraftersStayHot` (True). On: a non-Sateya crafter on a break (AFK or resting in town) with no craft errand, gear order or party is a live character, so a player can use its manufacture store (`ManufactureStores`); the handoff keeps it live through the break, asks again once a minute, and takes it back cold for any errand. Off: it is cold whenever it is not hunting or walking to its zone. Hunting and walking crafters are live either way; cold crafters do the same errands and trips on the model, so cold and live play the same trade.
+
 - **Every crafter.** Every Artisan, Warsmith and Maestro bot crafts at its own level, not only Sateya. Each picks a
   trade for life from its id: shots only, gear only, or both (`CrafterTrades`, weights, default even). Sateya always
   makes both. Shot crafters count the shots on sale plus the ones other crafters are still making or carrying, so

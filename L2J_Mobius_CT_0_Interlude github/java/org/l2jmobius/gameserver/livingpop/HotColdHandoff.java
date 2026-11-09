@@ -1299,7 +1299,10 @@ public class HotColdHandoff
 			return;
 		}
 
-		if (ColdLife.isHunting(activity) && signsZone(life, bot) && !inDungeonAt(life, player))
+		// Hunting, or walking inside the dungeon (to the Blacksmith of Mammon, or to its hunting spot once the gatekeeper has let it in): the same ejection. A TO_ZONE
+		// walker still on its way to a town gatekeeper (_gatekeeperTown set) is rightly outside, its row is already in the dungeon.
+		final boolean insideWalker = ColdLife.MAMMON.equals(activity) || (ColdLife.TO_ZONE.equals(activity) && (entry._gatekeeperTown == null));
+		if ((ColdLife.isHunting(activity) || insideWalker) && signsZone(life, bot) && !inDungeonAt(life, player))
 		{
 			// The server put the body out of its Catacomb or Necropolis (a new period, a tie at the results): the row follows it to town.
 			final List<DecisionLog.Event> events = new ArrayList<>();
@@ -1390,6 +1393,11 @@ public class HotColdHandoff
 			case ColdLife.TO_ENTRANCE:
 			case ColdLife.MAMMON: // inside the dungeon, on foot to the Blacksmith's real spot; the unsealing is the step on arrival
 			{
+				if (ColdLife.MAMMON.equals(activity) && ColdLife.mammonGone(bot, life))
+				{
+					step(entry, player, bot, life, now); // he despawned or moved while it walked: the step stops it and it hunts
+					break;
+				}
 				if ((entry._gatekeeperTown != null) && (ColdLife.TO_ZONE.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity)) && teleportPending(player, leg))
 				{
 					// Leaving by gatekeeper: walk up to it first, then teleport (it vanished from the trainer's room before).

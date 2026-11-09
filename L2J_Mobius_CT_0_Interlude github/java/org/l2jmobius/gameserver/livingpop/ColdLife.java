@@ -789,6 +789,11 @@ public final class ColdLife
 		{
 			return;
 		}
+		if (MAMMON.equals(activity) && mammonGone(bot, context))
+		{
+			finishMammon(bot, context, events); // he despawned or moved on while it walked: it stops and hunts
+			return;
+		}
 		if (!leg.done(now))
 		{
 			return;
@@ -4794,6 +4799,13 @@ public final class ColdLife
 		DUSK_REFUSED.put(bot.getId(), cycle);
 	}
 
+	/** Ancient Adena a bot got from its priest enters the ledger at its price (the stones it came from are not ledgered). */
+	private static void ledgerAncientAdena(ColdBot bot, Context context, long count)
+	{
+		final GearShop shop = context.gear();
+		EconomyLedger.get().move(EconomyLedger.Move.ANCIENT_ADENA_IN, (bot.getTown() == null) ? MAMMON_LEDGER : bot.getTown(), SevenSignsRules.ANCIENT_ADENA, count, (shop == null) ? 0L : (count * shop.ancientAdenaPrice()));
+	}
+
 	/** What the server must learn of a bot's visit to its Dusk priestess (the manager writes it into the Seven Signs). */
 	public interface SignsDesk
 	{
@@ -4888,6 +4900,7 @@ public final class ColdLife
 				bot.getItems().remove(ids[i], have[i]);
 			}
 			bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, value);
+			ledgerAncientAdena(bot, context, value);
 			final StrifeContest contest = _contest;
 			if (contest != null)
 			{
@@ -4916,6 +4929,7 @@ public final class ColdLife
 			if (owed >= SevenSignsRules.MIN_CLAIM)
 			{
 				bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, owed);
+				ledgerAncientAdena(bot, context, owed);
 				bot.setSignsAccount(bot.getSignsScore(), 0L);
 				if (desk != null)
 				{
@@ -4931,6 +4945,7 @@ public final class ColdLife
 					bot.getItems().remove(ids[i], have[i]);
 				}
 				bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, value);
+				ledgerAncientAdena(bot, context, value);
 				events.add(new DecisionLog.Event(null, "Exchanged " + DecisionLog.num(have[0] + have[1] + have[2]) + " seal stones for " + DecisionLog.num(value) + " Ancient Adena at " + priestName));
 			}
 		}
@@ -4982,6 +4997,12 @@ public final class ColdLife
 	 */
 	private static MammonRules.Unseal nextUnseal(ColdBot bot, Context context, long aaLeft)
 	{
+		return nextUnseal(bot, context, aaLeft, Map.of());
+	}
+
+	/** @param planned sealed pieces (item id to how many) already set aside by the plan, which are not offered again */
+	private static MammonRules.Unseal nextUnseal(ColdBot bot, Context context, long aaLeft, Map<Integer, Integer> planned)
+	{
 		final GearShop shop = context.gear();
 		if ((shop == null) || (context.storage() == null))
 		{
@@ -4993,7 +5014,7 @@ public final class ColdLife
 		int bestGain = 0;
 		for (MammonRules.Unseal unseal : shop.unseals())
 		{
-			if ((held.getOrDefault(unseal.sealedId(), 0L) <= 0L) || !MammonRules.canAfford(aaLeft, unseal.ancientAdena()))
+			if ((held.getOrDefault(unseal.sealedId(), 0L) <= planned.getOrDefault(unseal.sealedId(), 0)) || !MammonRules.canAfford(aaLeft, unseal.ancientAdena()))
 			{
 				continue;
 			}
@@ -5045,12 +5066,55 @@ public final class ColdLife
 	private static ZoneChooser.Choice mammonWay(ColdBot bot, Town town, long now, Context context)
 	{
 		final MammonTrip trip = mammonTrip(bot, context);
-		if ((trip == null) || !mayEnter(bot, trip.zone()) || !trip.zone().suits(bot.getLevel()) || bot.getRisk().avoids(trip.zone().name(), now))
+		return (trip == null) ? null : mammonRoute(bot, trip, town, now, context);
+	}
+
+	/** @return the way to the trip's dungeon from a town, or null when the bot may not enter it, does not suit it, avoids it, or cannot pay the gatekeeper */
+	private static ZoneChooser.Choice mammonRoute(ColdBot bot, MammonTrip trip, Town town, long now, Context context)
+	{
+		if ((town == null) || !mayEnter(bot, trip.zone()) || !trip.zone().suits(bot.getLevel()) || bot.getRisk().avoids(trip.zone().name(), now))
 		{
 			return null;
 		}
 		final ZoneChooser.Choice way = ZoneChooser.route(trip.zone(), town, context.catalog(), freeTeleport(bot, context));
 		return ((way != null) && (way.fee() <= bot.getAdena())) ? way : null;
+	}
+
+	/**
+	 * @return whether the bot could go to the Blacksmith now if it held the Ancient Adena: he is spawned and it may use him, and from its town (or the one nearest
+	 *         where it stands) it may enter his dungeon, suits it and can pay the way. What the bot keeps for an unsealing it could not make is sold instead.
+	 */
+	private static boolean reachable(ColdBot bot, Context context, long now)
+	{
+		final Point at = mammonSpot(bot);
+		if (at == null)
+		{
+			return false;
+		}
+		final ZoneCatalog.Island island = context.catalog().islandAt(at);
+		final Zone zone = (island == null) ? null : context.catalog().zone(island.name());
+		if ((zone == null) || !zone.isSevenSigns())
+		{
+			return false;
+		}
+		final Town town = (bot.getTown() != null) ? context.catalog().town(bot.getTown()) : context.catalog().nearestTown(point(bot));
+		return mammonRoute(bot, new MammonTrip(at, zone), town, now, context) != null;
+	}
+
+	/** The ledger's place for what happens at Mammon (the bot is in a dungeon, not a town). */
+	private static final String MAMMON_LEDGER = "Mammon";
+
+	/** How near his real spot (units) a bot must stand for the exchange: the walk ends on it, a live body within {@code ARRIVE_RANGE} of it. */
+	private static final double MAMMON_REACH = 1000.0;
+
+	/**
+	 * @return whether a bot on its way to the Blacksmith has lost him: he despawned, moved to another dungeon or spot, or the bot can no longer pay or use him
+	 * @param bot a bot with the {@link #MAMMON} activity
+	 */
+	public static boolean mammonGone(ColdBot bot, Context context)
+	{
+		final MammonTrip trip = mammonTrip(bot, context);
+		return (trip == null) || !trip.zone().name().equals(bot.getZone()) || (bot.getLeg() == null) || (bot.getLeg().to().distance(trip.at()) > MAMMON_REACH);
 	}
 
 	/**
@@ -5082,9 +5146,9 @@ public final class ColdLife
 		bot.setLeg(null);
 		bot.setActivity(HUNTING);
 		final MammonTrip trip = mammonTrip(bot, context);
-		if ((trip == null) || !trip.zone().name().equals(bot.getZone()))
+		if ((trip == null) || !trip.zone().name().equals(bot.getZone()) || (point(bot).distance(trip.at()) > MAMMON_REACH))
 		{
-			events.add(new DecisionLog.Event(null, "The Blacksmith of Mammon was not in " + bot.getZone() + " any more when it got there (he moves every hour); keeps its Ancient Adena and sealed gear"));
+			events.add(new DecisionLog.Event(null, "The Blacksmith of Mammon was not where it went in " + bot.getZone() + " any more (he moves every hour); keeps its Ancient Adena and sealed gear"));
 			return;
 		}
 		final GearShop shop = context.gear();
@@ -5102,9 +5166,10 @@ public final class ColdLife
 				break;
 			}
 			bot.getItems().takeIn(unseal.productId(), 1L);
-			EconomyLedger.get().move(EconomyLedger.Move.UNSEALED, trip.zone().name(), unseal.sealedId(), 1L, unseal.ancientAdena() * aaPrice);
+			EconomyLedger.get().move(EconomyLedger.Move.UNSEALED, MAMMON_LEDGER, unseal.sealedId(), 1L, unseal.ancientAdena() * aaPrice);
 			final LivingGear.Piece product = shop.items().piece(unseal.productId());
 			events.add(new DecisionLog.Event(null, "Had the Blacksmith of Mammon unseal " + ((product == null) ? ("item " + unseal.productId()) : product.name()) + " for " + DecisionLog.num(unseal.ancientAdena()) + " Ancient Adena"));
+			// shortcut: the row wears the piece by the gear valuation; a live body that cannot equip it (its own canEquip) keeps it in the bag while the row says worn, upgrade by checking the body in HotColdHandoff
 			wearSaved(bot, context, events);
 			any = true;
 		}
@@ -6127,13 +6192,17 @@ public final class ColdLife
 				keep.merge(entry.getKey(), entry.getValue(), Long::sum);
 			}
 		}
-		// A piece the Blacksmith of Mammon (spawned now) would unseal for it is not sold, nor is the Ancient Adena it saves up to pay for it (so the Ancient Adena
-		// a bot picks up before the trip is not sold on the way: the target is worked out as if it could already pay).
-		final MammonRules.Unseal unseal = (mammonSpot(bot) == null) ? null : nextUnseal(bot, context, Long.MAX_VALUE);
-		if (unseal != null)
+		// Every piece the Blacksmith of Mammon (spawned now, and the bot could reach him) would unseal for it is kept, and the Ancient Adena it saves up to pay for
+		// them (so what it picks up before the trip is not sold on the way: the plan is worked out as if it could already pay). Else both are sold as before.
+		if (reachable(bot, context, LivingClock.now()))
 		{
-			keep.merge(unseal.sealedId(), 1L, Long::sum);
-			keep.merge(SevenSignsRules.ANCIENT_ADENA, unseal.ancientAdena(), Long::sum);
+			final Map<Integer, Integer> planned = new HashMap<>();
+			for (MammonRules.Unseal unseal = nextUnseal(bot, context, Long.MAX_VALUE, planned); unseal != null; unseal = nextUnseal(bot, context, Long.MAX_VALUE, planned))
+			{
+				planned.merge(unseal.sealedId(), 1, Integer::sum);
+				keep.merge(unseal.sealedId(), 1L, Long::sum);
+				keep.merge(SevenSignsRules.ANCIENT_ADENA, unseal.ancientAdena(), Long::sum);
+			}
 		}
 		// A member keeps its seal stones for its priest, and so does a bot that may join (it joins when it leaves town, after the sale): the vendor never
 		// sees them. Ancient Adena is not kept: it sells to the town trader like loot, at its price (Feature.ini AncientAdenaPrice).

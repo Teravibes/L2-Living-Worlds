@@ -7462,9 +7462,8 @@ public class LivingTravelTest
 		ColdLife.setSevenSigns(null);
 	}
 
-	/** The shipped catalog and fight tables: the dungeons are in them, apart from the surface, and read from the datapack. */
 	/** The Mammon rules: who may use them, whether the bot can pay, whether unsealing pays, and what the Merchant sells to the bots. */
-	private static void testMammon()
+	private static void testMammon() throws Exception
 	{
 		final int dusk = SevenSignsRules.CABAL_DUSK;
 		final int dawn = SevenSignsRules.CABAL_DAWN;
@@ -7483,8 +7482,162 @@ public class LivingTravelTest
 		check("Merchant: not above its market price (a Blessed Scroll of Escape is 150,000 Ancient Adena)", !MammonRules.merchantBuys(true, 150000L, 11L, 0L, 1000L));
 		check("Merchant: not something the bot economy does not want, however cheap", !MammonRules.merchantBuys(false, 1L, 11L, 0L, 1000000L));
 		check("Merchant: the Blank Scrolls it takes count toward the cost", !MammonRules.merchantBuys(true, 1000L, 11L, 1L, 11000L));
+		testMammonMultisells();
+		testMammonExchange();
 	}
 
+	/** The Blacksmith's four unseal lists, as GearCatalog reads them: the sealed piece is ingredient 0, Ancient Adena ingredient 1, one product. */
+	private static void testMammonMultisells() throws Exception
+	{
+		final Map<String, Integer> sizes = Map.of("311262504", 14, "311262505", 3, "311262506", 55, "311262507", 6);
+		for (Map.Entry<String, Integer> list : sizes.entrySet())
+		{
+			final org.w3c.dom.NodeList items = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new java.io.File("dist/game/data/multisell/" + list.getKey() + ".xml")).getElementsByTagName("item");
+			boolean shape = items.getLength() == list.getValue();
+			for (int i = 0; i < items.getLength(); i++)
+			{
+				final org.w3c.dom.Element item = (org.w3c.dom.Element) items.item(i);
+				final org.w3c.dom.NodeList in = item.getElementsByTagName("ingredient");
+				shape &= (in.getLength() == 2) && (item.getElementsByTagName("production").getLength() == 1) && !"5575".equals(((org.w3c.dom.Element) in.item(0)).getAttribute("id")) && "5575".equals(((org.w3c.dom.Element) in.item(1)).getAttribute("id")) && (Long.parseLong(((org.w3c.dom.Element) in.item(1)).getAttribute("count")) >= 87000L);
+			}
+			check("Mammon multisell " + list.getKey() + ": sealed piece first, Ancient Adena (87,000 or more) second, one product, " + list.getValue() + " entries", shape);
+		}
+	}
+
+	/** A bot in the Catacomb with a sealed piece and the Ancient Adena for it: the exchange takes both and gives the piece (worn), once, and nothing when he is gone or moved. */
+	private static void testMammonExchange() throws Exception
+	{
+		PIECES.put(900, armor(900, "Sealed Plate", LivingGear.Kind.CHEST, "HEAVY", false, 0, 0, 3000));
+		PIECES.put(901, armor(901, "Dark Plate", LivingGear.Kind.CHEST, "HEAVY", false, 80, 0, 3000));
+		final ColdLife.Context base = storageContext(10, null);
+		final ColdLife.GearShop plain = base.gear();
+		final ColdLife.GearShop shop = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return plain.items();
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return plain.fit(classId);
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return plain.offers(town);
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return plain.wearable(itemId);
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return plain.tierStep();
+			}
+
+			@Override
+			public List<MammonRules.Unseal> unseals()
+			{
+				return List.of(new MammonRules.Unseal(900, 901, 100L));
+			}
+
+			@Override
+			public long ancientAdenaPrice()
+			{
+				return 1L;
+			}
+		};
+		final ColdLife.Context context = new ColdLife.Context(ZoneCatalog.parse(SIGNS_XML), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), shop, base.combat(), base.workshop(), base.storage(), base.quests(), base.maxLevel(), base.starterQuests());
+		final java.util.concurrent.atomic.AtomicReference<ZoneCatalog.Point> spot = new java.util.concurrent.atomic.AtomicReference<>(new ZoneCatalog.Point(52000, 0, -5000));
+		ColdLife.setSevenSigns(() -> signs(SevenSignsRules.PERIOD_COMPETITION, 0, 0, 0));
+		ColdLife.setMammonDesk(new ColdLife.MammonDesk()
+		{
+			@Override
+			public ZoneCatalog.Point blacksmith()
+			{
+				return spot.get();
+			}
+
+			@Override
+			public ZoneCatalog.Point merchant()
+			{
+				return null;
+			}
+
+			@Override
+			public boolean strict()
+			{
+				return false;
+			}
+		});
+		try
+		{
+			// He is there: the bot arrives in the Catacomb, walks to him, and the exchange is done once.
+			final ColdBot bot = mammonBot(300L);
+			final List<DecisionLog.Event> events = new ArrayList<>();
+			runUntil(bot, 0L, context, events, b -> events.stream().anyMatch(e -> e.text().contains("unseal")) && ColdLife.HUNTING.equals(b.getActivity()));
+			check("Mammon: it set off for him and had the piece unsealed", events.stream().anyMatch(e -> e.text().startsWith("Sets off for the Blacksmith of Mammon")) && events.stream().anyMatch(e -> e.text().startsWith("Had the Blacksmith of Mammon unseal Dark Plate for 100")));
+			check("Mammon: the Ancient Adena and the sealed piece are gone, 50 Ancient Adena left", (bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 50L) && (bot.getItems().held().getOrDefault(900, 0L) == 0L));
+			check("Mammon: the unsealed piece is worn (the shirt it took off is in the bag), not held twice", bot.getGear().contains("chest:901") && (bot.getItems().held().getOrDefault(901, 0L) == 0L) && (bot.getItems().held().getOrDefault(20, 0L) == 1L));
+			final long adena = bot.getAdena();
+			ColdLife.advance(bot, 10_000_000L, 0L, context, new ArrayList<>());
+			check("Mammon: a second step does not charge again", bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 50L);
+
+			// He moved to a spot farther than the reach while it walked: nothing is taken and it hunts.
+			final ColdBot late = mammonBot(301L);
+			final List<DecisionLog.Event> lateLog = new ArrayList<>();
+			ColdLife.advance(late, 0L, 0L, context, lateLog);
+			check("Mammon: it is on its way to him", ColdLife.MAMMON.equals(late.getActivity()));
+			spot.set(new ZoneCatalog.Point(52000, 900, -5000)); // the old spot is 900 units off: still within reach
+			check("Mammon: a small shift is within reach", !ColdLife.mammonGone(late, context));
+			spot.set(new ZoneCatalog.Point(50000, 900, -5000)); // 2,000 units from where it walks
+			check("Mammon: a spot too far from where it walks counts as gone", ColdLife.mammonGone(late, context));
+			ColdLife.advance(late, 1L, 1L, context, lateLog);
+			check("Mammon: the walker stops and hunts, keeping its gear and Ancient Adena", ColdLife.HUNTING.equals(late.getActivity()) && (late.getItems().held().getOrDefault(900, 0L) == 1L) && (late.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 150L) && lateLog.stream().anyMatch(e -> e.text().contains("not where it went")));
+
+			// He despawned: the same.
+			spot.set(new ZoneCatalog.Point(52000, 0, -5000));
+			final ColdBot gone = mammonBot(302L);
+			ColdLife.advance(gone, 0L, 0L, context, new ArrayList<>());
+			spot.set(null);
+			ColdLife.advance(gone, 1L, 1L, context, new ArrayList<>());
+			check("Mammon: a walker whose Blacksmith despawned hunts", ColdLife.HUNTING.equals(gone.getActivity()) && (gone.getItems().held().getOrDefault(900, 0L) == 1L));
+		}
+		finally
+		{
+			ColdLife.setMammonDesk(null);
+			ColdLife.setSevenSigns(null);
+		}
+	}
+
+	/** A member bot that has just arrived in the Catacomb "Dark Crypt" with a sealed piece (900) and 150 Ancient Adena, wearing a shirt. */
+	private static ColdBot mammonBot(long id)
+	{
+		final ColdBot bot = bot(20, "Dark Crypt", 100_000L, 100L, 2L, 50000);
+		bot.setId(id);
+		bot.setClassId(1);
+		bot.setY(0);
+		bot.setZ(-5000);
+		bot.setTown(null);
+		bot.setSigns(SevenSignsRules.SEAL_STRIFE, 3);
+		bot.setSignsSide(SevenSignsRules.CABAL_DUSK, 0);
+		bot.setGear("weapon:11,chest:20,legs:21");
+		bot.getItems().takeIn(900, 1L);
+		bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 150L);
+		bot.setActivity(ColdLife.TO_ZONE);
+		bot.setLeg(new TravelLeg(new ZoneCatalog.Point(50000, 0, -5000), new ZoneCatalog.Point(52000, 0, -5000), 0L, 0L));
+		return bot;
+	}
+
+	/** The shipped catalog and fight tables: the dungeons are in them, apart from the surface, and read from the datapack. */
 	private static void testSevenSignsData() throws Exception
 	{
 		final java.nio.file.Path module = java.nio.file.Path.of("dist/game/modules/living-population/data");

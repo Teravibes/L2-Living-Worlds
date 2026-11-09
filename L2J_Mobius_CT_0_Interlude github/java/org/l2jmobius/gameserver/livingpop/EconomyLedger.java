@@ -111,6 +111,7 @@ public final class EconomyLedger
 		CRYSTALLIZED(false, "Gear crystallized by crafters"),
 		CRYSTALS_MADE(true, "Crystals made by crafters"),
 		CRYSTALS_USED(false, "Crystals used in crafts"),
+		ANCIENT_ADENA_IN(true, "Ancient Adena from seal stones traded at the priests (value at its price)"),
 		UNSEALED(false, "Sealed gear unsealed at Mammon's Blacksmith (value of the Ancient Adena paid)");
 
 		private final boolean _in;

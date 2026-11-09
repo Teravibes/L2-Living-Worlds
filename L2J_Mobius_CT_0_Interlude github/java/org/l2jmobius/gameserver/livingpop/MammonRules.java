@@ -22,9 +22,8 @@ package org.l2jmobius.gameserver.livingpop;
  * The Blacksmith and the Merchant of Mammon, as the bots use them. Pure, so the standalone test lane covers it. The facts, with their sources:
  * <ul>
  * <li>the Blacksmith (31126) walks the six Catacombs and the Merchant (31113) the eight Necropolises, one spot each, a new one every hour
- * ({@code random_spawn.sql} groups 11 and 12, {@code AutoSpawnHandler} default respawn and despawn of one hour); they exist only in the seal validation and
- * results periods, the Blacksmith when the winning side owns the Seal of Gnosis, the Merchant when it owns the Seal of Avarice
- * ({@code SevenSigns.spawnSevenSignsNPC}); the no-schedule mode never reaches those periods unless an admin drives it there;</li>
+ * ({@code random_spawn.sql} groups 11 and 12, {@code AutoSpawnHandler} default respawn and despawn of one hour); the stock server spawns them only in the seal
+ * validation and results periods ({@code SevenSigns.spawnSevenSignsNPC}), this server at all times with {@code MammonAlwaysSpawned} (Feature.ini, default on);</li>
  * <li>who may talk to them ({@code Npc.showChatWindow}, 31113 and 31126): anybody, unless {@code StrictSevenSigns} is on, then only a member of the winning
  * side that owns the seal;</li>
  * <li>the Blacksmith unseals A and S grade armor and jewelry (multisells 311262504 to 311262507) for Ancient Adena alone, no adena: the sealed piece and the

@@ -49,6 +49,19 @@ public final class ColdHeroes
 		6621
 	};
 
+	/** False: no bot claims the hero status, takes the hero weapon or shouts in the hero channel (cold and hot); who already is a hero keeps what it has. */
+	private static volatile boolean _enabled = true;
+
+	public static void setEnabled(boolean on)
+	{
+		_enabled = on;
+	}
+
+	public static boolean enabled()
+	{
+		return _enabled;
+	}
+
 	/** Not a hero (the same values as {@code LivingOlympiadBridge.HERO_*}). */
 	public static final int NONE = 0;
 	/** A hero of the month that has not claimed the status yet. */

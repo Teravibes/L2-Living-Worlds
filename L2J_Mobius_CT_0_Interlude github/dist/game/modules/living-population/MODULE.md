@@ -396,7 +396,16 @@ Shortcuts: bots meet only bots (a player or a phantom noble never meets a cold b
 windows on a reference boss, not a played fight between the two bodies (no stuns, kiting or buff stealing); a bot takes its
 Gate Pass reward wherever it is, not at an Olympiad Manager.
 
+### Live noble bots in the real queue (`HotOlympiad`)
+
+Switch: `HotOlympiad` (True; also needs the server's Olympiad on; works with `ColdOlympiad` off).
+- Cold: nothing extra; cold nobles play on paper under `ColdOlympiad`.
+- Hot: on the same 30 minute beat and chance, a live noble bot (main class, hunting, not in a party, not a player's own autopilot) signs up in the REAL queue through the stock registration, fights the real game with the phantom combat code, and the server matches it with players and other queued nobles and writes the points. A bot is in the real queue or the paper round, never both; one signed up stays live until its game ends, and goes cold only after. With the switch off no live bot signs up; one already queued finishes and cools as usual.
+- Shortcuts: a bot on its subclass stays cold; no walk to an Olympiad Manager.
+
 ### Heroes (`ColdHeroes`)
+
+Switch: `BotHeroes` (True). Off: no bot claims the status, takes the weapon or shouts, cold or hot (the hourly cold pass and the live handoff step both stop); a hero already made keeps what it has until the period ends.
 
 The server picks the month's heroes (top of each class in the nobles records above) with its own code, so a bot that tops its
 class becomes one exactly as a player does; nothing extra feeds the points.

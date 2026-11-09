@@ -311,7 +311,7 @@ public class LivingTravelTest
 		final ColdBot swap = bot(30, "Vale: Area 2", 100_000L, 10L, 2L, 9000);
 		swap.setAreaWalkAt(0L);
 		ColdLife.advance(swap, 60_000L, 60_000L, new ColdLife.Context(twins, supply(), travel, (level, tier) -> prices(), back, new Random(7)), new ArrayList<>());
-		check("and does not walk back inside the cooldown", !ColdLife.TO_ZONE.equals(swap.getActivity()) && "Vale: Area 2".equals(swap.getZone()));
+		check("and does not walk back inside the cooldown, nor go through town for the same move", ColdLife.HUNTING.equals(swap.getActivity()) && "Vale: Area 2".equals(swap.getZone()));
 		final ColdBot later = bot(30, "Vale: Area 2", 100_000L, 10L, 2L, 9000);
 		later.setAreaWalkAt(0L);
 		ColdLife.advance(later, ColdLife.AREA_WALK_COOLDOWN_MS + 1L, 60_000L, new ColdLife.Context(twins, supply(), travel, (level, tier) -> prices(), back, new Random(7)), new ArrayList<>());

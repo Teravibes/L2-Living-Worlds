@@ -1273,7 +1273,7 @@ public final class ColdLife
 	 * the trip to town and the gatekeeper's fee (the same walking leg a trip from town ends in, so a hot bot walks it as it walks any zone leg).
 	 * A bot with a town errand, a party, water or more than a zone walk between the areas goes through town as before.
 	 * // shortcut: only the planner's relocate goal walks (a town visit still picks its area through the gatekeeper), and the chooser still prices the area as a gatekeeper trip, upgrade if poor bots miss moves.
-	 * @return whether it set off
+	 * @return whether it set off, or stays where it hunts for now (the cooldown, or the other area not clearly better); false when the move goes through town
 	 */
 	private static boolean areaWalk(ColdBot bot, Zone zone, String betterZone, GoalPlanner.Plan plan, long now, Context context, List<DecisionLog.Event> events, String moveReason)
 	{
@@ -1302,18 +1302,23 @@ public final class ColdLife
 			return false;
 		}
 		// A swap A to B to A: while the area it is in still fits it, it waits out a cooldown after the last walk and moves only for an area clearly better.
+		// Waiting means it keeps hunting (returns true): falling through would send it to town for the same move, with a scroll and a fee, and the swap would happen anyway.
+		// A death warning or an avoided area (a hard exit) is not waited out.
 		if (zone.suits(bot.getLevel()))
 		{
-			if ((now - bot.getAreaWalkAt()) < AREA_WALK_COOLDOWN_MS)
-			{
-				return false;
-			}
 			final ZoneChooser.Situation here = situation(bot, zone, townFor(bot, zone, catalog), SupplyPlanner.spendable(purse(bot), context.supply().reserveFloor()), now, context);
-			final double now0 = here.worth(zone);
-			final double there = here.worth(target);
-			if (!Double.isNaN(now0) && !Double.isNaN(there) && (now0 > 0.0) && (there < (now0 / ZoneChooser.POOL_SHARE)))
+			if (!here.warns(zone) && !here.avoids(zone))
 			{
-				return false;
+				if ((now - bot.getAreaWalkAt()) < AREA_WALK_COOLDOWN_MS)
+				{
+					return true;
+				}
+				final double now0 = here.worth(zone);
+				final double there = here.worth(target);
+				if (!Double.isNaN(now0) && !Double.isNaN(there) && (now0 > 0.0) && (there < (now0 / ZoneChooser.POOL_SHARE)))
+				{
+					return true;
+				}
 			}
 		}
 		countMove(context.occupancy(), zone.name(), target.name());

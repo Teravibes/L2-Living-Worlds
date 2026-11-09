@@ -124,6 +124,7 @@ public class HotColdHandoff
 	private static final double ERRAND_SPREAD_MIN = 50.0;
 	private static final double ERRAND_SPREAD_MAX = 110.0;
 	private static final double ERRAND_SPOT_RANGE = 40.0;
+	private static final double RACE_MANAGER_RANGE = 100.0; // how close to the Race Manager it stands to bet (an NPC is talked to from about 150)
 	// A spot this far above the street at an errand stop is a roof or a wall top: around Talking Island's grocery some
 	// points have no street layer in the geodata at all, only the roof 200 to 300 above it.
 	private static final int ROOF_RISE = 120;
@@ -1224,7 +1225,7 @@ public class HotColdHandoff
 	/** @return whether a live bot in this activity walks, so its walk is kept moving between the handoff scans */
 	private static boolean walksBetweenScans(String activity)
 	{
-		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity);
+		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity) || ColdLife.RACE_TRACK.equals(activity);
 	}
 
 	/**
@@ -1466,6 +1467,18 @@ public class HotColdHandoff
 				entry._applied = null;
 				break;
 			}
+			case ColdLife.RACE_TRACK:
+			{
+				// shortcut: the hot track walk is almost never seen: the teleport takes the bot from the players near it and the next scan cools it, so the cold trip finishes it. It only plays out when a player stands at the track. Upgrade by keeping a bot hot while it is on a trip.
+				// On the track: walks up to the Race Manager. The bet or the claim is the step's, made by the server's own ticket calls (RaceDesk).
+				final boolean there = walkToward(entry, player, leg.to(), now, RACE_MANAGER_RANGE);
+				// shortcut: buys where it stands after 3 min overtime, upgrade by teleporting to the manager
+				if (leg.done(now) && (there || (now > (leg.endAt() + ERRAND_OVERTIME_MS))))
+				{
+					step(entry, player, bot, life, now);
+				}
+				break;
+			}
 			case ColdLife.IN_TOWN:
 			{
 				runErrands(entry, player, bot, life, now);
@@ -1612,7 +1625,7 @@ public class HotColdHandoff
 			entry._townWalkTarget = null; // a new errand plans its own town walk
 			standUp(player, entry);
 			newVisit(entry, bot, life);
-			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after))
+			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after) || ColdLife.RACE_TRACK.equals(after))
 			{
 				// The cast is over, or the gatekeeper was paid: appear at the town's arrival point (the row already moved there).
 				final Point arrival = arrivalSpot(bot, new Point(bot.getX(), bot.getY(), bot.getZ()));
@@ -1679,6 +1692,7 @@ public class HotColdHandoff
 				case ColdLife.CLASS_MASTER:
 				case ColdLife.TRAINER:
 				case ColdLife.NEWBIE_GUIDE:
+				case ColdLife.RACE_TRACK:
 				case ColdLife.TO_TOWN:
 				{
 					phantoms.setLivingIdle(player, true);
@@ -1782,6 +1796,13 @@ public class HotColdHandoff
 			// Teleported away from whoever was watching: let the next scan cool it at once if nobody is near the new spot.
 			entry._lastNearAt = 0L;
 		}
+	}
+
+	/** @return the live character of a bot that is hot and spawned, or null (a bot in flight or cold has none) */
+	Player lottoHolder(ColdBot bot)
+	{
+		final HotEntry entry = _hot.get(bot.getId());
+		return (entry == null) ? null : entry._player;
 	}
 
 	/**

@@ -58,6 +58,8 @@ public final class ColdLife
 	public static final String TRAINER = "trainer";
 	/** A bot at the Newbie Guide, getting the Newbie Helper's buffs. */
 	public static final String NEWBIE_GUIDE = "newbie_guide";
+	/** A gambler bot at the Monster Race Track, walking to the Race Manager to bet or claim (BotRace). */
+	public static final String RACE_TRACK = "race_track";
 	/** A Merchant sitting on Devil's Isle while its materials turn into shots. */
 	public static final String CRAFTING = "crafting";
 	/** A Merchant reading a Scroll of Escape to leave the isle. */
@@ -895,6 +897,11 @@ public final class ColdLife
 				finishErrands(bot, now, context, events); // the shopping it put off to see the guide first
 				break;
 			}
+			case RACE_TRACK:
+			{
+				finishRaceTrack(bot, now, context, events);
+				break;
+			}
 			case RAIDING:
 			{
 				break; // the raid director ends the raid and sends the party home
@@ -1570,6 +1577,7 @@ public final class ColdLife
 			return;
 		}
 
+		final boolean justBack = bot.takeRaceBack();
 		// Whatever brought it to town (a hunting trip, a death, a raid whose experience made levels), it looks at its class
 		// change again before anything else: the quest may have fallen due while it was away from hunting.
 		progressClassQuest(bot, now, context, events);
@@ -1635,6 +1643,17 @@ public final class ColdLife
 		// without a bow and bought none, so it left town unable to shoot (FPC-385).
 		buyArrows(bot, town, context, events, 0L);
 		bot.setShoppedAt(now);
+		// A bot with a gambling streak buys a lottery ticket now and then, and claims a drawn one, with what is spare after its shopping.
+		// Not on the visit that follows a ride back from the track: that one is the same visit run again.
+		if (!justBack)
+		{
+			BotLottery.visit(bot, town.name(), gamblingSpare(bot, context), now, context.random(), events);
+			// The same gamblers ride to the Monster Race Track now and then to bet or to claim a finished race's ticket.
+			if (raceTrip(bot, town, now, context, events))
+			{
+				return;
+			}
+		}
 
 		// Gear the Merchant has crafted is on sale in Gludio and Giran: a hunter that can still afford a better piece of hers goes there.
 		if (shopForCraftedGear(bot, town, now, context, events))
@@ -4877,6 +4896,49 @@ public final class ColdLife
 		bot.setActivity(NEWBIE_GUIDE);
 		bot.setLeg(new TravelLeg(from, guide, now, now + walk + context.travel().errandStopMs()));
 		return true;
+	}
+
+	/** @return the adena a gambler may stake: what is above its operating reserve */
+	private static long gamblingSpare(ColdBot bot, Context context)
+	{
+		return SupplyPlanner.spendable(bot.getAdena(), SupplyPlanner.reserve(bot.getLevel(), bot.getAdena(), context.supply()));
+	}
+
+	/**
+	 * A gambler with a race to bet on or a finished race's ticket to claim rides the town gatekeeper's free ride to the Monster
+	 * Race Track and walks to the Race Manager ({@link BotRace}); the bet or the claim is made there, see {@link #finishRaceTrack}.
+	 * @return whether it set off
+	 */
+	private static boolean raceTrip(ColdBot bot, Town town, long now, Context context, List<DecisionLog.Event> events)
+	{
+		if (!BotRace.wantsTrip(bot, town.name(), gamblingSpare(bot, context), now, context.random(), events))
+		{
+			return false;
+		}
+		final Point from = BotRace.ARRIVAL;
+		final long walk = TravelLeg.walk(from, BotRace.MANAGER, 0L, context.travel().moveSpeed()).durationMs();
+		moveTo(bot, from);
+		bot.setActivity(RACE_TRACK);
+		bot.setLeg(new TravelLeg(from, BotRace.MANAGER, now, now + walk + context.travel().errandStopMs()));
+		events.add(new DecisionLog.Event(null, "Took the " + town.name() + " gatekeeper (free) to the Monster Race Track"));
+		return true;
+	}
+
+	/** At the Race Manager: claims and bets (see {@link BotRace#atManager}), then rides back to the town it left; its errands run again on arrival. */
+	private static void finishRaceTrack(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
+	{
+		final Town town = context.catalog().town(bot.getTown());
+		if (town == null)
+		{
+			bot.setLeg(null);
+			bot.setActivity(HUNTING);
+			return;
+		}
+		BotRace.atManager(bot, town.name(), gamblingSpare(bot, context), now, context.random(), events);
+		bot.setRaceBack(true);
+		bot.setActivity(TO_TOWN);
+		bot.setLeg(TravelLeg.stay(point(bot), now, context.travel().escapeCastMs()));
+		events.add(new DecisionLog.Event(null, "Rode back to " + town.name() + " from the Race Manager (free)"));
 	}
 
 	/** At the Newbie Guide: the buffs last an hour, for the level it has now. */

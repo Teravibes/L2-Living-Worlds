@@ -3038,7 +3038,7 @@ public class PhantomManager implements IXmlReader
 	 * @param classId the bot's class
 	 * @return the character object id (an existing living-population character of that name is reused), 0 when it cannot be made
 	 */
-	public int livingCharacterId(String name, int classId)
+	public synchronized int livingCharacterId(String name, int classId)
 	{
 		if (CharInfoTable.getInstance().doesCharNameExist(name))
 		{
@@ -4422,6 +4422,10 @@ public class PhantomManager implements IXmlReader
 		if ((id == LIVING_ESCAPE_ID) || ((id >= 8594) && (id <= 8599)))
 		{
 			return true; // Scrolls of Escape, and Scrolls: Recovery for a death penalty (FPC-338)
+		}
+		if (id == 4442)
+		{
+			return true; // a gambler bot's lottery ticket (BotLottery): the bag sweep must not sell it for its reference price
 		}
 		if (_livingBuysCrystals)
 		{

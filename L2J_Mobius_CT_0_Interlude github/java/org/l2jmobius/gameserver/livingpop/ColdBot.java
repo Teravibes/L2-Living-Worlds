@@ -72,6 +72,11 @@ public class ColdBot
 	private volatile BotTraits _traits; // its personality, saved in stats_json; rolled from its id the first time it is asked for
 	private final PartyHistory _partners = new PartyHistory(); // who it partied with, saved in stats_json
 	private final ClanLife _clanLife = new ClanLife(); // its time in clans (joined, left, mood), saved in stats_json
+	private volatile long _raceTripAt; // when its last Monster Race trip began (sim time), saved in stats_json with whether the trip did anything
+	private volatile boolean _raceTripDone;
+	private volatile boolean _raceBack; // it has just ridden back from the track (not saved): its town visit skips the gambling rolls once
+	private volatile String _raceTicket; // its Monster Race ticket ("race:lane:priceIndex:boughtAt:itemObjectId") until paid, saved in stats_json
+	private volatile String _lottoTicket; // its lottery ticket ("draw:enchant:type2:boughtAt:itemObjectId") until the draw is over, saved in stats_json
 	private final ShoutLog _shouts = new ShoutLog(); // what it last shouted about and its shout cooldowns, saved in stats_json
 	private final Relationships _relationships = new Relationships(); // what it remembers about real players, saved in its own column (relationships)
 	private volatile long _soulshots;
@@ -1480,6 +1485,18 @@ public class ColdBot
 		{
 			extra.append(",\"clan\":").append(_clanLife.toJson());
 		}
+		if (_lottoTicket != null)
+		{
+			extra.append(",\"lotto\":\"").append(_lottoTicket).append('"');
+		}
+		if (_raceTicket != null)
+		{
+			extra.append(",\"race\":\"").append(_raceTicket).append('"');
+		}
+		if (_raceTripAt > 0L)
+		{
+			extra.append(",\"raceTrip\":\"").append(_raceTripAt).append(_raceTripDone ? ":1" : ":0").append('"');
+		}
 		if (_shouts.isSeen())
 		{
 			extra.append(",\"shouts\":").append(_shouts.toJson());
@@ -1518,6 +1535,10 @@ public class ColdBot
 		_partners.clear();
 		_clanLife.clear();
 		_shouts.loadJson(null);
+		_lottoTicket = null;
+		_raceTicket = null;
+		_raceTripAt = 0L;
+		_raceTripDone = false;
 		if ((statsJson == null) || statsJson.isBlank())
 		{
 			return;
@@ -1531,6 +1552,21 @@ public class ColdBot
 				_partners.loadJson(root.get("partners"));
 				_clanLife.loadJson(root.get("clan"));
 				_shouts.loadJson(root.get("shouts"));
+				_lottoTicket = (root.get("lotto") instanceof String lotto) && (BotLottery.parse(lotto) != null) ? lotto : null;
+				_raceTicket = (root.get("race") instanceof String race) && (BotRace.parse(race) != null) ? race : null;
+				if (root.get("raceTrip") instanceof String trip)
+				{
+					final String[] f = trip.split(":");
+					try
+					{
+						_raceTripAt = (f.length == 2) ? Long.parseLong(f[0]) : 0L;
+						_raceTripDone = (f.length == 2) && "1".equals(f[1]);
+					}
+					catch (NumberFormatException e)
+					{
+						_raceTripAt = 0L; // damaged: no cooldown
+					}
+				}
 			}
 			if ((parsed instanceof Map<?, ?> root) && (root.get("counters") instanceof Map<?, ?> counters))
 			{
@@ -1656,6 +1692,63 @@ public class ColdBot
 	public PartyHistory getPartners()
 	{
 		return _partners;
+	}
+
+	/** @return its lottery ticket (see BotLottery.parse), or null when it holds none */
+	public String getLottoTicket()
+	{
+		return _lottoTicket;
+	}
+
+	/** @param ticket its lottery ticket, or null once claimed */
+	public void setLottoTicket(String ticket)
+	{
+		_lottoTicket = ticket;
+	}
+
+	/** @return its Monster Race ticket (see BotRace.parse), or null when it holds none */
+	public String getRaceTicket()
+	{
+		return _raceTicket;
+	}
+
+	/** @param ticket its Monster Race ticket, or null once paid */
+	public void setRaceTicket(String ticket)
+	{
+		_raceTicket = ticket;
+	}
+
+	/** @return when its last Monster Race trip began (sim time), 0 when it never went */
+	public long getRaceTripAt()
+	{
+		return _raceTripAt;
+	}
+
+	/** @return whether that trip paid a ticket or bought one */
+	public boolean isRaceTripDone()
+	{
+		return _raceTripDone;
+	}
+
+	/** @param at when the trip began @param done whether it paid or bought something */
+	public void setRaceTrip(long at, boolean done)
+	{
+		_raceTripAt = at;
+		_raceTripDone = done;
+	}
+
+	/** @param back whether it has just ridden back from the track */
+	public void setRaceBack(boolean back)
+	{
+		_raceBack = back;
+	}
+
+	/** @return whether it has just ridden back from the track; reading clears it, so one town visit skips the gambling */
+	public boolean takeRaceBack()
+	{
+		final boolean back = _raceBack;
+		_raceBack = false;
+		return back;
 	}
 
 	/** @return what it last shouted about and its shout cooldowns, saved with it */

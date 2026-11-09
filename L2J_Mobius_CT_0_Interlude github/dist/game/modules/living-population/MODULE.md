@@ -517,6 +517,14 @@ A bot setting off from a town to hunt goes fishing instead, `BotFishingPercent` 
 - When the trip ends (or the server restarts mid-trip) the bot walks back to its town, where the fish are sold or stored on the usual town visit. A bot invited into a player's party stops fishing and hunts with them.
 - The town traders do not buy fish: bots sell them to the NPC vendor, so fish never fill the town stock. A store shows at most one kind of fish (for fish already in a town's stock).
 
+## Gamblers: lottery and Monster Race
+
+About 8 in 100 bots have a gambling streak (`BotLottery.isGambler`, the same bots for both games). On a town visit a gambler may buy a lottery ticket (a ticket seller town) and may ride to the Monster Race Track (`BotRace`). Both keep the ticket as a real item (lottery 4442, race 4443) on the bot's character, live when hot and a stored row when cold, so the server's own draw or race result sees it and it survives the hot and cold handoff. A claim deletes the item before it pays, so a ticket cannot pay twice. Stakes are at most 2% of the bot's spare adena; the chance per visit is 20%; `BotLottery` and `BotRace` in `config/module.ini` (default `True`) switch each game off (the race also follows the server's `AllowRace`). Off, the lottery buys no ticket but still pays one it holds; the race trip is not made at all, so a race ticket it holds waits until the switch is on again.
+
+The race trip: from a town whose gatekeeper goes to the track (all but the Elven, Dark Elf, Dwarven and Orc villages and Talking Island) the bot takes the free ride, walks to the Race Manager, claims a ticket whose race is over by the result the server recorded (`MonsterRaceManager` history, `RaceManager.payout`), and bets on a random lane with a stake from the Race Manager's table while the server takes bets, then rides back. A trip that paid and bought nothing is not repeated for 30 sim minutes. The visit after a ride back skips the gambling rolls. A ticket older than 14 sim days is paid if its result is still in the server's history, else dropped.
+
+Shortcut: the hot walk to the Race Manager is almost never played. The teleport takes the bot away from the players near it and the next scan cools it, so the cold trip finishes it; it only plays out when a player stands at the track. A hot bot that overruns its walk by 3 minutes bets where it stands.
+
 ## Cursed weapons (Zariche, Akamanah)
 
 Cold bots take part: before this, only a live player's kill could drop one, so nobody saw them. Turn the drop rate up with `CursedWeaponDropRate` in `config/General.ini` to test.
@@ -571,6 +579,12 @@ Sateya also crafts armor and weapons, on order. It runs after the shots: when th
 - **Reserves.** She keeps `MerchantWorkingCapital` adena (default 3,000,000) for crafting and shots before she spends any on her own gear or skills, and spends only `MerchantUpgradeShare` (default 0.5) of what is above that plus her usual operating reserve.
 
 - **Staying cold.** Sateya is a live character only while she hunts or walks to her zone: her town business and trips run cold, so a player walking up to her cannot break one. If she is live when she leaves the hunt, she cools.
+
+## Lottery (BotLottery)
+About 8 in 100 bots have a gambling streak (`BotLottery.isGambler`).
+- **Cold and hot.** On a town visit (a ticket seller town) a gambler with no ticket rolls 20 in 100, and buys one ticket of at most 2 in 100 of its spare adena at the server's price, with five picked numbers. The ticket is a real Lottery Ticket item (a stored row of the bot's own character when cold, an item on the live character when hot), so the server's draw counts it and the price joins the jackpot; a prize is paid by the server's `checkTicket` rules once the draw is over. One ticket at a time. A ticket from a reset lottery, gone from the bag, or older than 14 days is dropped unpaid. The bag sweep keeps a gambler's ticket.
+- **Switch.** `BotLottery` in `config/module.ini` (default `True`); off, no gambler buys a ticket, and one it holds is still checked and paid.
+- **Shortcuts.** Blocking database calls on the cold tick (about 3 queries per gambler visit); a ticket of the first version without an item id is dropped.
 
 ## Raid parties
 

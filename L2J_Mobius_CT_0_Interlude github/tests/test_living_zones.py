@@ -26,9 +26,9 @@ def pre_split_names():
     return None if text is None else sorted(z.get("name") for z in ET.fromstring(text).iter("zone"))
 
 
-# (quest id, step number) -> why no zone can ever offer it. Empty: every step of every quest is huntable at every level of its range, a few of them
-# in a zone up to FAR_HUNT_RADIUS from the monster's spawns (build_living_quests prints them as "far:"). A step with no spawn in the datapack or an
-# event-only monster would be listed here with that reason, never faked.
+# (quest id, step number) -> why no zone can ever offer it. Empty: every step of every quest is huntable at every level of its range, each in a zone
+# within 6000 of a spawn of its monster (QUEST_AREAS in build_living_zones makes a small ground where none is). A step with no spawn in the
+# datapack or an event-only monster would be listed here with that reason, never faked.
 IMPOSSIBLE_QUEST_STEPS = {}
 
 
@@ -135,6 +135,14 @@ class LivingZonesTest(unittest.TestCase):
         islands = reach.islands_of((data / "zones.xml").read_text(encoding="utf-8"))
         for name, zone in zones.items():
             self.assertEqual(len({reach.island_at(islands, x, y) for x, y in zone[5]}), 1, name + " has spots on more than one land")
+        # A quest monster is hunted where it spawns: every monster a zone lists for a quest has a spawn within 6000 of a spot of that zone.
+        spawns = {}
+        for npc_id, x, y, _z, _count in tool.load_spawns(tool.load_npcs()):
+            spawns.setdefault(npc_id, []).append((x, y))
+        for zone, npcs in hunts.items():
+            for npc in npcs:
+                near = min(((x - sx) ** 2 + (y - sy) ** 2) ** 0.5 for x, y in spawns[npc] for sx, sy in zones[zone][5])
+                self.assertLessEqual(near, 6000, "%s is sent monster %d, whose nearest spawn is %d from it" % (zone, npc, near))
         steps = reach.steps_of((data / "quests.xml").read_text(encoding="utf-8"))
         for key, monsters in steps.items():
             if key[0] == 159:

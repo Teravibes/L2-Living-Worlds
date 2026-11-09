@@ -96128,6 +96128,6397 @@
 "gap": 4778
 }
 ]
+},
+{
+"name": "Dark Elf Imp Fields",
+"minLevel": 5,
+"maxLevel": 7,
+"center": [
+25164,
+5511
+],
+"origin": [
+24667,
+6626
+],
+"landing": [
+9716,
+15502,
+-4500
+],
+"teleports": [
+{
+"town": "Gludio",
+"x": 9716,
+"y": 15502,
+"z": -4500,
+"fee": 10000
+},
+{
+"town": "Orc Village",
+"x": 9716,
+"y": 15502,
+"z": -4500,
+"fee": 13000
+},
+{
+"town": "Gludin Village",
+"x": 9709,
+"y": 15566,
+"z": -4568,
+"fee": 16000
+},
+{
+"town": "Dwarven Village",
+"x": 9716,
+"y": 15502,
+"z": -4500,
+"fee": 22000
+},
+{
+"town": "Talking Island Village",
+"x": 9716,
+"y": 15502,
+"z": -4500,
+"fee": 24000
+}
+],
+"parts": [
+{
+"name": "Dark Elf Imp Fields: Area 1",
+"area": 1,
+"label": "Goblin",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 5,
+"maxLevel": 7,
+"mobLevel": 5.3,
+"spawns": 12,
+"points": [
+[
+19946,
+6930,
+-3485,
+20456,
+3,
+4
+],
+[
+19946,
+6930,
+-3485,
+20003,
+4,
+5
+],
+[
+19946,
+6930,
+-3485,
+20004,
+3,
+6
+],
+[
+19946,
+6930,
+-3485,
+20005,
+2,
+7
+]
+],
+"spots": [
+[
+19946,
+6930,
+-3485
+]
+],
+"monsters": [
+[
+20003,
+"Goblin",
+4,
+5
+],
+[
+20004,
+"Imp",
+3,
+6
+],
+[
+20456,
+"Ashen Wolf",
+3,
+4
+],
+[
+20005,
+"Imp Elder",
+2,
+7
+]
+],
+"capacity": 6,
+"walkToFirstSpot": 13346,
+"walkMean": 13346,
+"levelMin": 4,
+"levelMax": 7
+},
+{
+"name": "Dark Elf Imp Fields: Area 2",
+"area": 2,
+"label": "Imp",
+"description": "",
+"tags": [
+"#2"
+],
+"minLevel": 5,
+"maxLevel": 7,
+"mobLevel": 5.8,
+"spawns": 11,
+"points": [
+[
+25164,
+5511,
+-3563,
+20456,
+3,
+4
+],
+[
+25164,
+5511,
+-3563,
+20004,
+4,
+6
+],
+[
+25164,
+5511,
+-3563,
+20005,
+4,
+7
+]
+],
+"spots": [
+[
+25164,
+5511,
+-3563
+]
+],
+"monsters": [
+[
+20004,
+"Imp",
+4,
+6
+],
+[
+20005,
+"Imp Elder",
+4,
+7
+],
+[
+20456,
+"Ashen Wolf",
+3,
+4
+]
+],
+"capacity": 6,
+"walkToFirstSpot": 18397,
+"walkMean": 18397,
+"levelMin": 4,
+"levelMax": 7
+},
+{
+"name": "Dark Elf Imp Fields: Area 3",
+"area": 3,
+"label": "Imp Elder",
+"description": "",
+"tags": [
+"#3"
+],
+"minLevel": 5,
+"maxLevel": 7,
+"mobLevel": 6.3,
+"spawns": 10,
+"points": [
+[
+29788,
+7489,
+-3563,
+20003,
+2,
+5
+],
+[
+29788,
+7489,
+-3563,
+20004,
+3,
+6
+],
+[
+29788,
+7489,
+-3563,
+20005,
+5,
+7
+]
+],
+"spots": [
+[
+29788,
+7489,
+-3563
+]
+],
+"monsters": [
+[
+20005,
+"Imp Elder",
+5,
+7
+],
+[
+20004,
+"Imp",
+3,
+6
+],
+[
+20003,
+"Goblin",
+2,
+5
+]
+],
+"capacity": 5,
+"walkToFirstSpot": 21612,
+"walkMean": 21612,
+"levelMin": 5,
+"levelMax": 7
+}
+],
+"pairs": [
+{
+"a": "Dark Elf Imp Fields: Area 1",
+"b": "Dark Elf Imp Fields: Area 2",
+"signals": [
+"distance"
+],
+"overlap": 0.67,
+"levelStep": 0.5,
+"gap": 5407
+},
+{
+"a": "Dark Elf Imp Fields: Area 1",
+"b": "Dark Elf Imp Fields: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0.62,
+"levelStep": 1.0,
+"gap": 9857
+},
+{
+"a": "Dark Elf Imp Fields: Area 2",
+"b": "Dark Elf Imp Fields: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0.66,
+"levelStep": 0.5,
+"gap": 5029
+}
+]
+},
+{
+"name": "Dion Grizzly Plains",
+"minLevel": 19,
+"maxLevel": 21,
+"center": [
+21700,
+142373
+],
+"origin": [
+23095,
+141823
+],
+"landing": [
+15671,
+142994,
+-2704
+],
+"teleports": [
+{
+"town": "Gludio",
+"x": 15671,
+"y": 142994,
+"z": -2704,
+"fee": 3400
+},
+{
+"town": "Giran",
+"x": 15671,
+"y": 142994,
+"z": -2704,
+"fee": 6800
+},
+{
+"town": "Heine",
+"x": 15472,
+"y": 142880,
+"z": -2699,
+"fee": 12000
+},
+{
+"town": "Oren",
+"x": 15671,
+"y": 142994,
+"z": -2704,
+"fee": 33000
+},
+{
+"town": "Aden",
+"x": 15671,
+"y": 142994,
+"z": -2704,
+"fee": 52000
+},
+{
+"town": "Rune",
+"x": 15671,
+"y": 142994,
+"z": -2704,
+"fee": 57000
+},
+{
+"town": "Goddard",
+"x": 15671,
+"y": 142994,
+"z": -2704,
+"fee": 71000
+},
+{
+"town": "Schuttgart",
+"x": 15671,
+"y": 142994,
+"z": -2704,
+"fee": 88000
+}
+],
+"parts": [
+{
+"name": "Dion Grizzly Plains: Area 1",
+"area": 1,
+"label": "Monster Eye Searcher",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 19,
+"maxLevel": 21,
+"mobLevel": 22.0,
+"spawns": 1,
+"points": [
+[
+18327,
+141472,
+-3214,
+20265,
+1,
+22
+]
+],
+"spots": [
+[
+18327,
+141472,
+-3214
+]
+],
+"monsters": [
+[
+20265,
+"Monster Eye Searcher",
+1,
+22
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 3061,
+"walkMean": 3061,
+"levelMin": 22,
+"levelMax": 22
+},
+{
+"name": "Dion Grizzly Plains: Area 2",
+"area": 2,
+"label": "Dion Grizzly",
+"description": "",
+"tags": [
+"#2"
+],
+"minLevel": 19,
+"maxLevel": 21,
+"mobLevel": 21.4,
+"spawns": 29,
+"points": [
+[
+24078,
+137953,
+-3369,
+20265,
+1,
+22
+],
+[
+22585,
+138405,
+-3486,
+20291,
+1,
+21
+],
+[
+21322,
+136898,
+-3353,
+20224,
+1,
+22
+],
+[
+23168,
+139713,
+-3562,
+20147,
+1,
+21
+],
+[
+21700,
+142373,
+-3442,
+20203,
+1,
+20
+],
+[
+22199,
+140706,
+-3531,
+20203,
+1,
+20
+],
+[
+25156,
+141530,
+-3058,
+20062,
+1,
+23
+],
+[
+25660,
+140996,
+-3058,
+20062,
+1,
+23
+],
+[
+25761,
+141530,
+-3058,
+20062,
+1,
+23
+],
+[
+24477,
+140920,
+-3227,
+20147,
+1,
+21
+],
+[
+25985,
+139295,
+-3188,
+20224,
+1,
+22
+],
+[
+25623,
+139004,
+-3286,
+20265,
+1,
+22
+],
+[
+24366,
+139600,
+-3435,
+20291,
+1,
+21
+],
+[
+25823,
+138221,
+-3307,
+20291,
+1,
+21
+],
+[
+20544,
+139791,
+-3528,
+20203,
+1,
+20
+],
+[
+21628,
+139476,
+-3544,
+20203,
+1,
+20
+],
+[
+21372,
+138181,
+-3644,
+20265,
+1,
+22
+],
+[
+22333,
+143647,
+-3376,
+20203,
+1,
+20
+],
+[
+23041,
+142686,
+-3466,
+20291,
+1,
+21
+],
+[
+23445,
+143042,
+-3466,
+20291,
+1,
+21
+],
+[
+23092,
+140431,
+-3399,
+20203,
+1,
+20
+],
+[
+23453,
+141268,
+-3349,
+20203,
+1,
+20
+],
+[
+23879,
+140452,
+-3410,
+20265,
+1,
+22
+],
+[
+17706,
+138656,
+-3304,
+20062,
+1,
+23
+],
+[
+19396,
+139463,
+-3388,
+20062,
+1,
+23
+],
+[
+18247,
+138008,
+-3290,
+20291,
+1,
+21
+],
+[
+19162,
+138097,
+-3306,
+20292,
+1,
+20
+],
+[
+20155,
+137471,
+-3634,
+20062,
+1,
+23
+],
+[
+19370,
+137122,
+-3553,
+20265,
+1,
+22
+]
+],
+"spots": [
+[
+21700,
+142373,
+-3442
+],
+[
+25823,
+138221,
+-3307
+],
+[
+19370,
+137122,
+-3553
+],
+[
+25156,
+141530,
+-3058
+],
+[
+22585,
+138405,
+-3486
+],
+[
+20544,
+139791,
+-3528
+],
+[
+17706,
+138656,
+-3304
+],
+[
+23092,
+140431,
+-3399
+]
+],
+"monsters": [
+[
+20203,
+"Dion Grizzly",
+7,
+20
+],
+[
+20062,
+"Tumran Bugbear",
+6,
+23
+],
+[
+20291,
+"Enku Orc Champion",
+6,
+21
+],
+[
+20265,
+"Monster Eye Searcher",
+5,
+22
+],
+[
+20147,
+"Hobgoblin",
+2,
+21
+],
+[
+20224,
+"Ol Mahum Ranger",
+2,
+22
+],
+[
+20292,
+"Enku Orc Shaman",
+1,
+20
+]
+],
+"capacity": 15,
+"walkToFirstSpot": 6060,
+"walkMean": 7573,
+"levelMin": 20,
+"levelMax": 23
+},
+{
+"name": "Dion Grizzly Plains: Area 3",
+"area": 3,
+"label": "Hobgoblin",
+"description": "",
+"tags": [
+"#3"
+],
+"minLevel": 19,
+"maxLevel": 21,
+"mobLevel": 21.0,
+"spawns": 3,
+"points": [
+[
+21185,
+147206,
+-3419,
+20203,
+1,
+20
+],
+[
+19898,
+148082,
+-3394,
+20147,
+1,
+21
+],
+[
+19516,
+147261,
+-3399,
+20224,
+1,
+22
+]
+],
+"spots": [
+[
+21185,
+147206,
+-3419
+],
+[
+19516,
+147261,
+-3399
+],
+[
+19898,
+148082,
+-3394
+]
+],
+"monsters": [
+[
+20147,
+"Hobgoblin",
+1,
+21
+],
+[
+20203,
+"Dion Grizzly",
+1,
+20
+],
+[
+20224,
+"Ol Mahum Ranger",
+1,
+22
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 6938,
+"walkMean": 6432,
+"levelMin": 20,
+"levelMax": 22
+},
+{
+"name": "Dion Grizzly Plains: Area 4",
+"area": 4,
+"label": "Ol Mahum Ranger",
+"description": "",
+"tags": [
+"#4"
+],
+"minLevel": 19,
+"maxLevel": 21,
+"mobLevel": 22.1,
+"spawns": 17,
+"points": [
+[
+22408,
+147650,
+-3267,
+20062,
+1,
+23
+],
+[
+23593,
+146707,
+-3450,
+20062,
+1,
+23
+],
+[
+23864,
+147263,
+-3184,
+20224,
+1,
+22
+],
+[
+22103,
+146901,
+-3369,
+20265,
+1,
+22
+],
+[
+22700,
+145499,
+-3352,
+20203,
+1,
+20
+],
+[
+23996,
+145995,
+-3450,
+20224,
+1,
+22
+],
+[
+22926,
+144348,
+-3355,
+20265,
+1,
+22
+],
+[
+25426,
+144866,
+-3121,
+20062,
+1,
+23
+],
+[
+24217,
+144767,
+-3268,
+20224,
+1,
+22
+],
+[
+25525,
+143139,
+-2959,
+20062,
+1,
+23
+],
+[
+24206,
+142218,
+-3164,
+20224,
+1,
+22
+],
+[
+25764,
+143628,
+-2992,
+20224,
+1,
+22
+],
+[
+24133,
+142824,
+-3175,
+20265,
+1,
+22
+],
+[
+27500,
+141882,
+-2822,
+20062,
+1,
+23
+],
+[
+26843,
+140108,
+-3015,
+20147,
+1,
+21
+],
+[
+26794,
+141142,
+-2823,
+20224,
+1,
+22
+],
+[
+26722,
+143141,
+-2853,
+20291,
+1,
+21
+]
+],
+"spots": [
+[
+22926,
+144348,
+-3355
+],
+[
+26843,
+140108,
+-3015
+],
+[
+22408,
+147650,
+-3267
+],
+[
+26722,
+143141,
+-2853
+],
+[
+24206,
+142218,
+-3164
+],
+[
+25426,
+144866,
+-3121
+],
+[
+23996,
+145995,
+-3450
+],
+[
+27500,
+141882,
+-2822
+]
+],
+"monsters": [
+[
+20224,
+"Ol Mahum Ranger",
+6,
+22
+],
+[
+20062,
+"Tumran Bugbear",
+5,
+23
+],
+[
+20265,
+"Monster Eye Searcher",
+3,
+22
+],
+[
+20147,
+"Hobgoblin",
+1,
+21
+],
+[
+20203,
+"Dion Grizzly",
+1,
+20
+],
+[
+20291,
+"Enku Orc Champion",
+1,
+21
+]
+],
+"capacity": 9,
+"walkToFirstSpot": 7380,
+"walkMean": 9674,
+"levelMin": 20,
+"levelMax": 23
+},
+{
+"name": "Dion Grizzly Plains: Area 5",
+"area": 5,
+"label": "Enku Orc Champion",
+"description": "",
+"tags": [
+"#5"
+],
+"minLevel": 19,
+"maxLevel": 21,
+"mobLevel": 21.0,
+"spawns": 1,
+"points": [
+[
+23511,
+136980,
+-3210,
+20291,
+1,
+21
+]
+],
+"spots": [
+[
+23511,
+136980,
+-3210
+]
+],
+"monsters": [
+[
+20291,
+"Enku Orc Champion",
+1,
+21
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 9880,
+"walkMean": 9880,
+"levelMin": 21,
+"levelMax": 21
+},
+{
+"name": "Dion Grizzly Plains: Area 6",
+"area": 6,
+"label": "Tumran Bugbear",
+"description": "",
+"tags": [
+"#6"
+],
+"minLevel": 19,
+"maxLevel": 21,
+"mobLevel": 23.0,
+"spawns": 1,
+"points": [
+[
+25093,
+146799,
+-3071,
+20062,
+1,
+23
+]
+],
+"spots": [
+[
+25093,
+146799,
+-3071
+]
+],
+"monsters": [
+[
+20062,
+"Tumran Bugbear",
+1,
+23
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 10161,
+"walkMean": 10161,
+"levelMin": 23,
+"levelMax": 23
+}
+],
+"pairs": [
+{
+"a": "Dion Grizzly Plains: Area 1",
+"b": "Dion Grizzly Plains: Area 2",
+"signals": [
+"mix"
+],
+"overlap": 0.17,
+"levelStep": 0.6,
+"gap": 2275
+},
+{
+"a": "Dion Grizzly Plains: Area 1",
+"b": "Dion Grizzly Plains: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 1.0,
+"gap": 5909
+},
+{
+"a": "Dion Grizzly Plains: Area 1",
+"b": "Dion Grizzly Plains: Area 4",
+"signals": [
+"distance"
+],
+"overlap": 0.18,
+"levelStep": 0.1,
+"gap": 5424
+},
+{
+"a": "Dion Grizzly Plains: Area 1",
+"b": "Dion Grizzly Plains: Area 5",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 1.0,
+"gap": 6859
+},
+{
+"a": "Dion Grizzly Plains: Area 1",
+"b": "Dion Grizzly Plains: Area 6",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 1.0,
+"gap": 8611
+},
+{
+"a": "Dion Grizzly Plains: Area 2",
+"b": "Dion Grizzly Plains: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0.38,
+"levelStep": 0.4,
+"gap": 3739
+},
+{
+"a": "Dion Grizzly Plains: Area 2",
+"b": "Dion Grizzly Plains: Area 4",
+"signals": [
+"span"
+],
+"overlap": 0.62,
+"levelStep": 0.7,
+"gap": 721
+},
+{
+"a": "Dion Grizzly Plains: Area 2",
+"b": "Dion Grizzly Plains: Area 5",
+"signals": [
+"mix"
+],
+"overlap": 0.21,
+"levelStep": 0.4,
+"gap": 1126
+},
+{
+"a": "Dion Grizzly Plains: Area 2",
+"b": "Dion Grizzly Plains: Area 6",
+"signals": [
+"distance"
+],
+"overlap": 0.21,
+"levelStep": 1.6,
+"gap": 4102
+},
+{
+"a": "Dion Grizzly Plains: Area 3",
+"b": "Dion Grizzly Plains: Area 4",
+"signals": [
+"mix"
+],
+"overlap": 0.45,
+"levelStep": 1.1,
+"gap": 967
+},
+{
+"a": "Dion Grizzly Plains: Area 3",
+"b": "Dion Grizzly Plains: Area 5",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 0.0,
+"gap": 10487
+},
+{
+"a": "Dion Grizzly Plains: Area 3",
+"b": "Dion Grizzly Plains: Area 6",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 2.0,
+"gap": 3929
+},
+{
+"a": "Dion Grizzly Plains: Area 4",
+"b": "Dion Grizzly Plains: Area 5",
+"signals": [
+"distance"
+],
+"overlap": 0.06,
+"levelStep": 1.1,
+"gap": 4570
+},
+{
+"a": "Dion Grizzly Plains: Area 4",
+"b": "Dion Grizzly Plains: Area 6",
+"signals": [
+"mix"
+],
+"overlap": 0.29,
+"levelStep": 0.9,
+"gap": 1313
+},
+{
+"a": "Dion Grizzly Plains: Area 5",
+"b": "Dion Grizzly Plains: Area 6",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 2.0,
+"gap": 9945
+}
+]
+},
+{
+"name": "Kirunak's Hill",
+"minLevel": 21,
+"maxLevel": 23,
+"center": [
+8837,
+78441
+],
+"origin": [
+10218,
+78885
+],
+"landing": [
+-10612,
+75881,
+-3592
+],
+"teleports": [
+{
+"town": "Dark Elf Village",
+"x": -10612,
+"y": 75881,
+"z": -3592,
+"fee": 1700
+},
+{
+"town": "Elven Village",
+"x": -10612,
+"y": 75881,
+"z": -3592,
+"fee": 1700
+}
+],
+"parts": [
+{
+"name": "Kirunak's Hill: Area 1",
+"area": 1,
+"label": "Lirein Elder, west",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 21,
+"maxLevel": 23,
+"mobLevel": 19.0,
+"spawns": 3,
+"points": [
+[
+4864,
+77212,
+-3600,
+20044,
+3,
+19
+]
+],
+"spots": [
+[
+4864,
+77212,
+-3600
+]
+],
+"monsters": [
+[
+20044,
+"Lirein Elder",
+3,
+19
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 15533,
+"walkMean": 15533,
+"levelMin": 19,
+"levelMax": 19
+},
+{
+"name": "Kirunak's Hill: Area 2",
+"area": 2,
+"label": "Lirein Elder, south-west",
+"description": "",
+"tags": [
+"#2"
+],
+"minLevel": 21,
+"maxLevel": 23,
+"mobLevel": 19.0,
+"spawns": 8,
+"points": [
+[
+4753,
+81796,
+-3514,
+20044,
+7,
+19
+],
+[
+4841,
+82836,
+-3494,
+20044,
+1,
+19
+]
+],
+"spots": [
+[
+4753,
+81796,
+-3514
+],
+[
+4841,
+82836,
+-3494
+]
+],
+"monsters": [
+[
+20044,
+"Lirein Elder",
+8,
+19
+]
+],
+"capacity": 4,
+"walkToFirstSpot": 16464,
+"walkMean": 16705,
+"levelMin": 19,
+"levelMax": 19
+},
+{
+"name": "Kirunak's Hill: Area 3",
+"area": 3,
+"label": "Kirunak",
+"description": "",
+"tags": [
+"#3"
+],
+"minLevel": 21,
+"maxLevel": 23,
+"mobLevel": 22.0,
+"spawns": 1,
+"points": [
+[
+8837,
+78441,
+-3727,
+27021,
+1,
+22
+]
+],
+"spots": [
+[
+8837,
+78441,
+-3727
+]
+],
+"monsters": [
+[
+27021,
+"Kirunak",
+1,
+22
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 19616,
+"walkMean": 19616,
+"levelMin": 22,
+"levelMax": 22
+},
+{
+"name": "Kirunak's Hill: Area 4",
+"area": 4,
+"label": "Dre Vanul Tracker",
+"description": "",
+"tags": [
+"#4"
+],
+"minLevel": 21,
+"maxLevel": 23,
+"mobLevel": 19.9,
+"spawns": 32,
+"points": [
+[
+10858,
+74700,
+-3840,
+20351,
+1,
+20
+],
+[
+10563,
+74968,
+-3840,
+20353,
+1,
+21
+],
+[
+10572,
+74720,
+-3840,
+20353,
+1,
+21
+],
+[
+10701,
+75782,
+-3840,
+20353,
+1,
+21
+],
+[
+10471,
+82240,
+-3840,
+20351,
+1,
+20
+],
+[
+10886,
+82240,
+-3840,
+20351,
+1,
+20
+],
+[
+10878,
+81889,
+-3840,
+20351,
+1,
+20
+],
+[
+11613,
+80750,
+-4116,
+20351,
+1,
+20
+],
+[
+11613,
+81106,
+-4116,
+20351,
+1,
+20
+],
+[
+11815,
+81106,
+-4116,
+20351,
+1,
+20
+],
+[
+10582,
+81824,
+-3840,
+20353,
+1,
+21
+],
+[
+10667,
+80669,
+-3840,
+20353,
+1,
+21
+],
+[
+13720,
+76692,
+-4128,
+20047,
+1,
+19
+],
+[
+13970,
+76396,
+-4170,
+20047,
+1,
+19
+],
+[
+12110,
+77055,
+-4176,
+20351,
+1,
+20
+],
+[
+12178,
+76605,
+-4176,
+20351,
+1,
+20
+],
+[
+12376,
+76378,
+-4176,
+20351,
+1,
+20
+],
+[
+12671,
+77895,
+-4176,
+20351,
+1,
+20
+],
+[
+12794,
+77771,
+-4176,
+20351,
+1,
+20
+],
+[
+10680,
+76367,
+-3840,
+20351,
+1,
+20
+],
+[
+11860,
+76359,
+-4176,
+20351,
+1,
+20
+],
+[
+12528,
+75327,
+-4176,
+20351,
+1,
+20
+],
+[
+12884,
+75276,
+-4176,
+20351,
+1,
+20
+],
+[
+13085,
+75600,
+-4176,
+20351,
+1,
+20
+],
+[
+12773,
+80179,
+-4080,
+20047,
+1,
+19
+],
+[
+13329,
+80170,
+-4080,
+20047,
+1,
+19
+],
+[
+12116,
+80928,
+-4116,
+20351,
+1,
+20
+],
+[
+13734,
+80168,
+-4080,
+27020,
+1,
+20
+],
+[
+13152,
+78425,
+-4096,
+20047,
+1,
+19
+],
+[
+13569,
+78468,
+-4096,
+20047,
+1,
+19
+],
+[
+13660,
+79110,
+-4096,
+20047,
+1,
+19
+],
+[
+13686,
+78295,
+-4096,
+20047,
+1,
+19
+]
+],
+"spots": [
+[
+10680,
+76367,
+-3840
+],
+[
+10471,
+82240,
+-3840
+],
+[
+13660,
+79110,
+-4096
+],
+[
+13970,
+76396,
+-4170
+],
+[
+12116,
+80928,
+-4116
+],
+[
+12528,
+75327,
+-4176
+],
+[
+10858,
+74700,
+-3840
+],
+[
+12794,
+77771,
+-4176
+]
+],
+"monsters": [
+[
+20351,
+"Dre Vanul Tracker",
+18,
+20
+],
+[
+20047,
+"Sukar Wererat Leader",
+8,
+19
+],
+[
+20353,
+"Dre Vanul Beholder",
+5,
+21
+],
+[
+27020,
+"Varool Foulclaw",
+1,
+20
+]
+],
+"capacity": 16,
+"walkToFirstSpot": 21297,
+"walkMean": 22975,
+"levelMin": 19,
+"levelMax": 21
+}
+],
+"pairs": [
+{
+"a": "Kirunak's Hill: Area 1",
+"b": "Kirunak's Hill: Area 2",
+"signals": [
+"distance"
+],
+"overlap": 1.0,
+"levelStep": 0.0,
+"gap": 4585
+},
+{
+"a": "Kirunak's Hill: Area 1",
+"b": "Kirunak's Hill: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 3.0,
+"gap": 4158
+},
+{
+"a": "Kirunak's Hill: Area 1",
+"b": "Kirunak's Hill: Area 4",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 0.9,
+"gap": 5877
+},
+{
+"a": "Kirunak's Hill: Area 2",
+"b": "Kirunak's Hill: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 3.0,
+"gap": 5285
+},
+{
+"a": "Kirunak's Hill: Area 2",
+"b": "Kirunak's Hill: Area 4",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 0.9,
+"gap": 5661
+},
+{
+"a": "Kirunak's Hill: Area 3",
+"b": "Kirunak's Hill: Area 4",
+"signals": [
+"mix"
+],
+"overlap": 0,
+"levelStep": 2.1,
+"gap": 2774
+}
+]
+},
+{
+"name": "Murtika's Lair",
+"minLevel": 7,
+"maxLevel": 9,
+"center": [
+58086,
+77350
+],
+"origin": [
+58086,
+77350
+],
+"landing": [
+46890,
+51531,
+-2976
+],
+"teleports": [
+{
+"town": "Gludio",
+"x": 46890,
+"y": 51531,
+"z": -2976,
+"fee": 9200
+},
+{
+"town": "Gludin Village",
+"x": 46890,
+"y": 51531,
+"z": -2976,
+"fee": 16000
+},
+{
+"town": "Orc Village",
+"x": 46890,
+"y": 51531,
+"z": -2976,
+"fee": 18000
+},
+{
+"town": "Talking Island Village",
+"x": 46890,
+"y": 51531,
+"z": -2976,
+"fee": 23000
+},
+{
+"town": "Dwarven Village",
+"x": 46890,
+"y": 51531,
+"z": -2976,
+"fee": 23000
+}
+],
+"parts": [
+{
+"name": "Murtika's Lair",
+"area": 1,
+"label": "Murtika",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 7,
+"maxLevel": 9,
+"mobLevel": 8.0,
+"spawns": 1,
+"points": [
+[
+58086,
+77350,
+-3536,
+27068,
+1,
+8
+]
+],
+"spots": [
+[
+58086,
+77350,
+-3536
+]
+],
+"monsters": [
+[
+27068,
+"Murtika",
+1,
+8
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 28141,
+"walkMean": 28141,
+"levelMin": 8,
+"levelMax": 8
+}
+],
+"pairs": []
+},
+{
+"name": "Rakeclaw Imp Hills",
+"minLevel": 5,
+"maxLevel": 7,
+"center": [
+-38309,
+-112516
+],
+"origin": [
+-39037,
+-113490
+],
+"landing": [
+-45186,
+-112459,
+-236
+],
+"teleports": [
+{
+"town": "Dark Elf Village",
+"x": -45186,
+"y": -112459,
+"z": -236,
+"fee": 13000
+},
+{
+"town": "Schuttgart",
+"x": -45158,
+"y": -112583,
+"z": -236,
+"fee": 13000
+},
+{
+"town": "Dwarven Village",
+"x": -45186,
+"y": -112459,
+"z": -236,
+"fee": 17000
+},
+{
+"town": "Elven Village",
+"x": -45186,
+"y": -112459,
+"z": -236,
+"fee": 18000
+},
+{
+"town": "Gludio",
+"x": -45186,
+"y": -112459,
+"z": -236,
+"fee": 23000
+},
+{
+"town": "Gludin Village",
+"x": -45186,
+"y": -112459,
+"z": -236,
+"fee": 26000
+},
+{
+"town": "Talking Island Village",
+"x": -45186,
+"y": -112459,
+"z": -236,
+"fee": 35000
+}
+],
+"parts": [
+{
+"name": "Rakeclaw Imp Hills: Area 1",
+"area": 1,
+"label": "Goblin Grave Robber",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 5,
+"maxLevel": 7,
+"mobLevel": 5.0,
+"spawns": 23,
+"points": [
+[
+-39501,
+-109525,
+-1840,
+20475,
+5,
+4
+],
+[
+-39501,
+-109525,
+-1840,
+20319,
+5,
+5
+],
+[
+-39501,
+-109525,
+-1840,
+20311,
+5,
+6
+],
+[
+-39918,
+-109287,
+-1818,
+20312,
+2,
+7
+],
+[
+-42592,
+-109016,
+-1634,
+20475,
+3,
+4
+],
+[
+-42592,
+-109016,
+-1634,
+20319,
+3,
+5
+]
+],
+"spots": [
+[
+-39501,
+-109525,
+-1840
+],
+[
+-42592,
+-109016,
+-1634
+],
+[
+-39918,
+-109287,
+-1818
+]
+],
+"monsters": [
+[
+20319,
+"Goblin Grave Robber",
+8,
+5
+],
+[
+20475,
+"Kasha Wolf",
+8,
+4
+],
+[
+20311,
+"Rakeclaw Imp",
+5,
+6
+],
+[
+20312,
+"Rakeclaw Imp Hunter",
+2,
+7
+]
+],
+"capacity": 12,
+"walkToFirstSpot": 6397,
+"walkMean": 5619,
+"levelMin": 4,
+"levelMax": 7
+},
+{
+"name": "Rakeclaw Imp Hills: Area 2",
+"area": 2,
+"label": "Rakeclaw Imp, north",
+"description": "",
+"tags": [
+"#2"
+],
+"minLevel": 5,
+"maxLevel": 7,
+"mobLevel": 5.7,
+"spawns": 27,
+"points": [
+[
+-40412,
+-117988,
+-1724,
+20475,
+3,
+4
+],
+[
+-40412,
+-117988,
+-1724,
+20319,
+4,
+5
+],
+[
+-40412,
+-117988,
+-1724,
+20311,
+4,
+6
+],
+[
+-40561,
+-117892,
+-1846,
+20312,
+3,
+7
+],
+[
+-37376,
+-117467,
+-1788,
+20319,
+3,
+5
+],
+[
+-37376,
+-117467,
+-1788,
+20311,
+4,
+6
+],
+[
+-37376,
+-117467,
+-1788,
+20477,
+4,
+6
+],
+[
+-37493,
+-118052,
+-1696,
+20312,
+2,
+7
+]
+],
+"spots": [
+[
+-37376,
+-117467,
+-1788
+],
+[
+-40561,
+-117892,
+-1846
+],
+[
+-37493,
+-118052,
+-1696
+]
+],
+"monsters": [
+[
+20311,
+"Rakeclaw Imp",
+8,
+6
+],
+[
+20319,
+"Goblin Grave Robber",
+7,
+5
+],
+[
+20312,
+"Rakeclaw Imp Hunter",
+5,
+7
+],
+[
+20477,
+"Kasha Timber Wolf",
+4,
+6
+],
+[
+20475,
+"Kasha Wolf",
+3,
+4
+]
+],
+"capacity": 14,
+"walkToFirstSpot": 9277,
+"walkMean": 8641,
+"levelMin": 4,
+"levelMax": 7
+},
+{
+"name": "Rakeclaw Imp Hills: Area 3",
+"area": 3,
+"label": "Rakeclaw Imp, south-east",
+"description": "",
+"tags": [
+"#3"
+],
+"minLevel": 5,
+"maxLevel": 7,
+"mobLevel": 5.8,
+"spawns": 17,
+"points": [
+[
+-37242,
+-112232,
+-1908,
+20319,
+5,
+5
+],
+[
+-37242,
+-112232,
+-1908,
+20311,
+5,
+6
+],
+[
+-37242,
+-112232,
+-1908,
+20477,
+5,
+6
+],
+[
+-38309,
+-112516,
+-1880,
+20312,
+2,
+7
+]
+],
+"spots": [
+[
+-38309,
+-112516,
+-1880
+],
+[
+-37242,
+-112232,
+-1908
+]
+],
+"monsters": [
+[
+20311,
+"Rakeclaw Imp",
+5,
+6
+],
+[
+20319,
+"Goblin Grave Robber",
+5,
+5
+],
+[
+20477,
+"Kasha Timber Wolf",
+5,
+6
+],
+[
+20312,
+"Rakeclaw Imp Hunter",
+2,
+7
+]
+],
+"capacity": 9,
+"walkToFirstSpot": 6877,
+"walkMean": 7412,
+"levelMin": 5,
+"levelMax": 7
+}
+],
+"pairs": [
+{
+"a": "Rakeclaw Imp Hills: Area 1",
+"b": "Rakeclaw Imp Hills: Area 2",
+"signals": [
+"distance"
+],
+"overlap": 0.67,
+"levelStep": 0.7,
+"gap": 8221
+},
+{
+"a": "Rakeclaw Imp Hills: Area 1",
+"b": "Rakeclaw Imp Hills: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0.6,
+"levelStep": 0.8,
+"gap": 3219
+},
+{
+"a": "Rakeclaw Imp Hills: Area 2",
+"b": "Rakeclaw Imp Hills: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0.82,
+"levelStep": 0.1,
+"gap": 5038
+}
+]
+},
+{
+"name": "Rakeclaw Chieftain Ridge",
+"minLevel": 9,
+"maxLevel": 11,
+"center": [
+-18185,
+-101032
+],
+"origin": [
+-19379,
+-103321
+],
+"landing": [
+-10983,
+-117484,
+-2464
+],
+"teleports": [
+{
+"town": "Orc Village",
+"x": -10983,
+"y": -117484,
+"z": -2464,
+"fee": 960
+}
+],
+"parts": [
+{
+"name": "Rakeclaw Chieftain Ridge: Area 1",
+"area": 1,
+"label": "Goblin Tomb Raider Leader",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 9,
+"maxLevel": 11,
+"mobLevel": 12.4,
+"spawns": 5,
+"points": [
+[
+-16307,
+-103789,
+-1054,
+20320,
+3,
+12
+],
+[
+-16307,
+-103789,
+-1054,
+20333,
+2,
+13
+]
+],
+"spots": [
+[
+-16307,
+-103789,
+-1054
+]
+],
+"monsters": [
+[
+20320,
+"Goblin Tomb Raider Leader",
+3,
+12
+],
+[
+20333,
+"Greystone Golem",
+2,
+13
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 14693,
+"walkMean": 14693,
+"levelMin": 12,
+"levelMax": 13
+},
+{
+"name": "Rakeclaw Chieftain Ridge: Area 2",
+"area": 2,
+"label": "Grizzly",
+"description": "",
+"tags": [
+"#2"
+],
+"minLevel": 9,
+"maxLevel": 11,
+"mobLevel": 11.7,
+"spawns": 15,
+"points": [
+[
+-21359,
+-104988,
+-1690,
+20313,
+4,
+10
+],
+[
+-21359,
+-104988,
+-1690,
+20143,
+4,
+12
+],
+[
+-21359,
+-104988,
+-1690,
+20320,
+4,
+12
+],
+[
+-21359,
+-105038,
+-1700,
+20333,
+3,
+13
+]
+],
+"spots": [
+[
+-21359,
+-104988,
+-1690
+]
+],
+"monsters": [
+[
+20143,
+"Grizzly",
+4,
+12
+],
+[
+20313,
+"Rakeclaw Imp Chieftain",
+4,
+10
+],
+[
+20320,
+"Goblin Tomb Raider Leader",
+4,
+12
+],
+[
+20333,
+"Greystone Golem",
+3,
+13
+]
+],
+"capacity": 8,
+"walkToFirstSpot": 16242,
+"walkMean": 16242,
+"levelMin": 10,
+"levelMax": 13
+},
+{
+"name": "Rakeclaw Chieftain Ridge: Area 3",
+"area": 3,
+"label": "Rakeclaw Imp Chieftain",
+"description": "",
+"tags": [
+"#3"
+],
+"minLevel": 9,
+"maxLevel": 11,
+"mobLevel": 9.7,
+"spawns": 12,
+"points": [
+[
+-18185,
+-101032,
+-1932,
+20363,
+4,
+9
+],
+[
+-18185,
+-101032,
+-1932,
+20426,
+4,
+10
+],
+[
+-18185,
+-101032,
+-1932,
+20313,
+4,
+10
+]
+],
+"spots": [
+[
+-18185,
+-101032,
+-1932
+]
+],
+"monsters": [
+[
+20313,
+"Rakeclaw Imp Chieftain",
+4,
+10
+],
+[
+20363,
+"Maraku Werewolf",
+4,
+9
+],
+[
+20426,
+"Evil Eye",
+4,
+10
+]
+],
+"capacity": 6,
+"walkToFirstSpot": 17959,
+"walkMean": 17959,
+"levelMin": 9,
+"levelMax": 10
+}
+],
+"pairs": [
+{
+"a": "Rakeclaw Chieftain Ridge: Area 1",
+"b": "Rakeclaw Chieftain Ridge: Area 2",
+"signals": [
+"distance"
+],
+"overlap": 0.47,
+"levelStep": 0.7,
+"gap": 5192
+},
+{
+"a": "Rakeclaw Chieftain Ridge: Area 1",
+"b": "Rakeclaw Chieftain Ridge: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 2.7,
+"gap": 3335
+},
+{
+"a": "Rakeclaw Chieftain Ridge: Area 2",
+"b": "Rakeclaw Chieftain Ridge: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0.27,
+"levelStep": 2.0,
+"gap": 5071
+}
+]
+},
+{
+"name": "Goblin Brigand Camp",
+"minLevel": 7,
+"maxLevel": 9,
+"center": [
+117458,
+-197595
+],
+"origin": [
+119173,
+-197629
+],
+"landing": [
+115120,
+-178224,
+-917
+],
+"teleports": [
+{
+"town": "Schuttgart",
+"x": 115120,
+"y": -178224,
+"z": -917,
+"fee": 4400
+},
+{
+"town": "Orc Village",
+"x": 115120,
+"y": -178112,
+"z": -916,
+"fee": 17000
+},
+{
+"town": "Dark Elf Village",
+"x": 115120,
+"y": -178224,
+"z": -917,
+"fee": 22000
+},
+{
+"town": "Elven Village",
+"x": 115120,
+"y": -178112,
+"z": -916,
+"fee": 23000
+},
+{
+"town": "Gludio",
+"x": 115120,
+"y": -178112,
+"z": -916,
+"fee": 32000
+},
+{
+"town": "Gludin Village",
+"x": 115120,
+"y": -178224,
+"z": -917,
+"fee": 38000
+},
+{
+"town": "Talking Island Village",
+"x": 115120,
+"y": -178112,
+"z": -916,
+"fee": 46000
+}
+],
+"parts": [
+{
+"name": "Goblin Brigand Camp: Area 1",
+"area": 1,
+"label": "Garum Werewolf, center",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 7,
+"maxLevel": 9,
+"mobLevel": 8.3,
+"spawns": 38,
+"points": [
+[
+121473,
+-195606,
+-3559,
+20322,
+1,
+8
+],
+[
+121473,
+-195606,
+-3559,
+20447,
+2,
+8
+],
+[
+117568,
+-199562,
+-3392,
+20322,
+3,
+8
+],
+[
+117568,
+-199562,
+-3392,
+20447,
+2,
+8
+],
+[
+117568,
+-199562,
+-3392,
+20307,
+2,
+9
+],
+[
+118008,
+-201492,
+-3690,
+20307,
+2,
+9
+],
+[
+120348,
+-192969,
+-3368,
+20322,
+3,
+8
+],
+[
+120348,
+-192969,
+-3368,
+20447,
+2,
+8
+],
+[
+120348,
+-192969,
+-3368,
+20307,
+3,
+9
+],
+[
+117458,
+-197595,
+-3358,
+20322,
+2,
+8
+],
+[
+117458,
+-197595,
+-3358,
+20447,
+3,
+8
+],
+[
+117458,
+-197595,
+-3358,
+20307,
+3,
+9
+],
+[
+118561,
+-195057,
+-3468,
+20322,
+2,
+8
+],
+[
+118561,
+-195057,
+-3468,
+20447,
+1,
+8
+],
+[
+116564,
+-195406,
+-3343,
+20322,
+2,
+8
+],
+[
+116564,
+-195406,
+-3343,
+20447,
+2,
+8
+],
+[
+116564,
+-195406,
+-3343,
+20307,
+3,
+9
+]
+],
+"spots": [
+[
+117458,
+-197595,
+-3358
+],
+[
+120348,
+-192969,
+-3368
+],
+[
+118008,
+-201492,
+-3690
+],
+[
+121473,
+-195606,
+-3559
+],
+[
+118561,
+-195057,
+-3468
+],
+[
+116564,
+-195406,
+-3343
+],
+[
+117568,
+-199562,
+-3392
+]
+],
+"monsters": [
+[
+20307,
+"Garum Werewolf",
+13,
+9
+],
+[
+20322,
+"Goblin Brigand",
+13,
+8
+],
+[
+20447,
+"Utuku Orc Archer",
+12,
+8
+]
+],
+"capacity": 16,
+"walkToFirstSpot": 19511,
+"walkMean": 19001,
+"levelMin": 8,
+"levelMax": 9
+},
+{
+"name": "Goblin Brigand Camp: Area 2",
+"area": 2,
+"label": "Garum Werewolf, north-east",
+"description": "",
+"tags": [
+"#2"
+],
+"minLevel": 7,
+"maxLevel": 9,
+"mobLevel": 8.4,
+"spawns": 18,
+"points": [
+[
+121833,
+-198524,
+-3576,
+20322,
+3,
+8
+],
+[
+121833,
+-198524,
+-3576,
+20447,
+3,
+8
+],
+[
+121833,
+-198524,
+-3576,
+20307,
+3,
+9
+],
+[
+120298,
+-200652,
+-3552,
+20307,
+2,
+9
+],
+[
+119877,
+-202136,
+-3476,
+20322,
+2,
+8
+],
+[
+119877,
+-202136,
+-3476,
+20447,
+2,
+8
+],
+[
+119877,
+-202136,
+-3476,
+20307,
+3,
+9
+]
+],
+"spots": [
+[
+120298,
+-200652,
+-3552
+],
+[
+121833,
+-198524,
+-3576
+],
+[
+119877,
+-202136,
+-3476
+]
+],
+"monsters": [
+[
+20307,
+"Garum Werewolf",
+8,
+9
+],
+[
+20322,
+"Goblin Brigand",
+5,
+8
+],
+[
+20447,
+"Utuku Orc Archer",
+5,
+8
+]
+],
+"capacity": 9,
+"walkToFirstSpot": 23017,
+"walkMean": 22926,
+"levelMin": 8,
+"levelMax": 9
+}
+],
+"pairs": [
+{
+"a": "Goblin Brigand Camp: Area 1",
+"b": "Goblin Brigand Camp: Area 2",
+"signals": [
+"span"
+],
+"overlap": 0.9,
+"levelStep": 0.1,
+"gap": 1976
+}
+]
+},
+{
+"name": "Brigand Lieutenant Den",
+"minLevel": 9,
+"maxLevel": 11,
+"center": [
+120300,
+-208334
+],
+"origin": [
+119263,
+-209326
+],
+"landing": [
+136910,
+-205082,
+-3664
+],
+"teleports": [
+{
+"town": "Dwarven Village",
+"x": 136910,
+"y": -205082,
+"z": -3664,
+"fee": 970
+}
+],
+"parts": [
+{
+"name": "Brigand Lieutenant Den: Area 1",
+"area": 1,
+"label": "Goblin Brigand Lieutenant, north-east",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 9,
+"maxLevel": 11,
+"mobLevel": 10.4,
+"spawns": 11,
+"points": [
+[
+122310,
+-211512,
+-3663,
+20480,
+2,
+10
+],
+[
+122310,
+-211512,
+-3663,
+20324,
+3,
+10
+],
+[
+122310,
+-211512,
+-3663,
+20153,
+3,
+11
+],
+[
+121681,
+-213477,
+-3588,
+20324,
+2,
+10
+],
+[
+121681,
+-213477,
+-3588,
+20153,
+1,
+11
+]
+],
+"spots": [
+[
+122310,
+-211512,
+-3663
+],
+[
+121681,
+-213477,
+-3588
+]
+],
+"monsters": [
+[
+20324,
+"Goblin Brigand Lieutenant",
+5,
+10
+],
+[
+20153,
+"Magical Weaver",
+4,
+11
+],
+[
+20480,
+"Blade Bat",
+2,
+10
+]
+],
+"capacity": 6,
+"walkToFirstSpot": 15953,
+"walkMean": 16671,
+"levelMin": 10,
+"levelMax": 11
+},
+{
+"name": "Brigand Lieutenant Den: Area 2",
+"area": 2,
+"label": "Magical Weaver, center",
+"description": "",
+"tags": [
+"#2"
+],
+"minLevel": 9,
+"maxLevel": 11,
+"mobLevel": 10.7,
+"spawns": 3,
+"points": [
+[
+120300,
+-208334,
+-3634,
+20324,
+1,
+10
+],
+[
+120300,
+-208334,
+-3634,
+20153,
+2,
+11
+]
+],
+"spots": [
+[
+120300,
+-208334,
+-3634
+]
+],
+"monsters": [
+[
+20153,
+"Magical Weaver",
+2,
+11
+],
+[
+20324,
+"Goblin Brigand Lieutenant",
+1,
+10
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 16925,
+"walkMean": 16925,
+"levelMin": 10,
+"levelMax": 11
+},
+{
+"name": "Brigand Lieutenant Den: Area 3",
+"area": 3,
+"label": "Goblin Brigand Lieutenant, south",
+"description": "",
+"tags": [
+"#3"
+],
+"minLevel": 9,
+"maxLevel": 11,
+"mobLevel": 10.3,
+"spawns": 7,
+"points": [
+[
+118436,
+-204868,
+-3642,
+20480,
+2,
+10
+],
+[
+118436,
+-204868,
+-3642,
+20324,
+3,
+10
+],
+[
+118436,
+-204868,
+-3642,
+20153,
+2,
+11
+]
+],
+"spots": [
+[
+118436,
+-204868,
+-3642
+]
+],
+"monsters": [
+[
+20324,
+"Goblin Brigand Lieutenant",
+3,
+10
+],
+[
+20153,
+"Magical Weaver",
+2,
+11
+],
+[
+20480,
+"Blade Bat",
+2,
+10
+]
+],
+"capacity": 4,
+"walkToFirstSpot": 18475,
+"walkMean": 18475,
+"levelMin": 10,
+"levelMax": 11
+},
+{
+"name": "Brigand Lieutenant Den: Area 4",
+"area": 4,
+"label": "Magical Weaver, south-west",
+"description": "",
+"tags": [
+"#4"
+],
+"minLevel": 9,
+"maxLevel": 11,
+"mobLevel": 10.4,
+"spawns": 7,
+"points": [
+[
+117273,
+-207732,
+-3604,
+20480,
+2,
+10
+],
+[
+117273,
+-207732,
+-3604,
+20324,
+2,
+10
+],
+[
+117273,
+-207732,
+-3604,
+20153,
+3,
+11
+]
+],
+"spots": [
+[
+117273,
+-207732,
+-3604
+]
+],
+"monsters": [
+[
+20153,
+"Magical Weaver",
+3,
+11
+],
+[
+20324,
+"Goblin Brigand Lieutenant",
+2,
+10
+],
+[
+20480,
+"Blade Bat",
+2,
+10
+]
+],
+"capacity": 4,
+"walkToFirstSpot": 19815,
+"walkMean": 19815,
+"levelMin": 10,
+"levelMax": 11
+},
+{
+"name": "Brigand Lieutenant Den: Area 5",
+"area": 5,
+"label": "Magical Weaver, north-west",
+"description": "",
+"tags": [
+"#5"
+],
+"minLevel": 9,
+"maxLevel": 11,
+"mobLevel": 10.4,
+"spawns": 8,
+"points": [
+[
+117386,
+-211254,
+-3308,
+20480,
+2,
+10
+],
+[
+117386,
+-211254,
+-3308,
+20324,
+3,
+10
+],
+[
+117386,
+-211254,
+-3308,
+20153,
+3,
+11
+]
+],
+"spots": [
+[
+117386,
+-211254,
+-3308
+]
+],
+"monsters": [
+[
+20153,
+"Magical Weaver",
+3,
+11
+],
+[
+20324,
+"Goblin Brigand Lieutenant",
+3,
+10
+],
+[
+20480,
+"Blade Bat",
+2,
+10
+]
+],
+"capacity": 4,
+"walkToFirstSpot": 20476,
+"walkMean": 20476,
+"levelMin": 10,
+"levelMax": 11
+}
+],
+"pairs": [
+{
+"a": "Brigand Lieutenant Den: Area 1",
+"b": "Brigand Lieutenant Den: Area 2",
+"signals": [
+"distance"
+],
+"overlap": 0.7,
+"levelStep": 0.3,
+"gap": 3760
+},
+{
+"a": "Brigand Lieutenant Den: Area 1",
+"b": "Brigand Lieutenant Den: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0.9,
+"levelStep": 0.1,
+"gap": 7690
+},
+{
+"a": "Brigand Lieutenant Den: Area 1",
+"b": "Brigand Lieutenant Den: Area 4",
+"signals": [
+"distance"
+],
+"overlap": 0.83,
+"levelStep": 0.1,
+"gap": 6297
+},
+{
+"a": "Brigand Lieutenant Den: Area 1",
+"b": "Brigand Lieutenant Den: Area 5",
+"signals": [
+"distance"
+],
+"overlap": 0.92,
+"levelStep": 0.0,
+"gap": 4836
+},
+{
+"a": "Brigand Lieutenant Den: Area 2",
+"b": "Brigand Lieutenant Den: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0.62,
+"levelStep": 0.4,
+"gap": 3935
+},
+{
+"a": "Brigand Lieutenant Den: Area 2",
+"b": "Brigand Lieutenant Den: Area 4",
+"signals": [
+"distance"
+],
+"overlap": 0.71,
+"levelStep": 0.2,
+"gap": 3086
+},
+{
+"a": "Brigand Lieutenant Den: Area 2",
+"b": "Brigand Lieutenant Den: Area 5",
+"signals": [
+"distance"
+],
+"overlap": 0.71,
+"levelStep": 0.3,
+"gap": 4125
+},
+{
+"a": "Brigand Lieutenant Den: Area 3",
+"b": "Brigand Lieutenant Den: Area 4",
+"signals": [
+"distance"
+],
+"overlap": 0.86,
+"levelStep": 0.1,
+"gap": 3091
+},
+{
+"a": "Brigand Lieutenant Den: Area 3",
+"b": "Brigand Lieutenant Den: Area 5",
+"signals": [
+"distance"
+],
+"overlap": 0.91,
+"levelStep": 0.1,
+"gap": 6471
+},
+{
+"a": "Brigand Lieutenant Den: Area 4",
+"b": "Brigand Lieutenant Den: Area 5",
+"signals": [
+"distance"
+],
+"overlap": 0.91,
+"levelStep": 0.1,
+"gap": 3523
+}
+]
+},
+{
+"name": "Goblin Snooper Trail",
+"minLevel": 5,
+"maxLevel": 7,
+"center": [
+121338,
+-181266
+],
+"origin": [
+122033,
+-181203
+],
+"landing": [
+115120,
+-178224,
+-917
+],
+"teleports": [
+{
+"town": "Schuttgart",
+"x": 115120,
+"y": -178224,
+"z": -917,
+"fee": 4400
+},
+{
+"town": "Orc Village",
+"x": 115120,
+"y": -178112,
+"z": -916,
+"fee": 17000
+},
+{
+"town": "Dark Elf Village",
+"x": 115120,
+"y": -178224,
+"z": -917,
+"fee": 22000
+},
+{
+"town": "Elven Village",
+"x": 115120,
+"y": -178112,
+"z": -916,
+"fee": 23000
+},
+{
+"town": "Gludio",
+"x": 115120,
+"y": -178112,
+"z": -916,
+"fee": 32000
+},
+{
+"town": "Gludin Village",
+"x": 115120,
+"y": -178224,
+"z": -917,
+"fee": 38000
+},
+{
+"town": "Talking Island Village",
+"x": 115120,
+"y": -178112,
+"z": -916,
+"fee": 46000
+}
+],
+"parts": [
+{
+"name": "Goblin Snooper Trail: Area 1",
+"area": 1,
+"label": "Black Wolf, west",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 5,
+"maxLevel": 7,
+"mobLevel": 4.9,
+"spawns": 7,
+"points": [
+[
+119336,
+-180368,
+-2214,
+20317,
+2,
+4
+],
+[
+119336,
+-180368,
+-2214,
+20327,
+1,
+5
+],
+[
+119336,
+-180368,
+-2214,
+20446,
+1,
+6
+],
+[
+121338,
+-181266,
+-1856,
+20317,
+1,
+4
+],
+[
+121338,
+-181266,
+-1856,
+20327,
+1,
+5
+],
+[
+121338,
+-181266,
+-1856,
+20446,
+1,
+6
+]
+],
+"spots": [
+[
+121338,
+-181266,
+-1856
+],
+[
+119336,
+-180368,
+-2214
+]
+],
+"monsters": [
+[
+20317,
+"Black Wolf",
+3,
+4
+],
+[
+20327,
+"Goblin Snooper",
+2,
+5
+],
+[
+20446,
+"Utuku Orc",
+2,
+6
+]
+],
+"capacity": 4,
+"walkToFirstSpot": 6922,
+"walkMean": 5826,
+"levelMin": 4,
+"levelMax": 6
+},
+{
+"name": "Goblin Snooper Trail: Area 2",
+"area": 2,
+"label": "Black Wolf, north-west",
+"description": "",
+"tags": [
+"#2"
+],
+"minLevel": 5,
+"maxLevel": 7,
+"mobLevel": 5.0,
+"spawns": 6,
+"points": [
+[
+119265,
+-185475,
+-3071,
+20317,
+2,
+4
+],
+[
+119265,
+-185475,
+-3071,
+20327,
+2,
+5
+],
+[
+119265,
+-185475,
+-3071,
+20446,
+2,
+6
+]
+],
+"spots": [
+[
+119265,
+-185475,
+-3071
+]
+],
+"monsters": [
+[
+20317,
+"Black Wolf",
+2,
+4
+],
+[
+20327,
+"Goblin Snooper",
+2,
+5
+],
+[
+20446,
+"Utuku Orc",
+2,
+6
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 8352,
+"walkMean": 8352,
+"levelMin": 4,
+"levelMax": 6
+},
+{
+"name": "Goblin Snooper Trail: Area 3",
+"area": 3,
+"label": "Utuku Orc Grunt",
+"description": "",
+"tags": [
+"#3"
+],
+"minLevel": 5,
+"maxLevel": 7,
+"mobLevel": 6.6,
+"spawns": 10,
+"points": [
+[
+124788,
+-177358,
+-1232,
+20318,
+2,
+6
+],
+[
+124788,
+-177358,
+-1232,
+20448,
+2,
+7
+],
+[
+124598,
+-179439,
+-1320,
+20318,
+1,
+6
+],
+[
+124598,
+-179439,
+-1320,
+20448,
+2,
+7
+],
+[
+125625,
+-180602,
+-1752,
+20318,
+1,
+6
+],
+[
+125625,
+-180602,
+-1752,
+20448,
+2,
+7
+]
+],
+"spots": [
+[
+124598,
+-179439,
+-1320
+],
+[
+124788,
+-177358,
+-1232
+],
+[
+125625,
+-180602,
+-1752
+]
+],
+"monsters": [
+[
+20448,
+"Utuku Orc Grunt",
+6,
+7
+],
+[
+20318,
+"Black Timber Wolf",
+4,
+6
+]
+],
+"capacity": 5,
+"walkToFirstSpot": 9555,
+"walkMean": 10011,
+"levelMin": 6,
+"levelMax": 7
+}
+],
+"pairs": [
+{
+"a": "Goblin Snooper Trail: Area 1",
+"b": "Goblin Snooper Trail: Area 2",
+"signals": [
+"distance"
+],
+"overlap": 0.9,
+"levelStep": 0.1,
+"gap": 4691
+},
+{
+"a": "Goblin Snooper Trail: Area 1",
+"b": "Goblin Snooper Trail: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 1.7,
+"gap": 3737
+},
+{
+"a": "Goblin Snooper Trail: Area 2",
+"b": "Goblin Snooper Trail: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 1.6,
+"gap": 8012
+}
+]
+},
+{
+"name": "Kaboo Orc Hills",
+"minLevel": 6,
+"maxLevel": 8,
+"center": [
+51707,
+50504
+],
+"origin": [
+52588,
+50141
+],
+"landing": [
+46890,
+51531,
+-2976
+],
+"teleports": [
+{
+"town": "Gludio",
+"x": 46890,
+"y": 51531,
+"z": -2976,
+"fee": 9200
+},
+{
+"town": "Gludin Village",
+"x": 46890,
+"y": 51531,
+"z": -2976,
+"fee": 16000
+},
+{
+"town": "Orc Village",
+"x": 46890,
+"y": 51531,
+"z": -2976,
+"fee": 18000
+},
+{
+"town": "Talking Island Village",
+"x": 46890,
+"y": 51531,
+"z": -2976,
+"fee": 23000
+},
+{
+"town": "Dwarven Village",
+"x": 46890,
+"y": 51531,
+"z": -2976,
+"fee": 23000
+}
+],
+"parts": [
+{
+"name": "Kaboo Orc Hills: Area 1",
+"area": 1,
+"label": "Goblin Raider, south-west",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 6,
+"maxLevel": 8,
+"mobLevel": 4.5,
+"spawns": 2,
+"points": [
+[
+48712,
+55466,
+-3492,
+20525,
+1,
+4
+],
+[
+48712,
+55466,
+-3492,
+20325,
+1,
+5
+]
+],
+"spots": [
+[
+48712,
+55466,
+-3492
+]
+],
+"monsters": [
+[
+20325,
+"Goblin Raider",
+1,
+5
+],
+[
+20525,
+"Gray Wolf",
+1,
+4
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 4336,
+"walkMean": 4336,
+"levelMin": 4,
+"levelMax": 5
+},
+{
+"name": "Kaboo Orc Hills: Area 2",
+"area": 2,
+"label": "Kaboo Orc",
+"description": "",
+"tags": [
+"#2"
+],
+"minLevel": 6,
+"maxLevel": 8,
+"mobLevel": 6.0,
+"spawns": 25,
+"points": [
+[
+54347,
+50891,
+-3540,
+20470,
+3,
+7
+],
+[
+54347,
+50891,
+-3540,
+20468,
+4,
+6
+],
+[
+54347,
+50891,
+-3540,
+20325,
+3,
+5
+],
+[
+54714,
+51620,
+-3640,
+20470,
+1,
+7
+],
+[
+54714,
+51620,
+-3640,
+20468,
+1,
+6
+],
+[
+54714,
+51620,
+-3640,
+20325,
+1,
+5
+],
+[
+51707,
+50504,
+-3534,
+20470,
+4,
+7
+],
+[
+51707,
+50504,
+-3534,
+20468,
+4,
+6
+],
+[
+51707,
+50504,
+-3534,
+20325,
+4,
+5
+]
+],
+"spots": [
+[
+51707,
+50504,
+-3534
+],
+[
+54714,
+51620,
+-3640
+],
+[
+54347,
+50891,
+-3540
+]
+],
+"monsters": [
+[
+20468,
+"Kaboo Orc",
+9,
+6
+],
+[
+20325,
+"Goblin Raider",
+8,
+5
+],
+[
+20470,
+"Kaboo Orc Grunt",
+8,
+7
+]
+],
+"capacity": 13,
+"walkToFirstSpot": 4925,
+"walkMean": 6744,
+"levelMin": 5,
+"levelMax": 7
+},
+{
+"name": "Kaboo Orc Hills: Area 3",
+"area": 3,
+"label": "Goblin Raider, north-west",
+"description": "",
+"tags": [
+"#3"
+],
+"minLevel": 6,
+"maxLevel": 8,
+"mobLevel": 4.6,
+"spawns": 11,
+"points": [
+[
+50556,
+46156,
+-3544,
+20525,
+4,
+4
+],
+[
+50556,
+46156,
+-3544,
+20325,
+7,
+5
+]
+],
+"spots": [
+[
+50556,
+46156,
+-3544
+]
+],
+"monsters": [
+[
+20325,
+"Goblin Raider",
+7,
+5
+],
+[
+20525,
+"Gray Wolf",
+4,
+4
+]
+],
+"capacity": 6,
+"walkToFirstSpot": 6506,
+"walkMean": 6506,
+"levelMin": 4,
+"levelMax": 5
+},
+{
+"name": "Kaboo Orc Hills: Area 4",
+"area": 4,
+"label": "Goblin Raider, south",
+"description": "",
+"tags": [
+"#4"
+],
+"minLevel": 6,
+"maxLevel": 8,
+"mobLevel": 5.0,
+"spawns": 16,
+"points": [
+[
+52624,
+55138,
+-3492,
+20525,
+5,
+4
+],
+[
+52624,
+55138,
+-3492,
+20468,
+3,
+6
+],
+[
+52624,
+55138,
+-3492,
+20325,
+4,
+5
+],
+[
+52710,
+55450,
+-3414,
+20468,
+2,
+6
+],
+[
+52710,
+55450,
+-3414,
+20325,
+2,
+5
+]
+],
+"spots": [
+[
+52624,
+55138,
+-3492
+]
+],
+"monsters": [
+[
+20325,
+"Goblin Raider",
+6,
+5
+],
+[
+20468,
+"Kaboo Orc",
+5,
+6
+],
+[
+20525,
+"Gray Wolf",
+5,
+4
+]
+],
+"capacity": 8,
+"walkToFirstSpot": 6774,
+"walkMean": 6774,
+"levelMin": 4,
+"levelMax": 6
+},
+{
+"name": "Kaboo Orc Hills: Area 5",
+"area": 5,
+"label": "Goblin Raider, north",
+"description": "",
+"tags": [
+"#5"
+],
+"minLevel": 6,
+"maxLevel": 8,
+"mobLevel": 4.9,
+"spawns": 14,
+"points": [
+[
+53733,
+45731,
+-3650,
+20525,
+4,
+4
+],
+[
+53733,
+45731,
+-3650,
+20325,
+4,
+5
+],
+[
+53733,
+45731,
+-3650,
+20468,
+3,
+6
+],
+[
+53667,
+44890,
+-3596,
+20525,
+1,
+4
+],
+[
+53667,
+44890,
+-3596,
+20325,
+1,
+5
+],
+[
+53667,
+44890,
+-3596,
+20468,
+1,
+6
+]
+],
+"spots": [
+[
+53733,
+45731,
+-3650
+],
+[
+53667,
+44890,
+-3596
+]
+],
+"monsters": [
+[
+20325,
+"Goblin Raider",
+5,
+5
+],
+[
+20525,
+"Gray Wolf",
+5,
+4
+],
+[
+20468,
+"Kaboo Orc",
+4,
+6
+]
+],
+"capacity": 7,
+"walkToFirstSpot": 8970,
+"walkMean": 9229,
+"levelMin": 4,
+"levelMax": 6
+}
+],
+"pairs": [
+{
+"a": "Kaboo Orc Hills: Area 1",
+"b": "Kaboo Orc Hills: Area 2",
+"signals": [
+"distance"
+],
+"overlap": 0.32,
+"levelStep": 1.5,
+"gap": 5795
+},
+{
+"a": "Kaboo Orc Hills: Area 1",
+"b": "Kaboo Orc Hills: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0.86,
+"levelStep": 0.1,
+"gap": 9490
+},
+{
+"a": "Kaboo Orc Hills: Area 1",
+"b": "Kaboo Orc Hills: Area 4",
+"signals": [
+"distance"
+],
+"overlap": 0.69,
+"levelStep": 0.5,
+"gap": 3925
+},
+{
+"a": "Kaboo Orc Hills: Area 1",
+"b": "Kaboo Orc Hills: Area 5",
+"signals": [
+"distance"
+],
+"overlap": 0.71,
+"levelStep": 0.4,
+"gap": 10953
+},
+{
+"a": "Kaboo Orc Hills: Area 2",
+"b": "Kaboo Orc Hills: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0.32,
+"levelStep": 1.4,
+"gap": 4497
+},
+{
+"a": "Kaboo Orc Hills: Area 2",
+"b": "Kaboo Orc Hills: Area 4",
+"signals": [
+"distance"
+],
+"overlap": 0.63,
+"levelStep": 1.0,
+"gap": 4091
+},
+{
+"a": "Kaboo Orc Hills: Area 2",
+"b": "Kaboo Orc Hills: Area 5",
+"signals": [
+"distance"
+],
+"overlap": 0.61,
+"levelStep": 1.1,
+"gap": 5185
+},
+{
+"a": "Kaboo Orc Hills: Area 3",
+"b": "Kaboo Orc Hills: Area 4",
+"signals": [
+"distance"
+],
+"overlap": 0.69,
+"levelStep": 0.4,
+"gap": 9216
+},
+{
+"a": "Kaboo Orc Hills: Area 3",
+"b": "Kaboo Orc Hills: Area 5",
+"signals": [
+"distance"
+],
+"overlap": 0.71,
+"levelStep": 0.3,
+"gap": 3205
+},
+{
+"a": "Kaboo Orc Hills: Area 4",
+"b": "Kaboo Orc Hills: Area 5",
+"signals": [
+"distance"
+],
+"overlap": 0.96,
+"levelStep": 0.1,
+"gap": 9472
+}
+]
+},
+{
+"name": "Plague Zombie Grounds",
+"minLevel": 13,
+"maxLevel": 15,
+"center": [
+34357,
+36004
+],
+"origin": [
+34771,
+35928
+],
+"landing": [
+21362,
+51122,
+-3688
+],
+"teleports": [
+{
+"town": "Elven Village",
+"x": 21362,
+"y": 51122,
+"z": -3688,
+"fee": 710
+}
+],
+"parts": [
+{
+"name": "Plague Zombie Grounds",
+"area": 1,
+"label": "Plague Zombie",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 13,
+"maxLevel": 15,
+"mobLevel": 14.0,
+"spawns": 9,
+"points": [
+[
+34357,
+36004,
+-3624,
+27017,
+1,
+14
+],
+[
+34721,
+36156,
+-3640,
+27017,
+1,
+14
+],
+[
+34721,
+36308,
+-3648,
+27017,
+1,
+14
+],
+[
+34812,
+36156,
+-3664,
+27017,
+1,
+14
+],
+[
+34994,
+36156,
+-3672,
+27017,
+1,
+14
+],
+[
+34630,
+35928,
+-3632,
+27017,
+1,
+14
+],
+[
+34721,
+35472,
+-3624,
+27017,
+1,
+14
+],
+[
+34994,
+35244,
+-3624,
+27017,
+1,
+14
+],
+[
+34994,
+35928,
+-3632,
+27017,
+1,
+14
+]
+],
+"spots": [
+[
+34357,
+36004,
+-3624
+],
+[
+34994,
+35244,
+-3624
+],
+[
+34994,
+36156,
+-3672
+]
+],
+"monsters": [
+[
+27017,
+"Plague Zombie",
+9,
+14
+]
+],
+"capacity": 5,
+"walkToFirstSpot": 19935,
+"walkMean": 20368,
+"levelMin": 14,
+"levelMax": 14
+}
+],
+"pairs": []
+},
+{
+"name": "Spirit of Mirrors Shrine",
+"minLevel": 10,
+"maxLevel": 12,
+"center": [
+-121206,
+235888
+],
+"origin": [
+-119760,
+235728
+],
+"landing": [
+-112367,
+234703,
+-3688
+],
+"teleports": [
+{
+"town": "Talking Island Village",
+"x": -112367,
+"y": 234703,
+"z": -3688,
+"fee": 830
+}
+],
+"parts": [
+{
+"name": "Spirit of Mirrors Shrine: Area 1",
+"area": 1,
+"label": "Crasher",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 10,
+"maxLevel": 12,
+"mobLevel": 14.0,
+"spawns": 2,
+"points": [
+[
+-119037,
+235649,
+-2862,
+20101,
+2,
+14
+]
+],
+"spots": [
+[
+-119037,
+235649,
+-2862
+]
+],
+"monsters": [
+[
+20101,
+"Crasher",
+2,
+14
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 6736,
+"walkMean": 6736,
+"levelMin": 14,
+"levelMax": 14
+},
+{
+"name": "Spirit of Mirrors Shrine: Area 2",
+"area": 2,
+"label": "Spirit Of Mirrors",
+"description": "",
+"tags": [
+"#2"
+],
+"minLevel": 10,
+"maxLevel": 12,
+"mobLevel": 11.0,
+"spawns": 1,
+"points": [
+[
+-121206,
+235888,
+-3672,
+27005,
+1,
+11
+]
+],
+"spots": [
+[
+-121206,
+235888,
+-3672
+]
+],
+"monsters": [
+[
+27005,
+"Spirit Of Mirrors",
+1,
+11
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 8918,
+"walkMean": 8918,
+"levelMin": 11,
+"levelMax": 11
+}
+],
+"pairs": [
+{
+"a": "Spirit of Mirrors Shrine: Area 1",
+"b": "Spirit of Mirrors Shrine: Area 2",
+"signals": [
+"height"
+],
+"overlap": 0,
+"levelStep": 3.0,
+"gap": 2182
+}
+]
+},
+{
+"name": "Baranka's Messenger Spot",
+"minLevel": 11,
+"maxLevel": 13,
+"center": [
+16576,
+-118592
+],
+"origin": [
+17375,
+-116898
+],
+"landing": [
+9340,
+-112509,
+-2536
+],
+"teleports": [
+{
+"town": "Orc Village",
+"x": 9340,
+"y": -112509,
+"z": -2536,
+"fee": 1500
+}
+],
+"parts": [
+{
+"name": "Baranka's Messenger Spot: Area 1",
+"area": 1,
+"label": "Grave Keeper",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 11,
+"maxLevel": 13,
+"mobLevel": 12.1,
+"spawns": 21,
+"points": [
+[
+15217,
+-116877,
+-3232,
+20340,
+1,
+12
+],
+[
+18710,
+-113141,
+-3280,
+20368,
+1,
+13
+],
+[
+19070,
+-113690,
+-3236,
+20368,
+1,
+13
+],
+[
+18880,
+-113700,
+-3280,
+20429,
+1,
+14
+],
+[
+19283,
+-113344,
+-3280,
+20489,
+1,
+15
+],
+[
+14496,
+-115514,
+-3396,
+20340,
+1,
+12
+],
+[
+14999,
+-114519,
+-3321,
+20340,
+1,
+12
+],
+[
+14868,
+-114733,
+-3320,
+20368,
+1,
+13
+],
+[
+15000,
+-115692,
+-3396,
+20368,
+1,
+13
+],
+[
+15003,
+-114806,
+-3321,
+20368,
+1,
+13
+],
+[
+14972,
+-115184,
+-3321,
+20427,
+1,
+10
+],
+[
+15009,
+-115656,
+-3321,
+20427,
+1,
+10
+],
+[
+16427,
+-114895,
+-3168,
+20340,
+1,
+12
+],
+[
+17089,
+-114993,
+-3160,
+20340,
+1,
+12
+],
+[
+17120,
+-114809,
+-3117,
+20368,
+1,
+13
+],
+[
+17332,
+-114481,
+-3104,
+20368,
+1,
+13
+],
+[
+16675,
+-114896,
+-3135,
+20427,
+1,
+10
+],
+[
+17282,
+-115023,
+-3115,
+20427,
+1,
+10
+],
+[
+16795,
+-113951,
+-3115,
+20340,
+1,
+12
+],
+[
+16445,
+-113970,
+-3115,
+20368,
+1,
+13
+],
+[
+16184,
+-113944,
+-3115,
+20427,
+1,
+10
+]
+],
+"spots": [
+[
+15217,
+-116877,
+-3232
+],
+[
+19283,
+-113344,
+-3280
+],
+[
+16184,
+-113944,
+-3115
+],
+[
+14972,
+-115184,
+-3321
+],
+[
+17282,
+-115023,
+-3115
+],
+[
+16427,
+-114895,
+-3168
+],
+[
+14999,
+-114519,
+-3321
+],
+[
+16795,
+-113951,
+-3115
+]
+],
+"monsters": [
+[
+20368,
+"Grave Keeper",
+8,
+13
+],
+[
+20340,
+"Slave Skeleton",
+6,
+12
+],
+[
+20427,
+"Evil Eye Watcher",
+5,
+10
+],
+[
+20429,
+"Evil Eye Lookout",
+1,
+14
+],
+[
+20489,
+"Quicksilver Beast",
+1,
+15
+]
+],
+"capacity": 11,
+"walkToFirstSpot": 7322,
+"walkMean": 7491,
+"levelMin": 10,
+"levelMax": 15
+},
+{
+"name": "Baranka's Messenger Spot: Area 2",
+"area": 2,
+"label": "Evil Eye Lookout",
+"description": "",
+"tags": [
+"#2"
+],
+"minLevel": 11,
+"maxLevel": 13,
+"mobLevel": 14.0,
+"spawns": 10,
+"points": [
+[
+15937,
+-118260,
+-3248,
+20340,
+1,
+12
+],
+[
+18481,
+-120614,
+-3144,
+20429,
+1,
+14
+],
+[
+19358,
+-120406,
+-3160,
+20429,
+1,
+14
+],
+[
+18213,
+-120374,
+-3192,
+20489,
+1,
+15
+],
+[
+19074,
+-119079,
+-3200,
+20429,
+1,
+14
+],
+[
+19646,
+-119469,
+-3161,
+20429,
+1,
+14
+],
+[
+19330,
+-117987,
+-3136,
+20489,
+1,
+15
+],
+[
+16245,
+-120101,
+-3200,
+20429,
+1,
+14
+],
+[
+17067,
+-120575,
+-3196,
+20429,
+1,
+14
+],
+[
+16447,
+-119745,
+-3200,
+20429,
+1,
+14
+]
+],
+"spots": [
+[
+15937,
+-118260,
+-3248
+],
+[
+19358,
+-120406,
+-3160
+],
+[
+19330,
+-117987,
+-3136
+],
+[
+17067,
+-120575,
+-3196
+],
+[
+18213,
+-120374,
+-3192
+],
+[
+19074,
+-119079,
+-3200
+],
+[
+16447,
+-119745,
+-3200
+],
+[
+19646,
+-119469,
+-3161
+]
+],
+"monsters": [
+[
+20429,
+"Evil Eye Lookout",
+7,
+14
+],
+[
+20489,
+"Quicksilver Beast",
+2,
+15
+],
+[
+20340,
+"Slave Skeleton",
+1,
+12
+]
+],
+"capacity": 5,
+"walkToFirstSpot": 8751,
+"walkMean": 11281,
+"levelMin": 12,
+"levelMax": 15
+},
+{
+"name": "Baranka's Messenger Spot: Area 3",
+"area": 3,
+"label": "Orc Escort",
+"description": "",
+"tags": [
+"#3"
+],
+"minLevel": 11,
+"maxLevel": 13,
+"mobLevel": 12.0,
+"spawns": 5,
+"points": [
+[
+16576,
+-118592,
+-760,
+27041,
+1,
+12
+],
+[
+16447,
+-118523,
+-768,
+27042,
+1,
+12
+],
+[
+16519,
+-118510,
+-768,
+27042,
+1,
+12
+],
+[
+16582,
+-118600,
+-760,
+27042,
+1,
+12
+],
+[
+16591,
+-118669,
+-752,
+27042,
+1,
+12
+]
+],
+"spots": [
+[
+16576,
+-118592,
+-760
+]
+],
+"monsters": [
+[
+27042,
+"Orc Escort",
+4,
+12
+],
+[
+27041,
+"Baranka's Messenger",
+1,
+12
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 9453,
+"walkMean": 9453,
+"levelMin": 12,
+"levelMax": 12
+},
+{
+"name": "Baranka's Messenger Spot: Area 4",
+"area": 4,
+"label": "Crypt Horror",
+"description": "",
+"tags": [
+"#4"
+],
+"minLevel": 11,
+"maxLevel": 13,
+"mobLevel": 15.0,
+"spawns": 1,
+"points": [
+[
+20546,
+-115050,
+-3292,
+20491,
+1,
+15
+]
+],
+"spots": [
+[
+20546,
+-115050,
+-3292
+]
+],
+"monsters": [
+[
+20491,
+"Crypt Horror",
+1,
+15
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 11490,
+"walkMean": 11490,
+"levelMin": 15,
+"levelMax": 15
+},
+{
+"name": "Baranka's Messenger Spot: Area 5",
+"area": 5,
+"label": "Kasha Bear",
+"description": "",
+"tags": [
+"#5"
+],
+"minLevel": 11,
+"maxLevel": 13,
+"mobLevel": 15.0,
+"spawns": 3,
+"points": [
+[
+21705,
+-121189,
+-672,
+20479,
+3,
+15
+]
+],
+"spots": [
+[
+21705,
+-121189,
+-672
+]
+],
+"monsters": [
+[
+20479,
+"Kasha Bear",
+3,
+15
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 15107,
+"walkMean": 15107,
+"levelMin": 15,
+"levelMax": 15
+}
+],
+"pairs": [
+{
+"a": "Baranka's Messenger Spot: Area 1",
+"b": "Baranka's Messenger Spot: Area 2",
+"signals": [
+"mix"
+],
+"overlap": 0.2,
+"levelStep": 1.9,
+"gap": 1559
+},
+{
+"a": "Baranka's Messenger Spot: Area 1",
+"b": "Baranka's Messenger Spot: Area 3",
+"signals": [
+"height"
+],
+"overlap": 0,
+"levelStep": 0.1,
+"gap": 2054
+},
+{
+"a": "Baranka's Messenger Spot: Area 1",
+"b": "Baranka's Messenger Spot: Area 4",
+"signals": [
+"mix"
+],
+"overlap": 0,
+"levelStep": 2.9,
+"gap": 2007
+},
+{
+"a": "Baranka's Messenger Spot: Area 1",
+"b": "Baranka's Messenger Spot: Area 5",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 2.9,
+"gap": 7588
+},
+{
+"a": "Baranka's Messenger Spot: Area 2",
+"b": "Baranka's Messenger Spot: Area 3",
+"signals": [
+"height"
+],
+"overlap": 0,
+"levelStep": 2.0,
+"gap": 573
+},
+{
+"a": "Baranka's Messenger Spot: Area 2",
+"b": "Baranka's Messenger Spot: Area 4",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 1.0,
+"gap": 3178
+},
+{
+"a": "Baranka's Messenger Spot: Area 2",
+"b": "Baranka's Messenger Spot: Area 5",
+"signals": [
+"height"
+],
+"overlap": 0,
+"levelStep": 1.0,
+"gap": 2474
+},
+{
+"a": "Baranka's Messenger Spot: Area 3",
+"b": "Baranka's Messenger Spot: Area 4",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 3.0,
+"gap": 5309
+},
+{
+"a": "Baranka's Messenger Spot: Area 3",
+"b": "Baranka's Messenger Spot: Area 5",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 3.0,
+"gap": 5701
+},
+{
+"a": "Baranka's Messenger Spot: Area 4",
+"b": "Baranka's Messenger Spot: Area 5",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 0.0,
+"gap": 6247
+}
+]
+},
+{
+"name": "Kracha's Camp",
+"minLevel": 10,
+"maxLevel": 12,
+"center": [
+36910,
+61471
+],
+"origin": [
+36542,
+62019
+],
+"landing": [
+46890,
+51531,
+-2976
+],
+"teleports": [
+{
+"town": "Gludio",
+"x": 46890,
+"y": 51531,
+"z": -2976,
+"fee": 9200
+},
+{
+"town": "Gludin Village",
+"x": 46890,
+"y": 51531,
+"z": -2976,
+"fee": 16000
+},
+{
+"town": "Orc Village",
+"x": 46890,
+"y": 51531,
+"z": -2976,
+"fee": 18000
+},
+{
+"town": "Talking Island Village",
+"x": 46890,
+"y": 51531,
+"z": -2976,
+"fee": 23000
+},
+{
+"town": "Dwarven Village",
+"x": 46890,
+"y": 51531,
+"z": -2976,
+"fee": 23000
+}
+],
+"parts": [
+{
+"name": "Kracha's Camp: Area 1",
+"area": 1,
+"label": "Spore Fungus, center",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 10,
+"maxLevel": 12,
+"mobLevel": 9.1,
+"spawns": 50,
+"points": [
+[
+39463,
+62032,
+-3572,
+20336,
+3,
+8
+],
+[
+39463,
+62032,
+-3572,
+20469,
+2,
+8
+],
+[
+39463,
+62032,
+-3572,
+20509,
+4,
+9
+],
+[
+39463,
+62032,
+-3572,
+20471,
+3,
+10
+],
+[
+37491,
+58731,
+-3610,
+20336,
+4,
+8
+],
+[
+37491,
+58731,
+-3610,
+20469,
+2,
+8
+],
+[
+37491,
+58731,
+-3610,
+20509,
+5,
+9
+],
+[
+37491,
+58731,
+-3610,
+20471,
+5,
+10
+],
+[
+35399,
+62904,
+-3602,
+20469,
+3,
+8
+],
+[
+35399,
+62904,
+-3602,
+20509,
+10,
+9
+],
+[
+35399,
+62904,
+-3602,
+20471,
+8,
+10
+],
+[
+36910,
+61471,
+-3616,
+27060,
+1,
+11
+]
+],
+"spots": [
+[
+36910,
+61471,
+-3616
+],
+[
+37491,
+58731,
+-3610
+],
+[
+39463,
+62032,
+-3572
+],
+[
+35399,
+62904,
+-3602
+]
+],
+"monsters": [
+[
+20509,
+"Spore Fungus",
+19,
+9
+],
+[
+20471,
+"Kaboo Orc Fighter",
+16,
+10
+],
+[
+20336,
+"Green Dryad",
+7,
+8
+],
+[
+20469,
+"Kaboo Orc Archer",
+7,
+8
+],
+[
+27060,
+"Kracha",
+1,
+11
+]
+],
+"capacity": 16,
+"walkToFirstSpot": 14085,
+"walkMean": 13738,
+"levelMin": 8,
+"levelMax": 11
+},
+{
+"name": "Kracha's Camp: Area 2",
+"area": 2,
+"label": "Spore Fungus, south-east",
+"description": "",
+"tags": [
+"#2"
+],
+"minLevel": 10,
+"maxLevel": 12,
+"mobLevel": 8.8,
+"spawns": 12,
+"points": [
+[
+41197,
+64482,
+-3654,
+20336,
+3,
+8
+],
+[
+41197,
+64482,
+-3654,
+20469,
+2,
+8
+],
+[
+41197,
+64482,
+-3654,
+20509,
+4,
+9
+],
+[
+41197,
+64482,
+-3654,
+20471,
+3,
+10
+]
+],
+"spots": [
+[
+41197,
+64482,
+-3654
+]
+],
+"monsters": [
+[
+20509,
+"Spore Fungus",
+4,
+9
+],
+[
+20336,
+"Green Dryad",
+3,
+8
+],
+[
+20471,
+"Kaboo Orc Fighter",
+3,
+10
+],
+[
+20469,
+"Kaboo Orc Archer",
+2,
+8
+]
+],
+"capacity": 6,
+"walkToFirstSpot": 14147,
+"walkMean": 14147,
+"levelMin": 8,
+"levelMax": 10
+},
+{
+"name": "Kracha's Camp: Area 3",
+"area": 3,
+"label": "Kaboo Orc Fighter Lieutenant",
+"description": "",
+"tags": [
+"#3"
+],
+"minLevel": 10,
+"maxLevel": 12,
+"mobLevel": 10.1,
+"spawns": 15,
+"points": [
+[
+31011,
+62417,
+-3612,
+20473,
+5,
+11
+],
+[
+31011,
+62417,
+-3612,
+20509,
+4,
+9
+],
+[
+31011,
+62417,
+-3612,
+20471,
+4,
+10
+],
+[
+31295,
+61887,
+-3518,
+20473,
+1,
+11
+],
+[
+31295,
+61887,
+-3518,
+20471,
+1,
+10
+]
+],
+"spots": [
+[
+31295,
+61887,
+-3518
+],
+[
+31011,
+62417,
+-3612
+]
+],
+"monsters": [
+[
+20473,
+"Kaboo Orc Fighter Lieutenant",
+6,
+11
+],
+[
+20471,
+"Kaboo Orc Fighter",
+5,
+10
+],
+[
+20509,
+"Spore Fungus",
+4,
+9
+]
+],
+"capacity": 8,
+"walkToFirstSpot": 18720,
+"walkMean": 18986,
+"levelMin": 9,
+"levelMax": 11
+}
+],
+"pairs": [
+{
+"a": "Kracha's Camp: Area 1",
+"b": "Kracha's Camp: Area 2",
+"signals": [
+"distance"
+],
+"overlap": 0.86,
+"levelStep": 0.2,
+"gap": 3001
+},
+{
+"a": "Kracha's Camp: Area 1",
+"b": "Kracha's Camp: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0.59,
+"levelStep": 1.1,
+"gap": 4228
+},
+{
+"a": "Kracha's Camp: Area 2",
+"b": "Kracha's Camp: Area 3",
+"signals": [
+"distance"
+],
+"overlap": 0.52,
+"levelStep": 1.3,
+"gap": 10236
+}
+]
+},
+{
+"name": "Batoh and Roko's Camp",
+"minLevel": 8,
+"maxLevel": 11,
+"center": [
+31884,
+80876
+],
+"origin": [
+34016,
+81413
+],
+"landing": [
+29294,
+74968,
+-3776
+],
+"teleports": [
+{
+"town": "Elven Village",
+"x": 29294,
+"y": 74968,
+"z": -3776,
+"fee": 820
+}
+],
+"parts": [
+{
+"name": "Batoh and Roko's Camp: Area 1",
+"area": 1,
+"label": "Batoh",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 9,
+"maxLevel": 11,
+"mobLevel": 11.0,
+"spawns": 1,
+"points": [
+[
+31884,
+80876,
+-3456,
+27061,
+1,
+11
+]
+],
+"spots": [
+[
+31884,
+80876,
+-3456
+]
+],
+"monsters": [
+[
+27061,
+"Batoh",
+1,
+11
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 6450,
+"walkMean": 6450,
+"levelMin": 11,
+"levelMax": 11
+},
+{
+"name": "Batoh and Roko's Camp: Area 2",
+"area": 2,
+"label": "Roko",
+"description": "",
+"tags": [
+"#2"
+],
+"minLevel": 8,
+"maxLevel": 10,
+"mobLevel": 8.0,
+"spawns": 1,
+"points": [
+[
+36148,
+81950,
+-3592,
+27065,
+1,
+8
+]
+],
+"spots": [
+[
+36148,
+81950,
+-3592
+]
+],
+"monsters": [
+[
+27065,
+"Roko",
+1,
+8
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 9783,
+"walkMean": 9783,
+"levelMin": 8,
+"levelMax": 8
+}
+],
+"pairs": [
+{
+"a": "Batoh and Roko's Camp: Area 1",
+"b": "Batoh and Roko's Camp: Area 2",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 3.0,
+"gap": 4397
+}
+]
+},
+{
+"name": "Turel's Camp",
+"minLevel": 10,
+"maxLevel": 12,
+"center": [
+40494,
+68888
+],
+"origin": [
+41142,
+64820
+],
+"landing": [
+29294,
+74968,
+-3776
+],
+"teleports": [
+{
+"town": "Elven Village",
+"x": 29294,
+"y": 74968,
+"z": -3776,
+"fee": 820
+}
+],
+"parts": [
+{
+"name": "Turel's Camp: Area 1",
+"area": 1,
+"label": "Turel",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 10,
+"maxLevel": 12,
+"mobLevel": 11.0,
+"spawns": 1,
+"points": [
+[
+40494,
+68888,
+-3548,
+27064,
+1,
+11
+]
+],
+"spots": [
+[
+40494,
+68888,
+-3548
+]
+],
+"monsters": [
+[
+27064,
+"Turel",
+1,
+11
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 12743,
+"walkMean": 12743,
+"levelMin": 11,
+"levelMax": 11
+},
+{
+"name": "Turel's Camp: Area 2",
+"area": 2,
+"label": "Spore Fungus",
+"description": "",
+"tags": [
+"#2"
+],
+"minLevel": 10,
+"maxLevel": 12,
+"mobLevel": 8.8,
+"spawns": 12,
+"points": [
+[
+41197,
+64482,
+-3654,
+20336,
+3,
+8
+],
+[
+41197,
+64482,
+-3654,
+20469,
+2,
+8
+],
+[
+41197,
+64482,
+-3654,
+20509,
+4,
+9
+],
+[
+41197,
+64482,
+-3654,
+20471,
+3,
+10
+]
+],
+"spots": [
+[
+41197,
+64482,
+-3654
+]
+],
+"monsters": [
+[
+20509,
+"Spore Fungus",
+4,
+9
+],
+[
+20336,
+"Green Dryad",
+3,
+8
+],
+[
+20471,
+"Kaboo Orc Fighter",
+3,
+10
+],
+[
+20469,
+"Kaboo Orc Archer",
+2,
+8
+]
+],
+"capacity": 6,
+"walkToFirstSpot": 15863,
+"walkMean": 15863,
+"levelMin": 8,
+"levelMax": 10
+}
+],
+"pairs": [
+{
+"a": "Turel's Camp: Area 1",
+"b": "Turel's Camp: Area 2",
+"signals": [
+"distance"
+],
+"overlap": 0,
+"levelStep": 2.2,
+"gap": 4461
+}
+]
+},
+{
+"name": "Kamut's Camp",
+"minLevel": 10,
+"maxLevel": 12,
+"center": [
+45499,
+91692
+],
+"origin": [
+45499,
+91692
+],
+"landing": [
+47382,
+111278,
+-2104
+],
+"teleports": [
+{
+"town": "Dion",
+"x": 47382,
+"y": 111278,
+"z": -2104,
+"fee": 1700
+}
+],
+"parts": [
+{
+"name": "Kamut's Camp",
+"area": 1,
+"label": "Kamut",
+"description": "",
+"tags": [
+"#1"
+],
+"minLevel": 10,
+"maxLevel": 12,
+"mobLevel": 11.0,
+"spawns": 1,
+"points": [
+[
+45499,
+91692,
+-3552,
+27067,
+1,
+11
+]
+],
+"spots": [
+[
+45499,
+91692,
+-3552
+]
+],
+"monsters": [
+[
+27067,
+"Kamut",
+1,
+11
+]
+],
+"capacity": 3,
+"walkToFirstSpot": 19676,
+"walkMean": 19676,
+"levelMin": 11,
+"levelMax": 11
+}
+],
+"pairs": []
 }
 ],
 "checks": [

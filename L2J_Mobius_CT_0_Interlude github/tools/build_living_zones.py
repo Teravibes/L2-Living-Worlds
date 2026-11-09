@@ -288,6 +288,31 @@ AREAS = [
     ("Varka Silenos Village", "Varka Silenos Village", 78, 80, None, None, None),
 ]
 
+# Small grounds of their own at the real spawns of quest monsters that no ground above holds (or holds at other levels): (name, npc ids). The
+# center is the spawn point with most of them around it, the band is their own level (MIN_BAND wide), the entry is the nearest normal
+# destination on the same land (walked in from, like AREAS), and questMin / questLast come from serve_quests as for any area. The quest
+# builder fails when a quest monster would have to be placed more than QUEST_HELD from its spawns, so a monster missing here shows up there.
+QUEST_AREAS = [
+    ("Dark Elf Imp Fields", (20004, 20005)),  # Q265 levels 6-12; the Dark Elf newbie ground stops at 10 and takes no quest slack
+    ("Dion Grizzly Plains", (20203,)),  # Q341, levels 20-25; nothing near the plains of Dion hunts at that level
+    ("Kirunak's Hill", (27021,)),  # Q164 level 21-27
+    ("Murtika's Lair", (27068,)),  # Q105 levels 10-16
+    # The monsters the quest builder found more than QUEST_HELD from any zone that serves their quest levels (the newbie grounds that hold them stop at 10):
+    ("Rakeclaw Imp Hills", (20311, 20312, 20319)),  # Q272, Q273
+    ("Rakeclaw Chieftain Ridge", (20313,)),  # Q273
+    ("Goblin Brigand Camp", (20322, 20447)),  # Q292, Q293
+    ("Brigand Lieutenant Den", (20324, 20480)),  # Q108, Q292
+    ("Goblin Snooper Trail", (20327, 20446, 20448)),  # Q292, Q293
+    ("Kaboo Orc Hills", (20468, 20469, 20470)),  # Q260
+    ("Plague Zombie Grounds", (27017,)),  # Q159
+    ("Spirit of Mirrors Shrine", (27005,)),  # Q104
+    ("Baranka's Messenger Spot", (27041,)),  # Q107
+    ("Kracha's Camp", (27060,)),  # Q105
+    ("Batoh and Roko's Camp", (27061, 27065)),  # Q105
+    ("Turel's Camp", (27064,)),  # Q105
+    ("Kamut's Camp", (27067,)),  # Q105
+]
+
 # Destinations an earlier pass left out of the catalog, which the review page shows again for the owner to judge: merged into another
 # ground as a near-duplicate, or skipped as too thin. (label, kind, destination name, min z, max z, min level, max level, ground it was
 # merged into or None, note). Levels None: the best 5-level window of the monsters there is used. A line here only adds the entry to
@@ -1089,11 +1114,25 @@ def main():
     destinations = load_destinations()
     areas = list(AREAS) + [o["area"] for o in OVERRIDES if o["action"] == "keep_separate" and not o.get("proposed")]
     area_recenter = {o["area"][0]: o["recenter"] for o in OVERRIDES if o["action"] == "keep_separate" and not o.get("proposed") and o.get("recenter")}
+    placed = []  # (name, center, min level, max level, min z, max z, entry)
     for name, centre_dest, lo, hi, z_min, z_max, entry in areas:
         if centre_dest not in destinations:
             problems.append("area %s: no destination called %s" % (name, centre_dest))
             continue
-        cx, cy, _cz = destinations[centre_dest]
+        placed.append((name, destinations[centre_dest][:2], lo, hi, z_min, z_max, entry))
+    # Quest monsters no ground holds: a small ground of their own, centered on the spawn point with the most of them within SPOT_RADIUS.
+    for name, npc_ids in QUEST_AREAS:
+        mine = [(x, y, z, n) for n, x, y, z, _c in open_spawns if n in npc_ids]
+        if not mine:
+            problems.append("quest area %s: its monsters have no spawn" % name)
+            continue
+        levels = [npcs[n][0] for n in npc_ids]
+        lo, hi = min(levels), max(levels)
+        while hi - lo + 1 < MIN_BAND:  # the band the monsters have, MIN_BAND wide at least
+            lo, hi = (lo - 1, hi) if (hi - lo) % 2 else (lo, hi + 1)
+        center = max(((m[0], m[1]) for m in mine), key=lambda c: sum(1 for m in mine if dist((m[0], m[1]), c) <= SPOT_RADIUS))
+        placed.append((name, center, lo, hi, None, None, None))
+    for name, (cx, cy), lo, hi, z_min, z_max, entry in placed:
         if entry is None:
             reachable = [d for d in {d for r in gatekeepers.values() for d in r} if routes_to(d) and d in destinations and land_of(destinations[d]) == land_of((cx, cy))]
             if not reachable:

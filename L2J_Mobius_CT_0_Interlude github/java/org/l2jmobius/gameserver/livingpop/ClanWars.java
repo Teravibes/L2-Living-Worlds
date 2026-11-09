@@ -61,6 +61,9 @@ final class ClanWars
 	private long _lastPassAt;
 	private final Map<Long, Long> _partiedAt = new HashMap<>(); // (clan, clan) -> when their members' party together last counted
 
+	/** A bot in a hot clan war fight is claimed this long (the gap between hot war fights). */
+	static final long HOT_FIGHT_MS = 120_000L;
+
 	private final PvpReferee _referee; // a bot in a hot war fight is claimed here, so no cold PvP feature touches it either
 
 	/** Members of two clans in one party count toward the clans liking each other at most this often. */
@@ -321,10 +324,10 @@ final class ClanWars
 			{
 				final long enemyBotId = PhantomManager.getInstance().livingBotIdOf(enemy);
 				final long when = LivingClock.now();
-				_referee.mark(bot.getId(), when);
+				_referee.mark(bot.getId(), when, HOT_FIGHT_MS); // the fight has begun: claimed for the old 120 s gap between hot fights, not the cold window
 				if (enemyBotId > 0)
 				{
-					_referee.mark(enemyBotId, when);
+					_referee.mark(enemyBotId, when, HOT_FIGHT_MS);
 				}
 				final ColdBot enemyBot = (enemyBotId > 0) ? _botsById.get(enemyBotId) : null;
 				final String enemyClan = (enemy.getClan() == null) ? "?" : enemy.getClan().getName();

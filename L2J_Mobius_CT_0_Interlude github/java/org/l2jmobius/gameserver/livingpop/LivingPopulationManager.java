@@ -5654,6 +5654,18 @@ public class LivingPopulationManager
 	private final Map<Long, Player> _relationWatched = new ConcurrentHashMap<>(); // bot id -> the live character carrying the fight listeners
 	private final Map<String, Long> _fightAt = new ConcurrentHashMap<>(); // "botId:charId" -> the last hit, to group hits into one fight
 
+	/** @return whether the referee has the bot free of a fight or penalty (hot PvP asks before it starts one) */
+	public boolean pvpFree(long botId)
+	{
+		return _referee.free(botId, LivingClock.now());
+	}
+
+	/** Claims the bots at once if all are free (ids of zero or less are skipped). @return whether it did */
+	public boolean pvpTryMark(long... botIds)
+	{
+		return _referee.tryMark(LivingClock.now(), botIds);
+	}
+
 	/** @return whether this is a real player at a game client (not a bot of any kind): PhantomManager.isRealPlayer, the one test, and a live client */
 	private static boolean isHuman(Player player)
 	{
@@ -5837,7 +5849,7 @@ public class LivingPopulationManager
 	private static Player blamed(Player character, org.l2jmobius.gameserver.model.actor.Creature attacker, boolean startedFight)
 	{
 		final Player player = (attacker == null) ? null : attacker.asPlayer();
-		if (!PhantomManager.getInstance().isRealPlayer(player) || (player == character) || player.isInOlympiadMode() || player.isInDuel() || character.isInDuel())
+		if (!isHuman(player) || (player == character) || player.isInOlympiadMode() || player.isInDuel() || character.isInDuel())
 		{
 			return null;
 		}
@@ -5915,7 +5927,7 @@ public class LivingPopulationManager
 			return;
 		}
 		final long killerBot = PhantomManager.getInstance().livingBotIdOf(acting);
-		final boolean human = PhantomManager.getInstance().isRealPlayer(acting);
+		final boolean human = isHuman(acting);
 		if (!Revenge.recordable(human, (blamedHuman != null) && !botStartedIt(botId, acting)) || (!human && (killerBot <= 0L)))
 		{
 			return; // a real player that did not start it, or neither a real player nor a living bot (a plain phantom): nothing to remember
@@ -11354,7 +11366,7 @@ public class LivingPopulationManager
 	{
 		try
 		{
-			if (!PhantomManager.getInstance().isRealPlayer(victim) || (killer == null))
+			if (!isHuman(victim) || (killer == null))
 			{
 				return;
 			}

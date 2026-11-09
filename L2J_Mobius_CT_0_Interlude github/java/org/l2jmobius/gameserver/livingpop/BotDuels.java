@@ -59,7 +59,7 @@ public final class BotDuels
 		_referee = referee;
 	}
 
-	/** Bot duels on or off (module.ini BotDuels), cold and hot: off, no bot challenges and every challenge is declined. */
+	/** Bot duels on or off (module.ini BotDuels), cold and hot: off, no bot challenges and every challenge is declined, a real player's challenge included. */
 	public static void setEnabled(boolean enabled)
 	{
 		ENABLED = enabled;
@@ -159,7 +159,7 @@ public final class BotDuels
 				{
 					return; // one of them took another fight or penalty in this pass
 				}
-				final boolean aWins = verdict.firstWins();
+				final boolean aWins = verdict.firstWins(); // shortcut: level odds (the referee's skirmish odds), not a bot-versus-bot ColdMatchup (it only has monster rows); upgrade when a body-versus-body table exists
 				log(now, a, b, aWins, town);
 				log(now, b, a, !aWins, town);
 			}

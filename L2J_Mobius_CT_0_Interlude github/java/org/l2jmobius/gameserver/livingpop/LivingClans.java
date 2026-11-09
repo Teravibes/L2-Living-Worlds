@@ -115,6 +115,7 @@ public final class LivingClans
 	public static void setPace(int passMinutes, int joinsPerPass)
 	{
 		PASS_INTERVAL_MS = Math.max(1, passMinutes) * 60_000L;
+		PvpReferee.setPassMs(PASS_INTERVAL_MS);
 		JOINS_PER_PASS = Math.max(1, joinsPerPass);
 	}
 	/** The clan settings (module config clans.ini, {@link #loadSettings}); the agreed MANUAL values until it is read. */

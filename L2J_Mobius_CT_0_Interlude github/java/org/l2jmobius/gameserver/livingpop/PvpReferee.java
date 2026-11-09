@@ -32,7 +32,7 @@ import java.util.Random;
  */
 public final class PvpReferee
 {
-	/** A claimed bot is left alone by every PvP feature this long (sim time, one clan pass). */
+	/** The shortest time a claimed bot is left alone by every PvP feature (sim time, one clan pass); {@link #window} is never shorter than a clan pass either. */
 	public static final long FIGHT_PAUSE_MS = 300_000L;
 
 	/**
@@ -43,7 +43,7 @@ public final class PvpReferee
 	{
 	}
 
-	private final Map<Long, Long> _claimed = new HashMap<>(); // bot id -> when it fought or was penalised (sim time)
+	private final Map<Long, Long> _claimed = new HashMap<>(); // bot id -> until when it is left alone (sim time)
 
 	/**
 	 * The one odds function of every paper fight: the clan war skirmish odds ({@link ClanGrudges#skirmishWinChance}; there is no 4.0 body-versus-body table
@@ -55,17 +55,70 @@ public final class PvpReferee
 		return ClanGrudges.skirmishWinChance(levelA + (Revenge.HELPER_LEVELS * Math.max(0, helpersA)), levelB + (Revenge.HELPER_LEVELS * Math.max(0, helpersB)));
 	}
 
-	/** @return whether the bot has neither fought nor been penalised within the pause */
-	public synchronized boolean free(long botId, long now)
+	private static volatile long PASS_MS = 300_000L; // the clan pass interval, set by LivingClans.setPace
+
+	/** Tells the referee how long a clan pass is (LivingClans.setPace), so the window is never shorter. */
+	public static void setPassMs(long ms)
 	{
-		final Long at = _claimed.get(botId);
-		return (at == null) || (Math.abs(now - at) >= FIGHT_PAUSE_MS);
+		PASS_MS = ms;
 	}
 
-	/** Marks a bot as claimed (a live fight that began on the game thread, where the bots are not ColdBot rows to hand over). */
+	/** @return how long a claim lasts: the pause, or a clan pass when passes are longer, so a short pause never lets a bot into two fights of one pass */
+	public static long window()
+	{
+		return Math.max(FIGHT_PAUSE_MS, PASS_MS);
+	}
+
+	/** @return whether the bot has neither fought nor been penalised within the window */
+	public synchronized boolean free(long botId, long now)
+	{
+		final Long until = _claimed.get(botId);
+		return (until == null) || (now >= until);
+	}
+
+	/** Claims a bot for the window with no check (a live fight that has already begun on the game thread). */
 	public synchronized void mark(long botId, long now)
 	{
-		_claimed.put(botId, now);
+		mark(botId, now, window());
+	}
+
+	/** Claims a bot for a given time, not the window (a hot war fight keeps its own gap). */
+	public synchronized void mark(long botId, long now, long ms)
+	{
+		if (botId > 0) // a real player has no bot id
+		{
+			_claimed.put(botId, now + ms);
+		}
+	}
+
+	/**
+	 * Checks and claims in one step, so two threads asking for one bot never both get it.
+	 * @param ids the bots (ids of zero or less, a real player's, are skipped)
+	 * @return whether every bot was free, and now all are claimed; nothing is claimed otherwise
+	 */
+	public synchronized boolean tryMark(long now, long... ids)
+	{
+		for (long id : ids)
+		{
+			if ((id > 0) && !free(id, now))
+			{
+				return false;
+			}
+		}
+		for (long id : ids)
+		{
+			if (id > 0)
+			{
+				_claimed.put(id, now + window());
+			}
+		}
+		return true;
+	}
+
+	/** Gives the bots' claims back when the fight they were claimed for did not happen (a bot went hot on the way). */
+	public synchronized void release(List<ColdBot> bots)
+	{
+		bots.forEach(bot -> _claimed.remove(bot.getId()));
 	}
 
 	/**
@@ -94,7 +147,7 @@ public final class PvpReferee
 		{
 			for (ColdBot bot : side)
 			{
-				_claimed.put(bot.getId(), now);
+				_claimed.put(bot.getId(), now + window());
 			}
 		}
 		return true;
@@ -118,6 +171,6 @@ public final class PvpReferee
 	/** Forgets old claims. */
 	private void prune(long now)
 	{
-		_claimed.values().removeIf(at -> Math.abs(now - at) >= FIGHT_PAUSE_MS);
+		_claimed.values().removeIf(until -> now >= until);
 	}
 }

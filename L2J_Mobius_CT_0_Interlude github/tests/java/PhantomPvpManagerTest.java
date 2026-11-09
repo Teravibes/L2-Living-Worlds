@@ -245,11 +245,11 @@ public class PhantomPvpManagerTest
 		eqBool(true, PhantomPvpManager.opponentKindAllowed(false, false), "real player opponent always allowed (between off)");
 		eqBool(true, PhantomPvpManager.opponentKindAllowed(false, true), "real player opponent always allowed (between on)");
 		eqBool(true, PhantomPvpManager.opponentKindAllowed(true, true), "phantom opponent allowed when between-phantoms on");
-		eqBool(true, PhantomPvpManager.isRealPlayer(false, false, false), "a character the manager does not hold is a real player");
-		eqBool(true, PhantomPvpManager.isRealPlayer(true, true, false), "a real player on autopilot is a real player (isPhantom is true for it)");
-		eqBool(false, PhantomPvpManager.isRealPlayer(true, false, false), "a field phantom or a living bot is not a real player");
-		eqBool(false, PhantomPvpManager.isRealPlayer(false, false, true), "a buddy bot is not a real player");
 		eqBool(false, PhantomPvpManager.opponentKindAllowed(true, false), "phantom opponent blocked when between-phantoms off");
+		eqBool(true, PhantomPvpManager.livingFightIllegal(true, false, false), "a living bot's fight with a real player or field phantom whose flag lapsed must stop");
+		eqBool(false, PhantomPvpManager.livingFightIllegal(true, false, true), "a flagged or red target may still be fought");
+		eqBool(false, PhantomPvpManager.livingFightIllegal(true, true, false), "bots fight each other whatever the flag");
+		eqBool(false, PhantomPvpManager.livingFightIllegal(false, false, false), "the rule is for living bots only");
 	}
 
 	/**

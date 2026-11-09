@@ -317,6 +317,55 @@ public class LivingTravelTest
 		check("a dispute that fought first leaves nothing for the revenge pass", (disputed == 1) && (new ColdRevenge(zero, row -> { }, (m, n) -> { }, (m, n) -> false, two).pass(now, wall, List.of(p, q), riskyContext(0.0, 0L)) == 0) && (p.getDeaths() + q.getDeaths() == 0));
 		FakePlayersConfig.PHANTOM_PVP_ENABLED = pvpWas;
 		FakePlayersConfig.PHANTOM_PVP_BETWEEN_PHANTOMS = betweenWas;
+
+		// Hot PK strikes and hot revenge mark both bots when they begin; then every cold feature and the other hot one is refused.
+		final PvpReferee hot = new PvpReferee();
+		hot.mark(81, now);
+		hot.mark(82, now);
+		hot.mark(0, now); // a real player victim has no bot id: nothing is claimed
+		check("a hot strike claims the striker and a bot victim for everyone", !hot.free(81, now) && !hot.free(82, now) && hot.free(0, now) && !hot.tryMark(now, 83, 82) && hot.free(83, now) && (hot.fight(dice, now, List.of(disputer(81, 40, 0L)), List.of(disputer(84, 40, 0L)), 40, 0, 40, 0) == null));
+		// A hot war fight keeps its own 120 s gap, not the cold window.
+		hot.mark(85, now, 120_000L);
+		check("a hot war claim lasts its own gap", !hot.free(85, now + 119_999L) && hot.free(85, now + 120_000L));
+		// A fight that did not happen gives its claim back.
+		final ColdBot r1 = disputer(86, 40, 0L);
+		final ColdBot r2 = disputer(87, 40, 0L);
+		check("a skipped fight releases its bots", (hot.fight(dice, now, List.of(r1), List.of(r2), 40, 0, 40, 0) != null) && !hot.free(86, now));
+		hot.release(List.of(r1, r2));
+		check("and they are free again", hot.free(86, now) && hot.free(87, now));
+		// tryMark is atomic: of many threads asking for one bot, one gets it.
+		for (int round = 0; round < 50; round++)
+		{
+			final PvpReferee race = new PvpReferee();
+			final java.util.concurrent.atomic.AtomicInteger winners = new java.util.concurrent.atomic.AtomicInteger();
+			final List<Thread> threads = new ArrayList<>();
+			for (int i = 0; i < 8; i++)
+			{
+				final Thread t = new Thread(() ->
+				{
+					if (race.tryMark(now, 90L, 91L))
+					{
+						winners.incrementAndGet();
+					}
+				});
+				threads.add(t);
+			}
+			threads.forEach(Thread::start);
+			for (Thread t : threads)
+			{
+				t.join();
+			}
+			if (winners.get() != 1)
+			{
+				check("tryMark gave one winner (round " + round + ", got " + winners.get() + ")", false);
+			}
+		}
+		check("tryMark is atomic across 50 rounds of 8 threads", true);
+		// The window is never shorter than a clan pass.
+		PvpReferee.setPassMs(30 * 60_000L);
+		check("a claim lasts at least a clan pass", PvpReferee.window() >= (30 * 60_000L));
+		PvpReferee.setPassMs(300_000L);
+		check("and at least the pause when passes are shorter", PvpReferee.window() == PvpReferee.FIGHT_PAUSE_MS);
 	}
 
 	/** Bot-vs-bot spot disputes: who yields and who fights. */

@@ -91,7 +91,7 @@ final class LivingPk
 			if (ColdKarma.chancePercent() > 0.0)
 			{
 				coldStrikes(now, bots, life);
-				hotStrikes(bots);
+				hotStrikes(bots, now);
 			}
 		}
 		catch (Exception e)
@@ -270,12 +270,14 @@ final class LivingPk
 		final ColdBot winner = killerWins ? killer : victim;
 		if (winner.isHotLock())
 		{
+			_referee.release(List.of(killer, victim));
 			return;
 		}
 		synchronized (loser)
 		{
 			if (loser.isHotLock() || !ColdLife.isHunting(loser.getActivity()))
 			{
+				_referee.release(List.of(killer, victim));
 				return;
 			}
 			final List<DecisionLog.Event> events = new ArrayList<>();
@@ -324,12 +326,12 @@ final class LivingPk
 	}
 
 	/** PK-prone live bots may attack a weaker lone bot in sight (the server's own flag, karma and drop rules do the rest). */
-	private void hotStrikes(List<ColdBot> bots)
+	private void hotStrikes(List<ColdBot> bots, long now)
 	{
 		Map<Long, Player> live = null;
 		for (ColdBot bot : bots)
 		{
-			if (!bot.isHotLock() || !ColdKarma.prone(bot.getTraits()) || !ColdKarma.strikes(true, true, ColdKarma.chancePercent(), _random.nextDouble()))
+			if (!bot.isHotLock() || !_referee.free(bot.getId(), now) || !ColdKarma.prone(bot.getTraits()) || !ColdKarma.strikes(true, true, ColdKarma.chancePercent(), _random.nextDouble()))
 			{
 				continue;
 			}
@@ -345,6 +347,8 @@ final class LivingPk
 			// The phantom tick (pvpCombat) picks the target and starts the fight on its own thread; this only asks.
 			PhantomManager.getInstance().requestLivingStrike(attacker, ColdKarma.againstPlayers(), target ->
 			{
+				_referee.mark(bot.getId(), LivingClock.now()); // the strike has begun: the bot and a bot victim are claimed
+				_referee.mark(PhantomManager.getInstance().livingBotIdOf(target), LivingClock.now());
 				bot.getDecisions().add(LivingClock.now(), null, "Attacks " + target.getName() + " (level " + target.getLevel() + ") as a player killer");
 				LOGGER.info("LivingPopulation: PK-prone " + attacker.getName() + " (level " + attacker.getLevel() + ") attacks " + target.getName() + " (level " + target.getLevel() + ").");
 			});

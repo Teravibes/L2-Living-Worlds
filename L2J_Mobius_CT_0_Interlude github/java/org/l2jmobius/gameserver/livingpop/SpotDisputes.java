@@ -296,8 +296,7 @@ public final class SpotDisputes
 		{
 			// No ColdBot lock: the caller holds the phantom's data lock and the handoff takes the two the other way round.
 			// shortcut: unlocked write of the risk field, upgrade if it is ever written from two threads at once.
-			referee.mark(intruder.getId(), now);
-			if (!markGaveUp(intruder, owner, ownerZone, intruderZone, now, avoidMs, "was warned off the spot by", true))
+			if (!referee.tryMark(now, intruder.getId()) || !markGaveUp(intruder, owner, ownerZone, intruderZone, now, avoidMs, "was warned off the spot by", true))
 			{
 				return null;
 			}
@@ -305,8 +304,10 @@ public final class SpotDisputes
 		}
 		else
 		{
-			referee.mark(owner.getId(), now);
-			referee.mark(intruder.getId(), now);
+			if (!referee.tryMark(now, owner.getId(), intruder.getId()))
+			{
+				return null;
+			}
 			owner.getDecisions().add(now, null, "Fights " + intruder.getName() + " for its hunting spot in " + ownerZone);
 			intruder.getDecisions().add(now, null, "Fights " + owner.getName() + " back for the hunting spot in " + ownerZone);
 		}

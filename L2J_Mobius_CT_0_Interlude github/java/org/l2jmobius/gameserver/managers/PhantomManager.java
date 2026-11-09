@@ -8556,7 +8556,7 @@ public class PhantomManager implements IXmlReader
 		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE))
 		{
 			// Only a living-population bot counts as a bot: isPhantom is also true for a real player's own character on autopilot.
-			if (!ColdKarma.mayTarget(isLivingPopulation(p), againstPlayers) || p.isDead() || p.isGM() || (p.getPvpFlag() != 0) || p.isInDuel() || p.isInOlympiadMode() || (p.getInstanceId() != 0) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP) || !validPvpOpponent(phantom, p))
+			if (!ColdKarma.mayTarget(isLivingPopulation(p), againstPlayers) || ((livingBotIdOf(p) > 0) && !LivingPopulationManager.getInstance().pvpFree(livingBotIdOf(p))) || p.isDead() || p.isGM() || (p.getPvpFlag() != 0) || p.isInDuel() || p.isInOlympiadMode() || (p.getInstanceId() != 0) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP) || !validPvpOpponent(phantom, p))
 			{
 				continue;
 			}
@@ -8652,7 +8652,7 @@ public class PhantomManager implements IXmlReader
 			}
 			for (Map.Entry<Creature, AggroInfo> entry : monster.getAggroList().entrySet())
 			{
-				if ((entry.getKey() != data.player) && entry.getKey().isPlayer() && isRealPlayer(entry.getKey().asPlayer()) && (entry.getValue().getDamage() > 0))
+				if ((entry.getKey() != data.player) && entry.getKey().isPlayer() && !_phantoms.containsKey(entry.getKey().getObjectId()) && (entry.getValue().getDamage() > 0))
 				{
 					return; // a player hit first, or both first appeared together: do not infer theft
 				}
@@ -8732,7 +8732,7 @@ public class PhantomManager implements IXmlReader
 	/** @return whether this real player is out hunting where the hunter could be annoyed by it. */
 	private boolean spotOffender(Player phantom, Player p, long now)
 	{
-		if ((!isRealPlayer(p) && !botOnBotSpot(phantom, p)) || p.isInOfflineMode() || p.isDead() || phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP))
+		if ((_phantoms.containsKey(p.getObjectId()) && !botOnBotSpot(phantom, p)) || p.isInOfflineMode() || p.isDead() || phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP))
 		{
 			return false;
 		}
@@ -8975,7 +8975,7 @@ public class PhantomManager implements IXmlReader
 		{
 			return false;
 		}
-		return PhantomPvpManager.opponentKindAllowed(!isRealPlayer(target), PhantomPvpManager.betweenPhantomsEnabled());
+		return PhantomPvpManager.opponentKindAllowed(isPhantom(target), PhantomPvpManager.betweenPhantomsEnabled());
 	}
 
 	/** @return {@code true} if the two players share a clan or an alliance (a phantom never initiates on its own side). */
@@ -9281,7 +9281,7 @@ public class PhantomManager implements IXmlReader
 	private Player revengeTarget(Player phantom, PhantomData data, long now)
 	{
 		final Revenge.Settings settings = Revenge.settings();
-		if (!settings.revenge() || (data.livingBotId <= 0) || !PhantomPvpManager.pvpEnabled() || (now < data.nextRevengeAt))
+		if (!settings.revenge() || (data.livingBotId <= 0) || !PhantomPvpManager.pvpEnabled() || (now < data.nextRevengeAt) || !LivingPopulationManager.getInstance().pvpFree(data.livingBotId))
 		{
 			return null;
 		}
@@ -9307,6 +9307,10 @@ public class PhantomManager implements IXmlReader
 			if (!human && (botId <= 0))
 			{
 				continue; // a field phantom is neither a real player nor a living bot: no score to settle
+			}
+			if (!human && !LivingPopulationManager.getInstance().pvpFree(botId))
+			{
+				continue; // the referee holds it: it fought or was penalised this pass
 			}
 			final long id = human ? p.getObjectId() : botId;
 			Revenge.Entry entry = null;
@@ -9338,6 +9342,10 @@ public class PhantomManager implements IXmlReader
 				bestDistance = distance;
 				best = p;
 			}
+		}
+		if ((best != null) && !LivingPopulationManager.getInstance().pvpTryMark(data.livingBotId, livingBotIdOf(best)))
+		{
+			return null; // another feature took one of them since the scan
 		}
 		if (best != null)
 		{
@@ -10640,20 +10648,11 @@ public class PhantomManager implements IXmlReader
 		return true;
 	}
 
-	/**
-	 * The one test every PvP rule uses for "is this a real player". {@link #isPhantom(Player)} is TRUE for a real player's own character on autopilot (and
-	 * {@link #livingBotIdOf(Player)} is negative for it), so neither says who is a person.
-	 * @param p the character
-	 * @return {@code true} for a real client's character, an autopilot one included; {@code false} for a field phantom, a living bot, a buddy bot or null
-	 */
+	/** @return whether this player is a real person: not a phantom or living bot (the one test for "a real player" in the PvP rules) */
 	public boolean isRealPlayer(Player p)
 	{
-		if (p == null)
-		{
-			return false;
-		}
-		final PhantomData data = _phantoms.get(p.getObjectId());
-		return PhantomPvpManager.isRealPlayer(data != null, (data != null) && data.autopilot, p.isBuddyBot());
+		final PhantomData other = (p == null) ? null : _phantoms.get(p.getObjectId());
+		return (p != null) && ((other == null) || other.autopilot);
 	}
 
 	/**
@@ -10806,8 +10805,8 @@ public class PhantomManager implements IXmlReader
 			return;
 		}
 		final Player target = resolvePvpTarget(data);
-		// A living bot never turns flagged or a player killer from a fight with a real player: once the player is no longer legal to attack (the flag ran out) it stops.
-		final boolean illegal = (data.livingBotId > 0) && (target != null) && isRealPlayer(target) && !target.isAutoAttackable(phantom);
+		// A living bot never turns flagged or a player killer from a fight with a real player or a field phantom: once the player is no longer legal to attack (the flag ran out) it stops.
+		final boolean illegal = (target != null) && PhantomPvpManager.livingFightIllegal(data.livingBotId > 0, livingBotIdOf(target) > 0, target.isAutoAttackable(phantom));
 		final boolean gone = (target == null) || illegal || target.isDead() || target.isInsideZone(ZoneId.PEACE) || (phantom.calculateDistance2D(target) > PVP_LEASH_RANGE);
 		if ((now >= data.pvpUntil) || gone || warOver(phantom, data, target))
 		{

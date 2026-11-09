@@ -202,6 +202,8 @@ public final class ColdRevenge
 		final List<ColdBot> helpLoser = aWins ? helpB : helpA;
 		if (winner.isHotLock())
 		{
+			_referee.release(sideA);
+			_referee.release(sideB);
 			return true; // it went hot meanwhile: no fight on paper
 		}
 		final int deaths;
@@ -210,6 +212,8 @@ public final class ColdRevenge
 		{
 			if (loser.isHotLock() || !ColdLife.isHunting(loser.getActivity()))
 			{
+				_referee.release(sideA);
+				_referee.release(sideB);
 				return true; // it went hot or left the hunt meanwhile: no fight on paper
 			}
 			ColdLife.lostClash(loser, winner.getName() + " in a revenge fight in " + zone, life, events);

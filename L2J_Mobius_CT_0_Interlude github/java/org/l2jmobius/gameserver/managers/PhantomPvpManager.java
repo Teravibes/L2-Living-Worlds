@@ -155,16 +155,15 @@ public class PhantomPvpManager
 	}
 
 	/**
-	 * The rule behind {@link PhantomManager#isRealPlayer}: a real player is a character with a real client, which includes a real player's own character on
-	 * autopilot (the manager registers it as a phantom, so "registered" alone says nothing). Pure, so it is unit tested without a world.
-	 * @param registered whether the manager holds the character as a phantom of any kind
-	 * @param autopilot whether it is a real player's character on autopilot
-	 * @param buddyBot whether it is a buddy bot
-	 * @return {@code true} for a real player
+	 * A living bot's fight with someone it may not turn flagged or red on: it must stop. Pure, so it is unit tested without a world.
+	 * @param botIsLiving whether the fighter is a living-population bot
+	 * @param targetIsLivingBot whether the target is a living-population bot (bots may fight each other)
+	 * @param targetAutoAttackable whether the target is legal to attack now (flagged or red; a real player's lapsed flag makes it false)
+	 * @return {@code true} if the fight must stop: the target is not a living bot, real player or field phantom alike, and is not legal to attack
 	 */
-	public static boolean isRealPlayer(boolean registered, boolean autopilot, boolean buddyBot)
+	public static boolean livingFightIllegal(boolean botIsLiving, boolean targetIsLivingBot, boolean targetAutoAttackable)
 	{
-		return !buddyBot && (!registered || autopilot);
+		return botIsLiving && !targetIsLivingBot && !targetAutoAttackable;
 	}
 
 	/**

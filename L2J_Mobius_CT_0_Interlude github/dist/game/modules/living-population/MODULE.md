@@ -381,6 +381,13 @@ dropped on the bot's next town visit. The text below describes the book for ques
   3000 from the spot it hunts alone, and takes monsters more than 8 levels below it only when nothing closer to its
   level is there.
 
+## Baby pets (BabyPetShare)
+Of the fighters that want a pet (`PetQuestChance`), `BabyPetShare` percent (25 by default) take a baby pet instead of a wolf or hatchling. Mystics and summoners never do: they have heals or servitors of their own. The pet and which of the three is fixed per bot, from its id.
+- **Cold.** From level 26 the bot walks Help the Uncle (Buffalo), Help the Sister (Cougar) or Help the Son (Kookaburra) from `pet_quests.tsv` (each cut to its pet manager's exchange) and gets the Panpipe, Chime or Ocarina (6648 to 6650). It buys Baby Spice. In the cold fight model the pet heals its owner as `BabyPet.CastTask` does (Greater Heal Trick under 15% HP on 75% of its thinks, Heal Trick under 80% on 25%, every 2 s, from the pet's own MP, falling back to the one heal it knows).
+- **Hot.** The live character summons a real baby pet, which heals with the server's own AI. The items ride with the character like the other pet items.
+- **Switch.** `BabyPetShare` in `config/module.ini`: `0` turns baby pets off for both (no bot takes the quest); a bot already holding one keeps it. There is no separate on/off key.
+- **Shortcuts.** The pet's MP resets each cold fight and does not regenerate inside one, and it casts no buff (only the two heals); the heal is applied through the shared dummy body's status, so cold heals slightly stronger than hot.
+
 ## Removing bots
 
 The l2admin monitor can delete one bot, the ticked bots, or reduce the population to a number (it picks random bots

@@ -130,6 +130,15 @@ public final class BotRace
 		return (ticketRace > 0) && (ticketRace < currentRace);
 	}
 
+	/** module.ini BotRace: off, no gambler rides to the track (a ticket it holds waits, unpaid, until it is back on). */
+	private static volatile boolean _enabled = true;
+
+	/** @param on module.ini BotRace */
+	public static void setEnabled(boolean on)
+	{
+		_enabled = on;
+	}
+
 	/**
 	 * At a town visit: drops a ticket that is stale, from a reset race table or gone from the bot (item deleted, nothing paid), then says
 	 * whether the bot should ride to the track: it has a ticket whose race is over, or it has none, the server takes bets, it rolled
@@ -145,7 +154,7 @@ public final class BotRace
 	public static boolean wantsTrip(ColdBot bot, String town, long spare, long now, Random random, List<DecisionLog.Event> events)
 	{
 		final Desk desk = _desk;
-		if ((desk == null) || !BotLottery.isGambler(bot.getId()) || desk.busy(bot))
+		if (!_enabled || (desk == null) || !BotLottery.isGambler(bot.getId()) || desk.busy(bot))
 		{
 			return false;
 		}

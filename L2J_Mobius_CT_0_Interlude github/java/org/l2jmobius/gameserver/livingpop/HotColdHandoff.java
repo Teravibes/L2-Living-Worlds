@@ -3851,7 +3851,11 @@ public class HotColdHandoff
 			}
 			else if (stage == HotOlympiad.Stage.IN_GAME)
 			{
-				captureOlympiadTokens(bot, player); // its place and health are the stadium's: the row keeps where it was before the game
+				// Everything is captured (level, experience, SP, purse, items, tokens) except what the stadium makes false: the row keeps the place,
+				// health and trip it had before the game (the last refresh skipped the game, so these are the last known).
+				final HotOlympiad.Place before = HotOlympiad.Place.of(bot);
+				capture(bot, player, now);
+				before.restore(bot);
 				return;
 			}
 		}

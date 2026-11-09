@@ -110,4 +110,26 @@ public final class HotOlympiad
 		bot.getItems().takeIn(itemId, liveCount);
 		return liveCount;
 	}
+
+	/** The part of a row that a stadium makes false: where the bot stands and its health and trip (the rest of a capture is true in a stadium too). */
+	public record Place(int x, int y, int z, double simHp, double simMp, CarriedState carried, TravelLeg leg)
+	{
+		/** @return the row's place now, to put back after a capture that read the stadium's */
+		public static Place of(ColdBot bot)
+		{
+			return new Place(bot.getX(), bot.getY(), bot.getZ(), bot.getSimHp(), bot.getSimMp(), bot.getCarriedState(), bot.getLeg());
+		}
+
+		/** Puts the row's place, health and trip back as they were (the last known, from before the game). */
+		public void restore(ColdBot bot)
+		{
+			bot.setX(x);
+			bot.setY(y);
+			bot.setZ(z);
+			bot.setSimHp(simHp);
+			bot.setSimMp(simMp);
+			bot.setCarriedState(carried);
+			bot.setLeg(leg);
+		}
+	}
 }

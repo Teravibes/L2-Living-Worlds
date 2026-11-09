@@ -3789,6 +3789,19 @@ public class LivingTravelTest
 		check("a character out of the world is in the game's teleport for 2 minutes, then gone", HotOlympiad.teleportGrace(119_999L) && !HotOlympiad.teleportGrace(HotOlympiad.TELEPORT_GRACE_MS));
 		final ColdBot winner = bot(80, "zone", 1000L, 0L, 0L, 0);
 		final long took = HotOlympiad.takeTokens(winner, 13722, 3L) + HotOlympiad.takeTokens(winner, 13722, 0L);
+		final ColdBot staged = bot(80, "zone", 1000L, 0L, 0L, 100);
+		staged.setY(200);
+		staged.setZ(-300);
+		staged.setSimHp(55.0);
+		staged.setSimMp(66.0);
+		final HotOlympiad.Place place = HotOlympiad.Place.of(staged);
+		staged.setLevel(81);
+		staged.setAdena(5000L);
+		staged.setX(-114000);
+		staged.setSimHp(-1.0);
+		staged.setSimMp(1.0);
+		place.restore(staged);
+		check("after a shutdown capture in a game the row keeps its place and last known health, and the level and adena captured stay", (staged.getX() == 100) && (staged.getY() == 200) && (staged.getZ() == -300) && (staged.getSimHp() == 55.0) && (staged.getSimMp() == 66.0) && (staged.getLevel() == 81) && (staged.getAdena() == 5000L));
 		check("the winner's tokens the live character holds go into the row's bag, none when it holds none", (took == 3L) && (winner.getItems().carried().getOrDefault(13722, 0L) == 3L));
 	}
 

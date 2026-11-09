@@ -138,6 +138,20 @@ public final class ChestRules
 		return ((unlockLevel < 1) || (unlockLevel > UNLOCK_KEYS.length)) ? 0 : UNLOCK_KEYS[unlockLevel - 1];
 	}
 
+	private static volatile boolean _enabled = true; // module.ini BotTreasureChests
+
+	/** @param on module.ini BotTreasureChests: whether bots open treasure chests (off: no cold or hot opening, no keys wanted or kept) */
+	public static void setEnabled(boolean on)
+	{
+		_enabled = on;
+	}
+
+	/** @return whether bots open treasure chests */
+	public static boolean enabled()
+	{
+		return _enabled;
+	}
+
 	/**
 	 * Whether a bot holds on to a chest item instead of selling it: a key that fits the chests of the level it hunts at (its grade within one of
 	 * the level's), and Thief Keys when it knows Unlock.
@@ -147,6 +161,10 @@ public final class ChestRules
 	 */
 	public static boolean keeps(int itemId, int botLevel, int unlockLevel)
 	{
+		if (!_enabled)
+		{
+			return false;
+		}
 		if (itemId == THIEF_KEY)
 		{
 			return unlockLevel > 0;

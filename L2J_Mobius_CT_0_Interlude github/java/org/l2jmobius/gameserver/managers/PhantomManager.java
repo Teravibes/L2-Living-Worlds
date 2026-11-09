@@ -11228,7 +11228,7 @@ public class PhantomManager implements IXmlReader
 	 */
 	private boolean tryOpenChest(Player phantom, PhantomData data)
 	{
-		if ((data.livingBotId == 0) || data.recruited)
+		if ((data.livingBotId == 0) || data.recruited || !ChestRules.enabled())
 		{
 			return false;
 		}

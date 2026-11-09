@@ -7452,7 +7452,7 @@ public class LivingPopulationManager
 	 */
 	private void huntChests(ColdBot bot, ZoneCatalog.Zone zone, long huntedMs, long now, ColdLife.Context life, List<DecisionLog.Event> events)
 	{
-		final List<ColdGround.Chests> chests = ColdGround.chestsOf(zone);
+		final List<ColdGround.Chests> chests = ChestRules.enabled() ? ColdGround.chestsOf(zone) : List.of();
 		if (chests.isEmpty() || (huntedMs <= 0L) || (life.storage() == null))
 		{
 			return;
@@ -7508,7 +7508,7 @@ public class LivingPopulationManager
 	{
 		final ZoneCatalog.Zone zone = (bot.getZone() == null) ? null : _catalog.zone(bot.getZone());
 		final int cost = ChestRules.unlockKeys(unlockOf(bot));
-		if ((zone == null) || (cost == 0))
+		if (!ChestRules.enabled() || (zone == null) || (cost == 0))
 		{
 			return 0L;
 		}

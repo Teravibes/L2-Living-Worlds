@@ -507,6 +507,13 @@ Town stock (`TownStock`, table `living_town_listings`): the sellable items bots 
 
 The zone combat model (`ZoneCombat`, rotations, zone supply, deaths, experience) is explained in detail in `ZONE_COMBAT.md`.
 
+## Treasure chests (BotTreasureChests)
+A hunter whose zone has treasure boxes (ids 18265 to 18298) opens the ones it meets, by the server's rules copied in `ChestRules` (Chest, the OpenChest effect): a Chest Key or Deluxe Chest Key of a grade near its level, or the dwarven Unlock skill spending Thief Keys. It picks the way that leaves the most adena when it pays at all; a box no key pays for is left.
+- **Cold.** Each hunting span, `LivingPopulationManager.huntChests` draws how many boxes it met from the zone's box count and respawn time, opens them at the server's chance (a failure costs the key and the box), and puts the box's real drop list (its adena and loot) in the bag and purse. A bot that knows Unlock buys Thief Keys with its shopping.
+- **Hot.** `PhantomManager.tryOpenChest`: the live character walks to the nearest box in range (not one a player is on or contests) and uses the key item or casts Unlock, so the box opens through the server's own handlers. Keys ride with the character both ways, and the Thief Keys are bought at the shop.
+- **Switch.** `BotTreasureChests` in `config/module.ini` (default `True`); off, no box is opened and no Thief Keys are bought or kept (keys sell like other loot).
+- **Shortcuts.** No walkability check to each cold box; weapons and armor in a box's list are left out like a kill's; the boxes' adena is not tithed to the clan and the boxes are not shared with other hunters of the zone. A mimic cannot be opened and is not modeled.
+
 ## Bot fishing
 
 A bot setting off from a town to hunt goes fishing instead, `BotFishingPercent` in 100 (once per departure, when it can buy ten lures), for `BotFishingMinutes`.

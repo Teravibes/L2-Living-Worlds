@@ -3641,6 +3641,7 @@ public class LivingTravelTest
 		final ZoneCatalog shipped = ZoneCatalog.parse(java.nio.file.Files.readString(java.nio.file.Path.of("dist/game/modules/living-population/data/zones.xml")));
 		long reached = 0;
 		long hunts = 0;
+		final List<String> unlisted = new ArrayList<>(); // class-quest hunts whose mapped area lists none of the hunt's monsters
 		for (int quest : actual.planned())
 		{
 			for (ColdQuest.Task task : actual.plan(quest).tasks())
@@ -3649,17 +3650,90 @@ public class LivingTravelTest
 				{
 					hunts++;
 					reached += ColdLife.questOnSpot(task, shipped) ? 0 : 1;
+					final ZoneCatalog.Zone mapped = (task.ground() == null) ? null : ColdQuest.zoneOf(shipped, task.ground());
+					// Monsters no zone lists stand apart and are drawn from the ground; where a zone within 30000 does list one, the hunt must map to a zone that does.
+					if ((mapped != null) && mapped.monsters().stream().noneMatch(m -> task.ground().counts().containsKey(m.npcId()))
+						&& shipped.zones().stream().anyMatch(z -> z.monsters().stream().anyMatch(m -> task.ground().counts().containsKey(m.npcId())) && z.spots().stream().anyMatch(spot -> spot.distance(task.ground().at()) <= 30_000)))
+					{
+						unlisted.add("quest " + quest + " task " + task.number() + " -> " + mapped.name());
+					}
 				}
 			}
 		}
+		check("every class-quest hunt maps to an area that lists its monsters when one lies within reach (the unlisted: " + unlisted + ")", unlisted.isEmpty());
+		// Q159 "Protect the Water Source" (levels 12 to 19): its monster is added to a zone a bot of those levels may use (ColdLife.questHuntable's gate), never a newbie ground that ends at 10.
+		final QuestBook book159 = QuestBook.parse(java.nio.file.Files.readString(java.nio.file.Path.of("dist/game/modules/living-population/data/quests.xml")), java.nio.file.Files.readString(java.nio.file.Path.of("dist/game/modules/living-population/data/quest_places.xml")));
+		final int water = 27017;
+		final List<ZoneCatalog.Zone> waterZones = shipped.zones().stream().filter(z -> book159.hunts(z.name()).containsKey(water) || z.monsters().stream().anyMatch(m -> m.npcId() == water)).toList();
+		boolean everyLevel = !waterZones.isEmpty();
+		for (int level = 12; level <= 19; level++)
+		{
+			final int atLevel = level;
+			everyLevel &= waterZones.stream().anyMatch(z -> !z.isStarter() && (atLevel >= (z.questFirst() - 3)) && (atLevel <= z.questLastLevel()));
+		}
+		check("Q159's Plague Zombie is huntable at every level 12 to 19 in zones the quest gate allows (" + waterZones.stream().map(ZoneCatalog.Zone::name).toList() + ")", everyLevel && waterZones.stream().noneMatch(ZoneCatalog.Zone::isStarter));
 		check("some quest hunts are fought on real spawns, the rest are drawn from their ground (" + reached + " of " + hunts + " real)", (reached > 0) && (reached < hunts));
 		// FPC-419: a hunt mapped to a zone above the bot's reach (Tanor Canyon, monsters 46 to 51, for a level 40 second-class quest) is drawn where it hunts.
 		final ZoneCatalog.Zone tanor = shipped.zone("Tanor Canyon");
 		check("Tanor Canyon is out of a level 40 bot's reach for a quest hunt, within a level 43 bot's, and a zone with no monster level never is", (tanor != null) && ColdLife.questOutOfReach(40, tanor) && !ColdLife.questOutOfReach(43, tanor) && !ColdLife.questOutOfReach(1, null));
 		// FPC-438: a zone takes one bot per two monsters it spawns at most, and a bot that finds nothing to fight leaves it.
 		final ZoneCatalog.Zone plateau = shipped.zone("The Immortal Plateau");
-		final ZoneCatalog.Zone forest = shipped.zone("Elven Forest");
-		check("The Immortal Plateau (11 monsters) takes 6 bots, the Elven Forest keeps the full ZoneCapacity, and 0 stays unlimited", (plateau != null) && (forest != null) && (ZoneChooser.capacityOf(plateau, 16) == 6) && (ZoneChooser.capacityOf(forest, 16) == 16) && (ZoneChooser.capacityOf(plateau, 0) == 0));
+		check("The Immortal Plateau (11 monsters) takes 6 bots, a zone of 32 monsters or more keeps the full ZoneCapacity, and 0 stays unlimited", (plateau != null) && (ZoneChooser.capacityOf(plateau, 16) == 6) && shipped.zones().stream().anyMatch(z -> ZoneChooser.capacityOf(z, 16) == 16) && (ZoneChooser.capacityOf(plateau, 0) == 0));
+		// Sub-zones: each part of a ground is a zone of its own that names its ground; the crafting trip resolves its ground, whatever the parts.
+		final ZoneCatalog parted = ZoneCatalog.parse("<zones><town name=\"T\" x=\"0\" y=\"0\" z=\"0\"><grocer npcId=\"1\" x=\"0\" y=\"0\" z=\"0\"/></town>"
+			+ "<zone name=\"Valley: Area 1\" minLevel=\"36\" maxLevel=\"39\" ground=\"Valley\"><teleport town=\"T\" x=\"1\" y=\"1\" z=\"1\" fee=\"5\"/><spot x=\"1\" y=\"1\" z=\"1\"/></zone>"
+			+ "<zone name=\"Valley: Area 2\" minLevel=\"40\" maxLevel=\"42\" ground=\"Valley\" description=\"past the pillars\"><teleport town=\"T\" x=\"1\" y=\"1\" z=\"1\" fee=\"5\"/><spot x=\"9\" y=\"9\" z=\"1\"/></zone>"
+			+ "<zone name=\"Plain\" minLevel=\"1\" maxLevel=\"5\"><spot x=\"1\" y=\"1\" z=\"1\"/></zone></zones>");
+		check("a part names its ground (its own name when unsplit), a ground lists its parts, and the decision log words a part's description",
+			parted.zone("Valley: Area 2").ground().equals("Valley") && parted.zone("Plain").ground().equals("Plain") && (parted.groundOf("Valley").size() == 2) && parted.anyOfGround("Valley").name().equals("Valley: Area 1")
+				&& parted.zone("Valley: Area 2").levelsText().equals(" (levels 40 to 42, past the pillars)") && parted.zone("Valley: Area 1").levelsText().equals(" (levels 36 to 39)"));
+		// A bot saved before the split names a ground as its zone: it moves to the area of that ground that suits its level, else Area 1; names that are zones stay.
+		check("a saved pre-split zone name maps to the ground's area for the bot's level (else Area 1), and a current name, null or unknown name is kept",
+			"Valley: Area 2".equals(parted.migrated("Valley", 41)) && "Valley: Area 1".equals(parted.migrated("Valley", 20)) && "Valley: Area 1".equals(parted.migrated("Valley: Area 1", 41))
+				&& "Plain".equals(parted.migrated("Plain", 3)) && (parted.migrated(null, 3) == null) && "Nowhere".equals(parted.migrated("Nowhere", 3)));
+		final java.util.List<String> unmapped = new ArrayList<>();
+		for (String old : java.util.List.of("Abandoned Camp", "Cruma Tower", "Elven Forest", "Plains of Dion", "Ivory Tower", "Swampland", "The Immortal Plateau, Southern Region", "Tower of Insolence", "Windy Hill", "Hot Springs"))
+		{
+			final String moved = shipped.migrated(old, 40);
+			if ((shipped.zone(moved) == null) || !shipped.zone(moved).ground().equals(old))
+			{
+				unmapped.add(old + " -> " + moved);
+			}
+		}
+		// Deaths count per ground: two deaths in different areas of a ground make the bot avoid every area of it.
+		final ColdRisk.Params deathParams = new ColdRisk.Params(0.5, 60_000L, 600_000L, 60_000L, 3_600_000L);
+		final ColdRisk.State once = ColdRisk.died(ColdRisk.State.EMPTY, parted.zone("Valley: Area 1").ground(), 1_000L, deathParams);
+		final ColdRisk.State twice = ColdRisk.died(once, parted.zone("Valley: Area 2").ground(), 2_000L, deathParams);
+		check("two deaths in two areas of one ground avoid the whole ground, and not another ground",
+			twice.avoids("Valley: Area 1", "Valley", 3_000L) && twice.avoids("Valley: Area 2", "Valley", 3_000L) && !twice.avoids("Plain", "Plain", 3_000L) && !once.avoids("Valley: Area 1", "Valley", 3_000L));
+		final ZoneCatalog avoidCatalog = ZoneCatalog.parse("<zones><town name=\"T\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/><grocer npcId=\"2\" x=\"0\" y=\"100\" z=\"0\"/></town>"
+			+ "<zone name=\"Valley: Area 1\" ground=\"Valley\" minLevel=\"36\" maxLevel=\"40\"><spot x=\"3000\" y=\"0\" z=\"0\"/></zone><zone name=\"Valley: Area 2\" ground=\"Valley\" minLevel=\"36\" maxLevel=\"40\"><spot x=\"6000\" y=\"0\" z=\"0\"/></zone>"
+			+ "<zone name=\"Plain\" minLevel=\"36\" maxLevel=\"40\"><spot x=\"9000\" y=\"0\" z=\"0\"/></zone></zones>");
+		final ZoneChooser.Choice elsewhere = ZoneChooser.choose(new ZoneChooser.Situation(37, "Elf", null, avoidCatalog.town("T"), 1000L, null, 8, "Valley", false, false, null), avoidCatalog, null);
+		check("a bot avoiding a ground picks no area of it", (elsewhere != null) && "Plain".equals(elsewhere.zone().name()));
+		check("the catalog finds a zone and a ground's parts from maps built once", (parted.zone("Nowhere") == null) && (parted.zone(null) == null) && parted.groundOf("Nothing").isEmpty() && parted.monsterIds(parted.zone("Plain")).isEmpty());
+		// A zone that holds a quest monster serves the quest's levels beyond its band (questMin, questLast), and only for quests: its band and lastLevel stay.
+		final ZoneCatalog questy = ZoneCatalog.parse("<zones><zone name=\"Q\" minLevel=\"20\" maxLevel=\"24\" mobLevel=\"21.0\" questMin=\"13\" questLast=\"30\"><spot x=\"1\" y=\"1\" z=\"1\"/></zone><zone name=\"P\" minLevel=\"20\" maxLevel=\"24\" mobLevel=\"21.0\"><spot x=\"1\" y=\"1\" z=\"1\"/></zone></zones>");
+		check("questFirst and questLastLevel reach past the band for a quest zone and equal the band's for others",
+			(questy.zone("Q").questFirst() == 13) && (questy.zone("Q").questLastLevel() == 30) && (questy.zone("Q").minLevel() == 20) && (questy.zone("Q").lastLevel() == 26)
+				&& (questy.zone("P").questFirst() == 20) && (questy.zone("P").questLastLevel() == 26) && !questy.zone("Q").suits(15));
+		// A saved row: all five zone names it keeps (zone, farming, dry zone, the death and avoid zones) are moved; names that exist stay.
+		final ColdBot saved = bot(40, "Cruma Tower", 0L, 0L, 0L, 0);
+		saved.setFarming("Ivory Tower");
+		saved.setDry("Elven Forest", 5_000L);
+		saved.setRisk(new ColdRisk.State(7L, "Swampland", 1, 99L, "Hot Springs", 123L));
+		final String movedTo = ColdLife.migrateZones(saved, shipped);
+		final ZoneCatalog.Zone movedZone = shipped.zone(movedTo);
+		check("a saved row's zone, farming, dry, death and avoid zones all move to areas of their grounds, keeping the counters",
+			(movedZone != null) && movedZone.ground().equals("Cruma Tower") && shipped.zone(saved.getFarming()).ground().equals("Ivory Tower") && shipped.zone(saved.getDryZone()).ground().equals("Elven Forest") && (saved.getDryMs() == 5_000L)
+				&& shipped.zone(saved.getRisk().deathZone()).ground().equals("Swampland") && shipped.zone(saved.getRisk().avoidZone()).ground().equals("Hot Springs")
+				&& (saved.getRisk().huntedSinceRestMs() == 7L) && (saved.getRisk().zoneDeaths() == 1) && (saved.getRisk().lastDeathAt() == 99L) && (saved.getRisk().avoidUntil() == 123L));
+		final ColdBot clean = bot(40, "Near Woods", 0L, 0L, 0L, 0);
+		clean.setRisk(ColdRisk.State.EMPTY);
+		check("a row with current names, or none, is left as it was", "Near Woods".equals(ColdLife.migrateZones(clean, catalog())) && (clean.getFarming() == null) && (clean.getDryZone() == null) && (clean.getRisk().avoidZone() == null));
+		check("the old zone names bots may have saved all map to an area of the same ground (" + unmapped + ")", unmapped.isEmpty());
+		final ZoneCatalog.Zone craft = shipped.anyOfGround(ColdLife.CRAFT_ZONE);
+		check("the Merchant's crafting ground resolves in the shipped catalog and has a gatekeeper route from the materials town", (craft != null) && (craft.teleportFrom(ColdLife.MATERIALS_TOWN) != null));
 		final ColdBot orc = bot(11, "The Immortal Plateau", 20_000L, 10L, 2L, 5000);
 		final List<DecisionLog.Event> dryLog = new ArrayList<>();
 		final boolean early = ColdLife.zoneHunted(orc, plateau, 0, 20L * 60_000L, 1_000L, null, dryLog);
@@ -3675,13 +3749,13 @@ public class LivingTravelTest
 			for (ColdQuest.Task task : actual.plan(quest).tasks())
 			{
 				final ZoneCatalog.Zone mapped = task.hunt() ? ColdQuest.zoneOf(shipped, task.ground()) : null;
-				tanorHunts += ((mapped != null) && mapped.name().equals("Tanor Canyon")) ? 1 : 0;
+				tanorHunts += ((mapped != null) && ColdLife.questOutOfReach(40, mapped)) ? 1 : 0;
 			}
 		}
-		check("some quest hunts map to Tanor Canyon, which a level 40 bot now hunts where it stands (" + tanorHunts + ")", tanorHunts > 0);
+		check("some quest hunts map to a zone above a level 40 bot's reach (Tanor Canyon or another), which it now hunts where it stands (" + tanorHunts + ")", tanorHunts > 0);
 		// A level 11 Dwarf that outgrew its newbie grounds hunts on its own land (Abandoned Coal Mines from 11), not across the map at Talking Island.
 		final ZoneChooser.Choice dwarf11 = ZoneChooser.choose(new ZoneChooser.Situation(11, "Dwarf", shipped.zone("Dwarven Village newbie grounds"), shipped.town("Dwarven Village"), 0L, null, 0, null, true, false), shipped, null);
-		check("a level 11 Dwarf with no adena and no scroll leaves its newbie grounds for Abandoned Coal Mines (" + ((dwarf11 == null) ? "none" : dwarf11.zone().name()) + ")", (dwarf11 != null) && dwarf11.zone().name().equals("Abandoned Coal Mines"));
+		check("a level 11 Dwarf with no adena and no scroll leaves its newbie grounds for a part of the Abandoned Coal Mines (" + ((dwarf11 == null) ? "none" : dwarf11.zone().name()) + ")", (dwarf11 != null) && dwarf11.zone().ground().equals("Abandoned Coal Mines"));
 		// FPC-434: a Rogue on Path to a Rogue's Cat's Eye Bandit hunt starts its spans from the Abandoned Camp spot nearest the bandits, not the one nearest where it stands.
 		final ColdQuest.Plan rogue = actual.plan(403);
 		int bandits = -1;
@@ -3692,14 +3766,14 @@ public class LivingTravelTest
 				bandits = i;
 			}
 		}
-		final ColdBot runner = bot(40, "Abandoned Camp", 20_000L, 10L, 2L, 5000);
+		final ZoneCatalog.Zone camp = ColdQuest.zoneOf(shipped, rogue.tasks().get(Math.max(0, bandits)).ground()); // the Abandoned Camp part that holds the bandits
+		final ColdBot runner = bot(40, camp.name(), 20_000L, 10L, 2L, 5000);
 		runner.setClassId(0);
 		runner.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 7, 0L));
 		runner.setQuestRun(new ColdQuest.State(List.of(403), Math.max(0, bandits), new HashMap<>(Map.of(1181, 1, 1182, 1))).encode());
-		final ZoneCatalog.Zone camp = shipped.zone("Abandoned Camp");
 		final ZoneCatalog.Point questHome = ColdLife.questHome(runner, camp, actual, shipped);
 		final ZoneCatalog.Point bandit = rogue.tasks().get(Math.max(0, bandits)).ground().at();
-		check("the Rogue's quest home is the Abandoned Camp spot nearest the Cat's Eye Bandits, within its hunt radius", (bandits >= 0) && (questHome != null) && camp.spots().stream().allMatch(spot -> spot.distance(bandit) >= questHome.distance(bandit)) && (questHome.distance(bandit) <= org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_HUNT_RADIUS));
+		check("the Rogue's quest home is the Abandoned Camp (" + camp.name() + ") spot nearest the Cat's Eye Bandits, within its hunt radius", (bandits >= 0) && (questHome != null) && camp.spots().stream().allMatch(spot -> spot.distance(bandit) >= questHome.distance(bandit)) && (questHome.distance(bandit) <= org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_HUNT_RADIUS));
 		runner.setQuestSkipAt(1L);
 		check("and none while the quest runs on the timer", ColdLife.questHome(runner, camp, actual, shipped) == null);
 		check("the 28 quests the generator marks run are all walked", (actual.planned().size() == 28) && actual.planned().containsAll(Set.of(401, 402, 211, 212, 217, 218, 222, 228)));
@@ -5730,6 +5804,19 @@ public class LivingTravelTest
 
 		// Buying spices: only near the farm, only when the beast's buffs pay, cut to the budget and the purse, less what it holds.
 		check("a point in the farm is near it, Valley of Saints is not", BeastFeeding.nearFarm(53663, -83971) && !BeastFeeding.nearFarm(70000, -50000));
+		final String farmXml = "<zones><town name=\"Rune\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/><grocer npcId=\"2\" x=\"0\" y=\"100\" z=\"0\"/></town>" //
+			+ "<zone name=\"Wild Beast Pastures: Area 1\" ground=\"Wild Beast Pastures\" minLevel=\"66\" maxLevel=\"68\"><teleport town=\"Rune\" x=\"43805\" y=\"-88010\" z=\"0\" fee=\"4800\"/><spot x=\"45831\" y=\"-88806\" z=\"0\"/></zone>" //
+			+ "<zone name=\"Wild Beast Pastures: Area 2\" ground=\"Wild Beast Pastures\" minLevel=\"68\" maxLevel=\"70\"><teleport town=\"Rune\" x=\"43805\" y=\"-88010\" z=\"0\" fee=\"4800\"/><spot x=\"49163\" y=\"-90702\" z=\"0\"/></zone>" //
+			+ "<zone name=\"Valley of Saints\" ground=\"Valley of Saints\" minLevel=\"66\" maxLevel=\"70\"><teleport town=\"Rune\" x=\"70000\" y=\"-50000\" z=\"0\" fee=\"900\"/><spot x=\"70000\" y=\"-50000\" z=\"0\"/></zone></zones>";
+		final ZoneCatalog farmCatalog = ZoneCatalog.parse(farmXml);
+		final ColdLife.Context farmLife = new ColdLife.Context(farmCatalog, supply(), new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 4.0, 8, 300_000L, 2500.0), (level, tier) -> prices(), new HashMap<>(), new Random(7));
+		final ColdBot farmer = bot(68, "Wild Beast Pastures: Area 2", 1_000_000L, 0L, 0L, 0);
+		farmer.setKillRate(3.0);
+		farmer.setIncomeRate(100000.0);
+		final ColdBot elsewhere = bot(68, "Valley of Saints", 1_000_000L, 0L, 0L, 0);
+		elsewhere.setKillRate(3.0);
+		elsewhere.setIncomeRate(100000.0);
+		check("a bot in any Beast Farm area wants spices, one in another ground does not", ColdLife.huntsBeastFarm(farmer, farmCatalog) && (ColdLife.spicesToBuy(farmer, farmLife, 50L) > 0L) && !ColdLife.huntsBeastFarm(elsewhere, farmCatalog) && (ColdLife.spicesToBuy(elsewhere, farmLife, 50L) == 0L));
 		check("it buys nothing away from the farm or with no kills known", (BeastFeeding.toBuy(false, 3.0, 1000.0, 50L, 100.0, 0L, 100000L) == 0L) && (BeastFeeding.toBuy(true, 0.0, 1000.0, 50L, 100.0, 0L, 100000L) == 0L));
 		check("it buys an hour of spices when the buffs pay, none when kills are worth too little", (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 0L, 100000L) == 90L) && (BeastFeeding.toBuy(true, 3.0, 10.0, 50L, 100.0, 0L, 100000L) == 0L));
 		check("the budget, the purse and the stock it holds cut the buy", (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 40.0, 0L, 100000L) == 40L) && (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 0L, 1000L) == 20L) && (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 85L, 100000L) == 5L));

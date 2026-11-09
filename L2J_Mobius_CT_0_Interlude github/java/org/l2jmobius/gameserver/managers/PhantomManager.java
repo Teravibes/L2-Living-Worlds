@@ -4424,8 +4424,7 @@ public class PhantomManager implements IXmlReader
 		{
 			return (now - data.beastFedAt) < 2000; // its own spice cast: the hunt loop must not retarget it
 		}
-		// shortcut: bots buy Golden Spices (ColdLife.spicesToBuy) only when their hunting ground has a spot within reach of the farm, and no such zone is in zones.xml yet (it needs the combat-sim builders), so no bot buys or feeds;
-		// cold bots never feed (no farm zone to hunt) and Crystal Spice is never bought; upgrade by adding the Beast Farm zone, then the cold feed.
+		// shortcut: Crystal Spice is never bought (only the Golden Spice every stage-0 beast takes); upgrade by buying it for a bot that raises past stage 0.
 		FeedableBeast best = null;
 		Item spice = null;
 		for (FeedableBeast beast : World.getInstance().getVisibleObjectsInRange(phantom, FeedableBeast.class, 500))
@@ -4448,7 +4447,7 @@ public class PhantomManager implements IXmlReader
 		boolean realNear = false;
 		for (Player other : World.getInstance().getVisibleObjectsInRange(best, Player.class, 900))
 		{
-			realNear |= (other != phantom) && !isPhantom(other);
+			realNear |= (other != phantom) && (livingBotIdOf(other) <= 0); // a real player, even on autopilot (isPhantom is true for that)
 		}
 		if (!BeastFeeding.feedNow(best.getId(), feeds, raisedByUs, realNear, spice.getCount()) || (!raisedByUs && phantom.isInCombat()))
 		{

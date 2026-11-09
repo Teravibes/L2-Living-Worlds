@@ -203,6 +203,8 @@ public class LivingPopulationManager
 	private volatile long[] _kitPrices; // gear kit price by grade, from the item data (see kitPrices)
 	private final Map<String, DropYield.Yield> _zoneYields = new ConcurrentHashMap<>(); // zone|level|spoiler|gear -> per kill
 	private final Map<String, Map<Integer, Double>> _zoneItems = new ConcurrentHashMap<>(); // zone|level|spoiler -> sellable items per kill
+	private final Map<String, DropYield.Yield> _chestYields = new ConcurrentHashMap<>(); // chest npc|level -> adena and loot value of opening it
+	private final Map<String, Map<Integer, Double>> _chestItems = new ConcurrentHashMap<>(); // chest npc|level -> sellable items per opening
 	private final TownStock _townStock = new TownStock(); // the items each town holds (what cold bots hunted and sold there)
 	private final TownStockDao _townStockDao = new TownStockDao();
 	private static final Set<Integer> SHOT_ITEMS = ShotCrafting.RECIPES.stream().map(ShotCrafting.Recipe::shotItemId).collect(java.util.stream.Collectors.toUnmodifiableSet()); // a Merchant's shots stay on sale until they sell
@@ -7400,6 +7402,144 @@ public class LivingPopulationManager
 		}
 	}
 
+	/**
+	 * What opening a treasure box gives a hunter of a level, from the box's real drop list (the one a key opening gives: Chest.doItemDrop).
+	 * @param npcId the box
+	 * @param level the hunter's level (drops fall off against chests far below it, as against any monster)
+	 * @return its adena, and what the other drops sell for
+	 */
+	public DropYield.Yield chestYield(int npcId, int level)
+	{
+		return _chestYields.computeIfAbsent(npcId + "|" + level, key ->
+		{
+			final NpcTemplate template = NpcData.getInstance().getTemplate(npcId);
+			// shortcut: weapons and armor in a box's list are left out like a kill's (they are rolled as gear there), upgrade by rolling them with LivingGear.roll.
+			return (template == null) ? DropYield.Yield.NONE : DropYield.perKill(deathDrops(template), List.of(), false, template.getLevel(), level, dropRates(), dropItems(_gear));
+		});
+	}
+
+	/** @return what opening a box is worth to a hunter of the level, in adena (its adena and what its other drops sell for) */
+	public double chestValue(int npcId, int level)
+	{
+		final DropYield.Yield yield = chestYield(npcId, level);
+		return yield.adena() + yield.loot();
+	}
+
+	private Map<Integer, Double> chestItems(int npcId, int level)
+	{
+		return _chestItems.computeIfAbsent(npcId + "|" + level, key ->
+		{
+			final NpcTemplate template = NpcData.getInstance().getTemplate(npcId);
+			return (template == null) ? Map.of() : DropYield.counts(deathDrops(template), List.of(), false, template.getLevel(), level, dropRates(), dropItems(_gear));
+		});
+	}
+
+	/** @return the level of Unlock a bot knows (0 for none) */
+	private static int unlockOf(ColdBot bot)
+	{
+		final Map<Integer, Integer> known = SkillPlanner.decode(bot.getSkills());
+		return (known == null) ? 0 : known.getOrDefault(ChestRules.UNLOCK_SKILL, 0);
+	}
+
+	/** @return what a chest key is worth to a bot that holds it: a key it would sell, the vendor's price; the Thief Key it buys, the shop's */
+	public static long chestKeyPrice(int itemId)
+	{
+		return (itemId == ChestRules.THIEF_KEY) ? price(itemId) : (price(itemId) / 2L);
+	}
+
+	/**
+	 * The treasure boxes a cold bot comes across in a hunting span of a zone with boxes: each is opened with the key (or Unlock) that leaves the most
+	 * adena when it pays, at the server's chance (ChestRules.openChance); a box that opens gives its droplist, one that fails is gone with the key
+	 * (the server deletes it), and one no key pays for is left. Loot goes to the bag, adena to the purse.
+	 */
+	private void huntChests(ColdBot bot, ZoneCatalog.Zone zone, long huntedMs, long now, ColdLife.Context life, List<DecisionLog.Event> events)
+	{
+		final List<ColdGround.Chests> chests = ChestRules.enabled() ? ColdGround.chestsOf(zone) : List.of();
+		if (chests.isEmpty() || (huntedMs <= 0L) || (life.storage() == null))
+		{
+			return;
+		}
+		final int unlock = unlockOf(bot);
+		final Map<Integer, Long> found = new TreeMap<>();
+		long adena = 0L;
+		int opened = 0;
+		int failed = 0;
+		int passed = 0;
+		for (ColdGround.Chests kind : chests)
+		{
+			final NpcTemplate template = NpcData.getInstance().getTemplate(kind.npcId());
+			final double expected = ChestRules.met(kind.count(), kind.respawnSec(), huntedMs / 3_600_000.0);
+			long met = (long) expected + ((_random.nextDouble() < (expected - (long) expected)) ? 1 : 0);
+			for (; (template != null) && (met > 0); met--)
+			{
+				final ChestRules.Way way = ChestRules.best(bot.getItems().carried(), template.getLevel(), unlock, chestValue(kind.npcId(), bot.getLevel()), LivingPopulationManager::chestKeyPrice);
+				if (way == null)
+				{
+					passed++;
+					continue;
+				}
+				bot.getItems().remove(way.itemId(), way.count());
+				if (_random.nextInt(100) >= way.chance())
+				{
+					failed++;
+					continue;
+				}
+				opened++;
+				adena += Math.round(chestYield(kind.npcId(), bot.getLevel()).adena());
+				BotItems.roll(chestItems(kind.npcId(), bot.getLevel()), 1.0, _random).forEach((itemId, count) -> found.merge(itemId, count, Long::sum));
+			}
+		}
+		if ((opened + failed + passed) == 0)
+		{
+			return;
+		}
+		ColdLife.pickUp(bot, found, life, events);
+		bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + adena));
+		EconomyLedger.get().money(EconomyLedger.Flow.ADENA_DROPS, bot.getLevel(), null, adena, now);
+		// shortcut: the chests' adena is not tithed to its clan and the chests are not shared with other hunters of the zone, upgrade by counting them in huntAdena and the zone's occupancy.
+		events.add(new DecisionLog.Event(null, "Chests in " + zone.name() + ": opened " + opened + " (" + DecisionLog.num(adena) + " adena, " + found.size() + " kinds of items), " + failed + " broke with a wrong key, left " + passed + " that no key it held paid for"));
+	}
+
+	/**
+	 * The Thief Keys a bot that knows Unlock wants to carry for the boxes of its zone: what an hour of the boxes it comes across costs, counting only
+	 * the boxes whose loot pays for the keys.
+	 * @param bot the bot (cold, or the row of a hot one)
+	 * @return the Thief Keys to hold, 0 when it knows no Unlock or no box there pays
+	 */
+	public long chestKeysWanted(ColdBot bot)
+	{
+		final ZoneCatalog.Zone zone = (bot.getZone() == null) ? null : _catalog.zone(bot.getZone());
+		final int cost = ChestRules.unlockKeys(unlockOf(bot));
+		if (!ChestRules.enabled() || (zone == null) || (cost == 0))
+		{
+			return 0L;
+		}
+		double perHour = 0.0;
+		for (ColdGround.Chests kind : ColdGround.chestsOf(zone))
+		{
+			if (ChestRules.pays(100, chestValue(kind.npcId(), bot.getLevel()), cost * chestKeyPrice(ChestRules.THIEF_KEY)))
+			{
+				perHour += ChestRules.met(kind.count(), kind.respawnSec(), 1.0);
+			}
+		}
+		// shortcut: a flat hour of boxes is bought, not what the bot's next trip will use, upgrade by sizing it to the hunting time until its next town visit.
+		return (long) Math.ceil(perHour) * cost;
+	}
+
+	/** In town after its shopping, a cold bot that knows Unlock buys the Thief Keys its zone's boxes use in an hour, less what it carries. */
+	private void buyColdChestKeys(ColdBot bot, List<DecisionLog.Event> events)
+	{
+		final long unit = chestKeyPrice(ChestRules.THIEF_KEY);
+		final long buy = (unit <= 0L) ? 0L : Math.min(Math.max(0L, chestKeysWanted(bot) - bot.getItems().carried().getOrDefault(ChestRules.THIEF_KEY, 0L)), bot.getAdena() / unit);
+		if (buy > 0L)
+		{
+			bot.setAdena(bot.getAdena() - (buy * unit));
+			bot.getItems().takeIn(ChestRules.THIEF_KEY, buy);
+			EconomyLedger.get().money(EconomyLedger.Flow.SUPPLIES, bot, (bot.getTown() == null) ? "" : bot.getTown(), buy * unit);
+			events.add(new DecisionLog.Event(null, "Bought " + buy + " Thief Keys for " + DecisionLog.num(buy * unit) + " adena, for the chests of " + bot.getZone()));
+		}
+	}
+
 	/** In town after its shopping, a cold bot with a pet buys what its pet eats in an hour of fighting, less what it carries (PhantomManager.livingBuyPetFood's rule). */
 	private static void buyColdPetFood(ColdBot bot, List<DecisionLog.Event> events)
 	{
@@ -8173,6 +8313,11 @@ public class LivingPopulationManager
 				cursedSpan(bot, kills, huntedMs, spanDied, life, now, events);
 			}
 		}
+		// shortcut: a span that ended in a death opens no chests (a flat pass, not when in the span they were met), upgrade by drawing the meetings along the span.
+		if ((result != null) && (life != null) && !spanDied)
+		{
+			huntChests(bot, zone, huntedMs, now, life, events); // the treasure boxes of its ground (cold: the hot character opens the ones it meets)
+		}
 		if ((result != null) && (life != null))
 		{
 			final ColdQuest.Task questFight = ColdLife.questFight(bot, life);
@@ -8198,6 +8343,7 @@ public class LivingPopulationManager
 		if (bot.getShoppedAt() != shoppedBefore)
 		{
 			buyColdPetFood(bot, events); // its pet's food with the rest of its town shopping
+			buyColdChestKeys(bot, events); // and the Thief Keys its Unlock spends on its zone's chests
 		}
 		bot.getDecisions().addTick(now, events);
 		bot.addHunting(kills, huntAdena);

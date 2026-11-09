@@ -6358,6 +6358,14 @@ public final class ColdLife
 		return paid;
 	}
 
+	private static volatile boolean _fishRewards = true; // module.ini BotFishingRewards
+
+	/** @param on module.ini BotFishingRewards: whether bots open catches and use the Fishing Guild at a town visit */
+	public static void setFishRewards(boolean on)
+	{
+		_fishRewards = on;
+	}
+
 	/**
 	 * At the Fishing Guild member of the town a bot opens the fish and chests that are worth opening, exchanges the oil, scales, gems and bones that
 	 * are worth more as proofs than sold, and learns the Expand Inventory / Expand Storage level its proofs pay for ({@link FishRewards}). It exchanges only when its bag is crowded
@@ -6368,7 +6376,7 @@ public final class ColdLife
 	private static void fishingGuild(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
 		final Storage storage = context.storage();
-		final FishRewards.Data data = (storage == null) ? null : storage.fishRewards();
+		final FishRewards.Data data = ((storage == null) || !_fishRewards) ? null : storage.fishRewards();
 		if ((data == null) || bot.getItems().isEmpty())
 		{
 			return;

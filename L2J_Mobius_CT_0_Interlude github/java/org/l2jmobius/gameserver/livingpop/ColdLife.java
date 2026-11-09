@@ -1097,6 +1097,23 @@ public final class ColdLife
 		plan(bot, now, context, events);
 	}
 
+	/**
+	 * Points every zone name a saved bot holds (its zone, farming zone, dry zone, and the death and avoid zones of its risk) at a zone that exists now.
+	 * @param bot the loaded bot
+	 * @param catalog the zones
+	 * @return the zone name it holds after the move
+	 */
+	public static String migrateZones(ColdBot bot, ZoneCatalog catalog)
+	{
+		final int level = bot.getLevel();
+		bot.setZone(catalog.migrated(bot.getZone(), level));
+		bot.setFarming(catalog.migrated(bot.getFarming(), level));
+		bot.setDry(catalog.migrated(bot.getDryZone(), level), bot.getDryMs());
+		final ColdRisk.State risk = bot.getRisk();
+		bot.setRisk(new ColdRisk.State(risk.huntedSinceRestMs(), catalog.migrated(risk.deathZone(), level), risk.zoneDeaths(), risk.lastDeathAt(), catalog.migrated(risk.avoidZone(), level), risk.avoidUntil()));
+		return bot.getZone();
+	}
+
 	/** A hunting bot's planning: its wish list, class quest, zone choice and errands (after the span's hunting is settled). */
 	private static void plan(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{
@@ -1346,14 +1363,14 @@ public final class ColdLife
 		bot.setExpIntoLevel(bot.getExpIntoLevel() - lost);
 		bot.setDeaths(bot.getDeaths() + 1);
 		bot.setNewbieBuff(0L, 0); // buffs do not survive a death
-		final ColdRisk.State after = ColdRisk.died(bot.getRisk(), zone.name(), now, risk);
-		final boolean avoidsNow = after.avoids(zone.name(), now) && !bot.getRisk().avoids(zone.name(), now);
+		final ColdRisk.State after = ColdRisk.died(bot.getRisk(), zone.ground(), now, risk);
+		final boolean avoidsNow = after.avoids(zone.name(), zone.ground(), now) && !bot.getRisk().avoids(zone.name(), zone.ground(), now);
 		bot.setRisk(after);
 
 		events.add(new DecisionLog.Event(null, "Died in " + zone.name() + why + " and lost " + DecisionLog.num(lost) + " exp. Went back to " + town.name() + " to recover" + ((avoidsNow || newbieGrounds(bot, zone.name(), context)) ? "" : (". Wary of " + zone.name() + " now: picks another zone that fits if there is one"))));
 		if (avoidsNow)
 		{
-			events.add(new DecisionLog.Event(null, "Died twice in " + zone.name() + ": stays away from it for " + minutes(risk.avoidMs()) + " and picks easier zones meanwhile"));
+			events.add(new DecisionLog.Event(null, "Died twice in " + zone.ground() + ": stays away from it for " + minutes(risk.avoidMs()) + " and picks easier zones meanwhile"));
 		}
 		moveTo(bot, town.arrival());
 		bot.setTown(town.name());
@@ -1516,15 +1533,17 @@ public final class ColdLife
 		}
 		final ColdRisk.Params risk = context.risk();
 		final String zone = bot.getZone();
+		final Zone died = (zone == null) ? null : context.catalog().zone(zone);
+		final String ground = (died == null) ? zone : died.ground();
 		bot.setDeaths(bot.getDeaths() + 1);
 		bot.setNewbieBuff(0L, 0);
-		final ColdRisk.State after = ColdRisk.died(bot.getRisk(), zone, now, risk);
-		final boolean avoidsNow = (zone != null) && after.avoids(zone, now) && !bot.getRisk().avoids(zone, now);
+		final ColdRisk.State after = ColdRisk.died(bot.getRisk(), ground, now, risk);
+		final boolean avoidsNow = (zone != null) && after.avoids(zone, ground, now) && !bot.getRisk().avoids(zone, ground, now);
 		bot.setRisk(after);
 		events.add(new DecisionLog.Event(null, "Died" + ((zone == null) ? "" : (" in " + zone)) + " while hot and went back to " + town.name() + " to recover"));
 		if (avoidsNow)
 		{
-			events.add(new DecisionLog.Event(null, "Died twice in " + zone + ": stays away from it for " + minutes(risk.avoidMs()) + " and picks easier zones meanwhile"));
+			events.add(new DecisionLog.Event(null, "Died twice in " + ground + ": stays away from it for " + minutes(risk.avoidMs()) + " and picks easier zones meanwhile"));
 		}
 		moveTo(bot, where);
 		bot.setTown(town.name());
@@ -4391,7 +4410,7 @@ public final class ColdLife
 	{
 		final ColdQuest.Task task = questHunt(bot, context);
 		final Zone zone = (task == null) ? null : ColdQuest.zoneOf(context.catalog(), task.ground());
-		if ((zone == null) || bot.getRisk().avoids(zone.name(), now) || questOutOfReach(bot.getLevel(), zone))
+		if ((zone == null) || bot.getRisk().avoids(zone.name(), zone.ground(), now) || questOutOfReach(bot.getLevel(), zone))
 		{
 			return null;
 		}

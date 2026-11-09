@@ -130,12 +130,12 @@ public final class ZoneChooser
 		/** @return whether the bot died once in this zone not long ago and should prefer another that fits */
 		boolean warns(Zone zone)
 		{
-			return (wary != null) && wary.equals(zone.name());
+			return (wary != null) && (wary.equals(zone.name()) || wary.equals(zone.ground())); // deaths count per ground
 		}
 
 		boolean avoids(Zone zone)
 		{
-			return (avoid != null) && avoid.equals(zone.name());
+			return (avoid != null) && (avoid.equals(zone.name()) || avoid.equals(zone.ground())); // a ground avoided after deaths, or one area it was dry in
 		}
 
 		/** @return what the zone is worth this bot, or NaN when there is no scorer or the zone is not one it can judge */

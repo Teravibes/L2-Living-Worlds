@@ -86,6 +86,11 @@ LEVEL_STEP = 3
 MAX_SPAN = 9000
 MIN_PART = 10  # the review page calls an area thin under this many spawns (nothing is folded or dropped for it)
 MIN_BAND = 3
+# A bot lands at the gatekeeper's point and walks to the area in a straight line; no route data here says what lies between. An area
+# farther than this from its landing is warned about when the catalog is built and listed on the review page. Never capped or dropped:
+# the owner wants every ground considered.
+# shortcut: straight-line walk-in, no route data; upgrade to a pathing check (or a nearer landing) when a bot is seen stuck on a long walk.
+LONG_WALK = 25000
 
 # The maintainer's decisions about sub-zones, applied after the automatic split, in order, and kept across regenerations. Each entry is
 # a dict with "ground" (the ground's name in ZONES or AREAS), an "action" and, for most, "part": the part's automatic name as the review
@@ -1136,10 +1141,14 @@ def main():
     os.makedirs(os.path.dirname(REVIEW_JSON), exist_ok=True)
     with open(REVIEW_JSON, "w", encoding="utf-8", newline="\n") as handle:
         json.dump({"grounds": review, "checks": checks, "overrides": [{k: v for k, v in o.items()} for o in OVERRIDES],
-                   "rule": {"cell": CELL, "halo": HALO, "zBand": Z_BAND, "zLink": Z_LINK, "mergeGap": MERGE_GAP, "mixSame": MIX_SAME, "levelStep": LEVEL_STEP, "maxSpan": MAX_SPAN, "minPart": MIN_PART, "minBand": MIN_BAND}}, handle, indent=0)
+                   "rule": {"longWalk": LONG_WALK, "cell": CELL, "halo": HALO, "zBand": Z_BAND, "zLink": Z_LINK, "mergeGap": MERGE_GAP, "mixSame": MIX_SAME, "levelStep": LEVEL_STEP, "maxSpan": MAX_SPAN, "minPart": MIN_PART, "minBand": MIN_BAND}}, handle, indent=0)
     print("Wrote %s: %d towns, %d zones in %d grounds." % (os.path.relpath(OUT, ROOT), len(towns), sum(1 for l in lines if l.startswith("\t<zone ")), len(review)))
     for problem in problems:
         print("  skipped: " + problem)
+    for ground in review:
+        for part in ground["parts"]:
+            if part["walkToFirstSpot"] > LONG_WALK:
+                print("  WARNING long walk-in: %s is %d from its landing (over %d); straight line, no route data" % (part["name"], part["walkToFirstSpot"], LONG_WALK))
     return 0
 
 

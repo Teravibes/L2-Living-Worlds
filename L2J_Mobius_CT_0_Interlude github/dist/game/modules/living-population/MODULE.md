@@ -61,6 +61,14 @@ ground ("im at Cruma Tower"), never "Cruma Tower: Area 2"; the decision log keep
 (for example "Cruma Tower") is moved at load to the area of that ground that suits its level, or Area 1 (the entrance), and the
 list of moved names is logged once at start.
 
+**By ground, not by area**: deaths and the avoidance after two of them count per ground (two deaths in Area 2 make the bot avoid
+every area of the ground), and parties, clan wars and the clan fit meet by ground. Spots, capacity, crowding and the dry-zone
+avoidance stay per area.
+
+**Long walk-ins**: the generator warns when an area lies more than `LONG_WALK` (25000) from its gatekeeper landing (Imperial Tomb,
+Forge of the Gods, School of Dark Arts, Shrine of Loyalty, Gorgon's Flower Garden) and the review page lists them. They are not
+capped or dropped; the bot walks a straight line from the landing (`// shortcut: straight-line walk-in, no route data`).
+
 **How the areas are cut** (constants at the top of the clustering section of `tools/build_living_zones.py`; the maintainer
 tunes them and regenerates):
 

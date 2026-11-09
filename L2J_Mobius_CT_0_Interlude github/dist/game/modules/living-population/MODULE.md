@@ -731,6 +731,13 @@ Living clans of the server's siege level (`SiegeClanMinLevel`) register for cast
 - **Real players**: a siege with a real player or a real clan in it is left alone.
 - **Saved**: a siege under way and each clan's paper chance are saved in `LivingPopulation-sieges.txt`; after a restart the siege goes on to its end.
 
+## Castle operations (ClanCastleOps)
+A living clan that holds a castle runs it from the clan pass (`ClanCastleDirector`, rules in `ClanCastleRules`):
+- **Cold lord.** Sets the tax rate (within the Seven Signs limit, rested between changes), plans the next manor period from its hunters' levels (seed and crop limits and price range as the chamberlain checks), reinforces the outer gate, inner gate and walls before a siege, and takes the Lord's Crown once. Writes the real castle at once.
+- **Hot lord.** The same decisions through the same calls on the game thread, after the checks the server makes of a player (clan leader, castle rights).
+- **Switch.** `ClanCastleOps` in `config/module.ini` (default `True`); off, the pass skips castles for both. The lord's crown is still never sold from its bag.
+- **Shortcuts.** The hot lord does not walk to the chamberlain first. The last tax change, the planned window, last period's sales and the crown given are kept in memory only: after a restart the tax is the same pick, the window is planned again from the hunters alone, and a lord that lost its crown with the bag gets one more.
+
 ## Clan quests and clan reputation (living clans)
 
 A living clan at level 3 runs Q501 (Alliance Manifesto) and at level 4 Q503 (Seal of Aspiration) with its members, cold, on the live monsters. See specs/clans.md "Built: clan quests". Core change: the module zip alone does not carry it.

@@ -63,6 +63,10 @@ final class OfflineRecommends
 	 */
 	static void pass(Collection<ColdBot> bots, HotColdHandoff handoff)
 	{
+		if (!BotRecommends.enabled())
+		{
+			return;
+		}
 		final long now = System.currentTimeMillis();
 		for (ColdBot bot : bots)
 		{

@@ -53,8 +53,23 @@ public final class BotRecommends
 	{
 	}
 	
+	/** module.ini BotRecommends: off, no bot gives a recommendation, hot or cold. */
+	private static volatile boolean _enabled = true;
+	
 	private BotRecommends()
 	{
+	}
+	
+	/** @param on module.ini BotRecommends */
+	public static void setEnabled(boolean on)
+	{
+		_enabled = on;
+	}
+	
+	/** @return whether bots recommend (module.ini BotRecommends) */
+	static boolean enabled()
+	{
+		return _enabled;
 	}
 	
 	/**
@@ -64,6 +79,10 @@ public final class BotRecommends
 	 */
 	public static void sync(Collection<Hot> hot, HotColdHandoff handoff)
 	{
+		if (!_enabled)
+		{
+			return;
+		}
 		final long now = System.currentTimeMillis();
 		final List<Long> ids = new ArrayList<>();
 		for (Hot entry : hot)

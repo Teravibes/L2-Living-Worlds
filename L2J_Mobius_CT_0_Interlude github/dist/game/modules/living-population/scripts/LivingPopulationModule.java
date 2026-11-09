@@ -228,6 +228,7 @@ public class LivingPopulationModule implements GameModule
 			Math.max(0, context.config().getInt("ResentAvoidOfferAbove", 15)), //
 			Math.max(0.0, context.config().getDouble("TrustOfferWeight", 2.0)), //
 			Math.max(0.0, context.config().getDouble("TrustClanBonusPercent", 20.0))));
+		org.l2jmobius.gameserver.livingpop.BotRecommends.setEnabled(context.config().getBoolean("BotRecommends", true));
 		// Living Relationships phase 5 (FPC-415): free living chat in shout, off by default.
 		LivingPopulationManager.getInstance().setChatter(new LivingChatter.Settings( //
 			!context.config().getBoolean("LivingShoutEventsOnly", false), //

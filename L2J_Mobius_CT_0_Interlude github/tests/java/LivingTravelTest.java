@@ -35,6 +35,7 @@ import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
 import org.l2jmobius.gameserver.livingpop.ClanLife;
 import org.l2jmobius.gameserver.livingpop.ColdFishing;
+import org.l2jmobius.gameserver.livingpop.FishRewards;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdCursed;
@@ -131,6 +132,7 @@ public class LivingTravelTest
 		testRaids();
 		testRaidPhases();
 		testColdFishing();
+		testFishRewards();
 		testRaidStats();
 		testGearCrafting();
 		testGearOrders();
@@ -2274,6 +2276,75 @@ public class LivingTravelTest
 		final ColdFishing.Trip few = ColdFishing.trip(40, 3_600_000L, 5, table, new Random(1));
 		check("it stops when the lures run out", few.casts() == 5);
 		check("the fish caught are those of its expertise level and the next ones (14 +/- 1 at level 40)", hour.caught().keySet().stream().allMatch(id -> (id >= 6413) && (id <= 6415)));
+	}
+
+	private static void testFishRewards() throws Exception
+	{
+		// The data as the files have it: a green fish opens into 6 oil (27.6) or a gem (16.56); oil exchanges 1 to 1; Expand Inventory 1 costs 4000 proofs at level 10.
+		final String skills = "<list><skill id=\"2190\" levels=\"2\"><table name=\"#itemConsumeId\">6411 6412</table><effects><effect name=\"RestorationRandom\"><items>"
+			+ "<value level=\"1\"><item chance=\"27.6\"><item id=\"6908\" count=\"6\"/></item><item chance=\"16.56\"><item id=\"6913\" count=\"1\"/></item></value>"
+			+ "<value level=\"2\"><item chance=\"30\"><item id=\"6908\" count=\"6\"/></item></value></items></effect></effects></skill></list>";
+		final String sell = "<list><item><ingredient count=\"1\" id=\"6908\"/><production count=\"1\" id=\"7609\"/></item><item><ingredient count=\"1\" id=\"6913\"/><production count=\"10\" id=\"7609\"/></item>"
+			+ "<item><ingredient count=\"150\" id=\"8356\"/><ingredient count=\"15000\" id=\"57\"/><production count=\"1\" id=\"6924\"/></item></list>";
+		final Map<Integer, List<FishRewards.Group>> opens = FishRewards.parseOpens(new java.io.ByteArrayInputStream(skills.getBytes()));
+		final Map<Integer, Long> proofs = FishRewards.parseExchange(new java.io.ByteArrayInputStream(sell.getBytes()));
+		check("the fish openings and the guild's one for one exchanges are read (a recipe that costs adena is not an exchange)", (opens.get(6411).size() == 2) && (opens.get(6412).get(0).chance() == 30.0) && (proofs.size() == 2) && (proofs.get(6913) == 10L));
+		final Map<Integer, List<FishRewards.Step>> steps = Map.of(FishRewards.INVENTORY_SKILL, List.of(new FishRewards.Step(1372, 1, 10, 4000L), new FishRewards.Step(1372, 2, 20, 8000L)));
+		final FishRewards.Data data = new FishRewards.Data(opens, proofs, steps);
+		final Map<Integer, Integer> known = new java.util.TreeMap<>();
+		final FishRewards.Step first = FishRewards.target(data, known, 12);
+		check("a proof is worth the slots of the expansion it saves for (6 slots at 100000 over 4000 proofs: 150 adena)", (first.level() == 1) && (FishRewards.proofValue(first) == 150L) && (FishRewards.target(data, known, 9) == null));
+		check("the exchange rule: oil (1 proof, sells for 25) goes to the guild at 150 a proof, and is sold when the proof is worth 20", FishRewards.exchanges(1, 25, 150) && !FishRewards.exchanges(1, 25, 20) && !FishRewards.exchanges(0, 0, 150));
+		final java.util.function.IntToLongFunction price = id -> (id == 6411) ? 69L : (id == 6908) ? 25L : (id == 6913) ? 120L : 0L;
+		check("a fish is opened when its oil and gems are worth more, as proofs, than the fish sold (not at a proof worth 2)", FishRewards.opens(data, 6411, price, 150L) && !FishRewards.opens(data, 6411, price, 2L));
+		final FishRewards.Data chest = new FishRewards.Data(Map.of(6492, List.of(new FishRewards.Group(50.0, Map.of(7609, 8L)))), Map.of(), Map.of());
+		check("a treasure chest that gives proofs is opened when the proofs are worth more than the chest sold", FishRewards.opens(chest, 6492, id -> 153L, 150L) && !FishRewards.opens(chest, 6492, id -> 153L, 0L));
+		final Map<Integer, Long> held = new java.util.TreeMap<>(Map.of(6411, 4000L, 6908, 10L));
+		final FishRewards.Bag bag = new FishRewards.Bag()
+		{
+			@Override
+			public long held(int id)
+			{
+				return held.getOrDefault(id, 0L);
+			}
+			
+			@Override
+			public void take(int id, long n)
+			{
+				held.merge(id, -n, Long::sum);
+			}
+			
+			@Override
+			public void give(int id, long n)
+			{
+				held.merge(id, n, Long::sum);
+			}
+		};
+		final FishRewards.Result done = FishRewards.visit(data, bag, price, known, 12, true, List.of(6411, 6908), new Random(3));
+		check("a visit opens the fish, exchanges what they gave and learns Expand Inventory 1 when the proofs reach 4000 (" + done + ")", (done.opened().get(6411) == 4000L) && (done.proofs() > 4000L) && (known.get(1372) == 1) && (done.learned().size() == 1) && (held.get(7609) >= 0L) && (FishRewards.slots(known, 1372) == 6));
+		final Map<Integer, Integer> none = new java.util.TreeMap<>();
+		final Map<Integer, Long> small = new java.util.TreeMap<>(Map.of(6908, 10L));
+		final FishRewards.Result sold = FishRewards.visit(data, new FishRewards.Bag()
+		{
+			@Override
+			public long held(int id)
+			{
+				return small.getOrDefault(id, 0L);
+			}
+			
+			@Override
+			public void take(int id, long n)
+			{
+				small.merge(id, -n, Long::sum);
+			}
+			
+			@Override
+			public void give(int id, long n)
+			{
+				small.merge(id, n, Long::sum);
+			}
+		}, price, none, 12, false, List.of(6908), new Random(3));
+		check("a bot whose bag is not crowded and holds no proofs only sells its oil", !sold.any() && (small.get(6908) == 10L) && none.isEmpty());
 	}
 
 	private static void testRaidStats()

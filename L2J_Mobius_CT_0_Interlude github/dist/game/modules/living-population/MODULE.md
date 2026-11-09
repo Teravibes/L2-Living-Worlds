@@ -517,6 +517,13 @@ A bot setting off from a town to hunt goes fishing instead, `BotFishingPercent` 
 - When the trip ends (or the server restarts mid-trip) the bot walks back to its town, where the fish are sold or stored on the usual town visit. A bot invited into a player's party stops fishing and hunts with them.
 - The town traders do not buy fish: bots sell them to the NPC vendor, so fish never fill the town stock. A store shows at most one kind of fish (for fish already in a town's stock).
 
+## Fishing rewards (BotFishingRewards)
+Fishing (`BotFishingPercent`) catches fish and treasure chests; what they are worth is read from the data (`FishRewards`): they open by double click into oil, scales, gems or bones, the Fishing Guild member exchanges those for Proofs of Catching a Fish (multisell 009), and the proofs buy Expand Inventory and Expand Storage (+6 bag or warehouse slots a level, `fishingSkillTree.xml`).
+- **Cold.** On a town visit (`ColdLife.fishingGuild`) a bot opens a catch and exchanges what it gets only when that is worth more than selling it (a proof counts as the next expansion's value, 100,000 adena a slot, spread over its price in proofs) and only when its bag is crowded or it already holds proofs, then learns the levels its proofs pay for. Proofs are never sold.
+- **Hot.** The live character settles it the same way on the row at its town visit (it does not walk to the guild member). The Proofs ride with it: `HotColdHandoff.mirrorProofs` keeps the live count equal to the row's. A hot bot sent to a fishing spot walks there first, and gives the trip up after 10 minutes.
+- **Switch.** `BotFishingRewards` in `config/module.ini` (default `True`); off, catches are only sold (proofs it already holds stay).
+- **Shortcuts.** Every town counts as having a Fishing Guild member; the skill conditions (10 free slots, 80% weight) are not checked; the slot value is one constant, not a per bot figure; proofs are kept forever by a bot below level 10 or with every level learned; a failed data read caches empty data until a restart.
+
 ## Cursed weapons (Zariche, Akamanah)
 
 Cold bots take part: before this, only a live player's kill could drop one, so nobody saw them. Turn the drop rate up with `CursedWeaponDropRate` in `config/General.ini` to test.

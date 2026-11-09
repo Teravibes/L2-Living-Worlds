@@ -135,6 +135,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ClanGoals.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanHooks.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdFishing.java"
+	"java/org/l2jmobius/gameserver/livingpop/FishRewards.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanQuests.java"
 	"java/org/l2jmobius/gameserver/livingpop/GearCrafting.java"
 	"java/org/l2jmobius/gameserver/livingpop/GearOrders.java"

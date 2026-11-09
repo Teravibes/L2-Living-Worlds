@@ -208,6 +208,7 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setExtraMonsters(chancesOf(context.config().getString("ZoneExtraMonsterChances", "0.15,0.075,0.04,0.02,0.01")));
 		LivingPopulationManager.getInstance().setRotationWindow(context.config().getInt("ZoneRotationWindowSeconds", 60));
 		LivingPopulationManager.getInstance().setShotModel(context.config().getBoolean("ShotsFromHits", true), context.config().getDouble("MeleeAttackSeconds", 1.4), context.config().getDouble("BowAttackSeconds", 2.4), context.config().getDouble("CastSeconds", 2.2));
+		org.l2jmobius.gameserver.livingpop.BotPartyRooms.setEnabled(context.config().getBoolean("PartyRooms", true));
 		LivingSupplies.setArrowBatch(context.config().getLong("ArrowBatch", 2000L));
 		LivingPopulationManager.getInstance().setTownStockShops(context.config().getBoolean("TownStockShops", true));
 		LivingPopulationManager.getInstance().setFishing(context.config().getInt("BotFishingPercent", 5), context.config().getInt("BotFishingMinutes", 60), context.config().getInt("BotFishingChampionshipCatches", 20));

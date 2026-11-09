@@ -339,6 +339,12 @@ dropped on the bot's next town visit. The text below describes the book for ques
   party rests together. Each member's own time is evened out over spans. A party with a member hot, away or in another zone stays
   on the kill-rate sharing above. The limits are listed in `ColdParty`'s class comment.
 
+## Party rooms (PartyRooms)
+- **Hot.** A live bot with no party that wants one stands in the server's party matching waiting list (a player invites it by name). A live bot that leads a party with seats open keeps a real party room; a player who joins it gets the stock party invite from the bot. Rules in `PartyRoomRules`, window calls in `BotPartyRooms`, run from the hot sync. A room stays open through a short break (4 passes), closes for a dead leader, and the bot leaves the window when it cools.
+- **Cold.** Nothing: a cold bot is not a character in the world, so it cannot be listed. It becomes listed when it goes hot.
+- **Switch.** `PartyRooms` in `config/module.ini` (default `True`). Off: the sync takes every live bot out of the window and closes its room.
+- **Shortcuts.** A joiner is asked once per room, not again after a decline; cold bots are not in the window.
+
 ## Crafters, crystals and goals
 
 - **Every crafter.** Every Artisan, Warsmith and Maestro bot crafts at its own level, not only Sateya. Each picks a

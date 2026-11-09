@@ -64,8 +64,17 @@ public final class BotPartyRooms
 	 * shortcut: a joiner is asked once per room, not again after a decline; upgrade to a re-ask after a few minutes if players report missing it. */
 	private static final Map<Integer, Integer> INVITED = new HashMap<>();
 	
+	/** module.ini PartyRooms: off, the sync only takes bots out of the party window. */
+	private static volatile boolean _enabled = true;
+	
 	private BotPartyRooms()
 	{
+	}
+	
+	/** @param on module.ini PartyRooms */
+	public static void setEnabled(boolean on)
+	{
+		_enabled = on;
 	}
 	
 	/**
@@ -75,6 +84,14 @@ public final class BotPartyRooms
 	 */
 	public static synchronized void sync(Collection<Hot> hot)
 	{
+		if (!_enabled)
+		{
+			for (Hot entry : hot)
+			{
+				withdraw(entry.player()); // switched off: out of the waiting list, rooms closed
+			}
+			return;
+		}
 		final Set<Integer> seen = new HashSet<>();
 		for (Hot entry : hot)
 		{

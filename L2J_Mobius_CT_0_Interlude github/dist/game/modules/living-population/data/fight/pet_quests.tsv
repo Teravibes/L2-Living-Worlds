@@ -45,3 +45,9 @@ quest_id	quest_name	quest_run	task	kind	npc_id	npc_name	npc_spawns	spawn_at	give
 420	Little Wing	yes	9	hunt							20202	3831	20	1.0	1		has 3830	T:47544,152757,0:1711218:20202=2							
 420	Little Wing	yes	10	talk	30752	Shamhai	Giran/GiranNPCs@64001,126486,-2016			3831:19;3830:1															
 420	Little Wing	yes	11	talk	30747	Mimyu	Others/23_19@110395,41625,-4619	30747@110395,41625,-4619		3831:1									done	3500:1	0	0			
+421	Little Wing's Big Adventure	yes	1	talk	30610	Cronos	Hunters/HuntersNPCs@117866,76483,-2692																		
+421	Little Wing's Big Adventure	yes	2	talk	30747	Mimyu	Others/23_19@110395,41625,-4619	30747@110395,41625,-4619																	
+421	Little Wing's Big Adventure	yes	3	talk	30747	Mimyu	Others/23_19@110395,41625,-4619	30747@110395,41625,-4619	4325:4																
+421	Little Wing's Big Adventure	yes	4	hunt							27185;27186;27187;27188		4	1	1			P:113356,93848,-2072:76028359:27185=1;27186=1;27187=1;27188=1							
+421	Little Wing's Big Adventure	yes	5	talk	30747	Mimyu	Others/23_19@110395,41625,-4619	30747@110395,41625,-4619																	
+421	Little Wing's Big Adventure	yes	6	talk	30747	Mimyu	Others/23_19@110395,41625,-4619	30747@110395,41625,-4619		3500:1									done	4422:1	0	0			

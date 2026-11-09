@@ -3640,7 +3640,7 @@ public final class ColdLife
 	public static boolean wantsFragments(ColdBot bot, long now)
 	{
 		final DimensionalRifts.Rules rules = _riftRules;
-		return (rules != null) && (now >= bot.getFragmentRestUntil()) && riftMinded(bot) && DimensionalRifts.wantsFragments(rules, bot.getLevel(), bot.getItems().held(DimensionalRifts.FRAGMENT));
+		return (rules != null) && DimensionalRifts.runs() && (now >= bot.getFragmentRestUntil()) && riftMinded(bot) && DimensionalRifts.wantsFragments(rules, bot.getLevel(), bot.getItems().held(DimensionalRifts.FRAGMENT));
 	}
 
 	/** The lowest and highest quester trait (questerTrait): how much less (or more) than hunting a side quest may pay a bot an hour and still be taken. */
@@ -6066,7 +6066,7 @@ public final class ColdLife
 			return keep;
 		}
 		final long fragments = held.getOrDefault(DimensionalRifts.FRAGMENT, 0L);
-		if ((fragments > 0L) && DimensionalRifts.keepsFragments(bot.getLevel()))
+		if ((fragments > 0L) && DimensionalRifts.runs() && DimensionalRifts.keepsFragments(bot.getLevel()))
 		{
 			keep.put(DimensionalRifts.FRAGMENT, fragments); // never sold: they pay the Dimensional Rift entry
 		}

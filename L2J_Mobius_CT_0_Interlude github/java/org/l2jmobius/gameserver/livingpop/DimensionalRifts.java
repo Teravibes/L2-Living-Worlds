@@ -41,6 +41,19 @@ public final class DimensionalRifts
 	/** Anakazel of each area 1-6 (DimensionalRift.xml, room 9). */
 	public static final List<Integer> BOSSES = List.of(25333, 25334, 25335, 25336, 25337, 25338);
 	public static final List<String> NAMES = List.of("Recruit", "Soldier", "Officer", "Captain", "Commander", "Hero");
+	/** Whether bots run the rift and go for fragments (module.ini BotDimensionalRift); a run already under way finishes. */
+	private static volatile boolean _runs = true;
+
+	public static void setRuns(boolean on)
+	{
+		_runs = on;
+	}
+
+	public static boolean runs()
+	{
+		return _runs;
+	}
+
 	/** The chance, at each director check, that a party able to enter an area does (the rift is rare: a party-level choice). */
 	public static final double RUN_CHANCE = 0.05;
 

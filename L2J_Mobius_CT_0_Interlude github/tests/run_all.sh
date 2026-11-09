@@ -85,6 +85,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/LivingChatter.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingLines.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanLife.java"
+	"java/org/l2jmobius/gameserver/livingpop/ClanCastleRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/Crafters.java"
 	"java/org/l2jmobius/gameserver/livingpop/Crystallizer.java"
 	"java/org/l2jmobius/gameserver/livingpop/GoalRoute.java"

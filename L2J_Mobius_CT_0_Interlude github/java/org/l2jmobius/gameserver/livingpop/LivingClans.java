@@ -282,6 +282,20 @@ public final class LivingClans
 	private final ClanWars _wars; // wars, peaces, skirmishes and alliances (Phase 6)
 	private final Map<Long, Flight> _inFlight = new ConcurrentHashMap<>(); // hot bots whose founding or join waits on the game thread
 	private final ClanGoalDirector _goals;
+	private final ClanCastleDirector _castles;
+
+	/** @param on module.ini ClanCastleOps: whether the clan pass runs the castle lords' tax, manor, door and crown work */
+	public static void setCastleOps(boolean on)
+	{
+		ClanCastleDirector.setEnabled(on);
+	}
+
+	/** @param on module.ini CastleMercenaries: whether a lord posts mercenary tickets in its keep before a siege */
+	public static void setCastleMercenaries(boolean on)
+	{
+		ClanCastleDirector.setMercenaries(on);
+	}
+
 	private volatile RaidDirector _raids; // the raid director the last pass saw, for the bosses' names in the tools
 
 	/** A hot founding (its clan name, crest and the leader's gear class) or a join ({@link #JOINING}) still waiting on the game thread. */
@@ -300,6 +314,7 @@ public final class LivingClans
 		_random = random;
 		_dao = dao;
 		_goals = new ClanGoalDirector(this, _book.ledger(), dao, random);
+		_castles = new ClanCastleDirector(this, dao);
 		_wars = new ClanWars(this, random, dao);
 	}
 
@@ -493,6 +508,7 @@ public final class LivingClans
 			levelUp(bots, byChar);
 			_raids = (host == null) ? null : host.raids();
 			_goals.pass(now, bots, byChar, host);
+			_castles.pass(now, bots, byChar);
 			crests();
 			officers(byChar);
 			subUnits(byChar);
@@ -538,6 +554,11 @@ public final class LivingClans
 		if (clanId == null)
 		{
 			return;
+		}
+		final Clan lord = ClanTable.getInstance().getClan(clanId);
+		if ((lord != null) && (lord.getCastleId() > 0) && (lord.getLeaderId() == bot.getCharId()) && (held.getOrDefault(ClanCastleDirector.CROWN, 0L) > 0L))
+		{
+			keep.merge(ClanCastleDirector.CROWN, held.get(ClanCastleDirector.CROWN), Math::max); // the lord's crown is never sold
 		}
 		final Map<Integer, Long> wants = WANTS.getOrDefault(clanId, Map.of());
 		final boolean share = GOALS.shareGear() && (context.gear() != null);
@@ -2444,7 +2465,7 @@ public final class LivingClans
 	}
 
 	/** @return the bot's live character while it is hot, or null */
-	private static Player live(ColdBot bot)
+	static Player live(ColdBot bot)
 	{
 		return bot.isHotLock() ? PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId()) : null;
 	}
@@ -3126,7 +3147,7 @@ public final class LivingClans
 	}
 
 	/** @return whether the character is still the bot's live one and in the world (a cooled bot's character is deleted) */
-	private static boolean stillLive(ColdBot bot, Player player)
+	static boolean stillLive(ColdBot bot, Player player)
 	{
 		return bot.isHotLock() && (PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId()) == player) && (World.getInstance().getPlayer(player.getObjectId()) == player);
 	}

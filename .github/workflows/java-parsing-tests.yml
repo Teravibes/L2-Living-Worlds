@@ -194,6 +194,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/LivingChatter.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingLines.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanLife.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ClanCastleRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanGoals.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanHooks.java" \
             "java/org/l2jmobius/gameserver/livingpop/Crafters.java" \

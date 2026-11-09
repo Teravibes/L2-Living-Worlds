@@ -106,6 +106,7 @@ public class ColdBot
 	private volatile double _potionRate = -1.0; // potions an hour it last needed in its zone (-1 = none yet); not saved
 	private volatile double _potionUse = -1.0; // potions an hour it chose to drink after weighing them against resting (-1 = not worked out yet); not saved
 	private volatile long _potionPrice; // adena one unit of potion costs it now (0 = unknown); not saved
+	private volatile String _rateZone; // the zone the averaged supply rates came from; not saved
 	private volatile double _shotsPerKill; // zone model: shots a kill takes it with its real skills and shot kind (0 = none yet); not saved
 	private volatile double _kills;
 	private volatile long _adenaEarned;
@@ -180,6 +181,64 @@ public class ColdBot
 	public void setShotsPerKill(double perKill)
 	{
 		_shotsPerKill = Math.max(0.0, perKill);
+	}
+
+	// shortcut: a hot bot's real fights do not feed these rates (as on main), so a long hot stay keeps the last cold average; upgrade by mixing the hot fights' kills, potions and shots in.
+	/** The hunting time the supply rates (kills a minute, potions an hour wanted and drunk, shots a kill) average over: a span of this many hours moves a rate about two thirds of the way. */
+	public static final double RATE_AVERAGE_HOURS = 1.0; // 60 minutes
+
+	// shortcut: 0 (or below) reads as unset, so a true average of 0 is re-seeded by the next span; and a tiny first span seeds the average and is only diluted by later ones. Upgrade with an explicit 'seeded' flag if either matters.
+	/** @return the running average after a span: the old value moved toward the span's by the span's hours against {@link #RATE_AVERAGE_HOURS}; the span's own when there is no old value */
+	static double mixed(double old, double span, double spanHours, boolean unset)
+	{
+		return unset ? span : (old + ((span - old) * (1.0 - Math.exp(-Math.max(0.0, spanHours) / RATE_AVERAGE_HOURS))));
+	}
+
+	/**
+	 * Called before a hunting span's rates are mixed: a bot that hunts another zone than its averages came from starts them fresh (as the setters' reset values).
+	 * // shortcut: only a zone change reseeds, not a level-up inside the zone; upgrade if the stock lags a big level jump.
+	 */
+	public void reseedRatesFor(String zone)
+	{
+		if ((zone != null) && !zone.equals(_rateZone))
+		{
+			_rateZone = zone;
+			setKillRate(0.0);
+			setShotsPerKill(0.0);
+			setPotionRate(0.0);
+			setPotionUse(-1.0);
+			setIncomeRate(0.0);
+		}
+	}
+
+	/** As {@link #setIncomeRate}, but a hunting span moves the average (0, as after a reset, takes the span's value); the same average as the kill rate so adena a kill stays consistent. */
+	public void mixIncomeRate(double adenaPerHour, double spanHours)
+	{
+		_incomeRate = Math.max(0.0, mixed(_incomeRate, adenaPerHour, spanHours, _incomeRate <= 0.0));
+	}
+
+	/** As {@link #setShotsPerKill}, but a hunting span moves the average (0, as after a reset, takes the span's value). */
+	public void mixShotsPerKill(double perKill, double spanHours)
+	{
+		_shotsPerKill = Math.max(0.0, mixed(_shotsPerKill, perKill, spanHours, _shotsPerKill <= 0.0));
+	}
+
+	/** As {@link #setPotionUse}, but a hunting span moves the average (below 0, as before the first span, takes the span's value). */
+	public void mixPotionUse(double perHour, double spanHours)
+	{
+		_potionUse = Math.max(0.0, mixed(_potionUse, perHour, spanHours, _potionUse < 0.0));
+	}
+
+	/** As {@link #setPotionRate}, but a hunting span moves the average (0 or below, as after a reset, takes the span's value). */
+	public void mixPotionRate(double perHour, double spanHours)
+	{
+		_potionRate = Math.max(0.0, mixed(_potionRate, perHour, spanHours, _potionRate <= 0.0));
+	}
+
+	/** As {@link #setKillRate}, but a hunting span moves the average (0, as after a reset, takes the span's value). */
+	public void mixKillRate(double killsPerMinute, double spanHours)
+	{
+		_killRate = Math.max(0.0, mixed(_killRate, killsPerMinute, spanHours, _killRate <= 0.0));
 	}
 
 	/** @return adena an hour the last stretch of hunting earned (kills and loot), or 0 before it has one */

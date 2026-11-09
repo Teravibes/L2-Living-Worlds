@@ -4159,6 +4159,14 @@ public class LivingPopulationManager
 				continue;
 			}
 
+			// Cold sim 4.0 keeps the supply rates as a running average of its hunting spans: a resolve that is not hunting (travelling, in town) runs the 2.0 model below only for
+			// the economy, and must not overwrite them with 2.0 numbers (or 0), or the shop in town sees other targets than the plan in the field did.
+			final boolean keepRates = fourHunts && (huntedMs == 0L);
+			final double keptKill = bot.getKillRate();
+			final double keptShots = bot.getShotsPerKill();
+			final double keptPotionRate = bot.getPotionRate();
+			final double keptPotionUse = bot.getPotionUse();
+			final double keptIncome = bot.getIncomeRate();
 			// This bot's own kill rate: its stats against the average monster of the zone it hunts (the flat rate when the model is off).
 			final java.util.function.IntToDoubleFunction perKillAt = level ->
 			{
@@ -4332,6 +4340,14 @@ public class LivingPopulationManager
 
 			bot.setLastResolvedAt(now);
 			bot.setNextResolveAt(now + _config.resolveIntervalMs());
+			if (keepRates)
+			{
+				bot.setKillRate(keptKill);
+				bot.setShotsPerKill(keptShots);
+				bot.setPotionRate(keptPotionRate);
+				bot.setPotionUse(keptPotionUse);
+				bot.setIncomeRate(keptIncome); // adena a kill is income over the kill rate: both stay the averages
+			}
 			bot.setUpdatedAt(now);
 			_dao.update(bot);
 			resolved++;
@@ -8241,6 +8257,10 @@ public class LivingPopulationManager
 	private long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour)
 	{
 		final double kills = result.killCount();
+		if (zone != null)
+		{
+			bot.reseedRatesFor(zone.name()); // another zone than the averages came from: they start fresh
+		}
 		long huntAdena = 0L;
 		// Experience: the server's own per kill, with the director's pressure and the named bots' bonus as 2.0 applied them.
 		final double exp = result.exp() * PopulationDirector.pressure(bot.getLevel(), targetLevel, directorParams) * ColdSeedPlan.expBonus(bot.getName(), bot.getLevel(), topLevel);
@@ -8271,9 +8291,9 @@ public class LivingPopulationManager
 			final double perKill = (bot.getShotsPerKill() > 0.0) ? bot.getShotsPerKill() : economyParams.soulshotsPerKill();
 			final long wanted = bot.isRewardClaimed() ? Math.max(result.shots(), Math.round(kills * Math.max(0.0, perKill))) : result.shots();
 			_shotDemand.record((recipe == null) ? bot.getTown() : recipe.saleTown(), shot, result.shots(), wanted, now);
-			if (zone != null)
+			if ((zone != null) && (result.shots() > 0.0) && (bot.getSoulshots() > 0L)) // a span without shots, or one that emptied the bag (ColdLoop caps the shots by it), says too little about shots a kill
 	{
-		bot.setShotsPerKill(result.shots() / kills);
+		bot.mixShotsPerKill(result.shots() / kills, huntedMs / 3_600_000.0); // a running average, so one short span cannot swing the shot stock
 	}
 			ColdLife.useArrows(bot, kills, result.shots() / kills);
 		}
@@ -8313,11 +8333,11 @@ public class LivingPopulationManager
 		{
 			needs.putAll(reagentProbe(bot, zone, kills, huntedMs, needs.keySet()));
 			bot.setCrystalNeeds(needs);
-			bot.setPotionUse(result.potions() / hours);
-			bot.setPotionRate(result.potionsWanted() / hours);
+			bot.mixPotionUse(result.potions() / hours, hours); // the supply rates are a running average over about an hour of hunting
+			bot.mixPotionRate(result.potionsWanted() / hours, hours);
 			bot.tallyCold(result.killCount(), result.fightMs(), result.restMs(), result.walkMs(), result.searchMs());
 			bot.tallyColdKills(result.kills()); // 3.0: its stock follows what its fights reached for, with or without one in the bag
-			bot.setKillRate(kills / Math.max(1e-9, huntedMs / 60_000.0));
+			bot.mixKillRate(kills / Math.max(1e-9, huntedMs / 60_000.0), hours);
 		}
 		// The items its kills dropped: gear it may wear, the rest to its bag (or the town's stock, or its loot's worth).
 		final long worthBefore = bot.getItemsWorth();
@@ -8366,7 +8386,7 @@ public class LivingPopulationManager
 		huntAdena += Math.max(0L, bot.getItemsWorth() - worthBefore);
 		if (zone != null)
 		{
-			bot.setIncomeRate(huntAdena / hours);
+			bot.mixIncomeRate(huntAdena / hours, hours);
 		}
 		// Where it stands now, and what it carries into the next span.
 		bot.setX(result.x());

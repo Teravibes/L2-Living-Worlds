@@ -107,6 +107,7 @@ public class LivingTravelTest
 	public static void main(String[] args) throws Exception
 	{
 		testSaleReservationsAndAmmo();
+		testSmoothedHuntRates();
 		testCatalogParse();
 		testColdCursed();
 		testGearSources();
@@ -267,6 +268,44 @@ public class LivingTravelTest
 	private static SupplyPlanner.Prices prices()
 	{
 		return new SupplyPlanner.Prices(90L, 7L, 400L, 0L);
+	}
+
+	private static void testSmoothedHuntRates() throws Exception
+	{
+		final ColdBot runner = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		runner.mixPotionRate(180.0, 0.5);
+		runner.mixKillRate(6.0, 0.5);
+		runner.mixShotsPerKill(3.0, 0.5);
+		runner.mixPotionUse(100.0, 0.5);
+		check("the first span after a reset or a restart gives the rates as they are", (runner.getPotionRate() == 180.0) && (runner.getKillRate() == 6.0) && (runner.getShotsPerKill() == 3.0) && (runner.getPotionUse() == 100.0));
+		runner.mixPotionRate(0.0, 10.0 / 3600.0);
+		check("a ten second span of nothing barely moves the potions an hour (180 stays above 179.5)", runner.getPotionRate() > 179.5);
+		runner.mixKillRate(0.0, 10.0 / 3600.0);
+		check("and the kills a minute (6 stays above 5.98)", runner.getKillRate() > 5.98);
+		runner.mixPotionRate(0.0, 5.0);
+		check("five hours of nothing takes it nearly all the way down", runner.getPotionRate() < 2.0);
+		runner.mixPotionUse(0.0, 1.0);
+		check("an hour moves it 63 percent of the way (100 to 36.8)", Math.abs(runner.getPotionUse() - 36.79) < 0.05);
+		runner.setPotionRate(0.0);
+		runner.setKillRate(0.0);
+		runner.setShotsPerKill(0.0);
+		runner.mixPotionRate(50.0, 1.0 / 3600.0);
+		runner.mixKillRate(2.0, 1.0 / 3600.0);
+		runner.mixShotsPerKill(4.0, 1.0 / 3600.0);
+		final ColdBot zoned = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		zoned.reseedRatesFor("Near Woods");
+		zoned.mixKillRate(4.0, 1.0);
+		zoned.mixIncomeRate(4_000.0, 1.0);
+		zoned.mixKillRate(2.0, 0.5);
+		zoned.mixIncomeRate(2_000.0, 0.5);
+		check("income an hour averages with the kills a minute, so adena a kill stays 16.67", Math.abs((zoned.getIncomeRate() / (zoned.getKillRate() * 60.0)) - (1000.0 / 60.0)) < 1e-9);
+		zoned.reseedRatesFor("Near Woods");
+		check("the same zone keeps its averages", zoned.getKillRate() > 2.0);
+		zoned.reseedRatesFor("Far Hills");
+		zoned.mixKillRate(7.0, 10.0 / 3600.0);
+		zoned.mixPotionUse(5.0, 10.0 / 3600.0);
+		check("a new zone starts the averages fresh: a ten second span gives its own value", (zoned.getKillRate() == 7.0) && (zoned.getPotionUse() == 5.0) && (zoned.getIncomeRate() == 0.0));
+		check("the plain setters still reset to 0, and the next span then starts fresh", (runner.getPotionRate() == 50.0) && (runner.getKillRate() == 2.0) && (runner.getShotsPerKill() == 4.0));
 	}
 
 	private static ColdLife.Context context(int afkChance) throws Exception

@@ -82,7 +82,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	private volatile List<ShopList> _shopLists;
 	private final boolean _trade;
 	private final int _tierStep;
-	private volatile Set<Integer> _couponWeapons = Set.of(); // Miss Queen's weapons: worn although the GM shop lists none of them
+	private volatile Set<Integer> _couponWeapons = Set.of(); // Miss Queen's weapons: worn although some (the Traveler's Wand) are of the ETC type the gear filter leaves out
 
 	/** A buylist with gear on it and where its merchants stand. */
 	private record ShopList(List<Point> merchants, Map<Integer, Long> prices)
@@ -100,8 +100,8 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	}
 
 	/**
-	 * Lets bots wear Miss Queen's coupon weapons, as players can: the GM shop that decides player gear does not list them
-	 * all, and the Traveler's Wand is a weapon of the "ETC" type, which other gear never is.
+	 * Lets bots wear Miss Queen's coupon weapons, as players can: the Traveler's Wand is a weapon of the "ETC" type, which
+	 * other gear never is.
 	 * @param itemIds her weapons
 	 */
 	public void allowCouponWeapons(Set<Integer> itemIds)
@@ -148,13 +148,14 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 
 	/**
 	 * The one-handed magic weapons of the "ETC" type a player buys at a magic shop (Tome of Blood, Divine Tome, Crucifix of
-	 * Blessing and the like), which the GM shop gear lists leave out: an item a player can trade, not an NPC's or an event's.
+	 * Blessing and the like), which the gear filter leaves out as ETC weapons: an item a player can trade and get from a
+	 * shop, a drop or an exchange, not an NPC's or an event's.
 	 * @param item an item
 	 * @return whether it is one
 	 */
 	private static boolean magicBook(ItemTemplate item)
 	{
-		return (item instanceof Weapon weapon) && (weapon.getItemType() == WeaponType.ETC) && item.isMagicWeapon() && (item.getBodyPart() == BodyPart.R_HAND) && item.isTradeable() && !item.isForNpc() && !item.getName().contains("(Event)") && !FakePlayerGearFilter.isNotPlayerWeapon(item);
+		return (item instanceof Weapon weapon) && (weapon.getItemType() == WeaponType.ETC) && item.isMagicWeapon() && (item.getBodyPart() == BodyPart.R_HAND) && item.isTradeable() && !item.isForNpc() && !item.getName().contains("(Event)") && !FakePlayerGearFilter.isNotPlayerWeapon(item) && FakePlayerGearFilter.isObtainable(item.getId());
 	}
 
 	private static volatile GearRules.Armor ARMOR = GearRules.NO_TABLE;

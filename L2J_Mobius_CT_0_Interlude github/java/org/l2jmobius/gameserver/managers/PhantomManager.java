@@ -5827,7 +5827,7 @@ public class PhantomManager implements IXmlReader
 
 				if (item instanceof Weapon)
 				{
-					// Every GM-approved weapon flagged as magic is valid for the caster loadout, including
+					// Every allowed weapon flagged as magic is valid for the caster loadout, including
 					// one-handed and melee-shaped magic weapons.
 					if (item.isMagicWeapon())
 					{

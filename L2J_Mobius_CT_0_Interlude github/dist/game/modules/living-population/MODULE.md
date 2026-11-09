@@ -206,6 +206,19 @@ exactly what Giran gains, nobody is paid again, and nothing ever moves back.
   visit. With `MerchantCrafting = False` nobody makes shots, so the grocer sells them at their price, as before.
   `TestShotsAtCost = True` (testing only) has every bot buy whatever shots it fires in town at their price.
 
+## Which gear bots may wear
+
+Bots and phantoms never use a GM shop, and no GM shop list decides what they may wear. A piece is allowed when a player can really
+get it and it renders safely. It can be had from a buylist whose merchant stands in the world (castle and clan hall NPCs do not
+count; the Merchant and Blacksmith of Mammon and Miss Queen are put in by scripts and do), a multisell exchange of such a merchant,
+a monster's drop or spoil (raid and epic bosses included), a recipe whose scroll can be had, a quest reward, or the gear a new
+character starts with. The Community Board shop and the test helper Mr. Cat (neither stands in the world) give nothing. It renders
+safely when its own data says it is a weapon or armor with a normal body part (no hair, face or costume item, no rod or flag), a
+real name, not an NPC's, not a quest tool, not a raid jewel (the item skill), not one of the Kamex test weapons (the Lance 1303 and
+Knife 1305 have 30,000 P.Atk) and not a piece known to have no model on some race (Tunic of Mana). The same rule decides the gear
+of living bots (cold and hot) and of the field phantoms: shops, drops, gear sets, appearance and party gear.
+The quest gear list is kept by hand in `PlayerGearRules.QUEST_GEAR`; a test checks it against the quest scripts.
+
 ## Gear rules (`GearRules`)
 
 How a bot chooses its gear the way a player does. **Off by default** (`GearRules = False`): bots then buy as before
@@ -286,10 +299,10 @@ dropped on the bot's next town visit. The text below describes the book for ques
   otherwise it waits and asks again on a later visit. A bot that wears one of her weapons trades it back for a new
   coupon and takes another of the same list when that suits it better, after a class change for example. The coupons
   are listed in `data/quests.xml` (the tool checks the weapons against her multisell lists) and saved with the quests.
-  Every weapon of her lists is allowed, the Traveler's Wand included, though the GM shop lists none of them as gear.
+  Every weapon of her lists is allowed, the Traveler's Wand included, though the gear filter leaves out weapons of the ETC type.
 - **Magic books.** The one-handed magic weapons of the ETC type (Tome of Blood, Divine Tome, Crucifix of Blessing and
   the like, about 40 of them) are gear bots wear too: healers and buffers buy them at the magic shops or pick them up,
-  like any other weapon. Event and NPC items stay out. The GM shop gear lists, which decide all other gear, have none.
+  like any other weapon. Event and NPC items stay out, and so does a book nothing in the world gives.
 - **Not yet.** No trips to another town only to hand in a quest, no delivery or talk quests, nothing above level 25.
 
 ## Real bot parties

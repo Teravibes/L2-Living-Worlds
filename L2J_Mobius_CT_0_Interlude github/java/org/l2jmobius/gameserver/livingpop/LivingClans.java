@@ -273,6 +273,21 @@ public final class LivingClans
 	private final Map<Integer, QuestRun> _runs = new HashMap<>(); // clan -> its clan quest under way (resolver thread only)
 	private final Map<Integer, Long> _questRetryAt = new HashMap<>(); // clan -> no new clan quest before (after a failed run)
 	private final Map<Long, Integer> _academyOf = new HashMap<>(); // bot id -> the clan whose academy it was in at the last pass (so a graduate, cold or hot, is found)
+
+	/** module.ini ClanSkills: off, no clan learns a pledge skill. */
+	private static volatile boolean _clanSkills = true;
+	/** module.ini AcademyGraduates: off, a graduate is not taken into its academy's main pledge (the recruiting pass sees it like any free bot). */
+	private static volatile boolean _graduatesJoin = true;
+
+	/**
+	 * @param skills module.ini ClanSkills: whether a clan learns pledge skills with its reputation
+	 * @param graduates module.ini AcademyGraduates: whether an academy graduate joins the main pledge of its clan
+	 */
+	public static void setClanSkills(boolean skills, boolean graduates)
+	{
+		_clanSkills = skills;
+		_graduatesJoin = graduates;
+	}
 	private final Map<Integer, Integer> _savedReputation = new HashMap<>(); // clan -> its reputation as last saved (the first pass after a start saves none: it was just read)
 	private boolean _questsDirty; // the runs changed since they were last saved
 	private volatile Map<String, ColdQuest.Ground> _questGrounds = Map.of(); // "quest:hunt" -> ground (clan_quest_hunts.tsv)
@@ -496,7 +511,10 @@ public final class LivingClans
 			flush();
 			handIn(bots);
 			graduate(bots, rows);
-			graduatesJoin(bots);
+			if (_graduatesJoin)
+			{
+				graduatesJoin(bots);
+			}
 			saveReputation();
 			levelUp(bots, byChar);
 			_raids = (host == null) ? null : host.raids();
@@ -504,7 +522,10 @@ public final class LivingClans
 			crests();
 			officers(byChar);
 			subUnits(byChar);
-			learnSkills(byChar);
+			if (_clanSkills)
+			{
+				learnSkills(byChar);
+			}
 			_wars.pass(now, bots, (host == null) ? null : host.life());
 			found(now, bots, rows, byChar);
 			leave(bots, byChar);

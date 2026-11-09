@@ -835,6 +835,15 @@ public final class ColdLife
 	/** Whether bots open private stores while they sit in town (module.ini PrivateStores). */
 	private static volatile boolean _privateStores = true;
 
+	/** Whether an idle live crafter opens a dwarven manufacture store (module.ini ManufactureStores; PrivateStores must be on too). */
+	private static volatile boolean _manufactureStores = true;
+
+	/** @param on module.ini ManufactureStores */
+	public static void setManufactureStores(boolean on)
+	{
+		_manufactureStores = on;
+	}
+
 	/** @param on module.ini PrivateStores */
 	public static void setPrivateStores(boolean on)
 	{
@@ -875,7 +884,10 @@ public final class ColdLife
 		}
 		if (crafter)
 		{
-			tendWorkshop(bot, now, context, storage, events);
+			if (_manufactureStores)
+			{
+				tendWorkshop(bot, now, context, storage, events);
+			}
 			return;
 		}
 		final boolean bought = buyIdleShots(bot, town, context, events);

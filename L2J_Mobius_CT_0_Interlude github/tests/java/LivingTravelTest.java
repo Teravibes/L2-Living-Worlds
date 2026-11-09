@@ -3731,6 +3731,17 @@ public class LivingTravelTest
 			}
 		}
 		check("every class-quest hunt maps to an area that lists its monsters when one lies within reach (the unlisted: " + unlisted + ")", unlisted.isEmpty());
+		// Q159 "Protect the Water Source" (levels 12 to 19): its monster is added to a zone a bot of those levels may use (ColdLife.questHuntable's gate), never a newbie ground that ends at 10.
+		final QuestBook book159 = QuestBook.parse(java.nio.file.Files.readString(java.nio.file.Path.of("dist/game/modules/living-population/data/quests.xml")), java.nio.file.Files.readString(java.nio.file.Path.of("dist/game/modules/living-population/data/quest_places.xml")));
+		final int water = 27017;
+		final List<ZoneCatalog.Zone> waterZones = shipped.zones().stream().filter(z -> book159.hunts(z.name()).containsKey(water) || z.monsters().stream().anyMatch(m -> m.npcId() == water)).toList();
+		boolean everyLevel = !waterZones.isEmpty();
+		for (int level = 12; level <= 19; level++)
+		{
+			final int atLevel = level;
+			everyLevel &= waterZones.stream().anyMatch(z -> !z.isStarter() && (atLevel >= (z.minLevel() - 3)) && (atLevel <= z.lastLevel()));
+		}
+		check("Q159's Plague Zombie is huntable at every level 12 to 19 in zones the quest gate allows (" + waterZones.stream().map(ZoneCatalog.Zone::name).toList() + ")", everyLevel && waterZones.stream().noneMatch(ZoneCatalog.Zone::isStarter));
 		check("some quest hunts are fought on real spawns, the rest are drawn from their ground (" + reached + " of " + hunts + " real)", (reached > 0) && (reached < hunts));
 		// FPC-419: a hunt mapped to a zone above the bot's reach (Tanor Canyon, monsters 46 to 51, for a level 40 second-class quest) is drawn where it hunts.
 		final ZoneCatalog.Zone tanor = shipped.zone("Tanor Canyon");

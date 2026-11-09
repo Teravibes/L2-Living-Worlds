@@ -70,6 +70,8 @@ between, and a move to another ground still goes through the gatekeeper.
 every area of the ground), and parties, clan wars and the clan fit meet by ground. Spots, capacity, crowding and the dry-zone
 avoidance stay per area.
 
+**Quest levels**: an area that holds a quest monster keeps the levels its quests serve (its band starts no higher than the quest's lowest level plus 3, within the ground's band, and its monster level reads no lower than the quest's highest minus 5), and a quest monster no zone lists is added to the few zones that together serve its quests' levels. A newbie ground takes a quest monster only for a quest whose lowest level it still reaches. The test compares every quest step and level with origin/main and allows no loss.
+
 **Long walk-ins**: the generator warns when an area lies more than `LONG_WALK` (25000) from its gatekeeper landing (Imperial Tomb,
 Forge of the Gods, School of Dark Arts, Shrine of Loyalty, Gorgon's Flower Garden) and the review page lists them. They are not
 capped or dropped; the bot walks a straight line from the landing (`// shortcut: straight-line walk-in, no route data`).

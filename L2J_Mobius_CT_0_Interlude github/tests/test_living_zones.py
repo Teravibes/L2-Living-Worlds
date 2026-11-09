@@ -26,11 +26,6 @@ def pre_split_names():
     return None if text is None else sorted(z.get("name") for z in ET.fromstring(text).iter("zone"))
 
 
-# Quest steps (quest id, step, level) that origin/main could hunt and the areas cannot, because an area's band is clipped to its own monsters.
-# Known and accepted for now (the owner decides); a new one fails the quest test below.
-KNOWN_LOST_QUEST_LEVELS = {(104, 2, 10), (107, 0, 12), (107, 0, 13), (108, 1, 18), (108, 1, 19), (257, 1, 17), (262, 0, 17), (263, 1, 17), (273, 0, 15), (273, 1, 15), (274, 0, 19), (275, 0, 15), (275, 0, 16), (292, 0, 18), (292, 0, 19), (292, 1, 9), (292, 2, 18), (292, 2, 19), (320, 0, 18)}
-
-
 class LivingZonesTest(unittest.TestCase):
     def test_every_listed_zone_is_in_the_catalog_and_none_hunts_seven_signs_dungeons(self):
         catalog = ET.parse(tool.OUT).getroot()
@@ -124,7 +119,7 @@ class LivingZonesTest(unittest.TestCase):
         finally:
             tool.OVERRIDES[:] = saved
 
-    def test_every_quest_hunt_is_in_a_real_area_and_no_quest_step_lost_a_level_since_main(self):
+    def test_every_quest_hunt_is_in_a_real_area_and_no_quest_step_lost_a_level_since_main_and_q159_is_huntable(self):
         data = ROOT / "dist" / "game" / "modules" / "living-population" / "data"
         zones = reach.zones_of((data / "zones.xml").read_text(encoding="utf-8"))
         hunts = reach.hunts_of((data / "quest_places.xml").read_text(encoding="utf-8"))
@@ -135,6 +130,10 @@ class LivingZonesTest(unittest.TestCase):
         for name, zone in zones.items():
             self.assertEqual(len({reach.island_at(islands, x, y) for x, y in zone[5]}), 1, name + " has spots on more than one land")
         steps = reach.steps_of((data / "quests.xml").read_text(encoding="utf-8"))
+        for key, monsters in steps.items():
+            if key[0] == 159:
+                self.assertEqual(reach.unreachable_levels(zones, hunts, key, monsters), [], "Q159 (levels 12 to 19) cannot be hunted at some level")
+                self.assertFalse(any(zones[z][3] for z in zones if monsters & hunts.get(z, set())), "Q159's monster is added to a newbie ground, which ends at level 10")
         old = old_file("quest_places.xml"), old_file("zones.xml")
         if None in old:
             self.skipTest("origin/main is not available to compare with")
@@ -143,7 +142,7 @@ class LivingZonesTest(unittest.TestCase):
         for key, monsters in steps.items():
             was = set(reach.unreachable_levels(before_zones, before_hunts, key, monsters))
             lost |= {(key[0], key[4], lv) for lv in reach.unreachable_levels(zones, hunts, key, monsters) if lv not in was}
-        self.assertEqual(lost - KNOWN_LOST_QUEST_LEVELS, set(), "quest steps that can no longer be hunted at a level of their range")
+        self.assertEqual(lost, set(), "quest steps that origin/main could hunt at a level of their range and the areas cannot (an area holding a quest monster keeps the levels its quests serve: build_living_zones.serve_quests, build_living_quests)")
 
     def test_every_pre_split_zone_name_is_a_zone_or_a_ground_for_the_bot_row_migration(self):
         names = pre_split_names()

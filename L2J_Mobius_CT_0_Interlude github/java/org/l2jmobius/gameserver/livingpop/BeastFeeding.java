@@ -42,8 +42,22 @@ public final class BeastFeeding
 	private static final int LAST_ID = 21507;
 	private static final double[] GROW = {1.0, 0.4, 0.25};
 
+	private static volatile boolean _enabled = true; // module.ini BotBeastFarm
+
 	private BeastFeeding()
 	{
+	}
+
+	/** @param on module.ini BotBeastFarm: whether bots buy Golden Spice, feed Beast Farm beasts and wear a tamed beast's buffs */
+	public static void setEnabled(boolean on)
+	{
+		_enabled = on;
+	}
+
+	/** @return whether bots feed beasts (module.ini BotBeastFarm) */
+	public static boolean enabled()
+	{
+		return _enabled;
 	}
 
 	/**
@@ -146,7 +160,7 @@ public final class BeastFeeding
 	 */
 	public static long toBuy(boolean nearFarm, double killsPerMinute, double valuePerKill, long price, double ceiling, long held, long adena)
 	{
-		if (!nearFarm || (killsPerMinute <= 0.0) || (price <= 0L) || (ceiling <= 0.0))
+		if (!_enabled || !nearFarm || (killsPerMinute <= 0.0) || (price <= 0L) || (ceiling <= 0.0))
 		{
 			return 0L;
 		}
@@ -166,7 +180,7 @@ public final class BeastFeeding
 	public static boolean feedNow(int npcId, int feedsSoFar, boolean raisedByUs, boolean realPlayerNear, long spices)
 	{
 		final int stage = stage(npcId);
-		if ((stage < 0) || (stage > 2) || realPlayerNear || (spices <= 0L) || (feedsSoFar >= MAX_FEEDS_PER_BEAST))
+		if (!_enabled || (stage < 0) || (stage > 2) || realPlayerNear || (spices <= 0L) || (feedsSoFar >= MAX_FEEDS_PER_BEAST))
 		{
 			return false;
 		}

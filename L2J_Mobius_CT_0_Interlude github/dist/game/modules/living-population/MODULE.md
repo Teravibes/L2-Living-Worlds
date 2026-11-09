@@ -581,6 +581,7 @@ buys Golden Spice (the Feed Seller's price) on a town visit when a tamed beast's
 (never sold, carried across the cold/hot handoff). A hot bot feeds wild Alpen Kookaburra, Buffalo and Cougar beasts with the server's own spice handler (at
 most 4 spices a beast, never one a real player is by, grown beasts it raised are fought); a cold bot (Cold Sim 4.0) eats its spices at the rate a tamed beast does and its body wears the beast's real buffs (the skills of the stock Trained Kookaburra, 16017 for a fighter and 16018 for a mystic, as many as the beast keeps on its owner) while it holds spices; a bot the 2.0 model settles buys none. "Garden of Wild Beasts" is
 not at the farm (Goddard) and is not a farm ground. Not built: Crystal Spice, walking to the Feed Seller (spices are bought with the rest of the town shopping).
+The switch is `BotBeastFarm` in `config/module.ini` (default `True`): off, no bot buys spice (cold or hot), a hot bot feeds no beast, and a cold bot neither eats spices nor wears the beast's buffs; spices already held stay in the bag. Shortcuts: the buff gain a cold bot gets from a tamed beast is a flat 10% more kills, not worked from the buff skills through the combat model; a tamed beast is assumed to last 30 minutes on its spice.
 
 ## Bot fishing
 

@@ -1050,7 +1050,7 @@ public final class ColdLife
 	/** @return whether a cold bot has a tamed beast's buffs now: it holds Golden Spice and hunts a Beast Farm ground (a hot bot has its real beast) */
 	public static boolean beastFed(ColdBot bot, ZoneCatalog catalog)
 	{
-		return !bot.isHotLock() && (bot.getItems().carried().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L) > 0L) && huntsBeastFarm(bot, catalog);
+		return BeastFeeding.enabled() && !bot.isHotLock() && (bot.getItems().carried().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L) > 0L) && huntsBeastFarm(bot, catalog);
 	}
 
 	/**
@@ -1061,7 +1061,7 @@ public final class ColdLife
 	private static void feedColdBeast(ColdBot bot, long elapsedMs, Context context)
 	{
 		final long held = bot.getItems().carried().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L);
-		if (bot.isHotLock() || (held <= 0L) || (elapsedMs <= 0L) || !huntsBeastFarm(bot, context.catalog()))
+		if (!BeastFeeding.enabled() || bot.isHotLock() || (held <= 0L) || (elapsedMs <= 0L) || !huntsBeastFarm(bot, context.catalog()))
 		{
 			return;
 		}

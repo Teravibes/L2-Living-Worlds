@@ -66,6 +66,13 @@ quest) walks there on foot on the real distance, with no trip to town and no gat
 leg a trip from town ends in; a hot bot walks it with its usual route finding). It still goes through town when it has any town
 errand (supplies, selling, gear), is in a party, the next area is farther than a zone walk (`ZoneChooser.WALK_RANGE`) or water lies
 between, and a move to another ground still goes through the gatekeeper.
+**By ground, not by area**: deaths and the avoidance after two of them count per ground (two deaths in Area 2 make the bot avoid
+every area of the ground), and parties, clan wars and the clan fit meet by ground. Spots, capacity, crowding and the dry-zone
+avoidance stay per area.
+
+**Long walk-ins**: the generator warns when an area lies more than `LONG_WALK` (25000) from its gatekeeper landing (Imperial Tomb,
+Forge of the Gods, School of Dark Arts, Shrine of Loyalty, Gorgon's Flower Garden) and the review page lists them. They are not
+capped or dropped; the bot walks a straight line from the landing (`// shortcut: straight-line walk-in, no route data`).
 
 **How the areas are cut** (constants at the top of the clustering section of `tools/build_living_zones.py`; the maintainer
 tunes them and regenerates):

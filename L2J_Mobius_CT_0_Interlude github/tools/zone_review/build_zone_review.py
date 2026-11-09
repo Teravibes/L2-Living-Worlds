@@ -255,7 +255,12 @@ def main():
     page.append("<p class=\"mute\">Boundaries between area pairs in split grounds: %s.</p>" % esc(", ".join("%s %d" % (SIGNAL_TEXT.get(k, k) if "+" not in k else " + ".join(SIGNAL_TEXT[x] for x in k.split("+")), n) for k, n in signals.most_common())))
     proposed = [o for o in data["overrides"] if o.get("proposed")]
     thin = [(g, part) for g in grounds for part in g["parts"] if part["spawns"] < THIN]
-    page.append('<nav><a href="#thin">Thin areas (%d)</a> <a href="#checks">Merged or skipped</a> <a href="#proposed">Proposed overrides (%d)</a></nav>' % (len(thin), len(proposed)))
+    long_walks = [(g, part) for g in grounds for part in g["parts"] if part["walkToFirstSpot"] > rule["longWalk"]]
+    page.append('<nav><a href="#long">Long walks (%d)</a> <a href="#thin">Thin areas (%d)</a> <a href="#checks">Merged or skipped</a> <a href="#proposed">Proposed overrides (%d)</a></nav>' % (len(long_walks), len(thin), len(proposed)))
+    page.append('<h2 id="long">Long walks</h2><p>Areas more than %d from the gatekeeper landing. A bot walks there in a straight line (no route data tells what lies between), so a bot may need long to arrive or get stuck on the way. They stay in the catalog.</p><div class="scroll"><table><tr><th>Area</th><th>Levels</th><th class="n">Walk-in</th></tr>' % rule["longWalk"])
+    for g, part in sorted(long_walks, key=lambda gp: -gp[1]["walkToFirstSpot"]):
+        page.append('<tr><td><a href="#g%d">%s</a></td><td>%d-%d</td><td class="n">%d</td></tr>' % (grounds.index(g), esc(part["name"]), part["minLevel"], part["maxLevel"], part["walkToFirstSpot"]))
+    page.append("</table></div>")
     page.append('<h2 id="thin">Thin areas</h2><p>Areas under %d spawns. They stay in the catalog: a bot that finds one poor simply never picks it (its kills per minute are capped by its respawns, its capacity is at least 3, and its experience, risk and crowding are scored like any zone).</p><div class="scroll"><table><tr><th>Area</th><th>Levels</th><th class="n">Spawns</th><th>Monsters</th></tr>' % THIN)
     for g, part in thin:
         page.append('<tr><td><a href="#g%d">%s</a></td><td>%d-%d</td><td class="n">%d</td><td>%s</td></tr>' % (grounds.index(g), esc(part["name"]), part["minLevel"], part["maxLevel"], part["spawns"], mix_text(part, 4)))

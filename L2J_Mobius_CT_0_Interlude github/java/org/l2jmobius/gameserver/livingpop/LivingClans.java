@@ -303,6 +303,20 @@ public final class LivingClans
 		_wars = new ClanWars(this, random, dao);
 	}
 
+	private volatile java.util.function.UnaryOperator<String> _ground = zone -> zone;
+
+	/** @param ground gives the hunting ground of a zone name: clans, parties and wars meet by ground, not by area */
+	public void setGround(java.util.function.UnaryOperator<String> ground)
+	{
+		_ground = ground;
+	}
+
+	/** @return the ground a zone belongs to (the zone itself when none is known) */
+	public String groundOf(String zone)
+	{
+		return (zone == null) ? null : _ground.apply(zone);
+	}
+
 	public ClanRules.Book book()
 	{
 		return _book;
@@ -1998,7 +2012,7 @@ public final class LivingClans
 			if (ClanRules.isThird(third))
 			{
 				eligible.put(bot.getId(), bot);
-				candidates.add(new ClanRules.Candidate(bot.getId(), bot.getLevel(), third, bot.getZone()));
+				candidates.add(new ClanRules.Candidate(bot.getId(), bot.getLevel(), third, groundOf(bot.getZone())));
 			}
 		}
 		final ClanRules.Settings settings = SETTINGS;
@@ -2105,7 +2119,7 @@ public final class LivingClans
 	}
 
 	/** @return how well the bot fits the clan, 0 to 1 */
-	private static double fit(ColdBot bot, ClanView view, ClanRules.Settings settings)
+	private double fit(ColdBot bot, ClanView view, ClanRules.Settings settings)
 	{
 		int runs = 0;
 		for (PartyHistory.Partner partner : bot.getPartners().partners())
@@ -2120,7 +2134,7 @@ public final class LivingClans
 		{
 			others.remove(ClanRules.roleOf(ClassPath.gearClass(bot.getClassId(), bot.getId()))); // judged as if it were not counted yet
 		}
-		final boolean sameZone = (bot.getZone() != null) && bot.getZone().equals(view.leader().getZone());
+		final boolean sameZone = (bot.getZone() != null) && groundOf(bot.getZone()).equals(groundOf(view.leader().getZone())); // the same ground: its areas lie within a walk
 		return ClanRules.fit(ClanRules.roleNeed(ClanRules.roleOf(ClassPath.gearClass(bot.getClassId(), bot.getId())), others), runs, sameZone, bot.getLevel() - view.leader().getLevel(), settings);
 	}
 

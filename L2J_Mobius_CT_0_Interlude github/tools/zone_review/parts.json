@@ -118326,6 +118326,7 @@ null
 }
 ],
 "rule": {
+"longWalk": 25000,
 "cell": 2000,
 "halo": 2000,
 "zBand": 700,

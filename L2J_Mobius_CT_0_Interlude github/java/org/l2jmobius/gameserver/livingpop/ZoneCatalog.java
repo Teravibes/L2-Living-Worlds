@@ -284,6 +284,9 @@ public final class ZoneCatalog
 	private final List<Zone> _zones;
 	private final List<Island> _islands;
 	private final int _freeTeleportLevel;
+	private final Map<String, Zone> _byName = new java.util.HashMap<>(); // built once: zone(name) and groundOf(ground) are called per bot per tick
+	private final Map<String, List<Zone>> _byGround = new java.util.HashMap<>();
+	private final Map<String, java.util.Set<Integer>> _monsterIds = new java.util.HashMap<>();
 	private final Map<String, Map<String, Long>> feeCache = new ConcurrentHashMap<>();
 
 	public ZoneCatalog(List<Town> towns, List<Zone> zones)
@@ -302,6 +305,14 @@ public final class ZoneCatalog
 		_zones = Collections.unmodifiableList(new ArrayList<>(zones));
 		_islands = Collections.unmodifiableList(new ArrayList<>(islands));
 		_freeTeleportLevel = Math.max(0, freeTeleportLevel);
+		final Map<String, List<Zone>> grounds = new java.util.HashMap<>();
+		for (Zone zone : _zones)
+		{
+			_byName.putIfAbsent(zone.name(), zone);
+			_monsterIds.putIfAbsent(zone.name(), zone.monsters().stream().map(Monster::npcId).collect(java.util.stream.Collectors.toUnmodifiableSet()));
+			grounds.computeIfAbsent(zone.ground(), k -> new ArrayList<>()).add(zone);
+		}
+		grounds.forEach((ground, parts) -> _byGround.put(ground, List.copyOf(parts)));
 	}
 
 	/**
@@ -356,22 +367,21 @@ public final class ZoneCatalog
 	}
 
 	/**
+	 * @param zone a zone of this catalog
+	 * @return the npc ids of its monsters (built once)
+	 */
+	public java.util.Set<Integer> monsterIds(Zone zone)
+	{
+		return _monsterIds.getOrDefault(zone.name(), java.util.Set.of());
+	}
+
+	/**
 	 * @param name a zone name
 	 * @return the zone, or null
 	 */
 	public Zone zone(String name)
 	{
-		if (name != null)
-		{
-			for (Zone zone : _zones)
-			{
-				if (zone.name().equals(name))
-				{
-					return zone;
-				}
-			}
-		}
-		return null;
+		return (name == null) ? null : _byName.get(name);
 	}
 
 	/**
@@ -380,15 +390,7 @@ public final class ZoneCatalog
 	 */
 	public List<Zone> groundOf(String ground)
 	{
-		final List<Zone> parts = new ArrayList<>();
-		for (Zone zone : _zones)
-		{
-			if (zone.ground().equals(ground))
-			{
-				parts.add(zone);
-			}
-		}
-		return parts;
+		return _byGround.getOrDefault(ground, List.of());
 	}
 
 	/**

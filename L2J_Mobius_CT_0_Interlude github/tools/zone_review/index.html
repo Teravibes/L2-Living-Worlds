@@ -17,7 +17,58 @@ th{color:var(--mute);font-weight:600}td.n,th.n{text-align:right;white-space:nowr
 <p>134 grounds became 532 areas (120 grounds split, 14 stayed whole). The catalog also holds the 5 newbie grounds, unsplit (537 zones in all). 112 grounds carry a flag.</p>
 <h3>How areas are made</h3><p>Spawns are binned into 2000-unit cells per height band (700). Neighbouring groups are joined, most alike first, when they lie within 3000 on the map and 600 in height, their monster mixes overlap by at least 50% (the sum over monster kinds of the smaller share), their average levels differ by less than 3, and the result is no wider than 9000. A different mix or a level step is a boundary even where spawns touch. Each group's mix also counts the spawns within 2000 of it. Nothing is folded away for being small: a thin area that differs in mix or level stays its own zone (listed under Thin areas). Areas are numbered by walk order from the entry. Decisions live in <code>OVERRIDES</code> in <code>tools/build_living_zones.py</code>.</p>
 <p class="mute">Boundaries between area pairs in split grounds: far apart 718, different floor or height 247, different monster mix 92, different monster mix + level step 51, alike, but together too wide 27, level step 2.</p>
-<nav><a href="#thin">Thin areas (198)</a> <a href="#checks">Merged or skipped</a> <a href="#proposed">Proposed overrides (0)</a></nav>
+<nav><a href="#long">Long walks (49)</a> <a href="#thin">Thin areas (198)</a> <a href="#checks">Merged or skipped</a> <a href="#proposed">Proposed overrides (0)</a></nav>
+<h2 id="long">Long walks</h2><p>Areas more than 25000 from the gatekeeper landing. A bot walks there in a straight line (no route data tells what lies between), so a bot may need long to arrive or get stuck on the way. They stay in the catalog.</p><div class="scroll"><table><tr><th>Area</th><th>Levels</th><th class="n">Walk-in</th></tr>
+<tr><td><a href="#g133">Imperial Tomb: Area 6</a></td><td>79-80</td><td class="n">41189</td></tr>
+<tr><td><a href="#g125">Forge of the Gods, Top Level: Area 9</a></td><td>76-78</td><td class="n">39660</td></tr>
+<tr><td><a href="#g129">Forge of the Gods: Area 9</a></td><td>78-80</td><td class="n">39660</td></tr>
+<tr><td><a href="#g133">Imperial Tomb: Area 5</a></td><td>79-80</td><td class="n">39526</td></tr>
+<tr><td><a href="#g133">Imperial Tomb: Area 4</a></td><td>79-80</td><td class="n">38940</td></tr>
+<tr><td><a href="#g133">Imperial Tomb: Area 3</a></td><td>79-80</td><td class="n">37992</td></tr>
+<tr><td><a href="#g125">Forge of the Gods, Top Level: Area 7</a></td><td>76-78</td><td class="n">37847</td></tr>
+<tr><td><a href="#g125">Forge of the Gods, Top Level: Area 8</a></td><td>76-78</td><td class="n">37688</td></tr>
+<tr><td><a href="#g129">Forge of the Gods: Area 8</a></td><td>78-80</td><td class="n">37688</td></tr>
+<tr><td><a href="#g133">Imperial Tomb: Area 2</a></td><td>79-80</td><td class="n">37156</td></tr>
+<tr><td><a href="#g125">Forge of the Gods, Top Level: Area 4</a></td><td>76-78</td><td class="n">37121</td></tr>
+<tr><td><a href="#g129">Forge of the Gods: Area 3</a></td><td>78-80</td><td class="n">37121</td></tr>
+<tr><td><a href="#g125">Forge of the Gods, Top Level: Area 6</a></td><td>76-78</td><td class="n">36932</td></tr>
+<tr><td><a href="#g125">Forge of the Gods, Top Level: Area 3</a></td><td>76-78</td><td class="n">36678</td></tr>
+<tr><td><a href="#g129">Forge of the Gods: Area 4</a></td><td>78-80</td><td class="n">36678</td></tr>
+<tr><td><a href="#g126">Imperial Tomb (Outer Part): Area 7</a></td><td>76-78</td><td class="n">36672</td></tr>
+<tr><td><a href="#g133">Imperial Tomb: Area 1</a></td><td>79-80</td><td class="n">35536</td></tr>
+<tr><td><a href="#g126">Imperial Tomb (Outer Part): Area 6</a></td><td>76-78</td><td class="n">35520</td></tr>
+<tr><td><a href="#g129">Forge of the Gods: Area 7</a></td><td>78-80</td><td class="n">35308</td></tr>
+<tr><td><a href="#g125">Forge of the Gods, Top Level: Area 5</a></td><td>76-78</td><td class="n">35030</td></tr>
+<tr><td><a href="#g129">Forge of the Gods: Area 5</a></td><td>78-80</td><td class="n">35030</td></tr>
+<tr><td><a href="#g126">Imperial Tomb (Outer Part): Area 4</a></td><td>76-78</td><td class="n">34888</td></tr>
+<tr><td><a href="#g129">Forge of the Gods: Area 6</a></td><td>78-80</td><td class="n">34840</td></tr>
+<tr><td><a href="#g126">Imperial Tomb (Outer Part): Area 5</a></td><td>76-78</td><td class="n">34589</td></tr>
+<tr><td><a href="#g125">Forge of the Gods, Top Level: Area 2</a></td><td>76-78</td><td class="n">33505</td></tr>
+<tr><td><a href="#g129">Forge of the Gods: Area 1</a></td><td>78-80</td><td class="n">33505</td></tr>
+<tr><td><a href="#g126">Imperial Tomb (Outer Part): Area 3</a></td><td>76-78</td><td class="n">32894</td></tr>
+<tr><td><a href="#g44">Gorgon&#x27;s Flower Garden: Area 7</a></td><td>31-33</td><td class="n">32882</td></tr>
+<tr><td><a href="#g126">Imperial Tomb (Outer Part): Area 2</a></td><td>75-77</td><td class="n">31492</td></tr>
+<tr><td><a href="#g44">Gorgon&#x27;s Flower Garden: Area 6</a></td><td>31-33</td><td class="n">31333</td></tr>
+<tr><td><a href="#g125">Forge of the Gods, Top Level: Area 1</a></td><td>76-78</td><td class="n">31203</td></tr>
+<tr><td><a href="#g129">Forge of the Gods: Area 2</a></td><td>78-80</td><td class="n">31203</td></tr>
+<tr><td><a href="#g27">School of Dark Arts (Lower Floors): Area 4</a></td><td>18-22</td><td class="n">30885</td></tr>
+<tr><td><a href="#g27">School of Dark Arts (Lower Floors): Area 3</a></td><td>18-20</td><td class="n">30632</td></tr>
+<tr><td><a href="#g5">School of Dark Arts (Upper Floors): Area 3</a></td><td>12-14</td><td class="n">30481</td></tr>
+<tr><td><a href="#g126">Imperial Tomb (Outer Part): Area 1</a></td><td>76-78</td><td class="n">30269</td></tr>
+<tr><td><a href="#g44">Gorgon&#x27;s Flower Garden: Area 5</a></td><td>31-33</td><td class="n">29347</td></tr>
+<tr><td><a href="#g27">School of Dark Arts (Lower Floors): Area 2</a></td><td>20-22</td><td class="n">29058</td></tr>
+<tr><td><a href="#g52">Gorgon Flower Garden: Area 2</a></td><td>33-35</td><td class="n">28417</td></tr>
+<tr><td><a href="#g5">School of Dark Arts (Upper Floors): Area 2</a></td><td>12-14</td><td class="n">28279</td></tr>
+<tr><td><a href="#g27">School of Dark Arts (Lower Floors): Area 1</a></td><td>18-20</td><td class="n">28279</td></tr>
+<tr><td><a href="#g44">Gorgon&#x27;s Flower Garden: Area 4</a></td><td>31-33</td><td class="n">27678</td></tr>
+<tr><td><a href="#g118">Shrine of Loyalty: Area 4</a></td><td>70-74</td><td class="n">27471</td></tr>
+<tr><td><a href="#g118">Shrine of Loyalty: Area 3</a></td><td>73-75</td><td class="n">26509</td></tr>
+<tr><td><a href="#g44">Gorgon&#x27;s Flower Garden: Area 3</a></td><td>31-33</td><td class="n">26257</td></tr>
+<tr><td><a href="#g52">Gorgon Flower Garden: Area 1</a></td><td>33-35</td><td class="n">26257</td></tr>
+<tr><td><a href="#g109">Devil&#x27;s Pass</a></td><td>65-69</td><td class="n">26093</td></tr>
+<tr><td><a href="#g5">School of Dark Arts (Upper Floors): Area 1</a></td><td>11-14</td><td class="n">25549</td></tr>
+<tr><td><a href="#g102">Valley of Saints, Center: Area 5</a></td><td>63-65</td><td class="n">25044</td></tr>
+</table></div>
 <h2 id="thin">Thin areas</h2><p>Areas under 10 spawns. They stay in the catalog: a bot that finds one poor simply never picks it (its kills per minute are capped by its respawns, its capacity is at least 3, and its experience, risk and crowding are scored like any zone).</p><div class="scroll"><table><tr><th>Area</th><th>Levels</th><th class="n">Spawns</th><th>Monsters</th></tr>
 <tr><td><a href="#g1">Obelisk of Victory: Area 1</a></td><td>9-11</td><td class="n">4</td><td>Werewolf 3, Spirit Of Mirrors 1</td></tr>
 <tr><td><a href="#g2">Immortal Plateau, Northern Region: Area 3</a></td><td>8-10</td><td class="n">4</td><td>Maraku Werewolf 4</td></tr>

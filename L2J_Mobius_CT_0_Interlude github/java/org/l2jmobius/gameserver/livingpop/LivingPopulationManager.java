@@ -4476,21 +4476,15 @@ public class LivingPopulationManager
 	/** A saved bot may name a zone from before the grounds were split into areas; point it at the area that exists now (cold and hot bots both load here). */
 	private void migrateZones(List<ColdBot> bots)
 	{
-		final ZoneCatalog catalog = _catalog;
 		final Map<String, String> moved = new TreeMap<>();
 		for (ColdBot bot : bots)
 		{
-			final int level = bot.getLevel();
-			final String zone = catalog.migrated(bot.getZone(), level);
-			if (!Objects.equals(zone, bot.getZone()))
+			final String before = bot.getZone();
+			final String after = ColdLife.migrateZones(bot, _catalog);
+			if (!Objects.equals(before, after))
 			{
-				moved.put(bot.getZone(), zone);
-				bot.setZone(zone);
+				moved.put(before, after);
 			}
-			bot.setFarming(catalog.migrated(bot.getFarming(), level));
-			bot.setDry(catalog.migrated(bot.getDryZone(), level), bot.getDryMs());
-			final ColdRisk.State risk = bot.getRisk();
-			bot.setRisk(new ColdRisk.State(risk.huntedSinceRestMs(), catalog.migrated(risk.deathZone(), level), risk.zoneDeaths(), risk.lastDeathAt(), catalog.migrated(risk.avoidZone(), level), risk.avoidUntil()));
 		}
 		if (!moved.isEmpty())
 		{
@@ -4894,7 +4888,7 @@ public class LivingPopulationManager
 				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> m.isHotLock() || _handoff.isHot(m.getId()));
 				if (open)
 				{
-					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty(), free, bot.getClanId(), swingsInParty(bot)));
+					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? ground(bot.getZone()) : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty(), free, bot.getClanId(), swingsInParty(bot)));
 					byId.put(bot.getId(), bot);
 				}
 			}
@@ -10990,6 +10984,7 @@ public class LivingPopulationManager
 			return;
 		}
 		final LivingClans clans = new LivingClans(_random, _dao);
+		clans.setGround(this::ground);
 		_sieges = sieges;
 		try
 		{

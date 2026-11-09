@@ -1010,7 +1010,7 @@ public final class ColdQuest
 		double holderDistance = Double.MAX_VALUE;
 		for (ZoneCatalog.Zone zone : catalog.zones())
 		{
-			final boolean lists = zone.monsters().stream().anyMatch(m -> ground.counts().containsKey(m.npcId()));
+			final boolean lists = catalog.monsterIds(zone).stream().anyMatch(ground.counts()::containsKey);
 			for (Point spot : zone.spots())
 			{
 				final double d = spot.distance(ground.at());
@@ -1019,7 +1019,7 @@ public final class ColdQuest
 					best = zone;
 					bestDistance = d;
 				}
-				if (lists && (d < holderDistance))
+				if (lists && (d < holderDistance) && catalog.sameLand(spot, ground.at())) // not across water
 				{
 					holder = zone;
 					holderDistance = d;

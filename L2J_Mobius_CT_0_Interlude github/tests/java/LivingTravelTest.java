@@ -7509,6 +7509,8 @@ public class LivingTravelTest
 	{
 		PIECES.put(900, armor(900, "Sealed Plate", LivingGear.Kind.CHEST, "HEAVY", false, 0, 0, 3000));
 		PIECES.put(901, armor(901, "Dark Plate", LivingGear.Kind.CHEST, "HEAVY", false, 80, 0, 3000));
+		PIECES.put(902, armor(902, "Rank Plate", LivingGear.Kind.CHEST, "HEAVY", false, 90, 0, 3000)); // better, but needs a clan rank the body never has
+		PIECES.put(903, armor(903, "Sealed Rank Plate", LivingGear.Kind.CHEST, "HEAVY", false, 0, 0, 3000));
 		final ColdLife.Context base = storageContext(10, null);
 		final ColdLife.GearShop plain = base.gear();
 		final ColdLife.GearShop shop = new ColdLife.GearShop()
@@ -7546,7 +7548,13 @@ public class LivingTravelTest
 			@Override
 			public List<MammonRules.Unseal> unseals()
 			{
-				return List.of(new MammonRules.Unseal(900, 901, 100L));
+				return List.of(new MammonRules.Unseal(900, 901, 100L), new MammonRules.Unseal(900, 902, 100L), new MammonRules.Unseal(903, 902, 100L));
+			}
+
+			@Override
+			public boolean bodyCanEquip(int itemId)
+			{
+				return itemId != 902;
 			}
 
 			@Override
@@ -7590,6 +7598,15 @@ public class LivingTravelTest
 			final long adena = bot.getAdena();
 			ColdLife.advance(bot, 10_000_000L, 0L, context, new ArrayList<>());
 			check("Mammon: a second step does not charge again", bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 50L);
+
+			// A piece the body cannot equip is no upgrade: with only that one to unseal nothing is spent; with a choice the wearable one is taken.
+			final ColdBot ranked = mammonBot(303L);
+			ranked.getItems().remove(900, 1L);
+			ranked.getItems().takeIn(903, 1L);
+			final List<DecisionLog.Event> rankedLog = new ArrayList<>();
+			runUntil(ranked, 0L, context, rankedLog, b -> ColdLife.HUNTING.equals(b.getActivity()));
+			check("Mammon: a piece the body cannot put on is never unsealed, the Ancient Adena is kept", (ranked.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 150L) && (ranked.getItems().held().getOrDefault(903, 0L) == 1L) && !ranked.getGear().contains("902") && rankedLog.stream().noneMatch(e -> e.text().contains("unseal")));
+			check("Mammon: with a choice it unsealed the one the body can wear, not the better one it cannot", bot.getGear().contains("chest:901") && !bot.getGear().contains("chest:902"));
 
 			// He moved to a spot farther than the reach while it walked: nothing is taken and it hunts.
 			final ColdBot late = mammonBot(301L);

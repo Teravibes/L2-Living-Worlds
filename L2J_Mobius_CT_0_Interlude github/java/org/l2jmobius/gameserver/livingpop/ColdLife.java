@@ -225,6 +225,15 @@ public final class ColdLife
 			return List.of();
 		}
 
+		/**
+		 * @param itemId a piece of gear
+		 * @return whether a live body can put it on, by the rule behind the body's own canEquip (a piece with a clan rank gate it never meets is not)
+		 */
+		default boolean bodyCanEquip(int itemId)
+		{
+			return true;
+		}
+
 		/** @return what the Merchant of Mammon sells */
 		default List<MammonRules.Good> merchantGoods()
 		{
@@ -5019,9 +5028,9 @@ public final class ColdLife
 				continue;
 			}
 			final LivingGear.Piece product = shop.items().piece(unseal.productId());
-			if (product == null)
+			if ((product == null) || !shop.bodyCanEquip(unseal.productId()))
 			{
-				continue;
+				continue; // a piece the body cannot put on is no upgrade: the Ancient Adena is not spent on it, cold or hot
 			}
 			final LivingGear.Piece sealed = shop.items().piece(unseal.sealedId());
 			final long sealedSell = (sealed == null) ? 0L : sealed.sellPrice();
@@ -5169,7 +5178,6 @@ public final class ColdLife
 			EconomyLedger.get().move(EconomyLedger.Move.UNSEALED, MAMMON_LEDGER, unseal.sealedId(), 1L, unseal.ancientAdena() * aaPrice);
 			final LivingGear.Piece product = shop.items().piece(unseal.productId());
 			events.add(new DecisionLog.Event(null, "Had the Blacksmith of Mammon unseal " + ((product == null) ? ("item " + unseal.productId()) : product.name()) + " for " + DecisionLog.num(unseal.ancientAdena()) + " Ancient Adena"));
-			// shortcut: the row wears the piece by the gear valuation; a live body that cannot equip it (its own canEquip) keeps it in the bag while the row says worn, upgrade by checking the body in HotColdHandoff
 			wearSaved(bot, context, events);
 			any = true;
 		}

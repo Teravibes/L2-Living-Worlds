@@ -262,6 +262,17 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return (item == null) ? 0L : Math.max(0L, item.getReferencePrice());
 	}
 
+	/**
+	 * The rule behind the live body's {@code canEquip} (PhantomManager): the item is equipable and its own equip conditions pass. Every condition on the Blacksmith's
+	 * products but a clan rank is all five races, which any living body meets, so a piece with no clan rank gate is worn by the body, and one with a gate is not.
+	 */
+	@Override
+	public boolean bodyCanEquip(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		return (item != null) && item.isEquipable() && !item.hasPledgeClassGate();
+	}
+
 	/** @return whether the bot economy already buys this item: a shot, a potion or a recipe (gear is judged by what wearing it gains) */
 	@Override
 	public boolean mammonWanted(int itemId)

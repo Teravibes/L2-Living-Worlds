@@ -1160,6 +1160,7 @@ public final class ColdLife
 		progressSideQuest(bot, now, context, events);
 		String betterZone = null;
 		String moveReason = null;
+		boolean lastResort = false; // betterZone is a walk-fallback pick made while too poor: not worth holding the bot to later
 		if (town != null)
 		{
 			final long budget = SupplyPlanner.spendable(purse(bot), context.supply().reserveFloor());
@@ -1197,6 +1198,7 @@ public final class ColdLife
 				if ((walk != null) && walk.zone().suits(bot.getLevel()) && !walk.zone().name().equals(zone.name()))
 				{
 					betterZone = walk.zone().name();
+					lastResort = true;
 				}
 			}
 		}
@@ -1204,6 +1206,7 @@ public final class ColdLife
 		final ZoneChooser.Choice questWay = (town == null) ? null : questWay(bot, town, now, context);
 		if (questWay != null)
 		{
+			lastResort = false;
 			betterZone = ((zone == null) || !questWay.zone().name().equals(zone.name())) ? questWay.zone().name() : null; // the quest's monsters are where it hunts them
 		}
 
@@ -1222,6 +1225,14 @@ public final class ColdLife
 		final GoalPlanner.Plan plan = (bot.getParty() != 0L) ? GoalPlanner.inParty(alone) : alone; // routine errands wait while it hunts with a party
 		bot.setGoal(goalLabel(plan.chosen().goal()));
 		events.add(new DecisionLog.Event(planKey(plan), GoalPlanner.describe(plan)));
+		if (plan.chosen().goal() == GoalPlanner.Goal.RELOCATE)
+		{
+			bot.setMoveTarget(lastResort ? null : betterZone); // the town stop goes where the plan decided (leaveTown), not where a fresh pick lands
+		}
+		else if (plan.chosen().goal() == GoalPlanner.Goal.HUNT)
+		{
+			bot.setMoveTarget(null);
+		}
 
 		if (areaWalk(bot, zone, betterZone, plan, now, context, events, moveReason))
 		{
@@ -1487,6 +1498,7 @@ public final class ColdLife
 		final long lost = deathExpLoss(bot, context);
 		bot.setExpIntoLevel(bot.getExpIntoLevel() - lost);
 		bot.setDeaths(bot.getDeaths() + 1);
+		bot.setMoveTarget(null);
 		bot.setNewbieBuff(0L, 0); // buffs do not survive a death
 		final ColdRisk.State after = ColdRisk.died(bot.getRisk(), zone.ground(), now, risk);
 		final boolean avoidsNow = after.avoids(zone.name(), zone.ground(), now) && !bot.getRisk().avoids(zone.name(), zone.ground(), now);
@@ -1661,6 +1673,7 @@ public final class ColdLife
 		final Zone died = (zone == null) ? null : context.catalog().zone(zone);
 		final String ground = (died == null) ? zone : died.ground();
 		bot.setDeaths(bot.getDeaths() + 1);
+		bot.setMoveTarget(null);
 		bot.setNewbieBuff(0L, 0);
 		final ColdRisk.State after = ColdRisk.died(bot.getRisk(), ground, now, risk);
 		final boolean avoidsNow = (zone != null) && after.avoids(zone, ground, now) && !bot.getRisk().avoids(zone, ground, now);
@@ -5044,6 +5057,57 @@ public final class ColdLife
 		}
 	}
 
+	/**
+	 * The zone its plan decided to move to, when going there still makes sense from this town (reachable, affordable, fits its
+	 * level, not avoided, warned, full or one it could not come back from); otherwise null and it logs why the move is off.
+	 */
+	private static ZoneChooser.Choice plannedMove(ColdBot bot, Town town, ZoneChooser.Situation situation, ZoneCatalog catalog, List<DecisionLog.Event> events)
+	{
+		final String name = bot.getMoveTarget();
+		if (name == null)
+		{
+			return null;
+		}
+		final Zone target = catalog.zone(name);
+		final ZoneChooser.Choice way = (target == null) ? null : ZoneChooser.route(target, town, catalog, situation.freeTeleport());
+		final String why;
+		if (target == null)
+		{
+			why = "that zone is gone";
+		}
+		else if (way == null)
+		{
+			why = "there is no way there from " + town.name();
+		}
+		else if (way.fee() > situation.budget())
+		{
+			why = "it cannot afford the " + DecisionLog.num(way.fee()) + " adena way";
+		}
+		else if (!target.suits(situation.level()))
+		{
+			why = "it no longer suits its level";
+		}
+		else if (situation.avoids(target) || situation.warns(target))
+		{
+			why = "it is staying away from it after dying there";
+		}
+		else if (situation.cannotReturnFrom(target, catalog))
+		{
+			why = "it has no scroll to get back from it";
+		}
+		else if (ZoneChooser.full(target, situation))
+		{
+			why = "it is full";
+		}
+		else
+		{
+			return way;
+		}
+		bot.setMoveTarget(null);
+		events.add(new DecisionLog.Event(null, "Its planned move to " + name + " is off: " + why));
+		return null;
+	}
+
 	/** Picks the next zone and the way there, pays for it and sets off; or waits in town when it cannot afford one. */
 	private static void leaveTown(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{
@@ -5069,6 +5133,14 @@ public final class ColdLife
 		final ZoneChooser.Situation situation = situation(bot, current, town, budget, now, context);
 		final ZoneChooser.Choice questWay = questWay(bot, town, now, context);
 		ZoneChooser.Choice choice = (questWay != null) ? questWay : ZoneChooser.choose(situation, catalog, context.random());
+		if (questWay == null)
+		{
+			final ZoneChooser.Choice planned = plannedMove(bot, town, situation, catalog, events);
+			if (planned != null)
+			{
+				choice = planned;
+			}
+		}
 		if ((choice == null) && (current != null))
 		{
 			// Nothing better it can afford: go back to where it was, even if it no longer fits perfectly.
@@ -5135,7 +5207,7 @@ public final class ColdLife
 		moveTo(bot, start);
 		countMove(context.occupancy(), bot.getZone(), zone.name());
 		bot.setWalkedFrom((choice.way() == ZoneChooser.Way.WALK) ? town.name() : null); // only a trip on foot can be turned into fishing by the town
-		bot.setZone(zone.name());
+		bot.setZone(zone.name()); // also drops its planned move
 		bot.setTown(null);
 		bot.setActivity(TO_ZONE);
 		bot.setLeg(TravelLeg.walk(start, spot, now, context.travel().moveSpeed()));

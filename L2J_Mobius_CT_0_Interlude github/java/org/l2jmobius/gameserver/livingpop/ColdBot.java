@@ -121,6 +121,8 @@ public class ColdBot
 	private volatile String _craftTrade; // what it crafts (shots, gear, both), null when it does not; set by the manager for the monitor, not saved
 	private volatile String _saving; // what it saves up for (a piece of gear, its next grade), null for nothing; worked out again on each look, not saved
 	private volatile long _savingGap; // the adena it still lacks for it
+	private volatile String _moveTarget; // the zone its plan decided to move to, kept for the trip through town; not saved
+	// shortcut: planned move is not saved, a restart re-picks the zone in town; save it if restarts mid-trip turn out to matter
 	private volatile String _farming; // the zone it farms adena in for its goal instead of leveling, null while it levels; not saved
 	private volatile long _gradeReserve; // adena it holds back from gear for its next grade's piece, a few levels before it; not saved
 	private volatile long _areaWalkAt = Long.MIN_VALUE / 2; // when it last walked on to another area of its ground (not saved; shortcut: a restart clears the cooldown)
@@ -852,6 +854,18 @@ public class ColdBot
 		_gradeReserve = Math.max(0L, adena);
 	}
 
+	/** @return the zone its plan decided to move to, which it goes to from town if that still makes sense, or null */
+	public String getMoveTarget()
+	{
+		return _moveTarget;
+	}
+
+	/** @param zone the zone its plan decided to move to, or null for none */
+	public void setMoveTarget(String zone)
+	{
+		_moveTarget = zone;
+	}
+
 	/** @return the zone it farms adena in for its goal, or null while it levels */
 	public String getFarming()
 	{
@@ -1021,6 +1035,7 @@ public class ColdBot
 	public void setZone(String zone)
 	{
 		_zone = zone;
+		_moveTarget = null; // any move to another zone makes the plan stale
 	}
 
 	/** @return the town the bot is in or heading to (Phase 5), or null while in the field */

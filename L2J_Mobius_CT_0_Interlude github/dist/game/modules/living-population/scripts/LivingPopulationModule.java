@@ -221,6 +221,8 @@ public class LivingPopulationModule implements GameModule
 		org.l2jmobius.gameserver.livingpop.LivingClans.setCastleOps(context.config().getBoolean("ClanCastleOps", true));
 		org.l2jmobius.gameserver.livingpop.LivingClans.setCastleMercenaries(context.config().getBoolean("CastleMercenaries", true));
 		LivingPopulationManager.getInstance().setClans(context.config().getBoolean("LivingClans", true));
+		org.l2jmobius.gameserver.livingpop.LivingClans.setClanHalls(context.config().getBoolean("ClanHalls", true));
+		org.l2jmobius.gameserver.livingpop.LivingSieges.setHallSieges(context.config().getBoolean("HallSieges", true));
 		// Living bot shouts (FPC-406): real events, fixed lines, inside the world public chat budget.
 		// Living Relationships phase 3 (FPC-413): Short sends the brain one remembered fact and the last 4 whisper lines (best
 		// for local models), Full every fact and all saved lines (cloud models).

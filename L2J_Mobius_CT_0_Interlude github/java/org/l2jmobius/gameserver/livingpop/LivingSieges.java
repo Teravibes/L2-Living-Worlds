@@ -123,7 +123,7 @@ public final class LivingSieges
 	}
 
 	/** A clan's side: its members as the planner takes them, their rows, and its leader's bot id (it engraves). */
-	private record Side(List<RaidPlanner.Member> team, List<ColdBot> bots, long leaderId)
+	record Side(List<RaidPlanner.Member> team, List<ColdBot> bots, long leaderId)
 	{
 	}
 
@@ -137,7 +137,7 @@ public final class LivingSieges
 	 * @param walks each wave's way from the flag, along the route
 	 * @param guards each wave's guards for their experience: {level, exp, sp, count} (none for a gate)
 	 */
-	private record Target(Point at, List<RaidPlanner.Boss> waves, RaidDirector.BossInfo boss, int minLevel, List<Double> walks, List<List<double[]>> guards)
+	record Target(Point at, List<RaidPlanner.Boss> waves, RaidDirector.BossInfo boss, int minLevel, List<Double> walks, List<List<double[]>> guards)
 	{
 	}
 
@@ -162,6 +162,13 @@ public final class LivingSieges
 	private long _nextCheck;
 	private int _budget; // paper sieges left in this pass
 	private boolean _dirty;
+	private final LivingHallSieges _halls = new LivingHallSieges(); // living clans in the boss-kill clan halls
+
+	/** @param on module.ini HallSieges: whether living clans register for and fight the boss-kill clan hall sieges */
+	public static void setHallSieges(boolean on)
+	{
+		LivingHallSieges.setEnabled(on);
+	}
 
 	/**
 	 * @param random the dice
@@ -177,6 +184,10 @@ public final class LivingSieges
 	/** @return whether the bot is in a siege under way (attacking or held as a defender) */
 	public synchronized boolean busy(long botId)
 	{
+		if (_halls.busy(botId))
+		{
+			return true;
+		}
 		for (Assault assault : _assaults.values())
 		{
 			if (assault.save().members().contains(botId) || assault.save().defenders().contains(botId))
@@ -302,6 +313,7 @@ public final class LivingSieges
 				}
 			}
 		}
+		_halls.tick(now, bots, book, life, host, config, bodies, _random);
 		if (now < _nextCheck)
 		{
 			return;
@@ -493,7 +505,7 @@ public final class LivingSieges
 	 * party's buffs on, Bodies.runSpeed), and on 4.0 the buffs each member's party gives it (the host's measure, as a raid's) and each member's MP in a fight
 	 * (Host.mana: its damage window's MP use, followed wave to wave).
 	 */
-	private static RaidPlanner.Terms terms(Side side, Target target, int waveCount, RaidDirector.Host host, Bodies bodies, RaidDirector.Config config, double startSeconds, RaidPlanner.State start, RaidPlanner.Buffs buffs)
+	static RaidPlanner.Terms terms(Side side, Target target, int waveCount, RaidDirector.Host host, Bodies bodies, RaidDirector.Config config, double startSeconds, RaidPlanner.State start, RaidPlanner.Buffs buffs)
 	{
 		final Map<Long, RaidPlanner.Recovery> recovery = new HashMap<>();
 		final Map<Long, RaidPlanner.Mana> mana = new HashMap<>();
@@ -982,7 +994,7 @@ public final class LivingSieges
 	}
 
 	/** @return the bots by id */
-	private static Map<Long, ColdBot> byId(List<ColdBot> bots)
+	static Map<Long, ColdBot> byId(List<ColdBot> bots)
 	{
 		final Map<Long, ColdBot> out = new HashMap<>();
 		for (ColdBot bot : bots)
@@ -996,7 +1008,7 @@ public final class LivingSieges
 	 * @return whether every team's party buffs are measured (on 4.0, the host's {@link RaidDirector.Host#settled}: a team not measured yet has its measuring
 	 *         queued, as a raid's team); always on 2.0
 	 */
-	private static boolean settled(RaidDirector.Host host, RaidPlanner.Buffs buffs, List<List<RaidPlanner.Member>> teams)
+	static boolean settled(RaidDirector.Host host, RaidPlanner.Buffs buffs, List<List<RaidPlanner.Member>> teams)
 	{
 		boolean done = true;
 		for (List<RaidPlanner.Member> team : teams)
@@ -1009,7 +1021,7 @@ public final class LivingSieges
 		return done;
 	}
 
-	private static List<Long> botIds(List<ColdBot> bots)
+	static List<Long> botIds(List<ColdBot> bots)
 	{
 		final List<Long> out = new ArrayList<>();
 		for (ColdBot bot : bots)
@@ -1020,7 +1032,7 @@ public final class LivingSieges
 	}
 
 	/** Moves a member to the castle, SIEGING until the siege ends for it. */
-	private static void hold(ColdBot bot, Point at, long now, long endAt, String why, ColdLife.Context life, RaidDirector.Host host)
+	static void hold(ColdBot bot, Point at, long now, long endAt, String why, ColdLife.Context life, RaidDirector.Host host)
 	{
 		synchronized (bot)
 		{
@@ -1046,7 +1058,7 @@ public final class LivingSieges
 	 * A loss gives none of it (ClanRules.expWaves), as a lost raid gives none of its boss's.
 	 * @return per member {exp on a win, SP on a win, exp on a loss (0), SP on a loss (0)}
 	 */
-	private static Map<Long, long[]> exp(List<ColdBot> members, RaidPlanner.Siege played, Target target)
+	static Map<Long, long[]> exp(List<ColdBot> members, RaidPlanner.Siege played, Target target)
 	{
 		final List<Long> order = botIds(members);
 		final double[] shares = RaidDirector.expShares(order, played.members());
@@ -1179,7 +1191,7 @@ public final class LivingSieges
 	}
 
 	/** A member a siege's end failed for goes back to hunting where it stands, as a restart does with an unsaved siege (never left SIEGING). */
-	private static void release(List<ColdBot> bots, long now, RaidDirector.Host host)
+	static void release(List<ColdBot> bots, long now, RaidDirector.Host host)
 	{
 		for (ColdBot bot : bots)
 		{
@@ -1205,7 +1217,7 @@ public final class LivingSieges
 	}
 
 	/** A member leaves the castle with its Scroll of Escape: dead (it recovers in town) or alive (it reads the scroll). */
-	private static void goHome(ColdBot bot, Town town, boolean dies, String killer, long now, ColdLife.Context life, List<DecisionLog.Event> events)
+	static void goHome(ColdBot bot, Town town, boolean dies, String killer, long now, ColdLife.Context life, List<DecisionLog.Event> events)
 	{
 		bot.setEscapes(Math.max(0L, bot.getEscapes() - 1L));
 		final Point back = (town == null) ? ColdLife.point(bot) : town.arrival();
@@ -1230,7 +1242,7 @@ public final class LivingSieges
 	 * the raid's levels below the weakest defender), its leader among them, each with its M.Def.
 	 * @return the side, or null when the leader cannot go
 	 */
-	private static Side side(Clan clan, Target target, List<ColdBot> bots, ColdLife.Context life, RaidDirector.Host host, RaidDirector.Config config, Bodies bodies)
+	static Side side(Clan clan, Target target, List<ColdBot> bots, ColdLife.Context life, RaidDirector.Host host, RaidDirector.Config config, Bodies bodies)
 	{
 		final List<RaidPlanner.Member> team = new ArrayList<>();
 		final List<ColdBot> rows = new ArrayList<>();
@@ -1256,7 +1268,7 @@ public final class LivingSieges
 	}
 
 	/** The planner's runs, with the fight cut where the siege leaves too little time to engrave. */
-	private static RaidPlanner.Params params(RaidDirector.Config config)
+	static RaidPlanner.Params params(RaidDirector.Config config)
 	{
 		final RaidPlanner.Params p = config.planner();
 		return new RaidPlanner.Params(1, Integer.MAX_VALUE, p.minWinChance(), p.hitScale(), p.burst(), p.buffCap(), p.healSeconds(), ((SiegeManager.getInstance().getSiegeLength() * 60_000L) - ENGRAVE_MS) / 1000.0, p.skillSeconds(), p.clanWeight());
@@ -1290,7 +1302,12 @@ public final class LivingSieges
 	 */
 	private Target target(Castle castle, RaidDirector.Config config)
 	{
-		final ClanRules.SiegeProfile profile = _profiles.get(castle.getResidenceId());
+		return target(_profiles.get(castle.getResidenceId()), castle.getName(), config);
+	}
+
+	/** The waves of a profile as the planner takes them (see {@link #target(Castle, RaidDirector.Config)}); a clan hall's room is a profile of its own (LivingHallSieges). */
+	static Target target(ClanRules.SiegeProfile profile, String name, RaidDirector.Config config)
+	{
 		if ((profile == null) || profile.waves().isEmpty())
 		{
 			return null;
@@ -1422,7 +1439,7 @@ public final class LivingSieges
 		}
 		final Point at = new Point(profile.x(), profile.y(), profile.z());
 		// The members' plans are made against the strongest guard (RaidHost.member opens on the boss it is given), on its modded numbers.
-		return new Target(at, waves, new RaidDirector.BossInfo(strongest.id(), castle.getName(), strongest.level(), strongest.hp(), strongest.pDef(), strongest.mDef(), strongest.pAtk(), strongest.mAtk(), (int) Math.round(strongest.atkSpeed()), at, 0L, 0L, List.of(), 0.0, 0.0, List.of()), minLevel, walks, guards);
+		return new Target(at, waves, new RaidDirector.BossInfo(strongest.id(), name, strongest.level(), strongest.hp(), strongest.pDef(), strongest.mDef(), strongest.pAtk(), strongest.mAtk(), (int) Math.round(strongest.atkSpeed()), at, 0L, 0L, List.of(), 0.0, 0.0, List.of()), minLevel, walks, guards);
 	}
 
 	/** @return whether the wave's lead guard casts the skill out of melee: a guard of its kind does */
@@ -1488,6 +1505,12 @@ public final class LivingSieges
 	 */
 	static void prebuild(Map<Integer, ClanRules.SiegeProfile> profiles)
 	{
+		prebuild(profiles, false);
+	}
+
+	/** @param monsters whether a kind that is no Defender is read off a plain Monster body (a clan hall's room) */
+	static void prebuild(Map<Integer, ClanRules.SiegeProfile> profiles, boolean monsters)
+	{
 		final java.util.Set<Integer> ids = new java.util.TreeSet<>();
 		for (ClanRules.SiegeProfile profile : profiles.values())
 		{
@@ -1501,7 +1524,11 @@ public final class LivingSieges
 			for (int npcId : ids)
 			{
 				final NpcTemplate template = NpcData.getInstance().getTemplate(npcId);
-				final org.l2jmobius.gameserver.model.actor.instance.Monster body = (template == null) ? null : ColdBody.guard(npcId);
+				org.l2jmobius.gameserver.model.actor.instance.Monster body = (template == null) ? null : ColdBody.guard(npcId);
+				if ((body == null) && (template != null) && monsters)
+				{
+					body = ColdBody.monster(npcId); // only a clan hall's room (LivingHallSieges): its boss and guards are plain Monsters; castles keep their Defender-only rule
+				}
 				if (body == null)
 				{
 					LOGGER.warning("LivingSieges: castle guard " + npcId + " has no Defender body; its castle is left alone.");
@@ -1617,7 +1644,7 @@ public final class LivingSieges
 	}
 
 	/** @return whether a real player (one with a client, not a buddy bot) is in the castle's siege zone */
-	private static boolean realPlayerIn(Siege siege)
+	static boolean realPlayerIn(Siege siege)
 	{
 		for (Player player : siege.getPlayersInZone())
 		{

@@ -29,6 +29,8 @@ import java.util.function.Supplier;
 
 import org.l2jmobius.gameserver.livingpop.ClanCastleRules;
 import org.l2jmobius.gameserver.livingpop.ClanGoals;
+import org.l2jmobius.gameserver.livingpop.ClanHalls;
+import org.l2jmobius.gameserver.livingpop.HallSieges;
 import org.l2jmobius.gameserver.livingpop.ClanQuests;
 import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
@@ -7312,6 +7314,66 @@ public class LivingTravelTest
 
 		final ClanGoals.Settings goalSet = ClanGoals.DEFAULTS;
 		check("clan goals: 1 goal at the lowest ambition, 3 at the top, 2 between", (ClanGoals.goalCount(2, goalSet) == 1) && (ClanGoals.goalCount(5, goalSet) == 2) && (ClanGoals.goalCount(7, goalSet) == 2) && (ClanGoals.goalCount(8, goalSet) == 3));
+		final long hallEnd = 10L * 86_400_000L;
+		final ClanHalls.Offer hallOffer = new ClanHalls.Offer(22, "Gludio", ClanHalls.needed(20_000_000L, 0L), 500_000L, hallEnd);
+		check("clan halls: the Auctioneer's rules (clan level 2, no hall, one auction at a time) and the lowest leading bid", ClanHalls.canBid(2, 0, 0, 22) && ClanHalls.canBid(3, 0, 22, 22) && !ClanHalls.canBid(1, 0, 0, 22) && !ClanHalls.canBid(3, 24, 0, 22) && !ClanHalls.canBid(3, 0, 23, 22) && (hallOffer.needed() == 20_000_000L) && (ClanHalls.needed(20_000_000L, 21_000_000L) == 21_000_000L + 1L));
+		check("clan halls: bids only in the last day, within twice the starting bid, and with the bid and 3 weeks of rent spare", ClanHalls.bids(hallOffer, 20_000_000L, 21_500_000L, hallEnd - 86_400_000L) && !ClanHalls.bids(hallOffer, 20_000_000L, 21_500_000L, hallEnd - 86_400_001L) && !ClanHalls.bids(hallOffer, 20_000_000L, 21_499_999L, hallEnd) && !ClanHalls.bids(new ClanHalls.Offer(22, "Gludio", 40_000_001L, 1L, hallEnd), 20_000_000L, 900_000_000L, hallEnd));
+		final ClanHalls.Offer giranHall = new ClanHalls.Offer(42, "Giran", 50_000_000L, 1_000_000L, hallEnd);
+		final ClanHalls.Offer gludioDear = new ClanHalls.Offer(23, "Gludio", 30_000_000L, 500_000L, hallEnd);
+		check("clan halls: prefers the home town's hall even when dearer, else the cheapest, ties to the lowest id", (ClanHalls.pick(List.of(giranHall, gludioDear, hallOffer), "Gludio").hallId() == 22) && (ClanHalls.pick(List.of(giranHall, gludioDear), "Gludio").hallId() == 23) && (ClanHalls.pick(List.of(giranHall, gludioDear), "Dion").hallId() == 23) && (ClanHalls.pick(List.of(), "Dion") == null));
+		final Map<Integer, List<ClanHalls.Tier>> hallTiers = Map.of(3, List.of(new ClanHalls.Tier(20, 700L), new ClanHalls.Tier(40, 800L), new ClanHalls.Tier(80, 1_000L)), 4, List.of(new ClanHalls.Tier(5, 2_000L), new ClanHalls.Tier(10, 3_750L)), 6, List.of(new ClanHalls.Tier(1, 2_500L), new ClanHalls.Tier(2, 5_000L)), 1, List.of(new ClanHalls.Tier(1, 7_000L)));
+		final Map<Integer, Long> hallDay = Map.of(3, 86_400_000L, 4, 86_400_000L, 6, 86_400_000L, 1, 604_800_000L);
+		final List<ClanHalls.Pick> hallRich = ClanHalls.pickFunctions(1_000_000L, hallTiers, hallDay);
+		final List<ClanHalls.Pick> hallThin = ClanHalls.pickFunctions(25_000L, hallTiers, hallDay);
+		check("clan halls: a rich clan buys HP, MP and support at the top level and no teleport; a thin one a lower HP level and nothing else", (hallRich.size() == 3) && (hallRich.get(0).level() == 80) && (hallRich.get(1).level() == 10) && (hallRich.get(2).level() == 2) && (hallThin.size() == 1) && (hallThin.get(0).type() == 3) && (hallThin.get(0).level() == 40));
+		final List<ClanHalls.Pick> hallHeld = List.of(new ClanHalls.Pick(3, 80, 1_000L), new ClanHalls.Pick(6, 2, 5_000L));
+		check("clan halls: drops the dearest function a day first until 3 days of fees fit the spare money, keeps all when they fit", ClanHalls.drops(hallHeld, hallDay, 18_000L).isEmpty() && ClanHalls.drops(hallHeld, hallDay, 17_999L).equals(List.of(6)) && ClanHalls.drops(hallHeld, hallDay, 2_999L).equals(List.of(6, 3)));
+		check("clan halls: the regeneration shortens a recovery stay by half the stay per function, none without a hall's function", (ClanHalls.recoverMs(600_000L, 0, 0) == 600_000L) && (ClanHalls.recoverMs(600_000L, 100, 100) == 300_000L) && (ClanHalls.recoverMs(600_000L, 100, 0) == 450_000L));
+		check("hall sieges: the boss-kill halls (Devastated Castle, Fortress of Resistance, Fortress of the Dead) and the flag wars (Bandit Stronghold, Wild Beast Reserve) are played, and Rainbow Springs is", HallSieges.supported(34) && HallSieges.supported(21) && HallSieges.supported(64) && HallSieges.supported(35) && HallSieges.supported(63) && HallSieges.supported(62) && HallSieges.game(62) && !HallSieges.supported(1) && HallSieges.bossHall(64) && !HallSieges.bossHall(35) && HallSieges.flagWar(63) && !HallSieges.flagWar(34));
+		check("hall sieges: each boss hall has its boss, a flag war none", (HallSieges.boss(34) == 35410) && (HallSieges.boss(21) == 35375) && (HallSieges.boss(64) == 35629) && (HallSieges.boss(63) == 0) && (HallSieges.boss(35) == 0));
+		check("hall sieges: a flag war has five allies of its own, the first nobody holds is picked, none when all are held", (HallSieges.allies(35).length == 5) && (HallSieges.allies(35)[0] == 35428) && (HallSieges.allies(63)[4] == 35622) && (HallSieges.allies(34).length == 0) && (HallSieges.pickAlly(35, List.of(0, 35428, 35430)) == 35429) && (HallSieges.pickAlly(63, List.of()) == 35618) && (HallSieges.pickAlly(35, List.of(35428, 35429, 35430, 35431, 35432)) == 0));
+		check("hall sieges: a flag war takes a fifth clan and not a sixth, and only a leader with the 200000 fee", HallSieges.flagRoom(4, 200_000L) && !HallSieges.flagRoom(5, 1_000_000L) && !HallSieges.flagRoom(0, 199_999L));
+		check("hall sieges: a flag-war clan fights its rivals' warriors, not its own, and one with no ally has none to be fought", HallSieges.rivals(List.of(35428, 35429, 35430), 1).equals(Map.of(35428, 1, 35430, 1)) && HallSieges.rivals(List.of(35428, 0, 35430), 0).equals(Map.of(35430, 1)) && HallSieges.rivals(List.of(35428), 0).isEmpty());
+		check("hall sieges: bots fill one place less than a flag war or Rainbow Springs has, so a real clan always has one, and any number in the boss halls", (HallSieges.maxBots(35) == 4) && (HallSieges.maxBots(63) == 4) && (HallSieges.maxBots(62) == 3) && (HallSieges.maxBots(34) == Integer.MAX_VALUE));
+		check("hall sieges: flag numbering: the owner has the royal flag, challengers the first free red one (35423 for the first, not the royal id plus the list size), a sixth has none", (HallSieges.flagNumber(35422, true, List.of()) == 35422) && (HallSieges.flagNumber(35422, false, List.of()) == 35423) && (HallSieges.flagNumber(35422, false, List.of(35422, 35423, 35425)) == 35424) && (HallSieges.flagNumber(35606, false, List.of(35607, 35608, 35609, 35610, 35611)) == 0));
+		check("hall sieges: flag places: round one red flags 0 to 4 and the royal flag 5, never -1; the final the owner 5 and the challenger 6", (HallSieges.flagPlace(35422, 35423, true, false) == 0) && (HallSieges.flagPlace(35422, 35427, true, false) == 4) && (HallSieges.flagPlace(35422, 35422, true, true) == 5) && (HallSieges.flagPlace(35422, 35424, false, false) == 6) && (HallSieges.flagPlace(35422, 35422, false, true) == 5));
+		check("hall sieges: a two-clan flag war with an owner is the final at once, and the next fallen warrior ends it with the survivor the winner (the server's end then reopens the registration)", !HallSieges.flagFirstRound(true, 2, true) && HallSieges.flagFirstRound(false, 2, false) && HallSieges.flagFirstRound(true, 3, true) && (HallSieges.flagStep(1, false, false) == HallSieges.FlagStep.WIN) && (HallSieges.flagStep(1, true, true) == HallSieges.FlagStep.WIN));
+		check("hall sieges: round one goes on until the owner and one challenger are left, then the final; an owner already out means the last clan wins; an empty list does nothing", (HallSieges.flagStep(4, true, true) == HallSieges.FlagStep.NONE) && (HallSieges.flagStep(2, true, true) == HallSieges.FlagStep.FINAL) && (HallSieges.flagStep(2, true, false) == HallSieges.FlagStep.NONE) && (HallSieges.flagStep(2, false, true) == HallSieges.FlagStep.NONE) && (HallSieges.flagStep(0, true, true) == HallSieges.FlagStep.NONE));
+		final long hallBegan = 1_000_000L + (4L * 3_600_000L);
+		check("hall sieges: a siege that waited for night has its whole length from when it began, not from its date", (HallSieges.siegeLeft(hallBegan, 3_600_000L, hallBegan + 600_000L) == 3_000_000L) && (HallSieges.siegeLeft(1_000_000L, 3_600_000L, hallBegan) == 1L));
+		check("hall sieges: Rainbow Springs gives the arenas to the clans with the most decrees, each clan once, the lower id first on a tie, none to a clan with no decree", HallSieges.topClans(new java.util.LinkedHashMap<>(Map.of(7, 3)), 4).equals(List.of(7)) && HallSieges.topClans(Map.of(7, 3, 5, 3, 9, 10, 2, 1, 4, 2, 6, 0), 4).equals(List.of(9, 5, 7, 4)));
+		final long[] hallPurse = { 500L };
+		final boolean hallRefused = HallSieges.enroll(change -> hallPurse[0] += change, () -> false, 200L);
+		boolean hallThrown = false;
+		try
+		{
+			HallSieges.enroll(change -> hallPurse[0] += change, () ->
+			{
+				throw new IllegalStateException("registration failed");
+			}, 200L);
+		}
+		catch (IllegalStateException e)
+		{
+			hallThrown = true;
+		}
+		final boolean hallPaid = HallSieges.enroll(change -> hallPurse[0] += change, () -> true, 200L);
+		check("hall sieges: the fee is given back when the registration is refused or throws, and kept when it goes through", !hallRefused && hallThrown && hallPaid && (hallPurse[0] == 300L));
+		check("hall sieges: a withdrawing flag-war clan's leader gets the 200000 fee back whatever the list keeps, a Rainbow Springs leader the decrees it handed in, never a negative sum", (HallSieges.refund(35, 0L) == 200_000L) && (HallSieges.refund(63, 99L) == 200_000L) && (HallSieges.refund(62, 7L) == 7L) && (HallSieges.refund(62, -3L) == 0L));
+		final int[] hallAllies = HallSieges.allies(35);
+		final Map<Integer, Integer> hallAllyHeld = Map.of(11, 35428, 12, 35430, 13, 0); // 11 and 12 may be real or living: the rule does not tell them apart
+		check("hall sieges: an ally goes to one clan only, whoever holds it, real or living; a clan may pick its own again, and an id outside the five is refused", (HallSieges.allyChoice(hallAllies, hallAllyHeld, 13, 35428) == HallSieges.ALLY_TAKEN) && (HallSieges.allyChoice(hallAllies, hallAllyHeld, 14, 35430) == HallSieges.ALLY_TAKEN) && (HallSieges.allyChoice(hallAllies, hallAllyHeld, 11, 35428) == HallSieges.ALLY_OK) && (HallSieges.allyChoice(hallAllies, hallAllyHeld, 13, 35429) == HallSieges.ALLY_OK) && (HallSieges.allyChoice(hallAllies, hallAllyHeld, 13, 35618) == HallSieges.ALLY_UNKNOWN) && (HallSieges.allyChoice(hallAllies, Map.of(), 1, 35432) == HallSieges.ALLY_OK));
+		check("hall sieges: a clan registers at the hall's clan level, and never where a real clan is registered or owns the hall", HallSieges.mayRegister(4, 4, false, false) && !HallSieges.mayRegister(3, 4, false, false) && !HallSieges.mayRegister(5, 4, true, false) && !HallSieges.mayRegister(5, 4, false, true));
+		final List<int[]> hallRows = List.of(new int[] { 35410, 178298, -17624 }, new int[] { 35408, 178306, -17535 }, new int[] { 35409, 178304, -17712 }, new int[] { 35413, 178222, -14944 }, new int[] { 35413, 178255, -14944 });
+		check("hall sieges: the boss's room is the boss, his privates and the guards within 1000 of his spawn, not the guards far off, and just the boss and privates when he is not in the rows", HallSieges.room(hallRows, 35410, Map.of()).equals(Map.of(35410, 1, 35408, 1, 35409, 1)) && HallSieges.room(hallRows, 35375, Map.of(35377, 8)).equals(Map.of(35375, 1, 35377, 8)));
+		final List<HallSieges.Entry> hallClans = List.of(new HallSieges.Entry(7, 1.0, 600.0), new HallSieges.Entry(5, 1.0, 400.0), new HallSieges.Entry(9, 0.0, 100.0));
+		check("hall sieges: of the clans that kill the boss the fastest takes the hall, a clan with no chance never does, and with none killing it is a draw", (HallSieges.winner(hallClans, new Random(1L)) == 5) && (HallSieges.winner(List.of(new HallSieges.Entry(9, 0.0, 100.0)), new Random(1L)) == 0) && (HallSieges.winner(List.of(), new Random(1L)) == 0) && (HallSieges.winner(List.of(new HallSieges.Entry(8, 1.0, 50.0), new HallSieges.Entry(3, 1.0, 50.0)), new Random(1L)) == 3));
+		int hallWins = 0;
+		final Random hallDice = new Random(42L);
+		for (int i = 0; i < 2000; i++)
+		{
+			hallWins += (HallSieges.winner(List.of(new HallSieges.Entry(1, 0.25, 100.0)), hallDice) == 1) ? 1 : 0;
+		}
+		check("hall sieges: a clan with a 25% paper chance takes an uncontested hall about a quarter of the time", (hallWins > 400) && (hallWins < 600));
 		final ClanGoals.Goal goal = new ClanGoals.Goal(ClanGoals.Kind.GEAR, 2499, 0, 7L, 1_000L, 0, 1);
 		check("clan goals: a goal stalls after 3 days", !ClanGoals.stale(goal, 1_000L + (3L * 86_400_000L), goalSet) && ClanGoals.stale(goal, 1_001L + (3L * 86_400_000L), goalSet));
 		check("clan goals: a goal spends at most 30% of the treasury and never the next level-up's adena", (ClanGoals.budget(1_000_000L, 0L, goalSet) == 300_000L) && (ClanGoals.budget(1_000_000L, 800_000L, goalSet) == 200_000L) && (ClanGoals.budget(500_000L, 650_000L, goalSet) == 0L));

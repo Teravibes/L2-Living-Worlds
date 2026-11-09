@@ -56,6 +56,16 @@ public class FortressOfTheDead extends ClanHallSiegeEngine
 	}
 	
 	@Override
+	public void onSiegeStarts()
+	{
+		// The map is static and was never cleared: damage dealt in an earlier siege picked the winner of the next one.
+		synchronized (this)
+		{
+			_damageToLidia.clear();
+		}
+	}
+	
+	@Override
 	public void onSpawn(Npc npc)
 	{
 		if (npc.getId() == LIDIA)

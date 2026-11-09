@@ -296,6 +296,14 @@ public final class LivingClans
 		ClanCastleDirector.setMercenaries(on);
 	}
 
+	private final ClanHallPass _halls;
+
+	/** @param on module.ini ClanHalls: whether living clans bid for halls, keep their functions and use them */
+	public static void setClanHalls(boolean on)
+	{
+		ClanHallPass.setEnabled(on);
+	}
+
 	private volatile RaidDirector _raids; // the raid director the last pass saw, for the bosses' names in the tools
 
 	/** A hot founding (its clan name, crest and the leader's gear class) or a join ({@link #JOINING}) still waiting on the game thread. */
@@ -315,6 +323,7 @@ public final class LivingClans
 		_dao = dao;
 		_goals = new ClanGoalDirector(this, _book.ledger(), dao, random);
 		_castles = new ClanCastleDirector(this, dao);
+		_halls = new ClanHallPass(_goals);
 		_wars = new ClanWars(this, random, dao);
 	}
 
@@ -381,6 +390,18 @@ public final class LivingClans
 		public long leaderSpToKeep(ColdBot bot)
 		{
 			return LivingClans.leaderSpToKeep(bot);
+		}
+
+		@Override
+		public void recovered(ColdBot bot, String town, long now)
+		{
+			ClanHallPass.recovered(bot, town, now);
+		}
+
+		@Override
+		public long recoverMs(ColdBot bot, String town, long baseMs)
+		{
+			return ClanHallPass.recoverMs(bot, town, baseMs);
 		}
 	};
 
@@ -509,6 +530,7 @@ public final class LivingClans
 			_raids = (host == null) ? null : host.raids();
 			_goals.pass(now, bots, byChar, host);
 			_castles.pass(now, bots, byChar);
+			_halls.pass(this, byChar, now);
 			crests();
 			officers(byChar);
 			subUnits(byChar);
@@ -1041,7 +1063,7 @@ public final class LivingClans
 					continue;
 				}
 			}
-			final ClanRules.Cost cost = ClanRules.levelUpCost(clan.getLevel(), entry.roll().ambition(), (live != null) ? live.getSp() : leader.getSp(), clan.getWarehouse().getAdena(), item -> clan.getWarehouse().getItemByItemId(item) != null);
+			final ClanRules.Cost cost = ClanRules.levelUpCost(clan.getLevel(), entry.roll().ambition(), (live != null) ? live.getSp() : leader.getSp(), Math.max(0L, clan.getWarehouse().getAdena() - ClanHallPass.rent(clan)), item -> clan.getWarehouse().getItemByItemId(item) != null);
 			if (cost == null)
 			{
 				// Levels 6 to 8: the clan's reputation and members (Clan.java:2637-2675), the same server rule for a cold or a hot leader.

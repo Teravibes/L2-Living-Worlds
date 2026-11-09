@@ -846,6 +846,7 @@ public final class ColdLife
 					bot.setActivity(HUNTING);
 					break;
 				}
+				ClanHooks.recovered(bot, town.name(), now); // in its clan's hall it leaves with the hall's support buffs
 				events.add(new DecisionLog.Event(null, "Back on its feet in " + town.name() + ". Heading to the shops"));
 				startErrands(bot, now, context);
 				break;
@@ -1358,7 +1359,7 @@ public final class ColdLife
 		moveTo(bot, town.arrival());
 		bot.setTown(town.name());
 		bot.setActivity(DEAD);
-		bot.setLeg(TravelLeg.stay(town.arrival(), now, risk.recoverMs()));
+		bot.setLeg(TravelLeg.stay(town.arrival(), now, ClanHooks.recoverMs(bot, town.name(), risk.recoverMs())));
 		return true;
 	}
 
@@ -1493,7 +1494,7 @@ public final class ColdLife
 		moveTo(bot, town.arrival());
 		bot.setTown(town.name());
 		bot.setActivity(DEAD);
-		bot.setLeg(TravelLeg.stay(town.arrival(), now, context.risk().recoverMs()));
+		bot.setLeg(TravelLeg.stay(town.arrival(), now, ClanHooks.recoverMs(bot, town.name(), context.risk().recoverMs())));
 	}
 
 	/**
@@ -1529,7 +1530,7 @@ public final class ColdLife
 		moveTo(bot, where);
 		bot.setTown(town.name());
 		bot.setActivity(DEAD);
-		bot.setLeg(TravelLeg.stay(where, now, risk.recoverMs()));
+		bot.setLeg(TravelLeg.stay(where, now, ClanHooks.recoverMs(bot, town.name(), risk.recoverMs())));
 		return town;
 	}
 

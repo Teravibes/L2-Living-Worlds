@@ -499,7 +499,31 @@ public abstract class ClanHall
 			return false;
 		}
 		
-		if (addNew)
+		applyFunction(type, level, lease, rate, addNew);
+		return true;
+	}
+	
+	/**
+	 * The same as {@link #updateFunctions(Player, int, int, int, long, boolean)} for a clan with no player at hand (a cold bot clan): the lease comes
+	 * from the clan warehouse instead of the player's bag.
+	 * @param clan the owning clan
+	 * @return whether the clan could pay
+	 */
+	public boolean updateFunctions(Clan clan, int type, int level, int lease, long rate, boolean addNew)
+	{
+		if ((clan == null) || (clan.getId() != _ownerId) || ((lease > 0) && ((clan.getWarehouse().getAdena() < lease) || (clan.getWarehouse().destroyItemByItemId(ItemProcessType.FEE, Inventory.ADENA_ID, lease, null, null) == null))))
+		{
+			return false;
+		}
+		
+		applyFunction(type, level, lease, rate, addNew);
+		return true;
+	}
+	
+	private void applyFunction(int type, int level, int lease, long rate, boolean addNew)
+	{
+		final ClanHallFunction function = _functions.get(type); // may be gone meanwhile (the fee task removed it): then it is added anew
+		if (addNew || ((function == null) && ((level != 0) || (lease != 0))))
 		{
 			_functions.put(type, new ClanHallFunction(type, level, lease, 0, rate, 0, false));
 		}
@@ -507,19 +531,17 @@ public abstract class ClanHall
 		{
 			removeFunction(type);
 		}
-		else if ((lease - _functions.get(type).getLease()) > 0)
+		else if ((lease - function.getLease()) > 0)
 		{
 			_functions.remove(type);
 			_functions.put(type, new ClanHallFunction(type, level, lease, 0, rate, -1, false));
 		}
 		else
 		{
-			_functions.get(type).setLease(lease);
-			_functions.get(type).setLevel(level);
-			_functions.get(type).dbSave();
+			function.setLease(lease);
+			function.setLevel(level);
+			function.dbSave();
 		}
-		
-		return true;
 	}
 	
 	public int getGrade()

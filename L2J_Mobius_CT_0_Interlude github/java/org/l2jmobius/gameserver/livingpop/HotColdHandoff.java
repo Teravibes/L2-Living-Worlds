@@ -1688,6 +1688,10 @@ public class HotColdHandoff
 				case ColdLife.TO_ZONE:
 				{
 					phantoms.livingSit(player, false);
+					if (ColdLife.walksOnFromHunt(before, after))
+					{
+						phantoms.setLivingIdle(player, true); // walking on to another area of its ground: the hunt AI must stop pulling it back to the old area's monsters
+					}
 					if ((leg != null) && teleportPending(player, leg))
 					{
 						final Town from = (townBefore == null) ? null : life.catalog().town(townBefore);

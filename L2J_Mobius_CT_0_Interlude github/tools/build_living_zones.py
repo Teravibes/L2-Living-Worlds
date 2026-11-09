@@ -38,6 +38,7 @@ Edit ZONES to change which zones bots use or their level ranges, then re-run:
     python3 tools/build_living_zones.py
 """
 
+import functools
 import glob
 import heapq
 import json
@@ -86,6 +87,11 @@ LEVEL_STEP = 3
 MAX_SPAN = 9000
 MIN_PART = 10  # the review page calls an area thin under this many spawns (nothing is folded or dropped for it)
 MIN_BAND = 3
+# A bot lands at the gatekeeper's point and walks to the area in a straight line; no route data here says what lies between. An area
+# farther than this from its landing is warned about when the catalog is built and listed on the review page. Never capped or dropped:
+# the owner wants every ground considered.
+# shortcut: straight-line walk-in, no route data; upgrade to a pathing check (or a nearer landing) when a bot is seen stuck on a long walk.
+LONG_WALK = 25000
 
 # The maintainer's decisions about sub-zones, applied after the automatic split, in order, and kept across regenerations. Each entry is
 # a dict with "ground" (the ground's name in ZONES or AREAS), an "action" and, for most, "part": the part's automatic name as the review
@@ -280,6 +286,31 @@ AREAS = [
     ("Forge of the Gods", "Forge of the Gods - Lower Level", 78, 80, None, None, None),
     ("Ketra Orc Village", "Ketra Orc Village", 78, 80, None, None, None),
     ("Varka Silenos Village", "Varka Silenos Village", 78, 80, None, None, None),
+]
+
+# Small grounds of their own at the real spawns of quest monsters that no ground above holds (or holds at other levels): (name, npc ids). The
+# center is the spawn point with most of them around it, the band is their own level (MIN_BAND wide), the entry is the nearest normal
+# destination on the same land (walked in from, like AREAS), and questMin / questLast come from serve_quests as for any area. The quest
+# builder fails when a quest monster would have to be placed more than QUEST_HELD from its spawns, so a monster missing here shows up there.
+QUEST_AREAS = [
+    ("Dark Elf Imp Fields", (20004, 20005)),  # Q265 levels 6-12; the Dark Elf newbie ground stops at 10 and takes no quest slack
+    ("Dion Grizzly Plains", (20203,)),  # Q341, levels 20-25; nothing near the plains of Dion hunts at that level
+    ("Kirunak's Hill", (27021,)),  # Q164 level 21-27
+    ("Murtika's Lair", (27068,)),  # Q105 levels 10-16
+    # The monsters the quest builder found more than QUEST_HELD from any zone that serves their quest levels (the newbie grounds that hold them stop at 10):
+    ("Rakeclaw Imp Hills", (20311, 20312, 20319)),  # Q272, Q273
+    ("Rakeclaw Chieftain Ridge", (20313,)),  # Q273
+    ("Goblin Brigand Camp", (20322, 20447)),  # Q292, Q293
+    ("Brigand Lieutenant Den", (20324, 20480)),  # Q108, Q292
+    ("Goblin Snooper Trail", (20327, 20446, 20448)),  # Q292, Q293
+    ("Kaboo Orc Hills", (20468, 20469, 20470)),  # Q260
+    ("Plague Zombie Grounds", (27017,)),  # Q159
+    ("Spirit of Mirrors Shrine", (27005,)),  # Q104
+    ("Baranka's Messenger Spot", (27041,)),  # Q107
+    ("Kracha's Camp", (27060,)),  # Q105
+    ("Batoh and Roko's Camp", (27061, 27065)),  # Q105
+    ("Turel's Camp", (27064,)),  # Q105
+    ("Kamut's Camp", (27067,)),  # Q105
 ]
 
 # Destinations an earlier pass left out of the catalog, which the review page shows again for the owner to judge: merged into another
@@ -720,6 +751,43 @@ def name_parts(parts, npcs, origin):
     return names
 
 
+@functools.lru_cache(maxsize=None)
+def quest_levels():
+    """npc id -> (lowest, highest) level of the quests whose steps need that monster (data/quests.xml), so an area holding one keeps the levels it serves."""
+    path = os.path.join(ROOT, "dist", "game", "modules", "living-population", "data", "quests.xml")
+    found = {}
+    for quest in ET.parse(path).getroot().iter("quest"):
+        low, high = int(quest.get("minLevel")), int(quest.get("maxLevel"))
+        for source in quest.iter("from"):
+            old = found.get(int(source.get("npc")), (low, high))
+            found[int(source.get("npc"))] = (min(old[0], low), max(old[1], high))
+    return found
+
+
+def serve_quests(band_lo, band_hi, mob_level, counts, quests):
+    """The levels an area's quest monsters serve beyond its band: (questMin, questLast), 0 for none. The bot hunts a zone for a quest from 3 levels under its
+    band (ColdLife.questHuntable) up to 5 over its monsters, so questMin is the quest's lowest level plus 3 and questLast its highest level, each written only
+    when it reaches past the band. The band itself and the monsters' level stay as they are, so ordinary hunting is not widened; only the quest gate is."""
+    ranges = [quests[npc] for npc in counts if npc in quests]
+    if not ranges:
+        return 0, 0
+    low, high = min(r[0] for r in ranges), max(r[1] for r in ranges)
+    last = int(mob_level + 5) if mob_level > 0 else band_hi + 4  # ZoneCatalog.Zone.lastLevel
+    return (low + 3 if low + 3 < band_lo else 0), (high if high > last else 0)
+
+
+QUEST_HELD = 6000  # a quest monster standing this close (on the map) and within Z_LINK in height to an area's spawns is part of the area, whatever its level
+
+
+def held_quest_monsters(part, quest_spawns, counts):
+    """npc id -> 1 for quest monsters that stand in the area though its level slack leaves them out of its monster list, so the area keeps their quests' levels."""
+    held = {}
+    for x, y, z, npc_id in quest_spawns:
+        if npc_id not in counts and npc_id not in held and any(abs(p[2] - z) <= Z_LINK and (p[0] - x) ** 2 + (p[1] - y) ** 2 <= QUEST_HELD ** 2 for p in part):
+            held[npc_id] = 1
+    return held
+
+
 def level_band(points, lo, hi):
     """A part's band: the ground's band clipped to the part's monster levels (weighted 10th to 90th percentile), MIN_BAND wide at least."""
     ordered = sorted((p[5], p[4]) for p in points)
@@ -839,6 +907,7 @@ def main():
     guides = guide_ids()
     dungeon_ids = seven_signs_only()
     open_spawns = [s for s in spawns if s[0] not in dungeon_ids]
+    quest_spawns = [(x, y, z, n) for n, x, y, z, _c in open_spawns if n in quest_levels()]
 
     def nearest_region(point):
         return min(regions, key=lambda r: dist(r[1], point))
@@ -1001,8 +1070,10 @@ def main():
             counts = monster_counts(part)
             mob_level = sum(npcs[npc_id][0] * count for npc_id, count in counts.items()) / max(1, sum(counts.values()))
             band_lo, band_hi = (lo, hi) if len(parts) == 1 else level_band(part, lo, hi)
-            lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d" mobLevel="%.1f" ground="%s"%s>' % (part_name.replace("'", "&apos;"), band_lo, band_hi, mob_level, name.replace("'", "&apos;"),
-                         (' description="%s"' % descriptions[i].replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")) if i in descriptions else ""))
+            quest_min, quest_last = serve_quests(band_lo, band_hi, mob_level, counts | held_quest_monsters(part, quest_spawns, counts), quest_levels())
+            lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d" mobLevel="%.1f" ground="%s"%s%s>' % (part_name.replace("'", "&apos;"), band_lo, band_hi, mob_level, name.replace("'", "&apos;"),
+                         (' description="%s"' % descriptions[i].replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")) if i in descriptions else "",
+                         ((' questMin="%d"' % quest_min) if quest_min else "") + ((' questLast="%d"' % quest_last) if quest_last else "")))
             for town, (x, y, z, fee) in sorted(found, key=lambda f: f[1][3]):
                 lines.append('\t\t<teleport town="%s" x="%d" y="%d" z="%d" fee="%d" />' % (town, x, y, z, fee))
             for x, y, z in spots:
@@ -1043,11 +1114,25 @@ def main():
     destinations = load_destinations()
     areas = list(AREAS) + [o["area"] for o in OVERRIDES if o["action"] == "keep_separate" and not o.get("proposed")]
     area_recenter = {o["area"][0]: o["recenter"] for o in OVERRIDES if o["action"] == "keep_separate" and not o.get("proposed") and o.get("recenter")}
+    placed = []  # (name, center, min level, max level, min z, max z, entry)
     for name, centre_dest, lo, hi, z_min, z_max, entry in areas:
         if centre_dest not in destinations:
             problems.append("area %s: no destination called %s" % (name, centre_dest))
             continue
-        cx, cy, _cz = destinations[centre_dest]
+        placed.append((name, destinations[centre_dest][:2], lo, hi, z_min, z_max, entry))
+    # Quest monsters no ground holds: a small ground of their own, centered on the spawn point with the most of them within SPOT_RADIUS.
+    for name, npc_ids in QUEST_AREAS:
+        mine = [(x, y, z, n) for n, x, y, z, _c in open_spawns if n in npc_ids]
+        if not mine:
+            problems.append("quest area %s: its monsters have no spawn" % name)
+            continue
+        levels = [npcs[n][0] for n in npc_ids]
+        lo, hi = min(levels), max(levels)
+        while hi - lo + 1 < MIN_BAND:  # the band the monsters have, MIN_BAND wide at least
+            lo, hi = (lo - 1, hi) if (hi - lo) % 2 else (lo, hi + 1)
+        center = max(((m[0], m[1]) for m in mine), key=lambda c: sum(1 for m in mine if dist((m[0], m[1]), c) <= SPOT_RADIUS))
+        placed.append((name, center, lo, hi, None, None, None))
+    for name, (cx, cy), lo, hi, z_min, z_max, entry in placed:
         if entry is None:
             reachable = [d for d in {d for r in gatekeepers.values() for d in r} if routes_to(d) and d in destinations and land_of(destinations[d]) == land_of((cx, cy))]
             if not reachable:
@@ -1136,10 +1221,14 @@ def main():
     os.makedirs(os.path.dirname(REVIEW_JSON), exist_ok=True)
     with open(REVIEW_JSON, "w", encoding="utf-8", newline="\n") as handle:
         json.dump({"grounds": review, "checks": checks, "overrides": [{k: v for k, v in o.items()} for o in OVERRIDES],
-                   "rule": {"cell": CELL, "halo": HALO, "zBand": Z_BAND, "zLink": Z_LINK, "mergeGap": MERGE_GAP, "mixSame": MIX_SAME, "levelStep": LEVEL_STEP, "maxSpan": MAX_SPAN, "minPart": MIN_PART, "minBand": MIN_BAND}}, handle, indent=0)
+                   "rule": {"longWalk": LONG_WALK, "cell": CELL, "halo": HALO, "zBand": Z_BAND, "zLink": Z_LINK, "mergeGap": MERGE_GAP, "mixSame": MIX_SAME, "levelStep": LEVEL_STEP, "maxSpan": MAX_SPAN, "minPart": MIN_PART, "minBand": MIN_BAND}}, handle, indent=0)
     print("Wrote %s: %d towns, %d zones in %d grounds." % (os.path.relpath(OUT, ROOT), len(towns), sum(1 for l in lines if l.startswith("\t<zone ")), len(review)))
     for problem in problems:
         print("  skipped: " + problem)
+    for ground in review:
+        for part in ground["parts"]:
+            if part["walkToFirstSpot"] > LONG_WALK:
+                print("  WARNING long walk-in: %s is %d from its landing (over %d); straight line, no route data" % (part["name"], part["walkToFirstSpot"], LONG_WALK))
     return 0
 
 

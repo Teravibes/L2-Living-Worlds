@@ -123,6 +123,7 @@ public class ColdBot
 	private volatile long _savingGap; // the adena it still lacks for it
 	private volatile String _farming; // the zone it farms adena in for its goal instead of leveling, null while it levels; not saved
 	private volatile long _gradeReserve; // adena it holds back from gear for its next grade's piece, a few levels before it; not saved
+	private volatile long _areaWalkAt = Long.MIN_VALUE / 2; // when it last walked on to another area of its ground (not saved; shortcut: a restart clears the cooldown)
 	private volatile boolean _wantsParty; // it last wanted a group (not saved)
 	private volatile double _soloKillRate = -1.0; // its own kills a minute alone (not saved)
 	private volatile int _coldModel = 2; // the cold model its last hunting span was settled with (2.0 or 4.0); not saved
@@ -922,6 +923,18 @@ public class ColdBot
 	}
 
 	/** @return whether it last wanted a group (its roll or its losses alone), set by the resolver (not saved) */
+	/** @return when it last walked on to another area of its ground (sim time) */
+	public long getAreaWalkAt()
+	{
+		return _areaWalkAt;
+	}
+
+	/** @param at when it last walked on to another area of its ground */
+	public void setAreaWalkAt(long at)
+	{
+		_areaWalkAt = at;
+	}
+
 	public boolean wantsParty()
 	{
 		return _wantsParty;

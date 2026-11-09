@@ -1,6 +1,7 @@
 """The Living Population zone catalog (zones.xml, written by tools/build_living_zones.py) matches its generator's rules."""
 
 from pathlib import Path
+import subprocess
 import sys
 import unittest
 import xml.etree.ElementTree as ET
@@ -8,6 +9,27 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import build_living_zones as tool  # noqa: E402
+sys.path.insert(0, str(ROOT / "tests"))
+import quest_reach as reach  # noqa: E402
+
+
+def old_file(name):
+    """A data file of the module as origin/main has it (None when git cannot say)."""
+    top = subprocess.run(["git", "rev-parse", "--show-prefix"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    shown = subprocess.run(["git", "show", "origin/main:" + top + "dist/game/modules/living-population/data/" + name], cwd=ROOT, capture_output=True, text=True)
+    return shown.stdout if shown.returncode == 0 else None
+
+
+def pre_split_names():
+    """Zone names a bot row may still hold from before the grounds were split: the zones of zones.xml on origin/main (None when git cannot say)."""
+    text = old_file("zones.xml")
+    return None if text is None else sorted(z.get("name") for z in ET.fromstring(text).iter("zone"))
+
+
+# (quest id, step number) -> why no zone can ever offer it. Empty: every step of every quest is huntable at every level of its range, each in a zone
+# within 6000 of a spawn of its monster (QUEST_AREAS in build_living_zones makes a small ground where none is). A step with no spawn in the
+# datapack or an event-only monster would be listed here with that reason, never faked.
+IMPOSSIBLE_QUEST_STEPS = {}
 
 
 class LivingZonesTest(unittest.TestCase):
@@ -102,6 +124,48 @@ class LivingZonesTest(unittest.TestCase):
             self.assertEqual(len(problems), 2, "a part reference that matches nothing must be reported")
         finally:
             tool.OVERRIDES[:] = saved
+
+    def test_every_quest_hunt_is_in_a_real_area_and_every_quest_step_is_huntable_at_every_level(self):
+        data = ROOT / "dist" / "game" / "modules" / "living-population" / "data"
+        zones = reach.zones_of((data / "zones.xml").read_text(encoding="utf-8"))
+        hunts = reach.hunts_of((data / "quest_places.xml").read_text(encoding="utf-8"))
+        for zone, npcs in hunts.items():
+            self.assertIn(zone, zones, "quest_places.xml sends a hunt to a zone that is gone (re-run tools/build_living_quests.py)")
+            self.assertFalse(npcs & zones[zone][4], zone + " lists a monster quest_places.xml adds to it")
+        islands = reach.islands_of((data / "zones.xml").read_text(encoding="utf-8"))
+        for name, zone in zones.items():
+            self.assertEqual(len({reach.island_at(islands, x, y) for x, y in zone[5]}), 1, name + " has spots on more than one land")
+        # A quest monster is hunted where it spawns: every monster a zone lists for a quest has a spawn within 6000 of a spot of that zone.
+        spawns = {}
+        for npc_id, x, y, _z, _count in tool.load_spawns(tool.load_npcs()):
+            spawns.setdefault(npc_id, []).append((x, y))
+        for zone, npcs in hunts.items():
+            for npc in npcs:
+                near = min(((x - sx) ** 2 + (y - sy) ** 2) ** 0.5 for x, y in spawns[npc] for sx, sy in zones[zone][5])
+                self.assertLessEqual(near, 6000, "%s is sent monster %d, whose nearest spawn is %d from it" % (zone, npc, near))
+        steps = reach.steps_of((data / "quests.xml").read_text(encoding="utf-8"))
+        for key, monsters in steps.items():
+            if key[0] == 159:
+                self.assertEqual(reach.unreachable_levels(zones, hunts, key, monsters), [], "Q159 (levels 12 to 19) cannot be hunted at some level")
+                self.assertFalse(any(zones[z][3] for z in zones if monsters & hunts.get(z, set())), "Q159's monster is added to a newbie ground, which ends at level 10")
+        impossible = {key: why for key, why in IMPOSSIBLE_QUEST_STEPS.items()}
+        for key, monsters in steps.items():
+            gap = reach.unreachable_levels(zones, hunts, key, monsters)
+            if (key[0], key[4]) in impossible:
+                self.assertTrue(gap, "quest %d step %d is listed as impossible (%s) but can be hunted: remove it from IMPOSSIBLE_QUEST_STEPS" % (key[0], key[4], impossible[(key[0], key[4])]))
+            else:
+                self.assertEqual(gap, [], "quest %d %s step %d cannot be hunted at levels %s (an area holding a quest monster keeps the levels its quests serve: build_living_zones.serve_quests; build_living_quests places the rest)" % (key[0], key[1], key[4], gap))
+
+    def test_every_pre_split_zone_name_is_a_zone_or_a_ground_for_the_bot_row_migration(self):
+        names = pre_split_names()
+        if names is None:
+            self.skipTest("origin/main is not available to compare with")
+        zones = list(ET.parse(tool.OUT).getroot().iter("zone"))
+        current = {z.get("name") for z in zones}
+        grounds = {z.get("ground") for z in zones}
+        self.assertGreater(len(names), 60)
+        for name in names:
+            self.assertTrue(name in current or name in grounds, name + " is neither a zone nor a ground now; saved bots holding it cannot be moved (ZoneCatalog.migrated)")
 
 
 if __name__ == "__main__":

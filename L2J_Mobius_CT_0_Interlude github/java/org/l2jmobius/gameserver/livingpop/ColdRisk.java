@@ -76,6 +76,17 @@ public final class ColdRisk
 		}
 
 		/**
+		 * @param zoneName a zone's name
+		 * @param ground its ground
+		 * @param now the time
+		 * @return whether the bot is staying away from that zone (its own name, or its whole ground after deaths in any area of it)
+		 */
+		public boolean avoids(String zoneName, String ground, long now)
+		{
+			return avoids(zoneName, now) || avoids(ground, now);
+		}
+
+		/**
 		 * @param now the time
 		 * @return whether it is avoiding any zone (and so picks zones a little below its level)
 		 */
@@ -262,7 +273,7 @@ public final class ColdRisk
 	/**
 	 * Records a death.
 	 * @param state before
-	 * @param zoneName where it died
+	 * @param zoneName where it died: the ground's name, so deaths in any area of a ground count together (two in Area 2 avoid the whole ground)
 	 * @param now when
 	 * @param params tuning
 	 * @return after; {@link State#avoidZone()} is set to the zone when this death makes it avoid the zone

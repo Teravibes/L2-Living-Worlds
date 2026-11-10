@@ -152,6 +152,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/DecisionLog.java" \
             "java/org/l2jmobius/gameserver/livingpop/ZoneCatalog.java" \
             "java/org/l2jmobius/gameserver/livingpop/PotionPlanner.java" \
+            "java/org/l2jmobius/gameserver/livingpop/BotStores.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearPlanner.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearSources.java" \
             "java/org/l2jmobius/gameserver/livingpop/SupplyPlanner.java" \
@@ -197,6 +198,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/LivingVoice.java" \
             "java/org/l2jmobius/gameserver/livingpop/RelationRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/RecommendRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/PartyRoomRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingChatter.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingLines.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanLife.java" \
@@ -265,6 +267,7 @@ jobs:
           java -cp build/test-classes LivingVoiceTest
           java -cp build/test-classes RelationRulesTest
           java -cp build/test-classes RecommendRulesTest
+          java -cp build/test-classes PartyRoomRulesTest
           java -cp build/test-classes LivingChatterTest
           java -cp build/test-classes LivingLinesTest
           java -cp build/test-classes ClanGrudgesTest

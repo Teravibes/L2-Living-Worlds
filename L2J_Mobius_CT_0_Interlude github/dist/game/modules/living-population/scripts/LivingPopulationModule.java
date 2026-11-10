@@ -174,6 +174,9 @@ public class LivingPopulationModule implements GameModule
 		// Experimental: rotating bot downtime, a share of the population off hunting at a time.
 		ColdLife.setDowntime(context.config().getDouble("DowntimePercent", 20.0), context.config().getDouble("DowntimeHours", 2.0));
 		ColdLife.setDowntimeLogout(context.config().getInt("DowntimeLogoutPercent", 50));
+		ColdLife.setPrivateStores(context.config().getBoolean("PrivateStores", true));
+		ColdLife.setManufactureStores(context.config().getBoolean("ManufactureStores", true));
+		ColdLife.setCraftersHot(context.config().getBoolean("CraftersStayHot", true));
 
 		// Zone combat: each cold bot's kill and death rates come from its gear and skills against its zone's monsters.
 		LivingPopulationManager.getInstance().setZoneCombat(new ZoneCombat.Params( //
@@ -208,11 +211,13 @@ public class LivingPopulationModule implements GameModule
 			new ZoneCombat.PartyParams(true, Math.max(0.0, Math.min(1.0, context.config().getDouble("PartyHealCoverage", 0.75))), Math.max(0.0, Math.min(1.0, context.config().getDouble("PartyChainChance", 0.3))), Math.max(0.0, context.config().getDouble("PartyResetSeconds", 45.0)), Math.max(0.0, context.config().getDouble("PartyHealMpPerHp", 0.12)), Math.max(0.0, context.config().getDouble("ColdDeathsPerHour", 0.3))));
 		LivingPopulationManager.getInstance().setQuests(context.config().getBoolean("Quests", true), context.config().getInt("MaxActiveQuests", 3), context.config().getInt("QuestZoneBonusPercent", 25), idsOf(context.config().getString("QuestExclude", "")));
 		LivingPopulationManager.getInstance().setRealParties(new BotParties.Params(context.config().getBoolean("RealParties", true), Math.max(0, context.config().getInt("RealPartyLevelRange", 5)), Math.max(2, Math.min(9, context.config().getInt("RealPartyMaxSize", 9))), Math.max(1L, context.config().getLong("RealPartyStayMinMinutes", 60L)) * 60_000L, Math.max(1L, context.config().getLong("RealPartyStayMaxMinutes", 180L)) * 60_000L, Math.max(1, context.config().getInt("RealPartyMaxDeaths", 2)), Math.max(0.0, Math.min(1.0, context.config().getDouble("PartyHealCoverage", 0.75))), Math.max(1.0, context.config().getDouble("PartyClanWeight", 3.0))));
+		LivingPopulationManager.getInstance().setHotPartyPulls(context.config().getBoolean("HotPartyPulls", true));
 		LivingPopulationManager.getInstance().setRangedWalk(context.config().getDouble("ZoneRangedWalk", 0.5));
 		LivingPopulationManager.getInstance().setHpDeaths(context.config().getBoolean("ZoneHpDeaths", true), context.config().getDouble("ZoneFightRisk", 0.002));
 		LivingPopulationManager.getInstance().setExtraMonsters(chancesOf(context.config().getString("ZoneExtraMonsterChances", "0.15,0.075,0.04,0.02,0.01")));
 		LivingPopulationManager.getInstance().setRotationWindow(context.config().getInt("ZoneRotationWindowSeconds", 60));
 		LivingPopulationManager.getInstance().setShotModel(context.config().getBoolean("ShotsFromHits", true), context.config().getDouble("MeleeAttackSeconds", 1.4), context.config().getDouble("BowAttackSeconds", 2.4), context.config().getDouble("CastSeconds", 2.2));
+		org.l2jmobius.gameserver.livingpop.BotPartyRooms.setEnabled(context.config().getBoolean("PartyRooms", true));
 		LivingSupplies.setArrowBatch(context.config().getLong("ArrowBatch", 2000L));
 		LivingPopulationManager.getInstance().setTownStockShops(context.config().getBoolean("TownStockShops", true));
 		LivingPopulationManager.getInstance().setFishing(context.config().getInt("BotFishingPercent", 5), context.config().getInt("BotFishingMinutes", 60), context.config().getInt("BotFishingChampionshipCatches", 20));

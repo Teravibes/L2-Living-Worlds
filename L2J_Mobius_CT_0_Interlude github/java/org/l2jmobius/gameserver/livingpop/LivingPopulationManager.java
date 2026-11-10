@@ -376,10 +376,18 @@ public class LivingPopulationManager
 		}
 	};
 
+	private volatile boolean _hotPartyPulls = true;
+
 	/** @param params real parties between living bots (phase 5): who groups, for how long, and when they split */
 	public void setRealParties(BotParties.Params params)
 	{
 		_realParties = (params == null) ? BotParties.Params.defaults() : params;
+	}
+
+	/** @param on module.ini HotPartyPulls: whether the party pass calls cold bots into parties with a live member (off: such a party is closed to them) */
+	public void setHotPartyPulls(boolean on)
+	{
+		_hotPartyPulls = on;
 	}
 
 	public void setParty(boolean on, boolean healers, ZoneCombat.PartyParams params)
@@ -1399,6 +1407,75 @@ public class LivingPopulationManager
 				}
 			});
 			return used;
+		}
+
+		private final Map<Long, String> _storeTown = new java.util.concurrent.ConcurrentHashMap<>(); // cold bots' open listings: bot id to the town
+		private final Map<Long, Map<Integer, Long>> _storeItems = new java.util.concurrent.ConcurrentHashMap<>(); // and what they listed (shortcut: not saved, a restart leaves the listing to sell or decay to its owner)
+
+		@Override
+		public boolean storeOpen(ColdBot bot)
+		{
+			return _storeTown.containsKey(bot.getId()) || _handoff.hasStore(bot.getId());
+		}
+
+		@Override
+		public boolean storeStale(ColdBot bot)
+		{
+			return bot.isHotLock() && _storeTown.containsKey(bot.getId());
+		}
+
+		@Override
+		public boolean openStore(ColdBot bot, String town, List<BotStores.Line> sell, List<BotStores.Line> buy)
+		{
+			if (bot.isHotLock())
+			{
+				return _handoff.stageStore(bot, sell, buy); // a real store on the live character, opened when it sits
+			}
+			if (!_townStockShops || sell.isEmpty())
+			{
+				return false; // shortcut: a cold listing only when the town stock shops are on. A cold bot's BUY is not a store: it buys off the Merchant's shelf while idle (ColdLife.buyIdleShots) has no one to buy from: only its listing in the town stock is seen
+			}
+			final Map<Integer, Long> items = new HashMap<>();
+			for (BotStores.Line line : sell)
+			{
+				_townStock.add(town, bot.getId(), line.itemId(), line.count()); // the crowd vendors show it and pay the bot when it sells
+				items.merge(line.itemId(), line.count(), Long::sum);
+			}
+			_storeTown.put(bot.getId(), town);
+			_storeItems.put(bot.getId(), items);
+			LOGGER.info("LivingPopulation: " + bot.getName() + " listed " + items + " in the " + town + " stock (private store)");
+			return true;
+		}
+
+		@Override
+		public boolean openWorkshop(ColdBot bot, List<BotStores.Line> craft)
+		{
+			return bot.isHotLock() && _handoff.stageStore(bot, List.of(), List.of(), craft); // hot only: a cold crafter has no customer
+		}
+
+		@Override
+		public Map<Integer, Long> closeStore(ColdBot bot)
+		{
+			if (_handoff.hasStore(bot.getId()))
+			{
+				return _handoff.unstageStore(bot, null);
+			}
+			final String town = _storeTown.remove(bot.getId());
+			final Map<Integer, Long> items = _storeItems.remove(bot.getId());
+			final Map<Integer, Long> back = new HashMap<>();
+			if ((town != null) && (items != null))
+			{
+				items.forEach((itemId, count) ->
+				{
+					final long here = Math.min(count, _townStock.count(town, bot.getId(), itemId)); // the rest sold, and its price was paid to the bot
+					if ((here > 0L) && (_townStock.take(town, bot.getId(), itemId, here) != null))
+					{
+						back.put(itemId, here);
+					}
+				});
+				LOGGER.info("LivingPopulation: " + bot.getName() + " closed its " + town + " listing, takes back " + back);
+			}
+			return back;
 		}
 
 		@Override
@@ -4882,17 +4959,34 @@ public class LivingPopulationManager
 			for (ColdBot bot : _bots)
 			{
 				final boolean free = !bot.isHotLock() && ColdLife.isHunting(bot.getActivity()) && !_handoff.isPartied(bot.getId()) && !_handoff.isHot(bot.getId()) && !holdsCursed(bot); // a cursed weapon's bearer cannot group
-				// A hot member's party stays as it is; other bots join it only while it is cold (they would have to go hot with it).
-				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> m.isHotLock() || _handoff.isHot(m.getId()));
+				// A party with a live member takes cold joiners too: they are pulled hot beside it (HotColdHandoff step 4). Not a player's party: its recruiting is the player's.
+				// HotPartyPulls off: a party with a live member stays closed to cold bots, as before.
+				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> _hotPartyPulls ? _handoff.isPartied(m.getId()) : (m.isHotLock() || _handoff.isHot(m.getId())));
 				if (open)
 				{
 					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty(), free, bot.getClanId(), swingsInParty(bot)));
 					byId.put(bot.getId(), bot);
 				}
 			}
-			for (BotParties.Join join : BotParties.form(candidates, () -> _nextParty++, params))
+			final Set<Long> hotParties = new HashSet<>();
+			for (Map.Entry<Long, List<ColdBot>> party : parties.entrySet())
+			{
+				if (_hotPartyPulls && party.getValue().stream().anyMatch(m -> m.isHotLock() || _handoff.isHot(m.getId())))
+				{
+					hotParties.add(party.getKey());
+				}
+			}
+			final int room = _handoff.liveRoom();
+			final List<BotParties.Join> joins = BotParties.form(candidates, () -> _nextParty++, params, hotParties, id -> (room > 0) && _handoff.canGoHot(byId.get(id), now));
+			for (BotParties.Join join : BotParties.capHotJoins(joins, hotParties, Math.min(BotParties.HOT_PULLS_PER_PASS, room)))
 			{
 				final ColdBot bot = byId.get(join.id());
+				if (hotParties.contains(join.party()))
+				{
+					_handoff.markPulled(bot.getId(), now);
+					bot.getDecisions().add(now, null, "Called to a live party in " + bot.getZone() + ": a seat is open there");
+					LOGGER.info("LivingPopulation: " + bot.getName() + " (" + bot.getLevel() + ") is called to live party " + join.party() + " in " + bot.getZone());
+				}
 				bot.setParty(join.party(), now + BotParties.rollStay(params, _random));
 				final List<ColdBot> party = parties.computeIfAbsent(join.party(), p -> new ArrayList<>());
 				for (ColdBot mate : party)
@@ -5989,8 +6083,9 @@ public class LivingPopulationManager
 			final PlayerClass toldClass = (told >= 0) ? PlayerClass.getPlayerClass(told) : null;
 			final int boss = log.raidBoss();
 			final NpcTemplate bossTemplate = (boss > 0) ? NpcData.getInstance().getTemplate(boss) : null;
-			// A cold hunter that wants a group and has none: a player can invite it by name (onPartyInvite) or whisper it.
-			final boolean lookingForParty = (live == null) && bot.wantsParty() && (bot.getParty() == 0L) && ColdLife.isHunting(bot.getActivity());
+			// A hunter that wants a group and has none, cold or hot: a player can invite it by name (onPartyInvite) or whisper it.
+			// A hot one shouts from its live character, and not while it serves in a party already.
+			final boolean lookingForParty = bot.wantsParty() && (bot.getParty() == 0L) && ColdLife.isHunting(bot.getActivity()) && ((live == null) || (!live.isInParty() && !_handoff.isPartied(bot.getId())));
 			String recruitClan = null;
 			int clanLevel = 0;
 			if ((clans != null) && (bot.getClanId() != 0L) && clans.isLivingClan((int) bot.getClanId()))

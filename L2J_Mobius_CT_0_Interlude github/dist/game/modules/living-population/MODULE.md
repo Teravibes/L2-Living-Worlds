@@ -374,6 +374,11 @@ A bot that took a hatchling in its pet quest (`PetQuestChance`) keeps it grown: 
 - **Leaving.** A member also leaves after its rolled stay (`RealPartyStayMinMinutes` to `RealPartyStayMaxMinutes`,
   60 to 180), after `RealPartyMaxDeaths` (2) deaths in the party, when the levels drift further apart than the range,
   or when it moves to another zone. A party of one breaks up.
+- **Mixed parties (`HotPartyPulls`).** Cold: the party pass lets a free cold hunter join a party that has a live member
+  (not a player's party), at most 2 a pass and within the live cap; the bot is marked as called. Hot: a called bot waits up
+  to 60 s for a live member standing out of a fight, then goes hot beside it (else at its cold spot) and fights with the
+  party; the party's cold and hot members go cool together as before. `False` closes a party with a live member to cold
+  bots again. Shortcuts: the 2 pulls a pass is fixed, the spot is the first calm live member with no terrain check.
 - **Nobody to party with.** A bot that wants a group and finds nobody keeps the imagined party described under
   `ColdParty`, and its decision log says "Wanted a party but no free bot ... so it hunts in an imagined party".
 - **Live.** The members go hot and cool together. Their characters form a real game party (random loot) and the game
@@ -405,7 +410,15 @@ A bot that took a hatchling in its pet quest (`PetQuestChance`) keeps it grown: 
   party rests together. Each member's own time is evened out over spans. A party with a member hot, away or in another zone stays
   on the kill-rate sharing above. The limits are listed in `ColdParty`'s class comment.
 
+## Party rooms (PartyRooms)
+- **Hot.** A live bot with no party that wants one stands in the server's party matching waiting list (a player invites it by name). A live bot that leads a party with seats open keeps a real party room; a player who joins it gets the stock party invite from the bot. Rules in `PartyRoomRules`, window calls in `BotPartyRooms`, run from the hot sync. A room stays open through a short break (4 passes), closes for a dead leader, and the bot leaves the window when it cools.
+- **Cold.** Nothing: a cold bot is not a character in the world, so it cannot be listed. It becomes listed when it goes hot.
+- **Switch.** `PartyRooms` in `config/module.ini` (default `True`). Off: the sync takes every live bot out of the window and closes its room.
+- **Shortcuts.** A joiner is asked once per room, not again after a decline; cold bots are not in the window.
+
 ## Crafters, crystals and goals
+
+Switch `CraftersStayHot` (True). On: a non-Sateya crafter on a break (AFK or resting in town) with no craft errand, gear order or party is a live character, so a player can use its manufacture store (`ManufactureStores`); the errand check runs once a minute while it is cold; once it is live it stays live until its break ends, even if an errand or order turns up meanwhile (the store a player is using is not closed under them), and the order waits for the break to end. Off, or with `PrivateStores` or `ManufactureStores` off (no store could open, so a live slot would be held for nothing): it is cold whenever it is not hunting or walking to its zone. Hunting and walking crafters are live either way; cold crafters do the same errands and trips on the model, so cold and live play the same trade.
 
 - **Every crafter.** Every Artisan, Warsmith and Maestro bot crafts at its own level, not only Sateya. Each picks a
   trade for life from its id: shots only, gear only, or both (`CrafterTrades`, weights, default even). Sateya always
@@ -777,7 +790,8 @@ Nothing changes behavior yet: the coming clan work reads them (who leads, who jo
 Living bots shout server wide about real things that happen to them, the way players do: a raid boss their party
 killed, a class change, levels 52 and 61 (with `ClassChanges` on, the class change shout stands for levels 20, 40 and
 76), their living clan recruiting (the leader, while the clan has room, "pm me": a player can whisper to ask to join),
-and looking for a party (a hunter that wants a group; a player can invite it by name). Every level, class, zone and
+and looking for a party (a hunter that wants a group; a player can invite it by name). The looking-for-party shout is made by
+cold hunters and by hot ones alike (a hot bot shouts from its live character, and not while it serves in a party). Every level, class, zone and
 clan in a line is the bot's real one, and the lines are fixed, so it works with the brain off. At most one shout every
 `LivingShoutIntervalSeconds`, the most important first, and only while a real player is online. Shouts share the world
 budget `FakePlayerMaxPublicChatsPerMinute` (FakePlayers.ini) with the town fakes; `FakePlayerPublicChat = False` there
@@ -872,3 +886,14 @@ level 5 clan, and allies never fight over a castle. A clan remembers what happen
 for a few days: a player who says in shout that it killed them, with nothing on record, has lied, and a repeat liar is
 not believed or taken in. A clan also turns down a player who hurt its members. Everything is saved with the clan book
 and set in `config/clans.ini`.
+
+## Private stores (PrivateStores)
+A bot AFK or resting in town, not in a party and not a crafter, opens its own private store (`ColdLife.tendStore`, rules in `BotStores`).
+- SELL: it lists the surplus its bag holds beyond what it keeps (what the town trader had no room for), at `Storage.usedPrice` (the price the town stores ask, never below the trader price), up to 4 lines. Cold: the items move from the bag into the town stock under the bot's id, which the crowd vendors already show (a sale pays the bot through the existing owner payout). Hot: the live character sits in a real private sell store (`PhantomManager.livingOpenStore`); players buy through the server's own trade code and the purse is read back at capture.
+- BUY, hot: with nothing to sell, a bot short of shots while the shot shelf holds too few sits in a private BUY store for them at the shelf price, within half its spendable adena.
+- BUY, cold (and hot when the shelf has them): an idle bot in the shot sale town (D Gludio, C Giran) short of shots buys what the Merchant's shelf holds once it is a worthwhile batch, within the same half-of-spendable rule, through the shelf's own trade (the Merchant is paid once). The want is not posted again: a bot that hunts without shots already records them as wanted in ShotDemand, which the Merchant restocks from. A cold bot short of shots while the shelf is empty buys when the Merchant restocks during its break, or on its next town visit.
+- Closing: when the break ends or the bot leaves town, goes cold, goes hot or its character is captured, the store closes and the unsold items go back into the bag. Items still on a hot character after a failed close are swept into the bag by the next bag review (`livingReviewBag` skips only items listed in an open store).
+- Switch `ManufactureStores` (True; needs `PrivateStores` on): off = no crafter opens a manufacture store. Cold crafters never open one (they serve through the gear order book), hot ones do via `tendWorkshop`, run from the same `ColdLife.advance` both ways.
+- Dwarven manufacture store (hot only): a non-Sateya crafter idle in town lists up to 4 recipes it knows (dearest product first, fee = 10% of one craft's value at the town price, the customer brings the materials). Only dwarven recipes within the character's Create Item level are listed; the server's own manufacture code does the craft, takes the fee and the crafter's MP. Materials and products never touch the crafter, only the fee reaches its purse. Common recipes are not listed. Cold crafters (every Artisan-line bot except Sateya) serve other bots through the gear order book and the shot shelf, not through this store. A non-Sateya crafter that is AFK or RESTING with no craft errand or gear order waiting (`ColdLife.craftErrand`) may go hot like any bot, so a player nearby can see it and use the store; every other crafter state stays cold as before (shop trips, craft and gear trips, crafting, delivering, walking to town, Sateya always). If an order turns up during the break the crafter stays live until the break ends (intended: a store a player is using is not closed under them); the order is served after it. It stays cold when `PrivateStores` or `ManufactureStores` is off.
+- Not built: package sell, potions in a BUY store, a cold bot selling surplus shots to another (shots are a counter on a cold row, not items; outgrown ones already go back to the shelf via sellOldShots).
+- Shortcuts: the BUY store is one shots line, priced when opened and not refreshed when the shelf restocks (the store closes with the break); a cold listing needs the town stock shops on; hot store sales show in the ledger as live play income. A bot with nothing to list looks again at most once a minute.

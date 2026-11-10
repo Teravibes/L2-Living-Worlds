@@ -402,6 +402,54 @@ public final class ColdLife
 			return Map.of();
 		}
 
+		/** @return whether the bot has a private store open now (a cold listing in the town stock, or a hot character sitting in one) */
+		default boolean storeOpen(ColdBot bot)
+		{
+			return false;
+		}
+
+		/**
+		 * Opens the bot's store. The caller has already taken the SELL lines out of the bot's bag. A cold bot's lines go into the
+		 * town stock under its own id (the crowd vendors show them); a hot bot's go to its live character, which sits in a real store.
+		 * @param bot the bot
+		 * @param town the town
+		 * @param sell the lines to sell
+		 * @param buy the line it wants to buy when it sells nothing (hot bots only: a cold bot has no one to trade with)
+		 * @return whether the store is open (when not, the caller gives the lines back)
+		 */
+		default boolean openStore(ColdBot bot, String town, List<BotStores.Line> sell, List<BotStores.Line> buy)
+		{
+			return false;
+		}
+
+		/**
+		 * Opens a dwarven manufacture store on a hot crafter's live character: the server's own manufacture code takes the order,
+		 * the customer's materials and the fee. A cold crafter has no customer, so nothing is opened for it.
+		 * @param bot the crafter
+		 * @param craft lines of (recipe item id, 1, fee)
+		 * @return whether the store is staged
+		 */
+		default boolean openWorkshop(ColdBot bot, List<BotStores.Line> craft)
+		{
+			return false;
+		}
+
+		/**
+		 * Closes the bot's store.
+		 * @param bot the bot
+		 * @return what is left unsold, to go back into its bag (item id to count)
+		 */
+		default Map<Integer, Long> closeStore(ColdBot bot)
+		{
+			return Map.of();
+		}
+
+		/** @return whether the open store is of the wrong kind now (a cold listing of a bot that has since gone hot) */
+		default boolean storeStale(ColdBot bot)
+		{
+			return false;
+		}
+
 		/** @return what a second-hand piece costs in the town's stores (0 when it is not sold there) */
 		default long usedPrice(int itemId)
 		{
@@ -780,6 +828,214 @@ public final class ColdLife
 	 * @param events receives the decisions made, for the decision log
 	 */
 	public static void advance(ColdBot bot, long now, long elapsedMs, Context context, List<DecisionLog.Event> events)
+	{
+		tendStore(bot, now, context, events);
+		advanceLife(bot, now, elapsedMs, context, events);
+		tendStore(bot, now, context, events); // the step may have ended the break
+	}
+
+	/** When an idle bot with nothing to list looks again (bot id to LivingClock time). */
+	private static final java.util.concurrent.ConcurrentHashMap<Long, Long> _storeRetryAt = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final long STORE_RETRY_MS = 60_000L;
+
+	/** Whether bots open private stores while they sit in town (module.ini PrivateStores). */
+	private static volatile boolean _privateStores = true;
+
+	/** Whether an idle live crafter opens a dwarven manufacture store (module.ini ManufactureStores; PrivateStores must be on too). */
+	private static volatile boolean _manufactureStores = true;
+
+	/** @param on module.ini ManufactureStores */
+	public static void setManufactureStores(boolean on)
+	{
+		_manufactureStores = on;
+	}
+
+	/** @param on module.ini PrivateStores */
+	public static void setPrivateStores(boolean on)
+	{
+		_privateStores = on;
+	}
+
+	/**
+	 * A bot AFK or resting in town opens a private store: it SELLS the surplus its bag holds (what the trader would not take at
+	 * its visit), or, with nothing to sell and its shots short while the shot shelf is empty, BUYS shots. The store closes, with
+	 * the unsold items back in its bag, as soon as it is no longer idle in town, so no item is listed twice or lost.
+	 */
+	static void tendStore(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
+	{
+		final Storage storage = context.storage();
+		if ((storage == null) || !_privateStores)
+		{
+			return;
+		}
+		final String activity = bot.getActivity();
+		final Town town = context.catalog().town(bot.getTown());
+		final boolean crafter = isCrafter(bot.getClassId());
+		final boolean idle = (town != null) && (bot.getParty() == 0L) && (!crafter || (bot.isHotLock() && !isMerchant(bot))) && (AFK.equals(activity) || RESTING.equals(activity)); // a crafter's stock under its id is its own trade: it opens a manufacture store instead (hot only; Sateya has her own trade)
+		if (storage.storeOpen(bot))
+		{
+			if (idle && !storage.storeStale(bot))
+			{
+				return;
+			}
+			closeStore(bot, storage, events);
+		}
+		if (!idle)
+		{
+			return;
+		}
+		if (now < _storeRetryAt.getOrDefault(bot.getId(), 0L))
+		{
+			return;
+		}
+		if (crafter)
+		{
+			if (_manufactureStores)
+			{
+				tendWorkshop(bot, now, context, storage, events);
+			}
+			return;
+		}
+		final boolean bought = buyIdleShots(bot, town, context, events);
+		final Map<Integer, Long> keep = keep(bot, context);
+		final BotItems.Market market = storage.market(bot, town.name());
+		final List<BotStores.Line> sell = BotStores.sellLines(bot.getItems().held(), keep, storage::usedPrice, itemId -> (market != null) && !market.vendorOnly(itemId), BotStores.MAX_LINES);
+		final List<BotStores.Line> buy = (!sell.isEmpty() || !bot.isHotLock()) ? List.of() : shotBuyLine(bot, context);
+		if (sell.isEmpty() && buy.isEmpty())
+		{
+			if (!bought)
+			{
+				_storeRetryAt.put(bot.getId(), now + STORE_RETRY_MS); // nothing to list or buy: it looks again in a minute, not on every step
+			}
+			return;
+		}
+		for (BotStores.Line line : sell)
+		{
+			bot.getItems().remove(line.itemId(), line.count());
+		}
+		_storeRetryAt.remove(bot.getId());
+		if (!storage.openStore(bot, town.name(), sell, buy))
+		{
+			sell.forEach(line -> bot.getItems().takeIn(line.itemId(), line.count()));
+			return;
+		}
+		events.add(new DecisionLog.Event(null, sell.isEmpty() ? ("Opened a private store in " + town.name() + " to buy " + DecisionLog.num(buy.get(0).count()) + " shots at " + DecisionLog.num(buy.get(0).price()) + " each")
+			: ("Opened a private store in " + town.name() + " selling " + describe(sell.stream().collect(java.util.stream.Collectors.toMap(BotStores.Line::itemId, BotStores.Line::count)), storage))));
+	}
+
+	/**
+	 * A hot crafter idle in town opens a dwarven manufacture store listing a few of the recipes it knows (shot recipes by the
+	 * bits it learned, gear recipes by item id), the fee a share of what one craft yields at the town price. Players order
+	 * through the stock manufacture flow; the live character takes the fee, and the customer's materials and the product never
+	 * touch the crafter, so the capture reads only its purse. A cold crafter needs no such store: it already serves the hunters
+	 * through the gear order book ({@link #gearTrip}), shots included, at its materials plus {@link GearCrafting#MARGIN}.
+	 */
+	private static void tendWorkshop(ColdBot bot, long now, Context context, Storage storage, List<DecisionLog.Event> events)
+	{
+		final Workshop shop = context.workshop();
+		final Map<Integer, Long> crafts = new HashMap<>();
+		for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)
+		{
+			if ((bot.getRecipes() & ShotCrafting.bit(recipe)) != 0)
+			{
+				crafts.put(recipe.recipeItemId(), storage.usedPrice(recipe.shotItemId()) * recipe.perCraft());
+			}
+		}
+		if (shop != null)
+		{
+			for (GearCrafting.Recipe recipe : shop.gearRecipes())
+			{
+				if (bot.getGearRecipes().contains(recipe.recipeItemId()))
+				{
+					crafts.put(recipe.recipeItemId(), storage.usedPrice(recipe.productId()) * recipe.perCraft());
+				}
+			}
+		}
+		final List<BotStores.Line> craft = BotStores.craftLines(crafts, BotStores.MAX_LINES);
+		if (craft.isEmpty() || !storage.openWorkshop(bot, craft))
+		{
+			_storeRetryAt.put(bot.getId(), now + STORE_RETRY_MS); // nothing to list: it looks again in a minute, not on every step
+			return;
+		}
+		_storeRetryAt.remove(bot.getId());
+		events.add(new DecisionLog.Event(null, "Opened a dwarven manufacture store in " + bot.getTown() + " with " + craft.size() + " recipes"));
+	}
+
+	/** Holds a bot's next store attempt back by the retry delay (a hot store that could not open, so it is not restaged every step). */
+	static void deferStore(ColdBot bot, long now)
+	{
+		_storeRetryAt.put(bot.getId(), now + STORE_RETRY_MS);
+	}
+
+	/** Closes a bot's store and puts what is left of its goods back in its bag. */
+	private static void closeStore(ColdBot bot, Storage storage, List<DecisionLog.Event> events)
+	{
+		final Map<Integer, Long> back = storage.closeStore(bot);
+		back.forEach((itemId, count) -> bot.getItems().takeIn(itemId, count));
+		events.add(new DecisionLog.Event(null, back.isEmpty() ? "Closed its private store" : ("Closed its private store with " + describe(back, storage) + " unsold, back in its bag")));
+	}
+
+	/**
+	 * Called when a cold bot goes hot, before the live character takes over: a cold listing in the town stock comes back to its
+	 * bag, so the items are not offered twice.
+	 */
+	static void recallStore(ColdBot bot, Context context)
+	{
+		final Storage storage = context.storage();
+		if ((storage != null) && storage.storeOpen(bot) && storage.storeStale(bot))
+		{
+			closeStore(bot, storage, new ArrayList<>());
+		}
+	}
+
+	/**
+	 * The cold side of the shots BUY store: an idle bot short of shots, in the town that sells them, buys what the shelf holds as soon as it
+	 * holds a worthwhile batch, through the Merchant's own shelf ({@code Workshop.buyShots}: the shots leave her stock and she is paid once).
+	 * The want is not posted again: a bot that hunts without the shots already records them as wanted in {@code ShotDemand}, which is what
+	 * the Merchant reads to restock. Same budget rule as the hot BUY line ({@link BotStores#shelfCount}).
+	 * @return whether it bought any
+	 */
+	private static boolean buyIdleShots(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final Workshop shop = context.workshop();
+		final int shot = (shop == null) ? 0 : shop.shotFor(bot);
+		final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shot);
+		if ((recipe == null) || !recipe.saleTown().equals(town.name()))
+		{
+			return false; // the shelf stands in the sale town only; an idle bot does not travel for it
+		}
+		final SupplyPlanner.Params supply = supplyFor(bot, context);
+		final long spendable = SupplyPlanner.spendable(bot.getAdena(), SupplyPlanner.reserve(bot.getLevel(), bot.getAdena(), supply));
+		final long price = Math.max(1L, shop.shotPrice(town.name(), shot));
+		final long count = BotStores.shelfCount(SupplyPlanner.soulshotTarget(bot.isRewardClaimed(), supply) - bot.getSoulshots(), Math.max(1L, SupplyPlanner.soulshotMinPurchase(bot.isRewardClaimed(), supply)), shop.onSale(town.name(), shot), price, spendable);
+		if ((count <= 0L) || !shop.buyShots(town.name(), shot, count, price))
+		{
+			return false;
+		}
+		bot.setAdena(bot.getAdena() - (count * price));
+		EconomyLedger.get().money(EconomyLedger.Flow.SHOP_SHOTS, bot, town.name(), count * price);
+		bot.setSoulshots(bot.getSoulshots() + count);
+		events.add(new DecisionLog.Event(null, "Bought " + DecisionLog.num(count) + " shots from the shop in " + town.name() + " for " + DecisionLog.num(count * price) + " adena (" + DecisionLog.num(price) + " each) while it sat in town"));
+		return true;
+	}
+
+	/** @return the shots a hot bot asks for in a BUY store: what it lacks, when the shot shelf holds too few to serve it */
+	private static List<BotStores.Line> shotBuyLine(ColdBot bot, Context context) // shortcut: the BUY store holds one shots line (potions come from the grocer), see MODULE.md
+	{
+		final Workshop shop = context.workshop();
+		final int shot = (shop == null) ? 0 : shop.shotFor(bot);
+		final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shot);
+		if (recipe == null)
+		{
+			return List.of();
+		}
+		final SupplyPlanner.Params supply = supplyFor(bot, context);
+		final long spendable = SupplyPlanner.spendable(bot.getAdena(), SupplyPlanner.reserve(bot.getLevel(), bot.getAdena(), supply));
+		final BotStores.Line line = BotStores.buyLine(shot, SupplyPlanner.soulshotTarget(bot.isRewardClaimed(), supply) - bot.getSoulshots(), Math.max(1L, SupplyPlanner.soulshotMinPurchase(bot.isRewardClaimed(), supply)), shop.onSale(recipe.saleTown(), shot), shop.shotPrice(recipe.saleTown(), shot), spendable);
+		return (line == null) ? List.of() : List.of(line);
+	}
+
+	private static void advanceLife(ColdBot bot, long now, long elapsedMs, Context context, List<DecisionLog.Event> events)
 	{
 		trackSkills(bot, context, events);
 		final String activity = bot.getActivity();
@@ -2202,9 +2458,19 @@ public final class ColdLife
 		return true;
 	}
 
+	/** Whether an idle crafter may be a live character on its break (module.ini CraftersStayHot); false keeps every crafter cold off the hunt, as before. */
+	private static volatile boolean _craftersHot = true;
+
+	/** @param on module.ini CraftersStayHot */
+	public static void setCraftersHot(boolean on)
+	{
+		_craftersHot = on;
+	}
+
 	/**
 	 * A crafter does its town business and crafting trips cold, so a player walking up to it cannot break a trip in the
-	 * middle. It is only a live character while it hunts or walks to its hunting zone.
+	 * middle. It is a live character while it hunts or walks to its hunting zone, and (Sateya apart) while it sits out a break
+	 * with no craft errand waiting, which is when it keeps a manufacture store.
 	 * @param bot a bot
 	 * @param context the life context
 	 * @return whether the bot has to be cold now
@@ -2230,7 +2496,42 @@ public final class ColdLife
 			return false;
 		}
 		final String activity = bot.getActivity();
-		return !isHunting(activity) && !TO_ZONE.equals(activity);
+		if (isHunting(activity) || TO_ZONE.equals(activity))
+		{
+			return false;
+		}
+		// A crafter other than Sateya sitting out a break (AFK or RESTING) on its own, with no craft errand to start, goes hot like any bot, so a player can use its manufacture store; with no store able to open (PrivateStores or ManufactureStores off) it would hold a live slot for nothing, so it stays cold.
+		return !(_craftersHot && _privateStores && _manufactureStores) || isMerchant(bot) || !(AFK.equals(activity) || RESTING.equals(activity)) || (bot.getParty() != 0L) || craftErrandPending(bot, context);
+	}
+
+	/** When a crafter's errand answer was last worked out (bot id to {valid until, 1 when an errand waits}), so the scan does not plan for every idle crafter every pass. */
+	private static final java.util.concurrent.ConcurrentHashMap<Long, long[]> _errandSeen = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/**
+	 * @return whether a craft errand (or a gear order) is waiting for this crafter; also true when its town or the world is unknown, so it stays cold.
+	 *         A crafter that is already hot on its break stays hot until the break ends (a wish turning up must not close a store a player is using),
+	 *         and a cold one is asked once a minute, not on every scan.
+	 */
+	private static boolean craftErrandPending(ColdBot bot, Context context)
+	{
+		if (context == null)
+		{
+			return true;
+		}
+		if (bot.isHotLock())
+		{
+			return false;
+		}
+		final long now = LivingClock.now();
+		final long[] seen = _errandSeen.get(bot.getId());
+		if ((seen != null) && (now < seen[0]))
+		{
+			return seen[1] == 1L;
+		}
+		final Town town = (bot.getTown() == null) ? null : context.catalog().town(bot.getTown());
+		final boolean pending = (town == null) || (craftErrand(bot, town, context, now)[0] != null);
+		_errandSeen.put(bot.getId(), new long[] {now + STORE_RETRY_MS, pending ? 1L : 0L});
+		return pending;
 	}
 
 	/**

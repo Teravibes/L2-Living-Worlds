@@ -55,6 +55,7 @@ import org.l2jmobius.gameserver.livingpop.TownWalks;
 import org.l2jmobius.gameserver.livingpop.GearPlanner;
 import org.l2jmobius.gameserver.livingpop.GearSources;
 import org.l2jmobius.gameserver.livingpop.PotionPlanner;
+import org.l2jmobius.gameserver.livingpop.BotStores;
 import org.l2jmobius.gameserver.livingpop.QuestBook;
 import org.l2jmobius.gameserver.livingpop.RaidLoot;
 import org.l2jmobius.gameserver.livingpop.GrandBossEntry;
@@ -183,6 +184,7 @@ public class LivingTravelTest
 		testNotPlayerWeaponSold();
 		testGearTripBudget();
 		testDecisionGuardrails();
+		testBotStores();
 		testGearGuardrails();
 		testShadowCoupons();
 		testBridgeWeapon();
@@ -418,6 +420,20 @@ public class LivingTravelTest
 			new BotParties.Member(9, 34, "Woods", 0, false, true, true));
 		final List<BotParties.Join> fill = BotParties.form(later, () -> next[0]++, params);
 		check("a seeker joins a party with room before a new one forms", fill.size() == 2 && fill.stream().allMatch(j -> j.party() == 100L));
+		// A party with live members (not free, so never seekers) takes cold seekers of its zone and level; the pulls are capped.
+		final List<BotParties.Member> liveLed = List.of(
+			new BotParties.Member(40, 30, "Woods", 200, false, true, false),
+			new BotParties.Member(41, 32, "Woods", 200, true, true, false),
+			new BotParties.Member(42, 31, "Woods", 0, false, true, true),
+			new BotParties.Member(43, 33, "Woods", 0, false, true, true),
+			new BotParties.Member(44, 60, "Woods", 0, false, true, true),
+			new BotParties.Member(45, 31, "Hills", 0, false, true, true));
+		final List<BotParties.Join> pick = BotParties.form(liveLed, () -> next[0]++, params);
+		check("cold bots of the zone and level fill the live party's seats", pick.stream().map(BotParties.Join::id).toList().equals(List.of(42L, 43L)) && pick.stream().allMatch(j -> j.party() == 200L));
+		check("the live party's pulls are capped per pass", BotParties.capHotJoins(pick, Set.of(200L), 1).size() == 1);
+		check("one free live slot and two joiners: only one is pulled", BotParties.capHotJoins(pick, Set.of(200L), Math.min(BotParties.HOT_PULLS_PER_PASS, 1)).size() == 1);
+		check("a bot that cannot go hot takes no seat in a live party", BotParties.form(liveLed, () -> next[0]++, params, Set.of(200L), id -> id != 42L).stream().map(BotParties.Join::id).toList().equals(List.of(43L)));
+		check("joins into cold parties are not capped", BotParties.capHotJoins(pick, Set.of(), 0).size() == 2);
 		final List<BotParties.Member> full = new ArrayList<>();
 		for (int i = 0; i < 6; i++)
 		{
@@ -2860,8 +2876,46 @@ public class LivingTravelTest
 		artisan.setName("Other");
 		ColdLife.advance(artisan, 3_600_000L, 3_600_000L, context, new ArrayList<>());
 		check("another Artisan never takes a real player's request (players deal with Sateya)", ColdLife.HUNTING.equals(artisan.getActivity()) && (artisan.getTown() == null));
+		// Idle crafters may go hot: a non-Sateya crafter on a break with no order waiting is not pinned cold, one with an order is, Sateya always is.
+		final ColdBot idler = merchant.get();
+		idler.setName("Other");
+		idler.setId(30);
+		idler.setTown("Giran");
+		idler.setActivity(ColdLife.AFK);
+		final boolean idleCold = ColdLife.staysCold(idler, context);
 		// A hunter's wish: any gear crafter may take it, and only one does.
 		book.wish(8L, 40, 100, 50_000L, 1000L);
+		final ColdBot busy = merchant.get();
+		busy.setName("Other");
+		busy.setId(32);
+		busy.setTown("Giran");
+		busy.setActivity(ColdLife.AFK);
+		final boolean busyCold = ColdLife.staysCold(busy, context);
+		busy.setHotLock(true); // already hot on its break: a wish turning up does not cool it
+		final boolean busyHot = !ColdLife.staysCold(busy, context);
+		final ColdBot partied = merchant.get();
+		partied.setName("Other");
+		partied.setId(33);
+		partied.setTown("Giran");
+		partied.setActivity(ColdLife.AFK);
+		partied.setParty(5L, 0L);
+		final boolean partiedCold = ColdLife.staysCold(partied, context);
+		final ColdBot sateyaIdle = merchant.get();
+		sateyaIdle.setTown("Giran");
+		sateyaIdle.setActivity(ColdLife.AFK);
+		final ColdBot walking = merchant.get();
+		walking.setName("Other");
+		walking.setId(31);
+		walking.setTown("Giran");
+		walking.setActivity(ColdLife.WALKING_TO_TOWN);
+		check("an idle crafter is not pinned cold, one with an order waiting is, a hot one stays hot, a partied one, Sateya and a crafter on a trip are cold", !idleCold && busyCold && busyHot && partiedCold && ColdLife.staysCold(sateyaIdle, context) && ColdLife.staysCold(walking, context));
+		ColdLife.setManufactureStores(false);
+		final boolean noStoreCold = ColdLife.staysCold(idler, context);
+		ColdLife.setManufactureStores(true);
+		ColdLife.setPrivateStores(false);
+		final boolean noPrivateCold = ColdLife.staysCold(idler, context);
+		ColdLife.setPrivateStores(true);
+		check("an idle crafter stays cold when no store could open (ManufactureStores or PrivateStores off), so it holds no live slot for nothing", noStoreCold && noPrivateCold && !ColdLife.staysCold(idler, context));
 		final ColdBot shotsOnly = merchant.get();
 		shotsOnly.setName("Shots");
 		shotsOnly.setId(20);
@@ -6064,6 +6118,143 @@ public class LivingTravelTest
 		ColdLife.advance(near, 0L, 0L, context, nearLog);
 		check("a trip by scroll sets a new scroll aside", farLog.stream().anyMatch(e -> e.text().endsWith("it can spend 250")));
 		check("a walk to a close town keeps the scroll and its price", nearLog.stream().anyMatch(e -> e.text().endsWith("it can spend 650")));
+	}
+
+	private static void testBotStores() throws Exception
+	{
+		// Pick and price: surplus beyond what it keeps, priced, listable, dearest lines first, capped.
+		final Map<Integer, Long> held = new HashMap<>(Map.of(100, 10L, 101, 3L, 102, 5L, 103, 1L, 104, 50L, 105, 2L));
+		final Map<Integer, Long> keep = Map.of(101, 3L, 102, 2L);
+		final java.util.function.IntToLongFunction price = id -> (id == 103) ? 0L : id * 2L;
+		final List<BotStores.Line> lines = BotStores.sellLines(held, keep, price, id -> id != 105, 3);
+		check("a store lists the surplus beyond what the bot keeps, the dearest lines first, within the line limit", (lines.size() == 3) && (lines.get(0).itemId() == 104) && (lines.get(0).count() == 50L) && (lines.get(1).itemId() == 100) && (lines.get(2).itemId() == 102) && (lines.get(2).count() == 3L));
+		check("kept, unpriced and junk-only items are never listed", BotStores.sellLines(held, keep, price, id -> id != 105, 10).stream().noneMatch(l -> (l.itemId() == 101) || (l.itemId() == 103) || (l.itemId() == 105)));
+		check("a BUY store asks for the shots it lacks within half its spendable adena, only when the shelf cannot serve it", (BotStores.buyLine(1463, 400L, 50L, 0L, 11L, 2000L).count() == 90L) && (BotStores.buyLine(1463, 400L, 50L, 60L, 11L, 2000L) == null) && (BotStores.buyLine(1463, 30L, 50L, 0L, 11L, 2000L) == null) && (BotStores.buyLine(1463, 400L, 50L, 0L, 11L, 300L) == null));
+
+		// Manufacture store: the dearest products first, fee a tenth of one craft's value (at least 1), unpriced recipes and extra lines dropped.
+		final List<BotStores.Line> crafts = BotStores.craftLines(Map.of(1804, 1000L, 1805, 5000L, 3953, 0L, 3954, 4L, 3955, 300L), 3);
+		check("a manufacture store lists the dearest recipes first at a tenth of the craft's value, at least 1 adena, never an unpriced one, within the line limit", (crafts.size() == 3) && (crafts.get(0).itemId() == 1805) && (crafts.get(0).price() == 500L) && (crafts.get(1).itemId() == 1804) && (crafts.get(1).price() == 100L) && (crafts.get(2).itemId() == 3955) && (crafts.get(2).price() == 30L) && (BotStores.craftLines(Map.of(3954, 4L), 3).get(0).price() == 1L) && BotStores.craftLines(Map.of(3953, 0L), 3).isEmpty());
+		check("an idle bot buys the shelf's batch within half its spendable adena", (BotStores.shelfCount(400L, 50L, 120L, 11L, 2000L) == 90L) && (BotStores.shelfCount(400L, 50L, 70L, 11L, 5000L) == 70L) && (BotStores.shelfCount(400L, 50L, 30L, 11L, 5000L) == 0L) && (BotStores.shelfCount(40L, 50L, 300L, 11L, 5000L) == 0L) && (BotStores.shelfCount(400L, 50L, 300L, 0L, 5000L) == 0L));
+
+		// Closing a live store: after a partial sale only the unsold units come back, once; a store that never went live returns all it staged.
+		final List<BotStores.Line> staged = List.of(new BotStores.Line(100, 10L, 20L), new BotStores.Line(104, 5L, 8L));
+		final Map<Integer, Long> afterSale = BotStores.closeBack(true, staged, Map.of(100, 6L, 104, 5L)); // four of item 100 were bought
+		check("a store closed after a partial sale returns exactly the unsold units", (afterSale.get(100) == 6L) && (afterSale.get(104) == 5L) && (afterSale.size() == 2));
+		check("a sold-out live store returns nothing, and a store that never went live returns everything staged", BotStores.closeBack(true, staged, Map.of()).isEmpty() && (BotStores.closeBack(false, staged, Map.of()).get(100) == 10L));
+
+		// Cold side: AFK in town lists the surplus out of the bag; leaving town takes back what is unsold, once.
+		final Map<Integer, Long> listed = new HashMap<>();
+		final ColdLife.Storage storage = new ColdLife.Storage()
+		{
+			private boolean _open;
+
+			@Override
+			public BotItems.Catalog catalog()
+			{
+				return new BotItems.Catalog()
+				{
+					@Override
+					public long vendorPrice(int itemId)
+					{
+						return 5L;
+					}
+
+					@Override
+					public boolean stackable(int itemId)
+					{
+						return true;
+					}
+				};
+			}
+
+			@Override
+			public int carryLimit(ColdBot bot)
+			{
+				return 20;
+			}
+
+			@Override
+			public int warehouseLimit(ColdBot bot)
+			{
+				return 100;
+			}
+
+			@Override
+			public String name(int itemId)
+			{
+				return "Item " + itemId;
+			}
+
+			@Override
+			public int futureGearLevels()
+			{
+				return 5;
+			}
+
+			@Override
+			public BotItems.Market market(ColdBot bot, String town)
+			{
+				return new BotItems.Market()
+				{
+					@Override
+					public long room(int itemId)
+					{
+						return 100L;
+					}
+
+					@Override
+					public boolean vendorOnly(int itemId)
+					{
+						return false;
+					}
+				};
+			}
+
+			@Override
+			public long usedPrice(int itemId)
+			{
+				return 20L;
+			}
+
+			@Override
+			public boolean storeOpen(ColdBot bot)
+			{
+				return _open;
+			}
+
+			@Override
+			public boolean openStore(ColdBot bot, String town, List<BotStores.Line> sell, List<BotStores.Line> buy)
+			{
+				sell.forEach(l -> listed.merge(l.itemId(), l.count(), Long::sum));
+				_open = true;
+				return true;
+			}
+
+			@Override
+			public Map<Integer, Long> closeStore(ColdBot bot)
+			{
+				_open = false;
+				listed.put(IRON_ORE, listed.get(IRON_ORE) - 4L); // four sold meanwhile
+				return new HashMap<>(listed);
+			}
+		};
+		final ColdLife.Context base = context(0);
+		final ColdLife.Context context = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), base.gear(), base.combat(), null, storage);
+		final ColdBot idler = bot(15, "Near Woods", 5000L, 10L, 1L, 0);
+		idler.setTown("Alpha");
+		idler.setActivity(ColdLife.AFK);
+		idler.setLeg(org.l2jmobius.gameserver.livingpop.TravelLeg.stay(new org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point(0, 0, 0), 0L, 600_000L));
+		idler.getItems().takeIn(IRON_ORE, 10L);
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		ColdLife.advance(idler, 1000L, 1000L, context, log);
+		check("an idle bot in town lists its surplus: it leaves the bag and the log says so", (listed.getOrDefault(IRON_ORE, 0L) == 10L) && (idler.getItems().held().getOrDefault(IRON_ORE, 0L) == 0L) && log.stream().anyMatch(e -> e.text().startsWith("Opened a private store in Alpha")));
+		ColdLife.advance(idler, 2000L, 1000L, context, new ArrayList<>());
+		check("it lists once while the break lasts", listed.get(IRON_ORE) == 10L);
+		idler.setActivity(ColdLife.HUNTING);
+		idler.setLeg(null);
+		final List<DecisionLog.Event> closed = new ArrayList<>();
+		ColdLife.advance(idler, 3000L, 1000L, context, closed);
+		check("when the break is over the store closes and only the unsold six are back in the bag", (idler.getItems().held().getOrDefault(IRON_ORE, 0L) == 6L) && closed.stream().anyMatch(e -> e.text().startsWith("Closed its private store")));
 	}
 
 	private static void testDecisionGuardrails() throws Exception

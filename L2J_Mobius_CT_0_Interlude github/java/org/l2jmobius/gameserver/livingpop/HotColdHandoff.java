@@ -313,6 +313,12 @@ public class HotColdHandoff
 	private volatile List<String[]> _stuck = List.of(); // the bots the watchdog holds stuck now, for the GM panel
 	private volatile Map<Long, List<ColdBot>> _parties = Map.of(); // real parties of living bots, from the party pass
 	private final Set<Long> _pending = ConcurrentHashMap.newKeySet();
+	/** Where a bot joining a party of living bots appears (beside a live member), by bot id; read once by the spawn. */
+	private final ConcurrentHashMap<Long, Point> _joinAt = new ConcurrentHashMap<>();
+	/** Bots the party pass called into a party of living bots, by bot id, with when: only these wait for a calm member and appear beside it. */
+	private final ConcurrentHashMap<Long, Long> _pulled = new ConcurrentHashMap<>();
+	/** The longest a called bot waits for a calm live member before it goes hot at its cold spot. */
+	private static final long PULL_WAIT_MS = 60_000L;
 	// Autopilot (testing tool): real players' own characters run by the hot life step. Their rows are in memory only
 	// (negative ids), never in the population list, so nothing cools, saves, adopts or deletes them.
 	private final Set<Long> _pilots = ConcurrentHashMap.newKeySet();
@@ -641,10 +647,26 @@ public class HotColdHandoff
 				{
 					continue;
 				}
+				final Long pulledAt = _pulled.get(member.getId());
+				if (pulledAt != null)
+				{
+					final Point beside = joinSpot(members);
+					// shortcut: waits 60 s for a calm live member, then goes hot at its cold spot; upgrade to a walk-in from the cold spot if that proves far
+					if ((beside == null) && ((now - pulledAt) < PULL_WAIT_MS))
+					{
+						continue; // every live member is fighting or away: it goes hot beside them once they stand
+					}
+					if (beside != null)
+					{
+						_joinAt.put(member.getId(), beside);
+					}
+				}
 				member.getDecisions().add(now, null, "Going hot with its party: a member is live. Becomes a live character");
+				_pulled.remove(member.getId());
 				activate(member, now);
 			}
 		}
+		_pulled.values().removeIf(at -> (now - at) > 600_000L); // called but never went hot (left its party, stays cold): forgotten
 
 		watchForStuck(now);
 
@@ -1121,7 +1143,7 @@ public class HotColdHandoff
 							}
 							if (life != null)
 							{
-								capture(bot, player, now);
+								captureLive(bot, player, now);
 								if ((now >= entry._wearCheckAt) && !player.isDead() && !PhantomManager.getInstance().isLivingEngaged(player))
 								{
 									entry._wearCheckAt = now + WEAR_CHECK_MS;
@@ -1201,6 +1223,14 @@ public class HotColdHandoff
 				{
 					LOGGER.log(Level.FINE, "LivingPopulation: recommend sync failed: " + e.getMessage(), e);
 				}
+				try
+				{
+					syncPartyRooms();
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.FINE, "LivingPopulation: party room sync failed: " + e.getMessage(), e);
+				}
 			}
 			finally
 			{
@@ -1266,6 +1296,22 @@ public class HotColdHandoff
 	private static boolean walksBetweenScans(String activity)
 	{
 		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity);
+	}
+
+	/** Shows the live bots to real players in the party matching window (waiting list and rooms). Game thread. */
+	private void syncPartyRooms()
+	{
+		final List<BotPartyRooms.Hot> hot = new ArrayList<>();
+		for (HotEntry entry : _hot.values())
+		{
+			final Player player = entry._player;
+			final ColdBot bot = entry._bot;
+			if ((player != null) && (bot != null) && !_pilots.contains(bot.getId()) && (World.getInstance().findObject(player.getObjectId()) != null))
+			{
+				hot.add(new BotPartyRooms.Hot(bot, player, _partied.contains(bot.getId())));
+			}
+		}
+		BotPartyRooms.sync(hot);
 	}
 
 	/**
@@ -1381,6 +1427,7 @@ public class HotColdHandoff
 			return;
 		}
 
+		tendLiveStore(player, bot);
 		if (ColdLife.isHunting(activity))
 		{
 			if (!ColdLife.HUNTING.equals(entry._applied))
@@ -1450,6 +1497,12 @@ public class HotColdHandoff
 			entry._visitSeed = 0L; // keeps the spot it appeared at (a town stop's front spot, see spawnSpot)
 			resetProgress(entry, now);
 			entry._applied = activity;
+			if (ColdLife.AFK.equals(activity) || ColdLife.RESTING.equals(activity))
+			{
+				final List<DecisionLog.Event> events = new ArrayList<>();
+				ColdLife.tendStore(bot, now, life, events); // it went hot in the middle of its break: the store a break opens is staged now, not only when a step next runs
+				bot.getDecisions().addTick(now, events);
+			}
 		}
 		if (leg == null)
 		{
@@ -1689,6 +1742,7 @@ public class HotColdHandoff
 		{
 			entry._wyvern = 0; // a wyvern trip lasts one activity
 			entry._townWalkTarget = null; // a new errand plans its own town walk
+			closeLiveStore(bot, player); // the break is over: the store closes before it stands up
 			standUp(player, entry);
 			newVisit(entry, bot, life);
 			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after))
@@ -2761,6 +2815,50 @@ public class HotColdHandoff
 	 * then picks its plans again from where it stands (a new hunting spot for its level) and cools once no one is near.
 	 * Game thread.
 	 */
+	/** @return how many more bots may go live now (the live cap less those live or on their way) */
+	public int liveRoom()
+	{
+		final HandoffPolicy.Params params = _params;
+		return (params == null) ? 0 : Math.max(0, params.maxHotBots() - _hot.size() - _pending.size());
+	}
+
+	/** Notes that the party pass called this bot into a party of living bots at {@code now}. */
+	public void markPulled(long id, long now)
+	{
+		_pulled.put(id, now);
+	}
+
+	/** @return whether this cold bot can be made live now: not locked, live, pending or kept cold, not sped up, and past its spawn retry backoff */
+	public boolean canGoHot(ColdBot bot, long now)
+	{
+		if (bot == null)
+		{
+			return false;
+		}
+		final Long retry = _retryAfter.get(bot.getId());
+		return !bot.isHotLock() && !_hot.containsKey(bot.getId()) && !_pending.contains(bot.getId()) && !_orphans.contains(bot.getId()) && !ColdLife.staysCold(bot, _life) && (LivingClock.speed() <= 1) && ((retry == null) || (now >= retry.longValue()));
+	}
+
+	/**
+	 * @param members the members of one party of living bots
+	 * @return where a bot joining that party goes live: beside a hunting live member that is standing out of a fight, or
+	 *         null when there is none now (the bot waits cold in the party)
+	 */
+	private Point joinSpot(List<ColdBot> members)
+	{
+		// shortcut: takes the first calm live member, no check of terrain or of where the fight is; upgrade to the nearest one to the bot's cold spot
+		for (ColdBot member : members)
+		{
+			final HotEntry entry = _hot.get(member.getId());
+			final Player player = (entry == null) ? null : entry._player;
+			if ((player != null) && ColdLife.isHunting(member.getActivity()) && !player.isDead() && !player.isInCombat() && (World.getInstance().findObject(player.getObjectId()) != null))
+			{
+				return new Point(player.getX(), player.getY(), player.getZ());
+			}
+		}
+		return null;
+	}
+
 	/**
 	 * @param parties the real parties of living bots of two or more, by party id, members by id (set by the party pass)
 	 */
@@ -2969,9 +3067,10 @@ public class HotColdHandoff
 	 */
 	private Point spawnSpot(ColdBot bot)
 	{
-		final Point here = new Point(bot.getX(), bot.getY(), bot.getZ());
+		final Point beside = _joinAt.remove(bot.getId()); // set when it joins a live party: it appears beside it
+		final Point here = (beside != null) ? beside : new Point(bot.getX(), bot.getY(), bot.getZ());
 		final LivingRoute.Terrain terrain = new GeoTerrain(0);
-		final Point stop = townStopAt(bot);
+		final Point stop = (beside != null) ? null : townStopAt(bot);
 		if (stop != null)
 		{
 			// On the customer side, where it would stand at that NPC: a spot all around it can be behind the counter.
@@ -3034,6 +3133,11 @@ public class HotColdHandoff
 		synchronized (bot) // an offline recommendation write (whileCold) holds this lock: the load reads the character's counts after it
 		{
 			bot.setHotLock(true);
+			final ColdLife.Context warm = _life;
+			if (warm != null)
+			{
+				ColdLife.recallStore(bot, warm); // a cold listing in the town stock comes back to the bag: the live character sits in a real store instead
+			}
 			bot.setPhase("hot");
 			bot.setUpdatedAt(now);
 			_dao.update(bot);
@@ -3242,6 +3346,14 @@ public class HotColdHandoff
 		PhantomManager.getInstance().livingStopFishing(player); // the rod goes back in the bag before the bag is read
 		PhantomManager.getInstance().livingDismount(player, now); // and the strider's rider gets its weapon and shield back
 		final HotEntry existing = _hot.remove(bot.getId()); // eager: no second cool can be scheduled for this bot
+		try
+		{
+			BotPartyRooms.withdraw(player); // out of the party window before the character goes (a room would pass to another member)
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not close " + bot.getName() + "'s party room before cooling: " + e.getMessage(), e);
+		}
 		_pinned.remove(bot.getId()); // a pin lasts until the bot cools, however that happens
 		final long generation = _generation.get(); // this run's token: the task below must not join a later run
 		dispatch(() ->
@@ -3754,6 +3866,8 @@ public class HotColdHandoff
 		_pending.clear();
 		_partied.clear();
 		_retryAfter.clear();
+		_joinAt.clear();
+		_pulled.clear();
 		// Bots locked for taking back a character are cleared at the next load (see LivingPopulationManager.start), and
 		// the character, if still tracked, is found again by the next run.
 		_orphans.clear();
@@ -3767,6 +3881,13 @@ public class HotColdHandoff
 	 * timed stay (casting, shopping, AFK) keeps its end time. Caller holds the bot's monitor.
 	 */
 	private void capture(ColdBot bot, Player player, long now)
+	{
+		closeLiveStore(bot, player); // cooling, shutdown or logout: the unsold goods go back to the row's bag before the character is read
+		captureLive(bot, player, now);
+	}
+
+	/** The capture of a bot that stays hot: a store it sits in stays open (its goods are not loot, see {@code livingReviewBag}). */
+	private void captureLive(ColdBot bot, Player player, long now)
 	{
 		final int level = player.getLevel();
 		bot.setLevel(level);
@@ -3785,7 +3906,7 @@ public class HotColdHandoff
 				player.reduceAdena(ItemProcessType.TRANSFER, (int) paid, null, false);
 			}
 		}
-		EconomyLedger.get().livePlay(bot, bot.getAdena(), player.getAdena(), now);
+		EconomyLedger.get().livePlay(bot, bot.getAdena(), player.getAdena(), now); // shortcut: adena from its private store sales is booked as live play income, not as a store sale, until the ledger gets a store flow
 		bot.setAdena(player.getAdena()); // capture the shared purse (hot earnings/spends) back to the row
 		if (bot.getSkills() != null)
 		{
@@ -3952,6 +4073,133 @@ public class HotColdHandoff
 			bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + bag.loot()));
 		}
 		ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+	}
+
+	/** A hot bot's private store: staged by the life step (its goods already out of the row's bag), live once the character sits in it. */
+	private static final class Staged
+	{
+		private final List<BotStores.Line> _sell;
+		private final List<BotStores.Line> _buy; // shortcut: one buy line, priced when staged and not refreshed when the shelf restocks; the store closes with the break (reprice when buy stores matter)
+		private final List<BotStores.Line> _craft; // a dwarven manufacture store's recipes (recipe item id, 1, fee); nothing of the bot's bag is staged for it
+		private boolean _live;
+
+		private Staged(List<BotStores.Line> sell, List<BotStores.Line> buy, List<BotStores.Line> craft)
+		{
+			_sell = sell;
+			_buy = buy;
+			_craft = craft;
+		}
+	}
+
+	private final ConcurrentHashMap<Long, Staged> _stores = new ConcurrentHashMap<>();
+
+	/** @return whether a hot bot has a private store staged or open */
+	public boolean hasStore(long id)
+	{
+		return _stores.containsKey(id);
+	}
+
+	/**
+	 * Stages a hot bot's private store; the live character opens it once it sits.
+	 * @param bot the bot (its goods are already out of the row's bag)
+	 * @param sell the lines to sell
+	 * @param buy the lines to buy
+	 * @return whether it was staged (not for a bot with no live character here)
+	 */
+	public boolean stageStore(ColdBot bot, List<BotStores.Line> sell, List<BotStores.Line> buy)
+	{
+		return stageStore(bot, sell, buy, List.of());
+	}
+
+	/**
+	 * Stages a hot bot's private store, or, with {@code craft} lines, its dwarven manufacture store.
+	 * @param bot the bot
+	 * @param sell the lines to sell
+	 * @param buy the lines to buy
+	 * @param craft the recipes to list (recipe item id, 1, fee)
+	 * @return whether it was staged
+	 */
+	public boolean stageStore(ColdBot bot, List<BotStores.Line> sell, List<BotStores.Line> buy, List<BotStores.Line> craft)
+	{
+		final HotEntry entry = _hot.get(bot.getId());
+		if ((entry == null) || (entry._player == null) || _pilots.contains(bot.getId()))
+		{
+			return false; // an autopilot is a real player's own character: never given a store
+		}
+		return _stores.putIfAbsent(bot.getId(), new Staged(sell, buy, craft)) == null;
+	}
+
+	/**
+	 * Closes a hot bot's store. An open store is read from the character itself (what players bought is gone), a store that never
+	 * went live returns everything staged; {@link BotStores#closeBack} is the rule.
+	 * @param bot the bot
+	 * @param character the live character the caller holds (the entry may already be out of {@code _hot} when cooling), or null to look it up
+	 * @return the goods left unsold, for the row's bag (item id to count)
+	 */
+	public Map<Integer, Long> unstageStore(ColdBot bot, Player character)
+	{
+		final Staged staged = _stores.remove(bot.getId());
+		if (staged == null)
+		{
+			return new HashMap<>();
+		}
+		final HotEntry entry = _hot.get(bot.getId());
+		final Player player = (character != null) ? character : ((entry == null) ? null : entry._player);
+		Map<Integer, Long> onCharacter = Map.of();
+		if (staged._live)
+		{
+			if (player == null)
+			{
+				LOGGER.warning("LivingPopulation: " + bot.getName() + " had a private store open but no character to close it on: its unsold goods are not returned to the bag.");
+			}
+			else
+			{
+				onCharacter = PhantomManager.getInstance().livingCloseStore(player);
+			}
+		}
+		final Map<Integer, Long> back = BotStores.closeBack(staged._live, staged._sell, onCharacter);
+		LOGGER.info("LivingPopulation: " + bot.getName() + " closed its private store, " + back + " unsold");
+		return back;
+	}
+
+	/** Closes a live character's store into the row's bag (cooling, a changed activity, shutdown). Caller holds the bot's monitor. */
+	private void closeLiveStore(ColdBot bot, Player player)
+	{
+		if (_stores.containsKey(bot.getId()))
+		{
+			unstageStore(bot, player).forEach((itemId, count) -> bot.getItems().takeIn(itemId, count));
+		}
+	}
+
+	/** Opens a staged store when the character sits, and closes an open one the character left (stood up, fought or died). Game thread, under the bot's monitor. */
+	private void tendLiveStore(Player player, ColdBot bot)
+	{
+		final Staged staged = _stores.get(bot.getId());
+		if (staged == null)
+		{
+			return;
+		}
+		final PhantomManager phantoms = PhantomManager.getInstance();
+		if (staged._live)
+		{
+			if (!player.isSitting() || player.isDead() || phantoms.isLivingEngaged(player) || (player.getPrivateStoreType() == org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.NONE))
+			{
+				closeLiveStore(bot, player);
+			}
+		}
+		else if (player.isSitting() && !player.isDead() && !phantoms.isLivingEngaged(player))
+		{
+			final List<BotStores.Line> rejected = staged._craft.isEmpty() ? phantoms.livingOpenStore(player, staged._sell, staged._buy) : phantoms.livingOpenWorkshop(player, staged._craft);
+			if (player.getPrivateStoreType() == org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.NONE)
+			{
+				closeLiveStore(bot, player); // nothing could be listed (a no-store zone, a refused item): everything goes back to the bag
+				ColdLife.deferStore(bot, LivingClock.now()); // and it does not restage the same store on the next step
+				return;
+			}
+			rejected.stream().filter(line -> staged._sell.stream().anyMatch(sold -> sold.itemId() == line.itemId())).forEach(line -> bot.getItems().takeIn(line.itemId(), line.count())); // sell lines it could not list (a buy line has no goods to return)
+			staged._live = true; // from here the close reads the character, not _sell, so the refused lines above are not returned twice
+			LOGGER.info("LivingPopulation: " + bot.getName() + " sits in a private store in " + bot.getTown() + " (" + staged._sell.size() + " sell lines, " + staged._buy.size() + " buy lines, " + staged._craft.size() + " manufacture lines, " + rejected.size() + " refused)");
+		}
 	}
 
 	/** The progress a cooled bot carries back to its row, in plain words for its decision log. */

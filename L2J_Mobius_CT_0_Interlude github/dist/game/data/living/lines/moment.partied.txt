@@ -1,0 +1,41 @@
+# lines/moment.partied.txt
+warm | {player} that pt was fun, gg!
+warm | still laughing at that crazy pull lol
+warm | i liked how we kept each other alive
+warm | we made a pretty good team back there :)
+warm | hey, our exp was flying {ago}!
+warm | we should remember that lucky drop haha
+warm | was great hunting without all the drama
+warm | i actually enjoyed the long grind with u
+quiet | good pt {ago}
+quiet | solid pulls
+quiet | nice pace {player}
+quiet | we did well
+quiet | clean run
+quiet | no wasted time
+quiet | glad we grouped
+quiet | worth the trip
+blunt | u actually know how to play, respect
+blunt | at least someone knew when to stop pulling
+blunt | no one wasted my ss for once
+blunt | that group had fewer fools than usual
+blunt | didnt have to explain aggro all day
+blunt | your timing wasnt half bad
+blunt | we cleared that spot properly
+blunt | wouldnt mind another pt that efficient
+polite | i enjoyed our party, {player}
+polite | thank you for sharing the exp so fairly
+polite | it was a pleasure fighting alongside you
+polite | your patience made that hunt much easier
+polite | i appreciated how you watched the group
+polite | thank you for waiting while i recovered
+polite | i was impressed by our teamwork {ago}
+polite | hope your next party goes just as smoothly
+any | the mobs barely had time to reach us
+any | i was surprised how few breaks we needed
+any | our buffs lined up really well
+any | that route through the zone worked perfectly
+any | we didnt lose anyone on the last pull
+any | we managed the aggro better than expected
+any | im still carrying loot from that hunt
+any | we even survived that messy moment near the end

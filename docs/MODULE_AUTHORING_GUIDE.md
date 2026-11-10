@@ -224,6 +224,19 @@ buffs) -> ...)` drops or reorders the buffs it keeps up. The server still decide
 `docs/MODULE_FRAMEWORK.md` section 3.11. Scripts compile at Java 8 source level, so write the chooser as a lambda or
 an anonymous class, not with newer syntax.
 
+## Listing the skills an AI can use
+
+A module that shows or toggles the skills of a phantom or an alt can ask the core the same questions the AI asks:
+
+- `PhantomPlaystyleData.getInstance().getPlaystyle(classId, role)` lists the class tactics.
+- `PhantomSkillChecks.isFallbackCandidate(skill)` says whether the skill fallback may ever cast a learned skill
+  (`isFallbackCandidate(skill, true)` for an Olympiad match, where area attacks also count). A skill the playstyle lists
+  is left to the playstyle, so skip those yourself.
+- `PhantomPartyManager.isRequestSkill(member, skill)` and `PhantomBuddyManager.isRequestSkill(buddy, skill)` say whether
+  a party member or a buddy casts the skill when asked in chat.
+
+These check fixed facts about the skill only. Whether it can be cast right now (MP, reuse, range) is decided in combat.
+
 ## Measuring damage and healing
 
 Register through `context.damage().addListener((attacker, target, damage, skill, dot) -> ...)` or

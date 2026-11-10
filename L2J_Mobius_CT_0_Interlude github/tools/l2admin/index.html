@@ -856,8 +856,15 @@ const PANELS = [
     blurb:"Loot from monsters, spoil, herbs and raid bosses. Retail is 1.",
     fields:[
       {heading:"Monsters"},
-      {key:"DeathDropAmountMultiplier", label:"Drop amount", type:"float", unit:"x", short:"How much drops per kill.", help:"How much drops per kill."},
-      {key:"DeathDropChanceMultiplier", label:"Drop chance", type:"float", unit:"x", short:"How often something drops.", help:"How often something drops."},
+      {key:"DeathDropAmountMultiplier", label:"Drop amount", type:"float", unit:"x", short:"How much drops per kill. Not adena.",
+       help:"How much drops per kill. Adena has its own rate below and does not follow this one."},
+      {key:"DeathDropChanceMultiplier", label:"Drop chance", type:"float", unit:"x", short:"How often something drops. Not adena.",
+       help:"How often something drops. Adena has its own rate below and does not follow this one."},
+      {heading:"Adena"},
+      {key:"DropAmountMultiplierByItemId:57", label:"Adena amount", type:"float", unit:"x", default:"1", short:"How much adena drops per kill.",
+       help:"How much adena monsters drop per kill. Set it to your server's adena rate, for example 100 on a x100 server. It is the 57 entry of DropAmountMultiplierByItemId; the other entries of that list are kept as they are."},
+      {key:"DropChanceMultiplierByItemId:57", label:"Adena chance", type:"float", unit:"x", default:"1", short:"How often adena drops.",
+       help:"How often monsters drop adena. The server caps the adena chance at 100%, so most servers leave this at 1 and raise the amount instead. It is the 57 entry of DropChanceMultiplierByItemId."},
       {heading:"Spoil and herbs"},
       {key:"SpoilDropAmountMultiplier", label:"Spoil amount",        type:"float", unit:"x", short:"Sweep yield from spoiled monsters.", help:"Sweep yield from spoiled mobs."},
       {key:"SpoilDropChanceMultiplier", label:"Spoil chance",        type:"float", unit:"x", short:"Chance a sweep yields items.", help:"Chance a sweep yields items."},
@@ -1078,6 +1085,42 @@ const PANELS = [
       {key:"ShareGear", label:"Share gear in the clan", type:"bool", default:"True", short:"Outgrown gear goes to the warehouse for clanmates.", help:"ON: a member puts a piece it outgrew in the clan warehouse when a clanmate would wear it, and the leader hands warehouse pieces to the members they suit best, the weakest first. Free to members. Real players are never handed gear. OFF: members sell their old gear as before."},
       {key:"HandOutsPerPass", parent:"ShareGear", label:"Hand-outs per pass", type:"int", default:"5", short:"Most pieces one clan hands out in a pass.", help:"The most pieces of gear one clan hands to its members in one pass."},
       {key:"CraftBuyAfterHours", label:"Buy missing materials after", type:"int", default:"24", unit:"h", short:"A clan craft gathers materials this long first.", help:"A clan craft gathers materials from the members' hunting for this long; then the treasury buys what is still missing."},
+      {heading:"Temperament, wars and alliances"},
+      {key:"ClanWars", label:"Clan wars", type:"bool", default:"True", short:"Living clans declare and stop real clan wars.", help:"ON: a living clan declares war when its grudge passes its temperament's mark, answers a war declared on it, and stops its side when the grudge fades. Both clans need clan level 3 and the members Player.ini asks for. Wars show in the clan window."},
+      {key:"ClanWarOnPlayerClans", parent:"ClanWars", label:"War on player clans", type:"bool", default:"True", short:"A bloodthirsty clan may declare on a real player's clan.", help:"ON: a bloodthirsty living clan may declare war on a real player's clan, only once that clan's members killed or attacked its own. Other temperaments never declare on a real player's clan."},
+      {key:"ClanWarMinDays", parent:"ClanWars", label:"Shortest war", type:"float", default:"2", unit:"days", short:"A war lasts at least this long.", help:"A war lasts at least this many days before a clan stops its side."},
+      {key:"ClanPeaceDays", parent:"ClanWars", label:"Wait after peace", type:"float", default:"3", unit:"days", short:"No new war on the same clan for this long.", help:"After a clan stops a war, it does not declare on that clan again for this many days."},
+      {key:"ClanSkirmishPercent", parent:"ClanWars", label:"Skirmish chance", type:"float", default:"20", unit:"%", short:"Chance per pass that two clans at war meet in a zone.", help:"The chance per clan pass that two living clans at war with each other, whose cold members hunt the same zone, meet there. The loser dies with a quarter of the usual experience loss (the clan war rule). 0: no skirmishes."},
+      {key:"ClanAlliances", label:"Clan alliances", type:"bool", default:"True", short:"Living clans that like each other ally.", help:"ON: two living clans whose grudges toward each other are both at or below the mark below form a real alliance, led by a clan at level 5. A bloodthirsty clan never allies. Allies do not register for a castle against each other."},
+      {key:"ClanAllyAt", parent:"ClanAlliances", label:"Ally at grudge", type:"int", default:"-50", short:"Both grudges at or below this to ally (-100 to 0).", help:"A grudge runs from -100 (likes them) to 100 (hatred). Raising members and partying with them lowers it."},
+      {key:"ClanHurterRefuseAt", label:"Refuse a player at grudge", type:"int", default:"30", short:"A clan with this grudge toward a player turns them down.", help:"A clan whose grudge toward a real player reached this does not take the player in (a member killed counts 15 at normal temperament). A bloodthirsty clan still takes a strong player. 0: never."},
+      {key:"ClanDeedDays", label:"Remember deeds for", type:"float", default:"3", unit:"days", short:"How long a clan remembers what happened with a player.", help:"A clan remembers which players its members killed, were killed by, were raised by or partied with for this long. A player who says the clan killed them is checked against it."},
+      {key:"ClanLiarAt", label:"Liar after", type:"int", default:"2", short:"Lies before a clan stops believing a player.", help:"A player who says in shout that a clan killed them, with nothing on record, has lied about it. After this many lies the clan no longer believes the player, its members are colder with them and it will not take them in."},
+      {key:"ClanLieDays", label:"Forget lies after", type:"float", default:"7", unit:"days", short:"Lies are forgotten this long after the last one.", help:"A player's lies about a clan are forgotten this many days after the last one."},
+      {heading:"Peaceful clans"},
+      {key:"PeacefulHitPercent", label:"Hit strength", type:"int", default:"50", unit:"%", short:"How hard a hit on the clan lands.", help:"In percent of a hit's points. Help always counts in full."},
+      {key:"PeacefulFadePerDay", label:"Grudge fades per day", type:"float", default:"10", short:"Points a grudge loses toward 0 per day.", help:"How many points a grudge loses toward 0 per day."},
+      {key:"PeacefulWarAt", label:"Declare war at grudge", type:"int", default:"0", short:"0: never starts a war, only answers one.", help:"The grudge at which the clan declares war on another clan. 0: it never starts a war, it only answers one."},
+      {key:"PeacefulPeaceBelow", label:"Peace below grudge", type:"int", default:"101", short:"Stops its side of an old war below this.", help:"Once a war is old enough, the clan stops its side when its grudge is below this. 101: as soon as the war is old enough."},
+      {key:"PeacefulMaxWars", label:"Most wars started", type:"int", default:"0", short:"The most wars the clan starts itself.", help:"The most wars the clan starts itself (answering a war does not count)."},
+      {key:"PeacefulRivalPercentPerDay", label:"Pick a rival", type:"float", default:"0", unit:"%", short:"Chance per day a clan with no war picks a rival.", help:"The chance per day that a clan with no war picks a living clan as a rival and declares on it."},
+      {key:"PeacefulTakesStrongHurter", label:"Takes a strong hurter", type:"bool", default:"False", short:"Takes in a strong player who hurt its members.", help:"ON: the clan takes in a player who hurt its members when the player is at or above the clan's average level."},
+      {heading:"Aggressive clans"},
+      {key:"AggressiveHitPercent", label:"Hit strength", type:"int", default:"100", unit:"%", short:"How hard a hit on the clan lands.", help:"In percent of a hit's points. Help always counts in full."},
+      {key:"AggressiveFadePerDay", label:"Grudge fades per day", type:"float", default:"5", short:"Points a grudge loses toward 0 per day.", help:"How many points a grudge loses toward 0 per day."},
+      {key:"AggressiveWarAt", label:"Declare war at grudge", type:"int", default:"60", short:"0: never starts a war, only answers one.", help:"The grudge at which the clan declares war on another clan. 0: it never starts a war, it only answers one."},
+      {key:"AggressivePeaceBelow", label:"Peace below grudge", type:"int", default:"20", short:"Stops its side of an old war below this.", help:"Once a war is old enough, the clan stops its side when its grudge is below this. 101: as soon as the war is old enough."},
+      {key:"AggressiveMaxWars", label:"Most wars started", type:"int", default:"3", short:"The most wars the clan starts itself.", help:"The most wars the clan starts itself (answering a war does not count)."},
+      {key:"AggressiveRivalPercentPerDay", label:"Pick a rival", type:"float", default:"0", unit:"%", short:"Chance per day a clan with no war picks a rival.", help:"The chance per day that a clan with no war picks a living clan as a rival and declares on it."},
+      {key:"AggressiveTakesStrongHurter", label:"Takes a strong hurter", type:"bool", default:"False", short:"Takes in a strong player who hurt its members.", help:"ON: the clan takes in a player who hurt its members when the player is at or above the clan's average level."},
+      {heading:"Bloodthirsty clans"},
+      {key:"BloodthirstyHitPercent", label:"Hit strength", type:"int", default:"150", unit:"%", short:"How hard a hit on the clan lands.", help:"In percent of a hit's points. Help always counts in full."},
+      {key:"BloodthirstyFadePerDay", label:"Grudge fades per day", type:"float", default:"2", short:"Points a grudge loses toward 0 per day.", help:"How many points a grudge loses toward 0 per day."},
+      {key:"BloodthirstyWarAt", label:"Declare war at grudge", type:"int", default:"30", short:"0: never starts a war, only answers one.", help:"The grudge at which the clan declares war on another clan. 0: it never starts a war, it only answers one."},
+      {key:"BloodthirstyPeaceBelow", label:"Peace below grudge", type:"int", default:"5", short:"Stops its side of an old war below this.", help:"Once a war is old enough, the clan stops its side when its grudge is below this. 101: as soon as the war is old enough."},
+      {key:"BloodthirstyMaxWars", label:"Most wars started", type:"int", default:"6", short:"The most wars the clan starts itself.", help:"The most wars the clan starts itself (answering a war does not count)."},
+      {key:"BloodthirstyRivalPercentPerDay", label:"Pick a rival", type:"float", default:"20", unit:"%", short:"Chance per day a clan with no war picks a rival.", help:"The chance per day that a clan with no war picks a living clan as a rival and declares on it."},
+      {key:"BloodthirstyTakesStrongHurter", label:"Takes a strong hurter", type:"bool", default:"True", short:"Takes in a strong player who hurt its members.", help:"ON: the clan takes in a player who hurt its members when the player is at or above the clan's average level."},
       {heading:"Real player clans"},
       {key:"ClanInviteAcceptPercent", label:"Bots accept invites", type:"float", default:"60", unit:"%", short:"Chance a bot accepts a real clan's invite.", help:"The chance a living bot says yes when a real player's clan invites it."},
       {key:"PlayerClanTithePercent", label:"Bot tithe to player clans", type:"float", default:"4", unit:"%", short:"What a bot pays a real player's clan from its hunting.", help:"The share of its hunting income a bot pays into a real player's clan warehouse. Real players are never tithed."},
@@ -1094,9 +1137,10 @@ const PANELS = [
     fields:[
       {key:"Enabled", master:true, label:"Run the simulation", type:"bool", default:"True", short:"Master switch for the whole Living Population.", help:"Master switch for the whole Living Population. Restart required."},
       {heading:"Population"},
-      {key:"PopulationSize", label:"Number of bots", type:"int", default:"100", unit:"bots", short:"Raising it adds bots in waves.", help:"How many bots the world holds. Raising it adds bots in waves (below). Lowering it here removes none: use Reduce in the monitor's Overview to remove bots."},
-      {key:"BirthBatch", parent:"PopulationSize", label:"New bots per wave", type:"int", default:"10", unit:"bots", short:"Born at level 1. 0: all at once.", help:"While the population is below the number of bots, at least this many are born at a time, at level 1 in their starting village. A large population gets bigger waves so every bot arrives within about three hours. 0 = all at once."},
+      {key:"PopulationSize", label:"Number of bots", type:"int", default:"500", unit:"bots", short:"Raising it adds bots in waves.", help:"How many bots the world holds. Raising it adds bots in waves (below). Lowering it here removes none: use Reduce in the monitor's Overview to remove bots."},
+      {key:"BirthBatch", parent:"PopulationSize", label:"New bots per wave", type:"int", default:"10", unit:"bots", short:"Born at level 1. 0: all at once.", help:"While the population is below the number of bots, this many are born at a time, at level 1 in their starting village. 0 = all at once."},
       {key:"BirthIntervalMinutes", parent:"PopulationSize", label:"Time between waves", type:"int", default:"20", unit:"min", short:"Spreads levels out, like new players joining.", help:"Time between waves of new bots. Waves spread the levels out, like new players joining over time."},
+      {key:"BirthSpreadHours", parent:"PopulationSize", label:"Arrive within", type:"int", default:"0", unit:"h", short:"0: off, waves stay at New bots per wave.", help:"Longest the whole population may take to arrive. When set, a large population gets waves bigger than New bots per wave so every bot is born within about this time (3 h with 500 bots and 20 minute waves gives about 56 per wave). 0 = off."},
       {heading:"Leveling"},
       {key:"DirectorEnabled", label:"Level director", type:"bool", default:"True", short:"Bots below the goal level faster, above it slower.", help:"Steer bot leveling toward a target level: bots below it level faster, bots above it slower."},
       {key:"DirectorLevelGoal", parent:"DirectorEnabled", label:"Level goal", type:"int", default:"0", unit:"lv", short:"0 follows the online players' level.", help:"The level the director steers toward. 0 = follow the online players' level; any other number is a fixed goal."},
@@ -1116,7 +1160,9 @@ const PANELS = [
       {key:"GearSlots", label:"Gear per slot", type:"bool", default:"True", short:"Buy and wear gear piece by piece.", help:"Bots buy and wear gear piece by piece and wear better drops."},
       {key:"GearTrade", label:"Buy gear shops do not sell", type:"bool", default:"True", short:"At reference price, as if from a player.", help:"Gear no town shop sells is bought at its reference price as if from another player."},
       {key:"Q234WeaponSink", label:"Fate's Whisper weapon as adena", type:"bool", default:"False", short:"Off: the bot hands over a B weapon it owns.", help:"Q234's last stop takes a B-grade weapon of the script's list. Off: the bot must own one (held, bought second-hand from the town trader, or ordered from a gear crafter). On: it pays the Sword of Damascus's price (13,100,000 adena) at the stop instead."},
-      {key:"GearRules", label:"Gear rules", type:"bool", default:"False", short:"Weapon, then armor, then jewelry, one list a visit.", help:"ON: each town visit a bot buys from one shopping list: weapon first, then armor (chests ranked by role), then jewelry. Weapon and armor only at its own grade, jewelry one grade lower at most, small steps priced after resale,, ties to the piece that pays back soonest, and outgrown pieces go to the town trader for other bots to buy. OFF (default): the planner as before (gear milestone, payback, then any stat upgrade)."},
+      {key:"NoGradeSoulshots", label:"Shots before D grade", type:"bool", default:"False", short:"Off: no soulshots bought at levels 1-19.", help:"No-grade soulshots cost about what a kill drops, so by default a bot buys none before D grade (it still fires the newbie reward's) and carries only a few potions (NoGradePotionStock). On: it buys them as before."},
+      {key:"TestShotsAtCost", label:"Test: shots at cost", type:"bool", default:"False", short:"Testing: bots buy any shots in town at their price.", help:"For tests only. On: every bot buys whatever shots it fires (D to S too) in town at their price, so a test is not slowed by bots hunting without shots. Off: D and better shots come only from the crafters' shop stock, and a bot hunts without them while nobody sells them."},
+      {key:"GearRules", label:"Gear rules", type:"bool", default:"False", short:"Weapon, then armor, then jewelry, one list a visit.", help:"ON: each town visit a bot buys from one shopping list: weapon first, then armor (chests ranked by role), then jewelry. Weapon and armor only at its own grade, jewelry one grade lower at most, small steps priced after resale, ties to the piece that pays back soonest, and outgrown pieces go to the town trader for other bots to buy. OFF (default): the planner as before (gear milestone, payback, then any stat upgrade)."},
       {key:"GearJewelrySharePercent", parent:"GearRules", label:"Jewelry budget share", type:"int", default:"10", unit:"%", short:"Most a jewelry step may cost.", help:"After its first set, a jewelry step costs at most this share of what a bot can spend on gear."},
       {key:"GearHorizonLevels", parent:"GearRules", label:"No buys before next grade", type:"int", default:"3", unit:"levels", short:"Levels before a grade with no weapon or armor buys.", help:"This many levels before its next grade a bot buys no weapon or armor that grade replaces, unless the piece is cheap (see small share)."},
       {key:"GearSmallSharePercent", parent:"GearRules", label:"Small buy share", type:"int", default:"10", unit:"%", short:"Cheap enough to buy anyway.", help:"Before its next grade a piece costing at most this share of the gear budget is still bought."},
@@ -1394,6 +1440,7 @@ const state = {
 "FakePlayerPartyPickup":"True",
 "FakePlayerPartyQuestCredit":"True",
 "FakePlayerPartyQuestCreditRange":"1500",
+"FakePlayerPublicChat":"False",
 "FakePlayerRaidHumanTankGraceSeconds":"5",
 "FakePlayerRaidTankHate":"True",
 "FakePlayerRaidTankHateMargin":"1.5",
@@ -1404,6 +1451,7 @@ const state = {
 "FakePlayerRecruitEnchantMin":"0",
 "FakePlayerTownFollowsLivingPopulation":"True",
 "FakePlayerTownPvp":"False",
+"FakePlayerTradeChat":"True",
 "FakePlayerUnflaggedKillsKarma":"True",
 "FakePlayerUseShots":"True",
 "PhantomArcherKiting":"True",
@@ -2678,9 +2726,34 @@ const state = {
 "WeddingTeleportPrice":"50000"
 },
 "living-population/clans.ini":{
+"AggressiveFadePerDay":"5",
+"AggressiveHitPercent":"100",
+"AggressiveMaxWars":"3",
+"AggressivePeaceBelow":"20",
+"AggressiveRivalPercentPerDay":"0",
+"AggressiveTakesStrongHurter":"False",
+"AggressiveWarAt":"60",
+"BloodthirstyFadePerDay":"2",
+"BloodthirstyHitPercent":"150",
+"BloodthirstyMaxWars":"6",
+"BloodthirstyPeaceBelow":"5",
+"BloodthirstyRivalPercentPerDay":"20",
+"BloodthirstyTakesStrongHurter":"True",
+"BloodthirstyWarAt":"30",
 "BotsPerClan":"100",
+"ClanAlliances":"True",
+"ClanAllyAt":"-50",
 "ClanCount":"15",
+"ClanDeedDays":"3",
+"ClanHurterRefuseAt":"30",
 "ClanInviteAcceptPercent":"60",
+"ClanLiarAt":"2",
+"ClanLieDays":"7",
+"ClanPeaceDays":"3",
+"ClanSkirmishPercent":"20",
+"ClanWarMinDays":"2",
+"ClanWarOnPlayerClans":"True",
+"ClanWars":"True",
 "CraftBuyAfterHours":"24",
 "FitWeightLevel":"15",
 "FitWeightPartners":"30",
@@ -2707,6 +2780,13 @@ const state = {
 "OfficerMinDays":"3",
 "OfficerMinLoyalty":"60",
 "OfficerPercent":"20",
+"PeacefulFadePerDay":"10",
+"PeacefulHitPercent":"50",
+"PeacefulMaxWars":"0",
+"PeacefulPeaceBelow":"101",
+"PeacefulRivalPercentPerDay":"0",
+"PeacefulTakesStrongHurter":"False",
+"PeacefulWarAt":"0",
 "PlayerClanKeepWhileLeaderOnline":"True",
 "PlayerClanLeaveFactor":"0.5",
 "PlayerClanTithePercent":"4",
@@ -2736,6 +2816,7 @@ const state = {
 "AvoidZoneMinutes":"60",
 "BirthBatch":"10",
 "BirthIntervalMinutes":"20",
+"BirthSpreadHours":"0",
 "BlessedSpiritshotDamage":"2.0",
 "BlessedSpiritshotShare":"0.0",
 "BotEnchanting":"True",
@@ -2767,7 +2848,7 @@ const state = {
 "ColdModel":"4",
 "ColdParty":"True",
 "ColdPotionsPerHour":"4",
-"ColdResolveBatch":"64",
+"ColdResolveBatch":"128",
 "ColdResolveIntervalSeconds":"30",
 "CrafterCrystalKeep":"500",
 "CrafterTrades":"shots:1,gear:1,both:1",
@@ -2814,12 +2895,26 @@ const state = {
 "HandoffEnabled":"True",
 "HandoffMaxHotBots":"0",
 "HotStuckSeconds":"180",
+"LivingChatBotCooldownMinutes":"60",
+"LivingChatIntervalSeconds":"120",
 "LivingClans":"True",
+"LivingMemoryPrompt":"Short",
+"LivingShoutBotCooldownMinutes":"20",
+"LivingShoutEventsOnly":"False",
+"LivingShoutIntervalSeconds":"30",
+"LivingShoutLfpCooldownMinutes":"45",
+"LivingShoutLfpWorldGapMinutes":"3",
+"LivingShoutRaidMaxMinutes":"30",
+"LivingShoutRecruitHours":"3",
+"LivingShoutRecruitWorldGapMinutes":"10",
+"LivingShouts":"True",
 "MaxActiveQuests":"3",
 "MaxDeathFactor":"4",
 "MaxKillsPerMinute":"24",
 "MaxLevel":"80",
 "MeleeAttackSeconds":"1.4",
+"MerchantACrystalCost":"12793",
+"MerchantBCrystalCost":"6382",
 "MerchantCCrystalCost":"2799",
 "MerchantCraftMinutes":"30",
 "MerchantCrafting":"True",
@@ -2836,6 +2931,7 @@ const state = {
 "MerchantMaxMarkup":"0.5",
 "MerchantMeetMinutes":"20",
 "MerchantReadyHours":"6",
+"MerchantSCrystalCost":"22000",
 "MerchantShopLegSeconds":"120",
 "MerchantSoulOrePrice":"275",
 "MerchantSpiritOrePrice":"440",
@@ -2846,6 +2942,8 @@ const state = {
 "MerchantWorkingCapital":"3000000",
 "MinDeathFactor":"0.25",
 "MoveSpeed":"120",
+"NoGradePotionStock":"5",
+"NoGradeSoulshots":"False",
 "NoblessePath":"True",
 "OverflowCap":"20",
 "OverflowCaps":"",
@@ -2860,7 +2958,7 @@ const state = {
 "PartyHealers":"True",
 "PartyResetSeconds":"45",
 "PetQuestChance":"7",
-"PopulationSize":"100",
+"PopulationSize":"500",
 "PotionCost":"60",
 "PotionRestockBatch":"500",
 "PotionRestockFraction":"0.25",
@@ -2868,6 +2966,7 @@ const state = {
 "PotionStock":"30",
 "Q234WeaponSink":"False",
 "QuestExclude":"",
+"QuestStallMinutes":"180",
 "QuestZoneBonusPercent":"25",
 "Quests":"True",
 "RaidBossBurst":"1.0",
@@ -2896,6 +2995,8 @@ const state = {
 "RealPartyMaxSize":"9",
 "RealPartyStayMaxMinutes":"180",
 "RealPartyStayMinMinutes":"60",
+"ResentAvoidOfferAbove":"15",
+"ResentRefuseAbove":"30",
 "ReserveFloor":"500",
 "ReserveFraction":"0.10",
 "ReservePerLevel":"100",
@@ -2926,6 +3027,7 @@ const state = {
 "SpiritshotDamage":"1.41",
 "SpiritshotsPerKill":"2",
 "StartingBuffs":"True",
+"TestShotsAtCost":"False",
 "TownStockHalfLifeHours":"1.0",
 "TownStockShops":"True",
 "TraderCap":"5",
@@ -2935,6 +3037,8 @@ const state = {
 "TraderShopPriceMin":"70",
 "TraderStackCap":"250",
 "TravelEnabled":"True",
+"TrustClanBonusPercent":"20",
+"TrustOfferWeight":"2.0",
 "WalkToTownWithin":"5000",
 "WantedList":"True",
 "WantedMaxChasers":"5",
@@ -3002,7 +3106,29 @@ function commentAbove(lines, idx){
 }
 
 /* ---------- value helpers ---------- */
+// "List:id" names one entry of an "id,value;id,value" list setting, such as the adena (57) entry of
+// DropAmountMultiplierByItemId. Reading it gives that entry's value; writing it changes only that entry.
+function subKey(key){
+  const m = /^(.+):(\d+)$/.exec(key || "");
+  return m ? { list:m[1], id:m[2] } : null;
+}
+function listEntry(listValue, id){
+  if (listValue == null) return null;
+  for (const part of listValue.split(";")){
+    const kv = part.trim().split(",");
+    if (kv.length === 2 && kv[0].trim() === id) return kv[1].trim();
+  }
+  return null;
+}
+function withListEntry(listValue, id, value){
+  const parts = (listValue || "").split(";").map(x => x.trim()).filter(x => x);
+  const i = parts.findIndex(x => x.split(",")[0].trim() === id);
+  if (i >= 0) parts[i] = id + "," + value; else parts.unshift(id + "," + value);
+  return parts.join(";");
+}
 function getVal(basename, key){
+  const sub = subKey(key);
+  if (sub) return listEntry(getVal(basename, sub.list), sub.id);
   const f = state.files[basename];
   if (!f) return null;
   const idx = f.keyIndex[key];
@@ -3011,6 +3137,13 @@ function getVal(basename, key){
 }
 function isBoolVal(v){ return /^(true|false)$/i.test((v||"").trim()); }
 function setVal(basename, key, value){
+  const sub = subKey(key);
+  if (sub){
+    const v = String(value == null ? "" : value).trim();
+    if (!v || /[,;]/.test(v)) return; // a blank or malformed entry would break the whole list on the server
+    setVal(basename, sub.list, withListEntry(getVal(basename, sub.list), sub.id, v));
+    return;
+  }
   const f = state.files[basename];
   if (!f) return;
   let idx = f.keyIndex[key];
@@ -3742,8 +3875,10 @@ function lpClanGoalsHtml(c){
     const share = Math.max(0, Math.min(100, Math.round(100 * (Number(g.progress) || 0) / need)));
     const since = g.setAt ? ('since ' + new Date(Number(g.setAt)).toLocaleString()) : '';
     const budget = Number(g.budget);
-    const spent = (budget >= 0 && g.budget !== undefined) ? ('spent ' + (Number(g.spent) || 0).toLocaleString() + ' of ' + budget.toLocaleString() + ' adena') : '';
-    const sub = [g.kind === 'craft' ? ('materials ' + (Number(g.progress) || 0) + ' / ' + need) : '', spent, since].filter(Boolean).join(' \u00b7 ');
+    // A goal that buys nothing (a level paid in SP and adena, a raid) shows what it waits on instead of a budget.
+    const spent = (g.spends !== false && budget >= 0 && g.budget !== undefined) ? ('spent ' + (Number(g.spent) || 0).toLocaleString() + ' of ' + budget.toLocaleString() + ' adena') : '';
+    const waits = g.waits ? String(g.waits) : '';
+    const sub = [g.kind === 'craft' ? ('materials ' + (Number(g.progress) || 0) + ' / ' + need) : '', spent, waits, since].filter(Boolean).join(' \u00b7 ');
     return '<div class="lp-row"' + (Number(g.forBot) > 0 ? ' data-lp-bot="' + escapeHtml(String(g.forBot)) + '"' : '') + '>' +
       '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(g.text)) + ' <span class="lp-muted">' + escapeHtml(kinds[g.kind] || String(g.kind)) + '</span></div>' +
       '<div class="lp-row-sub">' + escapeHtml(sub) + '</div></div>' +
@@ -4023,8 +4158,8 @@ function lpConfirmReset(){
   const all = lpBots().length;
   psModal("Reset the whole population?",
     '<p>This deletes <b>all ' + lpNum(all) + ' bots</b>, their characters and everything they own, and wipes the market data: ' +
-    'the money and market counters, the town stock, the shot demand and the gear orders, and cancels players\' craft requests to Sateya (with any advance refunded). It cannot be undone.</p>' +
-    '<p>New level 1 bots are then born until the population is full again. Money owed to real players and the raid timers are kept.</p>' +
+    'the money and market counters, the town stock, the shot demand and the gear orders, and cancels players\' craft requests to Sateya (with any advance refunded). It also dissolves every living clan the bots made, with its warehouse, and frees any castle it held. It cannot be undone.</p>' +
+    '<p>New level 1 bots are then born until the population is full again. Money owed to real players, the clans of real players and the raid timers are kept.</p>' +
     '<p>Type <b>RESET</b> to confirm:</p><input id="lpResetType" type="text" autocomplete="off" placeholder="RESET">',
     null,
     mask => {
@@ -4518,6 +4653,8 @@ function lpSwitchHtml(active){
 /* ---------- settings rows ---------- */
 // The value the file had when it was loaded or last saved, so a row can show it was changed.
 function savedVal(file, key){
+  const sub = subKey(key);
+  if (sub) return listEntry(savedVal(file, sub.list), sub.id);
   const f = state.files[file];
   if (!f) return null;
   if (!f._orig || f._origText !== f.original){ f._orig = parseIni(f.original); f._origText = f.original; }
@@ -4695,6 +4832,7 @@ function ovRender(){
   const R = "Rates.ini", F = "FakePlayers.ini", O = "PhantomOlympiad.ini", N = "NPC.ini";
   if (state.files[R]) card("xp", "xp", "Rates", [["XP and SP", v(R,"RateXp") + "x / " + v(R,"RateSp") + "x"],
     ["Drops", v(R,"DeathDropAmountMultiplier") + "x amount, " + v(R,"DeathDropChanceMultiplier") + "x chance"],
+    ["Adena drops", v(R,"DropAmountMultiplierByItemId:57") + "x amount, " + v(R,"DropChanceMultiplierByItemId:57") + "x chance"],
     ["Quest rewards", v(R,"RateQuestRewardXP") + "x XP, " + v(R,"RateQuestRewardAdena") + "x adena"]]);
   if (state.files[F]){
     card("phantoms", "phantom", "Phantoms", [["Share party XP", onOff(F,"FakePlayerPartyExpShare")], ["Share loot", onOff(F,"FakePlayerPartyLootShare")],

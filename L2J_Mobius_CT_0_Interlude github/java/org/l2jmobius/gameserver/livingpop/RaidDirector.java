@@ -669,6 +669,32 @@ public final class RaidDirector
 	}
 
 	/**
+	 * A raid under way, as a player may hear of it (FPC-427).
+	 * @param bossId the boss
+	 * @param boss its name
+	 * @param members the bots in the party
+	 */
+	public record RaidNews(int bossId, String boss, List<Long> members)
+	{
+	}
+
+	/** @return the raids under way */
+	public synchronized List<RaidNews> news()
+	{
+		final List<RaidNews> news = new ArrayList<>();
+		for (Raid raid : _raids)
+		{
+			final List<Long> ids = new ArrayList<>();
+			for (ColdBot member : raid.members())
+			{
+				ids.add(member.getId());
+			}
+			news.add(new RaidNews(raid.boss().id(), raid.boss().name(), ids));
+		}
+		return news;
+	}
+
+	/**
 	 * Puts a clan's raid goal in front of the director (it replaces one the clan asked for before).
 	 * @param raid the raid
 	 */
@@ -1147,6 +1173,10 @@ public final class RaidDirector
 					host.raidSouls(bot, boss, (i / RaidPlanner.PARTY_SIZE) == lastHit, i == soulTaker, events);
 					events.add(new DecisionLog.Event(null, "Killed " + boss.name() + " with a party of " + size + ". Its share: " + loot.get(i).size() + " drops"));
 					ColdLife.raidKilled(bot, boss.id(), life, events); // a side quest waiting on this boss goes on
+					if ((i == 0) && (boss.kind() != Kind.SEPULCHER))
+					{
+						bot.getShouts().raidKilled(boss.id(), System.currentTimeMillis()); // the party's first member tells the world (LivingShouts)
+					}
 				}
 				else
 				{

@@ -1263,6 +1263,37 @@ public class HotColdHandoff
 				players.add(entry._player);
 			}
 			phantoms.livingFormParty(players);
+			final Player leader = (players.get(0).getParty() == null) ? null : players.get(0).getParty().getLeader();
+			final HotEntry led = entries.stream().filter(e -> e._player == leader).findFirst().orElse(entries.get(0)); // the game party's leader (it may have changed)
+			if (!ColdLife.isHunting(led._bot.getActivity()))
+			{
+				continue; // the leader is on the road or in town: each member keeps its own step until it hunts again
+			}
+			for (HotEntry entry : entries)
+			{
+				// Its members play as a player's party of recruits does (heals, buffs, rest together); the leader is skipped.
+				// A member on its own step (walking to town, escaping, on the road) is left to it.
+				if (ColdLife.isHunting(entry._bot.getActivity()) && !_partied.contains(entry._bot.getId()))
+				{
+					phantoms.livingPartyAi(entry._player, () -> ThreadPool.execute(() -> partyAiReleased(entry._bot))); // off the party tick: the bot's lock may be held over a save
+				}
+			}
+		}
+	}
+
+	/**
+	 * The party AI let go of a member of a party of living bots: if it is still hunting, its next step puts it back on its
+	 * own hunt (the release left it idle). Any thread.
+	 */
+	private void partyAiReleased(ColdBot bot)
+	{
+		synchronized (bot)
+		{
+			final HotEntry entry = _hot.get(bot.getId());
+			if ((entry != null) && ColdLife.isHunting(bot.getActivity()))
+			{
+				entry._applied = null;
+			}
 		}
 	}
 
@@ -1279,8 +1310,15 @@ public class HotColdHandoff
 		{
 			// Like a player: lie there a moment, then stand up in the nearest town and recover there.
 			phantoms.claimLivingDeath(player);
-			if (entry._deadSince == 0)
+			if (player.isReviveRequested())
 			{
+				player.reviveAnswer(1); // a party member's resurrection: accepted as a player would (the party AI answers for its members, not the leader)
+				entry._deadSince = 0;
+				return;
+			}
+			if ((entry._deadSince == 0) || phantoms.isLivingRecruit(player))
+			{
+				// A party of living bots keeps it as a corpse for its healer's res; it stands up in town only once let go.
 				entry._deadSince = now;
 			}
 			else if ((now - entry._deadSince) >= REVIVE_DELAY_MS)
@@ -2594,6 +2632,7 @@ public class HotColdHandoff
 		bot.getDecisions().addTick(now, events);
 		final Point stand = arrivalSpot(bot, where);
 		PhantomManager.getInstance().livingRevive(player, stand.x(), stand.y(), stand.z());
+		PhantomManager.getInstance().setLivingIdle(player, true); // its party lets go now, before its members follow it to town
 		entry._deadSince = 0;
 		entry._fightingSince = 0;
 		entry._applied = null; // the next step sits it down to recover

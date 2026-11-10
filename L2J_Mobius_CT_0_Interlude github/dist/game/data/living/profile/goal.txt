@@ -1,0 +1,121 @@
+# profile/goal.txt
+fighter | you want to become reliable enough to hold aggro through a difficult raid boss fight
+fighter | you want to complete a full set of sturdy a grade armor
+fighter | you want to learn clean polearm pulls without putting your party at risk
+fighter | you want to survive a hard siege push without needing a res
+fighter | you want to replace your old melee weapon with a strong s grade one
+fighter | you want to feel confident facing a pk instead of immediately retreating
+fighter | you want to become the first person your clan asks to tank a raid
+fighter | you want to master switching targets when several mobs attack at once
+fighter | you want to land a decisive hit in a close pvp fight
+fighter | you want to improve your damage without giving up too much defense
+fighter | you want to finish a long grind with fewer interruptions to recover health
+fighter | you want to make your blunt weapon feel worthwhile against tougher enemies
+fighter | you want to reach noblesse and test yourself in the olympiad
+fighter | you want to find gear that lets you protect weaker party members effectively
+fighter | you want to lead the front line when your clan joins a castle siege
+archer | you want to get a bow that makes higher level mobs easier to hunt
+archer | you want to learn to keep your distance without losing your target
+archer | you want to land the finishing shot on a tough raid boss
+archer | you want to build a reliable supply of ss for longer hunting trips
+archer | you want to improve your damage in pvp without depending on lucky hits
+archer | you want to help defend a castle from a safe firing position
+archer | you want to reach s grade gear without neglecting your other equipment
+archer | you want to find a hunting route with enough room to move between pulls
+archer | you want to practice targeting dangerous enemies before they reach the party
+archer | you want to become useful to a clan that takes sieges seriously
+archer | you want to learn when to fight and when to retreat from melee opponents
+archer | you want to complete a long solo grind without running short of supplies
+archer | you want to reach noblesse and see how your bow performs in the olympiad
+archer | you want to compare different bows until you find one that fits your timing
+archer | you want to get through difficult party fights without drawing unwanted aggro
+dagger | you want to learn how to approach an opponent without giving away your plan
+dagger | you want to win a close pvp fight by choosing the right moment to strike
+dagger | you want to find a dagger with enough damage for tougher hunting zones
+dagger | you want to improve your timing when attacking mobs from behind
+dagger | you want to become harder to catch when a fight turns against you
+dagger | you want to surprise an enemy pushing too far forward during a siege
+dagger | you want to reach s grade gear while keeping your movement quick
+dagger | you want to learn which targets are worth chasing and which are traps
+dagger | you want to finish fights before the opponent can turn things around
+dagger | you want to make better use of buffs during short bursts of damage
+dagger | you want to help your party remove dangerous enemies without taking aggro
+dagger | you want to stop wasting ss on attacks that have little chance of landing
+dagger | you want to prove yourself in the olympiad after reaching noblesse
+dagger | you want to practice recovering from a failed opening attack
+dagger | you want to become a dependable pvp partner for your clan
+mage | you want to increase your spell damage enough to handle tougher mobs
+mage | you want to get a reliable supply of bss for serious grinding sessions
+mage | you want to learn how to manage mana through long party fights
+mage | you want to complete a strong set of mage gear before attempting harder raids
+mage | you want to defeat enemies before they can get close enough to hit you
+mage | you want to improve your spell timing during busy castle sieges
+mage | you want to become a dependable damage dealer in raid boss parties
+mage | you want to learn when to stop casting and move away from danger
+mage | you want to reach s grade equipment without wasting enchants
+mage | you want to find hunting zones where your spells work efficiently
+mage | you want to experiment with different spell choices against tough opponents
+mage | you want to win an olympiad match through careful mana management
+mage | you want to deal strong damage without repeatedly pulling aggro from the fighter
+mage | you want to finish a grind with fewer breaks to recover mana
+mage | you want to earn a place in your clan's main siege group
+summoner | you want to learn how to manage your pet during complicated pulls
+summoner | you want to keep your pet alive through a full raid boss attempt
+summoner | you want to make your pet strong enough for difficult hunting zones
+summoner | you want to improve coordination between your own attacks and your pet's damage
+summoner | you want to find a grinding rhythm that keeps your pet fighting efficiently
+summoner | you want to win a duel by controlling the fight through your pet
+summoner | you want to make better use of buffs that help your pet
+summoner | you want to join a party that knows how to work with a summoner
+summoner | you want to prevent your pet from drawing dangerous extra aggro
+summoner | you want to reach noblesse and enter the olympiad with confidence
+summoner | you want to prepare enough supplies for a long session away from town
+summoner | you want to recover quickly when your pet becomes the focus of enemy attacks
+summoner | you want to prove that a summoner can contribute in a castle siege
+summoner | you want to test which mobs your pet can handle without constant help
+summoner | you want to get better gear while still prioritizing your pet's survival
+healer | you want to finish a difficult raid boss fight without losing a party member
+healer | you want to learn to conserve mana without letting anyone's health fall too low
+healer | you want to become the healer your clan trusts during sieges
+healer | you want to improve how quickly you respond when a pull goes wrong
+healer | you want to earn enough sp to learn the healing skills you have been missing
+healer | you want to reach a level where tougher parties will welcome your support
+healer | you want to get gear that helps you stay alive when mobs switch aggro
+healer | you want to learn when a res is safe without putting the rest of the party at risk
+healer | you want to practice prioritizing the right party member during chaotic fights
+healer | you want to keep your own buffs organized while supporting everyone else
+healer | you want to become more confident healing through heavy pvp damage
+healer | you want to reach noblesse and try the olympiad as a healer
+healer | you want to shorten the time your party spends resting between pulls
+healer | you want to stay calm when several party members need help at once
+healer | you want to prove that careful healing matters as much as raw damage
+buffer | you want to learn a buff routine that gets the party ready quickly
+buffer | you want to keep important buffs active during long raid boss fights
+buffer | you want to become a regular support player for your clan's main parties
+buffer | you want to improve your timing when refreshing buffs between pulls
+buffer | you want to reach a class change that unlocks stronger party support
+buffer | you want to keep the party effective without using more mana than necessary
+buffer | you want to build gear that helps you survive while supporting the front line
+buffer | you want to be the person everyone remembers for well timed buffs
+buffer | you want to make your support useful during hectic castle sieges
+buffer | you want to learn which buffs help different classes the most
+buffer | you want to keep your party moving through difficult hunting zones
+buffer | you want to master supporting a group that changes members often
+buffer | you want to reach noblesse and test your support skills in the olympiad
+buffer | you want to become better at spotting when a teammate has lost a buff
+buffer | you want to make every party feel noticeably stronger with you present
+crafter | you want to gather enough materials to craft your first a grade weapon
+crafter | you want to learn which mobs are worth spoiling for useful materials
+crafter | you want to become known for preparing dependable supplies of ss
+crafter | you want to complete an entire armor set through your own crafting efforts
+crafter | you want to build a stock of materials for an ambitious s grade craft
+crafter | you want to learn when crafting gear is better than trading for it
+crafter | you want to make enough adena from useful crafts to improve your equipment
+crafter | you want to master a reliable route for gathering spoil materials
+crafter | you want to help clanmates prepare their gear before a siege
+crafter | you want to produce bss without constantly running short of ingredients
+crafter | you want to find the materials that other players overlook
+crafter | you want to organize your inventory so crafting takes less preparation
+crafter | you want to finish a rare craft using materials gathered during your own hunts
+crafter | you want to make steady progress on gear without risky enchants
+crafter | you want to become the clan's first choice when someone needs equipment crafted

@@ -35,6 +35,9 @@ import org.l2jmobius.gameserver.livingpop.LivingClock;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationPanel;
+import org.l2jmobius.gameserver.livingpop.LivingChatter;
+import org.l2jmobius.gameserver.livingpop.LivingShouts;
+import org.l2jmobius.gameserver.livingpop.RelationRules;
 import org.l2jmobius.gameserver.livingpop.LivingSupplies;
 import org.l2jmobius.gameserver.livingpop.RaidDirector;
 import org.l2jmobius.gameserver.livingpop.RaidPlanner;
@@ -81,9 +84,9 @@ public class LivingPopulationModule implements GameModule
 
 		final LivingPopulationConfig config = new LivingPopulationConfig( //
 			true, //
-			Math.max(0, context.config().getInt("PopulationSize", 100)), //
+			Math.max(0, context.config().getInt("PopulationSize", 500)), //
 			Math.max(1000L, context.config().getLong("ColdResolveIntervalSeconds", 30L) * 1000L), //
-			Math.max(1, context.config().getInt("ColdResolveBatch", 64)), //
+			Math.max(1, context.config().getInt("ColdResolveBatch", 128)), //
 			Math.max(0.0, context.config().getDouble("ColdExpPerMobLevel", 13.0)), //
 			Math.max(0.0, context.config().getDouble("ColdKillsPerMinute", 12.0)), //
 			Math.max(1, context.config().getInt("MaxLevel", 80)), //
@@ -116,6 +119,7 @@ public class LivingPopulationModule implements GameModule
 			context.config().getString("SnapshotFile", "log/LivingPopulation.json"), //
 			Math.max(0, context.config().getInt("BirthBatch", 10)), //
 			Math.max(60_000L, context.config().getLong("BirthIntervalMinutes", 20L) * 60_000L), //
+			Math.max(0L, context.config().getLong("BirthSpreadHours", 0L) * 3_600_000L), //
 			Math.max(0, context.config().getInt("DirectorLevelGoal", 0)));
 
 		// Phase 5: travel between zones and towns, shopping only in town, player-like supplies.
@@ -163,6 +167,7 @@ public class LivingPopulationModule implements GameModule
 		// Bot pets: the share of bots that run a pet quest (a wolf or a hatchling) and keep the pet.
 		ColdLife.setPetQuestChance(context.config().getDouble("PetQuestChance", 7.0));
 		ColdLife.setSideQuestChance(context.config().getDouble("SideQuestChance", 10.0));
+		ColdLife.setQuestStallMinutes(context.config().getLong("QuestStallMinutes", 180L));
 		// Experimental: rotating bot downtime, a share of the population off hunting at a time.
 		ColdLife.setDowntime(context.config().getDouble("DowntimePercent", 20.0), context.config().getDouble("DowntimeHours", 2.0));
 		ColdLife.setDowntimeLogout(context.config().getInt("DowntimeLogoutPercent", 50));
@@ -223,16 +228,43 @@ public class LivingPopulationModule implements GameModule
 		org.l2jmobius.gameserver.livingpop.LivingClans.loadSettings("modules/living-population/config/clans.ini");
 		org.l2jmobius.gameserver.livingpop.LivingClans.setPace(context.config().getInt("ClanPassMinutes", 5), context.config().getInt("ClanJoinsPerPass", 50));
 		LivingPopulationManager.getInstance().setClans(context.config().getBoolean("LivingClans", true));
+		// Living bot shouts (FPC-406): real events, fixed lines, inside the world public chat budget.
+		// Living Relationships phase 3 (FPC-413): Short sends the brain one remembered fact and the last 4 whisper lines (best
+		// for local models), Full every fact and all saved lines (cloud models).
+		// Living Relationships phase 4 (FPC-414): what a bot does about what it remembers.
+		RelationRules.setSettings(new RelationRules.Settings( //
+			Math.max(0, context.config().getInt("ResentRefuseAbove", 30)), //
+			Math.max(0, context.config().getInt("ResentAvoidOfferAbove", 15)), //
+			Math.max(0.0, context.config().getDouble("TrustOfferWeight", 2.0)), //
+			Math.max(0.0, context.config().getDouble("TrustClanBonusPercent", 20.0))));
+		// Living Relationships phase 5 (FPC-415): free living chat in shout, off by default.
+		LivingPopulationManager.getInstance().setChatter(new LivingChatter.Settings( //
+			!context.config().getBoolean("LivingShoutEventsOnly", false), //
+			Math.max(10L, context.config().getLong("LivingChatIntervalSeconds", 120L)) * 1000L, //
+			Math.max(1L, context.config().getLong("LivingChatBotCooldownMinutes", 60L)) * 60_000L));
+		LivingPopulationManager.getInstance().setMemoryPrompt("Full".equalsIgnoreCase(context.config().getString("LivingMemoryPrompt", "Short").trim()));
+		LivingPopulationManager.getInstance().setShouts(new LivingShouts.Settings( //
+			context.config().getBoolean("LivingShouts", true), //
+			Math.max(5L, context.config().getLong("LivingShoutIntervalSeconds", 30L)) * 1000L, //
+			Math.max(0L, context.config().getLong("LivingShoutBotCooldownMinutes", 20L)) * 60_000L, //
+			Math.max(0L, context.config().getLong("LivingShoutLfpCooldownMinutes", 45L)) * 60_000L, //
+			Math.max(0L, context.config().getLong("LivingShoutLfpWorldGapMinutes", 3L)) * 60_000L, //
+			Math.max(0L, context.config().getLong("LivingShoutRecruitHours", 3L)) * 3_600_000L, //
+			Math.max(0L, context.config().getLong("LivingShoutRecruitWorldGapMinutes", 10L)) * 60_000L, //
+			Math.max(1L, context.config().getLong("LivingShoutRaidMaxMinutes", 30L)) * 60_000L, //
+			context.config().getBoolean("ClassChanges", true)));
 		LivingPopulationManager.getInstance().setRaidLootPrice(context.config().getInt("RaidLootPricePercent", 80));
 		LivingPopulationManager.getInstance().setShopPrices(context.config().getInt("TraderShopPriceMin", 70), context.config().getInt("TraderShopPriceMax", 90));
 		LivingPopulationManager.getInstance().setCrafterTrades(Crafters.Weights.parse(context.config().getString("CrafterTrades", "shots:1,gear:1,both:1")));
+		ColdLife.setTestShotsAtCost(context.config().getBoolean("TestShotsAtCost", false));
+		ColdLife.setNoGradeSupplies(context.config().getBoolean("NoGradeSoulshots", false), context.config().getInt("NoGradePotionStock", 5));
 		ColdLife.setGearRules(context.config().getBoolean("GearRules", false) ? new GearRules.Params(Math.max(0, context.config().getInt("GearJewelrySharePercent", 10)) / 100.0, Math.max(0, context.config().getInt("GearHorizonLevels", 3)), Math.max(0, context.config().getInt("GearSmallSharePercent", 10)) / 100.0, Math.max(0, context.config().getInt("GearArmorTie", 3))) : null);
 		GearCatalog.loadArmorTable(context.config().getString("ArmorRanksFile", "modules/living-population/data/armor_ranks.tsv"));
 		ColdLife.setGoals(new GoalRoute.Params(context.config().getBoolean("FarmForGoals", true), Math.max(1.0, context.config().getDouble("FarmFasterBy", 1.5)), Math.max(0.0, context.config().getDouble("FarmMinHours", 1.0))), context.config().getInt("GradeSaveLevels", 3));
 		LivingPopulationManager.getInstance().setWanted(new WantedList.Params(context.config().getBoolean("WantedList", true), Math.max(0.1, context.config().getDouble("WantedTargetHours", 4.0)), Math.max(1, context.config().getInt("WantedMaxChasers", 5)), Math.max(1.0, context.config().getDouble("WantedMaxHours", 24.0))));
 		LivingPopulationManager.getInstance().setCrystallize(idsOf(context.config().getString("CrystallizeProtectedSets", "352,395,437,356,401,442,439,398,358,2391,2398,2381,2392,2399,2383,2395,2409,374,2394,2408,6373,6379,6383")), Math.max(0L, context.config().getLong("CrafterCrystalKeep", 500L)), context.config().getBoolean("CrystalFallback", true));
 		LivingPopulationManager.getInstance().setMerchant(context.config().getBoolean("MerchantCrafting", true)
-			? new LivingPopulationManager.MerchantConfig(new ShotCrafting.Prices(context.config().getLong("MerchantSoulOrePrice", 275L), context.config().getLong("MerchantSpiritOrePrice", 440L), context.config().getLong("MerchantDCrystalCost", 596L), context.config().getLong("MerchantCCrystalCost", 2799L)), Math.max(1, context.config().getInt("MerchantCraftMinutes", 30)) * 60_000L, Math.max(0.1, context.config().getDouble("MerchantHoursOfStock", 2.0)), Math.max(1L, context.config().getLong("MerchantMaxCrafts", 100L)), Math.max(1, context.config().getInt("MerchantDemandHours", 6)), Math.max(0.0, context.config().getDouble("MerchantMaxMarkup", 0.5)), context.config().getBoolean("MerchantGearCrafting", true) //
+			? new LivingPopulationManager.MerchantConfig(new ShotCrafting.Prices(context.config().getLong("MerchantSoulOrePrice", 275L), context.config().getLong("MerchantSpiritOrePrice", 440L), context.config().getLong("MerchantDCrystalCost", 596L), context.config().getLong("MerchantCCrystalCost", 2799L), context.config().getLong("MerchantBCrystalCost", 6382L), context.config().getLong("MerchantACrystalCost", 12793L), context.config().getLong("MerchantSCrystalCost", 22000L)), Math.max(1, context.config().getInt("MerchantCraftMinutes", 30)) * 60_000L, Math.max(0.1, context.config().getDouble("MerchantHoursOfStock", 2.0)), Math.max(1L, context.config().getLong("MerchantMaxCrafts", 100L)), Math.max(1, context.config().getInt("MerchantDemandHours", 6)), Math.max(0.0, context.config().getDouble("MerchantMaxMarkup", 0.5)), context.config().getBoolean("MerchantGearCrafting", true) //
 				? new GearCrafting.Params(Math.max(0L, context.config().getLong("MerchantWorkingCapital", 3_000_000L)), Math.max(0.0, Math.min(1.0, context.config().getDouble("MerchantUpgradeShare", 0.5))), Math.max(1.0, context.config().getDouble("MerchantGearCraftMinutes", 45.0)), Math.max(1L, context.config().getLong("MerchantShopLegSeconds", 120L)) * 1000L, Math.max(0L, context.config().getLong("MerchantMeetMinutes", 20L)) * 60_000L, Math.max(0.1, Math.min(1.0, context.config().getDouble("MerchantStockShareMin", 0.6))), Math.max(0.1, Math.min(1.0, context.config().getDouble("MerchantStockShareMax", 0.8))), Math.max(1L, context.config().getLong("MerchantReadyHours", 6L)) * 3_600_000L, Math.max(1L, context.config().getLong("MerchantWishHours", 24L)) * 3_600_000L, (int) Math.max(1L, context.config().getLong("MerchantGearStreakMin", GearCrafting.STREAK_MIN)), (int) Math.max(1L, context.config().getLong("MerchantGearStreakMax", GearCrafting.STREAK_MAX)), Math.max(1L, context.config().getLong("MerchantGearHuntMinutes", GearCrafting.HUNT_MS / 60_000L)) * 60_000L)
 				: null, Math.max(0L, context.config().getLong("MerchantIsleMinCrafts", 20L)))
 			: null);

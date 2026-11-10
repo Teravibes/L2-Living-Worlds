@@ -6122,7 +6122,8 @@ public final class ColdLife
 	/**
 	 * A live character's pick-up (PhantomManager.livingReviewBag). A living bot puts on what cold {@link #wearDrops} would. A real player's
 	 * character on autopilot (HotColdHandoff pilots) picks up exactly as on main (owner, Nov 9 2026): LivingGear.wearDrops in its class fit at
-	 * its live level, every piece weighed at +0 (livingReviewBag passes the +0 facts for a pilot), no gear rules' chest filter.
+	 * its live level, every piece weighed at +0 (livingReviewBag passes the +0 facts for a pilot), no gear rules' chest filter and no
+	 * special-ability weapon keep.
 	 * @param pilot whether a real player's character on autopilot
 	 * @param level the live character's level (the pilot's weighing)
 	 * @param items its live levels (for a pilot, the +0 facts)
@@ -6133,7 +6134,7 @@ public final class ColdLife
 		{
 			return wearDrops(bot, shop, gear, pieces, items);
 		}
-		return LivingGear.wearDrops(gear, pieces, fitOf(bot, shop), level, items);
+		return LivingGear.wearDrops(gear, pieces, fitOf(bot, shop), level, items::piece); // plain look-ups only: no special-ability weapon keep (Items.ability), as on main
 	}
 
 	/** @return the bot's role for armor, from the class its path ends in */

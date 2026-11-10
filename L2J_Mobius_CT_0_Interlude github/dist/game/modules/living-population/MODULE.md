@@ -458,7 +458,7 @@ server's own rules (`Enchanting`: EnchantItemData, EnchantItemGroups, FuncEnchan
   first copy's enchant; a live bot weighs a picked-up copy at +0 when a copy of that item is already worn at its level or
   higher (the level it would keep), and takes off the +0 copy, not the enchanted one.
 - A real player's character on autopilot picks up loot exactly as on main: everything weighed at +0, no gear rules' chest
-  filter. Its row records no enchants, so its keeps and shopping weigh at +0 too; it never reads or buys enchant scrolls, its
+  filter, no special-ability weapon keep. Its row records no enchants, so its keeps and shopping weigh at +0 too; it never reads or buys enchant scrolls, its
   town sale holds back none of the items newer rules keep (soul crystals and their gemstones, enchant scrolls, the noblesse
   path's items, the Antique Brooch, Q234's weapons), and the autopilot never sets a player's enchants from the row.
 - Bots start enchant tracking fresh from this PR: main never tracked bot enchants, so a character's leftover +N from before
@@ -489,7 +489,7 @@ The soul crystal line, by the server's own data (`SoulCrystals`):
   (in a shop, a drop, a coupon, a crafter's) does not, so the fee is not thrown away.
 - A live bot does the same: its own kills level its crystal by the monster's absorb type, and the blacksmith's weapon is put
   on its character at the same enchant. A real player's character on autopilot never does: its crystal and weapon are the
-  player's.
+  player's (and its pick-up is main's: a better weapon of the same grade may replace one with a special ability).
 - The crystal is never sold. A crystal its weapon cannot use (the weapon changed) is thrown away for a new one, except one
   past stage 10 (raid souls): that is kept for a weapon that takes it.
 

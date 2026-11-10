@@ -4110,6 +4110,63 @@ public class LivingTravelTest
 		final Map<LivingGear.Slot, Integer> saGear = new java.util.EnumMap<>(Map.of(LivingGear.Slot.WEAPON, 811));
 		check("a better weapon of the same grade does not replace one with a special ability", LivingGear.gain(saGear, LivingGear.Slot.WEAPON, saPieces.get(812), swordFit, saItems) <= 0);
 		check("a higher grade weapon still does", LivingGear.gain(saGear, LivingGear.Slot.WEAPON, saPieces.get(813), swordFit, saItems) > 0);
+		{
+			// A real player's character on autopilot picks up as on main: a better same-grade weapon replaces its special-ability one (A grade:
+			// at C and B a bot of that level takes shadow weapons only).
+			final Map<Integer, LivingGear.Piece> aPieces = Map.of(831, new LivingGear.Piece(831, "A Sword - Haste", LivingGear.Kind.WEAPON, 4, "SWORD", false, false, false, 200, 100, 0, 0, 50_000L), 832, new LivingGear.Piece(832, "Better A Sword", LivingGear.Kind.WEAPON, 4, "SWORD", false, false, false, 210, 100, 0, 0, 50_000L));
+			final LivingGear.Items aItems = new LivingGear.Items()
+			{
+				@Override
+				public LivingGear.Piece piece(int itemId)
+				{
+					return aPieces.get(itemId);
+				}
+
+				@Override
+				public boolean ability(int itemId)
+				{
+					return itemId == 831;
+				}
+			};
+			final Map<LivingGear.Slot, Integer> aGear = new java.util.EnumMap<>(Map.of(LivingGear.Slot.WEAPON, 831));
+			final ColdLife.GearShop saShop = new ColdLife.GearShop()
+			{
+				@Override
+				public LivingGear.Items items()
+				{
+					return aItems;
+				}
+
+				@Override
+				public LivingGear.Fit fit(int classId)
+				{
+					return swordFit;
+				}
+
+				@Override
+				public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+				{
+					return List.of();
+				}
+
+				@Override
+				public boolean wearable(int itemId)
+				{
+					return true;
+				}
+
+				@Override
+				public int tierStep()
+				{
+					return 10;
+				}
+			};
+			final ColdBot saPilot = bot(65, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+			saPilot.setGear("weapon:831");
+			final List<LivingGear.Change> saPick = ColdLife.hotDrops(saPilot, saShop, true, 65, new java.util.EnumMap<>(aGear), List.of(aPieces.get(832)), aItems);
+			check("an autopilot pilot swaps its special-ability weapon for a better one of the same grade, as on main", (saPick.size() == 1) && (saPick.get(0).piece().itemId() == 832));
+			check("(a living bot keeps it)", ColdLife.hotDrops(saPilot, saShop, false, 65, new java.util.EnumMap<>(aGear), List.of(aPieces.get(832)), aItems).isEmpty());
+		}
 		SoulCrystals.setRecipes(List.of(new SoulCrystals.Recipe(820, SoulCrystals.RED, 11, 2133, 10L, 1_000_000L, 821, "Haste"), new SoulCrystals.Recipe(810, SoulCrystals.RED, 5, 2131, 97L, 291_000L, 811, "Haste")));
 		check("Mammon's stage 11-13 recipes are read too (A and S abilities)", (SoulCrystals.recipes(820).size() == 1) && (SoulCrystals.recipes(820).get(0).stage() == 11));
 		pieces.put(820, new LivingGear.Piece(820, "Sword of A", LivingGear.Kind.WEAPON, 4, "SWORD", false, false, false, 200, 100, 0, 0, 5_000_000L));

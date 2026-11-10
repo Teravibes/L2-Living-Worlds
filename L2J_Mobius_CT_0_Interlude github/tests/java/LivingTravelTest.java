@@ -195,6 +195,7 @@ public class LivingTravelTest
 		testGearShopSafety();
 		testCouponWeapons();
 		testDualSmithing();
+		testMammonDualOrderedSwords();
 		testNotPlayerWeaponSold();
 		testGearTripBudget();
 		testDecisionGuardrails();
@@ -5028,7 +5029,7 @@ public class LivingTravelTest
 			@Override
 			public long stockPrice(int itemId)
 			{
-				return (itemId == 1458) ? 300L : 0L;
+				return ((itemId == 1458) && (stock[0] > 0L)) ? 300L : 0L; // none to be had at all once the stock is out (not even as a wish)
 			}
 
 			@Override
@@ -5174,6 +5175,209 @@ public class LivingTravelTest
 			final long[] after = EconomyLedger.get().moves("Mammon", 2L * 3_600_000L, LivingClock.now()).get(EconomyLedger.Move.MAMMON_DUAL);
 			check("the Mammon dual is in the ledger at Mammon, once, and 1,000 Ancient Adena are spent", (after != null) && (after[0] == (((before == null) ? 0L : before[0]) + 1L)) && (rich.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 4000L) && richLog.stream().anyMatch(e -> e.text().contains("Blacksmith of Mammon in Alpha make Mammon Pair")));
 			check("wearing it, it keeps no Ancient Adena for another dual", ColdLife.keep(rich, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L);
+		}
+		finally
+		{
+			ColdLife.setMammonDesk(null);
+			ColdLife.setSevenSigns(null);
+		}
+	}
+
+	/**
+	 * A dual wielder whose Mammon dual's swords only a bot crafter makes (no town sells them): it keeps the dual's Ancient Adena through a town visit (no
+	 * deadlock: the wish orders the swords only once it holds it) and the wish orders a sword from the crafters.
+	 */
+	private static void testMammonDualOrderedSwords() throws Exception
+	{
+		final LivingGear.Piece mammonDual = weapon(62, "Mammon Pair", 1, "DUAL", false, true, 95, 40, 30_000);
+		final LivingGear.Fit dualFit = new LivingGear.Fit("LIGHT", Set.of("DUAL"), false, false, 0);
+		final LivingGear.Smithing mammon = new LivingGear.Smithing(62, List.of(13, 13), Map.of(), 0L, 1000L, 1);
+		final ColdLife.Context base = storageContext(20, null);
+		final ColdLife.GearShop shop = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return id -> (id == 62) ? mammonDual : PIECES.get(id);
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return dualFit;
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return List.of(); // no town sells the swords
+			}
+
+			@Override
+			public List<LivingGear.Offer> wishable(ZoneCatalog.Town town)
+			{
+				return List.of(new LivingGear.Offer(PIECES.get(13), 50_000L, false)); // a bot crafter makes them, to order
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return true;
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return 10;
+			}
+
+			@Override
+			public List<LivingGear.Smithing> smithings()
+			{
+				return List.of(mammon);
+			}
+		};
+		final ColdLife.Workshop plain = orderWorkshop(new GearOrders.Order[1], new GearCrafting.Recipe(RECIPE, 13, 1, Map.of(IRON_ORE, 30), 1, 20));
+		final List<Integer> wished = new ArrayList<>();
+		final ColdLife.Workshop crafters = new ColdLife.Workshop()
+		{
+			@Override
+			public ShotCrafting.Prices prices()
+			{
+				return plain.prices();
+			}
+
+			@Override
+			public Map<Integer, Double> wanted()
+			{
+				return plain.wanted();
+			}
+
+			@Override
+			public long onSale(String town, int shotItemId)
+			{
+				return plain.onSale(town, shotItemId);
+			}
+
+			@Override
+			public String recipeTown(int recipeItemId, String preferred)
+			{
+				return plain.recipeTown(recipeItemId, preferred);
+			}
+
+			@Override
+			public long recipePrice(int recipeItemId)
+			{
+				return plain.recipePrice(recipeItemId);
+			}
+
+			@Override
+			public boolean buyRecipe(String town, int recipeItemId, long price)
+			{
+				return plain.buyRecipe(town, recipeItemId, price);
+			}
+
+			@Override
+			public void list(String town, long owner, int shotItemId, long count)
+			{
+				plain.list(town, owner, shotItemId, count);
+			}
+
+			@Override
+			public long craftMs()
+			{
+				return plain.craftMs();
+			}
+
+			@Override
+			public double hoursOfStock()
+			{
+				return plain.hoursOfStock();
+			}
+
+			@Override
+			public long maxCrafts()
+			{
+				return plain.maxCrafts();
+			}
+
+			@Override
+			public int shotFor(ColdBot bot)
+			{
+				return plain.shotFor(bot);
+			}
+
+			@Override
+			public long shotPrice(String town, int shotItemId)
+			{
+				return plain.shotPrice(town, shotItemId);
+			}
+
+			@Override
+			public long buyBack(int shotItemId, long count)
+			{
+				return plain.buyBack(shotItemId, count);
+			}
+
+			@Override
+			public boolean buyShots(String town, int shotItemId, long count, long unitPrice)
+			{
+				return plain.buyShots(town, shotItemId, count, unitPrice);
+			}
+
+			@Override
+			public GearCrafting.Params gearParams()
+			{
+				return new GearCrafting.Params(0L, 0.5, 45.0, 120_000L, 1_200_000L, 0.6, 0.8, 21_600_000L, 86_400_000L);
+			}
+
+			@Override
+			public void gearWish(long botId, int botLevel, int productId, long budget, long now)
+			{
+				wished.add(productId);
+			}
+		};
+		final ColdLife.Context context = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), shop, base.combat(), crafters, base.storage());
+		final ZoneCatalog.Town alpha = context.catalog().town("Alpha");
+		ColdLife.setSevenSigns(() -> signs(SevenSignsRules.PERIOD_COMPETITION, 0, 0, 0));
+		ColdLife.setMammonDesk(new ColdLife.MammonDesk()
+		{
+			@Override
+			public ZoneCatalog.Point blacksmith()
+			{
+				return new ZoneCatalog.Point(52000, 0, -5000);
+			}
+
+			@Override
+			public ZoneCatalog.Point merchant()
+			{
+				return null;
+			}
+
+			@Override
+			public boolean strict()
+			{
+				return false;
+			}
+		});
+		try
+		{
+			final ColdBot bot = bot(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
+			bot.setId(401L);
+			bot.setTown("Alpha");
+			bot.setGear("weapon:10,chest:20,legs:21");
+			bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 5000L);
+			check("swords only a crafter makes: no dual can be made on this visit", ColdLife.smithOffers(bot, alpha, context, dualFit, true).isEmpty());
+			check("swords only a crafter makes: it keeps the 1,000 Ancient Adena of the Mammon dual", ColdLife.keep(bot, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 1000L);
+			bot.setX(0);
+			bot.setY(0);
+			bot.setZ(0);
+			bot.setActivity(ColdLife.IN_TOWN);
+			bot.setLeg(TravelLeg.stay(new ZoneCatalog.Point(0, 0, 0), 0L, 0L));
+			final List<DecisionLog.Event> log = new ArrayList<>();
+			runUntil(bot, 1L, context, log, b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+			check("swords only a crafter makes: the visit sold the rest of its Ancient Adena and kept the dual's (" + bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) + ")", bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 1000L);
+			check("swords only a crafter makes: the wish ordered a sword of the dual from the crafters (" + wished + ")", wished.contains(13));
 		}
 		finally
 		{

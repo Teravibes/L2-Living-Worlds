@@ -409,8 +409,9 @@ dropped on the bot's next town visit. The text below describes the book for ques
   for the set bonus). A bot keeps Ancient Adena only for what it would actually have Mammon do: the unsealings he would do
   for it (while it could reach him) and the Mammon dual (1,757,700 Ancient Adena and up) when, as if it held the Ancient
   Adena, the dual planner would pick it on a town visit over the town's shop weapons and the duals a town blacksmith makes
-  for it now (the same pick and the same budget as the real exchange, with only the swords that exchange counts: its bag,
-  the town, a crafter's ready sword), each at most its cost. The budget may stretch to what it saves up for a wished piece
+  for it (the same pick and the same budget as the real exchange, each dual planned as a wish: its bag, the town, a
+  crafter's ready sword, else a sword a bot crafter makes, which the wish orders once it holds the Ancient Adena), each at
+  most its cost. The budget may stretch to what it saves up for a wished piece
   once its hunting has an income figure; without one, only what it can pay now. The unsealings come first: a dual made in
   town before the trip to him only spends the Ancient Adena above the unsealings' share. The rest sells like loot.
   A real player's character on autopilot never does any of this.

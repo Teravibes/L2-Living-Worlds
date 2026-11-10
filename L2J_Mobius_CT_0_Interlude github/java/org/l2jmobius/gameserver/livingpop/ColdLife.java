@@ -8344,8 +8344,8 @@ public final class ColdLife
 	/**
 	 * @return the Ancient Adena a dual wielder keeps for the Mammon dual (A and S, 1,757,700 Ancient Adena and up) it would have made on a town visit if it
 	 *         held the Ancient Adena: the dual planner's own pick ({@link #weaponPick}, as {@link #smithDual} makes it) among the town's shop weapons, the
-	 *         duals a blacksmith makes for it now and Mammon's, each planned with only the swords the real exchange counts (its bag, the town, a crafter's
-	 *         ready sword). The budget is the one its town visit gives the dual ({@link #dualBudget}), or, once its hunting has an income figure, up to
+	 *         duals a blacksmith makes for it and Mammon's, each planned as a wish (its bag, the town, a crafter's ready sword, else a sword a bot crafter
+	 *         makes, which the wish orders once it holds the Ancient Adena). The budget is the one its town visit gives the dual ({@link #dualBudget}), or, once its hunting has an income figure, up to
 	 *         what it saves for a wished piece ({@link #wishCap}) when that is more; with no income figure yet only what it can pay now. Its cost when
 	 *         the pick is Mammon's, else 0. Never for a real player's character on autopilot ({@link #mammonSpot}).
 	 */
@@ -8364,8 +8364,10 @@ public final class ColdLife
 		}
 		final long budget = dualBudget(bot, town, context);
 		final long reach = (bot.getIncomeRate() > 0.0) ? Math.max(budget, wishCap(bot, context)) : budget; // the wish rule has no limit without an income figure: this is never looser
-		final LivingGear.Change pick = weaponPick(bot, town, context, gearOf(bot), fit, reach, smithOffers(bot, town, context, fit, true, Long.MAX_VALUE));
-		final SmithPlan plan = ((pick == null) || !pick.shop()) ? null : bestPlan(bot, town, context, pick.piece().itemId(), true, Long.MAX_VALUE);
+		// Planned as a wish (swords a bot crafter makes count, at their price), the blacksmiths' duals and Mammon's alike: the wish orders a Mammon dual's
+		// swords only once it holds his Ancient Adena, so counting only swords to be had now would never let it save for one whose swords are crafted.
+		final LivingGear.Change pick = weaponPick(bot, town, context, gearOf(bot), fit, reach, smithOffers(bot, town, context, fit, false, Long.MAX_VALUE));
+		final SmithPlan plan = (pick == null) ? null : bestPlan(bot, town, context, pick.piece().itemId(), false, Long.MAX_VALUE); // a shop weapon has no plan
 		return (plan == null) ? 0L : plan.smithing().ancientAdena();
 	}
 

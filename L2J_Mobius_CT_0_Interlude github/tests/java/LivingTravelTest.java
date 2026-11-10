@@ -3900,7 +3900,8 @@ public class LivingTravelTest
 	private static void testEnchantedPairsAndChests() throws Exception
 	{
 		// A hot bot's pair of one ring: the +0 copy is the one taken off, whichever slot stock equip put the +3 copy in.
-		check("of a +3 and a +0 copy of one ring the +0 one goes, in either slot", LivingGear.takeTwinOff(50, 3, 50, 0) && !LivingGear.takeTwinOff(50, 0, 50, 3) && !LivingGear.takeTwinOff(50, 3, 51, 0) && !LivingGear.takeTwinOff(50, 2, 50, 2));
+		check("of a +3 and a +0 copy of one ring the +0 one goes, in either slot", LivingGear.takeTwinOff(true, 50, 3, 50, 0) && !LivingGear.takeTwinOff(true, 50, 0, 50, 3) && !LivingGear.takeTwinOff(true, 50, 3, 51, 0) && !LivingGear.takeTwinOff(true, 50, 2, 50, 2));
+		check("an autopilot pilot takes off the copy in the slot the pick chose, as on main", !LivingGear.takeTwinOff(false, 50, 3, 50, 0));
 		// A bagged copy is weighed at the level it would keep: ring 50 +5 and ring 60 +0 worn, ring 50 +3 picked up. The record keeps one level per
 		// id, so the new copy would be +0 after the next sync: it is weighed at +0 and does not push ring 60 off for a level it loses.
 		check("a bagged +3 copy of a ring worn at +5 is weighed at +0", LivingGear.bagLevel(true, 3, 5) == 0);

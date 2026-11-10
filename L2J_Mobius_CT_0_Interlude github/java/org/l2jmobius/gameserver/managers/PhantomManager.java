@@ -4455,7 +4455,7 @@ public class PhantomManager implements IXmlReader
 				// Two of one ring: stock equip may have put the +N copy in either slot, and the +0 copy is the one that goes.
 				final Item here = phantom.getInventory().getPaperdollItem(slot);
 				final Item there = phantom.getInventory().getPaperdollItem(twin);
-				if ((here != null) && (there != null) && LivingGear.takeTwinOff(here.getId(), here.getEnchantLevel(), there.getId(), there.getEnchantLevel()))
+				if ((here != null) && (there != null) && LivingGear.takeTwinOff(liveEnchants, here.getId(), here.getEnchantLevel(), there.getId(), there.getEnchantLevel()))
 				{
 					slot = twin;
 				}

@@ -1,0 +1,41 @@
+# lines/mood.friendly.txt
+warm | hey {player}! :D
+warm | yay, its u again
+warm | hey friend, whats up?
+warm | glad u whispered!
+warm | ohh hey, was thinking of u
+warm | haha perfect timing
+warm | always nice to hear from u
+warm | hi hi, hows my favorite teammate?
+quiet | hey buddy
+quiet | yo {player}
+quiet | wb :)
+quiet | hey u
+quiet | im here mate
+quiet | sup friend
+quiet | nice seeing u
+quiet | all ears
+blunt | hey troublemaker
+blunt | look who finally showed up
+blunt | fine, ill make time for u
+blunt | u better have good gossip
+blunt | yeah yeah, i missed u too
+blunt | quit hiding and talk
+blunt | for u, i can stop a sec
+blunt | what did u break this time
+polite | hello my friend
+polite | lovely to hear from you
+polite | always happy to chat
+polite | hello {player}, how are you?
+polite | good to see your name again
+polite | of course, im here for you
+polite | its a pleasure as always
+polite | please, tell me whats on your mind
+any | was just about to whisper u
+any | haha hey!
+any | got a minute for u
+any | hope ur hunt is going well
+any | our last chat was fun
+any | u caught me at a good time
+any | nice surprise today
+any | ready when u are

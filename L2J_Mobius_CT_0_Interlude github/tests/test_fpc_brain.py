@@ -5,8 +5,10 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -1398,6 +1400,267 @@ class TopicCooldownTests(unittest.TestCase):
         self.assertFalse(self.brain.is_low_value_public_line("cruma?"))
         self.assertFalse(self.brain.is_low_value_public_line("wts dagger"))
         self.assertFalse(self.brain.is_low_value_public_line("anyone selling soulshots cheap"))
+
+
+class LivingVoiceBrainTests(unittest.TestCase):
+    """Living bots (FPC-413): mood, style and memory come from Java in X-Living-Memory, and the reply is checked."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.brain = load_brain_module()
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.original = (self.brain.MEMORY_DIR, self.brain.MEMORY_FILE, self.brain._memory, self.brain.call_llm)
+        self.brain.MEMORY_DIR = self.temp_dir.name
+        self.brain.MEMORY_FILE = os.path.join(self.temp_dir.name, "fpc_memory.json")
+        self.brain._memory = {}
+        self.calls = []
+
+    def tearDown(self):
+        self.brain.MEMORY_DIR, self.brain.MEMORY_FILE, self.brain._memory, self.brain.call_llm = self.original
+        self.temp_dir.cleanup()
+
+    def memory(self, **fields):
+        import json
+        import urllib.parse
+        data = {"mood": "neutral", "style": "quiet, blunt", "fact": "you chatted with this player once before, nothing more",
+                "full": False, "met": 1, "parties": 0, "kills": 0, "lines": []}
+        data.update(fields)
+        # The way Java's URLEncoder writes it: a space becomes + (quote_plus), not %20.
+        return urllib.parse.quote_plus(json.dumps(data))
+
+    def whisper(self, text, model_reply, **fields):
+        def fake(system, messages, *a, **k):
+            self.calls.append((system, list(messages)))
+            return model_reply
+        self.brain.call_llm = fake
+        response = self.brain.app.test_client().post("/chat", data=text, headers={
+            "X-FPC": "Dravyn", "X-Mode": "WHISPER", "X-Player": "Nick", "X-Living-Memory": self.memory(**fields)})
+        return response.get_data(as_text=True)
+
+    def test_mood_style_and_one_fact_reach_a_short_prompt(self):
+        self.whisper("hey", "yo", mood="hostile", fact="this player killed you once, last yesterday", kills=1)
+        system, _ = self.calls[0]
+        self.assertIn("HOW YOU FEEL ABOUT Nick: hostile", system)
+        self.assertIn("this player killed you once, last yesterday", system)
+        self.assertIn("Vibe: quiet, blunt.", system)
+        self.assertNotIn("Trade behavior:", system)  # the short prompt leaves the trade rules out
+        self.assertIn("Party behavior:", system)
+
+    def test_spaces_and_plus_signs_survive_the_header(self):
+        self.whisper("hey", "yo", fact="you partied with this player once", style="quiet, blunt",
+                     lines=[{"me": False, "text": "want to party? c+ grade"}])
+        system, messages = self.calls[0]
+        self.assertIn("you partied with this player once", system)
+        self.assertIn("Vibe: quiet, blunt.", system)
+        self.assertEqual("want to party? c+ grade", messages[0]["content"])
+
+    def test_saved_lines_are_the_history(self):
+        self.whisper("so?", "k", lines=[{"me": False, "text": "u selling ssd?"}, {"me": True, "text": "nah"}])
+        _, messages = self.calls[0]
+        self.assertEqual([("user", "u selling ssd?"), ("assistant", "nah"), ("user", "so?")],
+                         [(m["role"], m["content"]) for m in messages])
+
+    def test_full_prompt_lists_every_fact(self):
+        self.whisper("hey", "yo", full=True, facts=["you met this player twice", "you partied once"])
+        system, _ = self.calls[0]
+        self.assertIn("- you met this player twice", system)
+        self.assertNotIn("Trade behavior:", system)  # Full adds memory, never the town fakes' trade rules
+        self.assertIn("never trade", system)
+
+    def test_two_histories_give_different_prompts(self):
+        self.whisper("hey", "yo", mood="friendly", fact="you partied with this player 3 times, last 2 days ago", parties=3)
+        self.whisper("hey", "yo", mood="new", fact="you have never talked to this player before", met=0)
+        self.assertNotEqual(self.calls[0][0], self.calls[1][0])
+        self.assertIn("Do not act like you know them", self.calls[1][0])
+
+    def test_a_warm_line_from_a_hostile_bot_is_dropped(self):
+        self.assertEqual("", self.whisper("hey", "hey bro :)", mood="hostile", kills=1))
+        self.assertEqual("what", self.whisper("hey", "what", mood="hostile", kills=1))
+
+    def test_a_hostile_bot_never_agrees_to_party(self):
+        self.assertEqual("", self.whisper("wanna pt?", "k [[PARTY]]", mood="hostile", kills=1))
+        self.assertEqual("ok [[PARTY]]", self.whisper("wanna pt?", "ok [[PARTY]]", mood="cold"))
+
+    def test_a_shared_past_with_a_stranger_is_dropped(self):
+        self.assertEqual("", self.whisper("hey", "good to see you again", mood="new", met=0))
+        self.assertEqual("", self.whisper("hey", "our last party was fun", mood="neutral", parties=0))
+        self.assertEqual("our last party was fun", self.whisper("hey", "our last party was fun", mood="friendly", parties=2))
+
+    def test_a_said_moment_is_not_repeated(self):
+        self.whisper("hey", "yo", said="ty for the res")
+        self.assertIn('You just whispered them: "ty for the res"', self.calls[0][0])
+
+    def test_a_party_yes_keeps_its_tag(self):
+        self.assertEqual("sure, inv me [[PARTY]]", self.whisper("wanna pt?", "sure, inv me [[PARTY]]", mood="friendly", parties=1))
+
+    def test_without_the_header_a_whisper_is_unchanged(self):
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(system) or "yo")
+        self.brain.app.test_client().post("/chat", data="hey", headers={"X-FPC": "Dravyn", "X-Mode": "WHISPER", "X-Player": "Nick"})
+        self.assertIn("Trade behavior:", self.calls[0])
+        self.assertNotIn("HOW YOU FEEL", self.calls[0])
+
+    def test_living_free_chat_asks_for_talk_not_ads(self):
+        def fake(system, messages, *a, **k):
+            self.calls.append((system, list(messages)))
+            return "anyone know if cruma is busy rn?"
+        self.brain.call_llm = fake
+        response = self.brain.app.test_client().post("/chat", data="", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUTAMBIENT", "X-Player": "", "X-Bot-Level": "34",
+            "X-Activity": "hunting in Cruma Tower"})
+        _, messages = self.calls[0]
+        prompt = messages[-1]["content"]
+        self.assertIn("Do NOT post an LFM/LFP or a WTS/WTB ad", prompt)
+        self.assertIn("it is 34; never claim any other", prompt)
+        self.assertEqual("anyone know if cruma is busy rn?", response.get_data(as_text=True))
+
+    def test_town_fake_ambient_shout_is_unchanged(self):
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "lfm cruma")
+        self.brain.app.test_client().post("/chat", data="", headers={"X-FPC": "Mirella", "X-Mode": "SHOUTAMBIENT", "X-Player": ""})
+        self.assertIn("OR an LFM/LFP ad", self.calls[0])
+
+    def test_living_answer_to_a_player_shout_is_never_an_ad(self):
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "cruma is packed tonight")
+        response = self.brain.app.test_client().post("/chat", data="where is everyone?", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "34", "X-Activity": "hunting in Cruma Tower"})
+        self.assertIn("A real player is talking", self.calls[0])
+        self.assertIn("Do NOT post an LFM/LFP or WTS/WTB ad", self.calls[0])
+        self.assertIn("it is 34; never claim any other", self.calls[0])
+        self.assertEqual("cruma is packed tonight", response.get_data(as_text=True))
+
+    def test_town_fake_answer_to_a_shout_is_unchanged(self):
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "hey there")
+        self.brain.app.test_client().post("/chat", data="where is everyone?", headers={
+            "X-FPC": "Mirella", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true"})
+        self.assertNotIn("WTS/WTB ad", self.calls[0])
+
+    def test_the_player_profile_reaches_a_whisper(self):
+        self.whisper("hey", "yo", mood="neutral", profile="you work night shifts and play when most people are asleep")
+        system, _ = self.calls[0]
+        self.assertIn("WHO YOU ARE (the person at the keyboard, not your character): you work night shifts", system)
+
+    def test_living_free_chat_gets_the_profile_and_tone_examples(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "you solo grind and avoid parties",
+                                                     "examples": ["cruma mobs hit like trucks", "back to pulling"]}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "cruma is quiet")
+        self.brain.app.test_client().post("/chat", data="", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUTAMBIENT", "X-Player": "", "X-Bot-Level": "34",
+            "X-Activity": "hunting in Cruma Tower", "X-Living-Memory": memory})
+        self.assertIn("you solo grind and avoid parties", self.calls[0])
+        self.assertIn("for tone only, do NOT copy them", self.calls[0])
+        self.assertIn("- back to pulling", self.calls[0])
+
+    def test_a_named_clan_answers_in_its_temperament(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "clan": "BloodRaven", "stance": "bloodthirsty"}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "lol cry more")
+        self.brain.app.test_client().post("/chat", data="bloodraven ganked me at cruma", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "34", "X-Activity": "hunting in Cruma Tower", "X-Living-Memory": memory})
+        self.assertIn("Nick is talking about YOUR clan, BloodRaven", self.calls[0])
+        self.assertIn("Your clan is a PK clan", self.calls[0])
+
+    def test_a_false_accusation_is_denied_and_a_liar_not_believed(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "clan": "BloodRaven", "stance": "peaceful",
+                                                     "accusation": "false", "liar": True}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "never happened")
+        self.brain.app.test_client().post("/chat", data="bloodraven ganked me again", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "34", "X-Activity": "hunting in Cruma Tower", "X-Living-Memory": memory})
+        self.assertIn("It is FALSE", self.calls[0])
+        self.assertIn("Nick has lied about your clan before", self.calls[0])
+
+    def test_a_member_may_mention_its_clan_war(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "ownClan": "BloodRaven", "war": "IronHammer"}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "hammers again")
+        self.brain.app.test_client().post("/chat", data="where do people level at 34", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "34", "X-Activity": "hunting in Cruma Tower", "X-Living-Memory": memory})
+        self.assertIn("is at war with the clan IronHammer", self.calls[0])
+
+    def _start_keep_warm(self, refresh_effects):
+        with mock.patch.object(self.brain, "_ollama_refresh_model", side_effect=refresh_effects) as refresh, \
+                mock.patch.object(self.brain.time, "sleep"), \
+                mock.patch.object(self.brain.threading, "Thread") as thread, \
+                redirect_stdout(io.StringIO()):
+            self.brain.start_ollama_keep_warm()
+        thread.return_value.start.assert_called_once()
+        return refresh.call_count
+
+    def test_keep_warm_waits_for_ollama_to_start(self):
+        refused = urllib.error.URLError(ConnectionRefusedError())
+        self.assertEqual(2, self._start_keep_warm([refused, None]))
+
+    def test_keep_warm_stops_waiting_for_ollama_after_the_limit(self):
+        refused = urllib.error.URLError(ConnectionRefusedError())
+        with mock.patch.object(self.brain, "OLLAMA_STARTUP_WAIT_SECONDS", 0):
+            self.assertEqual(1, self._start_keep_warm([refused]))
+
+    def test_keep_warm_does_not_retry_a_failed_load(self):
+        self.assertEqual(1, self._start_keep_warm([TimeoutError()]))
+
+    def test_a_fitting_bot_offers_itself_for_a_group(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "group": "fit"}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "me, 22 bd, inv?")
+        self.brain.app.test_client().post("/chat", data="any level 21 around?", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "22", "X-Activity": "hunting in Ruins of Agony", "X-Living-Memory": memory})
+        self.assertIn("YOU fit (you are level 22", self.calls[0])
+        self.assertIn("Talk TO Nick", self.calls[0])
+
+    def test_a_clan_with_room_offers_itself(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "clanAsk": "fit", "recruitClan": "IronHammer"}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "IronHammer has room, pm me")
+        self.brain.app.test_client().post("/chat", data="any clan recruiting?", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "40", "X-Activity": "shopping in Giran", "X-Living-Memory": memory})
+        self.assertIn("Your clan IronHammer has room", self.calls[0])
+
+    def test_a_spot_question_gets_the_real_zones(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "spotLevel": 30, "spots": ["Cruma Tower", "Sea of Spores"]}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "cruma tower is good")
+        self.brain.app.test_client().post("/chat", data="where to level at 30?", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "40", "X-Activity": "shopping in Giran", "X-Living-Memory": memory})
+        self.assertIn("hunting at: Cruma Tower, Sea of Spores", self.calls[0])
+
+    def test_a_raid_member_answers_a_raid_question(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "raid": "going", "boss": "Queen Ant"}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "omw to qa now")
+        self.brain.app.test_client().post("/chat", data="anyone going to qa?", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "40", "X-Activity": "raiding", "X-Living-Memory": memory})
+        self.assertIn("You are in a party going for Queen Ant", self.calls[0])
+
+    def test_a_siege_question_gets_the_real_attackers(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "castleAsk": "siege", "castle": "Giran", "castleOwner": "IronHammer",
+                                                     "siegeDay": "Sunday 20:00", "attackers": ["BloodRaven"], "castleRole": "attacker",
+                                                     "roleCastle": "Giran", "castleStance": "bloodthirsty"}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "we are, see you sunday")
+        self.brain.app.test_client().post("/chat", data="who's sieging Giran?", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "40", "X-Activity": "shopping in Giran", "X-Living-Memory": memory})
+        self.assertIn("Registered to attack: BloodRaven", self.calls[0])
+        self.assertIn("Your own clan is attacking Giran", self.calls[0])
+
+    def test_an_owner_question_with_no_owner(self):
+        import json, urllib.parse
+        memory = urllib.parse.quote_plus(json.dumps({"profile": "", "castleAsk": "owner", "castle": "Aden", "castleOwner": ""}))
+        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "nobody holds aden")
+        self.brain.app.test_client().post("/chat", data="who owns aden?", headers={
+            "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
+            "X-Bot-Level": "40", "X-Activity": "shopping in Giran", "X-Living-Memory": memory})
+        self.assertIn("No clan holds Aden castle right now", self.calls[0])
 
 
 if __name__ == "__main__":

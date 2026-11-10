@@ -43,6 +43,21 @@ public final class BotParties
 {
 	/** The server's party experience bonus by member count (Party.BONUS_EXP_SP, one member first). */
 	private static final double[] EXP_BONUS = { 1.0, 1.10, 1.20, 1.30, 1.40, 1.50, 2.0, 2.10, 2.20 };
+	/** Classes of the Warcryer line, the only supports that swing in the hot party AI (Warcryer, Doomcryer). */
+	private static final Set<Integer> SWINGING_SUPPORTS = Set.of(52, 116);
+
+	/**
+	 * Who attacks in a party fight (ColdParty), as the hot party AI: supports (healers and buffers, PhantomManager.PartyRole) do
+	 * not, except the Warcryer line.
+	 * @param classId the member's class
+	 * @param support whether it is a healer or buffer
+	 * @return whether it attacks
+	 */
+	public static boolean swings(int classId, boolean support)
+	{
+		return !support || SWINGING_SUPPORTS.contains(classId);
+	}
+
 	/** How much likelier a bot is to want a group while a clanmate hunts its zone. MANUAL value (clan spec), adjust freely. */
 	public static final double CLANMATE_WEIGHT = 3.0;
 
@@ -82,9 +97,16 @@ public final class BotParties
 	 * @param wants whether it rolled for a group this time (always true when hunting alone loses it experience)
 	 * @param free whether it may group at all (no player's party, raid, class quest or urgent errand)
 	 * @param clan its real clan, 0 for none (a party with a clanmate in it is preferred)
+	 * @param swings whether it attacks in a party fight (ColdParty: healers and buffers do not, the Warcryer line does)
 	 */
-	public record Member(long id, int level, String zone, long party, boolean healer, boolean wants, boolean free, long clan)
+	public record Member(long id, int level, String zone, long party, boolean healer, boolean wants, boolean free, long clan, boolean swings)
 	{
+		/** A healer does not swing, every other class does. */
+		public Member(long id, int level, String zone, long party, boolean healer, boolean wants, boolean free, long clan)
+		{
+			this(id, level, zone, party, healer, wants, free, clan, !healer);
+		}
+
 		/** A bot in no clan. */
 		public Member(long id, int level, String zone, long party, boolean healer, boolean wants, boolean free)
 		{
@@ -215,12 +237,17 @@ public final class BotParties
 			// The parties of the zone as they stand: levels of their members.
 			final Map<Long, List<Integer>> parties = new HashMap<>();
 			final Map<Long, Set<Long>> clans = new HashMap<>(); // the clans in each party
+			final Set<Long> fighting = new HashSet<>(); // the parties with a member that swings (FPC-441)
 			for (Member bot : zone)
 			{
 				if (bot.party() != 0L)
 				{
 					parties.computeIfAbsent(bot.party(), p -> new ArrayList<>()).add(bot.level());
 					clans.computeIfAbsent(bot.party(), p -> new HashSet<>()).add(bot.clan());
+					if (bot.swings())
+					{
+						fighting.add(bot.party());
+					}
 				}
 			}
 			final List<Member> seekers = new ArrayList<>();
@@ -241,7 +268,8 @@ public final class BotParties
 				for (Map.Entry<Long, List<Integer>> party : parties.entrySet())
 				{
 					final List<Integer> levels = party.getValue();
-					if ((levels.size() < params.maxSize()) && fits(levels, bot.level(), params.levelRange()))
+					// A party where nobody swings kills nothing: a healer or buffer joins only one with a member that attacks (FPC-441).
+					if ((levels.size() < params.maxSize()) && fits(levels, bot.level(), params.levelRange()) && (bot.swings() || fighting.contains(party.getKey())))
 					{
 						final boolean clanmate = (bot.clan() != 0L) && clans.get(party.getKey()).contains(bot.clan());
 						final double gap = (Math.abs(average(levels) - bot.level()) + 1) / (clanmate ? clanWeight : 1.0); // a party with a clanmate counts as closer
@@ -256,6 +284,10 @@ public final class BotParties
 				{
 					parties.get(best).add(bot.level());
 					clans.get(best).add(bot.clan());
+					if (bot.swings())
+					{
+						fighting.add(best);
+					}
 					joins.add(new Join(bot.id(), best));
 				}
 				else
@@ -291,7 +323,8 @@ public final class BotParties
 	}
 
 	/**
-	 * Pairs bots up nearest in level first (they are sorted by level) and fills each new party while they fit.
+	 * Pairs bots up nearest in level first (they are sorted by level) and fills each new party while they fit. A party of
+	 * healers and buffers only is not formed: nobody in it would attack (FPC-441).
 	 * @param left the bots without a party, by level
 	 * @param nextParty gives a new party id each call
 	 * @param params the tuning
@@ -307,17 +340,24 @@ public final class BotParties
 			{
 				continue;
 			}
-			final long party = nextParty.getAsLong();
 			final List<Integer> levels = new ArrayList<>(List.of(first.level()));
-			joins.add(new Join(first.id(), party));
-			grouped.add(first.id());
+			boolean swings = first.swings();
 			int j = i + 1;
 			while ((j < left.size()) && (levels.size() < params.maxSize()) && fits(levels, left.get(j).level(), params.levelRange()))
 			{
 				levels.add(left.get(j).level());
-				joins.add(new Join(left.get(j).id(), party));
-				grouped.add(left.get(j).id());
+				swings |= left.get(j).swings();
 				j++;
+			}
+			if (!swings)
+			{
+				continue; // the next one up may still start a party with a member that attacks
+			}
+			final long party = nextParty.getAsLong();
+			for (int k = i; k < j; k++)
+			{
+				joins.add(new Join(left.get(k).id(), party));
+				grouped.add(left.get(k).id());
 			}
 			i = j - 1;
 		}

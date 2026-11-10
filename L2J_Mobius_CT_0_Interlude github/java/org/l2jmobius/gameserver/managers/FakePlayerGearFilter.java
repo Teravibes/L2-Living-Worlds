@@ -116,7 +116,11 @@ public class FakePlayerGearFilter
 		214, // The Staff
 		237, // Dragon's Tooth
 		290, // The Bow
-		306 // Dragon Claw Axe
+		306, // Dragon Claw Axe
+		// FPC-445: test weapons for the Kamex NPC ("a temporary item for Kamex"); Lance 1303 and Knife 1305 have 30,000 P.Atk.
+		1295, 1296, 1297, 1298, 1299, 1300, 1301, 1302, 1303, 1304, 1305, 1306, 1307, //
+		8530, // For Monsters Only (Squire's Sword)
+		8763 // Elrokian Trap (a quest tool, no attack)
 	);
 
 	/** The icon the client uses for monster weapons (Silenos Blowgun, Dreadbane, Giant Bar...). */

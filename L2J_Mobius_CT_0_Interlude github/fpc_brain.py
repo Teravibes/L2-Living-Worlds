@@ -6,6 +6,9 @@ import uuid
 import hashlib
 import random
 import threading
+import urllib.error
+import urllib.parse
+import urllib.request
 from collections import defaultdict, deque
 from flask import Flask, request, Response
 from openai import OpenAI
@@ -905,10 +908,25 @@ def whisper_persona(fpc, voice):
             "epics, side stories) on the closing line.\n"
             "- Shop tags and meet tags are commands only. Never mention, explain, quote, or read out tags.\n\n"
 
-            "Party behavior:\n"
-            "- If the player asks you to party, group, duo, hunt, farm, xp together or come along, and you are up for "
-            "it, agree briefly, tell them to invite you, and end your reply with [[PARTY]] on its own line. Asking "
-            "where to go first is fine, but once you say yes, add [[PARTY]] in that same reply.\n"
+            + _whisper_party_rules())
+
+
+def _whisper_party_rules(living=False):
+    """The party rules every private whisper prompt shares (the full one and the short living one, FPC-413). A living
+    bot sends the invite itself and the game brings it to the player once they accept, so it never promises to walk
+    over or to meet somewhere (FPC-435)."""
+    if living:
+        yes_rule = ("- If the player asks you to party, group, duo, hunt, farm, xp together, come along or meet up, and "
+                    "you are up for it, agree briefly (like 'sure', 'k lets go') and end your reply with [[PARTY]] on "
+                    "its own line. The game then sends them your party invite and, once they accept, brings you to "
+                    "them. Never promise to walk, run, teleport or come over, never say 'omw', and never name a place "
+                    "to meet (no 'meet u at wh'). If they say they will come to you, say where you are.\n")
+    else:
+        yes_rule = ("- If the player asks you to party, group, duo, hunt, farm, xp together or come along, and you are up "
+                    "for it, agree briefly, tell them to invite you, and end your reply with [[PARTY]] on its own line. "
+                    "Asking where to go first is fine, but once you say yes, add [[PARTY]] in that same reply.\n")
+    return ("Party behavior:\n"
+            + yes_rule +
             "- The game handles invites, not you. Never say you accepted, joined or are in their party, and never "
             "promise to accept in a moment. Without [[PARTY]] you did not agree, and any invite is declined.\n"
             "- You are standing in town and are not in any party. Never claim to be in another party or busy with "
@@ -928,6 +946,328 @@ def whisper_persona(fpc, voice):
             "- If the message is exactly " + repr(INVITE_AFTER_TALK) + ", they invited you after you two talked about "
             "partying. Decide now: if you want to go, reply very briefly (like 'k', 'omw', 'ty') and add [[PARTY]]; "
             "if not, say briefly why, without [[PARTY]].")
+
+
+# ===== Living bots: memory, mood and style from Java (FPC-413, Living Relationships phase 3) =====
+# Java does the thinking so small local models have little to get wrong: how the bot feels about the player is one mood
+# word, its personality a few style words, its memory one plain fact (all of them with LivingMemoryPrompt = Full), and
+# its saved whisper lines with the player replace the in-memory history, so the talk carries on after a restart.
+
+_LIVING_MOODS = ("new", "neutral", "friendly", "cold", "hostile")
+_LIVING_MOOD_NOTES = {
+    "new": "You have never talked to {p} before. Do not act like you know them.",
+    "neutral": "You have met {p} a little. Normal, casual tone.",
+    "friendly": "You like {p} and know them. Warm and relaxed, like with a friend.",
+    "cold": "You are wary of {p}. Short, guarded answers. Not warm, no emotes.",
+    "hostile": "You dislike {p} because of what they did to you. Very short and cold, a few words. Never friendly, no emotes, do not help them, and never agree to party with them.",
+}
+# A cold or hostile bot must not sound warm; a bot that never met the player must not claim a shared past.
+_LIVING_WARM_RE = re.compile(r"(<3|:\)|:d\b|\^\^|\bbro\b|\bbuddy\b|\bmate\b|\bfriend\b|\blove\b|\bhappy to\b|"
+                             r"\bsure thing\b|\banytime\b|\bglad\b|\bmiss(ed)? (you|u)\b)", re.IGNORECASE)
+_LIVING_PAST_RE = re.compile(r"\b(last time|like (before|old times)|remember (me|when|that)|good to see (you|u) again|"
+                             r"nice to see (you|u) again|been a while)\b", re.IGNORECASE)
+_LIVING_PARTY_PAST_RE = re.compile(r"\b(we partied|our (last )?(party|pt)|partied (with (you|u)|together)|last (party|pt))\b",
+                                   re.IGNORECASE)
+
+
+def living_memory_from_headers():
+    """The X-Living-Memory header Java sends with a living bot's whisper (URL-encoded JSON), or None for any other bot."""
+    raw = request.headers.get("X-Living-Memory", "").strip()
+    if not raw:
+        return None
+    try:
+        data = json.loads(urllib.parse.unquote_plus(raw))  # Java's URLEncoder writes a space as +
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    mood = str(data.get("mood", "neutral")).strip().lower()
+    lines = []
+    for line in data.get("lines") or []:
+        if isinstance(line, dict) and str(line.get("text", "")).strip():
+            lines.append((bool(line.get("me")), str(line["text"]).strip()[:100]))
+
+    def count(key):
+        try:
+            return max(0, int(data.get(key, 0)))
+        except (ValueError, TypeError):
+            return 0
+
+    facts = [str(f).strip() for f in (data.get("facts") or []) if str(f).strip()]
+    return {
+        "mood": mood if mood in _LIVING_MOODS else "neutral",
+        "style": str(data.get("style", "")).strip()[:120] or "casual",
+        "fact": str(data.get("fact", "")).strip()[:160],
+        "facts": facts[:8],
+        "full": bool(data.get("full")),
+        "met": count("met"),
+        "parties": count("parties"),
+        "kills": count("kills"),
+        "said": str(data.get("said", "")).strip()[:100],
+        "lines": lines[-12:],
+        "profile": str(data.get("profile", "")).strip()[:600],
+        "examples": [str(e).strip()[:100] for e in (data.get("examples") or []) if str(e).strip()][:3],
+        "clan": str(data.get("clan", "")).strip()[:40],
+        "stance": str(data.get("stance", "")).strip().lower(),
+        "accusation": str(data.get("accusation", "")).strip().lower(),
+        "liar": bool(data.get("liar")),
+        "feel": str(data.get("feel", "")).strip().lower(),
+        "own_clan": str(data.get("ownClan", "")).strip()[:40],
+        "war": str(data.get("war", "")).strip()[:40],
+        "rival": str(data.get("rival", "")).strip()[:40],
+        "group": str(data.get("group", "")).strip().lower(),
+        "clan_ask": str(data.get("clanAsk", "")).strip().lower(),
+        "recruit_clan": str(data.get("recruitClan", "")).strip()[:40],
+        "raid": str(data.get("raid", "")).strip().lower(),
+        "boss": str(data.get("boss", "")).strip()[:40],
+        "boss_state": str(data.get("bossState", "")).strip().lower(),
+        "here": str(data.get("here", "")).strip()[:40],
+        "spot_level": int(data.get("spotLevel") or 0) if str(data.get("spotLevel") or "0").isdigit() else 0,
+        "spots": [str(z).strip()[:40] for z in (data.get("spots") or []) if str(z).strip()][:3],
+        "castle_ask": str(data.get("castleAsk", "")).strip().lower(),
+        "castle": str(data.get("castle", "")).strip()[:40],
+        "castle_owner": str(data.get("castleOwner", "")).strip()[:40],
+        "siege_day": str(data.get("siegeDay", "")).strip()[:40],
+        "attackers": [str(c).strip()[:40] for c in (data.get("attackers") or []) if str(c).strip()][:4],
+        "sieges": [str(c).strip()[:60] for c in (data.get("sieges") or []) if str(c).strip()][:9],
+        "castle_role": str(data.get("castleRole", "")).strip().lower(),
+        "role_castle": str(data.get("roleCastle", "")).strip()[:40],
+        "castle_stance": str(data.get("castleStance", "")).strip().lower(),
+    }
+
+
+_CLAN_STANCE_NOTES = {
+    "peaceful": "Your clan is peaceful: stay calm, deny wrongdoing or ask for proof, never threaten anyone.",
+    "aggressive": "Your clan is proud and aggressive: defend its name hard, a bit cocky, never apologize.",
+    "bloodthirsty": "Your clan is a PK clan: own it and taunt them a little, but no threats outside the game.",
+}
+
+
+def living_clan_note(living, who):
+    """A player named the bot's own clan in shout (FPC-420): it answers for the clan, in the clan's temperament."""
+    if not living or not living.get("clan"):
+        return ""
+    note = (f"\n\n{who} is talking about YOUR clan, {living['clan']}. Answer as a member of {living['clan']}. "
+            + _CLAN_STANCE_NOTES.get(living.get("stance", ""), ""))
+    # Credibility (FPC-422): Java checked the accusation against what the clan remembers.
+    if living.get("accusation") == "true":
+        note += (f" It is TRUE: one of your clan really killed {who} recently. "
+                 + _CLAN_TRUE_NOTES.get(living.get("stance", ""), _CLAN_TRUE_NOTES["peaceful"]))
+    elif living.get("accusation") == "false":
+        note += f" It is FALSE: nobody in your clan killed {who}. Say it never happened and that they are making it up."
+    elif living.get("accusation") == "unsure":
+        note += (f" Your clan has crossed paths with {who} lately but you do not know of any kill. Say you have not "
+                 "heard of it and ask what happened; do not call them a liar.")
+    else:
+        note += " Never invent events; if they accuse your clan of something, you do not know if it happened."
+    if living.get("liar"):
+        note += f" {who} has lied about your clan before: do not believe them and say so, briefly."
+    feel = _CLAN_FEEL_NOTES.get(living.get("feel", ""))
+    if feel:
+        note += " " + feel.format(p=who)
+    return note
+
+
+_CLAN_TRUE_NOTES = {
+    "peaceful": "Apologize briefly or explain it was a misunderstanding.",
+    "aggressive": "Shrug it off: they should have watched out.",
+    "bloodthirsty": "Gloat a little about it.",
+}
+
+_CLAN_FEEL_NOTES = {
+    "hates": "Your clan hates {p} for what they did to your members: be hostile, short.",
+    "dislikes": "Your clan does not like {p}: be cool and short with them.",
+    "likes": "Your clan likes {p}, they helped your members: be friendly.",
+}
+
+
+def living_own_clan_note(living):
+    """What a member of a living clan may bring up about its clan (Phase 6): a war or a rival clan."""
+    if not living or not living.get("own_clan"):
+        return ""
+    if living.get("war"):
+        return (f"\n\nYour clan {living['own_clan']} is at war with the clan {living['war']}. You may mention it now and "
+                "then (watching out for them, a fight with them), never every time, and never invent a specific fight.")
+    if living.get("rival"):
+        return (f"\n\nYour clan {living['own_clan']} has bad blood with the clan {living['rival']}. You may grumble about "
+                "them now and then, never every time, and never invent a specific fight.")
+    return ""
+
+
+def living_group_note(living, who, level):
+    """A player asked in shout for someone to group with: Java picked a bot that fits, or none fits (living shout answers)."""
+    if not living:
+        return ""
+    if living.get("group") == "fit":
+        return (f"\n\n{who} is looking for someone to group with and YOU fit (you are level {level or 'close to it'} "
+                "and free). Say so in one short casual line with your level and class and offer to group, for example "
+                "\"me, 22 bd, inv?\". No LFM/LFP words, and do not ask them to pm you. Never say you are on your way, "
+                "coming, or will meet them somewhere: when they say yes, the game sends them your invite.")
+    if living.get("clan_ask") == "fit" and living.get("recruit_clan"):
+        return (f"\n\n{who} is looking for a clan. Your clan {living['recruit_clan']} has room and would take them. Say "
+                "so in one short casual line, name your clan and tell them to whisper you to join. No 'recruiting' or "
+                "LFM words, no ad.")
+    if living.get("clan_ask") == "nofit":
+        return (f"\n\n{who} is looking for a clan, but you cannot offer them one (no room, or you are not in a clan that "
+                "would take them). Answer briefly without inviting them; never make up a clan.")
+    if living.get("group") == "nofit":
+        return (f"\n\n{who} is looking for someone to group with, but you do not fit (you are level {level or 'far from it'}). "
+                "Say so briefly or point them to a spot for their level; do not offer to group.")
+    return ""
+
+
+def living_world_note(living, who):
+    """A player asked about the world in shout (FPC-427): Java picked the bot that knows, or gave the real facts."""
+    if not living:
+        return ""
+    if living.get("castle_ask") in ("siege", "owner"):
+        return living_castle_note(living, who)
+    if living.get("raid") == "going" and living.get("boss"):
+        return (f"\n\n{who} is asking about a raid. You are in a party going for {living['boss']} right now: say so in "
+                "one short line. Do not invite them or promise a spot in the party.")
+    if living.get("raid") == "none":
+        boss = living.get("boss")
+        state = {"up": f"{boss} is up right now", "dead": f"{boss} is dead right now"}.get(living.get("boss_state", ""), "")
+        return (f"\n\n{who} is asking about a raid. You do not know of any group going"
+                + (f" for {boss}" if boss else "") + " right now; say so briefly."
+                + (f" You know that {state}." if state else "") + " Never make up a raid or a time.")
+    if living.get("here"):
+        return (f"\n\n{who} is asking who is at {living['here']}. You are there right now: say so in one short line "
+                "(what you are doing there). Do not invite them unless they ask.")
+    if living.get("spots"):
+        return (f"\n\n{who} is asking where to level at {living.get('spot_level') or 'their level'}. Right now people "
+                "around that level are hunting at: " + ", ".join(living["spots"]) + ". Recommend one or two of these, "
+                "in one short line. Never name another place.")
+    return ""
+
+
+def living_castle_note(living, who):
+    """A player asked about a siege or a castle in shout (FPC-428): only the real facts, and the bot's own clan part."""
+    castle = living.get("castle")
+    if living["castle_ask"] == "owner":
+        owner = living.get("castle_owner")
+        facts = f"{castle} castle is held by the clan {owner}." if owner else f"No clan holds {castle} castle right now."
+    elif castle:
+        day = living.get("siege_day")
+        when = ("The siege is on right now." if day == "now" else f"The next siege is {day}." if day
+                else "No siege date is set within the week.")
+        attackers = living.get("attackers") or []
+        owner = living.get("castle_owner")
+        facts = (f"{castle} castle: " + (f"held by {owner}. " if owner else "no owner. ") + when + " "
+                 + (("Registered to attack: " + ", ".join(attackers) + ".") if attackers else "No clan has registered to attack."))
+    else:
+        sieges = living.get("sieges") or []
+        facts = ("Sieges coming this week: " + ", ".join(sieges) + ".") if sieges else "No siege is coming this week."
+    note = f"\n\n{who} is asking about castles. The facts: {facts}"
+    role = living.get("castle_role")
+    if role:
+        part = {"owner": "holds", "attacker": "is attacking", "defender": "is defending"}.get(role, "")
+        note += f" Your own clan {part} {living.get('role_castle')}: answer for it, proudly."
+        stance = _CLAN_STANCE_NOTES.get(living.get("castle_stance", ""))
+        if stance:
+            note += " " + stance
+    return note + " Answer in one short line, using only these facts. Never make up a clan, a date or a time."
+
+
+def living_clan_feel_note(player, living):
+    """In a whisper (Phase 6): what the bot's clan thinks of the player, and whether the player lied about the clan."""
+    if not living or not living.get("own_clan"):
+        return ""
+    note = ""
+    feel = _CLAN_FEEL_NOTES.get(living.get("feel", ""))
+    if feel:
+        note += "\n" + feel.format(p=player)
+    if living.get("liar"):
+        note += f"\n{player} spread lies about your clan {living['own_clan']} in shout. You do not trust them."
+    return note
+
+
+def living_profile_note(living):
+    """Who plays the bot (FPC-416): an imaginary person behind the character, so it talks like that person, not like a
+    character in a story."""
+    if not living or not living.get("profile"):
+        return ""
+    return ("\n\nWHO YOU ARE (the person at the keyboard, not your character): " + living["profile"] + ". "
+            "Let it color how you talk; mention real life only now and then, briefly, and never all of it at once.")
+
+
+def living_examples_note(living):
+    """A few prewritten lines in the bot's style (FPC-416), so a small model gets the tone right without copying them."""
+    if not living or not living.get("examples"):
+        return ""
+    return ("\n\nExamples of how you type (for tone only, do NOT copy them):\n- " + "\n- ".join(living["examples"]))
+
+
+def living_voice(fpc, living):
+    """The bot's personality from its traits (Java's style words) instead of its name, keeping the name's typing
+    habits so each bot still types its own way. A cold or hostile bot types plain, and a short prompt runs a little
+    cooler so a small model stays on the facts."""
+    seed = int(hashlib.md5((fpc or "player").encode("utf-8")).hexdigest(), 16)
+    rng = random.Random(seed)
+    rng.choice(_TONES)
+    rng.choice(_INTERESTS)
+    casing, filler, typo = rng.choice(_CASINGS), rng.choice(_FILLERS), rng.choice(_TYPOS)
+    if living["mood"] in ("cold", "hostile"):
+        filler = "Habit: keep it plain, no emotes or filler."
+    style = ("YOUR PERSONALITY (be consistent, this is who you are):\n- Vibe: " + living["style"] + ".\n- "
+             + "\n- ".join([casing, filler, typo]))
+    temperature = round(rng.uniform(0.8, 1.25), 2)
+    if not living["full"]:
+        temperature = min(temperature, 0.9)
+    return style, temperature
+
+
+def living_whisper_persona(fpc, voice):
+    """The short private-chat prompt for a living bot: no trade rules (it levels its own character and never trades),
+    the shared party rules kept."""
+    return (GLOBAL_RULES + "\n\n" + voice + "\n\n"
+            f"You are the player '{fpc}', chatting PRIVATELY with another Lineage 2 player. "
+            "Under 15 words. Sound like a real Interlude player, not an NPC or a helper. "
+            "Do not over-explain and do not repeat the player's words. "
+            "You are leveling your own character: never trade, sell, name prices or set up a meeting to trade.\n\n"
+            + _whisper_party_rules(living=True))
+
+
+def living_note(player, living):
+    """How the bot feels about the player and the one thing it remembers, as plain lines."""
+    note = living_profile_note(living)
+    note += f"\n\nHOW YOU FEEL ABOUT {player}: {living['mood']}. " + _LIVING_MOOD_NOTES[living["mood"]].format(p=player)
+    if living["full"] and living["facts"]:
+        note += "\nWHAT YOU REMEMBER ABOUT THEM:\n- " + "\n- ".join(living["facts"])
+    elif living["fact"]:
+        note += f"\nWHAT YOU REMEMBER ABOUT THEM: {living['fact']}."
+    note += "\nBring it up only when it fits the talk. Never list facts or numbers, and never invent anything else about them."
+    note += living_clan_feel_note(player, living)
+    if living["said"]:
+        note += f'\nYou just whispered them: "{living["said"]}". Do not say that again; answer their message.'
+    return note
+
+
+def living_history(living):
+    """The saved whisper lines with this player as chat history (they survive a restart, the in-memory one does not)."""
+    return [{"role": "assistant" if me else "user", "content": text} for me, text in living["lines"]]
+
+
+def check_living_reply(reply, living):
+    """Drops a line that goes against what Java knows: warm words from a cold or hostile bot, a shared past with a
+    player it never met, or a party together that never happened. Java then says a line in the bot's mood."""
+    if not reply:
+        return reply
+    text = strip_party_tag(reply)
+    problem = None
+    if living["mood"] == "hostile" and text != reply.strip():
+        problem = "living-hostile-party"  # Java refuses the party anyway (FPC-414), so a yes would only be a lie
+    elif living["mood"] in ("cold", "hostile") and _LIVING_WARM_RE.search(text):
+        problem = "living-mood"
+    elif living["met"] == 0 and living["parties"] == 0 and _LIVING_PAST_RE.search(text):
+        problem = "living-past"
+    elif living["parties"] == 0 and _LIVING_PARTY_PAST_RE.search(text):
+        problem = "living-party-past"
+    if problem:
+        _diag_record_quality_drop(problem)
+        return ""
+    return reply
+
 
 def trade_persona(fpc, voice):
     return (GLOBAL_RULES + "\n\n" + voice + "\n\n"
@@ -1815,6 +2155,25 @@ def chat():
                 list(hist) + [{"role": "user", "content": prompt}], 50, temperature))
             if reply:
                 hist.append({"role": "assistant", "content": reply})
+        elif mode == "WHISPER" and living_memory_from_headers() is not None:
+            # A living bot (FPC-413): its saved lines are the history, its mood and memory come from Java, and a line
+            # against them is dropped. Short (default) keeps the prompt small for local models; Full adds the rest.
+            player = request.headers.get("X-Player", "someone")
+            living = living_memory_from_headers()
+            hist = living_history(living)
+            hist.append({"role": "user", "content": message})
+            lvoice, ltemp = living_voice(fpc, living)
+            if living["full"]:
+                # Full adds history and context, never other behavior: a living bot never trades (the town fakes' trade
+                # rules, meet and shop tags stay out of its prompt).
+                system = (living_whisper_persona(fpc, lvoice) + loc_note + identity_note() + living_note(player, living)
+                          + memory_note(player, ("party", "social"), k=8) + knowledge_note(message))
+            else:
+                system = living_whisper_persona(fpc, lvoice) + loc_note + identity_note() + living_note(player, living) + knowledge_note(message, k=2)
+            reply = finalize_reply(mode, call_llm(system, hist, 80, ltemp))
+            if message.strip() in (INVITE_OUT_OF_BLUE, PARTY_OFFER_OPEN):
+                reply = strip_party_tag(reply)
+            reply = check_living_reply(reply, living)
         elif mode == "WHISPER":
             player = request.headers.get("X-Player", "someone")
             hist = conversation_for(player, fpc)
@@ -1887,7 +2246,25 @@ def chat():
                 _diag_record_quality_drop("topic-cooldown-input")
                 reply = ""
             else:
-                if mode == "SHOUTAMBIENT":
+                living_chat = mode == "SHOUTAMBIENT" and bool(request.headers.get("X-Activity", "").strip())
+                if living_chat:
+                    # A living bot's free chat (FPC-415): its own talk about what it is really doing, never an ad (its
+                    # party searches are real event shouts from Java, and it does not trade). Java drops a line that
+                    # claims another level.
+                    rotate = ""
+                    if stale or blocked:
+                        names = ", ".join(sorted(blocked))
+                        rotate = (f"\n\nThe following subject(s) are exhausted for now: {names}. Pick a different "
+                                  "subject. Do not mention them.")
+                    level = request.headers.get("X-Bot-Level", "").strip()
+                    prompt = (f"Recent shout chat (exhausted subjects removed):\n{context}\n\n"
+                              "Post ONE spontaneous shout of your own: a comment, a question or a bit of banter, about "
+                              "what you are doing right now or the game. Say something with real content, not just a "
+                              "greeting or a laugh. Do NOT post an LFM/LFP or a WTS/WTB ad and do not ask people to pm you."
+                              + (f" If you mention your level, it is {level}; never claim any other." if level else "")
+                              + rotate +
+                              "\n\nONE short line. Write ONLY your own message - no name or 'handle:' in front of it.")
+                elif mode == "SHOUTAMBIENT":
                     rotate = ""
                     if stale or blocked:
                         names = ", ".join(sorted(blocked))
@@ -1918,7 +2295,27 @@ def chat():
                               "question. Do not merely agree or repeat their key words. If it has nothing useful to add, "
                               "reply with exactly: pass")
 
-                if mode == "SHOUTAMBIENT":
+                if (mode == "SHOUT") and request.headers.get("X-Activity", "").strip():
+                    # A living bot answering shout (FPC-415): the same answer, but never an ad, and only its real level.
+                    level = request.headers.get("X-Bot-Level", "").strip()
+                    prompt += (" Do NOT post an LFM/LFP or WTS/WTB ad and do not ask people to pm you."
+                               + (f" If you mention your level, it is {level}; never claim any other." if level else "")
+                               + f" Talk TO {who} (\"you\"), not about them. If they ask who is around at some level, "
+                               "answer for yourself: your own level and whether you could join or what you are doing.")
+                living_shout = living_memory_from_headers() if request.headers.get("X-Activity", "").strip() else None
+                if living_shout:
+                    # Who plays the bot, and for its own lines a few prewritten ones in its style (FPC-416).
+                    prompt += living_profile_note(living_shout) + (living_examples_note(living_shout) if living_chat else "")
+                    if mode == "SHOUT":
+                        prompt += living_clan_note(living_shout, speaker or "someone")
+                    if not living_shout.get("clan"):
+                        prompt += living_own_clan_note(living_shout)
+                    if mode == "SHOUT":
+                        prompt += living_group_note(living_shout, speaker or "someone", request.headers.get("X-Bot-Level", "").strip())
+                        prompt += living_world_note(living_shout, speaker or "someone")
+                if living_chat:
+                    grounding = random_knowledge_note(1, allow={"general"}, deny={"town"}, avoid=blocked)
+                elif mode == "SHOUTAMBIENT":
                     grounding = ambient_shout_grounding(request.headers.get("X-Bot-Level", "").strip(), blocked)
                 else:
                     grounding = knowledge_note(message)
@@ -2004,6 +2401,58 @@ def chat():
         int((time.time() - started) * 1000), message, pre_validate, reply)
     return Response(reply, mimetype="text/plain")
 
+# Keep the local Ollama model loaded. A cold load can take longer than LLM_TIMEOUT_SECONDS when the models are on a
+# hard drive, and a timed out chat call cancels the load, so the model would never finish loading. So load it before
+# accepting chat, without the chat timeout, then refresh it regularly because Ollama unloads an idle model and each
+# chat call resets the idle timer to Ollama's default. It unloads OLLAMA_KEEP_WARM_IDLE after the brain stops.
+# Set BRAIN_OLLAMA_KEEP_WARM=0 in .env to turn this off and free the GPU memory between chats.
+OLLAMA_KEEP_WARM = os.getenv("BRAIN_OLLAMA_KEEP_WARM", "1").strip() != "0"
+OLLAMA_LOAD_TIMEOUT_SECONDS = 300
+OLLAMA_REFRESH_SECONDS = 120
+OLLAMA_STARTUP_WAIT_SECONDS = 180
+OLLAMA_KEEP_WARM_IDLE = "5m"
+
+def _ollama_refresh_model():
+    """Load the model if needed and restart its idle timer. A request with no prompt generates nothing."""
+    body = json.dumps({"model": MODEL, "keep_alive": OLLAMA_KEEP_WARM_IDLE}).encode("utf-8")
+    url = _cfg["base_url"].removesuffix("/v1") + "/api/generate"
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=OLLAMA_LOAD_TIMEOUT_SECONDS) as resp:
+        resp.read()
+
+def _ollama_keep_warm_loop():
+    while True:
+        time.sleep(OLLAMA_REFRESH_SECONDS)
+        try:
+            _ollama_refresh_model()
+        except Exception as exc:
+            print(f"Could not refresh {MODEL} in Ollama: {exc}")
+
+def start_ollama_keep_warm():
+    """Load the model before the server starts, then keep it loaded. A failure here never stops the brain."""
+    print(f"Loading {MODEL} into Ollama, this can take a minute or two on a hard drive...")
+    started = time.time()
+    while True:
+        try:
+            _ollama_refresh_model()
+            print(f"{MODEL} loaded in {time.time() - started:.0f}s")
+            break
+        except urllib.error.URLError as exc:
+            # After a reboot the brain can start before Ollama does, so give Ollama time to come up.
+            refused = isinstance(exc.reason, ConnectionRefusedError)
+            if refused and time.time() - started < OLLAMA_STARTUP_WAIT_SECONDS:
+                print("Waiting for Ollama to start...")
+                time.sleep(5)
+                continue
+            print(f"Could not load {MODEL} before starting, chat may time out until it loads: {exc}")
+            break
+        except Exception as exc:
+            print(f"Could not load {MODEL} before starting, chat may time out until it loads: {exc}")
+            break
+    threading.Thread(target=_ollama_keep_warm_loop, daemon=True).start()
+
 if __name__ == "__main__":
+    if PROVIDER == "ollama" and OLLAMA_KEEP_WARM:
+        start_ollama_keep_warm()
     print(f"FPC brain running: {PROVIDER} ({MODEL})")
     app.run(host="127.0.0.1", port=5000)

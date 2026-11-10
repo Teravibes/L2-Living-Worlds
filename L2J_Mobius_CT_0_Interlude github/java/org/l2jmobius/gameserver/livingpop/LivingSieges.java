@@ -356,7 +356,7 @@ public final class LivingSieges
 		{
 			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
 			final long key = key(castle.getResidenceId(), entry.clanId());
-			if ((clan == null) || (clan.getId() == castle.getOwnerId()) || (castle.getSiege().registerBlock(clan, Siege.ATTACKER) != null) || (_retryAt.getOrDefault(key, 0L) > now))
+			if ((clan == null) || (clan.getId() == castle.getOwnerId()) || allied(clan, castle) || (castle.getSiege().registerBlock(clan, Siege.ATTACKER) != null) || (_retryAt.getOrDefault(key, 0L) > now))
 			{
 				continue;
 			}
@@ -658,6 +658,7 @@ public final class LivingSieges
 			final String winnerName = (winner == null) ? "another clan" : winner.getName();
 			final String loserName = (loser == null) ? "another clan" : loser.getName();
 			LOGGER.info("LivingPopulation: clan " + winnerName + " beat clan " + loserName + " at the gates of " + castle.getName() + ".");
+			LivingClans.clanHit(clash.loser(), clash.winner(), ClanGrudges.Hit.CONTEST_LOST); // Phase 6: the loser remembers
 			for (long id : clash.loserTeam())
 			{
 				pay(byId.get(id), "the clan " + winnerName + " at " + castle.getName(), now, life, host);
@@ -684,6 +685,29 @@ public final class LivingSieges
 			bot.setUpdatedAt(now);
 			host.save(bot);
 		}
+	}
+
+	/** @return whether the clan is allied with the castle's owner or with a clan already registered to attack it (Phase 6: allies never fight over a castle) */
+	private static boolean allied(Clan clan, Castle castle)
+	{
+		if (clan.getAllyId() == 0)
+		{
+			return false;
+		}
+		final Clan owner = ClanTable.getInstance().getClan(castle.getOwnerId());
+		if ((owner != null) && (owner.getAllyId() == clan.getAllyId()))
+		{
+			return true;
+		}
+		for (SiegeClan attacker : castle.getSiege().getAttackerClans())
+		{
+			final Clan other = ClanTable.getInstance().getClan(attacker.getClanId());
+			if ((other != null) && (other != clan) && (other.getAllyId() == clan.getAllyId()))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** @return whether anyone but living clans is in the siege (a defender or a real player's clan) */
@@ -1081,6 +1105,10 @@ public final class LivingSieges
 			{
 				castle.engrave(clan, artefact); // the server's own: owner and announcement; the siege ends when no other side is left (Siege.midVictory), else it goes on and others may take it back
 				won = castle.getOwnerId() == clan.getId();
+				if (won && (save.defenderId() > 0))
+				{
+					LivingClans.clanHit(save.defenderId(), clan.getId(), ClanGrudges.Hit.CASTLE_LOST); // Phase 6: the old owner remembers who took it
+				}
 			}
 		}
 		final double fightSeconds = gone ? 0.0 : save.buffSeconds() + (won ? save.killSeconds() : save.lostSeconds());

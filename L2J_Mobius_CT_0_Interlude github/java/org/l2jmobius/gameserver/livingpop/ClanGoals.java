@@ -168,7 +168,9 @@ public final class ClanGoals
 	/**
 	 * A goal's lifetime allowance (user decision, 2026-10-29): set once, when the goal is new, to its share of the treasury then; set
 	 * again only when the treasury has grown substantially since ({@link Settings#raisePercent}), to what it spent plus its share of
-	 * the treasury now. A restart keeps both, so it never starts the goal over.
+	 * the treasury now. A restart keeps both, so it never starts the goal over. A goal that has bought nothing yet (FPC-439) follows its
+	 * share of the treasury now, so one set while the treasury was low is not left unable to buy what it waits for once the treasury holds
+	 * enough.
 	 * @param goal the goal
 	 * @param treasury the adena in the clan warehouse now
 	 * @param reserve what the next level-up needs
@@ -180,6 +182,11 @@ public final class ClanGoals
 		if (goal.allowance() < 0L)
 		{
 			return goal.budgeted(budget(treasury, reserve, settings), treasury);
+		}
+		if (goal.spent() <= 0L)
+		{
+			final long share = budget(treasury, reserve, settings);
+			return ((share == goal.allowance()) && (treasury == goal.base())) ? goal : goal.budgeted(share, treasury);
 		}
 		if (!raiseDue(goal.base(), treasury, settings))
 		{

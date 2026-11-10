@@ -11161,6 +11161,11 @@ public class Player extends Playable
 			final ConfirmDlg dlg = new ConfirmDlg(SystemMessageId.S1_IS_MAKING_AN_ATTEMPT_AT_RESURRECTION_DO_YOU_WANT_TO_CONTINUE_WITH_THIS_RESURRECTION.getId());
 			dlg.getSystemMessage().addPcName(reviver);
 			sendPacket(dlg);
+			// Living Worlds hook (FPC-407): a living bot has no client to answer the box; it accepts and remembers who raised it.
+			if (!pet && PhantomManager.getInstance().isLivingPopulation(this))
+			{
+				org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().resurrectionOffered(this, reviver);
+			}
 		}
 	}
 	

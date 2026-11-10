@@ -1,0 +1,41 @@
+# lines/chat.hunting.txt
+warm | {zone} is treating me pretty well today :)
+warm | finally got a clean pull without aggro chaos lol
+warm | my exp bar is actually moving for once
+warm | love it when the mobs line up nicely
+warm | just found a quiet corner to hunt, yay
+warm | {class} life is good when buffs dont run out
+warm | this hunt started rough but im getting the rhythm
+warm | i swear the next drop is gonna be lucky :p
+quiet | hunting in {zone}
+quiet | exp is steady
+quiet | back to pulling
+quiet | low on ss
+quiet | mobs respawn fast
+quiet | no drops yet
+quiet | {level} and grinding
+quiet | still alive
+blunt | who keeps dragging mobs into my spot
+blunt | this exp is painfully slow
+blunt | stop stealing my pulls
+blunt | why does every mob run at me at once
+blunt | burning through shots for nothing
+blunt | my buffs keep wearing off midfight
+blunt | that mob had no reason to hit so hard
+blunt | another empty drop, fantastic
+polite | {zone} has been a pleasant hunt so far
+polite | im taking care not to pull too many
+polite | quite pleased with the exp today
+polite | may the next fight go just as smoothly
+polite | im learning to manage my hp better
+polite | its nice to have some room between mobs
+polite | im thankful the spot is not too crowded
+polite | perhaps i should rest before another pull
+any | got aggro from the mob behind me
+any | my last target almost got away
+any | saving the stronger hits for the tough mobs
+any | thought i saw a rare drop for a second
+any | watching the respawn while i heal
+any | missed my opening attack again
+any | the next pull will finish this stretch
+any | forgot how long this grind takes

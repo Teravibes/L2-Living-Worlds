@@ -112,6 +112,8 @@ public final class EconomyLedger
 		CRYSTALS_MADE(true, "Crystals made by crafters"),
 		CRYSTALS_USED(false, "Crystals used in crafts"),
 		ANCIENT_ADENA_IN(true, "Ancient Adena from seal stones traded at the priests (value at its price)"),
+		// Both are booked at the place "Mammon" under the piece he made (the unsealed piece, the dual), one per exchange, at the
+		// value of the Ancient Adena paid; the dual's adena fee is in the GEAR flow of its town.
 		UNSEALED(false, "Sealed gear unsealed at Mammon's Blacksmith (value of the Ancient Adena paid)"),
 		MAMMON_DUAL(false, "Dual swords made by Mammon's Blacksmith (value of the Ancient Adena paid)");
 

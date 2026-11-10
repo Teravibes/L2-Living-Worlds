@@ -7101,10 +7101,14 @@ public final class ColdLife
 		{
 			return keep;
 		}
+		// A real player's character on autopilot (negative row id) holds back none of the items the rules below keep (its soul crystals and their
+		// gemstones, enchant scrolls, the noblesse path's items, the Antique Brooch, Q234's weapons): it never uses crystals or scrolls or walks
+		// those quests here, so it sells them as on main.
+		final boolean pilot = bot.getId() < 0;
 		// Its soul crystal is never sold (specialAbility), nor the gemstones its weapon's recipe of that crystal takes.
 		for (Map.Entry<Integer, Long> entry : held.entrySet())
 		{
-			final int[] crystal = SoulCrystals.of(entry.getKey());
+			final int[] crystal = pilot ? null : SoulCrystals.of(entry.getKey());
 			if (crystal != null)
 			{
 				keep.put(entry.getKey(), entry.getValue());
@@ -7116,9 +7120,8 @@ public final class ColdLife
 				}
 			}
 		}
-		// Enchant scrolls of its grade (or the next, soon) wait for its gear (enchantGear). Not a real player's character on autopilot (negative row
-		// id): it never reads them (enchantGear), so they sell as on main.
-		if (_enchanting && (bot.getId() >= 0))
+		// Enchant scrolls of its grade (or the next, soon) wait for its gear (enchantGear).
+		if (_enchanting && !pilot)
 		{
 			for (Map.Entry<Integer, Long> entry : held.entrySet())
 			{
@@ -7130,7 +7133,7 @@ public final class ColdLife
 			}
 		}
 		// The noblesse path's items wait in the bag for the quest that hands them over.
-		for (Map.Entry<Integer, Long> pathItem : pathItems(bot).entrySet())
+		for (Map.Entry<Integer, Long> pathItem : (pilot ? Map.<Integer, Long> of() : pathItems(bot)).entrySet())
 		{
 			final long have = held.getOrDefault(pathItem.getKey(), 0L);
 			if (have > 0L)
@@ -7140,13 +7143,13 @@ public final class ColdLife
 		}
 		// Q620's Antique Brooch waits for Q119, which it opens (side gate item:7262).
 		final long brooch = held.getOrDefault(Sepulchers.ANTIQUE_BROOCH, 0L);
-		if ((brooch > 0L) && !bot.questDone(119) && (context.quests() != null) && (context.quests().plan(119) != null)) // (sold when Q119 is not walked)
+		if (!pilot && (brooch > 0L) && !bot.questDone(119) && (context.quests() != null) && (context.quests().plan(119) != null)) // (sold when Q119 is not walked)
 		{
 			keep.put(Sepulchers.ANTIQUE_BROOCH, brooch);
 		}
 		// A B-grade weapon of Q234's list waits for Fate's Whisper's last stop while the bot walks it.
 		final ColdQuest.State fate = (context.quests() == null) ? null : questState(bot, context);
-		if ((fate != null) && !fate.finished() && fate.quests().contains(234))
+		if (!pilot && (fate != null) && !fate.finished() && fate.quests().contains(234))
 		{
 			for (int weapon : FATE_WEAPONS)
 			{

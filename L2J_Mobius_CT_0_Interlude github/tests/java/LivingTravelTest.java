@@ -3972,6 +3972,11 @@ public class LivingTravelTest
 		check("a fighter takes Q350's crystal of the colour of Haste", fighter.getItems().held().getOrDefault(SoulCrystals.item(SoulCrystals.RED, 0), 0L) == 1L);
 		check("its crystal levels to the stage its weapon takes", ColdLife.crystalTarget(fighter, ColdLife.heldCrystal(fighter)) == 5);
 		check("its crystal is never sold", ColdLife.keep(fighter, storageContext(10, null)).containsKey(SoulCrystals.item(SoulCrystals.RED, 0)));
+		final ColdBot pilotCrystal = bot(45, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+		pilotCrystal.setId(-fighter.getId() - 1L); // a real player's character on autopilot: negative row id
+		pilotCrystal.setGear("weapon:810");
+		pilotCrystal.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 0), 1L);
+		check("a real player's character on autopilot keeps no soul crystal: it sells as on main", !ColdLife.keep(pilotCrystal, storageContext(10, null)).containsKey(SoulCrystals.item(SoulCrystals.RED, 0)));
 		fighter.getItems().remove(SoulCrystals.item(SoulCrystals.RED, 0), 1L);
 		fighter.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 5), 1L);
 		fighter.getItems().takeIn(2131, 10L);
@@ -4514,6 +4519,11 @@ public class LivingTravelTest
 		lagging.setGear("weapon:800");
 		lagging.getItems().takeIn(955, 2L);
 		check("a C-level bot still on its D sword keeps the D weapon scrolls for it", ColdLife.keep(lagging, kept).getOrDefault(955, 0L) == 2L);
+		final ColdBot pilotScrolls = bot(45, "Near Woods", 0L, 10L, 2L, 5000);
+		pilotScrolls.setId(-calm); // a real player's character on autopilot: negative row id
+		pilotScrolls.setGear("weapon:800");
+		pilotScrolls.getItems().takeIn(955, 2L);
+		check("a real player's character on autopilot keeps no enchant scrolls: they sell as on main", !ColdLife.keep(pilotScrolls, kept).containsKey(955));
 		lagging.setEnchant(800, 3);
 		lagging.getItems().takeIn(803, 1L);
 		check("a drop that loses to its +3 sword is not kept as an upgrade", !ColdLife.keep(lagging, kept).containsKey(803));
@@ -6411,6 +6421,10 @@ public class LivingTravelTest
 		ColdQuest.loadPlans(sideData, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), id -> true);
 		final ColdLife.Context withQuests = new ColdLife.Context(context.catalog(), context.supply(), context.travel(), context.priceBook(), context.occupancy(), context.random(), context.risk(), context.expToNext(), context.classQuestMs(), context.skills(), context.gear(), context.combat(), context.workshop(), context.storage(), sideData, context.maxLevel());
 		final boolean broochKept = ColdLife.keep(broochHolder, withQuests).getOrDefault(7262, 0L) == 1L;
+		final ColdBot pilotBrooch = bot(60, "Near Woods", 0L, 10L, 2L, 5000);
+		pilotBrooch.setId(-broochHolder.getId() - 1L); // a real player's character on autopilot: negative row id
+		pilotBrooch.getItems().takeIn(7262, 1L);
+		check("a real player's character on autopilot keeps no Antique Brooch: it sells as on main", broochKept && !ColdLife.keep(pilotBrooch, withQuests).containsKey(7262));
 		sideData.disable(Set.of(119));
 		final boolean broochOff = !ColdLife.keep(broochHolder, withQuests).containsKey(7262);
 		ColdQuest.loadPlans(sideData, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), id -> true);

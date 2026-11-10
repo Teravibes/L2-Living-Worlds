@@ -590,6 +590,16 @@ public class LivingPopulationTest
 		check("an old exp counter is dropped", (loaded.getAdenaEarned() == 5L) && !loaded.getStatsJson().contains("exp"));
 		loaded.setStatsJson("not json");
 		check("unreadable stats_json loads as zero", loaded.getAdenaEarned() == 0L);
+		// The income figure of its last cold hunt is saved, so a hot spell or a restart keeps it (the wish cap and the dual saving read it);
+		// an older row without one loads as none.
+		final ColdBot earner = new ColdBot();
+		earner.setIncomeRate(12_345.6);
+		final ColdBot reloaded = new ColdBot();
+		reloaded.setStatsJson(earner.getStatsJson());
+		check("the income rate survives a reload", Math.abs(reloaded.getIncomeRate() - 12_345.6) < 1e-6);
+		reloaded.setStatsJson(json);
+		check("an older row without an income rate loads as none", reloaded.getIncomeRate() == 0.0);
+		check("a bot with no income rate writes none", !json.contains("incomeRate") && !new ColdBot().getStatsJson().contains("counters"));
 	}
 
 	private static void testSnapshotGear()

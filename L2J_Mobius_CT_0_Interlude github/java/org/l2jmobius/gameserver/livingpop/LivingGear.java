@@ -206,6 +206,15 @@ public final class LivingGear
 		{
 			return false;
 		}
+
+		/**
+		 * @param chestId a chest piece
+		 * @return whether it is the chest of an armor set
+		 */
+		default boolean setChest(int chestId)
+		{
+			return false;
+		}
 	}
 
 	/**

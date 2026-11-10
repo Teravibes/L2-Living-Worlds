@@ -5152,6 +5152,22 @@ public class LivingTravelTest
 			poor.setIncomeRate(1.0); // what it saves up for a wish stays far below the 550,000 adena of the swords, fee and stamp
 			poor.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 5000L);
 			check("short on adena for the dual's swords, fee and stamp, it keeps no Ancient Adena for it", ColdLife.keep(poor, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L);
+			poor.setIncomeRate(0.0); // no income figure yet (a hot bot that never hunted cold): the wish rule has no limit, the dual saving goes by its adena now
+			check("with no income figure and short on adena now, it keeps no Ancient Adena for the dual", ColdLife.keep(poor, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L);
+			poor.setIncomeRate(1_000_000_000.0); // what it saves up for a wished piece covers the dual's adena
+			check("with an income figure that saves up for the dual's adena, it keeps the 1,000 Ancient Adena", ColdLife.keep(poor, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 1000L);
+			// The planner's own pick decides, as smithDual makes it: with the town blacksmith's dual to be had now (crystals in stock), and the cheaper
+			// pick, no Ancient Adena is kept for Mammon's.
+			final ColdBot cheaper = bot(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
+			cheaper.setTown("Alpha");
+			cheaper.setGear("weapon:10,chest:20,legs:21");
+			cheaper.getItems().takeIn(13, 1L);
+			cheaper.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 5000L);
+			stock[0] = 10L;
+			final long cheaperKeeps = ColdLife.keep(cheaper, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L);
+			final boolean cheaperMade = ColdLife.smithDual(cheaper, alpha, context, LivingGear.decode(cheaper.getGear()), dualFit, Math.max(0L, 2_000_000L), new ArrayList<>());
+			check("when the town blacksmith's dual is the pick, no Ancient Adena is kept for Mammon's (" + cheaperKeeps + ", made " + cheaper.getGear() + ")", cheaperMade && (LivingGear.decode(cheaper.getGear()).get(LivingGear.Slot.WEAPON) == 61) && (cheaperKeeps == 0L));
+			stock[0] = 0L;
 			final long[] before = EconomyLedger.get().moves("Mammon", 2L * 3_600_000L, LivingClock.now()).get(EconomyLedger.Move.MAMMON_DUAL);
 			final List<DecisionLog.Event> richLog = new ArrayList<>();
 			check("it has Mammon make his dual", ColdLife.smithDual(rich, alpha, context, LivingGear.decode(rich.getGear()), dualFit, 2_000_000L, richLog) && (LivingGear.decode(rich.getGear()).get(LivingGear.Slot.WEAPON) == 62));
@@ -8400,21 +8416,49 @@ public class LivingTravelTest
 		PIECES.put(903, armor(903, "Sealed Rank Plate", LivingGear.Kind.CHEST, "HEAVY", false, 0, 0, 3000));
 		PIECES.put(907, armor(907, "Sealed Gauntlets", LivingGear.Kind.GLOVES, "HEAVY", false, 5, 0, 0));
 		PIECES.put(908, armor(908, "Leather Gloves", LivingGear.Kind.GLOVES, "LIGHT", false, 9, 0, 3000)); // sells for more than it costs, but a heavy fighter does not wear it
-		PIECES.put(909, armor(909, "Sealed Dark Plate", LivingGear.Kind.CHEST, "HEAVY", false, 80, 0, 3000)); // the same stats as Dark Plate (901)
+		PIECES.put(909, armor(909, "Sealed Dark Plate", LivingGear.Kind.CHEST, "HEAVY", false, 80, 0, 3000)); // the same stats as Dark Plate (901), which heads no set
+		PIECES.put(910, armor(910, "Sealed Set Plate", LivingGear.Kind.CHEST, "HEAVY", false, 80, 0, 3000)); // the same stats as Set Plate (911), the chest of a set
+		PIECES.put(911, armor(911, "Set Plate", LivingGear.Kind.CHEST, "HEAVY", false, 80, 0, 3000));
+		PIECES.put(912, armor(912, "Sealed Set Gauntlets", LivingGear.Kind.GLOVES, "HEAVY", false, 5, 0, 0)); // the same stats as Set Gauntlets (913), of 911's set
+		PIECES.put(913, armor(913, "Set Gauntlets", LivingGear.Kind.GLOVES, "HEAVY", false, 5, 0, 0));
+		PIECES.put(914, weapon(914, "Mammon Pair", 1, "DUAL", false, true, 95, 40, 30_000));
+		final LivingGear.Fit dualHeavy = new LivingGear.Fit("HEAVY", Set.of("DUAL"), false, false, 0);
+		final LivingGear.Smithing mammonPair = new LivingGear.Smithing(914, List.of(10, 10), Map.of(), 1000L, 100L, 0);
+		final boolean[] dualOn = {false};
 		final ColdLife.Context base = storageContext(10, null);
 		final ColdLife.GearShop plain = base.gear();
+		final LivingGear.Items setItems = new LivingGear.Items()
+		{
+			@Override
+			public LivingGear.Piece piece(int itemId)
+			{
+				return plain.items().piece(itemId);
+			}
+
+			@Override
+			public boolean inSet(int chestId, int pieceId)
+			{
+				return (chestId == 911) && (pieceId == 913);
+			}
+
+			@Override
+			public boolean setChest(int chestId)
+			{
+				return chestId == 911;
+			}
+		};
 		final ColdLife.GearShop shop = new ColdLife.GearShop()
 		{
 			@Override
 			public LivingGear.Items items()
 			{
-				return plain.items();
+				return setItems;
 			}
 
 			@Override
 			public LivingGear.Fit fit(int classId)
 			{
-				return plain.fit(classId);
+				return dualOn[0] ? dualHeavy : plain.fit(classId);
 			}
 
 			@Override
@@ -8436,9 +8480,15 @@ public class LivingTravelTest
 			}
 
 			@Override
+			public List<LivingGear.Smithing> smithings()
+			{
+				return dualOn[0] ? List.of(mammonPair) : List.of();
+			}
+
+			@Override
 			public List<MammonRules.Unseal> unseals()
 			{
-				return List.of(new MammonRules.Unseal(900, 901, 100L), new MammonRules.Unseal(900, 902, 100L), new MammonRules.Unseal(903, 902, 100L), new MammonRules.Unseal(907, 908, 100L), new MammonRules.Unseal(909, 901, 100L));
+				return List.of(new MammonRules.Unseal(900, 901, 100L), new MammonRules.Unseal(900, 902, 100L), new MammonRules.Unseal(903, 902, 100L), new MammonRules.Unseal(907, 908, 100L), new MammonRules.Unseal(909, 901, 100L), new MammonRules.Unseal(910, 911, 100L), new MammonRules.Unseal(912, 913, 100L));
 			}
 
 			@Override
@@ -8548,13 +8598,29 @@ public class LivingTravelTest
 			runUntil(gloved, 0L, context, glovedLog, b -> ColdLife.HUNTING.equals(b.getActivity()));
 			check("Mammon: worn gloves are not unsealed into gloves it cannot wear; they stay on", gloved.getGear().contains("gloves:907") && (gloved.getItems().held().getOrDefault(908, 0L) == 0L) && (gloved.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 150L) && glovedLog.stream().noneMatch(e -> e.text().contains("unseal")));
 
-			// A worn sealed piece with the product's own stats (a gain of 0 as the slot stands) is still unsealed: it is the piece it wants (the set bonus).
+			// A worn sealed piece with the product's own stats (a gain of 0 as the slot stands) that is of no set adds nothing: it stays sealed and no
+			// Ancient Adena is kept or spent for it (sealed Majestic gauntlets under a Dark Crystal chest).
 			final ColdBot same = mammonBot(309L);
 			same.getItems().remove(900, 1L);
 			same.setGear("weapon:11,chest:909,legs:21");
+			check("Mammon: no Ancient Adena is kept for a same-stats worn piece of no set", ColdLife.keep(same, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L);
 			final List<DecisionLog.Event> sameLog = new ArrayList<>();
-			runUntil(same, 0L, context, sameLog, b -> sameLog.stream().anyMatch(e -> e.text().contains("unseal")) && ColdLife.HUNTING.equals(b.getActivity()));
-			check("Mammon: a worn sealed piece with the same stats is unsealed and the unsealed one worn", same.getGear().contains("chest:901") && (same.getItems().held().getOrDefault(909, 0L) == 0L) && (same.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 50L));
+			runUntil(same, 0L, context, sameLog, b -> ColdLife.HUNTING.equals(b.getActivity()));
+			check("Mammon: a same-stats worn piece of no set is not unsealed, its Ancient Adena untouched", same.getGear().contains("chest:909") && (same.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 150L) && sameLog.stream().noneMatch(e -> e.text().contains("unseal")));
+			final ColdBot offSet = mammonBot(312L);
+			offSet.getItems().remove(900, 1L);
+			offSet.setGear("weapon:11,chest:20,legs:21,gloves:912");
+			check("Mammon: no Ancient Adena is kept for same-stats worn gloves of a set it does not wear", ColdLife.keep(offSet, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L);
+
+			// A fully sealed set it wears is unsealed piece by piece though each piece has the same stats: the chest and its gloves (the set bonus).
+			final ColdBot sealedSet = mammonBot(313L);
+			sealedSet.getItems().remove(900, 1L);
+			sealedSet.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 100L);
+			sealedSet.setGear("weapon:11,chest:910,legs:21,gloves:912");
+			check("Mammon: a worn sealed set keeps the Ancient Adena of both unsealings (200 of 250)", ColdLife.keep(sealedSet, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 200L);
+			final List<DecisionLog.Event> setLog = new ArrayList<>();
+			runUntil(sealedSet, 0L, context, setLog, b -> (setLog.stream().filter(e -> e.text().contains("unseal")).count() >= 2) && ColdLife.HUNTING.equals(b.getActivity()));
+			check("Mammon: the worn sealed set is unsealed piece by piece and worn (" + sealedSet.getGear() + ")", sealedSet.getGear().contains("chest:911") && sealedSet.getGear().contains("gloves:913") && (sealedSet.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 50L));
 
 			// A town visit (where unsealing used to happen) never unseals a worn piece: with the Blacksmith open it leaves town still wearing it sealed, the
 			// Ancient Adena for it kept; with him despawned it makes no trip and the piece stays sealed.
@@ -8563,7 +8629,7 @@ public class LivingTravelTest
 				spot.set(open ? new ZoneCatalog.Point(52000, 0, -5000) : null);
 				final ColdBot visitor = mammonBot(open ? 310L : 311L);
 				visitor.getItems().remove(900, 1L);
-				visitor.setGear("weapon:11,chest:909,legs:21"); // 80 P.Def: no shop piece beats it
+				visitor.setGear("weapon:11,chest:910,legs:21"); // 80 P.Def: no shop piece beats it; the chest of a set, so Mammon would unseal it
 				visitor.setTown("Alpha");
 				visitor.setX(0);
 				visitor.setY(0);
@@ -8572,14 +8638,34 @@ public class LivingTravelTest
 				visitor.setLeg(TravelLeg.stay(new ZoneCatalog.Point(0, 0, 0), 0L, 0L));
 				final List<DecisionLog.Event> visitLog = new ArrayList<>();
 				runUntil(visitor, 1L, context, visitLog, b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
-				check("Mammon (" + (open ? "open" : "despawned") + "): a town visit leaves the worn sealed piece sealed (" + visitor.getActivity() + ", " + visitor.getGear() + ")", !ColdLife.IN_TOWN.equals(visitor.getActivity()) && visitor.getGear().contains("chest:909") && visitLog.stream().noneMatch(e -> e.text().contains("unseal")));
+				check("Mammon (" + (open ? "open" : "despawned") + "): a town visit leaves the worn sealed piece sealed (" + visitor.getActivity() + ", " + visitor.getGear() + ")", !ColdLife.IN_TOWN.equals(visitor.getActivity()) && visitor.getGear().contains("chest:910") && visitLog.stream().noneMatch(e -> e.text().contains("unseal")));
 				if (!open)
 				{
 					runUntil(visitor, 2L * 3_600_000L, context, visitLog, b -> false);
-					check("Mammon (despawned): no trip to him and the piece is still sealed", !ColdLife.MAMMON.equals(visitor.getActivity()) && visitor.getGear().contains("chest:909") && visitLog.stream().noneMatch(e -> e.text().contains("Blacksmith of Mammon")));
+					check("Mammon (despawned): no trip to him and the piece is still sealed", !ColdLife.MAMMON.equals(visitor.getActivity()) && visitor.getGear().contains("chest:910") && visitLog.stream().noneMatch(e -> e.text().contains("Blacksmith of Mammon")));
 				}
 			}
 			spot.set(new ZoneCatalog.Point(52000, 0, -5000));
+
+			// A Mammon dual and an unsealing never claim the same Ancient Adena: the unsealing comes first (it is worked out at Mammon, after the town
+			// visit where the dual is made), so the dual takes only what is above the unsealing's share.
+			dualOn[0] = true;
+			try
+			{
+				final ColdBot both = mammonBot(314L); // a sealed piece (900, 100 Ancient Adena to unseal) and 150 Ancient Adena
+				both.setClassId(3); // a class whose gear is the shop's fit (no dual wielder's early sword, no tank roll)
+				both.getItems().takeIn(10, 2L); // the two swords of Mammon's dual (100 Ancient Adena)
+				final ZoneCatalog.Town alpha = context.catalog().town("Alpha");
+				check("Mammon: it keeps the Ancient Adena of the unsealing and of the dual (200)", ColdLife.keep(both, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 200L);
+				final List<DecisionLog.Event> bothLog = new ArrayList<>();
+				check("Mammon: with 150 Ancient Adena the dual is not made from the unsealing's 100", !ColdLife.smithDual(both, alpha, context, LivingGear.decode(both.getGear()), dualHeavy, 1_000_000L, bothLog) && (both.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 150L) && !both.getGear().contains("914"));
+				both.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 100L);
+				check("Mammon: with 250 the dual is made and the unsealing's 100 are left for it", ColdLife.smithDual(both, alpha, context, LivingGear.decode(both.getGear()), dualHeavy, 1_000_000L, bothLog) && both.getGear().contains("weapon:914") && (both.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 150L) && (both.getItems().held().getOrDefault(900, 0L) == 1L));
+			}
+			finally
+			{
+				dualOn[0] = false;
+			}
 
 			// A real player's character on autopilot: nothing is touched.
 			final ColdBot auto = wornSealedBot(-306L);

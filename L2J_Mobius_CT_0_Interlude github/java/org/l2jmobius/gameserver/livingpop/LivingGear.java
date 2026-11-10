@@ -258,14 +258,15 @@ public final class LivingGear
 	 * @param gear the item ids the row wears
 	 * @param record the row's enchants
 	 * @param live the live character's (PhantomManager.livingEnchantsOf)
+	 * @param marked the ids whose record this code wrote or cleared (ColdBot.pairMarks): their missing entry is real, never adopted
 	 * @return the record with the adopted levels (a new map)
 	 */
-	public static Map<Integer, Integer> adoptPairEnchants(List<Integer> gear, Map<Integer, Integer> record, Map<Integer, Integer> live)
+	public static Map<Integer, Integer> adoptPairEnchants(List<Integer> gear, Map<Integer, Integer> record, Map<Integer, Integer> live, java.util.Set<Integer> marked)
 	{
 		final Map<Integer, Integer> out = new java.util.HashMap<>(record);
 		for (Map.Entry<Integer, Integer> entry : live.entrySet())
 		{
-			if ((entry.getValue() > 0) && !out.containsKey(entry.getKey()) && (java.util.Collections.frequency(gear, entry.getKey()) == 2))
+			if ((entry.getValue() > 0) && !out.containsKey(entry.getKey()) && !marked.contains(entry.getKey()) && (java.util.Collections.frequency(gear, entry.getKey()) == 2))
 			{
 				out.put(entry.getKey(), entry.getValue());
 			}

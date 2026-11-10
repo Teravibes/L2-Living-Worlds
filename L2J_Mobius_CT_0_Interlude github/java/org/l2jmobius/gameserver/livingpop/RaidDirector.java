@@ -1001,7 +1001,11 @@ public final class RaidDirector
 		{
 			return;
 		}
-		bot.setAdena(bot.getAdena() - GrandBossEntry.ITEM_PRICE); // canEnter checked the purse
+		if (bot.getAdena() < GrandBossEntry.ITEM_PRICE)
+		{
+			return; // canEnter checked the purse, but it may have been spent since: never below zero (the bot then goes in without the item, as useEntry finds none)
+		}
+		bot.setAdena(bot.getAdena() - GrandBossEntry.ITEM_PRICE);
 		bot.getItems().takeIn(entry.itemId(), 1L);
 		EconomyLedger.get().money(EconomyLedger.Flow.ENTRY_ITEMS, bot, town, GrandBossEntry.ITEM_PRICE);
 		events.add(new DecisionLog.Event(null, "Bought the entry item (" + entry.itemId() + ") for " + DecisionLog.num(GrandBossEntry.ITEM_PRICE) + " adena to enter " + boss.name() + "'s lair"));

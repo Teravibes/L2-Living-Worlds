@@ -573,14 +573,14 @@ public class LivingPopulationTest
 	{
 		final ColdBot bot = new ColdBot();
 		final String noCounters = bot.getStatsJson();
-		check("a bot with no hunting writes no hunting counters (only a new row's empty pair list: ColdBot.pairAdopt)", noCounters.endsWith(",\"counters\":{\"kills\":0.0,\"adena\":0,\"pairAdopt\":[]}}"));
+		check("a bot with no hunting keeps the plain log json", !noCounters.contains("counters"));
 		bot.addHunting(6.0, 340L);
 		bot.addHunting(6.5, 60L);
 		bot.addHunting(-1.0, -5L);
 		check("kills add up and ignore negatives", Math.abs(bot.getKills() - 12.5) < 1e-9);
 		check("adena adds up", bot.getAdenaEarned() == 400L);
 		final String json = bot.getStatsJson();
-		check("counters are written next to the log", json.startsWith("{\"decisions\":[") && json.contains("\"counters\":{\"kills\":12.5,\"adena\":400,\"pairAdopt\":[]}"));
+		check("counters are written next to the log", json.startsWith("{\"decisions\":[") && json.contains("\"counters\":{\"kills\":12.5,\"adena\":400}"));
 		final ColdBot loaded = new ColdBot();
 		loaded.setStatsJson(json);
 		check("counters survive a reload", (Math.abs(loaded.getKills() - 12.5) < 1e-9) && (loaded.getAdenaEarned() == 400L));

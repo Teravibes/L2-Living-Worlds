@@ -4988,6 +4988,7 @@ public class LivingTravelTest
 		};
 		final ColdLife.Storage plain = base.storage();
 		final long[] stock = {6L};
+		final long[] betaStock = {-1L}; // Beta's own stock of the crystals, or -1 for the same as every town's
 		final ColdLife.Storage storage = new ColdLife.Storage()
 		{
 			@Override
@@ -5023,7 +5024,7 @@ public class LivingTravelTest
 			@Override
 			public long stockFor(String town, int itemId)
 			{
-				return (itemId == 1458) ? stock[0] : 0L;
+				return (itemId != 1458) ? 0L : ("Beta".equals(town) && (betaStock[0] >= 0L)) ? betaStock[0] : stock[0];
 			}
 
 			@Override
@@ -5289,9 +5290,11 @@ public class LivingTravelTest
 			// The wished dual worn (made, or worn hot): no wish any more.
 			wisher.setGear("weapon:61,chest:20,legs:21");
 			check("a wished town dual it wears is no wish any more", !wisher.isWishedDual(61) && !wisher.getStatsJson().contains("wishedDuals"));
-			// The out-of-stock pass is bounded by its gear horizon (GEAR_HORIZON_MAX here: no combat model): timed from the first look that finds it out,
-			// reset when the stock is back, saved with the note, and past the horizon every kind drops the dual until the stock is back.
+			// The out-of-stock pass is bounded by its gear horizon (GEAR_HORIZON_MAX here: no combat model), counted in the time between cold looks
+			// (each gap at most GEAR_WISH_REFRESH_MS), ended when a look in its town finds it in stock, saved with the note, and past the horizon every
+			// kind drops the dual until the stock is back.
 			final long hourMs = 3_600_000L;
+			final long capMs = ColdLife.GEAR_WISH_REFRESH_MS;
 			final long horizonMs = (long) (ColdLife.GEAR_HORIZON_MAX * hourMs);
 			final ColdBot waiter = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
 			waiter.setTown("Alpha");
@@ -5299,48 +5302,114 @@ public class LivingTravelTest
 			waiter.setIncomeRate(1_000_000_000.0);
 			waiter.getItems().takeIn(13, 1L);
 			stock[0] = 10L;
-			final boolean waiterWished = "gear-61".equals(ColdLife.needsOf(waiter, alpha, context, 0L).gearErrand()[2]) && (waiter.getDualOutSince(61) == 0L);
+			final boolean waiterWished = "gear-61".equals(ColdLife.needsOf(waiter, alpha, context, 0L).gearErrand()[2]) && (waiter.getDualWait(61) == null);
 			waiter.setWishedDual(ColdLife.WISH_ORDER, 61); // as wishFor notes it (the errand look below leaves the order note alone)
 			stock[0] = 0L;
 			final long firstOut = LivingClock.now();
 			ColdLife.smithOffers(waiter, alpha, context, dualFit, false);
-			final long outSince = waiter.getDualOutSince(61);
-			check("the first look out of stock times the wished dual (" + outSince + ")", (context.combat() == null) && waiterWished && (outSince >= firstOut) && (outSince <= LivingClock.now()));
-			// Within the horizon (out for all but a minute of it): the note and its time stand.
-			waiter.setDualOutSince(61, 0L);
-			final long withinSince = LivingClock.now() - horizonMs + 60_000L;
-			waiter.setDualOutSince(61, withinSince);
+			final ColdBot.DualWait firstWait = waiter.getDualWait(61);
+			check("the first look out of stock starts the wished dual's wait in its town (" + firstWait + ")", (context.combat() == null) && waiterWished && (firstWait != null) && "Alpha".equals(firstWait.town()) && (firstWait.waitedMs() == 0L) && (firstWait.lastLookMs() >= firstOut));
+			// Within the horizon (waited all but a minute of it, last looked just now): the note and its wait stand.
+			waiter.setDualWait(61, new ColdBot.DualWait("Alpha", horizonMs - 60_000L, LivingClock.now()));
 			final String withinKey = ColdLife.needsOf(waiter, alpha, context, 0L).gearErrand()[2];
 			final boolean withinWished = ColdLife.smithOffers(waiter, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61);
-			check("out of stock within its gear horizon, the dual stays wished (save and order) and keeps its time (" + withinKey + ")", "gear-61".equals(withinKey) && withinWished && (waiter.getDualOutSince(61) == withinSince) && (waiter.getWishedDual(ColdLife.WISH_SAVE) == 61) && (waiter.getWishedDual(ColdLife.WISH_ORDER) == 61));
-			// Saved and reloaded, the time out stands; a row from before the field starts it again on its next look.
-			final String waiterStats = waiter.getStatsJson();
-			final ColdBot waiterReloaded = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
-			waiterReloaded.setStatsJson(waiterStats);
-			final ColdBot waiterOlder = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
-			waiterOlder.setStatsJson(waiterStats.replaceAll(",\"dualOutSince\":\\{[^}]*\\}", ""));
-			check("the out-of-stock time is saved with the note and reloaded; an older row has none (" + waiterStats + ")", waiterStats.contains("\"dualOutSince\":{\"61\":" + withinSince + "}") && (waiterReloaded.getDualOutSince(61) == withinSince) && waiterReloaded.isWishedDual(61) && waiterOlder.isWishedDual(61) && (waiterOlder.getDualOutSince(61) == 0L));
-			// The stock comes back: the time clears; out again, it starts from that look.
+			final long withinWaited = (waiter.getDualWait(61) == null) ? -1L : waiter.getDualWait(61).waitedMs();
+			check("out of stock within its gear horizon, the dual stays wished (save and order) and keeps its wait (" + withinKey + ", " + withinWaited + ")", "gear-61".equals(withinKey) && withinWished && (withinWaited >= (horizonMs - 60_000L)) && (withinWaited < horizonMs) && (waiter.getWishedDual(ColdLife.WISH_SAVE) == 61) && (waiter.getWishedDual(ColdLife.WISH_ORDER) == 61));
+			// A long gap since the last look (a server restart, or a day spent hot, where no cold look runs) adds one gap between looks at most: with
+			// a wall-clock start this wait would be past the horizon and the dual dropped at once.
+			final long gapLook = LivingClock.now();
+			waiter.setDualWait(61, new ColdBot.DualWait("Alpha", 0L, gapLook - horizonMs - (100L * hourMs)));
+			final boolean gapWished = ColdLife.smithOffers(waiter, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61);
+			final ColdBot.DualWait gapWait = waiter.getDualWait(61);
+			check("a gap of 300 hours since the last cold look adds at most one gap between looks (" + gapWait + ")", gapWished && waiter.isWishedDual(61) && (gapWait != null) && (gapWait.waitedMs() == capMs) && (gapWait.lastLookMs() >= gapLook));
+			// Steady looks every 10 minutes count in full and reach the horizon: the next look drops it.
+			final long steadyStart = LivingClock.now() - horizonMs - (20L * 60_000L);
+			waiter.setDualWait(61, null);
+			long steadyWaited = -1L;
+			for (long t = steadyStart; t <= (steadyStart + horizonMs + (10L * 60_000L)); t += 10L * 60_000L)
+			{
+				steadyWaited = waiter.waitOutOfStock(61, "Alpha", t, capMs);
+			}
+			final boolean steadyNoted = waiter.isWishedDual(61);
+			final String steadyStats = waiter.getStatsJson();
+			final boolean steadyOffered = ColdLife.smithOffers(waiter, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61);
+			check("steady looks 10 minutes apart add up to the horizon, and the next look drops the dual (" + steadyWaited + ")", (steadyWaited == (horizonMs + (10L * 60_000L))) && steadyNoted && !steadyOffered && !waiter.isWishedDual(61) && (waiter.getDualWait(61) == null));
+			// Saved and reloaded, the wait stands; a row from before it (with the old start time, or nothing) starts the wait again on its next look.
+			final ColdBot saver = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			saver.setWishedDual(ColdLife.WISH_SAVE, 61);
+			saver.setDualWait(61, new ColdBot.DualWait("Alpha", 5L * hourMs, 1234L));
+			final String saverStats = saver.getStatsJson();
+			final ColdBot saverReloaded = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			saverReloaded.setStatsJson(saverStats);
+			final ColdBot saverOlder = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			saverOlder.setStatsJson(saverStats.replaceAll(",\"dualWaits\":\\{.*?\\}\\}", ",\"dualOutSince\":{\"61\":1234}"));
+			check("the wait is saved with the note and reloaded; an older row with only a start time has none (" + saverStats + ")", saverStats.contains("\"dualWaits\":{\"61\":{\"town\":\"Alpha\",\"waited\":" + (5L * hourMs) + ",\"at\":1234}}") && new ColdBot.DualWait("Alpha", 5L * hourMs, 1234L).equals(saverReloaded.getDualWait(61)) && saverReloaded.isWishedDual(61) && saverOlder.isWishedDual(61) && (saverOlder.getDualWait(61) == null) && !steadyStats.contains("dualOutSince"));
+			// The stock comes back in its town: the wait ends; out again, it starts from nothing.
+			waiter.setWishedDual(ColdLife.WISH_SAVE, 61);
+			waiter.setDualWait(61, new ColdBot.DualWait("Alpha", 50L * hourMs, LivingClock.now()));
 			stock[0] = 10L;
 			ColdLife.smithOffers(waiter, alpha, context, dualFit, false);
-			final long restocked = waiter.getDualOutSince(61);
+			final ColdBot.DualWait restocked = waiter.getDualWait(61);
 			stock[0] = 0L;
 			ColdLife.smithOffers(waiter, alpha, context, dualFit, false);
-			check("back in stock the time out clears, and out again it starts anew (" + restocked + ", " + waiter.getDualOutSince(61) + ")", (restocked == 0L) && (waiter.getDualOutSince(61) >= firstOut) && (waiter.getDualOutSince(61) != withinSince) && !waiter.getStatsJson().contains("\"dualOutSince\":{\"61\":" + withinSince));
+			check("back in stock in its town the wait ends, and out again it starts anew (" + restocked + ", " + waiter.getDualWait(61) + ")", (restocked == null) && (waiter.getDualWait(61) != null) && (waiter.getDualWait(61).waitedMs() == 0L));
+			// A look that does not find it out of stock in its town for another reason (no upgrade: a better dual worn) ends the wait too, so it does not
+			// freeze there and fire on the first look out of stock after.
+			waiter.setDualWait(61, new ColdBot.DualWait("Alpha", horizonMs - (5L * 60_000L), LivingClock.now() - (10L * 60_000L)));
+			waiter.setGear("weapon:62,chest:20,legs:21");
+			ColdLife.smithOffers(waiter, alpha, context, dualFit, false);
+			final ColdBot.DualWait noUpgrade = waiter.getDualWait(61);
+			waiter.setGear("weapon:10,chest:20,legs:21");
+			final boolean backUpgrade = ColdLife.smithOffers(waiter, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61);
+			check("a wished dual that is no upgrade on a look ends its wait; an upgrade again, it waits anew (" + noUpgrade + ", " + waiter.getDualWait(61) + ")", (noUpgrade == null) && waiter.isWishedDual(61) && backUpgrade && (waiter.getDualWait(61) != null) && (waiter.getDualWait(61).waitedMs() == 0L));
+			// Stock is a town's: a look in another town that has it leaves the wait alone; one there without it adds to it and takes it over, and then a
+			// look there with stock ends it.
+			final ZoneCatalog.Town beta = context.catalog().town("Beta");
+			waiter.setDualWait(61, new ColdBot.DualWait("Alpha", 10L * hourMs, LivingClock.now() - (5L * 60_000L)));
+			betaStock[0] = 10L;
+			ColdLife.smithOffers(waiter, beta, context, dualFit, false);
+			final ColdBot.DualWait afterBetaStocked = waiter.getDualWait(61);
+			ColdLife.smithOffers(waiter, alpha, context, dualFit, false);
+			final ColdBot.DualWait afterAlpha = waiter.getDualWait(61);
+			betaStock[0] = 0L;
+			ColdLife.smithOffers(waiter, beta, context, dualFit, false);
+			final ColdBot.DualWait afterBetaOut = waiter.getDualWait(61);
+			betaStock[0] = 10L;
+			ColdLife.smithOffers(waiter, beta, context, dualFit, false);
+			final ColdBot.DualWait afterBetaBack = waiter.getDualWait(61);
+			betaStock[0] = -1L;
+			check("a look in a town with stock leaves another town's wait; out there it adds and takes it over, and back in stock there it ends (" + afterBetaStocked + ", " + afterAlpha + ", " + afterBetaOut + ", " + afterBetaBack + ")", (beta != null) && (afterBetaStocked != null) && "Alpha".equals(afterBetaStocked.town()) && (afterBetaStocked.waitedMs() == (10L * hourMs)) && (afterAlpha != null) && "Alpha".equals(afterAlpha.town()) && (afterAlpha.waitedMs() >= ((10L * hourMs) + (5L * 60_000L))) && (afterBetaOut != null) && "Beta".equals(afterBetaOut.town()) && (afterBetaOut.waitedMs() >= afterAlpha.waitedMs()) && (afterBetaBack == null) && waiter.isWishedDual(61));
 			// Past the horizon: every kind drops it (save, order, grade), it is no wish, and the save errand moves on.
-			waiter.setDualOutSince(61, 0L);
-			waiter.setDualOutSince(61, LivingClock.now() - horizonMs - 60_000L);
+			waiter.setWishedDual(ColdLife.WISH_ORDER, 61);
 			waiter.setWishedDual(ColdLife.WISH_GRADE, 61); // as nextGradeWish notes it near the next grade
+			waiter.setDualWait(61, new ColdBot.DualWait("Alpha", horizonMs - 60_000L, LivingClock.now() - (2L * 60_000L)));
 			final boolean pastOffered = ColdLife.smithOffers(waiter, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61);
-			check("out of stock past its gear horizon, one look drops the dual from every kind of wish (save, order, grade) and its time", !pastOffered && (waiter.getWishedDual(ColdLife.WISH_SAVE) == 0) && (waiter.getWishedDual(ColdLife.WISH_ORDER) == 0) && (waiter.getWishedDual(ColdLife.WISH_GRADE) == 0) && (waiter.getDualOutSince(61) == 0L));
+			check("out of stock past its gear horizon, one look drops the dual from every kind of wish (save, order, grade) and its wait", !pastOffered && (waiter.getWishedDual(ColdLife.WISH_SAVE) == 0) && (waiter.getWishedDual(ColdLife.WISH_ORDER) == 0) && (waiter.getWishedDual(ColdLife.WISH_GRADE) == 0) && (waiter.getDualWait(61) == null));
 			final String pastKey = ColdLife.needsOf(waiter, alpha, context, 0L).gearErrand()[2];
 			final boolean pastWished = ColdLife.smithOffers(waiter, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61);
-			check("dropped and still out of stock, the wish moves on and it is no new wish (" + pastKey + ", " + waiter.getStatsJson() + ")", !"gear-61".equals(pastKey) && !pastWished && !waiter.isWishedDual(61) && (waiter.getWishedDual(ColdLife.WISH_SAVE) == 0) && (waiter.getWishedDual(ColdLife.WISH_ORDER) == 0) && (waiter.getWishedDual(ColdLife.WISH_GRADE) == 0) && (waiter.getDualOutSince(61) == 0L) && !waiter.getStatsJson().contains("wishedDuals") && !waiter.getStatsJson().contains("dualOutSince"));
+			check("dropped and still out of stock, the wish moves on and it is no new wish (" + pastKey + ", " + waiter.getStatsJson() + ")", !"gear-61".equals(pastKey) && !pastWished && !waiter.isWishedDual(61) && (waiter.getWishedDual(ColdLife.WISH_SAVE) == 0) && (waiter.getWishedDual(ColdLife.WISH_ORDER) == 0) && (waiter.getWishedDual(ColdLife.WISH_GRADE) == 0) && (waiter.getDualWait(61) == null) && !waiter.getStatsJson().contains("wishedDuals") && !waiter.getStatsJson().contains("dualWaits"));
 			// Back in stock, it can be a wish again.
 			stock[0] = 10L;
 			final String backKey = ColdLife.needsOf(waiter, alpha, context, 0L).gearErrand()[2];
 			stock[0] = 0L;
 			check("a dropped dual back in stock can be wished again (" + backKey + ")", "gear-61".equals(backKey) && waiter.isWishedDual(61));
+			// A real horizon (the zone model's experience an hour to the next grade, not the 200-hour cap) bounds the wait.
+			final ZoneCombat horizonModel = ZoneCombat.parse(new java.io.StringReader(String.join("\n", "CURVE\tpatk_melee\t38\t112\t190\t236\t305\t342", "CURVE\tpatk_bow\t64\t191\t323\t400\t570\t581", "CURVE\tmatk_mage\t31\t79\t122\t145\t167\t193", "CURVE\tpdef_tank\t170\t400\t519\t666\t724\t885", "CURVE\tpdef_melee\t80\t238\t316\t428\t468\t572", "CURVE\tpdef_light\t116\t176\t245\t378\t395\t446", "CURVE\tpdef_robe\t91\t134\t191\t293\t328\t363", "CURVE\tmdef_heavy\t98\t168\t224\t276\t333\t333", "CURVE\tmdef_light\t98\t168\t224\t276\t346\t346", "CURVE\tmdef_robe\t98\t168\t224\t276\t333\t333", "ZONE\tNear Woods\t35\t45\t42\t1200\t180\t120\t400\t250\t30\t4\t100\t3940")), ZoneCombat.Params.defaults());
+			final long horizonExp = 1_000_000L; // experience to each next level: the next grade (level 52) is some hours of hunting away
+			horizonModel.setExpModel(level -> horizonExp, 1.0);
+			final ColdLife.Context horizonContext = new ColdLife.Context(context.catalog(), context.supply(), context.travel(), context.priceBook(), context.occupancy(), context.random(), context.risk(), level -> horizonExp, context.classQuestMs(), context.skills(), context.gear(), horizonModel, null, storage);
+			final ColdBot timed = bot(45, "Near Woods", 10_000L, 10L, 2L, 5000);
+			timed.setTown("Alpha");
+			timed.setGear("weapon:10,chest:20,legs:21");
+			timed.getItems().takeIn(13, 1L);
+			timed.setWishedDual(ColdLife.WISH_SAVE, 61);
+			final double timedHours = ColdLife.gearHorizon(timed, horizonContext);
+			final long timedMs = (long) (timedHours * hourMs);
+			timed.setDualWait(61, new ColdBot.DualWait("Alpha", timedMs - (3L * 60_000L), LivingClock.now() - (60_000L)));
+			final boolean timedWithin = ColdLife.smithOffers(timed, alpha, horizonContext, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61) && timed.isWishedDual(61);
+			timed.setDualWait(61, new ColdBot.DualWait("Alpha", timedMs - 60_000L, LivingClock.now() - (2L * 60_000L)));
+			final boolean timedPast = !ColdLife.smithOffers(timed, alpha, horizonContext, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61) && !timed.isWishedDual(61);
+			check("a computed gear horizon (" + timedHours + " hours, under the cap) bounds the wait: just under it stays wished, just over it drops", (timedHours > ColdLife.GEAR_HORIZON_MIN) && (timedHours < ColdLife.GEAR_HORIZON_MAX) && timedWithin && timedPast);
 			// Crystals in stock, but the town dual is beyond what it can pay on this visit (its income would save up for it): it is not made now, so the
 			// Ancient Adena of Mammon's stays kept (by its reach every bot would sell it, and the first to buy the crystals would leave the rest with neither).
 			final ColdBot shortNow = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);

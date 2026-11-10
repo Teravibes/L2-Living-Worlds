@@ -7995,7 +7995,7 @@ public final class ColdLife
 	 * grade can afford to wait for a piece to pay off and one about to outgrow it cannot. Between {@link #GEAR_HORIZON_MIN} and
 	 * {@link #GEAR_HORIZON_MAX} hours; the longest at the top grade, where nothing is outgrown.
 	 */
-	static double gearHorizon(ColdBot bot, Context context)
+	public static double gearHorizon(ColdBot bot, Context context)
 	{
 		final ZoneCombat combat = context.combat();
 		final GearShop shop = context.gear();
@@ -8631,10 +8631,13 @@ public final class ColdLife
 	 * @return the cheapest plan of each dual {@link #smithOffers} offers. A wish skips a town blacksmith's exchange whose stock items the town does not
 	 *         hold now, unless that dual is already its wish ({@link ColdBot#isWishedDual}): the stock's price never drops to 0 when it runs out, so a new
 	 *         wish would save and order swords for a dual {@link #smithDual} cannot make (it buys crystals only as the stock has them), while dropping a
-	 *         wish it has until the stock comes back would churn its crafter order and grade reserve. That pass is bounded: once a wished dual has been
-	 *         out of stock longer than its {@link #gearHorizon} (timed from the first look that found it out, {@link ColdBot#getDualOutSince}, reset when
-	 *         the stock is back), every kind drops it ({@link ColdBot#dropWishedDual}) and it is no wish again until the stock is back. Mammon's duals stay
-	 *         wishes: the wish saves his Ancient Adena first.
+	 *         wish it has until the stock comes back would churn its crafter order and grade reserve. That pass is bounded: once a wished dual has
+	 *         waited out of stock longer than its {@link #gearHorizon} (hunting hours: {@link ColdBot#waitOutOfStock} adds the time between these cold
+	 *         looks, at most {@link #GEAR_WISH_REFRESH_MS} a gap, so downtime and hot spells barely count), every kind drops it
+	 *         ({@link ColdBot#dropWishedDual}) and it is no wish again until the stock is back. The wait belongs to the town of its latest look out of
+	 *         stock, and only a look in that town that does not find it out (in stock, no upgrade, no plan) ends it ({@link ColdBot#endDualWaits}): a
+	 *         look in another town with stock leaves it, and one there without stock adds to it and takes it over. Mammon's duals stay wishes: the
+	 *         wish saves his Ancient Adena first.
 	 */
 	private static List<SmithPlan> smithPlans(ColdBot bot, Town town, Context context, LivingGear.Fit fit, boolean now, long ancientAdena)
 	{
@@ -8682,23 +8685,19 @@ public final class ColdLife
 				best.put(piece.itemId(), plan);
 			}
 		}
-		for (int dual : makeable)
+		if (now)
 		{
-			bot.setDualOutSince(dual, 0L); // back in stock: its time out starts again next time it runs out
+			return new ArrayList<>(best.values()); // a visit's look plans only what it can have made now: it says nothing of a wish's wait
 		}
 		outOfStock.removeAll(makeable);
+		bot.endDualWaits(town.name(), outOfStock);
 		if (!outOfStock.isEmpty())
 		{
 			final long at = LivingClock.now();
 			final double horizonMs = gearHorizon(bot, context) * 3_600_000.0; // the hours a piece is worth planning for; it does not wait longer than that for the stock
 			for (int dual : outOfStock)
 			{
-				final long since = bot.getDualOutSince(dual);
-				if (since <= 0L)
-				{
-					bot.setDualOutSince(dual, at);
-				}
-				else if ((at - since) > horizonMs)
+				if (bot.waitOutOfStock(dual, town.name(), at, GEAR_WISH_REFRESH_MS) > horizonMs) // a hunting bot looks at least this often (refreshWish)
 				{
 					bot.dropWishedDual(dual); // every kind moves on; out of stock it is no new wish until the stock is back
 					best.remove(dual); // only town exchanges out of stock plan it here (a makeable dual is not in outOfStock)

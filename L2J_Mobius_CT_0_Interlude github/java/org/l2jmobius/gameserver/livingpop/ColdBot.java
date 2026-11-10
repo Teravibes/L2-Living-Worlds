@@ -124,7 +124,7 @@ public class ColdBot
 	private volatile String _farming; // the zone it farms adena in for its goal instead of leveling, null while it levels; not saved
 	private volatile long _gradeReserve; // adena it holds back from gear for its next grade's piece, a few levels before it; not saved
 	private volatile Map<String, Integer> _wishedDuals = Map.of(); // the town blacksmith's dual each kind of its wishes names (ColdLife.noteDualWish): stays wished while its crystals are out of stock, up to its gear horizon; saved with the counters
-	private volatile Map<Integer, Long> _dualOutSince = Map.of(); // when (LivingClock.now) each wished dual was first seen out of stock (ColdLife.smithPlans), gone once it is back in stock or no wish; saved with the counters
+	private volatile Map<Integer, DualWait> _dualWaits = Map.of(); // how long each wished dual has waited out of stock (ColdLife.smithPlans), gone once it is back in stock or no wish; saved with the counters
 	private volatile boolean _wantsParty; // it last wanted a group (not saved)
 	private volatile double _soloKillRate = -1.0; // its own kills a minute alone (not saved)
 	private volatile int _coldModel = 2; // the cold model its last hunting span was settled with (2.0 or 4.0); not saved
@@ -908,41 +908,82 @@ public class ColdBot
 	private void setWishedDuals(Map<String, Integer> duals)
 	{
 		_wishedDuals = Map.copyOf(duals);
-		if (!_dualOutSince.isEmpty() && !duals.values().containsAll(_dualOutSince.keySet()))
+		if (!_dualWaits.isEmpty() && !duals.values().containsAll(_dualWaits.keySet()))
 		{
-			final Map<Integer, Long> since = new LinkedHashMap<>(_dualOutSince);
-			since.keySet().retainAll(duals.values());
-			_dualOutSince = Map.copyOf(since);
+			final Map<Integer, DualWait> waits = new LinkedHashMap<>(_dualWaits);
+			waits.keySet().retainAll(duals.values());
+			_dualWaits = Map.copyOf(waits);
 		}
-	}
-
-	/** @return when (LivingClock.now) this wished dual was first seen out of stock, 0 while it is in stock or no wish */
-	public long getDualOutSince(int itemId)
-	{
-		return _dualOutSince.getOrDefault(itemId, 0L);
 	}
 
 	/**
-	 * @param itemId a dual
-	 * @param at when it was first seen out of stock, 0 when it is back in stock; ignored for a dual it does not wish for, or one already timed
+	 * How long a wished dual has waited out of stock, in the hunting time its cold looks saw ({@code ColdLife.smithPlans}), not wall time.
+	 * @param town the town of the latest look that found it out of stock: only a look there ends the wait
+	 * @param waitedMs the time out of stock so far
+	 * @param lastLookMs when (LivingClock.now) that latest look was
 	 */
-	public synchronized void setDualOutSince(int itemId, long at)
+	public record DualWait(String town, long waitedMs, long lastLookMs)
 	{
-		final boolean held = _dualOutSince.containsKey(itemId);
-		if ((at > 0L) ? (held || !isWishedDual(itemId)) : !held)
+	}
+
+	/** @return how long this wished dual has waited out of stock, or null while it is in stock or no wish */
+	public DualWait getDualWait(int itemId)
+	{
+		return _dualWaits.get(itemId);
+	}
+
+	/**
+	 * A cold look found this wished dual out of stock in this town: its wait grows by the time since the last such look, at most {@code capMs},
+	 * so a server restart or a hot spell (where no cold look runs) adds one gap between looks at most. The town becomes the wait's.
+	 * @return the time it has waited out of stock now, 0 for a dual it does not wish for
+	 */
+	public synchronized long waitOutOfStock(int itemId, String town, long now, long capMs)
+	{
+		if (!isWishedDual(itemId))
 		{
-			return; // the first time seen out of stock stands until it is back in stock
+			return 0L;
 		}
-		final Map<Integer, Long> since = new LinkedHashMap<>(_dualOutSince);
-		if (at > 0L)
+		final DualWait held = _dualWaits.get(itemId);
+		final long waited = (held == null) ? 0L : (held.waitedMs() + Math.min(capMs, Math.max(0L, now - held.lastLookMs())));
+		setDualWait(itemId, new DualWait(town, waited, now));
+		return waited;
+	}
+
+	/**
+	 * A cold look in this town did not find these wished duals out of stock (made there, no upgrade, or no plan): their waits end, but only the
+	 * waits that belong to this town, so looks at another town's stock never reset a dual waiting on its own town's.
+	 * @param out the duals this look found out of stock
+	 */
+	public synchronized void endDualWaits(String town, Set<Integer> out)
+	{
+		if (_dualWaits.isEmpty())
 		{
-			since.put(itemId, at);
+			return;
 		}
-		else
+		final Map<Integer, DualWait> waits = new LinkedHashMap<>(_dualWaits);
+		if (waits.entrySet().removeIf(entry -> !out.contains(entry.getKey()) && entry.getValue().town().equals(town)))
 		{
-			since.remove(itemId);
+			_dualWaits = Map.copyOf(waits);
 		}
-		_dualOutSince = Map.copyOf(since);
+	}
+
+	/** @param wait the dual's wait, null to end it; ignored for a dual it does not wish for */
+	public synchronized void setDualWait(int itemId, DualWait wait)
+	{
+		if ((wait != null) && !isWishedDual(itemId))
+		{
+			return;
+		}
+		final Map<Integer, DualWait> waits = new LinkedHashMap<>(_dualWaits);
+		if (wait != null)
+		{
+			waits.put(itemId, wait);
+		}
+		else if (waits.remove(itemId) == null)
+		{
+			return;
+		}
+		_dualWaits = Map.copyOf(waits);
 	}
 
 	/** @return the zone it farms adena in for its goal, or null while it levels */
@@ -1649,6 +1690,13 @@ public class ColdBot
 	 */
 	public String getStatsJson()
 	{
+		final Map<String, Integer> wishedDuals;
+		final Map<Integer, DualWait> dualWaits;
+		synchronized (this) // its writers hold the lock: the two are taken together
+		{
+			wishedDuals = _wishedDuals;
+			dualWaits = _dualWaits;
+		}
 		final String decisions = _decisions.toJson();
 		final StringBuilder extra = new StringBuilder();
 		if (getId() > 0L)
@@ -1667,32 +1715,33 @@ public class ColdBot
 		{
 			extra.append(",\"shouts\":").append(_shouts.toJson());
 		}
-		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_signsSeal != 0) || (_signsScore > 0) || (_signsOwed > 0L) || (_festivalPaid > 0) || (_incomeRate > 0.0) || !_wishedDuals.isEmpty())
+		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_signsSeal != 0) || (_signsScore > 0) || (_signsOwed > 0L) || (_festivalPaid > 0) || (_incomeRate > 0.0) || !wishedDuals.isEmpty())
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle + ",\"signsCabal\":" + getSignsCabal() + ",\"signsRound\":" + _signsRound) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + ((_festivalPaid > 0) ? (",\"festivalPaid\":" + _festivalPaid) : "") + ((_incomeRate > 0.0) ? (",\"incomeRate\":" + String.format(Locale.US, "%.1f", _incomeRate)) : "") + wishedDualsJson() + "}");
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle + ",\"signsCabal\":" + getSignsCabal() + ",\"signsRound\":" + _signsRound) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + ((_festivalPaid > 0) ? (",\"festivalPaid\":" + _festivalPaid) : "") + ((_incomeRate > 0.0) ? (",\"incomeRate\":" + String.format(Locale.US, "%.1f", _incomeRate)) : "") + wishedDualsJson(wishedDuals, dualWaits) + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
 	}
 
-	/** @return the wished duals as a counters field ({@code ,"wishedDuals":{"order":61}}), empty for none */
-	private String wishedDualsJson()
+	/** @return the wished duals and their waits out of stock as counters fields ({@code ,"wishedDuals":{"order":61},"dualWaits":{"61":{..}}}), empty for none */
+	private static String wishedDualsJson(Map<String, Integer> wishedDuals, Map<Integer, DualWait> dualWaits)
 	{
-		if (_wishedDuals.isEmpty())
+		if (wishedDuals.isEmpty())
 		{
 			return "";
 		}
 		final StringBuilder json = new StringBuilder(",\"wishedDuals\":{");
-		for (Map.Entry<String, Integer> entry : new java.util.TreeMap<>(_wishedDuals).entrySet())
+		for (Map.Entry<String, Integer> entry : new java.util.TreeMap<>(wishedDuals).entrySet())
 		{
 			json.append((json.charAt(json.length() - 1) == '{') ? "" : ",").append('"').append(entry.getKey()).append("\":").append(entry.getValue());
 		}
 		json.append('}');
-		if (!_dualOutSince.isEmpty())
+		if (!dualWaits.isEmpty())
 		{
-			json.append(",\"dualOutSince\":{");
-			for (Map.Entry<Integer, Long> entry : new java.util.TreeMap<>(_dualOutSince).entrySet())
+			json.append(",\"dualWaits\":{");
+			for (Map.Entry<Integer, DualWait> entry : new java.util.TreeMap<>(dualWaits).entrySet())
 			{
-				json.append((json.charAt(json.length() - 1) == '{') ? "" : ",").append('"').append(entry.getKey()).append("\":").append(entry.getValue());
+				final DualWait wait = entry.getValue();
+				json.append((json.charAt(json.length() - 1) == '{') ? "" : ",").append('"').append(entry.getKey()).append("\":{\"town\":\"").append(wait.town()).append("\",\"waited\":").append(wait.waitedMs()).append(",\"at\":").append(wait.lastLookMs()).append('}');
 			}
 			json.append('}');
 		}
@@ -1727,7 +1776,7 @@ public class ColdBot
 		_festivalPaid = 0;
 		_incomeRate = 0.0;
 		_wishedDuals = Map.of();
-		_dualOutSince = Map.of();
+		_dualWaits = Map.of();
 		setCarry(0, 0L, null);
 		_traits = null;
 		_partners.clear();
@@ -1788,13 +1837,13 @@ public class ColdBot
 						}
 					}
 				}
-				if (counters.get("dualOutSince") instanceof Map<?, ?> since) // none on an older row: the out-of-stock time starts again on the next look
+				if (counters.get("dualWaits") instanceof Map<?, ?> waits) // none on an older row (one with the old dualOutSince start time too): the wait starts again on the next look
 				{
-					for (Map.Entry<?, ?> entry : since.entrySet())
+					for (Map.Entry<?, ?> entry : waits.entrySet())
 					{
-						if ((entry.getKey() instanceof String dual) && dual.matches("\\d{1,9}") && (entry.getValue() instanceof Number at))
+						if ((entry.getKey() instanceof String dual) && dual.matches("\\d{1,9}") && (entry.getValue() instanceof Map<?, ?> wait) && (wait.get("town") instanceof String town) && (wait.get("waited") instanceof Number waited) && (wait.get("at") instanceof Number at))
 						{
-							setDualOutSince(Integer.parseInt(dual), at.longValue());
+							setDualWait(Integer.parseInt(dual), new DualWait(town, Math.max(0L, waited.longValue()), at.longValue()));
 						}
 					}
 				}

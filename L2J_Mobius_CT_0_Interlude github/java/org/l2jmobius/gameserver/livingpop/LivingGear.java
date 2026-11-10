@@ -252,29 +252,6 @@ public final class LivingGear
 	}
 
 	/**
-	 * A row saved before pairs kept their enchant has no record for an item id worn twice, while its live +N copy survived: the live level is
-	 * taken into the record. Only for an id the row wears twice: a single piece without a record lost its enchant for real (a blessed scroll
-	 * failed, or the +N copy of a pair broke).
-	 * @param gear the item ids the row wears
-	 * @param record the row's enchants
-	 * @param live the live character's (PhantomManager.livingEnchantsOf)
-	 * @param allowed the ids that may adopt (ColdBot.pairAdopt: pairs worn when an old row first loaded, not written since); any other is never adopted
-	 * @return the record with the adopted levels (a new map)
-	 */
-	public static Map<Integer, Integer> adoptPairEnchants(List<Integer> gear, Map<Integer, Integer> record, Map<Integer, Integer> live, java.util.Set<Integer> allowed)
-	{
-		final Map<Integer, Integer> out = new java.util.HashMap<>(record);
-		for (Map.Entry<Integer, Integer> entry : live.entrySet())
-		{
-			if ((entry.getValue() > 0) && !out.containsKey(entry.getKey()) && allowed.contains(entry.getKey()) && (java.util.Collections.frequency(gear, entry.getKey()) == 2))
-			{
-				out.put(entry.getKey(), entry.getValue());
-			}
-		}
-		return out;
-	}
-
-	/**
 	 * A piece for sale.
 	 * @param piece the piece
 	 * @param price what it costs

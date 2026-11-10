@@ -39,6 +39,12 @@ public final class ClanHooks
 
 		/** @return the wishes, the crafter's clanmates first */
 		List<GearOrders.Order> clanmatesFirst(ColdBot crafter, List<GearOrders.Order> wishes);
+
+		/** @return the SP a leader keeps from its trainer for its clan's next level (FPC-439) */
+		default long leaderSpToKeep(ColdBot bot)
+		{
+			return 0L;
+		}
 	}
 
 	private static volatile Hooks HOOKS;
@@ -60,6 +66,12 @@ public final class ClanHooks
 		{
 			hooks.clanKeeps(bot, context, held, keep);
 		}
+	}
+
+	public static long leaderSpToKeep(ColdBot bot)
+	{
+		final Hooks hooks = HOOKS;
+		return ((hooks == null) || (bot.getClanId() == 0L)) ? 0L : hooks.leaderSpToKeep(bot);
 	}
 
 	public static boolean giveOutgrown(ColdBot bot, int itemId, ColdLife.Context context)

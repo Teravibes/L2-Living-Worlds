@@ -801,6 +801,23 @@ public final class ColdQuest
 		return next(data, state, bag, worth);
 	}
 
+	/**
+	 * A stalled quest finished without walking the rest of it (FPC-434): its reward, as its last task gives it, and the place after it
+	 * (the next quest of the run, or done).
+	 * @param worth what a reward is worth to the bot (NaN: cannot tell), or null to take the first
+	 * @return the new place, or a no-op advance when the state is done or its quest has no plan
+	 */
+	public static Advance skip(Data data, State state, ToDoubleFunction<Reward> worth)
+	{
+		final Plan plan = ((state == null) || state.finished()) ? null : data.plan(state.quests().get(0));
+		if ((plan == null) || plan.tasks().isEmpty())
+		{
+			return new Advance(state, 0, 0, 0);
+		}
+		final Map<Integer, Integer> bag = new HashMap<>(state.bag());
+		return next(data, new State(state.quests(), plan.tasks().size() - 1, bag), new HashMap<>(bag), worth);
+	}
+
 	/** The next task, or the next quest after the last task (which gives the reward, the best of a choice). */
 	private static Advance next(Data data, State state, Map<Integer, Integer> bag, ToDoubleFunction<Reward> worth)
 	{

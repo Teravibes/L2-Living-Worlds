@@ -1,0 +1,41 @@
+# lines/chat.general.txt
+warm | gg to anyone still grinding out there :)
+warm | my {race} really picked a hard life lol
+warm | some days the drops are worth every death
+warm | new buffs always put me in a better mood
+warm | feels like ive been chasing exp forever haha
+warm | {class} is more fun than i expected
+warm | finally seeing progress at {level} :D
+warm | i still get excited by a nice drop
+quiet | more exp needed
+quiet | back to game
+quiet | buffs running out
+quiet | checking my gear
+quiet | not much adena
+quiet | still grinding
+quiet | lost some exp
+quiet | all good
+blunt | lag always hits at the worst moment
+blunt | why do shots disappear so quickly
+blunt | another death to a stupid mistake
+blunt | i hate getting pked during a hunt
+blunt | some ppl need to learn aggro
+blunt | this grind is making me lose patience
+blunt | nothing drops when i actually need it
+blunt | my gear never feels good enough
+polite | i hope your hunts are going well
+polite | its a pleasure to see the world so busy
+polite | im glad i chose the {class} path
+polite | taking my time with each new skill
+polite | its wise to keep a SoE nearby
+polite | im looking forward to better equipment
+polite | thankfully i have enough buffs today
+polite | wishing everyone a safe return to town
+any | forgot to put my shots on again
+any | my next class change feels far away
+any | wonder which zone is quiet today
+any | spent too long comparing gear grades
+any | my clan chat went silent suddenly
+any | just realized my inventory is full
+any | still deciding whether to hunt or rest
+any | is it normal to miss every attack today

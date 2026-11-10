@@ -47,6 +47,7 @@ public class FakePlayerChatParsingTest
 	public static void main(String[] args)
 	{
 		testPartyOfferAnswer();
+		testLivingPartyPromises();
 		testTradeQuantity();
 		testTradeUnitPrice();
 		testSpokenQuantity();
@@ -355,6 +356,43 @@ public class FakePlayerChatParsingTest
 		truth(FakePlayerChatParsing.partyOfferAnswer("where are you?") == 0, "a question is unclear");
 		truth(FakePlayerChatParsing.partyOfferAnswer("sure but later") == 0, "yes and no together is unclear");
 		truth(FakePlayerChatParsing.partyOfferAnswer(null) == 0, "null is unclear");
+	}
+
+	private static void testLivingPartyPromises()
+	{
+		// FPC-436: what a player answers to a living bot's group offer.
+		truth(FakePlayerChatParsing.livingOfferAnswer("im in dion near the wh") == 1, "saying where you are is a yes");
+		truth(FakePlayerChatParsing.livingOfferAnswer("im at giran gk") == 1, "im at giran gk is a yes");
+		truth(FakePlayerChatParsing.livingOfferAnswer("ill come to u") == 1, "ill come to u is a yes");
+		truth(FakePlayerChatParsing.livingOfferAnswer("nah ill come to u") == 1, "coming to the bot wins over a stray no");
+		truth(FakePlayerChatParsing.livingOfferAnswer("come to me") == 1, "come to me is a yes");
+		truth(FakePlayerChatParsing.livingOfferAnswer("no thanks") == -1, "no thanks is still a no");
+		truth(FakePlayerChatParsing.livingOfferAnswer("anyone else around?") == 0, "another question is unclear");
+		truth(FakePlayerChatParsing.comesToBot("ill come to you"), "ill come to you comes to the bot");
+		truth(FakePlayerChatParsing.comesToBot("I'll come"), "I'll come comes to the bot");
+		truth(FakePlayerChatParsing.comesToBot("omw"), "the player's omw comes to the bot");
+		truth(FakePlayerChatParsing.comesToBot("stay there, im coming to u"), "stay there comes to the bot");
+		truth(!FakePlayerChatParsing.comesToBot("come to me"), "come to me asks the bot to come");
+		truth(!FakePlayerChatParsing.comesToBot("ill go afk for a bit"), "going afk is not coming to the bot");
+		truth(!FakePlayerChatParsing.comesToBot("i cant come"), "i cant come is not coming");
+		truth(!FakePlayerChatParsing.comesToBot("sure inv me"), "a plain yes is not coming to the bot");
+		// FPC-435: a bot's line that promises to come or to invite.
+		truth(FakePlayerChatParsing.promisesToCome("omw"), "omw promises");
+		truth(FakePlayerChatParsing.promisesToCome("k ill meet u at wh there"), "meet u at wh promises");
+		truth(FakePlayerChatParsing.promisesToCome("on my way to you"), "on my way to you promises");
+		truth(FakePlayerChatParsing.promisesToCome("coming to u, 5 min"), "coming to u promises");
+		truth(FakePlayerChatParsing.promisesToCome("sure, sending inv"), "sending inv promises");
+		truth(FakePlayerChatParsing.promisesToCome("ill send u an invite"), "ill send u an invite promises");
+		truth(FakePlayerChatParsing.promisesToCome("ill inv u"), "ill inv u promises");
+		truth(FakePlayerChatParsing.promisesToCome("be right there"), "be right there promises");
+		truth(!FakePlayerChatParsing.promisesToCome("omw to giran to sell loot"), "its own errand is no promise");
+		truth(!FakePlayerChatParsing.promisesToCome("me, 22 bd, inv?"), "asking for an invite is no promise");
+		truth(!FakePlayerChatParsing.promisesToCome("hunting in cruma rn"), "saying what it does is no promise");
+		truth(!FakePlayerChatParsing.promisesToCome("siege coming this week"), "a siege coming is no promise");
+		truth(!FakePlayerChatParsing.promisesToCome(null), "null is no promise");
+		truth(FakePlayerChatParsing.isMeetUpAsk("where r u?"), "where r u asks to meet");
+		truth(FakePlayerChatParsing.isMeetUpAsk("meet me at the wh"), "meet me asks to meet");
+		truth(!FakePlayerChatParsing.isMeetUpAsk("what lvl are you"), "a level question does not ask to meet");
 	}
 
 	private static void testCountBefore()

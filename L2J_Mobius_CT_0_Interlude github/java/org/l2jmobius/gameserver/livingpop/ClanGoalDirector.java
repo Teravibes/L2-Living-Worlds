@@ -179,7 +179,7 @@ final class ClanGoalDirector
 		final int clanId = clan.getId();
 		final long reserve = reserve(clan, entry);
 		ClanGoals.Goal goal = ClanGoals.assess(saved, clan.getWarehouse().getAdena(), reserve, settings);
-		if ((saved.allowance() >= 0L) && (goal.allowance() > saved.allowance()))
+		if ((saved.allowance() >= 0L) && (saved.spent() > 0L) && (goal.allowance() > saved.allowance())) // an unspent goal follows the treasury quietly (FPC-439)
 		{
 			_ledger.log(clanId, now, "Raised the budget for " + describe(goal, members, host.raids()) + " to " + DecisionLog.num(goal.allowance()) + " adena after new income");
 		}
@@ -387,6 +387,13 @@ final class ClanGoalDirector
 		return (budget > 0L) && !ClanGoals.cheapest(sellers(clan, itemId, 1, 0L, host), 1, budget, ClanGoals.fairCap(host.traderPrice(itemId), settings)).isEmpty();
 	}
 
+	/** @return whether someone sells one of the item within what a new goal may spend from the treasury now */
+	private boolean affordable(Clan clan, ClanRules.Entry entry, int itemId, long shopPrice, Host host, ClanGoals.Settings settings)
+	{
+		final long budget = ClanGoals.budget(clan.getWarehouse().getAdena(), reserve(clan, entry), settings);
+		return (budget > 0L) && !ClanGoals.cheapest(sellers(clan, itemId, 1, shopPrice, host), 1, budget, ClanGoals.fairCap(host.traderPrice(itemId), settings)).isEmpty();
+	}
+
 	/** @return whether a member carries the item (it hands it in to the warehouse on the next pass) */
 	private static boolean memberHolds(List<ColdBot> members, int itemId)
 	{
@@ -414,7 +421,8 @@ final class ClanGoalDirector
 				for (ColdBot member : weakestFirst(members, life))
 				{
 					final LivingGear.Change wish = ColdLife.clanWish(member, life);
-					if ((wish != null) && !_ledger.resting(clan.getId(), kind, wish.piece().itemId(), member.getId(), now))
+					// Only a piece the treasury can pay for now (FPC-439): a wish above what a goal may spend would wait unbought until it is dropped.
+					if ((wish != null) && !_ledger.resting(clan.getId(), kind, wish.piece().itemId(), member.getId(), now) && ((sharedPiece(clan, wish.piece().itemId()) != 0) || affordable(clan, entry, wish.piece().itemId(), wish.price(), host, settings)))
 					{
 						return new ClanGoals.Goal(kind, wish.piece().itemId(), 0, member.getId(), now, 0, 1);
 					}

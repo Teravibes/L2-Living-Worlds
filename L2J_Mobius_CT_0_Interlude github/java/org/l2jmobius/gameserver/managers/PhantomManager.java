@@ -4396,7 +4396,8 @@ public class PhantomManager implements IXmlReader
 	 *            enchanted chest included)
 	 * @param sell whether to turn the leftovers into loot value (an enchanted piece taken off goes at +0, as cold forgets a replaced piece's +N:
 	 *            ColdBot.keepEnchants)
-	 * @param liveEnchants false for a real player's character on autopilot: worn and bagged pieces are all weighed at +0, as on main
+	 * @param liveEnchants false for a real player's character on autopilot: worn and bagged pieces are all weighed at +0, as on main, except that
+	 *            its enchanted piece is never taken off for a +0 one nor sold (owner, Nov 9 2026: LivingGear.pilotMaySwap, pilotSells)
 	 * @return what it put on and what the rest is worth
 	 */
 	public LivingBag livingReviewBag(Player phantom, LivingGear.Items raw, IntPredicate wearable, LivingPicker picker, boolean sell, boolean liveEnchants)
@@ -4411,7 +4412,6 @@ public class PhantomManager implements IXmlReader
 		while (progress)
 		{
 			progress = false;
-			final Map<LivingGear.Slot, Integer> gear = livingGearOf(phantom);
 			final Map<Integer, Integer> wornEnchants = liveEnchants ? livingEnchantsOf(phantom) : Map.of();
 			final LivingGear.Items items = ColdLife.withEnchants(wornEnchants, raw); // what it wears, at the live levels (a pair's +N counts once); a pilot's at +0
 			final List<LivingGear.Piece> found = new ArrayList<>();
@@ -4428,23 +4428,41 @@ public class PhantomManager implements IXmlReader
 					}
 				}
 			}
-			final List<LivingGear.Change> best = picker.pick(gear, found, items); // the first change is put on; the next pass weighs the live gear again
-			if (best.isEmpty())
-			{
-				break;
-			}
-			final LivingGear.Change change = best.get(0);
-			// The bagged copy it weighed (never a worn twin of the same id, or one item ends up in two slots).
+			LivingGear.Change change = null;
 			Item item = null;
-			for (int i = 0; i < found.size(); i++)
+			while (!found.isEmpty())
 			{
-				if (found.get(i) == change.piece())
+				final List<LivingGear.Change> best = picker.pick(livingGearOf(phantom), found, items); // the first change is put on; the next pass weighs the live gear again (a fresh map: the picker fills it in)
+				if (best.isEmpty())
 				{
-					item = foundItems.get(i);
 					break;
 				}
+				change = best.get(0);
+				// The bagged copy it weighed (never a worn twin of the same id, or one item ends up in two slots).
+				item = null;
+				int index = -1;
+				for (int i = 0; i < found.size(); i++)
+				{
+					if (found.get(i) == change.piece())
+					{
+						item = foundItems.get(i);
+						index = i;
+						break;
+					}
+				}
+				if ((item == null) || liveEnchants || livingPilotMaySwap(phantom, change, item))
+				{
+					break;
+				}
+				// A real player's character on autopilot never takes its enchanted piece off for a +0 one (owner, Nov 9 2026): that find is left
+				// in the bag and the rest are weighed again. shortcut: a ring or earring that would replace a worn +N copy is not tried against
+				// the other ring or earring slot, until a pilot's pick-up needs it.
+				found.remove(index);
+				foundItems.remove(index);
+				change = null;
+				item = null;
 			}
-			if (item == null)
+			if ((change == null) || (item == null))
 			{
 				break;
 			}
@@ -4480,6 +4498,10 @@ public class PhantomManager implements IXmlReader
 				if (item.isEquipped() || CursedWeaponsManager.getInstance().isCursed(item.getId()) || (item.getId() == Inventory.ADENA_ID) || item.isQuestItem() || !item.getTemplate().isSellable() || (item.getTemplate().getReferencePrice() <= 0) || isLivingSupply(phantom, item) || (phantom.isCursedWeaponEquipped() && isWeaponOrShield(item.getTemplate())))
 				{
 					continue;
+				}
+				if (!liveEnchants && !LivingGear.pilotSells(item.getEnchantLevel()))
+				{
+					continue; // a real player's character on autopilot: its enchanted piece stays in its inventory, as the player's own item would (owner, Nov 9 2026)
 				}
 				loot += (item.getTemplate().getReferencePrice() / 2L) * item.getCount();
 				sold++;
@@ -4650,6 +4672,31 @@ public class PhantomManager implements IXmlReader
 		final int shotId = livingShotIdFor(phantom, weapon.getCrystalType(), weapon.isMagicWeapon());
 		final ItemTemplate arrow = (weapon.getItemType() == WeaponType.BOW) ? findArrow(weapon.getCrystalType()) : null;
 		return (id == shotId) || ((arrow != null) && (id == arrow.getId()));
+	}
+
+	/**
+	 * Whether a real player's character on autopilot may make a pick-up change (LivingGear.pilotMaySwap): every worn piece it takes off (the
+	 * change's removed ids: its slot's piece, legs under a full-body chest, a shield under a two-handed weapon) is checked at its live level,
+	 * the lower copy of an id worn twice (that copy is the one taken off: LivingGear.takeTwinOff).
+	 */
+	private static boolean livingPilotMaySwap(Player phantom, LivingGear.Change change, Item bagged)
+	{
+		for (int id : change.removed())
+		{
+			int lowest = Integer.MAX_VALUE;
+			for (Item worn : phantom.getInventory().getItems())
+			{
+				if (worn.isEquipped() && (worn.getId() == id))
+				{
+					lowest = Math.min(lowest, worn.getEnchantLevel());
+				}
+			}
+			if ((lowest != Integer.MAX_VALUE) && !LivingGear.pilotMaySwap(lowest, bagged.getEnchantLevel()))
+			{
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/** The paperdoll slot of a gear slot, or -1 for the weapon (which simply replaces). */

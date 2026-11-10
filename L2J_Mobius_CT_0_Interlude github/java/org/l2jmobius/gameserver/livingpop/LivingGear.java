@@ -261,6 +261,29 @@ public final class LivingGear
 	}
 
 	/**
+	 * A real player's character on autopilot picks up as on main, with one exception (owner, Nov 9 2026): its enchanted (+N) piece is never
+	 * taken off for a +0 one (PhantomManager.livingReviewBag).
+	 * @param wornEnchant the live level of the worn copy that would come off (the lower one of two copies of the id)
+	 * @param bagEnchant the bagged piece's live level
+	 * @return whether the pilot may make the swap
+	 */
+	public static boolean pilotMaySwap(int wornEnchant, int bagEnchant)
+	{
+		return (wornEnchant <= 0) || (bagEnchant > 0);
+	}
+
+	/**
+	 * A real player's character on autopilot sells its bagged loot as on main, except an enchanted (+N) piece (owner, Nov 9 2026): that stays
+	 * in its inventory, as a real player's own item would (PhantomManager.livingReviewBag).
+	 * @param enchant the bagged piece's live level
+	 * @return whether its pick-up may sell it
+	 */
+	public static boolean pilotSells(int enchant)
+	{
+		return enchant <= 0;
+	}
+
+	/**
 	 * A piece for sale.
 	 * @param piece the piece
 	 * @param price what it costs

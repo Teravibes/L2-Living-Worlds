@@ -4066,6 +4066,13 @@ public class LivingTravelTest
 			check("an autopilot pilot wears a same-grade heavy chest with a better base that the table ranks lower, as on main (no chest filter)", (pilotPick.size() == 1) && (pilotPick.get(0).piece() == heavyFound) && (pilotPick.get(0).slot() == LivingGear.Slot.CHEST));
 			check("(the pilot's pick-up is main's: the same changes)", pilotPick.equals(mainPick));
 			check("(the gear rules alone would leave it off: the filter a pilot no longer gets)", !GearRules.chestAllowed(LivingGear.decode("chest:70"), heavyFound, new GearRules.Wearer(GearRules.Role.HEAVY, false), 25, rules, heavyTable, heavyLive));
+			// The one exception (owner, Nov 9 2026): a pilot's enchanted piece is never taken off for a +0 one, nor sold.
+			check("main's pick-up would take a pilot's worn chest off for the better-base +0 chest", pilotPick.get(0).removed().contains(70));
+			check("a pilot wearing that chest at +3 keeps it over the better-base +0 chest", !LivingGear.pilotMaySwap(3, 0));
+			check("a pilot still swaps a +0 piece exactly as main does", LivingGear.pilotMaySwap(0, 0) && LivingGear.pilotMaySwap(0, 2));
+			check("(a +N find may replace a +N piece: the old one is kept in the bag, never sold)", LivingGear.pilotMaySwap(3, 1));
+			check("a pilot's bagged +2 piece is not sold", !LivingGear.pilotSells(2));
+			check("(its +0 loot sells as on main)", LivingGear.pilotSells(0));
 		}
 		finally
 		{

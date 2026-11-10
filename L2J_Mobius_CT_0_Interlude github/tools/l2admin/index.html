@@ -1160,13 +1160,14 @@ const PANELS = [
       {key:"GearSlots", label:"Gear per slot", type:"bool", default:"True", short:"Buy and wear gear piece by piece.", help:"Bots buy and wear gear piece by piece and wear better drops."},
       {key:"GearTrade", label:"Buy gear shops do not sell", type:"bool", default:"False", short:"At reference price, as if from a player.", help:"Gear no town shop sells is bought at its reference price as if from another player; the adena leaves the world. Off: better gear comes only from drops, raids and the bot crafters."},
       {key:"GearTradeCraftable", label:"Bought gear includes crafted", type:"bool", default:"False", short:"Off: crafter-made gear is ordered instead.", help:"With buying gear shops do not sell on: off stops selling a piece once a bot crafter other than the buyer can make it, so hunters order it from the crafters; on sells everything."},
-      {key:"StrifeContestDays", label:"Seal of Strife contest", type:"int", default:"7", unit:"days", short:"How long one contest runs.", help:"With SevenSignsNoSchedule on, the Seven Signs never close on their own, so bots and players contest the Seal of Strife: every seal stone traded for Ancient Adena at a priest counts for its side, and the side ahead when a contest ends holds Strife for the next one. Strife changes the gates' defence in the bots' sieges. Average or Total scoring is StrifeContestScoring in module.ini."},
+      {key:"ZoneMoneyWeight", label:"Adena vs experience in zone choice", type:"float", default:"0.6", short:"How much the greediest bot weighs adena.", help:"Cold sim 4.0 bots pick where to hunt by experience and adena an hour, each weighed by the bot's greed trait. This is the share adena gets for the greediest bot (greed 100); a bot with greed 50 gets half. A Seven Signs member's seal stones count as the Ancient Adena they trade for. 0 = zone choice by experience only (farming for a goal still reads the adena)."},
       {key:"NoGradeSoulshots", label:"Shots before D grade", type:"bool", default:"False", short:"Off: no soulshots bought at levels 1-19.", help:"No-grade soulshots cost about what a kill drops, so by default a bot buys none before D grade (it still fires the newbie reward's) and carries only a few potions (NoGradePotionStock). On: it buys them as before."},
       {key:"TestShotsAtCost", label:"Test: shots at cost", type:"bool", default:"False", short:"Testing: bots buy any shots in town at their price.", help:"For tests only. On: every bot buys whatever shots it fires (D to S too) in town at their price, so a test is not slowed by bots hunting without shots. Off: D and better shots come only from the crafters' shop stock, and a bot hunts without them while nobody sells them."},
       {key:"GearRules", label:"Gear rules", type:"bool", default:"False", short:"Weapon, then armor, then jewelry, one list a visit.", help:"ON: each town visit a bot buys from one shopping list: weapon first, then armor (chests ranked by role), then jewelry. Weapon and armor only at its own grade, jewelry one grade lower at most, small steps priced after resale, ties to the piece that pays back soonest, and outgrown pieces go to the town trader for other bots to buy. OFF (default): the planner as before (gear milestone, payback, then any stat upgrade)."},
       {key:"GearJewelrySharePercent", parent:"GearRules", label:"Jewelry budget share", type:"int", default:"10", unit:"%", short:"Most a jewelry step may cost.", help:"After its first set, a jewelry step costs at most this share of what a bot can spend on gear."},
       {key:"GearHorizonLevels", parent:"GearRules", label:"No buys before next grade", type:"int", default:"3", unit:"levels", short:"Levels before a grade with no weapon or armor buys.", help:"This many levels before its next grade a bot buys no weapon or armor that grade replaces, unless the piece is cheap (see small share)."},
       {key:"GearSmallSharePercent", parent:"GearRules", label:"Small buy share", type:"int", default:"10", unit:"%", short:"Cheap enough to buy anyway.", help:"Before its next grade a piece costing at most this share of the gear budget is still bought."},
+      {key:"StrifeContestDays", label:"Seal of Strife contest", type:"int", default:"7", unit:"days", short:"How long one contest runs.", help:"With SevenSignsNoSchedule on, the Seven Signs never close on their own, so bots and players contest the Seal of Strife: every seal stone traded for Ancient Adena at a priest counts for its side, and the side ahead when a contest ends holds Strife for the next one. Strife changes the gates' defence in the bots' sieges. Average or Total scoring is StrifeContestScoring in module.ini."},
       {heading:"Monitor"},
       {key:"SnapshotIntervalSeconds", label:"Monitor update", type:"int", default:"5", unit:"sec", short:"Lower is fresher.", help:"How often the server writes what the Living Population monitor shows. Lower is fresher."},
     ]},
@@ -1633,6 +1634,7 @@ const state = {
 "CreateKnightUnitCost":"10000",
 "CreateRoyalGuardCost":"5000",
 "FestivalOfDarknessWin":"200",
+"FestivalPayOnCompletion":"True",
 "FortressBloodOathCount":"1",
 "FortressExpRegenerationFeeLvl1":"9000",
 "FortressExpRegenerationFeeLvl2":"10000",
@@ -1661,6 +1663,7 @@ const state = {
 "KnightsEpaulettePoints":"20",
 "LooseCastlePoints":"3000",
 "LooseFortPoints":"0",
+"MammonAlwaysSpawned":"True",
 "OuterDoorUpgradePriceLvl2":"3000000",
 "OuterDoorUpgradePriceLvl3":"4000000",
 "OuterDoorUpgradePriceLvl5":"5000000",
@@ -2821,6 +2824,7 @@ const state = {
 "BirthSpreadHours":"0",
 "BlessedSpiritshotDamage":"2.0",
 "BlessedSpiritshotShare":"0.0",
+"BotFestival":"True",
 "BotFishingChampionshipCatches":"20",
 "BotFishingMinutes":"60",
 "BotFishingPercent":"5",
@@ -2909,6 +2913,7 @@ const state = {
 "LivingShoutRecruitHours":"3",
 "LivingShoutRecruitWorldGapMinutes":"10",
 "LivingShouts":"True",
+"MammonVisits":"True",
 "MaxActiveQuests":"3",
 "MaxDeathFactor":"4",
 "MaxKillsPerMinute":"24",
@@ -3058,6 +3063,7 @@ const state = {
 "ZoneExtraMonsterChances":"0.15, 0.075, 0.04, 0.02, 0.01",
 "ZoneFightRisk":"0.002",
 "ZoneHpDeaths":"True",
+"ZoneMoneyWeight":"0.6",
 "ZoneRangedWalk":"0.5",
 "ZoneRest":"True",
 "ZoneRotationTtk":"True",
@@ -3462,7 +3468,7 @@ const LP_TOWN_ACTIVITIES = ["in_town", "afk", "walking_to_town", "escaping", "to
 const LP_ACTIVITY_WORDS = {
   hunting: "Hunting", resting: "Resting in the field", in_town: "In town", afk: "AFK in town",
   walking_to_town: "Walking to town", escaping: "Casting Scroll of Escape", to_zone: "Heading to a hunting ground",
-  dead: "Recovering from a death"
+  dead: "Recovering from a death", mammon: "Walking to the Blacksmith of Mammon"
 };
 function lpCat(b){
   if (b.hot) return "hot";
@@ -4255,11 +4261,11 @@ function lpDetailHtml(b){
     '<p class="lp-muted lp-pos">Position ' + (b.x != null ? lpNum(b.x) + ", " + lpNum(b.y) + ", " + lpNum(b.z) : "-") + ' &#183; id ' + escapeHtml(String(b.id)) + '</p>' +
   '</div>';
 }
-// A bot's four traits (0 to 100) as labelled bars.
+// A bot's traits (0 to 100) as labelled bars.
 function lpTraitsHtml(t){
   if (!t) return '';
   const row = (label, v) => '<div class="lp-trait"><span>' + label + '</span><i><b style="width:' + Math.max(0, Math.min(100, Number(v) || 0)) + '%"></b></i><em>' + escapeHtml(String(Number(v) || 0)) + '</em></div>';
-  return '<div class="lp-traits">' + row("Sociability", t.sociability) + row("Ambition", t.ambition) + row("Loyalty", t.loyalty) + row("Aggression", t.aggression) + '</div>';
+  return '<div class="lp-traits">' + row("Sociability", t.sociability) + row("Ambition", t.ambition) + row("Loyalty", t.loyalty) + row("Aggression", t.aggression) + (t.greed != null ? row("Greed", t.greed) : '') + '</div>';
 }
 // The bots it partied with most, with the number of runs together.
 function lpPartnersHtml(list){

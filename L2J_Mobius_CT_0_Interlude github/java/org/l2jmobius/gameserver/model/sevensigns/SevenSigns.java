@@ -404,6 +404,30 @@ public class SevenSigns
 				AutoSpawnHandler.getInstance().setSpawnActive(spawnInst, false);
 			}
 		}
+		
+		// Permanent Mammon: the Blacksmith and the Merchant stay spawned (and keep their hourly move) whatever the period; the code above only switched them off.
+		if (FeatureConfig.ALT_MAMMON_ALWAYS)
+		{
+			for (AutoSpawnInstance mammonSpawn : new AutoSpawnInstance[]
+			{
+				merchantSpawn,
+				blacksmithSpawn
+			})
+			{
+				if (mammonSpawn != null)
+				{
+					if (!NpcConfig.ANNOUNCE_MAMMON_SPAWN)
+					{
+						mammonSpawn.setBroadcast(false);
+					}
+					
+					if (!AutoSpawnHandler.getInstance().getAutoSpawnInstance(mammonSpawn.getObjectId(), true).isSpawnActive())
+					{
+						AutoSpawnHandler.getInstance().setSpawnActive(mammonSpawn, true);
+					}
+				}
+			}
+		}
 	}
 	
 	public static SevenSigns getInstance()

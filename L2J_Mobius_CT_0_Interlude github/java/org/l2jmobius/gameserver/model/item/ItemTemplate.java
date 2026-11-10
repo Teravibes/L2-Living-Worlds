@@ -794,6 +794,44 @@ public abstract class ItemTemplate extends ListenersContainer
 		return (_preConditions != null) && !_preConditions.isEmpty();
 	}
 	
+	/**
+	 * @return whether wearing it needs a clan rank (a pledgeClass condition, alone or inside an "and"): a social gate the living bots never count as met
+	 */
+	public boolean hasPledgeClassGate()
+	{
+		if (_preConditions == null)
+		{
+			return false;
+		}
+		for (Condition condition : _preConditions)
+		{
+			if (pledgeGated(condition))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+	
+	private static boolean pledgeGated(Condition condition)
+	{
+		if (condition instanceof org.l2jmobius.gameserver.model.conditions.ConditionPlayerPledgeClass)
+		{
+			return true;
+		}
+		if (condition instanceof org.l2jmobius.gameserver.model.conditions.ConditionLogicAnd and)
+		{
+			for (Condition part : and.conditions)
+			{
+				if (pledgeGated(part))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+	
 	public boolean isQuestItem()
 	{
 		return _questItem;

@@ -79,7 +79,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	private final Map<String, List<LivingGear.Offer>> _offers = new ConcurrentHashMap<>();
 	private volatile TradeBlock _tradeBlocked = (id, buyer) -> false;
 	private volatile TradeBlock _orderable = (id, buyer) -> false;
-	private volatile Map<Integer, List<LivingGear.Unseal>> _unseals; // sealed piece -> Mammon's unsealings (one per armor type for some), built on first use
+	private volatile Map<Integer, List<LivingGear.Unseal>> _unsealsBySealed; // sealed piece -> Mammon's unsealings (one per armor type for some), built on first use
 	private final Map<String, List<LivingGear.Offer>> _wishOffers = new ConcurrentHashMap<>(); // per town, with GearTrade off
 	private final Map<Integer, LivingGear.Fit> _fits = new ConcurrentHashMap<>();
 	private volatile List<LivingGear.Piece> _tradePool;
@@ -224,6 +224,123 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	{
 		final LivingGear.Piece piece = piece(itemId);
 		return ((piece != null) && piece.shadow()) ? ItemData.getInstance().getTemplate(itemId).getDuration() : 0;
+	}
+
+	private volatile List<MammonRules.Unseal> _unseals;
+	private volatile List<MammonRules.Good> _goods;
+
+	/** @return the Blacksmith of Mammon's unsealings, read from his multisell lists once (a sealed piece and Ancient Adena for the same piece unsealed) */
+	@Override
+	public List<MammonRules.Unseal> unseals()
+	{
+		List<MammonRules.Unseal> out = _unseals;
+		if (out == null)
+		{
+			final List<MammonRules.Unseal> read = new ArrayList<>();
+			for (ListContainer list : MultisellData.getInstance().getLists())
+			{
+				if ((list.getNpcsAllowed() == null) || !list.getNpcsAllowed().contains(MammonRules.BLACKSMITH))
+				{
+					continue;
+				}
+				for (Entry entry : list.getEntries())
+				{
+					// A sealed piece and Ancient Adena for the piece unsealed; the list that puts a seal back (its product is a sealed piece) is left out.
+					if ((entry.getIngredients().size() != 2) || (entry.getProducts().size() != 1) || (entry.getIngredients().get(1).getItemId() != SevenSignsRules.ANCIENT_ADENA) || !sealed(entry.getIngredients().get(0).getItemId()) || sealed(entry.getProducts().get(0).getItemId()))
+					{
+						continue;
+					}
+					read.add(new MammonRules.Unseal(entry.getIngredients().get(0).getItemId(), entry.getProducts().get(0).getItemId(), entry.getIngredients().get(1).getItemCount()));
+				}
+			}
+			out = List.copyOf(read);
+			_unseals = out;
+		}
+		return out;
+	}
+
+	private static boolean sealed(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		return (item != null) && item.getName().startsWith("Sealed ");
+	}
+
+	/** @return what the Merchant of Mammon sells, read from his multisell once (Ancient Adena, and Blank Scrolls for the scrolls) */
+	@Override
+	public List<MammonRules.Good> merchantGoods()
+	{
+		List<MammonRules.Good> out = _goods;
+		if (out == null)
+		{
+			final List<MammonRules.Good> read = new ArrayList<>();
+			for (ListContainer list : MultisellData.getInstance().getLists())
+			{
+				if ((list.getNpcsAllowed() == null) || !list.getNpcsAllowed().contains(MammonRules.MERCHANT))
+				{
+					continue;
+				}
+				for (Entry entry : list.getEntries())
+				{
+					if (entry.getProducts().size() != 1)
+					{
+						continue;
+					}
+					long aa = 0L;
+					long extra = 0L;
+					for (org.l2jmobius.gameserver.model.multisell.Ingredient part : entry.getIngredients())
+					{
+						final ItemTemplate item = ItemData.getInstance().getTemplate(part.getItemId());
+						if (part.getItemId() == SevenSignsRules.ANCIENT_ADENA)
+						{
+							aa += part.getItemCount();
+						}
+						else
+						{
+							extra += (long) part.getItemCount() * ((item == null) ? 0L : item.getReferencePrice());
+						}
+					}
+					final ItemTemplate product = ItemData.getInstance().getTemplate(entry.getProducts().get(0).getItemId());
+					if (product != null)
+					{
+						read.add(new MammonRules.Good(product.getId(), product.getName(), aa, extra, product.getReferencePrice()));
+					}
+				}
+			}
+			out = List.copyOf(read);
+			_goods = out;
+		}
+		return out;
+	}
+
+	@Override
+	public long ancientAdenaPrice()
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(SevenSignsRules.ANCIENT_ADENA);
+		return (item == null) ? 0L : Math.max(0L, item.getReferencePrice());
+	}
+
+	/**
+	 * The rule behind the live body's {@code canEquip} (PhantomManager): the item is equipable and its own equip conditions pass. Every condition on the Blacksmith's
+	 * products but a clan rank is all five races, which any living body meets, so a piece with no clan rank gate is worn by the body, and one with a gate is not.
+	 */
+	@Override
+	public boolean bodyCanEquip(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		return (item != null) && item.isEquipable() && !item.hasPledgeClassGate();
+	}
+
+	/** @return whether the bot economy already buys this item: a shot, a potion or a recipe (gear is judged by what wearing it gains) */
+	@Override
+	public boolean mammonWanted(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		if (item == null)
+		{
+			return false;
+		}
+		final org.l2jmobius.gameserver.model.item.type.ActionType action = item.getDefaultAction();
+		return (item.getItemType() == org.l2jmobius.gameserver.model.item.type.EtcItemType.POTION) || (item.getItemType() == org.l2jmobius.gameserver.model.item.type.EtcItemType.RECIPE) || (action == org.l2jmobius.gameserver.model.item.type.ActionType.SOULSHOT) || (action == org.l2jmobius.gameserver.model.item.type.ActionType.SPIRITSHOT);
 	}
 
 	/** The shadow weapons each town's exchange gives, by town and coupon. */
@@ -425,7 +542,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	@Override
 	public List<LivingGear.Unseal> unseals(int itemId)
 	{
-		Map<Integer, List<LivingGear.Unseal>> map = _unseals;
+		Map<Integer, List<LivingGear.Unseal>> map = _unsealsBySealed;
 		if (map == null)
 		{
 			map = new HashMap<>();
@@ -470,7 +587,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 			final Map<Integer, List<LivingGear.Unseal>> frozen = new HashMap<>();
 			map.forEach((sealedId, list) -> frozen.put(sealedId, List.copyOf(list)));
 			map = Map.copyOf(frozen);
-			_unseals = map;
+			_unsealsBySealed = map;
 		}
 		return map.getOrDefault(itemId, List.of());
 	}

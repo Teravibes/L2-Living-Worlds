@@ -153,8 +153,10 @@ public class FeatureConfig
 	public static double ALT_SIEGE_DAWN_GATES_MDEF_MULT;
 	public static double ALT_SIEGE_DUSK_GATES_MDEF_MULT;
 	public static boolean ALT_STRICT_SEVENSIGNS;
+	public static boolean ALT_MAMMON_ALWAYS;
 	public static boolean ALT_SEVENSIGNS_LAZY_UPDATE;
 	public static boolean ALT_SEVENSIGNS_NO_SCHEDULE;
+	public static boolean FESTIVAL_PAY_ON_COMPLETION;
 	public static int SSQ_DAWN_TICKET_QUANTITY;
 	public static int SSQ_DAWN_TICKET_PRICE;
 	public static int SSQ_DAWN_TICKET_BUNDLE;
@@ -335,8 +337,10 @@ public class FeatureConfig
 		ALT_SIEGE_DAWN_GATES_MDEF_MULT = config.getDouble("AltDawnGatesMdefMult", 1.1);
 		ALT_SIEGE_DUSK_GATES_MDEF_MULT = config.getDouble("AltDuskGatesMdefMult", 0.8);
 		ALT_STRICT_SEVENSIGNS = config.getBoolean("StrictSevenSigns", true);
+		ALT_MAMMON_ALWAYS = config.getBoolean("MammonAlwaysSpawned", true);
 		ALT_SEVENSIGNS_LAZY_UPDATE = config.getBoolean("AltSevenSignsLazyUpdate", true);
 		ALT_SEVENSIGNS_NO_SCHEDULE = config.getBoolean("SevenSignsNoSchedule", true);
+		FESTIVAL_PAY_ON_COMPLETION = config.getBoolean("FestivalPayOnCompletion", true);
 		SSQ_DAWN_TICKET_QUANTITY = config.getInt("SevenSignsDawnTicketQuantity", 300);
 		SSQ_DAWN_TICKET_PRICE = config.getInt("SevenSignsDawnTicketPrice", 1000);
 		SSQ_DAWN_TICKET_BUNDLE = config.getInt("SevenSignsDawnTicketBundle", 10);

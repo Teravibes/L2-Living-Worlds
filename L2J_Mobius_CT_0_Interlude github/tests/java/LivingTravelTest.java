@@ -81,6 +81,9 @@ import org.l2jmobius.gameserver.livingpop.TravelConfig;
 import org.l2jmobius.gameserver.livingpop.TravelLeg;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
+import org.l2jmobius.gameserver.livingpop.FestivalDirector;
+import org.l2jmobius.gameserver.livingpop.FestivalRules;
+import org.l2jmobius.gameserver.livingpop.MammonRules;
 import org.l2jmobius.gameserver.livingpop.SevenSignsRules;
 import org.l2jmobius.gameserver.livingpop.StrifeContest;
 import org.l2jmobius.gameserver.livingpop.ZoneChooser;
@@ -218,7 +221,9 @@ public class LivingTravelTest
 		testSevenSignsEntrance();
 		testSealStones();
 		testStrifeContest();
+		testFestivalRules();
 		testSevenSignsData();
+		testMammon();
 
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0)
@@ -7331,6 +7336,31 @@ public class LivingTravelTest
 		}
 		check("traits differ between bots and stay within 0 to 100", differ && inRange);
 		check("traits are clamped to 0 to 100", new BotTraits(-5, 150, 50, 0).equals(new BotTraits(0, 100, 50, 0)));
+		// Greed (zone money): rolled after the four, saved, and a save from before greed keeps its four and gets its id's greed.
+		final BotTraits greedy = BotTraits.roll(4242L);
+		final Map<String, Object> preGreed = new HashMap<>();
+		preGreed.put("sociability", 11);
+		preGreed.put("ambition", 22);
+		preGreed.put("loyalty", 33);
+		preGreed.put("aggression", 44);
+		final BotTraits oldLoaded = BotTraits.fromJson(preGreed, 4242L);
+		check("a save from before greed keeps its four traits and gets the greed its id rolls", oldLoaded.equals(new BotTraits(11, 22, 33, 44, greedy.greed())));
+		preGreed.put("greed", 77);
+		check("a saved greed is kept", BotTraits.fromJson(preGreed, 4242L).greed() == 77);
+		check("greed is saved with the traits", greedy.toJson().contains("\"greed\":" + greedy.greed()));
+		check("four traits alone mean middling greed", new BotTraits(1, 2, 3, 4).greed() == 50);
+		// The money blend: each measured against the bot's best, mixed by its money weight.
+		check("with no money weight the zone's experience score is unchanged", GoalRoute.blend(1234.0, 5000.0, 99.0, 100.0, 0.0) == 1234.0);
+		check("a zone where it loses experience keeps the loss, whatever it pays", GoalRoute.blend(-5.0, 100.0, 100.0, 100.0, 0.9) == -5.0);
+		check("a zone it cannot judge stays unjudged", Double.isNaN(GoalRoute.blend(Double.NaN, 100.0, 100.0, 100.0, 0.5)));
+		final double weightGreedy = 0.6;
+		final double weightLevel = 0.1;
+		check("a greedy bot picks the zone that pays over the one that levels", GoalRoute.blend(60.0, 100.0, 100.0, 100.0, weightGreedy) > GoalRoute.blend(100.0, 100.0, 10.0, 100.0, weightGreedy));
+		check("a bot that cares little for adena picks the zone that levels", GoalRoute.blend(100.0, 100.0, 10.0, 100.0, weightLevel) > GoalRoute.blend(60.0, 100.0, 100.0, 100.0, weightLevel));
+		// A member's seal stones are worth the Ancient Adena they trade for, sold at half its price.
+		check("a red seal stone brings a member 55 adena at an Ancient Adena price of 11", SevenSignsRules.stoneSalePrice(SevenSignsRules.STONE_RED, 11L) == 55L);
+		check("a blue one 16 (3 Ancient Adena)", SevenSignsRules.stoneSalePrice(SevenSignsRules.STONE_BLUE, 11L) == 16L);
+		check("an item that is not a seal stone has no stone price", SevenSignsRules.stoneSalePrice(57, 11L) == -1L);
 
 		final PartyHistory history = new PartyHistory();
 		history.record(7L, 100L);
@@ -7960,6 +7990,174 @@ public class LivingTravelTest
 		ColdLife.setSevenSigns(null);
 	}
 
+	private static void testFestivalRules() throws Exception
+	{
+		final int dusk = SevenSignsRules.CABAL_DUSK;
+		final int dawn = SevenSignsRules.CABAL_DAWN;
+		// Brackets: the lowest one whose cap takes the party's highest level (31, 42, 53, 64, none).
+		check("festival: level 31 is the first bracket, 32 the second", (FestivalRules.bracketFor(31) == 0) && (FestivalRules.bracketFor(32) == 1) && (FestivalRules.bracketFor(64) == 3) && (FestivalRules.bracketFor(65) == 4) && (FestivalRules.bracketFor(80) == 4));
+		check("festival: the fee is the guide's (900 blue, 540 green, 270 red for the first)", java.util.Arrays.equals(FestivalRules.fee(0), new long[] { 900, 540, 270 }) && java.util.Arrays.equals(FestivalRules.fee(4), new long[] { 6000, 3600, 1800 }));
+		// Splitting a fee: equal shares, a short member pays what it has and the rest share the remainder; nothing when the party holds too little.
+		final long[] split = FestivalRules.split(new long[] { 10, 500, 500 }, 900);
+		check("festival: a short member pays all it has, the others share the rest", (split != null) && (split[0] == 10) && (split[1] == 445) && (split[2] == 445));
+		check("festival: a party that holds too few stones pays nothing", FestivalRules.split(new long[] { 100, 100 }, 201) == null);
+		check("festival: the shares add up to the fee", java.util.Arrays.stream(FestivalRules.split(new long[] { 7, 300, 1, 300, 300 }, 541)).sum() == 541);
+		// Entry: five members of one side, the stones between them cover a kind.
+		final long[] rich = { 0, 0, 100 };
+		final java.util.List<FestivalRules.Member> party = new java.util.ArrayList<>();
+		for (int i = 0; i < 5; i++)
+		{
+			party.add(new FestivalRules.Member(i + 1, 28 + i, dusk, rich.clone()));
+		}
+		final FestivalRules.Entry entry = FestivalRules.entry(party, 5);
+		check("festival: five Dusk members with 500 red stones between them enter the second bracket (highest level 32) for 450 red", (entry != null) && (entry.oracle() == dusk) && (entry.bracket() == 1) && (entry.stone() == SevenSignsRules.STONE_RED) && (entry.count() == 450));
+		check("festival: the fee comes out of the members' stones in full", (entry != null) && (java.util.Arrays.stream(entry.pay()).sum() == 450));
+		final java.util.List<FestivalRules.Member> poor = new java.util.ArrayList<>();
+		for (int i = 0; i < 5; i++)
+		{
+			poor.add(new FestivalRules.Member(i + 1, 20, dusk, new long[] { 0, 0, 10 }));
+		}
+		check("festival: fifty red stones do not cover the first bracket's 270", FestivalRules.entry(poor, 5) == null);
+		check("festival: fewer members than the minimum do not enter", FestivalRules.entry(party.subList(0, 4), 5) == null);
+		final java.util.List<FestivalRules.Member> mixed = new java.util.ArrayList<>(party);
+		mixed.set(2, new FestivalRules.Member(3, 30, dawn, rich.clone()));
+		check("festival: a party with a member of the other side does not enter", FestivalRules.entry(mixed, 5) == null);
+		mixed.set(2, new FestivalRules.Member(3, 30, SevenSignsRules.CABAL_NULL, rich.clone()));
+		check("festival: a party with an unregistered member does not enter", FestivalRules.entry(mixed, 5) == null);
+		// Offerings: kills at the party's pace, scaled by level against the monsters, capped by the monsters the arena spawns.
+		final long min = 60_000L;
+		final long strong = FestivalRules.offerings(10.0, 31, 0, 30, 20, 18 * min, 2 * min, 9 * min);
+		final long weak = FestivalRules.offerings(10.0, 20, 0, 30, 20, 18 * min, 2 * min, 9 * min);
+		check("festival: a party at the monsters' level collects 10 kills a minute for the 16 minutes (160)", strong == 160);
+		check("festival: a party under the monsters' level collects fewer", (weak > 0) && (weak < strong));
+		check("festival: the arena's monsters cap the kills (2 first-spawn spots, 17 monsters each; none from the second)", FestivalRules.offerings(1000.0, 31, 0, 2, 0, 18 * min, 2 * min, 9 * min) == 34);
+		check("festival: a party that kills nothing collects nothing", FestivalRules.offerings(0.0, 31, 0, 30, 20, 18 * min, 2 * min, 9 * min) == 0);
+		check("festival: an offering is worth 5 points", FestivalRules.score(160) == 800);
+		check("festival: the saved party matches whole names only", FestivalRules.lists("Kaito,Mira", "Kaito") && !FestivalRules.lists("Kaito,Mira", "Kai") && !FestivalRules.lists("Kaito,Mira", "ira") && !FestivalRules.lists("", "Kai"));
+		check("festival: a cycle needs the next period change to be a cycle away on a schedule", FestivalRules.cycleFits(false, 2_280_000L, 2_280_000L) && !FestivalRules.cycleFits(false, 2_279_999L, 2_280_000L) && !FestivalRules.cycleFits(false, -5L, 2_280_000L));
+		check("festival: without a schedule the cycle always fits", FestivalRules.cycleFits(true, -5L, 2_280_000L) && FestivalRules.cycleFits(true, 0L, 2_280_000L));
+		// Pay on completion: the pool times the score over the bracket's best, shared by the members, and what is paid leaves the pool.
+		final long[] best = FestivalRules.completion(1000, 400, 400, 5, 5);
+		check("festival payout: the best score takes the whole pool, shared by five (200 each, 1000 out)", (best[0] == 200) && (best[1] == 1000));
+		final long[] half = FestivalRules.completion(1000, 200, 400, 5, 5);
+		check("festival payout: half the best score takes half the pool (100 each, 500 out)", (half[0] == 100) && (half[1] == 500));
+		check("festival payout: a score above the best does not take more than the pool", FestivalRules.completion(1000, 900, 400, 5, 5)[1] == 1000);
+		final long[] absent = FestivalRules.completion(1000, 400, 400, 5, 3);
+		check("festival payout: the share of a member who is not there stays in the pool (3 of 5 paid: 600 out)", (absent[0] == 200) && (absent[1] == 600));
+		check("festival payout: a run with no offerings is paid nothing, nor an empty pool", (FestivalRules.completion(1000, 0, 400, 5, 5)[1] == 0) && (FestivalRules.completion(0, 400, 400, 5, 5)[0] == 0) && (FestivalRules.completion(1000, 400, 400, 5, 0)[1] == 0));
+		check("festival payout: the paid shares never pass the pool", FestivalRules.completion(7, 400, 400, 5, 5)[1] <= 7);
+		testFestivalDirector();
+	}
+
+	private static void testFestivalDirector() throws Exception
+	{
+		final SevenSignsRules.State state = signs(SevenSignsRules.PERIOD_COMPETITION, 0, 0, 0);
+		ColdLife.setSevenSigns(() -> state);
+		final int[] paid = new int[1];
+		final FestivalDirector.Host host = new FestivalDirector.Host()
+		{
+			@Override
+			public boolean open()
+			{
+				return true;
+			}
+
+			@Override
+			public boolean running()
+			{
+				return false;
+			}
+
+			@Override
+			public boolean scoring()
+			{
+				return true;
+			}
+
+			@Override
+			public int minSize()
+			{
+				return 5;
+			}
+
+			@Override
+			public long[] timing()
+			{
+				return new long[] { 18 * 60_000L, 2 * 60_000L, 9 * 60_000L };
+			}
+
+			@Override
+			public int[] spawns(int oracle, int bracket)
+			{
+				return new int[] { 30, 20 };
+			}
+
+			@Override
+			public long msToPeriodChange()
+			{
+				return Long.MAX_VALUE;
+			}
+
+			@Override
+			public boolean cold(ColdBot bot)
+			{
+				return true;
+			}
+
+			@Override
+			public void paid(int bracket, int stone, long count)
+			{
+				paid[0]++;
+			}
+
+			@Override
+			public long payout(int oracle, int bracket, long score, int members)
+			{
+				return 0;
+			}
+
+			@Override
+			public boolean submit(int oracle, int bracket, long score, List<String> names)
+			{
+				return true;
+			}
+
+			@Override
+			public void save(ColdBot bot)
+			{
+			}
+		};
+		for (long each : new long[] { 50L, 60L }) // 250 red between five members cannot pay the 270 of the first bracket, 300 can
+		{
+			final List<ColdBot> party = new ArrayList<>();
+			for (int i = 0; i < 5; i++)
+			{
+				final ColdBot member = signsBot(300 + i, 28);
+				member.setActivity(ColdLife.HUNTING);
+				member.setSigns(SevenSignsRules.SEAL_STRIFE, 3);
+				member.setSignsSide(SevenSignsRules.CABAL_DUSK, 0);
+				member.setSoloKillRate(3.0);
+				member.getItems().takeIn(SevenSignsRules.STONE_RED, each);
+				party.add(member);
+			}
+			final FestivalDirector director = new FestivalDirector(true);
+			director.tick(1_000L, 1_000L, party, java.util.Map.of(1L, party), signsContext(), host);
+			long left = 0;
+			for (ColdBot member : party)
+			{
+				left += member.getItems().held().getOrDefault(SevenSignsRules.STONE_RED, 0L);
+			}
+			if (each == 50L)
+			{
+				check("festival: a party short of the fee loses no stones, enters nothing and is told nothing to the server", (left == 250) && (paid[0] == 0) && ColdLife.HUNTING.equals(party.get(0).getActivity()));
+			}
+			else
+			{
+				check("festival: a party that can pay gives the fee (270 of 300) up front and is in the festival", (left == 30) && (paid[0] == 1) && ColdLife.FESTIVAL.equals(party.get(4).getActivity()));
+			}
+		}
+	}
+
 	/** The Seal of Strife contest of the no-schedule mode, the sides bots take by their clan's castle, and the instant stone exchange. */
 	private static void testStrifeContest() throws Exception
 	{
@@ -8052,6 +8250,198 @@ public class LivingTravelTest
 		ColdLife.setCastleOf(null);
 		ColdLife.setStrifeContest(null);
 		ColdLife.setSevenSigns(null);
+	}
+
+	/** The Mammon rules: who may use them, whether the bot can pay, whether unsealing pays, and what the Merchant sells to the bots. */
+	private static void testMammon() throws Exception
+	{
+		final int dusk = SevenSignsRules.CABAL_DUSK;
+		final int dawn = SevenSignsRules.CABAL_DAWN;
+		check("Mammon: anybody uses him when the server is not strict", MammonRules.mayUse(false, dawn, dusk, SevenSignsRules.CABAL_NULL));
+		check("Mammon, strict: the winning side that owns the seal uses him", MammonRules.mayUse(true, dawn, dawn, dawn));
+		check("Mammon, strict: not the losing side, not a seal owned by the other, not on a tie", !MammonRules.mayUse(true, dawn, dawn, dusk) && !MammonRules.mayUse(true, dawn, dusk, dawn) && !MammonRules.mayUse(true, SevenSignsRules.CABAL_NULL, SevenSignsRules.CABAL_NULL, SevenSignsRules.CABAL_NULL));
+		check("Mammon: it can pay with exactly the cost, not with one less", MammonRules.canAfford(87000L, 87000L) && !MammonRules.canAfford(86999L, 87000L));
+		// Dark Crystal Gloves: 87,000 Ancient Adena (multisell 311262506), reference price 1,160,000, sells at half; Ancient Adena 11 adena each.
+		final long aaValue = 87000L * 11L;
+		check("Mammon: an upgrade within the gear budget pays", MammonRules.pays(40L, 87000L, 11L, 580000L, 580000L, aaValue + 580000L));
+		check("Mammon: an upgrade past the gear budget does not", !MammonRules.pays(40L, 87000L, 11L, 580000L, 580000L, aaValue + 579999L));
+		check("Mammon: no upgrade and no gain on sale (same price sealed and unsealed) does not", !MammonRules.pays(0L, 87000L, 11L, 580000L, 580000L, Long.MAX_VALUE));
+		check("Mammon: no upgrade but worth more sold than it costs would pay", MammonRules.pays(0L, 100L, 11L, 1000L, 5000L, 0L));
+		check("Mammon: a worn piece's sale price is part of the cost", !MammonRules.pays(1L, 100L, 11L, 1000L, 1000L, 2099L) && MammonRules.pays(1L, 100L, 11L, 1000L, 1000L, 2100L));
+		check("Merchant: a wanted good below its market price is bought", MammonRules.merchantBuys(true, 1000L, 11L, 0L, 11000L));
+		check("Merchant: not above its market price (a Blessed Scroll of Escape is 150,000 Ancient Adena)", !MammonRules.merchantBuys(true, 150000L, 11L, 0L, 1000L));
+		check("Merchant: not something the bot economy does not want, however cheap", !MammonRules.merchantBuys(false, 1L, 11L, 0L, 1000000L));
+		check("Merchant: the Blank Scrolls it takes count toward the cost", !MammonRules.merchantBuys(true, 1000L, 11L, 1L, 11000L));
+		testMammonMultisells();
+		testMammonExchange();
+	}
+
+	/** The Blacksmith's four unseal lists, as GearCatalog reads them: the sealed piece is ingredient 0, Ancient Adena ingredient 1, one product. */
+	private static void testMammonMultisells() throws Exception
+	{
+		final Map<String, Integer> sizes = Map.of("311262504", 14, "311262505", 3, "311262506", 55, "311262507", 6);
+		for (Map.Entry<String, Integer> list : sizes.entrySet())
+		{
+			final org.w3c.dom.NodeList items = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new java.io.File("dist/game/data/multisell/" + list.getKey() + ".xml")).getElementsByTagName("item");
+			boolean shape = items.getLength() == list.getValue();
+			for (int i = 0; i < items.getLength(); i++)
+			{
+				final org.w3c.dom.Element item = (org.w3c.dom.Element) items.item(i);
+				final org.w3c.dom.NodeList in = item.getElementsByTagName("ingredient");
+				shape &= (in.getLength() == 2) && (item.getElementsByTagName("production").getLength() == 1) && !"5575".equals(((org.w3c.dom.Element) in.item(0)).getAttribute("id")) && "5575".equals(((org.w3c.dom.Element) in.item(1)).getAttribute("id")) && (Long.parseLong(((org.w3c.dom.Element) in.item(1)).getAttribute("count")) >= 87000L);
+			}
+			check("Mammon multisell " + list.getKey() + ": sealed piece first, Ancient Adena (87,000 or more) second, one product, " + list.getValue() + " entries", shape);
+		}
+	}
+
+	/** A bot in the Catacomb with a sealed piece and the Ancient Adena for it: the exchange takes both and gives the piece (worn), once, and nothing when he is gone or moved. */
+	private static void testMammonExchange() throws Exception
+	{
+		PIECES.put(900, armor(900, "Sealed Plate", LivingGear.Kind.CHEST, "HEAVY", false, 0, 0, 3000));
+		PIECES.put(901, armor(901, "Dark Plate", LivingGear.Kind.CHEST, "HEAVY", false, 80, 0, 3000));
+		PIECES.put(902, armor(902, "Rank Plate", LivingGear.Kind.CHEST, "HEAVY", false, 90, 0, 3000)); // better, but needs a clan rank the body never has
+		PIECES.put(903, armor(903, "Sealed Rank Plate", LivingGear.Kind.CHEST, "HEAVY", false, 0, 0, 3000));
+		final ColdLife.Context base = storageContext(10, null);
+		final ColdLife.GearShop plain = base.gear();
+		final ColdLife.GearShop shop = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return plain.items();
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return plain.fit(classId);
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return plain.offers(town);
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return plain.wearable(itemId);
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return plain.tierStep();
+			}
+
+			@Override
+			public List<MammonRules.Unseal> unseals()
+			{
+				return List.of(new MammonRules.Unseal(900, 901, 100L), new MammonRules.Unseal(900, 902, 100L), new MammonRules.Unseal(903, 902, 100L));
+			}
+
+			@Override
+			public boolean bodyCanEquip(int itemId)
+			{
+				return itemId != 902;
+			}
+
+			@Override
+			public long ancientAdenaPrice()
+			{
+				return 1L;
+			}
+		};
+		final ColdLife.Context context = new ColdLife.Context(ZoneCatalog.parse(SIGNS_XML), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), shop, base.combat(), base.workshop(), base.storage(), base.quests(), base.maxLevel(), base.starterQuests());
+		final java.util.concurrent.atomic.AtomicReference<ZoneCatalog.Point> spot = new java.util.concurrent.atomic.AtomicReference<>(new ZoneCatalog.Point(52000, 0, -5000));
+		ColdLife.setSevenSigns(() -> signs(SevenSignsRules.PERIOD_COMPETITION, 0, 0, 0));
+		ColdLife.setMammonDesk(new ColdLife.MammonDesk()
+		{
+			@Override
+			public ZoneCatalog.Point blacksmith()
+			{
+				return spot.get();
+			}
+
+			@Override
+			public ZoneCatalog.Point merchant()
+			{
+				return null;
+			}
+
+			@Override
+			public boolean strict()
+			{
+				return false;
+			}
+		});
+		try
+		{
+			// He is there: the bot arrives in the Catacomb, walks to him, and the exchange is done once.
+			final ColdBot bot = mammonBot(300L);
+			final List<DecisionLog.Event> events = new ArrayList<>();
+			runUntil(bot, 0L, context, events, b -> events.stream().anyMatch(e -> e.text().contains("unseal")) && ColdLife.HUNTING.equals(b.getActivity()));
+			check("Mammon: it set off for him and had the piece unsealed", events.stream().anyMatch(e -> e.text().startsWith("Sets off for the Blacksmith of Mammon")) && events.stream().anyMatch(e -> e.text().startsWith("Had the Blacksmith of Mammon unseal Dark Plate for 100")));
+			check("Mammon: the Ancient Adena and the sealed piece are gone, 50 Ancient Adena left", (bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 50L) && (bot.getItems().held().getOrDefault(900, 0L) == 0L));
+			check("Mammon: the unsealed piece is worn (the shirt it took off is in the bag), not held twice", bot.getGear().contains("chest:901") && (bot.getItems().held().getOrDefault(901, 0L) == 0L) && (bot.getItems().held().getOrDefault(20, 0L) == 1L));
+			final long adena = bot.getAdena();
+			ColdLife.advance(bot, 10_000_000L, 0L, context, new ArrayList<>());
+			check("Mammon: a second step does not charge again", bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 50L);
+
+			// A piece the body cannot equip is no upgrade: with only that one to unseal nothing is spent; with a choice the wearable one is taken.
+			final ColdBot ranked = mammonBot(303L);
+			ranked.getItems().remove(900, 1L);
+			ranked.getItems().takeIn(903, 1L);
+			final List<DecisionLog.Event> rankedLog = new ArrayList<>();
+			runUntil(ranked, 0L, context, rankedLog, b -> ColdLife.HUNTING.equals(b.getActivity()));
+			check("Mammon: a piece the body cannot put on is never unsealed, the Ancient Adena is kept", (ranked.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 150L) && (ranked.getItems().held().getOrDefault(903, 0L) == 1L) && !ranked.getGear().contains("902") && rankedLog.stream().noneMatch(e -> e.text().contains("unseal")));
+			check("Mammon: with a choice it unsealed the one the body can wear, not the better one it cannot", bot.getGear().contains("chest:901") && !bot.getGear().contains("chest:902"));
+
+			// He moved to a spot farther than the reach while it walked: nothing is taken and it hunts.
+			final ColdBot late = mammonBot(301L);
+			final List<DecisionLog.Event> lateLog = new ArrayList<>();
+			ColdLife.advance(late, 0L, 0L, context, lateLog);
+			check("Mammon: it is on its way to him", ColdLife.MAMMON.equals(late.getActivity()));
+			spot.set(new ZoneCatalog.Point(52000, 900, -5000)); // the old spot is 900 units off: still within reach
+			check("Mammon: a small shift is within reach", !ColdLife.mammonGone(late, context));
+			spot.set(new ZoneCatalog.Point(50000, 900, -5000)); // 2,000 units from where it walks
+			check("Mammon: a spot too far from where it walks counts as gone", ColdLife.mammonGone(late, context));
+			ColdLife.advance(late, 1L, 1L, context, lateLog);
+			check("Mammon: the walker stops and hunts, keeping its gear and Ancient Adena", ColdLife.HUNTING.equals(late.getActivity()) && (late.getItems().held().getOrDefault(900, 0L) == 1L) && (late.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 150L) && lateLog.stream().anyMatch(e -> e.text().contains("not where it went")));
+
+			// He despawned: the same.
+			spot.set(new ZoneCatalog.Point(52000, 0, -5000));
+			final ColdBot gone = mammonBot(302L);
+			ColdLife.advance(gone, 0L, 0L, context, new ArrayList<>());
+			spot.set(null);
+			ColdLife.advance(gone, 1L, 1L, context, new ArrayList<>());
+			check("Mammon: a walker whose Blacksmith despawned hunts", ColdLife.HUNTING.equals(gone.getActivity()) && (gone.getItems().held().getOrDefault(900, 0L) == 1L));
+		}
+		finally
+		{
+			ColdLife.setMammonDesk(null);
+			ColdLife.setSevenSigns(null);
+		}
+	}
+
+	/** A member bot that has just arrived in the Catacomb "Dark Crypt" with a sealed piece (900) and 150 Ancient Adena, wearing a shirt. */
+	private static ColdBot mammonBot(long id)
+	{
+		final ColdBot bot = bot(20, "Dark Crypt", 100_000L, 100L, 2L, 50000);
+		bot.setId(id);
+		bot.setClassId(1);
+		bot.setY(0);
+		bot.setZ(-5000);
+		bot.setTown(null);
+		bot.setSigns(SevenSignsRules.SEAL_STRIFE, 3);
+		bot.setSignsSide(SevenSignsRules.CABAL_DUSK, 0);
+		bot.setGear("weapon:11,chest:20,legs:21");
+		bot.getItems().takeIn(900, 1L);
+		bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 150L);
+		bot.setActivity(ColdLife.TO_ZONE);
+		bot.setLeg(new TravelLeg(new ZoneCatalog.Point(50000, 0, -5000), new ZoneCatalog.Point(52000, 0, -5000), 0L, 0L));
+		return bot;
 	}
 
 	/** The shipped catalog and fight tables: the dungeons are in them, apart from the surface, and read from the datapack. */

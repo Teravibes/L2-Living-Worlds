@@ -30,6 +30,7 @@ import java.util.Random;
  * <li>ambition: how hard it pushes for progress (levels, gear, clan level)</li>
  * <li>loyalty: how long it sticks with a party or clan that treats it well</li>
  * <li>aggression: how readily it fights other players and clans</li>
+ * <li>greed: how much adena weighs against experience when it picks where to hunt ({@code ZoneMoneyWeight})</li>
  * </ul>
  * The roll is seeded by the bot's id, so a bot whose traits were never saved (an older row, or a save lost to a crash) gets the same
  * traits again. MANUAL values: each trait is the average of two even rolls from 0 to 100, so most bots sit near the middle and the
@@ -38,8 +39,9 @@ import java.util.Random;
  * @param ambition 0 to 100
  * @param loyalty 0 to 100
  * @param aggression 0 to 100
+ * @param greed 0 to 100
  */
-public record BotTraits(int sociability, int ambition, int loyalty, int aggression)
+public record BotTraits(int sociability, int ambition, int loyalty, int aggression, int greed)
 {
 	/** Mixed into the bot id so the traits' dice differ from any other roll seeded by the id. */
 	private static final long SALT = 0x5DEECE66DL ^ 0x7472616974L; // "trait"
@@ -50,6 +52,13 @@ public record BotTraits(int sociability, int ambition, int loyalty, int aggressi
 		ambition = clamp(ambition);
 		loyalty = clamp(loyalty);
 		aggression = clamp(aggression);
+		greed = clamp(greed);
+	}
+
+	/** Four traits and a middling greed (50). */
+	public BotTraits(int sociability, int ambition, int loyalty, int aggression)
+	{
+		this(sociability, ambition, loyalty, aggression, 50);
 	}
 
 	/**
@@ -59,18 +68,20 @@ public record BotTraits(int sociability, int ambition, int loyalty, int aggressi
 	public static BotTraits roll(long botId)
 	{
 		final Random dice = new Random(botId ^ SALT);
-		return new BotTraits(trait(dice), trait(dice), trait(dice), trait(dice));
+		return new BotTraits(trait(dice), trait(dice), trait(dice), trait(dice), trait(dice)); // greed rolled last, so the first four are what they always were
 	}
 
 	/**
-	 * @param value the stored {@code traits} object ({@code {"sociability":..,"ambition":..,"loyalty":..,"aggression":..}})
+	 * @param value the stored {@code traits} object ({@code {"sociability":..,"ambition":..,"loyalty":..,"aggression":..,"greed":..}})
+	 * @param botId the bot's row id: a save from before greed existed gets the greed its id rolls, its other four kept
 	 * @return the traits, or null when it is missing or incomplete
 	 */
-	public static BotTraits fromJson(Object value)
+	public static BotTraits fromJson(Object value, long botId)
 	{
 		if ((value instanceof Map<?, ?> map) && (map.get("sociability") instanceof Number s) && (map.get("ambition") instanceof Number a) && (map.get("loyalty") instanceof Number l) && (map.get("aggression") instanceof Number g))
 		{
-			return new BotTraits(s.intValue(), a.intValue(), l.intValue(), g.intValue());
+			final int greed = (map.get("greed") instanceof Number n) ? n.intValue() : roll(botId).greed();
+			return new BotTraits(s.intValue(), a.intValue(), l.intValue(), g.intValue(), greed);
 		}
 		return null;
 	}
@@ -78,13 +89,13 @@ public record BotTraits(int sociability, int ambition, int loyalty, int aggressi
 	/** @return the {@code traits} object as stored */
 	public String toJson()
 	{
-		return "{\"sociability\":" + sociability + ",\"ambition\":" + ambition + ",\"loyalty\":" + loyalty + ",\"aggression\":" + aggression + "}";
+		return "{\"sociability\":" + sociability + ",\"ambition\":" + ambition + ",\"loyalty\":" + loyalty + ",\"aggression\":" + aggression + ",\"greed\":" + greed + "}";
 	}
 
-	/** @return the traits in plain words for a GM, e.g. "sociability 62, ambition 40, loyalty 71, aggression 18" */
+	/** @return the traits in plain words for a GM, e.g. "sociability 62, ambition 40, loyalty 71, aggression 18, greed 55" */
 	public String describe()
 	{
-		return "sociability " + sociability + ", ambition " + ambition + ", loyalty " + loyalty + ", aggression " + aggression;
+		return "sociability " + sociability + ", ambition " + ambition + ", loyalty " + loyalty + ", aggression " + aggression + ", greed " + greed;
 	}
 
 	private static int trait(Random dice)

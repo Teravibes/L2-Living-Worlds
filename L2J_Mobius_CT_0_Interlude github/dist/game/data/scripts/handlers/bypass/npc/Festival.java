@@ -27,6 +27,7 @@ import java.util.logging.Level;
 import org.l2jmobius.gameserver.config.FeatureConfig;
 import org.l2jmobius.gameserver.handler.IBypassHandler;
 import org.l2jmobius.gameserver.model.StatSet;
+import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.instance.FestivalGuide;
@@ -202,6 +203,28 @@ public class Festival implements IBypassHandler
 					}
 					
 					final boolean isHighestScore = SevenSignsFestival.getInstance().setFinalScore(player, npc.getFestivalOracle(), npc.getFestivalType(), offeringScore);
+					if (FeatureConfig.FESTIVAL_PAY_ON_COMPLETION)
+					{
+						// The party is paid now from its bracket's pool (the live bags of the members that are here: a player's, a live bot's), on the game thread.
+						final List<Player> paidMembers = new java.util.ArrayList<>();
+						for (int memberId : prevParticipants)
+						{
+							final Player member = World.getInstance().getPlayer(memberId);
+							if (member != null)
+							{
+								paidMembers.add(member);
+							}
+						}
+						final long each = SevenSignsFestival.getInstance().payOnCompletion(npc.getFestivalOracle(), npc.getFestivalType(), offeringScore, prevParticipants.size(), paidMembers.size());
+						if (each > 0)
+						{
+							for (Player member : paidMembers)
+							{
+								member.addAncientAdena(ItemProcessType.REWARD, (int) Math.min(Integer.MAX_VALUE, each), npc, true);
+							}
+						}
+					}
+					
 					final SystemMessage sm = new SystemMessage(SystemMessageId.YOUR_CONTRIBUTION_SCORE_IS_INCREASED_BY_S1);
 					sm.addInt(offeringScore);
 					player.sendPacket(sm);

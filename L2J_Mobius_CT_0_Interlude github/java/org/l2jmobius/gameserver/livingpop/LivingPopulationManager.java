@@ -107,6 +107,7 @@ import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
 import org.l2jmobius.gameserver.model.sevensigns.SevenSigns;
+import org.l2jmobius.gameserver.model.sevensigns.SevenSignsFestival;
 import org.l2jmobius.gameserver.model.item.type.CrystalType;
 import org.l2jmobius.gameserver.model.item.type.EtcItemType;
 import org.l2jmobius.gameserver.model.item.type.MaterialType;
@@ -204,6 +205,7 @@ public class LivingPopulationManager
 	private volatile String _combatFile = "modules/living-population/data/zone_combat.tsv";
 	private volatile long[] _kitPrices; // gear kit price by grade, from the item data (see kitPrices)
 	private final Map<String, DropYield.Yield> _zoneYields = new ConcurrentHashMap<>(); // zone|level|spoiler|gear -> per kill
+	private final Map<String, Double> _killMoney = new ConcurrentHashMap<>(); // npc|level|spoiler|member -> adena a kill brings (zone choice)
 	private final Map<String, Map<Integer, Double>> _zoneItems = new ConcurrentHashMap<>(); // zone|level|spoiler -> sellable items per kill
 	private final TownStock _townStock = new TownStock(); // the items each town holds (what cold bots hunted and sold there)
 	private final TownStockDao _townStockDao = new TownStockDao();
@@ -377,6 +379,12 @@ public class LivingPopulationManager
 			return (long) (sp * RatesConfig.RATE_QUEST_REWARD_SP);
 		}
 	};
+
+	/** @param on whether bot parties play the Festival of Darkness on paper (BotFestival) */
+	public void setBotFestival(boolean on)
+	{
+		_festival.setEnabled(on);
+	}
 
 	/** @param params real parties between living bots (phase 5): who groups, for how long, and when they split */
 	public void setRealParties(BotParties.Params params)
@@ -1768,6 +1776,7 @@ public class LivingPopulationManager
 
 	private volatile RaidDirector.Config _raidConfig; // null = no raid parties
 	private volatile RaidDirector _raids;
+	private final FestivalDirector _festival = new FestivalDirector(true); // cold parties in the Festival of Darkness (BotFestival)
 	private boolean _raidBossesLoaded;
 	private volatile boolean _clansOn; // real clans for the bots (LivingClans)
 	private volatile LivingClans _clans;
@@ -3399,6 +3408,53 @@ public class LivingPopulationManager
 			}
 		});
 
+		// The Festival of Darkness bonus the server pays a winning party's member is collected at the priest (the server's own share of its pool).
+		ColdLife.setFestivalDesk(new ColdLife.FestivalDesk()
+		{
+			@Override
+			public long pending(ColdBot bot)
+			{
+				return SevenSignsFestival.getInstance().pendingBonus(bot.getName(), bot.getSignsCabal());
+			}
+
+			@Override
+			public long collect(ColdBot bot)
+			{
+				return SevenSignsFestival.getInstance().distribAccumulatedBonus(bot.getName(), bot.getSignsCabal());
+			}
+
+			@Override
+			public void saved(ColdBot bot)
+			{
+				if (!bot.isHotLock() && !_handoff.isHot(bot.getId()))
+				{
+					_dao.update(bot);
+				}
+			}
+		});
+
+		// Where Mammon's two NPCs stand now, read from the server's random spawns (they only exist in the seal validation and results periods).
+		ColdLife.setMammonDesk(_mammonVisits ? new ColdLife.MammonDesk()
+		{
+			@Override
+			public ZoneCatalog.Point blacksmith()
+			{
+				return mammonAt(MammonRules.BLACKSMITH);
+			}
+
+			@Override
+			public ZoneCatalog.Point merchant()
+			{
+				return mammonAt(MammonRules.MERCHANT);
+			}
+
+			@Override
+			public boolean strict()
+			{
+				return FeatureConfig.ALT_STRICT_SEVENSIGNS;
+			}
+		} : null);
+
 		if (!_started.compareAndSet(false, true))
 		{
 			return;
@@ -3692,6 +3748,7 @@ public class LivingPopulationManager
 				walkBackFromFishing(bot, now); // a fishing trip does not survive a restart: back to its town
 			}
 		}
+		_festival.recover(_bots); // nor does a festival party
 		if (_raids != null)
 		{
 			_raids.recover(_bots); // a raid does not survive a restart: its party goes back to hunting
@@ -4072,6 +4129,7 @@ public class LivingPopulationManager
 	 */
 	private void renamePlaceholders(List<ColdBot> bots)
 	{
+		// shortcut: a placeholder renamed at start loses its name in a festival party's saved member list (the bonus is paid by name), upgrade by renaming the entry; real names are never renamed and festivals start after this.
 		final Set<String> names = new HashSet<>();
 		for (ColdBot bot : bots)
 		{
@@ -4352,6 +4410,11 @@ public class LivingPopulationManager
 			{
 				LOGGER.warning("LivingPopulation: raid outlier: " + alert);
 			}
+		}
+
+		if (life != null)
+		{
+			_festival.tick(now, System.currentTimeMillis(), _bots, _partyMembers, life, new FestivalHost());
 		}
 
 		final LivingClans clans = _clans;
@@ -7988,24 +8051,78 @@ public class LivingPopulationManager
 		}
 	}
 
-	/** Cold sim 4.0's judge of a zone for a bot (section 8), for ColdLife's zone choice: [score, kills an hour], NaN score for nothing to hunt. */
+	/** Cold sim 4.0's judge of a zone for a bot (section 8), for ColdLife's zone choice: [score, kills an hour, adena an hour (same safety rule)], NaN score for nothing to hunt. */
 	private double[] judgeFour(ColdBot bot, ZoneCatalog.Zone zone, int others, double lossPerDeath)
 	{
+		final java.util.function.IntToDoubleFunction money = killMoney(bot);
 		synchronized (ColdBody.class)
 		{
 			final ColdMatchup table = coldTable(bot);
-			final ColdJudge.Verdict verdict = (table == null) ? null : ColdJudge.verdict(table, zone, bot.getLevel(), others, lossPerDeath);
+			final ColdJudge.Verdict verdict = (table == null) ? null : ColdJudge.verdict(table, zone, bot.getLevel(), others, lossPerDeath, money);
 			final ColdJudge.Worth worth = (verdict == null) ? null : verdict.worth(); // the zone played its best way (packs or single)
 			return (worth == null) ? new double[]
 			{
 				Double.NaN,
+				0,
 				0
 			} : new double[]
 			{
 				worth.score(),
-				worth.kills()
+				worth.kills(),
+				worth.moneyScore()
 			};
 		}
+	}
+
+	/**
+	 * What one kill of a monster brings the bot in adena: its adena and the sale value of its drops (and spoils, for a spoiler), by
+	 * the server's rates and the level gap rules, valued as the hunting income values them (with gear kept per slot, weapon and
+	 * armor drops are left out, as there). A Seven Signs member's seal stones count as the Ancient Adena they trade for, sold.
+	 * Nothing (0) with {@code DropIncome} off, as the goal route's income. Cached per monster, level, spoiler and membership.
+	 */
+	private java.util.function.IntToDoubleFunction killMoney(ColdBot bot)
+	{
+		final int level = bot.getLevel();
+		final boolean spoiler = LivingSupplies.isSpoiler(bot.getClassId());
+		if (!_travelConfig.dropIncome())
+		{
+			return npcId -> 0.0;
+		}
+		final boolean member = ColdLife.isMemberNow(bot);
+		return npcId -> _killMoney.computeIfAbsent(npcId + "|" + level + '|' + spoiler + '|' + member + '|' + (_gear != null), key ->
+		{
+			final NpcTemplate template = NpcData.getInstance().getTemplate(npcId);
+			if (template == null)
+			{
+				return 0.0;
+			}
+			final DropYield.Items plain = dropItems(_gear);
+			final ItemTemplate ancient = ItemData.getInstance().getTemplate(SevenSignsRules.ANCIENT_ADENA);
+			final long ancientPrice = (ancient == null) ? 0L : ancient.getReferencePrice();
+			final DropYield.Items items = !member ? plain : new DropYield.Items()
+			{
+				@Override
+				public long sellPrice(int itemId)
+				{
+					final long stone = SevenSignsRules.stoneSalePrice(itemId, ancientPrice);
+					return (stone >= 0L) ? stone : plain.sellPrice(itemId);
+				}
+
+				@Override
+				public boolean herb(int itemId)
+				{
+					return plain.herb(itemId);
+				}
+
+				@Override
+				public boolean carried(int itemId)
+				{
+					return plain.carried(itemId);
+				}
+			};
+			final DropYield.Yield yield = DropYield.perKill(deathDrops(template), spoiler ? spoilDrops(template) : List.of(), spoiler, template.getLevel(), level, dropRates(), items);
+			return yield.adena() + yield.loot();
+		});
 	}
 
 	/**
@@ -10022,6 +10139,86 @@ public class LivingPopulationManager
 	}
 
 	/** What the raid director needs from the manager. */
+	/** The server's festival for the festival director: its open window and its ranking, as the guide and the witch use them. */
+	private final class FestivalHost implements FestivalDirector.Host
+	{
+		@Override
+		public boolean open()
+		{
+			// The stock guide's signup check and the manager's own (SevenSignsFestival.FestivalManager.run): no validation period, no festival under way, and the next
+			// period not due before a cycle ends (which does not apply without a schedule: FestivalRules.cycleFits).
+			final SevenSigns signs = SevenSigns.getInstance();
+			return !signs.isSealValidationPeriod() && !SevenSignsFestival.getInstance().isFestivalInitialized() && FestivalRules.cycleFits(FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE, signs.getMilliToPeriodChange(), FeatureConfig.ALT_FESTIVAL_CYCLE_LENGTH);
+		}
+
+		@Override
+		public boolean running()
+		{
+			return SevenSignsFestival.getInstance().isFestivalInProgress();
+		}
+
+		@Override
+		public boolean scoring()
+		{
+			return !SevenSigns.getInstance().isSealValidationPeriod();
+		}
+
+		@Override
+		public int minSize()
+		{
+			return FeatureConfig.ALT_FESTIVAL_MIN_PLAYER;
+		}
+
+		@Override
+		public long[] timing()
+		{
+			return new long[] { FeatureConfig.ALT_FESTIVAL_LENGTH, FeatureConfig.ALT_FESTIVAL_FIRST_SPAWN, FeatureConfig.ALT_FESTIVAL_SECOND_SPAWN };
+		}
+
+		@Override
+		public int[] spawns(int oracle, int bracket)
+		{
+			return SevenSignsFestival.monsterSpawns(oracle, bracket);
+		}
+
+		@Override
+		public long msToPeriodChange()
+		{
+			return FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE ? Long.MAX_VALUE : SevenSigns.getInstance().getMilliToPeriodChange(); // no period change is ever due without a schedule
+		}
+
+		@Override
+		public boolean cold(ColdBot bot)
+		{
+			return !bot.isHotLock() && !_handoff.isHot(bot.getId()) && !_handoff.isPartied(bot.getId());
+		}
+
+		@Override
+		public void paid(int bracket, int stone, long count)
+		{
+			SevenSignsFestival.getInstance().addAccumulatedBonus(bracket, stone, (int) count);
+			SevenSignsFestival.getInstance().saveFestivalData(true); // the pool credit survives a restart, as the fee the members paid is gone for good
+		}
+
+		@Override
+		public long payout(int oracle, int bracket, long score, int members)
+		{
+			return SevenSignsFestival.getInstance().payOnCompletion(oracle, bracket, score, members, members);
+		}
+
+		@Override
+		public boolean submit(int oracle, int bracket, long score, List<String> names)
+		{
+			return SevenSignsFestival.getInstance().setFinalScore(oracle, bracket, score, names);
+		}
+
+		@Override
+		public void save(ColdBot bot)
+		{
+			_dao.update(bot);
+		}
+	}
+
 	private final class RaidHost implements RaidDirector.Host
 	{
 		private final ZoneCombat _model;
@@ -11623,6 +11820,34 @@ public class LivingPopulationManager
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the Seal of Strife contest: " + e.getMessage(), e);
 		}
+	}
+
+	private volatile boolean _mammonVisits = true; // MammonVisits
+
+	/** @param on MammonVisits: whether bots unseal gear at the Blacksmith of Mammon (read at server start) */
+	public void setMammonVisits(boolean on)
+	{
+		_mammonVisits = on;
+	}
+
+	/**
+	 * Read-only look at the server's random spawn of a Mammon NPC (the cold loop reads it, as it reads the clans' castles).
+	 * @param npcId the Blacksmith or the Merchant
+	 * @return where his spawned NPC stands, or null when he is not spawned
+	 */
+	private static ZoneCatalog.Point mammonAt(int npcId)
+	{
+		for (org.l2jmobius.gameserver.model.spawns.AutoSpawnHandler.AutoSpawnInstance spawn : org.l2jmobius.gameserver.model.spawns.AutoSpawnHandler.getInstance().getAutoSpawnInstances(npcId))
+		{
+			for (org.l2jmobius.gameserver.model.actor.Npc npc : spawn.getNpcList())
+			{
+				if (npc.isSpawned() && !npc.isDecayed())
+				{
+					return new ZoneCatalog.Point(npc.getX(), npc.getY(), npc.getZ());
+				}
+			}
+		}
+		return null;
 	}
 
 	/**

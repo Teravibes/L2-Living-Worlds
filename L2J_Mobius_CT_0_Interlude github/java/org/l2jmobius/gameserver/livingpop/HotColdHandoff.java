@@ -1225,7 +1225,7 @@ public class HotColdHandoff
 	/** @return whether a live bot in this activity walks, so its walk is kept moving between the handoff scans */
 	private static boolean walksBetweenScans(String activity)
 	{
-		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.SIGNS_PRIEST.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity);
+		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.MAMMON.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.SIGNS_PRIEST.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity);
 	}
 
 	/**
@@ -1337,7 +1337,10 @@ public class HotColdHandoff
 			return;
 		}
 
-		if (ColdLife.isHunting(activity) && signsZone(life, bot) && !inDungeonAt(life, player))
+		// Hunting, or walking inside the dungeon (to the Blacksmith of Mammon, or to its hunting spot once the gatekeeper has let it in): the same ejection. A TO_ZONE
+		// walker still on its way to a town gatekeeper (_gatekeeperTown set) is rightly outside, its row is already in the dungeon.
+		final boolean insideWalker = ColdLife.MAMMON.equals(activity) || (ColdLife.TO_ZONE.equals(activity) && (entry._gatekeeperTown == null));
+		if ((ColdLife.isHunting(activity) || insideWalker) && signsZone(life, bot) && !inDungeonAt(life, player))
 		{
 			// The server put the body out of its Catacomb or Necropolis (a new period, a tie at the results): the row follows it to town.
 			final List<DecisionLog.Event> events = new ArrayList<>();
@@ -1364,7 +1367,7 @@ public class HotColdHandoff
 		}
 
 		final TravelLeg leg = bot.getLeg();
-		final boolean walking = ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity);
+		final boolean walking = ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.MAMMON.equals(activity);
 		if (walking && phantoms.isLivingEngaged(player))
 		{
 			// Attacked on the road: fight back like a player would, for a while, then carry on even if still harassed
@@ -1426,7 +1429,13 @@ public class HotColdHandoff
 			case ColdLife.WALKING_TO_TOWN:
 			case ColdLife.TO_ZONE:
 			case ColdLife.TO_ENTRANCE:
+			case ColdLife.MAMMON: // inside the dungeon, on foot to the Blacksmith's real spot; the unsealing is the step on arrival
 			{
+				if (ColdLife.MAMMON.equals(activity) && ColdLife.mammonGone(bot, life))
+				{
+					step(entry, player, bot, life, now); // he despawned or moved while it walked: the step stops it and it hunts
+					break;
+				}
 				if ((entry._gatekeeperTown != null) && (ColdLife.TO_ZONE.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity)) && teleportPending(player, leg))
 				{
 					// Leaving by gatekeeper: walk up to it first, then teleport (it vanished from the trainer's room before).
@@ -1704,6 +1713,11 @@ public class HotColdHandoff
 				case ColdLife.TO_TOWN:
 				{
 					phantoms.setLivingIdle(player, true);
+					phantoms.livingSit(player, false);
+					break;
+				}
+				case ColdLife.MAMMON:
+				{
 					phantoms.livingSit(player, false);
 					break;
 				}

@@ -56,13 +56,25 @@ public final class ColdJudge
 	 * @param exp experience an hour, net of the experience its deaths cost
 	 * @param kills kills an hour
 	 * @param deaths deaths an hour
+	 * @param adena adena an hour: its drops (and spoils) at what selling them brings, 0 when not asked for
 	 */
-	public record Worth(double exp, double kills, double deaths)
+	public record Worth(double exp, double kills, double deaths, double adena)
 	{
+		public Worth(double exp, double kills, double deaths)
+		{
+			this(exp, kills, deaths, 0);
+		}
+
 		/** @return 3.0's score: the net experience, divided by (1 + deaths an hour) when the zone is not safe */
 		public double score()
 		{
 			return (deaths <= SAFE_DEATHS_PER_HOUR) ? exp : (exp / (1 + deaths));
+		}
+
+		/** @return the adena an hour under the same safety rule as {@link #score()} */
+		public double moneyScore()
+		{
+			return (deaths <= SAFE_DEATHS_PER_HOUR) ? adena : (adena / (1 + deaths));
 		}
 	}
 
@@ -88,6 +100,15 @@ public final class ColdJudge
 	 * @see #worth(ColdMatchup, ZoneCatalog.Zone, int, int, double)
 	 */
 	public static Worth worth(ColdMatchup table, ZoneCatalog.Zone zone, int level, int others, double lossPerDeath, int pack)
+	{
+		return worth(table, zone, level, others, lossPerDeath, pack, null);
+	}
+
+	/**
+	 * @param moneyPerKill the adena one kill of a monster (by npc id) brings, or null for no adena figure
+	 * @see #worth(ColdMatchup, ZoneCatalog.Zone, int, int, double, int)
+	 */
+	public static Worth worth(ColdMatchup table, ZoneCatalog.Zone zone, int level, int others, double lossPerDeath, int pack, java.util.function.IntToDoubleFunction moneyPerKill)
 	{
 		final ColdGround.Shape shape = ColdGround.of(zone);
 		if (shape.total() == 0)
@@ -133,6 +154,7 @@ public final class ColdJudge
 		double exp = 0;
 		double kills = 0;
 		double death = 0;
+		double money = 0;
 		for (ColdGround.Type type : shape.types())
 		{
 			final PhantomFightRules.LivingFit fit = PhantomFightRules.livingFit(level, monsterLevel(type.npcId()), 0);
@@ -156,6 +178,7 @@ public final class ColdJudge
 				}
 			}
 			joiners = fewestOf(joiners, CANDIDATES); // the hot pick takes, of the 8 nearest, the one that pulls the fewest
+			final double perKill = (moneyPerKill == null) ? 0 : moneyPerKill.applyAsDouble(type.npcId()); // shortcut: joiners count at the prey's loot though they may be another kind; weigh them by kind if mixed zones skew it
 			final ColdRotation.Fight single = row.full();
 			final double joinerS = single.ms() / 1000.0; // each joiner is one more kill of its own
 			for (int j = 0; j < odds.length; j++)
@@ -189,6 +212,7 @@ public final class ColdJudge
 				seconds += (w * (cycleS + restS)) / (1 - fight.upkeepCastShare()); // the time its self buffs' recasts take
 				exp += w * cycleExp;
 				kills += w * killed;
+				money += w * killed * perKill;
 				death += w * ColdMatchup.deathChance(FIGHT_HP_SHARE * maxHp, whole, 0);
 			}
 		}
@@ -199,7 +223,7 @@ public final class ColdJudge
 		final double perCycleS = seconds / weight;
 		final double cyclesPerHour = (perCycleS > 0) ? (3600 / perCycleS) : 0;
 		final double deathsPerHour = cyclesPerHour * (death / weight);
-		return new Worth((cyclesPerHour * (exp / weight)) - (deathsPerHour * lossPerDeath), cyclesPerHour * (kills / weight), deathsPerHour);
+		return new Worth((cyclesPerHour * (exp / weight)) - (deathsPerHour * lossPerDeath), cyclesPerHour * (kills / weight), deathsPerHour, cyclesPerHour * (money / weight));
 	}
 
 	/**
@@ -210,7 +234,16 @@ public final class ColdJudge
 	 */
 	public static Verdict verdict(ColdMatchup table, ZoneCatalog.Zone zone, int level, int others, double lossPerDeath)
 	{
-		final Worth single = worth(table, zone, level, others, lossPerDeath, 1);
+		return verdict(table, zone, level, others, lossPerDeath, null);
+	}
+
+	/**
+	 * @param moneyPerKill the adena one kill of a monster (by npc id) brings, or null for no adena figure
+	 * @see #verdict(ColdMatchup, ZoneCatalog.Zone, int, int, double)
+	 */
+	public static Verdict verdict(ColdMatchup table, ZoneCatalog.Zone zone, int level, int others, double lossPerDeath, java.util.function.IntToDoubleFunction moneyPerKill)
+	{
+		final Worth single = worth(table, zone, level, others, lossPerDeath, 1, moneyPerKill);
 		if (single == null)
 		{
 			return null;
@@ -220,7 +253,7 @@ public final class ColdJudge
 		{
 			return new Verdict(1, single);
 		}
-		final Worth pulled = worth(table, zone, level, others, lossPerDeath, cap);
+		final Worth pulled = worth(table, zone, level, others, lossPerDeath, cap, moneyPerKill);
 		if ((pulled != null) && paysMore(pulled, single))
 		{
 			return new Verdict(cap, pulled);

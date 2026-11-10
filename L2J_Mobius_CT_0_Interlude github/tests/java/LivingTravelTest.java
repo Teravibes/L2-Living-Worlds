@@ -5146,6 +5146,12 @@ public class LivingTravelTest
 			saving.setGear("weapon:10,chest:20,legs:21");
 			saving.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 400L);
 			check("short of his price it keeps all it has toward it (400)", ColdLife.keep(saving, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) >= 400L);
+			final ColdBot poor = bot(45, "Hunt", 1_000L, 10L, 2L, 5000);
+			poor.setTown("Alpha");
+			poor.setGear("weapon:10,chest:20,legs:21");
+			poor.setIncomeRate(1.0); // what it saves up for a wish stays far below the 550,000 adena of the swords, fee and stamp
+			poor.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 5000L);
+			check("short on adena for the dual's swords, fee and stamp, it keeps no Ancient Adena for it", ColdLife.keep(poor, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L);
 			final long[] before = EconomyLedger.get().moves("Mammon", 2L * 3_600_000L, LivingClock.now()).get(EconomyLedger.Move.MAMMON_DUAL);
 			final List<DecisionLog.Event> richLog = new ArrayList<>();
 			check("it has Mammon make his dual", ColdLife.smithDual(rich, alpha, context, LivingGear.decode(rich.getGear()), dualFit, 2_000_000L, richLog) && (LivingGear.decode(rich.getGear()).get(LivingGear.Slot.WEAPON) == 62));

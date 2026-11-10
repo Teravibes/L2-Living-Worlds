@@ -5629,7 +5629,7 @@ public final class ColdLife
 				break;
 			}
 			bot.getItems().takeIn(unseal.productId(), 1L);
-			EconomyLedger.get().move(EconomyLedger.Move.UNSEALED, MAMMON_LEDGER, unseal.productId(), 1L, unseal.ancientAdena() * aaPrice);
+			EconomyLedger.get().move(EconomyLedger.Move.UNSEALED, MAMMON_LEDGER, unseal.sealedId(), 1L, unseal.ancientAdena() * aaPrice);
 			final LivingGear.Piece product = shop.items().piece(unseal.productId());
 			events.add(new DecisionLog.Event(null, "Had the Blacksmith of Mammon unseal " + ((product == null) ? ("item " + unseal.productId()) : product.name()) + " for " + DecisionLog.num(unseal.ancientAdena()) + " Ancient Adena"));
 			wearSaved(bot, context, events);
@@ -8280,10 +8280,9 @@ public final class ColdLife
 	/**
 	 * @return the Ancient Adena a dual wielder keeps for the Mammon dual (A and S, 1,757,700 Ancient Adena and up) the dual planner would have the
 	 *         Blacksmith make for it: of his exchanges open to it ({@link #smithable}) that it could have made, worked out as if it already held the
-	 *         Ancient Adena ({@link #smithPlan} as a wish), the one that gains its weapon slot the most (the fewer Ancient Adena on a tie); its cost,
-	 *         or 0 for none. Never for a real player's character on autopilot ({@link #mammonSpot}).<br>
-	 *         shortcut: the adena part of the plan is not checked against its budget (it saves the Ancient Adena first, then the adena, as
-	 *         {@link #smithPlan} says); check it if bots are seen keeping Ancient Adena for a dual they never afford.
+	 *         Ancient Adena ({@link #smithPlan} as a wish) and whose adena part it can pay: within its gear budget now, or within what it saves up
+	 *         for a wished piece ({@link #wishCap}); the one that gains its weapon slot the most (the fewer Ancient Adena on a tie); its cost, or 0 for
+	 *         none. Never for a real player's character on autopilot ({@link #mammonSpot}).
 	 */
 	static long mammonDualSaving(ColdBot bot, Context context)
 	{
@@ -8300,13 +8299,15 @@ public final class ColdLife
 		}
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
 		final SmithLook look = new SmithLook(bot, town, context, false);
+		final long reach = Math.max(rawUpgradeBudget(bot, bot.getAdena(), context), wishCap(bot, context));
 		LivingGear.Smithing best = null;
 		int bestGain = 0;
 		for (LivingGear.Smithing smithing : shop.smithings())
 		{
-			if ((smithing.ancientAdena() <= 0L) || !smithable(bot, shop, fit, gear, smithing) || (smithPlan(bot, town, context, smithing, false, look, Long.MAX_VALUE) == null))
+			final SmithPlan plan = ((smithing.ancientAdena() <= 0L) || !smithable(bot, shop, fit, gear, smithing)) ? null : smithPlan(bot, town, context, smithing, false, look, Long.MAX_VALUE);
+			if ((plan == null) || (plan.price() > reach))
 			{
-				continue;
+				continue; // not one it could have made, or its adena (swords, crystals, fee, stamps) is beyond what it has or saves for
 			}
 			final int gain = LivingGear.gain(gear, LivingGear.Slot.WEAPON, shop.items().piece(smithing.productId()), fit, shop.items());
 			if ((best == null) || (gain > bestGain) || ((gain == bestGain) && (smithing.ancientAdena() < best.ancientAdena())))

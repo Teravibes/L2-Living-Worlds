@@ -4154,6 +4154,78 @@ public class LivingTravelTest
 		check("(a +0 light chest is swapped for it, dropped or bought)", GearRules.chestAllowed(LivingGear.decode(plain.getGear()), p.get(71), light, 25, rules, table, plainItems) && GearRules.basket(LivingGear.decode(plain.getGear()), fit, light, 25, 1_000_000L, heavyD, plainItems, Set.of(), rules, table, resale).stream().anyMatch(c -> c.piece().itemId() == 71));
 		check("a higher-grade heavy chest replaces the +6 light one (drop)", GearRules.chestAllowed(LivingGear.decode(plus.getGear()), p.get(72), light, 45, rules, table, plusItems));
 		check("and is bought", GearRules.basket(LivingGear.decode(plus.getGear()), fit, light, 45, 1_000_000L, List.of(new LivingGear.Offer(p.get(72), 25000L, true)), plusItems, Set.of(), rules, table, resale).stream().anyMatch(c -> c.piece().itemId() == 72));
+
+		// A live bot's pick-up uses the same chest rule (ColdLife.chestAllowed in PhantomManager.livingReviewBag), only with the gear rules on.
+		final ColdLife.GearShop chestShop = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return p::get;
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return fit;
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return List.of();
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return true;
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return 10;
+			}
+
+			@Override
+			public GearRules.Armor armor()
+			{
+				return table;
+			}
+		};
+		final Map<LivingGear.Slot, Integer> chestGear = LivingGear.decode(plus.getGear());
+		check("(gear rules off: a live pick-up is not filtered)", ColdLife.chestAllowed(plus, chestShop, chestGear, p.get(71), plusItems));
+		ColdLife.setGearRules(rules);
+		try
+		{
+			check("a live pick-up keeps the +6 light chest over a same-grade heavy one the table ranks higher", !ColdLife.chestAllowed(plus, chestShop, chestGear, p.get(71), plusItems));
+			check("(a +0 light chest takes it live)", ColdLife.chestAllowed(plain, chestShop, chestGear, p.get(71), plainItems));
+			check("a live pick-up leaves off a chest the table ranks lower for its role", !ColdLife.chestAllowed(plain, chestShop, LivingGear.decode("chest:71"), p.get(70), ColdLife.withEnchants(plain, p::get)));
+		}
+		finally
+		{
+			ColdLife.setGearRules(null);
+		}
+
+		// Pair adoption runs only on a row saved before pairs kept their record: once the record is written (a blessed failure clears a pair's
+		// entry through setEnchant) a missing entry is real and the live +N is not brought back.
+		final ColdBot preFix = new ColdBot();
+		preFix.setGear("ring1:50,ring2:50");
+		preFix.setStatsJson("{\"decisions\":[],\"counters\":{\"kills\":0.0,\"adena\":0}}");
+		check("a row saved before pairs kept their record adopts its pair's live level", !preFix.pairEnchantsRecorded());
+		final ColdBot failed = new ColdBot();
+		failed.setGear("ring1:50,ring2:50");
+		failed.setEnchant(50, 5);
+		failed.setEnchant(50, 0); // a blessed scroll failed on the pair (ColdLife.enchantGear)
+		final ColdBot failedLoaded = new ColdBot();
+		failedLoaded.setGear(failed.getGear());
+		failedLoaded.setStatsJson(failed.getStatsJson());
+		check("a blessed failure on a pair marks the record, also after a save, so the live +5 is not adopted", failed.pairEnchantsRecorded() && failedLoaded.pairEnchantsRecorded() && (failedLoaded.getEnchant(50) == 0));
+		final ColdBot captured = new ColdBot();
+		captured.setGear("ring1:50,ring2:50");
+		captured.setEnchants(Map.of(50, 3));
+		check("a live capture marks the record too", captured.pairEnchantsRecorded());
 	}
 
 	private static void testBotEnchanting() throws Exception

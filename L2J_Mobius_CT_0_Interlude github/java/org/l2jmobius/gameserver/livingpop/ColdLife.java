@@ -6119,6 +6119,18 @@ public final class ColdLife
 		return GearRules.wornFit(gearOf(bot), fit, wearerOf(bot, fit), bot.getLevel(), withEnchants(bot, shop.items()), shop.armor());
 	}
 
+	/**
+	 * A live bot's pick-up (PhantomManager.livingReviewBag) leaves off a chest as cold wearDrops does: with the gear rules a chest the armor table
+	 * ranks lower for its role, or one of no higher grade than an enchanted worn chest (GearRules.keepsEnchantedChest), is not put on.
+	 * @param items the enchanted view of what it wears (its live levels)
+	 * @return whether the piece may replace what it wears (always for any piece but a chest, and with the gear rules off)
+	 */
+	public static boolean chestAllowed(ColdBot bot, GearShop shop, Map<LivingGear.Slot, Integer> gear, LivingGear.Piece piece, LivingGear.Items items)
+	{
+		final GearRules.Params rules = _gearRules;
+		return (rules == null) || GearRules.chestAllowed(gear, piece, wearerOf(bot, fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel())), bot.getLevel(), rules, shop.armor(), items);
+	}
+
 	/** @return the bot's role for armor, from the class its path ends in */
 	static GearRules.Wearer wearerOf(ColdBot bot, LivingGear.Fit classFit)
 	{

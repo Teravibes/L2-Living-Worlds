@@ -277,13 +277,36 @@ public final class GearRules
 	 */
 	public static boolean chestAllowed(Map<LivingGear.Slot, Integer> gear, LivingGear.Piece chest, Wearer wearer, int level, Params params, Armor armor)
 	{
+		return chestAllowed(gear, chest, wearer, level, params, armor, null);
+	}
+
+	/** As above, and an enchanted worn chest stays against every ranked chest of no higher grade ({@link #keepsEnchantedChest}). */
+	public static boolean chestAllowed(Map<LivingGear.Slot, Integer> gear, LivingGear.Piece chest, Wearer wearer, int level, Params params, Armor armor, LivingGear.Items items)
+	{
 		final int grade = LivingGear.allowedGrade(level);
 		if ((chest.kind() != LivingGear.Kind.CHEST) || !armor.ranks(wearer.role(), grade))
 		{
 			return true;
 		}
 		final int[] scores = rankOf(chest.itemId(), wearer, grade, armor, params);
-		return (scores != null) && beats(scores, rankOf(gear.get(LivingGear.Slot.CHEST), wearer, grade, armor, params), params);
+		return (scores != null) && !keepsEnchantedChest(gear, chest, items) && beats(scores, rankOf(gear.get(LivingGear.Slot.CHEST), wearer, grade, armor, params), params);
+	}
+
+	/**
+	 * His decision (Nov 9 2026): an enchanted chest stays until a chest of a higher grade comes along. Within a grade the armor table's rank only
+	 * orders +0 chests, so a +N chest is never swapped for a same-grade chest the table ranks higher, of its own armor type or another.
+	 * @param items an enchanted view (ColdLife.withEnchants), or null for none
+	 * @return whether the worn chest is enchanted and the new one is of no higher grade
+	 */
+	static boolean keepsEnchantedChest(Map<LivingGear.Slot, Integer> gear, LivingGear.Piece chest, LivingGear.Items items)
+	{
+		final Integer wornId = gear.get(LivingGear.Slot.CHEST);
+		if ((items == null) || (wornId == null) || (items.enchant(wornId) <= 0))
+		{
+			return false;
+		}
+		final LivingGear.Piece worn = items.piece(wornId);
+		return (worn != null) && (chest.grade() <= worn.grade());
 	}
 
 	/** @return the fit with this armor type */
@@ -575,7 +598,7 @@ public final class GearRules
 			if (ranked)
 			{
 				final int[] scores = rankOf(piece.itemId(), wearer, allowed, armor, params);
-				if ((scores == null) || !LivingGear.fits(piece, pieceFit) || !beats(scores, wornScores, params))
+				if ((scores == null) || !LivingGear.fits(piece, pieceFit) || keepsEnchantedChest(gear, piece, items) || !beats(scores, wornScores, params))
 				{
 					continue;
 				}

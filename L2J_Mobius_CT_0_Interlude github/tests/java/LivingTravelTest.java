@@ -161,6 +161,7 @@ public class LivingTravelTest
 		testNoblessePath();
 		testBotEnchanting();
 		testSpecialAbilities();
+		testEnchantedPairsAndChests();
 		testSideQuestPicking();
 		testSideQuestReview();
 		testPetQuest();
@@ -4116,6 +4117,43 @@ public class LivingTravelTest
 		ColdLife.specialAbility(aGrade, alpha, context, log);
 		check("a raid-souled crystal is kept when its weapon changes (no stage 0 crystal instead)", (ColdLife.heldCrystal(aGrade) != null) && (ColdLife.heldCrystal(aGrade)[1] == 11));
 		SoulCrystals.setRecipes(List.of());
+	}
+
+	private static void testEnchantedPairsAndChests() throws Exception
+	{
+		// A hot bot's pair of one ring: the +0 copy is the one taken off, whichever slot stock equip put the +3 copy in.
+		check("of a +3 and a +0 copy of one ring the +0 one goes, in either slot", LivingGear.takeTwinOff(50, 3, 50, 0) && !LivingGear.takeTwinOff(50, 0, 50, 3) && !LivingGear.takeTwinOff(50, 3, 51, 0) && !LivingGear.takeTwinOff(50, 2, 50, 2));
+		// A row saved before pairs kept their record: the live +3 of its pair is taken in; a single piece without a record lost its enchant for real.
+		check("a pair's live level is adopted into a record without it, the record's own levels and a single piece's loss stand", LivingGear.adoptPairEnchants(List.of(13, 50, 50, 60), Map.of(13, 4), Map.of(13, 2, 50, 3, 60, 5)).equals(Map.of(13, 4, 50, 3)));
+		// A bagged copy is weighed at its own level (Enchanting.boost), not at the worn copy's (the live view counts the worn one's).
+		final LivingGear.Piece ring = new LivingGear.Piece(50, "Ring of D", LivingGear.Kind.RING, 1, "", false, false, false, 0, 0, 0, 10, 1000L);
+		final LivingGear.Items raw = id -> (id == 50) ? ring : null;
+		final LivingGear.Items live = ColdLife.withEnchants(Map.of(50, 3), raw);
+		check("the live view counts the worn +3 and a bagged +0 copy stays +0", (live.piece(50).mDef() == 13) && (live.enchant(50) == 3) && (Enchanting.boost(raw.piece(50), 0).mDef() == 10));
+
+		// His decision: an enchanted chest stays until a higher grade comes; within a grade the table only orders +0 chests.
+		final Map<Integer, LivingGear.Piece> p = new HashMap<>();
+		p.put(70, new LivingGear.Piece(70, "Light D Chest", LivingGear.Kind.CHEST, 1, "LIGHT", false, false, false, 0, 0, 35, 0, 5000L));
+		p.put(71, new LivingGear.Piece(71, "Heavy D Chest", LivingGear.Kind.CHEST, 1, "HEAVY", false, false, false, 0, 0, 40, 0, 5000L));
+		p.put(72, new LivingGear.Piece(72, "Heavy C Chest", LivingGear.Kind.CHEST, 2, "HEAVY", false, false, false, 0, 0, 60, 0, 20000L));
+		final GearRules.Armor table = GearRules.table(List.of("LIGHT D 71 100 100", "LIGHT D 70 80 80", "LIGHT C 72 100 100"), chest -> Set.of());
+		final GearRules.Wearer light = new GearRules.Wearer(GearRules.Role.LIGHT, false);
+		final LivingGear.Fit fit = GearRules.withArmor(WARRIOR, "LIGHT");
+		final GearRules.Params rules = GearRules.Params.defaults();
+		final GearRules.Resale resale = id -> p.get(id).sellPrice();
+		final ColdBot plus = bot(25, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+		plus.setGear("chest:70");
+		plus.setEnchants(Map.of(70, 6));
+		final ColdBot plain = bot(25, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+		plain.setGear("chest:70");
+		final LivingGear.Items plusItems = ColdLife.withEnchants(plus, p::get);
+		final LivingGear.Items plainItems = ColdLife.withEnchants(plain, p::get);
+		final List<LivingGear.Offer> heavyD = List.of(new LivingGear.Offer(p.get(71), 6000L, true));
+		check("a +6 light chest is kept over a same-grade +0 heavy one the table ranks higher (drop)", !GearRules.chestAllowed(LivingGear.decode(plus.getGear()), p.get(71), light, 25, rules, table, plusItems));
+		check("nor bought", GearRules.basket(LivingGear.decode(plus.getGear()), fit, light, 25, 1_000_000L, heavyD, plusItems, Set.of(), rules, table, resale).isEmpty());
+		check("(a +0 light chest is swapped for it, dropped or bought)", GearRules.chestAllowed(LivingGear.decode(plain.getGear()), p.get(71), light, 25, rules, table, plainItems) && GearRules.basket(LivingGear.decode(plain.getGear()), fit, light, 25, 1_000_000L, heavyD, plainItems, Set.of(), rules, table, resale).stream().anyMatch(c -> c.piece().itemId() == 71));
+		check("a higher-grade heavy chest replaces the +6 light one (drop)", GearRules.chestAllowed(LivingGear.decode(plus.getGear()), p.get(72), light, 45, rules, table, plusItems));
+		check("and is bought", GearRules.basket(LivingGear.decode(plus.getGear()), fit, light, 45, 1_000_000L, List.of(new LivingGear.Offer(p.get(72), 25000L, true)), plusItems, Set.of(), rules, table, resale).stream().anyMatch(c -> c.piece().itemId() == 72));
 	}
 
 	private static void testBotEnchanting() throws Exception

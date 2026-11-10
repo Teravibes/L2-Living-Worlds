@@ -222,6 +222,12 @@ public final class LivingGear
 			final Integer id = gear.get(slot);
 			return ((id == null) || (id <= 0)) ? null : piece(id);
 		}
+
+		/** @return the enchant this view counts on the worn copy of an item id (0 for a plain view) */
+		default int enchant(int itemId)
+		{
+			return 0;
+		}
 	}
 
 	/**
@@ -233,6 +239,38 @@ public final class LivingGear
 		final Slot first = (slot == Slot.EAR2) ? Slot.EAR1 : (slot == Slot.RING2) ? Slot.RING1 : null;
 		final Integer id = gear.get(slot);
 		return (first != null) && (id != null) && id.equals(gear.get(first));
+	}
+
+	/**
+	 * Of two copies of one ring or earring id worn side by side, the lower enchant is the one to take off: the record keeps one +N copy
+	 * (secondCopy), and stock equip may have put that copy in either slot.
+	 * @return whether the twin slot's copy, not this slot's, goes
+	 */
+	public static boolean takeTwinOff(int itemId, int enchant, int twinId, int twinEnchant)
+	{
+		return (itemId == twinId) && (twinEnchant < enchant);
+	}
+
+	/**
+	 * A row saved before pairs kept their enchant has no record for an item id worn twice, while its live +N copy survived: the live level is
+	 * taken into the record. Only for an id the row wears twice: a single piece without a record lost its enchant for real (a blessed scroll
+	 * failed, or the +N copy of a pair broke).
+	 * @param gear the item ids the row wears
+	 * @param record the row's enchants
+	 * @param live the live character's (PhantomManager.livingEnchantsOf)
+	 * @return the record with the adopted levels (a new map)
+	 */
+	public static Map<Integer, Integer> adoptPairEnchants(List<Integer> gear, Map<Integer, Integer> record, Map<Integer, Integer> live)
+	{
+		final Map<Integer, Integer> out = new java.util.HashMap<>(record);
+		for (Map.Entry<Integer, Integer> entry : live.entrySet())
+		{
+			if ((entry.getValue() > 0) && !out.containsKey(entry.getKey()) && (java.util.Collections.frequency(gear, entry.getKey()) == 2))
+			{
+				out.put(entry.getKey(), entry.getValue());
+			}
+		}
+		return out;
 	}
 
 	/**

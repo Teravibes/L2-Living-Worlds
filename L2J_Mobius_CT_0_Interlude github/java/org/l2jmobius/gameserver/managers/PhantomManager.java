@@ -75,6 +75,7 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
+import org.l2jmobius.gameserver.livingpop.Enchanting;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.SupplyPlanner;
@@ -3106,7 +3107,7 @@ public class PhantomManager implements IXmlReader
 		if (loadout.gear() != null)
 		{
 			// Gear kept per slot: exactly the pieces the row says it wears, bought or found, nothing made up.
-			livingWearGear(phantom, loadout.gear(), loadout.enchants());
+			livingWearGear(phantom, loadout.gear(), (loadout.enchants() == null) ? null : LivingGear.adoptPairEnchants(loadout.gear(), loadout.enchants(), livingEnchantsOf(phantom))); // a pair's +N copy saved before pairs kept their record keeps it (HotColdHandoff takes it into the row)
 			weapon = phantom.getActiveWeaponItem();
 		}
 		else if (loadout.gearLevel() <= 0)
@@ -4264,12 +4265,12 @@ public class PhantomManager implements IXmlReader
 	 * potions, Scrolls of Escape, arrows and quest items stay. Game thread only.
 	 * @param phantom the bot
 	 * @param fit what its class wears
-	 * @param items item facts
+	 * @param raw item facts at +0: worn and bagged copies are weighed at their own live enchant
 	 * @param wearable which items it may wear
-	 * @param sell whether to turn the leftovers into loot value
+	 * @param sell whether to turn the leftovers into loot value (an enchanted piece in the bag is never loot)
 	 * @return what it put on and what the rest is worth
 	 */
-	public LivingBag livingReviewBag(Player phantom, LivingGear.Fit fit, LivingGear.Items items, IntPredicate wearable, boolean sell)
+	public LivingBag livingReviewBag(Player phantom, LivingGear.Fit fit, LivingGear.Items raw, IntPredicate wearable, boolean sell)
 	{
 		if (_livingFishing.containsKey(phantom.getObjectId()))
 		{
@@ -4282,15 +4283,18 @@ public class PhantomManager implements IXmlReader
 		{
 			progress = false;
 			final Map<LivingGear.Slot, Integer> gear = livingGearOf(phantom);
+			final LivingGear.Items items = ColdLife.withEnchants(livingEnchantsOf(phantom), raw); // what it wears, at the live levels (a pair's +N counts once)
 			final List<LivingGear.Piece> found = new ArrayList<>();
+			final List<Item> foundItems = new ArrayList<>();
 			for (Item item : phantom.getInventory().getItems())
 			{
 				if (!item.isEquipped() && wearable.test(item.getId()) && canEquip(phantom, item.getTemplate()) && !(phantom.isCursedWeaponEquipped() && isWeaponOrShield(item.getTemplate())))
 				{
-					final LivingGear.Piece piece = items.piece(item.getId());
+					final LivingGear.Piece piece = Enchanting.boost(raw.piece(item.getId()), item.getEnchantLevel()); // a bagged copy at its own level, as cold findDrops weighs a find
 					if (piece != null)
 					{
 						found.add(piece);
+						foundItems.add(item);
 					}
 				}
 			}
@@ -4300,13 +4304,13 @@ public class PhantomManager implements IXmlReader
 				break;
 			}
 			final LivingGear.Change change = best.get(0);
-			// The bagged copy: a worn twin of the same id must not be picked, or one item ends up in two slots.
+			// The bagged copy it weighed (never a worn twin of the same id, or one item ends up in two slots).
 			Item item = null;
-			for (Item candidate : phantom.getInventory().getItems())
+			for (int i = 0; i < found.size(); i++)
 			{
-				if ((candidate.getId() == change.piece().itemId()) && !candidate.isEquipped())
+				if (found.get(i) == change.piece())
 				{
-					item = candidate;
+					item = foundItems.get(i);
 					break;
 				}
 			}
@@ -4314,7 +4318,18 @@ public class PhantomManager implements IXmlReader
 			{
 				break;
 			}
-			final int slot = livingPaperdollSlot(change.slot());
+			int slot = livingPaperdollSlot(change.slot());
+			final int twin = livingTwinSlot(slot);
+			if (twin >= 0)
+			{
+				// Two of one ring: stock equip may have put the +N copy in either slot, and the +0 copy is the one that goes.
+				final Item here = phantom.getInventory().getPaperdollItem(slot);
+				final Item there = phantom.getInventory().getPaperdollItem(twin);
+				if ((here != null) && (there != null) && LivingGear.takeTwinOff(here.getId(), here.getEnchantLevel(), there.getId(), there.getEnchantLevel()))
+				{
+					slot = twin;
+				}
+			}
 			if (slot >= 0)
 			{
 				phantom.getInventory().unEquipItemInSlot(slot);
@@ -4332,7 +4347,7 @@ public class PhantomManager implements IXmlReader
 		{
 			for (Item item : new ArrayList<>(phantom.getInventory().getItems()))
 			{
-				if (item.isEquipped() || CursedWeaponsManager.getInstance().isCursed(item.getId()) || (item.getId() == Inventory.ADENA_ID) || item.isQuestItem() || !item.getTemplate().isSellable() || (item.getTemplate().getReferencePrice() <= 0) || isLivingSupply(phantom, item) || (phantom.isCursedWeaponEquipped() && isWeaponOrShield(item.getTemplate())))
+				if (item.isEquipped() || (item.getEnchantLevel() > 0) || CursedWeaponsManager.getInstance().isCursed(item.getId()) || (item.getId() == Inventory.ADENA_ID) || item.isQuestItem() || !item.getTemplate().isSellable() || (item.getTemplate().getReferencePrice() <= 0) || isLivingSupply(phantom, item) || (phantom.isCursedWeaponEquipped() && isWeaponOrShield(item.getTemplate())))
 				{
 					continue;
 				}
@@ -4517,6 +4532,19 @@ public class PhantomManager implements IXmlReader
 			case EAR2 -> Inventory.PAPERDOLL_LEAR;
 			case RING1 -> Inventory.PAPERDOLL_RFINGER;
 			case RING2 -> Inventory.PAPERDOLL_LFINGER;
+			default -> -1;
+		};
+	}
+
+	/** The other earring or ring paperdoll slot, or -1 for any other slot. */
+	private static int livingTwinSlot(int slot)
+	{
+		return switch (slot)
+		{
+			case Inventory.PAPERDOLL_REAR -> Inventory.PAPERDOLL_LEAR;
+			case Inventory.PAPERDOLL_LEAR -> Inventory.PAPERDOLL_REAR;
+			case Inventory.PAPERDOLL_RFINGER -> Inventory.PAPERDOLL_LFINGER;
+			case Inventory.PAPERDOLL_LFINGER -> Inventory.PAPERDOLL_RFINGER;
 			default -> -1;
 		};
 	}

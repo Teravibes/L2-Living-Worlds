@@ -6923,6 +6923,7 @@ public final class ColdLife
 	{
 		final GearRules.Params rules = _gearRules;
 		final LivingGear.Fit classFit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		final LivingGear.Items items = withEnchants(bot, shop.items()); // its +N pieces count, as findDrops weighs them
 		List<LivingGear.Piece> allowed = pieces;
 		if (rules != null)
 		{
@@ -6930,13 +6931,12 @@ public final class ColdLife
 			allowed = new ArrayList<>();
 			for (LivingGear.Piece piece : pieces)
 			{
-				if ((piece != null) && GearRules.chestAllowed(gear, piece, wearer, bot.getLevel(), rules, shop.armor()))
+				if ((piece != null) && GearRules.chestAllowed(gear, piece, wearer, bot.getLevel(), rules, shop.armor(), items))
 				{
 					allowed.add(piece);
 				}
 			}
 		}
-		final LivingGear.Items items = withEnchants(bot, shop.items()); // its +N pieces count, as findDrops weighs them
 		if (rules == null)
 		{
 			return LivingGear.wearDrops(gear, allowed, classFit, bot.getLevel(), items);
@@ -6954,7 +6954,7 @@ public final class ColdLife
 			{
 				rest.add(piece);
 			}
-			else if (GearRules.chestAllowed(gear, piece, wearer, bot.getLevel(), rules, shop.armor()))
+			else if (GearRules.chestAllowed(gear, piece, wearer, bot.getLevel(), rules, shop.armor(), items))
 			{
 				worn.addAll(LivingGear.wearDrops(gear, List.of(piece), GearRules.withArmor(classFit, piece.type()), bot.getLevel(), items));
 			}
@@ -7802,7 +7802,12 @@ public final class ColdLife
 	 */
 	public static LivingGear.Items withEnchants(ColdBot bot, LivingGear.Items items)
 	{
-		final Map<Integer, Integer> enchants = bot.getEnchants();
+		return withEnchants(bot.getEnchants(), items);
+	}
+
+	/** @return the gear at these enchants (item id to level), as above: a hot bot's live levels (PhantomManager.livingReviewBag) */
+	public static LivingGear.Items withEnchants(Map<Integer, Integer> enchants, LivingGear.Items items)
+	{
 		if (enchants.isEmpty())
 		{
 			return items;
@@ -7836,6 +7841,12 @@ public final class ColdLife
 					return null;
 				}
 				return LivingGear.secondCopy(gear, slot) ? items.piece(id) : piece(id); // two of one ring: one copy is +N, the other +0 (ColdBot.keepEnchants)
+			}
+
+			@Override
+			public int enchant(int itemId)
+			{
+				return enchants.getOrDefault(itemId, 0);
 			}
 		};
 	}

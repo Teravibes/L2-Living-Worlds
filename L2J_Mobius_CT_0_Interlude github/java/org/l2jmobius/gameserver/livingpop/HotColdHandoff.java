@@ -2973,6 +2973,13 @@ public class HotColdHandoff
 							bot.setCharId(phantom.getObjectId());
 							_dao.update(bot);
 						}
+						if (gear != null)
+						{
+							synchronized (bot)
+							{
+								bot.setEnchants(LivingGear.adoptPairEnchants(gear, bot.getEnchants(), PhantomManager.getInstance().livingEnchantsOf(phantom))); // the pair's level the spawn kept (outfitLivingBot) is the row's too
+							}
+						}
 						// Cold sim 4.0: it arrives with the HP and MP it had cold (the fight loop carries them), not a free full heal (3.0).
 						if (_carryHpMp && (bot.getSimHp() > 0))
 						{
@@ -3736,7 +3743,7 @@ public class HotColdHandoff
 		}
 		final boolean intake = life.storage() != null;
 		final LivingGear.Fit fit = ColdLife.fitOf(bot, shop);
-		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, ColdLife.withEnchants(bot, shop.items()), shop::wearable, intake);
+		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, shop.items(), shop::wearable, intake);
 		for (LivingGear.Change change : bag.worn())
 		{
 			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");
@@ -3788,7 +3795,7 @@ public class HotColdHandoff
 			return;
 		}
 		final LivingGear.Fit fit = ColdLife.fitOf(bot, shop);
-		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, ColdLife.withEnchants(bot, shop.items()), shop::wearable, true);
+		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, shop.items(), shop::wearable, true);
 		for (LivingGear.Change change : bag.worn())
 		{
 			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");

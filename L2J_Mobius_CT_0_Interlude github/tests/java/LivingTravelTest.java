@@ -5773,6 +5773,7 @@ public class LivingTravelTest
 		check("a free bot in town for potions sells the NPC weapon", !sells.getGear().contains("weapon:15"));
 		final ColdBot keeps = bot(15, "Near Woods", 30_000L, 0L, 2L, 5000);
 		keeps.setGear("weapon:15,chest:20,legs:21");
+		final ColdBot shadow = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
 		ColdLife.holdGear(keeps.getId(), true);
 		try
 		{
@@ -5783,7 +5784,6 @@ public class LivingTravelTest
 
 			// A held bot's shadow weapon does not wear out on a town visit (the free one does: testShadowCoupons).
 			final ColdLife.Context coupons = couponContext(0L);
-			final ColdBot shadow = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
 			shadow.setGear("weapon:16,chest:20,legs:21");
 			shadow.setShoppedAt(1L);
 			ColdLife.holdGear(shadow.getId(), true);
@@ -5791,11 +5791,11 @@ public class LivingTravelTest
 			ColdLife.advance(shadow, 7_200_000L, 0L, coupons, shadowLog);
 			runUntil(shadow, 7_200_000L, coupons, shadowLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
 			check("a held bot's shadow weapon does not wear out in town", (shadow.getShoppedAt() > 1L) && shadow.getGear().contains("weapon:16") && shadowLog.stream().noneMatch(e -> e.text().endsWith("wore out")));
-			ColdLife.holdGear(shadow.getId(), false);
 		}
 		finally
 		{
 			ColdLife.holdGear(1L, false);
+			ColdLife.holdGear(shadow.getId(), false); // a throw above must not leave the static hold behind
 		}
 	}
 

@@ -65,6 +65,18 @@ public final class SupplyPlanner
 		}
 
 		/**
+		 * No-grade supplies: no-grade soulshots cost about as much as the adena a kill drops, so before D grade a bot buys
+		 * none (it still fires the newbie reward's), and it carries potions only for emergencies.
+		 * @param soulshots whether it still buys soulshots
+		 * @param potions the most potions it carries
+		 * @return the same tuning with those limits
+		 */
+		public Params noGrade(boolean soulshots, int potions)
+		{
+			return new Params(Math.min(potionStock, Math.max(0, potions)), potionRestockFraction, soulshots ? soulshotStockMinutes : 0, soulshotRestockFraction, escapeStock, reserveFloor, reservePerLevel, reserveFraction, killsPerMinute, soulshotsPerKill, gearUpgradeCost, gearTierLevelStep, soulshotMinPurchase);
+		}
+
+		/**
 		 * @param rate this bot's own kills a minute (from the zone model)
 		 * @return the same tuning at that rate; a rate of zero or less keeps the flat one
 		 */
@@ -209,6 +221,9 @@ public final class SupplyPlanner
 	{
 		return (prices.nextTier() > 0) ? prices.nextTier() : (params.gearUpgradeCost() * (gearTier + 1L));
 	}
+
+	/** The price of something nobody sells the bot right now: too high to ever buy. */
+	public static final long NOT_SOLD = Long.MAX_VALUE / 4L;
 
 	/** Scrolls of Escape a bot always keeps, bought before anything else and from the reserve if it has to. */
 	public static final long MIN_ESCAPES = 1L;

@@ -1,0 +1,41 @@
+# lines/chat.sieging.txt
+warm | this siege is pure chaos and i love it :D
+warm | {clan} actually held together on that push
+warm | cant believe how loud the battlefield feels lol
+warm | finally made it past the gate, gg
+warm | my clanmates are fighting like legends today
+warm | we got pushed back but that was fun
+warm | best part of sieges is the sudden comeback
+warm | running back into the fight, wish me luck!
+quiet | siege ongoing
+quiet | at the walls
+quiet | {clan} regrouping
+quiet | holding the line
+quiet | moving with clan
+quiet | back from rez
+quiet | watching the gate
+quiet | still fighting
+blunt | stop running in alone like fools
+blunt | that push was a total mess
+blunt | who left our flank wide open
+blunt | im sick of losing exp in this siege
+blunt | stop wasting buffs before we move
+blunt | cant even see through all this fighting
+blunt | we lost the gate because nobody listened
+blunt | those defenders are getting on my nerves
+polite | our clan is showing remarkable courage
+polite | im staying close to the main group
+polite | well done to everyone holding the walls
+polite | im grateful for the support in this fight
+polite | i hope {clan} can recover its position
+polite | its important to keep our formation
+polite | im following the plan as closely as i can
+polite | whatever happens, this was a good effort
+any | our last advance reached the courtyard
+any | my screen is full of spell effects
+any | had to retreat before getting surrounded
+any | we nearly caught them off guard
+any | someone slipped past the front line
+any | my shots are disappearing fast
+any | trying to find my group after respawn
+any | still waiting for the next signal

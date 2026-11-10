@@ -72,7 +72,7 @@ public class FuncEnchant extends AbstractFunction
 			}
 		}
 		
-		if ((getStat() == Stat.MAGIC_DEFENCE) || (getStat() == Stat.POWER_DEFENCE))
+		if ((getStat() == Stat.MAGIC_DEFENCE) || (getStat() == Stat.POWER_DEFENCE) || (getStat() == Stat.SHIELD_DEFENCE))
 		{
 			return value + enchant + (3 * overenchant);
 		}

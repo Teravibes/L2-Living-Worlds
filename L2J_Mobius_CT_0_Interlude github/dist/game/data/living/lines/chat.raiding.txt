@@ -1,0 +1,41 @@
+# lines/chat.raiding.txt
+warm | {boss} is giving us a real fight lol
+warm | our pt somehow survived that mess :D
+warm | love it when a raid finally comes together
+warm | my heart was racing on that last hit
+warm | so many buffs flying around right now haha
+warm | this is way more exciting than normal mobs
+warm | we actually held aggro, gj everyone!
+warm | i hope we finish {boss} before my mp gives up
+quiet | fighting {boss}
+quiet | holding position
+quiet | mp running low
+quiet | raid still going
+quiet | boss hits hard
+quiet | back on target
+quiet | need to focus
+quiet | not dead yet
+blunt | who pulled before everyone was ready
+blunt | stop dragging aggro into the back
+blunt | {boss} is eating our hp bars
+blunt | someone keeps breaking formation
+blunt | that was the worst timing for a death
+blunt | im burning through bss for this
+blunt | why did everyone scatter at once
+blunt | one more bad pull and were done
+polite | our party is doing its best against {boss}
+polite | im grateful for the timely heals
+polite | lets keep our attention on the fight
+polite | im impressed by the groups discipline
+polite | i hope we all make it through safely
+polite | its good to see everyone working together
+polite | im trying to preserve enough mp for later
+polite | this raid has been a worthy challenge
+any | that last hit nearly dropped me
+any | watching the boss instead of chat
+any | trying to stay clear of the front
+any | we had to regroup after the first attempt
+any | not sure how much longer my buffs last
+any | the raid changed pace suddenly
+any | someone managed a rez in the middle of it
+any | still hoping the drop makes this worth it

@@ -41,6 +41,19 @@ public final class LivingChat
 		return (text != null) && JOIN_WORD.matcher(text).find() && CLAN_WORD.matcher(text).find();
 	}
 
+	private static final java.util.regex.Pattern PARTY_WORD = java.util.regex.Pattern.compile("\\b(party|pt|group|grp|xp|exp|farm|hunt|lfp|lfg)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * A whisper to a clan leader or officer who just shouted that the clan recruits (FPC-412): "can I join" or "invite me"
+	 * answers the shout, so a join or invite word is enough, as long as it does not talk about a party.
+	 * @param text a whisper to a bot
+	 * @return whether it asks to join, without party talk
+	 */
+	public static boolean asksToJoin(String text)
+	{
+		return (text != null) && JOIN_WORD.matcher(text).find() && !PARTY_WORD.matcher(text).find();
+	}
+
 	/**
 	 * @param activity the row's activity ({@link ColdLife#HUNTING} and so on; null counts as hunting)
 	 * @param zone the hunting zone it is in or heading to, or null

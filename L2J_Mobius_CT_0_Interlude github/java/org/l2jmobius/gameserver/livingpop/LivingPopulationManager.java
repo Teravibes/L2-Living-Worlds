@@ -8706,9 +8706,14 @@ public class LivingPopulationManager
 		}
 		_raidBossesLoaded = true;
 		final List<RaidDirector.BossInfo> bosses = new ArrayList<>();
-		for (NpcTemplate template : NpcData.getInstance().getTemplates(t -> (t.isType("RaidBoss") || (config.sync() && RaidDirector.GRAND_BOSSES.contains(t.getId()))) && (t.getLevel() >= config.minLevel()) && (t.getLevel() <= config.maxLevel()) && !config.excluded().contains(t.getId()) && (config.questBosses() || !RaidDirector.QUEST_BOSSES.contains(t.getId()))))
+		for (NpcTemplate template : NpcData.getInstance().getTemplates(t -> (t.isType("RaidBoss") || (config.sync() && config.botGrandBosses() && RaidDirector.GRAND_BOSSES.contains(t.getId()))) && (foughtLevel(t) >= config.minLevel()) && (foughtLevel(t) <= config.maxLevel()) && !config.excluded().contains(t.getId()) && (config.questBosses() || !RaidDirector.QUEST_BOSSES.contains(t.getId()))))
 		{
 			final boolean grand = RaidDirector.GRAND_BOSSES.contains(template.getId());
+			final GrandBossEntry.Rule entry = GrandBossEntry.of(template.getId());
+			if ((entry != null) && (NpcData.getInstance().getTemplate(entry.foughtAs()) == null))
+			{
+				continue; // the npc it is fought as is not in the game data
+			}
 			final org.l2jmobius.gameserver.model.spawns.Spawn spawn = grand ? null : spawns.get(template.getId());
 			final org.l2jmobius.gameserver.model.StatSet grandInfo = grand ? org.l2jmobius.gameserver.managers.GrandBossManager.getInstance().getStatSet(template.getId()) : null;
 			if ((spawn == null) && (grandInfo == null))
@@ -8718,7 +8723,7 @@ public class LivingPopulationManager
 			// A grand boss's respawn is its script's (world sync only); its place is the one the grand boss manager keeps.
 			final long minMs = grand ? 0L : spawn.getRespawnMinDelay();
 			final long maxMs = grand ? 0L : spawn.getRespawnMaxDelay();
-			final ZoneCatalog.Point at = grand ? new ZoneCatalog.Point(grandInfo.getInt("loc_x", 0), grandInfo.getInt("loc_y", 0), grandInfo.getInt("loc_z", 0)) : new ZoneCatalog.Point(spawn.getX(), spawn.getY(), spawn.getZ());
+			final ZoneCatalog.Point at = ((entry != null) && (entry.at() != null)) ? new ZoneCatalog.Point(entry.at()[0], entry.at()[1], entry.at()[2]) : grand ? new ZoneCatalog.Point(grandInfo.getInt("loc_x", 0), grandInfo.getInt("loc_y", 0), grandInfo.getInt("loc_z", 0)) : new ZoneCatalog.Point(spawn.getX(), spawn.getY(), spawn.getZ());
 			bosses.add(bossInfo(template, at, (minMs + maxMs) / 2, Math.max(0L, (maxMs - minMs) / 2), RaidDirector.QUEST_BOSSES.contains(template.getId()) ? RaidDirector.Kind.QUEST : RaidDirector.Kind.WORLD, 0L, List.of(), 0.0, 0, config));
 		}
 		if (config.questBosses())
@@ -8742,10 +8747,13 @@ public class LivingPopulationManager
 
 	private RaidDirector.BossInfo bossInfo(NpcTemplate template, ZoneCatalog.Point at, long delayMs, long randomMs, RaidDirector.Kind kind, long limitMs, List<RaidPlanner.Boss> waves, double waveExp, int boxKills, RaidDirector.Config config)
 	{
+		// A lair boss may be fought as another npc (Frintezza as the strong Scarlet): its numbers, minions, drops and experience are that npc's.
+		final GrandBossEntry.Rule rule = GrandBossEntry.of(template.getId());
+		final NpcTemplate fought = ((rule == null) || (NpcData.getInstance().getTemplate(rule.foughtAs()) == null)) ? template : NpcData.getInstance().getTemplate(rule.foughtAs());
 		final List<RaidLoot.Group> groups = new ArrayList<>();
-		if (template.getDropGroups() != null)
+		if (fought.getDropGroups() != null)
 		{
-			for (DropGroupHolder group : template.getDropGroups())
+			for (DropGroupHolder group : fought.getDropGroups())
 			{
 				final List<RaidLoot.Entry> entries = new ArrayList<>();
 				for (DropHolder drop : group.getDropList())
@@ -8755,14 +8763,22 @@ public class LivingPopulationManager
 				groups.add(new RaidLoot.Group(group.getChance(), entries));
 			}
 		}
-		if (template.getDropList() != null)
+		if (fought.getDropList() != null)
 		{
-			for (DropHolder drop : template.getDropList())
+			for (DropHolder drop : fought.getDropList())
 			{
 				groups.add(new RaidLoot.Group(drop.getChance(), List.of(new RaidLoot.Entry(drop.getItemId(), 100.0, drop.getMin(), drop.getMax()))));
 			}
 		}
-		return new RaidDirector.BossInfo(template.getId(), template.getName(), template.getLevel(), template.getBaseHpMax(), template.getBasePDef(), template.getBaseMDef(), template.getBasePAtk(), template.getBaseMAtk(), template.getBasePAtkSpd(), at, delayMs, randomMs, groups, template.getExp(), template.getSP(), strikes(template, config.planner().skillSeconds()), kind, limitMs, waves, waveExp, boxKills);
+		return new RaidDirector.BossInfo(template.getId(), template.getName(), fought.getLevel(), fought.getBaseHpMax(), fought.getBasePDef(), fought.getBaseMDef(), fought.getBasePAtk(), fought.getBaseMAtk(), fought.getBasePAtkSpd(), at, delayMs, randomMs, groups, fought.getExp(), fought.getSP(), strikes(fought, config.planner().skillSeconds()), kind, limitMs, waves, waveExp, boxKills);
+	}
+
+	/** @return the level of the npc a boss is fought as (Frintezza: the strong Scarlet van Halisha) */
+	private static int foughtLevel(NpcTemplate template)
+	{
+		final GrandBossEntry.Rule entry = GrandBossEntry.of(template.getId());
+		final NpcTemplate fought = (entry == null) ? template : NpcData.getInstance().getTemplate(entry.foughtAs());
+		return (fought == null) ? template.getLevel() : fought.getLevel();
 	}
 
 	/**
@@ -9074,9 +9090,17 @@ public class LivingPopulationManager
 	/**
 	 * Minions a grand boss's script spawns besides its template's privates, {npc id, count, respawn seconds}: Core's 10 Death Knights, 5 Doom Wraiths and
 	 * 4 Susceptors back 60 s after each death (Core.java MINION_SPAWN_POINTS, MINION_RESPAWN_DELAY_MS); Orfen's 4 Raikel Leos, one back 360 s after each
-	 * death (Orfen.java, MINION_RESPAWN_DELAY_MS).
+	 * death (Orfen.java, MINION_RESPAWN_DELAY_MS). The lair bosses' first minions come once, with respawn 0 (see {@link RaidDirector#GRAND_BOSSES}).
 	 */
-	private static final Map<Integer, List<int[]>> GRAND_BOSS_SCRIPT_MINIONS = Map.of(29006, List.of(new int[] {29007, 10, 60}, new int[] {29008, 5, 60}, new int[] {29011, 4, 60}), 29014, List.of(new int[] {29016, 4, 360}));
+	private static final Map<Integer, List<int[]>> GRAND_BOSS_SCRIPT_MINIONS = Map.of(29006, List.of(new int[] {29007, 10, 60}, new int[] {29008, 5, 60}, new int[] {29011, 4, 60}), 29014, List.of(new int[] {29016, 4, 360}),
+		// Zaken's waves up to the fifth (Zaken.java TIMER_MINION_WAVES cycles 1 to 5: captains 29026, doll bladers 29023, vale masters 29024, zombies 29027); the later waves and the respawns are not played.
+		29022, List.of(new int[] {29026, 7, 0}, new int[] {29023, 8, 0}, new int[] {29024, 7, 0}, new int[] {29027, 15, 0}),
+		// Antharas's behemoths: 2 every 5 minutes (Antharas.java EVENT_SPAWN_MINION), 10 for a fight of 25 minutes; the multiplier of a big attack and the bombers are not played.
+		29019, List.of(new int[] {29069, 10, 0}),
+		// Baium's 5 archangels (Baium.java ARCHANGEL_SPAWN_LOCATIONS).
+		29020, List.of(new int[] {29021, 5, 0}),
+		// Keyed by the npc it is fought as: Frintezza's 4 demons (29050 x2, 29051 x2), 4 portraits (29048 x2, 29049 x2) and the weak Scarlet (29046) of the first stage.
+		29047, List.of(new int[] {29050, 2, 0}, new int[] {29051, 2, 0}, new int[] {29048, 2, 0}, new int[] {29049, 2, 0}, new int[] {29046, 1, 0}));
 
 	/**
 	 * @return the HP a second one minion heals its boss by the boss's script: Queen Ant's nurses cast Heal Queen Ant (skill 4020, its Heal effect's power)
@@ -10274,7 +10298,7 @@ public class LivingPopulationManager
 						_raidGainWaiting.remove(_boss.id());
 						// The buffed body is made here, on the resolver (it reads the bot's row), in the raid's own body cache; the measurer only plays it.
 						final ColdMatchup table = coldTable(bot, coldReagents(bot), list, _raidBuffedBodies);
-						final org.l2jmobius.gameserver.model.actor.instance.Monster mob = _raidBossBodies.computeIfAbsent(_boss.id(), RaidHost::bossBody);
+						final org.l2jmobius.gameserver.model.actor.instance.Monster mob = _raidBossBodies.computeIfAbsent(GrandBossEntry.foughtId(_boss.id()), RaidHost::bossBody);
 						if ((table != null) && (mob != null))
 						{
 							final Player buffed = table.body();
@@ -10389,7 +10413,7 @@ public class LivingPopulationManager
 			{
 				final ColdMatchup table = coldTable(bot);
 				final String failKey = coldBodyKey(bot, coldReagents(bot), List.of()) + "@" + boss.id();
-				final org.l2jmobius.gameserver.model.actor.instance.Monster mob = ((table == null) || raidFailed(failKey)) ? null : _raidBossBodies.computeIfAbsent(boss.id(), RaidHost::bossBody);
+				final org.l2jmobius.gameserver.model.actor.instance.Monster mob = ((table == null) || raidFailed(failKey)) ? null : _raidBossBodies.computeIfAbsent(GrandBossEntry.foughtId(boss.id()), RaidHost::bossBody);
 				if (mob == null)
 				{
 					return null;
@@ -10472,6 +10496,11 @@ public class LivingPopulationManager
 		@Override
 		public boolean open(RaidDirector.BossInfo boss)
 		{
+			final GrandBossEntry.Rule entry = GrandBossEntry.of(boss.id());
+			if (entry != null)
+			{
+				return lairWhy(boss, entry) == null;
+			}
 			final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
 			if ((npc == null) || npc.isDead() || npc.isInCombat() || ((npc instanceof org.l2jmobius.gameserver.model.actor.instance.RaidBoss raid) && (raid.getRaidStatus() != org.l2jmobius.gameserver.model.actor.enums.npc.RaidBossStatus.ALIVE)))
 			{
@@ -10489,6 +10518,55 @@ public class LivingPopulationManager
 
 		@Override
 		public boolean kill(RaidDirector.BossInfo boss)
+		{
+			final GrandBossEntry.Rule entry = GrandBossEntry.of(boss.id());
+			if (entry != null)
+			{
+				// A grand boss's state is written on a game thread (where its script runs), never on the director's thread, and only while the switch is on.
+				return _raidConfig.botGrandBosses() && onGameThread(() -> entry.inWorld() ? killInWorld(boss) : killLair(boss));
+			}
+			return killInWorld(boss);
+		}
+
+		/** Runs the work on a game thread (the pool the boss scripts' timers and the players' actions run on) and waits for its answer; false when it fails or does not run in time. */
+		private static boolean onGameThread(java.util.concurrent.Callable<Boolean> work)
+		{
+			final java.util.concurrent.FutureTask<Boolean> task = new java.util.concurrent.FutureTask<>(work);
+			ThreadPool.execute(task);
+			try
+			{
+				return task.get(10, java.util.concurrent.TimeUnit.SECONDS);
+			}
+			catch (java.util.concurrent.TimeoutException e)
+			{
+				if (task.cancel(false))
+				{
+					return false; // it never ran, so nothing was written
+				}
+				try
+				{
+					return task.get(); // it is running: its answer is the truth
+				}
+				catch (Exception running)
+				{
+					LOGGER.warning("LivingPopulation: a grand boss write failed: " + running);
+					return false;
+				}
+			}
+			catch (InterruptedException e)
+			{
+				Thread.currentThread().interrupt();
+				task.cancel(false);
+				return false; // shortcut: an interrupted wait on a write that already started reports false, so the party turns back though the boss may be dead; upgrade by waiting it out
+			}
+			catch (Exception e)
+			{
+				LOGGER.warning("LivingPopulation: a grand boss write failed: " + e);
+				return false;
+			}
+		}
+
+		private boolean killInWorld(RaidDirector.BossInfo boss)
 		{
 			final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
 			if ((npc == null) || !open(boss))
@@ -10525,8 +10603,128 @@ public class LivingPopulationManager
 		@Override
 		public ZoneCatalog.Point where(RaidDirector.BossInfo boss)
 		{
-			final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
+			final GrandBossEntry.Rule entry = GrandBossEntry.of(boss.id());
+			final org.l2jmobius.gameserver.model.actor.Attackable npc = ((entry != null) && !entry.inWorld()) ? null : bossInWorld(boss);
 			return ((npc == null) || npc.isDead()) ? boss.at() : new ZoneCatalog.Point(npc.getX(), npc.getY(), npc.getZ());
+		}
+
+		/** The last reason logged for each grand boss's lair, so a reason is logged when it changes and not at every look. */
+		private final Map<Integer, String> _lairNote = new java.util.concurrent.ConcurrentHashMap<>();
+
+		/** @return whether a real player (not a bot) is in or within {@link #RAID_PLAYER_RANGE} of the lair, or in its zones, or has the boss in its attack list */
+		private boolean playerAtLair(RaidDirector.BossInfo boss, ZoneCatalog.Point at, org.l2jmobius.gameserver.model.actor.Attackable npc)
+		{
+			final org.l2jmobius.gameserver.managers.GrandBossManager manager = org.l2jmobius.gameserver.managers.GrandBossManager.getInstance();
+			// The lair's boss zone, and for Baium, Antharas and Valakas (whose boss spot is not in a boss zone) the script's own zone.
+			final org.l2jmobius.gameserver.model.zone.ZoneType zone = manager.getZone(at.x(), at.y(), at.z());
+			final Integer extraId = GrandBossEntry.LAIR_ZONES.get(boss.id());
+			final org.l2jmobius.gameserver.model.zone.ZoneType extra = (extraId == null) ? null : org.l2jmobius.gameserver.managers.ZoneManager.getInstance().getZoneById(extraId);
+			for (Player candidate : World.getInstance().getPlayers())
+			{
+				// shortcut: the distance is flat (x and y only), so a player on another floor below or above a tower lair counts too; use 3D when that keeps bots out needlessly
+				if ((candidate != null) && candidate.isOnline() && (candidate.getClient() != null) && !candidate.isBuddyBot() && ((Math.hypot(candidate.getX() - at.x(), candidate.getY() - at.y()) < RAID_PLAYER_RANGE) || ((zone != null) && zone.isCharacterInZone(candidate)) || ((extra != null) && extra.isCharacterInZone(candidate))))
+				{
+					return true;
+				}
+			}
+			if (npc != null)
+			{
+				for (org.l2jmobius.gameserver.model.actor.Creature attacker : npc.getAttackByList())
+				{
+					if ((attacker instanceof Player player) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot())
+					{
+						return true; // a real player has hit it: it is engaged, whatever its combat flag says now
+					}
+				}
+			}
+			return false;
+		}
+
+		/**
+		 * Why cold parties must stay away from a grand boss now (see {@link GrandBossEntry#why}), or null when it is open to them. Queen Ant, Core, Orfen and Zaken have only
+		 * ALIVE (0) and DEAD (1), so for them status 0 does not mean nobody is fighting: the player check is the real guard there. A real player in the lair or within
+		 * {@link #RAID_PLAYER_RANGE} of it, or a status that is not idle (players have started it), keeps the bots out, so a cold raid never runs behind a player group.
+		 * With {@code BotGrandBosses} off every grand boss is closed.
+		 */
+		private String lairWhy(RaidDirector.BossInfo boss, GrandBossEntry.Rule entry)
+		{
+			final org.l2jmobius.gameserver.managers.GrandBossManager manager = org.l2jmobius.gameserver.managers.GrandBossManager.getInstance();
+			String why;
+			if (!_raidConfig.botGrandBosses())
+			{
+				why = GrandBossEntry.why(false, entry, manager.getStatus(boss.id()), false, false); // the switch is off
+			}
+			else if (manager.getStatSet(boss.id()) == null)
+			{
+				why = "has no grand boss row";
+			}
+			else
+			{
+				final org.l2jmobius.gameserver.model.actor.Attackable npc = entry.inWorld() ? bossInWorld(boss) : null;
+				if (entry.inWorld() && ((npc == null) || npc.isDead() || npc.isInCombat()))
+				{
+					why = "is not standing idle in the world";
+				}
+				else
+				{
+					// shortcut: night is checked when the party is picked and when it arrives, not against the modeled fight's length; a fight that runs past dawn still wins, compare the kill time with the game time to dawn when that matters
+					why = GrandBossEntry.why(true, entry, manager.getStatus(boss.id()), org.l2jmobius.gameserver.taskmanagers.GameTimeTaskManager.getInstance().isNight(), playerAtLair(boss, where(boss), npc));
+				}
+			}
+			final String text = (why == null) ? "is open to cold raids" : ("is left alone by cold raids: " + why);
+			if (!text.equals(_lairNote.put(boss.id(), text)))
+			{
+				LOGGER.info("LivingPopulation: grand boss " + boss.name() + " " + text);
+			}
+			return why;
+		}
+
+		/**
+		 * A boss that is not in the world while it waits (Baium's statue, Frintezza before the entry scene) beaten on paper: what its script does when it dies, with nobody in the
+		 * lair. Status DEAD, the respawn time saved in the boss manager (a restart picks it up in the script's own load) and the script's unlock timer started: Baium CLEAR_STATUS (it
+		 * puts the statue back), Frintezza frintezza_unlock. Baium's statue is removed as its wake does. NEEDS A LIVE TEST.
+		 * Runs on a game thread. The status goes from idle to DEAD in one step under the boss manager's lock (the one every script's status write takes), and the no-player check is
+		 * asked again inside that step, so a player who woke the boss meanwhile, or is in the lair, stops the write.
+		 */
+		private boolean killLair(RaidDirector.BossInfo boss)
+		{
+			if (lairWhy(boss, GrandBossEntry.of(boss.id())) != null)
+			{
+				return false;
+			}
+			final boolean baium = boss.id() == 29020;
+			final org.l2jmobius.gameserver.model.script.Quest script = org.l2jmobius.gameserver.managers.ScriptManager.getInstance().getScript(baium ? "Baium" : "Frintezza");
+			if (script == null)
+			{
+				LOGGER.warning("LivingPopulation: no boss script for " + boss.name() + "; the party gets nothing.");
+				return false;
+			}
+			final int hours = baium ? org.l2jmobius.gameserver.config.GrandBossConfig.BAIUM_SPAWN_INTERVAL : org.l2jmobius.gameserver.config.GrandBossConfig.FRINTEZZA_SPAWN_INTERVAL;
+			final int random = baium ? org.l2jmobius.gameserver.config.GrandBossConfig.BAIUM_SPAWN_RANDOM : org.l2jmobius.gameserver.config.GrandBossConfig.FRINTEZZA_SPAWN_RANDOM;
+			final long delay = Math.max(60_000L, (hours * 3_600_000L) + ((random > 0) ? org.l2jmobius.commons.util.Rnd.get(-random * 3_600_000L, random * 3_600_000L) : 0L));
+			final org.l2jmobius.gameserver.managers.GrandBossManager manager = org.l2jmobius.gameserver.managers.GrandBossManager.getInstance();
+			final ZoneCatalog.Point at = where(boss);
+			// DEAD in both scripts is 3. The player check is asked again under the manager's lock, right before the write.
+			if (!manager.setStatusIf(boss.id(), GrandBossEntry.IDLE, 3, () -> GrandBossEntry.why(_raidConfig.botGrandBosses(), GrandBossEntry.of(boss.id()), GrandBossEntry.IDLE, false, playerAtLair(boss, at, null)) == null))
+			{
+				return false;
+			}
+			final org.l2jmobius.gameserver.model.StatSet info = manager.getStatSet(boss.id());
+			info.set("respawn_time", System.currentTimeMillis() + delay);
+			manager.setStatSet(boss.id(), info);
+			if (baium)
+			{
+				for (org.l2jmobius.gameserver.model.WorldObject object : World.getInstance().getVisibleObjects())
+				{
+					if ((object instanceof org.l2jmobius.gameserver.model.actor.Npc statue) && (statue.getId() == 29025))
+					{
+						statue.deleteMe();
+					}
+				}
+			}
+			script.startQuestTimer(baium ? "CLEAR_STATUS" : "frintezza_unlock", delay, null, null);
+			LOGGER.info("LivingPopulation: " + boss.name() + " was beaten by a cold raid; it comes back in " + (delay / 3_600_000L) + " h.");
+			return true;
 		}
 
 		/** @return the boss as it stands in the world: a raid boss from the raid boss manager, a grand boss from the grand boss manager */

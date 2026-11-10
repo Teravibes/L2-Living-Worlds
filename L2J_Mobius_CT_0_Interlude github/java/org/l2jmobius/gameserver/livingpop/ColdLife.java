@@ -6330,6 +6330,15 @@ public final class ColdLife
 				}
 			}
 		}
+		// A grand boss lair's entry items (Portal Stone, Floating Stone, Blooded Fabric, the Frintezza scroll) are never sold: the raid needs them.
+		for (int item : GrandBossEntry.ENTRY_ITEMS)
+		{
+			final long count = held.getOrDefault(item, 0L);
+			if (count > 0L)
+			{
+				keep.merge(item, count, Long::sum);
+			}
+		}
 		if (forClan)
 		{
 			ClanHooks.clanKeeps(bot, context, held, keep);

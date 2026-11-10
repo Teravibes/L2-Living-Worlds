@@ -5974,6 +5974,37 @@ public final class ColdLife
 		return GearRules.wornFit(gearOf(bot), fit, wearerOf(bot, fit), bot.getLevel(), withEnchants(bot, shop.items()), shop.armor());
 	}
 
+	/**
+	 * A live character's pick-up (PhantomManager.livingReviewBag). A living bot puts on what cold {@link #wearDrops} would. A real player's
+	 * character on autopilot (HotColdHandoff pilots) keeps the pick-up of before (owner, Nov 9 2026): weighed in its class fit only, so it never
+	 * changes armor type on its own, with the gear rules' chest filter (GearRules.chestAllowed).
+	 * @param pilot whether a real player's character on autopilot
+	 * @param level the live character's level (the pilot's weighing)
+	 * @param items its live levels
+	 */
+	public static List<LivingGear.Change> hotDrops(ColdBot bot, GearShop shop, boolean pilot, int level, Map<LivingGear.Slot, Integer> gear, List<LivingGear.Piece> pieces, LivingGear.Items items)
+	{
+		if (!pilot)
+		{
+			return wearDrops(bot, shop, gear, pieces, items);
+		}
+		final GearRules.Params rules = _gearRules;
+		List<LivingGear.Piece> allowed = pieces;
+		if (rules != null)
+		{
+			final GearRules.Wearer wearer = wearerOf(bot, fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()));
+			allowed = new ArrayList<>();
+			for (LivingGear.Piece piece : pieces)
+			{
+				if (GearRules.chestAllowed(gear, piece, wearer, bot.getLevel(), rules, shop.armor(), items))
+				{
+					allowed.add(piece);
+				}
+			}
+		}
+		return LivingGear.wearDrops(gear, allowed, fitOf(bot, shop), level, items);
+	}
+
 	/** @return the bot's role for armor, from the class its path ends in */
 	static GearRules.Wearer wearerOf(ColdBot bot, LivingGear.Fit classFit)
 	{

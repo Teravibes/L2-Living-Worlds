@@ -212,6 +212,27 @@ public final class LivingGear
 		{
 			return false;
 		}
+
+		/**
+		 * @return the piece worn in a slot, or null when it is empty. An enchanted view (ColdLife.withEnchants) counts the enchant of an item id worn
+		 *         twice on one copy only (secondCopy), as the bot's record keeps one enchant per item id.
+		 */
+		default Piece worn(Map<Slot, Integer> gear, Slot slot)
+		{
+			final Integer id = gear.get(slot);
+			return ((id == null) || (id <= 0)) ? null : piece(id);
+		}
+	}
+
+	/**
+	 * @return whether the slot is the second earring or ring slot and holds the same item as the first: the copy that does not carry the item id's
+	 *         enchant (ColdBot keeps one enchant per item id, on one copy)
+	 */
+	public static boolean secondCopy(Map<Slot, Integer> gear, Slot slot)
+	{
+		final Slot first = (slot == Slot.EAR2) ? Slot.EAR1 : (slot == Slot.RING2) ? Slot.RING1 : null;
+		final Integer id = gear.get(slot);
+		return (first != null) && (id != null) && id.equals(gear.get(first));
 	}
 
 	/**
@@ -427,7 +448,7 @@ public final class LivingGear
 			final int after = score(piece, fit) + (piece.fullBody() ? 0 : legs);
 			return after - before;
 		}
-		final int gain = score(piece, fit) - worth(gear.get(slot), fit, items);
+		final int gain = score(piece, fit) - worth(gear, slot, fit, items);
 		final Piece worn = (gear.get(Slot.WEAPON) == null) ? null : items.piece(gear.get(Slot.WEAPON));
 		if ((slot == Slot.WEAPON) && (worn != null) && items.ability(worn.itemId()) && fits(worn, fit) && (piece.grade() <= worn.grade()))
 		{
@@ -520,7 +541,7 @@ public final class LivingGear
 	 */
 	public static boolean good(Map<Slot, Integer> gear, Slot slot, Piece piece, Fit fit, Items items)
 	{
-		final int before = (slot == Slot.CHEST) ? (worth(gear.get(Slot.CHEST), fit, items) + worth(gear.get(Slot.LEGS), fit, items)) : worth(gear.get(slot), fit, items);
+		final int before = (slot == Slot.CHEST) ? (worth(gear.get(Slot.CHEST), fit, items) + worth(gear.get(Slot.LEGS), fit, items)) : worth(gear, slot, fit, items);
 		final int gain = gain(gear, slot, piece, fit, items);
 		return (gain > 0) && ((before <= 0) || ((gain * 100L) >= (before * (long) GOOD_UPGRADE_PERCENT)) || completesSet(gear, slot, piece, fit, items));
 	}
@@ -1043,13 +1064,20 @@ public final class LivingGear
 	/** The weaker of two slots; when they are equal, an empty one first. */
 	private static Slot weaker(Map<Slot, Integer> gear, Slot first, Slot second, Fit fit, Items items)
 	{
-		final int one = worth(gear.get(first), fit, items);
-		final int two = worth(gear.get(second), fit, items);
+		final int one = worth(gear, first, fit, items);
+		final int two = worth(gear, second, fit, items);
 		if (one != two)
 		{
 			return (one < two) ? first : second;
 		}
 		return ((gear.get(first) == null) || (gear.get(second) != null)) ? first : second;
+	}
+
+	/** What the piece in a slot counts for (Items.worn: an enchant counts on one copy of a pair): its score, or nothing when empty or unused by its class. */
+	private static int worth(Map<Slot, Integer> gear, Slot slot, Fit fit, Items items)
+	{
+		final Piece piece = items.worn(gear, slot);
+		return ((piece == null) || !fits(piece, fit)) ? 0 : score(piece, fit);
 	}
 
 	/** What a worn item counts for: its score, or nothing when there is none or its class does not use it. */

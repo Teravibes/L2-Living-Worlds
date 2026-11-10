@@ -1812,7 +1812,8 @@ public final class ColdLife
 	 * live bot's character wears the result (HotColdHandoff re-equips the piece at its new enchant, or destroys a broken one).
 	 * shortcut: a live bot reads its scrolls on its town step, which is not held back by a fight (town steps run in town anyway).
 	 * A broken piece leaves the crystals the stock failure leaves. Normal scrolls to the safe level may be bought from the town trader (buyScrolls).
-	 * shortcut: a piece worn twice (two of one ring) is not enchanted (enchants are kept per item id); blessed scrolls come only from drops and spoils.
+	 * shortcut: of a piece worn twice (two of one ring) only one copy is enchanted (enchants are kept per item id, on one copy), upgrade when a second
+	 * enchanted copy matters; blessed scrolls come only from drops and spoils.
 	 */
 	public static void enchantGear(ColdBot bot, Context context, List<DecisionLog.Event> events)
 	{
@@ -1850,7 +1851,8 @@ public final class ColdLife
 				else
 				{
 					gear.remove(slot);
-					setGear(bot, gear, shop); // the enchant record goes with it
+					setGear(bot, gear, shop);
+					bot.setEnchant(piece.itemId(), 0); // the enchant record goes with it, also when a second (+0) copy is still worn
 					final Crystallizer.Items crystals = (context.storage() == null) ? null : context.storage().crystalItems();
 					final Crystallizer.Yield yield = (crystals == null) ? null : crystals.failedEnchant(piece.itemId(), level);
 					if ((yield != null) && (yield.crystals() > 0L))
@@ -1893,9 +1895,9 @@ public final class ColdLife
 		for (Map.Entry<LivingGear.Slot, Integer> entry : gear.entrySet())
 		{
 			final LivingGear.Piece piece = shop.items().piece(entry.getValue());
-			if ((piece == null) || (piece.grade() < 1) || piece.shadow() || (entry.getKey() == LivingGear.Slot.SHIELD) || (java.util.Collections.frequency(gear.values(), entry.getValue()) > 1))
+			if ((piece == null) || (piece.grade() < 1) || piece.shadow() || (entry.getKey() == LivingGear.Slot.SHIELD) || LivingGear.secondCopy(gear, entry.getKey()))
 			{
-				continue;
+				continue; // as enchantTarget: no shield, one copy of a pair
 			}
 			final int missing = Enchanting.safe(piece.fullBody()) - bot.getEnchant(piece.itemId());
 			final int scroll = Enchanting.normalScroll(piece.grade(), entry.getKey() == LivingGear.Slot.WEAPON);
@@ -1959,9 +1961,9 @@ public final class ColdLife
 		{
 			final LivingGear.Piece piece = items.piece(entry.getValue());
 			final boolean onWeapon = entry.getKey() == LivingGear.Slot.WEAPON;
-			if ((piece == null) || (piece.grade() != scroll.grade()) || (onWeapon != scroll.weapon()) || piece.shadow() || (entry.getKey() == LivingGear.Slot.SHIELD) || (java.util.Collections.frequency(gear.values(), entry.getValue()) > 1))
+			if ((piece == null) || (piece.grade() != scroll.grade()) || (onWeapon != scroll.weapon()) || piece.shadow() || (entry.getKey() == LivingGear.Slot.SHIELD) || LivingGear.secondCopy(gear, entry.getKey()))
 			{
-				continue; // (a shield's enchant adds nothing on this server: FuncEnchant has no shield defence case)
+				continue; // a bot does not enchant its shield (kept from when FuncEnchant had no shield case; it now adds shield defence, so a shield enchanted hot still counts: Enchanting.boost); of two of one ring only the copy that carries the enchant
 			}
 			final int level = bot.getEnchant(piece.itemId());
 			final boolean gambler = onWeapon && !scroll.blessed() && Enchanting.gambler(bot.getId());
@@ -7824,13 +7826,23 @@ public final class ColdLife
 			{
 				return items.ability(itemId);
 			}
+
+			@Override
+			public LivingGear.Piece worn(Map<LivingGear.Slot, Integer> gear, LivingGear.Slot slot)
+			{
+				final Integer id = gear.get(slot);
+				if ((id == null) || (id <= 0))
+				{
+					return null;
+				}
+				return LivingGear.secondCopy(gear, slot) ? items.piece(id) : piece(id); // two of one ring: one copy is +N, the other +0 (ColdBot.keepEnchants)
+			}
 		};
 	}
 
 	private static LivingGear.Piece piece(Map<LivingGear.Slot, Integer> gear, LivingGear.Slot slot, LivingGear.Items items)
 	{
-		final Integer id = gear.get(slot);
-		return ((id == null) || (id <= 0)) ? null : items.piece(id);
+		return items.worn(gear, slot);
 	}
 
 	private static double slotDef(Map<LivingGear.Slot, Integer> gear, LivingGear.Slot slot, LivingGear.Items items, double naked)

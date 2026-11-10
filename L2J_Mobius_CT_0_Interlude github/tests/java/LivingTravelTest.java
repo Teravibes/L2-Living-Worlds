@@ -3817,6 +3817,87 @@ public class LivingTravelTest
 
 	/** The three shortcuts of the quest runner fixed together: quest experience levels the bot, a far NPC costs the walk, Q402's SP follows its coins. */
 	/** Subclasses by the village masters' rules, the row's two classes, and the noblesse path (Q234, Q373, Q235, a subclass, the Possessor quests). */
+	/**
+	 * Main's gear paths with an enchanted bot: a +N piece is not swapped for a +0 copy of itself or for a +0 piece that only beats it at +0, by
+	 * the drops it puts on (wearDrops), the wish it saves for (coveredWish, through clanWish without gear rules) or the shopping list (basket).
+	 */
+	private static void testEnchantedGearPaths(Map<Integer, LivingGear.Piece> pieces) throws Exception
+	{
+		pieces.put(806, new LivingGear.Piece(806, "Plate of D", LivingGear.Kind.CHEST, 1, "HEAVY", false, false, false, 0, 0, 70, 0, 8000L)); // 17% over the +0 chest, under its +6
+		pieces.put(808, new LivingGear.Piece(808, "Edge of D", LivingGear.Kind.WEAPON, 1, "SWORD", false, false, false, 116, 50, 0, 0, 10_000L)); // 16% over the +0 sword, under its +6
+		final List<LivingGear.Offer> offers = List.of(new LivingGear.Offer(pieces.get(800), 10_000L, true), new LivingGear.Offer(pieces.get(801), 8000L, true), new LivingGear.Offer(pieces.get(806), 9000L, true), new LivingGear.Offer(pieces.get(808), 11_000L, true));
+		final ColdLife.GearShop shop = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return pieces::get;
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return WARRIOR;
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return offers;
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return true;
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return 10;
+			}
+		};
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
+		final ColdLife.Context context = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(3), null, level -> 0L, null, null, shop, null, null, storageContext(10, null).storage());
+		final ColdBot plus = bot(25, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+		plus.setGear("weapon:800,chest:801");
+		plus.setEnchants(Map.of(800, 6, 801, 6));
+		final ColdBot plain = bot(25, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+		plain.setGear("weapon:800,chest:801");
+
+		// wearDrops (findDrops): a +0 copy and the +0 pieces that only beat it at +0 stay in the bag.
+		final List<Integer> drops = List.of(800, 801, 806, 808);
+		ColdLife.findDrops(plus, drops, context, new ArrayList<>());
+		ColdLife.findDrops(plain, drops, context, new ArrayList<>());
+		check("wearDrops: a +6 sword and chest are not swapped for +0 copies or the +0 pieces that beat them only at +0", "weapon:800,chest:801".equals(plus.getGear()) && (plus.getEnchant(800) == 6) && (plus.getEnchant(801) == 6));
+		check("wearDrops: (the same drops upgrade a +0 bot)", plain.getGear().contains("808") && plain.getGear().contains("806"));
+
+		// coveredWish (clanWish without gear rules) and the shopping list.
+		final ColdBot wisher = bot(25, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+		wisher.setGear("weapon:800,chest:801");
+		wisher.setEnchants(Map.of(800, 6, 801, 6));
+		final ColdBot plainWisher = bot(25, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+		plainWisher.setGear("weapon:800,chest:801");
+		final LivingGear.Change wish = ColdLife.clanWish(wisher, context);
+		check("coveredWish: a +6 bot wishes for no +0 copy or piece that loses to its +6", (wish == null) || ((wish.piece().itemId() != 800) && (wish.piece().itemId() != 801) && (wish.piece().itemId() != 806) && (wish.piece().itemId() != 808)));
+		final LivingGear.Change plainWish = ColdLife.clanWish(plainWisher, context);
+		check("coveredWish: (a +0 bot wishes for one of them)", (plainWish != null) && ((plainWish.piece().itemId() == 806) || (plainWish.piece().itemId() == 808)));
+		final GearRules.Wearer heavy = new GearRules.Wearer(GearRules.Role.HEAVY, false);
+		final GearRules.Resale resale = id -> pieces.get(id).sellPrice();
+		final List<LivingGear.Change> basket = GearRules.basket(LivingGear.decode(wisher.getGear()), WARRIOR, heavy, 25, 1_000_000L, offers, ColdLife.withEnchants(wisher, pieces::get), Set.of(), GearRules.Params.defaults(), GearRules.NO_TABLE, resale);
+		check("basket: a +6 bot buys no +0 copy or piece that loses to its +6", basket.isEmpty());
+		final List<LivingGear.Change> plainBasket = GearRules.basket(LivingGear.decode(plainWisher.getGear()), WARRIOR, heavy, 25, 1_000_000L, offers, ColdLife.withEnchants(plainWisher, pieces::get), Set.of(), GearRules.Params.defaults(), GearRules.NO_TABLE, resale);
+		check("basket: (a +0 bot buys them)", plainBasket.stream().anyMatch(c -> c.piece().itemId() == 806) && plainBasket.stream().anyMatch(c -> c.piece().itemId() == 808));
+
+		// A cross-type chest the armor table ranks no higher than the worn +6 chest is not put on or bought.
+		final GearRules.Armor table = GearRules.table(List.of("HEAVY D 801 100 100", "HEAVY D 805 90 50"), chest -> Set.of());
+		pieces.put(805, new LivingGear.Piece(805, "Leather of D", LivingGear.Kind.CHEST, 1, "LIGHT", false, false, false, 0, 0, 70, 0, 8000L));
+		final Map<LivingGear.Slot, Integer> worn = LivingGear.decode(wisher.getGear());
+		check("cross-type: a lower-ranked +0 light chest is not allowed over the +6 heavy one", !GearRules.chestAllowed(worn, pieces.get(805), heavy, 25, GearRules.Params.defaults(), table));
+		check("cross-type: nor bought", GearRules.basket(new java.util.EnumMap<>(worn), WARRIOR, heavy, 25, 1_000_000L, List.of(new LivingGear.Offer(pieces.get(805), 9000L, true)), ColdLife.withEnchants(wisher, pieces::get), Set.of(), GearRules.Params.defaults(), table, resale).isEmpty());
+	}
+
 	private static void testSpecialAbilities() throws Exception
 	{
 		check("crystal chain: red 0 is 4629, blue 13 is 5914", (SoulCrystals.item(SoulCrystals.RED, 0) == 4629) && (SoulCrystals.item(SoulCrystals.BLUE, 13) == 5914) && java.util.Arrays.equals(SoulCrystals.of(4634), new int[] { SoulCrystals.RED, 5 }) && (SoulCrystals.of(57) == null));
@@ -4176,15 +4257,15 @@ public class LivingTravelTest
 		careful.getItems().takeIn(956, 5L);
 		final List<DecisionLog.Event> log = new ArrayList<>();
 		ColdLife.enchantGear(careful, context, log);
-		check("a careful bot takes its weapon and armor to the safe +3 and keeps the rest", (careful.getEnchant(800) == 3) && (careful.getEnchant(801) == 3) && (careful.getItems().held().getOrDefault(955, 0L) == 2L) && (careful.getItems().held().getOrDefault(956, 0L) == 2L));
-		check("two of one ring are not enchanted", careful.getEnchant(802) == 0);
+		check("a careful bot takes its weapon and armor to the safe +3 and keeps the rest", (careful.getEnchant(800) == 3) && (careful.getEnchant(801) == 3) && (careful.getItems().held().getOrDefault(955, 0L) == 2L));
+		check("of two of one ring one copy takes the armor scrolls left (the least enchanted piece first)", (careful.getEnchant(802) == 2) && (careful.getItems().held().getOrDefault(956, 0L) == 0L));
 		check("the enchant counts in its stats", (ColdLife.withEnchants(careful, pieces::get).piece(800).pAtk() == 106) && (ColdLife.withEnchants(careful, pieces::get).piece(801).pDef() == 63));
 		final ColdBot reloaded = new ColdBot();
 		reloaded.setGear(careful.getGear());
 		reloaded.setStatsJson(careful.getStatsJson());
 		check("enchants survive a save", (reloaded.getEnchant(800) == 3) && (reloaded.getEnchant(801) == 3));
 		careful.setGear("weapon:800,ring1:802,ring2:802");
-		check("a piece it no longer wears loses its enchant record", (careful.getEnchant(801) == 0) && (careful.getEnchant(800) == 3));
+		check("a piece it no longer wears loses its enchant record", (careful.getEnchant(801) == 0) && (careful.getEnchant(800) == 3) && (careful.getEnchant(802) == 2));
 
 		final ColdBot blessed = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
 		blessed.setId(calm);
@@ -4251,7 +4332,28 @@ public class LivingTravelTest
 		pair.setGear("ring1:802");
 		pair.setEnchant(802, 3);
 		pair.setGear("ring1:802,ring2:802");
-		check("a second copy of an enchanted ring takes no enchant (the record is per item id)", pair.getEnchant(802) == 0);
+		check("a +3 ring keeps its enchant when a second copy is worn", pair.getEnchant(802) == 3);
+		final LivingGear.Items pairView = ColdLife.withEnchants(pair, pieces::get);
+		final Map<LivingGear.Slot, Integer> pairGear = LivingGear.decode(pair.getGear());
+		check("the enchant counts on one copy: a +3 and a +0 ring", (pairView.worn(pairGear, LivingGear.Slot.RING1).mDef() == 23) && (pairView.worn(pairGear, LivingGear.Slot.RING2).mDef() == 20));
+		final ColdBot pairLoaded = new ColdBot();
+		pairLoaded.setGear(pair.getGear());
+		pairLoaded.setStatsJson(pair.getStatsJson());
+		check("the pair's enchant survives a save", pairLoaded.getEnchant(802) == 3);
+		pieces.put(809, new LivingGear.Piece(809, "Band of D", LivingGear.Kind.RING, 1, "NONE", false, false, false, 0, 0, 0, 22, 2000L));
+		check("a better ring replaces the +0 copy, not the +3 one", LivingGear.target(pairGear, pieces.get(809), WARRIOR, 40, pairView) == LivingGear.Slot.RING2);
+		pair.setGear("ring1:802,ring2:809");
+		check("the +3 copy stays +3 when the other copy goes", pair.getEnchant(802) == 3);
+		pair.setGear("ring1:802,ring2:802");
+		pair.setEnchants(Map.of(802, 4)); // a live character's pair: its higher copy (PhantomManager.livingEnchantsOf)
+		check("a live pair's enchant is kept on one copy", pair.getEnchant(802) == 4);
+		final ColdBot pairScrolls = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
+		pairScrolls.setId(calm);
+		pairScrolls.setGear("ring1:802,ring2:802");
+		pairScrolls.setEnchant(802, 1);
+		pairScrolls.getItems().takeIn(956, 5L);
+		ColdLife.enchantGear(pairScrolls, context, log);
+		check("enchanting a pair later raises the enchanted copy only (to +3) and keeps the other scrolls", (pairScrolls.getEnchant(802) == 3) && (pairScrolls.getItems().held().getOrDefault(956, 0L) == 3L));
 		final LivingGear.Items setItems = new LivingGear.Items()
 		{
 			@Override
@@ -4284,7 +4386,22 @@ public class LivingTravelTest
 		pilot.getItems().takeIn(955, 3L);
 		ColdLife.enchantGear(pilot, context, log);
 		check("a real player's character on autopilot never reads its scrolls", (pilot.getEnchant(800) == 0) && (pilot.getItems().held().getOrDefault(955, 0L) == 3L));
-		check("a shield's enchant adds nothing (FuncEnchant has no shield defence case)", Enchanting.boost(new LivingGear.Piece(804, "Shield of D", LivingGear.Kind.SHIELD, 1, "SHIELD", false, false, false, 0, 0, 50, 0, 2000L), 4).pDef() == 50);
+		final LivingGear.Piece dShield = new LivingGear.Piece(804, "Shield of D", LivingGear.Kind.SHIELD, 1, "SHIELD", false, false, false, 0, 0, 50, 0, 2000L);
+		check("a shield's enchant adds its shield defence, as armor's (FuncEnchant SHIELD_DEFENCE)", Enchanting.boost(dShield, 4).pDef() == 56);
+		pieces.put(804, dShield);
+		pieces.put(810, new LivingGear.Piece(810, "Buckler of D", LivingGear.Kind.SHIELD, 1, "SHIELD", false, false, false, 0, 0, 54, 0, 2000L));
+		final ColdBot shielded = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
+		shielded.setGear("weapon:800,shield:804");
+		shielded.setEnchants(Map.of(804, 4)); // enchanted on a live character (PhantomManager.equipArmorSet)
+		final Map<LivingGear.Slot, Integer> shieldGear = LivingGear.decode(shielded.getGear());
+		check("a +4 shield is not swapped for a worse +0 one once cold", LivingGear.wearDrops(new java.util.EnumMap<>(shieldGear), List.of(pieces.get(810)), WARRIOR, 25, ColdLife.withEnchants(shielded, pieces::get)).isEmpty() && !LivingGear.wearDrops(new java.util.EnumMap<>(shieldGear), List.of(pieces.get(810)), WARRIOR, 25, pieces::get).isEmpty());
+		final ColdBot shieldScrolls = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
+		shieldScrolls.setId(calm);
+		shieldScrolls.setGear("weapon:800,shield:804");
+		shieldScrolls.getItems().takeIn(956, 3L);
+		ColdLife.enchantGear(shieldScrolls, context, log);
+		check("a bot still does not read armor scrolls on its shield", (shieldScrolls.getEnchant(804) == 0) && (shieldScrolls.getItems().held().getOrDefault(956, 0L) == 3L));
+		testEnchantedGearPaths(pieces);
 		check("the normal scrolls by grade: C weapon 951, B armor 948", (Enchanting.normalScroll(2, true) == 951) && (Enchanting.normalScroll(3, false) == 948) && (Enchanting.normalScroll(9, true) == 0));
 		final Crystallizer.Items crystalItems = new Crystallizer.Items()
 		{

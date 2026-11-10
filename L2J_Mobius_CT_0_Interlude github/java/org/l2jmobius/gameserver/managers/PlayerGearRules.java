@@ -63,6 +63,28 @@ public final class PlayerGearRules
 	}
 
 	/**
+	 * One exchange of a single piece for another: a multisell entry that takes one item (and only adena or Ancient Adena beside it)
+	 * and gives one. The Mammon lists use it to unseal a sealed piece and to take a special ability off a weapon.
+	 * @param npcs the merchants the list opens for
+	 * @param from what it takes
+	 * @param to what it gives
+	 */
+	public record Swap(Collection<Integer> npcs, int from, int to)
+	{
+	}
+
+	/** Mammon's merchants: the Merchant, the Blacksmith (both put in by the Seven Signs script) and the Black Marketeer. Their lists take pieces players hold and turn them into other pieces. */
+	private static final Set<Integer> MAMMON = Set.of(31092, 31113, 31126);
+
+	/**
+	 * The weapons the Monument of Heroes gives a hero (ai/others/MonumentOfHeroes WEAPONS): Infinity Blade, Cleaver, Axe, Rod,
+	 * Crusher, Scepter, Stinger, Fang, Bow, Wing and Spear. The script hands them out directly, no list shows it, so they are named
+	 * here (PlayerGearRulesTest checks the list against the script). Their own item data keeps them to heroes (isHero condition,
+	 * not tradeable): a phantom pool never picks one (it needs a tradeable item), and a non-hero cannot put one on.
+	 */
+	public static final Set<Integer> HERO_WEAPONS = Set.of(6611, 6612, 6613, 6614, 6615, 6616, 6617, 6618, 6619, 6620, 6621);
+
+	/**
 	 * Merchants the Seven Signs and Miss Queen's script put in the world when they need them: no static spawn, but real
 	 * (Merchant of Mammon, Blacksmith of Mammon, Miss Queen).
 	 */
@@ -113,7 +135,7 @@ public final class PlayerGearRules
 	 * shortcut: read off the scripts by hand (PlayerGearRulesTest checks the list against them); a reward a script builds
 	 * some other way is missing, and a new quest needs its gear added. Upgrade by reading the rewards from the quest data.
 	 */
-	public static final Set<Integer> QUEST_GEAR = Set.of(4, 20, 22, 23, 29, 31, 35, 36, 43, 48, 102, 103, 113, 133, 135, 188, 191, 316, 390, 401, 426, 441, 462, 472, 500, 625, 630, 738, 743, 744, 747, 748, 754, 852, 854, 874, 875, 880, 881, 883, 885, 905, 906, 916, 917, 931, 936, 975, 981, 989, 1119, 1142, 1181, 1182, 1508, 1509, 1510, 1511, 2435, 2437, 2450, 2451, 2455, 2459, 2463, 3026, 3027, 3028, 3029, 3471, 3912, 4665, 6408, 6529, 6843, 7680, 7683, 7694, 7850, 7851, 7852, 7853, 7854, 7855, 7856, 7857, 7858, 7859, 8763);
+	public static final Set<Integer> QUEST_GEAR = Set.of(4, 20, 22, 23, 29, 31, 35, 36, 43, 48, 102, 103, 113, 133, 135, 188, 191, 316, 390, 401, 426, 441, 462, 472, 500, 625, 630, 738, 743, 744, 747, 748, 754, 852, 854, 874, 875, 880, 881, 883, 885, 905, 906, 916, 917, 931, 936, 975, 981, 989, 1119, 1142, 1181, 1182, 1506, 1507, 1508, 1509, 1510, 1511, 2435, 2437, 2450, 2451, 2455, 2459, 2463, 3026, 3027, 3028, 3029, 3471, 3912, 4665, 6408, 6529, 6843, 7680, 7683, 7694, 7850, 7851, 7852, 7853, 7854, 7855, 7856, 7857, 7858, 7859, 8763);
 
 	private PlayerGearRules()
 	{
@@ -221,6 +243,7 @@ public final class PlayerGearRules
 			}
 		}
 		items.addAll(quest);
+		items.addAll(HERO_WEAPONS);
 		items.addAll(starter);
 		final Set<Integer> crafted = new HashSet<>();
 		for (int[] recipe : recipes)
@@ -245,9 +268,34 @@ public final class PlayerGearRules
 	 * @param starter what a new character starts with
 	 * @return the ids of the gear bots may wear
 	 */
-	public static Set<Integer> allowedFrom(Collection<Facts> items, Collection<Shelf> buyLists, Collection<Shelf> multisells, IntPredicate spawned, Collection<Integer> dropped, List<int[]> recipes, Collection<Integer> starter)
+	public static Set<Integer> allowedFrom(Collection<Facts> items, Collection<Shelf> buyLists, Collection<Shelf> multisells, Collection<Swap> swaps, IntPredicate spawned, Collection<Integer> dropped, List<int[]> recipes, Collection<Integer> starter)
 	{
-		return allowed(items, obtainable(buyLists, multisells, spawned, dropped, recipes, QUEST_GEAR, starter));
+		return allowed(items, obtainableFrom(items, buyLists, multisells, swaps, spawned, dropped, recipes, starter));
+	}
+
+	/**
+	 * {@link #obtainable} plus what Mammon's lists take back: a piece one of his merchants takes for a piece that is itself allowed
+	 * (a sealed piece for the unsealed one, a weapon with a special ability for its base weapon) is one a player holds, so it is allowed too.
+	 * shortcut: only Mammon's lists count, not every swap in the data (the town blacksmith lists also take event items, which no source gives);
+	 * the special ability weapons no list makes or takes (old ids such as Tallum Blade - Health) stay out. Upgrade by naming them if the owner wants them.
+	 * @param items every weapon and armor item
+	 * @param swaps the single-piece exchanges of the multisell lists
+	 * @return the ids a player can get
+	 */
+	public static Set<Integer> obtainableFrom(Collection<Facts> items, Collection<Shelf> buyLists, Collection<Shelf> multisells, Collection<Swap> swaps, IntPredicate spawned, Collection<Integer> dropped, List<int[]> recipes, Collection<Integer> starter)
+	{
+		final Set<Integer> found = obtainable(buyLists, multisells, spawned, dropped, recipes, QUEST_GEAR, starter);
+		final Set<Integer> now = allowed(items, found);
+		final Set<Integer> gear = new HashSet<>();
+		items.forEach(item -> gear.add(item.id()));
+		for (Swap swap : swaps)
+		{
+			if (gear.contains(swap.from()) && now.contains(swap.to()) && swap.npcs().stream().anyMatch(MAMMON::contains))
+			{
+				found.add(swap.from());
+			}
+		}
+		return found;
 	}
 
 	/**

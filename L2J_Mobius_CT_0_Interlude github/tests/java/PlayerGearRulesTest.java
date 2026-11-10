@@ -41,6 +41,7 @@ import org.w3c.dom.NodeList;
 import org.l2jmobius.gameserver.managers.PlayerGearRules;
 import org.l2jmobius.gameserver.managers.PlayerGearRules.Facts;
 import org.l2jmobius.gameserver.managers.PlayerGearRules.Shelf;
+import org.l2jmobius.gameserver.managers.PlayerGearRules.Swap;
 
 /**
  * What bots may wear ({@link PlayerGearRules}), run on the shipped data files: the Kamex test weapons are never gear, a town
@@ -53,6 +54,7 @@ public class PlayerGearRulesTest
 	private static final String[] GRADES = { "NONE", "D", "C", "B", "A", "S" };
 	private static final Map<String, String> BODY = Map.ofEntries(Map.entry("rhand", "R_HAND"), Map.entry("lhand", "L_HAND"), Map.entry("lrhand", "LR_HAND"), Map.entry("chest", "CHEST"), Map.entry("onepiece", "FULL_ARMOR"), Map.entry("fullarmor", "FULL_ARMOR"), Map.entry("legs", "LEGS"), Map.entry("head", "HEAD"), Map.entry("gloves", "GLOVES"), Map.entry("feet", "FEET"), Map.entry("neck", "NECK"), Map.entry("rear", "R_EAR"), Map.entry("lear", "L_EAR"), Map.entry("rear;lear", "LR_EAR"), Map.entry("rfinger", "R_FINGER"), Map.entry("lfinger", "L_FINGER"), Map.entry("rfinger;lfinger", "LR_FINGER"), Map.entry("hair", "HAIR"), Map.entry("hairall", "HAIRALL"), Map.entry("alldress", "ALLDRESS"), Map.entry("back", "BACK"));
 	private static final Pattern REWARD = Pattern.compile("(?:giveItems|rewardItems|addItem|giveItem|reward)\\w*\\s*\\(\\s*[^,()]+,\\s*([A-Za-z_0-9.]+)\\s*[,)]");
+	private static final Pattern REWARD_CALL = Pattern.compile("(?:giveItems|rewardItems|addItem|giveItem|reward)\\w*\\s*\\(");
 	private static final Pattern CONSTANT = Pattern.compile("\\b(?:static\\s+final\\s+|final\\s+)?int\\s+([A-Za-z_0-9]+)\\s*=\\s*(\\d+)\\s*;");
 
 	private static int checks = 0;
@@ -68,6 +70,7 @@ public class PlayerGearRulesTest
 		final List<Shelf> gmLists = new ArrayList<>(); // 9001 to 9998: the lists no merchant opens
 		readBuyLists(buyLists, gmLists);
 		final List<Shelf> multisells = new ArrayList<>();
+		final List<Swap> swaps = new ArrayList<>();
 		for (String folder : new String[] { "multisell", "multisell/custom" })
 		{
 			for (File file : xmlFiles(DATA.resolve(folder), false))
@@ -80,6 +83,23 @@ public class PlayerGearRulesTest
 					given.add(Integer.parseInt(product.getAttribute("id")));
 				}
 				multisells.add(new Shelf(npcs, given));
+				for (Element entry : elements(root, "item"))
+				{
+					final List<Integer> taken = new ArrayList<>();
+					for (Element part : elements(entry, "ingredient"))
+					{
+						final int id = Integer.parseInt(part.getAttribute("id"));
+						if ((id != 57) && (id != 5575))
+						{
+							taken.add(id);
+						}
+					}
+					final List<Integer> made = ints(entry, "production", "id");
+					if ((taken.size() == 1) && (made.size() == 1))
+					{
+						swaps.add(new Swap(npcs, taken.get(0), made.get(0)));
+					}
+				}
 			}
 		}
 		final Set<Integer> spawned = new HashSet<>();
@@ -106,10 +126,10 @@ public class PlayerGearRulesTest
 		}
 		final Set<Integer> starter = new HashSet<>(ints(parse(DATA.resolve("stats/players/initialEquipment.xml").toFile()), "item", "id"));
 
-		final Set<Integer> obtainable = PlayerGearRules.obtainable(buyLists, multisells, spawned::contains, dropped, recipes, PlayerGearRules.QUEST_GEAR, starter);
+		final Set<Integer> obtainable = PlayerGearRules.obtainableFrom(items.values(), buyLists, multisells, swaps, spawned::contains, dropped, recipes, starter);
 		// The path the server takes: every buylist as BuyListData loads it, the GM lists (9001 to 9998) among them, through the one function FakePlayerGearFilter calls.
 		final List<Shelf> loaded = buyLists; // readBuyLists puts the GM lists in here too
-		final Set<Integer> allowed = PlayerGearRules.allowedFrom(items.values(), loaded, multisells, spawned::contains, dropped, recipes, starter);
+		final Set<Integer> allowed = PlayerGearRules.allowedFrom(items.values(), loaded, multisells, swaps, spawned::contains, dropped, recipes, starter);
 		check("the filter path allows what the sources give, with the GM lists loaded beside them", allowed.equals(PlayerGearRules.allowed(items.values(), obtainable)));
 		check("Mist Sword (137), sold only on a GM list, is not allowed through the filter path", gmItems(gmLists).contains(137) && !allowed.contains(137));
 		final Set<Integer> gmOnly = new HashSet<>(gmItems(gmLists));
@@ -118,6 +138,26 @@ public class PlayerGearRulesTest
 		check("nothing that only a GM list sells gets through the filter path (" + gmOnly.size() + " pieces)", gmOnly.stream().noneMatch(allowed::contains));
 		final Set<Integer> before = PlayerGearRules.allowed(items.values(), gmItems(gmLists)); // what the GM shop lists allowed
 
+		if (System.getProperty("audit") != null) // -Daudit=<file>: the old-versus-new lists, for the audit report
+		{
+			final StringBuilder out = new StringBuilder("OLD " + before.size() + " NEW " + allowed.size() + "\n== LOST\n");
+			for (int id : new java.util.TreeSet<>(before))
+			{
+				out.append(allowed.contains(id) ? "" : line(items.get(id)));
+			}
+			out.append("== GAINED\n");
+			for (int id : new java.util.TreeSet<>(allowed))
+			{
+				out.append(before.contains(id) ? "" : line(items.get(id)));
+			}
+			out.append("== ALL\n");
+			for (int id : new java.util.TreeSet<>(allowed))
+			{
+				out.append(line(items.get(id)));
+			}
+			Files.writeString(Path.of(System.getProperty("audit")), out.toString());
+		}
+
 		testTestWeapons(items, allowed, gmLists);
 		testSources(allowed, obtainable);
 		testNoMerchant(allowed, items);
@@ -125,6 +165,7 @@ public class PlayerGearRulesTest
 		testCoverage(items, allowed, before);
 		testGuards(items, races, classLocked);
 		testQuestList(items);
+		testDerivedRoutes(items, allowed, swaps, spawned);
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
 		if (failures > 0)
 		{
@@ -147,6 +188,11 @@ public class PlayerGearRulesTest
 		// Even with a world merchant selling them, a player cannot wear them as gear.
 		final Set<Integer> sold = PlayerGearRules.obtainable(List.of(new Shelf(List.of(30001), List.of(1303, 1305))), List.of(), id -> true, Set.of(), List.of(), Set.of(), Set.of());
 		check("the Kamex weapons stay out of the allow-list even when a merchant sells them", !PlayerGearRules.allowed(items.values(), sold).contains(1305) && !PlayerGearRules.allowed(items.values(), sold).contains(1303));
+	}
+
+	private static String line(Facts f)
+	{
+		return f.id() + "|" + f.name() + "|" + gradeOf.getOrDefault(f.id(), "NONE") + "|" + f.weapon() + "|" + f.type() + "|" + f.bodyPart() + "\n";
 	}
 
 	private static void testSources(Set<Integer> allowed, Set<Integer> obtainable)
@@ -236,6 +282,92 @@ public class PlayerGearRulesTest
 		check("no gear carries a class lock", classLocked.isEmpty());
 	}
 
+	/** Gear a player gets by a route that is no shop, drop, recipe or quest line: the Monument of Heroes, soul crystals at a blacksmith, Mammon's unsealing. */
+	private static void testDerivedRoutes(Map<Integer, Facts> items, Set<Integer> allowed, List<Swap> swaps, Set<Integer> spawned) throws Exception
+	{
+		// Heroes: the Monument's script hands out a fixed list; the weapons' own data keeps them to heroes.
+		final String monument = Files.readString(DATA.resolve("scripts/ai/others/MonumentOfHeroes/MonumentOfHeroes.java"), java.nio.charset.StandardCharsets.ISO_8859_1);
+		final Set<Integer> given = new HashSet<>();
+		final Matcher block = Pattern.compile("WEAPONS\\s*=\\s*\\{([^}]*)\\}").matcher(monument);
+		if (block.find())
+		{
+			final Matcher id = Pattern.compile("(\\d{4})").matcher(block.group(1).replaceAll("//[^\\n]*", ""));
+			while (id.find())
+			{
+				given.add(Integer.parseInt(id.group(1)));
+			}
+		}
+		check("the hero weapon list is what the Monument of Heroes hands out (" + given.size() + ")", given.equals(PlayerGearRules.HERO_WEAPONS));
+		check("every Monument weapon is allowed (the one-time trim of saved gear must never strip a bot hero's)", allowed.containsAll(PlayerGearRules.HERO_WEAPONS));
+		final Set<Integer> heroOnly = new HashSet<>();
+		final Set<Integer> untradeable = new HashSet<>();
+		for (File file : xmlFiles(DATA.resolve("stats/items"), false))
+		{
+			for (Element item : elements(parse(file), "item"))
+			{
+				final int id = Integer.parseInt(item.getAttribute("id"));
+				if (!PlayerGearRules.HERO_WEAPONS.contains(id))
+				{
+					continue;
+				}
+				for (Element player : elements(item, "player"))
+				{
+					if ("true".equals(player.getAttribute("isHero")))
+					{
+						heroOnly.add(id);
+					}
+				}
+				for (Element set : elements(item, "set"))
+				{
+					if (set.getAttribute("name").equals("is_tradable") && set.getAttribute("val").equals("false"))
+					{
+						untradeable.add(id);
+					}
+				}
+			}
+		}
+		check("each Monument weapon is for heroes only in its own data (isHero condition)", heroOnly.equals(PlayerGearRules.HERO_WEAPONS));
+		check("and cannot be traded, so no phantom pool (which needs a tradeable item) takes one", untradeable.equals(PlayerGearRules.HERO_WEAPONS));
+		// Special abilities: made at a blacksmith from the base weapon and a soul crystal, taken off at Mammon's.
+		check("a special ability weapon a blacksmith makes is allowed (Stormbringer - Critical Anger 4681)", allowed.contains(4681));
+		check("one the Mammon lists take back, whose base weapon is allowed, is allowed (Dark Elven Dagger - Mortal Strike 4764)", allowed.contains(4764) && allowed.contains(232));
+		check("one no list makes or takes stays out (Tallum Blade - Health 4720: old id, no recipe, no removal)", !allowed.contains(4720));
+		check("one whose base weapon is out stays out (Shining Bow - Focus 6594, Shining Bow 6368 has only a GM-store recipe)", !allowed.contains(6594) && !allowed.contains(6368));
+		// What the open pull requests hand a bot must pass: every product of a multisell exchange of a merchant in the world, which holds the blacksmiths'
+		// soul crystal recipes (PR 128 reads them from these lists) and Mammon's unsealing and dual swords (PR 121).
+		int made = 0;
+		final List<Integer> refused = new ArrayList<>();
+		for (String folder : new String[] { "multisell", "multisell/custom" })
+		{
+			for (File file : xmlFiles(DATA.resolve(folder), false))
+			{
+				final Element root = parse(file);
+				final boolean inWorld = ints(root, "npc").stream().anyMatch(npc -> PlayerGearRules.merchantInWorld(npc, spawned.contains(npc)) || (npc == 31092));
+				for (Element entry : elements(root, "item"))
+				{
+					for (int product : ints(entry, "production", "id"))
+					{
+						final Facts f = items.get(product);
+						if (inWorld && (f != null) && PlayerGearRules.renderSafe(f))
+						{
+							made++;
+							if (!allowed.contains(product))
+							{
+								refused.add(product);
+							}
+						}
+					}
+				}
+			}
+		}
+		check("no gear an in-world exchange or a blacksmith's soul crystal recipe makes is refused (" + made + " products checked)" + (refused.isEmpty() ? "" : " refused: " + refused), refused.isEmpty() && (made > 500));
+		// Mammon: sealed A pieces are what his unsealing takes.
+		check("a sealed piece Mammon unseals is allowed (Sealed Apella Helm 7870, Apella Helm 7860)", allowed.contains(7870) && allowed.contains(7860));
+		check("but a swap in a town blacksmith's list is no such route (Skeleton Dagger 946 is an event item)", !allowed.contains(946));
+		check("jewelry the Proof of Valor quest gives is allowed (Necklace of Courage 1506, Necklace of Valor 1507)", allowed.contains(1506) && allowed.contains(1507));
+		check("the data has swaps to read (" + swaps.size() + ")", swaps.size() > 100);
+	}
+
 	/** The quest gear list is what the quest scripts hand out. */
 	private static void testQuestList(Map<Integer, Facts> items) throws Exception
 	{
@@ -260,6 +392,35 @@ public class PlayerGearRulesTest
 					if ((f != null) && (f.weapon() || f.armor()))
 					{
 						found.add(id);
+					}
+				}
+				// The item argument can be a choice between constants (giveItems(player, chance ? A : B, 1)): read every constant in it.
+				final Matcher calls = REWARD_CALL.matcher(text);
+				while (calls.find())
+				{
+					int depth = 1;
+					int at = calls.end();
+					final StringBuilder arg = new StringBuilder();
+					int commas = 0;
+					while ((at < text.length()) && (depth > 0) && (commas < 2))
+					{
+						final char c = text.charAt(at++);
+						depth += (c == '(') ? 1 : (c == ')') ? -1 : 0;
+						commas += ((c == ',') && (depth == 1)) ? 1 : 0;
+						if ((commas == 1) && (depth >= 1) && !((c == ',') && (depth == 1)))
+						{
+							arg.append(c);
+						}
+					}
+					final Matcher names = Pattern.compile("\\b([A-Z][A-Z_0-9]+)\\b").matcher(arg);
+					while (names.find())
+					{
+						final Integer id = constants.get(names.group(1));
+						final Facts f = (id == null) ? null : items.get(id);
+						if ((f != null) && (f.weapon() || f.armor()))
+						{
+							found.add(id);
+						}
 					}
 				}
 			}

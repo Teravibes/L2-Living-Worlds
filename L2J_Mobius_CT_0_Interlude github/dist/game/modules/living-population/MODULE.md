@@ -232,7 +232,13 @@ Bots and phantoms never use a GM shop, and no GM shop list decides what they may
 get it and it renders safely. It can be had from a buylist whose merchant stands in the world (castle and clan hall NPCs do not
 count; the Merchant and Blacksmith of Mammon and Miss Queen are put in by scripts and do), a multisell exchange of such a merchant,
 a monster's drop or spoil (raid and epic bosses included), a recipe whose scroll can be had, a quest reward, or the gear a new
-character starts with. The Community Board shop and the test helper Mr. Cat (neither stands in the world) give nothing. It renders
+character starts with. Three routes no list shows are named in `PlayerGearRules`: the Monument of Heroes' eleven Infinity weapons
+(a hero gets them; their own data keeps them to heroes and untradeable, so no phantom pool or shop picks one and a non-hero cannot put
+one on, and the one-time trim of saved gear leaves them), what Mammon's merchants take back (a sealed piece he unseals, a weapon with a
+special ability he strips, allowed when the piece it becomes is) and the Proof of Valor necklaces. Special ability weapons a blacksmith
+makes with a soul crystal are products of an exchange of a merchant in the world, so they are allowed as any product is. The old special
+ability ids no list makes or takes (Tallum Blade - Health and the like), the spare "Sealed" B gloves and boots ids and anything sold only
+by the GM recipe store stay out. The Community Board shop and the test helper Mr. Cat (neither stands in the world) give nothing. It renders
 safely when its own data says it is a weapon or armor with a normal body part (no hair, face or costume item, no rod or flag), a
 real name, not an NPC's, not a quest tool, not a raid jewel (the item skill), not one of the Kamex test weapons (the Lance 1303 and
 Knife 1305 have 30,000 P.Atk) and not a piece known to have no model on some race (Tunic of Mana). The same rule decides the gear

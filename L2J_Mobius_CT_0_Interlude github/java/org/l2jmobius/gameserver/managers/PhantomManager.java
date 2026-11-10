@@ -2600,11 +2600,11 @@ public class PhantomManager implements IXmlReader
 		phantom.setOnlineStatus(true, false);
 		if (loadedRegular)
 		{
-			if ((living != null) && living.adoptPairs() && (living.gear() != null) && (living.enchants() != null))
+			if ((living != null) && (living.pairMarks() != null) && (living.gear() != null) && (living.enchants() != null))
 			{
-				// A row saved before pairs kept their record (ColdBot.pairEnchantsRecorded): its pair's +N copy is on the loaded character. Read it
+				// A row saved before pairs kept their record (ColdBot.adoptsPairs): its unmarked pair's +N copy is on the loaded character. Read it
 				// before the wipe below destroys it, or outfitLivingBot puts the pair on at +0 (HotColdHandoff takes the level into the row after).
-				living = living.withEnchants(LivingGear.adoptPairEnchants(living.gear(), living.enchants(), livingEnchantsOf(phantom)));
+				living = living.withEnchants(LivingGear.adoptPairEnchants(living.gear(), living.enchants(), livingEnchantsOf(phantom), living.pairMarks()));
 			}
 			// A cursed weapon it holds stays (the server's cursed_weapons row points at that item, CursedWeaponsManager.equipHeld), and so does its pet's
 			// collar or flute (the server's pets row is keyed by that item's object id, Pet.restore).
@@ -2709,7 +2709,7 @@ public class PhantomManager implements IXmlReader
 	 */
 	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location)
 	{
-		return spawnLivingPopulationPhantom(livingBotId, existingCharId, name, classId, level, expIntoLevel, adena, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location, classId, 0, false, false);
+		return spawnLivingPopulationPhantom(livingBotId, existingCharId, name, classId, level, expIntoLevel, adena, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location, classId, 0, false, null);
 	}
 
 	/**
@@ -2717,10 +2717,10 @@ public class PhantomManager implements IXmlReader
 	 * @param mainClassId the row's main class
 	 * @param subClassId the row's subclass (0 = none)
 	 * @param onSub whether the row plays its subclass ({@code classId} is then the subclass)
-	 * @param adoptPairs whether the row's enchant record predates pairs keeping their +N (ColdBot.pairEnchantsRecorded is false): a pair's live level
-	 *            on the loaded character is then adopted
+	 * @param pairMarks for a row whose enchant record predates pairs keeping their +N (ColdBot.adoptsPairs), its marked pairs (ColdBot.pairMarks):
+	 *            an unmarked pair's live level on the loaded character is adopted; null for a row that adopts nothing
 	 */
-	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location, int mainClassId, int subClassId, boolean onSub, boolean adoptPairs)
+	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location, int mainClassId, int subClassId, boolean onSub, Set<Integer> pairMarks)
 	{
 		if (location == null)
 		{
@@ -2838,7 +2838,7 @@ public class PhantomManager implements IXmlReader
 		{
 			// finishSpawn re-levels a loaded character too when we pass the (higher) cold level: outfit() only ever adds
 			// the experience gap, so this brings a behind character up and never demotes one that is somehow ahead.
-			final LivingLoadout loadout = new LivingLoadout(classId, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, adoptPairs);
+			final LivingLoadout loadout = new LivingLoadout(classId, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, pairMarks);
 			final Player result = finishSpawn(phantom, spawnLocation, targetLevel, mage, BuddyRole.NONE, null, loadedRegular, 0, loadout);
 			if (result == null)
 			{
@@ -3096,12 +3096,12 @@ public class PhantomManager implements IXmlReader
 	 * @param sp its SP (used only when {@code skills} is tracked)
 	 * @param skills the skills it has learned (skill id to level), or null to give it every skill of its level
 	 */
-	public record LivingLoadout(int classId, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, boolean adoptPairs)
+	public record LivingLoadout(int classId, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Set<Integer> pairMarks)
 	{
 		/** @return this loadout with these enchants */
 		LivingLoadout withEnchants(Map<Integer, Integer> newEnchants)
 		{
-			return new LivingLoadout(classId, gearLevel, gear, newEnchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, adoptPairs);
+			return new LivingLoadout(classId, gearLevel, gear, newEnchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, pairMarks);
 		}
 	}
 
@@ -4401,15 +4401,15 @@ public class PhantomManager implements IXmlReader
 	 * loot into sale value and takes it out of the bag, as a cold bot carries its loot's worth to town. Adena, its shots,
 	 * potions, Scrolls of Escape, arrows and quest items stay. Game thread only.
 	 * @param phantom the bot
-	 * @param fit what its class wears
 	 * @param raw item facts at +0: worn and bagged copies are weighed at their own live enchant
 	 * @param wearable which items it may wear
-	 * @param allowed which bagged piece may replace what it wears (ColdLife.chestAllowed: the gear rules' chest rank and enchanted chest)
+	 * @param picker what it puts on of the bagged pieces (ColdLife.wearDrops: the cold rules, the gear rules' chest rank, a cross-type chest and the
+	 *            enchanted chest included)
 	 * @param sell whether to turn the leftovers into loot value (an enchanted piece taken off goes at +0, as cold forgets a replaced piece's +N:
 	 *            ColdBot.keepEnchants)
 	 * @return what it put on and what the rest is worth
 	 */
-	public LivingBag livingReviewBag(Player phantom, LivingGear.Fit fit, LivingGear.Items raw, IntPredicate wearable, LivingPickRule allowed, boolean sell)
+	public LivingBag livingReviewBag(Player phantom, LivingGear.Items raw, IntPredicate wearable, LivingPicker picker, boolean sell)
 	{
 		if (_livingFishing.containsKey(phantom.getObjectId()))
 		{
@@ -4430,14 +4430,14 @@ public class PhantomManager implements IXmlReader
 				if (!item.isEquipped() && wearable.test(item.getId()) && canEquip(phantom, item.getTemplate()) && !(phantom.isCursedWeaponEquipped() && isWeaponOrShield(item.getTemplate())))
 				{
 					final LivingGear.Piece piece = Enchanting.boost(raw.piece(item.getId()), item.getEnchantLevel()); // a bagged copy at its own level, as cold findDrops weighs a find
-					if ((piece != null) && allowed.allows(gear, piece, items))
+					if (piece != null)
 					{
 						found.add(piece);
 						foundItems.add(item);
 					}
 				}
 			}
-			final List<LivingGear.Change> best = LivingGear.wearDrops(gear, found, fit, phantom.getLevel(), items);
+			final List<LivingGear.Change> best = picker.pick(gear, found, items); // the first change is put on; the next pass weighs the live gear again
 			if (best.isEmpty())
 			{
 				break;
@@ -4675,11 +4675,11 @@ public class PhantomManager implements IXmlReader
 		};
 	}
 
-	/** Which bagged piece a live bot may put on over what it wears (livingReviewBag). */
+	/** What a live bot puts on of the pieces in its bag (livingReviewBag): each change keeps the very piece object it was given. */
 	@FunctionalInterface
-	public interface LivingPickRule
+	public interface LivingPicker
 	{
-		boolean allows(Map<LivingGear.Slot, Integer> gear, LivingGear.Piece piece, LivingGear.Items items);
+		List<LivingGear.Change> pick(Map<LivingGear.Slot, Integer> gear, List<LivingGear.Piece> found, LivingGear.Items items);
 	}
 
 	/** The other earring or ring paperdoll slot, or -1 for any other slot. */

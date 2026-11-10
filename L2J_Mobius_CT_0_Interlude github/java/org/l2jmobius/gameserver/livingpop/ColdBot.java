@@ -101,7 +101,8 @@ public class ColdBot
 	private boolean _noble;
 	private String _otherClass; // the class not active now, ClassRecord text (null without a subclass)
 	private volatile String _enchants = ""; // the enchant of the gear it owns, "itemId:level;..." (Enchanting)
-	private volatile boolean _pairEnchants; // the record was written since a pair keeps its +N (Nov 9 2026); false on a row saved before (pairEnchantsRecorded)
+	private volatile boolean _pairsNew; // made by this code (the constructor): its record always kept a pair's +N, so a spawn adopts none (adoptsPairs); false on a row loaded without the mark
+	private volatile Set<Integer> _pairMarks = Set.of(); // item ids worn twice whose record this code wrote or cleared: a missing entry is real (pairMarks)
 	private volatile long _classSince; // when it last took or switched class (LivingClock, 0 = not known), for the time share between its classes
 	private final DecisionLog _decisions = new DecisionLog(this); // its own: decisions reach the analysis export with the bot
 	// Lifetime hunting counters for the monitor, persisted next to the decision log in stats_json (no schema change).
@@ -160,6 +161,12 @@ public class ColdBot
 	private volatile String _dryZone; // the zone it has hunted without a kill (FPC-438), or null; kept with the counters
 	private volatile long _dryMs; // its hunting time there since its last kill
 	private final Map<Integer, Long> _questItems = new LinkedHashMap<>(); // quest reward items (id -> count) waiting for the live character of a hot bot (holdQuestItem); not saved
+
+	/** A new row: its enchant record speaks for its pairs from the start (a row loaded from the database gets the saved mark: setStatsJson). */
+	public ColdBot()
+	{
+		_pairsNew = true;
+	}
 
 	/** @return the death factor of the virtual party the bot hunts in, 0 when it hunts alone (not saved) */
 	public double getPartyDeathFactor()
@@ -1407,6 +1414,7 @@ public class ColdBot
 			return false;
 		}
 		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear, _gearTier, _shotItem, _soulshots, _arrowItem, _arrows, _enchants).encode();
+		markPairs(pairsIn(_gear)); // the live body wore the main class: once it plays the subclass, that class's pairs are not adopted from it
 		_subClass = subClass;
 		_onSub = true;
 		_classId = subClass;
@@ -1421,7 +1429,6 @@ public class ColdBot
 		_arrowItem = 0;
 		_arrows = 0L;
 		_enchants = ""; // its main class's enchanted gear stays with that class
-		_pairEnchants = true; // the live body is the other class's now: nothing to adopt from it
 		return true;
 	}
 
@@ -1437,6 +1444,8 @@ public class ColdBot
 			return false;
 		}
 		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear, _gearTier, _shotItem, _soulshots, _arrowItem, _arrows, _enchants).encode();
+		markPairs(pairsIn(_gear)); // the live body wore this class: neither class adopts a pair from it after the switch
+		markPairs(pairsIn(other.gear()));
 		_classId = other.classId();
 		_level = other.level();
 		_expIntoLevel = other.expIntoLevel();
@@ -1449,7 +1458,6 @@ public class ColdBot
 		_arrowItem = other.arrowItem();
 		_arrows = other.arrows();
 		_enchants = other.enchants();
-		_pairEnchants = true; // the live body wore the other class: nothing to adopt from it
 		_onSub = !_onSub;
 		return true;
 	}
@@ -1520,26 +1528,79 @@ public class ColdBot
 			enchants.remove(itemId);
 		}
 		_enchants = encodeEnchants(enchants);
-		_pairEnchants = true; // a blessed failure on a pair clears its entry here: the record now speaks for the pair
+		if (pairsIn(_gear).contains(itemId))
+		{
+			markPairs(Set.of(itemId)); // the record speaks for this pair now, also when a blessed failure cleared its entry (a copy that broke is worn once: no mark)
+		}
 	}
 
 	/** @param enchants every worn item's enchant on the class it plays (what a live character wore) */
 	public void setEnchants(Map<Integer, Integer> enchants)
 	{
 		_enchants = encodeEnchants(enchants);
-		_pairEnchants = true;
+		markPairs(pairsIn(_gear)); // a full record of what it wears: every pair it wears is spoken for
 		keepEnchants();
 	}
 
 	/**
 	 * A row saved before pairs kept their record has no entry for an item id worn twice, while the live character's +N copy survived
-	 * (LivingGear.adoptPairEnchants). Once this code writes the record (an enchant, a blessed failure that clears a pair's entry, a live capture, a
-	 * class switch) a missing entry is real, so a spawn adopts nothing.
-	 * @return whether the record was written since a pair keeps its +N
+	 * (LivingGear.adoptPairEnchants). A row made by this code never needs that.
+	 * @return whether a spawn may adopt a pair's live level into this row (only for ids it wears twice, without an entry and not in pairMarks)
 	 */
-	public boolean pairEnchantsRecorded()
+	public boolean adoptsPairs()
 	{
-		return _pairEnchants;
+		return !_pairsNew;
+	}
+
+	/**
+	 * @return the item ids worn twice whose record this code wrote or cleared (an enchant, a blessed failure, a live capture, a class switch): their
+	 *         missing entry is real, so no spawn adopts them
+	 */
+	public Set<Integer> pairMarks()
+	{
+		return _pairMarks;
+	}
+
+	/**
+	 * After a spawn outfitted its live character (PhantomManager.finishSpawn adopted the pairs it may from the loaded body before the wipe): takes
+	 * those levels into the record, with the marks as they are now (a pair written since the spawn read them stands), and marks every pair it wears.
+	 * @param gear the item ids it was spawned with
+	 * @param live the live character's enchants (PhantomManager.livingEnchantsOf)
+	 */
+	public void adoptLivePairs(List<Integer> gear, Map<Integer, Integer> live)
+	{
+		if (adoptsPairs())
+		{
+			setEnchants(LivingGear.adoptPairEnchants(gear, getEnchants(), live, _pairMarks));
+		}
+	}
+
+	private void markPairs(Set<Integer> ids)
+	{
+		if (!_pairMarks.containsAll(ids))
+		{
+			final Set<Integer> next = new java.util.TreeSet<>(_pairMarks);
+			next.addAll(ids);
+			_pairMarks = Set.copyOf(next);
+		}
+	}
+
+	/** @return the item ids worn in two slots (a pair of one ring or earring) */
+	private static Set<Integer> pairsIn(String gear)
+	{
+		final Map<LivingGear.Slot, Integer> worn = LivingGear.decode(gear);
+		final Set<Integer> out = new java.util.HashSet<>();
+		if (worn != null)
+		{
+			for (int itemId : worn.values())
+			{
+				if (java.util.Collections.frequency(worn.values(), itemId) == 2)
+				{
+					out.add(itemId);
+				}
+			}
+		}
+		return out;
 	}
 
 	private static String encodeEnchants(Map<Integer, Integer> enchants)
@@ -1768,9 +1829,9 @@ public class ColdBot
 		{
 			extra.append(",\"shouts\":").append(_shouts.toJson());
 		}
-		if ((_subClass != 0) || _noble || !_enchants.isEmpty() || _pairEnchants || (_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0))
+		if ((_subClass != 0) || _noble || !_enchants.isEmpty() || _pairsNew || !_pairMarks.isEmpty() || (_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0))
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_subClass != 0) ? (",\"subClass\":" + _subClass + ",\"onSub\":" + _onSub + ",\"otherClass\":\"" + _otherClass + "\"" + ((_classSince > 0L) ? (",\"classSince\":" + _classSince) : "")) : "") + (_noble ? ",\"noble\":true" : "") + (_enchants.isEmpty() ? "" : (",\"enchants\":\"" + _enchants + "\"")) + (_pairEnchants ? ",\"pairEnchants\":true" : "") + "}");
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_subClass != 0) ? (",\"subClass\":" + _subClass + ",\"onSub\":" + _onSub + ",\"otherClass\":\"" + _otherClass + "\"" + ((_classSince > 0L) ? (",\"classSince\":" + _classSince) : "")) : "") + (_noble ? ",\"noble\":true" : "") + (_enchants.isEmpty() ? "" : (",\"enchants\":\"" + _enchants + "\"")) + (_pairsNew ? ",\"pairsNew\":true" : "") + (_pairMarks.isEmpty() ? "" : (",\"pairMarks\":" + new java.util.TreeSet<>(_pairMarks))) + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
 	}
@@ -1802,7 +1863,8 @@ public class ColdBot
 		_noble = false;
 		_otherClass = null;
 		_enchants = "";
-		_pairEnchants = false;
+		_pairsNew = false; // a loaded row is new-code only with the saved mark
+		_pairMarks = Set.of();
 		_classSince = 0L;
 		setCarry(0, 0L, null);
 		_traits = null;
@@ -1886,7 +1948,20 @@ public class ColdBot
 				{
 					_enchants = enchants;
 				}
-				_pairEnchants = Boolean.TRUE.equals(counters.get("pairEnchants"));
+				// (A row saved with the earlier single "pairEnchants" flag reads as unmarked: that flag was set by any enchant, so it said nothing per id.)
+				_pairsNew = Boolean.TRUE.equals(counters.get("pairsNew"));
+				if (counters.get("pairMarks") instanceof java.util.List<?> list)
+				{
+					final Set<Integer> marks = new java.util.TreeSet<>();
+					for (Object entry : list)
+					{
+						if (entry instanceof Number number)
+						{
+							marks.add(number.intValue());
+						}
+					}
+					_pairMarks = Set.copyOf(marks);
+				}
 				if (counters.get("petRun") instanceof String petRun)
 				{
 					_petRun = petRun;

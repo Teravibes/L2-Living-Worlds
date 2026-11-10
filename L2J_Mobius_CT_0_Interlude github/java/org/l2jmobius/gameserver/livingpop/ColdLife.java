@@ -5974,18 +5974,6 @@ public final class ColdLife
 		return GearRules.wornFit(gearOf(bot), fit, wearerOf(bot, fit), bot.getLevel(), withEnchants(bot, shop.items()), shop.armor());
 	}
 
-	/**
-	 * A live bot's pick-up (PhantomManager.livingReviewBag) leaves off a chest as cold wearDrops does: with the gear rules a chest the armor table
-	 * ranks lower for its role, or one of no higher grade than an enchanted worn chest (GearRules.keepsEnchantedChest), is not put on.
-	 * @param items the enchanted view of what it wears (its live levels)
-	 * @return whether the piece may replace what it wears (always for any piece but a chest, and with the gear rules off)
-	 */
-	public static boolean chestAllowed(ColdBot bot, GearShop shop, Map<LivingGear.Slot, Integer> gear, LivingGear.Piece piece, LivingGear.Items items)
-	{
-		final GearRules.Params rules = _gearRules;
-		return (rules == null) || GearRules.chestAllowed(gear, piece, wearerOf(bot, fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel())), bot.getLevel(), rules, shop.armor(), items);
-	}
-
 	/** @return the bot's role for armor, from the class its path ends in */
 	static GearRules.Wearer wearerOf(ColdBot bot, LivingGear.Fit classFit)
 	{
@@ -6784,13 +6772,14 @@ public final class ColdLife
 
 	/**
 	 * Puts on the pieces that are better than what it wears ({@link LivingGear#wearDrops}), in what it wears now. With the
-	 * gear rules a chest the armor table ranks lower than the worn one is left off.
+	 * gear rules a chest the armor table ranks lower than the worn one is left off. A live bot's pick-up (PhantomManager.livingReviewBag) uses it too.
+	 * @param items the enchanted view of what it wears (its +N pieces count, as findDrops weighs them): withEnchants(bot, shop.items()) cold, its
+	 *            live levels hot
 	 */
-	private static List<LivingGear.Change> wearDrops(ColdBot bot, GearShop shop, Map<LivingGear.Slot, Integer> gear, List<LivingGear.Piece> pieces)
+	public static List<LivingGear.Change> wearDrops(ColdBot bot, GearShop shop, Map<LivingGear.Slot, Integer> gear, List<LivingGear.Piece> pieces, LivingGear.Items items)
 	{
 		final GearRules.Params rules = _gearRules;
 		final LivingGear.Fit classFit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
-		final LivingGear.Items items = withEnchants(bot, shop.items()); // its +N pieces count, as findDrops weighs them
 		List<LivingGear.Piece> allowed = pieces;
 		if (rules != null)
 		{
@@ -6866,7 +6855,7 @@ public final class ColdLife
 			loot += piece.sellPrice();
 		}
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, pieces);
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, pieces, withEnchants(bot, shop.items()));
 		for (LivingGear.Change change : worn)
 		{
 			loot -= change.piece().sellPrice(); // worn, not sold
@@ -7421,7 +7410,7 @@ public final class ColdLife
 		{
 			return 0;
 		}
-		final List<LivingGear.Change> worn = wearDrops(bot, shop, gearOf(bot), List.of(piece));
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gearOf(bot), List.of(piece), withEnchants(bot, shop.items()));
 		return worn.isEmpty() ? 0 : Math.max(0, worn.get(0).gain());
 	}
 
@@ -7480,7 +7469,7 @@ public final class ColdLife
 		final LivingGear.Items items = withEnchants(bot, shop.items()); // its +N pieces count, as findDrops weighs them
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(shop.items().piece(itemId)));
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(shop.items().piece(itemId)), withEnchants(bot, shop.items()));
 		if (worn.isEmpty())
 		{
 			return false;
@@ -7528,7 +7517,7 @@ public final class ColdLife
 		}
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, pieces);
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, pieces, withEnchants(bot, shop.items()));
 		if (worn.isEmpty())
 		{
 			return;

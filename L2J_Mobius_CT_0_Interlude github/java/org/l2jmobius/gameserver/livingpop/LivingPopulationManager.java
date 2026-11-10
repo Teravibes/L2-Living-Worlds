@@ -7339,11 +7339,7 @@ public class LivingPopulationManager
 	 */
 	private static int[] coldPet(ColdBot bot)
 	{
-		int collar = 0;
-		for (int id : ColdLife.PET_ITEMS)
-		{
-			collar = ((collar == 0) && (bot.getItems().carried().getOrDefault(id, 0L) > 0)) ? id : collar;
-		}
+		final int collar = ColdLife.petItemOf(bot);
 		final org.l2jmobius.gameserver.data.holders.PetData data = (collar == 0) ? null : org.l2jmobius.gameserver.data.xml.PetDataTable.getInstance().getPetDataByItemId(collar);
 		if ((data == null) || LivingSupplies.isSummoner(bot.getClassId()))
 		{
@@ -7363,7 +7359,7 @@ public class LivingPopulationManager
 			bot.setPet(state[0] + ":" + state[1]);
 		}
 		final long[] food = org.l2jmobius.gameserver.managers.PhantomManager.petFood(collar, (int) state[0]);
-		if ((food != null) && (bot.getItems().carried().getOrDefault((int) food[0], 0L) <= 0))
+		if ((food != null) && (bot.getItems().held().getOrDefault((int) food[0], 0L) <= 0))
 		{
 			return null; // no food: it leaves the pet in its collar rather than starve it
 		}
@@ -7422,7 +7418,7 @@ public class LivingPopulationManager
 			final double feed = ((result.fightMs() * (double) food[2]) + ((result.restMs() + result.walkMs() + result.searchMs()) * (double) food[3])) / 10_000.0;
 			final double eaten = feed / food[1];
 			final long whole = (long) eaten + ((_random.nextDouble() < (eaten - (long) eaten)) ? 1 : 0);
-			final long have = bot.getItems().carried().getOrDefault((int) food[0], 0L);
+			final long have = bot.getItems().held().getOrDefault((int) food[0], 0L);
 			if (Math.min(have, whole) > 0)
 			{
 				bot.getItems().remove((int) food[0], Math.min(have, whole));
@@ -7433,11 +7429,7 @@ public class LivingPopulationManager
 	/** In town after its shopping, a cold bot with a pet buys what its pet eats in an hour of fighting, less what it carries (PhantomManager.livingBuyPetFood's rule). */
 	private static void buyColdPetFood(ColdBot bot, List<DecisionLog.Event> events)
 	{
-		int collar = 0;
-		for (int id : ColdLife.PET_ITEMS)
-		{
-			collar = ((collar == 0) && (bot.getItems().carried().getOrDefault(id, 0L) > 0)) ? id : collar;
-		}
+		final int collar = ColdLife.petItemOf(bot);
 		final long[] state = (collar == 0) ? null : petState(bot);
 		final long[] food = (state == null) ? null : org.l2jmobius.gameserver.managers.PhantomManager.petFood(collar, (int) state[0]);
 		if (food == null)
@@ -7445,13 +7437,27 @@ public class LivingPopulationManager
 			return;
 		}
 		final long wanted = (long) Math.ceil((360.0 * food[2]) / food[1]); // 360 feed ticks an hour
-		final long buy = Math.min(Math.max(0, wanted - bot.getItems().carried().getOrDefault((int) food[0], 0L)), bot.getAdena() / food[4]);
+		final long buy = Math.min(Math.max(0, wanted - bot.getItems().held().getOrDefault((int) food[0], 0L)), bot.getAdena() / food[4]);
 		if (buy > 0)
 		{
 			bot.setAdena(bot.getAdena() - (buy * food[4]));
 			bot.getItems().takeIn((int) food[0], buy);
 			EconomyLedger.get().money(EconomyLedger.Flow.SUPPLIES, bot, (bot.getTown() == null) ? "" : bot.getTown(), buy * food[4]);
 			events.add(new DecisionLog.Event(null, "Bought " + buy + " pet food for " + DecisionLog.num(buy * food[4]) + " adena"));
+		}
+	}
+
+	/** In town after its shopping, a cold bot with a Dragon Bugle tops its Food for Strider up to {@link BotMounts#FOOD_STOCK}: its live character's mount eats it by itself when hungry. */
+	private static void buyColdStriderFood(ColdBot bot, List<DecisionLog.Event> events)
+	{
+		final long price = org.l2jmobius.gameserver.managers.PhantomManager.striderFoodPrice();
+		final long buy = (!ColdLife.mountsOn() || (ColdLife.bugleOf(bot) == 0)) ? 0L : BotMounts.foodToBuy(bot.getItems().held().getOrDefault(BotMounts.FOOD, 0L), bot.getAdena(), price);
+		if (buy > 0)
+		{
+			bot.setAdena(bot.getAdena() - (buy * price));
+			bot.getItems().takeIn(BotMounts.FOOD, buy);
+			EconomyLedger.get().money(EconomyLedger.Flow.SUPPLIES, bot, (bot.getTown() == null) ? "" : bot.getTown(), buy * price);
+			events.add(new DecisionLog.Event(null, "Bought " + buy + " strider food for " + DecisionLog.num(buy * price) + " adena"));
 		}
 	}
 
@@ -8230,6 +8236,7 @@ public class LivingPopulationManager
 		if (bot.getShoppedAt() != shoppedBefore)
 		{
 			buyColdPetFood(bot, events); // its pet's food with the rest of its town shopping
+			buyColdStriderFood(bot, events); // and its strider's
 		}
 		bot.getDecisions().addTick(now, events);
 		bot.addHunting(kills, huntAdena);

@@ -1211,10 +1211,10 @@ public final class ColdLife
 		}
 		else
 		{
-			final TravelLeg walk = TravelLeg.walk(from, shops, now, context.travel().moveSpeed());
+			final TravelLeg walk = TravelLeg.walk(from, shops, now, travelSpeed(bot, context.travel().moveSpeed()));
 			bot.setActivity(WALKING_TO_TOWN);
 			bot.setLeg(walk);
-			events.add(new DecisionLog.Event(null, ((bot.getEscapes() > 0) ? (town.name() + " is close, so walks there") : ("Has no Scroll of Escape, so walks to " + town.name())) + " (about " + minutes(walk.durationMs()) + ")"));
+			events.add(new DecisionLog.Event(null, ((bot.getEscapes() > 0) ? (town.name() + " is close, so " + (rides(bot, context.travel().moveSpeed()) ? "rides its strider there" : "walks there")) : ("Has no Scroll of Escape, so walks to " + town.name())) + " (about " + minutes(walk.durationMs()) + ")"));
 		}
 	}
 
@@ -3517,7 +3517,7 @@ public final class ColdLife
 		{
 			// Too poor for the way (or no gatekeeper goes there): it runs, as a player with no money would.
 			final Point from = point(bot);
-			final TravelLeg walk = TravelLeg.walk(from, shopsOf(walkTo), now, context.travel().moveSpeed());
+			final TravelLeg walk = TravelLeg.walk(from, shopsOf(walkTo), now, travelSpeed(bot, context.travel().moveSpeed()));
 			bot.setTown(walkTo.name());
 			bot.setActivity(WALKING_TO_TOWN);
 			bot.setLeg(walk);
@@ -4205,14 +4205,155 @@ public final class ColdLife
 
 	/** The petRun of a bot that has its pet. */
 	public static final String PET_DONE = "done";
-	/** The items that call a pet (SummonItems): the Wolf Collar from Q419 and the three Dragonflutes from Q420. */
-	public static final List<Integer> PET_ITEMS = List.of(2375, 3500, 3501, 3502);
-	/** Pet foods a bot keeps for its pet: Food For Wolves and Food For Hatchling (the pet XMLs' food). */
-	public static final List<Integer> PET_FOODS = List.of(2515, 4038);
+	/** The items that call a pet (SummonItems): the Wolf Collar from Q419, the three Dragonflutes from Q420, and the baby pets' Panpipe, Chime and Ocarina. */
+	public static final List<Integer> PET_ITEMS = List.of(2375, 3500, 3501, 3502, 6648, 6649, 6650);
+	/** The Dragon Bugles of Wind, Star and Twilight (Q421 turns a Dragonflute into the bugle of its id + 922): a bot's strider, kept in its bag. */
+	public static final List<Integer> STRIDER_ITEMS = List.of(4422, 4423, 4424);
+	/** Every item a bot keeps for its pet: PET_ITEMS and STRIDER_ITEMS. A strider is no fighting pet in the cold model, so only PET_ITEMS call a pet to a fight. */
+	public static final List<Integer> PET_KEPT = java.util.stream.Stream.concat(PET_ITEMS.stream(), STRIDER_ITEMS.stream()).toList();
+	/** Pet foods a bot keeps for its pet: Food For Wolves, Food For Hatchling, the baby pets' Baby Spice and Food for Strider (the pet XMLs' food). */
+	public static final List<Integer> PET_FOODS = List.of(2515, 4038, 7582, BotMounts.FOOD);
+	/** The baby pet quests of pet_quests.tsv (Q42 Help the Uncle, Q43 Help the Sister, Q44 Help the Son, each cut to its pet manager's exchange) and the item each ends with. */
+	private static final Map<Integer, Integer> BABY_QUESTS = Map.of(4201, 6648, 4301, 6649, 4401, 6650);
+	/** The share of the fighters that want a pet who take a baby pet instead of a wolf or hatchling (module.ini BabyPetShare, a percent; 25% by default). */
+	private static volatile double _babyPetShare = 0.25;
+
+	/** @param percent the share, in percent, of the pet-wanting fighters that take a baby pet (module.ini BabyPetShare) */
+	public static void setBabyPetShare(double percent)
+	{
+		_babyPetShare = Math.max(0, Math.min(100, percent)) / 100.0;
+	}
+
+	/**
+	 * @return the baby pet quest this bot takes in place of a wolf or hatchling (4201 Buffalo, 4301 Cougar, 4401 Kookaburra), or 0. Only fighters take one:
+	 *         a mystic has its own heals and a summoner its servitors, and the baby pet is a heal for a class that has none. Fixed per bot, from its id.
+	 */
+	public static int babyPetQuest(long botId, int classId)
+	{
+		if (LivingSupplies.isMystic(classId) || LivingSupplies.isSummoner(classId) || (((((botId + 1) * 0x94D049BB133111EBL) >>> 11) * 0x1.0p-53) >= _babyPetShare))
+		{
+			return 0;
+		}
+		return List.of(4201, 4301, 4401).get((int) Long.remainderUnsigned((botId * 0xD6E8FEB86659FD93L) >>> 3, 3));
+	}
+
+	/** @return the first collar or flute the bot holds, in its bag or its warehouse (a town visit stores kept items), or 0 */
+	public static int petItemOf(ColdBot bot)
+	{
+		for (int id : PET_ITEMS)
+		{
+			if (bot.getItems().held().getOrDefault(id, 0L) > 0)
+			{
+				return id;
+			}
+		}
+		return 0;
+	}
+
 	/** What revives a dead pet, first found first used: Blessed Scroll of Resurrection: Pet (skill 2179) and Scroll of Resurrection (skill 2014). */
 	public static final List<Integer> PET_REVIVE_ITEMS = List.of(6387, 737);
+	/** The level a bot takes a baby pet quest: the highest of Q42 (25), Q43 (26) and Q44 (24). */
+	private static final int BABY_PET_LEVEL = 26;
 	/** The race order of Q419's slayer lists (3418 + this index) and of its pet quest ids in pet_quests.tsv (41900 + this index). */
 	private static final List<String> PET_RACES = List.of("Human", "Elf", "DarkElf", "Orc", "Dwarf");
+
+	/** @return the flute the bot holds (bag and warehouse: a town visit stores kept items) when it holds exactly one flute (Q00421: flutes of any kind in total), else 0 */
+	public static int fluteOf(ColdBot bot)
+	{
+		int flute = 0;
+		long count = 0;
+		for (int id : List.of(3500, 3501, 3502))
+		{
+			final long have = bot.getItems().held().getOrDefault(id, 0L); // bag and warehouse, cold or hot: the hand-over gives the live character both (petItemsOf)
+			flute = (have > 0) ? id : flute;
+			count += have;
+		}
+		return (count == 1L) ? flute : 0;
+	}
+
+	private static volatile boolean _mounts = true; // module.ini BotMounts
+
+	/** @param on module.ini BotMounts: whether a bot with a Dragon Bugle rides its strider on walks outside a fight */
+	public static void setMounts(boolean on)
+	{
+		_mounts = on;
+	}
+
+	private static volatile boolean _wyverns = true; // module.ini BotWyvern
+
+	/** @param on module.ini BotWyvern: whether a castle lord with a strider rents a wyvern for a trip on foot from its castle town */
+	public static void setWyverns(boolean on)
+	{
+		_wyverns = on;
+	}
+
+	/** @return whether bots ride their striders (module.ini BotMounts) */
+	public static boolean mountsOn()
+	{
+		return _mounts;
+	}
+
+	/** @return the Dragon Bugle the bot holds (bag and warehouse as {@link #fluteOf}), or 0 */
+	public static int bugleOf(ColdBot bot)
+	{
+		final Map<Integer, Long> items = bot.getItems().held();
+		for (int id : STRIDER_ITEMS)
+		{
+			if (items.getOrDefault(id, 0L) > 0L)
+			{
+				return id;
+			}
+		}
+		return 0;
+	}
+
+	/**
+	 * @param bot the bot
+	 * @param walkSpeed its speed on foot
+	 * @return whether it rides its strider on a walk outside a fight (see {@link BotMounts#rides})
+	 */
+	public static boolean rides(ColdBot bot, double walkSpeed)
+	{
+		return BotMounts.rides(walkSpeed, _mounts && (bugleOf(bot) != 0), bot.getPetLevel(), bot.getLevel());
+	}
+
+	/**
+	 * @param bot the bot, leaving {@code town} on foot
+	 * @param town the town it leaves
+	 * @param random the dice
+	 * @param crystals the B-grade crystals it holds: the row's count for a cold bot, the live bag's for a hot one
+	 * @return whether this lord rents a wyvern for the trip: it leads the clan that owns this town's castle, the castle is open, it owns a strider of level 55 and holds the fee, and the dice say so
+	 */
+	public static boolean wantsWyvern(ColdBot bot, String town, Random random, long crystals)
+	{
+		final String castle = _wyverns ? ClanHooks.castleTown(bot) : null;
+		return (castle != null) && castle.equals(town) && BotMounts.canRentWyvern(true, ClanHooks.wyvernOpen(bot), bugleOf(bot) != 0, bot.getPetLevel(), crystals) && (random.nextDouble() < BotMounts.WYVERN_CHANCE);
+	}
+
+	/** @return the speed the bot walks a leg outside a fight at: its strider's when it rides it, else {@code walkSpeed} */
+	// shortcut: the other TravelLeg.walk estimates (route and teleport choices, town errands) still use the walking speed, and a hungry strider's halved speed is not modeled cold (hot checks hunger at mount time only), upgrade by passing travelSpeed to them.
+	public static double travelSpeed(ColdBot bot, double walkSpeed)
+	{
+		return BotMounts.legSpeed(walkSpeed, _mounts && (bugleOf(bot) != 0), bot.getPetLevel(), bot.getLevel());
+	}
+
+	private static volatile boolean _striders = true; // module.ini BotStriders
+
+	/** @param on module.ini BotStriders: whether a bot with a grown hatchling takes Q421 and gets its strider */
+	public static void setStriders(boolean on)
+	{
+		_striders = on;
+	}
+
+	/**
+	 * @param bot the bot
+	 * @return whether it starts Q421 now: it chose a hatchling (never a wolf), earned its flute (pet quest done), is level 45, its pet is level 55 and it
+	 *         holds that one flute (Q00421_LittleWingsBigAdventure.java), and has not done the quest
+	 */
+	public static boolean wantsStrider(ColdBot bot)
+	{
+		return _striders && PET_DONE.equals(bot.getPetRun()) && petIsHatchling(bot.getId()) && (bot.getLevel() >= 45) && (bot.getPetLevel() >= 55) && (fluteOf(bot) != 0) && !bot.questDone(421);
+	}
 
 	/**
 	 * Starts the pet quest of a bot without one and without a class change due: each bot picks a wolf (Q419, from level 15) or a hatchling (Q420, from level
@@ -4220,19 +4361,33 @@ public final class ColdLife
 	 */
 	private static void progressPetQuest(ColdBot bot, Context context, List<DecisionLog.Event> events)
 	{
-		if ((context.quests() == null) || (bot.getQuest() != null) || (bot.getPetRun() != null) || !wantsPet(bot.getId(), bot.getClassId()))
+		if ((context.quests() == null) || (bot.getQuest() != null))
 		{
 			return;
 		}
-		final boolean hatchling = petIsHatchling(bot.getId());
-		final int quest = hatchling ? 420 : (41900 + PET_RACES.indexOf(bot.getRace()));
-		if ((bot.getLevel() < (hatchling ? 35 : 15)) || (context.quests().plan(quest) == null))
+		if (wantsStrider(bot)) // its hatchling is grown: Q421 in the same pet slot, after a class change due (bot.getQuest() above)
+		{
+			if (context.quests().plan(421) != null)
+			{
+				bot.setPetRun(new ColdQuest.State(List.of(421), 0, new HashMap<>()).encode());
+				events.add(new DecisionLog.Event(null, "Its hatchling is level " + bot.getPetLevel() + ": takes the pet quest " + ColdQuest.name(context.quests(), new ColdQuest.State(List.of(421), 0, new HashMap<>()))));
+			}
+			return;
+		}
+		if ((bot.getPetRun() != null) || !wantsPet(bot.getId(), bot.getClassId()))
+		{
+			return;
+		}
+		final int baby = babyPetQuest(bot.getId(), bot.getClassId());
+		final boolean hatchling = (baby == 0) && petIsHatchling(bot.getId());
+		final int quest = (baby != 0) ? baby : hatchling ? 420 : (41900 + PET_RACES.indexOf(bot.getRace()));
+		if ((bot.getLevel() < ((baby != 0) ? BABY_PET_LEVEL : hatchling ? 35 : 15)) || (context.quests().plan(quest) == null))
 		{
 			return;
 		}
 		final ColdQuest.State state = new ColdQuest.State(List.of(quest), 0, new HashMap<>());
 		bot.setPetRun(state.encode());
-		events.add(new DecisionLog.Event(null, "Reached level " + bot.getLevel() + ": wants a " + (hatchling ? "hatchling" : "wolf") + ". Takes the pet quest " + ColdQuest.name(context.quests(), state)));
+		events.add(new DecisionLog.Event(null, "Reached level " + bot.getLevel() + ": wants a " + ((baby != 0) ? "baby pet" : hatchling ? "hatchling" : "wolf") + ". Takes the pet quest " + ColdQuest.name(context.quests(), state)));
 	}
 
 	/** @return the stop the bot is on when it is a visit (talk, hand in), else null */
@@ -4559,7 +4714,7 @@ public final class ColdLife
 		}
 		if (context.catalog().sameLand(town.arrival(), target.arrival()))
 		{
-			final TravelLeg walk = TravelLeg.walk(from, shopsOf(target), now, context.travel().moveSpeed());
+			final TravelLeg walk = TravelLeg.walk(from, shopsOf(target), now, travelSpeed(bot, context.travel().moveSpeed()));
 			bot.setTown(target.name());
 			bot.setActivity(WALKING_TO_TOWN);
 			bot.setLeg(walk);
@@ -4787,7 +4942,13 @@ public final class ColdLife
 			bot.setPetRun(step.state().encode());
 			return;
 		}
-		final int item = (step.done() != 420) ? 2375 : (context.random().nextInt(100) < 85) ? 3500 : 3501;
+		if (step.done() == 421)
+		{
+			striderSwap(bot, events);
+			bot.setPetRun(PET_DONE);
+			return;
+		}
+		final int item = BABY_QUESTS.containsKey(step.done()) ? BABY_QUESTS.get(step.done()) : (step.done() != 420) ? 2375 : (context.random().nextInt(100) < 85) ? 3500 : 3501;
 		bot.setPetRun(PET_DONE);
 		if (bot.isHotLock())
 		{
@@ -4797,7 +4958,39 @@ public final class ColdLife
 		{
 			bot.getItems().takeIn(item, 1L);
 		}
-		events.add(new DecisionLog.Event(null, "Finished the pet quest " + ColdQuest.name(context.quests(), before) + ": got " + ((item == 2375) ? "a Wolf Collar" : (item == 3500) ? "a Dragonflute of Wind" : "a Dragonflute of Star")));
+		events.add(new DecisionLog.Event(null, "Finished the pet quest " + ColdQuest.name(context.quests(), before) + ": got " + ((item == 2375) ? "a Wolf Collar" : (item == 3500) ? "a Dragonflute of Wind" : (item == 6648) ? "a Baby Buffalo Panpipe" : (item == 6649) ? "a Baby Cougar Chime" : (item == 6650) ? "a Baby Kookaburra Ocarina" : "a Dragonflute of Star")));
+	}
+
+	/**
+	 * Q421's last stop: Mimyu takes the Dragonflute and gives the Dragon Bugle of its id + 922 (Q00421: giveItems(i + 922) at the flute's enchant level, the pet's
+	 * level), and the pet keeps its level and experience (the row's pet text is untouched). A hot bot's live character is swapped by HotColdHandoff
+	 * (the bugle is held for it; it takes the flute out); the next capture reads both back.
+	 * Hot: the quest is marked done only when the live swap succeeds (giveQuestReward, right after advance); a missing live flute leaves it undone, so it may start again.
+	 * shortcut: the strider is no fighting pet in the model (it is a mount, it earns nothing more), its level and experience stay as they were, upgrade if mounts ever matter.
+	 */
+	private static void striderSwap(ColdBot bot, List<DecisionLog.Event> events)
+	{
+		final int flute = fluteOf(bot);
+		if (flute == 0)
+		{
+			return; // the flute is gone (the script curses a bot that changed flutes): nothing to swap
+		}
+		final int bugle = flute + 922;
+		bot.getItems().remove(flute, 1L); // the row is swapped at once either way, so the quest cannot start again in this same advance
+		bot.getItems().takeIn(bugle, 1L);
+		if (bot.isHotLock())
+		{
+			bot.holdQuestItem(bugle); // HotColdHandoff.giveQuestReward does the live swap, marks Q421 done and logs it only when it really happens; if the live flute is missing the next capture drops the bugle again
+			return;
+		}
+		bot.addQuestDone(421);
+		events.add(striderEvent(bugle));
+	}
+
+	/** @return the decision log line for the swap to this bugle */
+	public static DecisionLog.Event striderEvent(int bugle)
+	{
+		return new DecisionLog.Event(null, "Finished Little Wing's Big Adventure: the hatchling became a " + ((bugle == 4422) ? "Wind" : (bugle == 4423) ? "Star" : "Twilight") + " Strider");
 	}
 
 	/** At the class master: takes the quest, or hands it in and changes class. */
@@ -5037,6 +5230,7 @@ public final class ColdLife
 		final Point spot = zone.spots().get(context.random().nextInt(zone.spots().size()));
 		final String change = ((current == null) || !current.name().equals(zone.name())) ? "Moving on to " : "Back to ";
 		final Point start;
+		boolean flies = false;
 		switch (choice.way())
 		{
 			case GATEKEEPER:
@@ -5054,7 +5248,14 @@ public final class ColdLife
 			default:
 			{
 				start = point(bot); // sets off on foot from where it finished its errands
-				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ") on foot" + (broke ? ", as it cannot afford a gatekeeper" : "")));
+				// A castle lord sometimes rents a wyvern for a trip on foot from its castle town. A hot lord rents it at the Wyvern Manager itself (HotColdHandoff.step, the same way out), the script takes the crystals and the capture reads them back.
+				flies = !bot.isHotLock() && wantsWyvern(bot, town.name(), context.random(), bot.getItems().held().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L));
+				if (flies)
+				{
+					bot.getItems().remove(BotMounts.WYVERN_CRYSTAL, BotMounts.WYVERN_FEE); // paid up front
+					EconomyLedger.get().move(EconomyLedger.Move.WYVERN_RIDES, town.name(), BotMounts.WYVERN_CRYSTAL, BotMounts.WYVERN_FEE, 0L);
+				}
+				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ") " + (flies ? ("on a wyvern from the " + town.name() + " castle (paid " + BotMounts.WYVERN_FEE + " B-grade crystals)") : (rides(bot, context.travel().moveSpeed()) ? "riding its strider" : "on foot")) + (broke ? ", as it cannot afford a gatekeeper" : "")));
 				break;
 			}
 		}
@@ -5064,7 +5265,25 @@ public final class ColdLife
 		bot.setZone(zone.name());
 		bot.setTown(null);
 		bot.setActivity(TO_ZONE);
-		bot.setLeg(TravelLeg.walk(start, spot, now, context.travel().moveSpeed()));
+		bot.setLeg(TravelLeg.walk(start, spot, now, flies ? BotMounts.WYVERN_SPEED : travelSpeed(bot, context.travel().moveSpeed())));
+		bot.setFlightEnd(flies ? bot.getLeg().endAt() : 0L);
+	}
+
+	/**
+	 * A cold lord that paid for a flight goes hot before it lands: the live character rides its strider on from where it stands, so the fee goes back to its bag.
+	 * @return whether it was refunded
+	 */
+	public static boolean refundFlight(ColdBot bot, long now)
+	{
+		if ((bot.getFlightEnd() <= now) || !TO_ZONE.equals(bot.getActivity()))
+		{
+			bot.setFlightEnd(0L);
+			return false;
+		}
+		bot.setFlightEnd(0L);
+		bot.getItems().takeIn(BotMounts.WYVERN_CRYSTAL, BotMounts.WYVERN_FEE);
+		EconomyLedger.get().move(EconomyLedger.Move.WYVERN_REFUNDS, bot.getTown(), BotMounts.WYVERN_CRYSTAL, BotMounts.WYVERN_FEE, 0L);
+		return true;
 	}
 
 	/**
@@ -6309,13 +6528,19 @@ public final class ColdLife
 			}
 		}
 		// Its pet's items stay with it: the collar or flute, and the food and revive scrolls of a bot that has one.
-		final boolean hasPet = PET_ITEMS.stream().anyMatch(held::containsKey);
+		final boolean hasPet = PET_KEPT.stream().anyMatch(held::containsKey);
 		for (Map.Entry<Integer, Long> entry : held.entrySet())
 		{
-			if (PET_ITEMS.contains(entry.getKey()) || (hasPet && (PET_FOODS.contains(entry.getKey()) || PET_REVIVE_ITEMS.contains(entry.getKey()))))
+			if (PET_KEPT.contains(entry.getKey()) || (hasPet && (PET_FOODS.contains(entry.getKey()) || PET_REVIVE_ITEMS.contains(entry.getKey()))))
 			{
 				keep.merge(entry.getKey(), entry.getValue(), Long::sum);
 			}
+		}
+		// A castle lord keeps the crystals of one wyvern ride.
+		final long wyvernKeep = BotMounts.wyvernCrystalsToKeep(_wyverns && (ClanHooks.castleTown(bot) != null), held.getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L));
+		if (wyvernKeep > 0L)
+		{
+			keep.merge(BotMounts.WYVERN_CRYSTAL, wyvernKeep, Long::sum);
 		}
 		// A crafter keeps the crystals it can use in its own crafts, up to its reserve: only the spare ones sell.
 		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());

@@ -209,6 +209,14 @@ public class HotColdHandoff
 	private static final int PLAN_GRACE_MAX_MS = 120_000;
 	// How long past its estimated errand time a live bot may still be walking to the shops before it moves on anyway.
 	private static final long ERRAND_OVERTIME_MS = 180_000L;
+	/** A lord that has not rented its wyvern by then walks on (the manager is far, or it is stuck); nothing was paid. */
+	private static final long WYVERN_ERRAND_MS = 300_000L;
+	/** A flight that has not landed by then is ended where it is (a wyvern's feed lasts about 8 minutes). */
+	private static final long WYVERN_FLIGHT_MS = 180_000L;
+	/** How long past the flight's limit a cool waits for a lord to land before it cools it in the air (the server's own logout handling of a flyer, Player.deleteMe, then applies). */
+	private static final long WYVERN_LAND_GRACE_MS = 60_000L;
+	/** How near the Wyvern Manager it stands to rent. */
+	private static final double WYVERN_TALK_RANGE = 300.0;
 	// A walk that gains no ground for this long is stuck on terrain: the character is placed at its next waypoint.
 	private static final long STUCK_MS = 30_000L;
 	// A bot attacked on the road fights back, but returns to its route after this long even if something keeps aggroing it.
@@ -225,6 +233,9 @@ public class HotColdHandoff
 	// the bot, however close it is on the map.
 	private static final int OBSERVER_Z_RANGE = World.Z_REGION_SIZE;
 
+	/** The bots whose row handed its B-grade crystals to the live character at heat-up: the capture reads the live count back for them, whatever happened to the lord's castle since. Reset at every heat-up. */
+	private final Set<Long> _crystalsGiven = ConcurrentHashMap.newKeySet();
+
 	private static class HotEntry
 	{
 		private final ColdBot _bot; // the cold row this hot character belongs to (for shutdown capture)
@@ -238,6 +249,8 @@ public class HotColdHandoff
 		private double _bestDistance = Double.MAX_VALUE; // closest it has come to the current walk target
 		private long _progressAt; // when it last gained ground
 		private long _fightingSince; // when it started fighting back on the road (0 = not fighting)
+		private int _wyvern; // a castle lord's wyvern trip: 0 none, 1 riding its strider to the Wyvern Manager, 2 flying
+		private long _wyvernSince; // when that stage began
 		private long _deadSince; // when the live character died (0 = alive)
 		private long _wearCheckAt; // when it next looks through its bag for better pieces to put on
 		private long _planAfter; // a hunting bot that just went hot keeps hunting until then before it plans a trip (FPC-312)
@@ -560,7 +573,7 @@ public class HotColdHandoff
 				continue;
 			}
 
-			if (HandoffPolicy.shouldCool(entry._lastNearAt, now, params.cooldownGraceMs()))
+			if (HandoffPolicy.shouldCool(entry._lastNearAt, now, params.cooldownGraceMs()) && !((entry._wyvern == 2) && ((now - entry._wyvernSince) < (WYVERN_FLIGHT_MS + WYVERN_LAND_GRACE_MS)))) // a lord in the air lands first
 			{
 				cool(bot, player, now);
 			}
@@ -738,28 +751,34 @@ public class HotColdHandoff
 		return out;
 	}
 
-	/** @return the pet items a bot carries in its row (ColdLife.PET_ITEMS, PET_FOODS, PET_REVIVE_ITEMS), by item id */
+	/** @return the pet items a bot holds in its row, bag and warehouse (a town visit stores kept items; the cold pet reads both), by item id (ColdLife.PET_KEPT, PET_FOODS, PET_REVIVE_ITEMS) */
 	private static Map<Integer, Long> petItemsOf(ColdBot bot)
 	{
 		final Map<Integer, Long> out = new HashMap<>();
-		for (List<Integer> ids : List.of(ColdLife.PET_ITEMS, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
+		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
 		{
 			for (int id : ids)
 			{
-				final long count = bot.getItems().carried().getOrDefault(id, 0L);
+				final long count = bot.getItems().held().getOrDefault(id, 0L);
 				if (count > 0)
 				{
 					out.put(id, count);
 				}
 			}
 		}
+		final long crystals = bot.getItems().carried().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L);
+		if ((crystals > 0) && (ClanHooks.castleTown(bot) != null))
+		{
+			out.put(BotMounts.WYVERN_CRYSTAL, crystals); // a castle lord's wyvern fee goes with it (the script takes it from the live bag, read back at capture)
+		}
 		return out;
 	}
 
-	/** @return the collar or flute the character holds, or null */
+	/** @return the collar, flute or bugle the character holds, or null */
 	private static org.l2jmobius.gameserver.model.item.instance.Item collarOf(Player player)
 	{
-		for (int id : ColdLife.PET_ITEMS)
+		// shortcut: the first match wins, so a bot holding a collar and a bugle syncs the collar (the model has one pet slot), upgrade with a slot per pet.
+		for (int id : ColdLife.PET_KEPT)
 		{
 			final org.l2jmobius.gameserver.model.item.instance.Item collar = player.getInventory().getItemByItemId(id);
 			if (collar != null)
@@ -776,6 +795,7 @@ public class HotColdHandoff
 	 */
 	private static void syncPet(ColdBot bot, Player player)
 	{
+		// shortcut: it returns early while any summon is out, so a bugle given while a non-pet servitor is out gets no level or pets row (harmless for a mount), upgrade by unsummoning first.
 		final org.l2jmobius.gameserver.model.item.instance.Item collar = collarOf(player);
 		final long[] state = LivingPopulationManager.petState(bot);
 		final org.l2jmobius.gameserver.data.holders.PetData data = (collar == null) ? null : org.l2jmobius.gameserver.data.xml.PetDataTable.getInstance().getPetDataByItemId(collar.getId());
@@ -837,7 +857,7 @@ public class HotColdHandoff
 	}
 
 	/** The pet items the live character holds replace the row's: its pet ate food and used scrolls, and it bought more (PhantomManager.livingBuyPetFood). */
-	private static void capturePetItems(ColdBot bot, Player player)
+	private void capturePetItems(ColdBot bot, Player player)
 	{
 		if ((player.getSummon() != null) && player.getSummon().isPet())
 		{
@@ -852,21 +872,25 @@ public class HotColdHandoff
 				}
 			}
 		}
-		for (List<Integer> ids : List.of(ColdLife.PET_ITEMS, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
+		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
 		{
 			for (int id : ids)
 			{
-				final long count = player.getInventory().getInventoryItemCount(id, -1);
-				final long had = bot.getItems().carried().getOrDefault(id, 0L);
-				if (count > had)
-				{
-					bot.getItems().takeIn(id, count - had);
-				}
-				else if (count < had)
-				{
-					bot.getItems().remove(id, had - count);
-				}
+				// The live count replaces what the row holds in bag and warehouse together (both were handed over), so an item stored cold is not counted twice.
+				bot.getItems().setHeld(id, player.getInventory().getInventoryItemCount(id, -1));
 			}
+		}
+		// The B-grade crystals of a wyvern ride: the script took the fee from the live bag, and the bag review sold the spare (all of them once the castle is lost), so the live count replaces the row's for whoever the row handed them to.
+		final long liveCrystals = player.getInventory().getInventoryItemCount(BotMounts.WYVERN_CRYSTAL, -1);
+		final long rowCrystals = bot.getItems().carried().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L);
+		final long crystals = BotMounts.wyvernCrystalsReadBack(_crystalsGiven.contains(bot.getId()), ClanHooks.castleTown(bot) != null, liveCrystals, rowCrystals);
+		if (crystals > rowCrystals)
+		{
+			bot.getItems().takeIn(BotMounts.WYVERN_CRYSTAL, crystals - rowCrystals);
+		}
+		else if (crystals < rowCrystals)
+		{
+			bot.getItems().remove(BotMounts.WYVERN_CRYSTAL, rowCrystals - crystals);
 		}
 	}
 
@@ -1346,6 +1370,10 @@ public class HotColdHandoff
 		}
 		entry._deadSince = 0;
 		final String activity = (bot.getActivity() == null) ? ColdLife.HUNTING : bot.getActivity();
+		if (!ColdLife.WALKING_TO_TOWN.equals(activity) && !ColdLife.TO_ZONE.equals(activity) && phantoms.isLivingMounted(player))
+		{
+			phantoms.livingDismount(player, now); // it rides only on a walk: never in a town, a fight or a stop (weapon and shield back in its hands)
+		}
 
 		if (!_pilots.contains(bot.getId()) && ColdLife.staysCold(bot, life) && !(_partied.contains(bot.getId()) && ColdLife.loggedOff(bot, now))) // a player's party member never logs off under them
 		{
@@ -1376,6 +1404,7 @@ public class HotColdHandoff
 		{
 			// Attacked on the road: fight back like a player would, for a while, then carry on even if still harassed
 			// (the fight clock only resets once it is out of combat, so it cannot be held in a fight forever).
+			phantoms.livingDismount(player, now); // never fights mounted: asked every engaged tick, so a refused dismount is tried again
 			if (entry._fightingSince == 0)
 			{
 				entry._fightingSince = now;
@@ -1446,8 +1475,17 @@ public class HotColdHandoff
 					break;
 				}
 				entry._gatekeeperTown = null;
+				if ((entry._wyvern != 0) && wyvernTrip(entry, player, bot, leg, now))
+				{
+					break;
+				}
+				if (ColdLife.rides(bot, life.travel().moveSpeed()) && (phantoms.livingMount(player, now) == PhantomManager.LIVING_MOUNT_BUSY))
+				{
+					break; // calling its strider (a cast), then mounting it; it walks on after if the strider cannot be ridden
+				}
 				if (walkToward(entry, player, leg.to(), now, ARRIVE_RANGE))
 				{
+					phantoms.livingDismount(player, now); // arrived: off the strider before the next stop (a town, a fight)
 					// Arrived: close the leg now whatever its estimated time said, and take the next decision.
 					bot.setLeg(new TravelLeg(leg.from(), leg.to(), leg.startAt(), Math.min(leg.endAt(), now)));
 					step(entry, player, bot, life, now);
@@ -1586,6 +1624,24 @@ public class HotColdHandoff
 	{
 		for (Map.Entry<Integer, Long> item : bot.takeQuestItems().entrySet())
 		{
+			if (ColdLife.STRIDER_ITEMS.contains(item.getKey()))
+			{
+				// Q421: Mimyu takes the Dragonflute (the bugle's id - 922) with its hatchling put away, then gives the bugle, which carries the pet's level and experience (syncPet).
+				if ((player.getSummon() != null) && player.getSummon().isPet())
+				{
+					player.getSummon().unSummon(player);
+				}
+				if (player.getInventory().destroyItemByItemId(ItemProcessType.QUEST, item.getKey() - 922, 1, player, null) == null)
+				{
+					LOGGER.warning("LivingPopulation: " + bot.getName() + " has no Dragonflute " + (item.getKey() - 922) + " for the Dragon Bugle; the swap is skipped");
+					continue; // no half swap: the live character keeps what it has, the next capture reads it back
+				}
+				player.getInventory().addItem(ItemProcessType.REWARD, item.getKey(), 1, player, null);
+				bot.addQuestDone(421); // done only now that the swap happened (ColdLife.striderSwap leaves it to this step)
+				bot.getDecisions().addTick(System.currentTimeMillis(), List.of(ColdLife.striderEvent(item.getKey())));
+				syncPet(bot, player);
+				continue;
+			}
 			player.getInventory().addItem(ItemProcessType.REWARD, item.getKey(), (int) Math.min(Integer.MAX_VALUE, item.getValue()), player, null); // a pet quest's collar or flute, a side quest's reward items and adena (the next capture puts them in the row)
 		}
 		final long[] reward = bot.takeQuestReward();
@@ -1631,6 +1687,7 @@ public class HotColdHandoff
 		boolean teleported = false;
 		if (!after.equals(before))
 		{
+			entry._wyvern = 0; // a wyvern trip lasts one activity
 			entry._townWalkTarget = null; // a new errand plans its own town walk
 			standUp(player, entry);
 			newVisit(entry, bot, life);
@@ -1710,6 +1767,11 @@ public class HotColdHandoff
 				case ColdLife.TO_ZONE:
 				{
 					phantoms.livingSit(player, false);
+					if ((townBefore != null) && (bot.getWalkedFrom() != null) && ColdLife.wantsWyvern(bot, townBefore, ThreadLocalRandom.current(), player.getInventory().getInventoryItemCount(BotMounts.WYVERN_CRYSTAL, -1))) // on foot only (walkedFrom is set by the way out of town, never for a gatekeeper), the live bag's crystals
+					{
+						entry._wyvern = 1; // a trip on foot from its castle town: it rides to the Wyvern Manager first
+						entry._wyvernSince = now;
+					}
 					if ((leg != null) && teleportPending(player, leg))
 					{
 						final Town from = (townBefore == null) ? null : life.catalog().town(townBefore);
@@ -1804,6 +1866,68 @@ public class HotColdHandoff
 			// Teleported away from whoever was watching: let the next scan cool it at once if nobody is near the new spot.
 			entry._lastNearAt = 0L;
 		}
+	}
+
+	/**
+	 * A castle lord's wyvern trip, one tick: on its strider to the Wyvern Manager of its castle, the script's own rent (it takes the crystals from the live
+	 * bag and the capture reads them back, so the row is not charged), then straight to the end of the leg by air. Any refusal, a missing manager or a timeout
+	 * drops the trip with nothing paid, and the plain walk goes on.
+	 * @return whether the trip used this tick (false: walk on as usual, also at the end of the flight)
+	 */
+	private boolean wyvernTrip(HotEntry entry, Player player, ColdBot bot, TravelLeg leg, long now)
+	{
+		final PhantomManager phantoms = PhantomManager.getInstance();
+		if (entry._wyvern == 2)
+		{
+			if (!player.isMounted())
+			{
+				entry._wyvern = 0; // down (landed, or its feed ran out and the server landed it)
+				return false;
+			}
+			if ((HandoffPolicy.planarDistance(player.getX(), player.getY(), leg.to().x(), leg.to().y()) <= ARRIVE_RANGE) || ((now - entry._wyvernSince) > WYVERN_FLIGHT_MS))
+			{
+				phantoms.livingDismount(player, now); // landing: the hands back, the bugle stays in the bag; the server may refuse (elevation), so it is asked every tick until it is down
+				if (!player.isMounted())
+				{
+					entry._wyvern = 0;
+					return false;
+				}
+			}
+			if (!player.isMoving())
+			{
+				phantoms.livingFlyTo(player, leg.to().x(), leg.to().y(), leg.to().z()); // on to the end of the leg, which is also where a refused landing comes down
+			}
+			return true;
+		}
+		if (!ClanHooks.wyvernOpen(bot))
+		{
+			entry._wyvern = 0; // a siege began, or the Dusk seal: the script would refuse it, and so do we
+			return false;
+		}
+		final org.l2jmobius.gameserver.model.actor.Npc manager = ((now - entry._wyvernSince) > WYVERN_ERRAND_MS) ? null : phantoms.livingWyvernManager(player);
+		final int ride = (manager == null) ? PhantomManager.LIVING_MOUNT_NO : phantoms.livingMount(player, now);
+		if (ride == PhantomManager.LIVING_MOUNT_BUSY)
+		{
+			return true;
+		}
+		if (ride == PhantomManager.LIVING_MOUNT_NO)
+		{
+			entry._wyvern = 0; // no manager in reach, no strider to ride, or out of time
+			return false;
+		}
+		if (!walkToward(entry, player, new Point(manager.getX(), manager.getY(), manager.getZ()), now, WYVERN_TALK_RANGE))
+		{
+			return true;
+		}
+		clearRoute(entry);
+		if (phantoms.livingRentWyvern(player, manager))
+		{
+			entry._wyvern = 2;
+			entry._wyvernSince = now;
+			return true;
+		}
+		entry._wyvern = 0; // refused (a siege, the Dusk seal, no crystals left): nothing was taken
+		return false;
 	}
 
 	/**
@@ -2990,7 +3114,16 @@ public class HotColdHandoff
 						{
 							PhantomManager.getInstance().giveLivingCrystals(phantom, crystalsOf(bot)); // its summoning crystals go with it (read back at capture)
 						}
+						ColdLife.refundFlight(bot, LivingClock.now()); // paid for a flight cold and heated before it landed: the fee is back in the bag before it is handed over
 						final Map<Integer, Long> petItems = petItemsOf(bot);
+						if (petItems.containsKey(BotMounts.WYVERN_CRYSTAL))
+						{
+							_crystalsGiven.add(bot.getId());
+						}
+						else
+						{
+							_crystalsGiven.remove(bot.getId());
+						}
 						petItems.replaceAll((item, count) -> count - phantom.getInventory().getInventoryItemCount(item, -1)); // a collar it kept on its body is not given again
 						PhantomManager.getInstance().giveLivingCrystals(phantom, petItems); // its pet's items go with it (read back at capture)
 						syncPet(bot, phantom); // and the pet it calls has the level its cold hunting gave it
@@ -3107,6 +3240,7 @@ public class HotColdHandoff
 			return; // a real player's character on autopilot: never cooled
 		}
 		PhantomManager.getInstance().livingStopFishing(player); // the rod goes back in the bag before the bag is read
+		PhantomManager.getInstance().livingDismount(player, now); // and the strider's rider gets its weapon and shield back
 		final HotEntry existing = _hot.remove(bot.getId()); // eager: no second cool can be scheduled for this bot
 		_pinned.remove(bot.getId()); // a pin lasts until the bot cools, however that happens
 		final long generation = _generation.get(); // this run's token: the task below must not join a later run
@@ -3719,7 +3853,7 @@ public class HotColdHandoff
 			}
 			else
 			{
-				bot.setLeg(TravelLeg.walk(here, leg.to(), now, life.travel().moveSpeed()));
+				bot.setLeg(TravelLeg.walk(here, leg.to(), now, ColdLife.travelSpeed(bot, life.travel().moveSpeed()))); // a ride goes on at the strider's speed
 			}
 		}
 	}
@@ -3773,9 +3907,9 @@ public class HotColdHandoff
 	 */
 	private void captureGear(ColdBot bot, Player player, long now)
 	{
-		if (PhantomManager.getInstance().isLivingFishing(player))
+		if (PhantomManager.getInstance().isLivingFishing(player) || PhantomManager.getInstance().isLivingMounted(player))
 		{
-			return; // the rod is in its hands: the row keeps the gear it set off with
+			return; // the rod is in its hands, or riding took its weapon off: the row keeps the gear it set off with
 		}
 		final ColdLife.Context life = _life;
 		final ColdLife.GearShop shop = (life == null) ? null : life.gear();

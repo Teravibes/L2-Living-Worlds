@@ -110,7 +110,9 @@ public final class EconomyLedger
 		VENDORED(false, "Sold to NPC vendors"),
 		CRYSTALLIZED(false, "Gear crystallized by crafters"),
 		CRYSTALS_MADE(true, "Crystals made by crafters"),
-		CRYSTALS_USED(false, "Crystals used in crafts");
+		CRYSTALS_USED(false, "Crystals used in crafts"),
+		WYVERN_RIDES(false, "Crystals paid for wyvern rides"),
+		WYVERN_REFUNDS(true, "Wyvern ride crystals given back when the bot went hot mid-flight");
 
 		private final boolean _in;
 		private final String _label;

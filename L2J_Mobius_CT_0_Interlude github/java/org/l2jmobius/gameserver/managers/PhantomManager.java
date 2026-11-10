@@ -74,10 +74,12 @@ import org.l2jmobius.gameserver.managers.PhantomWeaponSets.WeaponKind;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
+import org.l2jmobius.gameserver.livingpop.BotMounts;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.SupplyPlanner;
+import org.l2jmobius.gameserver.model.actor.enums.player.MountType;
 import org.l2jmobius.gameserver.handler.IItemHandler;
 import org.l2jmobius.gameserver.handler.BypassHandler;
 import org.l2jmobius.gameserver.handler.IBypassHandler;
@@ -2603,7 +2605,7 @@ public class PhantomManager implements IXmlReader
 			// collar or flute (the server's pets row is keyed by that item's object id, Pet.restore).
 			for (Item item : new ArrayList<>(phantom.getInventory().getItems()))
 			{
-				if (!CursedWeaponsManager.getInstance().isCursed(item.getId()) && !ColdLife.PET_ITEMS.contains(item.getId()))
+				if (!CursedWeaponsManager.getInstance().isCursed(item.getId()) && !ColdLife.PET_KEPT.contains(item.getId()))
 				{
 					phantom.getInventory().destroyItem(ItemProcessType.DESTROY, item, phantom, null);
 				}
@@ -2882,6 +2884,11 @@ public class PhantomManager implements IXmlReader
 			return true;
 		}
 		livingStopFishing(phantom); // the rod is never saved on the character
+		livingDismount(phantom, System.currentTimeMillis()); // nor is it saved riding: weapon and shield back in its hands
+		if (_livingMounts.containsKey(phantom.getObjectId()))
+		{
+			livingDismount(phantom, System.currentTimeMillis(), true); // refused once: tried again, then the hands are given back whatever the server says
+		}
 
 		final int objectId = phantom.getObjectId();
 		final String name = phantom.getName(); // capture before deleteMe, so the cool log line can still name it
@@ -2971,6 +2978,7 @@ public class PhantomManager implements IXmlReader
 			return;
 		}
 		livingStopFishing(phantom);
+		livingDismount(phantom, System.currentTimeMillis(), true);
 
 		final int objectId = phantom.getObjectId();
 		try
@@ -4027,6 +4035,18 @@ public class PhantomManager implements IXmlReader
 	private static final long LIVING_FISH_CAST_MS = 45_000L;
 	/** Fishing bot object id to {the weapon it put away, when it last cast}. */
 	private final Map<Integer, long[]> _livingFishing = new ConcurrentHashMap<>();
+	/** A Living Population bot riding or trying to ride its strider: {weapon object id, bugle used at (0 = not yet), shield object id, attempt started at}, so the hands are given back on dismount. */
+	private final Map<Integer, long[]> _livingMounts = new ConcurrentHashMap<>();
+	/** Until when a bot that failed to mount (or was attacked riding) walks instead. */
+	private final Map<Integer, Long> _livingMountBlocked = new ConcurrentHashMap<>();
+	/** livingMount: the character is on its strider. */
+	public static final int LIVING_MOUNTED = 0;
+	/** livingMount: the strider is being called, try again next tick. */
+	public static final int LIVING_MOUNT_BUSY = 1;
+	/** livingMount: it cannot or will not ride now, walk. */
+	public static final int LIVING_MOUNT_NO = 2;
+	private static final long LIVING_MOUNT_TRY_MS = 30_000L;
+	private static final long LIVING_MOUNT_BLOCK_MS = 300_000L;
 	
 	/**
 	 * Shows a Living Population bot fishing: rod in hand, facing the water, the line out; it reels in and casts again
@@ -4073,6 +4093,218 @@ public class PhantomManager implements IXmlReader
 		}
 	}
 	
+	/**
+	 * Gets a Living Population bot onto its strider the way a player does, one step a tick: the Dragon Bugle calls the strider (SummonItems),
+	 * then the server's own mount action rides it (Player.mountPlayer: not hungry, not in combat, standing, in reach). Riding takes the weapon
+	 * and shield off (Player.mount), so they are remembered for {@link #livingDismount}. Game thread only.
+	 * @param phantom the hot character
+	 * @param now the time
+	 * @return {@link #LIVING_MOUNTED}, {@link #LIVING_MOUNT_BUSY} (call again next tick) or {@link #LIVING_MOUNT_NO} (walk; no new try for a while)
+	 */
+	public int livingMount(Player phantom, long now)
+	{
+		if (phantom.isMounted())
+		{
+			return LIVING_MOUNTED;
+		}
+		final int id = phantom.getObjectId();
+		final Long blocked = _livingMountBlocked.get(id);
+		if ((blocked != null) && (now < blocked))
+		{
+			return LIVING_MOUNT_NO;
+		}
+		long[] state = _livingMounts.get(id);
+		if (state == null)
+		{
+			final Item weapon = phantom.getActiveWeaponInstance();
+			final Item shield = phantom.getSecondaryWeaponInstance();
+			state = new long[]
+			{
+				(weapon == null) ? 0 : weapon.getObjectId(),
+				0,
+				(shield == null) ? 0 : shield.getObjectId(),
+				now
+			};
+			_livingMounts.put(id, state);
+		}
+		final Summon summon = phantom.getSummon();
+		final boolean ownStrider = (summon != null) && summon.isPet() && (MountType.findByNpcId(summon.getId()) == MountType.STRIDER);
+		if (((now - state[3]) > LIVING_MOUNT_TRY_MS) || phantom.isDead() || phantom.isSitting() || phantom.isCursedWeaponEquipped() || isLivingUnderAttack(phantom))
+		{
+			livingDismount(phantom, now, false); // gives up: a strider called is put away, the hands are untouched
+			return LIVING_MOUNT_NO;
+		}
+		if (((summon != null) && !ownStrider) || phantom.isInCombat() || phantom.isCastingNow())
+		{
+			return LIVING_MOUNT_BUSY; // its hunting pet is still out (livingTendPet puts it away while it walks), or it is still in combat: wait, up to the try limit
+		}
+		if (ownStrider)
+		{
+			phantom.mountPlayer(summon); // refuses a hungry, fighting or far strider and says nothing here
+			if (phantom.isMounted())
+			{
+				LOGGER.info("LivingPopulation: " + phantom.getName() + " mounts its strider");
+				return LIVING_MOUNTED;
+			}
+			if (summon.isInCombat() || summon.isRooted())
+			{
+				return LIVING_MOUNT_BUSY; // a passing refusal: try again until the limit
+			}
+			LOGGER.info("LivingPopulation: " + phantom.getName() + " could not mount its strider (hungry, too far or not standing); it walks");
+			livingDismount(phantom, now, false);
+			return LIVING_MOUNT_NO;
+		}
+		if (state[1] == 0)
+		{
+			for (int itemId : ColdLife.STRIDER_ITEMS)
+			{
+				final Item bugle = phantom.getInventory().getItemByItemId(itemId);
+				final IItemHandler handler = (bugle == null) ? null : ItemHandler.getInstance().getHandler(bugle.getEtcItem());
+				if (handler != null)
+				{
+					try
+					{
+						state[1] = handler.onItemUse(phantom, bugle, false) ? now : 0; // refused (casting, in combat): the bugle is tried again next tick
+					}
+					catch (Exception e)
+					{
+						LOGGER.warning(getClass().getSimpleName() + ": strider summon failed for " + phantom.getName() + ": " + e.getMessage());
+						livingDismount(phantom, now, false);
+						return LIVING_MOUNT_NO;
+					}
+					return LIVING_MOUNT_BUSY;
+				}
+			}
+			if (state[1] == 0)
+			{
+				livingDismount(phantom, now, false); // no bugle in the bag
+				return LIVING_MOUNT_NO;
+			}
+		}
+		return LIVING_MOUNT_BUSY;
+	}
+
+	/** @return whether this Living Population bot is on its strider (or calling it) */
+	public boolean isLivingMounted(Player phantom)
+	{
+		return phantom.isMounted() || _livingMounts.containsKey(phantom.getObjectId());
+	}
+
+	/**
+	 * Takes a Living Population bot off its strider (or puts a strider it called away) and gives the weapon and shield back to its hands. It stays
+	 * mounted, and keeps what it remembers, when the server refuses the dismount (a bad elevation): the next call tries again. Game thread only.
+	 * @param phantom the hot character
+	 * @param now the time (a failed or ended ride walks on for a while)
+	 */
+	public void livingDismount(Player phantom, long now)
+	{
+		livingDismount(phantom, now, false);
+	}
+
+	/**
+	 * As {@link #livingDismount(Player, long)}; {@code force} (a character about to be removed) gives the hands back even when the server refuses the dismount,
+	 * so the weapon is never left in the bag of a character that is saved.
+	 */
+	public void livingDismount(Player phantom, long now, boolean force)
+	{
+		final int id = phantom.getObjectId();
+		final long[] state = _livingMounts.get(id);
+		if (state == null)
+		{
+			if (phantom.isMounted())
+			{
+				phantom.dismount(); // mounted without our record (never by this class): just off
+			}
+			return;
+		}
+		if (phantom.isMounted() && !phantom.dismount())
+		{
+			if (!force)
+			{
+				return; // the server refused (a bad elevation): the caller tries again next tick
+			}
+			LOGGER.warning("LivingPopulation: " + phantom.getName() + " cannot be taken off its strider here; its weapon and shield are put back on anyway");
+		}
+		_livingMounts.remove(id);
+		_livingMountBlocked.put(id, now + LIVING_MOUNT_BLOCK_MS);
+		final Summon summon = phantom.getSummon();
+		if ((summon != null) && summon.isPet() && (MountType.findByNpcId(summon.getId()) == MountType.STRIDER))
+		{
+			summon.unSummon(phantom);
+		}
+		final Item weapon = phantom.getInventory().getItemByObjectId((int) state[0]);
+		if ((weapon != null) && !weapon.isEquipped())
+		{
+			phantom.getInventory().equipItem(weapon);
+		}
+		final Item shield = phantom.getInventory().getItemByObjectId((int) state[2]);
+		if ((shield != null) && !shield.isEquipped())
+		{
+			phantom.getInventory().equipItem(shield);
+		}
+		showLivingLook(phantom);
+		LOGGER.info("LivingPopulation: " + phantom.getName() + " is off its strider");
+	}
+
+	/** The Wyvern Managers of the castles (WyvernManager's MANAGERS, castle type). shortcut: copied from the script's private table, upgrade by reading it. */
+	private static final Set<Integer> WYVERN_MANAGERS = Set.of(35101, 35143, 35185, 35227, 35275, 35317, 35364, 35510, 35536, 35556);
+	/** How far around a lord it looks for the Wyvern Manager of its castle. */
+	private static final int WYVERN_MANAGER_RANGE = 4000;
+
+	/** @return whether the character leads a clan that owns a castle: the bag review leaves it the crystals of one wyvern ride */
+	private static boolean isLivingLord(Player phantom)
+	{
+		return phantom.isClanLeader() && (phantom.getClan() != null) && (phantom.getClan().getCastleId() > 0);
+	}
+
+	/** @return the Wyvern Manager of the castle this lord's clan owns, among the NPCs around it, or null */
+	public Npc livingWyvernManager(Player phantom)
+	{
+		if (!isLivingLord(phantom))
+		{
+			return null;
+		}
+		Npc best = null;
+		double bestDistance = Double.MAX_VALUE;
+		for (Npc npc : World.getInstance().getVisibleObjectsInRange(phantom, Npc.class, WYVERN_MANAGER_RANGE))
+		{
+			final double distance = phantom.calculateDistance2D(npc);
+			if (WYVERN_MANAGERS.contains(npc.getId()) && (npc.getCastle() != null) && (npc.getCastle().getResidenceId() == phantom.getClan().getCastleId()) && (distance < bestDistance))
+			{
+				best = npc;
+				bestDistance = distance;
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * A castle lord on its strider rents a wyvern at its castle's Wyvern Manager through the script's own "RideWyvern" event, the call its dialogue makes:
+	 * the script checks the owner, the siege, the Seven Signs, the strider and the crystals, takes the fee and swaps the strider for the wyvern. Game thread only.
+	 * @param phantom the hot lord, standing near the manager and riding its strider
+	 * @param manager the Wyvern Manager
+	 * @return whether it now rides a wyvern (false when the script refused: nothing was taken then)
+	 */
+	public boolean livingRentWyvern(Player phantom, Npc manager)
+	{
+		final org.l2jmobius.gameserver.model.script.Quest script = ScriptManager.getInstance().getScript("WyvernManager");
+		if ((script == null) || (manager == null) || !phantom.isMounted() || (phantom.getMountType() != MountType.STRIDER))
+		{
+			return false;
+		}
+		script.notifyEvent("RideWyvern", manager, phantom);
+		final boolean flies = phantom.getMountType() == MountType.WYVERN;
+		LOGGER.info("LivingPopulation: " + phantom.getName() + (flies ? " rents a wyvern at the Wyvern Manager" : " was refused a wyvern at the Wyvern Manager"));
+		return flies;
+	}
+
+	/** Sends a character riding a wyvern flying straight to a point (a flyer ignores the geodata, Creature.moveToLocation). Game thread only. */
+	public void livingFlyTo(Player phantom, int x, int y, int z)
+	{
+		phantom.setRunning();
+		phantom.getAI().setIntention(Intention.MOVE_TO, new Location(x, y, z));
+	}
+
 	/** @return whether this Living Population bot is fishing (holding the rod) */
 	public boolean isLivingFishing(Player phantom)
 	{
@@ -4211,9 +4443,9 @@ public class PhantomManager implements IXmlReader
 	 */
 	public LivingBag livingReviewBag(Player phantom, LivingGear.Fit fit, LivingGear.Items items, IntPredicate wearable, boolean sell)
 	{
-		if (_livingFishing.containsKey(phantom.getObjectId()))
+		if (_livingFishing.containsKey(phantom.getObjectId()) || phantom.isMounted() || _livingMounts.containsKey(phantom.getObjectId()))
 		{
-			return new LivingBag(List.of(), 0L, 0, new HashMap<>()); // the rod is in its hands: no gear review (it would put the weapon back on and sell the rod)
+			return new LivingBag(List.of(), 0L, 0, new HashMap<>()); // the rod is in its hands, or riding took the weapon off: no gear review (it would put the weapon back on and sell the rod, or sell what the dismount puts back)
 		}
 		final Weapon before = phantom.getActiveWeaponItem();
 		final List<LivingGear.Change> worn = new ArrayList<>();
@@ -4276,10 +4508,16 @@ public class PhantomManager implements IXmlReader
 				{
 					continue;
 				}
-				loot += (item.getTemplate().getReferencePrice() / 2L) * item.getCount();
+				// A castle lord keeps the fee of one wyvern ride in B-grade crystals (the cold keep's amount) and sells the spare.
+				final int count = (int) ((item.getId() == BotMounts.WYVERN_CRYSTAL) ? BotMounts.wyvernCrystalsToSell(isLivingLord(phantom), item.getCount()) : item.getCount());
+				if (count <= 0)
+				{
+					continue;
+				}
+				loot += (item.getTemplate().getReferencePrice() / 2L) * count;
 				sold++;
-				soldItems.merge(item.getId(), (long) item.getCount(), Long::sum);
-				phantom.getInventory().destroyItem(ItemProcessType.DESTROY, item, phantom, null);
+				soldItems.merge(item.getId(), (long) count, Long::sum);
+				phantom.getInventory().destroyItem(ItemProcessType.DESTROY, item, count, phantom, null);
 			}
 		}
 		if (!worn.isEmpty())
@@ -4398,10 +4636,10 @@ public class PhantomManager implements IXmlReader
 	}
 
 
-	/** @return whether the bot carries a pet collar or dragonflute */
+	/** @return whether the bot carries a pet collar, dragonflute or dragon bugle */
 	private static boolean hasPetItem(Player phantom)
 	{
-		for (int itemId : LIVING_PET_ITEMS)
+		for (int itemId : ColdLife.PET_KEPT)
 		{
 			if (phantom.getInventory().getItemByItemId(itemId) != null)
 			{
@@ -4415,7 +4653,7 @@ public class PhantomManager implements IXmlReader
 	private static boolean isLivingSupply(Player phantom, Item item)
 	{
 		final int id = item.getId();
-		if (LIVING_PET_ITEMS.contains(id) || ((LIVING_PET_FOODS.contains(id) || LIVING_PET_REVIVE_ITEMS.contains(id)) && hasPetItem(phantom)))
+		if (ColdLife.PET_KEPT.contains(id) || ((LIVING_PET_FOODS.contains(id) || LIVING_PET_REVIVE_ITEMS.contains(id)) && hasPetItem(phantom)))
 		{
 			return true; // never sold: a pet lives on its collar (its pets row is keyed by the collar); its food and revive scrolls only with one
 		}
@@ -7683,7 +7921,7 @@ public class PhantomManager implements IXmlReader
 		if ((summon != null) && summon.isPet())
 		{
 			final Pet pet = summon.asPet();
-			if (data.livingIdle && !pet.isDead())
+			if (data.livingIdle && !pet.isDead() && !(_livingMounts.containsKey(phantom.getObjectId()) && (MountType.findByNpcId(pet.getId()) == MountType.STRIDER)))
 			{
 				pet.getInventory().transferItemsToOwner(); // its food back to the bag first: a stored pet's inventory is out of the bot's reach
 				pet.unSummon(phantom); // out only while it hunts: in town and on the road it would only eat
@@ -11717,6 +11955,17 @@ public class PhantomManager implements IXmlReader
 				phantom.getInventory().addItem(ItemProcessType.BUY, foodId, (int) buy, phantom, null);
 			}
 		}
+		Item bugle = null;
+		for (int itemId : ColdLife.STRIDER_ITEMS)
+		{
+			bugle = (bugle != null) ? bugle : phantom.getInventory().getItemByItemId(itemId);
+		}
+		final long feedPrice = striderFoodPrice();
+		final long feed = (bugle == null) ? 0 : BotMounts.foodToBuy(phantom.getInventory().getInventoryItemCount(BotMounts.FOOD, -1), phantom.getAdena(), feedPrice);
+		if ((feed > 0) && phantom.reduceAdena(ItemProcessType.BUY, (int) (feed * feedPrice), null, false))
+		{
+			phantom.getInventory().addItem(ItemProcessType.BUY, BotMounts.FOOD, (int) feed, phantom, null); // the mount eats it by itself when hungry (PetFeedTask)
+		}
 		boolean hasRevive = false;
 		for (int itemId : LIVING_PET_REVIVE_ITEMS)
 		{
@@ -11751,6 +12000,13 @@ public class PhantomManager implements IXmlReader
 		final Skill feedSkill = ((feeds == null) || (feeds.length == 0)) ? null : SkillData.getInstance().getSkill(feeds[0].getSkillId(), feeds[0].getSkillLevel());
 		final long perFood = (feedSkill == null) ? 0 : (long) feedSkill.getFeed() * RatesConfig.PET_FOOD_RATE;
 		return ((perFood > 0) && (food.getReferencePrice() > 0)) ? new long[] {foodId, perFood, data.getPetFeedBattle(), data.getPetFeedNormal(), food.getReferencePrice()} : null;
+	}
+
+	/** @return the shop price of one Food for Strider, 0 when the server has no such item */
+	public static long striderFoodPrice()
+	{
+		final ItemTemplate food = ItemData.getInstance().getTemplate(BotMounts.FOOD);
+		return (food == null) ? 0L : food.getReferencePrice();
 	}
 
 	/** The Scroll: Recovery grade a character of this level can read (LivingSupplies.recoveryScrollFor). */

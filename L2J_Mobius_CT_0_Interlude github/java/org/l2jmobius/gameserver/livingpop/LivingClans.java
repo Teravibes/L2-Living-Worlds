@@ -60,6 +60,7 @@ import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.itemcontainer.ClanWarehouse;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.itemcontainer.ItemContainer;
+import org.l2jmobius.gameserver.model.sevensigns.SevenSigns;
 import org.l2jmobius.gameserver.model.siege.Castle;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.enums.ChatType;
@@ -367,7 +368,29 @@ public final class LivingClans
 		{
 			return LivingClans.leaderSpToKeep(bot);
 		}
+
+		@Override
+		public String castleTown(ColdBot bot)
+		{
+			final Castle castle = castleLedBy(bot);
+			return (castle == null) ? null : castle.getName();
+		}
+
+		@Override
+		public boolean wyvernOpen(ColdBot bot)
+		{
+			final Castle castle = castleLedBy(bot);
+			// The Wyvern Manager's refusals: the Seven Signs rule (unless the server always allows it). The script lets the castle lord ride in a siege (AllowRideWyvernDuringSiege); we are stricter on purpose: no flight while the castle is in a siege.
+			return (castle != null) && !castle.getSiege().isInProgress() && !castle.getZone().isActive() && (FeatureConfig.ALLOW_WYVERN_ALWAYS || !(SevenSigns.getInstance().isSealValidationPeriod() && (SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE) == SevenSigns.CABAL_DUSK)));
+		}
 	};
+
+	/** @return the castle the bot's clan owns when the bot is that clan's leader (WyvernManager.isOwnerClan), else null */
+	private static Castle castleLedBy(ColdBot bot)
+	{
+		final Clan clan = ClanTable.getInstance().getClan((int) bot.getClanId());
+		return ((clan == null) || (bot.getCharId() <= 0L) || (clan.getLeaderId() != bot.getCharId())) ? null : CastleManager.getInstance().getCastleByOwner(clan);
+	}
 
 	/** The module stopped: the server's hooks go back to the stock rules. */
 	public void stop()

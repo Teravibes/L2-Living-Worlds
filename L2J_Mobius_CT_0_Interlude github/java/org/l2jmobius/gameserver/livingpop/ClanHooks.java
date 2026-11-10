@@ -45,6 +45,18 @@ public final class ClanHooks
 		{
 			return 0L;
 		}
+
+		/** @return the name of the town of the castle this bot's clan owns when the bot leads it, else null */
+		default String castleTown(ColdBot bot)
+		{
+			return null;
+		}
+
+		/** @return whether that castle lets a wyvern out now: no siege, and not the Dusk seal of strife (the Wyvern Manager's own refusals) */
+		default boolean wyvernOpen(ColdBot bot)
+		{
+			return false;
+		}
 	}
 
 	private static volatile Hooks HOOKS;
@@ -72,6 +84,20 @@ public final class ClanHooks
 	{
 		final Hooks hooks = HOOKS;
 		return ((hooks == null) || (bot.getClanId() == 0L)) ? 0L : hooks.leaderSpToKeep(bot);
+	}
+
+	/** @return the town of the castle the bot leads (its clan owns it), or null for none */
+	public static String castleTown(ColdBot bot)
+	{
+		final Hooks hooks = HOOKS;
+		return ((hooks == null) || (bot.getClanId() == 0L)) ? null : hooks.castleTown(bot);
+	}
+
+	/** @return whether the castle the bot leads lets a wyvern out now */
+	public static boolean wyvernOpen(ColdBot bot)
+	{
+		final Hooks hooks = HOOKS;
+		return (hooks != null) && (bot.getClanId() != 0L) && hooks.wyvernOpen(bot);
 	}
 
 	public static boolean giveOutgrown(ColdBot bot, int itemId, ColdLife.Context context)

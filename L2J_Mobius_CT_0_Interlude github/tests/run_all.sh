@@ -109,6 +109,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/SupplyPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/GoalPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/ZoneChooser.java"
+	"java/org/l2jmobius/gameserver/livingpop/BotMounts.java"
 	"java/org/l2jmobius/gameserver/livingpop/TravelLeg.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingRoute.java"
 	"java/org/l2jmobius/gameserver/livingpop/TownWalks.java"

@@ -31,6 +31,8 @@ import org.l2jmobius.gameserver.livingpop.ClanGoals;
 import org.l2jmobius.gameserver.livingpop.ClanQuests;
 import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
+import org.l2jmobius.gameserver.livingpop.BotMounts;
+import org.l2jmobius.gameserver.livingpop.ClanHooks;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
 import org.l2jmobius.gameserver.livingpop.ClanLife;
@@ -161,6 +163,7 @@ public class LivingTravelTest
 		testSideQuestPicking();
 		testSideQuestReview();
 		testPetQuest();
+		testStriderRiding();
 		testDowntime();
 		testGearRulesBasket();
 		testSecondHandGear();
@@ -3820,6 +3823,19 @@ public class LivingTravelTest
 	/** Pet quests on the quest runner: each bot picks a wolf (Q419) or a hatchling (Q420) once, walks the quest when it has the level, and gets the pet's item. */
 	private static void testPetQuest() throws Exception
 	{
+		try
+		{
+			testPetQuestBody();
+		}
+		finally
+		{
+			ColdLife.setPetQuestChance(7); // a failed check must not leave the globals changed
+			ColdLife.setBabyPetShare(25);
+		}
+	}
+
+	private static void testPetQuestBody() throws Exception
+	{
 		final String header = String.join("\t", "quest_id", "quest_name", "quest_run", "quest_timer_reason", "task", "kind", "npc_id", "npc_name", "npc_spawns", "spawn_at", "monster_ids", "item_id", "need_count", "chance", "count_rule", "gives", "takes", "next_step", "reward_items", "reward_exp", "reward_sp", "equip_item", "requires", "ground", "sp_per_item", "adena");
 		final String woods = "T:5000,0,0:1000000:20120=3";
 		final java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("petquest");
@@ -3830,10 +3846,12 @@ public class LivingTravelTest
 			questRow("quest_id", "41901", "quest_name", "Get a Pet", "quest_run", "yes", "task", "1", "kind", "talk", "npc_id", "7001", "npc_name", "Pet Giver", "npc_spawns", "7001@0,500,0", "gives", "3419:1"),
 			questRow("quest_id", "41901", "quest_name", "Get a Pet", "quest_run", "yes", "task", "2", "kind", "hunt", "monster_ids", "20120", "item_id", "3424", "need_count", "2", "chance", "1.0", "count_rule", "1", "ground", woods),
 			questRow("quest_id", "41901", "quest_name", "Get a Pet", "quest_run", "yes", "task", "3", "kind", "talk", "npc_id", "7002", "npc_name", "Pet Taker", "npc_spawns", "7002@0,600,0", "takes", "3419:1;3424:-1", "next_step", "done", "reward_items", "2375:1", "reward_exp", "0", "reward_sp", "0", "adena", "300"),
-			questRow("quest_id", "420", "quest_name", "Little Wing", "quest_run", "yes", "task", "1", "kind", "talk", "npc_id", "7003", "npc_name", "Wing Giver", "npc_spawns", "7003@0,500,0", "next_step", "done", "reward_items", "3500:1", "reward_exp", "0", "reward_sp", "0")));
+			questRow("quest_id", "420", "quest_name", "Little Wing", "quest_run", "yes", "task", "1", "kind", "talk", "npc_id", "7003", "npc_name", "Wing Giver", "npc_spawns", "7003@0,500,0", "next_step", "done", "reward_items", "3500:1", "reward_exp", "0", "reward_sp", "0"),
+			// 4201: a baby pet quest cut to one hand-in that gives the Baby Buffalo Panpipe
+			questRow("quest_id", "4201", "quest_name", "Help the Uncle!", "quest_run", "yes", "task", "1", "kind", "talk", "npc_id", "7003", "npc_name", "Wing Giver", "npc_spawns", "7003@0,500,0", "next_step", "done", "reward_items", "6648:1", "reward_exp", "0", "reward_sp", "0")));
 		final ColdQuest.Data data = ColdQuest.load(dir, id -> id == 20120);
 		ColdQuest.loadPlans(data, dir.resolve("pet_quests.tsv"), id -> id == 20120);
-		check("the pet plans load beside the class quests, with the hand-in's cost on its task", data.planned().equals(Set.of(41901, 420)) && (data.cost(41901, 2) == 300L) && (data.cost(41901, 1) == 0L));
+		check("the pet plans load beside the class quests, with the hand-in's cost on its task", data.planned().equals(Set.of(41901, 420, 4201)) && (data.cost(41901, 2) == 300L) && (data.cost(41901, 1) == 0L));
 		// PetQuestChance: about that share of bots want a pet, summoners never; the rest of the test lets every bot want one.
 		long wanting = 0;
 		for (long id = 1; id <= 10_000; id++)
@@ -3842,6 +3860,7 @@ public class LivingTravelTest
 		}
 		check("at the default 7%, about 700 of 10,000 bots want a pet (" + wanting + ")", (wanting > 600) && (wanting < 800));
 		ColdLife.setPetQuestChance(100);
+		ColdLife.setBabyPetShare(0); // the wolf and hatchling walks below are for bots that pick them
 		check("a summoner never wants a pet, even at 100%", ColdLife.wantsPet(1, 0) && !ColdLife.wantsPet(1, 14)); // 14: Warlock
 		int wolfId = 1;
 		while (ColdLife.petIsHatchling(wolfId))
@@ -3908,12 +3927,244 @@ public class LivingTravelTest
 		final List<Integer> heldItems = List.copyOf(hot.takeQuestItems().keySet());
 		check("a hot hatchling bot gets a Dragonflute held for its character (Wind or Star) and none in the row", (heldItems.size() == 1) && Set.of(3500, 3501).contains(heldItems.get(0)) && (hot.getItems().carried().getOrDefault(heldItems.get(0), 0L) == 0L) && hot.takeQuestItems().isEmpty());
 
+		// Q421: a grown hatchling (pet level 55, owner level 45, one flute) swaps its flute for the matching bugle, keeping the pet's level and experience.
+		final java.nio.file.Path stridersDir = java.nio.file.Files.createTempDirectory("striderquest");
+		java.nio.file.Files.write(stridersDir.resolve("quest_steps.tsv"), List.of(header));
+		java.nio.file.Files.write(stridersDir.resolve("quest_classes.tsv"), List.of("tier\tclass_id\tclass\tfrom_class_id\tfrom_class\tmark_items\tmaster_script\tquests"));
+		java.nio.file.Files.write(stridersDir.resolve("pet_quests.tsv"), List.of(header,
+			questRow("quest_id", "421", "quest_name", "Little Wing's Big Adventure", "quest_run", "yes", "task", "1", "kind", "talk", "npc_id", "7003", "npc_name", "Mimyu", "npc_spawns", "7003@0,500,0", "next_step", "done", "reward_items", "4422:1", "reward_exp", "0", "reward_sp", "0")));
+		final ColdQuest.Data striders = ColdQuest.load(stridersDir, id -> id == 20120);
+		ColdQuest.loadPlans(striders, stridersDir.resolve("pet_quests.tsv"), id -> id == 20120);
+		final ColdLife.Context striderContext = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, null, null, null, null, null, null, striders);
+		final ColdBot grown = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		grown.setId(hatchId);
+		grown.setPetRun(ColdLife.PET_DONE);
+		grown.setPet("55:1234567");
+		grown.getItems().takeIn(3501, 1L);
+		final ColdBot wolfy = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		wolfy.setId(wolfId);
+		wolfy.setPetRun(ColdLife.PET_DONE);
+		wolfy.setPet("55:1234567");
+		wolfy.getItems().takeIn(3501, 1L);
+		final ColdBot smallPet = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		smallPet.setId(hatchId);
+		smallPet.setPetRun(ColdLife.PET_DONE);
+		smallPet.setPet("54:1");
+		smallPet.getItems().takeIn(3500, 1L);
+		final ColdBot twoFlutes = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		twoFlutes.setId(hatchId);
+		twoFlutes.setPetRun(ColdLife.PET_DONE);
+		twoFlutes.setPet("55:1");
+		twoFlutes.getItems().takeIn(3500, 1L);
+		twoFlutes.getItems().takeIn(3502, 1L);
+		final ColdBot lowOwner = bot(44, "Near Woods", 20_000L, 10L, 2L, 5000);
+		lowOwner.setId(hatchId);
+		lowOwner.setPetRun(ColdLife.PET_DONE);
+		lowOwner.setPet("55:1");
+		lowOwner.getItems().takeIn(3500, 1L);
+		check("Q421 starts only for a hatchling bot at level 45 with one flute and a pet of level 55, never a wolf bot", ColdLife.wantsStrider(grown) && !ColdLife.wantsStrider(wolfy) && !ColdLife.wantsStrider(smallPet) && !ColdLife.wantsStrider(twoFlutes) && !ColdLife.wantsStrider(lowOwner));
+		final List<DecisionLog.Event> striderLog = new ArrayList<>();
+		runUntil(grown, 0L, striderContext, striderLog, b -> ColdLife.PET_DONE.equals(b.getPetRun()) && b.questDone(421));
+		final List<String> striderTexts = striderLog.stream().map(DecisionLog.Event::text).toList();
+		check("the Star flute (3501) became the Dragon Bugle of Star (4423) with the pet's level and experience kept, and the log says so", (grown.getItems().carried().getOrDefault(4423, 0L) == 1L) && (grown.getItems().carried().getOrDefault(3501, 0L) == 0L) && "55:1234567".equals(grown.getPet()) && striderTexts.contains("Finished Little Wing's Big Adventure: the hatchling became a Star Strider"));
+		check("the finished bot does not take Q421 again, and the bugle calls no fighting pet", !ColdLife.wantsStrider(grown) && !ColdLife.PET_ITEMS.contains(4423) && ColdLife.PET_KEPT.contains(4423));
+		final ColdBot stored = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		stored.setId(hatchId);
+		stored.setPetRun(ColdLife.PET_DONE);
+		stored.setPet("55:9");
+		stored.setItems(BotItems.decode(null, "3500:1")); // a town visit put its kept flute in the warehouse
+		final boolean startsFromWarehouse = ColdLife.wantsStrider(stored);
+		runUntil(stored, 0L, striderContext, new ArrayList<>(), b -> b.questDone(421));
+		check("a flute in the warehouse still starts Q421 and the swap takes it from there", startsFromWarehouse && (stored.getItems().held().getOrDefault(4422, 0L) == 1L) && (stored.getItems().held().getOrDefault(3500, 0L) == 0L));
+		final ColdBot hotStored = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		hotStored.setId(hatchId);
+		hotStored.setPetRun(ColdLife.PET_DONE);
+		hotStored.setPet("55:9");
+		hotStored.setItems(BotItems.decode(null, "3500:1"));
+		hotStored.setHotLock(true);
+		check("a hot bot with the flute only in the warehouse starts Q421 like a cold one (the hand-over gives its live character the stored flute)", ColdLife.wantsStrider(hotStored) && ColdLife.wantsStrider(stored0(hotStored)));
+		final ColdBot hotGrown = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		hotGrown.setId(hatchId);
+		hotGrown.setPetRun(ColdLife.PET_DONE);
+		hotGrown.setPet("60:5");
+		hotGrown.getItems().takeIn(3502, 1L);
+		hotGrown.setHotLock(true);
+		final Map<Integer, Long> hotHeld = new HashMap<>();
+		runUntil(hotGrown, 0L, striderContext, new ArrayList<>(), b ->
+		{
+			hotHeld.putAll(b.takeQuestItems());
+			return !hotHeld.isEmpty();
+		});
+		check("a hot bot's Twilight flute becomes a Twilight bugle (4424) held for its character, the quest is not done until the live swap, the row waits for the capture", hotHeld.equals(Map.of(4424, 1L)) && !hotGrown.questDone(421) && ColdLife.PET_DONE.equals(hotGrown.getPetRun()) && (hotGrown.getItems().carried().getOrDefault(4424, 0L) == 1L) && (hotGrown.getItems().carried().getOrDefault(3502, 0L) == 0L));
+		final ColdBot warehoused = bot(45, "Near Woods", 20_000L, 10L, 2L, 5000);
+		warehoused.setItems(BotItems.decode(null, "3500:1"));
+		check("a flute in the warehouse is still the bot's pet item, so its pet keeps fighting and eating", (ColdLife.petItemOf(warehoused) == 3500) && (ColdLife.petItemOf(bot(45, "Near Woods", 20_000L, 10L, 2L, 5000)) == 0));
+
 		// The shipped table: one Get a Pet plan per race and Little Wing, Maria's materials paid.
 		final ColdQuest.Data actual = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
 		final int classPlans = actual.planned().size();
 		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/pet_quests.tsv"), id -> true);
 		ColdLife.setPetQuestChance(7);
-		check("the shipped pet table walks Get a Pet for the five races and Little Wing", actual.planned().containsAll(Set.of(41900, 41901, 41902, 41903, 41904, 420)) && (actual.planned().size() == classPlans + 6) && (actual.plan(41900).tasks().size() == 7) && (actual.plan(420).tasks().size() == 11) && (actual.cost(420, 3) > 0L));
+		// Baby pets: fighters only, about BabyPetShare of them, all three pets picked; the quest ends with the pet's item.
+		ColdLife.setBabyPetShare(25);
+		long babies = 0;
+		final Set<Integer> picked = new java.util.HashSet<>();
+		boolean casters = false;
+		for (long id = 1; id <= 4000; id++)
+		{
+			final int quest = ColdLife.babyPetQuest(id, 0); // 0: Human Fighter
+			babies += (quest != 0) ? 1 : 0;
+			picked.add(quest);
+			casters |= (ColdLife.babyPetQuest(id, 10) != 0) || (ColdLife.babyPetQuest(id, 14) != 0); // 10: Human Mystic, 14: Warlock
+		}
+		check("about 25% of fighters take a baby pet, all three kinds, and no mystic or summoner does (" + babies + ")", (babies > 800) && (babies < 1200) && picked.containsAll(Set.of(4201, 4301, 4401)) && !casters);
+		ColdLife.setBabyPetShare(100);
+		ColdLife.setPetQuestChance(100);
+		long babyId = 1;
+		while (ColdLife.babyPetQuest(babyId, 0) != 4201)
+		{
+			babyId++;
+		}
+		final ColdBot baby = bot(25, "Near Woods", 20_000L, 10L, 2L, 5000);
+		baby.setId(babyId);
+		ColdLife.advance(baby, 60_000L, 60_000L, context, new ArrayList<>());
+		check("a baby pet bot below 26 takes no pet quest", baby.getPetRun() == null);
+		baby.setLevel(26);
+		runUntil(baby, 60_000L, context, new ArrayList<>(), b -> ColdLife.PET_DONE.equals(b.getPetRun()));
+		check("a baby pet bot at 26 walks the quest and ends with the Baby Buffalo Panpipe", (baby.getItems().carried().getOrDefault(6648, 0L) == 1L) && ColdLife.PET_DONE.equals(baby.getPetRun()));
+		ColdLife.setPetQuestChance(7);
+		ColdLife.setBabyPetShare(25);
+		check("the shipped pet table walks Get a Pet for the five races, Little Wing, its Big Adventure and the three baby pets (Q421, Mimyu takes the flute)", actual.planned().containsAll(Set.of(41900, 41901, 41902, 41903, 41904, 420, 421)) && actual.planned().containsAll(Set.of(4201, 4301, 4401)) && (actual.planned().size() == classPlans + 10) && (actual.plan(421).tasks().size() == 6) && (actual.plan(421).tasks().get(5).reward().equals(Map.of(4422, 1))) && (actual.plan(41900).tasks().size() == 7) && (actual.plan(420).tasks().size() == 11) && (actual.cost(420, 3) > 0L));
+	}
+
+	/** A bot with a Dragon Bugle rides its walks outside a fight when that is faster, and the legs are timed at the strider's speed. */
+	private static void testStriderRiding() throws Exception
+	{
+		check("a level 55 strider ridden by a level 60 bot runs at 150, a level 80 one at 170", (BotMounts.speed(55, 60) == 150.0) && (BotMounts.speed(80, 80) == 170.0) && (BotMounts.speed(60, 60) == 152.0));
+		check("a strider 10 or more levels over its rider is halved, 9 is not", (BotMounts.speed(55, 45) == 75.0) && (BotMounts.speed(55, 46) == 150.0));
+		check("it rides only with a strider that beats its walking speed", BotMounts.rides(120.0, true, 55, 60) && !BotMounts.rides(120.0, false, 55, 60) && !BotMounts.rides(120.0, true, 55, 45) && !BotMounts.rides(150.0, true, 55, 60) && !BotMounts.rides(120.0, true, 0, 60));
+		check("the leg speed is the strider's when riding, else the walk", (BotMounts.legSpeed(120.0, true, 55, 60) == 150.0) && (BotMounts.legSpeed(120.0, true, 55, 45) == 120.0) && (BotMounts.legSpeed(120.0, false, 55, 60) == 120.0));
+		check("it buys strider food up to the stock, no more than it can pay", (BotMounts.foodToBuy(0L, 10_000L, 200L) == BotMounts.FOOD_STOCK) && (BotMounts.foodToBuy(4L, 10_000L, 200L) == BotMounts.FOOD_STOCK - 4L) && (BotMounts.foodToBuy(0L, 450L, 200L) == 2L) && (BotMounts.foodToBuy(BotMounts.FOOD_STOCK, 10_000L, 200L) == 0L) && (BotMounts.foodToBuy(0L, 10_000L, 0L) == 0L));
+		check("a wyvern ride needs a castle lord at an open castle with a level 55 strider and 25 B crystals", BotMounts.canRentWyvern(true, true, true, 55, 25L) && !BotMounts.canRentWyvern(false, true, true, 55, 25L) && !BotMounts.canRentWyvern(true, false, true, 55, 25L) && !BotMounts.canRentWyvern(true, true, false, 55, 25L) && !BotMounts.canRentWyvern(true, true, true, 54, 25L) && !BotMounts.canRentWyvern(true, true, true, 55, 24L));
+		check("a lord keeps the crystals of one ride, no more than it holds, and others keep none", (BotMounts.wyvernCrystalsToKeep(true, 40L) == BotMounts.WYVERN_FEE) && (BotMounts.wyvernCrystalsToKeep(true, 10L) == 10L) && (BotMounts.wyvernCrystalsToKeep(false, 40L) == 0L));
+
+		final ColdLife.Context context = context(0);
+		final ColdBot foot = bot(46, "Far Hills", 600L, 10L, 2L, 0);
+		final ColdBot rider = bot(46, "Far Hills", 600L, 10L, 2L, 0);
+		rider.setPet("55:1");
+		rider.getItems().takeIn(4422, 1L);
+		final List<DecisionLog.Event> footLog = new ArrayList<>();
+		final List<DecisionLog.Event> riderLog = new ArrayList<>();
+		for (ColdBot b : List.of(foot, rider))
+		{
+			b.setActivity(ColdLife.IN_TOWN);
+			b.setTown("Alpha");
+			b.setGearTier(2);
+			b.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		}
+		ColdLife.advance(foot, 1L, 1L, context, footLog);
+		ColdLife.advance(rider, 1L, 1L, context, riderLog);
+		check("both walk out to the same zone", ColdLife.TO_ZONE.equals(foot.getActivity()) && ColdLife.TO_ZONE.equals(rider.getActivity()) && foot.getLeg().to().equals(rider.getLeg().to()));
+		check("the rider's walk takes two thirds of the time (150 against 100) and the log says it rides", (rider.getLeg().durationMs() < foot.getLeg().durationMs()) && (Math.abs(rider.getLeg().durationMs() - (foot.getLeg().durationMs() * 100.0 / 150.0)) < 2.0) && riderLog.stream().anyMatch(e -> e.text().contains("riding its strider")) && footLog.stream().anyMatch(e -> e.text().contains("on foot")));
+		check("the bugle keeps its bag, and strider food is kept like pet food", ColdLife.bugleOf(rider) == 4422 && ColdLife.bugleOf(foot) == 0 && ColdLife.PET_FOODS.contains(BotMounts.FOOD));
+		final ColdBot weak = bot(40, "Far Hills", 600L, 10L, 2L, 0);
+		weak.setPet("55:1");
+		weak.getItems().takeIn(4422, 1L);
+		check("a strider too far over its rider is not ridden", !ColdLife.rides(weak, 100.0) && ColdLife.rides(rider, 100.0));
+		try
+		{
+			ClanHooks.set(new ClanHooks.Hooks()
+			{
+				@Override
+				public void clanKeeps(ColdBot b, ColdLife.Context c, Map<Integer, Long> held, Map<Integer, Long> keep)
+				{
+				}
+
+				@Override
+				public boolean giveOutgrown(ColdBot b, int itemId, ColdLife.Context c)
+				{
+					return false;
+				}
+
+				@Override
+				public List<GearOrders.Order> clanmatesFirst(ColdBot crafter, List<GearOrders.Order> wishes)
+				{
+					return wishes;
+				}
+
+				@Override
+				public String castleTown(ColdBot b)
+				{
+					return "Alpha";
+				}
+
+				@Override
+				public boolean wyvernOpen(ColdBot b)
+				{
+					return b.getId() != 77L; // 77 is a castle in a siege
+				}
+			});
+			final Random always = new Random()
+			{
+				@Override
+				public double nextDouble()
+				{
+					return 0.0;
+				}
+			};
+			final ColdBot lord = bot(46, "Far Hills", 600L, 10L, 2L, 0);
+			lord.setClanId(5L);
+			lord.setPet("55:1");
+			lord.getItems().takeIn(4422, 1L);
+			lord.getItems().takeIn(BotMounts.WYVERN_CRYSTAL, 40L);
+			check("a lord with the means rents in its castle town only", ColdLife.wantsWyvern(lord, "Alpha", always, 40L) && !ColdLife.wantsWyvern(lord, "Beta", always, 40L) && !ColdLife.wantsWyvern(lord, "Alpha", new Random()
+			{
+				@Override
+				public double nextDouble()
+				{
+					return 0.99;
+				}
+			}, 40L));
+			lord.setId(77L);
+			check("never in a siege, nor without a strider or the fee", !ColdLife.wantsWyvern(lord, "Alpha", always, 40L) && !ColdLife.wantsWyvern(bot(46, "Far Hills", 600L, 10L, 2L, 0), "Alpha", always, 40L));
+			ColdBot flier = null;
+			for (int i = 0; (i < 200) && (flier == null); i++)
+			{
+				final ColdBot candidate = bot(46, "Far Hills", 600L, 10L, 2L, 0);
+				candidate.setClanId(5L);
+				candidate.setPet("55:1");
+				candidate.getItems().takeIn(4422, 1L);
+				candidate.getItems().takeIn(BotMounts.WYVERN_CRYSTAL, 40L);
+				candidate.setActivity(ColdLife.IN_TOWN);
+				candidate.setTown("Alpha");
+				candidate.setGearTier(2);
+				candidate.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+				final List<DecisionLog.Event> log = new ArrayList<>();
+				ColdLife.advance(candidate, 1L, 1L, context, log);
+				flier = (candidate.getItems().held().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L) < 40L) ? candidate : null;
+			}
+			check("a lord that flies pays 25 crystals up front once and covers the leg faster than a strider", (flier != null) && (flier.getItems().held().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L) == 15L) && (flier.getLeg().durationMs() < rider.getLeg().durationMs()) && (Math.abs(flier.getLeg().durationMs() - TravelLeg.walk(flier.getLeg().from(), flier.getLeg().to(), flier.getLeg().startAt(), BotMounts.WYVERN_SPEED).durationMs()) < 2L) && (flier.getFlightEnd() == flier.getLeg().endAt()));
+			check("a hot-side count of 24 live crystals does not rent though the row says 40", !ColdLife.wantsWyvern(lord, "Alpha", always, 24L));
+			flier.setActivity(ColdLife.TO_ZONE);
+			check("going hot mid-flight refunds the fee once", ColdLife.refundFlight(flier, flier.getLeg().startAt()) && (flier.getItems().held().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L) == 40L) && !ColdLife.refundFlight(flier, flier.getLeg().startAt()));
+			check("the live count replaces the row after a hand-over, even once the castle is lost and the spare was sold", (BotMounts.wyvernCrystalsReadBack(true, true, 25L, 40L) == 25L) && (BotMounts.wyvernCrystalsReadBack(true, false, 0L, 40L) == 0L) && (BotMounts.wyvernCrystalsReadBack(false, false, 0L, 40L) == 40L) && (BotMounts.wyvernCrystalsReadBack(false, true, 0L, 40L) == 40L) && (BotMounts.wyvernCrystalsReadBack(false, true, 45L, 40L) == 45L));
+			check("the hot bag review sells all but one fee for a lord, and all of it after the castle is lost", (BotMounts.wyvernCrystalsToSell(true, 40L) == 15L) && (BotMounts.wyvernCrystalsToSell(true, 10L) == 0L) && (BotMounts.wyvernCrystalsToSell(false, 40L) == 40L));
+		}
+		finally
+		{
+			ClanHooks.set(null);
+		}
+	}
+
+	private static ColdBot stored0(ColdBot like)
+	{
+		final ColdBot cold = new ColdBot();
+		cold.setId(like.getId());
+		cold.setLevel(like.getLevel());
+		cold.setPetRun(like.getPetRun());
+		cold.setPet(like.getPet());
+		cold.setItems(BotItems.decode(null, "3500:1"));
+		return cold;
 	}
 
 	/** The three shortcuts of the quest runner fixed together: quest experience levels the bot, a far NPC costs the walk, Q402's SP follows its coins. */
@@ -4156,8 +4407,8 @@ public class LivingTravelTest
 		check("Halisha's marks: 700, five at half the kills (the script's 1-4, mean 2.5)", phoenix.tasks().stream().flatMap(t -> t.hunts().stream()).anyMatch(h -> (h.item() == 7485) && (h.need() == 700) && (h.perDrop() == 5) && (h.chance() == 0.5)));
 		final int withSagas = actual.planned().size();
 		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null); // the side quests
-		check("the 249 side quests are walked, each with who may take it", (actual.planned().size() == withSagas + 249) && (actual.sides().size() == 249) && actual.sides().containsKey(1) && (actual.sides().get(343).classes().size() == 10) && actual.sides().get(27).after().equals(Set.of(50)) && (actual.totalCost(42) == 409_000L));
-		check("14 side quests wait on raid bosses, 17 have side gates (Q620 walks its sepulcher shortcut), 16 offer a reward choice (Q234: 12 A-grade weapons)", (actual.sides().keySet().stream().filter(q -> actual.plan(q).tasks().stream().anyMatch(ColdQuest.Task::raid)).count() == 14) && (actual.sides().values().stream().filter(s -> !s.gatesOpen()).count() == 17) && (actual.sides().keySet().stream().filter(q -> !actual.plan(q).tasks().get(actual.plan(q).tasks().size() - 1).choices().isEmpty()).count() == 16) && (actual.plan(234).tasks().get(actual.plan(234).tasks().size() - 1).choices().size() == 12));
+		check("the 248 side quests are walked, each with who may take it", (actual.planned().size() == withSagas + 248) && (actual.sides().size() == 248) && actual.sides().containsKey(1) && (actual.sides().get(343).classes().size() == 10) && actual.sides().get(27).after().equals(Set.of(50)) && (actual.totalCost(42) == 409_000L));
+		check("14 side quests wait on raid bosses, 16 have side gates (Q620 walks its sepulcher shortcut), 16 offer a reward choice (Q234: 12 A-grade weapons)", (actual.sides().keySet().stream().filter(q -> actual.plan(q).tasks().stream().anyMatch(ColdQuest.Task::raid)).count() == 14) && (actual.sides().values().stream().filter(s -> !s.gatesOpen()).count() == 16) && (actual.sides().keySet().stream().filter(q -> !actual.plan(q).tasks().get(actual.plan(q).tasks().size() - 1).choices().isEmpty()).count() == 16) && (actual.plan(234).tasks().get(actual.plan(234).tasks().size() - 1).choices().size() == 12));
 		final List<ColdQuest.Task> grim = actual.plan(325).tasks();
 		check("Q325 walks every body piece (1350-1357), Varsak's skeleton, and pays the expected 2,633", grim.stream().flatMap(t -> t.hunts().stream()).map(ColdQuest.Hunt::item).collect(java.util.stream.Collectors.toSet()).equals(Set.of(1350, 1351, 1352, 1353, 1354, 1355, 1356, 1357)) && grim.stream().anyMatch(t -> (t.npc() == 30342) && t.gives().equals(Map.of(1358, 1))) && grim.get(grim.size() - 1).reward().equals(Map.of(57, 2633)));
 		check("Q384's bingo pays its expected value over 300 medals, not one sure scroll", actual.plan(384).tasks().get(actual.plan(384).tasks().size() - 1).reward().equals(Map.of(1888, 1, 1887, 1, 1894, 1, 952, 2, 1890, 1, 1893, 1)));
@@ -5535,6 +5786,9 @@ public class LivingTravelTest
 		check("the bag holds what it did not wear and what it took off", bot.getItems().carried().equals(Map.of(10, 1L, 12, 1L, 13, 1L, 50, 1L)));
 		check("it says what it picked up", log.stream().anyMatch(e -> e.text().equals("Picked up Bow, Helmet, Sword of D while hunting")));
 		check("a D sword it can wear at 20 is kept for later", ColdLife.keep(bot, context).equals(Map.of(13, 1L)));
+		final ColdBot strider = bot(15, "Near Woods", 0L, 10L, 2L, 5000);
+		strider.getItems().takeIn(4423, 1L);
+		check("a Dragon Bugle is kept, not sold at the next town visit", ColdLife.keep(strider, context).getOrDefault(4423, 0L) == 1L);
 		check("what it does not keep counts toward its purse", bot.getItemsWorth() == (100L + 2000L + 750L));
 
 		ColdLife.pickUp(bot, Map.of(IRON_ORE, 20L), context, log);

@@ -430,6 +430,25 @@ public final class BotItems
 	}
 
 	/**
+	 * Sets the total held of an item (bag and warehouse together) to what a live character reports it holds, once, so an item that sat in both is not
+	 * counted twice: more is taken into the bag, fewer is taken from the bag first and then the warehouse.
+	 * @param itemId the item
+	 * @param count how many the character holds now
+	 */
+	public synchronized void setHeld(int itemId, long count)
+	{
+		final long have = held(itemId);
+		if (count > have)
+		{
+			takeIn(itemId, count - have);
+		}
+		else if (count < have)
+		{
+			remove(itemId, have - count);
+		}
+	}
+
+	/**
 	 * Takes items out to use them (gear it puts on), from the bag first and then the warehouse.
 	 * @param itemId the item
 	 * @param count how many

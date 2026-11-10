@@ -8633,9 +8633,10 @@ public final class ColdLife
 	 *         wish would save and order swords for a dual {@link #smithDual} cannot make (it buys crystals only as the stock has them), while dropping a
 	 *         wish it has until the stock comes back would churn its crafter order and grade reserve. That pass is bounded: once a wished dual has
 	 *         waited out of stock longer than its {@link #gearHorizon} (hunting hours: {@link ColdBot#waitOutOfStock} adds the time between these cold
-	 *         looks, at most {@link #GEAR_WISH_REFRESH_MS} a gap, so downtime and hot spells barely count), every kind drops it
+	 *         looks, at most twice {@link #GEAR_WISH_REFRESH_MS} a gap, so downtime and hot spells barely count), every kind drops it
 	 *         ({@link ColdBot#dropWishedDual}) and it is no wish again until the stock is back. The wait belongs to the town of its latest look out of
-	 *         stock, and only a look in that town that does not find it out (in stock, no upgrade, no plan) ends it ({@link ColdBot#endDualWaits}): a
+	 *         stock, and only a look in that town that does not find it out (in stock, or no upgrade, as when worn) ends it; a look with no plan for it
+	 *         (no shop or crafter offers a sword now) leaves the wait as it is ({@link ColdBot#endDualWaits}): a
 	 *         look in another town with stock leaves it, and one there without stock adds to it and takes it over. Mammon's duals stay wishes: the
 	 *         wish saves his Ancient Adena first.
 	 */
@@ -8649,6 +8650,7 @@ public final class ColdLife
 		final Map<Integer, SmithPlan> best = new HashMap<>();
 		final Set<Integer> makeable = new HashSet<>(); // duals with a town exchange in stock, or one of Mammon's
 		final Set<Integer> outOfStock = new HashSet<>(); // wished town duals with an exchange out of stock: out only when they are not makeable
+		final Set<Integer> noPlan = new HashSet<>(); // wished duals no shop or crafter offers a sword for now: this look says nothing of their stock
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
 		SmithLook look = null;
 		for (LivingGear.Smithing smithing : shop.smithings())
@@ -8662,6 +8664,10 @@ public final class ColdLife
 			final SmithPlan plan = smithPlan(bot, town, context, smithing, now, look, ancientAdena);
 			if (plan == null)
 			{
+				if (!now && bot.isWishedDual(piece.itemId()))
+				{
+					noPlan.add(piece.itemId());
+				}
 				continue;
 			}
 			if (!now)
@@ -8690,14 +8696,18 @@ public final class ColdLife
 			return new ArrayList<>(best.values()); // a visit's look plans only what it can have made now: it says nothing of a wish's wait
 		}
 		outOfStock.removeAll(makeable);
-		bot.endDualWaits(town.name(), outOfStock);
+		noPlan.removeAll(makeable);
+		noPlan.removeAll(outOfStock); // another exchange of it planned out of stock: that look counts
+		final Set<Integer> kept = new HashSet<>(outOfStock);
+		kept.addAll(noPlan); // no plan leaves the wait as it is: no time added, not ended
+		bot.endDualWaits(town.name(), kept);
 		if (!outOfStock.isEmpty())
 		{
 			final long at = LivingClock.now();
 			final double horizonMs = gearHorizon(bot, context) * 3_600_000.0; // the hours a piece is worth planning for; it does not wait longer than that for the stock
 			for (int dual : outOfStock)
 			{
-				if (bot.waitOutOfStock(dual, town.name(), at, GEAR_WISH_REFRESH_MS) > horizonMs) // a hunting bot looks at least this often (refreshWish)
+				if (bot.waitOutOfStock(dual, town.name(), at, 2L * GEAR_WISH_REFRESH_MS) > horizonMs) // refreshWish looks once 20 minutes or more have passed, so real gaps run just over that: twice it counts them in full
 				{
 					bot.dropWishedDual(dual); // every kind moves on; out of stock it is no new wish until the stock is back
 					best.remove(dual); // only town exchanges out of stock plan it here (a makeable dual is not in outOfStock)

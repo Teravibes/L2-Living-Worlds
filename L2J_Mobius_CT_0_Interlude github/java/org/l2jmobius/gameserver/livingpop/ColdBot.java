@@ -950,9 +950,9 @@ public class ColdBot
 	}
 
 	/**
-	 * A cold look in this town did not find these wished duals out of stock (made there, no upgrade, or no plan): their waits end, but only the
+	 * A cold look in this town did not find these wished duals out of stock (made there, or no upgrade): their waits end, but only the
 	 * waits that belong to this town, so looks at another town's stock never reset a dual waiting on its own town's.
-	 * @param out the duals this look found out of stock
+	 * @param out the duals whose waits stand: found out of stock, or with no plan on this look (that says nothing of the stock)
 	 */
 	public synchronized void endDualWaits(String town, Set<Integer> out)
 	{

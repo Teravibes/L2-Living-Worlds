@@ -5291,10 +5291,10 @@ public class LivingTravelTest
 			wisher.setGear("weapon:61,chest:20,legs:21");
 			check("a wished town dual it wears is no wish any more", !wisher.isWishedDual(61) && !wisher.getStatsJson().contains("wishedDuals"));
 			// The out-of-stock pass is bounded by its gear horizon (GEAR_HORIZON_MAX here: no combat model), counted in the time between cold looks
-			// (each gap at most GEAR_WISH_REFRESH_MS), ended when a look in its town finds it in stock, saved with the note, and past the horizon every
+			// (each gap at most twice GEAR_WISH_REFRESH_MS), ended when a look in its town finds it in stock, saved with the note, and past the horizon every
 			// kind drops the dual until the stock is back.
 			final long hourMs = 3_600_000L;
-			final long capMs = ColdLife.GEAR_WISH_REFRESH_MS;
+			final long capMs = 2L * ColdLife.GEAR_WISH_REFRESH_MS;
 			final long horizonMs = (long) (ColdLife.GEAR_HORIZON_MAX * hourMs);
 			final ColdBot waiter = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
 			waiter.setTown("Alpha");
@@ -5321,7 +5321,82 @@ public class LivingTravelTest
 			waiter.setDualWait(61, new ColdBot.DualWait("Alpha", 0L, gapLook - horizonMs - (100L * hourMs)));
 			final boolean gapWished = ColdLife.smithOffers(waiter, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61);
 			final ColdBot.DualWait gapWait = waiter.getDualWait(61);
-			check("a gap of 300 hours since the last cold look adds at most one gap between looks (" + gapWait + ")", gapWished && waiter.isWishedDual(61) && (gapWait != null) && (gapWait.waitedMs() == capMs) && (gapWait.lastLookMs() >= gapLook));
+			check("a gap of 300 hours since the last cold look adds at most two refresh gaps (" + gapWait + ")", gapWished && waiter.isWishedDual(61) && (gapWait != null) && (gapWait.waitedMs() == capMs) && (gapWait.lastLookMs() >= gapLook));
+			// refreshWish looks once 20 minutes or more have passed, so real gaps run just over 20 minutes: gaps of 40 minutes count in full and the
+			// horizon is reached in about horizon/40 minutes of looks, not twice as many.
+			final long fortyMs = 40L * 60_000L;
+			final ColdBot gapper = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			gapper.setTown("Alpha");
+			gapper.setGear("weapon:10,chest:20,legs:21");
+			gapper.getItems().takeIn(13, 1L);
+			gapper.setWishedDual(ColdLife.WISH_SAVE, 61);
+			int fortyLooks = 0;
+			while (gapper.isWishedDual(61) && (fortyLooks < 5000))
+			{
+				final ColdBot.DualWait held = gapper.getDualWait(61);
+				if (held != null)
+				{
+					gapper.setDualWait(61, new ColdBot.DualWait(held.town(), held.waitedMs(), LivingClock.now() - fortyMs)); // its last look was 40 minutes ago
+				}
+				ColdLife.smithOffers(gapper, alpha, context, dualFit, false);
+				fortyLooks++;
+			}
+			final long fortyGaps = horizonMs / fortyMs;
+			check("looks 40 minutes apart reach the horizon in about horizon/40 looks (" + fortyLooks + " looks, " + fortyGaps + " gaps)", !gapper.isWishedDual(61) && (fortyLooks >= fortyGaps) && (fortyLooks <= (fortyGaps + 2)));
+			// A look where no shop or crafter offers a sword for it (no plan) says nothing of the stock: the wait stands as it is, no time added and
+			// not ended, so the next look out of stock adds to it instead of starting it anew.
+			final ColdLife.GearShop noSwords = new ColdLife.GearShop()
+			{
+				@Override
+				public LivingGear.Items items()
+				{
+					return shop.items();
+				}
+
+				@Override
+				public LivingGear.Fit fit(int classId)
+				{
+					return dualFit;
+				}
+
+				@Override
+				public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+				{
+					return List.of();
+				}
+
+				@Override
+				public boolean wearable(int itemId)
+				{
+					return true;
+				}
+
+				@Override
+				public int tierStep()
+				{
+					return 10;
+				}
+
+				@Override
+				public List<LivingGear.Smithing> smithings()
+				{
+					return shop.smithings();
+				}
+			};
+			final ColdLife.Context noSwordsContext = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), noSwords, base.combat(), null, storage);
+			final ColdBot planless = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			planless.setTown("Alpha");
+			planless.setGear("weapon:10,chest:20,legs:21");
+			planless.getItems().takeIn(13, 1L);
+			planless.setWishedDual(ColdLife.WISH_SAVE, 61);
+			final ColdBot.DualWait planlessWait = new ColdBot.DualWait("Alpha", 5L * hourMs, LivingClock.now() - (10L * 60_000L));
+			planless.setDualWait(61, planlessWait);
+			final boolean planlessNone = ColdLife.smithPlan(planless, alpha, noSwordsContext, smithing, false) == null;
+			ColdLife.smithOffers(planless, alpha, noSwordsContext, dualFit, false);
+			final ColdBot.DualWait afterNoPlan = planless.getDualWait(61);
+			ColdLife.smithOffers(planless, alpha, context, dualFit, false);
+			final ColdBot.DualWait afterNextOut = planless.getDualWait(61);
+			check("a look with no plan leaves the wait as it is, and the next look out of stock adds to it (" + afterNoPlan + ", " + afterNextOut + ")", planlessNone && planlessWait.equals(afterNoPlan) && planless.isWishedDual(61) && (afterNextOut != null) && (afterNextOut.waitedMs() >= ((5L * hourMs) + (10L * 60_000L))));
 			// Steady looks every 10 minutes count in full and reach the horizon: the next look drops it.
 			final long steadyStart = LivingClock.now() - horizonMs - (20L * 60_000L);
 			waiter.setDualWait(61, null);

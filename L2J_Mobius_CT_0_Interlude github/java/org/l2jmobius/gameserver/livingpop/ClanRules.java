@@ -895,7 +895,14 @@ public final class ClanRules
 		private final Map<Long, Long> _refusals = new java.util.HashMap<>(); // (player id, clan id) -> when that player may ask that clan again
 		private final Map<Long, Long> _since = new java.util.HashMap<>(); // (player id, clan id) -> since when that real player is in that living clan
 		private final ClanGoals.Ledger _ledger = new ClanGoals.Ledger(); // the clans' goals and logs (Phase 3)
+		private final ClanGrudges _grudges = new ClanGrudges(); // grudges, deeds, lies and chosen wars (Phase 6)
 		private boolean _dirty;
+
+		/** @return the clans' grudges, saved with the book */
+		public ClanGrudges grudges()
+		{
+			return _grudges;
+		}
 
 		/** @return the clans' goals and logs, saved with the book */
 		public ClanGoals.Ledger ledger()
@@ -970,6 +977,7 @@ public final class ClanRules
 		{
 			_dirty |= _entries.remove(clanId) != null;
 			_ledger.remove(clanId);
+			_grudges.remove(clanId);
 		}
 
 		public synchronized Entry get(int clanId)
@@ -995,7 +1003,7 @@ public final class ClanRules
 
 		public synchronized boolean dirty()
 		{
-			return _dirty || _ledger.dirty();
+			return _dirty || _ledger.dirty() || _grudges.dirty();
 		}
 
 		/** Marks the book saved. Call it only after the text from {@link #encode} is safely on disk, holding the book's lock across both. */
@@ -1003,6 +1011,7 @@ public final class ClanRules
 		{
 			_dirty = false;
 			_ledger.saved();
+			_grudges.saved();
 		}
 
 		/** @return the book as text; it stays dirty until {@link #saved} */
@@ -1026,6 +1035,11 @@ public final class ClanRules
 				text.append(MEMBER).append('|').append((int) (since.getKey() >>> 32)).append('|').append((int) (long) since.getKey()).append('|').append(since.getValue()).append('\n');
 			}
 			_ledger.encode(text);
+			_grudges.encode(text, ClanGrudges.settings(), id ->
+			{
+				final Entry entry = _entries.get(id);
+				return (entry == null) ? null : entry.roll().stance();
+			}, now);
 			return text.toString();
 		}
 
@@ -1036,12 +1050,13 @@ public final class ClanRules
 			_refusals.clear();
 			_since.clear();
 			_ledger.clear();
+			_grudges.clear();
 			for (String line : text.split("\n"))
 			{
 				final String[] part = line.trim().split("\\|", -1);
 				try
 				{
-					if (_ledger.decode(part))
+					if (_ledger.decode(part) || _grudges.decode(part))
 					{
 						continue; // a goal or a clan log line
 					}
@@ -1066,6 +1081,7 @@ public final class ClanRules
 			}
 			_dirty = false;
 			_ledger.saved();
+			_grudges.saved();
 		}
 	}
 

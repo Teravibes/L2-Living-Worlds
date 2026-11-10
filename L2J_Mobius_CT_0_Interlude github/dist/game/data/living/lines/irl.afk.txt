@@ -1,0 +1,14 @@
+# lines/irl.afk.txt
+# The player steps away for a while. Said in clan chat.
+warm | brb grabbing a snack, dont eat all the mobs lol
+quiet | brb food
+quiet | afk door
+quiet | need some water
+blunt | stop a sec, phone ringing
+blunt | gotta eat, been sitting here too long
+polite | sorry, need to step away for a moment
+polite | excuse me, someone is at the door
+polite | just making a drink, brb
+any | afk a min, washing dishes
+any | dinner smells ready, gotta check
+any | taking a break to stretch

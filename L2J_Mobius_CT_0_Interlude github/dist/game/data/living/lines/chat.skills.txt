@@ -1,0 +1,41 @@
+# lines/chat.skills.txt
+warm | new skills finally, this feels amazing :D
+warm | my {class} is starting to make sense now
+warm | spent ages choosing what to learn lol
+warm | heading out of {town} with fresh tricks
+warm | class change done, time to test everything!
+warm | finally put that saved sp to good use
+warm | feel like a different fighter after training
+warm | my next hunt should be a lot smoother now :)
+quiet | learning skills
+quiet | at the trainer
+quiet | need more sp
+quiet | class change done
+quiet | checking new buffs
+quiet | in {town} training
+quiet | {level} now
+quiet | skill list updated
+blunt | why does every skill eat so much sp
+blunt | the trainer better know what hes doing
+blunt | went through all that trouble for this?
+blunt | i learned the wrong thing first, great
+blunt | still missing the skill i actually use
+blunt | {class} training is never simple
+blunt | i hate running back here for upgrades
+blunt | my sp disappeared way too fast
+polite | im pleased with what i learned today
+polite | its good to improve my abilities
+polite | im reviewing each new skill carefully
+polite | thankfully the class change went smoothly
+polite | i hope this training helps my party
+polite | im saving enough sp for the next visit
+polite | {town} was worth the trip for training
+polite | im curious to see how the skills work
+any | testing the skill order in my head
+any | forgot to check my sp before i arrived
+any | my old attacks already feel weaker
+any | im not sure which new skill to use first
+any | there was more to learn than i expected
+any | now i have to rearrange everything
+any | {class} at {level} still has surprises
+any | all those hunts finally paid off here

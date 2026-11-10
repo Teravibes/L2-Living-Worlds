@@ -49,6 +49,10 @@ public final class ZoneChooser
 	public static final int RETREAT_MAX = 10;
 	/** Up to this level a bot prefers zones near its race's home village, like a new player (L2Solo: about 20). */
 	public static final int LOCAL_UNTIL_LEVEL = 20;
+	/** One bot for every this many monsters a zone spawns, at most (FPC-438). */
+	public static final double MONSTERS_PER_BOT = 2.0;
+	/** The fewest bots a zone with monsters takes. */
+	public static final int MIN_ZONE_CAPACITY = 3;
 	/** How far from its home village's newbie grounds a zone may be to count as local (L2Solo's starter region). */
 	public static final double LOCAL_RADIUS = 42000;
 
@@ -548,7 +552,34 @@ public final class ZoneChooser
 	private static boolean full(Zone zone, Situation situation)
 	{
 		final Integer count = (situation.occupancy() == null) ? null : situation.occupancy().get(zone.name());
-		return (situation.capacity() > 0) && (count != null) && (count.intValue() >= situation.capacity());
+		final int capacity = capacityOf(zone, situation.capacity());
+		return (capacity > 0) && (count != null) && (count.intValue() >= capacity);
+	}
+
+	/**
+	 * How many bots a zone takes (FPC-438): the ZoneCapacity setting, but no more than one bot for every
+	 * {@link #MONSTERS_PER_BOT} monsters it spawns, so a small zone (The Immortal Plateau's 11 monsters) is not shared by a
+	 * dozen bots that then find nothing to fight. At least {@link #MIN_ZONE_CAPACITY}; a zone with no monster counts keeps the setting.
+	 * @param zone the zone
+	 * @param capacity the ZoneCapacity setting (0 or less: no limit)
+	 * @return its limit
+	 */
+	public static int capacityOf(Zone zone, int capacity)
+	{
+		if (capacity <= 0)
+		{
+			return capacity;
+		}
+		int monsters = 0;
+		for (ZoneCatalog.Monster monster : zone.monsters())
+		{
+			monsters += Math.max(0, monster.count());
+		}
+		if (monsters <= 0)
+		{
+			return capacity;
+		}
+		return Math.max(MIN_ZONE_CAPACITY, Math.min(capacity, (int) Math.ceil(monsters / MONSTERS_PER_BOT)));
 	}
 
 	/**
@@ -565,13 +596,17 @@ public final class ZoneChooser
 		{
 			return null;
 		}
-		if (situation.warns(current) || situation.avoids(current))
+		if (situation.warns(current))
 		{
 			return "it died there not long ago";
 		}
+		if (situation.avoids(current))
+		{
+			return "it stays away from it for now (deaths, or nothing it could fight there)";
+		}
 		if (overFull(current, situation))
 		{
-			return "it is crowded (" + occupancy(current, situation) + " bots for " + situation.capacity() + ")";
+			return "it is crowded (" + occupancy(current, situation) + " bots for " + capacityOf(current, situation.capacity()) + ")";
 		}
 		if (situation.worth(current) < 0.0)
 		{
@@ -588,7 +623,7 @@ public final class ZoneChooser
 	private static boolean overFull(Zone zone, Situation situation)
 	{
 		final Integer count = (situation.occupancy() == null) ? null : situation.occupancy().get(zone.name());
-		final int capacity = situation.capacity();
+		final int capacity = capacityOf(zone, situation.capacity());
 		return (capacity > 0) && (count != null) && (count.intValue() >= (capacity + Math.max(1, capacity / 4)));
 	}
 

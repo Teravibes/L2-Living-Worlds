@@ -1,0 +1,41 @@
+# lines/mood.cold.txt
+warm | oh, hey {player}
+warm | uh hi, i guess
+warm | hope this stays friendly
+warm | hey... whats up?
+warm | not expecting ur whisper tbh
+warm | hi, lets keep it calm
+warm | oh, its u again
+warm | yeah, we can talk
+quiet | what
+quiet | {player}?
+quiet | hm
+quiet | say it
+quiet | im listening
+quiet | yeah?
+quiet | go ahead
+quiet | still here
+blunt | dont start again
+blunt | what do u want now
+blunt | i remember u
+blunt | keep ur distance
+blunt | not looking for another fight
+blunt | skip the attitude
+blunt | u already annoyed me enough
+blunt | make this worth reading
+polite | hello, {player}
+polite | i hope we can be civil
+polite | please keep this respectful
+polite | yes, what did you need?
+polite | im willing to listen
+polite | let us avoid any unpleasantness
+polite | i would prefer a calm chat
+polite | i hear you, go on
+any | not sure what to say
+any | thought we were done talking
+any | ive got my guard up
+any | rather not argue rn
+any | u surprised me with that msg
+any | im not in a chatty mood
+any | no trouble please
+any | alright, im here

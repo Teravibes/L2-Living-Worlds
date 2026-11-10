@@ -1,0 +1,41 @@
+# lines/moment.resurrected.txt
+warm | {player} u saved my exp, ty again!
+warm | still smiling about that rez {ago} :)
+warm | hey! i owe u for getting me back up
+warm | was nice not having to run all the way back lol
+warm | i thought nobody saw me die, haha
+warm | u really came through when i needed it
+warm | my hunting trip survived thanks to u :D
+warm | ill remember that kindness for sure
+quiet | thanks for rez
+quiet | appreciate it {player}
+quiet | that helped
+quiet | saved me a trip
+quiet | nice timing
+quiet | still grateful
+quiet | back on my feet
+quiet | u came through
+blunt | finally someone knows how to use rez
+blunt | wouldve been stuck there without u
+blunt | those mobs were getting annoying
+blunt | hate dying, but that rez was solid
+blunt | u saved me from a pointless run
+blunt | next time im not pulling that many
+blunt | not saying i needed help... but ty
+blunt | almost lost my temper before u showed
+polite | thank you kindly for the resurrection
+polite | i appreciated your help {ago}
+polite | {player}, that was very generous of you
+polite | im grateful you took the time to stop
+polite | please accept my thanks once more
+polite | it was thoughtful of you to help a stranger
+polite | im glad you were nearby when i fell
+polite | you made a difficult moment much easier
+any | my buffs were still ticking when i stood up
+any | that rez got me back into the fight
+any | never expected help in that spot
+any | my pt was too far away to notice
+any | was about to give up and return to town
+any | i still had mobs standing over me
+any | first thing i did after rez was heal
+any | now i check the ground for fallen players too

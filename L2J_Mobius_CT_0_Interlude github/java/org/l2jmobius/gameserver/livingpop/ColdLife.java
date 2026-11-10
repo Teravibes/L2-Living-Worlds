@@ -8367,7 +8367,8 @@ public final class ColdLife
 	 *         held the Ancient Adena: the dual planner's own pick ({@link #weaponPick}, as {@link #smithDual} makes it) among the town's shop weapons, the
 	 *         duals a blacksmith makes for it and Mammon's, each planned as a wish (its bag, the town, a crafter's ready sword, else a sword a bot crafter
 	 *         makes, which the wish orders once it holds the Ancient Adena). The budget is the one its town visit gives the dual ({@link #dualBudget}), or, once its hunting has an income figure, up to
-	 *         what it saves for a wished piece ({@link #wishCap}) when that is more; with no income figure yet only what it can pay now. Its cost when
+	 *         what it saves for a wished piece ({@link #wishCap}) when that is more; with no income figure yet only what it can pay now. A town blacksmith's dual counts only when
+	 *         it is made on this visit: its crystals in stock and its price within the visit's budget. Its cost when
 	 *         the pick is Mammon's, else 0. Never for a real player's character on autopilot ({@link #mammonSpot}).
 	 */
 	static long mammonDualSaving(ColdBot bot, Context context)
@@ -8387,25 +8388,21 @@ public final class ColdLife
 		final long reach = (bot.getIncomeRate() > 0.0) ? Math.max(budget, wishCap(bot, context)) : budget; // the wish rule has no limit without an income figure: this is never looser
 		// Planned as a wish (swords a bot crafter makes count, at their price), the blacksmiths' duals and Mammon's alike: the wish orders a Mammon dual's
 		// swords only once it holds his Ancient Adena, so counting only swords to be had now would never let it save for one whose swords are crafted.
-		// A town dual counts only while the stock holds its crystals: the stock's price never drops to 0 when it runs out, so one out of stock would
-		// stay the pick, sell Mammon's Ancient Adena every visit, and be made by neither (smithDual buys crystals only as the stock has them).
-		final Storage storage = context.storage();
+		// A town dual out of stock is not offered (smithPlans), as for the wish. One in stock takes the pick from Mammon's only when it is made on this
+		// visit at the visit's budget: by the wider reach every bot would sell his Ancient Adena for it, the first one would buy the stock's crystals
+		// and the rest would be left with neither dual.
+		final Map<Integer, SmithPlan> plans = new HashMap<>();
 		final List<LivingGear.Offer> duals = new ArrayList<>();
-		for (LivingGear.Offer offer : smithOffers(bot, town, context, fit, false, Long.MAX_VALUE))
+		for (SmithPlan plan : smithPlans(bot, town, context, fit, false, Long.MAX_VALUE))
 		{
-			final SmithPlan plan = bestPlan(bot, town, context, offer.piece().itemId(), false, Long.MAX_VALUE);
-			boolean stocked = true;
-			for (Map.Entry<Integer, Long> item : (plan == null) ? Map.<Integer, Long> of().entrySet() : plan.stock().entrySet())
+			if ((plan.smithing().ancientAdena() > 0L) || (plan.price() <= budget))
 			{
-				stocked &= storage.stockFor(town.name(), item.getKey()) >= item.getValue();
-			}
-			if ((plan != null) && ((plan.smithing().ancientAdena() > 0L) || stocked))
-			{
-				duals.add(offer);
+				plans.put(plan.piece().itemId(), plan);
+				duals.add(new LivingGear.Offer(plan.piece(), plan.price(), false));
 			}
 		}
 		final LivingGear.Change pick = weaponPick(bot, town, context, gearOf(bot), fit, reach, duals);
-		final SmithPlan plan = (pick == null) ? null : bestPlan(bot, town, context, pick.piece().itemId(), false, Long.MAX_VALUE); // a shop weapon has no plan
+		final SmithPlan plan = (pick == null) ? null : plans.get(pick.piece().itemId()); // a shop weapon has no plan
 		return (plan == null) ? 0L : plan.smithing().ancientAdena();
 	}
 
@@ -8599,12 +8596,28 @@ public final class ColdLife
 	/** @param ancientAdena see {@link #smithPlan(ColdBot, Town, Context, LivingGear.Smithing, boolean, SmithLook, long)} */
 	private static List<LivingGear.Offer> smithOffers(ColdBot bot, Town town, Context context, LivingGear.Fit fit, boolean now, long ancientAdena)
 	{
+		final List<LivingGear.Offer> offers = new ArrayList<>();
+		for (SmithPlan plan : smithPlans(bot, town, context, fit, now, ancientAdena))
+		{
+			offers.add(new LivingGear.Offer(plan.piece(), plan.price(), now));
+		}
+		return offers;
+	}
+
+	/**
+	 * @return the cheapest plan of each dual {@link #smithOffers} offers. A wish skips a town blacksmith's exchange whose stock items the town does not
+	 *         hold now: the stock's price never drops to 0 when it runs out, so the wish would save and order swords for a dual {@link #smithDual}
+	 *         cannot make (it buys crystals only as the stock has them), and {@link #mammonDualSaving} would sell Mammon's Ancient Adena for it.
+	 *         Mammon's duals stay wishes: the wish saves his Ancient Adena first.
+	 */
+	private static List<SmithPlan> smithPlans(ColdBot bot, Town town, Context context, LivingGear.Fit fit, boolean now, long ancientAdena)
+	{
 		final GearShop shop = context.gear();
 		if ((shop == null) || (town == null) || !fit.weapons().contains("DUAL"))
 		{
 			return List.of();
 		}
-		final Map<Integer, LivingGear.Offer> best = new HashMap<>();
+		final Map<Integer, SmithPlan> best = new HashMap<>();
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
 		SmithLook look = null;
 		for (LivingGear.Smithing smithing : shop.smithings())
@@ -8616,10 +8629,14 @@ public final class ColdLife
 			}
 			look = (look != null) ? look : new SmithLook(bot, town, context, now);
 			final SmithPlan plan = smithPlan(bot, town, context, smithing, now, look, ancientAdena);
-			final LivingGear.Offer held = best.get(piece.itemId());
-			if ((plan != null) && ((held == null) || (plan.price() < held.price())))
+			if ((plan == null) || (!now && (smithing.ancientAdena() == 0L) && plan.stock().entrySet().stream().anyMatch(item -> context.storage().stockFor(town.name(), item.getKey()) < item.getValue())))
 			{
-				best.put(piece.itemId(), new LivingGear.Offer(piece, plan.price(), now));
+				continue; // a wished town dual out of stock: smithDual could not make it (a plan always has a storage)
+			}
+			final SmithPlan held = best.get(piece.itemId());
+			if ((held == null) || (plan.price() < held.price()))
+			{
+				best.put(piece.itemId(), plan);
 			}
 		}
 		return new ArrayList<>(best.values());

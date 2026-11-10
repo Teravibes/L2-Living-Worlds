@@ -5177,6 +5177,22 @@ public class LivingTravelTest
 			outOfStock.getItems().takeIn(13, 1L);
 			outOfStock.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 5000L);
 			check("with the town dual's crystals out of stock (still a wish at the stock's price), it keeps the 1,000 Ancient Adena of Mammon's", (ColdLife.smithPlan(outOfStock, alpha, context, smithing, false) != null) && (ColdLife.keep(outOfStock, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 1000L));
+			// The wish agrees with the keep: out of stock, the town dual is not wished for, Mammon's is (smithDual could make only his).
+			final List<Integer> wishedDuals = ColdLife.smithOffers(outOfStock, alpha, context, dualFit, false).stream().map(o -> o.piece().itemId()).toList();
+			check("with the town dual's crystals out of stock, the wish offers Mammon's dual, not the town one (" + wishedDuals + ")", wishedDuals.equals(List.of(62)));
+			// Crystals in stock, but the town dual is beyond what it can pay on this visit (its income would save up for it): it is not made now, so the
+			// Ancient Adena of Mammon's stays kept (by its reach every bot would sell it, and the first to buy the crystals would leave the rest with neither).
+			final ColdBot shortNow = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			shortNow.setTown("Alpha");
+			shortNow.setGear("weapon:10,chest:20,legs:21");
+			shortNow.setIncomeRate(1_000_000_000.0);
+			shortNow.getItems().takeIn(13, 1L);
+			shortNow.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 5000L);
+			stock[0] = 10L;
+			final boolean townWished = ColdLife.smithOffers(shortNow, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61);
+			final long shortKeeps = ColdLife.keep(shortNow, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L);
+			stock[0] = 0L;
+			check("crystals in stock but the town dual beyond its adena now, it keeps the 1,000 Ancient Adena of Mammon's (" + shortKeeps + ")", townWished && (shortKeeps == 1000L));
 			final long[] before = EconomyLedger.get().moves("Mammon", 2L * 3_600_000L, LivingClock.now()).get(EconomyLedger.Move.MAMMON_DUAL);
 			final List<DecisionLog.Event> richLog = new ArrayList<>();
 			check("it has Mammon make his dual", ColdLife.smithDual(rich, alpha, context, LivingGear.decode(rich.getGear()), dualFit, 2_000_000L, richLog) && (LivingGear.decode(rich.getGear()).get(LivingGear.Slot.WEAPON) == 62));

@@ -8368,7 +8368,7 @@ public final class ColdLife
 	 *         duals a blacksmith makes for it and Mammon's, each planned as a wish (its bag, the town, a crafter's ready sword, else a sword a bot crafter
 	 *         makes, which the wish orders once it holds the Ancient Adena). The budget is the one its town visit gives the dual ({@link #dualBudget}), or, once its hunting has an income figure, up to
 	 *         what it saves for a wished piece ({@link #wishCap}) when that is more; with no income figure yet only what it can pay now. A town blacksmith's dual counts only when
-	 *         it is made on this visit: its crystals in stock and its price within the visit's budget. Its cost when
+	 *         it is made on this visit: its crystals in stock, its price within the visit's budget and no sword to order. Its cost when
 	 *         the pick is Mammon's, else 0. Never for a real player's character on autopilot ({@link #mammonSpot}).
 	 */
 	static long mammonDualSaving(ColdBot bot, Context context)
@@ -8389,13 +8389,13 @@ public final class ColdLife
 		// Planned as a wish (swords a bot crafter makes count, at their price), the blacksmiths' duals and Mammon's alike: the wish orders a Mammon dual's
 		// swords only once it holds his Ancient Adena, so counting only swords to be had now would never let it save for one whose swords are crafted.
 		// A town dual out of stock is not offered (smithPlans), as for the wish. One in stock takes the pick from Mammon's only when it is made on this
-		// visit at the visit's budget: by the wider reach every bot would sell his Ancient Adena for it, the first one would buy the stock's crystals
-		// and the rest would be left with neither dual.
+		// visit: within the visit's budget and with no sword left to order from a crafter. By the wider reach, or with a sword still to come, every bot
+		// would sell his Ancient Adena for it, the first one would buy the stock's crystals and the rest would be left with neither dual.
 		final Map<Integer, SmithPlan> plans = new HashMap<>();
 		final List<LivingGear.Offer> duals = new ArrayList<>();
 		for (SmithPlan plan : smithPlans(bot, town, context, fit, false, Long.MAX_VALUE))
 		{
-			if ((plan.smithing().ancientAdena() > 0L) || (plan.price() <= budget))
+			if ((plan.smithing().ancientAdena() > 0L) || ((plan.price() <= budget) && plan.toOrder().isEmpty()))
 			{
 				plans.put(plan.piece().itemId(), plan);
 				duals.add(new LivingGear.Offer(plan.piece(), plan.price(), false));

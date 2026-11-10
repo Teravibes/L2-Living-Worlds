@@ -5193,6 +5193,62 @@ public class LivingTravelTest
 			final long shortKeeps = ColdLife.keep(shortNow, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L);
 			stock[0] = 0L;
 			check("crystals in stock but the town dual beyond its adena now, it keeps the 1,000 Ancient Adena of Mammon's (" + shortKeeps + ")", townWished && (shortKeeps == 1000L));
+			// Crystals in stock and adena enough, but no town sells the swords: a bot crafter makes them, to order. The town dual is not made on this
+			// visit, so the Ancient Adena of Mammon's stays kept.
+			final ColdLife.GearShop orderShop = new ColdLife.GearShop()
+			{
+				@Override
+				public LivingGear.Items items()
+				{
+					return shop.items();
+				}
+
+				@Override
+				public LivingGear.Fit fit(int classId)
+				{
+					return dualFit;
+				}
+
+				@Override
+				public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+				{
+					return List.of(); // no town sells the swords
+				}
+
+				@Override
+				public List<LivingGear.Offer> wishable(ZoneCatalog.Town town)
+				{
+					return List.of(new LivingGear.Offer(PIECES.get(13), 50_000L, false)); // a bot crafter makes them, to order
+				}
+
+				@Override
+				public boolean wearable(int itemId)
+				{
+					return true;
+				}
+
+				@Override
+				public int tierStep()
+				{
+					return 10;
+				}
+
+				@Override
+				public List<LivingGear.Smithing> smithings()
+				{
+					return List.of(smithing, mammon);
+				}
+			};
+			final ColdLife.Context orderContext = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), orderShop, base.combat(), null, storage);
+			final ColdBot toOrder = bot(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
+			toOrder.setTown("Alpha");
+			toOrder.setGear("weapon:10,chest:20,legs:21");
+			toOrder.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 5000L);
+			stock[0] = 10L;
+			final ColdLife.SmithPlan ordered = ColdLife.smithPlan(toOrder, alpha, orderContext, smithing, false);
+			final long orderKeeps = ColdLife.keep(toOrder, orderContext).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L);
+			stock[0] = 0L;
+			check("crystals in stock and adena enough but a sword to order, it keeps the 1,000 Ancient Adena of Mammon's (" + orderKeeps + ")", (ordered != null) && (ordered.toOrder().size() == 2) && (ordered.price() <= 2_000_000L) && (orderKeeps == 1000L));
 			final long[] before = EconomyLedger.get().moves("Mammon", 2L * 3_600_000L, LivingClock.now()).get(EconomyLedger.Move.MAMMON_DUAL);
 			final List<DecisionLog.Event> richLog = new ArrayList<>();
 			check("it has Mammon make his dual", ColdLife.smithDual(rich, alpha, context, LivingGear.decode(rich.getGear()), dualFit, 2_000_000L, richLog) && (LivingGear.decode(rich.getGear()).get(LivingGear.Slot.WEAPON) == 62));

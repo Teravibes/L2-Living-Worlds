@@ -220,16 +220,6 @@ public final class LivingGear
 	}
 
 	/**
-	 * The Blacksmith of Mammon's unsealing of a sealed piece.
-	 * @param productId the piece it becomes
-	 * @param ancientAdena the Ancient Adena it takes
-	 * @param adena the adena it takes
-	 */
-	public record Unseal(int productId, long ancientAdena, long adena)
-	{
-	}
-
-	/**
 	 * A blacksmith's exchange of two swords for a dual sword (the town blacksmiths' and the Blacksmith of Mammon's multisells).
 	 * @param productId the dual sword
 	 * @param parts the two swords it takes (the same id twice for a pair)

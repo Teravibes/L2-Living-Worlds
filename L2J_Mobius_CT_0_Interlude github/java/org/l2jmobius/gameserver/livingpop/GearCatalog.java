@@ -79,7 +79,6 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	private final Map<String, List<LivingGear.Offer>> _offers = new ConcurrentHashMap<>();
 	private volatile TradeBlock _tradeBlocked = (id, buyer) -> false;
 	private volatile TradeBlock _orderable = (id, buyer) -> false;
-	private volatile Map<Integer, List<LivingGear.Unseal>> _unsealsBySealed; // sealed piece -> Mammon's unsealings (one per armor type for some), built on first use
 	private final Map<String, List<LivingGear.Offer>> _wishOffers = new ConcurrentHashMap<>(); // per town, with GearTrade off
 	private final Map<Integer, LivingGear.Fit> _fits = new ConcurrentHashMap<>();
 	private volatile List<LivingGear.Piece> _tradePool;
@@ -524,72 +523,6 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 			}
 			return List.copyOf(offers);
 		});
-	}
-
-	/**
-	 * @param itemId a piece
-	 * @return the Blacksmith of Mammon's unsealing of it (from his multisells: the sealed piece and Ancient Adena, perhaps
-	 *         adena, for the piece), or null
-	 */
-	@Override
-	public LivingGear.Unseal unseal(int itemId)
-	{
-		final List<LivingGear.Unseal> all = unseals(itemId);
-		return all.isEmpty() ? null : all.get(0);
-	}
-
-	/** @return every unsealing Mammon offers for a sealed piece (gloves and boots unseal into the heavy, light or robe piece), empty for none */
-	@Override
-	public List<LivingGear.Unseal> unseals(int itemId)
-	{
-		Map<Integer, List<LivingGear.Unseal>> map = _unsealsBySealed;
-		if (map == null)
-		{
-			map = new HashMap<>();
-			for (org.l2jmobius.gameserver.model.multisell.ListContainer list : org.l2jmobius.gameserver.data.xml.MultisellData.getInstance().getLists())
-			{
-				for (org.l2jmobius.gameserver.model.multisell.Entry exchange : list.getEntries())
-				{
-					if (exchange.getProducts().size() != 1)
-					{
-						continue;
-					}
-					int sealed = 0;
-					long ancient = 0L;
-					long adena = 0L;
-					boolean other = false;
-					for (org.l2jmobius.gameserver.model.multisell.Ingredient part : exchange.getIngredients())
-					{
-						final ItemTemplate item = ItemData.getInstance().getTemplate(part.getItemId());
-						if (part.getItemId() == SevenSignsRules.ANCIENT_ADENA)
-						{
-							ancient += part.getItemCount();
-						}
-						else if (part.getItemId() == 57)
-						{
-							adena += part.getItemCount();
-						}
-						else if ((item != null) && item.getName().startsWith("Sealed ") && (sealed == 0) && (part.getItemCount() == 1))
-						{
-							sealed = part.getItemId();
-						}
-						else
-						{
-							other = true;
-						}
-					}
-					if ((sealed != 0) && !other && (ancient > 0L))
-					{
-						map.computeIfAbsent(sealed, k -> new ArrayList<>()).add(new LivingGear.Unseal(exchange.getProducts().get(0).getItemId(), ancient, adena));
-					}
-				}
-			}
-			final Map<Integer, List<LivingGear.Unseal>> frozen = new HashMap<>();
-			map.forEach((sealedId, list) -> frozen.put(sealedId, List.copyOf(list)));
-			map = Map.copyOf(frozen);
-			_unsealsBySealed = map;
-		}
-		return map.getOrDefault(itemId, List.of());
 	}
 
 	private static final int DUAL_STAMP = 5126;

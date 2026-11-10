@@ -46,6 +46,8 @@ import org.l2jmobius.gameserver.livingpop.Crystallizer;
 import org.l2jmobius.gameserver.livingpop.ColdSeedPlan;
 import org.l2jmobius.gameserver.livingpop.DecisionLog;
 import org.l2jmobius.gameserver.livingpop.DropYield;
+import org.l2jmobius.gameserver.livingpop.EconomyLedger;
+import org.l2jmobius.gameserver.livingpop.LivingClock;
 import org.l2jmobius.gameserver.livingpop.MerchantPlanner;
 import org.l2jmobius.gameserver.livingpop.TownCrowd;
 import org.l2jmobius.gameserver.livingpop.TownErrands;
@@ -5048,10 +5050,50 @@ public class LivingTravelTest
 
 		final ColdLife.SmithPlan plan = ColdLife.smithPlan(bot, alpha, context, smithing, true);
 		check("one sword from its bag, one bought, its 4 crystals then 6 from the stock, and the fee (" + ((plan == null) ? "none" : plan.price()) + ")", (plan != null) && plan.fromBag().equals(List.of(13)) && (plan.bought().size() == 1) && plan.stock().equals(Map.of(1458, 6L)) && (plan.price() == (5000L + 50_000L + (6L * 300L))));
-		check("a dual of Mammon's is neither made nor wished for before it holds his Ancient Adena", (ColdLife.smithPlan(bot, alpha, context, mammon, true) == null) && (ColdLife.smithPlan(bot, alpha, context, mammon, false) == null));
+		final boolean[] strictDesk = {false};
+		ColdLife.setSevenSigns(() -> signs(SevenSignsRules.PERIOD_COMPETITION, 0, 0, 0));
+		ColdLife.setMammonDesk(new ColdLife.MammonDesk()
+		{
+			@Override
+			public ZoneCatalog.Point blacksmith()
+			{
+				return new ZoneCatalog.Point(52000, 0, -5000);
+			}
+
+			@Override
+			public ZoneCatalog.Point merchant()
+			{
+				return null;
+			}
+
+			@Override
+			public boolean strict()
+			{
+				return strictDesk[0];
+			}
+		});
+		try
+		{
+			check("a dual of Mammon's is neither made nor wished for before it holds his Ancient Adena", (ColdLife.smithPlan(bot, alpha, context, mammon, true) == null) && (ColdLife.smithPlan(bot, alpha, context, mammon, false) == null));
+			bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 1000L);
+			final ColdLife.SmithPlan atMammon = ColdLife.smithPlan(bot, alpha, context, mammon, true);
+			check("with the Ancient Adena Mammon's exchange is open, the stamp at its 500,000 adena stand-in", (atMammon != null) && (atMammon.price() == (50_000L + 500_000L)));
+			strictDesk[0] = true; // strict rules, no winner: he talks to nobody
+			check("with strict rules and the wrong side Mammon's dual is closed to it", (ColdLife.smithPlan(bot, alpha, context, mammon, true) == null) && ColdLife.smithOffers(bot, alpha, context, dualFit, true).stream().noneMatch(o -> o.piece().itemId() == 62));
+			strictDesk[0] = false;
+			final long id = bot.getId();
+			bot.setId(-id);
+			check("a player's character on autopilot never has Mammon's dual made", ColdLife.smithPlan(bot, alpha, context, mammon, true) == null);
+			bot.setId(id);
+			bot.getItems().remove(SevenSignsRules.ANCIENT_ADENA, 1000L);
+		}
+		finally
+		{
+			ColdLife.setMammonDesk(null);
+			ColdLife.setSevenSigns(null);
+		}
 		bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 1000L);
-		final ColdLife.SmithPlan atMammon = ColdLife.smithPlan(bot, alpha, context, mammon, true);
-		check("with the Ancient Adena Mammon's exchange is open, the stamp at its 500,000 adena stand-in", (atMammon != null) && (atMammon.price() == (50_000L + 500_000L)));
+		check("with no Blacksmith of Mammon spawned his dual is closed", ColdLife.smithPlan(bot, alpha, context, mammon, true) == null);
 		bot.getItems().remove(SevenSignsRules.ANCIENT_ADENA, 1000L);
 		check("only the duals it can have made now are offered", ColdLife.smithOffers(bot, alpha, context, dualFit, true).stream().map(o -> o.piece().itemId()).toList().equals(List.of(61)));
 		check("it keeps the sword and the crystals for the blacksmith", (ColdLife.keep(bot, context).getOrDefault(13, 0L) == 1L) && (ColdLife.keep(bot, context).getOrDefault(1458, 0L) == 4L));
@@ -7820,7 +7862,7 @@ public class LivingTravelTest
 		final ColdBot saver = signsBot(301, 65);
 		saver.setSigns(SevenSignsRules.SEAL_GNOSIS, 3);
 		saver.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 40L);
-		check("a member at A grade keeps its Ancient Adena for unsealing", ColdLife.keep(saver, stored).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 40L);
+		check("a member at A grade sells its Ancient Adena while no Blacksmith of Mammon is open to it", ColdLife.keep(saver, stored).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L);
 		final ColdBot smith = signsBot(302, 65);
 		smith.setClassId(57);
 		smith.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 40L);
@@ -8355,6 +8397,7 @@ public class LivingTravelTest
 		};
 		final ColdLife.Context context = new ColdLife.Context(ZoneCatalog.parse(SIGNS_XML), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), shop, base.combat(), base.workshop(), base.storage(), base.quests(), base.maxLevel(), base.starterQuests());
 		final java.util.concurrent.atomic.AtomicReference<ZoneCatalog.Point> spot = new java.util.concurrent.atomic.AtomicReference<>(new ZoneCatalog.Point(52000, 0, -5000));
+		final boolean[] strict = {false};
 		ColdLife.setSevenSigns(() -> signs(SevenSignsRules.PERIOD_COMPETITION, 0, 0, 0));
 		ColdLife.setMammonDesk(new ColdLife.MammonDesk()
 		{
@@ -8373,7 +8416,7 @@ public class LivingTravelTest
 			@Override
 			public boolean strict()
 			{
-				return false;
+				return strict[0];
 			}
 		});
 		try
@@ -8417,12 +8460,53 @@ public class LivingTravelTest
 			spot.set(null);
 			ColdLife.advance(gone, 1L, 1L, context, new ArrayList<>());
 			check("Mammon: a walker whose Blacksmith despawned hunts", ColdLife.HUNTING.equals(gone.getActivity()) && (gone.getItems().held().getOrDefault(900, 0L) == 1L));
+
+			// A sealed piece it wears: with strict rules and the wrong side it is not unsealed and its Ancient Adena is not hoarded.
+			spot.set(new ZoneCatalog.Point(52000, 0, -5000));
+			strict[0] = true;
+			final ColdBot shut = wornSealedBot(304L);
+			final List<DecisionLog.Event> shutLog = new ArrayList<>();
+			ColdLife.advance(shut, 0L, 0L, context, shutLog);
+			check("Mammon: strict rules, wrong side: a worn sealed piece is not taken to him nor unsealed", !ColdLife.MAMMON.equals(shut.getActivity()) && shut.getGear().contains("chest:900") && (shut.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 150L) && shutLog.stream().noneMatch(e -> e.text().contains("unseal")));
+			check("Mammon: strict rules, wrong side: its Ancient Adena is not kept for him", ColdLife.keep(shut, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L);
+			strict[0] = false;
+
+			// With access: it keeps the Ancient Adena, walks to him, the piece is taken off, unsealed and the unsealed one worn, and the ledger shows it.
+			final ColdBot wears = wornSealedBot(305L);
+			check("Mammon: with access its Ancient Adena is kept for the worn sealed piece", ColdLife.keep(wears, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) >= 150L);
+			final long ledgerBefore = unsealedInLedger();
+			final List<DecisionLog.Event> wearsLog = new ArrayList<>();
+			runUntil(wears, 0L, context, wearsLog, b -> wearsLog.stream().anyMatch(e -> e.text().contains("unseal")) && ColdLife.HUNTING.equals(b.getActivity()));
+			check("Mammon: the worn sealed piece was unsealed and the unsealed one is worn, neither left in the bag", wears.getGear().contains("chest:901") && !wears.getGear().contains("chest:900") && (wears.getItems().held().getOrDefault(900, 0L) == 0L) && (wears.getItems().held().getOrDefault(901, 0L) == 0L) && (wears.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 50L));
+			check("Mammon: the worn unsealing is in the economy ledger", unsealedInLedger() == (ledgerBefore + 1L));
+
+			// A real player's character on autopilot: nothing is touched.
+			final ColdBot auto = wornSealedBot(-306L);
+			final List<DecisionLog.Event> autoLog = new ArrayList<>();
+			ColdLife.advance(auto, 0L, 0L, context, autoLog);
+			check("Mammon: an autopilot character's sealed gear and Ancient Adena are untouched", !ColdLife.MAMMON.equals(auto.getActivity()) && auto.getGear().contains("chest:900") && (auto.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 150L) && (ColdLife.keep(auto, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L));
 		}
 		finally
 		{
 			ColdLife.setMammonDesk(null);
 			ColdLife.setSevenSigns(null);
 		}
+	}
+
+	/** {@link #mammonBot} wearing its sealed piece (900) instead of carrying it. */
+	private static ColdBot wornSealedBot(long id)
+	{
+		final ColdBot bot = mammonBot(id);
+		bot.getItems().remove(900, 1L);
+		bot.setGear("weapon:11,chest:900,legs:21");
+		return bot;
+	}
+
+	/** @return the unsealings the economy ledger counts at Mammon over the last two hours */
+	private static long unsealedInLedger()
+	{
+		final long[] cell = EconomyLedger.get().moves("Mammon", 2L * 3_600_000L, LivingClock.now()).get(EconomyLedger.Move.UNSEALED);
+		return (cell == null) ? 0L : cell[0];
 	}
 
 	/** A member bot that has just arrived in the Catacomb "Dark Crypt" with a sealed piece (900) and 150 Ancient Adena, wearing a shirt. */

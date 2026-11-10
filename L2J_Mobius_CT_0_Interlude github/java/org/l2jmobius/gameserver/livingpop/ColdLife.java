@@ -19,6 +19,8 @@
 package org.l2jmobius.gameserver.livingpop;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -221,22 +223,6 @@ public final class ColdLife
 		default List<LivingGear.Offer> wishable(Town town, long buyer)
 		{
 			return wishable(town);
-		}
-
-		/**
-		 * @param itemId a piece
-		 * @return the Blacksmith of Mammon's unsealing of it, or null when it is not a sealed piece
-		 */
-		default LivingGear.Unseal unseal(int itemId)
-		{
-			return null;
-		}
-
-		/** @return every unsealing of a sealed piece (one per armor type for some), empty for none */
-		default List<LivingGear.Unseal> unseals(int itemId)
-		{
-			final LivingGear.Unseal one = unseal(itemId);
-			return (one == null) ? List.of() : List.of(one);
 		}
 
 		/** @return the blacksmiths' exchanges of two swords for a dual sword */
@@ -5413,9 +5399,9 @@ public final class ColdLife
 	}
 
 	/**
-	 * The unsealing this bot would do next with {@code aaLeft} Ancient Adena: of the sealed pieces it holds that the Blacksmith's multisell takes, those it can
-	 * pay for and that pay ({@link MammonRules#pays}: wearing the unsealed piece gains by the gear valuation, and the cost is within its gear budget), the one
-	 * that gains the most (the cheaper on a tie).
+	 * The unsealing this bot would do next with {@code aaLeft} Ancient Adena: of the sealed pieces it holds (in its bag or worn: crafted A and S armor comes
+	 * sealed) that the Blacksmith's multisell takes, those it can pay for and that pay ({@link MammonRules#pays}: wearing the unsealed piece gains by the gear
+	 * valuation, a worn one weighed against its slot without it, and the cost is within its gear budget), the one that gains the most (the cheaper on a tie).
 	 */
 	private static MammonRules.Unseal nextUnseal(ColdBot bot, Context context, long aaLeft)
 	{
@@ -5431,12 +5417,16 @@ public final class ColdLife
 			return null;
 		}
 		final Map<Integer, Long> held = bot.getItems().held();
+		final Map<LivingGear.Slot, Integer> worn = gearOf(bot);
 		final long aaPrice = shop.ancientAdenaPrice();
 		MammonRules.Unseal best = null;
 		int bestGain = 0;
 		for (MammonRules.Unseal unseal : shop.unseals())
 		{
-			if ((held.getOrDefault(unseal.sealedId(), 0L) <= planned.getOrDefault(unseal.sealedId(), 0)) || !MammonRules.canAfford(aaLeft, unseal.ancientAdena()))
+			final long inBag = held.getOrDefault(unseal.sealedId(), 0L);
+			final int set = planned.getOrDefault(unseal.sealedId(), 0);
+			final boolean fromBag = inBag > set; // the bag's copies go first, then the worn ones
+			if ((!fromBag && ((inBag + Collections.frequency(worn.values(), unseal.sealedId())) <= set)) || !MammonRules.canAfford(aaLeft, unseal.ancientAdena()))
 			{
 				continue;
 			}
@@ -5447,7 +5437,7 @@ public final class ColdLife
 			}
 			final LivingGear.Piece sealed = shop.items().piece(unseal.sealedId());
 			final long sealedSell = (sealed == null) ? 0L : sealed.sellPrice();
-			final int gain = wearGain(bot, unseal.productId(), context);
+			final int gain = fromBag ? wearGain(bot, unseal.productId(), context) : wornUnsealGain(bot, unseal, context);
 			final long budget = rawUpgradeBudget(bot, bot.getAdena() + (unseal.ancientAdena() * aaPrice) + sealedSell, context);
 			if (!MammonRules.pays(gain, unseal.ancientAdena(), aaPrice, sealedSell, product.sellPrice(), budget))
 			{
@@ -5460,6 +5450,33 @@ public final class ColdLife
 			}
 		}
 		return best;
+	}
+
+	/** @return how much the unsealed piece beats the gear a bot wears with the sealed one taken off (the unsealed one goes in its place), 0 when it would not put it on */
+	private static int wornUnsealGain(ColdBot bot, MammonRules.Unseal unseal, Context context)
+	{
+		final GearShop shop = context.gear();
+		final LivingGear.Piece product = shop.items().piece(unseal.productId());
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		if ((product == null) || (bot.getGear() == null) || !shop.wearable(unseal.productId()) || !gear.values().remove(Integer.valueOf(unseal.sealedId())))
+		{
+			return 0;
+		}
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(product));
+		return worn.isEmpty() ? 0 : Math.max(0, worn.get(0).gain());
+	}
+
+	/** @return whether it took a worn copy of the piece off into its bag (the unsealing takes it from there; the unsealed piece is put on after) */
+	private static boolean takeOff(ColdBot bot, int itemId, GearShop shop)
+	{
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		if ((bot.getGear() == null) || !gear.values().remove(Integer.valueOf(itemId)))
+		{
+			return false;
+		}
+		setGear(bot, gear, shop);
+		bot.getItems().takeIn(itemId, 1L);
+		return true;
 	}
 
 	/** Where to go to use the Blacksmith: his spot and the dungeon it lies in. */
@@ -5560,7 +5577,8 @@ public final class ColdLife
 
 	/**
 	 * At the Blacksmith: the server's multisell entry takes the sealed piece and its Ancient Adena and gives the unsealed piece, for as many as it can pay and
-	 * that pay. The costs are taken first; the one exchange is done in the row, for a live bot as well (a hot bot's bag is its row, as at the priest), so a handoff
+	 * that pay. A worn sealed piece is taken off into the bag just before its exchange and the unsealed piece put on after it ({@link #wearSaved}): a live body
+	 * swaps the one for the other when the row's gear changes, so nothing is made twice. The costs are taken first; the one exchange is done in the row, for a live bot as well (a hot bot's bag is its row, as at the priest), so a handoff
 	 * cannot do it twice. If he has moved on in the hour it took to get there, it keeps its Ancient Adena and the sealed gear and goes on hunting.
 	 */
 	private static void finishMammon(ColdBot bot, Context context, List<DecisionLog.Event> events)
@@ -5582,7 +5600,7 @@ public final class ColdLife
 			{
 				break;
 			}
-			if (!bot.getItems().remove(unseal.sealedId(), 1L))
+			if (((bot.getItems().held().getOrDefault(unseal.sealedId(), 0L) <= 0L) && !takeOff(bot, unseal.sealedId(), shop)) || !bot.getItems().remove(unseal.sealedId(), 1L))
 			{
 				bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, unseal.ancientAdena()); // not held after all: nothing is taken
 				break;
@@ -6500,7 +6518,6 @@ public final class ColdLife
 			setGear(bot, gear, shop);
 			events.add(new DecisionLog.Event(null, "Its " + ((worn == null) ? "shadow weapon" : worn.name()) + " wore out"));
 		}
-		unseal(bot, gear, shop, events); // before its adena is read: the exchange's adena is spent
 		final Workshop workshop = context.workshop();
 		final GearOrders.Order partOrder = (workshop == null) ? null : workshop.gearOrder(bot.getId());
 		final boolean partHere = (partOrder != null) && (partOrder.state() == GearOrders.State.READY) && town.name().equals(partOrder.town());
@@ -6978,13 +6995,16 @@ public final class ColdLife
 			final Map<Integer, Integer> planned = new HashMap<>();
 			for (MammonRules.Unseal unseal = nextUnseal(bot, context, Long.MAX_VALUE, planned); unseal != null; unseal = nextUnseal(bot, context, Long.MAX_VALUE, planned))
 			{
+				if (bot.getItems().held().getOrDefault(unseal.sealedId(), 0L) > planned.getOrDefault(unseal.sealedId(), 0))
+				{
+					keep.merge(unseal.sealedId(), 1L, Long::sum); // a copy in its bag (a worn one is not for sale anyway)
+				}
 				planned.merge(unseal.sealedId(), 1, Integer::sum);
-				keep.merge(unseal.sealedId(), 1L, Long::sum);
 				keep.merge(SevenSignsRules.ANCIENT_ADENA, unseal.ancientAdena(), Long::sum);
 			}
 		}
 		// A member keeps its seal stones for its priest, and so does a bot that may join (it joins when it leaves town, after the sale): the vendor never
-		// sees them. Ancient Adena is not kept: it sells to the town trader like loot, at its price (Feature.ini AncientAdenaPrice).
+		// sees them. Ancient Adena is kept only for Mammon (above, and needsAncientAdena below); the rest sells to the town trader like loot, at its price (Feature.ini AncientAdenaPrice).
 		if ((signsState() != null) && (isMember(bot, signsState()) || ((bot.getId() > 0) && (ClassPath.tier(bot.getClassId()) >= SevenSignsRules.JOIN_CLASS_TIER))))
 		{
 			for (int itemId : new int[] {SevenSignsRules.STONE_BLUE, SevenSignsRules.STONE_GREEN, SevenSignsRules.STONE_RED})
@@ -7016,7 +7036,7 @@ public final class ColdLife
 				smithing.items().forEach((item, count) -> keep.merge(item, Math.min(count, held.getOrDefault(item, 0L)), Long::max));
 			}
 		}
-		// Ancient Adena it saves is kept, not sold: from A grade a member saves for Mammon's unsealing, and a sealed piece it wears waits for him.
+		// Ancient Adena it saves is kept, not sold, while the Blacksmith of Mammon is open to it: from A grade a member saves for his unsealing and a dual wielder for his duals, and a sealed piece it wears waits for him.
 		final long ancient = held.getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L);
 		if ((ancient > 0L) && needsAncientAdena(bot, context))
 		{
@@ -8235,82 +8255,43 @@ public final class ColdLife
 	}
 
 	/**
-	 * @return whether the bot saves its Ancient Adena: a Seven Signs member from A grade (level 61) on saves for Mammon's unsealing
-	 *         (91,000 to 347,000 a piece), a dual wielder from A grade for Mammon's A and S duals (1,757,700 and up), and any bot
-	 *         wearing a sealed piece
+	 * @return whether the bot saves all its Ancient Adena: a Seven Signs member from A grade (level 61) on saves for Mammon's unsealing
+	 *         (91,000 to 347,000 a piece) and any bot wearing a sealed piece he unseals, while it could reach him ({@link #reachable}); a dual
+	 *         wielder from A grade for Mammon's A and S duals (1,757,700 and up) while he is open to it ({@link #mammonSpot}). Never a
+	 *         real player's character on autopilot.
 	 */
 	static boolean needsAncientAdena(ColdBot bot, Context context)
 	{
-		if ((LivingSupplies.gradeFor(bot.getLevel()) >= 4) && isMember(bot, signsState()))
-		{
-			return true;
-		}
 		final GearShop shop = context.gear();
-		if ((shop == null) || (bot.getGear() == null))
+		if ((mammonSpot(bot) == null) || (shop == null))
 		{
-			return false;
+			return false; // he is not spawned, will not talk to it, or the character is a player's own
 		}
-		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
-		if ((LivingSupplies.gradeFor(bot.getLevel()) >= 4) && fit.weapons().contains("DUAL"))
+		if (bot.getGear() != null)
 		{
-			final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-			for (LivingGear.Smithing smithing : shop.smithings())
+			final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+			if ((LivingSupplies.gradeFor(bot.getLevel()) >= 4) && fit.weapons().contains("DUAL"))
 			{
-				if ((smithing.ancientAdena() > 0L) && smithable(bot, shop, fit, gear, smithing))
+				final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+				for (LivingGear.Smithing smithing : shop.smithings())
 				{
-					return true; // a dual wielder from A grade saves for a Mammon dual that is still an upgrade
+					if ((smithing.ancientAdena() > 0L) && smithable(bot, shop, fit, gear, smithing))
+					{
+						return true; // a dual wielder from A grade saves for a Mammon dual that is still an upgrade
+					}
 				}
 			}
 		}
-		for (int worn : gearOf(bot).values())
+		final boolean member = (LivingSupplies.gradeFor(bot.getLevel()) >= 4) && isMember(bot, signsState());
+		if (!member)
 		{
-			if (shop.unseal(worn) != null)
+			final Collection<Integer> worn = gearOf(bot).values();
+			if (shop.unseals().stream().noneMatch(unseal -> worn.contains(unseal.sealedId())))
 			{
-				return true;
+				return false;
 			}
 		}
-		return false;
-	}
-
-	/**
-	 * A sealed piece it wears (crafted A and S armor comes sealed: no set bonus) is unsealed when it has the Ancient Adena
-	 * and adena for it, as a player takes it to the Blacksmith of Mammon.<br>
-	 * shortcut: Mammon is taken to be at hand on any town visit (his Seal Validation spawn and the Seal of Gnosis are not
-	 * checked); walk the bot to him when his spawn is followed.
-	 */
-	private static void unseal(ColdBot bot, Map<LivingGear.Slot, Integer> gear, GearShop shop, List<DecisionLog.Event> events)
-	{
-		boolean changed = false;
-		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
-		for (Map.Entry<LivingGear.Slot, Integer> worn : new ArrayList<>(gear.entrySet()))
-		{
-			final int sealedId = worn.getValue(); // read before the slot changes (the entry may be the map's own)
-			LivingGear.Unseal unseal = null; // the unsealing into a piece its class wears (gloves and boots come as heavy, light or robe)
-			for (LivingGear.Unseal option : shop.unseals(sealedId))
-			{
-				final LivingGear.Piece product = shop.items().piece(option.productId());
-				if ((product != null) && LivingGear.fits(product, fit))
-				{
-					unseal = option;
-					break;
-				}
-			}
-			if ((unseal == null) || (bot.getAdena() < unseal.adena()) || (bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) < unseal.ancientAdena()) || !bot.getItems().remove(SevenSignsRules.ANCIENT_ADENA, unseal.ancientAdena()))
-			{
-				continue;
-			}
-			bot.setAdena(bot.getAdena() - unseal.adena());
-			EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, (bot.getTown() == null) ? "" : bot.getTown(), unseal.adena());
-			gear.put(worn.getKey(), unseal.productId());
-			changed = true;
-			final LivingGear.Piece from = shop.items().piece(sealedId);
-			final LivingGear.Piece to = shop.items().piece(unseal.productId());
-			events.add(new DecisionLog.Event(null, "Had the Blacksmith of Mammon unseal its " + ((from == null) ? ("item " + sealedId) : from.name()) + " into " + to.name() + " for " + DecisionLog.num(unseal.ancientAdena()) + " Ancient Adena" + ((unseal.adena() > 0L) ? (" and " + DecisionLog.num(unseal.adena()) + " adena") : "")));
-		}
-		if (changed)
-		{
-			setGear(bot, gear, shop);
-		}
+		return reachable(bot, context, LivingClock.now());
 	}
 
 	/** shortcut: the castle-only Dualsword Craft Stamp costs this in adena until castle-holding bots sell it; upgrade when they do. */
@@ -8357,7 +8338,7 @@ public final class ColdLife
 		final GearShop shop = context.gear();
 		final Storage storage = context.storage();
 		final LivingGear.Piece piece = (shop == null) ? null : shop.items().piece(smithing.productId());
-		if ((piece == null) || (town == null) || (storage == null) || (bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) < smithing.ancientAdena()))
+		if ((piece == null) || (town == null) || (storage == null) || !mammonOpen(bot, smithing) || (bot.getItems().held().getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) < smithing.ancientAdena()))
 		{
 			return null; // Mammon's dual is not even wished for before it holds his Ancient Adena: it saves that first, then the adena
 		}
@@ -8493,8 +8474,8 @@ public final class ColdLife
 	 * A dual wielder has a blacksmith make it a dual sword, as a player does: when the planner takes a dual it can have made on
 	 * this visit over what the shops sell, it buys the swords it lacks, takes its crystals from its bag then the town's stock,
 	 * pays the exchange and puts the dual on. Else, a sword a bot crafter made for it here goes into its bag for the next one.<br>
-	 * shortcut: the blacksmith (and Mammon, for A and S) is taken to be in any town it shops in, as a stop of its town visit;
-	 * walk the bot to him when the blacksmiths' spots are read.
+	 * shortcut: the blacksmith (and Mammon, for A and S, while he is spawned and open to the bot: {@link #mammonOpen}) is taken to be in any town it
+	 * shops in, as a stop of its town visit; walk the bot to them when the blacksmiths' spots are read (to Mammon as {@link #startMammon} does).
 	 * @param budget what it may spend on gear
 	 * @return whether it put a dual on (its weapon slot is then done for this visit)
 	 */
@@ -8568,6 +8549,7 @@ public final class ColdLife
 		if (smithing.ancientAdena() > 0L)
 		{
 			bot.getItems().remove(SevenSignsRules.ANCIENT_ADENA, smithing.ancientAdena());
+			EconomyLedger.get().move(EconomyLedger.Move.MAMMON_DUAL, MAMMON_LEDGER, smithing.productId(), 1L, smithing.ancientAdena() * shop.ancientAdenaPrice());
 		}
 		bot.setAdena(bot.getAdena() - fee);
 		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), fee);
@@ -8629,11 +8611,17 @@ public final class ColdLife
 		return false;
 	}
 
-	/** @return whether a dual is one it may make: an upgrade it may wear (the planner's own rule: no plain C or B dual from level 40) */
+	/** @return whether a dual is one it may make: an upgrade it may wear (the planner's own rule: no plain C or B dual from level 40), at a smith open to it */
 	private static boolean smithable(ColdBot bot, GearShop shop, LivingGear.Fit fit, Map<LivingGear.Slot, Integer> gear, LivingGear.Smithing smithing)
 	{
 		final LivingGear.Piece dual = shop.items().piece(smithing.productId());
-		return (dual != null) && (LivingGear.target(gear, dual, fit, bot.getLevel(), shop.items()) != null);
+		return (dual != null) && mammonOpen(bot, smithing) && (LivingGear.target(gear, dual, fit, bot.getLevel(), shop.items()) != null);
+	}
+
+	/** @return whether the exchange is a town blacksmith's, or Mammon's (it takes Ancient Adena) while he is spawned and talks to the bot, never for a player's own character ({@link #mammonSpot}) */
+	private static boolean mammonOpen(ColdBot bot, LivingGear.Smithing smithing)
+	{
+		return (smithing.ancientAdena() <= 0L) || (mammonSpot(bot) != null);
 	}
 
 	/**

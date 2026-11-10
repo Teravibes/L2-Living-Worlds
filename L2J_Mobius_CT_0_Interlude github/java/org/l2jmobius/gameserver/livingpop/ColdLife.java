@@ -5658,7 +5658,8 @@ public final class ColdLife
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
 		final Integer weapon = gear.get(LivingGear.Slot.WEAPON);
-		final int minutes = (weapon == null) ? 0 : shop.shadowMinutes(weapon);
+		// Its gear held for a test: the test kit's weapon neither wears out nor is sold (the rest of the visit already sees HELD).
+		final int minutes = ((weapon == null) || (fit == LivingGear.HELD)) ? 0 : shop.shadowMinutes(weapon);
 		if ((minutes > 0) && (bot.getShoppedAt() > 0) && LivingGear.wornOut(bot.getId(), now, now - bot.getShoppedAt(), minutes))
 		{
 			final LivingGear.Piece worn = shop.items().piece(weapon);
@@ -5674,7 +5675,7 @@ public final class ColdLife
 		long sold = 0;
 		long traded = 0; // of what it sold, what the town trader paid
 		final Integer held = gear.get(LivingGear.Slot.WEAPON);
-		if ((held != null) && shop.notPlayerWeapon(held))
+		if ((held != null) && (fit != LivingGear.HELD) && shop.notPlayerWeapon(held))
 		{
 			// Bought before the gear filter knew it was not player gear (FPC-357): sold, and the empty slot is shopped now.
 			gear.remove(LivingGear.Slot.WEAPON);

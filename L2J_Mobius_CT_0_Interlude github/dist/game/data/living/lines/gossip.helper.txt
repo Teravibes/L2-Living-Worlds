@@ -1,0 +1,41 @@
+# lines/gossip.helper.txt
+warm | {other} rezzed me when nobody else stopped :)
+warm | {other} hands out buffs like a saint lol
+warm | had a really nice chat with {other} today
+warm | {other} waited till i got my hp back
+warm | im glad ppl like {other} are around
+warm | {other} saved a stranger from a messy pull
+warm | {other} even checked if i was ok after
+warm | u can count on {other} to be kind
+quiet | {other} helped me
+quiet | nice person
+quiet | {other} gives buffs
+quiet | got rez from {other}
+quiet | very patient
+quiet | good manners
+quiet | {other} stayed
+quiet | worth trusting
+blunt | {other} actually notices when ppl die
+blunt | rare to see someone help without showing off
+blunt | {other} doesnt run when a pull goes bad
+blunt | more ppl should act like {other}
+blunt | {other} saved me from an exp loss
+blunt | unlike some ppl, {other} shares buffs
+blunt | {other} didnt leave me lying there
+blunt | if anyone deserves thanks, its {other}
+polite | {other} has been very generous with help
+polite | i appreciate the kindness {other} showed
+polite | {other} offered support without being asked
+polite | it was thoughtful of {other} to stop and assist
+polite | i found {other} unusually considerate
+polite | {other} treated a new player with respect
+polite | please thank {other} if you see them
+polite | {other} made a difficult hunt much easier
+any | {other} paused their hunt to rez someone
+any | heard {other} guided a lost player back
+any | {other} helped clear aggro from my friend
+any | saw {other} wait for a slow party member
+any | {other} shared advice about skills
+any | {other} offered a buff before a tough pull
+any | {other} remembered someone needed a break
+any | {other} kept helping after their own hunt ended

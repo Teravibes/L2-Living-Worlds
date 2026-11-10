@@ -271,6 +271,7 @@ public final class ColdLoop
 		ColdRotation.Fight last = null;
 		long upkept = 0;
 		long wanted = 0;
+		boolean restForMp = false; // a known fight it can win only on more MP: it sits for it first
 		while (!died && (spent < budgetMs) && realKills)
 		{
 			final double life = (!start.noPet() && (crystals >= 1)) ? lifeHp : 0; // its Life Cubic heals out of a fight too, while it has the crystals to keep it
@@ -300,8 +301,9 @@ public final class ColdLoop
 			}
 
 			// Rest the way hot bots rest: low HP or MP at a quiet moment, until 85% HP and full MP.
-			if (((hp * 100) < (SIT_HP * maxHp)) || ((mp * 100) < (SIT_MP * maxMp)))
+			if (restForMp || ((hp * 100) < (SIT_HP * maxHp)) || ((mp * 100) < (SIT_MP * maxMp)))
 			{
+				restForMp = false;
 				// It walks to its spot's rest point first (the walk back is the next pick's walk from there).
 				if ((start.rest() != null) && (Math.hypot(start.rest().x() - x, start.rest().y() - y) > REST_POINT_ARRIVE))
 				{
@@ -415,6 +417,26 @@ public final class ColdLoop
 				searchMs += walk;
 				spent += walk;
 				continue;
+			}
+
+			// A fight it already knows it cannot finish is never started (FPC-418): a stalemate costs the whole STALEMATE_MS and a death
+			// roll for no kill. Short of MP for it, it sits for MP first when a fight on full MP would win; one it cannot win at all is left.
+			final ColdMatchup.Row known = table.row(target.getId());
+			if (known != null)
+			{
+				final boolean withPet = !start.noPet() && (ownPet || (crystals >= 1));
+				if (known.at(mp, withPet).stalemate())
+				{
+					if (!known.at(maxMp, withPet).stalemate() && (mpRegen > 0) && ((maxMp - mp) > (mpRegen * SIT_OVER_STAND))) // at least a second of sitting
+					{
+						restForMp = true;
+					}
+					else
+					{
+						taken.add(target.getObjectId());
+					}
+					continue;
+				}
 			}
 
 			// Walk to it (a caster stops at its casting range).
@@ -659,6 +681,16 @@ public final class ColdLoop
 	}
 
 	/**
+	 * A monster titled "Quest Monster" is left alone by every hunter, except by a bot whose class quest hunts it (FPC-443): Path to a Rogue's
+	 * Cat's Eye Bandit has spawns in Abandoned Camp, and a Rogue that skipped it there could never finish the quest.
+	 * @return whether the monster is one its quest's hunt asks for
+	 */
+	static boolean questTarget(Monster m, Start start)
+	{
+		return start.prefer().contains(m.getId());
+	}
+
+	/**
 	 * The hot pick (PhantomManager.nearestFreeMonster), on what a cold bot may take: in its level window and home radius,
 	 * of the 8 nearest the one that pulls the fewest aggressive joiners, never one it would lose to.
 	 */
@@ -674,7 +706,7 @@ public final class ColdLoop
 				continue;
 			}
 			nearby.add(m);
-			if ((Math.hypot(m.getX() - x, m.getY() - y) > searchRange()) || (Math.abs(m.getZ() - z) >= HEIGHT_LIMIT) || !free(m, taken) || PhantomManager.isPhantomForbiddenTarget(m))
+			if ((Math.hypot(m.getX() - x, m.getY() - y) > searchRange()) || (Math.abs(m.getZ() - z) >= HEIGHT_LIMIT) || !free(m, taken) || (PhantomManager.isPhantomForbiddenTarget(m) && !questTarget(m, start)))
 			{
 				continue;
 			}

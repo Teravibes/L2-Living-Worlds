@@ -1,0 +1,41 @@
+# lines/chat.clan.txt
+warm | {clan} always manages to make me laugh lol
+warm | had a nice chat with clanmates today :)
+warm | feels good having people to hunt with
+warm | our clan hall is a nice place to relax
+warm | someone in {clan} saved me again haha
+warm | im proud of how far our clan has come
+warm | nothing like a familiar name in chat
+warm | we had a messy day but stuck together
+quiet | {clan} online
+quiet | clan chat is quiet
+quiet | checking clan news
+quiet | clanmates hunting
+quiet | back with clan
+quiet | hall is empty
+quiet | still in {clan}
+quiet | waiting for clan
+blunt | clan chat is just arguments today
+blunt | why does nobody read the clan messages
+blunt | {clan} needs to get organized
+blunt | sick of people disappearing midfight
+blunt | someone always forgets the plan
+blunt | our clan hall is never quiet
+blunt | that last clan hunt was a disaster
+blunt | wish people would stop blaming the healer
+polite | im grateful to be part of {clan}
+polite | our clanmates have been very welcoming
+polite | i enjoy helping newer members
+polite | its encouraging to see us improve
+polite | im happy to share what ive learned
+polite | our clan has earned my loyalty
+polite | its pleasant to meet at the clan hall
+polite | i appreciate how everyone contributes
+any | saw a clanmate reach a new class today
+any | our crest looks good over the crowd
+any | i missed the last clan discussion
+any | heard someone was planning a siege
+any | still learning everyones hunting habits
+any | we agreed to keep a quieter clan chat
+any | my favorite part is the shared victories
+any | im keeping supplies ready for clan events

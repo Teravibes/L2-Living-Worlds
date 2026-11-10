@@ -1,0 +1,41 @@
+# lines/mood.neutral.txt
+warm | hey {player}, good to see u
+warm | haha hi again
+warm | look who whispered :)
+warm | oh hey, hows it going?
+warm | hi, hope ur doing ok
+warm | heya, whats new?
+warm | good to hear from u
+warm | hey hey, im around
+quiet | hi {player}
+quiet | yeah
+quiet | here
+quiet | sup again
+quiet | mm?
+quiet | reading
+quiet | whats up
+quiet | ok go on
+blunt | what is it {player}
+blunt | can this be quick
+blunt | not now if its nonsense
+blunt | im trying to focus
+blunt | u again?
+blunt | say what u need
+blunt | im not standing around all day
+blunt | is this important
+polite | hello again, {player}
+polite | good day to you
+polite | certainly, go ahead
+polite | im listening, please continue
+polite | nice to hear from you
+polite | hello, how can i assist?
+polite | thank you for reaching out
+polite | of course, what is it?
+any | hey, seen ur msg
+any | sry was fighting
+any | had to finish a pull
+any | back from afk
+any | say again?
+any | just got to town
+any | little busy atm
+any | all good on my end

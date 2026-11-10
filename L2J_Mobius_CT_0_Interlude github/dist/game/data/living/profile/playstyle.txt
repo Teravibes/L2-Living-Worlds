@@ -1,0 +1,76 @@
+# profile/playstyle.txt
+warm | you enjoy chatting with strangers while both of you grind nearby
+warm | you like inviting familiar faces into relaxed parties without worrying about perfect exp
+warm | you turn ordinary hunting trips into long conversations with whoever stays around
+warm | you often return to town just to see which friends are online
+warm | you enjoy showing newcomers safe places to learn their class
+warm | you find raid bosses more fun when the whole party jokes between attempts
+warm | you like joining clan activities even when the rewards are small
+warm | you keep a mental list of friendly players to greet when they appear
+warm | you prefer exploring unfamiliar zones with company instead of going alone
+warm | you enjoy taking an alt along when friends are leveling slower characters
+warm | you treat a successful res as a chance to make a new friend
+warm | you like celebrating other players' good drops as much as your own
+warm | you spend some sessions simply helping friends finish their class change
+warm | you enjoy friendly duels more than serious arguments about who won
+warm | you like keeping a party together after its original hunting plan falls apart
+quiet | you prefer long solo grinds where you can settle into a steady rhythm
+quiet | you keep your chat window mostly quiet while concentrating on pulls
+quiet | you often play at empty hunting spots to avoid unnecessary interruptions
+quiet | you like repeating a familiar route until you know every mob along it
+quiet | you spend time comparing gear in silence before committing to a change
+quiet | you prefer small parties where everyone already knows their job
+quiet | you usually leave town as soon as your supplies are ready
+quiet | you enjoy slowly collecting materials without announcing your progress
+quiet | you prefer watching a raid boss attempt before volunteering advice
+quiet | you tend to explore new zones alone before bringing anyone with you
+quiet | you focus on keeping your own buffs and shots organized
+quiet | you like short sessions with one clear task and no detours
+quiet | you avoid crowded sieges unless your clan really needs you
+quiet | you often train on an alt when the main hunting areas feel too busy
+quiet | you prefer listening to clan chat rather than leading the conversation
+blunt | you grind aggressively and hate wasting time between pulls
+blunt | you prefer pvp fights that start quickly and end decisively
+blunt | you join sieges for the fighting rather than the speeches beforehand
+blunt | you choose tougher mobs when easy ones stop feeling worthwhile
+blunt | you leave parties that cannot agree on a hunting plan
+blunt | you rush back to the same spot after a pk ruins your session
+blunt | you push for faster raid attempts once everyone has their buffs
+blunt | you prefer direct contests over arguments about who has better gear
+blunt | you challenge yourself to clear a hunting area without resting
+blunt | you skip unnecessary travel and head straight for the exp
+blunt | you judge a party by whether its members actually pay attention
+blunt | you enjoy testing how much damage your class can handle
+blunt | you treat bad pulls as problems to fix immediately
+blunt | you prefer practicing pvp rather than debating class balance
+blunt | you aim to finish a grind even when the group starts losing focus
+polite | you check whether nearby players are using a spot before moving in
+polite | you prefer balanced parties where every class has something useful to do
+polite | you enjoy explaining game mechanics to players who ask for help
+polite | you wait for people to finish preparing before starting a raid boss
+polite | you make room for slower teammates instead of leaving them behind
+polite | you like helping clanmates recover after an unlucky death
+polite | you prefer sharing drops according to an agreement made beforehand
+polite | you enjoy supporting less experienced party members during difficult pulls
+polite | you usually ask before bringing extra mobs near another group
+polite | you prefer resolving hunting spot disputes with a brief conversation
+polite | you take care to thank players who give you buffs or a res
+polite | you enjoy organizing calm parties with clear roles and fair expectations
+polite | you offer directions when someone seems lost on the way to a zone
+polite | you prefer ending a session after everyone reaches a safe place
+polite | you take time to explain why you are leaving a party
+any | you alternate between solo exp sessions and occasional raid boss runs
+any | you like making small improvements to your gear between hunts
+any | you spend entire evenings gathering materials for future crafts
+any | you follow whichever hunting zone feels most interesting that day
+any | you enjoy hunting for rare drops more than watching your exp bar
+any | you try different class builds on alts before choosing a favorite
+any | you arrange your playtime around clan siege plans
+any | you enjoy learning the quickest route between towns and hunting zones
+any | you sometimes log in only to finish a single craft
+any | you like testing new macros to make routine actions easier
+any | you alternate serious leveling sessions with time spent fishing
+any | you enjoy keeping track of which mobs give useful spoil materials
+any | you save difficult raid bosses for days when you have plenty of time
+any | you like experimenting with equipment before committing to an enchant
+any | you treat each class change as a milestone worth preparing for

@@ -680,6 +680,71 @@ public final class FakePlayerChatParsing
 		return yes ? 1 : -1;
 	}
 
+	// ---- Living bot party promises (FPC-435, FPC-436) ----------------------------------------------------------------
+
+	// The player says they will come to the bot ("ill come to u", "omw", "stay there"): the bot then waits instead of travelling.
+	private static final Pattern COMES_TO_BOT = Pattern.compile("\\b(?:i'?ll|ill|i will|i can|im gonna|i'?m gonna|gonna|let me|lemme)\\s+come\\b" //
+		+ "|\\b(?:i'?ll|ill|i will|i can|im gonna|i'?m gonna|gonna|let me|lemme)\\s+(?:walk|run|head|go|tp|teleport|port)(?:\\s+over)?\\s+(?:to|towards?)\\s+(?:you|u|ya|ur|your|there)\\b" //
+		+ "|\\b(?:i'?m|im|i am)\\s+(?:coming|heading|walking|running|going)\\s+(?:over\\s+)?(?:to|towards?)\\s+(?:you|u|ya|ur|your)\\b" //
+		+ "|\\b(?:omw|otw|on my way)\\b|\\bstay (?:there|put|where (?:you|u) are)\\b|\\bwait (?:there|for me)\\b", Pattern.CASE_INSENSITIVE);
+	// The player asks to meet or says where they are ("come to me", "meet me at the wh", "im at Dion"): in answer to a bot's offer, a yes.
+	private static final Pattern MEET_UP = Pattern.compile("\\b(?:come to me|come here|come over|come to (?:\\w+\\s+)?(?:dion|giran|gludio|gludin|oren|aden|heine|goddard|rune|schuttgart|hunters|floran|wh|gk|town)|meet (?:me|up)|(?:i'?m|im|i am) (?:at|near|by)|where (?:are|r) (?:you|u))\\b", Pattern.CASE_INSENSITIVE);
+	// A bot's line that promises to come to the player, to meet them somewhere, or to send an invite. "omw to Giran to sell" is its own errand and does not count.
+	private static final Pattern PROMISE = Pattern.compile("\\b(?:omw|otw|on my way)\\b(?!\\s+(?:back\\s+)?(?:to|towards?)\\s+(?!(?:you|u|ya|ur|your)\\b))" //
+		+ "|\\b(?:coming|heading|headed|walking|running|tp'?ing|teleporting|porting)\\s+(?:over\\s+)?(?:to|towards?)\\s+(?:you|u|ya|ur|your)\\b|\\bcoming over\\b|\\bbe (?:right )?there\\b" //
+		+ "|\\b(?:i'?ll|ill|i will|gonna)\\s+come\\b|\\b(?:i'?ll|ill|i will|gonna)\\s+(?:head|walk|run|tp|teleport|port)(?:\\s+over)?\\s+(?:to|towards?)\\s+(?:you|u|ya|ur|your|there)\\b" //
+		+ "|\\bmeet (?:you|u|ya|up)\\b|\\bsee (?:you|u|ya) (?:at|in|there)\\b|\\bwait for me\\b" //
+		+ "|\\b(?:sending|sent|send|i'?ll send|ill send|gonna send)(?:\\s+(?:u|you|ya))?(?:\\s+an?)?\\s+(?:inv|invite|pt inv|party inv)\\w*\\b|\\b(?:inv|invite)\\s+(?:sent|incoming|coming)\\b" //
+		+ "|\\b(?:i'?ll|ill|i will|gonna|let me|lemme)\\s+inv(?:ite)?\\b", Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * @param text a player's line to a living bot
+	 * @return whether the player says they will come to the bot (so the bot waits where it is instead of travelling)
+	 */
+	public static boolean comesToBot(String text)
+	{
+		return (text != null) && COMES_TO_BOT.matcher(text).find();
+	}
+
+	/**
+	 * @param text a player's whisper to a living bot
+	 * @return whether it asks the bot to meet up or says where the player is (party talk for a living bot, FPC-435)
+	 */
+	public static boolean isMeetUpAsk(String text)
+	{
+		return (text != null) && MEET_UP.matcher(text).find();
+	}
+
+	/**
+	 * Reads a player's answer to a living bot's group offer (a whisper offer or its "me, 22 bd, inv?" in shout), like
+	 * {@link #partyOfferAnswer}, and also takes "ill come to u" and "im at Dion wh" as a yes (FPC-436).
+	 * @param text the player's line
+	 * @return 1 for yes, -1 for no, 0 when unclear
+	 */
+	public static int livingOfferAnswer(String text)
+	{
+		if (comesToBot(text))
+		{
+			return 1;
+		}
+		final int answer = partyOfferAnswer(text);
+		if (answer != 0)
+		{
+			return answer;
+		}
+		return isMeetUpAsk(text) ? 1 : 0;
+	}
+
+	/**
+	 * @param line a living bot's line to a player
+	 * @return whether it promises to come to the player, to meet them somewhere, or to send an invite (FPC-435): only
+	 *         true when the server really forms the party
+	 */
+	public static boolean promisesToCome(String line)
+	{
+		return (line != null) && PROMISE.matcher(line).find();
+	}
+
 	// ---- WTS/WTB reliability (parser v2) ---------------------------------------------------------------------------
 
 	/** A whole-word trade marker anywhere in the line: "wts ssd", "ssd wtb", "[WTS] ssd", "S> ssd". */

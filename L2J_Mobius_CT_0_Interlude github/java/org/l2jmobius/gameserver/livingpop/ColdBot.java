@@ -72,6 +72,8 @@ public class ColdBot
 	private volatile BotTraits _traits; // its personality, saved in stats_json; rolled from its id the first time it is asked for
 	private final PartyHistory _partners = new PartyHistory(); // who it partied with, saved in stats_json
 	private final ClanLife _clanLife = new ClanLife(); // its time in clans (joined, left, mood), saved in stats_json
+	private final ShoutLog _shouts = new ShoutLog(); // what it last shouted about and its shout cooldowns, saved in stats_json
+	private final Relationships _relationships = new Relationships(); // what it remembers about real players, saved in its own column (relationships)
 	private volatile long _soulshots;
 	private volatile int _arrowItem; // the arrows it carries for its bow (0 = none)
 	private volatile long _arrows;
@@ -144,6 +146,11 @@ public class ColdBot
 	private volatile String _petRun; // its pet quest as ColdQuest.State text ("done" once it has its pet, null before), kept with the counters
 	private volatile String _sideRun; // a quest it took for its own reward (not a class change or its pet) as ColdQuest.State text, or null; kept with the counters
 	private volatile String _questsDone = ""; // the one-time side quests it has finished, "q;q;q", kept with the counters
+	private volatile String _questStall; // the walked quest step whose hunt it is timing (kind and ColdQuest.State text), or null (FPC-434); kept with the counters
+	private volatile long _questStallMs; // hunting time spent on that step without it moving
+	private volatile long _questSkipAt; // a stalled quest it no longer walks: when it finishes on the timer (sim time), 0 for none
+	private volatile String _dryZone; // the zone it has hunted without a kill (FPC-438), or null; kept with the counters
+	private volatile long _dryMs; // its hunting time there since its last kill
 	private final Map<Integer, Long> _questItems = new LinkedHashMap<>(); // quest reward items (id -> count) waiting for the live character of a hot bot (holdQuestItem); not saved
 
 	/** @return the death factor of the virtual party the bot hunts in, 0 when it hunts alone (not saved) */
@@ -1189,6 +1196,61 @@ public class ColdBot
 		_questRun = questRun;
 	}
 
+	/** @return the walked quest step whose hunt it is timing (FPC-434), or null */
+	public String getQuestStall()
+	{
+		return _questStall;
+	}
+
+	/** @return the hunting time spent on that step without it moving */
+	public long getQuestStallMs()
+	{
+		return _questStallMs;
+	}
+
+	/**
+	 * @param step the step it is timing, or null
+	 * @param ms the hunting time on it so far
+	 */
+	public void setQuestStall(String step, long ms)
+	{
+		_questStall = step;
+		_questStallMs = Math.max(0L, ms);
+	}
+
+	/** @return when a stalled quest it no longer walks finishes on the timer (sim time), 0 for none */
+	public long getQuestSkipAt()
+	{
+		return _questSkipAt;
+	}
+
+	public void setQuestSkipAt(long at)
+	{
+		_questSkipAt = Math.max(0L, at);
+	}
+
+	/** @return the zone it has hunted without a kill (FPC-438), or null */
+	public String getDryZone()
+	{
+		return _dryZone;
+	}
+
+	/** @return its hunting time in that zone since its last kill */
+	public long getDryMs()
+	{
+		return _dryMs;
+	}
+
+	/**
+	 * @param zone the zone it hunts without a kill, or null
+	 * @param ms its hunting time there since its last kill
+	 */
+	public void setDry(String zone, long ms)
+	{
+		_dryZone = zone;
+		_dryMs = Math.max(0L, ms);
+	}
+
 	/** @return its class-change quest in progress, or null */
 	public ClassPath.Quest getQuest()
 	{
@@ -1418,9 +1480,13 @@ public class ColdBot
 		{
 			extra.append(",\"clan\":").append(_clanLife.toJson());
 		}
-		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0))
+		if (_shouts.isSeen())
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "")  + "}");
+			extra.append(",\"shouts\":").append(_shouts.toJson());
+		}
+		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0))
+		{
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "")  + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
 	}
@@ -1451,6 +1517,7 @@ public class ColdBot
 		_traits = null;
 		_partners.clear();
 		_clanLife.clear();
+		_shouts.loadJson(null);
 		if ((statsJson == null) || statsJson.isBlank())
 		{
 			return;
@@ -1463,6 +1530,7 @@ public class ColdBot
 				_traits = BotTraits.fromJson(root.get("traits")); // null when missing: rolled again from the id, the same traits
 				_partners.loadJson(root.get("partners"));
 				_clanLife.loadJson(root.get("clan"));
+				_shouts.loadJson(root.get("shouts"));
 			}
 			if ((parsed instanceof Map<?, ?> root) && (root.get("counters") instanceof Map<?, ?> counters))
 			{
@@ -1523,6 +1591,20 @@ public class ColdBot
 				{
 					_sideRun = sideRun;
 				}
+				if (counters.get("questStall") instanceof String stall)
+				{
+					_questStall = stall;
+					_questStallMs = (counters.get("questStallMs") instanceof Number stallMs) ? Math.max(0L, stallMs.longValue()) : 0L;
+				}
+				if (counters.get("questSkipAt") instanceof Number skipAt)
+				{
+					_questSkipAt = Math.max(0L, skipAt.longValue());
+				}
+				if (counters.get("dryZone") instanceof String dry)
+				{
+					_dryZone = dry;
+					_dryMs = (counters.get("dryMs") instanceof Number dryMs) ? Math.max(0L, dryMs.longValue()) : 0L;
+				}
 				if (counters.get("questsDone") instanceof String done)
 				{
 					_questsDone = done;
@@ -1574,6 +1656,40 @@ public class ColdBot
 	public PartyHistory getPartners()
 	{
 		return _partners;
+	}
+
+	/** @return what it last shouted about and its shout cooldowns, saved with it */
+	public ShoutLog getShouts()
+	{
+		return _shouts;
+	}
+
+	/** @return what it remembers about the real players it dealt with (FPC-407), saved in its row */
+	public Relationships getRelationships()
+	{
+		return _relationships;
+	}
+
+	/**
+	 * Loads the {@code relationships} column value. Unreadable content is ignored (the bot starts remembering nobody) so it
+	 * never blocks loading the bot.
+	 * @param json the stored value, or null
+	 */
+	public void loadRelationships(String json)
+	{
+		Object parsed = null;
+		if ((json != null) && !json.isBlank())
+		{
+			try
+			{
+				parsed = Json.parse(json);
+			}
+			catch (Exception e)
+			{
+				parsed = null;
+			}
+		}
+		_relationships.loadJson(parsed);
 	}
 
 	/** @return its real clan's id, 0 for none */

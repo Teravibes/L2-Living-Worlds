@@ -42,6 +42,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Predicate;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -93,6 +94,7 @@ import org.l2jmobius.gameserver.model.effects.EffectType;
 import org.l2jmobius.gameserver.model.skill.AbnormalType;
 import org.l2jmobius.gameserver.model.skill.BuffInfo;
 import org.l2jmobius.gameserver.model.skill.Skill;
+import org.l2jmobius.gameserver.model.stats.Formulas;
 import org.l2jmobius.gameserver.model.skill.targets.TargetType;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
 import org.l2jmobius.gameserver.modules.ModuleSupport;
@@ -524,6 +526,7 @@ public class PhantomPartyManager
 		// A member that reaches its owner its own way while far (a Living Population bot travelling on the clock): true
 		// while it is still on the way, and the party behavior (follow, assist, catch-up teleport) stands aside.
 		BiPredicate<Player, Player> travel;
+		boolean livingParty; // a Living Population bot in a party of living bots: the owner is the living leader, not a player
 		long pendingSince; // spawn time; despawn if never invited within RECRUIT_TIMEOUT
 		boolean olympiadHeld; // waiting while the owner is in an Olympiad match; rejoins the owner's party after it
 		long graceUntil;
@@ -1073,7 +1076,7 @@ public class PhantomPartyManager
 	public Player getRecruitOwner(Player member)
 	{
 		final Member state = (member != null) ? _members.get(member.getObjectId()) : null;
-		return ((state != null) && state.partied) ? state.owner : null;
+		return ((state != null) && state.partied && !state.livingParty) ? state.owner : null; // a living leader is no player to credit
 	}
 
 	/**
@@ -1216,6 +1219,84 @@ public class PhantomPartyManager
 	}
 
 	/**
+	 * Runs this party AI for a hot Living Population bot in a party of living bots, the living leader as its owner (it is
+	 * already in the leader's game party; see {@link PhantomManager#livingPartyAi}). The leader keeps its own hunter logic
+	 * and waits for its members like an autopilot leader. Nothing is said in chat (no player hears it). On release the bot
+	 * goes back to its own life and {@code afterRelease} runs. Calling it again with a new leader moves the bot over.
+	 * @return whether the party AI drives the bot now
+	 */
+	public boolean joinLivingBotParty(Player leader, Player member, Runnable afterRelease)
+	{
+		synchronized (member)
+		{
+			return joinLivingBotPartyLocked(leader, member, afterRelease);
+		}
+	}
+
+	private boolean joinLivingBotPartyLocked(Player leader, Player member, Runnable afterRelease)
+	{
+		final Member existing = _members.get(member.getObjectId());
+		if (existing != null)
+		{
+			if (existing.livingParty)
+			{
+				existing.owner = leader; // the party's leader changed
+			}
+			return existing.livingParty;
+		}
+		if (!member.isInParty() || (member.getParty() != leader.getParty()) || PhantomManager.getInstance().isRecruited(member))
+		{
+			return false; // a player's recruit (taken between the sync's look and now) stays the player's
+		}
+		if (member.calculateDistance2D(leader) > CATCHUP_TP_RANGE)
+		{
+			return false; // not on the leader yet: the follow would teleport it there for free; it walks in on its own first
+		}
+		Member state = null;
+		try
+		{
+			final PartyRole role = PhantomManager.getInstance().adoptFriendForParty(member);
+			if (role == null)
+			{
+				return false;
+			}
+			state = new Member(member, role);
+			state.owner = leader;
+			state.partied = true;
+			state.livingParty = true;
+			state.afterRelease = lastSeen -> afterRelease.run();
+			parkPanicButtons(state);
+			PhantomPlaystyleEngine.parkAutoSkills(member, state.play, role.name()); // the playstyle engine owns offensive casting, like any recruit
+			_members.put(member.getObjectId(), state);
+		}
+		catch (Exception e)
+		{
+			// Half adopted: undo it the way a release does, so the bot goes back to its own hunt instead of standing idle.
+			LOGGER.log(Level.WARNING, "PhantomPartyManager: could not hand " + member.getName() + " to its living party's AI", e);
+			if (state != null)
+			{
+				restoreAutoSkills(state);
+			}
+			PhantomManager.getInstance().despawnRecruit(member);
+			afterRelease.run();
+			return false;
+		}
+		ensureFollow(state);
+		startTicking();
+		return true;
+	}
+
+	/** Lets a living bot out of its living party's AI at once (it is cooling, or a player's invite takes it). */
+	public void leaveLivingBotParty(Player member)
+	{
+		final Member state = _members.get(member.getObjectId());
+		if ((state != null) && state.livingParty)
+		{
+			release(state, false);
+		}
+	}
+
+	/**
 	 * Binds a party companion (a real player's own character that {@link PhantomManager#addCompanion} just brought into
 	 * the world) into the owner's party with the full recruited-member AI. Same path as a town fake, with nothing to
 	 * restore afterwards: the release despawns it, and PhantomManager saves it instead of deleting it.
@@ -1232,9 +1313,9 @@ public class PhantomPartyManager
 	public String handleWhisper(Player owner, Player member, String message)
 	{
 		final Member state = _members.get(member.getObjectId());
-		if ((state == null) || (owner == null) || (message == null))
+		if ((state == null) || (owner == null) || (message == null) || state.livingParty)
 		{
-			return null;
+			return null; // a living party's member takes no orders: it is no player's recruit
 		}
 		if (!tryCommand(state, owner, message, true)) // a whisper is always addressed to this one member
 		{
@@ -2324,7 +2405,7 @@ public class PhantomPartyManager
 	/** Speaks a member reply after a short human-like pause, on party chat if partied else a whisper. */
 	private void deliver(Member state, String text)
 	{
-		if ((text == null) || text.isEmpty())
+		if ((text == null) || text.isEmpty() || state.livingParty)
 		{
 			return;
 		}
@@ -2369,6 +2450,10 @@ public class PhantomPartyManager
 	 */
 	private void speakEvent(Member state, boolean asShout, String situation, String fallback)
 	{
+		if (state.livingParty)
+		{
+			return; // a party of living bots has no player to talk to: no brain call, no chat
+		}
 		final int memberId = state.npc.getObjectId();
 		final String ownerName = (state.owner != null) ? state.owner.getName() : "";
 		final PartyRole role = state.role;
@@ -2779,6 +2864,12 @@ public class PhantomPartyManager
 		final Player npc = state.npc;
 		final Player owner = state.owner;
 
+		// A living party is the bots' own: the AI lets go as soon as the bot or its leader leaves it or goes about its own life.
+		if (state.livingParty && !PhantomManager.getInstance().livingPartyHolds(npc, owner))
+		{
+			release(state, false);
+			return false;
+		}
 		if (!isPartiedWith(state) && state.expelled)
 		{
 			// The leader kicked it: leave as before, without trying to put it back.
@@ -2860,9 +2951,9 @@ public class PhantomPartyManager
 		}
 		// Cast watchdog: a clientless caster can wedge with its casting flag stuck; abort an over-long cast so the
 		// member recovers instead of freezing (stops buffing/healing AND following). The limit tracks the LIVE skill's
-		// own expected duration (hit + cool time is the pre-haste ceiling; casting speed only shortens it) plus a
-		// margin, floored at 6s - so a legitimate slow cast (base Resurrection 6s, Group/Greater Group Heal 7s) runs
-		// to completion instead of being aborted at a flat 6s, while a truly stuck flag (which never clears) still trips.
+		// own expected duration at the member's real casting speed (a caster below 333 casts slower than the skill's
+		// base time, FPC-437) plus a margin, floored at 6s - so a legitimate slow cast (base Resurrection 6s, Greater
+		// Group Heal 7s, any heal from a slow caster) runs to completion, while a truly stuck flag (which never clears) still trips.
 		if (npc.isCastingNow())
 		{
 			if (state.castSince == 0)
@@ -2872,7 +2963,7 @@ public class PhantomPartyManager
 			else
 			{
 				final Skill casting = npc.getLastSkillCast();
-				final long limit = (casting == null) ? CAST_WATCHDOG_FLOOR_MS : Math.max(CAST_WATCHDOG_FLOOR_MS, casting.getHitTime() + casting.getCoolTime() + CAST_WATCHDOG_MARGIN_MS);
+				final long limit = (casting == null) ? CAST_WATCHDOG_FLOOR_MS : Math.max(CAST_WATCHDOG_FLOOR_MS, castDuration(npc, casting) + CAST_WATCHDOG_MARGIN_MS);
 				if ((now - state.castSince) > limit)
 				{
 					npc.abortCast();
@@ -2952,6 +3043,15 @@ public class PhantomPartyManager
 			}
 		}
 
+		// In a fight, every member (healers and buffers too) drinks the speed potions it carries when nothing better
+		// holds the slot. A potion does not use the cast bar, so the tick goes on.
+		// A pure healer never auto attacks and may never be hit, so its own combat flag stays off through a whole fight:
+		// the party's fight counts too (the owner fighting, a raid engaged, or a monster on the party).
+		if (npc.isInCombat() || ((state.owner != null) && state.owner.isInCombat()) || raidEngaged(state) || ((state.role.mage || state.isSupport()) && partyUnderAttack(state)))
+		{
+			drinkCombatPotions(state);
+		}
+
 		if (state.isSupport())
 		{
 			supportTick(state, now);
@@ -2961,6 +3061,16 @@ public class PhantomPartyManager
 			combatTick(state);
 		}
 		return true;
+	}
+
+	/**
+	 * @return how long this cast really takes: the skill's hit and cool time at the caster's own casting or attack speed,
+	 *         never less than the base time (a slow caster takes longer than the base, FPC-437)
+	 */
+	private static long castDuration(Player npc, Skill skill)
+	{
+		final int base = skill.getHitTime() + skill.getCoolTime();
+		return Math.max(base, Formulas.calcAtkSpd(npc, skill, base));
 	}
 
 	/**
@@ -3773,7 +3883,7 @@ public class PhantomPartyManager
 			stopServitorCombat(npc);
 			return true;
 		}
-		commandServitor(state, focus); // a summoner's servitor respects its master's hold-fire gate
+		commandServitor(state, focus); // a servitor or pet respects its master's hold-fire gate
 		if (castsSpells(state))
 		{
 			// A nuker casts from range - it must NEVER be given a physical ATTACK intention (that walked a caster into
@@ -3972,6 +4082,10 @@ public class PhantomPartyManager
 		{
 			return; // a Living Population summoner carries the crystals it bought (cold sim 4.0); nobody tops it up
 		}
+		if (PhantomManager.getInstance().isCompanion(npc))
+		{
+			return; // FPC-409: a companion is a real saved character; it summons only with the crystals it carries
+		}
 		for (int itemId : PhantomServitorRules.CRYSTAL_ITEMS)
 		{
 			if (npc.getInventory().getInventoryItemCount(itemId, -1) < SERVITOR_CRYSTAL_LOW)
@@ -4026,9 +4140,9 @@ public class PhantomPartyManager
 		{
 			return false;
 		}
-		if ((state.buffedPetOid != pet.getObjectId()) && !PhantomManager.getInstance().isLivingPopulation(npc))
+		if ((state.buffedPetOid != pet.getObjectId()) && !PhantomManager.getInstance().isLivingPopulation(npc) && !PhantomManager.getInstance().isCompanion(npc))
 		{
-			// A Living Population bot's servitor gets only the buffs its owner casts (no free kit).
+			// A Living Population bot's or an .alt companion's servitor gets only the buffs that are cast on it (no free kit, FPC-411).
 			state.buffedPetOid = pet.getObjectId();
 			PhantomBuffs.applyFullBuffsToServitor(pet); // same kit a spawned phantom gets, for every new servitor
 		}
@@ -4066,17 +4180,41 @@ public class PhantomPartyManager
 		return false;
 	}
 
-	/** Sends a summoner's servitor at the member's focus, and now and then has it use one of its own damage skills. */
+	/** Summons that never attack on command (Summon.PASSIVE_SUMMONS, private there). */
+	private static final java.util.Set<Integer> PASSIVE_SUMMONS = java.util.Set.of(12564, 12621, 14702, 14703, 14704, 14705, 14706, 14707, 14708, 14709, 14710, 14711, 14712, 14713, 14714, 14715, 14716, 14717, 14718, 14719, 14720, 14721, 14722, 14723, 14724, 14725, 14726, 14727, 14728, 14729, 14730, 14731, 14732, 14733, 14734, 14735, 14736);
+
+	/**
+	 * The checks a player's own attack order goes through (Summon.canAttack), without the owner's target: a passive summon,
+	 * a hungry pet that no longer obeys, or a pet more than 20 levels above its owner is not sent in.
+	 */
+	private static boolean mayAttack(Summon pet, Player owner)
+	{
+		return !PASSIVE_SUMMONS.contains(pet.getId()) && !pet.isBetrayed() && !(pet.isPet() && ((pet.getLevel() - owner.getLevel()) > 20));
+	}
+
+	/**
+	 * Sends the member's servitor or pet at its focus. A servitor also uses one of its own damage skills now and then.
+	 * A pet (an .alt's wolf, hatchling or strider) used to be left out, so it only followed in assist and camp mode
+	 * while free hunt (AutoPlay) sent it in.
+	 */
 	private void commandServitor(Member state, Monster focus)
 	{
 		final Summon pet = state.npc.getSummon();
-		if ((pet == null) || !pet.isServitor() || pet.isDead() || (focus == null) || focus.isDead() || pet.isCastingNow())
+		if ((pet == null) || pet.isDead() || (focus == null) || focus.isDead() || pet.isCastingNow())
+		{
+			return;
+		}
+		if (!mayAttack(pet, state.npc))
 		{
 			return;
 		}
 		if ((pet.getAI().getIntention() != Intention.ATTACK) || (pet.getAI().getAttackTarget() != focus))
 		{
 			pet.doSummonAttack(focus);
+		}
+		if (!pet.isServitor())
+		{
+			return; // a pet fights with its normal attack only
 		}
 		final long now = System.currentTimeMillis();
 		if ((now - state.lastServitorSkillAt) < PhantomServitorRules.SERVITOR_SKILL_GAP_MS)
@@ -4100,6 +4238,47 @@ public class PhantomPartyManager
 				}
 			}
 		}
+	}
+
+	/**
+	 * Drinks the attack speed or casting speed potions the member carries, when one beats what holds that slot (Haste,
+	 * Chant of Fury, Acumen, a potion drunk earlier). See {@link PhantomCombatPotions}.
+	 */
+	private void drinkCombatPotions(Member state)
+	{
+		final Player npc = state.npc;
+		// The same state checks UseItem makes for a player: potions are a simultaneous cast, which skips Player.useMagic's own.
+		if (npc.isDead() || npc.isAlikeDead() || npc.isInsideZone(ZoneId.PEACE) || npc.isStunned() || npc.isParalyzed() || npc.isSleeping() || npc.isAfraid())
+		{
+			return;
+		}
+		final boolean physical = PhantomManager.usesPhysicalAttacks(npc, state.role.mage);
+		final boolean caster = state.role.mage;
+		final List<Integer> ids = PhantomCombatPotions.pick(physical, caster, heldLevel(npc, AbnormalType.ATTACK_TIME_DOWN), heldLevel(npc, AbnormalType.CASTING_TIME_DOWN), id ->
+		{
+			final Item potion = npc.getInventory().getItemByItemId(id);
+			return (potion != null) && (potion.getCount() > 0) && (potion.getEtcItem() != null) && (npc.getItemRemainingReuseTime(potion.getObjectId()) <= 0);
+		});
+		for (int id : ids)
+		{
+			final Item potion = npc.getInventory().getItemByItemId(id);
+			final IItemHandler handler = ((potion == null) || !npc.getInventory().canManipulateWithItemId(id) || !potion.getTemplate().checkCondition(npc, npc, false)) ? null : ItemHandler.getInstance().getHandler(potion.getEtcItem());
+			if (handler != null)
+			{
+				dbg("POTION " + npc.getName() + " drinks " + potion.getName());
+				if (handler.onItemUse(npc, potion, false) && (potion.getReuseDelay() > 0))
+				{
+					npc.addTimeStampItem(potion, potion.getReuseDelay()); // the item's own reuse, as UseItem records it for a player
+				}
+			}
+		}
+	}
+
+	/** @return the abnormal level of the effect holding {@code type} on {@code npc}, 0 when none does */
+	private static int heldLevel(Player npc, AbnormalType type)
+	{
+		final BuffInfo info = npc.getEffectList().getBuffInfoByAbnormalType(type);
+		return (info == null) ? 0 : info.getSkill().getAbnormalLevel();
 	}
 
 	/** "summon me": remember who to bring; {@link #serveSummonFriend} carries it out when the cast can land. */
@@ -5489,7 +5668,8 @@ public class PhantomPartyManager
 			return false;
 		}
 		// A recruited phantom's D crystals are topped up; a Living Population knight carries what it bought (cold sim 4.0).
-		final boolean freeCrystals = !(PhantomManager.livingBuysCrystals() && PhantomManager.getInstance().isLivingPopulation(npc));
+		// FPC-409: a companion is a real saved character, so it never gets free crystals either.
+		final boolean freeCrystals = !(PhantomManager.livingBuysCrystals() && PhantomManager.getInstance().isLivingPopulation(npc)) && !PhantomManager.getInstance().isCompanion(npc);
 		return summonMissingCubic(npc, wanted, state.urgentCubic, npc.isAttackingNow() || underAttack(npc), freeCrystals, skillId ->
 		{
 			if (state.urgentCubic == skillId)
@@ -5505,7 +5685,7 @@ public class PhantomPartyManager
 	 * @param wanted its wanted cubic summon skills, in order (at most {@link #cubicLimit} of them count)
 	 * @param urgent the summon the leader just asked for, 0 for none: it is cast even while something is hitting the caster
 	 * @param busy something is hitting the caster or it is attacking: plain upkeep waits
-	 * @param freeCrystals a recruited member's D crystals are topped up for free when it runs short; a Living Population hunter carries what it bought, and waits without them
+	 * @param freeCrystals a recruited member's D crystals are topped up for free when it runs short; a Living Population hunter or an .alt companion carries what it has, and waits without them
 	 * @param present called with each wanted cubic found already out
 	 * @param cast casts the summon (the target is set to the caster first); its result is not read, as before
 	 * @return {@code true} if the caster is busy with a summon this tick
@@ -7699,7 +7879,7 @@ public class PhantomPartyManager
 			{
 				return member; // a fallen human - top priority
 			}
-			if ((botCorpse == null) && _members.containsKey(member.getObjectId()))
+			if ((botCorpse == null) && (_members.containsKey(member.getObjectId()) || (state.livingParty && (member == state.owner))))
 			{
 				botCorpse = member; // a fallen recruited member - raise once no human needs it
 			}
@@ -9036,13 +9216,7 @@ public class PhantomPartyManager
 			final List<Skill> list = new ArrayList<>();
 			for (Skill skill : state.npc.getAllSkills())
 			{
-				if (skill.isPassive() || skill.isToggle() || !skill.isActive() || skill.isDebuff())
-				{
-					continue;
-				}
-				// Skip anything that heals - a continuous group heal/HoT (e.g. the Elder's) otherwise leaks into the
-				// buff list and gets recast on cooldown "for no reason", looking like a constant group-heal spam.
-				if (skill.isContinuous() && (skill.getEffectPoint() >= 0) && !isHealId(skill.getId()) && !skill.hasEffectType(EffectType.HEAL, EffectType.CPHEAL, EffectType.MANAHEAL_PERCENT))
+				if (isBuffSkill(skill))
 				{
 					list.add(skill);
 				}
@@ -9051,6 +9225,68 @@ public class PhantomPartyManager
 			state.buffs = ModuleSupport.buffs(state.npc, list);
 		}
 		return state.buffs;
+	}
+
+	/**
+	 * Whether a party support counts {@code skill} as a buff: kept up in upkeep and cast on a "buff" or "give me X" request.
+	 * Anything that heals is left out, so a continuous group heal or HoT (the Elder's) is not recast on cooldown like a buff.
+	 */
+	private static boolean isBuffSkill(Skill skill)
+	{
+		if (skill.isPassive() || skill.isToggle() || !skill.isActive() || skill.isDebuff())
+		{
+			return false;
+		}
+		return skill.isContinuous() && (skill.getEffectPoint() >= 0) && !isHealId(skill.getId()) && !skill.hasEffectType(EffectType.HEAL, EffectType.CPHEAL, EffectType.MANAHEAL_PERCENT);
+	}
+
+	/**
+	 * Whether a recruited party member would use {@code skill} when asked in party chat, with the same rules the request
+	 * handling uses: a support class answers "buff" / "give me X" with any buff it knows (before module buff filters),
+	 * "heal me" with its single target heals, raises the fallen with Resurrection and refills MP with Recharge; any class
+	 * answers "summon" with Summon Friend and "cubic" with its cubic skills. For modules that list the skills an AI can use.
+	 * Automatic support (cleanse, group heal) is not a chat request and is not included.
+	 * @param member the party member (a recruit, or a character that would join as one)
+	 * @param skill the skill to check
+	 * @return {@code true} if the member knows the skill and a chat request can make it cast it
+	 */
+	public static boolean isRequestSkill(Player member, Skill skill)
+	{
+		if ((member == null) || (skill == null) || (member.getKnownSkill(skill.getId()) == null))
+		{
+			return false;
+		}
+		final int id = skill.getId();
+		if ((id == PhantomServitorRules.SUMMON_FRIEND) || CUBIC_BY_SKILL.containsKey(id))
+		{
+			return true;
+		}
+		final Member recruit = getInstance()._members.get(member.getObjectId());
+		final PartyRole role = (recruit != null) ? recruit.role : PhantomManager.roleForClass(member.getPlayerClass());
+		if (!role.isSupport())
+		{
+			return false;
+		}
+		if ((id == RES_SKILL_ID) || (id == RECHARGE_ID) || isBuffSkill(skill))
+		{
+			return true;
+		}
+		for (int[] kit : new int[][]
+		{
+			FAST_HEAL_PRIORITY,
+			STRONG_HEAL_PRIORITY,
+			LIGHT_HEAL_PRIORITY
+		})
+		{
+			for (int healId : kit)
+			{
+				if (healId == id)
+				{
+					return true; // "heal me" uses the fast heal, else any affordable light, fast or strong heal
+				}
+			}
+		}
+		return false;
 	}
 
 	/** Every buff the support knows, ignoring module buff filters (an explicit request from the player). */
@@ -9573,7 +9809,7 @@ public class PhantomPartyManager
 		}
 		try
 		{
-			if (npc.isInParty())
+			if (npc.isInParty() && !state.livingParty) // a living party's game party is the module's to change (HotColdHandoff)
 			{
 				npc.getParty().removePartyMember(npc, PartyMessageType.LEFT);
 			}

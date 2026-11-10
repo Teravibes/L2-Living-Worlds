@@ -1,0 +1,41 @@
+# lines/mood.new.txt
+warm | hey there
+warm | hiya, whats up?
+warm | oh hi :)
+warm | hello hello
+warm | heya, u ok?
+warm | yo, first time we talk?
+warm | hi, im here
+warm | hey, didnt see u there
+quiet | hi
+quiet | yeah?
+quiet | hey
+quiet | sup
+quiet | hm?
+quiet | hello
+quiet | im here
+quiet | ok?
+blunt | what now?
+blunt | spit it out
+blunt | yeah what
+blunt | im busy rn
+blunt | make it quick
+blunt | u want something?
+blunt | not in the mood
+blunt | get to it
+polite | hello, can i help?
+polite | greetings
+polite | hi, go ahead
+polite | hello there :)
+polite | yes, please?
+polite | hello, im listening
+polite | how may i help?
+polite | hi, what is it?
+any | yo
+any | who's this?
+any | just saw ur whisper
+any | one sec
+any | what's going on?
+any | uh, hello?
+any | was afk, back now
+any | sry, distracted

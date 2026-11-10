@@ -1,0 +1,41 @@
+# lines/gossip.partner.txt
+warm | {other} is super easy to party with :)
+warm | we got great exp when {other} joined
+warm | {other} kept the whole group laughing lol
+warm | that hunt with {other} went so smoothly
+warm | {other} never complains about a short break
+warm | my favorite thing is how {other} watches aggro
+warm | {other} makes long grinds feel short
+warm | had fun sharing drops with {other}
+quiet | {other} plays well
+quiet | solid party member
+quiet | {other} knows pulls
+quiet | good pace
+quiet | trust {other}
+quiet | calm in fights
+quiet | {other} stays focused
+quiet | no problems there
+blunt | {other} actually listens when we say stop
+blunt | most ppl panic, {other} doesnt
+blunt | {other} doesnt waste time arguing over loot
+blunt | id rather hunt with {other} than random fools
+blunt | {other} knows not to overpull
+blunt | never had to carry {other} through a fight
+blunt | {other} can handle a messy pack of mobs
+blunt | {other} doesnt bail at the first death
+polite | i enjoyed grouping with {other}
+polite | {other} was considerate toward the party
+polite | im impressed by {other}'s teamwork
+polite | {other} made sure everyone was ready
+polite | our hunt was safer with {other} nearby
+polite | {other} handled the group plan very well
+polite | im grateful for {other}'s patience
+polite | {other} contributed consistently throughout
+any | {other} always checks buffs before pulling
+any | in {zone}, {other} knew where to stand
+any | {other} kept track of the respawns
+any | {other} noticed the healer was low on mp
+any | {other} shared exp without drama
+any | {other} picked targets quickly
+any | {other} waited for the slower members
+any | {other} stayed until the last mob was down

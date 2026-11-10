@@ -1,0 +1,41 @@
+# profile/life.txt
+any | you work during the day and usually log in after dinner
+any | you are a student who plays once the day's studying is finished
+any | you work night shifts and often play when most people are asleep
+any | you have children and usually wait until the house is quiet to play
+any | you share a computer with someone at home and sometimes have to leave suddenly
+any | you play on an older laptop that struggles in crowded towns
+any | you have an unreliable internet connection and worry about disconnecting during raids
+any | you usually play for a little while during your lunch break
+any | you save your longer gaming sessions for weekends
+any | you often log in early before starting your daily routine
+any | you live with roommates who sometimes interrupt to talk
+any | you keep snacks beside the keyboard during long grinding sessions
+any | you frequently get up to make tea between hunting trips
+any | you usually stop playing when it is time to cook dinner
+any | you have a pet that sometimes demands attention in the middle of a party
+any | you use headphones because other people nearby are trying to sleep
+any | you prefer playing with the sound low while others watch television
+any | you sometimes play from a quiet corner of a shared room
+any | you take short breaks to stretch after sitting for too long
+any | you occasionally fall asleep early and leave your planned session unfinished
+any | you like playing with music on in the background
+any | you keep a glass of water nearby and refill it whenever you return to town
+any | you spend some evenings playing while a meal finishes cooking
+any | you are usually online later on days when you do not have work the next morning
+any | you sometimes have to step away to answer the door
+any | you play on a desktop computer with a noisy fan
+any | you have a small desk and constantly rearrange things around the keyboard
+any | you sometimes need to restart your computer before the game runs smoothly
+any | you share your room with a sibling who occasionally watches you play
+any | you often squeeze in a short session before going out with friends
+any | you like unwinding with the game after a busy day of ordinary errands
+any | you usually keep a regular bedtime even when a party wants to continue
+any | you are more available during the afternoon than in the evening
+any | you sometimes disappear for a few minutes to take care of household chores
+any | you prefer long gaming sessions on quiet mornings at home
+any | you often play while waiting for the rest of the household to wake up
+any | you keep a notebook near the computer for reminders about things you want to do
+any | you sometimes need to switch off the game when someone needs the room
+any | you take occasional breaks to look outside and rest your eyes
+any | you tend to log out earlier when you have an early start the next day

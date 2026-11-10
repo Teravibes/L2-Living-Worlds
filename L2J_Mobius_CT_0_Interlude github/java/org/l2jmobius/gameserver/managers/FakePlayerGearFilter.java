@@ -64,6 +64,7 @@ public class FakePlayerGearFilter
 	private static volatile Set<Integer> _allowed = null;
 	private static volatile Set<Integer> _obtainable = Set.of();
 	private static volatile int _version = 0;
+	private static volatile boolean _spawnsLoaded = false; // the spawn file has been read to the end (FPC-446)
 
 	private FakePlayerGearFilter()
 	{
@@ -77,6 +78,20 @@ public class FakePlayerGearFilter
 	{
 		_allowed = null;
 		_version++;
+	}
+
+	/** The spawns start (re)loading: until they finish the allow-list is built from part of the merchants and is not {@link #isReady}. */
+	public static synchronized void onSpawnsLoading()
+	{
+		_spawnsLoaded = false;
+		invalidate();
+	}
+
+	/** The spawns finished loading: the allow-list is rebuilt from all of them and may be trusted. */
+	public static synchronized void onSpawnsLoaded()
+	{
+		invalidate(); // first: a reader that sees the flag set never sees an allow-list built before it
+		_spawnsLoaded = true;
 	}
 
 	/** @return the current allow-list generation used by dependent caches. */
@@ -204,10 +219,13 @@ public class FakePlayerGearFilter
 		return (item != null) && allowed().contains(item.getId());
 	}
 
-	/** @return whether the data the allow-list reads is loaded (an allow-list built before is empty and not cached) */
+	/**
+	 * @return whether the data the allow-list reads is loaded: the spawn file was read to the end (FPC-446; while the spawns load, a merchant
+	 *         not spawned yet makes its shop's gear look unobtainable, and a bot's worn piece would be dropped for it) and the list is not empty
+	 */
 	public static boolean isReady()
 	{
-		return !allowed().isEmpty();
+		return _spawnsLoaded && !allowed().isEmpty();
 	}
 
 	/** @return {@code true} if a player can get {@code itemId} (any item, gear or not: a shop, a drop, a recipe, an exchange, a quest). */

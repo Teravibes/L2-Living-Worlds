@@ -100,6 +100,14 @@ public final class PlayerGearRules
 		8763 // Elrokian Trap (a quest tool, no attack)
 	);
 
+	/**
+	 * Gear a clan rank gates (FPC-447): Clan Oath (7850 to 7859, Vassal and up) and Apella (7860 to 7879, Baron and up) carry a
+	 * pledgeClass condition. A bot between hunts buys and "wears" gear without the equip check, and its live character then
+	 * cannot put it on and hunts with bare slots, so no bot gets it. The circlets with a rank gate are hair items, left out anyway.
+	 * PlayerGearRulesTest checks this list against the pledgeClass conditions in the item data.
+	 */
+	public static final Set<Integer> CLAN_RANK_GEAR = Set.of(7850, 7851, 7852, 7853, 7854, 7855, 7856, 7857, 7858, 7859, 7860, 7861, 7862, 7863, 7864, 7865, 7866, 7867, 7868, 7869, 7870, 7871, 7872, 7873, 7874, 7875, 7876, 7877, 7878, 7879);
+
 	/** Armor the data allows on every race but that has no model for some: "Tunic of Mana" is invisible on an Orc mystic. */
 	private static final Set<Integer> NO_MODEL = Set.of(443);
 
@@ -164,7 +172,7 @@ public final class PlayerGearRules
 	 */
 	public static boolean renderSafe(Facts f)
 	{
-		if ((f == null) || f.forNpc() || f.questItem() || !hasRealName(f.name()) || NO_MODEL.contains(f.id()))
+		if ((f == null) || f.forNpc() || f.questItem() || !hasRealName(f.name()) || NO_MODEL.contains(f.id()) || CLAN_RANK_GEAR.contains(f.id()))
 		{
 			return false;
 		}

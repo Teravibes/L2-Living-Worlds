@@ -80,6 +80,7 @@ public class SpawnData implements IXmlReader
 	@Override
 	public void load()
 	{
+		FakePlayerGearFilter.onSpawnsLoading(); // project hook: the gear allow-list is not ready while the merchants' spawns load
 		_spawnTemplates.put(0, "None");
 		if (!DevelopmentConfig.NO_SPAWNS)
 		{
@@ -96,7 +97,7 @@ public class SpawnData implements IXmlReader
 			LOGGER.info(getClass().getSimpleName() + ": " + _spawnCount + " spawns have been initialized!");
 			FermataCatalogs.reload();
 		}
-		FakePlayerGearFilter.invalidate(); // the gear allow-list needs the merchants' spawns: one built before this holds none
+		FakePlayerGearFilter.onSpawnsLoaded(); // the gear allow-list needs the merchants' spawns: one built before this holds none
 	}
 	
 	/**

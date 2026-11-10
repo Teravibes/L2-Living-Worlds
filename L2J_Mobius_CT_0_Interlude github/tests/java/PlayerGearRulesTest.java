@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -140,6 +141,7 @@ public class PlayerGearRulesTest
 		}
 
 		testTestWeapons(items, allowed, gmLists);
+		testClanRankGear(items, allowed);
 		testSources(allowed, obtainable);
 		testNoMerchant(allowed, items);
 		testMerchants();
@@ -151,6 +153,34 @@ public class PlayerGearRulesTest
 		if (failures > 0)
 		{
 			System.exit(1);
+		}
+	}
+
+	/** FPC-447: gear a clan rank gates (a pledgeClass condition) is never bot gear, and the hand list matches the item data. */
+	private static void testClanRankGear(Map<Integer, Facts> items, Set<Integer> allowed) throws Exception
+	{
+		final Set<Integer> gated = new TreeSet<>();
+		final Pattern item = Pattern.compile("<item id=\"(\\d+)\"[^>]*>(.*?)</item>", Pattern.DOTALL);
+		try (java.util.stream.Stream<Path> files = Files.list(DATA.resolve("stats/items")))
+		{
+			for (Path file : files.filter(p -> p.toString().endsWith(".xml")).toList())
+			{
+				final Matcher m = item.matcher(Files.readString(file));
+				while (m.find())
+				{
+					final int id = Integer.parseInt(m.group(1));
+					final Facts f = items.get(id);
+					if (m.group(2).contains("pledgeClass=") && (f != null) && !f.bodyPart().startsWith("HAIR"))
+					{
+						gated.add(id);
+					}
+				}
+			}
+		}
+		check("the clan rank gear list matches the pledgeClass gear in the data (" + gated + ")", gated.equals(new TreeSet<>(PlayerGearRules.CLAN_RANK_GEAR)));
+		for (int id : PlayerGearRules.CLAN_RANK_GEAR)
+		{
+			check("clan rank gear " + id + " is not bot gear", !allowed.contains(id) && !PlayerGearRules.renderSafe(items.get(id)));
 		}
 	}
 
@@ -184,6 +214,7 @@ public class PlayerGearRulesTest
 		check("a quest reward is allowed (Sword of Solidarity 738)", allowed.contains(738));
 		check("starting gear is allowed (Squire's Shirt 1146)", allowed.contains(1146));
 		check("the exchange of a scripted merchant is allowed (Tateossian Earring 858 from the Blacksmith of Mammon)", obtainable.contains(858));
+		check("unsealed Apella is obtainable from the Clan Traders (Apella Helm 7860), so only its clan rank keeps it off bots", obtainable.contains(7860));
 	}
 
 	private static void testNoMerchant(Set<Integer> allowed, Map<Integer, Facts> items)
@@ -343,8 +374,8 @@ public class PlayerGearRulesTest
 			}
 		}
 		check("no gear an in-world exchange or a blacksmith's soul crystal recipe makes is refused (" + made + " products checked)" + (refused.isEmpty() ? "" : " refused: " + refused), refused.isEmpty() && (made > 500));
-		// Apella: players get the unsealed pieces from the Clan Traders; the sealed ones are only on a GM buylist.
-		check("unsealed Apella (Apella Helm 7860, Clan Trader) is allowed and Sealed Apella Helm 7870 (GM buylist 9959 only) is not", allowed.contains(7860) && !allowed.contains(7870));
+		// Apella: players get the unsealed pieces from the Clan Traders, but they need clan rank 5 (FPC-447); the sealed ones are only on a GM buylist.
+		check("no Apella is bot gear (Apella Helm 7860 needs clan rank 5, Sealed Apella Helm 7870 is on GM buylist 9959 only)", !allowed.contains(7860) && !allowed.contains(7870));
 		check("an event item only a town swap list takes is not gear a player gets (Skeleton Dagger 946)", !allowed.contains(946));
 		check("jewelry the Proof of Valor quest gives is allowed (Necklace of Courage 1506, Necklace of Valor 1507)", allowed.contains(1506) && allowed.contains(1507));
 	}

@@ -5315,7 +5315,7 @@ public class LivingTravelTest
 			final boolean withinWished = ColdLife.smithOffers(waiter, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61);
 			final long withinWaited = (waiter.getDualWait(61) == null) ? -1L : waiter.getDualWait(61).waitedMs();
 			check("out of stock within its gear horizon, the dual stays wished (save and order) and keeps its wait (" + withinKey + ", " + withinWaited + ")", "gear-61".equals(withinKey) && withinWished && (withinWaited >= (horizonMs - 60_000L)) && (withinWaited < horizonMs) && (waiter.getWishedDual(ColdLife.WISH_SAVE) == 61) && (waiter.getWishedDual(ColdLife.WISH_ORDER) == 61));
-			// A long gap since the last look (a server restart, or a day spent hot, where no cold look runs) adds one gap between looks at most: with
+			// A long gap since the last look (a server restart, or a day spent hot, where no cold look runs) adds two refresh gaps at most: with
 			// a wall-clock start this wait would be past the horizon and the dual dropped at once.
 			final long gapLook = LivingClock.now();
 			waiter.setDualWait(61, new ColdBot.DualWait("Alpha", 0L, gapLook - horizonMs - (100L * hourMs)));
@@ -5397,6 +5397,12 @@ public class LivingTravelTest
 			ColdLife.smithOffers(planless, alpha, context, dualFit, false);
 			final ColdBot.DualWait afterNextOut = planless.getDualWait(61);
 			check("a look with no plan leaves the wait as it is, and the next look out of stock adds to it (" + afterNoPlan + ", " + afterNextOut + ")", planlessNone && planlessWait.equals(afterNoPlan) && planless.isWishedDual(61) && (afterNextOut != null) && (afterNextOut.waitedMs() >= ((5L * hourMs) + (10L * 60_000L))));
+			// No plan across looks: the dual is no longer on offer, so the next full gear look (gearErrand) names no dual and it drops out of the
+			// wish, its wait with it.
+			ColdLife.smithOffers(planless, alpha, noSwordsContext, dualFit, false);
+			final boolean planlessStillWished = planless.isWishedDual(61) && (planless.getDualWait(61) != null);
+			final String planlessKey = ColdLife.needsOf(planless, alpha, noSwordsContext, 0L).gearErrand()[2];
+			check("a wished dual with no plan across looks drops out of the wish and its wait at the next full gear look (" + planlessKey + ", " + planless.getStatsJson() + ")", planlessStillWished && !"gear-61".equals(planlessKey) && !planless.isWishedDual(61) && (planless.getDualWait(61) == null) && !planless.getStatsJson().contains("dualWaits"));
 			// Steady looks every 10 minutes count in full and reach the horizon: the next look drops it.
 			final long steadyStart = LivingClock.now() - horizonMs - (20L * 60_000L);
 			waiter.setDualWait(61, null);

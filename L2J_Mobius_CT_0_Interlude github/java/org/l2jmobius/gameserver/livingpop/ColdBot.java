@@ -934,7 +934,8 @@ public class ColdBot
 
 	/**
 	 * A cold look found this wished dual out of stock in this town: its wait grows by the time since the last such look, at most {@code capMs},
-	 * so a server restart or a hot spell (where no cold look runs) adds one gap between looks at most. The town becomes the wait's.
+	 * so a server restart or a hot spell (where no cold look runs) adds two refresh gaps at most (40 minutes, the {@code capMs} of
+	 * 2 x {@code ColdLife.GEAR_WISH_REFRESH_MS}). The town becomes the wait's.
 	 * @return the time it has waited out of stock now, 0 for a dual it does not wish for
 	 */
 	public synchronized long waitOutOfStock(int itemId, String town, long now, long capMs)

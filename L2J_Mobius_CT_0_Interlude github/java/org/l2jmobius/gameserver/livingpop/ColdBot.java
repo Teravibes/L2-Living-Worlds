@@ -1616,7 +1616,7 @@ public class ColdBot
 			final Object parsed = Json.parse(statsJson);
 			if (parsed instanceof Map<?, ?> root)
 			{
-				_traits = BotTraits.fromJson(root.get("traits")); // null when missing: rolled again from the id, the same traits
+				_traits = BotTraits.fromJson(root.get("traits"), getId()); // null when missing: rolled again from the id, the same traits
 				_partners.loadJson(root.get("partners"));
 				_clanLife.loadJson(root.get("clan"));
 				_shouts.loadJson(root.get("shouts"));

@@ -7167,6 +7167,31 @@ public class LivingTravelTest
 		}
 		check("traits differ between bots and stay within 0 to 100", differ && inRange);
 		check("traits are clamped to 0 to 100", new BotTraits(-5, 150, 50, 0).equals(new BotTraits(0, 100, 50, 0)));
+		// Greed (zone money): rolled after the four, saved, and a save from before greed keeps its four and gets its id's greed.
+		final BotTraits greedy = BotTraits.roll(4242L);
+		final Map<String, Object> preGreed = new HashMap<>();
+		preGreed.put("sociability", 11);
+		preGreed.put("ambition", 22);
+		preGreed.put("loyalty", 33);
+		preGreed.put("aggression", 44);
+		final BotTraits oldLoaded = BotTraits.fromJson(preGreed, 4242L);
+		check("a save from before greed keeps its four traits and gets the greed its id rolls", oldLoaded.equals(new BotTraits(11, 22, 33, 44, greedy.greed())));
+		preGreed.put("greed", 77);
+		check("a saved greed is kept", BotTraits.fromJson(preGreed, 4242L).greed() == 77);
+		check("greed is saved with the traits", greedy.toJson().contains("\"greed\":" + greedy.greed()));
+		check("four traits alone mean middling greed", new BotTraits(1, 2, 3, 4).greed() == 50);
+		// The money blend: each measured against the bot's best, mixed by its money weight.
+		check("with no money weight the zone's experience score is unchanged", GoalRoute.blend(1234.0, 5000.0, 99.0, 100.0, 0.0) == 1234.0);
+		check("a zone where it loses experience keeps the loss, whatever it pays", GoalRoute.blend(-5.0, 100.0, 100.0, 100.0, 0.9) == -5.0);
+		check("a zone it cannot judge stays unjudged", Double.isNaN(GoalRoute.blend(Double.NaN, 100.0, 100.0, 100.0, 0.5)));
+		final double weightGreedy = 0.6;
+		final double weightLevel = 0.1;
+		check("a greedy bot picks the zone that pays over the one that levels", GoalRoute.blend(60.0, 100.0, 100.0, 100.0, weightGreedy) > GoalRoute.blend(100.0, 100.0, 10.0, 100.0, weightGreedy));
+		check("a bot that cares little for adena picks the zone that levels", GoalRoute.blend(100.0, 100.0, 10.0, 100.0, weightLevel) > GoalRoute.blend(60.0, 100.0, 100.0, 100.0, weightLevel));
+		// A member's seal stones are worth the Ancient Adena they trade for, sold at half its price.
+		check("a red seal stone brings a member 55 adena at an Ancient Adena price of 11", SevenSignsRules.stoneSalePrice(SevenSignsRules.STONE_RED, 11L) == 55L);
+		check("a blue one 16 (3 Ancient Adena)", SevenSignsRules.stoneSalePrice(SevenSignsRules.STONE_BLUE, 11L) == 16L);
+		check("an item that is not a seal stone has no stone price", SevenSignsRules.stoneSalePrice(57, 11L) == -1L);
 
 		final PartyHistory history = new PartyHistory();
 		history.record(7L, 100L);

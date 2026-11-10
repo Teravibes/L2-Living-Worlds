@@ -363,6 +363,16 @@ dropped on the bot's next town visit. The text below describes the book for ques
   at their sale value. When farming gets it there `FarmFasterBy` (1.5) times sooner and the goal is at least
   `FarmMinHours` (1) away, it farms there until it can buy, then goes back to leveling. It never farms a zone where it
   loses experience. `FarmForGoals = False` turns it off. The monitor row shows `saving`, `savingGap` and `farming`.
+- **Adena in the zone choice (Cold sim 4.0).** A bot picks where to hunt by experience and adena an hour together,
+  weighed by its greed trait. The 4.0 judge works out the adena an hour from the same fights it judges experience by:
+  each monster's adena and drops (spoils too, for a spoiler) at their sale value, by the server's rates and level gap
+  rules, times its kills of that monster. A Seven Signs member's seal stones count as the Ancient Adena they trade for,
+  sold (a red stone is 55 adena at `AncientAdenaPrice = 11`). Each figure is measured against the best the bot could get
+  in any zone it may enter, then mixed: adena gets `ZoneMoneyWeight` (0.6) x greed / 100 of the weight. A zone where it
+  loses experience is never picked for its adena, and an unsafe zone's adena is cut by its deaths as its experience is.
+  Farming for a goal uses this adena figure too (also with `ZoneMoneyWeight = 0`, which makes the zone choice itself
+  experience only). With gear kept per slot, weapon and armor drops are left out of it, as they are of the hunting
+  income; with `DropIncome = False` it is 0.
 - **Saving for the next grade.** `GradeSaveLevels` (0 = off, the default) levels before its next grade (20, 40, 52,
   61, 76) a hunter holds back the price of the first piece it will want at that grade, and buys no other gear with it.
   Off, it keeps upgrading within its grade with what it can afford.
@@ -744,9 +754,9 @@ shortcut: a bot wears gear by item id, so an enchanted piece bought from a playe
 
 ## Personality and party history
 
-Every living bot has four traits from 0 to 100: sociability, ambition, loyalty and aggression. They are rolled once from the bot's id (each the average of two even rolls, so most bots sit near the middle) and saved in its row, so they survive a restart; a row from before this change rolls the same traits again. Each bot also remembers who it partied with: the number of runs together and when it last was, up to 20 partners (the one with the fewest runs is forgotten first), saved in its row too.
+Every living bot has five traits from 0 to 100: sociability, ambition, loyalty, aggression and greed. They are rolled once from the bot's id (each the average of two even rolls, so most bots sit near the middle) and saved in its row, so they survive a restart; a row from before this change rolls the same traits again. Each bot also remembers who it partied with: the number of runs together and when it last was, up to 20 partners (the one with the fewest runs is forgotten first), saved in its row too.
 
-Nothing changes behavior yet: the coming clan work reads them (who leads, who joins, who leaves). They show in the l2admin monitor (bot card, "Clan and personality") and in the GM panel's bot details.
+Greed weighs adena against experience when a 4.0 bot picks where to hunt (`ZoneMoneyWeight`). A bot saved before greed existed keeps its four traits and gets the greed its id rolls. The clan work reads the others (who leads, who joins, who leaves). They show in the l2admin monitor (bot card, "Clan and personality") and in the GM panel's bot details.
 
 ## Living bot shouts
 

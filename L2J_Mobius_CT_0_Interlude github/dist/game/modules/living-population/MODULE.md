@@ -462,8 +462,9 @@ server's own rules (`Enchanting`: EnchantItemData, EnchantItemGroups, FuncEnchan
   first copy's enchant; a live bot weighs a picked-up copy at +0 when a copy of that item is already worn at its level or
   higher (the level it would keep), and takes off the +0 copy, not the enchanted one.
 - A real player's character on autopilot picks up loot exactly as on main: everything weighed at +0, no gear rules' chest
-  filter. Its row records no enchants, so its keeps and shopping weigh at +0 too; it never reads, buys or keeps enchant
-  scrolls, and the autopilot never sets a player's enchants from the row.
+  filter. Its row records no enchants, so its keeps and shopping weigh at +0 too; it never reads or buys enchant scrolls, its
+  town sale holds back none of the items newer rules keep (enchant scrolls, the noblesse path's items, the Antique Brooch,
+  Q234's weapons), and the autopilot never sets a player's enchants from the row.
 - Bots start enchant tracking fresh from this PR: main never tracked bot enchants, so a character's leftover +N from before
   is set to its record's level (+0) on its next spawn, never adopted.
 

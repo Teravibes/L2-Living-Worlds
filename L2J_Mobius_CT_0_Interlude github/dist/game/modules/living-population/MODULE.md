@@ -452,16 +452,24 @@ server's own rules (`Enchanting`: EnchantItemData, EnchantItemGroups, FuncEnchan
   failed normal scroll (66% to succeed past the safe level) breaks the piece into the crystals the stock failure leaves.
 - It keeps scrolls a piece it wears still wants (of any grade, also while it still wears lower-grade gear), and those of its
   next grade when that grade is near; others sell.
-- The enchant counts: the 2.0 gear stats and the 4.0 bodies add the stock bonuses, the gear planner weighs a new piece
-  against the enchanted one (also when it decides which drops to keep), and a bot going live or adopted by the autopilot
-  wears its pieces at their enchant (and keeps any change it brings back). Each class keeps its own enchants. A live bot does the same on its town visit:
-  its character is re-equipped at the new enchant, and a broken piece is destroyed and bought again. With the gear
-  rules on, their wish, goal and worn-fit planning count the enchants too.
+- The enchant counts: the 2.0 gear stats and the 4.0 bodies add the stock bonuses (a shield's enchant counts too), the gear
+  planner weighs a new piece against the enchanted one (also when it decides which drops to keep), and a bot going live
+  wears its pieces at their enchant (and keeps any change it brings back). Each class keeps its own enchants. A live bot does
+  the same on its town visit: its character is re-equipped at the new enchant, and a broken piece is destroyed and bought
+  again. With the gear rules on, their wish, goal and worn-fit planning count the enchants too.
+- An enchanted chest stays until a chest of a higher grade comes: within a grade the armor table only orders +0 chests.
+- Two of one item worn (two equal rings): one copy keeps the enchant, the other is +0. A second copy put on never erases the
+  first copy's enchant; a live bot weighs a picked-up copy at +0 when a copy of that item is already worn at its level or
+  higher (the level it would keep), and takes off the +0 copy, not the enchanted one.
+- A real player's character on autopilot picks up loot exactly as on main: everything weighed at +0, no gear rules' chest
+  filter. Its row records no enchants, so its keeps and shopping weigh at +0 too; it never reads, buys or keeps enchant
+  scrolls, and the autopilot never sets a player's enchants from the row.
+- Bots start enchant tracking fresh from this PR: main never tracked bot enchants, so a character's leftover +N from before
+  is set to its record's level (+0) on its next spawn, never adopted.
 
-Shortcuts: two of one item worn (two equal rings) are not enchanted and carry no enchant (enchants are kept per item id; a
-live character's pair is left as it is), and a second copy put on erases the first's enchant; a shield is never enchanted
-  (FuncEnchant gives shields nothing); blessed scrolls come only from drops and spoils; the
-  autopilot never sets a player's enchants from the row.
+Shortcuts: a bot reads no scroll on its shield (a shield enchanted otherwise still counts); blessed scrolls come only from
+drops and spoils; of a pair only one copy is ever enchanted (enchants are kept per
+item id, on one copy).
 
 ## Configuration (`config/module.ini`)
 

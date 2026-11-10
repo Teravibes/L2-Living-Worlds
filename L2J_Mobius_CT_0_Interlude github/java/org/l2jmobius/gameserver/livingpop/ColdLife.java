@@ -6121,11 +6121,11 @@ public final class ColdLife
 
 	/**
 	 * A live character's pick-up (PhantomManager.livingReviewBag). A living bot puts on what cold {@link #wearDrops} would. A real player's
-	 * character on autopilot (HotColdHandoff pilots) keeps the pick-up of before (owner, Nov 9 2026): weighed in its class fit only, so it never
-	 * changes armor type on its own, with the gear rules' chest filter (GearRules.chestAllowed).
+	 * character on autopilot (HotColdHandoff pilots) picks up exactly as on main (owner, Nov 9 2026): LivingGear.wearDrops in its class fit at
+	 * its live level, every piece weighed at +0 (livingReviewBag passes the +0 facts for a pilot), no gear rules' chest filter.
 	 * @param pilot whether a real player's character on autopilot
 	 * @param level the live character's level (the pilot's weighing)
-	 * @param items its live levels
+	 * @param items its live levels (for a pilot, the +0 facts)
 	 */
 	public static List<LivingGear.Change> hotDrops(ColdBot bot, GearShop shop, boolean pilot, int level, Map<LivingGear.Slot, Integer> gear, List<LivingGear.Piece> pieces, LivingGear.Items items)
 	{
@@ -6133,21 +6133,7 @@ public final class ColdLife
 		{
 			return wearDrops(bot, shop, gear, pieces, items);
 		}
-		final GearRules.Params rules = _gearRules;
-		List<LivingGear.Piece> allowed = pieces;
-		if (rules != null)
-		{
-			final GearRules.Wearer wearer = wearerOf(bot, fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()));
-			allowed = new ArrayList<>();
-			for (LivingGear.Piece piece : pieces)
-			{
-				if (GearRules.chestAllowed(gear, piece, wearer, bot.getLevel(), rules, shop.armor(), items))
-				{
-					allowed.add(piece);
-				}
-			}
-		}
-		return LivingGear.wearDrops(gear, allowed, fitOf(bot, shop), level, items);
+		return LivingGear.wearDrops(gear, pieces, fitOf(bot, shop), level, items);
 	}
 
 	/** @return the bot's role for armor, from the class its path ends in */
@@ -7130,8 +7116,9 @@ public final class ColdLife
 				}
 			}
 		}
-		// Enchant scrolls of its grade (or the next, soon) wait for its gear (enchantGear).
-		if (_enchanting)
+		// Enchant scrolls of its grade (or the next, soon) wait for its gear (enchantGear). Not a real player's character on autopilot (negative row
+		// id): it never reads them (enchantGear), so they sell as on main.
+		if (_enchanting && (bot.getId() >= 0))
 		{
 			for (Map.Entry<Integer, Long> entry : held.entrySet())
 			{

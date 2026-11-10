@@ -3106,7 +3106,9 @@ public class PhantomManager implements IXmlReader
 		final ItemTemplate weapon;
 		if (loadout.gear() != null)
 		{
-			// Gear kept per slot: exactly the pieces the row says it wears, bought or found, nothing made up.
+			// Gear kept per slot: exactly the pieces the row says it wears, bought or found, nothing made up. Enchants come from the record only:
+			// a reloaded character's leftover +N is set to the record's level, never adopted. Deliberate: main never tracked bot enchants, so a
+			// leftover level has no record behind it, and bots start enchant tracking fresh from this PR.
 			livingWearGear(phantom, loadout.gear(), loadout.enchants());
 			weapon = phantom.getActiveWeaponItem();
 		}
@@ -4270,9 +4272,10 @@ public class PhantomManager implements IXmlReader
 	 *            enchanted chest included)
 	 * @param sell whether to turn the leftovers into loot value (an enchanted piece taken off goes at +0, as cold forgets a replaced piece's +N:
 	 *            ColdBot.keepEnchants)
+	 * @param liveEnchants false for a real player's character on autopilot: worn and bagged pieces are all weighed at +0, as on main
 	 * @return what it put on and what the rest is worth
 	 */
-	public LivingBag livingReviewBag(Player phantom, LivingGear.Items raw, IntPredicate wearable, LivingPicker picker, boolean sell)
+	public LivingBag livingReviewBag(Player phantom, LivingGear.Items raw, IntPredicate wearable, LivingPicker picker, boolean sell, boolean liveEnchants)
 	{
 		if (_livingFishing.containsKey(phantom.getObjectId()))
 		{
@@ -4285,14 +4288,15 @@ public class PhantomManager implements IXmlReader
 		{
 			progress = false;
 			final Map<LivingGear.Slot, Integer> gear = livingGearOf(phantom);
-			final LivingGear.Items items = ColdLife.withEnchants(livingEnchantsOf(phantom), raw); // what it wears, at the live levels (a pair's +N counts once)
+			final Map<Integer, Integer> wornEnchants = liveEnchants ? livingEnchantsOf(phantom) : Map.of();
+			final LivingGear.Items items = ColdLife.withEnchants(wornEnchants, raw); // what it wears, at the live levels (a pair's +N counts once); a pilot's at +0
 			final List<LivingGear.Piece> found = new ArrayList<>();
 			final List<Item> foundItems = new ArrayList<>();
 			for (Item item : phantom.getInventory().getItems())
 			{
 				if (!item.isEquipped() && wearable.test(item.getId()) && canEquip(phantom, item.getTemplate()) && !(phantom.isCursedWeaponEquipped() && isWeaponOrShield(item.getTemplate())))
 				{
-					final LivingGear.Piece piece = Enchanting.boost(raw.piece(item.getId()), item.getEnchantLevel()); // a bagged copy at its own level, as cold findDrops weighs a find
+					final LivingGear.Piece piece = Enchanting.boost(raw.piece(item.getId()), LivingGear.bagLevel(liveEnchants, item.getEnchantLevel(), wornEnchants.getOrDefault(item.getId(), 0))); // a bagged copy at the level it would keep (bagLevel), as cold findDrops weighs a find
 					if (piece != null)
 					{
 						found.add(piece);

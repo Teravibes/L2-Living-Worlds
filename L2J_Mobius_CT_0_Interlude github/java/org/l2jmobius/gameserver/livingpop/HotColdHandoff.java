@@ -3736,7 +3736,7 @@ public class HotColdHandoff
 		}
 		final boolean intake = life.storage() != null;
 		final LivingGear.Fit fit = ColdLife.fitOf(bot, shop);
-		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, shop.items(), shop::wearable, (g, f, i) -> ColdLife.hotDrops(bot, shop, _pilots.contains(bot.getId()), player.getLevel(), g, f, i), intake);
+		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, shop.items(), shop::wearable, (g, f, i) -> ColdLife.hotDrops(bot, shop, _pilots.contains(bot.getId()), player.getLevel(), g, f, i), intake, !_pilots.contains(bot.getId())); // a pilot weighs everything at +0, as on main
 		for (LivingGear.Change change : bag.worn())
 		{
 			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");
@@ -3748,7 +3748,7 @@ public class HotColdHandoff
 		if (!bag.worn().isEmpty())
 		{
 			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
-			bot.setEnchants(PhantomManager.getInstance().livingEnchantsOf(player));
+			recordEnchants(bot, player);
 		}
 	}
 
@@ -3784,11 +3784,11 @@ public class HotColdHandoff
 		{
 			// Left the world outside the simulation: only read what it wears, do not touch its bag.
 			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
-			bot.setEnchants(PhantomManager.getInstance().livingEnchantsOf(player));
+			recordEnchants(bot, player);
 			return;
 		}
 		final LivingGear.Fit fit = ColdLife.fitOf(bot, shop);
-		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, shop.items(), shop::wearable, (g, f, i) -> ColdLife.hotDrops(bot, shop, _pilots.contains(bot.getId()), player.getLevel(), g, f, i), true);
+		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, shop.items(), shop::wearable, (g, f, i) -> ColdLife.hotDrops(bot, shop, _pilots.contains(bot.getId()), player.getLevel(), g, f, i), true, !_pilots.contains(bot.getId())); // a pilot weighs everything at +0, as on main
 		for (LivingGear.Change change : bag.worn())
 		{
 			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");
@@ -3816,7 +3816,19 @@ public class HotColdHandoff
 			bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + bag.loot()));
 		}
 		ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
-		bot.setEnchants(PhantomManager.getInstance().livingEnchantsOf(player));
+		recordEnchants(bot, player);
+	}
+
+	/**
+	 * The row records the enchants its character wears. Not for a real player's character on autopilot: its row keeps none, so its pick-ups,
+	 * keeps and shopping weigh everything at +0 as on main, and its own enchants are never set from the row (livingWearGear gets null).
+	 */
+	private void recordEnchants(ColdBot bot, Player player)
+	{
+		if (!_pilots.contains(bot.getId()))
+		{
+			bot.setEnchants(PhantomManager.getInstance().livingEnchantsOf(player));
+		}
 	}
 
 	/** The progress a cooled bot carries back to its row, in plain words for its decision log. */

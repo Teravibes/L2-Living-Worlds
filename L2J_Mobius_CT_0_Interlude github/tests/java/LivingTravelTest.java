@@ -4123,6 +4123,22 @@ public class LivingTravelTest
 	{
 		// A hot bot's pair of one ring: the +0 copy is the one taken off, whichever slot stock equip put the +3 copy in.
 		check("of a +3 and a +0 copy of one ring the +0 one goes, in either slot", LivingGear.takeTwinOff(50, 3, 50, 0) && !LivingGear.takeTwinOff(50, 0, 50, 3) && !LivingGear.takeTwinOff(50, 3, 51, 0) && !LivingGear.takeTwinOff(50, 2, 50, 2));
+		// A bagged copy is weighed at the level it would keep: ring 50 +5 and ring 60 +0 worn, ring 50 +3 picked up. The record keeps one level per
+		// id, so the new copy would be +0 after the next sync: it is weighed at +0 and does not push ring 60 off for a level it loses.
+		check("a bagged +3 copy of a ring worn at +5 is weighed at +0", LivingGear.bagLevel(true, 3, 5) == 0);
+		check("(as is one at the worn copy's own level)", LivingGear.bagLevel(true, 5, 5) == 0);
+		check("(a copy of an item not worn, or above the worn copy, keeps its level)", (LivingGear.bagLevel(true, 3, 0) == 3) && (LivingGear.bagLevel(true, 7, 5) == 7));
+		check("an autopilot pilot weighs every bagged copy at +0, as on main", (LivingGear.bagLevel(false, 3, 0) == 0) && (LivingGear.bagLevel(false, 7, 5) == 0));
+		{
+			final LivingGear.Piece ring50 = new LivingGear.Piece(50, "Ring 50", LivingGear.Kind.RING, 1, "", false, false, false, 0, 0, 0, 10, 1000L);
+			final LivingGear.Piece ring60 = new LivingGear.Piece(60, "Ring 60", LivingGear.Kind.RING, 1, "", false, false, false, 0, 0, 0, 11, 1000L);
+			final LivingGear.Items ringsRaw = id -> (id == 50) ? ring50 : ((id == 60) ? ring60 : null);
+			final Map<LivingGear.Slot, Integer> rings = LivingGear.decode("ring1:50,ring2:60");
+			final LivingGear.Items ringsLive = ColdLife.withEnchants(Map.of(50, 5), ringsRaw);
+			final LivingGear.Fit ringFit = GearRules.withArmor(WARRIOR, "LIGHT");
+			check("(at its own +3 the copy would replace ring 60)", !LivingGear.wearDrops(new java.util.EnumMap<>(rings), List.of(Enchanting.boost(ring50, 3)), ringFit, 25, ringsLive).isEmpty());
+			check("at the level it would keep the copy stays in the bag and ring 60 stays on", LivingGear.wearDrops(new java.util.EnumMap<>(rings), List.of(Enchanting.boost(ring50, LivingGear.bagLevel(true, 3, 5))), ringFit, 25, ringsLive).isEmpty());
+		}
 		// A bagged copy is weighed at its own level (Enchanting.boost), not at the worn copy's (the live view counts the worn one's).
 		final LivingGear.Piece ring = new LivingGear.Piece(50, "Ring of D", LivingGear.Kind.RING, 1, "", false, false, false, 0, 0, 0, 10, 1000L);
 		final LivingGear.Items raw = id -> (id == 50) ? ring : null;
@@ -4262,10 +4278,16 @@ public class LivingTravelTest
 			final List<LivingGear.Change> heavyPick = ColdLife.wearDrops(heavyBot, heavyShop, LivingGear.decode("chest:71"), List.of(lightFound), heavyLive);
 			check("a heavy fighter on a +0 heavy chest picks up a light chest the table ranks higher (the change is the light chest)", (heavyPick.size() == 1) && (heavyPick.get(0).piece().itemId() == 70) && (heavyPick.get(0).piece() == lightFound));
 			check("(the heavy class fit alone leaves the light chest in the bag: what the hot pick-up did before)", LivingGear.wearDrops(LivingGear.decode("chest:71"), List.of(lightFound), heavyFit, 25, heavyLive).isEmpty());
-			// Owner decision: a real player's character on autopilot keeps the old pick-up (class fit, chest filter); a living bot gets cold wearDrops.
+			// Owner decision (Nov 9 2026): a real player's character on autopilot picks up exactly as on main (class fit, all at +0, no chest
+			// filter); a living bot gets cold wearDrops.
 			check("a living bot's hot pick-up takes the higher-ranked light chest", ColdLife.hotDrops(heavyBot, heavyShop, false, 25, LivingGear.decode("chest:71"), List.of(lightFound), heavyLive).size() == 1);
 			check("an autopilot pilot's hot pick-up never switches armor type: the light chest stays in the bag", ColdLife.hotDrops(heavyBot, heavyShop, true, 25, LivingGear.decode("chest:71"), List.of(lightFound), heavyLive).isEmpty());
-			check("an autopilot pilot keeps the old chest filter: a chest the table ranks lower stays off", ColdLife.hotDrops(heavyBot, heavyShop, true, 25, LivingGear.decode("chest:70"), List.of(Enchanting.boost(p.get(71), 0)), heavyLive).isEmpty());
+			final LivingGear.Piece heavyFound = p.get(71); // a pilot's bagged copy, at +0 (LivingGear.bagLevel)
+			final List<LivingGear.Change> pilotPick = ColdLife.hotDrops(heavyBot, heavyShop, true, 25, LivingGear.decode("chest:70"), List.of(heavyFound), p::get);
+			final List<LivingGear.Change> mainPick = LivingGear.wearDrops(LivingGear.decode("chest:70"), List.of(heavyFound), heavyFit, 25, p::get); // main's livingReviewBag rule
+			check("an autopilot pilot wears a same-grade heavy chest with a better base that the table ranks lower, as on main (no chest filter)", (pilotPick.size() == 1) && (pilotPick.get(0).piece() == heavyFound) && (pilotPick.get(0).slot() == LivingGear.Slot.CHEST));
+			check("(the pilot's pick-up is main's: the same changes)", pilotPick.equals(mainPick));
+			check("(the gear rules alone would leave it off: the filter a pilot no longer gets)", !GearRules.chestAllowed(LivingGear.decode("chest:70"), heavyFound, new GearRules.Wearer(GearRules.Role.HEAVY, false), 25, rules, heavyTable, heavyLive));
 		}
 		finally
 		{

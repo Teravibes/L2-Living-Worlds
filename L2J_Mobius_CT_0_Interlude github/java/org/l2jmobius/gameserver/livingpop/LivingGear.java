@@ -252,6 +252,21 @@ public final class LivingGear
 	}
 
 	/**
+	 * The level a live character's bagged copy is weighed at on a pick-up (PhantomManager.livingReviewBag). A living bot weighs it at its own
+	 * level, unless a copy of the same id is already worn at that level or higher: the record keeps one level per id (ColdBot.keepEnchants), so
+	 * a second copy would be set to +0 on the next sync and is weighed at +0. A real player's character on autopilot weighs everything at +0, as
+	 * on main.
+	 * @param liveEnchants false for a real player's character on autopilot
+	 * @param enchant the bagged copy's level
+	 * @param wornEnchant the highest level a worn copy of the same id has (0 when none is worn)
+	 * @return the level to weigh it at
+	 */
+	public static int bagLevel(boolean liveEnchants, int enchant, int wornEnchant)
+	{
+		return (!liveEnchants || (wornEnchant >= enchant)) ? 0 : enchant;
+	}
+
+	/**
 	 * A piece for sale.
 	 * @param piece the piece
 	 * @param price what it costs

@@ -161,6 +161,58 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return (item instanceof Weapon weapon) && (weapon.getItemType() == WeaponType.ETC) && item.isMagicWeapon() && (item.getBodyPart() == BodyPart.R_HAND) && item.isTradeable() && !item.isForNpc() && !item.getName().contains("(Event)") && !FakePlayerGearFilter.isNotPlayerWeapon(item);
 	}
 
+	private static volatile GearRules.Armor ARMOR = GearRules.NO_TABLE;
+
+	/**
+	 * Reads the armor table the gear rules rank chests by (armor_ranks.tsv); the sets come from the server's armor sets.
+	 * @param file the table, or null or blank for none (chests are then weighed by their P.Def)
+	 */
+	public static void loadArmorTable(String file)
+	{
+		GearRules.Armor table = GearRules.NO_TABLE;
+		if ((file != null) && !file.isBlank())
+		{
+			try
+			{
+				table = GearRules.table(java.nio.file.Files.readAllLines(java.nio.file.Path.of(file), java.nio.charset.StandardCharsets.UTF_8), GearCatalog::setParts);
+			}
+			catch (Exception e)
+			{
+				LOGGER.warning("LivingPopulation: could not read the armor table " + file + ": " + e.getMessage());
+			}
+		}
+		ARMOR = table;
+	}
+
+	private static final Map<Integer, Set<Integer>> SET_PARTS = new ConcurrentHashMap<>();
+
+	/** @return the legs, head, gloves and feet of the armor set this chest starts (empty when it starts none) */
+	private static Set<Integer> setParts(int chestId)
+	{
+		return SET_PARTS.computeIfAbsent(chestId, GearCatalog::readSet);
+	}
+
+	private static Set<Integer> readSet(int chestId)
+	{
+		final org.l2jmobius.gameserver.data.holders.ArmorSet set = org.l2jmobius.gameserver.data.xml.ArmorSetData.getInstance().getSet(chestId);
+		if (set == null)
+		{
+			return Set.of();
+		}
+		final Set<Integer> parts = new HashSet<>();
+		parts.addAll(set.getLegs());
+		parts.addAll(set.getHead());
+		parts.addAll(set.getGloves());
+		parts.addAll(set.getFeet());
+		return Set.copyOf(parts);
+	}
+
+	@Override
+	public GearRules.Armor armor()
+	{
+		return ARMOR;
+	}
+
 	@Override
 	public boolean notPlayerWeapon(int itemId)
 	{

@@ -1,0 +1,41 @@
+# lines/moment.attacked.txt
+warm | {player} u gave me a scare {ago} lol
+warm | hey, did u mistake me for a mob? :p
+warm | still wondering why u swung at me haha
+warm | well at least we both walked away from that
+warm | u almost made me use my SoE there
+warm | those first hits had me panicking ngl
+warm | im watching ur hands next time we meet :D
+warm | hope we dont repeat that little surprise
+quiet | u attacked me {ago}
+quiet | saw that hit
+quiet | wasnt expecting pvp
+quiet | still here tho
+quiet | noted, {player}
+quiet | didnt forget it
+quiet | kept moving
+quiet | we done now?
+blunt | try that again and see what happens
+blunt | u got lucky i didnt fight back
+blunt | quit poking people for no reason
+blunt | {player}, keep ur attacks to urself
+blunt | wasted my buffs dealing with u
+blunt | u start fights then run? typical
+blunt | my hp isnt ur practice target
+blunt | next time finish what u start
+polite | {player}, was that intentional {ago}?
+polite | i would rather avoid another fight
+polite | perhaps we can leave that behind us
+polite | im glad neither of us died there
+polite | was there some misunderstanding?
+polite | i wasnt looking for trouble that day
+polite | thank u for stopping when u did
+polite | id prefer we keep things peaceful
+any | that attack interrupted my pull
+any | u made the nearby mobs notice me
+any | had to regen after that encounter
+any | my armor took the worst of it
+any | thought a pk was coming for me
+any | at least i saved my exp this time
+any | was one more hit away from running
+any | {ago} i was sure u meant to kill me

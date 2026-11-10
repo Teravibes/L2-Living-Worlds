@@ -1,0 +1,10 @@
+# lines/irl.leave.txt
+# The player logs off for the day. Said in clan chat.
+warm | gtg for dinner, was fun guys
+warm | gn everyone, see u next time
+quiet | work tomorrow, gtg
+quiet | going to sleep, gn
+blunt | im not staying up all night for this
+polite | i should get some sleep, good night
+polite | have to leave for dinner, take care
+any | might leave soon, early start tomorrow

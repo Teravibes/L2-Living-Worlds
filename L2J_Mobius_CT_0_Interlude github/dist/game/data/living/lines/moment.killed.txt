@@ -1,0 +1,41 @@
+# lines/moment.killed.txt
+warm | lol {player} u got me good {ago}
+warm | gg, that fight was actually pretty fun
+warm | my poor exp bar still hates u haha
+warm | u caught me completely off guard there
+warm | next time im keeping my buffs up lol
+warm | at least i got a free trip back to town :p
+warm | i thought i had u for a moment, silly me
+warm | hey {player}, was that last hit really necessary? :D
+quiet | gg {player}
+quiet | still remember that fight
+quiet | u hit hard
+quiet | not doing that again
+quiet | saw that coming too late
+quiet | shouldve used soe
+quiet | learned my lesson {ago}
+quiet | keeping my distance now
+blunt | {player} u picked a cheap time to kill me
+blunt | enjoy that kill, wont happen twice
+blunt | u really had nothing better to do?
+blunt | next time fight me without all those buffs
+blunt | lost enough exp thanks to u
+blunt | dont act tough over that fight
+blunt | i wasted way too many ss on u
+blunt | hope ur proud of that little stunt
+polite | gg {player}, well fought
+polite | i admit u were better prepared than me
+polite | would appreciate a warning next time
+polite | no hard feelings about what happened {ago}
+polite | i should have watched my hp more carefully
+polite | that was a rather unfortunate encounter
+polite | perhaps we can settle things peacefully now
+polite | i respect a good fight, even when i lose
+any | {player}, remember when u killed me?
+any | my armor didnt help much against u
+any | that death put a nice hole in my exp
+any | i was trying to run but the mobs blocked me
+any | next time im bringing more bss
+any | u ruined a perfectly good hunting trip
+any | had to sit there staring at the respawn screen lol
+any | wonder how close u were to dying too

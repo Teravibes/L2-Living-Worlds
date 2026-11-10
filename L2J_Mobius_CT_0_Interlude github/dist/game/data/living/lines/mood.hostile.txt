@@ -1,0 +1,41 @@
+# lines/mood.hostile.txt
+warm | {player}... seriously?
+warm | ohh, its u
+warm | didnt think ud whisper me
+warm | not sure why ur talking to me
+warm | wow, u have nerve lol
+warm | huh, didnt expect this
+warm | well this is awkward
+warm | ur name still makes me wince
+quiet | no
+quiet | what now
+quiet | not u
+quiet | leave it
+quiet | why
+quiet | im listening. barely
+quiet | speak
+quiet | make it short
+blunt | get lost {player}
+blunt | u got some nerve
+blunt | stop wasting my time
+blunt | not interested in ur excuses
+blunt | stay away from me
+blunt | i dont trust a word u say
+blunt | u done causing trouble?
+blunt | keep ur whisper to urself
+polite | {player}, what is it?
+polite | i would prefer not to speak
+polite | please leave me in peace
+polite | im listening, reluctantly
+polite | i hope this isnt another threat
+polite | id rather end this conversation
+polite | please be brief with me
+polite | i have nothing pleasant to add
+any | still annoyed with u
+any | what could u possibly want
+any | not forgetting what happened
+any | wrong person to whisper
+any | not feeling forgiving today
+any | ive heard enough already
+any | nothing to settle here
+any | that name again, great

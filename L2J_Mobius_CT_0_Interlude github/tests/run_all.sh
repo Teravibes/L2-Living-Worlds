@@ -57,6 +57,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/managers/PhantomPartyDowntime.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomPartyCommandRules.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java"
+	"java/org/l2jmobius/gameserver/managers/PhantomCombatPotions.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomCasterPositioning.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomServitorRules.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomEncounterBuffs.java"
@@ -76,6 +77,13 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/BotParties.java"
 	"java/org/l2jmobius/gameserver/livingpop/BotTraits.java"
 	"java/org/l2jmobius/gameserver/livingpop/PartyHistory.java"
+	"java/org/l2jmobius/gameserver/livingpop/ShoutLog.java"
+	"java/org/l2jmobius/gameserver/livingpop/LivingShouts.java"
+	"java/org/l2jmobius/gameserver/livingpop/Relationships.java"
+	"java/org/l2jmobius/gameserver/livingpop/LivingVoice.java"
+	"java/org/l2jmobius/gameserver/livingpop/RelationRules.java"
+	"java/org/l2jmobius/gameserver/livingpop/LivingChatter.java"
+	"java/org/l2jmobius/gameserver/livingpop/LivingLines.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanLife.java"
 	"java/org/l2jmobius/gameserver/livingpop/Crafters.java"
 	"java/org/l2jmobius/gameserver/livingpop/Crystallizer.java"
@@ -83,6 +91,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/WantedList.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdQuest.java"
 	"java/org/l2jmobius/gameserver/livingpop/RecipeGoals.java"
+	"java/org/l2jmobius/gameserver/livingpop/GearRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdProgression.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdSeedPlan.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdBotStatus.java"
@@ -125,6 +134,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/Sepulchers.java"
 	"java/org/l2jmobius/gameserver/livingpop/RaidStats.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanRules.java"
+	"java/org/l2jmobius/gameserver/livingpop/ClanGrudges.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanGoals.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanHooks.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdFishing.java"
@@ -161,6 +171,7 @@ JAVA_MAIN_CLASSES=(
 	"PhantomPartyDowntimeTest"
 	"PhantomPartyCommandRulesTest"
 	"PhantomMoveAsideTest"
+	"PhantomCombatPotionsTest"
 	"PhantomCasterPositioningTest"
 	"PhantomServitorRulesTest"
 	"PhantomEncounterBuffsTest"
@@ -175,6 +186,13 @@ JAVA_MAIN_CLASSES=(
 	"SimExportTest"
 	"BotItemsTest"
 	"QuestBookTest"
+	"LivingShoutsTest"
+	"RelationshipsTest"
+	"LivingVoiceTest"
+	"RelationRulesTest"
+	"LivingChatterTest"
+	"LivingLinesTest"
+	"ClanGrudgesTest"
 	"EnchantRatesTest"
 )
 
@@ -245,6 +263,13 @@ else
 		record "js bot clans editor" 0
 	else
 		record "js bot clans editor" 1
+	fi
+	echo
+	echo ">>> JavaScript: adena rate rows (tools/l2admin)"
+	if node tests/js/rates_list_entry_test.js; then
+		record "js adena rate rows" 0
+	else
+		record "js adena rate rows" 1
 	fi
 	echo
 	echo ">>> JavaScript: native file bridge (tools/l2admin desktop app)"

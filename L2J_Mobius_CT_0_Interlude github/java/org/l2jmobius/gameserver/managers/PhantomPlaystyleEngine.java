@@ -1055,27 +1055,24 @@ public class PhantomPlaystyleEngine
 		}
 		Skill best = null;
 		double bestScore = Double.NEGATIVE_INFINITY;
+		final boolean arena = arenaFight(npc, focus);
 		for (Skill skill : npc.getAllSkills())
 		{
 			final int id = skill.getId();
-			if (listed.contains(id) || PhantomSkillFallbackRules.neverCast(id) || skill.isPassive() || skill.isToggle() || skill.isDance() || skill.isChanneling() || skill.isSuicideAttack())
+			// The fixed per-skill test is public so modules can list the same skills (PhantomSkillChecks). Single-target
+			// skills anywhere; area and aura skills only in an Olympiad match (FPC-129).
+			if (listed.contains(id) || !PhantomSkillChecks.isFallbackCandidate(skill, arena))
 			{
 				continue;
 			}
-			// Single-target skills anywhere; area and aura skills only in an Olympiad match, where the opponent is the
-			// only one they can hit (FPC-129).
-			final boolean area = arenaFight(npc, focus) && isAreaAttack(skill);
-			if (((skill.getTargetType() != TargetType.ONE) && !area) || !skill.hasNegativeEffect() || skill.hasEffectType(EffectType.HATE) || (skill.getAbnormalType() == AbnormalType.SLEEP))
-			{
-				continue;
-			}
+			final boolean area = arena && isAreaAttack(skill);
 			if ((!modern && PhantomSkillFallbackRules.backedOff(rejectedAt(state, id), now)) || npc.isSkillDisabled(skill) || (npc.getCurrentMp() < (modern ? PhantomCombatActions.mpCost(npc, skill) : skill.getMpConsume())) || (npc.getCurrentHp() <= skill.getHpConsume()) || !PhantomBuffs.canAffordReagent(npc, skill))
 			{
 				continue;
 			}
-			if (modern && (!state.combat.ready(id, focus.getObjectId(), now) || !PhantomCombatPolicy.affordable(caster, npc.getCurrentMp(), npc.getMaxMp(), PhantomCombatActions.mpCost(npc, skill), mpReservePercent) || !PhantomCombatPolicy.worthwhile(role, caster, focus instanceof Player, pressure, durable(npc, focus, state, skill), PhantomCombatActions.mpCost(npc, skill), npc.getMaxMp(), skill.getCastRange(), skill.isMagic()) || !ordinaryAttack(skill)))
+			if (modern && (!state.combat.ready(id, focus.getObjectId(), now) || !PhantomCombatPolicy.affordable(caster, npc.getCurrentMp(), npc.getMaxMp(), PhantomCombatActions.mpCost(npc, skill), mpReservePercent) || !PhantomCombatPolicy.worthwhile(role, caster, focus instanceof Player, pressure, durable(npc, focus, state, skill), PhantomCombatActions.mpCost(npc, skill), npc.getMaxMp(), skill.getCastRange(), skill.isMagic())))
 			{
-				continue;
+				continue; // ordinaryAttack is part of isFallbackCandidate with the controller on
 			}
 			if ((skill.getPower() <= 0) && focus.isAffectedBySkill(id))
 			{
@@ -1420,22 +1417,7 @@ public class PhantomPlaystyleEngine
 	 */
 	private static boolean isAreaAttack(Skill skill)
 	{
-		switch (skill.getTargetType())
-		{
-			case AREA:
-			case AURA:
-			case FRONT_AREA:
-			case FRONT_AURA:
-			case BEHIND_AREA:
-			case BEHIND_AURA:
-			{
-				return true;
-			}
-			default:
-			{
-				return false;
-			}
-		}
+		return PhantomSkillChecks.isAreaAttack(skill);
 	}
 
 	/**
@@ -1794,6 +1776,6 @@ public class PhantomPlaystyleEngine
 	/** Direct damage capabilities only. A debuff's numeric power is not its damage output. */
 	private static boolean ordinaryAttack(Skill skill)
 	{
-		return PhantomManager.isAttackSpell(skill) && skill.hasEffectType(EffectType.MAGICAL_ATTACK, EffectType.PHYSICAL_ATTACK, EffectType.PHYSICAL_ATTACK_HP_LINK, EffectType.DEATH_LINK, EffectType.HP_DRAIN);
+		return PhantomSkillChecks.isOrdinaryAttack(skill);
 	}
 }

@@ -1988,12 +1988,7 @@ public class PhantomBuddyManager implements IXmlReader
 			final List<Skill> list = new ArrayList<>();
 			for (Skill skill : buddy.getAllSkills())
 			{
-				if (skill.isPassive() || skill.isToggle() || !skill.isActive() || skill.isDebuff())
-				{
-					continue;
-				}
-				// Exclude heals (incl. a continuous group heal/HoT) so they aren't recast on cooldown like a buff.
-				if (skill.isContinuous() && (skill.getEffectPoint() >= 0) && !isHealSkill(skill.getId()) && !skill.hasEffectType(EffectType.HEAL, EffectType.CPHEAL, EffectType.MANAHEAL_PERCENT))
+				if (isBuffSkill(skill))
 				{
 					list.add(skill);
 				}
@@ -2005,6 +2000,34 @@ public class PhantomBuddyManager implements IXmlReader
 	}
 
 	/** The strongest heal the buddy can actually cast right now - MP covered and any item reagent (Spirit Ore for Major Heal) in stock; walks down to a cheaper/free heal when the top one is unaffordable. */
+	/** Whether a buddy counts {@code skill} as a buff (heals, including a continuous group heal or HoT, are left out). */
+	private static boolean isBuffSkill(Skill skill)
+	{
+		if (skill.isPassive() || skill.isToggle() || !skill.isActive() || skill.isDebuff())
+		{
+			return false;
+		}
+		return skill.isContinuous() && (skill.getEffectPoint() >= 0) && !isHealSkill(skill.getId()) && !skill.hasEffectType(EffectType.HEAL, EffectType.CPHEAL, EffectType.MANAHEAL_PERCENT);
+	}
+
+	/**
+	 * Whether a support buddy would use {@code skill} when its owner asks in chat or a whisper: any buff it knows for
+	 * "buff" / "give me X" (before module buff filters), its heals for "heal me", Resurrection and Recharge. For modules that
+	 * list the skills an AI can use. Automatic support (cleanse, group heal) is not a chat request and is not included.
+	 * @param buddy the buddy
+	 * @param skill the skill to check
+	 * @return {@code true} if the buddy knows the skill and a request can make it cast it
+	 */
+	public static boolean isRequestSkill(Player buddy, Skill skill)
+	{
+		if ((buddy == null) || (skill == null) || (buddy.getKnownSkill(skill.getId()) == null))
+		{
+			return false;
+		}
+		final int id = skill.getId();
+		return (id == RES_SKILL_ID) || (id == RECHARGE_ID) || isHealSkill(id) || isBuffSkill(skill);
+	}
+
 	/** Every buff the buddy knows, ignoring module buff filters (an explicit request from the owner). */
 	private List<Skill> knownBuffs(Buddy state, Player buddy)
 	{

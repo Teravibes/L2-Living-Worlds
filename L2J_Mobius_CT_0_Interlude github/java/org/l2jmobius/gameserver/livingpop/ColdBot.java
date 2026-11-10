@@ -123,6 +123,7 @@ public class ColdBot
 	private volatile long _savingGap; // the adena it still lacks for it
 	private volatile String _farming; // the zone it farms adena in for its goal instead of leveling, null while it levels; not saved
 	private volatile long _gradeReserve; // adena it holds back from gear for its next grade's piece, a few levels before it; not saved
+	private volatile int _wishedDual; // the town blacksmith's dual it last wished for (0 for none): stays wished while its crystals are out of stock; not saved
 	private volatile boolean _wantsParty; // it last wanted a group (not saved)
 	private volatile double _soloKillRate = -1.0; // its own kills a minute alone (not saved)
 	private volatile int _coldModel = 2; // the cold model its last hunting span was settled with (2.0 or 4.0); not saved
@@ -856,6 +857,18 @@ public class ColdBot
 	public void setGradeReserve(long adena)
 	{
 		_gradeReserve = Math.max(0L, adena);
+	}
+
+	/** @return the town blacksmith's dual it last wished for, 0 for none */
+	public int getWishedDual()
+	{
+		return _wishedDual;
+	}
+
+	/** @param itemId the town blacksmith's dual it wishes for */
+	public void setWishedDual(int itemId)
+	{
+		_wishedDual = itemId;
 	}
 
 	/** @return the zone it farms adena in for its goal, or null while it levels */

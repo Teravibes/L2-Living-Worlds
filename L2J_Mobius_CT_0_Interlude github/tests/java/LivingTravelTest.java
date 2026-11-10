@@ -5157,8 +5157,9 @@ public class LivingTravelTest
 			check("with no income figure and short on adena now, it keeps no Ancient Adena for the dual", ColdLife.keep(poor, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 0L);
 			poor.setIncomeRate(1_000_000_000.0); // what it saves up for a wished piece covers the dual's adena
 			check("with an income figure that saves up for the dual's adena, it keeps the 1,000 Ancient Adena", ColdLife.keep(poor, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 1000L);
-			// The planner's own pick decides, as smithDual makes it: with the town blacksmith's dual to be had now (crystals in stock), and the cheaper
-			// pick, no Ancient Adena is kept for Mammon's.
+			// The town blacksmith's dual to be had now (crystals in stock) and the planner's cheaper pick: the sale comes before the visit makes it, so
+			// the Ancient Adena of Mammon's stays kept until it is made. Made and worn, Mammon's dual (95 P.Atk over its 90, now with both swords to buy) is
+			// still offered but no longer the planner's pick over it: no longer needed, they sell.
 			final ColdBot cheaper = bot(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
 			cheaper.setTown("Alpha");
 			cheaper.setGear("weapon:10,chest:20,legs:21");
@@ -5167,8 +5168,77 @@ public class LivingTravelTest
 			stock[0] = 10L;
 			final long cheaperKeeps = ColdLife.keep(cheaper, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L);
 			final boolean cheaperMade = ColdLife.smithDual(cheaper, alpha, context, LivingGear.decode(cheaper.getGear()), dualFit, Math.max(0L, 2_000_000L), new ArrayList<>());
-			check("when the town blacksmith's dual is the pick, no Ancient Adena is kept for Mammon's (" + cheaperKeeps + ", made " + cheaper.getGear() + ")", cheaperMade && (LivingGear.decode(cheaper.getGear()).get(LivingGear.Slot.WEAPON) == 61) && (cheaperKeeps == 0L));
+			final long cheaperKeepsAfter = ColdLife.keep(cheaper, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L);
+			final boolean mammonOffered = ColdLife.smithOffers(cheaper, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 62);
+			check("the town dual makeable and the pick, it keeps the 1,000 Ancient Adena of Mammon's until it is made; made, it sells them (" + cheaperKeeps + ", " + cheaperKeepsAfter + ", made " + cheaper.getGear() + ")", cheaperMade && (LivingGear.decode(cheaper.getGear()).get(LivingGear.Slot.WEAPON) == 61) && (cheaperKeeps == 1000L) && mammonOffered && (cheaperKeepsAfter == 0L));
 			stock[0] = 0L;
+			// The town dual looks makeable at the sale, but its town visit never reaches the smith (shopGear does not run) and another bot buys the
+			// crystals: it still holds Mammon's Ancient Adena, so its next visit has his dual made rather than leaving it with neither.
+			final ColdBot skipped = bot(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
+			skipped.setTown("Alpha");
+			skipped.setGear("weapon:10,chest:20,legs:21");
+			skipped.getItems().takeIn(13, 1L);
+			skipped.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 5000L);
+			stock[0] = 10L;
+			final boolean skippedMakeable = ColdLife.smithOffers(skipped, alpha, context, dualFit, true).stream().anyMatch(o -> o.piece().itemId() == 61);
+			final long skippedKeeps = ColdLife.keep(skipped, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L);
+			skipped.getItems().remove(SevenSignsRules.ANCIENT_ADENA, 5000L - skippedKeeps); // the sale; no smithDual this visit
+			stock[0] = 0L; // another bot bought the crystals
+			final boolean skippedMammon = ColdLife.smithDual(skipped, alpha, context, LivingGear.decode(skipped.getGear()), dualFit, 2_000_000L, new ArrayList<>()) && (LivingGear.decode(skipped.getGear()).get(LivingGear.Slot.WEAPON) == 62);
+			check("the town dual makeable at the sale but not made on that visit: it keeps the 1,000 Ancient Adena and has Mammon's made next (" + skippedKeeps + ")", skippedMakeable && (skippedKeeps == 1000L) && skippedMammon);
+			// A town dual better than Mammon's: kept for Mammon's while it is not made; once it is made and worn, Mammon's is no upgrade and it sells.
+			final LivingGear.Piece betterDual = weapon(63, "Sword of B*Sword of B", 1, "DUAL", false, true, 100, 40, 30_000);
+			final LivingGear.Smithing betterSmithing = new LivingGear.Smithing(63, List.of(13, 13), Map.of(1458, 10L), 5000L, 0L, 0);
+			final ColdLife.GearShop betterShop = new ColdLife.GearShop()
+			{
+				@Override
+				public LivingGear.Items items()
+				{
+					return id -> (id == 63) ? betterDual : shop.items().piece(id);
+				}
+
+				@Override
+				public LivingGear.Fit fit(int classId)
+				{
+					return dualFit;
+				}
+
+				@Override
+				public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+				{
+					return shop.offers(town);
+				}
+
+				@Override
+				public boolean wearable(int itemId)
+				{
+					return true;
+				}
+
+				@Override
+				public int tierStep()
+				{
+					return 10;
+				}
+
+				@Override
+				public List<LivingGear.Smithing> smithings()
+				{
+					return List.of(betterSmithing, mammon);
+				}
+			};
+			final ColdLife.Context betterContext = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), betterShop, base.combat(), null, storage);
+			final ColdBot better = bot(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
+			better.setTown("Alpha");
+			better.setGear("weapon:10,chest:20,legs:21");
+			better.getItems().takeIn(13, 1L);
+			better.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 5000L);
+			stock[0] = 10L;
+			final long betterKeeps = ColdLife.keep(better, betterContext).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L);
+			final boolean betterMade = ColdLife.smithDual(better, alpha, betterContext, LivingGear.decode(better.getGear()), dualFit, 2_000_000L, new ArrayList<>()) && (LivingGear.decode(better.getGear()).get(LivingGear.Slot.WEAPON) == 63);
+			final long betterKeepsAfter = ColdLife.keep(better, betterContext).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L);
+			stock[0] = 0L;
+			check("a better town dual: Mammon's Ancient Adena kept until it is made, sold once it is worn (" + betterKeeps + ", " + betterKeepsAfter + ")", betterMade && (betterKeeps == 1000L) && (betterKeepsAfter == 0L));
 			// The town blacksmith's crystals are out of stock (the stock's price stays, as in production, so it is still a wish): it is not the pick
 			// over Mammon's, whose Ancient Adena is kept.
 			final ColdBot outOfStock = bot(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
@@ -5180,6 +5250,18 @@ public class LivingTravelTest
 			// The wish agrees with the keep: out of stock, the town dual is not wished for, Mammon's is (smithDual could make only his).
 			final List<Integer> wishedDuals = ColdLife.smithOffers(outOfStock, alpha, context, dualFit, false).stream().map(o -> o.piece().itemId()).toList();
 			check("with the town dual's crystals out of stock, the wish offers Mammon's dual, not the town one (" + wishedDuals + ")", wishedDuals.equals(List.of(62)));
+			// A town dual it already wishes for stays its wish while the crystals are out, so its order and reserve do not churn with the stock.
+			final ColdBot wisher = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			wisher.setTown("Alpha");
+			wisher.setGear("weapon:10,chest:20,legs:21");
+			wisher.setIncomeRate(1_000_000_000.0);
+			wisher.getItems().takeIn(13, 1L);
+			stock[0] = 10L;
+			final String inStockKey = ColdLife.needsOf(wisher, alpha, context, 0L).gearErrand()[2];
+			stock[0] = 0L;
+			final String outOfStockKey = ColdLife.needsOf(wisher, alpha, context, 0L).gearErrand()[2];
+			final boolean stillWished = ColdLife.smithOffers(wisher, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61);
+			check("a town dual wished while in stock stays wished out of stock (" + inStockKey + ", " + outOfStockKey + ")", "gear-61".equals(inStockKey) && "gear-61".equals(outOfStockKey) && stillWished && (wisher.getWishedDual() == 61));
 			// Crystals in stock, but the town dual is beyond what it can pay on this visit (its income would save up for it): it is not made now, so the
 			// Ancient Adena of Mammon's stays kept (by its reach every bot would sell it, and the first to buy the crystals would leave the rest with neither).
 			final ColdBot shortNow = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);

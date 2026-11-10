@@ -34,7 +34,6 @@ import org.l2jmobius.gameserver.data.xml.NpcData;
 import org.l2jmobius.gameserver.data.xml.RecipeData;
 import org.l2jmobius.gameserver.managers.PlayerGearRules.Facts;
 import org.l2jmobius.gameserver.managers.PlayerGearRules.Shelf;
-import org.l2jmobius.gameserver.managers.PlayerGearRules.Swap;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.actor.holders.npc.DropGroupHolder;
 import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
@@ -45,7 +44,6 @@ import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.holders.InitialEquipment;
 import org.l2jmobius.gameserver.model.item.recipe.RecipeList;
-import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.multisell.Entry;
 import org.l2jmobius.gameserver.model.multisell.ListContainer;
 
@@ -121,27 +119,6 @@ public class FakePlayerGearFilter
 				}
 				multisells.add(new Shelf((list.getNpcsAllowed() == null) ? Set.of() : list.getNpcsAllowed(), given));
 			}
-			final List<Swap> swaps = new ArrayList<>();
-			for (ListContainer list : MultisellData.getInstance().getLists())
-			{
-				for (Entry entry : list.getEntries())
-				{
-					int from = 0;
-					int taken = 0;
-					for (org.l2jmobius.gameserver.model.multisell.Ingredient part : entry.getIngredients())
-					{
-						if ((part.getItemId() != Inventory.ADENA_ID) && (part.getItemId() != Inventory.ANCIENT_ADENA_ID))
-						{
-							from = part.getItemId();
-							taken++;
-						}
-					}
-					if ((taken == 1) && (entry.getProducts().size() == 1))
-					{
-						swaps.add(new Swap((list.getNpcsAllowed() == null) ? Set.of() : list.getNpcsAllowed(), from, entry.getProducts().get(0).getItemId()));
-					}
-				}
-			}
 			final Set<Integer> dropped = new HashSet<>();
 			for (NpcTemplate npc : NpcData.getInstance().getTemplates(t -> (t.getDropGroups() != null) || (t.getDropList() != null) || (t.getSpoilList() != null)))
 			{
@@ -192,7 +169,7 @@ public class FakePlayerGearFilter
 					items.add(facts(item));
 				}
 			}
-			_obtainable = PlayerGearRules.obtainableFrom(items, buyLists, multisells, swaps, npcId -> !SpawnTable.getInstance().getSpawns(npcId).isEmpty(), dropped, recipes, starter);
+			_obtainable = PlayerGearRules.obtainable(buyLists, multisells, npcId -> !SpawnTable.getInstance().getSpawns(npcId).isEmpty(), dropped, recipes, PlayerGearRules.QUEST_GEAR, starter);
 			_allowed = set = PlayerGearRules.allowed(items, _obtainable);
 			return set;
 		}

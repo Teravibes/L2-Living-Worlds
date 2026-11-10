@@ -5952,6 +5952,24 @@ public class LivingTravelTest
 		final ColdBot clean = bot(15, "Near Woods", 5_000L, 10L, 2L, 5000);
 		clean.setGear("weapon:11,chest:24");
 		check("a row of allowed gear is left alone and logs nothing", !ColdLife.dropUnwearable(clean, context.gear(), new ArrayList<>()));
+		// A Monument of Heroes weapon (6611) stays on a hero and goes, on every load or spawn, from a bot that is not one now (the stock Hero code never touches a cold row).
+		final ColdBot hero = bot(15, "Near Woods", 5_000L, 10L, 2L, 5000);
+		hero.setCharId(777L);
+		hero.setGear("weapon:6611,chest:24");
+		ColdLife.setHero(id -> id == 777L);
+		try
+		{
+			check("a bot that is a hero keeps its Monument weapon", !ColdLife.dropUnwearable(hero, context.gear(), new ArrayList<>()) && hero.getGear().contains("weapon:6611"));
+			ColdLife.setHero(id -> false); // the period changed: no longer a hero
+			final List<DecisionLog.Event> exLog = new ArrayList<>();
+			check("once it is not, the next load takes the weapon off (the row was already checked this run), logged", ColdLife.dropUnwearable(hero, context.gear(), exLog) && !hero.getGear().contains("6611") && hero.getGear().contains("chest:24") && (exLog.size() == 1));
+			hero.setGear("weapon:11,chest:24");
+			check("a row with no Monument weapon is left alone every time", !ColdLife.dropUnwearable(hero, context.gear(), new ArrayList<>()));
+		}
+		finally
+		{
+			ColdLife.setHero(null);
+		}
 		final ColdLife.GearShop open = context.gear();
 		final ColdLife.GearShop loading = new ColdLife.GearShop()
 		{

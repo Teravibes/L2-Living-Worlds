@@ -41,7 +41,6 @@ import org.w3c.dom.NodeList;
 import org.l2jmobius.gameserver.managers.PlayerGearRules;
 import org.l2jmobius.gameserver.managers.PlayerGearRules.Facts;
 import org.l2jmobius.gameserver.managers.PlayerGearRules.Shelf;
-import org.l2jmobius.gameserver.managers.PlayerGearRules.Swap;
 
 /**
  * What bots may wear ({@link PlayerGearRules}), run on the shipped data files: the Kamex test weapons are never gear, a town
@@ -70,7 +69,6 @@ public class PlayerGearRulesTest
 		final List<Shelf> gmLists = new ArrayList<>(); // 9001 to 9998: the lists no merchant opens
 		readBuyLists(buyLists, gmLists);
 		final List<Shelf> multisells = new ArrayList<>();
-		final List<Swap> swaps = new ArrayList<>();
 		for (String folder : new String[] { "multisell", "multisell/custom" })
 		{
 			for (File file : xmlFiles(DATA.resolve(folder), false))
@@ -83,23 +81,6 @@ public class PlayerGearRulesTest
 					given.add(Integer.parseInt(product.getAttribute("id")));
 				}
 				multisells.add(new Shelf(npcs, given));
-				for (Element entry : elements(root, "item"))
-				{
-					final List<Integer> taken = new ArrayList<>();
-					for (Element part : elements(entry, "ingredient"))
-					{
-						final int id = Integer.parseInt(part.getAttribute("id"));
-						if ((id != 57) && (id != 5575))
-						{
-							taken.add(id);
-						}
-					}
-					final List<Integer> made = ints(entry, "production", "id");
-					if ((taken.size() == 1) && (made.size() == 1))
-					{
-						swaps.add(new Swap(npcs, taken.get(0), made.get(0)));
-					}
-				}
 			}
 		}
 		final Set<Integer> spawned = new HashSet<>();
@@ -126,10 +107,10 @@ public class PlayerGearRulesTest
 		}
 		final Set<Integer> starter = new HashSet<>(ints(parse(DATA.resolve("stats/players/initialEquipment.xml").toFile()), "item", "id"));
 
-		final Set<Integer> obtainable = PlayerGearRules.obtainableFrom(items.values(), buyLists, multisells, swaps, spawned::contains, dropped, recipes, starter);
+		final Set<Integer> obtainable = PlayerGearRules.obtainable(buyLists, multisells, spawned::contains, dropped, recipes, PlayerGearRules.QUEST_GEAR, starter);
 		// The path the server takes: every buylist as BuyListData loads it, the GM lists (9001 to 9998) among them, through the one function FakePlayerGearFilter calls.
 		final List<Shelf> loaded = buyLists; // readBuyLists puts the GM lists in here too
-		final Set<Integer> allowed = PlayerGearRules.allowedFrom(items.values(), loaded, multisells, swaps, spawned::contains, dropped, recipes, starter);
+		final Set<Integer> allowed = PlayerGearRules.allowedFrom(items.values(), loaded, multisells, spawned::contains, dropped, recipes, starter);
 		check("the filter path allows what the sources give, with the GM lists loaded beside them", allowed.equals(PlayerGearRules.allowed(items.values(), obtainable)));
 		check("Mist Sword (137), sold only on a GM list, is not allowed through the filter path", gmItems(gmLists).contains(137) && !allowed.contains(137));
 		final Set<Integer> gmOnly = new HashSet<>(gmItems(gmLists));
@@ -165,7 +146,7 @@ public class PlayerGearRulesTest
 		testCoverage(items, allowed, before);
 		testGuards(items, races, classLocked);
 		testQuestList(items);
-		testDerivedRoutes(items, allowed, swaps, spawned);
+		testDerivedRoutes(items, allowed, spawned);
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
 		if (failures > 0)
 		{
@@ -282,8 +263,8 @@ public class PlayerGearRulesTest
 		check("no gear carries a class lock", classLocked.isEmpty());
 	}
 
-	/** Gear a player gets by a route that is no shop, drop, recipe or quest line: the Monument of Heroes, soul crystals at a blacksmith, Mammon's unsealing. */
-	private static void testDerivedRoutes(Map<Integer, Facts> items, Set<Integer> allowed, List<Swap> swaps, Set<Integer> spawned) throws Exception
+	/** Gear a player gets by a route that is no shop, drop, recipe or quest line: the Monument of Heroes, soul crystals at a blacksmith. */
+	private static void testDerivedRoutes(Map<Integer, Facts> items, Set<Integer> allowed, Set<Integer> spawned) throws Exception
 	{
 		// Heroes: the Monument's script hands out a fixed list; the weapons' own data keeps them to heroes.
 		final String monument = Files.readString(DATA.resolve("scripts/ai/others/MonumentOfHeroes/MonumentOfHeroes.java"), java.nio.charset.StandardCharsets.ISO_8859_1);
@@ -328,9 +309,10 @@ public class PlayerGearRulesTest
 		}
 		check("each Monument weapon is for heroes only in its own data (isHero condition)", heroOnly.equals(PlayerGearRules.HERO_WEAPONS));
 		check("and cannot be traded, so no phantom pool (which needs a tradeable item) takes one", untradeable.equals(PlayerGearRules.HERO_WEAPONS));
-		// Special abilities: made at a blacksmith from the base weapon and a soul crystal, taken off at Mammon's.
+		// Special abilities: made at a blacksmith from the base weapon and a soul crystal. Every current ability id is such a product.
 		check("a special ability weapon a blacksmith makes is allowed (Stormbringer - Critical Anger 4681)", allowed.contains(4681));
-		check("one the Mammon lists take back, whose base weapon is allowed, is allowed (Dark Elven Dagger - Mortal Strike 4764)", allowed.contains(4764) && allowed.contains(232));
+		check("a current ability id is allowed (Dark Elven Dagger - Mortal Strike 6356, Tallum Blade - Critical Poison 5635)", allowed.contains(6356) && allowed.contains(5635));
+		check("the old Mortal Strike ids Mammon only takes back as cleanup are not (4764, 4767, 4776, 4782)", !allowed.contains(4764) && !allowed.contains(4767) && !allowed.contains(4776) && !allowed.contains(4782));
 		check("one no list makes or takes stays out (Tallum Blade - Health 4720: old id, no recipe, no removal)", !allowed.contains(4720));
 		check("one whose base weapon is out stays out (Shining Bow - Focus 6594, Shining Bow 6368 has only a GM-store recipe)", !allowed.contains(6594) && !allowed.contains(6368));
 		// What the open pull requests hand a bot must pass: every product of a multisell exchange of a merchant in the world, which holds the blacksmiths'
@@ -361,11 +343,10 @@ public class PlayerGearRulesTest
 			}
 		}
 		check("no gear an in-world exchange or a blacksmith's soul crystal recipe makes is refused (" + made + " products checked)" + (refused.isEmpty() ? "" : " refused: " + refused), refused.isEmpty() && (made > 500));
-		// Mammon: sealed A pieces are what his unsealing takes.
-		check("a sealed piece Mammon unseals is allowed (Sealed Apella Helm 7870, Apella Helm 7860)", allowed.contains(7870) && allowed.contains(7860));
-		check("but a swap in a town blacksmith's list is no such route (Skeleton Dagger 946 is an event item)", !allowed.contains(946));
+		// Apella: players get the unsealed pieces from the Clan Traders; the sealed ones are only on a GM buylist.
+		check("unsealed Apella (Apella Helm 7860, Clan Trader) is allowed and Sealed Apella Helm 7870 (GM buylist 9959 only) is not", allowed.contains(7860) && !allowed.contains(7870));
+		check("an event item only a town swap list takes is not gear a player gets (Skeleton Dagger 946)", !allowed.contains(946));
 		check("jewelry the Proof of Valor quest gives is allowed (Necklace of Courage 1506, Necklace of Valor 1507)", allowed.contains(1506) && allowed.contains(1507));
-		check("the data has swaps to read (" + swaps.size() + ")", swaps.size() > 100);
 	}
 
 	/** The quest gear list is what the quest scripts hand out. */

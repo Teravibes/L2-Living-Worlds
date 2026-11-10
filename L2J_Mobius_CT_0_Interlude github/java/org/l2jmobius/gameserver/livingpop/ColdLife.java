@@ -2021,9 +2021,32 @@ public final class ColdLife
 		return !_testShotsAtCost && (context.workshop() != null) && !LivingSupplies.noGradeShot(shotOf(bot, context));
 	}
 
+	private static volatile java.util.function.LongPredicate _hero = id -> false;
+
+	/** @param hero whether a character (by id) is a hero now; the Monument of Heroes' weapons stay only on one (the stock Hero list, set by the manager) */
+	public static void setHero(java.util.function.LongPredicate hero)
+	{
+		_hero = (hero == null) ? (id -> false) : hero;
+	}
+
+	private static boolean wearsHeroWeapon(String gear)
+	{
+		for (int weapon : org.l2jmobius.gameserver.managers.PlayerGearRules.HERO_WEAPONS)
+		{
+			final int at = gear.indexOf(":" + weapon);
+			if ((at >= 0) && (((at + 5) >= gear.length()) || (gear.charAt(at + 5) == ',')))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/**
-	 * Once for each bot row, takes off the worn pieces that are no longer gear a player can get (a row saved when the GM shop lists
+	 * Takes off the worn pieces that are no longer gear a player can get, once for each bot row (a row saved when the GM shop lists
 	 * allowed them): they go without a refund, and the normal shopping fills the slot. Waits until the gear data is loaded.
+	 * A Monument of Heroes weapon is taken off whenever this runs and the bot is not a hero now (it lost the status at the period
+	 * change; the stock Hero code does not touch a cold row).
 	 * @param bot the bot
 	 * @param shop the gear shop, or null when gear is not kept per slot
 	 * @param events the bot's log; one line is added when something is dropped
@@ -2031,7 +2054,13 @@ public final class ColdLife
 	 */
 	public static boolean dropUnwearable(ColdBot bot, GearShop shop, List<DecisionLog.Event> events)
 	{
-		if ((shop == null) || bot.isGearChecked() || (bot.getGear() == null) || !shop.ready())
+		if ((shop == null) || (bot.getGear() == null) || !shop.ready())
+		{
+			return false;
+		}
+		final boolean first = !bot.isGearChecked();
+		final boolean exHero = wearsHeroWeapon(bot.getGear()) && !_hero.test(bot.getCharId());
+		if (!first && !exHero)
 		{
 			return false;
 		}
@@ -2041,7 +2070,7 @@ public final class ColdLife
 		for (java.util.Iterator<Map.Entry<LivingGear.Slot, Integer>> it = gear.entrySet().iterator(); it.hasNext();)
 		{
 			final int itemId = it.next().getValue();
-			if (!shop.wearable(itemId))
+			if ((first && !shop.wearable(itemId)) || (exHero && org.l2jmobius.gameserver.managers.PlayerGearRules.HERO_WEAPONS.contains(itemId)))
 			{
 				final LivingGear.Piece piece = shop.items().piece(itemId);
 				dropped.add((piece == null) ? ("item " + itemId) : piece.name());
@@ -2053,7 +2082,7 @@ public final class ColdLife
 			return false;
 		}
 		setGear(bot, gear, shop);
-		events.add(new DecisionLog.Event(null, "Dropped gear no player can get: " + String.join(", ", dropped)));
+		events.add(new DecisionLog.Event(null, "Dropped gear the bot may not wear (no player can get it, or a hero weapon without the status): " + String.join(", ", dropped)));
 		return true;
 	}
 

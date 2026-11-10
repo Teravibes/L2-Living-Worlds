@@ -123,7 +123,7 @@ public class ColdBot
 	private volatile long _savingGap; // the adena it still lacks for it
 	private volatile String _farming; // the zone it farms adena in for its goal instead of leveling, null while it levels; not saved
 	private volatile long _gradeReserve; // adena it holds back from gear for its next grade's piece, a few levels before it; not saved
-	private volatile int _wishedDual; // the town blacksmith's dual it last wished for (0 for none): stays wished while its crystals are out of stock; not saved
+	private volatile Map<String, Integer> _wishedDuals = Map.of(); // the town blacksmith's dual each kind of its wishes names (ColdLife.noteDualWish): stays wished while its crystals are out of stock; saved with the counters
 	private volatile boolean _wantsParty; // it last wanted a group (not saved)
 	private volatile double _soloKillRate = -1.0; // its own kills a minute alone (not saved)
 	private volatile int _coldModel = 2; // the cold model its last hunting span was settled with (2.0 or 4.0); not saved
@@ -859,16 +859,38 @@ public class ColdBot
 		_gradeReserve = Math.max(0L, adena);
 	}
 
-	/** @return the town blacksmith's dual it last wished for, 0 for none */
-	public int getWishedDual()
+	/** @return whether one of its wishes names this town blacksmith's dual */
+	public boolean isWishedDual(int itemId)
 	{
-		return _wishedDual;
+		return (itemId > 0) && _wishedDuals.containsValue(itemId);
 	}
 
-	/** @param itemId the town blacksmith's dual it wishes for */
-	public void setWishedDual(int itemId)
+	/** @return the town blacksmith's dual its wish of this kind names, 0 for none */
+	public int getWishedDual(String kind)
 	{
-		_wishedDual = itemId;
+		return _wishedDuals.getOrDefault(kind, 0);
+	}
+
+	/**
+	 * @param kind the kind of wish (what it saves for, what it orders, its next grade's piece)
+	 * @param itemId the town blacksmith's dual that wish names, 0 when it names anything else or nothing
+	 */
+	public void setWishedDual(String kind, int itemId)
+	{
+		if (getWishedDual(kind) == Math.max(0, itemId))
+		{
+			return;
+		}
+		final Map<String, Integer> duals = new LinkedHashMap<>(_wishedDuals);
+		if (itemId > 0)
+		{
+			duals.put(kind, itemId);
+		}
+		else
+		{
+			duals.remove(kind);
+		}
+		_wishedDuals = Map.copyOf(duals);
 	}
 
 	/** @return the zone it farms adena in for its goal, or null while it levels */
@@ -1313,6 +1335,14 @@ public class ColdBot
 	public void setGear(String gear)
 	{
 		_gear = gear;
+		if (!_wishedDuals.isEmpty() && (gear != null))
+		{
+			final Map<String, Integer> duals = new LinkedHashMap<>(_wishedDuals);
+			if (duals.values().removeAll(LivingGear.decode(gear).values()))
+			{
+				_wishedDuals = Map.copyOf(duals); // a wished dual it wears (made, bought or worn hot) is no wish any more
+			}
+		}
 	}
 
 	/** @return the travel or town step in progress (Phase 5), or null while hunting */
@@ -1582,11 +1612,26 @@ public class ColdBot
 		{
 			extra.append(",\"shouts\":").append(_shouts.toJson());
 		}
-		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_signsSeal != 0) || (_signsScore > 0) || (_signsOwed > 0L) || (_festivalPaid > 0) || (_incomeRate > 0.0))
+		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_signsSeal != 0) || (_signsScore > 0) || (_signsOwed > 0L) || (_festivalPaid > 0) || (_incomeRate > 0.0) || !_wishedDuals.isEmpty())
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle + ",\"signsCabal\":" + getSignsCabal() + ",\"signsRound\":" + _signsRound) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + ((_festivalPaid > 0) ? (",\"festivalPaid\":" + _festivalPaid) : "") + ((_incomeRate > 0.0) ? (",\"incomeRate\":" + String.format(Locale.US, "%.1f", _incomeRate)) : "") + "}");
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle + ",\"signsCabal\":" + getSignsCabal() + ",\"signsRound\":" + _signsRound) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + ((_festivalPaid > 0) ? (",\"festivalPaid\":" + _festivalPaid) : "") + ((_incomeRate > 0.0) ? (",\"incomeRate\":" + String.format(Locale.US, "%.1f", _incomeRate)) : "") + wishedDualsJson() + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
+	}
+
+	/** @return the wished duals as a counters field ({@code ,"wishedDuals":{"order":61}}), empty for none */
+	private String wishedDualsJson()
+	{
+		if (_wishedDuals.isEmpty())
+		{
+			return "";
+		}
+		final StringBuilder json = new StringBuilder(",\"wishedDuals\":{");
+		for (Map.Entry<String, Integer> entry : new java.util.TreeMap<>(_wishedDuals).entrySet())
+		{
+			json.append((json.charAt(json.length() - 1) == '{') ? "" : ",").append('"').append(entry.getKey()).append("\":").append(entry.getValue());
+		}
+		return json.append('}').toString();
 	}
 
 	/**
@@ -1616,6 +1661,7 @@ public class ColdBot
 		setSignsAccount(0, 0L);
 		_festivalPaid = 0;
 		_incomeRate = 0.0;
+		_wishedDuals = Map.of();
 		setCarry(0, 0L, null);
 		_traits = null;
 		_partners.clear();
@@ -1666,6 +1712,16 @@ public class ColdBot
 				setSignsAccount((counters.get("signsScore") instanceof Number score) ? score.intValue() : 0, (counters.get("signsOwed") instanceof Number owed) ? owed.longValue() : 0L);
 				_festivalPaid = (counters.get("festivalPaid") instanceof Number paid) ? Math.max(0, paid.intValue()) : 0;
 				setIncomeRate((counters.get("incomeRate") instanceof Number income) ? income.doubleValue() : 0.0); // none on an older row: it falls back until it hunts cold
+				if (counters.get("wishedDuals") instanceof Map<?, ?> duals) // none on an older row: its wishes are worked out again on the next look
+				{
+					for (Map.Entry<?, ?> entry : duals.entrySet())
+					{
+						if ((entry.getKey() instanceof String kind) && (entry.getValue() instanceof Number dual))
+						{
+							setWishedDual(kind, dual.intValue());
+						}
+					}
+				}
 				if (counters.get("recipes") instanceof Number recipes)
 				{
 					_recipes = Math.max(0, recipes.intValue());

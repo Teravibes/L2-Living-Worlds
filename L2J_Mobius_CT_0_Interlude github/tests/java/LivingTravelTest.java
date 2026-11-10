@@ -5261,7 +5261,34 @@ public class LivingTravelTest
 			stock[0] = 0L;
 			final String outOfStockKey = ColdLife.needsOf(wisher, alpha, context, 0L).gearErrand()[2];
 			final boolean stillWished = ColdLife.smithOffers(wisher, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61);
-			check("a town dual wished while in stock stays wished out of stock (" + inStockKey + ", " + outOfStockKey + ")", "gear-61".equals(inStockKey) && "gear-61".equals(outOfStockKey) && stillWished && (wisher.getWishedDual() == 61));
+			check("a town dual wished while in stock stays wished out of stock (" + inStockKey + ", " + outOfStockKey + ")", "gear-61".equals(inStockKey) && "gear-61".equals(outOfStockKey) && stillWished && wisher.isWishedDual(61) && (wisher.getWishedDual(ColdLife.WISH_SAVE) == 61));
+			// The wish is saved with the bot: reloaded while the crystals are still out, it still wishes for the town dual. A row from before the field has
+			// no wished dual, so out of stock it is no new wish there.
+			final ColdBot reloaded = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			reloaded.setTown("Alpha");
+			reloaded.setGear("weapon:10,chest:20,legs:21");
+			reloaded.setIncomeRate(1_000_000_000.0);
+			reloaded.getItems().takeIn(13, 1L);
+			final String savedStats = wisher.getStatsJson();
+			reloaded.setStatsJson(savedStats);
+			final String reloadedKey = ColdLife.needsOf(reloaded, alpha, context, 0L).gearErrand()[2];
+			final boolean reloadedWished = ColdLife.smithOffers(reloaded, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61);
+			final ColdBot olderRow = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			olderRow.setTown("Alpha");
+			olderRow.setGear("weapon:10,chest:20,legs:21");
+			olderRow.getItems().takeIn(13, 1L);
+			olderRow.setStatsJson(savedStats.replaceAll(",\"wishedDuals\":\\{[^}]*\\}", ""));
+			final boolean olderWished = ColdLife.smithOffers(olderRow, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61);
+			check("the wished town dual is saved: reloaded out of stock it stays wished, a row without it does not wish it (" + reloadedKey + ", " + savedStats + ")", savedStats.contains("\"wishedDuals\":{\"save\":61}") && "gear-61".equals(reloadedKey) && reloadedWished && reloaded.isWishedDual(61) && !olderWished && !olderRow.isWishedDual(61));
+			// The wish moves on (a better dual worn, so the town one is no upgrade): the note clears, and out of stock the town dual is no wish again.
+			reloaded.setGear("weapon:62,chest:20,legs:21");
+			final boolean stillNotedOnlyWorn = reloaded.isWishedDual(61); // 62 worn, not 61: only the next look clears it
+			final String movedKey = ColdLife.needsOf(reloaded, alpha, context, 0L).gearErrand()[2];
+			final boolean movedWished = ColdLife.smithOffers(reloaded, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61);
+			check("the wish moved on from the town dual: its note clears and out of stock it is no wish (" + movedKey + ")", stillNotedOnlyWorn && !"gear-61".equals(movedKey) && !reloaded.isWishedDual(61) && !movedWished && !reloaded.getStatsJson().contains("wishedDuals"));
+			// The wished dual worn (made, or worn hot): no wish any more.
+			wisher.setGear("weapon:61,chest:20,legs:21");
+			check("a wished town dual it wears is no wish any more", !wisher.isWishedDual(61) && !wisher.getStatsJson().contains("wishedDuals"));
 			// Crystals in stock, but the town dual is beyond what it can pay on this visit (its income would save up for it): it is not made now, so the
 			// Ancient Adena of Mammon's stays kept (by its reach every bot would sell it, and the first to buy the crystals would leave the rest with neither).
 			final ColdBot shortNow = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);

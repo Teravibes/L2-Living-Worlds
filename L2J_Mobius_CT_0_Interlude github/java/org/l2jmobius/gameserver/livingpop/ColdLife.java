@@ -6227,6 +6227,7 @@ public final class ColdLife
 		{
 			if (!change.removed().isEmpty() || (change.price() >= tripCost))
 			{
+				noteDualWish(bot, shop, WISH_SAVE, change);
 				bot.setSaving(null, 0L);
 				return new String[]
 				{
@@ -6238,17 +6239,18 @@ public final class ColdLife
 		}
 		if (!affordable.isEmpty())
 		{
+			noteDualWish(bot, shop, WISH_SAVE, null);
 			saveForGrade(bot, ahead, full);
 			return new String[3]; // only small pieces it can afford: it buys them on its next visit, no trip of their own
 		}
 		final GearRules.Params rules = _gearRules;
 		final LivingGear.Change wish = (rules != null) ? GearRules.wish(gearOf(bot), fit, wearerOf(bot, fit), bot.getLevel(), budget, wishes, shop.items(), rules, shop.armor(), resaleIn(bot, town, context, shop), value, weaponCover(bot, town, context, gearOf(bot), fit)) : coveredWish(weaponCover(bot, town, context, gearOf(bot), fit), gearOf(bot), fit, bot.getLevel(), wishes, shop.items(), value, (value == null) ? 0.0 : gearHorizon(bot, context), wishCap(bot, context));
+		noteDualWish(bot, shop, WISH_SAVE, wish);
 		if (wish == null)
 		{
 			saveForGrade(bot, ahead, full);
 			return new String[3];
 		}
-		noteDualWish(bot, shop, wish);
 		bot.setSaving(wish.piece().name(), wish.price() - budget);
 		return new String[]
 		{
@@ -6267,24 +6269,27 @@ public final class ColdLife
 		final int next = LivingGear.nextGradeLevel(bot.getLevel());
 		if ((_gradeSaveLevels <= 0) || (next <= 0) || (bot.getLevel() < (next - _gradeSaveLevels)))
 		{
-			return null;
+			return noteDualWish(bot, shop, WISH_GRADE, null);
 		}
 		final LivingGear.Change wish = LivingGear.wish(gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), next), next, offers, shop.items());
-		return ((wish == null) || (wish.piece().grade() < LivingGear.allowedGrade(next))) ? null : noteDualWish(bot, shop, wish);
+		return noteDualWish(bot, shop, WISH_GRADE, ((wish == null) || (wish.piece().grade() < LivingGear.allowedGrade(next))) ? null : wish);
 	}
 
+	/** The kinds of wish that each note the town blacksmith's dual they name ({@link #noteDualWish}): they differ, so each keeps its own. */
+	public static final String WISH_SAVE = "save"; // what it saves up for (gearErrand)
+	public static final String WISH_ORDER = "order"; // what it orders from a crafter (wishFor)
+	public static final String WISH_GRADE = "grade"; // its next grade's piece, for the grade reserve (nextGradeWish)
+
 	/**
-	 * Notes a wished town blacksmith's dual on the bot, so the wish keeps it while its crystals are out of stock ({@link #smithPlans}).<br>
-	 * shortcut: one note, not cleared when another kind of piece is wished (it only matters while that dual is still an upgrade) and not saved across a
-	 * restart (an out-of-stock dual is then wished again once restocked); upgrade to a saved per-wish record if the logs show a stale note picking it.
+	 * Notes on the bot the town blacksmith's dual a wish of this kind names, or that it names none (another piece, or no wish), so a dual it already wishes
+	 * for stays a wish while its crystals are out of stock ({@link #smithPlans}) and one it no longer wishes for is a new wish again. Saved with the bot;
+	 * a dual it wears drops out ({@link ColdBot#setGear}).
 	 * @return the wish
 	 */
-	private static LivingGear.Change noteDualWish(ColdBot bot, GearShop shop, LivingGear.Change wish)
+	private static LivingGear.Change noteDualWish(ColdBot bot, GearShop shop, String kind, LivingGear.Change wish)
 	{
-		if ((wish != null) && shop.smithings().stream().anyMatch(smithing -> (smithing.productId() == wish.piece().itemId()) && (smithing.ancientAdena() == 0L)))
-		{
-			bot.setWishedDual(wish.piece().itemId());
-		}
+		final boolean dual = (wish != null) && shop.smithings().stream().anyMatch(smithing -> (smithing.productId() == wish.piece().itemId()) && (smithing.ancientAdena() == 0L));
+		bot.setWishedDual(kind, dual ? wish.piece().itemId() : 0);
 		return wish;
 	}
 
@@ -6517,7 +6522,7 @@ public final class ColdLife
 		final List<LivingGear.Offer> wishable = withSmithing(wearable(shop, shop.wishable(town, bot.getId())), bot, town, context, fit, false);
 		// With the gear rules, the order is the goal piece of its first open slot: the best one, to have crafted.
 		final LivingGear.Change wish = (rules != null) ? GearRules.goal(gear, fit, wearerOf(bot, fit), bot.getLevel(), upgradeBudget(bot, bot.getAdena(), context), wishable, shop.items(), rules, shop.armor(), resaleIn(bot, town, context, shop), gearValue(bot, context), weaponCover(bot, town, context, gear, fit)) : coveredWish(weaponCover(bot, town, context, gear, fit), gear, fit, bot.getLevel(), wishable, shop.items(), gearValue(bot, context), gearHorizon(bot, context), wishCap(bot, context));
-		noteDualWish(bot, shop, wish);
+		noteDualWish(bot, shop, WISH_ORDER, wish);
 		final boolean smithed = (wish != null) && shop.smithings().stream().anyMatch(smithing -> smithing.productId() == wish.piece().itemId());
 		final int part = smithed ? partToOrder(bot, town, context, wish.piece().itemId()) : 0;
 		if ((wish == null) || (smithed && (part == 0)))
@@ -8622,7 +8627,7 @@ public final class ColdLife
 
 	/**
 	 * @return the cheapest plan of each dual {@link #smithOffers} offers. A wish skips a town blacksmith's exchange whose stock items the town does not
-	 *         hold now, unless that dual is already its wish ({@link ColdBot#getWishedDual}): the stock's price never drops to 0 when it runs out, so a new
+	 *         hold now, unless that dual is already its wish ({@link ColdBot#isWishedDual}): the stock's price never drops to 0 when it runs out, so a new
 	 *         wish would save and order swords for a dual {@link #smithDual} cannot make (it buys crystals only as the stock has them), while dropping a
 	 *         wish it has until the stock comes back would churn its crafter order and grade reserve. Mammon's duals stay wishes: the wish saves his
 	 *         Ancient Adena first.
@@ -8646,7 +8651,7 @@ public final class ColdLife
 			}
 			look = (look != null) ? look : new SmithLook(bot, town, context, now);
 			final SmithPlan plan = smithPlan(bot, town, context, smithing, now, look, ancientAdena);
-			if ((plan == null) || (!now && (smithing.ancientAdena() == 0L) && (piece.itemId() != bot.getWishedDual()) && plan.stock().entrySet().stream().anyMatch(item -> context.storage().stockFor(town.name(), item.getKey()) < item.getValue())))
+			if ((plan == null) || (!now && (smithing.ancientAdena() == 0L) && !bot.isWishedDual(piece.itemId()) && plan.stock().entrySet().stream().anyMatch(item -> context.storage().stockFor(town.name(), item.getKey()) < item.getValue())))
 			{
 				continue; // a town dual out of stock is no new wish: smithDual could not make it (a plan always has a storage)
 			}

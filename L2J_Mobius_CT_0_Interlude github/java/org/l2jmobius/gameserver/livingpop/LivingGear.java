@@ -244,11 +244,12 @@ public final class LivingGear
 	/**
 	 * Of two copies of one ring or earring id worn side by side, the lower enchant is the one to take off: the record keeps one +N copy
 	 * (secondCopy), and stock equip may have put that copy in either slot.
+	 * @param liveEnchants false for a real player's character on autopilot: the copy in the slot the pick put the new piece in goes, as on main
 	 * @return whether the twin slot's copy, not this slot's, goes
 	 */
-	public static boolean takeTwinOff(int itemId, int enchant, int twinId, int twinEnchant)
+	public static boolean takeTwinOff(boolean liveEnchants, int itemId, int enchant, int twinId, int twinEnchant)
 	{
-		return (itemId == twinId) && (twinEnchant < enchant);
+		return liveEnchants && (itemId == twinId) && (twinEnchant < enchant);
 	}
 
 	/**

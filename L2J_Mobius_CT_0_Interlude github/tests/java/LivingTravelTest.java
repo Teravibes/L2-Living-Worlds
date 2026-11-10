@@ -4113,7 +4113,8 @@ public class LivingTravelTest
 		{
 			// A real player's character on autopilot picks up as on main: a better same-grade weapon replaces its special-ability one (A grade:
 			// at C and B a bot of that level takes shadow weapons only).
-			final Map<Integer, LivingGear.Piece> aPieces = Map.of(831, new LivingGear.Piece(831, "A Sword - Haste", LivingGear.Kind.WEAPON, 4, "SWORD", false, false, false, 200, 100, 0, 0, 50_000L), 832, new LivingGear.Piece(832, "Better A Sword", LivingGear.Kind.WEAPON, 4, "SWORD", false, false, false, 210, 100, 0, 0, 50_000L));
+			// It wears a full set too (chest 840, set gloves 841): main keeps set gloves over better same-grade gloves of no set (842).
+			final Map<Integer, LivingGear.Piece> aPieces = Map.of(831, new LivingGear.Piece(831, "A Sword - Haste", LivingGear.Kind.WEAPON, 4, "SWORD", false, false, false, 200, 100, 0, 0, 50_000L), 832, new LivingGear.Piece(832, "Better A Sword", LivingGear.Kind.WEAPON, 4, "SWORD", false, false, false, 210, 100, 0, 0, 50_000L), 840, new LivingGear.Piece(840, "A Set Breastplate", LivingGear.Kind.CHEST, 4, "HEAVY", false, false, true, 0, 0, 300, 0, 50_000L), 841, new LivingGear.Piece(841, "A Set Gloves", LivingGear.Kind.GLOVES, 4, "HEAVY", false, false, false, 0, 0, 50, 0, 50_000L), 842, new LivingGear.Piece(842, "Better A Gloves", LivingGear.Kind.GLOVES, 4, "HEAVY", false, false, false, 0, 0, 80, 0, 50_000L));
 			final LivingGear.Items aItems = new LivingGear.Items()
 			{
 				@Override
@@ -4123,12 +4124,32 @@ public class LivingTravelTest
 				}
 
 				@Override
+				public boolean inSet(int chestId, int pieceId)
+				{
+					return (chestId == 840) && (pieceId == 841);
+				}
+
+				@Override
 				public boolean ability(int itemId)
 				{
 					return itemId == 831;
 				}
 			};
-			final Map<LivingGear.Slot, Integer> aGear = new java.util.EnumMap<>(Map.of(LivingGear.Slot.WEAPON, 831));
+			final LivingGear.Items mainItems = new LivingGear.Items() // main's view: look-ups and set rules, no special abilities
+			{
+				@Override
+				public LivingGear.Piece piece(int itemId)
+				{
+					return aPieces.get(itemId);
+				}
+
+				@Override
+				public boolean inSet(int chestId, int pieceId)
+				{
+					return aItems.inSet(chestId, pieceId);
+				}
+			};
+			final Map<LivingGear.Slot, Integer> aGear = LivingGear.decode("weapon:831,chest:840,gloves:841");
 			final ColdLife.GearShop saShop = new ColdLife.GearShop()
 			{
 				@Override
@@ -4162,10 +4183,24 @@ public class LivingTravelTest
 				}
 			};
 			final ColdBot saPilot = bot(65, "Near Woods", 1_000_000L, 10L, 2L, 5000);
-			saPilot.setGear("weapon:831");
-			final List<LivingGear.Change> saPick = ColdLife.hotDrops(saPilot, saShop, true, 65, new java.util.EnumMap<>(aGear), List.of(aPieces.get(832)), aItems);
-			check("an autopilot pilot swaps its special-ability weapon for a better one of the same grade, as on main", (saPick.size() == 1) && (saPick.get(0).piece().itemId() == 832));
-			check("(a living bot keeps it)", ColdLife.hotDrops(saPilot, saShop, false, 65, new java.util.EnumMap<>(aGear), List.of(aPieces.get(832)), aItems).isEmpty());
+			saPilot.setGear("weapon:831,chest:840,gloves:841");
+			final List<LivingGear.Piece> aFound = List.of(aPieces.get(832), aPieces.get(842));
+			final List<LivingGear.Change> saPick = ColdLife.hotDrops(saPilot, saShop, true, 65, new java.util.EnumMap<>(aGear), aFound, aItems);
+			check("an autopilot pilot swaps its special-ability weapon for a better one of the same grade and keeps its set gloves, as on main", (saPick.size() == 1) && (saPick.get(0).piece().itemId() == 832));
+			check("(the pilot's pick-up is main's: the same changes)", saPick.equals(LivingGear.wearDrops(new java.util.EnumMap<>(aGear), aFound, ColdLife.fitOf(saPilot, saShop), 65, mainItems)));
+			check("(a living bot keeps the weapon)", ColdLife.hotDrops(saPilot, saShop, false, 65, new java.util.EnumMap<>(aGear), List.of(aPieces.get(832)), aItems).isEmpty());
+			// keep(): a pilot's bag weighs as main's does, so it keeps the better same-grade weapon main keeps; a living bot sells it.
+			final ColdLife.Context k = storageContext(10, null);
+			final ColdLife.Context saKeep = new ColdLife.Context(k.catalog(), k.supply(), k.travel(), k.priceBook(), k.occupancy(), k.random(), k.risk(), k.expToNext(), k.classQuestMs(), k.skills(), saShop, k.combat(), null, k.storage());
+			final ColdBot keepPilot = bot(65, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+			keepPilot.setId(-79L); // a real player's character on autopilot
+			keepPilot.setGear("weapon:831,chest:840,gloves:841");
+			keepPilot.getItems().takeIn(832, 1L);
+			check("an autopilot pilot keeps a better same-grade weapon over its special-ability one, as on main", ColdLife.keep(keepPilot, saKeep).containsKey(832));
+			final ColdBot keepLiving = bot(65, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+			keepLiving.setGear("weapon:831,chest:840,gloves:841");
+			keepLiving.getItems().takeIn(832, 1L);
+			check("(a living bot sells it: it keeps its special-ability weapon)", !ColdLife.keep(keepLiving, saKeep).containsKey(832));
 		}
 		SoulCrystals.setRecipes(List.of(new SoulCrystals.Recipe(820, SoulCrystals.RED, 11, 2133, 10L, 1_000_000L, 821, "Haste"), new SoulCrystals.Recipe(810, SoulCrystals.RED, 5, 2131, 97L, 291_000L, 811, "Haste")));
 		check("Mammon's stage 11-13 recipes are read too (A and S abilities)", (SoulCrystals.recipes(820).size() == 1) && (SoulCrystals.recipes(820).get(0).stage() == 11));
@@ -4184,7 +4219,8 @@ public class LivingTravelTest
 	private static void testEnchantedPairsAndChests() throws Exception
 	{
 		// A hot bot's pair of one ring: the +0 copy is the one taken off, whichever slot stock equip put the +3 copy in.
-		check("of a +3 and a +0 copy of one ring the +0 one goes, in either slot", LivingGear.takeTwinOff(50, 3, 50, 0) && !LivingGear.takeTwinOff(50, 0, 50, 3) && !LivingGear.takeTwinOff(50, 3, 51, 0) && !LivingGear.takeTwinOff(50, 2, 50, 2));
+		check("of a +3 and a +0 copy of one ring the +0 one goes, in either slot", LivingGear.takeTwinOff(true, 50, 3, 50, 0) && !LivingGear.takeTwinOff(true, 50, 0, 50, 3) && !LivingGear.takeTwinOff(true, 50, 3, 51, 0) && !LivingGear.takeTwinOff(true, 50, 2, 50, 2));
+		check("an autopilot pilot takes off the copy in the slot the pick chose, as on main", !LivingGear.takeTwinOff(false, 50, 3, 50, 0));
 		// A bagged copy is weighed at the level it would keep: ring 50 +5 and ring 60 +0 worn, ring 50 +3 picked up. The record keeps one level per
 		// id, so the new copy would be +0 after the next sync: it is weighed at +0 and does not push ring 60 off for a level it loses.
 		check("a bagged +3 copy of a ring worn at +5 is weighed at +0", LivingGear.bagLevel(true, 3, 5) == 0);

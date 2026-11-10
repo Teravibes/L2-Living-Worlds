@@ -6134,7 +6134,7 @@ public final class ColdLife
 		{
 			return wearDrops(bot, shop, gear, pieces, items);
 		}
-		return LivingGear.wearDrops(gear, pieces, fitOf(bot, shop), level, items::piece); // plain look-ups only: no special-ability weapon keep (Items.ability), as on main
+		return LivingGear.wearDrops(gear, pieces, fitOf(bot, shop), level, mainView(items)); // main's look-ups and set rules, no special-ability weapon keep (Items.ability)
 	}
 
 	/** @return the bot's role for armor, from the class its path ends in */
@@ -7825,7 +7825,45 @@ public final class ColdLife
 	 */
 	public static LivingGear.Items withEnchants(ColdBot bot, LivingGear.Items items)
 	{
+		if (bot.getId() < 0)
+		{
+			return mainView(items); // a real player's character on autopilot weighs its gear as on main: +0, no special-ability weapon keep (keep, shopping, pick-ups)
+		}
 		return withEnchants(bot.getEnchants(), items);
+	}
+
+	/**
+	 * @return the item facts as main weighs them, for a real player's character on autopilot: every look-up and set rule of the view, but no weapon
+	 *         counts as having a special ability (main had no special-ability weapon keep in LivingGear.gain)
+	 */
+	static LivingGear.Items mainView(LivingGear.Items items)
+	{
+		return new LivingGear.Items()
+		{
+			@Override
+			public LivingGear.Piece piece(int itemId)
+			{
+				return items.piece(itemId);
+			}
+
+			@Override
+			public boolean inSet(int chestId, int pieceId)
+			{
+				return items.inSet(chestId, pieceId);
+			}
+
+			@Override
+			public LivingGear.Piece worn(Map<LivingGear.Slot, Integer> gear, LivingGear.Slot slot)
+			{
+				return items.worn(gear, slot);
+			}
+
+			@Override
+			public int enchant(int itemId)
+			{
+				return items.enchant(itemId);
+			}
+		};
 	}
 
 	/** @return the gear at these enchants (item id to level), as above: a hot bot's live levels (PhantomManager.livingReviewBag) */

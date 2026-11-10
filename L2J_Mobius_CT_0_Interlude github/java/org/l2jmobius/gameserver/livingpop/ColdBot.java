@@ -123,7 +123,8 @@ public class ColdBot
 	private volatile long _savingGap; // the adena it still lacks for it
 	private volatile String _farming; // the zone it farms adena in for its goal instead of leveling, null while it levels; not saved
 	private volatile long _gradeReserve; // adena it holds back from gear for its next grade's piece, a few levels before it; not saved
-	private volatile Map<String, Integer> _wishedDuals = Map.of(); // the town blacksmith's dual each kind of its wishes names (ColdLife.noteDualWish): stays wished while its crystals are out of stock; saved with the counters
+	private volatile Map<String, Integer> _wishedDuals = Map.of(); // the town blacksmith's dual each kind of its wishes names (ColdLife.noteDualWish): stays wished while its crystals are out of stock, up to its gear horizon; saved with the counters
+	private volatile Map<Integer, Long> _dualOutSince = Map.of(); // when (LivingClock.now) each wished dual was first seen out of stock (ColdLife.smithPlans), gone once it is back in stock or no wish; saved with the counters
 	private volatile boolean _wantsParty; // it last wanted a group (not saved)
 	private volatile double _soloKillRate = -1.0; // its own kills a minute alone (not saved)
 	private volatile int _coldModel = 2; // the cold model its last hunting span was settled with (2.0 or 4.0); not saved
@@ -875,7 +876,7 @@ public class ColdBot
 	 * @param kind the kind of wish (what it saves for, what it orders, its next grade's piece)
 	 * @param itemId the town blacksmith's dual that wish names, 0 when it names anything else or nothing
 	 */
-	public void setWishedDual(String kind, int itemId)
+	public synchronized void setWishedDual(String kind, int itemId)
 	{
 		if (getWishedDual(kind) == Math.max(0, itemId))
 		{
@@ -890,7 +891,58 @@ public class ColdBot
 		{
 			duals.remove(kind);
 		}
+		setWishedDuals(duals);
+	}
+
+	/** Drops this dual from every kind of its wishes (out of stock past its gear horizon: {@code ColdLife.smithPlans}), with its out-of-stock time. */
+	public synchronized void dropWishedDual(int itemId)
+	{
+		final Map<String, Integer> duals = new LinkedHashMap<>(_wishedDuals);
+		if (duals.values().removeIf(dual -> dual == itemId))
+		{
+			setWishedDuals(duals);
+		}
+	}
+
+	/** Holds the lock: the wished duals, and only their out-of-stock times. */
+	private void setWishedDuals(Map<String, Integer> duals)
+	{
 		_wishedDuals = Map.copyOf(duals);
+		if (!_dualOutSince.isEmpty() && !duals.values().containsAll(_dualOutSince.keySet()))
+		{
+			final Map<Integer, Long> since = new LinkedHashMap<>(_dualOutSince);
+			since.keySet().retainAll(duals.values());
+			_dualOutSince = Map.copyOf(since);
+		}
+	}
+
+	/** @return when (LivingClock.now) this wished dual was first seen out of stock, 0 while it is in stock or no wish */
+	public long getDualOutSince(int itemId)
+	{
+		return _dualOutSince.getOrDefault(itemId, 0L);
+	}
+
+	/**
+	 * @param itemId a dual
+	 * @param at when it was first seen out of stock, 0 when it is back in stock; ignored for a dual it does not wish for, or one already timed
+	 */
+	public synchronized void setDualOutSince(int itemId, long at)
+	{
+		final boolean held = _dualOutSince.containsKey(itemId);
+		if ((at > 0L) ? (held || !isWishedDual(itemId)) : !held)
+		{
+			return; // the first time seen out of stock stands until it is back in stock
+		}
+		final Map<Integer, Long> since = new LinkedHashMap<>(_dualOutSince);
+		if (at > 0L)
+		{
+			since.put(itemId, at);
+		}
+		else
+		{
+			since.remove(itemId);
+		}
+		_dualOutSince = Map.copyOf(since);
 	}
 
 	/** @return the zone it farms adena in for its goal, or null while it levels */
@@ -1337,10 +1389,13 @@ public class ColdBot
 		_gear = gear;
 		if (!_wishedDuals.isEmpty() && (gear != null))
 		{
-			final Map<String, Integer> duals = new LinkedHashMap<>(_wishedDuals);
-			if (duals.values().removeAll(LivingGear.decode(gear).values()))
+			synchronized (this) // the hot gear sync and a raid's undo write here too, beside the cold planner's setWishedDual
 			{
-				_wishedDuals = Map.copyOf(duals); // a wished dual it wears (made, bought or worn hot) is no wish any more
+				final Map<String, Integer> duals = new LinkedHashMap<>(_wishedDuals);
+				if (duals.values().removeAll(LivingGear.decode(gear).values()))
+				{
+					setWishedDuals(duals); // a wished dual it wears (made, bought or worn hot) is no wish any more
+				}
 			}
 		}
 	}
@@ -1631,7 +1686,17 @@ public class ColdBot
 		{
 			json.append((json.charAt(json.length() - 1) == '{') ? "" : ",").append('"').append(entry.getKey()).append("\":").append(entry.getValue());
 		}
-		return json.append('}').toString();
+		json.append('}');
+		if (!_dualOutSince.isEmpty())
+		{
+			json.append(",\"dualOutSince\":{");
+			for (Map.Entry<Integer, Long> entry : new java.util.TreeMap<>(_dualOutSince).entrySet())
+			{
+				json.append((json.charAt(json.length() - 1) == '{') ? "" : ",").append('"').append(entry.getKey()).append("\":").append(entry.getValue());
+			}
+			json.append('}');
+		}
+		return json.toString();
 	}
 
 	/**
@@ -1662,6 +1727,7 @@ public class ColdBot
 		_festivalPaid = 0;
 		_incomeRate = 0.0;
 		_wishedDuals = Map.of();
+		_dualOutSince = Map.of();
 		setCarry(0, 0L, null);
 		_traits = null;
 		_partners.clear();
@@ -1719,6 +1785,16 @@ public class ColdBot
 						if ((entry.getKey() instanceof String kind) && (entry.getValue() instanceof Number dual))
 						{
 							setWishedDual(kind, dual.intValue());
+						}
+					}
+				}
+				if (counters.get("dualOutSince") instanceof Map<?, ?> since) // none on an older row: the out-of-stock time starts again on the next look
+				{
+					for (Map.Entry<?, ?> entry : since.entrySet())
+					{
+						if ((entry.getKey() instanceof String dual) && dual.matches("\\d{1,9}") && (entry.getValue() instanceof Number at))
+						{
+							setDualOutSince(Integer.parseInt(dual), at.longValue());
 						}
 					}
 				}

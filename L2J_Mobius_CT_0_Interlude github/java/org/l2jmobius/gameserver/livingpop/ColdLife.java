@@ -6185,6 +6185,7 @@ public final class ColdLife
 		final GearOrders.Order order = ((made == null) || (made.gearParams() == null) || isMerchant(bot)) ? null : made.gearOrder(bot.getId());
 		if ((order != null) && (order.state() == GearOrders.State.READY) && (order.due() <= rawUpgradeBudget(bot, purse(bot), context)))
 		{
+			// Early exit: the save and grade wish notes stay from the last look on purpose; the next full pass below refreshes them.
 			final LivingGear.Piece piece = shop.items().piece(order.productId());
 			return new String[]
 			{
@@ -6196,6 +6197,7 @@ public final class ColdLife
 		final CouponSwap swap = couponPick(bot, town, context, gearOf(bot), fit);
 		if (swap != null)
 		{
+			// Early exit: the save and grade wish notes stay from the last look on purpose; the next full pass below refreshes them.
 			return new String[]
 			{
 				"Can swap a Shadow Item Exchange Coupon for " + swap.piece().name(),
@@ -6282,7 +6284,7 @@ public final class ColdLife
 
 	/**
 	 * Notes on the bot the town blacksmith's dual a wish of this kind names, or that it names none (another piece, or no wish), so a dual it already wishes
-	 * for stays a wish while its crystals are out of stock ({@link #smithPlans}) and one it no longer wishes for is a new wish again. Saved with the bot;
+	 * for stays a wish while its crystals are out of stock, up to its gear horizon ({@link #smithPlans}), and one it no longer wishes for is a new wish again. Saved with the bot;
 	 * a dual it wears drops out ({@link ColdBot#setGear}).
 	 * @return the wish
 	 */
@@ -8629,8 +8631,10 @@ public final class ColdLife
 	 * @return the cheapest plan of each dual {@link #smithOffers} offers. A wish skips a town blacksmith's exchange whose stock items the town does not
 	 *         hold now, unless that dual is already its wish ({@link ColdBot#isWishedDual}): the stock's price never drops to 0 when it runs out, so a new
 	 *         wish would save and order swords for a dual {@link #smithDual} cannot make (it buys crystals only as the stock has them), while dropping a
-	 *         wish it has until the stock comes back would churn its crafter order and grade reserve. Mammon's duals stay wishes: the wish saves his
-	 *         Ancient Adena first.
+	 *         wish it has until the stock comes back would churn its crafter order and grade reserve. That pass is bounded: once a wished dual has been
+	 *         out of stock longer than its {@link #gearHorizon} (timed from the first look that found it out, {@link ColdBot#getDualOutSince}, reset when
+	 *         the stock is back), every kind drops it ({@link ColdBot#dropWishedDual}) and it is no wish again until the stock is back. Mammon's duals stay
+	 *         wishes: the wish saves his Ancient Adena first.
 	 */
 	private static List<SmithPlan> smithPlans(ColdBot bot, Town town, Context context, LivingGear.Fit fit, boolean now, long ancientAdena)
 	{
@@ -8640,6 +8644,8 @@ public final class ColdLife
 			return List.of();
 		}
 		final Map<Integer, SmithPlan> best = new HashMap<>();
+		final Set<Integer> makeable = new HashSet<>(); // duals with a town exchange in stock, or one of Mammon's
+		final Set<Integer> outOfStock = new HashSet<>(); // wished town duals with an exchange out of stock: out only when they are not makeable
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
 		SmithLook look = null;
 		for (LivingGear.Smithing smithing : shop.smithings())
@@ -8651,14 +8657,52 @@ public final class ColdLife
 			}
 			look = (look != null) ? look : new SmithLook(bot, town, context, now);
 			final SmithPlan plan = smithPlan(bot, town, context, smithing, now, look, ancientAdena);
-			if ((plan == null) || (!now && (smithing.ancientAdena() == 0L) && !bot.isWishedDual(piece.itemId()) && plan.stock().entrySet().stream().anyMatch(item -> context.storage().stockFor(town.name(), item.getKey()) < item.getValue())))
+			if (plan == null)
 			{
-				continue; // a town dual out of stock is no new wish: smithDual could not make it (a plan always has a storage)
+				continue;
+			}
+			if (!now)
+			{
+				if ((smithing.ancientAdena() > 0L) || plan.stock().entrySet().stream().noneMatch(item -> context.storage().stockFor(town.name(), item.getKey()) < item.getValue()))
+				{
+					makeable.add(piece.itemId());
+				}
+				else if (bot.isWishedDual(piece.itemId()))
+				{
+					outOfStock.add(piece.itemId());
+				}
+				else
+				{
+					continue; // a town dual out of stock is no new wish: smithDual could not make it (a plan always has a storage)
+				}
 			}
 			final SmithPlan held = best.get(piece.itemId());
 			if ((held == null) || (plan.price() < held.price()))
 			{
 				best.put(piece.itemId(), plan);
+			}
+		}
+		for (int dual : makeable)
+		{
+			bot.setDualOutSince(dual, 0L); // back in stock: its time out starts again next time it runs out
+		}
+		outOfStock.removeAll(makeable);
+		if (!outOfStock.isEmpty())
+		{
+			final long at = LivingClock.now();
+			final double horizonMs = gearHorizon(bot, context) * 3_600_000.0; // the hours a piece is worth planning for; it does not wait longer than that for the stock
+			for (int dual : outOfStock)
+			{
+				final long since = bot.getDualOutSince(dual);
+				if (since <= 0L)
+				{
+					bot.setDualOutSince(dual, at);
+				}
+				else if ((at - since) > horizonMs)
+				{
+					bot.dropWishedDual(dual); // every kind moves on; out of stock it is no new wish until the stock is back
+					best.remove(dual); // only town exchanges out of stock plan it here (a makeable dual is not in outOfStock)
+				}
 			}
 		}
 		return new ArrayList<>(best.values());

@@ -1,0 +1,265 @@
+/*
+ * Copyright (c) 2013 L2jMobius
+ *
+ * This file is part of the L2J Mobius project.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package org.l2jmobius.gameserver.livingpop;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+import org.l2jmobius.commons.database.DatabaseFactory;
+import org.l2jmobius.commons.threads.ThreadPool;
+import org.l2jmobius.gameserver.config.PlayerConfig;
+
+/**
+ * Recommendations (/evaluate) by cold bots, and to cold bots, written to the characters table with the server's own rules
+ * ({@link RecommendRules#dailyReset}, {@link RecommendRules#mayGive}): rec_left credits of 3, 6 or 9 by level that reset
+ * once a day at 13:00, once per target per day (character_recommends), 255 received at most. The row in the database is
+ * the only record of a cold bot's credits, so they can never pass the server's allowance. The write runs only while
+ * neither bot is hot, going hot or orphaned, under both bots' locks ({@link HotColdHandoff#whileCold}), so a cold to hot
+ * load never reads old counts or writes over this one.
+ * shortcut: the credit tier uses the bot row's level, not characters.level (cold progress is saved only to the row; the character's level is set when it spawns); upgrade if the two ever drift visibly.
+ * shortcut: a cold bot whose character was never created (charId 0) neither gives nor receives; upgrade when rows get their character at creation.
+ */
+final class OfflineRecommends
+{
+	private static final Logger LOGGER = Logger.getLogger(OfflineRecommends.class.getName());
+	/** Bot row id to when it next looks for a partner to recommend (real time); the first look comes one interval after it is first seen. */
+	// shortcut: never pruned (one small entry per bot ever seen, a few thousand at most); prune when bots can be deleted at run time.
+	private static final Map<Long, Long> NEXT = new ConcurrentHashMap<>();
+
+	private OfflineRecommends()
+	{
+	}
+
+	/**
+	 * Gives each cold bot that is due its look: it recommends one cold partner of the last day, if the server's counts allow.
+	 * @param bots the population
+	 * @param handoff the hot and cold bookkeeping
+	 */
+	static void pass(Collection<ColdBot> bots, HotColdHandoff handoff)
+	{
+		if (!BotRecommends.enabled())
+		{
+			return;
+		}
+		final long now = System.currentTimeMillis();
+		for (ColdBot bot : bots)
+		{
+			if (bot.isHotLock() || (bot.getCharId() <= 0) || (bot.getLevel() < RecommendRules.MIN_LEVEL) || bot.getPartners().isEmpty())
+			{
+				continue;
+			}
+			final Long due = NEXT.get(bot.getId());
+			if ((due != null) && (now < due))
+			{
+				continue;
+			}
+			NEXT.put(bot.getId(), now + RecommendRules.nextCheckMs(ThreadLocalRandom.current()));
+			if (due != null)
+			{
+				ThreadPool.execute(() -> recommend(bot, handoff, now)); // the locked database writes stay off the party pass
+			}
+		}
+	}
+
+	private static void recommend(ColdBot bot, HotColdHandoff handoff, long now)
+	{
+		final List<ColdBot> partners = new ArrayList<>();
+		final List<RecommendRules.Candidate> candidates = new ArrayList<>();
+		for (PartyHistory.Partner partner : bot.getPartners().partners())
+		{
+			final ColdBot other = handoff.botById(partner.botId());
+			if ((other != null) && (other != bot) && (other.getCharId() > 0))
+			{
+				partners.add(other);
+				candidates.add(new RecommendRules.Candidate(false, partner.lastAt() - LivingClock.offset(), true, 0)); // the history stamps are LivingClock time; the counts are checked in the database
+			}
+		}
+		final int pick = RecommendRules.pick(candidates, now, bot.getLevel(), 1, ThreadLocalRandom.current());
+		if (pick < 0)
+		{
+			return;
+		}
+		final ColdBot target = partners.get(pick);
+		if (handoff.whileCold(bot, target, () -> give(bot, target, now)))
+		{
+			final long at = LivingClock.now();
+			bot.getDecisions().add(at, null, "Recommended " + target.getName() + ", its party partner");
+			target.getDecisions().add(at, null, "Was recommended by " + bot.getName());
+		}
+	}
+
+	/**
+	 * @return whether the recommendation was written: giver's credit spent and the pair recorded, target's count raised (one transaction)
+	 */
+	private static boolean give(ColdBot giver, ColdBot target, long now)
+	{
+		try (Connection con = DatabaseFactory.getConnection())
+		{
+			con.setAutoCommit(false);
+			try
+			{
+				final boolean written = write(con, giver, target, now);
+				con.commit();
+				return written;
+			}
+			catch (Exception e)
+			{
+				con.rollback();
+				throw e;
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "OfflineRecommends: " + giver.getName() + " could not recommend " + target.getName() + ": " + e.getMessage(), e);
+			return false;
+		}
+	}
+
+	private static boolean write(Connection con, ColdBot giver, ColdBot target, long now) throws Exception
+	{
+		final int giverId = (int) giver.getCharId();
+		final int targetId = (int) target.getCharId();
+		int have;
+		int left;
+		long last;
+		try (PreparedStatement ps = con.prepareStatement("SELECT rec_have,rec_left,last_recom_date FROM characters WHERE charId=?"))
+		{
+			ps.setInt(1, giverId);
+			try (ResultSet rs = ps.executeQuery())
+			{
+				if (!rs.next())
+				{
+					return false;
+				}
+				have = rs.getInt(1);
+				left = rs.getInt(2);
+				last = rs.getLong(3);
+			}
+		}
+		int targetHave;
+		try (PreparedStatement ps = con.prepareStatement("SELECT rec_have FROM characters WHERE charId=?"))
+		{
+			ps.setInt(1, targetId);
+			try (ResultSet rs = ps.executeQuery())
+			{
+				if (!rs.next())
+				{
+					return false;
+				}
+				targetHave = rs.getInt(1);
+			}
+		}
+		final RecommendRules.Credits credits = RecommendRules.dailyReset(giver.getLevel(), have, left, last, now, ZoneId.systemDefault());
+		boolean already = false;
+		if (!PlayerConfig.ALT_RECOMMEND)
+		{
+			if (credits.reset())
+			{
+				try (PreparedStatement ps = con.prepareStatement("DELETE FROM character_recommends WHERE charId=?"))
+				{
+					ps.setInt(1, giverId);
+					ps.execute();
+				}
+			}
+			else
+			{
+				try (PreparedStatement ps = con.prepareStatement("SELECT 1 FROM character_recommends WHERE charId=? AND target_id=?"))
+				{
+					ps.setInt(1, giverId);
+					ps.setInt(2, targetId);
+					try (ResultSet rs = ps.executeQuery())
+					{
+						already = rs.next();
+					}
+				}
+			}
+		}
+		final boolean give = RecommendRules.mayGive(giver.getLevel(), credits, already, PlayerConfig.ALT_RECOMMEND, targetHave);
+		try (PreparedStatement ps = con.prepareStatement("UPDATE characters SET rec_have=?,rec_left=?,last_recom_date=? WHERE charId=?"))
+		{
+			ps.setInt(1, credits.have());
+			ps.setInt(2, credits.left() - (give ? 1 : 0));
+			ps.setLong(3, credits.lastUpdate());
+			ps.setInt(4, giverId);
+			ps.execute(); // a reset is saved even when nothing is given, as the server saves it on load
+		}
+		if (!give)
+		{
+			return false;
+		}
+		if (!raise(con, targetId))
+		{
+			throw new IllegalStateException("target at the cap"); // rolls the credit back
+		}
+		if (!PlayerConfig.ALT_RECOMMEND)
+		{
+			try (PreparedStatement ps = con.prepareStatement("INSERT INTO character_recommends (charId,target_id) VALUES (?,?)"))
+			{
+				ps.setInt(1, giverId);
+				ps.setInt(2, targetId);
+				ps.execute();
+			}
+		}
+		return true;
+	}
+
+	/** @return whether the target's received count was raised by one (not past 255) */
+	private static boolean raise(Connection con, int targetId) throws Exception
+	{
+		try (PreparedStatement ps = con.prepareStatement("UPDATE characters SET rec_have=rec_have+1 WHERE charId=? AND rec_have<?"))
+		{
+			ps.setInt(1, targetId);
+			ps.setInt(2, RecommendRules.MAX_HAVE);
+			return ps.executeUpdate() == 1;
+		}
+	}
+
+	/**
+	 * A hot bot recommends a cold partner: raises the target's count in the database while the target is cold (the giver's
+	 * own credit is spent on its character by the caller).
+	 * @param handoff the hot and cold bookkeeping
+	 * @param target the cold partner
+	 * @return whether the count was raised
+	 */
+	static boolean receive(HotColdHandoff handoff, ColdBot target)
+	{
+		return handoff.whileCold(target, null, () ->
+		{
+			try (Connection con = DatabaseFactory.getConnection())
+			{
+				return raise(con, (int) target.getCharId());
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "OfflineRecommends: could not count a recommendation for " + target.getName() + ": " + e.getMessage(), e);
+				return false;
+			}
+		});
+	}
+}

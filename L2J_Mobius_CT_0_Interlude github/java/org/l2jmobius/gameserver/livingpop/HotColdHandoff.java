@@ -303,6 +303,7 @@ public class HotColdHandoff
 	// Autopilot (testing tool): real players' own characters run by the hot life step. Their rows are in memory only
 	// (negative ids), never in the population list, so nothing cools, saves, adopts or deletes them.
 	private final Set<Long> _pilots = ConcurrentHashMap.newKeySet();
+	private volatile java.util.function.LongFunction<ColdBot> _botLookup; // set by the manager: a row by id
 	// Transitions back to cold finished by the game thread, handed to the resolver thread to apply. The resolver is the
 	// only thread that changes a bot from hot-locked to cold, so it never races its own writes to that bot.
 	private final ConcurrentLinkedQueue<Runnable> _completions = new ConcurrentLinkedQueue<>();
@@ -1159,6 +1160,22 @@ public class HotColdHandoff
 				catch (Exception e)
 				{
 					LOGGER.log(Level.FINE, "LivingPopulation: live party sync failed: " + e.getMessage(), e);
+				}
+				try
+				{
+					final List<BotRecommends.Hot> recommenders = new ArrayList<>();
+					for (HotEntry entry : _hot.values())
+					{
+						if ((entry._player != null) && (entry._bot != null) && !_pilots.contains(entry._bot.getId()) && (World.getInstance().findObject(entry._player.getObjectId()) != null))
+						{
+							recommenders.add(new BotRecommends.Hot(entry._bot, entry._player));
+						}
+					}
+					BotRecommends.sync(recommenders, this);
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.FINE, "LivingPopulation: recommend sync failed: " + e.getMessage(), e);
 				}
 			}
 			finally
@@ -2769,6 +2786,50 @@ public class HotColdHandoff
 		return _life;
 	}
 
+	/**
+	 * Runs a write on the characters of one or two bots only while none of them is hot, going hot or orphaned, with their
+	 * locks held (lowest id first) so {@link #activate} cannot start a load in between. Any thread.
+	 * @param first a bot
+	 * @param second another bot, or null
+	 * @param work the write (true when it wrote)
+	 * @return whether the write ran and wrote
+	 */
+	public boolean whileCold(ColdBot first, ColdBot second, java.util.function.BooleanSupplier work)
+	{
+		final ColdBot low = ((second == null) || (first.getId() <= second.getId())) ? first : second;
+		final ColdBot high = (low == first) ? second : first;
+		synchronized (low)
+		{
+			synchronized ((high == null) ? low : high) // reentrant on the same bot
+			{
+				if (isBusy(low) || ((high != null) && isBusy(high)))
+				{
+					return false;
+				}
+				return work.getAsBoolean();
+			}
+		}
+	}
+
+	private boolean isBusy(ColdBot bot)
+	{
+		return bot.isHotLock() || _hot.containsKey(bot.getId()) || _pending.contains(bot.getId()) || _orphans.contains(bot.getId()) || _pilots.contains(bot.getId());
+	}
+
+	/** @param lookup finds a bot of the population by its row id (null when none) */
+	public void setBotLookup(java.util.function.LongFunction<ColdBot> lookup)
+	{
+		_botLookup = lookup;
+	}
+
+	/** @return the bot of the population with this row id, or null */
+	// shortcut: the manager's lookup scans the population list; index by id when it grows past a few thousand.
+	public ColdBot botById(long id)
+	{
+		final java.util.function.LongFunction<ColdBot> lookup = _botLookup;
+		return (lookup == null) ? null : lookup.apply(id);
+	}
+
 	/** @return whether this bot is serving in a player's party */
 	public boolean isPartied(long id)
 	{
@@ -2846,11 +2907,14 @@ public class HotColdHandoff
 		{
 			return;
 		}
-		bot.setHotLock(true);
-		bot.setPhase("hot");
-		bot.setUpdatedAt(now);
-		_dao.update(bot);
-		_pending.add(bot.getId());
+		synchronized (bot) // an offline recommendation write (whileCold) holds this lock: the load reads the character's counts after it
+		{
+			bot.setHotLock(true);
+			bot.setPhase("hot");
+			bot.setUpdatedAt(now);
+			_dao.update(bot);
+			_pending.add(bot.getId());
+		}
 
 		final long id = bot.getId();
 		final int charId = (int) bot.getCharId();

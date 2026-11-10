@@ -756,6 +756,13 @@ clan in a line is the bot's real one, and the lines are fixed, so it works with 
 budget `FakePlayerMaxPublicChatsPerMinute` (FakePlayers.ini) with the town fakes; `FakePlayerPublicChat = False` there
 silences the town fakes' public chat. What each bot last shouted is saved with it, so a restart neither repeats a shout
 nor resets a cooldown. Settings: `LivingShouts` and the `LivingShout*` keys in `config/module.ini`.
+## Recommendations (BotRecommends)
+A bot of level 10 or more looks for someone to recommend every 10 to 60 real minutes (`RecommendRules`), among those it was in a party with in the last day, a real player three times as likely as another bot, and only while it has recommendations left (3, 6 or 9 a day by level, reset at 13:00 by the server).
+- **Hot.** The live bot recommends through its character's own `giveRecom`, so the credits, the daily reset, the once-per-target rule and the 255 cap are the server's. When the partner is cold the target's count is raised in the database (`OfflineRecommends`, while the partner is cold and not about to go hot).
+- **Cold.** Two cold party partners recommend each other the same way in the database (`OfflineRecommends.pass`), with the server's counts and the giver's credits.
+- **Switch.** `BotRecommends` in `config/module.ini` (default `True`); off, no bot recommends.
+- **Shortcuts.** The bot lookup scans the population list (index it past a few thousand bots).
+
 ## What bots remember about players
 
 Each living bot remembers up to 10 players: how often they met, partied and for how long, how often the player attacked it, killed it or resurrected it, and scores for familiarity, trust and resentment. It also keeps the last 12 whisper lines with each player (dropped after 14 days). Resentment fades a little each day, but a player who killed the bot is never fully forgiven. A pet or summon counts as its owner; olympiad matches, duels, party members and fair PvP do not count. It is saved in the bot's row (`relationships` column, added on startup), so it survives restarts.

@@ -132,6 +132,9 @@ public class LivingPopulationManager
 	private final AtomicBoolean _started = new AtomicBoolean(false);
 	private final ColdBotDao _dao = new ColdBotDao();
 	private final HotColdHandoff _handoff = new HotColdHandoff(_dao);
+	{
+		_handoff.setBotLookup(id -> botById(id)); // set once: a hot bot's cold-partner path needs it before the first party pass
+	}
 
 	private LivingPopulationConfig _config = LivingPopulationConfig.defaults();
 	private TravelConfig _travelConfig = TravelConfig.defaults();
@@ -4934,6 +4937,14 @@ public class LivingPopulationManager
 		}
 		_partyMembers = live;
 		_handoff.setParties(live);
+		try
+		{
+			OfflineRecommends.pass(_bots, _handoff); // cold bots recommend cold party partners with the server's own counts
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: cold recommendations failed: " + e.getMessage(), e);
+		}
 		changed.addAll(partnered);
 		for (ColdBot bot : changed)
 		{

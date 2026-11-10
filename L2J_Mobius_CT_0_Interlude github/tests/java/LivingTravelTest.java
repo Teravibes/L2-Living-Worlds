@@ -5786,10 +5786,12 @@ public class LivingTravelTest
 			final ColdBot shadow = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
 			shadow.setGear("weapon:16,chest:20,legs:21");
 			shadow.setShoppedAt(1L);
+			ColdLife.holdGear(shadow.getId(), true);
 			final List<DecisionLog.Event> shadowLog = new ArrayList<>();
 			ColdLife.advance(shadow, 7_200_000L, 0L, coupons, shadowLog);
 			runUntil(shadow, 7_200_000L, coupons, shadowLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
 			check("a held bot's shadow weapon does not wear out in town", (shadow.getShoppedAt() > 1L) && shadow.getGear().contains("weapon:16") && shadowLog.stream().noneMatch(e -> e.text().endsWith("wore out")));
+			ColdLife.holdGear(shadow.getId(), false);
 		}
 		finally
 		{

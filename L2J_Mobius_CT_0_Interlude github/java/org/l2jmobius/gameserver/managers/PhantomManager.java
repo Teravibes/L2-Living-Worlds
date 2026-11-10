@@ -2600,11 +2600,11 @@ public class PhantomManager implements IXmlReader
 		phantom.setOnlineStatus(true, false);
 		if (loadedRegular)
 		{
-			if ((living != null) && (living.pairMarks() != null) && (living.gear() != null) && (living.enchants() != null))
+			if ((living != null) && (living.pairAdopt() != null) && (living.gear() != null) && (living.enchants() != null))
 			{
-				// A row saved before pairs kept their record (ColdBot.adoptsPairs): its unmarked pair's +N copy is on the loaded character. Read it
+				// A row saved before pairs kept their record (ColdBot.pairAdopt): its listed pair's +N copy is on the loaded character. Read it
 				// before the wipe below destroys it, or outfitLivingBot puts the pair on at +0 (HotColdHandoff takes the level into the row after).
-				living = living.withEnchants(LivingGear.adoptPairEnchants(living.gear(), living.enchants(), livingEnchantsOf(phantom), living.pairMarks()));
+				living = living.withEnchants(LivingGear.adoptPairEnchants(living.gear(), living.enchants(), livingEnchantsOf(phantom), living.pairAdopt()));
 			}
 			// A cursed weapon it holds stays (the server's cursed_weapons row points at that item, CursedWeaponsManager.equipHeld), and so does its pet's
 			// collar or flute (the server's pets row is keyed by that item's object id, Pet.restore).
@@ -2705,11 +2705,11 @@ public class PhantomManager implements IXmlReader
 	 * @param escapes the Scrolls of Escape the bot owns, seeded into its inventory
 	 * @param idle whether it arrives traveling or in town (the module drives it; no dispersal, no auto-hunt)
 	 * @param location where to drop the character
-	 * @param pairMarks for a row whose enchant record predates pairs keeping their +N (ColdBot.adoptsPairs), its marked pairs (ColdBot.pairMarks):
-	 *            an unmarked pair's live level on the loaded character is adopted; null for a row that adopts nothing
+	 * @param pairAdopt for a row whose enchant record predates pairs keeping their +N, the pairs that may adopt (ColdBot.pairAdopt): their live
+	 *            level on the loaded character is adopted; null for a row that adopts nothing
 	 * @return the spawned player, or {@code null} on failure
 	 */
-	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location, Set<Integer> pairMarks)
+	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location, Set<Integer> pairAdopt)
 	{
 		if (location == null)
 		{
@@ -2818,7 +2818,7 @@ public class PhantomManager implements IXmlReader
 		{
 			// finishSpawn re-levels a loaded character too when we pass the (higher) cold level: outfit() only ever adds
 			// the experience gap, so this brings a behind character up and never demotes one that is somehow ahead.
-			final LivingLoadout loadout = new LivingLoadout(classId, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, pairMarks);
+			final LivingLoadout loadout = new LivingLoadout(classId, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, pairAdopt);
 			final Player result = finishSpawn(phantom, spawnLocation, targetLevel, mage, BuddyRole.NONE, null, loadedRegular, 0, loadout);
 			if (result == null)
 			{
@@ -3076,12 +3076,12 @@ public class PhantomManager implements IXmlReader
 	 * @param sp its SP (used only when {@code skills} is tracked)
 	 * @param skills the skills it has learned (skill id to level), or null to give it every skill of its level
 	 */
-	public record LivingLoadout(int classId, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Set<Integer> pairMarks)
+	public record LivingLoadout(int classId, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Set<Integer> pairAdopt)
 	{
 		/** @return this loadout with these enchants */
 		LivingLoadout withEnchants(Map<Integer, Integer> newEnchants)
 		{
-			return new LivingLoadout(classId, gearLevel, gear, newEnchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, pairMarks);
+			return new LivingLoadout(classId, gearLevel, gear, newEnchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, pairAdopt);
 		}
 	}
 

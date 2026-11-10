@@ -2944,13 +2944,14 @@ public class HotColdHandoff
 		// With gear kept per slot it wears exactly its row's pieces; a row not converted yet keeps the tier look.
 		final List<Integer> gear = ((_life != null) && (_life.gear() != null) && (bot.getGear() != null)) ? LivingGear.items(LivingGear.decode(bot.getGear())) : null;
 		final Map<Integer, Integer> enchants = bot.getEnchants(); // the pieces it enchanted cold are worn at their enchant
-		final Set<Integer> pairMarks = bot.adoptsPairs() ? bot.pairMarks() : null; // a row saved before pairs kept their record: a pair's live +N is adopted, unless marked
+		final Set<Integer> adopt = bot.spawnPairAdopt(); // a row saved before pairs kept their record: a listed pair's live +N is adopted
+		final Set<Integer> pairAdopt = adopt.isEmpty() ? null : adopt;
 		final long generation = _generation.get(); // this run's token; a stop bumps it so this callback can detect a restart
 		dispatch(() ->
 		{
 			try
 			{
-				final Player phantom = PhantomManager.getInstance().spawnLivingPopulationPhantom(id, charId, name, classId, level, expIntoLevel, adena, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location, pairMarks);
+				final Player phantom = PhantomManager.getInstance().spawnLivingPopulationPhantom(id, charId, name, classId, level, expIntoLevel, adena, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location, pairAdopt);
 				if (phantom == null)
 				{
 					failActivation(generation, bot, "spawn returned null");
@@ -2974,12 +2975,9 @@ public class HotColdHandoff
 							bot.setCharId(phantom.getObjectId());
 							_dao.update(bot);
 						}
-						if (gear != null)
+						synchronized (bot)
 						{
-							synchronized (bot)
-							{
-								bot.adoptLivePairs(gear, PhantomManager.getInstance().livingEnchantsOf(phantom)); // the pair's level the spawn adopted before its wipe (finishSpawn) is the row's too
-							}
+							bot.adoptLivePairs(gear, PhantomManager.getInstance().livingEnchantsOf(phantom)); // the pair's level the spawn adopted before its wipe (finishSpawn) is the row's too; the list ends here
 						}
 						// Cold sim 4.0: it arrives with the HP and MP it had cold (the fight loop carries them), not a free full heal (3.0).
 						if (_carryHpMp && (bot.getSimHp() > 0))
@@ -3744,7 +3742,7 @@ public class HotColdHandoff
 		}
 		final boolean intake = life.storage() != null;
 		final LivingGear.Fit fit = ColdLife.fitOf(bot, shop);
-		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, shop.items(), shop::wearable, (g, f, i) -> ColdLife.wearDrops(bot, shop, g, f, i), intake);
+		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, shop.items(), shop::wearable, (g, f, i) -> ColdLife.hotDrops(bot, shop, _pilots.contains(bot.getId()), player.getLevel(), g, f, i), intake);
 		for (LivingGear.Change change : bag.worn())
 		{
 			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");
@@ -3796,7 +3794,7 @@ public class HotColdHandoff
 			return;
 		}
 		final LivingGear.Fit fit = ColdLife.fitOf(bot, shop);
-		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, shop.items(), shop::wearable, (g, f, i) -> ColdLife.wearDrops(bot, shop, g, f, i), true);
+		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, shop.items(), shop::wearable, (g, f, i) -> ColdLife.hotDrops(bot, shop, _pilots.contains(bot.getId()), player.getLevel(), g, f, i), true);
 		for (LivingGear.Change change : bag.worn())
 		{
 			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");

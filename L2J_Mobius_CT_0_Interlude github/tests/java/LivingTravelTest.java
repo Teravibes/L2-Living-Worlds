@@ -4124,8 +4124,8 @@ public class LivingTravelTest
 		// A hot bot's pair of one ring: the +0 copy is the one taken off, whichever slot stock equip put the +3 copy in.
 		check("of a +3 and a +0 copy of one ring the +0 one goes, in either slot", LivingGear.takeTwinOff(50, 3, 50, 0) && !LivingGear.takeTwinOff(50, 0, 50, 3) && !LivingGear.takeTwinOff(50, 3, 51, 0) && !LivingGear.takeTwinOff(50, 2, 50, 2));
 		// A row saved before pairs kept their record: the live +3 of its pair is taken in; a single piece without a record lost its enchant for real.
-		check("a pair's live level is adopted into a record without it, the record's own levels and a single piece's loss stand", LivingGear.adoptPairEnchants(List.of(13, 50, 50, 60), Map.of(13, 4), Map.of(13, 2, 50, 3, 60, 5), Set.of()).equals(Map.of(13, 4, 50, 3)));
-		check("a marked pair is not adopted (its record was written or cleared by this code)", LivingGear.adoptPairEnchants(List.of(13, 50, 50, 60, 60), Map.of(13, 4), Map.of(50, 3, 60, 5), Set.of(50)).equals(Map.of(13, 4, 60, 5)));
+		check("a pair's live level is adopted into a record without it, the record's own levels and a single piece's loss stand", LivingGear.adoptPairEnchants(List.of(13, 50, 50, 60), Map.of(13, 4), Map.of(13, 2, 50, 3, 60, 5), Set.of(50, 60)).equals(Map.of(13, 4, 50, 3)));
+		check("a pair not on the allowed list is not adopted", LivingGear.adoptPairEnchants(List.of(13, 50, 50, 60, 60), Map.of(13, 4), Map.of(50, 3, 60, 5), Set.of(60)).equals(Map.of(13, 4, 60, 5)));
 		// A bagged copy is weighed at its own level (Enchanting.boost), not at the worn copy's (the live view counts the worn one's).
 		final LivingGear.Piece ring = new LivingGear.Piece(50, "Ring of D", LivingGear.Kind.RING, 1, "", false, false, false, 0, 0, 0, 10, 1000L);
 		final LivingGear.Items raw = id -> (id == 50) ? ring : null;
@@ -4265,77 +4265,143 @@ public class LivingTravelTest
 			final List<LivingGear.Change> heavyPick = ColdLife.wearDrops(heavyBot, heavyShop, LivingGear.decode("chest:71"), List.of(lightFound), heavyLive);
 			check("a heavy fighter on a +0 heavy chest picks up a light chest the table ranks higher (the change is the light chest)", (heavyPick.size() == 1) && (heavyPick.get(0).piece().itemId() == 70) && (heavyPick.get(0).piece() == lightFound));
 			check("(the heavy class fit alone leaves the light chest in the bag: what the hot pick-up did before)", LivingGear.wearDrops(LivingGear.decode("chest:71"), List.of(lightFound), heavyFit, 25, heavyLive).isEmpty());
+			// Owner decision: a real player's character on autopilot keeps the old pick-up (class fit, chest filter); a living bot gets cold wearDrops.
+			check("a living bot's hot pick-up takes the higher-ranked light chest", ColdLife.hotDrops(heavyBot, heavyShop, false, 25, LivingGear.decode("chest:71"), List.of(lightFound), heavyLive).size() == 1);
+			check("an autopilot pilot's hot pick-up never switches armor type: the light chest stays in the bag", ColdLife.hotDrops(heavyBot, heavyShop, true, 25, LivingGear.decode("chest:71"), List.of(lightFound), heavyLive).isEmpty());
+			check("an autopilot pilot keeps the old chest filter: a chest the table ranks lower stays off", ColdLife.hotDrops(heavyBot, heavyShop, true, 25, LivingGear.decode("chest:70"), List.of(Enchanting.boost(p.get(71), 0)), heavyLive).isEmpty());
 		}
 		finally
 		{
 			ColdLife.setGearRules(null);
 		}
 
-		// Pair adoption runs per item id, only on a row saved before pairs kept their record, for an id it wears twice with no entry and no mark.
-		// Every write of this code to a pair's record marks that id (an enchant, a blessed failure clearing it, a live capture, a class switch).
+		testPairAdopt();
+	}
+
+	/** Loads a row as ColdBotDao does: the stats first, then the gear. */
+	private static ColdBot loadRow(String statsJson, String gear)
+	{
+		final ColdBot bot = new ColdBot();
+		bot.setStatsJson(statsJson);
+		bot.setGear(gear);
+		return bot;
+	}
+
+	/** A save and a reload of the row (ColdBotDao order). */
+	private static ColdBot reload(ColdBot bot)
+	{
+		return loadRow(bot.getStatsJson(), bot.getGear());
+	}
+
+	/**
+	 * Pair adoption (ColdBot.pairAdopt): only the pairs an old row wore when it first loaded may adopt their live +N; any write to an id's record,
+	 * a pair it stops wearing twice and a live capture take an id off, a new row has none, and each class keeps its own list.
+	 */
+	private static void testPairAdopt()
+	{
 		final String oldRow = "{\"decisions\":[],\"counters\":{\"kills\":0.0,\"adena\":0}}";
 		final Map<Integer, Integer> liveRings = Map.of(50, 5, 60, 3);
+
 		final ColdBot fresh = new ColdBot();
 		fresh.setGear("weapon:13,ring1:50,ring2:50");
-		final ColdBot freshLoaded = new ColdBot();
-		freshLoaded.setStatsJson(fresh.getStatsJson());
-		check("a brand-new row adopts nothing, also once saved and loaded", !fresh.adoptsPairs() && !freshLoaded.adoptsPairs());
-		final ColdBot preFix = new ColdBot();
-		preFix.setGear("weapon:13,ring1:50,ring2:50");
-		preFix.setStatsJson(oldRow);
-		check("a row saved before pairs kept their record adopts its pair's live level", preFix.adoptsPairs() && preFix.pairMarks().isEmpty());
-		preFix.adoptLivePairs(List.of(13, 50, 50), liveRings);
-		check("(the spawn's take puts the pair's +5 in the record and marks it)", (preFix.getEnchant(50) == 5) && preFix.pairMarks().contains(50));
-		final ColdBot weaponFirst = new ColdBot();
-		weaponFirst.setGear("weapon:13,ring1:50,ring2:50");
-		weaponFirst.setStatsJson(oldRow);
+		check("a brand-new row adopts nothing, also once saved and loaded", fresh.pairAdopt().isEmpty() && reload(fresh).pairAdopt().isEmpty());
+
+		final ColdBot preFix = loadRow(oldRow, "weapon:13,ring1:50,ring2:50");
+		check("a pair worn when an old row first loads may adopt", preFix.pairAdopt().equals(Set.of(50)));
+		final ColdBot preFixLoaded = reload(preFix);
+		preFixLoaded.adoptLivePairs(List.of(13, 50, 50), liveRings);
+		check("(saved and loaded, the spawn takes the pair's live +5 into the record; the list is empty after)", (preFixLoaded.getEnchant(50) == 5) && preFixLoaded.pairAdopt().isEmpty());
+		final ColdBot dbOrder = new ColdBot();
+		dbOrder.setGear("ring1:50,ring2:50");
+		dbOrder.setStatsJson(oldRow);
+		check("(the list is set from the gear also when the gear came before the stats)", dbOrder.pairAdopt().equals(Set.of(50)));
+		check("(a pair that already has a record entry is not listed)", loadRow("{\"decisions\":[],\"counters\":{\"kills\":0.0,\"adena\":0,\"enchants\":\"50:2\"}}", "ring1:50,ring2:50").pairAdopt().isEmpty());
+
+		final ColdBot weaponFirst = loadRow(oldRow, "weapon:13,ring1:50,ring2:50");
 		weaponFirst.setEnchant(13, 1); // its first cold tick enchants the weapon
-		final ColdBot weaponFirstLoaded = new ColdBot();
-		weaponFirstLoaded.setGear(weaponFirst.getGear());
-		weaponFirstLoaded.setStatsJson(weaponFirst.getStatsJson());
-		check("enchanting the weapon does not stop the ring pair's adoption, also after a save", weaponFirstLoaded.adoptsPairs() && LivingGear.adoptPairEnchants(List.of(13, 50, 50), weaponFirstLoaded.getEnchants(), liveRings, weaponFirstLoaded.pairMarks()).equals(Map.of(13, 1, 50, 5)));
-		final ColdBot failed = new ColdBot();
-		failed.setGear("ring1:50,ring2:50");
-		failed.setStatsJson(oldRow);
-		failed.setEnchant(50, 0); // a blessed scroll failed on the pair (ColdLife.enchantGear)
-		final ColdBot failedLoaded = new ColdBot();
-		failedLoaded.setGear(failed.getGear());
-		failedLoaded.setStatsJson(failed.getStatsJson());
-		failedLoaded.adoptLivePairs(List.of(50, 50), liveRings);
-		check("a blessed failure on a pair marks it, also after a save, so the live +5 is not adopted", failed.pairMarks().contains(50) && failedLoaded.pairMarks().contains(50) && (failedLoaded.getEnchant(50) == 0));
-		final ColdBot twoPairs = new ColdBot();
-		twoPairs.setGear("ring1:50,ring2:50,ear1:60,ear2:60");
-		twoPairs.setStatsJson(oldRow);
+		final ColdBot weaponFirstLoaded = reload(weaponFirst);
+		weaponFirstLoaded.adoptLivePairs(List.of(13, 50, 50), liveRings);
+		check("enchanting the weapon does not stop the ring pair's adoption, also after a save", weaponFirstLoaded.getEnchants().equals(Map.of(13, 1, 50, 5)));
+
+		final ColdBot failedPair = loadRow(oldRow, "ring1:50,ring2:50");
+		failedPair.setEnchant(50, 0); // a blessed scroll failed on the pair (ColdLife.enchantGear)
+		final ColdBot failedPairLoaded = reload(failedPair);
+		failedPairLoaded.adoptLivePairs(List.of(50, 50), liveRings);
+		check("a blessed failure on a pair takes it off the list, also after a save: the live +5 is not adopted", failedPair.pairAdopt().isEmpty() && (failedPairLoaded.getEnchant(50) == 0));
+
+		final ColdBot twoPairs = loadRow(oldRow, "ring1:50,ring2:50,ear1:60,ear2:60");
 		twoPairs.setEnchant(50, 0); // a blessed failure on the rings
-		final ColdBot twoPairsLoaded = new ColdBot();
-		twoPairsLoaded.setGear(twoPairs.getGear());
-		twoPairsLoaded.setStatsJson(twoPairs.getStatsJson());
+		final ColdBot twoPairsLoaded = reload(twoPairs);
 		twoPairsLoaded.adoptLivePairs(List.of(50, 50, 60, 60), liveRings);
-		check("of two pairs, clearing one does not stop the other's adoption", (twoPairsLoaded.getEnchant(50) == 0) && (twoPairsLoaded.getEnchant(60) == 3));
-		final ColdBot broke = new ColdBot();
-		broke.setGear("ring1:50");
-		broke.setStatsJson(oldRow);
-		broke.setEnchant(50, 0); // the +N copy of a pair broke: it is worn once
-		check("a piece that breaks to one worn copy is not marked", broke.pairMarks().isEmpty());
-		final ColdBot captured = new ColdBot();
-		captured.setGear("ring1:50,ring2:50,weapon:13");
-		captured.setStatsJson(oldRow);
+		check("of two pairs, clearing one leaves the other's adoption", (twoPairsLoaded.getEnchant(50) == 0) && (twoPairsLoaded.getEnchant(60) == 3));
+
+		// The live body last wore one ring 50 at +5; the row loses that +5 cold, then buys a second ring 50 and wears the pair.
+		final ColdBot failedSingle = loadRow(oldRow, "weapon:13,ring1:50");
+		failedSingle.setEnchant(50, 0); // a blessed failure on the single ring
+		final ColdBot failedSingleLoaded = reload(failedSingle);
+		failedSingleLoaded.setGear("weapon:13,ring1:50,ring2:50"); // bought a second ring 50
+		failedSingleLoaded.adoptLivePairs(List.of(13, 50, 50), liveRings);
+		check("a single copy whose enchant failed, then a pair bought later, is not adopted", failedSingleLoaded.getEnchant(50) == 0);
+		final ColdBot dropped = loadRow(oldRow, "weapon:13,ring1:50");
+		dropped.setGear("weapon:13,ring1:51"); // the ring is swapped out
+		final ColdBot droppedLoaded = reload(dropped);
+		droppedLoaded.setGear("weapon:13,ring1:50,ring2:50"); // later it wears a pair of ring 50
+		droppedLoaded.adoptLivePairs(List.of(13, 50, 50), liveRings);
+		check("a dropped single, then a pair bought later, is not adopted", droppedLoaded.getEnchant(50) == 0);
+		final ColdBot broken = loadRow(oldRow, "ring1:50,ring2:50");
+		broken.setGear("ring1:50"); // one copy broke or was sold
+		broken.setGear("ring1:50,ring2:50"); // and a copy was bought back
+		broken.adoptLivePairs(List.of(50, 50), liveRings);
+		check("a pair that stops being worn twice leaves the list for good", broken.getEnchant(50) == 0);
+
+		final ColdBot captured = loadRow(oldRow, "ring1:50,ring2:50,weapon:13");
 		captured.setEnchants(Map.of(13, 2));
-		check("a live capture marks every pair it wears", captured.pairMarks().equals(Set.of(50)) && captured.adoptsPairs());
-		final ColdBot switcher = new ColdBot();
-		switcher.setGear("ring1:50,ring2:50");
-		switcher.setStatsJson(oldRow);
-		switcher.addSubClass(12);
-		switcher.setGear("ear1:60,ear2:60");
-		check("taking a subclass marks the main class's pairs, not the subclass's", switcher.pairMarks().equals(Set.of(50)));
-		switcher.switchClass();
-		final ColdBot switcherLoaded = new ColdBot();
-		switcherLoaded.setGear(switcher.getGear());
-		switcherLoaded.setStatsJson(switcher.getStatsJson());
-		check("a class switch marks both classes' pairs, also after a save", switcherLoaded.pairMarks().equals(Set.of(50, 60)));
-		final ColdBot flagged = new ColdBot();
-		flagged.setStatsJson("{\"decisions\":[],\"counters\":{\"kills\":0.0,\"adena\":0,\"pairEnchants\":true}}");
-		check("a row saved with the earlier single pairEnchants flag reads as an unmarked old row", flagged.adoptsPairs() && flagged.pairMarks().isEmpty());
+		check("a live capture empties the list", captured.pairAdopt().isEmpty());
+
+		final ColdBot subRow = loadRow(oldRow, "weapon:13");
+		subRow.addSubClass(12);
+		subRow.setGear("ring1:50,ring2:50"); // the subclass wears a pair later
+		final ColdBot subRowLoaded = reload(subRow);
+		subRowLoaded.adoptLivePairs(List.of(50, 50), liveRings);
+		check("a subclass row that later wears a pair is not adopted", subRow.pairAdopt().isEmpty() && (subRowLoaded.getEnchant(50) == 0));
+		final ColdBot sameRings = loadRow(oldRow, "ring1:50,ring2:50");
+		sameRings.addSubClass(12);
+		sameRings.setGear("ring1:50,ring2:50"); // the subclass wears the same ring id as its main class did
+		check("a subclass wearing its main class's ring id adopts nothing of the main class's live body", sameRings.pairAdopt().isEmpty());
+
+		// Per class: the main class wore an unrecorded live +5 pair, took a subclass cold and switched back without spawning in between: the
+		// live body still wears that pair, so the main class may adopt it again.
+		final ColdBot backAgain = loadRow(oldRow, "ring1:50,ring2:50");
+		backAgain.addSubClass(12);
+		backAgain.setGear("ear1:60,ear2:60");
+		final ColdBot backAgainLoaded = reload(backAgain);
+		backAgainLoaded.switchClass();
+		check("the main class's list comes back when it switches back, also after a save", backAgainLoaded.pairAdopt().equals(Set.of(50)) && backAgainLoaded.pairAdoptOther().isEmpty());
+		backAgainLoaded.adoptLivePairs(List.of(50, 50), liveRings);
+		check("(its pair's live +5 is adopted)", backAgainLoaded.getEnchant(50) == 5);
+		final ColdBot spawnedSub = loadRow(oldRow, "ring1:50,ring2:50");
+		spawnedSub.addSubClass(12);
+		spawnedSub.spawnPairAdopt(); // the subclass went hot: the spawn wiped the main class's pieces off the live body
+		spawnedSub.switchClass();
+		check("once the other class spawned, switching back adopts nothing", spawnedSub.pairAdopt().isEmpty());
+
+		// Earlier saves.
+		final ColdBot flagged = loadRow("{\"decisions\":[],\"counters\":{\"kills\":0.0,\"adena\":0,\"pairEnchants\":true}}", "ring1:50,ring2:50");
+		check("a row saved with the earlier pairEnchants flag adopts nothing (it may come from a blessed failure on a pair)", flagged.pairAdopt().isEmpty());
+		final ColdBot newMarked = loadRow("{\"decisions\":[],\"counters\":{\"kills\":0.0,\"adena\":0,\"pairsNew\":true}}", "ring1:50,ring2:50");
+		check("a new row saved with the pairsNew mark adopts nothing", newMarked.pairAdopt().isEmpty());
+		final ColdBot marked = loadRow("{\"decisions\":[],\"counters\":{\"kills\":0.0,\"adena\":0,\"pairMarks\":[50]}}", "ring1:50,ring2:50,ear1:60,ear2:60");
+		check("a row saved with pairMarks lists the pairs it wears less the marked ones", marked.pairAdopt().equals(Set.of(60)));
+		final ColdBot markedRecorded = loadRow("{\"decisions\":[],\"counters\":{\"kills\":0.0,\"adena\":0,\"enchants\":\"60:2\",\"pairMarks\":[50]}}", "ring1:50,ring2:50,ear1:60,ear2:60");
+		check("(less the recorded ones too)", markedRecorded.pairAdopt().isEmpty());
+		final ColdBot subSaved = new ColdBot();
+		subSaved.setGear("weapon:13");
+		subSaved.addSubClass(12);
+		subSaved.setGear("ring1:50,ring2:50");
+		final String subJson = subSaved.getStatsJson();
+		check("(a subclass row's save carries the list)", subJson.contains("\"pairAdopt\":[]"));
+		final ColdBot subMarked = loadRow(subJson.replace("\"pairAdopt\":[]", "\"pairMarks\":[]"), "ring1:50,ring2:50");
+		check("a row with a subclass saved with pairMarks adopts nothing (its live body may be the other class)", (subMarked.getSubClass() == 12) && subMarked.pairAdopt().isEmpty());
 	}
 
 	private static void testBotEnchanting() throws Exception

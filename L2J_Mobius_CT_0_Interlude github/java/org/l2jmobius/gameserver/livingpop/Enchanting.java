@@ -185,7 +185,7 @@ public final class Enchanting
 		return (per * s[0]) + (2 * per * s[1]);
 	}
 
-	/** @return the piece as its enchant makes it (its P.Atk and M.Atk for a weapon, P.Def for armor, M.Def for jewelry) */
+	/** @return the piece as its enchant makes it (its P.Atk and M.Atk for a weapon, P.Def for armor, M.Def for jewelry, the shield defence a shield keeps in P.Def: FuncEnchant SHIELD_DEFENCE) */
 	public static LivingGear.Piece boost(LivingGear.Piece piece, int level)
 	{
 		if ((piece == null) || (level <= 0))
@@ -197,10 +197,6 @@ public final class Enchanting
 			case WEAPON:
 			{
 				return new LivingGear.Piece(piece.itemId(), piece.name(), piece.kind(), piece.grade(), piece.type(), piece.magic(), piece.twoHanded(), piece.fullBody(), piece.pAtk() + pAtkBonus(piece.grade(), piece.twoHanded(), "BOW".equals(piece.type()), level), piece.mAtk() + mAtkBonus(piece.grade(), level), piece.pDef(), piece.mDef(), piece.sellPrice());
-			}
-			case SHIELD:
-			{
-				return piece; // FuncEnchant has no shield defence case: a shield's enchant adds nothing
 			}
 			case NECK:
 			case EAR:
@@ -215,7 +211,7 @@ public final class Enchanting
 		}
 	}
 
-	/** @return the P.Def (armor) or M.Def (jewelry) the enchant adds (FuncEnchant: 1 a level, 3 a level past +3) */
+	/** @return the P.Def (armor), shield defence (shield) or M.Def (jewelry) the enchant adds (FuncEnchant: 1 a level, 3 a level past +3) */
 	public static int defBonus(int level)
 	{
 		final int[] s = split(level);

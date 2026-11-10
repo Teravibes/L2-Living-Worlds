@@ -117,13 +117,14 @@ public final class ColdBody
 				body.addSkill(skill, false);
 			}
 		}
+		final java.util.Set<Integer> enchanted = new java.util.HashSet<>(); // of two of one ring one copy carries the enchant (ColdBot.keepEnchants)
 		for (int itemId : gear)
 		{
 			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 			if (item != null)
 			{
 				final Item worn = new Item(IdManager.getInstance().getNextId(), item);
-				worn.setEnchantLevel(enchants.getOrDefault(itemId, 0));
+				worn.setEnchantLevel(enchanted.add(itemId) ? enchants.getOrDefault(itemId, 0) : 0);
 				body.getInventory().equipItem(worn);
 			}
 		}

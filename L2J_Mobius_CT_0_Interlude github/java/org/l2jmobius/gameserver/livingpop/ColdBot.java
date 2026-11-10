@@ -1474,7 +1474,8 @@ public class ColdBot
 	}
 
 	/**
-	 * @return the enchant of each piece the class it plays wears, by item id (each class keeps its own: ClassRecord); an item id worn twice has none
+	 * @return the enchant of each piece the class it plays wears, by item id (each class keeps its own: ClassRecord); of an item id worn twice (two
+	 *         of one ring) one copy has it and the other is +0 (LivingGear.secondCopy)
 	 */
 	public Map<Integer, Integer> getEnchants()
 	{
@@ -1539,8 +1540,9 @@ public class ColdBot
 	}
 
 	/**
-	 * Forgets the enchant of items it no longer wears (sold, replaced, broken), and of an item id it wears twice: the record is per item id, so a
-	 * second copy (bought, or a pair of rings) never takes the other's enchant.
+	 * Forgets the enchant of items it no longer wears (sold, replaced, broken). The record is per item id and stands for one copy: a second copy
+	 * (bought, or a pair of rings) is +0 beside it, and when one of two copies goes the +0 one goes (the gear planner weighs the second copy at
+	 * +0: LivingGear.secondCopy); a copy that breaks takes the enchant with it (ColdLife.enchantGear).
 	 */
 	private void keepEnchants()
 	{
@@ -1552,13 +1554,7 @@ public class ColdBot
 		final Map<LivingGear.Slot, Integer> worn = LivingGear.decode(_gear);
 		if (worn != null)
 		{
-			for (Integer itemId : worn.values())
-			{
-				if (java.util.Collections.frequency(worn.values(), itemId) == 1)
-				{
-					owned.add(itemId);
-				}
-			}
+			owned.addAll(worn.values());
 		}
 		final Map<Integer, Integer> enchants = getEnchants();
 		if (enchants.keySet().retainAll(owned))

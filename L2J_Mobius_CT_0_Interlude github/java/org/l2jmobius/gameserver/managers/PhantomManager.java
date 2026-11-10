@@ -4115,7 +4115,9 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/**
-	 * As above, each piece at its enchant (item id to level; a piece not in the map is +0), or the enchants left as they are when null.
+	 * As above, each piece at its enchant (item id to level; a piece not in the map is +0), or the enchants left as they are when null. Of an item
+	 * id worn twice (a pair of rings) one copy is at the level and the other at +0, as the bot's row keeps it (ColdBot.keepEnchants): a copy
+	 * already at the level keeps it.
 	 * @param enchants the bot's enchants (ColdBot.getEnchants), or null
 	 */
 	public void livingWearGear(Player phantom, List<Integer> gear, Map<Integer, Integer> enchants)
@@ -4123,14 +4125,21 @@ public class PhantomManager implements IXmlReader
 		final Weapon before = phantom.getActiveWeaponItem();
 		final List<Integer> wanted = new ArrayList<>(gear);
 		wanted.removeIf(CursedWeaponsManager.getInstance()::isCursed); // the real one is equipped on load (equipHeld); one lost while cold must not come back as a copy
-		final Set<Integer> twice = new HashSet<>(); // an item id worn twice (a pair of rings): its enchants are left as they are and a new copy comes at +0
-		for (Integer itemId : wanted)
+		final Set<Integer> atLevel = new HashSet<>(); // item ids a kept copy already wears at its level: that copy carries it (one copy per item id)
+		if (enchants != null)
 		{
-			if (java.util.Collections.frequency(wanted, itemId) > 1)
+			final List<Integer> kept = new ArrayList<>(wanted);
+			final Set<Integer> looked = new HashSet<>();
+			for (int slot : LIVING_GEAR_SLOTS)
 			{
-				twice.add(itemId);
+				final Item item = phantom.getInventory().getPaperdollItem(slot);
+				if ((item != null) && looked.add(item.getObjectId()) && kept.remove(Integer.valueOf(item.getId())) && (item.getEnchantLevel() > 0) && (item.getEnchantLevel() == enchants.getOrDefault(item.getId(), 0)))
+				{
+					atLevel.add(item.getId());
+				}
 			}
 		}
+		final Set<Integer> carried = new HashSet<>(); // item ids whose enchanted copy is placed
 		final Set<Integer> seen = new HashSet<>();
 		for (int slot : LIVING_GEAR_SLOTS)
 		{
@@ -4144,12 +4153,17 @@ public class PhantomManager implements IXmlReader
 				phantom.getInventory().unEquipItemInSlot(slot);
 				phantom.getInventory().destroyItem(ItemProcessType.DESTROY, item, phantom, null);
 			}
-			else if ((enchants != null) && !twice.contains(item.getId()) && !CursedWeaponsManager.getInstance().isCursed(item.getId()) && (item.getEnchantLevel() != enchants.getOrDefault(item.getId(), 0)))
+			else if ((enchants != null) && !CursedWeaponsManager.getInstance().isCursed(item.getId()))
 			{
-				// Its enchant changed while it was cold: off, enchanted, on again, so the stat bonuses follow (stock equip applies them).
-				phantom.getInventory().unEquipItemInSlot(slot);
-				item.setEnchantLevel(enchants.getOrDefault(item.getId(), 0));
-				phantom.getInventory().equipItem(item);
+				final int level = enchants.getOrDefault(item.getId(), 0);
+				final int target = ((level > 0) && (!atLevel.contains(item.getId()) || (item.getEnchantLevel() == level)) && carried.add(item.getId())) ? level : 0;
+				if (item.getEnchantLevel() != target)
+				{
+					// Its enchant changed while it was cold: off, enchanted, on again, so the stat bonuses follow (stock equip applies them).
+					phantom.getInventory().unEquipItemInSlot(slot);
+					item.setEnchantLevel(target);
+					phantom.getInventory().equipItem(item);
+				}
 			}
 		}
 		for (int itemId : wanted)
@@ -4157,7 +4171,8 @@ public class PhantomManager implements IXmlReader
 			final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
 			if (canEquip(phantom, template) && !(phantom.isCursedWeaponEquipped() && (template instanceof Weapon)))
 			{
-				equip(phantom, template, ((enchants == null) || twice.contains(itemId)) ? 0 : enchants.getOrDefault(itemId, 0));
+				final int level = (enchants == null) ? 0 : enchants.getOrDefault(itemId, 0);
+				equip(phantom, template, ((level > 0) && carried.add(itemId)) ? level : 0); // a second copy comes at +0
 			}
 		}
 		livingWeaponChanged(phantom, before);
@@ -4299,26 +4314,15 @@ public class PhantomManager implements IXmlReader
 	public Map<Integer, Integer> livingEnchantsOf(Player phantom)
 	{
 		final Map<Integer, Integer> enchants = new HashMap<>();
-		final Map<Integer, Integer> objects = new HashMap<>(); // item id to the object worn under it, to tell a pair (two rings) from a two-slot piece
-		final Set<Integer> twice = new HashSet<>();
 		for (int slot : LIVING_GEAR_SLOTS)
 		{
 			final Item item = phantom.getInventory().getPaperdollItem(slot);
-			if ((item == null) || !((item.getTemplate() instanceof Weapon) || (item.getTemplate() instanceof Armor)))
+			if ((item == null) || !((item.getTemplate() instanceof Weapon) || (item.getTemplate() instanceof Armor)) || (item.getEnchantLevel() <= 0))
 			{
 				continue;
 			}
-			final Integer first = objects.putIfAbsent(item.getId(), item.getObjectId());
-			if ((first != null) && (first != item.getObjectId()))
-			{
-				twice.add(item.getId()); // two of one item: the row keeps one enchant per item id, so it keeps none for these
-			}
-			else if (item.getEnchantLevel() > 0)
-			{
-				enchants.put(item.getId(), item.getEnchantLevel());
-			}
+			enchants.merge(item.getId(), item.getEnchantLevel(), Math::max); // two of one item (a pair of rings): the row keeps one enchant per item id, on one copy, so the higher one
 		}
-		enchants.keySet().removeAll(twice);
 		return enchants;
 	}
 

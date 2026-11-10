@@ -5403,7 +5403,7 @@ public final class ColdLife
 	 * valuation and the cost is within its gear budget), the one that gains the most (the cheaper on a tie). A worn piece is unsealed only into a piece it
 	 * would put on in its place (never into gloves of another armor type, which would leave the slot empty); it is ranked by what the product adds to the slot
 	 * as it stands ({@link #wornUnsealRank}); one that adds nothing is left sealed, unless it is of the worn chest's set ({@link #ofWornSet}), which counts as
-	 * an upgrade for the budget test.
+	 * an upgrade for the budget test once that chest is unsealed or its own unsealing comes first ({@link #chestUnsealing}).
 	 */
 	private static MammonRules.Unseal nextUnseal(ColdBot bot, Context context, long aaLeft)
 	{
@@ -5478,7 +5478,7 @@ public final class ColdLife
 			// piece, counts as an upgrade for the budget test though the slot gains nothing yet (the set bonus); any other worn piece that adds nothing
 			// is left sealed, so no Ancient Adena is spent or kept for it.
 			final int gain = fromBag ? wearGain(bot, unseal.productId(), context) : wornUnsealRank(bot, unseal, context);
-			final int worth = (fromBag || !ofWornSet(bot, unseal, context)) ? gain : Math.max(1, gain);
+			final int worth = (fromBag || !ofWornSet(bot, unseal, context) || !chestUnsealing(bot, unseal, context, planned)) ? gain : Math.max(1, gain);
 			if (!fromBag && (worth <= 0))
 			{
 				continue;
@@ -5539,6 +5539,27 @@ public final class ColdLife
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * @return whether a worn piece of the worn set may count the set bonus ({@link #ofWornSet}): it is the worn chest itself, or that chest is already
+	 *         unsealed, or its unsealing is planned; else a sealed chest that stays sealed would have its pieces unsealed for nothing
+	 */
+	private static boolean chestUnsealing(ColdBot bot, MammonRules.Unseal unseal, Context context, Map<Integer, Integer> planned)
+	{
+		final Integer chest = gearOf(bot).get(LivingGear.Slot.CHEST);
+		if ((chest == null) || (unseal.sealedId() == chest) || (planned.getOrDefault(chest, 0) > 0))
+		{
+			return true;
+		}
+		for (MammonRules.Unseal other : context.gear().unseals())
+		{
+			if (other.sealedId() == chest)
+			{
+				return false; // the chest is sealed and not (yet) planned
+			}
+		}
+		return true;
 	}
 
 	/** @return how much the unsealed piece adds to the slot the sealed one fills, as the slot stands (0 or more; the stats are the same, a completed set counts) */
@@ -8366,7 +8387,24 @@ public final class ColdLife
 		final long reach = (bot.getIncomeRate() > 0.0) ? Math.max(budget, wishCap(bot, context)) : budget; // the wish rule has no limit without an income figure: this is never looser
 		// Planned as a wish (swords a bot crafter makes count, at their price), the blacksmiths' duals and Mammon's alike: the wish orders a Mammon dual's
 		// swords only once it holds his Ancient Adena, so counting only swords to be had now would never let it save for one whose swords are crafted.
-		final LivingGear.Change pick = weaponPick(bot, town, context, gearOf(bot), fit, reach, smithOffers(bot, town, context, fit, false, Long.MAX_VALUE));
+		// A town dual counts only while the stock holds its crystals: the stock's price never drops to 0 when it runs out, so one out of stock would
+		// stay the pick, sell Mammon's Ancient Adena every visit, and be made by neither (smithDual buys crystals only as the stock has them).
+		final Storage storage = context.storage();
+		final List<LivingGear.Offer> duals = new ArrayList<>();
+		for (LivingGear.Offer offer : smithOffers(bot, town, context, fit, false, Long.MAX_VALUE))
+		{
+			final SmithPlan plan = bestPlan(bot, town, context, offer.piece().itemId(), false, Long.MAX_VALUE);
+			boolean stocked = true;
+			for (Map.Entry<Integer, Long> item : (plan == null) ? Map.<Integer, Long> of().entrySet() : plan.stock().entrySet())
+			{
+				stocked &= storage.stockFor(town.name(), item.getKey()) >= item.getValue();
+			}
+			if ((plan != null) && ((plan.smithing().ancientAdena() > 0L) || stocked))
+			{
+				duals.add(offer);
+			}
+		}
+		final LivingGear.Change pick = weaponPick(bot, town, context, gearOf(bot), fit, reach, duals);
 		final SmithPlan plan = (pick == null) ? null : bestPlan(bot, town, context, pick.piece().itemId(), false, Long.MAX_VALUE); // a shop weapon has no plan
 		return (plan == null) ? 0L : plan.smithing().ancientAdena();
 	}

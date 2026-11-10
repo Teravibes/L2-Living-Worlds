@@ -406,12 +406,14 @@ dropped on the bot's next town visit. The text below describes the book for ques
   it stands (nothing for the same stats, more when it completes the set), and the budget test applies to it. A worn piece
   that adds nothing is left sealed (sealed Majestic gauntlets under a Dark Crystal chest spend no Ancient Adena), unless it
   is of the worn chest's set or is that chest, as when a sealed set is unsealed piece by piece (it counts as an upgrade then,
-  for the set bonus). A bot keeps Ancient Adena only for what it would actually have Mammon do: the unsealings he would do
+  for the set bonus, once the chest is unsealed or its own unsealing comes first: the gloves of a sealed chest that stays
+  sealed are not unsealed). A bot keeps Ancient Adena only for what it would actually have Mammon do: the unsealings he would do
   for it (while it could reach him) and the Mammon dual (1,757,700 Ancient Adena and up) when, as if it held the Ancient
   Adena, the dual planner would pick it on a town visit over the town's shop weapons and the duals a town blacksmith makes
   for it (the same pick and the same budget as the real exchange, each dual planned as a wish: its bag, the town, a
-  crafter's ready sword, else a sword a bot crafter makes, which the wish orders once it holds the Ancient Adena), each at
-  most its cost. The budget may stretch to what it saves up for a wished piece
+  crafter's ready sword, else a sword a bot crafter makes, which the wish orders once it holds the Ancient Adena; a town
+  blacksmith's dual counts only while the town's stock holds the crystals it needs, as the stock's price stays when it runs
+  out), each at most its cost. The budget may stretch to what it saves up for a wished piece
   once its hunting has an income figure; without one, only what it can pay now. The unsealings come first: a dual made in
   town before the trip to him only spends the Ancient Adena above the unsealings' share. The rest sells like loot.
   A real player's character on autopilot never does any of this.

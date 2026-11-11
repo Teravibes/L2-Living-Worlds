@@ -873,12 +873,24 @@ public final class LivingClans
 	}
 
 	/**
+	 * @return whether the item may go into a clan warehouse: not a shadow item (a player cannot put one there, Item.isDepositable). A cold
+	 *         bot's bag holds item ids only, so the warehouse made a fresh shadow piece with its full time from a bot's shadow weapon (FPC-460).
+	 *         Quest items the clan levels need (Alliance Manifesto, Seal of Aspiration) are not depositable for players either, but the clan's
+	 *         level up reads them from the warehouse, so only shadow items are refused here.
+	 */
+	static boolean clanDepositable(int itemId)
+	{
+		final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
+		return (template != null) && (template.getDuration() < 0);
+	}
+
+	/**
 	 * As {@link #deposit}.
 	 * @return the warehouse item the items went to (a new one for a piece of gear), or null when the server took none
 	 */
 	static Item depositItem(Clan clan, int itemId, int count)
 	{
-		if (count <= 0)
+		if ((count <= 0) || !clanDepositable(itemId))
 		{
 			return null;
 		}

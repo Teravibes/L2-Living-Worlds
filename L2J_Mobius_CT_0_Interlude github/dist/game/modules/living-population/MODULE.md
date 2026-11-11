@@ -744,7 +744,7 @@ Living bots take part in the Seven Signs and hunt the 6 Catacombs and 8 Necropol
 **Sides.** In town, a bot of its first class change or later joins a side at that side's priest (`ColdLife.joinSide`, `SevenSignsRules`):
 - **Dawn** when its clan, or a clan of its alliance, holds a castle: Dawn strengthens castles. A castle clan's members join free; an alliance member pays the stock Dawn fee (`SevenSignsJoinDawnFee`, 50,000 adena from the second class change) and waits for a later visit when it is short.
 - **Dusk** otherwise. The stock rule bars a castle clan's own members from Dusk (`AltCastleForDusk`).
-- Every bot votes the **Seal of Strife**. Avarice and Gnosis only matter in a seal validation week, which this server's no-schedule mode never reaches on its own; three seals at the 35% a side needs to claim one cannot all be won, and random votes left a winner with none.
+- Every bot counts as a **Seal of Strife** voter in the bots' own contest. In the server's real seal count a bot casts no vote at all: a live bot is registered with its side only (`SevenSigns.setLivingMember`, seal none), and it is left out of the member count behind the 35% claim, so the bots never decide which seals a side of players claims. An older registration that still carries a vote has it taken back the next time the bot goes hot.
 
 **Dungeons.** A member enters any Catacomb or Necropolis the server's rules let it into now (`SevenSignsRules.mayBeIn`, the Dungeon Gatekeeper's rules): during the competition period, which the no-schedule mode never leaves, any member of either side gets into all 14. When someone closes a competition by hand, only the winning side enters, and only the dungeons of a seal it holds; bots whose side is shut out are sent to town.
 
@@ -758,7 +758,7 @@ Living bots take part in the Seven Signs and hunt the 6 Catacombs and 8 Necropol
 - Every seal stone a member trades for Ancient Adena counts for its side: bots at their priest, and players at any Priest of Dawn or Dusk priestess (`SignsPriest` case 18).
 - A contest lasts `StrifeContestDays` (7). When it ends, the side ahead holds Strife for the whole next contest and the tally starts again. A tie, or a contest nobody contributed to, keeps the holder.
 - `StrifeContestScoring = Average` compares stones per contributing member, so the few castle clans on Dawn can win; `Total` compares all stones, and the bigger side usually wins.
-- A contest is the bots' new cycle: a member whose side no longer fits its castle (its clan took or lost one) changes sides once a new contest has begun since it joined. The stock rules never let a member change within a cycle; without a schedule a cycle never ends. A live bot's real registration moves with it (`SevenSigns.changeLivingCabal`, which also moves its seal vote).
+- A contest is the bots' new cycle: a member whose side no longer fits its castle (its clan took or lost one) changes sides once a new contest has begun since it joined. The stock rules never let a member change within a cycle; without a schedule a cycle never ends. A live bot's real registration moves with it (`SevenSigns.setLivingMember`, still without a vote).
 - Saved in `LivingPopulation-strife.txt` next to the snapshot; the log shows the holder and tally at start and when a contest ends.
 - The contest runs on the living clock, so `SimSpeed` shortens it along with everything else. The two settings are read at server start.
 - A real player's character on autopilot never joins or changes a side and never visits the priest: that registration and those stones are the player's own. The player's own stone trades count for their side.
@@ -782,7 +782,7 @@ Living bots take part in the Seven Signs and hunt the 6 Catacombs and 8 Necropol
 - Shortcuts: the Merchant trip is not built; a bot already hunting in a dungeon when the Blacksmith moves in notices at its next arrival there; the exchange is done on the bot's row, not through a multisell packet.
 
 **Known limits.**
-- Cold bots' seal votes do not reach the server's own seal count (only live bots' registrations are real); the contest covers Strife without it.
+- No bot votes in the server's own seal count; the bots' contest covers Strife for the bots' sieges. On a weekly schedule a member's handed-in stones still add to its side's real stone score.
 - A bot inside a dungeon without a Scroll of Escape gets out for free; the walk to its priest inside a town takes no time.
 - The Dawn fee is paid in adena; bots never use the Lord's certificate.
 

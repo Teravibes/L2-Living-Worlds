@@ -3977,6 +3977,7 @@ public class HotColdHandoff
 			final SevenSigns signs = SevenSigns.getInstance();
 			final int side = bot.getSignsCabal();
 			final int server = signs.getPlayerCabal(phantom.getObjectId());
+			final boolean voted = (server != SevenSignsRules.CABAL_NULL) && (signs.getPlayerSeal(phantom.getObjectId()) != SevenSigns.SEAL_NULL); // an older registration with a vote
 			if (server == SevenSignsRules.CABAL_NULL)
 			{
 				if ((side == SevenSignsRules.CABAL_DUSK) && state.castleDusk() && (phantom.getClan() != null) && (phantom.getClan().getCastleId() > 0))
@@ -3986,12 +3987,12 @@ public class HotColdHandoff
 				}
 				else
 				{
-					signs.setPlayerInfo(phantom.getObjectId(), side, bot.getSignsSeal());
+					signs.setLivingMember(phantom.getObjectId(), side); // its side only: no vote in the server's seal count
 				}
 			}
-			else if (server != side)
+			else if ((server != side) || voted)
 			{
-				signs.changeLivingCabal(phantom.getObjectId(), side, bot.getSignsSeal());
+				signs.setLivingMember(phantom.getObjectId(), side);
 			}
 		}
 	}
@@ -4004,7 +4005,8 @@ public class HotColdHandoff
 		final int server = signs.getPlayerCabal(player.getObjectId());
 		if ((state != null) && (server != SevenSignsRules.CABAL_NULL))
 		{
-			bot.setSigns(signs.getPlayerSeal(player.getObjectId()), state.cycle());
+			final int seal = signs.getPlayerSeal(player.getObjectId());
+			bot.setSigns((seal == SevenSigns.SEAL_NULL) ? SevenSignsRules.SEAL_STRIFE : seal, state.cycle()); // a bot casts no real vote; its own (the bots' Strife contest) is Strife
 			bot.setSignsSide(server, bot.getSignsRound());
 		}
 		else if (state != null)

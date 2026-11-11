@@ -793,7 +793,7 @@ public class SevenSigns
 		final String cabalName = getCabalShortName(cabal);
 		for (StatSet sevenDat : _signsPlayerData.values())
 		{
-			if (sevenDat.getString("cabal").equals(cabalName))
+			if (sevenDat.getString("cabal").equals(cabalName) && (sevenDat.getInt("seal") != SEAL_NULL)) // a living bot's registration casts no vote (setLivingMember)
 			{
 				cabalMembers++;
 			}
@@ -1191,28 +1191,56 @@ public class SevenSigns
 	}
 	
 	/**
-	 * Moves a living bot's registration to the other side, with its seal vote (a member that changed sides while simulated: the server's own join never
-	 * lets a member change within a cycle, but in the no-schedule mode the cycle never ends). {@link #setPlayerInfo} alone would leave the old side's
-	 * seal vote counted.
+	 * Registers a living bot with a side, or moves it to the other one, without a seal vote: it keeps the side the Dungeon Gatekeepers and the period
+	 * changes read, but counts in neither the seal totals nor the member count behind the 35% claim ({@link #getTotalMembers}), so the bots never sway
+	 * which seals a side of players claims. A vote it cast before (an older registration) is taken back. In the no-schedule mode the cycle never ends,
+	 * so a bot may change sides here, which the server's own join never lets a member do within a cycle.
 	 * @param objectId the bot's character
-	 * @param chosenCabal its new side
-	 * @param chosenSeal its seal
+	 * @param chosenCabal its side
 	 */
-	public synchronized void changeLivingCabal(int objectId, int chosenCabal, int chosenSeal)
+	public synchronized void setLivingMember(int objectId, int chosenCabal)
 	{
 		final StatSet data = _signsPlayerData.get(objectId);
 		if (data == null)
 		{
-			setPlayerInfo(objectId, chosenCabal, chosenSeal);
-			return;
+			final StatSet added = new StatSet();
+			added.set("charId", objectId);
+			added.set("cabal", getCabalShortName(chosenCabal));
+			added.set("seal", SEAL_NULL);
+			added.set("red_stones", 0);
+			added.set("green_stones", 0);
+			added.set("blue_stones", 0);
+			added.set("ancient_adena_amount", 0);
+			added.set("contribution_score", 0);
+			_signsPlayerData.put(objectId, added);
+			try (Connection con = DatabaseFactory.getConnection();
+				PreparedStatement ps = con.prepareStatement(INSERT_PLAYER))
+			{
+				ps.setInt(1, objectId);
+				ps.setString(2, getCabalShortName(chosenCabal));
+				ps.setInt(3, SEAL_NULL);
+				ps.execute();
+			}
+			catch (SQLException e)
+			{
+				LOGGER.log(Level.SEVERE, "SevenSigns: Failed to save data: " + e.getMessage(), e);
+			}
 		}
-		final Map<Integer, Integer> oldTotals = "dawn".equals(data.getString("cabal")) ? _signsDawnSealTotals : _signsDuskSealTotals;
-		final int oldSeal = data.getInt("seal");
-		if (oldTotals.containsKey(oldSeal))
+		else
 		{
-			oldTotals.put(oldSeal, Math.max(0, oldTotals.get(oldSeal) - 1));
+			final Map<Integer, Integer> oldTotals = "dawn".equals(data.getString("cabal")) ? _signsDawnSealTotals : ("dusk".equals(data.getString("cabal")) ? _signsDuskSealTotals : null);
+			final int oldSeal = data.getInt("seal");
+			if ((oldTotals != null) && oldTotals.containsKey(oldSeal))
+			{
+				oldTotals.put(oldSeal, Math.max(0, oldTotals.get(oldSeal) - 1));
+			}
+			data.set("cabal", getCabalShortName(chosenCabal));
+			data.set("seal", SEAL_NULL);
 		}
-		setPlayerInfo(objectId, chosenCabal, chosenSeal);
+		if (!FeatureConfig.ALT_SEVENSIGNS_LAZY_UPDATE)
+		{
+			saveSevenSignsStatus();
+		}
 	}
 
 	/**

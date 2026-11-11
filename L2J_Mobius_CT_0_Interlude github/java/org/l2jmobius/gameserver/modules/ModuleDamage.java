@@ -214,9 +214,9 @@ public class ModuleDamage
 	}
 
 	/**
-	 * Inside an {@link Interceptor}: the skill of the hit being asked about. {@code null} for an auto attack, reflected damage, a share
-	 * of a hit passed on to a servitor or by a transfer (the whole hit was already asked about) or a hit the core does not track (the
-	 * core tracks hits only while a module has a damage listener, see {@link #addListener}).
+	 * Inside an {@link Interceptor}: the skill of the hit being asked about. {@code null} for an auto attack, reflected damage, or a share
+	 * of a hit passed on to a servitor or by a transfer (the whole hit was already asked about). The core tracks every hit while a module
+	 * has a damage listener or an interceptor.
 	 * @return the hit's skill, or {@code null}
 	 */
 	public static Skill interceptedSkill()
@@ -235,7 +235,7 @@ public class ModuleDamage
 	/** Core-only: measure a damage operation without replacing any native status rule. */
 	public static Scope captureDamage(Creature attacker, Creature target, Skill skill, boolean damageOverTime)
 	{
-		if (!active())
+		if (!active() && !intercepting()) // an interceptor alone also needs the scope: interceptedSkill() reads the hit's skill from it
 		{
 			return null;
 		}
@@ -254,7 +254,7 @@ public class ModuleDamage
 	/** Core-only: identify reflected damage for observers while retaining the original skill's native damage flags. */
 	public static Scope captureReflection(Creature reflector, Creature target)
 	{
-		return active() ? new Scope(reflector, target, null, false, false, true, true) : null;
+		return (active() || intercepting()) ? new Scope(reflector, target, null, false, false, true, true) : null; // with interceptors only, it keeps a reflected hit from reading the outer hit's skill
 	}
 
 	/** Core-only: isolate each instant effect; only regular HEAL effects receive healing credit. */

@@ -77,9 +77,18 @@ public final class PartyRoomRules
 	}
 	
 	/**
+	 * @param configured PlayerConfig.PLAYER_MAXIMUM_LEVEL, which the config loader stores one above Player.ini MaximumPlayerLevel
+	 * @return the highest level a player can reach (Player.ini MaximumPlayerLevel)
+	 */
+	public static int playableCap(int configured)
+	{
+		return configured - 1;
+	}
+	
+	/**
 	 * @param level the leader's level
 	 * @param gap the levels either way a room takes
-	 * @param cap the server's highest player level (Player.ini MaximumPlayerLevel)
+	 * @param cap the server's highest player level (Player.ini MaximumPlayerLevel, see {@link #playableCap})
 	 * @return the highest level the room takes, never below the leader's own
 	 */
 	public static int maxLevel(int level, int gap, int cap)

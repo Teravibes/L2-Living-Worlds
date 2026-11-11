@@ -9951,6 +9951,10 @@ public class Player extends Playable
 	
 	public void enterObserverMode(Location loc)
 	{
+		if (isTeleportRefused(loc.getX(), loc.getY(), loc.getZ(), getInstanceId()))
+		{
+			return; // a module refuses the move: asked before any observer state is set
+		}
 		setLastLocation();
 		
 		// Remove Hide.
@@ -9963,7 +9967,7 @@ public class Player extends Playable
 		setInvul(true);
 		setInvisible(true);
 		sendPacket(new ObservationEnter(loc));
-		teleToLocation(loc, false);
+		teleportForced(() -> teleToLocation(loc, false)); // the observer state is set: this move is never refused
 		broadcastUserInfo();
 	}
 	
@@ -9979,6 +9983,10 @@ public class Player extends Playable
 	
 	public void enterOlympiadObserverMode(Location loc, int id, boolean storeCoords)
 	{
+		if (isTeleportRefused(loc.getX(), loc.getY(), loc.getZ(), (loc.getInstanceId() < 0) ? getInstanceId() : loc.getInstanceId()))
+		{
+			return; // a module refuses the move: asked before the summon, cubics, party or spectator state change
+		}
 		if (hasSummon())
 		{
 			_summon.unSummon(this);
@@ -10017,7 +10025,7 @@ public class Player extends Playable
 		setTarget(null);
 		setInvul(true);
 		setInvisible(true);
-		teleToLocation(loc, 0);
+		teleportForced(() -> teleToLocation(loc, 0)); // the spectator state is set: this move is never refused
 		sendPacket(new ExOlympiadMode(3));
 		broadcastUserInfo();
 	}
@@ -10026,7 +10034,7 @@ public class Player extends Playable
 	{
 		setTarget(null);
 		
-		teleToLocation(_lastLoc, false);
+		teleportForced(() -> teleToLocation(_lastLoc, false)); // the way back from observing is never refused
 		unsetLastLocation();
 		sendPacket(new ObservationExit(getLocation()));
 		setParalyzed(false);
@@ -10060,7 +10068,7 @@ public class Player extends Playable
 		setTarget(null);
 		sendPacket(new ExOlympiadMode(0));
 		setInstanceId(0);
-		teleToLocation(_lastLoc, true);
+		teleportForced(() -> teleToLocation(_lastLoc, true)); // the way back from spectating is never refused
 		if (!isGM())
 		{
 			setInvisible(false);

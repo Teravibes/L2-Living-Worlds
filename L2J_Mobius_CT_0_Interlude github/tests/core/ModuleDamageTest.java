@@ -552,6 +552,7 @@ public class ModuleDamageTest
 	}
 
 	private static String interceptMode = "none";
+	private static Skill seenSkill;
 
 	private static void interceptCases(Player attacker, ModuleDamage surface) throws Exception
 	{
@@ -565,6 +566,7 @@ public class ModuleDamageTest
 				case "grow": return damage * 1.5;
 				case "bad": return Double.NaN;
 				case "throw": throw new IllegalStateException("interceptor failure");
+				case "skill": seenSkill = ModuleDamage.interceptedSkill(); return damage;
 				default: return damage;
 			}
 		});
@@ -605,6 +607,30 @@ public class ModuleDamageTest
 		final TestCreature cost = creature(1000);
 		cost.getStatus().reduceHp(100, attacker, true);
 		check(cost.getCurrentHp() == 900, "HP consumption (a skill's own cost) is not intercepted");
+		// An interceptor alone, with no damage listener registered, still reads the hit's skill.
+		final java.lang.reflect.Field listenersField = ModuleDamage.class.getDeclaredField("LISTENERS");
+		listenersField.setAccessible(true);
+		@SuppressWarnings("unchecked")
+		final List<Object> listeners = (List<Object>) listenersField.get(null);
+		final List<Object> saved = new java.util.ArrayList<>(listeners);
+		listeners.clear();
+		try
+		{
+			check(!ModuleDamage.active() && ModuleDamage.intercepting(), "only an interceptor is registered");
+			interceptMode = "skill";
+			final Skill hitSkill = skill(EffectScope.GENERAL, heal(1));
+			seenSkill = null;
+			creature(1000).reduceCurrentHp(100, attacker, hitSkill);
+			check(seenSkill == hitSkill, "an interceptor with no damage listener sees the hit's skill");
+			seenSkill = hitSkill;
+			creature(1000).reduceCurrentHp(100, attacker, null);
+			check(seenSkill == null, "and no skill for an auto attack");
+		}
+		finally
+		{
+			listeners.addAll(saved);
+			interceptMode = "none";
+		}
 	}
 
 	public static void main(String[] args) throws Exception

@@ -232,7 +232,7 @@ public class TeleportHolder
 			return;
 		}
 		
-		player.teleToLocation(loc);
+		player.teleportForced(() -> player.teleToLocation(loc)); // asked above, before the fee: not asked again after paying
 	}
 	
 	/**

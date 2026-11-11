@@ -255,6 +255,8 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		{
 			if (version != _filterVersion)
 			{
+				_pieces.clear(); // built from item templates, which an item reload replaces
+				_fits.clear();
 				_offers.clear();
 				_exchanges.clear();
 				_tradePool = null;

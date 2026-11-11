@@ -44,6 +44,7 @@ public class PartyRoomRulesTest
 		check("level range is the gap either way, held to 1 and the server's maximum level", (PartyRoomRules.minLevel(40, 10) == 30) && (PartyRoomRules.maxLevel(40, 10, 80) == 50) && (PartyRoomRules.minLevel(5, 10) == 1) && (PartyRoomRules.maxLevel(76, 10, 80) == 80));
 		check("a leader at the maximum level takes its own level", (PartyRoomRules.maxLevel(80, 10, 80) == 80) && (PartyRoomRules.maxLevel(79, 10, 80) == 80));
 		check("a leader above a lowered cap still takes its own level", PartyRoomRules.maxLevel(80, 10, 78) == 80);
+		check("the config stores MaximumPlayerLevel 80 as 81: the room cap is 80", (PartyRoomRules.playableCap(81) == 80) && (PartyRoomRules.maxLevel(76, 10, PartyRoomRules.playableCap(81)) == 80));
 		check("titles", PartyRoomRules.title(null).equals("Hunting party") && PartyRoomRules.title("Cruma Tower").equals("Hunting Cruma Tower") && (PartyRoomRules.title("A very long hunting zone name indeed").length() == 30));
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
 		if (failures > 0)

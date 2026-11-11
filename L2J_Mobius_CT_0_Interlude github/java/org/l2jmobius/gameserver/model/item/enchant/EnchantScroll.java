@@ -190,7 +190,7 @@ public class EnchantScroll extends AbstractEnchantItem
 		final double random = 100 * Rnd.nextDouble();
 		final boolean success = (random < finalChance);
 		final BiConsumer<Player, int[]> hook = ENCHANT_HOOK;
-		if (risky && (hook != null))
+		if (risky && (finalChance < 100) && (hook != null)) // the module bonus can make it a sure success: no longer a gamble
 		{
 			try
 			{

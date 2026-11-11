@@ -230,6 +230,7 @@ public class ItemData
 	{
 		load();
 		EnchantItemHPBonusData.getInstance().load();
+		org.l2jmobius.gameserver.managers.FakePlayerGearFilter.invalidate(); // Living World: gear caches built from the old templates are rebuilt
 	}
 	
 	/**

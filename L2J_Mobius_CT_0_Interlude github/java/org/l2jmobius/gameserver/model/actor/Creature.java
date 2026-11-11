@@ -219,6 +219,7 @@ public abstract class Creature extends WorldObject
 	private boolean _isOverloaded = false; // the char is carrying too much
 	private boolean _isParalyzed = false;
 	private boolean _isPendingRevive = false;
+	private volatile boolean _teleportForced; // a teleport running inside teleportForced: the ON_CREATURE_TELEPORT veto is not asked
 	private boolean _isRunning = false;
 	protected boolean _showSummonAnimation = false;
 	protected boolean _isTeleporting = false;
@@ -885,12 +886,31 @@ public abstract class Creature extends WorldObject
 	 */
 	public boolean isTeleportRefused(int x, int y, int z, int instanceId)
 	{
-		if (isDead() || _isPendingRevive || !EventDispatcher.getInstance().hasListener(EventType.ON_CREATURE_TELEPORT, this))
+		if (_teleportForced || isDead() || _isPendingRevive || !EventDispatcher.getInstance().hasListener(EventType.ON_CREATURE_TELEPORT, this))
 		{
 			return false;
 		}
 		final TerminateReturn term = EventDispatcher.getInstance().notifyEvent(new OnCreatureTeleport(this, x, y, z, (instanceId < 0) ? getInstanceId() : instanceId), this, TerminateReturn.class);
 		return (term != null) && term.terminate();
+	}
+	
+	/**
+	 * Runs a teleport the ON_CREATURE_TELEPORT listeners may not refuse: one whose caller has already changed state for it (observer
+	 * mode, an Olympiad spectator) or has already asked and charged for it (a gatekeeper).
+	 * @param teleport the teleport call
+	 */
+	public void teleportForced(Runnable teleport)
+	{
+		final boolean outer = _teleportForced;
+		_teleportForced = true;
+		try
+		{
+			teleport.run();
+		}
+		finally
+		{
+			_teleportForced = outer;
+		}
 	}
 	
 	public void teleToLocation(int x, int y, int z, int heading, int instanceId, boolean randomOffset)

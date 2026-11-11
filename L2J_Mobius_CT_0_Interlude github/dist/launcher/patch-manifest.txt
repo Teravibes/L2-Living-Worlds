@@ -120,5 +120,6 @@ db_installer/sql/game/fermata_companions.sql
 db_installer/sql/game/fermata_warehouse.sql
 # //admin Teleport button with an empty box opens the location menu again (the Fermata client sends a trailing space).
 game/data/scripts/handlers/chat/commands/admin/AdminTeleport.java
+game/data/scripts/handlers/skill/effects/EnergyDamage.java
 # Level 11 Dwarves hunt at home: Abandoned Coal Mines opens at level 11 (data only).
 game/modules/living-population/data/zones.xml

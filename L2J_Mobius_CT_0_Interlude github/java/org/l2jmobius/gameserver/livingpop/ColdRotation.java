@@ -1237,6 +1237,15 @@ public final class ColdRotation
 				body.stopSkillEffects(org.l2jmobius.gameserver.model.skill.enums.SkillFinishType.REMOVED, held.getId());
 			}
 			mob.stopAllEffects(); // the monster's body is shared: it starts the next timeline clean
+			// A damage skill or DoT put on it for real adds the bot's body (and its pet) to its hate list (Attackable.addDamage) and sets its AI to
+			// attack, which puts it on the think task. The template is kept for the whole uptime, so without this every body that ever fought it stays
+			// in memory with its whole inventory, and the unspawned monster thinks every second (FPC-458).
+			mob.clearAggroList();
+			if (mob.hasAI())
+			{
+				mob.getAI().stopAITask();
+				mob.detachAI();
+			}
 			mob.setSpoilerObjectId(0);
 			for (Integer id : readyAt.keySet())
 			{

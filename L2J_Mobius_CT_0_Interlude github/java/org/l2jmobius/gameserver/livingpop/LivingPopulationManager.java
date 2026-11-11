@@ -4648,6 +4648,9 @@ public class LivingPopulationManager
 			_raidBuffedBodies.clear();
 			buffed.addAll(_siegeRunBodies.values());
 			_siegeRunBodies.clear();
+			buffed.addAll(_coldBodies.values()); // the hunting bodies too: a restarted module builds them again (FPC-458)
+			_coldBodies.clear();
+			_coldRows.clear();
 			buffed.forEach(this::disposeColdBody);
 			_raidFails.clear();
 			_raidPendingCount = 0;

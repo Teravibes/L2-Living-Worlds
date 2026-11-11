@@ -45,6 +45,7 @@ import org.l2jmobius.gameserver.livingpop.BotParties;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.Crafters;
+import org.l2jmobius.gameserver.livingpop.CrowdRules;
 import org.l2jmobius.gameserver.livingpop.GoalRoute;
 import org.l2jmobius.gameserver.livingpop.GearCrafting;
 import org.l2jmobius.gameserver.livingpop.GearSources;
@@ -213,12 +214,14 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setQuests(context.config().getBoolean("Quests", true), context.config().getInt("MaxActiveQuests", 3), context.config().getInt("QuestZoneBonusPercent", 25), idsOf(context.config().getString("QuestExclude", "")));
 		LivingPopulationManager.getInstance().setRealParties(new BotParties.Params(context.config().getBoolean("RealParties", true), Math.max(0, context.config().getInt("RealPartyLevelRange", 5)), Math.max(2, Math.min(9, context.config().getInt("RealPartyMaxSize", 9))), Math.max(1L, context.config().getLong("RealPartyStayMinMinutes", 60L)) * 60_000L, Math.max(1L, context.config().getLong("RealPartyStayMaxMinutes", 180L)) * 60_000L, Math.max(1, context.config().getInt("RealPartyMaxDeaths", 2)), Math.max(0.0, Math.min(1.0, context.config().getDouble("PartyHealCoverage", 0.75))), Math.max(1.0, context.config().getDouble("PartyClanWeight", 3.0))));
 		LivingPopulationManager.getInstance().setHotPartyPulls(context.config().getBoolean("HotPartyPulls", true));
+		LivingPopulationManager.getInstance().setCrowd(new CrowdRules.Params(context.config().getBoolean("CrowdLearning", true), context.config().getBoolean("CrowdShareFirst", true), context.config().getBoolean("CrowdStickiness", true), context.config().getBoolean("CrowdBusyHours", true), Math.max(0L, context.config().getLong("CrowdMinStayMinutes", 30L)) * 60_000L));
 		LivingPopulationManager.getInstance().setRangedWalk(context.config().getDouble("ZoneRangedWalk", 0.5));
 		LivingPopulationManager.getInstance().setHpDeaths(context.config().getBoolean("ZoneHpDeaths", true), context.config().getDouble("ZoneFightRisk", 0.002));
 		LivingPopulationManager.getInstance().setExtraMonsters(chancesOf(context.config().getString("ZoneExtraMonsterChances", "0.15,0.075,0.04,0.02,0.01")));
 		LivingPopulationManager.getInstance().setRotationWindow(context.config().getInt("ZoneRotationWindowSeconds", 60));
 		LivingPopulationManager.getInstance().setShotModel(context.config().getBoolean("ShotsFromHits", true), context.config().getDouble("MeleeAttackSeconds", 1.4), context.config().getDouble("BowAttackSeconds", 2.4), context.config().getDouble("CastSeconds", 2.2));
 		org.l2jmobius.gameserver.livingpop.BotPartyRooms.setEnabled(context.config().getBoolean("PartyRooms", true));
+		org.l2jmobius.gameserver.livingpop.BeastFeeding.setEnabled(context.config().getBoolean("BotBeastFarm", true));
 		LivingSupplies.setArrowBatch(context.config().getLong("ArrowBatch", 2000L));
 		LivingPopulationManager.getInstance().setTownStockShops(context.config().getBoolean("TownStockShops", true));
 		LivingPopulationManager.getInstance().setFishing(context.config().getInt("BotFishingPercent", 5), context.config().getInt("BotFishingMinutes", 60), context.config().getInt("BotFishingChampionshipCatches", 20));
@@ -265,17 +268,50 @@ public class LivingPopulationModule implements GameModule
 		ColdLife.setNoGradeSupplies(context.config().getBoolean("NoGradeSoulshots", false), context.config().getInt("NoGradePotionStock", 5));
 		ColdLife.setGearRules(context.config().getBoolean("GearRules", false) ? new GearRules.Params(Math.max(0, context.config().getInt("GearJewelrySharePercent", 10)) / 100.0, Math.max(0, context.config().getInt("GearHorizonLevels", 3)), Math.max(0, context.config().getInt("GearSmallSharePercent", 10)) / 100.0, Math.max(0, context.config().getInt("GearArmorTie", 3))) : null);
 		final String testGear = context.config().getString("TestGearAll", "Off").trim().toLowerCase();
-		final int testGearGrade = switch (testGear)
+		final int testGearGrade;
+		switch (testGear) // a switch statement: module scripts compile at Java 8
 		{
-			case "auto" -> -1;
-			case "ng" -> 0;
-			case "d" -> 1;
-			case "c" -> 2;
-			case "b" -> 3;
-			case "a" -> 4;
-			case "s" -> 5;
-			default -> LivingPopulationManager.TEST_GEAR_OFF;
-		};
+			case "auto":
+			{
+				testGearGrade = -1;
+				break;
+			}
+			case "ng":
+			{
+				testGearGrade = 0;
+				break;
+			}
+			case "d":
+			{
+				testGearGrade = 1;
+				break;
+			}
+			case "c":
+			{
+				testGearGrade = 2;
+				break;
+			}
+			case "b":
+			{
+				testGearGrade = 3;
+				break;
+			}
+			case "a":
+			{
+				testGearGrade = 4;
+				break;
+			}
+			case "s":
+			{
+				testGearGrade = 5;
+				break;
+			}
+			default:
+			{
+				testGearGrade = LivingPopulationManager.TEST_GEAR_OFF;
+				break;
+			}
+		}
 		LivingPopulationManager.getInstance().setTestGearAll(testGearGrade);
 		if (testGearGrade == -1)
 		{

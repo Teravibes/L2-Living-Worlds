@@ -141,7 +141,6 @@ public class LivingPopulationManager
 	private volatile ZoneCatalog _catalog = ZoneCatalog.empty();
 	private volatile ZoneCombat _combat = ZoneCombat.off(); // zone-based kill and death rates, or off for the flat ones
 	private volatile ZoneCombat.Params _combatParams = new ZoneCombat.Params(false, 12.0, 0.5, 0.5, 24.0, 0.25, 4.0, 10);
-	private static final double MIN_RESPAWN_RATE = 0.3; // kills per minute a bot always manages, whatever the zone's respawns
 	private volatile boolean _zoneExp; // experience per kill from the zone's real monsters, not level x ColdExpPerMobLevel
 	private volatile boolean _respawnLimit = true; // zone combat: a zone's respawns cap what its bots can kill
 	private volatile double _respawnShare = 0.5; // share of a zone's spawns a bot can practically reach
@@ -154,6 +153,8 @@ public class LivingPopulationManager
 	private volatile boolean _partyHealers = true; // healers always hunt in the party
 	private volatile ZoneCombat.PartyParams _partyParams = ZoneCombat.PartyParams.defaults();
 	private volatile BotParties.Params _realParties = BotParties.Params.defaults();
+	private final CrowdRules.Memory _crowd = new CrowdRules.Memory(java.time.ZoneId.systemDefault()); // what bots know of area crowds, and each area's busy hours (wall clock)
+	private volatile CrowdRules.Params _crowdParams = CrowdRules.Params.defaults();
 	private volatile Map<Long, List<ColdBot>> _partyMembers = Map.of(); // real parties of living bots, rebuilt each tick
 	private volatile Map<String, Map<Long, Integer>> _clansByZone = Map.of(); // zone -> clan id -> clan members hunting it, rebuilt each party tick
 	private long _nextParty; // the next real party id (resolver thread)
@@ -388,6 +389,15 @@ public class LivingPopulationManager
 	public void setHotPartyPulls(boolean on)
 	{
 		_hotPartyPulls = on;
+	}
+
+	/**
+	 * @param params the crowding settings: learned crowding, share before fighting, stickiness, busy hours (CrowdRules). All off keeps the exact live count
+	 */
+	public void setCrowd(CrowdRules.Params params)
+	{
+		_crowdParams = (params == null) ? CrowdRules.Params.defaults() : params;
+		ColdLife.setCrowd((_crowdParams.learn() || _crowdParams.sticky()) ? _crowd : null, _crowdParams);
 	}
 
 	public void setParty(boolean on, boolean healers, ZoneCombat.PartyParams params)
@@ -1174,7 +1184,7 @@ public class LivingPopulationManager
 			{
 				live.getName(),
 				String.valueOf(live.getLevel()),
-				(bot == null) ? "" : LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown()),
+				(bot == null) ? "" : LivingChat.activity(bot.getActivity(), ground(bot.getZone()), bot.getTown()),
 				_handoff.isPinned(entry.getKey()) ? "kept" : ""
 			});
 		}
@@ -1604,7 +1614,7 @@ public class LivingPopulationManager
 		}
 		final WantedList.Entry before = _wanted.chasing(bot.getId());
 		final boolean spoiler = LivingSupplies.isSpoiler(bot.getClassId());
-		final double killsPerHour = Math.max(0.3, bot.getKillRate()) * 60.0;
+		final double killsPerHour = Math.max(0.0, bot.getKillRate()) * 60.0;
 		final WantedList.Entry entry = _wanted.chase(bot.getId(), itemId ->
 		{
 			double best = 0.0;
@@ -3096,12 +3106,12 @@ public class LivingPopulationManager
 				}
 			}
 		}
-		final Map<Integer, String> zoneOf = new HashMap<>();
+		final Map<Integer, String> zoneOf = new HashMap<>(); // monster -> its ground (a label, so the area does not matter)
 		for (ZoneCatalog.Zone zone : _catalog.zones())
 		{
 			for (ZoneCatalog.Monster monster : zone.monsters())
 			{
-				zoneOf.putIfAbsent(monster.npcId(), zone.name());
+				zoneOf.putIfAbsent(monster.npcId(), zone.ground());
 			}
 		}
 		final DropYield.Rates rates = dropRates();
@@ -3942,6 +3952,7 @@ public class LivingPopulationManager
 			FakePlayerStoreFactory.setSupply(null);
 		}
 		loadShotDemand();
+		loadBusyHours();
 		loadLedger();
 		loadGearOrders();
 		loadRequests();
@@ -3971,6 +3982,7 @@ public class LivingPopulationManager
 			_started.set(false);
 			return;
 		}
+		migrateZones(loaded);
 		final QuestBook questBook = _questBook;
 		if (questBook != null)
 		{
@@ -4241,6 +4253,7 @@ public class LivingPopulationManager
 			_townStockDao.save(_townStock);
 		}
 		saveShotDemand();
+		saveBusyHours();
 		saveLedger();
 		saveGearOrders();
 		saveRequests();
@@ -4705,6 +4718,7 @@ public class LivingPopulationManager
 
 		if (travel && combat.enabled())
 		{
+			crowdTick(now);
 			partyTick(now);
 			fishingTick(now, life);
 		}
@@ -5092,12 +5106,48 @@ public class LivingPopulationManager
 		return (int) bot.getCharId();
 	}
 
+	/** @return the hunting ground a zone belongs to: what chat names, never "Ground: Area 2" */
+	private String ground(String zone)
+	{
+		final ZoneCatalog.Zone found = (zone == null) ? null : _catalog.zone(zone);
+		return (found == null) ? zone : found.ground();
+	}
+
+	/**
+	 * @param bot the bot
+	 * @param now the sim time
+	 * @return whether the bot is leaving the ground it hunts in (it avoids it, or died there not long ago): no party takes it in, and it invites no one
+	 */
+	boolean avoidsOwnZone(ColdBot bot, long now)
+	{
+		return (bot.getZone() != null) && bot.getRisk().leaving(bot.getZone(), ground(bot.getZone()), now, (_travelConfig == null) ? 3_600_000L : _travelConfig.avoidZoneMs());
+	}
+
+	/** A saved bot may name a zone from before the grounds were split into areas; point it at the area that exists now (cold and hot bots both load here). */
+	private void migrateZones(List<ColdBot> bots)
+	{
+		final Map<String, String> moved = new TreeMap<>();
+		for (ColdBot bot : bots)
+		{
+			final String before = bot.getZone();
+			final String after = ColdLife.migrateZones(bot, _catalog);
+			if (!Objects.equals(before, after))
+			{
+				moved.put(before, after);
+			}
+		}
+		if (!moved.isEmpty())
+		{
+			LOGGER.info("LivingPopulation: saved bots moved off zones that are now grounds of several areas: " + moved);
+		}
+	}
+
 	/** The zone's respawns cap what a bot (or a party) kills; the same cap as for a bot alone. */
 	private double capToZone(ZoneCombat combat, ColdBot bot, double rate, Map<String, Integer> occupancy)
 	{
 		if (_respawnLimit && (occupancy != null))
 		{
-			return Math.min(rate, Math.max(MIN_RESPAWN_RATE, combat.respawnCap(bot.getZone(), occupancy.getOrDefault(bot.getZone(), 1), _respawnShare)));
+			return Math.min(rate, combat.respawnCap(bot.getZone(), occupancy.getOrDefault(bot.getZone(), 1), _respawnShare));
 		}
 		return rate;
 	}
@@ -5390,6 +5440,97 @@ public class LivingPopulationManager
 	}
 
 	/**
+	 * Once a tick on the resolver thread, after the head counts: every bot notes where it hunts and sees the crowd there, bots that hunt together
+	 * (a party, a clan, one area) tell each other what they saw, and each area's head count goes into its busy-hour record. Cold and hot bots alike
+	 * (a hot bot is in the same list); the memory is keyed by bot id, so a handoff either way loses nothing.
+	 */
+	private void crowdTick(long now)
+	{
+		final Map<String, Integer> occupancy = _tickOccupancy;
+		if (occupancy == null)
+		{
+			return;
+		}
+		final Map<String, List<Long>> byZone = new HashMap<>();
+		final Map<Long, List<Long>> byParty = new HashMap<>();
+		final Map<Long, List<Long>> byClan = new HashMap<>();
+		final Set<Long> alive = new HashSet<>();
+		final Set<Long> seekers = new HashSet<>();
+		final CrowdRules.Params params = _crowdParams;
+		for (ColdBot bot : _bots)
+		{
+			alive.add(bot.getId());
+			final String zone = bot.getZone();
+			if (zone == null)
+			{
+				continue;
+			}
+			if (!ColdLife.isHunting(bot.getActivity()))
+			{
+				_crowd.leave(bot.getId()); // its stay and its share window start again when it hunts
+				continue;
+			}
+			_crowd.arrive(bot.getId(), zone, now);
+			final int headCount = occupancy.getOrDefault(zone, 1);
+			_crowd.see(bot.getId(), zone, Math.max(0, headCount - 1), now);
+			byZone.computeIfAbsent(zone, z -> new ArrayList<>()).add(bot.getId());
+			if (bot.getParty() != 0L)
+			{
+				byParty.computeIfAbsent(bot.getParty(), p -> new ArrayList<>()).add(bot.getId());
+			}
+			if (bot.getClanId() != 0L)
+			{
+				byClan.computeIfAbsent(bot.getClanId(), c -> new ArrayList<>()).add(bot.getId());
+			}
+			// Share before fighting, decided here once a tick: a party first, then the shared yield.
+			final ZoneCatalog.Zone area = _catalog.zone(zone);
+			if (area == null)
+			{
+				continue;
+			}
+			final boolean inParty = bot.getParty() != 0L;
+			final boolean pvpMinded = false; // shortcut: no bot is PvP-minded in this stack; feat/pvp-spot-disputes supplies it, and its dispute goes where the DISPUTE step is handled below
+			final CrowdRules.Step step = CrowdRules.stepFor(params, headCount, ZoneChooser.capacityOf(area, _travelConfig.zoneCapacity()), inParty, _crowd.stayed(bot.getId(), zone, now), pvpMinded);
+			if (step == CrowdRules.Step.SEEK_PARTY)
+			{
+				seekers.add(bot.getId());
+			}
+			else if ((step == CrowdRules.Step.TAKE_SHARED) && !zone.equals(_shareNoted.put(bot.getId(), zone)))
+			{
+				bot.getDecisions().add(now, null, zone + " is crowded and no party took it, so it hunts on and shares the yield");
+			}
+			// else DISPUTE: the hook for feat/pvp-spot-disputes (a PvP-minded bot would contest the spot here); nothing in this stack does.
+		}
+		_crowd.retain(alive); // bots that left or were deleted
+		_shareNoted.keySet().retainAll(alive);
+		_seekers = seekers;
+		for (List<Long> group : byZone.values())
+		{
+			_crowd.share(group);
+		}
+		for (List<Long> group : byParty.values())
+		{
+			_crowd.share(group);
+		}
+		for (List<Long> group : byClan.values())
+		{
+			_crowd.share(group);
+		}
+		// The busy hours are the wall clock's. Above speed 1 the sim's days no longer follow it, so nothing is recorded then.
+		if (CrowdRules.useBusyHours(params.busyHours(), LivingClock.speed()))
+		{
+			final long wall = System.currentTimeMillis();
+			for (ZoneCatalog.Zone zone : _catalog.zones())
+			{
+				_crowd.sample(zone.name(), occupancy.getOrDefault(zone.name(), 0), wall);
+			}
+		}
+	}
+
+	private volatile Set<Long> _seekers = Set.of(); // the bots that look for a party because their area is at its share (rebuilt each crowdTick)
+	private final Map<Long, String> _shareNoted = new ConcurrentHashMap<>(); // bot id -> the area whose crowded-area decision was logged (pruned with the bots)
+
+	/**
 	 * Real parties of living bots, once a tick on the resolver thread: members that have a reason leave (an urgent errand
 	 * took them away, a player's party, deaths, level drift or their rolled time), a party of one breaks up, then the bots
 	 * that want a group are matched in their zones. Changed cold rows are saved; hot ones are saved by the handoff.
@@ -5483,13 +5624,13 @@ public class LivingPopulationManager
 			final Map<Long, ColdBot> byId = new HashMap<>();
 			for (ColdBot bot : _bots)
 			{
-				final boolean free = !bot.isHotLock() && ColdLife.isHunting(bot.getActivity()) && !_handoff.isPartied(bot.getId()) && !_handoff.isHot(bot.getId()) && !holdsCursed(bot); // a cursed weapon's bearer cannot group
+				final boolean free = !bot.isHotLock() && ColdLife.isHunting(bot.getActivity()) && !_handoff.isPartied(bot.getId()) && !_handoff.isHot(bot.getId()) && !holdsCursed(bot) && !avoidsOwnZone(bot, now); // a cursed weapon's bearer cannot group; a bot avoiding the zone it hunts in is leaving it, not grouping there
 				// A party with a live member takes cold joiners too: they are pulled hot beside it (HotColdHandoff step 4). Not a player's party: its recruiting is the player's.
 				// HotPartyPulls off: a party with a live member stays closed to cold bots, as before.
 				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> _hotPartyPulls ? _handoff.isPartied(m.getId()) : (m.isHotLock() || _handoff.isHot(m.getId())));
 				if (open)
 				{
-					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? bot.getZone() : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty(), free, bot.getClanId(), swingsInParty(bot)));
+					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? ground(bot.getZone()) : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty() || _seekers.contains(bot.getId()), free, bot.getClanId(), swingsInParty(bot)));
 					byId.put(bot.getId(), bot);
 				}
 			}
@@ -5539,7 +5680,7 @@ public class LivingPopulationManager
 		// A live bot that wants a group cannot join a cold party, so it whispers a real player next to it first, and invites on a yes.
 		for (ColdBot bot : _bots)
 		{
-			if (bot.wantsParty() && (bot.getParty() == 0L) && _handoff.isHot(bot.getId()) && !_handoff.isPartied(bot.getId()) && !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && (_inviteRollAt.getOrDefault(bot.getId(), 0L) <= now))
+			if ((bot.getParty() == 0L) && _handoff.isHot(bot.getId()) && !_handoff.isPartied(bot.getId()) && !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && (_inviteRollAt.getOrDefault(bot.getId(), 0L) <= now) && !avoidsOwnZone(bot, now) && (bot.wantsParty() || (_seekers.contains(bot.getId()) && _crowd.claimInvite(bot.getId()))))
 			{
 				_inviteRollAt.put(bot.getId(), now + INVITE_WINDOW_MS);
 				ThreadPool.execute(() -> offerPartyToNearbyPlayer(bot));
@@ -5595,7 +5736,7 @@ public class LivingPopulationManager
 		if (_respawnLimit && (occupancy != null))
 		{
 			// The zone only supplies so many monsters a minute, and its bots share them.
-			rate = Math.min(rate, Math.max(MIN_RESPAWN_RATE, combat.respawnCap(bot.getZone(), occupancy.getOrDefault(bot.getZone(), 1), _respawnShare)));
+			rate = Math.min(rate, combat.respawnCap(bot.getZone(), occupancy.getOrDefault(bot.getZone(), 1), _respawnShare));
 		}
 		return ammoRate(bot, rate, huntedMs, (economyParams == null) ? 1.0 : shotsPerKillOf(combat, bot, level, economyParams));
 	}
@@ -6647,7 +6788,7 @@ public class LivingPopulationManager
 					clanLevel = clan.getLevel();
 				}
 			}
-			final LivingShouts.Facts facts = new LivingShouts.Facts(level, classId, playerClass.level(), (toldClass == null) ? 0 : toldClass.level(), displayName(playerClass), bot.getZone(), lookingForParty, recruitClan, clanLevel, (bossTemplate == null) ? null : bossTemplate.getName());
+			final LivingShouts.Facts facts = new LivingShouts.Facts(level, classId, playerClass.level(), (toldClass == null) ? 0 : toldClass.level(), displayName(playerClass), ground(bot.getZone()), lookingForParty, recruitClan, clanLevel, (bossTemplate == null) ? null : bossTemplate.getName());
 			final LivingShouts.Shout shout = LivingShouts.consider(log, facts, settings, now, _worldLfpAt, _worldRecruitAt, _random);
 			if (shout != null)
 			{
@@ -6902,7 +7043,7 @@ public class LivingPopulationManager
 			}
 			if ((live == null) && (bot.getZone() != null) && ColdLife.isHunting(bot.getActivity()))
 			{
-				at.computeIfAbsent(bot.getZone(), k -> new HashSet<>()).add(bot.getId());
+				at.computeIfAbsent(ground(bot.getZone()), k -> new HashSet<>()).add(bot.getId());
 			}
 			else if ((live == null) && (bot.getTown() != null) && ColdLife.IN_TOWN.equals(bot.getActivity()))
 			{
@@ -6933,7 +7074,7 @@ public class LivingPopulationManager
 			{
 				if ((bot.getZone() != null) && ColdLife.isHunting(bot.getActivity()) && (Math.abs(bot.getLevel() - level) <= LivingChatter.GROUP_LEVEL_FIT))
 				{
-					zones.merge(bot.getZone(), 1, Integer::sum);
+					zones.merge(ground(bot.getZone()), 1, Integer::sum);
 				}
 			}
 			final List<String> top = zones.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(3).map(Map.Entry::getKey).toList();
@@ -7231,7 +7372,7 @@ public class LivingPopulationManager
 		final int classId = (live != null) ? live.getPlayerClass().getId() : bot.getClassId();
 		final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
 		final String location = (live != null) ? FakePlayerChatManager.nearestLocation(live) : FakePlayerChatManager.nearestLocation(bot.getX(), bot.getY());
-		final String activity = LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown());
+		final String activity = LivingChat.activity(bot.getActivity(), ground(bot.getZone()), bot.getTown());
 		final boolean own = heard.isEmpty();
 		final LivingLines lines = LivingLines.get();
 		final Map<String, String> blanks = chatBlanks(bot, level, playerClass);
@@ -7472,7 +7613,7 @@ public class LivingPopulationManager
 					final Clan clan = ClanTable.getInstance().getClan((int) teller.getClanId());
 					if ((clan != null) && (clan.getClanMember(relation.name()) == null) && _random.nextBoolean())
 					{
-						final String line = LivingLines.get().pick("gossip." + kind, teller.getTraits(), Map.of("other", relation.name(), "zone", (teller.getZone() == null) ? "" : teller.getZone()), _random, now);
+						final String line = LivingLines.get().pick("gossip." + kind, teller.getTraits(), Map.of("other", relation.name(), "zone", (teller.getZone() == null) ? "" : ground(teller.getZone())), _random, now);
 						if (line != null)
 						{
 							sayInClan(teller, hot.get(teller.getId()), line, now);
@@ -7518,13 +7659,13 @@ public class LivingPopulationManager
 	}
 
 	/** The values for a prewritten line's blanks about this bot (FPC-416). */
-	private static Map<String, String> chatBlanks(ColdBot bot, int level, PlayerClass playerClass)
+	private Map<String, String> chatBlanks(ColdBot bot, int level, PlayerClass playerClass)
 	{
 		final Map<String, String> blanks = new HashMap<>();
 		blanks.put("level", Integer.toString(level));
 		blanks.put("class", (playerClass == null) ? "" : displayName(playerClass));
 		blanks.put("race", displayName(bot.getRace()));
-		blanks.put("zone", (bot.getZone() == null) ? "" : bot.getZone());
+		blanks.put("zone", (bot.getZone() == null) ? "" : ground(bot.getZone()));
 		blanks.put("town", (bot.getTown() == null) ? "" : bot.getTown());
 		final Clan clan = (bot.getClanId() != 0L) ? ClanTable.getInstance().getClan((int) bot.getClanId()) : null;
 		blanks.put("clan", (clan == null) ? "" : clan.getName());
@@ -7636,6 +7777,7 @@ public class LivingPopulationManager
 			saveTownStock();
 			saveMarket();
 			saveShotDemand();
+			saveBusyHours();
 			saveGearOrders();
 			saveRequests();
 			if ((_raids != null) && _raids.dirty())
@@ -8106,6 +8248,26 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** In town after its shopping, a cold bot that hunts near the Beast Farm buys the Golden Spices a tamed beast takes in an hour, when its buffs pay for them (ColdLife.spicesToBuy). */
+	private static void buyColdSpices(ColdBot bot, ColdLife.Context life, List<DecisionLog.Event> events)
+	{
+		if (life == null)
+		{
+			return;
+		}
+		final ItemTemplate template = ItemData.getInstance().getTemplate(BeastFeeding.GOLDEN_SPICE);
+		final long price = (template == null) ? 0L : template.getReferencePrice();
+		// shortcut: the 2.0 model has no per-bot buff hook, so a bot it settles buys none; upgrade with the beast's gain in ZoneCombat.
+		final long buy = (bot.getColdModel() == 4) ? ColdLife.spicesToBuy(bot, life, price) : 0L;
+		if (buy > 0)
+		{
+			bot.setAdena(bot.getAdena() - (buy * price));
+			bot.getItems().takeIn(BeastFeeding.GOLDEN_SPICE, buy);
+			EconomyLedger.get().money(EconomyLedger.Flow.SUPPLIES, bot, (bot.getTown() == null) ? "" : bot.getTown(), buy * price);
+			events.add(new DecisionLog.Event(null, "Bought " + buy + " Golden Spice for " + DecisionLog.num(buy * price) + " adena to feed a Beast Farm beast"));
+		}
+	}
+
 	/** The server's death penalty debuff and its highest level (Player.increaseDeathPenaltyBuffLevel). */
 	private static final int DEATH_PENALTY_SKILL = 5076;
 	private static final int DEATH_PENALTY_MAX = 15;
@@ -8220,7 +8382,33 @@ public class LivingPopulationManager
 	 */
 	private ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given)
 	{
-		return coldTable(bot, reagents, given, _coldBodies);
+		return coldTable(bot, reagents, withBeastBuffs(bot, given, _catalog), _coldBodies);
+	}
+
+	/** The buffs each fed cold bot's beast has up this hunt span, rolled afresh each span (cleared where a span starts) and kept so every table of the span agrees. */
+	private final Map<Long, List<org.l2jmobius.gameserver.model.skill.Skill>> _beastRolls = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/**
+	 * @param given the buffs its party gives it
+	 * @param catalog the zones
+	 * @return those buffs plus its tamed beast's ({@link ColdBody#beastBuffs}) while a cold bot holds Golden Spice and hunts a Beast Farm ground (ColdLife.beastFed); a hot bot has its real beast
+	 */
+	List<org.l2jmobius.gameserver.model.skill.Skill> withBeastBuffs(ColdBot bot, List<org.l2jmobius.gameserver.model.skill.Skill> given, ZoneCatalog catalog)
+	{
+		if (!ColdLife.beastFed(bot, catalog))
+		{
+			return given;
+		}
+		final Map<Object, org.l2jmobius.gameserver.model.skill.Skill> best = new HashMap<>();
+		for (org.l2jmobius.gameserver.model.skill.Skill skill : given)
+		{
+			best.merge(skill.getAbnormalType(), skill, (a, b) -> (b.getAbnormalLevel() > a.getAbnormalLevel()) ? b : a);
+		}
+		for (org.l2jmobius.gameserver.model.skill.Skill skill : _beastRolls.computeIfAbsent(bot.getId(), id -> ColdBody.beastBuffs(LivingSupplies.isMystic(bot.getClassId()), _random)))
+		{
+			best.merge(skill.getAbnormalType(), skill, (a, b) -> (b.getAbnormalLevel() > a.getAbnormalLevel()) ? b : a);
+		}
+		return new ArrayList<>(best.values());
 	}
 
 	/** @return the key its body is kept under in a body cache */
@@ -8421,6 +8609,7 @@ public class LivingPopulationManager
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		bot.setColdModel(4);
 		ColdLife.dropUnwearable(bot, _gear, events);
+		_beastRolls.remove(bot.getId()); // a new span: its beast's buffs are rolled again
 		if ((_gear != null) && (bot.getGear() == null))
 		{
 			convertGear(bot, events);
@@ -8579,6 +8768,7 @@ public class LivingPopulationManager
 		for (ColdBot member : members)
 		{
 			member.setColdModel(4);
+			_beastRolls.remove(member.getId());
 			if (member != bot)
 			{
 				// What it can afford on potions, as the due bot's was set before the span.
@@ -8882,6 +9072,7 @@ public class LivingPopulationManager
 		{
 			buyColdPetFood(bot, events); // its pet's food with the rest of its town shopping
 			buyColdStriderFood(bot, events); // and its strider's
+			buyColdSpices(bot, life, events); // and the Beast Farm spices, when it hunts there and they pay
 		}
 		bot.getDecisions().addTick(now, events);
 		bot.addHunting(kills, huntAdena);
@@ -9269,6 +9460,75 @@ public class LivingPopulationManager
 	private Path shotDemandFile()
 	{
 		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-shotdemand.txt");
+	}
+
+	/** @return the file that keeps each area's busy hours across restarts, next to the snapshot */
+	private Path busyHoursFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-busyhours.txt");
+	}
+
+	private final Object _busyLock = new Object(); // one load or save at a time
+	private boolean _busyLoaded; // false after a load that threw: the file on disk may be good, so a save must not replace it with an empty record
+
+	private void loadBusyHours()
+	{
+		synchronized (_busyLock)
+		{
+			try
+			{
+				final Path file = busyHoursFile();
+				if (Files.exists(file))
+				{
+					LOGGER.info("LivingPopulation: restored " + _crowd.decode(Files.readString(file, StandardCharsets.UTF_8)) + " busy-hour records.");
+				}
+				_busyLoaded = true;
+			}
+			catch (Exception e)
+			{
+				_busyLoaded = false;
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not read the busy hours file, so it is left alone and not saved over: " + e.getMessage(), e);
+			}
+		}
+	}
+
+	/** Saves the busy hours (only the finished days; the hour being collected is lost on a restart): to a temp file, then moved into place. Nothing is written while there are none. */
+	private void saveBusyHours()
+	{
+		synchronized (_busyLock)
+		{
+			if (!_busyLoaded)
+			{
+				return;
+			}
+			try
+			{
+				final String text = _crowd.encode();
+				final Path file = busyHoursFile();
+				if (text.isEmpty() && !Files.exists(file))
+				{
+					return;
+				}
+				if (file.getParent() != null)
+				{
+					Files.createDirectories(file.getParent());
+				}
+				final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+				Files.write(temp, text.getBytes(StandardCharsets.UTF_8));
+				try
+				{
+					Files.move(temp, file, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+				}
+				catch (java.nio.file.AtomicMoveNotSupportedException e)
+				{
+					Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not save the busy hours: " + e.getMessage(), e);
+			}
+		}
 	}
 
 	private Path raidTimersFile()
@@ -11854,6 +12114,7 @@ public class LivingPopulationManager
 			return;
 		}
 		final LivingClans clans = new LivingClans(_random, _dao);
+		clans.setGround(this::ground);
 		_sieges = sieges;
 		try
 		{
@@ -12657,10 +12918,17 @@ public class LivingPopulationManager
 		EconomyLedger.get().clear();
 		_townStock.wipe();
 		_shotDemand.clear();
+		_crowd.clear();
+		_shareNoted.clear();
+		synchronized (_busyLock)
+		{
+			_busyLoaded = true; // the record is empty on purpose now: the file is replaced by it
+		}
 		_gearOrders.clear();
 		_wanted.clear(); // the crafters that posted these are gone
 		saveLedger();
 		saveShotDemand();
+		saveBusyHours();
 		saveRequests(); // before the orders: what is owed to players is on disk before their orders are gone
 		saveGearOrders();
 		try
@@ -12934,7 +13202,7 @@ public class LivingPopulationManager
 		final int level = (live != null) ? live.getLevel() : bot.getLevel();
 		final PlayerClass playerClass = PlayerClass.getPlayerClass((live != null) ? live.getPlayerClass().getId() : bot.getClassId());
 		final String location = (live != null) ? FakePlayerChatManager.nearestLocation(live) : FakePlayerChatManager.nearestLocation(bot.getX(), bot.getY());
-		final String activity = LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown());
+		final String activity = LivingChat.activity(bot.getActivity(), ground(bot.getZone()), bot.getTown());
 		sender.sendPacket(new CreatureSay(sender, ChatType.WHISPER, "->" + bot.getName(), text));
 		FakePlayerChatManager.getInstance().handleLivingWhisper(sender, bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, activity, text, partyOfferFor(sender, bot));
 		return true;
@@ -13300,7 +13568,7 @@ public class LivingPopulationManager
 			_partyOffers.put(other.getObjectId(), new PartyOfferWait(bot.getId(), now));
 			_partyOfferedAt.put(other.getObjectId(), now);
 			final PlayerClass playerClass = PlayerClass.getPlayerClass(live.getPlayerClass().getId());
-			final String activity = LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown());
+			final String activity = LivingChat.activity(bot.getActivity(), ground(bot.getZone()), bot.getTown());
 			FakePlayerChatManager.getInstance().sendLivingPartyOffer(other, bot.getName(), live.getLevel(), displayName(playerClass), displayName(bot.getRace()), FakePlayerChatManager.nearestLocation(live), activity);
 			bot.getDecisions().add(LivingClock.now(), null, "Whispered " + other.getName() + " to ask for a group");
 			return;
@@ -13591,7 +13859,7 @@ public class LivingPopulationManager
 		final int level = (live != null) ? live.getLevel() : bot.getLevel();
 		final PlayerClass playerClass = PlayerClass.getPlayerClass((live != null) ? live.getPlayerClass().getId() : bot.getClassId());
 		final String location = (live != null) ? FakePlayerChatManager.nearestLocation(live) : FakePlayerChatManager.nearestLocation(bot.getX(), bot.getY());
-		FakePlayerChatManager.getInstance().handleLivingWhisper(sender, bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown()), text);
+		FakePlayerChatManager.getInstance().handleLivingWhisper(sender, bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, LivingChat.activity(bot.getActivity(), ground(bot.getZone()), bot.getTown()), text);
 	}
 
 	/** @return {@code true} if a living bot, hot or only a row, already uses this name (case-insensitive). */
@@ -13769,7 +14037,7 @@ public class LivingPopulationManager
 	public String pilotStatus(Player player)
 	{
 		final ColdBot bot = _handoff.pilotRow(-player.getObjectId());
-		return (bot == null) ? null : LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown());
+		return (bot == null) ? null : LivingChat.activity(bot.getActivity(), ground(bot.getZone()), bot.getTown());
 	}
 
 	/** What a living bot is doing and where, for the watch test command. */
@@ -13785,7 +14053,7 @@ public class LivingPopulationManager
 		{
 			return null;
 		}
-		return new Watched(bot.getName(), bot.getX(), bot.getY(), bot.getZ(), bot.getLevel(), LivingChat.activity(bot.getActivity(), bot.getZone(), bot.getTown()));
+		return new Watched(bot.getName(), bot.getX(), bot.getY(), bot.getZ(), bot.getLevel(), LivingChat.activity(bot.getActivity(), ground(bot.getZone()), bot.getTown()));
 	}
 
 	/** "Human", "Elf", "DarkElf", "Orc" or "Dwarf", as the rows name races. */

@@ -81,7 +81,7 @@ public final class ColdLife
 	/** Where the materials are bought. */
 	public static final String MATERIALS_TOWN = "Giran";
 	/** The zone a Merchant crafts in. */
-	public static final String CRAFT_ZONE = "Devil's Isle";
+	public static final String CRAFT_ZONE = "Devil's Isle"; // a ground: split into parts in the catalog, all with the same gatekeeper route
 
 	/** Skill levels waiting at the trainer that make a trip of their own worthwhile. */
 	public static final int SKILL_TRIP_MIN = 3;
@@ -1315,8 +1315,36 @@ public final class ColdLife
 		return true;
 	}
 
+	/** @return whether a cold bot has a tamed beast's buffs now: it holds Golden Spice and hunts a Beast Farm ground (a hot bot has its real beast) */
+	public static boolean beastFed(ColdBot bot, ZoneCatalog catalog)
+	{
+		return BeastFeeding.enabled() && !bot.isHotLock() && (bot.getItems().held().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L) > 0L) && huntsBeastFarm(bot, catalog);
+	}
+
+	/**
+	 * A cold bot hunting a Beast Farm ground feeds its tamed beast the spices it bought: an hour of a beast eats {@link BeastFeeding#spicesPerBeastHour}. A hot bot's
+	 * spices are eaten by the real beasts (PhantomManager.tendBeastFeed), so only a cold one is charged here.
+	 * The beast's buffs reach its 4.0 body through LivingPopulationManager.withBeastBuffs.
+	 */
+	private static void feedColdBeast(ColdBot bot, long elapsedMs, Context context)
+	{
+		final long held = bot.getItems().held().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L);
+		if (!BeastFeeding.enabled() || bot.isHotLock() || (held <= 0L) || (elapsedMs <= 0L) || !huntsBeastFarm(bot, context.catalog()))
+		{
+			return;
+		}
+		final double expected = (elapsedMs / 3_600_000.0) * BeastFeeding.spicesPerBeastHour(BeastFeeding.TAMED_MINUTES);
+		long eaten = (long) Math.floor(expected);
+		if (context.random().nextDouble() < (expected - eaten))
+		{
+			eaten++;
+		}
+		bot.getItems().remove(BeastFeeding.GOLDEN_SPICE, Math.min(held, eaten));
+	}
+
 	private static void hunt(ColdBot bot, long now, long elapsedMs, Context context, List<DecisionLog.Event> events)
 	{
+		feedColdBeast(bot, elapsedMs, context);
 		// Cold sim 4.0: the fight loop drank its potions, rested and rolled its deaths fight by fight; only the planning below runs.
 		if (bot.getColdModel() == 4)
 		{
@@ -1365,6 +1393,29 @@ public final class ColdLife
 		plan(bot, now, context, events);
 	}
 
+	/** @return whether a bot that was in the activity {@code before} and is now in {@code after} has set off from its hunt on an area walk (the hot bot must stop hunting first) */
+	public static boolean walksOnFromHunt(String before, String after)
+	{
+		return isHunting(before) && TO_ZONE.equals(after);
+	}
+
+	/**
+	 * Points the zone names a saved bot holds (its zone, farming zone and dry zone) at a zone that exists now. The death and avoid names of its
+	 * risk stay as they are: they are grounds, and an old saved zone name is the ground it became, which the avoid checks match for every area of it
+	 * (moving one to a single area would shrink the avoid to that area on every restart).
+	 * @param bot the loaded bot
+	 * @param catalog the zones
+	 * @return the zone name it holds after the move
+	 */
+	public static String migrateZones(ColdBot bot, ZoneCatalog catalog)
+	{
+		final int level = bot.getLevel();
+		bot.setZone(catalog.migrated(bot.getZone(), level));
+		bot.setFarming(catalog.migrated(bot.getFarming(), level));
+		bot.setDry(catalog.migrated(bot.getDryZone(), level), bot.getDryMs());
+		return bot.getZone();
+	}
+
 	/** A hunting bot's planning: its wish list, class quest, zone choice and errands (after the span's hunting is settled). */
 	private static void plan(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{
@@ -1377,6 +1428,7 @@ public final class ColdLife
 		progressSideQuest(bot, now, context, events);
 		String betterZone = null;
 		String moveReason = null;
+		boolean lastResort = false; // betterZone is a walk-fallback pick made while too poor: not worth holding the bot to later
 		if (town != null)
 		{
 			final long budget = SupplyPlanner.spendable(purse(bot), context.supply().reserveFloor());
@@ -1387,6 +1439,7 @@ public final class ColdLife
 			{
 				betterZone = choice.zone().name();
 				moveReason = ZoneChooser.leaveReason(here, catalog);
+				final String leaveWhy = moveReason; // an avoided zone stays the reason: the party planner sends such a bot at once
 				final int wanted = (context.storage() == null) ? 0 : context.storage().chasing(bot);
 				if ((moveReason != null) && (wanted > 0) && (bot.getFarming() == null))
 				{
@@ -1401,6 +1454,10 @@ public final class ColdLife
 				{
 					moveReason = "it is done farming adena for its goal and goes back to leveling";
 				}
+				if (ZoneChooser.isAvoidMove(leaveWhy))
+				{
+					moveReason = leaveWhy;
+				}
 			}
 			else if ((choice == null) && (zone != null) && (bot.getLevel() > zone.lastLevel()))
 			{
@@ -1409,6 +1466,7 @@ public final class ColdLife
 				if ((walk != null) && walk.zone().suits(bot.getLevel()) && !walk.zone().name().equals(zone.name()))
 				{
 					betterZone = walk.zone().name();
+					lastResort = true;
 				}
 			}
 		}
@@ -1416,6 +1474,7 @@ public final class ColdLife
 		final ZoneChooser.Choice questWay = (town == null) ? null : questWay(bot, town, now, context);
 		if (questWay != null)
 		{
+			lastResort = false;
 			betterZone = ((zone == null) || !questWay.zone().name().equals(zone.name())) ? questWay.zone().name() : null; // the quest's monsters are where it hunts them
 		}
 
@@ -1432,8 +1491,28 @@ public final class ColdLife
 		final GoalPlanner.View view = new GoalPlanner.View(bot.getLevel(), purse(bot), bot.getPotions(), bot.getSoulshots(), bot.getEscapes(), bot.getGearTier(), bot.isRewardClaimed(), (zone == null) ? null : zone.name(), (zone == null) ? 0 : zone.minLevel(), (zone == null) ? 0 : zone.maxLevel(), betterZone, classErrand[0], classErrand[1], skillErrand[0], skillErrand[1], gearErrand[0], gearErrand[1], gearErrand[2], (zone == null) ? 0 : zone.lastLevel(), craftErrand[0], craftErrand[1], bagErrand[0], bagErrand[1], arrowErrand[0], arrowErrand[1], (arrowErrand[0] != null) && ((bot.getArrows() == 0L) || (bot.getArrowItem() != arrowFor(bot, context))), moveReason, newbieErrand);
 		final GoalPlanner.Plan alone = GoalPlanner.plan(view, prices, supplyFor(bot, context), LivingSupplies.isMystic(bot.getClassId()));
 		final GoalPlanner.Plan plan = (bot.getParty() != 0L) ? GoalPlanner.inParty(alone) : alone; // routine errands wait while it hunts with a party
+		final boolean relocating = plan.chosen().goal() == GoalPlanner.Goal.RELOCATE;
+		final boolean waits = relocating && (zone != null) && areaWalkWaits(bot, zone, (betterZone == null) ? null : catalog.zone(betterZone), now, context);
+		final boolean told = waits && goalLabel(GoalPlanner.Goal.RELOCATE).equals(bot.getGoal()); // the wait already said so
 		bot.setGoal(goalLabel(plan.chosen().goal()));
-		events.add(new DecisionLog.Event(planKey(plan), GoalPlanner.describe(plan)));
+		if (!told)
+		{
+			events.add(new DecisionLog.Event(planKey(plan), GoalPlanner.describe(plan)));
+		}
+		if (relocating)
+		{
+			bot.setMoveTarget((lastResort || waits) ? null : betterZone); // the town stop goes where the plan decided (leaveTown), not where a fresh pick lands; never an area the cooldown holds back
+		}
+		else if (plan.chosen().goal() == GoalPlanner.Goal.HUNT)
+		{
+			bot.setMoveTarget(null);
+		}
+
+		if (areaWalk(bot, zone, betterZone, plan, now, context, events, moveReason))
+		{
+			bot.setMoveTarget(null); // walked on, or waiting out the cooldown: a wait must not turn into a town trip to the same area that skips it
+			return;
+		}
 
 		// Its off-hours (DowntimePercent): a hunter that has nothing else in town goes there anyway and hangs out (see finishErrands).
 		final long offUntil = (bot.getParty() == 0L) ? offDutyUntil(bot.getId(), now) : 0L;
@@ -1478,6 +1557,98 @@ public final class ColdLife
 			bot.setLeg(walk);
 			events.add(new DecisionLog.Event(null, ((bot.getEscapes() > 0) ? (town.name() + " is close, so " + (rides(bot, context.travel().moveSpeed()) ? "rides its strider there" : "walks there")) : ("Has no Scroll of Escape, so walks to " + town.name())) + " (about " + minutes(walk.durationMs()) + ")"));
 		}
+	}
+
+	/**
+	 * A bot whose only reason to leave its area is a better area of the same ground walks there on foot, on the real distance, without
+	 * the trip to town and the gatekeeper's fee (the same walking leg a trip from town ends in, so a hot bot walks it as it walks any zone leg).
+	 * A bot with a town errand, a party, water or more than a zone walk between the areas goes through town as before.
+	 * // shortcut: only the planner's relocate goal walks (a town visit still picks its area through the gatekeeper), and the chooser still prices the area as a gatekeeper trip, upgrade if poor bots miss moves.
+	 * @return whether it set off, or stays where it hunts for now (the cooldown, or the other area not clearly better); false when the move goes through town
+	 */
+	private static boolean areaWalk(ColdBot bot, Zone zone, String betterZone, GoalPlanner.Plan plan, long now, Context context, List<DecisionLog.Event> events, String moveReason)
+	{
+		final ZoneCatalog catalog = context.catalog();
+		final Zone target = (betterZone == null) ? null : catalog.zone(betterZone);
+		if ((zone == null) || (target == null) || (plan.chosen().goal() != GoalPlanner.Goal.RELOCATE) || !plan.chosen().available() || (bot.getParty() != 0L) || bot.wantsParty()
+			|| target.name().equals(zone.name()) || !target.ground().equals(zone.ground()) || plan.considered().stream().anyMatch(c -> (c.goal() == GoalPlanner.Goal.TOWN) && c.available()))
+		{
+			return false;
+		}
+		final Point from = point(bot);
+		Point spot = null;
+		double reach = Double.MAX_VALUE;
+		for (Point candidate : target.spots())
+		{
+			final double d = walkDistance(from, candidate);
+			if (d < reach)
+			{
+				spot = candidate;
+				reach = d;
+			}
+		}
+		// No ramp data: another floor (a height gap over AREA_WALK_Z_GAP) is not walked to, and the height counts toward the distance.
+		if ((spot == null) || (reach > ZoneChooser.WALK_RANGE) || (Math.abs(spot.z() - from.z()) > AREA_WALK_Z_GAP) || !catalog.sameLand(from, spot))
+		{
+			return false;
+		}
+		// Waiting means it keeps hunting (returns true): falling through would send it to town for the same move, with a scroll and a fee, and the swap would happen anyway.
+		if (areaWalkWaits(bot, zone, target, now, context))
+		{
+			return true;
+		}
+		countMove(context.occupancy(), zone.name(), target.name());
+		bot.setWalkedFrom(null);
+		bot.setTown(null);
+		bot.setAreaWalkAt(now);
+		bot.setZone(target.name());
+		bot.setActivity(TO_ZONE);
+		bot.setLeg(TravelLeg.walk(from, spot, now, context.travel().moveSpeed()));
+		events.add(new DecisionLog.Event(null, "Walks on from " + zone.name() + " to " + target.name() + target.levelsText() + ", the same ground, no trip to town" + ((moveReason == null) ? "" : (": " + moveReason))));
+		return true;
+	}
+
+	/**
+	 * A swap A to B to A: while the area it is in still fits it, it waits out a cooldown after the last walk and moves only for an area clearly better.
+	 * A hard exit (mustLeave) is not waited out. Both the area walk and the planned move through town ask this, so neither skips the cooldown.
+	 * @return whether a move from the zone to another area of its ground is held back for now
+	 */
+	private static boolean areaWalkWaits(ColdBot bot, Zone zone, Zone target, long now, Context context)
+	{
+		if ((target == null) || target.name().equals(zone.name()) || !target.ground().equals(zone.ground()) || !zone.suits(bot.getLevel()))
+		{
+			return false;
+		}
+		final ZoneCatalog catalog = context.catalog();
+		final ZoneChooser.Situation here = situation(bot, zone, townFor(bot, zone, catalog), SupplyPlanner.spendable(purse(bot), context.supply().reserveFloor()), now, context);
+		if (mustLeave(here, zone))
+		{
+			return false;
+		}
+		if ((now - bot.getAreaWalkAt()) < AREA_WALK_COOLDOWN_MS)
+		{
+			return true;
+		}
+		final double now0 = here.worth(zone);
+		final double there = here.worth(target);
+		return !Double.isNaN(now0) && !Double.isNaN(there) && (now0 > 0.0) && (there < (now0 / ZoneChooser.POOL_SHARE));
+	}
+
+	/** @return whether a hard exit holds in the zone, which no cooldown waits out: a death warning, an avoided area, a zone over its limit, or a loss of more experience than it earns (ZoneChooser.leaveReason) */
+	public static boolean mustLeave(ZoneChooser.Situation here, Zone zone)
+	{
+		return here.warns(zone) || here.avoids(zone) || ZoneChooser.overFull(zone, here) || (here.worth(zone) < 0.0);
+	}
+
+	/** How long after an area walk a bot whose area still fits waits before it walks to another. */
+	public static final long AREA_WALK_COOLDOWN_MS = 30 * 60_000L;
+	/** The height gap (z) between two areas of a ground over which no walk is made without ramp data. */
+	public static final int AREA_WALK_Z_GAP = 500;
+
+	/** @return the planar distance and the height gap together: a cliff or another floor is a longer walk */
+	private static double walkDistance(Point from, Point to)
+	{
+		return Math.hypot(from.distance(to), from.z() - to.z());
 	}
 
 	private static void arriveInTown(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean escaped)
@@ -1613,15 +1784,16 @@ public final class ColdLife
 		final long lost = deathExpLoss(bot, context);
 		bot.setExpIntoLevel(bot.getExpIntoLevel() - lost);
 		bot.setDeaths(bot.getDeaths() + 1);
+		bot.setMoveTarget(null);
 		bot.setNewbieBuff(0L, 0); // buffs do not survive a death
-		final ColdRisk.State after = ColdRisk.died(bot.getRisk(), zone.name(), now, risk);
-		final boolean avoidsNow = after.avoids(zone.name(), now) && !bot.getRisk().avoids(zone.name(), now);
+		final ColdRisk.State after = ColdRisk.died(bot.getRisk(), zone.ground(), now, risk);
+		final boolean avoidsNow = after.avoids(zone.name(), zone.ground(), now) && !bot.getRisk().avoids(zone.name(), zone.ground(), now);
 		bot.setRisk(after);
 
 		events.add(new DecisionLog.Event(null, "Died in " + zone.name() + why + " and lost " + DecisionLog.num(lost) + " exp. Went back to " + town.name() + " to recover" + ((avoidsNow || newbieGrounds(bot, zone.name(), context)) ? "" : (". Wary of " + zone.name() + " now: picks another zone that fits if there is one"))));
 		if (avoidsNow)
 		{
-			events.add(new DecisionLog.Event(null, "Died twice in " + zone.name() + ": stays away from it for " + minutes(risk.avoidMs()) + " and picks easier zones meanwhile"));
+			events.add(new DecisionLog.Event(null, "Died twice in " + zone.ground() + ": stays away from it for " + minutes(risk.avoidMs()) + " and picks easier zones meanwhile"));
 		}
 		moveTo(bot, town.arrival());
 		bot.setTown(town.name());
@@ -1784,15 +1956,18 @@ public final class ColdLife
 		}
 		final ColdRisk.Params risk = context.risk();
 		final String zone = bot.getZone();
+		final Zone died = (zone == null) ? null : context.catalog().zone(zone);
+		final String ground = (died == null) ? zone : died.ground();
 		bot.setDeaths(bot.getDeaths() + 1);
+		bot.setMoveTarget(null);
 		bot.setNewbieBuff(0L, 0);
-		final ColdRisk.State after = ColdRisk.died(bot.getRisk(), zone, now, risk);
-		final boolean avoidsNow = (zone != null) && after.avoids(zone, now) && !bot.getRisk().avoids(zone, now);
+		final ColdRisk.State after = ColdRisk.died(bot.getRisk(), ground, now, risk);
+		final boolean avoidsNow = (zone != null) && after.avoids(zone, ground, now) && !bot.getRisk().avoids(zone, ground, now);
 		bot.setRisk(after);
 		events.add(new DecisionLog.Event(null, "Died" + ((zone == null) ? "" : (" in " + zone)) + " while hot and went back to " + town.name() + " to recover"));
 		if (avoidsNow)
 		{
-			events.add(new DecisionLog.Event(null, "Died twice in " + zone + ": stays away from it for " + minutes(risk.avoidMs()) + " and picks easier zones meanwhile"));
+			events.add(new DecisionLog.Event(null, "Died twice in " + ground + ": stays away from it for " + minutes(risk.avoidMs()) + " and picks easier zones meanwhile"));
 		}
 		moveTo(bot, where);
 		bot.setTown(town.name());
@@ -2561,7 +2736,7 @@ public final class ColdLife
 		final Map<Integer, Double> wanted = trade.shots() ? shop.wanted() : Map.of();
 		final ShotCrafting.Recipe learn = MerchantPlanner.recipeToLearn(bot.getRecipes(), bot.getLevel(), wanted);
 		final boolean learnable = (learn != null) && (bot.getAdena() >= (shop.recipePrice(learn.recipeItemId()) + reserve)) && (shop.recipeTown(learn.recipeItemId(), town.name()) != null);
-		final Zone isle = context.catalog().zone(CRAFT_ZONE);
+		final Zone isle = context.catalog().anyOfGround(CRAFT_ZONE);
 		final ZoneCatalog.Teleport way = (isle == null) ? null : isle.teleportFrom(MATERIALS_TOWN);
 		final boolean canIsle = (way != null) && (bot.getEscapes() >= SupplyPlanner.MIN_ESCAPES);
 		final long fee = (!canIsle || freeTeleport(bot, context)) ? 0L : way.fee();
@@ -2689,7 +2864,7 @@ public final class ColdLife
 			}
 		}
 
-		final Zone isle = context.catalog().zone(CRAFT_ZONE);
+		final Zone isle = context.catalog().anyOfGround(CRAFT_ZONE);
 		final ZoneCatalog.Teleport way = (isle == null) ? null : isle.teleportFrom(MATERIALS_TOWN);
 		// Without a way to the isle or a scroll to leave it, only a small batch (crafted on the spot) is possible.
 		final boolean canIsle = (way != null) && (bot.getEscapes() >= SupplyPlanner.MIN_ESCAPES);
@@ -3469,7 +3644,7 @@ public final class ColdLife
 		final java.util.Set<Integer> targets = QuestBook.targets(quest, progress);
 		for (Zone zone : context.catalog().zones())
 		{
-			if (zone.isStarter() ? (!zone.starterRace().equals(bot.getRace()) || (bot.getLevel() > zone.maxLevel())) : ((bot.getLevel() < (zone.minLevel() - 3)) || (bot.getLevel() > zone.lastLevel())))
+			if (zone.isStarter() ? (!zone.starterRace().equals(bot.getRace()) || (bot.getLevel() > zone.maxLevel())) : ((bot.getLevel() < (zone.questFirst() - 3)) || (bot.getLevel() > zone.questLastLevel())))
 			{
 				continue;
 			}
@@ -4832,10 +5007,33 @@ public final class ColdLife
 		}
 		bot.setDry(null, 0L);
 		final long avoidMs = ((context != null) && (context.risk() != null)) ? context.risk().avoidMs() : 3_600_000L;
-		final ColdRisk.State risk = bot.getRisk();
-		bot.setRisk(new ColdRisk.State(risk.huntedSinceRestMs(), risk.deathZone(), risk.zoneDeaths(), risk.lastDeathAt(), zone.name(), now + avoidMs));
+		avoidZone(bot, zone.name(), zone.ground(), now, avoidMs);
 		events.add(new DecisionLog.Event(null, "Found nothing it could fight in " + zone.name() + " for " + minutes(dry) + " of hunting: stays away from it for " + minutes(avoidMs) + " and hunts another zone"));
 		return true;
+	}
+
+	/**
+	 * Adds a zone to the ones the bot stays away from (up to {@link ColdRisk#MAX_AVOIDS}, each with its own end), without erasing the others.
+	 * @param bot the bot
+	 * @param zoneName the zone
+	 * @param now the sim time
+	 * @param avoidMs how long
+	 */
+	public static void avoidZone(ColdBot bot, String zoneName, long now, long avoidMs)
+	{
+		avoidZone(bot, zoneName, null, now, avoidMs);
+	}
+
+	/**
+	 * As {@link #avoidZone(ColdBot, String, long, long)}, but does nothing when the bot already avoids that zone or its ground: a second entry for it would only push an older avoid out of the slots.
+	 * @param ground the zone's ground, or null
+	 */
+	public static void avoidZone(ColdBot bot, String zoneName, String ground, long now, long avoidMs)
+	{
+		if (!bot.getRisk().avoids(zoneName, ground, now))
+		{
+			bot.setRisk(bot.getRisk().withAvoid(zoneName, now + avoidMs, now));
+		}
 	}
 
 	/**
@@ -4935,7 +5133,7 @@ public final class ColdLife
 	{
 		final ColdQuest.Task task = questHunt(bot, context);
 		final Zone zone = (task == null) ? null : ColdQuest.zoneOf(context.catalog(), task.ground());
-		if ((zone == null) || bot.getRisk().avoids(zone.name(), now) || questOutOfReach(bot.getLevel(), zone))
+		if ((zone == null) || bot.getRisk().avoids(zone.name(), zone.ground(), now) || questOutOfReach(bot.getLevel(), zone))
 		{
 			return null;
 		}
@@ -5471,6 +5669,58 @@ public final class ColdLife
 		}
 	}
 
+	/**
+	 * The zone its plan decided to move to, when going there still makes sense from this town (reachable, affordable, fits its
+	 * level, not avoided, warned, full or one it could not come back from); otherwise null and it logs why the move is off.
+	 */
+	private static ZoneChooser.Choice plannedMove(ColdBot bot, Town town, ZoneChooser.Situation situation, ZoneCatalog catalog, List<DecisionLog.Event> events)
+	{
+		final String planned = bot.getMoveTarget();
+		if (planned == null)
+		{
+			return null;
+		}
+		final String name = catalog.migrated(planned, situation.level()); // a ground's old name stands for the area of it that suits the bot
+		final Zone target = catalog.zone(name);
+		final ZoneChooser.Choice way = (target == null) ? null : ZoneChooser.route(target, town, catalog, situation.freeTeleport());
+		final String why;
+		if (target == null)
+		{
+			why = "that zone is gone";
+		}
+		else if (way == null)
+		{
+			why = "there is no way there from " + town.name();
+		}
+		else if (way.fee() > situation.budget())
+		{
+			why = "it cannot afford the " + DecisionLog.num(way.fee()) + " adena way";
+		}
+		else if (!target.suits(situation.level()))
+		{
+			why = "it no longer suits its level";
+		}
+		else if (situation.avoids(target) || situation.warns(target))
+		{
+			why = "it is staying away from it after dying there";
+		}
+		else if (situation.cannotReturnFrom(target, catalog))
+		{
+			why = "it has no scroll to get back from it";
+		}
+		else if (ZoneChooser.full(target, situation))
+		{
+			why = "it is full";
+		}
+		else
+		{
+			return way;
+		}
+		bot.setMoveTarget(null);
+		events.add(new DecisionLog.Event(null, "Its planned move to " + name + " is off: " + why));
+		return null;
+	}
+
 	/** Picks the next zone and the way there, pays for it and sets off; or waits in town when it cannot afford one. */
 	private static void leaveTown(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{
@@ -5496,13 +5746,21 @@ public final class ColdLife
 		final ZoneChooser.Situation situation = situation(bot, current, town, budget, now, context);
 		final ZoneChooser.Choice questWay = questWay(bot, town, now, context);
 		ZoneChooser.Choice choice = (questWay != null) ? questWay : ZoneChooser.choose(situation, catalog, context.random());
+		if (questWay == null)
+		{
+			final ZoneChooser.Choice planned = plannedMove(bot, town, situation, catalog, events);
+			if (planned != null)
+			{
+				choice = planned;
+			}
+		}
 		if ((choice == null) && (current != null))
 		{
 			// Nothing better it can afford: go back to where it was, even if it no longer fits perfectly.
 			final ZoneChooser.Choice back = ZoneChooser.route(current, town, catalog, situation.freeTeleport());
 			// Not to a zone it has outgrown: a fitting zone on foot comes first (below), and the old one is the last resort.
 			final boolean outgrown = bot.getLevel() > current.lastLevel();
-			if ((back != null) && !outgrown && (back.fee() <= bot.getAdena()) && !situation.cannotReturnFrom(current, catalog))
+			if ((back != null) && !outgrown && (back.fee() <= bot.getAdena()) && !situation.cannotReturnFrom(current, catalog) && !situation.avoids(current))
 			{
 				choice = back;
 			}
@@ -5519,7 +5777,7 @@ public final class ColdLife
 		{
 			// Nothing on foot either: the zone it has outgrown beats waiting in town where it earns nothing.
 			final ZoneChooser.Choice back = ZoneChooser.route(current, town, catalog, situation.freeTeleport());
-			if ((back != null) && (back.fee() <= bot.getAdena()) && !situation.cannotReturnFrom(current, catalog))
+			if ((back != null) && (back.fee() <= bot.getAdena()) && !situation.cannotReturnFrom(current, catalog) && !situation.avoids(current))
 			{
 				choice = back;
 			}
@@ -5528,7 +5786,8 @@ public final class ColdLife
 		{
 			bot.setActivity(IN_TOWN);
 			bot.setLeg(TravelLeg.stay(point(bot), now, context.travel().retryMs()));
-			events.add(new DecisionLog.Event("stuck-" + town.name(), "Cannot afford the way to a zone that fits from " + town.name() + " yet. Waits in town"));
+			final boolean allAvoided = catalog.zones().stream().anyMatch(z -> !z.isStarter() && z.suits(bot.getLevel())) && catalog.zones().stream().noneMatch(z -> !z.isStarter() && z.suits(bot.getLevel()) && !situation.avoids(z));
+			events.add(new DecisionLog.Event("stuck-" + town.name(), allAvoided ? ("Waits in " + town.name() + ": every zone that fits is avoided for now") : ("Cannot afford the way to a zone that fits from " + town.name() + " yet. Waits in town")));
 			return;
 		}
 
@@ -5544,13 +5803,13 @@ public final class ColdLife
 			case GATEKEEPER:
 			{
 				start = choice.arrival();
-				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ")" + ((choice.fee() > 0) ? (". Paid the " + town.name() + " gatekeeper " + DecisionLog.num(choice.fee()) + " adena") : (" by the " + town.name() + " gatekeeper, free at its level"))));
+				events.add(new DecisionLog.Event(null, change + zone.name() + zone.levelsText() + ((choice.fee() > 0) ? (". Paid the " + town.name() + " gatekeeper " + DecisionLog.num(choice.fee()) + " adena") : (" by the " + town.name() + " gatekeeper, free at its level"))));
 				break;
 			}
 			case HOP:
 			{
 				start = choice.arrival();
-				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ") by gatekeeper through " + choice.viaTown() + ((choice.fee() > 0) ? (", " + DecisionLog.num(choice.fee()) + " adena in fees") : ", free at its level")));
+				events.add(new DecisionLog.Event(null, change + zone.name() + zone.levelsText() + " by gatekeeper through " + choice.viaTown() + ((choice.fee() > 0) ? (", " + DecisionLog.num(choice.fee()) + " adena in fees") : ", free at its level")));
 				break;
 			}
 			default:
@@ -5563,14 +5822,14 @@ public final class ColdLife
 					bot.getItems().remove(BotMounts.WYVERN_CRYSTAL, BotMounts.WYVERN_FEE); // paid up front
 					EconomyLedger.get().move(EconomyLedger.Move.WYVERN_RIDES, town.name(), BotMounts.WYVERN_CRYSTAL, BotMounts.WYVERN_FEE, 0L);
 				}
-				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ") " + (flies ? ("on a wyvern from the " + town.name() + " castle (paid " + BotMounts.WYVERN_FEE + " B-grade crystals)") : (rides(bot, context.travel().moveSpeed()) ? "riding its strider" : "on foot")) + (broke ? ", as it cannot afford a gatekeeper" : "")));
+				events.add(new DecisionLog.Event(null, change + zone.name() + zone.levelsText() + " " + (flies ? ("on a wyvern from the " + town.name() + " castle (paid " + BotMounts.WYVERN_FEE + " B-grade crystals)") : (rides(bot, context.travel().moveSpeed()) ? "riding its strider" : "on foot")) + (broke ? ", as it cannot afford a gatekeeper" : "")));
 				break;
 			}
 		}
 		moveTo(bot, start);
 		countMove(context.occupancy(), bot.getZone(), zone.name());
 		bot.setWalkedFrom((choice.way() == ZoneChooser.Way.WALK) ? town.name() : null); // only a trip on foot can be turned into fishing by the town
-		bot.setZone(zone.name());
+		bot.setZone(zone.name()); // also drops its planned move
 		bot.setTown(null);
 		bot.setActivity(TO_ZONE);
 		bot.setLeg(TravelLeg.walk(start, spot, now, flies ? BotMounts.WYVERN_SPEED : travelSpeed(bot, context.travel().moveSpeed())));
@@ -6891,6 +7150,15 @@ public final class ColdLife
 		{
 			keep.merge(BotMounts.WYVERN_CRYSTAL, wyvernKeep, Long::sum);
 		}
+		// The Beast Farm spices it carries are never sold (BeastFeeding): it feeds beasts and a tamed beast with them.
+		for (int spice : BeastFeeding.SPICES)
+		{
+			final long spices = held.getOrDefault(spice, 0L);
+			if (spices > 0L)
+			{
+				keep.merge(spice, spices, Long::sum);
+			}
+		}
 		// A crafter keeps the crystals it can use in its own crafts, up to its reserve: only the spare ones sell.
 		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());
 		if ((grade > 0) && (storage.crystalKeep() > 0L))
@@ -7618,11 +7886,41 @@ public final class ColdLife
 		}
 		// After dying twice in a zone it stays away from it, and hunts a little below its level meanwhile.
 		final ColdRisk.State risk = bot.getRisk();
-		final boolean avoiding = risk.avoiding(now) && !newbieGrounds(bot, risk.avoidZone(), context);
+		final List<String> avoided = new ArrayList<>(risk.avoidedZones(now));
+		avoided.removeIf(name -> newbieGrounds(bot, name, context));
+		final boolean avoiding = !avoided.isEmpty();
 		final int level = avoiding ? Math.max(1, bot.getLevel() - ColdRisk.AVOID_LEVEL_PENALTY) : bot.getLevel();
 		final ColdRisk.Params riskParams = context.risk();
-		final String wary = (!avoiding && (riskParams != null) && (risk.deathZone() != null) && (risk.zoneDeaths() > 0) && ((now - risk.lastDeathAt()) < riskParams.avoidMs()) && !newbieGrounds(bot, risk.deathZone(), context)) ? risk.deathZone() : null;
-		return new ZoneChooser.Situation(level, bot.getRace(), current, town, budget, occupancy, context.travel().zoneCapacity(), avoiding ? risk.avoidZone() : null, freeTeleport(bot, context), bot.getEscapes() > 0, wary, zoneWorth(bot, occupancy, context));
+		final String wary = ((riskParams != null) && (risk.deathZone() != null) && !avoided.contains(risk.deathZone()) && (risk.zoneDeaths() > 0) && ((now - risk.lastDeathAt()) < riskParams.avoidMs()) && !newbieGrounds(bot, risk.deathZone(), context)) ? risk.deathZone() : null;
+		final CrowdRules.Memory crowd = _crowd;
+		final CrowdRules.Params crowdParams = _crowdParams;
+		final Map<String, Integer> exact = occupancy;
+		final int capacity = context.travel().zoneCapacity();
+		// Learned crowding: what it believes of each area, its own included, the same measure for all (the exact count still decides which areas are full, in the chooser).
+		// The busy hours are the wall clock's, read once for this choice; above sim speed 1 they are not used.
+		final int hour = (crowd == null) ? -1 : crowd.hourAt(System.currentTimeMillis(), CrowdRules.useBusyHours(crowdParams.busyHours(), LivingClock.speed()));
+		final java.util.function.ToIntFunction<String> believed = (crowd == null || !crowdParams.learn()) ? (name -> (exact == null) ? 0 : exact.getOrDefault(name, 0)) : (name ->
+		{
+			final Zone area = context.catalog().zone(name);
+			return (area == null) ? 0 : crowd.believed(bot.getId(), name, name.equals(bot.getZone()) && isHunting(bot.getActivity()), (exact == null) ? 0 : exact.getOrDefault(name, 0), ZoneChooser.capacityOf(area, capacity), now, hour);
+		});
+		// The stay counts from when it began hunting there; on a trip or in town it is not locked (it is deciding where to go) but the trip still counts against a move.
+		final long minStay = crowdParams.minStayMs();
+		final CrowdRules.Stay stay = ((crowd == null) || !crowdParams.sticky() || (bot.getZone() == null)) ? null : new CrowdRules.Stay(isHunting(bot.getActivity()) ? crowd.stayed(bot.getId(), bot.getZone(), now) : minStay, minStay);
+		return new ZoneChooser.Situation(level, bot.getRace(), current, town, budget, occupancy, capacity, avoiding ? avoided.get(0) : null, freeTeleport(bot, context), bot.getEscapes() > 0, wary, zoneWorth(bot, believed, context), stay, avoided);
+	}
+
+	private static volatile CrowdRules.Memory _crowd; // null: bots read the exact live count of every area, as before
+	private static volatile CrowdRules.Params _crowdParams = CrowdRules.Params.defaults();
+
+	/**
+	 * @param memory what the bots know about crowds (shared by cold and hot bots, keyed by bot id), or null for the exact live count of every area
+	 * @param params the crowding settings
+	 */
+	public static void setCrowd(CrowdRules.Memory memory, CrowdRules.Params params)
+	{
+		_crowd = memory;
+		_crowdParams = (params == null) ? CrowdRules.Params.defaults() : params;
 	}
 
 	/**
@@ -7704,6 +8002,53 @@ public final class ColdLife
 		return PotionPlanner.choose(p -> Math.min(killCap, combat.killsPerMinute(zone, bot.getClassId(), level, stats, skills, 1.0, blessed, p)), need, perKill * (1.0 + POTION_EXP_WEIGHT), bot.getPotionPrice());
 	}
 
+	/**
+	 * @param bot a bot
+	 * @param catalog the zones
+	 * @return whether the ground its zone belongs to has a hunting spot within reach of the Beast Farm's beasts (any area of the ground counts, as areas share the ground)
+	 */
+	public static boolean huntsBeastFarm(ColdBot bot, ZoneCatalog catalog)
+	{
+		final ZoneCatalog.Zone zone = (bot.getZone() == null) ? null : catalog.zone(bot.getZone());
+		if (zone == null)
+		{
+			return false;
+		}
+		for (ZoneCatalog.Zone part : catalog.groundOf(zone.ground()))
+		{
+			for (ZoneCatalog.Point spot : part.spots())
+			{
+				if (BeastFeeding.nearFarm(spot.x(), spot.y()))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The Golden Spices a bot buys on a town visit (cold and hot alike): see {@link BeastFeeding#toBuy}. The spice is the one every stage-0 beast takes.
+	 * shortcut: bought with the rest of its town shopping wherever it is, not walked to the Feed Seller (31366, Rune); upgrade with a stop on its errand route.
+	 * @param bot the bot
+	 * @param context the world
+	 * @param price adena a spice costs
+	 * @return the spices to buy, 0 for none (not near the farm, no income figure yet, or it does not pay)
+	 */
+	public static long spicesToBuy(ColdBot bot, Context context, long price)
+	{
+		if (!huntsBeastFarm(bot, context.catalog()))
+		{
+			return 0L;
+		}
+		if ((bot.getKillRate() <= 0.0) || (bot.getIncomeRate() <= 0.0) || (price <= 0L))
+		{
+			return 0L;
+		}
+		final double perKill = bot.getIncomeRate() / (bot.getKillRate() * 60.0);
+		return BeastFeeding.toBuy(true, bot.getKillRate(), perKill * (1.0 + POTION_EXP_WEIGHT), price, (bot.getIncomeRate() * POTION_SPEND_SHARE) / price, bot.getItems().held().getOrDefault(BeastFeeding.GOLDEN_SPICE, 0L), bot.getAdena());
+	}
+
 	/** @return the most potions an hour this bot drinks: what it can afford once it has earned, else the flat habit for its class */
 	public static double potionCeiling(ColdBot bot, double flatHabit)
 	{
@@ -7731,7 +8076,7 @@ public final class ColdLife
 		}
 		final ZoneCombat.Stats stats = statsOf(bot, shop, combat);
 		final int level = bot.getLevel();
-		final double kills = Math.max(0.3, Math.min(combat.killsPerMinute(bot.getZone(), bot.getClassId(), level, stats, 1.0, 1.0, false, Math.max(0.0, bot.getPotionRate())), combat.respawnCap(bot.getZone(), 1, ZONE_SHARE)));
+		final double kills = Math.min(combat.killsPerMinute(bot.getZone(), bot.getClassId(), level, stats, 1.0, 1.0, false, Math.max(0.0, bot.getPotionRate())), combat.respawnCap(bot.getZone(), 1, ZONE_SHARE));
 		final double rate = combat.deathsPerHour(bot.getZone(), bot.getClassId(), level, stats);
 		final double deaths = (rate >= 0.0) ? ColdRisk.fromRate(rate, bot.getPotions()).deathsPerHour() : 0.0;
 		final double lossPerDeath = (ColdRisk.expLossPercent(level) / 100.0) * context.expToNext().applyAsLong(level);
@@ -7779,7 +8124,7 @@ public final class ColdLife
 		return gear ->
 		{
 			final ZoneCombat.Stats stats = statsOf(bot, gear, shop, combat);
-			final double kills = Math.max(0.3, Math.min(combat.killsPerMinute(zone, bot.getClassId(), level, stats, 1.0, 1.0, false, potions), cap));
+			final double kills = Math.min(combat.killsPerMinute(zone, bot.getClassId(), level, stats, 1.0, 1.0, false, potions), cap);
 			final double rate = combat.deathsPerHour(zone, bot.getClassId(), level, stats);
 			final double deaths = (rate >= 0.0) ? ColdRisk.fromRate(rate, bot.getPotions()).deathsPerHour() : 0.0;
 			return (kills * 60.0 * adenaPerKill * (1.0 + POTION_EXP_WEIGHT)) - (deaths * lossPerDeath * perExp);
@@ -7859,7 +8204,7 @@ public final class ColdLife
 		_judge4 = judge;
 	}
 
-	private static java.util.function.ToDoubleFunction<Zone> zoneWorth(ColdBot bot, Map<String, Integer> occupancy, Context context)
+	private static java.util.function.ToDoubleFunction<Zone> zoneWorth(ColdBot bot, java.util.function.ToIntFunction<String> crowd, Context context)
 	{
 		final ZoneJudge judge = _judge4;
 		final ZoneCombat combat = context.combat();
@@ -7876,8 +8221,8 @@ public final class ColdLife
 			// experience an hour come from it; the goal farming and wanted-item hunting below read them as they read 2.0's.
 			final double loss = (ColdRisk.expLossPercent(level) / 100.0) * context.expToNext().applyAsLong(level);
 			final Map<String, double[]> seen = new HashMap<>();
-			final java.util.function.Function<Zone, double[]> judged = zone -> seen.computeIfAbsent(zone.name(), name -> judge.judge(bot, zone, (occupancy == null) ? 0 : occupancy.getOrDefault(name, 0), loss));
-			kills = zone -> Math.max(0.3, judged.apply(zone)[1] / 60.0);
+			final java.util.function.Function<Zone, double[]> judged = zone -> seen.computeIfAbsent(zone.name(), name -> judge.judge(bot, zone, crowd.applyAsInt(name), loss));
+			kills = zone -> judged.apply(zone)[1] / 60.0;
 			exp = zone -> judged.apply(zone)[0];
 		}
 		else
@@ -7887,9 +8232,9 @@ public final class ColdLife
 			final double lossPerDeath = (ColdRisk.expLossPercent(level) / 100.0) * context.expToNext().applyAsLong(level);
 			kills = zone ->
 			{
-				final double cap = combat.respawnCap(zone.name(), (occupancy == null ? 0 : occupancy.getOrDefault(zone.name(), 0)) + 1, ZONE_SHARE);
+				final double cap = combat.respawnCap(zone.name(), crowd.applyAsInt(zone.name()) + 1, ZONE_SHARE);
 				final double perHour = (bot.getPotions() > 0) ? weighedPotions(combat, bot, zone.name(), level, stats, 1.0, false, habit, cap) : 0.0;
-				return Math.max(0.3, Math.min(combat.killsPerMinute(zone.name(), bot.getClassId(), level, stats, 1.0, 1.0, false, perHour), cap));
+				return Math.min(combat.killsPerMinute(zone.name(), bot.getClassId(), level, stats, 1.0, 1.0, false, perHour), cap);
 			};
 				exp = zone ->
 			{

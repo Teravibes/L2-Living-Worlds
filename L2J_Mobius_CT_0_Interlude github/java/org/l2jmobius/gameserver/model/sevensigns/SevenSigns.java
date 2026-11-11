@@ -181,7 +181,8 @@ public class SevenSigns
 		// Dawn/Dusk priest dialog), so the restored period is left exactly as it was.
 		if (FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE)
 		{
-			LOGGER.info("SevenSigns: No-schedule mode is enabled - the period will not change automatically. Use //signs or a Priest of Dawn/Priestess of Dusk to advance it.");
+			LOGGER.info("SevenSigns: No-schedule mode is enabled - a player or //signs moves the period on at a Priest of Dawn/Priestess of Dusk; otherwise the competition closes after SevenSignsCompetitionDays and validation ends after SevenSignsValidationDays.");
+			SevenSignsAutoClose.start();
 			return;
 		}
 
@@ -1637,6 +1638,14 @@ public class SevenSigns
 				{
 					// Send message that Competition has ended.
 					sendMessageToAll(SystemMessageId.SEVEN_SIGNS_THE_QUEST_EVENT_PERIOD_HAS_ENDED_THE_NEXT_QUEST_EVENT_WILL_START_IN_ONE_WEEK);
+					if (FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE && !SevenSignsAutoClose.playerTookPart(SevenSigns.this))
+					{
+						// No player took part this cycle: a tie, whatever the living bots scored (no winner, every member may enter every dungeon).
+						_dawnStoneScore = 0;
+						_duskStoneScore = 0;
+						_dawnFestivalScore = 0;
+						_duskFestivalScore = 0;
+					}
 					final int compWinner = getCabalHighestScore();
 					
 					// Schedule a stop of the festival engine and reward highest ranking members from cycle.
@@ -1725,6 +1734,7 @@ public class SevenSigns
 			// manually - so the cycle simply stops here until the next manual trigger.
 			if (FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE)
 			{
+				SevenSignsAutoClose.periodStarted();
 				return;
 			}
 

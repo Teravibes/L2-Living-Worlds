@@ -11248,7 +11248,7 @@ public class LivingPopulationManager
 		@Override
 		public long msToPeriodChange()
 		{
-			return FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE ? Long.MAX_VALUE : SevenSigns.getInstance().getMilliToPeriodChange(); // no period change is ever due without a schedule
+			return FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE ? org.l2jmobius.gameserver.model.sevensigns.SevenSignsAutoClose.msToPeriodChange() : SevenSigns.getInstance().getMilliToPeriodChange(); // without a schedule only the day timers (SevenSignsCompetitionDays) move it on
 		}
 
 		@Override

@@ -1531,6 +1531,7 @@ public class SevenSignsFestival
 			names.add(CharInfoTable.getInstance().getNameById(partyMember));
 		}
 		
+		SevenSignsAutoClose.playerFestivalScored(); // a player took part in this cycle's competition
 		return setFinalScore(oracle, festivalId, offeringScore, names);
 	}
 	

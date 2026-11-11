@@ -265,6 +265,7 @@ public class LivingPopulationManager
 	// Most bots deleted per resolver tick (a reset of a large population is spread over several ticks rather than holding
 	// the resolver thread on thousands of character deletions at once).
 	private static final int REMOVALS_PER_TICK = 100;
+	private final Set<Long> _failedBots = ConcurrentHashMap.newKeySet(); // bots whose resolve failed, logged with the stack once each (FPC-459)
 	private int _resolveCursor = 0; // round-robin start index for the resolver, so a large population is advanced fairly
 
 	protected LivingPopulationManager()
@@ -5175,230 +5176,244 @@ public class LivingPopulationManager
 				continue;
 			}
 
-			final long elapsed = Math.max(0L, now - bot.getLastResolvedAt());
-			// With travel on, experience, adena and soulshot use accrue only while hunting (not while traveling or in town).
-			final long huntedMs = (!travel || ColdLife.isHunting(bot.getActivity())) ? elapsed : 0L;
-			// What it can afford to spend on potions an hour: a share of what it last earned, over the price of one.
-			if (travel && (huntedMs > 0))
+			try
 			{
-				final long unit = ColdLife.pricesFor(bot, life).potion();
-				bot.setPotionPrice(unit);
-				bot.setPotionCap(ColdLife.potionCapFor(bot, unit));
-			}
-			// Cold sim 4.0 (ColdModel = 4): a solo hunting bot spends its span fight by fight on real monsters, and a party of cold
-			// bots hunting the same zone spends it together (section 10); a party with a member hot, away or elsewhere stays on 2.0.
-			bot.setColdModel(2);
-			final boolean fourHunts = fourHunts();
-			final List<ColdBot> fourParty = fourHunts && travel && (huntedMs > 0) ? coldParty(bot) : null;
-			if (fourParty != null)
-			{
-				resolveFourParty(bot, fourParty, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel);
-				resolved++;
-				continue;
-			}
-			if (fourHunts && travel && (huntedMs > 0) && ColdLife.isHunting(bot.getActivity()) && (bot.getParty() == 0L) && (_catalog.zone(bot.getZone()) != null))
-			{
-				resolveFour(bot, now, elapsed, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel);
-				resolved++;
-				continue;
-			}
+				final long elapsed = Math.max(0L, now - bot.getLastResolvedAt());
+				// With travel on, experience, adena and soulshot use accrue only while hunting (not while traveling or in town).
+				final long huntedMs = (!travel || ColdLife.isHunting(bot.getActivity())) ? elapsed : 0L;
+				// What it can afford to spend on potions an hour: a share of what it last earned, over the price of one.
+				if (travel && (huntedMs > 0))
+				{
+					final long unit = ColdLife.pricesFor(bot, life).potion();
+					bot.setPotionPrice(unit);
+					bot.setPotionCap(ColdLife.potionCapFor(bot, unit));
+				}
+				// Cold sim 4.0 (ColdModel = 4): a solo hunting bot spends its span fight by fight on real monsters, and a party of cold
+				// bots hunting the same zone spends it together (section 10); a party with a member hot, away or elsewhere stays on 2.0.
+				bot.setColdModel(2);
+				final boolean fourHunts = fourHunts();
+				final List<ColdBot> fourParty = fourHunts && travel && (huntedMs > 0) ? coldParty(bot) : null;
+				if (fourParty != null)
+				{
+					resolveFourParty(bot, fourParty, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel);
+					resolved++;
+					continue;
+				}
+				if (fourHunts && travel && (huntedMs > 0) && ColdLife.isHunting(bot.getActivity()) && (bot.getParty() == 0L) && (_catalog.zone(bot.getZone()) != null))
+				{
+					resolveFour(bot, now, elapsed, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel);
+					resolved++;
+					continue;
+				}
 
-			// Cold sim 4.0 keeps the supply rates as a running average of its hunting spans: a resolve that is not hunting (travelling, in town) runs the 2.0 model below only for
-			// the economy, and must not overwrite them with 2.0 numbers (or 0), or the shop in town sees other targets than the plan in the field did.
-			final boolean keepRates = ColdBot.smoothRates() && fourHunts && (huntedMs == 0L);
-			final double keptKill = bot.getKillRate();
-			final double keptShots = bot.getShotsPerKill();
-			final double keptPotionRate = bot.getPotionRate();
-			final double keptPotionUse = bot.getPotionUse();
-			final double keptIncome = bot.getIncomeRate();
-			// This bot's own kill rate: its stats against the average monster of the zone it hunts (the flat rate when the model is off).
-			final java.util.function.IntToDoubleFunction perKillAt = level ->
-			{
-				// Like the server, a kill pays no experience when the bot is too many levels away from the zone's monsters.
-				if (_expGap && ZoneCombat.outleveled(level, gapData.mobLevel(bot.getZone()), maxLevelGap))
+				// Cold sim 4.0 keeps the supply rates as a running average of its hunting spans: a resolve that is not hunting (travelling, in town) runs the 2.0 model below only for
+				// the economy, and must not overwrite them with 2.0 numbers (or 0), or the shop in town sees other targets than the plan in the field did.
+				final boolean keepRates = ColdBot.smoothRates() && fourHunts && (huntedMs == 0L);
+				final double keptKill = bot.getKillRate();
+				final double keptShots = bot.getShotsPerKill();
+				final double keptPotionRate = bot.getPotionRate();
+				final double keptPotionUse = bot.getPotionUse();
+				final double keptIncome = bot.getIncomeRate();
+				// This bot's own kill rate: its stats against the average monster of the zone it hunts (the flat rate when the model is off).
+				final java.util.function.IntToDoubleFunction perKillAt = level ->
 				{
-					return 0.0;
-				}
-				// Experience per kill: the zone's real average (option), else a representative level x ColdExpPerMobLevel.
-				final double zoneExp = _zoneExp ? gapData.expPerKill(bot.getZone()) : -1.0;
-				return (zoneExp > 0.0) ? (zoneExp * rate) : (level * expPerKillUnitPerRate);
-			};
-			final int topLevelNow = topLevel;
-			final IntToLongFunction expPerMinuteForLevel = level ->
-			{
-				final double perKill = perKillAt.applyAsDouble(level);
-				if (perKill <= 0.0)
+					// Like the server, a kill pays no experience when the bot is too many levels away from the zone's monsters.
+					if (_expGap && ZoneCombat.outleveled(level, gapData.mobLevel(bot.getZone()), maxLevelGap))
+					{
+						return 0.0;
+					}
+					// Experience per kill: the zone's real average (option), else a representative level x ColdExpPerMobLevel.
+					final double zoneExp = _zoneExp ? gapData.expPerKill(bot.getZone()) : -1.0;
+					return (zoneExp > 0.0) ? (zoneExp * rate) : (level * expPerKillUnitPerRate);
+				};
+				final int topLevelNow = topLevel;
+				final IntToLongFunction expPerMinuteForLevel = level ->
 				{
-					return 0L;
+					final double perKill = perKillAt.applyAsDouble(level);
+					if (perKill <= 0.0)
+					{
+						return 0L;
+					}
+					final double soloRate = ratePerMinute(combat, bot, level, flatKillsPerMinute, huntedMs, economyParams, occupancy);
+					final ZoneCombat.PartyOutcome party = partyChoice(combat, bot, level, perKill, soloRate, now, expToNextLevel);
+					final double kills = (party == null) ? soloRate : capToZone(combat, bot, party.killsPerMinute(), occupancy);
+					final double base = Math.max(0.0, perKill * kills * ((party == null) ? 1.0 : party.expShare()));
+					return (long) Math.max(0.0, base * PopulationDirector.pressure(level, targetLevel, directorParams) * ColdSeedPlan.expBonus(bot.getName(), level, topLevelNow));
+				};
+				final ColdProgression.Progress progress = ColdProgression.resolve(bot.getLevel(), bot.getExpIntoLevel(), huntedMs, maxLevel, expToNextLevel, expPerMinuteForLevel);
+				// The rate at the level it ends the span on drives the span's kills, adena, soulshots and drops (a span is short).
+				final double botKillsPerMinute = ratePerMinute(combat, bot, progress.level(), flatKillsPerMinute, huntedMs, economyParams, occupancy);
+				bot.setKillRate(combat.enabled() ? botKillsPerMinute : 0.0); // the shot stock target follows it
+				bot.setSoloKillRate(botKillsPerMinute); // its partners' party kill rate counts it
+				// Kills at the modeled kill rate (a monitor counter), and the experience this span added (it earns SP).
+				final double huntKills = botKillsPerMinute * (huntedMs / 60_000.0);
+				final ZoneCombat.PartyOutcome partyNow = partyChoice(combat, bot, progress.level(), perKillAt.applyAsDouble(progress.level()), botKillsPerMinute, now, expToNextLevel);
+				bot.setPartyDeaths((partyNow == null) ? 0.0 : partyNow.deathFactor(), (partyNow == null) ? -1.0 : partyNow.deathsPerHour());
+				// A solo bot spoils when its class does; in a party it is the party's damage dealer that spoils (a spoiler that is only a simulated member does not).
+				final boolean spoils = (partyNow != null) ? partyNow.spoils() : LivingSupplies.isSpoiler(bot.getClassId());
+				// In a party the kills are the party's, and each drop is split four ways: the bot gets a quarter of the adena and a quarter of the chance at each item.
+				// Shots and potions stay at the bot's own rate (it attacks the whole time).
+				final double lootScale = (partyNow == null) ? 1.0 : (capToZone(combat, bot, partyNow.killsPerMinute(), occupancy) * partyNow.lootShare() / Math.max(1e-9, botKillsPerMinute));
+				final long huntExp = (experience.getExpForLevel(progress.level()) + progress.expIntoLevel()) - (experience.getExpForLevel(bot.getLevel()) + bot.getExpIntoLevel());
+				long huntAdena = 0L;
+				final List<DecisionLog.Event> events = new ArrayList<>();
+				if ((partyNow != null) && (bot.getParty() == 0L) && _realParties.enabled() && ColdLife.isHunting(bot.getActivity()))
+				{
+					events.add(new DecisionLog.Event("imagined-party", "Wanted a party but no free bot within " + _realParties.levelRange() + " levels hunts " + bot.getZone() + ", so it hunts in an imagined party until one comes"));
 				}
-				final double soloRate = ratePerMinute(combat, bot, level, flatKillsPerMinute, huntedMs, economyParams, occupancy);
-				final ZoneCombat.PartyOutcome party = partyChoice(combat, bot, level, perKill, soloRate, now, expToNextLevel);
-				final double kills = (party == null) ? soloRate : capToZone(combat, bot, party.killsPerMinute(), occupancy);
-				final double base = Math.max(0.0, perKill * kills * ((party == null) ? 1.0 : party.expShare()));
-				return (long) Math.max(0.0, base * PopulationDirector.pressure(level, targetLevel, directorParams) * ColdSeedPlan.expBonus(bot.getName(), level, topLevelNow));
-			};
-			final ColdProgression.Progress progress = ColdProgression.resolve(bot.getLevel(), bot.getExpIntoLevel(), huntedMs, maxLevel, expToNextLevel, expPerMinuteForLevel);
-			// The rate at the level it ends the span on drives the span's kills, adena, soulshots and drops (a span is short).
-			final double botKillsPerMinute = ratePerMinute(combat, bot, progress.level(), flatKillsPerMinute, huntedMs, economyParams, occupancy);
-			bot.setKillRate(combat.enabled() ? botKillsPerMinute : 0.0); // the shot stock target follows it
-			bot.setSoloKillRate(botKillsPerMinute); // its partners' party kill rate counts it
-			// Kills at the modeled kill rate (a monitor counter), and the experience this span added (it earns SP).
-			final double huntKills = botKillsPerMinute * (huntedMs / 60_000.0);
-			final ZoneCombat.PartyOutcome partyNow = partyChoice(combat, bot, progress.level(), perKillAt.applyAsDouble(progress.level()), botKillsPerMinute, now, expToNextLevel);
-			bot.setPartyDeaths((partyNow == null) ? 0.0 : partyNow.deathFactor(), (partyNow == null) ? -1.0 : partyNow.deathsPerHour());
-			// A solo bot spoils when its class does; in a party it is the party's damage dealer that spoils (a spoiler that is only a simulated member does not).
-			final boolean spoils = (partyNow != null) ? partyNow.spoils() : LivingSupplies.isSpoiler(bot.getClassId());
-			// In a party the kills are the party's, and each drop is split four ways: the bot gets a quarter of the adena and a quarter of the chance at each item.
-			// Shots and potions stay at the bot's own rate (it attacks the whole time).
-			final double lootScale = (partyNow == null) ? 1.0 : (capToZone(combat, bot, partyNow.killsPerMinute(), occupancy) * partyNow.lootShare() / Math.max(1e-9, botKillsPerMinute));
-			final long huntExp = (experience.getExpForLevel(progress.level()) + progress.expIntoLevel()) - (experience.getExpForLevel(bot.getLevel()) + bot.getExpIntoLevel());
-			long huntAdena = 0L;
-			final List<DecisionLog.Event> events = new ArrayList<>();
-			if ((partyNow != null) && (bot.getParty() == 0L) && _realParties.enabled() && ColdLife.isHunting(bot.getActivity()))
-			{
-				events.add(new DecisionLog.Event("imagined-party", "Wanted a party but no free bot within " + _realParties.levelRange() + " levels hunts " + bot.getZone() + ", so it hunts in an imagined party until one comes"));
-			}
-			if (travel && (_gear != null))
-			{
-				ColdLife.dropUnwearable(bot, _gear, events);
-			}
-			if (travel && (_gear != null) && (bot.getGear() == null))
-			{
-				convertGear(bot, events);
-			}
-			if (progress.level() > bot.getLevel())
-			{
-				final int gained = progress.level() - bot.getLevel();
-				events.add(new DecisionLog.Event(null, "Reached level " + progress.level() + ((gained > 1) ? (" (up " + gained + " levels)") : "") + " while hunting"));
-			}
-			bot.setLevel(progress.level());
-			bot.setExpIntoLevel(progress.expIntoLevel());
-			// After the hunt's level and experience are on the row: a finished quest's experience is added to them, not overwritten by them.
-			final ColdQuest.Task questFight = (life == null) ? null : ColdLife.questFight(bot, life);
-			if ((questFight != null) && ColdLife.isHunting(bot.getActivity()) && (huntedMs > 0) && (bot.getParty() == 0L))
-			{
-				// shortcut: the 2.0 kill model kills the quest's monsters by their share of the ground, upgrade by ColdModel = 4 (real kills).
-				ColdLife.questKills(bot, ColdQuest.sample(questFight, huntKills, _random), life, events);
-			}
-			if ((life != null) && (huntedMs > 0) && ColdLife.isHunting(bot.getActivity()))
-			{
-				ColdLife.questHunted(bot, huntedMs, now, life, events); // FPC-434
-			}
-			// SP comes with the experience, at the zone monsters' own SP to experience ratio (a hot bot earns it for real).
-			if (travel && _travelConfig.skillTraining() && (huntExp > 0))
-			{
-				bot.setSp(Math.min(ColdEconomy.MAX_ADENA, bot.getSp() + Math.round(huntExp * spRatio(bot.getZone()))));
-			}
+				if (travel && (_gear != null))
+				{
+					ColdLife.dropUnwearable(bot, _gear, events);
+				}
+				if (travel && (_gear != null) && (bot.getGear() == null))
+				{
+					convertGear(bot, events);
+				}
+				if (progress.level() > bot.getLevel())
+				{
+					final int gained = progress.level() - bot.getLevel();
+					events.add(new DecisionLog.Event(null, "Reached level " + progress.level() + ((gained > 1) ? (" (up " + gained + " levels)") : "") + " while hunting"));
+				}
+				bot.setLevel(progress.level());
+				bot.setExpIntoLevel(progress.expIntoLevel());
+				// After the hunt's level and experience are on the row: a finished quest's experience is added to them, not overwritten by them.
+				final ColdQuest.Task questFight = (life == null) ? null : ColdLife.questFight(bot, life);
+				if ((questFight != null) && ColdLife.isHunting(bot.getActivity()) && (huntedMs > 0) && (bot.getParty() == 0L))
+				{
+					// shortcut: the 2.0 kill model kills the quest's monsters by their share of the ground, upgrade by ColdModel = 4 (real kills).
+					ColdLife.questKills(bot, ColdQuest.sample(questFight, huntKills, _random), life, events);
+				}
+				if ((life != null) && (huntedMs > 0) && ColdLife.isHunting(bot.getActivity()))
+				{
+					ColdLife.questHunted(bot, huntedMs, now, life, events); // FPC-434
+				}
+				// SP comes with the experience, at the zone monsters' own SP to experience ratio (a hot bot earns it for real).
+				if (travel && _travelConfig.skillTraining() && (huntExp > 0))
+				{
+					bot.setSp(Math.min(ColdEconomy.MAX_ADENA, bot.getSp() + Math.round(huntExp * spRatio(bot.getZone()))));
+				}
 
-			// Advance the economy at the (possibly new) level over the same elapsed span.
-			if (travel)
-			{
-				final ColdEconomy.State before = new ColdEconomy.State(bot.getAdena(), bot.getSoulshots(), bot.getPotions(), bot.getGearTier(), bot.isRewardClaimed(), bot.getGoal());
-				// A kill pays from the zone monsters' real drop lists when the catalog has them: adena now, loot sold in town.
-				final DropYield.Yield yield = _travelConfig.dropIncome() ? zoneYield(bot.getZone(), progress.level(), spoils) : null;
-				// A mystic fires spiritshots, at its own rate per kill. A bot's own kill rate (zone combat) replaces the flat one.
-				final double shotsEach = shotsPerKillOf(combat, bot, progress.level(), economyParams);
-				bot.setShotsPerKill(shotsEach); // the shot stock target follows it
-				final ColdEconomy.Params shotParams = economyParams.withSoulshotsPerKill(shotsEach);
-				final ColdEconomy.Params botEconomy = shotParams.withKillsPerMinute(botKillsPerMinute);
-				final ColdEconomy.State after = ColdEconomy.accrue(before, progress.level(), huntedMs, botEconomy, (yield == null) ? -1.0 : (yield.adena() * lootScale), events);
-				recordShotDemand(bot, combat, before, after, botEconomy, huntedMs, now);
-				huntAdena = Math.max(0L, after.adena() - before.adena());
-				EconomyLedger.get().money(EconomyLedger.Flow.ADENA_DROPS, progress.level(), null, huntAdena, now);
-				final long worthBefore = bot.getItemsWorth();
-				if ((yield != null) && (huntedMs > 0))
+				// Advance the economy at the (possibly new) level over the same elapsed span.
+				if (travel)
 				{
-					final double kills = botKillsPerMinute * lootScale * (huntedMs / 60_000.0);
-					if (life.storage() != null)
-					{
-						// Real items in its bag, sold or kept on its next town visit (the adena drops are its purse already).
-						ColdLife.pickUp(bot, BotItems.roll(zoneItems(bot.getZone(), progress.level(), spoils), kills, _random), life, events);
-					}
-					else if (_townStockShops && (bot.getTown() != null))
-					{
-						// The items go to the town's stock; their owner is paid when they sell in a shop or the stock clears.
-						final String town = bot.getTown();
-						_townStock.deposit(town, bot.getId(), zoneItems(bot.getZone(), progress.level(), spoils), kills, _random).forEach((itemId, count) -> EconomyLedger.get().move(EconomyLedger.Move.HUNTED, town, itemId, count, 0L, now));
-					}
-					else
-					{
-						final long lootValue = Math.round(Math.max(0.0, kills * yield.loot()));
-						bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + lootValue));
-						huntAdena += lootValue;
-					}
-				}
-				// Gear kept per slot: the weapons and armor its kills dropped are rolled for real; it wears the better ones.
-				if ((_gear != null) && _travelConfig.dropIncome() && (huntedMs > 0))
-				{
-					final Map<Integer, Double> chances = zoneGear(bot.getZone(), progress.level(), spoils);
-					if (!chances.isEmpty())
+					final ColdEconomy.State before = new ColdEconomy.State(bot.getAdena(), bot.getSoulshots(), bot.getPotions(), bot.getGearTier(), bot.isRewardClaimed(), bot.getGoal());
+					// A kill pays from the zone monsters' real drop lists when the catalog has them: adena now, loot sold in town.
+					final DropYield.Yield yield = _travelConfig.dropIncome() ? zoneYield(bot.getZone(), progress.level(), spoils) : null;
+					// A mystic fires spiritshots, at its own rate per kill. A bot's own kill rate (zone combat) replaces the flat one.
+					final double shotsEach = shotsPerKillOf(combat, bot, progress.level(), economyParams);
+					bot.setShotsPerKill(shotsEach); // the shot stock target follows it
+					final ColdEconomy.Params shotParams = economyParams.withSoulshotsPerKill(shotsEach);
+					final ColdEconomy.Params botEconomy = shotParams.withKillsPerMinute(botKillsPerMinute);
+					final ColdEconomy.State after = ColdEconomy.accrue(before, progress.level(), huntedMs, botEconomy, (yield == null) ? -1.0 : (yield.adena() * lootScale), events);
+					recordShotDemand(bot, combat, before, after, botEconomy, huntedMs, now);
+					huntAdena = Math.max(0L, after.adena() - before.adena());
+					EconomyLedger.get().money(EconomyLedger.Flow.ADENA_DROPS, progress.level(), null, huntAdena, now);
+					final long worthBefore = bot.getItemsWorth();
+					if ((yield != null) && (huntedMs > 0))
 					{
 						final double kills = botKillsPerMinute * lootScale * (huntedMs / 60_000.0);
-						final long found = ColdLife.findDrops(bot, LivingGear.roll(chances, kills, _random), life, events);
-						bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + found));
-						huntAdena += found;
+						if (life.storage() != null)
+						{
+							// Real items in its bag, sold or kept on its next town visit (the adena drops are its purse already).
+							ColdLife.pickUp(bot, BotItems.roll(zoneItems(bot.getZone(), progress.level(), spoils), kills, _random), life, events);
+						}
+						else if (_townStockShops && (bot.getTown() != null))
+						{
+							// The items go to the town's stock; their owner is paid when they sell in a shop or the stock clears.
+							final String town = bot.getTown();
+							_townStock.deposit(town, bot.getId(), zoneItems(bot.getZone(), progress.level(), spoils), kills, _random).forEach((itemId, count) -> EconomyLedger.get().move(EconomyLedger.Move.HUNTED, town, itemId, count, 0L, now));
+						}
+						else
+						{
+							final long lootValue = Math.round(Math.max(0.0, kills * yield.loot()));
+							bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + lootValue));
+							huntAdena += lootValue;
+						}
+					}
+					// Gear kept per slot: the weapons and armor its kills dropped are rolled for real; it wears the better ones.
+					if ((_gear != null) && _travelConfig.dropIncome() && (huntedMs > 0))
+					{
+						final Map<Integer, Double> chances = zoneGear(bot.getZone(), progress.level(), spoils);
+						if (!chances.isEmpty())
+						{
+							final double kills = botKillsPerMinute * lootScale * (huntedMs / 60_000.0);
+							final long found = ColdLife.findDrops(bot, LivingGear.roll(chances, kills, _random), life, events);
+							bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + found));
+							huntAdena += found;
+						}
+					}
+					// Its quests move along by the same kills (cold only: a hot bot is never resolved here, so its quests wait).
+					if (huntedMs > 0)
+					{
+						ColdLife.huntQuests(bot, botKillsPerMinute * lootScale * (huntedMs / 60_000.0), life, events);
+					}
+					huntAdena += Math.max(0L, bot.getItemsWorth() - worthBefore); // what its new items will sell for
+					if ((huntedMs > 0) && (yield != null))
+					{
+						// What this stretch earned an hour, kills and loot, whether the loot went to the bot or the town's stock.
+						bot.setIncomeRate(botKillsPerMinute * 60.0 * lootScale * (yield.adena() + yield.loot()));
+					}
+					// An archer fires an arrow an attack, about as many as the shots a kill takes.
+					ColdLife.useArrows(bot, botKillsPerMinute * (huntedMs / 60_000.0), shotsEach);
+					bot.setAdena(after.adena());
+					bot.setSoulshots(after.soulshots());
+					bot.setRewardClaimed(after.rewardClaimed());
+					assignWanted(bot, bot.getLevel(), now, events);
+					final int deathsBefore = bot.getDeaths();
+					ColdLife.advance(bot, now, elapsed, life, events);
+					if ((life != null) && (huntedMs > 0))
+					{
+						// on main the span's death is rolled in ColdLife.advance (3.0 read it from the fight sim): a death counted there is the death of this span
+						cursedSpan(bot, huntKills, huntedMs, bot.getDeaths() > deathsBefore, life, now, events);
 					}
 				}
-				// Its quests move along by the same kills (cold only: a hot bot is never resolved here, so its quests wait).
+				else if (economy)
+				{
+					final ColdEconomy.State before = new ColdEconomy.State(bot.getAdena(), bot.getSoulshots(), bot.getPotions(), bot.getGearTier(), bot.isRewardClaimed(), bot.getGoal());
+					final ColdEconomy.State after = ColdEconomy.resolve(before, progress.level(), elapsed, economyParams, events);
+					bot.setAdena(after.adena());
+					bot.setSoulshots(after.soulshots());
+					bot.setPotions(after.potions());
+					bot.setGearTier(after.gearTier());
+					bot.setRewardClaimed(after.rewardClaimed());
+					bot.setGoal(after.goal());
+				}
+				bot.getDecisions().addTick(now, events);
 				if (huntedMs > 0)
 				{
-					ColdLife.huntQuests(bot, botKillsPerMinute * lootScale * (huntedMs / 60_000.0), life, events);
+					bot.addHunting(huntKills, huntAdena);
+					final LivingClans titheTo = _clans;
+					if (titheTo != null)
+					{
+						bot.setAdena(bot.getAdena() - titheTo.tithe(bot, huntAdena, bot.getAdena())); // its clan's share of what it earned
+					}
 				}
-				huntAdena += Math.max(0L, bot.getItemsWorth() - worthBefore); // what its new items will sell for
-				if ((huntedMs > 0) && (yield != null))
-				{
-					// What this stretch earned an hour, kills and loot, whether the loot went to the bot or the town's stock.
-					bot.setIncomeRate(botKillsPerMinute * 60.0 * lootScale * (yield.adena() + yield.loot()));
-				}
-				// An archer fires an arrow an attack, about as many as the shots a kill takes.
-				ColdLife.useArrows(bot, botKillsPerMinute * (huntedMs / 60_000.0), shotsEach);
-				bot.setAdena(after.adena());
-				bot.setSoulshots(after.soulshots());
-				bot.setRewardClaimed(after.rewardClaimed());
-				assignWanted(bot, bot.getLevel(), now, events);
-				final int deathsBefore = bot.getDeaths();
-				ColdLife.advance(bot, now, elapsed, life, events);
-				if ((life != null) && (huntedMs > 0))
-				{
-					// on main the span's death is rolled in ColdLife.advance (3.0 read it from the fight sim): a death counted there is the death of this span
-					cursedSpan(bot, huntKills, huntedMs, bot.getDeaths() > deathsBefore, life, now, events);
-				}
-			}
-			else if (economy)
-			{
-				final ColdEconomy.State before = new ColdEconomy.State(bot.getAdena(), bot.getSoulshots(), bot.getPotions(), bot.getGearTier(), bot.isRewardClaimed(), bot.getGoal());
-				final ColdEconomy.State after = ColdEconomy.resolve(before, progress.level(), elapsed, economyParams, events);
-				bot.setAdena(after.adena());
-				bot.setSoulshots(after.soulshots());
-				bot.setPotions(after.potions());
-				bot.setGearTier(after.gearTier());
-				bot.setRewardClaimed(after.rewardClaimed());
-				bot.setGoal(after.goal());
-			}
-			bot.getDecisions().addTick(now, events);
-			if (huntedMs > 0)
-			{
-				bot.addHunting(huntKills, huntAdena);
-				final LivingClans titheTo = _clans;
-				if (titheTo != null)
-				{
-					bot.setAdena(bot.getAdena() - titheTo.tithe(bot, huntAdena, bot.getAdena())); // its clan's share of what it earned
-				}
-			}
 
-			bot.setLastResolvedAt(now);
-			bot.setNextResolveAt(now + _config.resolveIntervalMs());
-			if (keepRates)
-			{
-				bot.setKillRate(keptKill);
-				bot.setShotsPerKill(keptShots);
-				bot.setPotionRate(keptPotionRate);
-				bot.setPotionUse(keptPotionUse);
-				bot.setIncomeRate(keptIncome); // adena a kill is income over the kill rate: both stay the averages
+				bot.setLastResolvedAt(now);
+				bot.setNextResolveAt(now + _config.resolveIntervalMs());
+				if (keepRates)
+				{
+					bot.setKillRate(keptKill);
+					bot.setShotsPerKill(keptShots);
+					bot.setPotionRate(keptPotionRate);
+					bot.setPotionUse(keptPotionUse);
+					bot.setIncomeRate(keptIncome); // adena a kill is income over the kill rate: both stay the averages
+				}
+				bot.setUpdatedAt(now);
+				_dao.update(bot);
+				resolved++;
 			}
-			bot.setUpdatedAt(now);
-			_dao.update(bot);
-			resolved++;
+			catch (RuntimeException e)
+			{
+				// One bot's failure skips that bot only: before, it failed the whole tick before the cursor moved, so the same bot failed first on every
+				// tick and no cold bot moved for the rest of the run (FPC-459). It is tried again next interval; its row keeps the last good save.
+				bot.setNextResolveAt(now + _config.resolveIntervalMs());
+				resolved++; // its work counts toward the batch, so a run of failing bots cannot stretch the tick
+				if (_failedBots.add(bot.getId()))
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: skipped " + bot.getName() + " (id " + bot.getId() + ") this tick, its resolve failed: " + e, e);
+				}
+			}
 		}
 		_resolveCursor = index; // resume here next tick so the budget rotates across the whole population
 	}

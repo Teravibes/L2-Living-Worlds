@@ -392,6 +392,14 @@ public class LivingPopulationManager
 		_festival.setEnabled(on);
 	}
 
+	private volatile boolean _festivalCountsForScore; // BotFestivalCountsForScore: off, a bot party's win never moves the real competition score
+
+	/** @param on whether a bot party's festival win also gives its side the real competition's festival points (BotFestivalCountsForScore) */
+	public void setBotFestivalCountsForScore(boolean on)
+	{
+		_festivalCountsForScore = on;
+	}
+
 	/** @param params real parties between living bots (phase 5): who groups, for how long, and when they split */
 	public void setRealParties(BotParties.Params params)
 	{
@@ -11265,7 +11273,9 @@ public class LivingPopulationManager
 		@Override
 		public boolean submit(int oracle, int bracket, long score, List<String> names)
 		{
-			return SevenSignsFestival.getInstance().setFinalScore(oracle, bracket, score, names);
+			// Off (the default): the bots' score stays out of the server's ranking. A ranked bot score would also stop a player party of the same side from
+			// earning the competition points (setFinalScore pays a side's points once), so only players decide the competition. The payout still follows.
+			return _festivalCountsForScore && SevenSignsFestival.getInstance().setFinalScore(oracle, bracket, score, names);
 		}
 
 		@Override

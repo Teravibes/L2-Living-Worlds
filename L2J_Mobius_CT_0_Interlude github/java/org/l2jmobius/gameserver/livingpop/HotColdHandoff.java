@@ -2102,7 +2102,7 @@ public class HotColdHandoff
 
 		heroStep(player, bot, life, now);
 		// Drew or lost symbols at the Symbol Maker or a class change: the live character wears what the row says.
-		if (!bot.getHennas().equals(hennasBefore) && (life.hennas() != null))
+		if (!bot.getHennas().equals(hennasBefore) && (life.hennas() != null) && !_pilots.contains(bot.getId())) // never on a real player's character
 		{
 			phantoms.livingSyncHennas(player, BotHennas.decode(bot.getHennas(), life.hennas()).stream().map(BotHennas.Dye::id).toList());
 		}
@@ -2116,7 +2116,7 @@ public class HotColdHandoff
 			phantoms.livingWearGear(player, LivingGear.items(LivingGear.decode(bot.getGear())));
 		}
 		// Augmented at the Blacksmith (or its weapon was swapped for a new copy): the real weapon takes the row's augmentation, the server's own object.
-		if (ColdLife.augmenting())
+		if (ColdLife.augmenting() && !_pilots.contains(bot.getId())) // a real player's weapon keeps what the player gave it
 		{
 			phantoms.livingAugment(player, bot.getAugWeapon(), bot.getAugId());
 		}

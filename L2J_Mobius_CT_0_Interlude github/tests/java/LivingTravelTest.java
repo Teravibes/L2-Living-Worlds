@@ -4937,6 +4937,18 @@ public class LivingTravelTest
 		final ColdBot.ClassRecord older = ColdBot.ClassRecord.decode("88/76/0/0/-/weapon:13");
 		check("a class record saved before (6 fields) still reads, with no tier, shots or arrows", (older != null) && (older.level() == 76) && (older.gearTier() == 0) && (older.shots() == 0L) && (ColdBot.ClassRecord.decode(older.encode()) != null));
 		check("each class keeps its own gear tier", (bot.getGearTier() == 5) && bot.switchClass() && (bot.getGearTier() == 0) && bot.switchClass() && (bot.getGearTier() == 5));
+		final ColdBot dyed = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		dyed.setClassId(88);
+		dyed.setGear("weapon:13,chest:24");
+		dyed.setAugment(13, 777);
+		dyed.setHennas("1,2");
+		check("a new subclass starts with no augmentation and no hennas", dyed.addSubClass(52) && (dyed.getAugWeapon() == 0) && (dyed.getAugId() == 0) && "".equals(dyed.getHennas()));
+		dyed.setHennas("5");
+		final ColdBot dyedReloaded = bot(1, "Near Woods", 0L, 0L, 0L, 5000);
+		dyedReloaded.setStatsJson(dyed.getStatsJson());
+		dyedReloaded.setHennas("5");
+		check("the main class's augmentation and hennas survive a restart while on the subclass", dyedReloaded.switchClass() && (dyedReloaded.getAugWeapon() == 13) && (dyedReloaded.getAugId() == 777) && "1,2".equals(dyedReloaded.getHennas()));
+		check("switching back gives each class its own augmentation and hennas", dyed.switchClass() && (dyed.getAugWeapon() == 13) && (dyed.getAugId() == 777) && "1,2".equals(dyed.getHennas()) && dyed.switchClass() && (dyed.getAugWeapon() == 0) && "5".equals(dyed.getHennas()));
 
 		// The path on the real quest data.
 		final ColdQuest.Data data = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);

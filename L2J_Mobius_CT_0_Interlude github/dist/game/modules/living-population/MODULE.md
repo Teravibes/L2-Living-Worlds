@@ -385,6 +385,9 @@ gemstones it holds, are kept; other stones sell like loot. The cold fight model 
 M.Def to the weapon and armor stats; its other stats (HP, MP, CP, regeneration, critical, accuracy, evasion, base stats) and its
 active, passive and chance skills are not modeled. A live bot's real weapon carries the augmentation (applied when it goes live and
 each step, read back when it cools). Decision log: "Augmented X with a Life Stone of level N: effect".
+Not while it saves for a paid quest stop (a weapon it means to replace is not augmented), and never on a real player's character on
+autopilot (the player's weapon keeps what the player gave it). The augmentation belongs to the class that wears the weapon: a new
+subclass starts with none, and each class keeps its own over class switches and restarts.
 
 ## Quests
 
@@ -937,6 +940,7 @@ it is the first step of the CraftManager (wanted items and bounties come later).
 Hennas (symbols) are the server's own (`hennaList.xml`, via `HennaBook`); `BotHennas` holds the rules (which dye, how many slots by class tier).
 - **Cold.** On a town visit in a town with a Symbol Maker (`ColdLife.shopHennas`), after its gear, a bot fills its free henna slots with the dye its role scores best among those its class may wear, within what is left above its reserve; the dye price (the item plus the fee) comes from its adena and goes in the ledger. The symbols add to its stats in the cold combat body. At a class change (`dropHennas`) it takes off the symbols the new class cannot keep and pays the cancel fee as far as its purse reaches.
 - **Hot.** The row decides in the same town visit; `PhantomManager.livingSyncHennas` then puts on or takes off the symbols on the live character (`Player.addHenna` and `removeHenna`, so the server's own rules and the single net fee apply), and the live symbols are read back into the row at capture.
+- **Per class.** Each class wears its own symbols, as on retail: a new subclass starts with none, and the main class's symbols come back when it switches back (kept in the row's counters over a restart). No dyes while it saves for a paid quest stop. A real player's character on autopilot never draws, drops or syncs symbols: they are the player's choice.
 - **Switch.** `BotDyes` in `config/module.ini` (default `True`); off, no bot draws or drops a henna, cold or hot (symbols already worn stay).
 - **Shortcuts.** The dye is bought at its list price in the same stop, with no walk to the Symbol Maker and no dye stock in the grocers; the dye items the server hands back at a class change are not kept (the row tracks no dyes); the Symbol Maker towns are listed in `HennaBook`, not read from the spawns; a dye a live character cannot take (class, no free slot) is skipped with a log line.
 

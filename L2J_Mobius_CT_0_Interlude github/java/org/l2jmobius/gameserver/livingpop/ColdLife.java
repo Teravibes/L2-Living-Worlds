@@ -2309,8 +2309,11 @@ public final class ColdLife
 		if (_bridgeWeapon || !saving)
 		{
 			shopGear(bot, town, context, events, now, saving);
-			shopHennas(bot, town, context, events); // with what the gear left
-			augmentWeapon(bot, town, context, events);
+			if (!saving) // the quest's adena and its stop-gap weapon come first: no dyes, and no augment on a weapon it means to replace
+			{
+				shopHennas(bot, town, context, events); // with what the gear left
+				augmentWeapon(bot, town, context, events);
+			}
 		}
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless
 		sellOldArrows(bot, town, context, events); // and a new bow its arrows
@@ -8799,7 +8802,7 @@ public final class ColdLife
 	private static void dropHennas(ColdBot bot, Context context, List<DecisionLog.Event> events)
 	{
 		final BotHennas.Book book = context.hennas();
-		if (book == null)
+		if ((book == null) || (bot.getId() < 0)) // on autopilot the server itself takes the symbols off at the class change
 		{
 			return;
 		}
@@ -8836,7 +8839,7 @@ public final class ColdLife
 	private static void shopHennas(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
 		final BotHennas.Book book = context.hennas();
-		if ((book == null) || (town == null) || !book.symbolMaker(town.name()))
+		if ((book == null) || (town == null) || (bot.getId() < 0) || !book.symbolMaker(town.name())) // a real player's character on autopilot: its symbols are the player's choice
 		{
 			return;
 		}
@@ -8882,7 +8885,7 @@ public final class ColdLife
 	{
 		final GearShop shop = context.gear();
 		final Storage storage = context.storage();
-		final Augments.Rules rules = (!_augments || (shop == null) || (storage == null) || (town.smith() == null) || (bot.getGear() == null)) ? null : shop.augments();
+		final Augments.Rules rules = (!_augments || (bot.getId() < 0) || (shop == null) || (storage == null) || (town.smith() == null) || (bot.getGear() == null)) ? null : shop.augments();
 		if (rules == null)
 		{
 			return;

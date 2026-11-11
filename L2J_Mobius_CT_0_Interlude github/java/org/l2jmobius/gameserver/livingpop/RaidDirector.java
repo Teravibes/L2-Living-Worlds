@@ -89,7 +89,7 @@ public final class RaidDirector
 	}
 
 	/**
-	 * Grand bosses cold raids take (world sync only, and only with {@link Config#botGrandBosses}, False by default: with it off no bot gathers for, pays for, enters or kills one), all eight; each one's lair rules (entry item, night, bot limits, whether it stands in the world) are in {@link GrandBossEntry}.
+	 * Grand bosses cold raids take (world sync only, and only with {@link Config#botGrandBosses}, True by default; with it off no bot gathers for, pays for, enters or kills one), all eight; each one's lair rules (entry item, night, bot limits, whether it stands in the world) are in {@link GrandBossEntry}.
 	 * <ul>
 	 * <li>In the world while idle (Queen Ant, Core, Orfen, Zaken, Antharas in its nest, Valakas hidden and dormant): the command kill is handed to the boss's ai/bosses script, whose
 	 * onKill sets it DEAD and starts its respawn (none of them uses the killer).</li>

@@ -1774,7 +1774,7 @@ public class LivingTravelTest
 		check("a boss players have started (waiting, fighting) or that is dead is left alone", (GrandBossEntry.why(true, antharas, 1, false, false) != null) && (GrandBossEntry.why(true, antharas, 2, false, false) != null) && (GrandBossEntry.why(true, antharas, 3, false, false) != null));
 		check("Zaken is raided at night only", (GrandBossEntry.why(true, zaken, 0, false, false) != null) && (GrandBossEntry.why(true, zaken, 0, true, false) == null));
 		check("the others do not care whether it is night", GrandBossEntry.why(true, antharas, 0, true, false) == null);
-		// BotGrandBosses off (the default): every grand boss is closed, whatever its state, so no bot gathers for, buys for, enters or kills one.
+		// BotGrandBosses off: every grand boss is closed, whatever its state, so no bot gathers for, buys for, enters or kills one.
 		boolean anyOpen = false;
 		for (int id : new int[] { 29001, 29006, 29014, 29022, 29019, 29028, 29020, 29045 })
 		{

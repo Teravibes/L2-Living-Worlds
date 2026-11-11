@@ -32,6 +32,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
 import org.l2jmobius.gameserver.config.ServerConfig;
+import org.l2jmobius.gameserver.data.AugmentationData;
 import org.l2jmobius.gameserver.data.SpawnTable;
 import org.l2jmobius.gameserver.data.holders.ArmorSet;
 import org.l2jmobius.gameserver.data.xml.ArmorSetData;
@@ -39,6 +40,7 @@ import org.l2jmobius.gameserver.data.xml.BuyListData;
 import org.l2jmobius.gameserver.data.xml.InitialEquipmentData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.data.xml.MultisellData;
+import org.l2jmobius.gameserver.data.xml.OptionData;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
 import org.l2jmobius.gameserver.managers.FakePlayerGearFilter;
@@ -56,10 +58,13 @@ import org.l2jmobius.gameserver.model.item.type.ArmorType;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.multisell.Entry;
 import org.l2jmobius.gameserver.model.multisell.ListContainer;
+import org.l2jmobius.gameserver.model.options.Options;
 import org.l2jmobius.gameserver.model.item.type.WeaponType;
 import org.l2jmobius.gameserver.model.spawns.Spawn;
 import org.l2jmobius.gameserver.model.stats.Stat;
 import org.l2jmobius.gameserver.model.stats.functions.AbstractFunction;
+import org.l2jmobius.gameserver.model.stats.functions.FuncTemplate;
+import org.l2jmobius.gameserver.network.clientpackets.AbstractRefinePacket;
 
 /**
  * The gear side of the item data for {@link LivingGear}: each item as a piece with its real stats, what each town's
@@ -120,6 +125,133 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	{
 		return this;
 	}
+
+	@Override
+	public Augments.Rules augments()
+	{
+		return AUGMENT_RULES;
+	}
+
+	/** The server's own augmentation rules and roll (RequestRefine, AbstractRefinePacket, AugmentationData), for a bot's weapon by item id. */
+	private static final Augments.Rules AUGMENT_RULES = new Augments.Rules()
+	{
+		@Override
+		public boolean augmentable(int weaponId)
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(weaponId);
+			return (item instanceof Weapon) && (item.getDuration() < 0) && AbstractRefinePacket.augmentable(item); // a shadow weapon has a duration (isValid checks the item's mana for real players)
+		}
+
+		@Override
+		public int stoneLevel(int itemId)
+		{
+			return AbstractRefinePacket.lifeStonePlayerLevel(itemId);
+		}
+
+		@Override
+		public int gemstoneId(int weaponId)
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(weaponId);
+			return (item == null) ? 0 : AbstractRefinePacket.getGemStoneId(item.getCrystalType());
+		}
+
+		@Override
+		public int gemstones(int weaponId)
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(weaponId);
+			return (item == null) ? 0 : AbstractRefinePacket.getGemStoneCount(item.getCrystalType(), 0); // the fee does not depend on the stone's grade
+		}
+
+		@Override
+		public int roll(int stoneId, int weaponId)
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(weaponId);
+			return (item == null) ? 0 : AugmentationData.getInstance().generateRandomAugmentation(AbstractRefinePacket.lifeStoneLevel(stoneId), AbstractRefinePacket.lifeStoneGrade(stoneId), item.isMagicWeapon(), stoneId).getAugmentationId();
+		}
+
+		@Override
+		public double[] bonus(int augmentId)
+		{
+			// shortcut: every augmentation option adds (the option data has no other function), and only these four stats are read by the cold fight model
+			final double[] bonus = new double[4];
+			for (Options option : options(augmentId))
+			{
+				for (FuncTemplate func : option.getFuncTemplates())
+				{
+					switch (func.getStat())
+					{
+						case POWER_ATTACK:
+						{
+							bonus[0] += func.getValue();
+							break;
+						}
+						case MAGIC_ATTACK:
+						{
+							bonus[1] += func.getValue();
+							break;
+						}
+						case POWER_DEFENCE:
+						{
+							bonus[2] += func.getValue();
+							break;
+						}
+						case MAGIC_DEFENCE:
+						{
+							bonus[3] += func.getValue();
+							break;
+						}
+						default:
+						{
+							break;
+						}
+					}
+				}
+			}
+			return bonus;
+		}
+
+		@Override
+		public String effect(int augmentId)
+		{
+			final List<String> parts = new ArrayList<>();
+			for (Options option : options(augmentId))
+			{
+				for (FuncTemplate func : option.getFuncTemplates())
+				{
+					parts.add(func.getStat().getValue() + " +" + String.format(java.util.Locale.US, "%.1f", func.getValue()));
+				}
+				if (option.hasActiveSkill())
+				{
+					parts.add("active skill " + option.getActiveSkill().getName());
+				}
+				if (option.hasPassiveSkill())
+				{
+					parts.add("passive skill " + option.getPassiveSkill().getName());
+				}
+				option.getActivationSkills().forEach(holder -> parts.add("chance skill " + holder.getSkill().getName()));
+			}
+			return parts.isEmpty() ? "no effect found" : String.join(", ", parts);
+		}
+
+		/** The two options an augmentation id is made of (stat12 in the low 16 bits, stat34 above). */
+		private List<Options> options(int augmentId)
+		{
+			final List<Options> options = new ArrayList<>(2);
+			for (int id : new int[]
+			{
+				augmentId & 0xFFFF,
+				augmentId >> 16
+			})
+			{
+				final Options option = OptionData.getInstance().getOptions(id);
+				if (option != null)
+				{
+					options.add(option);
+				}
+			}
+			return options;
+		}
+	};
 
 	@Override
 	public int tierStep()

@@ -321,6 +321,12 @@ public final class ColdLife
 		{
 			return GearRules.NO_TABLE;
 		}
+
+		/** @return the server's augmentation rules, or null when bots do not augment (no item data) */
+		default Augments.Rules augments()
+		{
+			return null;
+		}
 	}
 
 	/**
@@ -363,9 +369,16 @@ public final class ColdLife
 	 * @param quests the class quests the quest runner walks (ColdQuest), or null for the flat quest timer only
 	 * @param maxLevel the highest level a bot reaches (a quest's experience stops there; the shorter constructors leave it open)
 	 * @param starterQuests the starter quests bots take (QuestBook), or null when they take none
+	 * @param hennas the henna list for the Symbol Maker errand, or null when bots wear no hennas
 	 */
-	public record Context(ZoneCatalog catalog, SupplyPlanner.Params supply, Params travel, PriceBook priceBook, Map<String, Integer> occupancy, Random random, ColdRisk.Params risk, IntToLongFunction expToNext, long[] classQuestMs, SkillBook skills, GearShop gear, ZoneCombat combat, Workshop workshop, Storage storage, ColdQuest.Data quests, int maxLevel, Quests starterQuests)
+	public record Context(ZoneCatalog catalog, SupplyPlanner.Params supply, Params travel, PriceBook priceBook, Map<String, Integer> occupancy, Random random, ColdRisk.Params risk, IntToLongFunction expToNext, long[] classQuestMs, SkillBook skills, GearShop gear, ZoneCombat combat, Workshop workshop, Storage storage, ColdQuest.Data quests, int maxLevel, Quests starterQuests, BotHennas.Book hennas)
 	{
+		public Context(ZoneCatalog catalog, SupplyPlanner.Params supply, Params travel, PriceBook priceBook, Map<String, Integer> occupancy, Random random, ColdRisk.Params risk, IntToLongFunction expToNext, long[] classQuestMs, SkillBook skills, GearShop gear, ZoneCombat combat, Workshop workshop, Storage storage, ColdQuest.Data quests, int maxLevel, Quests starterQuests)
+		{
+			this(catalog, supply, travel, priceBook, occupancy, random, risk, expToNext, classQuestMs, skills, gear, combat, workshop, storage, quests, maxLevel, starterQuests, null);
+		}
+
+
 		public Context(ZoneCatalog catalog, SupplyPlanner.Params supply, Params travel, PriceBook priceBook, Map<String, Integer> occupancy, Random random, ColdRisk.Params risk, IntToLongFunction expToNext, long[] classQuestMs, SkillBook skills, GearShop gear, ZoneCombat combat, Workshop workshop, Storage storage, ColdQuest.Data quests, int maxLevel)
 		{
 			this(catalog, supply, travel, priceBook, occupancy, random, risk, expToNext, classQuestMs, skills, gear, combat, workshop, storage, quests, maxLevel, null);
@@ -495,6 +508,12 @@ public final class ColdLife
 		default long loadLimit(ColdBot bot)
 		{
 			return Long.MAX_VALUE;
+		}
+
+		/** @return what fishing gives on this server (openings, the guild's exchange, its expansion skills), or null when not loaded */
+		default FishRewards.Data fishRewards()
+		{
+			return null;
 		}
 
 		/** @return the share of its bag's slots or weight (0 to 1) at which a bot heads to town to empty it */
@@ -632,6 +651,12 @@ public final class ColdLife
 		default boolean buyUsed(ColdBot bot, String town, int itemId, long price)
 		{
 			return false;
+		}
+
+		/** @return how many of an item the town's trader holds that no player's request has set aside (what a bot can buy of it) */
+		default long stocked(String town, int itemId)
+		{
+			return 0L;
 		}
 
 		/**
@@ -2284,6 +2309,8 @@ public final class ColdLife
 		if (_bridgeWeapon || !saving)
 		{
 			shopGear(bot, town, context, events, now, saving);
+			shopHennas(bot, town, context, events); // with what the gear left
+			augmentWeapon(bot, town, context, events);
 		}
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless
 		sellOldArrows(bot, town, context, events); // and a new bow its arrows
@@ -6512,6 +6539,7 @@ public final class ColdLife
 		}
 		final int tierBefore = ClassPath.tier(bot.getClassId());
 		bot.setClassId(quest.target());
+		dropHennas(bot, context, events);
 		bot.setQuest(null);
 		bot.setQuestRun(null);
 		events.add(new DecisionLog.Event(null, "Became a " + ClassPath.name(quest.target()) + " at the class master in " + where));
@@ -8763,6 +8791,151 @@ public final class ColdLife
 		return result;
 	}
 
+	/**
+	 * Takes off the hennas its class can not keep, as the server does at a class change (Player.setPlayerClass): the symbol
+	 * goes and the Symbol Maker's cancel fee is paid as far as the purse reaches.
+	 * shortcut: the dye items the server hands back are not kept (the row tracks no dyes); upgrade when bots sell or reuse dyes.
+	 */
+	private static void dropHennas(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final BotHennas.Book book = context.hennas();
+		if (book == null)
+		{
+			return;
+		}
+		final List<BotHennas.Dye> worn = BotHennas.decode(bot.getHennas(), book);
+		final List<BotHennas.Dye> allowed = book.allowed(bot.getClassId());
+		final List<BotHennas.Dye> kept = new ArrayList<>();
+		long fee = 0L;
+		for (BotHennas.Dye dye : worn)
+		{
+			if (allowed.stream().anyMatch(option -> option.id() == dye.id()))
+			{
+				kept.add(dye);
+			}
+			else
+			{
+				fee += dye.cancelFee();
+				events.add(new DecisionLog.Event(null, "Its new class can not keep the dye " + BotHennas.describe(dye) + ": the symbol came off"));
+			}
+		}
+		if (kept.size() != worn.size())
+		{
+			final long paid = Math.min(bot.getAdena(), fee);
+			bot.setAdena(bot.getAdena() - paid);
+			EconomyLedger.get().money(EconomyLedger.Flow.HENNAS, bot, null, paid);
+			bot.setHennas(BotHennas.encode(kept));
+		}
+	}
+
+	/**
+	 * Fills the free henna slots at the town's Symbol Maker with what is left above the bot's reserve after its gear: the dye
+	 * its role scores best among those its class may wear ({@link BotHennas#pick}), the dye items and the fee paid in adena.
+	 * shortcut: the dye is bought at its list price in the same stop, with no walk to the Symbol Maker and no dye stock in the grocers; upgrade with a Symbol Maker point in the town data.
+	 */
+	private static void shopHennas(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final BotHennas.Book book = context.hennas();
+		if ((book == null) || (town == null) || !book.symbolMaker(town.name()))
+		{
+			return;
+		}
+		dropHennas(bot, context, events);
+		final List<BotHennas.Dye> worn = BotHennas.decode(bot.getHennas(), book);
+		final int slots = BotHennas.slots(book.tier(bot.getClassId()));
+		if (worn.size() >= slots)
+		{
+			return;
+		}
+		final long budget = Math.max(0L, upgradeBudget(bot, bot.getAdena(), context) - bot.getGradeReserve());
+		for (BotHennas.Dye dye : BotHennas.pick(hennaRole(bot, context), worn, book.allowed(bot.getClassId()), slots, budget))
+		{
+			worn.add(dye);
+			bot.setAdena(Math.max(0L, bot.getAdena() - dye.cost()));
+			EconomyLedger.get().money(EconomyLedger.Flow.HENNAS, bot, town.name(), dye.cost());
+			events.add(new DecisionLog.Event(null, "Got the dye " + BotHennas.describe(dye) + " at " + town.name() + "'s symbol maker for " + DecisionLog.num(dye.cost()) + " adena"));
+		}
+		bot.setHennas(BotHennas.encode(worn));
+	}
+
+	/** @return the role a bot picks its dyes for: its gear role (the class its path ends in), else mage or fighter by class */
+	private static GearRules.Role hennaRole(ColdBot bot, Context context)
+	{
+		final GearShop shop = context.gear();
+		if (shop != null)
+		{
+			return wearerOf(bot, fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel())).role();
+		}
+		return LivingSupplies.isMystic(bot.getClassId()) ? GearRules.Role.MAGE : GearRules.Role.HEAVY;
+	}
+
+	/**
+	 * In a town with a Blacksmith that augments, a bot augments the weapon it wears, once: when the weapon can be augmented, is
+	 * not yet, it holds a Life Stone it can use and the gemstones of the fee (what is missing it buys from the town trader's
+	 * stock, or it waits), and it expects to keep the weapon (it is of the grade its level allows, that grade lasts, and it is
+	 * not saving for another weapon). The augmentation is rolled by the server's own code and belongs to that weapon. A live
+	 * bot's character gets it on its real weapon from the row (HotColdHandoff).
+	 * shortcut: the Blacksmith is not walked to (the town visit is the errand), and gemstones come from the trader's stock only
+	 * (never the grocer), until bots should buy them at a shop.
+	 */
+	public static void augmentWeapon(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final GearShop shop = context.gear();
+		final Storage storage = context.storage();
+		final Augments.Rules rules = (!_augments || (shop == null) || (storage == null) || (town.smith() == null) || (bot.getGear() == null)) ? null : shop.augments();
+		if (rules == null)
+		{
+			return;
+		}
+		final int weapon = gearOf(bot).getOrDefault(LivingGear.Slot.WEAPON, 0);
+		final Augments.Plan plan = Augments.plan(weapon, bot.getAugWeapon() == weapon, bot.getItems().held(), bot.getLevel(), rules);
+		if ((plan == null) || !keepsWeapon(bot, weapon, shop, context, storage))
+		{
+			return;
+		}
+		final long missing = plan.gemstones() - bot.getItems().held().getOrDefault(plan.gemstoneId(), 0L);
+		if (missing > 0L)
+		{
+			final long price = storage.usedPrice(plan.gemstoneId());
+			if ((price <= 0L) || (storage.stocked(town.name(), plan.gemstoneId()) < missing) || ((price * missing) > upgradeBudget(bot, bot.getAdena(), context)))
+			{
+				return; // no gemstones to buy here, or no money for them: it waits (what it holds stays in its bag)
+			}
+			long paid = 0L;
+			for (long i = 0L; i < missing; i++)
+			{
+				if (!storage.buyUsed(bot, town.name(), plan.gemstoneId(), price))
+				{
+					break;
+				}
+				paid += price;
+				bot.getItems().takeIn(plan.gemstoneId(), 1L);
+			}
+			bot.setAdena(Math.max(0L, bot.getAdena() - paid));
+			EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), paid);
+		}
+		final int augment = rules.roll(plan.stoneId(), weapon);
+		if ((augment == 0) || (bot.getItems().held().getOrDefault(plan.gemstoneId(), 0L) < plan.gemstones()) || !bot.getItems().remove(plan.stoneId(), 1L))
+		{
+			return;
+		}
+		bot.getItems().remove(plan.gemstoneId(), plan.gemstones());
+		bot.setAugment(weapon, augment);
+		final LivingGear.Piece piece = shop.items().piece(weapon);
+		final String stone = storage.name(plan.stoneId());
+		events.add(new DecisionLog.Event(null, "Augmented " + ((piece == null) ? "its weapon" : piece.name()) + " with a " + ((stone == null) ? "Life Stone" : stone.replace(": level ", " of level ")) + ": " + rules.effect(augment)));
+	}
+
+	/**
+	 * @return whether the bot expects to keep this weapon, so augmenting it is not wasted: {@link Augments#keeps} with the gear
+	 *         grade of its level, the levels it looks ahead for gear, and its own wish for a weapon
+	 */
+	private static boolean keepsWeapon(ColdBot bot, int weapon, GearShop shop, Context context, Storage storage)
+	{
+		final LivingGear.Change wish = clanWish(bot, context);
+		return Augments.keeps(LivingGear.weaponGrade(gearOf(bot), shop.items()), LivingGear.allowedGrade(bot.getLevel()), bot.getLevel(), LivingGear.nextGradeLevel(bot.getLevel()), storage.futureGearLevels(), (wish != null) && (wish.slot() == LivingGear.Slot.WEAPON));
+	}
+
 	/** Takes a piece back off and puts on again what it replaced (in its own slot, a full-body chest's legs, a two-hander's shield). */
 	private static void undo(Map<LivingGear.Slot, Integer> gear, LivingGear.Change change, LivingGear.Items items)
 	{
@@ -9037,6 +9210,10 @@ public final class ColdLife
 				}
 			}
 		}
+		if (held.containsKey(FishRewards.PROOF))
+		{
+			keep.put(FishRewards.PROOF, held.get(FishRewards.PROOF)); // no shop buys a Proof of Catching a Fish: kept for the guild's skills
+		}
 		for (int coupon : new int[]
 		{
 			COUPON_D,
@@ -9061,6 +9238,16 @@ public final class ColdLife
 			}
 		}
 		final GearShop shop = context.gear();
+		final Augments.Rules augments = ((shop != null) && _augments) ? shop.augments() : null;
+		if ((augments != null) && (bot.getGear() != null))
+		{
+			// The one Life Stone of its next augmentation, and the gemstones of the fee it holds, are not sold, when it can complete it (it holds or can pay the whole fee): the weapon is augmented in a town with a Blacksmith.
+			// Only while it expects to keep that weapon by its grade and the grade horizon (the shopping wish is left out here: keep() runs on every pickup). Otherwise they sell like loot.
+			// shortcut: a stone is not held back for a later weapon of its band, upgrade by keeping it once the next grade's weapon is bought
+			final int weapon = gearOf(bot).getOrDefault(LivingGear.Slot.WEAPON, 0);
+			final boolean stays = Augments.keeps(LivingGear.weaponGrade(gearOf(bot), shop.items()), LivingGear.allowedGrade(bot.getLevel()), bot.getLevel(), LivingGear.nextGradeLevel(bot.getLevel()), storage.futureGearLevels(), false);
+			(stays ? Augments.keep(weapon, bot.getAugWeapon() == weapon, held, bot.getLevel(), augments, storage.usedPrice(augments.gemstoneId(weapon)), upgradeBudget(bot, bot.getAdena(), context)) : Map.<Integer, Long> of()).forEach((itemId, count) -> keep.merge(itemId, count, Long::sum));
+		}
 		if ((shop != null) && (bot.getGear() != null))
 		{
 			final LivingGear.Items items = shop.items();
@@ -9400,6 +9587,7 @@ public final class ColdLife
 		}
 		wearSaved(bot, context, events);
 		crystallize(bot, town, context, events);
+		fishingGuild(bot, town, context, events);
 		final BotItems.Catalog catalog = storage.catalog();
 		final BotItems.Visit visit = bot.getItems().visit(keep(bot, context), storage.warehouseLimit(bot), catalog, storage.market(bot, town.name()));
 		long traded = 0;
@@ -9458,6 +9646,77 @@ public final class ColdLife
 		}
 		refreshWorth(bot, context); // what it kept for the trader still counts
 		return paid;
+	}
+
+	private static volatile boolean _fishRewards = true; // module.ini BotFishingRewards
+
+	/** @param on module.ini BotFishingRewards: whether bots open catches and use the Fishing Guild at a town visit */
+	public static void setFishRewards(boolean on)
+	{
+		_fishRewards = on;
+	}
+
+	/**
+	 * At the Fishing Guild member of the town a bot opens the fish and chests that are worth opening, exchanges the oil, scales, gems and bones that
+	 * are worth more as proofs than sold, and learns the Expand Inventory / Expand Storage level its proofs pay for ({@link FishRewards}). It exchanges only when its bag is crowded
+	 * (nearly as full as the share that sends it to town) or it already holds proofs; skills not tracked: nothing but a sale.
+	 */
+	// shortcut: every town counts as having a Fishing Guild member and a hot bot does not walk to him (the row settles it in place), upgrade when guild NPC locations are in the catalog
+	// shortcut: proofs are kept forever by a bot below level 10 or with every level learned, upgrade to selling them if that piles up
+	private static void fishingGuild(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final Storage storage = context.storage();
+		final FishRewards.Data data = ((storage == null) || !_fishRewards) ? null : storage.fishRewards();
+		if ((data == null) || bot.getItems().isEmpty())
+		{
+			return;
+		}
+		final BotItems.Catalog catalog = storage.catalog();
+		final Map<Integer, Integer> known = SkillPlanner.decode(bot.getSkills());
+		final boolean pressed = bot.getItems().held().getOrDefault(FishRewards.PROOF, 0L) > 0L || (bot.getItems().carriedSlots(catalog) >= Math.max(1.0, Math.ceil(storage.carryLimit(bot) * storage.townAt())));
+		final FishRewards.Bag bag = new FishRewards.Bag()
+		{
+			@Override
+			public long held(int itemId)
+			{
+				return bot.getItems().held().getOrDefault(itemId, 0L);
+			}
+			
+			@Override
+			public void take(int itemId, long count)
+			{
+				bot.getItems().remove(itemId, count);
+			}
+			
+			@Override
+			public void give(int itemId, long count)
+			{
+				bot.getItems().takeIn(itemId, count);
+			}
+		};
+		final FishRewards.Result done = FishRewards.visit(data, bag, itemId -> Math.max(0L, catalog.vendorPrice(itemId)), known, bot.getLevel(), pressed, bot.getItems().held().keySet(), context.random());
+		if (!done.any())
+		{
+			return;
+		}
+		if (!done.opened().isEmpty())
+		{
+			events.add(new DecisionLog.Event(null, "Opened " + describe(done.opened(), storage) + " in " + town.name() + " into " + (done.got().isEmpty() ? "nothing" : describe(done.got(), storage)) + ": worth more than selling them"));
+		}
+		if (!done.exchanged().isEmpty())
+		{
+			events.add(new DecisionLog.Event(null, "Exchanged " + describe(done.exchanged(), storage) + " at the Fisherman in " + town.name() + " for " + DecisionLog.num(done.proofs()) + " Proof of Catching a Fish: worth more than selling them"));
+		}
+		for (FishRewards.Step step : done.learned())
+		{
+			final boolean bag1 = step.skillId() == FishRewards.INVENTORY_SKILL;
+			events.add(new DecisionLog.Event(null, "Used " + DecisionLog.num(step.proofs()) + " Proof of Catching a Fish for " + (bag1 ? "Expand Inventory " : "Expand Storage ") + step.level() + ": " + (bag1 ? "bag" : "warehouse") + " +" + FishRewards.SLOTS_PER_LEVEL + " slots (" + (step.level() * FishRewards.SLOTS_PER_LEVEL) + " in all)"));
+		}
+		if (!done.learned().isEmpty())
+		{
+			bot.setSkills(SkillPlanner.encode(known));
+		}
+		refreshWorth(bot, context);
 	}
 
 	/**
@@ -9744,9 +10003,13 @@ public final class ColdLife
 		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
 		final boolean mage = ZoneCombat.roleOf(bot.getClassId()) == ZoneCombat.Role.MAGE;
 		final LivingGear.Piece weapon = piece(gear, LivingGear.Slot.WEAPON, items);
-		final double attack = (weapon == null) ? 4.0 : (mage ? weapon.mAtk() : weapon.pAtk());
+		final Augments.Rules augments = _augments ? shop.augments() : null;
+		// The augmentation's flat P.Atk, M.Atk, P.Def and M.Def count with the weapon it was made on; its other stats and skills are not modeled.
+		// shortcut: this 2.0 zone-model path reads only the augmentation's flat P.Atk, M.Atk, P.Def and M.Def; the 4.0 cold body carries the real augmentation with every stat and skill (ColdBody), so this goes when the 2.0 path does
+		final double[] augment = (augments == null) ? new double[4] : Augments.bonus(gear.getOrDefault(LivingGear.Slot.WEAPON, 0), bot.getAugWeapon(), bot.getAugId(), augments);
+		final double attack = ((weapon == null) ? 4.0 : (mage ? weapon.mAtk() : weapon.pAtk())) + (mage ? augment[1] : augment[0]);
 		final LivingGear.Piece chest = piece(gear, LivingGear.Slot.CHEST, items);
-		double pDef = 4.0;
+		double pDef = 4.0 + augment[2];
 		pDef += (chest != null) ? chest.pDef() : (mystic ? 15 : 31);
 		final boolean fullBody = (chest != null) && chest.fullBody();
 		final LivingGear.Piece legs = piece(gear, LivingGear.Slot.LEGS, items);
@@ -9756,7 +10019,7 @@ public final class ColdLife
 		pDef += slotDef(gear, LivingGear.Slot.FEET, items, 7);
 		final LivingGear.Piece shield = piece(gear, LivingGear.Slot.SHIELD, items);
 		pDef += (shield != null) ? shield.pDef() : 0.0;
-		double mDef = 0.0;
+		double mDef = augment[3];
 		mDef += jewel(gear, LivingGear.Slot.NECK, items, 13);
 		mDef += jewel(gear, LivingGear.Slot.EAR1, items, 9);
 		mDef += jewel(gear, LivingGear.Slot.EAR2, items, 9);
@@ -10180,6 +10443,19 @@ public final class ColdLife
 	private static volatile GoalRoute.Params _goalRoute = GoalRoute.Params.defaults();
 	private static volatile int _gradeSaveLevels = 0;
 	private static volatile GearRules.Params _gearRules; // GearRules: null (the default) keeps the planner as before
+	private static volatile boolean _augments = true; // BotAugmentation: bots augment their weapon with a Life Stone
+
+	/** @return whether bots augment their weapon (BotAugmentation), for the live character to agree with the cold model */
+	public static boolean augmenting()
+	{
+		return _augments;
+	}
+
+	/** @param on whether bots augment their weapon (BotAugmentation) */
+	public static void setAugments(boolean on)
+	{
+		_augments = on;
+	}
 
 	/**
 	 * @param rules how bots choose gear (GearRules and its tuning), or null for the older planner (payback and the stat rule)

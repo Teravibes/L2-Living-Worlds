@@ -367,6 +367,25 @@ How a bot chooses its gear the way a player does. **Off by default** (`GearRules
 - Not changed by the rules: the grade save (`GradeSaveLevels`), shadow weapon coupons, crafter orders, clan hand-me-downs,
   the trip gate, class fit and the weapon rules by class.
 
+## Weapon augmentation (`BotAugmentation`)
+
+On by default. In a town whose Blacksmith augments (`<smith>` in zones.xml: Gludio, Giran, Dion, Oren, Hunters Village, Aden, Heine,
+Goddard, Rune, Schuttgart), a bot augments the weapon it wears, once, when:
+- the weapon can be augmented by the server's own rule (`AbstractRefinePacket.augmentable`: C grade or better, not shadow, hero,
+  common, PvP-only or blacklisted) and is not augmented yet;
+- it holds a Life Stone its level can use (the best one: grade first, then level) and the gemstones of the fee (Gemstone D for C and
+  B weapons, Gemstone C for A and S, the server's count). Missing gemstones are bought from the town trader's stock at the stores'
+  price, from the gear budget; with none in stock it waits;
+- it expects to keep the weapon: the grade its level allows, that grade not running out within `futureGearLevels` levels, and no
+  weapon on its shopping wish.
+
+The stone is rolled by the server's `AugmentationData` (the same rolls and chances as a player's), and the augmentation id is stored
+on the bot (`augWeapon` and `augId` in its counters) and goes when it wears another weapon. A Life Stone it can use, and the fee
+gemstones it holds, are kept; other stones sell like loot. The cold fight model adds the augmentation's flat P.Atk, M.Atk, P.Def and
+M.Def to the weapon and armor stats; its other stats (HP, MP, CP, regeneration, critical, accuracy, evasion, base stats) and its
+active, passive and chance skills are not modeled. A live bot's real weapon carries the augmentation (applied when it goes live and
+each step, read back when it cools). Decision log: "Augmented X with a Life Stone of level N: effect".
+
 ## Quests
 
 Living bots take the starter quests of levels 1 to 25, the way a new player does, for the adena and the items.
@@ -885,6 +904,13 @@ A bot setting off from a town to hunt goes fishing instead, `BotFishingPercent` 
 - When the trip ends (or the server restarts mid-trip) the bot walks back to its town, where the fish are sold or stored on the usual town visit. A bot invited into a player's party stops fishing and hunts with them.
 - The town traders do not buy fish: bots sell them to the NPC vendor, so fish never fill the town stock. A store shows at most one kind of fish (for fish already in a town's stock).
 
+## Fishing rewards (BotFishingRewards)
+Fishing (`BotFishingPercent`) catches fish and treasure chests; what they are worth is read from the data (`FishRewards`): they open by double click into oil, scales, gems or bones, the Fishing Guild member exchanges those for Proofs of Catching a Fish (multisell 009), and the proofs buy Expand Inventory and Expand Storage (+6 bag or warehouse slots a level, `fishingSkillTree.xml`).
+- **Cold.** On a town visit (`ColdLife.fishingGuild`) a bot opens a catch and exchanges what it gets only when that is worth more than selling it (a proof counts as the next expansion's value, 100,000 adena a slot, spread over its price in proofs) and only when its bag is crowded or it already holds proofs, then learns the levels its proofs pay for. Proofs are never sold.
+- **Hot.** The live character settles it the same way on the row at its town visit (it does not walk to the guild member). The Proofs ride with it: `HotColdHandoff.mirrorProofs` keeps the live count equal to the row's. A hot bot sent to a fishing spot walks there first, and gives the trip up after 10 minutes.
+- **Switch.** `BotFishingRewards` in `config/module.ini` (default `True`); off, catches are only sold (proofs it already holds stay).
+- **Shortcuts.** Every town counts as having a Fishing Guild member; the skill conditions (10 free slots, 80% weight) are not checked; the slot value is one constant, not a per bot figure; proofs are kept forever by a bot below level 10 or with every level learned; a failed data read caches empty data until a restart.
+
 ## Cursed weapons (Zariche, Akamanah)
 
 Cold bots take part: before this, only a live player's kill could drop one, so nobody saw them. Turn the drop rate up with `CursedWeaponDropRate` in `config/General.ini` to test.
@@ -906,6 +932,13 @@ spoils with their chance per kill at the server's rates and the monster's zone, 
 Chests, Dimensional Rift invaders and feedable beasts are marked, since nobody hunts them the usual way. A craft links to
 its recipe's own sources. Quests are not read, so a recipe with no other source is shown as a possible quest reward. Read-only: nothing here changes what bots do;
 it is the first step of the CraftManager (wanted items and bounties come later).
+
+## Dyes (BotDyes)
+Hennas (symbols) are the server's own (`hennaList.xml`, via `HennaBook`); `BotHennas` holds the rules (which dye, how many slots by class tier).
+- **Cold.** On a town visit in a town with a Symbol Maker (`ColdLife.shopHennas`), after its gear, a bot fills its free henna slots with the dye its role scores best among those its class may wear, within what is left above its reserve; the dye price (the item plus the fee) comes from its adena and goes in the ledger. The symbols add to its stats in the cold combat body. At a class change (`dropHennas`) it takes off the symbols the new class cannot keep and pays the cancel fee as far as its purse reaches.
+- **Hot.** The row decides in the same town visit; `PhantomManager.livingSyncHennas` then puts on or takes off the symbols on the live character (`Player.addHenna` and `removeHenna`, so the server's own rules and the single net fee apply), and the live symbols are read back into the row at capture.
+- **Switch.** `BotDyes` in `config/module.ini` (default `True`); off, no bot draws or drops a henna, cold or hot (symbols already worn stay).
+- **Shortcuts.** The dye is bought at its list price in the same stop, with no walk to the Symbol Maker and no dye stock in the grocers; the dye items the server hands back at a class change are not kept (the row tracks no dyes); the Symbol Maker towns are listed in `HennaBook`, not read from the spawns; a dye a live character cannot take (class, no free slot) is skipped with a log line.
 
 ## Merchant (shot crafting)
 

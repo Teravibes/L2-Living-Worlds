@@ -74,8 +74,10 @@ public final class ZoneCatalog
 	 * @param newbieGuide the Newbie Guide's position (support magic for levels 8-25), or null when the town has none
 	 *            some visits besides the grocer
 	 * @param priest the Dusk priestess' position (she takes seal stones), or null when the town has none
+	 * @param dawnPriest the Priest of Dawn's position, or null when the town has none
+	 * @param smith the Blacksmith who augments items, or null when the town has none
 	 */
-	public record Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops, Point newbieGuide, Point priest, Point dawnPriest)
+	public record Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops, Point newbieGuide, Point priest, Point dawnPriest, Point smith)
 	{
 		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters)
 		{
@@ -100,6 +102,11 @@ public final class ZoneCatalog
 		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops, Point newbieGuide, Point priest)
 		{
 			this(name, arrival, gatekeeper, grocer, routes, masters, trainers, shops, newbieGuide, priest, null);
+		}
+
+		public Town(String name, Point arrival, Point gatekeeper, Point grocer, Map<String, Long> routes, Map<String, Point> masters, Map<Integer, Point> trainers, List<Point> shops, Point newbieGuide, Point priest, Point dawnPriest)
+		{
+			this(name, arrival, gatekeeper, grocer, routes, masters, trainers, shops, newbieGuide, priest, dawnPriest, null);
 		}
 
 		/**
@@ -940,6 +947,7 @@ public final class ZoneCatalog
 				Point gatekeeper = null;
 				Point grocer = null;
 				Point newbieGuide = null;
+				Point smith = null;
 				final Map<String, Long> routes = new LinkedHashMap<>();
 				final Map<String, Point> masters = new LinkedHashMap<>();
 				final Map<Integer, Point> trainers = new LinkedHashMap<>();
@@ -986,6 +994,10 @@ public final class ZoneCatalog
 					{
 						newbieGuide = point(child);
 					}
+					else if ("smith".equals(child.getTagName()) && (smith == null))
+					{
+						smith = point(child);
+					}
 					else if ("route".equals(child.getTagName()))
 					{
 						routes.put(child.getAttribute("town"), Long.parseLong(child.getAttribute("fee")));
@@ -1007,7 +1019,7 @@ public final class ZoneCatalog
 						}
 					}
 				}
-				towns.add(new Town(element.getAttribute("name"), point(element), gatekeeper, grocer, Map.copyOf(routes), Map.copyOf(masters), Map.copyOf(trainers), List.copyOf(shops), newbieGuide, priest, dawnPriest));
+				towns.add(new Town(element.getAttribute("name"), point(element), gatekeeper, grocer, Map.copyOf(routes), Map.copyOf(masters), Map.copyOf(trainers), List.copyOf(shops), newbieGuide, priest, dawnPriest, smith));
 			}
 			else if ("island".equals(element.getTagName()))
 			{

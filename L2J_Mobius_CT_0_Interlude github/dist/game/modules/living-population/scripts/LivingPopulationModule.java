@@ -235,8 +235,10 @@ public class LivingPopulationModule implements GameModule
 		org.l2jmobius.gameserver.livingpop.BeastFeeding.setEnabled(context.config().getBoolean("BotBeastFarm", true));
 		LivingSupplies.setArrowBatch(context.config().getLong("ArrowBatch", 2000L));
 		LivingPopulationManager.getInstance().setTownStockShops(context.config().getBoolean("TownStockShops", true));
+		LivingPopulationManager.getInstance().setBotDyes(context.config().getBoolean("BotDyes", true));
 		LivingPopulationManager.getInstance().setFishing(context.config().getInt("BotFishingPercent", 5), context.config().getInt("BotFishingMinutes", 60), context.config().getInt("BotFishingChampionshipCatches", 20));
 		LivingPopulationManager.getInstance().setManor(context.config().getBoolean("BotManor", true), context.config().getBoolean("ManorSteward", false), context.config().getInt("ManorStewardHours", 24));
+		ColdLife.setFishRewards(context.config().getBoolean("BotFishingRewards", true));
 		LivingPopulationManager.getInstance().setBotItems(context.config().getBoolean("BotItems", true), context.config().getInt("BotItemsFutureGearLevels", 5), context.config().getInt("BotItemsLoadPercent", 50), context.config().getInt("BotItemsTownAtPercent", 80));
 		LivingPopulationManager.getInstance().setTownStockHalfLife(context.config().getDouble("TownStockHalfLifeHours", 1.0));
 		LivingPopulationManager.getInstance().setTraders(new LivingPopulationManager.TraderConfig(Math.max(100, context.config().getInt("TraderPricePercent", 120)), Math.max(0L, context.config().getLong("TraderCap", 5L)), Math.max(0L, context.config().getLong("TraderStackCap", 250L)), LivingPopulationManager.TraderConfig.parseCaps(context.config().getString("TraderCaps", ""))));
@@ -335,6 +337,7 @@ public class LivingPopulationModule implements GameModule
 		{
 			context.events().onGlobal(EventType.ON_PLAYER_LEVEL_CHANGED, (OnPlayerLevelChanged event) -> LivingPopulationManager.getInstance().onPlayerLevel(event.getPlayer(), event.getOldLevel(), event.getNewLevel()));
 		}
+		ColdLife.setAugments(context.config().getBoolean("BotAugmentation", true));
 		GearCatalog.loadArmorTable(context.config().getString("ArmorRanksFile", "modules/living-population/data/armor_ranks.tsv"));
 		ColdLife.setGoals(new GoalRoute.Params(context.config().getBoolean("FarmForGoals", true), Math.max(1.0, context.config().getDouble("FarmFasterBy", 1.5)), Math.max(0.0, context.config().getDouble("FarmMinHours", 1.0))), context.config().getInt("GradeSaveLevels", 3));
 		LivingPopulationManager.getInstance().setWanted(new WantedList.Params(context.config().getBoolean("WantedList", true), Math.max(0.1, context.config().getDouble("WantedTargetHours", 4.0)), Math.max(1, context.config().getInt("WantedMaxChasers", 5)), Math.max(1.0, context.config().getDouble("WantedMaxHours", 24.0))));

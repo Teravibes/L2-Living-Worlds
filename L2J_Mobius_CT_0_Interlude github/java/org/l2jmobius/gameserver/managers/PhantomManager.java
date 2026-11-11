@@ -57,6 +57,7 @@ import org.l2jmobius.gameserver.config.custom.AutoPlayConfig;
 import org.l2jmobius.gameserver.data.sql.CharInfoTable;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
+import org.l2jmobius.gameserver.data.xml.HennaData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
 import org.l2jmobius.gameserver.config.RatesConfig;
@@ -129,6 +130,7 @@ import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.groups.PartyDistributionType;
 import org.l2jmobius.gameserver.model.groups.PartyMessageType;
 import org.l2jmobius.gameserver.model.item.Armor;
+import org.l2jmobius.gameserver.model.item.Henna;
 import org.l2jmobius.gameserver.model.item.EtcItem;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.Weapon;
@@ -136,6 +138,7 @@ import org.l2jmobius.gameserver.model.item.holders.InitialEquipment;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.model.options.Augmentation;
 import org.l2jmobius.gameserver.util.LocationUtil;
 import org.l2jmobius.gameserver.network.serverpackets.ExFishingStart;
 import org.l2jmobius.gameserver.network.serverpackets.ExFishingEnd;
@@ -3285,6 +3288,78 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/**
+	 * Brings a live Living Population bot's hennas in line with its row: symbols that are not in the row come off (Player.removeHenna, as the server
+	 * does), and the row's missing ones go on (Player.addHenna). The row has paid the dyes and the fee in adena, so no dye items or fee are taken here.
+	 * @param phantom the bot
+	 * @param dyeIds the symbol ids its row says it wears
+	 */
+	public void livingSyncHennas(Player phantom, List<Integer> dyeIds)
+	{
+		if ((phantom == null) || (dyeIds == null))
+		{
+			return;
+		}
+		final List<Integer> wanted = new ArrayList<>(dyeIds);
+		for (int slot = 1; slot <= 3; slot++)
+		{
+			final Henna worn = phantom.getHenna(slot);
+			// The cancel fee Player.removeHenna takes from the live purse is the one charge: the row paid it too, and the single net charge
+			// relies on livingSyncSupplies forcing the live purse to the row's right after this sync.
+			if ((worn != null) && !wanted.remove(Integer.valueOf(worn.getDyeId())))
+			{
+				phantom.removeHenna(slot);
+			}
+		}
+		for (int dyeId : wanted)
+		{
+			final Henna henna = HennaData.getInstance().getHenna(dyeId);
+			// shortcut: a dye its class may not wear, or with no free slot, is skipped with a log line and the next capture overwrites the row; upgrade by refunding the row's adena.
+			if ((henna == null) || !henna.isAllowedClass(phantom.getPlayerClass()))
+			{
+				LOGGER.warning("LivingPopulation: " + phantom.getName() + " (class " + phantom.getPlayerClass().getId() + ") can not wear the dye " + dyeId + " its row names; skipped.");
+				continue;
+			}
+			if (!phantom.addHenna(henna))
+			{
+				LOGGER.warning("LivingPopulation: " + phantom.getName() + " has no free henna slot for the dye " + dyeId + " its row names; skipped.");
+				break;
+			}
+		}
+		// Player.removeHenna (also at a class change) hands the dye items back, but the row already dropped them and was paid nothing for them:
+		// destroy them all, or the live bot sells them for adena from nothing. Dye items are vendor-priced, so the sweep matters.
+		final Set<Integer> dyeItems = new HashSet<>();
+		for (PlayerClass playerClass : PlayerClass.values())
+		{
+			for (Henna henna : HennaData.getInstance().getHennaList(playerClass))
+			{
+				dyeItems.add(henna.getDyeItemId());
+			}
+		}
+		for (int itemId : dyeItems)
+		{
+			if (phantom.getInventory().getItemByItemId(itemId) != null)
+			{
+				phantom.getInventory().destroyItemByItemId(ItemProcessType.DESTROY, itemId, Integer.MAX_VALUE, phantom, null);
+			}
+		}
+	}
+
+	/** @return the symbol ids a live Living Population bot wears, in slot order */
+	public List<Integer> livingHennasOf(Player phantom)
+	{
+		final List<Integer> ids = new ArrayList<>();
+		for (int slot = 1; slot <= 3; slot++)
+		{
+			final Henna henna = phantom.getHenna(slot);
+			if (henna != null)
+			{
+				ids.add(henna.getDyeId());
+			}
+		}
+		return ids;
+	}
+
+	/**
 	 * Gives a Living Population character exactly the class skills its row has learned: skills of its class tree it has
 	 * not learned are removed, and each learned skill is set to its learned level. Skills outside its class tree (item
 	 * skills and the like) are left alone.
@@ -4061,6 +4136,43 @@ public class PhantomManager implements IXmlReader
 		}
 		livingWeaponChanged(phantom, before);
 		showLivingLook(phantom);
+	}
+
+	/**
+	 * Puts the augmentation its row records on the weapon a live Living Population bot wears, as the server's refine does
+	 * (the bonuses apply at once, as on an equip). Does nothing when the live weapon is not that weapon or is augmented
+	 * already, so it can run every step. Game thread only.
+	 * @param phantom the bot
+	 * @param weaponId the weapon the augmentation was made on
+	 * @param augmentId the augmentation id (0 for none)
+	 * @return whether it was applied now
+	 */
+	public boolean livingAugment(Player phantom, int weaponId, int augmentId)
+	{
+		final Item weapon = phantom.getInventory().getPaperdollItem(Inventory.PAPERDOLL_RHAND);
+		if ((augmentId == 0) || (weapon == null) || (weapon.getId() != weaponId) || weapon.isAugmented() || !(weapon.getTemplate() instanceof Weapon))
+		{
+			return false;
+		}
+		final Augmentation augmentation = new Augmentation(augmentId);
+		// shortcut: setAugmentation writes item_attributes synchronously on the game thread, once per spawn; queue the DB write if it ever hitches
+		if (!weapon.setAugmentation(augmentation))
+		{
+			return false;
+		}
+		augmentation.applyBonus(phantom);
+		showLivingLook(phantom);
+		return true;
+	}
+
+	/**
+	 * @param phantom the bot
+	 * @return the augmentation id on the weapon a live Living Population bot wears (0 when it has none)
+	 */
+	public int livingAugmentOf(Player phantom)
+	{
+		final Item weapon = phantom.getInventory().getPaperdollItem(Inventory.PAPERDOLL_RHAND);
+		return ((weapon != null) && (weapon.getTemplate() instanceof Weapon) && weapon.isAugmented()) ? weapon.getAugmentation().getAugmentationId() : 0;
 	}
 
 	/**
@@ -5059,6 +5171,10 @@ public class PhantomManager implements IXmlReader
 		if (ColdLife.PET_KEPT.contains(id) || ((LIVING_PET_FOODS.contains(id) || LIVING_PET_REVIVE_ITEMS.contains(id)) && hasPetItem(phantom)))
 		{
 			return true; // never sold: a pet lives on its collar (its pets row is keyed by the collar); its food and revive scrolls only with one
+		}
+		if (id == 7609)
+		{
+			return true; // Proof of Catching a Fish: never sold, the row holds it for the Fishing Guild's skills (mirrored back by the handoff)
 		}
 		if ((id == LIVING_ESCAPE_ID) || ((id >= 8594) && (id <= 8599)))
 		{

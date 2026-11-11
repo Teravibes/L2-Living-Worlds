@@ -991,6 +991,15 @@ public class Item extends WorldObject
 	}
 	
 	/**
+	 * Sets an augmentation on an item that is never stored (a Living Population cold body's weapon): no database write, no script event.
+	 * @param augmentation the augmentation
+	 */
+	public void setAugmentationUnsaved(Augmentation augmentation)
+	{
+		_augmentation = augmentation;
+	}
+	
+	/**
 	 * Remove the augmentation
 	 */
 	public void removeAugmentation()

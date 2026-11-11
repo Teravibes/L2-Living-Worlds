@@ -497,6 +497,14 @@ public class LivingPopulationManager
 		_townStockShops = on;
 	}
 
+	private volatile boolean _botDyes = true;
+
+	/** @param on module.ini BotDyes: whether bots draw and drop hennas at a Symbol Maker (off: the Context has no henna list, so cold and hot do none; worn symbols stay) */
+	public void setBotDyes(boolean on)
+	{
+		_botDyes = on;
+	}
+
 	private boolean _exportOn;
 	private long _exportSampleMs;
 	private long _exportMaxBytes;
@@ -2136,13 +2144,69 @@ public class LivingPopulationManager
 			{
 				kinds += (bot.getPotionCount(potion) > 0) ? 1 : 0;
 			}
-			return Math.max(0, slots - ColdLife.gearOf(bot).size() - SUPPLY_SLOTS - Math.max(0, kinds - 1));
+			final int guild = FishRewards.slots(SkillPlanner.decode(bot.getSkills()), FishRewards.INVENTORY_SKILL); // Expand Inventory from the Fishing Guild
+			return Math.max(0, slots + guild - ColdLife.gearOf(bot).size() - SUPPLY_SLOTS - Math.max(0, kinds - 1));
+		}
+
+		private volatile FishRewards.Data _fishRewards;
+
+		@Override
+		public FishRewards.Data fishRewards()
+		{
+			FishRewards.Data data = _fishRewards;
+			if (data == null)
+			{
+				try
+				{
+					final java.io.File root = new java.io.File(org.l2jmobius.gameserver.config.ServerConfig.DATAPACK_ROOT, "data");
+					final Map<Integer, List<FishRewards.Group>> opens = new HashMap<>();
+					for (String file : new String[]
+					{
+						"02100-02199.xml",
+						"02200-02299.xml"
+					})
+					{
+						try (java.io.InputStream in = new java.io.FileInputStream(new java.io.File(root, "stats/skills/" + file)))
+						{
+							opens.putAll(FishRewards.parseOpens(in));
+						}
+					}
+					final Map<Integer, Long> proofs;
+					try (java.io.InputStream in = new java.io.FileInputStream(new java.io.File(root, "multisell/009.xml")))
+					{
+						proofs = FishRewards.parseExchange(in);
+					}
+					final Map<Integer, List<FishRewards.Step>> steps = new HashMap<>();
+					for (org.l2jmobius.gameserver.model.skill.holders.SkillLearn learn : org.l2jmobius.gameserver.data.xml.SkillTreeData.getInstance().getFishingSkillTree().values())
+					{
+						if ((learn.getSkillId() == FishRewards.INVENTORY_SKILL) || (learn.getSkillId() == FishRewards.STORAGE_SKILL))
+						{
+							for (org.l2jmobius.gameserver.model.item.holders.ItemHolder cost : learn.getRequiredItems())
+							{
+								if (cost.getId() == FishRewards.PROOF)
+								{
+									steps.computeIfAbsent(learn.getSkillId(), k -> new ArrayList<>()).add(new FishRewards.Step(learn.getSkillId(), learn.getSkillLevel(), learn.getGetLevel(), cost.getCount()));
+								}
+							}
+						}
+					}
+					steps.values().forEach(list -> list.sort(java.util.Comparator.comparingInt(FishRewards.Step::level)));
+					data = new FishRewards.Data(Map.copyOf(opens), Map.copyOf(proofs), Map.copyOf(steps));
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: could not read what fishing gives, bots sell their catch: " + e.getMessage(), e);
+					data = new FishRewards.Data(Map.of(), Map.of(), Map.of()); // shortcut: a failed read caches empty data until restart, upgrade to a retry if the files can change live
+				}
+				_fishRewards = data;
+			}
+			return data;
 		}
 
 		@Override
 		public int warehouseLimit(ColdBot bot)
 		{
-			return Math.max(0, dwarf(bot) ? PlayerConfig.WAREHOUSE_SLOTS_DWARF : PlayerConfig.WAREHOUSE_SLOTS_NO_DWARF);
+			return Math.max(0, (dwarf(bot) ? PlayerConfig.WAREHOUSE_SLOTS_DWARF : PlayerConfig.WAREHOUSE_SLOTS_NO_DWARF) + FishRewards.slots(SkillPlanner.decode(bot.getSkills()), FishRewards.STORAGE_SKILL)); // Expand Storage from the Fishing Guild
 		}
 
 		@Override
@@ -2326,6 +2390,12 @@ public class LivingPopulationManager
 				LOGGER.info("LivingPopulation: " + bot.getName() + " closed its " + town + " listing, takes back " + back);
 			}
 			return back;
+		}
+
+		@Override
+		public long stocked(String town, int itemId)
+		{
+			return ((town == null) || !_townStockShops) ? 0L : Math.max(0L, _townStock.count(town, TownStock.TRADER, itemId) - _requests.reserved(-1L).getOrDefault(itemId, 0L));
 		}
 
 		@Override
@@ -5113,7 +5183,7 @@ public class LivingPopulationManager
 		};
 		final Map<String, Integer> occupancy = (travel || (_respawnLimit && combat.enabled())) ? zoneOccupancy() : null;
 		_tickOccupancy = occupancy;
-		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : new MerchantWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep()), _storage, _quests, maxLevel, (_questBook == null) ? null : new ColdLife.Quests(_questBook, _questMax, _questBonus)) : null;
+		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : new MerchantWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep()), _storage, _quests, maxLevel, (_questBook == null) ? null : new ColdLife.Quests(_questBook, _questMax, _questBonus), _botDyes ? HennaBook.INSTANCE : null) : null;
 		_handoff.setLife(life); // hot bots make the same decisions, acted out by their live characters
 		final boolean directing = (_raids != null) && (life != null) && (_gear != null) && combat.enabled();
 		if ((_raids != null) && (directing == _raidsIdle))
@@ -6134,11 +6204,8 @@ public class LivingPopulationManager
 		final long lurePrice = Math.max(1L, price(ColdFishing.LURE_ID));
 		for (ColdBot bot : _bots)
 		{
-			if (bot.isHotLock() || _handoff.isHot(bot.getId()))
-			{
-				continue;
-			}
-			if (champ.isWinner(bot.getName()))
+			final boolean hot = bot.isHotLock() || _handoff.isHot(bot.getId());
+			if (!hot && champ.isWinner(bot.getName())) // shortcut: a hot winner claims it once it is cold again (its purse is the live character's)
 			{
 				final int prize = champ.claimReward(bot.getName());
 				if ((prize > 0) && (org.l2jmobius.gameserver.config.GeneralConfig.ALT_FISH_CHAMPIONSHIP_REWARD_ITEM == DropYield.ADENA))
@@ -6154,9 +6221,9 @@ public class LivingPopulationManager
 			final TravelLeg leg = bot.getLeg();
 			if (ColdLife.FISHING.equals(bot.getActivity()))
 			{
-				if ((leg == null) || (now >= leg.endAt()))
+				if (!hot && ((leg == null) || (now >= leg.endAt())))
 				{
-					endFishing(bot, now, life, lurePrice);
+					endFishing(bot, now, life, lurePrice); // a hot bot's trip ends in the handoff, which plays it out on its live character
 				}
 				continue;
 			}
@@ -6168,7 +6235,7 @@ public class LivingPopulationManager
 			_fishRolled.put(bot.getId(), leg.startAt()); // one roll per departure
 			// shortcut: the nearest town with a grocer (it buys its lures there), so a bot leaving one without (Giran Harbor) fishes by the next; add an any-town lookup if that shows
 			final ZoneCatalog.Town town = life.catalog().nearestShoppingTown(leg.from());
-			if ((town == null) || (_random.nextInt(100) >= _fishPercent) || (bot.getAdena() < (lurePrice * 10L)))
+			if ((town == null) || (hot && _handoff.isPartied(bot.getId())) || (_random.nextInt(100) >= _fishPercent) || (bot.getAdena() < (lurePrice * 10L)))
 			{
 				continue;
 			}
@@ -6176,13 +6243,23 @@ public class LivingPopulationManager
 			final ZoneCatalog.Point at = (spot == null) ? town.arrival() : new ZoneCatalog.Point(spot.x(), spot.y(), spot.z());
 			synchronized (bot)
 			{
-				ColdLife.moveTo(bot, at);
+				if (!ColdLife.TO_ZONE.equals(bot.getActivity()) || (hot && _handoff.isPartied(bot.getId())))
+				{
+					continue; // it changed since the roll (or a hot bot is in a player's party): no trip
+				}
+				if (!hot)
+				{
+					ColdLife.moveTo(bot, at); // a hot bot walks there on its live character (HotColdHandoff)
+				}
 				bot.setTown(town.name());
 				bot.setActivity(ColdLife.FISHING);
 				bot.setLeg(TravelLeg.stay(at, now, _fishMs));
 				bot.getDecisions().add(now, null, "Went fishing by " + town.name() + " instead of hunting");
 				bot.setUpdatedAt(now);
-				_dao.update(bot);
+				if (!hot)
+				{
+					_dao.update(bot); // a hot row is saved by the handoff
+				}
 			}
 		}
 	}
@@ -8983,7 +9060,7 @@ public class LivingPopulationManager
 	/** @return the key a bot's body and matchup rows are shared under */
 	private static String coldKey(ColdBot bot, List<Integer> gear, ColdRotation.Shots shots, Map<Integer, Long> reagents, int[] newbie, int[] pet)
 	{
-		return bot.getClassId() + "/" + bot.getLevel() + "/" + bot.getSkills() + "/" + new java.util.TreeSet<>(gear) + "/" + shots + "/" + reagents.keySet() + "/p" + bot.getCarriedState().penalty() + "/n" + java.util.Arrays.toString(newbie) + ((pet == null) ? "" : ("/pet" + pet[0] + ":" + pet[1]));
+		return bot.getClassId() + "/" + bot.getLevel() + "/" + bot.getSkills() + "/h" + java.util.Arrays.stream(bot.getHennas().split(",")).sorted().toList() + "/" + new java.util.TreeSet<>(gear) + ((bot.getAugId() == 0) ? "" : ("/aug" + bot.getAugWeapon() + ":" + bot.getAugId())) + "/" + shots + "/" + reagents.keySet() + "/p" + bot.getCarriedState().penalty() + "/n" + java.util.Arrays.toString(newbie) + ((pet == null) ? "" : ("/pet" + pet[0] + ":" + pet[1]));
 	}
 
 	/**
@@ -9343,7 +9420,7 @@ public class LivingPopulationManager
 		}
 		if (body == null)
 		{
-			body = ColdBody.bot(bot.getClassId(), bot.getLevel(), (bot.getSkills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, gear);
+			body = ColdBody.bot(bot.getClassId(), bot.getLevel(), (bot.getSkills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, gear, BotHennas.decode(bot.getHennas(), HennaBook.INSTANCE).stream().map(BotHennas.Dye::id).toList(), ColdLife.augmenting() ? bot.getAugWeapon() : 0, ColdLife.augmenting() ? bot.getAugId() : 0);
 			if (body == null)
 			{
 				return null;

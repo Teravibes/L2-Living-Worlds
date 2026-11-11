@@ -57,6 +57,12 @@ public class Options
 		return !_funcs.isEmpty();
 	}
 	
+	/** @return the stat changes this option gives (the Living Population bots add them to their cold gear stats) */
+	public List<FuncTemplate> getFuncTemplates()
+	{
+		return Collections.unmodifiableList(_funcs);
+	}
+	
 	public List<AbstractFunction> getStatFuncs(Item item, Creature creature)
 	{
 		if (_funcs.isEmpty())

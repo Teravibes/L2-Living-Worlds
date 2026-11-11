@@ -60,6 +60,7 @@ public final class EconomyLedger
 		SIGNS_FEES(false, true, "Seven Signs: the Dawn joining fee"),
 		SKILLS(false, true, "Skills and spellbooks"),
 		ENTRY_ITEMS(false, true, "Grand boss entry items"),
+		HENNAS(false, true, "Symbols (hennas) at the Symbol Maker"),
 		RECIPES(false, false, "Recipes from town stock"),
 		CRAFT_MATERIALS(false, true, "Crafting materials from NPC shops"),
 		BOT_TRADE_OUT(false, false, "Paid to other bots"),

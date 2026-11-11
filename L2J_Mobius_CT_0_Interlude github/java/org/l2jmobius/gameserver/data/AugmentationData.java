@@ -387,11 +387,24 @@ public class AugmentationData
 	 */
 	public Augmentation generateRandomAugmentation(int level, int lifeStoneGrade, BodyPart bodyPart, int lifeStoneId, Item item)
 	{
+		return generateRandomAugmentation(level, lifeStoneGrade, item.getTemplate().isMagicWeapon(), lifeStoneId);
+	}
+	
+	/**
+	 * Generate a new random augmentation for an item kind (the Living Population bots roll theirs without an item instance)
+	 * @param level
+	 * @param lifeStoneGrade
+	 * @param magicWeapon whether the weapon is a magic weapon
+	 * @param lifeStoneId
+	 * @return
+	 */
+	public Augmentation generateRandomAugmentation(int level, int lifeStoneGrade, boolean magicWeapon, int lifeStoneId)
+	{
 		int stat12 = 0;
 		int stat34 = 0;
 		if (PlayerConfig.RETAIL_LIKE_AUGMENTATION)
 		{
-			if (item.getTemplate().isMagicWeapon())
+			if (magicWeapon)
 			{
 				final List<AugmentationChance> selectedChances12 = new ArrayList<>();
 				final List<AugmentationChance> selectedChances34 = new ArrayList<>();

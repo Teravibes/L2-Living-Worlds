@@ -122,7 +122,7 @@ db_installer/sql/game/fermata_warehouse.sql
 game/data/scripts/handlers/chat/commands/admin/AdminTeleport.java
 game/data/scripts/handlers/skill/effects/EnergyDamage.java
 # Level 11 Dwarves hunt at home: Abandoned Coal Mines opens at level 11 (data only).
-# Hunting grounds split into areas (zones.xml above, zone combat rows, quest places).
+# Hunting grounds split into areas (zones, zone combat rows, quest places).
 game/modules/living-population/data/zones.xml
 game/modules/living-population/data/zone_combat.tsv
 game/modules/living-population/data/quest_places.xml

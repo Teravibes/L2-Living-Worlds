@@ -422,13 +422,13 @@ public final class LivingSieges
 			for (Contender challenger : contenders.subList(1, contenders.size()))
 			{
 				// Played both ways (each clan's team against the other's members as foes: a bot fought as a monster has no skills, so one way alone always
-				// favours the side with the team). A side's strength is how much of it still stands when it has killed the other, to the CLASH_SURVIVAL power,
+				// favours the side with the team). A side's strength is how much of it still stands when it has killed the other, to the ClanRules.CLASH_SURVIVAL power,
 				// over the time it took; the stronger side wins more often (its share of the two strengths).
 				final List<RaidPlanner.Member> championTeam = RaidPlanner.withState(champion.side().team(), state);
 				final RaidPlanner.Team forward = RaidPlanner.fight(ClanRules.asFoes(challenger.clanId(), challenger.side().team(), guardPDef, guardMDef, params, 1.0, buffs), championTeam, RaidPlanner.withTimes(params, params.healSeconds() * state.healerMp(), params.maxFightSeconds()), buffs);
 				final RaidPlanner.Team backward = RaidPlanner.fight(ClanRules.asFoes(champion.clanId(), championTeam, guardPDef, guardMDef, params, state.healerMp(), buffs), challenger.side().team(), params, buffs);
-				final double championStrength = clashStrength(forward);
-				final double challengerStrength = clashStrength(backward);
+				final double championStrength = ClanRules.clashStrength(forward);
+				final double challengerStrength = ClanRules.clashStrength(backward);
 				final double total = championStrength + challengerStrength;
 				final boolean holds = dice.nextDouble() < ((total > 0.0) ? (championStrength / total) : 0.5);
 				final Contender winner = holds ? champion : challenger;
@@ -546,16 +546,6 @@ public final class LivingSieges
 		final double prep = host.prepMs(side.bots(), new RaidPlanner.Team(side.team(), 0.0, 0.0, 0.0)) / 1000.0;
 		final double respawnSeconds = SiegeManager.getInstance().getAttackerRespawnDelay() / 1000.0;
 		return new RaidPlanner.Terms(respawnSeconds, 1 + config.retries(), prep, walks, PlayerConfig.RESPAWN_RESTORE_HP, PlayerConfig.RESPAWN_RESTORE_MP, recovery, startSeconds, start, buffs, mana);
-	}
-
-	/** MANUAL: how much survival weighs against speed in a clash (paper check, 40 against 40: L72 beats L62 about two times in three, L56 loses to L62 about three times in five). */
-	private static final double CLASH_SURVIVAL = 4.0;
-
-	/** @return a side's strength in a clash: the share of its team standing after it killed the other side, to {@link #CLASH_SURVIVAL}, per second it took (0 when it cannot) */
-	private static double clashStrength(RaidPlanner.Team fight)
-	{
-		// The share standing is at most the whole side (a tank that outlasts the fight has an infinite ratio in the averaged fight).
-		return (fight.winChance() <= 0.0) ? 0.0 : (Math.pow(Math.min(1.0, fight.ratio()), CLASH_SURVIVAL) / Math.max(1.0, fight.killSeconds()));
 	}
 
 	private static List<Long> ids(List<RaidPlanner.Member> team)
@@ -1038,6 +1028,11 @@ public final class LivingSieges
 		synchronized (bot)
 		{
 			final List<DecisionLog.Event> joined = new ArrayList<>();
+			if (ColdLife.mayRaidOnMain(bot, life) && bot.switchClass())
+			{
+				ColdLife.onMainForRaid(bot, now, life); // it sieges on its main class, as it was counted (side); back to its subclass after
+				joined.add(new DecisionLog.Event(null, "Switches to its main class " + ClassPath.name(bot.getClassId()) + " for its clan's siege"));
+			}
 			ColdLife.prepareForRaid(bot, life, joined);
 			ColdLife.moveTo(bot, at);
 			bot.setZone(null);
@@ -1248,22 +1243,39 @@ public final class LivingSieges
 		final List<RaidPlanner.Member> team = new ArrayList<>();
 		final List<ColdBot> rows = new ArrayList<>();
 		long leader = 0L;
-		for (ColdBot bot : bots)
+		final List<ColdBot> switched = new ArrayList<>();
+		try
 		{
-			if ((bot.getClanId() != clan.getId()) || bot.isHotLock() || ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || (bot.getLevel() < (target.minLevel() - config.levelsBelow())))
+			for (ColdBot bot : bots)
 			{
-				continue;
-			}
-			final RaidPlanner.Member member = host.member(bot, target.boss(), life);
-			if (member != null)
-			{
-				team.add(member.withMDef(bodies.mDef(bot, life)).withMagicShare(bodies.magicShare(bot)));
-				rows.add(bot);
-				if (bot.getCharId() == clan.getLeaderId())
+				if ((bot.getClanId() != clan.getId()) || bot.isHotLock())
 				{
-					leader = bot.getId();
+					continue;
+				}
+				// A member levelling its subclass counts on its main class: that is the class it plays for the siege (ColdLife.mainWanted, hold).
+				if (ColdLife.mayRaidOnMain(bot, life) && bot.switchClass())
+				{
+					switched.add(bot);
+				}
+				if (ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || (bot.getLevel() < (target.minLevel() - config.levelsBelow())))
+				{
+					continue;
+				}
+				final RaidPlanner.Member member = host.member(bot, target.boss(), life);
+				if (member != null)
+				{
+					team.add(member.withMDef(bodies.mDef(bot, life)).withMagicShare(bodies.magicShare(bot)));
+					rows.add(bot);
+					if (bot.getCharId() == clan.getLeaderId())
+					{
+						leader = bot.getId();
+					}
 				}
 			}
+		}
+		finally
+		{
+			RaidDirector.settle(switched, null, 0L, life); // back to their subclass until the siege comes (hold)
 		}
 		return (leader != 0L) ? new Side(team, rows, leader) : null;
 	}

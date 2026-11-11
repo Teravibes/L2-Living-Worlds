@@ -44,6 +44,8 @@ import org.l2jmobius.gameserver.livingpop.RaidPlanner;
 import org.l2jmobius.gameserver.livingpop.BotParties;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
+import org.l2jmobius.gameserver.livingpop.Subclasses;
+import org.l2jmobius.gameserver.livingpop.LivingClans;
 import org.l2jmobius.gameserver.livingpop.Crafters;
 import org.l2jmobius.gameserver.livingpop.CrowdRules;
 import org.l2jmobius.gameserver.livingpop.GoalRoute;
@@ -180,6 +182,14 @@ public class LivingPopulationModule implements GameModule
 		ColdLife.setPrivateStores(context.config().getBoolean("PrivateStores", true));
 		ColdLife.setManufactureStores(context.config().getBoolean("ManufactureStores", true));
 		ColdLife.setCraftersHot(context.config().getBoolean("CraftersStayHot", true));
+		ColdLife.setQuestGates(LivingClans::questGate); // clan level and clan leader gates read the server's clans
+		ColdLife.setNoblessePath(context.config().getBoolean("NoblessePath", true), org.l2jmobius.gameserver.config.PlayerConfig.ALT_GAME_SUBCLASS_WITHOUT_QUESTS, org.l2jmobius.gameserver.config.PlayerConfig.MAX_SUBCLASS > 0);
+		Subclasses.setStartLevel(org.l2jmobius.gameserver.config.PlayerConfig.BASE_SUBCLASS_LEVEL);
+		ColdLife.setClanReputation(LivingClans::addQuestReputation); // Q508 to Q510 pay their clan reputation
+		ColdLife.setFateWeaponSink(context.config().getBoolean("Q234WeaponSink", false));
+		LivingPopulationManager.getInstance().setColdOlympiad(context.config().getBoolean("ColdOlympiad", true));
+		LivingPopulationManager.getInstance().setHotOlympiad(context.config().getBoolean("HotOlympiad", true));
+		org.l2jmobius.gameserver.livingpop.ColdHeroes.setEnabled(context.config().getBoolean("BotHeroes", true));
 
 		// Zone combat: each cold bot's kill and death rates come from its gear and skills against its zone's monsters.
 		LivingPopulationManager.getInstance().setZoneCombat(new ZoneCombat.Params( //

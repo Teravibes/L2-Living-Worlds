@@ -440,19 +440,28 @@ public final class RaidDirector
 				continue;
 			}
 			final Map<Long, ColdBot> byId = new HashMap<>();
-			final List<RaidPlanner.Member> candidates = candidates(boss, bots, life, host, taken, now, byId);
-			final java.util.function.LongUnaryOperator clanOf = id -> byId.containsKey(id) ? byId.get(id).getClanId() : 0L;
-			final RaidPlanner.Buffs buffs = candidates.isEmpty() ? null : host.buffs(boss, byId);
-			final RaidPlanner.Team team = clanTeam(boss, clan, candidates, clanOf, buffs);
-			final Point at = host.where(boss);
-			final Town town = life.catalog().nearestShoppingTown(at);
-			if ((team == null) || (town == null) || !host.settled(buffs, team))
+			final List<ColdBot> switched = new ArrayList<>();
+			try
 			{
-				continue; // the goal waits (or its team's buffs are still being measured)
+				final List<RaidPlanner.Member> candidates = candidates(boss, bots, life, host, taken, now, byId, switched);
+				final java.util.function.LongUnaryOperator clanOf = id -> byId.containsKey(id) ? byId.get(id).getClanId() : 0L;
+				final RaidPlanner.Buffs buffs = candidates.isEmpty() ? null : host.buffs(boss, byId);
+				final RaidPlanner.Team team = clanTeam(boss, clan, candidates, clanOf, buffs);
+				final Point at = host.where(boss);
+				final Town town = life.catalog().nearestShoppingTown(at);
+				if ((team == null) || (town == null) || !host.settled(buffs, team))
+				{
+					continue; // the goal waits (or its team's buffs are still being measured)
+				}
+				_clanRaids.remove(clan.clanId());
+				final long arrive = now + _config.gatherMs() + travelMs(at, town);
+				start(boss, team, byId, at, now, arrive, arrive, arrive, town, life, taken, host, clan);
+				settle(switched, team, now, life); // after the start: if it threw, the finally puts them back
 			}
-			_clanRaids.remove(clan.clanId());
-			final long arrive = now + _config.gatherMs() + travelMs(at, town);
-			start(boss, team, byId, at, now, arrive, arrive, arrive, town, life, taken, host, clan);
+			finally
+			{
+				settle(switched, null, now, life); // the bots that did not go back to their subclass
+			}
 		}
 		for (BossInfo boss : bosses)
 		{
@@ -474,77 +483,86 @@ public final class RaidDirector
 				continue;
 			}
 			final Map<Long, ColdBot> byId = new HashMap<>();
-			final List<RaidPlanner.Member> candidates = candidates(boss, bots, life, host, taken, now, byId);
-			final GrandBossEntry.Rule entry = GrandBossEntry.of(boss.id());
-			final int inLevel = candidates.size();
-			if (entry != null)
+			final List<ColdBot> switched = new ArrayList<>();
+			try
 			{
-				// A lair's entry: the level it lets in, and the entry item owned or paid for. A leader-only item (Frintezza's scroll) is checked on the elected tank below.
-				candidates.removeIf(m -> !GrandBossEntry.qualifies(entry, byId.get(m.id()).getLevel(), !entry.leaderOnly() && (m.seat() == RaidPlanner.Seat.TANK), byId.get(m.id()).getItems().held(entry.itemId()), byId.get(m.id()).getAdena()));
-			}
-			final Set<Long> questers = new HashSet<>();
-			for (RaidPlanner.Member member : candidates)
-			{
-				if (ColdLife.waitsOnRaid(byId.get(member.id()), boss.id(), life))
+				final List<RaidPlanner.Member> candidates = candidates(boss, bots, life, host, taken, now, byId, switched);
+				final GrandBossEntry.Rule entry = GrandBossEntry.of(boss.id());
+				final int inLevel = candidates.size();
+				if (entry != null)
 				{
-					questers.add(member.id());
+					// A lair's entry: the level it lets in, and the entry item owned or paid for. A leader-only item (Frintezza's scroll) is checked on the elected tank below.
+					candidates.removeIf(m -> !GrandBossEntry.qualifies(entry, byId.get(m.id()).getLevel(), !entry.leaderOnly() && (m.seat() == RaidPlanner.Seat.TANK), byId.get(m.id()).getItems().held(entry.itemId()), byId.get(m.id()).getAdena()));
 				}
-			}
-			if ((boss.kind() != Kind.WORLD) && questers.isEmpty())
-			{
-				continue; // a quest's boss is fought only for a bot whose quest waits on it
-			}
-			final Point at = summoned ? boss.at() : host.where(boss); // a world boss that moves (Orfen) is followed; a summoned one appears where the script puts it
-			final Town town = life.catalog().nearestShoppingTown(at);
-			if (town == null)
-			{
-				continue;
-			}
-			final long arrive = now + _config.gatherMs() + travelMs(at, town);
-			final Sepulchers.Window window = (boss.kind() == Kind.SEPULCHER) ? Sepulchers.window(now, System.currentTimeMillis(), arrive) : null; // the script's entry minute is on the wall clock
-			final long entryAt = (window != null) ? window.entryAt() : arrive;
-			final long limitMs = (window != null) ? window.limitMs() : boss.limitMs();
-			final RaidPlanner.Params p = (entry == null) ? _config.planner() : GrandBossEntry.params(entry, _config.planner());
-			final RaidPlanner.Params params = (limitMs <= 0L) ? p : new RaidPlanner.Params(p.minSize(), p.maxSize(), p.minWinChance(), p.hitScale(), p.burst(), p.buffCap(), p.healSeconds(), Math.min(p.maxFightSeconds(), limitMs / 1000.0), p.skillSeconds(), p.clanWeight());
-			final java.util.function.LongUnaryOperator clanOf = id -> byId.containsKey(id) ? byId.get(id).getClanId() : 0L;
-			// shortcut: a sepulcher run is fought with the buffers' Member.buff on the whole team (RaidPlanner.fightWaves takes no host buff measure), so it waits on no measuring; upgrade with a fightWaves that takes Buffs.
-			final RaidPlanner.Buffs buffs = (candidates.isEmpty() || (boss.kind() == Kind.SEPULCHER)) ? null : host.buffs(boss, byId);
-			RaidPlanner.Team team = (boss.kind() == Kind.SEPULCHER) ? sepulcherTeam(boss, candidates, questers, byId, params) : (boss.kind() == Kind.WORLD) ? RaidPlanner.assemble(boss.planned(), candidates, params, clanOf, buffs) : questTeam(boss, candidates, questers, params, clanOf, buffs);
-			// The seat that pays for a leader-only item is the elected tank: one who cannot pay is passed over and the team is made again.
-			while ((team != null) && (entry != null) && entry.leaderOnly())
-			{
-				final long tank = leaderOf(team);
-				final ColdBot leader = byId.get(tank);
-				if ((leader == null) || GrandBossEntry.affords(entry, true, leader.getItems().held(entry.itemId()), leader.getAdena()))
+				final Set<Long> questers = new HashSet<>();
+				for (RaidPlanner.Member member : candidates)
 				{
-					break;
-				}
-				candidates.removeIf(m -> m.id() == tank);
-				team = RaidPlanner.assemble(boss.planned(), candidates, params, clanOf, buffs);
-			}
-			if (entry != null)
-			{
-				note(boss, team != null, (team == null) ? (candidates.size() + " of " + inLevel + " bots in its level window qualify (entry item owned or " + GrandBossEntry.ITEM_PRICE + " adena); no team of " + params.minSize() + " to " + params.maxSize() + " wins") : ("a team of " + team.members().size() + " goes, win chance " + Math.round(team.winChance() * 100.0) + "%"));
-			}
-			if ((team != null) && (window != null))
-			{
-				// The rooms start when the party is ready (start: max(rooms, arrive + prep)) but the hall puts it out at the window's end all the same: a
-				// party that gets ready late has that much less time, so the run is planned again on what is left, and must still fit after its own prep.
-				final long left = window.leftMs(readyAt(team, byId, arrive, host));
-				if (left < limitMs)
-				{
-					team = (left <= 0L) ? null : sepulcherTeam(boss, candidates, questers, byId, new RaidPlanner.Params(p.minSize(), p.maxSize(), p.minWinChance(), p.hitScale(), p.burst(), p.buffCap(), p.healSeconds(), Math.min(p.maxFightSeconds(), left / 1000.0), p.skillSeconds(), p.clanWeight()));
-					if ((team != null) && ((team.killSeconds() * 1000.0) > window.leftMs(readyAt(team, byId, arrive, host))))
+					if (ColdLife.waitsOnRaid(byId.get(member.id()), boss.id(), life))
 					{
-						team = null;
+						questers.add(member.id());
 					}
 				}
+				if ((boss.kind() != Kind.WORLD) && questers.isEmpty())
+				{
+					continue; // a quest's boss is fought only for a bot whose quest waits on it
+				}
+				final Point at = summoned ? boss.at() : host.where(boss); // a world boss that moves (Orfen) is followed; a summoned one appears where the script puts it
+				final Town town = life.catalog().nearestShoppingTown(at);
+				if (town == null)
+				{
+					continue;
+				}
+				final long arrive = now + _config.gatherMs() + travelMs(at, town);
+				final Sepulchers.Window window = (boss.kind() == Kind.SEPULCHER) ? Sepulchers.window(now, System.currentTimeMillis(), arrive) : null; // the script's entry minute is on the wall clock
+				final long entryAt = (window != null) ? window.entryAt() : arrive;
+				final long limitMs = (window != null) ? window.limitMs() : boss.limitMs();
+				final RaidPlanner.Params p = (entry == null) ? _config.planner() : GrandBossEntry.params(entry, _config.planner());
+				final RaidPlanner.Params params = (limitMs <= 0L) ? p : new RaidPlanner.Params(p.minSize(), p.maxSize(), p.minWinChance(), p.hitScale(), p.burst(), p.buffCap(), p.healSeconds(), Math.min(p.maxFightSeconds(), limitMs / 1000.0), p.skillSeconds(), p.clanWeight());
+				final java.util.function.LongUnaryOperator clanOf = id -> byId.containsKey(id) ? byId.get(id).getClanId() : 0L;
+				// shortcut: a sepulcher run is fought with the buffers' Member.buff on the whole team (RaidPlanner.fightWaves takes no host buff measure), so it waits on no measuring; upgrade with a fightWaves that takes Buffs.
+				final RaidPlanner.Buffs buffs = (candidates.isEmpty() || (boss.kind() == Kind.SEPULCHER)) ? null : host.buffs(boss, byId);
+				RaidPlanner.Team team = (boss.kind() == Kind.SEPULCHER) ? sepulcherTeam(boss, candidates, questers, byId, params) : (boss.kind() == Kind.WORLD) ? RaidPlanner.assemble(boss.planned(), candidates, params, clanOf, buffs) : questTeam(boss, candidates, questers, params, clanOf, buffs);
+				// The seat that pays for a leader-only item is the elected tank: one who cannot pay is passed over and the team is made again.
+				while ((team != null) && (entry != null) && entry.leaderOnly())
+				{
+					final long tank = leaderOf(team);
+					final ColdBot leader = byId.get(tank);
+					if ((leader == null) || GrandBossEntry.affords(entry, true, leader.getItems().held(entry.itemId()), leader.getAdena()))
+					{
+						break;
+					}
+					candidates.removeIf(m -> m.id() == tank);
+					team = RaidPlanner.assemble(boss.planned(), candidates, params, clanOf, buffs);
+				}
+				if (entry != null)
+				{
+					note(boss, team != null, (team == null) ? (candidates.size() + " of " + inLevel + " bots in its level window qualify (entry item owned or " + GrandBossEntry.ITEM_PRICE + " adena); no team of " + params.minSize() + " to " + params.maxSize() + " wins") : ("a team of " + team.members().size() + " goes, win chance " + Math.round(team.winChance() * 100.0) + "%"));
+				}
+				if ((team != null) && (window != null))
+				{
+					// The rooms start when the party is ready (start: max(rooms, arrive + prep)) but the hall puts it out at the window's end all the same: a
+					// party that gets ready late has that much less time, so the run is planned again on what is left, and must still fit after its own prep.
+					final long left = window.leftMs(readyAt(team, byId, arrive, host));
+					if (left < limitMs)
+					{
+						team = (left <= 0L) ? null : sepulcherTeam(boss, candidates, questers, byId, new RaidPlanner.Params(p.minSize(), p.maxSize(), p.minWinChance(), p.hitScale(), p.burst(), p.buffCap(), p.healSeconds(), Math.min(p.maxFightSeconds(), left / 1000.0), p.skillSeconds(), p.clanWeight()));
+						if ((team != null) && ((team.killSeconds() * 1000.0) > window.leftMs(readyAt(team, byId, arrive, host))))
+						{
+							team = null;
+						}
+					}
+				}
+				if ((team == null) || !host.settled(buffs, team))
+				{
+					continue; // the boss waits (or its team's buffs are still being measured)
+				}
+				start(boss, team, byId, at, now, arrive, entryAt, (window != null) ? window.roomsAt() : arrive, town, life, taken, host, null);
+				settle(switched, team, now, life); // after the start: if it threw, the finally puts them back
 			}
-			if ((team == null) || !host.settled(buffs, team))
+			finally
 			{
-				continue; // the boss waits (or its team's buffs are still being measured)
+				settle(switched, null, now, life); // the bots that did not go back to their subclass
 			}
-			start(boss, team, byId, at, now, arrive, entryAt, (window != null) ? window.roomsAt() : arrive, town, life, taken, host, null);
 		}
 	}
 
@@ -559,24 +577,66 @@ public final class RaidDirector
 		return !((!summoned && !_config.sync() && (_respawnAt.getOrDefault(boss.id(), 0L) > now)) || (_retryAt.getOrDefault(boss.id(), 0L) > now) || _raids.stream().anyMatch(raid -> raid.boss().id() == boss.id()) || (!summoned && _config.sync() && !host.open(boss)) || (summoned && !host.summonable(boss)));
 	}
 
-	/** @return the bots free to go against the boss, as team members (byId receives them by id) */
-	private List<RaidPlanner.Member> candidates(BossInfo boss, List<ColdBot> bots, ColdLife.Context life, Host host, Set<Long> taken, long now, Map<Long, ColdBot> byId)
+	/**
+	 * @param switched receives the bots on their subclass that are candidates on their main class: their rows are switched to it for the planning, and
+	 *            {@link #settle} switches them back unless their team goes
+	 * @return the bots free to go against the boss, as team members (byId receives them by id)
+	 */
+	private List<RaidPlanner.Member> candidates(BossInfo boss, List<ColdBot> bots, ColdLife.Context life, Host host, Set<Long> taken, long now, Map<Long, ColdBot> byId, List<ColdBot> switched)
 	{
 		final List<RaidPlanner.Member> candidates = new ArrayList<>();
 		for (ColdBot bot : bots)
 		{
-			if (taken.contains(bot.getId()) || (_cooldownUntil.getOrDefault(bot.getId(), 0L) > now) || bot.isHotLock() || ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !inRange(boss, bot.getLevel()))
+			if (taken.contains(bot.getId()) || (_cooldownUntil.getOrDefault(bot.getId(), 0L) > now) || bot.isHotLock())
 			{
 				continue;
 			}
-			final RaidPlanner.Member member = host.member(bot, boss, life);
-			if (member != null)
+			// A bot levelling its subclass goes on its main class when that is the one the boss wants (a good raid boss is worth more than its sub's hunt).
+			final boolean onMain = !inRange(boss, bot.getLevel()) && ColdLife.isHunting(bot.getActivity()) && ColdLife.mayRaidOnMain(bot, life) && inRange(boss, bot.getMainLevel()) && bot.switchClass();
+			if (onMain)
 			{
-				candidates.add(member);
-				byId.put(bot.getId(), bot);
+				switched.add(bot); // in the list at once: settle switches it back whatever happens below
 			}
+			final RaidPlanner.Member member = (ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !inRange(boss, bot.getLevel())) ? null : host.member(bot, boss, life);
+			if (member == null)
+			{
+				if (onMain)
+				{
+					switched.remove(bot);
+					bot.switchClass(); // back to its subclass: not a candidate on its main class either
+				}
+				continue;
+			}
+			candidates.add(member);
+			byId.put(bot.getId(), bot);
 		}
 		return candidates;
+	}
+
+	/**
+	 * The bots {@link #candidates} put on their main class: those in the team that goes stay on it (the switch is booked), the others go back to their
+	 * subclass as if nothing happened.
+	 * @param team the team that goes, or null
+	 */
+	static void settle(List<ColdBot> switched, RaidPlanner.Team team, long now, ColdLife.Context life)
+	{
+		final Set<Long> going = new HashSet<>();
+		if (team != null)
+		{
+			team.members().forEach(member -> going.add(member.id()));
+		}
+		for (ColdBot bot : switched)
+		{
+			if (going.contains(bot.getId()))
+			{
+				ColdLife.onMainForRaid(bot, now, life);
+			}
+			else
+			{
+				bot.switchClass();
+			}
+		}
+		switched.clear();
 	}
 
 	/**

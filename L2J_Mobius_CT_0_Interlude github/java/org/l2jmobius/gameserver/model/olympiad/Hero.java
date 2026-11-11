@@ -940,6 +940,33 @@ public class Hero
 		updateHeroes(false);
 	}
 	
+	/**
+	 * Living Population: claims the hero status for a cold bot's character that is not in the world, as {@link #claimHero(Player)} does for a
+	 * player at the Monument of Heroes (the clan's reputation, the diary, the stored record), without the player-only parts.
+	 * @param charId the character
+	 * @param clan its clan, or null
+	 */
+	public synchronized void claimHero(int charId, Clan clan)
+	{
+		if (!isUnclaimedHero(charId))
+		{
+			return; // a period roll (computeNewHeroes) or another claim got there first
+		}
+		
+		final StatSet hero = HEROES.get(charId);
+		hero.set(CLAIMED, true);
+		if ((clan != null) && (clan.getLevel() >= 5))
+		{
+			clan.addReputationScore(FeatureConfig.HERO_POINTS);
+		}
+		
+		setHeroGained(charId);
+		loadFights(charId);
+		loadDiary(charId);
+		HERO_MESSAGE.put(charId, "");
+		updateHeroes(false);
+	}
+	
 	public static Hero getInstance()
 	{
 		return SingletonHolder.INSTANCE;

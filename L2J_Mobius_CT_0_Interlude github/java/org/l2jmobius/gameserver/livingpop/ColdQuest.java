@@ -286,7 +286,7 @@ public final class ColdQuest
 	 * @param after quests that must be done first
 	 * @param classes the classes the script lets start it (empty: any)
 	 * @param gates the start conditions beyond level, race and class (side_gate: subclass>=N, noble, clan_level>=N, clan_leader, academy_pair, pk>=N,
-	 *            pet_level>=N, cabal_dawn, cabal_dusk, other:...), empty for none
+	 *            pet_level>=N, cabal_dawn, cabal_dusk, item:ID or item:IDxN (holds it), other:... (never met)), empty for none
 	 */
 	public record Side(int minLevel, int maxLevel, Set<String> races, int mage, boolean repeat, Set<Integer> after, Set<Integer> classes, Set<String> gates)
 	{
@@ -301,17 +301,38 @@ public final class ColdQuest
 		 */
 		public boolean allows(int level, String race, boolean mystic, int classId, IntPredicate done, int quest)
 		{
-			return gatesOpen() && (classes.isEmpty() || classes.contains(classId)) && (level >= minLevel) && (level <= maxLevel) && (races.isEmpty() || races.contains(race)) && ((mage < 0) || ((mage == 1) == mystic)) && (repeat || !done.test(quest)) && after.stream().allMatch(done::test);
+			return allows(level, race, mystic, classId, done, quest, gate -> false);
 		}
 
 		/**
-		 * @return whether a bot meets the side gates: none of them can be met yet, so only a quest without gates opens.
-		 *         shortcut: every gate is false: bots have no subclass, noble, academy, PK, pet level or Seven Signs state, and this branch keeps no clan
-		 *         data for clan_level>=N / clan_leader; upgrade by reading the bot's clan (and the other states) here once they exist
+		 * As {@link #allows(int, String, boolean, int, IntPredicate, int)}, with the bot's side gates.
+		 * @param gate whether the bot meets one gate (an {@code other:} gate is never met)
 		 */
+		public boolean allows(int level, String race, boolean mystic, int classId, IntPredicate done, int quest, java.util.function.Predicate<String> gate)
+		{
+			return gatesOpen(gate) && (classes.isEmpty() || classes.contains(classId)) && (level >= minLevel) && (level <= maxLevel) && (races.isEmpty() || races.contains(race)) && ((mage < 0) || ((mage == 1) == mystic)) && (repeat || !done.test(quest)) && after.stream().allMatch(done::test);
+		}
+
+		/**
+		 * @param gate whether the bot meets one gate
+		 * @return whether it meets every side gate ({@code other:} gates, prose for the hand-folded cases, never)
+		 */
+		public boolean gatesOpen(java.util.function.Predicate<String> gate)
+		{
+			for (String g : gates)
+			{
+				if (g.startsWith("other:") || !gate.test(g))
+				{
+					return false;
+				}
+			}
+			return true;
+		}
+
+		/** @return whether the quest opens with no gate at all */
 		public boolean gatesOpen()
 		{
-			return gates.isEmpty();
+			return gatesOpen(gate -> false);
 		}
 	}
 
@@ -398,13 +419,13 @@ public final class ColdQuest
 
 		/**
 		 * Takes quests out of the runner (quests.ini set to False): a class change that needs one runs on the flat quest timer, a pet quest is not taken.
-		 * @param off the quest numbers as the scripts have them (419 also takes out the per-race plans 41900-41904)
+		 * @param off the quest numbers as the scripts have them (419 also takes out the per-race plans 41900-41904, 373 the noblesse path's 37301-37302)
 		 */
 		public void disable(Set<Integer> off)
 		{
 			for (int q : Set.copyOf(_plans.keySet()))
 			{
-				if (off.contains(q) || ((q >= 41900) && (q <= 41904) && off.contains(419)))
+				if (off.contains(q) || ((q >= 41900) && (q <= 41904) && off.contains(419)) || ((q >= 37301) && (q <= 37302) && off.contains(373)))
 				{
 					_plans.remove(q);
 					_timers.put(q, "off in quests.ini");

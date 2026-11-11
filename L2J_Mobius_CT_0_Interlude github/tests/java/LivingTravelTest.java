@@ -42,6 +42,9 @@ import org.l2jmobius.gameserver.livingpop.ClanLife;
 import org.l2jmobius.gameserver.livingpop.ColdFishing;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
+import org.l2jmobius.gameserver.livingpop.ColdHeroes;
+import org.l2jmobius.gameserver.livingpop.ColdOlympiad;
+import org.l2jmobius.gameserver.livingpop.HotOlympiad;
 import org.l2jmobius.gameserver.livingpop.ColdCursed;
 import org.l2jmobius.gameserver.livingpop.ColdQuest;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
@@ -88,6 +91,7 @@ import org.l2jmobius.gameserver.livingpop.BotParties;
 import org.l2jmobius.gameserver.livingpop.LivingSupplies;
 import org.l2jmobius.gameserver.livingpop.ZoneCombat;
 import org.l2jmobius.gameserver.livingpop.SkillPlanner;
+import org.l2jmobius.gameserver.livingpop.Subclasses;
 import org.l2jmobius.gameserver.livingpop.SupplyPlanner;
 import org.l2jmobius.gameserver.livingpop.TravelConfig;
 import org.l2jmobius.gameserver.livingpop.TravelLeg;
@@ -192,6 +196,10 @@ public class LivingTravelTest
 		testClassChange();
 		testColdQuest();
 		testColdQuestShortcuts();
+		testNoblessePath();
+		testColdOlympiad();
+		testHotOlympiad();
+		testColdHeroes();
 		testSideQuestPicking();
 		testSideQuestReview();
 		testPetQuest();
@@ -4708,6 +4716,340 @@ public class LivingTravelTest
 	}
 
 	/** The three shortcuts of the quest runner fixed together: quest experience levels the bot, a far NPC costs the walk, Q402's SP follows its coins. */
+	/** Subclasses by the village masters' rules, the row's two classes, and the noblesse path (Q234, Q373, Q235, a subclass, the Possessor quests). */
+	/** The Monument's weapons as the gear rules read them (type, hands, magic), and the pieces a hero swaps. */
+	private static final Map<Integer, LivingGear.Piece> HERO_PIECES = new HashMap<>();
+	static
+	{
+		for (Object[] row : new Object[][]
+		{
+			{ 6611, "Infinity Blade", "SWORD", false, false }, { 6612, "Infinity Cleaver", "SWORD", false, true }, { 6613, "Infinity Axe", "BLUNT", false, false },
+			{ 6614, "Infinity Rod", "BLUNT", true, false }, { 6615, "Infinity Crusher", "BLUNT", false, true }, { 6616, "Infinity Scepter", "BLUNT", true, true },
+			{ 6617, "Infinity Stinger", "DAGGER", false, false }, { 6618, "Infinity Fang", "DUALFIST", false, true }, { 6619, "Infinity Bow", "BOW", false, true },
+			{ 6620, "Infinity Wing", "DUAL", false, true }, { 6621, "Infinity Spear", "POLE", false, true }
+		})
+		{
+			final boolean magic = (Boolean) row[3];
+			HERO_PIECES.put((Integer) row[0], weapon((Integer) row[0], (String) row[1], 5, (String) row[2], magic, (Boolean) row[4], magic ? 169 : 379, magic ? 379 : 169, 0L));
+		}
+		HERO_PIECES.put(50, weapon(50, "Shop Sword", 4, "SWORD", false, false, 300, 100, 5000L));
+		HERO_PIECES.put(51, weapon(51, "Shop Great Sword", 4, "SWORD", false, true, 320, 100, 5000L));
+		HERO_PIECES.put(52, weapon(52, "Better Sword", 5, "SWORD", false, false, 500, 100, 5000L));
+		HERO_PIECES.put(53, armor(53, "Shield", LivingGear.Kind.SHIELD, "NONE", false, 200, 0, 3000L));
+	}
+
+	private static void testColdHeroes()
+	{
+		final LivingGear.Items items = HERO_PIECES::get;
+		check("a sword and shield class takes the Infinity Blade", ColdHeroes.pick(new LivingGear.Fit("HEAVY", Set.of("SWORD", "BLUNT"), false, true, 1), items) == 6611);
+		check("a two-handed sword class takes the Cleaver", ColdHeroes.pick(new LivingGear.Fit("HEAVY", Set.of("SWORD"), false, false, 2), items) == 6612);
+		check("a blunt one-hander takes the Axe, a mage with a rod the Rod, a mage with a staff the Scepter", (ColdHeroes.pick(new LivingGear.Fit("LIGHT", Set.of("BLUNT"), false, true, 1), items) == 6613) && (ColdHeroes.pick(new LivingGear.Fit("MAGIC", Set.of("BLUNT"), true, true, 1), items) == 6614) && (ColdHeroes.pick(new LivingGear.Fit("MAGIC", Set.of("BLUNT"), true, false, 2), items) == 6616));
+		check("dagger, bow, spear, dual fists and dual swords take their own", (ColdHeroes.pick(new LivingGear.Fit("LIGHT", Set.of("DAGGER"), false, false, 1), items) == 6617) && (ColdHeroes.pick(new LivingGear.Fit("LIGHT", Set.of("BOW"), false, false, 2), items) == 6619) && (ColdHeroes.pick(new LivingGear.Fit("HEAVY", Set.of("POLE"), false, false, 2), items) == 6621) && (ColdHeroes.pick(new LivingGear.Fit("LIGHT", Set.of("DUALFIST"), false, false, 2), items) == 6618) && (ColdHeroes.pick(new LivingGear.Fit("LIGHT", Set.of("DUAL"), false, false, 2), items) == 6620));
+		check("a class none of them fits takes none", ColdHeroes.pick(new LivingGear.Fit("HEAVY", Set.of("RAPIER"), false, false, 1), items) == 0);
+		final LivingGear.Fit knight = new LivingGear.Fit("HEAVY", Set.of("SWORD"), false, true, 1);
+		final Map<LivingGear.Slot, Integer> gear = new java.util.EnumMap<>(LivingGear.Slot.class);
+		gear.put(LivingGear.Slot.WEAPON, 50);
+		gear.put(LivingGear.Slot.SHIELD, 53);
+		final List<Integer> removed = new ArrayList<>();
+		check("a hero puts the weapon on and the old one comes off", (ColdHeroes.wear(gear, knight, items, removed) != null) && (gear.get(LivingGear.Slot.WEAPON) == 6611) && removed.equals(List.of(50)) && (gear.get(LivingGear.Slot.SHIELD) == 53));
+		check("it does not take a second one", ColdHeroes.wear(gear, knight, items, new ArrayList<>()) == null);
+		check("a better shop weapon does not replace it", LivingGear.target(gear, HERO_PIECES.get(52), knight, 80, items) == null);
+		final Map<LivingGear.Slot, Integer> plain = new java.util.EnumMap<>(LivingGear.Slot.class);
+		plain.put(LivingGear.Slot.WEAPON, 50);
+		check("without it a better weapon is still taken", LivingGear.target(plain, HERO_PIECES.get(52), knight, 80, items) == LivingGear.Slot.WEAPON);
+		final Map<LivingGear.Slot, Integer> great = new java.util.EnumMap<>(LivingGear.Slot.class);
+		great.put(LivingGear.Slot.WEAPON, 6612);
+		great.put(LivingGear.Slot.SHIELD, 53);
+		check("when the period ends the weapon goes and nothing else", ColdHeroes.strip(gear) && !gear.containsKey(LivingGear.Slot.WEAPON) && (gear.get(LivingGear.Slot.SHIELD) == 53) && !ColdHeroes.strip(gear) && ColdHeroes.strip(great));
+		final ColdLife.GearShop shop = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return items;
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return knight;
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return List.of();
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return true;
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return 10;
+			}
+		};
+		final ColdBot hero = bot(80, "Z", 0L, 0L, 0L, 0);
+		hero.setGear("weapon:50,shield:53");
+		check("an unclaimed hero changes nothing yet", (ColdHeroes.sync(hero, ColdHeroes.UNCLAIMED, shop) == null) && "weapon:50,shield:53".equals(hero.getGear()));
+		final String took = ColdHeroes.sync(hero, ColdHeroes.HERO, shop);
+		check("a claimed hero wears the weapon and keeps the old one in its bag to sell", (took != null) && took.contains("Infinity Blade") && "weapon:6611,shield:53".equals(hero.getGear()) && (hero.getItems().held().getOrDefault(50, 0L) == 1L));
+		check("the weapon's grade raises its gear tier", hero.getGearTier() == LivingGear.tierFor(5, 10));
+		check("no second weapon on the next pass", ColdHeroes.sync(hero, ColdHeroes.HERO, shop) == null);
+		check("a bot that is no hero any more loses it", (ColdHeroes.sync(hero, ColdHeroes.NONE, shop) != null) && "shield:53".equals(hero.getGear()) && (ColdHeroes.sync(hero, ColdHeroes.NONE, shop) == null));
+		final Random dice = new Random(3);
+		final long due = ColdHeroes.nextShout(1000L, 120_000L, dice);
+		check("the shared beat: the first call only sets it, then one speaker per beat", !ColdHeroes.shoutDue(1000L, 120_000L, new Random(5)) && !ColdHeroes.shoutDue(1500L, 120_000L, new Random(5)) && ColdHeroes.shoutDue(1000L + 200_000L, 120_000L, new Random(5)) && !ColdHeroes.shoutDue(1000L + 200_001L, 120_000L, new Random(5)));
+		check("a shout comes 0.6 to 1.4 gaps on, with a line", (due >= (1000L + 72_000L)) && (due <= (1000L + 168_000L)) && !ColdHeroes.shoutLine(dice).isBlank());
+	}
+
+	private static void testHotOlympiad()
+	{
+		check("a sign-up takes the pick when it has the points, a class match only below 5 points, none below 3", (ColdOlympiad.matchKind(9, true) == ColdOlympiad.MatchKind.CLASSED) && (ColdOlympiad.matchKind(9, false) == ColdOlympiad.MatchKind.NON_CLASSED) && (ColdOlympiad.matchKind(4, false) == ColdOlympiad.MatchKind.CLASSED) && (ColdOlympiad.matchKind(2, true) == ColdOlympiad.MatchKind.NONE));
+		check("a hot bot signs up only as a free noble hunting on its main class, alive, not already signed up", HotOlympiad.maySignUp(true, false, true, true, false, false, false, false) && !HotOlympiad.maySignUp(false, false, true, true, false, false, false, false) && !HotOlympiad.maySignUp(true, true, true, true, false, false, false, false) && !HotOlympiad.maySignUp(true, false, false, true, false, false, false, false) && !HotOlympiad.maySignUp(true, false, true, false, false, false, false, false) && !HotOlympiad.maySignUp(true, false, true, true, true, false, false, false));
+		check("a hot bot in a party, on a player's autopilot, or kept cold by the model (raid, siege, clan quest) does not sign up", !HotOlympiad.maySignUp(true, false, true, true, false, true, false, false) && !HotOlympiad.maySignUp(true, false, true, true, false, false, true, false) && !HotOlympiad.maySignUp(true, false, true, true, false, false, false, true));
+		check("a queued bot leaves the queue when dead, at 80% of its bag, or when its wait is over, and otherwise holds", (HotOlympiad.queueAction(true, 10, 100, 0L) == HotOlympiad.QueueAction.LEAVE) && (HotOlympiad.queueAction(false, 80, 100, 0L) == HotOlympiad.QueueAction.LEAVE) && (HotOlympiad.queueAction(false, 79, 100, 0L) == HotOlympiad.QueueAction.HOLD) && (HotOlympiad.queueAction(false, 10, 100, HotOlympiad.MAX_QUEUE_MS) == HotOlympiad.QueueAction.LEAVE) && (HotOlympiad.queueAction(false, 10, 100, 1L) == HotOlympiad.QueueAction.HOLD));
+		check("a bot stays hot in a game until the cap and while queued within the wait, and not once idle", HotOlympiad.holdsHot(HotOlympiad.Stage.IN_GAME, 0L, HotOlympiad.MAX_GAME_MS - 1L) && !HotOlympiad.holdsHot(HotOlympiad.Stage.IN_GAME, 0L, HotOlympiad.MAX_GAME_MS) && HotOlympiad.holdsHot(HotOlympiad.Stage.QUEUED, 1L, 0L) && !HotOlympiad.holdsHot(HotOlympiad.Stage.QUEUED, HotOlympiad.MAX_QUEUE_MS, 0L) && !HotOlympiad.holdsHot(HotOlympiad.Stage.IDLE, 0L, 0L));
+		check("cooling is refused in a game until the cap, takes a queued bot off the queue first, and goes on otherwise", (HotOlympiad.coolAction(HotOlympiad.Stage.IN_GAME, 0L) == HotOlympiad.CoolAction.REFUSE) && (HotOlympiad.coolAction(HotOlympiad.Stage.IN_GAME, HotOlympiad.MAX_GAME_MS) == HotOlympiad.CoolAction.COOL) && (HotOlympiad.coolAction(HotOlympiad.Stage.QUEUED, 0L) == HotOlympiad.CoolAction.UNREGISTER_FIRST) && (HotOlympiad.coolAction(HotOlympiad.Stage.IDLE, 0L) == HotOlympiad.CoolAction.COOL));
+		check("a character out of the world is in the game's teleport for 2 minutes, then gone", HotOlympiad.teleportGrace(119_999L) && !HotOlympiad.teleportGrace(HotOlympiad.TELEPORT_GRACE_MS));
+		final ColdBot winner = bot(80, "zone", 1000L, 0L, 0L, 0);
+		final long took = HotOlympiad.takeTokens(winner, 13722, 3L) + HotOlympiad.takeTokens(winner, 13722, 0L);
+		final ColdBot staged = bot(80, "zone", 1000L, 0L, 0L, 100);
+		staged.setY(200);
+		staged.setZ(-300);
+		staged.setSimHp(55.0);
+		staged.setSimMp(66.0);
+		final HotOlympiad.Place place = HotOlympiad.Place.of(staged);
+		staged.setLevel(81);
+		staged.setAdena(5000L);
+		staged.setX(-114000);
+		staged.setSimHp(-1.0);
+		staged.setSimMp(1.0);
+		place.restore(staged);
+		check("after a shutdown capture in a game the row keeps its place and last known health, and the level and adena captured stay", (staged.getX() == 100) && (staged.getY() == 200) && (staged.getZ() == -300) && (staged.getSimHp() == 55.0) && (staged.getSimMp() == 66.0) && (staged.getLevel() == 81) && (staged.getAdena() == 5000L));
+		check("the winner's tokens the live character holds go into the row's bag, none when it holds none", (took == 3L) && (winner.getItems().carried().getOrDefault(13722, 0L) == 3L));
+	}
+
+	private static void testColdOlympiad()
+	{
+		check("a match moves the smaller points over 3 (class) or 5, capped", (ColdOlympiad.pointDiff(18, 30, true, 10) == 6) && (ColdOlympiad.pointDiff(18, 30, false, 10) == 3) && (ColdOlympiad.pointDiff(90, 60, true, 10) == 10) && (ColdOlympiad.pointDiff(2, 50, false, 10) == 0));
+		final ColdOlympiad.Duelist strong = new ColdOlympiad.Duelist(200.0, 4000.0, 0.0);
+		final ColdOlympiad.Duelist weak = new ColdOlympiad.Duelist(100.0, 4000.0, 0.0);
+		check("twice as fast a killer wins four times in five", Math.abs(ColdOlympiad.winChance(strong, weak) - 0.8) < 1e-9);
+		check("equal duelists are even", Math.abs(ColdOlympiad.winChance(weak, weak) - 0.5) < 1e-9);
+		// The 4.0 duel: both bots' measured numbers on a reference boss, fought both ways as a siege clash.
+		{
+			final RaidPlanner.Params d = RaidPlanner.Params.defaults();
+			final RaidPlanner.Params duel = new RaidPlanner.Params(1, 1, d.minWinChance(), d.hitScale(), d.burst(), d.buffCap(), d.healSeconds(), 360.0, d.skillSeconds(), d.clanWeight());
+			final RaidPlanner.Member hard = new RaidPlanner.Member(1, RaidPlanner.Seat.DAMAGE, 3000.0, 1500.0, 800.0, 0.0, 1.0);
+			final RaidPlanner.Member soft = new RaidPlanner.Member(2, RaidPlanner.Seat.DAMAGE, 1200.0, 1500.0, 800.0, 0.0, 1.0);
+			int hardWins = 0;
+			int evenWins = 0;
+			final Random dice = new Random(5);
+			for (int i = 0; i < 400; i++)
+			{
+				hardWins += (ColdOlympiad.duel(hard, soft, 800.0, 600.0, duel, dice) > 0) ? 1 : 0;
+				evenWins += (ColdOlympiad.duel(hard, new RaidPlanner.Member(3, RaidPlanner.Seat.DAMAGE, 3000.0, 1500.0, 800.0, 0.0, 1.0), 800.0, 600.0, duel, dice) > 0) ? 1 : 0;
+			}
+			check("on 4.0 the harder hitter wins most duels (" + hardWins + "/400)", hardWins > 320);
+			check("on 4.0 equal duelists are about even (" + evenWins + "/400)", (evenWins > 150) && (evenWins < 250));
+			final RaidPlanner.Member healer = new RaidPlanner.Member(6, RaidPlanner.Seat.HEALER, 3000.0, 1500.0, 800.0, 200.0, 1.0);
+			int healerWins = 0;
+			for (int i = 0; i < 400; i++)
+			{
+				healerWins += (ColdOlympiad.duel(healer, hard, 800.0, 600.0, duel, dice) > 0) ? 1 : 0;
+			}
+			check("its own heal keeps a duelist up: a healer that hits as hard wins most (" + healerWins + "/400)", healerWins > 220);
+			final RaidPlanner.Member idle = new RaidPlanner.Member(4, RaidPlanner.Seat.DAMAGE, 0.0, 4000.0, 800.0, 0.0, 1.0);
+			check("two duelists that cannot kill each other in the time draw", ColdOlympiad.duel(idle, new RaidPlanner.Member(5, RaidPlanner.Seat.DAMAGE, 0.0, 4000.0, 800.0, 0.0, 1.0), 800.0, 600.0, duel, dice) == 0);
+		}
+		final ColdOlympiad.Duelist healer = new ColdOlympiad.Duelist(20.0, 4000.0, 150.0);
+		check("one that outheals the other's damage never loses to it", ColdOlympiad.winChance(healer, weak) == 1.0);
+		check("neither killing the other in the time: equal damage is a draw, more damage wins", (ColdOlympiad.outcome(new ColdOlympiad.Duelist(5.0, 4000.0, 0.0), new ColdOlympiad.Duelist(5.0, 4000.0, 0.0), 360.0, new java.util.Random(1)) == 0) && (ColdOlympiad.outcome(new ColdOlympiad.Duelist(8.0, 4000.0, 0.0), new ColdOlympiad.Duelist(5.0, 4000.0, 0.0), 360.0, new java.util.Random(1)) == 1));
+		check("two healers who outheal each other: the one dealing more damage wins", ColdOlympiad.outcome(new ColdOlympiad.Duelist(30.0, 4000.0, 50.0), new ColdOlympiad.Duelist(20.0, 4000.0, 40.0), 360.0, new java.util.Random(1)) == 1);
+		check("only one able to kill in the time wins", ColdOlympiad.outcome(new ColdOlympiad.Duelist(5.0, 4000.0, 0.0), new ColdOlympiad.Duelist(100.0, 4000.0, 0.0), 360.0, new java.util.Random(1)) == -1);
+		check("a draw costs each its own points over 5, capped", (ColdOlympiad.drawLoss(18, 10) == 3) && (ColdOlympiad.drawLoss(80, 10) == 10) && (ColdOlympiad.drawLoss(4, 10) == 0));
+		boolean interestInRange = true;
+		for (long id = 1L; id <= 500L; id++)
+		{
+			final double i = ColdOlympiad.interest(id);
+			interestInRange &= (i >= 0.1) && (i <= 0.4) && (i == ColdOlympiad.interest(id));
+		}
+		check("a bot's sign-up chance is stable, 0.1 to 0.4", interestInRange);
+		final List<ColdOlympiad.Entrant> entrants = new ArrayList<>();
+		for (long id = 1L; id <= 40L; id++)
+		{
+			entrants.add(new ColdOlympiad.Entrant(id, (int) (88 + (id % 4)), (id == 1L) ? 2 : (id == 2L) ? 4 : 18));
+		}
+		final List<ColdOlympiad.Pairing> pairs = ColdOlympiad.pair(entrants, new java.util.Random(7));
+		final Set<Long> seen = new HashSet<>();
+		boolean rules = !pairs.isEmpty();
+		for (ColdOlympiad.Pairing pair : pairs)
+		{
+			rules &= seen.add(pair.a().botId()) && seen.add(pair.b().botId());
+			rules &= !pair.classed() || (pair.a().classId() == pair.b().classId());
+			rules &= pair.classed() ? ((pair.a().points() >= 3) && (pair.b().points() >= 3)) : ((pair.a().points() >= 5) && (pair.b().points() >= 5));
+		}
+		check("pairs: each bot once, class matches within a class, the stock minimum points", rules && !seen.contains(1L) && (seen.size() >= 32));
+	}
+
+	private static void testNoblessePath() throws Exception
+	{
+		final Set<Integer> gladiator = Subclasses.allowed(2, "Human");
+		check("a Gladiator may take a Warcryer or a Prophet, never its own class, an Overlord or a Warsmith", gladiator.contains(52) && gladiator.contains(17) && !gladiator.contains(2) && !gladiator.contains(51) && !gladiator.contains(57));
+		final Set<Integer> templeKnight = Subclasses.allowed(99, "Elf");
+		check("an Eva's Templar takes no dark elf class and no other knight", !templeKnight.contains(20) && !templeKnight.contains(5) && !templeKnight.contains(34) && !templeKnight.contains(43) && templeKnight.contains(52) && templeKnight.contains(30));
+		int warcryers = 0;
+		for (long id = 1L; id <= 1000L; id++)
+		{
+			final int pick = Subclasses.pick(88, "Human", false, false, id);
+			check("a pick is allowed and the same every time", gladiator.contains(pick) && (pick == Subclasses.pick(88, "Human", false, false, id)));
+			warcryers += (pick == 52) ? 1 : 0;
+		}
+		check("about half the fighters take a Warcryer (" + warcryers + " of 1000)", (warcryers > 430) && (warcryers < 570));
+
+		final ColdBot bot = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		bot.setClassId(88);
+		bot.setGear("weapon:13,chest:24");
+		bot.setSkills("1:1,2:2");
+		bot.setGearTier(5);
+		bot.setShotItem(1467);
+		bot.setSoulshots(4000L);
+		bot.setArrows(1345, 900L);
+		check("a subclass starts at 40 with nothing learned and no gear, the main class put aside", bot.addSubClass(52) && bot.isOnSub() && (bot.getClassId() == 52) && (bot.getLevel() == 40) && "".equals(bot.getGear()) && "".equals(bot.getSkills()) && (bot.getMainLevel() == 76) && !bot.addSubClass(17));
+		bot.setLevel(55);
+		final ColdBot reloaded = bot(1, "Near Woods", 0L, 0L, 0L, 5000);
+		reloaded.setStatsJson(bot.getStatsJson());
+		check("the subclass and the class put aside survive a restart", (reloaded.getSubClass() == 52) && reloaded.isOnSub() && (reloaded.getMainLevel() == 76));
+		check("switching back restores the main class as it was", bot.switchClass() && !bot.isOnSub() && (bot.getClassId() == 88) && (bot.getLevel() == 76) && "weapon:13,chest:24".equals(bot.getGear()) && "1:1,2:2".equals(bot.getSkills()) && (bot.getSubLevel() == 55));
+		check("each class keeps its own shots and arrows", (bot.getShotItem() == 1467) && (bot.getSoulshots() == 4000L) && (bot.getArrows() == 900L) && bot.switchClass() && (bot.getSoulshots() == 0L) && (bot.getArrowItem() == 0) && bot.switchClass() && (bot.getSoulshots() == 4000L) && (bot.getArrowItem() == 1345));
+		final ColdBot.ClassRecord older = ColdBot.ClassRecord.decode("88/76/0/0/-/weapon:13");
+		check("a class record saved before (6 fields) still reads, with no tier, shots or arrows", (older != null) && (older.level() == 76) && (older.gearTier() == 0) && (older.shots() == 0L) && (ColdBot.ClassRecord.decode(older.encode()) != null));
+		check("each class keeps its own gear tier", (bot.getGearTier() == 5) && bot.switchClass() && (bot.getGearTier() == 0) && bot.switchClass() && (bot.getGearTier() == 5));
+
+		// The path on the real quest data.
+		final ColdQuest.Data data = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
+		ColdQuest.loadPlans(data, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null);
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
+		final ColdLife.Context context = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, null, null, null, null, data, 80);
+		final ColdBot path = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		path.setClassId(88);
+		path.setRace("Human");
+		path.addQuestDone(ColdLife.Q_FATE);
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		final long at = 10_000_000L;
+		check("after Fate's Whisper it goes to Q373's urn for Pure Silver", ColdLife.noblessePath(path, at, context, log) && path.getSideRun().startsWith(ColdLife.Q_PURE_SILVER + ""));
+		path.setSideRun(null);
+		path.getItems().takeIn(6320, 1L);
+		check("with the Pure Silver it takes Mimir's Elixir", ColdLife.noblessePath(path, at, context, log) && path.getSideRun().startsWith(ColdLife.Q_MIMIR + ""));
+		path.setSideRun(null);
+		path.addQuestDone(ColdLife.Q_MIMIR);
+		check("then Q373's Lunargent and Hellfire Oil, on its main class", ColdLife.noblessePath(path, at, context, log) && path.getSideRun().startsWith(ColdLife.Q_REAGENTS + "") && !path.isOnSub());
+		path.setSideRun(null);
+		path.getItems().takeIn(6029, 5L);
+		path.getItems().takeIn(6033, 1L);
+		check("then a subclass", ColdLife.noblessePath(path, at, context, log) && path.isOnSub() && (path.getLevel() == 40) && log.stream().anyMatch(e -> e.text().startsWith("Takes the subclass ")));
+		check("it levels the subclass to 50 before Q241", !ColdLife.noblessePath(path, at, context, log) && (path.getSideRun() == null));
+		path.setLevel(50);
+		check("at 50 it takes Possessor of a Precious Soul 1", ColdLife.noblessePath(path, at, context, log) && path.getSideRun().startsWith("241"));
+		check("a subclass takes no class change", !ColdLife.classChangePending(path, context));
+		path.setSideRun(null);
+		path.setNoble(true);
+		check("a noble goes back to its main class", ColdLife.noblessePath(path, at, context, log) && !path.isOnSub() && (path.getLevel() == 76) && (path.getClassId() == 88));
+		check("a bot on its subclass stays cold", path.switchClass() && ColdLife.staysCold(path, context) && path.switchClass() && !path.isOnSub());
+		final ColdBot early = bot(74, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		early.setClassId(88);
+		check("below 75 the path waits", !ColdLife.noblessePath(early, at, context, log) && (early.getSideRun() == null));
+		ColdLife.setNoblessePath(true, true);
+		final ColdBot quick = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		quick.setClassId(88);
+		quick.getItems().takeIn(6029, 5L);
+		quick.getItems().takeIn(6033, 1L);
+		check("with AltSubClassWithoutQuests the subclass needs no Q234 or Q235", ColdLife.noblessePath(quick, at, context, log) && quick.isOnSub());
+		ColdLife.setNoblessePath(true, false);
+
+		// Its class changes only in town, and it never stays on its subclass with the way closed.
+		check("out of town it does not switch class", quick.switchClass() && !ColdLife.noblessePath(quick, at, context, log, false) && !quick.isOnSub());
+		check("on its main class with nothing else to do it goes back to levelling its subclass at once", ColdLife.noblessePath(quick, at + 1L, context, log, true) && quick.isOnSub() && (quick.getClassSince() == (at + 1L)) && log.stream().anyMatch(e -> e.text().contains("nothing needs its main class now")));
+		check("on its subclass it stays there", !ColdLife.noblessePath(quick, at + (100 * 3_600_000L), context, log, true) && quick.isOnSub());
+		final ColdBot shared = bot(1, "Near Woods", 0L, 0L, 0L, 5000);
+		shared.setStatsJson(quick.getStatsJson());
+		check("the time it switched survives a restart", shared.getClassSince() == (at + 1L));
+		quick.setClanId(7);
+		ColdLife.setSiegeSoon(clan -> clan == 7);
+		check("away from town its clan's siege does not switch it", !ColdLife.noblessePath(quick, at + 2L, context, log, false) && quick.isOnSub());
+		check("in town its clan's siege takes it to its main class", ColdLife.noblessePath(quick, at + 2L, context, log, true) && !quick.isOnSub() && log.stream().anyMatch(e -> e.text().contains("for its clan's siege")));
+		check("it stays on its main class while the siege is on", !ColdLife.noblessePath(quick, at + 3L, context, log, true) && !quick.isOnSub());
+		ColdLife.setSiegeSoon(null);
+		check("and goes back to its subclass after", ColdLife.noblessePath(quick, at + 4L, context, log, true) && quick.isOnSub());
+		quick.setClanId(0);
+		check("with no siege a bot on its subclass may still be taken to a raid on its main class", ColdLife.mayRaidOnMain(quick, context) && !ColdLife.mayRaidOnMain(early, context));
+		ColdLife.setNoblessePath(false, false);
+		check("with the path switched off a bot on its subclass goes back to its main class", ColdLife.noblessePath(quick, at, context, log, true) && !quick.isOnSub() && log.stream().anyMatch(e -> e.text().contains("the way to noblesse on its subclass is closed")));
+		check("and does not go back to the subclass", !ColdLife.noblessePath(quick, at, context, log, true) && !quick.isOnSub());
+		ColdLife.setNoblessePath(true, false);
+		// It takes its subclass only when it can buy the subclass's gear: never levels it weaponless.
+		final ColdLife.Context geared = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, gearContext().gear(), null, null, null, data, 80);
+		ColdLife.setNoblessePath(true, true);
+		final ColdBot poor = bot(76, "Near Woods", 1000L, 10L, 2L, 5000);
+		poor.setClassId(88);
+		poor.setTown("Alpha");
+		poor.setGear("weapon:13,chest:22,legs:23");
+		poor.getItems().takeIn(6029, 5L);
+		poor.getItems().takeIn(6033, 1L);
+		check("too poor for its subclass's gear it stays on its main class", !ColdLife.noblessePath(poor, at, geared, log, true) && (poor.getSubClass() == 0));
+		poor.setAdena(50_000_000L);
+		check("once it can buy it, it takes the subclass", ColdLife.noblessePath(poor, at, geared, log, true) && poor.isOnSub());
+		ColdLife.setNoblessePath(true, false);
+		final ColdQuest.Data trimmed = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
+		ColdQuest.loadPlans(trimmed, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null);
+		trimmed.disable(Set.of(241, 373));
+		check("Q373 off in quests.ini takes the path's Q373 parts out too", (trimmed.plan(ColdLife.Q_PURE_SILVER) == null) && (trimmed.plan(ColdLife.Q_REAGENTS) == null) && (data.plan(ColdLife.Q_PURE_SILVER) != null));
+		final ColdLife.Context trimmedContext = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, null, null, null, null, trimmed, 80);
+		check("with a Possessor quest off a bot on its subclass goes back to its main class", quick.switchClass() && quick.isOnSub() && ColdLife.noblessePath(quick, at, trimmedContext, log, true) && !quick.isOnSub());
+		quick.switchClass();
+		quick.setSideRun(new ColdQuest.State(List.of(241), 0, new HashMap<>()).encode());
+		ColdLife.progressSideQuest(quick, 0L, trimmedContext, log, true);
+		check("a side quest under way on the subclass does not hold it there once the way is closed", !quick.isOnSub() && (quick.getSideRun() == null));
+		Subclasses.setStartLevel(45);
+		final ColdBot later = bot(76, "Near Woods", 0L, 10L, 2L, 5000);
+		later.setClassId(88);
+		check("a subclass starts at the server's BaseSubclassLevel", later.addSubClass(52) && (later.getLevel() == 45));
+		Subclasses.setStartLevel(Subclasses.START_LEVEL);
+		final ColdBot crafter = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		crafter.setClassId(118);
+		crafter.getItems().takeIn(6029, 5L);
+		crafter.getItems().takeIn(6033, 1L);
+		ColdLife.setNoblessePath(true, true);
+		check("a crafter never takes a subclass", !ColdLife.noblessePath(crafter, at, context, log, true) && (crafter.getSubClass() == 0));
+		ColdLife.setNoblessePath(true, false);
+		final ColdQuest.Data noBarakiel = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
+		ColdQuest.loadPlans(noBarakiel, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null);
+		noBarakiel.disable(Set.of(246));
+		final ColdLife.Context noBarakielContext = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, null, null, null, null, noBarakiel, 80);
+		final ColdBot unspent = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		unspent.setClassId(88);
+		unspent.setRace("Human");
+		check("with a later Possessor quest closed it does not start Fate's Whisper", !ColdLife.noblessePath(unspent, at, noBarakielContext, log, true) && (unspent.getSideRun() == null));
+		final ColdBot homeward = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		homeward.setClassId(88);
+		homeward.addSubClass(52);
+		homeward.setNoble(true);
+		ColdLife.setNoblessePath(false, false);
+		check("a noble on its subclass goes back to its main class with the path switched off", ColdLife.noblessePath(homeward, at, context, log, true) && !homeward.isOnSub());
+		ColdLife.setNoblessePath(true, false, false);
+		final ColdBot none = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		none.setClassId(88);
+		none.getItems().takeIn(6029, 5L);
+		none.getItems().takeIn(6033, 1L);
+		check("with MaxSubclass 0 no bot takes a subclass or its quests", !ColdLife.noblessePath(none, at, context, log) && (none.getSubClass() == 0) && (none.getSideRun() == null));
+		ColdLife.setNoblessePath(true, false, true);
+	}
+
 	private static void testColdQuestShortcuts() throws Exception
 	{
 		final int target = ClassPath.next(18, 1);
@@ -4947,8 +5289,9 @@ public class LivingTravelTest
 		check("Halisha's marks: 700, five at half the kills (the script's 1-4, mean 2.5)", phoenix.tasks().stream().flatMap(t -> t.hunts().stream()).anyMatch(h -> (h.item() == 7485) && (h.need() == 700) && (h.perDrop() == 5) && (h.chance() == 0.5)));
 		final int withSagas = actual.planned().size();
 		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null); // the side quests
-		check("the 248 side quests are walked, each with who may take it", (actual.planned().size() == withSagas + 248) && (actual.sides().size() == 248) && actual.sides().containsKey(1) && (actual.sides().get(343).classes().size() == 10) && actual.sides().get(27).after().equals(Set.of(50)) && (actual.totalCost(42) == 409_000L));
-		check("14 side quests wait on raid bosses, 16 have side gates (Q620 walks its sepulcher shortcut), 16 offer a reward choice (Q234: 12 A-grade weapons)", (actual.sides().keySet().stream().filter(q -> actual.plan(q).tasks().stream().anyMatch(ColdQuest.Task::raid)).count() == 14) && (actual.sides().values().stream().filter(s -> !s.gatesOpen()).count() == 16) && (actual.sides().keySet().stream().filter(q -> !actual.plan(q).tasks().get(actual.plan(q).tasks().size() - 1).choices().isEmpty()).count() == 16) && (actual.plan(234).tasks().get(actual.plan(234).tasks().size() - 1).choices().size() == 12));
+		check("the 248 side quests (Q421 is a pet run) and Q373's two urn quests are walked, each with who may take it", (actual.planned().size() == withSagas + 250) && (actual.sides().size() == 250) && actual.sides().containsKey(1) && (actual.sides().get(343).classes().size() == 10) && actual.sides().get(27).after().equals(Set.of(50)) && (actual.totalCost(42) == 409_000L));
+		check("the subclass and noblesse quests carry gates a bot can meet: Q235 the Star and Pure Silver, Q241 a level 50 subclass and Q373's reagents, Q119 Q620's brooch", actual.sides().get(235).gates().equals(Set.of("item:5011", "item:6320")) && actual.sides().get(241).gates().equals(Set.of("subclass>=50", "item:6029x5", "item:6033")) && actual.sides().get(119).gates().equals(Set.of("item:7262")) && actual.sides().get(234).gates().isEmpty() && actual.sides().get(377).after().contains(376));
+		check("14 side quests wait on raid bosses, 17 have side gates (Q620 walks its sepulcher shortcut; Q234 buys its B weapon, Q377 follows Q376; the two urn quests are path quests), 16 offer a reward choice (Q234: 12 A-grade weapons)", (actual.sides().keySet().stream().filter(q -> actual.plan(q).tasks().stream().anyMatch(ColdQuest.Task::raid)).count() == 14) && (actual.sides().values().stream().filter(s -> !s.gatesOpen()).count() == 17) && (actual.sides().keySet().stream().filter(q -> !actual.plan(q).tasks().get(actual.plan(q).tasks().size() - 1).choices().isEmpty()).count() == 16) && (actual.plan(234).tasks().get(actual.plan(234).tasks().size() - 1).choices().size() == 12));
 		final List<ColdQuest.Task> grim = actual.plan(325).tasks();
 		check("Q325 walks every body piece (1350-1357), Varsak's skeleton, and pays the expected 2,633", grim.stream().flatMap(t -> t.hunts().stream()).map(ColdQuest.Hunt::item).collect(java.util.stream.Collectors.toSet()).equals(Set.of(1350, 1351, 1352, 1353, 1354, 1355, 1356, 1357)) && grim.stream().anyMatch(t -> (t.npc() == 30342) && t.gives().equals(Map.of(1358, 1))) && grim.get(grim.size() - 1).reward().equals(Map.of(57, 2633)));
 		check("Q384's bingo pays its expected value over 300 medals, not one sure scroll", actual.plan(384).tasks().get(actual.plan(384).tasks().size() - 1).reward().equals(Map.of(1888, 1, 1887, 1, 1894, 1, 952, 2, 1890, 1, 1893, 1)));
@@ -5050,6 +5393,21 @@ public class LivingTravelTest
 		// side_gate: no bot meets a clan gate on this branch, so the quest is never offered.
 		final ColdQuest.Side clan = data.sides().get(9303);
 		check("side_gate is read and closes the quest (no clan data on this branch)", (clan != null) && clan.gates().equals(Set.of("clan_leader", "clan_level>=5")) && !clan.gatesOpen() && !clan.allows(20, "Elf", false, 1, q -> false, 9303) && data.sides().get(9305).gatesOpen());
+		check("a clan gate opens for a bot that meets it, and only all of them together", clan.allows(20, "Elf", false, 1, q -> false, 9303, g -> true) && !clan.allows(20, "Elf", false, 1, q -> false, 9303, g -> g.equals("clan_leader")));
+		// Item and pet gates are read from the bot; an other: gate never opens.
+		final ColdBot holder = bot(76, "Near Woods", 0L, 10L, 2L, 5000);
+		final ColdQuest.Side mimir = new ColdQuest.Side(75, 85, Set.of(), -1, false, Set.of(234), Set.of(), Set.of("item:5011", "item:6320"));
+		final boolean bare = mimir.allows(76, "Human", false, 1, q -> q == 234, 235, g -> ColdLife.questGate(holder, g));
+		holder.getItems().takeIn(5011, 1L);
+		final boolean starOnly = mimir.allows(76, "Human", false, 1, q -> q == 234, 235, g -> ColdLife.questGate(holder, g));
+		holder.getItems().takeIn(6320, 1L);
+		check("Q235 opens once the bot holds the Star of Destiny and Pure Silver", !bare && !starOnly && mimir.allows(76, "Human", false, 1, q -> q == 234, 235, g -> ColdLife.questGate(holder, g)));
+		holder.getItems().takeIn(6029, 4L);
+		final boolean four = ColdLife.questGate(holder, "item:6029x5");
+		holder.getItems().takeIn(6029, 1L);
+		check("Q241 needs 5 Lunargent: 4 do not open it", !four && ColdLife.questGate(holder, "item:6029x5"));
+		holder.setPet("56:1000");
+		check("a pet level gate reads the bot's pet, a hatchling gate its kind, an other: gate never opens", ColdLife.questGate(holder, "pet_level>=55") && !ColdLife.questGate(holder, "pet_level>=60") && (ColdLife.questGate(holder, "hatchling_level>=55") == ColdLife.petIsHatchling(holder.getId())) && !new ColdQuest.Side(1, 80, Set.of(), -1, false, Set.of(), Set.of(), Set.of("other:anything")).allows(50, "Human", false, 1, q -> false, 1, g -> true));
 
 		// Raid stops: not taken while the raid director does not fight the boss, taken once it does, done by the party's kill of that boss.
 		ColdLife.raidBossesLoading();
@@ -7291,7 +7649,27 @@ public class LivingTravelTest
 		final ColdBot strider = bot(15, "Near Woods", 0L, 10L, 2L, 5000);
 		strider.getItems().takeIn(4423, 1L);
 		check("a Dragon Bugle is kept, not sold at the next town visit", ColdLife.keep(strider, context).getOrDefault(4423, 0L) == 1L);
+		final ColdBot broochHolder = bot(60, "Near Woods", 0L, 10L, 2L, 5000);
+		broochHolder.getItems().takeIn(7262, 1L);
+		final boolean broochSold = !ColdLife.keep(broochHolder, context).containsKey(7262); // no quest data: Q119 is not walked
+		final ColdQuest.Data sideData = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
+		ColdQuest.loadPlans(sideData, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), id -> true);
+		final ColdLife.Context withQuests = new ColdLife.Context(context.catalog(), context.supply(), context.travel(), context.priceBook(), context.occupancy(), context.random(), context.risk(), context.expToNext(), context.classQuestMs(), context.skills(), context.gear(), context.combat(), context.workshop(), context.storage(), sideData, context.maxLevel());
+		final boolean broochKept = ColdLife.keep(broochHolder, withQuests).getOrDefault(7262, 0L) == 1L;
+		sideData.disable(Set.of(119));
+		final boolean broochOff = !ColdLife.keep(broochHolder, withQuests).containsKey(7262);
+		ColdQuest.loadPlans(sideData, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), id -> true);
+		broochHolder.addQuestDone(119);
+		check("Q620's Antique Brooch is kept only while Q119 is walked and not done", broochSold && broochKept && broochOff && !ColdLife.keep(broochHolder, withQuests).containsKey(7262));
 		check("what it does not keep counts toward its purse", bot.getItemsWorth() == (100L + 2000L + 750L));
+		// Clan reputation quests pay the script's reputation; Q234's weapon is one of the script's list the bot owns.
+		final Random rep = new Random(5);
+		final int themis = ColdLife.questReputation(508, rep);
+		check("Q508 gives 65 to 100 clan reputation, Q510 500 (10 claws at 50), Q119 none", (themis >= 65) && (themis <= 100) && (ColdLife.questReputation(510, rep) == 500) && (ColdLife.questReputation(119, rep) == 0));
+		final ColdBot fated = bot(75, "Near Woods", 0L, 10L, 2L, 5000);
+		check("no weapon of Q234's list held", ColdLife.heldFateWeapon(fated) == 0);
+		fated.getItems().takeIn(97, 1L);
+		check("a Lance in its bag is one of Q234's weapons", ColdLife.heldFateWeapon(fated) == 97);
 
 		ColdLife.pickUp(bot, Map.of(IRON_ORE, 20L), context, log);
 		check("materials join the bag as a stack", (bot.getItems().carried().get(IRON_ORE) == 20L) && (bot.getItemsWorth() == 3050L));

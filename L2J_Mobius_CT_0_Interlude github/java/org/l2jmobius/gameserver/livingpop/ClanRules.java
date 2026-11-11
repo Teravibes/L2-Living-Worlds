@@ -1407,6 +1407,16 @@ public final class ClanRules
 		}
 	}
 
+	/** MANUAL: how much survival weighs against speed in a clash (paper check, 40 against 40: L72 beats L62 about two times in three, L56 loses to L62 about three times in five). */
+	public static final double CLASH_SURVIVAL = 4.0;
+
+	/** @return a side's strength in a clash: the share of its team standing after it killed the other side, to {@link #CLASH_SURVIVAL}, per second it took (0 when it cannot) */
+	public static double clashStrength(RaidPlanner.Team fight)
+	{
+		// The share standing is at most the whole side (a tank that outlasts the fight has an infinite ratio in the averaged fight).
+		return (fight.winChance() <= 0.0) ? 0.0 : (Math.pow(Math.min(1.0, fight.ratio()), CLASH_SURVIVAL) / Math.max(1.0, fight.killSeconds()));
+	}
+
 	/**
 	 * A clan's members as foes to fight (a living owner's defenders, or the other clan at the gates): each as the raid host builds it against the siege's
 	 * strongest guard (its HP, its defences, its damage a second with its shots), turned into the attack power the averaged fight hits with (damage a second x

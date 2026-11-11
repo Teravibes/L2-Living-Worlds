@@ -305,7 +305,11 @@ public class ClanHallAuction
 			return false;
 		}
 		
-		clan.getWarehouse().destroyItemByItemId(ItemProcessType.BUY, ADENA_ID, requiredAdena, null, null);
+		if (clan.getWarehouse().destroyItemByItemId(ItemProcessType.BUY, ADENA_ID, requiredAdena, null, null) == null)
+		{
+			return false; // the adena left the warehouse meanwhile (a member withdrew it): no bid without the payment
+		}
+		
 		if (!updateInDB(clan, clan.getLeaderName(), bid))
 		{
 			returnItem(clan.getName(), requiredAdena, false); // the bid was not written: the adena taken goes back

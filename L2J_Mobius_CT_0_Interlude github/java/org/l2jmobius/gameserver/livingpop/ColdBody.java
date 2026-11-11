@@ -30,6 +30,7 @@ import org.l2jmobius.gameserver.data.xml.PlayerTemplateData;
 import org.l2jmobius.gameserver.data.xml.SkillData;
 import org.l2jmobius.gameserver.data.xml.SkillTreeData;
 import org.l2jmobius.gameserver.managers.IdManager;
+import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.actor.instance.Monster;
@@ -292,6 +293,41 @@ public final class ColdBody
 		return template(npcId, "Defender");
 	}
 
+	/**
+	 * A monster body for the fight math only. A real skill hit (ColdRotation puts debuffs on it for real) can take its HP to 0, and the stock death
+	 * then pays out as for a world kill: its drops land on the ground at the body's place (0, 0, 0, ColdHits.face), a cursed weapon can drop there,
+	 * and death listeners and scripts run. The bot's loot is rolled apart (DropYield), so this body only marks itself dead (FPC-457).
+	 */
+	private static final class SimMonster extends Monster
+	{
+		SimMonster(NpcTemplate template)
+		{
+			super(template);
+		}
+
+		@Override
+		public boolean doDie(Creature killer)
+		{
+			synchronized (this)
+			{
+				if (isDead())
+				{
+					return false;
+				}
+				setCurrentHp(0);
+				setDead(true);
+			}
+			getEffectList().stopAllEffectsWithoutExclusions(true, true); // as the stock death does for a monster with no spawn
+			return true;
+		}
+
+		@Override
+		protected void calculateRewards(Creature lastAttacker)
+		{
+			// never: no drops, no cursed weapon, no experience (doDie above already skips it; kept in case another path calls it)
+		}
+	}
+
 	private static Monster template(int npcId, String type)
 	{
 		return MONSTERS.computeIfAbsent(npcId, id ->
@@ -301,7 +337,7 @@ public final class ColdBody
 			{
 				return null;
 			}
-			final Monster monster = new Monster(template);
+			final Monster monster = new SimMonster(template);
 			monster.getStatus().disableRegeneration(); // shared by every fight: the timeline sets its HP
 			monster.setCurrentHpMp(monster.getMaxHp(), monster.getMaxMp());
 			return monster;

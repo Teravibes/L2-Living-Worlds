@@ -191,6 +191,18 @@ public final class ColdLife
 		 */
 		boolean wearable(int itemId);
 
+		/** @return whether the gear data {@link #wearable} reads is loaded (before it, nothing is wearable and nothing may be dropped for it) */
+		default boolean ready()
+		{
+			return true;
+		}
+
+		/** @return the version of the gear data {@link #wearable} reads; it changes when that data is reloaded, and worn gear is checked again */
+		default int gearVersion()
+		{
+			return 0;
+		}
+
 		/** @return levels per gear tier (the tier then follows the weapon's grade) */
 		int tierStep();
 
@@ -394,6 +406,54 @@ public final class ColdLife
 		default Map<Integer, Long> usedGear(String town)
 		{
 			return Map.of();
+		}
+
+		/** @return whether the bot has a private store open now (a cold listing in the town stock, or a hot character sitting in one) */
+		default boolean storeOpen(ColdBot bot)
+		{
+			return false;
+		}
+
+		/**
+		 * Opens the bot's store. The caller has already taken the SELL lines out of the bot's bag. A cold bot's lines go into the
+		 * town stock under its own id (the crowd vendors show them); a hot bot's go to its live character, which sits in a real store.
+		 * @param bot the bot
+		 * @param town the town
+		 * @param sell the lines to sell
+		 * @param buy the line it wants to buy when it sells nothing (hot bots only: a cold bot has no one to trade with)
+		 * @return whether the store is open (when not, the caller gives the lines back)
+		 */
+		default boolean openStore(ColdBot bot, String town, List<BotStores.Line> sell, List<BotStores.Line> buy)
+		{
+			return false;
+		}
+
+		/**
+		 * Opens a dwarven manufacture store on a hot crafter's live character: the server's own manufacture code takes the order,
+		 * the customer's materials and the fee. A cold crafter has no customer, so nothing is opened for it.
+		 * @param bot the crafter
+		 * @param craft lines of (recipe item id, 1, fee)
+		 * @return whether the store is staged
+		 */
+		default boolean openWorkshop(ColdBot bot, List<BotStores.Line> craft)
+		{
+			return false;
+		}
+
+		/**
+		 * Closes the bot's store.
+		 * @param bot the bot
+		 * @return what is left unsold, to go back into its bag (item id to count)
+		 */
+		default Map<Integer, Long> closeStore(ColdBot bot)
+		{
+			return Map.of();
+		}
+
+		/** @return whether the open store is of the wrong kind now (a cold listing of a bot that has since gone hot) */
+		default boolean storeStale(ColdBot bot)
+		{
+			return false;
 		}
 
 		/** @return what a second-hand piece costs in the town's stores (0 when it is not sold there) */
@@ -774,6 +834,214 @@ public final class ColdLife
 	 * @param events receives the decisions made, for the decision log
 	 */
 	public static void advance(ColdBot bot, long now, long elapsedMs, Context context, List<DecisionLog.Event> events)
+	{
+		tendStore(bot, now, context, events);
+		advanceLife(bot, now, elapsedMs, context, events);
+		tendStore(bot, now, context, events); // the step may have ended the break
+	}
+
+	/** When an idle bot with nothing to list looks again (bot id to LivingClock time). */
+	private static final java.util.concurrent.ConcurrentHashMap<Long, Long> _storeRetryAt = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final long STORE_RETRY_MS = 60_000L;
+
+	/** Whether bots open private stores while they sit in town (module.ini PrivateStores). */
+	private static volatile boolean _privateStores = true;
+
+	/** Whether an idle live crafter opens a dwarven manufacture store (module.ini ManufactureStores; PrivateStores must be on too). */
+	private static volatile boolean _manufactureStores = true;
+
+	/** @param on module.ini ManufactureStores */
+	public static void setManufactureStores(boolean on)
+	{
+		_manufactureStores = on;
+	}
+
+	/** @param on module.ini PrivateStores */
+	public static void setPrivateStores(boolean on)
+	{
+		_privateStores = on;
+	}
+
+	/**
+	 * A bot AFK or resting in town opens a private store: it SELLS the surplus its bag holds (what the trader would not take at
+	 * its visit), or, with nothing to sell and its shots short while the shot shelf is empty, BUYS shots. The store closes, with
+	 * the unsold items back in its bag, as soon as it is no longer idle in town, so no item is listed twice or lost.
+	 */
+	static void tendStore(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
+	{
+		final Storage storage = context.storage();
+		if ((storage == null) || !_privateStores)
+		{
+			return;
+		}
+		final String activity = bot.getActivity();
+		final Town town = context.catalog().town(bot.getTown());
+		final boolean crafter = isCrafter(bot.getClassId());
+		final boolean idle = (town != null) && (bot.getParty() == 0L) && (!crafter || (bot.isHotLock() && !isMerchant(bot))) && (AFK.equals(activity) || RESTING.equals(activity)); // a crafter's stock under its id is its own trade: it opens a manufacture store instead (hot only; Sateya has her own trade)
+		if (storage.storeOpen(bot))
+		{
+			if (idle && !storage.storeStale(bot))
+			{
+				return;
+			}
+			closeStore(bot, storage, events);
+		}
+		if (!idle)
+		{
+			return;
+		}
+		if (now < _storeRetryAt.getOrDefault(bot.getId(), 0L))
+		{
+			return;
+		}
+		if (crafter)
+		{
+			if (_manufactureStores)
+			{
+				tendWorkshop(bot, now, context, storage, events);
+			}
+			return;
+		}
+		final boolean bought = buyIdleShots(bot, town, context, events);
+		final Map<Integer, Long> keep = keep(bot, context);
+		final BotItems.Market market = storage.market(bot, town.name());
+		final List<BotStores.Line> sell = BotStores.sellLines(bot.getItems().held(), keep, storage::usedPrice, itemId -> (market != null) && !market.vendorOnly(itemId), BotStores.MAX_LINES);
+		final List<BotStores.Line> buy = (!sell.isEmpty() || !bot.isHotLock()) ? List.of() : shotBuyLine(bot, context);
+		if (sell.isEmpty() && buy.isEmpty())
+		{
+			if (!bought)
+			{
+				_storeRetryAt.put(bot.getId(), now + STORE_RETRY_MS); // nothing to list or buy: it looks again in a minute, not on every step
+			}
+			return;
+		}
+		for (BotStores.Line line : sell)
+		{
+			bot.getItems().remove(line.itemId(), line.count());
+		}
+		_storeRetryAt.remove(bot.getId());
+		if (!storage.openStore(bot, town.name(), sell, buy))
+		{
+			sell.forEach(line -> bot.getItems().takeIn(line.itemId(), line.count()));
+			return;
+		}
+		events.add(new DecisionLog.Event(null, sell.isEmpty() ? ("Opened a private store in " + town.name() + " to buy " + DecisionLog.num(buy.get(0).count()) + " shots at " + DecisionLog.num(buy.get(0).price()) + " each")
+			: ("Opened a private store in " + town.name() + " selling " + describe(sell.stream().collect(java.util.stream.Collectors.toMap(BotStores.Line::itemId, BotStores.Line::count)), storage))));
+	}
+
+	/**
+	 * A hot crafter idle in town opens a dwarven manufacture store listing a few of the recipes it knows (shot recipes by the
+	 * bits it learned, gear recipes by item id), the fee a share of what one craft yields at the town price. Players order
+	 * through the stock manufacture flow; the live character takes the fee, and the customer's materials and the product never
+	 * touch the crafter, so the capture reads only its purse. A cold crafter needs no such store: it already serves the hunters
+	 * through the gear order book ({@link #gearTrip}), shots included, at its materials plus {@link GearCrafting#MARGIN}.
+	 */
+	private static void tendWorkshop(ColdBot bot, long now, Context context, Storage storage, List<DecisionLog.Event> events)
+	{
+		final Workshop shop = context.workshop();
+		final Map<Integer, Long> crafts = new HashMap<>();
+		for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)
+		{
+			if ((bot.getRecipes() & ShotCrafting.bit(recipe)) != 0)
+			{
+				crafts.put(recipe.recipeItemId(), storage.usedPrice(recipe.shotItemId()) * recipe.perCraft());
+			}
+		}
+		if (shop != null)
+		{
+			for (GearCrafting.Recipe recipe : shop.gearRecipes())
+			{
+				if (bot.getGearRecipes().contains(recipe.recipeItemId()))
+				{
+					crafts.put(recipe.recipeItemId(), storage.usedPrice(recipe.productId()) * recipe.perCraft());
+				}
+			}
+		}
+		final List<BotStores.Line> craft = BotStores.craftLines(crafts, BotStores.MAX_LINES);
+		if (craft.isEmpty() || !storage.openWorkshop(bot, craft))
+		{
+			_storeRetryAt.put(bot.getId(), now + STORE_RETRY_MS); // nothing to list: it looks again in a minute, not on every step
+			return;
+		}
+		_storeRetryAt.remove(bot.getId());
+		events.add(new DecisionLog.Event(null, "Opened a dwarven manufacture store in " + bot.getTown() + " with " + craft.size() + " recipes"));
+	}
+
+	/** Holds a bot's next store attempt back by the retry delay (a hot store that could not open, so it is not restaged every step). */
+	static void deferStore(ColdBot bot, long now)
+	{
+		_storeRetryAt.put(bot.getId(), now + STORE_RETRY_MS);
+	}
+
+	/** Closes a bot's store and puts what is left of its goods back in its bag. */
+	private static void closeStore(ColdBot bot, Storage storage, List<DecisionLog.Event> events)
+	{
+		final Map<Integer, Long> back = storage.closeStore(bot);
+		back.forEach((itemId, count) -> bot.getItems().takeIn(itemId, count));
+		events.add(new DecisionLog.Event(null, back.isEmpty() ? "Closed its private store" : ("Closed its private store with " + describe(back, storage) + " unsold, back in its bag")));
+	}
+
+	/**
+	 * Called when a cold bot goes hot, before the live character takes over: a cold listing in the town stock comes back to its
+	 * bag, so the items are not offered twice.
+	 */
+	static void recallStore(ColdBot bot, Context context)
+	{
+		final Storage storage = context.storage();
+		if ((storage != null) && storage.storeOpen(bot) && storage.storeStale(bot))
+		{
+			closeStore(bot, storage, new ArrayList<>());
+		}
+	}
+
+	/**
+	 * The cold side of the shots BUY store: an idle bot short of shots, in the town that sells them, buys what the shelf holds as soon as it
+	 * holds a worthwhile batch, through the Merchant's own shelf ({@code Workshop.buyShots}: the shots leave her stock and she is paid once).
+	 * The want is not posted again: a bot that hunts without the shots already records them as wanted in {@code ShotDemand}, which is what
+	 * the Merchant reads to restock. Same budget rule as the hot BUY line ({@link BotStores#shelfCount}).
+	 * @return whether it bought any
+	 */
+	private static boolean buyIdleShots(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final Workshop shop = context.workshop();
+		final int shot = (shop == null) ? 0 : shop.shotFor(bot);
+		final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shot);
+		if ((recipe == null) || !recipe.saleTown().equals(town.name()))
+		{
+			return false; // the shelf stands in the sale town only; an idle bot does not travel for it
+		}
+		final SupplyPlanner.Params supply = supplyFor(bot, context);
+		final long spendable = SupplyPlanner.spendable(bot.getAdena(), SupplyPlanner.reserve(bot.getLevel(), bot.getAdena(), supply));
+		final long price = Math.max(1L, shop.shotPrice(town.name(), shot));
+		final long count = BotStores.shelfCount(SupplyPlanner.soulshotTarget(bot.isRewardClaimed(), supply) - bot.getSoulshots(), Math.max(1L, SupplyPlanner.soulshotMinPurchase(bot.isRewardClaimed(), supply)), shop.onSale(town.name(), shot), price, spendable);
+		if ((count <= 0L) || !shop.buyShots(town.name(), shot, count, price))
+		{
+			return false;
+		}
+		bot.setAdena(bot.getAdena() - (count * price));
+		EconomyLedger.get().money(EconomyLedger.Flow.SHOP_SHOTS, bot, town.name(), count * price);
+		bot.setSoulshots(bot.getSoulshots() + count);
+		events.add(new DecisionLog.Event(null, "Bought " + DecisionLog.num(count) + " shots from the shop in " + town.name() + " for " + DecisionLog.num(count * price) + " adena (" + DecisionLog.num(price) + " each) while it sat in town"));
+		return true;
+	}
+
+	/** @return the shots a hot bot asks for in a BUY store: what it lacks, when the shot shelf holds too few to serve it */
+	private static List<BotStores.Line> shotBuyLine(ColdBot bot, Context context) // shortcut: the BUY store holds one shots line (potions come from the grocer), see MODULE.md
+	{
+		final Workshop shop = context.workshop();
+		final int shot = (shop == null) ? 0 : shop.shotFor(bot);
+		final ShotCrafting.Recipe recipe = ShotCrafting.byShot(shot);
+		if (recipe == null)
+		{
+			return List.of();
+		}
+		final SupplyPlanner.Params supply = supplyFor(bot, context);
+		final long spendable = SupplyPlanner.spendable(bot.getAdena(), SupplyPlanner.reserve(bot.getLevel(), bot.getAdena(), supply));
+		final BotStores.Line line = BotStores.buyLine(shot, SupplyPlanner.soulshotTarget(bot.isRewardClaimed(), supply) - bot.getSoulshots(), Math.max(1L, SupplyPlanner.soulshotMinPurchase(bot.isRewardClaimed(), supply)), shop.onSale(recipe.saleTown(), shot), shop.shotPrice(recipe.saleTown(), shot), spendable);
+		return (line == null) ? List.of() : List.of(line);
+	}
+
+	private static void advanceLife(ColdBot bot, long now, long elapsedMs, Context context, List<DecisionLog.Event> events)
 	{
 		trackSkills(bot, context, events);
 		final String activity = bot.getActivity();
@@ -1205,10 +1473,10 @@ public final class ColdLife
 		}
 		else
 		{
-			final TravelLeg walk = TravelLeg.walk(from, shops, now, context.travel().moveSpeed());
+			final TravelLeg walk = TravelLeg.walk(from, shops, now, travelSpeed(bot, context.travel().moveSpeed()));
 			bot.setActivity(WALKING_TO_TOWN);
 			bot.setLeg(walk);
-			events.add(new DecisionLog.Event(null, ((bot.getEscapes() > 0) ? (town.name() + " is close, so walks there") : ("Has no Scroll of Escape, so walks to " + town.name())) + " (about " + minutes(walk.durationMs()) + ")"));
+			events.add(new DecisionLog.Event(null, ((bot.getEscapes() > 0) ? (town.name() + " is close, so " + (rides(bot, context.travel().moveSpeed()) ? "rides its strider there" : "walks there")) : ("Has no Scroll of Escape, so walks to " + town.name())) + " (about " + minutes(walk.durationMs()) + ")"));
 		}
 	}
 
@@ -1588,9 +1856,10 @@ public final class ColdLife
 		// Its class change comes before any shopping, and what it buys cannot eat the money for the way to the class master:
 		// the fees of the whole route stay in the purse and only the rest buys supplies, potions on the way.
 		final long hold = classTripHold(bot, town, context) + questCost(bot, context); // and a pet quest's paid stop (Maria's materials) is saved for
+		final long weaponHold = bridgeHold(bot, town, context); // an unarmed bot's weapon money is not spent on shots
 		if (hold > 0L)
 		{
-			shopAtGrocer(bot, town, context, events, hold);
+			shopAtGrocer(bot, town, context, events, hold + weaponHold);
 		}
 		if (visitClassMaster(bot, town, now, context, events))
 		{
@@ -1602,7 +1871,7 @@ public final class ColdLife
 		}
 		if (hold <= 0L)
 		{
-			shopAtGrocer(bot, town, context, events, 0L);
+			shopAtGrocer(bot, town, context, events, weaponHold);
 		}
 		// No guide here: it shops first, then takes the gatekeeper to a town with one.
 		if ((town.newbieGuide() == null) && visitGuide(bot, town, now, context, events))
@@ -1624,10 +1893,11 @@ public final class ColdLife
 			return;
 		}
 
-		// Gear, piece by piece, with what is left after supplies (none while it saves for a paid quest stop).
-		if (questCost(bot, context) <= 0L)
+		// Gear, piece by piece, with what is left after supplies (while it saves for a paid quest stop, only a stop-gap weapon, or none with BridgeWeapon off).
+		final boolean saving = questCost(bot, context) > 0L;
+		if (_bridgeWeapon || !saving)
 		{
-			shopGear(bot, town, context, events, now);
+			shopGear(bot, town, context, events, now, saving);
 		}
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless
 		sellOldArrows(bot, town, context, events); // and a new bow its arrows
@@ -1711,7 +1981,7 @@ public final class ColdLife
 			{
 				bot.setGearTier(bot.getGearTier() + 1);
 			}
-			events.add(new DecisionLog.Event(null, "Shopped in " + town.name() + ": " + describe(bought, bot.getGearTier(), LivingSupplies.isMystic(bot.getClassId())) + " for " + DecisionLog.num(bought.cost()) + " adena (keeps " + DecisionLog.num(SupplyPlanner.reserve(bot.getLevel(), spendable, supply)) + " in reserve" + ((hold > 0L) ? (" and " + DecisionLog.num(hold) + " for the way to its class master") : "") + ")"));
+			events.add(new DecisionLog.Event(null, "Shopped in " + town.name() + ": " + describe(bought, bot.getGearTier(), LivingSupplies.isMystic(bot.getClassId())) + " for " + DecisionLog.num(bought.cost()) + " adena (keeps " + DecisionLog.num(SupplyPlanner.reserve(bot.getLevel(), spendable, supply)) + " in reserve" + ((hold > 0L) ? (" and " + DecisionLog.num(hold) + " held back for the way to its class master or a weapon") : "") + ")"));
 		}
 		else
 		{
@@ -2013,6 +2283,80 @@ public final class ColdLife
 		return !_testShotsAtCost && (context.workshop() != null) && !LivingSupplies.noGradeShot(shotOf(bot, context));
 	}
 
+	private static volatile java.util.function.LongPredicate _hero = id -> false;
+
+	/** @param hero whether a character (by id) is a hero now; the Monument of Heroes' weapons stay only on one (the stock Hero list, set by the manager) */
+	public static void setHero(java.util.function.LongPredicate hero)
+	{
+		_hero = (hero == null) ? (id -> false) : hero;
+	}
+
+	private static boolean wearsHeroWeapon(String gear)
+	{
+		for (int weapon : org.l2jmobius.gameserver.managers.PlayerGearRules.HERO_WEAPONS)
+		{
+			final int at = gear.indexOf(":" + weapon);
+			if ((at >= 0) && (((at + 5) >= gear.length()) || (gear.charAt(at + 5) == ',')))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Takes off the worn pieces that are no longer gear a player can get, once for each bot row and again after each rebuild of the
+	 * gear allow-list (a row saved when the GM shop lists allowed them, or gear a reload took off the list): they go without a refund, and the normal shopping fills the slot. Waits until the gear data is loaded.
+	 * A Monument of Heroes weapon is taken off whenever this runs and the bot is not a hero now (it lost the status at the period
+	 * change; the stock Hero code does not touch a cold row).
+	 * @param bot the bot
+	 * @param shop the gear shop, or null when gear is not kept per slot
+	 * @param events the bot's log; one line is added when something is dropped
+	 * @return whether it dropped anything
+	 */
+	public static boolean dropUnwearable(ColdBot bot, GearShop shop, List<DecisionLog.Event> events)
+	{
+		if ((shop == null) || (bot.getGear() == null) || !shop.ready())
+		{
+			return false;
+		}
+		final int version = shop.gearVersion();
+		final boolean first = bot.getGearCheckedVersion() != version; // never checked, or the allow-list was rebuilt since (a data reload)
+		final boolean exHero = wearsHeroWeapon(bot.getGear()) && !_hero.test(bot.getCharId());
+		if (!first && !exHero)
+		{
+			return false;
+		}
+		bot.setGearCheckedVersion(version);
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		final List<String> dropped = new ArrayList<>();
+		for (java.util.Iterator<Map.Entry<LivingGear.Slot, Integer>> it = gear.entrySet().iterator(); it.hasNext();)
+		{
+			final int itemId = it.next().getValue();
+			if ((first && !shop.wearable(itemId)) || (exHero && org.l2jmobius.gameserver.managers.PlayerGearRules.HERO_WEAPONS.contains(itemId)))
+			{
+				final LivingGear.Piece piece = shop.items().piece(itemId);
+				dropped.add((piece == null) ? ("item " + itemId) : piece.name());
+				it.remove();
+			}
+		}
+		if (dropped.isEmpty())
+		{
+			return false;
+		}
+		setGear(bot, gear, shop);
+		events.add(new DecisionLog.Event(null, "Dropped gear the bot may not wear (no player can get it, or a hero weapon without the status): " + String.join(", ", dropped)));
+		return true;
+	}
+
+	private static volatile boolean _bridgeWeapon = true; // BridgeWeapon: a bot with no weapon buys a stop-gap one it can afford
+
+	/** @param on BridgeWeapon: an unarmed bot buys a stop-gap weapon before armor and jewelry, even out of its reserve; off = it waits for its wished weapon */
+	public static void setBridgeWeapon(boolean on)
+	{
+		_bridgeWeapon = on;
+	}
+
 	private static volatile boolean _testShotsAtCost; // TestShotsAtCost: every bot buys its shots in town at their price (testing)
 
 	/** @param on TestShotsAtCost: for testing, every bot buys whatever shots it fires in town at their price, as before the shot supply rules */
@@ -2121,9 +2465,19 @@ public final class ColdLife
 		return true;
 	}
 
+	/** Whether an idle crafter may be a live character on its break (module.ini CraftersStayHot); false keeps every crafter cold off the hunt, as before. */
+	private static volatile boolean _craftersHot = true;
+
+	/** @param on module.ini CraftersStayHot */
+	public static void setCraftersHot(boolean on)
+	{
+		_craftersHot = on;
+	}
+
 	/**
 	 * A crafter does its town business and crafting trips cold, so a player walking up to it cannot break a trip in the
-	 * middle. It is only a live character while it hunts or walks to its hunting zone.
+	 * middle. It is a live character while it hunts or walks to its hunting zone, and (Sateya apart) while it sits out a break
+	 * with no craft errand waiting, which is when it keeps a manufacture store.
 	 * @param bot a bot
 	 * @param context the life context
 	 * @return whether the bot has to be cold now
@@ -2149,7 +2503,42 @@ public final class ColdLife
 			return false;
 		}
 		final String activity = bot.getActivity();
-		return !isHunting(activity) && !TO_ZONE.equals(activity);
+		if (isHunting(activity) || TO_ZONE.equals(activity))
+		{
+			return false;
+		}
+		// A crafter other than Sateya sitting out a break (AFK or RESTING) on its own, with no craft errand to start, goes hot like any bot, so a player can use its manufacture store; with no store able to open (PrivateStores or ManufactureStores off) it would hold a live slot for nothing, so it stays cold.
+		return !(_craftersHot && _privateStores && _manufactureStores) || isMerchant(bot) || !(AFK.equals(activity) || RESTING.equals(activity)) || (bot.getParty() != 0L) || craftErrandPending(bot, context);
+	}
+
+	/** When a crafter's errand answer was last worked out (bot id to {valid until, 1 when an errand waits}), so the scan does not plan for every idle crafter every pass. */
+	private static final java.util.concurrent.ConcurrentHashMap<Long, long[]> _errandSeen = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/**
+	 * @return whether a craft errand (or a gear order) is waiting for this crafter; also true when its town or the world is unknown, so it stays cold.
+	 *         A crafter that is already hot on its break stays hot until the break ends (a wish turning up must not close a store a player is using),
+	 *         and a cold one is asked once a minute, not on every scan.
+	 */
+	private static boolean craftErrandPending(ColdBot bot, Context context)
+	{
+		if (context == null)
+		{
+			return true;
+		}
+		if (bot.isHotLock())
+		{
+			return false;
+		}
+		final long now = LivingClock.now();
+		final long[] seen = _errandSeen.get(bot.getId());
+		if ((seen != null) && (now < seen[0]))
+		{
+			return seen[1] == 1L;
+		}
+		final Town town = (bot.getTown() == null) ? null : context.catalog().town(bot.getTown());
+		final boolean pending = (town == null) || (craftErrand(bot, town, context, now)[0] != null);
+		_errandSeen.put(bot.getId(), new long[] {now + STORE_RETRY_MS, pending ? 1L : 0L});
+		return pending;
 	}
 
 	/**
@@ -3436,7 +3825,7 @@ public final class ColdLife
 		{
 			// Too poor for the way (or no gatekeeper goes there): it runs, as a player with no money would.
 			final Point from = point(bot);
-			final TravelLeg walk = TravelLeg.walk(from, shopsOf(walkTo), now, context.travel().moveSpeed());
+			final TravelLeg walk = TravelLeg.walk(from, shopsOf(walkTo), now, travelSpeed(bot, context.travel().moveSpeed()));
 			bot.setTown(walkTo.name());
 			bot.setActivity(WALKING_TO_TOWN);
 			bot.setLeg(walk);
@@ -4124,14 +4513,155 @@ public final class ColdLife
 
 	/** The petRun of a bot that has its pet. */
 	public static final String PET_DONE = "done";
-	/** The items that call a pet (SummonItems): the Wolf Collar from Q419 and the three Dragonflutes from Q420. */
-	public static final List<Integer> PET_ITEMS = List.of(2375, 3500, 3501, 3502);
-	/** Pet foods a bot keeps for its pet: Food For Wolves and Food For Hatchling (the pet XMLs' food). */
-	public static final List<Integer> PET_FOODS = List.of(2515, 4038);
+	/** The items that call a pet (SummonItems): the Wolf Collar from Q419, the three Dragonflutes from Q420, and the baby pets' Panpipe, Chime and Ocarina. */
+	public static final List<Integer> PET_ITEMS = List.of(2375, 3500, 3501, 3502, 6648, 6649, 6650);
+	/** The Dragon Bugles of Wind, Star and Twilight (Q421 turns a Dragonflute into the bugle of its id + 922): a bot's strider, kept in its bag. */
+	public static final List<Integer> STRIDER_ITEMS = List.of(4422, 4423, 4424);
+	/** Every item a bot keeps for its pet: PET_ITEMS and STRIDER_ITEMS. A strider is no fighting pet in the cold model, so only PET_ITEMS call a pet to a fight. */
+	public static final List<Integer> PET_KEPT = java.util.stream.Stream.concat(PET_ITEMS.stream(), STRIDER_ITEMS.stream()).toList();
+	/** Pet foods a bot keeps for its pet: Food For Wolves, Food For Hatchling, the baby pets' Baby Spice and Food for Strider (the pet XMLs' food). */
+	public static final List<Integer> PET_FOODS = List.of(2515, 4038, 7582, BotMounts.FOOD);
+	/** The baby pet quests of pet_quests.tsv (Q42 Help the Uncle, Q43 Help the Sister, Q44 Help the Son, each cut to its pet manager's exchange) and the item each ends with. */
+	private static final Map<Integer, Integer> BABY_QUESTS = Map.of(4201, 6648, 4301, 6649, 4401, 6650);
+	/** The share of the fighters that want a pet who take a baby pet instead of a wolf or hatchling (module.ini BabyPetShare, a percent; 25% by default). */
+	private static volatile double _babyPetShare = 0.25;
+
+	/** @param percent the share, in percent, of the pet-wanting fighters that take a baby pet (module.ini BabyPetShare) */
+	public static void setBabyPetShare(double percent)
+	{
+		_babyPetShare = Math.max(0, Math.min(100, percent)) / 100.0;
+	}
+
+	/**
+	 * @return the baby pet quest this bot takes in place of a wolf or hatchling (4201 Buffalo, 4301 Cougar, 4401 Kookaburra), or 0. Only fighters take one:
+	 *         a mystic has its own heals and a summoner its servitors, and the baby pet is a heal for a class that has none. Fixed per bot, from its id.
+	 */
+	public static int babyPetQuest(long botId, int classId)
+	{
+		if (LivingSupplies.isMystic(classId) || LivingSupplies.isSummoner(classId) || (((((botId + 1) * 0x94D049BB133111EBL) >>> 11) * 0x1.0p-53) >= _babyPetShare))
+		{
+			return 0;
+		}
+		return List.of(4201, 4301, 4401).get((int) Long.remainderUnsigned((botId * 0xD6E8FEB86659FD93L) >>> 3, 3));
+	}
+
+	/** @return the first collar or flute the bot holds, in its bag or its warehouse (a town visit stores kept items), or 0 */
+	public static int petItemOf(ColdBot bot)
+	{
+		for (int id : PET_ITEMS)
+		{
+			if (bot.getItems().held().getOrDefault(id, 0L) > 0)
+			{
+				return id;
+			}
+		}
+		return 0;
+	}
+
 	/** What revives a dead pet, first found first used: Blessed Scroll of Resurrection: Pet (skill 2179) and Scroll of Resurrection (skill 2014). */
 	public static final List<Integer> PET_REVIVE_ITEMS = List.of(6387, 737);
+	/** The level a bot takes a baby pet quest: the highest of Q42 (25), Q43 (26) and Q44 (24). */
+	private static final int BABY_PET_LEVEL = 26;
 	/** The race order of Q419's slayer lists (3418 + this index) and of its pet quest ids in pet_quests.tsv (41900 + this index). */
 	private static final List<String> PET_RACES = List.of("Human", "Elf", "DarkElf", "Orc", "Dwarf");
+
+	/** @return the flute the bot holds (bag and warehouse: a town visit stores kept items) when it holds exactly one flute (Q00421: flutes of any kind in total), else 0 */
+	public static int fluteOf(ColdBot bot)
+	{
+		int flute = 0;
+		long count = 0;
+		for (int id : List.of(3500, 3501, 3502))
+		{
+			final long have = bot.getItems().held().getOrDefault(id, 0L); // bag and warehouse, cold or hot: the hand-over gives the live character both (petItemsOf)
+			flute = (have > 0) ? id : flute;
+			count += have;
+		}
+		return (count == 1L) ? flute : 0;
+	}
+
+	private static volatile boolean _mounts = true; // module.ini BotMounts
+
+	/** @param on module.ini BotMounts: whether a bot with a Dragon Bugle rides its strider on walks outside a fight */
+	public static void setMounts(boolean on)
+	{
+		_mounts = on;
+	}
+
+	private static volatile boolean _wyverns = true; // module.ini BotWyvern
+
+	/** @param on module.ini BotWyvern: whether a castle lord with a strider rents a wyvern for a trip on foot from its castle town */
+	public static void setWyverns(boolean on)
+	{
+		_wyverns = on;
+	}
+
+	/** @return whether bots ride their striders (module.ini BotMounts) */
+	public static boolean mountsOn()
+	{
+		return _mounts;
+	}
+
+	/** @return the Dragon Bugle the bot holds (bag and warehouse as {@link #fluteOf}), or 0 */
+	public static int bugleOf(ColdBot bot)
+	{
+		final Map<Integer, Long> items = bot.getItems().held();
+		for (int id : STRIDER_ITEMS)
+		{
+			if (items.getOrDefault(id, 0L) > 0L)
+			{
+				return id;
+			}
+		}
+		return 0;
+	}
+
+	/**
+	 * @param bot the bot
+	 * @param walkSpeed its speed on foot
+	 * @return whether it rides its strider on a walk outside a fight (see {@link BotMounts#rides})
+	 */
+	public static boolean rides(ColdBot bot, double walkSpeed)
+	{
+		return BotMounts.rides(walkSpeed, _mounts && (bugleOf(bot) != 0), bot.getPetLevel(), bot.getLevel());
+	}
+
+	/**
+	 * @param bot the bot, leaving {@code town} on foot
+	 * @param town the town it leaves
+	 * @param random the dice
+	 * @param crystals the B-grade crystals it holds: the row's count for a cold bot, the live bag's for a hot one
+	 * @return whether this lord rents a wyvern for the trip: it leads the clan that owns this town's castle, the castle is open, it owns a strider of level 55 and holds the fee, and the dice say so
+	 */
+	public static boolean wantsWyvern(ColdBot bot, String town, Random random, long crystals)
+	{
+		final String castle = _wyverns ? ClanHooks.castleTown(bot) : null;
+		return (castle != null) && castle.equals(town) && BotMounts.canRentWyvern(true, ClanHooks.wyvernOpen(bot), bugleOf(bot) != 0, bot.getPetLevel(), crystals) && (random.nextDouble() < BotMounts.WYVERN_CHANCE);
+	}
+
+	/** @return the speed the bot walks a leg outside a fight at: its strider's when it rides it, else {@code walkSpeed} */
+	// shortcut: the other TravelLeg.walk estimates (route and teleport choices, town errands) still use the walking speed, and a hungry strider's halved speed is not modeled cold (hot checks hunger at mount time only), upgrade by passing travelSpeed to them.
+	public static double travelSpeed(ColdBot bot, double walkSpeed)
+	{
+		return BotMounts.legSpeed(walkSpeed, _mounts && (bugleOf(bot) != 0), bot.getPetLevel(), bot.getLevel());
+	}
+
+	private static volatile boolean _striders = true; // module.ini BotStriders
+
+	/** @param on module.ini BotStriders: whether a bot with a grown hatchling takes Q421 and gets its strider */
+	public static void setStriders(boolean on)
+	{
+		_striders = on;
+	}
+
+	/**
+	 * @param bot the bot
+	 * @return whether it starts Q421 now: it chose a hatchling (never a wolf), earned its flute (pet quest done), is level 45, its pet is level 55 and it
+	 *         holds that one flute (Q00421_LittleWingsBigAdventure.java), and has not done the quest
+	 */
+	public static boolean wantsStrider(ColdBot bot)
+	{
+		return _striders && PET_DONE.equals(bot.getPetRun()) && petIsHatchling(bot.getId()) && (bot.getLevel() >= 45) && (bot.getPetLevel() >= 55) && (fluteOf(bot) != 0) && !bot.questDone(421);
+	}
 
 	/**
 	 * Starts the pet quest of a bot without one and without a class change due: each bot picks a wolf (Q419, from level 15) or a hatchling (Q420, from level
@@ -4139,19 +4669,33 @@ public final class ColdLife
 	 */
 	private static void progressPetQuest(ColdBot bot, Context context, List<DecisionLog.Event> events)
 	{
-		if ((context.quests() == null) || (bot.getQuest() != null) || (bot.getPetRun() != null) || !wantsPet(bot.getId(), bot.getClassId()))
+		if ((context.quests() == null) || (bot.getQuest() != null))
 		{
 			return;
 		}
-		final boolean hatchling = petIsHatchling(bot.getId());
-		final int quest = hatchling ? 420 : (41900 + PET_RACES.indexOf(bot.getRace()));
-		if ((bot.getLevel() < (hatchling ? 35 : 15)) || (context.quests().plan(quest) == null))
+		if (wantsStrider(bot)) // its hatchling is grown: Q421 in the same pet slot, after a class change due (bot.getQuest() above)
+		{
+			if (context.quests().plan(421) != null)
+			{
+				bot.setPetRun(new ColdQuest.State(List.of(421), 0, new HashMap<>()).encode());
+				events.add(new DecisionLog.Event(null, "Its hatchling is level " + bot.getPetLevel() + ": takes the pet quest " + ColdQuest.name(context.quests(), new ColdQuest.State(List.of(421), 0, new HashMap<>()))));
+			}
+			return;
+		}
+		if ((bot.getPetRun() != null) || !wantsPet(bot.getId(), bot.getClassId()))
+		{
+			return;
+		}
+		final int baby = babyPetQuest(bot.getId(), bot.getClassId());
+		final boolean hatchling = (baby == 0) && petIsHatchling(bot.getId());
+		final int quest = (baby != 0) ? baby : hatchling ? 420 : (41900 + PET_RACES.indexOf(bot.getRace()));
+		if ((bot.getLevel() < ((baby != 0) ? BABY_PET_LEVEL : hatchling ? 35 : 15)) || (context.quests().plan(quest) == null))
 		{
 			return;
 		}
 		final ColdQuest.State state = new ColdQuest.State(List.of(quest), 0, new HashMap<>());
 		bot.setPetRun(state.encode());
-		events.add(new DecisionLog.Event(null, "Reached level " + bot.getLevel() + ": wants a " + (hatchling ? "hatchling" : "wolf") + ". Takes the pet quest " + ColdQuest.name(context.quests(), state)));
+		events.add(new DecisionLog.Event(null, "Reached level " + bot.getLevel() + ": wants a " + ((baby != 0) ? "baby pet" : hatchling ? "hatchling" : "wolf") + ". Takes the pet quest " + ColdQuest.name(context.quests(), state)));
 	}
 
 	/** @return the stop the bot is on when it is a visit (talk, hand in), else null */
@@ -4478,7 +5022,7 @@ public final class ColdLife
 		}
 		if (context.catalog().sameLand(town.arrival(), target.arrival()))
 		{
-			final TravelLeg walk = TravelLeg.walk(from, shopsOf(target), now, context.travel().moveSpeed());
+			final TravelLeg walk = TravelLeg.walk(from, shopsOf(target), now, travelSpeed(bot, context.travel().moveSpeed()));
 			bot.setTown(target.name());
 			bot.setActivity(WALKING_TO_TOWN);
 			bot.setLeg(walk);
@@ -4706,7 +5250,13 @@ public final class ColdLife
 			bot.setPetRun(step.state().encode());
 			return;
 		}
-		final int item = (step.done() != 420) ? 2375 : (context.random().nextInt(100) < 85) ? 3500 : 3501;
+		if (step.done() == 421)
+		{
+			striderSwap(bot, events);
+			bot.setPetRun(PET_DONE);
+			return;
+		}
+		final int item = BABY_QUESTS.containsKey(step.done()) ? BABY_QUESTS.get(step.done()) : (step.done() != 420) ? 2375 : (context.random().nextInt(100) < 85) ? 3500 : 3501;
 		bot.setPetRun(PET_DONE);
 		if (bot.isHotLock())
 		{
@@ -4716,7 +5266,39 @@ public final class ColdLife
 		{
 			bot.getItems().takeIn(item, 1L);
 		}
-		events.add(new DecisionLog.Event(null, "Finished the pet quest " + ColdQuest.name(context.quests(), before) + ": got " + ((item == 2375) ? "a Wolf Collar" : (item == 3500) ? "a Dragonflute of Wind" : "a Dragonflute of Star")));
+		events.add(new DecisionLog.Event(null, "Finished the pet quest " + ColdQuest.name(context.quests(), before) + ": got " + ((item == 2375) ? "a Wolf Collar" : (item == 3500) ? "a Dragonflute of Wind" : (item == 6648) ? "a Baby Buffalo Panpipe" : (item == 6649) ? "a Baby Cougar Chime" : (item == 6650) ? "a Baby Kookaburra Ocarina" : "a Dragonflute of Star")));
+	}
+
+	/**
+	 * Q421's last stop: Mimyu takes the Dragonflute and gives the Dragon Bugle of its id + 922 (Q00421: giveItems(i + 922) at the flute's enchant level, the pet's
+	 * level), and the pet keeps its level and experience (the row's pet text is untouched). A hot bot's live character is swapped by HotColdHandoff
+	 * (the bugle is held for it; it takes the flute out); the next capture reads both back.
+	 * Hot: the quest is marked done only when the live swap succeeds (giveQuestReward, right after advance); a missing live flute leaves it undone, so it may start again.
+	 * shortcut: the strider is no fighting pet in the model (it is a mount, it earns nothing more), its level and experience stay as they were, upgrade if mounts ever matter.
+	 */
+	private static void striderSwap(ColdBot bot, List<DecisionLog.Event> events)
+	{
+		final int flute = fluteOf(bot);
+		if (flute == 0)
+		{
+			return; // the flute is gone (the script curses a bot that changed flutes): nothing to swap
+		}
+		final int bugle = flute + 922;
+		bot.getItems().remove(flute, 1L); // the row is swapped at once either way, so the quest cannot start again in this same advance
+		bot.getItems().takeIn(bugle, 1L);
+		if (bot.isHotLock())
+		{
+			bot.holdQuestItem(bugle); // HotColdHandoff.giveQuestReward does the live swap, marks Q421 done and logs it only when it really happens; if the live flute is missing the next capture drops the bugle again
+			return;
+		}
+		bot.addQuestDone(421);
+		events.add(striderEvent(bugle));
+	}
+
+	/** @return the decision log line for the swap to this bugle */
+	public static DecisionLog.Event striderEvent(int bugle)
+	{
+		return new DecisionLog.Event(null, "Finished Little Wing's Big Adventure: the hatchling became a " + ((bugle == 4422) ? "Wind" : (bugle == 4423) ? "Star" : "Twilight") + " Strider");
 	}
 
 	/** At the class master: takes the quest, or hands it in and changes class. */
@@ -4956,6 +5538,7 @@ public final class ColdLife
 		final Point spot = zone.spots().get(context.random().nextInt(zone.spots().size()));
 		final String change = ((current == null) || !current.name().equals(zone.name())) ? "Moving on to " : "Back to ";
 		final Point start;
+		boolean flies = false;
 		switch (choice.way())
 		{
 			case GATEKEEPER:
@@ -4973,7 +5556,14 @@ public final class ColdLife
 			default:
 			{
 				start = point(bot); // sets off on foot from where it finished its errands
-				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ") on foot" + (broke ? ", as it cannot afford a gatekeeper" : "")));
+				// A castle lord sometimes rents a wyvern for a trip on foot from its castle town. A hot lord rents it at the Wyvern Manager itself (HotColdHandoff.step, the same way out), the script takes the crystals and the capture reads them back.
+				flies = !bot.isHotLock() && wantsWyvern(bot, town.name(), context.random(), bot.getItems().held().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L));
+				if (flies)
+				{
+					bot.getItems().remove(BotMounts.WYVERN_CRYSTAL, BotMounts.WYVERN_FEE); // paid up front
+					EconomyLedger.get().move(EconomyLedger.Move.WYVERN_RIDES, town.name(), BotMounts.WYVERN_CRYSTAL, BotMounts.WYVERN_FEE, 0L);
+				}
+				events.add(new DecisionLog.Event(null, change + zone.name() + " (levels " + zone.minLevel() + " to " + zone.maxLevel() + ") " + (flies ? ("on a wyvern from the " + town.name() + " castle (paid " + BotMounts.WYVERN_FEE + " B-grade crystals)") : (rides(bot, context.travel().moveSpeed()) ? "riding its strider" : "on foot")) + (broke ? ", as it cannot afford a gatekeeper" : "")));
 				break;
 			}
 		}
@@ -4983,7 +5573,25 @@ public final class ColdLife
 		bot.setZone(zone.name());
 		bot.setTown(null);
 		bot.setActivity(TO_ZONE);
-		bot.setLeg(TravelLeg.walk(start, spot, now, context.travel().moveSpeed()));
+		bot.setLeg(TravelLeg.walk(start, spot, now, flies ? BotMounts.WYVERN_SPEED : travelSpeed(bot, context.travel().moveSpeed())));
+		bot.setFlightEnd(flies ? bot.getLeg().endAt() : 0L);
+	}
+
+	/**
+	 * A cold lord that paid for a flight goes hot before it lands: the live character rides its strider on from where it stands, so the fee goes back to its bag.
+	 * @return whether it was refunded
+	 */
+	public static boolean refundFlight(ColdBot bot, long now)
+	{
+		if ((bot.getFlightEnd() <= now) || !TO_ZONE.equals(bot.getActivity()))
+		{
+			bot.setFlightEnd(0L);
+			return false;
+		}
+		bot.setFlightEnd(0L);
+		bot.getItems().takeIn(BotMounts.WYVERN_CRYSTAL, BotMounts.WYVERN_FEE);
+		EconomyLedger.get().move(EconomyLedger.Move.WYVERN_REFUNDS, bot.getTown(), BotMounts.WYVERN_CRYSTAL, BotMounts.WYVERN_FEE, 0L);
+		return true;
 	}
 
 	/**
@@ -5246,6 +5854,16 @@ public final class ColdLife
 					"gear-" + change.piece().itemId()
 				};
 			}
+		}
+		final LivingGear.Change bridge = bridgeChange(bot, town, context, fit, gearOf(bot), adena);
+		if (bridge != null)
+		{
+			return new String[]
+			{
+				"Wears no weapon: can afford " + bridge.piece().name() + " for " + DecisionLog.num(bridge.price()) + " adena until its wished weapon is within reach",
+				null,
+				"gear-" + bridge.piece().itemId()
+			};
 		}
 		if (!affordable.isEmpty())
 		{
@@ -5607,8 +6225,9 @@ public final class ColdLife
 
 	/**
 	 * Buys gear piece by piece on a town visit (see {@link LivingGear#shop}) and sells what it replaces.
+	 * @param bridgeOnly money is held for a paid quest stop: only the stop-gap weapon of an unarmed bot is bought
 	 */
-	private static void shopGear(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events, long now)
+	private static void shopGear(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events, long now, boolean bridgeOnly)
 	{
 		final GearShop shop = context.gear();
 		if (shop == null)
@@ -5668,9 +6287,14 @@ public final class ColdLife
 			locked.add(LivingGear.Slot.WEAPON);
 			events.add(new DecisionLog.Event(null, "Swapped a Shadow Item Exchange Coupon for " + swap.piece().name() + " in " + town.name() + " (" + bot.getItems().held().getOrDefault(swap.coupon(), 0L) + " coupons left)"));
 		}
+		// An unarmed bot gets a weapon before armor and jewelry spend the money.
+		final long[] bridge = buyBridge(bot, town, context, gear, fit, Math.min(ColdEconomy.MAX_ADENA, adena + sold), locked, events, old);
+		adena -= bridge[0];
+		sold += bridge[1];
+		traded += bridge[2];
 		// The old pieces are sold in the same visit, so their money can buy the next piece now rather than pull it back to
 		// town a minute later: shop again with it until nothing more is affordable.
-		for (int pass = 0; pass < GEAR_SHOP_PASSES; pass++)
+		for (int pass = 0; pass < (bridgeOnly ? 0 : GEAR_SHOP_PASSES); pass++)
 		{
 			final long cash = Math.min(ColdEconomy.MAX_ADENA, adena + sold);
 			// In the town where its piece waits, its own money for the piece is free to spend; anywhere else it stays spoken for.
@@ -5744,7 +6368,10 @@ public final class ColdLife
 				}
 			}
 		}
-		wishFor(bot, town, context, gear, fit, now);
+		if (!bridgeOnly)
+		{
+			wishFor(bot, town, context, gear, fit, now);
+		}
 		if (!broke.isEmpty())
 		{
 			events.add(new DecisionLog.Event(null, "Crystallized its old " + String.join(", ", broke) + ": worth more as crystals than sold to the vendor"));
@@ -5766,6 +6393,134 @@ public final class ColdLife
 		EconomyLedger.get().money(EconomyLedger.Flow.TRADER_SALES, bot, town.name(), traded);
 		bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, Math.max(0L, adena + sold)));
 		setGear(bot, gear, shop);
+	}
+
+	/** @return what the bridge weapon is bought from in this town: the shops and the second-hand stock (the one list the errand and the purchase both use) */
+	private static List<LivingGear.Offer> bridgeOffers(ColdBot bot, GearShop shop, Town town, Context context)
+	{
+		return withUsed(offersIn(shop, town), town, context, shop);
+	}
+
+	/** @return the money a bot can put toward a bridge weapon: its cash less what it owes the Merchant for a gear order and what is held for a paid quest stop */
+	private static long bridgeCash(ColdBot bot, long cash, Context context)
+	{
+		long owed = 0L;
+		final Workshop workshop = context.workshop();
+		if ((workshop != null) && (workshop.gearParams() != null) && !isMerchant(bot))
+		{
+			final GearOrders.Order order = workshop.gearOrder(bot.getId());
+			if ((order != null) && (order.state() != GearOrders.State.WISH))
+			{
+				owed = order.due(); // as upgradeBudget: spoken for
+			}
+		}
+		return Math.max(0L, cash - owed - questCost(bot, context));
+	}
+
+	/**
+	 * The stop-gap weapon an unarmed bot (its shadow weapon wore out) can buy in this town, or null: the best it can afford above its
+	 * reserve, else the cheapest it can afford out of its reserve (a player never hunts without a weapon). Not where it can swap a coupon
+	 * for one. A coupon holder in a town that cannot swap buys the cheapest only, so it spends no real money before it reaches an exchange.
+	 * shortcut: a coupon holder is not routed to an exchange town; it bridges with the cheapest weapon until it happens to shop in one
+	 * @param gear what it wears; the bridge is put on in it
+	 * @param cash what it has (the errand: its purse less the supplies it buys first)
+	 */
+	private static LivingGear.Change bridgeChange(ColdBot bot, Town town, Context context, LivingGear.Fit fit, Map<LivingGear.Slot, Integer> gear, long cash)
+	{
+		final GearShop shop = context.gear();
+		return (shop == null) ? null : bridgeChange(bot, town, context, fit, gear, cash, bridgeOffers(bot, shop, town, context));
+	}
+
+	/** {@link #bridgeChange} from these offers. */
+	private static LivingGear.Change bridgeChange(ColdBot bot, Town town, Context context, LivingGear.Fit fit, Map<LivingGear.Slot, Integer> gear, long cash, List<LivingGear.Offer> offers)
+	{
+		final GearShop shop = context.gear();
+		if (!_bridgeWeapon || (shop == null) || (town == null) || isMerchant(bot) || (gear.get(LivingGear.Slot.WEAPON) != null) || (couponPick(bot, town, context, gear, fit) != null))
+		{
+			return null;
+		}
+		final boolean coupons = weaponCover(bot, town, context, gear, fit) == GearRules.Cover.COUPONS; // it holds coupons and this town cannot swap them
+		final long budget = coupons ? 0L : Math.max(0L, upgradeBudget(bot, cash, context) - bot.getGradeReserve() - questCost(bot, context));
+		return LivingGear.bridgeWeapon(gear, fit, bot.getLevel(), budget, bridgeCash(bot, cash, context), offers, shop.items());
+	}
+
+	/** @return the price of the cheapest weapon an unarmed bot could bridge with here, to hold back from the grocer; 0 when it wears one or can afford none */
+	private static long bridgeHold(ColdBot bot, Town town, Context context)
+	{
+		final GearShop shop = context.gear();
+		if (!_bridgeWeapon || (shop == null) || isMerchant(bot))
+		{
+			return 0L;
+		}
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		if ((gear.get(LivingGear.Slot.WEAPON) != null) || (couponPick(bot, town, context, gear, fit) != null))
+		{
+			return 0L;
+		}
+		final LivingGear.Offer cheapest = LivingGear.cheapestWeapon(gear, fit, bot.getLevel(), bridgeCash(bot, bot.getAdena(), context), bridgeOffers(bot, shop, town, context), shop.items());
+		if (cheapest == null)
+		{
+			return 0L;
+		}
+		// Survival first: its first Scroll of Escape and its potion floor are still bought; only what is left above them is held for the weapon.
+		final SupplyPlanner.Prices prices = pricesFor(bot, context);
+		final long floor = (Math.max(0L, SupplyPlanner.MIN_ESCAPES - bot.getEscapes()) * prices.escape()) + (Math.max(0L, SupplyPlanner.potionFloor(supplyFor(bot, context)) - bot.getPotions()) * prices.potion());
+		return Math.min(cheapest.price(), Math.max(0L, bot.getAdena() - floor));
+	}
+
+	/**
+	 * Buys the stop-gap weapon of {@link #bridgeChange} on a town visit, before armor and jewelry spend the money. The wish stays and replaces it
+	 * later through the normal upgrade path (the bridge is sold like any replaced piece). The weapon slot is locked for the visit.
+	 * shortcut: a piece the bridge displaces (a two-hander over a shield) goes to the vendor or trader, not the clan warehouse or a crystallizer; a class with a shield wears one-handers, so it does not occur, upgrade if it does.
+	 * @param cash its adena once the sales are counted
+	 * @return what it paid, what the displaced pieces sold for, and of that what the trader paid (all 0 when it bought nothing)
+	 */
+	private static long[] buyBridge(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, long cash, Set<LivingGear.Slot> locked, List<DecisionLog.Event> events, List<String> old)
+	{
+		final long[] none = new long[3];
+		final GearShop shop = context.gear();
+		if ((shop == null) || locked.contains(LivingGear.Slot.WEAPON))
+		{
+			return none;
+		}
+		final List<LivingGear.Offer> inShops = offersIn(shop, town);
+		LivingGear.Change change = bridgeChange(bot, town, context, fit, gear, cash);
+		if (change == null)
+		{
+			return none;
+		}
+		boolean usedStock = false;
+		if (usedHere(usedOffers(inShops, bridgeOffers(bot, shop, town, context)), change))
+		{
+			usedStock = context.storage().buyUsed(bot, town.name(), change.piece().itemId(), change.price());
+			if (!usedStock && !alsoSold(inShops, change))
+			{
+				// Gone from the stock and no shop sells it at that price: its old state back, and the best the shops sell instead.
+				undo(gear, change, shop.items());
+				change = bridgeChange(bot, town, context, fit, gear, cash, inShops);
+				if (change == null)
+				{
+					return none;
+				}
+			}
+		}
+		locked.add(LivingGear.Slot.WEAPON);
+		final boolean outOfReserve = change.price() > Math.max(0L, upgradeBudget(bot, cash, context) - bot.getGradeReserve() - questCost(bot, context));
+		events.add(new DecisionLog.Event(null, "Wore no weapon: bought " + LivingGear.describe(change, fit) + (usedStock ? " second-hand" : "") + " in " + town.name() + " for " + DecisionLog.num(change.price()) + " adena as a stop-gap" + (outOfReserve ? " (out of its reserve: a bot never hunts unarmed)" : "")));
+		final long[] result = { change.price(), 0L, 0L };
+		for (int itemId : change.removed())
+		{
+			final LivingGear.Piece piece = shop.items().piece(itemId);
+			if (piece != null)
+			{
+				old.add(piece.name());
+				final long[] paid = sellOldPiece(bot, itemId, piece, town, context);
+				result[1] += paid[0];
+				result[2] += paid[1];
+			}
+		}
+		return result;
 	}
 
 	/** Takes a piece back off and puts on again what it replaced (in its own slot, a full-body chest's legs, a two-hander's shield). */
@@ -6081,13 +6836,19 @@ public final class ColdLife
 			}
 		}
 		// Its pet's items stay with it: the collar or flute, and the food and revive scrolls of a bot that has one.
-		final boolean hasPet = PET_ITEMS.stream().anyMatch(held::containsKey);
+		final boolean hasPet = PET_KEPT.stream().anyMatch(held::containsKey);
 		for (Map.Entry<Integer, Long> entry : held.entrySet())
 		{
-			if (PET_ITEMS.contains(entry.getKey()) || (hasPet && (PET_FOODS.contains(entry.getKey()) || PET_REVIVE_ITEMS.contains(entry.getKey()))))
+			if (PET_KEPT.contains(entry.getKey()) || (hasPet && (PET_FOODS.contains(entry.getKey()) || PET_REVIVE_ITEMS.contains(entry.getKey()))))
 			{
 				keep.merge(entry.getKey(), entry.getValue(), Long::sum);
 			}
+		}
+		// A castle lord keeps the crystals of one wyvern ride.
+		final long wyvernKeep = BotMounts.wyvernCrystalsToKeep(_wyverns && (ClanHooks.castleTown(bot) != null), held.getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L));
+		if (wyvernKeep > 0L)
+		{
+			keep.merge(BotMounts.WYVERN_CRYSTAL, wyvernKeep, Long::sum);
 		}
 		// A crafter keeps the crystals it can use in its own crafts, up to its reserve: only the spare ones sell.
 		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());
@@ -6100,6 +6861,15 @@ public final class ColdLife
 				{
 					keep.merge(entry.getKey(), Math.min(entry.getValue(), storage.crystalKeep()), Long::sum);
 				}
+			}
+		}
+		// A grand boss lair's entry items (Portal Stone, Floating Stone, Blooded Fabric, the Frintezza scroll) are never sold: the raid needs them.
+		for (int item : GrandBossEntry.ENTRY_ITEMS)
+		{
+			final long count = held.getOrDefault(item, 0L);
+			if (count > 0L)
+			{
+				keep.merge(item, count, Long::sum);
 			}
 		}
 		if (forClan)

@@ -62,6 +62,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/managers/PhantomServitorRules.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomEncounterBuffs.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java"
+	"java/org/l2jmobius/gameserver/managers/PlayerGearRules.java"
 	"java/org/l2jmobius/gameserver/modules/Json.java"
 	"java/org/l2jmobius/gameserver/modules/ModuleException.java"
 	"java/org/l2jmobius/gameserver/modules/ModuleResourceType.java"
@@ -82,6 +83,8 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/Relationships.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingVoice.java"
 	"java/org/l2jmobius/gameserver/livingpop/RelationRules.java"
+	"java/org/l2jmobius/gameserver/livingpop/RecommendRules.java"
+	"java/org/l2jmobius/gameserver/livingpop/PartyRoomRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingChatter.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingLines.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanLife.java"
@@ -102,11 +105,13 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/DecisionLog.java"
 	"java/org/l2jmobius/gameserver/livingpop/ZoneCatalog.java"
 	"java/org/l2jmobius/gameserver/livingpop/PotionPlanner.java"
+	"java/org/l2jmobius/gameserver/livingpop/BotStores.java"
 	"java/org/l2jmobius/gameserver/livingpop/GearPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/GearSources.java"
 	"java/org/l2jmobius/gameserver/livingpop/SupplyPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/GoalPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/ZoneChooser.java"
+	"java/org/l2jmobius/gameserver/livingpop/BotMounts.java"
 	"java/org/l2jmobius/gameserver/livingpop/TravelLeg.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingRoute.java"
 	"java/org/l2jmobius/gameserver/livingpop/TownWalks.java"
@@ -128,6 +133,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/MerchantPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/RaidLoot.java"
 	"java/org/l2jmobius/gameserver/livingpop/RaidPlanner.java"
+	"java/org/l2jmobius/gameserver/livingpop/GrandBossEntry.java"
 	"java/org/l2jmobius/gameserver/livingpop/Sepulchers.java"
 	"java/org/l2jmobius/gameserver/livingpop/RaidStats.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanRules.java"
@@ -187,10 +193,13 @@ JAVA_MAIN_CLASSES=(
 	"RelationshipsTest"
 	"LivingVoiceTest"
 	"RelationRulesTest"
+	"RecommendRulesTest"
+	"PartyRoomRulesTest"
 	"LivingChatterTest"
 	"LivingLinesTest"
 	"ClanGrudgesTest"
 	"EnchantRatesTest"
+	"PlayerGearRulesTest"
 )
 
 failures=0
@@ -267,6 +276,13 @@ else
 		record "js adena rate rows" 0
 	else
 		record "js adena rate rows" 1
+	fi
+	echo
+	echo ">>> JavaScript: living bot gear line (tools/l2admin)"
+	if node tests/js/living_gear_label_test.js; then
+		record "js living gear line" 0
+	else
+		record "js living gear line" 1
 	fi
 	echo
 	echo ">>> JavaScript: native file bridge (tools/l2admin desktop app)"

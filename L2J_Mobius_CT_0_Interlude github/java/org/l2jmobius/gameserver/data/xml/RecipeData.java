@@ -29,6 +29,7 @@ import org.w3c.dom.Node;
 import org.l2jmobius.commons.util.IXmlReader;
 import org.l2jmobius.gameserver.data.holders.RecipeHolder;
 import org.l2jmobius.gameserver.data.holders.RecipeStatHolder;
+import org.l2jmobius.gameserver.managers.FakePlayerGearFilter;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.item.recipe.RecipeList;
@@ -56,6 +57,7 @@ public class RecipeData implements IXmlReader
 		_recipes.clear();
 		parseDatapackFile("data/Recipes.xml");
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _recipes.size() + " recipes.");
+		FakePlayerGearFilter.invalidate(); // the bot gear allow-list reads the recipes
 	}
 	
 	@Override

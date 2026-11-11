@@ -1159,7 +1159,9 @@ const PANELS = [
       {key:"SkillTraining", label:"Skill training", type:"bool", default:"True", short:"Learn from trainers with SP and adena.", help:"Bots learn skills from their trainer with SP and adena instead of knowing every skill of their level."},
       {key:"GearSlots", label:"Gear per slot", type:"bool", default:"True", short:"Buy and wear gear piece by piece.", help:"Bots buy and wear gear piece by piece and wear better drops."},
       {key:"GearTrade", label:"Buy gear shops do not sell", type:"bool", default:"True", short:"At reference price, as if from a player.", help:"Gear no town shop sells is bought at its reference price as if from another player."},
+      {key:"BridgeWeapon", label:"Stop-gap weapon", type:"bool", default:"True", short:"An unarmed bot buys a weapon it can afford.", help:"A bot whose weapon is gone and whose wished weapon is out of reach buys the best weapon it can afford above its reserve, else the cheapest one out of the reserve, before armor and jewelry. Off: it waits until it can afford its wished weapon."},
       {key:"NoGradeSoulshots", label:"Shots before D grade", type:"bool", default:"False", short:"Off: no soulshots bought at levels 1-19.", help:"No-grade soulshots cost about what a kill drops, so by default a bot buys none before D grade (it still fires the newbie reward's) and carries only a few potions (NoGradePotionStock). On: it buys them as before."},
+      {key:"SmoothSupplyRates", label:"Smooth supply rates", type:"bool", default:"True", short:"Plan stock by an hour's average, not the last span.", help:"On: kills a minute, potions wanted and drunk, shots a kill and adena an hour are running averages over about an hour of hunting, so one short or odd span cannot swing the shots and potions a bot buys. Off: each hunting span replaces them."},
       {key:"TestShotsAtCost", label:"Test: shots at cost", type:"bool", default:"False", short:"Testing: bots buy any shots in town at their price.", help:"For tests only. On: every bot buys whatever shots it fires (D to S too) in town at their price, so a test is not slowed by bots hunting without shots. Off: D and better shots come only from the crafters' shop stock, and a bot hunts without them while nobody sells them."},
       {key:"GearRules", label:"Gear rules", type:"bool", default:"False", short:"Weapon, then armor, then jewelry, one list a visit.", help:"ON: each town visit a bot buys from one shopping list: weapon first, then armor (chests ranked by role), then jewelry. Weapon and armor only at its own grade, jewelry one grade lower at most, small steps priced after resale, ties to the piece that pays back soonest, and outgrown pieces go to the town trader for other bots to buy. OFF (default): the planner as before (gear milestone, payback, then any stat upgrade)."},
       {key:"GearJewelrySharePercent", parent:"GearRules", label:"Jewelry budget share", type:"int", default:"10", unit:"%", short:"Most a jewelry step may cost.", help:"After its first set, a jewelry step costs at most this share of what a bot can spend on gear."},
@@ -2813,6 +2815,7 @@ const state = {
 "ArmorRanksFile":"modules/living-population/data/armor_ranks.tsv",
 "ArrowBatch":"2000",
 "AvoidZoneMinutes":"60",
+"BabyPetShare":"25",
 "BirthBatch":"10",
 "BirthIntervalMinutes":"20",
 "BirthSpreadHours":"0",
@@ -2821,11 +2824,17 @@ const state = {
 "BotFishingChampionshipCatches":"20",
 "BotFishingMinutes":"60",
 "BotFishingPercent":"5",
+"BotGrandBosses":"True",
 "BotItems":"True",
 "BotItemsFutureGearLevels":"5",
 "BotItemsLoadPercent":"50",
 "BotItemsTownAtPercent":"80",
+"BotMounts":"True",
+"BotRecommends":"True",
+"BotStriders":"True",
+"BotWyvern":"True",
 "BowAttackSeconds":"2.4",
+"BridgeWeapon":"True",
 "BuffShareBow":"1.0",
 "BuffShareMage":"1.0",
 "BuffShareMelee":"1.0",
@@ -2849,6 +2858,7 @@ const state = {
 "ColdResolveIntervalSeconds":"30",
 "CrafterCrystalKeep":"500",
 "CrafterTrades":"shots:1,gear:1,both:1",
+"CraftersStayHot":"True",
 "CrystalFallback":"True",
 "CrystallizeProtectedSets":"352,395,437,356,401,442,439,398,358,2391,2398,2381,2392,2399,2383,2395,2409,374,2394,2408,6373,6379,6383",
 "DeathRecoverSeconds":"90",
@@ -2891,6 +2901,7 @@ const state = {
 "HandoffDeactivationRadius":"4000",
 "HandoffEnabled":"True",
 "HandoffMaxHotBots":"0",
+"HotPartyPulls":"True",
 "HotStuckSeconds":"180",
 "LivingChatBotCooldownMinutes":"60",
 "LivingChatIntervalSeconds":"120",
@@ -2905,6 +2916,7 @@ const state = {
 "LivingShoutRecruitHours":"3",
 "LivingShoutRecruitWorldGapMinutes":"10",
 "LivingShouts":"True",
+"ManufactureStores":"True",
 "MaxActiveQuests":"3",
 "MaxDeathFactor":"4",
 "MaxKillsPerMinute":"24",
@@ -2953,6 +2965,7 @@ const state = {
 "PartyHealMpPerHp":"0.12",
 "PartyHealers":"True",
 "PartyResetSeconds":"45",
+"PartyRooms":"True",
 "PetQuestChance":"7",
 "PopulationSize":"500",
 "PotionCost":"60",
@@ -2960,6 +2973,7 @@ const state = {
 "PotionRestockFraction":"0.25",
 "PotionRestockThreshold":"100",
 "PotionStock":"30",
+"PrivateStores":"True",
 "QuestExclude":"",
 "QuestStallMinutes":"180",
 "QuestZoneBonusPercent":"25",
@@ -3007,6 +3021,7 @@ const state = {
 "SimSpeed":"1",
 "SkillDamageFloor":"0.5",
 "SkillTraining":"True",
+"SmoothSupplyRates":"True",
 "SnapshotFile":"log/LivingPopulation.json",
 "SnapshotIntervalSeconds":"5",
 "SoulshotCost":"12",
@@ -3886,11 +3901,11 @@ function lpClanGoalsHtml(c){
     '<div class="lp-row-sub">' + escapeHtml(new Date(Number(l.at)).toLocaleString()) + '</div></div></div>').join('') + '</div>' : '<p class="lp-muted">Nothing yet.</p>';
   return '<div class="lp-section"><h4>Goals</h4>' + list + '</div><div class="lp-section"><h4>Clan log</h4>' + lines + '</div>';
 }
-// Rankings: the top twenty of the shown bots by level (then progress into the level), adena, gear tier, or kills.
+// Rankings: the top twenty of the shown bots by level (then progress into the level), adena, gear grade, or kills.
 const LP_RANKS = {
   level: { label: "Level", value: b => Number(b.level) || 0, tie: b => Number(b.levelProgress) || 0, show: b => "Lv " + b.level },
   adena: { label: "Adena", value: b => Number(b.adena) || 0, tie: b => Number(b.level) || 0, show: b => (Number(b.adena) || 0).toLocaleString() + " adena" },
-  gear:  { label: "Gear", value: b => Number(b.gearTier) || 0, tie: b => Number(b.level) || 0, show: b => lpGear(b) },
+  gear:  { label: "Gear", value: b => lpGearScore(b), tie: b => Number(b.level) || 0, show: b => lpGear(b) },
   kills: { label: "Kills", value: b => Number(b.kills) || 0, tie: b => Number(b.level) || 0, show: b => (Number(b.kills) || 0).toLocaleString() + " kills" }
 };
 function lpRankingsHtml(bots){
@@ -4262,8 +4277,26 @@ function lpItemsHtml(items, empty){
   const sorted = items.slice().sort((a, b) => Number(b.count) - Number(a.count));
   return '<dl class="lp-kv lp-gear">' + sorted.map(i => '<dt>' + escapeHtml(String(i.item)) + '</dt><dd>' + lpNum(i.count) + '</dd>').join('') + '</dl>';
 }
-// Gear as the grade its owned tier reaches.
+// The gear a bot really wears, counted by grade ("Wears 7 D-grade, 4 no-grade pieces"). Bots buy gear one slot at a
+// time, so the old tier stays 0 for them; the tier line is kept only for a bot whose pieces carry no grade.
+const LP_GRADES = ["none", "D", "C", "B", "A", "S"];
+function lpWornGrades(b){
+  return Array.isArray(b.equipment) ? b.equipment.filter(w => w && LP_GRADES.includes(String(w.grade))) : [];
+}
+// For the Gear ranking: the average grade of the worn pieces (0 no grade to 5 S), or the grade of the owned tier.
+function lpGearScore(b){
+  const worn = lpWornGrades(b);
+  if (worn.length) return worn.reduce((sum, w) => sum + LP_GRADES.indexOf(String(w.grade)), 0) / worn.length;
+  return Math.max(0, LP_GRADES.indexOf(String(b.gearGrade)));
+}
 function lpGear(b){
+  const worn = lpWornGrades(b);
+  if (worn.length) {
+    const counts = {};
+    worn.forEach(w => { counts[w.grade] = (counts[w.grade] || 0) + 1; });
+    const parts = LP_GRADES.slice().reverse().filter(g => counts[g]).map(g => counts[g] + " " + (g === "none" ? "no-grade" : g + "-grade"));
+    return "Wears " + parts.join(", ") + (worn.length === 1 ? " piece" : " pieces");
+  }
   if (b.gearGrade == null) return b.gearTier != null ? "tier " + b.gearTier : "-";
   if (!Number(b.gearLevel)) return "Starter gear (tier " + (Number(b.gearTier) || 0) + ")";
   const grade = String(b.gearGrade) === "none" ? "No-grade" : String(b.gearGrade) + "-grade";

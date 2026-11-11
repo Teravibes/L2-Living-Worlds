@@ -206,6 +206,52 @@ exactly what Giran gains, nobody is paid again, and nothing ever moves back.
   visit. With `MerchantCrafting = False` nobody makes shots, so the grocer sells them at their price, as before.
   `TestShotsAtCost = True` (testing only) has every bot buy whatever shots it fires in town at their price.
 
+## Stop-gap weapon (`BridgeWeapon`)
+
+A bot whose weapon is gone (a shadow weapon wore out) while its wished weapon is still out of reach does not hunt unarmed.
+On a town visit, before armor and jewelry spend the money, it buys the best weapon its class uses and its level allows that it
+can afford above its reserve, else the cheapest one it can pay for out of the reserve (a player never hunts without a weapon).
+A Shadow Item Exchange Coupon is swapped first where the town has an exchange; a coupon holder in a town that cannot swap buys
+the cheapest weapon only, so it spends no real money before it reaches one. The grocer run holds back that weapon's price, above
+the first Scroll of Escape and the potion floor, and a bot saving for a paid quest stop still buys it. The wish stays on its list
+and replaces the stop-gap through the normal upgrade path (the stop-gap is sold like any replaced piece).
+`BridgeWeapon = False` brings the old behavior back: an unarmed bot waits until it can afford its wish.
+
+## Smoothed supply rates (`SmoothSupplyRates`)
+
+The rates a cold bot plans its stock by (kills a minute, potions wanted and drunk an hour, shots a kill, adena an hour) are running
+averages over about an hour of hunting: a span moves the average toward its own value by its length against the hour. A span without
+shots, or one that emptied the shot bag, leaves the shots a kill alone. A bot that hunts another zone than the averages came from
+starts them fresh (the zone is not saved, so after a restart the first zone is taken as the averages' own and the first span blends in), and a resolve that is not hunting (travel, town) keeps them, so the shop in town sees the targets the plan in the
+field used. A hot bot's real fights do not feed these rates; a long hot stay keeps the last cold average.
+`SmoothSupplyRates = False` has each hunting span replace the rates, as before.
+
+## Which gear bots may wear
+
+Bots and phantoms never use a GM shop, and no GM shop list decides what they may wear. A piece is allowed when a player can really
+get it and it renders safely. It can be had from a buylist whose merchant stands in the world (castle and clan hall NPCs do not
+count; the Merchant and Blacksmith of Mammon and Miss Queen are put in by scripts and do), a multisell exchange of such a merchant,
+a monster's drop or spoil (raid and epic bosses included), a recipe whose scroll can be had, a quest reward, or the gear a new
+character starts with. Two routes no list shows are named in `PlayerGearRules`: the Monument of Heroes' eleven Infinity weapons
+(a hero gets them; their own data keeps them to heroes and untradeable, so no phantom pool or shop picks one and a non-hero cannot put
+one on) and the Proof of Valor necklaces. A cold or hot bot's saved row keeps an Infinity weapon only while the bot is a hero now (the
+stock Hero list): at every load and spawn a row without the status loses it, so a bot that lost the status at the period change is
+cleaned the next time it loads. Special ability weapons are products of the blacksmiths' exchanges, so the current ids are allowed as any
+product is. The old special ability ids no list makes (Tallum Blade - Health, the old Mortal Strike ids Mammon only takes back as cleanup),
+Sealed Apella (GM buylist only; players get unsealed Apella from the Clan Traders), the spare "Sealed" B gloves and boots ids and anything
+sold only by the GM recipe store stay out. The Community Board shop and the test helper Mr. Cat (neither stands in the world) give nothing. It renders
+safely when its own data says it is a weapon or armor with a normal body part (no hair, face or costume item, no rod or flag), a
+real name, not an NPC's, not a quest tool, not a raid jewel (the item skill), not one of the Kamex test weapons (the Lance 1303 and
+Knife 1305 have 30,000 P.Atk) and not a piece known to have no model on some race (Tunic of Mana). The same rule decides the gear
+of living bots (cold and hot) and of the field phantoms: shops, drops, gear sets, appearance and party gear.
+The quest gear list is kept by hand in `PlayerGearRules.QUEST_GEAR`; a test checks it against the quest scripts.
+
+The allow-list is built once the buylists, drops and spawns are loaded, and again whenever a buylist, multisell, NPC, recipe or spawn
+reload happens (the spawn table loads after the first bot ticks start, so a list built too early would miss merchants and is not kept).
+A bot row saved while the GM shop lists allowed more is checked once when it loads (cold) or spawns (hot): every worn piece that is no
+longer allowed is taken off, with no adena back, and one line in the bot's log names them; its next shopping fills the slot.
+Field phantoms have no saved gear; they rebuild it from the same allow-list at each spawn.
+
 ## Gear rules (`GearRules`)
 
 How a bot chooses its gear the way a player does. **Off by default** (`GearRules = False`): bots then buy as before
@@ -286,11 +332,31 @@ dropped on the bot's next town visit. The text below describes the book for ques
   otherwise it waits and asks again on a later visit. A bot that wears one of her weapons trades it back for a new
   coupon and takes another of the same list when that suits it better, after a class change for example. The coupons
   are listed in `data/quests.xml` (the tool checks the weapons against her multisell lists) and saved with the quests.
-  Every weapon of her lists is allowed, the Traveler's Wand included, though the GM shop lists none of them as gear.
+  Every weapon of her lists is allowed, the Traveler's Wand included, though the gear filter leaves out weapons of the ETC type.
 - **Magic books.** The one-handed magic weapons of the ETC type (Tome of Blood, Divine Tome, Crucifix of Blessing and
   the like, about 40 of them) are gear bots wear too: healers and buffers buy them at the magic shops or pick them up,
-  like any other weapon. Event and NPC items stay out. The GM shop gear lists, which decide all other gear, have none.
+  like any other weapon. Event and NPC items stay out, and so does a book nothing in the world gives.
 - **Not yet.** No trips to another town only to hand in a quest, no delivery or talk quests, nothing above level 25.
+
+## Striders (BotStriders)
+A bot that took a hatchling in its pet quest (`PetQuestChance`) keeps it grown: at bot level 45 and a pet level of 55 it runs Q421 Little Wing's Big Adventure in the same pet slot (after a class change that is due).
+- **Cold.** The quest is walked from `pet_quests.tsv`; on the last step `ColdLife.striderSwap` takes the Dragonflute from the row and gives the Dragon Bugle (flute id + 922), and marks Q421 done. The pet's level and experience stay as they were.
+- **Hot.** The live character walks the same quest; at the end `HotColdHandoff.giveQuestReward` swaps the live flute for the bugle (with the hatchling put away) and marks it done only when the swap really happens. A missing live flute leaves it undone. Bugles ride with the character like flutes and collars.
+- **Switch.** `BotStriders` in `config/module.ini` (default `True`): off, no bot starts Q421. Needs `PetQuestChance` above 0.
+- **Shortcuts.** The strider is no fighting pet in the cold model; a bot holding both a collar and a bugle syncs the collar (one pet slot); a bugle given while a non-pet servitor is out gets no level or pets row.
+
+## Mounts (BotMounts)
+- **Cold.** A bot with a Dragon Bugle and a strider of level 55 or more travels its walks outside a fight (to a town, to a zone) at the strider's speed (150 to 170, halved when the strider is 10 or more levels over its rider) when that beats walking; the decision log says "rides its strider". After its shopping it tops Food for Strider up to 10.
+- **Hot.** The live character calls its strider (a cast), mounts it and moves at the mount speed on the same legs. It dismounts before any town, stop or fight (asked every tick until it is off), the weapon and shield come back, and the bag review and gear capture are skipped while it rides.
+- **Switch.** `BotMounts` in `config/module.ini` (default `True`); off, no bot rides or buys strider food.
+- **Shortcuts.** The route and teleport choices and town errands still estimate at walking speed; a hungry strider's halved speed is not modeled cold (hot checks hunger when it mounts); the food stock is a fixed 10.
+
+## Wyverns (BotWyvern)
+- **Who.** The leader of a clan that owns a castle, holding a Dragon Bugle with a level 55 strider and 25 B-grade crystals, on a trip on foot from its castle town while the castle lets a wyvern out (no siege, not the Dusk seal of strife). The dice say so on 15% of such trips.
+- **Cold.** The 25 crystals are paid up front from the row and the leg runs at the wyvern's speed (250). If the lord goes hot mid-flight the fee is given back.
+- **Hot.** The live lord rides its strider to the Wyvern Manager of its castle, rents the wyvern through the script's own rent (the script takes the crystals from the live bag, read back at capture), flies to the end of the leg and lands (asked every tick until it is down). A refusal, a missing manager or a timeout drops the trip with nothing paid; a lord in the air lands before it cools.
+- **Switch.** `BotWyvern` in `config/module.ini` (default `True`); off, no lord rents a wyvern and none keeps crystals for one. It needs a strider (`BotStriders`) but not `BotMounts`.
+- **Shortcuts.** The 15% chance is flat, not shaped by the lord's purse or mood.
 
 ## Real bot parties
 
@@ -308,6 +374,11 @@ dropped on the bot's next town visit. The text below describes the book for ques
 - **Leaving.** A member also leaves after its rolled stay (`RealPartyStayMinMinutes` to `RealPartyStayMaxMinutes`,
   60 to 180), after `RealPartyMaxDeaths` (2) deaths in the party, when the levels drift further apart than the range,
   or when it moves to another zone. A party of one breaks up.
+- **Mixed parties (`HotPartyPulls`).** Cold: the party pass lets a free cold hunter join a party that has a live member
+  (not a player's party), at most 2 a pass and within the live cap; the bot is marked as called. Hot: a called bot waits up
+  to 60 s for a live member standing out of a fight, then goes hot beside it (else at its cold spot) and fights with the
+  party; the party's cold and hot members go cool together as before. `False` closes a party with a live member to cold
+  bots again. Shortcuts: the 2 pulls a pass is fixed, the spot is the first calm live member with no terrain check.
 - **Nobody to party with.** A bot that wants a group and finds nobody keeps the imagined party described under
   `ColdParty`, and its decision log says "Wanted a party but no free bot ... so it hunts in an imagined party".
 - **Live.** The members go hot and cool together. Their characters form a real game party (random loot) and the game
@@ -339,7 +410,15 @@ dropped on the bot's next town visit. The text below describes the book for ques
   party rests together. Each member's own time is evened out over spans. A party with a member hot, away or in another zone stays
   on the kill-rate sharing above. The limits are listed in `ColdParty`'s class comment.
 
+## Party rooms (PartyRooms)
+- **Hot.** A live bot with no party that wants one stands in the server's party matching waiting list (a player invites it by name). A live bot that leads a party with seats open keeps a real party room; a player who joins it gets the stock party invite from the bot. Rules in `PartyRoomRules`, window calls in `BotPartyRooms`, run from the hot sync. A room stays open through a short break (4 passes), closes for a dead leader, and the bot leaves the window when it cools.
+- **Cold.** Nothing: a cold bot is not a character in the world, so it cannot be listed. It becomes listed when it goes hot.
+- **Switch.** `PartyRooms` in `config/module.ini` (default `True`). Off: the sync takes every live bot out of the window and closes its room.
+- **Shortcuts.** A joiner is asked once per room, not again after a decline; cold bots are not in the window.
+
 ## Crafters, crystals and goals
+
+Switch `CraftersStayHot` (True). On: a non-Sateya crafter on a break (AFK or resting in town) with no craft errand, gear order or party is a live character, so a player can use its manufacture store (`ManufactureStores`); the errand check runs once a minute while it is cold; once it is live it stays live until its break ends, even if an errand or order turns up meanwhile (the store a player is using is not closed under them), and the order waits for the break to end. Off, or with `PrivateStores` or `ManufactureStores` off (no store could open, so a live slot would be held for nothing): it is cold whenever it is not hunting or walking to its zone. Hunting and walking crafters are live either way; cold crafters do the same errands and trips on the model, so cold and live play the same trade.
 
 - **Every crafter.** Every Artisan, Warsmith and Maestro bot crafts at its own level, not only Sateya. Each picks a
   trade for life from its id: shots only, gear only, or both (`CrafterTrades`, weights, default even). Sateya always
@@ -380,6 +459,13 @@ dropped on the bot's next town visit. The text below describes the book for ques
 - **Live bots.** A living bot hunting in the world leaves monsters more than 5 levels above it and ones farther than
   3000 from the spot it hunts alone, and takes monsters more than 8 levels below it only when nothing closer to its
   level is there.
+
+## Baby pets (BabyPetShare)
+Of the fighters that want a pet (`PetQuestChance`), `BabyPetShare` percent (25 by default) take a baby pet instead of a wolf or hatchling. Mystics and summoners never do: they have heals or servitors of their own. The pet and which of the three is fixed per bot, from its id.
+- **Cold.** From level 26 the bot walks Help the Uncle (Buffalo), Help the Sister (Cougar) or Help the Son (Kookaburra) from `pet_quests.tsv` (each cut to its pet manager's exchange) and gets the Panpipe, Chime or Ocarina (6648 to 6650). It buys Baby Spice. In the cold fight model the pet heals its owner as `BabyPet.CastTask` does (Greater Heal Trick under 15% HP on 75% of its thinks, Heal Trick under 80% on 25%, every 2 s, from the pet's own MP, falling back to the one heal it knows).
+- **Hot.** The live character summons a real baby pet, which heals with the server's own AI. The items ride with the character like the other pet items.
+- **Switch.** `BabyPetShare` in `config/module.ini`: `0` turns baby pets off for both (no bot takes the quest); a bot already holding one keeps it. There is no separate on/off key.
+- **Shortcuts.** The pet's MP resets each cold fight and does not regenerate inside one, and it casts no buff (only the two heals); the heal is applied through the shared dummy body's status, so cold heals slightly stronger than hot.
 
 ## Removing bots
 
@@ -491,6 +577,8 @@ keeps it.
 | `SkillTraining` | Bots earn SP and learn skills at their trainer (the class masters of their line), paying SP and buying spellbooks at real prices, instead of knowing every skill of their level. |
 | `GearSlots` | Bots keep gear per slot and gear up piece by piece: on a town visit they buy, slot by slot, the best piece their class uses, their level allows and they can afford, and they wear the better weapon and armor drops (cold bots roll their zone's real drops, hot bots what they pick up). False keeps whole gear tiers. **Gear milestone first:** from level 20 a bot owes itself D grade weapon and armor, from 40 C grade, and so on. A weapon or armor slot that is empty or below that grade is a gap; weapon first, then chest, legs, helmet, gloves, boots and shield, it buys the cheapest piece of the full grade it can afford, or the cheapest D piece as a bridge while the slot is still below D. A weapon it cannot afford yet never holds back armor it can buy, but while a gap is left it buys nothing else and saves for it. Jewelry is never a gap. **Which piece next** (once the milestone is met, when the zone model and an income figure are available): each candidate piece is put on a copy of the gear and the whole set is valued by the zone model (kills an hour with that gear, each worth the zone's adena and loot plus its experience, less the experience its deaths cost at that defence). The bot buys, within its money, the piece that pays its price back soonest (price less what the old piece sells for, over the hourly gain), and names the best-paying piece it cannot afford yet as what it saves for (that is also what the Merchant is asked to craft). Only pieces that pay back inside the time they are worth count first: the hours until the next grade opens up at the bot's net experience an hour (4 to 200). Then, with the money left, it buys any other piece at least 15 percent better that it can afford in the slots not bought yet, so a slow-paying weapon or armor upgrade within its grade is never left on the shelf while it has the money. Without a valuation (no income figure yet after a restart, or an unknown zone) the old rule alone applies. |
 | `GearTrade` | Gear no shop in the bot's town sells (town shops stop at D grade) can be bought as if from another player, at the item's reference price. A stand-in until bots trade with each other (`GearCatalog.tradePrice`); with it off, better gear comes only from drops. |
+| `BridgeWeapon` | On by default. A bot with no weapon (its shadow weapon wore out) and a wished weapon out of reach buys a stop-gap weapon in town before armor and jewelry; see Stop-gap weapon above. Off = it waits until it can afford its wish. |
+| `SmoothSupplyRates` | On by default. The rates a bot plans its stock by are running averages over about an hour of hunting; see Smoothed supply rates above. Off = each hunting span replaces them. |
 | `FreeTeleportLevel` | The highest level at which gatekeepers teleport a bot for free. -1 (the default) follows the server's `MaxFreeTeleportLevel` (40); 0 makes every bot pay. Bots above it pay the listed fee. |
 | `MaxLevel` | Level at which cold progression stops. |
 | `SnapshotIntervalSeconds` | How often the monitoring snapshot is written. |
@@ -588,9 +676,9 @@ Raid bosses are hunted by the cold bots themselves, no bot decides it. Every `Ra
 
 - **Raid tracking**: every fight is recorded per boss (a retry counts as a fight) with the win chance the model gave its party: fights, wins, the wins expected, the average party size, fight length and tank margin, and the latest 20 results. Saved in `LivingPopulation-raidstats.txt` (kept across restarts) and written as `LivingPopulation-raidstats.json` next to the snapshot, bosses sorted by how far their recent results are from the model. A boss is flagged as an outlier when, over its latest 8 to 20 fights, the wins are more than about 2.3 standard deviations from the wins the model expected: "deadlier than the model says" (for example 20 failures at an 80% chance) or "easier than the model says". The server log gets one `raid outlier` warning when a boss becomes one. Use it to find bosses the fight model is wrong about and to tune `RaidBossBurst` and `RaidMinWinChance`.
 - **The win chance** (`RaidMinWinChance`, 0.8 by default): the chance of winning a team must have before it goes. Lower it and parties take on harder bosses and wipe more. It is read at start, so restart or reload the module after changing it.
-- **Higher levels**: `RaidMaxLevel` (87 by default) and `RaidMinLevel` decide which bosses are open; any range works without code changes. Grand bosses are a different npc type and are not taken, except Queen Ant, Core and Orfen with `RaidWorldSync` on (`RaidDirector.GRAND_BOSSES`); `RaidExcludeBosses` is a list of other boss ids to leave alone. The bosses player quests need (Barakiel for Noblesse, the four Fate's Whisper bosses, the clan reputation and fame bosses, the Ketra and Varka commanders, and the ones in Skirmish with Orcs and Subjugation of Lizardmen) are left alone for players' sake (`RaidDirector.QUEST_BOSSES`, a command kill runs no quest hooks) unless `RaidQuestBosses` is on, and then only for parties holding a bot whose side quest waits on that boss (such a raid, or an altar boss's, may be a command channel like any other). A higher-level boss is taken only when the bots in its level window (`RaidLevelsBelow`/`RaidLevelsAbove`) can fit a team that clears the fight, so the strong bosses simply wait until bots are strong enough. Several raids run at the same time (there is no cap): at each check every boss that is up is offered to whatever ready bots are left, so as one party takes a boss the next party can take the next.
+- **Higher levels**: `RaidMaxLevel` (87 by default) and `RaidMinLevel` decide which bosses are open; any range works without code changes. Grand bosses are a different npc type and are not taken, except with `RaidWorldSync` and `BotGrandBosses` both on (`RaidDirector.GRAND_BOSSES`); `RaidExcludeBosses` is a list of other boss ids to leave alone. The bosses player quests need (Barakiel for Noblesse, the four Fate's Whisper bosses, the clan reputation and fame bosses, the Ketra and Varka commanders, and the ones in Skirmish with Orcs and Subjugation of Lizardmen) are left alone for players' sake (`RaidDirector.QUEST_BOSSES`, a command kill runs no quest hooks) unless `RaidQuestBosses` is on, and then only for parties holding a bot whose side quest waits on that boss (such a raid, or an altar boss's, may be a command channel like any other). A higher-level boss is taken only when the bots in its level window (`RaidLevelsBelow`/`RaidLevelsAbove`) can fit a team that clears the fight, so the strong bosses simply wait until bots are strong enough. Several raids run at the same time (there is no cap): at each check every boss that is up is offered to whatever ready bots are left, so as one party takes a boss the next party can take the next.
 - **Command channels**: a raid of more than 9 bots (`RaidMaxParty`, 45 by default, up to 200) is several parties of 9. Past the first party, each new party takes the next healer and buffer before its damage dealers, and the other tanks fight as damage dealers. A buffer's gain is spread over the parties (it buffs only its own party), and the boss's experience goes to each party and is split with that party's bonus.
-- **Grand bosses**: with `RaidWorldSync` on, Queen Ant, Core and Orfen are taken like raid bosses, placed where the grand boss manager keeps them. After the command kill the boss's own `ai.bosses` script is told of the kill, so it marks the boss dead and starts its respawn. Needs a live test. Their scripts' own minions are in the fight: Queen Ant's nurses come back 10 s after they die and heal her while up, her royals after about 5 minutes, and the minions Core's and Orfen's scripts spawn come back as the scripts bring them back. Zaken, Antharas, Valakas, Baium and Frintezza are left alone.
+- **Grand bosses** (`BotGrandBosses`, True by default): with it off, no bot ever gathers for, buys the entry item of, enters or kills a grand boss, cold or hot, so the solo player gets to them first. With it and `RaidWorldSync` on, all eight are taken while they stand idle (status 0) with no real player in or within 3000 units of the lair: Queen Ant, Core, Orfen, Zaken (at night only: his door is shut by day), Antharas (a Portal Stone for every bot, up to 200 bots), Valakas (a Floating Stone each, up to 200), Baium (a Blooded Fabric each, up to 200) and Frintezza (a command channel of 4 to 5 parties, 28 to 45 bots of level 74 or more, one Magic Force Field Removal Scroll for the leader). A bot without the entry item buys it for 10000 adena (`GrandBossEntry.ITEM_PRICE`) when the party goes in. A win hands the kill to the boss's own `ai.bosses` script so it marks the boss dead and starts its respawn (Baium and Frintezza, not in the world while they wait, get what their script does on the kill). Every write to a grand boss's state (status, respawn) runs on the game thread under the boss manager's lock, and is refused when a real player is in the boss's zone or lair, or has it engaged, at that moment. Antharas, Valakas, Baium and Frintezza still need a team the paper fight says can win, which the bots' levels may not allow. Needs a live test. Queen Ant's nurses come back 10 s after they die and heal her while up, her royals after about 5 minutes, and the minions Core's and Orfen's scripts spawn come back as the scripts bring them back.
 - **Minions come back**: in every raid a killed minion returns as the server brings it back (NPC.ini `CustomMinionsRespawnTime`, else `RaidMinionRespawnTime`), so the party re-kills it during a long fight; minions that heal their boss add their healing.
 - **Experience in a command channel** goes to each party by its share of the damage, then is split with that party's bonus.
 
@@ -702,12 +790,20 @@ Nothing changes behavior yet: the coming clan work reads them (who leads, who jo
 Living bots shout server wide about real things that happen to them, the way players do: a raid boss their party
 killed, a class change, levels 52 and 61 (with `ClassChanges` on, the class change shout stands for levels 20, 40 and
 76), their living clan recruiting (the leader, while the clan has room, "pm me": a player can whisper to ask to join),
-and looking for a party (a hunter that wants a group; a player can invite it by name). Every level, class, zone and
+and looking for a party (a hunter that wants a group; a player can invite it by name). The looking-for-party shout is made by
+cold hunters and by hot ones alike (a hot bot shouts from its live character, and not while it serves in a party). Every level, class, zone and
 clan in a line is the bot's real one, and the lines are fixed, so it works with the brain off. At most one shout every
 `LivingShoutIntervalSeconds`, the most important first, and only while a real player is online. Shouts share the world
 budget `FakePlayerMaxPublicChatsPerMinute` (FakePlayers.ini) with the town fakes; `FakePlayerPublicChat = False` there
 silences the town fakes' public chat. What each bot last shouted is saved with it, so a restart neither repeats a shout
 nor resets a cooldown. Settings: `LivingShouts` and the `LivingShout*` keys in `config/module.ini`.
+## Recommendations (BotRecommends)
+A bot of level 10 or more looks for someone to recommend every 10 to 60 real minutes (`RecommendRules`), among those it was in a party with in the last day, a real player three times as likely as another bot, and only while it has recommendations left (3, 6 or 9 a day by level, reset at 13:00 by the server).
+- **Hot.** The live bot recommends through its character's own `giveRecom`, so the credits, the daily reset, the once-per-target rule and the 255 cap are the server's. When the partner is cold the target's count is raised in the database (`OfflineRecommends`, while the partner is cold and not about to go hot).
+- **Cold.** Two cold party partners recommend each other the same way in the database (`OfflineRecommends.pass`), with the server's counts and the giver's credits.
+- **Switch.** `BotRecommends` in `config/module.ini` (default `True`); off, no bot recommends.
+- **Shortcuts.** The bot lookup scans the population list (index it past a few thousand bots).
+
 ## What bots remember about players
 
 Each living bot remembers up to 10 players: how often they met, partied and for how long, how often the player attacked it, killed it or resurrected it, and scores for familiarity, trust and resentment. It also keeps the last 12 whisper lines with each player (dropped after 14 days). Resentment fades a little each day, but a player who killed the bot is never fully forgiven. A pet or summon counts as its owner; olympiad matches, duels, party members and fair PvP do not count. It is saved in the bot's row (`relationships` column, added on startup), so it survives restarts.
@@ -790,3 +886,14 @@ level 5 clan, and allies never fight over a castle. A clan remembers what happen
 for a few days: a player who says in shout that it killed them, with nothing on record, has lied, and a repeat liar is
 not believed or taken in. A clan also turns down a player who hurt its members. Everything is saved with the clan book
 and set in `config/clans.ini`.
+
+## Private stores (PrivateStores)
+A bot AFK or resting in town, not in a party and not a crafter, opens its own private store (`ColdLife.tendStore`, rules in `BotStores`).
+- SELL: it lists the surplus its bag holds beyond what it keeps (what the town trader had no room for), at `Storage.usedPrice` (the price the town stores ask, never below the trader price), up to 4 lines. Cold: the items move from the bag into the town stock under the bot's id, which the crowd vendors already show (a sale pays the bot through the existing owner payout). Hot: the live character sits in a real private sell store (`PhantomManager.livingOpenStore`); players buy through the server's own trade code and the purse is read back at capture.
+- BUY, hot: with nothing to sell, a bot short of shots while the shot shelf holds too few sits in a private BUY store for them at the shelf price, within half its spendable adena.
+- BUY, cold (and hot when the shelf has them): an idle bot in the shot sale town (D Gludio, C Giran) short of shots buys what the Merchant's shelf holds once it is a worthwhile batch, within the same half-of-spendable rule, through the shelf's own trade (the Merchant is paid once). The want is not posted again: a bot that hunts without shots already records them as wanted in ShotDemand, which the Merchant restocks from. A cold bot short of shots while the shelf is empty buys when the Merchant restocks during its break, or on its next town visit.
+- Closing: when the break ends or the bot leaves town, goes cold, goes hot or its character is captured, the store closes and the unsold items go back into the bag. Items still on a hot character after a failed close are swept into the bag by the next bag review (`livingReviewBag` skips only items listed in an open store).
+- Switch `ManufactureStores` (True; needs `PrivateStores` on): off = no crafter opens a manufacture store. Cold crafters never open one (they serve through the gear order book), hot ones do via `tendWorkshop`, run from the same `ColdLife.advance` both ways.
+- Dwarven manufacture store (hot only): a non-Sateya crafter idle in town lists up to 4 recipes it knows (dearest product first, fee = 10% of one craft's value at the town price, the customer brings the materials). Only dwarven recipes within the character's Create Item level are listed; the server's own manufacture code does the craft, takes the fee and the crafter's MP. Materials and products never touch the crafter, only the fee reaches its purse. Common recipes are not listed. Cold crafters (every Artisan-line bot except Sateya) serve other bots through the gear order book and the shot shelf, not through this store. A non-Sateya crafter that is AFK or RESTING with no craft errand or gear order waiting (`ColdLife.craftErrand`) may go hot like any bot, so a player nearby can see it and use the store; every other crafter state stays cold as before (shop trips, craft and gear trips, crafting, delivering, walking to town, Sateya always). If an order turns up during the break the crafter stays live until the break ends (intended: a store a player is using is not closed under them); the order is served after it. It stays cold when `PrivateStores` or `ManufactureStores` is off.
+- Not built: package sell, potions in a BUY store, a cold bot selling surplus shots to another (shots are a counter on a cold row, not items; outgrown ones already go back to the shelf via sellOldShots).
+- Shortcuts: the BUY store is one shots line, priced when opened and not refreshed when the shelf restocks (the store closes with the break); a cold listing needs the town stock shops on; hot store sales show in the ledger as live play income. A bot with nothing to list looks again at most once a minute.

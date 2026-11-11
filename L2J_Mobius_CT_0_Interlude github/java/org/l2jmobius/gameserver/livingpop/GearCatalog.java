@@ -43,6 +43,7 @@ import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
 import org.l2jmobius.gameserver.managers.FakePlayerGearFilter;
 import org.l2jmobius.gameserver.managers.PhantomManager;
+import org.l2jmobius.gameserver.managers.PlayerGearRules;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.buylist.BuyListHolder;
 import org.l2jmobius.gameserver.model.buylist.Product;
@@ -80,9 +81,10 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	private final Map<Integer, LivingGear.Fit> _fits = new ConcurrentHashMap<>();
 	private volatile List<LivingGear.Piece> _tradePool;
 	private volatile List<ShopList> _shopLists;
+	private volatile int _filterVersion = Integer.MIN_VALUE; // the FakePlayerGearFilter version the caches below were built from
 	private final boolean _trade;
 	private final int _tierStep;
-	private volatile Set<Integer> _couponWeapons = Set.of(); // Miss Queen's weapons: worn although the GM shop lists none of them
+	private volatile Set<Integer> _couponWeapons = Set.of(); // Miss Queen's weapons: worn although some (the Traveler's Wand) are of the ETC type the gear filter leaves out
 
 	/** A buylist with gear on it and where its merchants stand. */
 	private record ShopList(List<Point> merchants, Map<Integer, Long> prices)
@@ -100,8 +102,8 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	}
 
 	/**
-	 * Lets bots wear Miss Queen's coupon weapons, as players can: the GM shop that decides player gear does not list them
-	 * all, and the Traveler's Wand is a weapon of the "ETC" type, which other gear never is.
+	 * Lets bots wear Miss Queen's coupon weapons, as players can: the Traveler's Wand is a weapon of the "ETC" type, which
+	 * other gear never is.
 	 * @param itemIds her weapons
 	 */
 	public void allowCouponWeapons(Set<Integer> itemIds)
@@ -148,13 +150,14 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 
 	/**
 	 * The one-handed magic weapons of the "ETC" type a player buys at a magic shop (Tome of Blood, Divine Tome, Crucifix of
-	 * Blessing and the like), which the GM shop gear lists leave out: an item a player can trade, not an NPC's or an event's.
+	 * Blessing and the like), which the gear filter leaves out as ETC weapons: an item a player can trade and get from a
+	 * shop, a drop or an exchange, not an NPC's or an event's.
 	 * @param item an item
 	 * @return whether it is one
 	 */
 	private static boolean magicBook(ItemTemplate item)
 	{
-		return (item instanceof Weapon weapon) && (weapon.getItemType() == WeaponType.ETC) && item.isMagicWeapon() && (item.getBodyPart() == BodyPart.R_HAND) && item.isTradeable() && !item.isForNpc() && !item.getName().contains("(Event)") && !FakePlayerGearFilter.isNotPlayerWeapon(item);
+		return (item instanceof Weapon weapon) && (weapon.getItemType() == WeaponType.ETC) && item.isMagicWeapon() && (item.getBodyPart() == BodyPart.R_HAND) && item.isTradeable() && !item.isForNpc() && !item.getName().contains("(Event)") && !FakePlayerGearFilter.isNotPlayerWeapon(item) && FakePlayerGearFilter.isObtainable(item.getId());
 	}
 
 	private static volatile GearRules.Armor ARMOR = GearRules.NO_TABLE;
@@ -210,6 +213,18 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	}
 
 	@Override
+	public boolean ready()
+	{
+		return FakePlayerGearFilter.isReady();
+	}
+
+	@Override
+	public int gearVersion()
+	{
+		return FakePlayerGearFilter.getVersion();
+	}
+
+	@Override
 	public boolean notPlayerWeapon(int itemId)
 	{
 		return FakePlayerGearFilter.isNotPlayerWeapon(ItemData.getInstance().getTemplate(itemId));
@@ -225,9 +240,37 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	/** The shadow weapons each town's exchange gives, by town and coupon. */
 	private final Map<String, List<LivingGear.Piece>> _exchanges = new ConcurrentHashMap<>();
 
+	/**
+	 * Drops every cache built from the gear allow-list, the shop lists or the spawns when FakePlayerGearFilter has been invalidated
+	 * since (a reload of npcs, buylists, multisells, recipes or spawns), so offers are rebuilt from the current data.
+	 */
+	private void syncFilter()
+	{
+		final int version = FakePlayerGearFilter.getVersion();
+		if (version == _filterVersion)
+		{
+			return;
+		}
+		synchronized (this)
+		{
+			if (version != _filterVersion)
+			{
+				_pieces.clear(); // built from item templates, which an item reload replaces
+				_fits.clear();
+				_offers.clear();
+				_exchanges.clear();
+				_tradePool = null;
+				_shopLists = null;
+				_vendorPrices = null;
+				_filterVersion = version;
+			}
+		}
+	}
+
 	@Override
 	public List<LivingGear.Piece> exchange(Town town, int couponId)
 	{
+		syncFilter();
 		if (town == null)
 		{
 			return List.of();
@@ -308,37 +351,48 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	@Override
 	public List<LivingGear.Offer> offers(Town town)
 	{
+		syncFilter();
 		if (town == null)
 		{
 			return tradeOffers(Map.of());
 		}
-		return _offers.computeIfAbsent(town.name(), name ->
+		if (!ready())
 		{
-			final Map<Integer, Long> sold = new HashMap<>();
-			for (ShopList list : shopLists())
+			return offersIn(town); // the allow-list is still loading: offers built now are not kept
+		}
+		return _offers.computeIfAbsent(town.name(), name -> offersIn(town));
+	}
+
+	private List<LivingGear.Offer> offersIn(Town town)
+	{
+		final String name = town.name();
+		final Map<Integer, Long> sold = new HashMap<>();
+		for (ShopList list : shopLists())
+		{
+			if (near(list.merchants(), town))
 			{
-				if (near(list.merchants(), town))
+				for (Map.Entry<Integer, Long> entry : list.prices().entrySet())
 				{
-					for (Map.Entry<Integer, Long> entry : list.prices().entrySet())
-					{
-						sold.merge(entry.getKey(), entry.getValue(), Math::min);
-					}
+					sold.merge(entry.getKey(), entry.getValue(), Math::min);
 				}
 			}
-			final List<LivingGear.Offer> offers = new ArrayList<>();
-			for (Map.Entry<Integer, Long> entry : sold.entrySet())
+		}
+		final List<LivingGear.Offer> offers = new ArrayList<>();
+		for (Map.Entry<Integer, Long> entry : sold.entrySet())
+		{
+			final LivingGear.Piece piece = piece(entry.getKey());
+			if (piece != null)
 			{
-				final LivingGear.Piece piece = piece(entry.getKey());
-				if (piece != null)
-				{
-					offers.add(new LivingGear.Offer(piece, entry.getValue(), true));
-				}
+				offers.add(new LivingGear.Offer(piece, entry.getValue(), true));
 			}
-			final List<LivingGear.Offer> traded = tradeOffers(sold);
-			offers.addAll(traded);
+		}
+		final List<LivingGear.Offer> traded = tradeOffers(sold);
+		offers.addAll(traded);
+		if (ready())
+		{
 			LOGGER.info("LivingPopulation: " + name + " sells " + (offers.size() - traded.size()) + " gear pieces" + (_trade ? (", and " + traded.size() + " more can be bought from players") : ""));
-			return List.copyOf(offers);
-		});
+		}
+		return List.copyOf(offers);
 	}
 
 	/**
@@ -411,6 +465,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	/** Every piece of player gear that has a price. */
 	private List<LivingGear.Piece> tradePool()
 	{
+		syncFilter();
 		List<LivingGear.Piece> pool = _tradePool;
 		if (pool != null)
 		{
@@ -445,6 +500,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	 */
 	public long vendorPrice(int itemId)
 	{
+		syncFilter();
 		Map<Integer, Long> prices = _vendorPrices;
 		if (prices == null)
 		{
@@ -472,6 +528,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	/** The buylists that sell gear, with the spots their merchants stand at. Read once from the buylist files. */
 	private List<ShopList> shopLists()
 	{
+		syncFilter();
 		List<ShopList> lists = _shopLists;
 		if (lists != null)
 		{
@@ -529,8 +586,12 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 				lists.add(new ShopList(merchants, prices));
 			}
 		}
-		_shopLists = List.copyOf(lists);
-		return _shopLists;
+		lists = List.copyOf(lists);
+		if (ready())
+		{
+			_shopLists = lists; // kept only once the spawns and the allow-list are loaded
+		}
+		return lists;
 	}
 
 	/** Where these shop NPCs stand (castle, fortress and clan hall NPCs are left out: not a town shop anyone can use). */
@@ -539,9 +600,9 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		final List<Point> merchants = new ArrayList<>();
 		for (int npcId : npcIds)
 		{
-			if ((npcId >= 35000) && (npcId < 37000))
+			if (!PlayerGearRules.merchantInWorld(npcId, true))
 			{
-				continue;
+				continue; // a castle, fortress or clan hall npc
 			}
 			for (Spawn spawn : SpawnTable.getInstance().getSpawns(npcId))
 			{

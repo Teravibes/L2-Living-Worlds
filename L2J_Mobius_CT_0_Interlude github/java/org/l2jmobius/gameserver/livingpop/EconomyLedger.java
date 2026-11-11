@@ -58,6 +58,7 @@ public final class EconomyLedger
 		GEAR(false, true, "Gear"),
 		TELEPORTS(false, true, "Teleports"),
 		SKILLS(false, true, "Skills and spellbooks"),
+		ENTRY_ITEMS(false, true, "Grand boss entry items"),
 		RECIPES(false, false, "Recipes from town stock"),
 		CRAFT_MATERIALS(false, true, "Crafting materials from NPC shops"),
 		BOT_TRADE_OUT(false, false, "Paid to other bots"),
@@ -109,7 +110,9 @@ public final class EconomyLedger
 		VENDORED(false, "Sold to NPC vendors"),
 		CRYSTALLIZED(false, "Gear crystallized by crafters"),
 		CRYSTALS_MADE(true, "Crystals made by crafters"),
-		CRYSTALS_USED(false, "Crystals used in crafts");
+		CRYSTALS_USED(false, "Crystals used in crafts"),
+		WYVERN_RIDES(false, "Crystals paid for wyvern rides"),
+		WYVERN_REFUNDS(true, "Wyvern ride crystals given back when the bot went hot mid-flight");
 
 		private final boolean _in;
 		private final String _label;

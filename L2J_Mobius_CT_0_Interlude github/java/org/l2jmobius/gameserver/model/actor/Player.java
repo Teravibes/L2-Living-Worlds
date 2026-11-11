@@ -1963,7 +1963,29 @@ public class Player extends Playable
 	
 	public boolean canRecom(Player target)
 	{
-		return !_recomChars.contains(target.getObjectId());
+		return canRecom(target.getObjectId());
+	}
+	
+	// Public for BotRecommends: a Living Population bot recommends a partner whose character is not in the world.
+	public boolean canRecom(int targetId)
+	{
+		return (targetId != getObjectId()) && !_recomChars.contains(targetId); // as RequestEvaluate: not itself, not twice (it has no target level rule)
+	}
+	
+	/**
+	 * Records on this character a recommendation already written to the database for a character that is not in the world:
+	 * spends a credit and remembers the target as giveRecom does. The caller commits the target's count and the
+	 * character_recommends row in one transaction first (OfflineRecommends.receive).
+	 * @param targetId the target's character id
+	 */
+	public void recordRecomToOffline(int targetId)
+	{
+		decRecomLeft();
+		_recomChars.add(targetId);
+		if (getClient() != null)
+		{
+			updateUserInfo(); // the refresh RequestEvaluate sends the giver
+		}
 	}
 	
 	/**
@@ -9929,6 +9951,10 @@ public class Player extends Playable
 	
 	public void enterObserverMode(Location loc)
 	{
+		if (isTeleportRefused(loc.getX(), loc.getY(), loc.getZ(), getInstanceId()))
+		{
+			return; // a module refuses the move: asked before any observer state is set
+		}
 		setLastLocation();
 		
 		// Remove Hide.
@@ -9941,7 +9967,7 @@ public class Player extends Playable
 		setInvul(true);
 		setInvisible(true);
 		sendPacket(new ObservationEnter(loc));
-		teleToLocation(loc, false);
+		teleportForced(() -> teleToLocation(loc, false)); // the observer state is set: this move is never refused
 		broadcastUserInfo();
 	}
 	
@@ -9957,6 +9983,10 @@ public class Player extends Playable
 	
 	public void enterOlympiadObserverMode(Location loc, int id, boolean storeCoords)
 	{
+		if (isTeleportRefused(loc.getX(), loc.getY(), loc.getZ(), (loc.getInstanceId() < 0) ? getInstanceId() : loc.getInstanceId()))
+		{
+			return; // a module refuses the move: asked before the summon, cubics, party or spectator state change
+		}
 		if (hasSummon())
 		{
 			_summon.unSummon(this);
@@ -9995,7 +10025,7 @@ public class Player extends Playable
 		setTarget(null);
 		setInvul(true);
 		setInvisible(true);
-		teleToLocation(loc, 0);
+		teleportForced(() -> teleToLocation(loc, 0)); // the spectator state is set: this move is never refused
 		sendPacket(new ExOlympiadMode(3));
 		broadcastUserInfo();
 	}
@@ -10004,7 +10034,7 @@ public class Player extends Playable
 	{
 		setTarget(null);
 		
-		teleToLocation(_lastLoc, false);
+		teleportForced(() -> teleToLocation(_lastLoc, false)); // the way back from observing is never refused
 		unsetLastLocation();
 		sendPacket(new ObservationExit(getLocation()));
 		setParalyzed(false);
@@ -10038,7 +10068,7 @@ public class Player extends Playable
 		setTarget(null);
 		sendPacket(new ExOlympiadMode(0));
 		setInstanceId(0);
-		teleToLocation(_lastLoc, true);
+		teleportForced(() -> teleToLocation(_lastLoc, true)); // the way back from spectating is never refused
 		if (!isGM())
 		{
 			setInvisible(false);
@@ -11282,6 +11312,10 @@ public class Player extends Playable
 	{
 		if ((_vehicle != null) && !_vehicle.isTeleporting())
 		{
+			if (isTeleportRefused(loc.getX(), loc.getY(), loc.getZ(), loc.getInstanceId()))
+			{
+				return; // asked before leaving the vehicle, so a refused teleport keeps the player aboard
+			}
 			setVehicle(null);
 		}
 		

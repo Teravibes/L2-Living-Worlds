@@ -50,6 +50,8 @@ import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
 import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.managers.PhantomBuffs;
 import org.l2jmobius.gameserver.managers.ZoneManager;
+import org.l2jmobius.gameserver.model.item.Armor;
+import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
@@ -209,6 +211,14 @@ public class HotColdHandoff
 	private static final int PLAN_GRACE_MAX_MS = 120_000;
 	// How long past its estimated errand time a live bot may still be walking to the shops before it moves on anyway.
 	private static final long ERRAND_OVERTIME_MS = 180_000L;
+	/** A lord that has not rented its wyvern by then walks on (the manager is far, or it is stuck); nothing was paid. */
+	private static final long WYVERN_ERRAND_MS = 300_000L;
+	/** A flight that has not landed by then is ended where it is (a wyvern's feed lasts about 8 minutes). */
+	private static final long WYVERN_FLIGHT_MS = 180_000L;
+	/** How long past the flight's limit a cool waits for a lord to land before it cools it in the air (the server's own logout handling of a flyer, Player.deleteMe, then applies). */
+	private static final long WYVERN_LAND_GRACE_MS = 60_000L;
+	/** How near the Wyvern Manager it stands to rent. */
+	private static final double WYVERN_TALK_RANGE = 300.0;
 	// A walk that gains no ground for this long is stuck on terrain: the character is placed at its next waypoint.
 	private static final long STUCK_MS = 30_000L;
 	// A bot attacked on the road fights back, but returns to its route after this long even if something keeps aggroing it.
@@ -225,6 +235,9 @@ public class HotColdHandoff
 	// the bot, however close it is on the map.
 	private static final int OBSERVER_Z_RANGE = World.Z_REGION_SIZE;
 
+	/** The bots whose row handed its B-grade crystals to the live character at heat-up: the capture reads the live count back for them, whatever happened to the lord's castle since. Reset at every heat-up. */
+	private final Set<Long> _crystalsGiven = ConcurrentHashMap.newKeySet();
+
 	private static class HotEntry
 	{
 		private final ColdBot _bot; // the cold row this hot character belongs to (for shutdown capture)
@@ -238,6 +251,8 @@ public class HotColdHandoff
 		private double _bestDistance = Double.MAX_VALUE; // closest it has come to the current walk target
 		private long _progressAt; // when it last gained ground
 		private long _fightingSince; // when it started fighting back on the road (0 = not fighting)
+		private int _wyvern; // a castle lord's wyvern trip: 0 none, 1 riding its strider to the Wyvern Manager, 2 flying
+		private long _wyvernSince; // when that stage began
 		private long _deadSince; // when the live character died (0 = alive)
 		private long _wearCheckAt; // when it next looks through its bag for better pieces to put on
 		private long _planAfter; // a hunting bot that just went hot keeps hunting until then before it plans a trip (FPC-312)
@@ -300,9 +315,16 @@ public class HotColdHandoff
 	private volatile List<String[]> _stuck = List.of(); // the bots the watchdog holds stuck now, for the GM panel
 	private volatile Map<Long, List<ColdBot>> _parties = Map.of(); // real parties of living bots, from the party pass
 	private final Set<Long> _pending = ConcurrentHashMap.newKeySet();
+	/** Where a bot joining a party of living bots appears (beside a live member), by bot id; read once by the spawn. */
+	private final ConcurrentHashMap<Long, Point> _joinAt = new ConcurrentHashMap<>();
+	/** Bots the party pass called into a party of living bots, by bot id, with when: only these wait for a calm member and appear beside it. */
+	private final ConcurrentHashMap<Long, Long> _pulled = new ConcurrentHashMap<>();
+	/** The longest a called bot waits for a calm live member before it goes hot at its cold spot. */
+	private static final long PULL_WAIT_MS = 60_000L;
 	// Autopilot (testing tool): real players' own characters run by the hot life step. Their rows are in memory only
 	// (negative ids), never in the population list, so nothing cools, saves, adopts or deletes them.
 	private final Set<Long> _pilots = ConcurrentHashMap.newKeySet();
+	private volatile java.util.function.LongFunction<ColdBot> _botLookup; // set by the manager: a row by id
 	// Transitions back to cold finished by the game thread, handed to the resolver thread to apply. The resolver is the
 	// only thread that changes a bot from hot-locked to cold, so it never races its own writes to that bot.
 	private final ConcurrentLinkedQueue<Runnable> _completions = new ConcurrentLinkedQueue<>();
@@ -405,7 +427,7 @@ public class HotColdHandoff
 	/**
 	 * What each hot bot's live character is wearing, for the monitoring snapshot. Read-only; a bot whose character is
 	 * still spawning is left out.
-	 * @return by bot id, the equipped items as {slot, item name with enchant}
+	 * @return by bot id, the equipped items as {slot, item name with enchant, grade}; items that are not gear have no grade
 	 */
 	public Map<Long, List<String[]>> hotEquipment()
 	{
@@ -421,7 +443,14 @@ public class HotColdHandoff
 			for (Item item : player.getInventory().getPaperdollItems())
 			{
 				final String name = item.getTemplate().getName() + ((item.getEnchantLevel() > 0) ? (" +" + item.getEnchantLevel()) : "");
-				items.add(new String[]
+				// Weapons, armor and jewelry carry their grade for the gear line; arrows and the like carry none.
+				final boolean gear = (item.getTemplate() instanceof Weapon) || (item.getTemplate() instanceof Armor);
+				items.add(gear ? new String[]
+				{
+					slotName(item.getTemplate().getBodyPart()),
+					name,
+					ColdBotStatus.gradeName(item.getTemplate().getCrystalType().ordinal())
+				} : new String[]
 				{
 					slotName(item.getTemplate().getBodyPart()),
 					name
@@ -559,7 +588,7 @@ public class HotColdHandoff
 				continue;
 			}
 
-			if (HandoffPolicy.shouldCool(entry._lastNearAt, now, params.cooldownGraceMs()))
+			if (HandoffPolicy.shouldCool(entry._lastNearAt, now, params.cooldownGraceMs()) && !((entry._wyvern == 2) && ((now - entry._wyvernSince) < (WYVERN_FLIGHT_MS + WYVERN_LAND_GRACE_MS)))) // a lord in the air lands first
 			{
 				cool(bot, player, now);
 			}
@@ -627,10 +656,26 @@ public class HotColdHandoff
 				{
 					continue;
 				}
+				final Long pulledAt = _pulled.get(member.getId());
+				if (pulledAt != null)
+				{
+					final Point beside = joinSpot(members);
+					// shortcut: waits 60 s for a calm live member, then goes hot at its cold spot; upgrade to a walk-in from the cold spot if that proves far
+					if ((beside == null) && ((now - pulledAt) < PULL_WAIT_MS))
+					{
+						continue; // every live member is fighting or away: it goes hot beside them once they stand
+					}
+					if (beside != null)
+					{
+						_joinAt.put(member.getId(), beside);
+					}
+				}
 				member.getDecisions().add(now, null, "Going hot with its party: a member is live. Becomes a live character");
+				_pulled.remove(member.getId());
 				activate(member, now);
 			}
 		}
+		_pulled.values().removeIf(at -> (now - at) > 600_000L); // called but never went hot (left its party, stays cold): forgotten
 
 		watchForStuck(now);
 
@@ -737,28 +782,34 @@ public class HotColdHandoff
 		return out;
 	}
 
-	/** @return the pet items a bot carries in its row (ColdLife.PET_ITEMS, PET_FOODS, PET_REVIVE_ITEMS), by item id */
+	/** @return the pet items a bot holds in its row, bag and warehouse (a town visit stores kept items; the cold pet reads both), by item id (ColdLife.PET_KEPT, PET_FOODS, PET_REVIVE_ITEMS) */
 	private static Map<Integer, Long> petItemsOf(ColdBot bot)
 	{
 		final Map<Integer, Long> out = new HashMap<>();
-		for (List<Integer> ids : List.of(ColdLife.PET_ITEMS, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
+		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
 		{
 			for (int id : ids)
 			{
-				final long count = bot.getItems().carried().getOrDefault(id, 0L);
+				final long count = bot.getItems().held().getOrDefault(id, 0L);
 				if (count > 0)
 				{
 					out.put(id, count);
 				}
 			}
 		}
+		final long crystals = bot.getItems().carried().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L);
+		if ((crystals > 0) && (ClanHooks.castleTown(bot) != null))
+		{
+			out.put(BotMounts.WYVERN_CRYSTAL, crystals); // a castle lord's wyvern fee goes with it (the script takes it from the live bag, read back at capture)
+		}
 		return out;
 	}
 
-	/** @return the collar or flute the character holds, or null */
+	/** @return the collar, flute or bugle the character holds, or null */
 	private static org.l2jmobius.gameserver.model.item.instance.Item collarOf(Player player)
 	{
-		for (int id : ColdLife.PET_ITEMS)
+		// shortcut: the first match wins, so a bot holding a collar and a bugle syncs the collar (the model has one pet slot), upgrade with a slot per pet.
+		for (int id : ColdLife.PET_KEPT)
 		{
 			final org.l2jmobius.gameserver.model.item.instance.Item collar = player.getInventory().getItemByItemId(id);
 			if (collar != null)
@@ -775,6 +826,7 @@ public class HotColdHandoff
 	 */
 	private static void syncPet(ColdBot bot, Player player)
 	{
+		// shortcut: it returns early while any summon is out, so a bugle given while a non-pet servitor is out gets no level or pets row (harmless for a mount), upgrade by unsummoning first.
 		final org.l2jmobius.gameserver.model.item.instance.Item collar = collarOf(player);
 		final long[] state = LivingPopulationManager.petState(bot);
 		final org.l2jmobius.gameserver.data.holders.PetData data = (collar == null) ? null : org.l2jmobius.gameserver.data.xml.PetDataTable.getInstance().getPetDataByItemId(collar.getId());
@@ -836,7 +888,7 @@ public class HotColdHandoff
 	}
 
 	/** The pet items the live character holds replace the row's: its pet ate food and used scrolls, and it bought more (PhantomManager.livingBuyPetFood). */
-	private static void capturePetItems(ColdBot bot, Player player)
+	private void capturePetItems(ColdBot bot, Player player)
 	{
 		if ((player.getSummon() != null) && player.getSummon().isPet())
 		{
@@ -851,21 +903,25 @@ public class HotColdHandoff
 				}
 			}
 		}
-		for (List<Integer> ids : List.of(ColdLife.PET_ITEMS, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
+		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
 		{
 			for (int id : ids)
 			{
-				final long count = player.getInventory().getInventoryItemCount(id, -1);
-				final long had = bot.getItems().carried().getOrDefault(id, 0L);
-				if (count > had)
-				{
-					bot.getItems().takeIn(id, count - had);
-				}
-				else if (count < had)
-				{
-					bot.getItems().remove(id, had - count);
-				}
+				// The live count replaces what the row holds in bag and warehouse together (both were handed over), so an item stored cold is not counted twice.
+				bot.getItems().setHeld(id, player.getInventory().getInventoryItemCount(id, -1));
 			}
+		}
+		// The B-grade crystals of a wyvern ride: the script took the fee from the live bag, and the bag review sold the spare (all of them once the castle is lost), so the live count replaces the row's for whoever the row handed them to.
+		final long liveCrystals = player.getInventory().getInventoryItemCount(BotMounts.WYVERN_CRYSTAL, -1);
+		final long rowCrystals = bot.getItems().carried().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L);
+		final long crystals = BotMounts.wyvernCrystalsReadBack(_crystalsGiven.contains(bot.getId()), ClanHooks.castleTown(bot) != null, liveCrystals, rowCrystals);
+		if (crystals > rowCrystals)
+		{
+			bot.getItems().takeIn(BotMounts.WYVERN_CRYSTAL, crystals - rowCrystals);
+		}
+		else if (crystals < rowCrystals)
+		{
+			bot.getItems().remove(BotMounts.WYVERN_CRYSTAL, rowCrystals - crystals);
 		}
 	}
 
@@ -1096,7 +1152,7 @@ public class HotColdHandoff
 							}
 							if (life != null)
 							{
-								capture(bot, player, now);
+								captureLive(bot, player, now);
 								if ((now >= entry._wearCheckAt) && !player.isDead() && !PhantomManager.getInstance().isLivingEngaged(player))
 								{
 									entry._wearCheckAt = now + WEAR_CHECK_MS;
@@ -1159,6 +1215,30 @@ public class HotColdHandoff
 				catch (Exception e)
 				{
 					LOGGER.log(Level.FINE, "LivingPopulation: live party sync failed: " + e.getMessage(), e);
+				}
+				try
+				{
+					final List<BotRecommends.Hot> recommenders = new ArrayList<>();
+					for (HotEntry entry : _hot.values())
+					{
+						if ((entry._player != null) && (entry._bot != null) && !_pilots.contains(entry._bot.getId()) && (World.getInstance().findObject(entry._player.getObjectId()) != null))
+						{
+							recommenders.add(new BotRecommends.Hot(entry._bot, entry._player));
+						}
+					}
+					BotRecommends.sync(recommenders, this);
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.FINE, "LivingPopulation: recommend sync failed: " + e.getMessage(), e);
+				}
+				try
+				{
+					syncPartyRooms();
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.FINE, "LivingPopulation: party room sync failed: " + e.getMessage(), e);
 				}
 			}
 			finally
@@ -1225,6 +1305,22 @@ public class HotColdHandoff
 	private static boolean walksBetweenScans(String activity)
 	{
 		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity);
+	}
+
+	/** Shows the live bots to real players in the party matching window (waiting list and rooms). Game thread. */
+	private void syncPartyRooms()
+	{
+		final List<BotPartyRooms.Hot> hot = new ArrayList<>();
+		for (HotEntry entry : _hot.values())
+		{
+			final Player player = entry._player;
+			final ColdBot bot = entry._bot;
+			if ((player != null) && (bot != null) && !_pilots.contains(bot.getId()) && (World.getInstance().findObject(player.getObjectId()) != null))
+			{
+				hot.add(new BotPartyRooms.Hot(bot, player, _partied.contains(bot.getId())));
+			}
+		}
+		BotPartyRooms.sync(hot);
 	}
 
 	/**
@@ -1329,6 +1425,10 @@ public class HotColdHandoff
 		}
 		entry._deadSince = 0;
 		final String activity = (bot.getActivity() == null) ? ColdLife.HUNTING : bot.getActivity();
+		if (!ColdLife.WALKING_TO_TOWN.equals(activity) && !ColdLife.TO_ZONE.equals(activity) && phantoms.isLivingMounted(player))
+		{
+			phantoms.livingDismount(player, now); // it rides only on a walk: never in a town, a fight or a stop (weapon and shield back in its hands)
+		}
 
 		if (!_pilots.contains(bot.getId()) && ColdLife.staysCold(bot, life) && !(_partied.contains(bot.getId()) && ColdLife.loggedOff(bot, now))) // a player's party member never logs off under them
 		{
@@ -1336,6 +1436,7 @@ public class HotColdHandoff
 			return;
 		}
 
+		tendLiveStore(player, bot);
 		if (ColdLife.isHunting(activity))
 		{
 			if (!ColdLife.HUNTING.equals(entry._applied))
@@ -1359,6 +1460,7 @@ public class HotColdHandoff
 		{
 			// Attacked on the road: fight back like a player would, for a while, then carry on even if still harassed
 			// (the fight clock only resets once it is out of combat, so it cannot be held in a fight forever).
+			phantoms.livingDismount(player, now); // never fights mounted: asked every engaged tick, so a refused dismount is tried again
 			if (entry._fightingSince == 0)
 			{
 				entry._fightingSince = now;
@@ -1404,6 +1506,12 @@ public class HotColdHandoff
 			entry._visitSeed = 0L; // keeps the spot it appeared at (a town stop's front spot, see spawnSpot)
 			resetProgress(entry, now);
 			entry._applied = activity;
+			if (ColdLife.AFK.equals(activity) || ColdLife.RESTING.equals(activity))
+			{
+				final List<DecisionLog.Event> events = new ArrayList<>();
+				ColdLife.tendStore(bot, now, life, events); // it went hot in the middle of its break: the store a break opens is staged now, not only when a step next runs
+				bot.getDecisions().addTick(now, events);
+			}
 		}
 		if (leg == null)
 		{
@@ -1429,8 +1537,17 @@ public class HotColdHandoff
 					break;
 				}
 				entry._gatekeeperTown = null;
+				if ((entry._wyvern != 0) && wyvernTrip(entry, player, bot, leg, now))
+				{
+					break;
+				}
+				if (ColdLife.rides(bot, life.travel().moveSpeed()) && (phantoms.livingMount(player, now) == PhantomManager.LIVING_MOUNT_BUSY))
+				{
+					break; // calling its strider (a cast), then mounting it; it walks on after if the strider cannot be ridden
+				}
 				if (walkToward(entry, player, leg.to(), now, ARRIVE_RANGE))
 				{
+					phantoms.livingDismount(player, now); // arrived: off the strider before the next stop (a town, a fight)
 					// Arrived: close the leg now whatever its estimated time said, and take the next decision.
 					bot.setLeg(new TravelLeg(leg.from(), leg.to(), leg.startAt(), Math.min(leg.endAt(), now)));
 					step(entry, player, bot, life, now);
@@ -1569,6 +1686,24 @@ public class HotColdHandoff
 	{
 		for (Map.Entry<Integer, Long> item : bot.takeQuestItems().entrySet())
 		{
+			if (ColdLife.STRIDER_ITEMS.contains(item.getKey()))
+			{
+				// Q421: Mimyu takes the Dragonflute (the bugle's id - 922) with its hatchling put away, then gives the bugle, which carries the pet's level and experience (syncPet).
+				if ((player.getSummon() != null) && player.getSummon().isPet())
+				{
+					player.getSummon().unSummon(player);
+				}
+				if (player.getInventory().destroyItemByItemId(ItemProcessType.QUEST, item.getKey() - 922, 1, player, null) == null)
+				{
+					LOGGER.warning("LivingPopulation: " + bot.getName() + " has no Dragonflute " + (item.getKey() - 922) + " for the Dragon Bugle; the swap is skipped");
+					continue; // no half swap: the live character keeps what it has, the next capture reads it back
+				}
+				player.getInventory().addItem(ItemProcessType.REWARD, item.getKey(), 1, player, null);
+				bot.addQuestDone(421); // done only now that the swap happened (ColdLife.striderSwap leaves it to this step)
+				bot.getDecisions().addTick(System.currentTimeMillis(), List.of(ColdLife.striderEvent(item.getKey())));
+				syncPet(bot, player);
+				continue;
+			}
 			player.getInventory().addItem(ItemProcessType.REWARD, item.getKey(), (int) Math.min(Integer.MAX_VALUE, item.getValue()), player, null); // a pet quest's collar or flute, a side quest's reward items and adena (the next capture puts them in the row)
 		}
 		final long[] reward = bot.takeQuestReward();
@@ -1586,6 +1721,11 @@ public class HotColdHandoff
 	private void step(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
 		final PhantomManager phantoms = PhantomManager.getInstance();
+		final List<DecisionLog.Event> dropLog = new ArrayList<>();
+		if (ColdLife.dropUnwearable(bot, life.gear(), dropLog)) // before the snapshot below, so the live character is brought in line with the row
+		{
+			bot.getDecisions().addTick(now, dropLog);
+		}
 		final String before = (bot.getActivity() == null) ? ColdLife.HUNTING : bot.getActivity();
 		final String townBefore = bot.getTown();
 		final long adena = bot.getAdena();
@@ -1609,7 +1749,9 @@ public class HotColdHandoff
 		boolean teleported = false;
 		if (!after.equals(before))
 		{
+			entry._wyvern = 0; // a wyvern trip lasts one activity
 			entry._townWalkTarget = null; // a new errand plans its own town walk
+			closeLiveStore(bot, player); // the break is over: the store closes before it stands up
 			standUp(player, entry);
 			newVisit(entry, bot, life);
 			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after))
@@ -1688,6 +1830,11 @@ public class HotColdHandoff
 				case ColdLife.TO_ZONE:
 				{
 					phantoms.livingSit(player, false);
+					if ((townBefore != null) && (bot.getWalkedFrom() != null) && ColdLife.wantsWyvern(bot, townBefore, ThreadLocalRandom.current(), player.getInventory().getInventoryItemCount(BotMounts.WYVERN_CRYSTAL, -1))) // on foot only (walkedFrom is set by the way out of town, never for a gatekeeper), the live bag's crystals
+					{
+						entry._wyvern = 1; // a trip on foot from its castle town: it rides to the Wyvern Manager first
+						entry._wyvernSince = now;
+					}
 					if ((leg != null) && teleportPending(player, leg))
 					{
 						final Town from = (townBefore == null) ? null : life.catalog().town(townBefore);
@@ -1782,6 +1929,68 @@ public class HotColdHandoff
 			// Teleported away from whoever was watching: let the next scan cool it at once if nobody is near the new spot.
 			entry._lastNearAt = 0L;
 		}
+	}
+
+	/**
+	 * A castle lord's wyvern trip, one tick: on its strider to the Wyvern Manager of its castle, the script's own rent (it takes the crystals from the live
+	 * bag and the capture reads them back, so the row is not charged), then straight to the end of the leg by air. Any refusal, a missing manager or a timeout
+	 * drops the trip with nothing paid, and the plain walk goes on.
+	 * @return whether the trip used this tick (false: walk on as usual, also at the end of the flight)
+	 */
+	private boolean wyvernTrip(HotEntry entry, Player player, ColdBot bot, TravelLeg leg, long now)
+	{
+		final PhantomManager phantoms = PhantomManager.getInstance();
+		if (entry._wyvern == 2)
+		{
+			if (!player.isMounted())
+			{
+				entry._wyvern = 0; // down (landed, or its feed ran out and the server landed it)
+				return false;
+			}
+			if ((HandoffPolicy.planarDistance(player.getX(), player.getY(), leg.to().x(), leg.to().y()) <= ARRIVE_RANGE) || ((now - entry._wyvernSince) > WYVERN_FLIGHT_MS))
+			{
+				phantoms.livingDismount(player, now); // landing: the hands back, the bugle stays in the bag; the server may refuse (elevation), so it is asked every tick until it is down
+				if (!player.isMounted())
+				{
+					entry._wyvern = 0;
+					return false;
+				}
+			}
+			if (!player.isMoving())
+			{
+				phantoms.livingFlyTo(player, leg.to().x(), leg.to().y(), leg.to().z()); // on to the end of the leg, which is also where a refused landing comes down
+			}
+			return true;
+		}
+		if (!ClanHooks.wyvernOpen(bot))
+		{
+			entry._wyvern = 0; // a siege began, or the Dusk seal: the script would refuse it, and so do we
+			return false;
+		}
+		final org.l2jmobius.gameserver.model.actor.Npc manager = ((now - entry._wyvernSince) > WYVERN_ERRAND_MS) ? null : phantoms.livingWyvernManager(player);
+		final int ride = (manager == null) ? PhantomManager.LIVING_MOUNT_NO : phantoms.livingMount(player, now);
+		if (ride == PhantomManager.LIVING_MOUNT_BUSY)
+		{
+			return true;
+		}
+		if (ride == PhantomManager.LIVING_MOUNT_NO)
+		{
+			entry._wyvern = 0; // no manager in reach, no strider to ride, or out of time
+			return false;
+		}
+		if (!walkToward(entry, player, new Point(manager.getX(), manager.getY(), manager.getZ()), now, WYVERN_TALK_RANGE))
+		{
+			return true;
+		}
+		clearRoute(entry);
+		if (phantoms.livingRentWyvern(player, manager))
+		{
+			entry._wyvern = 2;
+			entry._wyvernSince = now;
+			return true;
+		}
+		entry._wyvern = 0; // refused (a siege, the Dusk seal, no crystals left): nothing was taken
+		return false;
 	}
 
 	/**
@@ -2615,6 +2824,50 @@ public class HotColdHandoff
 	 * then picks its plans again from where it stands (a new hunting spot for its level) and cools once no one is near.
 	 * Game thread.
 	 */
+	/** @return how many more bots may go live now (the live cap less those live or on their way) */
+	public int liveRoom()
+	{
+		final HandoffPolicy.Params params = _params;
+		return (params == null) ? 0 : Math.max(0, params.maxHotBots() - _hot.size() - _pending.size());
+	}
+
+	/** Notes that the party pass called this bot into a party of living bots at {@code now}. */
+	public void markPulled(long id, long now)
+	{
+		_pulled.put(id, now);
+	}
+
+	/** @return whether this cold bot can be made live now: not locked, live, pending or kept cold, not sped up, and past its spawn retry backoff */
+	public boolean canGoHot(ColdBot bot, long now)
+	{
+		if (bot == null)
+		{
+			return false;
+		}
+		final Long retry = _retryAfter.get(bot.getId());
+		return !bot.isHotLock() && !_hot.containsKey(bot.getId()) && !_pending.contains(bot.getId()) && !_orphans.contains(bot.getId()) && !ColdLife.staysCold(bot, _life) && (LivingClock.speed() <= 1) && ((retry == null) || (now >= retry.longValue()));
+	}
+
+	/**
+	 * @param members the members of one party of living bots
+	 * @return where a bot joining that party goes live: beside a hunting live member that is standing out of a fight, or
+	 *         null when there is none now (the bot waits cold in the party)
+	 */
+	private Point joinSpot(List<ColdBot> members)
+	{
+		// shortcut: takes the first calm live member, no check of terrain or of where the fight is; upgrade to the nearest one to the bot's cold spot
+		for (ColdBot member : members)
+		{
+			final HotEntry entry = _hot.get(member.getId());
+			final Player player = (entry == null) ? null : entry._player;
+			if ((player != null) && ColdLife.isHunting(member.getActivity()) && !player.isDead() && !player.isInCombat() && (World.getInstance().findObject(player.getObjectId()) != null))
+			{
+				return new Point(player.getX(), player.getY(), player.getZ());
+			}
+		}
+		return null;
+	}
+
 	/**
 	 * @param parties the real parties of living bots of two or more, by party id, members by id (set by the party pass)
 	 */
@@ -2764,6 +3017,50 @@ public class HotColdHandoff
 		return _life;
 	}
 
+	/**
+	 * Runs a write on the characters of one or two bots only while none of them is hot, going hot or orphaned, with their
+	 * locks held (lowest id first) so {@link #activate} cannot start a load in between. Any thread.
+	 * @param first a bot
+	 * @param second another bot, or null
+	 * @param work the write (true when it wrote)
+	 * @return whether the write ran and wrote
+	 */
+	public boolean whileCold(ColdBot first, ColdBot second, java.util.function.BooleanSupplier work)
+	{
+		final ColdBot low = ((second == null) || (first.getId() <= second.getId())) ? first : second;
+		final ColdBot high = (low == first) ? second : first;
+		synchronized (low)
+		{
+			synchronized ((high == null) ? low : high) // reentrant on the same bot
+			{
+				if (isBusy(low) || ((high != null) && isBusy(high)))
+				{
+					return false;
+				}
+				return work.getAsBoolean();
+			}
+		}
+	}
+
+	private boolean isBusy(ColdBot bot)
+	{
+		return bot.isHotLock() || _hot.containsKey(bot.getId()) || _pending.contains(bot.getId()) || _orphans.contains(bot.getId()) || _pilots.contains(bot.getId());
+	}
+
+	/** @param lookup finds a bot of the population by its row id (null when none) */
+	public void setBotLookup(java.util.function.LongFunction<ColdBot> lookup)
+	{
+		_botLookup = lookup;
+	}
+
+	/** @return the bot of the population with this row id, or null */
+	// shortcut: the manager's lookup scans the population list; index by id when it grows past a few thousand.
+	public ColdBot botById(long id)
+	{
+		final java.util.function.LongFunction<ColdBot> lookup = _botLookup;
+		return (lookup == null) ? null : lookup.apply(id);
+	}
+
 	/** @return whether this bot is serving in a player's party */
 	public boolean isPartied(long id)
 	{
@@ -2779,9 +3076,10 @@ public class HotColdHandoff
 	 */
 	private Point spawnSpot(ColdBot bot)
 	{
-		final Point here = new Point(bot.getX(), bot.getY(), bot.getZ());
+		final Point beside = _joinAt.remove(bot.getId()); // set when it joins a live party: it appears beside it
+		final Point here = (beside != null) ? beside : new Point(bot.getX(), bot.getY(), bot.getZ());
 		final LivingRoute.Terrain terrain = new GeoTerrain(0);
-		final Point stop = townStopAt(bot);
+		final Point stop = (beside != null) ? null : townStopAt(bot);
 		if (stop != null)
 		{
 			// On the customer side, where it would stand at that NPC: a spot all around it can be behind the counter.
@@ -2841,11 +3139,19 @@ public class HotColdHandoff
 		{
 			return;
 		}
-		bot.setHotLock(true);
-		bot.setPhase("hot");
-		bot.setUpdatedAt(now);
-		_dao.update(bot);
-		_pending.add(bot.getId());
+		synchronized (bot) // an offline recommendation write (whileCold) holds this lock: the load reads the character's counts after it
+		{
+			bot.setHotLock(true);
+			final ColdLife.Context warm = _life;
+			if (warm != null)
+			{
+				ColdLife.recallStore(bot, warm); // a cold listing in the town stock comes back to the bag: the live character sits in a real store instead
+			}
+			bot.setPhase("hot");
+			bot.setUpdatedAt(now);
+			_dao.update(bot);
+			_pending.add(bot.getId());
+		}
 
 		final long id = bot.getId();
 		final int charId = (int) bot.getCharId();
@@ -2873,6 +3179,11 @@ public class HotColdHandoff
 		final Map<Integer, Integer> skills = ((_life != null) && (_life.skills() != null)) ? SkillPlanner.decode(bot.getSkills()) : null;
 		final long sp = Math.max(0L, bot.getSp());
 		// With gear kept per slot it wears exactly its row's pieces; a row not converted yet keeps the tier look.
+		final List<DecisionLog.Event> dropLog = new ArrayList<>();
+		if ((_life != null) && ColdLife.dropUnwearable(bot, _life.gear(), dropLog))
+		{
+			bot.getDecisions().addTick(LivingClock.now(), dropLog); // a saved row that wore GM-list gear spawns without it
+		}
 		final List<Integer> gear = ((_life != null) && (_life.gear() != null) && (bot.getGear() != null)) ? LivingGear.items(LivingGear.decode(bot.getGear())) : null;
 		final long generation = _generation.get(); // this run's token; a stop bumps it so this callback can detect a restart
 		dispatch(() ->
@@ -2916,7 +3227,16 @@ public class HotColdHandoff
 						{
 							PhantomManager.getInstance().giveLivingCrystals(phantom, crystalsOf(bot)); // its summoning crystals go with it (read back at capture)
 						}
+						ColdLife.refundFlight(bot, LivingClock.now()); // paid for a flight cold and heated before it landed: the fee is back in the bag before it is handed over
 						final Map<Integer, Long> petItems = petItemsOf(bot);
+						if (petItems.containsKey(BotMounts.WYVERN_CRYSTAL))
+						{
+							_crystalsGiven.add(bot.getId());
+						}
+						else
+						{
+							_crystalsGiven.remove(bot.getId());
+						}
 						petItems.replaceAll((item, count) -> count - phantom.getInventory().getInventoryItemCount(item, -1)); // a collar it kept on its body is not given again
 						PhantomManager.getInstance().giveLivingCrystals(phantom, petItems); // its pet's items go with it (read back at capture)
 						syncPet(bot, phantom); // and the pet it calls has the level its cold hunting gave it
@@ -3033,7 +3353,16 @@ public class HotColdHandoff
 			return; // a real player's character on autopilot: never cooled
 		}
 		PhantomManager.getInstance().livingStopFishing(player); // the rod goes back in the bag before the bag is read
+		PhantomManager.getInstance().livingDismount(player, now); // and the strider's rider gets its weapon and shield back
 		final HotEntry existing = _hot.remove(bot.getId()); // eager: no second cool can be scheduled for this bot
+		try
+		{
+			BotPartyRooms.withdraw(player); // out of the party window before the character goes (a room would pass to another member)
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not close " + bot.getName() + "'s party room before cooling: " + e.getMessage(), e);
+		}
 		_pinned.remove(bot.getId()); // a pin lasts until the bot cools, however that happens
 		final long generation = _generation.get(); // this run's token: the task below must not join a later run
 		dispatch(() ->
@@ -3546,6 +3875,8 @@ public class HotColdHandoff
 		_pending.clear();
 		_partied.clear();
 		_retryAfter.clear();
+		_joinAt.clear();
+		_pulled.clear();
 		// Bots locked for taking back a character are cleared at the next load (see LivingPopulationManager.start), and
 		// the character, if still tracked, is found again by the next run.
 		_orphans.clear();
@@ -3559,6 +3890,13 @@ public class HotColdHandoff
 	 * timed stay (casting, shopping, AFK) keeps its end time. Caller holds the bot's monitor.
 	 */
 	private void capture(ColdBot bot, Player player, long now)
+	{
+		closeLiveStore(bot, player); // cooling, shutdown or logout: the unsold goods go back to the row's bag before the character is read
+		captureLive(bot, player, now);
+	}
+
+	/** The capture of a bot that stays hot: a store it sits in stays open (its goods are not loot, see {@code livingReviewBag}). */
+	private void captureLive(ColdBot bot, Player player, long now)
 	{
 		final int level = player.getLevel();
 		bot.setLevel(level);
@@ -3577,7 +3915,7 @@ public class HotColdHandoff
 				player.reduceAdena(ItemProcessType.TRANSFER, (int) paid, null, false);
 			}
 		}
-		EconomyLedger.get().livePlay(bot, bot.getAdena(), player.getAdena(), now);
+		EconomyLedger.get().livePlay(bot, bot.getAdena(), player.getAdena(), now); // shortcut: adena from its private store sales is booked as live play income, not as a store sale, until the ledger gets a store flow
 		bot.setAdena(player.getAdena()); // capture the shared purse (hot earnings/spends) back to the row
 		if (bot.getSkills() != null)
 		{
@@ -3645,7 +3983,7 @@ public class HotColdHandoff
 			}
 			else
 			{
-				bot.setLeg(TravelLeg.walk(here, leg.to(), now, life.travel().moveSpeed()));
+				bot.setLeg(TravelLeg.walk(here, leg.to(), now, ColdLife.travelSpeed(bot, life.travel().moveSpeed()))); // a ride goes on at the strider's speed
 			}
 		}
 	}
@@ -3699,9 +4037,9 @@ public class HotColdHandoff
 	 */
 	private void captureGear(ColdBot bot, Player player, long now)
 	{
-		if (PhantomManager.getInstance().isLivingFishing(player))
+		if (PhantomManager.getInstance().isLivingFishing(player) || PhantomManager.getInstance().isLivingMounted(player))
 		{
-			return; // the rod is in its hands: the row keeps the gear it set off with
+			return; // the rod is in its hands, or riding took its weapon off: the row keeps the gear it set off with
 		}
 		final ColdLife.Context life = _life;
 		final ColdLife.GearShop shop = (life == null) ? null : life.gear();
@@ -3744,6 +4082,133 @@ public class HotColdHandoff
 			bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + bag.loot()));
 		}
 		ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+	}
+
+	/** A hot bot's private store: staged by the life step (its goods already out of the row's bag), live once the character sits in it. */
+	private static final class Staged
+	{
+		private final List<BotStores.Line> _sell;
+		private final List<BotStores.Line> _buy; // shortcut: one buy line, priced when staged and not refreshed when the shelf restocks; the store closes with the break (reprice when buy stores matter)
+		private final List<BotStores.Line> _craft; // a dwarven manufacture store's recipes (recipe item id, 1, fee); nothing of the bot's bag is staged for it
+		private boolean _live;
+
+		private Staged(List<BotStores.Line> sell, List<BotStores.Line> buy, List<BotStores.Line> craft)
+		{
+			_sell = sell;
+			_buy = buy;
+			_craft = craft;
+		}
+	}
+
+	private final ConcurrentHashMap<Long, Staged> _stores = new ConcurrentHashMap<>();
+
+	/** @return whether a hot bot has a private store staged or open */
+	public boolean hasStore(long id)
+	{
+		return _stores.containsKey(id);
+	}
+
+	/**
+	 * Stages a hot bot's private store; the live character opens it once it sits.
+	 * @param bot the bot (its goods are already out of the row's bag)
+	 * @param sell the lines to sell
+	 * @param buy the lines to buy
+	 * @return whether it was staged (not for a bot with no live character here)
+	 */
+	public boolean stageStore(ColdBot bot, List<BotStores.Line> sell, List<BotStores.Line> buy)
+	{
+		return stageStore(bot, sell, buy, List.of());
+	}
+
+	/**
+	 * Stages a hot bot's private store, or, with {@code craft} lines, its dwarven manufacture store.
+	 * @param bot the bot
+	 * @param sell the lines to sell
+	 * @param buy the lines to buy
+	 * @param craft the recipes to list (recipe item id, 1, fee)
+	 * @return whether it was staged
+	 */
+	public boolean stageStore(ColdBot bot, List<BotStores.Line> sell, List<BotStores.Line> buy, List<BotStores.Line> craft)
+	{
+		final HotEntry entry = _hot.get(bot.getId());
+		if ((entry == null) || (entry._player == null) || _pilots.contains(bot.getId()))
+		{
+			return false; // an autopilot is a real player's own character: never given a store
+		}
+		return _stores.putIfAbsent(bot.getId(), new Staged(sell, buy, craft)) == null;
+	}
+
+	/**
+	 * Closes a hot bot's store. An open store is read from the character itself (what players bought is gone), a store that never
+	 * went live returns everything staged; {@link BotStores#closeBack} is the rule.
+	 * @param bot the bot
+	 * @param character the live character the caller holds (the entry may already be out of {@code _hot} when cooling), or null to look it up
+	 * @return the goods left unsold, for the row's bag (item id to count)
+	 */
+	public Map<Integer, Long> unstageStore(ColdBot bot, Player character)
+	{
+		final Staged staged = _stores.remove(bot.getId());
+		if (staged == null)
+		{
+			return new HashMap<>();
+		}
+		final HotEntry entry = _hot.get(bot.getId());
+		final Player player = (character != null) ? character : ((entry == null) ? null : entry._player);
+		Map<Integer, Long> onCharacter = Map.of();
+		if (staged._live)
+		{
+			if (player == null)
+			{
+				LOGGER.warning("LivingPopulation: " + bot.getName() + " had a private store open but no character to close it on: its unsold goods are not returned to the bag.");
+			}
+			else
+			{
+				onCharacter = PhantomManager.getInstance().livingCloseStore(player);
+			}
+		}
+		final Map<Integer, Long> back = BotStores.closeBack(staged._live, staged._sell, onCharacter);
+		LOGGER.info("LivingPopulation: " + bot.getName() + " closed its private store, " + back + " unsold");
+		return back;
+	}
+
+	/** Closes a live character's store into the row's bag (cooling, a changed activity, shutdown). Caller holds the bot's monitor. */
+	private void closeLiveStore(ColdBot bot, Player player)
+	{
+		if (_stores.containsKey(bot.getId()))
+		{
+			unstageStore(bot, player).forEach((itemId, count) -> bot.getItems().takeIn(itemId, count));
+		}
+	}
+
+	/** Opens a staged store when the character sits, and closes an open one the character left (stood up, fought or died). Game thread, under the bot's monitor. */
+	private void tendLiveStore(Player player, ColdBot bot)
+	{
+		final Staged staged = _stores.get(bot.getId());
+		if (staged == null)
+		{
+			return;
+		}
+		final PhantomManager phantoms = PhantomManager.getInstance();
+		if (staged._live)
+		{
+			if (!player.isSitting() || player.isDead() || phantoms.isLivingEngaged(player) || (player.getPrivateStoreType() == org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.NONE))
+			{
+				closeLiveStore(bot, player);
+			}
+		}
+		else if (player.isSitting() && !player.isDead() && !phantoms.isLivingEngaged(player))
+		{
+			final List<BotStores.Line> rejected = staged._craft.isEmpty() ? phantoms.livingOpenStore(player, staged._sell, staged._buy) : phantoms.livingOpenWorkshop(player, staged._craft);
+			if (player.getPrivateStoreType() == org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.NONE)
+			{
+				closeLiveStore(bot, player); // nothing could be listed (a no-store zone, a refused item): everything goes back to the bag
+				ColdLife.deferStore(bot, LivingClock.now()); // and it does not restage the same store on the next step
+				return;
+			}
+			rejected.stream().filter(line -> staged._sell.stream().anyMatch(sold -> sold.itemId() == line.itemId())).forEach(line -> bot.getItems().takeIn(line.itemId(), line.count())); // sell lines it could not list (a buy line has no goods to return)
+			staged._live = true; // from here the close reads the character, not _sell, so the refused lines above are not returned twice
+			LOGGER.info("LivingPopulation: " + bot.getName() + " sits in a private store in " + bot.getTown() + " (" + staged._sell.size() + " sell lines, " + staged._buy.size() + " buy lines, " + staged._craft.size() + " manufacture lines, " + rejected.size() + " refused)");
+		}
 	}
 
 	/** The progress a cooled bot carries back to its row, in plain words for its decision log. */

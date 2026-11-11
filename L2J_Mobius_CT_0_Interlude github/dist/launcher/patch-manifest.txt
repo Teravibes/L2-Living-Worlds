@@ -47,6 +47,8 @@ game/modules/living-population/MODULE.md
 game/modules/living-population/config/module.ini
 game/modules/living-population/scripts/LivingPopulationModule.java
 game/modules/living-population/data/armor_ranks.tsv
+game/modules/living-population/data/fight/pet_quests.tsv
+game/modules/living-population/data/fight/side_quests.tsv
 # Shutdown save and cold bodies fixes (FPC-402, FPC-403): Java only (in the jar).
 # Living bots shout real events (FPC-406): Java (in the jar) plus the living-population module.ini (new LivingShout*
 # keys), LivingPopulationModule.java and MODULE.md, FakePlayers.ini (new FakePlayerPublicChat) and
@@ -118,5 +120,6 @@ db_installer/sql/game/fermata_companions.sql
 db_installer/sql/game/fermata_warehouse.sql
 # //admin Teleport button with an empty box opens the location menu again (the Fermata client sends a trailing space).
 game/data/scripts/handlers/chat/commands/admin/AdminTeleport.java
+game/data/scripts/handlers/skill/effects/EnergyDamage.java
 # Level 11 Dwarves hunt at home: Abandoned Coal Mines opens at level 11 (data only).
 game/modules/living-population/data/zones.xml

@@ -41,7 +41,9 @@ public class PartyRoomRulesTest
 		check("serving in a player's party shows nothing", PartyRoomRules.show(true, 1, true, true, true, false) == Show.NOTHING);
 		check("on the road or in town shows nothing", PartyRoomRules.show(true, 3, true, false, false, false) == Show.NOTHING);
 		check("blocked (cursed weapon, answering an invite) shows nothing", PartyRoomRules.show(true, 1, true, false, true, true) == Show.NOTHING);
-		check("level range is the gap either way, held to 1..78", (PartyRoomRules.minLevel(40, 10) == 30) && (PartyRoomRules.maxLevel(40, 10) == 50) && (PartyRoomRules.minLevel(5, 10) == 1) && (PartyRoomRules.maxLevel(76, 10) == 78));
+		check("level range is the gap either way, held to 1 and the server's maximum level", (PartyRoomRules.minLevel(40, 10) == 30) && (PartyRoomRules.maxLevel(40, 10, 80) == 50) && (PartyRoomRules.minLevel(5, 10) == 1) && (PartyRoomRules.maxLevel(76, 10, 80) == 80));
+		check("a leader at the maximum level takes its own level", (PartyRoomRules.maxLevel(80, 10, 80) == 80) && (PartyRoomRules.maxLevel(79, 10, 80) == 80));
+		check("a leader above a lowered cap still takes its own level", PartyRoomRules.maxLevel(80, 10, 78) == 80);
 		check("titles", PartyRoomRules.title(null).equals("Hunting party") && PartyRoomRules.title("Cruma Tower").equals("Hunting Cruma Tower") && (PartyRoomRules.title("A very long hunting zone name indeed").length() == 30));
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
 		if (failures > 0)

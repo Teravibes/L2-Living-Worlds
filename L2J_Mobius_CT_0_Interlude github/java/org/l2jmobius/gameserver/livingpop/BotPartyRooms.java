@@ -193,7 +193,7 @@ public final class BotPartyRooms
 			{
 				return null; // a player's room took this id: the next pass tries again
 			}
-			room = new PartyMatchRoom(id, PartyRoomRules.title(bot.getZone()), party.getDistributionType().getId(), PartyRoomRules.minLevel(live.getLevel(), LivingPopulationManager.PARTY_LEVEL_GAP), PartyRoomRules.maxLevel(live.getLevel(), LivingPopulationManager.PARTY_LEVEL_GAP), PartyRoomRules.MAX_MEMBERS, live);
+			room = new PartyMatchRoom(id, PartyRoomRules.title(bot.getZone()), party.getDistributionType().getId(), PartyRoomRules.minLevel(live.getLevel(), LivingPopulationManager.PARTY_LEVEL_GAP), PartyRoomRules.maxLevel(live.getLevel(), LivingPopulationManager.PARTY_LEVEL_GAP, org.l2jmobius.gameserver.config.PlayerConfig.PLAYER_MAXIMUM_LEVEL), PartyRoomRules.MAX_MEMBERS, live);
 			list.addPartyMatchRoom(id, room);
 		}
 		live.setPartyRoom(id);

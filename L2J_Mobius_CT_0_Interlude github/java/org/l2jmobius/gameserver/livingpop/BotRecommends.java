@@ -160,9 +160,9 @@ public final class BotRecommends
 		if (target == null)
 		{
 			final ColdBot cold = coldTargets.get(pick);
-			if (OfflineRecommends.receive(handoff, cold)) // only while the partner is cold; a count it could not raise spends no credit
+			if (OfflineRecommends.receive(handoff, live.getObjectId(), cold)) // only while the partner is cold; the count and the pair are written together, and only then is the credit spent
 			{
-				live.giveRecomToOffline((int) cold.getCharId());
+				live.recordRecomToOffline((int) cold.getCharId());
 				final long at = LivingClock.now();
 				bot.getDecisions().add(at, null, "Recommended " + cold.getName() + ", its party partner (" + live.getRecomLeft() + " left today)");
 				cold.getDecisions().add(at, null, "Was recommended by " + bot.getName());

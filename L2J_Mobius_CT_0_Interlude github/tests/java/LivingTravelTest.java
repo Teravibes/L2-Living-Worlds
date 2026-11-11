@@ -6510,6 +6510,59 @@ public class LivingTravelTest
 		final ColdBot early = bot(15, "Near Woods", 5_000L, 10L, 2L, 5000);
 		early.setGear("weapon:11,chest:24");
 		check("before the gear data is loaded nothing is dropped, and the row is checked later", !ColdLife.dropUnwearable(early, loading, new ArrayList<>()) && early.getGear().contains("weapon:11") && !early.isGearChecked());
+		final ColdLife.GearShop reloaded = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return open.items();
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return open.fit(classId);
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return open.offers(town);
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return open.wearable(itemId);
+			}
+
+			@Override
+			public int gearVersion()
+			{
+				return open.gearVersion() + 1; // the allow-list was rebuilt (a data reload)
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return open.tierStep();
+			}
+
+			@Override
+			public int shadowMinutes(int itemId)
+			{
+				return 0;
+			}
+
+			@Override
+			public List<LivingGear.Piece> exchange(ZoneCatalog.Town town, int couponId)
+			{
+				return List.of();
+			}
+		};
+		check("after the allow-list is rebuilt the worn gear is checked again: the piece put on later goes", ColdLife.dropUnwearable(worn, reloaded, new ArrayList<>()) && !worn.getGear().contains("head:50"));
+		worn.setGear("weapon:11,chest:24,head:50");
+		check("and then once again only, until the next rebuild", !ColdLife.dropUnwearable(worn, reloaded, new ArrayList<>()) && worn.getGear().contains("head:50"));
 	}
 
 	/** After a restart the zone of the averaged rates is unknown: the first zone is adopted and blends in, only a different zone reseeds. */

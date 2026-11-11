@@ -107,7 +107,7 @@ public class ColdBot
 	private volatile double _potionRate = -1.0; // potions an hour it last needed in its zone (-1 = none yet); not saved
 	private volatile double _potionUse = -1.0; // potions an hour it chose to drink after weighing them against resting (-1 = not worked out yet); not saved
 	private volatile long _potionPrice; // adena one unit of potion costs it now (0 = unknown); not saved
-	private volatile boolean _gearChecked; // its worn gear was checked against the gear allow-list this run; not saved
+	private volatile int _gearCheckedVersion = Integer.MIN_VALUE; // the gear allow-list version its worn gear was last checked against (none yet); not saved
 	private volatile String _rateZone; // the zone the averaged supply rates came from; not saved
 	private volatile double _shotsPerKill; // zone model: shots a kill takes it with its real skills and shot kind (0 = none yet); not saved
 	private volatile double _kills;
@@ -197,16 +197,22 @@ public class ColdBot
 		_smoothRates = on;
 	}
 
-	/** @return whether {@link ColdLife#dropUnwearable} has checked this row's worn gear */
+	/** @return whether {@link ColdLife#dropUnwearable} has checked this row's worn gear (against any allow-list version) */
 	public boolean isGearChecked()
 	{
-		return _gearChecked;
+		return _gearCheckedVersion != Integer.MIN_VALUE;
 	}
 
-	/** @param checked see {@link #isGearChecked} */
-	public void setGearChecked(boolean checked)
+	/** @return the gear allow-list version {@link ColdLife#dropUnwearable} last checked this row's worn gear against */
+	public int getGearCheckedVersion()
 	{
-		_gearChecked = checked;
+		return _gearCheckedVersion;
+	}
+
+	/** @param version see {@link #getGearCheckedVersion} */
+	public void setGearCheckedVersion(int version)
+	{
+		_gearCheckedVersion = version;
 	}
 
 	/** @return whether the supply and income rates are running averages ({@code SmoothSupplyRates}) */

@@ -241,19 +241,45 @@ final class OfflineRecommends
 	}
 
 	/**
-	 * A hot bot recommends a cold partner: raises the target's count in the database while the target is cold (the giver's
-	 * own credit is spent on its character by the caller).
+	 * A hot bot recommends a cold partner: raises the target's count and records the pair (giver, target) in one transaction
+	 * while the target is cold. The caller updates the giver's live character (credit spent, target remembered) only when this
+	 * returns true, so a failed write leaves both sides as they were.
 	 * @param handoff the hot and cold bookkeeping
+	 * @param giverId the giving character's id
 	 * @param target the cold partner
-	 * @return whether the count was raised
+	 * @return whether both writes were committed
 	 */
-	static boolean receive(HotColdHandoff handoff, ColdBot target)
+	static boolean receive(HotColdHandoff handoff, int giverId, ColdBot target)
 	{
 		return handoff.whileCold(target, null, () ->
 		{
 			try (Connection con = DatabaseFactory.getConnection())
 			{
-				return raise(con, (int) target.getCharId());
+				con.setAutoCommit(false);
+				try
+				{
+					if (!raise(con, (int) target.getCharId()))
+					{
+						con.rollback();
+						return false; // at the cap: nothing written
+					}
+					if (!PlayerConfig.ALT_RECOMMEND)
+					{
+						try (PreparedStatement ps = con.prepareStatement("INSERT INTO character_recommends (charId,target_id) VALUES (?,?)"))
+						{
+							ps.setInt(1, giverId);
+							ps.setInt(2, (int) target.getCharId());
+							ps.execute();
+						}
+					}
+					con.commit();
+					return true;
+				}
+				catch (Exception e)
+				{
+					con.rollback();
+					throw e;
+				}
 			}
 			catch (Exception e)
 			{

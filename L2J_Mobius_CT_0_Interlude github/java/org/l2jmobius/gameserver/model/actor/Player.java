@@ -1973,28 +1973,14 @@ public class Player extends Playable
 	}
 	
 	/**
-	 * Gives a recommendation to a character that is not in the world: spends a credit and records the target as giveRecom does.
-	 * The target's own count is the caller's to raise (in the database).
+	 * Records on this character a recommendation already written to the database for a character that is not in the world:
+	 * spends a credit and remembers the target as giveRecom does. The caller commits the target's count and the
+	 * character_recommends row in one transaction first (OfflineRecommends.receive).
 	 * @param targetId the target's character id
 	 */
-	public void giveRecomToOffline(int targetId)
+	public void recordRecomToOffline(int targetId)
 	{
 		decRecomLeft();
-		if (!PlayerConfig.ALT_RECOMMEND)
-		{
-			try (Connection con = DatabaseFactory.getConnection();
-				PreparedStatement ps = con.prepareStatement(ADD_CHAR_RECOM))
-			{
-				ps.setInt(1, getObjectId());
-				ps.setInt(2, targetId);
-				ps.execute();
-			}
-			catch (Exception e)
-			{
-				LOGGER.log(Level.SEVERE, "Failed updating character recommendations for player: " + getObjectId(), e);
-				return; // not recorded, so not remembered either
-			}
-		}
 		_recomChars.add(targetId);
 		if (getClient() != null)
 		{

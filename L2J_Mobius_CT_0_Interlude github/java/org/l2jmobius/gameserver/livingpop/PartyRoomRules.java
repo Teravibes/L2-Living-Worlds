@@ -36,8 +36,6 @@ public final class PartyRoomRules
 	
 	/** The game's party limit (and so a room's size). */
 	public static final int MAX_MEMBERS = 9;
-	/** The highest level a room can ask for (the Interlude cap). */
-	public static final int MAX_LEVEL = 78;
 	/** The longest room title it writes (the client's title box is short). */
 	static final int TITLE_MAX = 30;
 	
@@ -81,11 +79,12 @@ public final class PartyRoomRules
 	/**
 	 * @param level the leader's level
 	 * @param gap the levels either way a room takes
-	 * @return the highest level the room takes
+	 * @param cap the server's highest player level (Player.ini MaximumPlayerLevel)
+	 * @return the highest level the room takes, never below the leader's own
 	 */
-	public static int maxLevel(int level, int gap)
+	public static int maxLevel(int level, int gap, int cap)
 	{
-		return Math.min(MAX_LEVEL, level + gap);
+		return Math.min(Math.max(cap, level), level + gap);
 	}
 	
 	/**

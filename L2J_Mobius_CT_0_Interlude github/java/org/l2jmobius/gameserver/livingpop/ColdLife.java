@@ -197,6 +197,12 @@ public final class ColdLife
 			return true;
 		}
 
+		/** @return the version of the gear data {@link #wearable} reads; it changes when that data is reloaded, and worn gear is checked again */
+		default int gearVersion()
+		{
+			return 0;
+		}
+
 		/** @return levels per gear tier (the tier then follows the weapon's grade) */
 		int tierStep();
 
@@ -2299,8 +2305,8 @@ public final class ColdLife
 	}
 
 	/**
-	 * Takes off the worn pieces that are no longer gear a player can get, once for each bot row (a row saved when the GM shop lists
-	 * allowed them): they go without a refund, and the normal shopping fills the slot. Waits until the gear data is loaded.
+	 * Takes off the worn pieces that are no longer gear a player can get, once for each bot row and again after each rebuild of the
+	 * gear allow-list (a row saved when the GM shop lists allowed them, or gear a reload took off the list): they go without a refund, and the normal shopping fills the slot. Waits until the gear data is loaded.
 	 * A Monument of Heroes weapon is taken off whenever this runs and the bot is not a hero now (it lost the status at the period
 	 * change; the stock Hero code does not touch a cold row).
 	 * @param bot the bot
@@ -2314,13 +2320,14 @@ public final class ColdLife
 		{
 			return false;
 		}
-		final boolean first = !bot.isGearChecked();
+		final int version = shop.gearVersion();
+		final boolean first = bot.getGearCheckedVersion() != version; // never checked, or the allow-list was rebuilt since (a data reload)
 		final boolean exHero = wearsHeroWeapon(bot.getGear()) && !_hero.test(bot.getCharId());
 		if (!first && !exHero)
 		{
 			return false;
 		}
-		bot.setGearChecked(true);
+		bot.setGearCheckedVersion(version);
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
 		final List<String> dropped = new ArrayList<>();
 		for (java.util.Iterator<Map.Entry<LivingGear.Slot, Integer>> it = gear.entrySet().iterator(); it.hasNext();)

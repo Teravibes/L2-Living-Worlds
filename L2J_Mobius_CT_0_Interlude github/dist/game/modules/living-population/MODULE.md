@@ -754,7 +754,7 @@ Living bots take part in the Seven Signs and hunt the 6 Catacombs and 8 Necropol
 - Stones are kept, never sold, by members and by bots that may join (past their first class change).
 - Ancient Adena is loot: bots sell it to the trader and town stock like any other drop, at its server price (`AncientAdenaPrice` in Feature.ini, 11 adena by default; NPC shops buy at half, the trader at its usual percent, stores list at 1.0 to 1.4 times). It also pays for the priests' hunting-grounds hop.
 
-**The Seal of Strife contest** (`StrifeContest`, no-schedule mode only). The server's own Strife owner never changes without a schedule, so the bots contest it themselves:
+**The Seal of Strife contest** (`StrifeContest`, only with `SevenSignsNoSchedule` on and both day timers, `SevenSignsCompetitionDays` and `SevenSignsValidationDays`, at 0). Then the server's own Strife owner never changes, so the bots contest it themselves. With the timers on (the default) the server's cycle moves on by itself: the real Strife owner counts for live and paper sieges alike, and a bot changes side only at a new cycle, as a player does. Without the timers:
 - Every seal stone a member trades for Ancient Adena counts for its side: bots at their priest, and players at any Priest of Dawn or Dusk priestess (`SignsPriest` case 18).
 - A contest lasts `StrifeContestDays` (7). When it ends, the side ahead holds Strife for the whole next contest and the tally starts again. A tie, or a contest nobody contributed to, keeps the holder.
 - `StrifeContestScoring = Average` compares stones per contributing member, so the few castle clans on Dawn can win; `Total` compares all stones, and the bigger side usually wins.

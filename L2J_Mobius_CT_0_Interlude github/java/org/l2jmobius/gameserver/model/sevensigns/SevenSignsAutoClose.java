@@ -36,6 +36,7 @@ public final class SevenSignsAutoClose
 	private static final String PLAYER_FESTIVAL_CYCLE = "SevenSignsPlayerFestivalCycle";
 	private static final long DAY_MS = 86_400_000L;
 	private static final long CHECK_MS = 60_000L;
+	private static final long STUCK_MS = 10 * 60_000L; // a recruiting or results period this old is a transition that broke off
 	
 	private SevenSignsAutoClose()
 	{
@@ -53,6 +54,18 @@ public final class SevenSignsAutoClose
 			periodStarted();
 		}
 		ThreadPool.scheduleAtFixedRate(SevenSignsAutoClose::check, CHECK_MS, CHECK_MS);
+	}
+	
+	/** @return whether the day timers can move the server's cycle on (no schedule, and either setting above 0) */
+	public static boolean timersOn()
+	{
+		return FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE && ((FeatureConfig.SSQ_NO_SCHEDULE_COMPETITION_DAYS > 0) || (FeatureConfig.SSQ_NO_SCHEDULE_VALIDATION_DAYS > 0));
+	}
+	
+	/** @return no schedule and no day timers: only a player or admin ever moves the cycle (the living bots' own Strife contest then stands in for the seal) */
+	public static boolean manualCycle()
+	{
+		return FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE && !timersOn();
 	}
 	
 	/** Every period change, by a player, an admin or this timer, restarts the count. */
@@ -80,11 +93,14 @@ public final class SevenSignsAutoClose
 		{
 			return true;
 		}
-		for (StatSet member : signs._signsPlayerData.values())
+		synchronized (signs) // every registration writer holds this lock (setPlayerInfo, setLivingMember), as does a period change
 		{
-			if ((member.getInt("seal", SevenSigns.SEAL_NULL) != SevenSigns.SEAL_NULL) && (member.getInt("contribution_score", 0) > 0))
+			for (StatSet member : signs._signsPlayerData.values())
 			{
-				return true;
+				if ((member.getInt("seal", SevenSigns.SEAL_NULL) != SevenSigns.SEAL_NULL) && (member.getInt("contribution_score", 0) > 0))
+				{
+					return true;
+				}
 			}
 		}
 		return false;
@@ -121,7 +137,26 @@ public final class SevenSignsAutoClose
 			final SevenSigns signs = SevenSigns.getInstance();
 			final long start = GlobalVariablesManager.getInstance().getLong(PERIOD_START, 0L);
 			final long now = System.currentTimeMillis();
-			if (signs.isCompetitionPeriod() && due(start, FeatureConfig.SSQ_NO_SCHEDULE_COMPETITION_DAYS, now))
+			final int period = signs.getCurrentPeriod();
+			if (((period == SevenSigns.PERIOD_COMP_RECRUITING) || (period == SevenSigns.PERIOD_COMP_RESULTS)) && (start > 0L) && ((now - start) >= STUCK_MS))
+			{
+				// Recruiting and results only last a moment without a schedule (the priest and //signs go through them in one go): one left standing is a
+				// transition that broke off or a single admin step, so carry it on to the next lasting period.
+				LOGGER.info("SevenSigns: the " + signs.getCurrentPeriodName() + " period has stood for " + ((now - start) / 60_000L) + " minutes, moving on.");
+				if (period == SevenSigns.PERIOD_COMP_RECRUITING)
+				{
+					signs.forcePeriodChange();
+				}
+				else
+				{
+					signs.forceSealValidation();
+				}
+			}
+			else if (SevenSignsFestival.getInstance().isFestivalInProgress())
+			{
+				return; // never in the middle of a festival run: it closes at the next check after the run (no new cycle starts when the close is near, cycleFits)
+			}
+			else if (signs.isCompetitionPeriod() && due(start, FeatureConfig.SSQ_NO_SCHEDULE_COMPETITION_DAYS, now))
 			{
 				LOGGER.info("SevenSigns: the competition ran " + FeatureConfig.SSQ_NO_SCHEDULE_COMPETITION_DAYS + " days with nobody closing it, closing it now.");
 				signs.forceSealValidation();

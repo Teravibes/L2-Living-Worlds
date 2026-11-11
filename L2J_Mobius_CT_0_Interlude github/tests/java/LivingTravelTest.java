@@ -10119,6 +10119,8 @@ public class LivingTravelTest
 	private static void testSealStones() throws Exception
 	{
 		check("a stone is worth 3, 5 and 10 (SevenSigns.java:110-112)", SevenSignsRules.stoneValue(1, 1, 1) == 18);
+		check("a huge stack of red stones is worth its full value, never a negative wrap", SevenSignsRules.stoneValue(0, 0, 214_748_365L) == 2_147_483_650L);
+		check("with no schedule a festival cycle starts only when the day timer leaves room for it", !FestivalRules.cycleFits(false, 60_000L, 2_160_000L) && FestivalRules.cycleFits(false, Long.MAX_VALUE, 2_160_000L));
 		check("the cap takes red first, then green, then blue, only what fits (SignsPriest.java:513)", java.util.Arrays.equals(SevenSignsRules.contribute(0, 40, 10, 4, 2), new long[] { 0, 4, 2 }) && java.util.Arrays.equals(SevenSignsRules.contribute(0, 1_000_000, 10, 4, 2), new long[] { 10, 4, 2 }) && java.util.Arrays.equals(SevenSignsRules.contribute(40, 40, 10, 4, 2), new long[3]));
 		final java.util.concurrent.atomic.AtomicReference<SevenSignsRules.State> now = new java.util.concurrent.atomic.AtomicReference<>(signs(SevenSignsRules.PERIOD_COMPETITION, 0, 0, 0));
 		ColdLife.setSevenSigns(now::get);

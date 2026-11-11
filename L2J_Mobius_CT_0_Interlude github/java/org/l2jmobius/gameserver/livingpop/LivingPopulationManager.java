@@ -4069,7 +4069,7 @@ public class LivingPopulationManager
 		ColdLife.setSevenSigns(() ->
 		{
 			final SevenSigns signs = SevenSigns.getInstance();
-			return new SevenSignsRules.State(signs.getCurrentPeriod(), signs.getCurrentCycle(), signs.getCabalHighestScore(), signs.getSealOwner(SevenSigns.SEAL_AVARICE), signs.getSealOwner(SevenSigns.SEAL_GNOSIS), FeatureConfig.ALT_SEVENSIGNS_OPEN_CATACUMBS, FeatureConfig.ALT_SEVENSIGNS_OPEN_NECROPOLIS, FeatureConfig.ALT_GAME_CASTLE_DUSK, FeatureConfig.ALT_MAXIMUM_PLAYER_CONTRIB, FeatureConfig.ALT_GAME_CASTLE_DAWN, FeatureConfig.SSQ_JOIN_DAWN_ADENA_FEE, FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE);
+			return new SevenSignsRules.State(signs.getCurrentPeriod(), signs.getCurrentCycle(), signs.getCabalHighestScore(), signs.getSealOwner(SevenSigns.SEAL_AVARICE), signs.getSealOwner(SevenSigns.SEAL_GNOSIS), FeatureConfig.ALT_SEVENSIGNS_OPEN_CATACUMBS, FeatureConfig.ALT_SEVENSIGNS_OPEN_NECROPOLIS, FeatureConfig.ALT_GAME_CASTLE_DUSK, FeatureConfig.ALT_MAXIMUM_PLAYER_CONTRIB, FeatureConfig.ALT_GAME_CASTLE_DAWN, FeatureConfig.SSQ_JOIN_DAWN_ADENA_FEE, FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE, org.l2jmobius.gameserver.model.sevensigns.SevenSignsAutoClose.manualCycle());
 		});
 		// The side a bot takes follows its clan's castle, read from the server's clans: its own clan's, else its alliance's.
 		ColdLife.setCastleOf(this::castleOf);
@@ -11212,7 +11212,7 @@ public class LivingPopulationManager
 			// The stock guide's signup check and the manager's own (SevenSignsFestival.FestivalManager.run): no validation period, no festival under way, and the next
 			// period not due before a cycle ends (which does not apply without a schedule: FestivalRules.cycleFits).
 			final SevenSigns signs = SevenSigns.getInstance();
-			return !signs.isSealValidationPeriod() && !SevenSignsFestival.getInstance().isFestivalInitialized() && FestivalRules.cycleFits(FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE, signs.getMilliToPeriodChange(), FeatureConfig.ALT_FESTIVAL_CYCLE_LENGTH);
+			return !signs.isSealValidationPeriod() && !SevenSignsFestival.getInstance().isFestivalInitialized() && FestivalRules.cycleFits(false, signs.msToNextPeriodChange(), FeatureConfig.ALT_FESTIVAL_CYCLE_LENGTH);
 		}
 
 		@Override
@@ -11248,7 +11248,7 @@ public class LivingPopulationManager
 		@Override
 		public long msToPeriodChange()
 		{
-			return FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE ? org.l2jmobius.gameserver.model.sevensigns.SevenSignsAutoClose.msToPeriodChange() : SevenSigns.getInstance().getMilliToPeriodChange(); // without a schedule only the day timers (SevenSignsCompetitionDays) move it on
+			return SevenSigns.getInstance().msToNextPeriodChange(); // without a schedule only the day timers (SevenSignsCompetitionDays) move it on
 		}
 
 		@Override
@@ -13107,7 +13107,7 @@ public class LivingPopulationManager
 	 */
 	public int strifeHolder()
 	{
-		return FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE ? _strife.holder() : SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE);
+		return org.l2jmobius.gameserver.model.sevensigns.SevenSignsAutoClose.manualCycle() ? _strife.holder() : SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE); // with the day timers the server's own cycle decides Strife, for live and paper sieges alike
 	}
 
 	/**
@@ -13118,7 +13118,7 @@ public class LivingPopulationManager
 	 */
 	public void onStonesExchanged(Player player, int value)
 	{
-		if ((player != null) && (value > 0) && FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE && _started.get())
+		if ((player != null) && (value > 0) && org.l2jmobius.gameserver.model.sevensigns.SevenSignsAutoClose.manualCycle() && _started.get())
 		{
 			_strife.add(SevenSigns.getInstance().getPlayerCabal(player.getObjectId()), -player.getObjectId(), value);
 		}

@@ -5957,7 +5957,7 @@ public final class ColdLife
 	 * server's no-schedule mode never reaches on its own;</li>
 	 * <li>the stock rules hold ({@link SevenSignsRules#mayJoin}, {@link SevenSignsRules#dawnFee}): the competition period, its own clan's castle bars Dusk,
 	 * Dawn costs the fee from the second class change on unless its own clan holds the castle. A bot that cannot pay waits for a later visit.</li>
-	 * <li>changing sides (no-schedule mode only): the cycle never ends there, so a member whose side no longer fits (its clan took or lost a castle) may
+	 * <li>changing sides (no-schedule mode with both day timers off only): the cycle never ends there, so a member whose side no longer fits (its clan took or lost a castle) may
 	 * change once a new Strife contest has begun since it joined, as a new cycle would let it. The stock rules never let a member change within a cycle.</li>
 	 * </ul>
 	 */
@@ -5972,9 +5972,9 @@ public final class ColdLife
 		final StrifeContest contest = _contest;
 		final int round = (contest == null) ? 0 : contest.round();
 		final boolean member = isMember(bot, state);
-		if (member && (!state.noSchedule() || (bot.getSignsRound() == round)))
+		if (member && (!state.manualCycle() || (bot.getSignsRound() == round)))
 		{
-			return; // a member reconsiders its side once per Strife contest, and only without a schedule
+			return; // a member reconsiders its side once per Strife contest, and only while the server's cycle never moves on its own (no day timers); else at a new cycle, as players
 		}
 		final int castle = _castleOf.applyAsInt(bot);
 		final int side = SevenSignsRules.sideFor(castle);
@@ -6095,7 +6095,7 @@ public final class ColdLife
 		final long[] have = stonesOf(bot);
 		if (state.noSchedule())
 		{
-			return (have[0] + have[1] + have[2]) > 0;
+			return ((have[0] + have[1] + have[2]) > 0) || festivalPending(bot, state); // the day timers reach seal validation: a winner collects its festival bonus too
 		}
 		if (state.period() == SevenSignsRules.PERIOD_COMPETITION)
 		{
@@ -6143,21 +6143,26 @@ public final class ColdLife
 		final String priestName = (bot.getSignsCabal() == SevenSignsRules.CABAL_DAWN) ? "the Priest of Dawn" : "the Dusk priestess";
 		if (state.noSchedule())
 		{
-			// No schedule: the competition never closes, so stones handed in for score would never pay out. It trades them for Ancient Adena at once
-			// (case 18), and their value counts for its side in the Strife contest.
-			final int value = SevenSignsRules.stoneValue(have[0], have[1], have[2]);
-			for (int i = 0; i < ids.length; i++)
+			// No schedule: it trades its stones for Ancient Adena at once (case 18); handed in for score they would pay the same only if its side won, and add
+			// bot score to the real competition. Without day timers their value counts for its side in the bots' Strife contest.
+			collectFestival(bot, state, events);
+			final long value = SevenSignsRules.stoneValue(have[0], have[1], have[2]);
+			if (value > 0L)
 			{
-				bot.getItems().remove(ids[i], have[i]);
+				for (int i = 0; i < ids.length; i++)
+				{
+					bot.getItems().remove(ids[i], have[i]);
+				}
+				bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, value);
+				ledgerAncientAdena(bot, context, value);
+				final StrifeContest contest = _contest;
+				final boolean counts = state.manualCycle() && (contest != null);
+				if (counts)
+				{
+					contest.add(bot.getSignsCabal(), bot.getId(), value);
+				}
+				events.add(new DecisionLog.Event(null, "Traded " + DecisionLog.num(have[0] + have[1] + have[2]) + " seal stones for " + DecisionLog.num(value) + " Ancient Adena at " + priestName + (counts ? (", " + value + " toward its side's Seal of Strife") : "")));
 			}
-			bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, value);
-			ledgerAncientAdena(bot, context, value);
-			final StrifeContest contest = _contest;
-			if (contest != null)
-			{
-				contest.add(bot.getSignsCabal(), bot.getId(), value);
-			}
-			events.add(new DecisionLog.Event(null, "Traded " + DecisionLog.num(have[0] + have[1] + have[2]) + " seal stones for " + DecisionLog.num(value) + " Ancient Adena at " + priestName + ", " + value + " toward its side's Seal of Strife"));
 		}
 		else if (state.period() == SevenSignsRules.PERIOD_COMPETITION)
 		{
@@ -6166,7 +6171,7 @@ public final class ColdLife
 			{
 				bot.getItems().remove(ids[i], take[i]);
 			}
-			final int value = SevenSignsRules.stoneValue(take[0], take[1], take[2]);
+			final int value = (int) Math.min(Integer.MAX_VALUE, SevenSignsRules.stoneValue(take[0], take[1], take[2])); // capped by the contribution limit
 			bot.setSignsAccount(bot.getSignsScore() + value, bot.getSignsOwed() + value);
 			if (desk != null)
 			{
@@ -6188,18 +6193,8 @@ public final class ColdLife
 				}
 				events.add(new DecisionLog.Event(null, "Collected " + DecisionLog.num(owed) + " Ancient Adena for its seal stones from " + priestName));
 			}
-			if (festivalPending(bot, state))
-			{
-				final long bonus = _festivalDesk.collect(bot);
-				bot.setFestivalPaid(state.cycle()); // once a cycle, whatever the server paid
-				if (bonus > 0L)
-				{
-					bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, bonus);
-					events.add(new DecisionLog.Event(null, "Collected " + DecisionLog.num(bonus) + " Ancient Adena, its share of the Festival of Darkness bonus"));
-				}
-				_festivalDesk.saved(bot); // the server's pool is down: the row says so now (with the Ancient Adena), or a restart would claim again
-			}
-			final int value = SevenSignsRules.stoneValue(have[0], have[1], have[2]);
+			collectFestival(bot, state, events);
+			final long value = SevenSignsRules.stoneValue(have[0], have[1], have[2]);
 			if (value > 0)
 			{
 				for (int i = 0; i < ids.length; i++)
@@ -6212,6 +6207,23 @@ public final class ColdLife
 			}
 		}
 		refreshWorth(bot, context);
+	}
+
+	/** A winning member's share of the period-end festival bonus (FestivalPayOnCompletion off), once a cycle, at its priest in seal validation. */
+	private static void collectFestival(ColdBot bot, SevenSignsRules.State state, List<DecisionLog.Event> events)
+	{
+		if (!festivalPending(bot, state))
+		{
+			return;
+		}
+		final long bonus = _festivalDesk.collect(bot);
+		bot.setFestivalPaid(state.cycle()); // once a cycle, whatever the server paid
+		if (bonus > 0L)
+		{
+			bot.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, bonus);
+			events.add(new DecisionLog.Event(null, "Collected " + DecisionLog.num(bonus) + " Ancient Adena, its share of the Festival of Darkness bonus"));
+		}
+		_festivalDesk.saved(bot); // the server's pool is down: the row says so now (with the Ancient Adena), or a restart would claim again
 	}
 
 	/** Where the Blacksmith and the Merchant of Mammon stand now, as the server spawned them. */

@@ -90,10 +90,18 @@ public final class SevenSignsRules
 	 * @param maxContribution the {@code AltMaxPlayerContrib} setting (the most score one member can contribute)
 	 * @param castleDawn the {@code AltCastleForDawn} setting (a member without a castle pays to join Dawn)
 	 * @param dawnFee the {@code SevenSignsJoinDawnFee} setting (adena)
-	 * @param noSchedule the {@code SevenSignsNoSchedule} setting: the period never changes on its own (this server's solo mode, on by default)
+	 * @param noSchedule the {@code SevenSignsNoSchedule} setting: no weekly schedule (this server's solo mode, on by default); stones trade for Ancient Adena at once
+	 * @param manualCycle no schedule and no day timers ({@code SevenSignsCompetitionDays} and {@code SevenSignsValidationDays} both 0): the server's cycle only
+	 *            moves when a player or admin moves it, so the bots' own Strife contest stands in for the real Seal of Strife and its rounds let a bot change side
 	 */
-	public record State(int period, int cycle, int winner, int avariceOwner, int gnosisOwner, boolean openCatacombs, boolean openNecropolises, boolean castleDusk, int maxContribution, boolean castleDawn, int dawnFee, boolean noSchedule)
+	public record State(int period, int cycle, int winner, int avariceOwner, int gnosisOwner, boolean openCatacombs, boolean openNecropolises, boolean castleDusk, int maxContribution, boolean castleDawn, int dawnFee, boolean noSchedule, boolean manualCycle)
 	{
+		/** No schedule with no day timers, as before the timers. */
+		public State(int period, int cycle, int winner, int avariceOwner, int gnosisOwner, boolean openCatacombs, boolean openNecropolises, boolean castleDusk, int maxContribution, boolean castleDawn, int dawnFee, boolean noSchedule)
+		{
+			this(period, cycle, winner, avariceOwner, gnosisOwner, openCatacombs, openNecropolises, castleDusk, maxContribution, castleDawn, dawnFee, noSchedule, noSchedule);
+		}
+
 		/** The setting's default (Feature.ini:233) for the cap. */
 		public State(int period, int cycle, int winner, int avariceOwner, int gnosisOwner, boolean openCatacombs, boolean openNecropolises, boolean castleDusk)
 		{
@@ -205,9 +213,9 @@ public final class SevenSignsRules
 	 * @param red red stones
 	 * @return the score they add, and the Ancient Adena they are worth (the same number: {@code SevenSigns.calcContributionScore} and {@code calcAncientAdenaReward}, :414 and :422)
 	 */
-	public static int stoneValue(long blue, long green, long red)
+	public static long stoneValue(long blue, long green, long red)
 	{
-		return (int) ((blue * BLUE_VALUE) + (green * GREEN_VALUE) + (red * RED_VALUE));
+		return (Math.max(0L, blue) * BLUE_VALUE) + (Math.max(0L, green) * GREEN_VALUE) + (Math.max(0L, red) * RED_VALUE); // long: a huge stack cannot wrap negative
 	}
 
 	/**

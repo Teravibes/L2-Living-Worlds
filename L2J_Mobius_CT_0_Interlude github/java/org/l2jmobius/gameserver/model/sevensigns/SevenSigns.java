@@ -751,6 +751,15 @@ public class SevenSigns
 		return 0;
 	}
 	
+	/**
+	 * @return the time until the period changes by itself: the weekly schedule's, or without a schedule the day timer's ({@link SevenSignsAutoClose}),
+	 *         {@link Long#MAX_VALUE} when nothing moves it on its own
+	 */
+	public long msToNextPeriodChange()
+	{
+		return FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE ? SevenSignsAutoClose.msToPeriodChange() : getMilliToPeriodChange();
+	}
+	
 	public int getCabalHighestScore()
 	{
 		if (getCurrentScore(CABAL_DUSK) == getCurrentScore(CABAL_DAWN))
@@ -1055,7 +1064,7 @@ public class SevenSigns
 	 * @param chosenSeal
 	 * @return the cabal ID the player has joined.
 	 */
-	public int setPlayerInfo(int objectId, int chosenCabal, int chosenSeal)
+	public synchronized int setPlayerInfo(int objectId, int chosenCabal, int chosenSeal) // synchronized: the no-schedule close reads the registrations under this lock
 	{
 		StatSet currPlayerData = _signsPlayerData.get(objectId);
 		if (currPlayerData != null)

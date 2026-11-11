@@ -1850,8 +1850,8 @@ public class SevenSignsFestival
 				
 				// If the next period is due to start before the end of this
 				// festival cycle, then don't run it.
-				// Without a schedule (SevenSignsNoSchedule) no period change is ever due, so the cycle always fits.
-				if (!org.l2jmobius.gameserver.livingpop.FestivalRules.cycleFits(FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE, SevenSigns.getInstance().getMilliToPeriodChange(), FeatureConfig.ALT_FESTIVAL_CYCLE_LENGTH))
+				// Without a schedule (SevenSignsNoSchedule) the next change is the day timer's (SevenSignsAutoClose); with the timers off none is due and the cycle always fits.
+				if (!org.l2jmobius.gameserver.livingpop.FestivalRules.cycleFits(false, SevenSigns.getInstance().msToNextPeriodChange(), FeatureConfig.ALT_FESTIVAL_CYCLE_LENGTH))
 				{
 					return;
 				}

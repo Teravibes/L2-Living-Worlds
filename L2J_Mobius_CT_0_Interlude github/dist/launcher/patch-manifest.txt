@@ -9,9 +9,10 @@
 #   - libs\GameServer.jar and libs\LoginServer.jar are ALWAYS included automatically - do NOT list them.
 #   - Blank lines and lines starting with # are ignored.
 #   - Forward or back slashes are both fine.
-#   - Do NOT list files a tester may have customized (e.g. game\config\*.ini,
-#     especially Rates.ini) - overwriting those would reset their settings.
-#     Mention any new config keys in the release notes instead.
+#   - List every config file that changed in this release (game\config\*.ini
+#     included), even though it overwrites the tester's copy (owner decision
+#     2026-11-11). Say in the release notes which files are replaced, so
+#     testers note their own settings before patching.
 #   - After every commit, re-check this list and report to the owner which
 #     entries are no longer needed. The owner decides on the spot whether each
 #     one stays or goes; never remove an entry without that decision. A tester
@@ -36,9 +37,9 @@ game/modules/living-population/data/recipe_goals.tsv
 game/modules/living-population/data/fight/pet_quests.tsv
 game/modules/living-population/data/fight/side_quests.tsv
 # Festival of Darkness bonus paid when a run ends (FestivalPayOnCompletion) and the skill damage cut (EnergyDamage).
-# New Feature.ini keys MammonAlwaysSpawned, SevenSignsCompetitionDays, SevenSignsValidationDays,
-# FestivalPayOnCompletion and AncientAdenaPrice have the same defaults in Java; Feature.ini does not ship, so
-# mention them in the release notes.
+# Feature.ini adds MammonAlwaysSpawned, SevenSignsCompetitionDays, SevenSignsValidationDays, FestivalPayOnCompletion
+# and AncientAdenaPrice. It overwrites the tester's copy, so their own changes to it must be redone after patching.
+game/config/Feature.ini
 game/data/scripts/handlers/bypass/npc/Festival.java
 game/data/scripts/handlers/skill/effects/EnergyDamage.java
 # l2admin: new Living Population settings and the bot panel gear line.
@@ -52,66 +53,3 @@ game/modules/test-gear/scripts/TestGearModule.java
 # ---- previous release: v0.4.3 (kept so a tester one release behind catches up) ----
 # Armor ranking by role for bot gear. The other v0.4.3 files (zones.xml, the module files, l2admin) are listed above.
 game/modules/living-population/data/armor_ranks.tsv
-#
-# ---- older releases: the owner decides whether each block stays -------------
-# Unchanged since before v0.4.3. A tester on v0.4.3 already has all of them.
-# Phantom playstyles, fallback and support skills, and the combat-measure test module (off by default).
-# FakePlayers.ini overwrites the tester's copy.
-game/config/Custom/FakePlayers.ini
-game/data/PhantomPlaystyles.xml
-game/data/xsd/PhantomPlaystyles.xsd
-game/modules/combat-measure/module.json
-game/modules/combat-measure/MODULE.md
-game/modules/combat-measure/config/module.ini
-game/modules/combat-measure/scripts/CombatMeasureModule.java
-# Living bot chat lines and player profiles, and the brain.
-game/data/living/lines/chat.clan.txt
-game/data/living/lines/chat.crafting.txt
-game/data/living/lines/chat.fishing.txt
-game/data/living/lines/chat.general.txt
-game/data/living/lines/chat.hunting.txt
-game/data/living/lines/chat.raiding.txt
-game/data/living/lines/chat.resting.txt
-game/data/living/lines/chat.sieging.txt
-game/data/living/lines/chat.skills.txt
-game/data/living/lines/chat.town.txt
-game/data/living/lines/chat.travelling.txt
-game/data/living/lines/gossip.helper.txt
-game/data/living/lines/gossip.killer.txt
-game/data/living/lines/gossip.partner.txt
-game/data/living/lines/gossip.rude.txt
-game/data/living/lines/irl.afk.txt
-game/data/living/lines/irl.arrive.txt
-game/data/living/lines/irl.back.txt
-game/data/living/lines/irl.leave.txt
-game/data/living/lines/irl.misc.txt
-game/data/living/lines/moment.attacked.txt
-game/data/living/lines/moment.killed.txt
-game/data/living/lines/moment.partied.txt
-game/data/living/lines/moment.resurrected.txt
-game/data/living/lines/mood.cold.txt
-game/data/living/lines/mood.friendly.txt
-game/data/living/lines/mood.hostile.txt
-game/data/living/lines/mood.neutral.txt
-game/data/living/lines/mood.new.txt
-game/data/living/profile/experience.txt
-game/data/living/profile/goal.txt
-game/data/living/profile/life.txt
-game/data/living/profile/playstyle.txt
-game/data/living/profile/quirk.txt
-brain/fpc_brain.py
-# Living clans grudges, wars, skirmishes, alliances and credibility. clans.ini overwrites the tester's copy.
-game/modules/living-population/config/clans.ini
-# Fermata client support (data files; the Java is in the jar). Fermata.ini overwrites the tester's copy.
-game/config/Custom/Fermata.ini
-game/data/fermata/companions/families.xml
-game/data/fermata/companions/petdata.xml
-game/data/fermata/companions/regions.xml
-game/data/html/fermata/companions/herder.htm
-game/data/stats/npcs/60000-60278.xml
-game/data/stats/skills/09300-09408.xml
-db_installer/sql/game/fermata_auto_use.sql
-db_installer/sql/game/fermata_companions.sql
-db_installer/sql/game/fermata_warehouse.sql
-# //admin Teleport button with an empty box opens the location menu again (the Fermata client sends a trailing space).
-game/data/scripts/handlers/chat/commands/admin/AdminTeleport.java

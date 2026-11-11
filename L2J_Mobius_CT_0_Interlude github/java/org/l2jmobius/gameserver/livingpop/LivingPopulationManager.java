@@ -10530,7 +10530,7 @@ public class LivingPopulationManager
 	static double healPower(org.l2jmobius.gameserver.model.skill.Skill heal)
 	{
 		double power = 0.0;
-		for (org.l2jmobius.gameserver.model.effects.AbstractEffect effect : heal.getEffects(org.l2jmobius.gameserver.model.skill.EffectScope.GENERAL))
+		for (org.l2jmobius.gameserver.model.effects.AbstractEffect effect : ColdHits.general(heal))
 		{
 			if (!effect.getClass().getSimpleName().equals("Heal"))
 			{

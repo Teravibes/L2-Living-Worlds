@@ -412,7 +412,7 @@ public final class ColdRotation
 		final Skill summon = (pet == null) ? null : body.getKnownSkill(pet.summonSkill());
 		if (summon != null)
 		{
-			for (AbstractEffect effect : summon.getEffects(EffectScope.GENERAL))
+			for (AbstractEffect effect : ColdHits.general(summon))
 			{
 				if (effect.getClass().getSimpleName().equals("Summon"))
 				{
@@ -1397,7 +1397,7 @@ public final class ColdRotation
 	private static double dotPerSecond(Skill skill)
 	{
 		double total = 0;
-		for (AbstractEffect effect : skill.getEffects(EffectScope.GENERAL))
+		for (AbstractEffect effect : ColdHits.general(skill))
 		{
 			total += Math.max(0, effect.getDamagePerSecond());
 		}
@@ -1421,7 +1421,7 @@ public final class ColdRotation
 		{
 			return null;
 		}
-		for (AbstractEffect effect : skill.getEffects(EffectScope.GENERAL))
+		for (AbstractEffect effect : ColdHits.general(skill))
 		{
 			if (effect.getClass().getSimpleName().equals("Summon"))
 			{
@@ -1443,7 +1443,7 @@ public final class ColdRotation
 	/** @return an HpDrain skill's share of its damage the caster gets back (its power), 0 for another skill */
 	private static double drainShare(Skill skill)
 	{
-		for (AbstractEffect effect : skill.getEffects(EffectScope.GENERAL))
+		for (AbstractEffect effect : ColdHits.general(skill))
 		{
 			if (effect.getClass().getSimpleName().equals("HpDrain"))
 			{
@@ -1456,7 +1456,7 @@ public final class ColdRotation
 	/** @return whether the skill carries an effect of this handler */
 	static boolean hasEffect(Skill skill, String handler)
 	{
-		for (AbstractEffect effect : skill.getEffects(EffectScope.GENERAL))
+		for (AbstractEffect effect : ColdHits.general(skill))
 		{
 			if (effect.getClass().getSimpleName().equals(handler))
 			{
@@ -1480,7 +1480,7 @@ public final class ColdRotation
 	/** @return the charges a builder adds (FocusEnergy/FocusMaxEnergy), 0 for any other skill */
 	private static int chargeGain(Skill skill)
 	{
-		for (AbstractEffect effect : skill.getEffects(EffectScope.GENERAL))
+		for (AbstractEffect effect : ColdHits.general(skill))
 		{
 			final String name = effect.getClass().getSimpleName();
 			if (name.equals("FocusEnergy"))
@@ -1498,7 +1498,7 @@ public final class ColdRotation
 	/** @return the most charges the builder reaches (its effect's charge parameter) */
 	private static int chargeCap(Skill skill)
 	{
-		for (AbstractEffect effect : skill.getEffects(EffectScope.GENERAL))
+		for (AbstractEffect effect : ColdHits.general(skill))
 		{
 			if (effect.getClass().getSimpleName().startsWith("FocusEnergy") || effect.getClass().getSimpleName().startsWith("FocusMaxEnergy"))
 			{

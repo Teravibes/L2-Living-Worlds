@@ -273,7 +273,7 @@ public final class ColdMatchup implements AutoCloseable
 			{
 				continue;
 			}
-			for (AbstractEffect effect : skill.getEffects(EffectScope.GENERAL))
+			for (AbstractEffect effect : ColdHits.general(skill))
 			{
 				if (effect.getClass().getSimpleName().equals("HealOverTime"))
 				{

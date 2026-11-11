@@ -97,7 +97,7 @@ public final class ColdCubics
 		for (int summonId : PhantomServitorRules.livingCubics(id -> body.getKnownSkill(id) != null, limit))
 		{
 			final Skill summon = body.getKnownSkill(summonId);
-			for (AbstractEffect effect : summon.getEffects(EffectScope.GENERAL))
+			for (AbstractEffect effect : ColdHits.general(summon))
 			{
 				if (effect.getClass().getSimpleName().equals("SummonCubic"))
 				{
@@ -130,7 +130,7 @@ public final class ColdCubics
 			double power = 0;
 			if (heal != null)
 			{
-				for (AbstractEffect part : heal.getEffects(EffectScope.GENERAL))
+				for (AbstractEffect part : ColdHits.general(heal))
 				{
 					if (part.getClass().getSimpleName().equals("Heal"))
 					{
@@ -193,7 +193,7 @@ public final class ColdCubics
 					holdMs += land * skill.getAbnormalTime() * 1000.0;
 				}
 				double dps = 0;
-				for (AbstractEffect dot : skill.getEffects(EffectScope.GENERAL))
+				for (AbstractEffect dot : ColdHits.general(skill))
 				{
 					dps += Math.max(0, dot.getDamagePerSecond());
 				}

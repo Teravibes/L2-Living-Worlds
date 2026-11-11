@@ -4507,7 +4507,10 @@ public class HotColdHandoff
 		captureManorItems(bot, player);
 		PhantomManager.getInstance().setLivingSow(player, ColdLife.manorPlan(bot, false)); // its cold verdict on sowing, for the live hunt
 		capturePet(bot, player);
-		captureOlympiadTokens(bot, player); // the winner's tokens of a real Olympiad game
+		if (!_pilots.contains(bot.getId())) // never a player's own character on autopilot: its Noblesse Gate Passes are its player's, not a bot's winnings
+		{
+			captureOlympiadTokens(bot, player); // the winner's tokens of a real Olympiad game
+		}
 		if (_carryHpMp)
 		{
 			// The cold fight loop carries on from the HP and MP the character has (a dead one comes back whole after its recovery).

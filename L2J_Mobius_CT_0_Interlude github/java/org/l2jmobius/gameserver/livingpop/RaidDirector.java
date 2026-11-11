@@ -455,8 +455,8 @@ public final class RaidDirector
 				}
 				_clanRaids.remove(clan.clanId());
 				final long arrive = now + _config.gatherMs() + travelMs(at, town);
-				start(boss, team, byId, at, now, arrive, arrive, arrive, town, life, taken, host, clan);
-				settle(switched, team, now, life); // after the start: if it threw, the finally puts them back
+				final boolean started = start(boss, team, byId, at, now, arrive, arrive, arrive, town, life, taken, host, clan);
+				settle(switched, started ? team : null, now, life); // after the start: if it threw, the finally puts them back; a raid that did not start books no switch
 			}
 			finally
 			{
@@ -556,8 +556,8 @@ public final class RaidDirector
 				{
 					continue; // the boss waits (or its team's buffs are still being measured)
 				}
-				start(boss, team, byId, at, now, arrive, entryAt, (window != null) ? window.roomsAt() : arrive, town, life, taken, host, null);
-				settle(switched, team, now, life); // after the start: if it threw, the finally puts them back
+				final boolean started = start(boss, team, byId, at, now, arrive, entryAt, (window != null) ? window.roomsAt() : arrive, town, life, taken, host, null);
+				settle(switched, started ? team : null, now, life); // after the start: if it threw, the finally puts them back; a raid that did not start (an entry item unpaid) books no switch
 			}
 			finally
 			{
@@ -869,11 +869,11 @@ public final class RaidDirector
 	 * @param arrive when the party is at the boss
 	 * @param entry SEPULCHER: the entry minute it waits for (else the arrival)
 	 */
-	private void start(BossInfo boss, RaidPlanner.Team team, Map<Long, ColdBot> byId, Point at, long now, long arrive, long entry, long rooms, Town town, ColdLife.Context life, Set<Long> taken, Host host, ClanRaid clan)
+	private boolean start(BossInfo boss, RaidPlanner.Team team, Map<Long, ColdBot> byId, Point at, long now, long arrive, long entry, long rooms, Town town, ColdLife.Context life, Set<Long> taken, Host host, ClanRaid clan)
 	{
 		if (!canEnter(boss, team, team.members().stream().map(member -> byId.get(member.id())).filter(java.util.Objects::nonNull).toList(), 0))
 		{
-			return; // a member cannot pay for the entry item any more: the boss is looked at again next time
+			return false; // a member cannot pay for the entry item any more: the boss is looked at again next time
 		}
 		final long prepMs = host.prepMs(team.members().stream().map(member -> byId.get(member.id())).filter(java.util.Objects::nonNull).toList(), team);
 		// An ALTAR boss is summoned once the party is ready (its despawn timer runs from the summon); a SEPULCHER party enters at its entry minute and gets ready
@@ -912,6 +912,7 @@ public final class RaidDirector
 			bot.setUpdatedAt(now);
 			host.save(bot); // saved as raiding: after a restart the bot is put back to hunting
 		}
+		return true;
 	}
 
 	/** @return the minutes of the longest pass hunt (need at its own known kill rate) among the bots waiting at a sepulcher stop (Q620), 0 when none is known */

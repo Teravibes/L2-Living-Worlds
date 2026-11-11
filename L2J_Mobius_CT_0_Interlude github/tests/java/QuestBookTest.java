@@ -55,7 +55,7 @@ public class QuestBookTest
 		}
 	}
 
-	private static void testFiles(QuestBook book)
+	private static void testFiles(QuestBook book) throws Exception
 	{
 		check("the shipped quests load", (book != null) && (book.quests().size() >= 39));
 		boolean towns = true;
@@ -67,7 +67,8 @@ public class QuestBookTest
 		check("Sword of Solidarity is given in Talking Island Village", "Talking Island Village".equals(book.town(101)));
 		check("Sword of Solidarity is for humans only", book.quest(101).allows("Human") && !book.quest(101).allows("Elf"));
 		check("Orc Hunting pays per item", book.quest(260).paidPerItem() && book.quest(260).repeat());
-		check("quest monsters are added to zones", !book.hunts("The Immortal Plateau").isEmpty());
+		final java.util.regex.Matcher huntZone = java.util.regex.Pattern.compile("<hunt zone=\"([^\"]+)\"").matcher(java.nio.file.Files.readString(DATA.resolve("quest_places.xml"))); // the zone names are the generator's: take the first one
+		check("quest monsters are added to zones", huntZone.find() && !book.hunts(huntZone.group(1).replace("&apos;", "'")).isEmpty());
 		check("Miss Queen's two coupons load", (book.coupons().size() == 2) && (book.coupons().get(0).weapons().size() == 6) && (book.coupons().get(1).weapons().size() == 10));
 		check("the trainee coupon is for the first class, the traveler one after the change", book.coupons().get(0).gives(0, 6) && !book.coupons().get(0).gives(1, 20) && book.coupons().get(1).gives(1, 20) && !book.coupons().get(1).gives(1, 26));
 		check("a coupon weapon is known by its list", (book.couponOf(7826) == book.coupons().get(1)) && (book.couponOf(738) == null));

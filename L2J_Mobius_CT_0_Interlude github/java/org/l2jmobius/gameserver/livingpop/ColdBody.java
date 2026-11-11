@@ -30,6 +30,7 @@ import org.l2jmobius.gameserver.data.xml.PlayerTemplateData;
 import org.l2jmobius.gameserver.data.xml.SkillData;
 import org.l2jmobius.gameserver.data.xml.SkillTreeData;
 import org.l2jmobius.gameserver.managers.IdManager;
+import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.actor.instance.Monster;
@@ -182,6 +183,42 @@ public final class ColdBody
 		});
 	}
 
+	/** The stock Trained Kookaburra whose buffs suit a fighter (Haste, Vampiric Rage, Guidance, Regeneration, Blessed Body) and the one whose suit a mystic. */
+	public static final int FIGHTER_BEAST = 16017;
+	public static final int MYSTIC_BEAST = 16018;
+
+	/**
+	 * The buffs a tamed beast keeps on its owner, read from the beast's own template (the ids and levels of the stock data), chosen as the server's
+	 * TamedBeast.CheckOwnerBuffs keeps them: it casts one random buff of its continuous, non-debuff skills until the owner has two thirds of them (the heal never stays on the owner, so a fighter's beast keeps 4 of its 5 lasting buffs, a mystic's 3 of 5).
+	 * @param mystic whether the owner is a mystic (the beast with Empower, Acumen, Blessed Soul, Wind Walk, Concentration) or not (Haste, Vampiric Rage, Guidance, Regeneration, Blessed Body)
+	 * @param random the owner's random: each call is a fresh roll of which buffs the beast has up
+	 * @return the skills, empty when the beast's template is missing
+	 */
+	public static java.util.List<Skill> beastBuffs(boolean mystic, java.util.Random random)
+	{
+		final NpcTemplate template = NpcData.getInstance().getTemplate(mystic ? MYSTIC_BEAST : FIGHTER_BEAST);
+		if (template == null)
+		{
+			return java.util.List.of();
+		}
+		final java.util.List<Skill> buffs = new java.util.ArrayList<>();
+		int counted = 0; // the server's count of the beast's buffs, its Greater Heal included (it is continuous, but leaves nothing on the owner to count)
+		for (Skill skill : template.getSkills().values())
+		{
+			if (skill.isContinuous() && !skill.isDebuff())
+			{
+				counted++;
+				if (!skill.hasEffectType(org.l2jmobius.gameserver.model.effects.EffectType.HEAL))
+				{
+					buffs.add(skill);
+				}
+			}
+		}
+		buffs.sort(java.util.Comparator.comparingInt(Skill::getId));
+		java.util.Collections.shuffle(buffs, random);
+		return java.util.List.copyOf(buffs.subList(0, Math.min(buffs.size(), (counted * 2) / 3)));
+	}
+
 	/** The pets bodies take into their fights (a bot's wolf or hatchling), by body; weak so a released body lets its pet go. */
 	private static final Map<Player, org.l2jmobius.gameserver.model.actor.instance.Pet> PETS = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
@@ -256,6 +293,41 @@ public final class ColdBody
 		return template(npcId, "Defender");
 	}
 
+	/**
+	 * A monster body for the fight math only. A real skill hit (ColdRotation puts debuffs on it for real) can take its HP to 0, and the stock death
+	 * then pays out as for a world kill: its drops land on the ground at the body's place (0, 0, 0, ColdHits.face), a cursed weapon can drop there,
+	 * and death listeners and scripts run. The bot's loot is rolled apart (DropYield), so this body only marks itself dead (FPC-457).
+	 */
+	private static final class SimMonster extends Monster
+	{
+		SimMonster(NpcTemplate template)
+		{
+			super(template);
+		}
+
+		@Override
+		public boolean doDie(Creature killer)
+		{
+			synchronized (this)
+			{
+				if (isDead())
+				{
+					return false;
+				}
+				setCurrentHp(0);
+				setDead(true);
+			}
+			getEffectList().stopAllEffectsWithoutExclusions(true, true); // as the stock death does for a monster with no spawn
+			return true;
+		}
+
+		@Override
+		protected void calculateRewards(Creature lastAttacker)
+		{
+			// never: no drops, no cursed weapon, no experience (doDie above already skips it; kept in case another path calls it)
+		}
+	}
+
 	private static Monster template(int npcId, String type)
 	{
 		return MONSTERS.computeIfAbsent(npcId, id ->
@@ -265,7 +337,7 @@ public final class ColdBody
 			{
 				return null;
 			}
-			final Monster monster = new Monster(template);
+			final Monster monster = new SimMonster(template);
 			monster.getStatus().disableRegeneration(); // shared by every fight: the timeline sets its HP
 			monster.setCurrentHpMp(monster.getMaxHp(), monster.getMaxMp());
 			return monster;

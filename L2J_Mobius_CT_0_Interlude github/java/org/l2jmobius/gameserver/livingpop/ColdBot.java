@@ -102,7 +102,7 @@ public class ColdBot
 	private volatile double _partyDeaths = -1.0; // zone model: deaths an hour in the virtual party from the HP model (-1 = none); not saved
 	private volatile double _killRate; // zone model: kills a minute last given (0 = none yet); not saved
 	private volatile String _walkedFrom; // the town its current trip to a zone left on foot (null = by gatekeeper, or not known since a restart); not saved
-	private volatile double _incomeRate; // adena an hour its hunting last earned, kills and loot together (0 = none yet); not saved
+	private volatile double _incomeRate; // adena an hour its hunting last earned, kills and loot together (0 = none yet); saved, so hot spells and restarts keep the last cold figure
 	private volatile double _potionCap = -1.0; // potions an hour it can afford to drink (-1 = not worked out yet, use the flat habit); not saved
 	private volatile double _potionRate = -1.0; // potions an hour it last needed in its zone (-1 = none yet); not saved
 	private volatile double _potionUse = -1.0; // potions an hour it chose to drink after weighing them against resting (-1 = not worked out yet); not saved
@@ -124,8 +124,13 @@ public class ColdBot
 	private volatile String _craftTrade; // what it crafts (shots, gear, both), null when it does not; set by the manager for the monitor, not saved
 	private volatile String _saving; // what it saves up for (a piece of gear, its next grade), null for nothing; worked out again on each look, not saved
 	private volatile long _savingGap; // the adena it still lacks for it
+	private volatile String _moveTarget; // the zone its plan decided to move to, kept for the trip through town; not saved
+	// shortcut: planned move is not saved, a restart re-picks the zone in town; save it if restarts mid-trip turn out to matter
 	private volatile String _farming; // the zone it farms adena in for its goal instead of leveling, null while it levels; not saved
 	private volatile long _gradeReserve; // adena it holds back from gear for its next grade's piece, a few levels before it; not saved
+	private volatile long _areaWalkAt = Long.MIN_VALUE / 2; // when it last walked on to another area of its ground (not saved; shortcut: a restart clears the cooldown)
+	private volatile Map<String, Integer> _wishedDuals = Map.of(); // the town blacksmith's dual each kind of its wishes names (ColdLife.noteDualWish): stays wished while its crystals are out of stock, up to its gear horizon; saved with the counters
+	private volatile Map<Integer, DualWait> _dualWaits = Map.of(); // how long each wished dual has waited out of stock (ColdLife.smithPlans), gone once it is back in stock or no wish; saved with the counters
 	private volatile boolean _wantsParty; // it last wanted a group (not saved)
 	private volatile double _soloKillRate = -1.0; // its own kills a minute alone (not saved)
 	private volatile int _coldModel = 2; // the cold model its last hunting span was settled with (2.0 or 4.0); not saved
@@ -140,6 +145,13 @@ public class ColdBot
 	private volatile double _partyPotionShare; // in a party with no healer: its share of the potions it drinks alone (not saved)
 	private volatile long _gearRestUntil; // a Merchant: she takes no gear order before this time (the rest after a craft keeps her hunting)
 	private volatile Set<Integer> _gearRecipes = Set.of(); // a Merchant: the recipe items of the gear she has learned to craft
+	private volatile int _signsCabal; // the side it joined (SevenSignsRules.CABAL_*); 0 with a seal means Dusk (rows from before bots could take Dawn)
+	private volatile int _signsRound; // the Strife contest round it joined or last changed sides in (StrifeContest.round)
+	private volatile int _signsSeal; // the seal it chose when it joined the Dusk side of the Seven Signs (0 = not a member), kept with the counters
+	private volatile int _signsCycle; // the Seven Signs cycle it joined in: the server forgets members when the cycle ends, kept with the counters
+	private volatile int _signsScore; // the seal stone score it has contributed this cycle (SignsPriest case 6), saved with the counters
+	private volatile int _festivalPaid; // the Seven Signs cycle whose Festival of Darkness bonus it has collected (0 = none), saved with the counters
+	private volatile long _signsOwed; // the Ancient Adena its contributions are worth that it has not collected yet (SevenSigns ancient_adena_amount)
 	private volatile int _recipes; // a Merchant: bits of the shot recipes it has learned (ShotCrafting.bit), kept with the counters
 	private volatile int _carryItem; // a Merchant: the shots it crafted and has yet to put on sale
 	private volatile long _carryCount;
@@ -959,6 +971,145 @@ public class ColdBot
 		_gradeReserve = Math.max(0L, adena);
 	}
 
+	/** @return the zone its plan decided to move to, which it goes to from town if that still makes sense, or null */
+	public String getMoveTarget()
+	{
+		return _moveTarget;
+	}
+
+	/** @param zone the zone its plan decided to move to, or null for none */
+	public void setMoveTarget(String zone)
+	{
+		_moveTarget = zone;
+	}
+
+	/** @return whether one of its wishes names this town blacksmith's dual */
+	public boolean isWishedDual(int itemId)
+	{
+		return (itemId > 0) && _wishedDuals.containsValue(itemId);
+	}
+
+	/** @return the town blacksmith's dual its wish of this kind names, 0 for none */
+	public int getWishedDual(String kind)
+	{
+		return _wishedDuals.getOrDefault(kind, 0);
+	}
+
+	/**
+	 * @param kind the kind of wish (what it saves for, what it orders, its next grade's piece)
+	 * @param itemId the town blacksmith's dual that wish names, 0 when it names anything else or nothing
+	 */
+	public synchronized void setWishedDual(String kind, int itemId)
+	{
+		if (getWishedDual(kind) == Math.max(0, itemId))
+		{
+			return;
+		}
+		final Map<String, Integer> duals = new LinkedHashMap<>(_wishedDuals);
+		if (itemId > 0)
+		{
+			duals.put(kind, itemId);
+		}
+		else
+		{
+			duals.remove(kind);
+		}
+		setWishedDuals(duals);
+	}
+
+	/** Drops this dual from every kind of its wishes (out of stock past its gear horizon: {@code ColdLife.smithPlans}), with its out-of-stock time. */
+	public synchronized void dropWishedDual(int itemId)
+	{
+		final Map<String, Integer> duals = new LinkedHashMap<>(_wishedDuals);
+		if (duals.values().removeIf(dual -> dual == itemId))
+		{
+			setWishedDuals(duals);
+		}
+	}
+
+	/** Holds the lock: the wished duals, and only their out-of-stock times. */
+	private void setWishedDuals(Map<String, Integer> duals)
+	{
+		_wishedDuals = Map.copyOf(duals);
+		if (!_dualWaits.isEmpty() && !duals.values().containsAll(_dualWaits.keySet()))
+		{
+			final Map<Integer, DualWait> waits = new LinkedHashMap<>(_dualWaits);
+			waits.keySet().retainAll(duals.values());
+			_dualWaits = Map.copyOf(waits);
+		}
+	}
+
+	/**
+	 * How long a wished dual has waited out of stock, in the hunting time its cold looks saw ({@code ColdLife.smithPlans}), not wall time.
+	 * @param town the town of the latest look that found it out of stock: only a look there ends the wait
+	 * @param waitedMs the time out of stock so far
+	 * @param lastLookMs when (LivingClock.now) that latest look was
+	 */
+	public record DualWait(String town, long waitedMs, long lastLookMs)
+	{
+	}
+
+	/** @return how long this wished dual has waited out of stock, or null while it is in stock or no wish */
+	public DualWait getDualWait(int itemId)
+	{
+		return _dualWaits.get(itemId);
+	}
+
+	/**
+	 * A cold look found this wished dual out of stock in this town: its wait grows by the time since the last such look, at most {@code capMs},
+	 * so a server restart or a hot spell (where no cold look runs) adds two refresh gaps at most (40 minutes, the {@code capMs} of
+	 * 2 x {@code ColdLife.GEAR_WISH_REFRESH_MS}). The town becomes the wait's.
+	 * @return the time it has waited out of stock now, 0 for a dual it does not wish for
+	 */
+	public synchronized long waitOutOfStock(int itemId, String town, long now, long capMs)
+	{
+		if (!isWishedDual(itemId))
+		{
+			return 0L;
+		}
+		final DualWait held = _dualWaits.get(itemId);
+		final long waited = (held == null) ? 0L : (held.waitedMs() + Math.min(capMs, Math.max(0L, now - held.lastLookMs())));
+		setDualWait(itemId, new DualWait(town, waited, now));
+		return waited;
+	}
+
+	/**
+	 * A cold look in this town did not find these wished duals out of stock (made there, or no upgrade): their waits end, but only the
+	 * waits that belong to this town, so looks at another town's stock never reset a dual waiting on its own town's.
+	 * @param out the duals whose waits stand: found out of stock, or with no plan on this look (that says nothing of the stock)
+	 */
+	public synchronized void endDualWaits(String town, Set<Integer> out)
+	{
+		if (_dualWaits.isEmpty())
+		{
+			return;
+		}
+		final Map<Integer, DualWait> waits = new LinkedHashMap<>(_dualWaits);
+		if (waits.entrySet().removeIf(entry -> !out.contains(entry.getKey()) && entry.getValue().town().equals(town)))
+		{
+			_dualWaits = Map.copyOf(waits);
+		}
+	}
+
+	/** @param wait the dual's wait, null to end it; ignored for a dual it does not wish for */
+	public synchronized void setDualWait(int itemId, DualWait wait)
+	{
+		if ((wait != null) && !isWishedDual(itemId))
+		{
+			return;
+		}
+		final Map<Integer, DualWait> waits = new LinkedHashMap<>(_dualWaits);
+		if (wait != null)
+		{
+			waits.put(itemId, wait);
+		}
+		else if (waits.remove(itemId) == null)
+		{
+			return;
+		}
+		_dualWaits = Map.copyOf(waits);
+	}
+
 	/** @return the zone it farms adena in for its goal, or null while it levels */
 	public String getFarming()
 	{
@@ -1030,6 +1181,18 @@ public class ColdBot
 	}
 
 	/** @return whether it last wanted a group (its roll or its losses alone), set by the resolver (not saved) */
+	/** @return when it last walked on to another area of its ground (sim time) */
+	public long getAreaWalkAt()
+	{
+		return _areaWalkAt;
+	}
+
+	/** @param at when it last walked on to another area of its ground */
+	public void setAreaWalkAt(long at)
+	{
+		_areaWalkAt = at;
+	}
+
 	public boolean wantsParty()
 	{
 		return _wantsParty;
@@ -1116,6 +1279,7 @@ public class ColdBot
 	public void setZone(String zone)
 	{
 		_zone = zone;
+		_moveTarget = null; // any move to another zone makes the plan stale
 	}
 
 	/** @return the town the bot is in or heading to (Phase 5), or null while in the field */
@@ -1416,6 +1580,17 @@ public class ColdBot
 	public void setGear(String gear)
 	{
 		_gear = gear;
+		if (!_wishedDuals.isEmpty() && (gear != null))
+		{
+			synchronized (this) // the hot gear sync and a raid's undo write here too, beside the cold planner's setWishedDual
+			{
+				final Map<String, Integer> duals = new LinkedHashMap<>(_wishedDuals);
+				if (duals.values().removeAll(LivingGear.decode(gear).values()))
+				{
+					setWishedDuals(duals); // a wished dual it wears (made, bought or worn hot) is no wish any more
+				}
+			}
+		}
 	}
 
 	/** @return the travel or town step in progress (Phase 5), or null while hunting */
@@ -1489,6 +1664,84 @@ public class ColdBot
 	public void setShotItem(int shotItem)
 	{
 		_shotItem = Math.max(0, shotItem);
+	}
+
+	/** @return the seal it chose when it joined the Dusk side (SevenSignsRules.SEAL_*), 0 when it is not a member */
+	public int getSignsSeal()
+	{
+		return _signsSeal;
+	}
+
+	/** @return the side it is a member of ({@link SevenSignsRules#CABAL_DUSK} for a member with no side saved), {@link SevenSignsRules#CABAL_NULL} when none */
+	public int getSignsCabal()
+	{
+		return (_signsSeal <= 0) ? SevenSignsRules.CABAL_NULL : ((_signsCabal == SevenSignsRules.CABAL_DAWN) ? SevenSignsRules.CABAL_DAWN : SevenSignsRules.CABAL_DUSK);
+	}
+
+	/** @return the Strife contest round it joined or last changed sides in */
+	public int getSignsRound()
+	{
+		return _signsRound;
+	}
+
+	/**
+	 * @param cabal the side it joins ({@link SevenSignsRules#CABAL_DAWN} or {@link SevenSignsRules#CABAL_DUSK})
+	 * @param round the Strife contest round it joins in
+	 */
+	public void setSignsSide(int cabal, int round)
+	{
+		_signsCabal = cabal;
+		_signsRound = Math.max(0, round);
+	}
+
+	/** @return the Seven Signs cycle it joined in */
+	public int getSignsCycle()
+	{
+		return _signsCycle;
+	}
+
+	/** @return the seal stone score it has contributed this cycle */
+	public int getSignsScore()
+	{
+		return _signsScore;
+	}
+
+	/** @return the Seven Signs cycle whose festival bonus it collected, 0 for none */
+	public int getFestivalPaid()
+	{
+		return _festivalPaid;
+	}
+
+	/** @param cycle the Seven Signs cycle whose festival bonus it collected */
+	public void setFestivalPaid(int cycle)
+	{
+		_festivalPaid = Math.max(1, cycle); // the server's cycles start at 1
+	}
+
+	/** @return the Ancient Adena its contributions are worth that it has not collected yet */
+	public long getSignsOwed()
+	{
+		return _signsOwed;
+	}
+
+	/**
+	 * @param score the score contributed this cycle
+	 * @param owed the Ancient Adena not collected yet
+	 */
+	public void setSignsAccount(int score, long owed)
+	{
+		_signsScore = Math.max(0, score);
+		_signsOwed = Math.max(0L, owed);
+	}
+
+	/**
+	 * @param seal the seal it chose when it joined the Dusk side, 0 for none
+	 * @param cycle the Seven Signs cycle it joined in
+	 */
+	public void setSigns(int seal, int cycle)
+	{
+		_signsSeal = Math.max(0, seal);
+		_signsCycle = (_signsSeal > 0) ? Math.max(0, cycle) : 0;
 	}
 
 	/** @return bits of the shot recipes this bot has learned */
@@ -1589,6 +1842,13 @@ public class ColdBot
 	 */
 	public String getStatsJson()
 	{
+		final Map<String, Integer> wishedDuals;
+		final Map<Integer, DualWait> dualWaits;
+		synchronized (this) // its writers hold the lock: the two are taken together
+		{
+			wishedDuals = _wishedDuals;
+			dualWaits = _dualWaits;
+		}
 		final String decisions = _decisions.toJson();
 		final StringBuilder extra = new StringBuilder();
 		if (getId() > 0L)
@@ -1607,11 +1867,37 @@ public class ColdBot
 		{
 			extra.append(",\"shouts\":").append(_shouts.toJson());
 		}
-		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0))
+		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_signsSeal != 0) || (_signsScore > 0) || (_signsOwed > 0L) || (_festivalPaid > 0) || (_incomeRate > 0.0) || !wishedDuals.isEmpty())
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "")  + "}");
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle + ",\"signsCabal\":" + getSignsCabal() + ",\"signsRound\":" + _signsRound) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + ((_festivalPaid > 0) ? (",\"festivalPaid\":" + _festivalPaid) : "") + ((_incomeRate > 0.0) ? (",\"incomeRate\":" + String.format(Locale.US, "%.1f", _incomeRate)) : "") + wishedDualsJson(wishedDuals, dualWaits) + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
+	}
+
+	/** @return the wished duals and their waits out of stock as counters fields ({@code ,"wishedDuals":{"order":61},"dualWaits":{"61":{..}}}), empty for none */
+	private static String wishedDualsJson(Map<String, Integer> wishedDuals, Map<Integer, DualWait> dualWaits)
+	{
+		if (wishedDuals.isEmpty())
+		{
+			return "";
+		}
+		final StringBuilder json = new StringBuilder(",\"wishedDuals\":{");
+		for (Map.Entry<String, Integer> entry : new java.util.TreeMap<>(wishedDuals).entrySet())
+		{
+			json.append((json.charAt(json.length() - 1) == '{') ? "" : ",").append('"').append(entry.getKey()).append("\":").append(entry.getValue());
+		}
+		json.append('}');
+		if (!dualWaits.isEmpty())
+		{
+			json.append(",\"dualWaits\":{");
+			for (Map.Entry<Integer, DualWait> entry : new java.util.TreeMap<>(dualWaits).entrySet())
+			{
+				final DualWait wait = entry.getValue();
+				json.append((json.charAt(json.length() - 1) == '{') ? "" : ",").append('"').append(entry.getKey()).append("\":{\"town\":\"").append(wait.town()).append("\",\"waited\":").append(wait.waitedMs()).append(",\"at\":").append(wait.lastLookMs()).append('}');
+			}
+			json.append('}');
+		}
+		return json.toString();
 	}
 
 	/**
@@ -1636,6 +1922,13 @@ public class ColdBot
 		_sideRun = null;
 		_questsDone = "";
 		_pet = null;
+		setSigns(0, 0);
+		setSignsSide(0, 0);
+		setSignsAccount(0, 0L);
+		_festivalPaid = 0;
+		_incomeRate = 0.0;
+		_wishedDuals = Map.of();
+		_dualWaits = Map.of();
 		setCarry(0, 0L, null);
 		_traits = null;
 		_partners.clear();
@@ -1650,7 +1943,7 @@ public class ColdBot
 			final Object parsed = Json.parse(statsJson);
 			if (parsed instanceof Map<?, ?> root)
 			{
-				_traits = BotTraits.fromJson(root.get("traits")); // null when missing: rolled again from the id, the same traits
+				_traits = BotTraits.fromJson(root.get("traits"), getId()); // null when missing: rolled again from the id, the same traits
 				_partners.loadJson(root.get("partners"));
 				_clanLife.loadJson(root.get("clan"));
 				_shouts.loadJson(root.get("shouts"));
@@ -1677,6 +1970,34 @@ public class ColdBot
 				if ((counters.get("newbieUntil") instanceof Number until) && (counters.get("newbieLevel") instanceof Number level))
 				{
 					setNewbieBuff(until.longValue(), level.intValue());
+				}
+				if ((counters.get("signsSeal") instanceof Number seal) && (counters.get("signsCycle") instanceof Number cycle))
+				{
+					setSigns(seal.intValue(), cycle.intValue());
+					setSignsSide((counters.get("signsCabal") instanceof Number cabal) ? cabal.intValue() : 0, (counters.get("signsRound") instanceof Number round) ? round.intValue() : 0);
+				}
+				setSignsAccount((counters.get("signsScore") instanceof Number score) ? score.intValue() : 0, (counters.get("signsOwed") instanceof Number owed) ? owed.longValue() : 0L);
+				_festivalPaid = (counters.get("festivalPaid") instanceof Number paid) ? Math.max(0, paid.intValue()) : 0;
+				setIncomeRate((counters.get("incomeRate") instanceof Number income) ? income.doubleValue() : 0.0); // none on an older row: it falls back until it hunts cold
+				if (counters.get("wishedDuals") instanceof Map<?, ?> duals) // none on an older row: its wishes are worked out again on the next look
+				{
+					for (Map.Entry<?, ?> entry : duals.entrySet())
+					{
+						if ((entry.getKey() instanceof String kind) && (entry.getValue() instanceof Number dual))
+						{
+							setWishedDual(kind, dual.intValue());
+						}
+					}
+				}
+				if (counters.get("dualWaits") instanceof Map<?, ?> waits) // none on an older row (one with the old dualOutSince start time too): the wait starts again on the next look
+				{
+					for (Map.Entry<?, ?> entry : waits.entrySet())
+					{
+						if ((entry.getKey() instanceof String dual) && dual.matches("\\d{1,9}") && (entry.getValue() instanceof Map<?, ?> wait) && (wait.get("town") instanceof String town) && (wait.get("waited") instanceof Number waited) && (wait.get("at") instanceof Number at))
+						{
+							setDualWait(Integer.parseInt(dual), new DualWait(town, Math.max(0L, waited.longValue()), at.longValue()));
+						}
+					}
 				}
 				if (counters.get("recipes") instanceof Number recipes)
 				{

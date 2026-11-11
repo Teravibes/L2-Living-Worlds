@@ -53,6 +53,7 @@ import org.l2jmobius.gameserver.managers.ZoneManager;
 import org.l2jmobius.gameserver.model.item.Armor;
 import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
+import org.l2jmobius.gameserver.model.sevensigns.SevenSigns;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
@@ -782,11 +783,11 @@ public class HotColdHandoff
 		return out;
 	}
 
-	/** @return the pet items a bot holds in its row, bag and warehouse (a town visit stores kept items; the cold pet reads both), by item id (ColdLife.PET_KEPT, PET_FOODS, PET_REVIVE_ITEMS) */
+	/** @return the pet items a bot holds in its row, bag and warehouse (a town visit stores kept items; the cold pet reads both), by item id (ColdLife.PET_KEPT, PET_FOODS, PET_REVIVE_ITEMS) and its Beast Farm spices */
 	private static Map<Integer, Long> petItemsOf(ColdBot bot)
 	{
 		final Map<Integer, Long> out = new HashMap<>();
-		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
+		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES))
 		{
 			for (int id : ids)
 			{
@@ -903,7 +904,7 @@ public class HotColdHandoff
 				}
 			}
 		}
-		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS))
+		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES))
 		{
 			for (int id : ids)
 			{
@@ -978,7 +979,7 @@ public class HotColdHandoff
 	}
 
 	/** Activities in which a live bot rightly stands still for a while (resting, crafting, waiting to trade, dead). */
-	private static final Set<String> STILL_ACTIVITIES = Set.of(ColdLife.RESTING, ColdLife.CRAFTING, ColdLife.GEAR_CRAFT, ColdLife.GEAR_MEET, ColdLife.AFK, ColdLife.DEAD, ColdLife.IN_TOWN, ColdLife.CLASS_MASTER, ColdLife.TRAINER, ColdLife.NEWBIE_GUIDE, ColdLife.FISHING);
+	private static final Set<String> STILL_ACTIVITIES = Set.of(ColdLife.RESTING, ColdLife.CRAFTING, ColdLife.GEAR_CRAFT, ColdLife.GEAR_MEET, ColdLife.AFK, ColdLife.DEAD, ColdLife.IN_TOWN, ColdLife.CLASS_MASTER, ColdLife.TRAINER, ColdLife.SIGNS_PRIEST, ColdLife.NEWBIE_GUIDE, ColdLife.FISHING);
 	private static final int STUCK_MOVE = 100; // units: moving less than this does not count as moving
 
 	/**
@@ -1304,7 +1305,7 @@ public class HotColdHandoff
 	/** @return whether a live bot in this activity walks, so its walk is kept moving between the handoff scans */
 	private static boolean walksBetweenScans(String activity)
 	{
-		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity);
+		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.MAMMON.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.SIGNS_PRIEST.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity);
 	}
 
 	/** Shows the live bots to real players in the party matching window (waiting list and rooms). Game thread. */
@@ -1436,6 +1437,18 @@ public class HotColdHandoff
 			return;
 		}
 
+		// Hunting, or walking inside the dungeon (to the Blacksmith of Mammon, or to its hunting spot once the gatekeeper has let it in): the same ejection. A TO_ZONE
+		// walker still on its way to a town gatekeeper (_gatekeeperTown set) is rightly outside, its row is already in the dungeon.
+		final boolean insideWalker = ColdLife.MAMMON.equals(activity) || (ColdLife.TO_ZONE.equals(activity) && (entry._gatekeeperTown == null));
+		if ((ColdLife.isHunting(activity) || insideWalker) && signsZone(life, bot) && !inDungeonAt(life, player))
+		{
+			// The server put the body out of its Catacomb or Necropolis (a new period, a tie at the results): the row follows it to town.
+			final List<DecisionLog.Event> events = new ArrayList<>();
+			ColdLife.ejected(bot, now, life, events);
+			bot.getDecisions().addTick(now, events);
+			entry._applied = null;
+			return;
+		}
 		tendLiveStore(player, bot);
 		if (ColdLife.isHunting(activity))
 		{
@@ -1455,7 +1468,7 @@ public class HotColdHandoff
 		}
 
 		final TravelLeg leg = bot.getLeg();
-		final boolean walking = ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity);
+		final boolean walking = ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.MAMMON.equals(activity);
 		if (walking && phantoms.isLivingEngaged(player))
 		{
 			// Attacked on the road: fight back like a player would, for a while, then carry on even if still harassed
@@ -1523,8 +1536,15 @@ public class HotColdHandoff
 		{
 			case ColdLife.WALKING_TO_TOWN:
 			case ColdLife.TO_ZONE:
+			case ColdLife.TO_ENTRANCE:
+			case ColdLife.MAMMON: // inside the dungeon, on foot to the Blacksmith's real spot; the unsealing is the step on arrival
 			{
-				if ((entry._gatekeeperTown != null) && ColdLife.TO_ZONE.equals(activity) && teleportPending(player, leg))
+				if (ColdLife.MAMMON.equals(activity) && ColdLife.mammonGone(bot, life))
+				{
+					step(entry, player, bot, life, now); // he despawned or moved while it walked: the step stops it and it hunts
+					break;
+				}
+				if ((entry._gatekeeperTown != null) && (ColdLife.TO_ZONE.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity)) && teleportPending(player, leg))
 				{
 					// Leaving by gatekeeper: walk up to it first, then teleport (it vanished from the trainer's room before).
 					final Town town = life.catalog().town(entry._gatekeeperTown);
@@ -1533,6 +1553,7 @@ public class HotColdHandoff
 					if ((spot == null) || standingAt(player, spot, terrain) || walkInTown(entry, player, bot, entry._gatekeeperTown, spot, now, ERRAND_SPOT_RANGE) || ((now - entry._gatekeeperSince) > ERRAND_OVERTIME_MS))
 					{
 						teleportOut(entry, player, bot, leg);
+						player.setIn7sDungeon(ColdLife.TO_ZONE.equals(activity) && signsZone(life, bot)); // so the server's own ejection reaches it (not on the surface, on the way to the Dungeon Gatekeeper)
 					}
 					break;
 				}
@@ -1608,6 +1629,7 @@ public class HotColdHandoff
 			case ColdLife.CLASS_MASTER:
 			case ColdLife.TRAINER:
 			case ColdLife.NEWBIE_GUIDE:
+			case ColdLife.SIGNS_PRIEST:
 			{
 				// Walk up to the class master or trainer along the town's streets and stand in front of it; the change or lesson
 				// happens in the step. Each bot has its own place before the NPC, so a crowd at one master does not queue in a line
@@ -1742,6 +1764,7 @@ public class HotColdHandoff
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		ColdLife.advance(bot, now, 0L, life, events);
 		giveQuestReward(player, bot);
+		mirrorSigns(bot, player); // a registration made at the priestess this step is real at once
 		bot.getDecisions().addTick(now, events);
 
 		final String after = (bot.getActivity() == null) ? ColdLife.HUNTING : bot.getActivity();
@@ -1816,26 +1839,51 @@ public class HotColdHandoff
 					entry._errandsAfter = now + Rnd.get(0, ERRAND_START_MAX_MS);
 					entry._guideDone = false;
 					entry._guideFrom = 0L;
+					if (!teleported && (HandoffPolicy.planarDistance(player.getX(), player.getY(), bot.getX(), bot.getY()) > TELEPORT_START_RANGE))
+					{
+						// The row says the server threw it out of a Catacomb or Necropolis (its side was shut out): the body goes to the town too.
+						final Point arrival = arrivalSpot(bot, new Point(bot.getX(), bot.getY(), bot.getZ()));
+						phantoms.livingTeleport(player, arrival.x(), arrival.y(), arrival.z());
+						teleported = true;
+					}
 					break;
 				}
 				case ColdLife.CLASS_MASTER:
 				case ColdLife.TRAINER:
 				case ColdLife.NEWBIE_GUIDE:
+				case ColdLife.SIGNS_PRIEST:
 				case ColdLife.TO_TOWN:
 				{
 					phantoms.setLivingIdle(player, true);
 					phantoms.livingSit(player, false);
 					break;
 				}
+				case ColdLife.MAMMON:
+				{
+					phantoms.livingSit(player, false);
+					break;
+				}
+				case ColdLife.TO_ENTRANCE:
 				case ColdLife.TO_ZONE:
 				{
 					phantoms.livingSit(player, false);
+					if (ColdLife.walksOnFromHunt(before, after))
+					{
+						phantoms.setLivingIdle(player, true); // walking on to another area of its ground: the hunt AI must stop pulling it back to the old area's monsters
+					}
 					if ((townBefore != null) && (bot.getWalkedFrom() != null) && ColdLife.wantsWyvern(bot, townBefore, ThreadLocalRandom.current(), player.getInventory().getInventoryItemCount(BotMounts.WYVERN_CRYSTAL, -1))) // on foot only (walkedFrom is set by the way out of town, never for a gatekeeper), the live bag's crystals
 					{
 						entry._wyvern = 1; // a trip on foot from its castle town: it rides to the Wyvern Manager first
 						entry._wyvernSince = now;
 					}
-					if ((leg != null) && teleportPending(player, leg))
+					if (ColdLife.TO_ENTRANCE.equals(before) && ColdLife.TO_ZONE.equals(after) && (leg != null))
+					{
+						// The Dungeon Gatekeeper let it in: his free teleport to the landing inside (a few hundred units from the gate, but underground).
+						phantoms.livingTeleport(player, leg.from().x(), leg.from().y(), leg.from().z());
+						teleported = true;
+						player.setIn7sDungeon(signsZone(life, bot)); // so the server's own ejection reaches it
+					}
+					else if ((leg != null) && teleportPending(player, leg))
 					{
 						final Town from = (townBefore == null) ? null : life.catalog().town(townBefore);
 						if ((from != null) && (from.gatekeeper() != null))
@@ -1850,6 +1898,7 @@ public class HotColdHandoff
 							final Point arrival = arrivalSpot(bot, leg.from());
 							phantoms.livingTeleport(player, arrival.x(), arrival.y(), arrival.z());
 							teleported = true;
+							player.setIn7sDungeon(ColdLife.TO_ZONE.equals(after) && signsZone(life, bot)); // so the server's own ejection reaches it (not on the surface, on the way to the Dungeon Gatekeeper)
 						}
 					}
 					break;
@@ -1912,7 +1961,7 @@ public class HotColdHandoff
 		// death penalty buys its Scroll: Recovery with the rest of its shopping (FPC-338), whichever NPCs it walked to on
 		// the way (FPC-349). The row pays for it too, so the next supply sync does not hand the adena back.
 		final Town shopTown = (townBefore == null) ? null : life.catalog().town(townBefore);
-		if ((ColdLife.IN_TOWN.equals(before) || ColdLife.CLASS_MASTER.equals(before)) && (shopTown != null) && shopTown.hasGrocer())
+		if ((ColdLife.IN_TOWN.equals(before) || ColdLife.CLASS_MASTER.equals(before) || ColdLife.SIGNS_PRIEST.equals(before)) && (shopTown != null) && shopTown.hasGrocer())
 		{
 			final long purse = player.getAdena();
 			if (phantoms.livingBuyRecoveryScroll(player))
@@ -1921,6 +1970,8 @@ public class HotColdHandoff
 			}
 			// Its pet's food for an hour of fighting and a revive scroll (bot pets): the row pays what the live purse paid.
 			bot.setAdena(Math.max(0L, bot.getAdena() - phantoms.livingBuyPetFood(player)));
+			// and the Beast Farm spices when it hunts there and they pay (ColdLife.spicesToBuy, the rule the cold bot follows): the row pays what the purse paid.
+			bot.setAdena(Math.max(0L, bot.getAdena() - phantoms.livingBuySpices(player, ColdLife.spicesToBuy(bot, life, phantoms.spicePrice()))));
 		}
 		if (teleported)
 		{
@@ -3245,6 +3296,8 @@ public class HotColdHandoff
 							applyCarried(phantom, bot.getCarriedState()); // its charges, self buffs and servitor go with it
 							PhantomManager.getInstance().setLivingPack(phantom, bot.getPackSize()); // its pack verdict: the hot gatherPack pulls that many
 						}
+						mirrorSigns(bot, phantom);
+						phantom.setIn7sDungeon(inDungeon(_life, bot)); // a body spawned inside a dungeon is flagged, so the server's ejection reaches it
 						final HotEntry entry = new HotEntry(bot);
 						entry._player = phantom;
 						entry._errandStep = errandStep;
@@ -3889,6 +3942,79 @@ public class HotColdHandoff
 	 * under way continues from where the character actually stands: a walk is re-timed from here to its target, and a
 	 * timed stay (casting, shopping, AFK) keeps its end time. Caller holds the bot's monitor.
 	 */
+	private boolean signsZone(ColdLife.Context life, ColdBot bot)
+	{
+		final ZoneCatalog.Zone zone = (life == null) ? null : life.catalog().zone(bot.getZone());
+		return (zone != null) && zone.isSevenSigns();
+	}
+
+	/** @return whether the live body stands inside a Catacomb or Necropolis island */
+	private static boolean inDungeonAt(ColdLife.Context life, Player player)
+	{
+		final ZoneCatalog.Island island = (life == null) ? null : life.catalog().islandAt(new Point(player.getX(), player.getY(), player.getZ()));
+		final ZoneCatalog.Zone zone = (island == null) ? null : life.catalog().zone(island.name());
+		return (zone != null) && zone.isSevenSigns();
+	}
+
+	/** @return whether the row stands inside a Catacomb or Necropolis (the island of the dungeon, which is named after its zone) */
+	private boolean inDungeon(ColdLife.Context life, ColdBot bot)
+	{
+		final ZoneCatalog.Island island = (life == null) ? null : life.catalog().islandAt(new Point(bot.getX(), bot.getY(), bot.getZ()));
+		final ZoneCatalog.Zone zone = (island == null) ? null : life.catalog().zone(island.name());
+		return (zone != null) && zone.isSevenSigns();
+	}
+
+	/**
+	 * Makes the row's registration a real one in the server's Seven Signs, so the dungeon gatekeepers and the server's own ejection treat the body as a member of
+	 * its side: a new member is registered (Dusk is refused when its own clan holds a castle, checked here on the live clan), and a member that changed sides
+	 * while cold (the no-schedule mode, ColdLife.joinSide) is moved over with its seal vote.
+	 */
+	private void mirrorSigns(ColdBot bot, Player phantom)
+	{
+		final SevenSignsRules.State state = ColdLife.signsState();
+		if ((bot.getId() > 0) && ColdLife.isMember(bot, state)) // never a real player's character on autopilot (negative id): its registration is its own
+		{
+			final SevenSigns signs = SevenSigns.getInstance();
+			final int side = bot.getSignsCabal();
+			final int server = signs.getPlayerCabal(phantom.getObjectId());
+			final boolean voted = (server != SevenSignsRules.CABAL_NULL) && (signs.getPlayerSeal(phantom.getObjectId()) != SevenSigns.SEAL_NULL); // an older registration with a vote
+			if (server == SevenSignsRules.CABAL_NULL)
+			{
+				if ((side == SevenSignsRules.CABAL_DUSK) && state.castleDusk() && (phantom.getClan() != null) && (phantom.getClan().getCastleId() > 0))
+				{
+					bot.setSigns(0, 0); // the server would have refused it
+					ColdLife.duskRefused(bot, state.cycle());
+				}
+				else
+				{
+					signs.setLivingMember(phantom.getObjectId(), side); // its side only: no vote in the server's seal count
+				}
+			}
+			else if ((server != side) || voted)
+			{
+				signs.setLivingMember(phantom.getObjectId(), side);
+			}
+		}
+	}
+
+	/** Reads the registration back: the server's Seven Signs are the truth for a body (its side and seal, else none). */
+	private void captureSigns(ColdBot bot, Player player)
+	{
+		final SevenSignsRules.State state = ColdLife.signsState();
+		final SevenSigns signs = SevenSigns.getInstance();
+		final int server = signs.getPlayerCabal(player.getObjectId());
+		if ((state != null) && (server != SevenSignsRules.CABAL_NULL))
+		{
+			final int seal = signs.getPlayerSeal(player.getObjectId());
+			bot.setSigns((seal == SevenSigns.SEAL_NULL) ? SevenSignsRules.SEAL_STRIFE : seal, state.cycle()); // a bot casts no real vote; its own (the bots' Strife contest) is Strife
+			bot.setSignsSide(server, bot.getSignsRound());
+		}
+		else if (state != null)
+		{
+			bot.setSigns(0, 0);
+		}
+	}
+
 	private void capture(ColdBot bot, Player player, long now)
 	{
 		closeLiveStore(bot, player); // cooling, shutdown or logout: the unsold goods go back to the row's bag before the character is read
@@ -3948,6 +4074,7 @@ public class HotColdHandoff
 			bot.setSimMp(player.isDead() ? -1 : player.getCurrentMp());
 			bot.setCarriedState(player.isDead() ? CarriedState.NONE.withPenalty(player.getDeathPenaltyBuffLevel()) : captureCarried(player)); // a dead bot keeps only its death penalty
 		}
+		captureSigns(bot, player);
 		bot.setX(player.getX());
 		bot.setY(player.getY());
 		bot.setZ(player.getZ());
@@ -3971,11 +4098,11 @@ public class HotColdHandoff
 			{
 				bot.setLeg(new TravelLeg(here, here, leg.startAt(), leg.endAt()));
 			}
-			else if (ColdLife.TO_ZONE.equals(bot.getActivity()) && (HandoffPolicy.planarDistance(here.x(), here.y(), leg.from().x(), leg.from().y()) > TELEPORT_START_RANGE))
+			else if ((ColdLife.TO_ZONE.equals(bot.getActivity()) || ColdLife.TO_ENTRANCE.equals(bot.getActivity())) && (HandoffPolicy.planarDistance(here.x(), here.y(), leg.from().x(), leg.from().y()) > TELEPORT_START_RANGE))
 			{
 				// Still walking up to the gatekeeper: the trip begins with the teleport, so it keeps its start and its time.
 			}
-			else if (ColdLife.CLASS_MASTER.equals(bot.getActivity()) || ColdLife.TRAINER.equals(bot.getActivity()) || ColdLife.NEWBIE_GUIDE.equals(bot.getActivity()))
+			else if (ColdLife.CLASS_MASTER.equals(bot.getActivity()) || ColdLife.TRAINER.equals(bot.getActivity()) || ColdLife.NEWBIE_GUIDE.equals(bot.getActivity()) || ColdLife.SIGNS_PRIEST.equals(bot.getActivity()))
 			{
 				// The visit keeps its end time: the bot stands before the NPC, never on it, so a walk re-timed from here to the
 				// NPC would always end a moment from now and the visit (and its overtime) would never be over.

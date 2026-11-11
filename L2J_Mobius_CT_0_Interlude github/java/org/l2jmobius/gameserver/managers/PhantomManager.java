@@ -77,6 +77,7 @@ import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
 import org.l2jmobius.gameserver.livingpop.BotMounts;
 import org.l2jmobius.gameserver.livingpop.BotStores;
+import org.l2jmobius.gameserver.livingpop.BeastFeeding;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
@@ -107,7 +108,9 @@ import org.l2jmobius.gameserver.model.actor.holders.player.Duel;
 import org.l2jmobius.gameserver.model.actor.holders.npc.AggroInfo;
 import org.l2jmobius.gameserver.model.actor.holders.npc.FakePlayerAppearance;
 import org.l2jmobius.gameserver.model.actor.instance.Chest;
+import org.l2jmobius.gameserver.model.actor.instance.FeedableBeast;
 import org.l2jmobius.gameserver.model.actor.instance.Monster;
+import org.l2jmobius.gameserver.model.actor.instance.TamedBeast;
 import org.l2jmobius.gameserver.model.actor.instance.Pet;
 import org.l2jmobius.gameserver.model.actor.templates.PlayerTemplate;
 import org.l2jmobius.gameserver.model.effects.EffectType;
@@ -1272,6 +1275,11 @@ public class PhantomManager implements IXmlReader
 		volatile boolean autopilot; // a real player's own character on autopilot: hunts like a field phantom, never revived, never starts PvP
 		int friendOwnerId; // objectId of the real player this regular was login-spawned to accompany (0 = not a friend spawn)
 		volatile long livingBotId; // id of the Living Population cold row this phantom materializes (0 = not a living-population bot)
+		int beastOid; // the Beast Farm beast it is feeding (tendBeastFeed), and how many spices it gave that one
+		int beastFeeds;
+		int beastX; // where the beast it fed stood, so a grown one that turns on it is told from another
+		int beastY;
+		long beastFedAt; // when it last fed one: a grown beast that turns on it a moment later is the one it raised
 		volatile boolean livingBlessed; // its row buys blessed spiritshots: hot stocks, fires and reads back blessed ones (livingUseShot)
 		// Living Population travel or town visit (walking, casting a Scroll of Escape, shopping, AFK): the module drives the
 		// character through the living* methods, so every hunter tick (supervise, assignTargets, mageCombat) stands aside.
@@ -3795,6 +3803,7 @@ public class PhantomManager implements IXmlReader
 		{
 			phantom.standUp();
 		}
+		phantom.setIn7sDungeon(false); // a dungeon arrival sets it again
 		phantom.getAI().setIntention(Intention.IDLE);
 		phantom.teleToLocation(x, y, GeoEngine.getInstance().getHeight(x, y, z));
 		// A clientless character stays removed from the world until this runs: stock teleToLocation only finishes the
@@ -4889,6 +4898,77 @@ public class PhantomManager implements IXmlReader
 	}
 
 
+	/**
+	 * A Living Population hunter at the Beast Farm feeds a wild beast with the spice it carries, through the server's own handler (BeastSpice casts skill 2188 or
+	 * 2189, FeedableBeasts grows it), {@link BeastFeeding#MAX_FEEDS_PER_BEAST} times at most per beast and never one with a real player by it. A beast that
+	 * grows turns on its feeder (the script's doing); the hunt loop fights it, and a tamed one follows and buffs by the server's own TamedBeast code.
+	 * shortcut: a grown beast is known as the one it raised by its turning on the bot within a few seconds of the feed, not by the script's private feed list; upgrade with a getter on FeedableBeasts.
+	 * @return {@code true} if the hunter is busy casting at a beast this tick
+	 */
+	private boolean tendBeastFeed(Player phantom, PhantomData data)
+	{
+		if ((data.livingBotId == 0) || phantom.isDead() || phantom.isInsideZone(ZoneId.PEACE) || (phantom.getKarma() > 0))
+		{
+			return false;
+		}
+		final long now = System.currentTimeMillis();
+		if (phantom.isCastingNow())
+		{
+			return (now - data.beastFedAt) < 2000; // its own spice cast: the hunt loop must not retarget it
+		}
+		// shortcut: Crystal Spice is never bought (only the Golden Spice every stage-0 beast takes); upgrade by buying it for a bot that raises past stage 0.
+		// The nearest beast it may feed now, not merely the nearest that takes a spice it holds: a closer one it may not feed (raised by
+		// someone else, a real player beside it) must not hide a farther one it can.
+		FeedableBeast best = null;
+		Item spice = null;
+		int bestFeeds = 0;
+		for (FeedableBeast beast : World.getInstance().getVisibleObjectsInRange(phantom, FeedableBeast.class, 500))
+		{
+			final int spiceId = (beast instanceof TamedBeast) || beast.isDead() ? 0 : BeastFeeding.spiceFor(beast.getId()); // 0 for a grown beast too
+			final Item held = (spiceId == 0) ? null : phantom.getInventory().getItemByItemId(spiceId);
+			if ((held == null) || ((best != null) && (phantom.calculateDistance2D(beast) >= phantom.calculateDistance2D(best))))
+			{
+				continue;
+			}
+			final int feeds = (data.beastOid == beast.getObjectId()) ? data.beastFeeds : 0;
+			final boolean raisedByUs = ((now - data.beastFedAt) < 8000) && (beast.getTarget() == phantom) && (Math.hypot(beast.getX() - data.beastX, beast.getY() - data.beastY) <= 50) && (phantom.getCurrentHp() >= (phantom.getMaxHp() * 0.5));
+			boolean realNear = false;
+			for (Player other : World.getInstance().getVisibleObjectsInRange(beast, Player.class, 900))
+			{
+				realNear |= (other != phantom) && (livingBotIdOf(other) <= 0); // a real player, even on autopilot (isPhantom is true for that)
+			}
+			if (!BeastFeeding.feedNow(beast.getId(), feeds, raisedByUs, realNear, held.getCount()) || (!raisedByUs && phantom.isInCombat()))
+			{
+				continue;
+			}
+			best = beast;
+			spice = held;
+			bestFeeds = feeds;
+		}
+		if (best == null)
+		{
+			return false;
+		}
+		final int feeds = bestFeeds;
+		final IItemHandler handler = ItemHandler.getInstance().getHandler(spice.getEtcItem());
+		if (handler == null)
+		{
+			return false;
+		}
+		phantom.setTarget(best);
+		if (!handler.onItemUse(phantom, spice, false))
+		{
+			return false;
+		}
+		data.beastOid = best.getObjectId();
+		data.beastFeeds = feeds + 1;
+		data.beastFedAt = now;
+		data.beastX = best.getX();
+		data.beastY = best.getY();
+		LOGGER.info("LivingPopulation: " + phantom.getName() + " fed a " + best.getName() + " (stage " + BeastFeeding.stage(best.getId()) + ", feed " + data.beastFeeds + ") with " + spice.getTemplate().getName());
+		return true;
+	}
+
 	/** @return whether the bot carries a pet collar, dragonflute or dragon bugle */
 	private static boolean hasPetItem(Player phantom)
 	{
@@ -4906,6 +4986,10 @@ public class PhantomManager implements IXmlReader
 	private static boolean isLivingSupply(Player phantom, Item item)
 	{
 		final int id = item.getId();
+		if (BeastFeeding.SPICES.contains(id))
+		{
+			return true; // never sold: the Beast Farm spices it feeds beasts and its tamed beast with (tendBeastFeed)
+		}
 		if (ColdLife.PET_KEPT.contains(id) || ((LIVING_PET_FOODS.contains(id) || LIVING_PET_REVIVE_ITEMS.contains(id)) && hasPetItem(phantom)))
 		{
 			return true; // never sold: a pet lives on its collar (its pets row is keyed by the collar); its food and revive scrolls only with one
@@ -11449,6 +11533,11 @@ public class PhantomManager implements IXmlReader
 					continue; // a Living Population hunter busy summoning a cubic
 				}
 
+				if (tendBeastFeed(phantom, data))
+				{
+					continue; // a Living Population hunter busy feeding a Beast Farm beast
+				}
+
 				// Post-kill breather + looting: a fighter is already on the corpse; a mage was sent to walk to it.
 				// Collect the drops here (adena + items) rather than relying on the native AutoPlay pickup, which is
 				// starved because the hunt loop re-assigns a target the instant the breather ends. Resume the hunt once
@@ -11681,7 +11770,7 @@ public class PhantomManager implements IXmlReader
 	 */
 	public static boolean isPhantomForbiddenTarget(Monster monster)
 	{
-		return monster.isFakePlayer() || ((monster instanceof Chest) && ((Chest) monster).isBox()) || monster.isQuestMonster();
+		return monster.isFakePlayer() || (monster instanceof TamedBeast) || ((monster instanceof Chest) && ((Chest) monster).isBox()) || monster.isQuestMonster();
 	}
 
 	/**
@@ -12230,6 +12319,34 @@ public class PhantomManager implements IXmlReader
 			phantom.getInventory().addItem(ItemProcessType.BUY, revive.getId(), 1, phantom, null);
 		}
 		return before - phantom.getAdena();
+	}
+
+	/** @return adena a Golden Spice costs (the Feed Seller's price, the item's own), 0 when the item is unknown */
+	public long spicePrice()
+	{
+		final ItemTemplate spice = ItemData.getInstance().getTemplate(BeastFeeding.GOLDEN_SPICE);
+		return (spice == null) ? 0L : Math.max(0L, spice.getReferencePrice());
+	}
+
+	/**
+	 * A living bot buys Golden Spices at the shop price, as many as the planner asked for ({@link ColdLife#spicesToBuy}) and its purse allows. Game thread only.
+	 * @return the adena it spent
+	 */
+	public long livingBuySpices(Player phantom, long wanted)
+	{
+		final long price = spicePrice();
+		if ((phantom == null) || phantom.isDead() || (phantom.getKarma() > 0) || (wanted <= 0) || (price <= 0))
+		{
+			return 0;
+		}
+		final long buy = Math.min(wanted, phantom.getAdena() / price);
+		if ((buy > 0) && phantom.reduceAdena(ItemProcessType.BUY, (int) (buy * price), null, false))
+		{
+			phantom.getInventory().addItem(ItemProcessType.BUY, BeastFeeding.GOLDEN_SPICE, (int) buy, phantom, null);
+			LOGGER.info("LivingPopulation: " + phantom.getName() + " bought " + buy + " Golden Spice for " + (buy * price) + " adena to feed a Beast Farm beast");
+			return buy * price;
+		}
+		return 0;
 	}
 
 	/**

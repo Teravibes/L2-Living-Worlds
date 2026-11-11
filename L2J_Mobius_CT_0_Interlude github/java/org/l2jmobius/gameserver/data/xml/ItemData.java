@@ -39,7 +39,9 @@ import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.model.item.Armor;
 import org.l2jmobius.gameserver.model.item.EtcItem;
+import org.l2jmobius.gameserver.config.FeatureConfig;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
+import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
 import org.l2jmobius.gameserver.modules.ModuleResourceType;
@@ -224,6 +226,13 @@ public class ItemData
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _armors.size() + " armor items.");
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _weapons.size() + " weapon items.");
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + (_etcItems.size() + _armors.size() + _weapons.size()) + " items in total.");
+		
+		// Ancient Adena has no price in the item data; Feature.ini AncientAdenaPrice gives it one (-1 keeps the data's).
+		final ItemTemplate ancientAdena = getTemplate(Inventory.ANCIENT_ADENA_ID);
+		if ((ancientAdena != null) && (FeatureConfig.ANCIENT_ADENA_PRICE >= 0))
+		{
+			ancientAdena.setReferencePrice(FeatureConfig.ANCIENT_ADENA_PRICE);
+		}
 	}
 	
 	public void reload()

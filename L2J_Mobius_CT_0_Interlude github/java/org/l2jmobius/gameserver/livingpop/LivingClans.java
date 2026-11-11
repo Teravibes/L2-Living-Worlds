@@ -304,6 +304,20 @@ public final class LivingClans
 		_wars = new ClanWars(this, random, dao);
 	}
 
+	private volatile java.util.function.UnaryOperator<String> _ground = zone -> zone;
+
+	/** @param ground gives the hunting ground of a zone name: clans, parties and wars meet by ground, not by area */
+	public void setGround(java.util.function.UnaryOperator<String> ground)
+	{
+		_ground = ground;
+	}
+
+	/** @return the ground a zone belongs to (the zone itself when none is known) */
+	public String groundOf(String zone)
+	{
+		return (zone == null) ? null : _ground.apply(zone);
+	}
+
 	public ClanRules.Book book()
 	{
 		return _book;
@@ -859,12 +873,24 @@ public final class LivingClans
 	}
 
 	/**
+	 * @return whether the item may go into a clan warehouse: not a shadow item (a player cannot put one there, Item.isDepositable). A cold
+	 *         bot's bag holds item ids only, so the warehouse made a fresh shadow piece with its full time from a bot's shadow weapon (FPC-460).
+	 *         Quest items the clan levels need (Alliance Manifesto, Seal of Aspiration) are not depositable for players either, but the clan's
+	 *         level up reads them from the warehouse, so only shadow items are refused here.
+	 */
+	static boolean clanDepositable(int itemId)
+	{
+		final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
+		return (template != null) && (template.getDuration() < 0);
+	}
+
+	/**
 	 * As {@link #deposit}.
 	 * @return the warehouse item the items went to (a new one for a piece of gear), or null when the server took none
 	 */
 	static Item depositItem(Clan clan, int itemId, int count)
 	{
-		if (count <= 0)
+		if ((count <= 0) || !clanDepositable(itemId))
 		{
 			return null;
 		}
@@ -2021,7 +2047,7 @@ public final class LivingClans
 			if (ClanRules.isThird(third))
 			{
 				eligible.put(bot.getId(), bot);
-				candidates.add(new ClanRules.Candidate(bot.getId(), bot.getLevel(), third, bot.getZone()));
+				candidates.add(new ClanRules.Candidate(bot.getId(), bot.getLevel(), third, groundOf(bot.getZone())));
 			}
 		}
 		final ClanRules.Settings settings = SETTINGS;
@@ -2128,7 +2154,7 @@ public final class LivingClans
 	}
 
 	/** @return how well the bot fits the clan, 0 to 1 */
-	private static double fit(ColdBot bot, ClanView view, ClanRules.Settings settings)
+	private double fit(ColdBot bot, ClanView view, ClanRules.Settings settings)
 	{
 		int runs = 0;
 		for (PartyHistory.Partner partner : bot.getPartners().partners())
@@ -2143,7 +2169,7 @@ public final class LivingClans
 		{
 			others.remove(ClanRules.roleOf(ClassPath.gearClass(bot.getClassId(), bot.getId()))); // judged as if it were not counted yet
 		}
-		final boolean sameZone = (bot.getZone() != null) && bot.getZone().equals(view.leader().getZone());
+		final boolean sameZone = (bot.getZone() != null) && groundOf(bot.getZone()).equals(groundOf(view.leader().getZone())); // the same ground: its areas lie within a walk
 		return ClanRules.fit(ClanRules.roleNeed(ClanRules.roleOf(ClassPath.gearClass(bot.getClassId(), bot.getId())), others), runs, sameZone, bot.getLevel() - view.leader().getLevel(), settings);
 	}
 

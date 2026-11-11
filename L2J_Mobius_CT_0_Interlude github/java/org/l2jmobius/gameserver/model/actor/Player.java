@@ -992,9 +992,14 @@ public class Player extends Playable
 		return player;
 	}
 	
-	/** Releases a character made by {@link #createDetached} (its object id and the ids of every item it wears or carries). */
+	/**
+	 * Releases a character made by {@link #createDetached}: its effects (each buff keeps a once a second expiry task and a ticking effect its own
+	 * task on the shared thread pool, and those tasks keep the character in memory until the buff runs out, FPC-458), its object id and the ids of
+	 * every item it wears or carries.
+	 */
 	public void disposeDetached()
 	{
+		getEffectList().stopAllEffectsWithoutExclusions(false, false);
 		final Set<Integer> ids = new HashSet<>();
 		for (Item item : getInventory().getPaperdollItems())
 		{

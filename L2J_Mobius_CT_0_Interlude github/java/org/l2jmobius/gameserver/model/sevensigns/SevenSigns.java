@@ -181,7 +181,8 @@ public class SevenSigns
 		// Dawn/Dusk priest dialog), so the restored period is left exactly as it was.
 		if (FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE)
 		{
-			LOGGER.info("SevenSigns: No-schedule mode is enabled - the period will not change automatically. Use //signs or a Priest of Dawn/Priestess of Dusk to advance it.");
+			LOGGER.info("SevenSigns: No-schedule mode is enabled - a player or //signs moves the period on at a Priest of Dawn/Priestess of Dusk; otherwise the competition closes after SevenSignsCompetitionDays and validation ends after SevenSignsValidationDays.");
+			SevenSignsAutoClose.start();
 			return;
 		}
 
@@ -402,6 +403,30 @@ public class SevenSigns
 			for (AutoSpawnInstance spawnInst : marketeerSpawns)
 			{
 				AutoSpawnHandler.getInstance().setSpawnActive(spawnInst, false);
+			}
+		}
+		
+		// Permanent Mammon: the Blacksmith and the Merchant stay spawned (and keep their hourly move) whatever the period; the code above only switched them off.
+		if (FeatureConfig.ALT_MAMMON_ALWAYS)
+		{
+			for (AutoSpawnInstance mammonSpawn : new AutoSpawnInstance[]
+			{
+				merchantSpawn,
+				blacksmithSpawn
+			})
+			{
+				if (mammonSpawn != null)
+				{
+					if (!NpcConfig.ANNOUNCE_MAMMON_SPAWN)
+					{
+						mammonSpawn.setBroadcast(false);
+					}
+					
+					if (!AutoSpawnHandler.getInstance().getAutoSpawnInstance(mammonSpawn.getObjectId(), true).isSpawnActive())
+					{
+						AutoSpawnHandler.getInstance().setSpawnActive(mammonSpawn, true);
+					}
+				}
 			}
 		}
 	}
@@ -726,6 +751,15 @@ public class SevenSigns
 		return 0;
 	}
 	
+	/**
+	 * @return the time until the period changes by itself: the weekly schedule's, or without a schedule the day timer's ({@link SevenSignsAutoClose}),
+	 *         {@link Long#MAX_VALUE} when nothing moves it on its own
+	 */
+	public long msToNextPeriodChange()
+	{
+		return FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE ? SevenSignsAutoClose.msToPeriodChange() : getMilliToPeriodChange();
+	}
+	
 	public int getCabalHighestScore()
 	{
 		if (getCurrentScore(CABAL_DUSK) == getCurrentScore(CABAL_DAWN))
@@ -769,7 +803,7 @@ public class SevenSigns
 		final String cabalName = getCabalShortName(cabal);
 		for (StatSet sevenDat : _signsPlayerData.values())
 		{
-			if (sevenDat.getString("cabal").equals(cabalName))
+			if (sevenDat.getString("cabal").equals(cabalName) && (sevenDat.getInt("seal") != SEAL_NULL)) // a living bot's registration casts no vote (setLivingMember)
 			{
 				cabalMembers++;
 			}
@@ -1030,7 +1064,7 @@ public class SevenSigns
 	 * @param chosenSeal
 	 * @return the cabal ID the player has joined.
 	 */
-	public int setPlayerInfo(int objectId, int chosenCabal, int chosenSeal)
+	public synchronized int setPlayerInfo(int objectId, int chosenCabal, int chosenSeal) // synchronized: the no-schedule close reads the registrations under this lock
 	{
 		StatSet currPlayerData = _signsPlayerData.get(objectId);
 		if (currPlayerData != null)
@@ -1164,6 +1198,81 @@ public class SevenSigns
 		}
 		
 		return contribScore;
+	}
+	
+	/**
+	 * Registers a living bot with a side, or moves it to the other one, without a seal vote: it keeps the side the Dungeon Gatekeepers and the period
+	 * changes read, but counts in neither the seal totals nor the member count behind the 35% claim ({@link #getTotalMembers}), so the bots never sway
+	 * which seals a side of players claims. A vote it cast before (an older registration) is taken back. In the no-schedule mode the cycle never ends,
+	 * so a bot may change sides here, which the server's own join never lets a member do within a cycle.
+	 * @param objectId the bot's character
+	 * @param chosenCabal its side
+	 */
+	public synchronized void setLivingMember(int objectId, int chosenCabal)
+	{
+		final StatSet data = _signsPlayerData.get(objectId);
+		if (data == null)
+		{
+			final StatSet added = new StatSet();
+			added.set("charId", objectId);
+			added.set("cabal", getCabalShortName(chosenCabal));
+			added.set("seal", SEAL_NULL);
+			added.set("red_stones", 0);
+			added.set("green_stones", 0);
+			added.set("blue_stones", 0);
+			added.set("ancient_adena_amount", 0);
+			added.set("contribution_score", 0);
+			_signsPlayerData.put(objectId, added);
+			try (Connection con = DatabaseFactory.getConnection();
+				PreparedStatement ps = con.prepareStatement(INSERT_PLAYER))
+			{
+				ps.setInt(1, objectId);
+				ps.setString(2, getCabalShortName(chosenCabal));
+				ps.setInt(3, SEAL_NULL);
+				ps.execute();
+			}
+			catch (SQLException e)
+			{
+				LOGGER.log(Level.SEVERE, "SevenSigns: Failed to save data: " + e.getMessage(), e);
+			}
+		}
+		else
+		{
+			final Map<Integer, Integer> oldTotals = "dawn".equals(data.getString("cabal")) ? _signsDawnSealTotals : ("dusk".equals(data.getString("cabal")) ? _signsDuskSealTotals : null);
+			final int oldSeal = data.getInt("seal");
+			if ((oldTotals != null) && oldTotals.containsKey(oldSeal))
+			{
+				oldTotals.put(oldSeal, Math.max(0, oldTotals.get(oldSeal) - 1));
+			}
+			data.set("cabal", getCabalShortName(chosenCabal));
+			data.set("seal", SEAL_NULL);
+		}
+		if (!FeatureConfig.ALT_SEVENSIGNS_LAZY_UPDATE)
+		{
+			saveSevenSignsStatus();
+		}
+	}
+
+	/**
+	 * Adds seal stone score for a simulated living bot the server holds no record of, so its contribution counts toward the cabal's total as a player's does.
+	 * @param cabal {@link #CABAL_DAWN} or {@link #CABAL_DUSK}
+	 * @param score the contribution score ({@link #calcContributionScore})
+	 */
+	public void addLivingStoneScore(int cabal, int score)
+	{
+		if (cabal == CABAL_DAWN)
+		{
+			_dawnStoneScore += score;
+		}
+		else if (cabal == CABAL_DUSK)
+		{
+			_duskStoneScore += score;
+		}
+		
+		if (!FeatureConfig.ALT_SEVENSIGNS_LAZY_UPDATE)
+		{
+			saveSevenSignsStatus();
+		}
 	}
 	
 	/**
@@ -1538,6 +1647,14 @@ public class SevenSigns
 				{
 					// Send message that Competition has ended.
 					sendMessageToAll(SystemMessageId.SEVEN_SIGNS_THE_QUEST_EVENT_PERIOD_HAS_ENDED_THE_NEXT_QUEST_EVENT_WILL_START_IN_ONE_WEEK);
+					if (FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE && !SevenSignsAutoClose.playerTookPart(SevenSigns.this))
+					{
+						// No player took part this cycle: a tie, whatever the living bots scored (no winner, every member may enter every dungeon).
+						_dawnStoneScore = 0;
+						_duskStoneScore = 0;
+						_dawnFestivalScore = 0;
+						_duskFestivalScore = 0;
+					}
 					final int compWinner = getCabalHighestScore();
 					
 					// Schedule a stop of the festival engine and reward highest ranking members from cycle.
@@ -1626,6 +1743,7 @@ public class SevenSigns
 			// manually - so the cycle simply stops here until the next manual trigger.
 			if (FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE)
 			{
+				SevenSignsAutoClose.periodStarted();
 				return;
 			}
 

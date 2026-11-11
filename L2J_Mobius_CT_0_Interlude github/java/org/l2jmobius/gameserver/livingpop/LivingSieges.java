@@ -28,6 +28,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import org.l2jmobius.gameserver.config.FeatureConfig;
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.config.RatesConfig;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
@@ -1273,7 +1274,8 @@ public final class LivingSieges
 	 * Every guard number (HP, P.Atk, P.Def, M.Def, M.Atk, attack speed) is the server's, off the guard's body with the npc stat mods ({@link #guardStats}), on
 	 * cold sim 2.0 and 4.0 alike; the members' plans are made against the strongest guard's body (RaidHost.member: 2.0 reads the BossInfo's numbers, 4.0
 	 * measures on ColdBody.guard), so the waves, the gates' scale and the clash conversions (asFoes) take the same P.Def and M.Def. Gates keep their Doors.xml
-	 * values: doors have no stat mods (Formulas.getStdDoorCalculators).
+	 * values: doors have no stat mods (Formulas.getStdDoorCalculators) apart from the Seal of Strife's, which the server puts on castle gates
+	 * (FuncGatesPDefMod/FuncGatesMDefMod) and this applies by {@link LivingPopulationManager#strifeHolder}.
 	 * The guards' plain hits assume the server fix on fix/server-and-hot-bot-fixes (armed NPCs use the template attack range; before it,
 	 * CreatureStat.getPhysicalAttackRange gave a guard holding a weapon a range of 0). ai/others/SiegeGuards.onSpawn roots every guard that is not SWORD or
 	 * POLE (the BOW and BLUNT guards), and a rooted guard lands plain hits only on attackers within its attack range (SiegeGuardAI.attackPrepare: range =
@@ -1317,6 +1319,11 @@ public final class LivingSieges
 		final double skillSeconds = config.planner().skillSeconds();
 		final double guardPDef = Math.max(1.0, strongest.pDef());
 		final double guardMDef = Math.max(1.0, strongest.mDef());
+		// The Seal of Strife moves the gates' defence as FuncGatesPDefMod/FuncGatesMDefMod do for live gates: Dawn shores them up, Dusk wears them down.
+		// The holder is the server's own owner, or in the no-schedule mode the winner of the bots' Strife contest (LivingPopulationManager.strifeHolder).
+		final int strife = LivingPopulationManager.getInstance().strifeHolder();
+		final double gatePMult = (strife == SevenSignsRules.CABAL_DAWN) ? FeatureConfig.ALT_SIEGE_DAWN_GATES_PDEF_MULT : ((strife == SevenSignsRules.CABAL_DUSK) ? FeatureConfig.ALT_SIEGE_DUSK_GATES_PDEF_MULT : 1.0);
+		final double gateMMult = (strife == SevenSignsRules.CABAL_DAWN) ? FeatureConfig.ALT_SIEGE_DAWN_GATES_MDEF_MULT : ((strife == SevenSignsRules.CABAL_DUSK) ? FeatureConfig.ALT_SIEGE_DUSK_GATES_MDEF_MULT : 1.0);
 		final List<RaidPlanner.Boss> waves = new ArrayList<>();
 		final List<Double> walks = new ArrayList<>();
 		final List<List<double[]>> guards = new ArrayList<>();
@@ -1325,9 +1332,11 @@ public final class LivingSieges
 			walks.add(step.walk());
 			if (step.door() != 0)
 			{
-				final double pScale = Math.max(1.0, step.doorPDef()) / guardPDef;
-				final double mScale = Math.max(1.0, step.doorMDef()) / guardMDef;
-				waves.add(new RaidPlanner.Boss(step.door(), ClanRules.worthHp(step.doorHp(), step.doorPDef(), guardPDef), 0.0, 0.1, List.of(), 0.0, pScale / mScale, 0.25));
+				final double doorPDef = step.doorPDef() * gatePMult;
+				final double doorMDef = step.doorMDef() * gateMMult;
+				final double pScale = Math.max(1.0, doorPDef) / guardPDef;
+				final double mScale = Math.max(1.0, doorMDef) / guardMDef;
+				waves.add(new RaidPlanner.Boss(step.door(), ClanRules.worthHp(step.doorHp(), doorPDef, guardPDef), 0.0, 0.1, List.of(), 0.0, pScale / mScale, 0.25));
 				guards.add(List.of());
 				continue;
 			}

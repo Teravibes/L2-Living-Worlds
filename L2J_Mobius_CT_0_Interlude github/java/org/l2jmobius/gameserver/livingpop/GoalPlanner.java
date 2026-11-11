@@ -289,7 +289,7 @@ public final class GoalPlanner
 			// Mid-hunt, a zone that still fits but went bad: it moves on, as a player leaves a spot that stopped paying.
 			else if ((view.moveReason() != null) && (view.betterZone() != null) && !view.betterZone().equals(view.zoneName()))
 			{
-				candidates.add(new Candidate(Goal.RELOCATE, MOVE_PRIORITY, "Leaves " + view.zoneName() + " for " + view.betterZone() + ": " + view.moveReason(), null, "move-" + view.zoneName() + "-" + view.betterZone()));
+				candidates.add(new Candidate(Goal.RELOCATE, MOVE_PRIORITY, "Leaves " + view.zoneName() + " for " + view.betterZone() + ": " + view.moveReason(), null, (ZoneChooser.isAvoidMove(view.moveReason()) ? "avoid-" : "move-") + view.zoneName() + "-" + view.betterZone()));
 			}
 		}
 		else if (view.betterZone() != null)
@@ -318,7 +318,8 @@ public final class GoalPlanner
 	/**
 	 * A plan for a bot hunting in a party of living bots: routine town errands (an optional upgrade, skill training, the
 	 * Merchant's business, a full bag, a soulshot top-up) wait for a break, as a player in a party puts them off. Running
-	 * out of potions or arrows, its class change and a zone it is too low for still win, and make it leave the party.
+	 * out of potions or arrows, its class change, a zone it is too low for and a zone it avoids (after deaths, or finding
+	 * nothing it could fight: an "avoid-" move) still win, and make it leave the party.
 	 * @param plan the plan it would make alone
 	 * @return the plan in the party
 	 */
@@ -327,7 +328,7 @@ public final class GoalPlanner
 		final List<Candidate> candidates = new ArrayList<>();
 		for (Candidate candidate : plan.considered())
 		{
-			// A mid-hunt move waits too: the party picked its zone together.
+			// A mid-hunt move waits too: the party picked its zone together. An "avoid-" move is not held back: the member leaves the party and goes.
 			final boolean routine = (((candidate.goal() == Goal.TOWN) && !URGENT_IN_PARTY.contains(candidate.key())) || candidate.key().startsWith("move-")) && candidate.available();
 			candidates.add(routine ? new Candidate(candidate.goal(), candidate.priority(), candidate.reason(), "it hunts with its party until a break", candidate.key()) : candidate);
 		}

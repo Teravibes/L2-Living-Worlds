@@ -880,7 +880,7 @@ public abstract class Creature extends WorldObject
 	 * Asks the ON_CREATURE_TELEPORT listeners whether a teleport to this place is refused. A dead or reviving creature is never refused
 	 * (its restart must happen). Every teleport asks this; a gatekeeper (TeleportHolder) also asks before taking its fee, so a listener can
 	 * be asked twice for one teleport (also for a player leaving a vehicle): keep listeners free of side effects on a "let through".
-	 * @param instanceId the destination instance, never -1 (pass the current one for "keep")
+	 * @param instanceId the destination instance; -1 (a gatekeeper or vehicle location that keeps the instance) is read as the current one
 	 * @return {@code true} if a module refuses the teleport
 	 */
 	public boolean isTeleportRefused(int x, int y, int z, int instanceId)
@@ -889,7 +889,7 @@ public abstract class Creature extends WorldObject
 		{
 			return false;
 		}
-		final TerminateReturn term = EventDispatcher.getInstance().notifyEvent(new OnCreatureTeleport(this, x, y, z, instanceId), this, TerminateReturn.class);
+		final TerminateReturn term = EventDispatcher.getInstance().notifyEvent(new OnCreatureTeleport(this, x, y, z, (instanceId < 0) ? getInstanceId() : instanceId), this, TerminateReturn.class);
 		return (term != null) && term.terminate();
 	}
 	

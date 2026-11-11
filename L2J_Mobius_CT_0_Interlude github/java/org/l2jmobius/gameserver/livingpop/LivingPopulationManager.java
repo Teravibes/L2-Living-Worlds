@@ -103,6 +103,7 @@ import org.l2jmobius.gameserver.model.actor.templates.PlayerTemplate;
 import org.l2jmobius.gameserver.model.item.EtcItem;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
+import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
@@ -1478,6 +1479,20 @@ public class LivingPopulationManager
 	private static final int FISH_SPOT_RANGE = 20_000;
 	private final Map<Long, Integer> _fishEntered = new ConcurrentHashMap<>(); // bot -> catches entered in this week's Fishing Championship
 	private volatile long _fishWeek; // the championship's end the counts are for
+	private volatile LivingManor _manor; // the castle manor the bots sow for (null: no manor work)
+
+	/**
+	 * Bots use the castle manor: they buy seeds and a Harvester from the Manor Manager, sow and harvest on their kills where that pays more than the
+	 * kills it costs, and sell the crops to the manager under his list.
+	 * @param on whether bots do manor work
+	 * @param steward whether a castle nobody has set the manor of gets a default stock
+	 * @param stewardHours hours between the steward's refills
+	 */
+	public void setManor(boolean on, boolean steward, int stewardHours)
+	{
+		_manor = on ? new LivingManor(() -> _catalog, steward, stewardHours) : null;
+		ColdLife.setManor(_manor);
+	}
 
 	/**
 	 * Bots fishing (user 2026-10-20).
@@ -1589,9 +1604,9 @@ public class LivingPopulationManager
 	 */
 	private boolean specialRaidLoot(ItemTemplate item)
 	{
-		if ((item == null) || !item.isTradeable() || (item.getReferencePrice() <= 0))
+		if ((item == null) || !item.isTradeable() || (item.getReferencePrice() <= 0) || ClanRules.isSkillItem(item.getId()))
 		{
-			return false;
+			return false; // the clan skill items go to the member's bag and then the clan warehouse (LivingClans.handIn)
 		}
 		final GearCatalog gear = _gear;
 		if ((gear != null) && (gear.vendorPrice(item.getId()) > 0L))
@@ -5122,6 +5137,12 @@ public class LivingPopulationManager
 			_festival.tick(now, System.currentTimeMillis(), _bots, _partyMembers, life, new FestivalHost());
 		}
 
+		final LivingManor stewardOf = _manor;
+		if (stewardOf != null)
+		{
+			stewardOf.tick(now);
+		}
+
 		final LivingClans clans = _clans;
 		if (clans != null)
 		{
@@ -5352,6 +5373,10 @@ public class LivingPopulationManager
 					{
 						// What this stretch earned an hour, kills and loot, whether the loot went to the bot or the town's stock.
 						bot.setIncomeRate(botKillsPerMinute * 60.0 * lootScale * (yield.adena() + yield.loot()));
+					}
+					if ((huntedMs > 0) && (partyNow == null))
+					{
+						ColdLife.sowAndHarvest(bot, huntKills, life, events); // its seeds sown on those kills and the crops harvested (after the income figure: the crops are not counted in what a kill is worth)
 					}
 					// An archer fires an arrow an attack, about as many as the shots a kill takes.
 					ColdLife.useArrows(bot, botKillsPerMinute * (huntedMs / 60_000.0), shotsEach);
@@ -6164,6 +6189,12 @@ public class LivingPopulationManager
 	 * @return the bot's kills per minute in its zone
 	 */
 	private double ratePerMinute(ZoneCombat combat, ColdBot bot, int level, double flat, long huntedMs, ColdEconomy.Params economyParams, Map<String, Integer> occupancy)
+	{
+		final double rate = unsownRate(combat, bot, level, flat, huntedMs, economyParams, occupancy);
+		return rate * ColdLife.manorTimeShare(bot, rate, huntedMs / 60_000.0); // the seconds its sowing and harvesting take (1 without manor work)
+	}
+
+	private double unsownRate(ZoneCombat combat, ColdBot bot, int level, double flat, long huntedMs, ColdEconomy.Params economyParams, Map<String, Integer> occupancy)
 	{
 		final double full = killsPerMinuteOf(combat, bot, level, flat, 1.0, huntedMs);
 		if (!combat.knows(bot.getZone()))
@@ -8858,7 +8889,26 @@ public class LivingPopulationManager
 	/** @return the key its body is kept under in a body cache */
 	private static String coldBodyKey(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given)
 	{
-		return coldBodyKey(bot, reagents, given, newbieBuffsOn(bot), coldPet(bot));
+		return coldBodyKey(bot, reagents, withHall(bot, given), newbieBuffsOn(bot), coldPet(bot));
+	}
+
+	/** @return the buffs given to a bot and those it took in its clan's hall (one skill id once, the party's first), for its cold body */
+	private static List<org.l2jmobius.gameserver.model.skill.Skill> withHall(ColdBot bot, List<org.l2jmobius.gameserver.model.skill.Skill> given)
+	{
+		final List<org.l2jmobius.gameserver.model.skill.Skill> hall = ClanHallPass.buffs(bot, LivingClock.now());
+		if (hall.isEmpty())
+		{
+			return given;
+		}
+		final List<org.l2jmobius.gameserver.model.skill.Skill> all = new java.util.ArrayList<>(given);
+		for (org.l2jmobius.gameserver.model.skill.Skill skill : hall)
+		{
+			if (all.stream().noneMatch(s -> s.getId() == skill.getId()))
+			{
+				all.add(skill);
+			}
+		}
+		return all;
 	}
 
 	/** As above, with the Newbie Helper buffs and pet already read (the key and the body must use the same set). */
@@ -8872,8 +8922,9 @@ public class LivingPopulationManager
 	 * @param bodies the body cache: _coldBodies (hunting, with rows shared in _coldRows), or _raidBuffedBodies (raid gain measuring: rows of its own,
 	 *            so it pushes no hunting rows out either), or _siegeRunBodies (siege walk speeds)
 	 */
-	private ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given, Map<String, Player> bodies)
+	private ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> partyGiven, Map<String, Player> bodies)
 	{
+		final List<org.l2jmobius.gameserver.model.skill.Skill> given = withHall(bot, partyGiven);
 		final List<Integer> gear = (bot.getGear() != null) ? LivingGear.items(ColdLife.gearOf(bot)) : List.of();
 		final ColdRotation.Shots shots = coldShots(bot);
 		final int[] newbie = newbieBuffsOn(bot); // read once: the key and the body's buffs must be the same set
@@ -9115,6 +9166,10 @@ public class LivingPopulationManager
 		final ZoneCatalog.Zone zone = _catalog.zone(bot.getZone());
 		long budget = huntedMs - bot.getColdDebtMs();
 		bot.setColdDebtMs(Math.max(0L, -budget));
+		if (budget > 0)
+		{
+			budget = Math.round(budget * ColdLife.manorTimeShare(bot, ColdLife.unsownRate(bot), budget / 60_000.0)); // the seconds its sowing and harvesting take (1 without manor work)
+		}
 		ColdLoop.Result result = null;
 		Player deathBody = null; // its body, read for the death penalty roll
 		int summonCrystal = 0;
@@ -9534,6 +9589,10 @@ public class LivingPopulationManager
 				ColdLife.zoneHunted(bot, zone, kills, huntedMs, now, life, events); // a zone with nothing it can fight is left (FPC-438)
 			}
 			assignWanted(bot, bot.getLevel(), now, events);
+			if (!party && (life != null))
+			{
+				ColdLife.sowAndHarvest(bot, kills, life, events); // its seeds sown on those kills and the crops harvested
+			}
 		}
 		if ((result != null) && (life != null))
 		{
@@ -12396,6 +12455,45 @@ public class LivingPopulationManager
 		public void save(ColdBot bot)
 		{
 			_dao.update(bot);
+		}
+
+		@Override
+		public boolean refund(ColdBot bot, int itemId, long count)
+		{
+			if (count <= 0L)
+			{
+				return true;
+			}
+			final boolean adena = itemId == Inventory.ADENA_ID;
+			if (_handoff.isHot(bot.getId()) || bot.isHotLock())
+			{
+				// Hot: its live bag (the row is the character's to write back, so a write to it here would be lost or paid twice).
+				final int amount = (int) Math.min(Integer.MAX_VALUE, count);
+				if (adena)
+				{
+					return _handoff.payHot(bot.getId(), amount);
+				}
+				final Player live = World.getInstance().getPlayer((int) bot.getCharId());
+				if (live == null)
+				{
+					return false;
+				}
+				ThreadPool.execute(() -> live.addItem(ItemProcessType.REFUND, itemId, amount, null, false));
+				return true;
+			}
+			synchronized (bot)
+			{
+				if (adena)
+				{
+					bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + count));
+				}
+				else
+				{
+					bot.getItems().takeIn(itemId, count);
+				}
+			}
+			_dao.update(bot);
+			return true;
 		}
 
 		@Override

@@ -102,6 +102,7 @@ public class ColdBot
 	private volatile double _partyDeaths = -1.0; // zone model: deaths an hour in the virtual party from the HP model (-1 = none); not saved
 	private volatile double _killRate; // zone model: kills a minute last given (0 = none yet); not saved
 	private volatile String _walkedFrom; // the town its current trip to a zone left on foot (null = by gatekeeper, or not known since a restart); not saved
+	private volatile double _manorShare = 1.0; // the share of its hunting time it keeps while it sows and harvests (1 = none); its kill rate is this much lower than without; not saved
 	private volatile double _incomeRate; // adena an hour its hunting last earned, kills and loot together (0 = none yet); saved, so hot spells and restarts keep the last cold figure
 	private volatile double _potionCap = -1.0; // potions an hour it can afford to drink (-1 = not worked out yet, use the flat habit); not saved
 	private volatile double _potionRate = -1.0; // potions an hour it last needed in its zone (-1 = none yet); not saved
@@ -116,6 +117,8 @@ public class ColdBot
 	private volatile int _shotItem; // the shot item its soulshot stock is of (0 = not noted yet), kept with the counters
 	private volatile long _newbieBuffUntil; // when the Newbie Helper's buffs end (0 = none), kept with the counters
 	private volatile int _newbieBuffLevel; // the level it had when it was buffed (the buff set depends on it), kept with the counters
+	private volatile long _hallBuffUntil; // when the buffs it took in its clan's hall end (0 = none), kept with the counters
+	private volatile int _hallBuffLevel; // the hall's support function level it took them at (the page of skills depends on it)
 	private volatile int _gearStreak; // orders done in the current streak
 	private volatile int _gearCap; // orders allowed in the current streak (rolled when it starts, 0 until then)
 	private volatile long _party; // the real party of living bots it hunts in, 0 for none
@@ -289,6 +292,17 @@ public class ColdBot
 	public void mixKillRate(double killsPerMinute, double spanHours)
 	{
 		_killRate = Math.max(0.0, mixed(_killRate, killsPerMinute, spanHours, _killRate <= 0.0));
+	}
+
+	/** @return the share of its hunting time it keeps while it sows and harvests, 1 when it does no manor work */
+	public double getManorShare()
+	{
+		return _manorShare;
+	}
+
+	public void setManorShare(double share)
+	{
+		_manorShare = (share > 0.0) ? Math.min(1.0, share) : 1.0;
 	}
 
 	/** @return adena an hour the last stretch of hunting earned (kills and loot), or 0 before it has one */
@@ -1655,6 +1669,28 @@ public class ColdBot
 		_newbieBuffLevel = (_newbieBuffUntil > 0L) ? Math.max(0, level) : 0;
 	}
 
+	/** @return when the buffs it took in its clan's hall end, or 0 when it has none */
+	public long getHallBuffUntil()
+	{
+		return _hallBuffUntil;
+	}
+
+	/** @return the hall support function level it took them at */
+	public int getHallBuffLevel()
+	{
+		return _hallBuffLevel;
+	}
+
+	/**
+	 * @param until when the buffs from its clan's hall end (0 = none)
+	 * @param level the hall's support function level they were taken at
+	 */
+	public void setHallBuff(long until, int level)
+	{
+		_hallBuffUntil = Math.max(0L, until);
+		_hallBuffLevel = (_hallBuffUntil > 0L) ? Math.max(0, level) : 0;
+	}
+
 	/** @return the shot item its stock is of, or 0 */
 	public int getShotItem()
 	{
@@ -1867,9 +1903,9 @@ public class ColdBot
 		{
 			extra.append(",\"shouts\":").append(_shouts.toJson());
 		}
-		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_signsSeal != 0) || (_signsScore > 0) || (_signsOwed > 0L) || (_festivalPaid > 0) || (_incomeRate > 0.0) || !wishedDuals.isEmpty())
+		if ((_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_hallBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_signsSeal != 0) || (_signsScore > 0) || (_signsOwed > 0L) || (_festivalPaid > 0) || (_incomeRate > 0.0) || !wishedDuals.isEmpty())
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle + ",\"signsCabal\":" + getSignsCabal() + ",\"signsRound\":" + _signsRound) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + ((_festivalPaid > 0) ? (",\"festivalPaid\":" + _festivalPaid) : "") + ((_incomeRate > 0.0) ? (",\"incomeRate\":" + String.format(Locale.US, "%.1f", _incomeRate)) : "") + wishedDualsJson(wishedDuals, dualWaits) + "}");
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_hallBuffUntil > 0L) ? (",\"hallUntil\":" + _hallBuffUntil + ",\"hallLevel\":" + _hallBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle + ",\"signsCabal\":" + getSignsCabal() + ",\"signsRound\":" + _signsRound) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + ((_festivalPaid > 0) ? (",\"festivalPaid\":" + _festivalPaid) : "") + ((_incomeRate > 0.0) ? (",\"incomeRate\":" + String.format(Locale.US, "%.1f", _incomeRate)) : "") + wishedDualsJson(wishedDuals, dualWaits) + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
 	}
@@ -1918,6 +1954,8 @@ public class ColdBot
 		_shotItem = 0;
 		_newbieBuffUntil = 0L;
 		_newbieBuffLevel = 0;
+		_hallBuffUntil = 0L;
+		_hallBuffLevel = 0;
 		_petRun = null;
 		_sideRun = null;
 		_questsDone = "";
@@ -1998,6 +2036,10 @@ public class ColdBot
 							setDualWait(Integer.parseInt(dual), new DualWait(town, Math.max(0L, waited.longValue()), at.longValue()));
 						}
 					}
+				}
+				if ((counters.get("hallUntil") instanceof Number until) && (counters.get("hallLevel") instanceof Number level))
+				{
+					setHallBuff(until.longValue(), level.intValue());
 				}
 				if (counters.get("recipes") instanceof Number recipes)
 				{

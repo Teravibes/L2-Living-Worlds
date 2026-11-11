@@ -55,6 +55,7 @@ import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.sevensigns.SevenSigns;
 import org.l2jmobius.gameserver.model.Location;
+import org.l2jmobius.gameserver.model.zone.ZoneId;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.Summon;
@@ -888,6 +889,59 @@ public class HotColdHandoff
 		}
 	}
 
+	/** @return whether the item is one the live character keeps for manor work: the Harvester and the manor's seeds */
+	private static boolean isManorItem(int itemId)
+	{
+		return org.l2jmobius.gameserver.config.GeneralConfig.ALLOW_MANOR && ((itemId == ManorPlanner.HARVESTER) || (org.l2jmobius.gameserver.managers.CastleManorManager.getInstance().getSeed(itemId) != null));
+	}
+
+	/** @return the Harvester and seeds the row's bag holds, by item id */
+	private static Map<Integer, Long> manorItemsOf(ColdBot bot)
+	{
+		final Map<Integer, Long> out = new HashMap<>();
+		bot.getItems().carried().forEach((id, count) ->
+		{
+			if ((count > 0) && isManorItem(id))
+			{
+				out.put(id, count);
+			}
+		});
+		return out;
+	}
+
+	/** The seeds and Harvester the live character holds replace the row's (it sowed seeds and bought none): the character is the truth while it is live. */
+	private static void captureManorItems(ColdBot bot, Player player)
+	{
+		final Map<Integer, Long> live = new HashMap<>();
+		for (org.l2jmobius.gameserver.model.item.instance.Item item : player.getInventory().getItems())
+		{
+			if (isManorItem(item.getId()))
+			{
+				live.merge(item.getId(), (long) item.getCount(), Long::sum);
+			}
+		}
+		final Map<Integer, Long> row = manorItemsOf(bot);
+		for (Map.Entry<Integer, Long> entry : live.entrySet())
+		{
+			final long had = row.getOrDefault(entry.getKey(), 0L);
+			if (entry.getValue() > had)
+			{
+				bot.getItems().takeIn(entry.getKey(), entry.getValue() - had);
+			}
+			else if (entry.getValue() < had)
+			{
+				bot.getItems().remove(entry.getKey(), had - entry.getValue());
+			}
+		}
+		row.forEach((id, count) ->
+		{
+			if (!live.containsKey(id))
+			{
+				bot.getItems().remove(id, count); // none left on the character
+			}
+		});
+	}
+
 	/** The pet items the live character holds replace the row's: its pet ate food and used scrolls, and it bought more (PhantomManager.livingBuyPetFood). */
 	private void capturePetItems(ColdBot bot, Player player)
 	{
@@ -1282,9 +1336,12 @@ public class HotColdHandoff
 							if ((_hot.get(bot.getId()) == entry) && !_partied.contains(bot.getId()) && walksBetweenScans(bot.getActivity()))
 							{
 								// Where it stands, for a decision taken in this step (the refresh captures the rest).
-								bot.setX(player.getX());
-								bot.setY(player.getY());
-								bot.setZ(player.getZ());
+								if (!player.isInsideZone(ZoneId.CLAN_HALL)) // in its clan's hall the row keeps the town's arrival point it left from
+								{
+									bot.setX(player.getX());
+									bot.setY(player.getY());
+									bot.setZ(player.getZ());
+								}
 								live(entry, player, bot, life, now);
 							}
 						}
@@ -1514,6 +1571,7 @@ public class HotColdHandoff
 			if ((ColdLife.AFK.equals(activity) && !strollsInTown(bot, life)) || ColdLife.RESTING.equals(activity) || ColdLife.DEAD.equals(activity) || ColdLife.CRAFTING.equals(activity))
 			{
 				phantoms.livingSit(player, true); // AFK, resting, or back on its feet in town after dying while cold
+				recoverInHall(phantoms, player, bot);
 			}
 			newVisit(entry, bot, life);
 			entry._visitSeed = 0L; // keeps the spot it appeared at (a town stop's front spot, see spawnSpot)
@@ -1658,6 +1716,10 @@ public class HotColdHandoff
 			}
 			default:
 			{
+				if (ColdLife.DEAD.equals(activity))
+				{
+					ClanHallPass.support(player, bot, System.currentTimeMillis()); // on this thread, one skill at a time per hall
+				}
 				// Casting the scroll, or paying the gatekeeper to the class master's town: stay put until the time is up.
 				if (leg.done(now))
 				{
@@ -1762,7 +1824,15 @@ public class HotColdHandoff
 		final String gear = bot.getGear();
 
 		final List<DecisionLog.Event> events = new ArrayList<>();
+		final Map<Integer, Long> manorBefore = manorItemsOf(bot);
 		ColdLife.advance(bot, now, 0L, life, events);
+		final Map<Integer, Long> manorBought = manorItemsOf(bot);
+		manorBought.replaceAll((id, count) -> count - manorBefore.getOrDefault(id, 0L));
+		manorBought.values().removeIf(count -> count <= 0L);
+		if (!manorBought.isEmpty())
+		{
+			phantoms.giveLivingCrystals(player, manorBought); // seeds and a Harvester bought on this town visit (the row paid; the supply sync below takes the adena off the character)
+		}
 		giveQuestReward(player, bot);
 		mirrorSigns(bot, player); // a registration made at the priestess this step is real at once
 		bot.getDecisions().addTick(now, events);
@@ -1777,7 +1847,7 @@ public class HotColdHandoff
 			closeLiveStore(bot, player); // the break is over: the store closes before it stands up
 			standUp(player, entry);
 			newVisit(entry, bot, life);
-			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after))
+			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after) || (ColdLife.DEAD.equals(before) && player.isInsideZone(ZoneId.CLAN_HALL)))
 			{
 				// The cast is over, or the gatekeeper was paid: appear at the town's arrival point (the row already moved there).
 				final Point arrival = arrivalSpot(bot, new Point(bot.getX(), bot.getY(), bot.getZ()));
@@ -1829,6 +1899,7 @@ public class HotColdHandoff
 				{
 					phantoms.setLivingIdle(player, true);
 					phantoms.livingSit(player, true);
+					recoverInHall(phantoms, player, bot);
 					break;
 				}
 				case ColdLife.IN_TOWN:
@@ -2133,6 +2204,29 @@ public class HotColdHandoff
 		final Set<Point> npcs = new LinkedHashSet<>(town.masters().values());
 		npcs.addAll(town.trainers().values());
 		return new ArrayList<>(npcs);
+	}
+
+	/**
+	 * A member of a living clan recovering from a death in the town its clan's hall is in recovers in the hall: it goes in and sits; the hall's support
+	 * buffs come from the chamberlain, one at a time, while it stays (the step's DEAD case, ClanHallPass.support). The cold stay was already shortened by the hall's regeneration (ClanHooks.recoverMs). It is
+	 * taken back to the town's arrival point when the stay ends (the hall's doors are shut).
+	 */
+	private static void recoverInHall(PhantomManager phantoms, Player player, ColdBot bot)
+	{
+		if (!ColdLife.DEAD.equals(bot.getActivity()))
+		{
+			return;
+		}
+		final Location spot = ClanHallPass.spot(bot);
+		if (spot == null)
+		{
+			return;
+		}
+		if (!player.isInsideZone(ZoneId.CLAN_HALL))
+		{
+			phantoms.livingTeleport(player, spot.getX(), spot.getY(), spot.getZ());
+			phantoms.livingSit(player, true);
+		}
 	}
 
 	/** @return whether the leg starts far from the character: a gatekeeper trip it has not teleported on yet */
@@ -3290,6 +3384,7 @@ public class HotColdHandoff
 						}
 						petItems.replaceAll((item, count) -> count - phantom.getInventory().getInventoryItemCount(item, -1)); // a collar it kept on its body is not given again
 						PhantomManager.getInstance().giveLivingCrystals(phantom, petItems); // its pet's items go with it (read back at capture)
+						PhantomManager.getInstance().giveLivingCrystals(phantom, manorItemsOf(bot)); // its seeds and Harvester go with it (read back at capture)
 						syncPet(bot, phantom); // and the pet it calls has the level its cold hunting gave it
 						if (_carryHpMp)
 						{
@@ -4066,6 +4161,8 @@ public class HotColdHandoff
 			});
 		}
 		capturePetItems(bot, player);
+		captureManorItems(bot, player);
+		PhantomManager.getInstance().setLivingSow(player, ColdLife.manorPlan(bot, false)); // its cold verdict on sowing, for the live hunt
 		capturePet(bot, player);
 		if (_carryHpMp)
 		{
@@ -4075,9 +4172,12 @@ public class HotColdHandoff
 			bot.setCarriedState(player.isDead() ? CarriedState.NONE.withPenalty(player.getDeathPenaltyBuffLevel()) : captureCarried(player)); // a dead bot keeps only its death penalty
 		}
 		captureSigns(bot, player);
-		bot.setX(player.getX());
-		bot.setY(player.getY());
-		bot.setZ(player.getZ());
+		if (!player.isInsideZone(ZoneId.CLAN_HALL)) // in its clan's hall the row keeps the town's arrival point (a spawn or the exit from the hall would land inside)
+		{
+			bot.setX(player.getX());
+			bot.setY(player.getY());
+			bot.setZ(player.getZ());
+		}
 		// The Newbie Helper's buffs it still has on the character set the row's (the level they were cast at is kept).
 		final long buffLeft = PhantomManager.getInstance().livingNewbieBuffLeft(player);
 		if (buffLeft > 0L)

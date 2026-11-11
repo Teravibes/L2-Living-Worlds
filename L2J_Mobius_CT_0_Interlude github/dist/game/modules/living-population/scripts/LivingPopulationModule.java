@@ -226,6 +226,7 @@ public class LivingPopulationModule implements GameModule
 		LivingSupplies.setArrowBatch(context.config().getLong("ArrowBatch", 2000L));
 		LivingPopulationManager.getInstance().setTownStockShops(context.config().getBoolean("TownStockShops", true));
 		LivingPopulationManager.getInstance().setFishing(context.config().getInt("BotFishingPercent", 5), context.config().getInt("BotFishingMinutes", 60), context.config().getInt("BotFishingChampionshipCatches", 20));
+		LivingPopulationManager.getInstance().setManor(context.config().getBoolean("BotManor", true), context.config().getBoolean("ManorSteward", true), context.config().getInt("ManorStewardHours", 24));
 		LivingPopulationManager.getInstance().setBotItems(context.config().getBoolean("BotItems", true), context.config().getInt("BotItemsFutureGearLevels", 5), context.config().getInt("BotItemsLoadPercent", 50), context.config().getInt("BotItemsTownAtPercent", 80));
 		LivingPopulationManager.getInstance().setTownStockHalfLife(context.config().getDouble("TownStockHalfLifeHours", 1.0));
 		LivingPopulationManager.getInstance().setTraders(new LivingPopulationManager.TraderConfig(Math.max(100, context.config().getInt("TraderPricePercent", 120)), Math.max(0L, context.config().getLong("TraderCap", 5L)), Math.max(0L, context.config().getLong("TraderStackCap", 250L)), LivingPopulationManager.TraderConfig.parseCaps(context.config().getString("TraderCaps", ""))));
@@ -233,7 +234,12 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setOverflow(new LivingPopulationManager.OverflowConfig(overflowTown.isEmpty() ? null : overflowTown, Math.max(1, context.config().getInt("OverflowMinutes", 60)), Math.max(0, Math.min(100, context.config().getInt("OverflowReservePercent", 50))), Math.max(0L, context.config().getLong("OverflowCap", 20L)), Math.max(0L, context.config().getLong("OverflowStackCap", 400L)), LivingPopulationManager.TraderConfig.parseCaps(context.config().getString("OverflowCaps", ""))));
 		org.l2jmobius.gameserver.livingpop.LivingClans.loadSettings("modules/living-population/config/clans.ini");
 		org.l2jmobius.gameserver.livingpop.LivingClans.setPace(context.config().getInt("ClanPassMinutes", 5), context.config().getInt("ClanJoinsPerPass", 50));
+		org.l2jmobius.gameserver.livingpop.LivingClans.setCastleOps(context.config().getBoolean("ClanCastleOps", true));
+		org.l2jmobius.gameserver.livingpop.LivingClans.setCastleMercenaries(context.config().getBoolean("CastleMercenaries", true));
+		org.l2jmobius.gameserver.livingpop.LivingClans.setClanSkills(context.config().getBoolean("ClanSkills", true), context.config().getBoolean("AcademyGraduates", true));
 		LivingPopulationManager.getInstance().setClans(context.config().getBoolean("LivingClans", true));
+		org.l2jmobius.gameserver.livingpop.LivingClans.setClanHalls(context.config().getBoolean("ClanHalls", true));
+		org.l2jmobius.gameserver.livingpop.LivingSieges.setHallSieges(context.config().getBoolean("HallSieges", true));
 		// Living bot shouts (FPC-406): real events, fixed lines, inside the world public chat budget.
 		// Living Relationships phase 3 (FPC-413): Short sends the brain one remembered fact and the last 4 whisper lines (best
 		// for local models), Full every fact and all saved lines (cloud models).

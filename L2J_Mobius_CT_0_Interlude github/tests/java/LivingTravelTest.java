@@ -27,7 +27,10 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import org.l2jmobius.gameserver.livingpop.ClanCastleRules;
 import org.l2jmobius.gameserver.livingpop.ClanGoals;
+import org.l2jmobius.gameserver.livingpop.ClanHalls;
+import org.l2jmobius.gameserver.livingpop.HallSieges;
 import org.l2jmobius.gameserver.livingpop.ClanQuests;
 import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
@@ -51,6 +54,7 @@ import org.l2jmobius.gameserver.livingpop.DecisionLog;
 import org.l2jmobius.gameserver.livingpop.DropYield;
 import org.l2jmobius.gameserver.livingpop.EconomyLedger;
 import org.l2jmobius.gameserver.livingpop.LivingClock;
+import org.l2jmobius.gameserver.livingpop.ManorPlanner;
 import org.l2jmobius.gameserver.livingpop.MerchantPlanner;
 import org.l2jmobius.gameserver.livingpop.TownCrowd;
 import org.l2jmobius.gameserver.livingpop.TownErrands;
@@ -133,6 +137,7 @@ public class LivingTravelTest
 	{
 		testSaleReservationsAndAmmo();
 		testSmoothedHuntRates();
+		testClanCastleRules();
 		testCatalogParse();
 		testColdCursed();
 		testGearSources();
@@ -215,6 +220,7 @@ public class LivingTravelTest
 		testGearTripBudget();
 		testDecisionGuardrails();
 		testBotStores();
+		testManorPlanner();
 		testGearGuardrails();
 		testShadowCoupons();
 		testBridgeWeapon();
@@ -7802,6 +7808,69 @@ public class LivingTravelTest
 		check("when the break is over the store closes and only the unsold six are back in the bag", (idler.getItems().held().getOrDefault(IRON_ORE, 0L) == 6L) && closed.stream().anyMatch(e -> e.text().startsWith("Closed its private store")));
 	}
 
+	/** The castle manor: the server's sow and harvest chances, whether manor work pays against the kills it costs, and selling crops under the manager's list. */
+	private static void testManorPlanner() throws Exception
+	{
+		check("a plain seed on a monster of its level takes 90 times in 99", ManorPlanner.sowChance(10, false, 10, 10) == (90 / 99.0));
+		check("an alternative seed takes 20 in 99, and less 5 for each level the monster is out of the seed's window and the player's reach", (ManorPlanner.sowChance(10, true, 10, 10) == (20 / 99.0)) && (ManorPlanner.sowChance(10, false, 10, 0) == (40 / 99.0)));
+		check("a harvest is sure within 5 levels and loses 5 for each level past that", (ManorPlanner.harvestChance(10, 15) == 1.0) && (ManorPlanner.harvestChance(10, 20) == (75 / 99.0)));
+		check("a harvest brings the strong type multiplier, one more per level over the seed's plus 5, times the rate", (ManorPlanner.cropsPerHarvest(1, 10, 10, 1) == 1L) && (ManorPlanner.cropsPerHarvest(2, 20, 10, 1) == 7L) && (ManorPlanner.cropsPerHarvest(1, 10, 10, 3) == 3L));
+
+		// Does it pay: the gain a kill brings against the kills the casts cost (g beats f times V).
+		check("manor work that gains more than the kill time it costs pays", ManorPlanner.pays(20.0, 3.0, 20.0, 100.0));
+		check("the same work does not pay when the kills it costs are worth more", !ManorPlanner.pays(20.0, 3.0, 20.0, 200.0));
+		check("nothing gained never pays", !ManorPlanner.pays(0.0, 0.0, 20.0, 100.0));
+		final ManorPlanner.Seed seed = new ManorPlanner.Seed(5016, 5073, 10, false, 5L, 8100L);
+		final List<ManorPlanner.Mob> ground = List.of(new ManorPlanner.Mob(10, 1, 1.0, true));
+		final java.util.function.IntToLongFunction vendor = id -> 25L;
+		final ManorPlanner.Plan paying = ManorPlanner.choose(List.of(seed), Map.of(), vendor, ground, 10, 1, 3.0, 100.0);
+		check("a seed whose crops sell for 25 and cost 5 is sown by a hunter whose kills are worth 100 each", (paying != null) && (paying.seed() == seed) && (paying.sown() > 0.99) && (paying.cropsPerSow() > 0.9));
+		check("and not by one whose kills are worth 150", ManorPlanner.choose(List.of(seed), Map.of(), vendor, ground, 10, 1, 3.0, 150.0) == null);
+		check("nor in a zone with no monster a seed can be sown on", ManorPlanner.choose(List.of(seed), Map.of(), vendor, List.of(new ManorPlanner.Mob(10, 1, 1.0, false)), 10, 1, 3.0, 100.0) == null);
+		check("the Sowing skill's rest limits sowing to a seed every ten seconds", ManorPlanner.plan(seed, 25.0, ground, 10, 1, 5.0).sown() == 0.5);
+		check("it keeps all its kill time without seeds, and gives up some with them", (ManorPlanner.timeShare(paying, 0L, 3.0, 60.0) == 1.0) && (ManorPlanner.timeShare(paying, 1000L, 3.0, 60.0) < 0.9));
+		final ManorPlanner.Procure open = new ManorPlanner.Procure(5073, 50L, 50L, 1864, 100L, 50L);
+		check("a manager who takes the crop is worth the vendor's price plus what his price adds, as much as his list covers an hour of crops", (ManorPlanner.cropWorth(open, 20L, 100.0) == 22.5) && (ManorPlanner.cropWorth(null, 20L, 100.0) == 20.0));
+
+		// Selling under the manager's list: no more than he still takes, in whole reward items, only the crops they need, and not below the vendor.
+		final ManorPlanner.Procure list = new ManorPlanner.Procure(5073, 50L, 100L, 1864, 100L, 50L);
+		final ManorPlanner.Sale capped = ManorPlanner.sell(1000L, list, 25L);
+		check("a sale stops at what the manager still takes", (capped.crops() == 100L) && (capped.rewards() == 50L) && (capped.adena() == 2500L));
+		final ManorPlanner.Sale odd = ManorPlanner.sell(3L, list, 25L);
+		check("three crops make one item with two of them: the third is kept", (odd.crops() == 2L) && (odd.rewards() == 1L));
+		check("one crop is worth less than one item: no sale", ManorPlanner.sell(1L, list, 25L).crops() == 0L);
+		check("a vendor who pays more for the crops than the items fetch gets them", ManorPlanner.sell(100L, new ManorPlanner.Procure(5073, 30L, 100L, 1864, 100L, 50L), 25L).crops() == 0L);
+		check("a list with nothing left buys nothing", ManorPlanner.sell(100L, new ManorPlanner.Procure(5073, 50L, 0L, 1864, 100L, 50L), 25L).crops() == 0L);
+
+		// The steward serves only a castle nobody owns: an owner is credited for the lists at every rollover.
+		check("the steward stocks an empty ownerless castle and refills a drained one when due", (ManorPlanner.steward(false, true, false, false) == ManorPlanner.Steward.STOCK) && (ManorPlanner.steward(false, false, true, true) == ManorPlanner.Steward.REFILL) && (ManorPlanner.steward(false, false, false, true) == ManorPlanner.Steward.NONE));
+		check("the steward never stocks or refills an owned castle, and clears its own lists once an owner appears", (ManorPlanner.steward(true, true, true, false) == ManorPlanner.Steward.NONE) && (ManorPlanner.steward(true, false, true, false) == ManorPlanner.Steward.NONE) && (ManorPlanner.steward(true, false, false, true) == ManorPlanner.Steward.CLEAR));
+
+		// Seeds and the Harvester are kept whatever the manor does (a zone without a castle, maintenance), so the vendor never gets them at half price.
+		ColdLife.setManor(new ColdLife.Manor()
+		{
+			public int castleOfZone(String zone) { return 0; }
+			public int castleOfTown(String town) { return 0; }
+			public String castleName(int castle) { return "none"; }
+			public List<ManorPlanner.Mob> mobs(String zone) { return List.of(); }
+			public boolean isSeed(int itemId) { return itemId == 5016; }
+			public List<ManorPlanner.Seed> seeds(int castle) { return List.of(); }
+			public Map<Integer, ManorPlanner.Procure> procures(int castle) { return Map.of(); }
+			public int rate() { return 1; }
+			public long vendorPrice(int itemId) { return 0L; }
+			public long harvesterPrice() { return 500L; }
+			public long buySeeds(int castle, int seedId, long count) { return 0L; }
+			public long[] sellCrops(int castle, int cropId, long count) { return new long[] { 0L, 0L, 0L }; }
+		});
+		final ColdBot farmer = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
+		farmer.getItems().takeIn(5016, 40L);
+		farmer.getItems().takeIn(ManorPlanner.HARVESTER, 1L);
+		farmer.getItems().takeIn(5017, 7L); // a seed this stub does not know
+		final Map<Integer, Long> kept = ColdLife.keep(farmer, storageContext(20, null));
+		ColdLife.setManor(null);
+		check("a bot keeps its seeds and Harvester even in a zone with no castle, and not what is no seed", (kept.getOrDefault(5016, 0L) == 40L) && (kept.getOrDefault(ManorPlanner.HARVESTER, 0L) == 1L) && !kept.containsKey(5017));
+	}
+
 	private static void testDecisionGuardrails() throws Exception
 	{
 		// Potions: no stock means none for anyone, and light classes drink in step with what they carry.
@@ -9052,6 +9121,14 @@ public class LivingTravelTest
 		check("the academy takes level 40 and below with no 2nd class (Clan.java:2274)", ClanRules.mayJoinAcademy(40, 1) && ClanRules.mayJoinAcademy(1, 0) && !ClanRules.mayJoinAcademy(41, 1) && !ClanRules.mayJoinAcademy(30, 2) && !ClanRules.mayJoinAcademy(30, -1));
 		check("a member graduates at its 2nd class change, only with a join level", ClanRules.graduates(20, 2) && ClanRules.graduates(20, 3) && !ClanRules.graduates(20, 1) && !ClanRules.graduates(0, 2));
 		check("the graduation pays the server's reputation by join level (650 to 16, 190 from 39, 20 less a level between)", (ClanRules.graduationReputation(10, 190, 650) == 650) && (ClanRules.graduationReputation(16, 190, 650) == 650) && (ClanRules.graduationReputation(20, 190, 650) == 570) && (ClanRules.graduationReputation(38, 190, 650) == 210) && (ClanRules.graduationReputation(39, 190, 650) == 190) && (ClanRules.graduationReputation(40, 190, 650) == 190));
+		final java.util.List<ClanRules.SkillOption> skillOptions = java.util.List.of(new ClanRules.SkillOption(370, 1, 500, true), new ClanRules.SkillOption(376, 1, 1000, true), new ClanRules.SkillOption(377, 1, 1000, true), new ClanRules.SkillOption(375, 1, 3900, true), new ClanRules.SkillOption(378, 1, 3900, false));
+		final Set<ClanRules.ClanRole> tankDamage = Set.of(ClanRules.ClanRole.TANK, ClanRules.ClanRole.DAMAGE);
+		check("a clan skill helping the members' roles beats a cheaper one that helps all", ClanRules.pickSkill(skillOptions, tankDamage, 5_000, 0).skillId() == 376);
+		check("a clan skill for a role the clan lacks is not taken (Clarity needs a healer or buffer)", ClanRules.pickSkill(java.util.List.of(new ClanRules.SkillOption(375, 1, 900, true)), tankDamage, 5_000, 0) == null);
+		check("the reputation reserve is kept: what leaves it short is skipped, the universal skill is taken", ClanRules.pickSkill(skillOptions, tankDamage, 1_900, 1_000).skillId() == 370);
+		check("the clan skill items are not special raid loot: the trader never buys them (they reach the bag, then the warehouse)", ClanRules.isSkillItem(8166) && ClanRules.isSkillItem(8176) && !ClanRules.isSkillItem(1419));
+		check("a skill whose item the clan lacks is not taken", ClanRules.pickSkill(java.util.List.of(new ClanRules.SkillOption(378, 1, 900, false)), tankDamage, 9_000, 0) == null);
+		check("the reserve is the next level's cost while below the ambition, plus the wanted unit", (ClanRules.skillReserve(5, 8, new int[] {5_000, 10_000, 20_000}, 0) == 5_000) && (ClanRules.skillReserve(8, 8, new int[] {5_000, 10_000, 20_000}, 0) == 0) && (ClanRules.skillReserve(6, 6, new int[] {5_000, 10_000, 20_000}, 3_000) == 3_000));
 		final int[] req = { 30, 50, 80 };
 		check("no unit while the pledges hold the clan's aim", ClanRules.nextSubUnit(8, 8, 50_000, 40, 40, Set.of(), 5_000, 10_000, req) == ClanRules.MAIN);
 		check("no unit below clan level 5", ClanRules.nextSubUnit(4, 8, 50_000, 80, 40, Set.of(), 5_000, 10_000, req) == ClanRules.MAIN);
@@ -9404,6 +9481,69 @@ public class LivingTravelTest
 		};
 	}
 
+	private static void testClanCastleRules()
+	{
+		check("castle mercenaries: the cheapest allowed ticket wins (lowest id on a tie), none when nothing is allowed or priced", (ClanCastleRules.cheapestTicket(new int[]{1, 2, 3, 4}, id -> id != 2, id -> (id == 4) ? 0 : (id == 3) ? 10 : 20) == 3) && (ClanCastleRules.cheapestTicket(new int[]{5, 6}, id -> true, id -> 7) == 5) && (ClanCastleRules.cheapestTicket(new int[]{5}, id -> false, id -> 7) == 0));
+		check("castle mercenaries: bought up to the cap less those placed, only from the treasury above the reserve", (ClanCastleRules.mercCount(10_000_000L, 50_000, 0, 5) == 5) && (ClanCastleRules.mercCount(10_000_000L, 50_000, 3, 5) == 2) && (ClanCastleRules.mercCount(10_000_000L, 50_000, 5, 5) == 0) && (ClanCastleRules.mercCount(1_100_000L, 50_000, 0, 5) == 2) && (ClanCastleRules.mercCount(900_000L, 50_000, 0, 5) == 0) && (ClanCastleRules.mercCount(10_000_000L, 0, 0, 5) == 0));
+		long mercTreasury = 10_000_000L;
+		int mercBought = 0;
+		while (ClanCastleRules.mercCount(mercTreasury, 50_000, mercBought, ClanCastleRules.MERC_CAP) > 0)
+		{
+			mercTreasury -= 50_000;
+			mercBought++;
+		}
+		check("castle mercenaries: the buying loop (stop when none more) buys the cap from an empty keep, not fewer", mercBought == ClanCastleRules.MERC_CAP);
+		check("castle tax limit follows the Seal of Strife: Dawn 25, Dusk 5, none 15", (ClanCastleRules.taxLimit(true, false) == 25) && (ClanCastleRules.taxLimit(false, true) == 5) && (ClanCastleRules.taxLimit(false, false) == 15));
+		final int greedy = ClanCastleRules.taxPick(new BotTraits(0, 100, 50, 100), 15);
+		final int kind = ClanCastleRules.taxPick(new BotTraits(100, 0, 50, 0), 15);
+		check("castle tax: a driven aggressive lord taxes more than a sociable gentle one, both inside 1 to the limit, no traits is the middle", (greedy > kind) && (kind >= 1) && (greedy <= 15) && (ClanCastleRules.taxPick(null, 15) == ClanCastleRules.taxPick(new BotTraits(50, 50, 50, 50), 15)) && (ClanCastleRules.taxPick(null, 0) == 0));
+		check("castle tax changes rarely: not again inside the rest, at once when never set or over the new limit, never to the same rate", (ClanCastleRules.taxChange(9, 12, 15, 1_000L) == -1) && (ClanCastleRules.taxChange(9, 12, 15, ClanCastleRules.TAX_REST_MS) == 12) && (ClanCastleRules.taxChange(0, 9, 15, 0L) == 9) && (ClanCastleRules.taxChange(20, 5, 5, 0L) == 5) && (ClanCastleRules.taxChange(9, 9, 15, Long.MAX_VALUE) == -1));
+		// seed 5016 style numbers: limit 8100 seeds at 5 to 10 adena, crops 9000 at 3 to 9
+		final ClanCastleRules.Crop busy = new ClanCastleRules.Crop(5016, 5073, 10, 8100, 9000, 5, 10, 6, 3, 9, 4, 40, 0, 0);
+		final ClanCastleRules.Crop sold = new ClanCastleRules.Crop(5017, 5068, 13, 8100, 9000, 5, 10, 6, 3, 9, 4, 0, 1000, 200);
+		final ClanCastleRules.Crop idle = new ClanCastleRules.Crop(5018, 5065, 16, 8100, 9000, 5, 10, 6, 3, 9, 4, 0, 0, 0);
+		final ClanCastleRules.ManorPlan plan = ClanCastleRules.manorPlan(List.of(busy, sold, idle), 100_000_000L);
+		check("manor plan: sized from hunters and last sales, a crop nobody wants is left out", (plan.seeds().size() == 2) && (plan.seeds().get(0).id() == 5017) && (plan.seeds().get(0).amount() == 1200) && (plan.seeds().get(1).id() == 5016) && (plan.seeds().get(1).amount() == 400) && (plan.crops().size() == 2));
+		boolean sane = true;
+		for (ClanCastleRules.Line line : plan.seeds())
+		{
+			sane &= (line.amount() > 0) && (line.amount() <= 8100) && (line.price() >= 5) && (line.price() <= 10);
+		}
+		for (ClanCastleRules.Line line : plan.crops())
+		{
+			sane &= (line.amount() > 0) && (line.amount() <= 9000) && (line.price() >= 3) && (line.price() <= 9);
+		}
+		check("manor plan stays inside the server's limits and price ranges", sane);
+		final ClanCastleRules.ManorPlan poor = ClanCastleRules.manorPlan(List.of(busy, sold), 10_000L);
+		check("manor plan costs at most half the treasury, and nothing is planned from an empty treasury or a world with no demand", (poor.cost() <= 5_000L) && (poor.cost() > 0L) && ClanCastleRules.manorPlan(List.of(busy), 0L).isEmpty() && ClanCastleRules.manorPlan(List.of(idle), 100_000_000L).isEmpty());
+		check("manor price: the reference inside the range, never 0", (ClanCastleRules.price(2, 5, 10) == 5) && (ClanCastleRules.price(50, 5, 10) == 10) && (ClanCastleRules.price(0, 0, 0) == 1));
+		check("door upgrade price follows the Seal of Strife: x3 Dusk, x0.8 Dawn, as the chamberlain's", (ClanCastleRules.sealPrice(3_000_000, false, false) == 3_000_000) && (ClanCastleRules.sealPrice(3_000_000, true, false) == 2_400_000) && (ClanCastleRules.sealPrice(750_000, false, true) == 2_250_000) && (ClanCastleRules.sealPrice(1_600_001, true, false) == 1_280_000));
+		final int[] none =
+		{
+			0,
+			0,
+			0,
+			0
+		};
+		final java.util.function.IntBinaryOperator prices = (kindId, level) -> (kindId == 1 ? 3_000_000 : kindId == 2 ? 750_000 : 1_600_000) * (level == 2 ? 1 : level == 3 ? 2 : 3);
+		check("defence: nothing is spent from a treasury at its reserve, the reserve is the larger of 1M and 40%", ClanCastleRules.defensePlan(1_000_000L, none, prices).isEmpty() && (ClanCastleRules.reserve(10_000_000L) == 4_000_000L) && (ClanCastleRules.reserve(100L) == 1_000_000L));
+		final List<ClanCastleRules.Upgrade> bought = ClanCastleRules.defensePlan(10_000_000L, none, prices);
+		long total = 0L;
+		for (ClanCastleRules.Upgrade upgrade : bought)
+		{
+			total += upgrade.price();
+		}
+		check("defence: the cheapest door first, the best level the money above the reserve pays for, the reserve kept", (bought.get(0).kind() == 2) && (bought.get(0).level() == 5) && (total <= (10_000_000L - ClanCastleRules.reserve(10_000_000L))));
+		final int[] done =
+		{
+			0,
+			5,
+			5,
+			3
+		};
+		check("defence: a door already at the level is not bought again, a better level is", ClanCastleRules.defensePlan(1_000_000_000L, done, prices).stream().allMatch(u -> u.kind() == 3 ? (u.level() == 5) : false) && (ClanCastleRules.defensePlan(1_000_000_000L, done, prices).size() == 1));
+	}
+
 	private static void testClanTreasury()
 	{
 		final java.util.function.IntPredicate none = item -> false;
@@ -9656,6 +9796,66 @@ public class LivingTravelTest
 
 		final ClanGoals.Settings goalSet = ClanGoals.DEFAULTS;
 		check("clan goals: 1 goal at the lowest ambition, 3 at the top, 2 between", (ClanGoals.goalCount(2, goalSet) == 1) && (ClanGoals.goalCount(5, goalSet) == 2) && (ClanGoals.goalCount(7, goalSet) == 2) && (ClanGoals.goalCount(8, goalSet) == 3));
+		final long hallEnd = 10L * 86_400_000L;
+		final ClanHalls.Offer hallOffer = new ClanHalls.Offer(22, "Gludio", ClanHalls.needed(20_000_000L, 0L), 500_000L, hallEnd);
+		check("clan halls: the Auctioneer's rules (clan level 2, no hall, one auction at a time) and the lowest leading bid", ClanHalls.canBid(2, 0, 0, 22) && ClanHalls.canBid(3, 0, 22, 22) && !ClanHalls.canBid(1, 0, 0, 22) && !ClanHalls.canBid(3, 24, 0, 22) && !ClanHalls.canBid(3, 0, 23, 22) && (hallOffer.needed() == 20_000_000L) && (ClanHalls.needed(20_000_000L, 21_000_000L) == 21_000_000L + 1L));
+		check("clan halls: bids only in the last day, within twice the starting bid, and with the bid and 3 weeks of rent spare", ClanHalls.bids(hallOffer, 20_000_000L, 21_500_000L, hallEnd - 86_400_000L) && !ClanHalls.bids(hallOffer, 20_000_000L, 21_500_000L, hallEnd - 86_400_001L) && !ClanHalls.bids(hallOffer, 20_000_000L, 21_499_999L, hallEnd) && !ClanHalls.bids(new ClanHalls.Offer(22, "Gludio", 40_000_001L, 1L, hallEnd), 20_000_000L, 900_000_000L, hallEnd));
+		final ClanHalls.Offer giranHall = new ClanHalls.Offer(42, "Giran", 50_000_000L, 1_000_000L, hallEnd);
+		final ClanHalls.Offer gludioDear = new ClanHalls.Offer(23, "Gludio", 30_000_000L, 500_000L, hallEnd);
+		check("clan halls: prefers the home town's hall even when dearer, else the cheapest, ties to the lowest id", (ClanHalls.pick(List.of(giranHall, gludioDear, hallOffer), "Gludio").hallId() == 22) && (ClanHalls.pick(List.of(giranHall, gludioDear), "Gludio").hallId() == 23) && (ClanHalls.pick(List.of(giranHall, gludioDear), "Dion").hallId() == 23) && (ClanHalls.pick(List.of(), "Dion") == null));
+		final Map<Integer, List<ClanHalls.Tier>> hallTiers = Map.of(3, List.of(new ClanHalls.Tier(20, 700L), new ClanHalls.Tier(40, 800L), new ClanHalls.Tier(80, 1_000L)), 4, List.of(new ClanHalls.Tier(5, 2_000L), new ClanHalls.Tier(10, 3_750L)), 6, List.of(new ClanHalls.Tier(1, 2_500L), new ClanHalls.Tier(2, 5_000L)), 1, List.of(new ClanHalls.Tier(1, 7_000L)));
+		final Map<Integer, Long> hallDay = Map.of(3, 86_400_000L, 4, 86_400_000L, 6, 86_400_000L, 1, 604_800_000L);
+		final List<ClanHalls.Pick> hallRich = ClanHalls.pickFunctions(1_000_000L, hallTiers, hallDay);
+		final List<ClanHalls.Pick> hallThin = ClanHalls.pickFunctions(25_000L, hallTiers, hallDay);
+		check("clan halls: a rich clan buys HP, MP and support at the top level and no teleport; a thin one a lower HP level and nothing else", (hallRich.size() == 3) && (hallRich.get(0).level() == 80) && (hallRich.get(1).level() == 10) && (hallRich.get(2).level() == 2) && (hallThin.size() == 1) && (hallThin.get(0).type() == 3) && (hallThin.get(0).level() == 40));
+		final List<ClanHalls.Pick> hallHeld = List.of(new ClanHalls.Pick(3, 80, 1_000L), new ClanHalls.Pick(6, 2, 5_000L));
+		check("clan halls: drops the dearest function a day first until 3 days of fees fit the spare money, keeps all when they fit", ClanHalls.drops(hallHeld, hallDay, 18_000L).isEmpty() && ClanHalls.drops(hallHeld, hallDay, 17_999L).equals(List.of(6)) && ClanHalls.drops(hallHeld, hallDay, 2_999L).equals(List.of(6, 3)));
+		check("clan halls: the regeneration shortens a recovery stay by half the stay per function, none without a hall's function", (ClanHalls.recoverMs(600_000L, 0, 0) == 600_000L) && (ClanHalls.recoverMs(600_000L, 100, 100) == 300_000L) && (ClanHalls.recoverMs(600_000L, 100, 0) == 450_000L));
+		check("hall sieges: the boss-kill halls (Devastated Castle, Fortress of Resistance, Fortress of the Dead) and the flag wars (Bandit Stronghold, Wild Beast Reserve) are played, and Rainbow Springs is", HallSieges.supported(34) && HallSieges.supported(21) && HallSieges.supported(64) && HallSieges.supported(35) && HallSieges.supported(63) && HallSieges.supported(62) && HallSieges.game(62) && !HallSieges.supported(1) && HallSieges.bossHall(64) && !HallSieges.bossHall(35) && HallSieges.flagWar(63) && !HallSieges.flagWar(34));
+		check("hall sieges: each boss hall has its boss, a flag war none", (HallSieges.boss(34) == 35410) && (HallSieges.boss(21) == 35375) && (HallSieges.boss(64) == 35629) && (HallSieges.boss(63) == 0) && (HallSieges.boss(35) == 0));
+		check("hall sieges: a flag war has five allies of its own, the first nobody holds is picked, none when all are held", (HallSieges.allies(35).length == 5) && (HallSieges.allies(35)[0] == 35428) && (HallSieges.allies(63)[4] == 35622) && (HallSieges.allies(34).length == 0) && (HallSieges.pickAlly(35, List.of(0, 35428, 35430)) == 35429) && (HallSieges.pickAlly(63, List.of()) == 35618) && (HallSieges.pickAlly(35, List.of(35428, 35429, 35430, 35431, 35432)) == 0));
+		check("hall sieges: a flag war takes a fifth clan and not a sixth, and only a leader with the 200000 fee", HallSieges.flagRoom(4, 200_000L) && !HallSieges.flagRoom(5, 1_000_000L) && !HallSieges.flagRoom(0, 199_999L));
+		check("hall sieges: a flag-war clan fights its rivals' warriors, not its own, and one with no ally has none to be fought", HallSieges.rivals(List.of(35428, 35429, 35430), 1).equals(Map.of(35428, 1, 35430, 1)) && HallSieges.rivals(List.of(35428, 0, 35430), 0).equals(Map.of(35430, 1)) && HallSieges.rivals(List.of(35428), 0).isEmpty());
+		check("hall sieges: bots fill one place less than a flag war or Rainbow Springs has, so a real clan always has one, and any number in the boss halls", (HallSieges.maxBots(35) == 4) && (HallSieges.maxBots(63) == 4) && (HallSieges.maxBots(62) == 3) && (HallSieges.maxBots(34) == Integer.MAX_VALUE));
+		check("hall sieges: flag numbering: the owner has the royal flag, challengers the first free red one (35423 for the first, not the royal id plus the list size), a sixth has none", (HallSieges.flagNumber(35422, true, List.of()) == 35422) && (HallSieges.flagNumber(35422, false, List.of()) == 35423) && (HallSieges.flagNumber(35422, false, List.of(35422, 35423, 35425)) == 35424) && (HallSieges.flagNumber(35606, false, List.of(35607, 35608, 35609, 35610, 35611)) == 0));
+		check("hall sieges: flag places: round one red flags 0 to 4 and the royal flag 5, never -1; the final the owner 5 and the challenger 6", (HallSieges.flagPlace(35422, 35423, true, false) == 0) && (HallSieges.flagPlace(35422, 35427, true, false) == 4) && (HallSieges.flagPlace(35422, 35422, true, true) == 5) && (HallSieges.flagPlace(35422, 35424, false, false) == 6) && (HallSieges.flagPlace(35422, 35422, false, true) == 5));
+		check("hall sieges: a two-clan flag war with an owner is the final at once, and the next fallen warrior ends it with the survivor the winner (the server's end then reopens the registration)", !HallSieges.flagFirstRound(true, 2, true) && HallSieges.flagFirstRound(false, 2, false) && HallSieges.flagFirstRound(true, 3, true) && (HallSieges.flagStep(1, false, false) == HallSieges.FlagStep.WIN) && (HallSieges.flagStep(1, true, true) == HallSieges.FlagStep.WIN));
+		check("hall sieges: round one goes on until the owner and one challenger are left, then the final; an owner already out means the last clan wins; an empty list does nothing", (HallSieges.flagStep(4, true, true) == HallSieges.FlagStep.NONE) && (HallSieges.flagStep(2, true, true) == HallSieges.FlagStep.FINAL) && (HallSieges.flagStep(2, true, false) == HallSieges.FlagStep.NONE) && (HallSieges.flagStep(2, false, true) == HallSieges.FlagStep.NONE) && (HallSieges.flagStep(0, true, true) == HallSieges.FlagStep.NONE));
+		final long hallBegan = 1_000_000L + (4L * 3_600_000L);
+		check("hall sieges: a siege that waited for night has its whole length from when it began, not from its date", (HallSieges.siegeLeft(hallBegan, 3_600_000L, hallBegan + 600_000L) == 3_000_000L) && (HallSieges.siegeLeft(1_000_000L, 3_600_000L, hallBegan) == 1L));
+		check("hall sieges: Rainbow Springs gives the arenas to the clans with the most decrees, each clan once, the lower id first on a tie, none to a clan with no decree", HallSieges.topClans(new java.util.LinkedHashMap<>(Map.of(7, 3)), 4).equals(List.of(7)) && HallSieges.topClans(Map.of(7, 3, 5, 3, 9, 10, 2, 1, 4, 2, 6, 0), 4).equals(List.of(9, 5, 7, 4)));
+		final long[] hallPurse = { 500L };
+		final boolean hallRefused = HallSieges.enroll(change -> hallPurse[0] += change, () -> false, 200L);
+		boolean hallThrown = false;
+		try
+		{
+			HallSieges.enroll(change -> hallPurse[0] += change, () ->
+			{
+				throw new IllegalStateException("registration failed");
+			}, 200L);
+		}
+		catch (IllegalStateException e)
+		{
+			hallThrown = true;
+		}
+		final boolean hallPaid = HallSieges.enroll(change -> hallPurse[0] += change, () -> true, 200L);
+		check("hall sieges: the fee is given back when the registration is refused or throws, and kept when it goes through", !hallRefused && hallThrown && hallPaid && (hallPurse[0] == 300L));
+		check("hall sieges: a withdrawing flag-war clan's leader gets the 200000 fee back whatever the list keeps, a Rainbow Springs leader the decrees it handed in, never a negative sum", (HallSieges.refund(35, 0L) == 200_000L) && (HallSieges.refund(63, 99L) == 200_000L) && (HallSieges.refund(62, 7L) == 7L) && (HallSieges.refund(62, -3L) == 0L));
+		final int[] hallAllies = HallSieges.allies(35);
+		final Map<Integer, Integer> hallAllyHeld = Map.of(11, 35428, 12, 35430, 13, 0); // 11 and 12 may be real or living: the rule does not tell them apart
+		check("hall sieges: an ally goes to one clan only, whoever holds it, real or living; a clan may pick its own again, and an id outside the five is refused", (HallSieges.allyChoice(hallAllies, hallAllyHeld, 13, 35428) == HallSieges.ALLY_TAKEN) && (HallSieges.allyChoice(hallAllies, hallAllyHeld, 14, 35430) == HallSieges.ALLY_TAKEN) && (HallSieges.allyChoice(hallAllies, hallAllyHeld, 11, 35428) == HallSieges.ALLY_OK) && (HallSieges.allyChoice(hallAllies, hallAllyHeld, 13, 35429) == HallSieges.ALLY_OK) && (HallSieges.allyChoice(hallAllies, hallAllyHeld, 13, 35618) == HallSieges.ALLY_UNKNOWN) && (HallSieges.allyChoice(hallAllies, Map.of(), 1, 35432) == HallSieges.ALLY_OK));
+		check("hall sieges: a clan registers at the hall's clan level, and never where a real clan is registered or owns the hall", HallSieges.mayRegister(4, 4, false, false) && !HallSieges.mayRegister(3, 4, false, false) && !HallSieges.mayRegister(5, 4, true, false) && !HallSieges.mayRegister(5, 4, false, true));
+		final List<int[]> hallRows = List.of(new int[] { 35410, 178298, -17624 }, new int[] { 35408, 178306, -17535 }, new int[] { 35409, 178304, -17712 }, new int[] { 35413, 178222, -14944 }, new int[] { 35413, 178255, -14944 });
+		check("hall sieges: the boss's room is the boss, his privates and the guards within 1000 of his spawn, not the guards far off, and just the boss and privates when he is not in the rows", HallSieges.room(hallRows, 35410, Map.of()).equals(Map.of(35410, 1, 35408, 1, 35409, 1)) && HallSieges.room(hallRows, 35375, Map.of(35377, 8)).equals(Map.of(35375, 1, 35377, 8)));
+		final List<HallSieges.Entry> hallClans = List.of(new HallSieges.Entry(7, 1.0, 600.0), new HallSieges.Entry(5, 1.0, 400.0), new HallSieges.Entry(9, 0.0, 100.0));
+		check("hall sieges: of the clans that kill the boss the fastest takes the hall, a clan with no chance never does, and with none killing it is a draw", (HallSieges.winner(hallClans, new Random(1L)) == 5) && (HallSieges.winner(List.of(new HallSieges.Entry(9, 0.0, 100.0)), new Random(1L)) == 0) && (HallSieges.winner(List.of(), new Random(1L)) == 0) && (HallSieges.winner(List.of(new HallSieges.Entry(8, 1.0, 50.0), new HallSieges.Entry(3, 1.0, 50.0)), new Random(1L)) == 3));
+		int hallWins = 0;
+		final Random hallDice = new Random(42L);
+		for (int i = 0; i < 2000; i++)
+		{
+			hallWins += (HallSieges.winner(List.of(new HallSieges.Entry(1, 0.25, 100.0)), hallDice) == 1) ? 1 : 0;
+		}
+		check("hall sieges: a clan with a 25% paper chance takes an uncontested hall about a quarter of the time", (hallWins > 400) && (hallWins < 600));
 		final ClanGoals.Goal goal = new ClanGoals.Goal(ClanGoals.Kind.GEAR, 2499, 0, 7L, 1_000L, 0, 1);
 		check("clan goals: a goal stalls after 3 days", !ClanGoals.stale(goal, 1_000L + (3L * 86_400_000L), goalSet) && ClanGoals.stale(goal, 1_001L + (3L * 86_400_000L), goalSet));
 		check("clan goals: a goal spends at most 30% of the treasury and never the next level-up's adena", (ClanGoals.budget(1_000_000L, 0L, goalSet) == 300_000L) && (ClanGoals.budget(1_000_000L, 800_000L, goalSet) == 200_000L) && (ClanGoals.budget(500_000L, 650_000L, goalSet) == 0L));

@@ -272,8 +272,15 @@ public class ClanHallAuction
 		final int requiredAdena = _highestBidderName.equals(bidder.getClan().getLeaderName()) ? bid - _highestBidderMaxBid : bid;
 		if ((((_highestBidderId > 0) && (bid > _highestBidderMaxBid)) || ((_highestBidderId == 0) && (bid >= _startingBid))) && takeItem(bidder, requiredAdena))
 		{
-			updateInDB(bidder, bid);
-			bidder.getClan().setAuctionBiddedAt(_id, true);
+			if (updateInDB(bidder.getClan(), bidder.getName(), bid))
+			{
+				bidder.sendPacket(SystemMessageId.YOU_HAVE_BID_IN_A_CLAN_HALL_AUCTION);
+				bidder.getClan().setAuctionBiddedAt(_id, true);
+			}
+			else
+			{
+				returnItem(bidder.getClan().getName(), requiredAdena, false); // the bid was not written: the adena taken goes back
+			}
 			return;
 		}
 		
@@ -281,6 +288,32 @@ public class ClanHallAuction
 		{
 			bidder.sendPacket(SystemMessageId.YOUR_BID_PRICE_MUST_BE_HIGHER_THAN_THE_MINIMUM_PRICE_THAT_CAN_BE_BID);
 		}
+	}
+	
+	/**
+	 * Set a bid for a clan that has no player at hand (a cold bot clan): the same bid rules, the same adena taken from the clan warehouse and
+	 * the same rows as {@link #setBid(Player, int)}, without the packets. The clan's own level and leader checks are the caller's (the Auctioneer's).
+	 * @param clan the bidding clan
+	 * @param bid the bid
+	 * @return whether the bid was taken
+	 */
+	public synchronized boolean setBid(Clan clan, int bid)
+	{
+		final int requiredAdena = _highestBidderName.equals(clan.getLeaderName()) ? bid - _highestBidderMaxBid : bid;
+		if ((!((_highestBidderId > 0) && (bid > _highestBidderMaxBid)) && !((_highestBidderId == 0) && (bid >= _startingBid))) || (clan.getWarehouse().getAdena() < requiredAdena))
+		{
+			return false;
+		}
+		
+		clan.getWarehouse().destroyItemByItemId(ItemProcessType.BUY, ADENA_ID, requiredAdena, null, null);
+		if (!updateInDB(clan, clan.getLeaderName(), bid))
+		{
+			returnItem(clan.getName(), requiredAdena, false); // the bid was not written: the adena taken goes back
+			return false;
+		}
+		
+		clan.setAuctionBiddedAt(_id, true);
+		return true;
 	}
 	
 	/**
@@ -337,23 +370,25 @@ public class ClanHallAuction
 	
 	/**
 	 * Update auction in DB
-	 * @param bidder
+	 * @param clan the bidding clan
+	 * @param bidderName the name stored for a new bid row
 	 * @param bid
+	 * @return whether the bid was written
 	 */
-	private void updateInDB(Player bidder, int bid)
+	private boolean updateInDB(Clan clan, String bidderName, int bid)
 	{
 		try (Connection con = DatabaseFactory.getConnection())
 		{
-			if (_bidders.get(bidder.getClanId()) != null)
+			if (_bidders.get(clan.getId()) != null)
 			{
 				try (PreparedStatement ps = con.prepareStatement("UPDATE auction_bid SET bidderId=?, bidderName=?, maxBid=?, time_bid=? WHERE auctionId=? AND bidderId=?"))
 				{
-					ps.setInt(1, bidder.getClanId());
-					ps.setString(2, bidder.getClan().getLeaderName());
+					ps.setInt(1, clan.getId());
+					ps.setString(2, clan.getLeaderName());
 					ps.setInt(3, bid);
 					ps.setLong(4, System.currentTimeMillis());
 					ps.setInt(5, _id);
-					ps.setInt(6, bidder.getClanId());
+					ps.setInt(6, clan.getId());
 					ps.execute();
 				}
 			}
@@ -363,10 +398,10 @@ public class ClanHallAuction
 				{
 					ps.setInt(1, IdManager.getInstance().getNextId());
 					ps.setInt(2, _id);
-					ps.setInt(3, bidder.getClanId());
-					ps.setString(4, bidder.getName());
+					ps.setInt(3, clan.getId());
+					ps.setString(4, bidderName);
 					ps.setInt(5, bid);
-					ps.setString(6, bidder.getClan().getName());
+					ps.setString(6, clan.getName());
 					ps.setLong(7, System.currentTimeMillis());
 					ps.execute();
 				}
@@ -378,12 +413,12 @@ public class ClanHallAuction
 			}
 			
 			final long currentTime = System.currentTimeMillis();
-			_highestBidderId = bidder.getClanId();
+			_highestBidderId = clan.getId();
 			_highestBidderMaxBid = bid;
-			_highestBidderName = bidder.getClan().getLeaderName();
+			_highestBidderName = clan.getLeaderName();
 			if (_bidders.get(_highestBidderId) == null)
 			{
-				_bidders.put(_highestBidderId, new Bidder(_highestBidderName, bidder.getClan().getName(), bid, currentTime));
+				_bidders.put(_highestBidderId, new Bidder(_highestBidderName, clan.getName(), bid, currentTime));
 			}
 			else
 			{
@@ -391,11 +426,12 @@ public class ClanHallAuction
 				_bidders.get(_highestBidderId).setTimeBid(currentTime);
 			}
 			
-			bidder.sendPacket(SystemMessageId.YOU_HAVE_BID_IN_A_CLAN_HALL_AUCTION);
+			return true;
 		}
 		catch (Exception e)
 		{
 			LOGGER.log(Level.SEVERE, "Exception: Auction.updateInDB(Player bidder, int bid): " + e.getMessage(), e);
+			return false;
 		}
 	}
 	

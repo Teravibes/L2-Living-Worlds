@@ -12172,7 +12172,8 @@ public class LivingPopulationManager
 				items.add(new String[]
 				{
 					entry.getKey().label(),
-					(piece == null) ? ("item " + entry.getValue()) : piece.name()
+					(piece == null) ? ("item " + entry.getValue()) : piece.name(),
+					(piece == null) ? "" : ColdBotStatus.gradeName(piece.grade())
 				});
 			}
 			equipment.put(bot.getId(), items);

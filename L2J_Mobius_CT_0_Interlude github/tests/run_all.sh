@@ -278,6 +278,13 @@ else
 		record "js adena rate rows" 1
 	fi
 	echo
+	echo ">>> JavaScript: living bot gear line (tools/l2admin)"
+	if node tests/js/living_gear_label_test.js; then
+		record "js living gear line" 0
+	else
+		record "js living gear line" 1
+	fi
+	echo
 	echo ">>> JavaScript: native file bridge (tools/l2admin desktop app)"
 	if node tests/js/native_bridge_test.js; then
 		record "js native bridge" 0

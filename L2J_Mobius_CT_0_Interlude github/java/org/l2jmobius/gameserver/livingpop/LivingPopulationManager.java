@@ -636,6 +636,11 @@ public class LivingPopulationManager
 
 	/** The gear each bot wore before a test set was put on it (the test-gear module), by bot id; saved so a release after a restart restores it. */
 	private final Map<Long, String> _testGearBefore = new ConcurrentHashMap<>();
+	/** Whether each held bot had claimed its newbie reward before its test set (the set's stock marks it claimed); given back on a release, saved with the gear. */
+	private final Map<Long, Boolean> _testGearReward = new ConcurrentHashMap<>();
+	/** The dressing each held bot is in: a release's late callback lifts the hold only while no newer dressing came since (not saved). */
+	private final Map<Long, Long> _testGearGen = new ConcurrentHashMap<>();
+	private final java.util.concurrent.atomic.AtomicLong _testGearGens = new java.util.concurrent.atomic.AtomicLong();
 
 	/**
 	 * @param objectId a character's object id
@@ -710,28 +715,66 @@ public class LivingPopulationManager
 		{
 			final GearCatalog gear = _gear;
 			int restored = 0;
-			for (Map.Entry<Long, String> entry : _testGearBefore.entrySet())
+			for (Map.Entry<Long, String> entry : new ArrayList<>(_testGearBefore.entrySet()))
 			{
-				final ColdBot bot = botById(entry.getKey());
-				if ((bot != null) && (gear != null))
+				final long id = entry.getKey();
+				final ColdBot bot = botById(id);
+				if (bot == null)
 				{
-					final long id = entry.getKey();
-					// The hold ends only once its own gear is back on (for a live bot, after the game thread put it on), so it
-					// buys and puts on nothing in between.
-					wearTestGear(bot, LivingGear.decode(entry.getValue()), gear, "Test set taken off: wears its own gear again", () -> ColdLife.holdGear(id, false));
-					restored++;
+					endTestHold(id, null); // the bot is gone: nothing to give back
+					continue;
 				}
-				else
+				if (gear == null)
 				{
-					ColdLife.holdGear(entry.getKey(), false);
+					continue; // kept, with its hold: a later release once gear is set up gives it back
 				}
+				final Map<LivingGear.Slot, Integer> own = LivingGear.decode(entry.getValue());
+				final long gen = _testGearGens.incrementAndGet();
+				_testGearGen.put(id, gen);
+				// The backup and the hold end only once its own gear is back on (for a live bot, after the game thread put it on): a restart or
+				// a failure before that keeps the backup on file, and the next release tries again. A newer dressing makes this callback stale.
+				wearTestGear(bot, own, gear, "Test set taken off: wears its own gear again", worn ->
+				{
+					if (!_testGearGen.remove(id, gen))
+					{
+						return;
+					}
+					if (worn)
+					{
+						endTestHold(id, bot);
+					}
+					else
+					{
+						LOGGER.warning("LivingPopulation: " + bot.getName() + " could not put all of its own gear back on; its test hold and backup stay (run .testgear release again).");
+					}
+				});
+				restored++;
 			}
-			_testGearBefore.clear();
 			_testGearGrade.clear();
 			_testGearManual.clear();
 			saveTestGear();
-			return restored + " bot(s) wear their own gear again and shop for gear as before.";
+			return restored + " bot(s) are given their own gear back and shop for gear as before" + (_testGearBefore.isEmpty() ? "." : " (a live bot's backup is kept until its gear is on).");
 		});
+	}
+
+	/** Ends a bot's test hold once its own gear is back: drops the backup, gives back its newbie reward flag, lets it shop for gear and saves the file. */
+	private void endTestHold(long id, ColdBot bot)
+	{
+		final Boolean reward = _testGearReward.remove(id);
+		if ((bot != null) && (reward != null))
+		{
+			synchronized (bot)
+			{
+				bot.setRewardClaimed(reward);
+				if (!bot.isHotLock())
+				{
+					_dao.update(bot);
+				}
+			}
+		}
+		_testGearBefore.remove(id);
+		ColdLife.holdGear(id, false);
+		saveTestGear();
 	}
 
 	/** TestGearBots: OFF (none), AUTO (the grade each bot's level allows) or a grade 0 (no grade) to 5 (S). */
@@ -849,7 +892,7 @@ public class LivingPopulationManager
 				player.sendSysMessage("Test gear: " + (set.size() - worn) + " piece(s) could not be put on and are in your bag.");
 			}
 		}
-		return set.size();
+		return worn; // the pieces it wears, not the pieces of the set: a set it could not put on is no success
 	}
 
 	/** Test loadout amounts: shots, arrows, potions, and casts of each skill's reagent. */
@@ -1017,10 +1060,14 @@ public class LivingPopulationManager
 			{
 				return 0;
 			}
-			_testGearBefore.putIfAbsent(bot.getId(), bot.getGear()); // its own gear, not an earlier test set
+			if (_testGearBefore.putIfAbsent(bot.getId(), bot.getGear()) == null) // its own gear, not an earlier test set
+			{
+				_testGearReward.put(bot.getId(), bot.isRewardClaimed()); // stockTestBot marks it claimed for the hold; a release gives this back
+			}
+			_testGearGen.put(bot.getId(), _testGearGens.incrementAndGet()); // a pending release's callback is stale now
 			ColdLife.holdGear(bot.getId(), true);
 		}
-		wearTestGear(bot, set, gear, "Wears a held " + LivingGear.gradeName(wanted) + " test set: " + gearNames(set), () ->
+		wearTestGear(bot, set, gear, "Wears a held " + LivingGear.gradeName(wanted) + " test set: " + gearNames(set), worn ->
 		{
 		});
 		stockTestBot(bot, gear);
@@ -1032,7 +1079,7 @@ public class LivingPopulationManager
 	 * @param dressing whether this puts a test set on (a live bot also gets the test loadout), else its own gear back
 	 * @param after runs once the gear is on the row and, for a live bot, on its character (on the thread that did it)
 	 */
-	private void wearTestGear(ColdBot bot, Map<LivingGear.Slot, Integer> set, GearCatalog gear, String note, Runnable after)
+	private void wearTestGear(ColdBot bot, Map<LivingGear.Slot, Integer> set, GearCatalog gear, String note, java.util.function.Consumer<Boolean> after)
 	{
 		final boolean live;
 		synchronized (bot)
@@ -1048,7 +1095,7 @@ public class LivingPopulationManager
 		final Player player = live ? World.getInstance().getPlayer((int) bot.getCharId()) : null;
 		if (player == null)
 		{
-			after.run();
+			after.accept(true);
 			return;
 		}
 		// The live character changes on a game thread, under the bot's monitor like the handoff's own steps.
@@ -1058,15 +1105,19 @@ public class LivingPopulationManager
 			{
 				if (bot.isHotLock() && _handoff.isHot(bot.getId()) && (World.getInstance().getPlayer((int) bot.getCharId()) == player))
 				{
+					boolean worn = false;
 					try
 					{
 						PhantomManager.getInstance().livingWearGear(player, LivingGear.items(set)); // (its test shots and arrows come from the row: stockTestBot, then the supply sync)
-						ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), gear); // what it could put on
+						final Map<LivingGear.Slot, Integer> on = PhantomManager.getInstance().livingGearOf(player);
+						ColdLife.setGear(bot, on, gear); // what it could put on
+						worn = LivingGear.items(on).containsAll(LivingGear.items(set));
 					}
-					finally
+					catch (Exception e)
 					{
-						after.run(); // the hold is lifted on a release whatever happened
+						LOGGER.log(Level.WARNING, "LivingPopulation: putting gear on " + bot.getName() + " failed: " + e.getMessage(), e);
 					}
+					after.accept(worn); // a release lifts the hold and drops the backup only when its own gear is all on
 					return;
 				}
 			}
@@ -1084,12 +1135,12 @@ public class LivingPopulationManager
 							_dao.update(bot);
 						}
 					}
-					after.run();
+					after.accept(true);
 				});
 			}
 			else
 			{
-				after.run();
+				after.accept(false); // stopping: the backup stays for the next start
 			}
 		});
 	}
@@ -1099,7 +1150,8 @@ public class LivingPopulationManager
 		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-testgear.txt");
 	}
 
-	private void saveTestGear()
+	/** Writes the held bots' own gear (and whether they had claimed their newbie reward) through a temporary file, so a crash mid-write never leaves a cut file. */
+	private synchronized void saveTestGear()
 	{
 		try
 		{
@@ -1112,9 +1164,24 @@ public class LivingPopulationManager
 			final StringBuilder sb = new StringBuilder();
 			for (Map.Entry<Long, String> entry : _testGearBefore.entrySet())
 			{
-				sb.append(entry.getKey()).append('\t').append(entry.getValue()).append('\n');
+				final Boolean reward = _testGearReward.get(entry.getKey());
+				sb.append(entry.getKey()).append('\t').append(entry.getValue());
+				if (reward != null)
+				{
+					sb.append('\t').append(reward ? "reward=1" : "reward=0");
+				}
+				sb.append('\n');
 			}
-			Files.writeString(file, sb.toString(), StandardCharsets.UTF_8);
+			final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.writeString(temp, sb.toString(), StandardCharsets.UTF_8);
+			try
+			{
+				Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+			}
+			catch (java.nio.file.AtomicMoveNotSupportedException e)
+			{
+				Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			}
 		}
 		catch (Exception e)
 		{
@@ -1140,7 +1207,14 @@ public class LivingPopulationManager
 					if (tab > 0)
 					{
 						final long id = Long.parseLong(line.substring(0, tab).trim());
-						_testGearBefore.put(id, line.substring(tab + 1));
+						String rest = line.substring(tab + 1);
+						final int flag = rest.lastIndexOf("\treward=");
+						if (flag >= 0)
+						{
+							_testGearReward.put(id, rest.substring(flag + 8).trim().equals("1"));
+							rest = rest.substring(0, flag);
+						}
+						_testGearBefore.put(id, rest);
 						ColdLife.holdGear(id, true);
 					}
 				}

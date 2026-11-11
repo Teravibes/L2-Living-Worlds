@@ -1410,7 +1410,10 @@ public final class ColdLife
 	public static String migrateZones(ColdBot bot, ZoneCatalog catalog)
 	{
 		final int level = bot.getLevel();
-		bot.setZone(catalog.migrated(bot.getZone(), level));
+		// Where it stands while it hunts, or where its walk ends while on the way: the area it is told it hunts is the one it is in or heads for.
+		final TravelLeg leg = bot.getLeg();
+		final Point near = (TO_ZONE.equals(bot.getActivity()) && (leg != null)) ? leg.to() : (isHunting(bot.getActivity()) ? point(bot) : null);
+		bot.setZone(catalog.migrated(bot.getZone(), level, near));
 		bot.setFarming(catalog.migrated(bot.getFarming(), level));
 		bot.setDry(catalog.migrated(bot.getDryZone(), level), bot.getDryMs());
 		return bot.getZone();
@@ -1508,6 +1511,14 @@ public final class ColdLife
 			bot.setMoveTarget(null);
 		}
 
+		if (waits && plan.considered().stream().noneMatch(c -> (c.goal() == GoalPlanner.Goal.TOWN) && c.available()))
+		{
+			// The cooldown between two areas of one ground holds whichever way the move would go: an area it cannot walk to (too far, another
+			// floor, water) must not send it through town instead, with a scroll and a fee, to the move it was meant to wait out. A town
+			// errand of its own still takes it to town (with no planned move, as above).
+			bot.setMoveTarget(null);
+			return;
+		}
 		if (areaWalk(bot, zone, betterZone, plan, now, context, events, moveReason))
 		{
 			bot.setMoveTarget(null); // walked on, or waiting out the cooldown: a wait must not turn into a town trip to the same area that skips it

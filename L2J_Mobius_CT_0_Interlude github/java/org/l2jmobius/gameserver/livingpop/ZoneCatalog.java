@@ -421,20 +421,65 @@ public final class ZoneCatalog
 	 */
 	public String migrated(String name, int level)
 	{
+		return migrated(name, level, null);
+	}
+
+	/**
+	 * As {@link #migrated(String, int)}, but where the bot stands (or is walking to) picks the area: the nearest area of the ground that suits its
+	 * level, else the nearest area, so a saved bot is not told it hunts one area while it stands in another. Without a point: the first area that
+	 * suits its level, else Area 1.
+	 * @param name the saved zone name
+	 * @param level the bot's level
+	 * @param near where it stands or is heading, or null
+	 * @return the name itself when it is a zone (or unknown, or null), else an area of the ground of that name
+	 */
+	public String migrated(String name, int level, Point near)
+	{
 		if ((name == null) || (zone(name) != null))
 		{
 			return name;
 		}
 		final List<Zone> parts = groundOf(name);
+		if (parts.isEmpty())
+		{
+			return name;
+		}
+		Zone fit = null;
+		double fitDistance = Double.MAX_VALUE;
+		Zone any = null;
+		double anyDistance = Double.MAX_VALUE;
 		for (Zone part : parts)
 		{
-			if (part.suits(level))
+			double d = 0.0;
+			if (near != null)
 			{
-				return part.name();
+				d = Double.MAX_VALUE;
+				for (Point spot : part.spots())
+				{
+					d = Math.min(d, spot.distance(near));
+				}
+			}
+			if (part.suits(level) && ((fit == null) || (d < fitDistance)))
+			{
+				fit = part;
+				fitDistance = d;
+			}
+			if ((any == null) || (d < anyDistance))
+			{
+				any = part;
+				anyDistance = d;
 			}
 		}
-		return parts.isEmpty() ? name : parts.get(0).name();
+		// Standing in one area: that area, even if another suits its level better (the planner moves it on as from any area it outgrew).
+		if ((near != null) && (any != null) && (fit != any) && (anyDistance <= MIGRATE_HERE))
+		{
+			return any.name();
+		}
+		return (fit != null) ? fit.name() : ((near != null) ? any.name() : parts.get(0).name());
 	}
+
+	/** How close to an area's spot a saved bot must stand to count as standing in it when its old zone name is migrated. */
+	private static final double MIGRATE_HERE = 1500;
 
 	/**
 	 * @param ground a hunting ground's name

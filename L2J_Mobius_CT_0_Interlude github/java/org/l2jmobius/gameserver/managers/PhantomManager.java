@@ -4916,34 +4916,39 @@ public class PhantomManager implements IXmlReader
 			return (now - data.beastFedAt) < 2000; // its own spice cast: the hunt loop must not retarget it
 		}
 		// shortcut: Crystal Spice is never bought (only the Golden Spice every stage-0 beast takes); upgrade by buying it for a bot that raises past stage 0.
+		// The nearest beast it may feed now, not merely the nearest that takes a spice it holds: a closer one it may not feed (raised by
+		// someone else, a real player beside it) must not hide a farther one it can.
 		FeedableBeast best = null;
 		Item spice = null;
+		int bestFeeds = 0;
 		for (FeedableBeast beast : World.getInstance().getVisibleObjectsInRange(phantom, FeedableBeast.class, 500))
 		{
 			final int spiceId = (beast instanceof TamedBeast) || beast.isDead() ? 0 : BeastFeeding.spiceFor(beast.getId()); // 0 for a grown beast too
 			final Item held = (spiceId == 0) ? null : phantom.getInventory().getItemByItemId(spiceId);
-			if ((held != null) && ((best == null) || (phantom.calculateDistance2D(beast) < phantom.calculateDistance2D(best))))
+			if ((held == null) || ((best != null) && (phantom.calculateDistance2D(beast) >= phantom.calculateDistance2D(best))))
 			{
-				best = beast;
-				spice = held;
+				continue;
 			}
+			final int feeds = (data.beastOid == beast.getObjectId()) ? data.beastFeeds : 0;
+			final boolean raisedByUs = ((now - data.beastFedAt) < 8000) && (beast.getTarget() == phantom) && (Math.hypot(beast.getX() - data.beastX, beast.getY() - data.beastY) <= 50) && (phantom.getCurrentHp() >= (phantom.getMaxHp() * 0.5));
+			boolean realNear = false;
+			for (Player other : World.getInstance().getVisibleObjectsInRange(beast, Player.class, 900))
+			{
+				realNear |= (other != phantom) && (livingBotIdOf(other) <= 0); // a real player, even on autopilot (isPhantom is true for that)
+			}
+			if (!BeastFeeding.feedNow(beast.getId(), feeds, raisedByUs, realNear, held.getCount()) || (!raisedByUs && phantom.isInCombat()))
+			{
+				continue;
+			}
+			best = beast;
+			spice = held;
+			bestFeeds = feeds;
 		}
 		if (best == null)
 		{
 			return false;
 		}
-		final int feeds = (data.beastOid == best.getObjectId()) ? data.beastFeeds : 0;
-		// A hostile grown beast it raised: the one that turned on it within a few seconds, from where the fed one stood.
-		final boolean raisedByUs = ((now - data.beastFedAt) < 8000) && (best.getTarget() == phantom) && (Math.hypot(best.getX() - data.beastX, best.getY() - data.beastY) <= 50) && (phantom.getCurrentHp() >= (phantom.getMaxHp() * 0.5));
-		boolean realNear = false;
-		for (Player other : World.getInstance().getVisibleObjectsInRange(best, Player.class, 900))
-		{
-			realNear |= (other != phantom) && (livingBotIdOf(other) <= 0); // a real player, even on autopilot (isPhantom is true for that)
-		}
-		if (!BeastFeeding.feedNow(best.getId(), feeds, raisedByUs, realNear, spice.getCount()) || (!raisedByUs && phantom.isInCombat()))
-		{
-			return false;
-		}
+		final int feeds = bestFeeds;
 		final IItemHandler handler = ItemHandler.getInstance().getHandler(spice.getEtcItem());
 		if (handler == null)
 		{

@@ -4271,6 +4271,11 @@ public class LivingTravelTest
 		runner.setQuestRun(new ColdQuest.State(List.of(403), Math.max(0, bandits), new HashMap<>(Map.of(1181, 1, 1182, 1))).encode());
 		final ZoneCatalog.Point questHome = ColdLife.questHome(runner, camp, actual, shipped);
 		final ZoneCatalog.Point bandit = rogue.tasks().get(Math.max(0, bandits)).ground().at();
+		// A bot saved under the old unsplit "Abandoned Camp" migrates to the area it stands in (or walks to), not the first that suits its level.
+		final ZoneCatalog.Point inArea3 = shipped.zone("Abandoned Camp: Area 3").spots().get(0);
+		check("an old Abandoned Camp bot standing in Area 3 migrates to Area 3 (" + shipped.migrated("Abandoned Camp", 19, inArea3) + ")", "Abandoned Camp: Area 3".equals(shipped.migrated("Abandoned Camp", 19, inArea3)));
+		check("without a position it migrates by level as before", shipped.zone(shipped.migrated("Abandoned Camp", 19)) != null);
+		check("a zone name that still exists is kept", "Abandoned Camp: Area 1".equals(shipped.migrated("Abandoned Camp: Area 1", 19, inArea3)));
 		final int campBandits = camp.monsters().stream().filter(m -> m.npcId() == 27038).mapToInt(ZoneCatalog.Monster::count).sum();
 		final boolean mostBandits = shipped.groundOf(camp.ground()).stream().allMatch(part -> part.monsters().stream().filter(m -> m.npcId() == 27038).mapToInt(ZoneCatalog.Monster::count).sum() <= campBandits);
 		check("the Rogue's bandit hunt maps to the Abandoned Camp area holding the most Cat's Eye Bandits (" + camp.name() + ", " + campBandits + "), not the nearest area listing one", (bandits >= 0) && camp.ground().equals("Abandoned Camp") && mostBandits && (campBandits >= 5));

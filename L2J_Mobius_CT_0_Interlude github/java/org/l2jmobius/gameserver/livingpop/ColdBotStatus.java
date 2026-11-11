@@ -46,6 +46,15 @@ public final class ColdBotStatus
 		"S"
 	};
 
+	/**
+	 * @param grade a crystal grade ordinal (0 no grade, 1 D, up to 5 S)
+	 * @return its name as the gear view shows it ("none", "D" ... "S")
+	 */
+	public static String gradeName(int grade)
+	{
+		return GRADES[Math.max(0, Math.min(GRADES.length - 1, grade))];
+	}
+
 	private ColdBotStatus()
 	{
 	}
@@ -71,7 +80,7 @@ public final class ColdBotStatus
 	 * @param directorTarget the population director's current target level, or 0 when none
 	 * @param now the snapshot timestamp in epoch milliseconds
 	 * @param gearTierLevelStep levels per gear tier (0 leaves the gear level at 0, the starter gear)
-	 * @param equipment by bot id, the worn items as {slot, item name}; bots not in the map get none
+	 * @param equipment by bot id, the worn items as {slot, item name} or {slot, item name, grade}; bots not in the map get none
 	 * @param expToNext experience from a level to the next, for the progress percentage (null leaves it out)
 	 * @param maxLevel the level cap, where the progress reads 100
 	 * @return a JSON document string
@@ -202,7 +211,13 @@ public final class ColdBotStatus
 					{
 						sb.append(',');
 					}
-					sb.append("{\"slot\":").append(quote(worn.get(item)[0])).append(",\"item\":").append(quote(worn.get(item)[1])).append('}');
+					final String[] piece = worn.get(item);
+					sb.append("{\"slot\":").append(quote(piece[0])).append(",\"item\":").append(quote(piece[1]));
+					if ((piece.length > 2) && (piece[2] != null) && !piece[2].isEmpty())
+					{
+						sb.append(",\"grade\":").append(quote(piece[2]));
+					}
+					sb.append('}');
 				}
 				sb.append("],");
 			}

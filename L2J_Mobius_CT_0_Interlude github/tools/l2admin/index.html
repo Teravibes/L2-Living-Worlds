@@ -3901,11 +3901,11 @@ function lpClanGoalsHtml(c){
     '<div class="lp-row-sub">' + escapeHtml(new Date(Number(l.at)).toLocaleString()) + '</div></div></div>').join('') + '</div>' : '<p class="lp-muted">Nothing yet.</p>';
   return '<div class="lp-section"><h4>Goals</h4>' + list + '</div><div class="lp-section"><h4>Clan log</h4>' + lines + '</div>';
 }
-// Rankings: the top twenty of the shown bots by level (then progress into the level), adena, gear tier, or kills.
+// Rankings: the top twenty of the shown bots by level (then progress into the level), adena, gear grade, or kills.
 const LP_RANKS = {
   level: { label: "Level", value: b => Number(b.level) || 0, tie: b => Number(b.levelProgress) || 0, show: b => "Lv " + b.level },
   adena: { label: "Adena", value: b => Number(b.adena) || 0, tie: b => Number(b.level) || 0, show: b => (Number(b.adena) || 0).toLocaleString() + " adena" },
-  gear:  { label: "Gear", value: b => Number(b.gearTier) || 0, tie: b => Number(b.level) || 0, show: b => lpGear(b) },
+  gear:  { label: "Gear", value: b => lpGearScore(b), tie: b => Number(b.level) || 0, show: b => lpGear(b) },
   kills: { label: "Kills", value: b => Number(b.kills) || 0, tie: b => Number(b.level) || 0, show: b => (Number(b.kills) || 0).toLocaleString() + " kills" }
 };
 function lpRankingsHtml(bots){
@@ -4277,8 +4277,26 @@ function lpItemsHtml(items, empty){
   const sorted = items.slice().sort((a, b) => Number(b.count) - Number(a.count));
   return '<dl class="lp-kv lp-gear">' + sorted.map(i => '<dt>' + escapeHtml(String(i.item)) + '</dt><dd>' + lpNum(i.count) + '</dd>').join('') + '</dl>';
 }
-// Gear as the grade its owned tier reaches.
+// The gear a bot really wears, counted by grade ("Wears 7 D-grade, 4 no-grade pieces"). Bots buy gear one slot at a
+// time, so the old tier stays 0 for them; the tier line is kept only for a bot whose pieces carry no grade.
+const LP_GRADES = ["none", "D", "C", "B", "A", "S"];
+function lpWornGrades(b){
+  return Array.isArray(b.equipment) ? b.equipment.filter(w => w && LP_GRADES.includes(String(w.grade))) : [];
+}
+// For the Gear ranking: the average grade of the worn pieces (0 no grade to 5 S), or the grade of the owned tier.
+function lpGearScore(b){
+  const worn = lpWornGrades(b);
+  if (worn.length) return worn.reduce((sum, w) => sum + LP_GRADES.indexOf(String(w.grade)), 0) / worn.length;
+  return Math.max(0, LP_GRADES.indexOf(String(b.gearGrade)));
+}
 function lpGear(b){
+  const worn = lpWornGrades(b);
+  if (worn.length) {
+    const counts = {};
+    worn.forEach(w => { counts[w.grade] = (counts[w.grade] || 0) + 1; });
+    const parts = LP_GRADES.slice().reverse().filter(g => counts[g]).map(g => counts[g] + " " + (g === "none" ? "no-grade" : g + "-grade"));
+    return "Wears " + parts.join(", ") + (worn.length === 1 ? " piece" : " pieces");
+  }
   if (b.gearGrade == null) return b.gearTier != null ? "tier " + b.gearTier : "-";
   if (!Number(b.gearLevel)) return "Starter gear (tier " + (Number(b.gearTier) || 0) + ")";
   const grade = String(b.gearGrade) === "none" ? "No-grade" : String(b.gearGrade) + "-grade";

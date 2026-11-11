@@ -611,6 +611,12 @@ public class LivingPopulationTest
 		check("a hot bot lists what it wears", json.contains("\"equipment\":[{\"slot\":\"weapon\",\"item\":\"Sword of Revolution +3\"},{\"slot\":\"chest\",\"item\":\"Mithril \\\"Shirt\\\"\"}]"));
 		check("a cold bot lists no worn items", json.indexOf("\"equipment\"") == json.lastIndexOf("\"equipment\""));
 		check("the short render has starter gear", ColdBotStatus.render(java.util.List.of(cold), 0, 1L).contains("\"gearLevel\":0,\"gearGrade\":\"none\""));
+		// A worn piece with a grade carries it for the panel's gear line; one without (arrows) carries none.
+		final java.util.Map<Long, List<String[]>> graded = new java.util.HashMap<>();
+		graded.put(2L, java.util.List.<String[]> of(new String[] { "gloves", "Gauntlets", ColdBotStatus.gradeName(1) }, new String[] { "head", "Bronze Helmet", ColdBotStatus.gradeName(0) }, new String[] { "arrows", "Wooden Arrow" }));
+		final String gradedJson = ColdBotStatus.render(java.util.List.of(hot), 0, 1L, 10, graded, null, 80);
+		check("worn pieces carry their grade", gradedJson.contains("{\"slot\":\"gloves\",\"item\":\"Gauntlets\",\"grade\":\"D\"},{\"slot\":\"head\",\"item\":\"Bronze Helmet\",\"grade\":\"none\"},{\"slot\":\"arrows\",\"item\":\"Wooden Arrow\"}"));
+		check("grade names are clamped", ColdBotStatus.gradeName(-1).equals("none") && ColdBotStatus.gradeName(9).equals("S"));
 	}
 
 	private static void testDecisionLogToleratesBadJson()

@@ -50,6 +50,8 @@ import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
 import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.managers.PhantomBuffs;
 import org.l2jmobius.gameserver.managers.ZoneManager;
+import org.l2jmobius.gameserver.model.item.Armor;
+import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
@@ -425,7 +427,7 @@ public class HotColdHandoff
 	/**
 	 * What each hot bot's live character is wearing, for the monitoring snapshot. Read-only; a bot whose character is
 	 * still spawning is left out.
-	 * @return by bot id, the equipped items as {slot, item name with enchant}
+	 * @return by bot id, the equipped items as {slot, item name with enchant, grade}; items that are not gear have no grade
 	 */
 	public Map<Long, List<String[]>> hotEquipment()
 	{
@@ -441,7 +443,14 @@ public class HotColdHandoff
 			for (Item item : player.getInventory().getPaperdollItems())
 			{
 				final String name = item.getTemplate().getName() + ((item.getEnchantLevel() > 0) ? (" +" + item.getEnchantLevel()) : "");
-				items.add(new String[]
+				// Weapons, armor and jewelry carry their grade for the gear line; arrows and the like carry none.
+				final boolean gear = (item.getTemplate() instanceof Weapon) || (item.getTemplate() instanceof Armor);
+				items.add(gear ? new String[]
+				{
+					slotName(item.getTemplate().getBodyPart()),
+					name,
+					ColdBotStatus.gradeName(item.getTemplate().getCrystalType().ordinal())
+				} : new String[]
 				{
 					slotName(item.getTemplate().getBodyPart()),
 					name

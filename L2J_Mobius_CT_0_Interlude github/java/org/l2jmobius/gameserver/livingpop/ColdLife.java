@@ -5670,6 +5670,46 @@ public final class ColdLife
 	 */
 	public static LivingGear.Fit fitOf(GearShop shop, int classId, long botId, int level)
 	{
+		return HELD_GEAR.contains(botId) ? LivingGear.HELD : classFit(shop, classId, botId, level);
+	}
+
+	/** Bots whose gear is held for a test (the test-gear module): they keep what they wear until released. Not saved. */
+	private static final Set<Long> HELD_GEAR = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	/**
+	 * Holds or releases a bot's gear for a test: while held, every gear rule sees {@link LivingGear#HELD}, so the bot buys,
+	 * puts on and wishes for nothing; drops still go to its bag to be sold.
+	 * @param botId the bot
+	 * @param hold true to hold, false to release
+	 */
+	public static void holdGear(long botId, boolean hold)
+	{
+		if (hold)
+		{
+			HELD_GEAR.add(botId);
+		}
+		else
+		{
+			HELD_GEAR.remove(botId);
+		}
+	}
+
+	/** @return how many bots have their gear held */
+	public static int heldGear()
+	{
+		return HELD_GEAR.size();
+	}
+
+	/**
+	 * What the class wears, ignoring a test hold (see {@link #fitOf}).
+	 * @param shop the shop
+	 * @param classId the bot's class
+	 * @param botId the bot's id
+	 * @param level the bot's level
+	 * @return what it wears
+	 */
+	public static LivingGear.Fit classFit(GearShop shop, int classId, long botId, int level)
+	{
 		final int gearClass = ClassPath.gearClass(classId, botId);
 		LivingGear.Fit fit = shop.fit(gearClass);
 		final boolean early = ClassPath.dualWielder(gearClass) && (level < DUAL_WEAPON_LEVEL);
@@ -5797,9 +5837,9 @@ public final class ColdLife
 	private static String[] gearErrand(ColdBot bot, Town town, Context context)
 	{
 		final GearShop shop = context.gear();
-		if ((shop == null) || (town == null))
+		if ((shop == null) || (town == null) || HELD_GEAR.contains(bot.getId()))
 		{
-			return new String[3];
+			return new String[3]; // (its gear held for a test: no gear errand, a crafted piece included)
 		}
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Workshop made = context.workshop();
@@ -6133,9 +6173,9 @@ public final class ColdLife
 	private static boolean shopForCraftedGear(ColdBot bot, Town town, long now, Context context, List<DecisionLog.Event> events)
 	{
 		final Workshop workshop = context.workshop();
-		if ((workshop == null) || (workshop.gearParams() == null) || isMerchant(bot))
+		if ((workshop == null) || (workshop.gearParams() == null) || isMerchant(bot) || HELD_GEAR.contains(bot.getId()))
 		{
-			return false;
+			return false; // (a bot whose gear is held for a test takes no trip for a piece it could not wear)
 		}
 		final GearOrders.Order order = workshop.gearOrder(bot.getId());
 		if ((order == null) || (order.state() != GearOrders.State.READY) || (order.town() == null) || order.town().equals(town.name()))
@@ -6237,7 +6277,8 @@ public final class ColdLife
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
 		final Integer weapon = gear.get(LivingGear.Slot.WEAPON);
-		final int minutes = (weapon == null) ? 0 : shop.shadowMinutes(weapon);
+		// Its gear held for a test: the test kit's weapon neither wears out nor is sold (the rest of the visit already sees HELD).
+		final int minutes = ((weapon == null) || (fit == LivingGear.HELD)) ? 0 : shop.shadowMinutes(weapon);
 		if ((minutes > 0) && (bot.getShoppedAt() > 0) && LivingGear.wornOut(bot.getId(), now, now - bot.getShoppedAt(), minutes))
 		{
 			final LivingGear.Piece worn = shop.items().piece(weapon);
@@ -6253,7 +6294,7 @@ public final class ColdLife
 		long sold = 0;
 		long traded = 0; // of what it sold, what the town trader paid
 		final Integer held = gear.get(LivingGear.Slot.WEAPON);
-		if ((held != null) && shop.notPlayerWeapon(held))
+		if ((held != null) && (fit != LivingGear.HELD) && shop.notPlayerWeapon(held))
 		{
 			// Bought before the gear filter knew it was not player gear (FPC-357): sold, and the empty slot is shopped now.
 			gear.remove(LivingGear.Slot.WEAPON);

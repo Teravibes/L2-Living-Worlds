@@ -182,6 +182,7 @@ public class LivingTravelTest
 		testGearShopSafety();
 		testCouponWeapons();
 		testNotPlayerWeaponSold();
+		testHeldGearKept();
 		testGearTripBudget();
 		testDecisionGuardrails();
 		testBotStores();
@@ -3324,6 +3325,11 @@ public class LivingTravelTest
 			palusWeapons.addAll(ColdLife.fitOf(fits, 106, id, 30).weapons());
 		}
 		check("the Palus Knight line always keeps the sword for Sting", palusWeapons.equals(Set.of("SWORD")));
+		ColdLife.holdGear(7L, true);
+		final LivingGear.Piece helmet = new LivingGear.Piece(950, "Helmet", LivingGear.Kind.HEAD, 1, "HEAVY", false, false, false, 0, 0, 20, 0, 100L);
+		check("a held bot's gear rules see nothing that fits, not even a helmet", (ColdLife.fitOf(fits, 19, 7L, 30) == LivingGear.HELD) && !LivingGear.fits(helmet, LivingGear.HELD) && LivingGear.fits(helmet, ColdLife.classFit(fits, 19, 7L, 30)));
+		ColdLife.holdGear(7L, false);
+		check("a released bot fits its class again", ColdLife.fitOf(fits, 19, 7L, 30).equals(ColdLife.classFit(fits, 19, 7L, 30)) && (ColdLife.heldGear() == 0));
 		final Set<String> duelistEarly = new HashSet<>();
 		final Set<String> dancerEarly = new HashSet<>();
 		boolean later = true;
@@ -5407,6 +5413,8 @@ public class LivingTravelTest
 		{
 			check("the shipped armor table reads", false);
 		}
+		check("a bot whose gear is held for a test buys and wishes for nothing under the gear rules", GearRules.basket(new java.util.EnumMap<>(LivingGear.Slot.class), LivingGear.HELD, heavy, 12, 1_000_000L, ng, items, Set.of(), rules, GearRules.NO_TABLE, resale).isEmpty() && (GearRules.wish(new java.util.EnumMap<>(LivingGear.Slot.class), LivingGear.HELD, heavy, 12, 1_000_000L, ng, items, rules, GearRules.NO_TABLE, resale) == null));
+		check("a held bot stays held when a dropped chest of another armor type is weighed", GearRules.withArmor(LivingGear.HELD, "LIGHT") == LivingGear.HELD);
 		check("roles: a healer is held back by mana, a summoner by cooldowns, an archer by its bow", (GearRules.wearer(16, new LivingGear.Fit("MAGIC", Set.of(), true, true, 1), false).role() == GearRules.Role.HEALER) && GearRules.wearer(16, new LivingGear.Fit("MAGIC", Set.of(), true, true, 1), false).mpBound() && !GearRules.wearer(96, new LivingGear.Fit("MAGIC", Set.of(), true, true, 1), false).mpBound() && (GearRules.wearer(92, new LivingGear.Fit("LIGHT", Set.of("BOW"), false, false, 0), false).role() == GearRules.Role.BOW) && (GearRules.wearer(91, fighter, true).role() == GearRules.Role.TANK));
 		// The payback tiebreak: two swords the rules rank the same (same P.Atk); the one that earns its price back sooner wins, the cheaper without a valuation.
 		final Map<Integer, LivingGear.Piece> twin = new HashMap<>();
@@ -6101,6 +6109,109 @@ public class LivingTravelTest
 		ColdLife.advance(keeps, 0L, 0L, plain, keepLog);
 		runUntil(keeps, 0L, plain, keepLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
 		check("a player weapon is kept", keeps.getGear().contains("weapon:15"));
+	}
+
+	/** A bot whose gear is held for a test (the test-gear module) changes none of it: no dropped chest, no town visit. */
+	private static void testHeldGearKept() throws Exception
+	{
+		// A dropped D light chest the armor table ranks above its heavy one for its role (the cross-type path of the drops).
+		final Map<Integer, LivingGear.Piece> d = new HashMap<>(PIECES);
+		d.put(60, new LivingGear.Piece(60, "Heavy D Chest", LivingGear.Kind.CHEST, 1, "HEAVY", false, false, false, 0, 0, 40, 0, 5000L));
+		d.put(61, new LivingGear.Piece(61, "Light D Chest", LivingGear.Kind.CHEST, 1, "LIGHT", false, false, false, 0, 0, 35, 0, 5000L));
+		final GearRules.Armor table = GearRules.table(List.of("HEAVY D 61 100 100", "HEAVY D 60 80 80", "TANK D 61 100 100", "TANK D 60 80 80"), chest -> Set.of());
+		final ColdLife.Context base = gearContext();
+		final ColdLife.GearShop shop = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return d::get;
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return WARRIOR;
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return List.of();
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return true;
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return 10;
+			}
+
+			@Override
+			public GearRules.Armor armor()
+			{
+				return table;
+			}
+		};
+		final ColdLife.Context drops = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), null, level -> 0L, null, null, shop);
+		ColdLife.setGearRules(GearRules.Params.defaults());
+		try
+		{
+			final ColdBot free = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
+			free.setGear("weapon:13,chest:60");
+			ColdLife.findDrops(free, List.of(61), drops, new ArrayList<>());
+			check("a free bot puts on the dropped chest of the other armor type its role ranks higher", free.getGear().contains("chest:61"));
+			final ColdBot held = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
+			held.setGear("weapon:13,chest:60");
+			ColdLife.holdGear(held.getId(), true);
+			ColdLife.findDrops(held, List.of(61), drops, new ArrayList<>());
+			check("a held bot does not put it on", "weapon:13,chest:60".equals(held.getGear()));
+		}
+		finally
+		{
+			ColdLife.holdGear(1L, false);
+			ColdLife.setGearRules(null);
+		}
+
+		// In town for potions: a free bot sells a weapon now known not to be player gear (FPC-357); a held one keeps it.
+		final ColdLife.Context npcWeapon = gearContext(Set.of(15));
+		final ColdBot sells = bot(15, "Near Woods", 30_000L, 0L, 2L, 5000);
+		sells.setGear("weapon:15,chest:20,legs:21");
+		final List<DecisionLog.Event> sellLog = new ArrayList<>();
+		ColdLife.advance(sells, 0L, 0L, npcWeapon, sellLog);
+		runUntil(sells, 0L, npcWeapon, sellLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a free bot in town for potions sells the NPC weapon", !sells.getGear().contains("weapon:15"));
+		final ColdBot keeps = bot(15, "Near Woods", 30_000L, 0L, 2L, 5000);
+		keeps.setGear("weapon:15,chest:20,legs:21");
+		final ColdBot shadow = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
+		ColdLife.holdGear(keeps.getId(), true);
+		try
+		{
+			final List<DecisionLog.Event> keepLog = new ArrayList<>();
+			ColdLife.advance(keeps, 0L, 0L, npcWeapon, keepLog);
+			runUntil(keeps, 0L, npcWeapon, keepLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+			check("a held bot in town keeps it", (keeps.getShoppedAt() > 0L) && "weapon:15,chest:20,legs:21".equals(keeps.getGear()) && keepLog.stream().noneMatch(e -> e.text().startsWith("Sold its old")));
+
+			// A held bot's shadow weapon does not wear out on a town visit (the free one does: testShadowCoupons).
+			final ColdLife.Context coupons = couponContext(0L);
+			shadow.setGear("weapon:16,chest:20,legs:21");
+			shadow.setShoppedAt(1L);
+			ColdLife.holdGear(shadow.getId(), true);
+			final List<DecisionLog.Event> shadowLog = new ArrayList<>();
+			ColdLife.advance(shadow, 7_200_000L, 0L, coupons, shadowLog);
+			runUntil(shadow, 7_200_000L, coupons, shadowLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+			check("a held bot's shadow weapon does not wear out in town", (shadow.getShoppedAt() > 1L) && shadow.getGear().contains("weapon:16") && shadowLog.stream().noneMatch(e -> e.text().endsWith("wore out")));
+		}
+		finally
+		{
+			ColdLife.holdGear(1L, false);
+			ColdLife.holdGear(shadow.getId(), false); // a throw above must not leave the static hold behind
+		}
 	}
 
 	private static void testGearTripBudget() throws Exception

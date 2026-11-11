@@ -42,7 +42,9 @@ module is enabled.
   restocking in place is kept.
 - Gear per slot (`GearSlots`): each bot keeps its own weapon, shield, armor pieces and jewelry. In town it buys, after
   its supplies, the best piece per slot its class uses and can afford, from its town's merchants or (`GearTrade`) at
-  the reference price as if from another player, and sells what it replaced. It wears weapon and armor drops that are
+  the reference price as if from another player, and sells what it replaced. A bot saved before gear was kept per slot
+  converts once: its class's starter gear at gear tier 0, else a full set of the grade its tier reached (the shadow copy
+  of a C or B weapon from level 40). It wears weapon and armor drops that are
   better, and a good upgrade it can afford is worth a trip. A hot bot wears exactly the row's pieces.
 - Shadow weapons: from level 40 a cold bot no longer buys normal C and B grade weapons or wears the ones that drop (it sells them); it buys the shadow copy the weapon merchants sell through their multisell lists (about 85,000 to 94,000 adena for 300 minutes of wear; only the designs on those lists exist). They cannot be sold and wear out: at each town visit a shadow weapon has run out with a chance equal to the share of its life used since the last visit, and the bot buys a new one. Above level 60 the bot still takes the normal A grade weapon when it can afford one, and keeps buying B shadow weapons until then. Hot bots wear real shadow items, which the server wears out itself.
 - Class-aligned gear: every class change is a stable pick per bot, so a bot's whole path (first, second and third class) is settled at level 1. It buys weapon and armor for the last class of that path from the start, so a fighter bound for a dagger line carries daggers at level 1 and never wastes adena on a bow. A Human or Elven knight line tank rolls once, stable per bot, 50/50 between a one-handed sword and a one-handed blunt weapon (every knight line learns Sword Blunt Mastery, and Tribunal and Judgment take either). The Palus Knight line always takes the sword, because its Sting skill needs one. A fighter bound for dual swords (Duelist, Spectral Dancer) has none to buy before Dual Weapon Mastery at level 40, so until then a Human fighter rolls a one-handed sword or blunt with a shield like a tank, and a dark elf takes the sword and shield; both then switch to dual swords. A caster takes a two-handed weapon when it is a nuker, and a one-handed weapon with a shield when it is a healer or buffer.
@@ -482,6 +484,12 @@ its row, its character and everything the character owns are deleted for good. A
 and name both match, and only characters on the `living_population` account are deleted. `populationSize` lowers
 the target for this run so waves do not refill the gap; l2admin also writes it to `PopulationSize` so a restart
 keeps it.
+
+## Test gear for everyone (`TestGearAll`, testing only)
+
+Off, Auto or a grade. Every living bot wears a held test
+set (see the test-gear module's MODULE.md) with shots and arrows of its grade; with Auto it is dressed again at each
+new grade, and real players get their new grade's set when they level into it.
 
 ## Configuration (`config/module.ini`)
 

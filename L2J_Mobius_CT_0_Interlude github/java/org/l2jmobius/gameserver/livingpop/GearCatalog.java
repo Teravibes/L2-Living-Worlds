@@ -237,6 +237,27 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return ((piece != null) && piece.shadow()) ? ItemData.getInstance().getTemplate(itemId).getDuration() : 0;
 	}
 
+	/**
+	 * @param itemId a normal weapon
+	 * @return the shadow copy of it a weapon merchant sells, or 0 when none does
+	 */
+	public int shadowCopy(int itemId)
+	{
+		for (ShopList list : shopLists())
+		{
+			for (int id : list.prices().keySet())
+			{
+				final LivingGear.Piece piece = piece(id);
+				final ItemTemplate original = ((piece == null) || !piece.shadow()) ? null : shadowOriginal(piece);
+				if ((original != null) && (original.getId() == itemId))
+				{
+					return id;
+				}
+			}
+		}
+		return 0;
+	}
+
 	/** The shadow weapons each town's exchange gives, by town and coupon. */
 	private final Map<String, List<LivingGear.Piece>> _exchanges = new ConcurrentHashMap<>();
 
@@ -432,16 +453,52 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	 */
 	public Map<LivingGear.Slot, Integer> kit(int classId, int grade)
 	{
+		final LivingGear.Fit fit = fit(classId);
+		return kit(fit, grade, GearRules.wearer(classId, fit, ClassPath.tank(classId)));
+	}
+
+	/**
+	 * A full set of one grade for what a class wears: the best weapon of that grade, the armor the gear rules would pick
+	 * with an open purse (the chest the armor table ranks first for its role, the rest of that chest's set, the best
+	 * shield), and the best jewelry. Without the table, or at no grade, the armor is the best P.Def in every slot.
+	 * @param fit what it wears
+	 * @param grade the grade (0 to 5)
+	 * @param wearer its role for the armor table, or null for the best P.Def in every slot
+	 * @return the gear, empty while the item data is not ready
+	 */
+	public Map<LivingGear.Slot, Integer> kit(LivingGear.Fit fit, int grade, GearRules.Wearer wearer)
+	{
 		final List<LivingGear.Offer> pool = new ArrayList<>();
+		LivingGear.Piece weapon = null;
 		for (LivingGear.Piece piece : tradePool())
 		{
-			if (piece.grade() == grade)
+			if (piece.grade() != grade)
 			{
-				pool.add(new LivingGear.Offer(piece, 0L, true));
+				continue;
+			}
+			pool.add(new LivingGear.Offer(piece, 1L, true)); // a price above 0: the shopping rule skips free offers
+			if ((piece.kind() == LivingGear.Kind.WEAPON) && LivingGear.fits(piece, fit) && ((weapon == null) || (LivingGear.score(piece, fit) > LivingGear.score(weapon, fit))))
+			{
+				weapon = piece;
 			}
 		}
 		final Map<LivingGear.Slot, Integer> gear = new EnumMap<>(LivingGear.Slot.class);
-		LivingGear.shop(gear, fit(classId), 80, Long.MAX_VALUE, pool, this);
+		// The weapon is picked here: the shopping rule leaves normal C and B weapons to shadow ones from level 40, and
+		// shadow weapons are not in the trade pool, so a C or B set would come without one.
+		if (weapon != null)
+		{
+			gear.put(LivingGear.Slot.WEAPON, weapon.itemId());
+		}
+		if (wearer != null)
+		{
+			// The armor by the gear rules at the grade's first level, with the weapon and jewelry left alone; then the jewelry.
+			final java.util.EnumSet<LivingGear.Slot> notArmor = java.util.EnumSet.of(LivingGear.Slot.WEAPON, LivingGear.Slot.NECK, LivingGear.Slot.EAR1, LivingGear.Slot.EAR2, LivingGear.Slot.RING1, LivingGear.Slot.RING2);
+			GearRules.basket(gear, fit, wearer, LivingGear.gradeLevel(grade), Long.MAX_VALUE / 4L, pool, this, notArmor, new GearRules.Params(1.0, 0, 1.0, 3), ARMOR, id -> 0L);
+			final java.util.EnumSet<LivingGear.Slot> armorDone = java.util.EnumSet.complementOf(java.util.EnumSet.of(LivingGear.Slot.NECK, LivingGear.Slot.EAR1, LivingGear.Slot.EAR2, LivingGear.Slot.RING1, LivingGear.Slot.RING2));
+			LivingGear.shop(gear, GearRules.wornFit(gear, fit, wearer, LivingGear.gradeLevel(grade), this, ARMOR), 80, Long.MAX_VALUE, pool, this, armorDone);
+			return gear;
+		}
+		LivingGear.shop(gear, fit, 80, Long.MAX_VALUE, pool, this, java.util.EnumSet.of(LivingGear.Slot.WEAPON));
 		return gear;
 	}
 

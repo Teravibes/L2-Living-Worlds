@@ -20,9 +20,11 @@ package org.l2jmobius.gameserver.livingpop;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -42,6 +44,9 @@ import org.l2jmobius.gameserver.model.siege.SiegeClan;
 import org.l2jmobius.gameserver.model.siege.clanhalls.ClanHallSiegeEngine;
 import org.l2jmobius.gameserver.model.siege.clanhalls.SiegableHall;
 import org.l2jmobius.gameserver.model.zone.type.SiegeZone;
+import org.l2jmobius.gameserver.network.SystemMessageId;
+import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
+import org.l2jmobius.gameserver.util.Broadcast;
 
 /**
  * Living clans in the siegeable clan halls that end with a boss's death (Devastated Castle, Fortress of Resistance, Fortress of the Dead) and in the flag wars
@@ -52,7 +57,9 @@ import org.l2jmobius.gameserver.model.zone.type.SiegeZone;
  * boss, and the siege ends through the server's own end ({@link ClanHallSiegeEngine#endSiegeBy}), so the hall's owner is real. Hot bots (live characters) are
  * not fielded; real players are never fought on paper: a clan does not register for a hall a real clan is registered for or owns, and a siege with a real
  * clan or a real player in its zone is left alone.
- * shortcut: a hall's running paper siege is not saved over a restart (its members go back to hunting, the server's own siege timer ends the siege); upgrade as LivingSieges.save does.
+ * A paper siege under way is saved with the castle sieges (LivingPopulation-sieges.txt, {@link #encode} and {@link #restore}): its members stay held over a restart, and
+ * as the server does not resume a clan hall siege after a restart (it frees the hall and sets the next siege a week on), the paper result is then applied the way
+ * the server's own end would have (see {@link #settleAfterRestart}).
  * shortcut: a hall whose boss room cannot be read stays unread until a restart; upgrade by retrying after a day.
  * shortcut: a flag war is played as one round on paper (the owner's second round, with the doors, is not), and the clans do not hurt each other, only the rivals' warriors.
  * shortcut: the live fight (hot bots hitting the boss or the warriors, flags, the guards beyond the boss's room) is not built; upgrade by a hot siege behaviour in PhantomManager.
@@ -66,8 +73,8 @@ final class LivingHallSieges
 	{
 	}
 
-	/** A paper siege under way: the clans held, the clan that kills the boss (0 for none) and when the members come home. */
-	private record Run(int hallId, String hallName, long endAt, int winnerId, List<Held> held, String town)
+	/** A paper siege under way: the clans held, the clan that kills the boss (0 for none) and when the members come home; restored: taken back after a restart. */
+	private record Run(int hallId, String hallName, long endAt, int winnerId, List<Held> held, String town, boolean restored)
 	{
 	}
 
@@ -87,6 +94,93 @@ final class LivingHallSieges
 	private final Map<Integer, Long> _began = new HashMap<>(); // hall -> when a pass first saw its siege running (a hall may wait for night)
 	private final Map<Integer, Integer> _said = new HashMap<>(); // hall -> the registration it said real players hold (logged once per siege)
 	private long _nextCheck;
+	private boolean _dirty; // a paper siege began or ended since the last encode
+
+	/** @return whether a paper siege began or ended since the last {@link #encode} */
+	synchronized boolean dirty()
+	{
+		return _dirty;
+	}
+
+	/**
+	 * The paper sieges under way as text, appended to the castle sieges' file ({@link HallSieges#encodeRuns}). The fight numbers the end needs are kept
+	 * (supplies, wipes, death chance, experience), not the whole fight.
+	 * @return the lines, empty when no siege is under way
+	 */
+	synchronized String encode()
+	{
+		_dirty = false;
+		final List<HallSieges.SavedRun> runs = new ArrayList<>();
+		for (Run run : _runs.values())
+		{
+			final List<HallSieges.SavedHeld> held = new ArrayList<>();
+			for (Held h : run.held())
+			{
+				final List<Long> members = new ArrayList<>();
+				h.members().forEach(bot -> members.add(bot.getId()));
+				final RaidPlanner.Siege p = h.played();
+				held.add(new HallSieges.SavedHeld(h.clanId(), members, h.exp(), p.buffSeconds(), p.killSeconds(), p.lostSeconds(), p.deathChance(), p.wipes(), p.tankId()));
+			}
+			runs.add(new HallSieges.SavedRun(run.hallId(), run.hallName(), run.endAt(), run.winnerId(), run.town(), held));
+		}
+		return HallSieges.encodeRuns(runs);
+	}
+
+	/**
+	 * Takes back what {@link #encode} wrote: each siege with its members that are still SIEGING; a siege with no member left is dropped.
+	 * @param text the sieges file
+	 * @param bots all bots
+	 * @return the ids of the bots held again
+	 */
+	synchronized Set<Long> restore(String text, List<ColdBot> bots)
+	{
+		final Map<Long, ColdBot> byId = new HashMap<>();
+		for (ColdBot bot : bots)
+		{
+			byId.put(bot.getId(), bot);
+		}
+		final Set<Long> back = new HashSet<>();
+		int sieges = 0;
+		for (HallSieges.SavedRun saved : HallSieges.decodeRuns(text))
+		{
+			if (_runs.containsKey(saved.hallId()))
+			{
+				continue;
+			}
+			final List<Held> held = new ArrayList<>();
+			for (HallSieges.SavedHeld h : saved.held())
+			{
+				final List<ColdBot> members = new ArrayList<>();
+				for (long id : h.members())
+				{
+					final ColdBot bot = byId.get(id);
+					if ((bot != null) && ColdLife.SIEGING.equals(bot.getActivity()))
+					{
+						members.add(bot);
+					}
+				}
+				if (!members.isEmpty())
+				{
+					held.add(new Held(h.clanId(), members, new RaidPlanner.Siege(List.of(), 0.0, h.killSeconds(), 0.0, h.wipes(), h.lostSeconds(), h.deathChance(), h.buffSeconds(), 0.0, 0, h.tankId()), h.exp()));
+				}
+			}
+			if (held.isEmpty())
+			{
+				continue;
+			}
+			_runs.put(saved.hallId(), new Run(saved.hallId(), saved.hallName(), saved.endAt(), saved.winnerId(), held, saved.town(), true));
+			sieges++;
+			for (Held h : held)
+			{
+				h.members().forEach(bot -> back.add(bot.getId()));
+			}
+		}
+		if (sieges > 0)
+		{
+			LOGGER.info("LivingPopulation: resumed " + sieges + " clan hall siege(s) under way with " + back.size() + " members.");
+		}
+		return back;
+	}
 
 	/** @return whether the bot is held at a hall by a paper siege */
 	synchronized boolean busy(long botId)
@@ -115,9 +209,10 @@ final class LivingHallSieges
 			if (now >= run.endAt())
 			{
 				_runs.remove(run.hallId());
+				_dirty = true;
 				try
 				{
-					finish(run, now, life, host, random);
+					finish(run, now, book, life, host, random);
 				}
 				catch (Exception e)
 				{
@@ -366,22 +461,31 @@ final class LivingHallSieges
 			held.add(new Held(clan.getId(), side.bots(), played.get(i), LivingSieges.exp(side.bots(), played.get(i), targets.get(i))));
 			LOGGER.info("LivingPopulation: clan " + clan.getName() + " storms " + hall.getName() + " with " + side.bots().size() + " (win chance on paper " + Math.round(played.get(i).winChance() * 100.0) + "%).");
 		}
-		_runs.put(hall.getId(), new Run(hall.getId(), hall.getName(), endAt, winnerId, held, town.name()));
+		_runs.put(hall.getId(), new Run(hall.getId(), hall.getName(), endAt, winnerId, held, town.name(), false));
+		_dirty = true;
 	}
 
 	/** Ends the paper siege: the server's own end with the clan that killed the boss, then the members go home (the fallen die, the winners at their death chance). */
-	private void finish(Run run, long now, ColdLife.Context life, RaidDirector.Host host, Random random)
+	private void finish(Run run, long now, ClanRules.Book book, ColdLife.Context life, RaidDirector.Host host, Random random)
 	{
 		final SiegableHall hall = CHSiegeManager.getInstance().getSiegableHall(run.hallId());
 		final ClanHallSiegeEngine engine = (hall == null) ? null : hall.getSiege();
 		final Clan winner = (run.winnerId() == 0) ? null : ClanTable.getInstance().getClan(run.winnerId());
+		final boolean running = (engine != null) && hall.isInSiege();
 		// A siege that ended meanwhile, a winner that took another hall or a castle meanwhile (the old owner keeps its hideout id when the hall is freed for the siege), or a real player who came in: the clans turn back with no fight.
-		final boolean gone = (engine == null) || !hall.isInSiege() || ((run.winnerId() != 0) && ((winner == null) || ((winner.getHideoutId() != 0) && (winner.getHideoutId() != run.hallId())) || (winner.getCastleId() != 0))) || realPlayerIn(hall);
+		// A siege taken back after a restart is not running (the server does not resume one): its paper result is applied unless a real clan holds the hall now.
+		final boolean badWinner = (run.winnerId() != 0) && ((winner == null) || ((winner.getHideoutId() != 0) && (winner.getHideoutId() != run.hallId())) || (winner.getCastleId() != 0));
+		final boolean realOwner = (hall != null) && (hall.getOwnerId() != 0) && (book.get(hall.getOwnerId()) == null);
+		final boolean gone = (engine == null) || (!running && (!run.restored() || realOwner)) || badWinner || realPlayerIn(hall);
 		boolean taken = false;
-		if (!gone)
+		if (!gone && running)
 		{
 			engine.endSiegeBy(winner); // the server's own end; null is a draw
 			taken = (winner != null) && (hall.getOwnerId() == winner.getId());
+		}
+		else if (!gone)
+		{
+			taken = settleAfterRestart(hall, engine, run, winner);
 		}
 		LOGGER.info("LivingPopulation: the siege of " + run.hallName() + ": " + (gone ? "called off" : taken ? ("taken by the clan " + winner.getName()) : "ended in a draw") + ".");
 		final Town town = life.catalog().town(run.town());
@@ -424,6 +528,59 @@ final class LivingHallSieges
 				}
 			}
 		}
+	}
+
+	/**
+	 * A paper siege taken back after a restart, whose siege the server dropped: the hall goes as the server's own end would have given it. A flag war or Rainbow
+	 * Springs frees its owner at the end whatever the result (its end takes the hall from the owner before giving it); a boss hall was freed when its siege was
+	 * prepared. The winner gets the hall and the server says so; the clans' registrations were spent on this siege, so they leave the list.
+	 * @return whether the winner holds the hall now
+	 */
+	private static boolean settleAfterRestart(SiegableHall hall, ClanHallSiegeEngine engine, Run run, Clan winner)
+	{
+		final boolean freesOwner = HallSieges.flagWar(hall.getId()) || HallSieges.game(hall.getId());
+		if ((hall.getOwnerId() != 0) && ((winner == null) ? freesOwner : (hall.getOwnerId() != winner.getId())))
+		{
+			final Clan owner = ClanTable.getInstance().getClan(hall.getOwnerId());
+			if (owner != null)
+			{
+				owner.setHideoutId(0);
+			}
+			hall.free();
+		}
+		boolean taken = false;
+		if (winner != null)
+		{
+			if (hall.getOwnerId() == 0)
+			{
+				hall.setOwner(winner); // also the winner's hideout id, and the row
+			}
+			taken = hall.getOwnerId() == winner.getId();
+		}
+		for (Clan clan : ClanTable.getInstance().getClans())
+		{
+			if ((clan.getHideoutId() == hall.getId()) && (clan.getId() != hall.getOwnerId()))
+			{
+				clan.setHideoutId(0);
+			}
+		}
+		for (Held held : run.held())
+		{
+			engine.unregisterLiving(held.clanId());
+		}
+		final SystemMessage msg;
+		if (taken)
+		{
+			msg = new SystemMessage(SystemMessageId.CLAN_S1_IS_VICTORIOUS_OVER_S2_S_CASTLE_SIEGE);
+			msg.addString(winner.getName());
+		}
+		else
+		{
+			msg = new SystemMessage(SystemMessageId.THE_SIEGE_OF_S1_HAS_ENDED_IN_A_DRAW);
+		}
+		msg.addString(hall.getName());
+		Broadcast.toAllOnlinePlayers(msg);
+		return taken;
 	}
 
 	/** @return the side's fight against the boss's room, under the hall's siege length (the castle's siege length does not apply) */

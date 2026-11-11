@@ -418,4 +418,113 @@ public final class HallSieges
 		}
 		return (best == null) ? 0 : best.clanId();
 	}
+
+	/**
+	 * A clan held at a paper hall siege, as saved: its members, their experience shares {exp on a win, SP on a win, exp on a loss, SP on a loss}, and the fight
+	 * numbers the siege's end needs.
+	 */
+	public record SavedHeld(int clanId, List<Long> members, Map<Long, long[]> exp, double buffSeconds, double killSeconds, double lostSeconds, double deathChance, int wipes, long tankId)
+	{
+	}
+
+	/** A paper hall siege under way, as saved: the hall, when its members come home, the clan that takes it (0: a draw), their town, and the clans held. */
+	public record SavedRun(int hallId, String hallName, long endAt, int winnerId, String town, List<SavedHeld> held)
+	{
+	}
+
+	/** @return the sieges as text: a "hall" line per siege and a "hallheld" line per clan, tab separated (appended to the castle sieges' file) */
+	public static String encodeRuns(List<SavedRun> runs)
+	{
+		final StringBuilder out = new StringBuilder();
+		for (SavedRun run : runs)
+		{
+			out.append(String.join("\t", "hall", String.valueOf(run.hallId()), clean(run.hallName()), String.valueOf(run.endAt()), String.valueOf(run.winnerId()), clean(run.town()))).append('\n');
+			for (SavedHeld held : run.held())
+			{
+				final StringBuilder members = new StringBuilder();
+				for (long id : held.members())
+				{
+					members.append((members.length() == 0) ? "" : ",").append(id);
+				}
+				final StringBuilder exp = new StringBuilder();
+				for (Map.Entry<Long, long[]> e : held.exp().entrySet())
+				{
+					exp.append((exp.length() == 0) ? "" : ",").append(e.getKey());
+					for (long v : e.getValue())
+					{
+						exp.append(':').append(v);
+					}
+				}
+				out.append(String.join("\t", "hallheld", String.valueOf(run.hallId()), String.valueOf(held.clanId()), members.toString(), exp.toString(), String.valueOf(held.buffSeconds()), String.valueOf(held.killSeconds()), String.valueOf(held.lostSeconds()), String.valueOf(held.deathChance()), String.valueOf(held.wipes()), String.valueOf(held.tankId()))).append('\n');
+			}
+		}
+		return out.toString();
+	}
+
+	/**
+	 * @param text what {@link #encodeRuns} wrote, among other lines (skipped)
+	 * @return the sieges in file order; a line that does not read costs that siege or that clan, never the rest; a siege with no clan line has no clans
+	 */
+	public static List<SavedRun> decodeRuns(String text)
+	{
+		final Map<Integer, String[]> heads = new LinkedHashMap<>();
+		final Map<Integer, List<SavedHeld>> helds = new LinkedHashMap<>();
+		for (String line : text.split("\n"))
+		{
+			final String[] f = line.split("\t", -1);
+			try
+			{
+				if (f[0].equals("hall") && (f.length == 6))
+				{
+					Long.parseLong(f[3]);
+					Integer.parseInt(f[4]);
+					heads.put(Integer.parseInt(f[1]), f);
+				}
+				else if (f[0].equals("hallheld") && (f.length == 11))
+				{
+					final List<Long> members = new ArrayList<>();
+					for (String id : f[3].split(","))
+					{
+						if (!id.isEmpty())
+						{
+							members.add(Long.parseLong(id));
+						}
+					}
+					final Map<Long, long[]> exp = new LinkedHashMap<>();
+					for (String entry : f[4].split(","))
+					{
+						if (!entry.isEmpty())
+						{
+							final String[] kv = entry.split(":");
+							exp.put(Long.parseLong(kv[0]), new long[]
+							{
+								Long.parseLong(kv[1]),
+								Long.parseLong(kv[2]),
+								Long.parseLong(kv[3]),
+								Long.parseLong(kv[4])
+							});
+						}
+					}
+					final SavedHeld held = new SavedHeld(Integer.parseInt(f[2]), members, exp, Double.parseDouble(f[5]), Double.parseDouble(f[6]), Double.parseDouble(f[7]), Double.parseDouble(f[8]), Integer.parseInt(f[9]), Long.parseLong(f[10]));
+					helds.computeIfAbsent(Integer.parseInt(f[1]), k -> new ArrayList<>()).add(held);
+				}
+			}
+			catch (RuntimeException e)
+			{
+				// a damaged line costs that siege or that clan, never the rest
+			}
+		}
+		final List<SavedRun> runs = new ArrayList<>();
+		for (Map.Entry<Integer, String[]> head : heads.entrySet())
+		{
+			final String[] f = head.getValue();
+			runs.add(new SavedRun(head.getKey(), f[2], Long.parseLong(f[3]), Integer.parseInt(f[4]), f[5], helds.getOrDefault(head.getKey(), new ArrayList<>())));
+		}
+		return runs;
+	}
+
+	private static String clean(String text)
+	{
+		return (text == null) ? "" : text.replace('\t', ' ').replace('\n', ' ');
+	}
 }

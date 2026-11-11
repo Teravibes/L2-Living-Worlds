@@ -142,6 +142,7 @@ public class LivingTravelTest
 		testSaleReservationsAndAmmo();
 		testSmoothedHuntRates();
 		testClanCastleRules();
+		testHallSiegeSave();
 		testCatalogParse();
 		testColdCursed();
 		testGearSources();
@@ -10410,6 +10411,33 @@ public class LivingTravelTest
 		check("buffs are on before a death", ColdLife.activeNewbieBuffs(inGuide, until - 1L).length == 3);
 		inGuide.setNewbieBuff(0L, 0);
 		check("and gone after one", ColdLife.activeNewbieBuffs(inGuide, until - 1L).length == 0);
+	}
+
+	/** A clan hall paper siege under way is saved with the castle sieges and read back after a restart (HallSieges.encodeRuns / decodeRuns). */
+	private static void testHallSiegeSave()
+	{
+		final Map<Long, long[]> exp = new java.util.LinkedHashMap<>();
+		exp.put(501L, new long[]
+		{
+			10L,
+			2L,
+			0L,
+			0L
+		});
+		final HallSieges.SavedRun run = new HallSieges.SavedRun(35, "Bandit\tStronghold", 123456L, 268, "Oren", List.of(new HallSieges.SavedHeld(268, List.of(501L, 502L), exp, 30.0, 120.5, 0.0, 0.25, 1, 501L), new HallSieges.SavedHeld(270, List.of(503L), new HashMap<>(), 1.0, 2.0, 3.0, 0.5, 0, 0L)));
+		final HallSieges.SavedRun draw = new HallSieges.SavedRun(21, "Fortress of Resistance", 99L, 0, "Dion", List.of());
+		final String text = "strength\t5\t0.5\n" + HallSieges.encodeRuns(List.of(run, draw)) + "hallheld\t35\tbroken\nhall\tx\n";
+		final List<HallSieges.SavedRun> back = HallSieges.decodeRuns(text);
+		check("hall siege save: both sieges read back, damaged lines skipped", back.size() == 2);
+		final HallSieges.SavedRun r = back.get(0);
+		check("hall siege save: the siege's head", (r.hallId() == 35) && r.hallName().equals("Bandit Stronghold") && (r.endAt() == 123456L) && (r.winnerId() == 268) && r.town().equals("Oren"));
+		check("hall siege save: its two clans", (r.held().size() == 2) && r.held().get(0).members().equals(List.of(501L, 502L)) && r.held().get(1).members().equals(List.of(503L)));
+		final HallSieges.SavedHeld h = r.held().get(0);
+		check("hall siege save: the fight numbers", (h.clanId() == 268) && (h.buffSeconds() == 30.0) && (h.killSeconds() == 120.5) && (h.lostSeconds() == 0.0) && (h.deathChance() == 0.25) && (h.wipes() == 1) && (h.tankId() == 501L));
+		check("hall siege save: the experience shares", java.util.Arrays.equals(h.exp().get(501L), new long[] { 10L, 2L, 0L, 0L }) && r.held().get(1).exp().isEmpty());
+		check("hall siege save: a draw with no clan line has none", (back.get(1).winnerId() == 0) && back.get(1).held().isEmpty());
+		check("hall siege save: the castle sieges do not read the hall lines", ClanRules.decodeSieges(text).assaults().isEmpty() && (ClanRules.decodeSieges(text).strength().size() == 1));
+		check("hall siege save: written again the same", HallSieges.encodeRuns(back).equals(HallSieges.encodeRuns(List.of(new HallSieges.SavedRun(35, "Bandit Stronghold", 123456L, 268, "Oren", run.held()), draw))));
 	}
 
 	private static void check(String label, boolean condition)

@@ -202,7 +202,24 @@ public final class LivingSieges
 	/** @return whether something to save changed since the last {@link #save} */
 	public synchronized boolean dirty()
 	{
-		return _dirty;
+		return _dirty || _halls.dirty();
+	}
+
+	/** @return the clan hall paper sieges under way as lines for the same file, after {@link ClanRules#encodeSieges} of {@link #save} */
+	public synchronized String saveHalls()
+	{
+		return _halls.encode();
+	}
+
+	/**
+	 * Takes back the clan hall paper sieges {@link #saveHalls} wrote, with their members still SIEGING.
+	 * @param text the sieges file
+	 * @param bots all bots
+	 * @return the ids of the bots held by a clan hall siege again
+	 */
+	public synchronized Set<Long> restoreHalls(String text, List<ColdBot> bots)
+	{
+		return _halls.restore(text, bots);
 	}
 
 	/** @return the sieges under way and the paper chances, to save */

@@ -13198,7 +13198,9 @@ public class LivingPopulationManager
 			{
 				if (Files.exists(siegesFile()))
 				{
-					held.addAll(sieges.restore(ClanRules.decodeSieges(Files.readString(siegesFile(), StandardCharsets.UTF_8)), _bots));
+					final String text = Files.readString(siegesFile(), StandardCharsets.UTF_8);
+					held.addAll(sieges.restore(ClanRules.decodeSieges(text), _bots));
+					held.addAll(sieges.restoreHalls(text, _bots)); // the clan hall sieges under way (LivingHallSieges), in the same file
 				}
 			}
 			catch (Exception e)
@@ -13344,7 +13346,7 @@ public class LivingPopulationManager
 			final LivingSieges sieges = _sieges;
 			if (sieges != null)
 			{
-				writeAtomic(siegesFile(), ClanRules.encodeSieges(sieges.save()));
+				writeAtomic(siegesFile(), ClanRules.encodeSieges(sieges.save()) + sieges.saveHalls());
 			}
 		}
 		catch (Exception e)

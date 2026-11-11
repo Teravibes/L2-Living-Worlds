@@ -49,6 +49,15 @@ game/modules/test-gear/module.json
 game/modules/test-gear/MODULE.md
 game/modules/test-gear/config/module.ini
 game/modules/test-gear/scripts/TestGearModule.java
+# Castles, clan halls, Olympiad and noblesse: the clan hall siege scripts (flag wars start and end, registration fixes,
+# Fortress of the Dead start time, Rainbow Springs) and the Living Population module version. The module files above
+# (module.ini, MODULE.md, LivingPopulationModule.java, side_quests.tsv) carry the new switches too.
+game/modules/living-population/module.json
+game/data/scripts/conquerablehalls/BanditStronghold/BanditStronghold.java
+game/data/scripts/conquerablehalls/WildBeastReserve/WildBeastReserve.java
+game/data/scripts/conquerablehalls/RainbowSpringsChateau/RainbowSpringsChateau.java
+game/data/scripts/conquerablehalls/FortressOfTheDead/FortressOfTheDead.java
+game/data/scripts/conquerablehalls/FortressOfResistance/FortressOfResistance.java
 #
 # ---- previous release: v0.4.3 (kept so a tester one release behind catches up) ----
 # Armor ranking by role for bot gear. The other v0.4.3 files (zones.xml, the module files, l2admin) are listed above.

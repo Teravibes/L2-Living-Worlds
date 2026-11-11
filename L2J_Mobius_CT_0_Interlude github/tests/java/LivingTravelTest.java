@@ -4271,7 +4271,10 @@ public class LivingTravelTest
 		runner.setQuestRun(new ColdQuest.State(List.of(403), Math.max(0, bandits), new HashMap<>(Map.of(1181, 1, 1182, 1))).encode());
 		final ZoneCatalog.Point questHome = ColdLife.questHome(runner, camp, actual, shipped);
 		final ZoneCatalog.Point bandit = rogue.tasks().get(Math.max(0, bandits)).ground().at();
-		check("the Rogue's quest home is the Abandoned Camp (" + camp.name() + ") spot nearest the Cat's Eye Bandits, within its hunt radius", (bandits >= 0) && (questHome != null) && camp.spots().stream().allMatch(spot -> spot.distance(bandit) >= questHome.distance(bandit)) && (questHome.distance(bandit) <= org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_HUNT_RADIUS));
+		final int campBandits = camp.monsters().stream().filter(m -> m.npcId() == 27038).mapToInt(ZoneCatalog.Monster::count).sum();
+		final boolean mostBandits = shipped.groundOf(camp.ground()).stream().allMatch(part -> part.monsters().stream().filter(m -> m.npcId() == 27038).mapToInt(ZoneCatalog.Monster::count).sum() <= campBandits);
+		check("the Rogue's bandit hunt maps to the Abandoned Camp area holding the most Cat's Eye Bandits (" + camp.name() + ", " + campBandits + "), not the nearest area listing one", (bandits >= 0) && camp.ground().equals("Abandoned Camp") && mostBandits && (campBandits >= 5));
+		check("the Rogue's quest home is that area's spot nearest the bandits' ground", (questHome != null) && camp.spots().stream().allMatch(spot -> spot.distance(bandit) >= questHome.distance(bandit)));
 		runner.setQuestSkipAt(1L);
 		check("and none while the quest runs on the timer", ColdLife.questHome(runner, camp, actual, shipped) == null);
 		check("the 28 quests the generator marks run are all walked", (actual.planned().size() == 28) && actual.planned().containsAll(Set.of(401, 402, 211, 212, 217, 218, 222, 228)));

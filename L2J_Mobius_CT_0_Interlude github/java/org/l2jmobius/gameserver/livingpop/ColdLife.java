@@ -5107,7 +5107,8 @@ public final class ColdLife
 
 	/**
 	 * Whether a quest hunt's kills are drawn from its ground's mix instead of counted from real kills: the script spawns the monsters at the bot's feet ('H'),
-	 * or the zone nearest their spawns does not reach them (none of them live there, or its nearest spot is beyond the hunt radius from the spawns).
+	 * or the zone nearest their spawns does not reach them (none of them live there, or it holds under half of their spawns and its nearest spot is beyond the hunt
+	 * radius from the ground's point, which is one of the spawns).
 	 * shortcut: the walk out to spawns away from every zone is not modelled, upgrade by giving such hunts a spot of their own at the spawns.
 	 * @param task a quest hunt
 	 * @param catalog the zones
@@ -5124,6 +5125,13 @@ public final class ColdLife
 		if ((zone == null) || zone.monsters().stream().noneMatch(m -> ground.counts().containsKey(m.npcId())))
 		{
 			return true;
+		}
+		// The ground's point is one of its spawns, not their middle: an area holding at least half of the spawns reaches them however far that one lies.
+		final int total = ground.counts().values().stream().mapToInt(Integer::intValue).sum();
+		final int held = zone.monsters().stream().filter(m -> ground.counts().containsKey(m.npcId())).mapToInt(m -> Math.max(1, m.count())).sum();
+		if ((total > 0) && ((held * 2) >= total))
+		{
+			return false;
 		}
 		return zone.spots().stream().mapToDouble(spot -> spot.distance(ground.at())).min().orElse(Double.MAX_VALUE) > org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_HUNT_RADIUS;
 	}

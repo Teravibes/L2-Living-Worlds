@@ -992,11 +992,18 @@ public final class ColdQuest
 
 	/** How far from the ground a zone that lists its monsters may be and still be where they are fought (the quest tool's own HUNT_RADIUS). */
 	private static final double LISTED_REACH = 30_000;
+	/**
+	 * How much farther than the nearest zone that lists the ground's monsters another such zone may be and still be preferred for holding more of them:
+	 * a split ground's nearest area can hold one spawn of the quest monster while the area beside it holds ten.
+	 */
+	private static final double HOLDER_SLACK = 6_000;
 
 	/**
 	 * @param catalog the catalog
 	 * @param ground the hunt's ground
-	 * @return the nearest hunting zone that lists one of the ground's monsters when one lies within {@link #LISTED_REACH} (a split ground's nearest part may not list them while a sibling part, or a ground that grew closer, does), else the nearest zone (the walk to the real spawns is not modelled); null for a ground on the spot
+	 * @return among the hunting zones that list the ground's monsters within {@link #LISTED_REACH} (on the same land), the one holding the most spawns of them
+	 *         no more than {@link #HOLDER_SLACK} farther than the nearest such zone (a split ground's nearest part may hold one of them while a sibling part holds
+	 *         many); else the nearest zone (the walk to the real spawns is not modelled); null for a ground on the spot
 	 */
 	public static ZoneCatalog.Zone zoneOf(ZoneCatalog catalog, Ground ground)
 	{
@@ -1006,11 +1013,20 @@ public final class ColdQuest
 		}
 		ZoneCatalog.Zone best = null;
 		double bestDistance = Double.MAX_VALUE;
-		ZoneCatalog.Zone holder = null;
-		double holderDistance = Double.MAX_VALUE;
+		final List<ZoneCatalog.Zone> holders = new ArrayList<>();
+		final List<double[]> held = new ArrayList<>(); // per holder: its nearest spot's distance, the spawns of the ground's monsters it lists
+		double nearestHolder = Double.MAX_VALUE;
 		for (ZoneCatalog.Zone zone : catalog.zones())
 		{
-			final boolean lists = catalog.monsterIds(zone).stream().anyMatch(ground.counts()::containsKey);
+			int spawns = 0;
+			for (ZoneCatalog.Monster monster : zone.monsters())
+			{
+				if (ground.counts().containsKey(monster.npcId()))
+				{
+					spawns += Math.max(1, monster.count());
+				}
+			}
+			double reach = Double.MAX_VALUE;
 			for (Point spot : zone.spots())
 			{
 				final double d = spot.distance(ground.at());
@@ -1019,13 +1035,29 @@ public final class ColdQuest
 					best = zone;
 					bestDistance = d;
 				}
-				if (lists && (d < holderDistance) && catalog.sameLand(spot, ground.at())) // not across water
+				if ((spawns > 0) && (d < reach) && catalog.sameLand(spot, ground.at())) // not across water
 				{
-					holder = zone;
-					holderDistance = d;
+					reach = d;
 				}
 			}
+			if (reach <= LISTED_REACH)
+			{
+				holders.add(zone);
+				held.add(new double[] { reach, spawns });
+				nearestHolder = Math.min(nearestHolder, reach);
+			}
 		}
-		return ((holder != null) && (holderDistance <= LISTED_REACH)) ? holder : best;
+		ZoneCatalog.Zone holder = null;
+		double[] top = null;
+		for (int i = 0; i < holders.size(); i++)
+		{
+			final double[] h = held.get(i);
+			if ((h[0] <= (nearestHolder + HOLDER_SLACK)) && ((top == null) || (h[1] > top[1]) || ((h[1] == top[1]) && (h[0] < top[0]))))
+			{
+				holder = holders.get(i);
+				top = h;
+			}
+		}
+		return (holder != null) ? holder : best;
 	}
 }

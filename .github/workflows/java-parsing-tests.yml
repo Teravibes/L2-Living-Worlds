@@ -158,6 +158,11 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/GearSources.java" \
             "java/org/l2jmobius/gameserver/livingpop/SupplyPlanner.java" \
             "java/org/l2jmobius/gameserver/livingpop/GoalPlanner.java" \
+            "java/org/l2jmobius/gameserver/livingpop/SevenSignsRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/FestivalRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/FestivalDirector.java" \
+            "java/org/l2jmobius/gameserver/livingpop/MammonRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/StrifeContest.java" \
             "java/org/l2jmobius/gameserver/livingpop/ZoneChooser.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotMounts.java" \
             "java/org/l2jmobius/gameserver/livingpop/TravelLeg.java" \
@@ -210,6 +215,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/Crystallizer.java" \
             "java/org/l2jmobius/gameserver/livingpop/GoalRoute.java" \
             "java/org/l2jmobius/gameserver/livingpop/WantedList.java" \
+            "java/org/l2jmobius/gameserver/livingpop/RecipeGoals.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/TownWalks.java" \
             "java/org/l2jmobius/gameserver/livingpop/TownErrands.java" \

@@ -3803,6 +3803,7 @@ public class PhantomManager implements IXmlReader
 		{
 			phantom.standUp();
 		}
+		phantom.setIn7sDungeon(false); // a dungeon arrival sets it again
 		phantom.getAI().setIntention(Intention.IDLE);
 		phantom.teleToLocation(x, y, GeoEngine.getInstance().getHeight(x, y, z));
 		// A clientless character stays removed from the world until this runs: stock teleToLocation only finishes the

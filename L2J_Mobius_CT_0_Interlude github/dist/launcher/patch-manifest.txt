@@ -126,6 +126,8 @@ game/data/scripts/handlers/skill/effects/EnergyDamage.java
 game/modules/living-population/data/zones.xml
 game/modules/living-population/data/zone_combat.tsv
 game/modules/living-population/data/quest_places.xml
+game/modules/living-population/data/recipe_goals.tsv
+game/data/scripts/handlers/bypass/npc/Festival.java
 # Test gear module (off by default).
 game/modules/test-gear/module.json
 game/modules/test-gear/MODULE.md

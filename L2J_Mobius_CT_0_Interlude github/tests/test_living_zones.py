@@ -134,7 +134,7 @@ class LivingZonesTest(unittest.TestCase):
             self.assertFalse(npcs & zones[zone][4], zone + " lists a monster quest_places.xml adds to it")
         islands = reach.islands_of((data / "zones.xml").read_text(encoding="utf-8"))
         for name, zone in zones.items():
-            self.assertEqual(len({reach.island_at(islands, x, y) for x, y in zone[5]}), 1, name + " has spots on more than one land")
+            self.assertEqual(len({reach.island_at(islands, x, y, z) for x, y, z in zone[6]}), 1, name + " has spots on more than one land")
         # A quest monster is hunted where it spawns: every monster a zone lists for a quest has a spawn within 6000 of a spot of that zone.
         spawns = {}
         for npc_id, x, y, _z, _count in tool.load_spawns(tool.load_npcs()):

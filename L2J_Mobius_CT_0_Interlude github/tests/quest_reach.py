@@ -21,22 +21,23 @@ def last_level(zone):
 
 
 def islands_of(zones_xml):
-    return [tuple(int(i.get(k)) for k in ("minX", "maxX", "minY", "maxY")) for i in ET.fromstring(zones_xml).iter("island")]
+    big = 1 << 31
+    return [tuple(int(i.get(k)) for k in ("minX", "maxX", "minY", "maxY")) + (int(i.get("minZ") or -big), int(i.get("maxZ") or big)) for i in ET.fromstring(zones_xml).iter("island")]
 
 
-def island_at(islands, x, y):
-    """The first island box holding the point, else -1 (the mainland), as ZoneCatalog.islandAt."""
-    for n, (x0, x1, y0, y1) in enumerate(islands):
-        if x0 <= x <= x1 and y0 <= y <= y1:
+def island_at(islands, x, y, z=0):
+    """The first island box holding the point, else -1 (the mainland), as ZoneCatalog.islandAt (a dungeon's box is a band in z too)."""
+    for n, (x0, x1, y0, y1, z0, z1) in enumerate(islands):
+        if x0 <= x <= x1 and y0 <= y <= y1 and z0 <= z <= z1:
             return n
     return -1
 
 
 def zones_of(zones_xml):
-    """name -> (ground, minLevel, lastLevel, starterRace or None, listed monster ids, spots)."""
+    """name -> (ground, minLevel, lastLevel, starterRace or None, listed monster ids, spots as (x, y), spots as (x, y, z))."""
     out = {}
     for z in ET.fromstring(zones_xml).iter("zone"):
-        out[z.get("name")] = (z.get("ground") or z.get("name"), min(int(z.get("minLevel")), int(z.get("questMin") or 99)), last_level(z), z.get("starterRace"), {int(m.get("npcId")) for m in z.iter("monster")}, [(int(s.get("x")), int(s.get("y"))) for s in z.iter("spot")])
+        out[z.get("name")] = (z.get("ground") or z.get("name"), min(int(z.get("minLevel")), int(z.get("questMin") or 99)), last_level(z), z.get("starterRace"), {int(m.get("npcId")) for m in z.iter("monster")}, [(int(s.get("x")), int(s.get("y"))) for s in z.iter("spot")], [(int(s.get("x")), int(s.get("y")), int(s.get("z"))) for s in z.iter("spot")])
     return out
 
 
@@ -57,7 +58,7 @@ def steps_of(quests_xml):
 
 
 def usable(zone, level):
-    _ground, first, last, race, _listed, _spots = zone
+    _ground, first, last, race = zone[:4]
     return first <= level <= last if race else first - 3 <= level <= last
 
 

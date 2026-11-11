@@ -362,9 +362,6 @@ ZONE	Pavel Ruins: Area 1	49	51	49.8	2232	245.5	232.6	504.9	261.7	12.0	8	100	3634
 ZONE	Pavel Ruins: Area 2	49	51	49.2	2185	278.3	256.6	487.4	251.5	18.0	8	100	3652	5.7	278	3.67	0.0
 ZONE	Pavel Ruins: Area 3	49	52	49.8	2711	313.0	249.3	504.7	261.7	15.0	8	100	3783	5.9	278	3.52	0.0
 ZONE	Enchanted Valley, Center: Area 3	50	52	50.9	4627	279.9	206.8	553.4	301.1	6.0	1	25	7039	4.8	278	4.4	0.0
-ZONE	Forest of Mirrors: Area 2	50	52	50.5	2284	282.6	208.8	524.6	273.2	15.7	6	0	4068	6.9	278	2.75	0.0
-ZONE	Forest of Mirrors: Area 4	50	52	48.3	2840	257.9	190.6	478.4	255.7	7.8	3	67	5239	4.8	278	4.4	0.0
-ZONE	Forest of Mirrors: Area 5	50	52	49.0	4336	297.0	219.5	437.7	205.7	5.2	2	0	8508	4.8	278	4.4	0.0
 ZONE	Outlaw Forest: Area 3	50	53	51.5	2363	266.7	222.3	592.4	332.2	8.9	1	50	4226	4.8	278	4.4	0.0
 ZONE	Frost Lake	50	54	49.6	2616	307.6	251.5	499.2	258.5	18.0	8	100	3749	5.7	278	3.67	0.0
 ZONE	Outlaw Forest: Area 1	50	54	51.6	2369	267.1	221.8	598.0	337.1	10.2	2	71	3996	4.8	278	4.4	0.0
@@ -404,10 +401,6 @@ ZONE	Skyshadow Meadow: Area 2	57	60	57.9	1439	312.1	257.6	776.8	426.2	12.7	1	100
 ZONE	Skyshadow Meadow: Area 3	57	60	58.9	1481	339.1	264.8	816.6	451.2	14.5	1	100	4512	9.0	278	1.1	0.0
 ZONE	Antharas' Lair: Area 1	58	60	59.0	2972	338.1	241.7	874.2	515.4	16.3	1	67	5157	3.2	278	5.87	0.0
 ZONE	Dragon Valley: Area 1	58	60	59.0	2972	343.7	241.7	860.0	498.8	3.8	1	50	5179	2.4	278	6.6	0.0
-ZONE	Fields of Massacre: Area 1	58	60	56.6	2776	347.1	256.5	714.1	383.7	12.8	2	38	4889	3.0	278	6.05	0.0
-ZONE	Fields of Massacre: Area 3	58	60	59.3	2997	352.2	261.9	866.1	502.4	30.7	2	95	5802	6.1	278	3.38	0.0
-ZONE	Forest of Mirrors: Area 1	58	60	60.4	12353	318.7	270.1	979.3	612.6	18.8	8	32	16862	6.6	278	3.15	0.0
-ZONE	Forest of Mirrors: Area 3	58	60	62.0	12879	330.3	287.2	944.3	532.4	2.5	4	100	16675	4.8	278	4.4	0.0
 ZONE	Antharas' Lair: Area 2	60	62	61.1	9427	345.2	255.2	995.4	613.6	3.5	2	100	13506	4.8	278	4.4	0.0
 ZONE	Seal of Shilen: Area 2	60	62	61.0	3137	354.9	254.7	966.0	580.6	30.0	1	100	5252	4.8	278	4.4	0.0
 ZONE	Seal of Shilen: Area 4	60	62	61.1	3144	353.7	255.3	974.8	589.1	27.9	1	100	5312	4.8	278	4.4	0.0
@@ -415,7 +408,6 @@ ZONE	Tower of Insolence (Lower Floors): Area 1	60	62	60.8	9349	368.8	272.5	916.7
 ZONE	Tower of Insolence (Lower Floors): Area 2	60	62	61.6	10122	371.1	278.2	954.9	555.6	23.3	5	100	14381	5.8	278	3.72	0.0
 ZONE	Valley of Saints: Area 1	60	62	61.0	3137	356.0	263.1	976.6	602.5	25.0	4	55	7979	6.2	278	3.25	0.0
 ZONE	Valley of Saints: Area 2	60	62	61.1	3149	365.3	269.9	972.3	599.1	8.7	1	57	8128	6.0	278	3.46	0.0
-ZONE	Fields of Massacre: Area 4	61	63	62.1	3232	356.8	265.2	1041.0	643.4	32.3	2	17	7239	5.6	278	3.86	0.0
 ZONE	Seal of Shilen: Area 5	61	63	64.0	3384	420.5	310.8	1013.7	575.1	21.1	1	64	6885	4.8	278	4.4	0.0
 ZONE	Seal of Shilen: Area 6	61	63	64.1	3390	421.8	311.8	1015.3	575.3	26.9	1	71	6887	4.8	278	4.4	0.0
 ZONE	Valley of Saints, Center: Area 1	61	63	61.9	3214	359.9	272.3	1005.4	614.1	32.4	4	57	8472	6.3	278	3.22	0.0
@@ -423,7 +415,6 @@ ZONE	Valley of Saints, Center: Area 2	61	63	61.6	3184	358.4	264.9	1011.3	631.9	8
 ZONE	Forest of the Dead: Area 4	62	64	63.0	3302	398.5	268.0	987.6	560.5	0.8	1	0	0	4.8	278	4.4	0.0
 ZONE	Forest of the Dead: Area 5	62	64	63.0	3302	398.5	268.0	987.6	560.5	0.8	1	0	0	4.8	278	4.4	0.0
 ZONE	Forest of the Dead: Area 6	62	64	63.0	3302	398.5	268.0	987.6	560.5	1.5	1	0	0	4.8	278	4.4	0.0
-ZONE	Fields of Massacre: Area 5	63	65	64.0	3388	374.2	278.1	1132.5	708.9	17.6	1	35	7999	3.6	278	5.5	0.0
 ZONE	Valley of Saints, Center: Area 3	63	65	64.6	3436	391.0	301.7	1112.0	688.7	26.9	3	32	8725	5.7	278	3.65	0.0
 ZONE	Valley of Saints, Center: Area 4	63	65	64.7	3440	394.0	305.2	1102.4	675.6	19.3	1	31	8724	5.8	278	3.58	0.0
 ZONE	Valley of Saints, Center: Area 5	63	65	64.7	3443	392.5	305.4	1107.9	682.8	13.1	1	27	8733	5.9	278	3.5	0.0
@@ -458,7 +449,6 @@ ZONE	Tower of Insolence (Middle Floors): Area 5	67	69	70.5	17745	712.1	391.7	135
 ZONE	Tower of Insolence (Middle Floors): Area 6	67	69	70.4	15575	430.0	303.0	1553.1	1076.0	4.4	6	100	13192	5.3	278	4.27	0.0
 ZONE	Tower of Insolence: Area 5	67	69	68.0	14453	437.5	312.3	1339.4	863.8	12.5	8	100	22311	9.0	278	1.1	0.0
 ZONE	Tower of Insolence: Area 6	67	69	68.0	13737	467.6	336.3	1252.3	712.5	7.7	4	100	23361	1.8	278	7.17	0.0
-ZONE	Fields of Massacre: Area 2	68	70	72.0	16054	417.9	363.3	1413.3	849.6	6.5	8	100	22492	4.8	278	4.4	0.0
 ZONE	Antharas' Lair (2nd Level): Area 3	69	71	69.5	19128	493.7	332.2	1400.1	899.8	9.4	6	100	29320	4.1	278	4.96	0.0
 ZONE	Cursed Village: Area 2	69	71	70.0	3862	494.7	311.7	1484.3	1002.2	10.0	3	40	10914	5.6	278	3.74	0.0
 ZONE	Cursed Village: Area 3	69	71	70.0	3862	492.7	333.9	1386.0	876.7	3.2	4	67	10302	4.8	278	4.4	0.0
@@ -598,6 +588,27 @@ ZONE	Kirunak's Hill: Area 1	21	23	19.0	508	82.6	61.1	58.4	25.9	12.0	1	100	691	4.
 ZONE	Kirunak's Hill: Area 2	21	23	19.0	508	82.6	61.1	58.4	25.9	32.0	2	100	691	4.8	278	4.4	0.0
 ZONE	Kirunak's Hill: Area 3	21	23	22.0	612	102.8	83.5	68.9	28.6	3.0	1	0	0	4.8	278	4.4	0.0
 ZONE	Kirunak's Hill: Area 4	21	23	19.9	538	90.4	67.1	60.6	26.2	26.4	8	97	586	3.6	278	5.5	0.0
+ZONE	Necropolis of Sacrifice	20	30	25.5	3022	103.1	81.0	104.2	49.8	100.0	8	44	3194	5.2	278	4.15	0.0
+ZONE	Catacomb of the Heretic	30	40	34.7	4854	156.9	117.6	211.5	108.8	95.2	8	44	5742	5.2	278	4.14	0.0
+ZONE	Necropolis of the Pilgrims	32	40	36.0	5138	165.6	123.8	229.6	118.9	75.0	8	50	6166	5.8	278	3.67	0.0
+ZONE	Catacomb of the Branded	40	51	45.8	7741	241.3	171.7	451.3	257.1	97.5	8	43	10173	5.5	278	3.83	0.0
+ZONE	Necropolis of Worship	42	51	46.3	7877	248.7	172.0	465.0	267.2	71.3	8	50	10500	5.4	278	3.99	0.0
+ZONE	Catacomb of the Apostate	50	60	55.1	10617	311.6	227.8	755.9	457.2	101.0	8	43	15028	5.8	278	3.64	0.0
+ZONE	Necropolis of the Patriots	52	60	56.6	11115	334.8	236.4	811.2	493.5	85.4	8	50	16090	5.1	278	4.21	0.0
+ZONE	Necropolis of Devotion	60	67	63.1	13231	439.1	276.4	1105.4	704.5	72.5	8	42	20765	5.0	278	4.31	0.0
+ZONE	Catacomb of the Witch	60	72	65.8	14111	461.6	295.7	1257.0	823.0	95.1	8	41	22536	5.3	278	4.06	0.0
+ZONE	Necropolis of Martyrdom	65	72	68.5	14974	513.5	314.1	1388.1	919.8	50.5	8	41	24731	5.0	278	4.36	0.0
+ZONE	Necropolis of the Saints	70	78	74.3	16711	555.6	349.6	1720.0	1187.2	82.3	8	43	28451	4.8	278	4.5	0.0
+ZONE	Necropolis of the Disciples	70	80	75.5	17085	604.7	355.2	1805.8	1271.4	96.8	8	44	29752	3.6	278	4.99	0.0
+ZONE	Catacomb of Dark Omens	72	80	76.6	17415	601.5	363.9	1876.8	1336.0	84.2	8	50	30478	3.9	278	4.91	0.0
+ZONE	Catacomb of the Forbidden Path	75	80	78.2	17884	626.2	376.6	1977.2	1426.9	53.6	8	50	31456	3.7	278	4.62	0.0
+ZONE	Forest of Mirrors: Area 1	50	52	50.5	2284	282.6	208.8	524.6	273.2	15.7	6	0	4068	6.9	278	2.75	0.0
+ZONE	Forest of Mirrors: Area 2	50	52	48.3	2840	257.9	190.6	478.4	255.7	7.8	3	67	5239	4.8	278	4.4	0.0
+ZONE	Forest of Mirrors: Area 3	50	52	49.0	4336	297.0	219.5	437.7	205.7	5.2	2	0	8508	4.8	278	4.4	0.0
+ZONE	Fields of Massacre: Area 1	58	60	56.6	2776	347.1	256.5	714.1	383.7	12.8	2	38	4889	3.0	278	6.05	0.0
+ZONE	Fields of Massacre: Area 2	58	60	59.3	2997	352.2	261.9	866.1	502.4	30.7	2	95	5802	6.1	278	3.38	0.0
+ZONE	Fields of Massacre: Area 3	61	63	62.1	3232	356.8	265.2	1041.0	643.4	32.3	2	17	7239	5.6	278	3.86	0.0
+ZONE	Fields of Massacre: Area 4	63	65	64.0	3388	374.2	278.1	1132.5	708.9	17.6	1	35	7999	3.6	278	5.5	0.0
 #ZUNDEAD	zone	share   (share of the zone's monsters that are undead: healers and Phoenix Knight use their undead rotation for that share)
 ZUNDEAD	Elven Fortress	0.240
 ZUNDEAD	Ancient Battleground	1.000
@@ -664,21 +675,15 @@ ZUNDEAD	Garden of Eva (3rd Level): Area 2	0.620
 ZUNDEAD	Garden of Eva (Lower Levels): Area 1	0.390
 ZUNDEAD	Cruma Tower (Upper Floors): Area 2	0.080
 ZUNDEAD	Cruma Tower (Upper Floors): Area 4	0.230
-ZUNDEAD	Forest of Mirrors: Area 4	0.670
 ZUNDEAD	Seal of Shilen: Area 1	0.230
 ZUNDEAD	Seal of Shilen: Area 3	0.230
-ZUNDEAD	Fields of Massacre: Area 1	0.380
-ZUNDEAD	Fields of Massacre: Area 3	0.360
-ZUNDEAD	Forest of Mirrors: Area 1	0.230
 ZUNDEAD	Tower of Insolence (Lower Floors): Area 1	0.750
 ZUNDEAD	Tower of Insolence (Lower Floors): Area 2	0.290
-ZUNDEAD	Fields of Massacre: Area 4	1.000
 ZUNDEAD	Seal of Shilen: Area 5	0.360
 ZUNDEAD	Seal of Shilen: Area 6	0.360
 ZUNDEAD	Forest of the Dead: Area 4	1.000
 ZUNDEAD	Forest of the Dead: Area 5	1.000
 ZUNDEAD	Forest of the Dead: Area 6	1.000
-ZUNDEAD	Fields of Massacre: Area 5	1.000
 ZUNDEAD	Forest of the Dead: Area 2	0.920
 ZUNDEAD	Antharas' Lair (1st Level): Area 1	0.470
 ZUNDEAD	Forest of the Dead: Area 1	0.440
@@ -727,6 +732,25 @@ ZUNDEAD	Baranka's Messenger Spot: Area 1	0.290
 ZUNDEAD	Baranka's Messenger Spot: Area 2	0.100
 ZUNDEAD	Baranka's Messenger Spot: Area 4	1.000
 ZUNDEAD	Plague Zombie Grounds	1.000
+ZUNDEAD	Necropolis of Sacrifice	0.180
+ZUNDEAD	Catacomb of the Heretic	0.180
+ZUNDEAD	Necropolis of the Pilgrims	0.170
+ZUNDEAD	Catacomb of the Branded	0.310
+ZUNDEAD	Necropolis of Worship	0.170
+ZUNDEAD	Catacomb of the Apostate	0.130
+ZUNDEAD	Necropolis of the Patriots	0.080
+ZUNDEAD	Necropolis of Devotion	0.250
+ZUNDEAD	Catacomb of the Witch	0.210
+ZUNDEAD	Necropolis of Martyrdom	0.340
+ZUNDEAD	Necropolis of the Saints	0.160
+ZUNDEAD	Necropolis of the Disciples	0.250
+ZUNDEAD	Catacomb of Dark Omens	0.160
+ZUNDEAD	Catacomb of the Forbidden Path	0.330
+ZUNDEAD	Forest of Mirrors: Area 2	0.670
+ZUNDEAD	Fields of Massacre: Area 1	0.380
+ZUNDEAD	Fields of Massacre: Area 2	0.360
+ZUNDEAD	Fields of Massacre: Area 3	1.000
+ZUNDEAD	Fields of Massacre: Area 4	1.000
 #BUFF	role	level	damageMult	pDefMult	mDefMult   (full buffer party; see tools/combat_sim/build_buff_factors.py)
 BUFF	tank	1	1.0000	1.0000	1.0000
 BUFF	tank	2	1.0000	1.0000	1.0000

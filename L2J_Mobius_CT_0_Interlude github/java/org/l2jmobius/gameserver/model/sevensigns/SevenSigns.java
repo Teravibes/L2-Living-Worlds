@@ -404,6 +404,30 @@ public class SevenSigns
 				AutoSpawnHandler.getInstance().setSpawnActive(spawnInst, false);
 			}
 		}
+		
+		// Permanent Mammon: the Blacksmith and the Merchant stay spawned (and keep their hourly move) whatever the period; the code above only switched them off.
+		if (FeatureConfig.ALT_MAMMON_ALWAYS)
+		{
+			for (AutoSpawnInstance mammonSpawn : new AutoSpawnInstance[]
+			{
+				merchantSpawn,
+				blacksmithSpawn
+			})
+			{
+				if (mammonSpawn != null)
+				{
+					if (!NpcConfig.ANNOUNCE_MAMMON_SPAWN)
+					{
+						mammonSpawn.setBroadcast(false);
+					}
+					
+					if (!AutoSpawnHandler.getInstance().getAutoSpawnInstance(mammonSpawn.getObjectId(), true).isSpawnActive())
+					{
+						AutoSpawnHandler.getInstance().setSpawnActive(mammonSpawn, true);
+					}
+				}
+			}
+		}
 	}
 	
 	public static SevenSigns getInstance()
@@ -1164,6 +1188,53 @@ public class SevenSigns
 		}
 		
 		return contribScore;
+	}
+	
+	/**
+	 * Moves a living bot's registration to the other side, with its seal vote (a member that changed sides while simulated: the server's own join never
+	 * lets a member change within a cycle, but in the no-schedule mode the cycle never ends). {@link #setPlayerInfo} alone would leave the old side's
+	 * seal vote counted.
+	 * @param objectId the bot's character
+	 * @param chosenCabal its new side
+	 * @param chosenSeal its seal
+	 */
+	public synchronized void changeLivingCabal(int objectId, int chosenCabal, int chosenSeal)
+	{
+		final StatSet data = _signsPlayerData.get(objectId);
+		if (data == null)
+		{
+			setPlayerInfo(objectId, chosenCabal, chosenSeal);
+			return;
+		}
+		final Map<Integer, Integer> oldTotals = "dawn".equals(data.getString("cabal")) ? _signsDawnSealTotals : _signsDuskSealTotals;
+		final int oldSeal = data.getInt("seal");
+		if (oldTotals.containsKey(oldSeal))
+		{
+			oldTotals.put(oldSeal, Math.max(0, oldTotals.get(oldSeal) - 1));
+		}
+		setPlayerInfo(objectId, chosenCabal, chosenSeal);
+	}
+
+	/**
+	 * Adds seal stone score for a simulated living bot the server holds no record of, so its contribution counts toward the cabal's total as a player's does.
+	 * @param cabal {@link #CABAL_DAWN} or {@link #CABAL_DUSK}
+	 * @param score the contribution score ({@link #calcContributionScore})
+	 */
+	public void addLivingStoneScore(int cabal, int score)
+	{
+		if (cabal == CABAL_DAWN)
+		{
+			_dawnStoneScore += score;
+		}
+		else if (cabal == CABAL_DUSK)
+		{
+			_duskStoneScore += score;
+		}
+		
+		if (!FeatureConfig.ALT_SEVENSIGNS_LAZY_UPDATE)
+		{
+			saveSevenSignsStatus();
+		}
 	}
 	
 	/**

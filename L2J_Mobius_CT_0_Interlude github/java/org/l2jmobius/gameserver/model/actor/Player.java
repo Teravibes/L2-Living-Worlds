@@ -11304,6 +11304,10 @@ public class Player extends Playable
 	{
 		if ((_vehicle != null) && !_vehicle.isTeleporting())
 		{
+			if (isTeleportRefused(loc.getX(), loc.getY(), loc.getZ(), loc.getInstanceId()))
+			{
+				return; // asked before leaving the vehicle, so a refused teleport keeps the player aboard
+			}
 			setVehicle(null);
 		}
 		

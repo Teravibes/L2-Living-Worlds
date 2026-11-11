@@ -104,6 +104,7 @@ import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDe
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureKilled;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureSee;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureSkillUse;
+import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureTeleport;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureTeleported;
 import org.l2jmobius.gameserver.model.events.holders.actor.npc.OnNpcSkillSee;
 import org.l2jmobius.gameserver.model.events.holders.actor.npc.attackable.OnAttackableFactionCall;
@@ -786,6 +787,12 @@ public abstract class Creature extends WorldObject
 			return;
 		}
 		
+		// A module may refuse a teleport before anything moves (a hauler cannot teleport); a refused teleport changes nothing here.
+		if (isTeleportRefused(xValue, yValue, zValue, (instanceId < 0) ? getInstanceId() : instanceId)) // -1 keeps the current instance
+		{
+			return;
+		}
+		
 		int x = xValue;
 		int y = yValue;
 		int z = _isFlying ? zValue : GeoEngine.getInstance().getHeight(x, y, zValue);
@@ -867,6 +874,23 @@ public abstract class Creature extends WorldObject
 		}
 		
 		revalidateZone(true);
+	}
+	
+	/**
+	 * Asks the ON_CREATURE_TELEPORT listeners whether a teleport to this place is refused. A dead or reviving creature is never refused
+	 * (its restart must happen). Every teleport asks this; a gatekeeper (TeleportHolder) also asks before taking its fee, so a listener can
+	 * be asked twice for one teleport (also for a player leaving a vehicle): keep listeners free of side effects on a "let through".
+	 * @param instanceId the destination instance, never -1 (pass the current one for "keep")
+	 * @return {@code true} if a module refuses the teleport
+	 */
+	public boolean isTeleportRefused(int x, int y, int z, int instanceId)
+	{
+		if (isDead() || _isPendingRevive || !EventDispatcher.getInstance().hasListener(EventType.ON_CREATURE_TELEPORT, this))
+		{
+			return false;
+		}
+		final TerminateReturn term = EventDispatcher.getInstance().notifyEvent(new OnCreatureTeleport(this, x, y, z, instanceId), this, TerminateReturn.class);
+		return (term != null) && term.terminate();
 	}
 	
 	public void teleToLocation(int x, int y, int z, int heading, int instanceId, boolean randomOffset)
@@ -1894,12 +1918,18 @@ public abstract class Creature extends WorldObject
 			reuseDelay = (int) (reuseDelay * ClassBalanceConfig.SKILL_REUSE_MULTIPLIERS[asPlayer().getPlayerClass().getId()]);
 		}
 		
-		// Check if this skill consume mp on start casting
+		// Check if this skill consume mp on start casting (the MP_COST_AS_HP part is paid with HP; the cast checks made sure the HP can pay it)
 		final int initmpcons = _stat.getMpInitialConsume(skill);
 		if (initmpcons > 0)
 		{
-			_status.reduceMp(initmpcons);
+			final int inithpcons = Math.min(_stat.getMpCostAsHp(initmpcons, skill), (int) _status.getCurrentHp() - 1);
 			final StatusUpdate su = new StatusUpdate(this);
+			if (inithpcons > 0)
+			{
+				_status.reduceHp(inithpcons, this, true);
+				su.addAttribute(StatusUpdate.CUR_HP, (int) _status.getCurrentHp());
+			}
+			_status.reduceMp(initmpcons - Math.max(0, inithpcons));
 			su.addAttribute(StatusUpdate.CUR_MP, (int) _status.getCurrentMp());
 			sendPacket(su);
 		}
@@ -2053,8 +2083,11 @@ public abstract class Creature extends WorldObject
 			return false;
 		}
 		
-		// Check if the caster has enough MP
-		if (_status.getCurrentMp() < (_stat.getMpConsume(skill) + _stat.getMpInitialConsume(skill)))
+		// Check if the caster has enough MP (the part of the cost paid with HP, MP_COST_AS_HP, is checked with the HP below)
+		final int initialMp = _stat.getMpInitialConsume(skill);
+		final int mainMp = _stat.getMpConsume(skill);
+		final int mpAsHp = _stat.getMpCostAsHp(initialMp, skill) + _stat.getMpCostAsHp(mainMp, skill);
+		if (_status.getCurrentMp() < ((initialMp + mainMp) - mpAsHp))
 		{
 			// Send a System Message to the caster
 			sendPacket(SystemMessageId.NOT_ENOUGH_MP);
@@ -2064,8 +2097,8 @@ public abstract class Creature extends WorldObject
 			return false;
 		}
 		
-		// Check if the caster has enough HP
-		if (_status.getCurrentHp() <= skill.getHpConsume())
+		// Check if the caster has enough HP (with an MP_COST_AS_HP part the cost must leave at least 1 HP: HP is fractional)
+		if ((mpAsHp > 0) ? ((skill.getHpConsume() + mpAsHp) > (_status.getCurrentHp() - 1)) : (_status.getCurrentHp() <= skill.getHpConsume()))
 		{
 			// Send a System Message to the caster
 			sendPacket(SystemMessageId.NOT_ENOUGH_HP);
@@ -5873,7 +5906,19 @@ public abstract class Creature extends WorldObject
 			boolean isSendStatus = false;
 			
 			// Consume MP of the Creature and Send the Server->Client packet StatusUpdate with current HP and MP to all other Player to inform
-			final double mpConsume = _stat.getMpConsume(skill);
+			// The MP_COST_AS_HP part of the cost is paid with HP; a cast the HP cannot pay (with the skill's own HP cost) stops like one without MP.
+			final int fullMpConsume = _stat.getMpConsume(skill);
+			final int hpForMp = _stat.getMpCostAsHp(fullMpConsume, skill);
+			final double mpConsume = fullMpConsume - hpForMp;
+			if (hpForMp > 0)
+			{
+				if ((hpForMp + skill.getHpConsume()) > (_status.getCurrentHp() - 1)) // must leave at least 1 HP (HP is fractional)
+				{
+					sendPacket(SystemMessageId.NOT_ENOUGH_HP);
+					abortCast();
+					return;
+				}
+			}
 			if (mpConsume > 0)
 			{
 				if (mpConsume > _status.getCurrentMp())
@@ -5885,6 +5930,12 @@ public abstract class Creature extends WorldObject
 				
 				_status.reduceMp(mpConsume);
 				su.addAttribute(StatusUpdate.CUR_MP, (int) _status.getCurrentMp());
+				isSendStatus = true;
+			}
+			if (hpForMp > 0)
+			{
+				_status.reduceHp(Math.min(hpForMp, Math.max(0, _status.getCurrentHp() - 1)), this, true); // a hit since the check cannot make the cost kill
+				su.addAttribute(StatusUpdate.CUR_HP, (int) _status.getCurrentHp());
 				isSendStatus = true;
 			}
 			

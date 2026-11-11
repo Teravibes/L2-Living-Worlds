@@ -745,6 +745,11 @@ public class NpcTemplate extends CreatureTemplate
 				totalChance = 0;
 				GROUP_DROP: for (DropHolder dropItem : group.getDropList())
 				{
+					if (dropItem.isDisplayOnly())
+					{
+						continue; // shown in drop lists, rolled by its module
+					}
+					
 					final int itemId = dropItem.getItemId();
 					final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 					final boolean champion = victim.isChampion();
@@ -955,6 +960,11 @@ public class NpcTemplate extends CreatureTemplate
 		{
 			for (DropHolder dropItem : dropList)
 			{
+				if (dropItem.isDisplayOnly())
+				{
+					continue; // shown in drop lists, rolled by its module
+				}
+				
 				// check if maximum drop occurrences have been reached
 				// items that have 100% drop chance without server rate multipliers drop normally
 				if ((dropOccurrenceCounter == 0) && (dropItem.getChance() < 100) && (randomDrops != null) && (calculatedDrops != null))

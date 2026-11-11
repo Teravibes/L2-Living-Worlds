@@ -4761,7 +4761,13 @@ public class PhantomPartyManager
 	/** Plants a camp at the leader's current spot and drops every member out of free-hunt into it. @return {@code true} if a new camp was created (so only one member announces it). */
 	private boolean startCamp(Player owner)
 	{
-		if (owner == null)
+		return (owner != null) && startCamp(owner, new Location(owner.getX(), owner.getY(), owner.getZ()));
+	}
+
+	/** Plants a camp at {@code anchor} and drops every member out of free-hunt into it. @return {@code true} if a new camp was created. */
+	private boolean startCamp(Player owner, Location anchor)
+	{
+		if ((owner == null) || (anchor == null))
 		{
 			return false;
 		}
@@ -4770,7 +4776,7 @@ public class PhantomPartyManager
 		{
 			return false; // already camping - idempotent, so a party-wide "camp" doesn't get eight confirmations
 		}
-		_camps.put(id, new Camp(new Location(owner.getX(), owner.getY(), owner.getZ())));
+		_camps.put(id, new Camp(anchor));
 		for (Member m : _members.values())
 		{
 			if ((m.owner == owner) && m.partied)
@@ -4809,6 +4815,68 @@ public class PhantomPartyManager
 	private boolean stopCamp(Player owner)
 	{
 		return (owner != null) && (_camps.remove(owner.getObjectId()) != null);
+	}
+
+	/**
+	 * Living World module API (Interlude+ Hunter's Mark Boon): every bot in the leader's party leaves free-hunt, hold and camp and
+	 * assists the leader's current target, the same as the "assist" order but silent.
+	 * @param leader the party's owner
+	 * @return how many members were switched to assist
+	 */
+	public int focusLeaderTarget(Player leader)
+	{
+		if (leader == null)
+		{
+			return 0;
+		}
+		stopCamp(leader);
+		int switched = 0;
+		for (Member m : _members.values())
+		{
+			if ((m.owner == leader) && m.partied && !m.olympiadHeld)
+			{
+				setFree(m, false);
+				m.following = true;
+				switched++;
+			}
+		}
+		return switched;
+	}
+
+	/**
+	 * Living World module API (Interlude+ Banner of Command Boon): the leader's party camps at {@code anchor}, the same as the "camp
+	 * here" order but at any spot. Replaces a camp already set.
+	 * @param leader the party's owner
+	 * @param anchor where the party holds
+	 * @return {@code true} if the camp was set
+	 */
+	public boolean setCampAnchor(Player leader, Location anchor)
+	{
+		if ((leader == null) || (anchor == null))
+		{
+			return false;
+		}
+		_camps.remove(leader.getObjectId()); // replace whatever camp was set, in one step with the new one below
+		_camps.put(leader.getObjectId(), new Camp(anchor));
+		for (Member m : _members.values())
+		{
+			if ((m.owner == leader) && m.partied && !m.olympiadHeld)
+			{
+				setFree(m, false); // out of free-hunt; campTick drives movement and targeting from here
+				m.following = true;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Living World module API: ends a camp set by {@link #setCampAnchor} (or by the "camp" order).
+	 * @param leader the party's owner
+	 * @return {@code true} if a camp was cleared
+	 */
+	public boolean clearCampAnchor(Player leader)
+	{
+		return stopCamp(leader);
 	}
 
 	/** Extracts a requested pull size ("pull 3") from an order, clamped to [1, {@value #MAX_PULL_SIZE}]; default 1. */

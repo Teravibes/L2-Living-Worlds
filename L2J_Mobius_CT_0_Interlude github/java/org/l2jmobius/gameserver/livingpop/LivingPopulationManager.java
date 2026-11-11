@@ -5450,6 +5450,10 @@ public class LivingPopulationManager
 			{
 				for (DropHolder drop : group.getDropList())
 				{
+					if (drop.isDisplayOnly())
+					{
+						continue; // a module's listed entry: the stock roll never drops it
+					}
 					drops.add(new DropYield.Drop(drop.getItemId(), group.getChance(), drop.getChance(), drop.getMin(), drop.getMax()));
 				}
 			}
@@ -5458,6 +5462,10 @@ public class LivingPopulationManager
 		{
 			for (DropHolder drop : template.getDropList())
 			{
+				if (drop.isDisplayOnly())
+				{
+					continue;
+				}
 				drops.add(new DropYield.Drop(drop.getItemId(), 100, drop.getChance(), drop.getMin(), drop.getMax()));
 			}
 		}
@@ -5472,6 +5480,10 @@ public class LivingPopulationManager
 		{
 			for (DropHolder drop : template.getSpoilList())
 			{
+				if (drop.isDisplayOnly())
+				{
+					continue;
+				}
 				spoils.add(new DropYield.Drop(drop.getItemId(), 100, drop.getChance(), drop.getMin(), drop.getMax()));
 			}
 		}
@@ -8860,6 +8872,10 @@ public class LivingPopulationManager
 				final List<RaidLoot.Entry> entries = new ArrayList<>();
 				for (DropHolder drop : group.getDropList())
 				{
+					if (drop.isDisplayOnly())
+					{
+						continue;
+					}
 					entries.add(new RaidLoot.Entry(drop.getItemId(), drop.getChance(), drop.getMin(), drop.getMax()));
 				}
 				groups.add(new RaidLoot.Group(group.getChance(), entries));
@@ -8869,6 +8885,10 @@ public class LivingPopulationManager
 		{
 			for (DropHolder drop : fought.getDropList())
 			{
+				if (drop.isDisplayOnly())
+				{
+					continue;
+				}
 				groups.add(new RaidLoot.Group(drop.getChance(), List.of(new RaidLoot.Entry(drop.getItemId(), 100.0, drop.getMin(), drop.getMax()))));
 			}
 		}

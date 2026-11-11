@@ -23,6 +23,7 @@ package org.l2jmobius.gameserver.model.skill.holders;
 import org.l2jmobius.gameserver.config.EnchantRates;
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.stats.Stat;
 
 public class EnchantSkillLearn
 {
@@ -99,7 +100,13 @@ public class EnchantSkillLearn
 	 */
 	public byte getRate(Player player)
 	{
-		return (byte) EnchantRates.override(PlayerConfig.ES_RATES, EnchantRates.skillStep(_level) - 1, getDataRate(player));
+		final int rate = EnchantRates.override(PlayerConfig.ES_RATES, EnchantRates.skillStep(_level) - 1, getDataRate(player));
+		if ((rate <= 0) || (rate >= 100))
+		{
+			return (byte) rate;
+		}
+		// Living World: a skill enchant bonus (e.g. an Interlude+ Sigil) on a real gamble only; the info window and the roll both read this.
+		return (byte) Math.max(0, Math.min(100, rate + (int) player.calcStat(Stat.SKILL_ENCHANT_RATE, 0, null, null)));
 	}
 	
 	private byte getDataRate(Player player)

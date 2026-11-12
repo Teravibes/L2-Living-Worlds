@@ -7,8 +7,10 @@ module is enabled.
 ## What it does
 
 - Seeds a starting population of `PopulationSize` bots, each born at level 1 at its race and class's newbie
-  starting location, like a real new player. New bots spread evenly over the nine starting classes (fighters and
-  mystics of every race, the Dwarf fighter) and get a random name no character uses. Bots from older versions
+  starting location, like a real new player. New bots follow the race shares (`RaceShareHuman` to `RaceShareDwarf`,
+  relative numbers, default 22/22/22/22/12, close to the old even split over the nine starting classes): each takes
+  the starting class furthest below its race's share, a race's share split between its fighter and mystic (the Dwarf
+  has only a fighter). Bots already born keep their race, so a change moves the mix as new bots arrive. They get a random name no character uses. Bots from older versions
   named Human000 and so on are renamed on the next start, their characters too. A growing population is born in
   waves (`BirthBatch` bots every `BirthIntervalMinutes`; with `BirthSpreadHours` set, bigger waves for a large
   population so all arrive within that time), so levels spread out over time.
@@ -729,6 +731,7 @@ class becomes one exactly as a player does; nothing extra feeds the points.
 | `PopulationSize` | Target number of bots (default 500). Raising it adds bots on the next start; lowering it removes none. |
 | `BirthBatch` | New bots born per wave while the population grows (0 = all at once). Default 10. |
 | `BirthIntervalMinutes` | Minutes between waves of new bots. Default 20. |
+| `RaceShareHuman`, `RaceShareElf`, `RaceShareDarkElf`, `RaceShareOrc`, `RaceShareDwarf` | Each race's share of new bots, relative (they need not add up to 100). 0 = no new bots of that race; all 0 = an even split over the nine starting classes. Only new bots follow it. Defaults 22, 22, 22, 22, 12. |
 | `BirthSpreadHours` | Longest the whole population may take to arrive, in hours. When set, a large population gets waves bigger than `BirthBatch` to fit. Default 0 (off: waves are always `BirthBatch`). |
 | `DirectorLevelGoal` | Level the director pulls the population toward; 0 follows the online players. Default 0. |
 | `ColdResolveIntervalSeconds` | How often the resolver advances due bots. |

@@ -20,8 +20,10 @@
  */
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
@@ -251,6 +253,20 @@ public class LivingPopulationTest
 		check("nine seeds cover all nine starting classes", classes.equals(Set.of(0, 10, 18, 25, 31, 38, 44, 49, 53)));
 		check("mystics come with their race", nine.get(5).race().equals("Human") && (nine.get(5).classId() == 10) && nine.get(8).race().equals("Orc") && (nine.get(8).classId() == 49));
 		check("no seeds for zero", ColdSeedPlan.plan(0, null, new Random(3), name -> false).isEmpty());
+		final Map<String, Integer> orcsOnly = new HashMap<>(Map.of("Human", 0, "Elf", 0, "DarkElf", 0, "Orc", 10, "Dwarf", 0));
+		final List<ColdSeedPlan.SeedSpec> orcs = ColdSeedPlan.plan(10, null, new Random(4), name -> false, orcsOnly);
+		check("a race share of 0 gets no new bots", orcs.stream().allMatch(spec -> "Orc".equals(spec.race())));
+		check("a race's share is split between its fighter and mystic", (orcs.stream().filter(spec -> spec.classId() == 44).count() == 5L) && (orcs.stream().filter(spec -> spec.classId() == 49).count() == 5L));
+		final Map<String, Integer> shares = new HashMap<>(Map.of("Human", 50, "Elf", 20, "DarkElf", 10, "Orc", 10, "Dwarf", 10));
+		final Map<String, Long> byRace = new HashMap<>();
+		ColdSeedPlan.plan(100, null, new Random(5), name -> false, shares).forEach(spec -> byRace.merge(spec.race(), 1L, Long::sum));
+		check("new bots follow the race shares (" + byRace + ")", (byRace.get("Human") == 50L) && (byRace.get("Elf") == 20L) && (byRace.get("DarkElf") == 10L) && (byRace.get("Orc") == 10L) && (byRace.get("Dwarf") == 10L));
+		final Map<Integer, Integer> already = new HashMap<>(Map.of(0, 30, 10, 30));
+		final Map<String, Long> afterHumans = new HashMap<>();
+		ColdSeedPlan.plan(40, already, new Random(6), name -> false, Map.of("Human", 1, "Elf", 1, "DarkElf", 0, "Orc", 0, "Dwarf", 0)).forEach(spec -> afterHumans.merge(spec.race(), 1L, Long::sum));
+		check("bots already born count: the new ones catch the other race up first (" + afterHumans + ")", (afterHumans.get("Elf") == 40L) && !afterHumans.containsKey("Human"));
+		final List<ColdSeedPlan.SeedSpec> zeros = ColdSeedPlan.plan(9, null, new Random(2), name -> false, Map.of("Human", 0, "Elf", 0, "DarkElf", 0, "Orc", 0, "Dwarf", 0));
+		check("all shares 0 is the even split over the nine starting classes", zeros.stream().map(ColdSeedPlan.SeedSpec::classId).distinct().count() == 9L);
 
 		// Five fighters already: the next four are the four mystics.
 		final java.util.Map<Integer, Integer> fighters = new java.util.HashMap<>();

@@ -387,6 +387,7 @@ public class LivingPopulationManager
 	};
 
 	private volatile boolean _hotPartyPulls = true;
+	private volatile Map<String, Integer> _raceShares; // module.ini RaceShare*: each race's share of new bots, null for an even split over the starting classes
 
 	/** @param on whether bot parties play the Festival of Darkness on paper (BotFestival) */
 	public void setBotFestival(boolean on)
@@ -406,6 +407,12 @@ public class LivingPopulationManager
 	public void setRealParties(BotParties.Params params)
 	{
 		_realParties = (params == null) ? BotParties.Params.defaults() : params;
+	}
+
+	/** @param shares module.ini RaceShareHuman to RaceShareDwarf: each race's share of new bots by race label (all 0 or null: an even split over the nine starting classes) */
+	public void setRaceShares(Map<String, Integer> shares)
+	{
+		_raceShares = (shares == null) ? null : Map.copyOf(shares);
 	}
 
 	/** @param on module.ini HotPartyPulls: whether the party pass calls cold bots into parties with a live member (off: such a party is closed to them) */
@@ -4839,7 +4846,7 @@ public class LivingPopulationManager
 			existing.add(present.getName().toLowerCase());
 			classes.merge(startingClassOf(present.getClassId()), 1, Integer::sum);
 		}
-		final List<ColdSeedPlan.SeedSpec> specs = new ArrayList<>(ColdSeedPlan.plan(needed, classes, _random, name -> nameTaken(name, existing)));
+		final List<ColdSeedPlan.SeedSpec> specs = new ArrayList<>(ColdSeedPlan.plan(needed, classes, _random, name -> nameTaken(name, existing), _raceShares));
 		// Named bots in the first wave: Sateya the Merchant (a dwarf), aiSateriok (a human Fighter who becomes a Duelist), aiSonOfZion (a man, a Mystic who becomes a Bishop or an Orc Fighter who becomes a Titan) and aiTeras (a dwarf, man or woman by a coin toss, who becomes a spoiler).
 		final List<ColdSeedPlan.SeedSpec> named = new ArrayList<>();
 		if (needMerchant)

@@ -197,6 +197,51 @@ public final class ColdSeedPlan
 	 */
 	public static List<SeedSpec> plan(int count, Map<Integer, Integer> classCounts, Random random, Predicate<String> taken)
 	{
+		return plan(count, classCounts, random, taken, null);
+	}
+
+	/** The race labels in the order the shares are written (Human, Elf, Dark Elf, Orc, Dwarf). */
+	public static final List<String> RACES = List.of("Human", "Elf", "DarkElf", "Orc", "Dwarf");
+
+	/**
+	 * @param raceShares each race's share of new bots by race label (any scale, they need not add up to 100), or null or all
+	 *            zero for an even split over the nine starting classes
+	 * @return each starting class's weight: its race's share split evenly over that race's starting classes (the Dwarf has
+	 *         only a fighter, so it takes all of its race's share); null for the even split
+	 */
+	static Map<Integer, Double> classWeights(Map<String, Integer> raceShares)
+	{
+		if ((raceShares == null) || raceShares.values().stream().noneMatch(share -> (share != null) && (share > 0)))
+		{
+			return null;
+		}
+		final Map<String, Integer> classesOfRace = new HashMap<>();
+		for (Object[] base : BASE_CLASSES)
+		{
+			classesOfRace.merge((String) base[0], 1, Integer::sum);
+		}
+		final Map<Integer, Double> weights = new HashMap<>();
+		for (Object[] base : BASE_CLASSES)
+		{
+			final Integer share = raceShares.get((String) base[0]);
+			weights.put((int) base[1], ((share == null) || (share <= 0)) ? 0.0 : (share / (double) classesOfRace.get((String) base[0])));
+		}
+		return weights;
+	}
+
+	/**
+	 * Plans new bots, each in the starting class furthest below its share (fighters first on a tie). A race with a share of 0
+	 * gets no new bots; the bots already there stay, so the mix moves toward the shares as new bots are born.
+	 * @param count how many to create
+	 * @param classCounts how many bots each starting class already has, by base class id (others are ignored; null is
+	 *            empty)
+	 * @param random the name source
+	 * @param taken whether a name is already used (case is the caller's business); names planned here are added on top
+	 * @param raceShares each race's share of new bots by race label, or null for an even split over the starting classes
+	 * @return the specs, in creation order; empty when count is zero or less
+	 */
+	public static List<SeedSpec> plan(int count, Map<Integer, Integer> classCounts, Random random, Predicate<String> taken, Map<String, Integer> raceShares)
+	{
 		final List<SeedSpec> specs = new ArrayList<>();
 		final Map<Integer, Integer> counts = new HashMap<>();
 		for (Object[] base : BASE_CLASSES)
@@ -204,13 +249,20 @@ public final class ColdSeedPlan
 			final int classId = (int) base[1];
 			counts.put(classId, ((classCounts == null) || (classCounts.get(classId) == null)) ? 0 : classCounts.get(classId));
 		}
+		final Map<Integer, Double> weights = classWeights(raceShares);
 		final Set<String> planned = new HashSet<>();
 		for (int index = 0; index < count; index++)
 		{
-			Object[] pick = BASE_CLASSES[0];
+			Object[] pick = null;
 			for (Object[] base : BASE_CLASSES)
 			{
-				if (counts.get((int) base[1]) < counts.get((int) pick[1]))
+				final double weight = (weights == null) ? 1.0 : weights.get((int) base[1]);
+				if (weight <= 0.0)
+				{
+					continue;
+				}
+				// furthest below its share: fewest bots for its weight (count / weight, compared without dividing)
+				if ((pick == null) || ((counts.get((int) base[1]) * ((weights == null) ? 1.0 : weights.get((int) pick[1]))) < (counts.get((int) pick[1]) * weight)))
 				{
 					pick = base;
 				}

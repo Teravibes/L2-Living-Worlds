@@ -22,37 +22,19 @@
 #   - The build FAILS if a listed file is missing from the pack, so a typo or a
 #     stale path can't ship a broken patch.
 #
-# ---- current release: v0.4.4 ----------------------------------------------
-# Living Population: hunting grounds split into areas, crowds, Seven Signs, festival, Mammon, pets and mounts,
-# private and manufacture stores, party rooms, recommendations, grand bosses, recipe goals, gear exchanges, stop-gap
-# weapon and smoothed supply rates. Java (in the jar) plus these module files. module.ini adds many keys and
-# overwrites the tester's copy, so their own changes to it must be redone after patching.
+# ---- current release: v0.4.5 ----------------------------------------------
+# Castles, clan halls, Olympiad and noblesse for living bots, progression items (dyes, augments, fishing rewards),
+# race shares, NamedBots, the Rates.ini rework (never-drop list, no skill books switch, drop amount only on stackable
+# items), the custom buylist template and the startup warning fixes. The Java fixes (Elven Village lake, Catacomb of the
+# Heretic floor, cursed weapon bearers, Queen Ant nurses) ride in the jar.
+# module.ini, General.ini and Rates.ini overwrite the tester's copies, so their own changes must be redone after patching.
 game/modules/living-population/MODULE.md
+game/modules/living-population/module.json
 game/modules/living-population/config/module.ini
 game/modules/living-population/scripts/LivingPopulationModule.java
 game/modules/living-population/data/zones.xml
-game/modules/living-population/data/zone_combat.tsv
-game/modules/living-population/data/quest_places.xml
-game/modules/living-population/data/recipe_goals.tsv
-game/modules/living-population/data/fight/pet_quests.tsv
 game/modules/living-population/data/fight/side_quests.tsv
-# Festival of Darkness bonus paid when a run ends (FestivalPayOnCompletion) and the skill damage cut (EnergyDamage).
-# Feature.ini adds MammonAlwaysSpawned, SevenSignsCompetitionDays, SevenSignsValidationDays, FestivalPayOnCompletion
-# and AncientAdenaPrice. It overwrites the tester's copy, so their own changes to it must be redone after patching.
-game/config/Feature.ini
-game/data/scripts/handlers/bypass/npc/Festival.java
-game/data/scripts/handlers/skill/effects/EnergyDamage.java
-# l2admin: new Living Population settings and the bot panel gear line.
-tools/l2admin/index.html
-# Test gear module (off by default; its module.ini is new, so no tester has customized it).
-game/modules/test-gear/module.json
-game/modules/test-gear/MODULE.md
-game/modules/test-gear/config/module.ini
-game/modules/test-gear/scripts/TestGearModule.java
-# Castles, clan halls, Olympiad and noblesse: the clan hall siege scripts (flag wars start and end, registration fixes,
-# Fortress of the Dead start time, Rainbow Springs) and the Living Population module version. The module files above
-# (module.ini, MODULE.md, LivingPopulationModule.java, side_quests.tsv) carry the new switches too.
-game/modules/living-population/module.json
+game/modules/living-population/sql/install.sql
 game/data/scripts/conquerablehalls/BanditStronghold/BanditStronghold.java
 game/data/scripts/conquerablehalls/WildBeastReserve/WildBeastReserve.java
 game/data/scripts/conquerablehalls/RainbowSpringsChateau/RainbowSpringsChateau.java
@@ -61,10 +43,26 @@ game/data/scripts/conquerablehalls/FortressOfResistance/FortressOfResistance.jav
 game/data/FakePlayerBehavior.xml
 game/data/buylists/custom/README.txt
 game/data/buylists/custom/TEMPLATE.xml.txt
+game/data/stats/npcs/60000-60278.xml
 game/config/General.ini
 game/config/Rates.ini
-game/data/stats/npcs/60000-60278.xml
+tools/l2admin/index.html
 #
-# ---- previous release: v0.4.3 (kept so a tester one release behind catches up) ----
-# Armor ranking by role for bot gear. The other v0.4.3 files (zones.xml, the module files, l2admin) are listed above.
+# ---- previous release: v0.4.4 (kept so a tester one release behind catches up) ----
+# Hunting areas, Seven Signs, festival, Mammon, pets and mounts, stores, party rooms, recipe goals, the test gear module.
+# The v0.4.4 files already listed above (module files, zones.xml, side_quests.tsv, l2admin) are not repeated.
+game/modules/living-population/data/zone_combat.tsv
+game/modules/living-population/data/quest_places.xml
+game/modules/living-population/data/recipe_goals.tsv
+game/modules/living-population/data/fight/pet_quests.tsv
+game/config/Feature.ini
+game/data/scripts/handlers/bypass/npc/Festival.java
+game/data/scripts/handlers/skill/effects/EnergyDamage.java
+game/modules/test-gear/module.json
+game/modules/test-gear/MODULE.md
+game/modules/test-gear/config/module.ini
+game/modules/test-gear/scripts/TestGearModule.java
+#
+# ---- v0.4.3 (two releases back; kept until the owner decides) ----
+# Armor ranking by role for bot gear.
 game/modules/living-population/data/armor_ranks.tsv

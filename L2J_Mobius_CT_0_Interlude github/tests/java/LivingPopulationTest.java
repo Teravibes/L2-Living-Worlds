@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
+import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdBotStatus;
 import org.l2jmobius.gameserver.livingpop.ColdEconomy;
@@ -37,6 +38,7 @@ import org.l2jmobius.gameserver.livingpop.HandoffPolicy;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.NeedsEvaluator;
 import org.l2jmobius.gameserver.livingpop.PopulationDirector;
+import org.l2jmobius.gameserver.livingpop.ShotCrafting;
 import org.l2jmobius.gameserver.livingpop.ColdRisk;
 import org.l2jmobius.gameserver.livingpop.ZoneCombat;
 
@@ -266,6 +268,10 @@ public class LivingPopulationTest
 		ColdSeedPlan.plan(40, already, new Random(6), name -> false, Map.of("Human", 1, "Elf", 1, "DarkElf", 0, "Orc", 0, "Dwarf", 0)).forEach(spec -> afterHumans.merge(spec.race(), 1L, Long::sum));
 		check("bots already born count: the new ones catch the other race up first (" + afterHumans + ")", (afterHumans.get("Elf") == 40L) && !afterHumans.containsKey("Human"));
 		final List<ColdSeedPlan.SeedSpec> zeros = ColdSeedPlan.plan(9, null, new Random(2), name -> false, Map.of("Human", 0, "Elf", 0, "DarkElf", 0, "Orc", 0, "Dwarf", 0));
+		ColdSeedPlan.setNamedBots(false);
+		check("with the named bots off they are ordinary bots: no title, no bonus, no fixed class", (ColdSeedPlan.titleOf(ColdSeedPlan.OWNER) == null) && (ColdSeedPlan.expBonus(ColdSeedPlan.OWNER, 1, 50) == 1.0) && (ClassPath.next(0, 1L, ColdSeedPlan.OWNER) == ClassPath.next(0, 1L, "Someone")) && (ColdSeedPlan.titleOf(ShotCrafting.MERCHANT) != null));
+		ColdSeedPlan.setNamedBots(true);
+		check("with the named bots on they keep their title and bonus", "Dev God".equals(ColdSeedPlan.titleOf(ColdSeedPlan.OWNER)) && (ColdSeedPlan.expBonus(ColdSeedPlan.OWNER, 1, 50) > 1.0));
 		check("all shares 0 is the even split over the nine starting classes", zeros.stream().map(ColdSeedPlan.SeedSpec::classId).distinct().count() == 9L);
 
 		// Five fighters already: the next four are the four mystics.

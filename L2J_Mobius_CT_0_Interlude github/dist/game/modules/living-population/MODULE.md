@@ -732,6 +732,7 @@ class becomes one exactly as a player does; nothing extra feeds the points.
 | `BirthBatch` | New bots born per wave while the population grows (0 = all at once). Default 10. |
 | `BirthIntervalMinutes` | Minutes between waves of new bots. Default 20. |
 | `RaceShareHuman`, `RaceShareElf`, `RaceShareDarkElf`, `RaceShareOrc`, `RaceShareDwarf` | Each race's share of new bots, relative (they need not add up to 100). 0 = no new bots of that race; all 0 = an even split over the nine starting classes. Only new bots follow it. Defaults 22, 22, 22, 22, 12. |
+| `NamedBots` | Whether aiSateriok, aiSonOfZion and aiTeras are born (titles, fixed class paths, 30% more experience until near the top, kept out of living clans). Off: not born, and any already born live on as ordinary bots. The Merchant is always born. Default True. |
 | `BirthSpreadHours` | Longest the whole population may take to arrive, in hours. When set, a large population gets waves bigger than `BirthBatch` to fit. Default 0 (off: waves are always `BirthBatch`). |
 | `DirectorLevelGoal` | Level the director pulls the population toward; 0 follows the online players. Default 0. |
 | `ColdResolveIntervalSeconds` | How often the resolver advances due bots. |

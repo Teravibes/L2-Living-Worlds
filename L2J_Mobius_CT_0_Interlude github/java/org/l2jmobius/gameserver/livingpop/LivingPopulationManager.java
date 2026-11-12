@@ -4830,9 +4830,9 @@ public class LivingPopulationManager
 		final int wanted = Math.max(0, _populationTarget);
 		final int missing = wanted - _bots.size();
 		final boolean needMerchant = (_merchant != null) && (wanted > 0) && _bots.stream().noneMatch(present -> ShotCrafting.MERCHANT.equalsIgnoreCase(present.getName()));
-		final boolean needOwner = (wanted > 0) && _bots.stream().noneMatch(present -> ColdSeedPlan.OWNER.equalsIgnoreCase(present.getName()));
-		final boolean needFriend = (wanted > 0) && _bots.stream().noneMatch(present -> ColdSeedPlan.FRIEND.equalsIgnoreCase(present.getName()));
-		final boolean needZion = (wanted > 0) && _bots.stream().noneMatch(present -> ColdSeedPlan.ZION.equalsIgnoreCase(present.getName()));
+		final boolean needOwner = (wanted > 0) && ColdSeedPlan.namedBots() && _bots.stream().noneMatch(present -> ColdSeedPlan.OWNER.equalsIgnoreCase(present.getName()));
+		final boolean needFriend = (wanted > 0) && ColdSeedPlan.namedBots() && _bots.stream().noneMatch(present -> ColdSeedPlan.FRIEND.equalsIgnoreCase(present.getName()));
+		final boolean needZion = (wanted > 0) && ColdSeedPlan.namedBots() && _bots.stream().noneMatch(present -> ColdSeedPlan.ZION.equalsIgnoreCase(present.getName()));
 		if ((missing <= 0) && !needMerchant && !needOwner && !needFriend && !needZion)
 		{
 			return;

@@ -100,23 +100,48 @@ public final class ColdSeedPlan
 	 */
 	public static String titleOf(String name)
 	{
-		if (OWNER.equalsIgnoreCase(name))
+		if (is(OWNER, name))
 		{
 			return "Dev God";
 		}
-		if (ZION.equalsIgnoreCase(name))
+		if (is(ZION, name))
 		{
 			return "Bot Torturer";
 		}
-		if (FRIEND.equalsIgnoreCase(name))
+		if (is(FRIEND, name))
 		{
 			return "Administrator";
 		}
 		return ShotCrafting.MERCHANT.equalsIgnoreCase(name) ? ShotCrafting.MERCHANT_TITLE : null;
 	}
 
+	/** module.ini NamedBots: whether the three named bots (aiSateriok, aiSonOfZion, aiTeras) are born and keep their extras. */
+	private static volatile boolean _namedBots = true;
+
 	private ColdSeedPlan()
 	{
+	}
+
+	/** @param on module.ini NamedBots: off, the three named bots are not born, and any already born live as ordinary bots (no title, no fixed class path, no experience bonus) */
+	public static void setNamedBots(boolean on)
+	{
+		_namedBots = on;
+	}
+
+	/** @return whether the three named bots are on (module.ini NamedBots) */
+	public static boolean namedBots()
+	{
+		return _namedBots;
+	}
+
+	/**
+	 * @param named OWNER, ZION or FRIEND
+	 * @param name a bot's name
+	 * @return whether the bot is that named bot, with the named bots on (the Merchant is not one of them: it is always on)
+	 */
+	public static boolean is(String named, String name)
+	{
+		return _namedBots && named.equalsIgnoreCase(name);
 	}
 
 	/**
@@ -129,15 +154,15 @@ public final class ColdSeedPlan
 		{
 			return ShotCrafting.MERCHANT_TITLE;
 		}
-		if (OWNER.equalsIgnoreCase(name))
+		if (is(OWNER, name))
 		{
 			return "Dev God";
 		}
-		if (ZION.equalsIgnoreCase(name))
+		if (is(ZION, name))
 		{
 			return "Bot Torturer";
 		}
-		return FRIEND.equalsIgnoreCase(name) ? "The Admin" : null;
+		return is(FRIEND, name) ? "The Admin" : null;
 	}
 
 	/** How much more experience the three named bots earn in the cold simulation (30%), until they are within a level of the top. */
@@ -153,7 +178,7 @@ public final class ColdSeedPlan
 	 */
 	public static double expBonus(String name, int level, int topLevel)
 	{
-		final boolean named = OWNER.equalsIgnoreCase(name) || ZION.equalsIgnoreCase(name) || FRIEND.equalsIgnoreCase(name);
+		final boolean named = is(OWNER, name) || is(ZION, name) || is(FRIEND, name);
 		return (named && ((topLevel - level) > 1)) ? NAMED_EXP_BONUS : 1.0;
 	}
 

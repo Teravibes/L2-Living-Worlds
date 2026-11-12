@@ -58,6 +58,8 @@ game/data/scripts/conquerablehalls/WildBeastReserve/WildBeastReserve.java
 game/data/scripts/conquerablehalls/RainbowSpringsChateau/RainbowSpringsChateau.java
 game/data/scripts/conquerablehalls/FortressOfTheDead/FortressOfTheDead.java
 game/data/scripts/conquerablehalls/FortressOfResistance/FortressOfResistance.java
+game/data/FakePlayerBehavior.xml
+game/data/buylists/custom/README.txt
 #
 # ---- previous release: v0.4.3 (kept so a tester one release behind catches up) ----
 # Armor ranking by role for bot gear. The other v0.4.3 files (zones.xml, the module files, l2admin) are listed above.

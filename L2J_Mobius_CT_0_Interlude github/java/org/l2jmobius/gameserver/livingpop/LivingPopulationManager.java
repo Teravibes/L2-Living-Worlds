@@ -5123,7 +5123,8 @@ public class LivingPopulationManager
 				final double[] table = new double[ExperienceData.getInstance().getMaxLevel() + 1];
 				for (int level = 1; level < table.length; level++)
 				{
-					table[level] = loss.getPercentLost(level);
+					// the loss table ends below the maximum level (it is the config's level plus one): the levels past it lose what the last one does
+					table[level] = (level < PlayerConfig.PLAYER_MAXIMUM_LEVEL) ? loss.getPercentLost(level) : table[level - 1];
 				}
 				ColdRisk.setExpLossTable(table); // cold deaths cost what a real death costs
 			}

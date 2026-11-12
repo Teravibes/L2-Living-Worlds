@@ -31,6 +31,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
+import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.data.AugmentationData;
 import org.l2jmobius.gameserver.data.SpawnTable;
@@ -1132,7 +1133,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 			"data/buylists/custom"
 		})
 		{
-			final File[] files = new File(ServerConfig.DATAPACK_ROOT, folder).listFiles();
+			final File[] files = (folder.endsWith("custom") && !GeneralConfig.CUSTOM_BUYLIST_LOAD) ? null : new File(ServerConfig.DATAPACK_ROOT, folder).listFiles(); // the custom lists count only when the server loads them
 			if (files == null)
 			{
 				continue;

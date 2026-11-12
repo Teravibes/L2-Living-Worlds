@@ -62,6 +62,7 @@ game/data/FakePlayerBehavior.xml
 game/data/buylists/custom/README.txt
 game/data/buylists/custom/TEMPLATE.xml.txt
 game/config/General.ini
+game/config/Rates.ini
 #
 # ---- previous release: v0.4.3 (kept so a tester one release behind catches up) ----
 # Armor ranking by role for bot gear. The other v0.4.3 files (zones.xml, the module files, l2admin) are listed above.

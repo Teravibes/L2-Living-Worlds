@@ -23,14 +23,17 @@ package org.l2jmobius.gameserver.config;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.logging.Logger;
 
 import org.l2jmobius.commons.util.ConfigReader;
 import org.l2jmobius.commons.util.StringUtil;
 import org.l2jmobius.gameserver.model.actor.enums.npc.DropType;
 import org.l2jmobius.gameserver.model.actor.holders.npc.DropHolder;
+import org.l2jmobius.gameserver.model.drops.DropRules;
 
 /**
  * This class loads all the rates related configurations.
@@ -107,6 +110,10 @@ public class RatesConfig
 	public static Map<Integer, Float> RATE_DROP_AMOUNT_BY_ID;
 	public static Map<Integer, Float> RATE_DROP_CHANCE_BY_ID;
 	public static int DROP_MAX_OCCURRENCES_NORMAL;
+	// Project drop rules (DropRules): items that never drop, and the amount rates on stackable items only.
+	public static Set<Integer> DROP_EXCLUDED_ITEMS = Set.of();
+	public static boolean DROP_EXCLUDE_SKILL_BOOKS;
+	public static boolean DROP_AMOUNT_STACKABLE_ONLY;
 	public static int DROP_MAX_OCCURRENCES_RAIDBOSS;
 	public static int DROP_ADENA_MIN_LEVEL_DIFFERENCE;
 	public static int DROP_ADENA_MAX_LEVEL_DIFFERENCE;
@@ -239,6 +246,25 @@ public class RatesConfig
 			}
 		}
 		DROP_MAX_OCCURRENCES_NORMAL = config.getInt("DropMaxOccurrencesNormal", 2);
+		final Set<Integer> excluded = new HashSet<>();
+		for (String id : config.getString("DropExcludedItems", "").split("[,;\\s]+"))
+		{
+			if (!id.isEmpty())
+			{
+				try
+				{
+					excluded.add(Integer.parseInt(id));
+				}
+				catch (NumberFormatException e)
+				{
+					LOGGER.warning(StringUtil.concat("Config.load(): invalid item id in DropExcludedItems \"", id, "\""));
+				}
+			}
+		}
+		DROP_EXCLUDED_ITEMS = Set.copyOf(excluded);
+		DROP_EXCLUDE_SKILL_BOOKS = config.getBoolean("DropExcludeSkillBooks", false);
+		DROP_AMOUNT_STACKABLE_ONLY = config.getBoolean("DropAmountStackableOnly", true);
+		DropRules.reset();
 		DROP_MAX_OCCURRENCES_RAIDBOSS = config.getInt("DropMaxOccurrencesRaidboss", 7);
 		DROP_ADENA_MIN_LEVEL_DIFFERENCE = config.getInt("DropAdenaMinLevelDifference", 8);
 		DROP_ADENA_MAX_LEVEL_DIFFERENCE = config.getInt("DropAdenaMaxLevelDifference", 15);

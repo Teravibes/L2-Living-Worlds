@@ -2123,6 +2123,40 @@ public class LivingTravelTest
 			gapped += RaidLoot.roll(groups, 1.0, 1.0, 7, 0.0, 100.0, new java.util.Random(seed)).size();
 		}
 		check("a raid party far above the boss loses the item drops but keeps the adena", gapped == 200);
+		// Rates.ini drop rules: an item that never drops is skipped, and a single item drops one copy whatever the amount rate.
+		final List<RaidLoot.Group> sure = List.of(new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(7000, 100.0, 1L, 1L))), new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(7001, 100.0, 2L, 2L))), new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(7002, 100.0, 1L, 1L))));
+		final List<RaidLoot.Drop> ruled = RaidLoot.roll(sure, 1.0, 10.0, 7, 100.0, 100.0, id -> id == 7002, id -> id == 7000, new java.util.Random(3));
+		check("raid loot follows the never drop list and drops one copy of a single item (" + ruled + ")", (ruled.size() == 2) && ruled.contains(new RaidLoot.Drop(7000, 1L)) && ruled.contains(new RaidLoot.Drop(7001, 20L)));
+		final DropYield.Items ruledItems = new DropYield.Items()
+		{
+			@Override
+			public long sellPrice(int itemId)
+			{
+				return 100L;
+			}
+
+			@Override
+			public boolean herb(int itemId)
+			{
+				return false;
+			}
+
+			@Override
+			public boolean neverDrops(int itemId)
+			{
+				return itemId == 7002;
+			}
+
+			@Override
+			public boolean single(int itemId)
+			{
+				return itemId == 7000;
+			}
+		};
+		final List<DropYield.Drop> yieldDrops = List.of(new DropYield.Drop(7000, 100, 50, 1, 1), new DropYield.Drop(7001, 100, 50, 2, 2), new DropYield.Drop(7002, 100, 50, 1, 1));
+		final DropYield.Rates tenTimes = new DropYield.Rates(1, 10, 1, 1, Map.of(), Map.of(), 0, DropYield.Gap.NONE, DropYield.Gap.NONE);
+		final Map<Integer, Double> expected = DropYield.counts(yieldDrops, List.of(), false, 20, 20, tenTimes, ruledItems);
+		check("bot loot estimates follow the drop rules (" + expected + ")", near(expected.get(7000), 0.5) && near(expected.get(7001), 10.0) && !expected.containsKey(7002));
 		final List<RaidLoot.Drop> many = List.of(new RaidLoot.Drop(57, 1003L), new RaidLoot.Drop(1, 1L), new RaidLoot.Drop(2, 1L), new RaidLoot.Drop(3, 1L), new RaidLoot.Drop(4, 1L), new RaidLoot.Drop(5, 1L), new RaidLoot.Drop(6, 1L));
 		final List<List<RaidLoot.Drop>> shares = RaidLoot.share(many, 3, 57, d -> (d.itemId() == 57) ? d.count() : (d.count() * (d.itemId() == 1 ? 300L : 100L)), 1);
 		long total = 0L;

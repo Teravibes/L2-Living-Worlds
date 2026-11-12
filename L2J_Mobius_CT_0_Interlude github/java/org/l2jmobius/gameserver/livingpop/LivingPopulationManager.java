@@ -100,6 +100,7 @@ import org.l2jmobius.gameserver.model.actor.holders.npc.DropGroupHolder;
 import org.l2jmobius.gameserver.model.actor.holders.npc.DropHolder;
 import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
 import org.l2jmobius.gameserver.model.actor.templates.PlayerTemplate;
+import org.l2jmobius.gameserver.model.drops.DropRules;
 import org.l2jmobius.gameserver.model.item.EtcItem;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
@@ -7306,6 +7307,19 @@ public class LivingPopulationManager
 				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 				return (item != null) && !item.isQuestItem() && !item.hasExImmediateEffect() && ((gear == null) || (gear.piece(itemId) == null));
 			}
+
+			@Override
+			public boolean neverDrops(int itemId)
+			{
+				return DropRules.excluded(itemId);
+			}
+
+			@Override
+			public boolean single(int itemId)
+			{
+				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+				return RatesConfig.DROP_AMOUNT_STACKABLE_ONLY && (item != null) && !item.isStackable();
+			}
 		};
 	}
 
@@ -9626,6 +9640,18 @@ public class LivingPopulationManager
 				public boolean carried(int itemId)
 				{
 					return plain.carried(itemId);
+				}
+
+				@Override
+				public boolean neverDrops(int itemId)
+				{
+					return plain.neverDrops(itemId);
+				}
+
+				@Override
+				public boolean single(int itemId)
+				{
+					return plain.single(itemId);
 				}
 			};
 			final DropYield.Yield yield = DropYield.perKill(deathDrops(template), spoiler ? spoilDrops(template) : List.of(), spoiler, template.getLevel(), level, dropRates(), items);

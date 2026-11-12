@@ -624,6 +624,7 @@ body.fpc-active .content,body.lp-active .content{padding:0}
 .raw-bar .btn{margin-left:8px}
 .panel-head p{color:var(--ink-soft);margin:8px 0 0;font-size:14px;max-width:64ch}
 .file-chip{display:inline-flex;margin-top:12px;padding:2px 9px;border:1px solid var(--line-solid);border-radius:999px;font:500 11.5px var(--mono);color:var(--stone)}
+.panel .note.guide ul{margin:0;padding-left:18px}.panel .note.guide li{margin:2px 0}
 .panel .note{padding:10px 13px;border:1px solid var(--line-solid);border-radius:10px;background:var(--panel);color:var(--ink-soft);font-size:13px;margin:0 0 18px}
 .panel-head + .seg,.seg + .panel-head{margin-top:0}
 .panel.curated > .seg{margin-bottom:16px}
@@ -844,42 +845,66 @@ body.show-keys .row-key{display:block}
 const PANELS = [
   { id:"xp", title:"Experience & SP", group:"Rates", icon:"xp", file:"Rates.ini",
     blurb:"How fast characters gain experience and skill points. Retail is 1.",
+    guide:["Every rate is a multiplier: 10 means ten times retail.",
+      "For a x10 server set XP rate and SP rate to 10. Leave the party rates at 1 unless parties should get even more.",
+      "Quests have their own XP and SP rates (Quests & Economy). Adena and loot are on the Drops & Spoil page."],
     fields:[
       {heading:"Hunting"},
-      {key:"RateXp",       label:"XP rate",        type:"float", unit:"x", short:"Experience from hunting.", help:"Global experience multiplier for hunting."},
-      {key:"RateSp",       label:"SP rate",        type:"float", unit:"x", short:"Skill points from hunting.", help:"Global skill-point multiplier."},
+      {key:"RateXp",       label:"XP rate",        type:"float", unit:"x", short:"Experience from killing monsters.", help:"Experience from killing monsters. 10 = ten times retail. Quest experience is set on the Quests & Economy page."},
+      {key:"RateSp",       label:"SP rate",        type:"float", unit:"x", short:"Skill points from killing monsters.", help:"Skill points from killing monsters. Usually the same as the XP rate."},
       {heading:"In a party"},
-      {key:"RatePartyXp",  label:"Party XP rate",  type:"float", unit:"x", short:"Experience while in a party.", help:"Experience multiplier while in a party."},
-      {key:"RatePartySp",  label:"Party SP rate",  type:"float", unit:"x", short:"Skill points while in a party.", help:"Skill-point multiplier while in a party."},
+      {key:"RatePartyXp",  label:"Party XP bonus", type:"float", unit:"x", short:"Extra for a party, on top of the XP rate.", help:"An extra multiplier for a party, on top of the XP rate. 1 = a party gets the normal party bonus with the XP rate above; 2 = twice that."},
+      {key:"RatePartySp",  label:"Party SP bonus", type:"float", unit:"x", short:"Extra for a party, on top of the SP rate.", help:"An extra multiplier for a party, on top of the SP rate. 1 = no extra."},
     ]},
   { id:"drops", title:"Drops & Spoil", group:"Rates", icon:"drop", file:"Rates.ini",
     blurb:"Loot from monsters, spoil, herbs and raid bosses. Retail is 1.",
+    guide:["Drop chance = how often items drop. 3 makes a 5% item drop 15% of the time. It can not pass 100%, so it mostly makes rare items less rare.",
+      "Drop amount = how many of a stack. 3 to 5 bones with amount 10 become 30 to 50. With 'Amount for stacks only' on, gear and skill books still drop one at a time.",
+      "The two multiply: chance 5 and amount 5 is about 25 times the loot. Raise the chance first.",
+      "Adena does not follow the drop rates: set it with Adena amount below (10 for x10 adena).",
+      "Example x10 server: Drop chance 3, Drop amount 2, Adena amount 10, Spoil chance 3, Spoil amount 2."],
     fields:[
       {heading:"Monsters"},
-      {key:"DeathDropAmountMultiplier", label:"Drop amount", type:"float", unit:"x", short:"How much drops per kill. Not adena.",
-       help:"How much drops per kill. Adena has its own rate below and does not follow this one."},
-      {key:"DeathDropChanceMultiplier", label:"Drop chance", type:"float", unit:"x", short:"How often something drops. Not adena.",
-       help:"How often something drops. Adena has its own rate below and does not follow this one."},
+      {key:"DeathDropChanceMultiplier", label:"Drop chance", type:"float", unit:"x", short:"How often items drop. Not adena.",
+       help:"How often items drop from monsters. An item at 5% with 3 here drops 15% of the time; no item goes past 100%. Adena has its own rate below."},
+      {key:"DeathDropAmountMultiplier", label:"Drop amount", type:"float", unit:"x", short:"How many of a stack drop. Not adena.",
+       help:"How many of a stack drop once an item drops: 3 to 5 Animal Bones with 10 here become 30 to 50. With 'Amount for stacks only' on, items that do not stack (gear, skill books) still drop one copy. Adena has its own rate below."},
+      {key:"DropAmountStackableOnly", label:"Amount for stacks only", type:"bool", default:"True", short:"Gear and books drop one copy.",
+       help:"ON: the amount rates (drop, spoil, raid) only make stacks bigger: materials, shots, potions. Weapons, armor, jewelry and skill books drop one copy at a time, so a high amount rate does not flood the ground with copies. OFF: an amount of 10 gives 10 copies of a dropped sword (stock behaviour)."},
+      {key:"DropMaxOccurrencesNormal", label:"Different items per kill", type:"int", default:"2", short:"Most rare items one monster drops.",
+       help:"The most chance-based items one monster can drop per kill. Sure drops (100% before the rates) come on top. Raise it with the drop chance if monsters should drop more different items at once."},
       {heading:"Adena"},
-      {key:"DropAmountMultiplierByItemId:57", label:"Adena amount", type:"float", unit:"x", default:"1", short:"How much adena drops per kill.",
-       help:"How much adena monsters drop per kill. Set it to your server's adena rate, for example 100 on a x100 server. It is the 57 entry of DropAmountMultiplierByItemId; the other entries of that list are kept as they are."},
-      {key:"DropChanceMultiplierByItemId:57", label:"Adena chance", type:"float", unit:"x", default:"1", short:"How often adena drops.",
-       help:"How often monsters drop adena. The server caps the adena chance at 100%, so most servers leave this at 1 and raise the amount instead. It is the 57 entry of DropChanceMultiplierByItemId."},
+      {key:"DropAmountMultiplierByItemId:57", label:"Adena amount", type:"float", unit:"x", default:"1", short:"Your adena rate.",
+       help:"How much adena monsters drop per kill. This is your server's adena rate: 10 for x10 adena. It is the 57 entry of DropAmountMultiplierByItemId; the other entries of that list are kept as they are."},
+      {key:"DropChanceMultiplierByItemId:57", label:"Adena chance", type:"float", unit:"x", default:"1", short:"Leave at 1.",
+       help:"How often monsters drop adena. The server caps the adena chance at 100%, so leave this at 1 and raise the amount instead. It is the 57 entry of DropChanceMultiplierByItemId."},
+      {heading:"Never drop"},
+      {key:"DropExcludeSkillBooks", label:"No skill books", type:"bool", default:"False", short:"No spellbooks from monsters or spoil.",
+       help:"ON: monsters and spoil never give skill books: every item a class needs to learn a skill (Spellbooks, Amulets, Ancient Spellbooks and Tactical Manuals, Blueprints). Players buy them in shops or from other players. OFF: retail."},
+      {key:"DropExcludedItems", label:"Never drop these items", type:"text", default:"", short:"Item ids, separated by commas.",
+       help:"Items that never drop from monsters, raid bosses or spoil. Write the item ids separated by commas, for example 1047,1048,4916. Empty = none."},
       {heading:"Spoil and herbs"},
-      {key:"SpoilDropAmountMultiplier", label:"Spoil amount",        type:"float", unit:"x", short:"Sweep yield from spoiled monsters.", help:"Sweep yield from spoiled mobs."},
-      {key:"SpoilDropChanceMultiplier", label:"Spoil chance",        type:"float", unit:"x", short:"Chance a sweep yields items.", help:"Chance a sweep yields items."},
-      {key:"HerbDropAmountMultiplier",  label:"Herb amount",         type:"float", unit:"x", short:"Herb drop quantity.", help:"Herb drop quantity."},
+      {key:"SpoilDropChanceMultiplier", label:"Spoil chance",        type:"float", unit:"x", short:"How often Sweeper finds items.", help:"How often a sweep of a spoiled monster gives each item. Works like Drop chance."},
+      {key:"SpoilDropAmountMultiplier", label:"Spoil amount",        type:"float", unit:"x", short:"How many of a stack a sweep gives.", help:"How many of a stack a sweep gives. Works like Drop amount, and follows 'Amount for stacks only'."},
+      {key:"HerbDropChanceMultiplier",  label:"Herb chance",         type:"float", unit:"x", short:"How often herbs drop.", help:"How often monsters drop herbs (the buffs picked up on the spot)."},
+      {key:"HerbDropAmountMultiplier",  label:"Herb amount",         type:"float", unit:"x", short:"How many herbs drop.", help:"How many herbs drop at once."},
       {heading:"Raid bosses"},
-      {key:"RaidDropAmountMultiplier",  label:"Raid drop amount",    type:"float", unit:"x", short:"Raid boss drop quantity.", help:"Raid-boss drop quantity."},
-      {key:"RaidDropChanceMultiplier",  label:"Raid drop chance",    type:"float", unit:"x", short:"Raid boss drop chance.", help:"Raid-boss drop chance."},
+      {key:"RaidDropChanceMultiplier",  label:"Raid drop chance",    type:"float", unit:"x", short:"Raid bosses use this, not Drop chance.", help:"How often raid boss items drop. Raid bosses use this instead of Drop chance. Raid boss jewelry stays at x1 through its own entries in DropAmountMultiplierByItemId."},
+      {key:"RaidDropAmountMultiplier",  label:"Raid drop amount",    type:"float", unit:"x", short:"Raid bosses use this, not Drop amount.", help:"How many of a stack raid bosses drop. Raid bosses use this instead of Drop amount, and it follows 'Amount for stacks only'."},
+      {key:"DropMaxOccurrencesRaidboss", label:"Different items per raid", type:"int", default:"7", short:"Most rare items one raid boss drops.", help:"The most chance-based items one raid boss can drop per kill. Sure drops come on top."},
+      {heading:"Manor"},
+      {key:"RateDropManor", label:"Manor rate", type:"float", unit:"x", default:"1", short:"Crops per harvest, castle seed and crop limits.", help:"How many crops a harvest gives, and how many seeds and crops a castle manor trades."},
     ]},
   { id:"quest", title:"Quests & Economy", group:"Rates", icon:"quest", file:"Rates.ini",
     blurb:"Quest rewards, and the prices in stores run by town bots.",
+    guide:["Quest rewards do not follow the hunting rates: on a x10 server set Quest XP, Quest SP and Quest adena to 10 too.",
+      "Quest item drops are the items monsters drop for a quest (Wolf Pelts and the like)."],
     fields:[
       {heading:"Quest rewards"},
-      {key:"RateQuestRewardXP",    label:"Quest XP",    type:"float", unit:"x", short:"Experience from quest rewards.", help:"Experience from quest rewards."},
-      {key:"RateQuestRewardSP",    label:"Quest SP",    type:"float", unit:"x", short:"Skill points from quest rewards.", help:"Skill points from quest rewards."},
-      {key:"RateQuestRewardAdena", label:"Quest adena", type:"float", unit:"x", short:"Adena from quest rewards.", help:"Adena from quest rewards."},
+      {key:"RateQuestRewardXP",    label:"Quest XP",    type:"float", unit:"x", short:"Experience a quest gives at the end.", help:"Experience a quest gives when you finish it. Not affected by the XP rate."},
+      {key:"RateQuestRewardSP",    label:"Quest SP",    type:"float", unit:"x", short:"Skill points a quest gives at the end.", help:"Skill points a quest gives when you finish it. Not affected by the SP rate."},
+      {key:"RateQuestRewardAdena", label:"Quest adena", type:"float", unit:"x", short:"Adena a quest gives at the end.", help:"Adena a quest gives when you finish it. Not affected by the adena drop rate."},
+      {key:"QuestItemDropAmountMultiplier", label:"Quest item drops", type:"float", unit:"x", default:"1", short:"Quest items monsters drop per kill.", help:"How many quest items (Wolf Pelts and the like) a monster drops per kill for a quest. Higher means fewer kills per quest."},
       {heading:"Town bot stores"},
       {key:"FakePlayerStorePriceMultiplier", label:"Town bot store prices", type:"float", unit:"x", short:"Raise it to match a higher adena rate.",
        help:"Multiplier on the prices of private stores and crafters run by town bots. Raise it to match an inflated adena rate."},
@@ -2521,7 +2546,10 @@ const state = {
 "DropAdenaMinLevelDifference":"8",
 "DropAdenaMinLevelGapChance":"10",
 "DropAmountMultiplierByItemId":"57,1;6656,1;6657,1;6658,1;6659,1;6660,1;6661,1;6662,1;8191,1",
+"DropAmountStackableOnly":"True",
 "DropChanceMultiplierByItemId":"57,1",
+"DropExcludeSkillBooks":"False",
+"DropExcludedItems":"",
 "DropItemMaxLevelDifference":"10",
 "DropItemMinLevelDifference":"5",
 "DropItemMinLevelGapChance":"10",
@@ -4580,7 +4608,8 @@ function buildCuratedPanel(p){
     '<h2>' + escapeHtml(p.title) + '</h2><p>' + escapeHtml(p.blurb) + '</p>' +
     '<span class="file-chip">' + escapeHtml(f ? f.relPath : p.file) + '</span>' +
     '<button type="button" class="btn btn-ghost reset-page">Reset page to defaults</button></div>' +
-    (p.restart ? '<div class="note">Read only when the server starts. Save here, then restart the server to apply.</div>' : '');
+    (p.restart ? '<div class="note">Read only when the server starts. Save here, then restart the server to apply.</div>' : '') +
+    (p.guide ? '<div class="note guide"><ul>' + p.guide.map(line => '<li>' + escapeHtml(line) + '</li>').join('') + '</ul></div>' : '');
 
   sec.querySelector(".reset-page").onclick = () => resetPage(p);
   const master = p.fields.find(fd => fd.master);

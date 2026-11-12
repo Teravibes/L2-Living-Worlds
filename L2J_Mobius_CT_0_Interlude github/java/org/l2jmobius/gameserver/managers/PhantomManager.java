@@ -9109,7 +9109,7 @@ public class PhantomManager implements IXmlReader
 	{
 		if (phantom.isCursedWeaponEquipped())
 		{
-			return false;
+			return huntAsBearer(phantom, data, now);
 		}
 		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE))
 		{
@@ -9141,6 +9141,55 @@ public class PhantomManager implements IXmlReader
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * A bot that bears Zariche or Akamanah hunts players and bots as a cursed weapon's bearer does (Nick, 2026-11-12): the nearest one in
+	 * {@link #CURSED_SEEK_RANGE} outside a peace or no-PvP zone is attacked, whatever the reaction roll or cooldown. The stock rules stay: no
+	 * target of level 20 or below (PlayableAI), none under newbie protection 10 or more levels below it, no clan or alliance mate, nobody hidden, watching, in a duel or an event, and a
+	 * phantom only when PhantomPvpBetweenPhantoms allows it. Its trips to town are cut to what it needs (ColdLife.bearsCursed).
+	 * @return {@code true} when it went after someone this tick
+	 */
+	private boolean huntAsBearer(Player phantom, PhantomData data, long now)
+	{
+		if (phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP))
+		{
+			return false;
+		}
+		Player best = null;
+		double bestDistance = Double.MAX_VALUE;
+		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, CURSED_SEEK_RANGE))
+		{
+			if (!bearerMayAttack(phantom, p) || !validPvpOpponent(phantom, p))
+			{
+				continue;
+			}
+			final double distance = phantom.calculateDistance3D(p);
+			if (distance < bestDistance)
+			{
+				best = p;
+				bestDistance = distance;
+			}
+		}
+		if (best == null)
+		{
+			return false;
+		}
+		beginPvp(phantom, data, best, now);
+		return data.pvpTargetOid != 0;
+	}
+
+	/**
+	 * @param bearer a bot holding a cursed weapon
+	 * @param target someone near it
+	 * @return whether the bearer may go after the target (the stock attack rules for a cursed weapon's bearer, and no friend of its own)
+	 */
+	static boolean bearerMayAttack(Player bearer, Player target)
+	{
+		return (target != null) && (target != bearer) && !target.isDead() && !target.isInvisible() && !target.inObserverMode() && !target.isInOlympiadMode() && !target.isInDuel() && !target.isOnEvent() //
+			&& (target.getLevel() > 20) && !(target.isProtectionBlessingAffected() && ((bearer.getLevel() - target.getLevel()) >= 10)) //
+			&& !target.isInsideZone(ZoneId.PEACE) && !target.isInsideZone(ZoneId.NO_PVP) && !sameClanOrAlly(bearer, target) //
+			&& ((bearer.getParty() == null) || (target.getParty() != bearer.getParty()));
 	}
 
 	private static final String[] SPOT_WARN_LINES =
@@ -11020,6 +11069,11 @@ public class PhantomManager implements IXmlReader
 	private void pvpStandCombat(Player phantom, PhantomData data, Player target)
 	{
 		phantom.setTarget(target);
+		if (phantom.isCursedWeaponEquipped())
+		{
+			engageTarget(phantom, target); // the cursed weapon is its weapon: it swings it, a mage too (its spells would need a forced cast on a white target)
+			return;
+		}
 		if (data.encounterActor && phantom.getPlayerClass().isSummoner())
 		{
 			commandEncounterPet(phantom, data, target); // a summoner's servitor fights beside it

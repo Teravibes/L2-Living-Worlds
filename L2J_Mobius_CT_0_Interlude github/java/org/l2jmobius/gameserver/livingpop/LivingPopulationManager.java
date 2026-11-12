@@ -4181,6 +4181,7 @@ public class LivingPopulationManager
 
 		_config = config;
 		_travelConfig = (travel == null) ? TravelConfig.defaults() : travel;
+		ColdLife.setCursedBearer(LivingPopulationManager::holdsCursed); // a bearer of Zariche or Akamanah lives in the field
 		if (!config.enabled())
 		{
 			return;

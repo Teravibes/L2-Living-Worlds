@@ -1177,6 +1177,35 @@ public class LivingTravelTest
 		ColdLife.advance(bot, errandsEnd + 60_000L, 60_000L, afkContext, events);
 		check("back from AFK it heads out", ColdLife.TO_ZONE.equals(bot.getActivity()) && events.stream().anyMatch(e -> e.text().equals("Back from AFK")));
 
+		// A bearer of Zariche or Akamanah takes no break in town, and one already on a break cuts it short.
+		final ColdBot bearer = bot(15, "Near Woods", 20_000L, 0L, 1L, 5000);
+		final ColdBot resting = bot(15, "Near Woods", 20_000L, 0L, 1L, 5000);
+		final java.util.Set<ColdBot> bearers = new java.util.HashSet<>();
+		ColdLife.setCursedBearer(bearers::contains);
+		try
+		{
+			bearers.add(bearer);
+			final List<DecisionLog.Event> bearerEvents = new ArrayList<>();
+			ColdLife.advance(bearer, 0L, 0L, afkContext, bearerEvents);
+			ColdLife.advance(bearer, 20_000L, 20_000L, afkContext, bearerEvents);
+			final long bearerErrandsEnd = bearer.getLeg().endAt();
+			ColdLife.advance(bearer, bearerErrandsEnd, bearerErrandsEnd - 20_000L, afkContext, bearerEvents);
+			check("a cursed weapon's bearer skips the AFK roll and heads out after its errands", ColdLife.TO_ZONE.equals(bearer.getActivity()));
+			ColdLife.advance(resting, 0L, 0L, afkContext, new ArrayList<>());
+			ColdLife.advance(resting, 20_000L, 20_000L, afkContext, new ArrayList<>());
+			final long restingErrandsEnd = resting.getLeg().endAt();
+			ColdLife.advance(resting, restingErrandsEnd, restingErrandsEnd - 20_000L, afkContext, new ArrayList<>());
+			check("(the plain bot went AFK)", ColdLife.AFK.equals(resting.getActivity()));
+			bearers.add(resting);
+			final List<DecisionLog.Event> restingEvents = new ArrayList<>();
+			ColdLife.advance(resting, restingErrandsEnd + 1_000L, 1_000L, afkContext, restingEvents);
+			check("a bot that takes up a cursed weapon while AFK cuts its break short", ColdLife.TO_ZONE.equals(resting.getActivity()) && restingEvents.stream().anyMatch(e -> e.text().startsWith("Cuts its break short")));
+		}
+		finally
+		{
+			ColdLife.setCursedBearer(null);
+		}
+
 		// Level 25 in a zone it outleveled, and too poor for any fitting zone's fees.
 		final ColdLife.Context context = context(0);
 		final ColdBot poor = bot(25, "Near Woods", 600L, 10L, 2L, 0);
@@ -3864,6 +3893,19 @@ public class LivingTravelTest
 		check("an off bot leaves its hunt for town and hangs out there until its stretch ends", ColdLife.AFK.equals(bot.getActivity()) && (bot.getLeg().endAt() == until) && events.stream().anyMatch(e -> e.text().startsWith("Its off-hours: stops hunting")) && (now < until));
 		runUntil(bot, now, context(0), events, b -> ColdLife.TO_ZONE.equals(b.getActivity()) || ColdLife.isHunting(b.getActivity()));
 		check("and goes back to hunting after it", ColdLife.TO_ZONE.equals(bot.getActivity()) || ColdLife.isHunting(bot.getActivity()));
+		final ColdBot bearer = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		bearer.setId(id);
+		ColdLife.setCursedBearer(b -> b == bearer);
+		try
+		{
+			final List<DecisionLog.Event> bearerEvents = new ArrayList<>();
+			ColdLife.advance(bearer, 0L, 0L, context(0), bearerEvents);
+			check("a cursed weapon's bearer takes no off-hours trip to town", ColdLife.isHunting(bearer.getActivity()) && bearerEvents.stream().noneMatch(e -> e.text().startsWith("Its off-hours")));
+		}
+		finally
+		{
+			ColdLife.setCursedBearer(null);
+		}
 		ColdLife.setDowntime(0, 0);
 		check("off by default: nobody is off", ColdLife.offDutyUntil(id, 0L) == 0L);
 	}

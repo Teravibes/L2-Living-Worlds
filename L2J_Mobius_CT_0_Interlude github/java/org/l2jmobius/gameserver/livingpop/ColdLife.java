@@ -1035,6 +1035,26 @@ public final class ColdLife
 	/** Whether bots open private stores while they sit in town (module.ini PrivateStores). */
 	private static volatile boolean _privateStores = true;
 
+	/** Whether a bot's character bears Zariche or Akamanah (set by the manager; nobody does in a test unless it says so). */
+	private static volatile java.util.function.Predicate<ColdBot> _cursedBearer = bot -> false;
+
+	/** @param bearer tells whether a bot's character bears a cursed weapon (LivingPopulationManager.holdsCursed) */
+	public static void setCursedBearer(java.util.function.Predicate<ColdBot> bearer)
+	{
+		_cursedBearer = (bearer == null) ? (bot -> false) : bearer;
+	}
+
+	/**
+	 * A bearer of Zariche or Akamanah lives in the field: it goes to town only for an errand it needs (supplies, gear, its class), takes no
+	 * off-hours or AFK break there and leaves as soon as its errands are done (Nick, 2026-11-12). It hunts players and bots while hot (PhantomManager).
+	 * @param bot the bot
+	 * @return whether it bears one
+	 */
+	static boolean bearsCursed(ColdBot bot)
+	{
+		return _cursedBearer.test(bot);
+	}
+
 	/** Whether an idle live crafter opens a dwarven manufacture store (module.ini ManufactureStores; PrivateStores must be on too). */
 	private static volatile boolean _manufactureStores = true;
 
@@ -1255,6 +1275,13 @@ public final class ColdLife
 		if (MAMMON.equals(activity) && mammonGone(bot, context))
 		{
 			finishMammon(bot, context, events); // he despawned or moved on while it walked: it stops and hunts
+			return;
+		}
+		if (AFK.equals(activity) && !leg.done(now) && bearsCursed(bot))
+		{
+			// It took up a cursed weapon (or was AFK when this rule came in): no more break in town, back to the field.
+			events.add(new DecisionLog.Event(null, "Cuts its break short: it bears a cursed weapon and heads back to the field"));
+			leaveTown(bot, now, context, events);
 			return;
 		}
 		if (!leg.done(now))
@@ -1750,7 +1777,7 @@ public final class ColdLife
 		}
 
 		// Its off-hours (DowntimePercent): a hunter that has nothing else in town goes there anyway and hangs out (see finishErrands).
-		final long offUntil = (bot.getParty() == 0L) ? offDutyUntil(bot.getId(), now) : 0L;
+		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot)) ? offDutyUntil(bot.getId(), now) : 0L; // a cursed weapon's bearer takes no off-hours
 		final boolean offTrip = (offUntil - now) >= DOWNTIME_TRIP_MIN_MS; // a window nearly over is not worth a scroll or a fee
 		if (((plan.chosen().goal() == GoalPlanner.Goal.HUNT) && !offTrip) || (town == null))
 		{
@@ -2336,7 +2363,7 @@ public final class ColdLife
 
 		// Now and then a break before heading out, like a player stepping away from the keyboard. Not every visit.
 		final Params travel = context.travel();
-		if ((travel.afkChancePercent() > 0) && (context.random().nextInt(100) < travel.afkChancePercent()))
+		if ((travel.afkChancePercent() > 0) && !bearsCursed(bot) && (context.random().nextInt(100) < travel.afkChancePercent()))
 		{
 			final long span = Math.max(0L, travel.afkMaxMs() - travel.afkMinMs());
 			final long afk = travel.afkMinMs() + ((span > 0) ? (long) (context.random().nextDouble() * span) : 0L);
@@ -7540,7 +7567,8 @@ public final class ColdLife
 			return;
 		}
 		// Its off-hours (DowntimePercent): every way out of town comes through here, so it stays and hangs out until they end.
-		final long offUntil = (bot.getParty() == 0L) ? offDutyUntil(bot.getId(), now) : 0L;
+		// A cursed weapon's bearer takes none.
+		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot)) ? offDutyUntil(bot.getId(), now) : 0L;
 		if (offUntil > now)
 		{
 			bot.setActivity(AFK);

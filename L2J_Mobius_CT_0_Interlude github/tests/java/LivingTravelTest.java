@@ -244,6 +244,7 @@ public class LivingTravelTest
 		testIslands();
 		testGiranOverflow();
 		testRouteOverBridge();
+		testRouteOntoDeck();
 		testTownWalks();
 		testTownErrands();
 		testFreeTeleports();
@@ -9173,6 +9174,74 @@ public class LivingTravelTest
 			}
 			check("most shops are reached along the streets from the arrival point (" + served + "/" + stops + ")", (stops > 0) && (served >= (stops * 0.8)));
 		}
+	}
+
+	/**
+	 * A village on a deck over a lake, reached by a ramp (the Elven Village): the ground under the ramp and the lake floor
+	 * under the deck are other floors of the same cells, and the route must climb the ramp, not end on the lake floor.
+	 */
+	private static void testRouteOntoDeck()
+	{
+		final LivingRoute.Terrain deck = new LivingRoute.Terrain()
+		{
+			private List<Integer> floors(int x, int y)
+			{
+				final List<Integer> floors = new ArrayList<>();
+				floors.add(((x >= 1000) && (x <= 3000)) ? -500 : 0); // the lake floor, or the ground around it
+				if ((x >= 600) && (x < 1600) && (Math.abs(y) <= 120))
+				{
+					floors.add((int) Math.round((x - 600) * 0.8)); // the ramp, from the shore up to the deck
+				}
+				if ((x >= 1600) && (x <= 2400) && (Math.abs(y) <= 400))
+				{
+					floors.add(800); // the deck
+				}
+				return floors;
+			}
+
+			@Override
+			public boolean known(int x, int y)
+			{
+				return (Math.abs(x) < 5000) && (Math.abs(y) < 5000);
+			}
+
+			@Override
+			public int height(int x, int y, int z)
+			{
+				int best = 0;
+				int gap = Integer.MAX_VALUE;
+				for (int floor : floors(x, y))
+				{
+					if (Math.abs(floor - z) < gap)
+					{
+						gap = Math.abs(floor - z);
+						best = floor;
+					}
+				}
+				return best;
+			}
+
+			@Override
+			public boolean water(int x, int y, int z)
+			{
+				return z <= -300;
+			}
+
+			@Override
+			public boolean canWalk(int x, int y, int z, int tx, int ty, int tz)
+			{
+				return floors(x, y).contains(z) && floors(tx, ty).contains(tz) && (Math.abs(tz - z) <= 120) && (Math.hypot(tx - x, ty - y) <= 200);
+			}
+		};
+		final Point village = new Point(2000, 0, 800);
+		final List<Point> route = LivingRoute.plan(deck, new Point(0, 0, 0), village);
+		check("a route climbs the ramp onto the village deck (" + route + ")", (route != null) && !route.isEmpty() && route.getLast().equals(village));
+		boolean wet = false;
+		for (Point point : (route == null) ? List.<Point> of() : route)
+		{
+			wet |= deck.water(point.x(), point.y(), point.z());
+		}
+		check("the way onto the deck stays out of the lake", !wet);
 	}
 
 	private static void testRouteOverBridge()

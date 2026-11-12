@@ -4,6 +4,7 @@
 	<town name="Aden" x="146494" y="30584" z="-2420">
 		<gatekeeper npcId="30848" x="146737" y="25807" z="-2013" />
 		<grocer npcId="30839" x="146054" y="27988" z="-2250" />
+		<smith npcId="30846" x="150608" y="28510" z="-2247" />
 		<master script="DwarfBlacksmithChange2" npcId="30847" x="150337" y="28398" z="-2246" />
 		<master script="DwarfWarehouseChange2" npcId="30845" x="148960" y="26145" z="-2218" />
 		<master script="OrcChange2" npcId="30865" x="144512" y="25696" z="-2125" />
@@ -58,6 +59,7 @@
 	<town name="Dion" x="19025" y="145245" z="-3107">
 		<gatekeeper npcId="30059" x="15631" y="142885" z="-2704" />
 		<grocer npcId="30063" x="19223" y="146228" z="-3069" />
+		<smith npcId="30458" x="19737" y="143122" z="-3028" />
 		<master script="DarkElfChange1" npcId="30462" x="17168" y="146720" z="-3085" />
 		<master script="DwarfBlacksmithChange1" npcId="30595" x="19712" y="143307" z="-3025" />
 		<master script="DwarfWarehouseChange1" npcId="30594" x="21017" y="144481" z="-3065" />
@@ -136,6 +138,7 @@
 	<town name="Giran" x="82480" y="149087" z="-3350">
 		<gatekeeper npcId="30080" x="83396" y="147904" z="-3404" />
 		<grocer npcId="30081" x="80518" y="147922" z="-3506" />
+		<smith npcId="30300" x="77458" y="148169" z="-3595" />
 		<master script="DarkElfChange2" npcId="30474" x="79059" y="149457" z="-3596" />
 		<master script="DwarfBlacksmithChange2" npcId="30512" x="77659" y="148089" z="-3595" />
 		<master script="DwarfWarehouseChange2" npcId="30511" x="83263" y="146667" z="-3464" />
@@ -245,6 +248,7 @@
 		<gatekeeper npcId="30256" x="-12736" y="122816" z="-3114" />
 		<grocer npcId="30254" x="-14934" y="124468" z="-3114" />
 		<newbieGuide npcId="31077" x="-13920" y="121977" z="-2984" />
+		<smith npcId="30298" x="-15349" y="124763" z="-3113" />
 		<master script="DarkElfChange1" npcId="30297" x="-12892" y="123143" z="-3102" />
 		<master script="DwarfBlacksmithChange1" npcId="30504" x="-15190" y="124756" z="-3112" />
 		<master script="DwarfWarehouseChange1" npcId="30503" x="-13323" y="124989" z="-3118" />
@@ -289,6 +293,7 @@
 	<town name="Goddard" x="148560" y="-55904" z="-2779">
 		<gatekeeper npcId="31275" x="147966" y="-55228" z="-2728" />
 		<grocer npcId="31263" x="149312" y="-57360" z="-2966" />
+		<smith npcId="31271" x="146396" y="-58696" z="-2976" />
 		<master script="DarkElfChange2" npcId="31285" x="145080" y="-54592" z="-2965" />
 		<master script="DwarfBlacksmithChange2" npcId="31272" x="146432" y="-58784" z="-2976" />
 		<master script="DwarfWarehouseChange2" npcId="31269" x="146528" y="-57936" z="-2965" />
@@ -333,6 +338,7 @@
 	<town name="Heine" x="107568" y="218256" z="-3624">
 		<gatekeeper npcId="30899" x="111386" y="219413" z="-3536" />
 		<grocer npcId="30893" x="107141" y="216674" z="-3595" />
+		<smith npcId="30898" x="107763" y="218725" z="-3659" />
 		<master script="DwarfBlacksmithChange2" npcId="30897" x="108003" y="218963" z="-3656" />
 		<master script="DwarfWarehouseChange2" npcId="30894" x="109627" y="220168" z="-3520" />
 		<master script="ElfHumanClericChange2" npcId="30905" x="111385" y="216821" z="-3458" />
@@ -363,6 +369,7 @@
 	<town name="Hunters Village" x="116127" y="76015" z="-2729">
 		<gatekeeper npcId="30233" x="117129" y="76917" z="-2689" />
 		<grocer npcId="30301" x="116646" y="74820" z="-2581" />
+		<smith npcId="30688" x="117613" y="75310" z="-2648" />
 		<master script="DarkElfChange2" npcId="30699" x="120249" y="76031" z="-2259" />
 		<master script="DwarfBlacksmithChange2" npcId="30687" x="117649" y="75415" z="-2646" />
 		<master script="DwarfWarehouseChange2" npcId="30685" x="115647" y="77114" z="-2649" />
@@ -418,6 +425,7 @@
 	<town name="Oren" x="80304" y="56241" z="-1500">
 		<gatekeeper npcId="30177" x="82992" y="53171" z="-1492" />
 		<grocer npcId="30180" x="79451" y="54973" z="-1541" />
+		<smith npcId="30678" x="83684" y="55631" z="-1509" />
 		<master script="DarkElfChange2" npcId="30195" x="83201" y="55005" z="-1508" />
 		<master script="DwarfBlacksmithChange2" npcId="30677" x="83741" y="55410" z="-1508" />
 		<master script="DwarfWarehouseChange2" npcId="30676" x="81655" y="54736" z="-1504" />
@@ -460,6 +468,7 @@
 		<gatekeeper npcId="31698" x="38208" y="-48048" z="899" />
 		<gatekeeper npcId="31699" x="38384" y="-48064" z="-1151" />
 		<grocer npcId="31307" x="45120" y="-47452" z="-796" />
+		<smith npcId="31316" x="45072" y="-48784" z="-800" />
 		<master script="DarkElfChange2" npcId="31324" x="38368" y="-47096" z="-1143" />
 		<master script="DwarfWarehouseChange2" npcId="31314" x="43560" y="-48912" z="-800" />
 		<master script="ElfHumanClericChange2" npcId="31328" x="36476" y="-49032" z="-1104" />
@@ -502,6 +511,7 @@
 	<town name="Schuttgart" x="88240" y="-142736" z="-1341">
 		<gatekeeper npcId="31964" x="87048" y="-143448" z="-1293" />
 		<grocer npcId="31952" x="85753" y="-141360" z="-1528" />
+		<smith npcId="31960" x="88467" y="-139841" z="-1533" />
 		<master script="DarkElfChange2" npcId="31974" x="90559" y="-141911" z="-1527" />
 		<master script="DwarfBlacksmithChange1" npcId="32093" x="88427" y="-139823" z="-1533" />
 		<master script="DwarfBlacksmithChange2" npcId="31961" x="88405" y="-139769" z="-1533" />

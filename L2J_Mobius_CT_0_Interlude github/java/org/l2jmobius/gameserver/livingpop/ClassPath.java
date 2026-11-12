@@ -211,7 +211,7 @@ public final class ClassPath
 			return 56;
 		}
 		// The owner's bot is a human Fighter who becomes a Warrior, a Gladiator and a Duelist.
-		if (ColdSeedPlan.OWNER.equalsIgnoreCase(name))
+		if (ColdSeedPlan.is(ColdSeedPlan.OWNER, name))
 		{
 			switch (classId)
 			{
@@ -230,12 +230,12 @@ public final class ClassPath
 			}
 		}
 		// aiTeras: a dwarf who wants to be a spoiler: a Scavenger, then a Bounty Hunter and a Fortune Seeker.
-		if (ColdSeedPlan.FRIEND.equalsIgnoreCase(name) && (classId == 53))
+		if (ColdSeedPlan.is(ColdSeedPlan.FRIEND, name) && (classId == 53))
 		{
 			return 54;
 		}
 		// aiSonOfZion: a Mystic who becomes a Cleric and a Bishop, or an Orc Fighter who becomes a Raider (then Destroyer and Titan).
-		if (ColdSeedPlan.ZION.equalsIgnoreCase(name))
+		if (ColdSeedPlan.is(ColdSeedPlan.ZION, name))
 		{
 			switch (classId)
 			{

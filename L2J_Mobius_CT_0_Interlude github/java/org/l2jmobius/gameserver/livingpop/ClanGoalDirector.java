@@ -709,11 +709,22 @@ final class ClanGoalDirector
 		return 0;
 	}
 
-	/** @return the adena the treasury keeps back for the next level-up, while the clan is below its ambition */
-	private static long reserve(Clan clan, ClanRules.Entry entry)
+	/** @return the adena the clan's goals may still spend (their allowances less what they spent), which a clan hall must leave alone */
+	long owed(int clanId)
+	{
+		long owed = 0L;
+		for (ClanGoals.Goal goal : _ledger.goals(clanId))
+		{
+			owed += Math.max(0L, goal.allowance() - goal.spent());
+		}
+		return owed;
+	}
+
+	/** @return the adena the treasury keeps back for the next level-up, while the clan is below its ambition, and for its clan hall's rent */
+	static long reserve(Clan clan, ClanRules.Entry entry)
 	{
 		final ClanRules.Cost cost = (clan.getLevel() < entry.roll().ambition()) ? ClanRules.levelCost(clan.getLevel()) : null;
-		return (cost == null) ? 0L : cost.adena();
+		return ((cost == null) ? 0L : cost.adena()) + ClanHallPass.rent(clan);
 	}
 
 	/**
@@ -746,6 +757,8 @@ final class ClanGoalDirector
 				// What it wore and carried, to put back when its row cannot be saved (FPC-370).
 				final String gear = member.getGear();
 				final int tier = member.getGearTier();
+				final int augWeapon = member.getAugWeapon();
+				final int augId = member.getAugId();
 				final long loot = member.getLoot();
 				final Map<Integer, Long> held = member.getItems().held();
 				worn = !member.isHotLock() && ColdLife.wearRaidPiece(member, itemId, life, events);
@@ -755,6 +768,7 @@ final class ClanGoalDirector
 					// The row still holds the old gear: the bot goes back to it in memory too, and the piece goes back to the
 					// warehouse, so neither a restart nor the next save can lose or copy it.
 					member.setGear(gear);
+					member.setAugment(augWeapon, augId); // setGear dropped it with the raid piece's weapon change
 					member.setGearTier(tier);
 					member.setLoot(loot);
 					for (Map.Entry<Integer, Long> entry : member.getItems().held().entrySet())

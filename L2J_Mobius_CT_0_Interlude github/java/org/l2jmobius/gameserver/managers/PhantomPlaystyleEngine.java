@@ -40,6 +40,7 @@ import org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Use;
 import org.l2jmobius.gameserver.managers.PhantomCombatPolicy.Availability;
 import org.l2jmobius.gameserver.managers.PhantomCombatPolicy.Context;
 import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.actor.Attackable;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.instance.Monster;
@@ -371,6 +372,11 @@ public class PhantomPlaystyleEngine
 			}
 			// A debuff or control skill that does not pay at this spot (the bot's cold verdict): the same cut the cold plan makes.
 			if (((entry.use == Use.DEBUFF) || (entry.use == Use.CONTROL)) && state.skippedSetups.contains(entry.skillId))
+			{
+				continue;
+			}
+			// A raid's add (Queen Ant's nurses, a boss's guards) is burned down, not set up: its debuffs are spent on the boss.
+			if ((entry.use == Use.DEBUFF) && (focus instanceof Attackable) && ((Attackable) focus).isRaidMinion())
 			{
 				continue;
 			}

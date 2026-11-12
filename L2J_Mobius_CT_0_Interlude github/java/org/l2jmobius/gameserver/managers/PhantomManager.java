@@ -57,6 +57,7 @@ import org.l2jmobius.gameserver.config.custom.AutoPlayConfig;
 import org.l2jmobius.gameserver.data.sql.CharInfoTable;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
+import org.l2jmobius.gameserver.data.xml.HennaData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
 import org.l2jmobius.gameserver.config.RatesConfig;
@@ -79,10 +80,15 @@ import org.l2jmobius.gameserver.livingpop.BotMounts;
 import org.l2jmobius.gameserver.livingpop.BotStores;
 import org.l2jmobius.gameserver.livingpop.BeastFeeding;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
+import org.l2jmobius.gameserver.livingpop.ColdHeroes;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
+import org.l2jmobius.gameserver.livingpop.LivingManor;
+import org.l2jmobius.gameserver.livingpop.ManorPlanner;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
+import org.l2jmobius.gameserver.model.olympiad.PhantomOlympiadBridge;
 import org.l2jmobius.gameserver.livingpop.SupplyPlanner;
 import org.l2jmobius.gameserver.model.actor.enums.player.MountType;
+import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.handler.IItemHandler;
 import org.l2jmobius.gameserver.handler.BypassHandler;
 import org.l2jmobius.gameserver.handler.IBypassHandler;
@@ -124,6 +130,7 @@ import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.groups.PartyDistributionType;
 import org.l2jmobius.gameserver.model.groups.PartyMessageType;
 import org.l2jmobius.gameserver.model.item.Armor;
+import org.l2jmobius.gameserver.model.item.Henna;
 import org.l2jmobius.gameserver.model.item.EtcItem;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.Weapon;
@@ -131,6 +138,7 @@ import org.l2jmobius.gameserver.model.item.holders.InitialEquipment;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.model.options.Augmentation;
 import org.l2jmobius.gameserver.util.LocationUtil;
 import org.l2jmobius.gameserver.network.serverpackets.ExFishingStart;
 import org.l2jmobius.gameserver.network.serverpackets.ExFishingEnd;
@@ -556,6 +564,10 @@ public class PhantomManager implements IXmlReader
 	// ends as soon as nothing reachable is left, so the cap is only a safety stop for drops it can never get.
 	private static final int LOOT_WALK_RANGE = 180;
 	private static final long LOOT_WALK_MAX = 20000;
+	private static final int SOWING_SKILL_ID = 2097; // the skill every seed uses
+	private static final int SOW_MIN_HP_PERCENT = 60; // a hunter hurt worse than this fights without sowing
+	private static final int SOWN_REMEMBERED = 4; // monsters it keeps in mind to harvest
+	private static final long HARVEST_CAST_MS = 1500; // the Harvesting cast (half a second) and the walk to the corpse
 	// Post-kill looting: the hunt loop collects drops itself (the native AutoPlay pickup only fires when a phantom
 	// has no target, which the hunt loop almost never lets happen). Scan radius for reachable drops around the
 	// phantom and around the last kill (a caster loots from cast range), and the distance within which it stops moving and
@@ -1300,6 +1312,9 @@ public class PhantomManager implements IXmlReader
 		long rearMoveAt; // when the last step behind was issued
 		volatile boolean classRecovering; // safe class sustain owns the scanner until its cast/effect ends
 		volatile boolean livingNoPet; // a Living Population summoner whose cold verdict says its servitor does not pay at its spot
+		volatile ManorPlanner.Plan livingSow; // a Living Population bot's cold verdict on the castle manor: the seed it sows on its target (null: no manor work)
+		final java.util.LinkedHashSet<Integer> sown = new java.util.LinkedHashSet<>(); // the last few monsters it sowed on (whether or not it took), harvested once dead
+		long harvestUntil; // while its Harvester cast is under way
 		volatile Set<Integer> livingSkippedSetups = Set.of(); // a Living Population bot's cold verdict: debuff and control skills that do not pay at its spot
 		volatile int livingPack = 1; // a Living Population bot's cold verdict on AoE farming: the monsters its pull gathers for a fight at its spot, 1 = it fights what comes
 		int packFocus; // the monster the pack was last gathered for (once per target)
@@ -1448,6 +1463,13 @@ public class PhantomManager implements IXmlReader
 	protected PhantomManager()
 	{
 		load();
+	}
+
+	/** PhantomPopulations.xml has no schema: without this the parser logs "Cannot find the declaration of element 'list'" at every start. */
+	@Override
+	public boolean isValidating()
+	{
+		return false;
 	}
 
 	@Override
@@ -3273,6 +3295,78 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/**
+	 * Brings a live Living Population bot's hennas in line with its row: symbols that are not in the row come off (Player.removeHenna, as the server
+	 * does), and the row's missing ones go on (Player.addHenna). The row has paid the dyes and the fee in adena, so no dye items or fee are taken here.
+	 * @param phantom the bot
+	 * @param dyeIds the symbol ids its row says it wears
+	 */
+	public void livingSyncHennas(Player phantom, List<Integer> dyeIds)
+	{
+		if ((phantom == null) || (dyeIds == null))
+		{
+			return;
+		}
+		final List<Integer> wanted = new ArrayList<>(dyeIds);
+		for (int slot = 1; slot <= 3; slot++)
+		{
+			final Henna worn = phantom.getHenna(slot);
+			// The cancel fee Player.removeHenna takes from the live purse is the one charge: the row paid it too, and the single net charge
+			// relies on livingSyncSupplies forcing the live purse to the row's right after this sync.
+			if ((worn != null) && !wanted.remove(Integer.valueOf(worn.getDyeId())))
+			{
+				phantom.removeHenna(slot);
+			}
+		}
+		for (int dyeId : wanted)
+		{
+			final Henna henna = HennaData.getInstance().getHenna(dyeId);
+			// shortcut: a dye its class may not wear, or with no free slot, is skipped with a log line and the next capture overwrites the row; upgrade by refunding the row's adena.
+			if ((henna == null) || !henna.isAllowedClass(phantom.getPlayerClass()))
+			{
+				LOGGER.warning("LivingPopulation: " + phantom.getName() + " (class " + phantom.getPlayerClass().getId() + ") can not wear the dye " + dyeId + " its row names; skipped.");
+				continue;
+			}
+			if (!phantom.addHenna(henna))
+			{
+				LOGGER.warning("LivingPopulation: " + phantom.getName() + " has no free henna slot for the dye " + dyeId + " its row names; skipped.");
+				break;
+			}
+		}
+		// Player.removeHenna (also at a class change) hands the dye items back, but the row already dropped them and was paid nothing for them:
+		// destroy them all, or the live bot sells them for adena from nothing. Dye items are vendor-priced, so the sweep matters.
+		final Set<Integer> dyeItems = new HashSet<>();
+		for (PlayerClass playerClass : PlayerClass.values())
+		{
+			for (Henna henna : HennaData.getInstance().getHennaList(playerClass))
+			{
+				dyeItems.add(henna.getDyeItemId());
+			}
+		}
+		for (int itemId : dyeItems)
+		{
+			if (phantom.getInventory().getItemByItemId(itemId) != null)
+			{
+				phantom.getInventory().destroyItemByItemId(ItemProcessType.DESTROY, itemId, Integer.MAX_VALUE, phantom, null);
+			}
+		}
+	}
+
+	/** @return the symbol ids a live Living Population bot wears, in slot order */
+	public List<Integer> livingHennasOf(Player phantom)
+	{
+		final List<Integer> ids = new ArrayList<>();
+		for (int slot = 1; slot <= 3; slot++)
+		{
+			final Henna henna = phantom.getHenna(slot);
+			if (henna != null)
+			{
+				ids.add(henna.getDyeId());
+			}
+		}
+		return ids;
+	}
+
+	/**
 	 * Gives a Living Population character exactly the class skills its row has learned: skills of its class tree it has
 	 * not learned are removed, and each learned skill is set to its learned level. Skills outside its class tree (item
 	 * skills and the like) are left alone.
@@ -4015,6 +4109,15 @@ public class PhantomManager implements IXmlReader
 	{
 		final Weapon before = phantom.getActiveWeaponItem();
 		final List<Integer> wanted = new ArrayList<>(gear);
+		// A hero weapon is only worn by a hero (the inventory refuses it on anyone else): one asked for before the character is a hero would be made and left in the bag.
+		wanted.removeIf(id -> ColdHeroes.isWeapon(id) && !phantom.isHero());
+		for (Item stray : new ArrayList<>(phantom.getInventory().getItems()))
+		{
+			if (!stray.isEquipped() && ColdHeroes.isWeapon(stray.getId()))
+			{
+				phantom.getInventory().destroyItem(ItemProcessType.DESTROY, stray, phantom, null); // an unworn copy from an earlier refusal; a new one is made below when it is wanted
+			}
+		}
 		wanted.removeIf(CursedWeaponsManager.getInstance()::isCursed); // the real one is equipped on load (equipHeld); one lost while cold must not come back as a copy
 		final Set<Integer> seen = new HashSet<>();
 		for (int slot : LIVING_GEAR_SLOTS)
@@ -4040,6 +4143,43 @@ public class PhantomManager implements IXmlReader
 		}
 		livingWeaponChanged(phantom, before);
 		showLivingLook(phantom);
+	}
+
+	/**
+	 * Puts the augmentation its row records on the weapon a live Living Population bot wears, as the server's refine does
+	 * (the bonuses apply at once, as on an equip). Does nothing when the live weapon is not that weapon or is augmented
+	 * already, so it can run every step. Game thread only.
+	 * @param phantom the bot
+	 * @param weaponId the weapon the augmentation was made on
+	 * @param augmentId the augmentation id (0 for none)
+	 * @return whether it was applied now
+	 */
+	public boolean livingAugment(Player phantom, int weaponId, int augmentId)
+	{
+		final Item weapon = phantom.getInventory().getPaperdollItem(Inventory.PAPERDOLL_RHAND);
+		if ((augmentId == 0) || (weapon == null) || (weapon.getId() != weaponId) || weapon.isAugmented() || !(weapon.getTemplate() instanceof Weapon))
+		{
+			return false;
+		}
+		final Augmentation augmentation = new Augmentation(augmentId);
+		// shortcut: setAugmentation writes item_attributes synchronously on the game thread, once per spawn; queue the DB write if it ever hitches
+		if (!weapon.setAugmentation(augmentation))
+		{
+			return false;
+		}
+		augmentation.applyBonus(phantom);
+		showLivingLook(phantom);
+		return true;
+	}
+
+	/**
+	 * @param phantom the bot
+	 * @return the augmentation id on the weapon a live Living Population bot wears (0 when it has none)
+	 */
+	public int livingAugmentOf(Player phantom)
+	{
+		final Item weapon = phantom.getInventory().getPaperdollItem(Inventory.PAPERDOLL_RHAND);
+		return ((weapon != null) && (weapon.getTemplate() instanceof Weapon) && weapon.isAugmented()) ? weapon.getAugmentation().getAugmentationId() : 0;
 	}
 
 	/**
@@ -4378,6 +4518,51 @@ public class PhantomManager implements IXmlReader
 		}
 	}
 	
+	/**
+	 * Makes a live Living Population bot a hero or not, as the stock code does for a player (hero skills in or out) and shows it to those who see it (the aura).
+	 * @param phantom the bot
+	 * @param hero whether it is a hero
+	 */
+	public void livingSetHero(Player phantom, boolean hero)
+	{
+		phantom.setHero(hero);
+		showLivingLook(phantom);
+	}
+
+	/**
+	 * A live hero speaks in the hero channel, as ChatHeroVoice sends a player's line: to every player who has not blocked it.
+	 * @param phantom the hero
+	 * @param text what it says
+	 */
+	public void livingHeroShout(Player phantom, String text)
+	{
+		final CreatureSay cs = new CreatureSay(phantom, ChatType.HERO_VOICE, phantom.getName(), text);
+		for (Player player : World.getInstance().getPlayers())
+		{
+			if ((player != null) && !org.l2jmobius.gameserver.model.actor.holders.player.BlockList.isBlocked(player, phantom))
+			{
+				player.sendPacket(cs);
+			}
+		}
+	}
+
+	/**
+	 * A cold hero (no character in the world) speaks in the hero channel, as a whisper from a cold bot is sent: a line from its name, no sender object.
+	 * @param name the hero's name
+	 * @param text what it says
+	 */
+	public void livingHeroShout(String name, String text)
+	{
+		final CreatureSay cs = new CreatureSay(null, ChatType.HERO_VOICE, name, text);
+		for (Player player : World.getInstance().getPlayers())
+		{
+			if (player != null)
+			{
+				player.sendPacket(cs); // shortcut: a block list is not looked up for a name with no character
+			}
+		}
+	}
+
 	private static void showLivingLook(Player phantom)
 	{
 		phantom.broadcastUserInfo();
@@ -4994,9 +5179,17 @@ public class PhantomManager implements IXmlReader
 		{
 			return true; // never sold: a pet lives on its collar (its pets row is keyed by the collar); its food and revive scrolls only with one
 		}
+		if (id == 7609)
+		{
+			return true; // Proof of Catching a Fish: never sold, the row holds it for the Fishing Guild's skills (mirrored back by the handoff)
+		}
 		if ((id == LIVING_ESCAPE_ID) || ((id >= 8594) && (id <= 8599)))
 		{
 			return true; // Scrolls of Escape, and Scrolls: Recovery for a death penalty (FPC-338)
+		}
+		if (GeneralConfig.ALLOW_MANOR && ((id == ManorPlanner.HARVESTER) || (CastleManorManager.getInstance().getSeed(id) != null)))
+		{
+			return true; // its Harvester and seeds (bought in town, carried over from its row); the crops it harvests are loot and go to the row's bag
 		}
 		if (_livingBuysCrystals)
 		{
@@ -8621,7 +8814,7 @@ public class PhantomManager implements IXmlReader
 					resetSpotObservation(data);
 				}
 			}
-			if (data.olympian || data.autopilot)
+			if (data.olympian || data.autopilot || phantom.isInOlympiadMode())
 			{
 				continue; // an Olympiad noble fights only in its matches, driven by serviceOlympian; an autopilot never starts PvP
 			}
@@ -8916,7 +9109,7 @@ public class PhantomManager implements IXmlReader
 	{
 		if (phantom.isCursedWeaponEquipped())
 		{
-			return false;
+			return huntAsBearer(phantom, data, now);
 		}
 		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE))
 		{
@@ -8948,6 +9141,55 @@ public class PhantomManager implements IXmlReader
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * A bot that bears Zariche or Akamanah hunts players and bots as a cursed weapon's bearer does (Nick, 2026-11-12): the nearest one in
+	 * {@link #CURSED_SEEK_RANGE} outside a peace or no-PvP zone is attacked, whatever the reaction roll or cooldown. The stock rules stay: no
+	 * target of level 20 or below (PlayableAI), none under newbie protection 10 or more levels below it, no clan or alliance mate, nobody hidden, watching, in a duel or an event, and a
+	 * phantom only when PhantomPvpBetweenPhantoms allows it. Its trips to town are cut to what it needs (ColdLife.bearsCursed).
+	 * @return {@code true} when it went after someone this tick
+	 */
+	private boolean huntAsBearer(Player phantom, PhantomData data, long now)
+	{
+		if (phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP))
+		{
+			return false;
+		}
+		Player best = null;
+		double bestDistance = Double.MAX_VALUE;
+		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, CURSED_SEEK_RANGE))
+		{
+			if (!bearerMayAttack(phantom, p) || !validPvpOpponent(phantom, p))
+			{
+				continue;
+			}
+			final double distance = phantom.calculateDistance3D(p);
+			if (distance < bestDistance)
+			{
+				best = p;
+				bestDistance = distance;
+			}
+		}
+		if (best == null)
+		{
+			return false;
+		}
+		beginPvp(phantom, data, best, now);
+		return data.pvpTargetOid != 0;
+	}
+
+	/**
+	 * @param bearer a bot holding a cursed weapon
+	 * @param target someone near it
+	 * @return whether the bearer may go after the target (the stock attack rules for a cursed weapon's bearer, and no friend of its own)
+	 */
+	static boolean bearerMayAttack(Player bearer, Player target)
+	{
+		return (target != null) && (target != bearer) && !target.isDead() && !target.isInvisible() && !target.inObserverMode() && !target.isInOlympiadMode() && !target.isInDuel() && !target.isOnEvent() //
+			&& (target.getLevel() > 20) && !(target.isProtectionBlessingAffected() && ((bearer.getLevel() - target.getLevel()) >= 10)) //
+			&& !target.isInsideZone(ZoneId.PEACE) && !target.isInsideZone(ZoneId.NO_PVP) && !sameClanOrAlly(bearer, target) //
+			&& ((bearer.getParty() == null) || (target.getParty() != bearer.getParty()));
 	}
 
 	private static final String[] SPOT_WARN_LINES =
@@ -10827,6 +11069,11 @@ public class PhantomManager implements IXmlReader
 	private void pvpStandCombat(Player phantom, PhantomData data, Player target)
 	{
 		phantom.setTarget(target);
+		if (phantom.isCursedWeaponEquipped())
+		{
+			engageTarget(phantom, target); // the cursed weapon is its weapon: it swings it, a mage too (its spells would need a forced cast on a white target)
+			return;
+		}
 		if (data.encounterActor && phantom.getPlayerClass().isSummoner())
 		{
 			commandEncounterPet(phantom, data, target); // a summoner's servitor fights beside it
@@ -11545,7 +11792,7 @@ public class PhantomManager implements IXmlReader
 				// when the hard loot cap is hit.
 				if (data.huntPauseUntil > 0)
 				{
-					if ((now < data.lootCapAt) && sweepFieldCorpses(phantom, data))
+					if ((now < data.lootCapAt) && (harvestCorpse(phantom, data, now) || sweepFieldCorpses(phantom, data)))
 					{
 						continue; // corpse work owns the same bounded post-kill window before pickup or a fresh pull
 					}
@@ -11668,6 +11915,10 @@ public class PhantomManager implements IXmlReader
 				// A field fighter that owns this live focus drives its class playstyle from here (paced by the
 				// engine, so the 1s tick does not machine-gun). Mages cast from the mage tick instead (positioning
 				// first); a phantom that just yielded (claimedOid 0) is skipped - it re-acquires in pass 2 first.
+				if ((data.claimedOid == id) && trySow(phantom, data, monster))
+				{
+					continue; // the Sowing cast owns this tick
+				}
 				if (!data.mage && (data.claimedOid == id) && !positionHunterRear(phantom, data, monster))
 				{
 					tryHunterPlaystyle(phantom, monster, data);
@@ -11941,6 +12192,103 @@ public class PhantomManager implements IXmlReader
 			}
 		}
 		return best;
+	}
+
+	/** @param plan a Living Population bot's cold verdict on the castle manor: the seed it sows on its target, or null for no manor work */
+	public void setLivingSow(Player phantom, ManorPlanner.Plan plan)
+	{
+		final PhantomData data = _phantoms.get(phantom.getObjectId());
+		if (data != null)
+		{
+			data.livingSow = plan;
+		}
+	}
+
+	/**
+	 * A Living Population bot whose cold verdict is manor work uses its seed on the monster it has just claimed, before the first blow, when the crops
+	 * this monster should bring are worth more than the seed: the seed item's own handler (target, castle of the land, Sowing skill), as a player's click.
+	 * It tries each monster once, whether or not the seed took.
+	 * @return {@code true} when the Sowing cast has begun or is under way
+	 */
+	private boolean trySow(Player phantom, PhantomData data, Monster monster)
+	{
+		final ManorPlanner.Plan plan = data.livingSow;
+		if (plan == null)
+		{
+			return false;
+		}
+		if (phantom.isCastingNow())
+		{
+			return (phantom.getLastSkillCast() != null) && (phantom.getLastSkillCast().getId() == SOWING_SKILL_ID);
+		}
+		if (data.sown.contains(monster.getObjectId()) || monster.isSeeded() || monster.isRaid() || (monster.getCurrentHpPercent() < 99) || !monster.getTemplate().canBeSown())
+		{
+			return false;
+		}
+		if ((phantom.getCurrentHpPercent() < SOW_MIN_HP_PERCENT) || isLivingUnderAttack(phantom))
+		{
+			return false; // hurt, or something else is on it: it fights first (and tries this monster again next tick)
+		}
+		final Item seed = phantom.getInventory().getItemByItemId(plan.seed().seedId());
+		final IItemHandler handler = (seed == null) ? null : ItemHandler.getInstance().getHandler(seed.getEtcItem());
+		final org.l2jmobius.gameserver.model.skill.holders.SkillHolder[] skills = (seed == null) ? null : seed.getTemplate().getSkills();
+		if ((handler == null) || (skills == null) || (skills.length == 0) || phantom.isSkillDisabled(skills[0].getSkill()))
+		{
+			return false; // the Sowing skill is still resting
+		}
+		data.sown.add(monster.getObjectId());
+		while (data.sown.size() > SOWN_REMEMBERED)
+		{
+			data.sown.remove(data.sown.iterator().next());
+		}
+		if (!plan.sowOn(phantom.getLevel(), monster.getLevel(), LivingManor.strongOf(monster.getTemplate())))
+		{
+			return false;
+		}
+		phantom.setTarget(monster);
+		return handler.onItemUse(phantom, seed, false);
+	}
+
+	/**
+	 * After the kill, a bot that sowed on a monster uses its Harvester on the corpse (the item's own handler and Harvesting skill) inside the same
+	 * bounded post-kill window as the sweep and the pickup. The crops land in its bag like any loot. It remembers the last few monsters it sowed on, so
+	 * the next claim does not lose the previous corpse.
+	 * @return {@code true} while the harvest is being cast
+	 */
+	private boolean harvestCorpse(Player phantom, PhantomData data, long now)
+	{
+		if (now < data.harvestUntil)
+		{
+			return true;
+		}
+		final Item harvester = data.sown.isEmpty() ? null : phantom.getInventory().getItemByItemId(ManorPlanner.HARVESTER);
+		final IItemHandler handler = (harvester == null) ? null : ItemHandler.getInstance().getHandler(harvester.getEtcItem());
+		for (java.util.Iterator<Integer> it = data.sown.iterator(); it.hasNext();)
+		{
+			final WorldObject found = World.getInstance().findObject(it.next());
+			if (!(found instanceof Monster))
+			{
+				it.remove(); // gone
+				continue;
+			}
+			final Monster corpse = (Monster) found;
+			if (!corpse.isDead())
+			{
+				continue; // still alive: its turn comes after its kill
+			}
+			it.remove();
+			if ((handler == null) || !corpse.isSeeded() || (corpse.getSeederId() != phantom.getObjectId()) || (phantom.calculateDistance2D(corpse) > FIELD_SWEEP_RANGE))
+			{
+				continue;
+			}
+			phantom.setTarget(corpse);
+			if (handler.onItemUse(phantom, harvester, false))
+			{
+				data.harvestUntil = now + HARVEST_CAST_MS;
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -12442,6 +12790,11 @@ public class PhantomManager implements IXmlReader
 				// Olympiad roster nobles are driven by PhantomOlympiadManager's tick (serviceOlympian): no hunt, rest,
 				// roam, dormancy or respawn here.
 				if (data.olympian)
+				{
+					continue;
+				}
+				// A live bot in a real Olympiad game is driven by PhantomOlympiadManager's tick (serviceLivingOlympian), not by the hunter logic.
+				if ((data.livingBotId != 0) && !data.autopilot && (data.olyInMatch || phantom.isInOlympiadMode()))
 				{
 					continue;
 				}
@@ -13217,59 +13570,9 @@ public class PhantomManager implements IXmlReader
 		}
 		try
 		{
-			// The stock match teleports (to the stadium and back) only finish by themselves for a player with a client;
-			// a clientless one stays decayed and frozen until onTeleported runs, so finish them here. Only on a later
-			// tick than the one that first saw it: the stock teleport runs on another thread and sets the flag before it
-			// decays and moves the body, so finishing at once could respawn the noble at its old spot and leave the moved
-			// body out of the world with the flag already cleared (FPC-124).
-			if (noble.isTeleporting())
+			if (olympiadMatchTick(noble, data, now))
 			{
-				if (data.olyTeleportSeenAt == 0)
-				{
-					data.olyTeleportSeenAt = now;
-				}
-				else if (!noble.isSpawned())
-				{
-					data.olyTeleportSeenAt = 0;
-					noble.onTeleported();
-					noble.broadcastUserInfo();
-				}
-			}
-			else
-			{
-				data.olyTeleportSeenAt = 0;
-				if (!noble.isSpawned() && (World.getInstance().getPlayer(noble.getObjectId()) == noble))
-				{
-					// A body left out of the world with no teleport pending (and not logging out): put it back where it
-					// stands.
-					noble.spawnMe(noble.getX(), noble.getY(), noble.getZ());
-					noble.broadcastUserInfo();
-				}
-			}
-			if (noble.isInOlympiadMode())
-			{
-				if (!data.olyInMatch)
-				{
-					data.olyInMatch = true;
-					// Checks the "Olympiad bug after update" report: where the noble really is when its match starts.
-					LOGGER.info(getClass().getSimpleName() + ": Olympiad noble " + noble.getName() + " match start at " + noble.getX() + ", " + noble.getY() + ", " + noble.getZ() + " (spawned " + noble.isSpawned() + ", teleporting " + noble.isTeleporting() + ", region " + (noble.getWorldRegion() != null) + ", online " + noble.isOnline() + ").");
-					prepareOlympiadFight(noble, data);
-				}
-				final Player opponent = (noble.isDead() || !noble.isOlympiadStart()) ? null : olympiadOpponent(noble);
-				if ((opponent == null) || opponent.isDead())
-				{
-					holdOlympiadPosition(noble); // the countdown, a finished fight, or no opponent in sight
-					return;
-				}
-				keepOlympiadShots(noble, data);
-				pvpStandCombat(noble, data, opponent);
 				return;
-			}
-			if (data.olyInMatch)
-			{
-				data.olyInMatch = false;
-				endOlympiadFight(noble, data);
-				PhantomOlympiadManager.getInstance().onMatchEnded(noble, now);
 			}
 			if (noble.isDead())
 			{
@@ -13293,6 +13596,113 @@ public class PhantomManager implements IXmlReader
 		catch (Exception e)
 		{
 			LOGGER.warning(getClass().getSimpleName() + ": Olympiad noble error for " + noble.getName() + ": " + e.getMessage());
+		}
+	}
+
+	/**
+	 * The match part of a noble's tick, for a roster noble and for a live (Living Population) bot signed up in the real queue alike: finishes the stock
+	 * teleports, fights the match with the same stand-and-fight combat as PvP, and takes the fight kit off when the match is over.
+	 * @return {@code true} while the noble is in a match (the tick is its fight), {@code false} otherwise
+	 */
+	private boolean olympiadMatchTick(Player noble, PhantomData data, long now)
+	{
+		// The stock match teleports (to the stadium and back) only finish by themselves for a player with a client;
+		// a clientless one stays decayed and frozen until onTeleported runs, so finish them here. Only on a later
+		// tick than the one that first saw it: the stock teleport runs on another thread and sets the flag before it
+		// decays and moves the body, so finishing at once could respawn the noble at its old spot and leave the moved
+		// body out of the world with the flag already cleared (FPC-124).
+		if (noble.isTeleporting())
+		{
+			if (data.olyTeleportSeenAt == 0)
+			{
+				data.olyTeleportSeenAt = now;
+			}
+			else if (!noble.isSpawned())
+			{
+				data.olyTeleportSeenAt = 0;
+				noble.onTeleported();
+				noble.broadcastUserInfo();
+			}
+		}
+		else
+		{
+			data.olyTeleportSeenAt = 0;
+			if (!noble.isSpawned() && (World.getInstance().getPlayer(noble.getObjectId()) == noble))
+			{
+				// A body left out of the world with no teleport pending (and not logging out): put it back where it
+				// stands.
+				noble.spawnMe(noble.getX(), noble.getY(), noble.getZ());
+				noble.broadcastUserInfo();
+			}
+		}
+		if (noble.isInOlympiadMode())
+		{
+			if (!data.olyInMatch)
+			{
+				data.olyInMatch = true;
+				if (data.livingBotId != 0)
+				{
+					setLivingIdle(noble, true); // a live bot's hunt and town life stand aside for the match
+				}
+				// Checks the "Olympiad bug after update" report: where the noble really is when its match starts.
+				LOGGER.info(getClass().getSimpleName() + ": Olympiad noble " + noble.getName() + " match start at " + noble.getX() + ", " + noble.getY() + ", " + noble.getZ() + " (spawned " + noble.isSpawned() + ", teleporting " + noble.isTeleporting() + ", region " + (noble.getWorldRegion() != null) + ", online " + noble.isOnline() + ").");
+				prepareOlympiadFight(noble, data);
+			}
+			final Player opponent = (noble.isDead() || !noble.isOlympiadStart()) ? null : olympiadOpponent(noble);
+			if ((opponent == null) || opponent.isDead())
+			{
+				holdOlympiadPosition(noble); // the countdown, a finished fight, or no opponent in sight
+				return true;
+			}
+			keepOlympiadShots(noble, data);
+			pvpStandCombat(noble, data, opponent);
+			return true;
+		}
+		if (data.olyInMatch)
+		{
+			data.olyInMatch = false;
+			endOlympiadFight(noble, data);
+			if (data.olympian)
+			{
+				PhantomOlympiadManager.getInstance().onMatchEnded(noble, now);
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * @return the live (Living Population) bots that a real Olympiad game holds or just held: in a stadium, with a teleport of the game's to finish, or signed
+	 *         up and picked for a game. The bot signs itself up in the handoff; this is the fight side.
+	 */
+	public List<Player> livingInOlympiad()
+	{
+		final List<Player> out = new ArrayList<>();
+		for (PhantomData data : _phantoms.values())
+		{
+			final Player player = data.player;
+			if ((data.livingBotId != 0) && !data.autopilot && (player != null) && (data.olyInMatch || (data.olyTeleportSeenAt != 0) || player.isInOlympiadMode() || (LivingPopulationManager.getInstance().isOlympiadHeld(data.livingBotId) && (PhantomOlympiadBridge.stage(player) == 2))))
+			{
+				out.add(player);
+			}
+		}
+		return out;
+	}
+
+	/** One tick of a live bot's real Olympiad game (see {@link #olympiadMatchTick}), from PhantomOlympiadManager's tick. */
+	public void serviceLivingOlympian(Player bot, long now)
+	{
+		final PhantomData data = _phantoms.get(bot.getObjectId());
+		if ((data == null) || (data.livingBotId == 0) || data.autopilot)
+		{
+			return;
+		}
+		try
+		{
+			olympiadMatchTick(bot, data, now);
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning(getClass().getSimpleName() + ": Olympiad game error for live bot " + bot.getName() + ": " + e.getMessage());
 		}
 	}
 

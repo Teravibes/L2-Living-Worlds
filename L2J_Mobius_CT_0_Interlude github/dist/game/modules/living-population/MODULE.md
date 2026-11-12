@@ -7,8 +7,10 @@ module is enabled.
 ## What it does
 
 - Seeds a starting population of `PopulationSize` bots, each born at level 1 at its race and class's newbie
-  starting location, like a real new player. New bots spread evenly over the nine starting classes (fighters and
-  mystics of every race, the Dwarf fighter) and get a random name no character uses. Bots from older versions
+  starting location, like a real new player. New bots follow the race shares (`RaceShareHuman` to `RaceShareDwarf`,
+  relative numbers, default 22/22/22/22/12, close to the old even split over the nine starting classes): each takes
+  the starting class furthest below its race's share, a race's share split between its fighter and mystic (the Dwarf
+  has only a fighter). Bots already born keep their race, so a change moves the mix as new bots arrive. They get a random name no character uses. Bots from older versions
   named Human000 and so on are renamed on the next start, their characters too. A growing population is born in
   waves (`BirthBatch` bots every `BirthIntervalMinutes`; with `BirthSpreadHours` set, bigger waves for a large
   population so all arrive within that time), so levels spread out over time.
@@ -367,6 +369,28 @@ How a bot chooses its gear the way a player does. **Off by default** (`GearRules
 - Not changed by the rules: the grade save (`GradeSaveLevels`), shadow weapon coupons, crafter orders, clan hand-me-downs,
   the trip gate, class fit and the weapon rules by class.
 
+## Weapon augmentation (`BotAugmentation`)
+
+On by default. In a town whose Blacksmith augments (`<smith>` in zones.xml: Gludio, Giran, Dion, Oren, Hunters Village, Aden, Heine,
+Goddard, Rune, Schuttgart), a bot augments the weapon it wears, once, when:
+- the weapon can be augmented by the server's own rule (`AbstractRefinePacket.augmentable`: C grade or better, not shadow, hero,
+  common, PvP-only or blacklisted) and is not augmented yet;
+- it holds a Life Stone its level can use (the best one: grade first, then level) and the gemstones of the fee (Gemstone D for C and
+  B weapons, Gemstone C for A and S, the server's count). Missing gemstones are bought from the town trader's stock at the stores'
+  price, from the gear budget; with none in stock it waits;
+- it expects to keep the weapon: the grade its level allows, that grade not running out within `futureGearLevels` levels, and no
+  weapon on its shopping wish.
+
+The stone is rolled by the server's `AugmentationData` (the same rolls and chances as a player's), and the augmentation id is stored
+on the bot (`augWeapon` and `augId` in its counters) and goes when it wears another weapon. A Life Stone it can use, and the fee
+gemstones it holds, are kept; other stones sell like loot. The cold fight model adds the augmentation's flat P.Atk, M.Atk, P.Def and
+M.Def to the weapon and armor stats; its other stats (HP, MP, CP, regeneration, critical, accuracy, evasion, base stats) and its
+active, passive and chance skills are not modeled. A live bot's real weapon carries the augmentation (applied when it goes live and
+each step, read back when it cools). Decision log: "Augmented X with a Life Stone of level N: effect".
+Not while it saves for a paid quest stop (a weapon it means to replace is not augmented), and never on a real player's character on
+autopilot (the player's weapon keeps what the player gave it). The augmentation belongs to the class that wears the weapon: a new
+subclass starts with none, and each class keeps its own over class switches and restarts.
+
 ## Quests
 
 Living bots take the starter quests of levels 1 to 25, the way a new player does, for the adena and the items.
@@ -611,6 +635,93 @@ Off, Auto or a grade. Every living bot wears a held test
 set (see the test-gear module's MODULE.md) with shots and arrows of its grade; with Auto it is dressed again at each
 new grade, and real players get their new grade's set when they level into it.
 
+## Subclasses and noblesse (`NoblessePath`)
+
+From level 75 on its main class a bot works toward noblesse the way players did, one quest at a time when it has no
+other quest under way:
+- **Fate's Whisper (Q234)**, then **Q373's urn** for Pure Silver, then **Mimir's Elixir (Q235)**. With the server's
+  `AltSubClassWithoutQuests` on, these three are skipped. Q373 is walked as two path quests: 37301 (Pure Silver: 100
+  Moonstone Shards, 10 Volcanic Ash, 2 Quicksilver from Hallate Maids) and 37302 (5 Lunargent and a Hellfire Oil for
+  Q241: Hallate Maids, Lava Wyrms, Hallate Guardians, Platinum Tribe Shamans), mixed at temperature 1 (sure, one each).
+  Pouch reagents count at their opening odds. Path quests are never drawn as side quests.
+- **A subclass** (`Subclasses`): by the village masters' rules (a second-profession class, no Overlord or Warsmith, not
+  its own, no elf/dark elf cross, none of its own knight, rogue, archer, summoner or nuker group). It takes a buffer or
+  healer most often (Warcryer, then Prophet or a dancer/singer for fighters; Warcryer, Shillien Elder, Prophet for
+  healers), a stable pick per bot. The subclass starts at its start level (40 by default) with no skills and no gear; the main class keeps its own
+  level, experience, SP, skills and gear (saved on the row).
+- **On the subclass**: Possessor of a Precious Soul 1-4 (Q241, Q242, Q246, Q247) at subclass levels 50, 60, 65 and 75.
+  The last makes it a noble, and a noble goes back to its main class. A subclass takes no class change.
+- **Which class it plays**: until it is a noble, a bot levels its subclass unless something more valuable wants its
+  main class. A raid party may take it on its main class when the boss suits its main level and not its sub's (it
+  switches when the party is made); its clan's castle siege takes it to its main class at its town visit within 2 hours
+  of the siege and while it is on. Once that is over, it goes back to its subclass at its next town visit. A bot that is
+  not taken does nothing different. Each class keeps its own gear tier, shots and arrows. It does not switch with a gear
+  order under way, and a switch leaves its party.
+- **Gear first**: it takes its subclass, or goes back to it, only when it can buy what the subclass lacks of the gear
+  milestone at its level (C grade at 40: weapon, armor and shield from the town's shops) out of its gear budget. Until
+  then it farms on its main class. It never levels a class weaponless.
+- **Crafters** (the Artisan line, the Merchant too) never take a subclass: a crafter is one by the class it plays.
+- The way counts as closed when any Possessor quest still ahead is off or waits on a boss no party goes for; a bot
+  does not start the path then.
+- The path's items stay in its bag until the quest takes them.
+- It changes class only in town (never mid-trip). The subclass starts at the server's `BaseSubclassLevel`; with
+  `MaxSubclass = 0` no bot takes one (nor its quests). A bot on its subclass whose way is closed (`NoblessePath` off, a
+  Possessor quest off in `quests.ini`, a raid stop no party goes for) goes back to its main class and stays there.
+  `quests.ini` taking out Q373 also takes out the path's two Q373 parts.
+- **shortcut:** a bot playing its subclass stays cold (the live character has no subclass set up); a live noble is made
+  noble. Upgrade with a Player subclass sync on the handoff.
+
+## Grand Olympiad for noble bots (`ColdOlympiad`)
+
+A noble bot hunting on its main class plays the Grand Olympiad while the server's Olympiad is in its competition period:
+- Every 30 minutes (real time, as the Olympiad runs) each signs up at its own steady chance (0.1 to 0.4 a round: about 1
+  to 5 matches a day), for a class match or a non-class match, with the stock minimum points (3 and 5).
+- Class matches pair two bots of one class; one left without an opponent waits in the non-class pool.
+- A match is settled on paper. On cold sim 4.0 (`ColdModel = 4`, the default) each bot is measured on its own 4.0 body
+  against the world raid boss nearest its level band (one boss per 10 levels: its damage window, HP, P.Def, M.Def and magic
+  share, its own heal and the potions it carries), and the two
+  are fought both ways as a siege's clash of clans: each side's numbers against the other as a foe. A side's strength is how
+  much of it still stands when it has killed the other, over the time that took; the stronger wins more often (its share of
+  the two). When neither kills the other within `OlympiadBattle`, the one dealing more damage wins, and equal damage is a
+  draw (as the stock match ends). A pair still being measured waits for a later round. On 2.0, each side is the bot's raid
+  numbers with the other bot as the "boss"; the faster killer wins more often (twice as fast: four times in five).
+- Points move as in the stock game: the smaller of the two over 3 (class) or 5 (non-class), capped by `OlympiadMaxPoints`;
+  a draw costs each side its own points over 5. A noble's record follows its main class (the hero choice is by class). Matches done, won, lost and drawn are counted in the server's own nobles records
+  (`LivingOlympiadBridge`), so the stock save, the rankings and the month's hero choice count bots like players.
+- The winner gets the stock Olympiad tokens (`OlympiadBattleRewardItem`).
+
+- After a period the stock Olympiad turns each ranked noble's points into its Noblesse Gate Pass reward (`OlympiadGPPerPoint`).
+  A noble bot takes its own within the hour, into its bag, as a player does at the Olympiad Manager.
+
+Shortcuts: bots meet only bots (a player or a phantom noble never meets a cold bot); the 4.0 duel is two measured damage
+windows on a reference boss, not a played fight between the two bodies (no stuns, kiting or buff stealing); a bot takes its
+Gate Pass reward wherever it is, not at an Olympiad Manager.
+
+### Live noble bots in the real queue (`HotOlympiad`)
+
+Switch: `HotOlympiad` (True; also needs the server's Olympiad on; works with `ColdOlympiad` off).
+- Cold: nothing extra; cold nobles play on paper under `ColdOlympiad`.
+- Hot: on the same 30 minute beat and chance, a live noble bot (main class, hunting, not in a party, not a player's own autopilot) signs up in the REAL queue through the stock registration, fights the real game with the phantom combat code, and the server matches it with players and other queued nobles and writes the points. A bot is in the real queue or the paper round, never both; one signed up stays live until its game ends, and goes cold only after. With the switch off no live bot signs up; one already queued finishes and cools as usual.
+- Shortcuts: a bot on its subclass stays cold; no walk to an Olympiad Manager.
+
+### Heroes (`ColdHeroes`)
+
+Switch: `BotHeroes` (True). Off: no bot claims the status, takes the weapon or shouts, cold or hot (the hourly cold pass and the live handoff step both stop); a hero already made keeps what it has until the period ends.
+
+The server picks the month's heroes (top of each class in the nobles records above) with its own code, so a bot that tops its
+class becomes one exactly as a player does; nothing extra feeds the points.
+- A hero bot claims the status (stock `Hero`: clan reputation, diary) and takes the Infinity weapon that fits its class (type,
+  hands, magic as the gear rules read them; the best score of those it can use). The weapon is gear in its row, so the cold
+  model reads its stats and its grade like any weapon's; the weapon it replaced goes into the bag to be sold at the next town
+  visit. A hero keeps the weapon: the gear rules take no other weapon while it is worn.
+- Hot: the live character is made hero by the stock code (hero skills, aura), wears the weapon through the gear sync, and
+  now and then one hero speaks in the hero channel, on the beat of `FakePlayerAmbientShoutIntervalSeconds`. One beat serves every hero, cold or hot (a cold hero's line comes from its name, with no character). A player's own
+  autopilot character is never made hero by the module.
+- When the period ends the stock code takes status and weapon off a live character; the row loses the weapon (cold bots
+  within the hour). A bot without a weapon then buys one at its next town visit, as when a shadow weapon wears out.
+- Shortcuts: claimed wherever the bot is (cold: hourly pass), not at a Monument; the cold sim does not use hero skills; a bot on
+  its subclass is made hero or loses it back on its main class; faction chat split ignored in the hero channel.
+
 ## Configuration (`config/module.ini`)
 
 | Key | Meaning |
@@ -620,6 +731,8 @@ new grade, and real players get their new grade's set when they level into it.
 | `PopulationSize` | Target number of bots (default 500). Raising it adds bots on the next start; lowering it removes none. |
 | `BirthBatch` | New bots born per wave while the population grows (0 = all at once). Default 10. |
 | `BirthIntervalMinutes` | Minutes between waves of new bots. Default 20. |
+| `RaceShareHuman`, `RaceShareElf`, `RaceShareDarkElf`, `RaceShareOrc`, `RaceShareDwarf` | Each race's share of new bots, relative (they need not add up to 100). 0 = no new bots of that race; all 0 = an even split over the nine starting classes. Only new bots follow it. Defaults 22, 22, 22, 22, 12. |
+| `NamedBots` | Whether aiSateriok, aiSonOfZion and aiTeras are born (titles, fixed class paths, 30% more experience until near the top, kept out of living clans). Off: not born, and any already born live on as ordinary bots. The Merchant is always born. Default True. |
 | `BirthSpreadHours` | Longest the whole population may take to arrive, in hours. When set, a large population gets waves bigger than `BirthBatch` to fit. Default 0 (off: waves are always `BirthBatch`). |
 | `DirectorLevelGoal` | Level the director pulls the population toward; 0 follows the online players. Default 0. |
 | `ColdResolveIntervalSeconds` | How often the resolver advances due bots. |
@@ -703,7 +816,8 @@ new grade, and real players get their new grade's set when they level into it.
 | `DowntimeLogoutPercent` | The chance in 100 that a bot spends an off turn logged off: out of the world like a player who logged out, never seen live, and shown offline in its clan window. It comes back when the turn ends and goes hunting. The rest hang out in town, strolling between street spots. A bot in a player's party never logs off. 0 keeps everyone in town. |
 | `ClassChanges` / `ClassQuestMinutes1` / `2` / `3` | Bots change class at 20, 40 and 76: take the quest from a class master of their race, hunt that many minutes, then hand it in and change class. Each bot always takes the same branch. The class change comes before every other goal, and a bot sees the master right after it sells its loot, before it shops. When its town has no master it follows the cheapest gatekeeper route, through a hub town when no master is a single hop away. The whole route is priced before the bot sets out and its fees stay in the purse while it shops on the way (potions first). At or below `FreeTeleportLevel` the way costs nothing and needs no money; above it a bot that cannot cover the route runs there instead. A class change that falls due ends a break, a rest or a trip to a zone early. |
 | `config/quests.ini` | Which quests bots run on the quest runner (one `Q<number> = True` line for each quest it walks: the class quests, the 31 Sagas, the side quests, the pet quests 419 and 420). Set one False and no bot takes it: a class change that needs it runs on the flat quest timer (`ClassQuestMinutes`) instead, a pet or side quest is not taken. Read at start; a missing file or line is True. Regenerate the list with `tools/combat_sim/build_quest_config.py` (it keeps the False lines). The Sagas walk the quests their items come from as their own steps (Q624 for the Ice Crystal, Q611 and Q615 for the Divine Stone) Q70-Q72/Q74 fish their fish, and the Duelist's Saga (Q73) buys Golden Spices at the Beast Farm's Feed Seller and fights grown Alpen Cougars for its Top Quality Meat (Q631). |
-| `SideQuestChance` | Side quests (10 by default, a percent; 0 turns them off): the overall scale. A bot with no class change, pet quest or other quest under way, at that chance on a town visit, draws one of the quests it may start, weighted by what the quest pays it an hour against what hunting pays it an hour (the reward, the best of a choice, at its sale price, plus its experience at what the bot's zone pays for experience, less what its visits cost, plus what its kills earn as hunting does, over its hours: the kills its hunts need at the bot's kill rate plus one errand stop a visit; the walks between NPCs and the wait for a raid party are not timed). It takes the drawn quest when that ratio times its quester trait is at least 1: the trait is fixed per bot (from its id, 0.5 to 2), so keen questers take quests that pay less than hunting and others want more (a pass is not logged: it would be at every town visit; only "Takes the quest ..." is). A bot with no hunting figures yet weighs every quest the same. A hunt's length is the expected kills until every drop of the task is full (the drops fill side by side from the same kills, so the expected maximum of their finishing kills, not the slowest drop alone), and a reward's experience is priced per point as the server gives it (the zone's experience per kill times the XP rate, the same units as the quest's reward after `RateQuestRewardXP`, and as a death's loss in the gear valuation). A kill goal (a hunt with no item) counts to its `need_count`, and a task's kill count is cleared when the task ends. 249 of the server's 270 other quest scripts are folded (`data/fight/side_quests.tsv`, built from `tools/combat_sim/side_quest_plans.tsv` by `build_side_quests.py`, checked by `check_side_plans.py`); the 21 left out, with why (no reward, broken, tutorial, folded into another quest), are in `tools/combat_sim/side_quest_todo.tsv`. Who may take one follows the script's start: level window (the script's own cap, else 10 levels above its lowest), race, class, fighter or mystic, earlier quests, a one-time quest only once, and its side gates (`side_gate`: subclass, noble, clan level, clan leader, academy pair, PK, pet level, Seven Signs, other): no bot meets a gate yet, so the 17 gated quests are never taken (`side_quest_todo.tsv` lists each quest that is walked but never taken, with why). A task whose drops live on different grounds is split by the generator into one task per ground (the runner fights a task on one ground), so no drop is left with no monster where the bot hunts; a drop whose monsters spawn nowhere keeps its quest out (listed in the todo file). A raid stop (kind `raid`) is done when the bot's raid party kills that boss (RaidDirector, on a win, for each member; the quest item rolled at the script's chance); a bot only takes such a quest when the raid director sends parties against every boss it needs and the bot has not outgrown a boss's window (`RaidLevelsAbove`), and drops it once it has. A bot waiting at a raid stop waits while the director has not read its bosses yet (just after a start or reload), drops the quest when raids are off, and gives up when no raid party has killed the boss within the boss's longest respawn plus one director check per party attempt (`RaidCheckMinutes` x (`RaidRetries` + 1)); the minute it began to wait is kept in its quest bag, so a restart does not reset it. With `RaidQuestBosses` on (the default) the director fights, only for a bot whose quest waits on it (the bot is always in the party), the world raid bosses on `RaidDirector.QUEST_BOSSES`, the four altar bosses (Q604 Daimon, Q610 Ashutar, Q616 Nastron, Q625 Icicle Emperor: spawned by the director at the script's altar point with the script's spawn call once the bot has paid the summoning item, only when the altar is free (no boss of that id up, the script's respawn wait over, the totem standing), fought within the scripts' 20-minute timer and taken out after; a kill starts the altar's 12-36 hour wait as the script's own kill does; shortcut: the director spawns the boss, not the altar dialogue) and Q620's sepulcher runs (below). Grand bosses are never fought (Q234's Baium step stays as the plan folds it, so Q234 stays out), nor Q24's Eilhalder von Hellmann (no spawn).
+| `SideQuestChance` | Side quests (10 by default, a percent; 0 turns them off): the overall scale. A bot with no class change, pet quest or other quest under way, at that chance on a town visit, draws one of the quests it may start, weighted by what the quest pays it an hour against what hunting pays it an hour (the reward, the best of a choice, at its sale price, plus its experience at what the bot's zone pays for experience, less what its visits cost, plus what its kills earn as hunting does, over its hours: the kills its hunts need at the bot's kill rate plus one errand stop a visit; the walks between NPCs and the wait for a raid party are not timed). It takes the drawn quest when that ratio times its quester trait is at least 1: the trait is fixed per bot (from its id, 0.5 to 2), so keen questers take quests that pay less than hunting and others want more (a pass is not logged: it would be at every town visit; only "Takes the quest ..." is). A bot with no hunting figures yet weighs every quest the same. A hunt's length is the expected kills until every drop of the task is full (the drops fill side by side from the same kills, so the expected maximum of their finishing kills, not the slowest drop alone), and a reward's experience is priced per point as the server gives it (the zone's experience per kill times the XP rate, the same units as the quest's reward after `RateQuestRewardXP`, and as a death's loss in the gear valuation). A kill goal (a hunt with no item) counts to its `need_count`, and a task's kill count is cleared when the task ends. 249 of the server's 270 other quest scripts are folded (`data/fight/side_quests.tsv`, built from `tools/combat_sim/side_quest_plans.tsv` by `build_side_quests.py`, checked by `check_side_plans.py`); the 21 left out, with why (no reward, broken, tutorial, folded into another quest), are in `tools/combat_sim/side_quest_todo.tsv`. Who may take one follows the script's start: level window (the script's own cap, else 10 levels above its lowest), race, class, fighter or mystic, earlier quests, a one-time quest only once, and its side gates (`side_gate`): a bot meets `item:ID` / `item:IDxN` when it holds that many, `pet_level>=N` from its pet (`hatchling_level>=N` only when its pet is a hatchling: Q421), `clan_level>=N` and `clan_leader` from its clan on the server; subclass and noble gates wait for bot subclasses, and an academy pair, a PK count, a Seven Signs side or an `other:` note is never met, so those quests are never taken (`side_quest_todo.tsv` lists each quest that is walked but never taken, with why). A task whose drops live on different grounds is split by the generator into one task per ground (the runner fights a task on one ground), so no drop is left with no monster where the bot hunts; a drop whose monsters spawn nowhere keeps its quest out (listed in the todo file). A raid stop (kind `raid`) is done when the bot's raid party kills that boss (RaidDirector, on a win, for each member; the quest item rolled at the script's chance); a bot only takes such a quest when the raid director sends parties against every boss it needs and the bot has not outgrown a boss's window (`RaidLevelsAbove`), and drops it once it has. A bot waiting at a raid stop waits while the director has not read its bosses yet (just after a start or reload), drops the quest when raids are off, and gives up when no raid party has killed the boss within the boss's longest respawn plus one director check per party attempt (`RaidCheckMinutes` x (`RaidRetries` + 1)); the minute it began to wait is kept in its quest bag, so a restart does not reset it. With `RaidQuestBosses` on (the default) the director fights, only for a bot whose quest waits on it (the bot is always in the party), the world raid bosses on `RaidDirector.QUEST_BOSSES`, the four altar bosses (Q604 Daimon, Q610 Ashutar, Q616 Nastron, Q625 Icicle Emperor: spawned by the director at the script's altar point with the script's spawn call once the bot has paid the summoning item, only when the altar is free (no boss of that id up, the script's respawn wait over, the totem standing), fought within the scripts' 20-minute timer and taken out after; a kill starts the altar's 12-36 hour wait as the script's own kill does; shortcut: the director spawns the boss, not the altar dialogue) and Q620's sepulcher runs (below). Grand bosses are never fought. Q234's Baium step only needs one strike with the Pipette Knife: shortcut, the bot is taken to have struck him while he sleeps (no Blooded Fabric, no fight, no change to the world's Baium), and the Grade B weapon the last step hands over is bought from another player at its reference price, nor Q24's Eilhalder von Hellmann (no spawn).
+| `Q234WeaponSink` | Fate's Whisper's last stop takes a B-grade weapon of the script's list (Damascus, Lance, Deadman's Glory, Art of Battle Axe, Staff of Evil Spirits, Demon Dagger, Bellion Cestus, Bow of Peril, Samurai Dual-sword, Guardian Sword, Wizard's Tear, Kaim Vanul's Bones, Star Buster). False (default): the bot must own one: one it holds (kept while it walks Q234), else one bought second-hand from the town trader at the stores' price, else one it orders from a gear crafter (picked up into its bag, not worn). True: it pays the Sword of Damascus's reference price (13,100,000 adena) at the stop instead, and no weapon is made. A real player's character on autopilot never takes Q234 (it would spend the player's own weapon or adena). Side quest start gates read per bot: an item it holds (`item:ID`, `item:IDxN`), its pet's level (`pet_level>=N`, `hatchling_level>=N`), its clan's level and leadership (`clan_level>=N`, `clan_leader`); a PK count, an academy pair, a Seven Signs side and `other:` notes are never met. Q508 to Q510 give the leader's clan the script's reputation (Q508 65 to 100, Q509 180 to 215, Q510 500 for 10 claws). shortcut: Q234's Baium stop is a free strike while he sleeps (no Blooded Fabric, no fight, the world's Baium untouched) until a grand boss director exists. |
 
 **Q620 sepulcher runs are a temporary shortcut; the Four Sepulchers dungeon runner needs to be built later to replace it.** Four Goblets is walked: start Q620 and Q619 (whose kills drop the Entrance Passes, 30%), hunt 4 passes, then one raid stop for the four Halisha shadows. A run (`RaidDirector` SEPULCHER, `Sepulchers`) takes 4 or more bots on that stop, each with a pass (the script's party rule), enters at minute 55-59 of the hour into a hall with no players (bots wait otherwise), takes one pass and the Chapel Keys from each (a Used Grave Pass given unless it holds the brooch), fights the hall's rooms (`FourSepulchers.xml` waves 1-6, each wave as one boss with the rest as its minions) and then the shadow (spawned by the director in the hall and taken out after) on paper, within the 50 minutes the script allows from entry. A win gives each member its goblet (through its quest runner), the room monsters' experience as a raid boss's is credited, the shadow's drops at the normal rates, and the Sealed Boxes: 30% of the room kills, shared out, each opened at once at its expected payout from the script's box table. A lost run spends the passes; a bot with no pass left goes back to hunt passes. Shortcuts: the key chests, doors, room 3 victim, room 4 charms, poison and regeneration zones and statue guards are plain waves or ignored, the rooms' monster skills are not modeled, the after-fight reward chests (wave 8) are not fought, boxes are paid only on a won run and opened on the spot, every wave starts with full shots and mana, a cold party only, and the script's weight check at entry (leader at 80% of its weight limit) is not modelled. Entry, rooms and the time limit follow the wall clock as the script does, and a run whose entry tick comes after the window closed waits for the next window without spending passes. A bot waits at the stop for the time another quester of its strength needs to hunt the passes (the pass hunt's expected kills at its kill rate) plus one hour for the next window and the director's checks; a run or a goblet starts that clock again, and a bot whose raid director is not running (no zone model or gear data) drops the stop as with raids off. A reward choice (`reward_choice`) is taken by worth: the option whose items sell for most plus its experience (the first when experience cannot be priced). The reward goes to the bot: experience, SP, adena and items (a live bot's character is given them). A class change or pet quest that falls due comes first; the side quest waits. A repeatable "paid per item" quest is one hand-in of a batch (the script's count or bonus threshold, else 10), and a gamble is folded as its expected payout: each such fold is marked `shortcut:` in the plan's note. |
 | `SkillTraining` | Bots earn SP and learn skills at their trainer (the class masters of their line), paying SP and buying spellbooks at real prices, instead of knowing every skill of their level. |
@@ -797,6 +911,13 @@ A bot setting off from a town to hunt goes fishing instead, `BotFishingPercent` 
 - When the trip ends (or the server restarts mid-trip) the bot walks back to its town, where the fish are sold or stored on the usual town visit. A bot invited into a player's party stops fishing and hunts with them.
 - The town traders do not buy fish: bots sell them to the NPC vendor, so fish never fill the town stock. A store shows at most one kind of fish (for fish already in a town's stock).
 
+## Fishing rewards (BotFishingRewards)
+Fishing (`BotFishingPercent`) catches fish and treasure chests; what they are worth is read from the data (`FishRewards`): they open by double click into oil, scales, gems or bones, the Fishing Guild member exchanges those for Proofs of Catching a Fish (multisell 009), and the proofs buy Expand Inventory and Expand Storage (+6 bag or warehouse slots a level, `fishingSkillTree.xml`).
+- **Cold.** On a town visit (`ColdLife.fishingGuild`) a bot opens a catch and exchanges what it gets only when that is worth more than selling it (a proof counts as the next expansion's value, 100,000 adena a slot, spread over its price in proofs) and only when its bag is crowded or it already holds proofs, then learns the levels its proofs pay for. Proofs are never sold.
+- **Hot.** The live character settles it the same way on the row at its town visit (it does not walk to the guild member). The Proofs ride with it: `HotColdHandoff.mirrorProofs` keeps the live count equal to the row's. A hot bot sent to a fishing spot walks there first, and gives the trip up after 10 minutes.
+- **Switch.** `BotFishingRewards` in `config/module.ini` (default `True`); off, catches are only sold (proofs it already holds stay).
+- **Shortcuts.** Every town counts as having a Fishing Guild member; the skill conditions (10 free slots, 80% weight) are not checked; the slot value is one constant, not a per bot figure; proofs are kept forever by a bot below level 10 or with every level learned; a failed data read caches empty data until a restart.
+
 ## Cursed weapons (Zariche, Akamanah)
 
 Cold bots take part: before this, only a live player's kill could drop one, so nobody saw them. Turn the drop rate up with `CursedWeaponDropRate` in `config/General.ini` to test.
@@ -818,6 +939,14 @@ spoils with their chance per kill at the server's rates and the monster's zone, 
 Chests, Dimensional Rift invaders and feedable beasts are marked, since nobody hunts them the usual way. A craft links to
 its recipe's own sources. Quests are not read, so a recipe with no other source is shown as a possible quest reward. Read-only: nothing here changes what bots do;
 it is the first step of the CraftManager (wanted items and bounties come later).
+
+## Dyes (BotDyes)
+Hennas (symbols) are the server's own (`hennaList.xml`, via `HennaBook`); `BotHennas` holds the rules (which dye, how many slots by class tier).
+- **Cold.** On a town visit in a town with a Symbol Maker (`ColdLife.shopHennas`), after its gear, a bot fills its free henna slots with the dye its role scores best among those its class may wear, within what is left above its reserve; the dye price (the item plus the fee) comes from its adena and goes in the ledger. The symbols add to its stats in the cold combat body. At a class change (`dropHennas`) it takes off the symbols the new class cannot keep and pays the cancel fee as far as its purse reaches.
+- **Hot.** The row decides in the same town visit; `PhantomManager.livingSyncHennas` then puts on or takes off the symbols on the live character (`Player.addHenna` and `removeHenna`, so the server's own rules and the single net fee apply), and the live symbols are read back into the row at capture.
+- **Per class.** Each class wears its own symbols, as on retail: a new subclass starts with none, and the main class's symbols come back when it switches back (kept in the row's counters over a restart). No dyes while it saves for a paid quest stop. A real player's character on autopilot never draws, drops or syncs symbols: they are the player's choice.
+- **Switch.** `BotDyes` in `config/module.ini` (default `True`); off, no bot draws or drops a henna, cold or hot (symbols already worn stay).
+- **Shortcuts.** The dye is bought at its list price in the same stop, with no walk to the Symbol Maker and no dye stock in the grocers; the dye items the server hands back at a class change are not kept (the row tracks no dyes); the Symbol Maker towns are listed in `HennaBook`, not read from the spawns; a dye a live character cannot take (class, no free slot) is skipped with a log line.
 
 ## Merchant (shot crafting)
 
@@ -939,6 +1068,14 @@ Settings: `config/clans.ini` (its own file; every value below can be changed the
 - Players: `.clanjoin <clan>` (alone it lists the clans with room), or a whisper or party chat line to a member that says join and clan. The leader answers in a whisper: no when a rule stands in the way (a clan already, a join penalty, below level 20, the clan at its rolled size or the server's cap), otherwise yes 60% of the time (more when the player fills a missing role, and by the leader's sociability). A yes joins the player the server's normal way. After a no the player waits an hour to ask that clan again. Real players are never tithed.
 - Saved: membership is the server's own; each bot's join time, last clan left and mood are in its row, and players' waits are in `LivingPopulation-clans.txt`, so all of it survives a restart. The mood shows in the l2admin bot card and the GM panel bot details.
 
+## Clan skills and academy graduates (ClanSkills, AcademyGraduates)
+Both run in the clan pass (`LivingClans.learnSkills`, `graduatesJoin`; rules in `ClanRules`).
+- **Clan skills, cold.** A clan's leader learns one pledge skill a pass: from the skills the server lists as learnable for the clan's level, among those it can pay in reputation above the reserve (the next clan level's cost and the next royal guard or knight order) and whose items the warehouse holds (`LifeCrystalNeeded`), the cheapest that helps a role among its members, else the cheapest that helps everyone. It uses the server's own `Clan.addNewSkill`. Raid trophies the pledge skills take (items 8160 to 8176) are kept out of the town trader and handed to the clan warehouse by members.
+- **Clan skills, hot.** The same pick, made again on the game thread through the live leader, learned only if it is still the same pick; the online members get the skill as the server gives it.
+- **Graduates, cold and hot.** A bot that graduates from the academy (on its second class change; for a hot bot the server graduates it itself) joins the main pledge of the clan it graduated from when that has room, with no rejoin wait. The pass remembers who is in an academy by the previous pass.
+- **Switches.** `ClanSkills` and `AcademyGraduates` in `config/module.ini` (default `True`). The skill items are still handed to the warehouse when `ClanSkills` is off.
+- **Shortcuts.** The cold combat model does not count clan skills in a fight (only live characters get the effect). Clan Luck is never learnable (item 8175 has no source here). Who is in an academy is not saved, so a graduate during a restart is recruited like any free bot.
+
 ## Clan management
 
 - Online: the clan window shows every living bot online, whether it plays live near a player or in the background, since it is playing either way. It is display only (the server's clan packets still go to real clients only).
@@ -947,6 +1084,22 @@ Settings: `config/clans.ini` (its own file; every value below can be changed the
 - GM test tools: `.livingpop clan <clan>` shows level, leader, members, the treasury (in the warehouse and still waiting) and the officers; `.livingpop officer <name>` and `.livingpop member <name>` make a member of a living clan an officer or a plain member at once.
 - l2admin: the Living Population monitor has a Clans tab: every living clan and every real player's clan with a living bot, with level, leader, members and treasury; a clan opens with its rolls (size, ambition, tithe, stance, crest) and its members (rank, level, class, online, bot or player, join date, mood); a bot member opens that bot. The server writes the clans into the monitor snapshot.
 - Real players' clans keep the server's own rules for all of this.
+
+## Clan halls (ClanHalls)
+The clan pass (`ClanHallPass`, rules in `ClanHalls`) lets a living clan with no hall bid in the server's own auction in the last day of it (one bid per auction; the hall in its leader's town if it can afford it with the rent weeks in reserve, else the cheapest), and a clan with a hall pay the rent from its warehouse (unpaid for a week the server takes the hall back), buy and drop hall functions at the server's own fees.
+- **Cold.** The leader changes the server's own rows (`ClanHallAuction.setBid(Clan, int)`, `ClanHall.updateFunctions(Clan, ...)`). A member recovering from a death in the hall's town stays shorter by the HP/MP function, and leaves wearing the support function's buffs for 20 minutes on its cold body.
+- **Hot.** The leader acts through its live character on the game side, goods handed over first. A recovering member is teleported into the hall and sits, the chamberlain's support skills are cast one at a time per hall, and it goes back to the town's arrival point when the stay ends.
+- **Switch.** `ClanHalls` in `config/module.ini` (default `True`). Off: no bidding, no functions bought, no faster recovery, no buffs. A hall a clan already owns still costs its rent by the server's rules.
+- **Shortcuts.** The hot leader acts where it stands (no walk to the Auctioneer or chamberlain). A clan never bids again in an auction it was outbid in. The "won" and "lost" clan log lines come from a pass seeing the change, so a change while the module was off is not logged.
+
+## Clan hall sieges (HallSieges)
+Part of the siege pass (`LivingHallSieges`, rules in `HallSieges`), for the two boss-kill halls (Fortress of Resistance, Devastated Castle).
+- **Cold.** In a hall's registration, the first living clan (level and registration rules of the server, `CHSiegeManager.registerBlock`) whose free members clear the boss's room on paper registers through the server's registration. On siege day its free members are held at the hall, the paper fight (the boss, his privates and the guards within 1000 of him as one wave) decides which clan kills him, and the siege ends through `ClanHallSiegeEngine.endSiegeBy`, so the owner is real. A clan never registers for a hall a real clan is registered for or owns, and a siege with a real clan or player in its zone is left alone.
+- **More halls (clan-hall-sieges-more).** Fortress of the Dead joins the boss-kill halls (Lidia). In the flag wars (Bandit Stronghold, Wild Beast Reserve) a clan registers by the messenger's fee (200,000 adena from its leader, given back through the bot's cold row or live bag if the registration fails or the clan withdraws), takes an ally warrior nobody holds, and on paper fights its rivals' warriors; the last clan with its warrior takes the hall, with the owner's final round. Bots fill at most one place less than the hall has (4 of 5 flag clans, 3 of 4 arenas), so a real clan always has one. Rainbow Springs Chateau registers only a clan whose leader really carries war decrees; no bot can get one, so it stays inert.
+- **Hot.** Not fielded: only cold bots are held and fight; a hot member of a clan does not take part. The one hot path is the refund of a registration fee, which pays a hot leader's live bag on a game thread.
+- **Switch.** `HallSieges` in `config/module.ini` (default `True`) covers every supported hall. Off: no new registering or siege start; a paper siege already under way still ends.
+- **Saved**: a paper siege under way is saved in `LivingPopulation-sieges.txt` with the castle sieges, and its members stay held over a restart. The server itself does not resume a clan hall siege after a restart (it frees the hall and sets the next siege a week on), so when the paper siege ends its result is applied as the server's end would have: the winner gets the hall and the server announces it, a flag war or Rainbow Springs owner loses it on a draw, and the clans' registrations are spent. A hall a real clan holds by then is left alone.
+- **Shortcuts.** A hall whose boss room cannot be read stays unread until a restart. The clans do not hurt each other or share the boss's HP on paper (the quickest kill wins). A flag war is played as one round on paper (the owner's second round, with the doors, is not). The Rainbow Springs arena is not played (one Hot Springs Gourd stands for it), the flag war's quest-item route is not played, and only the leader is entered as a flag-war member.
 
 ## Clan goals
 
@@ -1019,6 +1172,20 @@ Living clans of the server's siege level (`SiegeClanMinLevel`) register for cast
 - **Real players**: a siege with a real player or a real clan in it is left alone.
 - **Saved**: a siege under way and each clan's paper chance are saved in `LivingPopulation-sieges.txt`; after a restart the siege goes on to its end.
 
+## Castle mercenaries (CastleMercenaries)
+Part of the castle pass (`ClanCastleDirector.mercenaries`). Within the lead time before a siege date, in the Seal Validation period, a lord posts mercenary tickets in its keep.
+- **Cold lord.** Picks the cheapest ticket the Strife seal's owner allows, and while the treasury (above the reserve) pays and the castle and type limits and the 25-unit spacing allow, places up to 5 at spots around the castle's owner restart points. It pays the treasury first and refunds it if the ticket manager refuses or throws.
+- **Hot lord.** The same, through the same calls on the game thread, after the checks of a player lord (castle rights for mercenaries, castle lord).
+- **Switch.** `CastleMercenaries` (default `True`), also off when `ClanCastleOps` is off.
+- **Shortcuts.** The spots are the owner restart points and four steps of 40 around each (kept if in sight at the geodata's height), not a chosen defensive line. The treasury is paid in two steps with no lock against income landing between them.
+
+## Castle operations (ClanCastleOps)
+A living clan that holds a castle runs it from the clan pass (`ClanCastleDirector`, rules in `ClanCastleRules`):
+- **Cold lord.** Sets the tax rate (within the Seven Signs limit, rested between changes), plans the next manor period from its hunters' levels (seed and crop limits and price range as the chamberlain checks), reinforces the outer gate, inner gate and walls before a siege, and takes the Lord's Crown once. Writes the real castle at once.
+- **Hot lord.** The same decisions through the same calls on the game thread, after the checks the server makes of a player (clan leader, castle rights).
+- **Switch.** `ClanCastleOps` in `config/module.ini` (default `True`); off, the pass skips castles for both. The lord's crown is still never sold from its bag.
+- **Shortcuts.** The hot lord does not walk to the chamberlain first. The last tax change, the planned window, last period's sales and the crown given are kept in memory only: after a restart the tax is the same pick, the window is planned again from the hunters alone, and a lord that lost its crown with the bag gets one more.
+
 ## Clan quests and clan reputation (living clans)
 
 A living clan at level 3 runs Q501 (Alliance Manifesto) and at level 4 Q503 (Seal of Aspiration) with its members, cold, on the live monsters. See specs/clans.md "Built: clan quests". Core change: the module zip alone does not carry it.
@@ -1089,3 +1256,13 @@ A bot AFK or resting in town, not in a party and not a crafter, opens its own pr
 - Dwarven manufacture store (hot only): a non-Sateya crafter idle in town lists up to 4 recipes it knows (dearest product first, fee = 10% of one craft's value at the town price, the customer brings the materials). Only dwarven recipes within the character's Create Item level are listed; the server's own manufacture code does the craft, takes the fee and the crafter's MP. Materials and products never touch the crafter, only the fee reaches its purse. Common recipes are not listed. Cold crafters (every Artisan-line bot except Sateya) serve other bots through the gear order book and the shot shelf, not through this store. A non-Sateya crafter that is AFK or RESTING with no craft errand or gear order waiting (`ColdLife.craftErrand`) may go hot like any bot, so a player nearby can see it and use the store; every other crafter state stays cold as before (shop trips, craft and gear trips, crafting, delivering, walking to town, Sateya always). If an order turns up during the break the crafter stays live until the break ends (intended: a store a player is using is not closed under them); the order is served after it. It stays cold when `PrivateStores` or `ManufactureStores` is off.
 - Not built: package sell, potions in a BUY store, a cold bot selling surplus shots to another (shots are a counter on a cold row, not items; outgrown ones already go back to the shelf via sellOldShots).
 - Shortcuts: the BUY store is one shots line, priced when opened and not refreshed when the shelf restocks (the store closes with the break); a cold listing needs the town stock shops on; hot store sales show in the ledger as live play income. A bot with nothing to list looks again at most once a minute.
+
+## Castle manor (bots sow, harvest and sell crops)
+Settings: `BotManor`, `ManorSteward`, `ManorStewardHours` (module.ini). Code: `ManorPlanner` (the weighing and the selling math, pure), `LivingManor` (reads and changes the real `CastleManorManager`), `ColdLife.manorPlan / shopAtManor / sellCrops / sowAndHarvest`, and for a live bot `PhantomManager.trySow / harvestCorpse`.
+- **Who**: a solo hunter, each span, weighs manor work like potions against resting (`ManorPlanner.pays`): the crops a kill brings (the server's own sow and harvest chances, Strong Type multipliers and the level bonus, at what the castle's manager pays for the crop, the vendor's price once his list would be full) less the seed, against the kills the sowing (about 2 s) and harvesting (about 1.5 s) cost, with the kill value the potion planner uses. It also needs the Sowing skill's 10 s rest to allow it. It sows only on the monsters where the crops beat the seed.
+- **Town**: in a town of the castle whose land it hunts, it buys the seeds (the real stock and price, the castle's treasury is paid, the stock goes down) and a Harvester once, with its other supplies. It sells the crops it holds to the castle's manager under his crop list (what he still takes, at his price, in his reward items; the list goes down) before the vendor sale; the rest go to the vendor.
+- **Cold**: the span's kills x sow share x chances x crops, the seeds used, the kill rate cut by the seconds the casts take, the crops put in the bag.
+- **Hot**: the live character uses the seed item on its target after claiming it (the Seed handler and Sowing skill) and the Harvester on the corpse in the post-kill window. Seeds and the Harvester ride on the character both ways like crystals; the crops it harvests are loot and go to the row's bag.
+- **Steward**: as on retail, a castle with no owner has no manor (no seeds, no crops), so by default bots work the manor only around castles whose owner set it (a bot clan sets it with `ClanCastleOps`). `ManorSteward` (off by default, not retail) has a steward stock a castle with no owner (every seed it grows and every crop at reference prices, first reward item) and refill it every `ManorStewardHours`; its Manor Manager then trades with real players too. A castle with an owner is left alone.
+- **Needs a live test**: the Sowing cast not being cut short by the next attack, the Harvester cast on the corpse, the steward's lists next to a client reading them.
+

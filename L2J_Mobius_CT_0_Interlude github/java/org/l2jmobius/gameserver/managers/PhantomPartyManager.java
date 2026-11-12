@@ -2775,6 +2775,53 @@ public class PhantomPartyManager
 		return raids;
 	}
 
+	/**
+	 * A healer add: a raid minion its script runs without the core AI (Queen Ant's Nurse Ants only heal the Queen and the larva and
+	 * never attack), near a raid boss that is fighting this party. It is never in combat and nobody holds its hate, so the kill order and
+	 * the raid gate would pass it by while it undoes the party's damage.
+	 */
+	private boolean isHealerAdd(Member state, Monster mob)
+	{
+		return (mob != null) && !mob.isDead() && mob.isRaidMinion() && mob.isCoreAIDisabled() && (bossFightingParty(state) != null);
+	}
+
+	/** @return a non-minion raid boss within reach that is fighting this party (its most hated is the leader or a member), or null */
+	private Monster bossFightingParty(Member state)
+	{
+		for (Monster raid : engagedRaids(state))
+		{
+			if (!raid.isRaidMinion())
+			{
+				final Creature hated = raid.getMostHated();
+				if ((hated != null) && ((hated == state.owner) || isPartyMember(state, hated)))
+				{
+					return raid;
+				}
+			}
+		}
+		return null;
+	}
+
+	/** @return the lowest-HP healer add within reach while a boss fights this party, or null */
+	private Monster healerAddTarget(Member state)
+	{
+		if (bossFightingParty(state) == null)
+		{
+			return null;
+		}
+		Monster best = null;
+		double bestHp = Double.MAX_VALUE;
+		for (Monster mob : World.getInstance().getVisibleObjectsInRange(state.npc, Monster.class, ASSIST_MAX_RANGE))
+		{
+			if (!mob.isDead() && mob.isRaidMinion() && mob.isCoreAIDisabled() && (mob.getCurrentHp() < bestHp))
+			{
+				best = mob;
+				bestHp = mob.getCurrentHp();
+			}
+		}
+		return best;
+	}
+
 	/** Role tag for a party member: its recruited role, or PLAYER for a real human (the leader). */
 	private String roleLabel(Player member)
 	{
@@ -5013,6 +5060,11 @@ public class PhantomPartyManager
 		if (raid.isRaidMinion() && (raid.getCurrentHpPercent() <= MINION_EXECUTE_PERCENT))
 		{
 			return gate(state, true, "MINION_EXECUTE");
+		}
+		// A healer add (Queen Ant's Nurse Ants) never fights, so no tank ever holds it: it is free for every DPS while its boss fights the party.
+		if (isHealerAdd(state, raid))
+		{
+			return gate(state, true, "HEALER_ADD");
 		}
 		// Defend the leader: a minion whose most-hated is the PLAYER is attackable by everyone - the party helps
 		// the human kill the thing that is chasing them (second Ruell attempt: the party watched, gated, while the
@@ -8291,6 +8343,11 @@ public class PhantomPartyManager
 	 */
 	private Monster raidKillOrderTarget(Member state, Monster bossTarget)
 	{
+		final Monster healer = healerAddTarget(state);
+		if ((healer != null) && (healer != bossTarget) && mayAttackRaid(state, healer))
+		{
+			return healer; // the boss's healers die first: every heal they land undoes the party's damage
+		}
 		Monster best = null;
 		int bestHp = Integer.MAX_VALUE;
 		for (Monster raid : engagedRaids(state))
@@ -8319,6 +8376,11 @@ public class PhantomPartyManager
 	 */
 	private Monster raidFallbackTarget(Member state)
 	{
+		final Monster healer = healerAddTarget(state);
+		if ((healer != null) && mayAttackRaid(state, healer))
+		{
+			return healer;
+		}
 		Monster best = null;
 		int bestHp = Integer.MAX_VALUE;
 		for (Monster raid : engagedRaids(state))

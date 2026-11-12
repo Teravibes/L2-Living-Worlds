@@ -120,6 +120,10 @@ public class PhantomOlympiadManager
 			{
 				phantoms.serviceOlympian(noble, now);
 			}
+			for (Player bot : phantoms.livingInOlympiad())
+			{
+				phantoms.serviceLivingOlympian(bot, now); // a live bot signed up in the real queue fights its game with the same code
+			}
 			final Olympiad olympiad = Olympiad.getInstance();
 			final boolean open = enabled() && olympiad.inCompPeriod() && !olympiad.isOlympiadEnd();
 			if (!open)

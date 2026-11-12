@@ -534,6 +534,16 @@ def guide_ids():
     return ids
 
 
+def smith_ids():
+    """Blacksmiths that augment: NPCs whose own dialog (data/html/trainer/<npc id>.htm) links the augmentation page."""
+    ids = set()
+    for path in glob.glob(os.path.join(DATA, "html", "trainer", "*.htm")):
+        name = os.path.basename(path)
+        if re.fullmatch(r"\d+\.htm", name) and "common/augmentation_01.htm" in open(path, encoding="utf-8").read():
+            ids.add(int(name[:-4]))
+    return ids
+
+
 def class_masters():
     """npc id -> class-change script name, from the village master scripts (the masters also teach their skills)."""
     masters = {}
@@ -1078,6 +1088,7 @@ def main():
     dungeon_ids = seven_signs_only()
     open_spawns = [s for s in spawns if s[0] not in dungeon_ids]
     quest_spawns = [(x, y, z, n) for n, x, y, z, _c in open_spawns if n in quest_levels()]
+    smiths = smith_ids()
 
     def nearest_region(point):
         return min(regions, key=lambda r: dist(r[1], point))
@@ -1095,7 +1106,7 @@ def main():
         town, arrival = nearest_region(pos)
         if dist(arrival, pos) > 6000:
             continue
-        entry = towns.setdefault(town, {"arrival": arrival, "gatekeepers": [], "grocers": [], "masters": {}, "trainers": [], "shops": [], "guides": []})
+        entry = towns.setdefault(town, {"arrival": arrival, "gatekeepers": [], "grocers": [], "masters": {}, "trainers": [], "shops": [], "guides": [], "smiths": []})
         entry["gatekeepers"].append((npc_id, pos))
     for npc_id in sorted(grocers):
         if npc_id not in positions:
@@ -1113,6 +1124,13 @@ def main():
         town, arrival = nearest_region(pos)
         if town in towns and dist(arrival, pos) <= 6000:
             towns[town]["guides"].append((npc_id, pos))
+    for npc_id in sorted(smiths):
+        if npc_id not in positions:
+            continue
+        pos = positions[npc_id]
+        town, arrival = nearest_region(pos)
+        if town in towns and (dist(arrival, pos) <= 6000 or any(dist(g, pos) <= 3000 for _id, g in towns[town]["gatekeepers"] + towns[town]["grocers"])):
+            towns[town]["smiths"].append((npc_id, pos))
     for npc_id in sorted(masters):
         if npc_id not in positions:
             continue
@@ -1179,6 +1197,8 @@ def main():
             lines.append('\t\t<grocer npcId="%d" x="%d" y="%d" z="%d" />' % (npc_id, x, y, z))
         for npc_id, (x, y, z) in entry["guides"][:1]:
             lines.append('\t\t<newbieGuide npcId="%d" x="%d" y="%d" z="%d" />' % (npc_id, x, y, z))
+        for npc_id, (x, y, z) in entry["smiths"][:1]:
+            lines.append('\t\t<smith npcId="%d" x="%d" y="%d" z="%d" />' % (npc_id, x, y, z))
         for script in sorted(entry["masters"]):
             npc_id, (x, y, z) = entry["masters"][script]
             lines.append('\t\t<master script="%s" npcId="%d" x="%d" y="%d" z="%d" />' % (script, npc_id, x, y, z))

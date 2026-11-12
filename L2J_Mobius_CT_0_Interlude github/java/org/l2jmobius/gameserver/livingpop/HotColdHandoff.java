@@ -55,6 +55,7 @@ import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.sevensigns.SevenSigns;
 import org.l2jmobius.gameserver.model.Location;
+import org.l2jmobius.gameserver.model.zone.ZoneId;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.Summon;
@@ -62,6 +63,7 @@ import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.actor.enums.player.TeleportWhereType;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.model.olympiad.PhantomOlympiadBridge;
 import org.l2jmobius.gameserver.model.script.Quest;
 import org.l2jmobius.gameserver.model.spawns.Spawn;
 import org.l2jmobius.gameserver.model.zone.type.WaterZone;
@@ -305,6 +307,8 @@ public class HotColdHandoff
 	private volatile BiConsumer<ColdBot, Long> _fishDone;
 	/** How near a hot fishing bot has to stand to a fishing spot to cast there. */
 	private static final int FISH_SPOT_RANGE = 300;
+	/** How long a hot bot may take to walk to its fishing spot before the trip is given up. */
+	private static final long FISH_WALK_LIMIT_MS = 600_000L;
 	private final ConcurrentHashMap<Long, HotEntry> _hot = new ConcurrentHashMap<>();
 	// Bots serving in a player's party: they stay live however far from players, and the party drives them (no life step).
 	private final Set<Long> _partied = ConcurrentHashMap.newKeySet();
@@ -574,6 +578,26 @@ public class HotColdHandoff
 				continue; // spawn still in flight; decided next tick
 			}
 
+			final Signed signed = _olympiad.get(bot.getId());
+			if (signed != null)
+			{
+				if (World.getInstance().findObject(player.getObjectId()) != null)
+				{
+					signed.missingAt = 0L;
+				}
+				else
+				{
+					if (signed.missingAt == 0L)
+					{
+						signed.missingAt = System.currentTimeMillis(); // when it first went missing: the grace counts from here
+					}
+					if ((World.getInstance().getPlayer(player.getObjectId()) != null) && HotOlympiad.teleportGrace(System.currentTimeMillis() - signed.missingAt))
+					{
+						entry._lastNearAt = now; // the Olympiad's own teleport to or from a stadium: out of the object list a moment, not gone (releaseGone after the grace)
+						continue;
+					}
+				}
+			}
 			if (World.getInstance().findObject(player.getObjectId()) == null)
 			{
 				// The character left the world outside our control (e.g. a hard cleanup). Capture what we can from the
@@ -583,7 +607,7 @@ public class HotColdHandoff
 			}
 
 			final double nearest = params.allHot() ? observers.anyone() : observers.nearest(player.getX(), player.getY(), player.getZ());
-			if (_partied.contains(bot.getId()) || _pinned.contains(bot.getId()) || HandoffPolicy.isStillWatched(nearest, params.deactivationRadius()) || ((bot.getParty() != 0L) && watchedParties.contains(bot.getParty())))
+			if (_partied.contains(bot.getId()) || _pinned.contains(bot.getId()) || HandoffPolicy.isStillWatched(nearest, params.deactivationRadius()) || ((bot.getParty() != 0L) && watchedParties.contains(bot.getParty())) || olympiadHolds(bot, player))
 			{
 				entry._lastNearAt = now;
 				continue;
@@ -592,6 +616,26 @@ public class HotColdHandoff
 			if (HandoffPolicy.shouldCool(entry._lastNearAt, now, params.cooldownGraceMs()) && !((entry._wyvern == 2) && ((now - entry._wyvernSince) < (WYVERN_FLIGHT_MS + WYVERN_LAND_GRACE_MS)))) // a lord in the air lands first
 			{
 				cool(bot, player, now);
+			}
+		}
+
+		_olympiad.keySet().removeIf(id -> !_hot.containsKey(id)); // a bot that left hot (gone, released) is no longer held by a queue it cannot be in
+		if (_life == null)
+		{
+			// Without the life model the live step never runs (it tends the queue), so the tick does: a queued bot leaves after its wait, or at once when dead or its bag is full.
+			for (Map.Entry<Long, Signed> held : _olympiad.entrySet())
+			{
+				final HotEntry heldEntry = _hot.get(held.getKey());
+				if ((heldEntry != null) && (heldEntry._player != null) && (heldEntry._bot != null))
+				{
+					dispatch(() ->
+					{
+						synchronized (heldEntry._bot)
+						{
+							olympiadTend(heldEntry, heldEntry._player, heldEntry._bot);
+						}
+					});
+				}
 			}
 		}
 
@@ -783,6 +827,24 @@ public class HotColdHandoff
 		return out;
 	}
 
+	/**
+	 * The live character holds the Proofs of Catching a Fish its row carries (fishing's reward, spent on the Fishing Guild's skills in town). The row stays the truth: the town visit
+	 * changes it, and the live count follows it here. Game thread.
+	 */
+	private static void mirrorProofs(ColdBot bot, Player player)
+	{
+		final long row = bot.getItems().held().getOrDefault(FishRewards.PROOF, 0L); // bag and warehouse: the live character carries both
+		final long live = player.getInventory().getInventoryItemCount(FishRewards.PROOF, -1);
+		if (row > live)
+		{
+			player.getInventory().addItem(ItemProcessType.REWARD, FishRewards.PROOF, (int) Math.min(Integer.MAX_VALUE, row - live), player, null);
+		}
+		else if (live > row)
+		{
+			player.getInventory().destroyItemByItemId(ItemProcessType.DESTROY, FishRewards.PROOF, (int) Math.min(Integer.MAX_VALUE, live - row), player, null);
+		}
+	}
+
 	/** @return the pet items a bot holds in its row, bag and warehouse (a town visit stores kept items; the cold pet reads both), by item id (ColdLife.PET_KEPT, PET_FOODS, PET_REVIVE_ITEMS) and its Beast Farm spices */
 	private static Map<Integer, Long> petItemsOf(ColdBot bot)
 	{
@@ -886,6 +948,59 @@ public class HotColdHandoff
 		{
 			LOGGER.warning("LivingPopulation: could not read the pet of " + bot.getName() + ": " + e.getMessage());
 		}
+	}
+
+	/** @return whether the item is one the live character keeps for manor work: the Harvester and the manor's seeds */
+	private static boolean isManorItem(int itemId)
+	{
+		return org.l2jmobius.gameserver.config.GeneralConfig.ALLOW_MANOR && ((itemId == ManorPlanner.HARVESTER) || (org.l2jmobius.gameserver.managers.CastleManorManager.getInstance().getSeed(itemId) != null));
+	}
+
+	/** @return the Harvester and seeds the row's bag holds, by item id */
+	private static Map<Integer, Long> manorItemsOf(ColdBot bot)
+	{
+		final Map<Integer, Long> out = new HashMap<>();
+		bot.getItems().carried().forEach((id, count) ->
+		{
+			if ((count > 0) && isManorItem(id))
+			{
+				out.put(id, count);
+			}
+		});
+		return out;
+	}
+
+	/** The seeds and Harvester the live character holds replace the row's (it sowed seeds and bought none): the character is the truth while it is live. */
+	private static void captureManorItems(ColdBot bot, Player player)
+	{
+		final Map<Integer, Long> live = new HashMap<>();
+		for (org.l2jmobius.gameserver.model.item.instance.Item item : player.getInventory().getItems())
+		{
+			if (isManorItem(item.getId()))
+			{
+				live.merge(item.getId(), (long) item.getCount(), Long::sum);
+			}
+		}
+		final Map<Integer, Long> row = manorItemsOf(bot);
+		for (Map.Entry<Integer, Long> entry : live.entrySet())
+		{
+			final long had = row.getOrDefault(entry.getKey(), 0L);
+			if (entry.getValue() > had)
+			{
+				bot.getItems().takeIn(entry.getKey(), entry.getValue() - had);
+			}
+			else if (entry.getValue() < had)
+			{
+				bot.getItems().remove(entry.getKey(), had - entry.getValue());
+			}
+		}
+		row.forEach((id, count) ->
+		{
+			if (!live.containsKey(id))
+			{
+				bot.getItems().remove(id, count); // none left on the character
+			}
+		});
 	}
 
 	/** The pet items the live character holds replace the row's: its pet ate food and used scrolls, and it bought more (PhantomManager.livingBuyPetFood). */
@@ -1146,6 +1261,11 @@ public class HotColdHandoff
 							{
 								continue; // cooled or re-tracked since this run began
 							}
+							final Signed inGame = _olympiad.get(bot.getId());
+							if ((inGame != null) && (olympiadStage(inGame, player) == HotOlympiad.Stage.IN_GAME))
+							{
+								continue; // in a stadium: its place and health are the game's, the row is written once it is back
+							}
 							final boolean leveled = player.getLevel() > bot.getLevel();
 							if (leveled)
 							{
@@ -1282,9 +1402,12 @@ public class HotColdHandoff
 							if ((_hot.get(bot.getId()) == entry) && !_partied.contains(bot.getId()) && walksBetweenScans(bot.getActivity()))
 							{
 								// Where it stands, for a decision taken in this step (the refresh captures the rest).
-								bot.setX(player.getX());
-								bot.setY(player.getY());
-								bot.setZ(player.getZ());
+								if (!player.isInsideZone(ZoneId.CLAN_HALL)) // in its clan's hall the row keeps the town's arrival point it left from
+								{
+									bot.setX(player.getX());
+									bot.setY(player.getY());
+									bot.setZ(player.getZ());
+								}
 								live(entry, player, bot, life, now);
 							}
 						}
@@ -1403,6 +1526,10 @@ public class HotColdHandoff
 	private void live(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
 		final PhantomManager phantoms = PhantomManager.getInstance();
+		if (olympiadTend(entry, player, bot))
+		{
+			return; // in a real Olympiad game: PhantomManager.serviceLivingOlympian fights it
+		}
 		if (player.isDead())
 		{
 			// Like a player: lie there a moment, then stand up in the nearest town and recover there.
@@ -1514,6 +1641,7 @@ public class HotColdHandoff
 			if ((ColdLife.AFK.equals(activity) && !strollsInTown(bot, life)) || ColdLife.RESTING.equals(activity) || ColdLife.DEAD.equals(activity) || ColdLife.CRAFTING.equals(activity))
 			{
 				phantoms.livingSit(player, true); // AFK, resting, or back on its feet in town after dying while cold
+				recoverInHall(phantoms, player, bot);
 			}
 			newVisit(entry, bot, life);
 			entry._visitSeed = 0L; // keeps the spot it appeared at (a town stop's front spot, see spawnSpot)
@@ -1581,6 +1709,20 @@ public class HotColdHandoff
 				final FishingSpots.Spot spot = FishingSpots.near(player.getX(), player.getY(), FISH_SPOT_RANGE);
 				if (!leg.done(now))
 				{
+					// A trip a hot bot set off on starts where it stands: it walks to the spot first, and the timer starts on arrival.
+					final Point stand = leg.to();
+					if (!phantoms.isLivingFishing(player))
+					{
+						if ((HandoffPolicy.planarDistance(player.getX(), player.getY(), stand.x(), stand.y()) > ARRIVE_RANGE) && !walkToward(entry, player, stand, now, ARRIVE_RANGE))
+						{
+							if ((now - leg.startAt()) > FISH_WALK_LIMIT_MS)
+							{
+								bot.setLeg(TravelLeg.stay(stand, now, 0L)); // shortcut: a spot it cannot reach ends the trip as if fished there; upgrade to a fresh spot pick when that shows
+							}
+							break;
+						}
+						bot.setLeg(TravelLeg.stay(stand, now, leg.durationMs())); // arrived: the fishing time starts now (once, before the rod is out)
+					}
 					if (spot != null)
 					{
 						phantoms.livingFish(player, spot.baitX(), spot.baitY(), spot.baitZ(), now);
@@ -1658,6 +1800,10 @@ public class HotColdHandoff
 			}
 			default:
 			{
+				if (ColdLife.DEAD.equals(activity))
+				{
+					ClanHallPass.support(player, bot, System.currentTimeMillis()); // on this thread, one skill at a time per hall
+				}
 				// Casting the scroll, or paying the gatekeeper to the class master's town: stay put until the time is up.
 				if (leg.done(now))
 				{
@@ -1760,9 +1906,18 @@ public class HotColdHandoff
 		final int classId = bot.getClassId();
 		final String skills = bot.getSkills();
 		final String gear = bot.getGear();
+		final String hennasBefore = bot.getHennas();
 
 		final List<DecisionLog.Event> events = new ArrayList<>();
+		final Map<Integer, Long> manorBefore = manorItemsOf(bot);
 		ColdLife.advance(bot, now, 0L, life, events);
+		final Map<Integer, Long> manorBought = manorItemsOf(bot);
+		manorBought.replaceAll((id, count) -> count - manorBefore.getOrDefault(id, 0L));
+		manorBought.values().removeIf(count -> count <= 0L);
+		if (!manorBought.isEmpty())
+		{
+			phantoms.giveLivingCrystals(player, manorBought); // seeds and a Harvester bought on this town visit (the row paid; the supply sync below takes the adena off the character)
+		}
 		giveQuestReward(player, bot);
 		mirrorSigns(bot, player); // a registration made at the priestess this step is real at once
 		bot.getDecisions().addTick(now, events);
@@ -1777,7 +1932,7 @@ public class HotColdHandoff
 			closeLiveStore(bot, player); // the break is over: the store closes before it stands up
 			standUp(player, entry);
 			newVisit(entry, bot, life);
-			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after))
+			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after) || (ColdLife.DEAD.equals(before) && player.isInsideZone(ZoneId.CLAN_HALL)))
 			{
 				// The cast is over, or the gatekeeper was paid: appear at the town's arrival point (the row already moved there).
 				final Point arrival = arrivalSpot(bot, new Point(bot.getX(), bot.getY(), bot.getZ()));
@@ -1829,6 +1984,7 @@ public class HotColdHandoff
 				{
 					phantoms.setLivingIdle(player, true);
 					phantoms.livingSit(player, true);
+					recoverInHall(phantoms, player, bot);
 					break;
 				}
 				case ColdLife.IN_TOWN:
@@ -1917,6 +2073,11 @@ public class HotColdHandoff
 			entry._errandStep = ERRANDS_DONE; // could not afford a way on yet: waits by the gatekeeper
 		}
 
+		// A noble row makes a noble character (the Possessor quests finished cold or live).
+		if (bot.isNoble() && !player.isNoble())
+		{
+			player.setNoble(true);
+		}
 		// Changed class at the class master: the live character takes the new class, its skills and its rotation.
 		final Point masterSpot = entry._masterSpot;
 		entry._masterSpot = null;
@@ -1939,6 +2100,13 @@ public class HotColdHandoff
 			phantoms.livingSyncSkills(player, SkillPlanner.decode(bot.getSkills()), bot.getSp());
 		}
 
+		heroStep(player, bot, life, now);
+		// Drew or lost symbols at the Symbol Maker or a class change: the live character wears what the row says.
+		if (!bot.getHennas().equals(hennasBefore) && (life.hennas() != null) && !_pilots.contains(bot.getId())) // never on a real player's character
+		{
+			phantoms.livingSyncHennas(player, BotHennas.decode(bot.getHennas(), life.hennas()).stream().map(BotHennas.Dye::id).toList());
+		}
+
 		// Bought gear piece by piece: the live character puts on what the row now says it wears (the old pieces were sold).
 		final boolean slots = (life.gear() != null) && (bot.getGear() != null);
 		// Also when the row's weapon is the same as before but the live one is gone (a shadow weapon wore out and the same one was swapped for again).
@@ -1946,6 +2114,11 @@ public class HotColdHandoff
 		if (slots && (!bot.getGear().equals(gear) || ((rowWeapon != null) && !rowWeapon.equals(phantoms.livingGearOf(player).get(LivingGear.Slot.WEAPON)))))
 		{
 			phantoms.livingWearGear(player, LivingGear.items(LivingGear.decode(bot.getGear())));
+		}
+		// Augmented at the Blacksmith (or its weapon was swapped for a new copy): the real weapon takes the row's augmentation, the server's own object.
+		if (ColdLife.augmenting() && !_pilots.contains(bot.getId())) // a real player's weapon keeps what the player gave it
+		{
+			phantoms.livingAugment(player, bot.getAugWeapon(), bot.getAugId());
 		}
 		// Shopping, a gatekeeper fee or a new potion grade for its level: bring the live inventory in line with the row.
 		final int gearTierNow = bot.getGearTier();
@@ -1973,6 +2146,7 @@ public class HotColdHandoff
 			// and the Beast Farm spices when it hunts there and they pay (ColdLife.spicesToBuy, the rule the cold bot follows): the row pays what the purse paid.
 			bot.setAdena(Math.max(0L, bot.getAdena() - phantoms.livingBuySpices(player, ColdLife.spicesToBuy(bot, life, phantoms.spicePrice()))));
 		}
+		mirrorProofs(bot, player); // the town visit may have exchanged or spent them at the Fishing Guild member
 		if (teleported)
 		{
 			clearRoute(entry); // a route planned before the teleport starts somewhere else
@@ -2049,6 +2223,71 @@ public class HotColdHandoff
 	 * then the gatekeeper), standing a while at each before the gatekeeper (FPC-349). What it buys and sells is settled at
 	 * the end of the visit, wherever it walked.
 	 */
+	/**
+	 * An Olympiad hero among the live bots: the stock Hero list decides (the cold Olympiad feeds the nobles records it picks from). A hero of the
+	 * month claims the status as a player does at the Monument of Heroes (stock claimHero: skills, aura, clan reputation), the row takes the weapon
+	 * of its class and the gear sync below puts it on; when the period ends the stock code has taken the status and the weapon off the character
+	 * and the row loses it. Now and then a hero speaks in the hero channel. Game thread, under the bot's monitor. Not for a bot on its subclass.
+	 * shortcut: no walk to a Monument; the hero channel ignores the faction chat split; the shout beat is shared and stays set while no hero exists, so the
+	 * first hero after a gap may shout at once; the main class's weapon of a bot that lost the status on its subclass goes when it is back on the main.
+	 */
+	private void heroStep(Player player, ColdBot bot, ColdLife.Context life, long now)
+	{
+		if (!ColdHeroes.enabled() || (life.gear() == null) || _pilots.contains(bot.getId()))
+		{
+			return; // BotHeroes off, or a player's own character on autopilot claims at the Monument itself
+		}
+		int state = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.heroState(player.getObjectId());
+		if (bot.isOnSub())
+		{
+			// Not made hero on its subclass, but a period's end still takes status and weapon away (else the row keeps asking for a weapon the character cannot wear).
+			if (state == ColdHeroes.NONE)
+			{
+				if (player.isHero())
+				{
+					PhantomManager.getInstance().livingSetHero(player, false);
+				}
+				final String lost = ColdHeroes.sync(bot, state, life.gear());
+				if (lost != null)
+				{
+					LOGGER.info("LivingPopulation: " + bot.getName() + " (live): " + lost);
+					bot.getDecisions().add(now, "hero", lost);
+				}
+			}
+			return;
+		}
+		if (state == ColdHeroes.UNCLAIMED && !bot.isNoble())
+		{
+			return;
+		}
+		if (state == ColdHeroes.UNCLAIMED)
+		{
+			org.l2jmobius.gameserver.model.olympiad.Hero.getInstance().claimHero(player);
+			state = ColdHeroes.HERO;
+			LOGGER.info("LivingPopulation: " + bot.getName() + " (live) claimed the hero status");
+			bot.getDecisions().add(now, "hero", "Claimed the hero status at the Monument of Heroes");
+		}
+		if (player.isHero() != (state == ColdHeroes.HERO))
+		{
+			PhantomManager.getInstance().livingSetHero(player, state == ColdHeroes.HERO);
+		}
+		final String change = ColdHeroes.sync(bot, state, life.gear());
+		if (change != null)
+		{
+			LOGGER.info("LivingPopulation: " + bot.getName() + " (live): " + change);
+			bot.getDecisions().add(now, "hero", change);
+		}
+		if (state == ColdHeroes.HERO)
+		{
+			final long base = Math.max(5, org.l2jmobius.gameserver.config.custom.FakePlayersConfig.FAKE_PLAYER_AMBIENT_SHOUT_INTERVAL_SECONDS) * 1000L;
+			final java.util.Random dice = ThreadLocalRandom.current();
+			if (ColdHeroes.shoutDue(System.currentTimeMillis(), base, dice)) // real time, as the ambient shouts are paced; one beat for every hero
+			{
+				PhantomManager.getInstance().livingHeroShout(player, ColdHeroes.shoutLine(dice));
+			}
+		}
+	}
+
 	private void runErrands(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
 		final Town town = life.catalog().town(bot.getTown());
@@ -2133,6 +2372,29 @@ public class HotColdHandoff
 		final Set<Point> npcs = new LinkedHashSet<>(town.masters().values());
 		npcs.addAll(town.trainers().values());
 		return new ArrayList<>(npcs);
+	}
+
+	/**
+	 * A member of a living clan recovering from a death in the town its clan's hall is in recovers in the hall: it goes in and sits; the hall's support
+	 * buffs come from the chamberlain, one at a time, while it stays (the step's DEAD case, ClanHallPass.support). The cold stay was already shortened by the hall's regeneration (ClanHooks.recoverMs). It is
+	 * taken back to the town's arrival point when the stay ends (the hall's doors are shut).
+	 */
+	private static void recoverInHall(PhantomManager phantoms, Player player, ColdBot bot)
+	{
+		if (!ColdLife.DEAD.equals(bot.getActivity()))
+		{
+			return;
+		}
+		final Location spot = ClanHallPass.spot(bot);
+		if (spot == null)
+		{
+			return;
+		}
+		if (!player.isInsideZone(ZoneId.CLAN_HALL))
+		{
+			phantoms.livingTeleport(player, spot.getX(), spot.getY(), spot.getZ());
+			phantoms.livingSit(player, true);
+		}
 	}
 
 	/** @return whether the leg starts far from the character: a gatekeeper trip it has not teleported on yet */
@@ -3228,6 +3490,7 @@ public class HotColdHandoff
 		final Location location = new Location(spot.x(), spot.y(), spot.z());
 		// With skill training on, it knows only what it learned at its trainer; otherwise every skill of its level.
 		final Map<Integer, Integer> skills = ((_life != null) && (_life.skills() != null)) ? SkillPlanner.decode(bot.getSkills()) : null;
+		final String hennas = bot.getHennas(); // read now, the callback below runs later on the game thread
 		final long sp = Math.max(0L, bot.getSp());
 		// With gear kept per slot it wears exactly its row's pieces; a row not converted yet keeps the tier look.
 		final List<DecisionLog.Event> dropLog = new ArrayList<>();
@@ -3236,6 +3499,8 @@ public class HotColdHandoff
 			bot.getDecisions().addTick(LivingClock.now(), dropLog); // a saved row that wore GM-list gear spawns without it
 		}
 		final List<Integer> gear = ((_life != null) && (_life.gear() != null) && (bot.getGear() != null)) ? LivingGear.items(LivingGear.decode(bot.getGear())) : null;
+		final int augWeapon = bot.getAugWeapon();
+		final int augId = bot.getAugId();
 		final long generation = _generation.get(); // this run's token; a stop bumps it so this callback can detect a restart
 		dispatch(() ->
 		{
@@ -3247,8 +3512,17 @@ public class HotColdHandoff
 					failActivation(generation, bot, "spawn returned null");
 					return;
 				}
+				if (ColdLife.augmenting())
+				{
+					PhantomManager.getInstance().livingAugment(phantom, augWeapon, augId);
+				}
+				// its augmented weapon is augmented for real
 				final long newbieNow = LivingClock.now(); // the row's buff end is in sim time
 				PhantomManager.getInstance().livingApplyNewbieBuffs(phantom, ColdLife.activeNewbieBuffs(bot, newbieNow), bot.getNewbieBuffUntil() - newbieNow); // the Newbie Helper's buffs it still has go with it
+				if ((_life != null) && (_life.hennas() != null))
+				{
+					PhantomManager.getInstance().livingSyncHennas(phantom, BotHennas.decode(hennas, _life.hennas()).stream().map(BotHennas.Dye::id).toList()); // the symbols its row says it wears
+				}
 
 				// This callback runs on the game thread, possibly long after dispatch. If a stop happened since (this run
 				// ended, or a new run started on the same singleton), do NOT register it: its ColdBot belongs to the
@@ -3290,6 +3564,8 @@ public class HotColdHandoff
 						}
 						petItems.replaceAll((item, count) -> count - phantom.getInventory().getInventoryItemCount(item, -1)); // a collar it kept on its body is not given again
 						PhantomManager.getInstance().giveLivingCrystals(phantom, petItems); // its pet's items go with it (read back at capture)
+						PhantomManager.getInstance().giveLivingCrystals(phantom, manorItemsOf(bot)); // its seeds and Harvester go with it (read back at capture)
+						mirrorProofs(bot, phantom); // the Proofs of Catching a Fish it carries go with it
 						syncPet(bot, phantom); // and the pet it calls has the level its cold hunting gave it
 						if (_carryHpMp)
 						{
@@ -3404,6 +3680,40 @@ public class HotColdHandoff
 		if (_pilots.contains(bot.getId()))
 		{
 			return; // a real player's character on autopilot: never cooled
+		}
+		final Signed signed = _olympiad.get(bot.getId());
+		if (signed != null)
+		{
+			final HotOlympiad.Stage stage = olympiadStage(signed, player);
+			switch (HotOlympiad.coolAction(stage, inGameMs(signed, stage)))
+			{
+				case REFUSE:
+				{
+					return; // in a real Olympiad game: it cools once the game is over
+				}
+				case UNREGISTER_FIRST:
+				{
+					dispatch(() ->
+					{
+						if (PhantomOlympiadBridge.unregister(player) || (olympiadStage(signed, player) == HotOlympiad.Stage.IDLE)) // the server takes it off its list (or it is off already)
+						{
+							_olympiad.remove(bot.getId());
+							bot.getDecisions().add(LivingClock.now(), "olympiad", "Left the real Grand Olympiad queue to cool");
+							cool(bot, player, now);
+						}
+					});
+					return;
+				}
+				default:
+				{
+					if (stage == HotOlympiad.Stage.IN_GAME)
+					{
+						LOGGER.warning("LivingPopulation: " + bot.getName() + " (live) has been in a real Olympiad game for over " + (HotOlympiad.MAX_GAME_MS / 60_000L) + " minutes; cooling it anyway.");
+					}
+					_olympiad.remove(bot.getId()); // its winner's tokens go to the row with the capture below
+					break;
+				}
+			}
 		}
 		PhantomManager.getInstance().livingStopFishing(player); // the rod goes back in the bag before the bag is read
 		PhantomManager.getInstance().livingDismount(player, now); // and the strider's rider gets its weapon and shield back
@@ -3555,6 +3865,169 @@ public class HotColdHandoff
 	public void setFishDone(BiConsumer<ColdBot, Long> fishDone)
 	{
 		_fishDone = fishDone;
+	}
+
+	/** A hot bot signed up in the REAL Olympiad queue: when it signed up, the stage the server last showed for it and since when, and since when its character has been out of the world (0 = in it). Real time (server state). */
+	private static final class Signed
+	{
+		private final long _since = System.currentTimeMillis();
+		private volatile HotOlympiad.Stage _stage = HotOlympiad.Stage.QUEUED;
+		private volatile long _stageAt = _since;
+		private volatile long missingAt;
+	}
+
+	/** Hot bots signed up in the REAL Olympiad queue (see {@link HotOlympiad}). */
+	private final ConcurrentHashMap<Long, Signed> _olympiad = new ConcurrentHashMap<>();
+
+	/** @return whether the bot is signed up in the real Olympiad (queued or in a game); the cold paper Olympiad leaves it alone */
+	public boolean olympiadHeld(long id)
+	{
+		return _olympiad.containsKey(id);
+	}
+
+	/** @return where the server has the bot's character: in no queue, waiting in one, or picked for a game (the stage clock restarts when it changes) */
+	private static HotOlympiad.Stage olympiadStage(Signed signed, Player player)
+	{
+		final HotOlympiad.Stage stage = HotOlympiad.Stage.values()[PhantomOlympiadBridge.stage(player)];
+		if (stage != signed._stage)
+		{
+			signed._stage = stage;
+			signed._stageAt = System.currentTimeMillis();
+		}
+		return stage;
+	}
+
+	private static long inGameMs(Signed signed, HotOlympiad.Stage stage)
+	{
+		return (stage == HotOlympiad.Stage.IN_GAME) ? (System.currentTimeMillis() - signed._stageAt) : 0L;
+	}
+
+	/** @return whether the bot must stay hot (in a game within its cap, or queued within the wait): the cooling scan leaves it be */
+	private boolean olympiadHolds(ColdBot bot, Player player)
+	{
+		final Signed signed = _olympiad.get(bot.getId());
+		if (signed == null)
+		{
+			return false;
+		}
+		final HotOlympiad.Stage stage = olympiadStage(signed, player);
+		return HotOlympiad.holdsHot(stage, System.currentTimeMillis() - signed._since, inGameMs(signed, stage));
+	}
+
+	/** The winner's tokens the live character holds go into the row (and leave the character, so no later read counts them twice), as the pet items are read back. Caller holds the bot's monitor. */
+	private static void captureOlympiadTokens(ColdBot bot, Player player)
+	{
+		final int item = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.reward(false)[0];
+		final int count = (item <= 0) ? 0 : (int) Math.min(Integer.MAX_VALUE, player.getInventory().getInventoryItemCount(item, -1));
+		if ((count > 0) && player.destroyItemByItemId(ItemProcessType.TRANSFER, item, count, null, false))
+		{
+			HotOlympiad.takeTokens(bot, item, count);
+		}
+	}
+
+	/**
+	 * Signs a hot noble up in the REAL Olympiad queue as a player does (the stock registration, on the game thread), for the match its cold plan
+	 * picked. The server matches it with whoever else is queued; the points and results are the server's. It stays hot until its game ends or the queue
+	 * drops it ({@link HotOlympiad}). Refused for a bot in a party, a pilot, or one the cold model keeps cold (a raid, a siege, a clan quest, logged off).
+	 * There is no festival flag on a bot, so none is checked.<br>
+	 * shortcut: it signs up where it stands (no walk to an Olympiad Manager); upgrade when bots visit one.
+	 * @param bot a hot bot
+	 * @param wantsClassed its pick, as the cold round's dice give it
+	 */
+	public void olympiadSignUp(ColdBot bot, boolean wantsClassed)
+	{
+		final HotEntry entry = _hot.get(bot.getId());
+		final Player player = (entry == null) ? null : entry._player;
+		if ((player == null) || !HotOlympiad.maySignUp(bot.isNoble(), bot.isOnSub(), ColdLife.isHunting(bot.getActivity()), !player.isDead(), _olympiad.containsKey(bot.getId()), _pilots.contains(bot.getId()) || (bot.getId() <= 0), _partied.contains(bot.getId()) || (bot.getParty() != 0L), ColdLife.staysCold(bot, _life)))
+		{
+			return;
+		}
+		dispatch(() ->
+		{
+			try
+			{
+				if ((_hot.get(bot.getId()) != entry) || player.isDead() || _olympiad.containsKey(bot.getId()) || (HotOlympiad.Stage.values()[PhantomOlympiadBridge.stage(player)] != HotOlympiad.Stage.IDLE))
+				{
+					return;
+				}
+				final int points = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.points(player.getObjectId(), bot.getClassId(), bot.getName());
+				final ColdOlympiad.MatchKind kind = ColdOlympiad.matchKind(points, wantsClassed);
+				if ((kind != ColdOlympiad.MatchKind.NONE) && PhantomOlympiadBridge.register(player, kind == ColdOlympiad.MatchKind.CLASSED))
+				{
+					_olympiad.put(bot.getId(), new Signed());
+					bot.getDecisions().add(LivingClock.now(), "olympiad", "Signed up for " + ((kind == ColdOlympiad.MatchKind.CLASSED) ? "a class match" : "a non-class match") + " in the real Grand Olympiad (stays live until its game ends)");
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: Olympiad sign-up failed for bot " + bot.getId() + ": " + e.getMessage(), e);
+			}
+		});
+	}
+
+	/**
+	 * The live step of a bot signed up in the real Olympiad. In a game the server and PhantomManager play it, so the life step stands aside. Queued, it
+	 * waits idle where it stands (a hunting bot that died or filled its bag would make the stock game cancel the real opponent's match), and leaves the
+	 * queue when it is dead, at 80% inventory, or after its wait. Back from a game, dropped by the queue, or past the game cap, it carries on as before.
+	 * Its winner's tokens go to the row before it is let go. Game thread, under the bot's monitor.
+	 * @return true while the bot is held (in a game, queued, or in the game's return teleport)
+	 */
+	private boolean olympiadTend(HotEntry entry, Player player, ColdBot bot)
+	{
+		final Signed signed = _olympiad.get(bot.getId());
+		if (signed == null)
+		{
+			return false;
+		}
+		final HotOlympiad.Stage stage = olympiadStage(signed, player);
+		switch (stage)
+		{
+			case IN_GAME:
+			{
+				if (!HotOlympiad.holdsHot(stage, 0L, inGameMs(signed, stage)))
+				{
+					LOGGER.warning("LivingPopulation: " + bot.getName() + " (live) has been in a real Olympiad game for over " + (HotOlympiad.MAX_GAME_MS / 60_000L) + " minutes; letting it go on.");
+					captureOlympiadTokens(bot, player);
+					_olympiad.remove(bot.getId());
+					entry._applied = null;
+					return false;
+				}
+				entry._applied = null; // after the game the hunt is put on again
+				return true;
+			}
+			case QUEUED:
+			{
+				if (HotOlympiad.queueAction(player.isDead(), player.getInventory().getSize(), player.getInventoryLimit(), System.currentTimeMillis() - signed._since) == HotOlympiad.QueueAction.LEAVE)
+				{
+					if (PhantomOlympiadBridge.unregister(player))
+					{
+						_olympiad.remove(bot.getId());
+						entry._applied = null;
+						bot.getDecisions().add(LivingClock.now(), "olympiad", "Left the real Grand Olympiad queue (dead, bag nearly full, or waited long enough)");
+						return false;
+					}
+					return olympiadStage(signed, player) != HotOlympiad.Stage.IDLE; // picked for a game meanwhile: the next tick sees it in the game
+				}
+				if (!player.isDead())
+				{
+					PhantomManager.getInstance().setLivingIdle(player, true); // waits where it stands, as a player does
+					entry._applied = null;
+				}
+				return true;
+			}
+			default:
+			{
+				if (player.isTeleporting())
+				{
+					return true; // the game's return teleport has not landed
+				}
+				captureOlympiadTokens(bot, player);
+				_olympiad.remove(bot.getId());
+				entry._applied = null;
+				bot.getDecisions().add(LivingClock.now(), "olympiad", "Out of the real Grand Olympiad (its game is over or the queue dropped it)");
+				return false;
+			}
+		}
 	}
 
 	public boolean isHot(long id)
@@ -3831,7 +4304,7 @@ public class HotColdHandoff
 			{
 				synchronized (bot)
 				{
-					capture(bot, player, now);
+					captureForShutdown(bot, player, now);
 					bot.setLastResolvedAt(now);
 					if (_dao.update(bot))
 					{
@@ -3867,6 +4340,7 @@ public class HotColdHandoff
 		drainCompletions(); // transitions queued for the resolver, which has stopped: apply them here
 		_pinned.clear();
 		_stuck = List.of();
+		_olympiad.keySet().removeIf(id -> !_hot.containsKey(id));
 		for (Long id : _hot.keySet())
 		{
 			final HotEntry entry = _hot.remove(id);
@@ -3895,7 +4369,7 @@ public class HotColdHandoff
 					{
 						synchronized (bot)
 						{
-							capture(bot, player, LivingClock.now());
+							captureForShutdown(bot, player, LivingClock.now());
 						}
 					}
 				}
@@ -3927,6 +4401,7 @@ public class HotColdHandoff
 		drainCompletions();
 		_pending.clear();
 		_partied.clear();
+		_olympiad.clear(); // the server drops a logged-out noble from its queue itself; every bot was unregistered above or is in a game that ends with the character
 		_retryAfter.clear();
 		_joinAt.clear();
 		_pulled.clear();
@@ -4015,6 +4490,29 @@ public class HotColdHandoff
 		}
 	}
 
+	private void captureForShutdown(ColdBot bot, Player player, long now)
+	{
+		final Signed signed = _olympiad.get(bot.getId());
+		if (signed != null)
+		{
+			final HotOlympiad.Stage stage = olympiadStage(signed, player);
+			if (stage == HotOlympiad.Stage.QUEUED)
+			{
+				PhantomOlympiadBridge.unregister(player); // out of the server's queue before the character goes
+			}
+			else if (stage == HotOlympiad.Stage.IN_GAME)
+			{
+				// Everything is captured (level, experience, SP, purse, items, tokens) except what the stadium makes false: the row keeps the place,
+				// health and trip it had before the game (the last refresh skipped the game, so these are the last known).
+				final HotOlympiad.Place before = HotOlympiad.Place.of(bot);
+				capture(bot, player, now);
+				before.restore(bot);
+				return;
+			}
+		}
+		capture(bot, player, now);
+	}
+
 	private void capture(ColdBot bot, Player player, long now)
 	{
 		closeLiveStore(bot, player); // cooling, shutdown or logout: the unsold goods go back to the row's bag before the character is read
@@ -4047,6 +4545,10 @@ public class HotColdHandoff
 		{
 			bot.setSp(player.getSp()); // SP earned for real, spent only at the trainer (the row's skills are the source of truth)
 		}
+		if ((_life != null) && (_life.hennas() != null))
+		{
+			bot.setHennas(String.join(",", PhantomManager.getInstance().livingHennasOf(player).stream().map(String::valueOf).toList())); // the live symbols are the truth between ticks
+		}
 		captureGear(bot, player, now); // upgrades first, then capture supplies matching the resulting weapon
 		captureSupplies(bot, player);
 		if (PhantomManager.livingBuysCrystals())
@@ -4066,7 +4568,13 @@ public class HotColdHandoff
 			});
 		}
 		capturePetItems(bot, player);
+		captureManorItems(bot, player);
+		PhantomManager.getInstance().setLivingSow(player, ColdLife.manorPlan(bot, false)); // its cold verdict on sowing, for the live hunt
 		capturePet(bot, player);
+		if (!_pilots.contains(bot.getId())) // never a player's own character on autopilot: its Noblesse Gate Passes are its player's, not a bot's winnings
+		{
+			captureOlympiadTokens(bot, player); // the winner's tokens of a real Olympiad game
+		}
 		if (_carryHpMp)
 		{
 			// The cold fight loop carries on from the HP and MP the character has (a dead one comes back whole after its recovery).
@@ -4075,9 +4583,12 @@ public class HotColdHandoff
 			bot.setCarriedState(player.isDead() ? CarriedState.NONE.withPenalty(player.getDeathPenaltyBuffLevel()) : captureCarried(player)); // a dead bot keeps only its death penalty
 		}
 		captureSigns(bot, player);
-		bot.setX(player.getX());
-		bot.setY(player.getY());
-		bot.setZ(player.getZ());
+		if (!player.isInsideZone(ZoneId.CLAN_HALL)) // in its clan's hall the row keeps the town's arrival point (a spawn or the exit from the hall would land inside)
+		{
+			bot.setX(player.getX());
+			bot.setY(player.getY());
+			bot.setZ(player.getZ());
+		}
 		// The Newbie Helper's buffs it still has on the character set the row's (the level they were cast at is kept).
 		final long buffLeft = PhantomManager.getInstance().livingNewbieBuffLeft(player);
 		if (buffLeft > 0L)
@@ -4178,6 +4689,7 @@ public class HotColdHandoff
 		{
 			// Left the world outside the simulation: only read what it wears, do not touch its bag.
 			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+			captureAugment(bot, player);
 			return;
 		}
 		final LivingGear.Fit fit = ColdLife.fitOf(bot, shop);
@@ -4209,6 +4721,20 @@ public class HotColdHandoff
 			bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + bag.loot()));
 		}
 		ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+		captureAugment(bot, player);
+	}
+
+	/**
+	 * The augmentation on the live weapon is the row's (an augmented weapon it wears is read back). A live weapon with none
+	 * leaves the row's alone: the row's was made this step and the next one puts it on the weapon.
+	 */
+	private static void captureAugment(ColdBot bot, Player player)
+	{
+		final int augment = PhantomManager.getInstance().livingAugmentOf(player);
+		if (augment != 0)
+		{
+			bot.setAugment(PhantomManager.getInstance().livingGearOf(player).getOrDefault(LivingGear.Slot.WEAPON, 0), augment);
+		}
 	}
 
 	/** A hot bot's private store: staged by the life step (its goods already out of the row's bag), live once the character sits in it. */

@@ -27,7 +27,13 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import org.l2jmobius.gameserver.livingpop.ClanCastleRules;
 import org.l2jmobius.gameserver.livingpop.ClanGoals;
+import org.l2jmobius.gameserver.livingpop.ClanHalls;
+import org.l2jmobius.gameserver.livingpop.HallSieges;
+import org.l2jmobius.gameserver.livingpop.BotHennas;
+import org.l2jmobius.gameserver.livingpop.Augments;
+import org.l2jmobius.gameserver.livingpop.FishRewards;
 import org.l2jmobius.gameserver.livingpop.ClanQuests;
 import org.l2jmobius.gameserver.livingpop.ClanRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
@@ -39,6 +45,9 @@ import org.l2jmobius.gameserver.livingpop.ClanLife;
 import org.l2jmobius.gameserver.livingpop.ColdFishing;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
+import org.l2jmobius.gameserver.livingpop.ColdHeroes;
+import org.l2jmobius.gameserver.livingpop.ColdOlympiad;
+import org.l2jmobius.gameserver.livingpop.HotOlympiad;
 import org.l2jmobius.gameserver.livingpop.ColdCursed;
 import org.l2jmobius.gameserver.livingpop.ColdQuest;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
@@ -51,6 +60,7 @@ import org.l2jmobius.gameserver.livingpop.DecisionLog;
 import org.l2jmobius.gameserver.livingpop.DropYield;
 import org.l2jmobius.gameserver.livingpop.EconomyLedger;
 import org.l2jmobius.gameserver.livingpop.LivingClock;
+import org.l2jmobius.gameserver.livingpop.ManorPlanner;
 import org.l2jmobius.gameserver.livingpop.MerchantPlanner;
 import org.l2jmobius.gameserver.livingpop.TownCrowd;
 import org.l2jmobius.gameserver.livingpop.TownErrands;
@@ -84,6 +94,7 @@ import org.l2jmobius.gameserver.livingpop.BotParties;
 import org.l2jmobius.gameserver.livingpop.LivingSupplies;
 import org.l2jmobius.gameserver.livingpop.ZoneCombat;
 import org.l2jmobius.gameserver.livingpop.SkillPlanner;
+import org.l2jmobius.gameserver.livingpop.Subclasses;
 import org.l2jmobius.gameserver.livingpop.SupplyPlanner;
 import org.l2jmobius.gameserver.livingpop.TravelConfig;
 import org.l2jmobius.gameserver.livingpop.TravelLeg;
@@ -133,6 +144,11 @@ public class LivingTravelTest
 	{
 		testSaleReservationsAndAmmo();
 		testSmoothedHuntRates();
+		testClanCastleRules();
+		testHallSiegeSave();
+		testBotHennas();
+		testFishRewards();
+		testBotAugmentation();
 		testCatalogParse();
 		testColdCursed();
 		testGearSources();
@@ -187,6 +203,10 @@ public class LivingTravelTest
 		testClassChange();
 		testColdQuest();
 		testColdQuestShortcuts();
+		testNoblessePath();
+		testColdOlympiad();
+		testHotOlympiad();
+		testColdHeroes();
 		testSideQuestPicking();
 		testSideQuestReview();
 		testPetQuest();
@@ -215,6 +235,7 @@ public class LivingTravelTest
 		testGearTripBudget();
 		testDecisionGuardrails();
 		testBotStores();
+		testManorPlanner();
 		testGearGuardrails();
 		testShadowCoupons();
 		testBridgeWeapon();
@@ -223,6 +244,7 @@ public class LivingTravelTest
 		testIslands();
 		testGiranOverflow();
 		testRouteOverBridge();
+		testRouteOntoDeck();
 		testTownWalks();
 		testTownErrands();
 		testFreeTeleports();
@@ -1154,6 +1176,35 @@ public class LivingTravelTest
 		check("a sure AFK roll goes AFK after shopping, by the gatekeeper", ColdLife.AFK.equals(bot.getActivity()) && (bot.getLeg().durationMs() == 60_000L) && (bot.getPotions() == 5L) && (bot.getX() == 100) && (bot.getY() == 0));
 		ColdLife.advance(bot, errandsEnd + 60_000L, 60_000L, afkContext, events);
 		check("back from AFK it heads out", ColdLife.TO_ZONE.equals(bot.getActivity()) && events.stream().anyMatch(e -> e.text().equals("Back from AFK")));
+
+		// A bearer of Zariche or Akamanah takes no break in town, and one already on a break cuts it short.
+		final ColdBot bearer = bot(15, "Near Woods", 20_000L, 0L, 1L, 5000);
+		final ColdBot resting = bot(15, "Near Woods", 20_000L, 0L, 1L, 5000);
+		final java.util.Set<ColdBot> bearers = new java.util.HashSet<>();
+		ColdLife.setCursedBearer(bearers::contains);
+		try
+		{
+			bearers.add(bearer);
+			final List<DecisionLog.Event> bearerEvents = new ArrayList<>();
+			ColdLife.advance(bearer, 0L, 0L, afkContext, bearerEvents);
+			ColdLife.advance(bearer, 20_000L, 20_000L, afkContext, bearerEvents);
+			final long bearerErrandsEnd = bearer.getLeg().endAt();
+			ColdLife.advance(bearer, bearerErrandsEnd, bearerErrandsEnd - 20_000L, afkContext, bearerEvents);
+			check("a cursed weapon's bearer skips the AFK roll and heads out after its errands", ColdLife.TO_ZONE.equals(bearer.getActivity()));
+			ColdLife.advance(resting, 0L, 0L, afkContext, new ArrayList<>());
+			ColdLife.advance(resting, 20_000L, 20_000L, afkContext, new ArrayList<>());
+			final long restingErrandsEnd = resting.getLeg().endAt();
+			ColdLife.advance(resting, restingErrandsEnd, restingErrandsEnd - 20_000L, afkContext, new ArrayList<>());
+			check("(the plain bot went AFK)", ColdLife.AFK.equals(resting.getActivity()));
+			bearers.add(resting);
+			final List<DecisionLog.Event> restingEvents = new ArrayList<>();
+			ColdLife.advance(resting, restingErrandsEnd + 1_000L, 1_000L, afkContext, restingEvents);
+			check("a bot that takes up a cursed weapon while AFK cuts its break short", ColdLife.TO_ZONE.equals(resting.getActivity()) && restingEvents.stream().anyMatch(e -> e.text().startsWith("Cuts its break short")));
+		}
+		finally
+		{
+			ColdLife.setCursedBearer(null);
+		}
 
 		// Level 25 in a zone it outleveled, and too poor for any fitting zone's fees.
 		final ColdLife.Context context = context(0);
@@ -2102,6 +2153,40 @@ public class LivingTravelTest
 			gapped += RaidLoot.roll(groups, 1.0, 1.0, 7, 0.0, 100.0, new java.util.Random(seed)).size();
 		}
 		check("a raid party far above the boss loses the item drops but keeps the adena", gapped == 200);
+		// Rates.ini drop rules: an item that never drops is skipped, and a single item drops one copy whatever the amount rate.
+		final List<RaidLoot.Group> sure = List.of(new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(7000, 100.0, 1L, 1L))), new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(7001, 100.0, 2L, 2L))), new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(7002, 100.0, 1L, 1L))));
+		final List<RaidLoot.Drop> ruled = RaidLoot.roll(sure, 1.0, 10.0, 7, 100.0, 100.0, id -> id == 7002, id -> id == 7000, new java.util.Random(3));
+		check("raid loot follows the never drop list and drops one copy of a single item (" + ruled + ")", (ruled.size() == 2) && ruled.contains(new RaidLoot.Drop(7000, 1L)) && ruled.contains(new RaidLoot.Drop(7001, 20L)));
+		final DropYield.Items ruledItems = new DropYield.Items()
+		{
+			@Override
+			public long sellPrice(int itemId)
+			{
+				return 100L;
+			}
+
+			@Override
+			public boolean herb(int itemId)
+			{
+				return false;
+			}
+
+			@Override
+			public boolean neverDrops(int itemId)
+			{
+				return itemId == 7002;
+			}
+
+			@Override
+			public boolean single(int itemId)
+			{
+				return itemId == 7000;
+			}
+		};
+		final List<DropYield.Drop> yieldDrops = List.of(new DropYield.Drop(7000, 100, 50, 1, 1), new DropYield.Drop(7001, 100, 50, 2, 2), new DropYield.Drop(7002, 100, 50, 1, 1));
+		final DropYield.Rates tenTimes = new DropYield.Rates(1, 10, 1, 1, Map.of(), Map.of(), 0, DropYield.Gap.NONE, DropYield.Gap.NONE);
+		final Map<Integer, Double> expected = DropYield.counts(yieldDrops, List.of(), false, 20, 20, tenTimes, ruledItems);
+		check("bot loot estimates follow the drop rules (" + expected + ")", near(expected.get(7000), 0.5) && near(expected.get(7001), 10.0) && !expected.containsKey(7002));
 		final List<RaidLoot.Drop> many = List.of(new RaidLoot.Drop(57, 1003L), new RaidLoot.Drop(1, 1L), new RaidLoot.Drop(2, 1L), new RaidLoot.Drop(3, 1L), new RaidLoot.Drop(4, 1L), new RaidLoot.Drop(5, 1L), new RaidLoot.Drop(6, 1L));
 		final List<List<RaidLoot.Drop>> shares = RaidLoot.share(many, 3, 57, d -> (d.itemId() == 57) ? d.count() : (d.count() * (d.itemId() == 1 ? 300L : 100L)), 1);
 		long total = 0L;
@@ -3808,6 +3893,19 @@ public class LivingTravelTest
 		check("an off bot leaves its hunt for town and hangs out there until its stretch ends", ColdLife.AFK.equals(bot.getActivity()) && (bot.getLeg().endAt() == until) && events.stream().anyMatch(e -> e.text().startsWith("Its off-hours: stops hunting")) && (now < until));
 		runUntil(bot, now, context(0), events, b -> ColdLife.TO_ZONE.equals(b.getActivity()) || ColdLife.isHunting(b.getActivity()));
 		check("and goes back to hunting after it", ColdLife.TO_ZONE.equals(bot.getActivity()) || ColdLife.isHunting(bot.getActivity()));
+		final ColdBot bearer = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		bearer.setId(id);
+		ColdLife.setCursedBearer(b -> b == bearer);
+		try
+		{
+			final List<DecisionLog.Event> bearerEvents = new ArrayList<>();
+			ColdLife.advance(bearer, 0L, 0L, context(0), bearerEvents);
+			check("a cursed weapon's bearer takes no off-hours trip to town", ColdLife.isHunting(bearer.getActivity()) && bearerEvents.stream().noneMatch(e -> e.text().startsWith("Its off-hours")));
+		}
+		finally
+		{
+			ColdLife.setCursedBearer(null);
+		}
 		ColdLife.setDowntime(0, 0);
 		check("off by default: nobody is off", ColdLife.offDutyUntil(id, 0L) == 0L);
 	}
@@ -4702,6 +4800,352 @@ public class LivingTravelTest
 	}
 
 	/** The three shortcuts of the quest runner fixed together: quest experience levels the bot, a far NPC costs the walk, Q402's SP follows its coins. */
+	/** Subclasses by the village masters' rules, the row's two classes, and the noblesse path (Q234, Q373, Q235, a subclass, the Possessor quests). */
+	/** The Monument's weapons as the gear rules read them (type, hands, magic), and the pieces a hero swaps. */
+	private static final Map<Integer, LivingGear.Piece> HERO_PIECES = new HashMap<>();
+	static
+	{
+		for (Object[] row : new Object[][]
+		{
+			{ 6611, "Infinity Blade", "SWORD", false, false }, { 6612, "Infinity Cleaver", "SWORD", false, true }, { 6613, "Infinity Axe", "BLUNT", false, false },
+			{ 6614, "Infinity Rod", "BLUNT", true, false }, { 6615, "Infinity Crusher", "BLUNT", false, true }, { 6616, "Infinity Scepter", "BLUNT", true, true },
+			{ 6617, "Infinity Stinger", "DAGGER", false, false }, { 6618, "Infinity Fang", "DUALFIST", false, true }, { 6619, "Infinity Bow", "BOW", false, true },
+			{ 6620, "Infinity Wing", "DUAL", false, true }, { 6621, "Infinity Spear", "POLE", false, true }
+		})
+		{
+			final boolean magic = (Boolean) row[3];
+			HERO_PIECES.put((Integer) row[0], weapon((Integer) row[0], (String) row[1], 5, (String) row[2], magic, (Boolean) row[4], magic ? 169 : 379, magic ? 379 : 169, 0L));
+		}
+		HERO_PIECES.put(50, weapon(50, "Shop Sword", 4, "SWORD", false, false, 300, 100, 5000L));
+		HERO_PIECES.put(51, weapon(51, "Shop Great Sword", 4, "SWORD", false, true, 320, 100, 5000L));
+		HERO_PIECES.put(52, weapon(52, "Better Sword", 5, "SWORD", false, false, 500, 100, 5000L));
+		HERO_PIECES.put(53, armor(53, "Shield", LivingGear.Kind.SHIELD, "NONE", false, 200, 0, 3000L));
+	}
+
+	private static void testColdHeroes()
+	{
+		final LivingGear.Items items = HERO_PIECES::get;
+		check("a sword and shield class takes the Infinity Blade", ColdHeroes.pick(new LivingGear.Fit("HEAVY", Set.of("SWORD", "BLUNT"), false, true, 1), items) == 6611);
+		check("a two-handed sword class takes the Cleaver", ColdHeroes.pick(new LivingGear.Fit("HEAVY", Set.of("SWORD"), false, false, 2), items) == 6612);
+		check("a blunt one-hander takes the Axe, a mage with a rod the Rod, a mage with a staff the Scepter", (ColdHeroes.pick(new LivingGear.Fit("LIGHT", Set.of("BLUNT"), false, true, 1), items) == 6613) && (ColdHeroes.pick(new LivingGear.Fit("MAGIC", Set.of("BLUNT"), true, true, 1), items) == 6614) && (ColdHeroes.pick(new LivingGear.Fit("MAGIC", Set.of("BLUNT"), true, false, 2), items) == 6616));
+		check("dagger, bow, spear, dual fists and dual swords take their own", (ColdHeroes.pick(new LivingGear.Fit("LIGHT", Set.of("DAGGER"), false, false, 1), items) == 6617) && (ColdHeroes.pick(new LivingGear.Fit("LIGHT", Set.of("BOW"), false, false, 2), items) == 6619) && (ColdHeroes.pick(new LivingGear.Fit("HEAVY", Set.of("POLE"), false, false, 2), items) == 6621) && (ColdHeroes.pick(new LivingGear.Fit("LIGHT", Set.of("DUALFIST"), false, false, 2), items) == 6618) && (ColdHeroes.pick(new LivingGear.Fit("LIGHT", Set.of("DUAL"), false, false, 2), items) == 6620));
+		check("a class none of them fits takes none", ColdHeroes.pick(new LivingGear.Fit("HEAVY", Set.of("RAPIER"), false, false, 1), items) == 0);
+		final LivingGear.Fit knight = new LivingGear.Fit("HEAVY", Set.of("SWORD"), false, true, 1);
+		final Map<LivingGear.Slot, Integer> gear = new java.util.EnumMap<>(LivingGear.Slot.class);
+		gear.put(LivingGear.Slot.WEAPON, 50);
+		gear.put(LivingGear.Slot.SHIELD, 53);
+		final List<Integer> removed = new ArrayList<>();
+		check("a hero puts the weapon on and the old one comes off", (ColdHeroes.wear(gear, knight, items, removed) != null) && (gear.get(LivingGear.Slot.WEAPON) == 6611) && removed.equals(List.of(50)) && (gear.get(LivingGear.Slot.SHIELD) == 53));
+		check("it does not take a second one", ColdHeroes.wear(gear, knight, items, new ArrayList<>()) == null);
+		check("a better shop weapon does not replace it", LivingGear.target(gear, HERO_PIECES.get(52), knight, 80, items) == null);
+		final Map<LivingGear.Slot, Integer> plain = new java.util.EnumMap<>(LivingGear.Slot.class);
+		plain.put(LivingGear.Slot.WEAPON, 50);
+		check("without it a better weapon is still taken", LivingGear.target(plain, HERO_PIECES.get(52), knight, 80, items) == LivingGear.Slot.WEAPON);
+		final Map<LivingGear.Slot, Integer> great = new java.util.EnumMap<>(LivingGear.Slot.class);
+		great.put(LivingGear.Slot.WEAPON, 6612);
+		great.put(LivingGear.Slot.SHIELD, 53);
+		check("when the period ends the weapon goes and nothing else", ColdHeroes.strip(gear) && !gear.containsKey(LivingGear.Slot.WEAPON) && (gear.get(LivingGear.Slot.SHIELD) == 53) && !ColdHeroes.strip(gear) && ColdHeroes.strip(great));
+		final ColdLife.GearShop shop = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return items;
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return knight;
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return List.of();
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return true;
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return 10;
+			}
+		};
+		final ColdBot hero = bot(80, "Z", 0L, 0L, 0L, 0);
+		hero.setGear("weapon:50,shield:53");
+		check("an unclaimed hero changes nothing yet", (ColdHeroes.sync(hero, ColdHeroes.UNCLAIMED, shop) == null) && "weapon:50,shield:53".equals(hero.getGear()));
+		final String took = ColdHeroes.sync(hero, ColdHeroes.HERO, shop);
+		check("a claimed hero wears the weapon and keeps the old one in its bag to sell", (took != null) && took.contains("Infinity Blade") && "weapon:6611,shield:53".equals(hero.getGear()) && (hero.getItems().held().getOrDefault(50, 0L) == 1L));
+		check("the weapon's grade raises its gear tier", hero.getGearTier() == LivingGear.tierFor(5, 10));
+		check("no second weapon on the next pass", ColdHeroes.sync(hero, ColdHeroes.HERO, shop) == null);
+		check("a bot that is no hero any more loses it", (ColdHeroes.sync(hero, ColdHeroes.NONE, shop) != null) && "shield:53".equals(hero.getGear()) && (ColdHeroes.sync(hero, ColdHeroes.NONE, shop) == null));
+		final Random dice = new Random(3);
+		final long due = ColdHeroes.nextShout(1000L, 120_000L, dice);
+		check("the shared beat: the first call only sets it, then one speaker per beat", !ColdHeroes.shoutDue(1000L, 120_000L, new Random(5)) && !ColdHeroes.shoutDue(1500L, 120_000L, new Random(5)) && ColdHeroes.shoutDue(1000L + 200_000L, 120_000L, new Random(5)) && !ColdHeroes.shoutDue(1000L + 200_001L, 120_000L, new Random(5)));
+		check("a shout comes 0.6 to 1.4 gaps on, with a line", (due >= (1000L + 72_000L)) && (due <= (1000L + 168_000L)) && !ColdHeroes.shoutLine(dice).isBlank());
+	}
+
+	private static void testHotOlympiad()
+	{
+		check("a sign-up takes the pick when it has the points, a class match only below 5 points, none below 3", (ColdOlympiad.matchKind(9, true) == ColdOlympiad.MatchKind.CLASSED) && (ColdOlympiad.matchKind(9, false) == ColdOlympiad.MatchKind.NON_CLASSED) && (ColdOlympiad.matchKind(4, false) == ColdOlympiad.MatchKind.CLASSED) && (ColdOlympiad.matchKind(2, true) == ColdOlympiad.MatchKind.NONE));
+		check("a hot bot signs up only as a free noble hunting on its main class, alive, not already signed up", HotOlympiad.maySignUp(true, false, true, true, false, false, false, false) && !HotOlympiad.maySignUp(false, false, true, true, false, false, false, false) && !HotOlympiad.maySignUp(true, true, true, true, false, false, false, false) && !HotOlympiad.maySignUp(true, false, false, true, false, false, false, false) && !HotOlympiad.maySignUp(true, false, true, false, false, false, false, false) && !HotOlympiad.maySignUp(true, false, true, true, true, false, false, false));
+		check("a hot bot in a party, on a player's autopilot, or kept cold by the model (raid, siege, clan quest) does not sign up", !HotOlympiad.maySignUp(true, false, true, true, false, true, false, false) && !HotOlympiad.maySignUp(true, false, true, true, false, false, true, false) && !HotOlympiad.maySignUp(true, false, true, true, false, false, false, true));
+		check("a queued bot leaves the queue when dead, at 80% of its bag, or when its wait is over, and otherwise holds", (HotOlympiad.queueAction(true, 10, 100, 0L) == HotOlympiad.QueueAction.LEAVE) && (HotOlympiad.queueAction(false, 80, 100, 0L) == HotOlympiad.QueueAction.LEAVE) && (HotOlympiad.queueAction(false, 79, 100, 0L) == HotOlympiad.QueueAction.HOLD) && (HotOlympiad.queueAction(false, 10, 100, HotOlympiad.MAX_QUEUE_MS) == HotOlympiad.QueueAction.LEAVE) && (HotOlympiad.queueAction(false, 10, 100, 1L) == HotOlympiad.QueueAction.HOLD));
+		check("a bot stays hot in a game until the cap and while queued within the wait, and not once idle", HotOlympiad.holdsHot(HotOlympiad.Stage.IN_GAME, 0L, HotOlympiad.MAX_GAME_MS - 1L) && !HotOlympiad.holdsHot(HotOlympiad.Stage.IN_GAME, 0L, HotOlympiad.MAX_GAME_MS) && HotOlympiad.holdsHot(HotOlympiad.Stage.QUEUED, 1L, 0L) && !HotOlympiad.holdsHot(HotOlympiad.Stage.QUEUED, HotOlympiad.MAX_QUEUE_MS, 0L) && !HotOlympiad.holdsHot(HotOlympiad.Stage.IDLE, 0L, 0L));
+		check("cooling is refused in a game until the cap, takes a queued bot off the queue first, and goes on otherwise", (HotOlympiad.coolAction(HotOlympiad.Stage.IN_GAME, 0L) == HotOlympiad.CoolAction.REFUSE) && (HotOlympiad.coolAction(HotOlympiad.Stage.IN_GAME, HotOlympiad.MAX_GAME_MS) == HotOlympiad.CoolAction.COOL) && (HotOlympiad.coolAction(HotOlympiad.Stage.QUEUED, 0L) == HotOlympiad.CoolAction.UNREGISTER_FIRST) && (HotOlympiad.coolAction(HotOlympiad.Stage.IDLE, 0L) == HotOlympiad.CoolAction.COOL));
+		check("a character out of the world is in the game's teleport for 2 minutes, then gone", HotOlympiad.teleportGrace(119_999L) && !HotOlympiad.teleportGrace(HotOlympiad.TELEPORT_GRACE_MS));
+		final ColdBot winner = bot(80, "zone", 1000L, 0L, 0L, 0);
+		final long took = HotOlympiad.takeTokens(winner, 13722, 3L) + HotOlympiad.takeTokens(winner, 13722, 0L);
+		final ColdBot staged = bot(80, "zone", 1000L, 0L, 0L, 100);
+		staged.setY(200);
+		staged.setZ(-300);
+		staged.setSimHp(55.0);
+		staged.setSimMp(66.0);
+		final HotOlympiad.Place place = HotOlympiad.Place.of(staged);
+		staged.setLevel(81);
+		staged.setAdena(5000L);
+		staged.setX(-114000);
+		staged.setSimHp(-1.0);
+		staged.setSimMp(1.0);
+		place.restore(staged);
+		check("after a shutdown capture in a game the row keeps its place and last known health, and the level and adena captured stay", (staged.getX() == 100) && (staged.getY() == 200) && (staged.getZ() == -300) && (staged.getSimHp() == 55.0) && (staged.getSimMp() == 66.0) && (staged.getLevel() == 81) && (staged.getAdena() == 5000L));
+		check("the winner's tokens the live character holds go into the row's bag, none when it holds none", (took == 3L) && (winner.getItems().carried().getOrDefault(13722, 0L) == 3L));
+	}
+
+	private static void testColdOlympiad()
+	{
+		check("a match moves the smaller points over 3 (class) or 5, capped", (ColdOlympiad.pointDiff(18, 30, true, 10) == 6) && (ColdOlympiad.pointDiff(18, 30, false, 10) == 3) && (ColdOlympiad.pointDiff(90, 60, true, 10) == 10) && (ColdOlympiad.pointDiff(2, 50, false, 10) == 0));
+		final ColdOlympiad.Duelist strong = new ColdOlympiad.Duelist(200.0, 4000.0, 0.0);
+		final ColdOlympiad.Duelist weak = new ColdOlympiad.Duelist(100.0, 4000.0, 0.0);
+		check("twice as fast a killer wins four times in five", Math.abs(ColdOlympiad.winChance(strong, weak) - 0.8) < 1e-9);
+		check("equal duelists are even", Math.abs(ColdOlympiad.winChance(weak, weak) - 0.5) < 1e-9);
+		// The 4.0 duel: both bots' measured numbers on a reference boss, fought both ways as a siege clash.
+		{
+			final RaidPlanner.Params d = RaidPlanner.Params.defaults();
+			final RaidPlanner.Params duel = new RaidPlanner.Params(1, 1, d.minWinChance(), d.hitScale(), d.burst(), d.buffCap(), d.healSeconds(), 360.0, d.skillSeconds(), d.clanWeight());
+			final RaidPlanner.Member hard = new RaidPlanner.Member(1, RaidPlanner.Seat.DAMAGE, 3000.0, 1500.0, 800.0, 0.0, 1.0);
+			final RaidPlanner.Member soft = new RaidPlanner.Member(2, RaidPlanner.Seat.DAMAGE, 1200.0, 1500.0, 800.0, 0.0, 1.0);
+			int hardWins = 0;
+			int evenWins = 0;
+			final Random dice = new Random(5);
+			for (int i = 0; i < 400; i++)
+			{
+				hardWins += (ColdOlympiad.duel(hard, soft, 800.0, 600.0, duel, dice) > 0) ? 1 : 0;
+				evenWins += (ColdOlympiad.duel(hard, new RaidPlanner.Member(3, RaidPlanner.Seat.DAMAGE, 3000.0, 1500.0, 800.0, 0.0, 1.0), 800.0, 600.0, duel, dice) > 0) ? 1 : 0;
+			}
+			check("on 4.0 the harder hitter wins most duels (" + hardWins + "/400)", hardWins > 320);
+			check("on 4.0 equal duelists are about even (" + evenWins + "/400)", (evenWins > 150) && (evenWins < 250));
+			final RaidPlanner.Member healer = new RaidPlanner.Member(6, RaidPlanner.Seat.HEALER, 3000.0, 1500.0, 800.0, 200.0, 1.0);
+			int healerWins = 0;
+			for (int i = 0; i < 400; i++)
+			{
+				healerWins += (ColdOlympiad.duel(healer, hard, 800.0, 600.0, duel, dice) > 0) ? 1 : 0;
+			}
+			check("its own heal keeps a duelist up: a healer that hits as hard wins most (" + healerWins + "/400)", healerWins > 220);
+			final RaidPlanner.Member idle = new RaidPlanner.Member(4, RaidPlanner.Seat.DAMAGE, 0.0, 4000.0, 800.0, 0.0, 1.0);
+			check("two duelists that cannot kill each other in the time draw", ColdOlympiad.duel(idle, new RaidPlanner.Member(5, RaidPlanner.Seat.DAMAGE, 0.0, 4000.0, 800.0, 0.0, 1.0), 800.0, 600.0, duel, dice) == 0);
+		}
+		final ColdOlympiad.Duelist healer = new ColdOlympiad.Duelist(20.0, 4000.0, 150.0);
+		check("one that outheals the other's damage never loses to it", ColdOlympiad.winChance(healer, weak) == 1.0);
+		check("neither killing the other in the time: equal damage is a draw, more damage wins", (ColdOlympiad.outcome(new ColdOlympiad.Duelist(5.0, 4000.0, 0.0), new ColdOlympiad.Duelist(5.0, 4000.0, 0.0), 360.0, new java.util.Random(1)) == 0) && (ColdOlympiad.outcome(new ColdOlympiad.Duelist(8.0, 4000.0, 0.0), new ColdOlympiad.Duelist(5.0, 4000.0, 0.0), 360.0, new java.util.Random(1)) == 1));
+		check("two healers who outheal each other: the one dealing more damage wins", ColdOlympiad.outcome(new ColdOlympiad.Duelist(30.0, 4000.0, 50.0), new ColdOlympiad.Duelist(20.0, 4000.0, 40.0), 360.0, new java.util.Random(1)) == 1);
+		check("only one able to kill in the time wins", ColdOlympiad.outcome(new ColdOlympiad.Duelist(5.0, 4000.0, 0.0), new ColdOlympiad.Duelist(100.0, 4000.0, 0.0), 360.0, new java.util.Random(1)) == -1);
+		check("a draw costs each its own points over 5, capped", (ColdOlympiad.drawLoss(18, 10) == 3) && (ColdOlympiad.drawLoss(80, 10) == 10) && (ColdOlympiad.drawLoss(4, 10) == 0));
+		boolean interestInRange = true;
+		for (long id = 1L; id <= 500L; id++)
+		{
+			final double i = ColdOlympiad.interest(id);
+			interestInRange &= (i >= 0.1) && (i <= 0.4) && (i == ColdOlympiad.interest(id));
+		}
+		check("a bot's sign-up chance is stable, 0.1 to 0.4", interestInRange);
+		final List<ColdOlympiad.Entrant> entrants = new ArrayList<>();
+		for (long id = 1L; id <= 40L; id++)
+		{
+			entrants.add(new ColdOlympiad.Entrant(id, (int) (88 + (id % 4)), (id == 1L) ? 2 : (id == 2L) ? 4 : 18));
+		}
+		final List<ColdOlympiad.Pairing> pairs = ColdOlympiad.pair(entrants, new java.util.Random(7));
+		final Set<Long> seen = new HashSet<>();
+		boolean rules = !pairs.isEmpty();
+		for (ColdOlympiad.Pairing pair : pairs)
+		{
+			rules &= seen.add(pair.a().botId()) && seen.add(pair.b().botId());
+			rules &= !pair.classed() || (pair.a().classId() == pair.b().classId());
+			rules &= pair.classed() ? ((pair.a().points() >= 3) && (pair.b().points() >= 3)) : ((pair.a().points() >= 5) && (pair.b().points() >= 5));
+		}
+		check("pairs: each bot once, class matches within a class, the stock minimum points", rules && !seen.contains(1L) && (seen.size() >= 32));
+	}
+
+	private static void testNoblessePath() throws Exception
+	{
+		final Set<Integer> gladiator = Subclasses.allowed(2, "Human");
+		check("a Gladiator may take a Warcryer or a Prophet, never its own class, an Overlord or a Warsmith", gladiator.contains(52) && gladiator.contains(17) && !gladiator.contains(2) && !gladiator.contains(51) && !gladiator.contains(57));
+		final Set<Integer> templeKnight = Subclasses.allowed(99, "Elf");
+		check("an Eva's Templar takes no dark elf class and no other knight", !templeKnight.contains(20) && !templeKnight.contains(5) && !templeKnight.contains(34) && !templeKnight.contains(43) && templeKnight.contains(52) && templeKnight.contains(30));
+		int warcryers = 0;
+		for (long id = 1L; id <= 1000L; id++)
+		{
+			final int pick = Subclasses.pick(88, "Human", false, false, id);
+			check("a pick is allowed and the same every time", gladiator.contains(pick) && (pick == Subclasses.pick(88, "Human", false, false, id)));
+			warcryers += (pick == 52) ? 1 : 0;
+		}
+		check("about half the fighters take a Warcryer (" + warcryers + " of 1000)", (warcryers > 430) && (warcryers < 570));
+
+		final ColdBot bot = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		bot.setClassId(88);
+		bot.setGear("weapon:13,chest:24");
+		bot.setSkills("1:1,2:2");
+		bot.setGearTier(5);
+		bot.setShotItem(1467);
+		bot.setSoulshots(4000L);
+		bot.setArrows(1345, 900L);
+		check("a subclass starts at 40 with nothing learned and no gear, the main class put aside", bot.addSubClass(52) && bot.isOnSub() && (bot.getClassId() == 52) && (bot.getLevel() == 40) && "".equals(bot.getGear()) && "".equals(bot.getSkills()) && (bot.getMainLevel() == 76) && !bot.addSubClass(17));
+		bot.setLevel(55);
+		final ColdBot reloaded = bot(1, "Near Woods", 0L, 0L, 0L, 5000);
+		reloaded.setStatsJson(bot.getStatsJson());
+		check("the subclass and the class put aside survive a restart", (reloaded.getSubClass() == 52) && reloaded.isOnSub() && (reloaded.getMainLevel() == 76));
+		check("switching back restores the main class as it was", bot.switchClass() && !bot.isOnSub() && (bot.getClassId() == 88) && (bot.getLevel() == 76) && "weapon:13,chest:24".equals(bot.getGear()) && "1:1,2:2".equals(bot.getSkills()) && (bot.getSubLevel() == 55));
+		check("each class keeps its own shots and arrows", (bot.getShotItem() == 1467) && (bot.getSoulshots() == 4000L) && (bot.getArrows() == 900L) && bot.switchClass() && (bot.getSoulshots() == 0L) && (bot.getArrowItem() == 0) && bot.switchClass() && (bot.getSoulshots() == 4000L) && (bot.getArrowItem() == 1345));
+		final ColdBot.ClassRecord older = ColdBot.ClassRecord.decode("88/76/0/0/-/weapon:13");
+		check("a class record saved before (6 fields) still reads, with no tier, shots or arrows", (older != null) && (older.level() == 76) && (older.gearTier() == 0) && (older.shots() == 0L) && (ColdBot.ClassRecord.decode(older.encode()) != null));
+		check("each class keeps its own gear tier", (bot.getGearTier() == 5) && bot.switchClass() && (bot.getGearTier() == 0) && bot.switchClass() && (bot.getGearTier() == 5));
+		final ColdBot dyed = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		dyed.setClassId(88);
+		dyed.setGear("weapon:13,chest:24");
+		dyed.setAugment(13, 777);
+		dyed.setHennas("1,2");
+		check("a new subclass starts with no augmentation and no hennas", dyed.addSubClass(52) && (dyed.getAugWeapon() == 0) && (dyed.getAugId() == 0) && "".equals(dyed.getHennas()));
+		dyed.setHennas("5");
+		final ColdBot dyedReloaded = bot(1, "Near Woods", 0L, 0L, 0L, 5000);
+		dyedReloaded.setStatsJson(dyed.getStatsJson());
+		dyedReloaded.setHennas("5");
+		check("the main class's augmentation and hennas survive a restart while on the subclass", dyedReloaded.switchClass() && (dyedReloaded.getAugWeapon() == 13) && (dyedReloaded.getAugId() == 777) && "1,2".equals(dyedReloaded.getHennas()));
+		check("switching back gives each class its own augmentation and hennas", dyed.switchClass() && (dyed.getAugWeapon() == 13) && (dyed.getAugId() == 777) && "1,2".equals(dyed.getHennas()) && dyed.switchClass() && (dyed.getAugWeapon() == 0) && "5".equals(dyed.getHennas()));
+
+		// The path on the real quest data.
+		final ColdQuest.Data data = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
+		ColdQuest.loadPlans(data, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null);
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
+		final ColdLife.Context context = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, null, null, null, null, data, 80);
+		final ColdBot path = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		path.setClassId(88);
+		path.setRace("Human");
+		path.addQuestDone(ColdLife.Q_FATE);
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		final long at = 10_000_000L;
+		check("after Fate's Whisper it goes to Q373's urn for Pure Silver", ColdLife.noblessePath(path, at, context, log) && path.getSideRun().startsWith(ColdLife.Q_PURE_SILVER + ""));
+		path.setSideRun(null);
+		path.getItems().takeIn(6320, 1L);
+		check("with the Pure Silver it takes Mimir's Elixir", ColdLife.noblessePath(path, at, context, log) && path.getSideRun().startsWith(ColdLife.Q_MIMIR + ""));
+		path.setSideRun(null);
+		path.addQuestDone(ColdLife.Q_MIMIR);
+		check("then Q373's Lunargent and Hellfire Oil, on its main class", ColdLife.noblessePath(path, at, context, log) && path.getSideRun().startsWith(ColdLife.Q_REAGENTS + "") && !path.isOnSub());
+		path.setSideRun(null);
+		path.getItems().takeIn(6029, 5L);
+		path.getItems().takeIn(6033, 1L);
+		check("then a subclass", ColdLife.noblessePath(path, at, context, log) && path.isOnSub() && (path.getLevel() == 40) && log.stream().anyMatch(e -> e.text().startsWith("Takes the subclass ")));
+		check("it levels the subclass to 50 before Q241", !ColdLife.noblessePath(path, at, context, log) && (path.getSideRun() == null));
+		path.setLevel(50);
+		check("at 50 it takes Possessor of a Precious Soul 1", ColdLife.noblessePath(path, at, context, log) && path.getSideRun().startsWith("241"));
+		check("a subclass takes no class change", !ColdLife.classChangePending(path, context));
+		path.setSideRun(null);
+		path.setNoble(true);
+		check("a noble goes back to its main class", ColdLife.noblessePath(path, at, context, log) && !path.isOnSub() && (path.getLevel() == 76) && (path.getClassId() == 88));
+		check("a bot on its subclass stays cold", path.switchClass() && ColdLife.staysCold(path, context) && path.switchClass() && !path.isOnSub());
+		final ColdBot early = bot(74, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		early.setClassId(88);
+		check("below 75 the path waits", !ColdLife.noblessePath(early, at, context, log) && (early.getSideRun() == null));
+		ColdLife.setNoblessePath(true, true);
+		final ColdBot quick = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		quick.setClassId(88);
+		quick.getItems().takeIn(6029, 5L);
+		quick.getItems().takeIn(6033, 1L);
+		check("with AltSubClassWithoutQuests the subclass needs no Q234 or Q235", ColdLife.noblessePath(quick, at, context, log) && quick.isOnSub());
+		ColdLife.setNoblessePath(true, false);
+
+		// Its class changes only in town, and it never stays on its subclass with the way closed.
+		check("out of town it does not switch class", quick.switchClass() && !ColdLife.noblessePath(quick, at, context, log, false) && !quick.isOnSub());
+		check("on its main class with nothing else to do it goes back to levelling its subclass at once", ColdLife.noblessePath(quick, at + 1L, context, log, true) && quick.isOnSub() && (quick.getClassSince() == (at + 1L)) && log.stream().anyMatch(e -> e.text().contains("nothing needs its main class now")));
+		check("on its subclass it stays there", !ColdLife.noblessePath(quick, at + (100 * 3_600_000L), context, log, true) && quick.isOnSub());
+		final ColdBot shared = bot(1, "Near Woods", 0L, 0L, 0L, 5000);
+		shared.setStatsJson(quick.getStatsJson());
+		check("the time it switched survives a restart", shared.getClassSince() == (at + 1L));
+		quick.setClanId(7);
+		ColdLife.setSiegeSoon(clan -> clan == 7);
+		check("away from town its clan's siege does not switch it", !ColdLife.noblessePath(quick, at + 2L, context, log, false) && quick.isOnSub());
+		check("in town its clan's siege takes it to its main class", ColdLife.noblessePath(quick, at + 2L, context, log, true) && !quick.isOnSub() && log.stream().anyMatch(e -> e.text().contains("for its clan's siege")));
+		check("it stays on its main class while the siege is on", !ColdLife.noblessePath(quick, at + 3L, context, log, true) && !quick.isOnSub());
+		ColdLife.setSiegeSoon(null);
+		check("and goes back to its subclass after", ColdLife.noblessePath(quick, at + 4L, context, log, true) && quick.isOnSub());
+		quick.setClanId(0);
+		check("with no siege a bot on its subclass may still be taken to a raid on its main class", ColdLife.mayRaidOnMain(quick, context) && !ColdLife.mayRaidOnMain(early, context));
+		ColdLife.setNoblessePath(false, false);
+		check("with the path switched off a bot on its subclass goes back to its main class", ColdLife.noblessePath(quick, at, context, log, true) && !quick.isOnSub() && log.stream().anyMatch(e -> e.text().contains("the way to noblesse on its subclass is closed")));
+		check("and does not go back to the subclass", !ColdLife.noblessePath(quick, at, context, log, true) && !quick.isOnSub());
+		ColdLife.setNoblessePath(true, false);
+		// It takes its subclass only when it can buy the subclass's gear: never levels it weaponless.
+		final ColdLife.Context geared = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, gearContext().gear(), null, null, null, data, 80);
+		ColdLife.setNoblessePath(true, true);
+		final ColdBot poor = bot(76, "Near Woods", 1000L, 10L, 2L, 5000);
+		poor.setClassId(88);
+		poor.setTown("Alpha");
+		poor.setGear("weapon:13,chest:22,legs:23");
+		poor.getItems().takeIn(6029, 5L);
+		poor.getItems().takeIn(6033, 1L);
+		check("too poor for its subclass's gear it stays on its main class", !ColdLife.noblessePath(poor, at, geared, log, true) && (poor.getSubClass() == 0));
+		poor.setAdena(50_000_000L);
+		check("once it can buy it, it takes the subclass", ColdLife.noblessePath(poor, at, geared, log, true) && poor.isOnSub());
+		ColdLife.setNoblessePath(true, false);
+		final ColdQuest.Data trimmed = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
+		ColdQuest.loadPlans(trimmed, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null);
+		trimmed.disable(Set.of(241, 373));
+		check("Q373 off in quests.ini takes the path's Q373 parts out too", (trimmed.plan(ColdLife.Q_PURE_SILVER) == null) && (trimmed.plan(ColdLife.Q_REAGENTS) == null) && (data.plan(ColdLife.Q_PURE_SILVER) != null));
+		final ColdLife.Context trimmedContext = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, null, null, null, null, trimmed, 80);
+		check("with a Possessor quest off a bot on its subclass goes back to its main class", quick.switchClass() && quick.isOnSub() && ColdLife.noblessePath(quick, at, trimmedContext, log, true) && !quick.isOnSub());
+		quick.switchClass();
+		quick.setSideRun(new ColdQuest.State(List.of(241), 0, new HashMap<>()).encode());
+		ColdLife.progressSideQuest(quick, 0L, trimmedContext, log, true);
+		check("a side quest under way on the subclass does not hold it there once the way is closed", !quick.isOnSub() && (quick.getSideRun() == null));
+		Subclasses.setStartLevel(45);
+		final ColdBot later = bot(76, "Near Woods", 0L, 10L, 2L, 5000);
+		later.setClassId(88);
+		check("a subclass starts at the server's BaseSubclassLevel", later.addSubClass(52) && (later.getLevel() == 45));
+		Subclasses.setStartLevel(Subclasses.START_LEVEL);
+		final ColdBot crafter = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		crafter.setClassId(118);
+		crafter.getItems().takeIn(6029, 5L);
+		crafter.getItems().takeIn(6033, 1L);
+		ColdLife.setNoblessePath(true, true);
+		check("a crafter never takes a subclass", !ColdLife.noblessePath(crafter, at, context, log, true) && (crafter.getSubClass() == 0));
+		ColdLife.setNoblessePath(true, false);
+		final ColdQuest.Data noBarakiel = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
+		ColdQuest.loadPlans(noBarakiel, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null);
+		noBarakiel.disable(Set.of(246));
+		final ColdLife.Context noBarakielContext = new ColdLife.Context(catalog(), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, null, null, null, null, noBarakiel, 80);
+		final ColdBot unspent = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		unspent.setClassId(88);
+		unspent.setRace("Human");
+		check("with a later Possessor quest closed it does not start Fate's Whisper", !ColdLife.noblessePath(unspent, at, noBarakielContext, log, true) && (unspent.getSideRun() == null));
+		final ColdBot homeward = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		homeward.setClassId(88);
+		homeward.addSubClass(52);
+		homeward.setNoble(true);
+		ColdLife.setNoblessePath(false, false);
+		check("a noble on its subclass goes back to its main class with the path switched off", ColdLife.noblessePath(homeward, at, context, log, true) && !homeward.isOnSub());
+		ColdLife.setNoblessePath(true, false, false);
+		final ColdBot none = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		none.setClassId(88);
+		none.getItems().takeIn(6029, 5L);
+		none.getItems().takeIn(6033, 1L);
+		check("with MaxSubclass 0 no bot takes a subclass or its quests", !ColdLife.noblessePath(none, at, context, log) && (none.getSubClass() == 0) && (none.getSideRun() == null));
+		ColdLife.setNoblessePath(true, false, true);
+	}
+
 	private static void testColdQuestShortcuts() throws Exception
 	{
 		final int target = ClassPath.next(18, 1);
@@ -4941,8 +5385,9 @@ public class LivingTravelTest
 		check("Halisha's marks: 700, five at half the kills (the script's 1-4, mean 2.5)", phoenix.tasks().stream().flatMap(t -> t.hunts().stream()).anyMatch(h -> (h.item() == 7485) && (h.need() == 700) && (h.perDrop() == 5) && (h.chance() == 0.5)));
 		final int withSagas = actual.planned().size();
 		ColdQuest.loadPlans(actual, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), null); // the side quests
-		check("the 248 side quests are walked, each with who may take it", (actual.planned().size() == withSagas + 248) && (actual.sides().size() == 248) && actual.sides().containsKey(1) && (actual.sides().get(343).classes().size() == 10) && actual.sides().get(27).after().equals(Set.of(50)) && (actual.totalCost(42) == 409_000L));
-		check("14 side quests wait on raid bosses, 16 have side gates (Q620 walks its sepulcher shortcut), 16 offer a reward choice (Q234: 12 A-grade weapons)", (actual.sides().keySet().stream().filter(q -> actual.plan(q).tasks().stream().anyMatch(ColdQuest.Task::raid)).count() == 14) && (actual.sides().values().stream().filter(s -> !s.gatesOpen()).count() == 16) && (actual.sides().keySet().stream().filter(q -> !actual.plan(q).tasks().get(actual.plan(q).tasks().size() - 1).choices().isEmpty()).count() == 16) && (actual.plan(234).tasks().get(actual.plan(234).tasks().size() - 1).choices().size() == 12));
+		check("the 248 side quests (Q421 is a pet run) and Q373's two urn quests are walked, each with who may take it", (actual.planned().size() == withSagas + 250) && (actual.sides().size() == 250) && actual.sides().containsKey(1) && (actual.sides().get(343).classes().size() == 10) && actual.sides().get(27).after().equals(Set.of(50)) && (actual.totalCost(42) == 409_000L));
+		check("the subclass and noblesse quests carry gates a bot can meet: Q235 the Star and Pure Silver, Q241 a level 50 subclass and Q373's reagents, Q119 Q620's brooch", actual.sides().get(235).gates().equals(Set.of("item:5011", "item:6320")) && actual.sides().get(241).gates().equals(Set.of("subclass>=50", "item:6029x5", "item:6033")) && actual.sides().get(119).gates().equals(Set.of("item:7262")) && actual.sides().get(234).gates().isEmpty() && actual.sides().get(377).after().contains(376));
+		check("14 side quests wait on raid bosses, 16 have side gates (Q620 walks its sepulcher shortcut; Q234 buys its B weapon, Q377 follows Q376; the two urn quests are path quests), 16 offer a reward choice (Q234: 12 A-grade weapons)", (actual.sides().keySet().stream().filter(q -> actual.plan(q).tasks().stream().anyMatch(ColdQuest.Task::raid)).count() == 14) && (actual.sides().values().stream().filter(s -> !s.gatesOpen()).count() == 16) && (actual.sides().keySet().stream().filter(q -> !actual.plan(q).tasks().get(actual.plan(q).tasks().size() - 1).choices().isEmpty()).count() == 16) && (actual.plan(234).tasks().get(actual.plan(234).tasks().size() - 1).choices().size() == 12));
 		final List<ColdQuest.Task> grim = actual.plan(325).tasks();
 		check("Q325 walks every body piece (1350-1357), Varsak's skeleton, and pays the expected 2,633", grim.stream().flatMap(t -> t.hunts().stream()).map(ColdQuest.Hunt::item).collect(java.util.stream.Collectors.toSet()).equals(Set.of(1350, 1351, 1352, 1353, 1354, 1355, 1356, 1357)) && grim.stream().anyMatch(t -> (t.npc() == 30342) && t.gives().equals(Map.of(1358, 1))) && grim.get(grim.size() - 1).reward().equals(Map.of(57, 2633)));
 		check("Q384's bingo pays its expected value over 300 medals, not one sure scroll", actual.plan(384).tasks().get(actual.plan(384).tasks().size() - 1).reward().equals(Map.of(1888, 1, 1887, 1, 1894, 1, 952, 2, 1890, 1, 1893, 1)));
@@ -5044,6 +5489,21 @@ public class LivingTravelTest
 		// side_gate: no bot meets a clan gate on this branch, so the quest is never offered.
 		final ColdQuest.Side clan = data.sides().get(9303);
 		check("side_gate is read and closes the quest (no clan data on this branch)", (clan != null) && clan.gates().equals(Set.of("clan_leader", "clan_level>=5")) && !clan.gatesOpen() && !clan.allows(20, "Elf", false, 1, q -> false, 9303) && data.sides().get(9305).gatesOpen());
+		check("a clan gate opens for a bot that meets it, and only all of them together", clan.allows(20, "Elf", false, 1, q -> false, 9303, g -> true) && !clan.allows(20, "Elf", false, 1, q -> false, 9303, g -> g.equals("clan_leader")));
+		// Item and pet gates are read from the bot; an other: gate never opens.
+		final ColdBot holder = bot(76, "Near Woods", 0L, 10L, 2L, 5000);
+		final ColdQuest.Side mimir = new ColdQuest.Side(75, 85, Set.of(), -1, false, Set.of(234), Set.of(), Set.of("item:5011", "item:6320"));
+		final boolean bare = mimir.allows(76, "Human", false, 1, q -> q == 234, 235, g -> ColdLife.questGate(holder, g));
+		holder.getItems().takeIn(5011, 1L);
+		final boolean starOnly = mimir.allows(76, "Human", false, 1, q -> q == 234, 235, g -> ColdLife.questGate(holder, g));
+		holder.getItems().takeIn(6320, 1L);
+		check("Q235 opens once the bot holds the Star of Destiny and Pure Silver", !bare && !starOnly && mimir.allows(76, "Human", false, 1, q -> q == 234, 235, g -> ColdLife.questGate(holder, g)));
+		holder.getItems().takeIn(6029, 4L);
+		final boolean four = ColdLife.questGate(holder, "item:6029x5");
+		holder.getItems().takeIn(6029, 1L);
+		check("Q241 needs 5 Lunargent: 4 do not open it", !four && ColdLife.questGate(holder, "item:6029x5"));
+		holder.setPet("56:1000");
+		check("a pet level gate reads the bot's pet, a hatchling gate its kind, an other: gate never opens", ColdLife.questGate(holder, "pet_level>=55") && !ColdLife.questGate(holder, "pet_level>=60") && (ColdLife.questGate(holder, "hatchling_level>=55") == ColdLife.petIsHatchling(holder.getId())) && !new ColdQuest.Side(1, 80, Set.of(), -1, false, Set.of(), Set.of(), Set.of("other:anything")).allows(50, "Human", false, 1, q -> false, 1, g -> true));
 
 		// Raid stops: not taken while the raid director does not fight the boss, taken once it does, done by the party's kill of that boss.
 		ColdLife.raidBossesLoading();
@@ -7285,7 +7745,27 @@ public class LivingTravelTest
 		final ColdBot strider = bot(15, "Near Woods", 0L, 10L, 2L, 5000);
 		strider.getItems().takeIn(4423, 1L);
 		check("a Dragon Bugle is kept, not sold at the next town visit", ColdLife.keep(strider, context).getOrDefault(4423, 0L) == 1L);
+		final ColdBot broochHolder = bot(60, "Near Woods", 0L, 10L, 2L, 5000);
+		broochHolder.getItems().takeIn(7262, 1L);
+		final boolean broochSold = !ColdLife.keep(broochHolder, context).containsKey(7262); // no quest data: Q119 is not walked
+		final ColdQuest.Data sideData = ColdQuest.load(java.nio.file.Path.of("tools/combat_sim"), null);
+		ColdQuest.loadPlans(sideData, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), id -> true);
+		final ColdLife.Context withQuests = new ColdLife.Context(context.catalog(), context.supply(), context.travel(), context.priceBook(), context.occupancy(), context.random(), context.risk(), context.expToNext(), context.classQuestMs(), context.skills(), context.gear(), context.combat(), context.workshop(), context.storage(), sideData, context.maxLevel());
+		final boolean broochKept = ColdLife.keep(broochHolder, withQuests).getOrDefault(7262, 0L) == 1L;
+		sideData.disable(Set.of(119));
+		final boolean broochOff = !ColdLife.keep(broochHolder, withQuests).containsKey(7262);
+		ColdQuest.loadPlans(sideData, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), id -> true);
+		broochHolder.addQuestDone(119);
+		check("Q620's Antique Brooch is kept only while Q119 is walked and not done", broochSold && broochKept && broochOff && !ColdLife.keep(broochHolder, withQuests).containsKey(7262));
 		check("what it does not keep counts toward its purse", bot.getItemsWorth() == (100L + 2000L + 750L));
+		// Clan reputation quests pay the script's reputation; Q234's weapon is one of the script's list the bot owns.
+		final Random rep = new Random(5);
+		final int themis = ColdLife.questReputation(508, rep);
+		check("Q508 gives 65 to 100 clan reputation, Q510 500 (10 claws at 50), Q119 none", (themis >= 65) && (themis <= 100) && (ColdLife.questReputation(510, rep) == 500) && (ColdLife.questReputation(119, rep) == 0));
+		final ColdBot fated = bot(75, "Near Woods", 0L, 10L, 2L, 5000);
+		check("no weapon of Q234's list held", ColdLife.heldFateWeapon(fated) == 0);
+		fated.getItems().takeIn(97, 1L);
+		check("a Lance in its bag is one of Q234's weapons", ColdLife.heldFateWeapon(fated) == 97);
 
 		ColdLife.pickUp(bot, Map.of(IRON_ORE, 20L), context, log);
 		check("materials join the bag as a stack", (bot.getItems().carried().get(IRON_ORE) == 20L) && (bot.getItemsWorth() == 3050L));
@@ -7800,6 +8280,69 @@ public class LivingTravelTest
 		final List<DecisionLog.Event> closed = new ArrayList<>();
 		ColdLife.advance(idler, 3000L, 1000L, context, closed);
 		check("when the break is over the store closes and only the unsold six are back in the bag", (idler.getItems().held().getOrDefault(IRON_ORE, 0L) == 6L) && closed.stream().anyMatch(e -> e.text().startsWith("Closed its private store")));
+	}
+
+	/** The castle manor: the server's sow and harvest chances, whether manor work pays against the kills it costs, and selling crops under the manager's list. */
+	private static void testManorPlanner() throws Exception
+	{
+		check("a plain seed on a monster of its level takes 90 times in 99", ManorPlanner.sowChance(10, false, 10, 10) == (90 / 99.0));
+		check("an alternative seed takes 20 in 99, and less 5 for each level the monster is out of the seed's window and the player's reach", (ManorPlanner.sowChance(10, true, 10, 10) == (20 / 99.0)) && (ManorPlanner.sowChance(10, false, 10, 0) == (40 / 99.0)));
+		check("a harvest is sure within 5 levels and loses 5 for each level past that", (ManorPlanner.harvestChance(10, 15) == 1.0) && (ManorPlanner.harvestChance(10, 20) == (75 / 99.0)));
+		check("a harvest brings the strong type multiplier, one more per level over the seed's plus 5, times the rate", (ManorPlanner.cropsPerHarvest(1, 10, 10, 1) == 1L) && (ManorPlanner.cropsPerHarvest(2, 20, 10, 1) == 7L) && (ManorPlanner.cropsPerHarvest(1, 10, 10, 3) == 3L));
+
+		// Does it pay: the gain a kill brings against the kills the casts cost (g beats f times V).
+		check("manor work that gains more than the kill time it costs pays", ManorPlanner.pays(20.0, 3.0, 20.0, 100.0));
+		check("the same work does not pay when the kills it costs are worth more", !ManorPlanner.pays(20.0, 3.0, 20.0, 200.0));
+		check("nothing gained never pays", !ManorPlanner.pays(0.0, 0.0, 20.0, 100.0));
+		final ManorPlanner.Seed seed = new ManorPlanner.Seed(5016, 5073, 10, false, 5L, 8100L);
+		final List<ManorPlanner.Mob> ground = List.of(new ManorPlanner.Mob(10, 1, 1.0, true));
+		final java.util.function.IntToLongFunction vendor = id -> 25L;
+		final ManorPlanner.Plan paying = ManorPlanner.choose(List.of(seed), Map.of(), vendor, ground, 10, 1, 3.0, 100.0);
+		check("a seed whose crops sell for 25 and cost 5 is sown by a hunter whose kills are worth 100 each", (paying != null) && (paying.seed() == seed) && (paying.sown() > 0.99) && (paying.cropsPerSow() > 0.9));
+		check("and not by one whose kills are worth 150", ManorPlanner.choose(List.of(seed), Map.of(), vendor, ground, 10, 1, 3.0, 150.0) == null);
+		check("nor in a zone with no monster a seed can be sown on", ManorPlanner.choose(List.of(seed), Map.of(), vendor, List.of(new ManorPlanner.Mob(10, 1, 1.0, false)), 10, 1, 3.0, 100.0) == null);
+		check("the Sowing skill's rest limits sowing to a seed every ten seconds", ManorPlanner.plan(seed, 25.0, ground, 10, 1, 5.0).sown() == 0.5);
+		check("it keeps all its kill time without seeds, and gives up some with them", (ManorPlanner.timeShare(paying, 0L, 3.0, 60.0) == 1.0) && (ManorPlanner.timeShare(paying, 1000L, 3.0, 60.0) < 0.9));
+		final ManorPlanner.Procure open = new ManorPlanner.Procure(5073, 50L, 50L, 1864, 100L, 50L);
+		check("a manager who takes the crop is worth the vendor's price plus what his price adds, as much as his list covers an hour of crops", (ManorPlanner.cropWorth(open, 20L, 100.0) == 22.5) && (ManorPlanner.cropWorth(null, 20L, 100.0) == 20.0));
+
+		// Selling under the manager's list: no more than he still takes, in whole reward items, only the crops they need, and not below the vendor.
+		final ManorPlanner.Procure list = new ManorPlanner.Procure(5073, 50L, 100L, 1864, 100L, 50L);
+		final ManorPlanner.Sale capped = ManorPlanner.sell(1000L, list, 25L);
+		check("a sale stops at what the manager still takes", (capped.crops() == 100L) && (capped.rewards() == 50L) && (capped.adena() == 2500L));
+		final ManorPlanner.Sale odd = ManorPlanner.sell(3L, list, 25L);
+		check("three crops make one item with two of them: the third is kept", (odd.crops() == 2L) && (odd.rewards() == 1L));
+		check("one crop is worth less than one item: no sale", ManorPlanner.sell(1L, list, 25L).crops() == 0L);
+		check("a vendor who pays more for the crops than the items fetch gets them", ManorPlanner.sell(100L, new ManorPlanner.Procure(5073, 30L, 100L, 1864, 100L, 50L), 25L).crops() == 0L);
+		check("a list with nothing left buys nothing", ManorPlanner.sell(100L, new ManorPlanner.Procure(5073, 50L, 0L, 1864, 100L, 50L), 25L).crops() == 0L);
+
+		// The steward serves only a castle nobody owns: an owner is credited for the lists at every rollover.
+		check("the steward stocks an empty ownerless castle and refills a drained one when due", (ManorPlanner.steward(false, true, false, false) == ManorPlanner.Steward.STOCK) && (ManorPlanner.steward(false, false, true, true) == ManorPlanner.Steward.REFILL) && (ManorPlanner.steward(false, false, false, true) == ManorPlanner.Steward.NONE));
+		check("the steward never stocks or refills an owned castle, and clears its own lists once an owner appears", (ManorPlanner.steward(true, true, true, false) == ManorPlanner.Steward.NONE) && (ManorPlanner.steward(true, false, true, false) == ManorPlanner.Steward.NONE) && (ManorPlanner.steward(true, false, false, true) == ManorPlanner.Steward.CLEAR));
+
+		// Seeds and the Harvester are kept whatever the manor does (a zone without a castle, maintenance), so the vendor never gets them at half price.
+		ColdLife.setManor(new ColdLife.Manor()
+		{
+			public int castleOfZone(String zone) { return 0; }
+			public int castleOfTown(String town) { return 0; }
+			public String castleName(int castle) { return "none"; }
+			public List<ManorPlanner.Mob> mobs(String zone) { return List.of(); }
+			public boolean isSeed(int itemId) { return itemId == 5016; }
+			public List<ManorPlanner.Seed> seeds(int castle) { return List.of(); }
+			public Map<Integer, ManorPlanner.Procure> procures(int castle) { return Map.of(); }
+			public int rate() { return 1; }
+			public long vendorPrice(int itemId) { return 0L; }
+			public long harvesterPrice() { return 500L; }
+			public long buySeeds(int castle, int seedId, long count) { return 0L; }
+			public long[] sellCrops(int castle, int cropId, long count) { return new long[] { 0L, 0L, 0L }; }
+		});
+		final ColdBot farmer = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
+		farmer.getItems().takeIn(5016, 40L);
+		farmer.getItems().takeIn(ManorPlanner.HARVESTER, 1L);
+		farmer.getItems().takeIn(5017, 7L); // a seed this stub does not know
+		final Map<Integer, Long> kept = ColdLife.keep(farmer, storageContext(20, null));
+		ColdLife.setManor(null);
+		check("a bot keeps its seeds and Harvester even in a zone with no castle, and not what is no seed", (kept.getOrDefault(5016, 0L) == 40L) && (kept.getOrDefault(ManorPlanner.HARVESTER, 0L) == 1L) && !kept.containsKey(5017));
 	}
 
 	private static void testDecisionGuardrails() throws Exception
@@ -8675,6 +9218,74 @@ public class LivingTravelTest
 		}
 	}
 
+	/**
+	 * A village on a deck over a lake, reached by a ramp (the Elven Village): the ground under the ramp and the lake floor
+	 * under the deck are other floors of the same cells, and the route must climb the ramp, not end on the lake floor.
+	 */
+	private static void testRouteOntoDeck()
+	{
+		final LivingRoute.Terrain deck = new LivingRoute.Terrain()
+		{
+			private List<Integer> floors(int x, int y)
+			{
+				final List<Integer> floors = new ArrayList<>();
+				floors.add(((x >= 1000) && (x <= 3000)) ? -500 : 0); // the lake floor, or the ground around it
+				if ((x >= 600) && (x < 1600) && (Math.abs(y) <= 120))
+				{
+					floors.add((int) Math.round((x - 600) * 0.8)); // the ramp, from the shore up to the deck
+				}
+				if ((x >= 1600) && (x <= 2400) && (Math.abs(y) <= 400))
+				{
+					floors.add(800); // the deck
+				}
+				return floors;
+			}
+
+			@Override
+			public boolean known(int x, int y)
+			{
+				return (Math.abs(x) < 5000) && (Math.abs(y) < 5000);
+			}
+
+			@Override
+			public int height(int x, int y, int z)
+			{
+				int best = 0;
+				int gap = Integer.MAX_VALUE;
+				for (int floor : floors(x, y))
+				{
+					if (Math.abs(floor - z) < gap)
+					{
+						gap = Math.abs(floor - z);
+						best = floor;
+					}
+				}
+				return best;
+			}
+
+			@Override
+			public boolean water(int x, int y, int z)
+			{
+				return z <= -300;
+			}
+
+			@Override
+			public boolean canWalk(int x, int y, int z, int tx, int ty, int tz)
+			{
+				return floors(x, y).contains(z) && floors(tx, ty).contains(tz) && (Math.abs(tz - z) <= 120) && (Math.hypot(tx - x, ty - y) <= 200);
+			}
+		};
+		final Point village = new Point(2000, 0, 800);
+		final List<Point> route = LivingRoute.plan(deck, new Point(0, 0, 0), village);
+		check("a route climbs the ramp onto the village deck (" + route + ")", (route != null) && !route.isEmpty() && route.getLast().equals(village));
+		boolean wet = false;
+		for (Point point : (route == null) ? List.<Point> of() : route)
+		{
+			wet |= deck.water(point.x(), point.y(), point.z());
+		}
+		check("the way onto the deck stays out of the lake", !wet);
+	}
+
 	private static void testRouteOverBridge()
 	{
 		final Point from = new Point(0, 0, 0);
@@ -9052,6 +9663,14 @@ public class LivingTravelTest
 		check("the academy takes level 40 and below with no 2nd class (Clan.java:2274)", ClanRules.mayJoinAcademy(40, 1) && ClanRules.mayJoinAcademy(1, 0) && !ClanRules.mayJoinAcademy(41, 1) && !ClanRules.mayJoinAcademy(30, 2) && !ClanRules.mayJoinAcademy(30, -1));
 		check("a member graduates at its 2nd class change, only with a join level", ClanRules.graduates(20, 2) && ClanRules.graduates(20, 3) && !ClanRules.graduates(20, 1) && !ClanRules.graduates(0, 2));
 		check("the graduation pays the server's reputation by join level (650 to 16, 190 from 39, 20 less a level between)", (ClanRules.graduationReputation(10, 190, 650) == 650) && (ClanRules.graduationReputation(16, 190, 650) == 650) && (ClanRules.graduationReputation(20, 190, 650) == 570) && (ClanRules.graduationReputation(38, 190, 650) == 210) && (ClanRules.graduationReputation(39, 190, 650) == 190) && (ClanRules.graduationReputation(40, 190, 650) == 190));
+		final java.util.List<ClanRules.SkillOption> skillOptions = java.util.List.of(new ClanRules.SkillOption(370, 1, 500, true), new ClanRules.SkillOption(376, 1, 1000, true), new ClanRules.SkillOption(377, 1, 1000, true), new ClanRules.SkillOption(375, 1, 3900, true), new ClanRules.SkillOption(378, 1, 3900, false));
+		final Set<ClanRules.ClanRole> tankDamage = Set.of(ClanRules.ClanRole.TANK, ClanRules.ClanRole.DAMAGE);
+		check("a clan skill helping the members' roles beats a cheaper one that helps all", ClanRules.pickSkill(skillOptions, tankDamage, 5_000, 0).skillId() == 376);
+		check("a clan skill for a role the clan lacks is not taken (Clarity needs a healer or buffer)", ClanRules.pickSkill(java.util.List.of(new ClanRules.SkillOption(375, 1, 900, true)), tankDamage, 5_000, 0) == null);
+		check("the reputation reserve is kept: what leaves it short is skipped, the universal skill is taken", ClanRules.pickSkill(skillOptions, tankDamage, 1_900, 1_000).skillId() == 370);
+		check("the clan skill items are not special raid loot: the trader never buys them (they reach the bag, then the warehouse)", ClanRules.isSkillItem(8166) && ClanRules.isSkillItem(8176) && !ClanRules.isSkillItem(1419));
+		check("a skill whose item the clan lacks is not taken", ClanRules.pickSkill(java.util.List.of(new ClanRules.SkillOption(378, 1, 900, false)), tankDamage, 9_000, 0) == null);
+		check("the reserve is the next level's cost while below the ambition, plus the wanted unit", (ClanRules.skillReserve(5, 8, new int[] {5_000, 10_000, 20_000}, 0) == 5_000) && (ClanRules.skillReserve(8, 8, new int[] {5_000, 10_000, 20_000}, 0) == 0) && (ClanRules.skillReserve(6, 6, new int[] {5_000, 10_000, 20_000}, 3_000) == 3_000));
 		final int[] req = { 30, 50, 80 };
 		check("no unit while the pledges hold the clan's aim", ClanRules.nextSubUnit(8, 8, 50_000, 40, 40, Set.of(), 5_000, 10_000, req) == ClanRules.MAIN);
 		check("no unit below clan level 5", ClanRules.nextSubUnit(4, 8, 50_000, 80, 40, Set.of(), 5_000, 10_000, req) == ClanRules.MAIN);
@@ -9404,6 +10023,69 @@ public class LivingTravelTest
 		};
 	}
 
+	private static void testClanCastleRules()
+	{
+		check("castle mercenaries: the cheapest allowed ticket wins (lowest id on a tie), none when nothing is allowed or priced", (ClanCastleRules.cheapestTicket(new int[]{1, 2, 3, 4}, id -> id != 2, id -> (id == 4) ? 0 : (id == 3) ? 10 : 20) == 3) && (ClanCastleRules.cheapestTicket(new int[]{5, 6}, id -> true, id -> 7) == 5) && (ClanCastleRules.cheapestTicket(new int[]{5}, id -> false, id -> 7) == 0));
+		check("castle mercenaries: bought up to the cap less those placed, only from the treasury above the reserve", (ClanCastleRules.mercCount(10_000_000L, 50_000, 0, 5) == 5) && (ClanCastleRules.mercCount(10_000_000L, 50_000, 3, 5) == 2) && (ClanCastleRules.mercCount(10_000_000L, 50_000, 5, 5) == 0) && (ClanCastleRules.mercCount(1_100_000L, 50_000, 0, 5) == 2) && (ClanCastleRules.mercCount(900_000L, 50_000, 0, 5) == 0) && (ClanCastleRules.mercCount(10_000_000L, 0, 0, 5) == 0));
+		long mercTreasury = 10_000_000L;
+		int mercBought = 0;
+		while (ClanCastleRules.mercCount(mercTreasury, 50_000, mercBought, ClanCastleRules.MERC_CAP) > 0)
+		{
+			mercTreasury -= 50_000;
+			mercBought++;
+		}
+		check("castle mercenaries: the buying loop (stop when none more) buys the cap from an empty keep, not fewer", mercBought == ClanCastleRules.MERC_CAP);
+		check("castle tax limit follows the Seal of Strife: Dawn 25, Dusk 5, none 15", (ClanCastleRules.taxLimit(true, false) == 25) && (ClanCastleRules.taxLimit(false, true) == 5) && (ClanCastleRules.taxLimit(false, false) == 15));
+		final int greedy = ClanCastleRules.taxPick(new BotTraits(0, 100, 50, 100), 15);
+		final int kind = ClanCastleRules.taxPick(new BotTraits(100, 0, 50, 0), 15);
+		check("castle tax: a driven aggressive lord taxes more than a sociable gentle one, both inside 1 to the limit, no traits is the middle", (greedy > kind) && (kind >= 1) && (greedy <= 15) && (ClanCastleRules.taxPick(null, 15) == ClanCastleRules.taxPick(new BotTraits(50, 50, 50, 50), 15)) && (ClanCastleRules.taxPick(null, 0) == 0));
+		check("castle tax changes rarely: not again inside the rest, at once when never set or over the new limit, never to the same rate", (ClanCastleRules.taxChange(9, 12, 15, 1_000L) == -1) && (ClanCastleRules.taxChange(9, 12, 15, ClanCastleRules.TAX_REST_MS) == 12) && (ClanCastleRules.taxChange(0, 9, 15, 0L) == 9) && (ClanCastleRules.taxChange(20, 5, 5, 0L) == 5) && (ClanCastleRules.taxChange(9, 9, 15, Long.MAX_VALUE) == -1));
+		// seed 5016 style numbers: limit 8100 seeds at 5 to 10 adena, crops 9000 at 3 to 9
+		final ClanCastleRules.Crop busy = new ClanCastleRules.Crop(5016, 5073, 10, 8100, 9000, 5, 10, 6, 3, 9, 4, 40, 0, 0);
+		final ClanCastleRules.Crop sold = new ClanCastleRules.Crop(5017, 5068, 13, 8100, 9000, 5, 10, 6, 3, 9, 4, 0, 1000, 200);
+		final ClanCastleRules.Crop idle = new ClanCastleRules.Crop(5018, 5065, 16, 8100, 9000, 5, 10, 6, 3, 9, 4, 0, 0, 0);
+		final ClanCastleRules.ManorPlan plan = ClanCastleRules.manorPlan(List.of(busy, sold, idle), 100_000_000L);
+		check("manor plan: sized from hunters and last sales, a crop nobody wants is left out", (plan.seeds().size() == 2) && (plan.seeds().get(0).id() == 5017) && (plan.seeds().get(0).amount() == 1200) && (plan.seeds().get(1).id() == 5016) && (plan.seeds().get(1).amount() == 400) && (plan.crops().size() == 2));
+		boolean sane = true;
+		for (ClanCastleRules.Line line : plan.seeds())
+		{
+			sane &= (line.amount() > 0) && (line.amount() <= 8100) && (line.price() >= 5) && (line.price() <= 10);
+		}
+		for (ClanCastleRules.Line line : plan.crops())
+		{
+			sane &= (line.amount() > 0) && (line.amount() <= 9000) && (line.price() >= 3) && (line.price() <= 9);
+		}
+		check("manor plan stays inside the server's limits and price ranges", sane);
+		final ClanCastleRules.ManorPlan poor = ClanCastleRules.manorPlan(List.of(busy, sold), 10_000L);
+		check("manor plan costs at most half the treasury, and nothing is planned from an empty treasury or a world with no demand", (poor.cost() <= 5_000L) && (poor.cost() > 0L) && ClanCastleRules.manorPlan(List.of(busy), 0L).isEmpty() && ClanCastleRules.manorPlan(List.of(idle), 100_000_000L).isEmpty());
+		check("manor price: the reference inside the range, never 0", (ClanCastleRules.price(2, 5, 10) == 5) && (ClanCastleRules.price(50, 5, 10) == 10) && (ClanCastleRules.price(0, 0, 0) == 1));
+		check("door upgrade price follows the Seal of Strife: x3 Dusk, x0.8 Dawn, as the chamberlain's", (ClanCastleRules.sealPrice(3_000_000, false, false) == 3_000_000) && (ClanCastleRules.sealPrice(3_000_000, true, false) == 2_400_000) && (ClanCastleRules.sealPrice(750_000, false, true) == 2_250_000) && (ClanCastleRules.sealPrice(1_600_001, true, false) == 1_280_000));
+		final int[] none =
+		{
+			0,
+			0,
+			0,
+			0
+		};
+		final java.util.function.IntBinaryOperator prices = (kindId, level) -> (kindId == 1 ? 3_000_000 : kindId == 2 ? 750_000 : 1_600_000) * (level == 2 ? 1 : level == 3 ? 2 : 3);
+		check("defence: nothing is spent from a treasury at its reserve, the reserve is the larger of 1M and 40%", ClanCastleRules.defensePlan(1_000_000L, none, prices).isEmpty() && (ClanCastleRules.reserve(10_000_000L) == 4_000_000L) && (ClanCastleRules.reserve(100L) == 1_000_000L));
+		final List<ClanCastleRules.Upgrade> bought = ClanCastleRules.defensePlan(10_000_000L, none, prices);
+		long total = 0L;
+		for (ClanCastleRules.Upgrade upgrade : bought)
+		{
+			total += upgrade.price();
+		}
+		check("defence: the cheapest door first, the best level the money above the reserve pays for, the reserve kept", (bought.get(0).kind() == 2) && (bought.get(0).level() == 5) && (total <= (10_000_000L - ClanCastleRules.reserve(10_000_000L))));
+		final int[] done =
+		{
+			0,
+			5,
+			5,
+			3
+		};
+		check("defence: a door already at the level is not bought again, a better level is", ClanCastleRules.defensePlan(1_000_000_000L, done, prices).stream().allMatch(u -> u.kind() == 3 ? (u.level() == 5) : false) && (ClanCastleRules.defensePlan(1_000_000_000L, done, prices).size() == 1));
+	}
+
 	private static void testClanTreasury()
 	{
 		final java.util.function.IntPredicate none = item -> false;
@@ -9656,6 +10338,66 @@ public class LivingTravelTest
 
 		final ClanGoals.Settings goalSet = ClanGoals.DEFAULTS;
 		check("clan goals: 1 goal at the lowest ambition, 3 at the top, 2 between", (ClanGoals.goalCount(2, goalSet) == 1) && (ClanGoals.goalCount(5, goalSet) == 2) && (ClanGoals.goalCount(7, goalSet) == 2) && (ClanGoals.goalCount(8, goalSet) == 3));
+		final long hallEnd = 10L * 86_400_000L;
+		final ClanHalls.Offer hallOffer = new ClanHalls.Offer(22, "Gludio", ClanHalls.needed(20_000_000L, 0L), 500_000L, hallEnd);
+		check("clan halls: the Auctioneer's rules (clan level 2, no hall, one auction at a time) and the lowest leading bid", ClanHalls.canBid(2, 0, 0, 22) && ClanHalls.canBid(3, 0, 22, 22) && !ClanHalls.canBid(1, 0, 0, 22) && !ClanHalls.canBid(3, 24, 0, 22) && !ClanHalls.canBid(3, 0, 23, 22) && (hallOffer.needed() == 20_000_000L) && (ClanHalls.needed(20_000_000L, 21_000_000L) == 21_000_000L + 1L));
+		check("clan halls: bids only in the last day, within twice the starting bid, and with the bid and 3 weeks of rent spare", ClanHalls.bids(hallOffer, 20_000_000L, 21_500_000L, hallEnd - 86_400_000L) && !ClanHalls.bids(hallOffer, 20_000_000L, 21_500_000L, hallEnd - 86_400_001L) && !ClanHalls.bids(hallOffer, 20_000_000L, 21_499_999L, hallEnd) && !ClanHalls.bids(new ClanHalls.Offer(22, "Gludio", 40_000_001L, 1L, hallEnd), 20_000_000L, 900_000_000L, hallEnd));
+		final ClanHalls.Offer giranHall = new ClanHalls.Offer(42, "Giran", 50_000_000L, 1_000_000L, hallEnd);
+		final ClanHalls.Offer gludioDear = new ClanHalls.Offer(23, "Gludio", 30_000_000L, 500_000L, hallEnd);
+		check("clan halls: prefers the home town's hall even when dearer, else the cheapest, ties to the lowest id", (ClanHalls.pick(List.of(giranHall, gludioDear, hallOffer), "Gludio").hallId() == 22) && (ClanHalls.pick(List.of(giranHall, gludioDear), "Gludio").hallId() == 23) && (ClanHalls.pick(List.of(giranHall, gludioDear), "Dion").hallId() == 23) && (ClanHalls.pick(List.of(), "Dion") == null));
+		final Map<Integer, List<ClanHalls.Tier>> hallTiers = Map.of(3, List.of(new ClanHalls.Tier(20, 700L), new ClanHalls.Tier(40, 800L), new ClanHalls.Tier(80, 1_000L)), 4, List.of(new ClanHalls.Tier(5, 2_000L), new ClanHalls.Tier(10, 3_750L)), 6, List.of(new ClanHalls.Tier(1, 2_500L), new ClanHalls.Tier(2, 5_000L)), 1, List.of(new ClanHalls.Tier(1, 7_000L)));
+		final Map<Integer, Long> hallDay = Map.of(3, 86_400_000L, 4, 86_400_000L, 6, 86_400_000L, 1, 604_800_000L);
+		final List<ClanHalls.Pick> hallRich = ClanHalls.pickFunctions(1_000_000L, hallTiers, hallDay);
+		final List<ClanHalls.Pick> hallThin = ClanHalls.pickFunctions(25_000L, hallTiers, hallDay);
+		check("clan halls: a rich clan buys HP, MP and support at the top level and no teleport; a thin one a lower HP level and nothing else", (hallRich.size() == 3) && (hallRich.get(0).level() == 80) && (hallRich.get(1).level() == 10) && (hallRich.get(2).level() == 2) && (hallThin.size() == 1) && (hallThin.get(0).type() == 3) && (hallThin.get(0).level() == 40));
+		final List<ClanHalls.Pick> hallHeld = List.of(new ClanHalls.Pick(3, 80, 1_000L), new ClanHalls.Pick(6, 2, 5_000L));
+		check("clan halls: drops the dearest function a day first until 3 days of fees fit the spare money, keeps all when they fit", ClanHalls.drops(hallHeld, hallDay, 18_000L).isEmpty() && ClanHalls.drops(hallHeld, hallDay, 17_999L).equals(List.of(6)) && ClanHalls.drops(hallHeld, hallDay, 2_999L).equals(List.of(6, 3)));
+		check("clan halls: the regeneration shortens a recovery stay by half the stay per function, none without a hall's function", (ClanHalls.recoverMs(600_000L, 0, 0) == 600_000L) && (ClanHalls.recoverMs(600_000L, 100, 100) == 300_000L) && (ClanHalls.recoverMs(600_000L, 100, 0) == 450_000L));
+		check("hall sieges: the boss-kill halls (Devastated Castle, Fortress of Resistance, Fortress of the Dead) and the flag wars (Bandit Stronghold, Wild Beast Reserve) are played, and Rainbow Springs is", HallSieges.supported(34) && HallSieges.supported(21) && HallSieges.supported(64) && HallSieges.supported(35) && HallSieges.supported(63) && HallSieges.supported(62) && HallSieges.game(62) && !HallSieges.supported(1) && HallSieges.bossHall(64) && !HallSieges.bossHall(35) && HallSieges.flagWar(63) && !HallSieges.flagWar(34));
+		check("hall sieges: each boss hall has its boss, a flag war none", (HallSieges.boss(34) == 35410) && (HallSieges.boss(21) == 35375) && (HallSieges.boss(64) == 35629) && (HallSieges.boss(63) == 0) && (HallSieges.boss(35) == 0));
+		check("hall sieges: a flag war has five allies of its own, the first nobody holds is picked, none when all are held", (HallSieges.allies(35).length == 5) && (HallSieges.allies(35)[0] == 35428) && (HallSieges.allies(63)[4] == 35622) && (HallSieges.allies(34).length == 0) && (HallSieges.pickAlly(35, List.of(0, 35428, 35430)) == 35429) && (HallSieges.pickAlly(63, List.of()) == 35618) && (HallSieges.pickAlly(35, List.of(35428, 35429, 35430, 35431, 35432)) == 0));
+		check("hall sieges: a flag war takes a fifth clan and not a sixth, and only a leader with the 200000 fee", HallSieges.flagRoom(4, 200_000L) && !HallSieges.flagRoom(5, 1_000_000L) && !HallSieges.flagRoom(0, 199_999L));
+		check("hall sieges: a flag-war clan fights its rivals' warriors, not its own, and one with no ally has none to be fought", HallSieges.rivals(List.of(35428, 35429, 35430), 1).equals(Map.of(35428, 1, 35430, 1)) && HallSieges.rivals(List.of(35428, 0, 35430), 0).equals(Map.of(35430, 1)) && HallSieges.rivals(List.of(35428), 0).isEmpty());
+		check("hall sieges: bots fill one place less than a flag war or Rainbow Springs has, so a real clan always has one, and any number in the boss halls", (HallSieges.maxBots(35) == 4) && (HallSieges.maxBots(63) == 4) && (HallSieges.maxBots(62) == 3) && (HallSieges.maxBots(34) == Integer.MAX_VALUE));
+		check("hall sieges: flag numbering: the owner has the royal flag, challengers the first free red one (35423 for the first, not the royal id plus the list size), a sixth has none", (HallSieges.flagNumber(35422, true, List.of()) == 35422) && (HallSieges.flagNumber(35422, false, List.of()) == 35423) && (HallSieges.flagNumber(35422, false, List.of(35422, 35423, 35425)) == 35424) && (HallSieges.flagNumber(35606, false, List.of(35607, 35608, 35609, 35610, 35611)) == 0));
+		check("hall sieges: flag places: round one red flags 0 to 4 and the royal flag 5, never -1; the final the owner 5 and the challenger 6", (HallSieges.flagPlace(35422, 35423, true, false) == 0) && (HallSieges.flagPlace(35422, 35427, true, false) == 4) && (HallSieges.flagPlace(35422, 35422, true, true) == 5) && (HallSieges.flagPlace(35422, 35424, false, false) == 6) && (HallSieges.flagPlace(35422, 35422, false, true) == 5));
+		check("hall sieges: a two-clan flag war with an owner is the final at once, and the next fallen warrior ends it with the survivor the winner (the server's end then reopens the registration)", !HallSieges.flagFirstRound(true, 2, true) && HallSieges.flagFirstRound(false, 2, false) && HallSieges.flagFirstRound(true, 3, true) && (HallSieges.flagStep(1, false, false) == HallSieges.FlagStep.WIN) && (HallSieges.flagStep(1, true, true) == HallSieges.FlagStep.WIN));
+		check("hall sieges: round one goes on until the owner and one challenger are left, then the final; an owner already out means the last clan wins; an empty list does nothing", (HallSieges.flagStep(4, true, true) == HallSieges.FlagStep.NONE) && (HallSieges.flagStep(2, true, true) == HallSieges.FlagStep.FINAL) && (HallSieges.flagStep(2, true, false) == HallSieges.FlagStep.NONE) && (HallSieges.flagStep(2, false, true) == HallSieges.FlagStep.NONE) && (HallSieges.flagStep(0, true, true) == HallSieges.FlagStep.NONE));
+		final long hallBegan = 1_000_000L + (4L * 3_600_000L);
+		check("hall sieges: a siege that waited for night has its whole length from when it began, not from its date", (HallSieges.siegeLeft(hallBegan, 3_600_000L, hallBegan + 600_000L) == 3_000_000L) && (HallSieges.siegeLeft(1_000_000L, 3_600_000L, hallBegan) == 1L));
+		check("hall sieges: Rainbow Springs gives the arenas to the clans with the most decrees, each clan once, the lower id first on a tie, none to a clan with no decree", HallSieges.topClans(new java.util.LinkedHashMap<>(Map.of(7, 3)), 4).equals(List.of(7)) && HallSieges.topClans(Map.of(7, 3, 5, 3, 9, 10, 2, 1, 4, 2, 6, 0), 4).equals(List.of(9, 5, 7, 4)));
+		final long[] hallPurse = { 500L };
+		final boolean hallRefused = HallSieges.enroll(change -> hallPurse[0] += change, () -> false, 200L);
+		boolean hallThrown = false;
+		try
+		{
+			HallSieges.enroll(change -> hallPurse[0] += change, () ->
+			{
+				throw new IllegalStateException("registration failed");
+			}, 200L);
+		}
+		catch (IllegalStateException e)
+		{
+			hallThrown = true;
+		}
+		final boolean hallPaid = HallSieges.enroll(change -> hallPurse[0] += change, () -> true, 200L);
+		check("hall sieges: the fee is given back when the registration is refused or throws, and kept when it goes through", !hallRefused && hallThrown && hallPaid && (hallPurse[0] == 300L));
+		check("hall sieges: a withdrawing flag-war clan's leader gets the 200000 fee back whatever the list keeps, a Rainbow Springs leader the decrees it handed in, never a negative sum", (HallSieges.refund(35, 0L) == 200_000L) && (HallSieges.refund(63, 99L) == 200_000L) && (HallSieges.refund(62, 7L) == 7L) && (HallSieges.refund(62, -3L) == 0L));
+		final int[] hallAllies = HallSieges.allies(35);
+		final Map<Integer, Integer> hallAllyHeld = Map.of(11, 35428, 12, 35430, 13, 0); // 11 and 12 may be real or living: the rule does not tell them apart
+		check("hall sieges: an ally goes to one clan only, whoever holds it, real or living; a clan may pick its own again, and an id outside the five is refused", (HallSieges.allyChoice(hallAllies, hallAllyHeld, 13, 35428) == HallSieges.ALLY_TAKEN) && (HallSieges.allyChoice(hallAllies, hallAllyHeld, 14, 35430) == HallSieges.ALLY_TAKEN) && (HallSieges.allyChoice(hallAllies, hallAllyHeld, 11, 35428) == HallSieges.ALLY_OK) && (HallSieges.allyChoice(hallAllies, hallAllyHeld, 13, 35429) == HallSieges.ALLY_OK) && (HallSieges.allyChoice(hallAllies, hallAllyHeld, 13, 35618) == HallSieges.ALLY_UNKNOWN) && (HallSieges.allyChoice(hallAllies, Map.of(), 1, 35432) == HallSieges.ALLY_OK));
+		check("hall sieges: a clan registers at the hall's clan level, and never where a real clan is registered or owns the hall", HallSieges.mayRegister(4, 4, false, false) && !HallSieges.mayRegister(3, 4, false, false) && !HallSieges.mayRegister(5, 4, true, false) && !HallSieges.mayRegister(5, 4, false, true));
+		final List<int[]> hallRows = List.of(new int[] { 35410, 178298, -17624 }, new int[] { 35408, 178306, -17535 }, new int[] { 35409, 178304, -17712 }, new int[] { 35413, 178222, -14944 }, new int[] { 35413, 178255, -14944 });
+		check("hall sieges: the boss's room is the boss, his privates and the guards within 1000 of his spawn, not the guards far off, and just the boss and privates when he is not in the rows", HallSieges.room(hallRows, 35410, Map.of()).equals(Map.of(35410, 1, 35408, 1, 35409, 1)) && HallSieges.room(hallRows, 35375, Map.of(35377, 8)).equals(Map.of(35375, 1, 35377, 8)));
+		final List<HallSieges.Entry> hallClans = List.of(new HallSieges.Entry(7, 1.0, 600.0), new HallSieges.Entry(5, 1.0, 400.0), new HallSieges.Entry(9, 0.0, 100.0));
+		check("hall sieges: of the clans that kill the boss the fastest takes the hall, a clan with no chance never does, and with none killing it is a draw", (HallSieges.winner(hallClans, new Random(1L)) == 5) && (HallSieges.winner(List.of(new HallSieges.Entry(9, 0.0, 100.0)), new Random(1L)) == 0) && (HallSieges.winner(List.of(), new Random(1L)) == 0) && (HallSieges.winner(List.of(new HallSieges.Entry(8, 1.0, 50.0), new HallSieges.Entry(3, 1.0, 50.0)), new Random(1L)) == 3));
+		int hallWins = 0;
+		final Random hallDice = new Random(42L);
+		for (int i = 0; i < 2000; i++)
+		{
+			hallWins += (HallSieges.winner(List.of(new HallSieges.Entry(1, 0.25, 100.0)), hallDice) == 1) ? 1 : 0;
+		}
+		check("hall sieges: a clan with a 25% paper chance takes an uncontested hall about a quarter of the time", (hallWins > 400) && (hallWins < 600));
 		final ClanGoals.Goal goal = new ClanGoals.Goal(ClanGoals.Kind.GEAR, 2499, 0, 7L, 1_000L, 0, 1);
 		check("clan goals: a goal stalls after 3 days", !ClanGoals.stale(goal, 1_000L + (3L * 86_400_000L), goalSet) && ClanGoals.stale(goal, 1_001L + (3L * 86_400_000L), goalSet));
 		check("clan goals: a goal spends at most 30% of the treasury and never the next level-up's adena", (ClanGoals.budget(1_000_000L, 0L, goalSet) == 300_000L) && (ClanGoals.budget(1_000_000L, 800_000L, goalSet) == 200_000L) && (ClanGoals.budget(500_000L, 650_000L, goalSet) == 0L));
@@ -9832,6 +10574,422 @@ public class LivingTravelTest
 		check("buffs are on before a death", ColdLife.activeNewbieBuffs(inGuide, until - 1L).length == 3);
 		inGuide.setNewbieBuff(0L, 0);
 		check("and gone after one", ColdLife.activeNewbieBuffs(inGuide, until - 1L).length == 0);
+	}
+
+	/** A clan hall paper siege under way is saved with the castle sieges and read back after a restart (HallSieges.encodeRuns / decodeRuns). */
+	private static void testHallSiegeSave()
+	{
+		final Map<Long, long[]> exp = new java.util.LinkedHashMap<>();
+		exp.put(501L, new long[]
+		{
+			10L,
+			2L,
+			0L,
+			0L
+		});
+		final HallSieges.SavedRun run = new HallSieges.SavedRun(35, "Bandit\tStronghold", 123456L, 268, "Oren", List.of(new HallSieges.SavedHeld(268, List.of(501L, 502L), exp, 30.0, 120.5, 0.0, 0.25, 1, 501L), new HallSieges.SavedHeld(270, List.of(503L), new HashMap<>(), 1.0, 2.0, 3.0, 0.5, 0, 0L)));
+		final HallSieges.SavedRun draw = new HallSieges.SavedRun(21, "Fortress of Resistance", 99L, 0, "Dion", List.of());
+		final String text = "strength\t5\t0.5\n" + HallSieges.encodeRuns(List.of(run, draw)) + "hallheld\t35\tbroken\nhall\tx\n";
+		final List<HallSieges.SavedRun> back = HallSieges.decodeRuns(text);
+		check("hall siege save: both sieges read back, damaged lines skipped", back.size() == 2);
+		final HallSieges.SavedRun r = back.get(0);
+		check("hall siege save: the siege's head", (r.hallId() == 35) && r.hallName().equals("Bandit Stronghold") && (r.endAt() == 123456L) && (r.winnerId() == 268) && r.town().equals("Oren"));
+		check("hall siege save: its two clans", (r.held().size() == 2) && r.held().get(0).members().equals(List.of(501L, 502L)) && r.held().get(1).members().equals(List.of(503L)));
+		final HallSieges.SavedHeld h = r.held().get(0);
+		check("hall siege save: the fight numbers", (h.clanId() == 268) && (h.buffSeconds() == 30.0) && (h.killSeconds() == 120.5) && (h.lostSeconds() == 0.0) && (h.deathChance() == 0.25) && (h.wipes() == 1) && (h.tankId() == 501L));
+		check("hall siege save: the experience shares", java.util.Arrays.equals(h.exp().get(501L), new long[] { 10L, 2L, 0L, 0L }) && r.held().get(1).exp().isEmpty());
+		check("hall siege save: a draw with no clan line has none", (back.get(1).winnerId() == 0) && back.get(1).held().isEmpty());
+		check("hall siege save: the castle sieges do not read the hall lines", ClanRules.decodeSieges(text).assaults().isEmpty() && (ClanRules.decodeSieges(text).strength().size() == 1));
+		check("hall siege save: written again the same", HallSieges.encodeRuns(back).equals(HallSieges.encodeRuns(List.of(new HallSieges.SavedRun(35, "Bandit Stronghold", 123456L, 268, "Oren", run.held()), draw))));
+	}
+
+	private static BotHennas.Dye dye(int id, long cost, int... stats)
+	{
+		return new BotHennas.Dye(id, 4000 + id, stats, 10, cost - 100L, 10L, 50L);
+	}
+
+	/** Slots by class level, the dye a role picks, the +5 cap, and the Symbol Maker errand with a class change. */
+	private static void testBotHennas() throws Exception
+	{
+		check("a base class holds no symbol, the first class two, later classes three", (BotHennas.slots(0) == 0) && (BotHennas.slots(1) == 2) && (BotHennas.slots(2) == 3) && (BotHennas.slots(3) == 3));
+		// STR, CON, DEX, INT, MEN, WIT
+		final BotHennas.Dye strCon = dye(1, 1000L, 1, -1, 0, 0, 0, 0);
+		final BotHennas.Dye strDex = dye(2, 1000L, 1, 0, -3, 0, 0, 0);
+		final BotHennas.Dye intMen = dye(3, 1000L, 0, 0, 0, 1, -1, 0);
+		final BotHennas.Dye conStr = dye(4, 1000L, -3, 2, 0, 0, 0, 0);
+		final BotHennas.Dye intBig = dye(5, 5000L, 0, 0, 0, 3, -1, 0);
+		final List<BotHennas.Dye> all = List.of(strCon, strDex, intMen, conStr, intBig);
+		check("a fighter takes the dye that adds the most power", BotHennas.pick(GearRules.Role.HEAVY, List.of(), all, 2, 10_000L).get(0).id() == 1);
+		check("a mage takes the INT dye, the dearer one that adds more when it can pay", (BotHennas.pick(GearRules.Role.MAGE, List.of(), all, 2, 10_000L).get(0).id() == 5) && (BotHennas.pick(GearRules.Role.MAGE, List.of(), all, 2, 2000L).get(0).id() == 3));
+		check("no dye that adds less than the minimum is drawn", BotHennas.pick(GearRules.Role.HEAVY, List.of(), List.of(strDex, conStr), 2, 10_000L).isEmpty());
+		check("it fills only the free slots and never past its budget", (BotHennas.pick(GearRules.Role.HEAVY, List.of(strCon), List.of(strCon), 2, 10_000L).size() == 1) && BotHennas.pick(GearRules.Role.HEAVY, List.of(), all, 2, 999L).isEmpty());
+		check("a stat's gain stops at +5", BotHennas.total(List.of(intBig, intBig))[3] == 5);
+		check("a dye is described by its stats", "STR+1 CON-1".equals(BotHennas.describe(strCon)) && "1,3".equals(BotHennas.encode(List.of(strCon, intMen))));
+
+		// The errand: a knight (class 19, first class) in a Symbol Maker town draws one dye; its second class cannot keep it.
+		final Map<Integer, BotHennas.Dye> byId = new HashMap<>();
+		all.forEach(d -> byId.put(d.id(), d));
+		final BotHennas.Book book = new BotHennas.Book()
+		{
+			@Override
+			public List<BotHennas.Dye> allowed(int classId)
+			{
+				return (classId == 19) ? List.of(strCon) : List.of(conStr);
+			}
+
+			@Override
+			public int tier(int classId)
+			{
+				return (classId == 19) ? 1 : 2;
+			}
+
+			@Override
+			public BotHennas.Dye dye(int dyeId)
+			{
+				return byId.get(dyeId);
+			}
+
+			@Override
+			public boolean symbolMaker(String town)
+			{
+				return "Alpha".equals(town);
+			}
+		};
+		final ColdLife.Context base = context(0);
+		final ColdLife.Context life = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), base.gear(), base.combat(), null, null, null, Integer.MAX_VALUE, null, book);
+		final ColdBot knight = bot(25, "Near Woods", 500_000L, 0L, 2L, 5000);
+		knight.setClassId(19);
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		runUntil(knight, 0L, life, events, b -> ColdLife.TO_ZONE.equals(b.getActivity()) || ColdLife.HUNTING.equals(b.getActivity()) && !events.isEmpty() && "Alpha".equals(b.getTown()));
+		check("a knight in town fills both slots and the log says where and for how much", "1,1".equals(knight.getHennas()) && (events.stream().filter(e -> e.text().equals("Got the dye STR+1 CON-1 at Alpha's symbol maker for 1,000 adena")).count() == 2));
+		// A second class that cannot keep the dye takes it off and pays the cancel fee (50 each), then finds nothing worth drawing.
+		knight.setClassId(20);
+		knight.setPotions(0L);
+		knight.setActivity(ColdLife.HUNTING);
+		knight.setZone("Near Woods");
+		knight.setLeg(null);
+		final long purse = knight.getAdena();
+		final List<DecisionLog.Event> again = new ArrayList<>();
+		runUntil(knight, 10_000_000L, life, again, b -> again.stream().anyMatch(e -> e.text().startsWith("Moving on")) || again.stream().anyMatch(e -> e.text().startsWith("Heading back")));
+		check("a new class takes off the dye it can not keep", knight.getHennas().isEmpty() && again.stream().anyMatch(e -> e.text().equals("Its new class can not keep the dye STR+1 CON-1: the symbol came off")) && (knight.getAdena() < purse));
+		check("a bot without hennas in the context draws nothing", base.hennas() == null);
+	}
+
+	private static void testFishRewards() throws Exception
+	{
+		// The data as the files have it: a green fish opens into 6 oil (27.6) or a gem (16.56); oil exchanges 1 to 1; Expand Inventory 1 costs 4000 proofs at level 10.
+		final String skills = "<list><skill id=\"2190\" levels=\"2\"><table name=\"#itemConsumeId\">6411 6412</table><effects><effect name=\"RestorationRandom\"><items>"
+			+ "<value level=\"1\"><item chance=\"27.6\"><item id=\"6908\" count=\"6\"/></item><item chance=\"16.56\"><item id=\"6913\" count=\"1\"/></item></value>"
+			+ "<value level=\"2\"><item chance=\"30\"><item id=\"6908\" count=\"6\"/></item></value></items></effect></effects></skill></list>";
+		final String sell = "<list><item><ingredient count=\"1\" id=\"6908\"/><production count=\"1\" id=\"7609\"/></item><item><ingredient count=\"1\" id=\"6913\"/><production count=\"10\" id=\"7609\"/></item>"
+			+ "<item><ingredient count=\"150\" id=\"8356\"/><ingredient count=\"15000\" id=\"57\"/><production count=\"1\" id=\"6924\"/></item></list>";
+		final Map<Integer, List<FishRewards.Group>> opens = FishRewards.parseOpens(new java.io.ByteArrayInputStream(skills.getBytes()));
+		final Map<Integer, Long> proofs = FishRewards.parseExchange(new java.io.ByteArrayInputStream(sell.getBytes()));
+		check("the fish openings and the guild's one for one exchanges are read (a recipe that costs adena is not an exchange)", (opens.get(6411).size() == 2) && (opens.get(6412).get(0).chance() == 30.0) && (proofs.size() == 2) && (proofs.get(6913) == 10L));
+		final Map<Integer, List<FishRewards.Step>> steps = Map.of(FishRewards.INVENTORY_SKILL, List.of(new FishRewards.Step(1372, 1, 10, 4000L), new FishRewards.Step(1372, 2, 20, 8000L)));
+		final FishRewards.Data data = new FishRewards.Data(opens, proofs, steps);
+		final Map<Integer, Integer> known = new java.util.TreeMap<>();
+		final FishRewards.Step first = FishRewards.target(data, known, 12);
+		check("a proof is worth the slots of the expansion it saves for (6 slots at 100000 over 4000 proofs: 150 adena)", (first.level() == 1) && (FishRewards.proofValue(first) == 150L) && (FishRewards.target(data, known, 9) == null));
+		check("the exchange rule: oil (1 proof, sells for 25) goes to the guild at 150 a proof, and is sold when the proof is worth 20", FishRewards.exchanges(1, 25, 150) && !FishRewards.exchanges(1, 25, 20) && !FishRewards.exchanges(0, 0, 150));
+		final java.util.function.IntToLongFunction price = id -> (id == 6411) ? 69L : (id == 6908) ? 25L : (id == 6913) ? 120L : 0L;
+		check("a fish is opened when its oil and gems are worth more, as proofs, than the fish sold (not at a proof worth 2)", FishRewards.opens(data, 6411, price, 150L) && !FishRewards.opens(data, 6411, price, 2L));
+		final FishRewards.Data chest = new FishRewards.Data(Map.of(6492, List.of(new FishRewards.Group(50.0, Map.of(7609, 8L)))), Map.of(), Map.of());
+		check("a treasure chest that gives proofs is opened when the proofs are worth more than the chest sold", FishRewards.opens(chest, 6492, id -> 153L, 150L) && !FishRewards.opens(chest, 6492, id -> 153L, 0L));
+		final Map<Integer, Long> held = new java.util.TreeMap<>(Map.of(6411, 4000L, 6908, 10L));
+		final FishRewards.Bag bag = new FishRewards.Bag()
+		{
+			@Override
+			public long held(int id)
+			{
+				return held.getOrDefault(id, 0L);
+			}
+			
+			@Override
+			public void take(int id, long n)
+			{
+				held.merge(id, -n, Long::sum);
+			}
+			
+			@Override
+			public void give(int id, long n)
+			{
+				held.merge(id, n, Long::sum);
+			}
+		};
+		final FishRewards.Result done = FishRewards.visit(data, bag, price, known, 12, true, List.of(6411, 6908), new Random(3));
+		check("a visit opens the fish, exchanges what they gave and learns Expand Inventory 1 when the proofs reach 4000 (" + done + ")", (done.opened().get(6411) == 4000L) && (done.proofs() > 4000L) && (known.get(1372) == 1) && (done.learned().size() == 1) && (held.get(7609) >= 0L) && (FishRewards.slots(known, 1372) == 6));
+		final Map<Integer, Integer> none = new java.util.TreeMap<>();
+		final Map<Integer, Long> small = new java.util.TreeMap<>(Map.of(6908, 10L));
+		final FishRewards.Result sold = FishRewards.visit(data, new FishRewards.Bag()
+		{
+			@Override
+			public long held(int id)
+			{
+				return small.getOrDefault(id, 0L);
+			}
+			
+			@Override
+			public void take(int id, long n)
+			{
+				small.merge(id, -n, Long::sum);
+			}
+			
+			@Override
+			public void give(int id, long n)
+			{
+				small.merge(id, n, Long::sum);
+			}
+		}, price, none, 12, false, List.of(6908), new Random(3));
+		check("a bot whose bag is not crowded and holds no proofs only sells its oil", !sold.any() && (small.get(6908) == 10L) && none.isEmpty());
+	}
+
+	/** Bots augment their weapon: the decision rule, the stones kept, the fee bought from stock, the saved augmentation. */
+	private static void testBotAugmentation() throws Exception
+	{
+		// The server's rules as a stand-in: ids 100 (C) and 101 (S) can be augmented, 102 is a shadow weapon; Life Stones 8723 to 8762 need 46 to 76.
+		final int[] needs = {46, 49, 52, 55, 58, 61, 64, 67, 70, 76};
+		final Augments.Rules rules = new Augments.Rules()
+		{
+			@Override
+			public boolean augmentable(int weaponId)
+			{
+				return (weaponId == 100) || (weaponId == 101);
+			}
+
+			@Override
+			public int stoneLevel(int itemId)
+			{
+				return ((itemId >= 8723) && (itemId <= 8762)) ? needs[(itemId - 8723) % 10] : 0;
+			}
+
+			@Override
+			public int gemstoneId(int weaponId)
+			{
+				return (weaponId == 101) ? 2131 : 2130;
+			}
+
+			@Override
+			public int gemstones(int weaponId)
+			{
+				return (weaponId == 101) ? 25 : 20;
+			}
+
+			@Override
+			public int roll(int stoneId, int weaponId)
+			{
+				return (stoneId * 7) + weaponId;
+			}
+
+			@Override
+			public double[] bonus(int augmentId)
+			{
+				return new double[]
+				{
+					10.0,
+					0.0,
+					2.0,
+					0.0
+				};
+			}
+
+			@Override
+			public String effect(int augmentId)
+			{
+				return "pAtk +10.0";
+			}
+		};
+		check("the best usable Life Stone is the highest id its level can use", Augments.usableStone(Map.of(8723, 1L, 8733, 1L, 8762, 1L), 60, rules) == 8733);
+		check("no stone it can use gives none", (Augments.usableStone(Map.of(8762, 1L), 60, rules) == 0) && (Augments.usableStone(Map.of(8733, 0L), 60, rules) == 0));
+		check("a weapon of its grade with a far grade is kept, one a grade behind or about to be replaced is not", Augments.keeps(2, 2, 46, 52, 5, false) && !Augments.keeps(1, 2, 46, 52, 5, false) && !Augments.keeps(2, 2, 50, 52, 5, false) && !Augments.keeps(2, 2, 46, 52, 5, true) && Augments.keeps(5, 5, 80, 0, 5, false));
+		check("it plans the stone and the fee, none for a weapon that cannot be augmented or already is", (Augments.plan(100, false, Map.of(8723, 1L), 46, rules).equals(new Augments.Plan(8723, 2130, 20))) && (Augments.plan(102, false, Map.of(8723, 1L), 46, rules) == null) && (Augments.plan(100, true, Map.of(8723, 1L), 46, rules) == null) && (Augments.plan(100, false, Map.of(), 46, rules) == null));
+		check("it keeps one stone and the fee's gemstones (no more), nothing for a weapon that cannot take them or has one", Augments.keep(100, false, Map.of(8723, 3L, 8762, 1L, 2130, 27L), 46, rules, 50L, 0L).equals(Map.of(8723, 1L, 2130, 20L)) && Augments.keep(102, false, Map.of(8723, 1L), 46, rules, 50L, 9999L).isEmpty() && Augments.keep(100, true, Map.of(8723, 1L), 46, rules, 50L, 9999L).isEmpty());
+		check("a plan it cannot pay the fee for keeps nothing", Augments.keep(100, false, Map.of(8723, 1L, 2130, 5L), 46, rules, 50L, 700L).isEmpty() && Augments.keep(100, false, Map.of(8723, 1L), 46, rules, 0L, 9999L).isEmpty() && Augments.keep(100, false, Map.of(2130, 20L), 46, rules, 50L, 9999L).isEmpty());
+		check("the augmentation counts for the weapon it was made on only", (Augments.bonus(100, 100, 5, rules)[0] == 10.0) && (Augments.bonus(101, 100, 5, rules)[0] == 0.0) && (Augments.bonus(100, 100, 0, rules)[0] == 0.0));
+
+		// The errand, with the town trader's gemstones in stock.
+		final ColdLife.Context base = storageContext(10, null);
+		final ColdLife.Storage plain = base.storage();
+		final Map<Integer, Long> stock = new HashMap<>();
+		final LivingGear.Items items = id -> (id == 100) ? new LivingGear.Piece(100, "C Sword", LivingGear.Kind.WEAPON, 2, "SWORD", false, false, false, 100, 50, 0, 0, 5000L) : (id == 101) ? new LivingGear.Piece(101, "S Sword", LivingGear.Kind.WEAPON, 5, "SWORD", false, false, false, 300, 90, 0, 0, 50_000L) : (id == 102) ? new LivingGear.Piece(102, "Shadow Item: C Sword", LivingGear.Kind.WEAPON, 2, "SWORD", false, false, false, 100, 50, 0, 0, 0L) : PIECES.get(id);
+		final ColdLife.GearShop shop = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return items;
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return WARRIOR;
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return List.of();
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return true;
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return 10;
+			}
+
+			@Override
+			public Augments.Rules augments()
+			{
+				return rules;
+			}
+		};
+		final ColdLife.Storage storage = new ColdLife.Storage()
+		{
+			@Override
+			public BotItems.Catalog catalog()
+			{
+				return plain.catalog();
+			}
+
+			@Override
+			public int carryLimit(ColdBot bot)
+			{
+				return 50;
+			}
+
+			@Override
+			public int warehouseLimit(ColdBot bot)
+			{
+				return 50;
+			}
+
+			@Override
+			public String name(int itemId)
+			{
+				return (itemId == 8723) ? "Life Stone: level 46" : (itemId == 8762) ? "Top-Grade Life Stone: level 76" : plain.name(itemId);
+			}
+
+			@Override
+			public int futureGearLevels()
+			{
+				return 5;
+			}
+
+			@Override
+			public long stocked(String town, int itemId)
+			{
+				return stock.getOrDefault(itemId, 0L);
+			}
+
+			@Override
+			public long usedPrice(int itemId)
+			{
+				return 50L;
+			}
+
+			@Override
+			public boolean buyUsed(ColdBot bot, String town, int itemId, long price)
+			{
+				if (stock.getOrDefault(itemId, 0L) <= 0L)
+				{
+					return false;
+				}
+				stock.merge(itemId, -1L, Long::sum);
+				return true;
+			}
+		};
+		final ColdLife.Context context = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), shop, base.combat(), null, storage);
+		final ZoneCatalog.Point spot = new ZoneCatalog.Point(0, 0, 0);
+		final ZoneCatalog.Town smithy = new ZoneCatalog.Town("Alpha", spot, spot, spot, Map.of(), Map.of(), Map.of(), List.of(), null, null, null, spot);
+		final ZoneCatalog.Town noSmith = new ZoneCatalog.Town("Alpha", spot, spot, spot, Map.of(), Map.of());
+
+		// It holds the stone and the whole fee: augmented at once, and both are used up.
+		final ColdBot rich = bot(46, "Near Woods", 100_000L, 10L, 2L, 5000);
+		rich.setGear("weapon:100,chest:20");
+		rich.getItems().takeIn(8723, 1L);
+		rich.getItems().takeIn(2130, 20L);
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		ColdLife.augmentWeapon(rich, noSmith, context, log);
+		check("a town without a Blacksmith augments nothing", (rich.getAugId() == 0) && log.isEmpty());
+		ColdLife.augmentWeapon(rich, smithy, context, log);
+		check("a bot with the stone and the fee augments its weapon", (rich.getAugWeapon() == 100) && (rich.getAugId() == (8723 * 7) + 100) && rich.getItems().held().isEmpty());
+		check("and says so with the stone and the effect", log.stream().anyMatch(e -> e.text().equals("Augmented C Sword with a Life Stone of level 46: pAtk +10.0")));
+		ColdLife.augmentWeapon(rich, smithy, context, log);
+		check("one augment, no re-roll", rich.getAugId() == (8723 * 7) + 100);
+
+		// The augmentation is saved with the bot, and goes with the weapon.
+		final ColdBot reloaded = bot(46, "Near Woods", 0L, 10L, 2L, 5000);
+		reloaded.setStatsJson(rich.getStatsJson());
+		check("the augmentation survives a save and load (and so a hand-off)", (reloaded.getAugWeapon() == 100) && (reloaded.getAugId() == rich.getAugId()));
+		reloaded.setGear("weapon:100,chest:22");
+		check("the same weapon keeps it", reloaded.getAugId() != 0);
+		reloaded.setGear("weapon:101,chest:22");
+		check("another weapon leaves it behind", (reloaded.getAugWeapon() == 0) && (reloaded.getAugId() == 0));
+
+		// Missing gemstones come from the trader's stock and are paid for; with none in stock it waits.
+		final ColdBot buyer = bot(46, "Near Woods", 100_000L, 10L, 2L, 5000);
+		buyer.setGear("weapon:100,chest:20");
+		buyer.getItems().takeIn(8723, 1L);
+		buyer.getItems().takeIn(2130, 5L);
+		final List<DecisionLog.Event> buyLog = new ArrayList<>();
+		ColdLife.augmentWeapon(buyer, smithy, context, buyLog);
+		check("no gemstones in stock: it waits and keeps its stone", (buyer.getAugId() == 0) && (buyer.getItems().held().getOrDefault(8723, 0L) == 1L) && (buyer.getAdena() == 100_000L));
+		check("what it holds is kept, not sold", ColdLife.keep(buyer, context).equals(Map.of(8723, 1L, 2130, 5L)));
+		// One planned augment keeps exactly that many stones and gems; the rest is sold. No plan keeps none.
+		final ColdBot planned = bot(46, "Near Woods", 100_000L, 10L, 2L, 5000);
+		planned.setGear("weapon:100,chest:20");
+		planned.getItems().takeIn(8723, 4L);
+		planned.getItems().takeIn(8733, 2L);
+		planned.getItems().takeIn(2130, 27L);
+		check("one planned augment keeps one stone and the fee's 20 gemstones, the rest is sold", ColdLife.keep(planned, context).equals(Map.of(8733, 1L, 2130, 20L)));
+		final ColdBot unplanned = bot(46, "Near Woods", 100_000L, 10L, 2L, 5000);
+		unplanned.setGear("weapon:100,chest:20");
+		unplanned.getItems().takeIn(2130, 27L);
+		unplanned.getItems().takeIn(8762, 3L);
+		check("no usable stone, no plan: it keeps none of the gemstones or stones", ColdLife.keep(unplanned, context).isEmpty());
+		stock.put(2130, 30L);
+		ColdLife.augmentWeapon(buyer, smithy, context, buyLog);
+		check("it buys the 15 gemstones it lacks (50 each) and augments", (buyer.getAugWeapon() == 100) && (buyer.getAdena() == (100_000L - 750L)) && (stock.get(2130) == 15L) && buyer.getItems().held().isEmpty());
+
+		// A bot that cannot pay for the missing gemstones does not buy them.
+		final ColdBot poor = bot(46, "Near Woods", 400L, 10L, 2L, 5000);
+		poor.setGear("weapon:100,chest:20");
+		poor.getItems().takeIn(8723, 1L);
+		ColdLife.augmentWeapon(poor, smithy, context, new ArrayList<>());
+		check("without the adena for the fee it buys nothing", (poor.getAugId() == 0) && (poor.getAdena() == 400L) && (stock.get(2130) == 15L));
+
+		// A weapon about to be replaced (the next grade opens in 2 levels) is not augmented; a shadow weapon never is.
+		final ColdBot soon = bot(50, "Near Woods", 100_000L, 10L, 2L, 5000);
+		soon.setGear("weapon:100,chest:20");
+		soon.getItems().takeIn(8723, 1L);
+		soon.getItems().takeIn(2130, 20L);
+		ColdLife.augmentWeapon(soon, smithy, context, new ArrayList<>());
+		check("a weapon it is about to outgrow is left alone", soon.getAugId() == 0);
+		final ColdBot shadow = bot(46, "Near Woods", 100_000L, 10L, 2L, 5000);
+		shadow.setGear("weapon:102,chest:20");
+		shadow.getItems().takeIn(8723, 1L);
+		shadow.getItems().takeIn(2130, 20L);
+		ColdLife.augmentWeapon(shadow, smithy, context, new ArrayList<>());
+		check("a shadow weapon is never augmented, and its stone is not kept", (shadow.getAugId() == 0) && !ColdLife.keep(shadow, context).containsKey(8723));
+
+		// A stone above its level goes to the trader like other loot; a top weapon at the top grade is kept for good.
+		final ColdBot low = bot(46, "Near Woods", 100_000L, 10L, 2L, 5000);
+		low.setGear("weapon:100,chest:20");
+		low.getItems().takeIn(8762, 1L);
+		check("a stone its level cannot use is not kept", !ColdLife.keep(low, context).containsKey(8762));
+		final ColdBot top = bot(80, "Near Woods", 100_000L, 10L, 2L, 5000);
+		top.setGear("weapon:101,chest:20");
+		top.getItems().takeIn(8762, 1L);
+		top.getItems().takeIn(2131, 25L);
+		ColdLife.augmentWeapon(top, smithy, context, new ArrayList<>());
+		check("an S weapon takes the S fee in C gemstones", (top.getAugWeapon() == 101) && top.getItems().held().isEmpty());
 	}
 
 	private static void check(String label, boolean condition)

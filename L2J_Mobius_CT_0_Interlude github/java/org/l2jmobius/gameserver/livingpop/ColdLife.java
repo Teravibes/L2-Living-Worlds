@@ -321,6 +321,12 @@ public final class ColdLife
 		{
 			return GearRules.NO_TABLE;
 		}
+
+		/** @return the server's augmentation rules, or null when bots do not augment (no item data) */
+		default Augments.Rules augments()
+		{
+			return null;
+		}
 	}
 
 	/**
@@ -363,9 +369,16 @@ public final class ColdLife
 	 * @param quests the class quests the quest runner walks (ColdQuest), or null for the flat quest timer only
 	 * @param maxLevel the highest level a bot reaches (a quest's experience stops there; the shorter constructors leave it open)
 	 * @param starterQuests the starter quests bots take (QuestBook), or null when they take none
+	 * @param hennas the henna list for the Symbol Maker errand, or null when bots wear no hennas
 	 */
-	public record Context(ZoneCatalog catalog, SupplyPlanner.Params supply, Params travel, PriceBook priceBook, Map<String, Integer> occupancy, Random random, ColdRisk.Params risk, IntToLongFunction expToNext, long[] classQuestMs, SkillBook skills, GearShop gear, ZoneCombat combat, Workshop workshop, Storage storage, ColdQuest.Data quests, int maxLevel, Quests starterQuests)
+	public record Context(ZoneCatalog catalog, SupplyPlanner.Params supply, Params travel, PriceBook priceBook, Map<String, Integer> occupancy, Random random, ColdRisk.Params risk, IntToLongFunction expToNext, long[] classQuestMs, SkillBook skills, GearShop gear, ZoneCombat combat, Workshop workshop, Storage storage, ColdQuest.Data quests, int maxLevel, Quests starterQuests, BotHennas.Book hennas)
 	{
+		public Context(ZoneCatalog catalog, SupplyPlanner.Params supply, Params travel, PriceBook priceBook, Map<String, Integer> occupancy, Random random, ColdRisk.Params risk, IntToLongFunction expToNext, long[] classQuestMs, SkillBook skills, GearShop gear, ZoneCombat combat, Workshop workshop, Storage storage, ColdQuest.Data quests, int maxLevel, Quests starterQuests)
+		{
+			this(catalog, supply, travel, priceBook, occupancy, random, risk, expToNext, classQuestMs, skills, gear, combat, workshop, storage, quests, maxLevel, starterQuests, null);
+		}
+
+
 		public Context(ZoneCatalog catalog, SupplyPlanner.Params supply, Params travel, PriceBook priceBook, Map<String, Integer> occupancy, Random random, ColdRisk.Params risk, IntToLongFunction expToNext, long[] classQuestMs, SkillBook skills, GearShop gear, ZoneCombat combat, Workshop workshop, Storage storage, ColdQuest.Data quests, int maxLevel)
 		{
 			this(catalog, supply, travel, priceBook, occupancy, random, risk, expToNext, classQuestMs, skills, gear, combat, workshop, storage, quests, maxLevel, null);
@@ -422,6 +435,57 @@ public final class ColdLife
 		}
 	}
 
+	/**
+	 * The castle manor as the manager reads it from the server (CastleManorManager): the seeds a castle sells, the crops it buys and what is left of
+	 * each, and the monsters of a zone. Null (no manor) keeps bots off manor work; a test stubs it.
+	 */
+	public interface Manor
+	{
+		/** @return the castle whose land the zone lies on, 0 for none */
+		int castleOfZone(String zone);
+
+		/** @return the castle whose land the town stands on, 0 for none */
+		int castleOfTown(String town);
+
+		/** @return the castle's name, for the decision log */
+		String castleName(int castle);
+
+		/** @return the zone's monsters */
+		List<ManorPlanner.Mob> mobs(String zone);
+
+		/** @return whether the item is a seed of any castle */
+		boolean isSeed(int itemId);
+
+		/** @return every seed the castle grows, with the price and amount the manager has now (amount 0 when he has none) */
+		List<ManorPlanner.Seed> seeds(int castle);
+
+		/** @return what the castle's manager buys now, by crop */
+		Map<Integer, ManorPlanner.Procure> procures(int castle);
+
+		/** @return the server's manor drop rate */
+		int rate();
+
+		/** @return what a vendor pays for one of an item */
+		long vendorPrice(int itemId);
+
+		/** @return what a Harvester costs */
+		long harvesterPrice();
+
+		/** @return seeds bought from the manager's stock for the listed price (the castle's treasury is paid), fewer or none when he has fewer */
+		long buySeeds(int castle, int seedId, long count);
+
+		/** @return {reward item, how many, crops taken} the manager paid for the crops, taking them off his list ({0, 0, 0} when he took none) */
+		long[] sellCrops(int castle, int cropId, long count);
+	}
+
+	private static volatile Manor _manor; // null: bots do no manor work
+
+	/** @param manor the manor bots sow for, or null for none */
+	public static void setManor(Manor manor)
+	{
+		_manor = manor;
+	}
+
 	/** How bots keep their items by id: the item facts and the slots of their bag and warehouse. */
 	public interface Storage
 	{
@@ -444,6 +508,12 @@ public final class ColdLife
 		default long loadLimit(ColdBot bot)
 		{
 			return Long.MAX_VALUE;
+		}
+
+		/** @return what fishing gives on this server (openings, the guild's exchange, its expansion skills), or null when not loaded */
+		default FishRewards.Data fishRewards()
+		{
+			return null;
 		}
 
 		/** @return the share of its bag's slots or weight (0 to 1) at which a bot heads to town to empty it */
@@ -499,6 +569,16 @@ public final class ColdLife
 		default long buyStock(ColdBot bot, String town, int itemId, long count)
 		{
 			return 0L;
+		}
+
+		/**
+		 * A bot buys a piece other bots sold the town's trader, the first of these it finds there, at the stores' price (paid out of
+		 * the economy: the trader paid for it once).
+		 * @return the item it bought, 0 when none was there or it could not pay
+		 */
+		default int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds)
+		{
+			return 0;
 		}
 
 		/**
@@ -571,6 +651,12 @@ public final class ColdLife
 		default boolean buyUsed(ColdBot bot, String town, int itemId, long price)
 		{
 			return false;
+		}
+
+		/** @return how many of an item the town's trader holds that no player's request has set aside (what a bot can buy of it) */
+		default long stocked(String town, int itemId)
+		{
+			return 0L;
 		}
 
 		/**
@@ -949,6 +1035,26 @@ public final class ColdLife
 	/** Whether bots open private stores while they sit in town (module.ini PrivateStores). */
 	private static volatile boolean _privateStores = true;
 
+	/** Whether a bot's character bears Zariche or Akamanah (set by the manager; nobody does in a test unless it says so). */
+	private static volatile java.util.function.Predicate<ColdBot> _cursedBearer = bot -> false;
+
+	/** @param bearer tells whether a bot's character bears a cursed weapon (LivingPopulationManager.holdsCursed) */
+	public static void setCursedBearer(java.util.function.Predicate<ColdBot> bearer)
+	{
+		_cursedBearer = (bearer == null) ? (bot -> false) : bearer;
+	}
+
+	/**
+	 * A bearer of Zariche or Akamanah lives in the field: it goes to town only for an errand it needs (supplies, gear, its class), takes no
+	 * off-hours or AFK break there and leaves as soon as its errands are done (Nick, 2026-11-12). It hunts players and bots while hot (PhantomManager).
+	 * @param bot the bot
+	 * @return whether it bears one
+	 */
+	static boolean bearsCursed(ColdBot bot)
+	{
+		return _cursedBearer.test(bot);
+	}
+
 	/** Whether an idle live crafter opens a dwarven manufacture store (module.ini ManufactureStores; PrivateStores must be on too). */
 	private static volatile boolean _manufactureStores = true;
 
@@ -1171,6 +1277,13 @@ public final class ColdLife
 			finishMammon(bot, context, events); // he despawned or moved on while it walked: it stops and hunts
 			return;
 		}
+		if (AFK.equals(activity) && !leg.done(now) && bearsCursed(bot))
+		{
+			// It took up a cursed weapon (or was AFK when this rule came in): no more break in town, back to the field.
+			events.add(new DecisionLog.Event(null, "Cuts its break short: it bears a cursed weapon and heads back to the field"));
+			leaveTown(bot, now, context, events);
+			return;
+		}
 		if (!leg.done(now))
 		{
 			return;
@@ -1230,6 +1343,7 @@ public final class ColdLife
 					bot.setActivity(HUNTING);
 					break;
 				}
+				ClanHooks.recovered(bot, town.name(), now); // in its clan's hall it leaves with the hall's support buffs
 				events.add(new DecisionLog.Event(null, "Back on its feet in " + town.name() + ". Heading to the shops"));
 				startErrands(bot, now, context);
 				break;
@@ -1402,7 +1516,7 @@ public final class ColdLife
 	 */
 	public static boolean classChangePending(ColdBot bot, Context life)
 	{
-		return (life.classQuestMs() != null) && ((bot.getQuest() != null) || ClassPath.due(bot.getClassId(), bot.getLevel()));
+		return (life.classQuestMs() != null) && ((bot.getQuest() != null) || (!bot.isOnSub() && ClassPath.due(bot.getClassId(), bot.getLevel())));
 	}
 
 	/**
@@ -1663,7 +1777,7 @@ public final class ColdLife
 		}
 
 		// Its off-hours (DowntimePercent): a hunter that has nothing else in town goes there anyway and hangs out (see finishErrands).
-		final long offUntil = (bot.getParty() == 0L) ? offDutyUntil(bot.getId(), now) : 0L;
+		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot)) ? offDutyUntil(bot.getId(), now) : 0L; // a cursed weapon's bearer takes no off-hours
 		final boolean offTrip = (offUntil - now) >= DOWNTIME_TRIP_MIN_MS; // a window nearly over is not worth a scroll or a fee
 		if (((plan.chosen().goal() == GoalPlanner.Goal.HUNT) && !offTrip) || (town == null))
 		{
@@ -1946,7 +2060,7 @@ public final class ColdLife
 		moveTo(bot, town.arrival());
 		bot.setTown(town.name());
 		bot.setActivity(DEAD);
-		bot.setLeg(TravelLeg.stay(town.arrival(), now, risk.recoverMs()));
+		bot.setLeg(TravelLeg.stay(town.arrival(), now, ClanHooks.recoverMs(bot, town.name(), risk.recoverMs())));
 		return true;
 	}
 
@@ -2081,7 +2195,7 @@ public final class ColdLife
 		moveTo(bot, town.arrival());
 		bot.setTown(town.name());
 		bot.setActivity(DEAD);
-		bot.setLeg(TravelLeg.stay(town.arrival(), now, context.risk().recoverMs()));
+		bot.setLeg(TravelLeg.stay(town.arrival(), now, ClanHooks.recoverMs(bot, town.name(), context.risk().recoverMs())));
 	}
 
 	/**
@@ -2120,7 +2234,7 @@ public final class ColdLife
 		moveTo(bot, where);
 		bot.setTown(town.name());
 		bot.setActivity(DEAD);
-		bot.setLeg(TravelLeg.stay(where, now, risk.recoverMs()));
+		bot.setLeg(TravelLeg.stay(where, now, ClanHooks.recoverMs(bot, town.name(), risk.recoverMs())));
 		return town;
 	}
 
@@ -2165,7 +2279,7 @@ public final class ColdLife
 		// change again before anything else: the quest may have fallen due while it was away from hunting.
 		progressClassQuest(bot, now, context, events);
 		progressPetQuest(bot, context, events);
-		progressSideQuest(bot, now, context, events);
+		progressSideQuest(bot, now, context, events, true);
 
 		// Quests given here: hand in what is ready and take new ones, before the shopping (a reward may be potions or shots).
 		townQuests(bot, town, context, events);
@@ -2222,6 +2336,11 @@ public final class ColdLife
 		if (_bridgeWeapon || !saving)
 		{
 			shopGear(bot, town, context, events, now, saving);
+			if (!saving) // the quest's adena and its stop-gap weapon come first: no dyes, and no augment on a weapon it means to replace
+			{
+				shopHennas(bot, town, context, events); // with what the gear left
+				augmentWeapon(bot, town, context, events);
+			}
 		}
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless
 		sellOldArrows(bot, town, context, events); // and a new bow its arrows
@@ -2244,7 +2363,7 @@ public final class ColdLife
 
 		// Now and then a break before heading out, like a player stepping away from the keyboard. Not every visit.
 		final Params travel = context.travel();
-		if ((travel.afkChancePercent() > 0) && (context.random().nextInt(100) < travel.afkChancePercent()))
+		if ((travel.afkChancePercent() > 0) && !bearsCursed(bot) && (context.random().nextInt(100) < travel.afkChancePercent()))
 		{
 			final long span = Math.max(0L, travel.afkMaxMs() - travel.afkMinMs());
 			final long afk = travel.afkMinMs() + ((span > 0) ? (long) (context.random().nextDouble() * span) : 0L);
@@ -2313,6 +2432,7 @@ public final class ColdLife
 		}
 		buyArrows(bot, town, context, events, hold);
 		buyCrystals(bot, town, context, events, hold);
+		shopAtManor(bot, town, context, events, hold);
 		readRecovery(bot, town, context, events, hold);
 	}
 
@@ -2384,6 +2504,183 @@ public final class ColdLife
 			bot.getItems().takeIn(crystal, count);
 			EconomyLedger.get().money(EconomyLedger.Flow.SUPPLIES, bot, town.name(), cost);
 			events.add(new DecisionLog.Event(null, "Bought " + DecisionLog.num(count) + " " + (org.l2jmobius.gameserver.managers.PhantomServitorRules.isCrystal(crystal) ? "crystals" : "skill reagents") + " (item " + crystal + ") in " + town.name() + " for " + DecisionLog.num(cost) + " adena"));
+		}
+	}
+
+	/**
+	 * The manor work that pays this bot in the zone it hunts, weighed against the kills its casts cost (the potion planner's rule, {@link ManorPlanner}).
+	 * @param buying true: among the seeds the castle's manager has in stock, to buy; false: among the seeds it holds, to sow
+	 * @return the plan, or null when it does no manor work (no manor, in a party, no zone or no earnings to weigh against yet, nothing pays)
+	 */
+	static ManorPlanner.Plan manorPlan(ColdBot bot, boolean buying)
+	{
+		final Manor manor = _manor;
+		if ((manor == null) || (bot.getZone() == null) || (bot.getParty() != 0L) || (bot.getKillRate() <= 0.0) || (bot.getIncomeRate() <= 0.0))
+		{
+			return null;
+		}
+		final int castle = manor.castleOfZone(bot.getZone());
+		if (castle <= 0)
+		{
+			return null;
+		}
+		final List<ManorPlanner.Seed> offered = new ArrayList<>();
+		for (ManorPlanner.Seed seed : manor.seeds(castle))
+		{
+			if (buying ? (seed.amount() > 0L) : (bot.getItems().carried().getOrDefault(seed.seedId(), 0L) > 0L))
+			{
+				offered.add(seed);
+			}
+		}
+		if (offered.isEmpty())
+		{
+			return null;
+		}
+		final double valuePerKill = (bot.getIncomeRate() / (bot.getKillRate() * 60.0)) * (1.0 + POTION_EXP_WEIGHT); // income and kills both come from the same (sowing) span, so the ratio is per kill
+		return ManorPlanner.choose(offered, manor.procures(castle), manor::vendorPrice, manor.mobs(bot.getZone()), bot.getLevel(), manor.rate(), unsownRate(bot), valuePerKill);
+	}
+
+	/** @return the bot's kills a minute without the time sowing takes: its stored rate (measured while sowing) over its manor share */
+	public static double unsownRate(ColdBot bot)
+	{
+		return bot.getKillRate() / Math.max(1e-9, bot.getManorShare());
+	}
+
+	/**
+	 * @param killsPerMinute the bot's kills a minute without manor work (never a rate already cut by sowing)
+	 * @param minutes the span's length
+	 * @return the share of its hunting time it keeps while it sows and harvests, 1 when it does no manor work or holds no seeds; also kept on the bot
+	 *         so the rate stored from the span can be put back without it
+	 */
+	public static double manorTimeShare(ColdBot bot, double killsPerMinute, double minutes)
+	{
+		final ManorPlanner.Plan plan = manorPlan(bot, false);
+		final double share = ManorPlanner.timeShare(plan, (plan == null) ? 0L : bot.getItems().carried().getOrDefault(plan.seed().seedId(), 0L), killsPerMinute, minutes);
+		bot.setManorShare(share);
+		return share;
+	}
+
+	/**
+	 * A cold bot's kills in a span: it sows its seeds on the monsters where that pays, harvests them, and puts the crops in its bag. The seeds it
+	 * holds limit the sows; the expected crops are rounded by chance. A bot that does no manor work (see {@link #manorPlan}) does nothing.
+	 * @param kills the kills of its span
+	 */
+	public static void sowAndHarvest(ColdBot bot, double kills, Context context, List<DecisionLog.Event> events)
+	{
+		final ManorPlanner.Plan plan = (kills > 0.0) ? manorPlan(bot, false) : null;
+		final Storage storage = context.storage();
+		if ((plan == null) || (storage == null))
+		{
+			return;
+		}
+		final int seedId = plan.seed().seedId();
+		final long sows = Math.min(bot.getItems().carried().getOrDefault(seedId, 0L), roundBy(kills * plan.sown(), context.random()));
+		if (sows <= 0L)
+		{
+			return;
+		}
+		final long crops = roundBy(sows * plan.cropsPerSow(), context.random());
+		bot.getItems().remove(seedId, sows);
+		if (crops > 0L)
+		{
+			pickUp(bot, Map.of(plan.seed().cropId(), crops), context, events);
+		}
+		events.add(new DecisionLog.Event(null, "Sowed " + DecisionLog.num(sows) + " seeds of " + describe(Map.of(seedId, 1L), storage) + " on its kills in " + bot.getZone() + " and harvested " + DecisionLog.num(crops) + " crops"));
+	}
+
+	/** @return the count rounded down or up by chance, so the expected value is kept */
+	private static long roundBy(double value, Random random)
+	{
+		final long whole = (long) Math.floor(Math.max(0.0, value));
+		return whole + ((random.nextDouble() < (value - whole)) ? 1L : 0L);
+	}
+
+	/**
+	 * In a town of the castle whose land it hunts, a bot that manor work pays buys the seeds of the zone's monsters from the castle's manager (the real
+	 * stock and price, taken off his list and paid to the castle's treasury) for the same minutes of stock as its shots, and a Harvester once. It buys
+	 * nothing it cannot pay above its reserve.
+	 * shortcut: it plans for the zone it hunts now; if it moves to another castle's land the seeds wait or are not used.
+	 */
+	private static void shopAtManor(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events, long hold)
+	{
+		final Manor manor = _manor;
+		final Storage storage = context.storage();
+		if ((manor == null) || (storage == null) || (bot.getZone() == null))
+		{
+			return;
+		}
+		final int castle = manor.castleOfTown(town.name());
+		if ((castle <= 0) || (castle != manor.castleOfZone(bot.getZone())))
+		{
+			return;
+		}
+		final ManorPlanner.Plan plan = manorPlan(bot, true);
+		if (plan == null)
+		{
+			return;
+		}
+		final int seedId = plan.seed().seedId();
+		final long price = Math.max(1L, plan.seed().price());
+		final long wanted = (long) Math.ceil(plan.sown() * bot.getKillRate() * context.supply().soulshotStockMinutes()) - bot.getItems().carried().getOrDefault(seedId, 0L);
+		final long harvester = (bot.getItems().carried().getOrDefault(ManorPlanner.HARVESTER, 0L) > 0L) ? 0L : Math.max(1L, manor.harvesterPrice());
+		final long spendable = Math.max(0L, SupplyPlanner.spendable(bot.getAdena(), SupplyPlanner.reserve(bot.getLevel(), bot.getAdena(), context.supply())) - hold);
+		final long count = Math.min(wanted, (spendable - harvester) / price);
+		if (count <= 0L)
+		{
+			return;
+		}
+		final long bought = manor.buySeeds(castle, seedId, count);
+		if (bought <= 0L)
+		{
+			return;
+		}
+		final long cost = bought * price;
+		bot.setAdena(Math.max(0L, bot.getAdena() - cost - harvester));
+		bot.getItems().takeIn(seedId, bought);
+		if (harvester > 0L)
+		{
+			bot.getItems().takeIn(ManorPlanner.HARVESTER, 1L);
+		}
+		EconomyLedger.get().money(EconomyLedger.Flow.SUPPLIES, bot, town.name(), cost + harvester);
+		events.add(new DecisionLog.Event(null, "Bought " + DecisionLog.num(bought) + " seeds of " + describe(Map.of(seedId, 1L), storage) + " for zone " + bot.getZone() + " from the " + manor.castleName(castle) + " manor for " + DecisionLog.num(cost) + " adena" + ((harvester > 0L) ? (" and a Harvester for " + DecisionLog.num(harvester)) : "")));
+	}
+
+	/**
+	 * In a town, a bot sells the crops it holds to the castle manager under his list: what he still takes, at his price, in his reward items (which
+	 * the vendor sale after this turns into adena). The rest of the crops go to the vendor with its other loot.
+	 */
+	private static void sellCrops(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final Manor manor = _manor;
+		final Storage storage = context.storage();
+		final int castle = (manor == null) ? 0 : manor.castleOfTown(town.name());
+		if ((castle <= 0) || (storage == null) || bot.getItems().isEmpty())
+		{
+			return;
+		}
+		final Map<Integer, ManorPlanner.Procure> procures = manor.procures(castle);
+		for (Map.Entry<Integer, Long> held : new TreeMap<>(bot.getItems().carried()).entrySet())
+		{
+			final ManorPlanner.Sale sale = ManorPlanner.sell(held.getValue(), procures.get(held.getKey()), manor.vendorPrice(held.getKey()));
+			if (sale.crops() <= 0L)
+			{
+				continue;
+			}
+			if (!bot.getItems().remove(held.getKey(), sale.crops()))
+			{
+				continue; // the crops leave the bag first: nothing is paid for crops it no longer holds
+			}
+			final long[] paid = manor.sellCrops(castle, held.getKey(), sale.crops());
+			if (paid[2] < sale.crops())
+			{
+				bot.getItems().takeIn(held.getKey(), sale.crops() - paid[2]); // what the manager did not take comes back
+			}
+			if (paid[1] <= 0L)
+			{
+				continue;
+			}
+			bot.getItems().takeIn((int) paid[0], paid[1]);
+			events.add(new DecisionLog.Event(null, "Sold " + DecisionLog.num(paid[2]) + " crops (" + describe(Map.of(held.getKey(), 1L), storage) + ") to the " + manor.castleName(castle) + " manor for " + describe(Map.of((int) paid[0], paid[1]), storage) + ", about " + DecisionLog.num(paid[1] * manor.vendorPrice((int) paid[0])) + " adena"));
 		}
 	}
 
@@ -2815,6 +3112,10 @@ public final class ColdLife
 		if (RAIDING.equals(bot.getActivity()) || SIEGING.equals(bot.getActivity()) || CLAN_QUEST.equals(bot.getActivity()) || FESTIVAL.equals(bot.getActivity()))
 		{
 			return true; // a raid party, a sieging clan, a clan on its quest or a festival party is cold from start to end
+		}
+		if (bot.isOnSub())
+		{
+			return true; // shortcut: a bot playing its subclass stays cold (the live character has no subclass set up); upgrade with Player subclass sync
 		}
 		final ColdQuest.Task hunt = (context == null) ? null : questHunt(bot, context);
 		if ((hunt != null) && isHunting(bot.getActivity()) && questOnSpot(hunt, context.catalog()))
@@ -3435,7 +3736,7 @@ public final class ColdLife
 		if (quest == null)
 		{
 			// On its way to a pet quest NPC it finishes that stop first: a class change set now would be taken at that NPC's town.
-			if (!ClassPath.due(bot.getClassId(), bot.getLevel()) || CLASS_MASTER.equals(bot.getActivity()))
+			if (bot.isOnSub() || !ClassPath.due(bot.getClassId(), bot.getLevel()) || CLASS_MASTER.equals(bot.getActivity())) // a subclass takes no class change
 			{
 				return;
 			}
@@ -4075,6 +4376,10 @@ public final class ColdLife
 		final ColdQuest.Task step = questVisit(bot, context);
 		if (step != null)
 		{
+			if (waitsForFateWeapon(bot, town, context, events))
+			{
+				return false; // no trip to Reorin without the weapon: it hunts, its crafter order is posted (wishFor) and picked up (takeFateWeapon)
+			}
 			return (questCost(bot, context) <= bot.getAdena()) && visitQuestNpc(bot, town, step, now, context, events); // it waits until it can pay what the NPC is handed
 		}
 		final ClassPath.Quest quest = bot.getQuest();
@@ -4219,6 +4524,506 @@ public final class ColdLife
 		return (bot.getPetRun() != null) && !PET_DONE.equals(bot.getPetRun());
 	}
 
+	/** The noblesse path's quests: Fate's Whisper and Mimir's Elixir open subclasses, the four Possessor quests make a noble. */
+	public static final int Q_FATE = 234;
+	public static final int Q_MIMIR = 235;
+	/** Q373 Supplier of Reagents as two path quests: the Pure Silver Q235 needs, and the Lunargent and Hellfire Oil Q241 needs. */
+	public static final int Q_PURE_SILVER = 37301;
+	public static final int Q_REAGENTS = 37302;
+	public static final int Q_NOBLESSE = 247;
+	/** The Possessor quests and the subclass level each starts at. */
+	private static final int[][] POSSESSOR =
+	{
+		{
+			241,
+			50
+		},
+		{
+			242,
+			60
+		},
+		{
+			246,
+			65
+		},
+		{
+			247,
+			75
+		}
+	};
+	private static final int PURE_SILVER = 6320;
+	private static final int LUNARGENT = 6029;
+	private static final int HELLFIRE_OIL = 6033;
+
+	private static volatile boolean _noblessePath = true;
+	private static volatile boolean _subclassWithoutQuests;
+	private static volatile boolean _subclassesAllowed = true;
+	private static volatile java.util.function.IntPredicate _siegeSoon = clanId -> false;
+
+	/** @param soon clan id to whether its castle siege (attacking or defending) is on or starts soon: its members on a subclass play their main class for it */
+	public static void setSiegeSoon(java.util.function.IntPredicate soon)
+	{
+		_siegeSoon = (soon == null) ? (clanId -> false) : soon;
+	}
+
+	/** @return whether something more valuable than levelling its subclass wants its main class now: its clan's siege (a raid takes it on its own, RaidDirector) */
+	private static boolean mainWanted(ColdBot bot)
+	{
+		return (bot.getClanId() != 0) && _siegeSoon.test((int) bot.getClanId());
+	}
+
+	/**
+	 * What the gear its subclass lacks costs: the C grade pieces (and D bridges) the gear milestone fills from the town's shops at the subclass's level
+	 * ({@link LivingGear#fillGaps}), so a bot never takes or plays a subclass it would level weaponless.
+	 * @param subClass the subclass
+	 * @param level its level
+	 * @param gear what it wears (LivingGear text), null or empty for nothing
+	 * @return the adena, 0 without gear kept per slot, {@link Long#MAX_VALUE} when no shop in the town sells it a weapon
+	 */
+	static long subGearCost(ColdBot bot, int subClass, int level, String gear, Context context)
+	{
+		final GearShop shop = context.gear();
+		final Town town = context.catalog().town(bot.getTown());
+		if ((shop == null) || (town == null) || (bot.getGear() == null))
+		{
+			return 0L;
+		}
+		final Map<LivingGear.Slot, Integer> worn = ((gear == null) || gear.isEmpty()) ? new EnumMap<>(LivingGear.Slot.class) : LivingGear.decode(gear);
+		final Map<LivingGear.Slot, Integer> filled = (worn == null) ? new EnumMap<>(LivingGear.Slot.class) : worn;
+		long cost = 0L;
+		for (LivingGear.Change change : LivingGear.fillGaps(filled, fitOf(shop, subClass, bot.getId(), level), level, Long.MAX_VALUE, offersIn(shop, town, bot.getId()), shop.items(), Set.of()))
+		{
+			cost += change.price();
+		}
+		return filled.containsKey(LivingGear.Slot.WEAPON) ? cost : Long.MAX_VALUE;
+	}
+
+	/**
+	 * @return whether its subclass has a weapon to go back to (its own, or one it can buy now): the gear it bought for its subclass is kept with it, so
+	 *         only a weapon lost meanwhile (a shadow weapon worn out) holds it on its main class
+	 */
+	private static boolean subArmed(ColdBot bot, ColdBot.ClassRecord sub, Context context)
+	{
+		final Map<LivingGear.Slot, Integer> worn = (sub.gear() == null) ? null : LivingGear.decode(sub.gear());
+		return ((worn != null) && worn.containsKey(LivingGear.Slot.WEAPON)) || subGearAffordable(bot, sub.classId(), sub.level(), sub.gear(), context);
+	}
+
+	/** @return whether it can buy the gear its subclass lacks (see {@link #subGearCost}) */
+	private static boolean subGearAffordable(ColdBot bot, int subClass, int level, String gear, Context context)
+	{
+		final long cost = subGearCost(bot, subClass, level, gear, context);
+		return (cost == 0L) || ((cost != Long.MAX_VALUE) && (cost <= upgradeBudget(bot, bot.getAdena(), context)));
+	}
+
+	/**
+	 * @return whether a bot on its subclass may be taken to a raid on its main class instead (RaidDirector): not a noble (it plays its main class
+	 *         anyway), not live, and with no piece being made for it (it fetches that first)
+	 */
+	public static boolean mayRaidOnMain(ColdBot bot, Context context)
+	{
+		return bot.isOnSub() && !bot.isNoble() && !bot.isHotLock() && noGearOrder(bot, context);
+	}
+
+	/**
+	 * A bot on its subclass was taken to a raid on its main class (RaidDirector switched its row): the switch's bookkeeping. It goes back to its subclass
+	 * at its first town visit after the raid.<br>
+	 * shortcut: it switches where it is, not at a village master (the raid gathers it in town); walk it to one when raids gather at a spot in town.
+	 */
+	public static void onMainForRaid(ColdBot bot, long now, Context context)
+	{
+		afterSwitch(bot, now, context);
+	}
+
+	/** @return whether the bot has no gear order a crafter took: a piece being made for one class is fetched before it plays the other (a mere wish is dropped at the switch) */
+	private static boolean noGearOrder(ColdBot bot, Context context)
+	{
+		final GearOrders.Order order = (context.workshop() == null) ? null : context.workshop().gearOrder(bot.getId());
+		return (order == null) || (order.state() == GearOrders.State.WISH);
+	}
+
+	/**
+	 * Switches the bot's class (not while a crafter makes or holds a piece it ordered: it fetches that first), notes when, reads its gear tier from what the class wears (a row saved before the tier was kept per class), leaves its
+	 * party (made for the other class's level) and forgets the other class's hunting rates.
+	 */
+	private static boolean switchClass(ColdBot bot, long now, Context context)
+	{
+		if (!noGearOrder(bot, context) || !bot.switchClass())
+		{
+			return false;
+		}
+		afterSwitch(bot, now, context);
+		return true;
+	}
+
+	private static void afterSwitch(ColdBot bot, long now, Context context)
+	{
+		bot.setClassSince(now);
+		if (context.workshop() != null)
+		{
+			context.workshop().gearClear(bot.getId()); // a wish for the other class's piece (an order a crafter took is never left behind: noGearOrder)
+		}
+		if ((context.gear() != null) && (bot.getGear() != null))
+		{
+			setGear(bot, gearOf(bot), context.gear());
+		}
+		bot.setParty(0L, 0L);
+		bot.setKillRate(0.0);
+		bot.setSoloKillRate(0.0);
+		bot.setShotsPerKill(0.0);
+		bot.setPotionRate(0.0);
+	}
+
+	/**
+	 * @param on whether bots take a subclass and work toward noblesse (NoblessePath)
+	 * @param withoutQuests whether the server lets a subclass be added without Q234 and Q235 (AltSubClassWithoutQuests)
+	 */
+	public static void setNoblessePath(boolean on, boolean withoutQuests)
+	{
+		setNoblessePath(on, withoutQuests, true);
+	}
+
+	/** @param subclassesAllowed whether the server allows a subclass at all (MaxSubclass above 0) */
+	public static void setNoblessePath(boolean on, boolean withoutQuests, boolean subclassesAllowed)
+	{
+		_noblessePath = on;
+		_subclassWithoutQuests = withoutQuests;
+		_subclassesAllowed = subclassesAllowed;
+	}
+
+	/**
+	 * @return whether the bot's way on its subclass is closed: the path is switched off, the server allows no subclass, or the next Possessor quest is not
+	 *         walked (off in quests.ini) or waits on a raid boss it cannot be sent against; a bot then goes back to (or stays on) its main class
+	 */
+	private static boolean subPathClosed(ColdBot bot, Context context)
+	{
+		if (!_noblessePath || !_subclassesAllowed || (context.quests() == null))
+		{
+			return true;
+		}
+		final boolean raidsUnread = _raidBosses.on() && _raidBosses.levels().isEmpty(); // a start: the raid director has not read its bosses yet, so raids wait
+		for (int[] step : POSSESSOR) // every quest still ahead, so a raid stop no party goes for closes the way before the bot spends on it
+		{
+			if (!bot.questDone(step[0]))
+			{
+				final ColdQuest.Plan plan = context.quests().plan(step[0]);
+				if ((plan == null) || (!raidsUnread && !raidsReachable(plan, Math.max(step[1], bot.isOnSub() ? bot.getLevel() : bot.getSubLevel()))))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The noblesse path, as players walked it (a bot with nothing else under way, in town). On its main class from level 75:
+	 * Fate's Whisper (Q234), the Pure Silver from Q373's urn, Mimir's Elixir (Q235) (all three skipped when the server adds
+	 * subclasses without quests), then Q373's Lunargent and Hellfire Oil for later; then it takes a subclass (Subclasses.pick)
+	 * and plays it. On the subclass, each Possessor quest once the subclass reaches its level (Q241 at 50, Q242 at 60, Q246 at
+	 * 65, Q247 at 75); the last makes it a noble. A noble goes back to its main class and stays there.
+	 * @return whether it did something (took a quest or switched class): no side quest is drawn then
+	 */
+	public static boolean noblessePath(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
+	{
+		return noblessePath(bot, now, context, events, true);
+	}
+
+	/**
+	 * @param inTown whether it is in town (its class changes there only, at the village master: never in the middle of a trip to a zone of its other level)
+	 */
+	public static boolean noblessePath(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean inTown)
+	{
+		if (bot.isHotLock())
+		{
+			return false; // a live bot changes class only cold, so its character never disagrees with its row
+		}
+		if (bot.isOnSub() && !bot.isNoble() && subPathClosed(bot, context))
+		{
+			// The way to noblesse is closed (switched off, a quest taken out, a boss no party goes for): back to its main class, so it is not left on its
+			// subclass (and cold) for good.
+			if (inTown && switchClass(bot, now, context))
+			{
+				events.add(new DecisionLog.Event(null, "Goes back to its main class " + ClassPath.name(bot.getClassId()) + ": the way to noblesse on its subclass is closed"));
+				return true;
+			}
+			return false;
+		}
+		if (bot.isNoble())
+		{
+			if (inTown && bot.isOnSub() && switchClass(bot, now, context))
+			{
+				events.add(new DecisionLog.Event(null, "Goes back to its main class " + ClassPath.name(bot.getClassId()) + " now that it is a noble"));
+				return true;
+			}
+			return false;
+		}
+		if (!_noblessePath)
+		{
+			return false;
+		}
+		if (bot.getSubClass() == 0)
+		{
+			if (!_subclassesAllowed || (bot.getLevel() < Subclasses.MAIN_LEVEL) || (Subclasses.second(bot.getClassId()) < 0) || isCrafter(bot.getClassId()) || subPathClosed(bot, context))
+			{
+				return false; // (no quests toward a subclass the server does not allow, nor one whose way is closed; a crafter stays a crafter)
+			}
+			if (!_subclassWithoutQuests)
+			{
+				if (!bot.questDone(Q_FATE))
+				{
+					return startPathQuest(bot, Q_FATE, context, events);
+				}
+				if (!bot.questDone(Q_MIMIR))
+				{
+					return startPathQuest(bot, held(bot, PURE_SILVER, 1) ? Q_MIMIR : Q_PURE_SILVER, context, events);
+				}
+			}
+			if (!(held(bot, LUNARGENT, 5) && held(bot, HELLFIRE_OIL, 1)) && !bot.questDone(POSSESSOR[0][0]))
+			{
+				return startPathQuest(bot, Q_REAGENTS, context, events); // on the main class, where the reagent grounds suit it
+			}
+			if (!inTown || subPathClosed(bot, context))
+			{
+				return false;
+			}
+			final int sub = Subclasses.pick(bot.getClassId(), bot.getRace(), LivingSupplies.isMystic(bot.getClassId()), Subclasses.healer(ClassPath.gearClass(bot.getClassId(), bot.getId())), bot.getId());
+			if ((sub <= 0) || !subGearAffordable(bot, sub, Subclasses.startLevel(), null, context))
+			{
+				return false; // it farms on its main class until it can buy its subclass's C grade gear: it never levels a class weaponless
+			}
+			if (!bot.addSubClass(sub))
+			{
+				return false;
+			}
+			bot.setClassSince(now);
+			events.add(new DecisionLog.Event(null, "Takes the subclass " + ClassPath.name(sub) + " at the village master and plays it from level " + Subclasses.startLevel()));
+			return true;
+		}
+		if (!bot.isOnSub())
+		{
+			// Back on its main class (for a raid, a siege, or after a restart): it levels its subclass again once nothing more valuable wants its main class.
+			final ColdBot.ClassRecord other = bot.otherClass();
+			if (inTown && !mainWanted(bot) && !subPathClosed(bot, context) && (other != null) && subArmed(bot, other, context) && switchClass(bot, now, context))
+			{
+				events.add(new DecisionLog.Event(null, "Switches to its subclass " + ClassPath.name(bot.getClassId()) + " to level it toward noblesse: nothing needs its main class now"));
+				return true;
+			}
+			return false;
+		}
+		if (mainWanted(bot))
+		{
+			// Its clan's siege needs it on its main class: no new Possessor quest, it switches at its next town visit and comes back after.
+			if (inTown && switchClass(bot, now, context))
+			{
+				events.add(new DecisionLog.Event(null, "Switches to its main class " + ClassPath.name(bot.getClassId()) + " for its clan's siege, then back to its subclass"));
+				return true;
+			}
+			return false;
+		}
+		for (int[] step : POSSESSOR)
+		{
+			if (bot.questDone(step[0]))
+			{
+				continue;
+			}
+			if (bot.getLevel() < step[1])
+			{
+				return false; // it levels its subclass first
+			}
+			if ((step[0] == POSSESSOR[0][0]) && !(held(bot, LUNARGENT, 5) && held(bot, HELLFIRE_OIL, 1)))
+			{
+				return startPathQuest(bot, Q_REAGENTS, context, events);
+			}
+			return startPathQuest(bot, step[0], context, events);
+		}
+		return false;
+	}
+
+	private static final int STAR_OF_DESTINY = 5011;
+
+	/** @return the items the noblesse path keeps for a quest still ahead (item id to how many) */
+	private static Map<Integer, Long> pathItems(ColdBot bot)
+	{
+		if (!_noblessePath || bot.isNoble())
+		{
+			return Map.of();
+		}
+		final Map<Integer, Long> items = new HashMap<>();
+		if (!bot.questDone(Q_MIMIR))
+		{
+			items.put(PURE_SILVER, 1L);
+			items.put(STAR_OF_DESTINY, 1L);
+		}
+		if (!bot.questDone(POSSESSOR[0][0]))
+		{
+			items.put(LUNARGENT, 5L);
+			items.put(HELLFIRE_OIL, 1L);
+		}
+		return items;
+	}
+
+	/** @return whether the bot holds that many of an item */
+	private static boolean held(ColdBot bot, int itemId, long count)
+	{
+		return bot.getItems().held().getOrDefault(itemId, 0L) >= count;
+	}
+
+	/** Starts a quest of the noblesse path when it is walked, the bot can pay for it and reach its raids. @return whether it did */
+	private static boolean startPathQuest(ColdBot bot, int quest, Context context, List<DecisionLog.Event> events)
+	{
+		final ColdQuest.Plan plan = context.quests().plan(quest);
+		final long sink = ((quest == Q_FATE) && _fateWeaponSink) ? FATE_WEAPON_PRICE : 0L; // Q234WeaponSink: the weapon's price at the last stop
+		if ((plan == null) || ((context.quests().totalCost(quest) + sink) > bot.getAdena()) || !raidsReachable(plan, bot.getLevel()))
+		{
+			return false; // it hunts and comes back to it
+		}
+		final ColdQuest.State state = new ColdQuest.State(List.of(quest), 0, new HashMap<>());
+		bot.setSideRun(state.encode());
+		events.add(new DecisionLog.Event(null, "Takes the quest " + ColdQuest.name(context.quests(), state) + " on its way to noblesse"));
+		return true;
+	}
+
+	/** A side gate the cold step cannot read itself (a clan's level, its leader): the manager answers it from the game. */
+	@FunctionalInterface
+	public interface QuestGates
+	{
+		boolean meets(ColdBot bot, String gate);
+	}
+
+	private static volatile QuestGates _questGates = (bot, gate) -> false;
+
+	/** Q234 Fate's Whisper: its last stop takes one B-grade weapon of this list (the script's WEAPONS, its first choice first). */
+	public static final List<Integer> FATE_WEAPONS = List.of(79, 97, 171, 175, 210, 234, 268, 287, 2626, 7883, 7889, 7893, 7901);
+	/** What Q234's weapon costs with Q234WeaponSink on: the Sword of Damascus's reference price, paid at the stop (no weapon is made). */
+	static final long FATE_WEAPON_PRICE = 13_100_000L;
+	private static volatile boolean _fateWeaponSink;
+	/** The grade of Q234's weapons (B). */
+	private static final int FATE_WEAPON_GRADE = 3;
+
+	/** @param sink Q234WeaponSink: true pays the weapon's price at Q234's last stop instead of handing over a weapon the bot owns */
+	public static void setFateWeaponSink(boolean sink)
+	{
+		_fateWeaponSink = sink;
+	}
+
+	/** @return whether this is Q234's last stop, the one that takes the B-grade weapon */
+	static boolean fateWeaponStep(ColdQuest.State state, ColdQuest.Task step)
+	{
+		return (state != null) && !state.quests().isEmpty() && (state.quests().get(0) == 234) && (step != null) && step.takes().containsKey(FATE_WEAPONS.get(0));
+	}
+
+	/** @return a weapon of Q234's list in its bag or warehouse, 0 for none */
+	public static int heldFateWeapon(ColdBot bot)
+	{
+		final Map<Integer, Long> held = bot.getItems().held();
+		for (int weapon : FATE_WEAPONS)
+		{
+			if (held.getOrDefault(weapon, 0L) > 0L)
+			{
+				return weapon;
+			}
+		}
+		return 0;
+	}
+
+	/** @return whether the bot stands at Q234's last stop without a weapon of the list (it orders one from a crafter) */
+	private static boolean needsFateWeapon(ColdBot bot, Context context)
+	{
+		final ColdQuest.State state = (context.quests() == null) ? null : questState(bot, context);
+		return !_fateWeaponSink && (state != null) && !state.finished() && fateWeaponStep(state, ColdQuest.current(context.quests(), state)) && (heldFateWeapon(bot) == 0);
+	}
+
+	/**
+	 * Before it walks to Q234's last stop without a weapon: one bought second-hand from this town's trader when there is one.
+	 * @return whether it still has none (it does not go to Reorin then)
+	 */
+	private static boolean waitsForFateWeapon(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		if (!needsFateWeapon(bot, context))
+		{
+			return false;
+		}
+		final int bought = ((context.storage() == null) || (town == null)) ? 0 : context.storage().buyFromTrader(bot, town.name(), FATE_WEAPONS);
+		if (bought != 0)
+		{
+			events.add(new DecisionLog.Event(null, "Bought item " + bought + " second-hand in " + town.name() + " for Fate's Whisper"));
+			return false;
+		}
+		return true;
+	}
+
+	/** The clan reputation a clan quest's end gives (the script's range): Q508 for Palibati Queen Themis, Q509 for Daimon the White-Eyed, Q510 for 10 claws at 50 each. */
+	private static final Map<Integer, int[]> QUEST_REPUTATION = Map.of(508, new int[] { 65, 100 }, 509, new int[] { 180, 215 }, 510, new int[] { 500, 500 });
+	private static volatile java.util.function.ObjIntConsumer<ColdBot> _clanReputation = (bot, points) -> {};
+
+	/** @return the clan reputation the end of this quest gives (the script's range, rolled), 0 for a quest that gives none */
+	public static int questReputation(int quest, Random random)
+	{
+		final int[] range = QUEST_REPUTATION.get(quest);
+		return (range == null) ? 0 : (range[0] + random.nextInt((range[1] - range[0]) + 1));
+	}
+
+	/** @param reputation how the game adds clan reputation to a bot's clan (LivingClans.addQuestReputation), or null for none */
+	public static void setClanReputation(java.util.function.ObjIntConsumer<ColdBot> reputation)
+	{
+		_clanReputation = (reputation == null) ? ((bot, points) -> {}) : reputation;
+	}
+
+	/** @param gates how the game answers the gates the cold step cannot read (null: none is met) */
+	public static void setQuestGates(QuestGates gates)
+	{
+		_questGates = (gates == null) ? ((bot, gate) -> false) : gates;
+	}
+
+	/**
+	 * @return whether a bot meets one side gate of a quest: {@code item:ID} or {@code item:IDxN} when it holds that many,
+	 *         {@code pet_level>=N} from its pet, {@code hatchling_level>=N} only when that pet is a hatchling, anything else as the game says ({@link #setQuestGates}); a PK count, an
+	 *         academy pair or a Seven Signs side is never met by a bot here
+	 */
+	public static boolean questGate(ColdBot bot, String gate)
+	{
+		try
+		{
+			if (gate.startsWith("item:"))
+			{
+				final String spec = gate.substring(5);
+				final int x = spec.indexOf('x');
+				final int itemId = Integer.parseInt((x < 0) ? spec : spec.substring(0, x));
+				final long count = (x < 0) ? 1L : Long.parseLong(spec.substring(x + 1));
+				return bot.getItems().held().getOrDefault(itemId, 0L) >= count;
+			}
+			if (gate.startsWith("subclass>="))
+			{
+				return bot.isOnSub() && (bot.getLevel() >= Integer.parseInt(gate.substring(10))); // the script reads the active subclass
+			}
+			if (gate.equals("noble"))
+			{
+				return bot.isNoble();
+			}
+			if (gate.equals("path"))
+			{
+				return false; // a path quest is started by its path, never drawn
+			}
+			if (gate.startsWith("hatchling_level>="))
+			{
+				final String pet = bot.getPet();
+				final int colon = (pet == null) ? -1 : pet.indexOf(':');
+				return petIsHatchling(bot.getId()) && (colon > 0) && (Integer.parseInt(pet.substring(0, colon)) >= Integer.parseInt(gate.substring(17)));
+			}
+			if (gate.startsWith("pet_level>="))
+			{
+				final String pet = bot.getPet();
+				final int colon = (pet == null) ? -1 : pet.indexOf(':');
+				return (colon > 0) && (Integer.parseInt(pet.substring(0, colon)) >= Integer.parseInt(gate.substring(11)));
+			}
+		}
+		catch (NumberFormatException e)
+		{
+			return false; // a gate that does not read is not met
+		}
+		return _questGates.meets(bot, gate);
+	}
+
 	/** The chance a free bot takes a side quest at a town visit (module.ini SideQuestChance, a percent). */
 	private static volatile double _sideQuestChance = 0.10;
 
@@ -4249,6 +5054,23 @@ public final class ColdLife
 	 */
 	private static void progressSideQuest(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{
+		progressSideQuest(bot, now, context, events, false);
+	}
+
+	/** @param inTown whether it is in town (the noblesse path changes its class only there) */
+	public static void progressSideQuest(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean inTown)
+	{
+		if (inTown && !bot.isHotLock() && bot.isOnSub() && !bot.isNoble() && (bot.getQuest() == null) && subPathClosed(bot, context))
+		{
+			// The way to noblesse closed: back to its main class at once, whatever side quest or pet quest it has under way on the subclass.
+			if (bot.getSideRun() != null)
+			{
+				bot.setSideRun(null);
+				events.add(new DecisionLog.Event(null, "Drops the quest it walked on its subclass"));
+			}
+			noblessePath(bot, now, context, events, true);
+			return;
+		}
 		if ((context.quests() == null) || (bot.getQuest() != null) || petInProgress(bot))
 		{
 			return;
@@ -4268,17 +5090,23 @@ public final class ColdLife
 			}
 			return;
 		}
+		if (noblessePath(bot, now, context, events, inTown))
+		{
+			return;
+		}
 		if (context.random().nextDouble() >= _sideQuestChance)
 		{
 			return;
 		}
 		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
+		// Q234 and Q235 are walked by the noblesse path only (it starts them in order, and not at all with the path off or no subclasses).
+		// A real player's character on autopilot (negative row id) never takes Q234: its last stop spends the player's own weapon or adena, the player's call.
 		final List<Integer> open = new ArrayList<>();
 		final List<Double> weights = new ArrayList<>();
 		double total = 0.0;
 		for (Map.Entry<Integer, ColdQuest.Side> side : context.quests().sides().entrySet())
 		{
-			if (side.getValue().allows(bot.getLevel(), bot.getRace(), mystic, bot.getClassId(), bot::questDone, side.getKey()) && (context.quests().totalCost(side.getKey()) <= bot.getAdena()) && raidsReachable(context.quests().plan(side.getKey()), bot.getLevel()))
+			if ((side.getKey() != Q_FATE) && (side.getKey() != Q_MIMIR) && side.getValue().allows(bot.getLevel(), bot.getRace(), mystic, bot.getClassId(), bot::questDone, side.getKey(), gate -> questGate(bot, gate)) && (context.quests().totalCost(side.getKey()) <= bot.getAdena()) && raidsReachable(context.quests().plan(side.getKey()), bot.getLevel()))
 			{
 				final double ratio = sideWorthRatio(bot, side.getKey(), context);
 				final double weight = Double.isNaN(ratio) ? 1.0 : ratio; // no figures yet (a fresh bot): every quest weighs the same
@@ -4540,10 +5368,19 @@ public final class ColdLife
 	/** @return whether a raid party may still take a bot of this level to the boss: the director fights it and the bot has not outgrown its level window */
 	static boolean raidReachable(int boss, int level)
 	{
+		if (STRIKE_ONLY.contains(boss))
+		{
+			return true;
+		}
 		final RaidBosses raids = _raidBosses;
 		final Integer bossLevel = raids.levels().get(boss);
 		return raids.on() && (bossLevel != null) && (level <= (bossLevel + raids.above()));
 	}
+
+	/** Baium, whose quest stop (Q234) needs one strike with the Pipette Knife, not a kill. */
+	private static final int BAIUM = 29020;
+	/** Grand bosses a quest only needs to strike, never to kill: the stop is done without a raid party (see {@link #waitOnRaid}). */
+	private static final Set<Integer> STRIKE_ONLY = Set.of(BAIUM);
 
 	/**
 	 * A bot at a raid stop: waits while the director has not read its bosses; drops the quest when raids are off, when a boss is out of its reach
@@ -4554,6 +5391,15 @@ public final class ColdLife
 	{
 		final RaidBosses raids = _raidBosses;
 		final String name = ColdQuest.name(context.quests(), run);
+		if (!task.raids().isEmpty() && task.raids().stream().allMatch(r -> STRIKE_ONLY.contains(r.monsters().iterator().next())))
+		{
+			// shortcut: a stop that only needs a strike on a grand boss (Q234's Pipette Knife on Baium) is taken as done when the bot gets to it:
+			// no Blooded Fabric, no fight and no change to the world's boss. Upgrade with a grand boss director.
+			final int boss = task.raids().get(0).monsters().iterator().next();
+			events.add(new DecisionLog.Event(null, "Strikes " + ((boss == BAIUM) ? "Baium" : ("boss " + boss)) + " for the quest " + name + " while it sleeps"));
+			raidKilled(bot, boss, context, events);
+			return;
+		}
 		if (raids.on() && raids.levels().isEmpty())
 		{
 			return; // not loaded yet: wait
@@ -5321,6 +6167,10 @@ public final class ColdLife
 		{
 			return "needs " + DecisionLog.num(cost) + " adena for what " + step.npcName() + " is handed";
 		}
+		if (needsFateWeapon(bot, context))
+		{
+			return "waits for a B-grade weapon of Fate's Whisper's list (bought second-hand or ordered from a crafter)";
+		}
 		final Town target = (town == null) ? null : questTown(step, town, context);
 		if (target == null)
 		{
@@ -5420,7 +6270,8 @@ public final class ColdLife
 			return 0L;
 		}
 		final ColdQuest.Task task = ColdQuest.current(context.quests(), state);
-		return ((task != null) && (task.fish() > 0)) ? 0L : context.quests().cost(state.quests().get(0), state.task()); // a fishing stop pays its lures as it casts (visitQuestNpc), nothing is held for it
+		final long fate = (_fateWeaponSink && fateWeaponStep(state, task)) ? FATE_WEAPON_PRICE : 0L; // Q234WeaponSink: the weapon's price, held for and paid like any stop's cost
+		return ((task != null) && (task.fish() > 0)) ? 0L : (context.quests().cost(state.quests().get(0), state.task()) + fate); // a fishing stop pays its lures as it casts (visitQuestNpc), nothing is held for it
 	}
 
 	/** At a quest NPC: does the stop (items handed over and taken, the reward on the last one). @return whether it was a quest stop */
@@ -5432,7 +6283,27 @@ public final class ColdLife
 		{
 			return false;
 		}
-		final long cost = (step.fish() > 0) ? 0L : questCost(bot, context); // a fishing stop paid its lures when it set off
+		final boolean fateWeapon = fateWeaponStep(state, step);
+		final long cost = (step.fish() > 0) ? 0L : questCost(bot, context); // a fishing stop paid its lures when it set off (with Q234WeaponSink, Q234's weapon price is in it)
+		if (fateWeapon && !_fateWeaponSink)
+		{
+			// Q234's last stop takes a B-grade weapon of the script's list: one the bot owns, else one bought second-hand here; else it orders one from a gear crafter (wishFor) and comes back.
+			int weapon = heldFateWeapon(bot);
+			if ((weapon == 0) && (context.storage() != null) && (bot.getTown() != null))
+			{
+				weapon = context.storage().buyFromTrader(bot, bot.getTown(), FATE_WEAPONS);
+				if (weapon != 0)
+				{
+					events.add(new DecisionLog.Event(null, "Bought item " + weapon + " second-hand in " + bot.getTown() + " to hand to " + step.npcName()));
+				}
+			}
+			if (weapon == 0)
+			{
+				events.add(new DecisionLog.Event(null, "Saw " + step.npcName() + " for Fate's Whisper but has no B-grade weapon of the quest's list to hand over: it orders one from a crafter"));
+				return true;
+			}
+			bot.getItems().remove(weapon, 1L);
+		}
 		if (cost > bot.getAdena())
 		{
 			events.add(new DecisionLog.Event(null, "Saw " + step.npcName() + " for the " + questKind(bot) + " " + ColdQuest.name(context.quests(), state) + " but cannot pay the " + DecisionLog.num(cost) + " adena of what it is handed"));
@@ -5534,6 +6405,21 @@ public final class ColdLife
 		}
 		paidAdena(bot, step);
 		rewardExp(bot, before, step, context, events);
+		if (step.done() == Q_NOBLESSE)
+		{
+			bot.setNoble(true);
+			events.add(new DecisionLog.Event(null, "Becomes a noble"));
+		}
+		// The bag items the script takes at its hand-in (the runner only takes from the quest's own bag).
+		final Map<Integer, Long> handedIn = (step.done() == Q_MIMIR) ? Map.of(PURE_SILVER, 1L, STAR_OF_DESTINY, 1L) : (step.done() == POSSESSOR[0][0]) ? Map.of(LUNARGENT, 5L, HELLFIRE_OIL, 1L) : Map.of();
+		handedIn.forEach((itemId, count) -> bot.getItems().remove(itemId, Math.min(count, bot.getItems().held().getOrDefault(itemId, 0L))));
+		final int points = (bot.getClanId() == 0L) ? 0 : questReputation(step.done(), context.random());
+		if (points > 0)
+		{
+			// The clan reputation quests' real reward (Q508 to Q510: the script's addReputationScore), which the reward columns do not hold.
+			_clanReputation.accept(bot, points);
+			events.add(new DecisionLog.Event(null, "Earned its clan " + points + " reputation"));
+		}
 		final Map<Integer, Long> items = new TreeMap<>();
 		for (Map.Entry<Integer, Integer> item : step.reward().entrySet()) // the reward it got (the best of a choice)
 		{
@@ -5683,6 +6569,7 @@ public final class ColdLife
 		}
 		final int tierBefore = ClassPath.tier(bot.getClassId());
 		bot.setClassId(quest.target());
+		dropHennas(bot, context, events);
 		bot.setQuest(null);
 		bot.setQuestRun(null);
 		events.add(new DecisionLog.Event(null, "Became a " + ClassPath.name(quest.target()) + " at the class master in " + where));
@@ -6680,7 +7567,8 @@ public final class ColdLife
 			return;
 		}
 		// Its off-hours (DowntimePercent): every way out of town comes through here, so it stays and hangs out until they end.
-		final long offUntil = (bot.getParty() == 0L) ? offDutyUntil(bot.getId(), now) : 0L;
+		// A cursed weapon's bearer takes none.
+		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot)) ? offDutyUntil(bot.getId(), now) : 0L;
 		if (offUntil > now)
 		{
 			bot.setActivity(AFK);
@@ -7472,6 +8360,28 @@ public final class ColdLife
 		{
 			return; // a player's request is going: the hunters' wishes wait until it is done
 		}
+		if (needsFateWeapon(bot, context))
+		{
+			// Q234 waits on a B-grade weapon of its list: that is its order, not gear to wear (it goes into the bag at the pickup, takeFateWeapon).
+			final GearOrders.Order placed = workshop.gearOrder(bot.getId());
+			if ((placed != null) && FATE_WEAPONS.contains(placed.productId()))
+			{
+				return; // already asked for (or being made)
+			}
+			for (int weapon : FATE_WEAPONS)
+			{
+				if (workshop.gearRecipes().stream().anyMatch(r -> r.productId() == weapon))
+				{
+					workshop.gearWish(bot.getId(), bot.getLevel(), weapon, upgradeBudget(bot, bot.getAdena(), context), now);
+					final GearOrders.Order taken = workshop.gearOrder(bot.getId());
+					if ((taken != null) && (taken.productId() == weapon))
+					{
+						return; // a crafter can make this one now: its wish is in the book
+					}
+				}
+			}
+			return; // shortcut: no crafter can make any of the 13 now: it hunts on and asks again at its next wish check (no log line for the wait)
+		}
 		final GearRules.Params rules = _gearRules;
 		final List<LivingGear.Offer> wishable = withSmithing(wearable(shop, shop.wishable(town, bot.getId())), bot, town, context, fit, false);
 		// With the gear rules, the order is the goal piece of its first open slot: the best one, to have crafted.
@@ -7589,6 +8499,26 @@ public final class ColdLife
 	 * Buys gear piece by piece on a town visit (see {@link LivingGear#shop}) and sells what it replaces.
 	 * @param bridgeOnly money is held for a paid quest stop: only the stop-gap weapon of an unarmed bot is bought
 	 */
+	/** Picks up a Q234 weapon a crafter made for the bot (its order is ready in this town): it pays what it owes and puts the weapon in its bag, not on. */
+	private static void takeFateWeapon(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final Workshop workshop = context.workshop();
+		// A B-grade weapon ordered by a bot past B grade is Q234's (gear is never ordered below its grade): taken even when the quest got its weapon
+		// another way meanwhile or is done, so the order never strands (the spare is sold like loot once Q234 is over).
+		final GearOrders.Order order = ((workshop == null) || (LivingGear.allowedGrade(bot.getLevel()) <= FATE_WEAPON_GRADE)) ? null : workshop.gearOrder(bot.getId());
+		if ((order == null) || (order.state() != GearOrders.State.READY) || !town.name().equals(order.town()) || !FATE_WEAPONS.contains(order.productId()) || (bot.getAdena() < order.due()))
+		{
+			return;
+		}
+		if (workshop.gearTrade(bot.getId(), town.name(), order.productId(), order.due()))
+		{
+			bot.setAdena(bot.getAdena() - order.due());
+			EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), order.due());
+			bot.getItems().takeIn(order.productId(), 1L);
+			events.add(new DecisionLog.Event(null, "Took item " + order.productId() + " from " + workshop.crafterName(order.crafter()) + " in " + town.name() + " for Fate's Whisper (" + DecisionLog.num(order.due()) + " adena)"));
+		}
+	}
+
 	private static void shopGear(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events, long now, boolean bridgeOnly)
 	{
 		final GearShop shop = context.gear();
@@ -7596,6 +8526,7 @@ public final class ColdLife
 		{
 			return;
 		}
+		takeFateWeapon(bot, town, context, events);
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
 		final Integer weapon = gear.get(LivingGear.Slot.WEAPON);
@@ -7891,6 +8822,151 @@ public final class ColdLife
 		return result;
 	}
 
+	/**
+	 * Takes off the hennas its class can not keep, as the server does at a class change (Player.setPlayerClass): the symbol
+	 * goes and the Symbol Maker's cancel fee is paid as far as the purse reaches.
+	 * shortcut: the dye items the server hands back are not kept (the row tracks no dyes); upgrade when bots sell or reuse dyes.
+	 */
+	private static void dropHennas(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final BotHennas.Book book = context.hennas();
+		if ((book == null) || (bot.getId() < 0)) // on autopilot the server itself takes the symbols off at the class change
+		{
+			return;
+		}
+		final List<BotHennas.Dye> worn = BotHennas.decode(bot.getHennas(), book);
+		final List<BotHennas.Dye> allowed = book.allowed(bot.getClassId());
+		final List<BotHennas.Dye> kept = new ArrayList<>();
+		long fee = 0L;
+		for (BotHennas.Dye dye : worn)
+		{
+			if (allowed.stream().anyMatch(option -> option.id() == dye.id()))
+			{
+				kept.add(dye);
+			}
+			else
+			{
+				fee += dye.cancelFee();
+				events.add(new DecisionLog.Event(null, "Its new class can not keep the dye " + BotHennas.describe(dye) + ": the symbol came off"));
+			}
+		}
+		if (kept.size() != worn.size())
+		{
+			final long paid = Math.min(bot.getAdena(), fee);
+			bot.setAdena(bot.getAdena() - paid);
+			EconomyLedger.get().money(EconomyLedger.Flow.HENNAS, bot, null, paid);
+			bot.setHennas(BotHennas.encode(kept));
+		}
+	}
+
+	/**
+	 * Fills the free henna slots at the town's Symbol Maker with what is left above the bot's reserve after its gear: the dye
+	 * its role scores best among those its class may wear ({@link BotHennas#pick}), the dye items and the fee paid in adena.
+	 * shortcut: the dye is bought at its list price in the same stop, with no walk to the Symbol Maker and no dye stock in the grocers; upgrade with a Symbol Maker point in the town data.
+	 */
+	private static void shopHennas(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final BotHennas.Book book = context.hennas();
+		if ((book == null) || (town == null) || (bot.getId() < 0) || !book.symbolMaker(town.name())) // a real player's character on autopilot: its symbols are the player's choice
+		{
+			return;
+		}
+		dropHennas(bot, context, events);
+		final List<BotHennas.Dye> worn = BotHennas.decode(bot.getHennas(), book);
+		final int slots = BotHennas.slots(book.tier(bot.getClassId()));
+		if (worn.size() >= slots)
+		{
+			return;
+		}
+		final long budget = Math.max(0L, upgradeBudget(bot, bot.getAdena(), context) - bot.getGradeReserve());
+		for (BotHennas.Dye dye : BotHennas.pick(hennaRole(bot, context), worn, book.allowed(bot.getClassId()), slots, budget))
+		{
+			worn.add(dye);
+			bot.setAdena(Math.max(0L, bot.getAdena() - dye.cost()));
+			EconomyLedger.get().money(EconomyLedger.Flow.HENNAS, bot, town.name(), dye.cost());
+			events.add(new DecisionLog.Event(null, "Got the dye " + BotHennas.describe(dye) + " at " + town.name() + "'s symbol maker for " + DecisionLog.num(dye.cost()) + " adena"));
+		}
+		bot.setHennas(BotHennas.encode(worn));
+	}
+
+	/** @return the role a bot picks its dyes for: its gear role (the class its path ends in), else mage or fighter by class */
+	private static GearRules.Role hennaRole(ColdBot bot, Context context)
+	{
+		final GearShop shop = context.gear();
+		if (shop != null)
+		{
+			return wearerOf(bot, fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel())).role();
+		}
+		return LivingSupplies.isMystic(bot.getClassId()) ? GearRules.Role.MAGE : GearRules.Role.HEAVY;
+	}
+
+	/**
+	 * In a town with a Blacksmith that augments, a bot augments the weapon it wears, once: when the weapon can be augmented, is
+	 * not yet, it holds a Life Stone it can use and the gemstones of the fee (what is missing it buys from the town trader's
+	 * stock, or it waits), and it expects to keep the weapon (it is of the grade its level allows, that grade lasts, and it is
+	 * not saving for another weapon). The augmentation is rolled by the server's own code and belongs to that weapon. A live
+	 * bot's character gets it on its real weapon from the row (HotColdHandoff).
+	 * shortcut: the Blacksmith is not walked to (the town visit is the errand), and gemstones come from the trader's stock only
+	 * (never the grocer), until bots should buy them at a shop.
+	 */
+	public static void augmentWeapon(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final GearShop shop = context.gear();
+		final Storage storage = context.storage();
+		final Augments.Rules rules = (!_augments || (bot.getId() < 0) || (shop == null) || (storage == null) || (town.smith() == null) || (bot.getGear() == null)) ? null : shop.augments();
+		if (rules == null)
+		{
+			return;
+		}
+		final int weapon = gearOf(bot).getOrDefault(LivingGear.Slot.WEAPON, 0);
+		final Augments.Plan plan = Augments.plan(weapon, bot.getAugWeapon() == weapon, bot.getItems().held(), bot.getLevel(), rules);
+		if ((plan == null) || !keepsWeapon(bot, weapon, shop, context, storage))
+		{
+			return;
+		}
+		final long missing = plan.gemstones() - bot.getItems().held().getOrDefault(plan.gemstoneId(), 0L);
+		if (missing > 0L)
+		{
+			final long price = storage.usedPrice(plan.gemstoneId());
+			if ((price <= 0L) || (storage.stocked(town.name(), plan.gemstoneId()) < missing) || ((price * missing) > upgradeBudget(bot, bot.getAdena(), context)))
+			{
+				return; // no gemstones to buy here, or no money for them: it waits (what it holds stays in its bag)
+			}
+			long paid = 0L;
+			for (long i = 0L; i < missing; i++)
+			{
+				if (!storage.buyUsed(bot, town.name(), plan.gemstoneId(), price))
+				{
+					break;
+				}
+				paid += price;
+				bot.getItems().takeIn(plan.gemstoneId(), 1L);
+			}
+			bot.setAdena(Math.max(0L, bot.getAdena() - paid));
+			EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), paid);
+		}
+		final int augment = rules.roll(plan.stoneId(), weapon);
+		if ((augment == 0) || (bot.getItems().held().getOrDefault(plan.gemstoneId(), 0L) < plan.gemstones()) || !bot.getItems().remove(plan.stoneId(), 1L))
+		{
+			return;
+		}
+		bot.getItems().remove(plan.gemstoneId(), plan.gemstones());
+		bot.setAugment(weapon, augment);
+		final LivingGear.Piece piece = shop.items().piece(weapon);
+		final String stone = storage.name(plan.stoneId());
+		events.add(new DecisionLog.Event(null, "Augmented " + ((piece == null) ? "its weapon" : piece.name()) + " with a " + ((stone == null) ? "Life Stone" : stone.replace(": level ", " of level ")) + ": " + rules.effect(augment)));
+	}
+
+	/**
+	 * @return whether the bot expects to keep this weapon, so augmenting it is not wasted: {@link Augments#keeps} with the gear
+	 *         grade of its level, the levels it looks ahead for gear, and its own wish for a weapon
+	 */
+	private static boolean keepsWeapon(ColdBot bot, int weapon, GearShop shop, Context context, Storage storage)
+	{
+		final LivingGear.Change wish = clanWish(bot, context);
+		return Augments.keeps(LivingGear.weaponGrade(gearOf(bot), shop.items()), LivingGear.allowedGrade(bot.getLevel()), bot.getLevel(), LivingGear.nextGradeLevel(bot.getLevel()), storage.futureGearLevels(), (wish != null) && (wish.slot() == LivingGear.Slot.WEAPON));
+	}
+
 	/** Takes a piece back off and puts on again what it replaced (in its own slot, a full-body chest's legs, a two-hander's shield). */
 	private static void undo(Map<LivingGear.Slot, Integer> gear, LivingGear.Change change, LivingGear.Items items)
 	{
@@ -8137,6 +9213,38 @@ public final class ColdLife
 		{
 			return keep;
 		}
+		// The noblesse path's items wait in the bag for the quest that hands them over.
+		for (Map.Entry<Integer, Long> pathItem : pathItems(bot).entrySet())
+		{
+			final long have = held.getOrDefault(pathItem.getKey(), 0L);
+			if (have > 0L)
+			{
+				keep.merge(pathItem.getKey(), Math.min(have, pathItem.getValue()), Math::max);
+			}
+		}
+		// Q620's Antique Brooch waits for Q119, which it opens (side gate item:7262).
+		final long brooch = held.getOrDefault(Sepulchers.ANTIQUE_BROOCH, 0L);
+		if ((brooch > 0L) && !bot.questDone(119) && (context.quests() != null) && (context.quests().plan(119) != null)) // (sold when Q119 is not walked)
+		{
+			keep.put(Sepulchers.ANTIQUE_BROOCH, brooch);
+		}
+		// A B-grade weapon of Q234's list waits for Fate's Whisper's last stop while the bot walks it.
+		final ColdQuest.State fate = (context.quests() == null) ? null : questState(bot, context);
+		if ((fate != null) && !fate.finished() && fate.quests().contains(234))
+		{
+			for (int weapon : FATE_WEAPONS)
+			{
+				final long count = held.getOrDefault(weapon, 0L);
+				if (count > 0L)
+				{
+					keep.put(weapon, count);
+				}
+			}
+		}
+		if (held.containsKey(FishRewards.PROOF))
+		{
+			keep.put(FishRewards.PROOF, held.get(FishRewards.PROOF)); // no shop buys a Proof of Catching a Fish: kept for the guild's skills
+		}
 		for (int coupon : new int[]
 		{
 			COUPON_D,
@@ -8151,7 +9259,7 @@ public final class ColdLife
 		}
 		if (bot.getClanId() != 0L)
 		{
-			for (int clanItem : ClanRules.CLAN_ITEMS)
+			for (int clanItem : ClanRules.HANDED_IN)
 			{
 				final long held1 = held.getOrDefault(clanItem, 0L);
 				if (held1 > 0L)
@@ -8161,6 +9269,16 @@ public final class ColdLife
 			}
 		}
 		final GearShop shop = context.gear();
+		final Augments.Rules augments = ((shop != null) && _augments) ? shop.augments() : null;
+		if ((augments != null) && (bot.getGear() != null))
+		{
+			// The one Life Stone of its next augmentation, and the gemstones of the fee it holds, are not sold, when it can complete it (it holds or can pay the whole fee): the weapon is augmented in a town with a Blacksmith.
+			// Only while it expects to keep that weapon by its grade and the grade horizon (the shopping wish is left out here: keep() runs on every pickup). Otherwise they sell like loot.
+			// shortcut: a stone is not held back for a later weapon of its band, upgrade by keeping it once the next grade's weapon is bought
+			final int weapon = gearOf(bot).getOrDefault(LivingGear.Slot.WEAPON, 0);
+			final boolean stays = Augments.keeps(LivingGear.weaponGrade(gearOf(bot), shop.items()), LivingGear.allowedGrade(bot.getLevel()), bot.getLevel(), LivingGear.nextGradeLevel(bot.getLevel()), storage.futureGearLevels(), false);
+			(stays ? Augments.keep(weapon, bot.getAugWeapon() == weapon, held, bot.getLevel(), augments, storage.usedPrice(augments.gemstoneId(weapon)), upgradeBudget(bot, bot.getAdena(), context)) : Map.<Integer, Long> of()).forEach((itemId, count) -> keep.merge(itemId, count, Long::sum));
+		}
 		if ((shop != null) && (bot.getGear() != null))
 		{
 			final LivingGear.Items items = shop.items();
@@ -8210,6 +9328,18 @@ public final class ColdLife
 			if (PET_KEPT.contains(entry.getKey()) || (hasPet && (PET_FOODS.contains(entry.getKey()) || PET_REVIVE_ITEMS.contains(entry.getKey()))))
 			{
 				keep.merge(entry.getKey(), entry.getValue(), Long::sum);
+			}
+		}
+		// Its Harvester and every seed stay with it, whatever the manor is doing now (in maintenance, or in a zone without a castle): the vendor pays half for them.
+		final Manor manor = _manor;
+		if (manor != null)
+		{
+			for (Map.Entry<Integer, Long> entry : held.entrySet())
+			{
+				if ((entry.getKey() == ManorPlanner.HARVESTER) || manor.isSeed(entry.getKey()))
+				{
+					keep.put(entry.getKey(), entry.getValue());
+				}
 			}
 		}
 		// A castle lord keeps the crystals of one wyvern ride.
@@ -8475,6 +9605,7 @@ public final class ColdLife
 			bot.setLoot(0L);
 			paid += sold;
 		}
+		sellCrops(bot, town, context, events);
 		final Storage storage = context.storage();
 		if ((storage == null) || bot.getItems().isEmpty())
 		{
@@ -8487,6 +9618,7 @@ public final class ColdLife
 		}
 		wearSaved(bot, context, events);
 		crystallize(bot, town, context, events);
+		fishingGuild(bot, town, context, events);
 		final BotItems.Catalog catalog = storage.catalog();
 		final BotItems.Visit visit = bot.getItems().visit(keep(bot, context), storage.warehouseLimit(bot), catalog, storage.market(bot, town.name()));
 		long traded = 0;
@@ -8545,6 +9677,77 @@ public final class ColdLife
 		}
 		refreshWorth(bot, context); // what it kept for the trader still counts
 		return paid;
+	}
+
+	private static volatile boolean _fishRewards = true; // module.ini BotFishingRewards
+
+	/** @param on module.ini BotFishingRewards: whether bots open catches and use the Fishing Guild at a town visit */
+	public static void setFishRewards(boolean on)
+	{
+		_fishRewards = on;
+	}
+
+	/**
+	 * At the Fishing Guild member of the town a bot opens the fish and chests that are worth opening, exchanges the oil, scales, gems and bones that
+	 * are worth more as proofs than sold, and learns the Expand Inventory / Expand Storage level its proofs pay for ({@link FishRewards}). It exchanges only when its bag is crowded
+	 * (nearly as full as the share that sends it to town) or it already holds proofs; skills not tracked: nothing but a sale.
+	 */
+	// shortcut: every town counts as having a Fishing Guild member and a hot bot does not walk to him (the row settles it in place), upgrade when guild NPC locations are in the catalog
+	// shortcut: proofs are kept forever by a bot below level 10 or with every level learned, upgrade to selling them if that piles up
+	private static void fishingGuild(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final Storage storage = context.storage();
+		final FishRewards.Data data = ((storage == null) || !_fishRewards) ? null : storage.fishRewards();
+		if ((data == null) || bot.getItems().isEmpty())
+		{
+			return;
+		}
+		final BotItems.Catalog catalog = storage.catalog();
+		final Map<Integer, Integer> known = SkillPlanner.decode(bot.getSkills());
+		final boolean pressed = bot.getItems().held().getOrDefault(FishRewards.PROOF, 0L) > 0L || (bot.getItems().carriedSlots(catalog) >= Math.max(1.0, Math.ceil(storage.carryLimit(bot) * storage.townAt())));
+		final FishRewards.Bag bag = new FishRewards.Bag()
+		{
+			@Override
+			public long held(int itemId)
+			{
+				return bot.getItems().held().getOrDefault(itemId, 0L);
+			}
+			
+			@Override
+			public void take(int itemId, long count)
+			{
+				bot.getItems().remove(itemId, count);
+			}
+			
+			@Override
+			public void give(int itemId, long count)
+			{
+				bot.getItems().takeIn(itemId, count);
+			}
+		};
+		final FishRewards.Result done = FishRewards.visit(data, bag, itemId -> Math.max(0L, catalog.vendorPrice(itemId)), known, bot.getLevel(), pressed, bot.getItems().held().keySet(), context.random());
+		if (!done.any())
+		{
+			return;
+		}
+		if (!done.opened().isEmpty())
+		{
+			events.add(new DecisionLog.Event(null, "Opened " + describe(done.opened(), storage) + " in " + town.name() + " into " + (done.got().isEmpty() ? "nothing" : describe(done.got(), storage)) + ": worth more than selling them"));
+		}
+		if (!done.exchanged().isEmpty())
+		{
+			events.add(new DecisionLog.Event(null, "Exchanged " + describe(done.exchanged(), storage) + " at the Fisherman in " + town.name() + " for " + DecisionLog.num(done.proofs()) + " Proof of Catching a Fish: worth more than selling them"));
+		}
+		for (FishRewards.Step step : done.learned())
+		{
+			final boolean bag1 = step.skillId() == FishRewards.INVENTORY_SKILL;
+			events.add(new DecisionLog.Event(null, "Used " + DecisionLog.num(step.proofs()) + " Proof of Catching a Fish for " + (bag1 ? "Expand Inventory " : "Expand Storage ") + step.level() + ": " + (bag1 ? "bag" : "warehouse") + " +" + FishRewards.SLOTS_PER_LEVEL + " slots (" + (step.level() * FishRewards.SLOTS_PER_LEVEL) + " in all)"));
+		}
+		if (!done.learned().isEmpty())
+		{
+			bot.setSkills(SkillPlanner.encode(known));
+		}
+		refreshWorth(bot, context);
 	}
 
 	/**
@@ -8736,9 +9939,11 @@ public final class ColdLife
 		}
 		final LivingGear.Items items = shop.items();
 		final List<LivingGear.Piece> pieces = new ArrayList<>();
+		final ColdQuest.State fate = (context.quests() == null) ? null : questState(bot, context);
+		final boolean onFate = (fate != null) && !fate.finished() && fate.quests().contains(234); // Q234's weapon waits in the bag for Reorin, never put on
 		for (Map.Entry<Integer, Long> entry : bot.getItems().held().entrySet())
 		{
-			final LivingGear.Piece piece = shop.wearable(entry.getKey()) ? items.piece(entry.getKey()) : null;
+			final LivingGear.Piece piece = (shop.wearable(entry.getKey()) && !(onFate && FATE_WEAPONS.contains(entry.getKey()))) ? items.piece(entry.getKey()) : null;
 			for (long copy = 0; (piece != null) && (copy < Math.min(2L, entry.getValue())); copy++)
 			{
 				pieces.add(piece);
@@ -8829,9 +10034,13 @@ public final class ColdLife
 		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
 		final boolean mage = ZoneCombat.roleOf(bot.getClassId()) == ZoneCombat.Role.MAGE;
 		final LivingGear.Piece weapon = piece(gear, LivingGear.Slot.WEAPON, items);
-		final double attack = (weapon == null) ? 4.0 : (mage ? weapon.mAtk() : weapon.pAtk());
+		final Augments.Rules augments = _augments ? shop.augments() : null;
+		// The augmentation's flat P.Atk, M.Atk, P.Def and M.Def count with the weapon it was made on; its other stats and skills are not modeled.
+		// shortcut: this 2.0 zone-model path reads only the augmentation's flat P.Atk, M.Atk, P.Def and M.Def; the 4.0 cold body carries the real augmentation with every stat and skill (ColdBody), so this goes when the 2.0 path does
+		final double[] augment = (augments == null) ? new double[4] : Augments.bonus(gear.getOrDefault(LivingGear.Slot.WEAPON, 0), bot.getAugWeapon(), bot.getAugId(), augments);
+		final double attack = ((weapon == null) ? 4.0 : (mage ? weapon.mAtk() : weapon.pAtk())) + (mage ? augment[1] : augment[0]);
 		final LivingGear.Piece chest = piece(gear, LivingGear.Slot.CHEST, items);
-		double pDef = 4.0;
+		double pDef = 4.0 + augment[2];
 		pDef += (chest != null) ? chest.pDef() : (mystic ? 15 : 31);
 		final boolean fullBody = (chest != null) && chest.fullBody();
 		final LivingGear.Piece legs = piece(gear, LivingGear.Slot.LEGS, items);
@@ -8841,7 +10050,7 @@ public final class ColdLife
 		pDef += slotDef(gear, LivingGear.Slot.FEET, items, 7);
 		final LivingGear.Piece shield = piece(gear, LivingGear.Slot.SHIELD, items);
 		pDef += (shield != null) ? shield.pDef() : 0.0;
-		double mDef = 0.0;
+		double mDef = augment[3];
 		mDef += jewel(gear, LivingGear.Slot.NECK, items, 13);
 		mDef += jewel(gear, LivingGear.Slot.EAR1, items, 9);
 		mDef += jewel(gear, LivingGear.Slot.EAR2, items, 9);
@@ -9265,6 +10474,19 @@ public final class ColdLife
 	private static volatile GoalRoute.Params _goalRoute = GoalRoute.Params.defaults();
 	private static volatile int _gradeSaveLevels = 0;
 	private static volatile GearRules.Params _gearRules; // GearRules: null (the default) keeps the planner as before
+	private static volatile boolean _augments = true; // BotAugmentation: bots augment their weapon with a Life Stone
+
+	/** @return whether bots augment their weapon (BotAugmentation), for the live character to agree with the cold model */
+	public static boolean augmenting()
+	{
+		return _augments;
+	}
+
+	/** @param on whether bots augment their weapon (BotAugmentation) */
+	public static void setAugments(boolean on)
+	{
+		_augments = on;
+	}
 
 	/**
 	 * @param rules how bots choose gear (GearRules and its tuning), or null for the older planner (payback and the stat rule)

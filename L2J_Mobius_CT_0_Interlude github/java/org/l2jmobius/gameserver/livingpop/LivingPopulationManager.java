@@ -100,9 +100,11 @@ import org.l2jmobius.gameserver.model.actor.holders.npc.DropGroupHolder;
 import org.l2jmobius.gameserver.model.actor.holders.npc.DropHolder;
 import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
 import org.l2jmobius.gameserver.model.actor.templates.PlayerTemplate;
+import org.l2jmobius.gameserver.model.drops.DropRules;
 import org.l2jmobius.gameserver.model.item.EtcItem;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
+import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
@@ -386,6 +388,7 @@ public class LivingPopulationManager
 	};
 
 	private volatile boolean _hotPartyPulls = true;
+	private volatile Map<String, Integer> _raceShares; // module.ini RaceShare*: each race's share of new bots, null for an even split over the starting classes
 
 	/** @param on whether bot parties play the Festival of Darkness on paper (BotFestival) */
 	public void setBotFestival(boolean on)
@@ -405,6 +408,12 @@ public class LivingPopulationManager
 	public void setRealParties(BotParties.Params params)
 	{
 		_realParties = (params == null) ? BotParties.Params.defaults() : params;
+	}
+
+	/** @param shares module.ini RaceShareHuman to RaceShareDwarf: each race's share of new bots by race label (all 0 or null: an even split over the nine starting classes) */
+	public void setRaceShares(Map<String, Integer> shares)
+	{
+		_raceShares = (shares == null) ? null : Map.copyOf(shares);
 	}
 
 	/** @param on module.ini HotPartyPulls: whether the party pass calls cold bots into parties with a live member (off: such a party is closed to them) */
@@ -494,6 +503,14 @@ public class LivingPopulationManager
 	public void setTownStockShops(boolean on)
 	{
 		_townStockShops = on;
+	}
+
+	private volatile boolean _botDyes = true;
+
+	/** @param on module.ini BotDyes: whether bots draw and drop hennas at a Symbol Maker (off: the Context has no henna list, so cold and hot do none; worn symbols stay) */
+	public void setBotDyes(boolean on)
+	{
+		_botDyes = on;
 	}
 
 	private boolean _exportOn;
@@ -1478,6 +1495,20 @@ public class LivingPopulationManager
 	private static final int FISH_SPOT_RANGE = 20_000;
 	private final Map<Long, Integer> _fishEntered = new ConcurrentHashMap<>(); // bot -> catches entered in this week's Fishing Championship
 	private volatile long _fishWeek; // the championship's end the counts are for
+	private volatile LivingManor _manor; // the castle manor the bots sow for (null: no manor work)
+
+	/**
+	 * Bots use the castle manor: they buy seeds and a Harvester from the Manor Manager, sow and harvest on their kills where that pays more than the
+	 * kills it costs, and sell the crops to the manager under his list.
+	 * @param on whether bots do manor work
+	 * @param steward whether a castle nobody has set the manor of gets a default stock
+	 * @param stewardHours hours between the steward's refills
+	 */
+	public void setManor(boolean on, boolean steward, int stewardHours)
+	{
+		_manor = on ? new LivingManor(() -> _catalog, steward, stewardHours) : null;
+		ColdLife.setManor(_manor);
+	}
 
 	/**
 	 * Bots fishing (user 2026-10-20).
@@ -1589,9 +1620,9 @@ public class LivingPopulationManager
 	 */
 	private boolean specialRaidLoot(ItemTemplate item)
 	{
-		if ((item == null) || !item.isTradeable() || (item.getReferencePrice() <= 0))
+		if ((item == null) || !item.isTradeable() || (item.getReferencePrice() <= 0) || ClanRules.isSkillItem(item.getId()))
 		{
-			return false;
+			return false; // the clan skill items go to the member's bag and then the clan warehouse (LivingClans.handIn)
 		}
 		final GearCatalog gear = _gear;
 		if ((gear != null) && (gear.vendorPrice(item.getId()) > 0L))
@@ -2121,13 +2152,69 @@ public class LivingPopulationManager
 			{
 				kinds += (bot.getPotionCount(potion) > 0) ? 1 : 0;
 			}
-			return Math.max(0, slots - ColdLife.gearOf(bot).size() - SUPPLY_SLOTS - Math.max(0, kinds - 1));
+			final int guild = FishRewards.slots(SkillPlanner.decode(bot.getSkills()), FishRewards.INVENTORY_SKILL); // Expand Inventory from the Fishing Guild
+			return Math.max(0, slots + guild - ColdLife.gearOf(bot).size() - SUPPLY_SLOTS - Math.max(0, kinds - 1));
+		}
+
+		private volatile FishRewards.Data _fishRewards;
+
+		@Override
+		public FishRewards.Data fishRewards()
+		{
+			FishRewards.Data data = _fishRewards;
+			if (data == null)
+			{
+				try
+				{
+					final java.io.File root = new java.io.File(org.l2jmobius.gameserver.config.ServerConfig.DATAPACK_ROOT, "data");
+					final Map<Integer, List<FishRewards.Group>> opens = new HashMap<>();
+					for (String file : new String[]
+					{
+						"02100-02199.xml",
+						"02200-02299.xml"
+					})
+					{
+						try (java.io.InputStream in = new java.io.FileInputStream(new java.io.File(root, "stats/skills/" + file)))
+						{
+							opens.putAll(FishRewards.parseOpens(in));
+						}
+					}
+					final Map<Integer, Long> proofs;
+					try (java.io.InputStream in = new java.io.FileInputStream(new java.io.File(root, "multisell/009.xml")))
+					{
+						proofs = FishRewards.parseExchange(in);
+					}
+					final Map<Integer, List<FishRewards.Step>> steps = new HashMap<>();
+					for (org.l2jmobius.gameserver.model.skill.holders.SkillLearn learn : org.l2jmobius.gameserver.data.xml.SkillTreeData.getInstance().getFishingSkillTree().values())
+					{
+						if ((learn.getSkillId() == FishRewards.INVENTORY_SKILL) || (learn.getSkillId() == FishRewards.STORAGE_SKILL))
+						{
+							for (org.l2jmobius.gameserver.model.item.holders.ItemHolder cost : learn.getRequiredItems())
+							{
+								if (cost.getId() == FishRewards.PROOF)
+								{
+									steps.computeIfAbsent(learn.getSkillId(), k -> new ArrayList<>()).add(new FishRewards.Step(learn.getSkillId(), learn.getSkillLevel(), learn.getGetLevel(), cost.getCount()));
+								}
+							}
+						}
+					}
+					steps.values().forEach(list -> list.sort(java.util.Comparator.comparingInt(FishRewards.Step::level)));
+					data = new FishRewards.Data(Map.copyOf(opens), Map.copyOf(proofs), Map.copyOf(steps));
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: could not read what fishing gives, bots sell their catch: " + e.getMessage(), e);
+					data = new FishRewards.Data(Map.of(), Map.of(), Map.of()); // shortcut: a failed read caches empty data until restart, upgrade to a retry if the files can change live
+				}
+				_fishRewards = data;
+			}
+			return data;
 		}
 
 		@Override
 		public int warehouseLimit(ColdBot bot)
 		{
-			return Math.max(0, dwarf(bot) ? PlayerConfig.WAREHOUSE_SLOTS_DWARF : PlayerConfig.WAREHOUSE_SLOTS_NO_DWARF);
+			return Math.max(0, (dwarf(bot) ? PlayerConfig.WAREHOUSE_SLOTS_DWARF : PlayerConfig.WAREHOUSE_SLOTS_NO_DWARF) + FishRewards.slots(SkillPlanner.decode(bot.getSkills()), FishRewards.STORAGE_SKILL)); // Expand Storage from the Fishing Guild
 		}
 
 		@Override
@@ -2194,6 +2281,32 @@ public class LivingPopulationManager
 		public long traderPrice(int itemId)
 		{
 			return (_catalog.vendorPrice(itemId) * _traders.pricePercent()) / 100L;
+		}
+
+		@Override
+		public int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds)
+		{
+			final Map<Integer, Long> reserved = _requests.reserved(-1L); // what players' requests set aside is never sold to a bot
+			for (int itemId : itemIds)
+			{
+				if ((_townStock.count(town, TownStock.TRADER, itemId) - reserved.getOrDefault(itemId, 0L)) <= 0L)
+				{
+					continue;
+				}
+				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+				final long price = Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
+				if ((price <= 0L) || (bot.getAdena() < price) || (_townStock.take(town, TownStock.TRADER, itemId, 1) == null))
+				{
+					continue;
+				}
+				bot.setAdena(bot.getAdena() - price);
+				EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town, price);
+				EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, 1L, price);
+				bot.getItems().takeIn(itemId, 1L);
+				syncShopkeepers();
+				return itemId;
+			}
+			return 0;
 		}
 
 		@Override
@@ -2285,6 +2398,12 @@ public class LivingPopulationManager
 				LOGGER.info("LivingPopulation: " + bot.getName() + " closed its " + town + " listing, takes back " + back);
 			}
 			return back;
+		}
+
+		@Override
+		public long stocked(String town, int itemId)
+		{
+			return ((town == null) || !_townStockShops) ? 0L : Math.max(0L, _townStock.count(town, TownStock.TRADER, itemId) - _requests.reserved(-1L).getOrDefault(itemId, 0L));
 		}
 
 		@Override
@@ -4062,6 +4181,7 @@ public class LivingPopulationManager
 
 		_config = config;
 		_travelConfig = (travel == null) ? TravelConfig.defaults() : travel;
+		ColdLife.setCursedBearer(LivingPopulationManager::holdsCursed); // a bearer of Zariche or Akamanah lives in the field
 		if (!config.enabled())
 		{
 			return;
@@ -4712,9 +4832,9 @@ public class LivingPopulationManager
 		final int wanted = Math.max(0, _populationTarget);
 		final int missing = wanted - _bots.size();
 		final boolean needMerchant = (_merchant != null) && (wanted > 0) && _bots.stream().noneMatch(present -> ShotCrafting.MERCHANT.equalsIgnoreCase(present.getName()));
-		final boolean needOwner = (wanted > 0) && _bots.stream().noneMatch(present -> ColdSeedPlan.OWNER.equalsIgnoreCase(present.getName()));
-		final boolean needFriend = (wanted > 0) && _bots.stream().noneMatch(present -> ColdSeedPlan.FRIEND.equalsIgnoreCase(present.getName()));
-		final boolean needZion = (wanted > 0) && _bots.stream().noneMatch(present -> ColdSeedPlan.ZION.equalsIgnoreCase(present.getName()));
+		final boolean needOwner = (wanted > 0) && ColdSeedPlan.namedBots() && _bots.stream().noneMatch(present -> ColdSeedPlan.OWNER.equalsIgnoreCase(present.getName()));
+		final boolean needFriend = (wanted > 0) && ColdSeedPlan.namedBots() && _bots.stream().noneMatch(present -> ColdSeedPlan.FRIEND.equalsIgnoreCase(present.getName()));
+		final boolean needZion = (wanted > 0) && ColdSeedPlan.namedBots() && _bots.stream().noneMatch(present -> ColdSeedPlan.ZION.equalsIgnoreCase(present.getName()));
 		if ((missing <= 0) && !needMerchant && !needOwner && !needFriend && !needZion)
 		{
 			return;
@@ -4728,7 +4848,7 @@ public class LivingPopulationManager
 			existing.add(present.getName().toLowerCase());
 			classes.merge(startingClassOf(present.getClassId()), 1, Integer::sum);
 		}
-		final List<ColdSeedPlan.SeedSpec> specs = new ArrayList<>(ColdSeedPlan.plan(needed, classes, _random, name -> nameTaken(name, existing)));
+		final List<ColdSeedPlan.SeedSpec> specs = new ArrayList<>(ColdSeedPlan.plan(needed, classes, _random, name -> nameTaken(name, existing), _raceShares));
 		// Named bots in the first wave: Sateya the Merchant (a dwarf), aiSateriok (a human Fighter who becomes a Duelist), aiSonOfZion (a man, a Mystic who becomes a Bishop or an Orc Fighter who becomes a Titan) and aiTeras (a dwarf, man or woman by a coin toss, who becomes a spoiler).
 		final List<ColdSeedPlan.SeedSpec> named = new ArrayList<>();
 		if (needMerchant)
@@ -5005,7 +5125,8 @@ public class LivingPopulationManager
 				final double[] table = new double[ExperienceData.getInstance().getMaxLevel() + 1];
 				for (int level = 1; level < table.length; level++)
 				{
-					table[level] = loss.getPercentLost(level);
+					// the loss table ends below the maximum level (it is the config's level plus one): the levels past it lose what the last one does
+					table[level] = (level < PlayerConfig.PLAYER_MAXIMUM_LEVEL) ? loss.getPercentLost(level) : table[level - 1];
 				}
 				ColdRisk.setExpLossTable(table); // cold deaths cost what a real death costs
 			}
@@ -5072,7 +5193,7 @@ public class LivingPopulationManager
 		};
 		final Map<String, Integer> occupancy = (travel || (_respawnLimit && combat.enabled())) ? zoneOccupancy() : null;
 		_tickOccupancy = occupancy;
-		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : new MerchantWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep()), _storage, _quests, maxLevel, (_questBook == null) ? null : new ColdLife.Quests(_questBook, _questMax, _questBonus)) : null;
+		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : new MerchantWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep()), _storage, _quests, maxLevel, (_questBook == null) ? null : new ColdLife.Quests(_questBook, _questMax, _questBonus), _botDyes ? HennaBook.INSTANCE : null) : null;
 		_handoff.setLife(life); // hot bots make the same decisions, acted out by their live characters
 		final boolean directing = (_raids != null) && (life != null) && (_gear != null) && combat.enabled();
 		if ((_raids != null) && (directing == _raidsIdle))
@@ -5120,6 +5241,27 @@ public class LivingPopulationManager
 		if (life != null)
 		{
 			_festival.tick(now, System.currentTimeMillis(), _bots, _partyMembers, life, new FestivalHost());
+		}
+
+		final LivingManor stewardOf = _manor;
+		if (stewardOf != null)
+		{
+			stewardOf.tick(now);
+		}
+
+		if (_coldOlympiad && (life != null) && combat.enabled())
+		{
+			olympiadTick(life, new RaidHost(combat));
+			olympiadClaims();
+		}
+		if (_hotOlympiad)
+		{
+			olympiadHotTick();
+		}
+		if ((life != null) && combat.enabled())
+		{
+			coldHeroShout();
+			olympiadHeroes(life); // also with the cold Olympiad off: a hero weapon still goes when the status does
 		}
 
 		final LivingClans clans = _clans;
@@ -5353,6 +5495,10 @@ public class LivingPopulationManager
 						// What this stretch earned an hour, kills and loot, whether the loot went to the bot or the town's stock.
 						bot.setIncomeRate(botKillsPerMinute * 60.0 * lootScale * (yield.adena() + yield.loot()));
 					}
+					if ((huntedMs > 0) && (partyNow == null))
+					{
+						ColdLife.sowAndHarvest(bot, huntKills, life, events); // its seeds sown on those kills and the crops harvested (after the income figure: the crops are not counted in what a kill is worth)
+					}
 					// An archer fires an arrow an attack, about as many as the shots a kill takes.
 					ColdLife.useArrows(bot, botKillsPerMinute * (huntedMs / 60_000.0), shotsEach);
 					bot.setAdena(after.adena());
@@ -5535,6 +5681,366 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** Whether cold noble bots play the Grand Olympiad (ColdOlympiad setting). */
+	private volatile boolean _coldOlympiad = true;
+	/** When the last round of cold Olympiad matches was paired (real time: the Olympiad runs in real time). */
+	private long _olympiadRoundAt;
+
+	/** @param on whether cold noble bots play the Grand Olympiad (ColdOlympiad) */
+	public void setColdOlympiad(boolean on)
+	{
+		_coldOlympiad = on;
+	}
+
+	/** Whether live noble bots sign up in the server's real Olympiad queue (HotOlympiad setting). */
+	private volatile boolean _hotOlympiad = true;
+	/** When the last round of real sign-ups was rolled (real time, as the cold round's). */
+	private long _olympiadHotAt;
+	/** The bots the last paper round rolled in, and those the last real round rolled in: a bot rolled by one round is left out of the other's for the cycle, so it is never in both. */
+	private final java.util.Set<Long> _olympiadPaperIds = new java.util.HashSet<>();
+	private final java.util.Set<Long> _olympiadHotIds = new java.util.HashSet<>();
+
+	/** @param on whether live noble bots sign up in the real Olympiad queue (HotOlympiad) */
+	public void setHotOlympiad(boolean on)
+	{
+		_hotOlympiad = on;
+	}
+
+	/** @return whether the bot is signed up in the real Olympiad (a live bot only); the cold paper Olympiad never counts it, and it stays live while it is */
+	public boolean isOlympiadHeld(long botId)
+	{
+		return _handoff.olympiadHeld(botId);
+	}
+
+	/**
+	 * The hot side of the Grand Olympiad: on the cold round's beat ({@link ColdOlympiad#ROUND_MS}), while the stock competition period runs, each live
+	 * noble bot the cold plan would sign up (same stable chance, same pick of match) signs up in the server's REAL queue through the stock registration
+	 * ({@link HotColdHandoff#olympiadSignUp}); the server matches it with players and other queued nobles, the live character fights the game and the
+	 * server writes the points. A bot is in the real queue or the paper round, never both: a signed-up bot stays live until its game ends and the paper round
+	 * skips a bot that is signed up; and a bot either round rolled in is left out of the other round for that cycle (one round length).<br>
+	 * shortcut: a bot is rolled only if it is live when the beat comes, so a bot live a short while signs up less often than a cold one; upgrade by rolling a bot when it goes hot.
+	 */
+	private void olympiadHotTick()
+	{
+		final long real = System.currentTimeMillis();
+		if (((real - _olympiadHotAt) < ColdOlympiad.ROUND_MS) || !org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.inCompPeriod())
+		{
+			return;
+		}
+		_olympiadHotAt = real;
+		_olympiadHotIds.clear();
+		final boolean paperCycle = (real - _olympiadRoundAt) < ColdOlympiad.ROUND_MS;
+		for (ColdBot bot : _bots)
+		{
+			if (bot.isHotLock() && (bot.getId() > 0) && bot.isNoble() && !bot.isOnSub() && ColdLife.isHunting(bot.getActivity()) && !(paperCycle && _olympiadPaperIds.contains(bot.getId())) && (_random.nextDouble() < ColdOlympiad.interest(bot.getId())))
+			{
+				_olympiadHotIds.add(bot.getId());
+				_handoff.olympiadSignUp(bot, _random.nextBoolean());
+			}
+		}
+	}
+
+	/**
+	 * A round of the Grand Olympiad for the cold noble bots (ColdOlympiad), every ColdOlympiad.ROUND_MS of real time while the stock Olympiad is in
+	 * its competition period: the nobles hunting on their main class sign up at their own chance, are paired, and each match is written into the
+	 * stock nobles records (LivingOlympiadBridge), so the stock save, the rankings and the month's heroes count them. On cold sim 4.0 a duel is
+	 * {@link ColdOlympiad#duel}: both bots measured on their 4.0 bodies against the world raid boss nearest their level, fought both ways as a siege's
+	 * clash; a pair whose numbers are still being measured waits for the next round. On 2.0, each bot's raid numbers against the other as the boss.
+	 * shortcut: bots meet only bots (a player or a phantom noble never meets one).
+	 */
+	private void olympiadTick(ColdLife.Context life, RaidHost host)
+	{
+		final long real = System.currentTimeMillis();
+		if (((real - _olympiadRoundAt) < ColdOlympiad.ROUND_MS) || !org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.inCompPeriod())
+		{
+			return;
+		}
+		_olympiadRoundAt = real;
+		_olympiadPaperIds.clear();
+		final boolean hotCycle = (real - _olympiadHotAt) < ColdOlympiad.ROUND_MS;
+		final Map<Long, ColdBot> byId = new HashMap<>();
+		final List<ColdOlympiad.Entrant> entrants = new ArrayList<>();
+		for (ColdBot bot : _bots)
+		{
+			if (!bot.isNoble() || bot.isOnSub() || bot.isHotLock() || _handoff.olympiadHeld(bot.getId()) || (hotCycle && _olympiadHotIds.contains(bot.getId())) || !ColdLife.isHunting(bot.getActivity()) || (_random.nextDouble() >= ColdOlympiad.interest(bot.getId())))
+			{
+				continue;
+			}
+			_olympiadPaperIds.add(bot.getId());
+			final int charId = characterOf(bot);
+			if (charId <= 0)
+			{
+				continue;
+			}
+			byId.put(bot.getId(), bot);
+			entrants.add(new ColdOlympiad.Entrant(bot.getId(), bot.getClassId(), org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.points(charId, bot.getClassId(), bot.getName())));
+		}
+		final SiegeBodies bodies = new SiegeBodies(host._model);
+		for (ColdOlympiad.Pairing match : ColdOlympiad.pair(entrants, _random))
+		{
+			final ColdBot a = byId.get(match.a().botId());
+			final ColdBot b = byId.get(match.b().botId());
+			final int result;
+			final RaidDirector.Config raidConfig = _raidConfig;
+			final RaidDirector.BossInfo reference = ((_coldModel == 4) && (raidConfig != null)) ? duelReference(Math.max(a.getLevel(), b.getLevel())) : null;
+			if (reference != null)
+			{
+				final RaidPlanner.Member ma = duelist4(a, reference, life, host, bodies);
+				final RaidPlanner.Member mb = duelist4(b, reference, life, host, bodies);
+				if ((ma == null) || (mb == null))
+				{
+					continue; // shortcut: a pair whose numbers are still being measured sits this cycle out (its sign-up is spent), no retry before the next round; upgrade by keeping the pair for the measure to finish
+				}
+				final RaidPlanner.Params p = raidConfig.planner();
+				final RaidPlanner.Params duel = new RaidPlanner.Params(1, 1, p.minWinChance(), p.hitScale(), p.burst(), p.buffCap(), p.healSeconds(), org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.battleSeconds(), p.skillSeconds(), p.clanWeight());
+				result = ColdOlympiad.duel(ma, mb, reference.pDef(), reference.mDef(), duel, _random);
+			}
+			else
+			{
+				final ColdOlympiad.Duelist da = duelist(a, b, life, host, bodies);
+				final ColdOlympiad.Duelist db = duelist(b, a, life, host, bodies);
+				if ((da == null) || (db == null))
+				{
+					continue; // shortcut: a bot with no raid numbers on 2.0 sits this cycle out like a pair still being measured; upgrade with a fallback duel
+				}
+				result = ColdOlympiad.outcome(da, db, org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.battleSeconds(), _random);
+			}
+			final ColdBot winner = (result < 0) ? b : a;
+			final ColdBot loser = (result < 0) ? a : b;
+			final int diff = ColdOlympiad.pointDiff(match.a().points(), match.b().points(), match.classed(), org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.maxPoints());
+			if (!org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.record((int) winner.getCharId(), (int) loser.getCharId(), diff, result == 0))
+			{
+				continue;
+			}
+			final String type = match.classed() ? "a class match" : "a non-class match";
+			final long at = LivingClock.now();
+			if (result == 0)
+			{
+				final int max = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.maxPoints();
+				a.getDecisions().add(at, "olympiad", "Drew " + type + " in the Grand Olympiad with " + b.getName() + " (-" + ColdOlympiad.drawLoss(match.a().points(), max) + " points)");
+				b.getDecisions().add(at, "olympiad", "Drew " + type + " in the Grand Olympiad with " + a.getName() + " (-" + ColdOlympiad.drawLoss(match.b().points(), max) + " points)");
+				continue;
+			}
+			final int[] reward = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.reward(match.classed());
+			if ((reward[0] > 0) && (reward[1] > 0))
+			{
+				winner.getItems().takeIn(reward[0], reward[1]);
+				_dao.update(winner);
+			}
+			winner.getDecisions().add(at, "olympiad", "Won " + type + " in the Grand Olympiad against " + loser.getName() + " (+" + diff + " points)");
+			loser.getDecisions().add(at, "olympiad", "Lost " + type + " in the Grand Olympiad to " + winner.getName() + " (-" + diff + " points)");
+		}
+	}
+
+	/**
+	 * @return the world raid boss nearest this level that the raid director knows, the reference a 4.0 duel's numbers are measured on (as a siege's
+	 *         strongest guard is for a clash), or null without one (raids off: the duel takes 2.0's numbers)
+	 */
+	private RaidDirector.BossInfo duelReference(int level)
+	{
+		final RaidDirector raids = _raids;
+		if (raids == null)
+		{
+			return null;
+		}
+		final int band = ((level / 10) * 10) + 5; // one reference per 10 levels, so a bot is measured on few bosses whoever it meets
+		RaidDirector.BossInfo best = null;
+		for (RaidDirector.BossInfo boss : raids.bosses())
+		{
+			if ((boss.kind() == RaidDirector.Kind.WORLD) && ((best == null) || (Math.abs(boss.level() - band) < Math.abs(best.level() - band))))
+			{
+				best = boss;
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * @return a bot's side in a 4.0 duel: measured on its own body against the reference boss (as a raid member that also fights when it heals), with
+	 *         the potions it carries whatever its seat, its own M.Def and its magic share (as a siege's member), or null while it is being measured. The
+	 *         raid bookkeeping the measure writes (its shot rate and pet upkeep for the next raid) is left as it was.
+	 */
+	private RaidPlanner.Member duelist4(ColdBot bot, RaidDirector.BossInfo reference, ColdLife.Context life, RaidHost host, SiegeBodies bodies)
+	{
+		final RaidPlanner.Phase shotRate = _raidShotRate.get(bot.getId());
+		final double[] petUpkeep = _raidPetUpkeep.get(bot.getId());
+		final RaidPlanner.Member measured;
+		try
+		{
+			measured = host.build(bot, reference, life, true, true);
+		}
+		finally
+		{
+			if (shotRate == null)
+			{
+				_raidShotRate.remove(bot.getId());
+			}
+			else
+			{
+				_raidShotRate.put(bot.getId(), shotRate);
+			}
+			if (petUpkeep == null)
+			{
+				_raidPetUpkeep.remove(bot.getId());
+			}
+			else
+			{
+				_raidPetUpkeep.put(bot.getId(), petUpkeep);
+			}
+		}
+		if (measured == null)
+		{
+			return null;
+		}
+		final double[] potions = host.tankPotions(bot, true);
+		final RaidPlanner.Member own = new RaidPlanner.Member(measured.id(), measured.seat(), measured.dps(), measured.hp(), measured.pDef(), measured.healPerSecond(), measured.buff(), measured.plainDps(), measured.shotSeconds(), potions[0], potions[1], measured.mDef(), measured.magicShare(), measured.shotPhase(), measured.plainPhase());
+		return own.withMDef(bodies.mDef(bot, life)).withMagicShare(bodies.magicShare(bot));
+	}
+
+	/** How often the noble bots' Olympiad rewards are looked at (real time). */
+	private static final long OLYMPIAD_CLAIM_MS = 3_600_000L;
+	private long _olympiadClaimAt;
+
+	/**
+	 * After a period the stock Olympiad turns each ranked noble's points into a Noblesse Gate Pass reward (Olympiad, OlympiadGPPerPoint) that a player
+	 * takes at the Olympiad Manager. A noble bot takes its own the same way, into its bag, hourly.<br>
+	 * shortcut: it is taken wherever the bot is, not at an Olympiad Manager; walk it to one when bots visit the Olympiad Manager.
+	 */
+	private void olympiadClaims()
+	{
+		final long real = System.currentTimeMillis();
+		if ((real - _olympiadClaimAt) < OLYMPIAD_CLAIM_MS)
+		{
+			return;
+		}
+		_olympiadClaimAt = real;
+		for (ColdBot bot : _bots)
+		{
+			if (!bot.isNoble() || bot.isHotLock() || (bot.getCharId() <= 0))
+			{
+				continue;
+			}
+			final int[] reward = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.claimPasses((int) bot.getCharId());
+			if ((reward != null) && (reward[1] > 0))
+			{
+				bot.getItems().takeIn(reward[0], reward[1]);
+				_dao.update(bot);
+				bot.getDecisions().add(LivingClock.now(), "olympiad", "Took its Grand Olympiad reward: " + reward[1] + " Noblesse Gate Passes");
+			}
+		}
+	}
+
+	/** The cold bots found to be heroes at the last hourly pass; they speak in the hero channel on the beat all heroes share. */
+	private final java.util.Set<ColdBot> _coldHeroes = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	/**
+	 * A cold hero now and then speaks in the hero channel, on the same beat as the live ones ({@link ColdHeroes#shoutDue}): one shout a beat for
+	 * all heroes, from a random cold hero that is still cold.
+	 */
+	private void coldHeroShout()
+	{
+		if (!ColdHeroes.enabled() || _coldHeroes.isEmpty())
+		{
+			return;
+		}
+		final long base = Math.max(5, org.l2jmobius.gameserver.config.custom.FakePlayersConfig.FAKE_PLAYER_AMBIENT_SHOUT_INTERVAL_SECONDS) * 1000L;
+		if (!ColdHeroes.shoutDue(System.currentTimeMillis(), base, _random))
+		{
+			return;
+		}
+		final List<ColdBot> speakers = new ArrayList<>();
+		for (ColdBot hero : _coldHeroes)
+		{
+			if (!hero.isHotLock())
+			{
+				speakers.add(hero);
+			}
+		}
+		if (!speakers.isEmpty())
+		{
+			PhantomManager.getInstance().livingHeroShout(speakers.get(_random.nextInt(speakers.size())).getName(), ColdHeroes.shoutLine(_random));
+		}
+	}
+
+	/** How often the bots' hero status is looked at (real time). */
+	private long _olympiadHeroAt;
+
+	/** Hourly: every cold bot with a character gets its hero claim, weapon or loss (see {@link #olympiadHero}). */
+	private void olympiadHeroes(ColdLife.Context life)
+	{
+		final long real = System.currentTimeMillis();
+		if ((real - _olympiadHeroAt) < OLYMPIAD_CLAIM_MS)
+		{
+			return;
+		}
+		_olympiadHeroAt = real;
+		for (ColdBot bot : _bots)
+		{
+			if (!bot.isHotLock() && (bot.getCharId() > 0))
+			{
+				olympiadHero(bot, life);
+			}
+		}
+	}
+
+	/**
+	 * A cold noble bot is a hero when the stock Hero list says so (the month's top of its class in the nobles records the cold Olympiad writes):
+	 * it claims the status as a player does at the Monument of Heroes, takes the weapon of its class, and loses both when its period ends
+	 * ({@link ColdHeroes}). A hot bot's character is looked after in the handoff step.<br>
+	 * shortcut: claimed wherever the bot is, at the next hourly pass, not at a Monument; a period's end shows here up to an hour late (a pass less
+	 * often, or one at the period roll, closes that); walk it to a Monument when bots visit one. Hero skills are not used by the cold model.
+	 */
+	private void olympiadHero(ColdBot bot, ColdLife.Context life)
+	{
+		if (!ColdHeroes.enabled())
+		{
+			return; // BotHeroes off
+		}
+		if (bot.isOnSub())
+		{
+			return; // heroes are made on the main class: a bot on its subclass takes the weapon (or loses it) when it is back on the main
+		}
+		final int charId = (int) bot.getCharId();
+		int state = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.heroState(charId);
+		if (state == ColdHeroes.UNCLAIMED)
+		{
+			org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.claimHero(charId, (int) bot.getClanId());
+			state = ColdHeroes.HERO;
+			LOGGER.info("LivingPopulation: " + bot.getName() + " claimed the hero status");
+			bot.getDecisions().add(LivingClock.now(), "hero", "Claimed the hero status at the Monument of Heroes");
+		}
+		if (state == ColdHeroes.HERO)
+		{
+			_coldHeroes.add(bot);
+		}
+		else
+		{
+			_coldHeroes.remove(bot);
+		}
+		final String change = ColdHeroes.sync(bot, state, life.gear());
+		if (change != null)
+		{
+			LOGGER.info("LivingPopulation: " + bot.getName() + ": " + change);
+			bot.getDecisions().add(LivingClock.now(), "hero", change);
+			_dao.update(bot);
+		}
+	}
+
+	/** @return the bot's side in an Olympiad duel against {@code foe} (its raid numbers with the foe as the boss), or null when it has no template */
+	private ColdOlympiad.Duelist duelist(ColdBot bot, ColdBot foe, ColdLife.Context life, RaidHost host, SiegeBodies bodies)
+	{
+		final RaidDirector.BossInfo plain = new RaidDirector.BossInfo(0, foe.getName(), foe.getLevel(), 1.0, 1.0, 1.0, 1.0, 1.0, 300, null, 0L, 0L, List.of(), 0.0, 0.0, List.of());
+		final RaidPlanner.Member foeSelf = host.build(foe, plain, life, true, false);
+		if (foeSelf == null)
+		{
+			return null;
+		}
+		final ZoneCombat.Stats foeStats = ColdLife.statsOf(foe, life.gear(), host._model);
+		final RaidDirector.BossInfo asBoss = new RaidDirector.BossInfo(0, foe.getName(), foe.getLevel(), foeSelf.hp(), foeSelf.pDef(), bodies.mDef(foe, life), foeStats.attack(), foeStats.attack(), 300, null, 0L, 0L, List.of(), 0.0, 0.0, List.of());
+		final RaidPlanner.Member self = host.build(bot, asBoss, life, true, false);
+		return (self == null) ? null : new ColdOlympiad.Duelist(self.dps(), self.hp(), self.healPerSecond() + self.potionHps());
+	}
+
 	/** @return the bot's character id, making the character (not spawned) when it has none yet; 0 when it cannot be made */
 	private int characterOf(ColdBot bot)
 	{
@@ -5708,11 +6214,8 @@ public class LivingPopulationManager
 		final long lurePrice = Math.max(1L, price(ColdFishing.LURE_ID));
 		for (ColdBot bot : _bots)
 		{
-			if (bot.isHotLock() || _handoff.isHot(bot.getId()))
-			{
-				continue;
-			}
-			if (champ.isWinner(bot.getName()))
+			final boolean hot = bot.isHotLock() || _handoff.isHot(bot.getId());
+			if (!hot && champ.isWinner(bot.getName())) // shortcut: a hot winner claims it once it is cold again (its purse is the live character's)
 			{
 				final int prize = champ.claimReward(bot.getName());
 				if ((prize > 0) && (org.l2jmobius.gameserver.config.GeneralConfig.ALT_FISH_CHAMPIONSHIP_REWARD_ITEM == DropYield.ADENA))
@@ -5728,9 +6231,9 @@ public class LivingPopulationManager
 			final TravelLeg leg = bot.getLeg();
 			if (ColdLife.FISHING.equals(bot.getActivity()))
 			{
-				if ((leg == null) || (now >= leg.endAt()))
+				if (!hot && ((leg == null) || (now >= leg.endAt())))
 				{
-					endFishing(bot, now, life, lurePrice);
+					endFishing(bot, now, life, lurePrice); // a hot bot's trip ends in the handoff, which plays it out on its live character
 				}
 				continue;
 			}
@@ -5742,7 +6245,7 @@ public class LivingPopulationManager
 			_fishRolled.put(bot.getId(), leg.startAt()); // one roll per departure
 			// shortcut: the nearest town with a grocer (it buys its lures there), so a bot leaving one without (Giran Harbor) fishes by the next; add an any-town lookup if that shows
 			final ZoneCatalog.Town town = life.catalog().nearestShoppingTown(leg.from());
-			if ((town == null) || (_random.nextInt(100) >= _fishPercent) || (bot.getAdena() < (lurePrice * 10L)))
+			if ((town == null) || (hot && _handoff.isPartied(bot.getId())) || (_random.nextInt(100) >= _fishPercent) || (bot.getAdena() < (lurePrice * 10L)))
 			{
 				continue;
 			}
@@ -5750,13 +6253,23 @@ public class LivingPopulationManager
 			final ZoneCatalog.Point at = (spot == null) ? town.arrival() : new ZoneCatalog.Point(spot.x(), spot.y(), spot.z());
 			synchronized (bot)
 			{
-				ColdLife.moveTo(bot, at);
+				if (!ColdLife.TO_ZONE.equals(bot.getActivity()) || (hot && _handoff.isPartied(bot.getId())))
+				{
+					continue; // it changed since the roll (or a hot bot is in a player's party): no trip
+				}
+				if (!hot)
+				{
+					ColdLife.moveTo(bot, at); // a hot bot walks there on its live character (HotColdHandoff)
+				}
 				bot.setTown(town.name());
 				bot.setActivity(ColdLife.FISHING);
 				bot.setLeg(TravelLeg.stay(at, now, _fishMs));
 				bot.getDecisions().add(now, null, "Went fishing by " + town.name() + " instead of hunting");
 				bot.setUpdatedAt(now);
-				_dao.update(bot);
+				if (!hot)
+				{
+					_dao.update(bot); // a hot row is saved by the handoff
+				}
 			}
 		}
 	}
@@ -6164,6 +6677,12 @@ public class LivingPopulationManager
 	 * @return the bot's kills per minute in its zone
 	 */
 	private double ratePerMinute(ZoneCombat combat, ColdBot bot, int level, double flat, long huntedMs, ColdEconomy.Params economyParams, Map<String, Integer> occupancy)
+	{
+		final double rate = unsownRate(combat, bot, level, flat, huntedMs, economyParams, occupancy);
+		return rate * ColdLife.manorTimeShare(bot, rate, huntedMs / 60_000.0); // the seconds its sowing and harvesting take (1 without manor work)
+	}
+
+	private double unsownRate(ZoneCombat combat, ColdBot bot, int level, double flat, long huntedMs, ColdEconomy.Params economyParams, Map<String, Integer> occupancy)
 	{
 		final double full = killsPerMinuteOf(combat, bot, level, flat, 1.0, huntedMs);
 		if (!combat.knows(bot.getZone()))
@@ -6788,6 +7307,19 @@ public class LivingPopulationManager
 				// A real drop no shop pays for (Blood Mark and the like) is still kept in the bag; quest items, herbs and gear are not.
 				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 				return (item != null) && !item.isQuestItem() && !item.hasExImmediateEffect() && ((gear == null) || (gear.piece(itemId) == null));
+			}
+
+			@Override
+			public boolean neverDrops(int itemId)
+			{
+				return DropRules.excluded(itemId);
+			}
+
+			@Override
+			public boolean single(int itemId)
+			{
+				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+				return RatesConfig.DROP_AMOUNT_STACKABLE_ONLY && (item != null) && !item.isStackable();
 			}
 		};
 	}
@@ -8551,7 +9083,7 @@ public class LivingPopulationManager
 	/** @return the key a bot's body and matchup rows are shared under */
 	private static String coldKey(ColdBot bot, List<Integer> gear, ColdRotation.Shots shots, Map<Integer, Long> reagents, int[] newbie, int[] pet)
 	{
-		return bot.getClassId() + "/" + bot.getLevel() + "/" + bot.getSkills() + "/" + new java.util.TreeSet<>(gear) + "/" + shots + "/" + reagents.keySet() + "/p" + bot.getCarriedState().penalty() + "/n" + java.util.Arrays.toString(newbie) + ((pet == null) ? "" : ("/pet" + pet[0] + ":" + pet[1]));
+		return bot.getClassId() + "/" + bot.getLevel() + "/" + bot.getSkills() + "/h" + java.util.Arrays.stream(bot.getHennas().split(",")).sorted().toList() + "/" + new java.util.TreeSet<>(gear) + ((bot.getAugId() == 0) ? "" : ("/aug" + bot.getAugWeapon() + ":" + bot.getAugId())) + "/" + shots + "/" + reagents.keySet() + "/p" + bot.getCarriedState().penalty() + "/n" + java.util.Arrays.toString(newbie) + ((pet == null) ? "" : ("/pet" + pet[0] + ":" + pet[1]));
 	}
 
 	/**
@@ -8858,7 +9390,26 @@ public class LivingPopulationManager
 	/** @return the key its body is kept under in a body cache */
 	private static String coldBodyKey(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given)
 	{
-		return coldBodyKey(bot, reagents, given, newbieBuffsOn(bot), coldPet(bot));
+		return coldBodyKey(bot, reagents, withHall(bot, given), newbieBuffsOn(bot), coldPet(bot));
+	}
+
+	/** @return the buffs given to a bot and those it took in its clan's hall (one skill id once, the party's first), for its cold body */
+	private static List<org.l2jmobius.gameserver.model.skill.Skill> withHall(ColdBot bot, List<org.l2jmobius.gameserver.model.skill.Skill> given)
+	{
+		final List<org.l2jmobius.gameserver.model.skill.Skill> hall = ClanHallPass.buffs(bot, LivingClock.now());
+		if (hall.isEmpty())
+		{
+			return given;
+		}
+		final List<org.l2jmobius.gameserver.model.skill.Skill> all = new java.util.ArrayList<>(given);
+		for (org.l2jmobius.gameserver.model.skill.Skill skill : hall)
+		{
+			if (all.stream().noneMatch(s -> s.getId() == skill.getId()))
+			{
+				all.add(skill);
+			}
+		}
+		return all;
 	}
 
 	/** As above, with the Newbie Helper buffs and pet already read (the key and the body must use the same set). */
@@ -8872,8 +9423,9 @@ public class LivingPopulationManager
 	 * @param bodies the body cache: _coldBodies (hunting, with rows shared in _coldRows), or _raidBuffedBodies (raid gain measuring: rows of its own,
 	 *            so it pushes no hunting rows out either), or _siegeRunBodies (siege walk speeds)
 	 */
-	private ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given, Map<String, Player> bodies)
+	private ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> partyGiven, Map<String, Player> bodies)
 	{
+		final List<org.l2jmobius.gameserver.model.skill.Skill> given = withHall(bot, partyGiven);
 		final List<Integer> gear = (bot.getGear() != null) ? LivingGear.items(ColdLife.gearOf(bot)) : List.of();
 		final ColdRotation.Shots shots = coldShots(bot);
 		final int[] newbie = newbieBuffsOn(bot); // read once: the key and the body's buffs must be the same set
@@ -8891,7 +9443,7 @@ public class LivingPopulationManager
 		}
 		if (body == null)
 		{
-			body = ColdBody.bot(bot.getClassId(), bot.getLevel(), (bot.getSkills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, gear);
+			body = ColdBody.bot(bot.getClassId(), bot.getLevel(), (bot.getSkills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, gear, BotHennas.decode(bot.getHennas(), HennaBook.INSTANCE).stream().map(BotHennas.Dye::id).toList(), ColdLife.augmenting() ? bot.getAugWeapon() : 0, ColdLife.augmenting() ? bot.getAugId() : 0);
 			if (body == null)
 			{
 				return null;
@@ -9090,6 +9642,18 @@ public class LivingPopulationManager
 				{
 					return plain.carried(itemId);
 				}
+
+				@Override
+				public boolean neverDrops(int itemId)
+				{
+					return plain.neverDrops(itemId);
+				}
+
+				@Override
+				public boolean single(int itemId)
+				{
+					return plain.single(itemId);
+				}
 			};
 			final DropYield.Yield yield = DropYield.perKill(deathDrops(template), spoiler ? spoilDrops(template) : List.of(), spoiler, template.getLevel(), level, dropRates(), items);
 			return yield.adena() + yield.loot();
@@ -9115,6 +9679,10 @@ public class LivingPopulationManager
 		final ZoneCatalog.Zone zone = _catalog.zone(bot.getZone());
 		long budget = huntedMs - bot.getColdDebtMs();
 		bot.setColdDebtMs(Math.max(0L, -budget));
+		if (budget > 0)
+		{
+			budget = Math.round(budget * ColdLife.manorTimeShare(bot, ColdLife.unsownRate(bot), budget / 60_000.0)); // the seconds its sowing and harvesting take (1 without manor work)
+		}
 		ColdLoop.Result result = null;
 		Player deathBody = null; // its body, read for the death penalty roll
 		int summonCrystal = 0;
@@ -9534,6 +10102,10 @@ public class LivingPopulationManager
 				ColdLife.zoneHunted(bot, zone, kills, huntedMs, now, life, events); // a zone with nothing it can fight is left (FPC-438)
 			}
 			assignWanted(bot, bot.getLevel(), now, events);
+			if (!party && (life != null))
+			{
+				ColdLife.sowAndHarvest(bot, kills, life, events); // its seeds sown on those kills and the crops harvested
+			}
 		}
 		if ((result != null) && (life != null))
 		{
@@ -12399,6 +12971,45 @@ public class LivingPopulationManager
 		}
 
 		@Override
+		public boolean refund(ColdBot bot, int itemId, long count)
+		{
+			if (count <= 0L)
+			{
+				return true;
+			}
+			final boolean adena = itemId == Inventory.ADENA_ID;
+			if (_handoff.isHot(bot.getId()) || bot.isHotLock())
+			{
+				// Hot: its live bag (the row is the character's to write back, so a write to it here would be lost or paid twice).
+				final int amount = (int) Math.min(Integer.MAX_VALUE, count);
+				if (adena)
+				{
+					return _handoff.payHot(bot.getId(), amount);
+				}
+				final Player live = World.getInstance().getPlayer((int) bot.getCharId());
+				if (live == null)
+				{
+					return false;
+				}
+				ThreadPool.execute(() -> live.addItem(ItemProcessType.REFUND, itemId, amount, null, false));
+				return true;
+			}
+			synchronized (bot)
+			{
+				if (adena)
+				{
+					bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + count));
+				}
+				else
+				{
+					bot.getItems().takeIn(itemId, count);
+				}
+			}
+			_dao.update(bot);
+			return true;
+		}
+
+		@Override
 		public void experience(ColdBot bot, long exp, long sp, List<DecisionLog.Event> events)
 		{
 			final ExperienceData experience = ExperienceData.getInstance();
@@ -12662,11 +13273,35 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** How long before its clan's siege a member on its subclass switches to its main class. */
+	private static final long SIEGE_LEAD_MS = 2L * 3_600_000L;
+
+	/** @return whether the clan is in a castle siege (attacking or defending) that is on or starts within {@link #SIEGE_LEAD_MS} */
+	private static boolean siegeSoon(int clanId)
+	{
+		final long now = System.currentTimeMillis();
+		for (org.l2jmobius.gameserver.model.siege.Castle castle : org.l2jmobius.gameserver.managers.CastleManager.getInstance().getCastles())
+		{
+			final org.l2jmobius.gameserver.model.siege.Siege siege = castle.getSiege();
+			if ((siege == null) || ((siege.getAttackerClan(clanId) == null) && (siege.getDefenderClan(clanId) == null) && (castle.getOwnerId() != clanId)))
+			{
+				continue;
+			}
+			final long start = siege.getSiegeDate().getTimeInMillis();
+			if (siege.isInProgress() || ((start > now) && ((start - now) <= SIEGE_LEAD_MS)))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private void startClans()
 	{
 		// The clan quests under way are saved and put back below; a member held on a run that is not put back goes back to hunting (releaseClanQuests).
 		saveClanQuests();
 		final LivingSieges sieges = _clansOn ? new LivingSieges(_random, siegeProfiles()) : null;
+		ColdLife.setSiegeSoon(_clansOn ? LivingPopulationManager::siegeSoon : null); // a member on its subclass plays its main class for its clan's siege
 		final Set<Long> held = new HashSet<>();
 		if ((sieges != null) && (_raids != null) && (_raidConfig != null)) // the siege director runs with the raid director (resolve tick)
 		{
@@ -12675,7 +13310,9 @@ public class LivingPopulationManager
 			{
 				if (Files.exists(siegesFile()))
 				{
-					held.addAll(sieges.restore(ClanRules.decodeSieges(Files.readString(siegesFile(), StandardCharsets.UTF_8)), _bots));
+					final String text = Files.readString(siegesFile(), StandardCharsets.UTF_8);
+					held.addAll(sieges.restore(ClanRules.decodeSieges(text), _bots));
+					held.addAll(sieges.restoreHalls(text, _bots)); // the clan hall sieges under way (LivingHallSieges), in the same file
 				}
 			}
 			catch (Exception e)
@@ -12821,7 +13458,7 @@ public class LivingPopulationManager
 			final LivingSieges sieges = _sieges;
 			if (sieges != null)
 			{
-				writeAtomic(siegesFile(), ClanRules.encodeSieges(sieges.save()));
+				writeAtomic(siegesFile(), ClanRules.encodeSieges(sieges.save()) + sieges.saveHalls());
 			}
 		}
 		catch (Exception e)

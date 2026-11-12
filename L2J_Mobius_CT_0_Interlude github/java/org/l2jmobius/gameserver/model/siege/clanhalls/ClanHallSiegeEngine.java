@@ -77,6 +77,7 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 	public SiegableHall _hall;
 	public ScheduledFuture<?> _siegeTask;
 	public boolean _missionAccomplished = false;
+	private Clan _decided; // the winner a paper siege of living clans decided (endSiegeBy)
 	
 	public ClanHallSiegeEngine(int hallId)
 	{
@@ -172,6 +173,11 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 	
 	private void spawnSiegeGuards()
 	{
+		if (_guards == null)
+		{
+			return; // a hall that spawns its own (Rainbow Springs) loads none
+		}
+		
 		for (Spawn guard : _guards)
 		{
 			guard.init();
@@ -310,8 +316,7 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 			onSiegeEnds();
 			_attackers.clear();
 			_hall.updateNextSiege();
-			_siegeTask = ThreadPool.schedule(new PrepareOwner(), _hall.getSiegeDate().getTimeInMillis());
-			_hall.updateSiegeStatus(SiegeStatus.WAITING_BATTLE);
+			reopenRegistration();
 			final SystemMessage sm = new SystemMessage(SystemMessageId.THE_SIEGE_OF_S1_HAS_BEEN_CANCELED_DUE_TO_LACK_OF_INTEREST);
 			sm.addString(_hall.getName());
 			Broadcast.toAllOnlinePlayers(sm);
@@ -352,7 +357,7 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 		end.addString(_hall.getName());
 		Broadcast.toAllOnlinePlayers(end);
 		
-		final Clan winner = getWinner();
+		final Clan winner = (_decided != null) ? _decided : getWinner();
 		SystemMessage finalMsg = null;
 		if (_missionAccomplished && (winner != null))
 		{
@@ -404,10 +409,144 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 		
 		onSiegeEnds();
 		
-		_siegeTask = ThreadPool.schedule(new PrepareOwner(), _hall.getNextSiegeTime() - System.currentTimeMillis() - 3600000);
+		reopenRegistration();
 		LOGGER.config("Siege of " + _hall.getName() + " scheduled for " + _hall.getSiegeDate().getTime() + ".");
-		_hall.updateSiegeStatus(SiegeStatus.REGISTERING);
 		unSpawnSiegeGuards();
+	}
+	
+	/**
+	 * After a siege called off for lack of interest: the next registration opens as it does after a siege (stock left the hall waiting for a battle for
+	 * good, with the next preparation set a whole epoch away, so no clan could ever register again until a restart).
+	 */
+	public void reopenRegistration()
+	{
+		_hall.updateSiegeStatus(SiegeStatus.REGISTERING);
+		_siegeTask = ThreadPool.schedule(new PrepareOwner(), Math.max(0L, _hall.getNextSiegeTime() - System.currentTimeMillis() - 3600000));
+	}
+	
+	/**
+	 * Flag-war halls only (the clan's own warrior stands for it): the five allies a clan picks from.
+	 * @return the ally npc ids, none for a hall that is no flag war
+	 */
+	public int[] allyChoices()
+	{
+		return new int[0];
+	}
+	
+	/**
+	 * @param clanId a registered clan
+	 * @return its chosen ally warrior in a flag war, 0 for none (or another kind of hall)
+	 */
+	public int allyOf(int clanId)
+	{
+		return 0;
+	}
+	
+	/**
+	 * @param clanId a registered clan
+	 * @return what the hall's list keeps of the clan's payment (Rainbow Springs: the war decrees it handed in), 0 for none
+	 */
+	public long bidOf(int clanId)
+	{
+		return 0L;
+	}
+	
+	/**
+	 * Registers a living clan the way the hall's own messenger does (fee and level are the caller's): on the plain attacker list, and in a flag war with its flag,
+	 * its leader and its chosen ally as well.
+	 * @param clan the clan
+	 * @param ally the flag-war ally the clan picks (ignored by the other halls)
+	 * @return whether the clan is registered now
+	 */
+	public boolean registerLiving(Clan clan, int ally)
+	{
+		_hall.addAttacker(clan);
+		return checkIsAttacker(clan);
+	}
+	
+	/**
+	 * Takes a living clan off the hall's list again (a real clan registered after it), with whatever the hall's own registration saved for it.
+	 * @param clanId the clan
+	 * @return whether the clan was registered and is not now
+	 */
+	public boolean unregisterLiving(int clanId)
+	{
+		return getAttackers().remove(clanId) != null;
+	}
+	
+	/**
+	 * Flag-war halls only: gives a registered clan that has none an ally (the owner, whom the siege registers itself).
+	 * @param clanId the clan
+	 * @param ally the ally npc id
+	 * @return whether the clan has this ally now
+	 */
+	public boolean chooseAlly(int clanId, int ally)
+	{
+		return false;
+	}
+	
+	/**
+	 * Ends a running siege through the server's own end ({@link #endSiege}: owner, announcements, zone, next date) with a winner decided elsewhere: a paper
+	 * siege of living clans (LivingHallSieges), where nobody hits the boss.
+	 * @param winner the clan that takes the hall, or null for a draw
+	 */
+	public synchronized void endSiegeBy(Clan winner)
+	{
+		if (!_hall.isInSiege())
+		{
+			return;
+		}
+		
+		_decided = winner;
+		_missionAccomplished = winner != null;
+		cancelSiegeTask();
+		try
+		{
+			endSiege();
+			// The stock free() leaves the old owner's hideout id set, which registerBlock rejects for every hall: cleared for the clans that did not win.
+			for (Clan clan : ClanTable.getInstance().getClans())
+			{
+				if ((clan.getHideoutId() == _hall.getId()) && (clan != winner))
+				{
+					clan.setHideoutId(0);
+				}
+			}
+		}
+		finally
+		{
+			_decided = null;
+			_missionAccomplished = false;
+		}
+	}
+	
+	/**
+	 * @return the siege guards of this hall as {npc id, x, y} rows (clanhall_siege_guards), read from the database
+	 */
+	public List<int[]> guardRows()
+	{
+		final List<int[]> rows = new ArrayList<>();
+		try (Connection con = DatabaseFactory.getConnection();
+			PreparedStatement ps = con.prepareStatement(SQL_LOAD_GUARDS))
+		{
+			ps.setInt(1, _hall.getId());
+			try (ResultSet rset = ps.executeQuery())
+			{
+				while (rset.next())
+				{
+					rows.add(new int[]
+					{
+						rset.getInt("npcId"),
+						rset.getInt("x"),
+						rset.getInt("y")
+					});
+				}
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning(getName() + ": Could not read siege guards!");
+		}
+		return rows;
 	}
 	
 	@Override
@@ -511,7 +650,13 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 		@Override
 		public void run()
 		{
-			endSiege();
+			synchronized (ClanHallSiegeEngine.this) // endSiegeBy holds it: the two ends do not interleave
+			{
+				if (_hall.isInSiege()) // a siege already ended (a kill, a paper decision) is not ended twice
+				{
+					endSiege();
+				}
+			}
 		}
 	}
 }

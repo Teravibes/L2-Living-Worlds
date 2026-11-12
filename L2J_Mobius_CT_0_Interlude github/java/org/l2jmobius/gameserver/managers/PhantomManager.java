@@ -1465,6 +1465,13 @@ public class PhantomManager implements IXmlReader
 		load();
 	}
 
+	/** PhantomPopulations.xml has no schema: without this the parser logs "Cannot find the declaration of element 'list'" at every start. */
+	@Override
+	public boolean isValidating()
+	{
+		return false;
+	}
+
 	@Override
 	public void load()
 	{

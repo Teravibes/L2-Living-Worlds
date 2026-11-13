@@ -602,9 +602,17 @@ def pick_from(points, center):
     return chosen
 
 
+# Spawn points never used as a hunting spot (x, y): a lone small spawn the pick took for its place, where a bot that walks in
+# finds next to nothing. Only that spot goes; the pick is otherwise unchanged.
+SKIP_SPOTS = {
+    (1740, 22546),  # FPC-470: Dark Elf Village newbie grounds, 3 Imps far from the rest; nearest spot to the village, so walk-ins hunted it dry
+}
+
+
 def pick_spots(center, spawns, npcs, lo, hi, radius):
     """Up to MAX_SPOTS monster spawn points near center whose level fits, spread out (farthest-point sampling)."""
-    return pick_from(candidates(center, spawns, npcs, lo, hi, radius), center)
+    spots = pick_from(candidates(center, spawns, npcs, lo, hi, radius), center)
+    return [s for s in spots if (s[0], s[1]) not in SKIP_SPOTS] or spots
 
 
 def spawn_count(points):

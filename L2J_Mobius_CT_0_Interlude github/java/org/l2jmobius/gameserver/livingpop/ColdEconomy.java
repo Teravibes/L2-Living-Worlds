@@ -142,7 +142,7 @@ public final class ColdEconomy
 		{
 			soulshots += Math.max(0L, params.soulshotMilestoneGrant());
 			rewardClaimed = true;
-			report(events, null, "Received the newbie reward at level " + level + ": " + DecisionLog.num(params.soulshotMilestoneGrant()) + " soulshots");
+			report(events, null, "Received the newbie reward at level " + level + ": " + DecisionLog.num(params.soulshotMilestoneGrant()) + " shots"); // soulshots or spiritshots, by its class (FPC-470)
 		}
 
 		// Consume soulshots as if firing them at mobs. Potions are not consumed in cold (abstract hunting takes no real
@@ -251,7 +251,7 @@ public final class ColdEconomy
 		{
 			soulshots += Math.max(0L, params.soulshotMilestoneGrant());
 			rewardClaimed = true;
-			report(events, null, "Received the newbie reward at level " + level + ": " + DecisionLog.num(params.soulshotMilestoneGrant()) + " soulshots");
+			report(events, null, "Received the newbie reward at level " + level + ": " + DecisionLog.num(params.soulshotMilestoneGrant()) + " shots"); // soulshots or spiritshots, by its class (FPC-470)
 		}
 		soulshots = Math.max(0L, soulshots - Math.round(Math.max(0.0, params.killsPerMinute() * params.soulshotsPerKill() * minutes)));
 		return new State(Math.min(MAX_ADENA, Math.max(0L, adena)), soulshots, state.potions(), state.gearTier(), rewardClaimed, state.goal());

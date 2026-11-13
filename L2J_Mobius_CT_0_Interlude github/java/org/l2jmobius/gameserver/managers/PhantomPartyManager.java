@@ -78,6 +78,8 @@ import org.l2jmobius.gameserver.model.events.holders.actor.player.trade.OnPlayer
 import org.l2jmobius.gameserver.model.events.holders.actor.player.trade.OnPlayerTradeFinish;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.trade.OnPlayerTradeStart;
 import org.l2jmobius.gameserver.model.events.listeners.ConsumerEventListener;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
+import org.l2jmobius.gameserver.model.groups.CommandChannel;
 import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.instancezone.Instance;
 import org.l2jmobius.gameserver.model.olympiad.Olympiad;
@@ -87,6 +89,7 @@ import org.l2jmobius.gameserver.model.groups.PartyMessageType;
 import org.l2jmobius.gameserver.handler.IItemHandler;
 import org.l2jmobius.gameserver.handler.ItemHandler;
 import org.l2jmobius.gameserver.model.item.Weapon;
+import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.item.type.WeaponType;
@@ -101,6 +104,7 @@ import org.l2jmobius.gameserver.modules.ModuleSupport;
 import org.l2jmobius.gameserver.network.enums.ChatType;
 import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
 import org.l2jmobius.gameserver.network.serverpackets.SocialAction;
+import org.l2jmobius.gameserver.util.LocationUtil;
 
 /**
  * Recruited combat-party brain.
@@ -190,6 +194,17 @@ public class PhantomPartyManager
 	private static final int RAID_BACKLINE_RANGE = 720; // raid ranged/support lane: far enough to avoid melee AoE, close enough for heals
 	private static final int RAID_BACKLINE_TOLERANCE = 140;
 	private static final int RAID_SPREAD_STEP = 140;
+	// Raid ring (FPC-474): ranged members hold fixed slots on a circle around a raid boss (PhantomRaidRing).
+	private static final int RING_SLOT_SLACK = 40; // degrees off its slot a member may stand before it moves
+	private static final int RING_DANGER_MARGIN = 120; // stand this far past the boss's round area attack when reach allows
+	private static final int RING_REACH_INSET = 60; // a new stand point sits this far inside the member's reach
+	private static final int RING_ARRIVED = 60; // this close to its stand point it has arrived
+	private static final int RING_STALL_TICKS = 5; // ticks spent chasing a slot before it fights from where it is
+	// Allied parties (FPC-475): whole bot parties in the player's command channel, under the player's orders.
+	private static final int MAX_ALLIED_PARTIES = PhantomAlliedRules.MAX_ALLIED_PARTIES;
+	private static final int ALLIED_LEVEL_SPREAD = 2; // allied phantoms roll their level this far around the player's
+	private static final int RING_SUPPORT_HEAL_RANGE = 600; // a healer's slot stays this close to the tank (most heals reach 600)
+	private static final int[] RING_ANGLE_TRIES = { 0, 15, -15, 30, -30 }; // angles tried beside a blind or blocked slot
 	private static final int LOS_STEP = 150; // when a backline stand point can't see the boss, pull it this much closer and retry
 	private static final int LOS_STEP_MIN = 200; // closest a ranged member is pulled in to regain line of sight (still outside melee)
 	// Archers must hold INSIDE bow reach (the generic 720 backline is past a bow's ~500 range, so they could never fire
@@ -527,6 +542,7 @@ public class PhantomPartyManager
 		// while it is still on the way, and the party behavior (follow, assist, catch-up teleport) stands aside.
 		BiPredicate<Player, Player> travel;
 		boolean livingParty; // a Living Population bot in a party of living bots: the owner is the living leader, not a player
+		AlliedGroup allied; // a member of an allied party in its owner's command channel (FPC-475); null in the owner's own party
 		long pendingSince; // spawn time; despawn if never invited within RECRUIT_TIMEOUT
 		boolean olympiadHeld; // waiting while the owner is in an Olympiad match; rejoins the owner's party after it
 		long graceUntil;
@@ -711,6 +727,32 @@ public class PhantomPartyManager
 	}
 
 	private final ConcurrentHashMap<Integer, Member> _members = new ConcurrentHashMap<>();
+	// ownerId -> that player's allied parties, numbered 1 to MAX_ALLIED_PARTIES (FPC-475)
+	private final ConcurrentHashMap<Integer, List<AlliedGroup>> _allied = new ConcurrentHashMap<>();
+
+	/**
+	 * An allied party (FPC-475): a game party of bots in the owner's command channel. Its members keep the owner as their
+	 * owner, so the owner's orders, raid gate and ring cover them; the game party only scopes party heals, party buffs,
+	 * resurrection and party experience.
+	 */
+	public static final class AlliedGroup
+	{
+		final int number; // as the player names it: "dismiss party 2"
+		final boolean living; // living bots (true) or phantoms (false)
+		volatile Party party; // its game party once the first member is in
+
+		AlliedGroup(int number, boolean living)
+		{
+			this.number = number;
+			this.living = living;
+		}
+
+		/** @return the number the player names this party by */
+		public int number()
+		{
+			return number;
+		}
+	}
 	/** Loot handover queues, one per owner: one owner's "return loot" never touches another's. */
 	private final LootHandoverRules.Queues<Member> _lootQueues = new LootHandoverRules.Queues<>();
 	private final ConcurrentHashMap<Integer, PartyMood> _moods = new ConcurrentHashMap<>();
@@ -719,6 +761,8 @@ public class PhantomPartyManager
 	// The old whole-fight release let archers swap from a tank-owned boss to an untanked Bat/Inferior and pull hate.
 	private final Set<Integer> _released = ConcurrentHashMap.newKeySet();
 	private final Set<Long> _releasedRaidTargets = ConcurrentHashMap.newKeySet();
+	/** Raid ring: each boss template's danger profile, read once from its skills (FPC-474). */
+	private final Map<Integer, PhantomRaidRing.Danger> _raidDanger = new ConcurrentHashMap<>();
 	// ownerId -> first tick a raid check found no living tank. Cleared once a tank exists again or the raid
 	// gate resets (clearRaidRelease); see NO_TANK_FAILOPEN_MS.
 	private final ConcurrentHashMap<Integer, Long> _noTankSince = new ConcurrentHashMap<>();
@@ -984,6 +1028,432 @@ public class PhantomPartyManager
 				return Rnd.nextBoolean() ? "omw" : "coming, inv me";
 			}
 		}
+	}
+
+	// ===== Allied parties (FPC-475) =====
+
+	/** @return the owner's allied parties, empty when it has none */
+	private List<AlliedGroup> alliedOf(Player owner)
+	{
+		final List<AlliedGroup> groups = (owner == null) ? null : _allied.get(owner.getObjectId());
+		return (groups == null) ? List.of() : groups;
+	}
+
+	/**
+	 * Why the player cannot bring another allied party now, or {@code null} when it can. A command channel is made of
+	 * parties and its leader leads one, so the player must lead a party of its own (its recruits are enough).
+	 * @param owner the player
+	 * @return the reason to tell the player ("" for nothing to say), or {@code null}
+	 */
+	public String alliedRefusal(Player owner)
+	{
+		if ((owner == null) || !owner.isOnline())
+		{
+			return "";
+		}
+		if (!owner.isInParty() || (owner.getParty().getMemberCount() < 2))
+		{
+			return "Lead a party of your own first: allied parties join your command channel.";
+		}
+		if (!owner.getParty().isLeader(owner))
+		{
+			return "Only your party's leader can bring allied parties.";
+		}
+		final CommandChannel channel = owner.getParty().getCommandChannel();
+		if ((channel != null) && (channel.getLeader() != owner))
+		{
+			return "Your party is in someone else's command channel.";
+		}
+		if (owner.isInOlympiadMode() || owner.isInDuel())
+		{
+			return "Not during a duel or an Olympiad match.";
+		}
+		if (alliedOf(owner).size() >= MAX_ALLIED_PARTIES)
+		{
+			return "You already lead " + MAX_ALLIED_PARTIES + " allied parties (" + (MAX_ALLIED_PARTIES + 1) + " parties in all, the most a command channel takes here).";
+		}
+		return null;
+	}
+
+	/**
+	 * Opens a new allied party for the player, numbered with the lowest free number. Its members are added with
+	 * {@link #joinAlliedLiving} (living bots) or come with {@link #formAlliedPhantoms} (phantoms).
+	 * @param owner the player
+	 * @param living living bots (true) or phantoms (false)
+	 * @return the new allied party, or {@code null} when the player may not have one now ({@link #alliedRefusal})
+	 */
+	public AlliedGroup openAlliedGroup(Player owner, boolean living)
+	{
+		synchronized (_allied)
+		{
+			if (alliedRefusal(owner) != null)
+			{
+				return null;
+			}
+			final List<AlliedGroup> groups = _allied.computeIfAbsent(owner.getObjectId(), id -> new CopyOnWriteArrayList<>());
+			final List<Integer> taken = new ArrayList<>();
+			for (AlliedGroup existing : groups)
+			{
+				taken.add(existing.number);
+			}
+			final AlliedGroup group = new AlliedGroup(PhantomAlliedRules.nextNumber(taken), living);
+			groups.add(group);
+			return group;
+		}
+	}
+
+	/**
+	 * Drops an allied party from the player's list (its members are released separately). Called once its last member is
+	 * gone, on a dismiss, or by the living population when no bot came.
+	 */
+	public void closeAlliedGroup(Player owner, AlliedGroup group)
+	{
+		if ((owner == null) || (group == null))
+		{
+			return;
+		}
+		synchronized (_allied)
+		{
+			final List<AlliedGroup> groups = _allied.get(owner.getObjectId());
+			if (groups != null)
+			{
+				groups.remove(group);
+				if (groups.isEmpty())
+				{
+					_allied.remove(owner.getObjectId());
+				}
+			}
+		}
+	}
+
+	/** Drops an allied party that no member reached (its living bots all failed to go live). */
+	public void closeAlliedIfEmpty(Player owner, AlliedGroup group)
+	{
+		if ((group != null) && _members.values().stream().noneMatch(m -> m.allied == group))
+		{
+			closeAlliedGroup(owner, group);
+		}
+	}
+
+	/** @return whether the allied party is still one of the player's (not dismissed or emptied) */
+	public boolean alliedOpen(Player owner, AlliedGroup group)
+	{
+		return alliedOf(owner).contains(group);
+	}
+
+	/**
+	 * Brings a full allied party of phantoms (a tank, a healer, a buffer and six damage dealers near the player's level)
+	 * into the player's command channel. They spawn near the player like recruits answering a shout and are in their
+	 * party at once (a clientless party has no invite to answer).
+	 * @param owner the player
+	 * @return what to tell the player when it failed, or {@code null} when the party came
+	 */
+	public String formAlliedPhantoms(Player owner)
+	{
+		final String refusal = alliedRefusal(owner);
+		if (refusal != null)
+		{
+			return refusal;
+		}
+		final AlliedGroup group = openAlliedGroup(owner, false);
+		if (group == null)
+		{
+			return "";
+		}
+		final List<PhantomManager.Recruit> roster = new ArrayList<>();
+		roster.add(new PhantomManager.Recruit(PartyRole.TANK, 0));
+		roster.add(new PhantomManager.Recruit(PartyRole.HEALER, 0));
+		roster.add(new PhantomManager.Recruit(PartyRole.BUFFER, 0));
+		while (roster.size() < 9)
+		{
+			roster.add(PhantomManager.rollDpsRecruit(null));
+		}
+		final List<Member> joined = new ArrayList<>();
+		for (PhantomManager.Recruit recruit : roster)
+		{
+			final int level = Math.max(1, Math.min(80, owner.getLevel() + Rnd.get(-ALLIED_LEVEL_SPREAD, ALLIED_LEVEL_SPREAD)));
+			final Player npc = PhantomManager.getInstance().spawnPartyMember(recruitSpawnAnchor(owner), level, recruit.role, recruit.classId, recruit.race);
+			if (npc == null)
+			{
+				continue; // the phantom limit (PhantomMaxCount) is reached
+			}
+			final Member member = new Member(npc, recruit.role);
+			member.owner = owner;
+			member.allied = group;
+			member.pendingSince = System.currentTimeMillis();
+			parkPanicButtons(member);
+			PhantomPlaystyleEngine.parkAutoSkills(npc, member.play, recruit.role.name()); // the playstyle engine owns offensive casting, like any recruit
+			_members.put(npc.getObjectId(), member);
+			if (joinAlliedParty(member))
+			{
+				npc.setRunning();
+				joined.add(member);
+			}
+			else
+			{
+				release(member, false);
+			}
+		}
+		if (joined.size() < 2)
+		{
+			for (Member member : joined)
+			{
+				release(member, false);
+			}
+			closeAlliedGroup(owner, group);
+			return "No allied party could be formed: the phantom limit (PhantomMaxCount) is reached.";
+		}
+		startTicking();
+		LOGGER.info("Allied party " + group.number + " of " + joined.size() + " phantoms joined " + owner.getName() + "'s command channel");
+		return null;
+	}
+
+	/**
+	 * Puts a live living bot into an allied party of the player's, with the full recruited-member AI. Like
+	 * {@link #joinFromTownFake(Player, Player, Consumer, BiPredicate)}, but into the allied party instead of the player's
+	 * own one. When the member is released for any reason, {@code afterRelease} runs with where it was last seen.
+	 * @return whether it joined; when not, it has already been released
+	 */
+	public boolean joinAlliedLiving(Player owner, Player member, AlliedGroup group, Consumer<Location> afterRelease, BiPredicate<Player, Player> travel)
+	{
+		if ((owner == null) || (member == null) || (group == null) || _members.containsKey(member.getObjectId()))
+		{
+			return false;
+		}
+		final PartyRole role = PhantomManager.roleForClass(member.getPlayerClass());
+		final Member state = new Member(member, role);
+		state.owner = owner;
+		state.allied = group;
+		state.pendingSince = System.currentTimeMillis();
+		state.afterRelease = afterRelease;
+		state.travel = travel;
+		parkPanicButtons(state);
+		PhantomPlaystyleEngine.parkAutoSkills(member, state.play, role.name());
+		_members.put(member.getObjectId(), state);
+		startTicking();
+		if (joinAlliedParty(state))
+		{
+			return true;
+		}
+		release(state, false);
+		return false;
+	}
+
+	/**
+	 * Puts an allied member into its allied party and that party into the owner's command channel: the first member
+	 * founds the party, the owner's party founds the channel when there is none. Also mends a member that fell out.
+	 * @return whether the member is in its allied party, in the owner's channel
+	 */
+	private boolean joinAlliedParty(Member state)
+	{
+		final Player owner = state.owner;
+		final Player npc = state.npc;
+		final AlliedGroup group = state.allied;
+		if ((owner == null) || (group == null) || !owner.isOnline() || !owner.isInParty() || !owner.getParty().isLeader(owner) || npc.isDead() || !alliedOpen(owner, group))
+		{
+			return false;
+		}
+		try
+		{
+			synchronized (group)
+			{
+				if (npc.isInParty() && (npc.getParty() != group.party))
+				{
+					leaveParty(npc);
+				}
+				if (!npc.isInParty())
+				{
+					final Party party = group.party;
+					if ((party != null) && (party.getMemberCount() > 0) && (party.getLeader() != null) && (party.getLeader().getParty() == party))
+					{
+						if (party.getMemberCount() >= 9)
+						{
+							return false;
+						}
+						npc.joinParty(party);
+					}
+					else
+					{
+						npc.setParty(new Party(npc, PartyDistributionType.RANDOM)); // the party's first member (again) leads it
+						group.party = npc.getParty();
+					}
+				}
+				final Party ownerParty = owner.getParty();
+				if (!ownerParty.isInCommandChannel())
+				{
+					new CommandChannel(owner);
+				}
+				final CommandChannel channel = ownerParty.getCommandChannel();
+				final Party party = group.party;
+				if ((channel != null) && (party != null) && (party.getCommandChannel() != channel))
+				{
+					if (party.getCommandChannel() != null)
+					{
+						party.getCommandChannel().removeParty(party);
+					}
+					channel.addParty(party);
+				}
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning(getClass().getSimpleName() + ": Failed to put " + npc.getName() + " into allied party " + group.number + ": " + e.getMessage());
+			return false;
+		}
+		state.partied = true;
+		state.following = true;
+		state.assist = true;
+		state.graceUntil = 0;
+		ensureFollow(state);
+		return isPartiedWith(state);
+	}
+
+	/**
+	 * Sends allied parties home: their phantoms leave, their living bots go back to their own lives.
+	 * @param owner the player
+	 * @param number the allied party's number, or 0 for all of them
+	 * @return what to tell the player when there was none, or {@code null}
+	 */
+	public String dismissAllied(Player owner, int number)
+	{
+		int dismissed = 0;
+		for (AlliedGroup group : new ArrayList<>(alliedOf(owner)))
+		{
+			if ((number != 0) && (group.number != number))
+			{
+				continue;
+			}
+			for (Member member : new ArrayList<>(_members.values()))
+			{
+				if (member.allied == group)
+				{
+					release(member, false);
+				}
+			}
+			closeAlliedGroup(owner, group);
+			dismissed++;
+		}
+		if (dismissed > 0)
+		{
+			return null;
+		}
+		return (number == 0) ? "You have no allied parties." : ("You have no allied party " + number + ".");
+	}
+
+	/** @return one line per allied party of the player: its number, kind, size and leader */
+	public List<String> alliedStatus(Player owner)
+	{
+		final List<String> lines = new ArrayList<>();
+		for (AlliedGroup group : alliedOf(owner))
+		{
+			int count = 0;
+			int dead = 0;
+			for (Member member : _members.values())
+			{
+				if (member.allied == group)
+				{
+					count++;
+					if (member.npc.isDead())
+					{
+						dead++;
+					}
+				}
+			}
+			final Party party = group.party;
+			final Player leader = (party == null) ? null : party.getLeader();
+			lines.add("Party " + group.number + " (" + (group.living ? "living bots" : "phantoms") + "): " + count + " members" + ((dead > 0) ? (", " + dead + " dead") : "") + ((leader == null) ? ", on their way" : (", led by " + leader.getName())));
+		}
+		return lines;
+	}
+
+	/**
+	 * The player's orders about allied parties, typed in party chat (or sent by a panel button): "raid party" brings
+	 * phantoms, "raid party living" living bots, "raid parties" lists them, "dismiss party N" and "dismiss raid parties"
+	 * send them home.
+	 * @return whether the line was one of these orders
+	 */
+	private boolean tryAlliedCommand(Player owner, String text)
+	{
+		final PhantomAlliedRules.Order order = PhantomAlliedRules.parse(text);
+		if (order == null)
+		{
+			return false;
+		}
+		String reply;
+		switch (order.kind())
+		{
+			case FORM_PHANTOMS:
+			{
+				reply = formAlliedPhantoms(owner);
+				if (reply == null)
+				{
+					final List<AlliedGroup> groups = alliedOf(owner);
+					reply = "Allied party " + groups.get(groups.size() - 1).number + " (phantoms) joined your command channel.";
+				}
+				break;
+			}
+			case FORM_LIVING:
+			{
+				reply = LivingPopulationManager.getInstance().formAlliedParty(owner);
+				break;
+			}
+			case LIST:
+			{
+				final List<String> lines = alliedStatus(owner);
+				reply = lines.isEmpty() ? "You have no allied parties. Say \"raid party\" for phantoms or \"raid party living\" for living bots." : String.join(" / ", lines);
+				break;
+			}
+			case DISMISS_ONE:
+			{
+				reply = dismissAllied(owner, order.number());
+				if (reply == null)
+				{
+					reply = "Allied party " + order.number() + " dismissed.";
+				}
+				break;
+			}
+			default:
+			{
+				reply = dismissAllied(owner, 0);
+				if (reply == null)
+				{
+					reply = "Allied parties dismissed.";
+				}
+				break;
+			}
+		}
+		if ((reply != null) && !reply.isEmpty())
+		{
+			owner.sendMessage("[Raid] " + reply);
+		}
+		return true;
+	}
+
+	/** @return the party whose heals, party buffs and resurrection this member serves: its allied party, else its owner's */
+	private static Party homeParty(Member state)
+	{
+		if (state.allied != null)
+		{
+			return state.npc.getParty();
+		}
+		return (state.owner == null) ? null : state.owner.getParty();
+	}
+
+	/** @return the player whose party this member's party-wide support covers: itself in an allied party, else its owner */
+	private static Player partyAnchor(Member state)
+	{
+		return (state.allied != null) ? state.npc : state.owner;
+	}
+
+	/** @return every player of the owner's command channel, else of its party, else the owner alone */
+	private static List<Player> channelPlayers(Player owner)
+	{
+		if ((owner == null) || !owner.isInParty())
+		{
+			return (owner == null) ? List.of() : List.of(owner);
+		}
+		final CommandChannel channel = owner.getParty().getCommandChannel();
+		return (channel != null) ? channel.getMembers() : owner.getParty().getMembers();
 	}
 
 	// ===== Invite (called by RequestJoinParty) =====
@@ -1336,6 +1806,10 @@ public class PhantomPartyManager
 			return;
 		}
 		final String lower = message.toLowerCase();
+		if (tryAlliedCommand(speaker, lower.trim()))
+		{
+			return; // an allied party order (FPC-475), answered by the server
+		}
 		final List<Member> mine = new ArrayList<>();
 		final List<Member> named = new ArrayList<>();
 		for (Player member : speaker.getParty().getMembers())
@@ -1349,6 +1823,18 @@ public class PhantomPartyManager
 			if (lower.contains(state.npc.getName().toLowerCase()))
 			{
 				named.add(state);
+			}
+		}
+		for (Member state : _members.values())
+		{
+			// The allied parties in the speaker's command channel take its orders too (FPC-475).
+			if ((state.allied != null) && (state.owner == speaker) && state.partied && isPartiedWith(state))
+			{
+				mine.add(state);
+				if (lower.contains(state.npc.getName().toLowerCase()))
+				{
+					named.add(state);
+				}
 			}
 		}
 		if (mine.isEmpty())
@@ -1662,7 +2148,7 @@ public class PhantomPartyManager
 		// "tank attack" - order the tank to pull the boss; the rest follow once it has aggro.
 		if (combatOrder == PhantomPartyCommandRules.Order.TANK_ATTACK)
 		{
-			if (state.role == PartyRole.TANK)
+			if (actsAsTank(state))
 			{
 				state.pullOrdered = true;
 				state.pullSince = System.currentTimeMillis();
@@ -1679,7 +2165,7 @@ public class PhantomPartyManager
 			_releasedRaidTargets.removeIf(key -> raidOwnerId(key) == owner.getObjectId());
 			dbg("ORDER 'all attack' -> party of '" + owner.getName() + "' released (all members may engage the raid)");
 			resumeAttackOrder(state);
-			if (state.role == PartyRole.TANK)
+			if (actsAsTank(state))
 			{
 				state.pullOrdered = true;
 				state.pullSince = System.currentTimeMillis();
@@ -1693,7 +2179,7 @@ public class PhantomPartyManager
 			clearRaidRelease(owner);
 			state.pullOrdered = false;
 			state.rescueHold.block(engagedRaids(state).stream().map(Monster::getObjectId).toList());
-			if (state.role == PartyRole.TANK)
+			if (actsAsTank(state))
 			{
 				deliver(state, "holding");
 			}
@@ -1729,7 +2215,7 @@ public class PhantomPartyManager
 			// Tank-first again even after an earlier "all attack", and an earlier "hold fire" no longer blocks the tank.
 			clearRaidRelease(owner);
 			state.rescueHold.clear();
-			if (state.role == PartyRole.TANK)
+			if (actsAsTank(state))
 			{
 				state.pullOrdered = true;
 				state.pullSince = System.currentTimeMillis();
@@ -3158,7 +3644,7 @@ public class PhantomPartyManager
 		{
 			return false;
 		}
-		final Party party = owner.getParty();
+		final Party party = homeParty(state);
 		if ((party == null) || partyHasLiveSkillRezzer(party))
 		{
 			return false; // a natural rezzer is up (or will be, once raised) - leave the scrolls in the bag
@@ -3400,7 +3886,7 @@ public class PhantomPartyManager
 			// The TANK holds and hits the raid BOSS itself, not whatever add the player happens to be shooting - so it
 			// melees the boss (sustaining the hate that keeps the boss off the squishies) while the DPS burn the adds.
 			// Only once it's allowed to engage the raid (after the "tank attack" order), so the pre-pull hold still works.
-			if (state.role == PartyRole.TANK)
+			if (actsAsTank(state))
 			{
 				final Monster boss = engagedBoss(state);
 				if ((boss != null) && mayAttackRaid(state, boss))
@@ -3710,6 +4196,10 @@ public class PhantomPartyManager
 		{
 			return false; // herbs are the player's to use; a cursed weapon is never a bot's pick
 		}
+		if ((state.allied != null) && (item.getId() != Inventory.ADENA_ID))
+		{
+			return false; // an allied party takes adena only: the drops are the channel leader's party's (FPC-475)
+		}
 		if (!item.getDropProtection().tryPickUp(npc) || ((item.getOwnerId() != 0) && (item.getOwnerId() != npc.getObjectId()) && !npc.isInLooterParty(item.getOwnerId())))
 		{
 			return false; // someone outside the party owns it
@@ -3945,8 +4435,10 @@ public class PhantomPartyManager
 				}
 				standIfSitting(npc);
 				npc.setTarget(focus);
-				positionCaster(state, focus);
-				tryPlaystyle(state, focus); // with AutoUse parked, the engine fires the class's nukes/debuffs
+				if (!positionCaster(state, focus)) // walking to its raid ring slot: the cast waits a tick or two, or it would stop the walk
+				{
+					tryPlaystyle(state, focus); // with AutoUse parked, the engine fires the class's nukes/debuffs
+				}
 				return true;
 			}
 			npc.setTarget(null);
@@ -3961,18 +4453,20 @@ public class PhantomPartyManager
 		if ((state.role == PartyRole.ARCHER) && focus.isRaid())
 		{
 			npc.setTarget(focus);
+			// A boss: its slot on the ring around it, inside bow reach (FPC-474). A minion: the old spread lane.
 			// Hold inside bow reach (not the 720 backline a bow can't shoot from), tight spread so outer lanes reach too.
-			if (positionRaidBackline(state, focus, archerHoldRange(state), ARCHER_BACKLINE_TOLERANCE, ARCHER_SPREAD_STEP))
+			final RingMove ring = focus.isRaidMinion() ? RingMove.FAILED : raidRing(state, focus, archerHoldRange(state), null, 0);
+			if ((ring == RingMove.MOVED) || ((ring == RingMove.FAILED) && positionRaidBackline(state, focus, archerHoldRange(state), ARCHER_BACKLINE_TOLERANCE, ARCHER_SPREAD_STEP)))
 			{
 				return true;
 			}
 		}
 		// A tank actively holds threat; a dagger slides to the rear. If either acted this tick, skip the attack re-issue.
-		if (state.role == PartyRole.TANK)
+		if (actsAsTank(state))
 		{
 			holdRaidHate(state, focus);
 		}
-		if ((state.role == PartyRole.TANK) && maintainThreat(state, focus))
+		if ((state.role == PartyRole.TANK) && (!focus.isRaid() || actsAsTank(state)) && maintainThreat(state, focus))
 		{
 			return true;
 		}
@@ -4795,7 +5289,7 @@ public class PhantomPartyManager
 		{
 			return false;
 		}
-		for (Player member : owner.getParty().getMembers())
+		for (Player member : channelPlayers(owner)) // the allied parties of its command channel too (FPC-475)
 		{
 			if (member == who)
 			{
@@ -5032,7 +5526,7 @@ public class PhantomPartyManager
 		{
 			return gate(state, true, "ALL_ATTACK_ORDER"); // explicit "all attack" order - the player accepted the risk
 		}
-		if (state.role == PartyRole.TANK)
+		if (actsAsTank(state))
 		{
 			if (!state.pullOrdered)
 			{
@@ -5275,22 +5769,33 @@ public class PhantomPartyManager
 	 * casts and does <b>not</b> back off as the mob closes - a caster that retreats every time its own kill target
 	 * steps toward it kites indefinitely and wanders into fresh mobs. Peeling a <i>different</i> mob that latched
 	 * onto it is the bounded {@link #kiteAwayFrom}. Mirrors the free-roam mage positioning in {@link PhantomManager}.
+	 * Against a raid boss it holds its slot on the ring around the boss instead ({@link #raidRing}).
+	 * @return whether it is walking to its raid ring slot (the caller holds the cast this tick so it does not stop the walk)
 	 */
-	private void positionCaster(Member state, Monster target)
+	private boolean positionCaster(Member state, Monster target)
 	{
+		// A raid boss: the nuker holds its slot on the ring around it, at its spell reach (FPC-474).
+		if (target.isRaid() && !target.isRaidMinion())
+		{
+			final RingMove ring = raidRing(state, target, casterReach(state), null, 0);
+			if (ring != RingMove.FAILED)
+			{
+				return ring == RingMove.MOVED;
+			}
+		}
 		if (FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER)
 		{
 			PhantomCombatActions.approachCaster(state.npc, target, casterReach(state), ((state.npc.getObjectId() % 5) - 2) * CASTER_SPREAD_STEP);
-			return;
+			return false;
 		}
 		if (target.isRaid() && positionRaidBackline(state, target, CASTER_CAST_RANGE, CASTER_RANGE_TOLERANCE))
 		{
-			return;
+			return false;
 		}
 		final Player npc = state.npc;
 		if (npc.isCastingNow() || npc.isMovementDisabled())
 		{
-			return; // don't interrupt a cast or fight a stun
+			return false; // don't interrupt a cast or fight a stun
 		}
 		// Stand inside the reach of the member's own spells, not a fixed 650 + 150: most early nukes reach only 600,
 		// so a caster parked at 700 to 800 was out of range for every spell it had and never cast.
@@ -5301,7 +5806,7 @@ public class PhantomPartyManager
 		final boolean canSee = GeoEngine.getInstance().canSeeTarget(npc, target);
 		if ((distance <= (reach + CASTER_REACH_SLACK)) && canSee)
 		{
-			return; // within casting range with line of sight - stand and cast; never back off just because it closed in
+			return false; // within casting range with line of sight - stand and cast; never back off just because it closed in
 		}
 		if (distance < 1)
 		{
@@ -5319,6 +5824,7 @@ public class PhantomPartyManager
 		final Location destination = (standRange >= LOS_STEP_MIN) ? losStandPoint(npc, target, nx, ny, -ny, nx, standRange, lateral) : GeoEngine.getInstance().getValidLocation(npc, new Location(target.getX() + (int) (nx * standRange), target.getY() + (int) (ny * standRange), npc.getZ()));
 		npc.setRunning();
 		npc.getAI().setIntention(Intention.MOVE_TO, destination);
+		return false;
 	}
 
 	/**
@@ -5442,6 +5948,169 @@ public class PhantomPartyManager
 		npc.setRunning();
 		npc.getAI().setIntention(Intention.MOVE_TO, destination);
 		return true;
+	}
+
+	/** What {@link #raidRing} did this tick. */
+	private enum RingMove
+	{
+		/** It is in its slot (or close enough): fight from here. */
+		PLACED,
+		/** It was sent towards its slot: skip this tick's action. */
+		MOVED,
+		/** No usable slot (a cramped room, the ring does not reach the anchor): the caller keeps its old placement. */
+		FAILED
+	}
+
+	/** A boss's danger profile, read once from its skill list per template. */
+	private PhantomRaidRing.Danger raidDanger(Monster boss)
+	{
+		return _raidDanger.computeIfAbsent(boss.getId(), id -> PhantomRaidDanger.danger(boss.getTemplate().getSkills().values()));
+	}
+
+	/** This member's slot on the ring and the ring's size: the owner's living ranged members, by object id. */
+	private int[] ringSlot(Member state)
+	{
+		final List<Integer> ids = new ArrayList<>();
+		for (Member other : _members.values())
+		{
+			if ((other.owner == state.owner) && isRanged(other.role) && !other.npc.isDead())
+			{
+				ids.add(other.npc.getObjectId());
+			}
+		}
+		if (!ids.contains(state.npc.getObjectId()))
+		{
+			ids.add(state.npc.getObjectId());
+		}
+		ids.sort(null);
+		return new int[]
+		{
+			ids.indexOf(state.npc.getObjectId()),
+			ids.size()
+		};
+	}
+
+	/**
+	 * Holds a ranged member (nuker, archer, healer, buffer) in its slot on a ring around a raid boss: a fixed angle that
+	 * skips the cone in front of the boss (the tank's side, where frontal attacks land) and, for a boss with a rear
+	 * attack, the cone behind it ({@link PhantomRaidRing}). It stands at its own reach, which keeps it outside the boss's
+	 * round area attacks whenever its reach allows. It only moves when it is clearly misplaced: out of reach or sight, in
+	 * a forbidden cone, needlessly inside the boss's danger, too far from its slot's angle, or (a support) out of reach of
+	 * the member it keeps alive.
+	 * @param reach how far from the boss it may stand (its spell, bow or support reach)
+	 * @param keepNear a member it must stay in reach of (the tank a healer keeps alive), or {@code null}
+	 * @param keepRange how close it stays to {@code keepNear}
+	 */
+	private RingMove raidRing(Member state, Monster boss, int reach, Creature keepNear, int keepRange)
+	{
+		final Player npc = state.npc;
+		if (npc.isCastingNow() || npc.isMovementDisabled() || npc.isSitting())
+		{
+			return RingMove.PLACED;
+		}
+		final PhantomRaidRing.Danger danger = raidDanger(boss);
+		final double facing = LocationUtil.convertHeadingToDegree(boss.getHeading());
+		final int[] slot = ringSlot(state);
+		final double slotAngle = PhantomRaidRing.slotAngle(facing, slot[0], slot[1], danger.behind());
+		final double distance = npc.calculateDistance2D(boss);
+		final double angle = PhantomRaidRing.normalize(Math.toDegrees(Math.atan2(npc.getY() - boss.getY(), npc.getX() - boss.getX())));
+		final boolean placed = (distance <= (reach + CASTER_REACH_SLACK)) //
+			&& !PhantomRaidRing.inForbiddenCone(angle, facing, danger.behind()) //
+			&& (Math.abs(PhantomRaidRing.difference(angle, slotAngle)) <= RING_SLOT_SLACK) //
+			&& !PhantomRaidRing.needlesslyClose(distance, reach, danger.roundRadius(), RING_DANGER_MARGIN) //
+			&& ((keepNear == null) || (npc.calculateDistance2D(keepNear) <= keepRange)) //
+			&& GeoEngine.getInstance().canSeeTarget(npc, boss);
+		if (placed)
+		{
+			state.positionTicks = 0;
+			return RingMove.PLACED;
+		}
+		if (state.positionTicks >= RING_STALL_TICKS)
+		{
+			state.positionTicks = 0;
+			return RingMove.FAILED; // chased a slot for several ticks without getting there: fight from where it is
+		}
+		final Location destination = ringPoint(npc, boss, slotAngle, reach, facing, danger.behind(), keepNear, keepRange);
+		if (destination == null)
+		{
+			return RingMove.FAILED;
+		}
+		if (npc.calculateDistance2D(destination) <= RING_ARRIVED)
+		{
+			state.positionTicks = 0;
+			return RingMove.PLACED;
+		}
+		state.positionTicks++;
+		npc.setRunning();
+		if (!npc.isMoving() || (Math.hypot(npc.getXdestination() - destination.getX(), npc.getYdestination() - destination.getY()) > 50))
+		{
+			npc.getAI().setIntention(Intention.MOVE_TO, destination);
+		}
+		return RingMove.MOVED;
+	}
+
+	/**
+	 * A reachable stand point for a ring slot that can see the boss: the slot's angle at the member's reach first, then
+	 * the angles beside it (never inside a forbidden cone) and shorter radii, so a pillar or wall does not leave it blind.
+	 * @return the point, or {@code null} when none works
+	 */
+	private Location ringPoint(Player npc, Monster boss, double slotAngle, int reach, double facing, boolean avoidBehind, Creature keepNear, int keepRange)
+	{
+		final GeoEngine geo = GeoEngine.getInstance();
+		final int instanceId = npc.getInstanceId();
+		final int stand = Math.max(LOS_STEP_MIN, reach - RING_REACH_INSET);
+		for (int radius = stand; radius >= LOS_STEP_MIN; radius -= LOS_STEP)
+		{
+			for (int offset : RING_ANGLE_TRIES)
+			{
+				final double angle = slotAngle + offset;
+				if ((offset != 0) && PhantomRaidRing.inForbiddenCone(angle, facing, avoidBehind))
+				{
+					continue;
+				}
+				final double rad = Math.toRadians(angle);
+				final Location candidate = geo.getValidLocation(npc, new Location(boss.getX() + (int) (Math.cos(rad) * radius), boss.getY() + (int) (Math.sin(rad) * radius), npc.getZ()));
+				if ((keepNear != null) && (keepNear.calculateDistance2D(candidate) > keepRange))
+				{
+					continue;
+				}
+				if (geo.canSeeTarget(candidate.getX(), candidate.getY(), candidate.getZ(), boss.getX(), boss.getY(), boss.getZ(), instanceId))
+				{
+					return candidate;
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * A healer or buffer in a raid: its slot on the ring around the boss within heal reach of the tank (FPC-474), else
+	 * the old spread backline lane.
+	 * @return whether it is placed or moving there (the caller does not follow the tank then)
+	 */
+	private boolean supportRaidPosition(Member state, Player tank)
+	{
+		final Monster boss = engagedBoss(state);
+		if (boss != null)
+		{
+			final RingMove ring = raidRing(state, boss, supportRingReach(boss, tank), tank, RING_SUPPORT_HEAL_RANGE);
+			if (ring != RingMove.FAILED)
+			{
+				return true;
+			}
+		}
+		final Monster raid = engagedRaid(state);
+		return (raid != null) && positionRaidBackline(state, raid, RAID_BACKLINE_RANGE, RAID_BACKLINE_TOLERANCE);
+	}
+
+	/**
+	 * How far from the boss a healer or buffer stands on the ring: its backline range, cut so its slot stays within heal
+	 * reach of the tank it keeps alive (the tank stands at the boss's front, so a side slot is that much further away).
+	 */
+	private static int supportRingReach(Monster boss, Creature tank)
+	{
+		final int tankOff = (tank == null) ? 0 : (int) tank.calculateDistance2D(boss);
+		return Math.max(LOS_STEP_MIN, Math.min(RAID_BACKLINE_RANGE, RING_SUPPORT_HEAL_RANGE - tankOff - RING_REACH_INSET));
 	}
 
 	/**
@@ -7305,7 +7974,7 @@ public class PhantomPartyManager
 		{
 			return false;
 		}
-		for (Player member : state.owner.getParty().getMembers())
+		for (Player member : channelPlayers(state.owner)) // the allied parties of its command channel too (FPC-475)
 		{
 			if (member == who)
 			{
@@ -7367,9 +8036,9 @@ public class PhantomPartyManager
 		if (!selfOnly)
 		{
 			protectedList.add(state.owner);
-			if (state.owner.isInParty())
+			if (homeParty(state) != null)
 			{
-				for (Player member : state.owner.getParty().getMembers())
+				for (Player member : homeParty(state).getMembers())
 				{
 					if ((member != npc) && (member != state.owner))
 					{
@@ -7498,7 +8167,7 @@ public class PhantomPartyManager
 		{
 			if (state.following)
 			{
-				if (!raid || stopped || (raidBoss == null) || !positionRaidBackline(state, raidBoss, RAID_BACKLINE_RANGE, RAID_BACKLINE_TOLERANCE))
+				if (!raid || stopped || (raidBoss == null) || !supportRaidPosition(state, anchor))
 				{
 					driveFollow(state, anchor);
 				}
@@ -7692,7 +8361,7 @@ public class PhantomPartyManager
 				return;
 			}
 			// Then a dead pet, once no player is waiting (FPC-401).
-			final Summon pet = petCorpse(npc, owner, SUPPORT_RANGE, now);
+			final Summon pet = petCorpse(npc, partyAnchor(state), SUPPORT_RANGE, now);
 			if (pet != null)
 			{
 				if (!readyToCast(npc))
@@ -7810,7 +8479,7 @@ public class PhantomPartyManager
 		}
 
 		// 4a) Pets and servitors: heal the most hurt one below the party threshold once no player needs a heal (FPC-401).
-		final Summon hurtPet = mostHurtSummon(npc, owner, raid ? FakePlayersConfig.PHANTOM_HEALER_RAID_HP : FakePlayersConfig.PHANTOM_HEALER_PARTY_HP, SUPPORT_RANGE);
+		final Summon hurtPet = mostHurtSummon(npc, partyAnchor(state), raid ? FakePlayersConfig.PHANTOM_HEALER_RAID_HP : FakePlayersConfig.PHANTOM_HEALER_PARTY_HP, SUPPORT_RANGE);
 		if (hurtPet != null)
 		{
 			final Skill h = supportChoice(state, hurtPet, ModuleSupport.Category.HEAL, anyAffordableHeal(state));
@@ -7893,7 +8562,7 @@ public class PhantomPartyManager
 		}
 		else if (state.following)
 		{
-			if (!raid || stopped || (raidBoss == null) || !positionRaidBackline(state, raidBoss, RAID_BACKLINE_RANGE, RAID_BACKLINE_TOLERANCE))
+			if (!raid || stopped || (raidBoss == null) || !supportRaidPosition(state, anchor))
 			{
 				driveFollow(state, anchor);
 			}
@@ -7983,7 +8652,7 @@ public class PhantomPartyManager
 	private Player findResTarget(Member state, long now)
 	{
 		final Player npc = state.npc;
-		final Party party = state.owner.getParty();
+		final Party party = homeParty(state);
 		if (party == null)
 		{
 			return null;
@@ -8045,7 +8714,7 @@ public class PhantomPartyManager
 	private Player mostHurtBelow(Member state, int threshold)
 	{
 		final Player npc = state.npc;
-		final Party party = state.owner.getParty();
+		final Party party = homeParty(state);
 		if (party == null)
 		{
 			return (!state.owner.isDead() && (state.owner.getCurrentHpPercent() < threshold)) ? state.owner : null;
@@ -8288,14 +8957,32 @@ public class PhantomPartyManager
 
 	private Member findTankState(Member state)
 	{
+		// One main tank for the owner's whole command channel (FPC-475): its own party's tank first, then the allied
+		// parties' in their order; the next one in line takes over when it dies.
+		Member best = null;
 		for (Member m : _members.values())
 		{
-			if ((m.role == PartyRole.TANK) && (m.owner == state.owner) && !m.npc.isDead())
+			if ((m.role == PartyRole.TANK) && (m.owner == state.owner) && !m.npc.isDead() && ((best == null) || (PhantomAlliedRules.compareTanks(tankRank(m), m.npc.getObjectId(), tankRank(best), best.npc.getObjectId()) < 0)))
 			{
-				return m;
+				best = m;
 			}
 		}
-		return null;
+		return best;
+	}
+
+	/** @return a tank's place in the main tank line: 0 in the owner's own party, else its allied party's number */
+	private static int tankRank(Member m)
+	{
+		return (m.allied == null) ? 0 : m.allied.number;
+	}
+
+	/**
+	 * @return whether this member tanks: a tank that is its owner's main tank. With allied parties the channel has
+	 *         several tanks; only the main one pulls and holds the boss, the others fight as melee until it falls.
+	 */
+	private boolean actsAsTank(Member state)
+	{
+		return (state.role == PartyRole.TANK) && (findTankState(state) == state);
 	}
 
 	/**
@@ -8407,7 +9094,7 @@ public class PhantomPartyManager
 			if (raid.isCastingNow())
 			{
 				final Skill skill = raid.getLastSkillCast();
-				if ((skill != null) && isDangerousAoe(skill))
+				if ((skill != null) && PhantomRaidDanger.dangerous(skill))
 				{
 					return raid;
 				}
@@ -8417,22 +9104,10 @@ public class PhantomPartyManager
 	}
 
 	/**
-	 * {@code true} if a skill is a telegraphed area effect worth dodging. It must (a) hit an area - an AoE target type
-	 * or a splash radius - AND (b) actually deal damage. The damage gate matters: a boss's area <b>Root/Hold/snare</b>
-	 * (e.g. Zaken's Chief Mate "Hold", abnormal ROOT_MAGICALLY) is an AoE with no damage; stepping out of it is both
-	 * pointless (standing in a root doesn't hurt) and impossible (a rooted member can't move), and a boss that spams it
-	 * was making the whole backline abandon healing/fire every tick to "dodge" an un-dodgeable snare. Only real AoE
-	 * <i>damage</i> is worth breaking position for.
-	 */
-	private static boolean isDangerousAoe(Skill skill)
-	{
-		return (skill.isAOE() || (skill.getAffectRange() >= AOE_MIN_RADIUS)) //
-			&& skill.hasEffectType(EffectType.MAGICAL_ATTACK, EffectType.PHYSICAL_ATTACK, EffectType.HP_DRAIN, EffectType.DEATH_LINK);
-	}
-
-	/**
-	 * If a raid mob is mid-cast of a telegraphed AoE and this member is standing inside the blast, move it out past the
-	 * radius (to a spread backline) and skip this tick's action. A member already clear of the radius keeps fighting.
+	 * If a raid mob is mid-cast of an area attack worth leaving ({@link PhantomRaidDanger#dangerous}: damage, a disable or a
+	 * buff strip; an area root is not) and this member stands inside it, it steps out and skips this tick's action. The
+	 * blast's centre is the caster for an aura and its target (usually the tank) for an area cast on a target; a blast only
+	 * in front of or behind the caster is left alone by a member outside that cone. A member already clear keeps fighting.
 	 * @return {@code true} if the member is stepping out (the caller should return)
 	 */
 	private boolean avoidAoe(Member state)
@@ -8447,17 +9122,46 @@ public class PhantomPartyManager
 		{
 			return false;
 		}
-		final int radius = Math.max(danger.getAffectRange(), AOE_MIN_RADIUS) + AOE_STEP_MARGIN;
-		if (state.npc.calculateDistance2D(src) >= radius)
+		final Player npc = state.npc;
+		final double facing = LocationUtil.convertHeadingToDegree(src.getHeading());
+		final double bearing = PhantomRaidRing.normalize(Math.toDegrees(Math.atan2(npc.getY() - src.getY(), npc.getX() - src.getX())));
+		final double off = Math.abs(PhantomRaidRing.difference(bearing, facing));
+		if ((PhantomRaidDanger.frontOnly(danger) && (off >= 90)) || (PhantomRaidDanger.behindOnly(danger) && (off <= 90)))
 		{
-			return false; // already clear of the blast - no need to give up the dps/heal
+			return false; // a cone attack on the other side
 		}
-		standIfSitting(state.npc);
+		final WorldObject victim = src.getTarget();
+		final WorldObject centre = (PhantomRaidDanger.targetCentred(danger) && (victim instanceof Creature) && (victim != src)) ? victim : src;
+		final int radius = Math.max(danger.getAffectRange(), AOE_MIN_RADIUS) + AOE_STEP_MARGIN + ((centre == src) ? src.getTemplate().getCollisionRadius() : 0);
+		if ((centre == npc) || (npc.calculateDistance2D(centre) >= radius))
+		{
+			return false; // already clear of the blast (or it is the blast's own target, which cannot outrun it)
+		}
+		standIfSitting(npc);
 		if (DEBUG)
 		{
-			dbg("AOE " + state.npc.getName() + " (" + state.role + ") steps out of '" + danger.getName() + "' cast by '" + src.getName() + "'");
+			dbg("AOE " + npc.getName() + " (" + state.role + ") steps out of '" + danger.getName() + "' cast by '" + src.getName() + "'");
 		}
-		positionRaidBackline(state, src, radius, RAID_BACKLINE_TOLERANCE);
+		// Straight away from the blast's centre to past its edge; a step into a cone no slot uses turns to the ring slot.
+		double dx = npc.getX() - centre.getX();
+		double dy = npc.getY() - centre.getY();
+		double distance = Math.hypot(dx, dy);
+		if (distance < 1)
+		{
+			final double slot = Math.toRadians(PhantomRaidRing.slotAngle(facing, ringSlot(state)[0], ringSlot(state)[1], raidDanger(src).behind()));
+			dx = Math.cos(slot);
+			dy = Math.sin(slot);
+			distance = 1;
+		}
+		Location out = new Location(centre.getX() + (int) ((dx / distance) * radius), centre.getY() + (int) ((dy / distance) * radius), npc.getZ());
+		final double outBearing = PhantomRaidRing.normalize(Math.toDegrees(Math.atan2(out.getY() - src.getY(), out.getX() - src.getX())));
+		if ((centre == src) && PhantomRaidRing.inForbiddenCone(outBearing, facing, raidDanger(src).behind()))
+		{
+			final double slot = Math.toRadians(PhantomRaidRing.slotAngle(facing, ringSlot(state)[0], ringSlot(state)[1], raidDanger(src).behind()));
+			out = new Location(src.getX() + (int) (Math.cos(slot) * radius), src.getY() + (int) (Math.sin(slot) * radius), npc.getZ());
+		}
+		npc.setRunning();
+		npc.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(npc, out));
 		return true;
 	}
 
@@ -8510,12 +9214,12 @@ public class PhantomPartyManager
 		{
 			return null;
 		}
-		if ((state.owner == null) || !state.owner.isInParty())
+		if (homeParty(state) == null)
 		{
-			return (inSupportRange(state, state.owner) && carriesRemovable(state.owner, removable)) ? state.owner : null;
+			return ((state.allied == null) && inSupportRange(state, state.owner) && carriesRemovable(state.owner, removable)) ? state.owner : null;
 		}
 		Player found = null;
-		for (Player member : state.owner.getParty().getMembers())
+		for (Player member : homeParty(state).getMembers())
 		{
 			if (member.isDead() || !inSupportRange(state, member) || !carriesRemovable(member, removable))
 			{
@@ -8580,7 +9284,7 @@ public class PhantomPartyManager
 			return true;
 		}
 		// Other support members before the rest, so the party's buffers come up first and can share the work.
-		for (Player member : partyPlayers(owner))
+		for (Player member : partyPlayers(partyAnchor(state)))
 		{
 			if (member == state.npc)
 			{
@@ -8592,11 +9296,11 @@ public class PhantomPartyManager
 				return true;
 			}
 		}
-		if (castFirstMissing(state, owner, PhantomBuffs.Tier.LEADER))
+		if ((state.allied == null) && castFirstMissing(state, owner, PhantomBuffs.Tier.LEADER)) // an allied party's player is buffed by its own party
 		{
 			return true;
 		}
-		for (Player member : partyPlayers(owner))
+		for (Player member : partyPlayers(partyAnchor(state)))
 		{
 			if ((member == state.npc) || (member == owner))
 			{
@@ -8613,7 +9317,7 @@ public class PhantomPartyManager
 			}
 		}
 		// Pets and servitors last, with the fighter kit, once every player is covered (FPC-401).
-		for (Summon summon : partySummons(owner))
+		for (Summon summon : partySummons(partyAnchor(state)))
 		{
 			if (castFirstMissing(state, summon, PhantomBuffs.Tier.MEMBER))
 			{
@@ -8730,7 +9434,7 @@ public class PhantomPartyManager
 	{
 		final Player owner = state.owner;
 		final Player self = state.npc;
-		final List<Player> source = owner.isInParty() ? owner.getParty().getMembers() : List.of(owner);
+		final List<Player> source = partyPlayers(partyAnchor(state));
 		final Set<Player> ordered = new LinkedHashSet<>(); // preserves insertion order and de-duplicates
 		ordered.add(self); // self first, so its own kit is up and it buffs the rest at full speed
 		for (Player p : source) // then the other support classes, so the party's buffers come online early
@@ -8741,13 +9445,13 @@ public class PhantomPartyManager
 				ordered.add(p);
 			}
 		}
-		if (owner != self)
+		if ((owner != self) && (state.allied == null))
 		{
 			ordered.add(owner); // the human leader
 		}
 		ordered.addAll(source); // everyone else, in party order (already-queued targets are skipped by the set)
 		final List<Creature> out = new ArrayList<>(ordered);
-		for (Summon summon : partySummons(owner))
+		for (Summon summon : partySummons(partyAnchor(state)))
 		{
 			if (!summon.isDead())
 			{
@@ -8769,7 +9473,7 @@ public class PhantomPartyManager
 		{
 			return null;
 		}
-		for (Player member : owner.getParty().getMembers())
+		for (Player member : channelPlayers(owner)) // a single target buff or recharge reaches the allied parties too (FPC-475)
 		{
 			if (member == state.npc)
 			{
@@ -8791,7 +9495,7 @@ public class PhantomPartyManager
 		{
 			return false;
 		}
-		return (member == owner) || (owner.isInParty() && owner.getParty().getMembers().contains(member));
+		return (member == owner) || (owner.isInParty() && channelPlayers(owner).contains(member)); // allied parties too (FPC-475)
 	}
 
 	/**
@@ -9663,7 +10367,7 @@ public class PhantomPartyManager
 	private int countHurtBelow(Member state, int threshold)
 	{
 		final Player npc = state.npc;
-		final Party party = state.owner.getParty();
+		final Party party = homeParty(state);
 		if (party == null)
 		{
 			return (!state.owner.isDead() && (state.owner.getCurrentHpPercent() < threshold)) ? 1 : 0;
@@ -9859,6 +10563,10 @@ public class PhantomPartyManager
 		{
 			return false;
 		}
+		if (state.allied != null)
+		{
+			return joinAlliedParty(state);
+		}
 		try
 		{
 			if (npc.isInParty() && (npc.getParty() != owner.getParty()))
@@ -9882,6 +10590,12 @@ public class PhantomPartyManager
 	private boolean isPartiedWith(Member state)
 	{
 		final Player owner = state.owner;
+		if (state.allied != null)
+		{
+			// An allied member: in its allied party, and that party in the owner's command channel.
+			final Party party = state.npc.getParty();
+			return (owner != null) && (party != null) && (party == state.allied.party) && owner.isInParty() && (party.getCommandChannel() != null) && (party.getCommandChannel() == owner.getParty().getCommandChannel());
+		}
 		return (owner != null) && state.npc.isInParty() && owner.isInParty() && (state.npc.getParty() == owner.getParty());
 	}
 
@@ -9928,6 +10642,10 @@ public class PhantomPartyManager
 			camp.pulling = null;
 		}
 		_members.remove(npc.getObjectId());
+		if ((state.allied != null) && (state.owner != null) && _members.values().stream().noneMatch(m -> m.allied == state.allied))
+		{
+			closeAlliedGroup(state.owner, state.allied); // its last member is gone
+		}
 		if (state.owner != null)
 		{
 			// A released recruit leaves its owner's loot queue, and the next recruit in it takes its turn.

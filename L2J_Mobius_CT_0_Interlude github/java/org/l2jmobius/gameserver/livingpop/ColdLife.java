@@ -993,7 +993,24 @@ public final class ColdLife
 	 */
 	public static boolean loggedOff(ColdBot bot, long now)
 	{
-		return AFK.equals(bot.getActivity()) && (bot.getParty() == 0L) && (offDutyUntil(bot.getId(), now) > now) && logsOff(bot.getId(), now);
+		return AFK.equals(bot.getActivity()) && (bot.getParty() == 0L) && (offDutyUntil(bot, now) > now) && logsOff(bot.getId(), now);
+	}
+
+	/**
+	 * As {@link #offDutyUntil(long, long)}, but a bot takes no off-hours until it has played as long as one stretch of them since
+	 * it was born (FPC-470): off-hours are set by the bot's id, so a bot born inside its window otherwise went to town and logged
+	 * off at level 1 for about DowntimeHours before its first kill.
+	 * @param bot the bot
+	 * @param now the time (LivingClock)
+	 * @return when its current off-hours end, or 0 when it is on duty
+	 */
+	public static long offDutyUntil(ColdBot bot, long now)
+	{
+		if ((bot.getCreatedAt() > 0L) && ((now - bot.getCreatedAt()) < _downtimeMs))
+		{
+			return 0L;
+		}
+		return offDutyUntil(bot.getId(), now);
 	}
 
 	/**
@@ -1777,7 +1794,7 @@ public final class ColdLife
 		}
 
 		// Its off-hours (DowntimePercent): a hunter that has nothing else in town goes there anyway and hangs out (see finishErrands).
-		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot)) ? offDutyUntil(bot.getId(), now) : 0L; // a cursed weapon's bearer takes no off-hours
+		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot)) ? offDutyUntil(bot, now) : 0L; // a cursed weapon's bearer takes no off-hours
 		final boolean offTrip = (offUntil - now) >= DOWNTIME_TRIP_MIN_MS; // a window nearly over is not worth a scroll or a fee
 		if (((plan.chosen().goal() == GoalPlanner.Goal.HUNT) && !offTrip) || (town == null))
 		{
@@ -7568,7 +7585,7 @@ public final class ColdLife
 		}
 		// Its off-hours (DowntimePercent): every way out of town comes through here, so it stays and hangs out until they end.
 		// A cursed weapon's bearer takes none.
-		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot)) ? offDutyUntil(bot.getId(), now) : 0L;
+		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot)) ? offDutyUntil(bot, now) : 0L;
 		if (offUntil > now)
 		{
 			bot.setActivity(AFK);
@@ -8685,7 +8702,7 @@ public final class ColdLife
 		}
 		if (!old.isEmpty())
 		{
-			events.add(new DecisionLog.Event(null, "Sold its old " + String.join(", ", old) + " for " + DecisionLog.num(sold) + " adena"));
+			events.add(new DecisionLog.Event(null, (sold > 0L) ? ("Sold its old " + String.join(", ", old) + " for " + DecisionLog.num(sold) + " adena") : ("Threw away its old " + String.join(", ", old) + ": no vendor pays for it"))); // starter pieces sell for nothing (FPC-470)
 		}
 		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), bot.getAdena() - adena);
 		EconomyLedger.get().money(EconomyLedger.Flow.VENDOR_SALES, bot, town.name(), sold - traded);
@@ -9477,6 +9494,53 @@ public final class ColdLife
 	}
 
 	/**
+	 * Looted supplies the bot uses join its stocks instead of its bag, as a quest reward's do (FPC-473): healing potions to
+	 * its potions, the arrows its bow fires to its arrows, and the shots it fires (a newbie shot counts as the no grade one
+	 * of its kind) to its shots. Before this they were sold as loot while it bought the same supplies at the grocer.
+	 * @return what is left for the bag
+	 */
+	public static Map<Integer, Long> toSupplies(ColdBot bot, Map<Integer, Long> found)
+	{
+		Map<Integer, Long> rest = null;
+		for (Map.Entry<Integer, Long> entry : found.entrySet())
+		{
+			final int itemId = entry.getKey();
+			final long count = entry.getValue();
+			final int shot = (noGradeShot(itemId) != 0) ? noGradeShot(itemId) : itemId;
+			boolean used = true;
+			if (count <= 0L)
+			{
+				used = false;
+			}
+			else if (LivingSupplies.healOf(itemId) > 0.0)
+			{
+				bot.addPotions(itemId, count);
+			}
+			else if ((itemId != 0) && (bot.getArrowItem() == itemId))
+			{
+				bot.setArrows(itemId, bot.getArrows() + count);
+			}
+			else if ((bot.getShotItem() != 0) && (bot.getShotItem() == shot))
+			{
+				bot.setSoulshots(bot.getSoulshots() + count);
+			}
+			else
+			{
+				used = false;
+			}
+			if (used && (rest == null))
+			{
+				rest = new TreeMap<>(found);
+			}
+			if (used)
+			{
+				rest.remove(itemId);
+			}
+		}
+		return (rest == null) ? found : rest;
+	}
+
+	/**
 	 * A bot picks up what a stretch of hunting dropped, as real items in its bag. A full bag leaves the least valuable
 	 * unprotected item behind for something better, and with only protected items left it stops picking up loot.
 	 * @param bot the bot
@@ -9488,6 +9552,11 @@ public final class ColdLife
 	{
 		final Storage storage = context.storage();
 		if ((storage == null) || found.isEmpty())
+		{
+			return;
+		}
+		found = toSupplies(bot, found);
+		if (found.isEmpty())
 		{
 			return;
 		}
@@ -9657,7 +9726,7 @@ public final class ColdLife
 		paid += vendored;
 		if (!visit.sold().isEmpty())
 		{
-			events.add(new DecisionLog.Event(null, "Sold " + describe(visit.sold(), storage) + " to the vendor in " + town.name() + " for " + DecisionLog.num(paid - traded) + " adena"));
+			events.add(new DecisionLog.Event(null, ((paid - traded) > 0L) ? ("Sold " + describe(visit.sold(), storage) + " to the vendor in " + town.name() + " for " + DecisionLog.num(paid - traded) + " adena") : ("Threw away " + describe(visit.sold(), storage) + " in " + town.name() + ": no vendor pays for it"))); // FPC-470
 		}
 		else if ((paid - traded) >= LOOT_LOG_MIN)
 		{

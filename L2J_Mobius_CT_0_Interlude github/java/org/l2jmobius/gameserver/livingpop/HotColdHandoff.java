@@ -1929,7 +1929,13 @@ public class HotColdHandoff
 		{
 			entry._wyvern = 0; // a wyvern trip lasts one activity
 			entry._townWalkTarget = null; // a new errand plans its own town walk
-			closeLiveStore(bot, player); // the break is over: the store closes before it stands up
+			// The break is over: the store closes before it stands up. A store staged in this very step for the break it starts now
+			// (it went AFK or to rest and listed its goods at once) is kept: it opens when the character sits (FPC-471).
+			final Staged fresh = _stores.get(bot.getId());
+			if ((fresh == null) || fresh._live || !(ColdLife.AFK.equals(after) || ColdLife.RESTING.equals(after)))
+			{
+				closeLiveStore(bot, player);
+			}
 			standUp(player, entry);
 			newVisit(entry, bot, life);
 			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after) || (ColdLife.DEAD.equals(before) && player.isInsideZone(ZoneId.CLAN_HALL)))

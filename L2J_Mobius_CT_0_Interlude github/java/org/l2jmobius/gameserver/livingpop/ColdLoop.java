@@ -333,6 +333,7 @@ public final class ColdLoop
 	 */
 	public static Result hunt(ColdMatchup base, Start start, long budgetMs, boolean realKills, Random rng, Function<List<Skill>, ColdMatchup> herbed, Unshot unshot)
 	{
+		DRY_WHY.remove(); // FPC-470: a reason left by a span nobody read (a clan quest's) never reaches another bot
 		boolean charged = (unshot != null) && (start.shots() > 0); // fighting from a table with shots it may run out of
 		ColdMatchup table = base;
 		Player body = table.body();
@@ -507,6 +508,10 @@ public final class ColdLoop
 			body.setCurrentHp(hp);
 			final List<Monster> around = monsters((int) x, (int) y, z, searchRange() + 1500);
 			final Monster target = pick(body, start, around, x, y, z, taken);
+			if ((target == null) && (kills.isEmpty()) && (DRY_WHY.get() == null))
+			{
+				DRY_WHY.set(whyNothing(body, start, around, x, y, z, taken)); // the first empty look of a span with no kill yet (FPC-470)
+			}
 			if (target == null)
 			{
 				// Nothing free in reach: roam 400 to 1,200 around the spot, as hot bots do.
@@ -1064,6 +1069,88 @@ public final class ColdLoop
 			LOGGER.warning("ColdLoop: a cold kill of " + monster.getName() + " failed: " + e.getMessage());
 			return false;
 		}
+	}
+
+	/** FPC-470: why the first look of a span found nothing to fight, while no kill came yet; read and cleared by {@link #takeDryWhy}. */
+	private static final ThreadLocal<String> DRY_WHY = new ThreadLocal<>();
+
+	/**
+	 * FPC-470: why the span's first look found nothing, when the span ended with no kill (null otherwise). Clears it, so call it after
+	 * every {@link #hunt}.
+	 * @param result the span's result
+	 * @return the reason counts, or null
+	 */
+	public static String takeDryWhy(Result result)
+	{
+		final String why = DRY_WHY.get();
+		DRY_WHY.remove();
+		return ((result == null) || !result.kills().isEmpty()) ? null : why;
+	}
+
+	/**
+	 * FPC-470: counts, for the monsters around a hunter that found nothing, the first rule that kept each from it, so a zone where
+	 * hunters find nothing tells why in their decision log: dead, out of reach, another floor, not free (in a fight, a leader or
+	 * minion, a death script, a player near), left alone (quest monster, box), out of its levels or hunting radius, or a fight it
+	 * would lose.
+	 */
+	static String whyNothing(Player body, Start start, List<Monster> around, double x, double y, int z, Set<Integer> taken)
+	{
+		int dead = 0;
+		int far = 0;
+		int floor = 0;
+		int busy = 0;
+		int forbidden = 0;
+		int unfit = 0;
+		int lose = 0;
+		int ok = 0;
+		final List<Monster> nearby = new ArrayList<>();
+		for (Monster m : around)
+		{
+			if (!m.isDead() && !m.isAlikeDead())
+			{
+				nearby.add(m);
+			}
+		}
+		for (Monster m : around)
+		{
+			if (m.isDead() || m.isAlikeDead())
+			{
+				dead++;
+			}
+			else if (Math.hypot(m.getX() - x, m.getY() - y) > searchRange())
+			{
+				far++;
+			}
+			else if (Math.abs(m.getZ() - z) >= HEIGHT_LIMIT)
+			{
+				floor++;
+			}
+			else if (!free(m, taken))
+			{
+				busy++;
+			}
+			else if (PhantomManager.isPhantomForbiddenTarget(m) && !questTarget(m, start))
+			{
+				forbidden++;
+			}
+			else if (PhantomFightRules.livingFit(start.level(), m.getLevel(), Math.hypot(m.getX() - start.homeX(), m.getY() - start.homeY())) == PhantomFightRules.LivingFit.NEVER)
+			{
+				unfit++;
+			}
+			else
+			{
+				body.setXYZInvisible((int) x, (int) y, z);
+				if (PhantomManager.outmatchedBy(body, m, PhantomManager.aggroPulled(m, nearby)))
+				{
+					lose++;
+				}
+				else
+				{
+					ok++;
+				}
+			}
+		}
+		return "Found nothing to fight at " + (int) x + ", " + (int) y + ", " + z + ": " + around.size() + " monsters within " + (searchRange() + 1500) + " (" + dead + " dead, " + far + " out of reach, " + floor + " on another floor, " + busy + " busy or near a player, " + forbidden + " left alone, " + unfit + " out of its levels or radius, " + lose + " fights it would lose, " + ok + " fit)";
 	}
 
 	/** The monsters within range of a point, from the world regions around it. */

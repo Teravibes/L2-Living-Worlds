@@ -225,6 +225,7 @@ public class PlayerGearRulesTest
 		check("hair and face items are not gear (Cat Ears 6843)", !allowed.contains(6843));
 		check("a fishing rod is not gear (Baby Duck Rod 6529)", !allowed.contains(6529));
 		check("the rules read Tunic of Mana as having no model", !PlayerGearRules.renderSafe(items.get(443)));
+		check("Cotton Robe and Robe of Devotion are drawn with no legs (FPC-477)", !PlayerGearRules.renderSafe(items.get(427)) && !PlayerGearRules.renderSafe(items.get(430)));
 	}
 
 	private static void testMerchants()

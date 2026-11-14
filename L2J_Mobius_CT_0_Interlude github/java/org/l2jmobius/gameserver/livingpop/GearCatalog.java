@@ -1111,9 +1111,9 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		final List<Point> merchants = new ArrayList<>();
 		for (int npcId : npcIds)
 		{
-			if (!PlayerGearRules.merchantInWorld(npcId, true))
+			if (!PlayerGearRules.merchantInWorld(npcId, true) || !FakePlayerGearFilter.isBaseGameNpc(npcId))
 			{
-				continue; // a castle, fortress or clan hall npc
+				continue; // a castle, fortress or clan hall npc, or a module's merchant such as GM Shop Full (FPC-477)
 			}
 			for (Spawn spawn : SpawnTable.getInstance().getSpawns(npcId))
 			{

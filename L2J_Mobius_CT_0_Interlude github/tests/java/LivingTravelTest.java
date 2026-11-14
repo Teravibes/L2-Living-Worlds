@@ -199,6 +199,7 @@ public class LivingTravelTest
 		testCrystallizePass();
 		testGoalRoute();
 		testWantedList();
+		testLootSupplies();
 		testRecipeGoals();
 		testLivingChat();
 		testClassPath();
@@ -1748,6 +1749,13 @@ public class LivingTravelTest
 		}
 		check("other dwarves still pick their class by id, so not all become Artisans", (artisans > 0) && (artisans < 200));
 		check("the Merchant's class path is Artisan then Warsmith", (ClassPath.next(56, 1L, "Sateya") == 57));
+		// FPC-469: with a population running, its dwarves split half and half by birth order, the first an Artisan.
+		check("by birth order the dwarves take Artisan and Scavenger in turn", (ClassPath.dwarfLineByRank(0) == 56) && (ClassPath.dwarfLineByRank(1) == 54) && (ClassPath.dwarfLineByRank(2) == 56));
+		ClassPath.setDwarfLine(id -> (id == 3L) ? 56 : (id == 4L) ? 54 : -1);
+		check("the population's split decides a Dwarven Fighter's line and its gear class", (ClassPath.next(53, 3L, "Dwarf3") == 56) && (ClassPath.next(53, 4L, "Dwarf4") == 54) && (ClassPath.gearClass(53, 3L) == ClassPath.gearClass(56, 3L)));
+		check("Sateya stays an Artisan, and other classes are untouched", (ClassPath.next(53, 4L, "Sateya") == 56) && (ClassPath.next(0, 4L, "Someone") == ClassPath.next(0, 4L)));
+		ClassPath.setDwarfLine(null);
+		check("without a population the per-bot pick is back", ClassPath.next(53, 3L, "Dwarf3") == ClassPath.next(53, 3L));
 
 		// The Merchant is a Warsmith between levels 40 and 76 and must still craft there.
 		check("Artisan, Warsmith and Maestro all craft", ColdLife.isCrafter(56) && ColdLife.isCrafter(57) && ColdLife.isCrafter(118) && !ColdLife.isCrafter(53) && !ColdLife.isCrafter(58));
@@ -3493,6 +3501,30 @@ public class LivingTravelTest
 		check("a weaker one held keeps the best wanted", RecipeGoals.active(swords, params, levels, id -> id == 2327).stream().anyMatch(g -> g.recipeItemId() == 2353));
 	}
 
+	private static void testLootSupplies()
+	{
+		// FPC-473: looted healing potions, the bot's own arrows and its own shots join its supplies; the rest stays loot.
+		final ColdBot bot = new ColdBot();
+		bot.setArrows(17, 100L); // Wooden Arrow
+		bot.setShotItem(1835); // Soulshot: No Grade
+		bot.setSoulshots(50L);
+		final Map<Integer, Long> found = new HashMap<>();
+		found.put(1060, 3L); // Lesser Healing Potion
+		found.put(17, 40L);
+		found.put(5789, 10L); // newbie soulshots fire as the no grade ones
+		found.put(1831, 2L); // Antidote: still loot
+		found.put(2509, 5L); // spiritshots it does not fire: still loot
+		final Map<Integer, Long> rest = ColdLife.toSupplies(bot, found);
+		check("loot potions join its potions", bot.getPotionCount(1060) == 3L);
+		check("its own arrows join its arrows", bot.getArrows() == 140L);
+		check("its own shots join its shots", bot.getSoulshots() == 60L);
+		check("the rest stays loot", rest.size() == 2 && rest.get(1831) == 2L && rest.get(2509) == 5L);
+		check("the found map is left as it was", found.size() == 5);
+		final ColdBot plain = new ColdBot();
+		final Map<Integer, Long> antidotes = Map.of(1831, 1L);
+		check("nothing to take keeps the same map", ColdLife.toSupplies(plain, antidotes) == antidotes);
+	}
+
 	private static void testWantedList()
 	{
 		{
@@ -3541,6 +3573,29 @@ public class LivingTravelTest
 		check("a want goes when the piece no longer lacks it", list.entries().isEmpty());
 		list.setParams(new WantedList.Params(false, 4.0, 5, 24.0));
 		check("switched off, nothing is posted", list.want("Giran", varnish, 500, 900L, 10L, 60L * hour) == null);
+		{
+			// FPC-468: one recipe wanted for itself gets at least RecipeGoalMinChasers hunters, a material still gets what its pace asks.
+			final WantedList recipes = new WantedList();
+			final int recipeId = 1804;
+			final java.util.function.IntToDoubleFunction quick = item -> 1.0; // one hunter alone would find it in an hour
+			final WantedList.Entry goal = recipes.want("Gludio", recipeId, recipeId, 0L, 1L, 0L);
+			final WantedList.Entry crafted = recipes.want("Gludio", bone, 500, 900L, 1L, 0L);
+			recipes.chase(1L, quick, e -> e == goal, 0L);
+			check("a recipe wanted for itself asks for three hunters", goal.recipe() && (goal.needed() == 3) && !crafted.recipe());
+			check("the extra hunters do not shorten its time", goal.deadline() == (2L * hour));
+			recipes.chase(2L, quick, e -> e == goal, 0L);
+			recipes.chase(3L, quick, e -> e == goal, 0L);
+			check("three hunters take it, the fourth does not", (goal.chasers().size() == 3) && (recipes.chase(4L, quick, e -> e == goal, 0L) == null));
+			recipes.chase(5L, quick, e -> e == crafted, 0L);
+			check("a material one hunter can bring in gets one", crafted.needed() == 1);
+			final WantedList.Entry found = recipes.fill(recipeId, 1L).get(0);
+			check("the first recipe brought in fills it and frees its hunters", (found == goal) && (recipes.chasing(1L) == null) && (recipes.chasing(3L) == null));
+			final WantedList old = new WantedList();
+			old.setParams(new WantedList.Params(true, 4.0, 5, 24.0, 1));
+			final WantedList.Entry single = old.want("Gludio", recipeId, recipeId, 0L, 1L, 0L);
+			old.chase(1L, quick, 0L);
+			check("RecipeGoalMinChasers 1 keeps the old single hunter", single.needed() == 1);
+		}
 
 		// What a crafter lacks: materials no stock or vendor has, and an unknown recipe nobody holds.
 		final GearCrafting.Recipe recipe = new GearCrafting.Recipe(2950, 500, 1, Map.of(varnish, 20, bone, 5, 1864, 10), 1, 1);
@@ -3937,6 +3992,19 @@ public class LivingTravelTest
 		}
 		final long until = ColdLife.offDutyUntil(id, 0L);
 		check("an off stretch lasts at most 2 hours and ends on time", (until > 0L) && (until <= 7_200_000L) && (ColdLife.offDutyUntil(id, until) == 0L));
+		{
+			// FPC-470: a bot born inside its window plays one stretch's length before its first off-hours.
+			final ColdBot newborn = bot(1, "Near Woods", 0L, 0L, 0L, 0);
+			newborn.setId(id);
+			newborn.setCreatedAt(1L);
+			check("a newborn takes no off-hours in its first 2 hours", (ColdLife.offDutyUntil(newborn, 0L) == 0L) && (ColdLife.offDutyUntil(id, 0L) > 0L));
+			long later = 7_200_002L;
+			while (ColdLife.offDutyUntil(id, later) == 0L)
+			{
+				later += 60_000L;
+			}
+			check("after that it keeps its id's windows", ColdLife.offDutyUntil(newborn, later) == ColdLife.offDutyUntil(id, later));
+		}
 		final ColdBot bot = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
 		bot.setId(id);
 		final List<DecisionLog.Event> events = new ArrayList<>();

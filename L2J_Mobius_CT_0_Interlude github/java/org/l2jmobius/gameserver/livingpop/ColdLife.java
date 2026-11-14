@@ -10281,7 +10281,7 @@ public final class ColdLife
 	private static boolean newbieGrounds(ColdBot bot, String zoneName, Context context)
 	{
 		final Zone zone = (zoneName == null) ? null : context.catalog().zone(zoneName);
-		return (zone != null) && zone.isStarter() && zone.starterRace().equals(bot.getRace()) && (bot.getLevel() <= zone.maxLevel());
+		return (zone != null) && zone.isStarter() && zone.starterRace().equals(bot.getRace()) && (bot.getLevel() <= zone.lastLevel()); // not once outgrown (FPC-485)
 	}
 
 	private static ZoneChooser.Situation situation(ColdBot bot, Zone current, Town town, long budget, long now, Context context)

@@ -220,8 +220,8 @@ public final class ZoneChooser
 		for (Zone zone : catalog.zones())
 		{
 			// By its own level: while it avoids a zone it picks as if a little lower, which must not send a level 11 or 12
-			// bot back to newbie grounds that end at 10 (FPC-320).
-			if (zone.isStarter() && zone.starterRace().equals(situation.race()) && (ownLevel(situation) <= zone.maxLevel()) && !situation.avoids(zone) && !starterCrowded(zone, situation))
+			// bot back to newbie grounds it has outgrown (FPC-320). They end where their monsters stop paying (FPC-485).
+			if (zone.isStarter() && zone.starterRace().equals(situation.race()) && (ownLevel(situation) <= zone.lastLevel()) && !situation.avoids(zone) && !starterCrowded(zone, situation))
 			{
 				// On foot from a town on their land, by gatekeeper from one across the water (FPC-277).
 				final Choice starter = route(zone, town, catalog, situation.freeTeleport());
@@ -654,6 +654,15 @@ public final class ZoneChooser
 	private static final String LEAVE_AVOIDS = "it stays away from it for now (deaths, or nothing it could fight there)";
 	private static final String LEAVE_WARY = "it died there not long ago";
 
+	/** The end of the leave reason for crowded newbie grounds ({@link #isStarterSpill}). */
+	private static final String STARTER_SPILL = " and its newbie grounds have no room";
+
+	/** @return whether a leave reason is the spill out of crowded newbie grounds, which a party does not hold back (FPC-487) */
+	public static boolean isStarterSpill(String reason)
+	{
+		return (reason != null) && reason.endsWith(STARTER_SPILL);
+	}
+
 	/** @return whether a leave reason is the bot avoiding or fearing its zone, not a mere preference */
 	public static boolean isAvoidMove(String reason)
 	{
@@ -672,8 +681,9 @@ public final class ZoneChooser
 		final Town town = situation.town();
 		if ((current != null) && (town != null) && current.isStarter() && current.starterRace().equals(situation.race()) && starterCrowded(current, situation))
 		{
-			// Its race's newbie grounds are well over their limit: from STARTER_SPILL_LEVEL it tries the fields around (FPC-479).
-			return "it is crowded (" + occupancy(current, situation) + " bots for " + capacityOf(current, situation.capacity()) + ")";
+			// Its race's newbie grounds are well over their limit: from STARTER_SPILL_LEVEL it tries the fields around (FPC-479),
+			// and a party there does not hold it back (FPC-487).
+			return "it is crowded (" + occupancy(current, situation) + " bots for " + capacityOf(current, situation.capacity()) + ")" + STARTER_SPILL;
 		}
 		if ((current == null) || (town == null) || current.isStarter() || (ownLevel(situation) < current.minLevel()) || (situation.level() > current.lastLevel()))
 		{

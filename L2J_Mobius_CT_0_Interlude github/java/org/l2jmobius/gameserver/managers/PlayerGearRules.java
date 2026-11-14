@@ -108,8 +108,11 @@ public final class PlayerGearRules
 	 */
 	public static final Set<Integer> CLAN_RANK_GEAR = Set.of(7850, 7851, 7852, 7853, 7854, 7855, 7856, 7857, 7858, 7859, 7860, 7861, 7862, 7863, 7864, 7865, 7866, 7867, 7868, 7869, 7870, 7871, 7872, 7873, 7874, 7875, 7876, 7877, 7878, 7879);
 
-	/** Armor the data allows on every race but that has no model for some: "Tunic of Mana" is invisible on an Orc mystic. */
-	private static final Set<Integer> NO_MODEL = Set.of(443);
+	/**
+	 * Armor the data allows on every race but that the client draws badly: "Tunic of Mana" is invisible on an Orc mystic, and
+	 * Cotton Robe and Robe of Devotion are full-body robes drawn with no legs (FPC-477).
+	 */
+	private static final Set<Integer> NO_MODEL = Set.of(443, 427, 430);
 
 	/** The icon the client uses for monster weapons (Silenos Blowgun, Dreadbane, Giant Bar...). */
 	private static final String MONSTER_WEAPON_ICON = "icon.weapon_monster_i00";

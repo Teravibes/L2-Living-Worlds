@@ -159,6 +159,7 @@ public class LivingTravelTest
 		testGoalPlanner();
 		testRolesAndPrices();
 		testZoneChooser();
+		testStarterSpillAndTinyZones();
 		testTravelLeg();
 		testTownTripWithScroll();
 		testWalkWithoutScroll();
@@ -845,6 +846,40 @@ public class LivingTravelTest
 		check("grade by level", (LivingSupplies.gradeFor(19) == 0) && (LivingSupplies.gradeFor(20) == 1) && (LivingSupplies.gradeFor(40) == 2) && (LivingSupplies.gradeFor(76) == 5));
 		check("a tier costs its real kit price", SupplyPlanner.nextTierPrice(1, new SupplyPlanner.Prices(90L, 7L, 400L, 1_392_060L), supply()) == 1_392_060L);
 		check("without item prices the configured cost is the fallback", SupplyPlanner.nextTierPrice(1, prices(), supply()) == 100_000L);
+	}
+
+	/** FPC-479 and FPC-480: crowded newbie grounds send bots from level 5 to the fields around; a zone of a stray spawn or two is never picked for hunting. */
+	private static void testStarterSpillAndTinyZones() throws Exception
+	{
+		final ZoneCatalog spill = ZoneCatalog.parse("<zones>" //
+			+ "<town name=\"Alpha\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/></town>" //
+			+ "<zone name=\"Home Field\" minLevel=\"1\" maxLevel=\"10\" starterRace=\"Human\"><spot x=\"2000\" y=\"0\" z=\"0\"/><monster npcId=\"20120\" count=\"40\"/></zone>" //
+			+ "<zone name=\"Imp Hills\" minLevel=\"5\" maxLevel=\"8\"><spot x=\"4000\" y=\"0\" z=\"0\"/><monster npcId=\"20121\" count=\"10\"/></zone>" //
+			+ "<zone name=\"Lone Spawn\" minLevel=\"5\" maxLevel=\"8\"><spot x=\"3000\" y=\"0\" z=\"0\"/><monster npcId=\"27068\" count=\"1\"/></zone>" //
+			+ "</zones>");
+		final ZoneCatalog.Town alpha = spill.town("Alpha");
+		final ZoneCatalog.Zone home = spill.zone("Home Field");
+		// Capacity 4: the newbie grounds are full at 4 and clearly over their limit at 5.
+		final ZoneChooser.Choice young = ZoneChooser.choose(new ZoneChooser.Situation(4, "Human", null, alpha, 100_000L, Map.of("Home Field", 10), 4), spill, null);
+		check("a level 4 newbie stays in its crowded newbie grounds", (young != null) && "Home Field".equals(young.zone().name()));
+		final ZoneChooser.Choice spilled = ZoneChooser.choose(new ZoneChooser.Situation(6, "Human", null, alpha, 100_000L, Map.of("Home Field", 10), 4), spill, null);
+		check("a level 6 newbie hunts the fields around its full newbie grounds", (spilled != null) && "Imp Hills".equals(spilled.zone().name()));
+		final ZoneChooser.Choice room = ZoneChooser.choose(new ZoneChooser.Situation(6, "Human", null, alpha, 100_000L, Map.of("Home Field", 3), 4), spill, null);
+		check("with room in its newbie grounds it hunts there", (room != null) && "Home Field".equals(room.zone().name()));
+		final ZoneChooser.Choice atLimit = ZoneChooser.choose(new ZoneChooser.Situation(6, "Human", home, alpha, 100_000L, Map.of("Home Field", 4), 4), spill, null);
+		check("one already in its newbie grounds stays while they are only at their limit", (atLimit != null) && "Home Field".equals(atLimit.zone().name()));
+		check("and has no reason to leave", ZoneChooser.leaveReason(new ZoneChooser.Situation(6, "Human", home, alpha, 100_000L, Map.of("Home Field", 4), 4), spill) == null);
+		final ZoneChooser.Situation packed = new ZoneChooser.Situation(6, "Human", home, alpha, 100_000L, Map.of("Home Field", 5), 4);
+		final ZoneChooser.Choice leaves = ZoneChooser.choose(packed, spill, null);
+		check("once they are clearly over their limit it moves to the fields around", (leaves != null) && "Imp Hills".equals(leaves.zone().name()));
+		check("and says they are crowded", (ZoneChooser.leaveReason(packed, spill) != null) && ZoneChooser.leaveReason(packed, spill).startsWith("it is crowded"));
+		// FPC-480: one quest monster is no hunting ground.
+		check("a zone of one monster is not huntable", !ZoneChooser.huntable(spill.zone("Lone Spawn")) && ZoneChooser.huntable(spill.zone("Imp Hills")));
+		check("a zone with no monster counts keeps its place", ZoneChooser.huntable(catalog().zone("Far Hills")));
+		final ZoneChooser.Choice allFull = ZoneChooser.choose(new ZoneChooser.Situation(6, "Human", null, alpha, 100_000L, Map.of("Home Field", 10, "Imp Hills", 20), 4), spill, null);
+		check("with the fields full too it picks the least crowded real field, never the lone spawn", (allFull != null) && "Imp Hills".equals(allFull.zone().name()));
+		final ZoneChooser.Choice stayLone = ZoneChooser.choose(new ZoneChooser.Situation(7, "Elf", spill.zone("Lone Spawn"), alpha, 100_000L, null, 4), spill, null);
+		check("a bot in the lone spawn's zone moves on", (stayLone != null) && !"Lone Spawn".equals(stayLone.zone().name()));
 	}
 
 	private static void testZoneChooser() throws Exception

@@ -2865,7 +2865,7 @@ public final class ColdLife
 	/**
 	 * Whether an archer must go to town for arrows: none its bow can fire, or fewer than a quarter of a batch.
 	 * @return {errand, blocker}: the reason (null when it has enough or fires none) and why a trip would not help (it
-	 *         cannot afford a quarter of a batch, with up to half a batch out of its reserve), or null
+	 *         cannot afford a quarter of a batch, with up to half a batch out of its reserve; with none left, not even one), or null
 	 */
 	static String[] arrowErrand(ColdBot bot, Context context)
 	{
@@ -2879,7 +2879,9 @@ public final class ColdLife
 		final long price = Math.max(1L, context.priceBook().listPrice(arrow));
 		final long spendable = SupplyPlanner.spendable(purse(bot), SupplyPlanner.reserve(bot.getLevel(), purse(bot), context.supply()));
 		final long affordable = Math.max(spendable / price, Math.min(batch / 2, purse(bot) / price)); // up to half a batch out of the reserve (buyArrows)
-		final String blocker = (affordable >= (batch / 4)) ? null : "it could only buy " + DecisionLog.num(affordable) + " (" + DecisionLog.num(price) + " each, it can spend " + DecisionLog.num(spendable) + ")";
+		// With no arrows at all any it can buy beats the bow it cannot fire (FPC-478); low but not out, a trip is worth a quarter of a batch.
+		final long worthATrip = (held <= 0L) ? 1L : (batch / 4);
+		final String blocker = (affordable >= worthATrip) ? null : "it could only buy " + DecisionLog.num(affordable) + " (" + DecisionLog.num(price) + " each, it can spend " + DecisionLog.num(spendable) + ")";
 		return new String[]
 		{
 			"Arrows low (" + DecisionLog.num(held) + " of " + DecisionLog.num(batch) + ")",
@@ -3934,7 +3936,7 @@ public final class ColdLife
 		final Map<Integer, Long> bag = sorted.bag();
 		final Storage storage = context.storage();
 		final String gift = ((adena > 0L) ? (DecisionLog.num(adena) + " adena") : "") + (used.isEmpty() ? "" : (((adena > 0L) ? ", " : "") + String.join(", ", used)));
-		final String things = bag.isEmpty() && pieces.isEmpty() ? "" : (" and " + ((storage == null) ? (bag.size() + pieces.size()) + " items" : describe(merge(bag, pieces), storage)));
+		final String things = bag.isEmpty() && pieces.isEmpty() ? "" : ((gift.isEmpty() ? "" : " and ") + ((storage == null) ? (bag.size() + pieces.size()) + " items" : describe(merge(bag, pieces), storage)));
 		events.add(new DecisionLog.Event(null, "Handed in " + quest.name() + " in " + town.name() + ": " + (gift.isEmpty() ? "" : gift) + things + ((handIn.exp() > 0L) ? (", " + DecisionLog.num(handIn.exp()) + " exp") : "")));
 		takeReward(bot, sorted, context, events);
 		addQuestExp(bot, handIn.exp(), context, events);
@@ -8659,8 +8661,11 @@ public final class ColdLife
 					}
 					else if (piece != null)
 					{
-						old.add(piece.name());
 						final long[] paid = sellOldPiece(bot, itemId, piece, town, context);
+						if (paid[0] > 0L)
+						{
+							old.add(piece.name()); // a starter piece worth nothing is left behind, not "sold for 0 adena"
+						}
 						sold += paid[0];
 						traded += paid[1];
 					}
@@ -9642,12 +9647,17 @@ public final class ColdLife
 		}
 		paid += traded;
 		long vendored = 0;
+		final Map<Integer, Long> priced = new TreeMap<>(); // what the vendor paid for; a starter piece worth nothing is left behind unlogged
 		for (Map.Entry<Integer, Long> entry : visit.sold().entrySet())
 		{
 			final long unit = Math.max(0L, catalog.vendorPrice(entry.getKey()));
 			final long adena = Math.min(ColdEconomy.MAX_ADENA, unit * entry.getValue());
 			vendored = Math.min(ColdEconomy.MAX_ADENA, vendored + adena);
 			EconomyLedger.get().move(EconomyLedger.Move.VENDORED, town.name(), entry.getKey(), entry.getValue(), adena);
+			if (unit > 0L)
+			{
+				priced.put(entry.getKey(), entry.getValue());
+			}
 		}
 		if (vendored > 0)
 		{
@@ -9655,9 +9665,9 @@ public final class ColdLife
 			bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + vendored));
 		}
 		paid += vendored;
-		if (!visit.sold().isEmpty())
+		if (!priced.isEmpty())
 		{
-			events.add(new DecisionLog.Event(null, "Sold " + describe(visit.sold(), storage) + " to the vendor in " + town.name() + " for " + DecisionLog.num(paid - traded) + " adena"));
+			events.add(new DecisionLog.Event(null, "Sold " + describe(priced, storage) + " to the vendor in " + town.name() + " for " + DecisionLog.num(paid - traded) + " adena"));
 		}
 		else if ((paid - traded) >= LOOT_LOG_MIN)
 		{
@@ -10595,7 +10605,7 @@ public final class ColdLife
 						double bestMoney = 0;
 						for (Zone other : context.catalog().zones())
 						{
-							if (!other.isStarter() && other.suits(level) && mayEnter(bot, other))
+							if (!other.isStarter() && ZoneChooser.huntable(other) && other.suits(level) && mayEnter(bot, other))
 							{
 								final double[] value = judged.apply(other);
 								if (!Double.isNaN(value[0]) && (value[0] >= 0))
@@ -10703,7 +10713,7 @@ public final class ColdLife
 		final List<GoalRoute.Option> options = new ArrayList<>();
 		for (Zone zone : context.catalog().zones())
 		{
-			if (zone.isStarter() || !zone.suits(bot.getLevel()))
+			if (zone.isStarter() || !ZoneChooser.huntable(zone) || !zone.suits(bot.getLevel()))
 			{
 				continue;
 			}

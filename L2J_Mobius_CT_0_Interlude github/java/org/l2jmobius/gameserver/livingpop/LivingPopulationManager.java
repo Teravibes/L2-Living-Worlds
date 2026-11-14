@@ -5446,7 +5446,7 @@ public class LivingPopulationManager
 					bot.setShotsPerKill(shotsEach); // the shot stock target follows it
 					final ColdEconomy.Params shotParams = economyParams.withSoulshotsPerKill(shotsEach);
 					final ColdEconomy.Params botEconomy = shotParams.withKillsPerMinute(botKillsPerMinute);
-					final ColdEconomy.State after = ColdEconomy.accrue(before, progress.level(), huntedMs, botEconomy, (yield == null) ? -1.0 : (yield.adena() * lootScale), events);
+					final ColdEconomy.State after = ColdEconomy.accrue(before, progress.level(), huntedMs, botEconomy, (yield == null) ? -1.0 : (yield.adena() * lootScale), events, LivingSupplies.isMystic(bot.getClassId()));
 					recordShotDemand(bot, combat, before, after, botEconomy, huntedMs, now);
 					huntAdena = Math.max(0L, after.adena() - before.adena());
 					EconomyLedger.get().money(EconomyLedger.Flow.ADENA_DROPS, progress.level(), null, huntAdena, now);
@@ -5516,7 +5516,7 @@ public class LivingPopulationManager
 				else if (economy)
 				{
 					final ColdEconomy.State before = new ColdEconomy.State(bot.getAdena(), bot.getSoulshots(), bot.getPotions(), bot.getGearTier(), bot.isRewardClaimed(), bot.getGoal());
-					final ColdEconomy.State after = ColdEconomy.resolve(before, progress.level(), elapsed, economyParams, events);
+					final ColdEconomy.State after = ColdEconomy.resolve(before, progress.level(), elapsed, economyParams, events, LivingSupplies.isMystic(bot.getClassId()));
 					bot.setAdena(after.adena());
 					bot.setSoulshots(after.soulshots());
 					bot.setPotions(after.potions());
@@ -9712,12 +9712,17 @@ public class LivingPopulationManager
 							final ColdMatchup plain = coldTable(bot);
 							return (plain == null) ? null : coldHerbTable(bot, plain, herbs);
 						}));
+						ColdLoop.startTally();
 						result = ColdLoop.hunt(table, coldStart(bot, table.body(), zone, side, bot.getPackSize()), budget, true, _random, herbs -> coldHerbTable(bot, table, herbs), dry);
 					}
 					catch (Exception e)
 					{
 						LOGGER.log(java.util.logging.Level.WARNING, "LivingPopulation: cold 4.0 span failed for " + bot.getName() + ": " + e, e);
 						result = null;
+					}
+					finally
+					{
+						noKillsWhy(ColdLoop.endTally(), result, zone, events);
 					}
 					if (result != null)
 					{
@@ -9870,12 +9875,22 @@ public class LivingPopulationManager
 				{
 					try
 					{
+						ColdLoop.startTally();
 						results = ColdParty.hunt(going, budget, _random);
 					}
 					catch (Exception e)
 					{
 						LOGGER.log(java.util.logging.Level.WARNING, "LivingPopulation: cold 4.0 party span failed for " + bot.getName() + "'s party: " + e, e);
 						results = null;
+					}
+					finally
+					{
+						// The party searches as one: the same count goes to each member that killed nothing.
+						final ColdLoop.PickTally tally = ColdLoop.endTally();
+						for (int i = 0; (results != null) && (i < results.length) && (i < events.size()); i++)
+						{
+							noKillsWhy(tally, results[i], zone, events.get(i));
+						}
 					}
 				}
 			}
@@ -10035,6 +10050,19 @@ public class LivingPopulationManager
 			going.add(new ColdParty.Member(table, starts.of(member, table, sides[i]), member.getClassId(), support, buffMp, buffMs, (every == Long.MAX_VALUE) ? 0 : every, () -> unshot(() -> coldTable(member, coldReagents(member), buffsOn))));
 		}
 		return going;
+	}
+
+	/**
+	 * FPC-481: a hunting span that killed nothing says in the decision log why its searches came back empty (no live monster
+	 * near it, all taken or fighting, out of level, too strong), so a zone where bots kill nothing can be told from a crowded one.
+	 */
+	private static void noKillsWhy(ColdLoop.PickTally tally, ColdLoop.Result result, ZoneCatalog.Zone zone, List<DecisionLog.Event> events)
+	{
+		if ((tally == null) || (result == null) || (zone == null) || (events == null) || (result.killCount() > 0) || (tally.emptySearches() <= 0))
+		{
+			return;
+		}
+		events.add(new DecisionLog.Event(null, "In " + zone.name() + " " + tally.describe()));
 	}
 
 	/**
@@ -10207,7 +10235,7 @@ public class LivingPopulationManager
 		}
 		// The newbie reward and the purse: the shots it fired, the adena its kills dropped.
 		final ColdEconomy.State before = new ColdEconomy.State(bot.getAdena(), bot.getSoulshots(), bot.getPotions(), bot.getGearTier(), bot.isRewardClaimed(), bot.getGoal());
-		final ColdEconomy.State after = ColdEconomy.accrue(before, bot.getLevel(), 0L, economyParams.withKillsPerMinute(0.0), events);
+		final ColdEconomy.State after = ColdEconomy.accrue(before, bot.getLevel(), 0L, economyParams.withKillsPerMinute(0.0), -1.0, events, LivingSupplies.isMystic(bot.getClassId()));
 		huntAdena = result.drops().getOrDefault(org.l2jmobius.gameserver.model.itemcontainer.Inventory.ADENA_ID, 0L);
 		bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, after.adena() + huntAdena));
 		bot.setSoulshots(Math.max(0L, after.soulshots() - result.shots()));

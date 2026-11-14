@@ -73,6 +73,111 @@ public final class ColdLoop
 {
 	private static final Logger LOGGER = Logger.getLogger(ColdLoop.class.getName());
 
+	/**
+	 * Why a span's searches found nothing to fight (FPC-481): for each pick that came back empty, the live monsters near the
+	 * bot and why each was passed over. Kept per thread while a caller has it started ({@link #startTally}), so the
+	 * decision log can say why a hunt in a zone killed nothing.
+	 */
+	public static final class PickTally
+	{
+		static final int TAKEN = 1;
+		static final int RAID_OR_GROUP = 2;
+		static final int BUSY = 3;
+		static final int SCRIPTED = 4;
+		static final int PLAYER_NEAR = 5;
+		static final int FAR = 6;
+		static final int HEIGHT = 7;
+		static final int FORBIDDEN = 8;
+		static final int OUT_OF_LEVEL = 9;
+		static final int OUTMATCHED = 10;
+		static final int SEEN = 11;
+		static final int REASONS = 12;
+		private static final String[] WORDS =
+		{
+			null,
+			"taken by other bots",
+			"raid or group monsters",
+			"already fighting",
+			"scripted on death",
+			"near a real player",
+			"out of reach",
+			"too far above or below",
+			"not a target for bots",
+			"more than 5 levels above it",
+			"too strong for it"
+		};
+
+		private final long[] _counts = new long[REASONS];
+		private int _empty;
+
+		void empty(int[] seen)
+		{
+			_empty++;
+			for (int i = 0; i < REASONS; i++)
+			{
+				_counts[i] += seen[i];
+			}
+		}
+
+		/** @return how many searches came back empty */
+		public int emptySearches()
+		{
+			return _empty;
+		}
+
+		/** @return the empty searches in plain words: the monsters it saw on average and why it passed them over, the commonest reasons first */
+		public String describe()
+		{
+			if (_empty <= 0)
+			{
+				return "";
+			}
+			final StringBuilder sb = new StringBuilder();
+			sb.append(_empty).append((_empty == 1) ? " search" : " searches").append(" found nothing to fight: ");
+			final long seenEach = Math.round(_counts[SEEN] / (double) _empty);
+			if (seenEach <= 0)
+			{
+				return sb.append("no live monster near it").toString();
+			}
+			sb.append("about ").append(seenEach).append(" live monsters near it each time");
+			final List<Integer> order = new ArrayList<>();
+			for (int i = 1; i < SEEN; i++)
+			{
+				if (_counts[i] > 0)
+				{
+					order.add(i);
+				}
+			}
+			order.sort((a, b) -> Long.compare(_counts[b], _counts[a]));
+			final List<String> parts = new ArrayList<>();
+			for (int i : order)
+			{
+				parts.add(Math.max(1, Math.round(_counts[i] / (double) _empty)) + " " + WORDS[i]);
+			}
+			if (!parts.isEmpty())
+			{
+				sb.append(", passed over as ").append(String.join(", ", parts));
+			}
+			return sb.toString();
+		}
+	}
+
+	private static final ThreadLocal<PickTally> TALLY = new ThreadLocal<>();
+
+	/** Starts counting this thread's empty searches (FPC-481) until {@link #endTally}. */
+	public static void startTally()
+	{
+		TALLY.set(new PickTally());
+	}
+
+	/** @return this thread's count since {@link #startTally}, or null when none was started; counting stops */
+	public static PickTally endTally()
+	{
+		final PickTally tally = TALLY.get();
+		TALLY.remove();
+		return tally;
+	}
+
 	/** PhantomManager.AGGRO_CANDIDATES: of the nearest this many are weighed by the joiners they pull. */
 	private static final int CANDIDATES = 8;
 	/** The height a hunter does not climb for a monster (PhantomManager.nearestFreeMonster). */
@@ -699,6 +804,8 @@ public final class ColdLoop
 		final List<Monster> nearby = new ArrayList<>();
 		final List<Monster> fits = new ArrayList<>();
 		final List<Monster> low = new ArrayList<>();
+		final PickTally tally = TALLY.get();
+		final int[] seen = (tally == null) ? null : new int[PickTally.REASONS];
 		for (Monster m : around)
 		{
 			if (m.isDead() || m.isAlikeDead())
@@ -706,8 +813,33 @@ public final class ColdLoop
 				continue;
 			}
 			nearby.add(m);
-			if ((Math.hypot(m.getX() - x, m.getY() - y) > searchRange()) || (Math.abs(m.getZ() - z) >= HEIGHT_LIMIT) || !free(m, taken) || (PhantomManager.isPhantomForbiddenTarget(m) && !questTarget(m, start)))
+			if (seen != null)
 			{
+				seen[PickTally.SEEN]++;
+			}
+			if ((Math.hypot(m.getX() - x, m.getY() - y) > searchRange()) || (Math.abs(m.getZ() - z) >= HEIGHT_LIMIT))
+			{
+				if (seen != null)
+				{
+					seen[(Math.abs(m.getZ() - z) >= HEIGHT_LIMIT) ? PickTally.HEIGHT : PickTally.FAR]++;
+				}
+				continue;
+			}
+			final int blocked = blockReason(m, taken);
+			if (blocked != 0)
+			{
+				if (seen != null)
+				{
+					seen[blocked]++;
+				}
+				continue;
+			}
+			if (PhantomManager.isPhantomForbiddenTarget(m) && !questTarget(m, start))
+			{
+				if (seen != null)
+				{
+					seen[PickTally.FORBIDDEN]++;
+				}
 				continue;
 			}
 			final PhantomFightRules.LivingFit fit = PhantomFightRules.livingFit(start.level(), m.getLevel(), Math.hypot(m.getX() - start.homeX(), m.getY() - start.homeY()));
@@ -718,6 +850,10 @@ public final class ColdLoop
 			else if (fit == PhantomFightRules.LivingFit.LOW)
 			{
 				low.add(m);
+			}
+			else if (seen != null)
+			{
+				seen[PickTally.OUT_OF_LEVEL]++;
 			}
 		}
 		List<Monster> candidates = fits.isEmpty() ? low : fits;
@@ -757,6 +893,10 @@ public final class ColdLoop
 			body.setXYZInvisible((int) x, (int) y, z); // outmatchedBy reads the body's stats against the live monster
 			if (PhantomManager.outmatchedBy(body, candidate, pulled))
 			{
+				if (seen != null)
+				{
+					seen[PickTally.OUTMATCHED]++;
+				}
 				continue;
 			}
 			if (pulled.size() < bestPulled)
@@ -764,6 +904,10 @@ public final class ColdLoop
 				bestPulled = pulled.size();
 				best = candidate;
 			}
+		}
+		if ((best == null) && (tally != null))
+		{
+			tally.empty(seen);
 		}
 		return best;
 	}
@@ -823,13 +967,23 @@ public final class ColdLoop
 	/** 3.0's LiveGround: alive, idle, not a raid or minion group, no script watching its death, no real player near. */
 	private static boolean free(Monster m, Set<Integer> taken)
 	{
-		if (m.isDead() || taken.contains(m.getObjectId()) || m.isRaid() || m.isRaidMinion() || m.hasMinions() || (m.getLeader() != null) || m.isInCombat() || (m.getTarget() != null) || !m.getAggroList().isEmpty() || (m.getInstanceId() != 0))
+		return blockReason(m, taken) == 0;
+	}
+
+	/** @return why a cold bot may not take the monster (a {@link PickTally} reason), or 0 when it may */
+	private static int blockReason(Monster m, Set<Integer> taken)
+	{
+		if (m.isDead() || taken.contains(m.getObjectId()))
 		{
-			return false;
+			return PickTally.TAKEN;
 		}
-		if (m.hasAI() && (m.getAI().getIntention() == Intention.ATTACK))
+		if (m.isRaid() || m.isRaidMinion() || m.hasMinions() || (m.getLeader() != null) || (m.getInstanceId() != 0))
 		{
-			return false;
+			return PickTally.RAID_OR_GROUP;
+		}
+		if (m.isInCombat() || (m.getTarget() != null) || !m.getAggroList().isEmpty() || (m.hasAI() && (m.getAI().getIntention() == Intention.ATTACK)))
+		{
+			return PickTally.BUSY;
 		}
 		// A script that reacts to this monster's death (its own death listeners or its template's, where AI scripts register):
 		// left to real fights. A kill listener (ON_ATTACKABLE_KILL, the quest drop scripts) fires only for a player killer
@@ -842,7 +996,7 @@ public final class ColdLoop
 		{
 			if (m.hasListener(type) || m.getTemplate().hasListener(type))
 			{
-				return false;
+				return PickTally.SCRIPTED;
 			}
 		}
 		final int[] players = realPlayers();
@@ -850,10 +1004,10 @@ public final class ColdLoop
 		{
 			if (Math.hypot(players[i] - m.getX(), players[i + 1] - m.getY()) < PLAYER_RANGE)
 			{
-				return false;
+				return PickTally.PLAYER_NEAR;
 			}
 		}
-		return true;
+		return 0;
 	}
 
 	/** Where the real players stood when last read, and when (System.nanoTime). */

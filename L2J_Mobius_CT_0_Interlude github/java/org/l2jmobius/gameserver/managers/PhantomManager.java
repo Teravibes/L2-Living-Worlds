@@ -11378,7 +11378,12 @@ public class PhantomManager implements IXmlReader
 		{
 			return true;
 		}
-		return (data.recruited || data.role.isBuddy()) && phantom.isInParty() && (phantom.getParty() == player.getParty());
+		if (!(data.recruited || data.role.isBuddy()) || !phantom.isInParty() || !player.isInParty())
+		{
+			return false;
+		}
+		// Its own party, or an allied party in the player's command channel (FPC-475).
+		return (phantom.getParty() == player.getParty()) || ((phantom.getParty().getCommandChannel() != null) && (phantom.getParty().getCommandChannel() == player.getParty().getCommandChannel()));
 	}
 
 	/**

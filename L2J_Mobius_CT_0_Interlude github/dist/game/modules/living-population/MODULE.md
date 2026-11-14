@@ -217,8 +217,10 @@ The monitor's bot card shows the bag and the warehouse, and the Market view list
 
 With `BotItems` and `TownStockShops` on, each town has a trader that buys the hunters' loot and owns it from then on.
 
-- **Who buys what.** Only the NPC vendor takes no grade weapons, armor and jewelry, no grade shots and arrows once
-  the bot is level 20 (D grade), and items players cannot trade. The trader takes everything else that sells.
+- **Who buys what.** Only the NPC vendor takes no grade weapons, armor and jewelry, no grade shots, arrows and potions
+  (antidotes, healing and haste potions), fish, and items players cannot trade. The trader takes everything else that
+  sells. Looted healing potions, the arrows a bot's bow fires and the shots it fires join its own supplies instead of
+  its bag.
 - **Price.** `TraderPricePercent` (120) of the NPC vendor price, so 1.2 times it, paid once. The items go into the
   town's stock under the trader (`TownStock.TRADER`), and the fake-player SELL vendors of that town sell them. What a
   player pays for them goes to no bot: the money leaves the economy.
@@ -601,7 +603,8 @@ Switch `CraftersStayHot` (True). On: a non-Sateya crafter on a break (AFK or res
   minutes once `RecipeGoalMinBots` (3) bots are within `RecipeGoalLeadLevels` (5) of its grade or in it, and comes down
   once a crafter knows the recipe, a town's stock holds one, or (for a weapon) a better one of its type and grade is
   held. A hunter saving up may chase these (not when it farms adena). The raid director raids a boss whose loot holds
-  a wanted item first.
+  a wanted item first. A recipe wanted for itself (a goal, or a shot recipe the shot crafter lacks) gets at least
+  `RecipeGoalMinChasers` (3) hunters, since the usual count gives one recipe a single hunter (FPC-468).
 - **Live bots.** A living bot hunting in the world leaves monsters more than 5 levels above it and ones farther than
   3000 from the spot it hunts alone, and takes monsters more than 8 levels below it only when nothing closer to its
   level is there.
@@ -811,7 +814,7 @@ class becomes one exactly as a player does; nothing extra feeds the points.
 | `MaxKillsPerMinute` / `MinDeathFactor` / `MaxDeathFactor` | Limits on the model's highest kill rate and on its death rate as a multiple of `ColdDeathsPerHour`. |
 | `RestEveryMinutes` / `RestSeconds` | Cold bots sit down to rest this long after this much hunting. |
 | `AvoidZoneMinutes` | After two deaths in one zone within this time, the bot avoids it this long and picks zones two levels lower. |
-| `DowntimePercent` | Experimental. About this percent of the bots (0 to 95) are off hunting at a time: each in its turn goes to town and hangs out there for `DowntimeHours`, then goes back to hunting. Turns are spread by bot id so the share off rotates. Party members keep hunting; a hunter goes to town for it only with 15 minutes or more of its turn left. 0 turns it off. |
+| `DowntimePercent` | Experimental. About this percent of the bots (0 to 95) are off hunting at a time: each in its turn goes to town and hangs out there for `DowntimeHours`, then goes back to hunting. Turns are spread by bot id so the share off rotates. Party members keep hunting; a hunter goes to town for it only with 15 minutes or more of its turn left. A newborn bot takes no turn until it has played `DowntimeHours` since its birth (FPC-470). 0 turns it off. |
 | `DowntimeHours` | How long one bot's off turn lasts. |
 | `DowntimeLogoutPercent` | The chance in 100 that a bot spends an off turn logged off: out of the world like a player who logged out, never seen live, and shown offline in its clan window. It comes back when the turn ends and goes hunting. The rest hang out in town, strolling between street spots. A bot in a player's party never logs off. 0 keeps everyone in town. |
 | `ClassChanges` / `ClassQuestMinutes1` / `2` / `3` | Bots change class at 20, 40 and 76: take the quest from a class master of their race, hunt that many minutes, then hand it in and change class. Each bot always takes the same branch. The class change comes before every other goal, and a bot sees the master right after it sells its loot, before it shops. When its town has no master it follows the cheapest gatekeeper route, through a hub town when no master is a single hop away. The whole route is priced before the bot sets out and its fees stay in the purse while it shops on the way (potions first). At or below `FreeTeleportLevel` the way costs nothing and needs no money; above it a bot that cannot cover the route runs there instead. A class change that falls due ends a break, a rest or a trip to a zone early. |
@@ -1051,6 +1054,8 @@ A file past `AnalysisMaxMb` is moved to a `.1` copy. A restart keeps appending t
 Titles: Sateya "The Merchant", aiSateriok "Dev God", aiSonOfZion "Bot Torturer", aiTeras "Administrator" (shown while they are live characters).
 
 The first birth wave also adds four named bots, each only if no bot or character already has the name: Sateya (the Merchant, above), aiSateriok (a male human Fighter who always becomes a Warrior, Gladiator and Duelist, with no other special behavior), aiSonOfZion (a man: half the time a human Mystic who becomes a Cleric and a Bishop, half an Orc Fighter who becomes a Titan) and aiTeras (a dwarf, a man or a woman by a coin toss, who becomes a Scavenger, a Bounty Hunter and a Fortune Seeker: a spoiler). If a character already uses one of the names, that bot is not born and a warning is logged.
+
+The other dwarves split half and half between the two lines (FPC-469): sorted by id (birth order), they take the Artisan and the Scavenger line in turn, the first an Artisan, so every world gets crafters and spoilers. A dwarf that already changed class keeps it, and one partway through its class quest keeps the quest's target. Its gear class follows the same pick.
 
 ## Real clans
 

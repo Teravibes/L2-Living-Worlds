@@ -2232,8 +2232,8 @@ public class LivingPopulationManager
 
 		/**
 		 * The town trader, while town stock reaches the shops. It buys an item until the town's stock holds its cap of it.
-		 * Only the NPC vendor takes no grade gear, no grade shots and arrows once the bot has outgrown them (level 20, D
-		 * grade), and items players cannot trade.
+		 * Only the NPC vendor takes no grade gear, no grade shots, arrows and potions (FPC-473), fish, and items players
+		 * cannot trade.
 		 */
 		@Override
 		public BotItems.Market market(ColdBot bot, String town)
@@ -2242,7 +2242,6 @@ public class LivingPopulationManager
 			{
 				return null;
 			}
-			final boolean outgrown = bot.getLevel() >= 20;
 			return new BotItems.Market()
 			{
 				@Override
@@ -2268,9 +2267,9 @@ public class LivingPopulationManager
 					{
 						return false;
 					}
-					if ((item instanceof EtcItem etc) && ((etc.getItemType() == EtcItemType.SHOT) || (etc.getItemType() == EtcItemType.ARROW)))
+					if ((item instanceof EtcItem etc) && ((etc.getItemType() == EtcItemType.SHOT) || (etc.getItemType() == EtcItemType.ARROW) || (etc.getItemType() == EtcItemType.POTION)))
 					{
-						return outgrown;
+						return true; // FPC-473 (Nick): no grade shots, arrows and potions (antidotes, healing and haste potions) go to the grocer, never to the town shops
 					}
 					return item.isEquipable(); // no grade gear
 				}
@@ -4182,6 +4181,7 @@ public class LivingPopulationManager
 		_config = config;
 		_travelConfig = (travel == null) ? TravelConfig.defaults() : travel;
 		ColdLife.setCursedBearer(LivingPopulationManager::holdsCursed); // a bearer of Zariche or Akamanah lives in the field
+		ClassPath.setDwarfLine(this::dwarfLine); // FPC-469: dwarves split half and half between Scavenger and Artisan
 		if (!config.enabled())
 		{
 			return;
@@ -5664,6 +5664,55 @@ public class LivingPopulationManager
 			bot.setParty(0L, 0L);
 			events.add(new DecisionLog.Event(null, "Left its party: it bears a cursed weapon"));
 		}
+	}
+
+	/** FPC-469: the dwarves' places by id (bot id to rank), rebuilt when the population changes; see {@link #dwarfLine}. */
+	private volatile Map<Long, Integer> _dwarfRanks = Map.of();
+	private volatile long _dwarfRankKey = -1L;
+
+	/**
+	 * FPC-469: the line a Dwarven Fighter takes: the population's dwarves sorted by id take the Artisan and the Scavenger line in
+	 * turn ({@link ClassPath#dwarfLineByRank}), so every world has both crafters and spoilers. A bot not counted yet (being born)
+	 * is the newest, so it takes the next place. A dwarf that changed class or is partway through its class quest keeps its line:
+	 * the quest holds its target.
+	 * @param botId the bot
+	 * @return 56 (Artisan) or 54 (Scavenger)
+	 */
+	private int dwarfLine(long botId)
+	{
+		Map<Long, Integer> ranks = _dwarfRanks;
+		long key = -2L; // a bot born or removed changes it
+		try
+		{
+			final int size = _bots.size();
+			key = (size == 0) ? 0L : ((size * 1_000_003L) ^ _bots.get(size - 1).getId());
+		}
+		catch (IndexOutOfBoundsException e)
+		{
+			// removed while looking: rebuild
+		}
+		if (_dwarfRankKey != key)
+		{
+			final List<Long> ids = new ArrayList<>();
+			for (ColdBot bot : _bots)
+			{
+				if ("Dwarf".equalsIgnoreCase(bot.getRace()))
+				{
+					ids.add(bot.getId());
+				}
+			}
+			Collections.sort(ids);
+			final Map<Long, Integer> built = new HashMap<>();
+			for (int i = 0; i < ids.size(); i++)
+			{
+				built.put(ids.get(i), i);
+			}
+			ranks = Map.copyOf(built);
+			_dwarfRanks = ranks;
+			_dwarfRankKey = key;
+		}
+		final Integer rank = ranks.get(botId);
+		return ClassPath.dwarfLineByRank((rank != null) ? rank : ranks.size());
 	}
 
 	/** @return whether the bot's character holds an activated cursed weapon (online or not); also LivingClans' clan quest member check */
@@ -9713,6 +9762,11 @@ public class LivingPopulationManager
 							return (plain == null) ? null : coldHerbTable(bot, plain, herbs);
 						}));
 						result = ColdLoop.hunt(table, coldStart(bot, table.body(), zone, side, bot.getPackSize()), budget, true, _random, herbs -> coldHerbTable(bot, table, herbs), dry);
+						final String dryWhy = ColdLoop.takeDryWhy(result);
+						if (dryWhy != null)
+						{
+							events.add(new DecisionLog.Event("dry-why", dryWhy)); // FPC-470: why a span found nothing to fight
+						}
 					}
 					catch (Exception e)
 					{
@@ -15182,6 +15236,176 @@ public class LivingPopulationManager
 			final LivingPartyTravel.Plan plan = travel.start(live, owner);
 			final long minutes = Math.max(1L, Math.round(plan.seconds() / 60.0));
 			whisper(owner, bot.getName(), plan.teleports() ? ("omw, gk to " + plan.town() + ", ~" + minutes + " min") : ("omw, ~" + minutes + " min walk"));
+		}
+	}
+
+	/**
+	 * Brings an allied party of living bots into the player's command channel ("raid party living", FPC-475): a tank, a
+	 * healer, a buffer and damage dealers among the free bots within {@link #PARTY_LEVEL_GAP} levels of the player,
+	 * nearest levels first. Each becomes a live character where it is, joins the allied party at once and travels to
+	 * the player like a bot that took a party invite. Game thread (the player's chat order).
+	 * @param owner the player
+	 * @return what to tell the player
+	 */
+	public String formAlliedParty(Player owner)
+	{
+		if (_executor == null)
+		{
+			return "Living bots are off on this server.";
+		}
+		final String refusal = PhantomPartyManager.getInstance().alliedRefusal(owner);
+		if (refusal != null)
+		{
+			return refusal;
+		}
+		if (LivingClock.speed() > 1)
+		{
+			return "Bots do not join parties while the cold simulation runs at " + LivingClock.speed() + "x.";
+		}
+		final List<ColdBot> chosen = alliedPick(owner);
+		if (chosen.size() < 2)
+		{
+			return "Not enough living bots within " + PARTY_LEVEL_GAP + " levels of you are free to form a party.";
+		}
+		final PhantomPartyManager.AlliedGroup group = PhantomPartyManager.getInstance().openAlliedGroup(owner, true);
+		if (group == null)
+		{
+			return "";
+		}
+		final ScheduledExecutorService executor = _executor;
+		final long now = LivingClock.now();
+		for (ColdBot bot : chosen)
+		{
+			_joining.add(bot.getId());
+			bot.getDecisions().add(now, null, "Agreed to join " + owner.getName() + "'s raid as allied party " + group.number());
+			executor.execute(() -> _handoff.activateForParty(bot, LivingClock.now()));
+			waitLiveThenJoinAllied(owner, bot, group, now + PARTY_GO_LIVE_TIMEOUT_MS);
+		}
+		// A party no bot reached (all of them failed to go live) is not kept as one of the player's.
+		ThreadPool.schedule(() -> PhantomPartyManager.getInstance().closeAlliedIfEmpty(owner, group), PARTY_GO_LIVE_TIMEOUT_MS + 5000L);
+		return "Allied party " + group.number() + " (living bots): " + chosen.size() + " bots are on their way.";
+	}
+
+	/**
+	 * The bots of one allied living party: the free ones within {@link #PARTY_LEVEL_GAP} levels of the player, nearest
+	 * levels first, one tank, one healer and one buffer, then damage dealers up to a full party (supports only when no
+	 * damage dealer is left).
+	 */
+	private List<ColdBot> alliedPick(Player owner)
+	{
+		final List<ColdBot> free = new ArrayList<>();
+		for (ColdBot bot : _bots)
+		{
+			if (alliedRefusal(bot, owner) == null)
+			{
+				free.add(bot);
+			}
+		}
+		free.sort(Comparator.comparingInt(bot -> Math.abs(bot.getLevel() - owner.getLevel())));
+		final List<ColdBot> chosen = new ArrayList<>();
+		alliedTake(free, chosen, role -> role == PhantomManager.PartyRole.TANK, 1);
+		alliedTake(free, chosen, role -> role == PhantomManager.PartyRole.HEALER, 1);
+		alliedTake(free, chosen, role -> role == PhantomManager.PartyRole.BUFFER, 1);
+		alliedTake(free, chosen, role -> !role.isSupport(), PARTY_MAX_MEMBERS - chosen.size());
+		alliedTake(free, chosen, role -> true, PARTY_MAX_MEMBERS - chosen.size());
+		return chosen;
+	}
+
+	/** Moves up to {@code count} bots whose party role fits from {@code free} to {@code chosen}, in order. */
+	private static void alliedTake(List<ColdBot> free, List<ColdBot> chosen, java.util.function.Predicate<PhantomManager.PartyRole> fits, int count)
+	{
+		int taken = 0;
+		for (java.util.Iterator<ColdBot> it = free.iterator(); it.hasNext() && (taken < count);)
+		{
+			final ColdBot bot = it.next();
+			final PlayerClass playerClass = PlayerClass.getPlayerClass(bot.getClassId());
+			if ((playerClass != null) && fits.test(PhantomManager.roleForClass(playerClass)))
+			{
+				chosen.add(bot);
+				it.remove();
+				taken++;
+			}
+		}
+	}
+
+	/** @return why this bot cannot join the player's allied party now, or {@code null} when it can */
+	private String alliedRefusal(ColdBot bot, Player owner)
+	{
+		if (_joining.contains(bot.getId()) || _handoff.isPartied(bot.getId()) || bot.isHotLock() || holdsCursed(bot) || isOlympiadHeld(bot.getId()))
+		{
+			return "busy";
+		}
+		final String activity = bot.getActivity();
+		if (ColdLife.DEAD.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.RAIDING.equals(activity) || ColdLife.SIEGING.equals(activity) || ColdLife.FESTIVAL.equals(activity) || ColdLife.CLAN_QUEST.equals(activity))
+		{
+			return "busy";
+		}
+		final ColdLife.Context life = _handoff.life();
+		if ((life != null) && ColdLife.staysCold(bot, life))
+		{
+			return "stays cold";
+		}
+		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		if ((live != null) && live.isInParty())
+		{
+			return "in a party";
+		}
+		if (Math.abs(((live != null) ? live.getLevel() : bot.getLevel()) - owner.getLevel()) > PARTY_LEVEL_GAP)
+		{
+			return "level";
+		}
+		return resents(bot, owner) ? "resents" : null;
+	}
+
+	/** Checks every second until the bot's character is in the world, then puts it into the allied party (game thread). */
+	private void waitLiveThenJoinAllied(Player owner, ColdBot bot, PhantomPartyManager.AlliedGroup group, long giveUpAt)
+	{
+		ThreadPool.schedule(() ->
+		{
+			final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+			if ((live == null) || !_handoff.isHot(bot.getId()) || (World.getInstance().findObject(live.getObjectId()) == null))
+			{
+				if ((LivingClock.now() < giveUpAt) && PhantomPartyManager.getInstance().alliedOpen(owner, group))
+				{
+					waitLiveThenJoinAllied(owner, bot, group, giveUpAt);
+					return;
+				}
+				_joining.remove(bot.getId());
+				return;
+			}
+			try
+			{
+				joinAllied(owner, bot, live, group);
+			}
+			finally
+			{
+				_joining.remove(bot.getId());
+			}
+		}, 1000);
+	}
+
+	private void joinAllied(Player owner, ColdBot bot, Player live, PhantomPartyManager.AlliedGroup group)
+	{
+		if (!owner.isOnline() || live.isInParty() || !PhantomPartyManager.getInstance().alliedOpen(owner, group))
+		{
+			return;
+		}
+		final ColdLife.Context life = _handoff.life();
+		final LivingPartyTravel travel = new LivingPartyTravel((life == null) ? null : life.catalog(), (life == null) ? 120.0 : life.travel().moveSpeed(), (life == null) ? 0 : life.travel().freeTeleportLevel());
+		_handoff.setPartied(bot, true);
+		synchronized (live) // the bot party sync adopts under this lock too: it cannot slip in between the two
+		{
+			PhantomPartyManager.getInstance().leaveLivingBotParty(live);
+			PhantomManager.getInstance().adoptLivingForParty(live);
+		}
+		if (!PhantomPartyManager.getInstance().joinAlliedLiving(owner, live, group, lastSeen -> _handoff.setPartied(bot, false), travel))
+		{
+			return; // released at once: back on its own
+		}
+		bot.getDecisions().add(LivingClock.now(), null, "Joined " + owner.getName() + "'s command channel in allied party " + group.number());
+		if (live.calculateDistance2D(owner) > LivingPartyTravel.ARRIVE_RANGE)
+		{
+			travel.start(live, owner);
 		}
 	}
 

@@ -640,7 +640,6 @@
 	</zone>
 
 	<zone name="Dark Elf Village newbie grounds" minLevel="1" maxLevel="10" starterRace="DarkElf" ground="Dark Elf Village newbie grounds">
-		<spot x="1740" y="22546" z="-3443" />
 		<spot x="23215" y="9051" z="-3563" />
 		<spot x="23026" y="20174" z="-3541" />
 		<spot x="22786" y="15011" z="-3591" />
